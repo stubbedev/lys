@@ -14698,6 +14698,7 @@
       "time"
     ],
     "testImports": [
+      "desktop/fakeclock",
       "lib/waittest",
       "lib/wallclock/wallclocktest",
       "shell/internal/clock/clocktest"

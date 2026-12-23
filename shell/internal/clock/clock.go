@@ -39,6 +39,7 @@ var never = time.Unix(0, math.MaxInt64)
 type Wall struct {
 	mu      sync.Mutex
 	system  *wallclock.SystemClock
+	alarms  *alarms
 	changes *feed.Tick
 }
 
@@ -52,6 +53,7 @@ func NewWall(zonePath string) (*Wall, error) {
 		return nil, fmt.Errorf("clock: start the wall clock on %s: %w", zonePath, err)
 	}
 	w.system = system
+	w.alarms = newAlarms(system.Now, w.AfterFunc)
 	w.system.Arm(never, w.jumped)
 	return w, nil
 }
@@ -64,6 +66,7 @@ func (w *Wall) serialize(fn func()) {
 
 func (w *Wall) jumped() {
 	w.system.Arm(never, w.jumped)
+	w.alarms.jumped()
 	feed.Notify(w.changes)
 }
 
@@ -75,10 +78,9 @@ func (w *Wall) AfterFunc(d time.Duration, fn func()) func() bool {
 	return time.AfterFunc(d, fn).Stop
 }
 
-// At runs fn on its own goroutine once the wall clock reaches at.
-func (w *Wall) At(at time.Time, fn func()) func() bool {
-	return w.AfterFunc(at.Sub(w.Now()), fn)
-}
+// At runs fn on its own goroutine once the wall clock reaches at, however
+// long the machine slept or the clock was set meanwhile.
+func (w *Wall) At(at time.Time, fn func()) func() bool { return w.alarms.set(at, fn) }
 
 // Changes ticks after every change of the time zone and every jump of the
 // clock; stop ends the feed.
