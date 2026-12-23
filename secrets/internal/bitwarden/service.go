@@ -457,7 +457,7 @@ func (s *Service) open(ctx context.Context, o opening) error {
 		kr.Wipe()
 		return s.fail(err)
 	}
-	v := DecryptVault(kr, sync)
+	v := DecryptVault(kr.openers(), sync)
 	now := s.now()
 	s.update(func() {
 		s.wipeLocked()
@@ -564,11 +564,12 @@ func (s *Service) Sync(ctx context.Context) error {
 		return nil
 	}
 	err = kr.SetOrgKeys(orgKeys(sync.Profile))
+	keys := kr.openers()
 	s.mu.Unlock()
 	if err != nil {
 		return s.fail(err)
 	}
-	v := DecryptVault(kr, sync)
+	v := DecryptVault(keys, sync)
 	now := s.now()
 	s.update(func() {
 		if s.kr != kr {
@@ -662,7 +663,9 @@ func (s *Service) CreateLogin(ctx context.Context, l vault.NewLogin) (vault.Item
 		if s.kr != a.kr {
 			return
 		}
-		s.vault.put(decryptCipher(a.kr, created, s.vault.Folders))
+		keys := a.kr.openers()
+		defer keys.work.wipe()
+		s.vault.put(decryptCipher(keys, created, s.vault.Folders))
 		s.status.Items = len(s.vault.Items)
 	})
 	return vault.ItemID(created.ID), nil
@@ -708,8 +711,7 @@ func (s *Service) CreateTextSend(ctx context.Context, n vault.NewTextSend) (vaul
 		if s.kr != a.kr {
 			return
 		}
-		s.vault.Sends = append(slices.DeleteFunc(s.vault.Sends, func(x vault.Send) bool { return x.ID == vault.SendID(created.ID) }), decryptSend(a.kr.User, created))
-		sortSends(s.vault.Sends)
+		s.vault.putSend(a.kr.User, created)
 	})
 	return vault.CreatedSend{ID: vault.SendID(created.ID), URL: link}, nil
 }
@@ -774,8 +776,7 @@ func (s *Service) CreateFileSend(ctx context.Context, n vault.NewFileSend) (vaul
 		if s.kr != a.kr {
 			return
 		}
-		s.vault.Sends = append(slices.DeleteFunc(s.vault.Sends, func(x vault.Send) bool { return x.ID == vault.SendID(created.ID) }), decryptSend(a.kr.User, created))
-		sortSends(s.vault.Sends)
+		s.vault.putSend(a.kr.User, created)
 	})
 	return vault.CreatedSend{ID: vault.SendID(created.ID), URL: link}, nil
 }

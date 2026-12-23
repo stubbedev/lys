@@ -55,7 +55,7 @@ func TestShareableKeyMatchesBitwarden(t *testing.T) {
 
 func TestSendKeyMatchesBitwarden(t *testing.T) {
 	user := keyFromB64(t, "w2LO+nwV4oxwswVYCxlOfRUseXfvU03VzvKQHrqeklPgiMZrspUe6sOBToCnDn9Ay0tuCBn8ykVVRb7PWhub2Q==")
-	k, err := openSendKey(user, "2.+1KUfOX8A83Xkwk1bumo/w==|Nczvv+DTkeP466cP/wMDnGK6W9zEIg5iHLhcuQG6s+M=|SZGsfuIAIaGZ7/kzygaVUau3LeOvJUlolENBOU+LX7g=")
+	k, err := openSendKey(user.opener(new(workspace)), "2.+1KUfOX8A83Xkwk1bumo/w==|Nczvv+DTkeP466cP/wMDnGK6W9zEIg5iHLhcuQG6s+M=|SZGsfuIAIaGZ7/kzygaVUau3LeOvJUlolENBOU+LX7g=")
 	if err != nil || keyB64(k) != "IR9ImHGm6rRuIjiN7csj94bcZR5WYTJj5GtNfx33zm6tJCHUl+QZlpNPba8g2yn70KnOHsAODLcR0um6E3MAlg==" {
 		t.Errorf("send key = %s, %v", keyB64(k), err)
 	}
@@ -71,7 +71,7 @@ func TestDecryptSendMatchesBitwarden(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &sd); err != nil {
 		t.Fatal(err)
 	}
-	got := decryptSend(user, sd)
+	got := decryptSend(user.opener(new(workspace)), sd)
 	want := vault.Send{ID: "3d80dd72-2d14-4f26-812c-b0f0018aa144", Type: vault.SendText, Name: "Test", Deletion: time.Date(2024, 1, 14, 23, 56, 48, 0, time.UTC)}
 	if !got.Deletion.Equal(want.Deletion) {
 		t.Errorf("deletion = %v", got.Deletion)
@@ -91,7 +91,7 @@ func TestDecryptSendMatchesBitwarden(t *testing.T) {
 	if h, err := sendPasswordHash("abc123", []byte(material)); err != nil || h != "vTIDfdj3FTDbejmMf+mJWpYdMXsxfeSd1Sma3sjCtiQ=" {
 		t.Errorf("password hash = %s, %v", h, err)
 	}
-	if bad := decryptSend(keyFromB64(t, "w2LO+nwV4oxwswVYCxlOfRUseXfvU03VzvKQHrqeklPgiMZrspUe6sOBToCnDn9Ay0tuCBn8ykVVRb7PWhub2Q=="), sd); !bad.Undecryptable || bad.Name != sd.ID {
+	if bad := decryptSend(keyFromB64(t, "w2LO+nwV4oxwswVYCxlOfRUseXfvU03VzvKQHrqeklPgiMZrspUe6sOBToCnDn9Ay0tuCBn8ykVVRb7PWhub2Q==").opener(new(workspace)), sd); !bad.Undecryptable || bad.Name != sd.ID {
 		t.Errorf("under another user key = %+v", bad)
 	}
 }
@@ -118,10 +118,10 @@ func TestEncryptTextSendRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	sd.ID = "s1"
-	if got := decryptSend(user, sd); got.Name != "Wifi" || !got.HasPassword || got.MaxAccessCount != 3 || !got.Deletion.Equal(deletion) {
+	if got := decryptSend(user.opener(new(workspace)), sd); got.Name != "Wifi" || !got.HasPassword || got.MaxAccessCount != 3 || !got.Deletion.Equal(deletion) {
 		t.Errorf("decrypted = %+v", got)
 	}
-	key, _ := openSendKey(user, req.Key)
+	key, _ := openSendKey(user.opener(new(workspace)), req.Key)
 	if text, err := key.DecryptString(req.Text.Text); err != nil || text != "hunter22" {
 		t.Errorf("text = %q, %v", text, err)
 	}

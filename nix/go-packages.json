@@ -12239,6 +12239,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
       "secrets/client",

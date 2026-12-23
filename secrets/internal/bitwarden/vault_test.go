@@ -45,7 +45,7 @@ func TestDecryptVault(t *testing.T) {
 			{ID: "c5", Type: vault.ItemCard, Name: s(user, "Visa"), Card: &SyncCard{Number: s(user, "4111111111111111"), Code: s(user, "123")}, Fields: []SyncField{{Name: s(user, "pin"), Value: s(user, "0000"), Type: 1}}},
 		},
 	}
-	v := DecryptVault(kr, sync)
+	v := DecryptVault(kr.openers(), sync)
 	var names []string
 	for _, it := range v.Items {
 		names = append(names, it.Name)
@@ -78,7 +78,7 @@ func TestDecryptVault(t *testing.T) {
 func TestUndecryptableItems(t *testing.T) {
 	user, other := testKey(1), testKey(9)
 	kr := &Keyring{User: user, Orgs: map[string]SymmetricKey{}}
-	v := DecryptVault(kr, SyncResponse{Ciphers: []SyncCipher{
+	v := DecryptVault(kr.openers(), SyncResponse{Ciphers: []SyncCipher{
 		{ID: "ok", Type: vault.ItemLogin, Name: seal(t, user, []byte("fine")), Login: &SyncLogin{Password: seal(t, other, []byte("x"))}},
 		{ID: "orphan", Type: vault.ItemLogin, OrganizationID: "missing", Name: seal(t, user, []byte("n"))},
 		{ID: "garbled", Type: vault.ItemLogin, Name: "9.what"},
@@ -153,7 +153,7 @@ func TestEncryptLoginRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	wire.ID = "c1"
-	it := decryptCipher(kr, wire, map[string]string{"f1": "Networks"})
+	it := decryptCipher(kr.openers(), wire, map[string]string{"f1": "Networks"})
 	if it.Undecryptable || it.Type != vault.ItemLogin || it.Name != "Home" || it.Folder != "Networks" || it.Username != "ann" || it.Password != "hunter22" || !slices.Equal(it.URIs, l.URIs) {
 		t.Errorf("decrypted = %+v", it)
 	}

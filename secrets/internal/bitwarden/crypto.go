@@ -6,6 +6,7 @@
 package bitwarden
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hkdf"
@@ -20,7 +21,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"hash"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -210,88 +213,179 @@ type EncString struct {
 	IV, Data, MAC []byte
 }
 
+// encStringParts is how many parts an EncString of type t has, 0 for a type
+// this client does not open.
+func encStringParts(t EncType) int {
+	switch t {
+	case EncAesCbc256B64:
+		return 2
+	case EncAesCbc256HmacSha256B64:
+		return 3
+	case EncRsa2048OaepSha256B64, EncRsa2048OaepSha1B64:
+		return 1
+	default:
+		return 0
+	}
+}
+
 // ParseEncString parses s, checking the part count and the IV and MAC
 // lengths its type requires.
-func ParseEncString(s string) (EncString, error) {
+func ParseEncString(s string) (EncString, error) { return parseEncString(s, nil) }
+
+// encStringRoom is the room parseEncString needs to take s apart.
+func encStringRoom(s string) int { return len(s) + base64.StdEncoding.DecodedLen(len(s)) }
+
+// parseEncString is ParseEncString taking s apart in room, which the parts
+// it returns then lie in.
+func parseEncString(s string, room []byte) (EncString, error) {
 	head, body, ok := strings.Cut(s, encStringTypeSep)
 	if !ok {
 		return EncString{}, errors.New("bitwarden: EncString without a type")
 	}
-	t, err := strconv.Atoi(head)
+	n, err := strconv.Atoi(head)
 	if err != nil {
 		return EncString{}, fmt.Errorf("bitwarden: EncString type %q: %w", head, err)
 	}
-	parts := strings.Split(body, encStringPartSep)
-	decode := func(want int) ([][]byte, error) {
-		if len(parts) != want {
-			return nil, fmt.Errorf("bitwarden: EncString type %d has %d parts, want %d", t, len(parts), want)
-		}
-		out := make([][]byte, want)
-		for i, p := range parts {
-			if out[i], err = base64.StdEncoding.DecodeString(p); err != nil {
-				return nil, fmt.Errorf("bitwarden: EncString type %d part %d: %w", t, i, err)
-			}
-		}
-		return out, nil
-	}
-	switch EncType(t) {
-	case EncAesCbc256B64:
-		p, err := decode(2)
-		if err != nil {
-			return EncString{}, err
-		}
-		if len(p[0]) != encStringIVLen {
-			return EncString{}, fmt.Errorf("bitwarden: EncString IV is %d bytes, want %d", len(p[0]), encStringIVLen)
-		}
-		return EncString{Type: EncAesCbc256B64, IV: p[0], Data: p[1]}, nil
-	case EncAesCbc256HmacSha256B64:
-		p, err := decode(3)
-		if err != nil {
-			return EncString{}, err
-		}
-		if len(p[0]) != encStringIVLen || len(p[2]) != hmacLen {
-			return EncString{}, fmt.Errorf("bitwarden: EncString IV %d and MAC %d bytes, want %d and %d", len(p[0]), len(p[2]), encStringIVLen, hmacLen)
-		}
-		return EncString{Type: EncAesCbc256HmacSha256B64, IV: p[0], Data: p[1], MAC: p[2]}, nil
-	case EncRsa2048OaepSha256B64, EncRsa2048OaepSha1B64:
-		p, err := decode(1)
-		if err != nil {
-			return EncString{}, err
-		}
-		return EncString{Type: EncType(t), Data: p[0]}, nil
-	default:
+	t := EncType(n)
+	want := encStringParts(t)
+	if want == 0 {
 		return EncString{}, fmt.Errorf("%w %d", ErrUnsupportedEncType, t)
 	}
+	if got := strings.Count(body, encStringPartSep) + 1; got != want {
+		return EncString{}, fmt.Errorf("bitwarden: EncString type %d has %d parts, want %d", t, got, want)
+	}
+	text := append(slices.Grow(room[:0], encStringRoom(s)), body...)
+	decoded := text[len(text):]
+	var parts [3][]byte
+	for i := range want {
+		var part []byte
+		part, text, _ = bytes.Cut(text, []byte(encStringPartSep))
+		start := len(decoded)
+		if decoded, err = base64.StdEncoding.AppendDecode(decoded, part); err != nil {
+			return EncString{}, fmt.Errorf("bitwarden: EncString type %d part %d: %w", t, i, err)
+		}
+		parts[i] = decoded[start:len(decoded):len(decoded)]
+	}
+	if want == 1 {
+		return EncString{Type: t, Data: parts[0]}, nil
+	}
+	e := EncString{Type: t, IV: parts[0], Data: parts[1], MAC: parts[2]}
+	if len(e.IV) != encStringIVLen {
+		return EncString{}, fmt.Errorf("bitwarden: EncString IV is %d bytes, want %d", len(e.IV), encStringIVLen)
+	}
+	if t == EncAesCbc256HmacSha256B64 && len(e.MAC) != hmacLen {
+		return EncString{}, fmt.Errorf("bitwarden: EncString MAC is %d bytes, want %d", len(e.MAC), hmacLen)
+	}
+	return e, nil
 }
 
 // ErrMAC reports an EncString whose MAC does not verify: the wrong key,
 // or tampered data.
 var ErrMAC = errors.New("bitwarden: EncString MAC mismatch")
 
-// Decrypt opens an AES EncString. A MAC-carrying string needs a key with
-// a MAC key and verifies before decrypting; a legacy type 0 string opens
-// only with a legacy key, so a type 0 string can never stand in for an
-// authenticated one.
-func (k SymmetricKey) Decrypt(e EncString) ([]byte, error) {
+// workspace is where openers take EncStrings apart and decrypt them. It holds
+// plaintext, keys among it, until it is wiped.
+type workspace struct {
+	room  []byte
+	mac   [hmacLen]byte
+	chain [aes.BlockSize]byte
+}
+
+func (w *workspace) roomFor(s string) []byte {
+	if n := encStringRoom(s); cap(w.room) < n {
+		w.wipe()
+		w.room = make([]byte, 0, 2*n)
+	}
+	return w.room
+}
+
+func (w *workspace) wipe() {
+	wipe(w.room[:cap(w.room)])
+	wipe(w.mac[:])
+	wipe(w.chain[:])
+}
+
+// opener opens EncStrings under one key, whose HMAC and AES states are made
+// once. Openers that share a workspace take turns, and what one opened there
+// lasts until the next string is.
+type opener struct {
+	mac  hash.Hash
+	cbc  cipher.BlockMode
+	work *workspace
+}
+
+// opener is k ready to open strings in work.
+func (k SymmetricKey) opener(work *workspace) *opener {
+	block, err := aes.NewCipher(k.enc)
+	if err != nil {
+		panic(fmt.Sprintf("bitwarden: a %d-byte AES key is rejected: %v", len(k.enc), err))
+	}
+	o := &opener{cbc: cipher.NewCBCDecrypter(block, make([]byte, encStringIVLen)), work: work}
+	if k.mac != nil {
+		o.mac = hmac.New(sha256.New, k.mac)
+	}
+	return o
+}
+
+// open opens s, in the workspace.
+func (o *opener) open(s string) ([]byte, error) {
+	e, err := parseEncString(s, o.work.roomFor(s))
+	if err != nil {
+		return nil, err
+	}
+	return o.decrypt(e)
+}
+
+// decrypt opens an AES EncString over its own data. A MAC-carrying string
+// needs a key with a MAC key and verifies before decrypting; a legacy type 0
+// string opens only with a legacy key, so a type 0 string can never stand in
+// for an authenticated one.
+func (o *opener) decrypt(e EncString) ([]byte, error) {
 	switch e.Type {
 	case EncAesCbc256HmacSha256B64:
-		if k.mac == nil {
+		if o.mac == nil {
 			return nil, errors.New("bitwarden: an authenticated EncString needs a key with a MAC key")
 		}
-		m := hmac.New(sha256.New, k.mac)
-		m.Write(e.IV)
-		m.Write(e.Data)
-		if subtle.ConstantTimeCompare(m.Sum(nil), e.MAC) != 1 {
+		o.mac.Reset()
+		o.mac.Write(e.IV)
+		o.mac.Write(e.Data)
+		if subtle.ConstantTimeCompare(o.mac.Sum(o.work.mac[:0]), e.MAC) != 1 {
 			return nil, ErrMAC
 		}
 	case EncAesCbc256B64:
-		if k.mac != nil {
+		if o.mac != nil {
 			return nil, errors.New("bitwarden: an unauthenticated EncString is refused under a key with a MAC key")
 		}
 	default:
 		return nil, fmt.Errorf("bitwarden: EncString type %d is not symmetric", e.Type)
 	}
-	return aesCBCDecrypt(k.enc, e.IV, e.Data)
+	if len(e.Data) == 0 || len(e.Data)%aes.BlockSize != 0 {
+		return nil, fmt.Errorf("bitwarden: ciphertext of %d bytes is not whole blocks", len(e.Data))
+	}
+	// CBC chains on the last ciphertext block it was given, so decrypting the
+	// IV first, for nothing, sets it without a decrypter per string.
+	o.cbc.CryptBlocks(o.work.chain[:], e.IV)
+	o.cbc.CryptBlocks(e.Data, e.Data)
+	return unpad(e.Data)
+}
+
+func unpad(padded []byte) ([]byte, error) {
+	pad := int(padded[len(padded)-1])
+	if pad == 0 || pad > aes.BlockSize || pad > len(padded) {
+		return nil, errors.New("bitwarden: invalid PKCS#7 padding")
+	}
+	for _, b := range padded[len(padded)-pad:] {
+		if int(b) != pad {
+			return nil, errors.New("bitwarden: invalid PKCS#7 padding")
+		}
+	}
+	return padded[:len(padded)-pad], nil
+}
+
+// Decrypt opens one AES EncString, leaving e as it is.
+func (k SymmetricKey) Decrypt(e EncString) ([]byte, error) {
+	e.Data = bytes.Clone(e.Data)
+	return k.opener(new(workspace)).decrypt(e)
 }
 
 // DecryptString opens s as a UTF-8 string.
@@ -417,28 +511,6 @@ func sendPasswordHash(password string, material []byte) (string, error) {
 	return base64.StdEncoding.EncodeToString(h), nil
 }
 
-func aesCBCDecrypt(key, iv, data []byte) ([]byte, error) {
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, fmt.Errorf("bitwarden: AES key: %w", err)
-	}
-	if len(data) == 0 || len(data)%aes.BlockSize != 0 {
-		return nil, fmt.Errorf("bitwarden: ciphertext of %d bytes is not whole blocks", len(data))
-	}
-	out := make([]byte, len(data))
-	cipher.NewCBCDecrypter(block, iv).CryptBlocks(out, data)
-	pad := int(out[len(out)-1])
-	if pad == 0 || pad > aes.BlockSize || pad > len(out) {
-		return nil, errors.New("bitwarden: invalid PKCS#7 padding")
-	}
-	for _, b := range out[len(out)-pad:] {
-		if int(b) != pad {
-			return nil, errors.New("bitwarden: invalid PKCS#7 padding")
-		}
-	}
-	return out[:len(out)-pad], nil
-}
-
 // decryptRSA opens an RSA-OAEP EncString with the account's private key.
 func decryptRSA(priv *rsa.PrivateKey, e EncString) ([]byte, error) {
 	switch e.Type {
@@ -519,6 +591,23 @@ func unlockWith(mk *masterKey, userKey, privateKey string, orgKeys map[string]st
 		return nil, err
 	}
 	return kr, nil
+}
+
+// openers are a keyring's keys ready to open the strings of one pass over a
+// vault, in one workspace the pass wipes.
+type openers struct {
+	user *opener
+	orgs map[string]*opener
+	work *workspace
+}
+
+func (k *Keyring) openers() *openers {
+	work := new(workspace)
+	o := &openers{user: k.User.opener(work), orgs: make(map[string]*opener, len(k.Orgs)), work: work}
+	for id, org := range k.Orgs {
+		o.orgs[id] = org.opener(work)
+	}
+	return o
 }
 
 // SetOrgKeys replaces the organization keys with orgKeys, each opened

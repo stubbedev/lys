@@ -159,12 +159,14 @@ func (v *Vault) Item(id string) (Item, bool) {
 	return v.Items[i], true
 }
 
-// DecryptVault opens a sync under the keyring. A field that does not
-// open marks its item Undecryptable rather than failing the sync.
-func DecryptVault(kr *Keyring, s SyncResponse) Vault {
+// DecryptVault opens a sync under the account's keys and wipes what it worked
+// in. A field that does not open marks its item Undecryptable rather than
+// failing the sync.
+func DecryptVault(keys *openers, s SyncResponse) Vault {
+	defer keys.work.wipe()
 	v := Vault{Folders: make(map[string]string, len(s.Folders))}
 	for _, f := range s.Folders {
-		name, ok := open(kr.User, f.Name)
+		name, ok := open(keys.user, f.Name)
 		if !ok {
 			name = f.ID
 		}
@@ -174,11 +176,11 @@ func DecryptVault(kr *Keyring, s SyncResponse) Vault {
 		if c.DeletedDate != nil {
 			continue
 		}
-		v.Items = append(v.Items, decryptCipher(kr, c, v.Folders))
+		v.Items = append(v.Items, decryptCipher(keys, c, v.Folders))
 	}
 	v.index()
 	for _, sd := range s.Sends {
-		v.Sends = append(v.Sends, decryptSend(kr.User, sd))
+		v.Sends = append(v.Sends, decryptSend(keys.user, sd))
 	}
 	sortSends(v.Sends)
 	return v
@@ -207,6 +209,13 @@ func (v *Vault) put(it Item) {
 		v.Items = append(v.Items, it)
 	}
 	v.index()
+}
+
+func (v *Vault) putSend(user SymmetricKey, created SyncSend) {
+	work := new(workspace)
+	defer work.wipe()
+	v.Sends = append(slices.DeleteFunc(v.Sends, func(x vault.Send) bool { return x.ID == vault.SendID(created.ID) }), decryptSend(user.opener(work), created))
+	sortSends(v.Sends)
 }
 
 func (v *Vault) folderID(name string) (string, error) {
@@ -241,11 +250,11 @@ func logins(items []Item, name string, scope vault.FolderScope) []Item {
 
 // decryptCipher opens one item under its organization's key or the
 // user key, and under its own item key when it has one.
-func decryptCipher(kr *Keyring, c SyncCipher, folders map[string]string) Item {
+func decryptCipher(keys *openers, c SyncCipher, folders map[string]string) Item {
 	it := Item{ID: c.ID, Type: c.Type, Favorite: c.Favorite, Reprompt: c.Reprompt != 0, Folder: folders[c.FolderID], Organization: c.OrganizationID}
-	key := kr.User
+	key := keys.user
 	if c.OrganizationID != "" {
-		org, ok := kr.Orgs[c.OrganizationID]
+		org, ok := keys.orgs[c.OrganizationID]
 		if !ok {
 			it.Name, it.Undecryptable = c.ID, true
 			return it
@@ -253,12 +262,7 @@ func decryptCipher(kr *Keyring, c SyncCipher, folders map[string]string) Item {
 		key = org
 	}
 	if c.Key != "" {
-		e, err := ParseEncString(c.Key)
-		if err != nil {
-			it.Name, it.Undecryptable = c.ID, true
-			return it
-		}
-		raw, err := key.Decrypt(e)
+		raw, err := key.open(c.Key)
 		if err != nil {
 			it.Name, it.Undecryptable = c.ID, true
 			return it
@@ -270,7 +274,7 @@ func decryptCipher(kr *Keyring, c SyncCipher, folders map[string]string) Item {
 			return it
 		}
 		defer itemKey.Wipe()
-		key = itemKey
+		key = itemKey.opener(keys.work)
 	}
 	field := func(s string) string {
 		if s == "" {
@@ -308,9 +312,9 @@ func decryptCipher(kr *Keyring, c SyncCipher, folders map[string]string) Item {
 }
 
 // open decrypts one EncString field, false when it does not open.
-func open(key SymmetricKey, s string) (string, bool) {
-	v, err := key.DecryptString(s)
-	return v, err == nil
+func open(key *opener, s string) (string, bool) {
+	v, err := key.open(s)
+	return string(v), err == nil
 }
 
 // summary is what a listing shows of the item.
@@ -512,7 +516,7 @@ func (t *serverTime) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-func decryptSend(user SymmetricKey, sd SyncSend) vault.Send {
+func decryptSend(user *opener, sd SyncSend) vault.Send {
 	out := vault.Send{
 		ID: vault.SendID(sd.ID), Type: sd.Type, Name: sd.ID, AccessCount: sd.AccessCount, Disabled: sd.Disabled,
 		HasPassword: (sd.Password != nil && *sd.Password != "") || (sd.AuthType != nil && *sd.AuthType == sendAuthPassword),
@@ -530,7 +534,7 @@ func decryptSend(user SymmetricKey, sd SyncSend) vault.Send {
 		return out
 	}
 	defer key.Wipe()
-	name, ok := open(key, sd.Name)
+	name, ok := open(key.opener(user.work), sd.Name)
 	if !ok {
 		out.Undecryptable = true
 		return out
@@ -539,12 +543,8 @@ func decryptSend(user SymmetricKey, sd SyncSend) vault.Send {
 	return out
 }
 
-func openSendKey(user SymmetricKey, wrapped string) (SymmetricKey, error) {
-	e, err := ParseEncString(wrapped)
-	if err != nil {
-		return SymmetricKey{}, fmt.Errorf("bitwarden: Send key: %w", err)
-	}
-	material, err := user.Decrypt(e)
+func openSendKey(user *opener, wrapped string) (SymmetricKey, error) {
+	material, err := user.open(wrapped)
 	if err != nil {
 		return SymmetricKey{}, fmt.Errorf("bitwarden: Send key: %w", err)
 	}

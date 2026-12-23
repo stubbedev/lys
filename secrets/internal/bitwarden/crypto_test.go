@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/secrets/vault"
 )
 
@@ -146,6 +147,99 @@ func TestDecryptRefusesTamperingAndDowngrade(t *testing.T) {
 
 // Malformed strings are errors naming the problem; an unknown type is
 // ErrUnsupportedEncType.
+func TestAnOpenerOpensEachStringOnItsOwn(t *testing.T) {
+	key, other := testKey(1), testKey(2)
+	legacy := SymmetricKey{enc: bytes.Repeat([]byte{3}, aesKeyLen)}
+	sealed := func(k SymmetricKey, plain string) EncString {
+		t.Helper()
+		e, err := k.Encrypt([]byte(plain))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	long := strings.Repeat("a long note ", 500)
+	tampered := sealed(key, "tampered")
+	tampered.Data[0] ^= 1
+	unpadded := sealed(SymmetricKey{enc: legacy.enc, mac: key.mac}, "padding")
+	unpadded.Type, unpadded.MAC = EncAesCbc256B64, nil
+	unpadded.Data[len(unpadded.Data)-1] ^= 1
+	unsealed := sealed(SymmetricKey{enc: legacy.enc, mac: key.mac}, "a legacy string")
+	unsealed.Type, unsealed.MAC = EncAesCbc256B64, nil
+
+	work := new(workspace)
+	openers := map[string]*opener{"key": key.opener(work), "other": other.opener(work), "legacy": legacy.opener(work)}
+	for range 2 {
+		for _, tc := range []struct {
+			under, sealed, want string
+			err                 bool
+		}{
+			{under: "key", sealed: sealed(key, "one").String(), want: "one"},
+			{under: "other", sealed: sealed(other, "two").String(), want: "two"},
+			{under: "key", sealed: sealed(key, long).String(), want: long},
+			{under: "key", sealed: sealed(key, "").String(), want: ""},
+			{under: "key", sealed: tampered.String(), err: true},
+			{under: "key", sealed: sealed(key, "after a bad MAC").String(), want: "after a bad MAC"},
+			{under: "other", sealed: sealed(key, "another key's").String(), err: true},
+			{under: "legacy", sealed: unsealed.String(), want: "a legacy string"},
+			{under: "legacy", sealed: unpadded.String(), err: true},
+			{under: "legacy", sealed: unsealed.String(), want: "a legacy string"},
+			{under: "legacy", sealed: sealed(key, "authenticated").String(), err: true},
+			{under: "key", sealed: unsealed.String(), err: true},
+			{under: "key", sealed: "4.AAAA", err: true},
+			{under: "key", sealed: "not an EncString", err: true},
+		} {
+			got, err := openers[tc.under].open(tc.sealed)
+			if string(got) != tc.want || (err != nil) != tc.err {
+				t.Errorf("%.40s under %s: %.40q, %v; want %.40q, an error %v", tc.sealed, tc.under, got, err, tc.want, tc.err)
+			}
+		}
+	}
+	work.wipe()
+	if room := work.room[:cap(work.room)]; len(room) == 0 || bytes.ContainsFunc(room, func(r rune) bool { return r != 0 }) {
+		t.Errorf("a wiped workspace of %d bytes still holds some", len(room))
+	}
+}
+
+func TestDecryptLeavesTheEncStringAsItIs(t *testing.T) {
+	key := testKey(1)
+	e, err := key.Encrypt([]byte("twice"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if got, err := key.Decrypt(e); err != nil || string(got) != "twice" {
+			t.Errorf("decrypted %q, %v", got, err)
+		}
+	}
+}
+
+func TestAFieldCostsItsStringAlone(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	key := testKey(1)
+	sealed, err := key.EncryptString("https://host.example/login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := (&Keyring{User: key}).openers()
+	const fields = 100
+	opened := make([]string, fields)
+	got := testbuild.AllocatedAfter(func() { open(keys.user, sealed) }, func() {
+		for i := range opened {
+			opened[i], _ = open(keys.user, sealed)
+		}
+	})
+	for _, v := range opened {
+		if v != "https://host.example/login" {
+			t.Fatalf("opened %q", v)
+		}
+	}
+	t.Logf("%d fields: %d allocs, %d B", fields, got.Mallocs, got.Bytes)
+	if got.Mallocs > fields || got.Bytes > fields*32 {
+		t.Errorf("%d fields took %d allocs of %d B, want one alloc of at most 32 B each", fields, got.Mallocs, got.Bytes)
+	}
+}
+
 func TestParseEncString(t *testing.T) {
 	for _, s := range []string{
 		"2.AAECAw==|Y3Q=|AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
