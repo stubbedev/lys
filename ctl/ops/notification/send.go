@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/desktopnotify"
@@ -80,7 +81,7 @@ type notice struct {
 }
 
 func (p *notice) params(timeoutHelp string) []op.Param {
-	p.App, p.Urgency = "lysctl", Normal
+	p.App, p.Urgency = identity.Name, Normal
 	return []op.Param{
 		op.Arg("summary", &p.Summary, "Its title, on one line"),
 		op.OptionalArg("body", &p.Body, "What it says below the title"),

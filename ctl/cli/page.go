@@ -30,6 +30,7 @@ type section struct {
 type entry struct{ name, help string }
 
 const (
+	examplesTitle   = "Examples"
 	exitStatusTitle = "Exit status"
 	helpWidth       = 100
 	helpIndent      = "  "
@@ -124,7 +125,7 @@ func operationPage(c *cobra.Command, operation op.Operation, call *op.Call) page
 			arguments.entries = append(arguments.entries, entry{param.Label(), paramHelp(param)})
 		}
 	}
-	examples := section{title: "Examples"}
+	examples := section{title: examplesTitle}
 	for _, example := range operation.Examples {
 		examples.entries = append(examples.entries, entry{strings.TrimSpace(c.CommandPath() + " " + example.Args), example.Does})
 	}
@@ -216,6 +217,31 @@ func (s Screen) entries(out *strings.Builder, entries []entry, width int) {
 	}
 }
 
+// documented is an operation and its page, without the options that every
+// command has.
+type documented struct {
+	op.Operation
+	page page
+}
+
+func (s *session) documented(root *cobra.Command, noun op.Noun) []documented {
+	everywhere := options(root).entries
+	command := s.noun(noun, nil)
+	root.AddCommand(command)
+	operations := noun.Operations()
+	all := make([]documented, len(operations))
+	for i, operation := range operations {
+		c := s.operation(operation)
+		command.AddCommand(c)
+		p := operationPage(c, operation, operation.Call())
+		for j := range p.sections {
+			p.sections[j].entries = slices.DeleteFunc(p.sections[j].entries, func(e entry) bool { return slices.Contains(everywhere, e) })
+		}
+		all[i] = documented{operation, p}
+	}
+	return all
+}
+
 // manual is the manual page of the whole program, in roff.
 func (s *session) manual(root *cobra.Command) []byte {
 	var out bytes.Buffer
@@ -234,32 +260,26 @@ func (s *session) manual(root *cobra.Command) []byte {
 		}
 	}
 	top := s.rootPage(root)
-	everywhere := options(root).entries
 	line("TH", strings.ToUpper(s.Name), "1", "", s.Name+" "+s.Version, "User Commands")
 	line("SH", "NAME")
 	out.WriteString(roff(s.Name+" - "+s.Summary) + "\n")
 	line("SH", "SYNOPSIS")
 	out.WriteString(roff(top.usage) + "\n")
 	for _, noun := range s.Nouns {
-		command := s.noun(noun, nil)
-		root.AddCommand(command)
 		line("SH", strings.ToUpper(noun.Name))
 		out.WriteString(roff(noun.Summary) + "\n")
 		if help := compatHelp(noun); help != "" {
 			line("PP")
 			out.WriteString(roff(help) + "\n")
 		}
-		for _, operation := range noun.Operations() {
-			c := s.operation(operation)
-			command.AddCommand(c)
-			p := operationPage(c, operation, operation.Call())
+		for _, d := range s.documented(root, noun) {
+			p := d.page
 			line("SS", p.usage)
 			out.WriteString(roff(p.summary) + ".\n")
 			if p.text != "" {
 				out.WriteString(roff(p.text) + "\n")
 			}
 			for _, section := range p.sections {
-				section.entries = slices.DeleteFunc(section.entries, func(e entry) bool { return slices.Contains(everywhere, e) })
 				entries(section)
 			}
 		}

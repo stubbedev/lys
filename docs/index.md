@@ -27,6 +27,11 @@ features:
     link: /wm/
     icon:
       src: /lys-wm.svg
+  - title: lysctl
+    details: The desktop from a terminal, a script or a key. One command for the sound, the windows, the network, the mail and the rest, with JSON for programs.
+    link: /ctl/
+    icon:
+      src: /lys.svg
   - title: lys-login
     details: The display manager, greeter and lock screen. Starts sessions through PAM and shows the greeter in a lys-wm kiosk.
     link: /login/
@@ -78,6 +83,7 @@ with the others under one version.
 | --- | --- | --- |
 | [lys-shell](/shell/) | Desktop shell: bar, notifications, launcher, portal | `lys-shell` |
 | [lys-wm](/wm/) | Tiling Wayland compositor | `lys-wm` |
+| [lysctl](/ctl/) | Command line of the whole desktop | `lysctl` |
 | [lys-login](/login/) | Display manager, greeter and lock screen | `lys-login` |
 | [lys-settings](/settings/) | Settings app for lys-shell and lys-wm | `lys-settings` |
 | [lys-viewer](/viewer/) | Viewer for pictures, videos and documents, the default app for them | `lys-viewer` |

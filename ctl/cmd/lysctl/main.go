@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/cli"
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops"
 	"github.com/stubbedev/lys/lib/buildinfo"
@@ -27,5 +28,5 @@ func run() int {
 }
 
 func program(nouns []op.Noun) cli.Program {
-	return cli.Program{Name: "lysctl", Summary: "Control the lys desktop", Version: buildinfo.Version(), Nouns: nouns}
+	return cli.Program{Name: identity.Name, Summary: identity.Summary, Version: buildinfo.Version(), Nouns: nouns}
 }

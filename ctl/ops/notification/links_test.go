@@ -8,6 +8,7 @@ import (
 
 func TestLinksOnlyItsClients(t *testing.T) {
 	opstest.RequireLinks(t,
+		"ctl/identity",
 		"desktop/daytime",
 		"desktop/service/notifications/notifymodel",
 		"desktop/service/notifications/notifypolicy",

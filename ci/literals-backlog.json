@@ -465,7 +465,7 @@
   "lys-wm-xkb-options": {"settings/internal/settings": 1, "wm/internal/config": 1},
   "lys-wm-xkb-rules": {"settings/internal/settings": 1, "wm/internal/config": 1},
   "lys-wm-xkb-variant": {"settings/internal/settings": 1, "wm/internal/config": 1},
-  "lysctl": {"ctl/cli": 3, "ctl/cli/clitest": 2, "ctl/cli/linetest": 1, "ctl/cmd/lysctl": 2, "ctl/ops": 1, "ctl/ops/notification": 6, "settings/internal/wmtest": 1, "shell/shell/bar": 2, "wm/internal/ipc": 1},
+  "lysctl": {"settings/internal/wmtest": 1, "shell/shell/bar": 2, "wm/internal/ipc": 1},
   "mail": {"desktop/config": 3, "mail/oauth/oauthtest": 1, "shell/shell/bar": 1},
   "mailto:": {"desktop/shell/preview": 2, "mail/body": 1, "mail/mailto": 2, "shell/portal": 2, "shell/service/calendar": 1, "shell/service/contacts": 1, "shell/service/launcher/search": 1, "ui/widget": 1, "ui/widget/richtext": 3},
   "message/rfc822": {"mcp/groups": 2},

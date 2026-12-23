@@ -19,7 +19,7 @@
         {
           "name": "licences and literals",
           "runners": ["x86_64"],
-          "run": "nix develop .#lib -c bash -euo pipefail -c 'go run ./ci/licenses -check && go run ./ci/literals'",
+          "run": "nix develop .#lib -c bash -euo pipefail -c 'go run ./ci/licenses -check && go run ./ci/literals && go run ./ctl/reference -check'",
           "shells": ["lib"],
           "covers": ["ctl", "desktop", "files", "lib", "login", "mail", "mcp", "polkit", "power", "secrets", "settings", "shell", "splash", "ui", "viewer", "wm"]
         }
@@ -981,6 +981,7 @@
     },
     "ctl": {
       "depends": ["packaging"],
+      "paths": ["docs/ctl/"],
       "package": true,
       "gates": ["vet", "lint", "no-fused", "test", "build"],
       "race": true

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/lib/buildtest"
 	"github.com/stubbedev/lys/lib/dbustest"
 )
@@ -45,7 +46,7 @@ func TestReachesOutsideForNothingUnasked(t *testing.T) {
 	} {
 		t.Run(tc.args, func(t *testing.T) {
 			trace := filepath.Join(t.TempDir(), "trace")
-			args := append([]string{"-f", "-qq", "-e", "trace=execve,socket,connect,openat", "-e", "signal=none", "-o", trace, filepath.Join(binaries.Path(), "lysctl")}, strings.Fields(tc.args)...)
+			args := append([]string{"-f", "-qq", "-e", "trace=execve,socket,connect,openat", "-e", "signal=none", "-o", trace, filepath.Join(binaries.Path(), identity.Name)}, strings.Fields(tc.args)...)
 			out, err := exec.CommandContext(t.Context(), strace, args...).CombinedOutput()
 			status := 0
 			if exit, ok := errors.AsType[*exec.ExitError](err); ok {

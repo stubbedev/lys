@@ -1178,7 +1178,7 @@ func TestAJobOfAComponentWithoutADevShellBuildsTheShellsItNames(t *testing.T) {
 	cfg.Components["packaging"] = Component{Jobs: []Job{{
 		Name:    "licences and literals",
 		Runners: []Runner{X86_64},
-		Run:     "nix develop .#lib -c bash -euo pipefail -c 'go run ./ci/licenses -check && go run ./ci/literals'",
+		Run:     "nix develop .#lib -c bash -euo pipefail -c 'go run ./ci/licenses -check && go run ./ci/literals && go run ./ctl/reference -check'",
 		Covers:  []string{"wm"},
 		Shells:  []string{"lib"},
 	}}}

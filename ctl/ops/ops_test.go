@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
@@ -31,7 +32,7 @@ func TestEveryNounIsDeclaredInFull(t *testing.T) {
 	}
 	var nouns []string
 	for _, noun := range Nouns(dial.New()) {
-		name("lysctl", noun.Name, &nouns)
+		name(identity.Name, noun.Name, &nouns)
 		summary(noun.Name, noun.Summary)
 		var verbs []string
 		for _, operation := range noun.Operations() {

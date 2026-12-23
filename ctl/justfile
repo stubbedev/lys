@@ -32,6 +32,11 @@ test:
 race:
     CGO_ENABLED=1 go test -race -run "${LYS_TEST_RUN-}" -skip "${LYS_TEST_SKIP-}" ${LYS_TEST_ARGS--count=1 -shuffle=on} ${LYS_TEST_PACKAGES:-./...}
 
+# Write the reference in the manual, docs/ctl/reference, from what the nouns
+# declare.
+reference:
+    go run ./reference
+
 # Compile-check every package; the output is discarded.
 build:
     go build -o /dev/null ./...

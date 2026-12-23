@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/ctl/cli"
+	"github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/golden"
 )
@@ -46,7 +47,7 @@ type Outcome struct {
 
 // Run runs `lysctl args...` on the console.
 func (c Console) Run(noun op.Noun, args ...string) Outcome {
-	return c.RunAs(noun, append([]string{"lysctl"}, args...)...)
+	return c.RunAs(noun, append([]string{identity.Name}, args...)...)
 }
 
 // RunAs runs the command line argv, lysctl called by its first word.
@@ -58,7 +59,7 @@ func (c Console) RunAs(noun op.Noun, argv ...string) Outcome {
 	if c.Interactive {
 		streams.HideTyping = func() (func(), error) { return func() {}, nil }
 	}
-	program := cli.Program{Name: "lysctl", Summary: "Control the lys desktop", Version: "1.2.3", Nouns: []op.Noun{noun}}
+	program := cli.Program{Name: identity.Name, Summary: identity.Summary, Version: "1.2.3", Nouns: []op.Noun{noun}}
 	status := cli.RunAs(context.Background(), program, streams, argv)
 	return Outcome{Status: status, Out: out.String(), Err: errs.String()}
 }

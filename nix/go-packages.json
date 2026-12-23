@@ -312,10 +312,12 @@
     ],
     "testImports": [
       "ctl/cli/clitest",
+      "ctl/identity",
       "lib/testhome"
     ],
     "testExternal": [
       "iter",
+      "maps",
       "os/exec",
       "regexp",
       "testing"
@@ -336,6 +338,7 @@
   "ctl/cli/clitest": {
     "imports": [
       "ctl/cli",
+      "ctl/identity",
       "ctl/op",
       "lib/golden"
     ],
@@ -352,6 +355,7 @@
     "imports": [
       "ctl/cli",
       "ctl/dial",
+      "ctl/identity",
       "ctl/ops"
     ],
     "external": [
@@ -371,6 +375,7 @@
     "imports": [
       "ctl/cli",
       "ctl/dial",
+      "ctl/identity",
       "ctl/op",
       "ctl/ops",
       "lib/buildinfo"
@@ -425,6 +430,7 @@
       "testing"
     ]
   },
+  "ctl/identity": {},
   "ctl/op": {
     "external": [
       "bytes",
@@ -497,6 +503,7 @@
       "ctl/ops/workspace"
     ],
     "testImports": [
+      "ctl/identity",
       "lib/testbuild"
     ],
     "testExternal": [
@@ -1284,6 +1291,7 @@
   "ctl/ops/notification": {
     "imports": [
       "ctl/dial",
+      "ctl/identity",
       "ctl/op",
       "ctl/ops/internal/distinct",
       "ctl/ops/internal/latest",
@@ -1461,8 +1469,6 @@
     ],
     "external": [
       "context",
-      "encoding/json/jsontext",
-      "encoding/json/v2",
       "errors",
       "fmt",
       "maps",
@@ -1845,6 +1851,30 @@
     ],
     "testExternal": [
       "strings",
+      "testing"
+    ]
+  },
+  "ctl/reference": {
+    "imports": [
+      "ctl/cli",
+      "ctl/dial",
+      "ctl/identity",
+      "ctl/ops",
+      "lib/atomicfile",
+      "lib/srcroot"
+    ],
+    "external": [
+      "bytes",
+      "errors",
+      "flag",
+      "fmt",
+      "maps",
+      "os",
+      "path/filepath",
+      "slices",
+      "strings"
+    ],
+    "testExternal": [
       "testing"
     ]
   },

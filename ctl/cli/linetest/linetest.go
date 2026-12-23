@@ -9,18 +9,17 @@ import (
 
 	"github.com/stubbedev/lys/ctl/cli"
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/ctl/ops"
 )
-
-const program = "lysctl"
 
 // Check is why lysctl refuses line, nil when it takes it. Nothing runs.
 func Check(line string) error {
 	words := strings.Fields(line)
-	if len(words) < 3 || words[0] != program {
-		return fmt.Errorf("%q does not name an operation of %s", line, program)
+	if len(words) < 3 || words[0] != identity.Name {
+		return fmt.Errorf("%q does not name an operation of %s", line, identity.Name)
 	}
-	return cli.Check(cli.Program{Name: program, Nouns: ops.Nouns(dial.New())}, words[1:])
+	return cli.Check(cli.Program{Name: identity.Name, Nouns: ops.Nouns(dial.New())}, words[1:])
 }
 
 // Require fails the test for each of the lines of lysctl that it refuses, and
@@ -29,7 +28,7 @@ func Require(t testing.TB, lines []string) {
 	t.Helper()
 	checked := 0
 	for _, line := range lines {
-		if !strings.HasPrefix(line, program+" ") {
+		if !strings.HasPrefix(line, identity.Name+" ") {
 			continue
 		}
 		checked++
@@ -38,6 +37,6 @@ func Require(t testing.TB, lines []string) {
 		}
 	}
 	if checked == 0 {
-		t.Errorf("none of the %d lines is one of %s", len(lines), program)
+		t.Errorf("none of the %d lines is one of %s", len(lines), identity.Name)
 	}
 }

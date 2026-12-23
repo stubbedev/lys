@@ -4,8 +4,6 @@ package secret
 
 import (
 	"context"
-	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"maps"
@@ -109,15 +107,18 @@ func itemsOf(ctx context.Context, k keyring, p listParams) ([]Item, error) {
 
 type Value struct {
 	Item  string `json:"item"`
-	Value string `json:"value"`
+	Value Held   `json:"value"`
 }
 
-func (v Value) MarshalJSONTo(to *jsontext.Encoder) error {
-	if !utf8.ValidString(v.Value) {
-		return errors.New("the secret is not text, which is all that JSON holds")
+// Held is what a secret holds, which need not be text.
+type Held string
+
+// MarshalText fails for bytes that JSON cannot hold.
+func (h Held) MarshalText() ([]byte, error) {
+	if !utf8.ValidString(string(h)) {
+		return nil, errors.New("the secret is not text, which is all that JSON holds")
 	}
-	type plain Value
-	return json.MarshalEncode(to, plain(v))
+	return []byte(h), nil
 }
 
 type itemParams struct{ Item string }
@@ -139,9 +140,9 @@ func get(on op.Service[keyring]) op.Operation {
 				return Value{}, err
 			}
 			value, err := k.Read(ctx, path)
-			return Value{Item: path, Value: value}, err
+			return Value{Item: path, Value: Held(value)}, err
 		},
-		View: func(v Value) op.Document { return op.Document{op.Raw(v.Value)} },
+		View: func(v Value) op.Document { return op.Document{op.Raw(string(v.Value))} },
 	})
 }
 

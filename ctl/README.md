@@ -13,7 +13,9 @@ prints the completions of bash, fish or zsh.
 | `ops/` | The nouns, a package each, and `ops.go`, the list of them |
 | `dial/` | The connections to the buses, opened by the first operation that needs one, and what the errors of a call over one mean |
 | `cli/` | The command line over any list of nouns: arguments, help, completions, the manual page, rendering |
+| `identity/` | What the program calls itself |
 | `cmd/lysctl/` | The program |
+| `reference/` | The command that writes `docs/ctl/reference`, a page for each noun |
 
 `op/` and `ops/` know nothing of the command line, so another frontend, such
 as `lys-mcp`, can serve the same operations: `Operation.Call` gives it the
@@ -63,7 +65,9 @@ parameters, `Call.Schema` and `Call.Decode` their JSON, `Call.Run` and
    the service itself on a private bus (`lib/dbustest`). List the lys packages
    the noun links with `opstest.RequireLinks`: every command pays for them.
    `ops/ops_test.go` holds the names and summaries of every noun to the rules.
-6. Run `just go-packages` in the root.
+6. Run `just go-packages` in the root, and `just ctl::reference`, which writes
+   the noun's page of the manual. Run it after every change of a name, a help
+   text or a result: the tests fail while a page is not what the nouns declare.
 
 What nouns share is in `ops/internal`: `named` finds and completes a thing by
 the name a person gives it, `switched` is a command that prints, sets or

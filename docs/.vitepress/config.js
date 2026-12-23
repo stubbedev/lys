@@ -3,13 +3,13 @@ import { defineConfig } from 'vitepress'
 
 const repo = 'https://github.com/stubbedev/lys'
 
-const shellConfigPages = (dir, skip = []) =>
-  readdirSync(new URL(`../shell/config/${dir}`, import.meta.url))
+const generatedPages = (section, dir, skip = []) =>
+  readdirSync(new URL(`../${section}/${dir}`, import.meta.url))
     .filter((f) => f.endsWith('.md'))
     .map((f) => f.slice(0, -3))
     .filter((name) => !skip.includes(name))
     .sort()
-    .map((name) => ({ text: name, link: `/config/${dir}${name}` }))
+    .map((name) => ({ text: name, link: `/${dir}${name}` }))
 
 const install = {
   text: 'Install',
@@ -50,8 +50,8 @@ const sections = [
           { text: 'Types', link: '/config/types' },
         ],
       },
-      { text: 'Top-level sections', collapsed: true, items: shellConfigPages('', ['index', 'types']) },
-      { text: 'Bar modules', collapsed: true, items: shellConfigPages('modules/') },
+      { text: 'Top-level sections', collapsed: true, items: generatedPages('shell', 'config/', ['index', 'types']) },
+      { text: 'Bar modules', collapsed: true, items: generatedPages('shell', 'config/modules/') },
     ],
   },
   {
@@ -85,6 +85,15 @@ const sections = [
           { text: 'Frame pacing', link: '/frame-pacing' },
         ],
       },
+    ],
+  },
+  {
+    dir: 'ctl',
+    name: 'lysctl',
+    blurb: 'Command line',
+    sidebar: [
+      { text: 'Reference', items: [{ text: 'Overview', link: '/reference/' }] },
+      { text: 'Nouns', collapsed: true, items: generatedPages('ctl', 'reference/', ['index']) },
     ],
   },
   {

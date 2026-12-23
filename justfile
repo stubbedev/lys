@@ -450,7 +450,8 @@ affected base="origin/main":
     go run ./ci/affected -base {{ base }}
 
 # The repository's own gate, its parts at the same time: a tidy go.mod, the CI
-# helpers' tests and lint, nix/go-packages.json matching the tree, every
+# helpers' tests and lint, nix/go-packages.json matching the tree, the reference
+# of lysctl matching what its nouns declare, every
 # process start and runtime PATH addition in ci/exec-allowlist.json, every
 # literal that names a fact declared once, every package, dev shell and check evaluating on both systems in nix-eval-jobs'
 # workers within one memory budget, the NixOS
@@ -464,7 +465,7 @@ repository-check:
     dir=$(mktemp -d)
     trap 'jobs -pr | xargs -r kill 2>/dev/null; wait; rm -rf "$dir"' EXIT
     declare -A parts=()
-    nix develop .#lib -c bash -euo pipefail -c 'go mod tidy -diff && go test ./ci/... && golangci-lint run --config lib/.golangci.yml ./ci/... && go run ./ci/gopackages -check nix/go-packages.json && go run ./ci/issueforms -check && go run ./ci/execsites ci/exec-allowlist.json' > "${dir}/go" 2>&1 &
+    nix develop .#lib -c bash -euo pipefail -c 'go mod tidy -diff && go test ./ci/... && golangci-lint run --config lib/.golangci.yml ./ci/... && go run ./ci/gopackages -check nix/go-packages.json && go run ./ci/issueforms -check && go run ./ctl/reference -check && go run ./ci/execsites ci/exec-allowlist.json' > "${dir}/go" 2>&1 &
     parts[$!]=go
     nix develop .#lib -c go run ./ci/literals > "${dir}/literals" 2>&1 &
     parts[$!]=literals

@@ -174,18 +174,27 @@ func typeOf(name string, zero any) Type {
 		return String
 	}
 	t := reflect.TypeOf(zero).Elem()
+	basic, ok := basicType(t)
+	if !ok {
+		panic(fmt.Sprintf("op: parameter %s is a %s, which has no text form", name, t))
+	}
+	return basic
+}
+
+// basicType is the type of t's kind, false when it is none of the types.
+func basicType(t reflect.Type) (Type, bool) {
 	switch t.Kind() {
 	case reflect.String:
-		return String
+		return String, true
 	case reflect.Bool:
-		return Boolean
+		return Boolean, true
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		return Integer
+		return Integer, true
 	case reflect.Float32, reflect.Float64:
-		return Number
+		return Number, true
 	default:
-		panic(fmt.Sprintf("op: parameter %s is a %s, which has no text form", name, t))
+		return "", false
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/cli"
 	"github.com/stubbedev/lys/ctl/cli/clitest"
+	"github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/ctl/op"
 )
 
@@ -310,7 +311,7 @@ func TestATerminalGetsItsPromptOnALineOfItsOwn(t *testing.T) {
 func TestTheCompletionScriptsAskTheProgram(t *testing.T) {
 	for _, shell := range []string{"bash", "fish", "zsh"} {
 		got := clitest.Run(demo(fullBasket()), "completion", shell)
-		if got.Status != 0 || !strings.Contains(got.Out, "lysctl") || !strings.Contains(got.Out, "__complete") {
+		if got.Status != 0 || !strings.Contains(got.Out, identity.Name) || !strings.Contains(got.Out, "__complete") {
 			t.Errorf("%s: status %d, script %.200q", shell, got.Status, got.Out)
 		}
 	}
@@ -356,7 +357,7 @@ func TestACheckRunsNothing(t *testing.T) {
 		t.Error("the service was dialled")
 		return nil, errRotten
 	}
-	program := cli.Program{Name: "lysctl", Nouns: []op.Noun{demoOn(service)}}
+	program := cli.Program{Name: identity.Name, Nouns: []op.Noun{demoOn(service)}}
 	for args, want := range map[string]string{
 		"fruit list":              "",
 		"fruit add fig --count 3": "",

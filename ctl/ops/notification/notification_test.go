@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ctl/cli/clitest"
+	"github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/testbuild"
@@ -186,7 +187,7 @@ func TestCommands(t *testing.T) {
 		{[]string{"dnd", "on", "-u", "45m"}, done("on\tuntil\t2026-03-04 13:30\n"), []string{"until 2026-03-04 13:30:00"}},
 		{[]string{"dnd", "--until", "12:00"}, done("on\tuntil\t2026-03-05 12:00\n"), []string{"until 2026-03-05 12:00:00"}},
 
-		{[]string{"create", "Backup done"}, done("30\n"), []string{question("offer", desktopnotify.Question{AppName: "lysctl", Summary: "Backup done"})}},
+		{[]string{"create", "Backup done"}, done("30\n"), []string{question("offer", desktopnotify.Question{AppName: identity.Name, Summary: "Backup done"})}},
 		{
 			[]string{"create", "Full", "The disk", "--app", "df", "-i", "ld-hard-drive-symbolic", "-u", "critical", "-t", "90s", "--json"},
 			done(`{"id":30}` + "\n"),
@@ -195,17 +196,17 @@ func TestCommands(t *testing.T) {
 		{
 			[]string{"create", "Shot", "--icon", "./shot.png", "--urgency", "low"},
 			done("30\n"),
-			[]string{question("offer", desktopnotify.Question{AppName: "lysctl", Summary: "Shot", Icon: image, Urgency: fdnotify.UrgencyLow})},
+			[]string{question("offer", desktopnotify.Question{AppName: identity.Name, Summary: "Shot", Icon: image, Urgency: fdnotify.UrgencyLow})},
 		},
 		{
 			[]string{"ask", "Restart?", "--action", "yes=Restart now", "--action", "Later"},
 			done("yes\n"),
-			[]string{question("ask", desktopnotify.Question{AppName: "lysctl", Summary: "Restart?", Actions: yesNo, Timeout: -1})},
+			[]string{question("ask", desktopnotify.Question{AppName: identity.Name, Summary: "Restart?", Actions: yesNo, Timeout: -1})},
 		},
 		{
 			[]string{"ask", "Restart?", "Now", "--action", "yes=Restart now", "--action", "Later", "-t", "1h", "--json"},
 			done(`{"id":30,"action":"yes"}` + "\n"),
-			[]string{question("ask", desktopnotify.Question{AppName: "lysctl", Summary: "Restart?", Body: "Now", Actions: yesNo, Timeout: time.Hour})},
+			[]string{question("ask", desktopnotify.Question{AppName: identity.Name, Summary: "Restart?", Body: "Now", Actions: yesNo, Timeout: time.Hour})},
 		},
 	} {
 		t.Run(fmt.Sprint(tc.args), func(t *testing.T) {

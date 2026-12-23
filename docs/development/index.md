@@ -32,7 +32,7 @@ Inside a shell, `just <component>::<recipe>` runs the same recipe:
 | `just build-caches` | The CI job every other build job of a run waits for: every Go build cache layer the packages take, so a `go.mod` change pays the cold path once. `just cold-path-check`, part of `just repository-check`, holds that set to the one the packages' derivations take. |
 | `just packages <name>...` | Build flake packages: `just packages lys-wm`. |
 | `just affected [base]` | The components and CI jobs a change since `base` (default `origin/main`) touches. |
-| `just repository-check` | At the same time: a tidy `go.mod`, the CI helpers' tests and lint, `nix/go-packages.json` matching the tree, every literal that names a fact declared once (`ci/literals`), the issue forms and labelers matching the `issue-areas` of `ci/components.json`, every flake output evaluating in nix-eval-jobs workers that share one 8 GiB budget, the `vms` lists of `ci/components.json` naming every VM check of the flake once, the caches job's layers matching the ones the packages take, and each package hashing only its own sources (touching `docs/` changes no package, touching a Go package changes exactly its importers and what is built on them); prints each part's result and the wall clock. |
+| `just repository-check` | At the same time: a tidy `go.mod`, the CI helpers' tests and lint, `nix/go-packages.json` matching the tree, every literal that names a fact declared once (`ci/literals`), the issue forms and labelers matching the `issue-areas` of `ci/components.json`, the reference of lysctl in `docs/ctl/reference` matching what its nouns declare, every flake output evaluating in nix-eval-jobs workers that share one 8 GiB budget, the `vms` lists of `ci/components.json` naming every VM check of the flake once, the caches job's layers matching the ones the packages take, and each package hashing only its own sources (touching `docs/` changes no package, touching a Go package changes exactly its importers and what is built on them); prints each part's result and the wall clock. |
 | `just go-packages` | Rewrite `nix/go-packages.json` after a change to the imports, the embedded files or the set of Go packages. |
 | `just literals-shrink` | Take what the tree no longer spells out off `ci/literals-backlog.json`, the list of literals written out again where a constant should be imported. It adds nothing. |
 | `just issue-forms` | Rewrite the issue forms' area dropdown (`.github/ISSUE_TEMPLATE/`) and the issue labeler's map from each area to its label (`.github/workflows/issue-labeler.yml`) after a change to the `issue-areas` of `ci/components.json` or to the forms' templates in `ci/issueforms/templates/`. |
@@ -253,6 +253,9 @@ that are alike by chance have an entry with their packages and a `reason` in
 and package, the spellings from before the check; it may only shrink, so the
 change that removes one runs `just literals-shrink`, and it goes once it is
 empty.
+
+The same job holds `docs/ctl/reference` to what the nouns of lysctl declare:
+`just ctl::reference` writes the pages, one for each noun.
 
 The account runs about twenty jobs at once, so a full run's wall clock is about
 its runner-minutes divided by twenty, plus the longest lane's build, and

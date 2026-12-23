@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/cli/clitest"
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -173,7 +174,7 @@ func TestANotificationIsSentToTheDaemon(t *testing.T) {
 	if got := run(connections, "create", "Done", "All of it", "-u", "low"); got != done("9\n") {
 		t.Errorf("create: %+v, want the ID 9", got)
 	}
-	if got := d.Last(t); got.AppName != "lysctl" || got.Summary != "Done" || got.Body != "All of it" || got.Timeout != -1 || got.Hints[fdnotify.UrgencyHint].Value() != byte(0) {
+	if got := d.Last(t); got.AppName != identity.Name || got.Summary != "Done" || got.Body != "All of it" || got.Timeout != -1 || got.Hints[fdnotify.UrgencyHint].Value() != byte(0) {
 		t.Errorf("the daemon got %+v", got)
 	}
 	if got := run(connections, "ask", "Sure?", "--action", "yes=Sure"); got != done("yes\n") {
