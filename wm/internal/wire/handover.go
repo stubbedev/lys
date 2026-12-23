@@ -37,11 +37,7 @@ func (c *Conn) Feed(in []byte, fds []int) error {
 	}
 	c.r, c.w = 0, copy(c.in, in)
 	if len(fds) > len(c.fdsIn.buf)-c.fdsIn.n {
-		grown := newFDQueue(c.fdsIn.n + len(fds) + maxFDsIn)
-		for _, fd := range c.fdsIn.list() {
-			grown.push(fd)
-		}
-		c.fdsIn = grown
+		c.fdsIn.move(make([]int, c.fdsIn.n+len(fds)+maxFDsIn))
 	}
 	for _, fd := range fds {
 		if !c.fdsIn.push(fd) {

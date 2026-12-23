@@ -63,12 +63,13 @@ func (e *Encoder) reserve(n int) bool {
 		e.fail(ErrMessageTooLarge)
 		return false
 	}
-	if len(c.out)+n > cap(c.out) && (cap(c.out) < bufferSize || c.muted) {
-		limit := bufferSize
-		if c.muted {
-			limit = max(2*cap(c.out), len(c.out)+n)
+	if len(c.out)+n > cap(c.out) {
+		switch {
+		case c.muted:
+			c.moveOut(make([]byte, 0, max(2*cap(c.out), len(c.out)+n)))
+		case cap(c.out) < bufferSize:
+			c.moveOut(borrowBytes())
 		}
-		c.out = append(make([]byte, 0, min(limit, max(2*cap(c.out), len(c.out)+n))), c.out...)
 	}
 	if len(c.out)+n <= cap(c.out) {
 		return true

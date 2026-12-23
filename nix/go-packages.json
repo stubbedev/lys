@@ -22711,14 +22711,17 @@
       "slices",
       "strconv",
       "strings",
+      "sync",
       "time",
       "unsafe"
     ],
     "testImports": [
       "lib/fdtest",
+      "lib/testbuild",
       "lib/testhome"
     ],
     "testExternal": [
+      "math/rand/v2",
       "testing",
       "testing/quick"
     ]

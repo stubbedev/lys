@@ -48,6 +48,7 @@ const (
 	initialBuffer  = 1 << 12
 	maxFDsOut      = 28
 	maxFDsIn       = 1024
+	initialFDsIn   = 8
 	maxFDsPerRecv  = 253
 )
 

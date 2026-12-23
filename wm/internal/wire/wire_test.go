@@ -729,7 +729,7 @@ func FuzzDecode(f *testing.F) {
 		if size > len(data) {
 			return
 		}
-		fds := newFDQueue(4)
+		fds := newFDQueue()
 		m := Message{ID: id, Opcode: opcode, data: data[:size], off: headerSize, fds: &fds, open: true}
 		for _, op := range script {
 			switch op % 8 {

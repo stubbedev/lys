@@ -11,23 +11,25 @@ import (
 )
 
 type Conn struct {
-	fd     int
-	in     []byte
-	r, w   int
-	fdsIn  fdQueue
-	oobIn  []byte
-	rmsg   unix.Msghdr
-	riov   unix.Iovec
-	msg    Message
-	out    []byte
-	fdsOut []int
-	oobOut []byte
-	enc    Encoder
-	werr   error
-	tracer Tracer
-	closed bool
-	defers bool
-	muted  bool
+	fd      int
+	in      []byte
+	inRest  []byte
+	r, w    int
+	fdsIn   fdQueue
+	oobIn   []byte
+	rmsg    unix.Msghdr
+	riov    unix.Iovec
+	msg     Message
+	out     []byte
+	outRest []byte
+	fdsOut  []int
+	oobOut  []byte
+	enc     Encoder
+	werr    error
+	tracer  Tracer
+	closed  bool
+	defers  bool
+	muted   bool
 }
 
 type Direction uint8
@@ -65,14 +67,17 @@ func (c *Conn) broken(err error) {
 }
 
 func NewConn(fd int) *Conn {
+	in, out := make([]byte, initialBuffer), make([]byte, 0, initialBuffer)
 	return &Conn{
-		fd:     fd,
-		in:     make([]byte, initialBuffer),
-		fdsIn:  newFDQueue(maxFDsIn),
-		oobIn:  make([]byte, unix.CmsgSpace(maxFDsPerRecv*4)),
-		out:    make([]byte, 0, initialBuffer),
-		fdsOut: make([]int, 0, maxFDsOut),
-		oobOut: make([]byte, unix.CmsgSpace(maxFDsOut*4)),
+		fd:      fd,
+		in:      in,
+		inRest:  in,
+		fdsIn:   newFDQueue(),
+		oobIn:   make([]byte, unix.CmsgSpace(maxFDsPerRecv*4)),
+		out:     out,
+		outRest: out,
+		fdsOut:  make([]int, 0, maxFDsOut),
+		oobOut:  make([]byte, unix.CmsgSpace(maxFDsOut*4)),
 	}
 }
 
@@ -106,10 +111,10 @@ func (c *Conn) Fill() error {
 	}
 	for {
 		if c.w == len(c.in) {
-			if len(c.in) == bufferSize {
+			if len(c.in) >= bufferSize {
 				return nil
 			}
-			c.in = append(c.in, make([]byte, len(c.in))...)
+			c.moveIn(borrowBytes())
 		}
 		space := len(c.in) - c.w
 		n, oobn, flags, err := c.recvmsg(c.in[c.w:])
@@ -135,6 +140,22 @@ func (c *Conn) Fill() error {
 			return nil
 		}
 	}
+}
+
+// restIn returns to the connection's own input buffer once the unread
+// bytes fit it. The last message, finished by then, lies in the one left.
+func (c *Conn) restIn() {
+	if len(c.in) == len(c.inRest) || c.w-c.r > len(c.inRest) {
+		return
+	}
+	c.msg.data = nil
+	c.moveIn(c.inRest)
+}
+
+func (c *Conn) moveIn(to []byte) {
+	c.r, c.w = 0, copy(to, c.in[c.r:c.w])
+	returnBytes(c.in)
+	c.in = to
 }
 
 func (c *Conn) recvmsg(p []byte) (n, oobn, flags int, err error) {
@@ -180,6 +201,7 @@ func (c *Conn) Next() (*Message, error) {
 		panic("wire: Next called before the current message was finished")
 	}
 	if c.w-c.r < headerSize {
+		c.restIn()
 		return nil, nil
 	}
 	object, opcode, size, err := parseHeader(c.in[c.r:c.w])
@@ -187,6 +209,7 @@ func (c *Conn) Next() (*Message, error) {
 		return nil, err
 	}
 	if c.w-c.r < size {
+		c.restIn()
 		return nil, nil
 	}
 	c.msg = Message{
@@ -267,11 +290,20 @@ func (c *Conn) dropFDsOut(n int) {
 }
 
 func (c *Conn) consume(n int) {
-	if n == 0 {
-		return
+	if n > 0 {
+		c.out = c.out[:copy(c.out, c.out[n:])]
 	}
-	c.out = c.out[:copy(c.out, c.out[n:])]
 	if c.enc.open {
 		c.enc.start -= n
+		return
 	}
+	if cap(c.out) != cap(c.outRest) && len(c.out) <= cap(c.outRest) {
+		c.moveOut(c.outRest)
+	}
+}
+
+func (c *Conn) moveOut(to []byte) {
+	to = append(to[:0], c.out...)
+	returnBytes(c.out)
+	c.out = to
 }

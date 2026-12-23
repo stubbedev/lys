@@ -4,17 +4,22 @@ import "golang.org/x/sys/unix"
 
 type fdQueue struct {
 	buf  []int
+	rest []int
 	head int
 	n    int
 }
 
-func newFDQueue(capacity int) fdQueue {
-	return fdQueue{buf: make([]int, capacity)}
+func newFDQueue() fdQueue {
+	rest := make([]int, initialFDsIn)
+	return fdQueue{buf: rest, rest: rest}
 }
 
 func (q *fdQueue) push(fd int) bool {
 	if q.n == len(q.buf) {
-		return false
+		if len(q.buf) >= maxFDsIn {
+			return false
+		}
+		q.move(borrowFDs())
 	}
 	q.buf[(q.head+q.n)%len(q.buf)] = fd
 	q.n++
@@ -31,6 +36,17 @@ func (q *fdQueue) peek(i int) (int, bool) {
 func (q *fdQueue) drop(k int) {
 	q.head = (q.head + k) % len(q.buf)
 	q.n -= k
+	if q.n == 0 && len(q.buf) != len(q.rest) {
+		q.move(q.rest)
+	}
+}
+
+func (q *fdQueue) move(to []int) {
+	for i := range q.n {
+		to[i] = q.buf[(q.head+i)%len(q.buf)]
+	}
+	returnFDs(q.buf)
+	q.buf, q.head = to, 0
 }
 
 func (q *fdQueue) closeFirst(k int) {
