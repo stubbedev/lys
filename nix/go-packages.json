@@ -409,6 +409,7 @@
       "ctl/ops/config",
       "ctl/ops/file",
       "ctl/ops/icon",
+      "ctl/ops/input",
       "ctl/ops/mail",
       "ctl/ops/network",
       "ctl/ops/output",
@@ -704,6 +705,36 @@
     ],
     "testExternal": [
       "path/filepath",
+      "testing"
+    ]
+  },
+  "ctl/ops/input": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/action",
+      "ctl/ops/internal/named",
+      "ctl/ops/internal/switched",
+      "lib/wmipc",
+      "lib/wmipc/wmclient"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "math",
+      "slices",
+      "strconv",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "ctl/cli/actiontest",
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
