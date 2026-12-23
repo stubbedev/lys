@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -62,11 +63,7 @@ type Item struct {
 
 // Collections is every collection the provider serves.
 func (c *Client) Collections(ctx context.Context) ([]Collection, error) {
-	v, err := c.svc.GetProperty(secretbus.ServiceInterface + ".Collections")
-	if err != nil {
-		return nil, fmt.Errorf("secrets: list the collections: %w", err)
-	}
-	paths, err := variant[[]dbus.ObjectPath](v, "Collections")
+	paths, err := dbusx.Get[[]dbus.ObjectPath](ctx, c.svc, secretbus.ServiceInterface, "Collections")
 	if err != nil {
 		return nil, fmt.Errorf("secrets: list the collections: %w", err)
 	}
@@ -81,6 +78,39 @@ func (c *Client) Collections(ctx context.Context) ([]Collection, error) {
 		}
 	}
 	return out, nil
+}
+
+type Contents struct {
+	Collection Collection
+	Items      []Item
+}
+
+func (c *Client) Browse(ctx context.Context) ([]Contents, error) {
+	collections, err := c.Collections(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Contents, len(collections))
+	for i, collection := range collections {
+		paths, err := c.Search(ctx, collection.Path)
+		if err != nil {
+			return nil, err
+		}
+		items, err := c.Describe(ctx, paths)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = Contents{Collection: collection, Items: items}
+	}
+	return out, nil
+}
+
+func (it Item) Match(query string) bool {
+	texts := []string{it.Label, string(it.Path)}
+	for name, value := range it.Attributes {
+		texts = append(texts, name+"="+value)
+	}
+	return strings.Contains(strings.ToLower(strings.Join(texts, "\n")), strings.ToLower(strings.TrimSpace(query)))
 }
 
 func parseCollection(path dbus.ObjectPath, props map[string]dbus.Variant) (Collection, error) {
@@ -191,15 +221,9 @@ func (c *Client) getAll(ctx context.Context, paths []dbus.ObjectPath, iface stri
 // should clear them when done.
 func (c *Client) Secret(ctx context.Context, item dbus.ObjectPath) ([]byte, error) {
 	var s secret
-	err := c.conn.Object(secretbus.BusName, item).CallWithContext(ctx, secretbus.ItemInterface+".GetSecret", 0, c.session).Store(&s)
-	var derr dbus.Error
-	if errors.As(err, &derr) && derr.Name == secretbus.ErrIsLocked {
-		if err := c.Unlock(ctx, []dbus.ObjectPath{item}); err != nil {
-			return nil, err
-		}
-		err = c.conn.Object(secretbus.BusName, item).CallWithContext(ctx, secretbus.ItemInterface+".GetSecret", 0, c.session).Store(&s)
-	}
-	if err != nil {
+	if err := c.unlocking(ctx, item, func() error {
+		return c.conn.Object(secretbus.BusName, item).CallWithContext(ctx, secretbus.ItemInterface+".GetSecret", 0, c.session).Store(&s)
+	}); err != nil {
 		return nil, fmt.Errorf("secrets: read %s: %w", item, err)
 	}
 	value, err := c.tr.Decode(s.Parameters, s.Value)
@@ -234,6 +258,17 @@ func (c *Client) SetLabel(ctx context.Context, item dbus.ObjectPath, label strin
 // prompt when it needs one.
 func (c *Client) Unlock(ctx context.Context, objects []dbus.ObjectPath) error {
 	return c.withPrompt(ctx, "unlock", ".Unlock", objects)
+}
+
+func (c *Client) unlocking(ctx context.Context, item dbus.ObjectPath, call func() error) error {
+	err := call()
+	if refusal, ok := errors.AsType[dbus.Error](err); !ok || refusal.Name != secretbus.ErrIsLocked {
+		return err
+	}
+	if err := c.Unlock(ctx, []dbus.ObjectPath{item}); err != nil {
+		return err
+	}
+	return call()
 }
 
 // Lock locks objects.
@@ -272,10 +307,13 @@ func (c *Client) ChangeLock(ctx context.Context, coll dbus.ObjectPath) error {
 	return nil
 }
 
-// DeleteItem deletes the item, through a prompt when the provider asks.
+// DeleteItem deletes the item, its collection unlocked through the
+// provider's prompt when needed.
 func (c *Client) DeleteItem(ctx context.Context, item dbus.ObjectPath) error {
 	var prompt dbus.ObjectPath
-	if err := c.conn.Object(secretbus.BusName, item).CallWithContext(ctx, secretbus.ItemInterface+".Delete", 0).Store(&prompt); err != nil {
+	if err := c.unlocking(ctx, item, func() error {
+		return c.conn.Object(secretbus.BusName, item).CallWithContext(ctx, secretbus.ItemInterface+".Delete", 0).Store(&prompt)
+	}); err != nil {
 		return fmt.Errorf("secrets: delete %s: %w", item, err)
 	}
 	if prompt == secretbus.NoObject {

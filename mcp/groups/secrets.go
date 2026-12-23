@@ -8,7 +8,9 @@ import (
 	"strings"
 	"time"
 
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/mcp"
+	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/secrets/vault"
 )
 
@@ -195,20 +197,13 @@ func (g *SecretsGroup) Tools() []mcp.Tool {
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				needle := strings.ToLower(strings.TrimSpace(a.Query))
 				filtered := make([]SecretItem, 0, len(items))
 				for _, it := range items {
 					if a.Collection != "" && it.Collection != a.Collection {
 						continue
 					}
-					if needle != "" {
-						hay := []string{it.Label, it.Collection}
-						for k, v := range it.Attributes {
-							hay = append(hay, k+"="+v)
-						}
-						if !strings.Contains(strings.ToLower(strings.Join(hay, "\n")), needle) {
-							continue
-						}
+					if !(client.Item{Path: dbus.ObjectPath(it.Path), Label: it.Label, Attributes: it.Attributes}).Match(a.Query) {
+						continue
 					}
 					filtered = append(filtered, it)
 				}
@@ -273,9 +268,6 @@ func (g *SecretsGroup) Tools() []mcp.Tool {
 				}
 				if a.Label == "" {
 					return mcp.Result{}, errors.New("label is required")
-				}
-				if a.Attributes == nil {
-					a.Attributes = map[string]string{}
 				}
 				if err := g.svc.Store(ctx, a.Label, a.Attributes, a.Value); err != nil {
 					return mcp.Result{}, err

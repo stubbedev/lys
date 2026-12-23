@@ -53,22 +53,14 @@ func (r *RealSecrets) Collections(ctx context.Context) ([]SecretCollection, erro
 func (r *RealSecrets) Items(ctx context.Context) ([]SecretItem, error) {
 	var out []SecretItem
 	err := r.keyring(ctx, func(c *client.Client) error {
-		collections, err := c.Collections(ctx)
+		browsed, err := c.Browse(ctx)
 		if err != nil {
 			return err
 		}
-		for _, coll := range collections {
-			paths, err := c.Search(ctx, coll.Path)
-			if err != nil {
-				return err
-			}
-			items, err := c.Describe(ctx, paths)
-			if err != nil {
-				return err
-			}
-			for _, it := range items {
+		for _, contents := range browsed {
+			for _, it := range contents.Items {
 				out = append(out, SecretItem{
-					Path: string(it.Path), Collection: string(coll.Path), Label: it.Label,
+					Path: string(it.Path), Collection: string(contents.Collection.Path), Label: it.Label,
 					Attributes: it.Attributes, Locked: it.Locked, Created: it.Created, Modified: it.Modified,
 				})
 			}

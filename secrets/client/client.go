@@ -117,9 +117,19 @@ func (c *Client) read(ctx context.Context, item dbus.ObjectPath) (value []byte, 
 	return value, true, nil
 }
 
+const labelAttribute = "label"
+
+func findable(it NewItem) NewItem {
+	if len(it.Attributes) == 0 {
+		it.Attributes = map[string]string{labelAttribute: it.Label}
+	}
+	return it
+}
+
 // Store saves value under attrs in the default collection, replacing an
-// item with the same attributes; a missing default collection is created
-// through the provider's prompt.
+// item with the same attributes. Without any, the label is the item's
+// attribute, or it would replace whatever else has none. A missing
+// default collection is created through the provider's prompt.
 func (c *Client) Store(ctx context.Context, label string, attrs map[string]string, value []byte) error {
 	var coll dbus.ObjectPath
 	if err := c.svc.CallWithContext(ctx, secretbus.ServiceInterface+".ReadAlias", 0, "default").Store(&coll); err != nil {
@@ -144,7 +154,7 @@ func (c *Client) Store(ctx context.Context, label string, attrs map[string]strin
 			}
 		}
 	}
-	return c.storeIn(ctx, coll, NewItem{Label: label, Attributes: attrs, Value: value}, replaceExisting)
+	return c.storeIn(ctx, coll, findable(NewItem{Label: label, Attributes: attrs, Value: value}), replaceExisting)
 }
 
 // LoginCollection is the collection the login password opens, under
@@ -155,7 +165,7 @@ const LoginCollection = dbus.ObjectPath("/org/freedesktop/secrets/collection/log
 // item with the same attributes, unlocking it through a prompt when it is
 // locked.
 func (c *Client) StoreLogin(ctx context.Context, label string, attrs map[string]string, value []byte) error {
-	return c.storeIn(ctx, LoginCollection, NewItem{Label: label, Attributes: attrs, Value: value}, replaceExisting)
+	return c.storeIn(ctx, LoginCollection, findable(NewItem{Label: label, Attributes: attrs, Value: value}), replaceExisting)
 }
 
 // NewItem is an item to store: its label, attributes and secret.

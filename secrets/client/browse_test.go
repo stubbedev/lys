@@ -3,6 +3,7 @@ package client_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -155,6 +156,59 @@ func TestAnUnlockedItemIsDescribed(t *testing.T) {
 	got, err := c.Secret(ctx, items[0])
 	if again, _ := c.Describe(ctx, items); err != nil || string(got) != "ghp_new" || again[0].Label != "GitHub" {
 		t.Fatalf("%q %v %+v", got, err, again)
+	}
+}
+
+func labels(t *testing.T, c *client.Client) []string {
+	t.Helper()
+	browsed, err := c.Browse(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var labels []string
+	for _, contents := range browsed {
+		for _, it := range contents.Items {
+			labels = append(labels, string(contents.Collection.Path)+": "+it.Label)
+		}
+	}
+	return labels
+}
+
+func TestSecretsWithoutAttributesAreToldApartByTheirLabels(t *testing.T) {
+	c, _ := browseRig(t)
+	for _, label := range []string{"Router", "Printer", "Router"} {
+		if err := c.StoreLogin(t.Context(), label, nil, []byte(label+"-pw")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	in := string(client.LoginCollection) + ": "
+	if got, want := labels(t, c), []string{in + "GitHub token", in + "Router", in + "Printer"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestDeletingALockedItemUnlocksItFirst(t *testing.T) {
+	c, srv := browseRig(t)
+	items, err := c.Search(t.Context(), client.LoginCollection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.Lock()
+	if err := c.DeleteItem(t.Context(), items[0]); !errors.Is(err, client.ErrDismissed) || len(labels(t, c)) != 1 {
+		t.Errorf("a dismissed prompt: got %v and left %q", err, labels(t, c))
+	}
+	srv.Answer("login-pw")
+	if err := c.DeleteItem(t.Context(), items[0]); err != nil || len(labels(t, c)) != 0 {
+		t.Errorf("got %v and left %q", err, labels(t, c))
+	}
+}
+
+func TestAnItemMatchesItsLabelItsPathAndItsAttributes(t *testing.T) {
+	it := client.Item{Path: client.LoginCollection + "/7", Label: "GitHub token", Attributes: map[string]string{"service": "git"}}
+	for query, want := range map[string]bool{"": true, " HUB ": true, "login/7": true, "service=GIT": true, "gitlab": false} {
+		if got := it.Match(query); got != want {
+			t.Errorf("%q: got %v, want %v", query, got, want)
+		}
 	}
 }
 
