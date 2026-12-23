@@ -390,3 +390,37 @@ func TestWhatFollowingCosts(t *testing.T) {
 		})
 	}
 }
+
+func TestReadAllReadsSeveralPropertiesAtOnce(t *testing.T) {
+	bus := dbustest.Start(t)
+	served := serveLevels(t, bus.Conn(t), at(40))
+	t.Cleanup(served.stop)
+	remote := dbusx.NewRemote(bus.Conn(t), testAddress)
+	var read level
+	on := true
+	if err := dbusx.ReadAll(t.Context(), remote,
+		dbusx.OnProperty(levelProperty, func(l level) { read = l }),
+		dbusx.OnProperty(dbusx.Plain[bool]("On"), func(v bool) { on = v }),
+	); err != nil || read != at(40) || on {
+		t.Fatalf("ReadAll = %v with level %+v, on %v", err, read, on)
+	}
+	served.level.Set(at(101))
+	err := dbusx.ReadAll(t.Context(), remote,
+		dbusx.OnProperty(levelProperty, func(level) { t.Error("a value that does not decode was delivered") }),
+		dbusx.OnProperty(dbusx.Plain[bool]("Missing"), func(bool) { t.Error("a property nothing serves was delivered") }),
+	)
+	if !errors.Is(err, errTooHigh) || !strings.Contains(err.Error(), "Missing") {
+		t.Errorf("ReadAll = %v, want it to name the bad level and the missing property", err)
+	}
+}
+
+func TestReadAllNeverStartsTheService(t *testing.T) {
+	bus, started := activated(t)
+	activatable := testAddress
+	activatable.Activatable = true
+	err := dbusx.ReadAll(t.Context(), dbusx.NewRemote(bus.Conn(t), activatable), dbusx.OnProperty(levelProperty, func(level) {}))
+	requireOnly(t, err, dbusx.ErrNotRunning)
+	if started() {
+		t.Error("ReadAll started the service")
+	}
+}

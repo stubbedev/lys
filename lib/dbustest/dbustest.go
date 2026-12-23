@@ -62,6 +62,22 @@ type Service struct {
 	Exec []string
 }
 
+// Unstartable is an activatable service that is not running and fails to
+// start: a call that may start it fails, and started reports whether the
+// bus has tried.
+func Unstartable(t testing.TB, name string) (service Service, started func() bool) {
+	t.Helper()
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Fatalf("dbustest: %v", err)
+	}
+	marker := filepath.Join(t.TempDir(), "started")
+	return Service{Name: name, Exec: []string{sh, "-c", `: > "$0"; exit 1`, marker}}, func() bool {
+		_, err := os.Stat(marker)
+		return err == nil
+	}
+}
+
 // StarterEnv is the variable the bus hands an activated Service its
 // address in.
 const StarterEnv = "DBUS_STARTER_ADDRESS"

@@ -5,9 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -200,15 +197,8 @@ func TestAnOwnerLeavingInMidCallIsNotRunning(t *testing.T) {
 
 func activated(t *testing.T) (bus *dbustest.Bus, started func() bool) {
 	t.Helper()
-	sh, err := exec.LookPath("sh")
-	if err != nil {
-		t.Fatal(err)
-	}
-	marker := filepath.Join(t.TempDir(), "started")
-	return dbustest.Start(t, dbustest.Service{Name: name, Exec: []string{sh, "-c", `: > "$0"; exit 1`, marker}}), func() bool {
-		_, err := os.Stat(marker)
-		return err == nil
-	}
+	service, started := dbustest.Unstartable(t, name)
+	return dbustest.Start(t, service), started
 }
 
 func TestOnlyACallToAnActivatableServiceStartsIt(t *testing.T) {

@@ -60,6 +60,17 @@ func FollowAll(ctx context.Context, r Remote, failed func(error), properties ...
 	return watch, nil
 }
 
+// ReadAll reads several properties of one interface at once and hands
+// each to its handler; none of them is newer than another. Like Read it
+// never starts the service.
+func ReadAll(ctx context.Context, r Remote, properties ...Followed) error {
+	values, _, err := getAll(ctx, r.obj, dbus.FlagNoAutoStart, r.address.Interface)
+	if err != nil {
+		return err
+	}
+	return r.deliver(values, properties)
+}
+
 type presence uint8
 
 const (
@@ -137,8 +148,7 @@ func (f *follower) left(why error) {
 func (f *follower) read(ctx context.Context) error {
 	reading, cancel := context.WithTimeout(ctx, watchTimeout)
 	defer cancel()
-	iface := f.remote.address.Interface
-	values, answered, err := getAll(reading, f.remote.obj, dbus.FlagNoAutoStart, iface)
+	values, answered, err := getAll(reading, f.remote.obj, dbus.FlagNoAutoStart, f.remote.address.Interface)
 	switch {
 	case ctx.Err() != nil:
 		return dbus.CloseFDs([]any{values})
@@ -150,15 +160,20 @@ func (f *follower) read(ctx context.Context) error {
 		return err
 	}
 	f.service, f.asOf = present, answered
+	return f.remote.deliver(values, f.properties)
+}
+
+// deliver hands each of properties its value among those read from r.
+func (r Remote) deliver(values map[string]dbus.Variant, properties []Followed) error {
 	var errs []error
-	for _, p := range f.properties {
+	for _, p := range properties {
 		value, ok := values[p.name]
 		if !ok {
-			errs = append(errs, unread(f.remote.obj, iface, p.name, errNoProperty))
+			errs = append(errs, unread(r.obj, r.address.Interface, p.name, errNoProperty))
 			continue
 		}
 		if err := p.deliver(value); err != nil {
-			errs = append(errs, unread(f.remote.obj, iface, p.name, err))
+			errs = append(errs, unread(r.obj, r.address.Interface, p.name, err))
 		}
 	}
 	return errors.Join(append(errs, dbus.CloseFDs([]any{values}))...)

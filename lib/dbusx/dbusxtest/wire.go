@@ -182,7 +182,7 @@ func EmitPropertiesChanged(conn *dbus.Conn, path dbus.ObjectPath, c dbusx.Change
 // what conn sends of name.
 func ServeHolding(t testing.TB, bus *dbustest.Bus, conn *dbus.Conn, s dbusx.Service, name string, serve func(*dbus.Conn, dbusx.Service) (func(), error)) (*Wire, *Held) {
 	t.Helper()
-	held := holdIn(t, &s, name)
+	held := holdIn(t, s.Name, &s.Published, s.Properties, name)
 	release, err := serve(conn, s)
 	if err != nil {
 		t.Fatalf("serve %s: %v", s.Name, err)
@@ -191,22 +191,36 @@ func ServeHolding(t testing.TB, bus *dbustest.Bus, conn *dbus.Conn, s dbusx.Serv
 	return DialWire(t, bus, conn.Names()[0], s.Path, name), held
 }
 
-func holdIn(t testing.TB, s *dbusx.Service, name string) *Held {
+// ExportHolding is ServeHolding for an interface that shares its
+// connection's name with others: export puts iface at path on conn, and
+// takes no name.
+func ExportHolding(t testing.TB, bus *dbustest.Bus, conn *dbus.Conn, path dbus.ObjectPath, iface dbusx.Interface, name string, export func(*dbus.Conn, dbusx.Interface) (func(), error)) (*Wire, *Held) {
 	t.Helper()
-	for i, p := range s.Published {
+	held := holdIn(t, iface.Name, &iface.Published, iface.Properties, name)
+	unexport, err := export(conn, iface)
+	if err != nil {
+		t.Fatalf("export %s: %v", iface.Name, err)
+	}
+	t.Cleanup(unexport)
+	return DialWire(t, bus, conn.Names()[0], path, name), held
+}
+
+func holdIn(t testing.TB, server string, published *[]dbusx.PublishedProperty, properties dbusx.Getters, name string) *Held {
+	t.Helper()
+	for i, p := range *published {
 		if p.Name() == name {
 			held := Hold(p.Wire)
-			s.Published = slices.Clone(s.Published)
-			s.Published[i] = heldProperty{PublishedProperty: p, held: held}
+			*published = slices.Clone(*published)
+			(*published)[i] = heldProperty{PublishedProperty: p, held: held}
 			return held
 		}
 	}
-	get, ok := s.Properties[name]
+	get, ok := properties[name]
 	if !ok {
-		t.Fatalf("%s serves no property %s to hold", s.Name, name)
+		t.Fatalf("%s serves no property %s to hold", server, name)
 	}
 	held := Hold(get)
-	s.Properties[name] = held.Get
+	properties[name] = held.Get
 	return held
 }
 
