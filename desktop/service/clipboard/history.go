@@ -426,6 +426,8 @@ type stored struct {
 	digest Digest
 	summed bool
 	pinned bool
+	// copies is how many times the entry was copied and not taken back.
+	copies int
 	// head is what a listing reads of the entry while p is nil, and seen
 	// whether one listed it.
 	head Head
@@ -560,6 +562,7 @@ func (h *History) judge(mime string, data []byte) verdict {
 		return verdict{}
 	}
 	entry := h.entries[i]
+	entry.copies++
 	copy(h.entries[1:i+1], h.entries[:i])
 	h.entries[0] = entry
 	if entry.p == nil {
@@ -572,7 +575,7 @@ func (h *History) judge(mime string, data []byte) verdict {
 func (h *History) insert(mime string, buf memory.Slice[byte]) uint64 {
 	id := h.nextID
 	h.nextID++
-	h.entries = slices.Insert(h.entries, 0, stored{id: id, mime: mime, size: buf.Len(), p: newPayload(&h.mem, buf)})
+	h.entries = slices.Insert(h.entries, 0, stored{id: id, mime: mime, size: buf.Len(), copies: 1, p: newPayload(&h.mem, buf)})
 	h.account(h.entries[0], 1)
 	h.evict()
 	return id
@@ -682,6 +685,21 @@ func (h *History) Remove(id uint64) bool {
 	return true
 }
 
+// takeBack takes one copy of an entry back, and with the last of them
+// forgets it, pinned or not, reporting whether it did.
+func (h *History) takeBack(id uint64) bool {
+	i := h.index(id)
+	if i < 0 {
+		return false
+	}
+	h.entries[i].copies--
+	if h.entries[i].copies > 0 {
+		return false
+	}
+	h.removeAt(i)
+	return true
+}
+
 // pinned reports whether the entry with this id is pinned.
 func (h *History) pinned(id uint64) bool {
 	i := h.index(id)
@@ -702,20 +720,22 @@ func (h *History) ClearUnpinned() {
 	})
 }
 
-// Clear forgets everything, pinned entries included.
-func (h *History) Clear() {
-	for _, e := range h.entries {
+// Close lets go of every entry's bytes for good: a later Push is an
+// error. What a Store holds stays listed, as after a restart, so that a
+// copy taken back later can still leave it.
+func (h *History) Close() {
+	h.entries = slices.DeleteFunc(h.entries, func(e stored) bool {
 		if e.p != nil {
 			e.p.release()
 		}
+		if !e.summed {
+			h.account(e, -1)
+		}
+		return !e.summed
+	})
+	for i := range h.entries {
+		h.entries[i].p = nil
 	}
-	h.entries = nil
-	h.size, h.count, h.pinnedSize = 0, 0, 0
-}
-
-// Close forgets everything for good: a later Push is an error.
-func (h *History) Close() {
-	h.Clear()
 	h.closed = true
 }
 
@@ -785,7 +805,7 @@ func (e stored) shelf() shelf {
 // their bytes.
 func (h *History) restore(records []Record, on shelf) {
 	for _, r := range records {
-		e := stored{id: h.nextID, mime: r.Mime, size: r.Size, digest: r.Digest, summed: true, pinned: on == pinnedShelf, head: r.Head}
+		e := stored{id: h.nextID, mime: r.Mime, size: r.Size, digest: r.Digest, summed: true, copies: 1, pinned: on == pinnedShelf, head: r.Head}
 		h.nextID++
 		h.entries = append(h.entries, e)
 		h.account(e, 1)
@@ -826,10 +846,11 @@ func (h *History) unloaded(wanted func(*stored) bool) []onDisk {
 }
 
 // fill gives a restored entry its bytes, taking buf; false, buf not
-// taken, when the entry left or was filled meanwhile.
+// taken, when the entry left or was filled meanwhile, or the history
+// closed.
 func (h *History) fill(id uint64, buf memory.Slice[byte]) (filled, learned bool) {
 	i := h.index(id)
-	if i < 0 || h.entries[i].p != nil {
+	if i < 0 || h.entries[i].p != nil || h.closed {
 		return false, false
 	}
 	return true, h.entries[i].take(newPayload(&h.mem, buf))

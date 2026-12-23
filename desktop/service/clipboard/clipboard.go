@@ -21,13 +21,16 @@ import (
 // that copied; a selection the history did not keep, a secret among
 // them, stays gone. The primary selection is not remembered.
 //
-// Entries, Read, Forget, Clear and SetBudget are safe from any goroutine.
+// Entries, Read, Forget, ClearUnpinned and SetBudget are safe from any goroutine.
 // Copy and CopyForPaste hop onto the loop goroutine themselves, since
 // claiming a selection is Wayland work.
 type Clipboard struct {
 	mu      sync.Mutex
 	history *History
-	closed  bool
+	// closed is once Close began: nothing is recorded any more, and what
+	// still leaves the history leaves saved, where Close keeps it, with it.
+	closed bool
+	saved  *Store
 
 	pins    *Store
 	saver   *saver
@@ -60,7 +63,8 @@ type Clipboard struct {
 
 // pendingRead is one selection read, streaming off the heap into buf.
 // Once done, buf holds the whole selection when ok, and nothing
-// otherwise.
+// otherwise. id is written on the loop goroutine and retracted by any,
+// both with c.mu held.
 type pendingRead struct {
 	mime      string
 	buf       *offheap.Buffer
@@ -190,17 +194,24 @@ func (c *Clipboard) Read(id uint64) ([]byte, error) {
 
 // Forget drops one entry, pinned or not, reporting whether it was
 // there.
-func (c *Clipboard) Forget(id uint64) bool {
+func (c *Clipboard) Forget(id uint64) bool { return c.drop(id, (*History).Remove) }
+
+// drop has remove take the entry out of the history, and with it out of
+// the store that holds it, reporting whether it went.
+func (c *Clipboard) drop(id uint64, remove func(*History, uint64) bool) bool {
 	c.mu.Lock()
-	pinned := c.history.pinned(id)
-	ok := c.history.Remove(id)
+	on, holds := historyShelf, c.saved
+	if c.history.pinned(id) {
+		on, holds = pinnedShelf, c.pins
+	}
+	ok := remove(c.history, id)
 	if ok {
 		c.changedLocked()
 	}
 	c.mu.Unlock()
-	if pinned {
-		if err := c.store(c.pins, pinnedShelf); err != nil {
-			log.Printf("clipboard: forgetting pinned entry %d: %v", id, err)
+	if ok && holds != nil {
+		if err := c.store(holds, on); err != nil {
+			log.Printf("clipboard: forgetting entry %d: %v", id, err)
 		}
 	}
 	return ok
@@ -313,8 +324,9 @@ func (c *Clipboard) takeOver(id uint64) {
 // which needs neither keyboard focus nor an input event, serves it to
 // every receiver that asks until another client takes the selection,
 // and remembers it like any other copy. Retract, from any goroutine,
-// takes the copy back: it forgets the history entry and gives the
-// selection up if it still holds it. Loop goroutine only.
+// takes the copy back: it gives the selection up if it still holds it,
+// and the history forgets the entry unless someone else copied the same.
+// Loop goroutine only.
 func (c *Clipboard) Put(content transfer.Content) (retract func(), err error) {
 	if content.Empty() {
 		return nil, errors.New("clipboard: put: the content offers no mime type")
@@ -329,21 +341,36 @@ func (c *Clipboard) Put(content transfer.Content) (retract func(), err error) {
 		return nil, fmt.Errorf("clipboard: put %v: %w", content.Mimes, err)
 	}
 	read := c.record(content)
-	return func() { c.invoke(func() { c.retract(s, read) }) }, nil
+	return func() {
+		c.takeBack(read)
+		c.invoke(func() { c.giveUp(s) })
+	}, nil
 }
 
-func (c *Clipboard) retract(s *serving, read *pendingRead) {
-	if c.serving[app.SelectionClipboard] == s {
-		delete(c.serving, app.SelectionClipboard)
-		s.claim.Release()
-		s.end()
+// giveUp ends s if it still holds the regular selection. Loop goroutine
+// only.
+func (c *Clipboard) giveUp(s *serving) {
+	if c.serving[app.SelectionClipboard] != s {
+		return
 	}
+	delete(c.serving, app.SelectionClipboard)
+	s.claim.Release()
+	s.end()
+}
+
+// takeBack takes the copy read records, nil for one the history does not
+// keep, out of the history again, or keeps it from getting there. It does
+// not wait for the loop, which may have ended.
+func (c *Clipboard) takeBack(read *pendingRead) {
 	if read == nil {
 		return
 	}
+	c.mu.Lock()
+	id, again := read.id, read.retracted
 	read.retracted = true
-	if read.id != 0 {
-		c.Forget(read.id)
+	c.mu.Unlock()
+	if id != 0 && !again {
+		c.drop(id, (*History).takeBack)
 	}
 }
 
@@ -397,7 +424,8 @@ func (c *Clipboard) serve(sel app.Selection, src app.SelectionSource, release fu
 // clipboard records nothing afterwards. Pastes still being written
 // free their entry when they finish; reads still in flight are freed
 // now, and their transfers end on the next write. A persisted history
-// is saved one last time first. Loop goroutine, or once the loop ended.
+// is saved one last time first, and a copy taken back later still leaves
+// it. Loop goroutine, or once the loop ended.
 func (c *Clipboard) Close() {
 	for sel, s := range c.serving {
 		delete(c.serving, sel)
@@ -409,14 +437,20 @@ func (c *Clipboard) Close() {
 		r.discard()
 	}
 	c.reads = nil
-	if sv := c.stopSaver(); sv != nil {
+	sv := c.stopSaver()
+	c.mu.Lock()
+	c.closed = true
+	if sv != nil {
+		c.saved = sv.store
+	}
+	c.mu.Unlock()
+	if sv != nil {
 		if err := c.store(sv.store, historyShelf); err != nil {
 			log.Printf("clipboard: saving the history on close: %v", err)
 		}
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.closed = true
 	c.history.Close()
 }
 

@@ -176,15 +176,15 @@ func TestAnAgedOutOrRemovedIDResolvesToNothing(t *testing.T) {
 	}
 }
 
-func TestClearForgetsEverything(t *testing.T) {
+func TestClearingForgetsEveryEntry(t *testing.T) {
 	h := defaultHistory(t)
 	push(t, h, textMime, []byte("one"))
 	push(t, h, textMime, []byte("two"))
 
-	h.Clear()
+	h.ClearUnpinned()
 
 	if h.Len() != 0 || len(texts(h)) != 0 {
-		t.Fatal("Clear left entries")
+		t.Fatal("clearing left entries")
 	}
 	// Ids keep counting: a row drawn before the clear cannot name a
 	// selection made after it.
@@ -572,7 +572,7 @@ func TestEveryDroppedEntryIsFreed(t *testing.T) {
 		t.Errorf("removed: %d allocations, want 1", live(h))
 	}
 	push(t, h, textMime, []byte("i"))
-	h.Clear()
+	h.ClearUnpinned()
 	if n := live(h); n != 0 {
 		t.Errorf("cleared: %d allocations, want none", n)
 	}
@@ -591,7 +591,7 @@ func TestAListedEntryOutlivesItsEviction(t *testing.T) {
 	snap := h.Entries()
 
 	push(t, h, textMime, []byte("newer"))
-	h.Clear()
+	h.ClearUnpinned()
 
 	if n := live(h); n != 1 {
 		t.Fatalf("%d allocations while the snapshot holds the evicted entry, want 1", n)

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/waittest"
@@ -555,6 +556,16 @@ func putCopy(t *testing.T, c *Clipboard) (retract func()) {
 	return retract
 }
 
+// waitLocked waits for cond, which reads c, to hold.
+func waitLocked(t *testing.T, c *Clipboard, what string, cond func() bool) {
+	t.Helper()
+	waittest.Until(t, func() bool {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return cond()
+	}, what)
+}
+
 // wantOnlySaved lets the saver finish what it was woken for and stops it,
 // with none of the saving Close does, then wants data alone on disk.
 func wantOnlySaved(t *testing.T, dir string, c *Clipboard, data string) {
@@ -592,11 +603,7 @@ func TestACopyRetractedWhileASaveHoldsItLeavesTheSavedHistory(t *testing.T) {
 		c.saver.store.mu.Lock()
 		defer c.saver.store.mu.Unlock()
 		retract := putCopy(t, c)
-		waittest.Until(t, func() bool {
-			c.mu.Lock()
-			defer c.mu.Unlock()
-			return c.history.entries[0].p.refs.Load() > 1
-		}, "a save to hold the copy")
+		waitLocked(t, c, "a save to hold the copy", func() bool { return c.history.entries[0].p.refs.Load() > 1 })
 		retract()
 	}()
 	wantOnlySaved(t, dir, c, "kept")
@@ -628,21 +635,132 @@ func TestARetractedCopyLeavesThePinnedStore(t *testing.T) {
 	}
 }
 
-// Taking a copy back wakes the saver once; again, when there is nothing
-// left to take, not at all.
-func TestRetractingACopyAlreadyGoneSavesNothing(t *testing.T) {
+// Forgetting an entry wakes the saver once; one already gone, not at all.
+func TestForgettingWhatIsGoneSavesNothing(t *testing.T) {
 	c, _ := newTestClipboard(t, nil)
-	retract := putCopy(t, c)
+	putCopy(t, c)
+	id := idOf(t, c, retractedCopy)
 	idle := &saver{dirty: make(chan struct{}, 1)}
 	c.saver = idle
 	t.Cleanup(func() { c.saver = nil })
 	for i, want := range []int{1, 0} {
-		retract()
+		c.Forget(id)
 		if got := len(idle.dirty); got != want {
-			t.Errorf("retract %d woke the saver %d times, want %d", i+1, got, want)
+			t.Errorf("forgetting it %d times woke the saver %d times, want %d", i+1, got, want)
 		}
 		for len(idle.dirty) > 0 {
 			<-idle.dirty
 		}
+	}
+}
+
+// The same content copied twice is one entry, which stays, on disk too,
+// until each copy of it was taken back.
+func TestARetractLeavesTheSameContentCopiedElsewhere(t *testing.T) {
+	elsewhere := func(_ *testing.T, _ *Clipboard, dev *fakeDevice) (retract func()) {
+		copyIn(dev, "image/png", retractedCopy)
+		return func() {}
+	}
+	put := func(t *testing.T, c *Clipboard, _ *fakeDevice) (retract func()) { return putCopy(t, c) }
+	for _, tc := range []struct {
+		name          string
+		first, second func(*testing.T, *Clipboard, *fakeDevice) (retract func())
+		stays         bool
+	}{
+		{"copied elsewhere afterwards", put, elsewhere, true},
+		{"copied elsewhere before", elsewhere, put, true},
+		{"put twice", put, put, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			c, dev := session(t, dir, true)
+			copyIn(dev, textMime, "kept")
+			first, second := tc.first(t, c, dev), tc.second(t, c, dev)
+			first()
+			first()
+			if got := len(listed(c)); got != 2 {
+				t.Errorf("%d entries with one of two copies taken back, want both", got)
+			}
+			second()
+			if !tc.stays {
+				wantOnlySaved(t, dir, c, "kept")
+				return
+			}
+			c.Close()
+			if got := len(mustStore(t, filepath.Join(dir, historyDir)).Records()); got != 2 {
+				t.Errorf("%d entries saved, want the one copied elsewhere too", got)
+			}
+		})
+	}
+}
+
+func TestARetractLeavesTheSameContentSavedBefore(t *testing.T) {
+	dir := t.TempDir()
+	c, dev := session(t, dir, true)
+	copyIn(dev, "image/png", retractedCopy)
+	c.Close()
+	c2, _ := session(t, dir, true)
+	putCopy(t, c2)()
+	wantOnlySaved(t, dir, c2, retractedCopy)
+}
+
+// A copy taken back leaves the disk at any point of the shell's end.
+func TestARetractAsTheShellEndsLeavesTheSavedHistory(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		end  func(t *testing.T, c *Clipboard, retract func())
+	}{
+		{"once the loop ended", func(_ *testing.T, c *Clipboard, retract func()) {
+			c.invoke = func(func()) {}
+			retract()
+			c.Close()
+		}},
+		{"while the last save runs", func(t *testing.T, c *Clipboard, retract func()) {
+			store := c.saver.store
+			var ending sync.WaitGroup
+			store.mu.Lock()
+			ending.Go(c.Close)
+			waitLocked(t, c, "the last save to hold the copy", func() bool {
+				return c.closed && c.history.entries[0].p.refs.Load() > 1
+			})
+			ending.Go(retract)
+			waitLocked(t, c, "the copy to leave the history", func() bool { return c.history.Len() == 1 })
+			store.mu.Unlock()
+			ending.Wait()
+		}},
+		{"once closed", func(_ *testing.T, c *Clipboard, retract func()) {
+			c.Close()
+			retract()
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			c, dev := session(t, dir, true)
+			copyIn(dev, textMime, "kept")
+			retract := putCopy(t, c)
+			waitSaved(t, c.saver.store, 2)
+			tc.end(t, c, retract)
+			wantOnlySaved(t, dir, c, "kept")
+			if got := live(c.history); got != 0 {
+				t.Errorf("%d allocations left once closed", got)
+			}
+		})
+	}
+}
+
+func TestAPinnedCopyRetractedOnceClosedLeavesThePinnedStore(t *testing.T) {
+	dir := t.TempDir()
+	c, dev := session(t, dir, false)
+	copyIn(dev, textMime, "pinned")
+	retract := putCopy(t, c)
+	for _, data := range []string{"pinned", retractedCopy} {
+		if err := c.Pin(idOf(t, c, data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.Close()
+	retract()
+	if got := mustStore(t, filepath.Join(dir, pinnedDir)).Records(); len(got) != 1 || got[0].Digest != DigestOf([]byte("pinned")) {
+		t.Errorf("records = %+v, want the other pin alone", got)
 	}
 }

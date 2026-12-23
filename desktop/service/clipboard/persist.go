@@ -92,6 +92,10 @@ func (c *Clipboard) loadUnlisted() {
 // said in the log; any other read failure leaves it for the next try.
 func (c *Clipboard) load(wanted func(*stored) bool) (learned [len(shelves)]bool) {
 	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return learned
+	}
 	todo := c.history.unloaded(wanted)
 	pins := c.pins
 	var saved *Store

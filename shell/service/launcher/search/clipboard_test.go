@@ -127,7 +127,7 @@ func TestClipboardImagePreviewReadsTheEntryWhenAsked(t *testing.T) {
 	if err != nil || content.Image == nil {
 		t.Fatalf("content %+v, %v", content, err)
 	}
-	h.history.Clear()
+	h.history.ClearUnpinned()
 	if _, err := launcher.LoadPreview(ctx, got[0].Preview); err == nil {
 		t.Error("an entry gone since the row was drawn is an error")
 	}
