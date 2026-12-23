@@ -152,7 +152,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 		timers: newLauncherTimers(xdg.Env(ctx.Getenv), ui.clock), calculations: newCalculations(xdg.Env(ctx.Getenv), ui.clock.Now),
 		notes:       newLauncherNotes(xdg.Env(ctx.Getenv), ui.clock.Now, noteWindowDeps{app: application, after: deps.After, font: font}),
 		scriptLines: search.NewScriptLines(),
-		languages:   &languageShelves{env: xdg.Env(ctx.Getenv), home: ui.home}, translation: &http.Client{},
+		languages:   newLanguageShelves(xdg.Env(ctx.Getenv), ui.home, ui.clock), translation: &http.Client{},
 		switchUser: switchUser(exec.LookPath),
 		machine:    &search.Machine{Kernel: ctx.Kernel, Disk: ui.home, Sample: waitOn(ui.clock, cpuSampleSpan)},
 		outputs:    &launcherOutputs{compositor: ctx.Compositor}, displayChanges: search.NewDisplayChanges(ui.clock),

@@ -6,35 +6,65 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/xdg"
+	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/dictionary"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/spell"
 	"github.com/stubbedev/lys/shell/service/translate"
 )
 
+// shelfLife is how long after they were last asked for the dictionaries
+// are kept: across a few openings of the panel, not for the session.
+const shelfLife = 5 * time.Minute
+
 // kept is a value opened the first time it is asked for under a key and
-// kept until it is asked for under another: the dictionaries, read once
-// across the panel's sessions and again only when the configuration
-// names others. Askers meanwhile wait for the one opening.
+// kept until it is asked for under another, or not at all for shelfLife:
+// the dictionaries, read once across the panel's sessions and again only
+// when the configuration names others or they were let go. Askers
+// meanwhile wait for the one opening, and may read on in a value let go.
 type kept[T any] struct {
+	clock timeclock.Clock
+
 	mu    sync.Mutex
 	key   string
-	held  bool
 	value T
+	// lease is nil while nothing is held.
+	lease *lease
 }
+
+// lease is one asker's claim on a kept value.
+type lease struct{ stop func() bool }
 
 // get is the value kept under key, opened now when there is none.
 func (k *kept[T]) get(key string, open func() T) T {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if !k.held || k.key != key {
-		k.value, k.key, k.held = open(), key, true
+	if k.lease != nil {
+		k.lease.stop()
 	}
+	if k.lease == nil || k.key != key {
+		k.value, k.key = open(), key
+	}
+	claim := &lease{}
+	claim.stop = k.clock.AfterFunc(shelfLife, func() { k.expire(claim) })
+	k.lease = claim
 	return k.value
+}
+
+// expire lets the value go, unless it was asked for since claim was made.
+func (k *kept[T]) expire(claim *lease) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.lease != claim {
+		return
+	}
+	var none T
+	k.value, k.lease = none, nil
 }
 
 // languageShelves keep the spelling dictionaries and the offline
@@ -44,6 +74,14 @@ type languageShelves struct {
 	home     string
 	spellers kept[[]search.Speller]
 	books    kept[[]search.DefinitionBook]
+}
+
+func newLanguageShelves(env xdg.Env, home string, clock timeclock.Clock) *languageShelves {
+	return &languageShelves{
+		env: env, home: home,
+		spellers: kept[[]search.Speller]{clock: clock},
+		books:    kept[[]search.DefinitionBook]{clock: clock},
+	}
 }
 
 // spellingLanguages are the languages spelling checks: those

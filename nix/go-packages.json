@@ -15971,8 +15971,10 @@
       "fmt",
       "golang.org/x/text/encoding",
       "golang.org/x/text/encoding/charmap",
+      "hash/maphash",
       "io",
       "io/fs",
+      "iter",
       "os",
       "path/filepath",
       "slices",
@@ -15981,7 +15983,11 @@
       "unicode",
       "unicode/utf8"
     ],
+    "testImports": [
+      "lib/testbuild"
+    ],
     "testExternal": [
+      "sync",
       "testing"
     ]
   },

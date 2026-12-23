@@ -18,6 +18,7 @@ const maxWordsHint = 1 << 18
 // left out.
 func (d *Dictionary) readDic(text string, flags *flagReader) error {
 	n := 0
+	var words *wordListBuilder
 	for line := range strings.Lines(text) {
 		n++
 		if len(line) > maxLineBytes {
@@ -29,7 +30,7 @@ func (d *Dictionary) readDic(text string, flags *flagReader) error {
 			if err != nil || count < 0 {
 				return fmt.Errorf("the dictionary file, line 1: %q is not its word count", line)
 			}
-			d.words = make(map[string][]flagSet, min(count, maxWordsHint))
+			words = newWordListBuilder(min(count, maxWordsHint), len(text))
 			continue
 		}
 		word, field := splitEntry(line)
@@ -37,18 +38,14 @@ func (d *Dictionary) readDic(text string, flags *flagReader) error {
 		if word == "" {
 			continue
 		}
-		var fs flagSet
-		if field != "" {
-			var err error
-			if fs, err = flags.set(field); err != nil {
-				return fmt.Errorf("the dictionary file, line %d: %w", n, err)
-			}
+		if err := words.add(word, field, flags.set); err != nil {
+			return fmt.Errorf("the dictionary file, line %d: %w", n, err)
 		}
-		d.words[word] = append(d.words[word], fs)
 	}
 	if n == 0 {
 		return errors.New("the dictionary file is empty")
 	}
+	d.words = words.list()
 	return nil
 }
 
@@ -58,6 +55,12 @@ func splitEntry(line string) (word, flags string) {
 	line = strings.TrimSpace(cutMorphology(line))
 	if line == "" {
 		return "", ""
+	}
+	if !strings.Contains(line, `\/`) {
+		if i := strings.IndexByte(line[1:], '/'); i >= 0 {
+			return line[:i+1], line[i+2:]
+		}
+		return line, ""
 	}
 	var b strings.Builder
 	for i := 0; i < len(line); i++ {

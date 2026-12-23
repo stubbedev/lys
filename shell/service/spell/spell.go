@@ -28,7 +28,7 @@ var (
 // only once parsed, so safe from any goroutine.
 type Dictionary struct {
 	name  string
-	words map[string][]flagSet
+	words wordList
 	// prefixes and suffixes are the affix rules by the text they add.
 	prefixes, suffixes map[string][]*affix
 	// continued are the suffix rules whose continuation classes name
@@ -200,18 +200,15 @@ func (d *Dictionary) checkCased(w string, accept accepts) bool {
 // prefix and suffix form, from a root accept allows. A form the
 // dictionary forbids is no word however it is formed.
 func (d *Dictionary) check(w string, accept accepts) bool {
-	homonyms, ok := d.words[w]
-	if ok {
-		for _, fs := range homonyms {
-			if fs.has(d.special.forbidden) {
-				return false
-			}
+	stands := false
+	for fs := range d.words.flagsOf(w) {
+		if fs.has(d.special.forbidden) {
+			return false
 		}
-		for _, fs := range homonyms {
-			if d.standsAlone(fs) && accept(fs) {
-				return true
-			}
-		}
+		stands = stands || (d.standsAlone(fs) && accept(fs))
+	}
+	if stands {
+		return true
 	}
 	return d.suffixed(w, accept) || d.prefixed(w, accept)
 }
@@ -224,7 +221,7 @@ func (d *Dictionary) standsAlone(fs flagSet) bool {
 // rootOf reports a root of w carrying flag that is a word once affixed:
 // neither forbidden nor only for compounds, and allowed by accept.
 func (d *Dictionary) rootOf(root string, accept accepts, flags ...flag) bool {
-	for _, fs := range d.words[root] {
+	for fs := range d.words.flagsOf(root) {
 		if fs.has(d.special.forbidden) || fs.has(d.special.onlyInCompound) || !accept(fs) {
 			continue
 		}
