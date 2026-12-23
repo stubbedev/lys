@@ -5035,13 +5035,13 @@
   },
   "desktop/vfs/smbfs": {
     "imports": [
-      "desktop/vfs"
+      "desktop/vfs",
+      "lib/third_party/smb2"
     ],
     "external": [
       "context",
       "errors",
       "fmt",
-      "github.com/cloudsoda/go-smb2",
       "io",
       "io/fs",
       "net",
@@ -9429,6 +9429,134 @@
     ],
     "testExternal": [
       "testing"
+    ]
+  },
+  "lib/third_party/smb2": {
+    "imports": [
+      "lib/lazy",
+      "lib/third_party/smb2/internal/crypto/ccm",
+      "lib/third_party/smb2/internal/crypto/cmac",
+      "lib/third_party/smb2/internal/erref",
+      "lib/third_party/smb2/internal/msrpc",
+      "lib/third_party/smb2/internal/ntlm",
+      "lib/third_party/smb2/internal/smb2",
+      "lib/third_party/smb2/internal/spnego",
+      "lib/third_party/smb2/internal/srvsvc",
+      "lib/third_party/smb2/internal/utf16le"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "crypto/aes",
+      "crypto/cipher",
+      "crypto/hmac",
+      "crypto/rand",
+      "crypto/sha256",
+      "crypto/sha512",
+      "encoding/asn1",
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "hash",
+      "io",
+      "io/fs",
+      "math/rand",
+      "net",
+      "os",
+      "runtime",
+      "sort",
+      "strings",
+      "sync",
+      "sync/atomic",
+      "syscall",
+      "time",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "lib/third_party/smb2/internal/crypto/ccm": {
+    "external": [
+      "bytes",
+      "crypto/cipher",
+      "errors"
+    ]
+  },
+  "lib/third_party/smb2/internal/crypto/cmac": {
+    "external": [
+      "crypto/cipher",
+      "hash"
+    ]
+  },
+  "lib/third_party/smb2/internal/erref": {
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "lib/third_party/smb2/internal/msrpc": {
+    "external": [
+      "encoding/binary",
+      "fmt"
+    ]
+  },
+  "lib/third_party/smb2/internal/ntlm": {
+    "imports": [
+      "lib/third_party/smb2/internal/utf16le"
+    ],
+    "external": [
+      "bytes",
+      "crypto/hmac",
+      "crypto/md5",
+      "crypto/rand",
+      "crypto/rc4",
+      "encoding/binary",
+      "errors",
+      "golang.org/x/crypto/md4",
+      "hash",
+      "hash/crc32",
+      "strings",
+      "time"
+    ]
+  },
+  "lib/third_party/smb2/internal/smb2": {
+    "imports": [
+      "lib/third_party/smb2/internal/utf16le"
+    ],
+    "external": [
+      "crypto/rand",
+      "encoding/binary",
+      "strconv",
+      "strings",
+      "unicode/utf16"
+    ]
+  },
+  "lib/third_party/smb2/internal/spnego": {
+    "external": [
+      "encoding/asn1",
+      "errors",
+      "github.com/geoffgarside/ber"
+    ]
+  },
+  "lib/third_party/smb2/internal/srvsvc": {
+    "imports": [
+      "lib/third_party/smb2/internal/utf16le"
+    ],
+    "external": [
+      "encoding/binary"
+    ]
+  },
+  "lib/third_party/smb2/internal/utf16le": {
+    "external": [
+      "encoding/binary",
+      "strings",
+      "unicode/utf16"
     ]
   },
   "lib/third_party/typesetting/bidi": {
@@ -16539,6 +16667,7 @@
       "desktop/terminal",
       "lib/i18n",
       "lib/intconv",
+      "lib/lazy",
       "lib/third_party/gomath",
       "lib/wmipc",
       "lib/wmipc/wmclient",
@@ -16588,6 +16717,7 @@
       "lib/fileuri",
       "lib/logtest",
       "lib/sockdir",
+      "lib/testbuild",
       "lib/testhome",
       "shell/service/fileindex/fileindextest",
       "shell/service/launcher/launchertest"

@@ -30,7 +30,7 @@ func TestLinksNoUserInterface(t *testing.T) {
 		}
 	}
 	for _, link := range links {
-		for _, heavy := range []string{"charm.land/", "github.com/charmbracelet/", "github.com/mattn/go-runewidth", "golang.org/x/image", "modernc.org/", "testing"} {
+		for _, heavy := range []string{"charm.land/", "encoding/gob", "github.com/charmbracelet/", "github.com/mattn/go-runewidth", "golang.org/x/image", "modernc.org/", "testing"} {
 			if link == heavy || strings.HasPrefix(link, heavy) && strings.HasSuffix(heavy, "/") {
 				t.Errorf("lysctl links %s", link)
 			}

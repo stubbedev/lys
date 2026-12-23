@@ -1,5 +1,5 @@
 // Package smbfs is a network location over SMB 2 and 3 (smb://) through
-// github.com/cloudsoda/go-smb2, behind vfs.FS. The location's root
+// lib/third_party/smb2, behind vfs.FS. The location's root
 // is the server: its shares are the root's folders, each mounted the
 // first time a path below it is used.
 package smbfs
@@ -17,9 +17,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cloudsoda/go-smb2"
-
 	"github.com/stubbedev/lys/desktop/vfs"
+	"github.com/stubbedev/lys/lib/third_party/smb2"
 )
 
 // The NTSTATUS codes a connection types.

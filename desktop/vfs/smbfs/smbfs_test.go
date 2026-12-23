@@ -12,9 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cloudsoda/go-smb2"
-
 	"github.com/stubbedev/lys/desktop/vfs"
+	"github.com/stubbedev/lys/lib/third_party/smb2"
 )
 
 // No pure-Go SMB server exists to test against: these tests cover what

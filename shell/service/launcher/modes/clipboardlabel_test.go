@@ -35,13 +35,15 @@ func labelsIn(t *testing.T, locale string, maxChars int, selections ...[2]string
 	return labels
 }
 
-var everyKind = [][2]string{
-	{"text/plain", "  first line\n  second line  "},
-	{clipboard.URIListMime, "file:///tmp/notes.txt\n"},
-	{clipboard.URIListMime, "file:///tmp/a.txt\nfile:///tmp/b.txt\n"},
-	{clipboard.URIListMime, "https://example.com\n"},
-	{"image/png", strings.Repeat("\x00", 2048)},
-	{"application/pdf", "%PDF"},
+func everyKind() [][2]string {
+	return [][2]string{
+		{"text/plain", "  first line\n  second line  "},
+		{clipboard.URIListMime, "file:///tmp/notes.txt\n"},
+		{clipboard.URIListMime, "file:///tmp/a.txt\nfile:///tmp/b.txt\n"},
+		{clipboard.URIListMime, "https://example.com\n"},
+		{"image/png", strings.Repeat("\x00", 2048)},
+		{"application/pdf", "%PDF"},
+	}
 }
 
 func TestAClipboardRowIsLabelledInTheLocalesLanguageAndUnits(t *testing.T) {
@@ -51,14 +53,14 @@ func TestAClipboardRowIsLabelledInTheLocalesLanguageAndUnits(t *testing.T) {
 		"fr":    {"first line second line", "notes.txt", "a.txt, b.txt (2 fichiers)", "Aucun fichier", "Image · image/png · 2,0\u202fKio", "application/pdf · 4\u202fo"},
 		"pt":    {"first line second line", "notes.txt", "a.txt, b.txt (2 ficheiros)", "Nenhum ficheiro", "Imagem · image/png · 2,0 KiB", "application/pdf · 4 B"},
 	} {
-		if got := labelsIn(t, locale, 160, everyKind...); !slices.Equal(got, want) {
+		if got := labelsIn(t, locale, 160, everyKind()...); !slices.Equal(got, want) {
 			t.Errorf("%s labels = %q, want %q", locale, got, want)
 		}
 	}
 }
 
 func TestAClipboardRowKeepsNoEnglishInAnotherLanguage(t *testing.T) {
-	for _, label := range labelsIn(t, "de", 160, everyKind[2:]...) {
+	for _, label := range labelsIn(t, "de", 160, everyKind()[2:]...) {
 		for _, english := range []string{"Image", "files", "KB"} {
 			if strings.Contains(label, english) {
 				t.Errorf("de label %q carries the English %q", label, english)

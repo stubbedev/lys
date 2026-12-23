@@ -226,15 +226,19 @@ var kindViews = [clipboard.KindOther + 1]kindView{
 		},
 	},
 	clipboard.KindImage: {
-		icon:  "ld-image-symbolic",
-		label: sizedLabel("launcher-clipboard-image"),
+		icon: "ld-image-symbolic",
+		label: func(l *i18n.Loader, e clipboard.Entry, _ int) string {
+			return sizedLabel(l, "launcher-clipboard-image", e)
+		},
 		preview: func(history ClipboardHistory, e clipboard.Entry) launcher.Preview {
 			return launcher.Preview{Load: entryLoader(history, e), Facts: entryFacts(e)}
 		},
 	},
 	clipboard.KindOther: {
-		icon:  "ld-layers-symbolic",
-		label: sizedLabel("launcher-clipboard-other"),
+		icon: "ld-layers-symbolic",
+		label: func(l *i18n.Loader, e clipboard.Entry, _ int) string {
+			return sizedLabel(l, "launcher-clipboard-other", e)
+		},
 		preview: func(_ ClipboardHistory, e clipboard.Entry) launcher.Preview {
 			return launcher.Preview{Facts: entryFacts(e)}
 		},
@@ -246,10 +250,8 @@ func KindIcon(k clipboard.Kind) string { return kindViews[k].icon }
 
 // sizedLabel labels an entry by its type and size in the message key
 // names.
-func sizedLabel(key string) func(*i18n.Loader, clipboard.Entry, int) string {
-	return func(l *i18n.Loader, e clipboard.Entry, _ int) string {
-		return l.Get(key, i18n.Str("mime", e.Mime), i18n.Str("size", l.ByteSize(intconv.Clamp[uint64](e.Size()))))
-	}
+func sizedLabel(l *i18n.Loader, key string, e clipboard.Entry) string {
+	return l.Get(key, i18n.Str("mime", e.Mime), i18n.Str("size", l.ByteSize(intconv.Clamp[uint64](e.Size()))))
 }
 
 // EntryLabel is a clipboard entry's row in l's language: text folded

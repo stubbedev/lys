@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/lazy"
 )
 
 // unitKind keeps conversions between things that convert.
@@ -35,7 +36,7 @@ type unit struct {
 // units are the spellings accepted, folded to lower case except where
 // case is the meaning (Mb megabit against MB megabyte is handled first,
 // in lookupUnit).
-var units = buildUnits()
+var units = lazy.Value[map[string]unit]{Make: buildUnits}
 
 func buildUnits() map[string]unit {
 	table := []struct {
@@ -141,10 +142,11 @@ func buildUnits() map[string]unit {
 // lookupUnit reads a unit: the exact spelling first, so "Mbit" and "MB"
 // keep their case's meaning, then folded.
 func lookupUnit(s string) (unit, bool) {
-	if u, ok := units[s]; ok {
+	known := units.Get()
+	if u, ok := known[s]; ok {
 		return u, true
 	}
-	u, ok := units[strings.ToLower(s)]
+	u, ok := known[strings.ToLower(s)]
 	return u, ok
 }
 

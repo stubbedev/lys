@@ -255,6 +255,7 @@ const sections = [
           { text: 'onehtml', link: '/third-party/onehtml' },
           { text: 'onerender', link: '/third-party/onerender' },
           { text: 'rasterx', link: '/third-party/rasterx' },
+          { text: 'smb2', link: '/third-party/smb2' },
           { text: 'typesetting', link: '/third-party/typesetting' },
           { text: 'vector', link: '/third-party/vector' },
           { text: 'vk', link: '/third-party/vk' },
