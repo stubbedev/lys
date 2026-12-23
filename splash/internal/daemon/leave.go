@@ -64,11 +64,23 @@ func (d *daemon) finishLeave() (bool, error) {
 	return true, errors.Join(append(errs, d.recordDuration())...)
 }
 
+// unbindFramebufferConsoles keeps the kernel's console off the frame that
+// stays until the reset. One that has yet to take over the VTs does so first,
+// while the splash is the DRM master, or it would with the exitrd's first text.
 func (d *daemon) unbindFramebufferConsoles() error {
 	if !d.showsPicture() {
 		return nil
 	}
-	unbound, err := d.cfg.UnbindFramebufferConsoles()
+	if d.term.vt != nil {
+		takeOver := func() error {
+			d.term.vtq.do(Terminal.TakeOverConsole)
+			return nil
+		}
+		if err := d.cfg.VTConsoles.EndDeferral(takeOver, d.cfg.Clock.After); err != nil {
+			d.cfg.Log.Warn("the kernel's framebuffer console may take the screen before the reset", "err", err)
+		}
+	}
+	unbound, err := d.cfg.VTConsoles.UnbindFramebuffer()
 	if len(unbound) > 0 {
 		d.cfg.Log.Info("unbound the kernel's framebuffer console, so a switch to text mode leaves the frame on screen", "vtconsoles", unbound)
 	}

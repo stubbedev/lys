@@ -213,6 +213,15 @@ func (v *VT) Text() error {
 	return nil
 }
 
+// TakeOverConsole has a framebuffer console whose takeover the kernel deferred
+// take over the VTs, which the VT has to be on screen for.
+func (v *VT) TakeOverConsole() error {
+	if err := vtconsole.TakeOver(v.t); err != nil {
+		return v.fail("have the framebuffer console take over", err)
+	}
+	return nil
+}
+
 // Rows is how many lines of text the VT shows.
 func (v *VT) Rows() (int, error) {
 	w, err := v.t.Winsize()

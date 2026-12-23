@@ -10523,9 +10523,25 @@
       "path/filepath",
       "regexp",
       "slices",
-      "strings"
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "lib/vtconsole/vtconsoletest"
     ],
     "testExternal": [
+      "maps",
+      "testing"
+    ]
+  },
+  "lib/vtconsole/vtconsoletest": {
+    "imports": [
+      "lib/vtconsole"
+    ],
+    "external": [
+      "os",
+      "path/filepath",
+      "strings",
       "testing"
     ]
   },
@@ -11183,6 +11199,7 @@
       "lib/testhome",
       "lib/third_party/godbus",
       "lib/userdb/userdbtest",
+      "lib/vtconsole/vtconsoletest",
       "lib/waittest",
       "login/internal/keyboard/keyboardtest"
     ],
@@ -20004,6 +20021,7 @@
     ],
     "testImports": [
       "lib/testbuild",
+      "lib/vtconsole/vtconsoletest",
       "lib/waittest"
     ],
     "testExternal": [

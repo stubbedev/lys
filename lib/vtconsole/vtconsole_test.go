@@ -1,100 +1,80 @@
-package vtconsole
+package vtconsole_test
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/vtconsole"
+	"github.com/stubbedev/lys/lib/vtconsole/vtconsoletest"
 )
 
-func vtConsole(t *testing.T, dir, entry, name, bind string) string {
+func checkBound(t *testing.T, k vtconsoletest.Kernel, when string, want map[string]bool) {
 	t.Helper()
-	con := filepath.Join(dir, entry)
-	if err := os.MkdirAll(con, 0o755); err != nil {
-		t.Fatal(err)
+	got := map[string]bool{}
+	for entry := range want {
+		got[entry] = k.Bound(t, entry)
 	}
-	for file, content := range map[string]string{"name": name + "\n", "bind": bind + "\n"} {
-		if err := os.WriteFile(filepath.Join(con, file), []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
+	if !maps.Equal(got, want) {
+		t.Errorf("%s the consoles' binds are %v, want %v", when, got, want)
 	}
-	return filepath.Join(con, "bind")
 }
 
-func bindOf(t *testing.T, path string) string {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return strings.TrimSpace(string(b))
-}
-
-func TestUnbindingTheFramebufferConsolesLeavesTheOthersBound(t *testing.T) {
+func TestUnbindingAndBindingAgainLeavesTheOtherConsolesAlone(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	dummy := vtConsole(t, dir, "vtcon0", "(S) dummy device", "1")
-	fbcon := vtConsole(t, dir, "vtcon1", "(M) frame buffer device", "1")
-	idle := vtConsole(t, dir, "vtcon2", "(S) frame buffer device", "0")
-	got, err := (Class{Consoles: dir}).UnbindFramebuffer()
+	k := vtconsoletest.New(t)
+	k.Add(t, "vtcon0", vtconsoletest.Dummy, true)
+	k.Add(t, "vtcon1", vtconsoletest.Framebuffer, true)
+	k.Add(t, "vtcon2", vtconsoletest.Framebuffer, false)
+	unbound, err := k.UnbindFramebuffer()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(got, []string{"vtcon1"}) {
-		t.Errorf("unbound %q, want only the bound frame buffer console vtcon1", got)
+	if !slices.Equal(unbound, []string{"vtcon1"}) {
+		t.Errorf("unbound %q, want only the bound framebuffer console vtcon1", unbound)
 	}
-	for path, want := range map[string]string{dummy: "1", fbcon: "0", idle: "0"} {
-		if b := bindOf(t, path); b != want {
-			t.Errorf("%s reads %q, want %q", path, b, want)
-		}
-	}
-	if again, err := (Class{Consoles: dir}).UnbindFramebuffer(); err != nil || len(again) != 0 {
+	checkBound(t, k, "after unbinding", map[string]bool{"vtcon0": true, "vtcon1": false, "vtcon2": false})
+	if again, err := k.UnbindFramebuffer(); err != nil || len(again) != 0 {
 		t.Errorf("unbinding again unbound %q with %v, want nothing", again, err)
 	}
+	if err := k.Bind(unbound); err != nil {
+		t.Fatal(err)
+	}
+	checkBound(t, k, "after binding again", map[string]bool{"vtcon0": true, "vtcon1": true, "vtcon2": false})
 }
 
 func TestUnbindingFramebufferConsolesWithoutVTsDoesNothing(t *testing.T) {
 	t.Parallel()
-	if got, err := (Class{Consoles: filepath.Join(t.TempDir(), "absent")}).UnbindFramebuffer(); err != nil || len(got) != 0 {
+	if got, err := vtconsoletest.New(t).UnbindFramebuffer(); err != nil || len(got) != 0 {
 		t.Errorf("unbound %q with %v on a kernel without VT consoles, want nothing", got, err)
 	}
 }
 
-func TestAVTConsoleWithoutANameIsAnError(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, "vtcon0"), 0o755); err != nil {
+func unnamed(t *testing.T, k vtconsole.Class) string {
+	t.Helper()
+	dir := filepath.Join(k.Consoles, "vtcon0")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (Class{Consoles: dir}).UnbindFramebuffer(); err == nil || !strings.Contains(err.Error(), "read the name of "+filepath.Join(dir, "vtcon0")) {
-		t.Errorf("got %v, want an error naming the console whose name could not be read", err)
-	}
+	return dir
 }
 
-func TestBindRebindsWhatUnbindingUnbound(t *testing.T) {
+func TestAVTConsoleWithoutANameIsAnError(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	fbcon := vtConsole(t, dir, "vtcon1", "(M) frame buffer device", "1")
-	idle := vtConsole(t, dir, "vtcon2", "(S) frame buffer device", "0")
-	unbound, err := (Class{Consoles: dir}).UnbindFramebuffer()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := (Class{Consoles: dir}).Bind(unbound); err != nil {
-		t.Fatal(err)
-	}
-	for path, want := range map[string]string{fbcon: "1", idle: "0"} {
-		if b := bindOf(t, path); b != want {
-			t.Errorf("%s reads %q after binding again, want %q", path, b, want)
-		}
+	k := vtconsoletest.New(t)
+	dir := unnamed(t, k.Class)
+	if _, err := k.UnbindFramebuffer(); err == nil || !strings.Contains(err.Error(), "read the name of "+dir) {
+		t.Errorf("got %v, want an error naming the console whose name could not be read", err)
 	}
 }
 
 func TestBindingAConsoleThatIsGoneNamesIt(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	if err := (Class{Consoles: dir}).Bind([]string{"vtcon7"}); err == nil || !strings.Contains(err.Error(), "bind "+filepath.Join(dir, "vtcon7")) {
+	k := vtconsoletest.New(t)
+	if err := k.Bind([]string{"vtcon7"}); err == nil || !strings.Contains(err.Error(), "bind "+filepath.Join(k.Consoles, "vtcon7")) {
 		t.Errorf("got %v, want an error naming the console that could not be bound", err)
 	}
 }

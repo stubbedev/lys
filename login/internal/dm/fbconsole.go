@@ -14,26 +14,28 @@ import (
 const (
 	takeoverPoll = 20 * time.Millisecond
 	takeoverWait = 30 * time.Second
-
-	deferralPoll = 2 * time.Millisecond
-	deferralWait = time.Second
 )
 
 type framebufferConsole struct {
-	// deferred reports whether the console waits for text to take over the VTs,
-	// and takeOver gives it some on the VT on screen.
-	deferred func() (bool, error)
-	takeOver func(vt int) error
-	unbind   func() ([]string, error)
-	bind     func([]string) error
+	// endDeferral has a console whose takeover is deferred take over, on the VT
+	// on screen.
+	endDeferral func(vt int, after func(time.Duration) <-chan time.Time) error
+	unbind      func() ([]string, error)
+	bind        func([]string) error
 
 	mu      sync.Mutex
 	unbound []string
 	release uint64
 }
 
-func newFramebufferConsole(class vtconsole.Class) *framebufferConsole {
-	return &framebufferConsole{deferred: class.TakeoverDeferred, takeOver: takeOverOn, unbind: class.UnbindFramebuffer, bind: class.Bind}
+func newFramebufferConsole(class vtconsole.Class, takeOver func(vt int) error) *framebufferConsole {
+	return &framebufferConsole{
+		endDeferral: func(vt int, after func(time.Duration) <-chan time.Time) error {
+			return class.EndDeferral(func() error { return takeOver(vt) }, after)
+		},
+		unbind: class.UnbindFramebuffer,
+		bind:   class.Bind,
+	}
 }
 
 func takeOverOn(vt int) error {
@@ -53,7 +55,7 @@ func (f *framebufferConsole) handOff(vt int, clock clock) uint64 {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.release++
-	if err := f.endDeferral(vt, clock); err != nil {
+	if err := f.endDeferral(vt, clock.after); err != nil {
 		log.Printf("dm: have the framebuffer console take over the VTs while the greeter's compositor holds the screen: %v; text on VT %d may put the console on screen before the session's compositor takes it", err, vt)
 	}
 	unbound, err := f.unbind()
@@ -66,26 +68,6 @@ func (f *framebufferConsole) handOff(vt int, clock clock) uint64 {
 		log.Printf("dm: unbound the framebuffer console %v, so the greeter's last frame stays on screen until the session's compositor replaces it", unbound)
 	}
 	return f.release
-}
-
-func (f *framebufferConsole) endDeferral(vt int, clock clock) error {
-	if deferred, err := f.deferred(); err != nil || !deferred {
-		return err
-	}
-	if err := f.takeOver(vt); err != nil {
-		return err
-	}
-	deadline := clock.after(deferralWait)
-	for {
-		if deferred, err := f.deferred(); err != nil || !deferred {
-			return err
-		}
-		select {
-		case <-deadline:
-			return fmt.Errorf("it has not within %s", deferralWait)
-		case <-clock.after(deferralPoll):
-		}
-	}
 }
 
 func (f *framebufferConsole) restore(why string) {

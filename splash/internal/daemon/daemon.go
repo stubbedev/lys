@@ -83,6 +83,15 @@ type Terminal interface {
 	Write(b []byte) (int, error)
 	Restore() error
 	Leave() error
+	// TakeOverConsole has a framebuffer console whose takeover the kernel
+	// deferred take over the VTs.
+	TakeOverConsole() error
+}
+
+// VTConsoles are the kernel's console drivers, vtconsole.System.
+type VTConsoles interface {
+	EndDeferral(takeOver func() error, after func(time.Duration) <-chan time.Time) error
+	UnbindFramebuffer() ([]string, error)
 }
 
 // Console is the console's output, captured while the splash shows so the
@@ -163,13 +172,13 @@ type Config struct {
 	// theme and every theme Reload reads draw.
 	BGRT *splashframe.BGRT
 	// RasterizeLogo draws the logo for a scale in a colour off the loop.
-	RasterizeLogo             func(scale int, c render.Color) (*theme.LogoRaster, error)
-	SaveLastFrame             func(splashframe.LastFrame) error
-	ForgetLastFrame           func() error
-	UnbindFramebufferConsoles func() ([]string, error)
-	LoadKeymap                func() (string, error)
-	Clock                     Clock
-	Log                       *slog.Logger
+	RasterizeLogo   func(scale int, c render.Color) (*theme.LogoRaster, error)
+	SaveLastFrame   func(splashframe.LastFrame) error
+	ForgetLastFrame func() error
+	VTConsoles      VTConsoles
+	LoadKeymap      func() (string, error)
+	Clock           Clock
+	Log             *slog.Logger
 	// started hands a test the daemon as Run makes it.
 	started func(*daemon)
 }

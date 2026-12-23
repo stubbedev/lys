@@ -8,6 +8,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"time"
 )
 
 // fbcon is the framebuffer console's own entry beside the framebuffers.
@@ -35,6 +36,37 @@ func (c Class) TakeoverDeferred() (bool, error) {
 	return err == nil && len(consoles) == 0, err
 }
 
+// DeferralWait bounds how long EndDeferral waits for the kernel to take over,
+// which it does on a worker of its own, looked for every deferralPoll.
+const (
+	DeferralWait = time.Second
+	deferralPoll = 2 * time.Millisecond
+)
+
+// EndDeferral has a console whose takeover is deferred take over, for which
+// takeOver calls TakeOver on the VT on screen, and returns once it has, so
+// that UnbindFramebuffer finds it. It is for whoever is about to give up the
+// DRM master, before that. Without a deferred takeover it does nothing.
+func (c Class) EndDeferral(takeOver func() error, after func(time.Duration) <-chan time.Time) error {
+	if deferred, err := c.TakeoverDeferred(); err != nil || !deferred {
+		return err
+	}
+	if err := takeOver(); err != nil {
+		return err
+	}
+	deadline := after(DeferralWait)
+	for {
+		if deferred, err := c.TakeoverDeferred(); err != nil || !deferred {
+			return err
+		}
+		select {
+		case <-deadline:
+			return fmt.Errorf("vtconsole: the framebuffer console has not taken over the VTs within %s", DeferralWait)
+		case <-after(deferralPoll):
+		}
+	}
+}
+
 // VT is a virtual terminal to write on.
 type VT interface {
 	io.Writer
@@ -50,7 +82,7 @@ const (
 // TakeOver ends a deferred takeover: it shows a character on vt, which has to
 // be the VT on screen, for as long as the kernel needs to notice, and leaves
 // vt in the mode it had. The kernel takes over on its own time after that;
-// TakeoverDeferred tells when it has. The character is not seen while a DRM
+// EndDeferral waits for it. The character is not seen while a DRM
 // master holds the outputs.
 func TakeOver(vt VT) error {
 	mode, err := vt.Mode()

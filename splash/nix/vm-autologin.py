@@ -12,3 +12,15 @@ with logs_on_failure(machine, greeter_logs):
     log = whole_output(machine, "journalctl -b -t lys-login -o cat --no-pager")
     assert "takes over the splash's" not in log, "the greeter after the logout drew the boot splash's stale frame"
     splash_quit_once(machine, "a compositor replaced the splash's frame")
+
+    # No VT had text to show: the reboot splash is the first to have the
+    # framebuffer console take over.
+    machine.fail("grep -q 'frame buffer device' /sys/class/vtconsole/*/name")
+    logo = placed_logo(machine, screenshot(machine, "autologin-logged-out").size)
+    reboot_to_reset(machine)
+    console = machine.get_console_log()
+    assert unbound_console in console, "the reboot splash did not have the kernel's framebuffer console take over and unbind it, so the exitrd's first text puts it on screen"
+    assert "the kernel's framebuffer console may take the screen before the reset" not in console, "the framebuffer console did not take over while the reboot splash held the screen"
+    shown = content(screenshot(machine, "autologin-rebooting"), background)
+    assert inside(shown, logo), f"at the reset the screen shows {shown}, more than the logo in {logo}"
+    machine.crash()

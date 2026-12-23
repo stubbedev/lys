@@ -217,8 +217,10 @@ so the reset comes after the fade. Before answering, the splash unbinds the
 kernel's framebuffer console from the VTs: entering its exitrd,
 `systemd-shutdown` switches the console to text mode, which makes the kernel
 put its console on the display over a DRM master, and an idle splash would not
-take it back. A later retained quit or a message changes
-nothing on screen. `SIGTERM` in these modes also fades the group out and keeps
+take it back. A console whose takeover the kernel still defers, after a quiet
+boot in which no VT had text to show, takes over first: that sets no mode while
+the splash is the DRM master, where the exitrd's first text would. A later
+retained quit or a message changes nothing on screen. `SIGTERM` in these modes also fades the group out and keeps
 the frame; in `boot` and `updates`, `SIGTERM` and `SIGINT` quit as `quit` does.
 
 Exception: when a card is driven by `nvidia`, whose shutdown requires all DRM

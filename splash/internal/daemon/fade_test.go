@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/vtconsole/vtconsoletest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/splash/internal/kms"
 	"github.com/stubbedev/lys/splash/internal/protocol"
@@ -331,6 +332,40 @@ func TestACardGoingAwayOnceTheFrameStaysUntilTheResetIsLeftAlone(t *testing.T) {
 			}
 			if _, graphics := r.vt.reclaimed(); !graphics {
 				t.Error("the VT went to text after the frame was left until the reset")
+			}
+		})
+	}
+}
+
+// A console that has yet to take over the VTs does so while the splash holds
+// the screen, and is unbound when the quit is answered. When it does not, the
+// splash says why and the shutdown goes on.
+func TestADeferredConsoleIsKeptOffTheFrameThatStaysUntilTheReset(t *testing.T) {
+	t.Parallel()
+	const unbound = `msg="unbound the kernel's framebuffer console`
+	for _, tc := range []struct {
+		name  string
+		fails bool
+		says  string
+	}{
+		{"it takes over", false, unbound},
+		{"it does not", true, `msg="the kernel's framebuffer console may take the screen before the reset"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var logs lockedBuffer
+			kernel := vtconsoletest.Deferred(t)
+			takeOver := kernel.TakeOver
+			if tc.fails {
+				takeOver = func() error { return errors.New("input/output error") }
+			}
+			r := pausedRun(t, setup{mode: Reboot, log: slog.New(slog.NewTextHandler(&logs, nil)), deferred: &kernel, takeOver: takeOver})
+			r.call(t, protocol.Quit{Retain: true}, protocol.Ack{})
+			if !strings.Contains(logs.String(), tc.says) || strings.Contains(logs.String(), unbound) == tc.fails {
+				t.Errorf("by the quit's answer the splash logged:\n%s\nwant %s", logs.String(), tc.says)
+			}
+			if !tc.fails && kernel.FramebufferBound(t) {
+				t.Error("the framebuffer console is bound when the quit is answered")
 			}
 		})
 	}

@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/vtconsole/vtconsoletest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/splash/internal/key"
 	"github.com/stubbedev/lys/splash/internal/kms"
@@ -192,6 +193,7 @@ type fakeVT struct {
 	caps      bool
 	capsReads int
 	out       strings.Builder
+	takeOver  func() error
 }
 
 func newVT() *fakeVT {
@@ -265,6 +267,8 @@ func (v *fakeVT) Text() error {
 	return nil
 }
 
+func (v *fakeVT) TakeOverConsole() error { return v.takeOver() }
+
 func (v *fakeVT) release(how string) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -298,7 +302,10 @@ type run struct {
 	unbinds  atomic.Int32
 }
 
-func (r *run) unbind() ([]string, error) {
+// EndDeferral finds a console that took over at boot.
+func (*run) EndDeferral(func() error, func(time.Duration) <-chan time.Time) error { return nil }
+
+func (r *run) UnbindFramebuffer() ([]string, error) {
 	if r.unbinds.Add(1) > 1 {
 		return nil, nil
 	}
@@ -377,6 +384,10 @@ type setup struct {
 	scale     int
 	bgrt      *splashframe.BGRT
 	vblank    bool
+	// deferred is a kernel whose framebuffer console takes over the VTs with
+	// takeOver, nil for one where it did at boot.
+	deferred *vtconsoletest.Kernel
+	takeOver func() error
 }
 
 type laterClock struct {
@@ -467,8 +478,13 @@ func start(t *testing.T, s setup) *run {
 	if clock == nil {
 		clock = SystemClock{}
 	}
+	var consoles VTConsoles = r
+	if s.deferred != nil {
+		consoles = s.deferred
+		r.vt.takeOver = s.takeOver
+	}
 	started := make(chan *daemon, 1)
-	cfg := Config{started: func(d *daemon) { started <- d }, BGRT: s.bgrt, LoadKeymap: keymap, Mode: s.mode, Server: listen(t, r.socket), Chroot: chroot, BootDuration: r.duration, LoadBootDuration: load, SaveBootDuration: save, LoadTheme: loadTheme, RasterizeLogo: theme.RasterizeLogo, SaveLastFrame: r.frames.save, ForgetLastFrame: r.frames.forget, UnbindFramebufferConsoles: r.unbind, Clock: clock, Log: log}
+	cfg := Config{started: func(d *daemon) { started <- d }, BGRT: s.bgrt, LoadKeymap: keymap, Mode: s.mode, Server: listen(t, r.socket), Chroot: chroot, BootDuration: r.duration, LoadBootDuration: load, SaveBootDuration: save, LoadTheme: loadTheme, RasterizeLogo: theme.RasterizeLogo, SaveLastFrame: r.frames.save, ForgetLastFrame: r.frames.forget, VTConsoles: consoles, Clock: clock, Log: log}
 	go func() {
 		r.done <- Run(ctx, cfg, th, Devices{Display: r.display, VT: vt, Console: r.console})
 	}()

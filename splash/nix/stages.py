@@ -282,18 +282,25 @@ def survives_switch(m):
     no_quit_unit(m, "after a switch")
 
 
-def reboot_shows_splash(m, splash, logo):
+unbound_console = "msg=\"unbound the kernel's framebuffer console, so a switch to text mode leaves the frame on screen\""
+
+
+def reboot_to_reset(m):
     m.execute("systemctl --no-block reboot", check_return=False, check_output=False)
     m.wait_for_console_text(r'msg="showing the splash" mode=reboot', timeout=seconds(30))
     await_until(180, lambda: (None, None if "paused" in m.send_monitor_command("info status") else "the VM has not paused at the reset"))
     stopped = m.wait_for_qmp_event(lambda e: e["event"] == "SHUTDOWN", timeout=seconds(10))
     assert stopped["data"]["reason"] == "guest-reset", f"the VM stopped for {stopped['data']}, not for the guest's reset"
+
+
+def reboot_shows_splash(m, splash, logo):
+    reboot_to_reset(m)
     rebooting = screenshot(m, "rebooting")
     console = m.get_console_log()
     assert 'msg="fading the status group out for the reset" mode=reboot' in console, "systemd-shutdown's hook never asked the reboot splash to fade its status group out"
     assert 'msg="the status group is gone, the frame stays until the reset" mode=reboot' in console, "the reboot splash did not finish fading its status group out before the reset"
     assert 'msg="the splash faded its status group out"' in console, "systemd-shutdown's hook did not hear the reboot splash finish its fade"
-    assert "msg=\"unbound the kernel's framebuffer console, so a switch to text mode leaves the frame on screen\"" in console, "the reboot splash left the kernel's framebuffer console bound, so the exitrd's switch to text mode takes the screen"
+    assert unbound_console in console, "the reboot splash left the kernel's framebuffer console bound, so the exitrd's switch to text mode takes the screen"
     assert_same(rebooting.crop(logo), splash.crop(logo), f"the logo in {logo} at the reset against the splash's")
     shown = content(rebooting, background)
     assert inside(shown, logo), f"at the reset the screen shows {shown}, more than the logo in {logo}: the status group did not fade out"
