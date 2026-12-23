@@ -11167,18 +11167,20 @@
   "mail/mailapi": {
     "imports": [
       "lib/dbusx",
+      "lib/intconv",
       "lib/third_party/godbus"
     ],
     "external": [
       "context",
       "fmt",
-      "os"
-    ],
-    "testImports": [
-      "lib/intconv"
+      "mime",
+      "os",
+      "path/filepath"
     ],
     "testExternal": [
       "errors",
+      "io",
+      "io/fs",
       "strings",
       "syscall",
       "testing"
@@ -11744,7 +11746,6 @@
       "io",
       "maps",
       "math",
-      "mime",
       "net/mail",
       "net/url",
       "os",

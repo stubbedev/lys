@@ -6,12 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/intconv"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
@@ -173,21 +170,11 @@ type NewMessage struct {
 // Compose opens m in lys-mail-client: each of its files opened here and
 // handed over as a descriptor, so the client never opens a path.
 func (b Bus) Compose(ctx context.Context, m NewMessage, token string) error {
-	files := make([]mailapi.File, 0, len(m.Paths))
-	opened := make([]*os.File, 0, len(m.Paths))
-	defer func() {
-		for _, f := range opened {
-			_ = f.Close()
-		}
-	}()
-	for _, p := range m.Paths {
-		f, err := os.Open(p) //nolint:gosec // a file the user picked to send
-		if err != nil {
-			return fmt.Errorf("send %s by mail: %w", p, err)
-		}
-		opened = append(opened, f)
-		files = append(files, mailapi.File{Name: filepath.Base(p), Data: dbus.UnixFD(intconv.Must[int32](f.Fd()))})
+	files, opened, err := mailapi.OpenFiles(m.Paths)
+	if err != nil {
+		return err
 	}
+	defer opened.Close()
 	return clientError(b.app.Compose(ctx, mailapi.NewMessage{To: m.To, Body: m.Body, Files: files}, token))
 }
 

@@ -2,11 +2,7 @@ package groups
 
 import (
 	"context"
-	"fmt"
 	"io"
-	"mime"
-	"os"
-	"path/filepath"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -122,40 +118,13 @@ func (r *RealMail) Identities(ctx context.Context) ([]mailapi.Identity, error) {
 	return r.client.Identities(ctx)
 }
 
-func openDraftFiles(paths []string) ([]*os.File, []mailapi.DraftFile, error) {
-	files := make([]*os.File, 0, len(paths))
-	out := make([]mailapi.DraftFile, 0, len(paths))
-	for _, path := range paths {
-		f, err := os.Open(path) //nolint:gosec
-		if err != nil {
-			closeFiles(files)
-			return nil, nil, fmt.Errorf("attachment %s: %w", path, err)
-		}
-		files = append(files, f)
-		typ := mime.TypeByExtension(filepath.Ext(path))
-		if typ == "" {
-			typ = "application/octet-stream"
-		}
-		out = append(out, mailapi.DraftFile{
-			Name: filepath.Base(path), Type: typ, Data: dbus.UnixFD(int32(f.Fd())), //nolint:gosec
-		})
-	}
-	return files, out, nil
-}
-
-func closeFiles(files []*os.File) {
-	for _, f := range files {
-		_ = f.Close()
-	}
-}
-
 func (r *RealMail) SaveDraft(ctx context.Context, d mailapi.Draft, paths []string) (mailapi.Saved, error) {
-	files, draftFiles, err := openDraftFiles(paths)
+	files, opened, err := mailapi.OpenFiles(paths)
 	if err != nil {
 		return mailapi.Saved{}, err
 	}
-	defer closeFiles(files)
-	d.Files = draftFiles
+	defer opened.Close()
+	d.Files = mailapi.Attached(files)
 	return r.client.SaveDraft(ctx, d)
 }
 
@@ -164,12 +133,12 @@ func (r *RealMail) Draft(ctx context.Context, id int64) (mailapi.Resumed, error)
 }
 
 func (r *RealMail) Send(ctx context.Context, d mailapi.Draft, paths []string) ([]string, error) {
-	files, draftFiles, err := openDraftFiles(paths)
+	files, opened, err := mailapi.OpenFiles(paths)
 	if err != nil {
 		return nil, err
 	}
-	defer closeFiles(files)
-	d.Files = draftFiles
+	defer opened.Close()
+	d.Files = mailapi.Attached(files)
 	return r.client.Send(ctx, d)
 }
 
@@ -178,14 +147,10 @@ func (r *RealMail) Open(ctx context.Context, id int64) error {
 }
 
 func (r *RealMail) Compose(ctx context.Context, to, paths []string, token string) error {
-	files, draftFiles, err := openDraftFiles(paths)
+	files, opened, err := mailapi.OpenFiles(paths)
 	if err != nil {
 		return err
 	}
-	defer closeFiles(files)
-	handed := make([]mailapi.File, len(draftFiles))
-	for i, f := range draftFiles {
-		handed[i] = f.File
-	}
-	return r.app.Compose(ctx, mailapi.NewMessage{To: to, Files: handed}, token)
+	defer opened.Close()
+	return r.app.Compose(ctx, mailapi.NewMessage{To: to, Files: files}, token)
 }
