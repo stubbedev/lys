@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/mcp"
+	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -303,26 +304,26 @@ func TestAIChatToolPolicyAppliesDenialsAndConfirmation(t *testing.T) {
 
 type fakePolicyConfirmer struct {
 	allow    bool
-	decision mcp.Decision
+	decision dialogqueueipc.Decision
 	err      error
 	calls    int
 	tool     string
 	action   string
 }
 
-func (f *fakePolicyConfirmer) Confirm(_ context.Context, tool, action string) (mcp.Decision, error) {
+func (f *fakePolicyConfirmer) Confirm(_ context.Context, tool, action string) (dialogqueueipc.Decision, error) {
 	f.calls++
 	f.tool, f.action = tool, action
 	if f.err != nil {
-		return mcp.DecisionDeny, f.err
+		return dialogqueueipc.Deny, f.err
 	}
 	if f.decision != "" {
 		return f.decision, nil
 	}
 	if f.allow {
-		return mcp.DecisionAllowOnce, nil
+		return dialogqueueipc.AllowOnce, nil
 	}
-	return mcp.DecisionDeny, nil
+	return dialogqueueipc.Deny, nil
 }
 
 func shortTempDir(t *testing.T) string {
@@ -537,7 +538,7 @@ func TestExternalChatBackendDeniesAToolThroughThePolicy(t *testing.T) {
 	_ = sess.Close()
 	<-done
 	decision := <-decisions
-	if decision.Allow || decision.Decision != string(mcp.DecisionDeny) || !strings.Contains(decision.Reason, i18n.T("launcher-ai-tool-denied")) {
+	if decision.Allow || decision.Decision != string(dialogqueueipc.Deny) || !strings.Contains(decision.Reason, i18n.T("launcher-ai-tool-denied")) {
 		t.Errorf("decision = %+v, want a denial naming the reason", decision)
 	}
 	if len(res.Steps) != 2 || res.Steps[1].Status != aiToolStatusFail || !strings.Contains(res.Steps[1].Content, i18n.T("launcher-ai-tool-denied")) {
@@ -581,7 +582,7 @@ func TestExternalChatBackendRemembersAllowChatAndAuditsRedactedDecisions(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	confirmer := &fakePolicyConfirmer{decision: mcp.DecisionAllowChat}
+	confirmer := &fakePolicyConfirmer{decision: dialogqueueipc.AllowChat}
 	audit := mcp.NewAuditLog()
 	root := &AIChatToolPolicy{Settings: mcp.DefaultSettings(), Confirmer: confirmer, Audit: audit}
 	sess, err := backend.Start(context.Background(), ChatStart{ChatID: "chat-1", Policy: root.ForChat("chat-1")})
@@ -598,7 +599,7 @@ func TestExternalChatBackendRemembersAllowChatAndAuditsRedactedDecisions(t *test
 	}
 	for _, wantID := range []string{"c1", "c2"} {
 		decision := <-decisions
-		if decision.ID != wantID || !decision.Allow || decision.Decision != string(mcp.DecisionAllowChat) {
+		if decision.ID != wantID || !decision.Allow || decision.Decision != string(dialogqueueipc.AllowChat) {
 			t.Errorf("decision = %+v, want %s allowed for chat", decision, wantID)
 		}
 	}
@@ -607,7 +608,7 @@ func TestExternalChatBackendRemembersAllowChatAndAuditsRedactedDecisions(t *test
 		t.Fatalf("audit entries = %+v, want 2", entries)
 	}
 	for _, entry := range entries {
-		if entry.ChatID != "chat-1" || entry.Decision != mcp.DecisionAllowChat || containsString(entry.Args, "secret body") {
+		if entry.ChatID != "chat-1" || entry.Decision != dialogqueueipc.AllowChat || containsString(entry.Args, "secret body") {
 			t.Errorf("audit entry = %+v", entry)
 		}
 	}

@@ -5,51 +5,102 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
-	"github.com/stubbedev/lys/shell/shell/dialogqueue"
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
-func TestConfirmShowsFullTextAndAnswers(t *testing.T) {
+const mailBody = "To: a@b\nSubject: Hi\n\nHello\n\nAttachment: /tmp/a\n---\n- old\n+ new"
+
+// decide asks r, does answer to its dialog once it may be granted, and
+// returns the decision.
+func (hs *harness) decide(t *testing.T, r dialogqueueipc.Request, answer func(c app.LayerConfig)) dialogqueueipc.Decision {
+	t.Helper()
+	got := make(chan dialogqueueipc.Decision, 1)
+	go func() { got <- hs.h.Decide(r) }()
+	c := hs.open(t)
+	hs.advance(consentArming)
+	hs.do(func() { answer(c) })
+	return <-got
+}
+
+func TestAToolOutsideAChatIsAllowedOnceOrDenied(t *testing.T) {
 	hs := newHarness(t, nil)
-	body := "To: a@b\nSubject: Hi\n\nHello\n\nAttachment: /tmp/a\n---\n- old\n+ new"
 	for _, tc := range []struct {
-		click string
-		want  bool
-	}{{"Allow", true}, {"Deny", false}} {
-		got := make(chan bool, 1)
-		go func() {
-			got <- hs.h.Confirm(dialogqueue.ConfirmRequest{
-				Title: "Allow mail.send?", Body: body, GrantLabel: "Allow", DenyLabel: "Deny",
-			})
-		}()
-		c := hs.open(t)
-		labels := treetest.Labels(c.Root)
-		if !slices.Contains(labels, "Allow mail.send?") || !slices.Contains(labels, body) {
-			t.Errorf("labels = %q, want title and full body", labels)
+		name         string
+		grant, deny  string
+		click        string
+		want         dialogqueueipc.Decision
+		wantedLabels []string
+	}{
+		{"allowed", "Send", "Keep", "Send", dialogqueueipc.AllowOnce, []string{"Send", "Keep"}},
+		{"denied", "Send", "Keep", "Keep", dialogqueueipc.Deny, []string{"Send", "Keep"}},
+		{"allowed by the default button", "", "", "Allow", dialogqueueipc.AllowOnce, []string{"Allow", "Deny"}},
+		{"denied by the default button", "", "", "Deny", dialogqueueipc.Deny, []string{"Allow", "Deny"}},
+	} {
+		request := dialogqueueipc.Request{
+			Title: "Allow mail.send?", Body: mailBody, GrantLabel: tc.grant, DenyLabel: tc.deny,
+			Tool: "mail.send", AllowChatLabel: "Always for this chat",
 		}
-		if !slices.Contains(labels, "An application") {
-			t.Errorf("labels = %q, want the requester", labels)
-		}
-		hs.advance(consentArming)
-		hs.do(func() { treetest.Button(t, c.Root, tc.click).OnClick() })
-		if r := <-got; r != tc.want {
-			t.Errorf("%s answered %v, want %v", tc.click, r, tc.want)
+		got := hs.decide(t, request, func(c app.LayerConfig) {
+			labels := treetest.Labels(c.Root)
+			for _, want := range append([]string{"Allow mail.send?", mailBody, "An application"}, tc.wantedLabels...) {
+				if !slices.Contains(labels, want) {
+					t.Errorf("%s: the dialog says %q, not %q", tc.name, labels, want)
+				}
+			}
+			if drops := treetest.All[*widget.Dropdown](c.Root); len(drops) != 0 {
+				t.Errorf("%s: a question of no chat offers %d choices", tc.name, len(drops))
+			}
+			treetest.Button(t, c.Root, tc.click).OnClick()
+		})
+		if got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }
 
-func TestConfirmUsesDefaultButtonLabels(t *testing.T) {
+func TestAToolInAChatIsAllowedOnceForTheChatOrDenied(t *testing.T) {
 	hs := newHarness(t, nil)
-	got := make(chan bool, 1)
-	go func() {
-		got <- hs.h.Confirm(dialogqueue.ConfirmRequest{Title: "Allow power.shutdown?", Body: "Shut down"})
-	}()
-	c := hs.open(t)
-	if labels := treetest.Labels(c.Root); !slices.Contains(labels, "Allow power.shutdown?") || !slices.Contains(labels, "Shut down") {
-		t.Errorf("labels = %q", labels)
+	request := dialogqueueipc.Request{
+		Title: "Allow mail.send?", Body: mailBody, GrantLabel: "Allow", DenyLabel: "Deny",
+		Tool: "mail.send", ChatID: "chat-1", AllowChatLabel: "For all of this chat",
 	}
-	hs.advance(consentArming)
-	hs.do(func() { treetest.Button(t, c.Root, "Allow").OnClick() })
-	if !<-got {
-		t.Error("the default allow button did not grant")
+	const once, chat = 0, 1
+	for _, tc := range []struct {
+		name  string
+		pick  int
+		click string
+		want  dialogqueueipc.Decision
+	}{
+		{"once", once, "Allow", dialogqueueipc.AllowOnce},
+		{"for the chat", chat, "Allow", dialogqueueipc.AllowChat},
+		{"denied", once, "Deny", dialogqueueipc.Deny},
+		{"denied after the chat was picked", chat, "Deny", dialogqueueipc.Deny},
+	} {
+		got := hs.decide(t, request, func(c app.LayerConfig) {
+			drops := treetest.All[*widget.Dropdown](c.Root)
+			if len(drops) != 1 || drops[0].Selected() != once || !slices.Equal(drops[0].Items(), []string{"Allow once", "For all of this chat"}) {
+				t.Fatalf("%s: %d choices, want one that starts at once", tc.name, len(drops))
+			}
+			drops[0].SetSelected(tc.pick)
+			treetest.Button(t, c.Root, tc.click).OnClick()
+		})
+		if got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestADismissedQuestionIsDenied(t *testing.T) {
+	hs := newHarness(t, nil)
+	for _, chat := range []string{"", "chat-1"} {
+		got := hs.decide(t, dialogqueueipc.Request{Title: "Allow?", ChatID: chat}, func(c app.LayerConfig) {
+			c.OnKey(nil, treetest.Code(xkb.KeyEscape), 0)
+		})
+		if got != dialogqueueipc.Deny {
+			t.Errorf("in chat %q: %q, want it denied", chat, got)
+		}
 	}
 }

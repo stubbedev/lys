@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mcp"
+	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
 type fakeMail struct {
@@ -125,10 +126,10 @@ type allowConfirmer struct {
 	act   string
 }
 
-func (a *allowConfirmer) Confirm(_ context.Context, _, action string) (mcp.Decision, error) {
+func (a *allowConfirmer) Confirm(_ context.Context, _, action string) (dialogqueueipc.Decision, error) {
 	a.calls++
 	a.act = action
-	return mcp.DecisionAllowOnce, nil
+	return dialogqueueipc.AllowOnce, nil
 }
 
 func TestMailEndToEndOverStdio(t *testing.T) {

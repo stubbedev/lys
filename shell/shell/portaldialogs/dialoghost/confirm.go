@@ -4,19 +4,35 @@ import (
 	"cmp"
 
 	"github.com/stubbedev/lys/lib/portaldialogs"
-	"github.com/stubbedev/lys/shell/shell/dialogqueue"
-	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
-// Confirm asks the shell dialog queue to grant or deny r.
-func (h *Dialogs) Confirm(r dialogqueue.ConfirmRequest) bool {
-	ok, _ := h.ask(portaldialogs.Caller{}, func(answer func(bool, string)) *widget.Card {
-		return h.confirm(answer, nil, consentText{
-			title:   r.Title,
-			body:    r.Body,
-			decline: cmp.Or(r.DenyLabel, "Deny"),
-			grant:   cmp.Or(r.GrantLabel, "Allow"),
-		})
-	})
-	return ok
+// Decide asks whether a tool may be used: this once, for the rest of the
+// chat when r names one, or not. A dismissed dialog denies.
+func (h *Dialogs) Decide(r dialogqueueipc.Request) dialogqueueipc.Decision {
+	access := portaldialogs.AccessRequest{
+		Title:      r.Title,
+		Body:       r.Body,
+		GrantLabel: cmp.Or(r.GrantLabel, "Allow"),
+		DenyLabel:  cmp.Or(r.DenyLabel, "Deny"),
+	}
+	if r.ChatID != "" {
+		access.Choices = []portaldialogs.Choice{{
+			ID:    "permission",
+			Label: "Permission",
+			Options: []portaldialogs.Option{
+				{ID: string(dialogqueueipc.AllowOnce), Label: "Allow once"},
+				{ID: string(dialogqueueipc.AllowChat), Label: cmp.Or(r.AllowChatLabel, "Always for this chat")},
+			},
+			Initial: string(dialogqueueipc.AllowOnce),
+		}}
+	}
+	granted, picked := h.Access(portaldialogs.Caller{}, access)
+	switch {
+	case !granted:
+		return dialogqueueipc.Deny
+	case len(picked) == 0:
+		return dialogqueueipc.AllowOnce
+	}
+	return dialogqueueipc.Decision(picked[0].Value)
 }

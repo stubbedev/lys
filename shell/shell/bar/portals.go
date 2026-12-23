@@ -24,12 +24,12 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/shell/internal/ipp"
+	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 	"github.com/stubbedev/lys/shell/service/dnssd"
 	"github.com/stubbedev/lys/shell/service/filechooseripc"
 	"github.com/stubbedev/lys/shell/service/printipc"
 	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/service/udisks/volumename"
-	"github.com/stubbedev/lys/shell/shell/dialogqueue"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/shell/shell/filechooser"
@@ -167,7 +167,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, saves *saveDialog, focused fu
 		Signal:     authSignal(portaldialogs.NewEmitter(conn)),
 	})
 	down.export(conn, "portal dialogs", portaldialogs.NewDaemon(dialogs).Export)
-	down.export(conn, "dialog queue", func(conn *dbus.Conn) (func(), error) { return dialogqueue.ServeConfirm(conn, dialogs) })
+	down.export(conn, "dialog queue", dialogqueueipc.NewDaemon(dialogs).Export)
 	cups := ipp.NewClient(ipp.DefaultServer())
 	printer := printdialog.New(printdialog.Deps{
 		Config:       current,

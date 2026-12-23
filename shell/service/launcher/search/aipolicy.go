@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/mcp"
+	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
 // AIChatToolPolicy applies the launcher's MCP deny and confirm settings to
@@ -67,45 +68,45 @@ func (p *AIChatToolPolicy) Authorize(ctx context.Context, tool string, args json
 
 // Decide is Authorize that also reports the permission decision applied:
 // allow once, allow for this chat, or deny.
-func (p *AIChatToolPolicy) Decide(ctx context.Context, tool string, args json.RawMessage) (mcp.Decision, error) {
+func (p *AIChatToolPolicy) Decide(ctx context.Context, tool string, args json.RawMessage) (dialogqueueipc.Decision, error) {
 	if p == nil {
-		return mcp.DecisionAllowOnce, nil
+		return dialogqueueipc.AllowOnce, nil
 	}
 	policy := p.mcpPolicy()
 	if !p.Settings.ToolAllowed(tool) {
-		policy.AuditDecision(tool, mcp.DecisionDeny, mcp.OutcomeDenied, args)
-		return mcp.DecisionDeny, &mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Detail: "denied by policy"}
+		policy.AuditDecision(tool, dialogqueueipc.Deny, mcp.OutcomeDenied, args)
+		return dialogqueueipc.Deny, &mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Detail: "denied by policy"}
 	}
 	if p.Settings.NeedsConfirm(tool) {
 		if policy.ChatAllowed(tool) {
-			policy.AuditDecision(tool, mcp.DecisionAllowChat, mcp.OutcomeOK, args)
-			return mcp.DecisionAllowChat, nil
+			policy.AuditDecision(tool, dialogqueueipc.AllowChat, mcp.OutcomeOK, args)
+			return dialogqueueipc.AllowChat, nil
 		}
 		if p.Confirmer == nil {
-			policy.AuditDecision(tool, mcp.DecisionDeny, mcp.OutcomeDenied, args)
-			return mcp.DecisionDeny, &mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Detail: "confirmation unavailable: no shell dialog"}
+			policy.AuditDecision(tool, dialogqueueipc.Deny, mcp.OutcomeDenied, args)
+			return dialogqueueipc.Deny, &mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Detail: "confirmation unavailable: no shell dialog"}
 		}
 		cctx := mcp.WithPolicy(ctx, policy)
 		decision, err := p.Confirmer.Confirm(cctx, tool, tool+" "+mcp.RedactArgs(tool, args))
 		if err != nil {
 			if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				policy.AuditDecision(tool, mcp.DecisionDeny, mcp.OutcomeTimeout, args)
-				return mcp.DecisionDeny, &mcp.ToolFailure{Outcome: mcp.OutcomeTimeout, Detail: "confirmation timed out: context deadline exceeded"}
+				policy.AuditDecision(tool, dialogqueueipc.Deny, mcp.OutcomeTimeout, args)
+				return dialogqueueipc.Deny, &mcp.ToolFailure{Outcome: mcp.OutcomeTimeout, Detail: "confirmation timed out: context deadline exceeded"}
 			}
 			log.Printf("launcher: AI tool confirmation for %s: %v", tool, err)
-			policy.AuditDecision(tool, mcp.DecisionDeny, mcp.OutcomeDenied, args)
-			return mcp.DecisionDeny, &mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Detail: "confirmation unavailable"}
+			policy.AuditDecision(tool, dialogqueueipc.Deny, mcp.OutcomeDenied, args)
+			return dialogqueueipc.Deny, &mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Detail: "confirmation unavailable"}
 		}
 		if err := policy.RecordDecision(tool, decision, args); err != nil {
-			return mcp.DecisionDeny, &mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Detail: "denied by policy"}
+			return dialogqueueipc.Deny, &mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Detail: "denied by policy"}
 		}
-		if decision == mcp.DecisionDeny {
-			return mcp.DecisionDeny, &mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Detail: "denied by user"}
+		if decision == dialogqueueipc.Deny {
+			return dialogqueueipc.Deny, &mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Detail: "denied by user"}
 		}
 		return decision, nil
 	}
-	policy.AuditDecision(tool, mcp.DecisionAllowOnce, mcp.OutcomeOK, args)
-	return mcp.DecisionAllowOnce, nil
+	policy.AuditDecision(tool, dialogqueueipc.AllowOnce, mcp.OutcomeOK, args)
+	return dialogqueueipc.AllowOnce, nil
 }
 
 type aiChatIDKey struct{}

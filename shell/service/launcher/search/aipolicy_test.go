@@ -7,18 +7,19 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/mcp"
+	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
 func TestAIChatPolicyGlobalDenyIsAHardFloorOverPerChatAllow(t *testing.T) {
 	settings := mcp.DefaultSettings()
 	settings.Deny.Tools = []string{"secrets.read"}
-	confirmer := &fakePolicyConfirmer{decision: mcp.DecisionAllowChat}
+	confirmer := &fakePolicyConfirmer{decision: dialogqueueipc.AllowChat}
 	audit := mcp.NewAuditLog()
 	root := &AIChatToolPolicy{Settings: settings, Confirmer: confirmer, Audit: audit}
 	policy := root.ForChat("chat-1")
 	args := json.RawMessage(`{"item":"vault","value":"topsecret","body":"secret body"}`)
 	decision, err := policy.Decide(context.Background(), "secrets.read", args)
-	if decision != mcp.DecisionDeny {
+	if decision != dialogqueueipc.Deny {
 		t.Fatalf("decision = %v, want deny", decision)
 	}
 	var failure *mcp.ToolFailure
@@ -36,7 +37,7 @@ func TestAIChatPolicyGlobalDenyIsAHardFloorOverPerChatAllow(t *testing.T) {
 		t.Fatalf("audit entries = %+v, want one denial", entries)
 	}
 	entry := entries[0]
-	if entry.ChatID != "chat-1" || entry.Tool != "secrets.read" || entry.Decision != mcp.DecisionDeny || entry.Outcome != mcp.OutcomeDenied {
+	if entry.ChatID != "chat-1" || entry.Tool != "secrets.read" || entry.Decision != dialogqueueipc.Deny || entry.Outcome != mcp.OutcomeDenied {
 		t.Errorf("audit entry = %+v", entry)
 	}
 	for _, secret := range []string{"topsecret", "secret body", "vault"} {
@@ -48,14 +49,14 @@ func TestAIChatPolicyGlobalDenyIsAHardFloorOverPerChatAllow(t *testing.T) {
 
 func TestAIChatPolicyAllowChatIsPerChatAndAllowOnceIsNotRemembered(t *testing.T) {
 	settings := mcp.DefaultSettings()
-	confirmer := &fakePolicyConfirmer{decision: mcp.DecisionAllowChat}
+	confirmer := &fakePolicyConfirmer{decision: dialogqueueipc.AllowChat}
 	audit := mcp.NewAuditLog()
 	root := &AIChatToolPolicy{Settings: settings, Confirmer: confirmer, Audit: audit}
 	chat1 := root.ForChat("chat-1")
 	args := json.RawMessage(`{"to":["a@b"],"body":"secret body"}`)
 	for i, wantCalls := range []int{1, 1} {
 		decision, err := chat1.Decide(context.Background(), "mail.send", args)
-		if err != nil || decision != mcp.DecisionAllowChat {
+		if err != nil || decision != dialogqueueipc.AllowChat {
 			t.Fatalf("call %d = %v, %v, want AllowChat", i+1, decision, err)
 		}
 		if confirmer.calls != wantCalls {
@@ -80,11 +81,11 @@ func TestAIChatPolicyAllowChatIsPerChatAndAllowOnceIsNotRemembered(t *testing.T)
 		t.Fatalf("chat-2 confirmer calls = %d, want 2", confirmer.calls)
 	}
 
-	onceConfirmer := &fakePolicyConfirmer{decision: mcp.DecisionAllowOnce}
+	onceConfirmer := &fakePolicyConfirmer{decision: dialogqueueipc.AllowOnce}
 	onceRoot := &AIChatToolPolicy{Settings: settings, Confirmer: onceConfirmer}
 	once := onceRoot.ForChat("chat-3")
 	decision, err := once.Decide(context.Background(), "mail.send", args)
-	if err != nil || decision != mcp.DecisionAllowOnce {
+	if err != nil || decision != dialogqueueipc.AllowOnce {
 		t.Fatalf("AllowOnce = %v, %v", decision, err)
 	}
 	if once.Chat.AllowedForChat("mail.send") {
@@ -106,24 +107,24 @@ func TestAIChatPolicyAllowChatIsPerChatAndAllowOnceIsNotRemembered(t *testing.T)
 
 func TestAIChatPolicyDenyAndAutomaticAllowAreAudited(t *testing.T) {
 	settings := mcp.DefaultSettings()
-	denyConfirmer := &fakePolicyConfirmer{decision: mcp.DecisionDeny}
+	denyConfirmer := &fakePolicyConfirmer{decision: dialogqueueipc.Deny}
 	audit := mcp.NewAuditLog()
 	policy := (&AIChatToolPolicy{Settings: settings, Confirmer: denyConfirmer, Audit: audit}).ForChat("chat-1")
-	if decision, err := policy.Decide(context.Background(), "files.list", json.RawMessage(`{"path":"/tmp"}`)); err != nil || decision != mcp.DecisionAllowOnce {
+	if decision, err := policy.Decide(context.Background(), "files.list", json.RawMessage(`{"path":"/tmp"}`)); err != nil || decision != dialogqueueipc.AllowOnce {
 		t.Fatalf("automatic allow = %v, %v", decision, err)
 	}
 	decision, err := policy.Decide(context.Background(), "mail.send", json.RawMessage(`{"body":"secret"}`))
-	if decision != mcp.DecisionDeny || err == nil {
+	if decision != dialogqueueipc.Deny || err == nil {
 		t.Fatalf("deny = %v, %v, want denied", decision, err)
 	}
 	entries := audit.Entries()
 	if len(entries) != 2 {
 		t.Fatalf("audit entries = %+v, want 2", entries)
 	}
-	if entries[0].Decision != mcp.DecisionAllowOnce || entries[0].Outcome != mcp.OutcomeOK {
+	if entries[0].Decision != dialogqueueipc.AllowOnce || entries[0].Outcome != mcp.OutcomeOK {
 		t.Errorf("automatic allow entry = %+v", entries[0])
 	}
-	if entries[1].Decision != mcp.DecisionDeny || entries[1].Outcome != mcp.OutcomeDenied {
+	if entries[1].Decision != dialogqueueipc.Deny || entries[1].Outcome != mcp.OutcomeDenied {
 		t.Errorf("deny entry = %+v", entries[1])
 	}
 }

@@ -8,31 +8,33 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
 type fakeConfirmer struct {
 	allow    bool
-	decision Decision
+	decision dialogqueueipc.Decision
 	err      error
 	calls    int
 	tool     string
 	act      string
 }
 
-func (f *fakeConfirmer) Confirm(ctx context.Context, tool, action string) (Decision, error) {
+func (f *fakeConfirmer) Confirm(ctx context.Context, tool, action string) (dialogqueueipc.Decision, error) {
 	f.calls++
 	f.tool, f.act = tool, action
 	if errors.Is(f.err, context.DeadlineExceeded) {
 		<-ctx.Done()
-		return DecisionDeny, ctx.Err()
+		return dialogqueueipc.Deny, ctx.Err()
 	}
 	if f.decision != "" {
 		return f.decision, f.err
 	}
 	if f.allow {
-		return DecisionAllowOnce, f.err
+		return dialogqueueipc.AllowOnce, f.err
 	}
-	return DecisionDeny, f.err
+	return dialogqueueipc.Deny, f.err
 }
 
 func TestDeniedGroupAndToolAreAbsentAndUnknown(t *testing.T) {

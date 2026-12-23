@@ -12802,10 +12802,8 @@
   },
   "mcp": {
     "imports": [
-      "lib/dbusx",
-      "lib/portaldialogs",
       "lib/third_party/godbus",
-      "shell/shell/dialogqueue"
+      "shell/service/dialogqueueipc"
     ],
     "external": [
       "bufio",
@@ -12823,12 +12821,12 @@
       "slices",
       "strings",
       "sync",
-      "sync/atomic",
       "time",
       "unicode/utf8"
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/dbusx",
       "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/waittest"
@@ -12948,7 +12946,8 @@
       "lib/logind/logindtest",
       "lib/shellbus/shellbustest",
       "lib/waittest",
-      "power/powerbus"
+      "power/powerbus",
+      "shell/service/dialogqueueipc"
     ],
     "testExternal": [
       "bytes",
@@ -15500,6 +15499,7 @@
       "shell/internal/notifytest",
       "shell/service/brightnessipc",
       "shell/service/calendaripc",
+      "shell/service/dialogqueueipc",
       "shell/service/filechooseripc",
       "shell/service/idleinhibit",
       "shell/service/mango",
@@ -15513,7 +15513,6 @@
       "shell/service/sni",
       "shell/service/wallpaper",
       "shell/shell/colorpicker",
-      "shell/shell/dialogqueue",
       "shell/shell/osd",
       "shell/shell/regionoverlay",
       "shell/shell/screenshot",
@@ -16745,6 +16744,27 @@
       "testing"
     ]
   },
+  "shell/service/dialogqueueipc": {
+    "imports": [
+      "lib/dbusx",
+      "lib/shellbus",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "fmt"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/shellbus/shellbustest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "strings",
+      "testing"
+    ]
+  },
   "shell/service/dictionary": {
     "imports": [
       "lib/xdg"
@@ -17401,6 +17421,7 @@
       "shell/service/calendar",
       "shell/service/contacts",
       "shell/service/contentindex",
+      "shell/service/dialogqueueipc",
       "shell/service/dictionary",
       "shell/service/endpoint",
       "shell/service/fileindex",
@@ -18924,6 +18945,7 @@
       "shell/service/clipboardipc",
       "shell/service/contacts",
       "shell/service/contentindex",
+      "shell/service/dialogqueueipc",
       "shell/service/dictionary",
       "shell/service/dnssd",
       "shell/service/filechooseripc",
@@ -18977,7 +18999,6 @@
       "shell/service/weather",
       "shell/service/widgetipc",
       "shell/shell/colorpicker",
-      "shell/shell/dialogqueue",
       "shell/shell/dialogsurface",
       "shell/shell/filebrowser",
       "shell/shell/filechooser",
@@ -19136,22 +19157,13 @@
     ]
   },
   "shell/shell/dialogqueue": {
-    "imports": [
-      "lib/dbusx",
-      "lib/shellbus",
-      "lib/third_party/godbus"
-    ],
     "external": [
-      "context",
       "slices"
     ],
     "testImports": [
-      "lib/dbustest",
-      "lib/shellbus/shellbustest",
       "lib/testhome"
     ],
     "testExternal": [
-      "errors",
       "testing"
     ]
   },
@@ -19730,6 +19742,7 @@
       "lib/fileuri",
       "lib/portaldialogs",
       "lib/render",
+      "shell/service/dialogqueueipc",
       "shell/shell/dialogqueue",
       "shell/shell/dialogsurface",
       "shell/shell/keys",

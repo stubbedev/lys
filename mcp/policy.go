@@ -11,31 +11,23 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
 // ErrPolicyDenied is a per-chat grant or call refused by the global
 // settings floor.
 var ErrPolicyDenied = errors.New("denied by policy")
 
-// Decision is the outcome of a confirmation or a per-chat permission
-// check: allow this call once, allow the tool for this chat, or deny it.
-type Decision string
-
-const (
-	DecisionAllowOnce Decision = "allow-once"
-	DecisionAllowChat Decision = "allow-chat"
-	DecisionDeny      Decision = "deny"
-)
-
 // AuditEntry records one permission decision. Args is always redacted:
 // secrets and message bodies never reach the audit log.
 type AuditEntry struct {
-	Time     time.Time `json:"time"`
-	ChatID   string    `json:"chat,omitempty"`
-	Tool     string    `json:"tool"`
-	Decision Decision  `json:"decision"`
-	Outcome  Outcome   `json:"outcome"`
-	Args     string    `json:"args"`
+	Time     time.Time               `json:"time"`
+	ChatID   string                  `json:"chat,omitempty"`
+	Tool     string                  `json:"tool"`
+	Decision dialogqueueipc.Decision `json:"decision"`
+	Outcome  Outcome                 `json:"outcome"`
+	Args     string                  `json:"args"`
 }
 
 // AuditLog keeps permission decisions in memory, safe to share between
@@ -192,7 +184,7 @@ func (p Policy) GrantForChat(tool string) error {
 }
 
 // AuditDecision records one decision with its arguments redacted.
-func (p Policy) AuditDecision(tool string, decision Decision, outcome Outcome, args json.RawMessage) {
+func (p Policy) AuditDecision(tool string, decision dialogqueueipc.Decision, outcome Outcome, args json.RawMessage) {
 	if p.Audit == nil {
 		return
 	}
@@ -208,20 +200,20 @@ func (p Policy) AuditDecision(tool string, decision Decision, outcome Outcome, a
 // RecordDecision applies a confirmation decision and audits it. AllowChat
 // persists the grant for this chat; the global deny list is a hard floor
 // that neither AllowOnce nor AllowChat can override.
-func (p Policy) RecordDecision(tool string, decision Decision, args json.RawMessage) error {
-	if decision != DecisionAllowOnce && decision != DecisionAllowChat && decision != DecisionDeny {
-		p.AuditDecision(tool, DecisionDeny, OutcomeDenied, args)
+func (p Policy) RecordDecision(tool string, decision dialogqueueipc.Decision, args json.RawMessage) error {
+	if !decision.Known() {
+		p.AuditDecision(tool, dialogqueueipc.Deny, OutcomeDenied, args)
 		return fmt.Errorf("%w: unknown decision %q", ErrPolicyDenied, decision)
 	}
-	if decision != DecisionDeny && !p.Settings.ToolAllowed(tool) {
-		p.AuditDecision(tool, DecisionDeny, OutcomeDenied, args)
+	if decision != dialogqueueipc.Deny && !p.Settings.ToolAllowed(tool) {
+		p.AuditDecision(tool, dialogqueueipc.Deny, OutcomeDenied, args)
 		return fmt.Errorf("%w: %s", ErrPolicyDenied, tool)
 	}
 	outcome := OutcomeOK
-	if decision == DecisionDeny {
+	if decision == dialogqueueipc.Deny {
 		outcome = OutcomeDenied
 	}
-	if decision == DecisionAllowChat {
+	if decision == dialogqueueipc.AllowChat {
 		p.Chat.remember(tool)
 	}
 	p.AuditDecision(tool, decision, outcome, args)

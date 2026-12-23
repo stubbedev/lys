@@ -8,10 +8,12 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
 type Confirmer interface {
-	Confirm(ctx context.Context, tool, action string) (Decision, error)
+	Confirm(ctx context.Context, tool, action string) (dialogqueueipc.Decision, error)
 }
 
 type Logger interface {
@@ -197,18 +199,18 @@ func (r *Registry) admit(ctx context.Context, tool string, args json.RawMessage)
 	}
 	policy := PolicyOf(ctx)
 	if err := checkScopes(policy, t, args); err != nil {
-		policy.AuditDecision(tool, DecisionDeny, OutcomeDenied, args)
+		policy.AuditDecision(tool, dialogqueueipc.Deny, OutcomeDenied, args)
 		r.logCall(tool, args, OutcomeDenied, err)
 		return Tool{}, OutcomeDenied, err
 	}
 	if settings.NeedsConfirm(tool) {
 		if policy.ChatAllowed(tool) {
-			policy.AuditDecision(tool, DecisionAllowChat, OutcomeOK, args)
+			policy.AuditDecision(tool, dialogqueueipc.AllowChat, OutcomeOK, args)
 		} else {
 			action := buildAction(t, args)
 			if confirmer == nil {
 				err := errors.New("confirmation unavailable: no shell dialog")
-				policy.AuditDecision(tool, DecisionDeny, OutcomeDenied, args)
+				policy.AuditDecision(tool, dialogqueueipc.Deny, OutcomeDenied, args)
 				r.logCall(tool, args, OutcomeDenied, err)
 				return Tool{}, OutcomeDenied, err
 			}
@@ -218,12 +220,12 @@ func (r *Registry) admit(ctx context.Context, tool string, args json.RawMessage)
 			if err != nil {
 				if errors.Is(err, context.DeadlineExceeded) || errors.Is(confirmCtx.Err(), context.DeadlineExceeded) {
 					err = fmt.Errorf("confirmation timed out: %w", err)
-					policy.AuditDecision(tool, DecisionDeny, OutcomeTimeout, args)
+					policy.AuditDecision(tool, dialogqueueipc.Deny, OutcomeTimeout, args)
 					r.logCall(tool, args, OutcomeTimeout, err)
 					return Tool{}, OutcomeTimeout, err
 				}
 				err = fmt.Errorf("confirmation unavailable: %w", err)
-				policy.AuditDecision(tool, DecisionDeny, OutcomeDenied, args)
+				policy.AuditDecision(tool, dialogqueueipc.Deny, OutcomeDenied, args)
 				r.logCall(tool, args, OutcomeDenied, err)
 				return Tool{}, OutcomeDenied, err
 			}
@@ -231,14 +233,14 @@ func (r *Registry) admit(ctx context.Context, tool string, args json.RawMessage)
 				r.logCall(tool, args, OutcomeDenied, err)
 				return Tool{}, OutcomeDenied, err
 			}
-			if decision == DecisionDeny {
+			if decision == dialogqueueipc.Deny {
 				err := errors.New("denied by user")
 				r.logCall(tool, args, OutcomeDenied, err)
 				return Tool{}, OutcomeDenied, err
 			}
 		}
 	} else {
-		policy.AuditDecision(tool, DecisionAllowOnce, OutcomeOK, args)
+		policy.AuditDecision(tool, dialogqueueipc.AllowOnce, OutcomeOK, args)
 	}
 	return t, OutcomeOK, nil
 }

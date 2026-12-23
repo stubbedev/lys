@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
 func TestServerPerChatGrantSkipsConfirmAndAuditsRedactedArguments(t *testing.T) {
 	settings := DefaultSettings()
 	settings.Confirm = &[]string{"mail.send"}
-	confirmer := &fakeConfirmer{decision: DecisionAllowChat}
+	confirmer := &fakeConfirmer{decision: dialogqueueipc.AllowChat}
 	calls := 0
 	tool := Tool{Name: "mail.send", Call: func(context.Context, json.RawMessage) (Result, error) {
 		calls++
@@ -61,7 +63,7 @@ func TestServerPerChatGrantSkipsConfirmAndAuditsRedactedArguments(t *testing.T) 
 		t.Fatalf("audit entries = %d, want at least 2", len(entries))
 	}
 	if !slices.ContainsFunc(entries, func(e AuditEntry) bool {
-		return e.ChatID == "chat-1" && e.Decision == DecisionAllowChat && e.Outcome == OutcomeOK
+		return e.ChatID == "chat-1" && e.Decision == dialogqueueipc.AllowChat && e.Outcome == OutcomeOK
 	}) {
 		t.Errorf("audit entries = %+v, want the chat-1 allow-chat decision", entries)
 	}
@@ -78,7 +80,7 @@ func TestServerPerChatGrantSkipsConfirmAndAuditsRedactedArguments(t *testing.T) 
 func TestServerLiveReloadMakesGlobalDenyBeatAPerChatGrant(t *testing.T) {
 	settings := DefaultSettings()
 	settings.Confirm = &[]string{"mail.send"}
-	confirmer := &fakeConfirmer{decision: DecisionAllowChat}
+	confirmer := &fakeConfirmer{decision: dialogqueueipc.AllowChat}
 	tool := Tool{Name: "mail.send", Call: func(context.Context, json.RawMessage) (Result, error) {
 		return Result{Text: "sent"}, nil
 	}}

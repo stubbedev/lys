@@ -8,16 +8,16 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/mcp"
+	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
 type policyTestConfirmer struct{ allow bool }
 
-func (c policyTestConfirmer) Confirm(context.Context, string, string) (mcp.Decision, error) {
+func (c policyTestConfirmer) Confirm(context.Context, string, string) (dialogqueueipc.Decision, error) {
 	if c.allow {
-		return mcp.DecisionAllowOnce, nil
+		return dialogqueueipc.AllowOnce, nil
 	}
-	return mcp.DecisionDeny, nil
+	return dialogqueueipc.Deny, nil
 }
 
 func TestLauncherAIPolicyFallsBackToTheShellConfigWithoutAnMCPFile(t *testing.T) {
