@@ -337,7 +337,6 @@
   "remove": {"desktop/config": 1, "settings/internal/settings": 1, "shell/service/notifications": 1, "wm/internal/session": 1},
   "removed": {"ctl/ops/file": 1, "lib/wmipc": 1},
   "replace": {"ci/execsites": 1, "files/internal/files": 1, "shell/service/userunits": 1},
-  "revoke": {"polkit/cmd/lys-polkit": 1, "shell/portal": 1},
   "right": {"ctl/ops/internal/action": 1, "desktop/config": 3, "settings/internal/settings": 1},
   "running": {"ctl/ops/shell": 1, "desktop/service/pulse": 1, "shell/service/launcher/search": 1},
   "scanout": {"wm/cmd/lys-wm-pace": 1},

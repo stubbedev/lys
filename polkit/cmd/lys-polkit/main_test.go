@@ -140,7 +140,6 @@ func TestParseArgs(t *testing.T) {
 		{args: []string{"-version"}, want: printVersion},
 		{args: []string{"--help"}, want: printHelp},
 		{args: []string{"-h"}, want: printHelp},
-		{args: []string{"revoke"}, want: revoke},
 	}
 	for _, tc := range tests {
 		got, err := parseArgs(tc.args)
@@ -148,44 +147,29 @@ func TestParseArgs(t *testing.T) {
 			t.Errorf("parseArgs(%q) = %v, %v; want %v", tc.args, got, err, tc.want)
 		}
 	}
-	for _, args := range [][]string{{"--verbose"}, {"serve"}, {"--version", "--help"}, {"--version=maybe"}, {"revoke", "now"}, {"--version", "revoke"}} {
+	for _, args := range [][]string{{"--verbose"}, {"serve"}, {"--version", "--help"}, {"--version=maybe"}, {"revoke"}} {
 		if got, err := parseArgs(args); err == nil {
 			t.Errorf("parseArgs(%q) = %v, want an error", args, got)
 		}
 	}
 }
 
-func TestRevokeGivesUpTheRetainedAuthorizations(t *testing.T) {
+func TestServesTheRetainedAuthorizationsAndGivesThemUp(t *testing.T) {
 	t.Parallel()
 
 	auth := polkittest.New()
 	auth.SetTemporary([]libpolkit.TemporaryAuthorization{{ID: "tmpauthz0", ActionID: "org.example.keep", Subject: polkittest.Wire(t, libpolkit.UnixSession{ID: display}), Obtained: 1, Expires: 301}})
 	_, _, session := startAgent(t, auth)
 	next(t, auth)
-	conn := session.Conn(t)
+	client := retained.NewClient(session.Conn(t))
 	waittest.Until(t, func() bool {
-		list, err := retained.NewClient(conn).Authorizations(t.Context())
+		list, err := client.Authorizations(t.Context())
 		return err == nil && len(list) == 1
 	}, "Authorizations to list the one polkitd holds")
-
-	cmd := exec.Command(os.Args[0], "revoke")
-	cmd.Env = append(os.Environ(), processEnv+"=1", "DBUS_SESSION_BUS_ADDRESS="+session.Address)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("lys-polkit revoke: %v: %s", err, out)
+	if err := client.RevokeAll(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 	if n := auth.Calls("RevokeTemporaryAuthorizations"); n != 1 {
 		t.Errorf("%d RevokeTemporaryAuthorizations, want 1", n)
-	}
-}
-
-func TestRevokeWithoutAnAgentFails(t *testing.T) {
-	t.Parallel()
-
-	session := dbustest.Start(t)
-	cmd := exec.Command(os.Args[0], "revoke")
-	cmd.Env = append(os.Environ(), processEnv+"=1", "DBUS_SESSION_BUS_ADDRESS="+session.Address)
-	out, err := cmd.CombinedOutput()
-	if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != 1 || !strings.Contains(string(out), retained.ServiceName) {
-		t.Fatalf("lys-polkit revoke with no agent: %v: %s; want exit 1 naming %s", err, out, retained.ServiceName)
 	}
 }

@@ -12,7 +12,6 @@ import (
 	"strings"
 	"sync"
 	"syscall"
-	"time"
 
 	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -40,7 +39,6 @@ var helperPrograms = "/usr/lib/polkit-1/polkit-agent-helper-1:/run/wrappers/bin/
 // it is the module version Go recorded.
 
 const usage = `Usage: lys-polkit [--version | --help]
-       lys-polkit revoke
 
 lys-polkit is the lys desktop's polkit authentication agent. It registers
 with polkitd for the user's graphical session on the system bus, runs each
@@ -49,18 +47,13 @@ through lys-shell's dialogs on the session bus. It runs until SIGTERM or
 SIGINT, then unregisters.
 
 While it runs it serves the admin authorizations polkitd retains for the
-session (auth_admin_keep) on the session bus as dev.stubbe.lys.Polkit1.
-
-Commands:
-  revoke     give up every retained admin authorization at once, so the
-             next action that needs one asks again
+session (auth_admin_keep) on the session bus as dev.stubbe.lys.Polkit1,
+which lysctl auth lists and revokes.
 
 Options:
   --version  print the version and exit
   --help     print this help and exit
 `
-
-const revokeCommand = "revoke"
 
 // command is what the arguments ask for.
 type command int
@@ -69,7 +62,6 @@ const (
 	serve command = iota
 	printVersion
 	printHelp
-	revoke
 )
 
 // parseArgs reads the command line, without the program name.
@@ -85,8 +77,6 @@ func parseArgs(args []string) (command, error) {
 		return serve, err
 	}
 	switch {
-	case fs.NArg() == 1 && fs.Arg(0) == revokeCommand && !*showVersion && !*showHelp:
-		return revoke, nil
 	case fs.NArg() > 0:
 		return serve, fmt.Errorf("unexpected argument %q", fs.Arg(fs.NArg()-1))
 	case *showVersion && *showHelp:
@@ -109,28 +99,19 @@ func main() {
 	switch cmd {
 	case printVersion:
 		fmt.Println("lys-polkit", buildinfo.Version())
-		return
 	case printHelp:
 		fmt.Print(usage)
-		return
-	case revoke:
-		err = untilSignalled(revokeAll)
 	case serve:
-		err = untilSignalled(run)
-	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "lys-polkit:", err)
-		os.Exit(1)
+		if err := run(); err != nil {
+			fmt.Fprintln(os.Stderr, "lys-polkit:", err)
+			os.Exit(1)
+		}
 	}
 }
 
-func untilSignalled(do func(context.Context) error) error {
+func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	return do(ctx)
-}
-
-func run(ctx context.Context) error {
 	system, err := libpolkit.Dial(ctx)
 	if err != nil {
 		return err
@@ -183,19 +164,6 @@ func run(ctx context.Context) error {
 		actions.Forget()
 		track.Refresh()
 	}})
-}
-
-const revokeTimeout = 15 * time.Second
-
-func revokeAll(ctx context.Context) error {
-	session, err := dbus.ConnectSessionBus()
-	if err != nil {
-		return fmt.Errorf("connect to the session bus: %w", err)
-	}
-	defer func() { _ = session.Close() }()
-	ctx, cancel := context.WithTimeout(ctx, revokeTimeout)
-	defer cancel()
-	return retained.NewClient(session).RevokeAll(ctx)
 }
 
 // userNameAt names the users polkit asks to authenticate as from the

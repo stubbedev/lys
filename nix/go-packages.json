@@ -13471,8 +13471,7 @@
       "os/signal",
       "strings",
       "sync",
-      "syscall",
-      "time"
+      "syscall"
     ],
     "testImports": [
       "lib/dbustest",

@@ -139,7 +139,7 @@ in {
         status, out = pkcheck(holder)
         assert status == 0 and asked() == before + 1, f"the retained authorization was not reused: pkcheck exited {status}, {asked() - before} prompts: {out}"
 
-        machine.succeed("systemd-run --machine=alice@ --user --pipe --wait --quiet ${pkgs.lib.getExe lys-polkit} revoke")
+        machine.succeed("busctl --user --machine=alice@ call dev.stubbe.lys.Polkit1 /dev/stubbe/lys/Polkit dev.stubbe.lys.Polkit1 RevokeAll")
         machine.wait_until_succeeds(retained_cmd + " | grep -qx 'a(ssxx) 0'", timeout=10)
         status, out = pkcheck(holder)
         assert status == 0 and asked() == before + 2, f"after revoke the action did not ask again: pkcheck exited {status}, {asked() - before} prompts: {out}"
