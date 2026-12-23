@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/shell/service/calendaripc"
 )
 
@@ -42,11 +43,7 @@ func startDiary(t *testing.T, events ...calendaripc.Event) *diary {
 	t.Helper()
 	d := &diary{changes: feed.NewTick()}
 	d.events.Store(events)
-	release, err := calendaripc.NewDaemon(d).Export(dbustest.SessionConn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	shellbustest.Serve(t, dbustest.SessionConn(t), calendaripc.NewDaemon(d).Export)
 	return d
 }
 

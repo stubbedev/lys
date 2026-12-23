@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/vfs/sftpfs/sftptest"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/secrets/secretstest"
@@ -247,11 +248,7 @@ func plugPhone(t *testing.T) {
 		USB:   usb.Device{Name: "1-3", Manufacturer: "Google", Product: "Pixel 7"},
 		Files: map[string]string{"/Storage/notes.txt": "notes"},
 	})
-	release, err := mtp.NewDaemon(phones.Source()).Export(dbustest.SessionConn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	shellbustest.Serve(t, dbustest.SessionConn(t), mtp.NewDaemon(phones.Source()).Export)
 }
 
 func TestAPhoneStaysMountedOnlyWhenItWas(t *testing.T) {
@@ -277,6 +274,16 @@ func TestAPhoneStaysMountedOnlyWhenItWas(t *testing.T) {
 	}
 	c.want("Google Pixel 7\tunmounted\n", "unmount", pixel)
 	c.want("Google Pixel 7\tremoved\n", "eject", pixel)
+}
+
+func TestAShellWithoutPhonesLeavesTheOtherDrives(t *testing.T) {
+	c := newComputer(t)
+	bus := udiskstest.Start(t)
+	bus.Bus.UseAsSystemBus(t)
+	bus.AddDrive(t, udisks.ManagerPath+"/drives/usb", udiskstest.Drive{Removable: true})
+	bus.AddVolume(t, udisks.ManagerPath+"/block_devices/sdb1", udiskstest.Volume{Label: "STICK", Size: 1 << 30, Drive: udisks.ManagerPath + "/drives/usb"})
+	shellbustest.Own(t, dbustest.SessionConn(t))
+	c.want("-\tSTICK\tunmounted\t1.0 GiB\t\t/dev/sdb1\n", "list-drives")
 }
 
 func TestDrives(t *testing.T) {

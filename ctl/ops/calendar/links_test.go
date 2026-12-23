@@ -22,6 +22,7 @@ func TestLinksOnlyItsClient(t *testing.T) {
 		"lib/inotify",
 		"lib/intconv",
 		"lib/isolation",
+		"lib/shellbus",
 		"lib/systemd1",
 		"lib/wallclock",
 		"lib/xdg",

@@ -40,6 +40,7 @@ func TestLinksOnlyItsClients(t *testing.T) {
 		"lib/isolation",
 		"lib/procstat",
 		"lib/recentfiles",
+		"lib/shellbus",
 		"lib/systemd1",
 		"lib/udevmonitor",
 		"lib/xdg",

@@ -56,14 +56,14 @@ type drivesService struct {
 	session func(context.Context) (*dbus.Conn, error)
 }
 
-// phones is the shell's service for them, nil while there is none: without
-// a session, or without the shell in it.
+// phones is the shell's service for them, nil without a session or without
+// the shell in it. A shell that serves no phones answers ErrUnavailable.
 func (s drivesService) phones(ctx context.Context) *mtp.Client {
 	conn, err := s.session(ctx)
 	if err != nil {
 		return nil
 	}
-	if _, err := dbusx.NameOwner(ctx, conn, mtp.BusName); err != nil {
+	if _, err := dbusx.NameOwner(ctx, conn, mtp.Address.Name); err != nil {
 		return nil
 	}
 	return mtp.NewClient(conn)
@@ -86,6 +86,9 @@ func (s drivesService) Drives(ctx context.Context) ([]Drive, error) {
 		return all, nil
 	}
 	devices, err := phones.Devices(ctx)
+	if errors.Is(err, dbusx.ErrUnavailable) {
+		return all, nil
+	}
 	for _, device := range devices {
 		all = append(all, phoneOf(device))
 	}
