@@ -10,23 +10,12 @@ import (
 	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
-	"github.com/stubbedev/lys/shell/internal/cli"
 	"github.com/stubbedev/lys/shell/service/shellipc"
 )
 
-const help = `Lock the session via lys-shell's lock screen
-
-Usage: lys-lock
-
-Options:
-  -h, --help     Print help
-  -V, --version  Print version
-`
-
-func runCaptured(t *testing.T, args ...string) (stdout, stderr string, code int) {
-	t.Helper()
+func runCaptured(args ...string) (stdout, stderr string, code int) {
 	var out, errOut bytes.Buffer
-	code = run(args, cli.Output{Stdout: &out, Stderr: &errOut})
+	code = run(args, &out, &errOut)
 	return out.String(), errOut.String(), code
 }
 
@@ -44,11 +33,11 @@ func noSession(t *testing.T) {
 func TestHelpAndVersionNeedNoSession(t *testing.T) {
 	noSession(t)
 	for _, tc := range []struct{ arg, want string }{
-		{"-h", help},
-		{"--help", help},
+		{"-h", usage},
+		{"--help", usage},
 		{"--version", "lys-lock " + buildinfo.Version() + "\n"},
 	} {
-		stdout, stderr, code := runCaptured(t, tc.arg)
+		stdout, stderr, code := runCaptured(tc.arg)
 		if code != 0 || stderr != "" || stdout != tc.want {
 			t.Errorf("lys-lock %s: code %d stderr %q stdout\n%s\nwant\n%s", tc.arg, code, stderr, stdout, tc.want)
 		}
@@ -59,8 +48,8 @@ func TestHelpAndVersionNeedNoSession(t *testing.T) {
 // before anything connects.
 func TestUnknownArgumentIsAUsageError(t *testing.T) {
 	noSession(t)
-	stdout, stderr, code := runCaptured(t, "--bogus")
-	if code != 2 || stdout != "" || !strings.HasPrefix(stderr, "error: unexpected argument '--bogus' found") {
+	stdout, stderr, code := runCaptured("--bogus")
+	if code != 2 || stdout != "" || !strings.HasPrefix(stderr, "lys-lock: unexpected arguments [\"--bogus\"]\n") {
 		t.Errorf("lys-lock --bogus: code %d stdout %q stderr %q", code, stdout, stderr)
 	}
 }
@@ -82,24 +71,29 @@ func TestTheExitStatusTellsALockFromARefusal(t *testing.T) {
 		stdout, stderr string
 	}{
 		{"enabled", nil, 0, "Session locked\n", ""},
-		{"disabled", lockclient.ErrDisabled, 1, "", "Error: lock failed: " + lockclient.ErrDisabled.Error() + "\n"},
+		{"disabled", lockclient.ErrDisabled, 1, "", "lys-lock: lock the session: " + lockclient.ErrDisabled.Error() + "\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dbustest.Session(t)
 			shellbustest.Serve(t, dbustest.SessionConn(t), shellipc.NewDaemon(lockOnly{tc.err}).Export)
-			if stdout, stderr, code := runCaptured(t); code != tc.code || stdout != tc.stdout || stderr != tc.stderr {
+			if stdout, stderr, code := runCaptured(); code != tc.code || stdout != tc.stdout || stderr != tc.stderr {
 				t.Errorf("lys-lock: code %d stdout %q stderr %q, want %d %q %q", code, stdout, stderr, tc.code, tc.stdout, tc.stderr)
 			}
 		})
 	}
 }
 
-// A bare run dispatches the lock, and without a session bus it fails
-// with exit 1 and the reason.
-func TestBareRunLocksThroughTheSession(t *testing.T) {
-	noSession(t)
-	stdout, stderr, code := runCaptured(t)
-	if code != 1 || stdout != "" || !strings.HasPrefix(stderr, "Error: ") {
-		t.Errorf("bare lys-lock without a bus: code %d stdout %q stderr %q", code, stdout, stderr)
+func TestWithoutABusOrAShellNothingIsLocked(t *testing.T) {
+	for name, session := range map[string]func(*testing.T){
+		"no bus":   noSession,
+		"no shell": func(t *testing.T) { dbustest.Session(t) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			session(t)
+			stdout, stderr, code := runCaptured()
+			if code != 1 || stdout != "" || !strings.HasPrefix(stderr, "lys-lock: lock the session: ") {
+				t.Errorf("code %d stdout %q stderr %q", code, stdout, stderr)
+			}
+		})
 	}
 }

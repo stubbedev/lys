@@ -8,31 +8,23 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/gcpolicy"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/logging"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/internal/cli"
 	"github.com/stubbedev/lys/shell/schema"
 	"github.com/stubbedev/lys/shell/service/shellipc"
 	"github.com/stubbedev/lys/shell/shell/bar"
 )
 
-// shellCommand runs the desktop shell in the foreground.
-func shellCommand() *cli.Command {
-	return &cli.Command{
-		Name:  "shell",
-		About: "Run the desktop shell in the foreground",
-		Run: func(*cli.Matches) error {
-			// lys-shell's tracing_init: its own daily file, echoed to
-			// stdout.
-			closer, err := logging.Setup(shellLogPrefix, os.Stdout)
-			if err != nil {
-				return err
-			}
-			defer func() { _ = closer.Close() }()
-			gcpolicy.Apply(gcpolicy.Resident)
-			return runShell(os.Stderr, refreshingSchema(bar.Run))
-		},
+// serveShell runs the shell until it quits, its log echoed to stdout.
+func serveShell(stdout, stderr io.Writer) error {
+	closer, err := logging.Setup(identity.Name, stdout)
+	if err != nil {
+		return err
 	}
+	defer func() { _ = closer.Close() }()
+	gcpolicy.Apply(gcpolicy.Resident)
+	return runShell(stderr, refreshingSchema(bar.Run))
 }
 
 func refreshingSchema(start func(*dbus.Conn) error) func(*dbus.Conn) error {

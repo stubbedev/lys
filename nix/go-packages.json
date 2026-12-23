@@ -15899,22 +15899,23 @@
   "shell/cmd/lys-lock": {
     "imports": [
       "lib/buildinfo",
-      "shell/internal/cli",
-      "shell/internal/lockcli"
+      "lib/dbusx",
+      "shell/service/shellipc"
     ],
     "external": [
+      "context",
+      "fmt",
+      "io",
       "os"
     ],
     "testImports": [
       "desktop/shell/lockclient",
       "lib/dbustest",
       "lib/shellbus/shellbustest",
-      "lib/testhome",
-      "shell/service/shellipc"
+      "lib/testhome"
     ],
     "testExternal": [
       "bytes",
-      "context",
       "strings",
       "testing"
     ]
@@ -15928,36 +15929,26 @@
       "desktop/mime",
       "desktop/opener",
       "desktop/service/lyswm",
-      "desktop/settingspage",
       "desktop/spawn",
       "lib/buildinfo",
-      "lib/dbusx",
       "lib/portaldialogs",
       "lib/third_party/godbus",
       "lib/wmipc/wmclient",
       "lib/xdg",
-      "shell/internal/cli",
-      "shell/internal/dbuscli",
-      "shell/internal/lockcli",
       "shell/portal",
       "shell/schema",
-      "shell/service/baripc",
       "shell/service/sharepickeripc",
       "shell/service/shellipc",
-      "shell/service/trayipc",
-      "shell/service/widgetipc",
       "shell/shell/bar"
     ],
     "external": [
       "context",
-      "errors",
       "fmt",
       "io",
-      "io/fs",
       "log",
       "os",
-      "os/exec",
       "os/signal",
+      "slices",
       "syscall",
       "time"
     ],
@@ -15966,10 +15957,10 @@
       "desktop/service/mpris",
       "desktop/service/niri",
       "desktop/service/pulse",
-      "desktop/shell/lockclient",
       "desktop/swaytest",
       "lib/capture",
       "lib/dbustest",
+      "lib/dbusx",
       "lib/dbusx/dbusxtest",
       "lib/fdnotify",
       "lib/fdtest",
@@ -15981,6 +15972,7 @@
       "lib/testhome",
       "lib/waittest",
       "lib/wmipc",
+      "shell/service/baripc",
       "shell/service/brightnessipc",
       "shell/service/calendaripc",
       "shell/service/clipboardipc",
@@ -15999,20 +15991,22 @@
       "shell/service/screenshotipc",
       "shell/service/sharepreview",
       "shell/service/sni",
+      "shell/service/trayipc",
       "shell/service/vpnipc",
-      "shell/service/wallpaperipc"
+      "shell/service/wallpaperipc",
+      "shell/service/widgetipc"
     ],
     "testExternal": [
       "bytes",
       "encoding/json",
+      "errors",
       "image",
       "image/color",
       "image/jpeg",
       "maps",
       "net",
+      "os/exec",
       "path/filepath",
-      "reflect",
-      "slices",
       "strconv",
       "strings",
       "sync",
@@ -16116,25 +16110,6 @@
       "testing"
     ]
   },
-  "shell/internal/cli": {
-    "external": [
-      "errors",
-      "fmt",
-      "golang.org/x/sys/unix",
-      "io",
-      "os",
-      "sort",
-      "strconv",
-      "strings",
-      "unicode",
-      "unicode/utf8"
-    ],
-    "testExternal": [
-      "bytes",
-      "math",
-      "testing"
-    ]
-  },
   "shell/internal/clock": {
     "imports": [
       "desktop/feed",
@@ -16216,21 +16191,6 @@
     ],
     "testExternal": [
       "slices",
-      "testing"
-    ]
-  },
-  "shell/internal/dbuscli": {
-    "imports": [
-      "lib/dbusx",
-      "lib/third_party/godbus"
-    ],
-    "external": [
-      "context",
-      "errors",
-      "strings"
-    ],
-    "testExternal": [
-      "fmt",
       "testing"
     ]
   },
@@ -16378,30 +16338,6 @@
       "ui/app"
     ],
     "external": [
-      "testing"
-    ]
-  },
-  "shell/internal/lockcli": {
-    "imports": [
-      "lib/dbusx",
-      "lib/third_party/godbus",
-      "shell/internal/cli",
-      "shell/service/shellipc"
-    ],
-    "external": [
-      "context",
-      "fmt",
-      "io"
-    ],
-    "testImports": [
-      "desktop/shell/lockclient",
-      "lib/dbustest",
-      "lib/shellbus/shellbustest",
-      "lib/testhome"
-    ],
-    "testExternal": [
-      "errors",
-      "strings",
       "testing"
     ]
   },

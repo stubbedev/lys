@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/shellbus"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -39,7 +40,7 @@ func TestSharePickerPrintsOnlyTheSelection(t *testing.T) {
 	dbustest.Session(t)
 	t.Setenv("XDPH_WINDOW_SHARING_LIST", "1[HC>]kitty[HT>]~[HE>]")
 	got := servePicker(t, dbustest.SessionConn(t), "window:1")
-	stdout, stderr, code := runCaptured(t, false, "portal", "share-picker", "--allow-token")
+	stdout, stderr, code := runCaptured("portal", "share-picker", "--allow-token")
 	if code != 0 || stdout != "[SELECTION]window:1\n" || stderr != "" {
 		t.Fatalf("code %d stdout %q stderr %q", code, stdout, stderr)
 	}
@@ -51,12 +52,12 @@ func TestSharePickerPrintsOnlyTheSelection(t *testing.T) {
 
 func TestSharePickerCancelAndNoShell(t *testing.T) {
 	dbustest.Session(t)
-	stdout, stderr, code := runCaptured(t, false, "portal", "share-picker")
-	if code != 1 || stdout != "" || stderr != "SharePicker service not running. Start lys-shell shell first.\n" {
+	stdout, stderr, code := runCaptured("portal", "share-picker")
+	if code != 1 || stdout != "" || !strings.HasPrefix(stderr, "lys-shell: portal share-picker: ") || !strings.Contains(stderr, shellbus.Name) {
 		t.Errorf("no shell: code %d stdout %q stderr %q", code, stdout, stderr)
 	}
 	servePicker(t, dbustest.SessionConn(t), "")
-	stdout, stderr, code = runCaptured(t, false, "portal", "share-picker")
+	stdout, stderr, code = runCaptured("portal", "share-picker")
 	if code != 0 || stdout != "" || stderr != "" {
 		t.Errorf("cancel: code %d stdout %q stderr %q; a cancel prints nothing", code, stdout, stderr)
 	}
@@ -70,8 +71,8 @@ func TestPortalBackendRefusesAnOwnedName(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"portal"}, {"portal", "run"}} {
-		stdout, stderr, code := runCaptured(t, false, args...)
-		if code != 1 || stdout != "" || !strings.HasPrefix(stderr, "portal backend failed: cannot request D-Bus name: ") {
+		stdout, stderr, code := runCaptured(args...)
+		if code != 1 || stdout != "" || !strings.HasPrefix(stderr, "lys-shell: portal: cannot request D-Bus name: ") {
 			t.Errorf("%v: code %d stdout %q stderr %q", args, code, stdout, stderr)
 		}
 	}
