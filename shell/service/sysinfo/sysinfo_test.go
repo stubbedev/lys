@@ -1,6 +1,8 @@
 package sysinfo
 
 import (
+	"context"
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
@@ -285,6 +287,24 @@ func TestCPUTemperatureReadsOnlyTheMatchedInput(t *testing.T) {
 	}
 	if _, ok := cpuTemperature(k, "auto"); ok {
 		t.Error("auto matched thermal_zone0, which carries no label")
+	}
+}
+
+func TestMeasureCPUIsAboutTheTimeItWaited(t *testing.T) {
+	k := procOnly(t, "cpu  100 0 0 0 0 0 0 0 0 0\n", "")
+	cpu, err := k.MeasureCPU(CPUConfig{}, func() error {
+		return os.WriteFile(filepath.Join(k.proc, "stat"), []byte("cpu  125 0 0 75 0 0 0 0 0 0\n"), 0o600)
+	})
+	if err != nil || cpu.UsagePercent != 25 {
+		t.Errorf("got %v%%, %v; want 25%%", cpu.UsagePercent, err)
+	}
+}
+
+func TestCPUNowEndsWithItsContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := procOnly(t, "cpu  1 0 0 0 0 0 0 0 0 0\n", "").CPUNow(ctx, CPUConfig{}); !errors.Is(err, context.Canceled) {
+		t.Errorf("got %v, want %v", err, context.Canceled)
 	}
 }
 

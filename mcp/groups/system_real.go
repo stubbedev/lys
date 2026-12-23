@@ -41,12 +41,7 @@ func (r *RealSystem) Memory(ctx context.Context) (sysinfo.Memory, error) {
 }
 
 func (r *RealSystem) CPU(ctx context.Context) (sysinfo.CPU, error) {
-	if err := ctx.Err(); err != nil {
-		return sysinfo.CPU{}, err
-	}
-	reader := r.kernel.CPUReader(sysinfo.CPUConfig{Sensor: "auto"})
-	defer reader.Close()
-	return reader.Read()
+	return r.kernel.CPUNow(ctx, sysinfo.CPUConfig{Sensor: sysinfo.AutoSensor})
 }
 
 func (r *RealSystem) Disks(ctx context.Context) ([]sysinfo.Disk, error) {

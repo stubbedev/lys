@@ -2,6 +2,7 @@ package sysinfo
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -10,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -179,9 +181,12 @@ type CPU struct {
 	Cores          []Core
 }
 
+// AutoSensor has the temperature sensor of the processor found.
+const AutoSensor = "auto"
+
 // CPUConfig is what a CPUReader reads.
 type CPUConfig struct {
-	// Sensor is the temp-sensor key: "auto" or a label substring.
+	// Sensor is the temp-sensor key: AutoSensor or a label substring.
 	Sensor string
 	// OmitFrequency and OmitTemperature leave out what the caller does
 	// not show, which is most of a read's cost: a file per core and a
@@ -255,6 +260,37 @@ func (r *CPUReader) Read() (CPU, error) {
 	return out, nil
 }
 
+// SampleSpan is how long CPUNow measures.
+const SampleSpan = 250 * time.Millisecond
+
+// MeasureCPU is the CPU over the time that wait takes.
+func (k Kernel) MeasureCPU(config CPUConfig, wait func() error) (CPU, error) {
+	reader := k.CPUReader(config)
+	defer reader.Close()
+	if _, err := reader.Read(); err != nil {
+		return CPU{}, err
+	}
+	if err := wait(); err != nil {
+		return CPU{}, fmt.Errorf("measure the CPU: %w", err)
+	}
+	return reader.Read()
+}
+
+// CPUNow is the CPU over the next SampleSpan, or the error of a context
+// that ends before.
+func (k Kernel) CPUNow(ctx context.Context, config CPUConfig) (CPU, error) {
+	return k.MeasureCPU(config, func() error {
+		span := time.NewTimer(SampleSpan)
+		defer span.Stop()
+		select {
+		case <-span.C:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	})
+}
+
 func (r *CPUReader) frequencyMHz(core int, cpuinfo *lazyMHz) uint64 {
 	for len(r.frequencies) <= core {
 		r.frequencies = append(r.frequencies, keptAttr{path: r.kernel.coreFrequencyPath(len(r.frequencies))})
@@ -293,7 +329,7 @@ func (r *CPUReader) temperature() (float32, bool) {
 	return temp, ok
 }
 
-// cpuTempPatterns are CPU_TEMP_PATTERNS, tried in order for "auto".
+// cpuTempPatterns are CPU_TEMP_PATTERNS, tried in order for AutoSensor.
 var cpuTempPatterns = []string{"tctl", "tdie", "tccd", "k10temp", "coretemp", "package id", "cpu"}
 
 // sensorInput is one labeled hwmon temperature input, not yet read.
@@ -345,7 +381,7 @@ func (k Kernel) sensorInputs() []sensorInput {
 }
 
 // findSensor reads a named sensor by label substring (case-insensitive),
-// or for "auto" the first sensor matching each pattern in turn, naming
+// or for AutoSensor the first sensor matching each pattern in turn, naming
 // the input that answered. A sensor is an input that reads; of inputs
 // sharing a label the first that reads is the sensor. Without any hwmon
 // sensor, thermal_zone0 stands in, unlabeled.
@@ -368,7 +404,7 @@ func (k Kernel) findSensor(sensor string) (path string, temp float32, ok bool) {
 		}
 		return "", 0, false
 	}
-	if sensor != "auto" {
+	if sensor != AutoSensor {
 		return find(strings.ToLower(sensor))
 	}
 	for _, p := range cpuTempPatterns {

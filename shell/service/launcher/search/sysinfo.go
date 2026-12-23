@@ -127,14 +127,11 @@ var errNoCounters = errors.New("none of the machine's counters could be read")
 // cpuUsage is the CPU's usage between two readings m.Sample waits
 // between.
 func cpuUsage(m Machine) (float32, error) {
-	cpu := m.Kernel.CPUReader(sysinfo.CPUConfig{OmitFrequency: true, OmitTemperature: true})
-	defer cpu.Close()
-	if _, err := cpu.Read(); err != nil {
-		return 0, err
-	}
-	m.Sample()
-	now, err := cpu.Read()
-	return now.UsagePercent, err
+	cpu, err := m.Kernel.MeasureCPU(sysinfo.CPUConfig{OmitFrequency: true, OmitTemperature: true}, func() error {
+		m.Sample()
+		return nil
+	})
+	return cpu.UsagePercent, err
 }
 
 // uptimeText is d in days, hours and minutes.

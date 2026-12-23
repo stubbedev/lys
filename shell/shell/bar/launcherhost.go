@@ -35,6 +35,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/launcher/typetext"
 	"github.com/stubbedev/lys/shell/service/layouts"
+	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/shell/service/timers"
 	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/service/weather"
@@ -154,7 +155,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 		scriptLines: search.NewScriptLines(),
 		languages:   newLanguageShelves(xdg.Env(ctx.Getenv), ui.home, ui.clock), translation: &http.Client{},
 		switchUser: switchUser(exec.LookPath),
-		machine:    &search.Machine{Kernel: ctx.Kernel, Disk: ui.home, Sample: waitOn(ui.clock, cpuSampleSpan)},
+		machine:    &search.Machine{Kernel: ctx.Kernel, Disk: ui.home, Sample: waitOn(ui.clock, sysinfo.SampleSpan)},
 		outputs:    &launcherOutputs{compositor: ctx.Compositor, wm: ctx.WM}, displayChanges: search.NewDisplayChanges(ui.clock),
 		content: &launcherContent{}, home: ui.home,
 		layouts: newLauncherLayouts(ctx.Compositor, xdg.Env(ctx.Getenv), ui.clock),
@@ -408,10 +409,6 @@ func worldClockZones(format string, now time.Time) []*time.Location {
 	}
 	return clock.Zones()
 }
-
-// cpuSampleSpan is how long the System answer measures the CPU's usage
-// over.
-const cpuSampleSpan = 250 * time.Millisecond
 
 // waitOn waits d on clock.
 func waitOn(clock timeclock.Clock, d time.Duration) func() {
