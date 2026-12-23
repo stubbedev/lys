@@ -2,7 +2,6 @@ package search
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -60,20 +59,15 @@ func (p *AIChatToolPolicy) mcpPolicy() mcp.Policy {
 	return mcp.Policy{Client: identity.Name, Settings: p.Settings, Chat: p.Chat, Audit: p.Audit}
 }
 
-// Authorize allows tool with args, asks for confirmation when the settings
-// require it, or refuses it as a tool failure.
-func (p *AIChatToolPolicy) Authorize(ctx context.Context, tool string, args json.RawMessage) error {
-	_, err := p.Decide(ctx, tool, args)
-	return err
-}
-
-// Decide is Authorize that also reports the permission decision applied:
+// Decide allows call, asks for confirmation when the settings require it, or
+// refuses it as a tool failure, and tells the permission decision applied:
 // allow once, allow for this chat, or deny.
-func (p *AIChatToolPolicy) Decide(ctx context.Context, tool string, args json.RawMessage) (dialogqueueipc.Decision, error) {
+func (p *AIChatToolPolicy) Decide(ctx context.Context, call AIChatToolCall) (dialogqueueipc.Decision, error) {
 	if p == nil {
 		return dialogqueueipc.AllowOnce, nil
 	}
-	policy, masked := p.mcpPolicy(), mcp.RedactArgs(tool, args)
+	tool := call.Name
+	policy, masked := p.mcpPolicy(), call.Public.Mask(tool, call.Arguments)
 	if !p.Settings.ToolAllowed(tool) {
 		policy.AuditDecision(tool, dialogqueueipc.Deny, mcp.OutcomeDenied, masked)
 		return dialogqueueipc.Deny, &mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Detail: "denied by policy"}
@@ -88,7 +82,7 @@ func (p *AIChatToolPolicy) Decide(ctx context.Context, tool string, args json.Ra
 			return dialogqueueipc.Deny, &mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Detail: "confirmation unavailable: no shell dialog"}
 		}
 		cctx := mcp.WithPolicy(ctx, policy)
-		decision, err := p.Confirmer.Confirm(cctx, tool, tool+" "+string(masked))
+		decision, err := p.Confirmer.Confirm(cctx, tool, tool+" "+string(mcp.RedactArgs(tool, call.Arguments)))
 		if err != nil {
 			if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
 				policy.AuditDecision(tool, dialogqueueipc.Deny, mcp.OutcomeTimeout, masked)

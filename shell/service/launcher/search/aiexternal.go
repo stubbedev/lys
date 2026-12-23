@@ -3,6 +3,7 @@ package search
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/mcp"
 )
 
 type externalChatBackend struct {
@@ -98,6 +100,7 @@ type externalEvent struct {
 	ID        string          `json:"id"`
 	Name      string          `json:"name"`
 	Arguments json.RawMessage `json:"arguments"`
+	Public    mcp.Public      `json:"public"`
 	Content   string          `json:"content"`
 	Status    string          `json:"status"`
 }
@@ -336,7 +339,7 @@ func (s *externalChatSession) Send(ctx context.Context, turn ChatTurn, emit func
 	var answer strings.Builder
 	var steps []AIChatMessage
 	toolSteps := map[string]int{}
-	toolNames := map[string]string{}
+	toolCalls := map[string]AIChatToolCall{}
 	publishSteps := func() {
 		if emit != nil {
 			emit(ChatEvent{Kind: ChatEventSteps, Steps: cloneMessages(steps)})
@@ -390,14 +393,14 @@ func (s *externalChatSession) Send(ctx context.Context, turn ChatTurn, emit func
 				if len(bytes.TrimSpace(args)) == 0 {
 					args = json.RawMessage("{}")
 				}
-				call := AIChatToolCall{ID: ev.ID, Name: ev.Name, Arguments: slices.Clone(args)}
-				toolNames[ev.ID] = ev.Name
+				call := AIChatToolCall{ID: ev.ID, Name: ev.Name, Arguments: slices.Clone(args), Public: &ev.Public}
+				toolCalls[ev.ID] = call
 				steps = append(steps, AIChatMessage{Role: "assistant", ToolCalls: []AIChatToolCall{call}})
 				idx := len(steps)
 				toolSteps[ev.ID] = idx
 				status := aiToolStatusRun
 				content := ""
-				decision, err := s.meta.Policy.Decide(sendCtx, ev.Name, args)
+				decision, err := s.meta.Policy.Decide(sendCtx, call)
 				allow := err == nil
 				if !allow {
 					status = aiToolStatusFail
@@ -410,10 +413,11 @@ func (s *externalChatSession) Send(ctx context.Context, turn ChatTurn, emit func
 					return ChatResult{}, err
 				}
 			case "tool_result":
-				name := ev.Name
-				if name == "" {
-					name = toolNames[ev.ID]
+				call, ok := toolCalls[ev.ID]
+				if !ok {
+					call.Public = &mcp.Public{}
 				}
+				name := cmp.Or(ev.Name, call.Name)
 				idx, ok := toolSteps[ev.ID]
 				if !ok {
 					steps = append(steps, AIChatMessage{Role: "tool", ToolCallID: ev.ID, Name: name, Status: aiToolStatusRun})
@@ -424,7 +428,7 @@ func (s *externalChatSession) Send(ctx context.Context, turn ChatTurn, emit func
 				if ev.Status == aiToolStatusFail || ev.Status == "error" {
 					status = aiToolStatusFail
 				}
-				content := toolOutputForDisplay(AIChatToolCall{Name: name}, ev.Content)
+				content := toolOutputForDisplay(call, ev.Content)
 				if status == aiToolStatusFail && strings.TrimSpace(content) == "" {
 					content = i18n.T("launcher-ai-tool-failed")
 				}
