@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -50,7 +51,13 @@ var ErrEmptyVolume = errors.New("pulse: volume has no channels")
 
 // ErrDisconnected reports a request made while the service has no
 // connection to the server.
-var ErrDisconnected = errors.New("pulse: not connected to the server")
+var ErrDisconnected error = disconnectedError{}
+
+type disconnectedError struct{}
+
+func (disconnectedError) Error() string { return "pulse: not connected to the server" }
+
+func (disconnectedError) Unwrap() error { return dbusx.ErrUnavailable }
 
 // ErrClosed reports a request made after Close.
 var ErrClosed = errors.New("pulse: service closed")

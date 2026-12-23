@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/pulse/native"
 )
@@ -275,6 +276,8 @@ func (e *DeviceNotFoundError) Error() string {
 	return fmt.Sprintf("device %d (%s) not found", e.Key.Index, e.Key.Type)
 }
 
+func (e *DeviceNotFoundError) Unwrap() error { return dbusx.ErrNotFound }
+
 // StreamNotFoundError reports a lookup of an unknown stream.
 type StreamNotFoundError struct {
 	Key StreamKey
@@ -283,6 +286,8 @@ type StreamNotFoundError struct {
 func (e *StreamNotFoundError) Error() string {
 	return fmt.Sprintf("stream %d (%s) not found", e.Key.Index, e.Key.Type)
 }
+
+func (e *StreamNotFoundError) Unwrap() error { return dbusx.ErrNotFound }
 
 func usec(v uint64) time.Duration { return intconv.Duration(v, time.Microsecond) }
 

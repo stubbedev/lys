@@ -29,14 +29,14 @@ func daemonFixture(t *testing.T) (*Client, *Service, *dbustest.Bus) {
 	return NewClient(bus.Conn(t)), svc, bus
 }
 
-func dbusFailure(t *testing.T, err error) string {
+func dbusFailure(t *testing.T, err error, name string) string {
 	t.Helper()
 	var derr dbus.Error
 	if !errors.As(err, &derr) {
 		t.Fatalf("err = %v (%T), want a dbus.Error", err, err)
 	}
-	if derr.Name != "org.freedesktop.DBus.Error.Failed" {
-		t.Errorf("error name = %s, want Failed", derr.Name)
+	if derr.Name != name {
+		t.Errorf("error name = %s, want %s", derr.Name, name)
 	}
 	return derr.Error()
 }
@@ -136,10 +136,10 @@ func TestDaemonDevicesAndInfo(t *testing.T) {
 		t.Fatal(err)
 	}
 	waittest.Until(t, func() bool { d, ok := svc.DefaultInput(); return ok && d.Name == "speakers.monitor" }, "the default source")
-	if msg := dbusFailure(t, c.SetDefaultSink(ctx, 99)); msg != "device 99 (Output) not found" {
+	if msg := dbusFailure(t, c.SetDefaultSink(ctx, 99), dbusx.NameNotFound); msg != "device 99 (Output) not found" {
 		t.Errorf("SetDefaultSink(99) message = %q", msg)
 	}
-	if msg := dbusFailure(t, c.SetDefaultSource(ctx, 1)); msg != "device 1 (Input) not found" {
+	if msg := dbusFailure(t, c.SetDefaultSource(ctx, 1), dbusx.NameNotFound); msg != "device 1 (Input) not found" {
 		t.Errorf("SetDefaultSource(1) message = %q (1 is a sink)", msg)
 	}
 }
@@ -209,7 +209,7 @@ func TestDaemonWithoutDefaults(t *testing.T) {
 		"ToggleOutputMute":   func() error { _, err := c.ToggleOutputMute(ctx); return err },
 		"GetDefaultSinkInfo": func() error { _, err := c.GetDefaultSinkInfo(ctx); return err },
 	} {
-		if msg := dbusFailure(t, call()); msg != "No default output device" {
+		if msg := dbusFailure(t, call(), dbusx.NameUnavailable); msg != "No default output device" {
 			t.Errorf("%s message = %q", name, msg)
 		}
 	}
@@ -218,7 +218,7 @@ func TestDaemonWithoutDefaults(t *testing.T) {
 		"ToggleInputMute":      func() error { _, err := c.ToggleInputMute(ctx); return err },
 		"GetDefaultSourceInfo": func() error { _, err := c.GetDefaultSourceInfo(ctx); return err },
 	} {
-		if msg := dbusFailure(t, call()); msg != "No default input device" {
+		if msg := dbusFailure(t, call(), dbusx.NameUnavailable); msg != "No default input device" {
 			t.Errorf("%s message = %q", name, msg)
 		}
 	}
@@ -241,7 +241,7 @@ func TestDaemonSurfacesServerErrors(t *testing.T) {
 	}
 	defer release()
 	srv.FailNext(native.CmdSetSinkMute, native.ErrAccess)
-	msg := dbusFailure(t, NewClient(bus.Conn(t)).SetOutputMute(context.Background(), true))
+	msg := dbusFailure(t, NewClient(bus.Conn(t)).SetOutputMute(context.Background(), true), dbusx.NameFailed)
 	if !strings.Contains(msg, "Access denied") {
 		t.Errorf("message = %q", msg)
 	}
@@ -279,5 +279,32 @@ func TestDaemonCards(t *testing.T) {
 	}
 	if err := c.SetCardProfile(ctx, 7, "nope"); err == nil {
 		t.Fatal("an unknown profile was taken")
+	}
+}
+
+func TestWithoutASoundServerADeviceIsUnavailable(t *testing.T) {
+	srv := fixture(t)
+	svc := connect(t, srv)
+	bus := dbustest.Start(t)
+	release, err := NewDaemon(svc).Export(bus.Conn(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
+	srv.Close()
+	waittest.Until(t, func() bool { return len(svc.OutputDevices()) == 0 }, "the connection to be lost")
+	err = NewClient(bus.Conn(t)).SetDefaultSink(t.Context(), 3)
+	if !errors.Is(err, dbusx.ErrUnavailable) || errors.Is(err, dbusx.ErrNotRunning) || errors.Is(err, dbusx.ErrNotFound) {
+		t.Errorf("SetDefaultSink with no sound server = %v, want ErrUnavailable", err)
+	}
+}
+
+func TestWithoutTheServiceItIsNotRunning(t *testing.T) {
+	c := NewClient(dbustest.Start(t).Conn(t))
+	if err := c.SetOutputMute(t.Context(), true); !errors.Is(err, dbusx.ErrNotRunning) {
+		t.Errorf("SetOutputMute = %v, want ErrNotRunning", err)
+	}
+	if _, err := c.OutputVolume(t.Context()); !errors.Is(err, dbusx.ErrNotRunning) {
+		t.Errorf("OutputVolume = %v, want ErrNotRunning", err)
 	}
 }
