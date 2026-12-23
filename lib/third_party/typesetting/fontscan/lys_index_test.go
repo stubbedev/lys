@@ -92,7 +92,7 @@ func sameSnapshot(t *testing.T, got, want indexSnapshot) {
 func TestTheIndexReadsBackWhatWasWritten(t *testing.T) {
 	want := syntheticSnapshot(50)
 	path := filepath.Join(t.TempDir(), "index.cache")
-	if err := want.writeIndexFile(path); err != nil {
+	if err := writeIndexFile(path, encoded(t, want)); err != nil {
 		t.Fatal(err)
 	}
 	got, err := readIndexFile(path)
@@ -136,7 +136,7 @@ func TestIdenticalCoverageIsStoredOnce(t *testing.T) {
 func TestARuneSetFromTheIndexCanBeEdited(t *testing.T) {
 	want := syntheticSnapshot(2)
 	path := filepath.Join(t.TempDir(), "index.cache")
-	if err := want.writeIndexFile(path); err != nil {
+	if err := writeIndexFile(path, encoded(t, want)); err != nil {
 		t.Fatal(err)
 	}
 	got, err := readIndexFile(path)
@@ -153,6 +153,53 @@ func TestARuneSetFromTheIndexCanBeEdited(t *testing.T) {
 	if !bytes.Equal(onDisk, encoded(t, want)) {
 		t.Error("editing a mapped rune set reached the file")
 	}
+}
+
+func TestFacesWithOneCoverageShareItHoweverTheyWereLoaded(t *testing.T) {
+	ft := newFontTree(t)
+	for _, name := range []string{"b.ttf", "c.ttf"} {
+		ft.writeFont(name)
+	}
+	scan, err := scanFontFootprints(context.Background(), discardLogger{}, nil, ft.now, ft.fonts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := indexSnapshot{fonts: scan.index}
+	shared := func(load string, index systemFontsIndex) {
+		t.Helper()
+		sameSnapshot(t, indexSnapshot{fonts: index}, want)
+		runes, scripts := map[*runePage]bool{}, map[*language.Script]bool{}
+		for _, fp := range index.flatten() {
+			runes[unsafe.SliceData(fp.Runes)] = true
+			scripts[unsafe.SliceData(fp.Scripts)] = true
+		}
+		if len(runes) != 1 || len(scripts) != 1 {
+			t.Errorf("%s holds %d rune sets and %d script sets for %d faces with one coverage, want 1 of each", load, len(runes), len(scripts), len(index))
+		}
+	}
+
+	scanned, _ := ft.refresh()
+	shared("a scan", scanned)
+	read, logger := ft.refresh()
+	if walked(logger) {
+		t.Error("the second load walked the fonts instead of reading the index")
+	}
+	shared("the saved index", read)
+
+	uncached, err := refreshSystemFontsIndex(context.Background(), discardLogger{}, "", ft.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared("a scan with no index to save", uncached)
+
+	ft.writeFont("d.ttf")
+	bumpMtime(t, ft.fonts, 1)
+	if scan, err = scanFontFootprints(context.Background(), discardLogger{}, nil, ft.now, ft.fonts); err != nil {
+		t.Fatal(err)
+	}
+	want = indexSnapshot{fonts: scan.index}
+	grown, _ := ft.refresh()
+	shared("a scan that adds a font to the index", grown)
 }
 
 func TestADamagedIndexIsAnErrorNotAPanic(t *testing.T) {

@@ -457,14 +457,10 @@ func (s indexSnapshot) encode() ([]byte, error) {
 	return data, nil
 }
 
-// writeIndexFile replaces the index at cachePath whole, through a rename,
+// writeIndexFile replaces the index at cachePath with data, whole and through a rename,
 // so a concurrent reader sees the old file or the new one. A mapping of
 // the old one stays valid.
-func (s indexSnapshot) writeIndexFile(cachePath string) error {
-	data, err := s.encode()
-	if err != nil {
-		return err
-	}
+func writeIndexFile(cachePath string, data []byte) error {
 	dir := filepath.Dir(cachePath)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("unable to create system font cache dir %q: %w", dir, err)

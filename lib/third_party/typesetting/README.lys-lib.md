@@ -131,7 +131,9 @@ native-endian tables (`font_index_v8.cache`) mapped privately for the
 life of the process: loading checks the header, a CRC-32 and every
 offset, then points slices and strings into the mapping, one array of
 `Footprint`s being the only table built. A rune set or script set the
-faces of a family share is stored once. The mapping is writable and
+faces of a family share is stored once, and a process that had to scan
+keeps the index it built rather than the scan's own footprints, so it
+shares them too. The mapping is writable and
 private, so a caller editing a `RuneSet` in place gets what a heap copy
 gave it. The file is only ever replaced by a rename, so a reader keeps
 the file it mapped. Truncating it from outside faults, as with a mapped

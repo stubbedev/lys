@@ -284,19 +284,31 @@ func refreshSystemFontsIndex(ctx context.Context, logger Logger, cachePath strin
 		}
 	}
 
-	if cachePath == "" || (scan.unchanged && fcCurrent && slices.Equal(previous.roots, roots) && slices.Equal(previous.dirs, scan.dirs)) {
+	if scan.unchanged && fcCurrent && slices.Equal(previous.roots, roots) && slices.Equal(previous.dirs, scan.dirs) {
 		return scan.index, nil
 	}
 
-	// The index only saves work on the next start: failing to write it is
-	// no reason to go without fonts.
 	updated := indexSnapshot{fonts: scan.index, roots: roots, dirs: scan.dirs, fc: fc}
-	if err := updated.writeIndexFile(cachePath); err != nil {
-		logger.Printf("updating font index: %s", err)
-		return scan.index, nil
+	data, err := updated.encode()
+	if err != nil {
+		return nil, fmt.Errorf("indexing system fonts: %w", err)
 	}
-	removePreviousIndex(logger, cachePath)
-	return scan.index, nil
+	if cachePath != "" {
+		// The index only saves work on the next start: failing to write it is
+		// no reason to go without fonts.
+		if err := writeIndexFile(cachePath, data); err != nil {
+			logger.Printf("updating font index: %s", err)
+		} else {
+			removePreviousIndex(logger, cachePath)
+		}
+	}
+	// A scan holds a rune set per face. The process keeps the index's form
+	// of it, where equal ones are one.
+	compact, err := parseIndex(data)
+	if err != nil {
+		return nil, fmt.Errorf("reading back the index of the system fonts: %w", err)
+	}
+	return compact.fonts, nil
 }
 
 // [AddFont] loads the faces contained in [fontFile] and add them to
