@@ -21,7 +21,7 @@ func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSessio
 func TestImportingCostsNothing(t *testing.T) { testbuild.RequireNoInit(t) }
 
 func TestLinksOnlyItsClients(t *testing.T) {
-	opstest.RequireLinks(t, "lib/logind", "lib/shellbus", "shell/service/sessionctl", "shell/service/shellipc")
+	opstest.RequireLinks(t, "lib/logind", "lib/procwait", "lib/shellbus", "shell/service/sessionctl", "shell/service/shellipc")
 }
 
 // fakeSession is the shell, logind and the compositor at once, and keeps
