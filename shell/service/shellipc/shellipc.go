@@ -76,7 +76,7 @@ func (d *Daemon) served() dbusx.Interface {
 
 // Lock locks the session and answers once it is locked.
 func (d *Daemon) Lock() *dbus.Error {
-	ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
+	ctx, cancel := dbusx.Answering()
 	defer cancel()
 	return dbusx.Refuse(d.shell.Lock(ctx))
 }
