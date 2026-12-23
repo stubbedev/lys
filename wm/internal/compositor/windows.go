@@ -133,6 +133,15 @@ func (c *Compositor) windowWithSurface(s *surface.Surface) *window {
 	return c.findWindow(func(w *window) bool { return w.top.Surface() == s })
 }
 
+func (c *Compositor) windowDrawing(s *surface.Surface) *window {
+	root := s.Root()
+	return c.findWindow(func(w *window) bool { return w.top.Surface() == root || opens(w.top.Popups(), root) })
+}
+
+func opens(popups []*shell.Popup, s *surface.Surface) bool {
+	return slices.ContainsFunc(popups, func(p *shell.Popup) bool { return p.Surface() == s || opens(p.Popups(), s) })
+}
+
 func (c *Compositor) live(w *window) bool {
 	return slices.Contains(c.windows, w)
 }

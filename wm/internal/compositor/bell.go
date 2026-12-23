@@ -29,7 +29,7 @@ func (b bell) Ring(_ *ssb.XdgSystemBellV1, wl *sw.WlSurface) error {
 	if err != nil {
 		return err
 	}
-	w := b.c.windowWithSurface(s)
+	w := b.c.windowDrawing(s)
 	b.c.announceBell(w)
 	if w == nil {
 		return nil

@@ -17,7 +17,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/ipc"
-	csb "github.com/stubbedev/lys/wm/internal/protocol/client/systembell"
 	cwlr "github.com/stubbedev/lys/wm/internal/protocol/client/wlrlayershell"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/wm"
@@ -171,11 +170,7 @@ func TestModeGroupLayerAndBellEventsAndTheLayerAndDeviceQueries(t *testing.T) {
 		}
 	}
 
-	bell, err := csb.NewXdgSystemBellV1(c.Display, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.Bind(bell)
+	bell := bellOf(t, c)
 	if err := errors.Join(bell.Ring(a.Surface), c.Display.Roundtrip()); err != nil {
 		t.Fatal(err)
 	}
