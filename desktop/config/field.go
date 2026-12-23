@@ -337,6 +337,9 @@ func LeafPaths() []string {
 			t = t.Elem()
 		}
 		for _, f := range fieldsOf(t) {
+			if f.nolayer {
+				continue
+			}
 			path := f.key
 			if prefix != "" {
 				path = prefix + "." + f.key

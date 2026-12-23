@@ -289,19 +289,35 @@ func InsertPath(root map[string]any, path string, value any) error {
 // runtime.yaml see values through that conversion; `config default`
 // does not.
 func widenFloats(v any) any {
+	return mapFloats(v, func(f float32) float64 { return float64(f) })
+}
+
+// shortenFloats converts every float32 to the float64 of its shortest
+// decimal form (0.35f32 is then 0.35).
+func shortenFloats(v any) any {
+	return mapFloats(v, func(f float32) float64 {
+		short, err := strconv.ParseFloat(formatFloat(float64(f), 32), 64)
+		if err != nil {
+			panic(fmt.Sprintf("config: %v does not read back from its text: %v", f, err))
+		}
+		return short
+	})
+}
+
+func mapFloats(v any, convert func(float32) float64) any {
 	switch t := v.(type) {
 	case float32:
-		return float64(t)
+		return convert(t)
 	case *table:
 		out := newTable()
 		for _, k := range t.keys {
-			out.set(k, widenFloats(t.vals[k]))
+			out.set(k, mapFloats(t.vals[k], convert))
 		}
 		return out
 	case []any:
 		out := make([]any, len(t))
 		for i, child := range t {
-			out[i] = widenFloats(child)
+			out[i] = mapFloats(child, convert)
 		}
 		return out
 	}

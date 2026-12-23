@@ -121,11 +121,8 @@ func configGet(dir, path string, stdout io.Writer) error {
 
 func configSet(dir, path, raw string, stdout io.Writer) error {
 	svc := config.Load(dir, config.StderrDiagnostics)
-	if err := svc.SetByPath(path, config.ParseCLIValue(raw)); err != nil {
+	if err := svc.Override(path, config.ParseCLIValue(raw)); err != nil {
 		return fmt.Errorf("Failed to set config at '%s': %w", path, err) //nolint:staticcheck // the CLI's capitalized message
-	}
-	if err := svc.Save(); err != nil {
-		return fmt.Errorf("Failed to save config: %w", err) //nolint:staticcheck // the CLI's capitalized message
 	}
 	stored, err := svc.GetByPath(path)
 	if err != nil {
@@ -137,16 +134,13 @@ func configSet(dir, path, raw string, stdout io.Writer) error {
 
 func configReset(dir, path string, stdout io.Writer) error {
 	svc := config.Load(dir, config.StderrDiagnostics)
-	cleared, err := svc.ResetByPath(path)
+	cleared, err := svc.DropOverride(path)
 	if err != nil {
 		return fmt.Errorf("cannot reset '%s': %w", path, err)
 	}
 	if !cleared {
 		_, err = fmt.Fprintf(stdout, "No runtime override at %s\n", path)
 		return err
-	}
-	if err := svc.Save(); err != nil {
-		return fmt.Errorf("cannot save config: %w", err)
 	}
 	effective, err := svc.GetByPath(path)
 	if err != nil {

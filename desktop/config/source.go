@@ -83,7 +83,12 @@ var defaultConfig = sync.OnceValue(Defaults)
 
 // DefaultValue is the built-in default at a dot path, encoded as the
 // config serializes it, a copy the caller owns.
-func DefaultValue(path string) (any, error) { return encodedAt(defaultConfig(), path) }
+func DefaultValue(path string) (any, error) { return widenedAt(defaultConfig(), path) }
+
+func widenedAt(cfg *Config, path string) (any, error) {
+	encoded, err := encodedAt(cfg, path)
+	return widenFloats(encoded), err
+}
 
 func encodedAt(cfg *Config, path string) (any, error) {
 	v := valueOf(cfg)
@@ -110,7 +115,7 @@ func encodedAt(cfg *Config, path string) (any, error) {
 	if walked {
 		encoded = encodeValue(v)
 	}
-	return widenFloats(encoded), nil
+	return encoded, nil
 }
 
 func schemaChild(v reflect.Value, key string) (child reflect.Value, found, structural bool) {

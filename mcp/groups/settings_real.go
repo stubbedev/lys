@@ -49,10 +49,7 @@ func (r *RealSettings) Set(ctx context.Context, path string, value any) error {
 	if err != nil {
 		return err
 	}
-	if err := svc.SetByPath(path, value); err != nil {
-		return err
-	}
-	return svc.Save()
+	return svc.Override(path, value)
 }
 
 func (r *RealSettings) Reset(ctx context.Context, path string) (bool, error) {
@@ -63,16 +60,7 @@ func (r *RealSettings) Reset(ctx context.Context, path string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	cleared, err := svc.ResetByPath(path)
-	if err != nil {
-		return false, err
-	}
-	if cleared {
-		if err := svc.Save(); err != nil {
-			return false, err
-		}
-	}
-	return cleared, nil
+	return svc.DropOverride(path)
 }
 
 func (r *RealSettings) ResetAll(ctx context.Context) error {

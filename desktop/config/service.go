@@ -333,7 +333,7 @@ func (s *Service) Value() any {
 
 // GetByPath returns the effective value at a dot path, as the config
 // serializes (canonical keys; f32 values widened to f64).
-func (s *Service) GetByPath(path string) (any, error) { return encodedAt(s.Config(), path) }
+func (s *Service) GetByPath(path string) (any, error) { return widenedAt(s.Config(), path) }
 
 // SetByPath sets a runtime override at a dot path. A value the field
 // rejects is a *RuntimeValueError; a path, or a table under it, that
@@ -436,6 +436,24 @@ func (s *Service) ResetAllRuntime() error {
 		return nil
 	}
 	return err
+}
+
+// Override sets a runtime override as SetByPath does and saves it.
+func (s *Service) Override(path string, value any) error {
+	if err := s.SetByPath(path, value); err != nil {
+		return err
+	}
+	return s.Save()
+}
+
+// DropOverride clears a runtime override as ResetByPath does and saves
+// what is left when there was one.
+func (s *Service) DropOverride(path string) (cleared bool, err error) {
+	cleared, err = s.ResetByPath(path)
+	if err != nil || !cleared {
+		return false, err
+	}
+	return true, s.Save()
 }
 
 // RuntimeYAML renders the runtime overrides as runtime.yaml content.
