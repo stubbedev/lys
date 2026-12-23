@@ -123,8 +123,8 @@ modules:
       icon-names:
         - ld-hard-drive-symbolic
         - ld-hard-drive-symbolic
-        - ld-hard-drive-download-symbolic
-        - ld-triangle-alert-symbolic
+        - ld-hard-drive-symbolic
+        - ld-alert-triangle-symbolic
 ```
 
 ### Event-driven volume

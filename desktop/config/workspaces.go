@@ -140,7 +140,7 @@ type WorkspaceClicks struct {
 // # under modules.workspaces.workspace-map
 // "1": {label: Web, icon: ld-globe-symbolic, color: "#4a90d9"}
 // terminal: {icon: ld-terminal-symbolic}
-// "-99": {icon: ld-scratch-symbolic}
+// "-99": {icon: ld-layers-symbolic}
 // ```
 type WorkspaceMap map[string]WorkspaceStyle
 

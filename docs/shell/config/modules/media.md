@@ -50,7 +50,7 @@ modules:
     player-icons:
       "*spotify*": si-spotify-symbolic
       "*firefox*": ld-globe-symbolic
-      "*.mpv": ld-play-circle-symbolic
+      "*.mpv": ld-circle-play-symbolic
 ```
 
 :::

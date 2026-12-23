@@ -6938,7 +6938,7 @@
         "player-icons": {
           "$ref": "#/$defs/Map_of_string",
           "default": {},
-          "description": "Custom player-to-icon mappings for application-mapped mode.\n\nKeys are glob patterns matching MPRIS bus names, values are icon names\nfrom the installed icon set. These override built-in mappings when\nmatched.\n\n## Example\n\n```yaml\nmodules:\n  media:\n    player-icons:\n      \"*spotify*\": si-spotify-symbolic\n      \"*firefox*\": ld-globe-symbolic\n      \"*.mpv\": ld-play-circle-symbolic\n```"
+          "description": "Custom player-to-icon mappings for application-mapped mode.\n\nKeys are glob patterns matching MPRIS bus names, values are icon names\nfrom the installed icon set. These override built-in mappings when\nmatched.\n\n## Example\n\n```yaml\nmodules:\n  media:\n    player-icons:\n      \"*spotify*\": si-spotify-symbolic\n      \"*firefox*\": ld-globe-symbolic\n      \"*.mpv\": ld-circle-play-symbolic\n```"
         },
         "player-priority": {
           "$ref": "#/$defs/Array_of_string",
@@ -12187,7 +12187,7 @@
         "icon-mappings": {
           "$ref": "#/$defs/Map_of_string",
           "default": {},
-          "description": "Icon mappings. Glob patterns to icon names.\n\nKeys are patterns matching the window class (default) or title (when\nprefixed with `title:`). Values are icon names from the installed icon\nset. User mappings are checked before built-in mappings.\n\n## Example\n\n```yaml\nmodules:\n  window-title:\n    icon-mappings:\n      \"*firefox*\": ld-globe-symbolic\n      \"org.mozilla.*\": ld-globe-symbolic\n      \"title:*YouTube*\": ld-youtube-symbolic\n```"
+          "description": "Icon mappings. Glob patterns to icon names.\n\nKeys are patterns matching the window class (default) or title (when\nprefixed with `title:`). Values are icon names from the installed icon\nset. User mappings are checked before built-in mappings.\n\n## Example\n\n```yaml\nmodules:\n  window-title:\n    icon-mappings:\n      \"*firefox*\": ld-globe-symbolic\n      \"org.mozilla.*\": ld-globe-symbolic\n      \"title:*YouTube*\": si-youtube-symbolic\n```"
         },
         "icon-name": {
           "$ref": "#/$defs/string",
@@ -12255,7 +12255,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/WorkspaceStyle"
       },
-      "description": "Per-workspace icon, label and color overrides, keyed by the workspace's\nname, its number, or on Hyprland its id (negative for special\nworkspaces) and on mango its tag index. Workspaces not in the map follow\n`display-mode`.\n\n## Examples\n\n```yaml\n# under modules.workspaces.workspace-map\n\"1\": {label: Web, icon: ld-globe-symbolic, color: \"#4a90d9\"}\nterminal: {icon: ld-terminal-symbolic}\n\"-99\": {icon: ld-scratch-symbolic}\n```",
+      "description": "Per-workspace icon, label and color overrides, keyed by the workspace's\nname, its number, or on Hyprland its id (negative for special\nworkspaces) and on mango its tag index. Workspaces not in the map follow\n`display-mode`.\n\n## Examples\n\n```yaml\n# under modules.workspaces.workspace-map\n\"1\": {label: Web, icon: ld-globe-symbolic, color: \"#4a90d9\"}\nterminal: {icon: ld-terminal-symbolic}\n\"-99\": {icon: ld-layers-symbolic}\n```",
       "type": "object"
     },
     "WorkspaceStyle": {
@@ -12310,7 +12310,7 @@
         "app-icon-map": {
           "$ref": "#/$defs/Map_of_string",
           "default": {},
-          "description": "Application icon mapping with glob pattern support.\n\nMaps window `app_id` or title to symbolic icon names. Supports:\n- No prefix: matches `app_id` (e.g. `\"*firefox*\"`)\n- `app:` prefix: explicit `app_id` match (e.g. `\"app:org.mozilla.*\"`)\n- `title:` prefix: matches window title (e.g. `\"title:*YouTube*\"`)\n\n## Example\n\n```yaml\nmodules:\n  workspaces:\n    app-icon-map:\n      \"*firefox*\": ld-globe-symbolic\n      \"title:*YouTube*\": ld-youtube-symbolic\n```"
+          "description": "Application icon mapping with glob pattern support.\n\nMaps window `app_id` or title to symbolic icon names. Supports:\n- No prefix: matches `app_id` (e.g. `\"*firefox*\"`)\n- `app:` prefix: explicit `app_id` match (e.g. `\"app:org.mozilla.*\"`)\n- `title:` prefix: matches window title (e.g. `\"title:*YouTube*\"`)\n\n## Example\n\n```yaml\nmodules:\n  workspaces:\n    app-icon-map:\n      \"*firefox*\": ld-globe-symbolic\n      \"title:*YouTube*\": si-youtube-symbolic\n```"
         },
         "app-icons-dedupe": {
           "$ref": "#/$defs/boolean",

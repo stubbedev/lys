@@ -2155,6 +2155,7 @@
       "desktop/i18n",
       "desktop/icons",
       "desktop/resources",
+      "desktop/resources/symbolic/symbolictest",
       "lib/logtest",
       "lib/render",
       "lib/testbuild",
@@ -3642,7 +3643,7 @@
   "desktop/resources/symbolic": {},
   "desktop/resources/symbolic/symbolictest": {
     "imports": [
-      "desktop/resources",
+      "desktop/icons",
       "lib/icons/iconname",
       "lib/srcroot"
     ],
@@ -3650,7 +3651,6 @@
       "go/ast",
       "go/parser",
       "go/token",
-      "io/fs",
       "maps",
       "os",
       "path",
@@ -15693,6 +15693,7 @@
       "desktop/feed",
       "desktop/formercommand",
       "desktop/gcpolicy",
+      "desktop/icons",
       "desktop/resources",
       "desktop/resources/symbolic/symbolictest",
       "desktop/service/backlight",
@@ -16276,15 +16277,16 @@
   },
   "shell/internal/iconscheck": {
     "testImports": [
+      "desktop/icons",
       "desktop/resources/symbolic/symbolictest",
       "lib/srcroot"
     ],
     "testExternal": [
       "io/fs",
       "maps",
+      "os",
       "path/filepath",
       "slices",
-      "strings",
       "testing"
     ]
   },

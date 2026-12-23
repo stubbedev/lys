@@ -47,9 +47,13 @@ func TestNamedReadsConstantsAndSpelledIcons(t *testing.T) {
 	}
 }
 
-func TestBundledIsWhatResourcesHolds(t *testing.T) {
-	if !Bundled(symbolic.Bell) || Bundled(stock.Folder) || Bundled("") {
-		t.Errorf("bundled: %t %t %t, want the bell alone", Bundled(symbolic.Bell), Bundled(stock.Folder), Bundled(""))
+func TestUnbundledIsTheIconsOfTheBundledSetsThatAreMissing(t *testing.T) {
+	text := "icon: " + symbolic.Bell + "\n`tb-home-symbolic`, {a: si-nobrand-symbolic, b: ld-w-symbolic}, " + stock.Folder + ", ld-w-symbolic, lys-w-symbolic"
+	if got, want := Unbundled(text), []string{"ld-w-symbolic", "lys-w-symbolic", "si-nobrand-symbolic"}; !slices.Equal(got, want) {
+		t.Errorf("unbundled = %q, want %q", got, want)
+	}
+	if got := Unbundled("icon: " + symbolic.LogoYoutube); len(got) != 0 {
+		t.Errorf("unbundled = %q, want none", got)
 	}
 }
 

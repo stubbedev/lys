@@ -59,7 +59,7 @@ modules:
     icon-mappings:
       "*firefox*": ld-globe-symbolic
       "org.mozilla.*": ld-globe-symbolic
-      "title:*YouTube*": ld-youtube-symbolic
+      "title:*YouTube*": si-youtube-symbolic
 ```
 
 :::

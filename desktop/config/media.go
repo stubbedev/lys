@@ -27,7 +27,7 @@ type MediaConfig struct {
 	//     player-icons:
 	//       "*spotify*": si-spotify-symbolic
 	//       "*firefox*": ld-globe-symbolic
-	//       "*.mpv": ld-play-circle-symbolic
+	//       "*.mpv": ld-circle-play-symbolic
 	// ```
 	PlayerIcons map[string]string `cfg:"player-icons"`
 	// Player bus name patterns to exclude from discovery. Requires a restart

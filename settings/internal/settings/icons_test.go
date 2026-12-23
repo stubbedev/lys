@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/resources/symbolic/symbolictest"
 )
 
@@ -32,7 +33,7 @@ func TestEveryIconTheAppNamesIsOneItShips(t *testing.T) {
 		if !slices.Contains(listed, icon) {
 			t.Errorf("%s names %s, which resources/icons.txt does not list", place, icon)
 		}
-		if !symbolictest.Bundled(icon) {
+		if !icons.Bundled(icon) {
 			t.Errorf("%s names %s, which the bundle does not hold", place, icon)
 		}
 	}

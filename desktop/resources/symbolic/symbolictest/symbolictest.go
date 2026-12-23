@@ -6,7 +6,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -17,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/resources"
+	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/lib/icons/iconname"
 	"github.com/stubbedev/lys/lib/srcroot"
 )
@@ -25,12 +24,20 @@ import (
 // constants are the packages whose constants are icons, below the module.
 var constants = []string{"desktop/resources/symbolic", "lib/icons/stock"}
 
+// bundledFrom are the prefixes of the sets that lys bundles icons from.
+var bundledFrom = []string{icons.Lucide.Prefix, icons.SimpleIcons.Prefix, icons.OwnPrefix}
+
 var iconName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
-// Bundled reports whether desktop/resources holds icon.
-func Bundled(icon string) bool {
-	_, err := fs.Stat(resources.Icons, path.Join(resources.IconsDir, icon+".svg"))
-	return err == nil
+// Unbundled is the icons that text names and lys does not bundle, sorted: the
+// ones of the sets it bundles from, for a user installs those of the others.
+func Unbundled(text string) []string {
+	named := map[string]bool{}
+	icons.ScanStrings(text, named)
+	maps.DeleteFunc(named, func(name string, _ bool) bool {
+		return icons.Bundled(name) || !slices.ContainsFunc(bundledFrom, func(set string) bool { return strings.HasPrefix(name, set+"-") })
+	})
+	return slices.Sorted(maps.Keys(named))
 }
 
 // Named is the icons that the Go files name, by a constant or spelled, each
@@ -41,9 +48,9 @@ func Named(t testing.TB, files ...string) map[string]string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	icons := make(map[string]map[string]string, len(constants))
+	values := make(map[string]map[string]string, len(constants))
 	for _, dir := range constants {
-		icons[module+"/"+dir] = values(t, filepath.Join(root, dir))
+		values[module+"/"+dir] = constantsOf(t, filepath.Join(root, dir))
 	}
 	named := map[string]string{}
 	fset := token.NewFileSet()
@@ -57,7 +64,7 @@ func Named(t testing.TB, files ...string) map[string]string {
 		}
 		imported := map[string]map[string]string{}
 		for _, spec := range file.Imports {
-			if from := icons[unquoted(t, spec.Path)]; from != nil {
+			if from := values[unquoted(t, spec.Path)]; from != nil {
 				imported[path.Base(unquoted(t, spec.Path))] = from
 			}
 		}
@@ -105,15 +112,15 @@ func RequireShipped(t testing.TB, list string, files ...string) {
 		if named[icon] == "" {
 			t.Errorf("%s lists %s, which nothing names", list, icon)
 		}
-		if !Bundled(icon) {
+		if !icons.Bundled(icon) {
 			t.Errorf("%s lists %s, which is not bundled", list, icon)
 		}
 	}
 }
 
-// values are the constants of the package in dir, by name. A constant that is
+// constantsOf are the constants of the package in dir, by name. A constant that is
 // another one has its value.
-func values(t testing.TB, dir string) map[string]string {
+func constantsOf(t testing.TB, dir string) map[string]string {
 	t.Helper()
 	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
 	if err != nil {

@@ -208,7 +208,7 @@ type WorkspacesConfig struct {
 	//   workspaces:
 	//     app-icon-map:
 	//       "*firefox*": ld-globe-symbolic
-	//       "title:*YouTube*": ld-youtube-symbolic
+	//       "title:*YouTube*": si-youtube-symbolic
 	// ```
 	AppIconMap map[string]string `cfg:"app-icon-map"`
 	// Action on left click.

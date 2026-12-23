@@ -138,7 +138,7 @@ modules:
   workspaces:
     app-icon-map:
       "*firefox*": ld-globe-symbolic
-      "title:*YouTube*": ld-youtube-symbolic
+      "title:*YouTube*": si-youtube-symbolic
 ```
 
 :::

@@ -3,17 +3,19 @@ package iconscheck_test
 import (
 	"io/fs"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/resources/symbolic/symbolictest"
 	"github.com/stubbedev/lys/lib/srcroot"
 )
 
-// goFiles are the Go files below root, vendored third-party code aside.
-func goFiles(t *testing.T, root string) []string {
+// filesBelow are the files of a kind below root, vendored third-party code
+// aside.
+func filesBelow(t *testing.T, root, ext string) []string {
 	t.Helper()
 	var files []string
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -27,7 +29,7 @@ func goFiles(t *testing.T, root string) []string {
 			}
 			return nil
 		}
-		if strings.HasSuffix(p, ".go") {
+		if filepath.Ext(p) == ext {
 			files = append(files, p)
 		}
 		return nil
@@ -46,13 +48,35 @@ func TestEveryIconTheCodeNamesIsBundled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	named := symbolictest.Named(t, append(goFiles(t, filepath.Join(root, "shell")), goFiles(t, filepath.Join(root, "desktop"))...)...)
+	named := symbolictest.Named(t, append(filesBelow(t, filepath.Join(root, "shell"), ".go"), filesBelow(t, filepath.Join(root, "desktop"), ".go")...)...)
 	if len(named) < 100 {
 		t.Fatalf("found only %d icon names in the module; the scan is broken", len(named))
 	}
 	for _, icon := range slices.Sorted(maps.Keys(named)) {
-		if !symbolictest.Bundled(icon) {
+		if !icons.Bundled(icon) {
 			t.Errorf("not bundled: %s at %s", icon, named[icon])
+		}
+	}
+}
+
+// Every icon that the manual names out of the sets lys bundles from is
+// bundled, so an example works as it is copied.
+func TestEveryIconTheManualNamesIsBundled(t *testing.T) {
+	root, _, err := srcroot.Module(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := filesBelow(t, filepath.Join(root, "docs"), ".md")
+	if len(pages) < 100 {
+		t.Fatalf("found only %d pages", len(pages))
+	}
+	for _, page := range pages {
+		text, err := os.ReadFile(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, icon := range symbolictest.Unbundled(string(text)) {
+			t.Errorf("%s names %s, which is not bundled", page, icon)
 		}
 	}
 }
