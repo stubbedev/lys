@@ -6,11 +6,10 @@ package retained
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 	"time"
 
-	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -37,46 +36,27 @@ func Sort(list []Authorization) {
 type wire struct {
 	ID       string
 	ActionID string
-	Obtained uint64
-	Expires  uint64
+	Obtained int64
+	Expires  int64
 }
 
-func toWire(list []Authorization) ([]wire, error) {
+var (
+	address        = dbusx.Address{Name: ServiceName, Path: ServicePath, Interface: Interface}
+	authorizations = dbusx.Property[[]Authorization, []wire]{Name: Property, Encode: toWire, Decode: fromWire}
+)
+
+func toWire(list []Authorization) []wire {
 	out := make([]wire, len(list))
 	for i, a := range list {
-		obtained, err := intconv.Exact[uint64](a.Obtained.Unix())
-		if err != nil {
-			return nil, fmt.Errorf("authorization %s obtained at %v: %w", a.ID, a.Obtained, err)
-		}
-		expires, err := intconv.Exact[uint64](a.Expires.Unix())
-		if err != nil {
-			return nil, fmt.Errorf("authorization %s expiring at %v: %w", a.ID, a.Expires, err)
-		}
-		out[i] = wire{ID: a.ID, ActionID: a.ActionID, Obtained: obtained, Expires: expires}
+		out[i] = wire{ID: a.ID, ActionID: a.ActionID, Obtained: a.Obtained.Unix(), Expires: a.Expires.Unix()}
 	}
-	return out, nil
+	return out
 }
 
 func fromWire(list []wire) ([]Authorization, error) {
 	out := make([]Authorization, len(list))
 	for i, w := range list {
-		obtained, err := FromUnix(w.Obtained)
-		if err != nil {
-			return nil, fmt.Errorf("authorization %s obtained: %w", w.ID, err)
-		}
-		expires, err := FromUnix(w.Expires)
-		if err != nil {
-			return nil, fmt.Errorf("authorization %s expiring: %w", w.ID, err)
-		}
-		out[i] = Authorization{ID: w.ID, ActionID: w.ActionID, Obtained: obtained, Expires: expires}
+		out[i] = Authorization{ID: w.ID, ActionID: w.ActionID, Obtained: time.Unix(w.Obtained, 0).UTC(), Expires: time.Unix(w.Expires, 0).UTC()}
 	}
 	return out, nil
-}
-
-func FromUnix(seconds uint64) (time.Time, error) {
-	s, err := intconv.Exact[int64](seconds)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("unix time %d: %w", seconds, err)
-	}
-	return time.Unix(s, 0).UTC(), nil
 }

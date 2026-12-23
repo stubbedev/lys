@@ -1,6 +1,7 @@
 package retained
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -12,15 +13,11 @@ import (
 func TestTheListReadBeforeAChangeIsAnsweredBeforeTheChangeIsAnnounced(t *testing.T) {
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)
-	s := newServer(conn, nil)
+	s := newServer(nil)
 	newer := []Authorization{{ID: "1", ActionID: "org.example.act", Obtained: time.Unix(100, 0), Expires: time.Unix(400, 0)}}
-	newerWire, err := toWire(newer)
-	if err != nil {
-		t.Fatal(err)
-	}
 	recorded, held := dbusxtest.ServeHolding(t, bus, conn, s.service(), Property, dbusx.Serve)
 	recorded.RequireReadAnsweredFirst(t, held, Interface,
-		func() error { return s.Publish(newer) },
-		func() bool { return len(s.snapshot()) == 1 },
-		[]wire{}, newerWire)
+		func() error { s.Publish(newer); return nil },
+		func() bool { return reflect.DeepEqual(s.authorizations.Wire(), toWire(newer)) },
+		[]wire{}, toWire(newer))
 }

@@ -11154,6 +11154,7 @@
     "imports": [
       "lib/dbusx",
       "lib/i18n",
+      "lib/intconv",
       "lib/logind",
       "lib/polkit",
       "lib/third_party/godbus",
@@ -11164,7 +11165,8 @@
       "errors",
       "fmt",
       "strconv",
-      "sync"
+      "sync",
+      "time"
     ],
     "testImports": [
       "lib/dbustest",
@@ -11208,6 +11210,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/polkit",
       "lib/polkit/polkittest",
       "lib/testhome",
@@ -11241,8 +11244,6 @@
   "polkit/retained": {
     "imports": [
       "lib/dbusx",
-      "lib/intconv",
-      "lib/logutil",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -11250,7 +11251,6 @@
       "context",
       "fmt",
       "slices",
-      "sync",
       "time"
     ],
     "testImports": [
@@ -11259,6 +11259,7 @@
       "lib/testhome"
     ],
     "testExternal": [
+      "reflect",
       "testing"
     ]
   },

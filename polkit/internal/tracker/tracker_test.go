@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	libpolkit "github.com/stubbedev/lys/lib/polkit"
 	"github.com/stubbedev/lys/lib/polkit/polkittest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -110,10 +111,9 @@ func start(t *testing.T) *env {
 	e := &env{t: t, bus: bus, authority: auth, release: release, clock: &clock{now: epoch, armed: make(chan time.Duration, 16)}, published: make(chan []retained.Authorization, 16), client: retained.NewClient(bus.Conn(t)), spare: spare}
 	e.tracker = tracker.New(tracker.Config{
 		List: temporary.List,
-		Publish: func(list []retained.Authorization) error {
-			err := server.Publish(list)
+		Publish: func(list []retained.Authorization) {
+			server.Publish(list)
 			e.published <- list
-			return err
 		},
 		Clock: e.clock,
 	})
@@ -182,11 +182,9 @@ func TestListFollowsChangedAndExpiry(t *testing.T) {
 
 	e := start(t)
 	e.next()
-	watcher := e.bus.Conn(t)
-	signals := make(chan *dbus.Signal, 16)
-	watcher.Signal(signals)
-	if err := watcher.AddMatchSignalContext(t.Context(), retained.ChangedMatch()...); err != nil {
-		t.Fatalf("watch: %v", err)
+	lists := dbusxtest.Following(t, e.client.Follow)
+	if got := waittest.For(t, lists, "the list now"); len(got) != 0 {
+		t.Fatalf("following starts with %+v, want none", got)
 	}
 
 	early, late := epoch.Add(4*time.Minute), epoch.Add(5*time.Minute)
@@ -201,8 +199,8 @@ func TestListFollowsChangedAndExpiry(t *testing.T) {
 	if d := e.armed(); d != 4*time.Minute+time.Second {
 		t.Errorf("timer armed for %v, want the earliest expiry and a second", d)
 	}
-	if got := changed(t, signals); !reflect.DeepEqual(got, wantList) {
-		t.Errorf("PropertiesChanged carried %+v, want %+v", got, wantList)
+	if got := waittest.For(t, lists, "a changed list"); !reflect.DeepEqual(got, wantList) {
+		t.Errorf("the follower heard %+v, want %+v", got, wantList)
 	}
 	if got, err := e.client.Authorizations(t.Context()); err != nil || !reflect.DeepEqual(got, wantList) {
 		t.Errorf("Authorizations = %+v, %v; want %+v", got, err, wantList)
@@ -213,8 +211,8 @@ func TestListFollowsChangedAndExpiry(t *testing.T) {
 	if got := e.next(); !reflect.DeepEqual(got, wantList[1:]) {
 		t.Fatalf("after the first expiry published %+v, want %+v", got, wantList[1:])
 	}
-	if got := changed(t, signals); !reflect.DeepEqual(got, wantList[1:]) {
-		t.Errorf("PropertiesChanged after the first expiry carried %+v, want %+v", got, wantList[1:])
+	if got := waittest.For(t, lists, "a changed list"); !reflect.DeepEqual(got, wantList[1:]) {
+		t.Errorf("after the first expiry the follower heard %+v, want %+v", got, wantList[1:])
 	}
 	if d := e.armed(); d != time.Minute {
 		t.Errorf("timer armed for %v, want the next expiry and a second", d)
@@ -232,8 +230,8 @@ func TestListFollowsChangedAndExpiry(t *testing.T) {
 	if got := e.next(); len(got) != 0 {
 		t.Fatalf("after the last expiry published %+v, want none", got)
 	}
-	if got := changed(t, signals); len(got) != 0 {
-		t.Errorf("PropertiesChanged carried %+v, want the empty list: an unchanged list emits nothing", got)
+	if got := waittest.For(t, lists, "a changed list"); len(got) != 0 {
+		t.Errorf("the follower heard %+v, want the empty list: an unchanged list emits nothing", got)
 	}
 	if n := e.clock.count(); n != 3 {
 		t.Errorf("%d timers armed, want 3: none once the list is empty", n)
@@ -285,19 +283,5 @@ func TestRevokeForwardsToPolkitd(t *testing.T) {
 	}
 	if n := e.authority.Calls("RevokeTemporaryAuthorizations"); n != 1 {
 		t.Errorf("%d RevokeTemporaryAuthorizations, want 1", n)
-	}
-}
-
-func changed(t *testing.T, signals <-chan *dbus.Signal) []retained.Authorization {
-	t.Helper()
-	for {
-		sig := waittest.For(t, signals, "a PropertiesChanged")
-		list, ok, err := retained.Changed(sig)
-		if err != nil {
-			t.Fatalf("decode %s: %v", sig.Name, err)
-		}
-		if ok {
-			return list
-		}
 	}
 }

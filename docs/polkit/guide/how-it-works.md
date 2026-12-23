@@ -58,7 +58,7 @@ session bus as `dev.stubbe.lys.Polkit1` at `/dev/stubbe/lys/Polkit`:
 
 | Member | Description |
 | --- | --- |
-| `TemporaryAuthorizations` property, `a(sstt)` | id, action id, obtained and expiry Unix times; soonest expiry first; emits `PropertiesChanged` |
+| `TemporaryAuthorizations` property, `a(ssxx)` | id, action id, obtained and expiry Unix times; soonest expiry first; emits `PropertiesChanged` |
 | `RevokeAll()` | Calls polkitd's `RevokeTemporaryAuthorizations` for the session |
 | `Revoke(id)` | Calls polkitd's `RevokeTemporaryAuthorizationById` |
 

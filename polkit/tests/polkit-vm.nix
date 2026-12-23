@@ -126,12 +126,12 @@ in {
     with subtest("an auth_admin_keep authorization is listed, reused, revoked and expires"):
         machine.succeed("systemd-run --machine=alice@ --user --unit=holder ${pkgs.lib.getExe' pkgs.coreutils "sleep"} infinity")
         holder = machine.succeed("systemctl --user --machine=alice@ show --property=MainPID --value holder").strip()
-        assert retained() == "a(sstt) 0", retained()
+        assert retained() == "a(ssxx) 0", retained()
         script("answer hunter2")
         before = asked()
         status, out = pkcheck(holder)
         assert status == 0 and asked() == before + 1, f"pkcheck exited {status} after {asked() - before} prompts: {out}"
-        machine.wait_until_succeeds(retained_cmd + " | grep -q '^a(sstt) 1 '", timeout=10)
+        machine.wait_until_succeeds(retained_cmd + " | grep -q '^a(ssxx) 1 '", timeout=10)
         fields = retained().split()
         assert fields[3] == '"${keepAction}"', retained()
         assert abs(int(fields[5]) - int(fields[4]) - ${toString keepSeconds}) <= 1, retained()
@@ -140,12 +140,12 @@ in {
         assert status == 0 and asked() == before + 1, f"the retained authorization was not reused: pkcheck exited {status}, {asked() - before} prompts: {out}"
 
         machine.succeed("systemd-run --machine=alice@ --user --pipe --wait --quiet ${pkgs.lib.getExe lys-polkit} revoke")
-        machine.wait_until_succeeds(retained_cmd + " | grep -qx 'a(sstt) 0'", timeout=10)
+        machine.wait_until_succeeds(retained_cmd + " | grep -qx 'a(ssxx) 0'", timeout=10)
         status, out = pkcheck(holder)
         assert status == 0 and asked() == before + 2, f"after revoke the action did not ask again: pkcheck exited {status}, {asked() - before} prompts: {out}"
 
-        machine.wait_until_succeeds(retained_cmd + " | grep -q '^a(sstt) 1 '", timeout=10)
-        machine.wait_until_succeeds(retained_cmd + " | grep -qx 'a(sstt) 0'", timeout=${toString (keepSeconds + 15)})
+        machine.wait_until_succeeds(retained_cmd + " | grep -q '^a(ssxx) 1 '", timeout=10)
+        machine.wait_until_succeeds(retained_cmd + " | grep -qx 'a(ssxx) 0'", timeout=${toString (keepSeconds + 15)})
         machine.succeed("systemctl --user --machine=alice@ stop holder")
 
     with subtest("with lys-polkit stopped pkexec finds no agent"):

@@ -20,7 +20,7 @@ type Clock interface {
 
 type Config struct {
 	List    func(context.Context) ([]retained.Authorization, error)
-	Publish func([]retained.Authorization) error
+	Publish func([]retained.Authorization)
 	Clock   Clock
 }
 
@@ -65,9 +65,7 @@ func (t *Tracker) Run(ctx context.Context) {
 			slog.Error("list retained polkit authorizations", "err", err)
 			continue
 		}
-		if err := t.cfg.Publish(list); err != nil {
-			slog.Error("publish retained polkit authorizations", "err", err)
-		}
+		t.cfg.Publish(list)
 		disarm()
 		if len(list) == 0 {
 			continue
