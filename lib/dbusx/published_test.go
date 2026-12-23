@@ -4,12 +4,14 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/testbuild"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 func TestAReadOfAnOlderPublishedValueIsAnsweredBeforeTheChange(t *testing.T) {
@@ -77,6 +79,69 @@ func TestAPublishedPropertyIsExportedOnceAndUnderOneName(t *testing.T) {
 		t.Fatalf("a failed export left a property taken: %v", err)
 	}
 	again()
+}
+
+func exportPaced(t *testing.T, conn *dbus.Conn, pace time.Duration, properties ...dbusx.PublishedProperty) {
+	t.Helper()
+	unexport, err := dbusx.Export(conn, path, dbusx.Interface{Name: iface, Published: properties, Pace: pace})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(unexport)
+}
+
+func TestChangesWithinThePaceAreReadAtOnceAndNotAnnounced(t *testing.T) {
+	bus := dbustest.Start(t)
+	conn, client := bus.Conn(t), bus.Conn(t)
+	n := dbusx.NewPublished(dbusx.Plain[int32]("N"), 0)
+	exportPaced(t, conn, time.Hour, n)
+	signals, _ := dbusxtest.Signals(t, client, 100, dbus.WithMatchObjectPath(path))
+	for i := range int32(60) {
+		n.Set(i + 1)
+	}
+	first := waittest.For(t, signals, "the first change announced")
+	if changed := first.Body[1].(map[string]dbus.Variant); changed["N"].Value() != int32(1) {
+		t.Errorf("announced %v first, want 1", changed)
+	}
+	if got, err := dbusx.Get[int32](t.Context(), client.Object(conn.Names()[0], path), iface, "N"); err != nil || got != 60 {
+		t.Errorf("read %d, %v; want the newest value, 60", got, err)
+	}
+	if len(signals) > 0 {
+		t.Errorf("60 changes within the pace were announced %d times more", len(signals))
+	}
+}
+
+func TestTheLastOfChangesWithinThePaceIsAnnounced(t *testing.T) {
+	bus := dbustest.Start(t)
+	conn := bus.Conn(t)
+	n := dbusx.NewPublished(dbusx.Plain[int32]("N"), 0)
+	exportPaced(t, conn, 20*time.Millisecond, n)
+	signals, _ := dbusxtest.Signals(t, bus.Conn(t), 100, dbus.WithMatchObjectPath(path))
+	for last := int32(10); last <= 20; last += 10 {
+		for i := last - 9; i <= last; i++ {
+			n.Set(i)
+		}
+		for announced := int32(0); announced != last; {
+			announced = waittest.For(t, signals, "the last change announced").Body[1].(map[string]dbus.Variant)["N"].Value().(int32)
+		}
+	}
+}
+
+func TestPropertiesPublishedTogetherAreAnnouncedTogether(t *testing.T) {
+	for _, pace := range []time.Duration{0, time.Hour} {
+		bus := dbustest.Start(t)
+		conn := bus.Conn(t)
+		a, b, c := dbusx.NewPublished(dbusx.Plain[int32]("A"), 0), dbusx.NewPublished(dbusx.Plain[int32]("B"), 0), dbusx.NewPublished(dbusx.Plain[int32]("C"), 0)
+		dbusx.Publish(a.To(1), b.To(1), c.To(1))
+		exportPaced(t, conn, pace, a, b, c)
+		signals, _ := dbusxtest.Signals(t, bus.Conn(t), 10, dbus.WithMatchObjectPath(path))
+		dbusx.Publish(a.To(1), b.To(1), c.To(1))
+		dbusx.Publish(a.To(2), b.To(1), c.To(3))
+		changed := waittest.For(t, signals, "the change announced").Body[1].(map[string]dbus.Variant)
+		if len(changed) != 2 || changed["A"].Value() != int32(2) || changed["C"].Value() != int32(3) {
+			t.Errorf("with a pace of %v: announced %v, want A 2 and C 3", pace, changed)
+		}
+	}
 }
 
 type handWritten struct {

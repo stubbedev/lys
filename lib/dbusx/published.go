@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -24,7 +25,8 @@ type PublishedProperty interface {
 // Published is a property with its current value. While it is exported
 // (Interface.Published) a change of its value is announced, once and
 // after the reply to every read of the older one; a value it already has
-// is not.
+// is not. Interface.Pace joins the announcements of changes that follow
+// each other closely; a read always gets the newest value.
 type Published[T, W any] struct {
 	property Declaration[T, W]
 	equal    func(a, b W) bool
@@ -43,12 +45,7 @@ func NewPublished[T, W any](p Declaration[T, W], initial T) *Published[T, W] {
 // without waiting on the bus.
 func (p *Published[T, W]) Set(v T) {
 	wire := p.property.encode(v)
-	p.mu.Lock()
-	at := p.at
-	if at == nil {
-		p.value = wire
-	}
-	p.mu.Unlock()
+	at := p.unannounced(wire)
 	if at == nil {
 		return
 	}
@@ -56,7 +53,61 @@ func (p *Published[T, W]) Set(v T) {
 		if !p.replace(wire) {
 			return nil
 		}
-		return map[string]any{p.property.name(): wire}
+		return at.paced(map[string]any{p.property.name(): wire})
+	})
+}
+
+// unannounced replaces the value of a property that is not exported, and
+// gives what announces the change of one that is.
+func (p *Published[T, W]) unannounced(wire W) *announcer {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.at == nil {
+		p.value = wire
+	}
+	return p.at
+}
+
+// Assignment is a new value for a Published.
+type Assignment interface {
+	unannounced() *announcer
+	assign(changed map[string]any)
+}
+
+type assignment[T, W any] struct {
+	to   *Published[T, W]
+	wire W
+}
+
+func (a assignment[T, W]) unannounced() *announcer { return a.to.unannounced(a.wire) }
+
+func (a assignment[T, W]) assign(changed map[string]any) {
+	if a.to.replace(a.wire) {
+		changed[a.to.Name()] = a.wire
+	}
+}
+
+// To is the value v for p, which Publish sets.
+func (p *Published[T, W]) To(v T) Assignment {
+	return assignment[T, W]{to: p, wire: p.property.encode(v)}
+}
+
+// Publish sets several properties of one interface as a single change:
+// those that changed are announced together.
+func Publish(values ...Assignment) {
+	var at *announcer
+	for _, v := range values {
+		at = v.unannounced()
+	}
+	if at == nil {
+		return
+	}
+	at.changes.Announce(at.path, at.iface, func() map[string]any {
+		changed := map[string]any{}
+		for _, v := range values {
+			v.assign(changed)
+		}
+		return at.paced(changed)
 	})
 }
 
@@ -92,8 +143,12 @@ func (p *Published[T, W]) announceFrom(at *announcer) error {
 
 func (p *Published[T, W]) silence() {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	at := p.at
 	p.at = nil
+	p.mu.Unlock()
+	if at != nil {
+		at.stop()
+	}
 }
 
 // announcer is the exported interface a Published is announced from.
@@ -101,6 +156,53 @@ type announcer struct {
 	changes *PropertyChanges
 	path    dbus.ObjectPath
 	iface   string
+	pace    time.Duration
+
+	// rest runs for pace after an announcement, and held is what changed
+	// meanwhile. Both are used only within Announce, which runs one change
+	// at a time.
+	rest *time.Timer
+	held map[string]any
+}
+
+// paced is what of changed to announce now; the rest is held until the
+// pause after the last announcement is over.
+func (a *announcer) paced(changed map[string]any) map[string]any {
+	switch {
+	case len(changed) == 0 || a.pace == 0:
+		return changed
+	case a.rest == nil:
+		a.startRest()
+		return changed
+	case a.held == nil:
+		a.held = changed
+	default:
+		maps.Copy(a.held, changed)
+	}
+	return nil
+}
+
+func (a *announcer) startRest() {
+	a.rest = time.AfterFunc(a.pace, func() { a.changes.Announce(a.path, a.iface, a.rested) })
+}
+
+func (a *announcer) rested() map[string]any {
+	held := a.held
+	a.rest, a.held = nil, nil
+	if held != nil {
+		a.startRest()
+	}
+	return held
+}
+
+func (a *announcer) stop() {
+	a.changes.Announce(a.path, a.iface, func() map[string]any {
+		if a.rest != nil {
+			a.rest.Stop()
+		}
+		a.rest, a.held = nil, nil
+		return nil
+	})
 }
 
 func publishes(iface Interface) bool { return len(iface.Published) > 0 }
@@ -133,7 +235,7 @@ func announceFrom(conn *dbus.Conn, path dbus.ObjectPath, ifaces []Interface) err
 		if !publishes(iface) {
 			continue
 		}
-		at := &announcer{changes: OrderPropertyChanges(conn, logutil.Logged(iface.Name)), path: path, iface: iface.Name}
+		at := &announcer{changes: OrderPropertyChanges(conn, logutil.Logged(iface.Name)), path: path, iface: iface.Name, pace: iface.Pace}
 		for j, p := range iface.Published {
 			if err := p.announceFrom(at); err != nil {
 				silence(append(slices.Clone(ifaces[:i]), Interface{Published: iface.Published[:j]}))

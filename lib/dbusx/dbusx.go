@@ -18,6 +18,7 @@ import (
 	"slices"
 	"sort"
 	"sync"
+	"time"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/third_party/godbus/introspect"
@@ -131,7 +132,12 @@ type Interface struct {
 	// Published are the properties besides Properties that hold their
 	// value and are announced when it changes.
 	Published []PublishedProperty
-	Signals   []SignalDecl
+	// Pace is the least time between two announcements of Published, for
+	// values that change many times a second: what changes sooner is
+	// announced once that time is over, as it is then. Zero announces
+	// every change.
+	Pace    time.Duration
+	Signals []SignalDecl
 	// Ordered are the methods whose calls run one at a time in arrival
 	// order (dbus.Conn.DispatchInOrder), for a caller that does not wait
 	// for each reply.
