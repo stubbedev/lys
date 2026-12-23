@@ -12686,6 +12686,8 @@
       "mcp/groups",
       "shell/service/clipboardipc",
       "shell/service/launcherbus",
+      "shell/service/recorderipc",
+      "shell/service/screenshotipc",
       "shell/service/trayipc"
     ],
     "external": [
@@ -12745,13 +12747,12 @@
       "shell/service/launcherbus",
       "shell/service/lyrics",
       "shell/service/notificationsipc",
-      "shell/service/recorderipc",
+      "shell/service/screenshotipc",
       "shell/service/sessionctl",
       "shell/service/sysinfo",
       "shell/service/trayipc",
       "shell/service/udisks",
-      "shell/service/udisks/volumename",
-      "shell/shell/screenshot"
+      "shell/service/udisks/volumename"
     ],
     "external": [
       "context",
@@ -15234,7 +15235,6 @@
       "desktop/settingspage",
       "desktop/spawn",
       "lib/buildinfo",
-      "lib/capture",
       "lib/dbusx",
       "lib/intconv",
       "lib/logind",
@@ -15263,6 +15263,7 @@
       "shell/service/launcheripc",
       "shell/service/notificationsipc",
       "shell/service/recorderipc",
+      "shell/service/screenshotipc",
       "shell/service/sessionctl",
       "shell/service/shellipc",
       "shell/service/trayipc",
@@ -15272,7 +15273,6 @@
       "shell/shell/bar",
       "shell/shell/filechooser",
       "shell/shell/printdialog",
-      "shell/shell/screenshot",
       "shell/shell/sharepicker"
     ],
     "external": [
@@ -15310,6 +15310,7 @@
       "desktop/shell/lockclient",
       "desktop/shell/treetest",
       "desktop/swaytest",
+      "lib/capture",
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
       "lib/fdnotify",
@@ -15345,6 +15346,7 @@
       "shell/shell/dialogqueue",
       "shell/shell/osd",
       "shell/shell/regionoverlay",
+      "shell/shell/screenshot",
       "ui/app",
       "ui/widget"
     ],
@@ -16007,11 +16009,11 @@
       "shell/service/idleinhibitipc",
       "shell/service/notifications",
       "shell/service/screenshare",
+      "shell/service/screenshotipc",
       "shell/service/wallpaperipc",
       "shell/shell/filechooser",
       "shell/shell/printdialog",
       "shell/shell/regionoverlay",
-      "shell/shell/screenshot",
       "shell/shell/sharepicker",
       "ui/app",
       "ui/gtksettings"
@@ -17967,6 +17969,28 @@
       "testing"
     ]
   },
+  "shell/service/screenshotipc": {
+    "imports": [
+      "desktop/config",
+      "lib/dbusx",
+      "lib/portaldialogs",
+      "lib/shellbus",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "fmt"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/shellbus/shellbustest"
+    ],
+    "testExternal": [
+      "errors",
+      "strings",
+      "testing"
+    ]
+  },
   "shell/service/sessionctl": {
     "imports": [
       "desktop/config",
@@ -18827,6 +18851,7 @@
       "shell/internal/polltest",
       "shell/service/calendaripc",
       "shell/service/recorder/recordertest",
+      "shell/service/screenshotipc",
       "shell/service/udisks/udiskstest",
       "ui/atspitest",
       "ui/menutest"
@@ -19689,6 +19714,7 @@
       "desktop/shell/layers",
       "desktop/shell/widgets",
       "desktop/styling",
+      "lib/dbusx",
       "lib/render",
       "lib/third_party/wayland/wl",
       "lib/xkb",
@@ -19699,7 +19725,6 @@
     ],
     "external": [
       "context",
-      "errors",
       "fmt",
       "image",
       "log",
@@ -19719,6 +19744,7 @@
       "shell/internal/keytest"
     ],
     "testExternal": [
+      "errors",
       "image/color",
       "testing"
     ]
@@ -19739,12 +19765,11 @@
       "lib/desktopnotify",
       "lib/portaldialogs",
       "lib/render",
-      "lib/shellbus",
-      "lib/third_party/godbus",
       "lib/wmipc",
       "lib/wmipc/wmclient",
       "lib/xdg",
       "shell/service/mango",
+      "shell/service/screenshotipc",
       "shell/service/sharepreview",
       "shell/shell/colorpicker",
       "shell/shell/regionoverlay"
@@ -19784,6 +19809,7 @@
       "lib/dbustest",
       "lib/shellbus/shellbustest",
       "lib/testhome",
+      "lib/third_party/godbus",
       "shell/internal/apptest",
       "shell/internal/keytest",
       "shell/portal",

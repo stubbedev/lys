@@ -3,121 +3,60 @@ package screenshot
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/lib/capture"
-	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
-	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/shell/colorpicker"
+	"github.com/stubbedev/lys/shell/service/screenshotipc"
+	"github.com/stubbedev/lys/shell/shell/regionoverlay"
 )
 
-// switchCapturer is a host whose failure the test flips while the
-// daemon serves it from the bus goroutine.
-type switchCapturer struct{ err dbustest.Var[error] }
-
-func (s *switchCapturer) Capture(c portaldialogs.Caller, mode config.ScreenshotMode, target string) (string, error) {
-	return fakeCapturer{err: s.err.Load()}.Capture(c, mode, target)
-}
-
-func (s *switchCapturer) CapturePrivate(c portaldialogs.Caller, mode config.ScreenshotMode, target string, cursor capture.CursorMode) (string, error) {
-	return fakeCapturer{err: s.err.Load()}.CapturePrivate(c, mode, target, cursor)
-}
-
-func (s *switchCapturer) PickColor(c portaldialogs.Caller) ([3]float64, bool, error) {
-	return fakeCapturer{err: s.err.Load()}.PickColor(c)
-}
-
-func (s *switchCapturer) PickColorText(c portaldialogs.Caller, opts colorpicker.Options, copyText bool) (string, bool, error) {
-	return fakeCapturer{err: s.err.Load()}.PickColorText(c, opts, copyText)
-}
-
-func (s *switchCapturer) Read(c portaldialogs.Caller, kind config.ScreenReading) (string, error) {
-	return fakeCapturer{err: s.err.Load()}.Read(c, kind)
-}
-
-func (s *switchCapturer) Dismiss(string) {}
-
-func TestDaemonOverTheBus(t *testing.T) {
-	bus := dbustest.Start(t)
-	server, client := bus.Conn(t), bus.Conn(t)
-	host := &switchCapturer{}
-	d := &Daemon{host: host}
-	shellbustest.Serve(t, server, d.Export)
-	c := NewClient(client)
-	path, err := c.Capture(context.Background(), portaldialogs.Caller{}, "output", "DP-1")
-	if err != nil || path != "/p/outputDP-1" {
-		t.Fatalf("Capture = %q %v", path, err)
-	}
-	color, picked, err := c.PickColor(context.Background(), portaldialogs.Caller{})
-	if err != nil || !picked || color != [3]float64{0.5, 0.25, 1} {
-		t.Fatalf("PickColor = %v %v %v", color, picked, err)
-	}
-	if path, err := c.CapturePrivate(context.Background(), portaldialogs.Caller{}, "window", "id-1", capture.CursorHidden); err != nil || path != "/private/windowid-1" {
-		t.Fatalf("CapturePrivate = %q %v", path, err)
-	}
-	if path, err := c.CapturePrivate(context.Background(), portaldialogs.Caller{}, "screen", "", capture.CursorPainted); err != nil || path != "/private/screen+pointer" {
-		t.Fatalf("CapturePrivate with the pointer = %q %v", path, err)
-	}
-
-	// Host errors arrive as Failed replies carrying the message.
-	host.err.Store(errors.New("window capture not supported on this compositor"))
-	_, err = c.Capture(context.Background(), portaldialogs.Caller{}, "window", "")
-	var dbusErr dbus.Error
-	if !errors.As(err, &dbusErr) || dbusErr.Name != "org.freedesktop.DBus.Error.Failed" ||
-		dbusErr.Body[0] != "window capture not supported on this compositor" {
-		t.Fatalf("Capture error = %#v", err)
+// requests is everything the bus asks the host that an overlay answers.
+func requests(h *Host) map[string]func() error {
+	s, caller := served{h}, portaldialogs.Caller{}
+	region := screenshotipc.Shot{Mode: config.ScreenshotRegion}
+	return map[string]func() error{
+		"Capture":        func() error { _, err := s.Capture(caller, region); return err },
+		"CapturePrivate": func() error { _, err := s.CapturePrivate(caller, screenshotipc.PrivateShot{Shot: region}); return err },
+		"PickColor":      func() error { _, err := s.PickColor(caller); return err },
+		"PickColorText":  func() error { _, err := s.PickColorText(caller, screenshotipc.Pick{}); return err },
+		"Read":           func() error { _, err := s.Read(caller, config.ScreenReadQR); return err },
 	}
 }
 
-// A refused request crosses the bus as its own error and reads back as
-// ErrBusy; a failure stays a failure.
-func TestBusyCrossesTheBus(t *testing.T) {
-	bus := dbustest.Start(t)
-	host := &switchCapturer{}
-	host.err.Store(ErrBusy)
-	shellbustest.Serve(t, bus.Conn(t), (&Daemon{host: host}).Export)
-	c := NewClient(bus.Conn(t))
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	if path, err := c.Capture(ctx, portaldialogs.Caller{}, config.ScreenshotRegion, ""); !errors.Is(err, ErrBusy) || path != "" {
-		t.Errorf("Capture = %q %v, want ErrBusy", path, err)
-	}
-	if path, err := c.CapturePrivate(ctx, portaldialogs.Caller{}, config.ScreenshotOutput, "", capture.CursorHidden); !errors.Is(err, ErrBusy) || path != "" {
-		t.Errorf("CapturePrivate = %q %v, want ErrBusy", path, err)
-	}
-	if _, picked, err := c.PickColor(ctx, portaldialogs.Caller{}); !errors.Is(err, ErrBusy) || picked {
-		t.Errorf("PickColor = %v %v, want ErrBusy", picked, err)
-	}
-	host.err.Store(errors.New("no outputs available"))
-	if _, err := c.Capture(ctx, portaldialogs.Caller{}, config.ScreenshotOutput, ""); err == nil || errors.Is(err, ErrBusy) {
-		t.Errorf("a failed capture = %v, want it distinct from ErrBusy", err)
-	}
-}
-
-// A mode the shell has not fails at the bus with the mode named, before
-// the host is asked, so even a busy host answers it as the bad request.
-func TestAnUnknownModeFailsAtTheBus(t *testing.T) {
-	d := &Daemon{host: fakeCapturer{err: ErrBusy}}
-	for name, call := range map[string]func() *dbus.Error{
-		"Capture": func() *dbus.Error { _, err := d.Capture(portaldialogs.Caller{}, "regoin", ""); return err },
-		"CapturePrivate": func() *dbus.Error {
-			_, err := d.CapturePrivate(portaldialogs.Caller{}, "regoin", "", false)
-			return err
-		},
-	} {
-		err := call()
-		if err == nil || err.Name != "org.freedesktop.DBus.Error.Failed" || !strings.Contains(err.Body[0].(string), `unknown screenshot mode "regoin"`) {
-			t.Errorf("%s with an unknown mode = %v, want a failure naming it", name, err)
+func TestAClosedOverlayIsACancel(t *testing.T) {
+	h, _, _ := testHost(t, &fakeRegion{})
+	h.Picker = fakePicker{}
+	for name, request := range requests(h) {
+		if err := request(); !errors.Is(err, dbusx.ErrCancelled) {
+			t.Errorf("%s: %v, want ErrCancelled", name, err)
 		}
 	}
-	for _, mode := range config.ScreenshotModes {
-		if _, err := d.Capture(portaldialogs.Caller{}, string(mode), ""); err == nil || err.Name != busyError {
-			t.Errorf("Capture %s = %v, want it to reach the busy host", mode, err)
+}
+
+func TestARefusedOverlayIsBusyAndNoCancel(t *testing.T) {
+	h, _, _ := testHost(t, &fakeRegion{err: regionoverlay.ErrBusy})
+	h.Picker = fakePicker{err: regionoverlay.ErrBusy}
+	for name, request := range requests(h) {
+		if err := request(); !errors.Is(err, dbusx.ErrBusy) || errors.Is(err, dbusx.ErrCancelled) {
+			t.Errorf("%s: %v, want ErrBusy", name, err)
 		}
+	}
+}
+
+func TestAReadingTheUserStopsIsACancel(t *testing.T) {
+	h, _, _, _ := readHost(t, textFrame(t, "Error 42"))
+	h.Text = func(ctx context.Context, _ string) (string, error) { <-ctx.Done(); return "", context.Cause(ctx) }
+	h.Working = func(cancel func()) func() {
+		cancel()
+		return func() {}
+	}
+	if _, err := (served{h}).Read(portaldialogs.Caller{}, config.ScreenReadText); !errors.Is(err, dbusx.ErrCancelled) {
+		t.Errorf("Read = %v, want ErrCancelled", err)
+	}
+	h.Text = func(context.Context, string) (string, error) { return "", errors.New("no engine") }
+	if _, err := (served{h}).Read(portaldialogs.Caller{}, config.ScreenReadText); err == nil || errors.Is(err, dbusx.ErrCancelled) {
+		t.Errorf("a failed Read = %v, want no cancel", err)
 	}
 }

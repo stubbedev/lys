@@ -11,9 +11,9 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/shell/service/screenshotipc"
 	"github.com/stubbedev/lys/shell/shell/filechooser"
 	"github.com/stubbedev/lys/shell/shell/printdialog"
-	"github.com/stubbedev/lys/shell/shell/screenshot"
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
 
@@ -120,8 +120,11 @@ func (f fakeShot) CapturePrivate(_ portaldialogs.Caller, mode, target string, _ 
 	return f.path + ":" + mode + ":" + target, nil
 }
 
-func (f fakeShot) PickColor(portaldialogs.Caller) (bool, float64, float64, float64, *dbus.Error) {
-	return f.picked.Load(), 0.25, 0.5, 1, nil
+func (f fakeShot) PickColor(portaldialogs.Caller) (float64, float64, float64, *dbus.Error) {
+	if !f.picked.Load() {
+		return 0, 0, 0, dbusx.Refuse(dbusx.ErrCancelled)
+	}
+	return 0.25, 0.5, 1, nil
 }
 
 func show(t *testing.T, args ...string) (string, string, int) {
@@ -269,7 +272,7 @@ func TestPortalShowPrintScreenCastAndScreenshot(t *testing.T) {
 	picked := &dbustest.Var[bool]{}
 	picked.Store(true)
 	shellbustest.Serve(t, shell, func(conn *dbus.Conn) (func(), error) {
-		return dbusx.Export(conn, screenshot.Address.Path, dbusx.Interface{Name: screenshot.Interface, Methods: fakeShot{"/tmp/shot.png", picked}})
+		return dbusx.Export(conn, screenshotipc.Address.Path, dbusx.Interface{Name: screenshotipc.Interface, Methods: fakeShot{"/tmp/shot.png", picked}})
 	})
 	if stdout, _, code := show(t, "screenshot", "--mode", "output", "--target", "DP-2"); code != 0 || stdout != "/tmp/shot.png:output:DP-2\n" {
 		t.Errorf("screenshot: code %d stdout %q", code, stdout)

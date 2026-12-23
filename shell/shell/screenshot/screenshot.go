@@ -40,11 +40,6 @@ import (
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
 )
 
-// ErrBusy answers a capture or a color pick refused because another capture
-// is in progress: nothing opened, nothing was captured, and what was running
-// goes on untouched. It is neither a capture nor the user's cancel.
-var ErrBusy = regionoverlay.ErrBusy
-
 // Host performs captures. The capture half runs on the caller's
 // goroutine (a D-Bus handler); the overlays marshal onto the lys-ui loop
 // themselves.
@@ -121,7 +116,7 @@ type overlayRequest struct {
 // Capture takes a screenshot for the user and returns the saved PNG
 // path, or "" when the user cancelled a region selection. It is saved
 // where [modules.screenshot] says, then copied and announced as it
-// says. Every mode answers ErrBusy while a capture overlay is open.
+// says. Every mode answers regionoverlay.ErrBusy while a capture overlay is open.
 func (h *Host) Capture(c portaldialogs.Caller, mode config.ScreenshotMode, target string) (string, error) {
 	img, ok, err := h.grab(c, mode, target, capture.CursorHidden)
 	if err != nil || !ok {
@@ -133,7 +128,7 @@ func (h *Host) Capture(c portaldialogs.Caller, mode config.ScreenshotMode, targe
 // CapturePrivate takes a screenshot for an app: saved to a file of its
 // own in lys-shell's cache, with none of the user's save, clipboard or
 // notification settings applied, the pointer composited in as cursor
-// says. "" is a cancelled selection; every mode answers ErrBusy
+// says. "" is a cancelled selection; every mode answers regionoverlay.ErrBusy
 // while a capture overlay is open.
 func (h *Host) CapturePrivate(c portaldialogs.Caller, mode config.ScreenshotMode, target string, cursor capture.CursorMode) (string, error) {
 	img, ok, err := h.grab(c, mode, target, cursor)
@@ -498,7 +493,7 @@ func (h *Host) captureFullScreen(cursor capture.CursorMode) (*image.RGBA, error)
 
 // PickColor freezes every output and lets the user pick one pixel with
 // the loupe, returning sRGB channels in [0, 1]; picked is false when
-// the user cancelled, ErrBusy answers while a capture overlay is open, and
+// the user cancelled, regionoverlay.ErrBusy answers while a capture overlay is open, and
 // any other error is a failure.
 func (h *Host) PickColor(caller portaldialogs.Caller) (color [3]float64, picked bool, err error) {
 	p, ok, err := h.pick(caller, colorpicker.Options{})

@@ -6,14 +6,14 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/lib/capture"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/internal/cli"
 	"github.com/stubbedev/lys/shell/internal/dbuscli"
+	"github.com/stubbedev/lys/shell/service/screenshotipc"
 	"github.com/stubbedev/lys/shell/shell/filechooser"
 	"github.com/stubbedev/lys/shell/shell/printdialog"
-	"github.com/stubbedev/lys/shell/shell/screenshot"
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
 
@@ -33,6 +33,9 @@ func showDialog(show func(ctx context.Context, conn *dbus.Conn) (lines []string,
 		}
 		defer func() { _ = conn.Close() }()
 		lines, service, op, err := show(context.Background(), conn)
+		if errors.Is(err, dbusx.ErrCancelled) {
+			lines, err = orCancelled(), nil
+		}
 		if err != nil {
 			return dbuscli.FormatError(service, op, err)
 		}
@@ -87,17 +90,14 @@ func showScreenshot(m *cli.Matches) error {
 	}
 	target, _ := cli.Value[string](m, "target")
 	return showDialog(func(ctx context.Context, conn *dbus.Conn) ([]string, string, string, error) {
-		path, err := screenshot.NewClient(conn).CapturePrivate(ctx, portaldialogs.Caller{}, mode, target, capture.CursorHidden)
-		return orCancelled(path), "Screenshot", "capture screenshot", err
+		path, err := screenshotipc.NewClient(conn).CapturePrivate(ctx, portaldialogs.Caller{}, screenshotipc.PrivateShot{Mode: mode, Target: target})
+		return []string{path}, "Screenshot", "capture screenshot", err
 	})(m)
 }
 
 var showColor = showDialog(func(ctx context.Context, conn *dbus.Conn) ([]string, string, string, error) {
-	c, picked, err := screenshot.NewClient(conn).PickColor(ctx, portaldialogs.Caller{})
-	if !picked {
-		return []string{"cancelled"}, "Screenshot", "pick color", err
-	}
-	return []string{fmt.Sprintf("rgb(%.3f, %.3f, %.3f)", c[0], c[1], c[2])}, "Screenshot", "pick color", err
+	c, err := screenshotipc.NewClient(conn).PickColor(ctx, portaldialogs.Caller{})
+	return []string{fmt.Sprintf("rgb(%.3f, %.3f, %.3f)", c.R, c.G, c.B)}, "Screenshot", "pick color", err
 })
 
 func showScreenCast(m *cli.Matches) error {

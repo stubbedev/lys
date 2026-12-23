@@ -22,13 +22,13 @@ import (
 type busyRegion struct{}
 
 func (busyRegion) Request(context.Context, regionoverlay.Frames) (regionoverlay.Selection, bool, error) {
-	return regionoverlay.Selection{}, false, screenshot.ErrBusy
+	return regionoverlay.Selection{}, false, regionoverlay.ErrBusy
 }
 
 type busyPicker struct{}
 
 func (busyPicker) Request(context.Context, regionoverlay.Frames, colorpicker.Options) (colorpicker.Pick, bool, error) {
-	return colorpicker.Pick{}, false, screenshot.ErrBusy
+	return colorpicker.Pick{}, false, regionoverlay.ErrBusy
 }
 
 // The real portal backend in front of the real daemon: an app asking while a

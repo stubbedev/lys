@@ -3,7 +3,6 @@ package screenshot
 import (
 	"context"
 	"errors"
-	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
@@ -174,6 +173,7 @@ func TestParseHyprlandActiveWindow(t *testing.T) {
 type fakeRegion struct {
 	sel    regionoverlay.Selection
 	ok     bool
+	err    error
 	frames map[string]render.StillImage
 }
 
@@ -183,7 +183,7 @@ func (f *fakeRegion) Request(_ context.Context, frames regionoverlay.Frames) (re
 		return regionoverlay.Selection{}, false, err
 	}
 	f.frames = captured
-	return f.sel, f.ok, nil
+	return f.sel, f.ok, f.err
 }
 
 type fakePicker struct {
@@ -530,65 +530,6 @@ func TestHostRegionAcrossOutputs(t *testing.T) {
 	}
 }
 
-// fakeCapturer is the daemon's host in tests.
-type fakeCapturer struct{ err error }
-
-func (f fakeCapturer) Capture(_ portaldialogs.Caller, mode config.ScreenshotMode, target string) (string, error) {
-	if f.err != nil {
-		return "", f.err
-	}
-	return "/p/" + string(mode) + target, nil
-}
-
-func (f fakeCapturer) CapturePrivate(_ portaldialogs.Caller, mode config.ScreenshotMode, target string, cursor capture.CursorMode) (string, error) {
-	if f.err != nil {
-		return "", f.err
-	}
-	name := string(mode)
-	if cursor == capture.CursorPainted {
-		name += "+pointer"
-	}
-	return "/private/" + name + target, nil
-}
-
-func (f fakeCapturer) PickColor(portaldialogs.Caller) ([3]float64, bool, error) {
-	return [3]float64{0.5, 0.25, 1}, f.err == nil, f.err
-}
-
-func (f fakeCapturer) PickColorText(_ portaldialogs.Caller, opts colorpicker.Options, copyText bool) (string, bool, error) {
-	return fmt.Sprintf("%s %v %v", opts.Format, opts.NoLoupe, copyText), f.err == nil, f.err
-}
-
-func (f fakeCapturer) Read(_ portaldialogs.Caller, kind config.ScreenReading) (string, error) {
-	if f.err != nil {
-		return "", f.err
-	}
-	return "read:" + string(kind), nil
-}
-
-func (fakeCapturer) Dismiss(string) {}
-
-func TestDaemonMethods(t *testing.T) {
-	d := &Daemon{host: fakeCapturer{}}
-	if p, err := d.Capture(portaldialogs.Caller{}, "output", "DP-1"); err != nil || p != "/p/outputDP-1" {
-		t.Fatalf("Capture = %q %v", p, err)
-	}
-	if picked, r, g, b, err := d.PickColor(portaldialogs.Caller{}); err != nil || !picked || r != 0.5 || g != 0.25 || b != 1 {
-		t.Fatalf("PickColor = %v %v %v %v %v", picked, r, g, b, err)
-	}
-	if p, err := d.CapturePrivate(portaldialogs.Caller{}, "window", "id-1", false); err != nil || p != "/private/windowid-1" {
-		t.Fatalf("CapturePrivate = %q %v", p, err)
-	}
-	d = &Daemon{host: fakeCapturer{err: errors.New("no outputs available")}}
-	_, err := d.Capture(portaldialogs.Caller{}, "output", "")
-	if err == nil || err.Name != "org.freedesktop.DBus.Error.Failed" || err.Body[0] != "no outputs available" {
-		t.Fatalf("Capture error = %v", err)
-	}
-	if _, _, _, _, err := d.PickColor(portaldialogs.Caller{}); err == nil || err.Name != "org.freedesktop.DBus.Error.Failed" {
-		t.Fatalf("PickColor error = %v", err)
-	}
-}
-
 // A picked window matches by its ext identifier alone; without one the
 // focused window's app id and title match.
 func TestMatchesToplevel(t *testing.T) {
@@ -753,18 +694,5 @@ func TestPickColorTextCopiesTheTextThePickerShowed(t *testing.T) {
 	h.Picker = fakePicker{}
 	if _, picked, err := h.PickColorText(portaldialogs.Caller{}, colorpicker.Options{}, true); err != nil || picked {
 		t.Errorf("a cancel: picked %v, %v", picked, err)
-	}
-}
-
-func TestDaemonPickColorTextParsesTheFormat(t *testing.T) {
-	d := &Daemon{host: fakeCapturer{}}
-	if picked, text, err := d.PickColorText(portaldialogs.Caller{}, "oklch", true, false); err != nil || !picked || text != "oklch true false" {
-		t.Fatalf("PickColorText = %v %q %v", picked, text, err)
-	}
-	if _, text, err := d.PickColorText(portaldialogs.Caller{}, "", false, true); err != nil || text != " false true" {
-		t.Fatalf("no format: %q %v", text, err)
-	}
-	if _, _, err := d.PickColorText(portaldialogs.Caller{}, "lab", false, true); err == nil {
-		t.Error("an unknown format reached the picker")
 	}
 }

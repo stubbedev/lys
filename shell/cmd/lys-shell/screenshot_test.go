@@ -22,9 +22,9 @@ func (s stubRegion) Request(context.Context, regionoverlay.Frames) (regionoverla
 // not the "Screenshot cancelled" the user's cancel reports.
 func TestScreenshotRefusedIsNotACancel(t *testing.T) {
 	dbustest.Session(t)
-	shellbustest.Serve(t, dbustest.SessionConn(t), screenshot.NewDaemon(&screenshot.Host{Region: stubRegion{err: screenshot.ErrBusy}}).Export)
+	shellbustest.Serve(t, dbustest.SessionConn(t), screenshot.NewDaemon(&screenshot.Host{Region: stubRegion{err: regionoverlay.ErrBusy}}).Export)
 	stdout, stderr, code := runCaptured(t, false, "screenshot", "region")
-	if code != 1 || stdout != "" || !strings.Contains(stderr, "Screenshot not taken: another capture is in progress") {
+	if code != 1 || stdout != "" || !strings.Contains(stderr, "Failed to capture screenshot: another capture is in progress") {
 		t.Fatalf("refused: code %d stdout %q stderr %q", code, stdout, stderr)
 	}
 }

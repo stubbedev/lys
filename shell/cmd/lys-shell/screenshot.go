@@ -6,11 +6,12 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/internal/cli"
 	"github.com/stubbedev/lys/shell/internal/dbuscli"
-	"github.com/stubbedev/lys/shell/shell/screenshot"
+	"github.com/stubbedev/lys/shell/service/screenshotipc"
 )
 
 // screenshotCommand's subcommands each ask the running shell to capture, then reports where the
@@ -47,18 +48,15 @@ func captureScreenshot(mode config.ScreenshotMode) func(*cli.Matches) error {
 		}
 		defer func() { _ = conn.Close() }()
 		// No timeout: a region capture waits for the user's drag.
-		path, err := screenshot.NewClient(conn).Capture(context.Background(), portaldialogs.Caller{}, mode, target)
-		if errors.Is(err, screenshot.ErrBusy) {
-			return dbuscli.Message("Screenshot not taken: " + err.Error())
-		}
-		if err != nil {
+		path, err := screenshotipc.NewClient(conn).Capture(context.Background(), portaldialogs.Caller{}, screenshotipc.Shot{Mode: mode, Target: target})
+		switch {
+		case errors.Is(err, dbusx.ErrCancelled):
+			_, _ = fmt.Fprintln(m.Stdout(), "Screenshot cancelled")
+			return nil
+		case err != nil:
 			return dbuscli.FormatError("Screenshot", "capture screenshot", err)
 		}
-		if path == "" {
-			_, _ = fmt.Fprintln(m.Stdout(), "Screenshot cancelled")
-		} else {
-			_, _ = fmt.Fprintf(m.Stdout(), "Screenshot saved to %s\n", path)
-		}
+		_, _ = fmt.Fprintf(m.Stdout(), "Screenshot saved to %s\n", path)
 		return nil
 	}
 }
@@ -72,16 +70,13 @@ func readScreen(kind config.ScreenReading) func(*cli.Matches) error {
 			return fmt.Errorf("Failed to connect to D-Bus session bus: %w", err) //nolint:staticcheck // the CLI's capitalized message
 		}
 		defer func() { _ = conn.Close() }()
-		text, err := screenshot.NewClient(conn).Read(context.Background(), portaldialogs.Caller{}, kind)
-		if errors.Is(err, screenshot.ErrBusy) {
-			return dbuscli.Message("Screen not read: " + err.Error())
-		}
-		if err != nil {
-			return dbuscli.FormatError("Screenshot", "read the screen", err)
-		}
-		if text == "" {
+		text, err := screenshotipc.NewClient(conn).Read(context.Background(), portaldialogs.Caller{}, kind)
+		switch {
+		case errors.Is(err, dbusx.ErrCancelled):
 			_, _ = fmt.Fprintln(m.Stdout(), "Screen reading cancelled")
 			return nil
+		case err != nil:
+			return dbuscli.FormatError("Screenshot", "read the screen", err)
 		}
 		_, _ = fmt.Fprintln(m.Stdout(), text)
 		return nil

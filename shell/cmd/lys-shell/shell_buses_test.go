@@ -35,6 +35,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/nightlightipc"
 	"github.com/stubbedev/lys/shell/service/notificationsipc"
 	"github.com/stubbedev/lys/shell/service/recorderipc"
+	"github.com/stubbedev/lys/shell/service/screenshotipc"
 	"github.com/stubbedev/lys/shell/service/shellipc"
 	"github.com/stubbedev/lys/shell/service/sni"
 	"github.com/stubbedev/lys/shell/service/trayipc"
@@ -44,7 +45,6 @@ import (
 	"github.com/stubbedev/lys/shell/shell/dialogqueue"
 	"github.com/stubbedev/lys/shell/shell/filechooser"
 	"github.com/stubbedev/lys/shell/shell/printdialog"
-	"github.com/stubbedev/lys/shell/shell/screenshot"
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
 
@@ -55,7 +55,7 @@ var shellSessionNames = []string{
 var shellInterfaces = []dbusx.Address{
 	pulse.Address, baripc.Address, brightnessipc.Address, calendaripc.Address, clipboardipc.Address, dialogqueue.ConfirmAddress, filechooser.Address, focusipc.Address,
 	idleinhibitipc.Address, launcherbus.Address, mpris.Address, mtp.Address, nightlightipc.Address, notificationsipc.Address,
-	portaldialogs.Address, printdialog.Address, recorderipc.Address, screenshot.Address,
+	portaldialogs.Address, printdialog.Address, recorderipc.Address, screenshotipc.Address,
 	sharepicker.Address, shellipc.Address, trayipc.Address, vpnipc.Address, wallpaperipc.Address, widgetipc.Address,
 }
 
@@ -292,7 +292,7 @@ func TestOnlyDialogsStartAStoppedShell(t *testing.T) {
 func TestTheInterfacesADialogIsAskedThroughAreTheActivatableOnes(t *testing.T) {
 	want := []dbusx.Address{
 		dialogqueue.ConfirmAddress, filechooser.Address, portaldialogs.Address, printdialog.Address,
-		screenshot.Address, sharepicker.Address, wallpaperipc.Address,
+		screenshotipc.Address, sharepicker.Address, wallpaperipc.Address,
 	}
 	paths := map[dbus.ObjectPath]string{}
 	for _, at := range shellInterfaces {

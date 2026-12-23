@@ -3,179 +3,147 @@ package groups
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/mcp"
-	"github.com/stubbedev/lys/shell/service/recorderipc"
-	"github.com/stubbedev/lys/shell/shell/screenshot"
+	"github.com/stubbedev/lys/shell/service/screenshotipc"
 )
 
-type CaptureService interface {
-	Capture(context.Context, string, string) (string, error)
-	Read(context.Context, string) (string, error)
-	PickColor(context.Context) (string, bool, error)
-	Record(context.Context, string) error
-	ReplaySave(context.Context) (string, error)
+type ScreenshotService interface {
+	Capture(context.Context, portaldialogs.Caller, screenshotipc.Shot) (string, error)
+	Read(context.Context, portaldialogs.Caller, config.ScreenReading) (string, error)
+	PickColorText(context.Context, portaldialogs.Caller, screenshotipc.Pick) (string, error)
+}
+
+type RecorderService interface {
+	Start(context.Context) (string, error)
+	Stop(context.Context) (string, error)
+	Pause(context.Context) error
+	Resume(context.Context) error
+	StartReplay(context.Context) error
+	StopReplay(context.Context) error
+	SaveReplay(context.Context) (string, error)
 }
 
 type CaptureGroup struct {
-	svc CaptureService
+	shots    ScreenshotService
+	recorder RecorderService
 }
 
-func NewCaptureGroup(svc CaptureService) *CaptureGroup { return &CaptureGroup{svc: svc} }
+func NewCaptureGroup(shots ScreenshotService, recorder RecorderService) *CaptureGroup {
+	return &CaptureGroup{shots: shots, recorder: recorder}
+}
 
 func (g *CaptureGroup) Name() string              { return "capture" }
 func (g *CaptureGroup) Resources() []mcp.Resource { return nil }
 
+// cancellable is call, whose user may close what it opens: that is a
+// result, not a failure.
+func cancellable(call func(context.Context, json.RawMessage) (mcp.Result, error)) func(context.Context, json.RawMessage) (mcp.Result, error) {
+	return func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
+		result, err := call(ctx, raw)
+		if errors.Is(err, dbusx.ErrCancelled) {
+			return mcp.Result{Data: map[string]any{"cancelled": true}}, nil
+		}
+		return result, err
+	}
+}
+
+func (g *CaptureGroup) capture(name string, mode config.ScreenshotMode, desc string) mcp.Tool {
+	return mcp.Tool{
+		Name: name, Description: desc, Effect: mcp.EffectRead,
+		InputSchema: mcp.Schema(map[string]any{"target": mcp.Str("Output name or window id")}),
+		Call: cancellable(func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
+			var a struct {
+				Target string `json:"target"`
+			}
+			if err := decodeInto(raw, &a); err != nil {
+				return mcp.Result{}, err
+			}
+			path, err := g.shots.Capture(ctx, portaldialogs.Caller{}, screenshotipc.Shot{Mode: mode, Target: a.Target})
+			if err != nil {
+				return mcp.Result{}, err
+			}
+			data, err := os.ReadFile(path) //nolint:gosec // the file the shell saved
+			if err != nil {
+				return mcp.Result{}, err
+			}
+			return mcp.Result{Data: map[string]any{"path": path}, Blob: data, MimeType: "image/png"}, nil
+		}),
+	}
+}
+
+func (g *CaptureGroup) read(name string, kind config.ScreenReading, desc string) mcp.Tool {
+	return mcp.Tool{
+		Name: name, Description: desc, Effect: mcp.EffectRead,
+		InputSchema: mcp.Schema(map[string]any{}),
+		Call: cancellable(func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
+			text, err := g.shots.Read(ctx, portaldialogs.Caller{}, kind)
+			if err != nil {
+				return mcp.Result{}, err
+			}
+			return mcp.Result{Text: text, MimeType: "text/plain"}, nil
+		}),
+	}
+}
+
+// recordFile is a tool that answers with the file of a recording.
+func recordFile(name, desc string, record func(context.Context) (string, error)) mcp.Tool {
+	return mcp.Tool{
+		Name: name, Description: desc, Effect: mcp.EffectWrite,
+		InputSchema: mcp.Schema(map[string]any{}),
+		Call: cancellable(func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
+			path, err := record(ctx)
+			if err != nil {
+				return mcp.Result{}, err
+			}
+			return mcp.Result{Data: map[string]any{"path": path}}, nil
+		}),
+	}
+}
+
+func record(name, action, desc string, do func(context.Context) error) mcp.Tool {
+	return mcp.Tool{
+		Name: name, Description: desc, Effect: mcp.EffectWrite,
+		InputSchema: mcp.Schema(map[string]any{}),
+		Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
+			if err := do(ctx); err != nil {
+				return mcp.Result{}, err
+			}
+			return mcp.Result{Data: map[string]any{"recorder": action}}, nil
+		},
+	}
+}
+
 func (g *CaptureGroup) Tools() []mcp.Tool {
-	captureTool := func(name, mode, desc string) mcp.Tool {
-		return mcp.Tool{
-			Name: name, Description: desc, Effect: mcp.EffectRead,
-			InputSchema: mcp.Schema(map[string]any{"target": mcp.Str("Output name or window id")}),
-			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				var a struct {
-					Target string `json:"target"`
-				}
-				if err := decodeInto(raw, &a); err != nil {
-					return mcp.Result{}, err
-				}
-				path, err := g.svc.Capture(ctx, mode, a.Target)
-				if err != nil {
-					return mcp.Result{}, err
-				}
-				if path == "" {
-					return mcp.Result{Data: map[string]any{"cancelled": true}}, nil
-				}
-				data, err := os.ReadFile(path) //nolint:gosec
-				if err != nil {
-					return mcp.Result{}, err
-				}
-				return mcp.Result{Data: map[string]any{"path": path}, Blob: data, MimeType: "image/png"}, nil
-			},
-		}
-	}
-	recordTool := func(name, action, desc string) mcp.Tool {
-		return mcp.Tool{
-			Name: name, Description: desc, Effect: mcp.EffectWrite,
-			InputSchema: mcp.Schema(map[string]any{}),
-			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
-				if err := g.svc.Record(ctx, action); err != nil {
-					return mcp.Result{}, err
-				}
-				return mcp.Result{Data: map[string]any{"recorder": action}}, nil
-			},
-		}
-	}
-	readTool := func(name, kind, desc string) mcp.Tool {
-		return mcp.Tool{
-			Name: name, Description: desc, Effect: mcp.EffectRead,
-			InputSchema: mcp.Schema(map[string]any{}),
-			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
-				text, err := g.svc.Read(ctx, kind)
-				if err != nil {
-					return mcp.Result{}, err
-				}
-				return mcp.Result{Text: text, MimeType: "text/plain"}, nil
-			},
-		}
-	}
 	return []mcp.Tool{
-		captureTool("capture.output", "output", "Capture an output screenshot as a PNG image."),
-		captureTool("capture.region", "region", "Capture a dragged region as a PNG image."),
-		captureTool("capture.window", "window", "Capture the active window as a PNG image."),
-		readTool("capture.ocr", "text", "OCR text from a dragged screen region."),
-		readTool("capture.qr", "qr", "Scan a QR code from a dragged screen region."),
+		g.capture("capture.output", config.ScreenshotOutput, "Capture an output screenshot as a PNG image."),
+		g.capture("capture.region", config.ScreenshotRegion, "Capture a dragged region as a PNG image."),
+		g.capture("capture.window", config.ScreenshotWindow, "Capture the active window as a PNG image."),
+		g.read("capture.ocr", config.ScreenReadText, "OCR text from a dragged screen region."),
+		g.read("capture.qr", config.ScreenReadQR, "Scan a QR code from a dragged screen region."),
 		{
 			Name: "capture.pick_color", Description: "Pick a screen colour and return its formatted value.",
 			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
-			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
-				text, picked, err := g.svc.PickColor(ctx)
+			Call: cancellable(func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
+				text, err := g.shots.PickColorText(ctx, portaldialogs.Caller{}, screenshotipc.Pick{NoLoupe: true})
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				return mcp.Result{Data: map[string]any{"picked": picked, "color": text}}, nil
-			},
+				return mcp.Result{Data: map[string]any{"color": text}}, nil
+			}),
 		},
-		recordTool("capture.record_start", "start", "Start screen recording."),
-		recordTool("capture.record_stop", "stop", "Stop screen recording."),
-		recordTool("capture.record_pause", "pause", "Pause screen recording."),
-		recordTool("capture.record_resume", "resume", "Resume screen recording."),
-		recordTool("capture.replay_start", "replay_start", "Arm instant replay."),
-		recordTool("capture.replay_stop", "replay_stop", "Disarm instant replay."),
-		{
-			Name: "capture.replay_save", Description: "Save the instant replay's last seconds to a file.",
-			Effect:      mcp.EffectWrite,
-			InputSchema: mcp.Schema(map[string]any{}),
-			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
-				path, err := g.svc.ReplaySave(ctx)
-				if err != nil {
-					return mcp.Result{}, err
-				}
-				return mcp.Result{Data: map[string]any{"path": path}}, nil
-			},
-		},
+		recordFile("capture.record_start", "Start screen recording once the user picked what to record, and return its file.", g.recorder.Start),
+		recordFile("capture.record_stop", "Stop screen recording and return its finished file.", g.recorder.Stop),
+		record("capture.record_pause", "pause", "Pause screen recording.", g.recorder.Pause),
+		record("capture.record_resume", "resume", "Resume screen recording.", g.recorder.Resume),
+		record("capture.replay_start", "replay_start", "Arm instant replay.", g.recorder.StartReplay),
+		record("capture.replay_stop", "replay_stop", "Disarm instant replay.", g.recorder.StopReplay),
+		recordFile("capture.replay_save", "Save the instant replay's last seconds to a file.", g.recorder.SaveReplay),
 	}
-}
-
-type RealCapture struct {
-	conn     *dbus.Conn
-	shot     *screenshot.Client
-	recorder *recorderipc.Client
-}
-
-func NewRealCapture(conn *dbus.Conn) *RealCapture {
-	r := &RealCapture{conn: conn}
-	if conn != nil {
-		r.shot = screenshot.NewClient(conn)
-		r.recorder = recorderipc.NewClient(conn)
-	}
-	return r
-}
-
-func (r *RealCapture) Capture(ctx context.Context, mode, target string) (string, error) {
-	m, err := config.ParseScreenshotMode(mode)
-	if err != nil {
-		return "", err
-	}
-	return r.shot.Capture(ctx, portaldialogs.Caller{}, m, target)
-}
-
-func (r *RealCapture) Read(ctx context.Context, kind string) (string, error) {
-	k, err := config.ParseScreenReading(kind)
-	if err != nil {
-		return "", err
-	}
-	return r.shot.Read(ctx, portaldialogs.Caller{}, k)
-}
-
-func (r *RealCapture) PickColor(ctx context.Context) (string, bool, error) {
-	return r.shot.PickColorText(ctx, portaldialogs.Caller{}, "", true, false)
-}
-
-func (r *RealCapture) Record(ctx context.Context, action string) error {
-	switch action {
-	case "start":
-		_, err := r.recorder.Start(ctx)
-		return err
-	case "stop":
-		_, err := r.recorder.Stop(ctx)
-		return err
-	case "pause":
-		return r.recorder.Pause(ctx)
-	case "resume":
-		return r.recorder.Resume(ctx)
-	case "replay_start":
-		return r.recorder.StartReplay(ctx)
-	case "replay_stop":
-		return r.recorder.StopReplay(ctx)
-	}
-	return mcp.Unknown("recorder action", action)
-}
-
-func (r *RealCapture) ReplaySave(ctx context.Context) (string, error) {
-	return r.recorder.SaveReplay(ctx)
 }

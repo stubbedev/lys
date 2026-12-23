@@ -320,6 +320,8 @@ func (c *call) response(what string, ok bool, err error) uint32 {
 		return ResponseCancelled
 	case c.missing != nil:
 		return ResponseOther
+	case errors.Is(err, dbusx.ErrCancelled):
+		return ResponseCancelled
 	case err != nil:
 		warnf("%s: dialog failed: %v", what, err)
 		return ResponseOther

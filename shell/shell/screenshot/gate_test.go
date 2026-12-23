@@ -129,14 +129,14 @@ func assertRefused(t *testing.T, h *Host, handle string) {
 	go func() {
 		defer close(done)
 		for _, mode := range config.ScreenshotModes {
-			if path, err := h.Capture(caller, mode, ""); !errors.Is(err, ErrBusy) || path != "" {
+			if path, err := h.Capture(caller, mode, ""); !errors.Is(err, regionoverlay.ErrBusy) || path != "" {
 				t.Errorf("Capture %s = %q %v, want ErrBusy", mode, path, err)
 			}
-			if path, err := h.CapturePrivate(caller, mode, "", capture.CursorHidden); !errors.Is(err, ErrBusy) || path != "" {
+			if path, err := h.CapturePrivate(caller, mode, "", capture.CursorHidden); !errors.Is(err, regionoverlay.ErrBusy) || path != "" {
 				t.Errorf("CapturePrivate %s = %q %v, want ErrBusy", mode, path, err)
 			}
 		}
-		if _, picked, err := h.PickColor(caller); !errors.Is(err, ErrBusy) || picked {
+		if _, picked, err := h.PickColor(caller); !errors.Is(err, regionoverlay.ErrBusy) || picked {
 			t.Errorf("PickColor = %v %v, want ErrBusy", picked, err)
 		}
 	}()
@@ -288,10 +288,10 @@ func TestAnInstantCaptureRefusesAnOverlay(t *testing.T) {
 		first <- err
 	}()
 	apptest.Answer(t, "the instant capture started", entered)
-	if a := apptest.Answer(t, "the region's refusal", r.capture("/r/region")); !errors.Is(a.err, ErrBusy) {
+	if a := apptest.Answer(t, "the region's refusal", r.capture("/r/region")); !errors.Is(a.err, regionoverlay.ErrBusy) {
 		t.Errorf("a region during an instant capture answered %+v, want ErrBusy", a)
 	}
-	if _, _, err := r.h.PickColor(portaldialogs.Caller{}); !errors.Is(err, ErrBusy) {
+	if _, _, err := r.h.PickColor(portaldialogs.Caller{}); !errors.Is(err, regionoverlay.ErrBusy) {
 		t.Errorf("a pick during an instant capture answered %v, want ErrBusy", err)
 	}
 	if _, err := r.h.Capture(portaldialogs.Caller{}, config.ScreenshotScreen, ""); err != nil {

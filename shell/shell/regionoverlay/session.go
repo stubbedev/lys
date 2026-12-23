@@ -2,12 +2,12 @@ package regionoverlay
 
 import (
 	"context"
-	"errors"
 	"log"
 	"sync"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/shell/layers"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/ui/app"
@@ -17,7 +17,7 @@ import (
 // ErrBusy answers a request made while a capture overlay session is open,
 // or an overlay request made during an instant capture. The request opened
 // nothing and captured nothing, and what was running goes on untouched.
-var ErrBusy = errors.New("another capture is in progress")
+var ErrBusy = dbusx.ErrBusy.Errorf("another capture is in progress")
 
 // Gate admits one capture overlay session at a time across every overlay
 // sharing it. An instant capture is admitted only while no session is open,

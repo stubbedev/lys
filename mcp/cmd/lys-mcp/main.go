@@ -18,6 +18,8 @@ import (
 	"github.com/stubbedev/lys/mcp/groups"
 	"github.com/stubbedev/lys/shell/service/clipboardipc"
 	"github.com/stubbedev/lys/shell/service/launcherbus"
+	"github.com/stubbedev/lys/shell/service/recorderipc"
+	"github.com/stubbedev/lys/shell/service/screenshotipc"
 	"github.com/stubbedev/lys/shell/service/trayipc"
 )
 
@@ -101,7 +103,7 @@ func desktopGroups(session, system *dbus.Conn) []mcp.Group {
 		groups.NewFilesGroup(groups.NewRealFiles(session, system)),
 		groups.NewAppsGroup(groups.NewRealApps()),
 		groups.NewPowerGroup(groups.NewRealPower(system, wm)),
-		groups.NewCaptureGroup(groups.NewRealCapture(session)),
+		groups.NewCaptureGroup(screenshotipc.NewClient(session), recorderipc.NewClient(session)),
 		groups.NewTrayGroup(trayipc.NewClient(session)),
 		groups.NewCalendarGroup(groups.NewRealCalendar()),
 		groups.NewDisplaysGroup(groups.NewRealDisplays(wm)),

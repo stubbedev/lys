@@ -9,7 +9,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/shell/screenshot"
+	"github.com/stubbedev/lys/shell/service/screenshotipc"
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
 
@@ -20,7 +20,6 @@ type fakeShooter struct {
 	path      string
 	err       dbustest.Var[error]
 	modes     dbustest.Var[[]string]
-	unpicked  dbustest.Var[bool]
 	userShots dbustest.Var[int]
 }
 
@@ -35,22 +34,16 @@ func (f *fakeShooter) CapturePrivate(c portaldialogs.Caller, mode, target string
 	}
 	f.modes.Update(func(m []string) []string { return append(m, mode+"|"+target) })
 	if f.enter(c) {
-		return "", nil
+		return "", dbusx.Refuse(dbusx.ErrCancelled)
 	}
-	if err := f.err.Load(); err != nil {
-		return "", dbus.MakeFailedError(err)
-	}
-	return f.path, nil
+	return f.path, dbusx.Refuse(f.err.Load())
 }
 
-func (f *fakeShooter) PickColor(c portaldialogs.Caller) (bool, float64, float64, float64, *dbus.Error) {
-	if f.enter(c) || f.unpicked.Load() {
-		return false, 0, 0, 0, nil
+func (f *fakeShooter) PickColor(c portaldialogs.Caller) (float64, float64, float64, *dbus.Error) {
+	if f.enter(c) {
+		return 0, 0, 0, dbusx.Refuse(dbusx.ErrCancelled)
 	}
-	if err := f.err.Load(); err != nil {
-		return false, 0, 0, 0, dbus.MakeFailedError(err)
-	}
-	return true, 0.25, 0.5, 1, nil
+	return 0.25, 0.5, 1, dbusx.Refuse(f.err.Load())
 }
 
 func (f *fakeShooter) Dismiss(handle string) *dbus.Error {
@@ -61,7 +54,7 @@ func (f *fakeShooter) Dismiss(handle string) *dbus.Error {
 func serveShooter(t *testing.T, r *rig, f *fakeShooter) {
 	t.Helper()
 	r.serveShell(t, func(conn *dbus.Conn) (func(), error) {
-		return dbusx.Export(conn, screenshot.Address.Path, dbusx.Interface{Name: screenshot.Interface, Methods: f})
+		return dbusx.Export(conn, screenshotipc.Address.Path, dbusx.Interface{Name: screenshotipc.Interface, Methods: f})
 	})
 }
 
@@ -195,15 +188,14 @@ func TestScreenshotCancelAndFailure(t *testing.T) {
 		t.Errorf("no shell = %d", code)
 	}
 	f := &fakeShooter{}
+	f.err.Store(dbusx.ErrCancelled)
 	serveShooter(t, r, f)
 	if code, res := r.interactive(t, screenshotCall, handle, "org.app", "", Vardict{}); code != ResponseCancelled || len(res) != 0 {
-		t.Errorf("empty path = %d %v, want cancelled", code, res)
+		t.Errorf("a cancelled capture = %d %v, want cancelled", code, res)
 	}
-	f.unpicked.Store(true)
 	if code, res := r.interactive(t, pickColorCall, handle, "org.app", "", Vardict{}); code != ResponseCancelled || len(res) != 0 {
 		t.Errorf("pick cancel = %d %v, want cancelled", code, res)
 	}
-	f.unpicked.Store(false)
 	f.err.Store(errors.New("grim failed"))
 	if code, _ := r.interactive(t, screenshotCall, handle, "org.app", "", Vardict{}); code != ResponseOther {
 		t.Errorf("capture error = %d", code)

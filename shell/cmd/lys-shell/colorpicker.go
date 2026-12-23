@@ -6,11 +6,12 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/internal/cli"
 	"github.com/stubbedev/lys/shell/internal/dbuscli"
-	"github.com/stubbedev/lys/shell/shell/screenshot"
+	"github.com/stubbedev/lys/shell/service/screenshotipc"
 )
 
 // colorpickerCommand asks the running shell for a color pick over its
@@ -47,15 +48,13 @@ func pickColor(m *cli.Matches) error {
 		return fmt.Errorf("Failed to connect to D-Bus session bus: %w", err) //nolint:staticcheck // the CLI's message, as screenshot's
 	}
 	defer func() { _ = conn.Close() }()
-	text, picked, err := screenshot.NewClient(conn).PickColorText(context.Background(), portaldialogs.Caller{}, format, m.Flag("no_loupe"), !m.Flag("no_copy"))
-	if errors.Is(err, screenshot.ErrBusy) {
-		return dbuscli.Message("Color not picked: " + err.Error())
+	pick := screenshotipc.Pick{Format: format, NoLoupe: m.Flag("no_loupe"), Copy: !m.Flag("no_copy")}
+	text, err := screenshotipc.NewClient(conn).PickColorText(context.Background(), portaldialogs.Caller{}, pick)
+	if errors.Is(err, dbusx.ErrCancelled) {
+		return cli.ExitError{Code: 1}
 	}
 	if err != nil {
 		return dbuscli.FormatError("Screenshot", "pick color", err)
-	}
-	if !picked {
-		return cli.ExitError{Code: 1}
 	}
 	_, _ = fmt.Fprintln(m.Stdout(), text)
 	return nil

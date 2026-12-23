@@ -5,12 +5,11 @@ import (
 	"errors"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/shell/screenshot"
+	"github.com/stubbedev/lys/shell/service/screenshotipc"
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
 
@@ -45,8 +44,8 @@ func screenshotIface(r requests) dbusx.Interface {
 // shot is what a Screenshot request captures: a target (the
 // AvailableTargets value) and whether the pointer is composited in.
 type shot struct {
-	target uint32
-	cursor capture.CursorMode
+	target  uint32
+	pointer bool
 }
 
 // requestedShot is the shot a request's options name; ask is set for
@@ -111,17 +110,14 @@ func chosenShot(selections []portaldialogs.Selection) (shot, bool) {
 			}
 			s.target = target
 		case choicePointer:
-			s.cursor = capture.CursorHidden
-			if sel.Value == "true" {
-				s.cursor = capture.CursorPainted
-			}
+			s.pointer = sel.Value == "true"
 		}
 	}
 	return s, s.target != 0
 }
 
-// Screenshot captures the target and replies the file's URI; an empty
-// path from the shell, or no window picked, is the user cancelling. An
+// Screenshot captures the target and replies the file's URI; no window
+// picked is the user cancelling. An
 // interactive request without a target asks the user what to capture
 // first; a window the user picks comes from the share picker's window
 // page.
@@ -131,7 +127,7 @@ func (s screenshotPortal) Screenshot(handle dbus.ObjectPath, appID, parent strin
 		warnf("screenshot: target %v, of %#x offered", options["target"], availableTargets)
 		return ResponseOther, Vardict{}, nil
 	}
-	client := screenshot.NewClient(s.conn)
+	client := screenshotipc.NewClient(s.conn)
 	picker := sharepicker.NewClient(s.conn)
 	dialogs := portaldialogs.NewClient(s.conn)
 	c, ok := s.beginOr(handle, appID, parent, func(ctx context.Context, h string) error {
@@ -165,8 +161,8 @@ func (s screenshotPortal) Screenshot(handle dbus.ObjectPath, appID, parent strin
 		}
 		window = targets[0].Name
 	}
-	path, err := client.CapturePrivate(c.onShell(), c.caller, screenshotMode(sh.target), window, sh.cursor)
-	if code := c.response("screenshot", path != "", err); code != ResponseSuccess {
+	path, err := client.CapturePrivate(c.onShell(), c.caller, screenshotipc.PrivateShot{Mode: screenshotMode(sh.target), Target: window, Pointer: sh.pointer})
+	if code := c.response("screenshot", err == nil, err); code != ResponseSuccess {
 		return code, Vardict{}, nil
 	}
 	return ResponseSuccess, Vardict{"uri": dbus.MakeVariant(fileuri.FromPath(path))}, nil
@@ -175,16 +171,16 @@ func (s screenshotPortal) Screenshot(handle dbus.ObjectPath, appID, parent strin
 // PickColor samples one screen pixel as an sRGB (ddd): the user's
 // cancel is cancelled, a failure other.
 func (s screenshotPortal) PickColor(handle dbus.ObjectPath, appID, parent string, options Vardict) (uint32, Vardict, *dbus.Error) {
-	client := screenshot.NewClient(s.conn)
+	client := screenshotipc.NewClient(s.conn)
 	c, ok := s.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
 		return ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
 	c.modal(options)
-	color, picked, err := client.PickColor(c.onShell(), c.caller)
-	if code := c.response("color pick", picked, err); code != ResponseSuccess {
+	color, err := client.PickColor(c.onShell(), c.caller)
+	if code := c.response("color pick", err == nil, err); code != ResponseSuccess {
 		return code, Vardict{}, nil
 	}
-	return ResponseSuccess, Vardict{"color": dbus.MakeVariant(colorTuple{color[0], color[1], color[2]})}, nil
+	return ResponseSuccess, Vardict{"color": dbus.MakeVariant(colorTuple(color))}, nil
 }
