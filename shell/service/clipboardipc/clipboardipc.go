@@ -38,6 +38,11 @@ const (
 	Other Kind = "other"
 )
 
+// Values is every kind.
+func (Kind) Values() []string {
+	return []string{string(Text), string(Files), string(Image), string(Other)}
+}
+
 // PreviewMax is the longest preview of an entry, in characters.
 const PreviewMax = 200
 

@@ -1,0 +1,5 @@
+[1mID[0m  [1mKind[0m      [1mSize[0m  [1mPinned[0m  [1mType[0m                      [1mPreview[0m
+12  text       7 B  [2mno[0m      [2mtext/plain;charset=utf-8[0m  hunter2
+9   image  1.5 KiB  [2mno[0m      [2mimage/png[0m
+3   files     19 B  yes     [2mtext/uri-list[0m             /home/hunter2
+2   text      11 B  [2mno[0m      [2mtext/plain[0m                old hunter2

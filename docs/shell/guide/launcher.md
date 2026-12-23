@@ -599,6 +599,8 @@ The shell keeps what you copy in memory, up to [`clipboard.history-mib`](/shell/
 
 An app usually offers a copy in several types; the history keeps one of them, the files before an image before the text, and that is the type an entry is put back in. Formatted text comes back as plain text, which every app that takes text can paste.
 
+Scripts reach the history with `lysctl clipboard`: `list` shows the entries, each with a one-line preview, `get` prints one whole, `restore` puts one back.
+
 The clipboard outlives the app you copied from: when that app quits, the shell takes the clipboard over with the copy it kept, so it still pastes. A secret selection, and anything else the history did not keep, is gone with its app.
 
 `Enter` on an entry puts it back on the clipboard and pastes it into the window that was focused before the launcher opened, text, images and files alike. The paste is `Shift+Insert`, which toolkits and terminals both take, so the entry goes on the primary selection as well. `Ctrl+Enter` (`Shift+Enter` in `-show clipboard`) only puts it back. Dismissing the launcher pastes nothing.

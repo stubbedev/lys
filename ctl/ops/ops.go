@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/auth"
 	"github.com/stubbedev/lys/ctl/ops/bluetooth"
 	"github.com/stubbedev/lys/ctl/ops/calendar"
+	"github.com/stubbedev/lys/ctl/ops/clipboard"
 	"github.com/stubbedev/lys/ctl/ops/config"
 	"github.com/stubbedev/lys/ctl/ops/file"
 	"github.com/stubbedev/lys/ctl/ops/icon"
@@ -36,6 +37,7 @@ func Nouns(c *dial.Connections) []op.Noun {
 		auth.Noun(c),
 		bluetooth.Noun(c),
 		calendar.Noun(c),
+		clipboard.Noun(c),
 		config.Noun(),
 		file.Noun(c),
 		icon.Noun(),

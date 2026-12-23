@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"slices"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -44,6 +45,20 @@ func (c *Client) List(ctx context.Context, limit uint32) ([]Entry, error) {
 		return nil, err
 	}
 	return entries, nil
+}
+
+// Newest is the most recent entries of kind, of any for "", at most limit
+// of them, out of what list, a Client's List, answers.
+func Newest(ctx context.Context, list func(ctx context.Context, limit uint32) ([]Entry, error), kind Kind, limit uint32) ([]Entry, error) {
+	if kind == "" {
+		return list(ctx, limit)
+	}
+	entries, err := list(ctx, All)
+	if err != nil {
+		return nil, err
+	}
+	entries = slices.DeleteFunc(entries, func(e Entry) bool { return e.Kind != kind })
+	return entries[:min(len(entries), int(limit))], nil
 }
 
 // Read is the content of the entry with this id.

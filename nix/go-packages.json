@@ -406,6 +406,7 @@
       "ctl/ops/auth",
       "ctl/ops/bluetooth",
       "ctl/ops/calendar",
+      "ctl/ops/clipboard",
       "ctl/ops/config",
       "ctl/ops/file",
       "ctl/ops/icon",
@@ -592,6 +593,41 @@
     ],
     "testExternal": [
       "errors",
+      "testing"
+    ]
+  },
+  "ctl/ops/clipboard": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/distinct",
+      "ctl/ops/internal/latest",
+      "ctl/ops/internal/named",
+      "lib/third_party/godbus",
+      "shell/service/clipboardipc"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "iter",
+      "strings",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "desktop/feed",
+      "lib/dbustest",
+      "lib/dbusx",
+      "lib/intconv",
+      "lib/shellbus/shellbustest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "io",
+      "slices",
       "testing"
     ]
   },
@@ -15810,6 +15846,7 @@
       "log",
       "math",
       "os",
+      "slices",
       "syscall",
       "time"
     ],
@@ -15823,7 +15860,6 @@
       "lib/waittest"
     ],
     "testExternal": [
-      "slices",
       "strings",
       "sync",
       "testing"

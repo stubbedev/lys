@@ -31,18 +31,6 @@ func NewClipboardGroup(svc ClipboardService) *ClipboardGroup {
 func (g *ClipboardGroup) Name() string              { return "clipboard" }
 func (g *ClipboardGroup) Resources() []mcp.Resource { return nil }
 
-func (g *ClipboardGroup) history(ctx context.Context, kind clipboardipc.Kind, limit uint32) ([]clipboardipc.Entry, error) {
-	if kind == "" {
-		return g.svc.List(ctx, limit)
-	}
-	entries, err := g.svc.List(ctx, clipboardipc.All)
-	if err != nil {
-		return nil, err
-	}
-	entries = slices.DeleteFunc(entries, func(e clipboardipc.Entry) bool { return e.Kind != kind })
-	return entries[:min(len(entries), int(limit))], nil
-}
-
 func (g *ClipboardGroup) read(ctx context.Context, id string) (mcp.Result, error) {
 	entries, err := g.svc.List(ctx, clipboardipc.All)
 	if err != nil {
@@ -76,7 +64,7 @@ func (g *ClipboardGroup) Tools() []mcp.Tool {
 			Effect: mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{
 				"limit": mcp.Int("Count"),
-				"kind":  mcp.Str(strings.Join([]string{string(clipboardipc.Text), string(clipboardipc.Image), string(clipboardipc.Files)}, ", ") + " or " + string(clipboardipc.Other)),
+				"kind":  mcp.Str("One of " + strings.Join(clipboardipc.Kind("").Values(), ", ")),
 			}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -86,7 +74,7 @@ func (g *ClipboardGroup) Tools() []mcp.Tool {
 				if err := decodeInto(raw, &a); err != nil {
 					return mcp.Result{}, err
 				}
-				entries, err := g.history(ctx, a.Kind, capped(a.Limit, 50, 200))
+				entries, err := clipboardipc.Newest(ctx, g.svc.List, a.Kind, capped(a.Limit, 50, 200))
 				if err != nil {
 					return mcp.Result{}, err
 				}
