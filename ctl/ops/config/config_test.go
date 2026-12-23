@@ -188,10 +188,21 @@ func TestListing(t *testing.T) {
 	clitest.Golden(t, "sections.golden", run(clitest.Console{}, "sections").Out)
 }
 
-func TestTheWholeDefaultIsTheExampleFile(t *testing.T) {
-	want, err := config.DefaultYAML()
-	if got := run(clitest.Console{}, "default"); err != nil || got != (clitest.Outcome{Out: want}) {
-		t.Errorf("got %d bytes and %q, want the %d of the default config, %v", len(got.Out), got.Err, len(want), err)
+func TestTheWholeDefaultIsAConfigFileWithEverySection(t *testing.T) {
+	got := run(clitest.Console{}, "default")
+	if got.Status != 0 || got.Err != "" || !strings.HasPrefix(got.Out, "imports: []\ngeneral:\n") {
+		t.Fatalf("status %d, %q, begins %.60q", got.Status, got.Err, got.Out)
+	}
+	for _, line := range []string{"\nbar:\n", "\n  layout:\n", "\ndropdowns:\n", "\nmodules:\n", "\n  battery:\n", "\nosd:\n", "\nanimations:\n", "\n  padding: 0.35\n"} {
+		if !strings.Contains(got.Out, line) {
+			t.Errorf("the default lacks %q", line)
+		}
+	}
+	if strings.Contains(got.Out, "extends") {
+		t.Error("a setting without a value is written out")
+	}
+	if _, err := config.ParseYAML(got.Out); err != nil {
+		t.Errorf("the default does not parse back: %v", err)
 	}
 }
 

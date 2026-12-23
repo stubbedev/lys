@@ -93,30 +93,6 @@ func TestYAMLFloatsAndInline(t *testing.T) {
 	}
 }
 
-func TestDefaultYAMLStartsWithImportsAndCarriesEverySection(t *testing.T) {
-	out, err := DefaultYAML()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(out, "imports: []\ngeneral:\n") {
-		t.Errorf("default begins %q", out[:min(len(out), 60)])
-	}
-	for _, key := range []string{"\nbar:\n", "\n  layout:\n", "\ndropdowns:\n", "\nmodules:\n", "\n  battery:\n", "\nosd:\n", "\nanimations:\n"} {
-		if !strings.Contains(out, key) {
-			t.Errorf("default lacks %q", key)
-		}
-	}
-	if !strings.Contains(out, "\n  padding: 0.35\n") {
-		t.Error("f32 defaults print in their own width in `config default`")
-	}
-	if strings.Contains(out, "extends") {
-		t.Error("None fields are omitted from the document")
-	}
-	if _, err := ParseYAML(out); err != nil {
-		t.Errorf("the default document does not parse back: %v", err)
-	}
-}
-
 func TestParseCLIValue(t *testing.T) {
 	for raw, want := range map[string]any{
 		"true": true, "5": int64(5), "1.5": 1.5, `"q"`: "q", "'5'": "5",

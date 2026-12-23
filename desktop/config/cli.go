@@ -70,16 +70,6 @@ func parseYAMLValue(data []byte) (any, error) {
 	return yamlValue(doc.Content[0])
 }
 
-// DefaultYAML renders the default configuration as a YAML document
-// (the `lysctl config default` output).
-func DefaultYAML() (string, error) {
-	out, err := yamlDocument(encode(Defaults()))
-	if err != nil {
-		return "", fmt.Errorf("render the default config: %w", err)
-	}
-	return out, nil
-}
-
 // SchemaPath is schema.json in dir, which the config stub's
 // yaml-language-server modeline points editors at.
 func SchemaPath(dir string) string { return filepath.Join(dir, "schema.json") }
