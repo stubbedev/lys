@@ -419,6 +419,7 @@
       "ctl/ops/secret",
       "ctl/ops/system",
       "ctl/ops/vault",
+      "ctl/ops/wallpaper",
       "ctl/ops/wifi",
       "ctl/ops/window",
       "ctl/ops/wm",
@@ -1139,6 +1140,43 @@
       "os",
       "reflect",
       "sync/atomic",
+      "testing"
+    ]
+  },
+  "ctl/ops/wallpaper": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/latest",
+      "ctl/ops/internal/named",
+      "desktop/service/wallpaper/wallpapermode",
+      "lib/third_party/godbus",
+      "shell/service/wallpaperipc"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "iter",
+      "slices",
+      "time"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "desktop/service/wallpaper/extract",
+      "lib/dbustest",
+      "lib/dbusx",
+      "lib/shellbus/shellbustest",
+      "lib/testbuild",
+      "lib/testhome",
+      "shell/service/wallpaper"
+    ],
+    "testExternal": [
+      "errors",
+      "fmt",
+      "os",
+      "path/filepath",
+      "strings",
       "testing"
     ]
   },

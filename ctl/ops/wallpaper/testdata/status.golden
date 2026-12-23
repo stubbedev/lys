@@ -1,0 +1,9 @@
+[1mOutput[0m  [1mFit[0m     [1mWallpaper[0m
+DP-1    fill    /pics/a.png
+DP-2    center  [2mnone set[0m
+
+[2mCycling[0m      yes
+[2mDirectory[0m    /pics
+[2mEvery[0m        1m30s
+[2mOrder[0m        shuffle
+[2mColors from[0m  DP-2
