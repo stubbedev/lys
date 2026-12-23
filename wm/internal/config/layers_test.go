@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/configfile"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
@@ -16,7 +17,7 @@ var noFiles = Host{ReadFile: func(path string) ([]byte, error) { return nil, fmt
 func layers(config, runtime string) []Layer {
 	return []Layer{
 		{Source: SourceConfig, File: "config.yaml", Data: []byte(config)},
-		{Source: SourceRuntime, File: RuntimeFile, Data: []byte(runtime)},
+		{Source: SourceRuntime, File: configfile.Runtime, Data: []byte(runtime)},
 	}
 }
 
@@ -52,7 +53,7 @@ func TestARuntimeOverrideAppliesOverTheBuiltInConfig(t *testing.T) {
 		compositor.DefaultAccent,
 		noFiles,
 		Layer{Source: SourceBuiltIn, File: "built-in config", Data: Default},
-		Layer{Source: SourceRuntime, File: RuntimeFile, Data: []byte("gaps:\n  inner: 9\n")},
+		Layer{Source: SourceRuntime, File: configfile.Runtime, Data: []byte("gaps:\n  inner: 9\n")},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +69,7 @@ func TestARuntimeOverrideAppliesOverTheBuiltInConfig(t *testing.T) {
 
 func TestABadOverrideNamesItsOwnFileLineAndKey(t *testing.T) {
 	_, err := ParseLayers(compositor.DefaultAccent, noFiles, layers("borders:\n  width: 2\n", "\ngaps:\n  inner: -1\n")...)
-	if err == nil || !strings.Contains(err.Error(), RuntimeFile+":3: gaps.inner: -1 is not zero or more") {
+	if err == nil || !strings.Contains(err.Error(), configfile.Runtime+":3: gaps.inner: -1 is not zero or more") {
 		t.Fatalf("%v", err)
 	}
 	_, err = ParseLayers(compositor.DefaultAccent, noFiles, layers("gaps:\n  inner: -1\n", "borders:\n  width: 2\n")...)
@@ -79,11 +80,11 @@ func TestABadOverrideNamesItsOwnFileLineAndKey(t *testing.T) {
 
 func TestAnOverrideThatDoesNotDecodeNamesItsOwnFileAndLine(t *testing.T) {
 	_, err := ParseLayers(compositor.DefaultAccent, noFiles, layers("gaps:\n  inner: 1\n", "\ntabs:\n  height: tall\n")...)
-	if err == nil || !strings.Contains(err.Error(), RuntimeFile+": yaml: unmarshal errors:\n  line 3: cannot unmarshal") {
+	if err == nil || !strings.Contains(err.Error(), configfile.Runtime+": yaml: unmarshal errors:\n  line 3: cannot unmarshal") {
 		t.Fatalf("%v", err)
 	}
 	_, err = ParseLayers(compositor.DefaultAccent, noFiles, layers("", "gaps: [\n")...)
-	if err == nil || !strings.HasPrefix(err.Error(), RuntimeFile+": ") {
+	if err == nil || !strings.HasPrefix(err.Error(), configfile.Runtime+": ") {
 		t.Fatalf("an override that is not YAML: %v", err)
 	}
 }
@@ -93,7 +94,7 @@ func TestAnUnknownKeyInAnOverrideWarnsAtItsLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.Warnings) != 1 || !strings.HasPrefix(cfg.Warnings[0].Error(), RuntimeFile+":2: gaps.wide: unknown key") {
+	if len(cfg.Warnings) != 1 || !strings.HasPrefix(cfg.Warnings[0].Error(), configfile.Runtime+":2: gaps.wide: unknown key") {
 		t.Fatalf("warnings %v", cfg.Warnings)
 	}
 }
@@ -120,7 +121,7 @@ func TestSourcesSayWhichLayerEachKeyComesFrom(t *testing.T) {
 		got[strings.Join(k.Path, "/")] = k
 	}
 	want := map[string]KeySource{
-		"gaps/inner":                 {Source: SourceRuntime, File: RuntimeFile, Line: 2, Value: 7},
+		"gaps/inner":                 {Source: SourceRuntime, File: configfile.Runtime, Line: 2, Value: 7},
 		"gaps/outer":                 {Source: SourceConfig, File: "config.yaml", Line: 3, Value: 4},
 		"input/devices/Mouse.v2/tap": {Source: SourceConfig, File: "config.yaml", Line: 6, Value: true},
 	}
@@ -167,9 +168,9 @@ func TestAListItemErrorNamesTheFileAndLineOfItsItem(t *testing.T) {
 		{"rule with a bad size", "rules:\n  - app_id: foot\n    size: big\n", ":5: rules[0].size: \"big\" is not"},
 	}
 	for _, c := range cases {
-		for _, file := range []string{"config.yaml", RuntimeFile} {
+		for _, file := range []string{"config.yaml", configfile.Runtime} {
 			config, runtime := pad, pad
-			if file == RuntimeFile {
+			if file == configfile.Runtime {
 				runtime += c.item
 			} else {
 				config += c.item
@@ -177,7 +178,7 @@ func TestAListItemErrorNamesTheFileAndLineOfItsItem(t *testing.T) {
 			_, err := ParseLayers(compositor.DefaultAccent, noFiles,
 				Layer{Source: SourceBuiltIn, File: "built-in config", Data: Default},
 				Layer{Source: SourceConfig, File: "config.yaml", Data: []byte(config)},
-				Layer{Source: SourceRuntime, File: RuntimeFile, Data: []byte(runtime)},
+				Layer{Source: SourceRuntime, File: configfile.Runtime, Data: []byte(runtime)},
 			)
 			if err == nil || !strings.Contains(err.Error(), file+c.want) {
 				t.Errorf("%s in %s: %v; want %s%s", c.name, file, err, file, c.want)

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"path/filepath"
 
+	"github.com/stubbedev/lys/desktop/configfile"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -119,7 +120,7 @@ func Dir(getenv func(string) string) (string, error) {
 // the config.yaml path is returned, so fresh installs and explicit
 // missing-file handling agree on one path.
 func DiscoverMain(dir string) string {
-	main := filepath.Join(dir, "config.yaml")
+	main := filepath.Join(dir, configfile.Main)
 	if yml := filepath.Join(dir, "config.yml"); !fileExists(main) && fileExists(yml) {
 		return yml
 	}

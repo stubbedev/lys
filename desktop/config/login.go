@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/stubbedev/lys/desktop/configfile"
 )
 
 // LoginConfig is the login screen: one screen, run as the greeter before
@@ -149,7 +151,7 @@ const GreeterRuntimePath = "/var/lib/lys-login/greeter/runtime.yaml"
 // `config set` and the settings GUI write overrides so they never
 // clobber a hand-written config.yaml.
 func RuntimeOverlayPath(configPath string) string {
-	return filepath.Join(filepath.Dir(configPath), "runtime.yaml")
+	return filepath.Join(filepath.Dir(configPath), configfile.Runtime)
 }
 
 // LoadGreeter is the greeter's config load: the file at configPath with

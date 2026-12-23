@@ -15,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/stubbedev/lys/desktop/configfile"
 	"github.com/stubbedev/lys/lib/atomicfile"
 )
 
@@ -88,7 +89,7 @@ func LoadUser(getenv func(string) string, sink DiagnosticSink) (*Service, error)
 // Load builds a service over dir without watching it (the CLI's
 // one-shot load).
 func Load(dir string, sink DiagnosticSink) *Service {
-	runtimePath := RuntimeOverlayPath(filepath.Join(dir, "config.yaml"))
+	runtimePath := RuntimeOverlayPath(filepath.Join(dir, configfile.Main))
 	s := &Service{
 		dir:         dir,
 		runtimePath: runtimePath,

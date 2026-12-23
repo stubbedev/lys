@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/fsd"
 
+	"github.com/stubbedev/lys/desktop/configfile"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -130,7 +131,7 @@ func TestFollowSettingsReloadsAfterLostEvents(t *testing.T) {
 
 func savedSettings(t *testing.T, text string) Settings {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), configFile)
+	path := filepath.Join(t.TempDir(), configfile.Main)
 	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +166,7 @@ func TestAKeyThatNobodyReadsMakesEveryCallAsk(t *testing.T) {
 
 func TestTheShellKeepsOtherSettingsBesideThose(t *testing.T) {
 	dir := t.TempDir()
-	for file, text := range map[string]string{configFile: "bar: {height: 30}\nmcp:\n  deny: {tools: [mail.send]}\n", runtimeFile: "dock: {}\n"} {
+	for file, text := range map[string]string{configfile.Main: "bar: {height: 30}\nmcp:\n  deny: {tools: [mail.send]}\n", configfile.Runtime: "dock: {}\n"} {
 		path := filepath.Join(dir, shellDir, file)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)

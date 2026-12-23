@@ -15,6 +15,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/configfile"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -60,11 +61,8 @@ func (s Settings) ConfirmPatterns() []string {
 }
 
 const (
-	ownDir     = "lys-mcp"
-	shellDir   = identity.Name
-	configFile = "config.yaml"
-	// runtimeFile is what the Settings app changed, over the config beside it.
-	runtimeFile = "runtime.yaml"
+	ownDir   = "lys-mcp"
+	shellDir = identity.Name
 
 	explicitFile = "LYS_MCP_CONFIG"
 )
@@ -78,7 +76,7 @@ func SettingsWatchPaths(getenv func(string) string) []string {
 	var paths []string
 	for _, of := range []string{ownDir, shellDir} {
 		if dir, ok := xdg.Env(getenv).ConfigDir(of); ok {
-			paths = append(paths, filepath.Join(dir, configFile), filepath.Join(dir, runtimeFile))
+			paths = append(paths, filepath.Join(dir, configfile.Main), filepath.Join(dir, configfile.Runtime))
 		}
 	}
 	return paths
@@ -135,13 +133,13 @@ func LoadSettings(getenv func(string) string) (Settings, string) {
 		problems = append(problems, err)
 		return true
 	}
-	base := settingsFile{path: filepath.Join(own, configFile)}
+	base := settingsFile{path: filepath.Join(own, configfile.Main)}
 	if read(base) {
-		read(settingsFile{path: filepath.Join(own, runtimeFile)})
-	} else if base = (settingsFile{path: filepath.Join(shell, configFile), shared: true}); !read(base) {
+		read(settingsFile{path: filepath.Join(own, configfile.Runtime)})
+	} else if base = (settingsFile{path: filepath.Join(shell, configfile.Main), shared: true}); !read(base) {
 		base.path = ""
 	}
-	read(settingsFile{path: filepath.Join(shell, runtimeFile), shared: true})
+	read(settingsFile{path: filepath.Join(shell, configfile.Runtime), shared: true})
 	s.Unread = errors.Join(problems...)
 	return s, base.path
 }

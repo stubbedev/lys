@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/configfile"
 	"github.com/stubbedev/lys/lib/inter"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -133,7 +134,7 @@ func TestTheTabFontIsBuiltInUnlessTheConfigNamesOne(t *testing.T) {
 
 func testSource(t *testing.T, path string, explicit bool) source {
 	t.Helper()
-	return source{path: path, explicit: explicit, runtime: filepath.Join(filepath.Dir(path), config.RuntimeFile), keymaps: testenv.XKBCompiler(t), getenv: os.Getenv, notices: io.Discard, report: testenv.Report(t)}
+	return source{path: path, explicit: explicit, runtime: filepath.Join(filepath.Dir(path), configfile.Runtime), keymaps: testenv.XKBCompiler(t), getenv: os.Getenv, notices: io.Discard, report: testenv.Report(t)}
 }
 
 func (s source) withRuntime(path string) source {
@@ -371,7 +372,7 @@ func TestConfiguredSessionOverIPC(t *testing.T) {
 
 func TestReloadPicksUpTheRuntimeOverridesAndRefusesABadOne(t *testing.T) {
 	socket, path, done := startSession(t, "outputs:\n  - {match: HEADLESS-1, scale: 2}\n")
-	override := filepath.Join(filepath.Dir(path), config.RuntimeFile)
+	override := filepath.Join(filepath.Dir(path), configfile.Runtime)
 	write := func(text string) {
 		t.Helper()
 		if err := os.WriteFile(override, []byte(text), 0o600); err != nil {
@@ -543,7 +544,7 @@ func TestAReadOnlyLinkedConfigLoadsWithItsOverrides(t *testing.T) {
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, config.RuntimeFile), []byte("gaps:\n  inner: 8\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, configfile.Runtime), []byte("gaps:\n  inner: 8\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	l, err := testSource(t, link, false).load(compositor.DefaultAccent)
@@ -573,7 +574,7 @@ func TestEffectiveConfigNamesEachKeysLayer(t *testing.T) {
 	if err := os.WriteFile(main, []byte("gaps:\n  inner: 3\n  outer: 2\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	override := filepath.Join(dir, "lys-wm", config.RuntimeFile)
+	override := filepath.Join(dir, "lys-wm", configfile.Runtime)
 	if err := os.WriteFile(override, []byte("gaps:\n  inner: 6\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

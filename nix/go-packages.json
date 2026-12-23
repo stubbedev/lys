@@ -2012,6 +2012,7 @@
   "desktop/config": {
     "imports": [
       "desktop/compositor",
+      "desktop/configfile",
       "desktop/daytime",
       "desktop/formercommand",
       "desktop/geo",
@@ -2109,6 +2110,11 @@
       "log",
       "os",
       "path/filepath"
+    ]
+  },
+  "desktop/configfile": {
+    "testExternal": [
+      "testing"
     ]
   },
   "desktop/daytime": {
@@ -3785,6 +3791,7 @@
   },
   "desktop/service/lyswm/lyswmtest": {
     "imports": [
+      "desktop/configfile",
       "lib/buildtest",
       "lib/sockdir",
       "lib/testhome",
@@ -13056,6 +13063,7 @@
     "imports": [
       "ctl/op",
       "desktop/config",
+      "desktop/configfile",
       "desktop/identity",
       "lib/third_party/godbus",
       "lib/xdg",
@@ -15506,6 +15514,7 @@
   },
   "settings/internal/wmconfig": {
     "imports": [
+      "desktop/configfile",
       "desktop/formercommand",
       "lib/atomicfile",
       "lib/wmipc",
@@ -15573,6 +15582,7 @@
   },
   "settings/internal/wmtest": {
     "imports": [
+      "desktop/configfile",
       "desktop/service/lyswm/lyswmtest",
       "lib/waittest",
       "settings/internal/wmconfig"
@@ -22782,6 +22792,7 @@
   },
   "wm/cmd/lys-wm": {
     "imports": [
+      "desktop/configfile",
       "desktop/gcpolicy",
       "desktop/splashframe",
       "lib/appearance",
@@ -22881,6 +22892,7 @@
   },
   "wm/cmd/lys-wm-pace": {
     "imports": [
+      "desktop/configfile",
       "lib/atomicfile",
       "lib/wmipc",
       "lib/wmipc/wmclient",
@@ -23448,6 +23460,7 @@
       "wm/internal/config/default.yaml"
     ],
     "testImports": [
+      "desktop/configfile",
       "lib/testhome",
       "wm/internal/testenv"
     ],

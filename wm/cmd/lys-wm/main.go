@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/configfile"
 	kdrm "github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/inter"
 	gtext "github.com/stubbedev/lys/lib/render"
@@ -258,7 +259,7 @@ func configPath(getenv func(string) string) (string, error) {
 	if !ok {
 		return "", errors.New("neither XDG_CONFIG_HOME nor HOME is an absolute path; pass --config")
 	}
-	return filepath.Join(dir, "config.yaml"), nil
+	return filepath.Join(dir, configfile.Main), nil
 }
 
 type source struct {
@@ -285,7 +286,7 @@ func newSource(files configFiles, getenv func(string) string, notices io.Writer,
 		}
 	}
 	if !s.runtimeExplicit {
-		s.runtime = filepath.Join(filepath.Dir(s.path), config.RuntimeFile)
+		s.runtime = filepath.Join(filepath.Dir(s.path), configfile.Runtime)
 	}
 	return s, nil
 }

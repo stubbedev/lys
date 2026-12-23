@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/configfile"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/frametrace"
 	"github.com/stubbedev/lys/wm/internal/ipc"
@@ -187,7 +188,7 @@ func childEnv(environ []string, run string) []string {
 }
 
 func startCompositor(o options, binary, run string) (*compositor, error) {
-	config := filepath.Join(run, "config.yaml")
+	config := filepath.Join(run, configfile.Main)
 	if err := os.WriteFile(config, []byte(paceConfig), 0o600); err != nil {
 		return nil, fmt.Errorf("write the config: %w", err)
 	}
@@ -370,7 +371,7 @@ func drive(o options, c *compositor, run string, out io.Writer) (m measured, err
 			err = f.err
 		}
 	}()
-	s := &session{client: testclient.Connect(t, filepath.Join(run, c.display)), wm: wmclient.New(c.socket), runtime: filepath.Join(run, "runtime.yaml"), now: loop.Monotonic, swipes: c.swipes, rss: func() int64 { return rssKiB(c.cmd.Process.Pid) }}
+	s := &session{client: testclient.Connect(t, filepath.Join(run, c.display)), wm: wmclient.New(c.socket), runtime: filepath.Join(run, configfile.Runtime), now: loop.Monotonic, swipes: c.swipes, rss: func() int64 { return rssKiB(c.cmd.Process.Pid) }}
 	for i := range scenarios {
 		sc := &scenarios[i]
 		if len(o.only) > 0 && !slices.Contains(o.only, sc.name) {

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/configfile"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
@@ -95,7 +96,7 @@ func Start(t *testing.T, config string) *Session {
 	t.Helper()
 	Need(t)
 	home, runtime := Private(t)
-	s := &Session{t: t, Path: filepath.Join(home, "lys-wm", "config.yaml"), Runtime: runtime}
+	s := &Session{t: t, Path: filepath.Join(home, "lys-wm", configfile.Main), Runtime: runtime}
 	if err := os.MkdirAll(filepath.Dir(s.Path), 0o750); err != nil {
 		t.Fatal(err)
 	}

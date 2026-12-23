@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/configfile"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -35,7 +36,7 @@ func HeadlessWith(t *testing.T, config string) *wmclient.Client {
 	t.Helper()
 	wm := filepath.Join(Binaries(t), "lys-wm")
 	dir := sockdir.Dir(t)
-	path := filepath.Join(dir, "config.yaml")
+	path := filepath.Join(dir, configfile.Main)
 	if err := os.WriteFile(path, []byte(headlessConfig+config), 0o600); err != nil {
 		t.Fatal(err)
 	}

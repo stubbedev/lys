@@ -16,8 +16,6 @@ const (
 	SourceRuntime = "runtime"
 )
 
-const RuntimeFile = "runtime.yaml"
-
 const lineStride = 1 << 24
 
 type Layer struct {

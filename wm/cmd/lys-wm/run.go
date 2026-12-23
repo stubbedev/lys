@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/desktop/configfile"
 	"github.com/stubbedev/lys/desktop/gcpolicy"
 	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -57,7 +58,7 @@ func parseOptions(args []string) (options, error) {
 	var o options
 	flags := flag.NewFlagSet("lys-wm", flag.ContinueOnError)
 	flags.StringVar(&o.files.config, "config", "", "config file (default: $XDG_CONFIG_HOME/lys-wm/config.yaml)")
-	flags.StringVar(&o.files.runtime, "runtime", "", "runtime overrides merged over the config, which must exist when given (default: "+config.RuntimeFile+" beside the config file, when it exists)")
+	flags.StringVar(&o.files.runtime, "runtime", "", "runtime overrides merged over the config, which must exist when given (default: "+configfile.Runtime+" beside the config file, when it exists)")
 	flags.BoolVar(&o.systemd, "systemd", false, "export the session environment to D-Bus activation and the systemd user manager, and run "+systemd.Target+" while lys-wm runs")
 	flags.StringVar(&o.renderer, "renderer", "", "vulkan, lavapipe or soft (default: $LYS_WM_RENDERER, else vulkan for the drm and nested backends, soft for headless; drm takes vulkan or lavapipe (Vulkan on the CPU, into buffers the card allocates, for a card without a Vulkan driver), nested and headless take vulkan or soft)")
 	flags.StringVar(&o.backend, "backend", "", "output and input backend: drm, nested or headless (default: nested when WAYLAND_DISPLAY is set, else drm)")

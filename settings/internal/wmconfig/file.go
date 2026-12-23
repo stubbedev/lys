@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/configfile"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
@@ -144,7 +145,7 @@ func Open(getenv func(string) string, wm LysWM) (*File, error) {
 	if !ok {
 		return nil, errors.New("wmconfig: neither XDG_CONFIG_HOME nor HOME is an absolute path")
 	}
-	return &File{path: filepath.Join(dir, "config.yaml"), runtime: filepath.Join(dir, "runtime.yaml"), wm: wm}, nil
+	return &File{path: filepath.Join(dir, configfile.Main), runtime: filepath.Join(dir, configfile.Runtime), wm: wm}, nil
 }
 
 // Path is the config file's path, the link when it is one.
