@@ -37,7 +37,7 @@ func serveDesktop(t *testing.T) *fakeDesktop {
 	t.Helper()
 	dbustest.Session(t)
 	desktop := &fakeDesktop{}
-	shellbustest.Serve(t, dbustest.SessionConn(t), widgetipc.NewDaemon(desktop, []string{"gpu"}).Export)
+	shellbustest.Serve(t, dbustest.SessionConn(t), widgetipc.NewDaemon(desktop, widgetipc.Configured{Widgets: []string{"gpu"}}).Export)
 	return desktop
 }
 

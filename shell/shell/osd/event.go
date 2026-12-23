@@ -32,15 +32,15 @@ func layoutEvent(name string) osdview.Event { return osdview.Toast(name, LayoutI
 // ToastEvent is a toast's flash: its preset supplies the label and icon
 // that it leaves empty. An unknown preset is dbusx.ErrNotFound.
 func ToastEvent(toast widgetipc.Toast, presets config.OsdConfig) (osdview.Event, error) {
-	var preset config.ToastPreset
+	var preset widgetipc.Preset
 	if toast.Preset != "" {
 		p, ok := presets.Preset(toast.Preset)
 		if !ok {
 			return osdview.Event{}, dbusx.ErrNotFound.Errorf("no toast preset is called %q", toast.Preset)
 		}
-		preset = p
+		preset = Preset(p)
 	}
-	ev := osdview.Toast(cmp.Or(toast.Label, deref(preset.Label)), cmp.Or(toast.Icon, deref(preset.Icon))).WithClass(toast.Class)
+	ev := osdview.Toast(cmp.Or(toast.Label, preset.Label), cmp.Or(toast.Icon, preset.Icon)).WithClass(toast.Class)
 	if toast.Percentage != nil {
 		ev = ev.WithPercent(*toast.Percentage)
 	}
@@ -48,6 +48,11 @@ func ToastEvent(toast widgetipc.Toast, presets config.OsdConfig) (osdview.Event,
 		ev = ev.WithDuration(toast.DurationMS)
 	}
 	return ev, nil
+}
+
+// Preset is a configured toast as Widget1 tells of it.
+func Preset(p config.ToastPreset) widgetipc.Preset {
+	return widgetipc.Preset{ID: p.ID, Label: deref(p.Label), Icon: deref(p.Icon)}
 }
 
 func deref(s *string) string {

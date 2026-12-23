@@ -28,7 +28,7 @@ func (d *desktop) Update(id, text string) error {
 }
 
 func (d *desktop) ShowToast(t widgetipc.Toast) error {
-	if t.Preset != "" && t.Preset != "saved" {
+	if t.Preset != "" && t.Preset != saved.ID {
 		return dbusx.ErrNotFound.Errorf("no toast preset is called %q", t.Preset)
 	}
 	d.toasts.Update(func(all []widgetipc.Toast) []widgetipc.Toast { return append(all, t) })
@@ -49,13 +49,14 @@ func run(on *dial.Connections, args string) clitest.Outcome {
 func TestTheServiceOverWidget1(t *testing.T) {
 	dbustest.Session(t)
 	shell := &desktop{}
-	shellbustest.Serve(t, dbustest.SessionConn(t), widgetipc.NewDaemon(shell, []string{"weather"}).Export)
+	shellbustest.Serve(t, dbustest.SessionConn(t), widgetipc.NewDaemon(shell, widgetipc.Configured{Widgets: []string{"weather"}, Presets: []widgetipc.Preset{saved}}).Export)
 	connections := connect(t)
 	for _, tc := range []struct {
 		args string
 		want clitest.Outcome
 	}{
 		{"list", done("weather\n")},
+		{"list-presets", done("saved\tSaved\tld-check-symbolic\n")},
 		{"update weather 21°", done("")},
 		{"update load 3", failed(1, "update", `the shell: no custom widget is called "load"`)},
 		{"toast --preset saved --percentage 0 --duration 2s", done("")},
@@ -76,7 +77,7 @@ func TestTheServiceOverWidget1(t *testing.T) {
 func TestWithoutTheShell(t *testing.T) {
 	dbustest.Session(t)
 	connections := connect(t)
-	for _, args := range []string{"list", "update weather 21°", "toast x"} {
+	for _, args := range []string{"list", "list-presets", "update weather 21°", "toast x"} {
 		if got := run(connections, args); got.Status != 3 || got.Out != "" || !strings.Contains(got.Err, "the shell is not running") {
 			t.Errorf("%s: %+v, want status 3", args, got)
 		}

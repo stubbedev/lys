@@ -84,10 +84,16 @@ func (c widgetControl) Update(id, output string) error {
 	return nil
 }
 
-func customIDs(cfg *config.Config) []string {
-	ids := make([]string, len(cfg.Custom))
-	for i, def := range cfg.Custom {
-		ids[i] = def.Id
+func widgetsConfigured(cfg *config.Config) widgetipc.Configured {
+	configured := widgetipc.Configured{
+		Widgets: make([]string, len(cfg.Custom)),
+		Presets: make([]widgetipc.Preset, len(cfg.Osd.Presets)),
 	}
-	return ids
+	for i, def := range cfg.Custom {
+		configured.Widgets[i] = def.Id
+	}
+	for i, preset := range cfg.Osd.Presets {
+		configured.Presets[i] = osd.Preset(preset)
+	}
+	return configured
 }

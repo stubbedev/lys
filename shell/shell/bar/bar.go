@@ -1054,14 +1054,14 @@ func (s *shellStart) mount() {
 		osdSrv.Watch(osdCtx, osd.Sources{Audio: baseCtx.Pulse, Brightness: baseCtx.Brightness, Layouts: layouts, Tracks: tracks, LockKeys: lockKeySource(baseCtx.Compositor, baseCtx.WM)})
 	})
 	announced := current.Load()
-	widgetDaemon := widgetipc.NewDaemon(widgetControl{updates: s.customUpd, osd: osdSrv, config: current.Load}, customIDs(announced))
+	widgetDaemon := widgetipc.NewDaemon(widgetControl{updates: s.customUpd, osd: osdSrv, config: current.Load}, widgetsConfigured(announced))
 	var focusDaemon *focusipc.Daemon
 	if baseCtx.Focus != nil {
 		focusDaemon = focusipc.NewDaemon(focusControl{sessions: baseCtx.Focus, config: current.Load}, focusProfileNames(announced))
 	}
 	if svc != nil {
 		s.down.add(svc.Subscribe(announced, func(next *config.Config) {
-			widgetDaemon.SetWidgets(customIDs(next))
+			widgetDaemon.SetConfigured(widgetsConfigured(next))
 			if focusDaemon != nil {
 				focusDaemon.SetProfiles(focusProfileNames(next))
 			}

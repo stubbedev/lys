@@ -2,6 +2,7 @@ package bar
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -69,6 +70,22 @@ func TestWidget1UpdatesOnlyConfiguredWidgets(t *testing.T) {
 	}
 	if got := m.btn.Label().Text(); got != "80" {
 		t.Errorf("the widget shows %q, want 80", got)
+	}
+}
+
+func TestWidget1TellsWhatTheSettingsHave(t *testing.T) {
+	cfg := config.Defaults()
+	if got := widgetsConfigured(cfg); len(got.Widgets)+len(got.Presets) != 0 {
+		t.Errorf("the defaults have %+v", got)
+	}
+	cfg.Custom = []config.CustomModuleDefinition{{Id: "gpu"}, {Id: "load"}}
+	cfg.Osd.Presets = []config.ToastPreset{{ID: "saved", Label: new("Saved"), Icon: new("ld-check-symbolic")}, {ID: "bare"}}
+	want := widgetipc.Configured{
+		Widgets: []string{"gpu", "load"},
+		Presets: []widgetipc.Preset{{ID: "saved", Label: "Saved", Icon: "ld-check-symbolic"}, {ID: "bare"}},
+	}
+	if got := widgetsConfigured(cfg); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
 

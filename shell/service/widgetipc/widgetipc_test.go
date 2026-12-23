@@ -12,6 +12,8 @@ import (
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 )
 
+var saved = Preset{ID: "saved", Label: "Saved", Icon: "ld-check-symbolic"}
+
 // recordedDesktop has the widget gpu and no preset but saved.
 type recordedDesktop struct {
 	toasts  dbustest.Var[[]Toast]
@@ -19,7 +21,7 @@ type recordedDesktop struct {
 }
 
 func (d *recordedDesktop) ShowToast(toast Toast) error {
-	if toast.Preset != "" && toast.Preset != "saved" {
+	if toast.Preset != "" && toast.Preset != saved.ID {
 		return dbusx.ErrNotFound.Errorf("no toast preset is called %q", toast.Preset)
 	}
 	d.toasts.Update(func(toasts []Toast) []Toast { return append(toasts, toast) })
@@ -38,7 +40,7 @@ func serve(t *testing.T) (*recordedDesktop, *Daemon, *Client) {
 	t.Helper()
 	bus := dbustest.Start(t)
 	desktop := &recordedDesktop{}
-	daemon := NewDaemon(desktop, []string{"gpu"})
+	daemon := NewDaemon(desktop, Configured{Widgets: []string{"gpu"}, Presets: []Preset{saved}})
 	shellbustest.Serve(t, bus.Conn(t), daemon.Export)
 	return desktop, daemon, NewClient(bus.Conn(t))
 }
@@ -73,7 +75,7 @@ func TestAToastArrivesAsItWasSent(t *testing.T) {
 }
 
 func TestAnUpdateReachesOnlyAKnownWidget(t *testing.T) {
-	desktop, daemon, client := serve(t)
+	desktop, _, client := serve(t)
 	if err := client.Update(t.Context(), "gpu", "72"); err != nil {
 		t.Error(err)
 	}
@@ -83,10 +85,17 @@ func TestAnUpdateReachesOnlyAKnownWidget(t *testing.T) {
 	if got := desktop.updates.Load(); !slices.Equal(got, []string{"72"}) {
 		t.Errorf("the updates are %q", got)
 	}
-	for _, want := range [][]string{{"gpu"}, {"cpu", "gpu"}} {
-		daemon.SetWidgets(want)
-		if got, err := client.Widgets(t.Context()); err != nil || !slices.Equal(got, want) {
-			t.Errorf("the widgets are %q, %v, want %q", got, err, want)
+}
+
+func TestWhatIsConfiguredIsReadAsItIsNow(t *testing.T) {
+	_, daemon, client := serve(t)
+	for _, next := range []Configured{{Widgets: []string{"gpu"}, Presets: []Preset{saved}}, {Widgets: []string{"cpu", "gpu"}, Presets: []Preset{{ID: "bare"}, saved}}, {}} {
+		daemon.SetConfigured(next)
+		if got, err := client.Widgets(t.Context()); err != nil || !slices.Equal(got, next.Widgets) {
+			t.Errorf("the widgets are %q, %v, want %q", got, err, next.Widgets)
+		}
+		if got, err := client.Presets(t.Context()); err != nil || !slices.Equal(got, next.Presets) {
+			t.Errorf("the presets are %+v, %v, want %+v", got, err, next.Presets)
 		}
 	}
 }
@@ -94,8 +103,10 @@ func TestAnUpdateReachesOnlyAKnownWidget(t *testing.T) {
 func TestWithoutAShellNothingIsShown(t *testing.T) {
 	client := NewClient(dbustest.Start(t).Conn(t))
 	_, err := client.Widgets(t.Context())
+	_, presetsErr := client.Presets(t.Context())
 	for what, err := range map[string]error{
 		"toast": client.ShowToast(t.Context(), Toast{Label: "x"}), "update": client.Update(t.Context(), "gpu", "1"), "widgets": err,
+		"presets": presetsErr,
 	} {
 		if !errors.Is(err, dbusx.ErrNotRunning) {
 			t.Errorf("%s: %v, want %v", what, err, dbusx.ErrNotRunning)

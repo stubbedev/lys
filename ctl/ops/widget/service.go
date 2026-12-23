@@ -13,6 +13,7 @@ import (
 type widgets interface {
 	// Widgets is the IDs of the custom widgets.
 	Widgets(context.Context) ([]string, error)
+	Presets(context.Context) ([]widgetipc.Preset, error)
 	Update(ctx context.Context, id, text string) error
 	ShowToast(context.Context, widgetipc.Toast) error
 }

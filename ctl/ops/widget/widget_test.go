@@ -24,12 +24,17 @@ type updated struct{ id, text string }
 // fakeWidgets keeps what it is told to show.
 type fakeWidgets struct {
 	ids     []string
+	presets []widgetipc.Preset
 	failure error
 	updates []updated
 	toasts  []widgetipc.Toast
 }
 
 func (f *fakeWidgets) Widgets(context.Context) ([]string, error) { return f.ids, f.failure }
+
+func (f *fakeWidgets) Presets(context.Context) ([]widgetipc.Preset, error) {
+	return f.presets, f.failure
+}
 
 func (f *fakeWidgets) Update(_ context.Context, id, text string) error {
 	if f.failure == nil {
@@ -64,6 +69,25 @@ func TestList(t *testing.T) {
 		t.Errorf("as JSON: got %+v", got)
 	}
 	if got, want := (&fakeWidgets{}).on(clitest.Console{}, "list"), (clitest.Outcome{Err: "The settings have no custom widget.\n"}); got != want {
+		t.Errorf("without one: got %+v, want %+v", got, want)
+	}
+}
+
+// saved is a preset with all it can have, and bare one with nothing.
+var (
+	saved = widgetipc.Preset{ID: "saved", Label: "Saved", Icon: "ld-check-symbolic"}
+	bare  = widgetipc.Preset{ID: "bare"}
+)
+
+func TestListPresets(t *testing.T) {
+	two := &fakeWidgets{presets: []widgetipc.Preset{saved, bare}}
+	if got := two.on(clitest.Console{}, "list-presets"); got != done("saved\tSaved\tld-check-symbolic\nbare\t\t\n") {
+		t.Errorf("got %+v", got)
+	}
+	if got := two.on(clitest.Console{}, "list-presets", "--json"); got != done(`[{"id":"saved","label":"Saved","icon":"ld-check-symbolic"},{"id":"bare"}]`+"\n") {
+		t.Errorf("as JSON: got %+v", got)
+	}
+	if got, want := (&fakeWidgets{}).on(clitest.Console{}, "list-presets"), (clitest.Outcome{Err: "The settings have no toast preset.\n"}); got != want {
 		t.Errorf("without one: got %+v, want %+v", got, want)
 	}
 }
@@ -130,6 +154,7 @@ func TestAMalformedCommandShowsNothing(t *testing.T) {
 		{args: "update weather", why: "TEXT"},
 		{args: "update weather -", input: "\xff", why: "TEXT: it is not UTF-8 text"},
 		{args: "list weather", why: ""},
+		{args: "list-presets saved", why: ""},
 	} {
 		fake := &fakeWidgets{}
 		got := fake.on(clitest.Console{Input: tc.input}, strings.Fields(tc.args)...)
@@ -143,7 +168,7 @@ func TestAMalformedCommandShowsNothing(t *testing.T) {
 }
 
 func TestEveryCommandReportsAFailure(t *testing.T) {
-	tried := map[string][]string{"list": {"list"}, "update": {"update", "weather", "x"}, "toast": {"toast", "x"}}
+	tried := map[string][]string{"list": {"list"}, "list-presets": {"list-presets"}, "update": {"update", "weather", "x"}, "toast": {"toast", "x"}}
 	for _, operation := range noun(clitest.Service[widgets](&fakeWidgets{})).Operations() {
 		args, ok := tried[operation.Verb]
 		if !ok {
@@ -157,10 +182,15 @@ func TestEveryCommandReportsAFailure(t *testing.T) {
 	}
 }
 
-func TestAWidgetIsCompleted(t *testing.T) {
-	fake := &fakeWidgets{ids: []string{"weather", "load"}}
-	got := clitest.Run(noun(clitest.Service[widgets](fake)), "__complete", "widget", "update", "")
-	if want := "weather\nload\n:4\n"; got.Out != want {
-		t.Errorf("got %q, want %q", got.Out, want)
+func TestCompletions(t *testing.T) {
+	fake := &fakeWidgets{ids: []string{"weather", "load"}, presets: []widgetipc.Preset{saved, bare}}
+	for args, want := range map[string]string{
+		"update":         "weather\nload\n:4\n",
+		"toast --preset": "saved\tSaved\nbare\n:4\n",
+	} {
+		words := append([]string{"__complete", "widget"}, strings.Fields(args)...)
+		if got := clitest.Run(noun(clitest.Service[widgets](fake)), append(words, "")...); got.Out != want {
+			t.Errorf("%s: got %q, want %q", args, got.Out, want)
+		}
 	}
 }

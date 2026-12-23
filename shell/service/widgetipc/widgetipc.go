@@ -11,19 +11,34 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// Interface is the widgets' interface, and Widgets its property: the ids
-// of the custom widgets.
+// Interface is the widgets' interface, with its properties: Widgets, the
+// ids of the custom widgets, and Presets, the toasts to start from.
 const (
 	Interface = "dev.stubbe.lys.Widget1"
 	Widgets   = dbusx.Plain[[]string]("Widgets")
+	Presets   = dbusx.Plain[[]Preset]("Presets")
 )
 
 // Address is where the shell serves Interface.
 var Address = dbusx.Address{Name: shellbus.Name, Path: shellbus.WidgetPath, Interface: Interface}
 
+// Preset is a configured toast; Label and Icon are "" when it has none.
+type Preset struct {
+	ID    string `json:"id"`
+	Label string `json:"label,omitempty"`
+	Icon  string `json:"icon,omitempty"`
+}
+
+// Configured is what the settings give to update and to show.
+type Configured struct {
+	// Widgets is the ids of the custom widgets.
+	Widgets []string
+	Presets []Preset
+}
+
 // Toast is a message shown for a moment. An empty text takes the preset's.
 type Toast struct {
-	// Preset is the id of the configured toast to start from, "" for none.
+	// Preset is the id of the Preset to start from, "" for none.
 	Preset string
 	Label  string
 	Icon   string
@@ -77,20 +92,28 @@ type Desktop interface {
 type Daemon struct {
 	desktop Desktop
 	widgets *dbusx.Published[[]string, []string]
+	presets *dbusx.Published[[]Preset, []Preset]
 }
 
-// NewDaemon serves desktop, whose custom widgets are ids.
-func NewDaemon(desktop Desktop, ids []string) *Daemon {
-	return &Daemon{desktop: desktop, widgets: dbusx.NewPublished(Widgets, ids)}
+// NewDaemon serves desktop, which has what configured says.
+func NewDaemon(desktop Desktop, configured Configured) *Daemon {
+	return &Daemon{
+		desktop: desktop,
+		widgets: dbusx.NewPublished(Widgets, configured.Widgets),
+		presets: dbusx.NewPublished(Presets, configured.Presets),
+	}
 }
 
-// SetWidgets replaces the ids of the custom widgets.
-func (d *Daemon) SetWidgets(ids []string) { d.widgets.Set(ids) }
+// SetConfigured replaces what the desktop has.
+func (d *Daemon) SetConfigured(configured Configured) {
+	d.widgets.Set(configured.Widgets)
+	d.presets.Set(configured.Presets)
+}
 
 // Export serves the interface on conn until the returned func runs.
 func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
 	return dbusx.Export(conn, Address.Path, dbusx.Interface{
-		Name: Address.Interface, Methods: d, Published: []dbusx.PublishedProperty{d.widgets},
+		Name: Address.Interface, Methods: d, Published: []dbusx.PublishedProperty{d.widgets, d.presets},
 	})
 }
 
@@ -119,6 +142,11 @@ func NewClient(conn *dbus.Conn) *Client {
 // Widgets is the ids of the custom widgets.
 func (c *Client) Widgets(ctx context.Context) ([]string, error) {
 	return dbusx.Read(ctx, c.remote, Widgets)
+}
+
+// Presets is the configured toasts.
+func (c *Client) Presets(ctx context.Context) ([]Preset, error) {
+	return dbusx.Read(ctx, c.remote, Presets)
 }
 
 // ShowToast shows a toast; an unknown preset is dbusx.ErrNotFound.

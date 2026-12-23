@@ -23,7 +23,7 @@ func noun(on op.Service[widgets]) op.Noun {
 		Area:    op.Shell,
 		Summary: "The custom widgets of the bar, and toasts",
 		Declare: func() []op.Operation {
-			return []op.Operation{list(on), update(on), toast(on)}
+			return []op.Operation{list(on), update(on), listPresets(on), toast(on)}
 		},
 	}
 }
@@ -63,6 +63,25 @@ func update(on op.Service[widgets]) op.Operation {
 			return op.None{}, w.Update(ctx, p.Widget, p.Text)
 		},
 		View: op.Done,
+	})
+}
+
+var presetFields = op.Fields[widgetipc.Preset]{
+	{Label: "ID", Value: func(p widgetipc.Preset) op.Value { return op.Text(p.ID) }},
+	{Label: "Label", Value: func(p widgetipc.Preset) op.Value { return op.Text(p.Label) }},
+	{Label: "Icon", Value: func(p widgetipc.Preset) op.Value { return op.Text(p.Icon).In(op.Muted) }},
+}
+
+func presets(ctx context.Context, w widgets) ([]widgetipc.Preset, error) { return w.Presets(ctx) }
+
+func listPresets(on op.Service[widgets]) op.Operation {
+	return op.New(on, op.Spec[widgets, op.None, []widgetipc.Preset]{
+		Verb: "list-presets", Effect: op.Read,
+		Summary: "List the toasts of the settings that toast can start from",
+		Run: func(ctx context.Context, w widgets, _ op.None) ([]widgetipc.Preset, error) {
+			return presets(ctx, w)
+		},
+		View: presetFields.Table("The settings have no toast preset.", nil),
 	})
 }
 
@@ -115,7 +134,8 @@ func toast(on op.Service[widgets]) op.Operation {
 		Params: func(p *toastParams) []op.Param {
 			return []op.Param{
 				op.OptionalArg("label", &p.Label, "What it says; needed without --preset"),
-				op.Flag("preset", &p.Preset, "The ID of the preset to start from").Short('p'),
+				op.Flag("preset", &p.Preset, "The ID of the preset to start from, as list-presets shows it").Short('p').Completing(named.Completing(on, presets,
+					func(p widgetipc.Preset) op.Candidate { return op.Candidate{Value: p.ID, Help: p.Label} })),
 				op.Flag("icon", &p.Icon, "The name of an icon").Short('i'),
 				op.Flag("class", &p.Class, "A class for a custom style to select it by").Short('c'),
 				op.Flag("percentage", &p.Percentage, "The level of a bar, from 0 to 100"),
