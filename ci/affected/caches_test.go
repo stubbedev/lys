@@ -156,15 +156,15 @@ func TestTheRepositorysSplitRaceSuitesRestOnTheirLastPart(t *testing.T) {
 		t.Fatal(err)
 	}
 	bases := cfg.cacheBases()
-	for _, job := range [][]Target{{target("settings/1:race")}, {target("settings/2:race")}, {target("settings/3:race")}} {
-		if got := bases[goJobID(job, X86_64)]; got != "go-settings-4-race-settings-5-race-x86-64" {
-			t.Errorf("%s rests on %q, want settings/4 and settings/5's job", goJobID(job, X86_64), got)
+	for _, job := range [][]Target{{target("settings/1:race")}, {target("settings/2:race")}, {target("settings/3:race")}, {target("settings/4:race")}} {
+		if got := bases[goJobID(job, X86_64)]; got != "go-settings-5-race-x86-64" {
+			t.Errorf("%s rests on %q, want settings/5's job", goJobID(job, X86_64), got)
 		}
 	}
 	if got := bases["go-shell-2-race-x86-64"]; got != "go-shell-1-race-shell-3-race-x86-64" {
 		t.Errorf("shell/2's race job rests on %q, want shell/1 and shell/3's job", got)
 	}
-	for _, owner := range []string{"go-settings-4-race-settings-5-race-x86-64", "go-shell-1-race-shell-3-race-x86-64"} {
+	for _, owner := range []string{"go-settings-5-race-x86-64", "go-shell-1-race-shell-3-race-x86-64"} {
 		if got, ok := bases[owner]; ok {
 			t.Errorf("%s owns its group but rests on %s", owner, got)
 		}
@@ -295,7 +295,7 @@ func TestTheRepositorysJobsRestOnTheirRunnersRoots(t *testing.T) {
 	roots := cfg.cacheRoots(imports)
 	for id, want := range map[string]string{
 		"go-settings-1-race-x86-64":                                         "go-desktop-race-x86-64",
-		"go-settings-4-race-settings-5-race-x86-64":                         "go-desktop-race-x86-64",
+		"go-settings-5-race-x86-64":                                         "go-desktop-race-x86-64",
 		"go-shell-1-race-shell-3-race-x86-64":                               "go-desktop-race-x86-64",
 		"go-desktop-race-x86-64":                                            "go-lib-2-race-x86-64",
 		"go-viewer-login-race-power-mail-x86-64":                            "go-desktop-gates-x86-64",
