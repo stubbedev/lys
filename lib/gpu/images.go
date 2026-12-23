@@ -107,7 +107,7 @@ func (f *frame) imageTexture(t texels, id render.ImageID, version, dirtySince ui
 				area = dirty
 			}
 			tex.version = version
-			f.stageImage(tex.s, t, area)
+			f.stageImage(key, tex.s, t, area)
 		}
 		tex.used = ims.frames
 		return tex.s, true
@@ -135,12 +135,14 @@ func (f *frame) imageTexture(t texels, id render.ImageID, version, dirtySince ui
 		ims.byImage = map[imageKey]*imageTexture{}
 	}
 	ims.byImage[key] = &imageTexture{s: s, version: version, used: ims.frames}
-	f.stageImage(s, t, b)
+	f.stageImage(key, s, t, b)
 	return s, true
 }
 
-// stageImage uploads the pixels of area, within t's rect, into its texture s.
-func (f *frame) stageImage(s *surface, t texels, area image.Rectangle) {
+// stageImage uploads the pixels of area, within t's rect, into s, the
+// texture of key.
+func (f *frame) stageImage(key imageKey, s *surface, t texels, area image.Rectangle) {
+	f.stagedImages = append(f.stagedImages, key)
 	f.stats.textureUploads++
 	n := area.Dx() * area.Dy() * 4
 	f.stats.imageBytes += n
@@ -222,6 +224,20 @@ func (d *Device) sweepImages() {
 	ims := &d.images
 	d.dropImages(func(_ imageKey, t *imageTexture) bool { return t.used <= ims.swept })
 	ims.swept = ims.frames
+}
+
+// dropUnsubmitted drops, after a frame that failed, what it staged and did
+// not submit, its pixels never written: the image textures its last segment
+// uploads to, and the atlases, which the next frame fills again.
+func (f *frame) dropUnsubmitted() {
+	f.d.dropImages(func(key imageKey, _ *imageTexture) bool { return slices.Contains(f.stagedImages, key) })
+	f.forgetStaged()
+	f.d.dropAtlases()
+}
+
+func (f *frame) forgetStaged() {
+	clear(f.stagedImages)
+	f.stagedImages = f.stagedImages[:0]
 }
 
 // dropImages frees the textures drop picks.

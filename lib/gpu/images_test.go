@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/third_party/vk"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -288,6 +289,19 @@ func TestAnImageUploadIsACopyOfWhatChanged(t *testing.T) {
 	}
 }
 
+func renderUntilComplete(t *testing.T, d *Device, tg *Target, rec *render.Canvas) {
+	t.Helper()
+	waittest.UntilSlow(t, func() bool {
+		if err := d.Finish(); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.Render(rec.Recording(), tg); err != nil {
+			t.Fatal(err)
+		}
+		return !d.FrameIncomplete()
+	}, "the still to arrive")
+}
+
 func TestALargeStillUploadsOffTheFrameAndDrawsWhenItIsThere(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 16, 16)
@@ -310,17 +324,82 @@ func TestALargeStillUploadsOffTheFrameAndDrawsWhenItIsThere(t *testing.T) {
 	if d.frame.stats.imageBytes != 0 {
 		t.Errorf("the frame staged %d bytes of the still", d.frame.stats.imageBytes)
 	}
-	waittest.UntilSlow(t, func() bool {
-		if err := d.Finish(); err != nil {
-			t.Fatal(err)
-		}
-		if err := d.Render(rec.Recording(), tg); err != nil {
-			t.Fatal(err)
-		}
-		return !d.FrameIncomplete()
-	}, "the still to arrive")
+	renderUntilComplete(t, d, tg, rec)
 	if px, n := renderImage(t, d, tg, rec); px != red || n != 0 {
 		t.Errorf("drew %v with %d uploads, want %v from the worker's", px, n, red)
+	}
+}
+
+func failFrame(t *testing.T, d *Device, tg *Target, rec *render.Canvas) {
+	t.Helper()
+	d.fault = vk.ErrorOutOfDeviceMemory
+	if err := d.Render(rec.Recording(), tg); err == nil {
+		t.Fatal("a frame vkQueueSubmit refuses succeeded")
+	}
+}
+
+func TestAnImageStagedInAFailedFrameIsUploadedByTheNext(t *testing.T) {
+	d := openDevice(t)
+	tg := newTarget(t, d, 16, 16)
+	rec := render.NewRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
+	id := render.NewImageID()
+	versioned := func(version uint64, c color.RGBA) render.VersionedImage {
+		img := render.VersionedImage{RGBA: rasterIn(make([]byte, 8*8*4), c), ID: id, Version: version}
+		if version > 1 {
+			img.DirtySince, img.Dirty = version-1, img.Rect
+		}
+		return img
+	}
+	for _, tc := range []struct {
+		name string
+		img  image.Image
+		want color.RGBA
+	}{
+		{"a new still, on an atlas page", render.NewStillImage(rasterIn(make([]byte, 8*8*4), red)), red},
+		{"a new versioned image", versioned(1, red), red},
+		{"a version that moved", versioned(2, blue), blue},
+	} {
+		drawImage(rec, tc.img)
+		failFrame(t, d, tg, rec)
+		if px, n := renderImage(t, d, tg, rec); px != tc.want || n != 1 {
+			t.Errorf("%s: the frame after a failed one drew %v with %d uploads, want %v with 1", tc.name, px, n, tc.want)
+		}
+	}
+}
+
+func TestAFailedFrameKeepsTheImagesItDidNotStage(t *testing.T) {
+	d := openDevice(t)
+	tg := newTarget(t, d, 16, 16)
+	rec := render.NewRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
+	img := render.VersionedImage{RGBA: rasterIn(make([]byte, 8*8*4), red), ID: render.NewImageID(), Version: 1}
+	drawImage(rec, img)
+	renderImage(t, d, tg, rec)
+	failFrame(t, d, tg, rec)
+	if px, n := renderImage(t, d, tg, rec); px != red || n != 0 {
+		t.Errorf("drew %v with %d uploads, want %v from the texture the failed frame only read", px, n, red)
+	}
+}
+
+func TestALargeStillWhoseUploadFailedToSubmitIsUploadedAgain(t *testing.T) {
+	d := openDevice(t)
+	tg := newTarget(t, d, 16, 16)
+	rec := render.NewRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
+	big := image.NewRGBA(image.Rect(0, 0, 1600, 1400))
+	for i := 0; i < len(big.Pix); i += 4 {
+		big.Pix[i], big.Pix[i+3] = 255, 255
+	}
+	drawImage(rec, render.NewStillImage(big))
+	if err := d.Render(rec.Recording(), tg); err != nil {
+		t.Fatal(err)
+	}
+	d.images.stills.wait()
+	failFrame(t, d, tg, rec)
+	if n := len(d.images.byImage); n != 0 {
+		t.Fatalf("%d textures kept whose upload never ran", n)
+	}
+	renderUntilComplete(t, d, tg, rec)
+	if px, _ := renderImage(t, d, tg, rec); px != red {
+		t.Errorf("drew %v, want %v", px, red)
 	}
 }
 

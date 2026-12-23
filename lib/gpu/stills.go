@@ -102,8 +102,12 @@ func (d *Device) adoptStills() error {
 	if err != nil {
 		return err
 	}
-	if len(done) > 0 {
-		return d.flushBatch()
+	if len(done) == 0 {
+		return nil
+	}
+	if err := d.flushBatch(); err != nil {
+		d.dropImages(func(_ imageKey, t *imageTexture) bool { return t.readyAfter > d.submitted })
+		return err
 	}
 	return nil
 }

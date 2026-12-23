@@ -82,6 +82,8 @@ type frame struct {
 	words   []uint32
 	steps   []step
 	uploads []upload
+	// stagedImages are the image textures the segment uploads to.
+	stagedImages []imageKey
 	// moves are the copies of what outgrown atlas pages held onto the
 	// pages in their place, ahead of the segment's uploads there.
 	moves       []step
@@ -189,14 +191,14 @@ func (d *Device) render(l *render.List, t *Target, fence fencing, carry []Carry)
 	defer d.endFraming()
 	l.Play(f)
 	if f.err != nil {
-		d.dropAtlases()
+		f.dropUnsubmitted()
 		return f.err
 	}
 	f.stats.prims += len(f.prims)
 	f.drawHeldMasks()
 	err := f.flushFinal()
 	if err != nil {
-		d.dropAtlases()
+		f.dropUnsubmitted()
 	}
 	f.stats.memoryAllocations = int(d.memoryAllocations.Load() - allocated)
 	if debug.Enabled {
@@ -694,6 +696,7 @@ func (f *frame) submit(record func(cb vk.CommandBuffer), sub submission) error {
 	}
 	d.inflight[len(d.inflight)-1].buffers = fb
 	d.current = nil
+	f.forgetStaged()
 	return nil
 }
 
