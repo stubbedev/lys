@@ -23,7 +23,7 @@ func RequireTakenNameRefused(t testing.TB, bus *dbustest.Bus, name string, path 
 		t.Fatalf("serving under the taken %s = %v, want dbusx.ErrNameTaken", name, err)
 	}
 	var xml string
-	err := bus.Conn(t).Object(conn.Names()[0], path).Call(dbusx.IntrospectableInterface+".Introspect", 0).Store(&xml)
+	err := bus.Conn(t).Object(conn.Names()[0], path).Call(dbusx.MethodIntrospect, 0).Store(&xml)
 	if err == nil && strings.Contains(xml, `"`+iface+`"`) {
 		t.Fatalf("the refused service left %s exported at %s:\n%s", iface, path, xml)
 	}

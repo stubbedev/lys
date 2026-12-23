@@ -36,7 +36,7 @@ var PropertiesChanged = Received[ChangedProperties]{signal: Signal[ChangedProper
 // ObjectManagerInterface is where an object manager announces the
 // objects below it gaining and losing interfaces (InterfacesAdded,
 // InterfacesRemoved).
-const ObjectManagerInterface = "org.freedesktop.DBus.ObjectManager"
+const ObjectManagerInterface = BusName + ".ObjectManager"
 
 // AddedInterfaces is what InterfacesAdded carries: the object that
 // gained interfaces, and each of them with its properties. A route
@@ -85,7 +85,7 @@ type Sender struct {
 
 // FromBus is the message bus itself, which alone sends as
 // org.freedesktop.DBus.
-func FromBus() Sender { return Sender{name: bus} }
+func FromBus() Sender { return Sender{name: BusName} }
 
 // FromOwner is whichever connection owns the well-known name as each
 // signal arrives. The watch follows the name from one owner to the
@@ -101,7 +101,7 @@ func (s Sender) current(ctx context.Context, conn *dbus.Conn) (unique string, as
 	if !s.owned {
 		return s.name, dbus.NoSequence, nil
 	}
-	unique, asOf, err = nameOwner(ctx, conn, s.name)
+	unique, asOf, err = NameOwnerAsOf(ctx, conn, s.name)
 	if derr, ok := errors.AsType[dbus.Error](err); ok && derr.Name == NameHasNoOwner {
 		return "", asOf, nil
 	}
@@ -255,7 +255,7 @@ func (r Route) WithArg0Namespace(namespace string) Route {
 
 func (r *Route) sentBy(sender string) string {
 	if r.fromBus {
-		return bus
+		return BusName
 	}
 	return sender
 }

@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/udisks"
@@ -29,7 +30,7 @@ func TestAVolumeMountsWhileItIsAnnounced(t *testing.T) {
 					var at string
 					err := client.Object(udisks.BusName, path).Call(udisks.FilesystemIface+".Mount", 0, map[string]dbus.Variant{}).Store(&at)
 					var unknown dbus.Error
-					if errors.As(err, &unknown) && (unknown.Name == "org.freedesktop.DBus.Error.UnknownObject" || unknown.Name == "org.freedesktop.DBus.Error.UnknownInterface" || unknown.Name == "org.freedesktop.DBus.Error.UnknownMethod") {
+					if errors.As(err, &unknown) && (unknown.Name == dbusx.NameUnknownObject || unknown.Name == dbusx.NameUnknownInterface || unknown.Name == dbusx.NameUnknownMethod) {
 						continue
 					}
 					if err != nil {

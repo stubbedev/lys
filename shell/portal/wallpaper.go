@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/wallpaperipc"
 )
@@ -68,47 +69,47 @@ func (w wallpaperPortal) SetWallpaperURI(handle dbus.ObjectPath, appID, parent, 
 	path, ok := fileuri.Path(uri)
 	if !ok {
 		warnf("wallpaper: only file:// URIs are supported: %s", uri)
-		return ResponseOther, nil
+		return portalrequest.ResponseOther, nil
 	}
 	target, err := parseSetOn(options)
 	if err != nil {
 		warnf("wallpaper: %s: %v", appID, err)
-		return ResponseOther, nil
+		return portalrequest.ResponseOther, nil
 	}
 	dialogs := portaldialogs.NewClient(w.conn)
 	c, ok := w.beginOr(handle, appID, parent, dialogs.Dismiss)
 	if !ok {
-		return ResponseOther, nil
+		return portalrequest.ResponseOther, nil
 	}
 	defer c.end()
 	if preview, _ := optBool(options, "show-preview"); preview {
 		set, err := dialogs.ConfirmWallpaper(c.onShell(), c.caller, uri)
-		if code := c.response("wallpaper preview", set, err); code != ResponseSuccess {
+		if code := c.response("wallpaper preview", set, err); code != portalrequest.ResponseSuccess {
 			return code, nil
 		}
 	}
 	if w.dir == "" {
 		warnf("wallpaper: no data directory to keep the picture in (XDG_DATA_HOME and HOME unset)")
-		return ResponseOther, nil
+		return portalrequest.ResponseOther, nil
 	}
 	kept, err := keepPicture(w.dir, path)
 	if err != nil {
 		warnf("wallpaper: %v", err)
-		return ResponseOther, nil
+		return portalrequest.ResponseOther, nil
 	}
 	if target.desktop {
 		if err := wallpaperipc.NewClient(w.conn).Set(c.onShell(), "", kept); err != nil {
 			warnf("wallpaper: set the wallpaper: %v", err)
-			return ResponseOther, nil
+			return portalrequest.ResponseOther, nil
 		}
 	}
 	if target.lockScreen {
 		if err := w.setLockScreen(kept); err != nil {
 			warnf("wallpaper: %v", err)
-			return ResponseOther, nil
+			return portalrequest.ResponseOther, nil
 		}
 	}
-	return ResponseSuccess, nil
+	return portalrequest.ResponseSuccess, nil
 }
 
 // setLockScreen makes the picture the lock screen's background and

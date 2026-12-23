@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }
@@ -20,13 +21,14 @@ func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSessio
 
 const method = "org.freedesktop.portal.Test.Ask"
 
-const elsewhere = dbus.ObjectPath("/org/freedesktop/portal/desktop/request/elsewhere")
+const elsewhere = dbus.ObjectPath(Handles + "elsewhere")
 
 // fakePortal serves Ask on the portal's name: it answers with code and
 // results on the handle the spec gives, or, when client is set, on
 // another once client watches it, as a portal from before the spec
 // named the handle; it leaves the bus instead when leave is set, and
-// stays silent when silent is. Its connection closes only once every
+// stays silent when silent is. With hold it names the handle only once
+// that ends. Its connection closes only once every
 // answer it started has finished.
 type fakePortal struct {
 	t             *testing.T
@@ -34,8 +36,17 @@ type fakePortal struct {
 	client        *dbus.Conn
 	code          uint32
 	leave, silent bool
+	hold          <-chan struct{}
 	asked         chan []any
 	answering     sync.WaitGroup
+}
+
+// heldRequest is a Request whose dialog stays up until it is closed.
+type heldRequest struct{ closed chan struct{} }
+
+func (r heldRequest) Close() *dbus.Error {
+	close(r.closed)
+	return nil
 }
 
 func startPortal(t *testing.T, p *fakePortal) *fakePortal {
@@ -81,7 +92,7 @@ func (p *fakePortal) watched(handle dbus.ObjectPath) bool {
 
 func (p *fakePortal) Ask(sender dbus.Sender, what string, opts map[string]dbus.Variant) (dbus.ObjectPath, *dbus.Error) {
 	token, _ := opts["handle_token"].Value().(string)
-	handle := dbus.ObjectPath(handlePrefix + strings.NewReplacer(":", "", ".", "_").Replace(string(sender)) + "/" + token)
+	handle := HandleOf(string(sender), token)
 	if p.client != nil {
 		handle = elsewhere
 	}
@@ -101,6 +112,9 @@ func (p *fakePortal) Ask(sender dbus.Sender, what string, opts map[string]dbus.V
 		}
 	})
 	p.asked <- []any{what, token}
+	if p.hold != nil {
+		<-p.hold
+	}
 	return handle, nil
 }
 
@@ -186,4 +200,65 @@ func TestTheWaitEndsWithItsContextAndWithTheConnection(t *testing.T) {
 	if _, _, err := callOn(t.Context(), conn); !errors.Is(err, ErrClosed) {
 		t.Errorf("Call over a connection that closes = %v, want ErrClosed", err)
 	}
+}
+
+func TestACallThatIsGivenUpClosesItsRequest(t *testing.T) {
+	dbustest.Session(t)
+	p := startPortal(t, &fakePortal{silent: true})
+	conn := dbustest.SessionConn(t)
+	p.client = conn
+	held := heldRequest{closed: make(chan struct{})}
+	if err := p.conn.Export(held, elsewhere, Interface); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() {
+		<-p.asked
+		p.answering.Wait()
+		cancel()
+	}()
+	if _, _, err := callOn(ctx, conn); !errors.Is(err, context.Canceled) {
+		t.Errorf("a call given up while it waits for the response = %v, want its context's end", err)
+	}
+	waittest.For(t, held.closed, "the portal to be told to close the request")
+}
+
+// The portal may show its dialog before its answer names the request.
+func TestACallThatIsGivenUpBeforeItsRequestIsNamedClosesIt(t *testing.T) {
+	dbustest.Session(t)
+	held := heldRequest{closed: make(chan struct{})}
+	p := startPortal(t, &fakePortal{silent: true, hold: held.closed})
+	conn := dbustest.SessionConn(t)
+	if err := p.conn.Export(held, HandlePath(conn, "lys_test"), Interface); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() {
+		<-p.asked
+		cancel()
+	}()
+	if _, _, err := callOn(ctx, conn); !errors.Is(err, context.Canceled) {
+		t.Errorf("a call given up before the portal named its request = %v, want its context's end", err)
+	}
+	waittest.For(t, held.closed, "the portal to be told to close the request")
+}
+
+func TestAnAnsweredCallLeavesItsRequestToTheCaller(t *testing.T) {
+	dbustest.Session(t)
+	p := startPortal(t, &fakePortal{})
+	conn := dbustest.SessionConn(t)
+	held := heldRequest{closed: make(chan struct{})}
+	if err := p.conn.Export(held, HandlePath(conn, "lys_test"), Interface); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := callOn(t.Context(), conn); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbustest.RoundTrip(conn); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Object(Name, HandlePath(conn, "lys_test")).CallWithContext(t.Context(), Interface+".Close", 0).Err; err != nil {
+		t.Errorf("close the handle an answered call returned: %v", err)
+	}
+	waittest.For(t, held.closed, "the caller's own close")
 }

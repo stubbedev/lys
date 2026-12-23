@@ -25,6 +25,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/secrets/control"
 	"github.com/stubbedev/lys/secrets/internal/dialogtest"
 	"github.com/stubbedev/lys/secrets/secretbus"
@@ -188,7 +189,7 @@ func TestAnotherSecretServiceLeavesTheVault(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = conn.Close() }()
-	if reply, err := conn.RequestName("org.freedesktop.secrets", dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+	if reply, err := conn.RequestName(secretbus.BusName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
 		t.Fatalf("take the Secret Service name: %v, %v", reply, err)
 	}
 	d := start(t, "")
@@ -219,7 +220,7 @@ func TestTheVaultCollectionIsOptIn(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = conn.Close() }()
-			v, err := conn.Object("org.freedesktop.secrets", "/org/freedesktop/secrets").GetProperty("org.freedesktop.Secret.Service.Collections")
+			v, err := conn.Object(secretbus.BusName, secretbus.ServicePath).GetProperty(secretbus.ServiceInterface + ".Collections")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -266,7 +267,7 @@ func loginLocked(t *testing.T) bool {
 		t.Fatal(err)
 	}
 	defer func() { _ = conn.Close() }()
-	v, err := conn.Object(secretbus.BusName, "/org/freedesktop/secrets/collection/login").GetProperty("org.freedesktop.Secret.Collection.Locked")
+	v, err := conn.Object(secretbus.BusName, client.LoginCollection).GetProperty(secretbus.CollectionInterface + ".Locked")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -425,7 +426,7 @@ func TestAChangedLoginPasswordIsTakenOverThroughOneDialog(t *testing.T) {
 	if got, err := secretTool(t, "", "lookup", "app", "a"); err != nil || got != "v1" {
 		t.Errorf("lookup after the re-key = %q, %v", got, err)
 	}
-	if err := conn.Object(secretbus.BusName, "/org/freedesktop/secrets").Call("org.freedesktop.Secret.Service.LockService", 0).Err; err != nil {
+	if err := conn.Object(secretbus.BusName, secretbus.ServicePath).Call(secretbus.ServiceInterface+".LockService", 0).Err; err != nil {
 		t.Fatal(err)
 	}
 	if err := control.Unlock(sock, []byte("new-pw")); err != nil {

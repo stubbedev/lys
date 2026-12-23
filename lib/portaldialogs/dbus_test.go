@@ -503,7 +503,7 @@ func forge(t *testing.T, conn *dbus.Conn, dest string, path dbus.ObjectPath, nam
 	if err := conn.Send(msg, nil).Err; err != nil {
 		t.Fatal(err)
 	}
-	if err := conn.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
+	if err := dbustest.RoundTrip(conn); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -523,7 +523,7 @@ func TestAuthWatchHearsOnlyTheHost(t *testing.T) {
 	forge(t, forger, client, Address.Path, authCancelled.Name(), "/r/1")
 	forge(t, forger, client, Address.Path, authIdentity.Name(), "/r/1", uint32(0))
 	forge(t, forger, client, Address.Path, Interface+".AuthenticationRestarted", "/r/1")
-	forge(t, forger, client, "/org/freedesktop/DBus", "org.freedesktop.DBus.NameOwnerChanged", Address.Name, f.conn.Names()[0], "")
+	forge(t, forger, client, dbusx.BusPath, dbusx.BusName+".NameOwnerChanged", Address.Name, f.conn.Names()[0], "")
 	if err := f.emitter.AuthAction("/r/1", AuthSwitch{UID: 3}); err != nil {
 		t.Fatal(err)
 	}

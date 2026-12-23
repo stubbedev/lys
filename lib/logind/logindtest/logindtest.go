@@ -35,8 +35,8 @@ const userSelfPath = logind.ManagerPath + "/user/self"
 // of a call that may not prompt, and its refusal of a prompt the user
 // dismissed.
 const (
-	ErrInteractiveAuthorizationRequired = "org.freedesktop.DBus.Error.InteractiveAuthorizationRequired"
-	ErrAccessDenied                     = "org.freedesktop.DBus.Error.AccessDenied"
+	ErrInteractiveAuthorizationRequired = dbusx.NameInteractiveAuthorizationRequired
+	ErrAccessDenied                     = dbusx.NameAccessDenied
 )
 
 // Config is the user the fake serves, seen from the caller. Own is the

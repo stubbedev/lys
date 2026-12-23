@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/statusnotifier"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/third_party/godbus/prop"
 )
@@ -134,7 +135,7 @@ type itemReader struct {
 
 // item reads the item at path on bus whole.
 func (rd itemReader) item(ctx context.Context, bus, path string) (*Item, dbus.Sequence, error) {
-	props, answered, err := dbusx.GetAllAsOf(ctx, rd.conn.Object(bus, dbus.ObjectPath(path)), ItemIface)
+	props, answered, err := dbusx.GetAllAsOf(ctx, rd.conn.Object(bus, dbus.ObjectPath(path)), statusnotifier.ItemInterface)
 	if err != nil {
 		return nil, dbus.NoSequence, err
 	}
@@ -145,12 +146,12 @@ func (rd itemReader) item(ctx context.Context, bus, path string) (*Item, dbus.Se
 // name nothing has heard of: no more than an item answers its Id, and
 // an object that answers none serves no item at all.
 func (rd itemReader) servedItem(ctx context.Context, bus, path string) (*Item, dbus.Sequence, error) {
-	props, answered, err := dbusx.GetAllAsOf(ctx, rd.conn.Object(bus, dbus.ObjectPath(path)), ItemIface)
+	props, answered, err := dbusx.GetAllAsOf(ctx, rd.conn.Object(bus, dbus.ObjectPath(path)), statusnotifier.ItemInterface)
 	if err != nil {
 		return nil, dbus.NoSequence, err
 	}
 	if _, served := props[itemProperties[propertyID].name]; !served {
-		return nil, dbus.NoSequence, fmt.Errorf("%s at %s serves no %s", bus, path, ItemIface)
+		return nil, dbus.NoSequence, fmt.Errorf("%s at %s serves no %s", bus, path, statusnotifier.ItemInterface)
 	}
 	return itemFrom(bus, path, props, rd.sizes), answered, nil
 }
@@ -176,7 +177,7 @@ func (rd itemReader) properties(ctx context.Context, base Item, want properties)
 	answered = dbus.NoSequence
 	for p := range want.each {
 		ip := itemProperties[p]
-		call := obj.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, ItemIface, ip.name)
+		call := obj.CallWithContext(ctx, dbusx.MethodGet, 0, statusnotifier.ItemInterface, ip.name)
 		var v dbus.Variant
 		if err := call.Store(&v); err != nil && !absent(err) {
 			return rd.whole(ctx, base, fmt.Errorf("%s.Get %s: %w", dbusx.PropertiesInterface, ip.name, err))

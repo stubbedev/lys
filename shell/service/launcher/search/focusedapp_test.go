@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/statusnotifier"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/sni"
 )
@@ -29,7 +30,7 @@ func chatApp(t *testing.T) desktopentry.App {
 	return app
 }
 
-var chatItem = sni.Item{Bus: ":1.9", Path: "/StatusNotifierItem", ID: "chat", Title: "Chat", MenuPath: "/Menu"}
+var chatItem = sni.Item{Bus: ":1.9", Path: statusnotifier.ItemPath, ID: "chat", Title: "Chat", MenuPath: "/Menu"}
 
 func focusedRows(t *testing.T, d FocusedAppDeps) (*FocusedApp, []Entry) {
 	t.Helper()

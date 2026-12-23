@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdnotify"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/internal/toplevels"
 )
@@ -96,7 +97,7 @@ func appStates(windows []toplevels.Window) map[string]uint32 {
 func (b background) NotifyBackground(handle dbus.ObjectPath, appID, name string) (uint32, Vardict, *dbus.Error) {
 	c, ok := b.beginOr(handle, appID, "", nil)
 	if !ok {
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
 	if name == "" {
@@ -107,17 +108,17 @@ func (b background) NotifyBackground(handle dbus.ObjectPath, appID, name string)
 		body: "It has no open window. Allow it to keep running?", actions: backgroundActions,
 	})
 	if c.closed() {
-		return ResponseCancelled, Vardict{}, nil
+		return portalrequest.ResponseCancelled, Vardict{}, nil
 	}
 	if err != nil {
 		warnf("background: asking about %s: %v", appID, err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	result, answered := backgroundResults[key]
 	if !answered {
 		result = backgroundAllowOnce
 	}
-	return ResponseSuccess, Vardict{"result": dbus.MakeVariant(result)}, nil
+	return portalrequest.ResponseSuccess, Vardict{"result": dbus.MakeVariant(result)}, nil
 }
 
 // windowList follows the compositor's windows from the first ask on,

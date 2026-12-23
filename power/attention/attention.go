@@ -19,7 +19,7 @@ import (
 const (
 	ServiceName  = "dev.stubbe.lys.Attention1"
 	ServicePath  = dbus.ObjectPath("/dev/stubbe/lys/Attention")
-	Interface    = "dev.stubbe.lys.Attention1"
+	Interface    = ServiceName
 	CheckMethod  = "Check"
 	CheckTimeout = 10 * time.Second
 	NoCameraName = Interface + ".Error.NoCamera"

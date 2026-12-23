@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/lib/debug"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -23,8 +24,6 @@ import (
 // time, so the launched app may take focus per the compositor's
 // focus-stealing rules; a session without the activation protocol
 // launches without one.
-
-const portalOpenURI = "org.freedesktop.portal.OpenURI.OpenURI"
 
 // launcher is the Application's launch state, set once at construction
 // and only read after: the portal transport, the seam tests substitute,
@@ -121,7 +120,7 @@ func (a *Application) portalOpenURI(parentWindow, uri, token string) error {
 	if token != "" {
 		options["activation_token"] = dbus.MakeVariant(token)
 	}
-	resp, _, err := a.desktop().request(portalOpenURI, options, parentWindow, uri)
+	resp, _, err := a.desktop().request(portalrequest.OpenURI, options, parentWindow, uri)
 	if err != nil {
 		return fmt.Errorf("app: open %s: %w", uri, err)
 	}

@@ -16,6 +16,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
 )
@@ -75,9 +76,7 @@ func newPeers(conn *dbus.Conn, proc string, logf func(format string, args ...any
 		logf:  logf,
 		known: map[string]peer{},
 		credentials: func(ctx context.Context, sender string) (map[string]dbus.Variant, error) {
-			var creds map[string]dbus.Variant
-			err := conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.GetConnectionCredentials", 0, sender).Store(&creds)
-			return creds, err
+			return dbusx.Credentials(ctx, conn, sender)
 		},
 	}
 }
@@ -112,14 +111,14 @@ func (c *peers) lookUp(sender string) (peer, error) {
 	defer cancel()
 	creds, err := c.credentials(ctx, sender)
 	if err != nil {
-		return peer{}, fmt.Errorf("ask the bus for its credentials: %w", err)
+		return peer{}, err
 	}
-	pid, ok := creds["ProcessID"].Value().(uint32)
+	pid, ok := creds[dbusx.CredentialPID].Value().(uint32)
 	if !ok {
 		return peer{}, errors.New("the bus names no process")
 	}
 	pidfd := -1
-	if fd, ok := creds["ProcessFD"].Value().(dbus.UnixFD); ok {
+	if fd, ok := creds[dbusx.CredentialPIDFD].Value().(dbus.UnixFD); ok {
 		pidfd = int(fd)
 		defer func() { _ = unix.Close(pidfd) }()
 	}

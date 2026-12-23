@@ -155,7 +155,7 @@ func TestAPolkitThatCannotBeAskedIsAFailureSayingHowTheCallerWasNamed(t *testing
 
 func TestACallerTheBusGivesNoPIDFDForIsNamedToPolkitByPIDAndStartTime(t *testing.T) {
 	me, mePID := ids()
-	c, err := callerOf(":1.7", map[string]dbus.Variant{uidKey: dbus.MakeVariant(me), pidKey: dbus.MakeVariant(mePID)})
+	c, err := callerOf(":1.7", map[string]dbus.Variant{dbusx.CredentialUID: dbus.MakeVariant(me), dbusx.CredentialPID: dbus.MakeVariant(mePID)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,13 +232,13 @@ func TestCredentialsTheBusCannotNameACallerByAreAnErrorThatClosesTheirPIDFD(t *t
 	me, mePID := ids()
 	for name, creds := range map[string]func(fd int) map[string]dbus.Variant{
 		"no uid": func(fd int) map[string]dbus.Variant {
-			return map[string]dbus.Variant{pidKey: dbus.MakeVariant(mePID), processFDKey: dbus.MakeVariant(dbus.UnixFD(fd))}
+			return map[string]dbus.Variant{dbusx.CredentialPID: dbus.MakeVariant(mePID), dbusx.CredentialPIDFD: dbus.MakeVariant(dbus.UnixFD(fd))}
 		},
 		"no pid": func(fd int) map[string]dbus.Variant {
-			return map[string]dbus.Variant{uidKey: dbus.MakeVariant(me), processFDKey: dbus.MakeVariant(dbus.UnixFD(fd))}
+			return map[string]dbus.Variant{dbusx.CredentialUID: dbus.MakeVariant(me), dbusx.CredentialPIDFD: dbus.MakeVariant(dbus.UnixFD(fd))}
 		},
 		"a pid past int32": func(fd int) map[string]dbus.Variant {
-			return map[string]dbus.Variant{uidKey: dbus.MakeVariant(me), pidKey: dbus.MakeVariant(uint32(1 << 31)), processFDKey: dbus.MakeVariant(dbus.UnixFD(fd))}
+			return map[string]dbus.Variant{dbusx.CredentialUID: dbus.MakeVariant(me), dbusx.CredentialPID: dbus.MakeVariant(uint32(1 << 31)), dbusx.CredentialPIDFD: dbus.MakeVariant(dbus.UnixFD(fd))}
 		},
 	} {
 		fd, watch := openPIDFD(t)
@@ -258,7 +258,7 @@ func TestAProcessFDThatIsNoDescriptorIsAnError(t *testing.T) {
 		"a negative":          dbus.MakeVariant(dbus.UnixFD(-1)),
 		"an unresolved index": dbus.MakeVariant(dbus.UnixFDIndex(0)),
 	} {
-		creds := map[string]dbus.Variant{uidKey: dbus.MakeVariant(me), pidKey: dbus.MakeVariant(mePID), processFDKey: v}
+		creds := map[string]dbus.Variant{dbusx.CredentialUID: dbus.MakeVariant(me), dbusx.CredentialPID: dbus.MakeVariant(mePID), dbusx.CredentialPIDFD: v}
 		if c, err := callerOf(":1.7", creds); err == nil || !strings.Contains(err.Error(), "not a pidfd") {
 			t.Errorf("%s: %+v, %v; want an error saying it is not a pidfd", name, c, err)
 		}

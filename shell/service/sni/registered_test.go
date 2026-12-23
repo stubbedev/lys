@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/statusnotifier"
 )
 
 func registeredIDs(items []Item) []string {
@@ -22,7 +23,7 @@ func registeredIDs(items []Item) []string {
 func TestRegisteredReadsTheItemsTheWatcherHolds(t *testing.T) {
 	bus := dbustest.Start(t)
 	a, b := startItem(t, bus, "alpha"), startItem(t, bus, "beta")
-	startExternalWatcher(t, bus, a.conn.Names()[0], b.conn.Names()[0]+"/StatusNotifierItem")
+	startExternalWatcher(t, bus, a.conn.Names()[0], b.conn.Names()[0]+statusnotifier.ItemPath)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	items, err := Registered(ctx, bus.Conn(t))
@@ -58,7 +59,7 @@ func TestRegisteredWithoutAWatcherFails(t *testing.T) {
 	bus := dbustest.Start(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if items, err := Registered(ctx, bus.Conn(t)); err == nil || !strings.Contains(err.Error(), WatcherName) {
+	if items, err := Registered(ctx, bus.Conn(t)); err == nil || !strings.Contains(err.Error(), statusnotifier.WatcherName) {
 		t.Fatalf("with no watcher read %v, error %v", items, err)
 	}
 }

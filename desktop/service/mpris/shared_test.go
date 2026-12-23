@@ -18,7 +18,7 @@ func TestCloseHandsASharedConnectionBack(t *testing.T) {
 	if err := svc.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
-	if err := conn.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
+	if err := dbustest.RoundTrip(conn); err != nil {
 		t.Fatalf("Close closed the shared connection: %v", err)
 	}
 	again, err := New(conn, nil, nil)

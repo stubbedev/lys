@@ -45,10 +45,10 @@ func FormatPropertyError(service, op string, err error) error {
 		return why
 	}
 	switch de.Name {
-	case dbusx.NameNoReply, "org.freedesktop.DBus.Error.Timeout":
+	case dbusx.NameNoReply, dbusx.NameTimeout:
 		return timedOut(op)
 	}
-	if strings.HasPrefix(de.Name, "org.freedesktop.DBus.Error.") {
+	if strings.HasPrefix(de.Name, dbusx.StandardErrors) {
 		return failed(op, de.Name+": "+replyText(de))
 	}
 	return failed(op, replyText(de))

@@ -19,15 +19,6 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// The credentials GetConnectionCredentials gives that a Caller is made
-// of.
-const (
-	credentialsMethod = "org.freedesktop.DBus.GetConnectionCredentials"
-	uidKey            = "UnixUserID"
-	pidKey            = "ProcessID"
-	processFDKey      = "ProcessFD"
-)
-
 // Caller is the process behind a method call. Within Run it also holds
 // the pidfd the bus named it by, when the bus offered one.
 type Caller struct {
@@ -68,9 +59,9 @@ func (r Refusal) Unwrap() error { return dbusx.ErrRefused }
 // Run asks the bus who sender is and runs do for that caller, closing
 // the pidfd the bus gave once do returns.
 func Run(ctx context.Context, conn *dbus.Conn, sender dbus.Sender, do func(context.Context, Caller) error) error {
-	var creds map[string]dbus.Variant
-	if err := conn.BusObject().CallWithContext(ctx, credentialsMethod, 0, string(sender)).Store(&creds); err != nil {
-		return fmt.Errorf("read the credentials of %s: %w", sender, err)
+	creds, err := dbusx.Credentials(ctx, conn, string(sender))
+	if err != nil {
+		return err
 	}
 	c, err := callerOf(sender, creds)
 	if err != nil {
@@ -87,9 +78,9 @@ func Run(ctx context.Context, conn *dbus.Conn, sender dbus.Sender, do func(conte
 }
 
 func callerOf(sender dbus.Sender, creds map[string]dbus.Variant) (Caller, error) {
-	uid, uidOK := creds[uidKey].Value().(uint32)
-	pid, pidOK := creds[pidKey].Value().(uint32)
-	v, offered := creds[processFDKey]
+	uid, uidOK := creds[dbusx.CredentialUID].Value().(uint32)
+	pid, pidOK := creds[dbusx.CredentialPID].Value().(uint32)
+	v, offered := creds[dbusx.CredentialPIDFD]
 	fd, fdOK := v.Value().(dbus.UnixFD)
 	switch {
 	case !uidOK || !pidOK:
@@ -97,7 +88,7 @@ func callerOf(sender dbus.Sender, creds map[string]dbus.Variant) (Caller, error)
 	case !offered:
 		return Caller{Sender: string(sender), UID: uid, PID: pid}, nil
 	case !fdOK || fd < 0:
-		return Caller{}, errors.Join(fmt.Errorf("the bus gives %s a %s of %s %v, not a pidfd", sender, processFDKey, v.Signature(), v.Value()), dbus.CloseFDs([]any{creds}))
+		return Caller{}, errors.Join(fmt.Errorf("the bus gives %s a %s of %s %v, not a pidfd", sender, dbusx.CredentialPIDFD, v.Signature(), v.Value()), dbus.CloseFDs([]any{creds}))
 	}
 	peerPID, err := intconv.Exact[int32](pid)
 	if err != nil {

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -45,7 +46,7 @@ func TestEachPowerButtonCallsItsLogindAction(t *testing.T) {
 func TestARefusedPowerActionNamesTheAction(t *testing.T) {
 	fake := logindtest.Start(t, logindtest.Config{})
 	fake.Bus.UseAsSystemBus(t)
-	fake.Refuse("Manager.Reboot", dbus.NewError("org.freedesktop.DBus.Error.AccessDenied", []any{"Access denied"}))
+	fake.Refuse("Manager.Reboot", dbus.NewError(dbusx.NameAccessDenied, []any{"Access denied"}))
 	var power systemPower
 	t.Cleanup(power.close)
 	err := power.run(logind.Reboot)

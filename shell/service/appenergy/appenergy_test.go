@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/procstat"
+	"github.com/stubbedev/lys/lib/systemd1"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -126,7 +127,7 @@ func (s *systemd) StopUnit(name, mode string) (dbus.ObjectPath, *dbus.Error) {
 func TestQuitStopsTheUnitThroughTheUsersSystemd(t *testing.T) {
 	bus := dbustest.Start(t)
 	sd := &systemd{}
-	release, err := dbusx.Serve(bus.Conn(t), dbusx.Service{Name: "org.freedesktop.systemd1", Path: "/org/freedesktop/systemd1", Interface: "org.freedesktop.systemd1.Manager", Methods: sd})
+	release, err := dbusx.Serve(bus.Conn(t), dbusx.Service{Name: systemd1.BusName, Path: systemd1.Path, Interface: systemd1.ManagerInterface, Methods: sd})
 	if err != nil {
 		t.Fatal(err)
 	}

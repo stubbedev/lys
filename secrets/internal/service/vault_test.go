@@ -299,7 +299,7 @@ func TestLockServiceLocksAVaultNotShownAsACollection(t *testing.T) {
 	}
 	conn := bus.Conn(t)
 	var cols dbus.Variant
-	if err := conn.Object(secretbus.BusName, secretbus.ServicePath).Call("org.freedesktop.DBus.Properties.Get", 0, secretbus.ServiceInterface, "Collections").Store(&cols); err != nil {
+	if err := conn.Object(secretbus.BusName, secretbus.ServicePath).Call(dbusx.MethodGet, 0, secretbus.ServiceInterface, "Collections").Store(&cols); err != nil {
 		t.Fatal(err)
 	}
 	if got := cols.Value().([]dbus.ObjectPath); slices.Contains(got, collectionPath(VaultID)) {

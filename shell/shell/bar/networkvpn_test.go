@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/vpntext"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/shell/internal/portal"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -486,7 +487,7 @@ func TestVPNFormWireGuard(t *testing.T) {
 	// says why instead of leaving the click without an answer.
 	doOnLoopOf(v.ctx, func() {
 		f.setError("")
-		f.importDone("", fmt.Errorf("open: %w", portal.ErrCancelled))
+		f.importDone("", fmt.Errorf("open: %w", portalrequest.ErrCancelled))
 	})
 	if f.errLabel.Visible() || f.failed.Visible() || f.name.Text() != "Mine" {
 		t.Error("a dismissed chooser reported a failure")

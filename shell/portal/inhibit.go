@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	login1 "github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/idleinhibitipc"
 )
@@ -191,7 +192,7 @@ func (i *inhibitor) CreateMonitor(_, session dbus.ObjectPath, appID, _ string) (
 	s, err := i.sessions.create(session, kindInhibitMonitor, appID)
 	if err != nil {
 		warnf("inhibit: cannot mount monitor session for %s: %v", appID, err)
-		return ResponseOther, nil
+		return portalrequest.ResponseOther, nil
 	}
 	s.onClose(i.dropMonitor)
 	i.mu.Lock()
@@ -211,7 +212,7 @@ func (i *inhibitor) CreateMonitor(_, session dbus.ObjectPath, appID, _ string) (
 		}
 		i.emitState(session, active)
 	})
-	return ResponseSuccess, nil
+	return portalrequest.ResponseSuccess, nil
 }
 
 // QueryEndResponse acknowledges a Query End this backend never sends.

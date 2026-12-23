@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
@@ -18,7 +19,7 @@ func TestScreenCastStreamsTheCastTarget(t *testing.T) {
 	p := serveSharePicker(t, r, "r/dynamic")
 	r.castSession(t, Vardict{"persist_mode": dbus.MakeVariant(uint32(2))})
 	code, res := r.castStart(t)
-	if code != ResponseSuccess {
+	if code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	want := sharepickeripc.Request{Sources: sharepickeripc.SourceOutputs | sharepickeripc.SourceRegions | sharepickeripc.SourceDynamic, AllowToken: true}
@@ -45,7 +46,7 @@ func TestScreenCastStreamsTheCastTarget(t *testing.T) {
 	f2.dynamic.Store(true)
 	p2 := serveSharePicker(t, r2, "/screen:DP-1")
 	r2.castSession(t, Vardict{"restore_data": token, "persist_mode": dbus.MakeVariant(uint32(2))})
-	if code, _ := r2.castStart(t); code != ResponseSuccess || len(p2.asked.Load()) != 0 || !slices.Equal(f2.started.Load(), []string{"dynamic"}) {
+	if code, _ := r2.castStart(t); code != portalrequest.ResponseSuccess || len(p2.asked.Load()) != 0 || !slices.Equal(f2.started.Load(), []string{"dynamic"}) {
 		t.Errorf("replaying the cast target = %d, asked %v, started %v", code, p2.asked.Load(), f2.started.Load())
 	}
 }
@@ -56,7 +57,7 @@ func TestScreenCastRefusesTheCastTargetNotOffered(t *testing.T) {
 	r, f := castRig(t)
 	p := serveSharePicker(t, r, "/dynamic")
 	r.castSession(t, Vardict{})
-	if code, _ := r.castStart(t); code != ResponseOther || len(f.started.Load()) != 0 {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseOther || len(f.started.Load()) != 0 {
 		t.Errorf("an unoffered cast target = %d, started %v", code, f.started.Load())
 	}
 	want := sharepickeripc.Request{Sources: sharepickeripc.SourceOutputs | sharepickeripc.SourceRegions}

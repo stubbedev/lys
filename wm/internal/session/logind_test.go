@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -143,7 +144,7 @@ func TestLogindSession(t *testing.T) {
 	path := logind.SessionPath(own)
 	if err := errors.Join(
 		forger.Emit(path, logind.SessionInterface+".PauseDevice", uint32(1), uint32(3), "pause"),
-		forger.Emit(path, "org.freedesktop.DBus.Properties.PropertiesChanged", logind.SessionInterface, map[string]dbus.Variant{"Active": dbus.MakeVariant(false)}, []string{}),
+		forger.Emit(path, dbusx.PropertiesChanged.Name(), logind.SessionInterface, map[string]dbus.Variant{"Active": dbus.MakeVariant(false)}, []string{}),
 		forger.Emit(logind.ManagerPath, logind.ManagerInterface+".PrepareForSleep", true),
 	); err != nil {
 		t.Fatal(err)

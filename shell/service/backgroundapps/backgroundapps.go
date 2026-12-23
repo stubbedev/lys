@@ -22,7 +22,7 @@ import (
 const (
 	BusName   = "org.freedesktop.background.Monitor"
 	Path      = dbus.ObjectPath("/org/freedesktop/background/monitor")
-	Interface = "org.freedesktop.background.Monitor"
+	Interface = BusName
 	// Property is the monitor's aa{sv} list of background apps.
 	Property = "BackgroundApps"
 )

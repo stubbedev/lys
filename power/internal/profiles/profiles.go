@@ -17,6 +17,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/internal/supply"
 	"github.com/stubbedev/lys/power/profile"
@@ -222,9 +223,9 @@ var ErrRival = errors.New("profiles: power-profiles-daemon or tuned-ppd runs, an
 // names on conn.
 func Rival(ctx context.Context, conn *dbus.Conn) error {
 	for _, name := range rivals {
-		var owned bool
-		if err := conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.NameHasOwner", 0, name).Store(&owned); err != nil {
-			return fmt.Errorf("profiles: ask whether %s runs: %w", name, err)
+		owned, err := dbusx.HasOwner(ctx, conn, name)
+		if err != nil {
+			return fmt.Errorf("profiles: %w", err)
 		}
 		if owned {
 			return fmt.Errorf("%w: %s is on the system bus", ErrRival, name)

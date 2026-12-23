@@ -13,8 +13,10 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/desktop/portal/permissions/permstoretest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -115,7 +117,7 @@ func TestFrontendOpensInTheDefaultAppOrAsks(t *testing.T) {
 	}
 	asked := func() []any { return d.asked.Load() }
 
-	if code, _ := f.request(t, "org.freedesktop.portal.OpenURI.OpenURI", "", "https://example.com/", Vardict{}); code != ResponseSuccess {
+	if code, _ := f.request(t, portalrequest.OpenURI, "", "https://example.com/", Vardict{}); code != portalrequest.ResponseSuccess {
 		t.Fatalf("OpenURI https = %d", code)
 	}
 	openedBy(t, opened, "org.chosen.App https://example.com/")
@@ -123,7 +125,7 @@ func TestFrontendOpensInTheDefaultAppOrAsks(t *testing.T) {
 		t.Errorf("an https link with a default asked %v", asked())
 	}
 
-	if code, _ := f.request(t, "org.freedesktop.portal.OpenURI.OpenURI", "", "https://example.com/", Vardict{"ask": dbus.MakeVariant(true)}); code != ResponseSuccess {
+	if code, _ := f.request(t, portalrequest.OpenURI, "", "https://example.com/", Vardict{"ask": dbus.MakeVariant(true)}); code != portalrequest.ResponseSuccess {
 		t.Fatalf("OpenURI https with ask = %d", code)
 	}
 	req, _ := asked()[0].(portaldialogs.ChooserRequest)
@@ -133,7 +135,7 @@ func TestFrontendOpensInTheDefaultAppOrAsks(t *testing.T) {
 	openedBy(t, opened, "org.chosen.App https://example.com/")
 	d.asked.Store(nil)
 
-	if code := openFile(false); code != ResponseSuccess {
+	if code := openFile(false); code != portalrequest.ResponseSuccess {
 		t.Fatalf("OpenFile = %d", code)
 	}
 	openedBy(t, opened, "org.only.App "+doc)
@@ -141,7 +143,7 @@ func TestFrontendOpensInTheDefaultAppOrAsks(t *testing.T) {
 		t.Errorf("a file one app opens asked %v", asked())
 	}
 
-	if code := openFile(true); code != ResponseSuccess {
+	if code := openFile(true); code != portalrequest.ResponseSuccess {
 		t.Fatalf("OpenFile with ask = %d", code)
 	}
 	req, _ = asked()[0].(portaldialogs.ChooserRequest)
@@ -151,7 +153,7 @@ func TestFrontendOpensInTheDefaultAppOrAsks(t *testing.T) {
 	openedBy(t, opened, "org.chosen.App "+doc)
 
 	d.asked.Store(nil)
-	if code, _ := f.request(t, "org.freedesktop.portal.OpenURI.OpenURI", "", "lystest:x", Vardict{"ask": dbus.MakeVariant(false)}); code != ResponseSuccess {
+	if code, _ := f.request(t, portalrequest.OpenURI, "", "lystest:x", Vardict{"ask": dbus.MakeVariant(false)}); code != portalrequest.ResponseSuccess {
 		t.Fatalf("OpenURI lystest = %d", code)
 	}
 	req, _ = asked()[0].(portaldialogs.ChooserRequest)
@@ -174,7 +176,7 @@ func TestFrontendOpensWhatIsPickedAfterTheCallerLeft(t *testing.T) {
 	caller := r.bus.Conn(t)
 	name := caller.Names()[0]
 	var h dbus.ObjectPath
-	if err := caller.Object(frontendName, frontendPath).Call("org.freedesktop.portal.OpenURI.OpenURI", 0, "", "lystest:gone", Vardict{}).Store(&h); err != nil {
+	if err := caller.Object(portalrequest.Name, portalrequest.Path).Call(portalrequest.OpenURI, 0, "", "lystest:gone", Vardict{}).Store(&h); err != nil {
 		t.Fatal(err)
 	}
 	d.waitOpen(t, h)
@@ -182,18 +184,18 @@ func TestFrontendOpensWhatIsPickedAfterTheCallerLeft(t *testing.T) {
 		t.Fatal(err)
 	}
 	waittest.Until(t, func() bool {
-		var on bool
-		if err := r.client.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, name).Store(&on); err != nil {
+		on, err := dbusx.HasOwner(t.Context(), r.client, name)
+		if err != nil {
 			t.Fatal(err)
 		}
 		return !on
 	}, "the caller to leave the bus")
 	waittest.Until(t, func() bool {
 		var xml string
-		if err := r.client.Object(frontendName, h).Call("org.freedesktop.DBus.Introspectable.Introspect", 0).Store(&xml); err != nil {
+		if err := r.client.Object(portalrequest.Name, h).Call(dbusx.MethodIntrospect, 0).Store(&xml); err != nil {
 			t.Fatal(err)
 		}
-		return !strings.Contains(xml, "org.freedesktop.portal.Request")
+		return !strings.Contains(xml, portalrequest.Interface)
 	}, "the frontend to close the request")
 	d.release(string(h))
 	openedBy(t, opened, "org.chosen.App lystest:gone")
@@ -241,7 +243,7 @@ func TestFrontendOpensADefaultSetInLysWithoutAsking(t *testing.T) {
 	open := func(ask bool, wantApp string, wantAsked bool, what string) {
 		t.Helper()
 		d.asked.Store(nil)
-		if code := f.openFile(t, doc, ask); code != ResponseSuccess {
+		if code := f.openFile(t, doc, ask); code != portalrequest.ResponseSuccess {
 			t.Fatalf("%s: OpenFile = %d", what, code)
 		}
 		openedBy(t, opened, wantApp+" "+doc)

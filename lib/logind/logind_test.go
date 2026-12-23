@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	"github.com/stubbedev/lys/lib/sockdir"
@@ -185,7 +186,7 @@ func TestSessionIdleHint(t *testing.T) {
 		t.Errorf("logind's timeline %v, want %v", got, want)
 	}
 
-	fake.Refuse("Session.SetIdleHint", dbus.NewError("org.freedesktop.DBus.Error.AccessDenied", []any{"not allowed"}))
+	fake.Refuse("Session.SetIdleHint", dbus.NewError(dbusx.NameAccessDenied, []any{"not allowed"}))
 	if err := s.SetIdleHint(ctx, true); err == nil || !strings.Contains(err.Error(), "Session.SetIdleHint(true) on "+string(path)) {
 		t.Errorf("a refused SetIdleHint = %v, want logind's refusal naming the call", err)
 	}
@@ -463,7 +464,7 @@ func TestCanPowerReadsLogindsAnswer(t *testing.T) {
 	if n := len(fake.Calls.Load()); n != calls {
 		t.Error("an invalid power action reached logind")
 	}
-	fake.Refuse("Manager.CanSuspend", dbus.NewError("org.freedesktop.DBus.Error.AccessDenied", []any{"no"}))
+	fake.Refuse("Manager.CanSuspend", dbus.NewError(dbusx.NameAccessDenied, []any{"no"}))
 	if _, err := m.CanPower(t.Context(), logind.Suspend); err == nil || !strings.Contains(err.Error(), "Manager.CanSuspend") {
 		t.Errorf("a refused CanSuspend = %v", err)
 	}
@@ -585,7 +586,7 @@ func TestAutoSleepHibernatesOnlyWhereLogindAllowsItWithoutAsking(t *testing.T) {
 func TestAutoSleepFailsWithoutLogindsAnswerInsteadOfGuessing(t *testing.T) {
 	t.Parallel()
 	fake, m := manager(t, logindtest.Config{Display: display})
-	fake.Refuse("Manager.CanSuspendThenHibernate", dbus.NewError("org.freedesktop.DBus.Error.AccessDenied", []any{"no"}))
+	fake.Refuse("Manager.CanSuspendThenHibernate", dbus.NewError(dbusx.NameAccessDenied, []any{"no"}))
 	if err := m.Power(t.Context(), logind.AutoSleep); err == nil || !strings.Contains(err.Error(), "choose the sleep for auto") {
 		t.Errorf("Power(auto) without CanSuspendThenHibernate = %v", err)
 	}
@@ -611,9 +612,9 @@ func TestDeepestTakesSuspendThenHibernateOnlyWhenAvailable(t *testing.T) {
 func TestARefusedCallReportsLogindsError(t *testing.T) {
 	t.Parallel()
 	fake, m := manager(t, logindtest.Config{Display: display})
-	fake.Refuse("Manager.Reboot", dbus.NewError("org.freedesktop.DBus.Error.AccessDenied", []any{"not allowed"}))
+	fake.Refuse("Manager.Reboot", dbus.NewError(dbusx.NameAccessDenied, []any{"not allowed"}))
 	err := m.Power(t.Context(), logind.Reboot)
-	if derr, ok := errors.AsType[dbus.Error](err); !ok || derr.Name != "org.freedesktop.DBus.Error.AccessDenied" {
+	if derr, ok := errors.AsType[dbus.Error](err); !ok || derr.Name != dbusx.NameAccessDenied {
 		t.Errorf("a refused Reboot = %v", err)
 	}
 	fake.Refuse("Manager.Reboot", nil)

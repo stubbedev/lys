@@ -398,12 +398,12 @@ func TestMedia1IsReadOnlyAndDescribesItself(t *testing.T) {
 	bus := dbustest.Start(t)
 	serveMedia1(t, bus, startService(t, bus), announcePace)
 	obj := bus.Conn(t).Object(Address.Name, Address.Path)
-	err := obj.Call(dbusx.PropertiesInterface+".Set", 0, Interface, string(activePlayer), dbus.MakeVariant(vlcID)).Err
+	err := obj.Call(dbusx.MethodSet, 0, Interface, string(activePlayer), dbus.MakeVariant(vlcID)).Err
 	if dbusxtest.ErrorName(err) != dbusx.NamePropertyReadOnly {
 		t.Errorf("Set = %v, want PropertyReadOnly", err)
 	}
 	var xml string
-	if err := obj.Call(dbusx.IntrospectableInterface+".Introspect", 0).Store(&xml); err != nil {
+	if err := obj.Call(dbusx.MethodIntrospect, 0).Store(&xml); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{`name="Players" type="a(ssssssssxssdbbb)"`, `name="ActivePlayer" type="s"`, `name="Position"`, `name="SetShuffle"`} {

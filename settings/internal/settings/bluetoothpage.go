@@ -25,16 +25,16 @@ const (
 	btSearchFor     = 30 * time.Second
 )
 
-var btFailures = map[string]string{
-	"org.bluez.Error.AuthenticationRejected":  "settings-bluetooth-failed-rejected",
-	"org.bluez.Error.AuthenticationCanceled":  "settings-bluetooth-failed-canceled",
-	"org.bluez.Error.AuthenticationFailed":    "settings-bluetooth-failed-auth",
-	"org.bluez.Error.AuthenticationTimeout":   "settings-bluetooth-failed-timeout",
-	"org.bluez.Error.ConnectionAttemptFailed": "settings-bluetooth-failed-unreachable",
-	"org.bluez.Error.InProgress":              "settings-bluetooth-failed-busy",
-	"org.bluez.Error.NotReady":                "settings-bluetooth-failed-not-ready",
-	"org.bluez.Error.AlreadyExists":           "settings-bluetooth-failed-exists",
-	"org.bluez.Error.DoesNotExist":            "settings-bluetooth-failed-gone",
+var btFailures = map[bluetooth.Failure]string{
+	bluetooth.FailureAuthenticationRejected: "settings-bluetooth-failed-rejected",
+	bluetooth.FailureAuthenticationCanceled: "settings-bluetooth-failed-canceled",
+	bluetooth.FailureAuthentication:         "settings-bluetooth-failed-auth",
+	bluetooth.FailureAuthenticationTimeout:  "settings-bluetooth-failed-timeout",
+	bluetooth.FailureUnreachable:            "settings-bluetooth-failed-unreachable",
+	bluetooth.FailureBusy:                   "settings-bluetooth-failed-busy",
+	bluetooth.FailureNotReady:               "settings-bluetooth-failed-not-ready",
+	bluetooth.FailureExists:                 "settings-bluetooth-failed-exists",
+	bluetooth.FailureGone:                   "settings-bluetooth-failed-gone",
 }
 
 var btAnswerProblems = map[error]string{
@@ -397,10 +397,8 @@ func btProblem(err error) string {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return t.Get("settings-bluetooth-failed-timeout")
 	}
-	if dbusErr, ok := errors.AsType[dbus.Error](err); ok {
-		if key, ok := btFailures[dbusErr.Name]; ok {
-			return t.Get(key)
-		}
+	if key, ok := btFailures[bluetooth.FailureOf(err)]; ok {
+		return t.Get(key)
 	}
 	return t.Get("settings-bluetooth-failed")
 }

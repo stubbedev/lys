@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/launchertest"
 	"github.com/stubbedev/lys/shell/service/userunits"
@@ -136,7 +137,7 @@ func TestShowLogFollowsTheUnitsJournalInTheTerminal(t *testing.T) {
 }
 
 func TestAUserManagerThatCannotBeAskedShowsNoServices(t *testing.T) {
-	f := &fakeUserUnits{err: errors.New("org.freedesktop.DBus.Error.ServiceUnknown")}
+	f := &fakeUserUnits{err: errors.New(dbusx.NameServiceUnknown)}
 	var rows []Entry
 	published := false
 	NewUserServices(f, nil, Env{}).Load(context.Background(), func(e []Entry) { rows, published = e, true })

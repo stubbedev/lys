@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/service/backlight"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -560,7 +561,7 @@ func TestAManualLowerAndRaiseBackToOurLevelHoldsThePause(t *testing.T) {
 func TestAnUnreadableSessionStopsTheDaemon(t *testing.T) {
 	h := start(t)
 	h.follow(100)
-	fail := errors.New("org.freedesktop.DBus.Error.NoReply")
+	fail := errors.New(dbusx.NameNoReply)
 	h.session.fail(fail)
 	h.back.setAll(900)
 	h.back.ticks <- struct{}{}
@@ -720,7 +721,7 @@ func TestTheSameDisplaySessionKeepsFollowing(t *testing.T) {
 }
 
 func TestAnotherOrNoDisplaySessionStopsTheDaemon(t *testing.T) {
-	gone := errors.New("org.freedesktop.login1.NoSuchSession")
+	gone := errors.New(logind.ErrNoSuchSession)
 	for name, tc := range map[string]struct {
 		display Session
 		err     error
@@ -740,7 +741,7 @@ func TestAnotherOrNoDisplaySessionStopsTheDaemon(t *testing.T) {
 				deliver(h.t, h.session.told, logind.Status{Active: true}, "the daemon to take logind's return")
 			},
 			"by a session that cannot be read": func(h *harness) {
-				h.session.fail(errors.New("org.freedesktop.DBus.Error.UnknownObject"))
+				h.session.fail(errors.New(dbusx.NameUnknownObject))
 				h.back.setAll(900)
 				deliver(h.t, h.back.ticks, struct{}{}, "the daemon to watch the backlight")
 			},
@@ -777,7 +778,7 @@ func TestAnEndedWatchOfLogindStopsTheDaemon(t *testing.T) {
 }
 
 func TestNoDisplaySessionAtStartIsAnError(t *testing.T) {
-	gone := errors.New("org.freedesktop.login1.NoSuchSession")
+	gone := errors.New(logind.ErrNoSuchSession)
 	d := New(Env{Light: &light{}, Backlight: newBacklight("intel_backlight"), Sessions: &sessions{err: gone}, Profile: newProfile(), Clock: newClock(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}, Params{Steps: steps})
 	if err := d.Run(context.Background(), &publisher{}); !errors.Is(err, gone) {
 		t.Fatalf("the daemon ran with %v, want %v", err, gone)

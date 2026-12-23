@@ -11,7 +11,6 @@ import (
 )
 
 const (
-	openURIMethod = "org.freedesktop.portal.OpenURI.OpenURI"
 	requestHandle = "lys_xdg_open"
 )
 
@@ -28,7 +27,7 @@ func portalOpen(ctx context.Context, uri string) error {
 		return fmt.Errorf("%w: %w", errNoPortal, err)
 	}
 	defer func() { _ = conn.Close() }()
-	resp, _, err := portalrequest.Call(ctx, conn, openURIMethod, requestHandle, map[string]dbus.Variant{}, "", uri)
+	resp, _, err := portalrequest.Call(ctx, conn, portalrequest.OpenURI, requestHandle, map[string]dbus.Variant{}, "", uri)
 	if errors.Is(err, portalrequest.ErrUnavailable) {
 		return fmt.Errorf("%w: %w", errNoPortal, err)
 	}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -32,7 +33,7 @@ var ErrNoReader = errors.New("fprintd: no fingerprint reader")
 
 // noReader are the answers to GetDefaultDevice of a machine without a
 // reader: fprintd's own, or the bus's for a daemon that is not there.
-var noReader = []string{ErrorNoSuchDevice, "org.freedesktop.DBus.Error.ServiceUnknown", "org.freedesktop.DBus.Error.NameHasNoOwner"}
+var noReader = []string{ErrorNoSuchDevice, dbusx.NameServiceUnknown, dbusx.NameHasNoOwner}
 
 // DefaultDevice is the path of the reader fprintd offers on conn; an
 // error matching ErrNoReader without one.

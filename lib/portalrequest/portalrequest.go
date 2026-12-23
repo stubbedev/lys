@@ -24,7 +24,15 @@ const (
 	// Interface is the interface of a Request handle.
 	Interface = "org.freedesktop.portal.Request"
 
-	handlePrefix = "/org/freedesktop/portal/desktop/request/"
+	// OpenURI is the method that has the user's app open a URI.
+	OpenURI = "org.freedesktop.portal.OpenURI.OpenURI"
+	// NameNotFound is the error of a portal, or of the permission store
+	// behind it, that holds nothing under the key it was asked for.
+	NameNotFound = "org.freedesktop.portal.Error.NotFound"
+
+	// Handles is what the path of every Request handle begins with, before
+	// the sender's name and the handle's token.
+	Handles = "/org/freedesktop/portal/desktop/request/"
 
 	// CallTimeout bounds the method call that makes a request, apart
 	// from the wait for its Response.
@@ -46,11 +54,11 @@ var (
 // absent are the bus errors a call gets when nothing on the bus serves
 // the method asked for.
 var absent = []string{
-	"org.freedesktop.DBus.Error.ServiceUnknown",
-	"org.freedesktop.DBus.Error.NameHasNoOwner",
-	"org.freedesktop.DBus.Error.UnknownInterface",
-	"org.freedesktop.DBus.Error.UnknownObject",
-	"org.freedesktop.DBus.Error.UnknownMethod",
+	dbusx.NameServiceUnknown,
+	dbusx.NameHasNoOwner,
+	dbusx.NameUnknownInterface,
+	dbusx.NameUnknownObject,
+	dbusx.NameUnknownMethod,
 }
 
 // CallError is err, which a call of method on the portal failed with,
@@ -61,6 +69,13 @@ func CallError(method string, err error) error {
 	}
 	return fmt.Errorf("portal %s: %w", method, err)
 }
+
+// The codes of a Response.
+const (
+	ResponseSuccess   uint32 = 0
+	ResponseCancelled uint32 = 1
+	ResponseOther     uint32 = 2
+)
 
 // Response is what a Request's Response signal carries: the verdict's
 // code and the method's results.
@@ -74,9 +89,9 @@ type Response struct {
 // ending the request otherwise.
 func (r Response) Err() error {
 	switch r.Code {
-	case 0:
+	case ResponseSuccess:
 		return nil
-	case 1:
+	case ResponseCancelled:
 		return ErrCancelled
 	default:
 		return fmt.Errorf("the portal ended the request (response %d)", r.Code)
@@ -89,15 +104,23 @@ var responded = dbusx.NewSignal[Response](Interface, "Response")
 // on conn, the spec's path, so its Response is watched for before the
 // call that makes it.
 func HandlePath(conn *dbus.Conn, token string) dbus.ObjectPath {
-	return dbus.ObjectPath(handlePrefix + strings.NewReplacer(":", "", ".", "_").Replace(conn.Names()[0]) + "/" + token)
+	return HandleOf(conn.Names()[0], token)
+}
+
+// HandleOf is where the portal puts the Request that sender, a unique
+// name, makes with the handle token.
+func HandleOf(sender, token string) dbus.ObjectPath {
+	return dbus.ObjectPath(Handles + strings.NewReplacer(":", "", ".", "_").Replace(sender) + "/" + token)
 }
 
 // Call calls method on the portal over conn with args and then opts,
 // the handle_token option set to token, and waits for the Response of
 // the Request it makes, which it returns with that Request's handle,
 // for calls whose effect lasts until the handle is closed. The call
-// itself has CallTimeout; the wait ends with ctx, with conn (ErrClosed),
-// or with the portal leaving the bus (ErrLeft). No method here takes a
+// itself has CallTimeout; it and the wait end with ctx, and a call given
+// up closes its Request, which takes down the dialog it shows. The wait
+// ends too with conn (ErrClosed), or
+// with the portal leaving the bus (ErrLeft). No method here takes a
 // descriptor, so those the results carry are closed.
 func Call(ctx context.Context, conn *dbus.Conn, method, token string, opts map[string]dbus.Variant, args ...any) (Response, dbus.ObjectPath, error) {
 	ctx, cancel := context.WithCancel(ctx)
@@ -147,6 +170,12 @@ func Call(ctx context.Context, conn *dbus.Conn, method, token string, opts map[s
 	if err := watch(predicted); err != nil {
 		return Response{}, "", err
 	}
+	giveUp := func(handle dbus.ObjectPath, why error) error {
+		if err := conn.Object(Name, handle).Call(Interface+".Close", dbus.FlagNoReplyExpected).Err; err != nil {
+			return errors.Join(why, fmt.Errorf("portal %s: close its request at %s: %w", method, handle, err))
+		}
+		return why
+	}
 	opts["handle_token"] = dbus.MakeVariant(token)
 	calling, stopCall := context.WithTimeout(ctx, CallTimeout)
 	defer stopCall()
@@ -154,6 +183,9 @@ func Call(ctx context.Context, conn *dbus.Conn, method, token string, opts map[s
 	if err := conn.Object(Name, Path).CallWithContext(calling, method, 0, append(slices.Clone(args), opts)...).Store(&handle); err != nil {
 		if conn.Context().Err() != nil {
 			return Response{}, "", fmt.Errorf("portal %s: %w", method, ErrClosed)
+		}
+		if calling.Err() != nil {
+			return Response{}, "", giveUp(predicted, CallError(method, err))
 		}
 		return Response{}, "", CallError(method, err)
 	}
@@ -171,6 +203,6 @@ func Call(ctx context.Context, conn *dbus.Conn, method, token string, opts map[s
 		if conn.Context().Err() != nil {
 			return Response{}, "", fmt.Errorf("portal %s: %w", method, ErrClosed)
 		}
-		return Response{}, "", fmt.Errorf("portal %s: waiting for its response: %w", method, ctx.Err())
+		return Response{}, "", giveUp(handle, fmt.Errorf("portal %s: waiting for its response: %w", method, ctx.Err()))
 	}
 }

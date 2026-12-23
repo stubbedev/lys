@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/capture"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
@@ -43,7 +44,7 @@ func restoreRig(t *testing.T, token restoreToken, windows []capture.Toplevel, di
 		"types": dbus.MakeVariant(sourceMonitor | sourceWindow), "multiple": dbus.MakeVariant(true),
 	})
 	code, res := r.castStart(t)
-	if code != ResponseSuccess {
+	if code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	reissued, ok := decodeRestore(res["restore_data"])

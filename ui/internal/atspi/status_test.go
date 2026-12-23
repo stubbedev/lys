@@ -51,7 +51,7 @@ func TestWatchStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	status := &fakeStatus{}
-	if err := conn.ExportAll(status, proto.BusPath, "org.freedesktop.DBus.Properties"); err != nil {
+	if err := conn.ExportAll(status, proto.BusPath, dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
 	}
 	got := make(chan bool, 4)
@@ -71,7 +71,7 @@ func TestWatchStatus(t *testing.T) {
 		status.mu.Lock()
 		status.screenReader = screenReader
 		status.mu.Unlock()
-		if err := conn.Emit(proto.BusPath, "org.freedesktop.DBus.Properties.PropertiesChanged", proto.IfaceStatus,
+		if err := conn.Emit(proto.BusPath, dbusx.PropertiesChanged.Name(), proto.IfaceStatus,
 			map[string]dbus.Variant{"ScreenReaderEnabled": dbus.MakeVariant(screenReader)}, []string{}); err != nil {
 			t.Fatal(err)
 		}
@@ -93,7 +93,7 @@ func TestAStoppedWatchHandsItsConnectionBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	status := &fakeStatus{}
-	if err := conn.ExportAll(status, proto.BusPath, "org.freedesktop.DBus.Properties"); err != nil {
+	if err := conn.ExportAll(status, proto.BusPath, dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
 	}
 	shared := bus.Conn(t)
@@ -104,7 +104,7 @@ func TestAStoppedWatchHandsItsConnectionBack(t *testing.T) {
 	}
 	stop()
 	stop()
-	if err := shared.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
+	if err := dbustest.RoundTrip(shared); err != nil {
 		t.Fatalf("stop closed the shared connection: %v", err)
 	}
 	if reports != 1 {
@@ -127,7 +127,7 @@ func TestAStatusWatchClosesTheDescriptorsOfEverySignal(t *testing.T) {
 	if _, err := launcher.RequestName(proto.BusName, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
-	if err := launcher.ExportAll(&fakeStatus{}, proto.BusPath, "org.freedesktop.DBus.Properties"); err != nil {
+	if err := launcher.ExportAll(&fakeStatus{}, proto.BusPath, dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
 	}
 	impostor := bus.Conn(t)
@@ -164,7 +164,7 @@ func TestAStatusWatchClosesTheDescriptorsOfEverySignal(t *testing.T) {
 	for range events {
 		emit(impostor, false)
 	}
-	if err := impostor.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
+	if err := dbustest.RoundTrip(impostor); err != nil {
 		t.Fatal(err)
 	}
 	for i := range events {

@@ -16,7 +16,7 @@ func Get[T any](ctx context.Context, obj dbus.BusObject, iface, prop string) (T,
 
 func get[T any](ctx context.Context, obj dbus.BusObject, flags dbus.Flags, iface, prop string) (T, error) {
 	var raw dbus.Variant
-	if err := obj.CallWithContext(ctx, PropertiesInterface+".Get", flags, iface, prop).Store(&raw); err != nil {
+	if err := obj.CallWithContext(ctx, MethodGet, flags, iface, prop).Store(&raw); err != nil {
 		var zero T
 		return zero, unread(obj, iface, prop, received(err))
 	}
@@ -44,7 +44,7 @@ func GetAllAsOf(ctx context.Context, obj dbus.BusObject, iface string) (props ma
 }
 
 func getAll(ctx context.Context, obj dbus.BusObject, flags dbus.Flags, iface string) (props map[string]dbus.Variant, answered dbus.Sequence, err error) {
-	call := obj.CallWithContext(ctx, PropertiesInterface+".GetAll", flags, iface)
+	call := obj.CallWithContext(ctx, MethodGetAll, flags, iface)
 	err = received(call.Err)
 	if err == nil {
 		props, err = wireValues(call.Body)

@@ -1,11 +1,13 @@
 package portalsettings
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"sync"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -115,8 +117,8 @@ func (s *setting[T]) update(m *Monitor, v T) {
 // false when the portal gave no answer at all, which says nothing about
 // the preferences; a refusal or an unreadable reply reads as no keys.
 func readAllSettings(conn *dbus.Conn) (values portalValues, ok bool) {
-	body, err := call(conn.Object(portalName, portalPath), readTimeout,
-		readAll, []string{schemeNamespace, interfaceNamespace, IdleNamespace, AppearanceNamespace})
+	body, err := call(conn.Object(portalrequest.Name, portalrequest.Path), readTimeout,
+		readAll, []string{StandardNamespace, GNOMEInterfaceNamespace, IdleNamespace, AppearanceNamespace})
 	switch {
 	case err != nil && !portalAnswered(err):
 		return nil, false
@@ -137,9 +139,9 @@ func portalAnswered(err error) bool {
 		return false
 	}
 	switch reply.Name {
-	case "org.freedesktop.DBus.Error.ServiceUnknown", "org.freedesktop.DBus.Error.NameHasNoOwner",
-		"org.freedesktop.DBus.Error.NoReply", "org.freedesktop.DBus.Error.Timeout", "org.freedesktop.DBus.Error.Disconnected",
-		"org.freedesktop.DBus.Error.UnknownObject", "org.freedesktop.DBus.Error.UnknownInterface", "org.freedesktop.DBus.Error.UnknownMethod":
+	case dbusx.NameServiceUnknown, dbusx.NameHasNoOwner,
+		dbusx.NameNoReply, dbusx.NameTimeout, dbusx.NameDisconnected,
+		dbusx.NameUnknownObject, dbusx.NameUnknownInterface, dbusx.NameUnknownMethod:
 		return false
 	}
 	return true
@@ -153,18 +155,15 @@ type settingChange struct {
 	Value     dbus.Variant `dbus:"value"`
 }
 
-var settingChanged = dbusx.NewSignal[settingChange](portalIface, "SettingChanged")
+var settingChanged = dbusx.NewSignal[settingChange](Interface, "SettingChanged")
 
 // portalOwned is the bounded name-ownership probe every refresh starts
 // with: no portal means Unknown-shaped zeros, deliberately without
 // on-demand activation (a startup that may sit 25s waiting for dbus
 // activation is worse than Unknown).
 func portalOwned(conn *dbus.Conn) bool {
-	body, err := call(conn.BusObject(), probeTimeout,
-		"org.freedesktop.DBus.NameHasOwner", portalName)
-	if err != nil || len(body) != 1 {
-		return false
-	}
-	owned, _ := body[0].(bool)
-	return owned
+	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
+	defer cancel()
+	owned, err := dbusx.HasOwner(ctx, conn, portalrequest.Name)
+	return err == nil && owned
 }

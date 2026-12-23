@@ -55,9 +55,9 @@ func (m methods) SetTimerSlack(unit string, ns uint64, sender dbus.Sender) *dbus
 	if err != nil {
 		return dbusx.InvalidArgs(err.Error())
 	}
-	var uid uint32
-	if err := m.conn.BusObject().Call("org.freedesktop.DBus.GetConnectionUnixUser", 0, string(sender)).Store(&uid); err != nil {
-		return dbusx.Refuse(fmt.Errorf("the user of %s: %w", sender, err))
+	uid, err := dbusx.UserID(context.Background(), m.conn, string(sender))
+	if err != nil {
+		return dbusx.Refuse(err)
 	}
 	if err := m.slacker.SetTimerSlack(uid, u, slack); err != nil {
 		return dbusx.Refuse(fmt.Errorf("timer slack %v for %s of user %d: %w", slack, u, uid, err))

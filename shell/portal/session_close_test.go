@@ -4,6 +4,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -87,7 +88,7 @@ func TestSessionCloseDismissesItsPicker(t *testing.T) {
 			done := startAsync(t, tc, r)
 			p.waitOpen(t, handle)
 			r.closeSession(t, sessA)
-			if code := waittest.For(t, done, "the call to reply"); code != ResponseCancelled {
+			if code := waittest.For(t, done, "the call to reply"); code != portalrequest.ResponseCancelled {
 				t.Errorf("Start = %d after the session closed, want cancelled", code)
 			}
 			if got := p.dismissed.Load(); len(got) != 1 || got[0] != string(handle) {
@@ -112,7 +113,7 @@ func TestSessionCloseWhileStreamsStartStopsThem(t *testing.T) {
 			r, f, _ := tc.setup(t)
 			var once sync.Once
 			f.starting.Store(func() { once.Do(func() { r.closeSession(t, sessA) }) })
-			if code := waittest.For(t, startAsync(t, tc, r), "the call to reply"); code != ResponseCancelled {
+			if code := waittest.For(t, startAsync(t, tc, r), "the call to reply"); code != portalrequest.ResponseCancelled {
 				t.Errorf("Start = %d after the session closed, want cancelled", code)
 			}
 			if got := len(f.streams.Load()); got != 2 {
@@ -135,7 +136,7 @@ func TestOpenSessionStreamsThePick(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r, f, p := tc.setup(t)
 			f.starting.Store(func() {})
-			if code := waittest.For(t, startAsync(t, tc, r), "the call to reply"); code != ResponseSuccess {
+			if code := waittest.For(t, startAsync(t, tc, r), "the call to reply"); code != portalrequest.ResponseSuccess {
 				t.Fatalf("Start = %d", code)
 			}
 			if got := p.dismissed.Load(); len(got) != 0 {
@@ -171,7 +172,7 @@ func TestSessionCloseDismissesItsShortcutConsent(t *testing.T) {
 	}()
 	d.waitOpen(t, handle)
 	r.closeSession(t, sessA)
-	if code := waittest.For(t, done, "the call to reply"); code != ResponseCancelled {
+	if code := waittest.For(t, done, "the call to reply"); code != portalrequest.ResponseCancelled {
 		t.Errorf("BindShortcuts = %d after the session closed, want cancelled", code)
 	}
 	if got := d.dismissed.Load(); len(got) != 1 || got[0] != string(handle) {

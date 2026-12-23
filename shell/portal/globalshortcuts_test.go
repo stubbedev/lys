@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -61,7 +62,7 @@ func (r *rig) shortcutSession(t *testing.T, session dbus.ObjectPath) {
 // a caller the frontend could not identify.
 func (r *rig) shortcutSessionAs(t *testing.T, session dbus.ObjectPath, appID string) {
 	t.Helper()
-	if code, _ := r.interactive(t, GlobalShortcutsIface+".CreateSession", handle, session, appID, Vardict{}); code != ResponseSuccess {
+	if code, _ := r.interactive(t, GlobalShortcutsIface+".CreateSession", handle, session, appID, Vardict{}); code != portalrequest.ResponseSuccess {
 		t.Fatalf("CreateSession = %d", code)
 	}
 }
@@ -134,7 +135,7 @@ func TestGlobalShortcutsBindAndActivate(t *testing.T) {
 	r.shortcutSession(t, sessA)
 	mic := shortcut{"mic", Vardict{"description": dbus.MakeVariant("Toggle mic"), "preferred_trigger": dbus.MakeVariant("CTRL+M")}}
 	code, bound := r.bind(t, sessA, mic)
-	if code != ResponseSuccess || !slices.Equal(shortcutIDs(bound), []string{"mic=Toggle mic"}) {
+	if code != portalrequest.ResponseSuccess || !slices.Equal(shortcutIDs(bound), []string{"mic=Toggle mic"}) {
 		t.Fatalf("bind = %d %v", code, bound)
 	}
 	if _, has := bound[0].Props["preferred_trigger"]; has || !strings.Contains(stringOr(bound[0].Props, "trigger_description", ""), "global, org.app:mic") {
@@ -179,10 +180,10 @@ func TestGlobalShortcutsBindAndActivate(t *testing.T) {
 	if s := r.shortcutSignals(t); len(s) != 0 {
 		t.Errorf("a closed session's key signalled %v", s)
 	}
-	if code, _ := r.interactive(t, GlobalShortcutsIface+".ListShortcuts", handle, sessA); code != ResponseOther {
+	if code, _ := r.interactive(t, GlobalShortcutsIface+".ListShortcuts", handle, sessA); code != portalrequest.ResponseOther {
 		t.Errorf("a closed session's ListShortcuts = %d, want other", code)
 	}
-	if code, _ := r.bind(t, sessA, shortcut{"x", props("X")}); code != ResponseOther {
+	if code, _ := r.bind(t, sessA, shortcut{"x", props("X")}); code != portalrequest.ResponseOther {
 		t.Errorf("a closed session's BindShortcuts = %d, want other", code)
 	}
 }
@@ -230,7 +231,7 @@ func TestGlobalShortcutsRememberTheBinds(t *testing.T) {
 		t.Errorf("a fresh session lists %v, want the earlier bind", got)
 	}
 	asked := len(d.callers.Load())
-	if code, _ := r.bind(t, sessB, shortcut{"mic", props("Mic")}); code != ResponseSuccess || len(d.callers.Load()) != asked {
+	if code, _ := r.bind(t, sessB, shortcut{"mic", props("Mic")}); code != portalrequest.ResponseSuccess || len(d.callers.Load()) != asked {
 		t.Errorf("re-binding a known shortcut = %d, asked %d more times", code, len(d.callers.Load())-asked)
 	}
 	r.bind(t, sessB, shortcut{"next", props("Next")})
@@ -239,7 +240,7 @@ func TestGlobalShortcutsRememberTheBinds(t *testing.T) {
 	}
 	d.yes.Store(false)
 	r.shortcutSession(t, sessC)
-	if code, _ := r.bind(t, sessC, shortcut{"other", props("Other")}); code != ResponseCancelled {
+	if code, _ := r.bind(t, sessC, shortcut{"other", props("Other")}); code != portalrequest.ResponseCancelled {
 		t.Errorf("a denied bind = %d, want cancelled", code)
 	}
 }
@@ -253,7 +254,7 @@ func TestGlobalShortcutsUnidentifiedAppsShareNothing(t *testing.T) {
 	r, f, d := shortcutsRig(t, nil)
 	r.shortcutSessionAs(t, sessA, "")
 	r.shortcutSessionAs(t, sessB, "")
-	if code, bound := r.bind(t, sessA, shortcut{"toggle", props("A")}); code != ResponseSuccess ||
+	if code, bound := r.bind(t, sessA, shortcut{"toggle", props("A")}); code != portalrequest.ResponseSuccess ||
 		len(bound) != 1 || !strings.Contains(stringOr(bound[0].Props, "trigger_description", ""), "global, unidentified-1_2-a:toggle") {
 		t.Fatalf("bind = %d %v", code, bound)
 	}
@@ -289,7 +290,7 @@ func TestGlobalShortcutsUnidentifiedAppsShareNothing(t *testing.T) {
 func TestGlobalShortcutsWithoutTheProtocol(t *testing.T) {
 	r, _, _ := shortcutsRig(t, errors.New("no hyprland_global_shortcuts_manager_v1"))
 	r.shortcutSession(t, sessA)
-	if code, bound := r.bind(t, sessA, shortcut{"mic", props("Mic")}); code != ResponseOther || len(bound) != 0 {
+	if code, bound := r.bind(t, sessA, shortcut{"mic", props("Mic")}); code != portalrequest.ResponseOther || len(bound) != 0 {
 		t.Errorf("bind = %d %v, want other", code, bound)
 	}
 	if got := r.listShortcuts(t, sessA); len(got) != 0 {

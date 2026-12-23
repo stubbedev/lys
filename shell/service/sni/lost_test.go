@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/statusnotifier"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -67,7 +68,7 @@ func TestAnAnswerIsOrderedAgainstTheLossOfItsName(t *testing.T) {
 		h := playedHost(t, bus, store)
 		item := startItem(t, bus, "gone")
 		unique := item.conn.Names()[0]
-		answer := h.answerOf(t, unique+"/StatusNotifierItem")
+		answer := h.answerOf(t, unique+statusnotifier.ItemPath)
 		if err := item.conn.Close(); err != nil {
 			t.Fatal(err)
 		}
@@ -87,7 +88,7 @@ func TestAnAnswerIsOrderedAgainstTheLossOfItsName(t *testing.T) {
 		h := playedHost(t, bus, store)
 		item := startItem(t, bus, "released")
 		ownName(t, item.conn, itemName, dbus.NameFlagDoNotQueue, dbus.RequestNameReplyPrimaryOwner)
-		answer := h.answerOf(t, itemName+"/StatusNotifierItem")
+		answer := h.answerOf(t, itemName+statusnotifier.ItemPath)
 		if answer.owner != item.conn.Names()[0] {
 			t.Fatalf("the item's owner reads %q, want %q", answer.owner, item.conn.Names()[0])
 		}
@@ -108,7 +109,7 @@ func TestAnAnswerIsOrderedAgainstTheLossOfItsName(t *testing.T) {
 		ownName(t, item.conn, itemName, 0, dbus.RequestNameReplyPrimaryOwner)
 		ownName(t, bus.Conn(t), itemName, 0, dbus.RequestNameReplyInQueue)
 		unique := item.conn.Names()[0]
-		answer := h.answerOf(t, itemName+"/StatusNotifierItem")
+		answer := h.answerOf(t, itemName+statusnotifier.ItemPath)
 		if err := item.conn.Close(); err != nil {
 			t.Fatal(err)
 		}
@@ -125,7 +126,7 @@ func TestAnAnswerIsOrderedAgainstTheLossOfItsName(t *testing.T) {
 		conn := bus.Conn(t)
 		ownName(t, conn, itemName, dbus.NameFlagDoNotQueue, dbus.RequestNameReplyPrimaryOwner)
 		frozen := freeze(t, conn, map[string]dbus.Variant{"Id": dbus.MakeVariant("taken again")})
-		h.track(itemName+"/StatusNotifierItem", everyProperty)
+		h.track(itemName+statusnotifier.ItemPath, everyProperty)
 		waittest.For(t, frozen.asked, "read of the item")
 		if _, err := conn.ReleaseName(itemName); err != nil {
 			t.Fatal(err)
@@ -153,7 +154,7 @@ func TestAnAnswerIsOrderedAgainstTheLossOfItsName(t *testing.T) {
 		item := startItem(t, bus, "staying")
 		other := bus.Conn(t)
 		gone := other.Names()[0]
-		answer := h.answerOf(t, item.conn.Names()[0]+"/StatusNotifierItem")
+		answer := h.answerOf(t, item.conn.Names()[0]+statusnotifier.ItemPath)
 		if err := other.Close(); err != nil {
 			t.Fatal(err)
 		}
@@ -223,7 +224,7 @@ func TestARegistrationIsOrderedAgainstTheLossOfItsName(t *testing.T) {
 			h.nameLost(loss)
 			return answered, nil
 		}
-		dropped(t, h, w, unique+"/StatusNotifierItem")
+		dropped(t, h, w, unique+statusnotifier.ItemPath)
 	})
 	t.Run("the item left the bus before its registration was handled", func(t *testing.T) {
 		bus := dbustest.Start(t)
@@ -234,7 +235,7 @@ func TestARegistrationIsOrderedAgainstTheLossOfItsName(t *testing.T) {
 			t.Fatal(err)
 		}
 		h.nameLost(h.lossOf(t, unique))
-		dropped(t, h, w, unique+"/StatusNotifierItem")
+		dropped(t, h, w, unique+statusnotifier.ItemPath)
 	})
 	t.Run("the name's previous owner left before the bus answered", func(t *testing.T) {
 		bus := dbustest.Start(t)
@@ -255,7 +256,7 @@ func TestARegistrationIsOrderedAgainstTheLossOfItsName(t *testing.T) {
 			h.nameLost(loss)
 			return answered, err
 		}
-		service := itemName + "/StatusNotifierItem"
+		service := itemName + statusnotifier.ItemPath
 		registered := make(chan struct{})
 		go func() {
 			defer close(registered)

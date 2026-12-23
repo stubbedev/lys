@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/fdnotify"
 	login1 "github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/wallpaperipc"
@@ -661,7 +662,7 @@ func TestInhibitMonitorFollowsTheLockScreen(t *testing.T) {
 		return s.Body[0].(dbus.ObjectPath), s.Body[1].(map[string]dbus.Variant)
 	}
 	var code uint32
-	if err := r.obj.Call(InhibitIface+".CreateMonitor", 0, handle, sessA, "org.app", "").Store(&code); err != nil || code != ResponseSuccess {
+	if err := r.obj.Call(InhibitIface+".CreateMonitor", 0, handle, sessA, "org.app", "").Store(&code); err != nil || code != portalrequest.ResponseSuccess {
 		t.Fatalf("CreateMonitor = %d, %v", code, err)
 	}
 	session, state := next()

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -15,8 +16,8 @@ func TestReportWriteShowsAFailureAndHidesASuccess(t *testing.T) {
 	if alert.Visible() {
 		t.Fatal("the alert shows before any write")
 	}
-	reportWrite(alert, "test", "It failed", errors.New("org.freedesktop.DBus.Error.AccessDenied"))
-	if !alert.Visible() || alert.Title() != "It failed" || alert.Description() != "org.freedesktop.DBus.Error.AccessDenied" {
+	reportWrite(alert, "test", "It failed", errors.New(dbusx.NameAccessDenied))
+	if !alert.Visible() || alert.Title() != "It failed" || alert.Description() != dbusx.NameAccessDenied {
 		t.Errorf("after a failure: visible %v title %q description %q", alert.Visible(), alert.Title(), alert.Description())
 	}
 	reportWrite(alert, "test", "It failed", nil)

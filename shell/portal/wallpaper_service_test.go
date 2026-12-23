@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/service/wallpaper/extract"
+	"github.com/stubbedev/lys/lib/portalsettings"
 	"github.com/stubbedev/lys/shell/service/wallpaper"
 	"github.com/stubbedev/lys/shell/service/wallpaperipc"
 	"github.com/stubbedev/lys/ui/gtksettings"
@@ -44,7 +45,7 @@ func TestTheAccentFollowsTheShellsOwnWallpaperService(t *testing.T) {
 	if err := r.cfg.SetByPath("styling.theme-provider", "wallpaper"); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.changed(t); !slices.Contains(got, AppearanceNS+" "+keyAccentColor) {
+	if got := r.changed(t); !slices.Contains(got, portalsettings.StandardNamespace+" "+portalsettings.AccentColorKey) {
 		t.Fatalf("switching to the wallpaper provider emitted %v, want the accent", got)
 	}
 	writeWallpaperPalette(t, "#ff9040")
@@ -54,10 +55,10 @@ func TestTheAccentFollowsTheShellsOwnWallpaperService(t *testing.T) {
 	if err := wallpaperipc.NewClient(r.bus.Conn(t)).ExtractColors(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.changed(t); !slices.Equal(got, []string{AppearanceNS + " " + keyAccentColor}) {
+	if got := r.changed(t); !slices.Equal(got, []string{portalsettings.StandardNamespace + " " + portalsettings.AccentColorKey}) {
 		t.Fatalf("the service's extraction emitted %v, want the accent alone", got)
 	}
-	if v, _ := r.read(AppearanceNS, keyAccentColor); !slices.Equal(v.([]any), []any{1.0, 0x90 / 255.0, 0x40 / 255.0}) {
+	if v, _ := r.read(portalsettings.StandardNamespace, portalsettings.AccentColorKey); !slices.Equal(v.([]any), []any{1.0, 0x90 / 255.0, 0x40 / 255.0}) {
 		t.Errorf("accent after the extraction = %v, want the new primary", v)
 	}
 }

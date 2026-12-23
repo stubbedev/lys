@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
@@ -185,10 +186,10 @@ func castRigOf(t *testing.T, f *fakeStarts) *rig {
 
 func (r *rig) castSession(t *testing.T, options Vardict) {
 	t.Helper()
-	if code, _ := r.interactive(t, ScreenCastIface+".CreateSession", handle, sessA, "org.app", Vardict{}); code != ResponseSuccess {
+	if code, _ := r.interactive(t, ScreenCastIface+".CreateSession", handle, sessA, "org.app", Vardict{}); code != portalrequest.ResponseSuccess {
 		t.Fatalf("CreateSession = %d", code)
 	}
-	if code, _ := r.interactive(t, ScreenCastIface+".SelectSources", handle, sessA, "org.app", options); code != ResponseSuccess {
+	if code, _ := r.interactive(t, ScreenCastIface+".SelectSources", handle, sessA, "org.app", options); code != portalrequest.ResponseSuccess {
 		t.Fatalf("SelectSources = %d", code)
 	}
 }
@@ -246,7 +247,7 @@ func TestScreenCastPicksAndStreams(t *testing.T) {
 	p := serveSharePicker(t, r, "r/screen:DP-1")
 	r.castSession(t, Vardict{"persist_mode": dbus.MakeVariant(uint32(2))})
 	code, res := r.castStart(t)
-	if code != ResponseSuccess {
+	if code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	if got := f.started.Load(); !slices.Equal(got, []string{"screen:DP-1"}) {
@@ -301,7 +302,7 @@ func TestScreenCastStreamGeometry(t *testing.T) {
 	r.castSession(t, Vardict{"types": dbus.MakeVariant(sourceMonitor | sourceWindow), "multiple": dbus.MakeVariant(true)})
 	code, res := r.castStart(t)
 	streams := castStreams(t, res)
-	if code != ResponseSuccess || len(streams) != 2 {
+	if code != portalrequest.ResponseSuccess || len(streams) != 2 {
 		t.Fatalf("Start = %d, %+v", code, streams)
 	}
 	region, window := streams[0].Props, streams[1].Props
@@ -319,7 +320,7 @@ func TestScreenCastStreamGeometry(t *testing.T) {
 	serveSharePicker(t, r2, "/screen:DP-1")
 	r2.castSession(t, Vardict{})
 	code, res = r2.castStart(t)
-	if streams := castStreams(t, res); code != ResponseSuccess || len(streams) != 1 {
+	if streams := castStreams(t, res); code != portalrequest.ResponseSuccess || len(streams) != 1 {
 		t.Fatalf("without geometry Start = %d, %+v", code, streams)
 	} else if _, has := streams[0].Props["position"]; has {
 		t.Errorf("a position without geometry: %v", streams[0].Props)
@@ -330,7 +331,7 @@ func TestScreenCastStreamGeometry(t *testing.T) {
 // of a type not asked for fails Start.
 func TestScreenCastRefusesWhatIsNotOffered(t *testing.T) {
 	r, f := castRig(t)
-	if code, _ := r.interactive(t, ScreenCastIface+".CreateSession", handle, sessA, "org.app", Vardict{}); code != ResponseSuccess {
+	if code, _ := r.interactive(t, ScreenCastIface+".CreateSession", handle, sessA, "org.app", Vardict{}); code != portalrequest.ResponseSuccess {
 		t.Fatal("CreateSession failed")
 	}
 	for _, options := range []Vardict{
@@ -340,15 +341,15 @@ func TestScreenCastRefusesWhatIsNotOffered(t *testing.T) {
 		{"cursor_mode": dbus.MakeVariant(uint32(0))},
 		{"cursor_mode": dbus.MakeVariant(uint32(cursorEmbedded | cursorMetadata))},
 	} {
-		if code, _ := r.interactive(t, ScreenCastIface+".SelectSources", handle, sessA, "org.app", options); code != ResponseOther {
+		if code, _ := r.interactive(t, ScreenCastIface+".SelectSources", handle, sessA, "org.app", options); code != portalrequest.ResponseOther {
 			t.Errorf("SelectSources %v = %d, want other", options, code)
 		}
 	}
 	serveSharePicker(t, r, "/window:w1")
-	if code, _ := r.interactive(t, ScreenCastIface+".SelectSources", handle, sessA, "org.app", Vardict{"types": dbus.MakeVariant(sourceMonitor)}); code != ResponseSuccess {
+	if code, _ := r.interactive(t, ScreenCastIface+".SelectSources", handle, sessA, "org.app", Vardict{"types": dbus.MakeVariant(sourceMonitor)}); code != portalrequest.ResponseSuccess {
 		t.Fatal("SelectSources failed")
 	}
-	if code, _ := r.castStart(t); code != ResponseOther || len(f.started.Load()) != 0 {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseOther || len(f.started.Load()) != 0 {
 		t.Errorf("a window for a monitor-only request = %d, started %v", code, f.started.Load())
 	}
 }
@@ -359,7 +360,7 @@ func TestScreenCastTakesTheMetadataCursorMode(t *testing.T) {
 	r, f := castRig(t)
 	serveSharePicker(t, r, "/screen:DP-1")
 	r.castSession(t, Vardict{"cursor_mode": dbus.MakeVariant(uint32(cursorMetadata))})
-	if code, _ := r.castStart(t); code != ResponseSuccess {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	if got := f.started.Load(); !slices.Equal(got, []string{"screen:DP-1+meta"}) {
@@ -393,7 +394,7 @@ func TestScreenCastReplaysARestoreToken(t *testing.T) {
 	token := dbus.MakeVariant(encodeRestore(grantOf(kept...)))
 	r.castSession(t, Vardict{"restore_data": token, "persist_mode": dbus.MakeVariant(uint32(2)), "types": dbus.MakeVariant(sourceMonitor | sourceWindow)})
 	code, res := r.castStart(t)
-	if code != ResponseSuccess || len(p.asked.Load()) != 0 {
+	if code != portalrequest.ResponseSuccess || len(p.asked.Load()) != 0 {
 		t.Fatalf("Start = %d, picker asked %v: a token replays without one", code, p.asked.Load())
 	}
 	if got := f.started.Load(); !slices.Equal(got, []string{"region:DP-2@5,6,640,480", "window:w1"}) {
@@ -407,7 +408,7 @@ func TestScreenCastReplaysARestoreToken(t *testing.T) {
 	r2, f2 := castRig(t)
 	p2 := serveSharePicker(t, r2, "/screen:DP-1")
 	r2.castSession(t, Vardict{"restore_data": token})
-	if code, _ := r2.castStart(t); code != ResponseSuccess || len(p2.asked.Load()) != 1 || !slices.Equal(f2.started.Load(), []string{"screen:DP-1"}) {
+	if code, _ := r2.castStart(t); code != portalrequest.ResponseSuccess || len(p2.asked.Load()) != 1 || !slices.Equal(f2.started.Load(), []string{"screen:DP-1"}) {
 		t.Errorf("a token of another type = %d, asked %d, started %v", code, len(p2.asked.Load()), f2.started.Load())
 	}
 }
@@ -418,7 +419,7 @@ func TestScreenCastRepromptsAGoneRestoreTarget(t *testing.T) {
 	r, f := castRig(t)
 	p := serveSharePicker(t, r, "/screen:DP-1")
 	r.castSession(t, Vardict{"restore_data": dbus.MakeVariant(encodeRestore(grantOf(sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: "DP-9"})))})
-	if code, _ := r.castStart(t); code != ResponseSuccess {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	if got := f.started.Load(); !slices.Equal(got, []string{"screen:DP-1"}) || len(p.asked.Load()) != 1 {
@@ -427,7 +428,7 @@ func TestScreenCastRepromptsAGoneRestoreTarget(t *testing.T) {
 	r2, f2 := castRig(t, "screen:DP-2")
 	p2 := serveSharePicker(t, r2, "/screen:DP-1")
 	r2.castSession(t, Vardict{"restore_data": dbus.MakeVariant(encodeRestore(grantOf(sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: "DP-2"})))})
-	if code, _ := r2.castStart(t); code != ResponseSuccess {
+	if code, _ := r2.castStart(t); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	if got := f2.started.Load(); !slices.Equal(got, []string{"screen:DP-2", "screen:DP-1"}) || len(p2.asked.Load()) != 1 {
@@ -438,11 +439,11 @@ func TestScreenCastRepromptsAGoneRestoreTarget(t *testing.T) {
 func TestScreenCastCancels(t *testing.T) {
 	r, f := castRig(t)
 	r.castSession(t, Vardict{})
-	if code, _ := r.castStart(t); code != ResponseOther {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseOther {
 		t.Errorf("no shell = %d, want other once the shell did not appear", code)
 	}
 	serveSharePicker(t, r, "")
-	if code, _ := r.castStart(t); code != ResponseCancelled || len(f.started.Load()) != 0 {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseCancelled || len(f.started.Load()) != 0 {
 		t.Errorf("picker cancel = %d, started %v", code, f.started.Load())
 	}
 }
@@ -451,7 +452,7 @@ func TestScreenCastStartsAllOrNothing(t *testing.T) {
 	r, f := castRig(t, "screen:HDMI-A-1")
 	p := serveSharePicker(t, r, "/screen:DP-1;screen:HDMI-A-1")
 	r.castSession(t, Vardict{"multiple": dbus.MakeVariant(true)})
-	if code, _ := r.castStart(t); code != ResponseOther {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseOther {
 		t.Fatalf("Start = %d, want other", code)
 	}
 	if asked := p.asked.Load(); !asked[0].(sharepickeripc.Request).Multiple {
@@ -529,7 +530,7 @@ func TestScreenCastSourceLossClosesTheSession(t *testing.T) {
 	}
 	serveSharePicker(t, r, "/screen:DP-1;window:w1")
 	r.castSession(t, Vardict{"multiple": dbus.MakeVariant(true), "types": dbus.MakeVariant(sourceMonitor | sourceWindow)})
-	if code, _ := r.castStart(t); code != ResponseSuccess {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	streams := f.streams.Load()
@@ -541,7 +542,7 @@ func TestScreenCastSourceLossClosesTheSession(t *testing.T) {
 	if _, live := r.backend.sessions.get(sessA); live {
 		t.Error("the session stayed live")
 	}
-	if code, _ := r.castStart(t); code != ResponseOther {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseOther {
 		t.Errorf("Start on the closed session = %d, want other", code)
 	}
 }
@@ -554,7 +555,7 @@ func TestScreenCastClosingIsNotSourceLoss(t *testing.T) {
 	}
 	serveSharePicker(t, r, "/screen:DP-1")
 	r.castSession(t, Vardict{})
-	if code, _ := r.castStart(t); code != ResponseSuccess {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	if err := r.client.Object(BusName, sessA).Call(SessionIface+".Close", 0).Err; err != nil {
@@ -568,10 +569,10 @@ func TestScreenCastClosingIsNotSourceLoss(t *testing.T) {
 // either on an unknown or another app's session fail.
 func TestSessionsRefuseOtherInterfaces(t *testing.T) {
 	r, _ := castRig(t)
-	if code, _ := r.interactive(t, RemoteDesktopIface+".CreateSession", handle, sessA, "org.app", Vardict{}); code != ResponseSuccess {
+	if code, _ := r.interactive(t, RemoteDesktopIface+".CreateSession", handle, sessA, "org.app", Vardict{}); code != portalrequest.ResponseSuccess {
 		t.Fatal("RemoteDesktop CreateSession failed")
 	}
-	if code, _ := r.interactive(t, ScreenCastIface+".CreateSession", handle, sessB, "org.app", Vardict{}); code != ResponseSuccess {
+	if code, _ := r.interactive(t, ScreenCastIface+".CreateSession", handle, sessB, "org.app", Vardict{}); code != portalrequest.ResponseSuccess {
 		t.Fatal("ScreenCast CreateSession failed")
 	}
 	for _, tc := range []struct {
@@ -595,12 +596,12 @@ func TestSessionsRefuseOtherInterfaces(t *testing.T) {
 			return code
 		}},
 	} {
-		if code := tc.call(); code != ResponseOther {
+		if code := tc.call(); code != portalrequest.ResponseOther {
 			t.Errorf("%s = %d, want other", tc.name, code)
 		}
 	}
 	// A RemoteDesktop session may pick screens to share.
-	if code, _ := r.interactive(t, ScreenCastIface+".SelectSources", handle, sessA, "org.app", Vardict{}); code != ResponseSuccess {
+	if code, _ := r.interactive(t, ScreenCastIface+".SelectSources", handle, sessA, "org.app", Vardict{}); code != portalrequest.ResponseSuccess {
 		t.Errorf("SelectSources on a RemoteDesktop session = %d", code)
 	}
 	if err := r.obj.Call(RemoteDesktopIface+".NotifyPointerMotion", 0, sessB, Vardict{}, 1.0, 1.0).Err; err == nil {

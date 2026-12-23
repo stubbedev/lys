@@ -10,10 +10,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-const (
-	busPath  = "/org/freedesktop/DBus"
-	rootPath = dbus.ObjectPath("/")
-)
+const rootPath = dbus.ObjectPath("/")
 
 // Properties NM is both read and followed for.
 const (
@@ -77,7 +74,7 @@ func (n nm) object(path dbus.ObjectPath) dbus.BusObject {
 
 // prop reads one property of an NM object.
 func (n nm) prop(ctx context.Context, path dbus.ObjectPath, iface, name string, out any) error {
-	return n.object(path).CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, iface, name).Store(out)
+	return n.object(path).CallWithContext(ctx, dbusx.MethodGet, 0, iface, name).Store(out)
 }
 
 // activeConnections lists NM's active-connection objects.

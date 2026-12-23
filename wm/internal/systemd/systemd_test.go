@@ -10,8 +10,9 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/systemd1"
-	"github.com/stubbedev/lys/lib/third_party/godbus"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 )
 
@@ -122,7 +123,7 @@ func systemd(t *testing.T, address, fail string, prior map[string]string) *fakeM
 	if err := conn.Export(m, systemd1.Path, systemd1.ManagerInterface); err != nil {
 		t.Fatal(err)
 	}
-	if err := conn.Export(fakeProperties{m}, "/org/freedesktop/systemd1", "org.freedesktop.DBus.Properties"); err != nil {
+	if err := conn.Export(fakeProperties{m}, systemd1.Path, dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
 	}
 	if reply, err := conn.RequestName(systemd1.BusName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {

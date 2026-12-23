@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/app"
@@ -134,7 +135,7 @@ func TestHotkeysBindThePreferredTrigger(t *testing.T) {
 	r, f, d, _ := hotkeysRig(t)
 	r.shortcutSession(t, sessA)
 	code, bound := r.bind(t, sessA, preferring("screenshot", "Take a screenshot", "CTRL+ALT+p"))
-	if code != ResponseSuccess || !slices.Equal(triggers(bound), []string{"screenshot=Ctrl+Alt+P"}) {
+	if code != portalrequest.ResponseSuccess || !slices.Equal(triggers(bound), []string{"screenshot=Ctrl+Alt+P"}) {
 		t.Fatalf("bind = %d %v", code, triggers(bound))
 	}
 	want := [][]portaldialogs.ShortcutRow{{{ID: "screenshot", Description: "Take a screenshot", Trigger: "Ctrl+Alt+P"}}}
@@ -177,7 +178,7 @@ func TestHotkeysAConflictWaitsForAnotherKey(t *testing.T) {
 		return nil, true
 	})
 	code, bound := r.bind(t, sessA, preferring("screenshot", "Take a screenshot", "CTRL+ALT+p"))
-	if code != ResponseSuccess || !slices.Equal(triggers(bound), []string{"screenshot=Super+F9"}) {
+	if code != portalrequest.ResponseSuccess || !slices.Equal(triggers(bound), []string{"screenshot=Super+F9"}) {
 		t.Fatalf("bind = %d %v", code, triggers(bound))
 	}
 	shown := editors(d)
@@ -205,7 +206,7 @@ func TestHotkeysCancellingAConflictBindsNothing(t *testing.T) {
 	r.shortcutSession(t, sessA)
 	d.editor.Store(func(n int) (map[string]string, bool) { return nil, n == 0 })
 	code, _ := r.bind(t, sessA, preferring("screenshot", "Shot", "CTRL+ALT+p"), preferring("record", "Record", "CTRL+ALT+r"))
-	if code != ResponseCancelled {
+	if code != portalrequest.ResponseCancelled {
 		t.Fatalf("bind = %d, want cancelled", code)
 	}
 	if got := f.bound.Load(); len(got) != 0 {
@@ -329,7 +330,7 @@ func TestHotkeysASecondSessionNeedsNoDialog(t *testing.T) {
 		t.Errorf("a fresh session lists %v", got)
 	}
 	code, bound := r.bind(t, sessB, preferring("screenshot", "Shot", "CTRL+ALT+p"), preferring("mute", "Mute", "CTRL+ALT+m"))
-	if code != ResponseSuccess || !slices.Equal(triggers(bound), []string{"screenshot=Ctrl+Alt+P", "mute="}) {
+	if code != portalrequest.ResponseSuccess || !slices.Equal(triggers(bound), []string{"screenshot=Ctrl+Alt+P", "mute="}) {
 		t.Fatalf("bind = %d %v", code, triggers(bound))
 	}
 	if n := len(d.callers.Load()) - asked; n != 0 {
@@ -354,7 +355,7 @@ func TestHotkeysAKeptTriggerTakenSinceGoesToTheEditor(t *testing.T) {
 	f.held.Store([]string{"Ctrl+Alt+P"})
 	d.editor.Store(func(int) (map[string]string, bool) { return map[string]string{"screenshot": "Super+F9"}, true })
 	r.shortcutSession(t, sessB)
-	if code, bound := r.bind(t, sessB, preferring("screenshot", "Shot", "CTRL+ALT+p")); code != ResponseSuccess || !slices.Equal(triggers(bound), []string{"screenshot=Super+F9"}) {
+	if code, bound := r.bind(t, sessB, preferring("screenshot", "Shot", "CTRL+ALT+p")); code != portalrequest.ResponseSuccess || !slices.Equal(triggers(bound), []string{"screenshot=Super+F9"}) {
 		t.Fatalf("bind = %d %v", code, triggers(bound))
 	}
 	if shown := editors(d); len(shown) != 2 || shown[1][0].Refusal == "" {

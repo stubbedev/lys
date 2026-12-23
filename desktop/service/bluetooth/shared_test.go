@@ -1,6 +1,10 @@
 package bluetooth
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/lib/dbustest"
+)
 
 func TestCloseHandsASharedConnectionBack(t *testing.T) {
 	f := populated(t)
@@ -15,7 +19,7 @@ func TestCloseHandsASharedConnectionBack(t *testing.T) {
 	if at, _, isDefault := f.Registration(); at != "" || isDefault {
 		t.Errorf("after Close the agent is still registered at %q (default %v)", at, isDefault)
 	}
-	if err := conn.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
+	if err := dbustest.RoundTrip(conn); err != nil {
 		t.Fatalf("Close closed the shared connection: %v", err)
 	}
 	again, err := New(t.Context(), conn, DefaultAgent)

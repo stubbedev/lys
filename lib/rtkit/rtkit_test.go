@@ -7,9 +7,10 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/rtkit"
 	"github.com/stubbedev/lys/lib/rtkit/rtkittest"
-	"github.com/stubbedev/lys/lib/third_party/godbus"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
 type recorder struct {
@@ -102,7 +103,7 @@ func TestARealtimeRequestLimitsRTTimeToWhatRtkitAllowsFirst(t *testing.T) {
 func TestARefusedRealtimeRequestLeavesRTTimeWithinRtkits(t *testing.T) {
 	address, f := serve(t)
 	was := rttime(t)
-	f.refuse(dbus.NewError("org.freedesktop.DBus.Error.AccessDenied", []any{"Operation not permitted"}))
+	f.refuse(dbus.NewError(dbusx.NameAccessDenied, []any{"Operation not permitted"}))
 	if err := open(t, address).Realtime(unix.Gettid(), 1); err == nil {
 		t.Fatal("a refused request reported success")
 	}

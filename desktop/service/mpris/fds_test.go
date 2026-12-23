@@ -34,7 +34,7 @@ func TestTheDescriptorsOfEverySignalTheServiceReadsAreClosed(t *testing.T) {
 
 	stranger := bus.Conn(t)
 	emitChanged(t, stranger, changedWith(mpris2.PlayerInterface, pipe.Write))
-	if err := stranger.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
+	if err := dbustest.RoundTrip(stranger); err != nil {
 		t.Fatal(err)
 	}
 	emitChanged(t, vlc.Conn, changedWith("org.example.Other", pipe.Write))

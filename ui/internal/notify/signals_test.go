@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -72,17 +73,17 @@ func TestPortalBroadcastSignalsArrive(t *testing.T) {
 	bus := dbustest.Session(t)
 	conn := bus.Conn(t)
 	d := &portalDaemon{sent: make(chan string, 4)}
-	if err := conn.ExportAll(d, portalPath, portalIface); err != nil {
+	if err := conn.ExportAll(d, portalrequest.Path, portalIface); err != nil {
 		t.Fatal(err)
 	}
-	claim(t, conn, portalDesktopName)
+	claim(t, conn, portalrequest.Name)
 	n := New()
 	defer n.Shutdown()
 	actions := make(chan string, 64)
 	n.OnAction(func(id, action string) { actions <- id + "/" + action })
 	id := n.Notify(Notification{Title: "t"})
 	waittest.For(t, d.sent, "the Notify call at the daemon")
-	if err := conn.Emit(portalPath, portalActionInvoked.Name(), id, "open", []dbus.Variant{}); err != nil {
+	if err := conn.Emit(portalrequest.Path, portalActionInvoked.Name(), id, "open", []dbus.Variant{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := waittest.For(t, actions, "the portal's ActionInvoked"); got != id+"/open" {
@@ -164,7 +165,7 @@ func TestSignalsCloseTheirDescriptors(t *testing.T) {
 	for range events {
 		emit(impostor, "forged", fd)
 	}
-	if err := impostor.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
+	if err := dbustest.RoundTrip(impostor); err != nil {
 		t.Fatal(err)
 	}
 	for i := range events {

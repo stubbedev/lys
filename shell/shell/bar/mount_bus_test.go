@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
@@ -113,7 +114,7 @@ func TestMountMakesNoBlockingBusCallOnTheLoop(t *testing.T) {
 	apptest.On(a, func() bool {
 		counter.loop.Store(goroutineID())
 		defer counter.loop.Store(0)
-		return session.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err == nil
+		return dbustest.RoundTrip(session) == nil
 	})
 	if n := counter.calls.Load(); n != 1 {
 		t.Errorf("a call on the loop counted %d times, want once: the counter proves nothing", n)
@@ -173,7 +174,7 @@ func TestTheBarsMountWhileBlueZIsSilent(t *testing.T) {
 	if err := bluez.Export(slowBlueZ{asked, release}, "/org/bluez", "org.bluez.AgentManager1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := bluez.Export(noBluetoothObjects{}, "/", "org.freedesktop.DBus.ObjectManager"); err != nil {
+	if err := bluez.Export(noBluetoothObjects{}, "/", dbusx.ObjectManagerInterface); err != nil {
 		t.Fatal(err)
 	}
 	restoreWidgetTheme(t)

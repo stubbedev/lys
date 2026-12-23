@@ -38,6 +38,7 @@ func TestLinksOnlyItsClients(t *testing.T) {
 		"lib/inotify",
 		"lib/isolation",
 		"lib/lazy",
+		"lib/portalrequest",
 		"lib/recentfiles",
 		"lib/shellbus",
 		"lib/systemd1",

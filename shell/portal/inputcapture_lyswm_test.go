@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/lib/eis/eistest"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -27,7 +28,7 @@ func TestInputCaptureOnLysWM(t *testing.T) {
 	})
 	r.create(t)
 	serveDialogs(t, r.rig, true)
-	if code, _ := r.start(t, captureCapabilities); code != ResponseSuccess {
+	if code, _ := r.start(t, captureCapabilities); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	var fd dbus.UnixFD
@@ -56,10 +57,10 @@ func TestInputCaptureOnLysWM(t *testing.T) {
 	}
 	right := slices.MaxFunc(zones, func(a, b zoneWire) int { return int(a.X) + int(a.Width) - int(b.X) - int(b.Width) })
 	edge := right.X + int32(right.Width)
-	if code, failed := r.barriers(t, next, barrier(9, edge, right.Y, edge, right.Y+int32(right.Height)-1), barrier(10, right.X+1, right.Y, right.X+1, right.Y+10)); code != ResponseSuccess || !slices.Equal(failed, []uint32{10}) {
+	if code, failed := r.barriers(t, next, barrier(9, edge, right.Y, edge, right.Y+int32(right.Height)-1), barrier(10, right.X+1, right.Y, right.X+1, right.Y+10)); code != portalrequest.ResponseSuccess || !slices.Equal(failed, []uint32{10}) {
 		t.Fatalf("SetPointerBarriers = %d, failed %v; want the inner barrier failed", code, failed)
 	}
-	if code := r.call(t, "Enable", Vardict{}); code != ResponseSuccess {
+	if code := r.call(t, "Enable", Vardict{}); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Enable = %d", code)
 	}
 
@@ -91,7 +92,7 @@ func TestInputCaptureOnLysWM(t *testing.T) {
 		t.Errorf("the EIS receiver never started activation %d: %q", id, c.Log)
 	}
 
-	if code := r.call(t, "Release", Vardict{"activation_id": dbus.MakeVariant(id), "cursor_position": dbus.MakeVariant(struct{ X, Y float64 }{100, 100})}); code != ResponseSuccess {
+	if code := r.call(t, "Release", Vardict{"activation_id": dbus.MakeVariant(id), "cursor_position": dbus.MakeVariant(struct{ X, Y float64 }{100, 100})}); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Release = %d", code)
 	}
 	if got := signalOptions(r.signal(t, "Deactivated"))["cursor_position"].Value(); !slices.Equal(got.([]any), []any{100.0, 100.0}) {

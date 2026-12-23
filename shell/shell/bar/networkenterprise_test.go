@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/network"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/shell/internal/portal"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -213,7 +214,7 @@ func TestNetworkEnterpriseCertificateComesFromTheFileChooser(t *testing.T) {
 	}
 	choose(answer{path: "/etc/ssl/campus-ca.pem"})
 	waitHeadless(t, v.ctx.loop, "the picked path", func() bool { return v.enterprise.caCert.Text() == "/etc/ssl/campus-ca.pem" })
-	choose(answer{err: fmt.Errorf("open: %w", portal.ErrCancelled)})
+	choose(answer{err: fmt.Errorf("open: %w", portalrequest.ErrCancelled)})
 	choose(answer{err: errors.New("no portal")})
 	waitHeadless(t, v.ctx.loop, "the chooser's failure", func() bool { return v.enterprise.browseFailed.Visible() })
 	onHeadlessLoop(v.ctx.loop, func() bool {

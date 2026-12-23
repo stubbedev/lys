@@ -3,13 +3,15 @@ package portal
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
+
+const responded = portalrequest.Interface + ".Response"
 
 // fakeChooser answers OpenFile with uri through a Response signal on the
 // spec's request path, recording the filters; cancel makes the user
@@ -36,26 +38,26 @@ func (f *fakeChooser) OpenFile(sender dbus.Sender, _ string, title string, optio
 	}
 	f.filters.Store(entries)
 	handle, _ := options["handle_token"].Value().(string)
-	path := dbus.ObjectPath(requestPrefix + strings.ReplaceAll(strings.TrimPrefix(string(sender), ":"), ".", "_") + "/" + handle)
+	path := portalrequest.HandleOf(string(sender), handle)
 	if f.legacy {
-		path = requestPrefix + "legacy/1"
+		path = portalrequest.Handles + "legacy/1"
 	}
 	if f.impostor != nil {
-		if err := responded.Emit(f.impostor, path, response{Code: ResponseCancelled, Results: map[string]dbus.Variant{}}); err != nil {
+		if err := f.impostor.Emit(path, responded, portalrequest.ResponseCancelled, map[string]dbus.Variant{}); err != nil {
 			return "", dbus.MakeFailedError(err)
 		}
-		if err := f.impostor.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
+		if err := dbustest.RoundTrip(f.impostor); err != nil {
 			return "", dbus.MakeFailedError(err)
 		}
 	}
-	code := ResponseSuccess
+	code := portalrequest.ResponseSuccess
 	if f.cancel {
-		code = ResponseCancelled
+		code = portalrequest.ResponseCancelled
 	}
 	results := map[string]dbus.Variant{"uris": dbus.MakeVariant([]string{f.uri})}
 	go func() {
 		time.Sleep(5 * time.Millisecond)
-		_ = responded.Emit(f.conn, path, response{Code: code, Results: results})
+		_ = f.conn.Emit(path, responded, code, results)
 	}()
 	return path, nil
 }
@@ -71,10 +73,10 @@ func serveChooserAs(t *testing.T, bus *dbustest.Bus, f *fakeChooser) *fakeChoose
 	t.Helper()
 	conn := bus.Conn(t)
 	f.conn = conn
-	if err := conn.Export(f, ObjectPath, FileChooserIface); err != nil {
+	if err := conn.Export(f, portalrequest.Path, FileChooserIface); err != nil {
 		t.Fatal(err)
 	}
-	if reply, err := conn.RequestName(BusName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+	if reply, err := conn.RequestName(portalrequest.Name, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
 		t.Fatalf("own: %v %v", reply, err)
 	}
 	return f
@@ -101,7 +103,7 @@ func TestOpenFile(t *testing.T) {
 func TestOpenFileCancelledAndRemote(t *testing.T) {
 	bus := dbustest.Start(t)
 	serveChooser(t, bus, "file:///x", true)
-	if _, err := OpenFile(context.Background(), bus.Conn(t), "Import"); !errors.Is(err, ErrCancelled) {
+	if _, err := OpenFile(context.Background(), bus.Conn(t), "Import"); !errors.Is(err, portalrequest.ErrCancelled) {
 		t.Errorf("cancelled = %v", err)
 	}
 	for _, uri := range []string{"https://example.com/x.conf", "file://otherhost/etc/wg0.conf"} {

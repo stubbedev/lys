@@ -324,8 +324,8 @@ func TestRegistrationAndEmbed(t *testing.T) {
 		t.Errorf("toolkit = %q, want lys-ui", toolkit)
 	}
 	var props map[string]dbus.Variant
-	if err := f.obj(proto.RootPath).Call(dbusx.PropertiesInterface+".GetAll", 0,
-		"org.a11y.atspi.Accessible").Store(&props); err != nil {
+	if err := f.obj(proto.RootPath).Call(dbusx.MethodGetAll, 0,
+		proto.IfaceAccessible).Store(&props); err != nil {
 		t.Fatalf("GetAll on root: %v", err)
 	}
 	if got, ok := props["ChildCount"]; !ok || got.Value() != any(int32(1)) {
@@ -337,12 +337,12 @@ func TestRegistrationAndEmbed(t *testing.T) {
 
 	// Introspection names the interfaces the root serves.
 	var xml string
-	if err := f.obj(proto.RootPath).Call("org.freedesktop.DBus.Introspectable.Introspect", 0).Store(&xml); err != nil {
+	if err := f.obj(proto.RootPath).Call(dbusx.MethodIntrospect, 0).Store(&xml); err != nil {
 		t.Fatalf("Introspect: %v", err)
 	}
 	for _, iface := range []string{
-		"org.a11y.atspi.Accessible", "org.a11y.atspi.Application",
-		"org.a11y.atspi.Component", "org.freedesktop.DBus.Properties",
+		proto.IfaceAccessible, proto.IfaceApplication,
+		"org.a11y.atspi.Component", dbusx.PropertiesInterface,
 	} {
 		if !strings.Contains(xml, iface) {
 			t.Errorf("root introspection lacks %s", iface)
@@ -383,8 +383,8 @@ func TestTreeWalk(t *testing.T) {
 		if err := obj.Call("org.a11y.atspi.Accessible.GetRoleName", 0).Store(&roleName); err != nil {
 			t.Fatalf("GetRoleName: %v", err)
 		}
-		if err := obj.Call("org.freedesktop.DBus.Properties.Get", 0,
-			"org.a11y.atspi.Accessible", "Name").Store(&name); err != nil {
+		if err := obj.Call(dbusx.MethodGet, 0,
+			proto.IfaceAccessible, "Name").Store(&name); err != nil {
 			t.Fatalf("Name property: %v", err)
 		}
 		if role != ww.role || roleName != ww.roleName {
@@ -803,12 +803,12 @@ func TestBusDiscovery(t *testing.T) {
 	// The session bus and the a11y bus are the same daemon here — the
 	// mock org.a11y.Bus just reports it.
 	conn := a11y.Conn(t)
-	if _, err := conn.RequestName("org.a11y.Bus", dbus.NameFlagDoNotQueue); err != nil {
+	if _, err := conn.RequestName(proto.BusName, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatalf("mock bus name: %v", err)
 	}
 	// ExportAll, not the map form of Export: godbus only dispatches
 	// struct handlers (the appearance tests record the same).
-	if err := conn.ExportAll(&mockOrgA11yBus{addr: address}, "/org/a11y/bus", "org.a11y.Bus"); err != nil {
+	if err := conn.ExportAll(&mockOrgA11yBus{addr: address}, proto.BusPath, proto.BusName); err != nil {
 		t.Fatalf("mock bus export: %v", err)
 	}
 	a11y.UseAsSessionBus(t)
@@ -823,8 +823,8 @@ func TestBusDiscovery(t *testing.T) {
 	br.Refresh()
 	var v dbus.Variant
 	if err := br.conn.Object(br.name, proto.RootPath).Call(
-		"org.freedesktop.DBus.Properties.Get", 0,
-		"org.a11y.atspi.Accessible", "ChildCount").Store(&v); err != nil {
+		dbusx.MethodGet, 0,
+		proto.IfaceAccessible, "ChildCount").Store(&v); err != nil {
 		t.Fatalf("root ChildCount over discovery: %v", err)
 	}
 	if got, ok := v.Value().(int32); !ok || got != 1 {

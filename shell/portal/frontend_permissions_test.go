@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/portal/permissions/permstoretest"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/fdnotify"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -61,7 +62,7 @@ func (p persistRig) share(t *testing.T, token string) (dbus.ObjectPath, <-chan [
 	if token != "" {
 		options["restore_token"] = dbus.MakeVariant(token)
 	}
-	if code, _ := p.front.request(t, publicScreenCast+".SelectSources", session, options); code != ResponseSuccess {
+	if code, _ := p.front.request(t, publicScreenCast+".SelectSources", session, options); code != portalrequest.ResponseSuccess {
 		t.Fatalf("SelectSources = %d", code)
 	}
 	done := make(chan []any, 1)
@@ -84,7 +85,7 @@ func started(t *testing.T, done <-chan []any) (uint32, string) {
 // then; it returns once the store holds the change.
 func (p persistRig) close(t *testing.T, session dbus.ObjectPath) {
 	t.Helper()
-	if err := p.front.conn.Object(frontendName, session).Call("org.freedesktop.portal.Session.Close", 0).Err; err != nil {
+	if err := p.front.conn.Object(portalrequest.Name, session).Call("org.freedesktop.portal.Session.Close", 0).Err; err != nil {
 		t.Fatalf("close %s: %v", session, err)
 	}
 }
@@ -119,14 +120,14 @@ func TestFrontendRevokedTokenAsksAgain(t *testing.T) {
 	p := newPersistRig(t)
 	session, done := p.share(t, "")
 	code, token := started(t, done)
-	if code != ResponseSuccess || token == "" {
+	if code != portalrequest.ResponseSuccess || token == "" {
 		t.Fatalf("first Start = %d, token %q", code, token)
 	}
 	p.close(t, session)
 	p.waitTokens(t, []string{token})
 
 	session, done = p.share(t, token)
-	if code, again := started(t, done); code != ResponseSuccess || again != token || len(p.picker.asked.Load()) != 1 {
+	if code, again := started(t, done); code != portalrequest.ResponseSuccess || again != token || len(p.picker.asked.Load()) != 1 {
 		t.Fatalf("replay = %d, token %q, picker asked %d times; want no picker", code, again, len(p.picker.asked.Load()))
 	}
 	p.close(t, session)
@@ -137,7 +138,7 @@ func TestFrontendRevokedTokenAsksAgain(t *testing.T) {
 	}
 	p.waitTokens(t, nil)
 	_, done = p.share(t, token)
-	if code, _ := started(t, done); code != ResponseSuccess || len(p.picker.asked.Load()) != 2 {
+	if code, _ := started(t, done); code != portalrequest.ResponseSuccess || len(p.picker.asked.Load()) != 2 {
 		t.Errorf("after revoke = %d, picker asked %d times; want it to ask", code, len(p.picker.asked.Load()))
 	}
 }
@@ -156,7 +157,7 @@ func TestFrontendReminderRevokeDeletesTheToken(t *testing.T) {
 	closed, _ := dbusxtest.Signals(t, p.front.conn, 4, dbus.WithMatchObjectPath(session), dbus.WithMatchMember("Closed"))
 	waitNotify(t, p.notify, 1)
 	_ = p.notify.conn.Emit(fdnotify.Path, fdnotify.Interface+".ActionInvoked", p.notify.next.Load(), reminderRevoke)
-	if code, again := started(t, done); code != ResponseCancelled || again != "" {
+	if code, again := started(t, done); code != portalrequest.ResponseCancelled || again != "" {
 		t.Fatalf("Revoke: Start = %d, token %q; want cancelled with none", code, again)
 	}
 	waittest.For(t, closed, "the frontend to close the session")

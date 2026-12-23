@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/lib/pipewire/pwtest"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
@@ -54,7 +55,7 @@ func TestScreenCastVirtualOnLysWM(t *testing.T) {
 	}
 	r.castSession(t, Vardict{"types": dbus.MakeVariant(sourceVirtual)})
 	code, res := r.castStart(t)
-	if code != ResponseSuccess {
+	if code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	out, ok := lysWMOutput(t, wm, "VIRT-1")

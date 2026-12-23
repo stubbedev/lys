@@ -268,9 +268,9 @@ func TestMonitoringIgnoresForeignSignals(t *testing.T) {
 			return impostor.Emit(bluez.ObjectManager, dbusx.ObjectManagerInterface+".InterfacesRemoved", bluetoothtest.Dev1, []string{bluez.Device})
 		},
 		func() error {
-			return impostor.Emit(bluetoothtest.Dev2, bluez.Device+".Disconnected", "org.bluez.Reason.Remote", "gone")
+			return impostor.Emit(bluetoothtest.Dev2, bluez.Device+".Disconnected", bluez.ReasonRemote, "gone")
 		},
-		func() error { return impostor.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err },
+		func() error { return dbustest.RoundTrip(impostor) },
 	} {
 		if err := emit(); err != nil {
 			t.Fatal(err)
@@ -423,7 +423,7 @@ func TestAdapterControlErrors(t *testing.T) {
 	// Stopping a discovery that never started is BlueZ's error, wrapped.
 	err := s.StopDiscovery(ctx)
 	var opErr *OperationError
-	if !errors.As(err, &opErr) || opErr.Operation != "stop discovery" || bluetoothtest.ErrorName(err) != "org.bluez.Error.Failed" {
+	if !errors.As(err, &opErr) || opErr.Operation != "stop discovery" || bluetoothtest.ErrorName(err) != bluez.ErrFailed {
 		t.Errorf("StopDiscovery = %v, want the wrapped org.bluez.Error.Failed", err)
 	}
 	// A failing Powered write surfaces instead of passing silently.
@@ -474,9 +474,9 @@ func TestTimedDiscoveryEndedEarlyIsNotStopped(t *testing.T) {
 func TestStartDiscoveryFailureSkipsTheTimer(t *testing.T) {
 	f := populated(t)
 	s := startService(t, f)
-	f.FailOn("StartDiscovery "+string(bluetoothtest.HCI1), dbus.NewError("org.bluez.Error.NotReady", []any{"Resource Not Ready"}))
+	f.FailOn("StartDiscovery "+string(bluetoothtest.HCI1), dbus.NewError(bluez.ErrNotReady, []any{"Resource Not Ready"}))
 	scan := 20 * time.Millisecond
-	if err := s.StartTimedDiscovery(context.Background(), scan); bluetoothtest.ErrorName(err) != "org.bluez.Error.NotReady" {
+	if err := s.StartTimedDiscovery(context.Background(), scan); bluetoothtest.ErrorName(err) != bluez.ErrNotReady {
 		t.Fatalf("StartTimedDiscovery = %v, want NotReady", err)
 	}
 	time.Sleep(scan + quietWindow)
@@ -558,10 +558,10 @@ func TestDeviceControlErrors(t *testing.T) {
 	f := populated(t)
 	s := startService(t, f)
 	ctx := context.Background()
-	f.FailOn("Connect "+string(bluetoothtest.Dev2), dbus.NewError("org.bluez.Error.Failed", []any{"br-connection-page-timeout"}))
+	f.FailOn("Connect "+string(bluetoothtest.Dev2), dbus.NewError(bluez.ErrFailed, []any{"br-connection-page-timeout"}))
 	err := s.Connect(ctx, bluetoothtest.Dev2)
 	var opErr *OperationError
-	if !errors.As(err, &opErr) || opErr.Operation != "connect" || bluetoothtest.ErrorName(err) != "org.bluez.Error.Failed" {
+	if !errors.As(err, &opErr) || opErr.Operation != "connect" || bluetoothtest.ErrorName(err) != bluez.ErrFailed {
 		t.Errorf("Connect = %v, want the wrapped BlueZ failure", err)
 	}
 	if d, _ := s.State().Device(bluetoothtest.Dev2); d.Connected {

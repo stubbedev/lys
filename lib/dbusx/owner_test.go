@@ -4,11 +4,13 @@ import (
 	"context"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -161,5 +163,93 @@ func TestNameOwnerChangeComesFromTheBus(t *testing.T) {
 	}
 	if _, _, ok := dbusx.NameOwnerChange(sig("org.freedesktop.DBus"), "dev.stubbe.lys.Other"); ok {
 		t.Error("a change of another name was read as this one")
+	}
+}
+
+func TestHasOwnerAsksWithoutStartingTheService(t *testing.T) {
+	service, started := dbustest.Unstartable(t, "org.example.Startable")
+	bus := dbustest.Start(t, service)
+	conn := bus.Conn(t)
+	for name, want := range map[string]bool{conn.Names()[0]: true, dbusx.BusName: true, "org.example.Startable": false, "org.example.Nobody": false} {
+		if owned, err := dbusx.HasOwner(t.Context(), conn, name); err != nil || owned != want {
+			t.Errorf("HasOwner(%s) = %v, %v; want %v", name, owned, err, want)
+		}
+	}
+	if started() {
+		t.Error("asking whether a name has an owner started its service")
+	}
+}
+
+func TestNamesHasEveryNameOnTheBus(t *testing.T) {
+	bus := dbustest.Start(t)
+	conn, service := bus.Conn(t), bus.Conn(t)
+	ownAs(t, bus, "org.example.Listed")
+	names, err := dbusx.Names(t.Context(), conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{conn.Names()[0], service.Names()[0], "org.example.Listed", dbusx.BusName} {
+		if !slices.Contains(names, want) {
+			t.Errorf("Names = %q, which lacks %s", names, want)
+		}
+	}
+}
+
+func TestTheBusNamesAPeersUserAndProcess(t *testing.T) {
+	bus := dbustest.Start(t)
+	conn := bus.Conn(t)
+	peer := bus.Conn(t).Names()[0]
+	want, err := intconv.Exact[uint32](os.Getuid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if uid, err := dbusx.UserID(t.Context(), conn, peer); err != nil || uid != want {
+		t.Errorf("UserID = %d, %v; want %d", uid, err, want)
+	}
+	creds, err := dbusx.Credentials(t.Context(), conn, peer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if creds[dbusx.CredentialUID].Value() != want || creds[dbusx.CredentialPID].Value() == nil {
+		t.Errorf("Credentials = %v, want the uid %d and a pid", creds, want)
+	}
+	if err := dbus.CloseFDs([]any{creds}); err != nil {
+		t.Error(err)
+	}
+	if _, err := dbusx.UserID(t.Context(), conn, ":1.4242"); !dbusx.Unowned(err) || !strings.Contains(err.Error(), ":1.4242") {
+		t.Errorf("UserID of a peer that is not there = %v, want Unowned naming it", err)
+	}
+	if _, err := dbusx.Credentials(t.Context(), conn, ":1.4242"); !dbusx.Unowned(err) || !strings.Contains(err.Error(), ":1.4242") {
+		t.Errorf("Credentials of a peer that is not there = %v, want Unowned naming it", err)
+	}
+}
+
+func TestStartServiceTellsAServiceThatRanFromOneNothingCanStart(t *testing.T) {
+	service, ran := dbustest.Unstartable(t, "org.example.Running")
+	bus := dbustest.Start(t, service)
+	conn := bus.Conn(t)
+	ownAs(t, bus, "org.example.Running")
+	if started, err := dbusx.StartService(t.Context(), conn, "org.example.Running"); err != nil || started {
+		t.Errorf("StartService of a running one = %v, %v; want it left as it is", started, err)
+	}
+	if ran() {
+		t.Error("a service that ran was started again")
+	}
+	if started, err := dbusx.StartService(t.Context(), conn, "org.example.Nobody"); started || !dbusx.Unowned(err) || !strings.Contains(err.Error(), "org.example.Nobody") {
+		t.Errorf("StartService of an unknown one = %v, %v; want Unowned naming it", started, err)
+	}
+}
+
+func TestUpdateActivationEnvironmentReportsABusThatIsGone(t *testing.T) {
+	bus := dbustest.Start(t)
+	conn := bus.Conn(t)
+	if err := dbusx.UpdateActivationEnvironment(t.Context(), conn, map[string]string{"LYS_TEST": "1"}); err != nil {
+		t.Errorf("UpdateActivationEnvironment = %v", err)
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbusx.UpdateActivationEnvironment(t.Context(), conn, map[string]string{"LYS_TEST": "1"}); err == nil {
+		t.Error("UpdateActivationEnvironment succeeded over a closed connection")
 	}
 }

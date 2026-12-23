@@ -147,7 +147,7 @@ type lidWire struct {
 }
 
 func (w *lidWire) intercept(msg *dbus.Message) {
-	if sender, _ := msg.Headers[dbus.FieldSender].Value().(string); sender == "org.freedesktop.DBus" {
+	if sender, _ := msg.Headers[dbus.FieldSender].Value().(string); sender == dbusx.BusName {
 		return
 	}
 	var seen string
@@ -190,7 +190,7 @@ func TestAReadOverlappingASwitchIsAnsweredBeforeTheSignal(t *testing.T) {
 	if err := client.AddMatchSignal(dbus.WithMatchObjectPath(logind.ManagerPath), dbus.WithMatchMember("PropertiesChanged")); err != nil {
 		t.Fatal(err)
 	}
-	read := client.Object(logind.BusName, logind.ManagerPath).Go(dbusx.PropertiesInterface+".Get", 0, make(chan *dbus.Call, 1), logind.ManagerInterface, "LidClosed")
+	read := client.Object(logind.BusName, logind.ManagerPath).Go(dbusx.MethodGet, 0, make(chan *dbus.Call, 1), logind.ManagerInterface, "LidClosed")
 	waittest.For(t, reading, "the read to take the open lid")
 	switched := logindtest.QueueLidSwitch(fake, true)
 	close(release)

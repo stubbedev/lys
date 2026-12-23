@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logtest"
 )
 
@@ -119,7 +120,7 @@ func TestAKeyringItemGoneOrACopyThatFailsSaysSo(t *testing.T) {
 
 func TestAKeyringThatCannotBeAskedShowsNoLogins(t *testing.T) {
 	logtest.Capture(t)
-	p := NewPasswords(&fakeKeyring{err: errors.New("org.freedesktop.DBus.Error.ServiceUnknown")}, &fakeSecrets{})
+	p := NewPasswords(&fakeKeyring{err: errors.New(dbusx.NameServiceUnknown)}, &fakeSecrets{})
 	if rows := keyringRows(t, p); rows != nil {
 		t.Errorf("rows %+v without a Secret Service", rows)
 	}

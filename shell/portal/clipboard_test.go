@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -74,7 +75,7 @@ func clipRig(t *testing.T, startErr error) (*rig, *fakeClip) {
 	})
 	serveDialogs(t, r, true)
 	for _, sess := range []dbus.ObjectPath{sessA, sessB} {
-		if code, _ := r.interactive(t, RemoteDesktopIface+".CreateSession", handle, sess, "org.app", Vardict{}); code != ResponseSuccess {
+		if code, _ := r.interactive(t, RemoteDesktopIface+".CreateSession", handle, sess, "org.app", Vardict{}); code != portalrequest.ResponseSuccess {
 			t.Fatalf("CreateSession %s = %d", sess, code)
 		}
 	}
@@ -87,7 +88,7 @@ func (r *rig) enableClipboard(t *testing.T, sess dbus.ObjectPath) {
 	if err := r.obj.Call(ClipboardIface+".RequestClipboard", 0, sess, Vardict{}).Err; err != nil {
 		t.Fatal(err)
 	}
-	if code, _ := r.interactive(t, RemoteDesktopIface+".Start", handle, sess, "org.app", "", Vardict{}); code != ResponseSuccess {
+	if code, _ := r.interactive(t, RemoteDesktopIface+".Start", handle, sess, "org.app", "", Vardict{}); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start %s = %d", sess, code)
 	}
 }
@@ -142,7 +143,7 @@ func TestClipboardReadsAndFollowsTheSelection(t *testing.T) {
 	if err := r.obj.Call(ClipboardIface+".SelectionRead", 0, sessA, "text/plain").Err; err == nil {
 		t.Error("a session not started read the clipboard")
 	}
-	if code, _ := r.interactive(t, RemoteDesktopIface+".Start", handle, sessA, "org.app", "", Vardict{}); code != ResponseSuccess {
+	if code, _ := r.interactive(t, RemoteDesktopIface+".Start", handle, sessA, "org.app", "", Vardict{}); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	if err := r.obj.Call(ClipboardIface+".RequestClipboard", 0, sessA, Vardict{}).Err; err == nil {
@@ -297,7 +298,7 @@ func TestClipboardOwnerClosing(t *testing.T) {
 // another kind of session, or a closed one, cannot use it.
 func TestClipboardBelongsToLiveRemoteSessions(t *testing.T) {
 	r, _ := clipRig(t, nil)
-	if code, _ := r.interactive(t, ScreenCastIface+".CreateSession", handle, sessC, "org.app", Vardict{}); code != ResponseSuccess {
+	if code, _ := r.interactive(t, ScreenCastIface+".CreateSession", handle, sessC, "org.app", Vardict{}); code != portalrequest.ResponseSuccess {
 		t.Fatal("ScreenCast CreateSession failed")
 	}
 	if err := r.obj.Call(ClipboardIface+".RequestClipboard", 0, sessC, Vardict{}).Err; err == nil {

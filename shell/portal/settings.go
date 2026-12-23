@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/lib/portalsettings"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -31,30 +32,12 @@ import (
 // icons, cursor and font from instead of the host's settings.ini.
 const SettingsIface = "org.freedesktop.impl.portal.Settings"
 
-// AppearanceNS is the cross-desktop namespace every toolkit reads.
-const AppearanceNS = "org.freedesktop.appearance"
-
-// GnomeInterfaceNS is the namespace GTK's portal settings backend reads
-// its toolkit settings from.
-const GnomeInterfaceNS = "org.gnome.desktop.interface"
-
 // The other GSettings namespaces GTK 4's portal settings backend reads.
 const (
 	gnomeWMPreferencesNS = "org.gnome.desktop.wm.preferences"
 	gnomeMouseNS         = "org.gnome.desktop.peripherals.mouse"
 	gnomeA11yInterfaceNS = "org.gnome.desktop.a11y.interface"
 	gnomeSoundNS         = "org.gnome.desktop.sound"
-)
-
-// errNotFound is the portal's error for an unknown namespace or key.
-const errNotFound = "org.freedesktop.portal.Error.NotFound"
-
-// The served appearance keys.
-const (
-	keyColorScheme   = "color-scheme"
-	keyAccentColor   = "accent-color"
-	keyContrast      = "contrast"
-	keyReducedMotion = "reduced-motion"
 )
 
 // desktop is what a setting is read from: the effective config, the
@@ -80,28 +63,28 @@ func always(read func(desktop) any) func(desktop) (any, bool) {
 
 // servedSettings is every key in ReadAll's order.
 var servedSettings = []setting{
-	{AppearanceNS, keyColorScheme, always(func(d desktop) any { return colorScheme(d) })},
-	{AppearanceNS, keyAccentColor, always(func(d desktop) any { return accentColor(d.palette) })},
-	{AppearanceNS, keyContrast, always(func(d desktop) any { return boolU32(d.cfg.Styling.HighContrast) })},
-	{AppearanceNS, keyReducedMotion, always(func(d desktop) any { return boolU32(reducedMotion(d)) })},
+	{portalsettings.StandardNamespace, portalsettings.ColorSchemeKey, always(func(d desktop) any { return colorScheme(d) })},
+	{portalsettings.StandardNamespace, portalsettings.AccentColorKey, always(func(d desktop) any { return accentColor(d.palette) })},
+	{portalsettings.StandardNamespace, portalsettings.ContrastKey, always(func(d desktop) any { return boolU32(d.cfg.Styling.HighContrast) })},
+	{portalsettings.StandardNamespace, portalsettings.ReducedMotionKey, always(func(d desktop) any { return boolU32(reducedMotion(d)) })},
 	{portalsettings.IdleNamespace, portalsettings.SuspendActionKey, always(func(d desktop) any { return d.cfg.Idle.SuspendAction.PowerAction().String() })},
 	{portalsettings.AppearanceNamespace, portalsettings.IconWeightKey, always(func(d desktop) any { return string(d.cfg.Styling.IconWeight) })},
-	{GnomeInterfaceNS, "color-scheme", always(func(d desktop) any { return gnomeColorScheme(colorScheme(d)) })},
-	{GnomeInterfaceNS, "enable-animations", always(func(d desktop) any { return !reducedMotion(d) })},
-	{GnomeInterfaceNS, "gtk-theme", always(gtkTheme)},
-	{GnomeInterfaceNS, "icon-theme", nonEmpty(func(d desktop) string { return d.gtk.IconThemeName })},
-	{GnomeInterfaceNS, "cursor-theme", nonEmpty(cursorTheme)},
-	{GnomeInterfaceNS, "cursor-size", cursorSize},
-	{GnomeInterfaceNS, "font-name", always(func(d desktop) any { return fontName(d) })},
-	{GnomeInterfaceNS, "text-scaling-factor", always(func(d desktop) any { return textScale(d.gtk) })},
-	{GnomeInterfaceNS, "font-antialiasing", nonEmpty(func(d desktop) string { return fontAntialiasing(d.gtk) })},
-	{GnomeInterfaceNS, "font-hinting", nonEmpty(func(d desktop) string { return fontHinting(d.gtk) })},
-	{GnomeInterfaceNS, "font-rgba-order", nonEmpty(func(d desktop) string { return fontRGBAOrders[d.gtk.XftRGBA] })},
-	{GnomeInterfaceNS, "cursor-blink", toggle(func(s gtksettings.Settings) gtksettings.Toggle { return s.CursorBlink })},
-	{GnomeInterfaceNS, "cursor-blink-time", duration(time.Millisecond, func(s gtksettings.Settings) time.Duration { return s.CursorBlinkTime })},
-	{GnomeInterfaceNS, "cursor-blink-timeout", duration(time.Second, func(s gtksettings.Settings) time.Duration { return s.CursorBlinkTimeout })},
-	{GnomeInterfaceNS, "gtk-enable-primary-paste", toggle(func(s gtksettings.Settings) gtksettings.Toggle { return s.EnablePrimaryPaste })},
-	{GnomeInterfaceNS, "overlay-scrolling", toggle(func(s gtksettings.Settings) gtksettings.Toggle { return s.OverlayScrolling })},
+	{portalsettings.GNOMEInterfaceNamespace, portalsettings.ColorSchemeKey, always(func(d desktop) any { return gnomeColorScheme(colorScheme(d)) })},
+	{portalsettings.GNOMEInterfaceNamespace, "enable-animations", always(func(d desktop) any { return !reducedMotion(d) })},
+	{portalsettings.GNOMEInterfaceNamespace, "gtk-theme", always(gtkTheme)},
+	{portalsettings.GNOMEInterfaceNamespace, portalsettings.IconThemeKey, nonEmpty(func(d desktop) string { return d.gtk.IconThemeName })},
+	{portalsettings.GNOMEInterfaceNamespace, "cursor-theme", nonEmpty(cursorTheme)},
+	{portalsettings.GNOMEInterfaceNamespace, "cursor-size", cursorSize},
+	{portalsettings.GNOMEInterfaceNamespace, portalsettings.FontNameKey, always(func(d desktop) any { return fontName(d) })},
+	{portalsettings.GNOMEInterfaceNamespace, portalsettings.TextScaleKey, always(func(d desktop) any { return textScale(d.gtk) })},
+	{portalsettings.GNOMEInterfaceNamespace, "font-antialiasing", nonEmpty(func(d desktop) string { return fontAntialiasing(d.gtk) })},
+	{portalsettings.GNOMEInterfaceNamespace, "font-hinting", nonEmpty(func(d desktop) string { return fontHinting(d.gtk) })},
+	{portalsettings.GNOMEInterfaceNamespace, "font-rgba-order", nonEmpty(func(d desktop) string { return fontRGBAOrders[d.gtk.XftRGBA] })},
+	{portalsettings.GNOMEInterfaceNamespace, "cursor-blink", toggle(func(s gtksettings.Settings) gtksettings.Toggle { return s.CursorBlink })},
+	{portalsettings.GNOMEInterfaceNamespace, "cursor-blink-time", duration(time.Millisecond, func(s gtksettings.Settings) time.Duration { return s.CursorBlinkTime })},
+	{portalsettings.GNOMEInterfaceNamespace, "cursor-blink-timeout", duration(time.Second, func(s gtksettings.Settings) time.Duration { return s.CursorBlinkTimeout })},
+	{portalsettings.GNOMEInterfaceNamespace, "gtk-enable-primary-paste", toggle(func(s gtksettings.Settings) gtksettings.Toggle { return s.EnablePrimaryPaste })},
+	{portalsettings.GNOMEInterfaceNamespace, "overlay-scrolling", toggle(func(s gtksettings.Settings) gtksettings.Toggle { return s.OverlayScrolling })},
 	{gnomeWMPreferencesNS, "button-layout", nonEmpty(func(d desktop) string { return d.gtk.DecorationLayout })},
 	{gnomeMouseNS, "double-click", duration(time.Millisecond, func(s gtksettings.Settings) time.Duration { return s.DoubleClickTime })},
 	{gnomeMouseNS, "drag-threshold", dragThreshold},
@@ -389,7 +372,7 @@ func (s *settings) Read(namespace, key string) (dbus.Variant, *dbus.Error) {
 			return dbus.MakeVariant(v), nil
 		}
 	}
-	return dbus.Variant{}, dbus.NewError(errNotFound, []any{"unknown setting " + namespace + " " + key})
+	return dbus.Variant{}, dbus.NewError(portalrequest.NameNotFound, []any{"unknown setting " + namespace + " " + key})
 }
 
 // watch emits SettingChanged for every served key whose value a config

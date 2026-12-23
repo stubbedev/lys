@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/locale1"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/login/internal/keyboard"
 	"github.com/stubbedev/lys/login/internal/keyboard/keyboardtest"
@@ -35,7 +36,7 @@ func TestLocaledWinsOverTheFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Names != want || r.From != "org.freedesktop.locale1" {
+	if r.Names != want || r.From != locale1.BusName {
 		t.Errorf("read %+v from %s, want %+v from localed", r.Names, r.From, want)
 	}
 }

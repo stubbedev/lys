@@ -481,7 +481,7 @@ func TestWatch(t *testing.T) {
 		t.Errorf("sync failed with %v", err)
 	}
 	var xml string
-	if err := conn.Object(ServiceName, ServicePath).Call("org.freedesktop.DBus.Introspectable.Introspect", 0).Store(&xml); err != nil {
+	if err := conn.Object(ServiceName, ServicePath).Call(dbusx.MethodIntrospect, 0).Store(&xml); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{`<signal name="Changed">`, `<signal name="SyncFailed">`, `<method name="Field">`} {

@@ -13,7 +13,7 @@ import (
 const (
 	ServiceName  = "dev.stubbe.lys.AutoBrightness1"
 	ServicePath  = dbus.ObjectPath("/dev/stubbe/lys/AutoBrightness")
-	Interface    = "dev.stubbe.lys.AutoBrightness1"
+	Interface    = ServiceName
 	Property     = "State"
 	ResumeMethod = "Resume"
 )

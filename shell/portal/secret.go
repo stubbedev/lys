@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/client"
@@ -115,18 +116,18 @@ func secretDeclinedPath() string {
 func (s secret) RetrieveSecret(handle dbus.ObjectPath, appID string, fd dbus.UnixFD, _ Vardict) (uint32, Vardict, *dbus.Error) {
 	f, err := dbusx.File(fd, "secret")
 	if err != nil {
-		return ResponseOther, Vardict{}, dbusx.InvalidArgs(err.Error())
+		return portalrequest.ResponseOther, Vardict{}, dbusx.InvalidArgs(err.Error())
 	}
 	defer func() { _ = f.Close() }()
 	dialogs := portaldialogs.NewClient(s.conn)
 	c, ok := s.beginOr(handle, appID, "", dialogs.Dismiss)
 	if !ok {
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
 	if appID == "" {
 		warnf("secret: refusing a master secret to an app without an app id")
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	consent := func() (bool, error) {
 		granted, _, err := dialogs.Access(c.onShell(), c.caller, portaldialogs.AccessRequest{
@@ -141,14 +142,14 @@ func (s secret) RetrieveSecret(handle dbus.ObjectPath, appID string, fd dbus.Uni
 	value, err := s.loadOrCreate(c.ctx, appID, consent)
 	if err != nil {
 		warnf("secret: could not obtain the master secret for %s: %v", appID, err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer clear(value)
 	if _, err := f.Write(value); err != nil {
 		warnf("secret: writing to fd failed for %s: %v", appID, err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
-	return ResponseSuccess, Vardict{}, nil
+	return portalrequest.ResponseSuccess, Vardict{}, nil
 }
 
 // loadOrCreate returns the app's secret: the keyring's, else the

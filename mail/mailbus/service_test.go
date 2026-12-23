@@ -446,7 +446,7 @@ func TestTheNameIsServedOnce(t *testing.T) {
 func TestTheInterfaceHasItsDocumentedSignatures(t *testing.T) {
 	f := newFixture(t)
 	var xml string
-	if err := f.client.Object(mailapi.ServiceAddress.Name, mailapi.ServiceAddress.Path).Call("org.freedesktop.DBus.Introspectable.Introspect", 0).Store(&xml); err != nil {
+	if err := f.client.Object(mailapi.ServiceAddress.Name, mailapi.ServiceAddress.Path).Call(dbusx.MethodIntrospect, 0).Store(&xml); err != nil {
 		t.Fatal(err)
 	}
 	var node introspect.Node

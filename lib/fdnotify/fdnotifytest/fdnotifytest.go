@@ -146,7 +146,7 @@ func (s daemonServer) Play() *dbus.Error {
 	d := s.d
 	if d.Impostor != nil {
 		emit(d.Impostor, d.Forged)
-		_ = d.Impostor.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err
+		_ = dbustest.RoundTrip(d.Impostor)
 	}
 	emit(d.conn, d.Script)
 	return nil

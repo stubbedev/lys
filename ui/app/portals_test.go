@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -45,8 +46,8 @@ func (r *mockRequest) Close() *dbus.Error {
 
 func (d *mockDesktop) handle(sender dbus.Sender, opts map[string]dbus.Variant) dbus.ObjectPath {
 	token, _ := opts["handle_token"].Value().(string)
-	path := dbus.ObjectPath("/org/freedesktop/portal/desktop/request/" + strings.NewReplacer(":", "", ".", "_").Replace(string(sender)) + "/" + token)
-	if err := d.conn.Export(&mockRequest{d: d, path: path}, path, "org.freedesktop.portal.Request"); err != nil {
+	path := portalrequest.HandleOf(string(sender), token)
+	if err := d.conn.Export(&mockRequest{d: d, path: path}, path, portalrequest.Interface); err != nil {
 		d.t.Error(err)
 	}
 	return path
@@ -82,7 +83,7 @@ func (d *mockDesktop) respond(sender dbus.Sender, path dbus.ObjectPath, code uin
 	d.mu.Unlock()
 	go func() {
 		time.Sleep(10 * time.Millisecond)
-		d.unicast(string(sender), path, "org.freedesktop.portal.Request|Response", code, results)
+		d.unicast(string(sender), path, portalrequest.Interface+"|Response", code, results)
 	}()
 }
 
@@ -143,12 +144,12 @@ func startMockDesktop(t *testing.T) *mockDesktop {
 	bus := dbustest.Session(t)
 	conn := bus.Conn(t)
 	d := &mockDesktop{t: t, conn: conn}
-	for iface, v := range map[string]any{"org.freedesktop.portal.Inhibit": inhibitIface{d}, "org.freedesktop.portal.Background": backgroundIface{d}, portalPrintIface: printIface{d}, "org.freedesktop.portal.OpenURI": openURIIface{d}} {
-		if err := conn.Export(v, "/org/freedesktop/portal/desktop", iface); err != nil {
+	for iface, v := range map[string]any{portalInhibitIface: inhibitIface{d}, portalBackgroundIface: backgroundIface{d}, portalPrintIface: printIface{d}, "org.freedesktop.portal.OpenURI": openURIIface{d}} {
+		if err := conn.Export(v, portalrequest.Path, iface); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if reply, err := conn.RequestName("org.freedesktop.portal.Desktop", 0); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+	if reply, err := conn.RequestName(portalrequest.Name, 0); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
 		t.Fatalf("claim the portal name: %v %v", reply, err)
 	}
 	return d
@@ -253,7 +254,7 @@ func TestSessionStateChangesReachTheLoopAndQueryEndIsAnswered(t *testing.T) {
 	d.mu.Lock()
 	monitor, owner := d.monitor, d.owner
 	d.mu.Unlock()
-	d.unicast(owner, "/org/freedesktop/portal/desktop", portalInhibitIface+"|StateChanged", monitor, map[string]dbus.Variant{
+	d.unicast(owner, portalrequest.Path, portalInhibitIface+"|StateChanged", monitor, map[string]dbus.Variant{
 		"session-state":      dbus.MakeVariant(uint32(SessionQueryEnd)),
 		"screensaver-active": dbus.MakeVariant(false),
 	})
@@ -356,7 +357,7 @@ func TestQueryEndAnswerFollowsTheInhibitMadeForIt(t *testing.T) {
 	d.mu.Lock()
 	monitor, owner := d.monitor, d.owner
 	d.mu.Unlock()
-	d.unicast(owner, "/org/freedesktop/portal/desktop", portalInhibitIface+"|StateChanged", monitor, map[string]dbus.Variant{
+	d.unicast(owner, portalrequest.Path, portalInhibitIface+"|StateChanged", monitor, map[string]dbus.Variant{
 		"session-state":      dbus.MakeVariant(uint32(SessionQueryEnd)),
 		"screensaver-active": dbus.MakeVariant(false),
 	})
@@ -448,7 +449,7 @@ func TestPortalSignalsCloseTheirDescriptors(t *testing.T) {
 	monitor, owner := d.monitor, d.owner
 	d.mu.Unlock()
 	change := func(from *dbus.Conn, state SessionState) {
-		unicastFrom(from, owner, portalPath, portalInhibitIface+"|StateChanged", monitor, map[string]dbus.Variant{
+		unicastFrom(from, owner, portalrequest.Path, portalInhibitIface+"|StateChanged", monitor, map[string]dbus.Variant{
 			"session-state": dbus.MakeVariant(uint32(state)),
 			"handout":       dbus.MakeVariant(fd),
 		}, fd)
@@ -472,7 +473,7 @@ func TestPortalSignalsCloseTheirDescriptors(t *testing.T) {
 	for range events {
 		change(impostor, SessionEnding)
 	}
-	if err := impostor.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
+	if err := dbustest.RoundTrip(impostor); err != nil {
 		t.Fatal(err)
 	}
 	for i := range events {

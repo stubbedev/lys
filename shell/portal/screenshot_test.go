@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/screenshotipc"
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
@@ -79,7 +80,7 @@ func TestScreenshotRepliesTheFileURI(t *testing.T) {
 	f := &fakeShooter{path: "/home/u/.cache/lys-shell/portal-screenshots/Shot 1#.png"}
 	serveShooter(t, r, f)
 	code, res := r.interactive(t, screenshotCall, handle, "org.app", "", Vardict{})
-	if code != ResponseSuccess || res["uri"].Value() != "file:///home/u/.cache/lys-shell/portal-screenshots/Shot%201%23.png" {
+	if code != portalrequest.ResponseSuccess || res["uri"].Value() != "file:///home/u/.cache/lys-shell/portal-screenshots/Shot%201%23.png" {
 		t.Errorf("Screenshot = %d %v", code, res)
 	}
 	if got := f.modes.Load(); len(got) != 1 || got[0] != "screen|" {
@@ -89,7 +90,7 @@ func TestScreenshotRepliesTheFileURI(t *testing.T) {
 		t.Error("an app's screenshot took the user's capture, with its save, clipboard and notification")
 	}
 	code, res = r.interactive(t, pickColorCall, handle, "org.app", "", Vardict{})
-	if c, ok := res["color"].Value().([]any); code != ResponseSuccess || !ok || c[0] != 0.25 || c[1] != 0.5 || c[2] != 1.0 {
+	if c, ok := res["color"].Value().([]any); code != portalrequest.ResponseSuccess || !ok || c[0] != 0.25 || c[1] != 0.5 || c[2] != 1.0 {
 		t.Errorf("PickColor = %d %v", code, res)
 	}
 }
@@ -106,7 +107,7 @@ func TestScreenshotTargets(t *testing.T) {
 		return Vardict{"target": dbus.MakeVariant(v), "interactive": dbus.MakeVariant(true)}
 	}
 	for _, v := range []uint32{targetScreen, targetArea, targetActiveWindow, targetPickedWindow} {
-		if code, _ := r.interactive(t, screenshotCall, handle, "org.app", "", target(v)); code != ResponseSuccess {
+		if code, _ := r.interactive(t, screenshotCall, handle, "org.app", "", target(v)); code != portalrequest.ResponseSuccess {
 			t.Errorf("target %d = %d", v, code)
 		}
 	}
@@ -118,16 +119,16 @@ func TestScreenshotTargets(t *testing.T) {
 		t.Errorf("window picker asked %v", asked)
 	}
 	for _, v := range []uint32{0, 16, targetScreen | targetArea} {
-		if code, _ := r.interactive(t, screenshotCall, handle, "org.app", "", target(v)); code != ResponseOther {
+		if code, _ := r.interactive(t, screenshotCall, handle, "org.app", "", target(v)); code != portalrequest.ResponseOther {
 			t.Errorf("target %d = %d, want other", v, code)
 		}
 	}
 	p.reply.Store("")
-	if code, _ := r.interactive(t, screenshotCall, handle, "org.app", "", target(targetPickedWindow)); code != ResponseCancelled {
+	if code, _ := r.interactive(t, screenshotCall, handle, "org.app", "", target(targetPickedWindow)); code != portalrequest.ResponseCancelled {
 		t.Errorf("no window picked = %d, want cancelled", code)
 	}
 	p.reply.Store("/screen:DP-1")
-	if code, _ := r.interactive(t, screenshotCall, handle, "org.app", "", target(targetPickedWindow)); code != ResponseOther {
+	if code, _ := r.interactive(t, screenshotCall, handle, "org.app", "", target(targetPickedWindow)); code != portalrequest.ResponseOther {
 		t.Errorf("an output for a window pick = %d, want other", code)
 	}
 }
@@ -141,7 +142,7 @@ func TestScreenshotInteractiveChooser(t *testing.T) {
 	f := &fakeShooter{path: "/c/shot.png"}
 	serveShooter(t, r, f)
 	interactive := Vardict{"interactive": dbus.MakeVariant(true)}
-	if code, _ := r.interactive(t, screenshotCall, handle, "org.app", "", interactive); code != ResponseOther {
+	if code, _ := r.interactive(t, screenshotCall, handle, "org.app", "", interactive); code != portalrequest.ResponseOther {
 		t.Errorf("no shell to ask = %d, want other", code)
 	}
 	d := serveDialogs(t, r, true)
@@ -152,7 +153,7 @@ func TestScreenshotInteractiveChooser(t *testing.T) {
 		{choiceGrab: "window"},
 	} {
 		d.answers.Store(answers)
-		if code, res := r.interactive(t, screenshotCall, handle, "org.app", "", interactive); code != ResponseSuccess || res["uri"].Value() != "file:///c/shot.png" {
+		if code, res := r.interactive(t, screenshotCall, handle, "org.app", "", interactive); code != portalrequest.ResponseSuccess || res["uri"].Value() != "file:///c/shot.png" {
 			t.Errorf("chose %v = %d %v", answers, code, res)
 		}
 	}
@@ -163,11 +164,11 @@ func TestScreenshotInteractiveChooser(t *testing.T) {
 		t.Errorf("the chooser asked %+v", asked)
 	}
 	d.answers.Store(map[string]string{choiceGrab: "everything"})
-	if code, _ := r.interactive(t, screenshotCall, handle, "org.app", "", interactive); code != ResponseOther {
+	if code, _ := r.interactive(t, screenshotCall, handle, "org.app", "", interactive); code != portalrequest.ResponseOther {
 		t.Errorf("an answer not offered = %d, want other", code)
 	}
 	d.yes.Store(false)
-	if code, res := r.interactive(t, screenshotCall, handle, "org.app", "", interactive); code != ResponseCancelled || len(res) != 0 {
+	if code, res := r.interactive(t, screenshotCall, handle, "org.app", "", interactive); code != portalrequest.ResponseCancelled || len(res) != 0 {
 		t.Errorf("declined = %d %v, want cancelled", code, res)
 	}
 	asked := len(d.callers.Load())
@@ -184,23 +185,23 @@ func TestScreenshotInteractiveChooser(t *testing.T) {
 // A cancel is cancelled and a failure other, for captures and picks.
 func TestScreenshotCancelAndFailure(t *testing.T) {
 	r := newRig(t, nil)
-	if code, _ := r.interactive(t, screenshotCall, handle, "org.app", "", Vardict{}); code != ResponseOther {
+	if code, _ := r.interactive(t, screenshotCall, handle, "org.app", "", Vardict{}); code != portalrequest.ResponseOther {
 		t.Errorf("no shell = %d", code)
 	}
 	f := &fakeShooter{}
 	f.err.Store(dbusx.ErrCancelled)
 	serveShooter(t, r, f)
-	if code, res := r.interactive(t, screenshotCall, handle, "org.app", "", Vardict{}); code != ResponseCancelled || len(res) != 0 {
+	if code, res := r.interactive(t, screenshotCall, handle, "org.app", "", Vardict{}); code != portalrequest.ResponseCancelled || len(res) != 0 {
 		t.Errorf("a cancelled capture = %d %v, want cancelled", code, res)
 	}
-	if code, res := r.interactive(t, pickColorCall, handle, "org.app", "", Vardict{}); code != ResponseCancelled || len(res) != 0 {
+	if code, res := r.interactive(t, pickColorCall, handle, "org.app", "", Vardict{}); code != portalrequest.ResponseCancelled || len(res) != 0 {
 		t.Errorf("pick cancel = %d %v, want cancelled", code, res)
 	}
 	f.err.Store(errors.New("grim failed"))
-	if code, _ := r.interactive(t, screenshotCall, handle, "org.app", "", Vardict{}); code != ResponseOther {
+	if code, _ := r.interactive(t, screenshotCall, handle, "org.app", "", Vardict{}); code != portalrequest.ResponseOther {
 		t.Errorf("capture error = %d", code)
 	}
-	if code, res := r.interactive(t, pickColorCall, handle, "org.app", "", Vardict{}); code != ResponseOther || len(res) != 0 {
+	if code, res := r.interactive(t, pickColorCall, handle, "org.app", "", Vardict{}); code != portalrequest.ResponseOther || len(res) != 0 {
 		t.Errorf("pick failure = %d %v, want other", code, res)
 	}
 }

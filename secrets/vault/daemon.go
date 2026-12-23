@@ -217,9 +217,9 @@ type methods struct{ d *Daemon }
 func (m methods) allow(sender dbus.Sender) *dbus.Error {
 	ctx, cancel := context.WithTimeout(m.d.life, peerTimeout)
 	defer cancel()
-	var uid uint32
-	if err := m.d.conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.GetConnectionUnixUser", 0, string(sender)).Store(&uid); err != nil {
-		return dbusx.Failed(fmt.Sprintf("vault: the uid of caller %s: %v", sender, err))
+	uid, err := dbusx.UserID(ctx, m.d.conn, string(sender))
+	if err != nil {
+		return dbusx.Failed("vault: " + err.Error())
 	}
 	if uid != m.d.uid {
 		return encodeError(fmt.Errorf("%w: caller %s runs as uid %d", ErrAccessDenied, sender, uid))

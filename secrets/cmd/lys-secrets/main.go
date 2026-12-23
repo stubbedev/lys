@@ -161,8 +161,7 @@ func run(o options) error {
 		}
 	})
 	if errors.Is(err, dbusx.ErrNameTaken) {
-		var owner string
-		_ = conn.BusObject().Call("org.freedesktop.DBus.GetNameOwner", 0, vault.ServiceName).Store(&owner)
+		owner, _ := dbusx.NameOwner(ctx, conn, vault.ServiceName)
 		log.Printf("lys-secrets: %s is already served by %s; staying off", vault.ServiceName, owner)
 		return nil
 	}
@@ -200,8 +199,7 @@ func run(o options) error {
 		},
 	})
 	if errors.Is(err, dbusx.ErrNameTaken) {
-		var owner string
-		_ = conn.BusObject().Call("org.freedesktop.DBus.GetNameOwner", 0, secretbus.BusName).Store(&owner)
+		owner, _ := dbusx.NameOwner(ctx, conn, secretbus.BusName)
 		log.Printf("lys-secrets: %s is already served by %s; serving %s alone", secretbus.BusName, owner, vault.ServiceName)
 		<-ctx.Done()
 		return nil
@@ -295,7 +293,7 @@ func exportEnv(conn *dbus.Conn, name, value string) (unexport func()) {
 	if err := systemd.CallWithContext(ctx, systemd1.ManagerInterface+".SetEnvironment", 0, []string{assignment}).Err; err != nil {
 		log.Printf("lys-secrets: the systemd user manager does not have %s: %v", assignment, err)
 	}
-	if err := conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.UpdateActivationEnvironment", 0, map[string]string{name: value}).Err; err != nil {
+	if err := dbusx.UpdateActivationEnvironment(ctx, conn, map[string]string{name: value}); err != nil {
 		log.Printf("lys-secrets: D-Bus activation does not have %s: %v", assignment, err)
 	}
 	return func() {

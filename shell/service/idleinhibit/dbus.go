@@ -107,8 +107,7 @@ func (d *Daemon) Hold(app, reason string, sender dbus.Sender) (uint32, *dbus.Err
 		log.Printf("idle inhibit: the hold of %q is not tied to its app's process: %v", app, err)
 	}
 	id := d.state.AddHold(Hold{Owner: string(sender), PID: pid, App: app, Reason: reason})
-	var present bool
-	err = d.conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, string(sender)).Store(&present)
+	present, err := dbusx.HasOwner(context.Background(), d.conn, string(sender))
 	if err == nil && !present {
 		d.state.ReleaseHold(id)
 		return 0, callerLeft()

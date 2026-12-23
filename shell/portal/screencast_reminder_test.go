@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fdnotify"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -20,7 +21,7 @@ func reminderRig(t *testing.T) (*rig, *fakeStarts, *fakeNotifyd, dbus.Variant) {
 	serveSharePicker(t, r, "r/screen:DP-1")
 	r.castSession(t, Vardict{"persist_mode": dbus.MakeVariant(persistPermanent)})
 	code, res := r.castStart(t)
-	if code != ResponseSuccess {
+	if code != portalrequest.ResponseSuccess {
 		t.Fatalf("first Start = %d", code)
 	}
 	g, ok := decodeRestore(res["restore_data"])
@@ -65,7 +66,7 @@ func TestAnOldPersistentShareRemindsOnce(t *testing.T) {
 	issued := f.clock.Now()
 	f.clock.Advance(29 * day)
 	code, g := replied(t, r.replay(t, token))
-	if code != ResponseSuccess || len(d.calls.Load()) != 0 || !g.issued.Equal(issued) {
+	if code != portalrequest.ResponseSuccess || len(d.calls.Load()) != 0 || !g.issued.Equal(issued) {
 		t.Fatalf("29 days: Start %d, %d reminders, issued %v; want no reminder and the age kept", code, len(d.calls.Load()), g.issued)
 	}
 	r.closeSession(t, sessA)
@@ -79,13 +80,13 @@ func TestAnOldPersistentShareRemindsOnce(t *testing.T) {
 	}
 	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".ActionInvoked", d.next.Load(), reminderKeep)
 	code, kept := replied(t, done)
-	if code != ResponseSuccess || !kept.issued.Equal(f.clock.Now()) || !slices.Equal(f.started.Load(), []string{"screen:DP-1", "screen:DP-1", "screen:DP-1"}) {
+	if code != portalrequest.ResponseSuccess || !kept.issued.Equal(f.clock.Now()) || !slices.Equal(f.started.Load(), []string{"screen:DP-1", "screen:DP-1", "screen:DP-1"}) {
 		t.Fatalf("Keep: Start %d, issued %v, started %v", code, kept.issued, f.started.Load())
 	}
 	r.closeSession(t, sessA)
 
 	code, _ = replied(t, r.replay(t, dbus.MakeVariant(encodeRestore(kept))))
-	if code != ResponseSuccess || len(d.calls.Load()) != 1 {
+	if code != portalrequest.ResponseSuccess || len(d.calls.Load()) != 1 {
 		t.Errorf("after Keep: Start %d, %d reminders; want no second one", code, len(d.calls.Load()))
 	}
 }
@@ -100,7 +101,7 @@ func TestRevokingTheReminderClosesTheSession(t *testing.T) {
 	done := r.replay(t, token)
 	waitNotify(t, d, 1)
 	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".ActionInvoked", d.next.Load(), reminderRevoke)
-	if code, _ := replied(t, done); code != ResponseCancelled {
+	if code, _ := replied(t, done); code != portalrequest.ResponseCancelled {
 		t.Errorf("Revoke: Start %d, want cancelled", code)
 	}
 	if _, live := r.backend.sessions.get(sessA); live {
@@ -113,7 +114,7 @@ func TestRevokingTheReminderClosesTheSession(t *testing.T) {
 	done = r.replay(t, token)
 	waitNotify(t, d, 2)
 	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".NotificationClosed", d.next.Load(), uint32(2))
-	if code, g := replied(t, done); code != ResponseSuccess || !g.issued.Equal(issued) {
+	if code, g := replied(t, done); code != portalrequest.ResponseSuccess || !g.issued.Equal(issued) {
 		t.Errorf("dismissed: Start %d, issued %v; want the share and the age kept", code, g.issued)
 	}
 	r.closeSession(t, sessA)
@@ -121,7 +122,7 @@ func TestRevokingTheReminderClosesTheSession(t *testing.T) {
 	if err := r.cfg.SetByPath("portal.screen-cast.reminder-days", int64(0)); err != nil {
 		t.Fatal(err)
 	}
-	if code, _ := replied(t, r.replay(t, token)); code != ResponseSuccess || len(d.calls.Load()) != 2 {
+	if code, _ := replied(t, r.replay(t, token)); code != portalrequest.ResponseSuccess || len(d.calls.Load()) != 2 {
 		t.Errorf("0 days: Start %d, %d reminders; want none", code, len(d.calls.Load()))
 	}
 }
@@ -131,7 +132,7 @@ func TestATransientShareNeverReminds(t *testing.T) {
 	r, f, d, token := reminderRig(t)
 	f.clock.Advance(400 * day)
 	r.castSession(t, Vardict{"restore_data": token, "persist_mode": dbus.MakeVariant(uint32(1))})
-	if code, _ := r.castStart(t); code != ResponseSuccess || len(d.calls.Load()) != 0 {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseSuccess || len(d.calls.Load()) != 0 {
 		t.Errorf("transient: Start %d, %d reminders", code, len(d.calls.Load()))
 	}
 }
@@ -148,7 +149,7 @@ func TestTheReminderOpensThePrivacySettings(t *testing.T) {
 	done := r.replay(t, token)
 	waitNotify(t, d, 1)
 	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".ActionInvoked", d.next.Load(), reminderSettings)
-	if code, g := replied(t, done); code != ResponseSuccess || !g.issued.Equal(issued) {
+	if code, g := replied(t, done); code != portalrequest.ResponseSuccess || !g.issued.Equal(issued) {
 		t.Errorf("Open Settings: Start %d, issued %v; want the share and the age kept", code, g.issued)
 	}
 	if got := s.argv.Load(); len(got) != 1 || !slices.Equal(got[0], []string{"lys-settings", "--page", "privacy"}) {
@@ -160,7 +161,7 @@ func TestTheReminderOpensThePrivacySettings(t *testing.T) {
 	done = r.replay(t, token)
 	waitNotify(t, d, 2)
 	_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".ActionInvoked", d.next.Load(), reminderSettings)
-	if code, _ := replied(t, done); code != ResponseSuccess {
+	if code, _ := replied(t, done); code != portalrequest.ResponseSuccess {
 		t.Errorf("no settings app: Start %d, want the share", code)
 	}
 }

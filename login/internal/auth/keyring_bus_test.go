@@ -18,11 +18,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/secrets/control"
 	"github.com/stubbedev/lys/secrets/secretbus"
 	"github.com/stubbedev/lys/secrets/vault"
@@ -264,7 +266,7 @@ func untilLastActivationAsked(t *testing.T, b *activatableBus) context.Context {
 	t.Helper()
 	conn := b.conn(t)
 	last := keyringProviders[len(keyringProviders)-1]
-	rule := fmt.Sprintf("type='method_call',interface='%s',member='StartServiceByName',arg0='%s'", busInterface, last)
+	rule := fmt.Sprintf("type='method_call',interface='%s',member='StartServiceByName',arg0='%s'", dbusx.BusName, last)
 	if err := conn.BusObject().Call("org.freedesktop.DBus.Monitoring.BecomeMonitor", 0, []string{rule}, uint32(0)).Err; err != nil {
 		t.Fatal(err)
 	}
@@ -401,7 +403,7 @@ type fakeCollection struct{ locked bool }
 
 func (c fakeCollection) Get(iface, name string) (dbus.Variant, *dbus.Error) {
 	if iface != secretbus.CollectionInterface || name != "Locked" {
-		return dbus.Variant{}, dbus.NewError("org.freedesktop.DBus.Error.UnknownProperty", nil)
+		return dbus.Variant{}, dbus.NewError(dbusx.NameUnknownProperty, nil)
 	}
 	return dbus.MakeVariant(c.locked), nil
 }
@@ -418,11 +420,11 @@ func (s fakeSecretService) ReadAlias(name string) (dbus.ObjectPath, *dbus.Error)
 func ownCollection(t *testing.T, b *activatableBus, locked bool) {
 	t.Helper()
 	conn := b.conn(t)
-	collection := dbus.ObjectPath("/org/freedesktop/secrets/collection/login")
+	collection := client.LoginCollection
 	if err := conn.Export(fakeSecretService{collection}, secretbus.ServicePath, secretbus.ServiceInterface); err != nil {
 		t.Fatal(err)
 	}
-	if err := conn.Export(fakeCollection{locked}, collection, "org.freedesktop.DBus.Properties"); err != nil {
+	if err := conn.Export(fakeCollection{locked}, collection, dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conn.RequestName(secretbus.BusName, dbus.NameFlagDoNotQueue); err != nil {
@@ -602,11 +604,11 @@ func (s *racingSecretService) ReadAlias(string) (dbus.ObjectPath, *dbus.Error) {
 func ownRacingCollection(t *testing.T, b *activatableBus, locked bool) {
 	t.Helper()
 	conn := b.conn(t)
-	collection := dbus.ObjectPath("/org/freedesktop/secrets/collection/login")
+	collection := client.LoginCollection
 	if err := conn.Export(&racingSecretService{collection: collection}, secretbus.ServicePath, secretbus.ServiceInterface); err != nil {
 		t.Fatal(err)
 	}
-	if err := conn.Export(fakeCollection{locked}, collection, "org.freedesktop.DBus.Properties"); err != nil {
+	if err := conn.Export(fakeCollection{locked}, collection, dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conn.RequestName(secretbus.BusName, dbus.NameFlagDoNotQueue); err != nil {

@@ -24,7 +24,7 @@ const (
 	ServicePath = dbus.ObjectPath("/org/freedesktop/UPower")
 	// Interface is the manager interface, where EnumerateDevices and
 	// OnBattery are.
-	Interface = "org.freedesktop.UPower"
+	Interface = ServiceName
 	// DeviceInterface is the interface of every power source it lists.
 	DeviceInterface = "org.freedesktop.UPower.Device"
 	// DisplayPath is UPower's composite of the machine's batteries, which

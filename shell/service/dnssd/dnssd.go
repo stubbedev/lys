@@ -95,8 +95,8 @@ var (
 // removed with the key of each that went, from one goroutine, until
 // Stop. Without Avahi on the bus it is ErrNoAvahi.
 func (c *Client) Browse(ctx context.Context, types []string, found func(Service), removed func(key string)) (*Browser, error) {
-	var owned bool
-	if err := c.conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.NameHasOwner", 0, BusName).Store(&owned); err != nil {
+	owned, err := dbusx.HasOwner(ctx, c.conn, BusName)
+	if err != nil {
 		return nil, fmt.Errorf("dnssd: asking for Avahi: %w", err)
 	}
 	if !owned {

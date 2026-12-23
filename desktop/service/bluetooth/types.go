@@ -238,15 +238,15 @@ const (
 // ParseDisconnectReason maps the org.bluez.Reason.* name.
 func ParseDisconnectReason(s string) DisconnectReason {
 	switch s {
-	case "org.bluez.Reason.Timeout":
+	case bluez.ReasonTimeout:
 		return DisconnectTimeout
-	case "org.bluez.Reason.Local":
+	case bluez.ReasonLocal:
 		return DisconnectLocal
-	case "org.bluez.Reason.Remote":
+	case bluez.ReasonRemote:
 		return DisconnectRemote
-	case "org.bluez.Reason.Authentication":
+	case bluez.ReasonAuthentication:
 		return DisconnectAuthentication
-	case "org.bluez.Reason.Suspend":
+	case bluez.ReasonSuspend:
 		return DisconnectSuspend
 	default:
 		return DisconnectUnknown

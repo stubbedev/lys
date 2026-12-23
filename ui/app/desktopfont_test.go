@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/lib/portalsettings"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/anim"
@@ -19,12 +20,12 @@ type fontPortal struct{ font, scale *dbus.Variant }
 func (p fontPortal) ReadAll(namespaces []string) (map[string]map[string]dbus.Variant, *dbus.Error) {
 	keys := map[string]dbus.Variant{}
 	if p.font != nil {
-		keys["font-name"] = *p.font
+		keys[portalsettings.FontNameKey] = *p.font
 	}
 	if p.scale != nil {
-		keys["text-scaling-factor"] = *p.scale
+		keys[portalsettings.TextScaleKey] = *p.scale
 	}
-	return map[string]map[string]dbus.Variant{"org.gnome.desktop.interface": keys}, nil
+	return map[string]map[string]dbus.Variant{portalsettings.GNOMEInterfaceNamespace: keys}, nil
 }
 
 // desktopFontApp is an Application whose portal is p on a private bus,
@@ -44,10 +45,10 @@ func desktopFontApp(t *testing.T, p fontPortal, ini string) *Application {
 	}
 	bus := dbustest.Start(t)
 	portalConn := bus.Conn(t)
-	if err := portalConn.Export(p, "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Settings"); err != nil {
+	if err := portalConn.Export(p, portalrequest.Path, portalsettings.Interface); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := portalConn.RequestName("org.freedesktop.portal.Desktop", dbus.NameFlagDoNotQueue); err != nil {
+	if _, err := portalConn.RequestName(portalrequest.Name, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
 	m := portalsettings.NewOn(bus.Conn(t))

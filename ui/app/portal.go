@@ -14,8 +14,6 @@ import (
 )
 
 const (
-	portalName  = portalrequest.Name
-	portalPath  = portalrequest.Path
 	portalClose = portalrequest.Interface + ".Close"
 
 	portalRequestTimeout = 30 * time.Second
@@ -80,7 +78,7 @@ func (c *portalClient) connect() error {
 	var watch *dbusx.Watch
 	if len(routes) > 0 {
 		unread := func(err error) { debug.Log("portal", "a portal signal was not read: %v", err) }
-		if watch, err = dbusx.WatchSignals(conn.Context(), conn, dbusx.FromOwner(portalName), unread, routes...); err != nil {
+		if watch, err = dbusx.WatchSignals(conn.Context(), conn, dbusx.FromOwner(portalrequest.Name), unread, routes...); err != nil {
 			return errors.Join(fmt.Errorf("app: portal: %w", err), conn.Close())
 		}
 	}
@@ -158,7 +156,7 @@ func (c *portalClient) callPlain(method string, args ...any) error {
 	c.mu.Unlock()
 	ctx, cancel := context.WithTimeout(conn.Context(), portalRequestTimeout)
 	defer cancel()
-	if err := conn.Object(portalName, portalPath).CallWithContext(ctx, method, 0, args...).Err; err != nil {
+	if err := conn.Object(portalrequest.Name, portalrequest.Path).CallWithContext(ctx, method, 0, args...).Err; err != nil {
 		return fmt.Errorf("app: %w", portalrequest.CallError(method, err))
 	}
 	return nil
@@ -174,7 +172,7 @@ func (c *portalClient) closeRequest(handle dbus.ObjectPath) error {
 	}
 	ctx, cancel := context.WithTimeout(conn.Context(), portalRequestTimeout)
 	defer cancel()
-	return conn.Object(portalName, handle).CallWithContext(ctx, portalClose, 0).Err
+	return conn.Object(portalrequest.Name, handle).CallWithContext(ctx, portalClose, 0).Err
 }
 
 func (c *portalClient) close() {

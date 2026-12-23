@@ -43,7 +43,7 @@ func run() error {
 	application := app.NewApplication(sess)
 	defer application.Close()
 	if _, err := application.NewWindow(app.WindowConfig{
-		Title: "hello", AppID: "dev.stubbe.lys.ui.hello",
+		Title: "hello", AppID: "org.example.Hello",
 		Width: 320, Height: 120,
 		Root: button, Background: widget.Current().Bg,
 	}); err != nil {

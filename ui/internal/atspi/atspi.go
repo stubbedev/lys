@@ -439,9 +439,9 @@ func discoverBus(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("atspi: session bus: %w", err)
 	}
 	defer func() { _ = bus.Close() }()
-	obj := bus.Object("org.a11y.Bus", "/org/a11y/bus")
+	obj := bus.Object(proto.BusName, proto.BusPath)
 	var address string
-	if err := obj.CallWithContext(ctx, "org.a11y.Bus.GetAddress", 0).Store(&address); err != nil {
+	if err := obj.CallWithContext(ctx, proto.BusName+".GetAddress", 0).Store(&address); err != nil {
 		return "", fmt.Errorf("atspi: org.a11y.Bus.GetAddress: %w", err)
 	}
 	return address, nil

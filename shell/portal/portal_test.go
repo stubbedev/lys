@@ -15,7 +15,9 @@ import (
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/lib/portalsettings"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
@@ -218,14 +220,14 @@ func (r *rig) readAll(t *testing.T, namespaces ...string) map[string]map[string]
 
 func TestSettingsReadAllServesAppearance(t *testing.T) {
 	r := settingsRig(t, gtksettings.Settings{}, nil)
-	got := r.readAll(t)[AppearanceNS]
+	got := r.readAll(t)[portalsettings.StandardNamespace]
 	// The default palette is the dark lys-shell theme with a #e0947a accent.
-	if got[keyColorScheme].Value() != uint32(1) || got[keyContrast].Value() != uint32(0) || got[keyReducedMotion].Value() != uint32(0) {
+	if got[portalsettings.ColorSchemeKey].Value() != uint32(1) || got[portalsettings.ContrastKey].Value() != uint32(0) || got[portalsettings.ReducedMotionKey].Value() != uint32(0) {
 		t.Errorf("appearance = %v", got)
 	}
 	// The accent is the spec's (ddd) structure, not an array.
 	var acc dbus.Variant
-	if err := r.obj.Call(SettingsIface+".Read", 0, AppearanceNS, keyAccentColor).Store(&acc); err != nil || acc.Signature().String() != "(ddd)" {
+	if err := r.obj.Call(SettingsIface+".Read", 0, portalsettings.StandardNamespace, portalsettings.AccentColorKey).Store(&acc); err != nil || acc.Signature().String() != "(ddd)" {
 		t.Errorf("accent = %v (%s), %v; want (ddd)", acc, acc.Signature(), err)
 	}
 	if want := []any{0xe0 / 255.0, 0x94 / 255.0, 0x7a / 255.0}; !slices.Equal(acc.Value().([]any), want) {
@@ -241,12 +243,12 @@ func TestSettingsNamespaceGlobs(t *testing.T) {
 		namespaces []string
 		want       []string
 	}{
-		{nil, []string{portalsettings.AppearanceNamespace, portalsettings.IdleNamespace, AppearanceNS, GnomeInterfaceNS}},
-		{[]string{""}, []string{portalsettings.AppearanceNamespace, portalsettings.IdleNamespace, AppearanceNS, GnomeInterfaceNS}},
+		{nil, []string{portalsettings.AppearanceNamespace, portalsettings.IdleNamespace, portalsettings.StandardNamespace, portalsettings.GNOMEInterfaceNamespace}},
+		{[]string{""}, []string{portalsettings.AppearanceNamespace, portalsettings.IdleNamespace, portalsettings.StandardNamespace, portalsettings.GNOMEInterfaceNamespace}},
 		{[]string{"dev.stubbe.lys.*"}, []string{portalsettings.AppearanceNamespace, portalsettings.IdleNamespace}},
-		{[]string{"org.freedesktop.*"}, []string{AppearanceNS}},
-		{[]string{"org.gnome.*"}, []string{GnomeInterfaceNS}},
-		{[]string{AppearanceNS}, []string{AppearanceNS}},
+		{[]string{"org.freedesktop.*"}, []string{portalsettings.StandardNamespace}},
+		{[]string{"org.gnome.*"}, []string{portalsettings.GNOMEInterfaceNamespace}},
+		{[]string{portalsettings.StandardNamespace}, []string{portalsettings.StandardNamespace}},
 		{[]string{"org.freedesktop.app"}, nil},
 		{[]string{"org.kde.*"}, nil},
 	} {
@@ -260,18 +262,18 @@ func TestSettingsNamespaceGlobs(t *testing.T) {
 
 func TestSettingsReadAndUnknownKeys(t *testing.T) {
 	r := settingsRig(t, gtksettings.Settings{}, nil)
-	if v, err := r.read(AppearanceNS, keyColorScheme); err != nil || v != uint32(1) {
+	if v, err := r.read(portalsettings.StandardNamespace, portalsettings.ColorSchemeKey); err != nil || v != uint32(1) {
 		t.Errorf("Read color-scheme = %v, %v", v, err)
 	}
-	for _, tc := range [][2]string{{AppearanceNS, "font-name"}, {"org.kde.kdeglobals", keyColorScheme}, {GnomeInterfaceNS, "icon-theme"}} {
+	for _, tc := range [][2]string{{portalsettings.StandardNamespace, portalsettings.FontNameKey}, {"org.kde.kdeglobals", portalsettings.ColorSchemeKey}, {portalsettings.GNOMEInterfaceNamespace, portalsettings.IconThemeKey}} {
 		_, err := r.read(tc[0], tc[1])
 		var de dbus.Error
-		if !errors.As(err, &de) || de.Name != "org.freedesktop.portal.Error.NotFound" {
+		if !errors.As(err, &de) || de.Name != portalrequest.NameNotFound {
 			t.Errorf("Read %s %s = %v, want NotFound", tc[0], tc[1], err)
 		}
 	}
 	var v dbus.Variant
-	if err := r.obj.Call(SettingsIface+".ReadOne", 0, AppearanceNS, keyColorScheme).Store(&v); err == nil {
+	if err := r.obj.Call(SettingsIface+".ReadOne", 0, portalsettings.StandardNamespace, portalsettings.ColorSchemeKey).Store(&v); err == nil {
 		t.Error("ReadOne, which the impl interface does not define, still answers")
 	}
 }
@@ -282,10 +284,10 @@ func TestSettingsReadAndUnknownKeys(t *testing.T) {
 func TestSettingsServeTheGTKInterfaceKeys(t *testing.T) {
 	r := settingsRig(t, gtksettings.Settings{IconThemeName: "Papirus", CursorThemeName: "Vimix", CursorThemeSize: 22, FontName: "Inter 11", XftDPI: 98304 * 5 / 4},
 		map[string]string{"XCURSOR_THEME": "Bibata", "XCURSOR_SIZE": "28"})
-	got := r.readAll(t, GnomeInterfaceNS)[GnomeInterfaceNS]
+	got := r.readAll(t, portalsettings.GNOMEInterfaceNamespace)[portalsettings.GNOMEInterfaceNamespace]
 	want := map[string]any{
-		"color-scheme": "prefer-dark", "gtk-theme": "Adwaita-dark", "icon-theme": "Papirus",
-		"cursor-theme": "Bibata", "cursor-size": int32(28), "font-name": "Inter 11", "text-scaling-factor": 1.25,
+		portalsettings.ColorSchemeKey: "prefer-dark", "gtk-theme": "Adwaita-dark", portalsettings.IconThemeKey: "Papirus",
+		"cursor-theme": "Bibata", "cursor-size": int32(28), portalsettings.FontNameKey: "Inter 11", portalsettings.TextScaleKey: 1.25,
 		"enable-animations": true,
 	}
 	if len(got) != len(want) {
@@ -298,17 +300,17 @@ func TestSettingsServeTheGTKInterfaceKeys(t *testing.T) {
 	}
 
 	bare := settingsRig(t, gtksettings.Settings{}, nil)
-	got = bare.readAll(t, GnomeInterfaceNS)[GnomeInterfaceNS]
-	for _, k := range []string{"icon-theme", "cursor-theme", "cursor-size"} {
+	got = bare.readAll(t, portalsettings.GNOMEInterfaceNamespace)[portalsettings.GNOMEInterfaceNamespace]
+	for _, k := range []string{portalsettings.IconThemeKey, "cursor-theme", "cursor-size"} {
 		if _, ok := got[k]; ok {
 			t.Errorf("%s served with nothing to serve: %v", k, got[k])
 		}
 	}
-	if got["font-name"].Value() != config.Defaults().General.FontSans+" 10" || got["text-scaling-factor"].Value() != 1.0 {
+	if got[portalsettings.FontNameKey].Value() != config.Defaults().General.FontSans+" 10" || got[portalsettings.TextScaleKey].Value() != 1.0 {
 		t.Errorf("fallbacks = %v", got)
 	}
 	host := settingsRig(t, gtksettings.Settings{ThemeName: "Orchis", CursorThemeName: "Vimix", CursorThemeSize: 22}, nil)
-	got = host.readAll(t, GnomeInterfaceNS)[GnomeInterfaceNS]
+	got = host.readAll(t, portalsettings.GNOMEInterfaceNamespace)[portalsettings.GNOMEInterfaceNamespace]
 	if got["gtk-theme"].Value() != "Orchis" || got["cursor-theme"].Value() != "Vimix" || got["cursor-size"].Value() != int32(22) {
 		t.Errorf("settings.ini values = %v", got)
 	}
@@ -320,7 +322,7 @@ func TestSettingsContrastHasItsOwnSource(t *testing.T) {
 	if err := r.cfg.SetByPath("styling.matugen-contrast", 0.5); err != nil {
 		t.Fatal(err)
 	}
-	if v, _ := r.read(AppearanceNS, keyContrast); v != uint32(0) {
+	if v, _ := r.read(portalsettings.StandardNamespace, portalsettings.ContrastKey); v != uint32(0) {
 		t.Errorf("a positive matugen contrast asked for high contrast: %v", v)
 	}
 	if got := r.changed(t); len(got) != 0 {
@@ -329,10 +331,10 @@ func TestSettingsContrastHasItsOwnSource(t *testing.T) {
 	if err := r.cfg.SetByPath("styling.high-contrast", true); err != nil {
 		t.Fatal(err)
 	}
-	if v, _ := r.read(AppearanceNS, keyContrast); v != uint32(1) {
+	if v, _ := r.read(portalsettings.StandardNamespace, portalsettings.ContrastKey); v != uint32(1) {
 		t.Errorf("high-contrast on: contrast = %v", v)
 	}
-	if got := r.changed(t); !slices.Equal(got, []string{AppearanceNS + " " + keyContrast}) {
+	if got := r.changed(t); !slices.Equal(got, []string{portalsettings.StandardNamespace + " " + portalsettings.ContrastKey}) {
 		t.Errorf("high-contrast on emitted %v", got)
 	}
 }
@@ -368,10 +370,10 @@ func TestSettingsFollowTheWallpaperPalette(t *testing.T) {
 	if err := r.cfg.SetByPath("styling.theme-provider", "wallpaper"); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.changed(t); !slices.Contains(got, AppearanceNS+" "+keyAccentColor) {
+	if got := r.changed(t); !slices.Contains(got, portalsettings.StandardNamespace+" "+portalsettings.AccentColorKey) {
 		t.Fatalf("switching to the wallpaper provider emitted %v, want the accent", got)
 	}
-	if v, _ := r.read(AppearanceNS, keyAccentColor); !slices.Equal(v.([]any), []any{0x40 / 255.0, 0x90 / 255.0, 0xff / 255.0}) {
+	if v, _ := r.read(portalsettings.StandardNamespace, portalsettings.AccentColorKey); !slices.Equal(v.([]any), []any{0x40 / 255.0, 0x90 / 255.0, 0xff / 255.0}) {
 		t.Errorf("accent = %v, want the wallpaper primary", v)
 	}
 	write("#ff9040")
@@ -389,10 +391,10 @@ func TestSettingsFollowTheWallpaperPalette(t *testing.T) {
 	if err := wallpaperipc.ColorsExtracted.Emit(shell, wallpaperipc.Address.Path, struct{}{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.changed(t); !slices.Equal(got, []string{AppearanceNS + " " + keyAccentColor}) {
+	if got := r.changed(t); !slices.Equal(got, []string{portalsettings.StandardNamespace + " " + portalsettings.AccentColorKey}) {
 		t.Errorf("an extraction emitted %v, want the accent alone", got)
 	}
-	if v, _ := r.read(AppearanceNS, keyAccentColor); !slices.Equal(v.([]any), []any{1.0, 0x90 / 255.0, 0x40 / 255.0}) {
+	if v, _ := r.read(portalsettings.StandardNamespace, portalsettings.AccentColorKey); !slices.Equal(v.([]any), []any{1.0, 0x90 / 255.0, 0x40 / 255.0}) {
 		t.Errorf("accent after the extraction = %v, want the new primary", v)
 	}
 	if err := wallpaperipc.ColorsExtracted.Emit(shell, wallpaperipc.Address.Path, struct{}{}); err != nil {
@@ -405,22 +407,22 @@ func TestSettingsFollowTheWallpaperPalette(t *testing.T) {
 
 func TestReducedMotionReachesThePortal(t *testing.T) {
 	r := settingsRig(t, gtksettings.Settings{}, nil)
-	if v, _ := r.read(AppearanceNS, keyReducedMotion); v != uint32(0) {
+	if v, _ := r.read(portalsettings.StandardNamespace, portalsettings.ReducedMotionKey); v != uint32(0) {
 		t.Fatalf("reduced-motion = %v by default", v)
 	}
-	if v, _ := r.read(GnomeInterfaceNS, "enable-animations"); v != true {
+	if v, _ := r.read(portalsettings.GNOMEInterfaceNamespace, "enable-animations"); v != true {
 		t.Fatalf("enable-animations = %v by default", v)
 	}
 	if err := r.cfg.SetByPath("animations.reduced-motion", true); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.changed(t); !slices.Equal(got, []string{AppearanceNS + " " + keyReducedMotion, GnomeInterfaceNS + " enable-animations"}) {
+	if got := r.changed(t); !slices.Equal(got, []string{portalsettings.StandardNamespace + " " + portalsettings.ReducedMotionKey, portalsettings.GNOMEInterfaceNamespace + " enable-animations"}) {
 		t.Errorf("the key emitted %v", got)
 	}
-	if v, _ := r.read(AppearanceNS, keyReducedMotion); v != uint32(1) {
+	if v, _ := r.read(portalsettings.StandardNamespace, portalsettings.ReducedMotionKey); v != uint32(1) {
 		t.Errorf("reduced-motion = %v with the key on", v)
 	}
-	if v, _ := r.read(GnomeInterfaceNS, "enable-animations"); v != false {
+	if v, _ := r.read(portalsettings.GNOMEInterfaceNamespace, "enable-animations"); v != false {
 		t.Errorf("enable-animations = %v with the key on", v)
 	}
 	if err := r.cfg.SetByPath("animations.reduced-motion", false); err != nil {
@@ -432,29 +434,29 @@ func TestReducedMotionReachesThePortal(t *testing.T) {
 	}
 	r.changed(t)
 	r.cfg.SetSessionReducedMotion(false)
-	if v, _ := r.read(AppearanceNS, keyReducedMotion); v != uint32(0) {
+	if v, _ := r.read(portalsettings.StandardNamespace, portalsettings.ReducedMotionKey); v != uint32(0) {
 		t.Errorf("reduced-motion = %v when the owning compositor says no, with the key on", v)
 	}
 	r.changed(t)
 	if err := r.cfg.SetByPath("animations.enabled", false); err != nil {
 		t.Fatal(err)
 	}
-	if v, _ := r.read(AppearanceNS, keyReducedMotion); v != uint32(0) {
+	if v, _ := r.read(portalsettings.StandardNamespace, portalsettings.ReducedMotionKey); v != uint32(0) {
 		t.Errorf("reduced-motion = %v from the shell's own animations.enabled under an owning compositor", v)
 	}
 	r.changed(t)
 	r.cfg.SetSessionReducedMotion(true)
-	if got := r.changed(t); !slices.Equal(got, []string{AppearanceNS + " " + keyReducedMotion, GnomeInterfaceNS + " enable-animations"}) {
+	if got := r.changed(t); !slices.Equal(got, []string{portalsettings.StandardNamespace + " " + portalsettings.ReducedMotionKey, portalsettings.GNOMEInterfaceNamespace + " enable-animations"}) {
 		t.Errorf("the compositor's reduced motion emitted %v", got)
 	}
-	if v, _ := r.read(AppearanceNS, keyReducedMotion); v != uint32(1) {
+	if v, _ := r.read(portalsettings.StandardNamespace, portalsettings.ReducedMotionKey); v != uint32(1) {
 		t.Errorf("reduced-motion = %v when the compositor asks", v)
 	}
 }
 
 func TestTheHostsGTKAnimationsSettingReachesThePortal(t *testing.T) {
 	r := settingsRig(t, gtksettings.Settings{Animations: gtksettings.ToggleOff}, nil)
-	if v, _ := r.read(AppearanceNS, keyReducedMotion); v != uint32(1) {
+	if v, _ := r.read(portalsettings.StandardNamespace, portalsettings.ReducedMotionKey); v != uint32(1) {
 		t.Errorf("reduced-motion = %v with gtk-enable-animations off", v)
 	}
 }
@@ -468,16 +470,16 @@ func TestSettingChangedFollowsTheConfig(t *testing.T) {
 	if err := r.cfg.SetByPath("animations.enabled", false); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.changed(t); !slices.Equal(got, []string{AppearanceNS + " " + keyReducedMotion, GnomeInterfaceNS + " enable-animations"}) {
+	if got := r.changed(t); !slices.Equal(got, []string{portalsettings.StandardNamespace + " " + portalsettings.ReducedMotionKey, portalsettings.GNOMEInterfaceNamespace + " enable-animations"}) {
 		t.Errorf("animations off emitted %v", got)
 	}
-	if v, _ := r.read(AppearanceNS, keyReducedMotion); v != uint32(1) {
+	if v, _ := r.read(portalsettings.StandardNamespace, portalsettings.ReducedMotionKey); v != uint32(1) {
 		t.Errorf("reduced-motion = %v after animations off", v)
 	}
 	if err := r.cfg.SetByPath("styling.appearance", "light"); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{AppearanceNS + " " + keyColorScheme, GnomeInterfaceNS + " color-scheme", GnomeInterfaceNS + " gtk-theme"}
+	want := []string{portalsettings.StandardNamespace + " " + portalsettings.ColorSchemeKey, portalsettings.GNOMEInterfaceNamespace + " color-scheme", portalsettings.GNOMEInterfaceNamespace + " gtk-theme"}
 	if got := r.changed(t); !slices.Equal(got, want) {
 		t.Errorf("appearance light emitted %v, want %v", got, want)
 	}
@@ -495,10 +497,10 @@ func TestSettingChangedFollowsTheConfig(t *testing.T) {
 	if err := r.cfg.SetByPath("styling.palette.primary", "#336699"); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.changed(t); !slices.Equal(got, []string{AppearanceNS + " " + keyAccentColor}) {
+	if got := r.changed(t); !slices.Equal(got, []string{portalsettings.StandardNamespace + " " + portalsettings.AccentColorKey}) {
 		t.Errorf("a new palette primary emitted %v, want only the accent", got)
 	}
-	if v, _ := r.read(AppearanceNS, keyAccentColor); !slices.Equal(v.([]any), []any{0x33 / 255.0, 0x66 / 255.0, 0x99 / 255.0}) {
+	if v, _ := r.read(portalsettings.StandardNamespace, portalsettings.AccentColorKey); !slices.Equal(v.([]any), []any{0x33 / 255.0, 0x66 / 255.0, 0x99 / 255.0}) {
 		t.Errorf("accent-color = %#v after primary #336699", v)
 	}
 	// A setting the portal does not serve emits nothing.
@@ -573,7 +575,7 @@ func TestTheIconWeightIsServedAndFollowsTheConfig(t *testing.T) {
 func readLockdown(t *testing.T, r *rig) map[string]dbus.Variant {
 	t.Helper()
 	var all map[string]dbus.Variant
-	if err := r.obj.Call("org.freedesktop.DBus.Properties.GetAll", 0, LockdownIface).Store(&all); err != nil {
+	if err := r.obj.Call(dbusx.MethodGetAll, 0, LockdownIface).Store(&all); err != nil {
 		t.Fatal(err)
 	}
 	return all
@@ -598,7 +600,7 @@ func TestLockdownLocksNothingByDefault(t *testing.T) {
 // put, and a D-Bus write is refused.
 func TestLockdownFollowsTheConfig(t *testing.T) {
 	r := newRig(t, nil)
-	if err := r.client.AddMatchSignal(dbus.WithMatchInterface("org.freedesktop.DBus.Properties")); err != nil {
+	if err := r.client.AddMatchSignal(dbus.WithMatchInterface(dbusx.PropertiesInterface)); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.cfg.SetByPath("portal.lockdown.disable-printing", true); err != nil {
@@ -608,12 +610,12 @@ func TestLockdownFollowsTheConfig(t *testing.T) {
 	if all["disable-printing"].Value() != true || all["disable-camera"].Value() != false {
 		t.Errorf("after disabling printing: %v", all)
 	}
-	s := nextSignal(t, r.signals, "org.freedesktop.DBus.Properties.PropertiesChanged")
+	s := nextSignal(t, r.signals, dbusx.PropertiesChanged.Name())
 	changed := s.Body[1].(map[string]dbus.Variant)
 	if s.Body[0] != LockdownIface || len(changed) != 1 || changed["disable-printing"].Value() != true {
 		t.Errorf("PropertiesChanged %v", s.Body)
 	}
-	err := r.obj.Call("org.freedesktop.DBus.Properties.Set", 0, LockdownIface, "disable-printing", dbus.MakeVariant(false)).Err
+	err := r.obj.Call(dbusx.MethodSet, 0, LockdownIface, "disable-printing", dbus.MakeVariant(false)).Err
 	if err == nil {
 		t.Error("a D-Bus write to a lockdown property was accepted")
 	}

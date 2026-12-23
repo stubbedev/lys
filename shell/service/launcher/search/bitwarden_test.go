@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/secrets/vault"
 )
@@ -143,7 +144,7 @@ func TestACodeOfAnItemGoneOrAVaultNotOpenSaysSoOrShowsNothing(t *testing.T) {
 	if o, ok := p.Actions(gh)[0].Run(context.Background()).(Failed); !ok || o.Summary != i18n.T("launcher-vault-item-gone", i18n.Str("item", "GitHub")) || !errors.Is(o.Err, vault.ErrNoSuchItem) {
 		t.Errorf("an item gone: %#v", o)
 	}
-	for _, err := range []error{vault.ErrLocked, errors.New("org.freedesktop.DBus.Error.ServiceUnknown")} {
+	for _, err := range []error{vault.ErrLocked, errors.New(dbusx.NameServiceUnknown)} {
 		if rows := codeRows(t, NewVerificationCodes(vaultDeps(&fakeVault{err: err}, secrets))); rows != nil {
 			t.Errorf("%v: rows %q", err, fallbackTitles(rows))
 		}

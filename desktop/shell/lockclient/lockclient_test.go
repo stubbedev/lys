@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -544,13 +545,13 @@ func (s silentLogind) GetSession(string) (dbus.ObjectPath, *dbus.Error) {
 
 func TestStartReturnsWhileLogindIsSilent(t *testing.T) {
 	bus := dbustest.Start(t)
-	logind := bus.Conn(t)
+	login1 := bus.Conn(t)
 	silent := silentLogind{answer: make(chan struct{})}
 	t.Cleanup(func() { close(silent.answer) })
-	if err := logind.Export(silent, "/org/freedesktop/login1", "org.freedesktop.login1.Manager"); err != nil {
+	if err := login1.Export(silent, logind.ManagerPath, logind.ManagerInterface); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := logind.RequestName("org.freedesktop.login1", dbus.NameFlagDoNotQueue); err != nil {
+	if _, err := login1.RequestName(logind.BusName, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
 	cfg := config.Defaults()
@@ -559,7 +560,7 @@ func TestStartReturnsWhileLogindIsSilent(t *testing.T) {
 	system := bus.Conn(t)
 	_, stop := Start(system, spawn.New(), current, Events{})
 	stop()
-	if err := system.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
+	if err := dbustest.RoundTrip(system); err != nil {
 		t.Fatalf("the lock client closed the shared connection: %v", err)
 	}
 }

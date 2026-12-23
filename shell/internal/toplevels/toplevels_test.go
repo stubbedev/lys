@@ -149,18 +149,18 @@ func TestTrackerResolvesTheParent(t *testing.T) {
 	tr.changed = func() { changes.Add(1) }
 	ownerProxy, dialogProxy := &wlr.ZwlrForeignToplevelHandleV1{}, &wlr.ZwlrForeignToplevelHandleV1{}
 	owner := tr.add(ownerProxy, func() {})
-	owner.HandleZwlrForeignToplevelHandleV1AppId(wlr.ZwlrForeignToplevelHandleV1AppIdEvent{AppId: "org.example.Owner"})
+	owner.HandleZwlrForeignToplevelHandleV1AppId(wlr.ZwlrForeignToplevelHandleV1AppIdEvent{AppId: "org.example.Parent"})
 	owner.HandleZwlrForeignToplevelHandleV1Done(wlr.ZwlrForeignToplevelHandleV1DoneEvent{})
 	dialog := tr.add(dialogProxy, func() {})
 	dialog.HandleZwlrForeignToplevelHandleV1AppId(wlr.ZwlrForeignToplevelHandleV1AppIdEvent{AppId: "org.example.Dialog"})
 	dialog.HandleZwlrForeignToplevelHandleV1Done(wlr.ZwlrForeignToplevelHandleV1DoneEvent{})
-	if got := tr.windows(); !slices.Equal(got, []Window{{AppID: "org.example.Owner"}, {AppID: "org.example.Dialog"}}) {
+	if got := tr.windows(); !slices.Equal(got, []Window{{AppID: "org.example.Parent"}, {AppID: "org.example.Dialog"}}) {
 		t.Fatalf("before a parent: %v", got)
 	}
 	before := changes.Load()
 	dialog.HandleZwlrForeignToplevelHandleV1Parent(wlr.ZwlrForeignToplevelHandleV1ParentEvent{Parent: ownerProxy})
 	dialog.HandleZwlrForeignToplevelHandleV1Done(wlr.ZwlrForeignToplevelHandleV1DoneEvent{})
-	if got := tr.windows(); !slices.Equal(got, []Window{{AppID: "org.example.Owner"}, {AppID: "org.example.Dialog", Parent: "org.example.Owner"}}) || changes.Load() != before+1 {
+	if got := tr.windows(); !slices.Equal(got, []Window{{AppID: "org.example.Parent"}, {AppID: "org.example.Dialog", Parent: "org.example.Parent"}}) || changes.Load() != before+1 {
 		t.Errorf("parented: %v, %d changes", got, changes.Load()-before)
 	}
 	owner.HandleZwlrForeignToplevelHandleV1Closed(wlr.ZwlrForeignToplevelHandleV1ClosedEvent{})

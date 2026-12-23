@@ -18,7 +18,7 @@ const (
 	// Path is the manager object's path.
 	Path = dbus.ObjectPath("/org/freedesktop/NetworkManager")
 	// Interface is the manager's interface.
-	Interface = "org.freedesktop.NetworkManager"
+	Interface = BusName
 	// ErrAlreadyAsleepOrAwake is the error Sleep answers when
 	// NetworkManager already sleeps, or is already awake, as asked.
 	ErrAlreadyAsleepOrAwake = "org.freedesktop.NetworkManager.AlreadyAsleepOrAwake"

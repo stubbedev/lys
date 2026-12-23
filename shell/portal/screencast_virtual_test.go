@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
@@ -69,7 +70,7 @@ func virtualRig(t *testing.T, yes bool, fail ...string) (*rig, *fakeStarts, *fak
 }
 
 func sourcesChange(s *dbus.Signal) bool {
-	return s.Name == dbusx.PropertiesInterface+".PropertiesChanged" && len(s.Body) > 0 && s.Body[0] == ScreenCastIface
+	return s.Name == dbusx.PropertiesChanged.Name() && len(s.Body) > 0 && s.Body[0] == ScreenCastIface
 }
 
 // announcedSources waits for the backend to announce
@@ -101,7 +102,7 @@ func readSources(t *testing.T, r *rig) uint32 {
 
 func selectVirtual(t *testing.T, r *rig) uint32 {
 	t.Helper()
-	if code, _ := r.interactive(t, ScreenCastIface+".CreateSession", handle, sessA, "org.app", Vardict{}); code != ResponseSuccess {
+	if code, _ := r.interactive(t, ScreenCastIface+".CreateSession", handle, sessA, "org.app", Vardict{}); code != portalrequest.ResponseSuccess {
 		t.Fatal("CreateSession failed")
 	}
 	code, _ := r.interactive(t, ScreenCastIface+".SelectSources", handle, sessA, "org.app", Vardict{"types": dbus.MakeVariant(sourceVirtual)})
@@ -115,7 +116,7 @@ func TestScreenCastOffersVirtualOnlyWhereLysWMMakesOutputs(t *testing.T) {
 	if got := readSources(t, r); got != pickedSources {
 		t.Fatalf("without virtual outputs AvailableSourceTypes = %#x", got)
 	}
-	if code := selectVirtual(t, r); code != ResponseOther {
+	if code := selectVirtual(t, r); code != portalrequest.ResponseOther {
 		t.Errorf("SelectSources of a virtual source lys-wm cannot make = %d, want other", code)
 	}
 	noSignal(t, r.signals, sourcesChange, "AvailableSourceTypes announced for a lys-wm without virtual outputs")
@@ -124,7 +125,7 @@ func TestScreenCastOffersVirtualOnlyWhereLysWMMakesOutputs(t *testing.T) {
 	if got := readSources(t, r); got != pickedSources|sourceVirtual {
 		t.Fatalf("with virtual outputs AvailableSourceTypes = %#x", got)
 	}
-	if code := selectVirtual(t, r); code != ResponseSuccess {
+	if code := selectVirtual(t, r); code != portalrequest.ResponseSuccess {
 		t.Errorf("SelectSources of a virtual source = %d", code)
 	}
 }
@@ -158,7 +159,7 @@ func TestVirtualOutputsGoWithTheLysWMThatMadeThem(t *testing.T) {
 	if got := readSources(t, r); got != pickedSources {
 		t.Fatalf("lys-wm gone, AvailableSourceTypes = %#x", got)
 	}
-	if code := selectVirtual(t, r); code != ResponseOther {
+	if code := selectVirtual(t, r); code != portalrequest.ResponseOther {
 		t.Errorf("lys-wm gone, SelectSources of a virtual source = %d, want other", code)
 	}
 	if probes := f.virtual.probes.Load(); probes != 1 {
@@ -175,8 +176,8 @@ func TestAStalledLysWMHoldsUpNoPropertyRead(t *testing.T) {
 	r := castRigOf(t, f)
 	t.Cleanup(func() { close(f.virtual.stall) })
 	waittest.Until(t, func() bool { return f.virtual.probes.Load() == 1 }, "lys-wm to be asked")
-	sources := r.obj.Go(dbusx.PropertiesInterface+".Get", 0, make(chan *dbus.Call, 1), ScreenCastIface, "AvailableSourceTypes")
-	camera := r.obj.Go(dbusx.PropertiesInterface+".Get", 0, make(chan *dbus.Call, 1), LockdownIface, cameraLockdown)
+	sources := r.obj.Go(dbusx.MethodGet, 0, make(chan *dbus.Call, 1), ScreenCastIface, "AvailableSourceTypes")
+	camera := r.obj.Go(dbusx.MethodGet, 0, make(chan *dbus.Call, 1), LockdownIface, cameraLockdown)
 	var offered dbus.Variant
 	if err := waittest.For(t, sources.Done, "the source types").Store(&offered); err != nil || offered.Value() != pickedSources {
 		t.Errorf("AvailableSourceTypes = %v, %v; want %#x", offered, err, pickedSources)
@@ -208,7 +209,7 @@ func TestScreenCastVirtualStreamsANewOutputUntilTheSessionCloses(t *testing.T) {
 	r, f, p, d := virtualRig(t, true)
 	r.castSession(t, Vardict{"types": dbus.MakeVariant(sourceVirtual), "persist_mode": dbus.MakeVariant(uint32(2))})
 	code, res := r.castStart(t)
-	if code != ResponseSuccess {
+	if code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	if asked := d.asked.Load(); len(asked) != 1 || asked[0].(portaldialogs.AccessRequest).Title != virtualConsent.Title {
@@ -248,7 +249,7 @@ func TestScreenCastVirtualStreamsANewOutputUntilTheSessionCloses(t *testing.T) {
 func TestScreenCastVirtualDeniedMakesNoOutput(t *testing.T) {
 	r, f, _, d := virtualRig(t, false)
 	r.castSession(t, Vardict{"types": dbus.MakeVariant(sourceVirtual)})
-	if code, _ := r.castStart(t); code != ResponseCancelled {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseCancelled {
 		t.Fatalf("a denied consent Start = %d, want cancelled", code)
 	}
 	if len(d.asked.Load()) != 1 {
@@ -264,7 +265,7 @@ func TestScreenCastVirtualDeniedMakesNoOutput(t *testing.T) {
 func TestScreenCastVirtualBesideOtherTypesHasNoPickerCard(t *testing.T) {
 	r, f, p, d := virtualRig(t, true)
 	r.castSession(t, Vardict{"types": dbus.MakeVariant(sourceMonitor | sourceWindow | sourceVirtual)})
-	if code, _ := r.castStart(t); code != ResponseSuccess {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	want := sharepickeripc.Request{Sources: sharepickeripc.SourceOutputs | sharepickeripc.SourceRegions | sharepickeripc.SourceWindows}
@@ -284,7 +285,7 @@ func TestScreenCastVirtualOutputRemovedElsewhereClosesTheSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.castSession(t, Vardict{"types": dbus.MakeVariant(sourceVirtual)})
-	if code, _ := r.castStart(t); code != ResponseSuccess {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	f.streams.Load()[0].vanish()
@@ -302,7 +303,7 @@ func TestScreenCastVirtualReplaysItsSizeAndRemovesAnOutputThatFails(t *testing.T
 	token := dbus.MakeVariant(encodeRestore(restoreGrant{virtual: &kept}))
 	r.castSession(t, Vardict{"types": dbus.MakeVariant(sourceVirtual), "restore_data": token, "persist_mode": dbus.MakeVariant(uint32(2))})
 	code, res := r.castStart(t)
-	if code != ResponseSuccess || len(d.asked.Load()) != 0 || len(p.asked.Load()) != 0 {
+	if code != portalrequest.ResponseSuccess || len(d.asked.Load()) != 0 || len(p.asked.Load()) != 0 {
 		t.Fatalf("Start = %d, consent %v, picker %v: a token replays without asking", code, d.asked.Load(), p.asked.Load())
 	}
 	if created := f.virtual.created.Load(); !slices.Equal(created, []virtualSize{kept}) {
@@ -314,7 +315,7 @@ func TestScreenCastVirtualReplaysItsSizeAndRemovesAnOutputThatFails(t *testing.T
 
 	r2, f2, _, _ := virtualRig(t, true, "screen:VIRT-1")
 	r2.castSession(t, Vardict{"types": dbus.MakeVariant(sourceVirtual)})
-	if code, _ := r2.castStart(t); code != ResponseOther {
+	if code, _ := r2.castStart(t); code != portalrequest.ResponseOther {
 		t.Fatalf("a virtual output that does not stream: Start = %d, want other", code)
 	}
 	if created, removed := f2.virtual.created.Load(), f2.virtual.removed.Load(); len(created) != 1 || !slices.Equal(removed, []string{"VIRT-1"}) {
@@ -328,7 +329,7 @@ func TestScreenCastVirtualTokenNeedsTheVirtualType(t *testing.T) {
 	r, f, p, _ := virtualRig(t, true)
 	token := dbus.MakeVariant(encodeRestore(restoreGrant{virtual: &virtualSize{800, 600}}))
 	r.castSession(t, Vardict{"types": dbus.MakeVariant(sourceMonitor), "restore_data": token, "multiple": dbus.MakeVariant(true)})
-	if code, _ := r.castStart(t); code != ResponseSuccess {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	if len(p.asked.Load()) != 1 || len(f.virtual.created.Load()) != 0 {

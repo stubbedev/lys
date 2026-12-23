@@ -204,7 +204,7 @@ func variant[T any](v dbus.Variant, name string) (T, error) {
 func (c *Client) getAll(ctx context.Context, paths []dbus.ObjectPath, iface string) ([]map[string]dbus.Variant, error) {
 	calls := make([]*dbus.Call, len(paths))
 	for i, p := range paths {
-		calls[i] = c.conn.Object(secretbus.BusName, p).GoWithContext(ctx, dbusx.PropertiesInterface+".GetAll", 0, make(chan *dbus.Call, 1), iface)
+		calls[i] = c.conn.Object(secretbus.BusName, p).GoWithContext(ctx, dbusx.MethodGetAll, 0, make(chan *dbus.Call, 1), iface)
 	}
 	out := make([]map[string]dbus.Variant, len(paths))
 	for i, call := range calls {
@@ -248,7 +248,7 @@ func (c *Client) SetSecret(ctx context.Context, item dbus.ObjectPath, value []by
 
 // SetLabel renames the item.
 func (c *Client) SetLabel(ctx context.Context, item dbus.ObjectPath, label string) error {
-	if err := c.conn.Object(secretbus.BusName, item).CallWithContext(ctx, dbusx.PropertiesInterface+".Set", 0, secretbus.ItemInterface, "Label", dbus.MakeVariant(label)).Err; err != nil {
+	if err := c.conn.Object(secretbus.BusName, item).CallWithContext(ctx, dbusx.MethodSet, 0, secretbus.ItemInterface, "Label", dbus.MakeVariant(label)).Err; err != nil {
 		return fmt.Errorf("secrets: rename %s: %w", item, err)
 	}
 	return nil

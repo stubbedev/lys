@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -474,13 +475,13 @@ func (o globalShortcutsObject) CreateSession(_, session dbus.ObjectPath, appID s
 	s, err := o.g.sessions.create(session, kindGlobalShortcuts, appID)
 	if err != nil {
 		warnf("global shortcuts: cannot mount session: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	s.mu.Lock()
 	s.shortcuts = &shortcutState{}
 	s.mu.Unlock()
 	s.onClose(func() { o.g.closeSession(session) })
-	return ResponseSuccess, Vardict{}, nil
+	return portalrequest.ResponseSuccess, Vardict{}, nil
 }
 
 // BindShortcuts registers the shortcuts with the compositor and replies
@@ -492,32 +493,32 @@ func (o globalShortcutsObject) BindShortcuts(handle, session dbus.ObjectPath, sh
 	s, err := o.g.session(session)
 	if err != nil {
 		warnf("global shortcuts: BindShortcuts: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	binding, err := o.g.device()
 	if err != nil {
 		warnf("global shortcuts: BindShortcuts: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	owner := ownerOf(s)
 	before, err := o.g.boundBefore(owner)
 	if err != nil {
 		warnf("global shortcuts: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	dialogs := portaldialogs.NewClient(o.g.conn)
 	c, ok := o.g.beginOnSession(handle, s, parent, dialogs.Dismiss)
 	if !ok {
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
 	code, triggerOf := binding.bind(o.g, bindRequest{dialogs: dialogs, c: c, s: s, owner: owner, before: before, shortcuts: shortcuts})
-	if code != ResponseSuccess {
+	if code != portalrequest.ResponseSuccess {
 		return code, Vardict{}, nil
 	}
 	if s.closed() {
 		o.g.closeSession(session)
-		return ResponseCancelled, Vardict{}, nil
+		return portalrequest.ResponseCancelled, Vardict{}, nil
 	}
 	s.mu.Lock()
 	s.shortcuts.bound = true
@@ -527,7 +528,7 @@ func (o globalShortcutsObject) BindShortcuts(handle, session dbus.ObjectPath, sh
 	if err := o.g.remember(owner, keptAs(mergeShortcuts(asShortcuts(before), shortcuts), binding.keptTrigger(o.g, owner, before))); err != nil {
 		warnf("global shortcuts: keeping %s's shortcuts: %v", owner.name, err)
 	}
-	return ResponseSuccess, Vardict{"shortcuts": dbus.MakeVariant(described(merged, triggerOf))}, nil
+	return portalrequest.ResponseSuccess, Vardict{"shortcuts": dbus.MakeVariant(described(merged, triggerOf))}, nil
 }
 
 // configBinding binds on a configDevice: the user allows the
@@ -545,15 +546,15 @@ func (b configBinding) bind(g *globalShortcuts, r bindRequest) (uint32, func(str
 			Title: "Allow global shortcuts?", Subtitle: shortcutsInBackground,
 			Body: consentBody(r.owner, fresh), GrantLabel: "Allow", DenyLabel: "Deny", Icon: shortcutsIcon,
 		})
-		if code := r.c.response("global shortcuts", allowed, err); code != ResponseSuccess {
+		if code := r.c.response("global shortcuts", allowed, err); code != portalrequest.ResponseSuccess {
 			return code, nil
 		}
 	}
 	if err := g.register(b.dev, r.s.path, r.owner, r.shortcuts); err != nil {
 		warnf("global shortcuts: %v", err)
-		return ResponseOther, nil
+		return portalrequest.ResponseOther, nil
 	}
-	return ResponseSuccess, configTriggers(r.owner.name)
+	return portalrequest.ResponseSuccess, configTriggers(r.owner.name)
 }
 
 func (configBinding) keptTrigger(*globalShortcuts, shortcutOwner, []permissions.Shortcut) func(string) string {
@@ -580,7 +581,7 @@ func (o globalShortcutsObject) ListShortcuts(_, session dbus.ObjectPath) (uint32
 	s, err := o.g.session(session)
 	if err != nil {
 		warnf("global shortcuts: ListShortcuts: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	s.mu.Lock()
 	bound, list := s.shortcuts.bound, slices.Clone(s.shortcuts.shortcuts)
@@ -590,7 +591,7 @@ func (o globalShortcutsObject) ListShortcuts(_, session dbus.ObjectPath) (uint32
 	if !bound {
 		if before, err = o.g.boundBefore(owner); err != nil {
 			warnf("global shortcuts: %v", err)
-			return ResponseOther, Vardict{}, nil
+			return portalrequest.ResponseOther, Vardict{}, nil
 		}
 		list = asShortcuts(before)
 	}
@@ -598,7 +599,7 @@ func (o globalShortcutsObject) ListShortcuts(_, session dbus.ObjectPath) (uint32
 	if binding, err := o.g.device(); err == nil {
 		triggerOf = binding.shownTrigger(o.g, owner, before)
 	}
-	return ResponseSuccess, Vardict{"shortcuts": dbus.MakeVariant(described(list, triggerOf))}, nil
+	return portalrequest.ResponseSuccess, Vardict{"shortcuts": dbus.MakeVariant(described(list, triggerOf))}, nil
 }
 
 // ConfigureShortcuts lets the user change the session's shortcuts'

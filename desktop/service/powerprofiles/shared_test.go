@@ -8,8 +8,10 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
+	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/power/charge"
 	"github.com/stubbedev/lys/power/powerbus"
 	"github.com/stubbedev/lys/power/profile"
 )
@@ -23,12 +25,12 @@ func TestOnlyTheDaemonsPropertyChangesTick(t *testing.T) {
 		sig  dbus.Signal
 		want bool
 	}{
-		{dbus.Signal{Sender: daemon, Path: profile.ServicePath, Name: dbusx.PropertiesInterface + ".PropertiesChanged", Body: []any{profile.Interface, noProps, noInvalidated}}, true},
-		{dbus.Signal{Sender: daemon, Path: profile.ServicePath, Name: dbusx.PropertiesInterface + ".PropertiesChanged", Body: []any{"dev.stubbe.lys.Charge1", noProps, noInvalidated}}, false},
-		{dbus.Signal{Sender: daemon, Path: profile.ServicePath, Name: dbusx.PropertiesInterface + ".PropertiesChanged"}, false},
-		{dbus.Signal{Sender: daemon, Path: "/org/freedesktop/NetworkManager", Name: dbusx.PropertiesInterface + ".PropertiesChanged", Body: []any{profile.Interface, noProps, noInvalidated}}, false},
-		{dbus.Signal{Sender: daemon, Path: profile.ServicePath, Name: "org.freedesktop.DBus.NameOwnerChanged", Body: []any{profile.Interface}}, false},
-		{dbus.Signal{Sender: other, Path: profile.ServicePath, Name: dbusx.PropertiesInterface + ".PropertiesChanged", Body: []any{profile.Interface, noProps, noInvalidated}}, false},
+		{dbus.Signal{Sender: daemon, Path: profile.ServicePath, Name: dbusx.PropertiesChanged.Name(), Body: []any{profile.Interface, noProps, noInvalidated}}, true},
+		{dbus.Signal{Sender: daemon, Path: profile.ServicePath, Name: dbusx.PropertiesChanged.Name(), Body: []any{charge.Interface, noProps, noInvalidated}}, false},
+		{dbus.Signal{Sender: daemon, Path: profile.ServicePath, Name: dbusx.PropertiesChanged.Name()}, false},
+		{dbus.Signal{Sender: daemon, Path: networkmanager.Path, Name: dbusx.PropertiesChanged.Name(), Body: []any{profile.Interface, noProps, noInvalidated}}, false},
+		{dbus.Signal{Sender: daemon, Path: profile.ServicePath, Name: dbusx.BusName + ".NameOwnerChanged", Body: []any{profile.Interface}}, false},
+		{dbus.Signal{Sender: other, Path: profile.ServicePath, Name: dbusx.PropertiesChanged.Name(), Body: []any{profile.Interface, noProps, noInvalidated}}, false},
 	} {
 		before := ticked
 		err := dbusx.Dispatch(&c.sig, daemon, routes)

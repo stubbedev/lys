@@ -10,6 +10,8 @@ import (
 
 	"github.com/stubbedev/fsd"
 
+	"github.com/stubbedev/lys/lib/portalrequest"
+	"github.com/stubbedev/lys/lib/portalsettings"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/gtksettings"
@@ -23,14 +25,14 @@ var toolkitKeys = []struct {
 	want               any
 }{
 	{gnomeWMPreferencesNS, "button-layout", "s", ":minimize,maximize,close"},
-	{GnomeInterfaceNS, "font-antialiasing", "s", "rgba"},
-	{GnomeInterfaceNS, "font-hinting", "s", "slight"},
-	{GnomeInterfaceNS, "font-rgba-order", "s", "bgr"},
-	{GnomeInterfaceNS, "cursor-blink", "b", false},
-	{GnomeInterfaceNS, "cursor-blink-time", "i", int32(1000)},
-	{GnomeInterfaceNS, "cursor-blink-timeout", "i", int32(7)},
-	{GnomeInterfaceNS, "gtk-enable-primary-paste", "b", false},
-	{GnomeInterfaceNS, "overlay-scrolling", "b", true},
+	{portalsettings.GNOMEInterfaceNamespace, "font-antialiasing", "s", "rgba"},
+	{portalsettings.GNOMEInterfaceNamespace, "font-hinting", "s", "slight"},
+	{portalsettings.GNOMEInterfaceNamespace, "font-rgba-order", "s", "bgr"},
+	{portalsettings.GNOMEInterfaceNamespace, "cursor-blink", "b", false},
+	{portalsettings.GNOMEInterfaceNamespace, "cursor-blink-time", "i", int32(1000)},
+	{portalsettings.GNOMEInterfaceNamespace, "cursor-blink-timeout", "i", int32(7)},
+	{portalsettings.GNOMEInterfaceNamespace, "gtk-enable-primary-paste", "b", false},
+	{portalsettings.GNOMEInterfaceNamespace, "overlay-scrolling", "b", true},
 	{gnomeMouseNS, "double-click", "i", int32(250)},
 	{gnomeMouseNS, "drag-threshold", "i", int32(12)},
 	{gnomeA11yInterfaceNS, "show-status-shapes", "b", true},
@@ -76,7 +78,7 @@ func TestSettingsServeTheToolkitKeys(t *testing.T) {
 	for _, k := range toolkitKeys {
 		_, err := bare.read(k.ns, k.key)
 		var de dbus.Error
-		if !errors.As(err, &de) || de.Name != errNotFound {
+		if !errors.As(err, &de) || de.Name != portalrequest.NameNotFound {
 			t.Errorf("Read %s %s with no settings.ini key = %v, want NotFound", k.ns, k.key, err)
 		}
 	}
@@ -185,7 +187,7 @@ func TestSettingsIniEditsEmitOnceForTheMovedKey(t *testing.T) {
 	r := newRig(t, nil)
 	ini := filepath.Join(home, "gtk-4.0", "settings.ini")
 	layout := gnomeWMPreferencesNS + " button-layout"
-	contrast := AppearanceNS + " " + keyContrast
+	contrast := portalsettings.StandardNamespace + " " + portalsettings.ContrastKey
 	highContrast := false
 	// settle flips high contrast, whose SettingChanged follows every
 	// one the edit before it caused, and returns everything up to it.
@@ -208,7 +210,7 @@ func TestSettingsIniEditsEmitOnceForTheMovedKey(t *testing.T) {
 	}
 
 	writeAtomically(t, ini, "[Settings]\ngtk-decoration-layout=:minimize,maximize,close\ngtk-cursor-blink=false\n")
-	blink := GnomeInterfaceNS + " cursor-blink"
+	blink := portalsettings.GNOMEInterfaceNamespace + " cursor-blink"
 	got := settle(blink)
 	if count(got, layout) != 1 || count(got, blink) != 1 || len(got) != 3 {
 		t.Errorf("the edit emitted %v, want one %s, one %s and the contrast", got, layout, blink)

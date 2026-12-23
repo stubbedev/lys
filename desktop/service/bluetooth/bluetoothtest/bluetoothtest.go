@@ -294,7 +294,7 @@ func (m fakeAgentManager) RegisterAgent(sender dbus.Sender, path dbus.ObjectPath
 	m.f.mu.Lock()
 	defer m.f.mu.Unlock()
 	if m.f.rejectRegister {
-		return dbus.NewError("org.bluez.Error.AlreadyExists", []any{"Already Exists"})
+		return dbus.NewError(bluez.ErrAlreadyExists, []any{"Already Exists"})
 	}
 	m.f.agentOwner, m.f.agentAt, m.f.capability = string(sender), path, capability
 	return nil
@@ -304,7 +304,7 @@ func (m fakeAgentManager) RequestDefaultAgent(sender dbus.Sender, path dbus.Obje
 	m.f.mu.Lock()
 	defer m.f.mu.Unlock()
 	if string(sender) != m.f.agentOwner || path != m.f.agentAt {
-		return dbus.NewError("org.bluez.Error.DoesNotExist", []any{"Does Not Exist"})
+		return dbus.NewError(bluez.ErrDoesNotExist, []any{"Does Not Exist"})
 	}
 	m.f.defaultAgent = true
 	return nil
@@ -314,7 +314,7 @@ func (m fakeAgentManager) UnregisterAgent(sender dbus.Sender, path dbus.ObjectPa
 	m.f.mu.Lock()
 	defer m.f.mu.Unlock()
 	if string(sender) != m.f.agentOwner || path != m.f.agentAt {
-		return dbus.NewError("org.bluez.Error.DoesNotExist", []any{"Does Not Exist"})
+		return dbus.NewError(bluez.ErrDoesNotExist, []any{"Does Not Exist"})
 	}
 	m.f.agentOwner, m.f.agentAt, m.f.defaultAgent = "", "", false
 	return nil
@@ -330,7 +330,7 @@ func (p fakeProperties) Get(iface, name string) (dbus.Variant, *dbus.Error) {
 	defer p.f.mu.Unlock()
 	v, ok := p.f.objects[p.path][iface][name]
 	if !ok {
-		return dbus.Variant{}, dbus.NewError("org.freedesktop.DBus.Error.InvalidArgs", []any{"No such property " + name})
+		return dbus.Variant{}, dbus.NewError(dbusx.NameInvalidArgs, []any{"No such property " + name})
 	}
 	return v, nil
 }
@@ -343,7 +343,7 @@ func (p fakeProperties) GetAll(iface string) (map[string]dbus.Variant, *dbus.Err
 
 func (p fakeProperties) Set(iface, name string, value dbus.Variant) *dbus.Error {
 	if !slices.Contains(writable[iface], name) {
-		return dbus.NewError("org.freedesktop.DBus.Error.PropertyReadOnly", []any{name + " is read-only"})
+		return dbus.NewError(dbusx.NamePropertyReadOnly, []any{name + " is read-only"})
 	}
 	if err := p.f.record(iface + ".Set." + name + " " + string(p.path)); err != nil {
 		return err
@@ -370,7 +370,7 @@ func (a fakeAdapter) StopDiscovery() *dbus.Error {
 		return err
 	}
 	if on, _ := a.f.Prop(a.path, bluez.Adapter, "Discovering").(bool); !on {
-		return dbus.NewError("org.bluez.Error.Failed", []any{"No discovery started"})
+		return dbus.NewError(bluez.ErrFailed, []any{"No discovery started"})
 	}
 	a.f.Update(a.path, bluez.Adapter, map[string]dbus.Variant{"Discovering": dbus.MakeVariant(false)})
 	return nil
@@ -398,7 +398,7 @@ func (a fakeAdapter) RemoveDevice(device dbus.ObjectPath) *dbus.Error {
 	_, ok := a.f.objects[device][bluez.Device]
 	a.f.mu.Unlock()
 	if !ok {
-		return dbus.NewError("org.bluez.Error.DoesNotExist", []any{"Does Not Exist"})
+		return dbus.NewError(bluez.ErrDoesNotExist, []any{"Does Not Exist"})
 	}
 	a.f.Remove(device, bluez.Device)
 	return nil
@@ -429,7 +429,7 @@ func (d fakeDevice) Disconnect() *dbus.Error {
 		return err
 	}
 	d.f.Update(d.path, bluez.Device, map[string]dbus.Variant{"Connected": dbus.MakeVariant(false)})
-	d.f.Emit(d.path, bluez.Device+".Disconnected", "org.bluez.Reason.Local", "Connection terminated by local host")
+	d.f.Emit(d.path, bluez.Device+".Disconnected", bluez.ReasonLocal, "Connection terminated by local host")
 	return nil
 }
 
@@ -479,9 +479,9 @@ func (d fakeDevice) Pair() *dbus.Error {
 	switch refused {
 	case "":
 	case bluez.ErrCanceled:
-		return dbus.NewError("org.bluez.Error.AuthenticationCanceled", []any{"Authentication Canceled"})
+		return dbus.NewError(bluez.ErrAuthenticationCanceled, []any{"Authentication Canceled"})
 	default:
-		return dbus.NewError("org.bluez.Error.AuthenticationRejected", []any{"Authentication Rejected"})
+		return dbus.NewError(bluez.ErrAuthenticationRejected, []any{"Authentication Rejected"})
 	}
 	d.f.Update(d.path, bluez.Device, map[string]dbus.Variant{
 		"Paired": dbus.MakeVariant(true),

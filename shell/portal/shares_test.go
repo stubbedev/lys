@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/screenshare"
@@ -44,7 +45,7 @@ func TestAStartedShareIsListedAndStopEndsItsSession(t *testing.T) {
 		t.Fatalf("shares before any session: %+v", got)
 	}
 	r.castSession(t, Vardict{})
-	if code, _ := r.castStart(t); code != ResponseSuccess {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	awaitShares(t, shares, []screenshare.Share{{
@@ -71,7 +72,7 @@ func TestAWindowShareNamesItsWindow(t *testing.T) {
 	serveSharePicker(t, r, "/window:lys-wm-7")
 	shares := followShares(t, r)
 	r.castSession(t, Vardict{"types": dbus.MakeVariant(sourceWindow)})
-	if code, _ := r.castStart(t); code != ResponseSuccess {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	awaitShares(t, shares, []screenshare.Share{{
@@ -100,7 +101,7 @@ func TestAShareWhoseSourceVanishesLeavesTheList(t *testing.T) {
 	serveSharePicker(t, r, "/screen:DP-1")
 	shares := followShares(t, r)
 	r.castSession(t, Vardict{})
-	if code, _ := r.castStart(t); code != ResponseSuccess {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	awaitShares(t, shares, []screenshare.Share{{

@@ -340,7 +340,7 @@ func emitBehindTheBus(t *testing.T, conn *dbus.Conn, n uint32) {
 	if err := tickSignal.Emit(conn, watchedPath, counted{N: n}); err != nil {
 		t.Fatal(err)
 	}
-	if err := conn.BusObject().CallWithContext(t.Context(), "org.freedesktop.DBus.GetId", 0).Err; err != nil {
+	if err := dbustest.RoundTrip(conn); err != nil {
 		t.Fatalf("a round trip that puts the signal ahead of what follows: %v", err)
 	}
 }

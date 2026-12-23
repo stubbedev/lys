@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/statusnotifier"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/sni"
 )
@@ -112,7 +113,7 @@ func leaf(id int32, label string) sni.MenuItem {
 	return sni.MenuItem{ID: id, Label: label, Enabled: true, Visible: true}
 }
 
-var playerItem = sni.Item{Bus: ":1.4", Path: "/StatusNotifierItem", ID: "player", Title: "Player", IconName: "player", MenuPath: "/Menu"}
+var playerItem = sni.Item{Bus: ":1.4", Path: statusnotifier.ItemPath, ID: "player", Title: "Player", IconName: "player", MenuPath: "/Menu"}
 
 func playerMenu(shuffle sni.ToggleState) sni.MenuItem {
 	repeat := leaf(5, "Repeat")
@@ -217,7 +218,7 @@ func TestAnEntryGoneFromItsMenuOrAnItemGoneFromTheTraySaysSo(t *testing.T) {
 }
 
 func TestAnItemsRowActivatesAndSecondaryActivatesIt(t *testing.T) {
-	plain := sni.Item{Bus: ":1.5", Path: "/StatusNotifierItem", ID: "chat"}
+	plain := sni.Item{Bus: ":1.5", Path: statusnotifier.ItemPath, ID: "chat"}
 	f := newFakeTray(plain)
 	tray, s := trayRows(t, f, "chat", "chat")
 	actions := tray.Actions(*rowTitled(t, s.last(), "chat").Entry)

@@ -13,6 +13,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -73,8 +75,8 @@ func Start(t testing.TB, bus *dbustest.Bus, dataHome string) {
 	})
 	conn := bus.Conn(t)
 	waittest.UntilSlow(t, func() bool {
-		var owned bool
-		if err := conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, permissions.StoreName).Store(&owned); err != nil {
+		owned, err := dbusx.HasOwner(t.Context(), conn, permissions.StoreName)
+		if err != nil {
 			t.Fatal(err)
 		}
 		return owned
@@ -97,7 +99,7 @@ func Lookup(t testing.TB, conn *dbus.Conn, table permissions.Table, id string) (
 	t.Helper()
 	err := conn.Object(permissions.StoreName, permissions.StorePath).Call(permissions.StoreIface+".Lookup", 0, string(table), id).Store(&perms, &data)
 	var dbusErr dbus.Error
-	if errors.As(err, &dbusErr) && dbusErr.Name == "org.freedesktop.portal.Error.NotFound" {
+	if errors.As(err, &dbusErr) && dbusErr.Name == portalrequest.NameNotFound {
 		return nil, dbus.Variant{}, false
 	}
 	if err != nil {

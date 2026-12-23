@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/resources"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/userdb"
 )
@@ -37,19 +38,19 @@ func TestDialogsAnswerFromTheShell(t *testing.T) {
 	r := newRig(t, nil)
 	// No shell: every dialog fails as other, never a silent grant.
 	for method, code := range r.eachDialog(t) {
-		if code != ResponseOther {
+		if code != portalrequest.ResponseOther {
 			t.Errorf("%s without a shell = %d", method, code)
 		}
 	}
 	d := serveDialogs(t, r, false)
 	for method, code := range r.eachDialog(t) {
-		if code != ResponseCancelled {
+		if code != portalrequest.ResponseCancelled {
 			t.Errorf("%s declined = %d", method, code)
 		}
 	}
 	d.yes.Store(true)
 	for method, code := range r.eachDialog(t) {
-		if code != ResponseSuccess {
+		if code != portalrequest.ResponseSuccess {
 			t.Errorf("%s accepted = %d", method, code)
 		}
 	}
@@ -88,15 +89,15 @@ func TestAccessDialogChoicesRoundTrip(t *testing.T) {
 		t.Fatalf("choices result %v: %v", res, err)
 	}
 	want := []portaldialogs.Selection{{ID: "remember", Value: "true"}, {ID: "scope", Value: "always"}}
-	if code != ResponseSuccess || !reflect.DeepEqual(picked, want) {
+	if code != portalrequest.ResponseSuccess || !reflect.DeepEqual(picked, want) {
 		t.Errorf("granted %d with %+v, want %+v", code, picked, want)
 	}
 	d.yes.Store(false)
-	if code, res := r.interactive(t, accessDialog, handle, "org.app", "", "T", "S", "B", Vardict{"choices": dbus.MakeVariant(choices)}); code != ResponseCancelled || len(res) != 0 {
+	if code, res := r.interactive(t, accessDialog, handle, "org.app", "", "T", "S", "B", Vardict{"choices": dbus.MakeVariant(choices)}); code != portalrequest.ResponseCancelled || len(res) != 0 {
 		t.Errorf("denied = %d %v, want no choices", code, res)
 	}
 	bad := []portaldialogs.Choice{{ID: "", Label: "No id"}}
-	if code, _ := r.interactive(t, accessDialog, handle, "org.app", "", "T", "S", "B", Vardict{"choices": dbus.MakeVariant(bad)}); code != ResponseOther {
+	if code, _ := r.interactive(t, accessDialog, handle, "org.app", "", "T", "S", "B", Vardict{"choices": dbus.MakeVariant(bad)}); code != portalrequest.ResponseOther {
 		t.Errorf("a choice without an id = %d, want other", code)
 	}
 }
@@ -166,8 +167,8 @@ func TestAppChooserAndLauncherResults(t *testing.T) {
 		t.Errorf("UpdateChoices = %v, the shell got %v", err, d.updated.Load())
 	}
 	var dErr dbus.Error
-	if err := r.obj.Call(update, 0, dbus.ObjectPath("/no/such/request"), []string{"org.c.App"}).Err; !errors.As(err, &dErr) || dErr.Name != errNotFound {
-		t.Errorf("UpdateChoices without a chooser = %v, want %s", err, errNotFound)
+	if err := r.obj.Call(update, 0, dbus.ObjectPath("/no/such/request"), []string{"org.c.App"}).Err; !errors.As(err, &dErr) || dErr.Name != portalrequest.NameNotFound {
+		t.Errorf("UpdateChoices without a chooser = %v, want %s", err, portalrequest.NameNotFound)
 	}
 
 	v, err := r.obj.GetProperty("org.freedesktop.impl.portal.DynamicLauncher.SupportedLauncherTypes")
@@ -206,7 +207,7 @@ func TestPrepareInstall(t *testing.T) {
 	}
 	d.asked.Store(nil)
 	themed := dbus.MakeVariant(gicon{"themed", dbus.MakeVariant([]string{"app"})})
-	if code, _ := r.interactive(t, prepInstall, handle, "org.app", "", "My App", themed, Vardict{}); code != ResponseOther || d.asked.Load() != nil {
+	if code, _ := r.interactive(t, prepInstall, handle, "org.app", "", "My App", themed, Vardict{}); code != portalrequest.ResponseOther || d.asked.Load() != nil {
 		t.Errorf("a themed icon = %d, asked %v; want other, unasked", code, d.asked.Load())
 	}
 }
@@ -222,17 +223,17 @@ func TestRequestInstallTokenFollowsTheAllowlist(t *testing.T) {
 		}
 		return code
 	}
-	if code := token("org.app"); code == ResponseSuccess {
+	if code := token("org.app"); code == portalrequest.ResponseSuccess {
 		t.Error("an app got an install token by default")
 	}
 	if err := r.cfg.SetByPath("portal.dynamic-launcher.install-token-apps", []any{"org.gnome.Software"}); err != nil {
 		t.Fatal(err)
 	}
-	if code := token("org.gnome.Software"); code != ResponseSuccess {
+	if code := token("org.gnome.Software"); code != portalrequest.ResponseSuccess {
 		t.Errorf("an allowlisted app = %d", code)
 	}
 	for _, id := range []string{"org.app", ""} {
-		if code := token(id); code == ResponseSuccess {
+		if code := token(id); code == portalrequest.ResponseSuccess {
 			t.Errorf("%q got an install token", id)
 		}
 	}

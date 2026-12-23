@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/filechooseripc"
 )
@@ -78,12 +79,12 @@ func (f fileChooser) OpenFile(handle dbus.ObjectPath, appID, parent, title strin
 	opts, err := chooserOptions(options)
 	if err != nil {
 		warnf("filechooser: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	client := f.client()
 	c, ok := f.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
 	c.modal(options)
@@ -103,12 +104,12 @@ func (f fileChooser) SaveFile(handle dbus.ObjectPath, appID, parent, title strin
 	opts, err := chooserOptions(options)
 	if err != nil {
 		warnf("filechooser: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	client := f.client()
 	c, ok := f.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
 	c.modal(options)
@@ -136,18 +137,18 @@ func (f fileChooser) SaveFiles(handle dbus.ObjectPath, appID, parent, title stri
 		names[i] = cString(b)
 		if names[i] == "" || names[i] == "." || names[i] == ".." || strings.Contains(names[i], "/") {
 			warnf("filechooser: SaveFiles: %q is not a file name", names[i])
-			return ResponseOther, Vardict{}, nil
+			return portalrequest.ResponseOther, Vardict{}, nil
 		}
 	}
 	opts, err := chooserOptions(options)
 	if err != nil {
 		warnf("filechooser: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	client := f.client()
 	c, ok := f.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
 	c.modal(options)
@@ -160,7 +161,7 @@ func (f fileChooser) SaveFiles(handle dbus.ObjectPath, appID, parent, title stri
 	folder, ok := fileuri.Path(res.URIs[0])
 	if !ok {
 		warnf("filechooser: SaveFiles: the shell picked %q", res.URIs[0])
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	taken := map[string]bool{}
 	uris := make([]string, 0, len(names))
@@ -194,7 +195,7 @@ func freeName(folder, name string, taken map[string]bool) string {
 // a closed request) is a cancel, a failed dialog (no shell) other; the
 // filter chosen and the choices made ride along when o offered them.
 func (o chooserOpts) reply(c *call, what string, res filechooseripc.Result, err error) (uint32, Vardict, *dbus.Error) {
-	if code := c.response("filechooser "+what, len(res.URIs) > 0, err); code != ResponseSuccess {
+	if code := c.response("filechooser "+what, len(res.URIs) > 0, err); code != portalrequest.ResponseSuccess {
 		return code, Vardict{}, nil
 	}
 	results := Vardict{"uris": dbus.MakeVariant(res.URIs)}
@@ -204,7 +205,7 @@ func (o chooserOpts) reply(c *call, what string, res filechooseripc.Result, err 
 	if len(o.choices) > 0 {
 		results["choices"] = dbus.MakeVariant(res.Choices)
 	}
-	return ResponseSuccess, results, nil
+	return portalrequest.ResponseSuccess, results, nil
 }
 
 // fileFilters reads the filters option, a(sa(us)).

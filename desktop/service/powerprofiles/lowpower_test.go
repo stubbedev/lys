@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -68,7 +69,7 @@ func TestThePowerProfileIsReadAtStartAndOnEachChange(t *testing.T) {
 }
 
 func TestAnUnreadablePowerProfileEndsTheFeed(t *testing.T) {
-	noReply := errors.New("org.freedesktop.DBus.Error.NoReply")
+	noReply := errors.New(dbusx.NameNoReply)
 	fake := &fakeDaemon{readErr: noReply, ticks: make(chan struct{})}
 	heard := make(chan error, 2)
 	saver, err := FollowSaver(t.Context(), fake, time.Second, func(err error) { heard <- err })

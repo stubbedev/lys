@@ -34,8 +34,8 @@ func mediaPlayers() []choice {
 		return nil
 	}
 	defer func() { _ = conn.Close() }()
-	var names []string
-	if err := conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.ListNames", 0).Store(&names); err != nil {
+	names, err := dbusx.Names(ctx, conn)
+	if err != nil {
 		log.Printf("settings: the running media players: %v", err)
 		return nil
 	}

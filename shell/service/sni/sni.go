@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/desktop/feed"
+	"github.com/stubbedev/lys/lib/statusnotifier"
 )
 
 // Category describes the kind of application behind an item.
@@ -181,7 +182,7 @@ func (it *Item) Key() string { return it.Bus + it.Path }
 func ParseAddress(reg string) (bus, path string) {
 	i := strings.Index(reg, "/")
 	if i < 0 {
-		return reg, "/StatusNotifierItem"
+		return reg, statusnotifier.ItemPath
 	}
 	return reg[:i], reg[i:]
 }

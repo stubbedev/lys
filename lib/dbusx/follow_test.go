@@ -254,7 +254,7 @@ func TestAnotherPeersAnnouncementIsNotFollowed(t *testing.T) {
 	if err := dbusxtest.EmitPropertiesChanged(stranger, path, forged); err != nil {
 		t.Fatal(err)
 	}
-	if err := stranger.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
+	if err := dbustest.RoundTrip(stranger); err != nil {
 		t.Fatal(err)
 	}
 	l.level.Set(at(30))

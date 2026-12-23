@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/power/charge"
 	"github.com/stubbedev/lys/shell/internal/notifytest"
@@ -804,7 +805,7 @@ func TestTheVolumeAndMediaCardsSayWhyAWriteFailed(t *testing.T) {
 		{"play", "media-failed", "dropdown-dashboard-media-failed"},
 	} {
 		ctx := newTestContext(t, config.Defaults())
-		src := &writeOutcome{errors.New("org.freedesktop.DBus.Error.NoReply"), make(chan bool, 4)}
+		src := &writeOutcome{errors.New(dbusx.NameNoReply), make(chan bool, 4)}
 		ctx.Pulse = failingPulse{&fakePulseSource{dev: pulse.Device{Name: "out", Description: "Speakers", Volume: pct(42)}, ticks: make(chan struct{}, 2)}, src}
 		ctx.Media = failingMedia{newFakeMedia(mpris.Player{BusName: "org.mpris.MediaPlayer2.x", Title: "Song", State: mpris.StatePlaying}), src}
 		v := openDashboard(t, ctx, noRadiosDashboard)

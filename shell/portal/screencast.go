@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
@@ -150,7 +151,7 @@ func (c *screenCast) resolveRestore(kept []restoreTarget) ([]sharepickeripc.Targ
 // the share picker replies.
 func (c *screenCast) choose(call *call, cfg castState) (token bool, targets []sharepickeripc.Target, code uint32) {
 	if t, ok := c.onlyMonitor(cfg); ok {
-		return false, []sharepickeripc.Target{t}, ResponseSuccess
+		return false, []sharepickeripc.Target{t}, portalrequest.ResponseSuccess
 	}
 	if targets, code, ok := c.clickWindow(call, cfg); ok {
 		return false, targets, code
@@ -194,21 +195,21 @@ func (c *screenCast) clickWindow(call *call, cfg castState) ([]sharepickeripc.Ta
 	reply, err := sharepickeripc.NewClient(c.conn).PickWindow(call.onShell(), call.caller, req)
 	switch {
 	case call.closed():
-		return nil, ResponseCancelled, true
+		return nil, portalrequest.ResponseCancelled, true
 	case call.missing != nil:
-		return nil, ResponseOther, true
+		return nil, portalrequest.ResponseOther, true
 	case err != nil:
 		warnf("screencast: no click-to-pick, so the picker asks: %v", err)
 		return nil, 0, false
 	case reply == "":
-		return nil, ResponseCancelled, true
+		return nil, portalrequest.ResponseCancelled, true
 	}
 	_, targets, ok := sharepickeripc.ParseReply(reply)
 	if !ok || len(targets) != 1 || !offered(targets[0], req) {
 		warnf("screencast: the click-to-pick replied %q for what it was offered", reply)
-		return nil, ResponseOther, true
+		return nil, portalrequest.ResponseOther, true
 	}
-	return targets, ResponseSuccess, true
+	return targets, portalrequest.ResponseSuccess, true
 }
 
 // offered reports whether a click-to-pick request offered t: one of its
@@ -313,21 +314,21 @@ func (c *screenCast) pick(call *call, cfg castState) (token bool, targets []shar
 	})
 	switch {
 	case call.closed():
-		return false, nil, ResponseCancelled
+		return false, nil, portalrequest.ResponseCancelled
 	case call.missing != nil:
-		return false, nil, ResponseOther
+		return false, nil, portalrequest.ResponseOther
 	case err != nil:
 		warnf("screencast: picker call failed: %v", err)
-		return false, nil, ResponseCancelled
+		return false, nil, portalrequest.ResponseCancelled
 	case reply == "":
-		return false, nil, ResponseCancelled
+		return false, nil, portalrequest.ResponseCancelled
 	}
 	token, targets, ok := sharepickeripc.ParseReply(reply)
 	if !ok || !allOfTypes(targets, cfg.types) || sources&sharepickeripc.SourceDynamic == 0 && slices.ContainsFunc(targets, isDynamic) {
 		warnf("screencast: the picker replied %q for source types %#x", reply, cfg.types)
-		return false, nil, ResponseOther
+		return false, nil, portalrequest.ResponseOther
 	}
-	return token, targets, ResponseSuccess
+	return token, targets, portalrequest.ResponseSuccess
 }
 
 // allOfTypes reports whether every target is of one of the types.
@@ -458,10 +459,10 @@ func (o screenCastObject) CreateSession(_, session dbus.ObjectPath, appID string
 	s, err := o.c.sessions.create(session, kindScreenCast, appID)
 	if err != nil {
 		warnf("screencast: cannot mount session object: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	o.c.sharing(s)
-	return ResponseSuccess, Vardict{}, nil
+	return portalrequest.ResponseSuccess, Vardict{}, nil
 }
 
 // SelectSources records the options and decodes a replayed token, for
@@ -472,7 +473,7 @@ func (o screenCastObject) SelectSources(_, session dbus.ObjectPath, appID string
 	s, err := o.c.sessions.lookup(session, appID, kindScreenCast, kindRemoteDesktop)
 	if err != nil {
 		warnf("screencast: SelectSources: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	types, ok := optU32(options, "types")
 	if !ok {
@@ -480,13 +481,13 @@ func (o screenCastObject) SelectSources(_, session dbus.ObjectPath, appID string
 	}
 	if available := o.c.offered.Wire(); types == 0 || types&^available != 0 {
 		warnf("screencast: SelectSources: source types %#x, of %#x offered", types, available)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	cursor := cursorHidden
 	if v, ok := optU32(options, "cursor_mode"); ok {
 		if cursor, ok = parseCursorMode(v); !ok {
 			warnf("screencast: SelectSources: cursor mode %#x, of %#x offered", v, availableCursorModes)
-			return ResponseOther, Vardict{}, nil
+			return portalrequest.ResponseOther, Vardict{}, nil
 		}
 	}
 	o.c.sharing(s)
@@ -504,7 +505,7 @@ func (o screenCastObject) SelectSources(_, session dbus.ObjectPath, appID string
 	streams := s.cast.streams
 	*s.cast = castState{types: types, cursorMode: cursor, persistMode: persist, multiple: multiple, restore: restore, restoreVirtual: restoreVirtual, restoreIssued: issued, streams: streams}
 	s.mu.Unlock()
-	return ResponseSuccess, Vardict{}, nil
+	return portalrequest.ResponseSuccess, Vardict{}, nil
 }
 
 // Start picks the sources (or replays the token), starts their streams
@@ -514,28 +515,28 @@ func (o screenCastObject) Start(handle, session dbus.ObjectPath, appID, parent s
 	s, err := o.c.sessions.lookup(session, appID, kindScreenCast)
 	if err != nil {
 		warnf("screencast: Start: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	call, ok := o.c.beginOnSession(handle, s, parent, func(ctx context.Context, h string) error {
 		return errors.Join(sharepickeripc.NewClient(o.c.conn).Dismiss(ctx, h), portaldialogs.NewClient(o.c.conn).Dismiss(ctx, h))
 	})
 	if !ok {
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer call.end()
 	shared, code := o.c.share(call, s)
-	if code != ResponseSuccess {
+	if code != portalrequest.ResponseSuccess {
 		return code, Vardict{}, nil
 	}
 	if s.closed() {
-		return ResponseCancelled, Vardict{}, nil
+		return portalrequest.ResponseCancelled, Vardict{}, nil
 	}
 	results := Vardict{"streams": dbus.MakeVariant(shared.streams)}
 	if cfg := o.c.config(s); cfg.persistMode > 0 && shared.allowToken {
 		results["restore_data"] = dbus.MakeVariant(encodeRestore(o.c.grant(0, shared)))
 		results["persist_mode"] = dbus.MakeVariant(cfg.persistMode)
 	}
-	return ResponseSuccess, results, nil
+	return portalrequest.ResponseSuccess, results, nil
 }
 
 // sharedScreens is what share started: the streams Start replies, the
@@ -567,7 +568,7 @@ func (c *screenCast) share(call *call, s *session) (sharedScreens, uint32) {
 	cfg := c.config(s)
 	if cfg.types == sourceVirtual || cfg.restoreVirtual != nil {
 		issued, code := c.replayed(call, s, cfg, cfg.restoreVirtual != nil)
-		if code != ResponseSuccess {
+		if code != portalrequest.ResponseSuccess {
 			return sharedScreens{}, code
 		}
 		shared, code := c.shareVirtual(call, s, cfg)
@@ -585,12 +586,12 @@ func (c *screenCast) share(call *call, s *session) (sharedScreens, uint32) {
 		restoring, allowToken, targets = err == nil, err == nil, resolved
 	}
 	issued, code := c.replayed(call, s, cfg, restoring)
-	if code != ResponseSuccess {
+	if code != portalrequest.ResponseSuccess {
 		return sharedScreens{}, code
 	}
 	if !restoring {
 		var code uint32
-		if allowToken, targets, code = c.choose(call, cfg); code != ResponseSuccess {
+		if allowToken, targets, code = c.choose(call, cfg); code != portalrequest.ResponseSuccess {
 			return sharedScreens{}, code
 		}
 	}
@@ -599,21 +600,21 @@ func (c *screenCast) share(call *call, s *session) (sharedScreens, uint32) {
 		warnf("screencast: restored target unavailable, re-prompting: %v", err)
 		issued = c.reminder.now().UTC()
 		var code uint32
-		if allowToken, targets, code = c.choose(call, cfg); code != ResponseSuccess {
+		if allowToken, targets, code = c.choose(call, cfg); code != portalrequest.ResponseSuccess {
 			return sharedScreens{}, code
 		}
 		streams, err = c.begin(s, targets, cfg.cursorMode)
 	}
 	switch {
 	case errors.Is(err, errSessionClosed):
-		return sharedScreens{}, ResponseCancelled
+		return sharedScreens{}, portalrequest.ResponseCancelled
 	case err != nil:
 		warnf("screencast: failed to start stream: %v", err)
-		return sharedScreens{}, ResponseOther
+		return sharedScreens{}, portalrequest.ResponseOther
 	}
 	shared := c.reply(streams, targets, allowToken)
 	shared.issued = issued
-	return shared, ResponseSuccess
+	return shared, portalrequest.ResponseSuccess
 }
 
 // reply is what share started, with each stream's properties.

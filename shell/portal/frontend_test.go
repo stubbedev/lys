@@ -22,6 +22,8 @@ import (
 	"github.com/stubbedev/lys/lib/pipewire"
 	"github.com/stubbedev/lys/lib/pipewire/pwtest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
+	"github.com/stubbedev/lys/lib/portalsettings"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/notifications"
@@ -29,8 +31,6 @@ import (
 )
 
 const (
-	frontendName       = "org.freedesktop.portal.Desktop"
-	frontendPath       = dbus.ObjectPath("/org/freedesktop/portal/desktop")
 	publicRemote       = "org.freedesktop.portal.RemoteDesktop"
 	publicScreenCast   = "org.freedesktop.portal.ScreenCast"
 	publicNotification = "org.freedesktop.portal.Notification"
@@ -105,13 +105,13 @@ func startFrontend(t *testing.T, r *rig, dataHome string) *frontend {
 	})
 	conn := r.bus.Conn(t)
 	waittest.UntilSlow(t, func() bool {
-		var owned bool
-		if err := conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, frontendName).Store(&owned); err != nil {
+		owned, err := dbusx.HasOwner(t.Context(), conn, portalrequest.Name)
+		if err != nil {
 			t.Fatal(err)
 		}
 		return owned
-	}, "xdg-desktop-portal to own "+frontendName)
-	return &frontend{conn: conn, obj: conn.Object(frontendName, frontendPath)}
+	}, "xdg-desktop-portal to own "+portalrequest.Name)
+	return &frontend{conn: conn, obj: conn.Object(portalrequest.Name, portalrequest.Path)}
 }
 
 // request calls an interactive public method with a fresh handle_token
@@ -123,7 +123,7 @@ func (f *frontend) request(t *testing.T, method string, args ...any) (uint32, ma
 	token := "lys" + strconv.Itoa(f.tokens)
 	args[len(args)-1].(Vardict)["handle_token"] = dbus.MakeVariant(token)
 	sender := strings.ReplaceAll(strings.TrimPrefix(f.conn.Names()[0], ":"), ".", "_")
-	path := dbus.ObjectPath("/org/freedesktop/portal/desktop/request/" + sender + "/" + token)
+	path := dbus.ObjectPath(portalrequest.Handles + sender + "/" + token)
 	signals, stop := dbusxtest.Signals(t, f.conn, 4, dbus.WithMatchObjectPath(path), dbus.WithMatchMember("Response"))
 	defer stop()
 	var got dbus.ObjectPath
@@ -133,9 +133,9 @@ func (f *frontend) request(t *testing.T, method string, args ...any) (uint32, ma
 	if got != path {
 		t.Fatalf("%s answered request %s, want %s", method, got, path)
 	}
-	s := nextSignal(t, signals, "org.freedesktop.portal.Request.Response")
+	s := nextSignal(t, signals, portalrequest.Interface+".Response")
 	for s.Path != path {
-		s = nextSignal(t, signals, "org.freedesktop.portal.Request.Response")
+		s = nextSignal(t, signals, portalrequest.Interface+".Response")
 	}
 	var code uint32
 	var results map[string]dbus.Variant
@@ -151,7 +151,7 @@ func (f *frontend) session(t *testing.T, iface string) dbus.ObjectPath {
 	t.Helper()
 	code, res := f.request(t, iface+".CreateSession", Vardict{"session_handle_token": dbus.MakeVariant("lyssession")})
 	handle, _ := res["session_handle"].Value().(string)
-	if code != ResponseSuccess || handle == "" {
+	if code != portalrequest.ResponseSuccess || handle == "" {
 		t.Fatalf("CreateSession = %d %v", code, res)
 	}
 	return dbus.ObjectPath(handle)
@@ -186,7 +186,7 @@ func TestFrontendHandsEmailAttachmentsOver(t *testing.T) {
 
 	thunderbird := desktop.Handler(t, "thunderbird", mailtoType)
 	r := emailRig(t)
-	if code := compose(startFrontend(t, r, t.TempDir())); code != ResponseSuccess {
+	if code := compose(startFrontend(t, r, t.TempDir())); code != portalrequest.ResponseSuccess {
 		t.Errorf("ComposeEmail = %d", code)
 	}
 	want := "-compose to='a@b.com',attachment='file://" + fileuri.Encode(doc, "/") + "'|"
@@ -197,7 +197,7 @@ func TestFrontendHandsEmailAttachmentsOver(t *testing.T) {
 	mail := desktop.Handler(t, "mail", mailtoType)
 	desktop.Write(t, "config/mimeapps.list", "[Default Applications]\n"+mailtoType+"=mail.desktop;\n")
 	r = emailRig(t)
-	if code := compose(startFrontend(t, r, t.TempDir())); code != ResponseOther {
+	if code := compose(startFrontend(t, r, t.TempDir())); code != portalrequest.ResponseOther {
 		t.Errorf("ComposeEmail with a client taking no attachments = %d, want other", code)
 	}
 	if mail.HasRun() {
@@ -233,10 +233,10 @@ func TestFrontendOpenURIAsksTheAppChooser(t *testing.T) {
 	f := startFrontend(t, r, data)
 
 	open := func() uint32 {
-		code, _ := f.request(t, "org.freedesktop.portal.OpenURI.OpenURI", "", "lystest:hello", Vardict{"ask": dbus.MakeVariant(true)})
+		code, _ := f.request(t, portalrequest.OpenURI, "", "lystest:hello", Vardict{"ask": dbus.MakeVariant(true)})
 		return code
 	}
-	if code := open(); code != ResponseSuccess {
+	if code := open(); code != portalrequest.ResponseSuccess {
 		t.Fatalf("OpenURI = %d", code)
 	}
 	asked, _ := d.asked.Load()[0].(portaldialogs.ChooserRequest)
@@ -252,7 +252,7 @@ func TestFrontendOpenURIAsksTheAppChooser(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.yes.Store(false)
-	if code := open(); code != ResponseCancelled {
+	if code := open(); code != portalrequest.ResponseCancelled {
 		t.Errorf("OpenURI cancelled = %d", code)
 	}
 	if _, err := os.Stat(opened); !errors.Is(err, os.ErrNotExist) {
@@ -273,14 +273,14 @@ func TestFrontendDrivesRemoteDesktopThroughTheScreenStreams(t *testing.T) {
 	f := startFrontend(t, r, t.TempDir())
 
 	session := f.session(t, publicRemote)
-	if code, _ := f.request(t, publicRemote+".SelectDevices", session, Vardict{"types": dbus.MakeVariant(devicePointer)}); code != ResponseSuccess {
+	if code, _ := f.request(t, publicRemote+".SelectDevices", session, Vardict{"types": dbus.MakeVariant(devicePointer)}); code != portalrequest.ResponseSuccess {
 		t.Fatalf("SelectDevices = %d", code)
 	}
-	if code, _ := f.request(t, publicScreenCast+".SelectSources", session, Vardict{"types": dbus.MakeVariant(sourceMonitor)}); code != ResponseSuccess {
+	if code, _ := f.request(t, publicScreenCast+".SelectSources", session, Vardict{"types": dbus.MakeVariant(sourceMonitor)}); code != portalrequest.ResponseSuccess {
 		t.Fatalf("SelectSources = %d", code)
 	}
 	code, res := f.request(t, publicRemote+".Start", session, "", Vardict{})
-	if code != ResponseSuccess || res["devices"].Value() != devicePointer || res["clipboard_enabled"].Value() != false {
+	if code != portalrequest.ResponseSuccess || res["devices"].Value() != devicePointer || res["clipboard_enabled"].Value() != false {
 		t.Fatalf("Start = %d %v", code, res)
 	}
 	streams := castStreams(t, res)
@@ -325,10 +325,10 @@ func TestFrontendReturnsThePrintPageSetup(t *testing.T) {
 	}
 	code, res := prepare(true)
 	setup, _ := res["page-setup"].Value().(map[string]dbus.Variant)
-	if code != ResponseSuccess || res["token"].Value() != uint32(7) || setup["Name"].Value() != "iso_a4" || setup["Orientation"].Value() != "landscape" {
+	if code != portalrequest.ResponseSuccess || res["token"].Value() != uint32(7) || setup["Name"].Value() != "iso_a4" || setup["Orientation"].Value() != "landscape" {
 		t.Errorf("PreparePrint = %d %v", code, res)
 	}
-	if code, res := prepare(false); code != ResponseCancelled || res["page-setup"] != (dbus.Variant{}) || res["token"] != (dbus.Variant{}) {
+	if code, res := prepare(false); code != portalrequest.ResponseCancelled || res["page-setup"] != (dbus.Variant{}) || res["token"] != (dbus.Variant{}) {
 		t.Errorf("PreparePrint declined = %d %v", code, res)
 	}
 }
@@ -362,11 +362,11 @@ func TestFrontendScreenCastStreamsToARealConsumer(t *testing.T) {
 
 	session := f.session(t, publicScreenCast)
 	closed, _ := dbusxtest.Signals(t, f.conn, 4, dbus.WithMatchObjectPath(session), dbus.WithMatchMember("Closed"))
-	if code, _ := f.request(t, publicScreenCast+".SelectSources", session, Vardict{"types": dbus.MakeVariant(sourceMonitor)}); code != ResponseSuccess {
+	if code, _ := f.request(t, publicScreenCast+".SelectSources", session, Vardict{"types": dbus.MakeVariant(sourceMonitor)}); code != portalrequest.ResponseSuccess {
 		t.Fatalf("SelectSources = %d", code)
 	}
 	code, res := f.request(t, publicScreenCast+".Start", session, "", Vardict{})
-	if code != ResponseSuccess {
+	if code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d %v", code, res)
 	}
 	streams := castStreams(t, res)
@@ -397,10 +397,10 @@ func TestFrontendScreenCastStreamsToARealConsumer(t *testing.T) {
 func TestFrontendRelaysANewAccentToApps(t *testing.T) {
 	r := newRig(t, nil)
 	f := startFrontend(t, r, t.TempDir())
-	signals, _ := dbusxtest.Signals(t, f.conn, 16, dbus.WithMatchObjectPath(frontendPath), dbus.WithMatchInterface("org.freedesktop.portal.Settings"), dbus.WithMatchMember("SettingChanged"))
+	signals, _ := dbusxtest.Signals(t, f.conn, 16, dbus.WithMatchObjectPath(portalrequest.Path), dbus.WithMatchInterface(portalsettings.Interface), dbus.WithMatchMember("SettingChanged"))
 	want := []any{0x33 / 255.0, 0x66 / 255.0, 0x99 / 255.0}
 	var before dbus.Variant
-	if err := f.obj.Call("org.freedesktop.portal.Settings.ReadOne", 0, AppearanceNS, keyAccentColor).Store(&before); err != nil {
+	if err := f.obj.Call(portalsettings.Interface+".ReadOne", 0, portalsettings.StandardNamespace, portalsettings.AccentColorKey).Store(&before); err != nil {
 		t.Fatal(err)
 	}
 	if slices.Equal(before.Value().([]any), want) {
@@ -413,7 +413,7 @@ func TestFrontendRelaysANewAccentToApps(t *testing.T) {
 	for {
 		var ns, key string
 		s := waittest.For(t, signals, "the frontend to relay the accent-color change")
-		if dbus.Store(s.Body, &ns, &key, &value) == nil && ns == AppearanceNS && key == keyAccentColor {
+		if dbus.Store(s.Body, &ns, &key, &value) == nil && ns == portalsettings.StandardNamespace && key == portalsettings.AccentColorKey {
 			break
 		}
 	}
@@ -421,7 +421,7 @@ func TestFrontendRelaysANewAccentToApps(t *testing.T) {
 		t.Fatalf("the frontend relayed accent-color %v, want %v", value, want)
 	}
 	var after dbus.Variant
-	if err := f.obj.Call("org.freedesktop.portal.Settings.ReadOne", 0, AppearanceNS, keyAccentColor).Store(&after); err != nil || !slices.Equal(after.Value().([]any), want) {
+	if err := f.obj.Call(portalsettings.Interface+".ReadOne", 0, portalsettings.StandardNamespace, portalsettings.AccentColorKey).Store(&after); err != nil || !slices.Equal(after.Value().([]any), want) {
 		t.Fatalf("ReadOne after the change = %v, %v; want %v", after, err, want)
 	}
 }
@@ -434,7 +434,7 @@ func TestFrontendServesTheToolkitKeys(t *testing.T) {
 	f := startFrontend(t, newRig(t, nil), t.TempDir())
 	for _, k := range toolkitKeys {
 		var v dbus.Variant
-		if err := f.obj.Call("org.freedesktop.portal.Settings.ReadOne", 0, k.ns, k.key).Store(&v); err != nil {
+		if err := f.obj.Call(portalsettings.Interface+".ReadOne", 0, k.ns, k.key).Store(&v); err != nil {
 			t.Errorf("ReadOne %s %s: %v", k.ns, k.key, err)
 			continue
 		}
@@ -461,7 +461,7 @@ func TestFrontendOffersTheOptionsOfADaemonThatAppearsLater(t *testing.T) {
 	if categories, purposes := read(); len(categories) != 0 || len(purposes) != 0 {
 		t.Fatalf("before any daemon the frontend offers category %v, button-purpose %v", categories, purposes)
 	}
-	signals, _ := dbusxtest.Signals(t, f.conn, 16, dbus.WithMatchObjectPath(frontendPath), dbus.WithMatchInterface(dbusx.PropertiesInterface), dbus.WithMatchMember("PropertiesChanged"), dbus.WithMatchArg(0, publicNotification))
+	signals, _ := dbusxtest.Signals(t, f.conn, 16, dbus.WithMatchObjectPath(portalrequest.Path), dbus.WithMatchInterface(dbusx.PropertiesInterface), dbus.WithMatchMember("PropertiesChanged"), dbus.WithMatchArg(0, publicNotification))
 	serveCapsNotifyd(t, r, notifications.Capabilities)
 	waittest.For(t, signals, "the frontend to relay the SupportedOptions change")
 	if categories, purposes := read(); !slices.Equal(purposes, allPurposes) || !slices.Equal(categories, allCategories) {

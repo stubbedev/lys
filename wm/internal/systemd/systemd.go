@@ -57,6 +57,15 @@ func (s *Session) environment() (map[string]string, error) {
 	return env, nil
 }
 
+func (s *Session) setActivationEnvironment(env map[string]string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	if err := dbusx.UpdateActivationEnvironment(ctx, s.conn, env); err != nil {
+		return fmt.Errorf("systemd: %w", err)
+	}
+	return nil
+}
+
 func (s *Session) undo() error {
 	return call(s.manager(), systemd1.ManagerInterface+".UnsetAndSetEnvironment", s.absent, s.restore).Err
 }
@@ -97,7 +106,7 @@ func Start(address string, env Environment) (*Session, error) {
 		}
 	}
 	if err := errors.Join(
-		call(conn.BusObject(), "org.freedesktop.DBus.UpdateActivationEnvironment", activation).Err,
+		s.setActivationEnvironment(activation),
 		call(s.manager(), systemd1.ManagerInterface+".UnsetAndSetEnvironment", env.Unset, assignments).Err,
 	); err != nil {
 		return nil, errors.Join(err, s.undo(), conn.Close())

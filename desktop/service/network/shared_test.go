@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/upower"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -23,14 +24,14 @@ func TestOnlyTheManagersChangesTick(t *testing.T) {
 		want bool
 	}{
 		{dbus.Signal{Sender: nm, Path: manager, Name: networkmanager.Interface + ".StateChanged", Body: []any{uint32(70)}}, true},
-		{dbus.Signal{Sender: nm, Path: manager, Name: dbusx.PropertiesInterface + ".PropertiesChanged", Body: []any{networkmanager.Interface, noProps, noInvalidated}}, true},
-		{dbus.Signal{Sender: nm, Path: manager, Name: dbusx.PropertiesInterface + ".PropertiesChanged", Body: []any{"org.freedesktop.NetworkManager.Other", noProps, noInvalidated}}, false},
-		{dbus.Signal{Sender: nm, Path: manager, Name: dbusx.PropertiesInterface + ".PropertiesChanged"}, false},
+		{dbus.Signal{Sender: nm, Path: manager, Name: dbusx.PropertiesChanged.Name(), Body: []any{networkmanager.Interface, noProps, noInvalidated}}, true},
+		{dbus.Signal{Sender: nm, Path: manager, Name: dbusx.PropertiesChanged.Name(), Body: []any{"org.freedesktop.NetworkManager.Other", noProps, noInvalidated}}, false},
+		{dbus.Signal{Sender: nm, Path: manager, Name: dbusx.PropertiesChanged.Name()}, false},
 		{dbus.Signal{Sender: nm, Path: manager, Name: networkmanager.Interface + ".DeviceAdded", Body: []any{dbus.ObjectPath("/org/freedesktop/NetworkManager/Devices/1")}}, false},
-		{dbus.Signal{Sender: nm, Path: "/org/bluez/hci0", Name: dbusx.PropertiesInterface + ".PropertiesChanged", Body: []any{networkmanager.Interface, noProps, noInvalidated}}, false},
-		{dbus.Signal{Sender: nm, Path: "/org/freedesktop/UPower/devices/DisplayDevice", Name: networkmanager.Interface + ".StateChanged", Body: []any{uint32(70)}}, false},
+		{dbus.Signal{Sender: nm, Path: "/org/example/Other", Name: dbusx.PropertiesChanged.Name(), Body: []any{networkmanager.Interface, noProps, noInvalidated}}, false},
+		{dbus.Signal{Sender: nm, Path: upower.DisplayPath, Name: networkmanager.Interface + ".StateChanged", Body: []any{uint32(70)}}, false},
 		{dbus.Signal{Sender: other, Path: manager, Name: networkmanager.Interface + ".StateChanged", Body: []any{uint32(70)}}, false},
-		{dbus.Signal{Sender: other, Path: manager, Name: dbusx.PropertiesInterface + ".PropertiesChanged", Body: []any{networkmanager.Interface, noProps, noInvalidated}}, false},
+		{dbus.Signal{Sender: other, Path: manager, Name: dbusx.PropertiesChanged.Name(), Body: []any{networkmanager.Interface, noProps, noInvalidated}}, false},
 	} {
 		before := ticked
 		err := dbusx.Dispatch(&c.sig, nm, routes)

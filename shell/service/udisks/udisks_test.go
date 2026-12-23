@@ -211,7 +211,7 @@ func TestWatchIgnoresAnotherConnection(t *testing.T) {
 	for _, err := range []error{
 		dbusx.InterfacesRemoved.Emit(impostor, udisks.ManagerPath, dbusx.RemovedInterfaces{Object: stickPart, Interfaces: []string{udisks.BlockIface}}),
 		dbusxtest.EmitPropertiesChanged(impostor, stickPart, dbusx.ChangedProperties{Interface: udisks.BlockIface, Changed: map[string]dbus.Variant{"Size": dbus.MakeVariant(uint64(1))}, Invalidated: []string{}}),
-		impostor.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err,
+		dbustest.RoundTrip(impostor),
 	} {
 		if err != nil {
 			t.Fatal(err)
@@ -244,7 +244,7 @@ func TestWatchClosesTheDescriptorsOfTheSignalsItReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	change := func(fd dbus.UnixFD) {
-		u.Emit(t, stickPart, dbusx.PropertiesInterface+".PropertiesChanged",
+		u.Emit(t, stickPart, dbusx.PropertiesChanged.Name(),
 			udisks.BlockIface, map[string]dbus.Variant{"Handed": dbus.MakeVariant(fd)}, []string{})
 	}
 	handled := dbustest.NewPipe(t)
@@ -252,7 +252,7 @@ func TestWatchClosesTheDescriptorsOfTheSignalsItReads(t *testing.T) {
 	waittest.For(t, entered, "the watch to report the change")
 	unread := dbustest.NewPipe(t)
 	change(unread.Write)
-	if err := conn.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
+	if err := dbustest.RoundTrip(conn); err != nil {
 		t.Fatalf("wait for the connection to read the signal: %v", err)
 	}
 	stopped := make(chan struct{})

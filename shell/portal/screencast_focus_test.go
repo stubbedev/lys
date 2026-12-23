@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc"
 )
@@ -17,7 +18,7 @@ func TestAMonitorRequestOnLysWMSharesTheFocusedOutputWithoutThePicker(t *testing
 	p := serveSharePicker(t, r, "/screen:DP-1")
 	r.castSession(t, Vardict{"persist_mode": dbus.MakeVariant(uint32(2))})
 	code, res := r.castStart(t)
-	if code != ResponseSuccess {
+	if code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	if got := f.started.Load(); !slices.Equal(got, []string{"screen:DP-2"}) {
@@ -36,7 +37,7 @@ func TestAMonitorRequestOnOneOutputSharesItWithoutThePicker(t *testing.T) {
 	f.layout.Store([]outputGeometry{{name: "eDP-1", width: 1920, height: 1200}})
 	p := serveSharePicker(t, r, "/screen:DP-1")
 	r.castSession(t, Vardict{})
-	if code, _ := r.castStart(t); code != ResponseSuccess {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	if got := f.started.Load(); !slices.Equal(got, []string{"screen:eDP-1"}) {
@@ -51,7 +52,7 @@ func TestWithoutLysWMSeveralOutputsStillAskThePicker(t *testing.T) {
 	r, f := castRig(t)
 	p := serveSharePicker(t, r, "/screen:DP-1")
 	r.castSession(t, Vardict{})
-	if code, _ := r.castStart(t); code != ResponseSuccess {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	if got := f.started.Load(); !slices.Equal(got, []string{"screen:DP-1"}) {
@@ -73,7 +74,7 @@ func TestSeveralSourcesOrNoShownWindowStillAskThePickerOnLysWM(t *testing.T) {
 			wm.Result(wmipc.KindOutputs, twoOutputsDP2Focused)
 			p := serveSharePicker(t, r, "")
 			r.castSession(t, options)
-			if code, _ := r.castStart(t); code != ResponseCancelled {
+			if code, _ := r.castStart(t); code != portalrequest.ResponseCancelled {
 				t.Errorf("Start = %d, want the picker's cancel", code)
 			}
 			if asked := p.asked.Load(); len(asked) != 1 {
@@ -88,7 +89,7 @@ func TestAFocusedOutputLysWMDoesNotListAsksThePicker(t *testing.T) {
 	wm.Result(wmipc.KindOutputs, `[{"name":"HDMI-A-1","focused":true}]`)
 	p := serveSharePicker(t, r, "/screen:DP-1")
 	r.castSession(t, Vardict{})
-	if code, _ := r.castStart(t); code != ResponseSuccess {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	if got := f.started.Load(); !slices.Equal(got, []string{"screen:DP-1"}) || len(p.asked.Load()) != 1 {

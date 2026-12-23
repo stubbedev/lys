@@ -141,7 +141,7 @@ func TestBrowseIgnoresAnotherConnection(t *testing.T) {
 	if err := impostor.Emit(browsers[0], dnssd.BrowserIface+".ItemRemove", int32(2), int32(0), printer.Name, printer.Type, printer.Domain, uint32(0)); err != nil {
 		t.Fatal(err)
 	}
-	if err := impostor.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
+	if err := dbustest.RoundTrip(impostor); err != nil {
 		t.Fatal(err)
 	}
 	later := dnssd.Service{Name: "Inkjet", Type: printer.Type, Domain: "local", Host: "ink.local", Address: netip.MustParseAddr("192.0.2.8"), Port: 631}

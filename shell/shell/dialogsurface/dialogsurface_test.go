@@ -59,7 +59,7 @@ func (b *built) got() []dialogsurface.Surface {
 // spec is a modal test dialog for parent, its tree recorded by b.
 func spec(parent string, b *built, failed func()) dialogsurface.Spec {
 	return dialogsurface.Spec{
-		Caller: portaldialogs.Caller{Handle: "/r/test", AppID: "org.example.Owner", ParentWindow: parent, Modal: true},
+		Caller: portaldialogs.Caller{Handle: "/r/test", AppID: surfacetest.OwnerAppID, ParentWindow: parent, Modal: true},
 		Title:  "Test dialog",
 		Root:   b.root,
 		Layer: app.LayerConfig{

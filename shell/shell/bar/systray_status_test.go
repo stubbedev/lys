@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/statusnotifier"
 	"github.com/stubbedev/lys/lib/third_party/godbus/prop"
 	"github.com/stubbedev/lys/shell/service/sni"
 	"github.com/stubbedev/lys/ui/widget"
@@ -261,7 +262,7 @@ func TestSystrayFollowsTheItemSignals(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = host.Close() })
 	conn := bus.Conn(t)
-	props, err := prop.Export(conn, "/StatusNotifierItem", prop.Map{sni.ItemIface: {
+	props, err := prop.Export(conn, statusnotifier.ItemPath, prop.Map{statusnotifier.ItemInterface: {
 		"Id":                {Value: "app", Emit: prop.EmitConst},
 		"Status":            {Value: "Active", Emit: prop.EmitFalse},
 		"IconName":          {Value: "app-icon", Emit: prop.EmitFalse},
@@ -271,7 +272,7 @@ func TestSystrayFollowsTheItemSignals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := conn.Object(sni.WatcherName, sni.WatcherPath).Call(sni.WatcherIface+".RegisterStatusNotifierItem", 0, "/StatusNotifierItem").Err; err != nil {
+	if err := conn.Object(statusnotifier.WatcherName, statusnotifier.WatcherPath).Call(statusnotifier.WatcherInterface+".RegisterStatusNotifierItem", 0, statusnotifier.ItemPath).Err; err != nil {
 		t.Fatalf("register: %v", err)
 	}
 
@@ -282,7 +283,7 @@ func TestSystrayFollowsTheItemSignals(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := module.(*systrayModule)
-	key := conn.Names()[0] + "/StatusNotifierItem"
+	key := conn.Names()[0] + statusnotifier.ItemPath
 	drawn := func() (string, string) {
 		e, ok := m.entries[key]
 		if !ok {
@@ -293,7 +294,7 @@ func TestSystrayFollowsTheItemSignals(t *testing.T) {
 	waitFor := func(what, icon, overlay string, signal string, body ...any) {
 		t.Helper()
 		if signal != "" {
-			if err := conn.Emit("/StatusNotifierItem", sni.ItemIface+"."+signal, body...); err != nil {
+			if err := conn.Emit(statusnotifier.ItemPath, statusnotifier.ItemInterface+"."+signal, body...); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -304,18 +305,18 @@ func TestSystrayFollowsTheItemSignals(t *testing.T) {
 	}
 	waitFor("the normal icon", "app-icon", "", "")
 
-	props.SetMust(sni.ItemIface, "Status", "NeedsAttention")
+	props.SetMust(statusnotifier.ItemInterface, "Status", "NeedsAttention")
 	waitFor("the attention icon on NewStatus", "app-alert", "", "NewStatus", "NeedsAttention")
 
-	props.SetMust(sni.ItemIface, "AttentionIconName", "app-alert-2")
+	props.SetMust(statusnotifier.ItemInterface, "AttentionIconName", "app-alert-2")
 	if i := onHeadlessLoop(ctx.loop, func() string { i, _ := drawn(); return i }); i != "app-alert" {
 		t.Fatalf("drew %q before NewAttentionIcon, want app-alert", i)
 	}
 	waitFor("the new attention icon on NewAttentionIcon", "app-alert-2", "", "NewAttentionIcon")
 
-	props.SetMust(sni.ItemIface, "OverlayIconName", "badge")
+	props.SetMust(statusnotifier.ItemInterface, "OverlayIconName", "badge")
 	waitFor("the overlay on NewOverlayIcon", "app-alert-2", "badge", "NewOverlayIcon")
 
-	props.SetMust(sni.ItemIface, "Status", "Active")
+	props.SetMust(statusnotifier.ItemInterface, "Status", "Active")
 	waitFor("the normal icon under the overlay on NewStatus", "app-icon", "badge", "NewStatus", "Active")
 }

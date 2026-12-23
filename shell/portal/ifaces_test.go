@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/secrets/secretstest"
@@ -101,12 +102,12 @@ func grants(t *testing.T, res Vardict) []string {
 // after the parent window) and each device.
 func TestUsbGrantsOnlyWhatTheUserPicks(t *testing.T) {
 	r := newRig(t, nil)
-	if code, res := r.interactive(t, acquireDevices, handle, "wayland:x", "org.app", usbRequest, Vardict{}); code != ResponseOther || len(res) != 0 {
+	if code, res := r.interactive(t, acquireDevices, handle, "wayland:x", "org.app", usbRequest, Vardict{}); code != portalrequest.ResponseOther || len(res) != 0 {
 		t.Errorf("without a shell = %d %v, want other and no grant", code, res)
 	}
 	d := serveDialogs(t, r, true)
 	code, res := r.interactive(t, acquireDevices, handle, "wayland:x", "org.app", usbRequest, Vardict{})
-	if got := grants(t, res); code != ResponseSuccess || !slices.Equal(got, []string{"dev0=true", "dev1=false"}) {
+	if got := grants(t, res); code != portalrequest.ResponseSuccess || !slices.Equal(got, []string{"dev0=true", "dev1=false"}) {
 		t.Errorf("all picked = %d %v", code, got)
 	}
 	want := []portaldialogs.Device{{ID: "dev0", Name: "Acme Game Pad (1234:abcd)", Writable: true}, {ID: "dev1", Name: "dev1"}}
@@ -121,15 +122,15 @@ func TestUsbGrantsOnlyWhatTheUserPicks(t *testing.T) {
 		t.Errorf("one picked = %v", grants(t, res))
 	}
 	d.picks.Store(&[]string{})
-	if code, res := r.interactive(t, acquireDevices, handle, "", "org.app", usbRequest, Vardict{}); code != ResponseSuccess || len(grants(t, res)) != 0 {
+	if code, res := r.interactive(t, acquireDevices, handle, "", "org.app", usbRequest, Vardict{}); code != portalrequest.ResponseSuccess || len(grants(t, res)) != 0 {
 		t.Errorf("none picked = %d %v, want success with no devices", code, grants(t, res))
 	}
 	d.picks.Store(&[]string{"dev9"})
-	if code, res := r.interactive(t, acquireDevices, handle, "", "org.app", usbRequest, Vardict{}); code != ResponseOther || len(res) != 0 {
+	if code, res := r.interactive(t, acquireDevices, handle, "", "org.app", usbRequest, Vardict{}); code != portalrequest.ResponseOther || len(res) != 0 {
 		t.Errorf("a device never requested = %d %v, want other", code, res)
 	}
 	d.yes.Store(false)
-	if code, res := r.interactive(t, acquireDevices, handle, "", "org.app", usbRequest, Vardict{}); code != ResponseCancelled || len(res) != 0 {
+	if code, res := r.interactive(t, acquireDevices, handle, "", "org.app", usbRequest, Vardict{}); code != portalrequest.ResponseCancelled || len(res) != 0 {
 		t.Errorf("denied = %d %v, want cancelled", code, res)
 	}
 }
@@ -199,7 +200,7 @@ func TestSecretIsStablePerAppAndKeptInTheKeyring(t *testing.T) {
 	r := newRig(t, nil)
 	withKeyring(t, r)
 	code, first := r.retrieveSecret(t, "org.app")
-	if code != ResponseSuccess || len(first) != secretLen {
+	if code != portalrequest.ResponseSuccess || len(first) != secretLen {
 		t.Fatalf("first = %d, %d bytes", code, len(first))
 	}
 	if _, again := r.retrieveSecret(t, "org.app"); !bytes.Equal(first, again) {
@@ -231,7 +232,7 @@ func TestSecretMigratesThePlainFile(t *testing.T) {
 	}
 	r := newRig(t, nil)
 	withKeyring(t, r)
-	if code, got := r.retrieveSecret(t, "org.app"); code != ResponseSuccess || !bytes.Equal(got, old) {
+	if code, got := r.retrieveSecret(t, "org.app"); code != portalrequest.ResponseSuccess || !bytes.Equal(got, old) {
 		t.Fatalf("migrated = %d, %x", code, got)
 	}
 	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
@@ -260,7 +261,7 @@ func TestSecretNeverReplacesABrokenPlainFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte("short"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if code, got := r.retrieveSecret(t, "org.app"); code != ResponseOther || len(got) != 0 {
+	if code, got := r.retrieveSecret(t, "org.app"); code != portalrequest.ResponseOther || len(got) != 0 {
 		t.Errorf("a short secret = %d, %d bytes; want other and nothing", code, len(got))
 	}
 	if got, _ := os.ReadFile(path); string(got) != "short" {
@@ -279,7 +280,7 @@ func TestSecretNeverReplacesABrokenPlainFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
-	if code, got := r.retrieveSecret(t, "org.app"); code != ResponseOther || len(got) != 0 {
+	if code, got := r.retrieveSecret(t, "org.app"); code != portalrequest.ResponseOther || len(got) != 0 {
 		t.Errorf("an unreadable secret = %d, %d bytes; want other and nothing", code, len(got))
 	}
 }
@@ -311,11 +312,11 @@ func TestSecretUnlocksTheKeyringThroughItsPrompt(t *testing.T) {
 	_, first := r.retrieveSecret(t, "org.app")
 	keyring.Lock()
 	keyring.Answer("")
-	if code, got := r.retrieveSecret(t, "org.app"); code != ResponseOther || len(got) != 0 {
+	if code, got := r.retrieveSecret(t, "org.app"); code != portalrequest.ResponseOther || len(got) != 0 {
 		t.Errorf("dismissed unlock = %d, %d bytes", code, len(got))
 	}
 	keyring.Answer("pw")
-	if code, got := r.retrieveSecret(t, "org.app"); code != ResponseSuccess || !bytes.Equal(got, first) {
+	if code, got := r.retrieveSecret(t, "org.app"); code != portalrequest.ResponseSuccess || !bytes.Equal(got, first) {
 		t.Errorf("unlocked = %d, same secret %v", code, bytes.Equal(got, first))
 	}
 }
@@ -326,7 +327,7 @@ func TestSecretFailsWithoutAKeyring(t *testing.T) {
 	data := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", data)
 	r := newRig(t, nil)
-	if code, got := r.retrieveSecret(t, "org.app"); code != ResponseOther || len(got) != 0 {
+	if code, got := r.retrieveSecret(t, "org.app"); code != portalrequest.ResponseOther || len(got) != 0 {
 		t.Errorf("no keyring = %d, %d bytes", code, len(got))
 	}
 	if _, err := os.Stat(filepath.Join(data, "lys-shell/portal/secrets")); !errors.Is(err, fs.ErrNotExist) {
@@ -338,7 +339,7 @@ func TestSecretRefusesAnAppWithoutAnID(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	r := newRig(t, nil)
 	withKeyring(t, r)
-	if code, got := r.retrieveSecret(t, ""); code != ResponseOther || len(got) != 0 {
+	if code, got := r.retrieveSecret(t, ""); code != portalrequest.ResponseOther || len(got) != 0 {
 		t.Errorf("no app id = %d, %d bytes", code, len(got))
 	}
 	if _, found := stored(t, r, ""); found {
@@ -352,7 +353,7 @@ func TestSecretFailsWithoutAHome(t *testing.T) {
 	_ = os.Unsetenv("HOME")
 	r := newRig(t, nil)
 	withKeyring(t, r)
-	if code, got := r.retrieveSecret(t, "org.app"); code != ResponseOther || len(got) != 0 {
+	if code, got := r.retrieveSecret(t, "org.app"); code != portalrequest.ResponseOther || len(got) != 0 {
 		t.Errorf("no home = %d, %d bytes", code, len(got))
 	}
 }

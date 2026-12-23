@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -45,7 +46,7 @@ func picture(t *testing.T, dir string, content string) (uri, kept string) {
 func TestWallpaperKeepsACopy(t *testing.T) {
 	r, w, dir := wallpaperRig(t)
 	uri, kept := picture(t, dir, "picture bytes")
-	if code := r.setWallpaper(t, uri, Vardict{}); code != ResponseSuccess {
+	if code := r.setWallpaper(t, uri, Vardict{}); code != portalrequest.ResponseSuccess {
 		t.Fatalf("code = %d", code)
 	}
 	if got := w.set.Load(); !slices.Equal(got, []string{"", kept}) {
@@ -66,10 +67,10 @@ func TestWallpaperKeepsACopy(t *testing.T) {
 	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
 		t.Errorf("the same picture twice left %d files", len(entries))
 	}
-	if code := r.setWallpaper(t, "https://example.com/x.png", Vardict{}); code != ResponseOther {
+	if code := r.setWallpaper(t, "https://example.com/x.png", Vardict{}); code != portalrequest.ResponseOther {
 		t.Errorf("https code = %d", code)
 	}
-	if code := r.setWallpaper(t, "file:///no/such/picture.png", Vardict{}); code != ResponseOther {
+	if code := r.setWallpaper(t, "file:///no/such/picture.png", Vardict{}); code != portalrequest.ResponseOther {
 		t.Errorf("a missing picture = %d", code)
 	}
 }
@@ -84,10 +85,10 @@ func TestWallpaperSetOn(t *testing.T) {
 	before := lock()
 	setOn := func(v string) Vardict { return Vardict{"set-on": dbus.MakeVariant(v)} }
 
-	if code := r.setWallpaper(t, uri, setOn("everywhere")); code != ResponseOther || w.set.Load() != nil || lock() != before {
+	if code := r.setWallpaper(t, uri, setOn("everywhere")); code != portalrequest.ResponseOther || w.set.Load() != nil || lock() != before {
 		t.Errorf("an unknown set-on = %d, desktop %v, lock %+v", code, w.set.Load(), lock())
 	}
-	if code := r.setWallpaper(t, uri, setOn("lockscreen")); code != ResponseSuccess || w.set.Load() != nil {
+	if code := r.setWallpaper(t, uri, setOn("lockscreen")); code != portalrequest.ResponseSuccess || w.set.Load() != nil {
 		t.Errorf("lockscreen = %d, desktop %v", code, w.set.Load())
 	}
 	if got := lock(); got.Mode != config.BackgroundImage || got.Image != kept {
@@ -100,13 +101,13 @@ func TestWallpaperSetOn(t *testing.T) {
 
 	r2, w2, dir2 := wallpaperRig(t)
 	uri2, kept2 := picture(t, dir2, "both picture")
-	if code := r2.setWallpaper(t, uri2, setOn("both")); code != ResponseSuccess || !slices.Equal(w2.set.Load(), []string{"", kept2}) || r2.cfg.Config().Login.Background.Image != kept2 {
+	if code := r2.setWallpaper(t, uri2, setOn("both")); code != portalrequest.ResponseSuccess || !slices.Equal(w2.set.Load(), []string{"", kept2}) || r2.cfg.Config().Login.Background.Image != kept2 {
 		t.Errorf("both = %d, desktop %v, lock %+v", code, w2.set.Load(), r2.cfg.Config().Login.Background)
 	}
 	r3, w3, dir3 := wallpaperRig(t)
 	lockBefore := r3.cfg.Config().Login.Background
 	uri3, kept3 := picture(t, dir3, "desktop picture")
-	if code := r3.setWallpaper(t, uri3, Vardict{}); code != ResponseSuccess || !slices.Equal(w3.set.Load(), []string{"", kept3}) || r3.cfg.Config().Login.Background != lockBefore {
+	if code := r3.setWallpaper(t, uri3, Vardict{}); code != portalrequest.ResponseSuccess || !slices.Equal(w3.set.Load(), []string{"", kept3}) || r3.cfg.Config().Login.Background != lockBefore {
 		t.Errorf("no set-on = %d, desktop %v, lock %+v", code, w3.set.Load(), r3.cfg.Config().Login.Background)
 	}
 }
@@ -117,11 +118,11 @@ func TestWallpaperPreview(t *testing.T) {
 	r, w, dir := wallpaperRig(t)
 	uri, kept := picture(t, dir, "preview picture")
 	preview := Vardict{"show-preview": dbus.MakeVariant(true)}
-	if code := r.setWallpaper(t, uri, preview); code != ResponseOther || w.set.Load() != nil {
+	if code := r.setWallpaper(t, uri, preview); code != portalrequest.ResponseOther || w.set.Load() != nil {
 		t.Errorf("no host: code %d, set %v", code, w.set.Load())
 	}
 	d := serveDialogs(t, r, false)
-	if code := r.setWallpaper(t, uri, preview); code != ResponseCancelled || w.set.Load() != nil {
+	if code := r.setWallpaper(t, uri, preview); code != portalrequest.ResponseCancelled || w.set.Load() != nil {
 		t.Errorf("declined: code %d, set %v", code, w.set.Load())
 	}
 	if got := d.asked.Load(); got[0] != uri {
@@ -131,7 +132,7 @@ func TestWallpaperPreview(t *testing.T) {
 		t.Error("a declined picture was copied")
 	}
 	d.yes.Store(true)
-	if code := r.setWallpaper(t, uri, preview); code != ResponseSuccess || w.set.Load()[1] != kept {
+	if code := r.setWallpaper(t, uri, preview); code != portalrequest.ResponseSuccess || w.set.Load()[1] != kept {
 		t.Errorf("accepted: code %d, set %v", code, w.set.Load())
 	}
 }
@@ -141,12 +142,12 @@ func TestWallpaperPreview(t *testing.T) {
 func TestWallpaperFailsWithoutTheShellOrADataDir(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	uri, _ := picture(t, t.TempDir(), "x")
-	if code := newRig(t, nil).setWallpaper(t, uri, Vardict{}); code != ResponseOther {
+	if code := newRig(t, nil).setWallpaper(t, uri, Vardict{}); code != portalrequest.ResponseOther {
 		t.Errorf("without the shell = %d", code)
 	}
 	r := newRig(t, func(b *Backend) { b.dataDir = "" })
 	w := serveWallpaperd(t, r)
-	if code := r.setWallpaper(t, uri, Vardict{}); code != ResponseOther || w.set.Load() != nil {
+	if code := r.setWallpaper(t, uri, Vardict{}); code != portalrequest.ResponseOther || w.set.Load() != nil {
 		t.Errorf("without a data directory = %d, set %v", code, w.set.Load())
 	}
 }

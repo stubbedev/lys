@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/secrets/secretbus"
@@ -18,8 +19,8 @@ import (
 // nothing of it: a source the panel reads as it opens never starts a
 // service the bus could activate.
 func busNameRunning(ctx context.Context, conn *dbus.Conn, name string) (bool, error) {
-	var running bool
-	if err := conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.NameHasOwner", 0, name).Store(&running); err != nil {
+	running, err := dbusx.HasOwner(ctx, conn, name)
+	if err != nil {
 		return false, fmt.Errorf("is %s running: %w", name, err)
 	}
 	return running, nil

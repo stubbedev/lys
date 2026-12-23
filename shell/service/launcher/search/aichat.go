@@ -39,11 +39,9 @@ var (
 	errAIBackendUnsupported  = errors.New("the chat backend cannot resume sessions")
 )
 
-const aiKeySchema = "dev.stubbe.lys.Launcher.AI"
-
 // AIKeyAttributes are the Secret Service attributes an API key is stored under for provider.
 func AIKeyAttributes(provider string) map[string]string {
-	return map[string]string{"xdg:schema": aiKeySchema, "provider": provider}
+	return map[string]string{"xdg:schema": config.AIProviderKeySchema, "provider": provider}
 }
 
 // AIChatToolCall is a tool call stored in an AI chat's transcript.

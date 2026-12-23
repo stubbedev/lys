@@ -28,11 +28,7 @@ func Serve(conn *dbus.Conn, svc *Service) (*Server, error) {
 		}
 	})
 	svc.SetPresence(func(ctx context.Context, name string) (bool, error) {
-		var present bool
-		if err := conn.BusObject().CallWithContext(ctx, busNameHasOwner, 0, name).Store(&present); err != nil {
-			return false, fmt.Errorf("NameHasOwner %s: %w", name, err)
-		}
-		return present, nil
+		return dbusx.HasOwner(ctx, conn, name)
 	})
 	server := &Server{svc: svc}
 	release, err := dbusx.Serve(conn, dbusx.Service{Name: fdnotify.Interface, Path: fdnotify.Path, Interface: fdnotify.Interface, Methods: server})
@@ -56,10 +52,6 @@ func (s *Server) Release() error {
 	s.release()
 	return nil
 }
-
-// busNameHasOwner is the bus's own method answering whether a name has
-// an owner.
-const busNameHasOwner = "org.freedesktop.DBus.NameHasOwner"
 
 // Notify handles the spec's Notify call; sender is the caller's unique
 // name, which the bus fills in and the signature leaves out.

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/filemanager"
 	"github.com/stubbedev/lys/lib/dbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -21,10 +22,10 @@ func TestShowItemAsksTheFileManagerToShowTheFile(t *testing.T) {
 	dbustest.Session(t)
 	conn := dbustest.SessionConn(t)
 	fm := &fileManager{shown: make(chan []string, 1)}
-	if err := conn.Export(fm, "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1"); err != nil {
+	if err := conn.Export(fm, filemanager.Path, filemanager.BusName); err != nil {
 		t.Fatal(err)
 	}
-	if reply, err := conn.RequestName("org.freedesktop.FileManager1", dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+	if reply, err := conn.RequestName(filemanager.BusName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
 		t.Fatalf("own the name: %v %v", reply, err)
 	}
 	if err := ShowItem(context.Background(), "/home/u/a b.txt"); err != nil {

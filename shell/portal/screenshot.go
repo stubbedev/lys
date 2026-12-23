@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/screenshotipc"
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
@@ -125,7 +126,7 @@ func (s screenshotPortal) Screenshot(handle dbus.ObjectPath, appID, parent strin
 	sh, ask, ok := requestedShot(options)
 	if !ok {
 		warnf("screenshot: target %v, of %#x offered", options["target"], availableTargets)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	client := screenshotipc.NewClient(s.conn)
 	picker := sharepickeripc.NewClient(s.conn)
@@ -134,38 +135,38 @@ func (s screenshotPortal) Screenshot(handle dbus.ObjectPath, appID, parent strin
 		return errors.Join(client.Dismiss(ctx, h), picker.Dismiss(ctx, h), dialogs.Dismiss(ctx, h))
 	})
 	if !ok {
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
 	c.modal(options)
 	if ask {
 		allowed, selections, err := dialogs.Access(c.onShell(), c.caller, screenshotChooser)
-		if code := c.response("screenshot chooser", allowed, err); code != ResponseSuccess {
+		if code := c.response("screenshot chooser", allowed, err); code != portalrequest.ResponseSuccess {
 			return code, Vardict{}, nil
 		}
 		if sh, ok = chosenShot(selections); !ok {
 			warnf("screenshot: the chooser answered %v", selections)
-			return ResponseOther, Vardict{}, nil
+			return portalrequest.ResponseOther, Vardict{}, nil
 		}
 	}
 	window := ""
 	if sh.target == targetPickedWindow {
 		reply, err := picker.Pick(c.onShell(), c.caller, sharepickeripc.Request{Sources: sharepickeripc.SourceWindows})
-		if code := c.response("screenshot window picker", reply != "", err); code != ResponseSuccess {
+		if code := c.response("screenshot window picker", reply != "", err); code != portalrequest.ResponseSuccess {
 			return code, Vardict{}, nil
 		}
 		_, targets, ok := sharepickeripc.ParseReply(reply)
 		if !ok || len(targets) != 1 || targets[0].Kind != sharepickeripc.TargetWindow {
 			warnf("screenshot: the window picker replied %q", reply)
-			return ResponseOther, Vardict{}, nil
+			return portalrequest.ResponseOther, Vardict{}, nil
 		}
 		window = targets[0].Name
 	}
 	path, err := client.CapturePrivate(c.onShell(), c.caller, screenshotipc.PrivateShot{Mode: screenshotMode(sh.target), Target: window, Pointer: sh.pointer})
-	if code := c.response("screenshot", err == nil, err); code != ResponseSuccess {
+	if code := c.response("screenshot", err == nil, err); code != portalrequest.ResponseSuccess {
 		return code, Vardict{}, nil
 	}
-	return ResponseSuccess, Vardict{"uri": dbus.MakeVariant(fileuri.FromPath(path))}, nil
+	return portalrequest.ResponseSuccess, Vardict{"uri": dbus.MakeVariant(fileuri.FromPath(path))}, nil
 }
 
 // PickColor samples one screen pixel as an sRGB (ddd): the user's
@@ -174,13 +175,13 @@ func (s screenshotPortal) PickColor(handle dbus.ObjectPath, appID, parent string
 	client := screenshotipc.NewClient(s.conn)
 	c, ok := s.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
 	c.modal(options)
 	color, err := client.PickColor(c.onShell(), c.caller)
-	if code := c.response("color pick", err == nil, err); code != ResponseSuccess {
+	if code := c.response("color pick", err == nil, err); code != portalrequest.ResponseSuccess {
 		return code, Vardict{}, nil
 	}
-	return ResponseSuccess, Vardict{"color": dbus.MakeVariant(colorTuple(color))}, nil
+	return portalrequest.ResponseSuccess, Vardict{"color": dbus.MakeVariant(colorTuple(color))}, nil
 }

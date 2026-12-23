@@ -26,7 +26,7 @@ func leftOn(t *testing.T, f *fakeNM, conn *dbus.Conn) (rules []string, exported,
 	for _, r := range f.registrations {
 		registered = registered || r.sender == conn.Names()[0]
 	}
-	return dbustest.MatchRules(t, conn), !strings.HasPrefix(errName(err), "org.freedesktop.DBus.Error.Unknown"), registered
+	return dbustest.MatchRules(t, conn), !strings.HasPrefix(errName(err), dbusx.StandardErrors+"Unknown"), registered
 }
 
 // A Start that fails after the agent is exported and registered takes
@@ -85,7 +85,7 @@ func TestTheServiceClosesTheDescriptorsOfTheSignalsItReads(t *testing.T) {
 		must(t, sender.Emit(settingPath(1), nmbus.Connection+".Updated", pipe.Write))
 		must(t, sender.Emit(fakePrimaryPath, nmbus.Active+".StateChanged", uint32(ActiveActivated), uint32(0), pipe.Write))
 		must(t, sender.Emit(fakePrimaryPath, nmbus.Active+".StateChanged", pipe.Write, uint32(0)))
-		must(t, sender.Emit(networkmanager.Path, dbusx.PropertiesInterface+".PropertiesChanged", networkmanager.Interface, map[string]dbus.Variant{"Handed": dbus.MakeVariant(pipe.Write)}, []string{}))
+		must(t, sender.Emit(networkmanager.Path, dbusx.PropertiesChanged.Name(), networkmanager.Interface, map[string]dbus.Variant{"Handed": dbus.MakeVariant(pipe.Write)}, []string{}))
 	}
 	pipe.RequireEveryCopyClosed(t)
 }

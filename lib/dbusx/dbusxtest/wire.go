@@ -120,7 +120,7 @@ func (h *Held) Release() { close(h.release) }
 // returns once the read has taken its value and is held.
 func (w *Wire) ReadHeld(t testing.TB, held *Held, iface string) *dbus.Call {
 	t.Helper()
-	read := w.Conn.Object(w.from, w.path).Go(dbusx.PropertiesInterface+".Get", 0, make(chan *dbus.Call, 1), iface, w.property)
+	read := w.Conn.Object(w.from, w.path).Go(dbusx.MethodGet, 0, make(chan *dbus.Call, 1), iface, w.property)
 	held.AwaitRead(t)
 	return read
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/statusnotifier"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -31,7 +32,7 @@ func (w watcher) RegisterStatusNotifierItem(service string) *dbus.Error {
 func serveWatcher(t *testing.T, bus *dbustest.Bus) <-chan string {
 	t.Helper()
 	w := watcher{registered: make(chan string, 4)}
-	release, err := dbusx.Serve(bus.Conn(t), dbusx.Service{Name: watcherName, Path: watcherPath, Interface: watcherIface, Methods: w})
+	release, err := dbusx.Serve(bus.Conn(t), dbusx.Service{Name: statusnotifier.WatcherName, Path: statusnotifier.WatcherPath, Interface: statusnotifier.WatcherInterface, Methods: w})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,13 +65,13 @@ func (r *rig) dock(icon xwayland.TrayIcon) xwayland.TrayItem {
 }
 
 func (r *rig) item(name string) dbus.BusObject {
-	return r.conn.Object(name, itemPath)
+	return r.conn.Object(name, statusnotifier.ItemPath)
 }
 
 func (r *rig) properties(name string) map[string]dbus.Variant {
 	r.t.Helper()
 	var props map[string]dbus.Variant
-	if err := r.item(name).Call(dbusx.PropertiesInterface+".GetAll", 0, itemIface).Store(&props); err != nil {
+	if err := r.item(name).Call(dbusx.MethodGetAll, 0, statusnotifier.ItemInterface).Store(&props); err != nil {
 		r.t.Fatal(err)
 	}
 	return props
@@ -137,7 +138,7 @@ func TestItemActivationsPressTheIconsButtons(t *testing.T) {
 		{"Scroll", []any{int32(120), "horizontal"}, xwayland.TrayScrollLeft},
 		{"Scroll", []any{int32(-3), "Horizontal"}, xwayland.TrayScrollRight},
 	} {
-		if err := obj.Call(itemIface+"."+c.method, 0, c.args...).Err; err != nil {
+		if err := obj.Call(statusnotifier.ItemInterface+"."+c.method, 0, c.args...).Err; err != nil {
 			t.Fatalf("%s%v: %v", c.method, c.args, err)
 		}
 		if got := waittest.For(t, r.presses, c.method); got != c.want {
@@ -145,7 +146,7 @@ func TestItemActivationsPressTheIconsButtons(t *testing.T) {
 		}
 	}
 	for _, args := range [][]any{{int32(0), "vertical"}, {int32(120), "diagonal"}} {
-		err := obj.Call(itemIface+".Scroll", 0, args...).Err
+		err := obj.Call(statusnotifier.ItemInterface+".Scroll", 0, args...).Err
 		if derr, ok := errors.AsType[dbus.Error](err); !ok || derr.Name != dbusx.NameInvalidArgs {
 			t.Errorf("Scroll%v: %v, want %s", args, err, dbusx.NameInvalidArgs)
 		}
@@ -162,13 +163,13 @@ func TestAnUpdatedIconSignalsWhatChanged(t *testing.T) {
 	registered := serveWatcher(t, r.bus)
 	it := r.dock(icon("Figma", color.NRGBA{A: 255}))
 	name := waittest.For(t, registered, "the item's registration")
-	if err := r.conn.AddMatchSignal(dbus.WithMatchSender(name), dbus.WithMatchInterface(itemIface)); err != nil {
+	if err := r.conn.AddMatchSignal(dbus.WithMatchSender(name), dbus.WithMatchInterface(statusnotifier.ItemInterface)); err != nil {
 		t.Fatal(err)
 	}
 	signals := make(chan *dbus.Signal, 8)
 	r.conn.Signal(signals)
 	it.Update(icon("Figma", color.NRGBA{G: 255, A: 255}))
-	if s := waittest.For(t, signals, "NewIcon"); s.Name != itemIface+".NewIcon" {
+	if s := waittest.For(t, signals, "NewIcon"); s.Name != statusnotifier.ItemInterface+".NewIcon" {
 		t.Fatalf("a repaint signalled %s, want only NewIcon", s.Name)
 	}
 	it.Update(icon("Figma — 2 updates", color.NRGBA{G: 255, A: 255}))
@@ -177,7 +178,7 @@ func TestAnUpdatedIconSignalsWhatChanged(t *testing.T) {
 		got = append(got, waittest.For(t, signals, "the title's signals").Name)
 	}
 	slices.Sort(got)
-	if want := []string{itemIface + ".NewIcon", itemIface + ".NewTitle", itemIface + ".NewToolTip"}; !slices.Equal(got, want) {
+	if want := []string{statusnotifier.ItemInterface + ".NewIcon", statusnotifier.ItemInterface + ".NewTitle", statusnotifier.ItemInterface + ".NewToolTip"}; !slices.Equal(got, want) {
 		t.Errorf("a retitle signalled %v, want %v", got, want)
 	}
 	if title := r.properties(name)["Title"].Value(); title != "Figma — 2 updates" {
@@ -193,8 +194,8 @@ func TestAClosedItemLeavesTheBus(t *testing.T) {
 	it.Close()
 	it.Close()
 	waittest.Until(t, func() bool {
-		var owner string
-		return r.conn.BusObject().Call("org.freedesktop.DBus.GetNameOwner", 0, name).Store(&owner) != nil
+		_, err := dbusx.NameOwner(t.Context(), r.conn, name)
+		return err != nil
 	}, "the item's connection to leave the bus")
 }
 
@@ -203,12 +204,12 @@ func TestAnItemWaitsOnTheBusForAWatcherToFindIt(t *testing.T) {
 	r.dock(icon("Figma", color.NRGBA{A: 255}))
 	var found string
 	waittest.Until(t, func() bool {
-		var names []string
-		if err := r.conn.BusObject().Call("org.freedesktop.DBus.ListNames", 0).Store(&names); err != nil {
+		names, err := dbusx.Names(t.Context(), r.conn)
+		if err != nil {
 			t.Fatal(err)
 		}
 		for _, n := range names {
-			if n[0] == ':' && n != r.conn.Names()[0] && r.item(n).Call(dbusx.PropertiesInterface+".Get", 0, itemIface, "Id").Err == nil {
+			if n[0] == ':' && n != r.conn.Names()[0] && r.item(n).Call(dbusx.MethodGet, 0, statusnotifier.ItemInterface, "Id").Err == nil {
 				found = n
 				return true
 			}
@@ -235,7 +236,7 @@ func (w stalledWatcher) RegisterStatusNotifierItem(service string) *dbus.Error {
 func TestAnItemClosedWhileRegisteringReportsNothing(t *testing.T) {
 	r := newRig(t)
 	w := stalledWatcher{asked: make(chan string, 1), release: make(chan struct{})}
-	release, err := dbusx.Serve(r.bus.Conn(t), dbusx.Service{Name: watcherName, Path: watcherPath, Interface: watcherIface, Methods: w})
+	release, err := dbusx.Serve(r.bus.Conn(t), dbusx.Service{Name: statusnotifier.WatcherName, Path: statusnotifier.WatcherPath, Interface: statusnotifier.WatcherInterface, Methods: w})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,8 +246,8 @@ func TestAnItemClosedWhileRegisteringReportsNothing(t *testing.T) {
 	name := waittest.For(t, w.asked, "the item's registration to reach the watcher")
 	it.Close()
 	waittest.Until(t, func() bool {
-		var owner string
-		return r.conn.BusObject().Call("org.freedesktop.DBus.GetNameOwner", 0, name).Store(&owner) != nil
+		_, err := dbusx.NameOwner(t.Context(), r.conn, name)
+		return err != nil
 	}, "the item's connection to leave the bus")
 	r.noReports()
 }

@@ -275,6 +275,16 @@ func SessionConn(t testing.TB) *dbus.Conn {
 	return conn
 }
 
+// RoundTrip returns once the bus has answered conn, and so has routed
+// everything conn sent before; an error says that conn cannot reach the
+// bus any more.
+func RoundTrip(conn *dbus.Conn) error {
+	if err := conn.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
+		return fmt.Errorf("dbustest: a round trip of %v: %w", conn.Names(), err)
+	}
+	return nil
+}
+
 // MatchRules are the match rules the bus holds for conn, as the bus
 // prints them (org.freedesktop.DBus.Debug.Stats): what a test reads to
 // see that a watch left a shared connection as it found it.

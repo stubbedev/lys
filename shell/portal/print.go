@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/printipc"
 )
@@ -29,7 +30,7 @@ func (p printPortal) PreparePrint(handle dbus.ObjectPath, appID, parent, title s
 	client := printipc.NewClient(p.conn)
 	c, ok := p.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
 	c.modal(options)
@@ -43,14 +44,14 @@ func (p printPortal) PreparePrint(handle dbus.ObjectPath, appID, parent, title s
 	req.HasCurrentPage, _ = optBool(options, "has_current_page")
 	req.HasSelectedPages, _ = optBool(options, "has_selected_pages")
 	granted, chosen, setup, token, err := client.Prepare(c.onShell(), c.caller, req)
-	if code := c.response("print prepare", granted, err); code != ResponseSuccess {
+	if code := c.response("print prepare", granted, err); code != portalrequest.ResponseSuccess {
 		return code, Vardict{}, nil
 	}
 	dict := Vardict{}
 	for _, s := range chosen {
 		dict[s.Key] = dbus.MakeVariant(s.Value)
 	}
-	return ResponseSuccess, Vardict{
+	return portalrequest.ResponseSuccess, Vardict{
 		"settings":   dbus.MakeVariant(dict),
 		"page-setup": dbus.MakeVariant(pageSetupDict(setup)),
 		"token":      dbus.MakeVariant(token),
@@ -99,13 +100,13 @@ func pageSetupDict(s printipc.PageSetup) Vardict {
 func (p printPortal) Print(handle dbus.ObjectPath, appID, parent, title string, fd dbus.UnixFD, options Vardict) (uint32, Vardict, *dbus.Error) {
 	doc, err := dbusx.File(fd, "document")
 	if err != nil {
-		return ResponseOther, Vardict{}, dbusx.InvalidArgs(err.Error())
+		return portalrequest.ResponseOther, Vardict{}, dbusx.InvalidArgs(err.Error())
 	}
 	defer func() { _ = doc.Close() }()
 	client := printipc.NewClient(p.conn)
 	c, ok := p.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
 	c.modal(options)
@@ -113,12 +114,12 @@ func (p printPortal) Print(handle dbus.ObjectPath, appID, parent, title string, 
 	sent, err := client.Print(c.onShell(), c.caller, title, fd, token)
 	switch {
 	case c.closed():
-		return ResponseCancelled, Vardict{}, nil
+		return portalrequest.ResponseCancelled, Vardict{}, nil
 	case err != nil:
 		warnf("print: spooling failed: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	case !sent:
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
-	return ResponseSuccess, Vardict{}, nil
+	return portalrequest.ResponseSuccess, Vardict{}, nil
 }

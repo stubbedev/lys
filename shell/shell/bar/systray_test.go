@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/statusnotifier"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/sni"
@@ -446,8 +447,8 @@ func TestResolveTrayIcon(t *testing.T) {
 
 func TestSystrayClicksDriveTheItem(t *testing.T) {
 	cfg := config.Defaults()
-	plain := &sni.Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "plain"}
-	menuOnly := &sni.Item{Bus: ":1.2", Path: "/StatusNotifierItem", ID: "menu-only", ItemIsMenu: true}
+	plain := &sni.Item{Bus: ":1.1", Path: statusnotifier.ItemPath, ID: "plain"}
+	menuOnly := &sni.Item{Bus: ":1.2", Path: statusnotifier.ItemPath, ID: "menu-only", ItemIsMenu: true}
 	m, tray, _ := newTrayForTest(t, cfg, plain, menuOnly)
 	if got := len(m.root.Children()); got != 2 {
 		t.Fatalf("buttons = %d, want 2", got)
@@ -471,7 +472,7 @@ func TestSystrayClicksDriveTheItem(t *testing.T) {
 
 func TestSystrayMenuRows(t *testing.T) {
 	cfg := config.Defaults()
-	it := &sni.Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "app", MenuPath: "/MenuBar"}
+	it := &sni.Item{Bus: ":1.1", Path: statusnotifier.ItemPath, ID: "app", MenuPath: "/MenuBar"}
 	m, tray, _ := newTrayForTest(t, cfg, it)
 	nodes := []sni.MenuItem{
 		{ID: 9, Separator: true, Visible: true}, // a leading separator drops
@@ -506,7 +507,7 @@ func TestSystrayMenuRows(t *testing.T) {
 
 func TestSystrayRightClickFallsBackWithoutAMenu(t *testing.T) {
 	cfg := config.Defaults()
-	it := &sni.Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "bare"}
+	it := &sni.Item{Bus: ":1.1", Path: statusnotifier.ItemPath, ID: "bare"}
 	m, tray, _ := newTrayForTest(t, cfg, it)
 	// An empty menu: the item's own ContextMenu.
 	onHeadlessLoop(m.ctx.loop, func() bool { m.rightClick(it.Key(), widget.Point{}); return true })
@@ -540,7 +541,7 @@ func TestSystrayTooltipFallsBackToTitleThenID(t *testing.T) {
 			t.Errorf("%s: tooltip %q, want %q", tc.name, got, tc.want)
 		}
 	}
-	it := &sni.Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "app", Title: "App"}
+	it := &sni.Item{Bus: ":1.1", Path: statusnotifier.ItemPath, ID: "app", Title: "App"}
 	m, _, store := newTrayForTest(t, config.Defaults(), it)
 	title := func() (tip, name, label string) {
 		e, ok := m.entries[it.Key()]
@@ -553,7 +554,7 @@ func TestSystrayTooltipFallsBackToTitleThenID(t *testing.T) {
 		tip, name, label := title()
 		return tip == "App" && name == "App" && label == ""
 	})
-	store.Put(&sni.Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "app", Title: "App", Tooltip: sni.Tooltip{Title: "3 unread"}})
+	store.Put(&sni.Item{Bus: ":1.1", Path: statusnotifier.ItemPath, ID: "app", Title: "App", Tooltip: sni.Tooltip{Title: "3 unread"}})
 	waitHeadless(t, m.ctx.loop, "the tooltip's title", func() bool {
 		tip, name, label := title()
 		return tip == "3 unread" && name == "3 unread" && label == ""
@@ -692,7 +693,7 @@ func (f *fakeAccels) press(keys string) bool {
 // key is skipped without losing the rest.
 func TestSystrayMenuShortcutsFire(t *testing.T) {
 	cfg := config.Defaults()
-	it := &sni.Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "app", MenuPath: "/MenuBar"}
+	it := &sni.Item{Bus: ":1.1", Path: statusnotifier.ItemPath, ID: "app", MenuPath: "/MenuBar"}
 	m, tray, _ := newTrayForTest(t, cfg, it)
 	accels := newFakeAccels()
 	accels.taken["<Alt>x"] = true
@@ -874,7 +875,7 @@ func pressOff(m *systrayModule, key string) widget.Point {
 // the press offset by the bar's place on its output, here the second
 // output of the row, so a menu the item places itself opens at the icon.
 func TestSystrayActivationsCarryTheClickInTheLayout(t *testing.T) {
-	it := &sni.Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "app"}
+	it := &sni.Item{Bus: ":1.1", Path: statusnotifier.ItemPath, ID: "app"}
 	output := &app.Output{Name: "DP-2", LogicalX: 1920, LogicalY: 120, LogicalW: 2560, LogicalH: 1440}
 	m, tray, router := placedTray(t, config.LocationTop, output, traySurface{w: 2560, h: 32}, it)
 	p := pressOff(m, it.Key())
@@ -898,7 +899,7 @@ func TestSystrayActivationsCarryTheClickInTheLayout(t *testing.T) {
 // A bar on the bottom edge sits its thickness above the output's end,
 // and the click is placed from there.
 func TestSystrayBottomBarPlacesTheClickAboveTheOutputsEnd(t *testing.T) {
-	it := &sni.Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "app"}
+	it := &sni.Item{Bus: ":1.1", Path: statusnotifier.ItemPath, ID: "app"}
 	output := &app.Output{Name: "DP-2", LogicalX: 0, LogicalY: 1080, LogicalW: 1920, LogicalH: 1080}
 	m, tray, router := placedTray(t, config.LocationBottom, output, traySurface{w: 1920, h: 40}, it)
 	p := pressOff(m, it.Key())
@@ -913,7 +914,7 @@ func TestSystrayBottomBarPlacesTheClickAboveTheOutputsEnd(t *testing.T) {
 // icon's centre; so does one after a press that slid off the icon, whose
 // stale position is not the activation's.
 func TestSystrayKeyboardActivationSendsTheIconsCentre(t *testing.T) {
-	it := &sni.Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "app"}
+	it := &sni.Item{Bus: ":1.1", Path: statusnotifier.ItemPath, ID: "app"}
 	output := &app.Output{Name: "DP-2", LogicalX: 1920, LogicalY: 0, LogicalW: 2560, LogicalH: 1440}
 	m, tray, router := placedTray(t, config.LocationTop, output, traySurface{w: 2560, h: 32}, it)
 	p := pressOff(m, it.Key())
@@ -949,7 +950,7 @@ func TestSystrayKeyboardActivationSendsTheIconsCentre(t *testing.T) {
 // does not list, the activation still reaches the item, at (0, 0); where
 // it is known, the activation never says (0, 0).
 func TestSystrayActivationOnAnUnknownOutputStillReachesTheItem(t *testing.T) {
-	it := &sni.Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "app"}
+	it := &sni.Item{Bus: ":1.1", Path: statusnotifier.ItemPath, ID: "app"}
 	output := &app.Output{Name: "DP-2", LogicalX: 1920, LogicalY: 0, LogicalW: 2560, LogicalH: 1440}
 	m, tray, router := placedTray(t, config.LocationTop, output, traySurface{w: 2560, h: 32}, it)
 	p := pressOff(m, it.Key())

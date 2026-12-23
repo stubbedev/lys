@@ -282,7 +282,7 @@ func startFakePortal(t *testing.T, code uint32, leave bool) *fakePortal {
 // test's own end (run 48285308029).
 func (p *fakePortal) OpenURI(sender dbus.Sender, parent, uri string, opts map[string]dbus.Variant) (dbus.ObjectPath, *dbus.Error) {
 	token, _ := opts["handle_token"].Value().(string)
-	handle := dbus.ObjectPath("/org/freedesktop/portal/desktop/request/" + strings.NewReplacer(":", "", ".", "_").Replace(string(sender)) + "/" + token)
+	handle := portalrequest.HandleOf(string(sender), token)
 	p.mu.Lock()
 	p.asked = append(p.asked, parent+"|"+uri)
 	p.mu.Unlock()

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
@@ -34,7 +35,7 @@ func awaitBusPeer(t *testing.T, signals <-chan *dbus.Signal, what string, match 
 func TestCloseStopsWhatAnApplicationThatNeverRanStarted(t *testing.T) {
 	bus := dbustest.Session(t)
 	watch := bus.Conn(t)
-	if err := watch.AddMatchSignal(dbus.WithMatchInterface("org.freedesktop.DBus"), dbus.WithMatchMember("NameOwnerChanged")); err != nil {
+	if err := watch.AddMatchSignal(dbus.WithMatchInterface(dbusx.BusName), dbus.WithMatchMember("NameOwnerChanged")); err != nil {
 		t.Fatal(err)
 	}
 	signals := make(chan *dbus.Signal, 16)

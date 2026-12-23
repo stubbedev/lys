@@ -246,7 +246,7 @@ func (o bluezObject) call(ctx context.Context, operation, method string, args ..
 // set writes one of the interface's properties through
 // org.freedesktop.DBus.Properties.
 func (o bluezObject) set(ctx context.Context, operation, name string, value any) error {
-	call := o.conn.Object(BusName, o.path).CallWithContext(ctx, dbusx.PropertiesInterface+".Set", 0, o.iface, name, dbus.MakeVariant(value))
+	call := o.conn.Object(BusName, o.path).CallWithContext(ctx, dbusx.MethodSet, 0, o.iface, name, dbus.MakeVariant(value))
 	if call.Err != nil {
 		return &OperationError{Operation: operation, Err: call.Err}
 	}

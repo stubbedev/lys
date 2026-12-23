@@ -23,7 +23,7 @@ const ShortcutLauncher = "launcher"
 // Interface is the shell's own interface, and Started its property:
 // whether the shell has finished starting.
 const (
-	Interface = "dev.stubbe.lys.Shell1"
+	Interface = shellbus.Name
 	Started   = dbusx.Plain[bool]("Started")
 )
 

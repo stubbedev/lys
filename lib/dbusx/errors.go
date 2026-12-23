@@ -8,18 +8,26 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// Names of the standard org.freedesktop.DBus errors.
+// Names of the standard org.freedesktop.DBus errors, which all begin with
+// StandardErrors.
 const (
-	NameFailed           = bus + ".Error.Failed"
-	NameInvalidArgs      = bus + ".Error.InvalidArgs"
-	NameUnknownObject    = bus + ".Error.UnknownObject"
-	NameUnknownInterface = bus + ".Error.UnknownInterface"
-	NameUnknownMethod    = bus + ".Error.UnknownMethod"
-	NameUnknownProperty  = bus + ".Error.UnknownProperty"
-	NamePropertyReadOnly = bus + ".Error.PropertyReadOnly"
-	NameServiceUnknown   = bus + ".Error.ServiceUnknown"
-	NameHasNoOwner       = bus + ".Error.NameHasNoOwner"
-	NameNoReply          = bus + ".Error.NoReply"
+	StandardErrors = BusName + ".Error."
+
+	NameFailed                           = StandardErrors + "Failed"
+	NameInvalidArgs                      = StandardErrors + "InvalidArgs"
+	NameAccessDenied                     = StandardErrors + "AccessDenied"
+	NameInteractiveAuthorizationRequired = StandardErrors + "InteractiveAuthorizationRequired"
+	NameNotSupported                     = StandardErrors + "NotSupported"
+	NameUnknownObject                    = StandardErrors + "UnknownObject"
+	NameUnknownInterface                 = StandardErrors + "UnknownInterface"
+	NameUnknownMethod                    = StandardErrors + "UnknownMethod"
+	NameUnknownProperty                  = StandardErrors + "UnknownProperty"
+	NamePropertyReadOnly                 = StandardErrors + "PropertyReadOnly"
+	NameServiceUnknown                   = StandardErrors + "ServiceUnknown"
+	NameHasNoOwner                       = StandardErrors + "NameHasNoOwner"
+	NameNoReply                          = StandardErrors + "NoReply"
+	NameTimeout                          = StandardErrors + "Timeout"
+	NameDisconnected                     = StandardErrors + "Disconnected"
 )
 
 // Names of the errors every lys interface shares.

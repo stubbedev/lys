@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/vpntext"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/internal/portal"
@@ -594,7 +595,7 @@ func (f *netVPNForm) importFile() {
 // be noise; a chooser that cannot open says so in the form's alert,
 // the error as its description.
 func (f *netVPNForm) importDone(path string, err error) {
-	if errors.Is(err, portal.ErrCancelled) {
+	if errors.Is(err, portalrequest.ErrCancelled) {
 		return
 	}
 	f.fail(i18n.T("dropdown-network-vpn-import-error"), err)

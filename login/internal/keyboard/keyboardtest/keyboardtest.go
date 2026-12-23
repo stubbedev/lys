@@ -7,15 +7,17 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/locale1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xkb"
 )
 
-type locale1 struct{ names xkb.Names }
+type localed struct{ names xkb.Names }
 
-func (l locale1) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error) {
-	if iface != "org.freedesktop.locale1" {
-		return nil, dbus.NewError("org.freedesktop.DBus.Error.UnknownInterface", []any{iface})
+func (l localed) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error) {
+	if iface != locale1.Interface {
+		return nil, dbus.NewError(dbusx.NameUnknownInterface, []any{iface})
 	}
 	return map[string]dbus.Variant{
 		"X11Model":   dbus.MakeVariant(l.names.Model),
@@ -31,10 +33,10 @@ func ServeLocale1(t *testing.T, names xkb.Names) {
 	bus := dbustest.Start(t)
 	bus.UseAsSystemBus(t)
 	conn := bus.Conn(t)
-	if err := conn.Export(locale1{names}, "/org/freedesktop/locale1", "org.freedesktop.DBus.Properties"); err != nil {
+	if err := conn.Export(localed{names}, locale1.Path, dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := conn.RequestName("org.freedesktop.locale1", dbus.NameFlagDoNotQueue); err != nil {
+	if _, err := conn.RequestName(locale1.BusName, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
 }

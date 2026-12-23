@@ -42,7 +42,7 @@ func (f *fakeMonitor) publish(apps ...map[string]dbus.Variant) error {
 	f.mu.Lock()
 	f.apps = apps
 	f.mu.Unlock()
-	return f.conn.Emit(backgroundapps.Path, "org.freedesktop.DBus.Properties.PropertiesChanged", backgroundapps.Interface,
+	return f.conn.Emit(backgroundapps.Path, dbusx.PropertiesChanged.Name(), backgroundapps.Interface,
 		map[string]dbus.Variant{backgroundapps.Property: dbus.MakeVariant(apps)}, []string{})
 }
 

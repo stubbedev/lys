@@ -180,8 +180,6 @@ func (p Player) sameTrack(q Player) bool {
 	return p.TrackID == q.TrackID && p.Title == q.Title && p.Artist == q.Artist && p.Album == q.Album
 }
 
-const messageBus = "org.freedesktop.DBus"
-
 // New starts the service on conn, which stays the caller's: it watches
 // the bus announce player names changing owner, discovers the players
 // already on the bus, and follows each one's PropertiesChanged until
@@ -220,9 +218,9 @@ func New(conn *dbus.Conn, ignored, priority []string) (*Service, error) {
 func (s *Service) discover() error {
 	listing, cancel := context.WithTimeout(s.ctx, playerCallTimeout)
 	defer cancel()
-	var listed []string
-	if err := s.conn.BusObject().CallWithContext(listing, messageBus+".ListNames", 0).Store(&listed); err != nil {
-		return fmt.Errorf("mpris: list names: %w", err)
+	listed, err := dbusx.Names(listing, s.conn)
+	if err != nil {
+		return fmt.Errorf("mpris: %w", err)
 	}
 	for _, name := range listed {
 		if strings.HasPrefix(name, mpris2.BusNamePrefix) && !Ignored(name, s.ignored) {
@@ -657,7 +655,7 @@ func (s *Service) call(ctx context.Context, p controlled, method string, args ..
 // setProp writes one Player-interface property on a player that
 // accepts control.
 func (s *Service) setProp(ctx context.Context, p controlled, prop string, value any) error {
-	if err := s.conn.Object(p.BusName, mpris2.Path).CallWithContext(ctx, dbusx.PropertiesInterface+".Set", 0, mpris2.PlayerInterface, prop, dbus.MakeVariant(value)).Err; err != nil {
+	if err := s.conn.Object(p.BusName, mpris2.Path).CallWithContext(ctx, dbusx.MethodSet, 0, mpris2.PlayerInterface, prop, dbus.MakeVariant(value)).Err; err != nil {
 		return fmt.Errorf("set %s of %s: %w", prop, p.BusName, err)
 	}
 	return nil

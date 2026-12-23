@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/terminal"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -46,15 +47,15 @@ func emailIface(r requests, resolve func() opener.Resolver, launch mailLaunch) d
 func (e email) ComposeEmail(handle dbus.ObjectPath, appID, parent string, options Vardict) (uint32, Vardict, *dbus.Error) {
 	c, ok := e.beginOr(handle, appID, parent, nil)
 	if !ok {
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
 	token, _ := optString(options, "activation_token")
 	if err := composeEmail(e.resolve(), e.launch, options, token); err != nil {
 		warnf("email: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
-	return ResponseSuccess, Vardict{}, nil
+	return portalrequest.ResponseSuccess, Vardict{}, nil
 }
 
 const mailtoType = "x-scheme-handler/mailto"

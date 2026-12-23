@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/eis"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
@@ -333,25 +334,25 @@ func (o inputCaptureObject) Start(handle, session dbus.ObjectPath, appID, parent
 	cs, err := ic.lookup(session, appID)
 	if err != nil {
 		warnf("inputcapture: Start: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	requested, ok := optU32(options, "capabilities")
 	granted := requested & captureCapabilities
 	if !ok || granted == 0 {
 		warnf("inputcapture: Start: capabilities %#x, of %#x offered", requested, captureCapabilities)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	ic.mu.Lock()
 	already := cs.link != nil
 	ic.mu.Unlock()
 	if already {
 		warnf("inputcapture: Start: session %s is started already", session)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	dialogs := portaldialogs.NewClient(ic.conn)
 	c, ok := ic.beginOnSession(handle, cs.s, parent, dialogs.Dismiss)
 	if !ok {
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
 	allowed, _, err := dialogs.Access(c.onShell(), c.caller, portaldialogs.AccessRequest{
@@ -359,24 +360,24 @@ func (o inputCaptureObject) Start(handle, session dbus.ObjectPath, appID, parent
 		Body:       "It asks to take " + phraseList(devicesNames(granted)) + " whenever the pointer pushes past a screen edge, to use them on another computer. Super+Escape takes them back.",
 		GrantLabel: "Allow", DenyLabel: "Deny", Icon: remoteDesktopIcon,
 	})
-	if code := c.response("inputcapture", allowed, err); code != ResponseSuccess {
-		return ResponseCancelled, Vardict{}, nil
+	if code := c.response("inputcapture", allowed, err); code != portalrequest.ResponseSuccess {
+		return portalrequest.ResponseCancelled, Vardict{}, nil
 	}
 	link, err := ic.dial()
 	if err != nil {
 		warnf("inputcapture: open the capture on lys-wm: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	ic.mu.Lock()
 	if cs.s.closed() || cs.link != nil {
 		ic.mu.Unlock()
 		closeCapture(link)
-		return ResponseCancelled, Vardict{}, nil
+		return portalrequest.ResponseCancelled, Vardict{}, nil
 	}
 	cs.link, cs.caps = link, granted
 	ic.mu.Unlock()
 	go ic.pump(cs, link)
-	return ResponseSuccess, Vardict{"capabilities": dbus.MakeVariant(granted)}, nil
+	return portalrequest.ResponseSuccess, Vardict{"capabilities": dbus.MakeVariant(granted)}, nil
 }
 
 type zoneWire struct {
@@ -389,18 +390,18 @@ type zoneWire struct {
 func (o inputCaptureObject) GetZones(_, session dbus.ObjectPath, appID string, _ Vardict) (uint32, Vardict, *dbus.Error) {
 	if _, err := o.ic.lookup(session, appID); err != nil {
 		warnf("inputcapture: GetZones: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	set, err := o.ic.refreshZones()
 	if err != nil {
 		warnf("inputcapture: GetZones: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	zones := make([]zoneWire, 0, len(set.zones))
 	for _, z := range set.zones {
 		zones = append(zones, zoneWire{Width: uint32(max(z.width, 0)), Height: uint32(max(z.height, 0)), X: z.x, Y: z.y})
 	}
-	return ResponseSuccess, Vardict{"zones": dbus.MakeVariant(zones), "zone_set": dbus.MakeVariant(set.id)}, nil
+	return portalrequest.ResponseSuccess, Vardict{"zones": dbus.MakeVariant(zones), "zone_set": dbus.MakeVariant(set.id)}, nil
 }
 
 func zoneRect(z outputGeometry) image.Rectangle {
@@ -455,16 +456,16 @@ func (o inputCaptureObject) SetPointerBarriers(_, session dbus.ObjectPath, appID
 	_, link, err := o.ic.started(session, appID)
 	if err != nil {
 		warnf("inputcapture: SetPointerBarriers: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	set, err := o.ic.refreshZones()
 	if err != nil {
 		warnf("inputcapture: SetPointerBarriers: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	if zoneSetID != set.id {
 		warnf("inputcapture: SetPointerBarriers: zone set %d is stale, the zones are set %d", zoneSetID, set.id)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	failed := []uint32{}
 	var valid []wmipc.Barrier
@@ -478,9 +479,9 @@ func (o inputCaptureObject) SetPointerBarriers(_, session dbus.ObjectPath, appID
 	}
 	if err := link.SetBarriers(context.Background(), valid); err != nil {
 		warnf("inputcapture: SetPointerBarriers: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
-	return ResponseSuccess, Vardict{"failed_barriers": dbus.MakeVariant(failed)}, nil
+	return portalrequest.ResponseSuccess, Vardict{"failed_barriers": dbus.MakeVariant(failed)}, nil
 }
 
 // Enable arms the session's barriers; the app connects to EIS first.
@@ -498,9 +499,9 @@ func (o inputCaptureObject) Enable(session dbus.ObjectPath, appID string, _ Vard
 	}
 	if err != nil {
 		warnf("inputcapture: Enable: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
-	return ResponseSuccess, Vardict{}, nil
+	return portalrequest.ResponseSuccess, Vardict{}, nil
 }
 
 // Disable disarms the session's barriers and ends its capture without
@@ -512,9 +513,9 @@ func (o inputCaptureObject) Disable(session dbus.ObjectPath, appID string, _ Var
 	}
 	if err != nil {
 		warnf("inputcapture: Disable: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
-	return ResponseSuccess, Vardict{}, nil
+	return portalrequest.ResponseSuccess, Vardict{}, nil
 }
 
 func cursorPosition(options Vardict) (*wmipc.CapturePoint, bool) {
@@ -538,25 +539,25 @@ func (o inputCaptureObject) Release(session dbus.ObjectPath, appID string, optio
 	cs, link, err := o.ic.started(session, appID)
 	if err != nil {
 		warnf("inputcapture: Release: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	at, ok := cursorPosition(options)
 	if !ok {
 		warnf("inputcapture: Release: cursor_position %v is not (dd)", options["cursor_position"])
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	id, named := optU32(options, "activation_id")
 	o.ic.mu.Lock()
 	current := cs.active && (!named || id == cs.activation)
 	o.ic.mu.Unlock()
 	if !current {
-		return ResponseSuccess, Vardict{}, nil
+		return portalrequest.ResponseSuccess, Vardict{}, nil
 	}
 	if err := link.Release(context.Background(), at); err != nil {
 		warnf("inputcapture: Release: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
-	return ResponseSuccess, Vardict{}, nil
+	return portalrequest.ResponseSuccess, Vardict{}, nil
 }
 
 // ConnectToEIS hands the app the receiving end of the session's EIS

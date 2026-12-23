@@ -242,7 +242,7 @@ func TestTheInterfaceIsTheContract(t *testing.T) {
 	r := serve(t)
 	obj := r.bus.Conn(t).Object(wallpaperipc.Address.Name, wallpaperipc.Address.Path)
 	var xml string
-	if err := obj.Call(dbusx.IntrospectableInterface+".Introspect", 0).Store(&xml); err != nil {
+	if err := obj.Call(dbusx.MethodIntrospect, 0).Store(&xml); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{

@@ -32,7 +32,7 @@ func (p *impersonatedPrompt) complete() error {
 	if err := secretbus.PromptCompleted.Emit(p.impostor, fakePromptPath, secretbus.Completion{Result: dbus.MakeVariant(p.fd)}); err != nil {
 		return err
 	}
-	if err := p.impostor.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
+	if err := dbustest.RoundTrip(p.impostor); err != nil {
 		return err
 	}
 	return secretbus.PromptCompleted.Emit(p.provider, fakePromptPath, secretbus.Completion{Result: dbus.MakeVariant("the provider's")})

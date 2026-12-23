@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -237,7 +238,7 @@ func TestABusActivatesAServiceOnTheFirstCallThatAllowsIt(t *testing.T) {
 	client := Start(t, activatable(t, argv...)).Conn(t)
 	obj := client.Object(activatedName, activatedPath)
 	err := obj.Call(activatedIface+".Args", dbus.FlagNoAutoStart).Err
-	if name := dbusErrorName(err); name != "org.freedesktop.DBus.Error.NameHasNoOwner" {
+	if name := dbusErrorName(err); name != dbusx.NameHasNoOwner {
 		t.Fatalf("a call that forbids auto-start reached %s: %v", activatedName, err)
 	}
 	var got []string
@@ -252,7 +253,7 @@ func TestABusActivatesAServiceOnTheFirstCallThatAllowsIt(t *testing.T) {
 func TestANameWithoutAServiceIsUnknown(t *testing.T) {
 	client := Start(t, activatable(t)).Conn(t)
 	err := client.Object("com.example.Missing", activatedPath).Call(activatedIface+".Args", 0).Err
-	if name := dbusErrorName(err); name != "org.freedesktop.DBus.Error.ServiceUnknown" {
+	if name := dbusErrorName(err); name != dbusx.NameServiceUnknown {
 		t.Fatalf("a call to a name no service provides = %v, want ServiceUnknown", err)
 	}
 }

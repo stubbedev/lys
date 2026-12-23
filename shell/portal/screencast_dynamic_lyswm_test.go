@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/lib/pipewire/pwtest"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
@@ -40,7 +41,7 @@ func TestScreenCastDynamicOnLysWM(t *testing.T) {
 	p := serveSharePicker(t, r, "/dynamic")
 	r.castSession(t, Vardict{"types": dbus.MakeVariant(sourceMonitor | sourceWindow)})
 	code, res := r.castStart(t)
-	if code != ResponseSuccess {
+	if code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	if asked := p.asked.Load(); len(asked) != 1 || asked[0].(sharepickeripc.Request).Sources&sharepickeripc.SourceDynamic == 0 {

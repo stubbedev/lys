@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/eaptext"
 	"github.com/stubbedev/lys/desktop/shell/barview"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/internal/portal"
 	"github.com/stubbedev/lys/ui/widget"
@@ -269,7 +270,7 @@ func (f *netEnterpriseForm) browse(target *widget.Entry, title string) {
 }
 
 func (f *netEnterpriseForm) browsed(target *widget.Entry, path string, err error) {
-	if errors.Is(err, portal.ErrCancelled) {
+	if errors.Is(err, portalrequest.ErrCancelled) {
 		return
 	}
 	reportWrite(f.browseFailed, "network", i18n.T("dropdown-network-enterprise-error-browse"), err)

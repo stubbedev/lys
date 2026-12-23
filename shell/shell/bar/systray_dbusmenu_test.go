@@ -7,13 +7,14 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/statusnotifier"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/third_party/godbus/prop"
 	"github.com/stubbedev/lys/shell/service/sni"
 )
 
 const (
-	echoItemPath = "/StatusNotifierItem"
+	echoItemPath = statusnotifier.ItemPath
 	echoMenuPath = "/MenuBar"
 )
 
@@ -112,7 +113,7 @@ func startEchoTray(t *testing.T, echo bool) (*systrayModule, *echoMenu, string) 
 	conn := bus.Conn(t)
 	menu := &echoMenu{conn: conn, echo: echo}
 	menu.rows.Store(1)
-	if _, err := prop.Export(conn, echoItemPath, prop.Map{sni.ItemIface: {
+	if _, err := prop.Export(conn, echoItemPath, prop.Map{statusnotifier.ItemInterface: {
 		"Id":     {Value: "echo", Emit: prop.EmitConst},
 		"Status": {Value: "Active", Emit: prop.EmitConst},
 		"Menu":   {Value: dbus.ObjectPath(echoMenuPath), Emit: prop.EmitConst},
@@ -122,7 +123,7 @@ func startEchoTray(t *testing.T, echo bool) (*systrayModule, *echoMenu, string) 
 	if err := conn.Export(menu, echoMenuPath, sni.MenuIface); err != nil {
 		t.Fatalf("export the menu: %v", err)
 	}
-	if err := conn.Object(sni.WatcherName, sni.WatcherPath).Call(sni.WatcherIface+".RegisterStatusNotifierItem", 0, echoItemPath).Err; err != nil {
+	if err := conn.Object(statusnotifier.WatcherName, statusnotifier.WatcherPath).Call(statusnotifier.WatcherInterface+".RegisterStatusNotifierItem", 0, echoItemPath).Err; err != nil {
 		t.Fatalf("register: %v", err)
 	}
 	key := conn.Names()[0] + echoItemPath

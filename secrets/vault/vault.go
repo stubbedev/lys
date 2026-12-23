@@ -29,7 +29,7 @@ import (
 const (
 	ServiceName = "dev.stubbe.lys.Vault1"
 	ServicePath = dbus.ObjectPath("/dev/stubbe/lys/Vault")
-	iface       = "dev.stubbe.lys.Vault1"
+	iface       = ServiceName
 )
 
 // State is where the vault stands.

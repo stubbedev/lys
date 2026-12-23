@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
@@ -117,14 +118,14 @@ func (c *screenCast) shareVirtual(call *call, s *session, cfg castState) (shared
 		size = *cfg.restoreVirtual
 	} else {
 		allowed, _, err := portaldialogs.NewClient(c.conn).Access(call.onShell(), call.caller, virtualConsent)
-		if code := call.response("screencast virtual display", allowed, err); code != ResponseSuccess {
+		if code := call.response("screencast virtual display", allowed, err); code != portalrequest.ResponseSuccess {
 			return sharedScreens{}, code
 		}
 	}
 	name, err := c.createVirtual(size)
 	if err != nil {
 		warnf("screencast: no virtual output of %dx%d: %v", size.width, size.height, err)
-		return sharedScreens{}, ResponseOther
+		return sharedScreens{}, portalrequest.ResponseOther
 	}
 	target := sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: name}
 	streams, err := startStreams([]sharepickeripc.Target{target}, cfg.cursorMode, func(t sharepickeripc.Target, cursor cursorMode, fps uint32) (screenStream, error) {
@@ -140,13 +141,13 @@ func (c *screenCast) shareVirtual(call *call, s *session, cfg castState) (shared
 	}
 	switch {
 	case errors.Is(err, errSessionClosed):
-		return sharedScreens{}, ResponseCancelled
+		return sharedScreens{}, portalrequest.ResponseCancelled
 	case err != nil:
 		warnf("screencast: virtual output %s does not stream: %v", name, err)
 		if err := c.removeVirtual(name); err != nil {
 			warnf("screencast: remove virtual output %s: %v", name, err)
 		}
-		return sharedScreens{}, ResponseOther
+		return sharedScreens{}, portalrequest.ResponseOther
 	}
-	return c.reply(streams, nil, true), ResponseSuccess
+	return c.reply(streams, nil, true), portalrequest.ResponseSuccess
 }

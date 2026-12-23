@@ -62,7 +62,7 @@ func TestWatchClosesTheDescriptorsOfAnImpostorsSignal(t *testing.T) {
 	if err := impostor.Emit(ServicePath, changed.Name(), toWire(Status{State: StateUnlocked}), pipe.Write); err != nil {
 		t.Fatal(err)
 	}
-	if err := impostor.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
+	if err := dbustest.RoundTrip(impostor); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.Changed(); err != nil {

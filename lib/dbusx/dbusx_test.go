@@ -67,7 +67,7 @@ func TestServeMethodsAndLiveProperties(t *testing.T) {
 		}
 	}
 	var all map[string]dbus.Variant
-	if err := obj.Call("org.freedesktop.DBus.Properties.GetAll", 0, iface).Store(&all); err != nil || all["Count"].Value() != uint32(5) {
+	if err := obj.Call(dbusx.MethodGetAll, 0, iface).Store(&all); err != nil || all["Count"].Value() != uint32(5) {
 		t.Fatalf("GetAll = %v, %v", all, err)
 	}
 }
@@ -81,7 +81,7 @@ func TestServeRejectsUnknownAndWrites(t *testing.T) {
 	if _, err := obj.GetProperty(iface + ".Nope"); !isDBusError(err, dbusx.NameUnknownProperty) {
 		t.Errorf("unknown property: %v", err)
 	}
-	if err := obj.Call("org.freedesktop.DBus.Properties.Get", 0, "com.other", "Count").Err; !isDBusError(err, dbusx.NameUnknownInterface) {
+	if err := obj.Call(dbusx.MethodGet, 0, "com.other", "Count").Err; !isDBusError(err, dbusx.NameUnknownInterface) {
 		t.Errorf("unknown interface: %v", err)
 	}
 	if err := obj.SetProperty(iface+".Count", dbus.MakeVariant(uint32(3))); !isDBusError(err, dbusx.NamePropertyReadOnly) {
@@ -193,13 +193,13 @@ func TestExportServesSeveralInterfacesOnOnePath(t *testing.T) {
 		}
 	}
 	var all map[string]dbus.Variant
-	err = obj.Call("org.freedesktop.DBus.Properties.GetAll", 0, "dev.stubbe.lys.Missing1").Store(&all)
+	err = obj.Call(dbusx.MethodGetAll, 0, "dev.stubbe.lys.Missing1").Store(&all)
 	var de dbus.Error
 	if !errors.As(err, &de) || de.Name != dbusx.NameUnknownInterface {
 		t.Errorf("GetAll of an unexported interface = %v", err)
 	}
 	var xml string
-	if err := obj.Call("org.freedesktop.DBus.Introspectable.Introspect", 0).Store(&xml); err != nil {
+	if err := obj.Call(dbusx.MethodIntrospect, 0).Store(&xml); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{iface, "dev.stubbe.lys.Other1"} {
@@ -296,7 +296,7 @@ func TestSettersWriteTheirPropertyOnly(t *testing.T) {
 		t.Errorf("unknown: %v", err)
 	}
 	var xml string
-	if err := obj.Call("org.freedesktop.DBus.Introspectable.Introspect", 0).Store(&xml); err != nil {
+	if err := obj.Call(dbusx.MethodIntrospect, 0).Store(&xml); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(xml, `<property name="Label" type="s" access="readwrite">`) || !strings.Contains(xml, `<property name="Fixed" type="u" access="read">`) {
@@ -328,7 +328,7 @@ func TestExportIsAllOrNothing(t *testing.T) {
 		{"a setter without a getter", dbusx.Interface{Name: "dev.stubbe.lys.Other1", Methods: other{}, Setters: dbusx.Setters{"Ghost": func(dbus.Variant) *dbus.Error { return nil }}}},
 		{"a signal of another interface", dbusx.Interface{Name: "dev.stubbe.lys.Other1", Methods: other{}, Signals: []dbusx.SignalDecl{dbusx.NewSignal[struct{}](iface, "Stray")}}},
 		{"a repeated interface", dbusx.Interface{Name: iface, Methods: other{}}},
-		{"a Properties interface", dbusx.Interface{Name: "org.freedesktop.DBus.Properties", Methods: other{}}},
+		{"a Properties interface", dbusx.Interface{Name: dbusx.PropertiesInterface, Methods: other{}}},
 	} {
 		what := tc.what
 		if _, err := dbusx.Export(server, bad, dbusx.Interface{Name: iface, Methods: echo{}}, tc.second); err == nil {
@@ -338,11 +338,11 @@ func TestExportIsAllOrNothing(t *testing.T) {
 		if err := obj.Call(iface+".Echo", 0, "hi").Err; !isDBusError(err, dbusx.NameUnknownObject) {
 			t.Errorf("%s: Echo after a refused Export = %v, want UnknownObject", what, err)
 		}
-		if err := obj.Call("org.freedesktop.DBus.Properties.GetAll", 0, iface).Err; !isDBusError(err, dbusx.NameUnknownObject) {
+		if err := obj.Call(dbusx.MethodGetAll, 0, iface).Err; !isDBusError(err, dbusx.NameUnknownObject) {
 			t.Errorf("%s: GetAll after a refused Export = %v, want UnknownObject", what, err)
 		}
 		var xml string
-		if err := obj.Call("org.freedesktop.DBus.Introspectable.Introspect", 0).Store(&xml); err != nil {
+		if err := obj.Call(dbusx.MethodIntrospect, 0).Store(&xml); err != nil {
 			t.Fatal(err)
 		}
 		if strings.Contains(xml, iface) {
@@ -378,7 +378,7 @@ func TestExportedObjectsOfATypeKeepTheirReceivers(t *testing.T) {
 			t.Errorf("/o/%s answered %q", name, got)
 		}
 		var xml string
-		if err := obj.Call("org.freedesktop.DBus.Introspectable.Introspect", 0).Store(&xml); err != nil {
+		if err := obj.Call(dbusx.MethodIntrospect, 0).Store(&xml); err != nil {
 			t.Fatal(err)
 		}
 		if !strings.Contains(xml, `"Label"`) {
@@ -407,7 +407,7 @@ func TestExportServesAnInterfaceOfPropertiesAlone(t *testing.T) {
 		t.Fatalf("LidClosed = %v, %v; want true", v, err)
 	}
 	var xml string
-	if err := obj.Call("org.freedesktop.DBus.Introspectable.Introspect", 0).Store(&xml); err != nil {
+	if err := obj.Call(dbusx.MethodIntrospect, 0).Store(&xml); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(xml, `<interface name="dev.stubbe.lys.State1">`) {

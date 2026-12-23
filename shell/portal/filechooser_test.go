@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/filechooseripc"
 	"github.com/stubbedev/lys/shell/service/printipc"
@@ -70,7 +71,7 @@ func TestFileChooserOpen(t *testing.T) {
 		"multiple": dbus.MakeVariant(true), "filters": dbus.MakeVariant(filters),
 		"current_folder": dbus.MakeVariant([]byte("/home/u\x00")),
 	})
-	if code != ResponseSuccess || !slices.Equal(res["uris"].Value().([]string), []string{"file:///a.png", "file:///b.png"}) {
+	if code != portalrequest.ResponseSuccess || !slices.Equal(res["uris"].Value().([]string), []string{"file:///a.png", "file:///b.png"}) {
 		t.Errorf("OpenFile = %d %v", code, res)
 	}
 	got := f.opened.Load()
@@ -78,7 +79,7 @@ func TestFileChooserOpen(t *testing.T) {
 		t.Errorf("open request = %+v", got)
 	}
 	f.uris.Store(nil)
-	if code, _ := r.interactive(t, fileChooserIfaceName+"OpenFile", handle, "org.app", "", "Pick", Vardict{}); code != ResponseCancelled {
+	if code, _ := r.interactive(t, fileChooserIfaceName+"OpenFile", handle, "org.app", "", "Pick", Vardict{}); code != portalrequest.ResponseCancelled {
 		t.Errorf("cancel = %d", code)
 	}
 }
@@ -87,7 +88,7 @@ func TestFileChooserSave(t *testing.T) {
 	r := newRig(t, nil)
 	f := serveChooser(t, r, "file:///home/u/out.txt")
 	code, res := r.interactive(t, fileChooserIfaceName+"SaveFile", handle, "org.app", "", "Save", Vardict{"current_name": dbus.MakeVariant("out.txt")})
-	if code != ResponseSuccess || res["uris"].Value().([]string)[0] != "file:///home/u/out.txt" || f.saved.Load().CurrentName != "out.txt" {
+	if code != portalrequest.ResponseSuccess || res["uris"].Value().([]string)[0] != "file:///home/u/out.txt" || f.saved.Load().CurrentName != "out.txt" {
 		t.Errorf("SaveFile = %d %v (%+v)", code, res, f.saved.Load())
 	}
 
@@ -98,14 +99,14 @@ func TestFileChooserSave(t *testing.T) {
 		"files": dbus.MakeVariant([][]byte{[]byte("a.txt\x00"), []byte("my notes#1.txt\x00")}),
 	})
 	want := []string{fileuri.FromPath(filepath.Join(docs, "a.txt")), fileuri.FromPath(filepath.Join(docs, "my notes#1.txt"))}
-	if code != ResponseSuccess || !slices.Equal(res["uris"].Value().([]string), want) {
+	if code != portalrequest.ResponseSuccess || !slices.Equal(res["uris"].Value().([]string), want) {
 		t.Errorf("SaveFiles = %d %v, want %v", code, res, want)
 	}
 	if req := f.opened.Load(); !req.Directory || req.Multiple || len(req.Filters) != 0 {
 		t.Errorf("folder pick = %+v", req)
 	}
 	f.uris.Store(nil)
-	if code, _ := r.interactive(t, fileChooserIfaceName+"SaveFiles", handle, "org.app", "", "x", Vardict{}); code != ResponseCancelled {
+	if code, _ := r.interactive(t, fileChooserIfaceName+"SaveFiles", handle, "org.app", "", "x", Vardict{}); code != portalrequest.ResponseCancelled {
 		t.Errorf("SaveFiles cancel = %d", code)
 	}
 }
@@ -113,7 +114,7 @@ func TestFileChooserSave(t *testing.T) {
 func TestFileChooserWithoutTheShell(t *testing.T) {
 	r := newRig(t, nil)
 	for _, m := range []string{"OpenFile", "SaveFile", "SaveFiles"} {
-		if code, _ := r.interactive(t, fileChooserIfaceName+m, handle, "org.app", "", "x", Vardict{}); code != ResponseOther {
+		if code, _ := r.interactive(t, fileChooserIfaceName+m, handle, "org.app", "", "x", Vardict{}); code != portalrequest.ResponseOther {
 			t.Errorf("%s without a shell = %d", m, code)
 		}
 	}
@@ -161,7 +162,7 @@ func TestPrintPrepareAndSpool(t *testing.T) {
 	opts := Vardict{"accept_label": dbus.MakeVariant("Export"), "has_current_page": dbus.MakeVariant(true), "supported_output_file_formats": dbus.MakeVariant([]string{"ps", "pdf"})}
 	code, res := r.interactive(t, "org.freedesktop.impl.portal.Print.PreparePrint", handle, "org.app", "", "Doc", in, inSetup, opts)
 	settings, _ := res["settings"].Value().(map[string]dbus.Variant)
-	if code != ResponseSuccess || res["token"].Value() != uint32(7) || settings["printer"].Value() != "Office" || settings["n-copies"].Value() != "2" {
+	if code != portalrequest.ResponseSuccess || res["token"].Value() != uint32(7) || settings["printer"].Value() != "Office" || settings["n-copies"].Value() != "2" {
 		t.Errorf("PreparePrint = %d %v", code, res)
 	}
 	// The app's settings, page setup and options reach the dialog.
@@ -194,7 +195,7 @@ func TestPrintPrepareAndSpool(t *testing.T) {
 	r2 := newRig(t, nil)
 	servePrinter(t, r2, f)
 	code, _ = r2.interactive(t, "org.freedesktop.impl.portal.Print.Print", handle, "org.app", "", "Doc", dbus.UnixFD(doc.Fd()), Vardict{"token": dbus.MakeVariant(uint32(7))})
-	if got := f.got.Load(); code != ResponseSuccess || got[0] != "Doc" || got[1] != "%PDF" || got[2] != uint32(7) {
+	if got := f.got.Load(); code != portalrequest.ResponseSuccess || got[0] != "Doc" || got[1] != "%PDF" || got[2] != uint32(7) {
 		t.Errorf("Print = %d, host got %v", code, got)
 	}
 }
@@ -215,14 +216,14 @@ func TestPrintCancelAndFailure(t *testing.T) {
 		code, _ := r.interactive(t, "org.freedesktop.impl.portal.Print.Print", handle, "org.app", "", "Doc", dbus.UnixFD(pr.Fd()), Vardict{})
 		return code
 	}
-	if prepare() != ResponseOther || spool() != ResponseOther {
+	if prepare() != portalrequest.ResponseOther || spool() != portalrequest.ResponseOther {
 		t.Error("without a shell the print calls do not fail")
 	}
 	servePrinter(t, r, &fakePrinter{})
-	if code := prepare(); code != ResponseCancelled {
+	if code := prepare(); code != portalrequest.ResponseCancelled {
 		t.Errorf("declined prepare = %d", code)
 	}
-	if code := spool(); code != ResponseOther {
+	if code := spool(); code != portalrequest.ResponseOther {
 		t.Errorf("an unsent job = %d", code)
 	}
 }
@@ -263,7 +264,7 @@ func TestFileChooserOptions(t *testing.T) {
 		t.Errorf("open request = %+v", got)
 	}
 	var cf filechooseripc.Filter
-	if err := dbus.Store([]any{res["current_filter"].Value()}, &cf); err != nil || code != ResponseSuccess || cf.Name != "Images" {
+	if err := dbus.Store([]any{res["current_filter"].Value()}, &cf); err != nil || code != portalrequest.ResponseSuccess || cf.Name != "Images" {
 		t.Errorf("current_filter = %v, %v", res["current_filter"], err)
 	}
 	var picked []portaldialogs.Selection
@@ -284,7 +285,7 @@ func TestFileChooserOptions(t *testing.T) {
 	if _, has := res["choices"]; has {
 		t.Errorf("choices without any asked: %v", res)
 	}
-	if code, _ := r.interactive(t, fileChooserIfaceName+"OpenFile", handle, "org.app", "", "Pick", Vardict{"current_filter": dbus.MakeVariant("nope")}); code != ResponseOther {
+	if code, _ := r.interactive(t, fileChooserIfaceName+"OpenFile", handle, "org.app", "", "Pick", Vardict{"current_filter": dbus.MakeVariant("nope")}); code != portalrequest.ResponseOther {
 		t.Errorf("a malformed current_filter = %d, want other", code)
 	}
 }
@@ -323,11 +324,11 @@ func TestFileChooserSaveFilesNames(t *testing.T) {
 		p, _ := fileuri.Path(u)
 		got = append(got, filepath.Base(p))
 	}
-	if want := []string{"a (2).txt", "b", "b (2)", ".bashrc"}; code != ResponseSuccess || !slices.Equal(got, want) {
+	if want := []string{"a (2).txt", "b", "b (2)", ".bashrc"}; code != portalrequest.ResponseSuccess || !slices.Equal(got, want) {
 		t.Errorf("SaveFiles = %d %v, want %v", code, got, want)
 	}
 	for _, bad := range []string{"..", ".", "", "sub/x.txt"} {
-		if code, _ := r.interactive(t, fileChooserIfaceName+"SaveFiles", handle, "org.app", "", "x", files(bad)); code != ResponseOther {
+		if code, _ := r.interactive(t, fileChooserIfaceName+"SaveFiles", handle, "org.app", "", "x", files(bad)); code != portalrequest.ResponseOther {
 			t.Errorf("SaveFiles %q = %d, want other", bad, code)
 		}
 	}

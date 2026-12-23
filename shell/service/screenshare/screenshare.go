@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -22,7 +23,7 @@ import (
 // sits beside the org.freedesktop.impl.portal ones.
 const (
 	BusName   = "org.freedesktop.impl.portal.desktop.lys"
-	Path      = dbus.ObjectPath("/org/freedesktop/portal/desktop")
+	Path      = portalrequest.Path
 	Interface = "dev.stubbe.lys.ScreenShares1"
 )
 

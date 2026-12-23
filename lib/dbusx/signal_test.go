@@ -47,7 +47,7 @@ func TestSignalsAreIntrospected(t *testing.T) {
 	}
 	defer unexport()
 	var data string
-	if err := client.Object(server.Names()[0], path).Call("org.freedesktop.DBus.Introspectable.Introspect", 0).Store(&data); err != nil {
+	if err := client.Object(server.Names()[0], path).Call(dbusx.MethodIntrospect, 0).Store(&data); err != nil {
 		t.Fatal(err)
 	}
 	var node introspect.Node

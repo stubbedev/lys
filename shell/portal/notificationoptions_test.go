@@ -86,7 +86,7 @@ func options(t *testing.T, v dbus.Variant) (categories, purposes []string) {
 // optionsChange reports a PropertiesChanged of the Notification
 // interface.
 func optionsChange(s *dbus.Signal) bool {
-	return s.Name == dbusx.PropertiesInterface+".PropertiesChanged" && len(s.Body) > 0 && s.Body[0] == NotificationIface
+	return s.Name == dbusx.PropertiesChanged.Name() && len(s.Body) > 0 && s.Body[0] == NotificationIface
 }
 
 // announcedOptions waits for the backend to announce SupportedOptions
@@ -168,8 +168,8 @@ func TestReadingSupportedOptionsStartsNoDaemon(t *testing.T) {
 	if len(categories) != 0 || len(purposes) != 0 {
 		t.Errorf("without a running daemon: category %v, button-purpose %v; want none", categories, purposes)
 	}
-	var owned bool
-	if err := r.client.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, fdnotify.Interface).Store(&owned); err != nil {
+	owned, err := dbusx.HasOwner(t.Context(), r.client, fdnotify.Interface)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if owned {

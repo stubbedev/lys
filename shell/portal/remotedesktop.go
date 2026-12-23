@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/eis"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -357,7 +358,7 @@ func (o remoteDesktopObject) CreateSession(_, session dbus.ObjectPath, appID str
 	s, err := o.r.sessions.create(session, kindRemoteDesktop, appID)
 	if err != nil {
 		warnf("remotedesktop: cannot mount session: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	s.mu.Lock()
 	s.remote = &remoteState{}
@@ -371,7 +372,7 @@ func (o remoteDesktopObject) CreateSession(_, session dbus.ObjectPath, appID str
 			in.sink.Close()
 		}
 	})
-	return ResponseSuccess, Vardict{}, nil
+	return portalrequest.ResponseSuccess, Vardict{}, nil
 }
 
 // SelectDevices records the device types (both when none are named),
@@ -380,7 +381,7 @@ func (o remoteDesktopObject) SelectDevices(_, session dbus.ObjectPath, appID str
 	s, err := o.r.sessions.lookup(session, appID, kindRemoteDesktop)
 	if err != nil {
 		warnf("remotedesktop: SelectDevices: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	offered := o.r.offered()
 	types, ok := optU32(options, "types")
@@ -389,7 +390,7 @@ func (o remoteDesktopObject) SelectDevices(_, session dbus.ObjectPath, appID str
 	}
 	if types == 0 || types&^offered != 0 {
 		warnf("remotedesktop: SelectDevices: device types %#x, of %#x offered", types, offered)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	persist, _ := optU32(options, "persist_mode")
 	var restore *restoreGrant
@@ -401,7 +402,7 @@ func (o remoteDesktopObject) SelectDevices(_, session dbus.ObjectPath, appID str
 	s.mu.Lock()
 	s.remote.types, s.remote.persistMode, s.remote.restore = types, persist, restore
 	s.mu.Unlock()
-	return ResponseSuccess, Vardict{}, nil
+	return portalrequest.ResponseSuccess, Vardict{}, nil
 }
 
 // remoteConsentBody says what a session asks for: control of its device
@@ -455,14 +456,14 @@ func (o remoteDesktopObject) Start(handle, session dbus.ObjectPath, appID, paren
 	s, err := o.r.sessions.lookup(session, appID, kindRemoteDesktop)
 	if err != nil {
 		warnf("remotedesktop: Start: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	dialogs := portaldialogs.NewClient(o.r.conn)
 	c, ok := o.r.beginOnSession(handle, s, parent, func(ctx context.Context, h string) error {
 		return errors.Join(dialogs.Dismiss(ctx, h), sharepickeripc.NewClient(o.r.conn).Dismiss(ctx, h))
 	})
 	if !ok {
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
 	s.mu.Lock()
@@ -486,15 +487,15 @@ func (o remoteDesktopObject) Start(handle, session dbus.ObjectPath, appID, paren
 			Title: "Allow remote control?", Body: body,
 			GrantLabel: "Allow", DenyLabel: "Deny", Icon: remoteDesktopIcon,
 		})
-		if code := c.response("remotedesktop", allowed, err); code != ResponseSuccess {
-			return ResponseCancelled, Vardict{}, nil
+		if code := c.response("remotedesktop", allowed, err); code != portalrequest.ResponseSuccess {
+			return portalrequest.ResponseCancelled, Vardict{}, nil
 		}
 	}
 	results := Vardict{}
 	var shared sharedScreens
 	if sharing {
 		var code uint32
-		if shared, code = o.r.cast.share(c, s); code != ResponseSuccess {
+		if shared, code = o.r.cast.share(c, s); code != portalrequest.ResponseSuccess {
 			return code, Vardict{}, nil
 		}
 		results["streams"] = dbus.MakeVariant(shared.streams)
@@ -502,13 +503,13 @@ func (o remoteDesktopObject) Start(handle, session dbus.ObjectPath, appID, paren
 	sink, err := o.r.seat.dial(state.types&deviceTouchscreen != 0)
 	if err != nil {
 		warnf("remotedesktop: cannot start virtual input: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	s.mu.Lock()
 	if s.cleanups == nil {
 		s.mu.Unlock()
 		sink.Close()
-		return ResponseCancelled, Vardict{}, nil
+		return portalrequest.ResponseCancelled, Vardict{}, nil
 	}
 	old := s.remote.input
 	s.remote.input = &remoteInput{sink: sink, granted: state.types, getenv: o.r.seat.getenv}
@@ -522,7 +523,7 @@ func (o remoteDesktopObject) Start(handle, session dbus.ObjectPath, appID, paren
 		results["restore_data"] = dbus.MakeVariant(encodeRestore(o.r.cast.grant(state.types, shared)))
 		results["persist_mode"] = dbus.MakeVariant(state.persistMode)
 	}
-	return ResponseSuccess, results, nil
+	return portalrequest.ResponseSuccess, results, nil
 }
 
 // with runs fn on the started session's devices when the user granted

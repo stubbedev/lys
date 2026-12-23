@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/systemd1"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -57,7 +58,7 @@ func (m manager) known(name string) *dbus.Error {
 	if m.j.units[name] {
 		return nil
 	}
-	return dbus.NewError("org.freedesktop.systemd1.NoSuchUnit", []any{"Unit " + name + " not loaded."})
+	return dbus.NewError(systemd1.ErrNoSuchUnit, []any{"Unit " + name + " not loaded."})
 }
 
 func (m manager) SetUnitProperties(name string, runtime bool, props []property) *dbus.Error {
@@ -96,9 +97,9 @@ func serveSystemd(t *testing.T, units ...string) (*journal, *dbus.Conn) {
 	}
 	conn := bus.Conn(t)
 	release, err := dbusx.Serve(conn, dbusx.Service{
-		Name:      "org.freedesktop.systemd1",
-		Path:      "/org/freedesktop/systemd1",
-		Interface: "org.freedesktop.systemd1.Manager",
+		Name:      systemd1.BusName,
+		Path:      systemd1.Path,
+		Interface: systemd1.ManagerInterface,
 		Methods:   manager{j},
 	})
 	if err != nil {

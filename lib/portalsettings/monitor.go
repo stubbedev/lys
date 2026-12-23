@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logutil"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -25,22 +26,25 @@ import (
 // value is a variant around uint32: 0 no preference, 1 prefer-dark,
 // 2 prefer-light.
 const (
-	portalName  = "org.freedesktop.portal.Desktop"
-	portalPath  = dbus.ObjectPath("/org/freedesktop/portal/desktop")
-	portalIface = "org.freedesktop.portal.Settings"
+	// Interface is the portal's interface of settings, of which only the
+	// frontend's name and object are portalrequest's.
+	Interface = "org.freedesktop.portal.Settings"
 
-	readAll = portalIface + ".ReadAll"
+	readAll = Interface + ".ReadAll"
 
-	schemeNamespace = "org.freedesktop.appearance"
-	schemeKey       = "color-scheme"
-	accentKey       = "accent-color"
-	contrastKey     = "contrast"
-	motionKey       = "reduced-motion"
+	// StandardNamespace is the namespace every toolkit reads.
+	StandardNamespace = "org.freedesktop.appearance"
+	ColorSchemeKey    = "color-scheme"
+	AccentColorKey    = "accent-color"
+	ContrastKey       = "contrast"
+	ReducedMotionKey  = "reduced-motion"
 
-	interfaceNamespace = "org.gnome.desktop.interface"
-	iconThemeKey       = "icon-theme"
-	fontNameKey        = "font-name"
-	textScaleKey       = "text-scaling-factor"
+	// GNOMEInterfaceNamespace is the namespace GTK reads its toolkit
+	// settings from.
+	GNOMEInterfaceNamespace = "org.gnome.desktop.interface"
+	IconThemeKey            = "icon-theme"
+	FontNameKey             = "font-name"
+	TextScaleKey            = "text-scaling-factor"
 
 	schemeDark  uint32 = 1
 	schemeLight uint32 = 2
@@ -139,13 +143,13 @@ func newState(dial func() (*dbus.Conn, error), retry time.Duration) *Monitor {
 		dial:     dial,
 		retry:    retry,
 		done:     make(chan struct{}),
-		scheme:   setting[appearance.ColorScheme]{namespace: schemeNamespace, key: schemeKey, decode: schemeValue, zero: appearance.Unknown},
-		icons:    setting[string]{namespace: interfaceNamespace, key: iconThemeKey, decode: stringValue},
-		accent:   setting[appearance.Accent]{namespace: schemeNamespace, key: accentKey, decode: accentValue},
-		contrast: setting[appearance.Contrast]{namespace: schemeNamespace, key: contrastKey, decode: contrastValue, zero: appearance.ContrastUnknown},
-		motion:   setting[appearance.Motion]{namespace: schemeNamespace, key: motionKey, decode: motionValue, zero: appearance.MotionUnknown},
-		font:     setting[string]{namespace: interfaceNamespace, key: fontNameKey, decode: stringValue},
-		scale:    setting[float64]{namespace: interfaceNamespace, key: textScaleKey, decode: scaleValue},
+		scheme:   setting[appearance.ColorScheme]{namespace: StandardNamespace, key: ColorSchemeKey, decode: schemeValue, zero: appearance.Unknown},
+		icons:    setting[string]{namespace: GNOMEInterfaceNamespace, key: IconThemeKey, decode: stringValue},
+		accent:   setting[appearance.Accent]{namespace: StandardNamespace, key: AccentColorKey, decode: accentValue},
+		contrast: setting[appearance.Contrast]{namespace: StandardNamespace, key: ContrastKey, decode: contrastValue, zero: appearance.ContrastUnknown},
+		motion:   setting[appearance.Motion]{namespace: StandardNamespace, key: ReducedMotionKey, decode: motionValue, zero: appearance.MotionUnknown},
+		font:     setting[string]{namespace: GNOMEInterfaceNamespace, key: FontNameKey, decode: stringValue},
+		scale:    setting[float64]{namespace: GNOMEInterfaceNamespace, key: TextScaleKey, decode: scaleValue},
 		sleep:    setting[logind.PowerAction]{namespace: IdleNamespace, key: SuspendActionKey, decode: sleepValue},
 		weight:   setting[render.StrokeWeight]{namespace: AppearanceNamespace, key: IconWeightKey, decode: weightValue, zero: render.StrokeRegular},
 	}
@@ -315,10 +319,10 @@ func (s *subscription) end() {
 // owner. Each hands post what the monitor's goroutine then does.
 func (m *Monitor) routes(conn *dbus.Conn, post func(func()) error) []dbusx.Route {
 	return []dbusx.Route{
-		dbusx.On(settingChanged, portalPath, func(c settingChange, _ dbus.Sequence) error {
+		dbusx.On(settingChanged, portalrequest.Path, func(c settingChange, _ dbus.Sequence) error {
 			return post(func() { m.changed(c) })
 		}),
-		dbusx.OnOwnerChange(portalName, func(_, owner string, _ dbus.Sequence) error {
+		dbusx.OnOwnerChange(portalrequest.Name, func(_, owner string, _ dbus.Sequence) error {
 			if owner == "" {
 				return nil
 			}
@@ -349,7 +353,7 @@ func (m *Monitor) subscribe(conn *dbus.Conn) *subscription {
 	undecoded := func(err error) {
 		logutil.L().Debug("appearance: a portal signal was not read", slog.Any("err", err))
 	}
-	watch, err := dbusx.WatchSignals(ctx, conn, dbusx.FromOwner(portalName), undecoded, m.routes(conn, post)...)
+	watch, err := dbusx.WatchSignals(ctx, conn, dbusx.FromOwner(portalrequest.Name), undecoded, m.routes(conn, post)...)
 	if err != nil {
 		cancel()
 		return nil

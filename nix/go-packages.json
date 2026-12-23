@@ -561,6 +561,7 @@
       "ctl/ops/opstest",
       "desktop/opener/openertest",
       "lib/dbustest",
+      "lib/portalrequest",
       "lib/testbuild",
       "lib/testhome"
     ],
@@ -3487,6 +3488,7 @@
       "desktop/identity",
       "lib/atomicfile",
       "lib/dbusx",
+      "lib/portalrequest",
       "lib/third_party/godbus",
       "lib/xdg"
     ],
@@ -3518,6 +3520,8 @@
     "imports": [
       "desktop/portal/permissions",
       "lib/dbustest",
+      "lib/dbusx",
+      "lib/portalrequest",
       "lib/third_party/godbus",
       "lib/waittest"
     ],
@@ -3967,6 +3971,7 @@
       "lib/logtest",
       "lib/testhome",
       "lib/third_party/godbus/prop",
+      "lib/upower",
       "lib/userdb/userdbtest",
       "lib/waittest"
     ],
@@ -4205,8 +4210,10 @@
     "testImports": [
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
+      "lib/networkmanager",
       "lib/testhome",
-      "lib/waittest"
+      "lib/waittest",
+      "power/charge"
     ],
     "testExternal": [
       "errors",
@@ -5025,6 +5032,7 @@
   },
   "desktop/spawn": {
     "imports": [
+      "lib/dbusx",
       "lib/intconv",
       "lib/isolation",
       "lib/systemd1",
@@ -6233,6 +6241,7 @@
       "time"
     ],
     "testImports": [
+      "lib/dbusx",
       "lib/fdtest",
       "lib/testbuild",
       "lib/testhome"
@@ -7366,6 +7375,11 @@
       "testing"
     ]
   },
+  "lib/locale1": {
+    "imports": [
+      "lib/third_party/godbus"
+    ]
+  },
   "lib/logind": {
     "imports": [
       "lib/dbusx",
@@ -8432,7 +8446,8 @@
     ],
     "testImports": [
       "lib/dbustest",
-      "lib/testhome"
+      "lib/testhome",
+      "lib/waittest"
     ],
     "testExternal": [
       "sync",
@@ -8445,6 +8460,7 @@
       "lib/dbusx",
       "lib/logind",
       "lib/logutil",
+      "lib/portalrequest",
       "lib/render",
       "lib/third_party/godbus"
     ],
@@ -8924,6 +8940,7 @@
       "testing"
     ]
   },
+  "lib/statusnotifier": {},
   "lib/systemd1": {
     "imports": [
       "lib/third_party/godbus"
@@ -11583,6 +11600,7 @@
   },
   "login/fprintd": {
     "imports": [
+      "lib/dbusx",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -11681,7 +11699,8 @@
       "lib/sockdir",
       "lib/testbuild",
       "lib/testhome",
-      "lib/waittest"
+      "lib/waittest",
+      "secrets/client"
     ],
     "testExternal": [
       "bufio",
@@ -11859,6 +11878,7 @@
       "desktop/i18n/i18ntest",
       "desktop/imagedecode/imagedecodetest",
       "desktop/shell/treetest",
+      "lib/dbusx",
       "lib/exif",
       "lib/logind/logindtest",
       "lib/logtest",
@@ -11918,7 +11938,7 @@
   "login/internal/keyboard": {
     "imports": [
       "lib/dbusx",
-      "lib/third_party/godbus",
+      "lib/locale1",
       "lib/xkb"
     ],
     "external": [
@@ -11942,6 +11962,8 @@
   "login/internal/keyboard/keyboardtest": {
     "imports": [
       "lib/dbustest",
+      "lib/dbusx",
+      "lib/locale1",
       "lib/third_party/godbus",
       "lib/xkb"
     ],
@@ -14217,6 +14239,7 @@
   },
   "power/internal/profiles": {
     "imports": [
+      "lib/dbusx",
       "lib/third_party/godbus",
       "power/internal/supply",
       "power/profile"
@@ -15370,6 +15393,7 @@
       "lib/i18n",
       "lib/icons",
       "lib/intconv",
+      "lib/locale1",
       "lib/logind",
       "lib/logutil",
       "lib/mpris2",
@@ -16288,8 +16312,8 @@
   },
   "shell/internal/portal": {
     "imports": [
-      "lib/dbusx",
       "lib/fileuri",
+      "lib/portalrequest",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -16297,8 +16321,7 @@
       "crypto/rand",
       "encoding/hex",
       "errors",
-      "fmt",
-      "strings"
+      "fmt"
     ],
     "testImports": [
       "lib/dbustest",
@@ -16509,6 +16532,7 @@
       "lib/logind",
       "lib/pipewire",
       "lib/portaldialogs",
+      "lib/portalrequest",
       "lib/portalsettings",
       "lib/render",
       "lib/shellbus",
@@ -17860,6 +17884,7 @@
       "desktop/terminal",
       "lib/fdtest",
       "lib/logtest",
+      "lib/statusnotifier",
       "lib/testbuild",
       "lib/waittest",
       "shell/service/fileindex/fileindextest",
@@ -18527,6 +18552,7 @@
       "desktop/feed",
       "lib/dbusx",
       "lib/logutil",
+      "lib/portalrequest",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -18582,6 +18608,7 @@
     ],
     "testImports": [
       "desktop/service/lyswm/lyswmtest",
+      "lib/dbusx",
       "lib/logind/logindtest",
       "lib/testhome",
       "lib/waittest",
@@ -18695,6 +18722,7 @@
       "lib/dbusx",
       "lib/intconv",
       "lib/logutil",
+      "lib/statusnotifier",
       "lib/third_party/godbus",
       "lib/third_party/godbus/prop",
       "shell/service/trayipc"
@@ -19259,6 +19287,7 @@
       "lib/logutil",
       "lib/networkmanager",
       "lib/portaldialogs",
+      "lib/portalrequest",
       "lib/render",
       "lib/shellbus",
       "lib/third_party/godbus",
@@ -19444,6 +19473,7 @@
       "lib/pulse/pulsetest",
       "lib/shellbus/shellbustest",
       "lib/sockdir",
+      "lib/statusnotifier",
       "lib/testbuild",
       "lib/testhome",
       "lib/third_party/godbus/prop",
@@ -20406,6 +20436,7 @@
       "desktop/opener",
       "desktop/spawn",
       "lib/dbustest",
+      "lib/portalrequest",
       "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/third_party/godbus",
@@ -21093,6 +21124,7 @@
   "ui/atspitest": {
     "imports": [
       "lib/dbustest",
+      "lib/dbusx",
       "lib/third_party/godbus",
       "lib/waittest",
       "ui/internal/atspi/proto"
@@ -22081,6 +22113,7 @@
       "lib/dbusx",
       "lib/fdnotify",
       "lib/logutil",
+      "lib/portalrequest",
       "lib/third_party/godbus",
       "ui/internal/worker"
     ],
@@ -22938,6 +22971,8 @@
       "lib/dbustest",
       "lib/fdtest",
       "lib/logind/logindtest",
+      "lib/portalrequest",
+      "lib/statusnotifier",
       "lib/testhome",
       "lib/threadprio/threadpriotest",
       "lib/waittest",
@@ -23811,6 +23846,7 @@
       "lib/icontheme",
       "lib/logind",
       "lib/render",
+      "lib/statusnotifier",
       "lib/testbuild",
       "lib/testhome",
       "lib/third_party/godbus",
@@ -25342,6 +25378,7 @@
       "unsafe"
     ],
     "testImports": [
+      "lib/dbusx",
       "lib/logind/logindtest",
       "lib/testhome",
       "lib/waittest",
@@ -25702,6 +25739,7 @@
   "wm/internal/traysni": {
     "imports": [
       "lib/dbusx",
+      "lib/statusnotifier",
       "lib/third_party/godbus",
       "wm/internal/xwayland"
     ],

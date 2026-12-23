@@ -62,7 +62,7 @@ func TestVerifyClosesTheDescriptorsOfEveryStatusItGets(t *testing.T) {
 	if err := impostor.Emit(devicePath, verifyStatusSignal.Name(), "verify-match", true, pipe.write); err != nil {
 		t.Fatal(err)
 	}
-	if err := impostor.BusObject().CallWithContext(t.Context(), "org.freedesktop.DBus.GetId", 0).Err; err != nil {
+	if err := dbustest.RoundTrip(impostor); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.dev.conn.Emit("/net/reactivated/Fprint/Device/1", verifyStatusSignal.Name(), "verify-match", true, pipe.write); err != nil {

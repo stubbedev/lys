@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/desktop/spawn"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -132,7 +133,7 @@ func TestEmailOpensTheDefaultMailtoHandler(t *testing.T) {
 		"subject":          dbus.MakeVariant("Hi there"),
 		"activation_token": dbus.MakeVariant("tok"),
 	}
-	if code, _ := r.interactive(t, emailIfaceName, handle, "org.app", "", opts); code != ResponseSuccess {
+	if code, _ := r.interactive(t, emailIfaceName, handle, "org.app", "", opts); code != portalrequest.ResponseSuccess {
 		t.Errorf("code = %d", code)
 	}
 	if got := mail.Ran(t); got != "mailto:a@b.com?subject=Hi%20there|tok" {
@@ -153,7 +154,7 @@ func TestEmailIgnoresAttachmentFds(t *testing.T) {
 		"address":        dbus.MakeVariant("a@b.com"),
 		"attachment_fds": dbus.MakeVariant([]dbus.UnixFD{}),
 	}
-	if code, _ := r.interactive(t, emailIfaceName, handle, "org.app", "", opts); code != ResponseSuccess {
+	if code, _ := r.interactive(t, emailIfaceName, handle, "org.app", "", opts); code != portalrequest.ResponseSuccess {
 		t.Errorf("code = %d", code)
 	}
 	if got := mail.Ran(t); got != "mailto:a@b.com|" {
@@ -170,7 +171,7 @@ func TestEmailAttachesThroughTheClientsCommandLine(t *testing.T) {
 		"attachments":      dbus.MakeVariant([]string{"/doc/a.txt"}),
 		"activation_token": dbus.MakeVariant("tok"),
 	}
-	if code, _ := r.interactive(t, emailIfaceName, handle, "org.app", "", opts); code != ResponseSuccess {
+	if code, _ := r.interactive(t, emailIfaceName, handle, "org.app", "", opts); code != portalrequest.ResponseSuccess {
 		t.Errorf("code = %d", code)
 	}
 	if got := thunderbird.Ran(t); got != "-compose to='a@b.com',attachment='file:///doc/a.txt'|tok" {
@@ -186,7 +187,7 @@ func TestEmailFailsForAClientWithoutAttachments(t *testing.T) {
 		"address":     dbus.MakeVariant("a@b.com"),
 		"attachments": dbus.MakeVariant([]string{"/doc/a.txt"}),
 	}
-	if code, _ := r.interactive(t, emailIfaceName, handle, "org.app", "", opts); code != ResponseOther {
+	if code, _ := r.interactive(t, emailIfaceName, handle, "org.app", "", opts); code != portalrequest.ResponseOther {
 		t.Errorf("code = %d, want other", code)
 	}
 	if mail.HasRun() {
@@ -200,7 +201,7 @@ func TestEmailFailsWithoutAHandler(t *testing.T) {
 		t.Errorf("err = %v, want %v", err, errNoMailClient)
 	}
 	r := emailRig(t)
-	if code, _ := r.interactive(t, emailIfaceName, handle, "org.app", "", Vardict{}); code != ResponseOther {
+	if code, _ := r.interactive(t, emailIfaceName, handle, "org.app", "", Vardict{}); code != portalrequest.ResponseOther {
 		t.Errorf("code = %d, want other", code)
 	}
 }
@@ -233,7 +234,7 @@ func TestEmailRunsATerminalClientInTheBackendsTerminal(t *testing.T) {
 			return os.Getenv(key)
 		}
 	})
-	if code, _ := r.interactive(t, emailIfaceName, handle, "org.app", "", Vardict{"address": dbus.MakeVariant("a@b.com")}); code != ResponseSuccess {
+	if code, _ := r.interactive(t, emailIfaceName, handle, "org.app", "", Vardict{"address": dbus.MakeVariant("a@b.com")}); code != portalrequest.ResponseSuccess {
 		t.Fatalf("code = %d", code)
 	}
 	if got := given.Ran(t); !strings.Contains(got, "tmail") {

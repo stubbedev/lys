@@ -75,7 +75,7 @@ func (u *UDisks) Emit(t *testing.T, path dbus.ObjectPath, name string, args ...a
 	if err := u.conn.Emit(path, name, args...); err != nil {
 		t.Fatalf("udiskstest: emit %s at %s: %v", name, path, err)
 	}
-	if err := u.conn.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
+	if err := dbustest.RoundTrip(u.conn); err != nil {
 		t.Fatalf("udiskstest: wait for the bus to route %s: %v", name, err)
 	}
 }

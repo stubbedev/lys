@@ -37,11 +37,10 @@ import (
 
 // D-Bus names of the API.
 const (
-	collectionBase  = string(secretbus.ServicePath) + "/collection/"
-	aliasBase       = string(secretbus.ServicePath) + "/aliases/"
-	sessionBase     = string(secretbus.ServicePath) + "/session/"
-	promptBase      = string(secretbus.ServicePath) + "/prompt/"
-	errNotSupported = "org.freedesktop.DBus.Error.NotSupported"
+	collectionBase = string(secretbus.ServicePath) + "/collection/"
+	aliasBase      = string(secretbus.ServicePath) + "/aliases/"
+	sessionBase    = string(secretbus.ServicePath) + "/session/"
+	promptBase     = string(secretbus.ServicePath) + "/prompt/"
 )
 
 // LoginID is the collection the login password unlocks; the default

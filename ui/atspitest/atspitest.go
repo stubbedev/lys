@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/internal/atspi/proto"
@@ -97,8 +98,8 @@ func Start(t *testing.T) *Core {
 	}
 	t.Cleanup(func() { _ = at.Close() })
 	eventually(t, "the registry on the accessibility bus", func() error {
-		var has bool
-		if err := at.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, proto.RegistryName).Store(&has); err != nil {
+		has, err := dbusx.HasOwner(t.Context(), at, proto.RegistryName)
+		if err != nil {
 			return err
 		}
 		if !has {

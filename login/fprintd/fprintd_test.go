@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -57,9 +58,9 @@ func TestNoReaderAndNoDaemonAreErrNoReader(t *testing.T) {
 
 func TestAnotherFailureIsNoMissingReader(t *testing.T) {
 	bus := dbustest.Start(t)
-	serve(t, bus, manager{answer: dbus.NewError("org.freedesktop.DBus.Error.AccessDenied", []any{"no"})})
+	serve(t, bus, manager{answer: dbus.NewError(dbusx.NameAccessDenied, []any{"no"})})
 	_, err := DefaultDevice(context.Background(), bus.Conn(t))
-	if err == nil || errors.Is(err, ErrNoReader) || !IsError(err, "org.freedesktop.DBus.Error.AccessDenied") {
+	if err == nil || errors.Is(err, ErrNoReader) || !IsError(err, dbusx.NameAccessDenied) {
 		t.Errorf("DefaultDevice refused = %v, want the refusal and not ErrNoReader", err)
 	}
 }

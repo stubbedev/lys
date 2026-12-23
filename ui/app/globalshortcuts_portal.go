@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/debug"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/internal/worker"
 )
@@ -82,13 +83,8 @@ func portalShortcutsUp() bool {
 	defer func() { _ = conn.Close() }()
 	ctx, cancel := context.WithTimeout(conn.Context(), portalStopTimeout)
 	defer cancel()
-	var owned bool
-	if err := conn.Object("org.freedesktop.DBus", "/").CallWithContext(
-		ctx, "org.freedesktop.DBus.NameHasOwner", 0,
-		portalName).Store(&owned); err != nil {
-		return false
-	}
-	return owned
+	owned, err := dbusx.HasOwner(ctx, conn, portalrequest.Name)
+	return err == nil && owned
 }
 
 func (p *portalShortcuts) connect() error {
@@ -116,8 +112,8 @@ func (p *portalShortcuts) shortcutRoutes() []dbusx.Route {
 		}
 	}
 	return []dbusx.Route{
-		dbusx.On(shortcutActivated, portalPath, fire(true)),
-		dbusx.On(shortcutDeactivated, portalPath, fire(false)),
+		dbusx.On(shortcutActivated, portalrequest.Path, fire(true)),
+		dbusx.On(shortcutDeactivated, portalrequest.Path, fire(false)),
 	}
 }
 

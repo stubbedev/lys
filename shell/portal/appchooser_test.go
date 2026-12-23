@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -35,7 +37,7 @@ func TestRequestSenderReadsTheHandle(t *testing.T) {
 // chooserHandle is a request handle of the app on conn.
 func chooserHandle(conn *dbus.Conn) dbus.ObjectPath {
 	sender := strings.ReplaceAll(strings.TrimPrefix(conn.Names()[0], ":"), ".", "_")
-	return dbus.ObjectPath("/org/freedesktop/portal/desktop/request/" + sender + "/t")
+	return dbus.ObjectPath(portalrequest.Handles + sender + "/t")
 }
 
 // The frontend closes the requests of an app that leaves the bus. The
@@ -69,8 +71,8 @@ func TestAppChooserOutlivesAnAppThatLeft(t *testing.T) {
 					t.Fatal(err)
 				}
 				waittest.Until(t, func() bool {
-					var on bool
-					if err := r.client.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, name).Store(&on); err != nil {
+					on, err := dbusx.HasOwner(t.Context(), r.client, name)
+					if err != nil {
 						t.Fatal(err)
 					}
 					return !on
@@ -80,7 +82,7 @@ func TestAppChooserOutlivesAnAppThatLeft(t *testing.T) {
 				t.Fatal(err)
 			}
 			if !c.leave {
-				if code := waittest.For(t, done, "Close to end the call"); code != ResponseCancelled {
+				if code := waittest.For(t, done, "Close to end the call"); code != portalrequest.ResponseCancelled {
 					t.Errorf("Close from a connected app replied %d, want cancelled", code)
 				}
 				if got := d.dismissed.Load(); len(got) != 1 {
@@ -92,7 +94,7 @@ func TestAppChooserOutlivesAnAppThatLeft(t *testing.T) {
 				t.Errorf("the chooser of an app that left was dismissed: %v", got)
 			}
 			d.release(string(h))
-			if code := waittest.For(t, done, "the chooser's answer"); code != ResponseSuccess {
+			if code := waittest.For(t, done, "the chooser's answer"); code != portalrequest.ResponseSuccess {
 				t.Errorf("the pick after the app left replied %d, want success", code)
 			}
 		})

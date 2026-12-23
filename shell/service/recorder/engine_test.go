@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/swaytest"
 	"github.com/stubbedev/lys/lib/capture"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
@@ -93,7 +94,7 @@ func TestPickAsksForOneOutputOrRegion(t *testing.T) {
 	if _, _, err := NewGPUEngine(GPUEngineDeps{Picker: p, Logical: noLogical, Focused: noFocus}).pick(context.Background()); err != nil || p.asked[0].AllowToken {
 		t.Errorf("no state dir: asked %+v (%v), want no remember box", p.asked[0], err)
 	}
-	p = &fakePicker{err: errors.New("org.freedesktop.DBus.Error.ServiceUnknown")}
+	p = &fakePicker{err: errors.New(dbusx.NameServiceUnknown)}
 	if _, _, err := NewGPUEngine(GPUEngineDeps{Picker: p, Logical: noLogical, Focused: noFocus}).pick(context.Background()); err == nil || !strings.Contains(err.Error(), "share picker: org.freedesktop.DBus.Error.ServiceUnknown") {
 		t.Errorf("no picker: %v", err)
 	}

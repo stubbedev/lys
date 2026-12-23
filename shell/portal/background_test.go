@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/fdnotify"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/toplevels"
@@ -149,7 +150,7 @@ func TestNotifyBackgroundAsksTheUser(t *testing.T) {
 			_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+".NotificationClosed", id, uint32(2))
 		}
 		got := <-done
-		if res, _ := got[1].(map[string]dbus.Variant); got[2] != nil || got[0] != ResponseSuccess || res["result"].Value() != tc.want {
+		if res, _ := got[1].(map[string]dbus.Variant); got[2] != nil || got[0] != portalrequest.ResponseSuccess || res["result"].Value() != tc.want {
 			t.Errorf("%s %q = %v, want result %d", tc.signal, tc.key, got, tc.want)
 		}
 	}
@@ -166,7 +167,7 @@ func TestNotifyBackgroundAsksTheUser(t *testing.T) {
 	if err := r.client.Object(BusName, handle).Call(RequestIface+".Close", 0).Err; err != nil {
 		t.Fatal(err)
 	}
-	if got := <-done; got[0] != ResponseCancelled {
+	if got := <-done; got[0] != portalrequest.ResponseCancelled {
 		t.Errorf("after Close = %v, want cancelled", got)
 	}
 	if closed := d.closed.Load(); !slices.Contains(closed, d.next.Load()) {
@@ -179,7 +180,7 @@ func TestNotifyBackgroundAsksTheUser(t *testing.T) {
 func TestNotifyBackgroundWithoutADaemon(t *testing.T) {
 	r, _ := backgroundRig(t)
 	got := <-notifyBackground(r)
-	if res, _ := got[1].(map[string]dbus.Variant); got[0] != ResponseOther || len(res) != 0 {
+	if res, _ := got[1].(map[string]dbus.Variant); got[0] != portalrequest.ResponseOther || len(res) != 0 {
 		t.Errorf("NotifyBackground without a daemon = %v", got)
 	}
 }

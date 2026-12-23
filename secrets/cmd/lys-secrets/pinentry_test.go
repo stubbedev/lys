@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/internal/dialogtest"
+	"github.com/stubbedev/lys/secrets/internal/pinentry"
 )
 
 // runPinentryCmd runs lys-secrets pinentry on the test's bus with stdin, until it
@@ -57,7 +58,7 @@ func TestAPassphrasePinentryGnome3StoredIsFound(t *testing.T) {
 	setup(t)
 	d := start(t, "pw")
 	d.waitLog(t, "serving org.freedesktop.secrets")
-	if _, err := secretTool(t, "from-gnome3", "store", "--label=GnuPG: n/ABCDEF", "xdg:schema", "org.gnupg.Passphrase", "stored-by", "GnuPG Pinentry", "keygrip", "n/ABCDEF"); err != nil {
+	if _, err := secretTool(t, "from-gnome3", "store", "--label=GnuPG: n/ABCDEF", "xdg:schema", pinentry.Schema, "stored-by", "GnuPG Pinentry", "keygrip", "n/ABCDEF"); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -147,7 +148,7 @@ func TestGpgSignsThroughTheLysDialogAndRemembers(t *testing.T) {
 	if len(asked) != 1 || len(asked[0].Choices) != 1 || !strings.Contains(asked[0].Body, "Test <t@example.org>") {
 		t.Fatalf("the first signature asked %+v, want one dialog offering to remember", asked)
 	}
-	if out, err := secretTool(t, "", "search", "xdg:schema", "org.gnupg.Passphrase"); err != nil || !strings.Contains(out, "label = GnuPG: n/") || !strings.Contains(out, "secret = hunter2") {
+	if out, err := secretTool(t, "", "search", "xdg:schema", pinentry.Schema); err != nil || !strings.Contains(out, "label = GnuPG: n/") || !strings.Contains(out, "secret = hunter2") {
 		t.Fatalf("the remembered passphrase: %q, %v", out, err)
 	}
 	kill()

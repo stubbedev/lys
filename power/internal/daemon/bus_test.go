@@ -101,8 +101,8 @@ func TestEveryInterfaceIsThereOnceTheOneNameIs(t *testing.T) {
 	} else if err := nap.NewClient(conn).SetTimerSlack(t.Context(), unit, nap.NappingSlack); err == nil || powerbus.Absent(err) {
 		t.Errorf("SetTimerSlack of a unit that is not there = %v, want lys-power's own error", err)
 	}
-	var names []string
-	if err := conn.BusObject().Call("org.freedesktop.DBus.ListNames", 0).Store(&names); err != nil {
+	names, err := dbusx.Names(t.Context(), conn)
+	if err != nil {
 		t.Fatal(err)
 	}
 	names = slices.DeleteFunc(names, func(n string) bool { return !strings.HasPrefix(n, "dev.stubbe.lys.") })
@@ -332,7 +332,7 @@ func TestThePolicyFileAllowsWhatIsServedAndNothingElse(t *testing.T) {
 	}
 	for iface, path := range objects {
 		var described string
-		if err := conn.Object(powerbus.Name, path).Call(dbusx.IntrospectableInterface+".Introspect", 0).Store(&described); err != nil {
+		if err := conn.Object(powerbus.Name, path).Call(dbusx.MethodIntrospect, 0).Store(&described); err != nil {
 			t.Fatalf("introspect %s: %v", path, err)
 		}
 		var node introspect.Node

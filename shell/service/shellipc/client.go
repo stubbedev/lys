@@ -57,10 +57,8 @@ func (c *Client) Start(ctx context.Context) error {
 	if _, err := dbusx.NameOwner(ctx, c.conn, Address.Name); !dbusx.Unowned(err) {
 		return err
 	}
-	if err := c.conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.StartServiceByName", 0, Address.Name, uint32(0)).Err; err != nil {
-		return fmt.Errorf("start the shell: %w", err)
-	}
-	return nil
+	_, err := dbusx.StartService(ctx, c.conn, Address.Name)
+	return err
 }
 
 // Restart stops the shell, if the session has one, and starts it again. A

@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/debug"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/internal/worker"
 )
@@ -75,7 +76,7 @@ type desktopPortals struct {
 func (a *Application) desktop() *desktopPortals {
 	a.portalsOnce.Do(func() {
 		a.portals = &desktopPortals{app: a, queue: worker.New(portalQueueDepth)}
-		a.portals.routes = []dbusx.Route{dbusx.On(sessionStateChanged, portalPath, a.portals.stateChanged)}
+		a.portals.routes = []dbusx.Route{dbusx.On(sessionStateChanged, portalrequest.Path, a.portals.stateChanged)}
 	})
 	return a.portals
 }

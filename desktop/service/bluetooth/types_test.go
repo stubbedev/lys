@@ -1,8 +1,10 @@
 package bluetooth
 
 import (
+	"errors"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/service/bluetooth/internal/bluez"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -106,11 +108,11 @@ func TestPreferredBearer(t *testing.T) {
 
 func TestDisconnectReason(t *testing.T) {
 	for s, want := range map[string]DisconnectReason{
-		"org.bluez.Reason.Timeout":        DisconnectTimeout,
-		"org.bluez.Reason.Local":          DisconnectLocal,
-		"org.bluez.Reason.Remote":         DisconnectRemote,
-		"org.bluez.Reason.Authentication": DisconnectAuthentication,
-		"org.bluez.Reason.Suspend":        DisconnectSuspend,
+		bluez.ReasonTimeout:        DisconnectTimeout,
+		bluez.ReasonLocal:          DisconnectLocal,
+		bluez.ReasonRemote:         DisconnectRemote,
+		bluez.ReasonAuthentication: DisconnectAuthentication,
+		bluez.ReasonSuspend:        DisconnectSuspend,
 	} {
 		if ParseDisconnectReason(s) != want {
 			t.Errorf("%q: want %v", s, want)
@@ -193,5 +195,30 @@ func TestDisplayName(t *testing.T) {
 	}
 	if (Device{}).DisplayName() != "" {
 		t.Error("nothing to show is empty")
+	}
+}
+
+func TestFailureOfReadsBlueZsErrors(t *testing.T) {
+	for name, want := range map[string]Failure{
+		bluez.ErrAuthenticationRejected:  FailureAuthenticationRejected,
+		bluez.ErrAuthenticationCanceled:  FailureAuthenticationCanceled,
+		bluez.ErrAuthenticationFailed:    FailureAuthentication,
+		bluez.ErrAuthenticationTimeout:   FailureAuthenticationTimeout,
+		bluez.ErrConnectionAttemptFailed: FailureUnreachable,
+		bluez.ErrInProgress:              FailureBusy,
+		bluez.ErrNotReady:                FailureNotReady,
+		bluez.ErrAlreadyExists:           FailureExists,
+		bluez.ErrDoesNotExist:            FailureGone,
+		bluez.ErrFailed:                  FailureOther,
+		bluez.ErrRejected:                FailureOther,
+	} {
+		if got := FailureOf(&OperationError{Operation: "pair", Err: dbus.Error{Name: name}}); got != want {
+			t.Errorf("FailureOf(%s) = %d, want %d", name, got, want)
+		}
+	}
+	for _, err := range []error{nil, errors.New(bluez.ErrNotReady)} {
+		if got := FailureOf(err); got != FailureOther {
+			t.Errorf("FailureOf(%v) = %d, want %d", err, got, FailureOther)
+		}
 	}
 }

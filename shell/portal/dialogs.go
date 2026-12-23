@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -61,14 +62,14 @@ func (a accessMethods) AccessDialog(handle dbus.ObjectPath, appID, parent, title
 	client := a.client()
 	c, ok := a.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
 	c.modal(options)
 	choices, err := optChoices(options)
 	if err != nil {
 		warnf("access: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	granted, picked, err := client.Access(c.onShell(), c.caller, portaldialogs.AccessRequest{
 		Title: title, Subtitle: subtitle, Body: body,
@@ -77,14 +78,14 @@ func (a accessMethods) AccessDialog(handle dbus.ObjectPath, appID, parent, title
 		Icon:       stringOr(options, "icon", ""),
 		Choices:    choices,
 	})
-	if code := c.response("access", granted, err); code != ResponseSuccess {
+	if code := c.response("access", granted, err); code != portalrequest.ResponseSuccess {
 		return code, Vardict{}, nil
 	}
 	results := Vardict{}
 	if len(choices) > 0 {
 		results["choices"] = dbus.MakeVariant(picked)
 	}
-	return ResponseSuccess, results, nil
+	return portalrequest.ResponseSuccess, results, nil
 }
 
 // accountMethods is org.freedesktop.impl.portal.Account.
@@ -97,23 +98,23 @@ func (a accountMethods) GetUserInformation(handle dbus.ObjectPath, appID, parent
 	acct, err := a.account()
 	if err != nil {
 		warnf("account: %v", err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	client := a.client()
 	c, ok := a.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
 	shared, info, err := client.Account(c.onShell(), c.caller, stringOr(options, "reason", ""), portaldialogs.AccountInfo{Name: acct.RealName, Image: acct.Avatar})
-	if code := c.response("account", shared, err); code != ResponseSuccess {
+	if code := c.response("account", shared, err); code != portalrequest.ResponseSuccess {
 		return code, Vardict{}, nil
 	}
 	results := Vardict{"id": dbus.MakeVariant(acct.Name), "name": dbus.MakeVariant(info.Name)}
 	if info.Image != "" {
 		results["image"] = dbus.MakeVariant(fileuri.FromPath(info.Image))
 	}
-	return ResponseSuccess, results, nil
+	return portalrequest.ResponseSuccess, results, nil
 }
 
 // appChooserMethods is org.freedesktop.impl.portal.AppChooser.
@@ -129,7 +130,7 @@ func (a appChooserMethods) ChooseApplication(handle dbus.ObjectPath, appID, pare
 	client := a.client()
 	c, ok := a.beginOutlivingCaller(handle, appID, parent, client.Dismiss)
 	if !ok {
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
 	c.modal(options)
@@ -139,14 +140,14 @@ func (a appChooserMethods) ChooseApplication(handle dbus.ObjectPath, appID, pare
 		ContentType: stringOr(options, "content_type", ""),
 		Target:      stringOr(options, "filename", stringOr(options, "uri", "")),
 	})
-	if code := c.response("appchooser", choice != "", err); code != ResponseSuccess {
+	if code := c.response("appchooser", choice != "", err); code != portalrequest.ResponseSuccess {
 		return code, Vardict{}, nil
 	}
 	results := Vardict{"choice": dbus.MakeVariant(choice)}
 	if token := stringOr(options, "activation_token", ""); token != "" {
 		results["activation_token"] = dbus.MakeVariant(token)
 	}
-	return ResponseSuccess, results, nil
+	return portalrequest.ResponseSuccess, results, nil
 }
 
 // UpdateChoices replaces the choices of the chooser open for handle;
@@ -159,7 +160,7 @@ func (a appChooserMethods) UpdateChoices(handle dbus.ObjectPath, choices []strin
 		return dbus.MakeFailedError(fmt.Errorf("appchooser: update choices for %s: %w", handle, err))
 	}
 	if !found {
-		return dbus.NewError(errNotFound, []any{"no app chooser open for " + string(handle)})
+		return dbus.NewError(portalrequest.NameNotFound, []any{"no app chooser open for " + string(handle)})
 	}
 	return nil
 }
@@ -184,7 +185,7 @@ func (l launcherMethods) PrepareInstall(handle dbus.ObjectPath, appID, parent, n
 	data, err := bytesIcon(icon)
 	if err != nil {
 		warnf("dynamiclauncher: %s's launcher %q: %v", appID, name, err)
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	req := portaldialogs.LauncherRequest{Name: name, Icon: data, EditableName: true}
 	if editable, ok := optBool(options, "editable_name"); ok {
@@ -196,18 +197,18 @@ func (l launcherMethods) PrepareInstall(handle dbus.ObjectPath, appID, parent, n
 	client := l.client()
 	c, ok := l.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
 	c.modal(options)
 	yes, chosen, err := client.ConfirmInstall(c.onShell(), c.caller, req)
-	if code := c.response("dynamiclauncher", yes, err); code != ResponseSuccess {
+	if code := c.response("dynamiclauncher", yes, err); code != portalrequest.ResponseSuccess {
 		return code, Vardict{}, nil
 	}
 	if !req.EditableName {
 		chosen = name
 	}
-	return ResponseSuccess, Vardict{"name": dbus.MakeVariant(chosen), "icon": icon}, nil
+	return portalrequest.ResponseSuccess, Vardict{"name": dbus.MakeVariant(chosen), "icon": icon}, nil
 }
 
 // bytesIcon is the image of a ('bytes', <ay>) icon, the only kind the
@@ -232,7 +233,7 @@ func bytesIcon(icon dbus.Variant) ([]byte, error) {
 // names.
 func (l launcherMethods) RequestInstallToken(appID string, _ Vardict) (uint32, *dbus.Error) {
 	if appID != "" && slices.Contains(l.cfg.Config().Portal.DynamicLauncher.InstallTokenApps, appID) {
-		return ResponseSuccess, nil
+		return portalrequest.ResponseSuccess, nil
 	}
-	return ResponseOther, nil
+	return portalrequest.ResponseOther, nil
 }

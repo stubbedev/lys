@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/statusnotifier"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
@@ -17,14 +18,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/traysni"
 	"github.com/stubbedev/lys/wm/third_party/xgb"
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
-)
-
-const (
-	sniWatcherName  = "org.kde.StatusNotifierWatcher"
-	sniWatcherPath  = dbus.ObjectPath("/StatusNotifierWatcher")
-	sniWatcherIface = "org.kde.StatusNotifierWatcher"
-	sniItemIface    = "org.kde.StatusNotifierItem"
-	sniItemPath     = dbus.ObjectPath("/StatusNotifierItem")
 )
 
 type sniWatcher struct {
@@ -39,7 +32,7 @@ func (w sniWatcher) RegisterStatusNotifierItem(service string) *dbus.Error {
 func serveSNIWatcher(t *testing.T, bus *dbustest.Bus) <-chan string {
 	t.Helper()
 	w := sniWatcher{registered: make(chan string, 4)}
-	release, err := dbusx.Serve(bus.Conn(t), dbusx.Service{Name: sniWatcherName, Path: sniWatcherPath, Interface: sniWatcherIface, Methods: w})
+	release, err := dbusx.Serve(bus.Conn(t), dbusx.Service{Name: statusnotifier.WatcherName, Path: statusnotifier.WatcherPath, Interface: statusnotifier.WatcherInterface, Methods: w})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,11 +208,11 @@ func TestAnXEmbedIconShowsAsAStatusNotifierItemAndTakesItsClicks(t *testing.T) {
 	container := r.docked(icon)
 	name := waittest.For(t, r.registered, "the icon's item to register")
 	conn := r.bus.Conn(t)
-	item := conn.Object(name, sniItemPath)
+	item := conn.Object(name, statusnotifier.ItemPath)
 	var centre []byte
 	waittest.UntilShowing(t, func() bool {
 		var pixmaps []sniPixmap
-		if err := item.Call(dbusx.PropertiesInterface+".Get", 0, sniItemIface, "IconPixmap").Store(&pixmaps); err != nil || len(pixmaps) != 1 {
+		if err := item.Call(dbusx.MethodGet, 0, statusnotifier.ItemInterface, "IconPixmap").Store(&pixmaps); err != nil || len(pixmaps) != 1 {
 			return false
 		}
 		p := pixmaps[0]
@@ -231,10 +224,10 @@ func TestAnXEmbedIconShowsAsAStatusNotifierItemAndTakesItsClicks(t *testing.T) {
 		return slices.Equal(centre, []byte{0x80, 0, 0xff, 0})
 	}, "the icon's half-transparent green in its item", func() string { return fmt.Sprintf("% x", centre) })
 	var title, id string
-	if err := item.Call(dbusx.PropertiesInterface+".Get", 0, sniItemIface, "Title").Store(&title); err != nil || title != "Figma" {
+	if err := item.Call(dbusx.MethodGet, 0, statusnotifier.ItemInterface, "Title").Store(&title); err != nil || title != "Figma" {
 		t.Errorf("Title %q, %v", title, err)
 	}
-	if err := item.Call(dbusx.PropertiesInterface+".Get", 0, sniItemIface, "Id").Store(&id); err != nil || id != "figma.exe" {
+	if err := item.Call(dbusx.MethodGet, 0, statusnotifier.ItemInterface, "Id").Store(&id); err != nil || id != "figma.exe" {
 		t.Errorf("Id %q, %v", id, err)
 	}
 	focus, cursor := r.pointer()
@@ -249,7 +242,7 @@ func TestAnXEmbedIconShowsAsAStatusNotifierItemAndTakesItsClicks(t *testing.T) {
 		{"Scroll", []any{int32(-120), "vertical"}, 5},
 		{"Scroll", []any{int32(120), "horizontal"}, 6},
 	} {
-		if err := item.Call(sniItemIface+"."+call.method, 0, call.args...).Err; err != nil {
+		if err := item.Call(statusnotifier.ItemInterface+"."+call.method, 0, call.args...).Err; err != nil {
 			t.Fatalf("%s: %v", call.method, err)
 		}
 		enter := c.await("the pointer entering the icon for "+call.method, func(ev xgb.Event) bool {
@@ -287,8 +280,8 @@ func TestAnXEmbedIconShowsAsAStatusNotifierItemAndTakesItsClicks(t *testing.T) {
 	}
 	c.destroy(icon)
 	waittest.Until(t, func() bool {
-		var owner string
-		return conn.BusObject().Call("org.freedesktop.DBus.GetNameOwner", 0, name).Store(&owner) != nil
+		_, err := dbusx.NameOwner(t.Context(), conn, name)
+		return err != nil
 	}, "the destroyed icon's item to leave the bus")
 	r.noReports()
 }

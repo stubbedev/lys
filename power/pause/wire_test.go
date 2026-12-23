@@ -172,7 +172,7 @@ func TestTheStateIsReadAndEveryNewOneAnnounced(t *testing.T) {
 func TestAClientReadingAsSoonAsTheNameAppearsReadsTheInitialState(t *testing.T) {
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)
-	if err := conn.AddMatchSignal(dbus.WithMatchSender("org.freedesktop.DBus"), dbus.WithMatchMember("NameOwnerChanged"), dbus.WithMatchArg(0, powerbus.Name)); err != nil {
+	if err := conn.AddMatchSignal(dbus.WithMatchSender(dbusx.BusName), dbus.WithMatchMember("NameOwnerChanged"), dbus.WithMatchArg(0, powerbus.Name)); err != nil {
 		t.Fatal(err)
 	}
 	signals := make(chan *dbus.Signal, 4)

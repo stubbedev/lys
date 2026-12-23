@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/statusnotifier"
 )
 
 func TestCloseHandsTheWatcherAndASharedConnectionBack(t *testing.T) {
@@ -20,18 +21,18 @@ func TestCloseHandsTheWatcherAndASharedConnectionBack(t *testing.T) {
 	if rules := dbustest.MatchRules(t, conn); len(rules) != 0 {
 		t.Fatalf("Close left the match rules %q", rules)
 	}
-	if err := conn.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
+	if err := dbustest.RoundTrip(conn); err != nil {
 		t.Fatalf("Close closed the shared connection: %v", err)
 	}
-	var hasOwner bool
-	if err := conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, WatcherName).Store(&hasOwner); err != nil {
+	hasOwner, err := dbusx.HasOwner(t.Context(), conn, statusnotifier.WatcherName)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if hasOwner {
 		t.Error("the watcher name outlived Close")
 	}
 	other := bus.Conn(t)
-	if err := other.Object(conn.Names()[0], WatcherPath).Call(dbusx.PropertiesInterface+".GetAll", 0, WatcherIface).Err; err == nil {
+	if err := other.Object(conn.Names()[0], statusnotifier.WatcherPath).Call(dbusx.MethodGetAll, 0, statusnotifier.WatcherInterface).Err; err == nil {
 		t.Error("the watcher object is still exported after Close")
 	}
 	again, err := NewHostOn(conn, NewStore())

@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/eis"
 	"github.com/stubbedev/lys/lib/eis/eistest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -155,11 +156,11 @@ func (r *rig) notifyErr(method string, args ...any) error {
 // before an allowed Start, and the devices granted are the ones asked.
 func TestRemoteDesktopAsksFirst(t *testing.T) {
 	r, sink := remoteRig(t, nil)
-	if code, _ := r.remoteStart(t, Vardict{}); code != ResponseCancelled {
+	if code, _ := r.remoteStart(t, Vardict{}); code != portalrequest.ResponseCancelled {
 		t.Errorf("no shell = %d", code)
 	}
 	d := serveDialogs(t, r, false)
-	if code, _ := r.remoteStart(t, Vardict{}); code != ResponseCancelled {
+	if code, _ := r.remoteStart(t, Vardict{}); code != portalrequest.ResponseCancelled {
 		t.Errorf("denied = %d", code)
 	}
 	if got := d.asked.Load(); len(got) == 0 || !strings.Contains(got[0].(portaldialogs.AccessRequest).Body, "It asks to control your keyboard and your pointer.") {
@@ -173,7 +174,7 @@ func TestRemoteDesktopAsksFirst(t *testing.T) {
 	}
 	d.yes.Store(true)
 	code, res := r.remoteStart(t, Vardict{"types": dbus.MakeVariant(devicePointer)})
-	if code != ResponseSuccess || res["devices"].Value() != devicePointer || res["clipboard_enabled"].Value() != false {
+	if code != portalrequest.ResponseSuccess || res["devices"].Value() != devicePointer || res["clipboard_enabled"].Value() != false {
 		t.Errorf("Start = %d %v", code, res)
 	}
 	if body := d.asked.Load()[0].(portaldialogs.AccessRequest).Body; !strings.Contains(body, "your pointer") || strings.Contains(body, "keyboard") {
@@ -182,7 +183,7 @@ func TestRemoteDesktopAsksFirst(t *testing.T) {
 	if _, has := res["streams"]; has {
 		t.Errorf("streams without screen sharing: %v", res)
 	}
-	if code, _ := r.interactive(t, RemoteDesktopIface+".SelectDevices", handle, sessA, "org.app", Vardict{"types": dbus.MakeVariant(uint32(4))}); code != ResponseOther {
+	if code, _ := r.interactive(t, RemoteDesktopIface+".SelectDevices", handle, sessA, "org.app", Vardict{"types": dbus.MakeVariant(uint32(4))}); code != portalrequest.ResponseOther {
 		t.Errorf("touch, not offered = %d", code)
 	}
 }
@@ -195,7 +196,7 @@ func (r *rig) startSharing(t *testing.T, reply string, devices Vardict) map[stri
 	r.interactive(t, RemoteDesktopIface+".CreateSession", handle, sessA, "org.app", Vardict{})
 	r.interactive(t, ScreenCastIface+".SelectSources", handle, sessA, "org.app", Vardict{"types": dbus.MakeVariant(sourceMonitor | sourceWindow)})
 	code, res := r.remoteStart(t, devices)
-	if code != ResponseSuccess {
+	if code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	return res
@@ -287,7 +288,7 @@ func TestRemoteDesktopSharesScreensAndClipboard(t *testing.T) {
 func TestRemoteDesktopEnforcesTheGrantedDevices(t *testing.T) {
 	r, sink := remoteRig(t, nil)
 	serveDialogs(t, r, true)
-	if code, _ := r.remoteStart(t, Vardict{"types": dbus.MakeVariant(devicePointer)}); code != ResponseSuccess {
+	if code, _ := r.remoteStart(t, Vardict{"types": dbus.MakeVariant(devicePointer)}); code != portalrequest.ResponseSuccess {
 		t.Fatal("Start failed")
 	}
 	for _, call := range [][]any{
@@ -330,7 +331,7 @@ func TestRemoteDesktopRestoreToken(t *testing.T) {
 	r2.interactive(t, RemoteDesktopIface+".CreateSession", handle, sessA, "org.app", Vardict{})
 	r2.interactive(t, ScreenCastIface+".SelectSources", handle, sessA, "org.app", Vardict{})
 	code, res2 := r2.remoteStart(t, Vardict{"restore_data": token, "persist_mode": dbus.MakeVariant(uint32(2))})
-	if code != ResponseSuccess || len(d2.asked.Load()) != 0 || len(p2.asked.Load()) != 0 {
+	if code != portalrequest.ResponseSuccess || len(d2.asked.Load()) != 0 || len(p2.asked.Load()) != 0 {
 		t.Fatalf("replay = %d, asked consent %v, picker %v", code, d2.asked.Load(), p2.asked.Load())
 	}
 	if streams := castStreams(t, res2); len(streams) != 1 || pair(streams[0].Props["position"]) != [2]int32{1280, 0} {
@@ -346,13 +347,13 @@ func TestRemoteDesktopRestoreToken(t *testing.T) {
 
 	r3, _ := remoteRig(t, nil)
 	d3 := serveDialogs(t, r3, false)
-	if code, _ := r3.remoteStart(t, Vardict{"restore_data": token, "types": dbus.MakeVariant(deviceKeyboard)}); code != ResponseCancelled || len(d3.asked.Load()) != 1 {
+	if code, _ := r3.remoteStart(t, Vardict{"restore_data": token, "types": dbus.MakeVariant(deviceKeyboard)}); code != portalrequest.ResponseCancelled || len(d3.asked.Load()) != 1 {
 		t.Errorf("a token of other devices = %d, asked %d times", code, len(d3.asked.Load()))
 	}
 	r4, _ := remoteRig(t, nil)
 	d4 := serveDialogs(t, r4, false)
 	castToken := dbus.MakeVariant(encodeRestore(grantOf(sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: "DP-1"})))
-	if code, _ := r4.remoteStart(t, Vardict{"restore_data": castToken}); code != ResponseCancelled || len(d4.asked.Load()) != 1 {
+	if code, _ := r4.remoteStart(t, Vardict{"restore_data": castToken}); code != portalrequest.ResponseCancelled || len(d4.asked.Load()) != 1 {
 		t.Errorf("a ScreenCast token replayed a RemoteDesktop grant: %d, asked %d times", code, len(d4.asked.Load()))
 	}
 	if len(d.asked.Load()) != 1 {
@@ -363,7 +364,7 @@ func TestRemoteDesktopRestoreToken(t *testing.T) {
 func TestRemoteDesktopWithoutVirtualInput(t *testing.T) {
 	r, _ := remoteRig(t, errors.New("no zwlr_virtual_pointer_manager_v1"))
 	serveDialogs(t, r, true)
-	if code, _ := r.remoteStart(t, Vardict{}); code != ResponseOther {
+	if code, _ := r.remoteStart(t, Vardict{}); code != portalrequest.ResponseOther {
 		t.Errorf("Start = %d, want other", code)
 	}
 	if got := keysymTable([]byte("not a keymap"), noEnv); len(got) != 0 {
@@ -417,7 +418,7 @@ func TestKeysymsReachLevelThree(t *testing.T) {
 func TestRemoteDesktopFinishEndsTheScroll(t *testing.T) {
 	r, sink := remoteRig(t, nil)
 	serveDialogs(t, r, true)
-	if code, _ := r.remoteStart(t, Vardict{"types": dbus.MakeVariant(devicePointer)}); code != ResponseSuccess {
+	if code, _ := r.remoteStart(t, Vardict{"types": dbus.MakeVariant(devicePointer)}); code != portalrequest.ResponseSuccess {
 		t.Fatal("Start failed")
 	}
 	axis := func(options Vardict, dx, dy float64) {

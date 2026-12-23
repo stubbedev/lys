@@ -1,15 +1,27 @@
+// Package portal asks the user for a file through xdg-desktop-portal.
 package portal
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"fmt"
 
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
 // FileChooserIface is org.freedesktop.portal.FileChooser.
 const FileChooserIface = "org.freedesktop.portal.FileChooser"
+
+// token returns a fresh handle_token: the spec allows [A-Za-z0-9_].
+func token() string {
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	return "lys_shell_" + hex.EncodeToString(b[:])
+}
 
 // FileFilter is one named filter of glob patterns.
 type FileFilter struct {
@@ -30,7 +42,7 @@ type filterRule struct {
 
 // OpenFile asks the user for one file (GTK's FileDialog.open through
 // the portal) and returns its local path. A dismissed chooser is
-// ErrCancelled.
+// portalrequest.ErrCancelled, and ctx ending takes the chooser down.
 func OpenFile(ctx context.Context, conn *dbus.Conn, title string, filters ...FileFilter) (string, error) {
 	opts := map[string]dbus.Variant{"modal": dbus.MakeVariant(true)}
 	if len(filters) > 0 {
@@ -44,11 +56,15 @@ func OpenFile(ctx context.Context, conn *dbus.Conn, title string, filters ...Fil
 		}
 		opts["filters"] = dbus.MakeVariant(entries)
 	}
-	results, err := call(ctx, conn, FileChooserIface+".OpenFile", opts, "", title)
+	const method = FileChooserIface + ".OpenFile"
+	resp, _, err := portalrequest.Call(ctx, conn, method, token(), opts, "", title)
 	if err != nil {
 		return "", err
 	}
-	uris, _ := results["uris"].Value().([]string)
+	if err := resp.Err(); err != nil {
+		return "", fmt.Errorf("portal %s: %w", method, err)
+	}
+	uris, _ := resp.Results["uris"].Value().([]string)
 	if len(uris) == 0 {
 		return "", errors.New("portal: OpenFile returned no file")
 	}

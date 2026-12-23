@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/statusnotifier"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/third_party/godbus/prop"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -90,7 +91,7 @@ func startItem(t *testing.T, bus *dbustest.Bus, id string) *fakeItem {
 	t.Helper()
 	conn := bus.Conn(t)
 	it := &fakeItem{conn: conn, menu: &fakeMenu{}}
-	props, err := prop.Export(conn, "/StatusNotifierItem", prop.Map{ItemIface: {
+	props, err := prop.Export(conn, statusnotifier.ItemPath, prop.Map{statusnotifier.ItemInterface: {
 		"Id":         {Value: id, Emit: prop.EmitConst},
 		"Title":      {Value: id + " title", Emit: prop.EmitTrue},
 		"Status":     {Value: "Active", Emit: prop.EmitTrue},
@@ -114,7 +115,7 @@ func startItem(t *testing.T, bus *dbustest.Bus, id string) *fakeItem {
 
 func (it *fakeItem) register(t *testing.T) {
 	t.Helper()
-	if err := it.conn.Object(WatcherName, WatcherPath).Call(WatcherIface+".RegisterStatusNotifierItem", 0, "/StatusNotifierItem").Err; err != nil {
+	if err := it.conn.Object(statusnotifier.WatcherName, statusnotifier.WatcherPath).Call(statusnotifier.WatcherInterface+".RegisterStatusNotifierItem", 0, statusnotifier.ItemPath).Err; err != nil {
 		t.Fatalf("register: %v", err)
 	}
 }
@@ -149,7 +150,7 @@ func TestHostAsWatcherTracksItemsAndMenus(t *testing.T) {
 	item.register(t)
 	items := waitItems(t, store, func(i []Item) bool { return len(i) == 1 })
 	got := items[0]
-	if got.ID != "app" || got.Bus != item.conn.Names()[0] || got.Path != "/StatusNotifierItem" || got.MenuPath != "/MenuBar" {
+	if got.ID != "app" || got.Bus != item.conn.Names()[0] || got.Path != statusnotifier.ItemPath || got.MenuPath != "/MenuBar" {
 		t.Fatalf("tracked = %+v", got)
 	}
 	if len(got.IconPixmap) != 1 || got.IconPixmap[0].Width != 1 {
@@ -157,13 +158,13 @@ func TestHostAsWatcherTracksItemsAndMenus(t *testing.T) {
 	}
 	// The watcher answers the property clients read.
 	var regs []string
-	if err := item.conn.Object(WatcherName, WatcherPath).Call(dbusx.PropertiesInterface+".Get", 0, WatcherIface, "RegisteredStatusNotifierItems").Store(&regs); err != nil || len(regs) != 1 {
+	if err := item.conn.Object(statusnotifier.WatcherName, statusnotifier.WatcherPath).Call(dbusx.MethodGet, 0, statusnotifier.WatcherInterface, "RegisteredStatusNotifierItems").Store(&regs); err != nil || len(regs) != 1 {
 		t.Errorf("RegisteredStatusNotifierItems = %v, %v", regs, err)
 	}
 
 	// NewIcon re-reads the snapshot.
-	item.props.SetMust(ItemIface, "IconName", "second-icon")
-	if err := item.conn.Emit("/StatusNotifierItem", ItemIface+".NewIcon"); err != nil {
+	item.props.SetMust(statusnotifier.ItemInterface, "IconName", "second-icon")
+	if err := item.conn.Emit(statusnotifier.ItemPath, statusnotifier.ItemInterface+".NewIcon"); err != nil {
 		t.Fatal(err)
 	}
 	waitItems(t, store, func(i []Item) bool { return len(i) == 1 && i[0].IconName == "second-icon" })
@@ -240,7 +241,7 @@ func TestMenuCallsWithoutAMenuFail(t *testing.T) {
 	}
 	defer host.Close()
 	actions := host.Actions()
-	bare := Item{Bus: ":1.1", Path: "/StatusNotifierItem"}
+	bare := Item{Bus: ":1.1", Path: statusnotifier.ItemPath}
 	if err := actions.MenuOpening(context.Background(), bare); err == nil {
 		t.Error("MenuOpening on an item without a menu succeeded")
 	}
@@ -318,7 +319,7 @@ func (c *readCounter) GetAll(string) (map[string]dbus.Variant, *dbus.Error) {
 func TestHostScansForOrphanedItemsOnce(t *testing.T) {
 	bus := dbustest.Start(t)
 	reads := &readCounter{}
-	if err := bus.Conn(t).Export(reads, "/StatusNotifierItem", dbusx.PropertiesInterface); err != nil {
+	if err := bus.Conn(t).Export(reads, statusnotifier.ItemPath, dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
 	}
 	host, err := NewHostOn(bus.Conn(t), NewStore())
@@ -392,7 +393,7 @@ func TestWatcherRegistersTheDefaultPathOnce(t *testing.T) {
 	b.register(t)                            // then the path form
 	waitItems(t, store, func(i []Item) bool { return len(i) == 2 })
 	var regs []string
-	if err := a.conn.Object(WatcherName, WatcherPath).Call(dbusx.PropertiesInterface+".Get", 0, WatcherIface, "RegisteredStatusNotifierItems").Store(&regs); err != nil || len(regs) != 2 {
+	if err := a.conn.Object(statusnotifier.WatcherName, statusnotifier.WatcherPath).Call(dbusx.MethodGet, 0, statusnotifier.WatcherInterface, "RegisteredStatusNotifierItems").Store(&regs); err != nil || len(regs) != 2 {
 		t.Errorf("registered = %v, %v; want one entry per item", regs, err)
 	}
 	// A different path on the same name is a second item.
@@ -470,11 +471,11 @@ func TestHostKeepsOnlyTheWantedPixmaps(t *testing.T) {
 	defer host.Close()
 	conn := bus.Conn(t)
 	all := wirePixmaps(0xaa, 16, 22, 24, 32, 48, 64)
-	pm := prop.Map{ItemIface: {"Id": {Value: "app", Emit: prop.EmitConst}}}
+	pm := prop.Map{statusnotifier.ItemInterface: {"Id": {Value: "app", Emit: prop.EmitConst}}}
 	for _, name := range pixmapProps {
-		pm[ItemIface][name] = &prop.Prop{Value: all, Emit: prop.EmitFalse}
+		pm[statusnotifier.ItemInterface][name] = &prop.Prop{Value: all, Emit: prop.EmitFalse}
 	}
-	props, err := prop.Export(conn, "/StatusNotifierItem", pm)
+	props, err := prop.Export(conn, statusnotifier.ItemPath, pm)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -495,10 +496,10 @@ func TestHostKeepsOnlyTheWantedPixmaps(t *testing.T) {
 	waitPixmaps(0xaa, 22)
 
 	for _, name := range pixmapProps {
-		props.SetMust(ItemIface, name, wirePixmaps(0xbb, 16, 20, 64))
+		props.SetMust(statusnotifier.ItemInterface, name, wirePixmaps(0xbb, 16, 20, 64))
 	}
 	for _, member := range []string{"NewIcon", "NewAttentionIcon", "NewOverlayIcon"} {
-		if err := conn.Emit("/StatusNotifierItem", ItemIface+"."+member); err != nil {
+		if err := conn.Emit(statusnotifier.ItemPath, statusnotifier.ItemInterface+"."+member); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -549,16 +550,16 @@ func (quietWatcher) RegisterStatusNotifierHost(string) *dbus.Error { return nil 
 func startQuietWatcher(t *testing.T, bus *dbustest.Bus) *dbus.Conn {
 	t.Helper()
 	conn := bus.Conn(t)
-	if err := conn.Export(quietWatcher{}, WatcherPath, WatcherIface); err != nil {
+	if err := conn.Export(quietWatcher{}, statusnotifier.WatcherPath, statusnotifier.WatcherInterface); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := prop.Export(conn, WatcherPath, prop.Map{WatcherIface: {
+	if _, err := prop.Export(conn, statusnotifier.WatcherPath, prop.Map{statusnotifier.WatcherInterface: {
 		"RegisteredStatusNotifierItems": {Value: []string{}, Emit: prop.EmitFalse},
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	if reply, err := conn.RequestName(WatcherName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
-		t.Fatalf("own %s: %v %v", WatcherName, reply, err)
+	if reply, err := conn.RequestName(statusnotifier.WatcherName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+		t.Fatalf("own %s: %v %v", statusnotifier.WatcherName, reply, err)
 	}
 	return conn
 }
@@ -580,7 +581,7 @@ func TestHostForgetsTheItemsOfAConnectionThatLeft(t *testing.T) {
 	}
 	leaving, staying := startItem(t, bus, "leaving"), startItem(t, bus, "staying")
 	for _, item := range []*fakeItem{leaving, staying} {
-		if err := watcher.Emit(WatcherPath, WatcherIface+".StatusNotifierItemRegistered", item.conn.Names()[0]+"/StatusNotifierItem"); err != nil {
+		if err := watcher.Emit(statusnotifier.WatcherPath, statusnotifier.WatcherInterface+".StatusNotifierItemRegistered", item.conn.Names()[0]+statusnotifier.ItemPath); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -610,9 +611,11 @@ func TestHostClosesTheDescriptorsOfTheSignalsItReads(t *testing.T) {
 	waitItems(t, store, func(i []Item) bool { return len(i) == 1 })
 	pipe := dbustest.NewPipe(t)
 	for _, emit := range []func() error{
-		func() error { return item.conn.Emit("/StatusNotifierItem", ItemIface+".NewIcon", pipe.Write) },
 		func() error {
-			return item.conn.Emit("/StatusNotifierItem", dbusx.PropertiesInterface+".PropertiesChanged", ItemIface, map[string]dbus.Variant{"Handed": dbus.MakeVariant(pipe.Write)}, []string{})
+			return item.conn.Emit(statusnotifier.ItemPath, statusnotifier.ItemInterface+".NewIcon", pipe.Write)
+		},
+		func() error {
+			return item.conn.Emit(statusnotifier.ItemPath, dbusx.PropertiesChanged.Name(), statusnotifier.ItemInterface, map[string]dbus.Variant{"Handed": dbus.MakeVariant(pipe.Write)}, []string{})
 		},
 		func() error {
 			return item.conn.Emit("/MenuBar", MenuIface+".LayoutUpdated", uint32(9), int32(0), pipe.Write)
@@ -643,15 +646,15 @@ func TestHostFollowsTheSignalsOfTheItemsItTracksAlone(t *testing.T) {
 	item.register(t)
 	waitItems(t, store, func(i []Item) bool { return len(i) == 1 })
 
-	item.props.SetMust(ItemIface, "IconName", "second-icon")
-	if err := bus.Conn(t).Emit("/StatusNotifierItem", ItemIface+".NewIcon"); err != nil {
+	item.props.SetMust(statusnotifier.ItemInterface, "IconName", "second-icon")
+	if err := bus.Conn(t).Emit(statusnotifier.ItemPath, statusnotifier.ItemInterface+".NewIcon"); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(quietWindow)
 	if items := store.Items(); len(items) != 1 || items[0].IconName != "first-icon" {
 		t.Fatalf("items = %+v after another connection's NewIcon, want the first icon", items)
 	}
-	if err := item.conn.Emit("/StatusNotifierItem", ItemIface+".NewIcon"); err != nil {
+	if err := item.conn.Emit(statusnotifier.ItemPath, statusnotifier.ItemInterface+".NewIcon"); err != nil {
 		t.Fatal(err)
 	}
 	waitItems(t, store, func(i []Item) bool { return len(i) == 1 && i[0].IconName == "second-icon" })
@@ -691,12 +694,12 @@ func startExternalWatcher(t *testing.T, bus *dbustest.Bus, items ...string) *fak
 
 func serveWatcher(t *testing.T, w *fakeWatcher) *fakeWatcher {
 	t.Helper()
-	for _, iface := range []string{WatcherIface, dbusx.PropertiesInterface} {
-		if err := w.conn.Export(w, WatcherPath, iface); err != nil {
+	for _, iface := range []string{statusnotifier.WatcherInterface, dbusx.PropertiesInterface} {
+		if err := w.conn.Export(w, statusnotifier.WatcherPath, iface); err != nil {
 			t.Fatal(err)
 		}
 	}
-	ownName(t, w.conn, WatcherName, dbus.NameFlagDoNotQueue, dbus.RequestNameReplyPrimaryOwner)
+	ownName(t, w.conn, statusnotifier.WatcherName, dbus.NameFlagDoNotQueue, dbus.RequestNameReplyPrimaryOwner)
 	return w
 }
 
@@ -718,11 +721,11 @@ func TestHostFollowsTheExternalWatcherFromOwnerToOwner(t *testing.T) {
 	waittest.For(t, first.hosts, "the host registering with the first watcher")
 	one := startItem(t, bus, "one")
 	pipe := dbustest.NewPipe(t)
-	if err := first.conn.Emit(WatcherPath, WatcherIface+".StatusNotifierHostRegistered", pipe.Write); err != nil {
+	if err := first.conn.Emit(statusnotifier.WatcherPath, statusnotifier.WatcherInterface+".StatusNotifierHostRegistered", pipe.Write); err != nil {
 		t.Fatal(err)
 	}
 	pipe.RequireEveryCopyClosed(t)
-	if err := first.conn.Emit(WatcherPath, WatcherIface+".StatusNotifierItemRegistered", one.conn.Names()[0]+"/StatusNotifierItem"); err != nil {
+	if err := first.conn.Emit(statusnotifier.WatcherPath, statusnotifier.WatcherInterface+".StatusNotifierItemRegistered", one.conn.Names()[0]+statusnotifier.ItemPath); err != nil {
 		t.Fatal(err)
 	}
 	waitItems(t, store, func(i []Item) bool { return len(i) == 1 && i[0].ID == "one" })
@@ -731,7 +734,7 @@ func TestHostFollowsTheExternalWatcherFromOwnerToOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	two := startItem(t, bus, "two")
-	next := startExternalWatcher(t, bus, two.conn.Names()[0]+"/StatusNotifierItem")
+	next := startExternalWatcher(t, bus, two.conn.Names()[0]+statusnotifier.ItemPath)
 	if got := waittest.For(t, next.hosts, "the host registering with the next watcher"); got != host.conn.Names()[0] {
 		t.Errorf("the next watcher was told of host %q, want %q", got, host.conn.Names()[0])
 	}
@@ -764,7 +767,7 @@ func TestActionsScrollSendsTheDeltaAndOrientation(t *testing.T) {
 	defer host.Close()
 	item := startItem(t, bus, "wheel")
 	rec := &scrollRecorder{}
-	if err := item.conn.Export(rec, "/StatusNotifierItem", ItemIface); err != nil {
+	if err := item.conn.Export(rec, statusnotifier.ItemPath, statusnotifier.ItemInterface); err != nil {
 		t.Fatal(err)
 	}
 	item.register(t)

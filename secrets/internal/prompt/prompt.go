@@ -207,9 +207,9 @@ const hostTimeout = time.Second
 func (d *Dialogs) present(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, hostTimeout)
 	defer cancel()
-	var has bool
-	if err := d.conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.NameHasOwner", 0, portaldialogs.Address.Name).Store(&has); err != nil {
-		return fmt.Errorf("%w: ask the bus for %s: %w", pinentry.ErrNoDialogHost, portaldialogs.Address.Name, err)
+	has, err := dbusx.HasOwner(ctx, d.conn, portaldialogs.Address.Name)
+	if err != nil {
+		return fmt.Errorf("%w: %w", pinentry.ErrNoDialogHost, err)
 	}
 	if !has {
 		return pinentry.ErrNoDialogHost

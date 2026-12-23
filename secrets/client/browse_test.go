@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/secrets/client"
@@ -129,7 +130,7 @@ func TestWatchItemsClosesTheDescriptorsOfAnImpostorsAnnouncement(t *testing.T) {
 	if err := impostor.Emit(client.LoginCollection, secretbus.ItemCreated.Name(), client.LoginCollection+"/9", pipe.Write); err != nil {
 		t.Fatal(err)
 	}
-	if err := impostor.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
+	if err := dbustest.RoundTrip(impostor); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.StoreLogin(ctx, "Mail", map[string]string{"service": "mail"}, []byte("pw")); err != nil {
@@ -325,7 +326,7 @@ func TestAnItemWhosePropertiesAreOfTheWrongTypeIsNotDescribed(t *testing.T) {
 	provider := bus.Conn(t)
 	secretstest.Start(t, provider, "login-pw")
 	const bad = dbus.ObjectPath("/org/freedesktop/secrets/collection/login/bad")
-	if err := provider.Export(wrongProps{}, bad, "org.freedesktop.DBus.Properties"); err != nil {
+	if err := provider.Export(wrongProps{}, bad, dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
 	}
 	c, err := client.Open(t.Context(), bus.Conn(t))

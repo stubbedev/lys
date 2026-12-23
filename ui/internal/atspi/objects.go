@@ -460,7 +460,7 @@ type propertiesIface struct {
 func (o *propertiesIface) Get(iface, prop string) (dbus.Variant, *dbus.Error) {
 	v, ok := o.b.property(o.id, iface, prop)
 	if !ok {
-		return dbus.Variant{}, dbus.NewError("org.freedesktop.DBus.Error.InvalidArgs",
+		return dbus.Variant{}, dbus.NewError(dbusx.NameInvalidArgs,
 			[]any{"unknown property " + iface + "." + prop})
 	}
 	return v, nil
@@ -479,7 +479,7 @@ func (o *propertiesIface) Set(iface, prop string, val dbus.Variant) *dbus.Error 
 			return nil
 		}
 	}
-	return dbus.NewError("org.freedesktop.DBus.Error.PropertyReadOnly",
+	return dbus.NewError(dbusx.NamePropertyReadOnly,
 		[]any{iface + "." + prop + " is read-only"})
 }
 

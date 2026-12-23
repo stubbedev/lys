@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/statusnotifier"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
@@ -24,8 +25,8 @@ func serveTrayWatcher(t *testing.T, bus *dbustest.Bus) <-chan string {
 	t.Helper()
 	w := trayWatcher{registered: make(chan string, 8)}
 	release, err := dbusx.Serve(bus.Conn(t), dbusx.Service{
-		Name: "org.kde.StatusNotifierWatcher", Path: "/StatusNotifierWatcher",
-		Interface: "org.kde.StatusNotifierWatcher", Methods: w,
+		Name: statusnotifier.WatcherName, Path: statusnotifier.WatcherPath,
+		Interface: statusnotifier.WatcherInterface, Methods: w,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -157,7 +158,7 @@ func TestAnUpgradeKeepsAnXEmbedTrayIconInItsContainer(t *testing.T) {
 	conn := bus.Conn(t)
 	activate := func() {
 		t.Helper()
-		if err := conn.Object(item, dbus.ObjectPath("/StatusNotifierItem")).Call("org.kde.StatusNotifierItem.Activate", 0, int32(0), int32(0)).Err; err != nil {
+		if err := conn.Object(item, statusnotifier.ItemPath).Call(statusnotifier.ItemInterface+".Activate", 0, int32(0), int32(0)).Err; err != nil {
 			t.Fatal(err)
 		}
 		x.awaitPress(icon)

@@ -3,6 +3,8 @@ package sni
 import (
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/statusnotifier"
 )
 
 func TestParseCategory(t *testing.T) {
@@ -44,10 +46,10 @@ func TestParseAddress(t *testing.T) {
 	for _, tc := range []struct {
 		reg, bus, path string
 	}{
-		{":1.100/StatusNotifierItem", ":1.100", "/StatusNotifierItem"},
-		{"org.kde.StatusNotifierItem-123-1/StatusNotifierItem", "org.kde.StatusNotifierItem-123-1", "/StatusNotifierItem"},
+		{":1.100/StatusNotifierItem", ":1.100", statusnotifier.ItemPath},
+		{"org.kde.StatusNotifierItem-123-1/StatusNotifierItem", "org.kde.StatusNotifierItem-123-1", statusnotifier.ItemPath},
 		{"com.canonical.indicator.application/MenuBar", "com.canonical.indicator.application", "/MenuBar"},
-		{"org.example.Bare", "org.example.Bare", "/StatusNotifierItem"},
+		{"org.example.Bare", "org.example.Bare", statusnotifier.ItemPath},
 	} {
 		bus, path := ParseAddress(tc.reg)
 		if bus != tc.bus || path != tc.path {
@@ -59,8 +61,8 @@ func TestParseAddress(t *testing.T) {
 func TestStoreOrderAndChanges(t *testing.T) {
 	s := NewStore()
 	feed, _ := s.Subscribe()
-	a := &Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "a"}
-	b := &Item{Bus: ":1.2", Path: "/StatusNotifierItem", ID: "b"}
+	a := &Item{Bus: ":1.1", Path: statusnotifier.ItemPath, ID: "a"}
+	b := &Item{Bus: ":1.2", Path: statusnotifier.ItemPath, ID: "b"}
 	s.Put(a)
 	<-feed
 	s.Put(b)
@@ -73,7 +75,7 @@ func TestStoreOrderAndChanges(t *testing.T) {
 	}
 
 	// Replacing keeps the slot.
-	a2 := &Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "a", Title: "replaced"}
+	a2 := &Item{Bus: ":1.1", Path: statusnotifier.ItemPath, ID: "a", Title: "replaced"}
 	s.Put(a2)
 	<-feed
 	items = s.Items()
@@ -82,11 +84,11 @@ func TestStoreOrderAndChanges(t *testing.T) {
 	}
 
 	// Removal drops the slot and ticks.
-	if !s.Remove(":1.1", "/StatusNotifierItem") {
+	if !s.Remove(":1.1", statusnotifier.ItemPath) {
 		t.Fatal("remove missed the item")
 	}
 	<-feed
-	if !s.Remove(":1.1", "/StatusNotifierItem") {
+	if !s.Remove(":1.1", statusnotifier.ItemPath) {
 		// A double remove is false but harmless.
 	} else {
 		t.Fatal("double remove reported success")
@@ -182,7 +184,7 @@ func TestStorePutTicksOnlyForAChange(t *testing.T) {
 	feed, stop := s.Subscribe()
 	defer stop()
 	item := func(b byte) *Item {
-		return &Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "a", IconPixmap: []Pixmap{{Width: 1, Height: 1, Data: []byte{b, 0, 0, 0}}}}
+		return &Item{Bus: ":1.1", Path: statusnotifier.ItemPath, ID: "a", IconPixmap: []Pixmap{{Width: 1, Height: 1, Data: []byte{b, 0, 0, 0}}}}
 	}
 	ticked := func() bool {
 		select {

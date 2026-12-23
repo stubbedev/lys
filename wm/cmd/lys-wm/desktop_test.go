@@ -12,17 +12,12 @@ import (
 	"github.com/stubbedev/lys/lib/appearance"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/lib/portalsettings"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/render"
-)
-
-const (
-	portalBus   = "org.freedesktop.portal.Desktop"
-	portalPath  = dbus.ObjectPath("/org/freedesktop/portal/desktop")
-	portalIface = "org.freedesktop.portal.Settings"
 )
 
 type rgb struct{ R, G, B float64 }
@@ -37,7 +32,7 @@ type fakePortal struct {
 func (p *fakePortal) ReadAll([]string) (map[string]map[string]dbus.Variant, *dbus.Error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	all := map[string]map[string]dbus.Variant{"org.freedesktop.appearance": {"accent-color": dbus.MakeVariant(p.accent)}}
+	all := map[string]map[string]dbus.Variant{portalsettings.StandardNamespace: {portalsettings.AccentColorKey: dbus.MakeVariant(p.accent)}}
 	if p.sleep != "" {
 		all[portalsettings.IdleNamespace] = map[string]dbus.Variant{portalsettings.SuspendActionKey: dbus.MakeVariant(p.sleep)}
 	}
@@ -49,7 +44,7 @@ func (p *fakePortal) setSleep(t *testing.T, sleep string) {
 	p.mu.Lock()
 	p.sleep = sleep
 	p.mu.Unlock()
-	if err := p.conn.Emit(portalPath, portalIface+".SettingChanged", portalsettings.IdleNamespace, portalsettings.SuspendActionKey, dbus.MakeVariant(sleep)); err != nil {
+	if err := p.conn.Emit(portalrequest.Path, portalsettings.Interface+".SettingChanged", portalsettings.IdleNamespace, portalsettings.SuspendActionKey, dbus.MakeVariant(sleep)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -59,7 +54,7 @@ func (p *fakePortal) set(t *testing.T, accent rgb) {
 	p.mu.Lock()
 	p.accent = accent
 	p.mu.Unlock()
-	if err := p.conn.Emit(portalPath, portalIface+".SettingChanged", "org.freedesktop.appearance", "accent-color", dbus.MakeVariant(accent)); err != nil {
+	if err := p.conn.Emit(portalrequest.Path, portalsettings.Interface+".SettingChanged", portalsettings.StandardNamespace, portalsettings.AccentColorKey, dbus.MakeVariant(accent)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -72,11 +67,11 @@ func publishPortal(t *testing.T, address string, accent rgb) *fakePortal {
 	}
 	t.Cleanup(func() { _ = conn.Close() })
 	p := &fakePortal{conn: conn, accent: accent}
-	if err := conn.Export(p, portalPath, portalIface); err != nil {
+	if err := conn.Export(p, portalrequest.Path, portalsettings.Interface); err != nil {
 		t.Fatal(err)
 	}
-	if reply, err := conn.RequestName(portalBus, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
-		t.Fatalf("own %s: %v, %v", portalBus, reply, err)
+	if reply, err := conn.RequestName(portalrequest.Name, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+		t.Fatalf("own %s: %v, %v", portalrequest.Name, reply, err)
 	}
 	return p
 }

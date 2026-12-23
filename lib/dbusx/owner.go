@@ -9,11 +9,12 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// bus is the message bus's own name and interface, and busPath the
-// object it announces a name gaining or losing its owner from.
 const (
-	bus     = "org.freedesktop.DBus"
-	busPath = dbus.ObjectPath("/org/freedesktop/DBus")
+	// BusName is the message bus's own name and interface.
+	BusName = "org.freedesktop.DBus"
+	// BusPath is the object the bus announces a name gaining or losing
+	// its owner from.
+	BusPath = dbus.ObjectPath("/org/freedesktop/DBus")
 )
 
 // OwnerChange is what NameOwnerChanged carries: the name, and its old
@@ -24,7 +25,7 @@ type OwnerChange struct {
 	NewOwner string `dbus:"new_owner"`
 }
 
-var nameOwnerChanged = NewSignal[OwnerChange](bus, "NameOwnerChanged")
+var nameOwnerChanged = NewSignal[OwnerChange](BusName, "NameOwnerChanged")
 
 // OnNameOwnerChanged routes the bus's announcement that a name changed
 // owner to handle, with the announcement's sequence: every name's,
@@ -35,7 +36,7 @@ var nameOwnerChanged = NewSignal[OwnerChange](bus, "NameOwnerChanged")
 // a change the bus had already announced when it answered who owns the
 // name as the watch began.
 func OnNameOwnerChanged(handle func(OwnerChange, dbus.Sequence) error) Route {
-	r := On(nameOwnerChanged, busPath, handle)
+	r := On(nameOwnerChanged, BusPath, handle)
 	r.fromBus = true
 	return r
 }
@@ -65,25 +66,94 @@ func OnNameLost(lost func(name string, announced dbus.Sequence) error) Route {
 // NameOwner returns the unique name of name's current owner; a name
 // nobody owns is an error.
 func NameOwner(ctx context.Context, conn *dbus.Conn, name string) (string, error) {
-	owner, _, err := nameOwner(ctx, conn, name)
+	owner, _, err := NameOwnerAsOf(ctx, conn, name)
 	return owner, err
 }
 
-// nameOwner is NameOwner with the sequence of the bus's answer, error
-// or not.
-func nameOwner(ctx context.Context, conn *dbus.Conn, name string) (owner string, answered dbus.Sequence, err error) {
-	call := conn.BusObject().CallWithContext(ctx, bus+".GetNameOwner", 0, name)
+// NameOwnerAsOf is NameOwner with the sequence of the bus's answer, error
+// or not, which orders it against the owner changes the bus announces.
+func NameOwnerAsOf(ctx context.Context, conn *dbus.Conn, name string) (owner string, answered dbus.Sequence, err error) {
+	call := conn.BusObject().CallWithContext(ctx, BusName+".GetNameOwner", 0, name)
 	if err := call.Store(&owner); err != nil {
 		return "", call.ResponseSequence, fmt.Errorf("owner of %s: %w", name, err)
 	}
 	return owner, call.ResponseSequence, nil
 }
 
+// HasOwner reports whether anybody owns name, without having the bus start
+// a service for it.
+func HasOwner(ctx context.Context, conn *dbus.Conn, name string) (bool, error) {
+	var owned bool
+	if err := conn.BusObject().CallWithContext(ctx, BusName+".NameHasOwner", 0, name).Store(&owned); err != nil {
+		return false, fmt.Errorf("ask whether %s has an owner: %w", name, err)
+	}
+	return owned, nil
+}
+
+// Names returns every name on the bus, unique and well-known.
+func Names(ctx context.Context, conn *dbus.Conn) ([]string, error) {
+	var names []string
+	if err := conn.BusObject().CallWithContext(ctx, BusName+".ListNames", 0).Store(&names); err != nil {
+		return nil, fmt.Errorf("list the names on the bus: %w", err)
+	}
+	return names, nil
+}
+
+// UserID returns the uid of the process that owns name.
+func UserID(ctx context.Context, conn *dbus.Conn, name string) (uint32, error) {
+	var uid uint32
+	if err := conn.BusObject().CallWithContext(ctx, BusName+".GetConnectionUnixUser", 0, name).Store(&uid); err != nil {
+		return 0, fmt.Errorf("the user of %s: %w", name, err)
+	}
+	return uid, nil
+}
+
+// The credentials Credentials names a process by. A bus that offers no
+// pidfd leaves CredentialPIDFD out.
+const (
+	CredentialUID   = "UnixUserID"
+	CredentialPID   = "ProcessID"
+	CredentialPIDFD = "ProcessFD"
+)
+
+// Credentials returns what the bus knows of the process that owns name. The
+// descriptors among them are the caller's to close.
+func Credentials(ctx context.Context, conn *dbus.Conn, name string) (map[string]dbus.Variant, error) {
+	var creds map[string]dbus.Variant
+	if err := conn.BusObject().CallWithContext(ctx, BusName+".GetConnectionCredentials", 0, name).Store(&creds); err != nil {
+		return nil, fmt.Errorf("read the credentials of %s: %w", name, err)
+	}
+	return creds, nil
+}
+
+// startedService is StartServiceByName's answer for a service the call
+// started; the other one says that it ran already.
+const startedService = 1
+
+// StartService has the bus start the service of name, and reports whether
+// it did: false for one that ran already.
+func StartService(ctx context.Context, conn *dbus.Conn, name string) (started bool, err error) {
+	var answer uint32
+	if err := conn.BusObject().CallWithContext(ctx, BusName+".StartServiceByName", 0, name, uint32(0)).Store(&answer); err != nil {
+		return false, fmt.Errorf("start %s: %w", name, err)
+	}
+	return answer == startedService, nil
+}
+
+// UpdateActivationEnvironment sets env in the environment the bus starts
+// services with.
+func UpdateActivationEnvironment(ctx context.Context, conn *dbus.Conn, env map[string]string) error {
+	if err := conn.BusObject().CallWithContext(ctx, BusName+".UpdateActivationEnvironment", 0, env).Err; err != nil {
+		return fmt.Errorf("update the environment the bus starts services with: %w", err)
+	}
+	return nil
+}
+
 // ProcessID returns the pid of the process that owns name; a name nobody
 // owns is an error.
 func ProcessID(ctx context.Context, conn *dbus.Conn, name string) (int, error) {
 	var pid uint32
-	err := conn.BusObject().CallWithContext(ctx, bus+".GetConnectionUnixProcessID", 0, name).Store(&pid)
+	err := conn.BusObject().CallWithContext(ctx, BusName+".GetConnectionUnixProcessID", 0, name).Store(&pid)
 	if err != nil {
 		return 0, fmt.Errorf("the process of %s: %w", name, err)
 	}
@@ -97,7 +167,7 @@ func ProcessID(ctx context.Context, conn *dbus.Conn, name string) (int, error) {
 // ActivatableNames returns the names the bus can start a service for.
 func ActivatableNames(ctx context.Context, conn *dbus.Conn) ([]string, error) {
 	var names []string
-	if err := conn.BusObject().CallWithContext(ctx, bus+".ListActivatableNames", 0).Store(&names); err != nil {
+	if err := conn.BusObject().CallWithContext(ctx, BusName+".ListActivatableNames", 0).Store(&names); err != nil {
 		return nil, fmt.Errorf("list the activatable names: %w", err)
 	}
 	return names, nil
@@ -106,7 +176,7 @@ func ActivatableNames(ctx context.Context, conn *dbus.Conn) ([]string, error) {
 // OwnerMatch matches the NameOwnerChanged signals the bus sends about
 // name.
 func OwnerMatch(name string) []dbus.MatchOption {
-	return matches(bus, []Route{OnOwnerChange(name, nil)})[0]
+	return matches(BusName, []Route{OnOwnerChange(name, nil)})[0]
 }
 
 // NameOwnerChange reads a NameOwnerChanged signal the bus sent about
@@ -114,7 +184,7 @@ func OwnerMatch(name string) []dbus.MatchOption {
 // that one. Another peer sending NameOwnerChanged is not the bus, so
 // its signal is not that one.
 func NameOwnerChange(sig *dbus.Signal, name string) (oldOwner, newOwner string, ok bool) {
-	if sig.Sender != bus || !nameOwnerChanged.named(sig.Name) || len(sig.Body) == 0 || sig.Body[0] != name {
+	if sig.Sender != BusName || !nameOwnerChanged.named(sig.Name) || len(sig.Body) == 0 || sig.Body[0] != name {
 		return "", "", false
 	}
 	change, err := nameOwnerChanged.Decode(sig)

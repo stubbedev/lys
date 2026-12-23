@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
@@ -25,7 +26,7 @@ func TestPortalShortcutsFireTheLiveShortcut(t *testing.T) {
 	const portal = ":1.7"
 	trigger := func(s dbusx.Signal[shortcutTrigger], id string, us uint64) {
 		t.Helper()
-		sig := &dbus.Signal{Sender: portal, Path: portalPath, Name: s.Name(), Body: []any{dbus.ObjectPath("/session"), id, us, map[string]dbus.Variant{}}}
+		sig := &dbus.Signal{Sender: portal, Path: portalrequest.Path, Name: s.Name(), Body: []any{dbus.ObjectPath("/session"), id, us, map[string]dbus.Variant{}}}
 		if err := dbusx.Dispatch(sig, portal, routes); err != nil {
 			t.Fatal(err)
 		}
@@ -101,7 +102,7 @@ func (m *mockShortcuts) CreateSession(sender dbus.Sender, opts map[string]dbus.V
 
 func (m *mockShortcuts) BindShortcuts(msg dbus.Message, sender dbus.Sender, _ dbus.ObjectPath, shortcuts []portalShortcut, _ string, opts map[string]dbus.Variant) (dbus.ObjectPath, *dbus.Error) {
 	if sig, _ := msg.Headers[dbus.FieldSignature].Value().(dbus.Signature); sig.String() != bindShortcutsSignature {
-		return "", dbus.NewError("org.freedesktop.DBus.Error.InvalidArgs", []any{"BindShortcuts takes " + bindShortcutsSignature + ", not " + sig.String()})
+		return "", dbus.NewError(dbusx.NameInvalidArgs, []any{"BindShortcuts takes " + bindShortcutsSignature + ", not " + sig.String()})
 	}
 	m.binds.Add(1)
 	m.mu.Lock()
@@ -121,7 +122,7 @@ func shortcutApp(t *testing.T) (*Application, *mockDesktop, *mockShortcuts) {
 	d := startMockDesktop(t)
 	hold := make(chan struct{})
 	m := &mockShortcuts{d: d, hold: hold, release: sync.OnceFunc(func() { close(hold) }), entered: make(chan struct{}, 8)}
-	if err := d.conn.Export(m, "/org/freedesktop/portal/desktop", portalShortcutsIface); err != nil {
+	if err := d.conn.Export(m, portalrequest.Path, portalShortcutsIface); err != nil {
 		t.Fatal(err)
 	}
 	a := testApp(nil)
@@ -166,7 +167,7 @@ func TestRegisterGlobalShortcutReturnsWhileThePortalIsStuck(t *testing.T) {
 		bound[0].Properties["preferred_trigger"].Value() != "CTRL+T" {
 		t.Errorf("the portal bound %+v, want ptt with its description and trigger", bound)
 	}
-	d.unicast(a.shortcuts.conn.Names()[0], portalPath, portalShortcutsIface+"|Activated", dbus.ObjectPath("/s"), "ptt", uint64(1_000_000), map[string]dbus.Variant{})
+	d.unicast(a.shortcuts.conn.Names()[0], portalrequest.Path, portalShortcutsIface+"|Activated", dbus.ObjectPath("/s"), "ptt", uint64(1_000_000), map[string]dbus.Variant{})
 	pumpUntil(t, a, func() bool { return len(pressed) == 1 })
 	got.Destroy()
 }

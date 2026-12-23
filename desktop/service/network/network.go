@@ -142,7 +142,7 @@ func NewOn(conn *dbus.Conn) *System { return &System{conn: conn} }
 
 func (s *System) prop(ctx context.Context, iface, name string, out any) error {
 	obj := s.conn.Object(networkmanager.BusName, networkmanager.Path)
-	return obj.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, iface, name).Store(out)
+	return obj.CallWithContext(ctx, dbusx.MethodGet, 0, iface, name).Store(out)
 }
 
 // Read collects the snapshot.
@@ -172,11 +172,11 @@ func (s *System) Read(ctx context.Context) (Snapshot, error) {
 		}
 		dev := s.conn.Object(networkmanager.BusName, devicePath)
 		var deviceType uint32
-		if err := dev.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, nmbus.Device, "DeviceType").Store(&deviceType); err != nil {
+		if err := dev.CallWithContext(ctx, dbusx.MethodGet, 0, nmbus.Device, "DeviceType").Store(&deviceType); err != nil {
 			continue
 		}
 		var state uint32
-		if err := dev.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, nmbus.Device, "State").Store(&state); err != nil {
+		if err := dev.CallWithContext(ctx, dbusx.MethodGet, 0, nmbus.Device, "State").Store(&state); err != nil {
 			continue
 		}
 		status := statusOf(DeviceState(state))
@@ -184,7 +184,7 @@ func (s *System) Read(ctx context.Context) (Snapshot, error) {
 		case nmbus.DeviceEthernet:
 			snap.HasWired = true
 			if status == StatusConnected && snap.Wired != StatusConnected {
-				_ = dev.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, nmbus.Wired, "Speed").Store(&snap.WiredSpeed)
+				_ = dev.CallWithContext(ctx, dbusx.MethodGet, 0, nmbus.Wired, "Speed").Store(&snap.WiredSpeed)
 				snap.WiredIP4 = s.ip4(ctx, dev)
 			}
 			snap.Wired = max(snap.Wired, status)
@@ -198,17 +198,17 @@ func (s *System) Read(ctx context.Context) (Snapshot, error) {
 			var ap dbus.ObjectPath
 			// ActiveAccessPoint is a Device.Wireless property, not a
 			// Device one.
-			if err := dev.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, nmbus.Wireless, "ActiveAccessPoint").Store(&ap); err != nil || ap == "/" {
+			if err := dev.CallWithContext(ctx, dbusx.MethodGet, 0, nmbus.Wireless, "ActiveAccessPoint").Store(&ap); err != nil || ap == "/" {
 				continue
 			}
 			apObj := s.conn.Object(networkmanager.BusName, ap)
 			var ssidBytes []byte
 			var strength uint8
-			if err := apObj.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, nmbus.AccessPoint, "Ssid").Store(&ssidBytes); err != nil {
+			if err := apObj.CallWithContext(ctx, dbusx.MethodGet, 0, nmbus.AccessPoint, "Ssid").Store(&ssidBytes); err != nil {
 				continue
 			}
-			_ = apObj.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, nmbus.AccessPoint, "Strength").Store(&strength)
-			_ = apObj.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, nmbus.AccessPoint, "Frequency").Store(&snap.WifiFrequency)
+			_ = apObj.CallWithContext(ctx, dbusx.MethodGet, 0, nmbus.AccessPoint, "Strength").Store(&strength)
+			_ = apObj.CallWithContext(ctx, dbusx.MethodGet, 0, nmbus.AccessPoint, "Frequency").Store(&snap.WifiFrequency)
 			snap.WifiIP4 = s.ip4(ctx, dev)
 			snap.WifiSSID = strings.TrimRight(string(ssidBytes), "\x00")
 			snap.WifiStrength = strength
@@ -332,7 +332,7 @@ func (s *System) Details(ctx context.Context, kind Link) (LinkDetails, bool, err
 // when it has none.
 func (s *System) ip4(ctx context.Context, dev dbus.BusObject) string {
 	var cfg dbus.ObjectPath
-	if err := dev.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, nmbus.Device, "Ip4Config").Store(&cfg); err != nil || cfg == "/" || cfg == "" {
+	if err := dev.CallWithContext(ctx, dbusx.MethodGet, 0, nmbus.Device, "Ip4Config").Store(&cfg); err != nil || cfg == "/" || cfg == "" {
 		return ""
 	}
 	for _, addr := range (nm{s.conn}).configAddresses(ctx, cfg, nmbus.IP4Config) {

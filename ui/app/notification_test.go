@@ -100,17 +100,20 @@ type fakeNotifyBus struct {
 	sends  int
 }
 
-func (f *fakeNotifyBus) Call(ctx context.Context, _ string, _ dbus.ObjectPath, method string, _ dbus.Flags, ret any, args ...any) error {
+func (f *fakeNotifyBus) HasOwner(_ context.Context, name string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if callerGoroutine() == f.loop {
+		f.onLoop++
+	}
+	return name == fdnotify.Interface, nil
+}
+
+func (f *fakeNotifyBus) Call(ctx context.Context, _ string, _ dbus.ObjectPath, _ string, _ dbus.Flags, _ any, _ ...any) error {
 	f.mu.Lock()
 	if callerGoroutine() == f.loop {
 		f.onLoop++
 	}
-	f.mu.Unlock()
-	if method == "org.freedesktop.DBus.NameHasOwner" {
-		*ret.(*bool) = args[0] == fdnotify.Interface
-		return nil
-	}
-	f.mu.Lock()
 	f.sends++
 	f.mu.Unlock()
 	select {

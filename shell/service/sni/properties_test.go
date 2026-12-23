@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/statusnotifier"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -93,10 +94,10 @@ func startCountedItem(t *testing.T) *countedItem {
 	t.Cleanup(host.WantPixmapSize(64))
 	conn := bus.Conn(t)
 	props := countedItemProps()
-	if err := conn.Export(props, "/StatusNotifierItem", dbusx.PropertiesInterface); err != nil {
+	if err := conn.Export(props, statusnotifier.ItemPath, dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
 	}
-	if err := conn.Object(WatcherName, WatcherPath).Call(WatcherIface+".RegisterStatusNotifierItem", 0, "/StatusNotifierItem").Err; err != nil {
+	if err := conn.Object(statusnotifier.WatcherName, statusnotifier.WatcherPath).Call(statusnotifier.WatcherInterface+".RegisterStatusNotifierItem", 0, statusnotifier.ItemPath).Err; err != nil {
 		t.Fatal(err)
 	}
 	waitItems(t, store, func(i []Item) bool { return len(i) == 1 && i[0].Tooltip.Title == "tip 0" })
@@ -105,7 +106,7 @@ func startCountedItem(t *testing.T) *countedItem {
 
 func (it *countedItem) emit(t *testing.T, member string) {
 	t.Helper()
-	if err := it.conn.Emit("/StatusNotifierItem", ItemIface+"."+member); err != nil {
+	if err := it.conn.Emit(statusnotifier.ItemPath, statusnotifier.ItemInterface+"."+member); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -170,7 +171,7 @@ func TestARegistrationDuringTheScanReadsTheItemNoSecondTime(t *testing.T) {
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)
 	gated := gatedProps{countedProps: countedItemProps(), asked: make(chan struct{}, 8), gate: make(chan struct{})}
-	if err := conn.Export(gated, "/StatusNotifierItem", dbusx.PropertiesInterface); err != nil {
+	if err := conn.Export(gated, statusnotifier.ItemPath, dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
 	}
 	store := NewStore()
@@ -180,7 +181,7 @@ func TestARegistrationDuringTheScanReadsTheItemNoSecondTime(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = host.Close() })
 	waittest.For(t, gated.asked, "the orphan scan's read of the item")
-	if err := conn.Object(WatcherName, WatcherPath).Call(WatcherIface+".RegisterStatusNotifierItem", 0, "/StatusNotifierItem").Err; err != nil {
+	if err := conn.Object(statusnotifier.WatcherName, statusnotifier.WatcherPath).Call(statusnotifier.WatcherInterface+".RegisterStatusNotifierItem", 0, statusnotifier.ItemPath).Err; err != nil {
 		t.Fatal(err)
 	}
 	close(gated.gate)
@@ -208,7 +209,7 @@ func TestAnIconSignalRereadsTheIconAlone(t *testing.T) {
 func TestPropertiesChangedRereadsTheNamedProperties(t *testing.T) {
 	it := startCountedItem(t)
 	it.props.set("Title", "changed title")
-	if err := it.conn.Emit("/StatusNotifierItem", dbusx.PropertiesInterface+".PropertiesChanged", ItemIface,
+	if err := it.conn.Emit(statusnotifier.ItemPath, dbusx.PropertiesChanged.Name(), statusnotifier.ItemInterface,
 		map[string]dbus.Variant{"Title": dbus.MakeVariant("changed title")}, []string{"Unknown"}); err != nil {
 		t.Fatal(err)
 	}
@@ -245,10 +246,10 @@ func TestAFailedPropertyReadIsReportedAndKeepsTheSnapshot(t *testing.T) {
 	item := startItem(t, bus, "plain")
 	item.register(t)
 	waitItems(t, store, func(i []Item) bool { return len(i) == 1 })
-	if err := item.conn.Export(failingGet{}, "/StatusNotifierItem", dbusx.PropertiesInterface); err != nil {
+	if err := item.conn.Export(failingGet{}, statusnotifier.ItemPath, dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
 	}
-	if err := item.conn.Emit("/StatusNotifierItem", ItemIface+".NewTitle"); err != nil {
+	if err := item.conn.Emit(statusnotifier.ItemPath, statusnotifier.ItemInterface+".NewTitle"); err != nil {
 		t.Fatal(err)
 	}
 	got := waittest.For(t, reported, "the failed read of the title")
@@ -286,7 +287,7 @@ func TestAnIconSignalOfAnItemFailingGetForWhatItLacksReadsItWhole(t *testing.T) 
 	it.props.mu.Lock()
 	delete(it.props.props, "IconName")
 	it.props.mu.Unlock()
-	if err := it.conn.Export(electronProps{it.props}, "/StatusNotifierItem", dbusx.PropertiesInterface); err != nil {
+	if err := it.conn.Export(electronProps{it.props}, statusnotifier.ItemPath, dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
 	}
 	it.props.set("IconPixmap", pixmapOf(32))
@@ -311,10 +312,10 @@ func TestAFailedGetAndAFailedGetAllAreBothReported(t *testing.T) {
 	item := startItem(t, bus, "plain")
 	item.register(t)
 	waitItems(t, store, func(i []Item) bool { return len(i) == 1 })
-	if err := item.conn.Export(failingGet{}, "/StatusNotifierItem", dbusx.PropertiesInterface); err != nil {
+	if err := item.conn.Export(failingGet{}, statusnotifier.ItemPath, dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
 	}
-	if err := item.conn.Emit("/StatusNotifierItem", ItemIface+".NewIcon"); err != nil {
+	if err := item.conn.Emit(statusnotifier.ItemPath, statusnotifier.ItemInterface+".NewIcon"); err != nil {
 		t.Fatal(err)
 	}
 	got := waittest.For(t, reported, "the failed read of the icon")

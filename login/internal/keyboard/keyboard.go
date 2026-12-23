@@ -13,14 +13,11 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/locale1"
 	"github.com/stubbedev/lys/lib/xkb"
 )
 
 const (
-	locale1Name  = "org.freedesktop.locale1"
-	locale1Path  = dbus.ObjectPath("/org/freedesktop/locale1")
-	propsGetAll  = "org.freedesktop.DBus.Properties.GetAll"
 	busTimeout   = 2 * time.Second
 	XorgConf     = "/etc/X11/xorg.conf.d/00-keyboard.conf"
 	VconsoleConf = "/etc/vconsole.conf"
@@ -64,7 +61,7 @@ type Reading struct {
 func (s Sources) Read(localedFailed func(error)) (Reading, error) {
 	names, err := s.Localed()
 	if err == nil {
-		return Reading{Names: names, From: locale1Name}, nil
+		return Reading{Names: names, From: locale1.BusName}, nil
 	}
 	localedFailed(err)
 	var r Reading
@@ -95,18 +92,18 @@ func FromLocaled() (xkb.Names, error) {
 		return xkb.Names{}, fmt.Errorf("keyboard: %w", err)
 	}
 	defer func() { _ = conn.Close() }()
-	var props map[string]dbus.Variant
-	if err := conn.Object(locale1Name, locale1Path).CallWithContext(ctx, propsGetAll, 0, locale1Name).Store(&props); err != nil {
-		return xkb.Names{}, fmt.Errorf("keyboard: ask %s for its properties: %w", locale1Name, err)
+	props, err := dbusx.GetAll(ctx, conn.Object(locale1.BusName, locale1.Path), locale1.Interface)
+	if err != nil {
+		return xkb.Names{}, fmt.Errorf("keyboard: %w", err)
 	}
 	var names xkb.Names
 	for _, f := range Fields(&names) {
 		v, ok := props[f.localed]
 		if !ok {
-			return xkb.Names{}, fmt.Errorf("keyboard: %s has no %s", locale1Name, f.localed)
+			return xkb.Names{}, fmt.Errorf("keyboard: %s has no %s", locale1.BusName, f.localed)
 		}
 		if err := v.Store(f.Value); err != nil {
-			return xkb.Names{}, fmt.Errorf("keyboard: %s's %s: %w", locale1Name, f.localed, err)
+			return xkb.Names{}, fmt.Errorf("keyboard: %s's %s: %w", locale1.BusName, f.localed, err)
 		}
 	}
 	return names, nil

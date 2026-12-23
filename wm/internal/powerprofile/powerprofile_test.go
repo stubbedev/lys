@@ -47,7 +47,7 @@ func (d *daemon) set(profile string) {
 
 func (d *daemon) emit(changed map[string]dbus.Variant, extra ...any) {
 	d.t.Helper()
-	if err := d.conn.Emit(lysprofile.ServicePath, dbusx.PropertiesInterface+".PropertiesChanged", append([]any{lysprofile.Interface, changed, []string{}}, extra...)...); err != nil {
+	if err := d.conn.Emit(lysprofile.ServicePath, dbusx.PropertiesChanged.Name(), append([]any{lysprofile.Interface, changed, []string{}}, extra...)...); err != nil {
 		d.t.Fatal(err)
 	}
 }
@@ -132,7 +132,7 @@ func TestNoDaemonIsNoPowerSaver(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer stranger.Close()
-	if err := stranger.Emit(lysprofile.ServicePath, dbusx.PropertiesInterface+".PropertiesChanged", "org.example.Other", map[string]dbus.Variant{lysprofile.Property: dbus.MakeVariant("power-saver")}, []string{}); err != nil {
+	if err := stranger.Emit(lysprofile.ServicePath, dbusx.PropertiesChanged.Name(), "org.example.Other", map[string]dbus.Variant{lysprofile.Property: dbus.MakeVariant("power-saver")}, []string{}); err != nil {
 		t.Fatal(err)
 	}
 	active := dbusx.NewPublished(dbusx.Plain[string](lysprofile.Property), "balanced")
@@ -156,11 +156,10 @@ func TestOnlyTheDaemonChangesTheProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer stranger.Close()
-	if err := stranger.Emit(lysprofile.ServicePath, dbusx.PropertiesInterface+".PropertiesChanged", lysprofile.Interface, map[string]dbus.Variant{lysprofile.Property: dbus.MakeVariant("balanced")}, []string{}); err != nil {
+	if err := stranger.Emit(lysprofile.ServicePath, dbusx.PropertiesChanged.Name(), lysprofile.Interface, map[string]dbus.Variant{lysprofile.Property: dbus.MakeVariant("balanced")}, []string{}); err != nil {
 		t.Fatal(err)
 	}
-	var id string
-	if err := stranger.BusObject().Call("org.freedesktop.DBus.GetId", 0).Store(&id); err != nil {
+	if err := dbustest.RoundTrip(stranger); err != nil {
 		t.Fatal(err)
 	}
 	d.emit(map[string]dbus.Variant{lysprofile.Property: dbus.MakeVariant(int32(1))})

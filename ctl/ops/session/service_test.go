@@ -77,7 +77,7 @@ func TestTheMachineIsAskedOfLogind(t *testing.T) {
 			t.Errorf("%v: logind events %v, want %s", tc.args, got, tc.event)
 		}
 	}
-	fake.Refuse("Manager.Reboot", dbus.NewError("org.freedesktop.DBus.Error.AccessDenied", []any{"access denied"}))
+	fake.Refuse("Manager.Reboot", dbus.NewError(dbusx.NameAccessDenied, []any{"access denied"}))
 	if got := run(t, "reboot", "--yes"); got.Status != 4 || !strings.Contains(got.Err, "access denied") {
 		t.Errorf("a refused reboot: %+v, want status 4 and why", got)
 	}

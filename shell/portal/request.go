@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -65,7 +66,7 @@ func (o requestObject) Close() *dbus.Error {
 // handle (/org/freedesktop/portal/desktop/request/SENDER/TOKEN) belongs
 // to: SENDER is the name without its colon, its dots underscores.
 func requestSender(handle dbus.ObjectPath) (string, bool) {
-	rest, ok := strings.CutPrefix(string(handle), "/org/freedesktop/portal/desktop/request/")
+	rest, ok := strings.CutPrefix(string(handle), portalrequest.Handles)
 	if !ok {
 		return "", false
 	}
@@ -91,9 +92,9 @@ func outlivesItsCaller(conn *dbus.Conn, handle dbus.ObjectPath) func() bool {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), shellCallTimeout)
 		defer cancel()
-		var connected bool
-		if err := conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.NameHasOwner", 0, sender).Store(&connected); err != nil {
-			warnf("closing %s: is %s still on the bus: %v", handle, sender, err)
+		connected, err := dbusx.HasOwner(ctx, conn, sender)
+		if err != nil {
+			warnf("closing %s: %v", handle, err)
 			return false
 		}
 		return !connected
@@ -239,17 +240,21 @@ func (c *call) awaitShell() error {
 	if _, err := dbusx.NameOwner(c.ctx, c.conn, shellbus.Name); err == nil {
 		return nil
 	}
-	activated := c.conn.BusObject().GoWithContext(c.ctx, "org.freedesktop.DBus.StartServiceByName", 0, nil, shellbus.Name, uint32(0)).Done
+	activated := make(chan error, 1)
+	go func() {
+		_, err := dbusx.StartService(c.ctx, c.conn, shellbus.Name)
+		activated <- err
+	}()
 	bound := time.NewTimer(c.shellBound)
 	defer bound.Stop()
 	for {
 		select {
 		case <-appeared:
 			return nil
-		case call := <-activated:
+		case err := <-activated:
 			activated = nil
-			if err := call.Err; err != nil && !isServiceUnknown(err) {
-				warnf("activating %s: %v", shellbus.Name, err)
+			if err != nil && !dbusx.Unowned(err) {
+				warnf("%v", err)
 			}
 		case <-c.ctx.Done():
 			return fmt.Errorf("wait for %s: %w", shellbus.Name, c.ctx.Err())
@@ -257,13 +262,6 @@ func (c *call) awaitShell() error {
 			return fmt.Errorf("the shell does not own %s after %v", shellbus.Name, c.shellBound)
 		}
 	}
-}
-
-// isServiceUnknown reports whether err is the bus saying it cannot
-// activate a name: nothing installs an activation file for it.
-func isServiceUnknown(err error) bool {
-	dbusErr, ok := errors.AsType[dbus.Error](err)
-	return ok && dbusErr.Name == "org.freedesktop.DBus.Error.ServiceUnknown"
 }
 
 // closed reports whether the app closed the request.
@@ -317,16 +315,16 @@ func callOr(c *call, err error) (*call, bool) {
 func (c *call) response(what string, ok bool, err error) uint32 {
 	switch {
 	case c.closed():
-		return ResponseCancelled
+		return portalrequest.ResponseCancelled
 	case c.missing != nil:
-		return ResponseOther
+		return portalrequest.ResponseOther
 	case errors.Is(err, dbusx.ErrCancelled):
-		return ResponseCancelled
+		return portalrequest.ResponseCancelled
 	case err != nil:
 		warnf("%s: dialog failed: %v", what, err)
-		return ResponseOther
+		return portalrequest.ResponseOther
 	case !ok:
-		return ResponseCancelled
+		return portalrequest.ResponseCancelled
 	}
-	return ResponseSuccess
+	return portalrequest.ResponseSuccess
 }

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -61,8 +62,8 @@ func TestRealAtSpi2Core(t *testing.T) {
 	}()
 	scene.refresh(br)
 
-	var owner string
-	if err := at.BusObject().Call("org.freedesktop.DBus.GetNameOwner", 0, br.name).Store(&owner); err != nil {
+	owner, err := dbusx.NameOwner(t.Context(), at, br.name)
+	if err != nil {
 		t.Fatal(err)
 	}
 	// The real registry lists the application under its desktop.
@@ -71,8 +72,8 @@ func TestRealAtSpi2Core(t *testing.T) {
 	}
 
 	app := at.Object(owner, proto.RootPath)
-	var registry string
-	if err := at.BusObject().Call("org.freedesktop.DBus.GetNameOwner", 0, proto.RegistryName).Store(&registry); err != nil {
+	registry, err := dbusx.NameOwner(t.Context(), at, proto.RegistryName)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if v, err := app.GetProperty(proto.IfaceAccessible + ".Parent"); err != nil {

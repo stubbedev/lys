@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
@@ -59,8 +60,8 @@ func TestPortalAnswersARefusedRequestAsFailed(t *testing.T) {
 		if err := call.Store(&code, &results); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if code != portal.ResponseOther || len(results) != 0 {
-			t.Errorf("%s answered %d %v, want the failed response %d and no result", name, code, results, portal.ResponseOther)
+		if code != portalrequest.ResponseOther || len(results) != 0 {
+			t.Errorf("%s answered %d %v, want the failed response %d and no result", name, code, results, portalrequest.ResponseOther)
 		}
 	}
 }

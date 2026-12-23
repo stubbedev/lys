@@ -21,12 +21,8 @@ import (
 const (
 	keyringBusTimeout = 2 * time.Second
 
-	busInterface = "org.freedesktop.DBus"
-
 	gnomeKeyringName = "org.gnome.keyring"
 
-	errNameHasNoOwner  = "org.freedesktop.DBus.Error.NameHasNoOwner"
-	startReplyStarted  = uint32(1)
 	kwalletInterface   = "org.kde.KWallet"
 	pamKwalletAdvice   = "KWallet takes a login password only from pam_kwallet in the PAM service"
 	onlyProvidersKnown = "lys-login hands the password only to lys-secrets and gnome-keyring"
@@ -106,7 +102,7 @@ func (b *keyringBus) startProvider(ctx context.Context) bool {
 			return true
 		}
 		if err != nil {
-			b.refused = append(b.refused, fmt.Sprintf("%s: %v", name, err))
+			b.refused = append(b.refused, err.Error())
 			continue
 		}
 		if running && name != vault.ServiceName {
@@ -119,15 +115,14 @@ func (b *keyringBus) startProvider(ctx context.Context) bool {
 func (b *keyringBus) startService(ctx context.Context, name string) (started, running bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, keyringBusTimeout)
 	defer cancel()
-	var reply uint32
-	err = b.conn.BusObject().CallWithContext(ctx, busInterface+".StartServiceByName", 0, name, uint32(0)).Store(&reply)
+	started, err = dbusx.StartService(ctx, b.conn, name)
 	if errors.Is(err, context.DeadlineExceeded) {
 		return true, false, nil
 	}
 	if err != nil {
 		return false, false, err
 	}
-	return reply == startReplyStarted, true, nil
+	return started, true, nil
 }
 
 func (b *keyringBus) giveUp(ctx context.Context, absent error) error {
@@ -229,7 +224,7 @@ func (b *keyringBus) defaultCollectionLocked(ctx context.Context, owner string) 
 func (b *keyringBus) owner(ctx context.Context, name string) (string, error) {
 	owner, err := dbusx.NameOwner(ctx, b.conn, name)
 	var dbusErr dbus.Error
-	if errors.As(err, &dbusErr) && dbusErr.Name == errNameHasNoOwner {
+	if errors.As(err, &dbusErr) && dbusErr.Name == dbusx.NameHasNoOwner {
 		return "", nil
 	}
 	return owner, err

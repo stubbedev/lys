@@ -74,7 +74,7 @@ func TestWhatTheErrorsOfACallMean(t *testing.T) {
 	}{
 		{unowned, op.NotRunning},
 		{fmt.Errorf("list: %w", unowned), op.NotRunning},
-		{dbus.Error{Name: "org.freedesktop.DBus.Error.AccessDenied"}, op.Refused},
+		{dbus.Error{Name: dbusx.NameAccessDenied}, op.Refused},
 		{dbus.Error{Name: "dev.stubbe.lys.Charge1.Error.NotAuthorized"}, op.Refused},
 		{dbus.Error{Name: dbusx.NameFailed}, op.Failed},
 		{errors.New("broken pipe"), op.Failed},

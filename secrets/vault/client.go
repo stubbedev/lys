@@ -100,17 +100,11 @@ func (c *Client) Unlock(ctx context.Context, password string) error {
 // lock.
 func (c *Client) Lock(ctx context.Context) error {
 	err := c.obj.CallWithContext(ctx, iface+".Lock", dbus.FlagNoAutoStart).Err
-	if de, ok := errors.AsType[dbus.Error](err); ok && (de.Name == errServiceUnknown || de.Name == errNameHasNoOwner) {
+	if dbusx.Unowned(err) {
 		return nil
 	}
 	return decodeError(err)
 }
-
-// The bus's answers for a name nobody owns.
-const (
-	errServiceUnknown = "org.freedesktop.DBus.Error.ServiceUnknown"
-	errNameHasNoOwner = "org.freedesktop.DBus.Error.NameHasNoOwner"
-)
 
 // Logout locks, forgets the session here, and asks the server to revoke
 // it. An error matching ErrRevocationUnsupported is a completed logout on

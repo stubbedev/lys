@@ -21,7 +21,6 @@ import (
 const (
 	vaultUnlockTimeout = 10 * time.Second
 	maxVaultPassword   = 4096
-	errNameHasNoOwner  = "org.freedesktop.DBus.Error.NameHasNoOwner"
 )
 
 type vaultUnlock struct {
@@ -107,7 +106,7 @@ func unlockVault(ctx context.Context, password []byte) error {
 		return err
 	}
 	if _, err := dbusx.NameOwner(ctx, conn, vault.ServiceName); err != nil {
-		if de, ok := errors.AsType[dbus.Error](err); ok && de.Name == errNameHasNoOwner {
+		if de, ok := errors.AsType[dbus.Error](err); ok && de.Name == dbusx.NameHasNoOwner {
 			log.Printf("lock: vault: lys-secrets is not running; leaving the vault alone")
 			return nil
 		}

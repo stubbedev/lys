@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
@@ -298,7 +299,7 @@ func TestAnAccountLysMailDoesNotServeIsAnErrorAndTheOthersStillCount(t *testing.
 }
 
 func TestAnUnreachableServiceIsAnErrorNotAnEmptyInbox(t *testing.T) {
-	unknown := errors.New("org.freedesktop.DBus.Error.ServiceUnknown")
+	unknown := errors.New(dbusx.NameServiceUnknown)
 	svc, _ := startService(t, config.DefaultsMail(), &fakeBackend{accountsErr: unknown}, nil)
 	if st := svc.State(); !errors.Is(st.Err, unknown) || st.Total != 0 || len(st.Accounts) != 0 {
 		t.Errorf("state = %+v, want the call's error", st)

@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/isolation"
 	"github.com/stubbedev/lys/lib/systemd1"
@@ -148,8 +149,8 @@ func (s *scopeMover) session(ctx context.Context) (*dbus.Conn, error) {
 }
 
 func intoScope(ctx context.Context, conn *dbus.Conn, sc Scope) error {
-	var running bool
-	if err := conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.NameHasOwner", 0, systemd1.BusName).Store(&running); err != nil {
+	running, err := dbusx.HasOwner(ctx, conn, systemd1.BusName)
+	if err != nil {
 		return fmt.Errorf("look up the systemd user manager: %w", err)
 	}
 	if !running {

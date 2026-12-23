@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/logutil"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/internal/worker"
 )
@@ -90,12 +91,17 @@ const (
 // follows the routes' signals from from until ctx ends or stop is
 // called, as dbusx.WatchSignals does.
 type Bus interface {
+	HasOwner(ctx context.Context, name string) (bool, error)
 	Call(ctx context.Context, dest string, path dbus.ObjectPath, method string, flags dbus.Flags, ret any, args ...any) error
 	Watch(ctx context.Context, from dbusx.Sender, failed func(error), routes ...dbusx.Route) (stop func() error, err error)
 	Close() error
 }
 
 type connBus struct{ conn *dbus.Conn }
+
+func (b connBus) HasOwner(ctx context.Context, name string) (bool, error) {
+	return dbusx.HasOwner(ctx, b.conn, name)
+}
 
 func (b connBus) Call(ctx context.Context, dest string, path dbus.ObjectPath, method string, flags dbus.Flags, ret any, args ...any) error {
 	call := b.conn.Object(dest, path).CallWithContext(ctx, method, flags, args...)
@@ -162,11 +168,9 @@ const (
 )
 
 const (
-	portalDesktopName = "org.freedesktop.portal.Desktop"
-	portalPath        = dbus.ObjectPath("/org/freedesktop/portal/desktop")
-	portalIface       = "org.freedesktop.portal.Notification"
-	portalAdd         = portalIface + ".AddNotification"
-	portalRemove      = portalIface + ".RemoveNotification"
+	portalIface  = "org.freedesktop.portal.Notification"
+	portalAdd    = portalIface + ".AddNotification"
+	portalRemove = portalIface + ".RemoveNotification"
 
 	// callTimeout bounds every bus call; notifications are fire and
 	// forget, never worth hanging a caller for the godbus default 25s.
@@ -241,13 +245,12 @@ func (n *Notifier) probe(bus Bus) transport {
 	for _, cand := range []struct {
 		name string
 		mode transport
-	}{{portalDesktopName, transportPortal}, {fdnotify.Interface, transportClassic}} {
+	}{{portalrequest.Name, transportPortal}, {fdnotify.Interface, transportClassic}} {
 		ctx, cancel := context.WithTimeout(n.base, callTimeout)
-		var owned bool
-		err := bus.Call(ctx, "org.freedesktop.DBus", "/", "org.freedesktop.DBus.NameHasOwner", 0, &owned, cand.name)
+		owned, err := bus.HasOwner(ctx, cand.name)
 		cancel()
 		if err != nil {
-			logutil.L().Debug("notify: NameHasOwner failed", "name", cand.name, "err", err)
+			logutil.L().Debug("notify: the transport's owner is unknown", "err", err)
 			continue
 		}
 		if owned {
@@ -270,8 +273,8 @@ var portalActionInvoked = dbusx.NewSignal[portalAction](portalIface, "ActionInvo
 // refuses the watch still sends; nothing it does is reported back, and
 // the returned stop is nil.
 func (n *Notifier) subscribe(bus Bus, mode transport) (stop func() error) {
-	from, routes := dbusx.FromOwner(portalDesktopName), []dbusx.Route{
-		dbusx.On(portalActionInvoked, portalPath, func(a portalAction, _ dbus.Sequence) error {
+	from, routes := dbusx.FromOwner(portalrequest.Name), []dbusx.Route{
+		dbusx.On(portalActionInvoked, portalrequest.Path, func(a portalAction, _ dbus.Sequence) error {
 			n.fireAction(a.ID, a.Action)
 			return nil
 		}),
@@ -333,7 +336,7 @@ func (n *Notifier) send(id string, nf Notification) {
 	defer cancel()
 	switch mode {
 	case transportPortal:
-		if err := bus.Call(ctx, portalDesktopName, portalPath, portalAdd, dbus.FlagNoReplyExpected, nil, id, portalDict(nf)); err != nil {
+		if err := bus.Call(ctx, portalrequest.Name, portalrequest.Path, portalAdd, dbus.FlagNoReplyExpected, nil, id, portalDict(nf)); err != nil {
 			logutil.L().Debug("notify: portal AddNotification failed", "err", err)
 		}
 	case transportClassic:
@@ -367,7 +370,7 @@ func (n *Notifier) withdraw(id string) {
 	var err error
 	switch {
 	case mode == transportPortal:
-		err = bus.Call(ctx, portalDesktopName, portalPath, portalRemove, dbus.FlagNoReplyExpected, nil, id)
+		err = bus.Call(ctx, portalrequest.Name, portalrequest.Path, portalRemove, dbus.FlagNoReplyExpected, nil, id)
 	case mode == transportClassic && classic != 0:
 		err = bus.Call(ctx, fdnotify.Interface, fdnotify.Path, fdnotify.CloseMethod, dbus.FlagNoReplyExpected, nil, classic)
 	}

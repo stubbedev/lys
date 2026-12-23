@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/body"
@@ -268,7 +269,7 @@ func TestAMessageThatIsGoneOrFailsSaysSo(t *testing.T) {
 
 func TestWithoutTheServiceOrAnAccountTheWindowSaysWhy(t *testing.T) {
 	down := newFakeMail(t)
-	down.err = errors.New("org.freedesktop.DBus.Error.ServiceUnknown")
+	down.err = errors.New(dbusx.NameServiceUnknown)
 	hs := newHarness(t, down)
 	hs.start()
 	if labels := treetest.Labels(hs.c.messages.empty); !slices.Contains(labels, "Mail is not running") || !slices.Contains(hs.toasts, "Mail is not running") {

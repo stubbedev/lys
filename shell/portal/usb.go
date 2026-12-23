@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -50,11 +51,11 @@ func (u usb) AcquireDevices(handle dbus.ObjectPath, parent, appID string, device
 	client := u.client()
 	c, ok := u.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
-		return ResponseOther, Vardict{}, nil
+		return portalrequest.ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
 	allowed, picked, err := client.ChooseDevices(c.onShell(), c.caller, asked)
-	if code := c.response("usb", allowed, err); code != ResponseSuccess {
+	if code := c.response("usb", allowed, err); code != portalrequest.ResponseSuccess {
 		return code, Vardict{}, nil
 	}
 	byID := make(map[string]portaldialogs.Device, len(asked))
@@ -66,11 +67,11 @@ func (u usb) AcquireDevices(handle dbus.ObjectPath, parent, appID string, device
 		d, ok := byID[id]
 		if !ok {
 			warnf("usb: the shell granted %q, which %s did not request", id, appID)
-			return ResponseOther, Vardict{}, nil
+			return portalrequest.ResponseOther, Vardict{}, nil
 		}
 		granted = append(granted, grantedDevice{ID: id, Access: Vardict{"writable": dbus.MakeVariant(d.Writable)}})
 	}
-	return ResponseSuccess, Vardict{"devices": dbus.MakeVariant(granted)}, nil
+	return portalrequest.ResponseSuccess, Vardict{"devices": dbus.MakeVariant(granted)}, nil
 }
 
 // usbDeviceName is how the dialog names a device, from the udev

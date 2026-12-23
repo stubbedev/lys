@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/appearance"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -59,16 +60,16 @@ func TestMonitorSignalRouting(t *testing.T) {
 	m.OnContrastChange(func(appearance.Contrast) { contrasts++ })
 
 	settingSignal := func(ns, key string, value any) *dbus.Signal {
-		return &dbus.Signal{Name: settingChanged.Name(), Path: portalPath, Body: []any{ns, key, value}}
+		return &dbus.Signal{Name: settingChanged.Name(), Path: portalrequest.Path, Body: []any{ns, key, value}}
 	}
-	feed(t, m, settingSignal(schemeNamespace, schemeKey, dbus.MakeVariant(uint32(1))))
-	feed(t, m, settingSignal(schemeNamespace, schemeKey, dbus.MakeVariant(uint32(1)))) // duplicate drops
-	feed(t, m, settingSignal(interfaceNamespace, iconThemeKey, dbus.MakeVariant("Papirus")))
-	feed(t, m, settingSignal(schemeNamespace, accentKey, dbus.MakeVariant([]float64{0.2, 0.4, 0.9})))
-	feed(t, m, settingSignal(schemeNamespace, contrastKey, dbus.MakeVariant(uint32(1))))
-	feed(t, m, settingSignal(schemeNamespace, "gtk-theme", dbus.MakeVariant("Adwaita")))
-	feed(t, m, settingSignal("org.other", schemeKey, dbus.MakeVariant(uint32(2))))
-	feed(t, m, &dbus.Signal{Name: settingChanged.Name(), Path: "/somewhere/else", Body: []any{schemeNamespace, schemeKey, dbus.MakeVariant(uint32(2))}})
+	feed(t, m, settingSignal(StandardNamespace, ColorSchemeKey, dbus.MakeVariant(uint32(1))))
+	feed(t, m, settingSignal(StandardNamespace, ColorSchemeKey, dbus.MakeVariant(uint32(1)))) // duplicate drops
+	feed(t, m, settingSignal(GNOMEInterfaceNamespace, IconThemeKey, dbus.MakeVariant("Papirus")))
+	feed(t, m, settingSignal(StandardNamespace, AccentColorKey, dbus.MakeVariant([]float64{0.2, 0.4, 0.9})))
+	feed(t, m, settingSignal(StandardNamespace, ContrastKey, dbus.MakeVariant(uint32(1))))
+	feed(t, m, settingSignal(StandardNamespace, "gtk-theme", dbus.MakeVariant("Adwaita")))
+	feed(t, m, settingSignal("org.other", ColorSchemeKey, dbus.MakeVariant(uint32(2))))
+	feed(t, m, &dbus.Signal{Name: settingChanged.Name(), Path: "/somewhere/else", Body: []any{StandardNamespace, ColorSchemeKey, dbus.MakeVariant(uint32(2))}})
 
 	if scheme != 1 || icons != 1 || accents != 1 || contrasts != 1 {
 		t.Errorf("fired scheme=%d icons=%d accents=%d contrasts=%d, want 1 each",
@@ -96,8 +97,8 @@ func TestSettingUnregisterTombstones(t *testing.T) {
 	off := m.OnAccentChange(func(appearance.Accent) { first++ })
 	m.OnAccentChange(func(appearance.Accent) { second++ })
 	off()
-	feed(t, m, &dbus.Signal{Name: settingChanged.Name(), Path: portalPath, Body: []any{
-		schemeNamespace, accentKey, dbus.MakeVariant([]float64{0.9, 0.1, 0.1}),
+	feed(t, m, &dbus.Signal{Name: settingChanged.Name(), Path: portalrequest.Path, Body: []any{
+		StandardNamespace, AccentColorKey, dbus.MakeVariant([]float64{0.9, 0.1, 0.1}),
 	}})
 	if first != 0 || second != 1 {
 		t.Errorf("after unregister: first=%d second=%d, want 0 and 1", first, second)
@@ -122,18 +123,18 @@ func TestMonitorFollowsReducedMotion(t *testing.T) {
 	var seen []appearance.Motion
 	m.OnMotionChange(func(v appearance.Motion) { seen = append(seen, v) })
 	signal := func(ns, key string, v uint32) {
-		feed(t, m, &dbus.Signal{Name: settingChanged.Name(), Path: portalPath, Body: []any{ns, key, dbus.MakeVariant(v)}})
+		feed(t, m, &dbus.Signal{Name: settingChanged.Name(), Path: portalrequest.Path, Body: []any{ns, key, dbus.MakeVariant(v)}})
 	}
-	signal(schemeNamespace, contrastKey, 1)
+	signal(StandardNamespace, ContrastKey, 1)
 	if m.Motion() != appearance.MotionUnknown || len(seen) != 0 {
 		t.Fatalf("a contrast change moved motion to %v, %v", m.Motion(), seen)
 	}
-	signal(schemeNamespace, motionKey, 1)
-	signal(schemeNamespace, motionKey, 1)
+	signal(StandardNamespace, ReducedMotionKey, 1)
+	signal(StandardNamespace, ReducedMotionKey, 1)
 	if m.Motion() != appearance.MotionReduced || len(seen) != 1 {
 		t.Fatalf("motion %v, heard %v", m.Motion(), seen)
 	}
-	signal(schemeNamespace, motionKey, 0)
+	signal(StandardNamespace, ReducedMotionKey, 0)
 	if m.Motion() != appearance.MotionUnknown || len(seen) != 2 {
 		t.Fatalf("motion %v, heard %v", m.Motion(), seen)
 	}

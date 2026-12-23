@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -673,7 +674,7 @@ func TestAHungServiceWriteEndsWithItsContext(t *testing.T) {
 
 func TestAFailedServiceWriteHandsItsErrorToTheLoop(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
-	refused := errors.New("org.freedesktop.DBus.Error.AccessDenied")
+	refused := errors.New(dbusx.NameAccessDenied)
 	answered := make(chan error, 1)
 	serviceWrite(ctx, func(context.Context) error { return refused }, func(err error) { answered <- err })
 	if err := <-answered; !errors.Is(err, refused) {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/fdnotify"
+	"github.com/stubbedev/lys/lib/portalrequest"
 )
 
 // persistPermanent is persist_mode 2: the grant outlives the app, kept
@@ -108,15 +109,15 @@ func (b *Backend) castReminder() castReminder {
 // closing the request end the share cancelled.
 func (c *screenCast) replayed(call *call, s *session, cfg castState, restoring bool) (time.Time, uint32) {
 	if !restoring || cfg.persistMode != persistPermanent {
-		return c.reminder.now().UTC(), ResponseSuccess
+		return c.reminder.now().UTC(), portalrequest.ResponseSuccess
 	}
 	issued, verdict := c.reminder.remind(call, s.appID, cfg.restoreIssued)
 	switch verdict {
 	case revokeGrant:
 		c.sessions.close(s)
-		return issued, ResponseCancelled
+		return issued, portalrequest.ResponseCancelled
 	case withdrawnRequest:
-		return issued, ResponseCancelled
+		return issued, portalrequest.ResponseCancelled
 	}
-	return issued, ResponseSuccess
+	return issued, portalrequest.ResponseSuccess
 }

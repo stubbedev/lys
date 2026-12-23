@@ -389,7 +389,7 @@ func TestConnectAndWaitFollowsNetworkManagerOnly(t *testing.T) {
 	fx.nm.addedAndActivated(t)
 	impostor := fx.nm.client()
 	must(t, impostor.Emit(fakeWifiPath, nmbus.Device+".StateChanged", uint32(DeviceActivated), uint32(DeviceIPConfig), uint32(DeviceReasonNone)))
-	must(t, impostor.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err)
+	must(t, dbustest.RoundTrip(impostor))
 	fx.nm.wifi.deviceState(DeviceFailed, DeviceReasonNoSecrets)
 	err := waittest.For(t, done, "the connect to finish")
 	if ce, ok := errors.AsType[*ConnectError](err); !ok || ce.Failure != FailureAuth {

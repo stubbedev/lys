@@ -20,7 +20,7 @@ func exportedWindow(t *testing.T, title string) (*app.Application, *app.Window, 
 	opened := make(chan *app.Window, 1)
 	inproc.Show(t, func(application *app.Application, _ *app.Output) error {
 		a = application
-		w, err := a.NewWindow(app.WindowConfig{Title: title, AppID: "org.example.Owner", Root: widget.NewDrawingArea(96, 96)})
+		w, err := a.NewWindow(app.WindowConfig{Title: title, AppID: "org.example.ForeignParent", Root: widget.NewDrawingArea(96, 96)})
 		opened <- w
 		return err
 	})

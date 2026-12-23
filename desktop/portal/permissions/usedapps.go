@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -26,9 +27,6 @@ const HostApp = ""
 // a row a requester picks one handler before the frontend opens it
 // without asking, unless the entry names another threshold.
 const defaultThreshold = 3
-
-// errNotFound is the store's answer to a lookup of an entry it lacks.
-const errNotFound = "org.freedesktop.portal.Error.NotFound"
 
 // choice is a requester's remembered choice for a content type: the
 // handler's app id (its desktop id without .desktop), how many times
@@ -163,7 +161,7 @@ func (s Store) usedApps(ctx context.Context, contentTypes []string) (entries []m
 		if err == nil {
 			continue
 		}
-		if dbusErr, ok := errors.AsType[dbus.Error](err); ok && dbusErr.Name == errNotFound {
+		if dbusErr, ok := errors.AsType[dbus.Error](err); ok && dbusErr.Name == portalrequest.NameNotFound {
 			entries[i] = nil
 			continue
 		}

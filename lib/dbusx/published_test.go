@@ -50,7 +50,7 @@ func TestAPublishedValueIsAnnouncedOnlyWhenItChanges(t *testing.T) {
 	wire.Require(t, `signal ["b", "c"]`, `signal @as []`)
 	release()
 	list.Set([]string{"unannounced"})
-	if err := conn.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
+	if err := dbustest.RoundTrip(conn); err != nil {
 		t.Fatal(err)
 	}
 	if release, err = dbusx.Serve(conn, dbusx.Service{Name: name, Path: path, Interface: iface, Published: []dbusx.PublishedProperty{list}}); err != nil {
@@ -318,7 +318,7 @@ func TestAFollowerThatJoinsBetweenAChangeAndItsAnnouncementGetsNoOlderValue(t *t
 			following <- err
 		}()
 		reader := bus.Conn(t).Object(conn.Names()[0], path)
-		read := reader.Go(dbusx.PropertiesInterface+".Get", 0, make(chan *dbus.Call, 1), iface, "N")
+		read := reader.Go(dbusx.MethodGet, 0, make(chan *dbus.Call, 1), iface, "N")
 		if err := reader.Call("org.freedesktop.DBus.Peer.Ping", 0).Err; err != nil {
 			t.Fatal(err)
 		}

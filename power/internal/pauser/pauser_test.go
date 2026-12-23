@@ -118,7 +118,7 @@ func (m manager) act(method, name string, change func(*fakeUnit)) *dbus.Error {
 	m.f.calls = append(m.f.calls, method+" "+name)
 	if msg, ok := m.f.fail[method+" "+name]; ok {
 		delete(m.f.fail, method+" "+name)
-		return dbus.NewError("org.freedesktop.DBus.Error.Failed", []any{msg})
+		return dbus.NewError(dbusx.NameFailed, []any{msg})
 	}
 	u, ok := m.f.units[name]
 	if !ok {

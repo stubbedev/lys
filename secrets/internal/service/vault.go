@@ -285,7 +285,7 @@ func (s *Service) promptVaultUnlock(ctx context.Context) bool {
 	}
 }
 
-var errReadOnly = dbus.NewError(errNotSupported, []any{"the Bitwarden vault collection is read-only"})
+var errReadOnly = dbus.NewError(dbusx.NameNotSupported, []any{"the Bitwarden vault collection is read-only"})
 
 // vaultCollectionMethods is org.freedesktop.Secret.Collection for the
 // vault collection, which is read-only.

@@ -11,13 +11,6 @@ import (
 // results.
 type Vardict = map[string]dbus.Variant
 
-// Response codes of an interactive method's (u, a{sv}) reply.
-const (
-	ResponseSuccess   uint32 = 0
-	ResponseCancelled uint32 = 1
-	ResponseOther     uint32 = 2
-)
-
 // optU32 reads a u32 option, also accepting a u64 that fits.
 func optU32(options Vardict, key string) (uint32, bool) {
 	switch v := options[key].Value().(type) {

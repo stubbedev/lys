@@ -334,12 +334,12 @@ func TestWhatNobodyIsToldOfAnnouncesNothing(t *testing.T) {
 func TestTheInterfaceIsReadOnlyAndDescribesItself(t *testing.T) {
 	_, _, bus := daemonFixture(t)
 	obj := bus.Conn(t).Object(Address.Name, Address.Path)
-	err := obj.Call(dbusx.PropertiesInterface+".Set", 0, Interface, "Outputs", dbus.MakeVariant([]DeviceState{})).Err
+	err := obj.Call(dbusx.MethodSet, 0, Interface, "Outputs", dbus.MakeVariant([]DeviceState{})).Err
 	if dbusxtest.ErrorName(err) != dbusx.NamePropertyReadOnly {
 		t.Errorf("Set = %v, want PropertyReadOnly", err)
 	}
 	var xml string
-	if err := obj.Call(dbusx.IntrospectableInterface+".Introspect", 0).Store(&xml); err != nil {
+	if err := obj.Call(dbusx.MethodIntrospect, 0).Store(&xml); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{

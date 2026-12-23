@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/rfkill"
+	"github.com/stubbedev/lys/lib/statusnotifier"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/notifytest"
@@ -368,7 +369,7 @@ func TestTheTraySourceActivatesTheItemsTheTrayHolds(t *testing.T) {
 	store := sni.NewStore()
 	tray := &fakeTray{}
 	l := launcherTray{store: store, tray: tray}
-	item := sni.Item{Bus: ":1.4", Path: "/StatusNotifierItem", ID: "player"}
+	item := sni.Item{Bus: ":1.4", Path: statusnotifier.ItemPath, ID: "player"}
 	if err := l.Activate(context.Background(), item); err != nil {
 		t.Fatal(err)
 	}

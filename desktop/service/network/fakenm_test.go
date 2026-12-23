@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
+	"github.com/stubbedev/lys/desktop/service/network/openconnect"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -110,7 +112,7 @@ func startFakeNM(t *testing.T) *fakeNM {
 }
 
 // errStopping is what a call that reaches NM as it exits gets.
-var errStopping = dbus.NewError("org.freedesktop.DBus.Error.NoReply", []any{"NetworkManager is stopping"})
+var errStopping = dbus.NewError(dbusx.NameNoReply, []any{"NetworkManager is stopping"})
 
 // serve admits a method call that emits on the connection, counting it
 // in flight until done; a stopping NM refuses it.
@@ -707,7 +709,7 @@ func settingPath(i int) dbus.ObjectPath {
 
 func TestStoppingNMLetsTheCallsInFlightFinishAndRefusesNewOnes(t *testing.T) {
 	f := startFakeNM(t)
-	profile := f.addProfile(vpnConnection("work", "Work", "org.freedesktop.NetworkManager.openconnect", nil))
+	profile := f.addProfile(vpnConnection("work", "Work", openconnect.ServiceType, nil))
 	held := make(chan struct{})
 	f.mu.Lock()
 	f.held = held

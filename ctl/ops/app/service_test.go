@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -20,7 +21,7 @@ import (
 type portal struct{ told chan []string }
 
 func (p portal) Lookup(string, string) (map[string][]string, dbus.Variant, *dbus.Error) {
-	return nil, dbus.MakeVariant(""), dbus.NewError("org.freedesktop.portal.Error.NotFound", nil)
+	return nil, dbus.MakeVariant(""), dbus.NewError(portalrequest.NameNotFound, nil)
 }
 
 func (p portal) SetPermission(_ string, _ bool, kind, _ string, choice []string) *dbus.Error {

@@ -53,7 +53,7 @@ func serveAutoDaemon(t *testing.T, bus *dbustest.Bus, state any) *fakeAutoDaemon
 func (f *fakeAutoDaemon) announce(t *testing.T, state any) {
 	t.Helper()
 	f.state.Store(state)
-	err := f.conn.Emit(autobrightness.ServicePath, dbusx.PropertiesInterface+".PropertiesChanged",
+	err := f.conn.Emit(autobrightness.ServicePath, dbusx.PropertiesChanged.Name(),
 		autobrightness.Interface, map[string]dbus.Variant{autobrightness.Property: dbus.MakeVariant(state)}, []string{})
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +63,7 @@ func (f *fakeAutoDaemon) announce(t *testing.T, state any) {
 func (f *fakeAutoDaemon) announceRoom(t *testing.T, room autobrightness.Room) {
 	t.Helper()
 	f.room.Store(room.String())
-	err := f.conn.Emit(autobrightness.ServicePath, dbusx.PropertiesInterface+".PropertiesChanged",
+	err := f.conn.Emit(autobrightness.ServicePath, dbusx.PropertiesChanged.Name(),
 		autobrightness.Interface, map[string]dbus.Variant{autobrightness.RoomProperty: dbus.MakeVariant(room.String())}, []string{})
 	if err != nil {
 		t.Fatal(err)

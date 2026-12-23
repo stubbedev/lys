@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/lib/shellbus"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -57,7 +58,7 @@ func TestADialogWaitsForTheShellToAppear(t *testing.T) {
 	done := openFileAsync(t, r)
 	r.awaitWaiting(t)
 	serveChooser(t, r, "file:///late.png")
-	if code := waittest.For(t, done, "the call to reply"); code != ResponseSuccess {
+	if code := waittest.For(t, done, "the call to reply"); code != portalrequest.ResponseSuccess {
 		t.Errorf("OpenFile = %d once the shell appeared, want success", code)
 	}
 	if r.waiting(t) {
@@ -72,7 +73,7 @@ func TestADialogWithoutAShellFailsAfterTheBound(t *testing.T) {
 	r := newRigWaiting(t, bound)
 	start := time.Now()
 	done := openFileAsync(t, r)
-	if code := waittest.For(t, done, "the bounded wait for the shell to end"); code != ResponseOther {
+	if code := waittest.For(t, done, "the bounded wait for the shell to end"); code != portalrequest.ResponseOther {
 		t.Errorf("OpenFile = %d without a shell, want other", code)
 	}
 	if waited := time.Since(start); waited < bound {
@@ -92,7 +93,7 @@ func TestClosingARequestEndsTheWaitForTheShell(t *testing.T) {
 	if err := r.client.Object(BusName, handle).Call(RequestIface+".Close", 0).Err; err != nil {
 		t.Fatal(err)
 	}
-	if code := waittest.For(t, done, "the call to reply"); code != ResponseCancelled {
+	if code := waittest.For(t, done, "the call to reply"); code != portalrequest.ResponseCancelled {
 		t.Errorf("OpenFile = %d after Close, want cancelled", code)
 	}
 	if r.waiting(t) {
@@ -113,7 +114,7 @@ func TestAShellDyingMidDialogFailsAtOnce(t *testing.T) {
 	if err := shell.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if code := waittest.For(t, done, "the call to reply"); code != ResponseOther {
+	if code := waittest.For(t, done, "the call to reply"); code != portalrequest.ResponseOther {
 		t.Errorf("OpenFile = %d after the shell died, want other", code)
 	}
 }

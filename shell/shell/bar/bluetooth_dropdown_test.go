@@ -905,7 +905,7 @@ func TestBtDropdownRefusedPowerOnPutsTheSwitchBack(t *testing.T) {
 	off := btState()
 	off.Enabled = false
 	d, src := newTestBtDropdown(t, off)
-	src.fail["enable"] = errors.New("org.bluez.Error.Blocked")
+	src.fail["enable"] = errors.New("a switch blocks the adapter")
 	d.toggle.SetOn(true)
 	if !slices.Equal(src.Calls(), []string{"enable"}) {
 		t.Fatalf("calls = %v, want one enable", src.Calls())
@@ -916,7 +916,7 @@ func TestBtDropdownRefusedPowerOnPutsTheSwitchBack(t *testing.T) {
 	if !visible(d.emptyOff) {
 		t.Error("a refused power-on hid the off state")
 	}
-	wantFailure(t, "a refused power-on", d.failed, "Could not turn Bluetooth on", "org.bluez.Error.Blocked")
+	wantFailure(t, "a refused power-on", d.failed, "Could not turn Bluetooth on", "a switch blocks the adapter")
 	delete(src.fail, "enable")
 	d.toggle.SetOn(true)
 	if !d.toggle.On() || visible(d.failed) {
@@ -926,12 +926,12 @@ func TestBtDropdownRefusedPowerOnPutsTheSwitchBack(t *testing.T) {
 
 func TestBtDropdownRefusedPowerOffPutsTheSwitchBack(t *testing.T) {
 	d, src := newTestBtDropdown(t, btState())
-	src.fail["disable"] = errors.New("org.bluez.Error.Failed")
+	src.fail["disable"] = errors.New("the adapter stays on")
 	d.toggle.SetOn(false)
 	if !d.toggle.On() || !d.enabled {
 		t.Error("a refused power-off left the switch off")
 	}
-	wantFailure(t, "a refused power-off", d.failed, "Could not turn Bluetooth off", "org.bluez.Error.Failed")
+	wantFailure(t, "a refused power-off", d.failed, "Could not turn Bluetooth off", "the adapter stays on")
 }
 
 func TestBtDropdownPowerOnThatGoesThroughShowsNoError(t *testing.T) {
@@ -949,12 +949,12 @@ func TestBtDropdownPowerOnThatGoesThroughShowsNoError(t *testing.T) {
 
 func TestBtDropdownRefusedScanEndsAtOnce(t *testing.T) {
 	d, src := newTestBtDropdown(t, btState())
-	src.fail["scan"] = errors.New("org.bluez.Error.NotReady")
+	src.fail["scan"] = errors.New("the adapter is not ready")
 	d.scanBtn.OnClick()
 	if d.scanning || !d.scanBtn.Enabled() || widget.HasClass(d.scanBtn, "scanning") {
 		t.Error("a refused scan keeps the button scanning")
 	}
-	wantFailure(t, "a refused scan", d.failed, "Could not search for devices", "org.bluez.Error.NotReady")
+	wantFailure(t, "a refused scan", d.failed, "Could not search for devices", "the adapter is not ready")
 	if visible(d.scanningHint) || !visible(d.emptyNoDevices) {
 		t.Error("a refused scan still shows the scanning hint")
 	}

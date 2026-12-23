@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/app"
 )
@@ -285,28 +286,28 @@ func (b hotkeyBinding) bind(g *globalShortcuts, r bindRequest) (uint32, func(str
 		why, err := h.tryAssign(sc.ID, shownAs(sc), trigger)
 		if err != nil {
 			warnf("global shortcuts: %v", err)
-			return fail(ResponseOther)
+			return fail(portalrequest.ResponseOther)
 		}
 		if why != "" {
 			rows = append(rows, portaldialogs.ShortcutRow{ID: sc.ID, Description: shownAs(sc), Trigger: trigger, Refusal: why})
 		}
 	}
-	code := ResponseSuccess
+	code := portalrequest.ResponseSuccess
 	confirmed, err := h.editTriggers(rows, func(rows []portaldialogs.ShortcutRow) ([]portaldialogs.ShortcutTrigger, bool) {
 		ok, triggers, err := r.dialogs.BindShortcuts(r.c.onShell(), r.c.caller, portaldialogs.ShortcutsRequest{
 			Title: shortcutsTitle, Note: shortcutsNote(r.owner), Rows: rows,
 		})
 		code = r.c.response("global shortcuts", ok, err)
-		return triggers, code == ResponseSuccess
+		return triggers, code == portalrequest.ResponseSuccess
 	})
 	if err != nil {
 		warnf("global shortcuts: %v", err)
-		return fail(ResponseOther)
+		return fail(portalrequest.ResponseOther)
 	}
 	if !confirmed {
 		return fail(code)
 	}
-	return ResponseSuccess, g.hotkeyTriggers(r.owner, r.before)
+	return portalrequest.ResponseSuccess, g.hotkeyTriggers(r.owner, r.before)
 }
 
 func (hotkeyBinding) keptTrigger(g *globalShortcuts, owner shortcutOwner, before []permissions.Shortcut) func(string) string {

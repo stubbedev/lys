@@ -14,24 +14,17 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/statusnotifier"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/wm/internal/xwayland"
-)
-
-const (
-	watcherName  = "org.kde.StatusNotifierWatcher"
-	watcherPath  = "/StatusNotifierWatcher"
-	watcherIface = "org.kde.StatusNotifierWatcher"
-	itemIface    = "org.kde.StatusNotifierItem"
-	itemPath     = dbus.ObjectPath("/StatusNotifierItem")
 )
 
 const busTimeout = 5 * time.Second
 
 var (
-	newIcon    = dbusx.NewSignal[struct{}](itemIface, "NewIcon")
-	newTitle   = dbusx.NewSignal[struct{}](itemIface, "NewTitle")
-	newToolTip = dbusx.NewSignal[struct{}](itemIface, "NewToolTip")
+	newIcon    = dbusx.NewSignal[struct{}](statusnotifier.ItemInterface, "NewIcon")
+	newTitle   = dbusx.NewSignal[struct{}](statusnotifier.ItemInterface, "NewTitle")
+	newToolTip = dbusx.NewSignal[struct{}](statusnotifier.ItemInterface, "NewToolTip")
 )
 
 type Host struct {
@@ -162,8 +155,8 @@ func (it *item) hangUp(conn *dbus.Conn) {
 }
 
 func (it *item) serve(ctx context.Context, conn *dbus.Conn) error {
-	if _, err := dbusx.Export(conn, itemPath, dbusx.Interface{
-		Name: itemIface, Methods: methods{it}, Properties: it.properties(),
+	if _, err := dbusx.Export(conn, statusnotifier.ItemPath, dbusx.Interface{
+		Name: statusnotifier.ItemInterface, Methods: methods{it}, Properties: it.properties(),
 		Signals: []dbusx.SignalDecl{newIcon, newTitle, newToolTip},
 	}); err != nil {
 		return err
@@ -174,12 +167,12 @@ func (it *item) serve(ctx context.Context, conn *dbus.Conn) error {
 	}
 	call, cancel := context.WithTimeout(ctx, busTimeout)
 	defer cancel()
-	err := conn.Object(watcherName, watcherPath).CallWithContext(call, watcherIface+".RegisterStatusNotifierItem", 0, names[0]).Err
-	if derr, ok := errors.AsType[dbus.Error](err); ok && derr.Name == "org.freedesktop.DBus.Error.ServiceUnknown" {
+	err := conn.Object(statusnotifier.WatcherName, statusnotifier.WatcherPath).CallWithContext(call, statusnotifier.WatcherInterface+".RegisterStatusNotifierItem", 0, names[0]).Err
+	if dbusx.Unowned(err) {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("register with %s: %w", watcherName, err)
+		return fmt.Errorf("register with %s: %w", statusnotifier.WatcherName, err)
 	}
 	return nil
 }
@@ -191,10 +184,10 @@ func (it *item) announce(conn *dbus.Conn) error {
 	it.mu.Unlock()
 	var errs []error
 	if pending&titleChanged != 0 {
-		errs = append(errs, newTitle.Emit(conn, itemPath, struct{}{}), newToolTip.Emit(conn, itemPath, struct{}{}))
+		errs = append(errs, newTitle.Emit(conn, statusnotifier.ItemPath, struct{}{}), newToolTip.Emit(conn, statusnotifier.ItemPath, struct{}{}))
 	}
 	if pending&iconChanged != 0 {
-		errs = append(errs, newIcon.Emit(conn, itemPath, struct{}{}))
+		errs = append(errs, newIcon.Emit(conn, statusnotifier.ItemPath, struct{}{}))
 	}
 	return errors.Join(errs...)
 }

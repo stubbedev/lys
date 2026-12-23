@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -67,7 +68,7 @@ func TestALogindRefusalIsTheActionsError(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Setenv(wmipc.SocketEnv, "")
 			fake := logindtest.Start(t, logindtest.Config{Display: display})
-			fake.Refuse(c.method, dbus.NewError("org.freedesktop.DBus.Error.AccessDenied", []any{"access denied"}))
+			fake.Refuse(c.method, dbus.NewError(dbusx.NameAccessDenied, []any{"access denied"}))
 			err := c.run(on(fake.Bus.Conn(t)), t.Context())
 			if err == nil || err.Error() != c.refusal {
 				t.Fatalf("%s: err %v, want %q", c.name, err, c.refusal)

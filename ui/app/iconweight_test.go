@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/icons"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/lib/portalsettings"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -28,10 +29,10 @@ func (p weightPortal) ReadAll([]string) (map[string]map[string]dbus.Variant, *db
 func TestAnAppDrawsItsIconsAtThePublishedWeight(t *testing.T) {
 	bus := dbustest.Start(t)
 	portalConn := bus.Conn(t)
-	if err := portalConn.Export(weightPortal{weight: "bold"}, "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Settings"); err != nil {
+	if err := portalConn.Export(weightPortal{weight: "bold"}, portalrequest.Path, portalsettings.Interface); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := portalConn.RequestName("org.freedesktop.portal.Desktop", dbus.NameFlagDoNotQueue); err != nil {
+	if _, err := portalConn.RequestName(portalrequest.Name, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
 	m := portalsettings.NewOn(bus.Conn(t))
@@ -44,7 +45,7 @@ func TestAnAppDrawsItsIconsAtThePublishedWeight(t *testing.T) {
 	}
 	publish := func(weight string) {
 		t.Helper()
-		if err := portalConn.Emit("/org/freedesktop/portal/desktop", "org.freedesktop.portal.Settings.SettingChanged", portalsettings.AppearanceNamespace, portalsettings.IconWeightKey, dbus.MakeVariant(weight)); err != nil {
+		if err := portalConn.Emit(portalrequest.Path, portalsettings.Interface+".SettingChanged", portalsettings.AppearanceNamespace, portalsettings.IconWeightKey, dbus.MakeVariant(weight)); err != nil {
 			t.Fatal(err)
 		}
 	}

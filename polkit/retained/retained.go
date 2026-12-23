@@ -16,7 +16,7 @@ import (
 const (
 	ServiceName = "dev.stubbe.lys.Polkit1"
 	ServicePath = dbus.ObjectPath("/dev/stubbe/lys/Polkit")
-	Interface   = "dev.stubbe.lys.Polkit1"
+	Interface   = ServiceName
 	Property    = "TemporaryAuthorizations"
 )
 

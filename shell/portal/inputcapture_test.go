@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/eis/eistest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
@@ -78,7 +79,7 @@ func (r *captureRig) started(t *testing.T) {
 	t.Helper()
 	r.create(t)
 	serveDialogs(t, r.rig, true)
-	if code, res := r.start(t, captureCapabilities); code != ResponseSuccess || res["capabilities"].Value() != captureCapabilities {
+	if code, res := r.start(t, captureCapabilities); code != portalrequest.ResponseSuccess || res["capabilities"].Value() != captureCapabilities {
 		t.Fatalf("Start = %d %v", code, res)
 	}
 	r.wm.AwaitCapture(t)
@@ -97,7 +98,7 @@ func (r *captureRig) call(t *testing.T, method string, options Vardict) uint32 {
 func (r *captureRig) zones(t *testing.T) ([]zoneWire, uint32) {
 	t.Helper()
 	code, res := r.interactive(t, InputCaptureIface+".GetZones", handle, sessA, "org.kvm", Vardict{})
-	if code != ResponseSuccess {
+	if code != portalrequest.ResponseSuccess {
 		t.Fatalf("GetZones = %d", code)
 	}
 	var zones []zoneWire
@@ -116,7 +117,7 @@ func barrier(id uint32, x1, y1, x2, y2 int32) Vardict {
 func (r *captureRig) barriers(t *testing.T, zoneSet uint32, barriers ...Vardict) (uint32, []uint32) {
 	t.Helper()
 	code, res := r.interactive(t, InputCaptureIface+".SetPointerBarriers", handle, sessA, "org.kvm", Vardict{}, barriers, zoneSet)
-	if code != ResponseSuccess {
+	if code != portalrequest.ResponseSuccess {
 		return code, nil
 	}
 	return code, res["failed_barriers"].Value().([]uint32)
@@ -138,30 +139,30 @@ func signalOptions(s *dbus.Signal) map[string]dbus.Variant {
 func TestInputCaptureStartAsksFirst(t *testing.T) {
 	r := newCaptureRig(t)
 	r.create(t)
-	if code, _ := r.start(t, captureCapabilities); code != ResponseCancelled {
+	if code, _ := r.start(t, captureCapabilities); code != portalrequest.ResponseCancelled {
 		t.Errorf("Start without a shell = %d", code)
 	}
 	d := serveDialogs(t, r.rig, false)
-	if code, _ := r.start(t, captureCapabilities); code != ResponseCancelled {
+	if code, _ := r.start(t, captureCapabilities); code != portalrequest.ResponseCancelled {
 		t.Errorf("denied Start = %d", code)
 	}
 	if got := d.asked.Load(); len(got) == 0 || !strings.Contains(got[0].(portaldialogs.AccessRequest).Body, "your keyboard and your pointer") {
 		t.Errorf("consent asked %v, want the devices named", got)
 	}
 	for _, caps := range []uint32{0, 4} {
-		if code, _ := r.start(t, caps); code != ResponseOther {
+		if code, _ := r.start(t, caps); code != portalrequest.ResponseOther {
 			t.Errorf("Start with capabilities %d = %d, want other", caps, code)
 		}
 	}
-	if code := r.call(t, "Enable", Vardict{}); code != ResponseOther {
+	if code := r.call(t, "Enable", Vardict{}); code != portalrequest.ResponseOther {
 		t.Errorf("Enable before Start = %d", code)
 	}
 	d.yes.Store(true)
-	if code, res := r.start(t, capturePointer|4); code != ResponseSuccess || res["capabilities"].Value() != capturePointer {
+	if code, res := r.start(t, capturePointer|4); code != portalrequest.ResponseSuccess || res["capabilities"].Value() != capturePointer {
 		t.Errorf("allowed Start = %d %v, want the pointer alone", code, res)
 	}
 	r.wm.AwaitCapture(t)
-	if code, _ := r.start(t, captureCapabilities); code != ResponseOther {
+	if code, _ := r.start(t, captureCapabilities); code != portalrequest.ResponseOther {
 		t.Errorf("a second Start = %d", code)
 	}
 }
@@ -186,10 +187,10 @@ func TestInputCaptureZonesFollowTheOutputs(t *testing.T) {
 	if next == set || len(zones) != 3 {
 		t.Errorf("after the hotplug zone set %d %v, want a new set of three", next, zones)
 	}
-	if code, _ := r.barriers(t, set, barrier(1, 4000, 0, 4000, 599)); code != ResponseOther {
+	if code, _ := r.barriers(t, set, barrier(1, 4000, 0, 4000, 599)); code != portalrequest.ResponseOther {
 		t.Errorf("barriers on the stale zone set %d = %d, want other", set, code)
 	}
-	if code, failed := r.barriers(t, next, barrier(1, 4000, 0, 4000, 599)); code != ResponseSuccess || len(failed) != 0 {
+	if code, failed := r.barriers(t, next, barrier(1, 4000, 0, 4000, 599)); code != portalrequest.ResponseSuccess || len(failed) != 0 {
 		t.Errorf("barriers on the current zone set = %d, failed %v", code, failed)
 	}
 	r.wm.ExpectCaptureCommand(t, `{"command":"barriers","barriers":[{"id":1,"x1":4000,"y1":0,"x2":4000,"y2":599}]}`)
@@ -213,7 +214,7 @@ func TestSetPointerBarriersFailsTheOnesOffTheOutsideEdges(t *testing.T) {
 		barrier(10, 1919, 1080, 1919, 1080),
 		barrier(1, 0, 0, 0, 10),
 	)
-	if code != ResponseSuccess {
+	if code != portalrequest.ResponseSuccess {
 		t.Fatalf("SetPointerBarriers = %d", code)
 	}
 	if want := []uint32{5, 6, 7, 8, 0, 9, 1}; !slices.Equal(failed, want) {
@@ -242,7 +243,7 @@ func (r *captureRig) connectEIS(t *testing.T) *eistest.Client {
 func TestCapturedInputReachesTheEISReceiver(t *testing.T) {
 	r := newCaptureRig(t)
 	r.started(t)
-	if code := r.call(t, "Enable", Vardict{}); code != ResponseOther {
+	if code := r.call(t, "Enable", Vardict{}); code != portalrequest.ResponseOther {
 		t.Errorf("Enable before ConnectToEIS = %d", code)
 	}
 	c := r.connectEIS(t)
@@ -252,7 +253,7 @@ func TestCapturedInputReachesTheEISReceiver(t *testing.T) {
 	_, set := r.zones(t)
 	r.barriers(t, set, barrier(7, 3200, 0, 3200, 1023))
 	r.wm.ExpectCaptureCommand(t, `{"command":"barriers","barriers":[{"id":7,"x1":3200,"y1":0,"x2":3200,"y2":1023}]}`)
-	if code := r.call(t, "Enable", Vardict{}); code != ResponseSuccess {
+	if code := r.call(t, "Enable", Vardict{}); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Enable = %d", code)
 	}
 	r.wm.ExpectCaptureCommand(t, `{"command":"enable"}`)
@@ -277,10 +278,10 @@ func TestCapturedInputReachesTheEISReceiver(t *testing.T) {
 		t.Errorf("the EIS receiver got %q, want %q", got, want)
 	}
 
-	if code := r.call(t, "Release", Vardict{"activation_id": dbus.MakeVariant(uint32(4)), "cursor_position": dbus.MakeVariant(struct{ X, Y float64 }{10, 20})}); code != ResponseSuccess {
+	if code := r.call(t, "Release", Vardict{"activation_id": dbus.MakeVariant(uint32(4)), "cursor_position": dbus.MakeVariant(struct{ X, Y float64 }{10, 20})}); code != portalrequest.ResponseSuccess {
 		t.Errorf("Release of an old activation = %d", code)
 	}
-	if code := r.call(t, "Release", Vardict{"activation_id": dbus.MakeVariant(uint32(5)), "cursor_position": dbus.MakeVariant(struct{ X, Y float64 }{100, 200.5})}); code != ResponseSuccess {
+	if code := r.call(t, "Release", Vardict{"activation_id": dbus.MakeVariant(uint32(5)), "cursor_position": dbus.MakeVariant(struct{ X, Y float64 }{100, 200.5})}); code != portalrequest.ResponseSuccess {
 		t.Errorf("Release = %d", code)
 	}
 	r.wm.ExpectCaptureCommand(t, `{"command":"release","at":{"x":100,"y":200.5}}`)
@@ -296,7 +297,7 @@ func TestALockOnLysWMDisablesTheSession(t *testing.T) {
 	r := newCaptureRig(t)
 	r.started(t)
 	c := r.connectEIS(t)
-	if code := r.call(t, "Enable", Vardict{}); code != ResponseSuccess {
+	if code := r.call(t, "Enable", Vardict{}); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Enable = %d", code)
 	}
 	r.wm.SendCapture(t, `{"event":"activated","activation":1,"at":{"x":3204,"y":500},"barrier":7}`)

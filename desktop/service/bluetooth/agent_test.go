@@ -365,7 +365,7 @@ func TestPairingFlowRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := <-paired
-	if bluetoothtest.ErrorName(err) != "org.bluez.Error.AuthenticationRejected" {
+	if bluetoothtest.ErrorName(err) != bluez.ErrAuthenticationRejected {
 		t.Fatalf("Pair = %v, want AuthenticationRejected", err)
 	}
 	if d, _ := s.State().Device(bluetoothtest.Dev2); d.Paired {
@@ -396,7 +396,7 @@ func TestPairingFlowPinAndPasskey(t *testing.T) {
 	go func() { done <- s.Device(bluetoothtest.Dev1).Pair(ctx) }()
 	waitPairing(t, s)
 	s.CancelPendingRequest()
-	if err := <-done; bluetoothtest.ErrorName(err) != "org.bluez.Error.AuthenticationCanceled" {
+	if err := <-done; bluetoothtest.ErrorName(err) != bluez.ErrAuthenticationCanceled {
 		t.Fatalf("cancelled passkey pairing = %v, want AuthenticationCanceled", err)
 	}
 	got := f.Replies()

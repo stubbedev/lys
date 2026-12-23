@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdnotify"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -58,17 +59,22 @@ type fakeBus struct {
 	routes  []dbusx.Route
 }
 
-func (f *fakeBus) Call(ctx context.Context, _ string, _ dbus.ObjectPath, method string, _ dbus.Flags, ret any, args ...any) error {
+func (f *fakeBus) HasOwner(_ context.Context, name string) (bool, error) {
+	f.called("HasOwner")
+	return name == f.owned, nil
+}
+
+func (f *fakeBus) called(method string) {
 	f.mu.Lock()
+	defer f.mu.Unlock()
 	if goroutine() == f.caller {
 		f.onCall++
 	}
 	f.methods = append(f.methods, method)
-	f.mu.Unlock()
-	if method == "org.freedesktop.DBus.NameHasOwner" {
-		*ret.(*bool) = args[0] == f.owned
-		return nil
-	}
+}
+
+func (f *fakeBus) Call(ctx context.Context, _ string, _ dbus.ObjectPath, method string, _ dbus.Flags, ret any, _ ...any) error {
+	f.called(method)
 	if f.release != nil {
 		select {
 		case <-f.release:
@@ -151,7 +157,7 @@ func TestCloseFollowsItsNotify(t *testing.T) {
 }
 
 func TestStuckDaemonDropsPastTheQueue(t *testing.T) {
-	f := &fakeBus{owned: portalDesktopName, release: make(chan struct{})}
+	f := &fakeBus{owned: portalrequest.Name, release: make(chan struct{})}
 	n := NewWithDial(func() (Bus, error) { return f, nil }, started)
 	for range 2 * queueDepth {
 		n.Notify(Notification{Title: "t"})
@@ -170,7 +176,7 @@ func TestStuckDaemonDropsPastTheQueue(t *testing.T) {
 }
 
 func TestShutdownSendsWhatIsQueued(t *testing.T) {
-	f := &fakeBus{owned: portalDesktopName}
+	f := &fakeBus{owned: portalrequest.Name}
 	n := NewWithDial(func() (Bus, error) { return f, nil }, started)
 	n.Notify(Notification{Title: "t"})
 	n.Shutdown()

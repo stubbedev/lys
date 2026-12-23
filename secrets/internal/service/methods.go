@@ -38,7 +38,7 @@ func (m serviceMethods) OpenSession(sender dbus.Sender, algorithm string, input 
 		}
 		t, output = dh, dbus.MakeVariant(public)
 	default:
-		return dbus.Variant{}, "", dbus.NewError(errNotSupported, []any{"unsupported transport algorithm " + algorithm})
+		return dbus.Variant{}, "", dbus.NewError(dbusx.NameNotSupported, []any{"unsupported transport algorithm " + algorithm})
 	}
 	s := m.s
 	s.mu.Lock()

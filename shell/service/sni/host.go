@@ -11,16 +11,13 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
+	"github.com/stubbedev/lys/lib/statusnotifier"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
 // D-Bus names for the SNI protocol.
 const (
-	WatcherName  = "org.kde.StatusNotifierWatcher"
-	WatcherPath  = "/StatusNotifierWatcher"
-	WatcherIface = "org.kde.StatusNotifierWatcher"
-	HostIface    = "org.kde.StatusNotifierHost"
-	ItemIface    = "org.kde.StatusNotifierItem"
+	WatcherName = statusnotifier.WatcherName
 	// ProtocolVersion is the watcher's advertised protocol version.
 	ProtocolVersion = int32(0)
 )
@@ -33,11 +30,6 @@ var (
 	// menuDebounce coalesces a burst of DBusMenu change signals into
 	// one refetch.
 	menuDebounce = 100 * time.Millisecond
-)
-
-const (
-	busIface          = "org.freedesktop.DBus"
-	errNameHasNoOwner = busIface + ".Error.NameHasNoOwner"
 )
 
 // answerTimeout is how long a peer, a tray item or an external watcher,
@@ -186,14 +178,14 @@ func (h *Host) Actions() *Actions { return &Actions{conn: h.conn} }
 // claimWatcher exports the watcher object and requests its name when
 // nobody owns it; h.watcher stays nil when a watcher already runs.
 func (h *Host) claimWatcher() error {
-	var owner string
-	call := h.conn.BusObject().Call("org.freedesktop.DBus.GetNameOwner", 0, WatcherName)
-	if err := call.Store(&owner); err == nil && owner != "" {
-		h.externalAsOf = call.ResponseSequence
+	ctx, cancel := h.answer()
+	defer cancel()
+	if _, answered, err := dbusx.NameOwnerAsOf(ctx, h.conn, WatcherName); err == nil {
+		h.externalAsOf = answered
 		return nil
 	}
 	w := newWatcher(h)
-	release, err := dbusx.Serve(h.conn, dbusx.Service{Name: WatcherName, Path: WatcherPath, Interface: WatcherIface, Methods: w, Properties: w.properties()})
+	release, err := dbusx.Serve(h.conn, dbusx.Service{Name: WatcherName, Path: statusnotifier.WatcherPath, Interface: statusnotifier.WatcherInterface, Methods: w, Properties: w.properties()})
 	if errors.Is(err, dbusx.ErrNameTaken) {
 		return nil
 	}
@@ -209,8 +201,8 @@ func (h *Host) claimWatcher() error {
 func (h *Host) registerHost() error {
 	ctx, cancel := h.answer()
 	defer cancel()
-	const method = WatcherIface + ".RegisterStatusNotifierHost"
-	if err := h.conn.Object(WatcherName, WatcherPath).CallWithContext(ctx, method, 0, h.conn.Names()[0]).Err; err != nil {
+	const method = statusnotifier.WatcherInterface + ".RegisterStatusNotifierHost"
+	if err := h.conn.Object(WatcherName, statusnotifier.WatcherPath).CallWithContext(ctx, method, 0, h.conn.Names()[0]).Err; err != nil {
 		return fmt.Errorf("sni: %s within %s: %w", method, h.timeout, err)
 	}
 	return nil
@@ -373,7 +365,7 @@ func (h *Host) wantedPixmapSizes() []int {
 // they say while the host serves the watcher role.
 func (h *Host) externalRoutes() []dbusx.Route {
 	return []dbusx.Route{
-		dbusx.OnOthers(WatcherIface, WatcherPath, func(sig *dbus.Signal) error {
+		dbusx.OnOthers(statusnotifier.WatcherInterface, statusnotifier.WatcherPath, func(sig *dbus.Signal) error {
 			reg, _ := firstString(sig.Body)
 			name := sig.Name
 			h.onLoop(func() {
@@ -381,9 +373,9 @@ func (h *Host) externalRoutes() []dbusx.Route {
 					return
 				}
 				switch name {
-				case WatcherIface + ".StatusNotifierItemRegistered":
+				case statusnotifier.WatcherInterface + ".StatusNotifierItemRegistered":
 					h.registered(reg)
-				case WatcherIface + ".StatusNotifierItemUnregistered":
+				case statusnotifier.WatcherInterface + ".StatusNotifierItemUnregistered":
 					bus, path := ParseAddress(reg)
 					h.forget(bus, path)
 				}
@@ -453,14 +445,14 @@ func (h *Host) followItem(bus, path string) (*itemFollow, error) {
 		return nil
 	}
 	watch, err := dbusx.WatchSignals(h.ctx, h.conn, dbusx.FromOwner(bus), h.failed,
-		dbusx.OnOthers(ItemIface, dbus.ObjectPath(path), func(sig *dbus.Signal) error {
-			changed(signalProperties(strings.TrimPrefix(sig.Name, ItemIface+".")))
+		dbusx.OnOthers(statusnotifier.ItemInterface, dbus.ObjectPath(path), func(sig *dbus.Signal) error {
+			changed(signalProperties(strings.TrimPrefix(sig.Name, statusnotifier.ItemInterface+".")))
 			return sig.CloseFDs()
 		}),
 		dbusx.On(dbusx.PropertiesChanged, dbus.ObjectPath(path), func(c dbusx.ChangedProperties, _ dbus.Sequence) error {
 			changed(changedProperties(c))
 			return nil
-		}).WithArg0(ItemIface),
+		}).WithArg0(statusnotifier.ItemInterface),
 		dbusx.OnUnder(menuLayoutUpdated, "/", menuChanged),
 		dbusx.OnUnder(menuItemsUpdated, "/", menuChanged),
 	)
@@ -540,8 +532,8 @@ func (h *Host) resync() {
 // scan is over once every name it listed has answered or is read
 // already.
 func (h *Host) orphanScan() {
-	var names []string
-	if err := h.conn.BusObject().CallWithContext(h.ctx, "org.freedesktop.DBus.ListNames", 0).Store(&names); err != nil {
+	names, err := dbusx.Names(h.ctx, h.conn)
+	if err != nil {
 		if h.ctx.Err() == nil {
 			h.failed(fmt.Errorf("listing the bus names to scan for items: %w", err))
 		}
@@ -907,9 +899,8 @@ func newWatcher(h *Host) *watcher {
 func (w *watcher) askOwner(name string) (dbus.Sequence, error) {
 	ctx, cancel := w.host.answer()
 	defer cancel()
-	var owner string
-	call := w.host.conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.GetNameOwner", 0, name)
-	return call.ResponseSequence, call.Store(&owner)
+	_, answered, err := dbusx.NameOwnerAsOf(ctx, w.host.conn, name)
+	return answered, err
 }
 
 // RegisterStatusNotifierItem accepts an item. A bare object path is
@@ -949,8 +940,8 @@ func (w *watcher) register(service string) {
 	}
 	if err != nil || wasLost && lost > answered || w.knowsLocked(bus, path) {
 		w.mu.Unlock()
-		if derr, ok := errors.AsType[dbus.Error](err); err != nil && (!ok || derr.Name != errNameHasNoOwner) {
-			w.host.failed(fmt.Errorf("register %s: the owner of %s: %w", service, bus, err))
+		if derr, ok := errors.AsType[dbus.Error](err); err != nil && (!ok || derr.Name != dbusx.NameHasNoOwner) {
+			w.host.failed(fmt.Errorf("register %s: %w", service, err))
 		}
 		return
 	}
@@ -1052,7 +1043,7 @@ func (w *watcher) announce(member string, service ...string) {
 	for i, s := range service {
 		args[i] = s
 	}
-	if err := w.host.conn.Emit(WatcherPath, WatcherIface+"."+member, args...); err != nil {
+	if err := w.host.conn.Emit(statusnotifier.WatcherPath, statusnotifier.WatcherInterface+"."+member, args...); err != nil {
 		w.host.failed(fmt.Errorf("announce %s: %w", strings.Join(append([]string{member}, service...), " "), err))
 	}
 }
@@ -1080,20 +1071,20 @@ type Actions struct {
 
 // Activate sends the primary activation at the given coordinates.
 func (a *Actions) Activate(ctx context.Context, it Item, x, y int32) error {
-	return a.conn.Object(it.Bus, dbus.ObjectPath(it.Path)).CallWithContext(ctx, ItemIface+".Activate", 0, x, y).Err
+	return a.conn.Object(it.Bus, dbus.ObjectPath(it.Path)).CallWithContext(ctx, statusnotifier.ItemInterface+".Activate", 0, x, y).Err
 }
 
 // SecondaryActivate sends the middle-click activation.
 func (a *Actions) SecondaryActivate(ctx context.Context, it Item, x, y int32) error {
-	return a.conn.Object(it.Bus, dbus.ObjectPath(it.Path)).CallWithContext(ctx, ItemIface+".SecondaryActivate", 0, x, y).Err
+	return a.conn.Object(it.Bus, dbus.ObjectPath(it.Path)).CallWithContext(ctx, statusnotifier.ItemInterface+".SecondaryActivate", 0, x, y).Err
 }
 
 // ContextMenu asks the item to show its own menu.
 func (a *Actions) ContextMenu(ctx context.Context, it Item, x, y int32) error {
-	return a.conn.Object(it.Bus, dbus.ObjectPath(it.Path)).CallWithContext(ctx, ItemIface+".ContextMenu", 0, x, y).Err
+	return a.conn.Object(it.Bus, dbus.ObjectPath(it.Path)).CallWithContext(ctx, statusnotifier.ItemInterface+".ContextMenu", 0, x, y).Err
 }
 
 // Scroll sends a scroll delta along orientation.
 func (a *Actions) Scroll(ctx context.Context, it Item, delta int32, orientation ScrollOrientation) error {
-	return a.conn.Object(it.Bus, dbus.ObjectPath(it.Path)).CallWithContext(ctx, ItemIface+".Scroll", 0, delta, string(orientation)).Err
+	return a.conn.Object(it.Bus, dbus.ObjectPath(it.Path)).CallWithContext(ctx, statusnotifier.ItemInterface+".Scroll", 0, delta, string(orientation)).Err
 }

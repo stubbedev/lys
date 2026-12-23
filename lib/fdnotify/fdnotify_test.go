@@ -62,7 +62,7 @@ func requireServiceUnknown(t *testing.T, err error, want string) {
 		t.Fatalf("without a daemon: %v, want an error containing %q", err, want)
 	}
 	var dbusErr dbus.Error
-	if !errors.As(err, &dbusErr) || dbusErr.Name != "org.freedesktop.DBus.Error.ServiceUnknown" {
+	if !errors.As(err, &dbusErr) || dbusErr.Name != dbusx.NameServiceUnknown {
 		t.Errorf("error %v, want it to wrap the bus's ServiceUnknown", err)
 	}
 }

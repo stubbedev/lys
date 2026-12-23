@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
@@ -191,7 +192,7 @@ func TestARefusedBuiltinIsToasted(t *testing.T) {
 	logtest.Capture(t)
 	t.Setenv(wmipc.SocketEnv, "")
 	fake := logindtest.Start(t, logindtest.Config{Display: "2"})
-	fake.Refuse("Manager.Reboot", dbus.NewError("org.freedesktop.DBus.Error.AccessDenied", []any{"access denied"}))
+	fake.Refuse("Manager.Reboot", dbus.NewError(dbusx.NameAccessDenied, []any{"access denied"}))
 	toasts := make(chan [2]string, 1)
 	r := powerRunner{session: sessionctl.Session{System: sessionctl.On(fake.Bus.Conn(t)), WM: wmclient.New("")}, sleep: func() config.SleepAction { return config.SleepActionSuspend }, invoke: func(fn func()) { fn() }, toast: func(label, icon string) { toasts <- [2]string{label, icon} }}
 	r.run(powermenu.Reboot, config.BuiltinPowerCommand(config.PowerBuiltinReboot))

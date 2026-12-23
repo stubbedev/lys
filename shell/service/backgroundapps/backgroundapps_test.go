@@ -14,8 +14,6 @@ import (
 )
 
 // Monitor is a fake org.freedesktop.background.Monitor.
-const propertiesChanged = "org.freedesktop.DBus.Properties.PropertiesChanged"
-
 type Monitor struct {
 	conn *dbus.Conn
 	mu   sync.Mutex
@@ -48,7 +46,7 @@ func (m *Monitor) set(t *testing.T, apps ...map[string]dbus.Variant) {
 	m.mu.Lock()
 	m.apps = apps
 	m.mu.Unlock()
-	if err := m.conn.Emit(Path, propertiesChanged, Interface, map[string]dbus.Variant{Property: dbus.MakeVariant(apps)}, []string{}); err != nil {
+	if err := m.conn.Emit(Path, dbusx.PropertiesChanged.Name(), Interface, map[string]dbus.Variant{Property: dbus.MakeVariant(apps)}, []string{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -160,7 +158,7 @@ func TestAppsCloseTheDescriptorsOfTheSignalsTheyRead(t *testing.T) {
 	}
 	defer apps.Close()
 	pipe := dbustest.NewPipe(t)
-	if err := m.conn.Emit(Path, propertiesChanged, Interface, map[string]dbus.Variant{"Handed": dbus.MakeVariant(pipe.Write)}, []string{}); err != nil {
+	if err := m.conn.Emit(Path, dbusx.PropertiesChanged.Name(), Interface, map[string]dbus.Variant{"Handed": dbus.MakeVariant(pipe.Write)}, []string{}); err != nil {
 		t.Fatal(err)
 	}
 	pipe.RequireEveryCopyClosed(t)

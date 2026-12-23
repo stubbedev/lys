@@ -15,16 +15,16 @@ import (
 
 	"github.com/stubbedev/lys/lib/appearance"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/internal/goroutine"
 	"github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
 )
-
-const xdgDesktopPortal = "org.freedesktop.portal.Desktop"
 
 const quietWindow = 100 * time.Millisecond
 
@@ -106,10 +106,10 @@ func (p *mockPortal) ReadAll(namespaces []string) (map[string]map[string]dbus.Va
 	defer p.mu.Unlock()
 	p.readAlls++
 	tracked := map[string][]string{
-		schemeNamespace:     {schemeKey, accentKey, contrastKey, motionKey},
-		interfaceNamespace:  {iconThemeKey, fontNameKey, textScaleKey},
-		IdleNamespace:       {SuspendActionKey},
-		AppearanceNamespace: {IconWeightKey},
+		StandardNamespace:       {ColorSchemeKey, AccentColorKey, ContrastKey, ReducedMotionKey},
+		GNOMEInterfaceNamespace: {IconThemeKey, FontNameKey, TextScaleKey},
+		IdleNamespace:           {SuspendActionKey},
+		AppearanceNamespace:     {IconWeightKey},
 	}
 	out := map[string]map[string]dbus.Variant{}
 	for _, ns := range namespaces {
@@ -135,13 +135,13 @@ func (p *mockPortal) read(namespace, key string) (dbus.Variant, error) {
 	if v, ok := p.settings[namespace+"."+key]; ok {
 		return dbus.MakeVariant(v), nil
 	}
-	if namespace == interfaceNamespace && key == iconThemeKey {
+	if namespace == GNOMEInterfaceNamespace && key == IconThemeKey {
 		if p.iconRaw != nil {
 			return dbus.MakeVariant(p.iconRaw), nil
 		}
 		return dbus.MakeVariant(p.iconTheme), nil
 	}
-	if namespace != schemeNamespace || key != schemeKey {
+	if namespace != StandardNamespace || key != ColorSchemeKey {
 		return dbus.Variant{}, fmt.Errorf("no such key %s.%s", namespace, key)
 	}
 	if p.fails {
@@ -169,15 +169,15 @@ func publishMockSaying(t *testing.T, bus *dbustest.Bus, value uint32) *mockPorta
 	p := &mockPortal{conn: conn, value: value}
 	// ExportAll, not Export: the plain-Go-error return is only accepted
 	// by the ExportAll path (Export wants a *dbus.Error tail).
-	if err := conn.ExportAll(p, portalPath, portalIface); err != nil {
+	if err := conn.ExportAll(p, portalrequest.Path, Interface); err != nil {
 		t.Fatalf("mock portal: export: %v", err)
 	}
-	reply, err := conn.RequestName(xdgDesktopPortal, dbus.NameFlagDoNotQueue)
+	reply, err := conn.RequestName(portalrequest.Name, dbus.NameFlagDoNotQueue)
 	if err != nil {
 		t.Fatalf("mock portal: request name: %v", err)
 	}
 	if reply != dbus.RequestNameReplyPrimaryOwner {
-		t.Fatalf("mock portal: %s already owned", xdgDesktopPortal)
+		t.Fatalf("mock portal: %s already owned", portalrequest.Name)
 	}
 	return p
 }
@@ -187,14 +187,14 @@ func publishMockSaying(t *testing.T, bus *dbustest.Bus, value uint32) *mockPorta
 // broadcast through match rules).
 func (p *mockPortal) emit(t *testing.T, value any) {
 	t.Helper()
-	emitSetting(t, p.conn, schemeNamespace, schemeKey, value)
+	emitSetting(t, p.conn, StandardNamespace, ColorSchemeKey, value)
 }
 
 // emitIconTheme sends the icon-theme SettingChanged: the signal the
 // live-following icon cache rides (#64).
 func (p *mockPortal) emitIconTheme(t *testing.T, name any) {
 	t.Helper()
-	emitSetting(t, p.conn, interfaceNamespace, iconThemeKey, name)
+	emitSetting(t, p.conn, GNOMEInterfaceNamespace, IconThemeKey, name)
 }
 
 // emitSetting sends one SettingChanged for the given namespace and key.
@@ -204,8 +204,8 @@ func emitSetting(t *testing.T, conn *dbus.Conn, namespace, key string, value any
 	msg := &dbus.Message{
 		Type: dbus.TypeSignal,
 		Headers: map[dbus.HeaderField]dbus.Variant{
-			dbus.FieldPath:      dbus.MakeVariant(portalPath),
-			dbus.FieldInterface: dbus.MakeVariant(portalIface),
+			dbus.FieldPath:      dbus.MakeVariant(portalrequest.Path),
+			dbus.FieldInterface: dbus.MakeVariant(Interface),
 			dbus.FieldMember:    dbus.MakeVariant("SettingChanged"),
 			dbus.FieldSignature: dbus.MakeVariant(dbus.SignatureOf(body...)),
 		},
@@ -221,14 +221,14 @@ func emitSetting(t *testing.T, conn *dbus.Conn, namespace, key string, value any
 func (p *mockPortal) emitOther(t *testing.T) {
 	t.Helper()
 	body := []any{
-		"org.gnome.desktop.interface", "gtk-theme",
+		GNOMEInterfaceNamespace, "gtk-theme",
 		dbus.MakeVariant("adw-gtk3-dark"),
 	}
 	msg := &dbus.Message{
 		Type: dbus.TypeSignal,
 		Headers: map[dbus.HeaderField]dbus.Variant{
-			dbus.FieldPath:      dbus.MakeVariant(portalPath),
-			dbus.FieldInterface: dbus.MakeVariant(portalIface),
+			dbus.FieldPath:      dbus.MakeVariant(portalrequest.Path),
+			dbus.FieldInterface: dbus.MakeVariant(Interface),
 			dbus.FieldMember:    dbus.MakeVariant("SettingChanged"),
 			dbus.FieldSignature: dbus.MakeVariant(dbus.SignatureOf(body...)),
 		},
@@ -310,11 +310,11 @@ func TestStartupReadsEverySettingInOneReadAll(t *testing.T) {
 	bus := dbustest.Start(t)
 	mock := publishMockSaying(t, bus, schemeDark)
 	mock.setIconTheme("Papirus")
-	mock.setSetting(schemeNamespace, accentKey, []float64{0.2, 0.4, 0.6})
-	mock.setSetting(schemeNamespace, contrastKey, contrastHigh)
-	mock.setSetting(schemeNamespace, motionKey, motionReduced)
-	mock.setSetting(interfaceNamespace, fontNameKey, "Adwaita Sans 11")
-	mock.setSetting(interfaceNamespace, textScaleKey, 1.25)
+	mock.setSetting(StandardNamespace, AccentColorKey, []float64{0.2, 0.4, 0.6})
+	mock.setSetting(StandardNamespace, ContrastKey, contrastHigh)
+	mock.setSetting(StandardNamespace, ReducedMotionKey, motionReduced)
+	mock.setSetting(GNOMEInterfaceNamespace, FontNameKey, "Adwaita Sans 11")
+	mock.setSetting(GNOMEInterfaceNamespace, TextScaleKey, 1.25)
 	mock.setSetting(IdleNamespace, SuspendActionKey, "hybrid-sleep")
 	m := newTestMonitor(t, bus.Address)
 	if ones, alls := mock.reads(); ones != 0 || alls != 1 {
@@ -514,8 +514,8 @@ func awaitOtherClient(t *testing.T, bus *dbustest.Bus) {
 	t.Helper()
 	conn := bus.Conn(t)
 	waittest.Until(t, func() bool {
-		var names []string
-		if err := conn.BusObject().Call("org.freedesktop.DBus.ListNames", 0).Store(&names); err != nil {
+		names, err := dbusx.Names(t.Context(), conn)
+		if err != nil {
 			t.Fatal(err)
 		}
 		unique := 0
@@ -824,8 +824,8 @@ func TestUpdateAfterCloseDeliversNothing(t *testing.T) {
 func TestInterfaceFontStream(t *testing.T) {
 	bus := dbustest.Start(t)
 	mock := publishMock(t, bus)
-	mock.setSetting(interfaceNamespace, fontNameKey, "Adwaita Sans 11")
-	mock.setSetting(interfaceNamespace, textScaleKey, 1.25)
+	mock.setSetting(GNOMEInterfaceNamespace, FontNameKey, "Adwaita Sans 11")
+	mock.setSetting(GNOMEInterfaceNamespace, TextScaleKey, 1.25)
 	m := newTestMonitor(t, bus.Address)
 	if got := m.FontName(); got != "Adwaita Sans 11" {
 		t.Fatalf("FontName() = %q, want the startup read", got)
@@ -838,8 +838,8 @@ func TestInterfaceFontStream(t *testing.T) {
 	scales := make(chan float64, 4)
 	m.OnFontNameChange(func(s string) { fonts <- s })
 	m.OnTextScaleChange(func(f float64) { scales <- f })
-	emitSetting(t, mock.conn, interfaceNamespace, fontNameKey, "Cantarell 12")
-	emitSetting(t, mock.conn, interfaceNamespace, textScaleKey, 1.5)
+	emitSetting(t, mock.conn, GNOMEInterfaceNamespace, FontNameKey, "Cantarell 12")
+	emitSetting(t, mock.conn, GNOMEInterfaceNamespace, TextScaleKey, 1.5)
 	if got := waittest.For(t, fonts, "the font change"); got != "Cantarell 12" {
 		t.Errorf("font change = %q", got)
 	}
@@ -847,8 +847,8 @@ func TestInterfaceFontStream(t *testing.T) {
 		t.Errorf("scale change = %v", got)
 	}
 
-	emitSetting(t, mock.conn, interfaceNamespace, fontNameKey, uint32(3))
-	emitSetting(t, mock.conn, interfaceNamespace, textScaleKey, -1.0)
+	emitSetting(t, mock.conn, GNOMEInterfaceNamespace, FontNameKey, uint32(3))
+	emitSetting(t, mock.conn, GNOMEInterfaceNamespace, TextScaleKey, -1.0)
 	if got := waittest.For(t, fonts, "the numeric font-name"); got != "" {
 		t.Errorf("a numeric font-name = %q, want unset", got)
 	}
@@ -881,7 +881,7 @@ func TestTheSuspendActionFollowsThePublishedSleep(t *testing.T) {
 		t.Errorf("published poweroff, heard %v, want unset", got)
 	}
 	emitSetting(t, mock.conn, IdleNamespace, "lid-action", "suspend")
-	emitSetting(t, mock.conn, schemeNamespace, SuspendActionKey, "suspend")
+	emitSetting(t, mock.conn, StandardNamespace, SuspendActionKey, "suspend")
 	select {
 	case got := <-sleeps:
 		t.Errorf("another key moved the sleep to %v", got)
@@ -901,8 +901,8 @@ func TestASettingChangedFromAnotherPeerIsNotThePortals(t *testing.T) {
 	m.OnColorSchemeChange(onChange)
 
 	forger := bus.Conn(t)
-	emitSetting(t, forger, schemeNamespace, schemeKey, uint32(2))
-	if err := forger.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
+	emitSetting(t, forger, StandardNamespace, ColorSchemeKey, uint32(2))
+	if err := dbustest.RoundTrip(forger); err != nil {
 		t.Fatal(err)
 	}
 	mock.emit(t, uint32(0))
@@ -932,11 +932,11 @@ func TestAMonitorLeavesASharedConnectionAsItWas(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	body := []any{schemeNamespace, dbus.UnixFD(w.Fd())}
+	body := []any{StandardNamespace, dbus.UnixFD(w.Fd())}
 	msg := &dbus.Message{Type: dbus.TypeSignal, Headers: map[dbus.HeaderField]dbus.Variant{
 		dbus.FieldDestination: dbus.MakeVariant(shared.Names()[0]),
-		dbus.FieldPath:        dbus.MakeVariant(portalPath),
-		dbus.FieldInterface:   dbus.MakeVariant(portalIface),
+		dbus.FieldPath:        dbus.MakeVariant(portalrequest.Path),
+		dbus.FieldInterface:   dbus.MakeVariant(Interface),
 		dbus.FieldMember:      dbus.MakeVariant("SettingHanded"),
 		dbus.FieldSignature:   dbus.MakeVariant(dbus.SignatureOf(body...)),
 	}, Body: body}
@@ -984,7 +984,7 @@ func TestTheIconWeightFollowsThePublishedWeight(t *testing.T) {
 	if got := waittest.For(t, weights, "a name that is no weight"); got != render.StrokeRegular {
 		t.Errorf("published heavy, heard %v, want regular", got)
 	}
-	emitSetting(t, mock.conn, schemeNamespace, IconWeightKey, "bold")
+	emitSetting(t, mock.conn, StandardNamespace, IconWeightKey, "bold")
 	select {
 	case got := <-weights:
 		t.Errorf("another namespace moved the weight to %v", got)

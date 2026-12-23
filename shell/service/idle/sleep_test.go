@@ -216,7 +216,7 @@ func TestDimIsAnnouncedAsTheSessionIdleUntilItsRestore(t *testing.T) {
 
 func TestADimLogindRefusesToAnnounceStillDimsAndSaysSo(t *testing.T) {
 	fake, login := startLogin(t)
-	fake.Refuse("Session.SetIdleHint", dbus.NewError("org.freedesktop.DBus.Error.AccessDenied", []any{"not allowed"}))
+	fake.Refuse("Session.SetIdleHint", dbus.NewError(dbusx.NameAccessDenied, []any{"not allowed"}))
 	b := backlighttest.NewSource(brightness.Device{Name: "intel_backlight", Brightness: 400, Max: 1000})
 	share, err := idlepolicy.NewDimPercent(30)
 	if err != nil {

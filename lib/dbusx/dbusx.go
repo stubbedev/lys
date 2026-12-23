@@ -33,8 +33,17 @@ var ErrNameTaken = errors.New("name already owned")
 // path's interfaces. PropertiesInterface is also where an object
 // announces its changed properties (PropertiesChanged).
 const (
-	PropertiesInterface     = "org.freedesktop.DBus.Properties"
-	IntrospectableInterface = "org.freedesktop.DBus.Introspectable"
+	PropertiesInterface     = BusName + ".Properties"
+	IntrospectableInterface = BusName + ".Introspectable"
+)
+
+// The methods of those interfaces, for a call that Get, GetAll and Remote do
+// not make.
+const (
+	MethodGet        = PropertiesInterface + ".Get"
+	MethodGetAll     = PropertiesInterface + ".GetAll"
+	MethodSet        = PropertiesInterface + ".Set"
+	MethodIntrospect = IntrospectableInterface + ".Introspect"
 )
 
 // Getters maps property names to their read functions. Each returns a

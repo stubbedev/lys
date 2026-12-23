@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
+	"github.com/stubbedev/lys/lib/statusnotifier"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/trayipc"
@@ -21,7 +22,7 @@ func servedTray(t *testing.T, bus *dbustest.Bus, store *Store) *trayipc.Client {
 }
 
 func (it *fakeItem) put(store *Store, id string) {
-	store.Put(&Item{Bus: it.conn.Names()[0], Path: "/StatusNotifierItem", ID: id, MenuPath: "/MenuBar", Status: StatusNeedsAttention})
+	store.Put(&Item{Bus: it.conn.Names()[0], Path: statusnotifier.ItemPath, ID: id, MenuPath: "/MenuBar", Status: StatusNeedsAttention})
 }
 
 func TestTheTrayIsServed(t *testing.T) {

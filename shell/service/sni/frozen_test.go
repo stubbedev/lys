@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/statusnotifier"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -38,7 +39,7 @@ func freeze(t *testing.T, conn *dbus.Conn, props map[string]dbus.Variant) *froze
 		f.asked <- struct{}{}
 		<-thawed
 		return f.props
-	}), "/StatusNotifierItem", dbusx.PropertiesInterface); err != nil {
+	}), statusnotifier.ItemPath, dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
 	}
 	return f
@@ -81,18 +82,18 @@ func TestAnItemThatNeverAnswersDoesNotStallTheHost(t *testing.T) {
 	waitItems(t, store, func(i []Item) bool { return len(i) == 3 })
 
 	frozen := freeze(t, stuck.conn, nil)
-	if err := stuck.conn.Emit("/StatusNotifierItem", ItemIface+".NewIcon"); err != nil {
+	if err := stuck.conn.Emit(statusnotifier.ItemPath, statusnotifier.ItemInterface+".NewIcon"); err != nil {
 		t.Fatal(err)
 	}
 	waittest.For(t, frozen.asked, "read of the item that changed its icon")
 	for range 3 {
-		if err := stuck.conn.Emit("/StatusNotifierItem", ItemIface+".NewIcon"); err != nil {
+		if err := stuck.conn.Emit(statusnotifier.ItemPath, statusnotifier.ItemInterface+".NewIcon"); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	lively.props.SetMust(ItemIface, "Title", "retitled")
-	if err := lively.conn.Emit("/StatusNotifierItem", ItemIface+".NewTitle"); err != nil {
+	lively.props.SetMust(statusnotifier.ItemInterface, "Title", "retitled")
+	if err := lively.conn.Emit(statusnotifier.ItemPath, statusnotifier.ItemInterface+".NewTitle"); err != nil {
 		t.Fatal(err)
 	}
 	titleOf := func(items []Item, id string) string {
@@ -151,8 +152,8 @@ func TestTheHostReportsTheItemThatNeverAnswers(t *testing.T) {
 	if !errors.Is(failure, context.DeadlineExceeded) {
 		t.Errorf("the report is %v, want a deadline that passed", failure)
 	}
-	address := stuck.conn.Names()[0] + "/StatusNotifierItem"
-	for _, part := range []string{address, "the properties of " + ItemIface, "20ms"} {
+	address := stuck.conn.Names()[0] + statusnotifier.ItemPath
+	for _, part := range []string{address, "the properties of " + statusnotifier.ItemInterface, "20ms"} {
 		if !strings.Contains(failure.Error(), part) {
 			t.Errorf("the report %q does not name %s", failure, part)
 		}
@@ -186,11 +187,11 @@ func TestAWatcherThatNeverAnswersFailsTheHost(t *testing.T) {
 	watcher := bus.Conn(t)
 	thaw := make(chan struct{})
 	t.Cleanup(func() { close(thaw) })
-	if err := watcher.Export(blockedWatcher{thaw}, WatcherPath, WatcherIface); err != nil {
+	if err := watcher.Export(blockedWatcher{thaw}, statusnotifier.WatcherPath, statusnotifier.WatcherInterface); err != nil {
 		t.Fatal(err)
 	}
-	if reply, err := watcher.RequestName(WatcherName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
-		t.Fatalf("own %s: %v %v", WatcherName, reply, err)
+	if reply, err := watcher.RequestName(statusnotifier.WatcherName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+		t.Fatalf("own %s: %v %v", statusnotifier.WatcherName, reply, err)
 	}
 	conn := bus.Conn(t)
 	host, err := newHost(conn, NewStore(), 20*time.Millisecond, func(err error) { t.Errorf("reported %v", err) })

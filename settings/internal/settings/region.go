@@ -11,7 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/glibclocale"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/locale1"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -19,8 +19,8 @@ import (
 
 const (
 	regionID      = "region"
-	localeName    = "org.freedesktop.locale1"
-	localePath    = dbus.ObjectPath("/org/freedesktop/locale1")
+	localeName    = locale1.BusName
+	localePath    = locale1.Path
 	previewNumber = 123456789
 	previewPrice  = 123450
 	previewScale  = 2

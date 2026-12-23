@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -122,7 +123,7 @@ func interactiveCases() []interactiveCase {
 			g.mu.Lock()
 			g.start = func(shortcutEvents) (shortcutBinding, error) { return configBinding{dev: &fakeShortcuts{}}, nil }
 			g.mu.Unlock()
-			if c, err := code(r, GlobalShortcutsIface+".CreateSession", handle, sessB, "org.app", Vardict{}); err != nil || c != ResponseSuccess {
+			if c, err := code(r, GlobalShortcutsIface+".CreateSession", handle, sessB, "org.app", Vardict{}); err != nil || c != portalrequest.ResponseSuccess {
 				t.Fatalf("CreateSession = %d, %v", c, err)
 			}
 			return held
@@ -161,7 +162,7 @@ func interactiveCases() []interactiveCase {
 		}},
 		{"RemoteDesktop.Start", func(t *testing.T, r *rig) *gate {
 			g := dialogs(t, r)
-			if c, err := code(r, RemoteDesktopIface+".CreateSession", handle, sessB, "org.app", Vardict{}); err != nil || c != ResponseSuccess {
+			if c, err := code(r, RemoteDesktopIface+".CreateSession", handle, sessB, "org.app", Vardict{}); err != nil || c != portalrequest.ResponseSuccess {
 				t.Fatalf("CreateSession = %d, %v", c, err)
 			}
 			return g
@@ -204,7 +205,7 @@ func TestRequestCloseDismissesEveryDialog(t *testing.T) {
 			if err := req.Call(RequestIface+".Close", 0).Err; err != nil {
 				t.Fatal(err)
 			}
-			if c := waittest.For(t, done, "Close to end the call"); c != ResponseCancelled {
+			if c := waittest.For(t, done, "Close to end the call"); c != portalrequest.ResponseCancelled {
 				t.Errorf("reply after Close = %d, want cancelled", c)
 			}
 			if got := g.dismissed.Load(); len(got) != 1 || got[0] != string(handle) {

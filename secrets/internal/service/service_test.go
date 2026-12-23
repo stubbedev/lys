@@ -408,8 +408,8 @@ func TestStartLeavesAnotherProviderAlone(t *testing.T) {
 	if !errors.Is(err, dbusx.ErrNameTaken) {
 		t.Fatalf("Start = %v, want dbusx.ErrNameTaken", err)
 	}
-	var owner string
-	if err := other.BusObject().Call("org.freedesktop.DBus.GetNameOwner", 0, secretbus.BusName).Store(&owner); err != nil || owner != other.Names()[0] {
+	owner, err := dbusx.NameOwner(t.Context(), other, secretbus.BusName)
+	if err != nil || owner != other.Names()[0] {
 		t.Errorf("owner = %q, %v; want the first provider kept", owner, err)
 	}
 }
@@ -445,7 +445,7 @@ func TestUnknownAlgorithmIsNotSupported(t *testing.T) {
 	f := newFixture(t)
 	err := f.bus.Conn(t).Object(secretbus.BusName, secretbus.ServicePath).Call(secretbus.ServiceInterface+".OpenSession", 0, "rot13", dbus.MakeVariant("")).Err
 	var de dbus.Error
-	if !errors.As(err, &de) || de.Name != errNotSupported {
+	if !errors.As(err, &de) || de.Name != dbusx.NameNotSupported {
 		t.Errorf("OpenSession(rot13) = %v, want NotSupported", err)
 	}
 }
@@ -457,7 +457,7 @@ func requireGone(t *testing.T, client, conn *dbus.Conn, path dbus.ObjectPath, me
 	t.Helper()
 	err := client.Object(conn.Names()[0], path).Call(method, 0, args...).Err
 	var de dbus.Error
-	unknown := []string{"org.freedesktop.DBus.Error.UnknownObject", "org.freedesktop.DBus.Error.UnknownInterface", "org.freedesktop.DBus.Error.UnknownMethod"}
+	unknown := []string{dbusx.NameUnknownObject, dbusx.NameUnknownInterface, dbusx.NameUnknownMethod}
 	if !errors.As(err, &de) || !slices.Contains(unknown, de.Name) {
 		t.Errorf("%s at %s = %v, want it unknown", method, path, err)
 	}
@@ -479,10 +479,10 @@ func TestFailedStartLeavesNothingExported(t *testing.T) {
 	}
 	client := f.bus.Conn(t)
 	requireGone(t, client, conn, secretbus.ServicePath, secretbus.ServiceInterface+".OpenSession", transport.AlgPlain, dbus.MakeVariant(""))
-	requireGone(t, client, conn, collectionPath(LoginID), "org.freedesktop.DBus.Properties.Get", secretbus.CollectionInterface, "Label")
+	requireGone(t, client, conn, collectionPath(LoginID), dbusx.MethodGet, secretbus.CollectionInterface, "Label")
 	requireGone(t, client, conn, defaultAliasPath, secretbus.CollectionInterface+".SearchItems", map[string]string{})
 	requireGone(t, client, conn, collectionPath("nothing"), secretbus.CollectionInterface+".SearchItems", map[string]string{})
-	requireGone(t, client, conn, collectionPath(VaultID), "org.freedesktop.DBus.Properties.Get", secretbus.CollectionInterface, "Label")
+	requireGone(t, client, conn, collectionPath(VaultID), dbusx.MethodGet, secretbus.CollectionInterface, "Label")
 	if _, err := other.ReleaseName(secretbus.BusName); err != nil {
 		t.Fatal(err)
 	}
@@ -508,12 +508,11 @@ func TestCloseUnexportsTheService(t *testing.T) {
 	f.svc.Close()
 	conn := f.svc.conn
 	requireGone(t, client, conn, secretbus.ServicePath, secretbus.ServiceInterface+".OpenSession", transport.AlgPlain, dbus.MakeVariant(""))
-	requireGone(t, client, conn, collectionPath(LoginID), "org.freedesktop.DBus.Properties.Get", secretbus.CollectionInterface, "Label")
+	requireGone(t, client, conn, collectionPath(LoginID), dbusx.MethodGet, secretbus.CollectionInterface, "Label")
 	requireGone(t, client, conn, defaultAliasPath, secretbus.CollectionInterface+".SearchItems", map[string]string{})
 	requireGone(t, client, conn, sess, secretbus.SessionInterface+".Close")
 	requireGone(t, client, conn, prompt, secretbus.PromptInterface+".Dismiss")
-	var owner string
-	if err := client.BusObject().Call("org.freedesktop.DBus.GetNameOwner", 0, secretbus.BusName).Store(&owner); err == nil {
+	if owner, err := dbusx.NameOwner(t.Context(), client, secretbus.BusName); err == nil {
 		t.Errorf("%s is still owned by %s after Close", secretbus.BusName, owner)
 	}
 }

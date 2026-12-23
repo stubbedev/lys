@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/pipewire"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -801,7 +802,7 @@ func TestAWindowRequestOnLysWMSharesTheFrontWindowAClickPicks(t *testing.T) {
 	p.click.Store(&windowClick{output: "DP-1", at: image.Pt(200, 200)})
 	r.castSession(t, Vardict{"types": dbus.MakeVariant(sourceWindow), "persist_mode": dbus.MakeVariant(uint32(2))})
 	code, res := r.castStart(t)
-	if code != ResponseSuccess {
+	if code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	if got := f.started.Load(); !slices.Equal(got, []string{"window:lys-wm-7"}) {
@@ -832,7 +833,7 @@ func TestAClickBesideTheFrontWindowSharesTheOneBehindNotAHiddenOne(t *testing.T)
 	r, f, p := windowRig(t, "")
 	p.click.Store(&windowClick{output: "DP-1", at: image.Pt(50, 50)})
 	r.castSession(t, Vardict{"types": dbus.MakeVariant(sourceWindow)})
-	if code, _ := r.castStart(t); code != ResponseSuccess {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	if got := f.started.Load(); !slices.Equal(got, []string{"window:lys-wm-3"}) {
@@ -848,7 +849,7 @@ func TestEscapeInTheClickToPickCancelsTheRequestAsACancelledPickerDoes(t *testin
 	serveSharePicker(t, cancelled, "")
 	cancelled.castSession(t, Vardict{"types": dbus.MakeVariant(sourceWindow)})
 	want, _ := cancelled.castStart(t)
-	if want != ResponseCancelled {
+	if want != portalrequest.ResponseCancelled {
 		t.Fatalf("a cancelled picker's Start = %d, want cancelled", want)
 	}
 
@@ -882,7 +883,7 @@ func TestAClickToPickThatCannotOpenAsksThePicker(t *testing.T) {
 	a := &app.Application{}
 	p.shell.Store(sharepickeripc.NewDaemon(sharepicker.New(sharepicker.Deps{App: a, Gate: gate, Windows: regionoverlay.NewWindowPick(regionoverlay.Deps{App: a, Gate: gate})})))
 	r.castSession(t, Vardict{"types": dbus.MakeVariant(sourceWindow)})
-	if code, _ := r.castStart(t); code != ResponseSuccess {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d, want the picker's pick shared", code)
 	}
 	if len(p.windowAsked.Load()) != 1 || len(p.asked.Load()) != 1 {
@@ -897,7 +898,7 @@ func TestAWindowOrMonitorRequestSharesTheFocusedOutputOnEnter(t *testing.T) {
 	r, f, p := windowRig(t, "")
 	p.click.Store(&windowClick{enter: true})
 	r.castSession(t, Vardict{"types": dbus.MakeVariant(sourceMonitor | sourceWindow)})
-	if code, _ := r.castStart(t); code != ResponseSuccess {
+	if code, _ := r.castStart(t); code != portalrequest.ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
 	if asked := p.windowAsked.Load(); len(asked) != 1 || asked[0].Screen != "DP-2" {
@@ -914,7 +915,7 @@ func TestAClickToPickReplyNotOfferedFailsTheRequest(t *testing.T) {
 			r, f, p := windowRig(t, "/window:lys-wm-3")
 			p.click.Store(&windowClick{reply: reply})
 			r.castSession(t, Vardict{"types": dbus.MakeVariant(sourceWindow)})
-			if code, _ := r.castStart(t); code != ResponseOther {
+			if code, _ := r.castStart(t); code != portalrequest.ResponseOther {
 				t.Errorf("Start = %d, want other", code)
 			}
 			if got := f.started.Load(); len(got) != 0 || len(p.asked.Load()) != 0 {
@@ -947,7 +948,7 @@ func TestWindowRequestsTheClickToPickCannotServeAskThePicker(t *testing.T) {
 			p := serveSharePicker(t, r, "/window:lys-wm-3")
 			p.click.Store(&windowClick{output: "DP-1", at: image.Pt(200, 200)})
 			r.castSession(t, tc.options)
-			if code, _ := r.castStart(t); code != ResponseSuccess && code != ResponseOther {
+			if code, _ := r.castStart(t); code != portalrequest.ResponseSuccess && code != portalrequest.ResponseOther {
 				t.Fatalf("Start = %d", code)
 			}
 			if asked := p.windowAsked.Load(); len(asked) != 0 {
@@ -973,7 +974,7 @@ func TestClosingTheRequestDuringTheClickToPickCancelsIt(t *testing.T) {
 	if err := r.client.Object(BusName, handle).Call(RequestIface+".Close", 0).Err; err != nil {
 		t.Fatal(err)
 	}
-	if code := waittest.For(t, done, "Close to end the click-to-pick"); code != ResponseCancelled {
+	if code := waittest.For(t, done, "Close to end the click-to-pick"); code != portalrequest.ResponseCancelled {
 		t.Errorf("Start = %d after Close, want cancelled", code)
 	}
 	if got := p.dismissed.Load(); !slices.Equal(got, []string{string(handle)}) {

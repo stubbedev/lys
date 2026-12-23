@@ -28,7 +28,7 @@ func BenchmarkExportItems(b *testing.B) {
 	for b.Loop() {
 		n++
 		path := dbus.ObjectPath(fmt.Sprintf("/org/freedesktop/secrets/collection/login/%d", n))
-		if _, err := Export(conn, path, Interface{Name: "org.freedesktop.Secret.Item", Methods: &benchItem{}, Properties: getters}); err != nil {
+		if _, err := Export(conn, path, Interface{Name: "dev.stubbe.lys.Bench1", Methods: &benchItem{}, Properties: getters}); err != nil {
 			b.Fatal(err)
 		}
 	}

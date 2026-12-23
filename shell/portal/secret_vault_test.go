@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/secrets/vault"
 )
 
@@ -137,7 +138,7 @@ func (h *portalVault) keep(appID string, value []byte) {
 func TestSecretIsKeptInTheVaultOnceAllowed(t *testing.T) {
 	r, host, dialogs := vaultRig(t, vault.StateUnlocked, true)
 	code, first := r.retrieveSecret(t, "org.app")
-	if code != ResponseSuccess || len(first) != secretLen {
+	if code != portalrequest.ResponseSuccess || len(first) != secretLen {
 		t.Fatalf("first = %d, %d bytes", code, len(first))
 	}
 	created, _ := host.snapshot()
@@ -167,7 +168,7 @@ func TestSecretComesFromTheVault(t *testing.T) {
 	r, host, dialogs := vaultRig(t, vault.StateUnlocked, true)
 	kept := bytes.Repeat([]byte{3}, secretLen)
 	host.keep("org.app", kept)
-	if code, got := r.retrieveSecret(t, "org.app"); code != ResponseSuccess || !bytes.Equal(got, kept) {
+	if code, got := r.retrieveSecret(t, "org.app"); code != portalrequest.ResponseSuccess || !bytes.Equal(got, kept) {
 		t.Fatalf("got %d, %x; want the vault's", code, got)
 	}
 	if v, found := stored(t, r, "org.app"); !found || !bytes.Equal(v, kept) {
@@ -184,7 +185,7 @@ func TestSecretComesFromTheVault(t *testing.T) {
 	if err := r.cfg.SetByPath("modules.bitwarden.portal-folder", "Apps"); err != nil {
 		t.Fatal(err)
 	}
-	if code, got := r.retrieveSecret(t, "org.local"); code != ResponseSuccess || !bytes.Equal(got, local) {
+	if code, got := r.retrieveSecret(t, "org.local"); code != portalrequest.ResponseSuccess || !bytes.Equal(got, local) {
 		t.Fatalf("the keyring's secret changed once the vault kept secrets: %d", code)
 	}
 	created, _ := host.snapshot()
@@ -198,7 +199,7 @@ func TestSecretComesFromTheVault(t *testing.T) {
 func TestSecretStaysLocalWhenRefused(t *testing.T) {
 	r, host, dialogs := vaultRig(t, vault.StateUnlocked, false)
 	code, first := r.retrieveSecret(t, "org.app")
-	if code != ResponseSuccess || len(first) != secretLen {
+	if code != portalrequest.ResponseSuccess || len(first) != secretLen {
 		t.Fatalf("refused = %d, %d bytes", code, len(first))
 	}
 	if created, _ := host.snapshot(); len(created) != 0 {
@@ -219,7 +220,7 @@ func TestSecretStaysLocalWhenRefused(t *testing.T) {
 // without a folder configured the vault is never asked.
 func TestSecretWithTheVaultClosed(t *testing.T) {
 	r, host, _ := vaultRig(t, vault.StateLocked, true)
-	if code, got := r.retrieveSecret(t, "org.new"); code != ResponseOther || len(got) != 0 {
+	if code, got := r.retrieveSecret(t, "org.new"); code != portalrequest.ResponseOther || len(got) != 0 {
 		t.Errorf("a new app with the vault locked = %d, %d bytes; want other and nothing", code, len(got))
 	}
 	if _, found := stored(t, r, "org.new"); found {
@@ -230,13 +231,13 @@ func TestSecretWithTheVaultClosed(t *testing.T) {
 	}
 	_, before := host.snapshot()
 	code, local := r.retrieveSecret(t, "org.new")
-	if _, after := host.snapshot(); code != ResponseSuccess || after != before {
+	if _, after := host.snapshot(); code != portalrequest.ResponseSuccess || after != before {
 		t.Errorf("without a folder: %d, %d vault calls", code, after-before)
 	}
 	if err := r.cfg.SetByPath("modules.bitwarden.portal-folder", "Apps"); err != nil {
 		t.Fatal(err)
 	}
-	if code, got := r.retrieveSecret(t, "org.new"); code != ResponseSuccess || !bytes.Equal(got, local) {
+	if code, got := r.retrieveSecret(t, "org.new"); code != portalrequest.ResponseSuccess || !bytes.Equal(got, local) {
 		t.Errorf("a known app with the vault locked = %d, same %v", code, bytes.Equal(got, local))
 	}
 }
@@ -247,7 +248,7 @@ func TestSecretRefusesABrokenVaultEntry(t *testing.T) {
 	host.set(func(h *portalVault) {
 		h.logins[secretLabel("org.app")] = vault.NewLogin{Folder: "Apps", Name: secretLabel("org.app"), Password: "not base64!"}
 	})
-	if code, got := r.retrieveSecret(t, "org.app"); code != ResponseOther || len(got) != 0 {
+	if code, got := r.retrieveSecret(t, "org.app"); code != portalrequest.ResponseOther || len(got) != 0 {
 		t.Errorf("a broken entry = %d, %d bytes", code, len(got))
 	}
 	if _, found := stored(t, r, "org.app"); found {
