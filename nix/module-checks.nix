@@ -129,6 +129,16 @@
     whole = desktop {};
     wholeHome = desktopHome {};
     withoutSplash = desktop {boot.lys-splash.enable = false;};
+    mcpRules =
+      (home [
+        self.homeModules.lys-mcp
+        {
+          programs.lys-mcp = {
+            enable = true;
+            settings.deny.tools = ["tray_list"];
+          };
+        }
+      ]).config;
     asRofi = {
       programs.lys-ctl = {
         enable = true;
@@ -226,6 +236,15 @@
       + expect "home-manager: without the desktop, ${toString (on (homeParts (desktopHome {programs.lys.enable = lib.mkForce false;})))} is on" (on (homeParts (desktopHome {programs.lys.enable = lib.mkForce false;})) == [])
       + expect "NixOS: the desktop's system does not evaluate" (instantiates whole.system.build.toplevel)
       + expect "home-manager: the desktop's activation does not evaluate" (instantiates wholeHome.home.activationPackage)
+      + ''
+        tools=$(LYS_MCP_CONFIG=${mcpRules.xdg.configFile."lys-mcp/config.yaml".source} ${mcpRules.programs.lys-mcp.package}/bin/lys-mcp \
+          2>mcp.log <<< '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')
+        [[ $tools == *'"tray_menu"'* && $tools != *'"tray_list"'* ]] && ! grep 'mcp policy' mcp.log || {
+          cat mcp.log >&2
+          echo "home-manager: lys-mcp does not follow programs.lys-mcp.settings" >&2
+          exit 1
+        }
+      ''
       + "touch $out\n"
     );
   };

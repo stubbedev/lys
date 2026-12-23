@@ -1016,7 +1016,7 @@
     },
     "modules": {
       "paths": ["nix/keyed.nix", "nix/persistence.nix", "nix/modules.nix", "nix/module-checks.nix"],
-      "depends": ["wm", "shell", "login", "settings", "viewer", "files", "polkit", "power", "secrets", "splash"],
+      "depends": ["wm", "shell", "login", "settings", "viewer", "files", "polkit", "power", "secrets", "splash", "mcp"],
       "checks": ["x86_64"]
     }
   },
