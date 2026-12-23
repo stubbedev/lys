@@ -42,10 +42,7 @@ mcp:
   confirm:
     - mail.send
     - mail.delete
-    - power.shutdown
-    - power.reboot
-    - power.logout
-    - power.suspend
+    - session_suspend
     - secrets.read
     - secrets.vault_field
 ```

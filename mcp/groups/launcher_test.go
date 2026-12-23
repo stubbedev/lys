@@ -9,6 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/ctl/cli/clitest"
+	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/ctl/ops/session"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/shell/service/launcherbus"
 )
@@ -51,29 +55,38 @@ func (f *fakeLauncher) ClearHistory(context.Context) error {
 // fakeApps launches nothing: a row of an app starts through the shell.
 type fakeApps struct{ AppsService }
 
-type fakePower struct {
-	PowerService
-	actions []string
-}
+// fakeSession has the operations of the session, which only keep their verb.
+type fakeSession struct{ actions []string }
 
-func (f *fakePower) did(action string) error {
-	f.actions = append(f.actions, action)
-	return nil
+func (f *fakeSession) noun() op.Noun {
+	noun := session.Noun(dial.New())
+	operations := noun.Operations()
+	noun.Declare = func() []op.Operation {
+		kept := make([]op.Operation, len(operations))
+		for i, o := range operations {
+			spec := op.Spec[*fakeSession, op.None, op.None]{
+				Verb: o.Verb, Effect: o.Effect, Summary: o.Summary, View: op.Done,
+				Run: func(_ context.Context, f *fakeSession, _ op.None) (op.None, error) {
+					f.actions = append(f.actions, o.Verb)
+					return op.None{}, nil
+				},
+			}
+			if o.Confirms {
+				spec.Confirm = func(op.None) string { return o.Summary + "?" }
+			}
+			kept[i] = op.New(clitest.Service(f), spec)
+		}
+		return kept
+	}
+	return noun
 }
-
-func (f *fakePower) Lock(context.Context) error     { return f.did("lock") }
-func (f *fakePower) Suspend(context.Context) error  { return f.did("suspend") }
-func (f *fakePower) Logout(context.Context) error   { return f.did("logout") }
-func (f *fakePower) Reboot(context.Context) error   { return f.did("reboot") }
-func (f *fakePower) Shutdown(context.Context) error { return f.did("shutdown") }
 
 // callLauncher calls a tool of the launcher beside the groups whose rules
 // its rows follow.
-func callLauncher(t *testing.T, svc launcherbus.Launcher, power PowerService, settings mcp.Settings, conf mcp.Confirmer, name, args string) (mcp.Result, error) {
+func callLauncher(t *testing.T, svc launcherbus.Launcher, session *fakeSession, settings mcp.Settings, conf mcp.Confirmer, name, args string) (mcp.Result, error) {
 	t.Helper()
-	reg := mcp.NewRegistry([]mcp.Group{
-		NewLauncherGroup(svc), NewAppsGroup(fakeApps{}), NewPowerGroup(power),
-	}, settings, conf, nil)
+	groups := append(mcp.NounGroups([]op.Noun{session.noun()}), NewLauncherGroup(svc), NewAppsGroup(fakeApps{}))
+	reg := mcp.NewRegistry(groups, settings, conf, nil)
 	res, _, err := reg.Call(mcp.WithPolicy(t.Context(), mcp.Policy{Settings: settings}), name, json.RawMessage(args))
 	return res, err
 }
@@ -108,7 +121,7 @@ func TestLauncherSearchRunHistoryAndClear(t *testing.T) {
 	if len(rows) != 3 || fl.searchQuery != "fire" || fl.searchLimit != launcherbus.All {
 		t.Fatalf("rows=%+v query=%q limit=%d", rows, fl.searchQuery, fl.searchLimit)
 	}
-	res, err = callLauncher(t, fl, &fakePower{}, mcp.DefaultSettings(), nil, "launcher.run", `{"row":"apps/app:firefox"}`)
+	res, err = callLauncher(t, fl, &fakeSession{}, mcp.DefaultSettings(), nil, "launcher.run", `{"row":"apps/app:firefox"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +167,7 @@ func TestLauncherRefusesBadRowsAndServiceErrors(t *testing.T) {
 		{"launcher.history", `{}`},
 		{"launcher.clear_history", `{}`},
 	} {
-		if _, err := callLauncher(t, failing, &fakePower{}, mcp.DefaultSettings(), &recordingConfirmer{allow: true}, tc.tool, tc.args); !errors.Is(err, sentinel) {
+		if _, err := callLauncher(t, failing, &fakeSession{}, mcp.DefaultSettings(), &recordingConfirmer{allow: true}, tc.tool, tc.args); !errors.Is(err, sentinel) {
 			t.Errorf("%s error = %v, want %v", tc.tool, err, sentinel)
 		}
 	}
@@ -185,7 +198,7 @@ func TestLauncherKeepsToTheSourcesNoOtherGroupServes(t *testing.T) {
 			t.Errorf("run %s = %v, asked the shell for %q", row, err, fl.runRow)
 		}
 	}
-	if _, err := callLauncher(t, fl, &fakePower{}, mcp.DefaultSettings(), nil, "launcher.run", `{"row":"lys-launcher://run/apps/app:foot"}`); err != nil || fl.runRow != "apps/app:foot" {
+	if _, err := callLauncher(t, fl, &fakeSession{}, mcp.DefaultSettings(), nil, "launcher.run", `{"row":"lys-launcher://run/apps/app:foot"}`); err != nil || fl.runRow != "apps/app:foot" {
 		t.Errorf("a link ran %q: %v", fl.runRow, err)
 	}
 }
@@ -197,7 +210,8 @@ func TestARowRunsUnderTheRulesOfTheToolThatDoesTheSame(t *testing.T) {
 		return settings
 	}
 	noPower := denied(func(s *mcp.Settings) { s.Deny.Groups = []string{"power"} })
-	noReboot := denied(func(s *mcp.Settings) { s.Deny.Tools = []string{"power.reboot"} })
+	noSession := denied(func(s *mcp.Settings) { s.Deny.Groups = []string{"session"} })
+	noReboot := denied(func(s *mcp.Settings) { s.Deny.Tools = []string{"session_reboot"} })
 	noApps := denied(func(s *mcp.Settings) { s.Deny.Groups = []string{"apps"} })
 	noSlack := denied(func(s *mcp.Settings) { s.Apps.Deny = []string{"slack"} })
 	noRun := denied(func(s *mcp.Settings) { s.Deny.Tools = []string{"apps.run"} })
@@ -225,6 +239,8 @@ func TestARowRunsUnderTheRulesOfTheToolThatDoesTheSame(t *testing.T) {
 		"suspend without power":           {row: "system/system:suspend", settings: noPower},
 		"lock without power":              {row: "system/system:lock", settings: noPower},
 		"switch user without power":       {row: "system/system:switch-user", settings: noPower},
+		"shutdown without the session":    {row: "system/system:shutdown", settings: noSession},
+		"lock without the session":        {row: "system/system:lock", settings: noSession},
 		"reboot without its tool":         {row: "system/system:reboot", settings: noReboot},
 		"an unknown system row":           {row: "system/system:halt", settings: defaults, asked: 1},
 		"an app runs":                     {row: "apps/app:Slack.desktop", settings: defaults, shell: true},
@@ -242,8 +258,8 @@ func TestARowRunsUnderTheRulesOfTheToolThatDoesTheSame(t *testing.T) {
 		"an app without apps.run":         {row: "apps/app:foot.desktop", settings: noRun, shell: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			fl, power, conf := &fakeLauncher{}, &fakePower{}, &recordingConfirmer{allow: !tc.refuse}
-			_, err := callLauncher(t, fl, power, tc.settings, conf, "launcher.run", `{"row":"`+tc.row+`"}`)
+			fl, session, conf := &fakeLauncher{}, &fakeSession{}, &recordingConfirmer{allow: !tc.refuse}
+			_, err := callLauncher(t, fl, session, tc.settings, conf, "launcher.run", `{"row":"`+tc.row+`"}`)
 			if ran := tc.shell || tc.action != ""; (err == nil) != ran {
 				t.Errorf("err = %v, want it to run: %v", err, ran)
 			}
@@ -253,8 +269,8 @@ func TestARowRunsUnderTheRulesOfTheToolThatDoesTheSame(t *testing.T) {
 			if (fl.runRow != "") != tc.shell {
 				t.Errorf("the shell ran %q, want it to run the row: %v", fl.runRow, tc.shell)
 			}
-			if got := strings.Join(power.actions, " "); got != tc.action {
-				t.Errorf("power actions = %q, want %q", got, tc.action)
+			if got := strings.Join(session.actions, " "); got != tc.action {
+				t.Errorf("session actions = %q, want %q", got, tc.action)
 			}
 		})
 	}
@@ -262,7 +278,7 @@ func TestARowRunsUnderTheRulesOfTheToolThatDoesTheSame(t *testing.T) {
 
 func TestASearchHidesTheRowsThatMayNotRun(t *testing.T) {
 	settings := mcp.DefaultSettings()
-	settings.Deny.Tools = []string{"power.shutdown", "apps.run"}
+	settings.Deny.Tools = []string{"session_shutdown", "apps.run"}
 	settings.Apps.Deny = []string{"Firefox"}
 	fl := &fakeLauncher{rows: []launcherbus.Row{
 		{ID: "apps/app:firefox.desktop"},
@@ -273,7 +289,7 @@ func TestASearchHidesTheRowsThatMayNotRun(t *testing.T) {
 		{ID: "system/system:reboot"},
 		{ID: "system/system:halt"},
 	}}
-	res, err := callLauncher(t, fl, &fakePower{}, settings, nil, "launcher.search", `{"query":"f"}`)
+	res, err := callLauncher(t, fl, &fakeSession{}, settings, nil, "launcher.search", `{"query":"f"}`)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -175,8 +175,14 @@ func matchAny(name string, patterns []string) bool {
 	return false
 }
 
+// partOf is the groups that a rule for another one denies too.
+var partOf = map[string]string{
+	"session": "power",
+}
+
 func (s Settings) GroupAllowed(group string) bool {
-	return !matchAny(group, s.Deny.Groups)
+	whole, part := partOf[group]
+	return !matchAny(group, s.Deny.Groups) && (!part || !matchAny(whole, s.Deny.Groups))
 }
 
 func (s Settings) ToolAllowed(tool string) bool {

@@ -172,7 +172,7 @@ type Active struct {
 
 func switchProfile(on op.Service[power]) op.Operation {
 	return op.New(on, op.Spec[power, profileParams, Active]{
-		Verb: "profile", Effect: op.Write, WaitsForUser: true,
+		Verb: "profile", Effect: op.Write, Public: true, WaitsForUser: true,
 		Summary:  "Print or switch the power profile",
 		Help:     "Without PROFILE the active one is printed.",
 		Examples: []op.Example{{Args: next, Does: "step to the next one, from the most frugal to the fastest"}},
@@ -272,7 +272,7 @@ type limitParams struct{ Percent limitChoice }
 
 func limit(on op.Service[power]) op.Operation {
 	return op.New(on, op.Spec[power, limitParams, Charge]{
-		Verb: "limit", Effect: op.Write, WaitsForUser: true,
+		Verb: "limit", Effect: op.Write, Public: true, WaitsForUser: true,
 		Summary: "Print or set the charge the battery stops at",
 		Help:    "Without PERCENT the limit is printed, with why the battery holds or charges to full. A limit of 100 holds nothing.",
 		Params: func(p *limitParams) []op.Param {
@@ -296,7 +296,7 @@ func limit(on op.Service[power]) op.Operation {
 
 func full(on op.Service[power]) op.Operation {
 	return op.New(on, op.Spec[power, op.None, Charge]{
-		Verb: "full", Effect: op.Write, WaitsForUser: true,
+		Verb: "full", Effect: op.Write, Public: true, WaitsForUser: true,
 		Summary: "Charge to 100% until the next unplug",
 		Run: func(ctx context.Context, p power, _ op.None) (Charge, error) {
 			if err := p.ChargeFull(ctx); err != nil {
@@ -509,7 +509,7 @@ var sleepFields = op.Fields[Sleep]{
 
 func sleeps(on op.Service[power]) op.Operation {
 	return op.New(on, op.Spec[power, op.None, []Sleep]{
-		Verb: "sleeps", Effect: op.Read,
+		Verb: "sleeps", Effect: op.Read, Public: true,
 		Summary: "Show how the last sleeps went, the newest first",
 		Help:    "Each with how deep it was, what it drew from the battery, what kept it shallow and what woke it.",
 		Run:     func(ctx context.Context, p power, _ op.None) ([]Sleep, error) { return p.Sleeps(ctx) },
@@ -559,7 +559,7 @@ var (
 
 func devices(on op.Service[power]) op.Operation {
 	return op.New(on, op.Spec[power, op.None, Devices]{
-		Verb: "devices", Effect: op.Read,
+		Verb: "devices", Effect: op.Read, Public: true,
 		Summary: "Show the setting that powers each idle device down, and why it is managed or left alone",
 		Help:    "A value that lys-power has yet to set is shown with the one it is moving to. While another power manager runs, every setting is left to it.",
 		Run:     func(ctx context.Context, p power, _ op.None) (Devices, error) { return p.Devices(ctx) },

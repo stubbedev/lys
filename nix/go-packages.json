@@ -13214,6 +13214,8 @@
       "ctl/ops/audio",
       "ctl/ops/calendar",
       "ctl/ops/media",
+      "ctl/ops/power",
+      "ctl/ops/session",
       "ctl/ops/system",
       "ctl/ops/tray",
       "lib/third_party/godbus",
@@ -13235,9 +13237,11 @@
       "time"
     ],
     "testImports": [
-      "lib/testbuild"
+      "lib/testbuild",
+      "shell/service/dialogqueueipc"
     ],
     "testExternal": [
+      "encoding/json",
       "slices",
       "testing"
     ]
@@ -13259,7 +13263,6 @@
       "desktop/terminal",
       "lib/dbusx",
       "lib/desktopnotify",
-      "lib/logind",
       "lib/portaldialogs",
       "lib/third_party/godbus",
       "lib/wmipc",
@@ -13267,9 +13270,6 @@
       "lib/xdg",
       "mail/mailapi",
       "mcp",
-      "power/charge",
-      "power/profile",
-      "power/sleep",
       "secrets/client",
       "secrets/vault",
       "shell/service/clipboardipc",
@@ -13278,8 +13278,6 @@
       "shell/service/launcherbus",
       "shell/service/notificationsipc",
       "shell/service/screenshotipc",
-      "shell/service/sessionctl",
-      "shell/service/shellipc",
       "shell/service/udisks",
       "shell/service/udisks/volumename"
     ],
@@ -13306,14 +13304,12 @@
       "unicode/utf8"
     ],
     "testImports": [
-      "lib/dbustest",
-      "lib/dbusx/dbusxtest",
+      "ctl/cli/clitest",
+      "ctl/dial",
+      "ctl/ops/session",
       "lib/fdnotify",
       "lib/fdnotify/fdnotifytest",
-      "lib/logind/logindtest",
-      "lib/shellbus/shellbustest",
       "lib/waittest",
-      "power/powerbus",
       "shell/service/dialogqueueipc"
     ],
     "testExternal": [

@@ -129,7 +129,7 @@ func ValidateMCPPattern(kind, entry string) error {
 }
 
 // DefaultsMCP returns the schema defaults: nothing denied, and the
-// mutating or secret-reading tools confirmed.
+// tools confirmed that tell a secret, send something or suspend the machine.
 func DefaultsMCP() MCPConfig {
 	return MCPConfig{
 		Deny: MCPDenyConfig{Groups: []string{}, Tools: []string{}},
@@ -142,10 +142,7 @@ func DefaultsMCP() MCPConfig {
 		Confirm: []string{
 			"mail.send",
 			"mail.delete",
-			"power.shutdown",
-			"power.reboot",
-			"power.logout",
-			"power.suspend",
+			"session_suspend",
 			"secrets.read",
 			"secrets.vault_field",
 		},

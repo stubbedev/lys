@@ -25,11 +25,11 @@ in {
         {
           deny = {
             groups = [ "secrets" ];
-            tools = [ "mail.delete" "power.shutdown" ];
+            tools = [ "mail.delete" "session_shutdown" ];
           };
           mail.accounts.deny = [ "private" ];
           files.paths.deny = [ "~/.ssh" "~/.gnupg" ];
-          confirm = [ "mail.send" "mail.delete" "files.trash" "power.*" "secrets.*" ];
+          confirm = [ "mail.send" "mail.delete" "files.trash" "session_*" "secrets.*" ];
         }
       '';
       description = ''

@@ -59,6 +59,23 @@ func TestDeniedGroupAndToolAreAbsentAndUnknown(t *testing.T) {
 	}
 }
 
+func TestDenyingAGroupDeniesTheGroupsThatArePartOfIt(t *testing.T) {
+	for _, tc := range []struct {
+		rule                 string
+		power, session, tray bool
+	}{
+		{"power", false, false, true},
+		{"power.*", false, false, true},
+		{"session", true, false, true},
+		{"tray", true, true, false},
+	} {
+		s := Settings{Deny: DenySettings{Groups: []string{tc.rule}}}
+		if power, session, tray := s.ToolAllowed("power_status"), s.ToolAllowed("session_reboot"), s.GroupAllowed("tray"); power != tc.power || session != tc.session || tray != tc.tray {
+			t.Errorf("denying %s allows power %v, session %v, tray %v", tc.rule, power, session, tray)
+		}
+	}
+}
+
 func TestConfirmAllowDenyTimeoutNoShellAndEmptyList(t *testing.T) {
 	cases := []struct {
 		name        string

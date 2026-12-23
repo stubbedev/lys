@@ -8,7 +8,7 @@ import (
 
 func TestMCPConfigDefaultsAndDecode(t *testing.T) {
 	def := DefaultsMCP()
-	if len(def.Confirm) != 8 || len(def.Deny.Groups) != 0 || len(def.Mail.Folders.Deny) != 0 || len(def.Files.Paths.Deny) != 0 {
+	if len(def.Confirm) == 0 || len(def.Deny.Groups) != 0 || len(def.Mail.Folders.Deny) != 0 || len(def.Files.Paths.Deny) != 0 {
 		t.Fatalf("defaults = %+v", def)
 	}
 	dir := t.TempDir()

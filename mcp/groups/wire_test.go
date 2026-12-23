@@ -55,7 +55,6 @@ func TestToolOutputTypesUseSnakeCaseKeys(t *testing.T) {
 		mailapi.Resumed{},
 		mcp.Page[mailapi.Summary]{},
 		NotificationRow{},
-		chargeRow{},
 		clipboardipc.Entry{},
 		launcherbus.Row{},
 		launcherbus.Result{},

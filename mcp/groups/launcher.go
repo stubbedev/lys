@@ -25,16 +25,16 @@ var launcherSources = []config.LauncherSearchProvider{
 	config.SearchApps, config.SearchCharacters, config.SearchEmoji, config.SearchLinks, config.SearchSettings,
 }
 
-// systemRoutes are the power tools that do what the rows of SearchSystem
+// systemRoutes are the session tools that do what the rows of SearchSystem
 // do. The launcher asks before it ends the session, which it cannot for a
 // client: the tool does it in its place.
 var systemRoutes = map[string]mcp.Route{
-	rowid.SystemLock:       {Tool: "power.lock"},
-	rowid.SystemSwitchUser: {Tool: "power.lock"},
-	rowid.SystemSuspend:    {Tool: "power.suspend"},
-	rowid.SystemLogout:     {Tool: "power.logout", Replaces: true},
-	rowid.SystemReboot:     {Tool: "power.reboot", Replaces: true},
-	rowid.SystemShutdown:   {Tool: "power.shutdown", Replaces: true},
+	rowid.SystemLock:       {Tool: "session_lock"},
+	rowid.SystemSwitchUser: {Tool: "session_lock"},
+	rowid.SystemSuspend:    {Tool: "session_suspend"},
+	rowid.SystemLogout:     {Tool: "session_logout", Replaces: true},
+	rowid.SystemReboot:     {Tool: "session_reboot", Replaces: true},
+	rowid.SystemShutdown:   {Tool: "session_shutdown", Replaces: true},
 }
 
 // appOf is the id of the app that the row id names starts, false for a row
@@ -153,7 +153,7 @@ func (g *LauncherGroup) Tools() []mcp.Tool {
 			},
 		},
 		{
-			Name: "launcher.run", Description: "Run the default action of a launcher row by its source/row id. An app follows the rules of apps.launch, a script those of apps.run, a system command those of the power tools.",
+			Name: "launcher.run", Description: "Run the default action of a launcher row by its source/row id. An app follows the rules of apps.launch, a script those of apps.run, a system command those of the session tools.",
 			Effect:      op.Destructive,
 			InputSchema: mcp.Schema(map[string]any{"row": mcp.Str("Row id as <source>/<row> or a lys-launcher:// link")}, "row"),
 			Route:       runRoute,

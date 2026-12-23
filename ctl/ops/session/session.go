@@ -27,7 +27,7 @@ func noun(shell op.Service[locker], machine op.Service[machine], session op.Serv
 
 func lock(on op.Service[locker]) op.Operation {
 	return op.New(on, op.Spec[locker, op.None, op.None]{
-		Verb: "lock", Effect: op.Write,
+		Verb: "lock", Effect: op.Write, Public: true,
 		Summary: "Lock the session, and return once it is locked",
 		Help:    "It fails, and the session is not locked, while login.lock.enabled is off or when the compositor refuses the lock.",
 		Run:     func(ctx context.Context, l locker, _ op.None) (op.None, error) { return op.None{}, l.Lock(ctx) },
@@ -37,7 +37,7 @@ func lock(on op.Service[locker]) op.Operation {
 
 func logout(on op.Service[leaver]) op.Operation {
 	return op.New(on, op.Spec[leaver, op.None, op.None]{
-		Verb: "logout", Effect: op.Destructive,
+		Verb: "logout", Effect: op.Destructive, Public: true,
 		Summary: "Log out of the session",
 		Help:    "lys-wm exits when it runs. Otherwise logind ends the session of the caller, or the graphical one when the caller has none.",
 		Confirm: func(op.None) string { return "Log out and close every app of the session?" },
@@ -71,7 +71,7 @@ type suspendParams struct{ How sleep }
 
 func suspend(on op.Service[machine]) op.Operation {
 	return op.New(on, op.Spec[machine, suspendParams, op.None]{
-		Verb: "suspend", Effect: op.Write, WaitsForUser: true,
+		Verb: "suspend", Effect: op.Write, Public: true, WaitsForUser: true,
 		Summary:  "Suspend the machine, or hibernate it",
 		Help:     "auto suspends, and hibernates later where logind allows that without asking. The way the idle policy and the power menu sleep is idle.suspend-action.",
 		Examples: []op.Example{{Args: logind.Hibernate.String(), Does: "write the memory to disk and turn off"}},
@@ -88,7 +88,7 @@ func suspend(on op.Service[machine]) op.Operation {
 
 func reboot(on op.Service[machine]) op.Operation {
 	return op.New(on, op.Spec[machine, op.None, op.None]{
-		Verb: "reboot", Effect: op.Destructive, WaitsForUser: true,
+		Verb: "reboot", Effect: op.Destructive, Public: true, WaitsForUser: true,
 		Summary: "Restart the machine",
 		Confirm: func(op.None) string { return "Restart the machine and close every app?" },
 		Run:     func(ctx context.Context, m machine, _ op.None) (op.None, error) { return op.None{}, m.Reboot(ctx) },
@@ -98,7 +98,7 @@ func reboot(on op.Service[machine]) op.Operation {
 
 func shutdown(on op.Service[machine]) op.Operation {
 	return op.New(on, op.Spec[machine, op.None, op.None]{
-		Verb: "shutdown", Effect: op.Destructive, WaitsForUser: true,
+		Verb: "shutdown", Effect: op.Destructive, Public: true, WaitsForUser: true,
 		Summary: "Turn the machine off",
 		Confirm: func(op.None) string { return "Turn the machine off and close every app?" },
 		Run:     func(ctx context.Context, m machine, _ op.None) (op.None, error) { return op.None{}, m.PowerOff(ctx) },

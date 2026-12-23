@@ -14,29 +14,29 @@ section of `$XDG_CONFIG_HOME/lys-shell/config.yaml` (or the file named by
 mcp:
   deny:
     groups: [secrets]
-    tools: [mail.delete, power.shutdown]
+    tools: [mail.delete, session_shutdown]
   mail:
     accounts: {deny: [private]}
     folders: {deny: ["[Gmail]/Spam"]}
   files:
     paths: {deny: [~/.ssh, ~/.gnupg, ~/Documents/taxes]}
   apps: {deny: [org.gnome.Terminal]}
-  confirm: [mail.send, mail.delete, files.trash, power.*, secrets.*]
+  confirm: [mail.send, mail.delete, files.trash, session_*, secrets.*]
 ```
 
 Patterns are exact names or `group.*`, and `noun_*` for the tools of a noun such
 as `tray_*`. Denied means absent: denied groups, tools and resources are not
 listed, denied accounts, folders, paths and apps are absent from results, and
-calling one fails as unknown rather than forbidden. File path rules resolve
+calling one fails as unknown rather than forbidden. Denying the group `power`
+denies `session` with it. File path rules resolve
 symlinks, and a file rule keeps the folders above it from being copied, moved or
 trashed with it. An app rule covers the app, its windows, its media player
 and what the portal granted it; it does not cover what an app calls itself, as in a
 notification or a sound stream, and what acts on the focused window acts on any. The
 same section is part of the lys-shell configuration schema (`mcp` in `desktop/config`).
 
-`confirm` defaults to `mail.send`, `mail.delete`, `power.shutdown`,
-`power.reboot`, `power.logout`, `power.suspend`, `secrets.read` and
-`secrets.vault_field`. A destructive tool, which loses or sends something for
+`confirm` defaults to `mail.send`, `mail.delete`, `session_suspend`, `secrets.read`
+and `secrets.vault_field`. A destructive tool, which loses or sends something for
 good, asks whether it is listed or not, and so does one whose operation has a
 question of its own; `confirm: []` removes the confirmation of the others.
 A call that asks runs only after the user presses Allow on a shell dialog showing
@@ -93,7 +93,8 @@ no tools are in `mcp/leftout.go` with the reason for each.
 | clipboard | `clipboard.history`, `clipboard.read`, `clipboard.copy_text`, `clipboard.copy_entry` |
 | files | `files.search`, `files.read`, `files.write`, `files.list`, `files.move`, `files.copy`, `files.trash`, `files.trash_list`, `files.restore`, `files.empty_trash`, `files.reveal`, `files.open`, `files.drives`, `files.mount`, `files.unmount`, `files.eject` |
 | apps | `apps.list`, `apps.launch`, `apps.run` |
-| power | `power.status`, `power.set_profile`, `power.charge`, `power.set_charge_limit`, `power.charge_full`, `power.sleep_report`, `power.lock`, `power.suspend`, `power.logout`, `power.reboot`, `power.shutdown` |
+| power | `power_status`, `power_profile`, `power_limit`, `power_full`, `power_energy`, `power_paused`, `power_resume`, `power_sleeps`, `power_devices`, `power_wakers` |
+| session | `session_lock`, `session_logout`, `session_suspend`, `session_reboot`, `session_shutdown` |
 | capture | `capture.output`, `capture.region`, `capture.window`, `capture.ocr`, `capture.qr`, `capture.pick_color`, `capture.record_start`, `capture.record_stop`, `capture.record_pause`, `capture.record_resume`, `capture.replay_start`, `capture.replay_stop`, `capture.replay_save` |
 | tray | `tray_list`, `tray_activate`, `tray_menu`, `tray_choose` |
 | calendar | `calendar_list`, `calendar_events`, `calendar_show`, `calendar_next`, `calendar_join` |
@@ -113,11 +114,11 @@ Bitwarden vault, with `secrets.read` and `secrets.vault_field` confirmed;
 pages, emoji and characters; what another group serves (mail, files, windows,
 secrets, the clipboard) is not found or run through it. A row of an app follows
 the rules of `apps.launch` and `mcp.apps.deny`, a script those of `apps.run`, a
-system command those of its `power` tool: what is denied there is neither found
+system command those of its `session` tool: what is denied there is neither found
 nor run, and what is confirmed there is confirmed here. A script and a web link
-always ask. Switch User follows `power.lock`. App rules match in any case.
+always ask. Switch User follows `session_lock`. App rules match in any case.
 
-`power.lock` locks through the running lys-shell and answers once the session is
+`session_lock` locks through the running lys-shell and answers once the session is
 locked. It fails with the reason when the lock is refused, and when no lys-shell
 runs: logind's Lock signal could not tell whether anything locked.
 
@@ -148,7 +149,7 @@ explicit `mail.body` call with `remote: true`.
 programs.lys-mcp.enable = true;
 programs.lys-mcp.settings = {
   deny.groups = [ "secrets" ];
-  confirm = [ "mail.send" "mail.delete" "files.trash" "power.*" "secrets.*" ];
+  confirm = [ "mail.send" "mail.delete" "files.trash" "session_*" "secrets.*" ];
 };
 ```
 

@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/mcp"
+	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
 func TestEveryToolDeclaresItsEffect(t *testing.T) {
@@ -23,6 +26,30 @@ func TestEveryToolDeclaresItsEffect(t *testing.T) {
 	}
 	if len(seen) == 0 {
 		t.Fatal("no tools")
+	}
+}
+
+type refusing struct{ asked int }
+
+func (r *refusing) Confirm(context.Context, string, string) (dialogqueueipc.Decision, error) {
+	r.asked++
+	return dialogqueueipc.Deny, nil
+}
+
+// Every tool that asked before it was an operation still asks, by its own
+// effect or by a default rule.
+func TestWhatAskedBeforeItWasAnOperationStillAsks(t *testing.T) {
+	asked := &refusing{}
+	reg := mcp.NewRegistry(desktopGroups(dial.New(), nil, nil), mcp.DefaultSettings(), asked, nil)
+	for i, tool := range []struct{ before, now, args string }{
+		{"power.suspend", "session_suspend", "{}"},
+		{"power.logout", "session_logout", "{}"},
+		{"power.reboot", "session_reboot", "{}"},
+		{"power.shutdown", "session_shutdown", "{}"},
+	} {
+		if _, outcome, _ := reg.Call(t.Context(), tool.now, json.RawMessage(tool.args)); outcome != mcp.OutcomeDenied || asked.asked != i+1 {
+			t.Errorf("%s, which was %s, ended with %s and %d questions, want it refused", tool.now, tool.before, outcome, asked.asked)
+		}
 	}
 }
 
