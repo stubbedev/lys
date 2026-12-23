@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -300,7 +301,7 @@ func newNetTestView(t *testing.T, snap network.Snapshot, deps netDeps) (*network
 
 func TestNetworkDropdownWithoutWifi(t *testing.T) {
 	v, _, _ := newNetTestView(t, network.Snapshot{HasWired: true, Wired: network.StatusConnected, WiredSpeed: 1000, WiredIP4: "10.0.0.5"}, netDeps{})
-	if v.headerIcon.Name() != "ld-ethernet-port-symbolic" || v.wifiSwitch.Visible() || v.scanBtn.Visible() {
+	if v.headerIcon.Name() != symbolic.EthernetPort || v.wifiSwitch.Visible() || v.scanBtn.Visible() {
 		t.Error("no wifi: want the wired icon, no switch, no scan")
 	}
 	if !v.noAdapter.Visible() || v.listCard.Visible() || v.availSection.Visible() {
@@ -326,7 +327,7 @@ func TestNetworkDropdownListsAndConnects(t *testing.T) {
 	snap := network.Snapshot{WifiEnabled: true, HasWifi: true, Wifi: network.StatusConnected, WifiSSID: "mine", WifiStrength: 90, WifiFrequency: 5180, WifiIP4: "192.168.1.9"}
 	v, src, pop := newNetTestView(t, snap, netDeps{wifiCtl: wifi})
 
-	if v.headerIcon.Name() != "ld-wifi-symbolic" || !v.wifiSwitch.On() || !v.scanBtn.Visible() {
+	if v.headerIcon.Name() != symbolic.Wifi || !v.wifiSwitch.On() || !v.scanBtn.Visible() {
 		t.Error("wifi header")
 	}
 	if got := len(v.cache); got != 2 {
@@ -394,7 +395,7 @@ func TestNetworkDropdownListsAndConnects(t *testing.T) {
 	waitHeadless(t, v.ctx.loop, "the failure", func() bool { return v.progress.err != "" })
 	settleNetReads(t, v)
 	onHeadlessLoop(v.ctx.loop, func() bool {
-		if detail := itemText(v.active.wifi, "description"); detail != i18n.T("dropdown-network-error-timeout") || !v.active.badge.Visible() || v.active.wifiSignal.glyph.Name() != "ld-wifi-off-symbolic" || v.active.wifiSignal.Value() != 0 {
+		if detail := itemText(v.active.wifi, "description"); detail != i18n.T("dropdown-network-error-timeout") || !v.active.badge.Visible() || v.active.wifiSignal.glyph.Name() != symbolic.WifiOff || v.active.wifiSignal.Value() != 0 {
 			t.Errorf("error card = %q badge %v", detail, v.active.badge.Visible())
 		}
 		v.active.wifi.focusWithin = true
@@ -822,7 +823,7 @@ func TestNetworkRowsShowTheirStrengthAsARing(t *testing.T) {
 			if len(rings) != 1 {
 				return fmt.Errorf("row %q has %d signal rings, want one", title, len(rings))
 			}
-			if got := rings[0].Value(); got != want[title] || rings[0].glyph.Name() != "ld-wifi-symbolic" {
+			if got := rings[0].Value(); got != want[title] || rings[0].glyph.Name() != symbolic.Wifi {
 				t.Errorf("row %q ring at %v around %q, want %v around the wifi glyph", title, got, rings[0].glyph.Name(), want[title])
 			}
 		}

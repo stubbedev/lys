@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/mediatype"
 )
 
@@ -69,9 +70,9 @@ func TestTypeByName(t *testing.T) {
 func TestFileIcon(t *testing.T) {
 	db := fixture(t)
 	for mimeType, want := range map[string]string{
-		mediatype.PNG:  "ld-file-image-symbolic",
-		mediatype.Text: "ld-file-text-symbolic",
-		mediatype.MP4:  "ld-file-play-symbolic",
+		mediatype.PNG:  symbolic.FileImage,
+		mediatype.Text: symbolic.FileText,
+		mediatype.MP4:  symbolic.FilePlay,
 	} {
 		if got := db.FileIcon(mimeType); got != want {
 			t.Errorf("FileIcon(%q) = %q, want %q", mimeType, got, want)

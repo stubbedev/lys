@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -946,7 +947,7 @@ func (*aiChatLevel) Actions(e Entry) []Action {
 		return Failed{Summary: i18n.T("launcher-ai-request-failed"), Err: err}
 	}
 	return append(actions,
-		Action{Title: i18n.T("launcher-action-paste"), Icon: "ld-clipboard-symbolic", Run: func(ctx context.Context) Outcome {
+		Action{Title: i18n.T("launcher-action-paste"), Icon: symbolic.Clipboard, Run: func(ctx context.Context) Outcome {
 			text, err := answer(ctx)
 			if err != nil {
 				return failure(err)

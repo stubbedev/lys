@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -32,8 +33,7 @@ const mailTimeout = 30 * time.Second
 // The attachments' Open and Save buttons, and the permissions of a
 // saved attachment.
 const (
-	attachmentOpenIcon = "ld-external-link-symbolic"
-	attachmentSaveIcon = "ld-download-symbolic"
+	attachmentSaveIcon = symbolic.Download
 	attachmentIconPx   = 16
 	attachmentPerm     = 0o600
 )
@@ -62,7 +62,7 @@ type Mail interface {
 const emlExt = ".eml"
 
 // messageIcon is a message's icon.
-const messageIcon = "ld-mail-symbolic"
+const messageIcon = symbolic.Mail
 
 // errNoMessageID is a message file whose header names no Message-ID.
 var errNoMessageID = errors.New("its header names no Message-ID")
@@ -288,7 +288,7 @@ func (m *mailPanel) listAttachments() {
 	for _, a := range m.shown.Attachments {
 		m.files.AppendAligned(preview.AttachmentButton(m.q.d.Font, a.Name, a.Size, func() { m.fetch(a, m.showAttachment) }), false, widget.AlignCenter)
 		if open := m.q.d.OpenFile; open != nil {
-			m.files.AppendAligned(attachmentButton(attachmentOpenIcon, i18n.T("quick-look-mail-attachment-open", i18n.Str("name", a.Name)), func() { m.fetch(a, open) }), false, widget.AlignCenter)
+			m.files.AppendAligned(attachmentButton(symbolic.Open, i18n.T("quick-look-mail-attachment-open", i18n.Str("name", a.Name)), func() { m.fetch(a, open) }), false, widget.AlignCenter)
 		}
 		if m.q.d.Mail.SaveAs != nil {
 			save := i18n.T("quick-look-mail-attachment-save", i18n.Str("name", a.Name))

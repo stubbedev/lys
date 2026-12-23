@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -122,7 +123,7 @@ func (c *monitorSet) refresh() {
 	c.picker.setSelected(slices.DeleteFunc(slices.Clone(listed), func(n string) bool { return n == everyMonitor || slices.Contains(away, n) }))
 	c.picker.SetVisible(!all && len(c.tiles) > 0)
 	if !all && len(c.tiles) == 0 {
-		c.state.Empty("ld-monitor-symbolic", locale.T().Get("settings-monitors-none"))
+		c.state.Empty(symbolic.Monitor, locale.T().Get("settings-monitors-none"))
 	} else {
 		c.state.Clear()
 	}

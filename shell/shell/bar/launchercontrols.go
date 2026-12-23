@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/service/pulse"
@@ -110,13 +111,13 @@ func (s controlSources) toggles(ctx context.Context) []search.Control {
 	var out []search.Control
 	if s.wallpaper != nil {
 		out = append(out, search.Control{
-			ID: "wallpaper", Title: i18n.T("launcher-control-wallpaper"), Keywords: "wallpaper background desktop picture theme", Icon: "ld-image-symbolic",
+			ID: "wallpaper", Title: i18n.T("launcher-control-wallpaper"), Keywords: "wallpaper background desktop picture theme", Icon: symbolic.Image,
 			Effect: search.RunOnceClosed(s.wallpaper),
 		})
 	}
 	if s.dnd != nil {
 		on := s.dnd.DND()
-		title, icon := toggleFace{onKey: "launcher-control-dnd-on", onIcon: "ld-bell-off-symbolic", offKey: "launcher-control-dnd-off", offIcon: "ld-bell-symbolic"}.title(on)
+		title, icon := toggleFace{onKey: "launcher-control-dnd-on", onIcon: symbolic.BellOff, offKey: "launcher-control-dnd-off", offIcon: symbolic.Bell}.title(on)
 		out = append(out, search.Control{
 			ID: "dnd", Title: title, Keywords: "dnd notifications silence quiet focus mute", Icon: icon,
 			Effect: noErr(func() { s.dnd.SetDND(!on) }),
@@ -127,7 +128,7 @@ func (s controlSources) toggles(ctx context.Context) []search.Control {
 		if err != nil {
 			log.Printf("launcher: reading the Wi-Fi state: %v", err)
 		} else {
-			title, icon := toggleFace{onKey: "launcher-control-wifi-on", onIcon: "ld-wifi-symbolic", offKey: "launcher-control-wifi-off", offIcon: "ld-wifi-off-symbolic"}.title(on)
+			title, icon := toggleFace{onKey: "launcher-control-wifi-on", onIcon: symbolic.Wifi, offKey: "launcher-control-wifi-off", offIcon: symbolic.WifiOff}.title(on)
 			out = append(out, search.Control{
 				ID: "wifi", Title: title, Keywords: "wifi wireless network internet", Icon: icon,
 				Effect: search.RunNow(func(ctx context.Context) error { return s.wifi.SetEnabled(ctx, !on) }),
@@ -136,7 +137,7 @@ func (s controlSources) toggles(ctx context.Context) []search.Control {
 	}
 	if s.bluetooth != nil {
 		if st := s.bluetooth.State(); st.Available {
-			title, icon := toggleFace{onKey: "launcher-control-bluetooth-on", onIcon: "ld-bluetooth-symbolic", offKey: "launcher-control-bluetooth-off", offIcon: "ld-bluetooth-off-symbolic"}.title(st.Enabled)
+			title, icon := toggleFace{onKey: "launcher-control-bluetooth-on", onIcon: symbolic.Bluetooth, offKey: "launcher-control-bluetooth-off", offIcon: symbolic.BluetoothOff}.title(st.Enabled)
 			change := s.bluetooth.Enable
 			if st.Enabled {
 				change = s.bluetooth.Disable
@@ -164,7 +165,7 @@ func (s controlSources) airplaneToggle(ctx context.Context) []search.Control {
 		return nil
 	}
 	on := snap.Airplane()
-	title, icon := toggleFace{onKey: "launcher-control-airplane-on", onIcon: "ld-plane-symbolic", offKey: "launcher-control-airplane-off", offIcon: "ld-plane-symbolic"}.title(on)
+	title, icon := toggleFace{onKey: "launcher-control-airplane-on", onIcon: symbolic.Plane, offKey: "launcher-control-airplane-off", offIcon: symbolic.Plane}.title(on)
 	return []search.Control{{
 		ID: "airplane", Title: title, Keywords: "airplane flight mode radios offline rfkill", Icon: icon,
 		Effect: search.RunNow(func(ctx context.Context) error { return s.airplane.SetAirplane(ctx, !on) }),
@@ -191,7 +192,7 @@ func (s controlSources) audioOutputs(ctx context.Context) []search.Control {
 		out = append(out, search.Control{
 			ID: "audio-output:" + d.Name, Title: i18n.T("launcher-control-audio", i18n.Str("device", name)),
 			Subtitle: i18n.T("launcher-control-audio-subtitle"), Keywords: "sound speaker headphones output device",
-			Icon: "ld-volume-2-symbolic", Effect: search.RunNow(func(ctx context.Context) error { return s.audio.SetDefault(ctx, key) }),
+			Icon: symbolic.Volume2, Effect: search.RunNow(func(ctx context.Context) error { return s.audio.SetDefault(ctx, key) }),
 		})
 	}
 	return out
@@ -205,12 +206,12 @@ func (s controlSources) recorderControls() []search.Control {
 	var out []search.Control
 	if snap.Active {
 		out = append(out, search.Control{
-			ID: "record", Title: i18n.T("launcher-control-record-stop"), Keywords: "screen capture video", Icon: "ld-square-symbolic",
+			ID: "record", Title: i18n.T("launcher-control-record-stop"), Keywords: "screen capture video", Icon: symbolic.Square,
 			Effect: noErr(s.recorder.Stop),
 		})
 	} else {
 		out = append(out, search.Control{
-			ID: "record", Title: i18n.T("launcher-control-record-start"), Keywords: "screen capture video", Icon: "ld-video-symbolic",
+			ID: "record", Title: i18n.T("launcher-control-record-start"), Keywords: "screen capture video", Icon: symbolic.Video,
 			Effect: search.RunOnceClosed(s.recorder.Start),
 		})
 		with := func(id, titleKey, keywords, icon string, extras recorder.Extras) search.Control {
@@ -220,15 +221,15 @@ func (s controlSources) recorderControls() []search.Control {
 			}
 		}
 		if !s.recording.Microphone {
-			out = append(out, with("record-microphone", "launcher-control-record-microphone", "microphone mic voice audio narrate", "ld-mic-symbolic", recorder.Extras{Microphone: true}))
+			out = append(out, with("record-microphone", "launcher-control-record-microphone", "microphone mic voice audio narrate", symbolic.Mic, recorder.Extras{Microphone: true}))
 		}
 		if !s.recording.WebcamEnabled {
-			out = append(out, with("record-webcam", "launcher-control-record-webcam", "webcam camera face", "ld-webcam-symbolic", recorder.Extras{Webcam: true}))
+			out = append(out, with("record-webcam", "launcher-control-record-webcam", "webcam camera face", symbolic.Webcam, recorder.Extras{Webcam: true}))
 		}
 	}
 	if snap.Replay == recorder.ReplayArmed {
 		out = append(out, search.Control{
-			ID: "replay-save", Title: i18n.T("launcher-control-replay-save"), Keywords: "instant replay clip save capture video", Icon: "ld-history-symbolic",
+			ID: "replay-save", Title: i18n.T("launcher-control-replay-save"), Keywords: "instant replay clip save capture video", Icon: symbolic.History,
 			Effect: search.RunNow(func(context.Context) error {
 				_, err := s.recorder.SaveReplay()
 				return err
@@ -265,17 +266,17 @@ func (s controlSources) mediaControls(context.Context) []search.Control {
 	}
 	var out []search.Control
 	if controls.playPause {
-		titleKey, icon := "launcher-control-play", "ld-play-symbolic"
+		titleKey, icon := "launcher-control-play", symbolic.Play
 		if player.State == mpris.StatePlaying {
-			titleKey, icon = "launcher-control-pause", "ld-pause-symbolic"
+			titleKey, icon = "launcher-control-pause", symbolic.Pause
 		}
 		out = append(out, row("play-pause", titleKey, "play pause resume", icon, s.media.PlayPause))
 	}
 	if controls.next {
-		out = append(out, row("next", "launcher-control-next", "skip forward", "ld-skip-forward-symbolic", s.media.Next))
+		out = append(out, row("next", "launcher-control-next", "skip forward", symbolic.SkipForward, s.media.Next))
 	}
 	if controls.previous {
-		out = append(out, row("previous", "launcher-control-previous", "back", "ld-skip-back-symbolic", s.media.Previous))
+		out = append(out, row("previous", "launcher-control-previous", "back", symbolic.SkipBack, s.media.Previous))
 	}
 	return out
 }
@@ -292,17 +293,17 @@ func (s controlSources) captureControls(context.Context) []search.Control {
 			}
 		}
 		out = append(out,
-			shot("region", "launcher-control-screenshot-region", "ld-camera-symbolic", config.ScreenshotRegion),
-			shot("output", "launcher-control-screenshot-output", "ld-monitor-symbolic", config.ScreenshotOutput),
-			shot("window", "launcher-control-screenshot-window", "ld-app-window-symbolic", config.ScreenshotWindow),
+			shot("region", "launcher-control-screenshot-region", symbolic.Camera, config.ScreenshotRegion),
+			shot("output", "launcher-control-screenshot-output", symbolic.Monitor, config.ScreenshotOutput),
+			shot("window", "launcher-control-screenshot-window", symbolic.AppWindow, config.ScreenshotWindow),
 		)
 	}
 	if s.readScreen != nil {
 		out = append(out, search.Control{
-			ID: "screenshot-text", Title: i18n.T("launcher-control-screenshot-text"), Keywords: "ocr copy text recognize capture screen", Icon: "ld-scan-text-symbolic",
+			ID: "screenshot-text", Title: i18n.T("launcher-control-screenshot-text"), Keywords: "ocr copy text recognize capture screen", Icon: symbolic.ScanText,
 			Effect: search.RunOnceClosed(func() { s.readScreen(config.ScreenReadText) }),
 		}, search.Control{
-			ID: "screenshot-qr", Title: i18n.T("launcher-control-screenshot-qr"), Keywords: "qr code scan barcode capture screen", Icon: "ld-scan-qr-code-symbolic",
+			ID: "screenshot-qr", Title: i18n.T("launcher-control-screenshot-qr"), Keywords: "qr code scan barcode capture screen", Icon: symbolic.ScanQRCode,
 			Effect: search.RunOnceClosed(func() { s.readScreen(config.ScreenReadQR) }),
 		})
 	}
@@ -311,7 +312,7 @@ func (s controlSources) captureControls(context.Context) []search.Control {
 	}
 	if s.pickColor != nil {
 		out = append(out, search.Control{
-			ID: "pick-color", Title: i18n.T("launcher-control-pick-color"), Keywords: "eyedropper hex rgb", Icon: "ld-palette-symbolic",
+			ID: "pick-color", Title: i18n.T("launcher-control-pick-color"), Keywords: "eyedropper hex rgb", Icon: symbolic.Palette,
 			Effect: search.RunOnceClosed(s.pickColor),
 		})
 	}

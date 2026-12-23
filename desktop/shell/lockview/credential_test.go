@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -184,7 +185,7 @@ func TestThePeekIconsNeedNoDiskAfterThePromptIsBuilt(t *testing.T) {
 		cv := render.NewScaled(pix, 4*64, 64, 64, scale)
 		widget.SetDeviceScale(p.Reveal, scale)
 		waittest.Until(t, func() bool {
-			if widget.ThemeIconPreloaded(peekReveal, p.iconPx, scale) && widget.ThemeIconPreloaded(peekConceal, p.iconPx, scale) {
+			if widget.ThemeIconPreloaded(symbolic.Reveal, p.iconPx, scale) && widget.ThemeIconPreloaded(symbolic.Conceal, p.iconPx, scale) {
 				return true
 			}
 			if removed {
@@ -213,7 +214,7 @@ func TestThePeekIconsNeedNoDiskAfterThePromptIsBuilt(t *testing.T) {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range []string{peekReveal, peekConceal} {
+		for _, name := range []string{symbolic.Reveal, symbolic.Conceal} {
 			if err := os.WriteFile(filepath.Join(dir, name+".svg"), []byte(peekIconSVG), 0o600); err != nil {
 				t.Fatal(err)
 			}

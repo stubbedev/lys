@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/workspaces"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmstate"
@@ -47,7 +48,7 @@ func workspacesPage(on compositor.Kind) pageSpec {
 			key("occupied-color"), key("empty-color"), key("container-bg-color"),
 		}},
 	}
-	return barItemPage(config.ModuleWorkspaces, pageSpec{id: "workspaces", navKey: "settings-nav-workspaces", icon: "ld-grid-2x2-symbolic", header: "settings-page-workspaces"}, barItemParts{
+	return barItemPage(config.ModuleWorkspaces, pageSpec{id: "workspaces", navKey: "settings-nav-workspaces", icon: symbolic.Grid2x2, header: "settings-page-workspaces"}, barItemParts{
 		note:     func(k *kit) widget.Widget { return workspacesCompositorNote(k, on) },
 		sections: honouredOn(on, sections),
 		icons:    iconPerState(workspacesModule+".app-icons-fallback", workspacesModule+".app-icons-empty"),

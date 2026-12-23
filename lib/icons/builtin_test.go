@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/icons/iconconst"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -49,4 +50,12 @@ func inkOf(ic *render.Icon, tint render.Color) bool {
 		}
 	}
 	return false
+}
+
+func TestStockNamesTheBundledIcons(t *testing.T) {
+	names := BuiltinNames()
+	for i, name := range names {
+		names[i] = name + symbolicSuffix
+	}
+	iconconst.Require(t, "stock/stock_gen.go", iconconst.Set{Package: "stock", Icons: names, Suffix: symbolicSuffix})
 }

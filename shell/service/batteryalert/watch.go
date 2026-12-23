@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/lib/desktopnotify"
@@ -157,7 +158,7 @@ func (w *watcher) stepOffer(life, call context.Context, notify bool, cur Reading
 func (w *watcher) offerLowPower(ctx context.Context, cur Reading) {
 	actions := []desktopnotify.Action{{Key: lowPowerAction, Label: i18n.T("battery-offer-low-power-action")}}
 	answer, err := w.notifier.Ask(ctx, desktopnotify.Question{
-		AppName: appName, Summary: i18n.T("battery-offer-low-power"), Body: i18n.T("battery-offer-low-power-body", percentArg(cur)), Icon: "ld-battery-low-symbolic",
+		AppName: appName, Summary: i18n.T("battery-offer-low-power"), Body: i18n.T("battery-offer-low-power-body", percentArg(cur)), Icon: symbolic.BatteryLow,
 		Actions: actions,
 	})
 	if err != nil {
@@ -231,9 +232,9 @@ type levelDisplay struct {
 }
 
 var levelDisplays = map[Level]levelDisplay{
-	LevelLow:      {"battery-alert-low", "battery-alert-remaining", "battery-alert-device-low", "ld-battery-low-symbolic"},
-	LevelCritical: {"battery-alert-critical", "battery-alert-remaining", "battery-alert-device-critical", "ld-battery-warning-symbolic"},
-	LevelCharged:  {"battery-alert-charged", "battery-alert-charged-body", "", "ld-battery-full-symbolic"},
+	LevelLow:      {"battery-alert-low", "battery-alert-remaining", "battery-alert-device-low", symbolic.BatteryLow},
+	LevelCritical: {"battery-alert-critical", "battery-alert-remaining", "battery-alert-device-critical", symbolic.BatteryWarning},
+	LevelCharged:  {"battery-alert-charged", "battery-alert-charged-body", "", symbolic.BatteryFull},
 }
 
 func percentArg(cur Reading) i18n.Arg {

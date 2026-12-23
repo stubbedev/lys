@@ -5,6 +5,7 @@ import (
 	"log"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/useraccount"
@@ -72,7 +73,7 @@ func userSessionSection(ctx ModuleContext) widget.Widget {
 	tile.AddClass("user-avatar")
 	widgets.Pin(tile, avatarPx, avatarPx)
 	if err != nil || !setAvatar(tile, acct) {
-		tile.Append(widget.NewThemeIcon("ld-user-symbolic", avatarPx), false)
+		tile.Append(widget.NewThemeIcon(symbolic.User, avatarPx), false)
 	}
 	row.SetMedia(tile, widget.MediaBare)
 	buttons := make([]*widget.Button, len(cfg.UserSession.Actions))

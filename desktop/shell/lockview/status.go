@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
@@ -16,9 +17,9 @@ const (
 	mediaArtPx     = 48
 	mediaControlPx = 20
 	batteryIconPx  = 16
-	playIcon       = "ld-circle-play-symbolic"
-	pauseIcon      = "ld-circle-pause-symbolic"
-	nextIcon       = "lys-circle-skip-forward-symbolic"
+	playIcon       = symbolic.CirclePlay
+	pauseIcon      = symbolic.CirclePause
+	nextIcon       = symbolic.LysCircleSkipForward
 )
 
 // MediaIcons are the theme icons the media row draws.

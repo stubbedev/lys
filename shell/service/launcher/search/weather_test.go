@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -37,7 +38,7 @@ func (f *fakeForecasts) Forecast(_ context.Context, place string) (Forecast, err
 	if name == "" {
 		name = "Home"
 	}
-	return Forecast{Place: name, Summary: "12°C, Rain", Icon: "ld-cloud-rain-symbolic", Facts: []launcher.PreviewFact{{Label: "Humidity", Value: "80%"}}}, nil
+	return Forecast{Place: name, Summary: "12°C, Rain", Icon: symbolic.CloudRain, Facts: []launcher.PreviewFact{{Label: "Humidity", Value: "80%"}}}, nil
 }
 
 func (f *fakeForecasts) places() []string {

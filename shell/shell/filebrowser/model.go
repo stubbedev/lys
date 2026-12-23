@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/glob"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/recentfiles"
@@ -495,12 +496,12 @@ var userPlaceDirs = [...]struct {
 	dir        xdg.UserDirectory
 	name, icon string
 }{
-	{xdg.Desktop, "Desktop", "ld-monitor-symbolic"},
-	{xdg.Documents, "Documents", "ld-file-text-symbolic"},
-	{xdg.Download, "Downloads", "ld-download-symbolic"},
-	{xdg.Music, "Music", "ld-music-symbolic"},
-	{xdg.Pictures, "Pictures", "ld-image-symbolic"},
-	{xdg.Videos, "Videos", "ld-video-symbolic"},
+	{xdg.Desktop, "Desktop", symbolic.Monitor},
+	{xdg.Documents, "Documents", symbolic.FileText},
+	{xdg.Download, "Downloads", symbolic.Download},
+	{xdg.Music, "Music", symbolic.Music},
+	{xdg.Pictures, "Pictures", symbolic.Image},
+	{xdg.Videos, "Videos", symbolic.Video},
 }
 
 // UserPlaces is Home, the user directories that exist (where env's
@@ -512,7 +513,7 @@ func UserPlaces(env xdg.Env, home string) ([]Place, error) {
 	if home == "" {
 		return nil, nil
 	}
-	places := []Place{{Label: i18n.T("file-chooser-place-home"), Path: home, Icon: "ld-house-symbolic"}}
+	places := []Place{{Label: i18n.T("file-chooser-place-home"), Path: home, Icon: symbolic.House}}
 	var errs []error
 	for _, d := range userPlaceDirs {
 		path, ok, err := env.UserDir(d.dir)
@@ -578,7 +579,7 @@ func bookmarks(r io.Reader) ([]Place, error) {
 		if label = strings.TrimSpace(label); label == "" {
 			label = filepath.Base(path)
 		}
-		places = append(places, Place{Label: label, Path: path, Icon: "ld-folder-symbolic", Bookmark: true})
+		places = append(places, Place{Label: label, Path: path, Icon: symbolic.Folder, Bookmark: true})
 	}
 	return places, sc.Err()
 }
@@ -625,9 +626,9 @@ func ListRecent(mounts *vfs.Mounts, path string, kinds Kinds) ([]Entry, error) {
 
 // OtherLocations is Computer (/) plus the places mounted at mounts.
 func OtherLocations(mounts []string) []Place {
-	locations := []Place{{Label: i18n.T("file-chooser-place-computer"), Path: "/", Icon: "ld-hard-drive-symbolic"}}
+	locations := []Place{{Label: i18n.T("file-chooser-place-computer"), Path: "/", Icon: symbolic.HardDrive}}
 	for _, path := range mounts {
-		locations = append(locations, Place{Label: filepath.Base(path), Path: path, Icon: "ld-usb-symbolic"})
+		locations = append(locations, Place{Label: filepath.Base(path), Path: path, Icon: symbolic.USB})
 	}
 	return locations
 }

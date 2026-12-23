@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/layouts"
@@ -33,8 +34,8 @@ var layoutRows = [...]struct {
 	title, subtitle, icon string
 	run                   func(w *WorkspaceLayouts, ctx context.Context, title string) Outcome
 }{
-	layoutSave:    {"launcher-layout-save", "launcher-layout-save-subtitle", "ld-save-symbolic", (*WorkspaceLayouts).save},
-	layoutRestore: {"launcher-layout-restore", "launcher-layout-restore-subtitle", "ld-layout-dashboard-symbolic", (*WorkspaceLayouts).restore},
+	layoutSave:    {"launcher-layout-save", "launcher-layout-save-subtitle", symbolic.Save, (*WorkspaceLayouts).save},
+	layoutRestore: {"launcher-layout-restore", "launcher-layout-restore-subtitle", symbolic.LayoutDashboard, (*WorkspaceLayouts).restore},
 }
 
 // layoutPartSeparator joins the parts of what a save or a restore did.

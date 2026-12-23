@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -24,7 +25,7 @@ var frameApps = [2][]string{
 	{"fox", "Manager", "Viewer", "Editor", "Studio", "Monitor", "Player", "Browser", "Settings", "Tool", "Writer", "Reader", "Mixer", "Center", "Shot"},
 }
 
-var frameIcons = []string{"ld-search-symbolic", "ld-calculator-symbolic", "ld-globe-symbolic", "ld-link-symbolic", "ld-activity-symbolic"}
+var frameIcons = []string{symbolic.Search, symbolic.Calculator, symbolic.Globe, symbolic.Link, symbolic.Activity}
 
 // framePanel is the search panel over 240 installed applications, the
 // owner's animations on, hosted in a frame driver at w x h and scale

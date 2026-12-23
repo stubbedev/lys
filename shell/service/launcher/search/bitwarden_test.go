@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/secrets/vault"
@@ -77,7 +78,7 @@ func vaultDeps(v *fakeVault, secrets *fakeSecrets) BitwardenDeps {
 		Vault: v, Secrets: secrets, SendLifetime: 7 * 24 * time.Hour, Now: func() time.Time { return vaultNow },
 		Presets: func() []PasswordPreset {
 			return []PasswordPreset{
-				{Name: "Strong", Caption: "32 · a-z A-Z", Icon: "ld-key-round-symbolic", Generate: func() (string, error) { return "drawn-value", nil }},
+				{Name: "Strong", Caption: "32 · a-z A-Z", Icon: symbolic.KeyRound, Generate: func() (string, error) { return "drawn-value", nil }},
 				{Name: "Broken", Generate: func() (string, error) { return "", errors.New("no randomness") }},
 			}
 		},

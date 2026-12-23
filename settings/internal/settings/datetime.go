@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/strftime"
 	"github.com/stubbedev/lys/lib/glibclocale"
 	"github.com/stubbedev/lys/lib/render"
@@ -27,7 +28,7 @@ const (
 
 func dateTimePage(*config.Config) pageSpec {
 	return pageSpec{
-		id: dateTimeID, navKey: "settings-nav-date-time", icon: "ld-clock-symbolic",
+		id: dateTimeID, navKey: "settings-nav-date-time", icon: symbolic.Clock,
 		header: "settings-page-date-time",
 		lead:   dateTimeLead,
 		sections: []sectionSpec{
@@ -160,7 +161,7 @@ func timezoneChoices(zones []string, now time.Time) []choice {
 
 func dateTimeLead(k *kit) widget.Widget {
 	t := locale.T()
-	p := newSysPanel(k, timedateName, timedatePath, "ld-clock-symbolic")
+	p := newSysPanel(k, timedateName, timedatePath, symbolic.Clock)
 	card := newClockCard(k)
 	clock := gapBox(widget.Column)
 	clockRows := widget.NewItemGroup()

@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -30,7 +31,7 @@ const (
 
 const (
 	appName = "lys-shell"
-	icon    = "ld-circle-pause-symbolic"
+	icon    = symbolic.CirclePause
 )
 
 // Monitor is the state lys-power publishes, as much of it as the user

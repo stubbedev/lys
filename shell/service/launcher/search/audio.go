@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -30,12 +31,12 @@ type Mixer interface {
 
 // The icons of the audio rows.
 const (
-	iconMicrophone    = "ld-mic-symbolic"
-	iconMicrophoneOff = "ld-mic-off-symbolic"
-	iconVolume        = "ld-volume-2-symbolic"
-	iconVolumeOff     = "ld-volume-x-symbolic"
-	iconLouder        = "ld-volume-2-symbolic"
-	iconQuieter       = "ld-volume-1-symbolic"
+	iconMicrophone    = symbolic.Mic
+	iconMicrophoneOff = symbolic.MicOff
+	iconVolume        = symbolic.Volume2
+	iconVolumeOff     = symbolic.VolumeX
+	iconLouder        = symbolic.Volume2
+	iconQuieter       = symbolic.Volume1
 )
 
 // streamStep is how far Louder and Quieter move an app's volume, in

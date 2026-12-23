@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -113,7 +114,7 @@ func (f *Files) state() launcher.ModeState {
 // item is a file's row: its name, then its folder as secondary text, a
 // thumbnail drawn only once the row is, and the name to match.
 func (f *Files) item(h fileindex.Hit) launcher.Item {
-	var icon launcher.Icon = launcher.IconName("ld-folder-symbolic")
+	var icon launcher.Icon = launcher.IconName(symbolic.Folder)
 	if !h.Dir {
 		icon = launcher.FileThumbnail(h.Path)
 	}

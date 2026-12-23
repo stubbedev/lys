@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
@@ -20,14 +21,13 @@ import (
 )
 
 const (
-	threadedIcon = "ld-list-ordered-symbolic"
-	flatIcon     = "ld-list-symbolic"
-	syncIcon     = "ld-refresh-cw-symbolic"
-	archiveIcon  = "ld-file-archive-symbolic"
-	trashIcon    = "ld-trash-2-symbolic"
-	readIcon     = "ld-mail-symbolic"
-	flagIcon     = "ld-bookmark-symbolic"
-	moveIcon     = "ld-folder-open-symbolic"
+	threadedIcon = symbolic.ListOrdered
+	flatIcon     = symbolic.List
+	syncIcon     = symbolic.RefreshCw
+	archiveIcon  = symbolic.FileArchive
+	readIcon     = symbolic.Mail
+	flagIcon     = symbolic.Bookmark
+	moveIcon     = symbolic.FolderOpen
 )
 
 type listState uint8
@@ -145,7 +145,7 @@ func (m *messageList) settle() {
 	}
 	title, detail := m.emptyText()
 	m.empty.Clear()
-	m.empty.Append(widgets.EmptyState(m.c.cfg.face(styling.Body), "ld-mail-symbolic", title, detail), true)
+	m.empty.Append(widgets.EmptyState(m.c.cfg.face(styling.Body), symbolic.Mail, title, detail), true)
 }
 
 func (m *messageList) emptyText() (title, detail string) {

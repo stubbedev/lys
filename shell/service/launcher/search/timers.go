@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/daytime"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/timers"
@@ -33,7 +34,7 @@ const (
 )
 
 // iconTimer leads every timer row.
-var iconTimer launcher.Icon = launcher.IconName("ld-timer-symbolic")
+var iconTimer launcher.Icon = launcher.IconName(symbolic.Timer)
 
 // TimerAnswer answers `timer 10m tea`, `stopwatch` and `remind 17:00
 // call` (or `remind 30m call`) with starting it. Any other query costs a
@@ -187,7 +188,7 @@ func (a *TimerAnswer) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	return []Action{{Title: e.Title, Icon: "ld-timer-symbolic", Run: func(context.Context) Outcome {
+	return []Action{{Title: e.Title, Icon: symbolic.Timer, Run: func(context.Context) Outcome {
 		switch d.kind {
 		case timers.KindStopwatch:
 			a.timers.StartStopwatch(d.label)
@@ -274,14 +275,14 @@ func (r *RunningTimers) Actions(e Entry) []Action {
 	gone := Failed{Summary: i18n.T("launcher-timer-gone"), Err: errRunGone}
 	var out []Action
 	if run.Kind == timers.KindStopwatch {
-		out = append(out, Action{Title: i18n.T("launcher-action-stop-stopwatch"), Icon: "ld-square-symbolic", Run: func(context.Context) Outcome {
+		out = append(out, Action{Title: i18n.T("launcher-action-stop-stopwatch"), Icon: symbolic.Square, Run: func(context.Context) Outcome {
 			if !r.timers.Stop(run.ID) {
 				return gone
 			}
 			return Close{}
 		}})
 	}
-	return append(out, Action{Title: i18n.T("launcher-action-cancel-timer"), Icon: "ld-x-symbolic", Key: ActionKeyDelete, Run: func(context.Context) Outcome {
+	return append(out, Action{Title: i18n.T("launcher-action-cancel-timer"), Icon: symbolic.Close, Key: ActionKeyDelete, Run: func(context.Context) Outcome {
 		if !r.timers.Cancel(run.ID) {
 			return gone
 		}

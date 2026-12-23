@@ -1,6 +1,10 @@
 package bluetooth
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
+)
 
 func classOf(major, minor uint32) *uint32 {
 	c := major<<8 | minor<<2
@@ -13,30 +17,30 @@ func TestDeviceIconFromHintAndClass(t *testing.T) {
 		class *uint32
 		want  string
 	}{
-		{new("audio-headphones"), nil, "ld-headphones-symbolic"},
-		{new("audio-headset"), nil, "ld-headphones-symbolic"},
-		{new("audio-speakers"), nil, "ld-speaker-symbolic"},
-		{new("input-keyboard"), nil, "ld-keyboard-symbolic"},
-		{new("input-mouse"), nil, "ld-mouse-symbolic"},
-		{new("input-gaming"), nil, "ld-gamepad-2-symbolic"},
-		{new("video-display"), nil, "ld-monitor-symbolic"},
-		{new("phone"), nil, "ld-smartphone-symbolic"},
-		{nil, classOf(MajorComputer, 0), "ld-monitor-symbolic"},
-		{nil, classOf(MajorComputer, 0x03), "ld-laptop-symbolic"},
-		{nil, classOf(MajorPhone, 0), "ld-smartphone-symbolic"},
-		{nil, classOf(MajorAV, 0x06), "ld-headphones-symbolic"},
-		{nil, classOf(MajorAV, 0x09), "ld-tv-symbolic"},
-		{nil, classOf(MajorAV, 0x05), "ld-speaker-symbolic"},
-		{nil, classOf(MajorAV, 0x04), "ld-mic-symbolic"},
-		{nil, classOf(MajorPeripheral, 0x01<<4), "ld-keyboard-symbolic"},
-		{nil, classOf(MajorPeripheral, 0x02<<4), "ld-mouse-symbolic"},
-		{nil, classOf(MajorPeripheral, 0x02), "ld-gamepad-2-symbolic"},
-		{nil, classOf(MajorWearable, 0), "ld-watch-symbolic"},
+		{new("audio-headphones"), nil, symbolic.Headphones},
+		{new("audio-headset"), nil, symbolic.Headphones},
+		{new("audio-speakers"), nil, symbolic.Speaker},
+		{new("input-keyboard"), nil, symbolic.Keyboard},
+		{new("input-mouse"), nil, symbolic.Mouse},
+		{new("input-gaming"), nil, symbolic.Gamepad2},
+		{new("video-display"), nil, symbolic.Monitor},
+		{new("phone"), nil, symbolic.Smartphone},
+		{nil, classOf(MajorComputer, 0), symbolic.Monitor},
+		{nil, classOf(MajorComputer, 0x03), symbolic.Laptop},
+		{nil, classOf(MajorPhone, 0), symbolic.Smartphone},
+		{nil, classOf(MajorAV, 0x06), symbolic.Headphones},
+		{nil, classOf(MajorAV, 0x09), symbolic.TV},
+		{nil, classOf(MajorAV, 0x05), symbolic.Speaker},
+		{nil, classOf(MajorAV, 0x04), symbolic.Mic},
+		{nil, classOf(MajorPeripheral, 0x01<<4), symbolic.Keyboard},
+		{nil, classOf(MajorPeripheral, 0x02<<4), symbolic.Mouse},
+		{nil, classOf(MajorPeripheral, 0x02), symbolic.Gamepad2},
+		{nil, classOf(MajorWearable, 0), symbolic.Watch},
 		// The hint wins over the class; an unknown hint falls through.
-		{new("phone"), classOf(MajorComputer, 0), "ld-smartphone-symbolic"},
-		{new("unknown-device"), classOf(MajorPhone, 0), "ld-smartphone-symbolic"},
-		{nil, nil, "ld-bluetooth-symbolic"},
-		{new("alien-device"), new(uint32(0xFF00)), "ld-bluetooth-symbolic"},
+		{new("phone"), classOf(MajorComputer, 0), symbolic.Smartphone},
+		{new("unknown-device"), classOf(MajorPhone, 0), symbolic.Smartphone},
+		{nil, nil, symbolic.Bluetooth},
+		{new("alien-device"), new(uint32(0xFF00)), symbolic.Bluetooth},
 	} {
 		if got := DeviceIcon(c.hint, c.class); got != c.want {
 			t.Errorf("DeviceIcon(%v, %v) = %q, want %q", c.hint, c.class, got, c.want)

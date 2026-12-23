@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -323,12 +324,12 @@ func TestBitwardenModuleIcon(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := mod.(*bitwardenModule)
-	if got := m.icon.Name(); got != "ld-lock-symbolic" {
+	if got := m.icon.Name(); got != symbolic.Lock {
 		t.Errorf("locked icon = %q", got)
 	}
 	v.set(func(f *fakeVault) { f.status.State = vault.StateUnlocked })
 	onHeadlessLoop(m.ctx.loop, func() struct{} { m.render(); return struct{}{} })
-	if got := m.icon.Name(); got != "ld-lock-open-symbolic" {
+	if got := m.icon.Name(); got != symbolic.LockOpen {
 		t.Errorf("unlocked icon = %q", got)
 	}
 	ctx.Bitwarden = nil
@@ -587,7 +588,7 @@ func TestBitwardenLockFromHeader(t *testing.T) {
 // The vault's icons ship with the shell.
 func TestBitwardenIconsAreBundled(t *testing.T) {
 	cfg := config.DefaultsBitwarden()
-	names := []string{cfg.IconLocked, cfg.IconUnlocked, "ld-shield-check-symbolic"}
+	names := []string{cfg.IconLocked, cfg.IconUnlocked, symbolic.ShieldCheck}
 	for f := vault.FieldUsername; f <= vault.FieldNotes; f++ {
 		names = append(names, bwFieldIcon(f))
 	}

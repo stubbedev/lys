@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -21,7 +22,7 @@ var authCaller = portaldialogs.Caller{Handle: authHandle, AppID: "polkit"}
 func authStep(notes ...portaldialogs.AuthNote) portaldialogs.AuthRequest {
 	return portaldialogs.AuthRequest{
 		Message:    "Authentication is needed to run /usr/bin/true",
-		Icon:       "ld-shield-check-symbolic",
+		Icon:       symbolic.ShieldCheck,
 		Details:    []portaldialogs.AuthDetail{{Label: "Program", Value: "/usr/bin/true"}},
 		Identities: []portaldialogs.AuthIdentity{{UID: 0, Name: "root"}, {UID: 1000, Name: "ada"}},
 		Selected:   0,

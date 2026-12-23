@@ -11,11 +11,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
 // iconEncoding leads every encoding row.
-var iconEncoding launcher.Icon = launcher.IconName("ld-binary-symbolic")
+var iconEncoding launcher.Icon = launcher.IconName(symbolic.Binary)
 
 // codec is one typed encoding: the word that asks for it, encoding text,
 // and decoding it, false for text that is not in it.

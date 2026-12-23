@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -29,7 +30,7 @@ const (
 	spellMaxSuggestions = 5
 )
 
-var iconSpell launcher.Icon = launcher.IconName("ld-check-symbolic")
+var iconSpell launcher.Icon = launcher.IconName(symbolic.Check)
 
 // Spelling answers `spell speling` with the corrections the dictionaries
 // suggest for each word they do not know, and says which words are

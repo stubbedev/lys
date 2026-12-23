@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
@@ -22,7 +23,7 @@ func TestTheMicrophoneCaptureIndicatorsAreOneRowOfTiles(t *testing.T) {
 	if len(c.icons) != 4 {
 		t.Fatalf("%d icon pickers, want one per state", len(c.icons))
 	}
-	if c.icons[0].slot.text() != "ld-mic-symbolic" || c.icons[2].slot.text() != "ld-webcam-symbolic" {
+	if c.icons[0].slot.text() != symbolic.Mic || c.icons[2].slot.text() != symbolic.Webcam {
 		t.Errorf("the tiles show %q and %q", c.icons[0].slot.text(), c.icons[2].slot.text())
 	}
 	if c.hide.Selected() != 1 {

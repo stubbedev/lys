@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/outputs"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -27,7 +28,7 @@ type DisplayOutputs interface {
 	Control() outputs.Control
 }
 
-var iconDisplay launcher.Icon = launcher.IconName("ld-monitor-symbolic")
+var iconDisplay launcher.Icon = launcher.IconName(symbolic.Monitor)
 
 // displayRotationKeys name the rotations a display is offered.
 var displayRotationKeys = map[outputs.Transform]string{
@@ -190,23 +191,23 @@ func (d *Displays) Actions(e Entry) []Action {
 		return nil
 	}
 	if r.mirrorOf != "" {
-		return []Action{d.change(r, i18n.T("launcher-action-stop-mirroring"), "ld-x-symbolic", func(c outputs.Control, v outputs.View) (outputs.Undo, error) {
+		return []Action{d.change(r, i18n.T("launcher-action-stop-mirroring"), symbolic.Close, func(c outputs.Control, v outputs.View) (outputs.Undo, error) {
 			return c.Unmirror(v, r.name)
 		})}
 	}
 	if !r.on {
-		return []Action{d.edit(r, i18n.T("launcher-action-turn-on-display"), "ld-power-symbolic", outputs.TurnOn())}
+		return []Action{d.edit(r, i18n.T("launcher-action-turn-on-display"), symbolic.Power, outputs.TurnOn())}
 	}
 	out := []Action{d.scales(r), d.rotations(r)}
 	if len(r.sources) > 0 {
 		out = append(out, d.mirrors(r))
 	}
 	if r.roles && !r.primary {
-		out = append(out, d.change(r, i18n.T("launcher-action-make-primary"), "ld-flag-symbolic", func(c outputs.Control, v outputs.View) (outputs.Undo, error) {
+		out = append(out, d.change(r, i18n.T("launcher-action-make-primary"), symbolic.Flag, func(c outputs.Control, v outputs.View) (outputs.Undo, error) {
 			return c.MakePrimary(v, r.name)
 		}))
 	}
-	return append(out, d.edit(r, i18n.T("launcher-action-turn-off-display"), "ld-power-symbolic", outputs.TurnOff()))
+	return append(out, d.edit(r, i18n.T("launcher-action-turn-off-display"), symbolic.Power, outputs.TurnOff()))
 }
 
 // edit is title, making edit to r's head.
@@ -287,7 +288,7 @@ func (d *Displays) scales(r displayRow) Action {
 	for i, s := range outputs.ScalePresets {
 		choices[i] = displayChoice{title: displayScale(s), current: s == r.scale, do: editing(r.name, outputs.Scale(s))}
 	}
-	return d.picker(r, i18n.T("launcher-action-display-scale"), "ld-scale-symbolic", choices)
+	return d.picker(r, i18n.T("launcher-action-display-scale"), symbolic.Scale, choices)
 }
 
 func (d *Displays) rotations(r displayRow) Action {
@@ -295,7 +296,7 @@ func (d *Displays) rotations(r displayRow) Action {
 	for i, t := range outputs.Rotations {
 		choices[i] = displayChoice{title: displayRotation(t), current: t == r.transform, do: editing(r.name, outputs.Rotate(t))}
 	}
-	return d.picker(r, i18n.T("launcher-action-display-rotate"), "ld-rotate-ccw-symbolic", choices)
+	return d.picker(r, i18n.T("launcher-action-display-rotate"), symbolic.RotateCcw, choices)
 }
 
 func (d *Displays) mirrors(r displayRow) Action {
@@ -305,7 +306,7 @@ func (d *Displays) mirrors(r displayRow) Action {
 			return c.Mirror(v, r.name, source)
 		}}
 	}
-	return d.picker(r, i18n.T("launcher-action-display-mirror"), "ld-copy-symbolic", choices)
+	return d.picker(r, i18n.T("launcher-action-display-mirror"), symbolic.Copy, choices)
 }
 
 // editing is the change making edit to the head named name.
@@ -494,14 +495,14 @@ func (p *displayCountdown) Actions(e Entry) []Action {
 	switch d := e.Data.(type) {
 	case displayVerdict:
 		if d.keep {
-			return []Action{{Title: e.Title, Icon: "ld-check-symbolic", Run: func(context.Context) Outcome {
+			return []Action{{Title: e.Title, Icon: symbolic.Check, Run: func(context.Context) Outcome {
 				if !p.change.keep() {
 					return p.ended()
 				}
 				return Return{}
 			}}}
 		}
-		return []Action{{Title: e.Title, Icon: "ld-undo-2-symbolic", Run: func(context.Context) Outcome {
+		return []Action{{Title: e.Title, Icon: symbolic.Undo2, Run: func(context.Context) Outcome {
 			if !p.change.revertNow() {
 				return p.ended()
 			}
@@ -511,7 +512,7 @@ func (p *displayCountdown) Actions(e Entry) []Action {
 			return Return{}
 		}}}
 	case rangeNote:
-		return []Action{{Title: d.says, Icon: "ld-monitor-symbolic", Run: func(context.Context) Outcome { return Return{} }}}
+		return []Action{{Title: d.says, Icon: symbolic.Monitor, Run: func(context.Context) Outcome { return Return{} }}}
 	}
 	return nil
 }

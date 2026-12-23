@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/icons/stock"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -80,7 +81,7 @@ func equivTree(t *testing.T) []string {
 // nothing holds or only the bundled set serves.
 func iconNames(t *testing.T, chain []*Theme, paths []string) []string {
 	t.Helper()
-	seen := map[string]bool{"no-such-icon": true, "list-add": true, "list-add-symbolic": true, "": true, "-symbolic": true}
+	seen := map[string]bool{"no-such-icon": true, "list-add": true, stock.ListAdd: true, "": true, "-symbolic": true}
 	var collect func(dir string, depth int)
 	collect = func(dir string, depth int) {
 		des, err := os.ReadDir(dir)

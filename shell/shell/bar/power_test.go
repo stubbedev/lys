@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/shell/powermenu"
@@ -24,7 +25,7 @@ func TestLoadFileAppliesPower(t *testing.T) {
 	if c.Power.LockCommand != config.ShellPowerCommand("swaylock") || !c.Power.ShutdownCommand.IsNone() || c.Power.LogoutCommand != config.ShellPowerCommand("loginctl kill-session") {
 		t.Errorf("power = %+v", c.Power)
 	}
-	if c.Power.Icon().Name != "ld-power-symbolic" || !c.Power.Icon().Show {
+	if c.Power.Icon().Name != symbolic.Power || !c.Power.Icon().Show {
 		t.Errorf("icon = %+v", c.Power.Icon())
 	}
 	// The schema default left-click is the native :menu.

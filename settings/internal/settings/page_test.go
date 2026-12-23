@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -34,7 +35,7 @@ func TestPageColumnIsCappedAndCentred(t *testing.T) {
 
 func TestASectionShowsItsDescriptionOnlyWhenItHasOne(t *testing.T) {
 	k, _, _, _ := wmKit(t, "")
-	spec := wmPage("wm-test", "ld-monitor-symbolic",
+	spec := wmPage("wm-test", symbolic.Monitor,
 		sectionSpec{title: "wm-section-gaps", rows: []rowSpec{wmField("gaps.inner")}},
 		sectionSpec{title: "settings-title", rows: []rowSpec{wmField("tearing")}})
 	notes := treetest.WithClass(buildPage(k, spec), "settings-section-description")

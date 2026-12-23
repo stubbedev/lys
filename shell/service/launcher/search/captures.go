@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -135,8 +136,8 @@ func (c *Captures) Actions(e Entry) []Action {
 	open := i18n.T("launcher-action-open")
 	copyTitle := i18n.T("launcher-action-copy")
 	actions := []Action{
-		there(Action{Title: open, Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome { return c.env.open(open, f.path) }}),
-		there(Action{Title: copyTitle, Icon: "ld-copy-symbolic", Run: func(ctx context.Context) Outcome {
+		there(Action{Title: open, Icon: symbolic.Open, Run: func(context.Context) Outcome { return c.env.open(open, f.path) }}),
+		there(Action{Title: copyTitle, Icon: symbolic.Copy, Run: func(ctx context.Context) Outcome {
 			if err := c.files.Copy(ctx, f.path); err != nil {
 				return failed(copyTitle, err)
 			}
@@ -148,7 +149,7 @@ func (c *Captures) Actions(e Entry) []Action {
 		actions = append(actions, there(c.send([]string{f.path})))
 	}
 	trash := i18n.T("launcher-action-delete-capture")
-	del := confirmed(there(Action{Title: trash, Icon: "ld-trash-2-symbolic", Run: func(ctx context.Context) Outcome {
+	del := confirmed(there(Action{Title: trash, Icon: symbolic.Delete, Run: func(ctx context.Context) Outcome {
 		if err := c.files.Trash(ctx, f.path); err != nil {
 			return failed(trash, err)
 		}

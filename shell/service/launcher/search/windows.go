@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
@@ -105,13 +106,13 @@ func (w *Windows) offered(win modes.WindowInfo, offers []windowAction) []Action 
 }
 
 func (w *Windows) switchTo(win modes.WindowInfo) (Action, bool) {
-	return w.act(win, i18n.T("launcher-action-switch-window"), "ld-app-window-symbolic", func(ctx context.Context) error {
+	return w.act(win, i18n.T("launcher-action-switch-window"), symbolic.AppWindow, func(ctx context.Context) error {
 		return w.backend.Focus(ctx, win.ID)
 	}), true
 }
 
 func (w *Windows) close(win modes.WindowInfo) (Action, bool) {
-	return w.act(win, i18n.T("launcher-action-close-window"), "ld-x-symbolic", func(ctx context.Context) error {
+	return w.act(win, i18n.T("launcher-action-close-window"), symbolic.Close, func(ctx context.Context) error {
 		return w.backend.Close(ctx, win.ID)
 	}), true
 }
@@ -125,7 +126,7 @@ func (w *Windows) toggleFloating(win modes.WindowInfo) (Action, bool) {
 	if !ok {
 		return Action{}, false
 	}
-	return w.act(win, i18n.T("launcher-action-toggle-floating"), "ld-layers-symbolic", func(ctx context.Context) error {
+	return w.act(win, i18n.T("launcher-action-toggle-floating"), symbolic.Layers, func(ctx context.Context) error {
 		return f.ToggleFloating(ctx, win.ID)
 	}), true
 }
@@ -135,7 +136,7 @@ func (w *Windows) toggleFullscreen(win modes.WindowInfo) (Action, bool) {
 	if !ok {
 		return Action{}, false
 	}
-	return w.act(win, i18n.T("launcher-action-toggle-fullscreen"), "ld-scale-symbolic", func(ctx context.Context) error {
+	return w.act(win, i18n.T("launcher-action-toggle-fullscreen"), symbolic.Scale, func(ctx context.Context) error {
 		return f.ToggleFullscreen(ctx, win.ID)
 	}), true
 }
@@ -146,11 +147,11 @@ func (w *Windows) minimizeOrRestore(win modes.WindowInfo) (Action, bool) {
 		return Action{}, false
 	}
 	if win.Minimized {
-		return w.act(win, i18n.T("launcher-action-restore-window"), "ld-app-window-symbolic", func(ctx context.Context) error {
+		return w.act(win, i18n.T("launcher-action-restore-window"), symbolic.AppWindow, func(ctx context.Context) error {
 			return m.Restore(ctx, win.ID)
 		}), true
 	}
-	return w.act(win, i18n.T("launcher-action-minimize-window"), "ld-minus-symbolic", func(ctx context.Context) error {
+	return w.act(win, i18n.T("launcher-action-minimize-window"), symbolic.Minus, func(ctx context.Context) error {
 		return m.Minimize(ctx, win.ID)
 	}), true
 }
@@ -174,7 +175,7 @@ func (w *Windows) moveToWorkspace(win modes.WindowInfo) (Action, bool) {
 					return workspaceEntry(ws), ws.Label() != win.Workspace
 				},
 				act: func(ws modes.WorkspaceInfo) Action {
-					return Action{Title: i18n.T("launcher-action-move-here"), Icon: "ld-layout-grid-symbolic", Run: func(ctx context.Context) Outcome { return move(ctx, ws) }}
+					return Action{Title: i18n.T("launcher-action-move-here"), Icon: symbolic.LayoutGrid, Run: func(ctx context.Context) Outcome { return move(ctx, ws) }}
 				},
 			}},
 			Submit: func(ctx context.Context, text string) Outcome {
@@ -187,7 +188,7 @@ func (w *Windows) moveToWorkspace(win modes.WindowInfo) (Action, bool) {
 			SubmitTitle: i18n.T("launcher-action-move-to-typed-workspace"),
 		}
 	}
-	return pushAction(title, "ld-layout-grid-symbolic", level), true
+	return pushAction(title, symbolic.LayoutGrid, level), true
 }
 
 func (w *Windows) moveToOutput(win modes.WindowInfo) (Action, bool) {
@@ -206,14 +207,14 @@ func (w *Windows) moveToOutput(win modes.WindowInfo) (Action, bool) {
 					return Entry{ID: "output:" + output, Title: output, Icon: iconOutput}, true
 				},
 				act: func(output string) Action {
-					return Action{Title: i18n.T("launcher-action-move-here"), Icon: "ld-monitor-symbolic", Run: func(ctx context.Context) Outcome {
+					return Action{Title: i18n.T("launcher-action-move-here"), Icon: symbolic.Monitor, Run: func(ctx context.Context) Outcome {
 						return w.held(ctx, win, title, func(ctx context.Context) error { return m.MoveToOutput(ctx, win.ID, output) })
 					}}
 				},
 			}},
 		}
 	}
-	return pushAction(title, "ld-monitor-symbolic", level), true
+	return pushAction(title, symbolic.Monitor, level), true
 }
 
 // pushAction enters the level level builds.

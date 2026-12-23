@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
@@ -276,7 +277,7 @@ func (p *livePanel) media() *widget.Box {
 		reportWrite(failed, p.name, i18n.T("dropdown-dashboard-media-failed"), err)
 	}
 	control := func(write func(context.Context) error) { serviceWrite(p.ctx, write, written) }
-	switchBtn := iconButton(widget.NewThemeIcon("ld-arrow-left-right-symbolic", itemIconPx), i18n.T("dropdown-dashboard-switch-player"), func() {
+	switchBtn := iconButton(widget.NewThemeIcon(symbolic.ArrowLeftRight, itemIconPx), i18n.T("dropdown-dashboard-switch-player"), func() {
 		src := p.ctx.Media
 		if src == nil {
 			return
@@ -286,7 +287,7 @@ func (p *livePanel) media() *widget.Box {
 		}
 	}, css.Ghost, css.Icon, css.Small)
 	switchBtn.AddClass("media-switch-btn")
-	card := p.card("ld-disc-3-symbolic", i18n.T("dropdown-dashboard-now-playing"))
+	card := p.card(symbolic.Disc3, i18n.T("dropdown-dashboard-now-playing"))
 	card.SetVisible(false)
 	artPx := int(math.Round(p.px * 3.5))
 	art := widget.NewBox(widget.Row, 0, 0)
@@ -308,12 +309,12 @@ func (p *livePanel) media() *widget.Box {
 		bus := current.BusName
 		control(func(c context.Context) error { return cmd(src, c, bus) })
 	}
-	prev := iconButton(widget.NewThemeIcon("ld-skip-back-symbolic", itemIconPx), i18n.T("dropdown-media-previous"), func() { fire(mpris.Source.Previous) }, css.Ghost, css.Icon, css.Small)
+	prev := iconButton(widget.NewThemeIcon(symbolic.SkipBack, itemIconPx), i18n.T("dropdown-media-previous"), func() { fire(mpris.Source.Previous) }, css.Ghost, css.Icon, css.Small)
 	prev.AddClass("media-btn")
-	playIcon := widget.NewThemeIcon("ld-play-symbolic", itemIconPx)
+	playIcon := widget.NewThemeIcon(symbolic.Play, itemIconPx)
 	play := iconButton(playIcon, mediaPlayPauseLabel(mpris.StateStopped), func() { fire(mpris.Source.PlayPause) }, css.SuggestedAction, css.Icon, css.Small)
 	play.AddClass("media-btn", "play")
-	next := iconButton(widget.NewThemeIcon("ld-skip-forward-symbolic", itemIconPx), i18n.T("dropdown-media-next"), func() { fire(mpris.Source.Next) }, css.Ghost, css.Icon, css.Small)
+	next := iconButton(widget.NewThemeIcon(symbolic.SkipForward, itemIconPx), i18n.T("dropdown-media-next"), func() { fire(mpris.Source.Next) }, css.Ghost, css.Icon, css.Small)
 	next.AddClass("media-btn")
 	controls := widget.NewBox(widget.Row, th.Spacing/2, 0)
 	controls.AddClass("media-controls")
@@ -377,7 +378,7 @@ func (p *livePanel) media() *widget.Box {
 		if current.ArtURL != artURL {
 			artURL = current.ArtURL
 			art.Clear()
-			art.Append(widgets.Center(mediaArt(artURL, artPlaceholder{glyph: "ld-music-symbolic", boxClass: "dashboard-media-art-placeholder", px: int(p.px * 1.4)})), true)
+			art.Append(widgets.Center(mediaArt(artURL, artPlaceholder{glyph: symbolic.Music, boxClass: "dashboard-media-art-placeholder", px: int(p.px * 1.4)})), true)
 		}
 		playIcon.SetThemeName(mediaPlayPauseIcon(current.State))
 		play.SetTooltip(mediaPlayPauseLabel(current.State))

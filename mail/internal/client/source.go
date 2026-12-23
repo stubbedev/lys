@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
@@ -51,12 +52,12 @@ type folderRole struct {
 }
 
 var folderRoles = []folderRole{
-	{mailapi.RoleInbox, "ld-mail-symbolic", "mail-folder-inbox"},
-	{mailapi.RoleDrafts, "ld-pencil-symbolic", "mail-folder-drafts"},
-	{mailapi.RoleSent, "ld-send-symbolic", "mail-folder-sent"},
-	{mailapi.RoleArchive, "ld-file-archive-symbolic", "mail-folder-archive"},
-	{mailapi.RoleJunk, "ld-alert-triangle-symbolic", "mail-folder-junk"},
-	{mailapi.RoleTrash, "ld-trash-2-symbolic", "mail-folder-trash"},
+	{mailapi.RoleInbox, symbolic.Mail, "mail-folder-inbox"},
+	{mailapi.RoleDrafts, symbolic.Pencil, "mail-folder-drafts"},
+	{mailapi.RoleSent, symbolic.Send, "mail-folder-sent"},
+	{mailapi.RoleArchive, symbolic.FileArchive, "mail-folder-archive"},
+	{mailapi.RoleJunk, symbolic.AlertTriangle, "mail-folder-junk"},
+	{mailapi.RoleTrash, symbolic.Delete, "mail-folder-trash"},
 }
 
 func roleRank(role mailapi.Role) int {

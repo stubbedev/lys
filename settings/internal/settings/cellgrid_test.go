@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -45,10 +46,10 @@ func TestTheNetworkIconsAreAGridOfConnectionsByState(t *testing.T) {
 	if !ok {
 		t.Fatalf("the wired connected cell is a %T", g.cells[1+slices.Index(want, m+".wired-connected-icon")].ctl)
 	}
-	if err := wired.slot.set("ld-lock-symbolic"); err != nil {
+	if err := wired.slot.set(symbolic.Lock); err != nil {
 		t.Fatal(err)
 	}
-	if v := k.store.value(m + ".wired-connected-icon"); v != "ld-lock-symbolic" {
+	if v := k.store.value(m + ".wired-connected-icon"); v != symbolic.Lock {
 		t.Errorf("the wired connected cell wrote %v", v)
 	}
 }

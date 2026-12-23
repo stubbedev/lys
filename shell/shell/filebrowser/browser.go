@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -592,14 +593,14 @@ func (c *Browser) build() {
 	nav := widget.NewBox(widget.Row, th.Spacing, 0)
 	nav.AddClass("file-chooser-navbar")
 	moves := widget.NewBox(widget.Row, th.Spacing/4, 0)
-	u.back = c.iconButton("ld-arrow-left-symbolic", i18n.T("file-chooser-nav-back"), func() { c.goBack() })
-	u.forward = c.iconButton("ld-arrow-right-symbolic", i18n.T("file-chooser-nav-forward"), func() { c.goForward() })
-	u.up = c.iconButton("ld-arrow-up-symbolic", i18n.T("file-chooser-nav-up"), c.goUp)
+	u.back = c.iconButton(symbolic.ArrowLeft, i18n.T("file-chooser-nav-back"), func() { c.goBack() })
+	u.forward = c.iconButton(symbolic.ArrowRight, i18n.T("file-chooser-nav-forward"), func() { c.goForward() })
+	u.up = c.iconButton(symbolic.ArrowUp, i18n.T("file-chooser-nav-up"), c.goUp)
 	for _, b := range []*widget.Button{u.back, u.forward, u.up} {
 		moves.Append(b, false)
 	}
 	if o.NewFolder {
-		moves.Append(c.iconButton("ld-folder-plus-symbolic", i18n.T("file-chooser-nav-new-folder"), c.showNewFolder), false)
+		moves.Append(c.iconButton(symbolic.FolderPlus, i18n.T("file-chooser-nav-new-folder"), c.showNewFolder), false)
 	}
 	nav.AppendAligned(moves, false, widget.AlignCenter)
 	u.crumbs = newCrumbTrail(th.Spacing / 4)
@@ -626,13 +627,13 @@ func (c *Browser) build() {
 	nav.AppendAligned(u.search, false, widget.AlignCenter)
 	toggles := widget.NewBox(widget.Row, th.Spacing/4, 0)
 	u.viewToggle, u.viewIcon = c.swappableIconButton(viewIcon(c.view.grid), i18n.T("file-chooser-nav-grid"), c.toggleView)
-	u.previewToggle = c.iconToggle("ld-panel-right-symbolic", i18n.T("file-chooser-nav-preview"), false, c.togglePreview)
-	u.recursiveToggle = c.iconToggle("ld-folder-search-symbolic", i18n.T("file-chooser-nav-recursive"), c.recursive, c.toggleRecursive)
+	u.previewToggle = c.iconToggle(symbolic.PanelRight, i18n.T("file-chooser-nav-preview"), false, c.togglePreview)
+	u.recursiveToggle = c.iconToggle(symbolic.FolderSearch, i18n.T("file-chooser-nav-recursive"), c.recursive, c.toggleRecursive)
 	toggles.Append(u.viewToggle, false)
 	for _, b := range []*widget.ToggleButton{u.previewToggle, u.recursiveToggle} {
 		toggles.Append(b, false)
 	}
-	u.viewMenu = c.iconButton("ld-ellipsis-symbolic", i18n.T("file-chooser-nav-menu"), c.openViewMenu)
+	u.viewMenu = c.iconButton(symbolic.Ellipsis, i18n.T("file-chooser-nav-menu"), c.openViewMenu)
 	toggles.Append(u.viewMenu, false)
 	nav.AppendAligned(toggles, false, widget.AlignCenter)
 	header.Append(nav, false)
@@ -1081,9 +1082,9 @@ func setIcon(holder *widget.Box, icon string) {
 
 func viewIcon(grid bool) string {
 	if grid {
-		return "ld-list-symbolic"
+		return symbolic.List
 	}
-	return "ld-layout-grid-symbolic"
+	return symbolic.LayoutGrid
 }
 
 // sidebar is Favorites (the user's places) and Locations (/ and the
@@ -1133,11 +1134,11 @@ func (c *Browser) sidebar(u *ui) widget.Widget {
 func (c *Browser) favorites(places []Place) []Place {
 	var favorites []Place
 	if c.d.RecentFile != "" && c.o.Gathered {
-		favorites = append(favorites, Place{Label: i18n.T("file-chooser-place-recent"), Path: recentLocation, Icon: "ld-history-symbolic"})
+		favorites = append(favorites, Place{Label: i18n.T("file-chooser-place-recent"), Path: recentLocation, Icon: symbolic.History})
 	}
 	favorites = append(favorites, places...)
 	if c.d.TrashDirs != nil && c.o.Gathered {
-		favorites = append(favorites, Place{Label: i18n.T("file-chooser-place-trash"), Path: TrashLocation, Icon: "ld-trash-2-symbolic"})
+		favorites = append(favorites, Place{Label: i18n.T("file-chooser-place-trash"), Path: TrashLocation, Icon: symbolic.Delete})
 	}
 	return favorites
 }
@@ -1455,7 +1456,7 @@ func (c *Browser) gridCell(e Entry) widget.Widget {
 // it shows its type's icon.
 func (c *Browser) entryIcon(e Entry, px int, set func(widget.Widget)) widget.Widget {
 	if e.IsDir {
-		return widget.NewThemeIcon("ld-folder-symbolic", px)
+		return widget.NewThemeIcon(symbolic.Folder, px)
 	}
 	mimeType := c.d.MIME.TypeByName(e.Name())
 	if !vfs.IsRemote(e.Path) {
@@ -1641,11 +1642,11 @@ func (c *Browser) relist() {
 	case c.s.loading:
 		u.empty.show("", i18n.T("file-chooser-loading"))
 	case c.s.listErr != nil && !c.s.searching():
-		u.empty.show("ld-lock-symbolic", i18n.T("file-chooser-unreadable"))
+		u.empty.show(symbolic.Lock, i18n.T("file-chooser-unreadable"))
 	case c.s.search != "":
-		u.empty.show("ld-folder-search-symbolic", i18n.T("file-chooser-no-results"))
+		u.empty.show(symbolic.FolderSearch, i18n.T("file-chooser-no-results"))
 	default:
-		u.empty.show("ld-folder-symbolic", i18n.T("file-chooser-empty-folder"))
+		u.empty.show(symbolic.Folder, i18n.T("file-chooser-empty-folder"))
 	}
 	u.empty.SetVisible(len(c.s.entries) == 0)
 	c.closeQuicklook()

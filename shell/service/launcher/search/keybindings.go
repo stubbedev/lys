@@ -8,12 +8,13 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
 
 // iconKeybinding leads a keybinding row.
-var iconKeybinding launcher.Icon = launcher.IconName("ld-keyboard-symbolic")
+var iconKeybinding launcher.Icon = launcher.IconName(symbolic.Keyboard)
 
 // Keybindings offers the compositor's binds, found by chord or action,
 // from two typed letters: Enter runs the bound action.
@@ -96,7 +97,7 @@ func (k *Keybindings) Actions(e Entry) []Action {
 	}
 	title := i18n.T("launcher-action-run-keybinding")
 	return []Action{
-		{Title: title, Icon: "ld-keyboard-symbolic", Run: func(ctx context.Context) Outcome { return k.run(ctx, title, b) }},
+		{Title: title, Icon: symbolic.Keyboard, Run: func(ctx context.Context) Outcome { return k.run(ctx, title, b) }},
 		copyAction(i18n.T("launcher-action-copy-chord"), b.Chord),
 	}
 }

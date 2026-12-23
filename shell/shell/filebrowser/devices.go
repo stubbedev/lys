@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/mtpfs"
 	"github.com/stubbedev/lys/ui/widget"
@@ -119,9 +120,9 @@ func (c *Browser) readDevices() []Device {
 // deviceIcon is a camera's or a phone's icon.
 func deviceIcon(d Device) string {
 	if d.Camera {
-		return "ld-camera-symbolic"
+		return symbolic.Camera
 	}
-	return "ld-smartphone-symbolic"
+	return symbolic.Smartphone
 }
 
 // deviceRows are the Locations rows of the devices plugged in: open
@@ -135,7 +136,7 @@ func (c *Browser) deviceRows(devices []Device) []widget.Widget {
 			rows = append(rows, c.placeRow(p, open))
 			continue
 		}
-		rows = append(rows, c.placeRow(p, open, placeAction{icon: "ld-eject-symbolic", item: widget.MenuItem{Label: i18n.T("file-chooser-eject", i18n.Str("volume", d.Label)), OnClick: func() { c.ejectDevice(d, home) }}}))
+		rows = append(rows, c.placeRow(p, open, placeAction{icon: symbolic.Eject, item: widget.MenuItem{Label: i18n.T("file-chooser-eject", i18n.Str("volume", d.Label)), OnClick: func() { c.ejectDevice(d, home) }}}))
 	}
 	return rows
 }

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -44,7 +45,7 @@ type Deps struct {
 const ActionEject = "eject"
 
 // Icon is the icon every notification of the mounter carries.
-const Icon = "ld-usb-symbolic"
+const Icon = symbolic.USB
 
 const (
 	// callTimeout bounds listing the volumes.

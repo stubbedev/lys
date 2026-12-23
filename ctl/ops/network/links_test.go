@@ -14,6 +14,7 @@ func TestLinksOnlyItsClient(t *testing.T) {
 		"desktop/mime",
 		"desktop/opener",
 		"desktop/portal/permissions",
+		"desktop/resources/symbolic",
 		"desktop/service/network",
 		"desktop/service/network/internal/nmbus",
 		"desktop/service/network/openconnect",

@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -33,16 +34,16 @@ const (
 type keyringSchema struct{ name, icon string }
 
 const (
-	itemKeyIcon  = "ld-key-round-symbolic"
-	itemLockIcon = "ld-lock-symbolic"
+	itemKeyIcon  = symbolic.KeyRound
+	itemLockIcon = symbolic.Lock
 )
 
 var knownSchemas = map[string]keyringSchema{
-	"chrome_libsecret_os_crypt_password_v2":     {"Chromium Safe Storage", "ld-globe-symbolic"},
-	"chrome_libsecret_os_crypt_password_v1":     {"Chromium Safe Storage", "ld-globe-symbolic"},
-	"org.freedesktop.NetworkManager.Connection": {"NetworkManager", "ld-wifi-symbolic"},
-	"org.gnome.keyring.NetworkPassword":         {"GNOME network passwords", "ld-wifi-symbolic"},
-	"org.git.Password":                          {"git", "ld-code-symbolic"},
+	"chrome_libsecret_os_crypt_password_v2":     {"Chromium Safe Storage", symbolic.Globe},
+	"chrome_libsecret_os_crypt_password_v1":     {"Chromium Safe Storage", symbolic.Globe},
+	"org.freedesktop.NetworkManager.Connection": {"NetworkManager", symbolic.Wifi},
+	"org.gnome.keyring.NetworkPassword":         {"GNOME network passwords", symbolic.Wifi},
+	"org.git.Password":                          {"git", symbolic.Code},
 	genericSchema:                               {"", itemKeyIcon},
 }
 
@@ -50,7 +51,7 @@ var accountAttributes = []string{usernameAttr, "user"}
 
 func passwordsPage(*config.Config) pageSpec {
 	return pageSpec{
-		id: passwordsID, navKey: "settings-nav-passwords", icon: "ld-key-round-symbolic",
+		id: passwordsID, navKey: "settings-nav-passwords", icon: symbolic.KeyRound,
 		header: "settings-page-passwords",
 		lead:   passwordsKeyring,
 		sections: []sectionSpec{
@@ -162,8 +163,8 @@ func passwordsKeyring(k *kit) widget.Widget {
 	p.collHead = widget.NewBox(widget.Column, widget.Current().Spacing/2, 0)
 	p.collHead.Append(p.collTitle, false)
 	p.collHead.Append(p.collCount, false)
-	p.lock, p.lockFace = k.contentButton(roleSecondary, "ld-lock-symbolic", t.Get("settings-passwords-lock"), p.toggleLock)
-	change, _ := k.contentButton(roleSecondary, "ld-key-round-symbolic", t.Get("settings-passwords-change"), func() {
+	p.lock, p.lockFace = k.contentButton(roleSecondary, symbolic.Lock, t.Get("settings-passwords-lock"), p.toggleLock)
+	change, _ := k.contentButton(roleSecondary, symbolic.KeyRound, t.Get("settings-passwords-change"), func() {
 		coll := p.coll
 		p.act(func(ctx context.Context) error { return p.c.ChangeLock(ctx, coll) })
 	})
@@ -184,7 +185,7 @@ func passwordsKeyring(k *kit) widget.Widget {
 	p.state = k.cardState()
 	p.head = newInsetRow(head)
 	p.list = widget.NewItemGroup(p.head, newInsetRow(p.filter), p.state)
-	p.more, _ = k.contentButton(roleSecondary, "ld-chevron-down-symbolic", t.Get("settings-passwords-more"), p.loadMore)
+	p.more, _ = k.contentButton(roleSecondary, symbolic.ChevronDown, t.Get("settings-passwords-more"), p.loadMore)
 	p.more.SetHAlign(widget.AlignCenter)
 	p.more.SetVisible(false)
 	items := gapBox(widget.Column)
@@ -223,7 +224,7 @@ func (p *passwordsPanel) open() {
 	}, func(o keyringOpened) {
 		if o.err != nil {
 			log.Printf("settings: passwords: %v", o.err)
-			p.state.Unavailable("ld-key-round-symbolic", locale.T().Get("settings-passwords-unavailable"), o.err)
+			p.state.Unavailable(symbolic.KeyRound, locale.T().Get("settings-passwords-unavailable"), o.err)
 			return
 		}
 		p.c, p.release = o.c, o.release
@@ -302,10 +303,10 @@ func (p *passwordsPanel) refreshLock() {
 	p.head.SetVisible(ok)
 	p.showCollection(c)
 	if c.Locked {
-		p.lockFace.SetIconName("ld-lock-open-symbolic")
+		p.lockFace.SetIconName(symbolic.LockOpen)
 		p.lockFace.SetLabel(t.Get("settings-passwords-unlock"))
 	} else {
-		p.lockFace.SetIconName("ld-lock-symbolic")
+		p.lockFace.SetIconName(symbolic.Lock)
 		p.lockFace.SetLabel(t.Get("settings-passwords-lock"))
 	}
 }
@@ -445,7 +446,7 @@ func (p *passwordsPanel) showItems() {
 		p.hideSecret()
 	}
 	if len(p.rows) == 0 {
-		p.state.Empty("ld-key-round-symbolic", t.Get("settings-passwords-none"))
+		p.state.Empty(symbolic.KeyRound, t.Get("settings-passwords-none"))
 	} else {
 		p.state.Clear()
 	}
@@ -461,7 +462,7 @@ func (p *passwordsPanel) itemRow(it client.Item) *settingRow {
 	row.AddClass("password-item")
 	row.SetMedia(p.k.icon(itemIcon(it)), widget.MediaTile)
 	var more *widget.Button
-	more = p.k.iconButton("ld-ellipsis-symbolic", "settings-passwords-item-options", func() {
+	more = p.k.iconButton(symbolic.Ellipsis, "settings-passwords-item-options", func() {
 		widget.OpenMenu(more, more, widget.TextFace{Font: p.k.face, Px: p.k.textPx()}, p.itemMenu(it), widget.MenuOptions{Gap: widget.PopoverGap()})
 	})
 	more.SetAccessibleName(locale.T().Get("settings-passwords-item-options"))
@@ -571,7 +572,7 @@ func (p *passwordsPanel) showDetail(it client.Item) {
 			text(k, value)
 			continue
 		}
-		cp, _ := p.k.contentButton(roleSecondary, "ld-copy-symbolic", t.Get("settings-passwords-copy-username"), func() { p.fail(p.k.copyText(value)) })
+		cp, _ := p.k.contentButton(roleSecondary, symbolic.Copy, t.Get("settings-passwords-copy-username"), func() { p.fail(p.k.copyText(value)) })
 		field(k, p.k.label(value), cp)
 	}
 	text(t.Get("settings-passwords-stored-by"), storedBy(it.Attributes))
@@ -583,14 +584,14 @@ func (p *passwordsPanel) showDetail(it client.Item) {
 	}
 	p.secretLbl = p.k.label(hiddenText, css.Monospace)
 	var reveal *widget.Button
-	reveal, p.revealFace = p.k.contentButton(roleSecondary, "ld-eye-symbolic", t.Get("settings-passwords-reveal"), func() {
+	reveal, p.revealFace = p.k.contentButton(roleSecondary, symbolic.Reveal, t.Get("settings-passwords-reveal"), func() {
 		if p.revealed != nil {
 			p.hideSecret()
 			return
 		}
 		p.reveal(it.Path, false)
 	})
-	cp, _ := p.k.contentButton(roleSecondary, "ld-copy-symbolic", t.Get("settings-passwords-copy"), func() { p.reveal(it.Path, true) })
+	cp, _ := p.k.contentButton(roleSecondary, symbolic.Copy, t.Get("settings-passwords-copy"), func() { p.reveal(it.Path, true) })
 	field(t.Get("settings-passwords-secret"), p.secretLbl, reveal, cp)
 	del := p.k.removeButton("settings-passwords-delete", func() { p.confirmDelete(it) })
 	del.SetHAlign(widget.AlignEnd)
@@ -638,7 +639,7 @@ func (p *passwordsPanel) reveal(item dbus.ObjectPath, copyIt bool) {
 		p.hideSecret()
 		p.revealed = r.secret
 		p.secretLbl.SetText(string(r.secret))
-		p.revealFace.SetIconName("ld-eye-off-symbolic")
+		p.revealFace.SetIconName(symbolic.Conceal)
 		p.revealFace.SetLabel(locale.T().Get("settings-passwords-hide"))
 	})
 }
@@ -648,7 +649,7 @@ func (p *passwordsPanel) hideSecret() {
 	p.revealed = nil
 	if p.secretLbl != nil {
 		p.secretLbl.SetText(hiddenText)
-		p.revealFace.SetIconName("ld-eye-symbolic")
+		p.revealFace.SetIconName(symbolic.Reveal)
 		p.revealFace.SetLabel(locale.T().Get("settings-passwords-reveal"))
 	}
 }

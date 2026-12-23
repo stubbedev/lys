@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -61,7 +62,7 @@ func (*Snippets) Spec() Spec { return Spec{Section: SectionLinks, Weight: 8} }
 // Immediate implements Immediate: the snippets are the configuration's.
 func (*Snippets) Immediate() {}
 
-var iconSnippet launcher.Icon = launcher.IconName("ld-file-text-symbolic")
+var iconSnippet launcher.Icon = launcher.IconName(symbolic.FileText)
 
 // Load implements Loader: a row per snippet, its folder beside its first
 // line.
@@ -92,10 +93,10 @@ func (s *Snippets) Actions(e Entry) []Action {
 		return nil
 	}
 	return []Action{
-		{Title: i18n.T("launcher-action-paste"), Icon: "ld-clipboard-symbolic", Run: func(context.Context) Outcome {
+		{Title: i18n.T("launcher-action-paste"), Icon: symbolic.Clipboard, Run: func(context.Context) Outcome {
 			return s.use(sn, i18n.T("launcher-action-paste"), func(t Type) Outcome { return t })
 		}},
-		{Title: i18n.T("launcher-action-copy"), Icon: "ld-copy-symbolic", Run: func(context.Context) Outcome {
+		{Title: i18n.T("launcher-action-copy"), Icon: symbolic.Copy, Run: func(context.Context) Outcome {
 			return s.use(sn, i18n.T("launcher-action-copy"), func(t Type) Outcome { return Copy{Text: t.Text} })
 		}},
 	}

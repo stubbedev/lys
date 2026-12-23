@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/login/fprintd"
@@ -164,9 +165,9 @@ func (p *usersPanel) loadFingerprint() {
 func (p *usersPanel) noFingerprint(err error) {
 	why := p.k.cardState()
 	if errors.Is(err, fprintd.ErrNoReader) {
-		why.Unavailable("ld-fingerprint-symbolic", locale.T().Get("settings-fingerprint-no-reader"), nil)
+		why.Unavailable(symbolic.Fingerprint, locale.T().Get("settings-fingerprint-no-reader"), nil)
 	} else {
-		why.Unavailable("ld-fingerprint-symbolic", locale.T().Get("settings-fingerprint-unavailable"), err)
+		why.Unavailable(symbolic.Fingerprint, locale.T().Get("settings-fingerprint-unavailable"), err)
 	}
 	p.Append(newSection(p.k, "settings-section-users-fingerprint", widget.NewItemGroup(why)), false)
 }
@@ -213,7 +214,7 @@ func (s *fingerprintSection) show() {
 	}
 	s.Append(s.state)
 	if len(s.enrolled) == 0 {
-		s.state.Empty("ld-lock-open-symbolic", locale.T().Get("settings-fingerprint-none"))
+		s.state.Empty(symbolic.LockOpen, locale.T().Get("settings-fingerprint-none"))
 	} else {
 		s.state.Clear()
 	}

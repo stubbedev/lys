@@ -66,26 +66,6 @@ func ScanStrings(text string, into map[string]bool) {
 	}
 }
 
-// QuotedNames are the icon names text holds as whole double-quoted
-// strings, shaped like <known-prefix>-<slug>-symbolic, in the order they
-// appear.
-func QuotedNames(text string) []string {
-	parts := strings.Split(text, `"`)
-	if len(parts) < 3 {
-		return nil
-	}
-	var names []string
-	for _, part := range parts[1 : len(parts)-1] {
-		if strings.ContainsFunc(part, notIconNameChar) {
-			continue
-		}
-		if _, ok := classify(part); ok {
-			names = append(names, part)
-		}
-	}
-	return names
-}
-
 // ScanValue walks a config value in the parsed shape (config.Service
 // Value: map[string]any tables, []any arrays) and scans every string
 // leaf (walk_value).

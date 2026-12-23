@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -22,14 +23,14 @@ const (
 )
 
 const (
-	wifiIcon     = "ld-wifi-symbolic"
-	wiredIcon    = "ld-ethernet-port-symbolic"
-	airplaneIcon = "ld-plane-symbolic"
+	wifiIcon     = symbolic.Wifi
+	wiredIcon    = symbolic.EthernetPort
+	airplaneIcon = symbolic.Plane
 )
 
 func wifiPage(*config.Config) pageSpec {
 	return pageSpec{
-		id: networkPageID, navKey: "settings-nav-wifi", icon: "ld-wifi-symbolic",
+		id: networkPageID, navKey: "settings-nav-wifi", icon: symbolic.Wifi,
 		header: "settings-page-wifi",
 		footer: func(k *kit) widget.Widget { return newNetworkPanel(k) },
 	}
@@ -136,7 +137,7 @@ func (p *networkPanel) unavailable(err error) {
 	p.savedSec.SetVisible(false)
 	p.vpnSec.SetVisible(false)
 	p.proxySec.SetVisible(false)
-	p.status.state.Unavailable("ld-wifi-off-symbolic", locale.T().Get("settings-wifi-unavailable"), err)
+	p.status.state.Unavailable(symbolic.WifiOff, locale.T().Get("settings-wifi-unavailable"), err)
 }
 
 func (p *networkPanel) follow() {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/resources"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/render"
@@ -126,7 +127,7 @@ func TestThePickerOffersTheAnimatedIcons(t *testing.T) {
 	if !slices.Equal(c.picker.shown, animatedIcons) {
 		t.Errorf("searching for animated shows %v, want %v", c.picker.shown, animatedIcons)
 	}
-	for _, name := range []string{"ld-wifi-symbolic", "no-such-icon-symbolic", ""} {
+	for _, name := range []string{symbolic.Wifi, "no-such-icon-symbolic", ""} {
 		if stateful, err := iconHasStates(icons.Default(), name); err != nil || stateful {
 			t.Errorf("%q has states %v (%v), want it plain", name, stateful, err)
 		}
@@ -275,7 +276,7 @@ func TestAStatefulIconPreviewReturnsToItsInitialStateWhenMotionIsReduced(t *test
 // A plain icon's preview is never moved to a state.
 func TestAPlainIconPreviewNeverSteps(t *testing.T) {
 	bundledIcons(t)
-	h := newHostedPreview(t, "ld-wifi-symbolic")
+	h := newHostedPreview(t, symbolic.Wifi)
 	for range 3 {
 		h.paint()
 		h.wait(iconStatePeriod)
@@ -313,7 +314,7 @@ func batteryIconList(t *testing.T, levels []any) (*kit, *listEditor) {
 	bundledIcons(t)
 	k := testKit(t, "")
 	k.iconNames = func() []string {
-		return []string{config.BatteryAnimatedIcon, "ld-battery-full-symbolic", "ld-battery-low-symbolic", "ld-battery-medium-symbolic"}
+		return []string{config.BatteryAnimatedIcon, symbolic.BatteryFull, symbolic.BatteryLow, symbolic.BatteryMedium}
 	}
 	k.pickers = &fakePickers{}
 	if err := k.store.set(batteryLevels, levels); err != nil {
@@ -335,7 +336,7 @@ func pickListIcon(t *testing.T, c *listEditor, i int, name string) {
 // An existing list of plain icons loads a row per icon and writes back
 // unchanged.
 func TestAnIconListRoundTripsUnchanged(t *testing.T) {
-	levels := []any{"ld-battery-low-symbolic", "ld-battery-medium-symbolic", "ld-battery-full-symbolic"}
+	levels := []any{symbolic.BatteryLow, symbolic.BatteryMedium, symbolic.BatteryFull}
 	k, c := batteryIconList(t, levels)
 	if got := c.values(); !slices.Equal(got, levels) {
 		t.Fatalf("the list shows %v, want %v", got, levels)
@@ -352,8 +353,8 @@ func TestAnIconListRoundTripsUnchanged(t *testing.T) {
 	if got, _ := k.store.value(batteryLevels).([]any); !slices.Equal(got, levels) {
 		t.Errorf("writing the list back stored %v, want %v", got, levels)
 	}
-	pickListIcon(t, c, 1, "ld-battery-full-symbolic")
-	want := []any{"ld-battery-low-symbolic", "ld-battery-full-symbolic", "ld-battery-full-symbolic"}
+	pickListIcon(t, c, 1, symbolic.BatteryFull)
+	want := []any{symbolic.BatteryLow, symbolic.BatteryFull, symbolic.BatteryFull}
 	if got, _ := k.store.value(batteryLevels).([]any); !slices.Equal(got, want) {
 		t.Errorf("choosing a plain icon stored %v, want %v", got, want)
 	}
@@ -363,7 +364,7 @@ func TestAnIconListRoundTripsUnchanged(t *testing.T) {
 // which then takes no more; choosing a plain icon over it makes it a list
 // again.
 func TestChoosingAStatefulIconWritesItAlone(t *testing.T) {
-	k, c := batteryIconList(t, []any{"ld-battery-low-symbolic", "ld-battery-medium-symbolic", "ld-battery-full-symbolic"})
+	k, c := batteryIconList(t, []any{symbolic.BatteryLow, symbolic.BatteryMedium, symbolic.BatteryFull})
 	pickListIcon(t, c, 1, config.BatteryAnimatedIcon)
 	want := []any{config.BatteryAnimatedIcon}
 	if got, _ := k.store.value(batteryLevels).([]any); !slices.Equal(got, want) {
@@ -375,8 +376,8 @@ func TestChoosingAStatefulIconWritesItAlone(t *testing.T) {
 	if c.end.add.Visible() {
 		t.Error("a list holding a stateful icon offers to add another")
 	}
-	pickListIcon(t, c, 0, "ld-battery-low-symbolic")
-	want = []any{"ld-battery-low-symbolic"}
+	pickListIcon(t, c, 0, symbolic.BatteryLow)
+	want = []any{symbolic.BatteryLow}
 	if got, _ := k.store.value(batteryLevels).([]any); !slices.Equal(got, want) {
 		t.Errorf("choosing a plain icon over the animated one stored %v, want %v", got, want)
 	}
@@ -389,14 +390,14 @@ func TestChoosingAStatefulIconWritesItAlone(t *testing.T) {
 // before, and leaves lists of plain icons as they are.
 func TestSettleIconListKeepsTheChosenStatefulIcon(t *testing.T) {
 	bundledIcons(t)
-	stored := []any{config.WifiAnimatedIcon, "ld-wifi-low-symbolic"}
+	stored := []any{config.WifiAnimatedIcon, symbolic.WifiLow}
 	if got := settleIconList(icons.Default(), stored, []any{config.WifiAnimatedIcon, config.BatteryAnimatedIcon}); !slices.Equal(got, []any{config.BatteryAnimatedIcon}) {
 		t.Errorf("the list settled on %v, want the icon just chosen", got)
 	}
-	if got := settleIconList(icons.Default(), stored, []any{config.WifiAnimatedIcon, "ld-wifi-high-symbolic"}); !slices.Equal(got, []any{config.WifiAnimatedIcon}) {
+	if got := settleIconList(icons.Default(), stored, []any{config.WifiAnimatedIcon, symbolic.WifiHigh}); !slices.Equal(got, []any{config.WifiAnimatedIcon}) {
 		t.Errorf("the list settled on %v, want the stateful icon it held", got)
 	}
-	plain := []any{"ld-wifi-low-symbolic", "ld-wifi-high-symbolic"}
+	plain := []any{symbolic.WifiLow, symbolic.WifiHigh}
 	if got := settleIconList(icons.Default(), plain, plain); !slices.Equal(got, plain) {
 		t.Errorf("a list of plain icons settled on %v", got)
 	}

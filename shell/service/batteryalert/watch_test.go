@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/desktop/service/powersupply/powersupplytest"
@@ -160,9 +161,9 @@ func TestBatteryAlertsFollowTheWarningLevel(t *testing.T) {
 		r.waitSent(s.sends)
 	}
 	want := []sent{
-		{i18n.T("battery-alert-low"), remaining("10"), "ld-battery-low-symbolic"},
-		{i18n.T("battery-alert-critical"), remaining("5"), "ld-battery-warning-symbolic"},
-		{i18n.T("battery-alert-critical"), remaining("6"), "ld-battery-warning-symbolic"},
+		{i18n.T("battery-alert-low"), remaining("10"), symbolic.BatteryLow},
+		{i18n.T("battery-alert-critical"), remaining("5"), symbolic.BatteryWarning},
+		{i18n.T("battery-alert-critical"), remaining("6"), symbolic.BatteryWarning},
 	}
 	if got := r.notifier.all(); !slices.Equal(got, want) {
 		t.Errorf("notifications = %+v\nwant %+v", got, want)
@@ -199,8 +200,8 @@ func TestPeripheralAlertsOncePerDevice(t *testing.T) {
 	r.fake.SetPeripherals(powersupplytest.Peripheral(mouse, powersupply.KindMouse, "", 2, powersupply.WarningCritical))
 	r.waitSent(2)
 	want := []sent{
-		{i18n.T("battery-alert-device-low", i18n.Str("device", "MX Master 3")), remaining("5"), "ld-mouse-symbolic"},
-		{i18n.T("battery-alert-device-critical", i18n.Str("device", i18n.T("battery-device-mouse"))), remaining("2"), "ld-mouse-symbolic"},
+		{i18n.T("battery-alert-device-low", i18n.Str("device", "MX Master 3")), remaining("5"), symbolic.Mouse},
+		{i18n.T("battery-alert-device-critical", i18n.Str("device", i18n.T("battery-device-mouse"))), remaining("2"), symbolic.Mouse},
 	}
 	if got := r.notifier.all(); !slices.Equal(got, want) {
 		t.Errorf("notifications = %+v\nwant %+v", got, want)
@@ -214,7 +215,7 @@ func TestChargedNotifiesAtTheLimit(t *testing.T) {
 	r := start(t, powersupplytest.Battery(70, powersupply.StateCharging, powersupply.WarningNone), batteryalert.Config{Notify: true, ChargedAt: 80})
 	r.fake.SetDevice(powersupplytest.Battery(80, powersupply.StateCharging, powersupply.WarningNone))
 	r.waitSent(1)
-	want := sent{i18n.T("battery-alert-charged"), i18n.T("battery-alert-charged-body", i18n.Str("percent", "80")), "ld-battery-full-symbolic"}
+	want := sent{i18n.T("battery-alert-charged"), i18n.T("battery-alert-charged-body", i18n.Str("percent", "80")), symbolic.BatteryFull}
 	if got := r.notifier.all(); len(got) != 1 || got[0] != want {
 		t.Errorf("notifications = %+v, want [%+v]", got, want)
 	}
@@ -245,7 +246,7 @@ func TestAutoSaverNeverSwitches(t *testing.T) {
 }
 
 func offered(pct string) sent {
-	return sent{i18n.T("battery-offer-low-power"), i18n.T("battery-offer-low-power-body", i18n.Str("percent", pct)), "ld-battery-low-symbolic"}
+	return sent{i18n.T("battery-offer-low-power"), i18n.T("battery-offer-low-power-body", i18n.Str("percent", pct)), symbolic.BatteryLow}
 }
 
 func TestLowPowerIsOfferedAtTwentyPercentAndTurnedOnByItsButton(t *testing.T) {

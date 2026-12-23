@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/colorformat"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/xdg"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
@@ -21,7 +22,7 @@ type desktopNotifier struct{}
 
 // timerNotice is a timer's notification saying summary and body.
 func timerNotice(summary, body string) desktopnotify.Notice {
-	return desktopnotify.Notice{AppName: identity.Name, Summary: summary, Body: body, Icon: "ld-timer-symbolic"}
+	return desktopnotify.Notice{AppName: identity.Name, Summary: summary, Body: body, Icon: symbolic.Timer}
 }
 
 // Notify implements timers.Notifier.

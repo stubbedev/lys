@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -38,7 +39,7 @@ type Keyring interface {
 // ErrKeyringItemGone is an item the keyring no longer holds.
 var ErrKeyringItemGone = errors.New("the keyring no longer holds the item")
 
-var iconKeyring launcher.Icon = launcher.IconName("ld-key-round-symbolic")
+var iconKeyring launcher.Icon = launcher.IconName(symbolic.KeyRound)
 
 // Passwords offers the logins of the Secret Service's login collection
 // from two typed letters: Copy Password, as a secret, and Copy Username.
@@ -86,7 +87,7 @@ func (p *Passwords) Actions(e Entry) []Action {
 		return nil
 	}
 	title := i18n.T("launcher-action-copy-password")
-	actions := []Action{{Title: title, Icon: "ld-key-round-symbolic", Run: func(ctx context.Context) Outcome {
+	actions := []Action{{Title: title, Icon: symbolic.KeyRound, Run: func(ctx context.Context) Outcome {
 		secret, err := p.keyring.Secret(ctx, it.ID)
 		if errors.Is(err, ErrKeyringItemGone) {
 			return Failed{Summary: i18n.T("launcher-keyring-item-gone", i18n.Str("item", it.Label)), Err: err}
@@ -99,7 +100,7 @@ func (p *Passwords) Actions(e Entry) []Action {
 		return copySecret(ctx, p.secrets, title, text)
 	}}}
 	if it.Account != "" {
-		actions = append(actions, Action{Title: i18n.T("launcher-action-copy-username"), Icon: "ld-user-symbolic", Run: func(context.Context) Outcome {
+		actions = append(actions, Action{Title: i18n.T("launcher-action-copy-username"), Icon: symbolic.User, Run: func(context.Context) Outcome {
 			return Copy{Text: it.Account}
 		}})
 	}

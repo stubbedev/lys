@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/secrets/vault"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -49,7 +50,7 @@ type PasswordPreset struct {
 	Generate            func() (string, error)
 }
 
-var iconVerificationCode launcher.Icon = launcher.IconName("ld-shield-check-symbolic")
+var iconVerificationCode launcher.Icon = launcher.IconName(symbolic.ShieldCheck)
 
 // VerificationCodes offers the vault's items holding a verification code
 // from two typed letters: Copy Verification Code copies the code now
@@ -101,7 +102,7 @@ func (v *VerificationCodes) Actions(e Entry) []Action {
 		return nil
 	}
 	title := i18n.T("launcher-action-copy-code")
-	return []Action{{Title: title, Icon: "ld-copy-symbolic", Run: func(ctx context.Context) Outcome {
+	return []Action{{Title: title, Icon: symbolic.Copy, Run: func(ctx context.Context) Outcome {
 		if it.Reprompt {
 			return Push{Level: v.repromptLevel(it, title, "")}
 		}
@@ -178,7 +179,7 @@ func (g *PasswordGenerator) Actions(e Entry) []Action {
 		return nil
 	}
 	title := i18n.T("launcher-action-copy-generated")
-	return []Action{{Title: title, Icon: "ld-copy-symbolic", Run: func(ctx context.Context) Outcome {
+	return []Action{{Title: title, Icon: symbolic.Copy, Run: func(ctx context.Context) Outcome {
 		value, err := p.Generate()
 		if err != nil {
 			return failed(title, err)
@@ -190,7 +191,7 @@ func (g *PasswordGenerator) Actions(e Entry) []Action {
 // sendNameRunes bounds a Send's name, its text's first line.
 const sendNameRunes = 64
 
-var iconSend launcher.Icon = launcher.IconName("ld-send-symbolic")
+var iconSend launcher.Icon = launcher.IconName(symbolic.Send)
 
 // BitwardenSend offers Send Text with Bitwarden from two typed letters:
 // the text typed next, or the query Tab hands it, becomes a Send deleted
@@ -224,7 +225,7 @@ func (s *BitwardenSend) Actions(e Entry) []Action {
 		return nil
 	}
 	title := i18n.T("launcher-send-text")
-	return []Action{{Title: title, Icon: "ld-send-symbolic", Run: func(context.Context) Outcome {
+	return []Action{{Title: title, Icon: symbolic.Send, Run: func(context.Context) Outcome {
 		return Push{Level: s.textLevel("")}
 	}}}
 }
@@ -265,7 +266,7 @@ type FileSend func(path string) Action
 func NewBitwardenFileSend(d BitwardenDeps) FileSend {
 	return func(path string) Action {
 		title := i18n.T("launcher-send-file")
-		return Action{Title: title, Icon: "ld-send-symbolic", Run: func(ctx context.Context) Outcome {
+		return Action{Title: title, Icon: symbolic.Send, Run: func(ctx context.Context) Outcome {
 			fv, ok := d.Vault.(FileVault)
 			if !ok {
 				return failed(title, errors.New("the vault cannot send files"))

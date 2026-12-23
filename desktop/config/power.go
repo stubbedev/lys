@@ -1,5 +1,7 @@
 package config
 
+import "github.com/stubbedev/lys/desktop/resources/symbolic"
+
 // PowerConfig configures the power module.
 //
 // Shutdown, reboot, and logout menu.
@@ -58,7 +60,7 @@ type PowerConfig struct {
 // DefaultsPower returns the schema defaults.
 func DefaultsPower() PowerConfig {
 	return PowerConfig{
-		IconName:        "ld-power-symbolic",
+		IconName:        symbolic.Power,
 		BorderShow:      false,
 		BorderColor:     mustColor("red"),
 		IconColor:       mustColor("auto"),

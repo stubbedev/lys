@@ -1,5 +1,7 @@
 package config
 
+import "github.com/stubbedev/lys/desktop/resources/symbolic"
+
 // NetstatConfig configures the netstat module.
 //
 // Network traffic counters (up/down rates).
@@ -61,7 +63,7 @@ func DefaultsNetstat() NetstatConfig {
 		PollIntervalMs: 2000,
 		Interface:      "auto",
 		Format:         "{{ down_auto }} {{ up_auto }}",
-		IconName:       "ld-activity-symbolic",
+		IconName:       symbolic.Activity,
 		BorderShow:     false,
 		BorderColor:    mustColor("red"),
 		IconShow:       true,

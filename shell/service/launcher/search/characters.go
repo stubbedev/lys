@@ -6,11 +6,12 @@ import (
 	"log"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/charnames"
 )
 
-var iconInvisible launcher.Icon = launcher.IconName("ld-hash-symbolic")
+var iconInvisible launcher.Icon = launcher.IconName(symbolic.Hash)
 
 // Characters finds any character Unicode names. Its forty thousand names
 // are never published as rows: it searches charnames' compact table itself
@@ -87,7 +88,7 @@ func (*Characters) Actions(e Entry) []Action {
 	}
 	text := string(ch.r)
 	return []Action{
-		{Title: i18n.T("launcher-action-type"), Icon: "ld-keyboard-symbolic", Run: func(context.Context) Outcome { return Type{Text: text} }},
+		{Title: i18n.T("launcher-action-type"), Icon: symbolic.Keyboard, Run: func(context.Context) Outcome { return Type{Text: text} }},
 		copyAction(i18n.T("launcher-action-copy"), text),
 		copyAction(i18n.T("launcher-action-copy-code-point"), codePoint(ch.r)),
 		copyAction(i18n.T("launcher-action-copy-html-entity"), fmt.Sprintf("&#x%X;", ch.r)),

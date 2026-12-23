@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/pulse/native"
@@ -25,17 +26,17 @@ func TestAudioVolumeAndInputIcons(t *testing.T) {
 		muted bool
 		want  string
 	}{
-		{50, true, "ld-volume-x-symbolic"},
-		{0, false, "ld-volume-x-symbolic"},
-		{20, false, "ld-volume-symbolic"},
-		{50, false, "ld-volume-1-symbolic"},
-		{80, false, "ld-volume-2-symbolic"},
+		{50, true, symbolic.VolumeX},
+		{0, false, symbolic.VolumeX},
+		{20, false, symbolic.Volume},
+		{50, false, symbolic.Volume1},
+		{80, false, symbolic.Volume2},
 	} {
 		if got := audioVolumeIcon(tc.pct, tc.muted); got != tc.want {
 			t.Errorf("audioVolumeIcon(%v, %v) = %q, want %q", tc.pct, tc.muted, got, tc.want)
 		}
 	}
-	if audioInputIcon(true) != "ld-mic-off-symbolic" || audioInputIcon(false) != "ld-mic-symbolic" {
+	if audioInputIcon(true) != symbolic.MicOff || audioInputIcon(false) != symbolic.Mic {
 		t.Error("input icons")
 	}
 }
@@ -61,9 +62,9 @@ func TestStreamIcon(t *testing.T) {
 		source config.AppIconSource
 		want   string
 	}{
-		{map[string]string{paAppIconName: "firefox"}, mapped, "si-firefox-symbolic"},
+		{map[string]string{paAppIconName: "firefox"}, mapped, symbolic.LogoFirefox},
 		{map[string]string{}, mapped, ""},
-		{map[string]string{paAppName: "Microsoft Edge", paAppIconName: "microsoft-edge"}, mapped, "ld-globe-symbolic"},
+		{map[string]string{paAppName: "Microsoft Edge", paAppIconName: "microsoft-edge"}, mapped, symbolic.Globe},
 		{map[string]string{paAppIconName: "xyzzy-unknown"}, mapped, "xyzzy-unknown-symbolic"},
 		{map[string]string{paAppIconName: "my-app-symbolic"}, mapped, "my-app-symbolic"},
 		{map[string]string{paAppIconName: "firefox"}, native, "firefox"},
@@ -78,7 +79,7 @@ func TestStreamIcon(t *testing.T) {
 	// A native icon the theme lacks falls back to the mapped one; one
 	// it has is kept.
 	props := map[string]string{paAppIconName: "firefox"}
-	if got := resolveStreamIcon(props, native, func(string) bool { return false }); got != "si-firefox-symbolic" {
+	if got := resolveStreamIcon(props, native, func(string) bool { return false }); got != symbolic.LogoFirefox {
 		t.Errorf("missing native icon = %q, want the mapped one", got)
 	}
 	if got := resolveStreamIcon(props, native, func(string) bool { return true }); got != "firefox" {
@@ -96,13 +97,13 @@ func TestDeviceIcons(t *testing.T) {
 		props      map[string]string
 		want       string
 	}{
-		{"alsa_output.pci", "Built-in Audio", map[string]string{paFormFactor: "speaker"}, "ld-speaker-symbolic"},
-		{"alsa_output.pci", "Something", map[string]string{paFormFactor: "headphone"}, "ld-headphones-symbolic"},
-		{"alsa_output.hdmi", "HDMI", none, "ld-tv-symbolic"},
-		{"bluez_output", "AirPods Pro", none, "ld-headset-symbolic"},
-		{"alsa_output.pci", "Built-in Audio", none, "ld-speaker-symbolic"},
+		{"alsa_output.pci", "Built-in Audio", map[string]string{paFormFactor: "speaker"}, symbolic.Speaker},
+		{"alsa_output.pci", "Something", map[string]string{paFormFactor: "headphone"}, symbolic.Headphones},
+		{"alsa_output.hdmi", "HDMI", none, symbolic.TV},
+		{"bluez_output", "AirPods Pro", none, symbolic.Headset},
+		{"alsa_output.pci", "Built-in Audio", none, symbolic.Speaker},
 		// An unknown form factor falls through to the name.
-		{"alsa_output.hdmi", "x", map[string]string{paFormFactor: "toaster"}, "ld-tv-symbolic"},
+		{"alsa_output.hdmi", "x", map[string]string{paFormFactor: "toaster"}, symbolic.TV},
 	} {
 		if got := outputDeviceIcon(tc.name, tc.desc, tc.props); got != tc.want {
 			t.Errorf("outputDeviceIcon(%q, %q) = %q, want %q", tc.name, tc.desc, got, tc.want)
@@ -113,9 +114,9 @@ func TestDeviceIcons(t *testing.T) {
 		props      map[string]string
 		want       string
 	}{
-		{"bluez_input", "Headset", map[string]string{paFormFactor: "headset"}, "ld-headset-symbolic"},
-		{"v4l2_input", "USB Webcam", none, "ld-webcam-symbolic"},
-		{"alsa_input.pci", "Built-in Audio", none, "ld-mic-symbolic"},
+		{"bluez_input", "Headset", map[string]string{paFormFactor: "headset"}, symbolic.Headset},
+		{"v4l2_input", "USB Webcam", none, symbolic.Webcam},
+		{"alsa_input.pci", "Built-in Audio", none, symbolic.Mic},
 	} {
 		if got := inputDeviceIcon(tc.name, tc.desc, tc.props); got != tc.want {
 			t.Errorf("inputDeviceIcon(%q, %q) = %q, want %q", tc.name, tc.desc, got, tc.want)
@@ -247,13 +248,13 @@ func TestAudioDropdownSectionsAndApps(t *testing.T) {
 	if v.main.Visible() != "devices" {
 		t.Fatalf("main = %q", v.main.Visible())
 	}
-	if name := itemText(v.output.item, "title"); name != "Speakers" || v.output.icon.Name() != "ld-speaker-symbolic" {
+	if name := itemText(v.output.item, "title"); name != "Speakers" || v.output.icon.Name() != symbolic.Speaker {
 		t.Errorf("output = %q %q", name, v.output.icon.Name())
 	}
-	if v.output.slider.Value() != 50 || v.output.muteIcon.Name() != "ld-volume-1-symbolic" {
+	if v.output.slider.Value() != 50 || v.output.muteIcon.Name() != symbolic.Volume1 {
 		t.Errorf("output slider %v icon %q", v.output.slider.Value(), v.output.muteIcon.Name())
 	}
-	if name := itemText(v.input.item, "title"); name != "Microphone" || v.input.muteIcon.Name() != "ld-mic-symbolic" {
+	if name := itemText(v.input.item, "title"); name != "Microphone" || v.input.muteIcon.Name() != symbolic.Mic {
 		t.Errorf("input = %q %q", name, v.input.muteIcon.Name())
 	}
 	if got := len(pickerRows(v.pickers[audioInput])); got != 1 {
@@ -285,7 +286,7 @@ func TestAudioDropdownSectionsAndApps(t *testing.T) {
 	if s, _ := srv.Sink(1); !s.Mute {
 		t.Error("the server sink is not muted")
 	}
-	if name := onHeadlessLoop(v.ctx.loop, v.output.muteIcon.Name); name != "ld-volume-x-symbolic" {
+	if name := onHeadlessLoop(v.ctx.loop, v.output.muteIcon.Name); name != symbolic.VolumeX {
 		t.Errorf("muted icon = %q", name)
 	}
 
@@ -326,7 +327,7 @@ func TestAudioDropdownSectionsAndApps(t *testing.T) {
 	if sink, _ := srv.Defaults(); sink != "bt" {
 		t.Errorf("default sink = %q", sink)
 	}
-	if name := onHeadlessLoop(v.ctx.loop, v.output.icon.Name); name != "ld-headset-symbolic" {
+	if name := onHeadlessLoop(v.ctx.loop, v.output.icon.Name); name != symbolic.Headset {
 		t.Errorf("headset icon = %q", name)
 	}
 
@@ -406,7 +407,7 @@ func TestAudioPickerBackAndOptionItems(t *testing.T) {
 	if !back.HasClass(css.Icon) {
 		t.Error("the back button is not icon-sized")
 	}
-	speakers := audioDevice{description: "Speakers", subtitle: "Built-in", icon: "ld-speaker-symbolic"}
+	speakers := audioDevice{description: "Speakers", subtitle: "Built-in", icon: symbolic.Speaker}
 	idle := v.pickers[audioOutput].row(speakers, false)
 	if len(treetest.WithClass(idle, "media")) != 1 || len(treetest.WithClass(idle, "audio-device-option-check")) != 0 {
 		t.Error("an idle option lacks its media tile or carries the check")
@@ -515,7 +516,7 @@ func TestAudioOptionFitsANarrowPicker(t *testing.T) {
 	v := openView(t, ctx, audioDropdown).(*audioView)
 	const w = 240
 	row := onLoopOf(ctx, func() *widget.Item {
-		row := v.pickers[audioOutput].row(audioDevice{description: "alsa_output.pci-0000_00_1f.3.analog-stereo", icon: "ld-speaker-symbolic"}, true)
+		row := v.pickers[audioOutput].row(audioDevice{description: "alsa_output.pci-0000_00_1f.3.analog-stereo", icon: symbolic.Speaker}, true)
 		ctx.Theme.Attach(row)
 		sz := widget.SizeWithin(row, widget.Size{W: w, H: 400})
 		row.Arrange(render.Rect{W: w, H: sz.H})

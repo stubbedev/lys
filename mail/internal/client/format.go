@@ -1,6 +1,7 @@
 package client
 
 import (
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
@@ -10,10 +11,10 @@ import (
 )
 
 const (
-	linkIcon     = "ld-link-symbolic"
-	headingIcon  = "ld-type-symbolic"
-	bulletsIcon  = "ld-list-symbolic"
-	numberedIcon = "ld-list-ordered-symbolic"
+	linkIcon     = symbolic.Link
+	headingIcon  = symbolic.Type
+	bulletsIcon  = symbolic.List
+	numberedIcon = symbolic.ListOrdered
 )
 
 // markTool is a toolbar button switching a mark: the letter it shows,
@@ -205,7 +206,7 @@ func (m *composer) newLinkRow() *linkRow {
 	r.AppendAligned(r.problem, false, widget.AlignCenter)
 	r.AppendAligned(r.unlink, false, widget.AlignCenter)
 	r.AppendAligned(apply, false, widget.AlignCenter)
-	r.AppendAligned(m.iconButton(removeIcon, t.Get("mail-close"), t.Get("mail-close"), m.closeLink), false, widget.AlignCenter)
+	r.AppendAligned(m.iconButton(symbolic.Close, t.Get("mail-close"), t.Get("mail-close"), m.closeLink), false, widget.AlignCenter)
 	r.SetVisible(false)
 	return r
 }

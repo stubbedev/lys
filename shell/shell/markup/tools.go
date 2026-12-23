@@ -4,6 +4,7 @@ import (
 	"image"
 	"math"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -19,15 +20,15 @@ type toolSpec struct {
 }
 
 var toolSpecs = [...]toolSpec{
-	ToolArrow:     {"ld-move-up-right-symbolic", "screenshot-tool-arrow", &spanGesture, asDrawn, pointsApart, paintArrow},
-	ToolRect:      {"ld-square-symbolic", "screenshot-tool-rectangle", &spanGesture, asDrawn, spansArea, paintRect},
-	ToolEllipse:   {"ld-circle-symbolic", "screenshot-tool-ellipse", &spanGesture, asDrawn, spansArea, paintEllipse},
-	ToolFreehand:  {"ld-pencil-symbolic", "screenshot-tool-freehand", &strokeGesture, asDrawn, stroked, paintFreehand},
-	ToolText:      {"ld-type-symbolic", "screenshot-tool-text", &textGesture, asDrawn, hasText, paintText},
-	ToolHighlight: {"ld-highlighter-symbolic", "screenshot-tool-highlight", &spanGesture, asDrawn, spansArea, paintHighlight},
-	ToolMarker:    {"ld-list-ordered-symbolic", "screenshot-tool-marker", &stampGesture, numbered, placed, paintMarker},
-	ToolPixelate:  {"ld-grid-3x3-symbolic", "screenshot-tool-pixelate", &spanGesture, sampled, spansArea, paintCells},
-	ToolCrop:      {"ld-crop-symbolic", "screenshot-tool-crop", &spanGesture, asDrawn, spansArea, paintNothing},
+	ToolArrow:     {symbolic.MoveUpRight, "screenshot-tool-arrow", &spanGesture, asDrawn, pointsApart, paintArrow},
+	ToolRect:      {symbolic.Square, "screenshot-tool-rectangle", &spanGesture, asDrawn, spansArea, paintRect},
+	ToolEllipse:   {symbolic.Circle, "screenshot-tool-ellipse", &spanGesture, asDrawn, spansArea, paintEllipse},
+	ToolFreehand:  {symbolic.Pencil, "screenshot-tool-freehand", &strokeGesture, asDrawn, stroked, paintFreehand},
+	ToolText:      {symbolic.Type, "screenshot-tool-text", &textGesture, asDrawn, hasText, paintText},
+	ToolHighlight: {symbolic.Highlighter, "screenshot-tool-highlight", &spanGesture, asDrawn, spansArea, paintHighlight},
+	ToolMarker:    {symbolic.ListOrdered, "screenshot-tool-marker", &stampGesture, numbered, placed, paintMarker},
+	ToolPixelate:  {symbolic.Grid3x3, "screenshot-tool-pixelate", &spanGesture, sampled, spansArea, paintCells},
+	ToolCrop:      {symbolic.Crop, "screenshot-tool-crop", &spanGesture, asDrawn, spansArea, paintNothing},
 }
 
 func (t Tool) spec() *toolSpec { return &toolSpecs[t] }

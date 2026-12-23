@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -69,7 +70,7 @@ var transforms = []transform{
 }
 
 // iconTransform leads every transform row.
-var iconTransform launcher.Icon = launcher.IconName("ld-type-symbolic")
+var iconTransform launcher.Icon = launcher.IconName(symbolic.Type)
 
 // TextTransforms answers a transform word and the text after it, or the
 // word alone for the clipboard's newest text: `upper`, `lower`, `title`,

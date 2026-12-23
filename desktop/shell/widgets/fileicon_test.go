@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -26,9 +27,9 @@ func postedIcon(t *testing.T, path string) (icon *widget.Icon, posted <-chan fun
 	t.Helper()
 	queue := make(chan func(), 4)
 	shown = new(bool)
-	icon = NewFileIcons(func(fn func()) { queue <- fn }).Icon(FileIcon{Path: path, Fallback: "ld-file-symbolic", Size: 32}, func() { *shown = true })
+	icon = NewFileIcons(func(fn func()) { queue <- fn }).Icon(FileIcon{Path: path, Fallback: symbolic.File, Size: 32}, func() { *shown = true })
 	paintOnce(t, icon)
-	if got := icon.Name(); got != "ld-file-symbolic" {
+	if got := icon.Name(); got != symbolic.File {
 		t.Errorf("icon shows %q before its load, want the fallback", got)
 	}
 	return icon, queue, shown
@@ -54,7 +55,7 @@ func TestAFileThatPaintsNothingKeepsTheFallbackAndThePaintFinishes(t *testing.T)
 				drained = true
 			}
 		}
-		if *shown || icon.Name() != "ld-file-symbolic" {
+		if *shown || icon.Name() != symbolic.File {
 			t.Errorf("%s: shown %v as %q, want the fallback kept", name, *shown, icon.Name())
 		}
 	}

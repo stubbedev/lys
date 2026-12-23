@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -20,7 +21,7 @@ func (w *window) newSidebar(active string, content widget.Widget) *widget.Sideba
 
 	th := widget.Current()
 	title := widget.NewBox(widget.Row, th.Spacing, 0)
-	title.AppendAligned(k.icon("ld-settings-symbolic", "sidebar-icon"), false, widget.AlignCenter)
+	title.AppendAligned(k.icon(symbolic.Settings, "sidebar-icon"), false, widget.AlignCenter)
 	title.AppendAligned(k.label(t.Get("settings-title"), "sidebar-title", css.LargeText), false, widget.AlignCenter)
 	header := widget.NewBox(widget.Column, th.Spacing, th.Padding)
 	header.AddClass("sidebar-header")

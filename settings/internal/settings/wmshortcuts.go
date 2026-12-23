@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
@@ -392,7 +393,7 @@ func newModeGroup(tb *shortcutTable, name string) *modeGroup {
 	g.header.AppendAligned(heading, true, widget.AlignCenter)
 	g.enter = newActionChord(k, tb.binds, tb.names, enterModeAction(name), t.Get("wm-mode-enter", i18n.Str("mode", name)))
 	g.header.AppendAligned(g.enter.recorder, false, widget.AlignCenter)
-	g.header.AppendAligned(k.iconButton("ld-pencil-symbolic", "wm-mode-rename", func() { g.showRenaming(true) }), false, widget.AlignCenter)
+	g.header.AppendAligned(k.iconButton(symbolic.Pencil, "wm-mode-rename", func() { g.showRenaming(true) }), false, widget.AlignCenter)
 	g.header.AppendAligned(k.removeButton("wm-mode-delete-button", func() { tb.deleteMode(name) }), false, widget.AlignCenter)
 	g.header.SetPadding(render.Insets{Right: hairline + cardInsets().Right})
 	g.root.Append(g.header, false)

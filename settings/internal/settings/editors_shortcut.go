@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/settings/internal/keys"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
@@ -255,7 +256,7 @@ func newAppShortcutsEditor(k *kit, binds slot) *appShortcutsEditor {
 	e.state = k.cardState()
 	e.rows = widget.NewItemGroup()
 	e.Append(e.rows, false)
-	e.reload, _ = k.contentButton(roleSecondary, "ld-refresh-cw-symbolic", locale.T().Get("wm-app-shortcuts-reload"), e.load)
+	e.reload, _ = k.contentButton(roleSecondary, symbolic.RefreshCw, locale.T().Get("wm-app-shortcuts-reload"), e.load)
 	e.reload.SetHAlign(widget.AlignStart)
 	e.Append(e.reload, false)
 	e.load()
@@ -279,7 +280,7 @@ func (e *appShortcutsEditor) show(l appShortcutsListing) {
 	case l.err != nil:
 		e.state.Error(t.Get("wm-app-shortcuts-unreadable"), l.err, e.load)
 	case len(l.shortcuts) == 0:
-		e.state.Empty("ld-keyboard-symbolic", t.Get("wm-app-shortcuts-none"))
+		e.state.Empty(symbolic.Keyboard, t.Get("wm-app-shortcuts-none"))
 	default:
 		e.state.Clear()
 	}

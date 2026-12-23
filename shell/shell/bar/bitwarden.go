@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/jinja"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/shell/barview"
@@ -176,7 +177,7 @@ func newBitwardenHost(life context.Context, application *app.Application, curren
 	h := &bitwardenHost{
 		life: life, config: func() config.BitwardenConfig { return current().Bitwarden }, random: rand.Reader,
 		notify: func(summary, body string) {
-			desktopnotify.Notify(desktopnotify.Notice{AppName: i18n.T("dropdown-bitwarden-title"), Summary: summary, Body: body, Icon: "ld-shield-check-symbolic"})
+			desktopnotify.Notify(desktopnotify.Notice{AppName: i18n.T("dropdown-bitwarden-title"), Summary: summary, Body: body, Icon: symbolic.ShieldCheck})
 		},
 	}
 	h.copy = func(content transfer.Content, ttl time.Duration) error {

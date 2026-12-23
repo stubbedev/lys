@@ -2,6 +2,7 @@ package settings
 
 import (
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -18,7 +19,7 @@ var cavaSampleLevels = []float64{0.35, 0.6, 0.95, 0.7, 0.85, 0.5, 0.3, 0.55}
 // cavaPage is pages/modules/cava.
 func cavaPage(*config.Config) pageSpec {
 	const m = cavaPath
-	return barItemPage(config.ModuleCava, pageSpec{id: "cava", navKey: "settings-nav-cava", icon: "ld-audio-lines-symbolic", header: "settings-page-cava"}, barItemParts{preview: cavaPreview, sections: []sectionSpec{
+	return barItemPage(config.ModuleCava, pageSpec{id: "cava", navKey: "settings-nav-cava", icon: symbolic.AudioLines, header: "settings-page-cava"}, barItemParts{preview: cavaPreview, sections: []sectionSpec{
 		{title: "settings-section-cava-look", rows: []rowSpec{
 			field(m+".style", pictureChoice(cavaStylePictures)),
 			field(m+".direction", pictureChoice(cavaDirectionPictures)),

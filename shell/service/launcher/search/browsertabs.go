@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
@@ -200,7 +201,7 @@ func browserWindows(list []modes.WindowInfo, class string) []modes.WindowInfo {
 	return out
 }
 
-var iconTab launcher.Icon = launcher.IconName("ld-app-window-symbolic")
+var iconTab launcher.Icon = launcher.IconName(symbolic.AppWindow)
 
 // BrowserTabs offers the open tabs of the browsers with a window open,
 // from two typed letters, read from their session files: Enter shows the
@@ -256,13 +257,13 @@ func (b *BrowserTabs) Actions(e Entry) []Action {
 	}
 	show := i18n.T("launcher-action-show-tab")
 	actions := []Action{
-		{Title: show, Icon: "ld-app-window-symbolic", Run: func(ctx context.Context) Outcome { return b.show(ctx, show, t) }},
+		{Title: show, Icon: symbolic.AppWindow, Run: func(ctx context.Context) Outcome { return b.show(ctx, show, t) }},
 		copyAction(i18n.T("launcher-action-copy-url"), t.page.url),
 		copyAction(i18n.T("launcher-action-copy-markdown-link"), markdownLink(pageTitle(t.page), t.page.url)),
 	}
 	if b.env.URLAppsBesides != nil {
 		other := i18n.T("launcher-action-open-other-browser")
-		actions = append(actions, Action{Title: other, Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome {
+		actions = append(actions, Action{Title: other, Icon: symbolic.Open, Run: func(context.Context) Outcome {
 			apps, err := b.env.URLAppsBesides(t.page.url, t.root.class)
 			if err != nil {
 				return failed(other, err)

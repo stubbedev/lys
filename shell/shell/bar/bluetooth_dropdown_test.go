@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/desktopnotify"
@@ -137,7 +138,7 @@ func TestBtDropdownEmptyStates(t *testing.T) {
 	if !visible(d.emptyNoDevices) || visible(d.emptyOff) || !visible(d.scanBtn) || !d.toggle.On() {
 		t.Error("on with no devices: want the no-devices state and scan")
 	}
-	if d.headerIcon.Name() != "ld-bluetooth-symbolic" {
+	if d.headerIcon.Name() != symbolic.Bluetooth {
 		t.Errorf("header icon = %q", d.headerIcon.Name())
 	}
 	// A state sync does not call the service back through the switch.
@@ -360,7 +361,7 @@ func TestBtPairingConfirmation(t *testing.T) {
 	if !visible(c.root) || c.variant != variantRequestConfirmation {
 		t.Fatal("the card does not show the confirmation")
 	}
-	if name, kind := itemText(c.device, "title"), itemText(c.device, "description"); name != "Headset" || kind != "Headphones" || c.icon.Name() != "ld-headphones-symbolic" {
+	if name, kind := itemText(c.device, "title"), itemText(c.device, "description"); name != "Headset" || kind != "Headphones" || c.icon.Name() != symbolic.Headphones {
 		t.Errorf("header = %q %q %q", name, kind, c.icon.Name())
 	}
 	if c.pinCode[1].Text() != "000042" {

@@ -11,13 +11,13 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shlex"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
 const (
-	appIconPx       = 16
-	appFallbackIcon = "ld-app-window-symbolic"
+	appIconPx = 16
 )
 
 // appIconRow is a dropdown row's theme icon at the app icon size, every
@@ -141,7 +141,7 @@ func byDisplayName(a, b desktopentry.App) int {
 func appFace(k *kit, icon, name, tooltip string) *widget.Box {
 	row := gapBox(widget.Row)
 	row.SetTooltip(tooltip)
-	row.AppendAligned(widget.NewThemeIcon(cmp.Or(icon, appFallbackIcon), k.px(appIconPx)), false, widget.AlignCenter)
+	row.AppendAligned(widget.NewThemeIcon(cmp.Or(icon, symbolic.NoApp), k.px(appIconPx)), false, widget.AlignCenter)
 	label := k.label(name)
 	label.SetEllipsize(widget.EllipsizeEnd)
 	row.AppendAligned(label, true, widget.AlignCenter)
@@ -200,7 +200,7 @@ func (k *kit) appCommands() []choice {
 
 func (k *kit) appCommandButton(pick func(string)) *widget.Button {
 	var b *widget.Button
-	b = k.pickerIconButton("ld-app-window-symbolic", "settings-command-app", func() {
+	b = k.pickerIconButton(symbolic.AppWindow, "settings-command-app", func() {
 		if k.pickers == nil {
 			return
 		}

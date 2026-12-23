@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/pulse/pulsetest"
@@ -64,7 +65,7 @@ func cardOf(t *testing.T, root, w widget.Widget) widget.Widget {
 func rowInset(t *testing.T, k *kit) (media, title widget.Point) {
 	t.Helper()
 	row := k.row("Row", "")
-	row.SetMedia(k.icon("ld-shield-check-symbolic"), widget.MediaTile)
+	row.SetMedia(k.icon(symbolic.ShieldCheck), widget.MediaTile)
 	root := widget.NewBox(widget.Column, 0, 0)
 	root.Append(newSection(k, "settings-section-sound-output", widget.NewItemGroup(row)), false)
 	styledLayOut(k, root, 900)
@@ -93,12 +94,12 @@ func TestEveryCardStateKindPaintsItsGlyphAndSummaryInsetLikeARow(t *testing.T) {
 		kind          cardStateKind
 		glyph         string
 	}{
-		{"empty", "Nothing here", func(s *cardState) { s.Empty("ld-shield-check-symbolic", "Nothing here") }, stateEmpty, "ld-shield-check-symbolic"},
+		{"empty", "Nothing here", func(s *cardState) { s.Empty(symbolic.ShieldCheck, "Nothing here") }, stateEmpty, symbolic.ShieldCheck},
 		{"loading", "Reading", func(s *cardState) { s.Loading("Reading") }, stateLoading, ""},
 		{"unavailable", "Cannot reach it", func(s *cardState) {
-			s.Unavailable("ld-wifi-zero-symbolic", "Cannot reach it", dialFailure("the session bus", "/run/bus"))
-		}, stateUnavailable, "ld-wifi-zero-symbolic"},
-		{"error", "It failed", func(s *cardState) { s.Error("It failed", errors.New("boom"), func() {}) }, stateError, cardStateErrorIcon},
+			s.Unavailable(symbolic.WifiZero, "Cannot reach it", dialFailure("the session bus", "/run/bus"))
+		}, stateUnavailable, symbolic.WifiZero},
+		{"error", "It failed", func(s *cardState) { s.Error("It failed", errors.New("boom"), func() {}) }, stateError, symbolic.Failed},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := k.cardState()
@@ -164,7 +165,7 @@ func TestAnUnavailableStateKeepsItsErrorOutOfSightUntilOpened(t *testing.T) {
 	tr := locale.T()
 	err := dialFailure("the session bus", "/run/bus")
 	s := k.cardState()
-	s.Unavailable("ld-wifi-zero-symbolic", "Cannot reach it", err)
+	s.Unavailable(symbolic.WifiZero, "Cannot reach it", err)
 	root := widget.NewBox(widget.Column, 0, 0)
 	root.Append(newSection(k, "settings-section-sound-output", widget.NewItemGroup(s)), false)
 	styledLayOut(k, root, 900)
@@ -188,14 +189,14 @@ func TestAnUnavailableStateKeepsItsErrorOutOfSightUntilOpened(t *testing.T) {
 		t.Error("closed again, the detail still shows")
 	}
 	s.reveal.button.OnClick()
-	s.Unavailable("ld-wifi-zero-symbolic", "Cannot reach it again", err)
+	s.Unavailable(symbolic.WifiZero, "Cannot reach it again", err)
 	if s.detail.Visible() {
 		t.Error("switched to a new state, the detail stays open")
 	}
 	for name, set := range map[string]func(){
-		"empty":          func() { s.Empty("ld-shield-check-symbolic", "Nothing") },
+		"empty":          func() { s.Empty(symbolic.ShieldCheck, "Nothing") },
 		"loading":        func() { s.Loading("Reading") },
-		"no error given": func() { s.Unavailable("ld-wifi-zero-symbolic", "Cannot reach it", nil) },
+		"no error given": func() { s.Unavailable(symbolic.WifiZero, "Cannot reach it", nil) },
 	} {
 		set()
 		styledLayOut(k, root, 900)
@@ -226,7 +227,7 @@ func TestAFailuresRetryRunsOncePerClick(t *testing.T) {
 		t.Error("a failure without a retry offers one")
 	}
 	s.Error("It failed", errors.New("boom"), func() { runs++ })
-	s.Empty("ld-shield-check-symbolic", "Nothing")
+	s.Empty(symbolic.ShieldCheck, "Nothing")
 	if s.action.Visible() {
 		t.Error("an empty list offers the retry of the failure before it")
 	}
@@ -426,7 +427,7 @@ func TestALoneStateShowsItsGroupOnlyWhileItShows(t *testing.T) {
 	if content.Bounds().Y != 0 {
 		t.Fatalf("a cleared state leaves the content at y %d, want 0", content.Bounds().Y)
 	}
-	s.Empty("ld-monitor-symbolic", "nothing")
+	s.Empty(symbolic.Monitor, "nothing")
 	body.Arrange(render.Rect{W: 600, H: 400})
 	if content.Bounds().Y == 0 {
 		t.Fatal("an empty state took no room above the content")
@@ -667,7 +668,7 @@ func TestAnOfferRunsItsActionOncePerClick(t *testing.T) {
 		s    *stateParts
 	}{{"card", card.stateParts}, {"inline", inline.stateParts}} {
 		runs := 0
-		c.s.Offer("ld-mouse-symbolic", "No curve", "Draw", func() { runs++ })
+		c.s.Offer(symbolic.Mouse, "No curve", "Draw", func() { runs++ })
 		if !c.s.action.Visible() || c.s.actionText.Text() != "Draw" {
 			t.Fatalf("%s: the offer shows its action %v reading %q", c.name, c.s.action.Visible(), c.s.actionText.Text())
 		}
@@ -676,7 +677,7 @@ func TestAnOfferRunsItsActionOncePerClick(t *testing.T) {
 		if runs != 2 {
 			t.Errorf("%s: two clicks ran the offer %d times", c.name, runs)
 		}
-		c.s.Empty("ld-mouse-symbolic", "No curve")
+		c.s.Empty(symbolic.Mouse, "No curve")
 		if c.s.action.Visible() {
 			t.Errorf("%s: an empty state keeps the offer's action", c.name)
 		}

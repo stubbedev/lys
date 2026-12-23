@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/shell/cava"
@@ -48,7 +49,7 @@ func newDeviceLevel(k *kit) *deviceLevel {
 		if c.err != nil {
 			log.Printf("settings: device level: %v", c.err)
 			d.meter.SetVisible(false)
-			d.state.Unavailable("ld-mic-off-symbolic", t.Get("settings-sound-unreachable"), c.err)
+			d.state.Unavailable(symbolic.MicOff, t.Get("settings-sound-unreachable"), c.err)
 			return
 		}
 		d.svc = c.svc

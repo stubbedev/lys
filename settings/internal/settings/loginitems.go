@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/systemd1"
@@ -39,7 +40,7 @@ var sessionTargets = []string{"graphical-session.target", "lys-wm-session.target
 
 func loginItemsPage(*config.Config) pageSpec {
 	return pageSpec{
-		id: loginItemsID, navKey: "settings-nav-login-items", icon: "ld-power-symbolic",
+		id: loginItemsID, navKey: "settings-nav-login-items", icon: symbolic.Power,
 		header:   "settings-page-login-items",
 		lead:     loginItemsLead,
 		sections: []sectionSpec{{title: "settings-section-login-commands", advanced: true, rows: []rowSpec{wmField("autostart", commandList)}}},
@@ -430,7 +431,7 @@ func (l *loginItems) showApps(r autostartListing) {
 	l.apps.Append(l.appsState)
 	switch {
 	case r.err != nil:
-		l.appsState.Unavailable("ld-power-symbolic", t.Get("settings-login-apps-unreadable"), r.err)
+		l.appsState.Unavailable(symbolic.Power, t.Get("settings-login-apps-unreadable"), r.err)
 	default:
 		l.appsState.Clear()
 		for _, e := range r.entries {
@@ -513,7 +514,7 @@ func (l *loginItems) showServices(r unitsListing) {
 	l.services.Append(l.servicesState)
 	l.filterRow.SetVisible(r.err == nil && len(r.units) > 0)
 	if r.err != nil {
-		l.servicesState.Unavailable("ld-settings-symbolic", t.Get("settings-login-services-unavailable"), r.err)
+		l.servicesState.Unavailable(symbolic.Settings, t.Get("settings-login-services-unavailable"), r.err)
 		return
 	}
 	filter := newWordFilter(l.filter.Text())
@@ -526,9 +527,9 @@ func (l *loginItems) showServices(r unitsListing) {
 	}
 	switch {
 	case len(r.units) == 0:
-		l.servicesState.Empty("ld-settings-symbolic", t.Get("settings-login-services-none"))
+		l.servicesState.Empty(symbolic.Settings, t.Get("settings-login-services-none"))
 	case shown == 0:
-		l.servicesState.Empty("ld-search-symbolic", t.Get("settings-login-services-no-match"))
+		l.servicesState.Empty(symbolic.Search, t.Get("settings-login-services-no-match"))
 	default:
 		l.servicesState.Clear()
 	}
@@ -548,7 +549,7 @@ func (l *loginItems) serviceRow(u userUnit) widget.Widget {
 		row.AddAction(failed)
 	}
 	if u.nix() {
-		lock := l.k.icon("ld-lock-symbolic", "login-item-managed")
+		lock := l.k.icon(symbolic.Lock, "login-item-managed")
 		lock.SetTooltip(t.Get("settings-login-services-nix"))
 		lock.SetAccessibleName(t.Get("settings-login-services-nix"))
 		row.AddAction(lock)

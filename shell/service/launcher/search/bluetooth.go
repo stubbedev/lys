@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -84,15 +85,15 @@ func (b *Bluetooth) Actions(e Entry) []Action {
 			return failed(d.Name, err)
 		}}
 	}
-	link := act("launcher-action-connect", "ld-bluetooth-symbolic", func(ctx context.Context) error { return b.devices.Connect(ctx, d.Key) })
+	link := act("launcher-action-connect", symbolic.Bluetooth, func(ctx context.Context) error { return b.devices.Connect(ctx, d.Key) })
 	if d.Connected {
-		link = act("launcher-action-disconnect", "ld-bluetooth-off-symbolic", func(ctx context.Context) error { return b.devices.Disconnect(ctx, d.Key) })
+		link = act("launcher-action-disconnect", symbolic.BluetoothOff, func(ctx context.Context) error { return b.devices.Disconnect(ctx, d.Key) })
 	}
 	trustKey := "launcher-action-trust"
 	if d.Trusted {
 		trustKey = "launcher-action-untrust"
 	}
-	trust := act(trustKey, "ld-shield-check-symbolic", func(ctx context.Context) error { return b.devices.SetTrusted(ctx, d.Key, !d.Trusted) })
-	forget := confirmed(act("launcher-action-forget", "ld-trash-2-symbolic", func(ctx context.Context) error { return b.devices.Forget(ctx, d.Key) }))
+	trust := act(trustKey, symbolic.ShieldCheck, func(ctx context.Context) error { return b.devices.SetTrusted(ctx, d.Key, !d.Trusted) })
+	forget := confirmed(act("launcher-action-forget", symbolic.Delete, func(ctx context.Context) error { return b.devices.Forget(ctx, d.Key) }))
 	return []Action{link, trust, forget}
 }

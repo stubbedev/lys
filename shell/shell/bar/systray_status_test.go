@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/statusnotifier"
@@ -80,7 +81,7 @@ func TestResolveTrayLookAttention(t *testing.T) {
 		{"passive keeps the icon", sni.Item{Status: sni.StatusPassive, IconPixmap: []sni.Pixmap{normal}, AttentionIconPixmap: []sni.Pixmap{attention}}, cfg, trayIconPixmap, "", normal, false},
 		{"no attention icon keeps the name", sni.Item{Status: sni.StatusNeedsAttention, IconName: "app"}, cfg, trayIconNamed, "app", sni.Pixmap{}, false},
 		{"no attention icon keeps the pixmap", sni.Item{Status: sni.StatusNeedsAttention, IconPixmap: []sni.Pixmap{normal}}, cfg, trayIconPixmap, "", normal, false},
-		{"no icon at all", sni.Item{Status: sni.StatusNeedsAttention}, cfg, trayIconFallback, trayFallbackIcon, sni.Pixmap{}, false},
+		{"no icon at all", sni.Item{Status: sni.StatusNeedsAttention}, cfg, trayIconFallback, symbolic.NoApp, sni.Pixmap{}, false},
 	} {
 		got := resolveTrayLook(tc.cfg, tc.it, 20)
 		if got.icon.kind != tc.kind || got.icon.name != tc.want || got.attention != tc.attention {

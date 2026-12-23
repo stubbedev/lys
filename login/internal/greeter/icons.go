@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/desktop/resources"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/render"
@@ -19,7 +20,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-const accessibilityIcon = "ld-accessibility-symbolic"
+const accessibilityIcon = symbolic.Accessibility
 
 // themeIcons are the theme icons the greeter draws, each from the shared
 // bundle: pre-login there is no icon theme to rely on.

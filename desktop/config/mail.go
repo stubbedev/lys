@@ -1,6 +1,9 @@
 package config
 
-import "github.com/stubbedev/lys/mail/mailapi"
+import (
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/mail/mailapi"
+)
 
 // MailProvider is part of the mail module's configuration.
 //
@@ -140,7 +143,7 @@ func DefaultsMail() MailConfig {
 		NotifySummary:      "{{ sender }}",
 		NotifyBody:         "{{ subject }}",
 		QuickLookMarksRead: false,
-		IconName:           "ld-mail-symbolic",
+		IconName:           symbolic.Mail,
 		BorderShow:         false,
 		BorderColor:        mustColor("blue"),
 		IconShow:           true,
@@ -173,19 +176,19 @@ func (MailAccount) noStructDefault() {}
 func (p MailProvider) DefaultIcon() string {
 	switch p {
 	case MailProviderGmail:
-		return "si-gmail-symbolic"
+		return symbolic.LogoGmail
 	case MailProviderOutlook:
-		return "si-microsoftoutlook-symbolic"
+		return symbolic.LogoMicrosoftoutlook
 	case MailProviderIcloud:
-		return "si-icloud-symbolic"
+		return symbolic.LogoIcloud
 	case MailProviderProton:
-		return "si-protonmail-symbolic"
+		return symbolic.LogoProtonmail
 	case MailProviderFastmail:
-		return "lys-fastmail-symbolic"
+		return symbolic.LysFastmail
 	case MailProviderYahoo:
-		return "si-yahoo-symbolic"
+		return symbolic.LogoYahoo
 	}
-	return "ld-mail-symbolic"
+	return symbolic.Mail
 }
 
 // ResolvedIcon is the account's icon: its own when set and non-empty,

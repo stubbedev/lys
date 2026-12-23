@@ -3,6 +3,7 @@ package widget
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/lib/icons/stock"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -93,7 +94,7 @@ func TestEntryOnChanged(t *testing.T) {
 func TestAnEntryGivenTextBeforeLayoutStylesNothing(t *testing.T) {
 	face := entryFace(t)
 	e := NewEntry(TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
-	e.SetTrailingIcon("edit-clear-symbolic", 13, func() {})
+	e.SetTrailingIcon(stock.EditClear, 13, func() {})
 	e.SetText("a text far wider than the field it is shown in")
 	spin := NewSpinButton(TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255), 0, 1000, 1, 2)
 	spin.SetValue(512)

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -231,7 +232,7 @@ func TestDisclosureTriggersReportTheirExpansion(t *testing.T) {
 	k := testKit(t, "")
 	var head *widget.Label
 	row := k.row("Item", "")
-	action := k.iconButton("ld-ellipsis-symbolic", "settings-passwords-item-options", func() {})
+	action := k.iconButton(symbolic.Ellipsis, "settings-passwords-item-options", func() {})
 	row.AddAction(action)
 	kinds := []struct {
 		name    string

@@ -3,6 +3,7 @@ package lockview
 import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/logind"
@@ -19,9 +20,9 @@ const MaxListedUsers = 8
 const PowerIconPx = 20
 
 const (
-	sleepIcon    = "ld-moon-symbolic"
-	restartIcon  = "ld-rotate-ccw-symbolic"
-	shutdownIcon = "ld-power-symbolic"
+	sleepIcon    = symbolic.Moon
+	restartIcon  = symbolic.RotateCcw
+	shutdownIcon = symbolic.Power
 )
 
 // PowerIcons are the theme icons the power row draws.

@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -52,7 +53,7 @@ var mcpKnownTools = map[string][]string{
 
 func mcpPage(*config.Config) pageSpec {
 	return pageSpec{
-		id: mcpPageID, navKey: "settings-nav-mcp", icon: "ld-plug-zap-symbolic",
+		id: mcpPageID, navKey: "settings-nav-mcp", icon: symbolic.PlugZap,
 		header: "settings-page-mcp",
 		sections: []sectionSpec{
 			{title: "settings-section-mcp-tools", preview: mcpToolsPreview},

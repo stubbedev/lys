@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -153,7 +154,7 @@ func (c *bluezControl) close() error {
 
 func bluetoothDevicesPage(*config.Config) pageSpec {
 	return pageSpec{
-		id: bluetoothPageID, navKey: "settings-nav-bluetooth-devices", icon: "ld-bluetooth-symbolic",
+		id: bluetoothPageID, navKey: "settings-nav-bluetooth-devices", icon: symbolic.Bluetooth,
 		header: "settings-page-bluetooth-devices",
 		footer: func(k *kit) widget.Widget { return newBluetoothPanel(k) },
 	}
@@ -325,7 +326,7 @@ func (p *bluetoothPanel) showSections(request, devices bool) {
 func (p *bluetoothPanel) unavailable(err error) {
 	p.status.content.Clear()
 	p.showSections(false, false)
-	p.status.state.Unavailable("ld-bluetooth-symbolic", locale.T().Get("settings-bluetooth-unavailable"), err)
+	p.status.state.Unavailable(symbolic.Bluetooth, locale.T().Get("settings-bluetooth-unavailable"), err)
 }
 
 func (p *bluetoothPanel) follow() {
@@ -422,7 +423,7 @@ func (p *bluetoothPanel) show() {
 	p.request.Clear()
 	p.showSections(v.pairing != nil, v.available && v.powered)
 	if !v.available {
-		p.status.state.Empty("ld-bluetooth-symbolic", t.Get("settings-bluetooth-no-adapter"))
+		p.status.state.Empty(symbolic.Bluetooth, t.Get("settings-bluetooth-no-adapter"))
 		return
 	}
 	p.status.state.Clear()
@@ -504,7 +505,7 @@ func (p *bluetoothPanel) deviceList(card btCard, rows []btRow, head ...widget.Wi
 	}
 	card.rows.Append(card.state)
 	if len(rows) == 0 {
-		card.state.Empty("ld-bluetooth-symbolic", locale.T().Get(card.empty))
+		card.state.Empty(symbolic.Bluetooth, locale.T().Get(card.empty))
 		return
 	}
 	card.state.Clear()

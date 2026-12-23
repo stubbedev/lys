@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/icons/stock"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -26,7 +27,7 @@ func TestSidebarKeepsItsWidth(t *testing.T) {
 		label := tc.label
 		t.Run(tc.name, func(t *testing.T) {
 			hs := newHarness(t, "")
-			hs.c.d.Places = func() []Place { return []Place{{Label: label, Path: hs.root, Icon: "folder-symbolic"}} }
+			hs.c.d.Places = func() []Place { return []Place{{Label: label, Path: hs.root, Icon: stock.Folder}} }
 			hs.open(t, openFile)
 			hs.run(func() {
 				lay(hs.cfg.Root, outW, outH)

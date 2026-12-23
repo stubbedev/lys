@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
@@ -424,7 +425,7 @@ func TestResolveTrayIcon(t *testing.T) {
 		{"named", sni.Item{IconName: "nm-applet"}, cfg, trayIconNamed, "nm-applet"},
 		{"file path", sni.Item{IconName: filepath.Join(dir, "app-icon.png")}, cfg, trayIconFile, filepath.Join(dir, "app-icon.png")},
 		{"pixmap", sni.Item{IconPixmap: []sni.Pixmap{pixmap}}, cfg, trayIconPixmap, ""},
-		{"fallback", sni.Item{}, cfg, trayIconFallback, trayFallbackIcon},
+		{"fallback", sni.Item{}, cfg, trayIconFallback, symbolic.NoApp},
 		{"override icon wins", sni.Item{ID: "app", IconName: "nm-applet"}, config.SystrayConfig{Overrides: []config.TrayItemOverride{{Name: "app", Icon: new("custom")}}}, trayIconNamed, "custom"},
 	} {
 		got := resolveTrayLook(tc.cfg, tc.it, 20).icon
@@ -440,7 +441,7 @@ func TestResolveTrayIcon(t *testing.T) {
 	}
 	// A short pixmap is the fallback glyph, not a crash.
 	short := buildTrayIcon(trayIconSource{kind: trayIconPixmap, pixmap: sni.Pixmap{Width: 4, Height: 4}}, 20, trayGlyphEnv{scale: render.DeviceScale{Num: 1, Denom: 1}, hooks: hooks, icons: widgets.NewFileIcons(func(fn func()) { fn() })})
-	if icon, ok := short.(*widget.Icon); !ok || icon.Name() != trayFallbackIcon {
+	if icon, ok := short.(*widget.Icon); !ok || icon.Name() != symbolic.NoApp {
 		t.Errorf("short pixmap = %T, want the fallback glyph", short)
 	}
 }

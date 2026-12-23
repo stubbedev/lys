@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -41,7 +42,7 @@ type expansionReporter interface {
 // newDisclosure is a disclosure with its chevron, whose trigger the
 // constructors below wire before apply sets the starting state.
 func (k *kit) newDisclosure(shows func(open bool)) *disclosure {
-	return &disclosure{chevron: k.icon("ld-chevron-down-symbolic", disclosureChevron), shows: shows}
+	return &disclosure{chevron: k.icon(symbolic.ChevronDown, disclosureChevron), shows: shows}
 }
 
 // headerDisclosure is a disclosure whose trigger is the whole of head,

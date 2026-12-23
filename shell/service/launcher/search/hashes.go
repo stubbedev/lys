@@ -15,11 +15,12 @@ import (
 	"os"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
 // iconHash leads every hash row.
-var iconHash launcher.Icon = launcher.IconName("ld-hash-symbolic")
+var iconHash launcher.Icon = launcher.IconName(symbolic.Hash)
 
 // digest is one hash a row offers: the word that asks for it, its name,
 // and a fresh hash.
@@ -79,7 +80,7 @@ func FileHashActions(path string) []Action {
 	out := make([]Action, 0, len(fileDigests))
 	for _, d := range fileDigests {
 		title := i18n.T("launcher-action-copy-hash", i18n.Str("hash", d.name))
-		out = append(out, Action{Title: title, Icon: "ld-hash-symbolic", Run: func(ctx context.Context) Outcome {
+		out = append(out, Action{Title: title, Icon: symbolic.Hash, Run: func(ctx context.Context) Outcome {
 			sum, err := hashFile(ctx, path, d.new())
 			switch {
 			case errors.Is(err, fs.ErrNotExist):

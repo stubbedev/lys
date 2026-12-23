@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/vfs"
@@ -148,7 +149,7 @@ func New(cfg Config) *Files {
 	f.cmd.reopen.SetEnabled(false)
 	f.fileCmd = f.newFileCommands()
 	bar := widget.NewTabBar(widget.TextFace{Font: cfg.Browser.Font, Px: widgets.TextPx(styling.Body, 1)}, f.view)
-	add := widget.NewButton(widgets.Center(widget.NewThemeIcon("ld-plus-symbolic", tabIconPx)), 0, 0)
+	add := widget.NewButton(widgets.Center(widget.NewThemeIcon(symbolic.Plus, tabIconPx)), 0, 0)
 	add.AddClass("files-new-tab", css.Ghost, css.Icon, css.Small)
 	add.SetTooltip(locale.T().Get("files-new-tab"))
 	add.BindAction(f.cmd.newTab)

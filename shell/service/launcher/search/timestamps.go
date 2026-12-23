@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -24,7 +25,7 @@ const (
 var isoLayouts = []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02 15:04:05", "2006-01-02 15:04"}
 
 // iconTimestamp leads every timestamp row.
-var iconTimestamp launcher.Icon = launcher.IconName("ld-clock-symbolic")
+var iconTimestamp launcher.Icon = launcher.IconName(symbolic.Clock)
 
 // Timestamps answers a Unix time, of ten digits in seconds or thirteen
 // in milliseconds, or `unix` with one or alone for now, with its ISO

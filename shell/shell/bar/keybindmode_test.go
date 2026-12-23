@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/ui/widget"
@@ -61,7 +62,7 @@ func TestLoadFileAppliesKeybindMode(t *testing.T) {
 	if c.KeybindMode.Format != "[{plugin}] {{ mode }}" || !c.KeybindMode.AutoHide {
 		t.Errorf("config = %+v", c.KeybindMode)
 	}
-	if c.KeybindMode.Icon().Name != "ld-layers-symbolic" {
+	if c.KeybindMode.Icon().Name != symbolic.Layers {
 		t.Errorf("icon = %+v", c.KeybindMode.Icon())
 	}
 

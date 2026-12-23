@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/dochelper/pagetext"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/exif"
@@ -23,11 +24,10 @@ import (
 )
 
 const (
-	outlineIcon      = "ld-list-symbolic"
-	previousPageIcon = "ld-chevron-up-symbolic"
-	nextPageIcon     = "ld-chevron-down-symbolic"
-	searchIcon       = "ld-search-symbolic"
-	closeSearchIcon  = "ld-x-symbolic"
+	outlineIcon      = symbolic.List
+	previousPageIcon = symbolic.ChevronUp
+	nextPageIcon     = symbolic.ChevronDown
+	searchIcon       = symbolic.Search
 	scrollStepPx     = 40
 	outlineIndentPx  = 12
 	pageEntryChars   = 6
@@ -148,7 +148,7 @@ func newDocument(font render.Font, host documentHost, open func(dochelper.Openin
 	d.searchBar.Append(d.searchStatus, false)
 	d.searchBar.Append(toolButton(previousPageIcon, "viewer-previous-match", func() { d.findNext(-1) }), false)
 	d.searchBar.Append(toolButton(nextPageIcon, "viewer-next-match", func() { d.findNext(1) }), false)
-	d.searchBar.Append(toolButton(closeSearchIcon, "viewer-close-search", func() { d.endSearch() }), false)
+	d.searchBar.Append(toolButton(symbolic.Close, "viewer-close-search", func() { d.endSearch() }), false)
 	d.searchBar.SetVisible(false)
 
 	d.message = widget.NewLabel(widget.TextFace{Font: font, Px: body}, "", 0)

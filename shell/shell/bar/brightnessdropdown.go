@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/brightness"
@@ -17,7 +18,7 @@ import (
 )
 
 // brightnessDeviceIcon is DEVICE_ICON.
-const brightnessDeviceIcon = "ld-sun-symbolic"
+const brightnessDeviceIcon = symbolic.Sun
 
 // friendlyDeviceName is friendly_device_name: a display name for a raw
 // sysfs backlight identifier.

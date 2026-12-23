@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/icons"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
 
 func TestMailAccountResolvedIcon(t *testing.T) {
@@ -12,11 +13,11 @@ func TestMailAccountResolvedIcon(t *testing.T) {
 		account MailAccount
 		want    string
 	}{
-		{MailAccount{Provider: MailProviderGmail}, "si-gmail-symbolic"},
-		{MailAccount{Provider: MailProviderGeneric}, "ld-mail-symbolic"},
+		{MailAccount{Provider: MailProviderGmail}, symbolic.LogoGmail},
+		{MailAccount{Provider: MailProviderGeneric}, symbolic.Mail},
 		{MailAccount{Provider: MailProviderGmail, Icon: &custom}, "my-icon"},
 		// An empty override is no override.
-		{MailAccount{Provider: MailProviderProton, Icon: &empty}, "si-protonmail-symbolic"},
+		{MailAccount{Provider: MailProviderProton, Icon: &empty}, symbolic.LogoProtonmail},
 	} {
 		if got := tc.account.ResolvedIcon(); got != tc.want {
 			t.Errorf("%+v: %q, want %q", tc.account, got, tc.want)
@@ -29,13 +30,13 @@ func TestMailAccountResolvedIcon(t *testing.T) {
 // rest.
 func TestMailProviderDefaultIcons(t *testing.T) {
 	for p, want := range map[MailProvider]string{
-		MailProviderGmail:    "si-gmail-symbolic",
-		MailProviderOutlook:  "si-microsoftoutlook-symbolic",
-		MailProviderIcloud:   "si-icloud-symbolic",
-		MailProviderProton:   "si-protonmail-symbolic",
-		MailProviderFastmail: "lys-fastmail-symbolic",
-		MailProviderYahoo:    "si-yahoo-symbolic",
-		MailProviderGeneric:  "ld-mail-symbolic",
+		MailProviderGmail:    symbolic.LogoGmail,
+		MailProviderOutlook:  symbolic.LogoMicrosoftoutlook,
+		MailProviderIcloud:   symbolic.LogoIcloud,
+		MailProviderProton:   symbolic.LogoProtonmail,
+		MailProviderFastmail: symbolic.LysFastmail,
+		MailProviderYahoo:    symbolic.LogoYahoo,
+		MailProviderGeneric:  symbolic.Mail,
 	} {
 		if got := p.DefaultIcon(); got != want {
 			t.Errorf("%v: %q, want %q", p, got, want)

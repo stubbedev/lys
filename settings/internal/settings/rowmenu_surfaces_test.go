@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/accounts"
@@ -155,7 +156,7 @@ func TestAGridCellsMenuResetsThatCellAlone(t *testing.T) {
 	if got, want := menuEntries(lastMenu(t, host, 1)), []menuEntry{{reset, false}}; !slices.Equal(got, want) {
 		t.Fatalf("a cell at its default offers %v, want %v", got, want)
 	}
-	if err := k.store.set(cell.spec.path, "ld-x-symbolic"); err != nil {
+	if err := k.store.set(cell.spec.path, symbolic.Close); err != nil {
 		t.Fatal(err)
 	}
 	g.refresh()

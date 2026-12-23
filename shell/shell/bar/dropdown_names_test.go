@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -50,14 +51,14 @@ func buildDropdownWithoutServices(t *testing.T, build func(ModuleContext) widget
 // unnamed, the same controls through the dropdown helpers are not.
 func TestUnnamedControlsFindsBareIconsAndSwitches(t *testing.T) {
 	box := widget.NewBox(widget.Column, 0, 0)
-	box.Append(widget.NewButton(widget.NewThemeIcon("ld-x-symbolic", 16), 0, 0), false)
+	box.Append(widget.NewButton(widget.NewThemeIcon(symbolic.Close, 16), 0, 0), false)
 	box.Append(widget.NewSwitch(false), false)
 	if got := unnamedControls(box); len(got) != 2 {
 		t.Fatalf("unnamed controls = %v, want the bare button and switch", got)
 	}
 	named := widget.NewBox(widget.Column, 0, 0)
-	named.Append(iconButton(widget.NewThemeIcon("ld-x-symbolic", 16), "Close", nil), false)
-	named.Append(ghostIconButton(widget.NewThemeIcon("ld-x-symbolic", 16), "Close", nil), false)
+	named.Append(iconButton(widget.NewThemeIcon(symbolic.Close, 16), "Close", nil), false)
+	named.Append(ghostIconButton(widget.NewThemeIcon(symbolic.Close, 16), "Close", nil), false)
 	named.Append(namedSwitch("WiFi", false), false)
 	named.Append(dropdownButton(widget.NewLabel(widget.TextFace{Font: treetest.Font(t), Px: 12}, "Retry", 0), nil), false)
 	if got := unnamedControls(named); len(got) != 0 {

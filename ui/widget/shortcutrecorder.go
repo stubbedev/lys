@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/icons/stock"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -130,7 +131,7 @@ func NewShortcutRecorder(tf TextFace, accel string) *ShortcutRecorder {
 			r.cancel()
 		}
 	})
-	r.clear = NewButton(NewThemeIcon("edit-clear-symbolic", th.Px(16)), th.Px(6), th.Px(4))
+	r.clear = NewButton(NewThemeIcon(stock.EditClear, th.Px(16)), th.Px(6), th.Px(4))
 	r.clear.SetAccessibleName(Tr("Clear shortcut"))
 	r.clear.OnClick = func() {
 		r.stop("")

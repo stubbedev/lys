@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -185,7 +186,7 @@ func (c *Calculations) Actions(e Entry) []Action {
 	}
 	return []Action{
 		recordedCopy(c.history, i18n.T("launcher-action-copy"), calc.Shown, calc),
-		{Title: i18n.T("launcher-action-use-in-calculation"), Icon: "ld-corner-down-left-symbolic", Run: func(context.Context) Outcome {
+		{Title: i18n.T("launcher-action-use-in-calculation"), Icon: symbolic.CornerDownLeft, Run: func(context.Context) Outcome {
 			return RootQuery{Text: calc.Value}
 		}},
 	}
@@ -194,7 +195,7 @@ func (c *Calculations) Actions(e Entry) []Action {
 // recordedCopy copies text, and keeps calc in history first (nil keeps
 // nothing); a history that cannot be written still copies, and logs.
 func recordedCopy(history CalculatorHistory, title, text string, calc Calculation) Action {
-	return recordedAction(history, title, "ld-copy-symbolic", calc, Copy{Text: text})
+	return recordedAction(history, title, symbolic.Copy, calc, Copy{Text: text})
 }
 
 // recordedAction keeps calc in history, then ends with then.

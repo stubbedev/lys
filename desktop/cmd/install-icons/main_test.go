@@ -7,11 +7,12 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/resources"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
 
 func TestInstallsTheNamedIconsOnly(t *testing.T) {
 	dir := t.TempDir()
-	if err := install(dir, []string{"ld-x-symbolic"}); err != nil {
+	if err := install(dir, []string{symbolic.Close}); err != nil {
 		t.Fatal(err)
 	}
 	entries, err := os.ReadDir(dir)

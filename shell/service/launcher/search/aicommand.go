@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -433,7 +434,7 @@ func (*aiCommandLevel) Actions(e Entry) []Action {
 		return Failed{Summary: i18n.T("launcher-ai-request-failed"), Err: err}
 	}
 	return []Action{
-		{Title: i18n.T("launcher-action-paste"), Icon: "ld-clipboard-symbolic", Run: func(ctx context.Context) Outcome {
+		{Title: i18n.T("launcher-action-paste"), Icon: symbolic.Clipboard, Run: func(ctx context.Context) Outcome {
 			text, err := s.result(ctx)
 			if err != nil {
 				return failure(err)

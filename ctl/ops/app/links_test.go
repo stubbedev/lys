@@ -13,6 +13,7 @@ func TestLinksOnlyItsClient(t *testing.T) {
 		"desktop/mime",
 		"desktop/opener",
 		"desktop/portal/permissions",
+		"desktop/resources/symbolic",
 		"desktop/shlex",
 		"desktop/spawn",
 		"desktop/terminal",

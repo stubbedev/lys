@@ -3,6 +3,7 @@ package settings
 import (
 	"log"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/wmipc"
 )
 
@@ -16,7 +17,7 @@ func withWindowPreview(p pageSpec) pageSpec {
 }
 
 func wmWindowsPage() pageSpec {
-	return withWindowPreview(wmPage("wm-windows", "ld-app-window-symbolic",
+	return withWindowPreview(wmPage("wm-windows", symbolic.AppWindow,
 		sectionSpec{title: "wm-section-gaps", rows: []rowSpec{wmField("gaps.inner", softPixels(0, 48)), outerGaps()}},
 		sectionSpec{title: "wm-section-borders", rows: []rowSpec{wmField("borders.width", softPixels(0, 12)), wmBorder("borders.active"), wmBorder("borders.inactive")}},
 		sectionSpec{title: "wm-section-shape", rows: []rowSpec{
@@ -34,7 +35,7 @@ func wmWindowsPage() pageSpec {
 }
 
 func wmEffectsPage() pageSpec {
-	return withWindowPreview(wmPage("wm-effects", "ld-droplets-symbolic",
+	return withWindowPreview(wmPage("wm-effects", symbolic.Droplets,
 		sectionSpec{title: "wm-section-shadow", rows: switchedBy("decoration.shadow.enabled",
 			wmField("decoration.shadow.range", softPixels(0, 64)), wmField("decoration.shadow.render_power"), wmField("decoration.shadow.sharp"), wmField("decoration.shadow.scale"), wmOffset("decoration.shadow.offset", -32, 32),
 			wmField("decoration.shadow.color"), wmField("decoration.shadow.color_inactive"))},
@@ -51,7 +52,7 @@ func wmEffectsPage() pageSpec {
 }
 
 func wmTilingPage() pageSpec {
-	return wmPage("wm-tiling", "ld-layout-grid-symbolic",
+	return wmPage("wm-tiling", symbolic.LayoutGrid,
 		sectionSpec{title: "wm-section-layout", rows: wmFields("layout", "scroll.center", columnPresetsPath)},
 		sectionSpec{title: "wm-section-autotile", rows: switchedBy("autotile.enabled",
 			wmField("autotile.ephemeral"), wmField("autotile.min_trigger", softPixels(0, 1200)), wmField("autotile.divisor"))},
@@ -65,7 +66,7 @@ func wmTilingPage() pageSpec {
 }
 
 func wmKeyboardPage() pageSpec {
-	return wmPage("wm-keyboard", "ld-keyboard-symbolic",
+	return wmPage("wm-keyboard", symbolic.Keyboard,
 		sectionSpec{title: "wm-section-keyboard", rows: wmKeyboardLayoutRows()},
 		sectionSpec{title: "wm-section-typing", rows: []rowSpec{
 			wmField("input.keyboard.repeat_rate", softPerSecond(10, 80)), wmField("input.keyboard.repeat_delay", softMilliseconds(150, 1000)), wmField("input.keyboard.numlock"),
@@ -84,7 +85,7 @@ func wmKeyboardLayoutRows() []rowSpec {
 func wmKeyboardModelRows() []rowSpec { return wmFields("input.keyboard.model", "input.keyboard.rules") }
 
 func wmPointerPage() pageSpec {
-	return wmPage("wm-pointer", "ld-mouse-symbolic",
+	return wmPage("wm-pointer", symbolic.Mouse,
 		sectionSpec{title: "wm-section-pointer", hardware: wmipc.ClassPointer, rows: wmPointerRows(wmipc.ClassPointer)},
 		sectionSpec{title: "wm-section-touchpad", hardware: wmipc.ClassTouchpad, rows: wmPointerRows(wmipc.ClassTouchpad)},
 		sectionSpec{title: "wm-section-gestures", hardware: wmipc.ClassTouchpad, rows: []rowSpec{
@@ -121,14 +122,14 @@ func wmPointerRows(class wmipc.DeviceClass) []rowSpec {
 const wmBindsID = "wm-binds"
 
 func wmBindsPage() pageSpec {
-	return wmPage(wmBindsID, "ld-key-round-symbolic",
+	return wmPage(wmBindsID, symbolic.KeyRound,
 		sectionSpec{title: "wm-section-binds", rows: []rowSpec{wmShortcutsRow()}},
 		sectionSpec{title: "wm-section-app-shortcuts", rows: []rowSpec{appShortcutsRow(), wmField("client_hotkeys")}},
 	)
 }
 
 func wmSessionPage() pageSpec {
-	return wmPage("wm-session", "ld-power-symbolic",
+	return wmPage("wm-session", symbolic.Power,
 		sectionSpec{title: "wm-section-rules", rows: []rowSpec{wmRules(windowRules)}},
 		sectionSpec{title: "wm-section-layer-rules", rows: []rowSpec{wmRules(layerRules)}},
 		sectionSpec{title: "wm-section-start", rows: []rowSpec{wmField("env", wmEnvRow)}},

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -51,7 +52,7 @@ func (p *Projects) entries(snap *fileindex.Snapshot) []Entry {
 		id := projectID + dir
 		out[i] = Entry{
 			ID: id, Learn: id, Title: f.Name, Subtitle: xdg.CollapseHome(f.Folder, p.home), Keywords: "project repository git code",
-			Icon: launcher.IconName("ld-code-symbolic"), Data: project(dir),
+			Icon: launcher.IconName(symbolic.Code), Data: project(dir),
 		}
 	}
 	return out
@@ -85,8 +86,8 @@ func (p *Projects) Actions(e Entry) []Action {
 		}}
 	}
 	return []Action{
-		inProject("launcher-action-open-terminal-here", "ld-terminal-symbolic", func(title string) Outcome { return p.env.terminalAt(title, at) }),
-		inProject("launcher-action-open-in-editor", "ld-code-symbolic", func(title string) Outcome {
+		inProject("launcher-action-open-terminal-here", symbolic.Terminal, func(title string) Outcome { return p.env.terminalAt(title, at) }),
+		inProject("launcher-action-open-in-editor", symbolic.Code, func(title string) Outcome {
 			editor := p.getenv("VISUAL")
 			if editor == "" {
 				editor = p.getenv("EDITOR")
@@ -96,7 +97,7 @@ func (p *Projects) Actions(e Entry) []Action {
 			}
 			return p.env.inTerminal(title, "sh", "-c", `cd "$1" && exec `+editor+` .`, "sh", at)
 		}),
-		inProject("launcher-action-open-in-files", "ld-folder-open-symbolic", func(title string) Outcome { return p.env.open(title, at) }),
+		inProject("launcher-action-open-in-files", symbolic.FolderOpen, func(title string) Outcome { return p.env.open(title, at) }),
 		copyAction(i18n.T("launcher-action-copy-path"), at),
 	}
 }

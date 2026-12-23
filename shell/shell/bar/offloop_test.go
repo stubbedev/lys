@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
@@ -408,7 +409,7 @@ func TestHeadlessLysWMTitleWithPlainAppIconsMakesNoRequest(t *testing.T) {
 func TestHeadlessLysWMTitleOnlyOfAShownWindowReads(t *testing.T) {
 	f := lysWMTitleBar(t, func(c *config.Config) {
 		c.Workspaces.AppIconsShow = true
-		c.Workspaces.AppIconMap = map[string]string{"title:*secret*": "ld-lock-symbolic"}
+		c.Workspaces.AppIconMap = map[string]string{"title:*secret*": symbolic.Lock}
 	})
 	f.Events <- `{"event":"title","window":9,"title":"on the other output"}`
 	neverRequests(t, f, "a request for the title of a window the bar does not show")

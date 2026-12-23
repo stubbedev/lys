@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/idleinhibitipc"
@@ -22,8 +23,8 @@ type Inhibitor interface {
 
 // The icons of the caffeinate rows.
 const (
-	iconAwake = "ld-coffee-symbolic"
-	iconSleep = "ld-moon-symbolic"
+	iconAwake = symbolic.Coffee
+	iconSleep = symbolic.Moon
 )
 
 // Caffeinate offers keeping the session awake until turned off, or
@@ -170,7 +171,7 @@ type DNDTimer interface {
 // iconQuiet leads its answer.
 const (
 	dndPrefix = "dnd "
-	iconQuiet = "ld-bell-off-symbolic"
+	iconQuiet = symbolic.BellOff
 )
 
 // DNDAnswer answers `dnd 1h`, `dnd for 1h` and `dnd until 17:00` with

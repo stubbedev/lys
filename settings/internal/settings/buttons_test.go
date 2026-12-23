@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
@@ -142,15 +143,15 @@ func TestEveryButtonRolePaintsFromTheTheme(t *testing.T) {
 		roleQuiet:       k.roleButton(roleQuiet, k.label("Edit as text"), nil),
 		rolePicker:      k.roleButton(rolePicker, k.label("Sans"), nil),
 		roleTile:        k.roleButton(roleTile, k.label("Terminal"), nil),
-		rolePlain:       k.roleButton(rolePlain, k.icon("ld-image-symbolic"), nil),
+		rolePlain:       k.roleButton(rolePlain, k.icon(symbolic.Image), nil),
 		roleAdd:         k.addButton("settings-list-add", nil),
 		roleListAdd:     k.listAddButton("settings-list-add", nil),
 		roleRemove:      k.removeButton("settings-list-remove", nil),
 		roleReset:       k.resetButton("settings-reset-setting", nil).Button,
 		roleClear:       k.clearButton("settings-icon-clear", nil),
 		roleReload:      k.reloadButton("settings-wifi-scan", nil),
-		roleIcon:        k.iconButton("ld-image-symbolic", "settings-icon-clear", nil),
-		rolePickerIcon:  k.pickerIconButton("ld-chevron-down-symbolic", "settings-format-presets", nil),
+		roleIcon:        k.iconButton(symbolic.Image, "settings-icon-clear", nil),
+		rolePickerIcon:  k.pickerIconButton(symbolic.ChevronDown, "settings-format-presets", nil),
 		roleCopy:        k.copyButton("settings-generator-sample-copy", nil),
 		roleHeader:      k.headerDisclosure(k.label("Advanced"), false, func(bool) {}).button,
 	}

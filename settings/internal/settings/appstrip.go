@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -82,9 +83,9 @@ func (c *appStrip) rebuild() {
 // the id and the fallback icon.
 func (c *appStrip) face(id string) (name, icon string) {
 	if a, ok := c.apps.byID[id]; ok {
-		return cmp.Or(a.DisplayName(), id), cmp.Or(a.Icon(), appFallbackIcon)
+		return cmp.Or(a.DisplayName(), id), cmp.Or(a.Icon(), symbolic.NoApp)
 	}
-	return id, appFallbackIcon
+	return id, symbolic.NoApp
 }
 
 func (c *appStrip) chip(id string) *widget.Chip {

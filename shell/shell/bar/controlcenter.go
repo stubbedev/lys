@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/rfkill"
@@ -170,7 +171,7 @@ func (v *controlCenterView) HitTest(pt widget.Point) widget.Widget { return v.ro
 // detail is the page holding content, the dropdown named name.
 func (v *controlCenterView) detail(name string, content widget.Widget) *controlCenterDetail {
 	d := &controlCenterDetail{name: name, content: content}
-	d.back = dropdownButton(widget.NewButtonContent(widget.TextFace{Font: v.font, Px: v.px}, "ld-chevron-left-symbolic", i18n.T("dropdown-control-center-title")), v.back, "control-center-back", css.Ghost, css.Small)
+	d.back = dropdownButton(widget.NewButtonContent(widget.TextFace{Font: v.font, Px: v.px}, symbolic.ChevronLeft, i18n.T("dropdown-control-center-title")), v.back, "control-center-back", css.Ghost, css.Small)
 	in := dropdownInset()
 	bar := widget.NewBox(widget.Row, 0, 0)
 	bar.SetPadding(render.Insets{Left: in, Right: in, Top: in})
@@ -420,7 +421,7 @@ func (v *controlCenterView) tile(sw *panelSwitch, failed *widget.Alert, d *contr
 	sw.btn = iconButton(t.icon, i18n.T(sw.labelID), press, "control-tile-toggle", css.Icon)
 	face := widget.NewBox(widget.Row, widget.Current().Spacing/2, 0)
 	face.AppendAligned(text, true, widget.AlignCenter)
-	face.AppendAligned(widget.NewThemeIcon("ld-chevron-right-symbolic", itemIconPx), false, widget.AlignCenter)
+	face.AppendAligned(widget.NewThemeIcon(symbolic.ChevronRight, itemIconPx), false, widget.AlignCenter)
 	var body *widget.Button
 	body = dropdownButton(face, func() { v.open(d, body) }, "control-tile-body")
 	body.SetAccessibleName(i18n.T("dropdown-control-center-details", i18n.Str("section", i18n.T(sw.labelID))))
@@ -454,7 +455,7 @@ func (v *controlCenterView) sliderCard(title, label string, page sectionPage, ro
 	item.AddClass("control-section-title")
 	item.SetOnActivate(func() { open(item) })
 	var opener *widget.Button
-	opener = ghostIconButton(widget.NewThemeIcon("ld-chevron-right-symbolic", itemIconPx), label, func() { open(opener) }, "control-section-open")
+	opener = ghostIconButton(widget.NewThemeIcon(symbolic.ChevronRight, itemIconPx), label, func() { open(opener) }, "control-section-open")
 	item.AddAction(opener)
 	card := dashboardCard()
 	entries := append(buttons, opener)

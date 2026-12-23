@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -20,10 +21,10 @@ func TestTheMediaRowShowsATrackAndHidesWithoutOne(t *testing.T) {
 	if m.Play.AccessibleName() != i18n.T("lock-media-pause") || m.Play.TooltipText() != i18n.T("lock-media-pause") {
 		t.Errorf("a playing track's button is named %q, tipped %q", m.Play.AccessibleName(), m.Play.TooltipText())
 	}
-	if got := m.playIcon.Name(); got != "ld-circle-pause-symbolic" {
+	if got := m.playIcon.Name(); got != symbolic.CirclePause {
 		t.Errorf("a playing track's button draws %s, want the circled pause, whose bars read as no 00", got)
 	}
-	if got := m.Next.Children()[0].(*widget.Icon).Name(); got != "lys-circle-skip-forward-symbolic" {
+	if got := m.Next.Children()[0].(*widget.Icon).Name(); got != symbolic.LysCircleSkipForward {
 		t.Errorf("the next button draws %s, want the circled skip of the circled play and pause (#375)", got)
 	}
 	if m.Next.TooltipText() != i18n.T("lock-media-next") {
@@ -33,7 +34,7 @@ func TestTheMediaRowShowsATrackAndHidesWithoutOne(t *testing.T) {
 	if m.Artist.Visible() || m.Play.Visible() || m.Next.Visible() || m.Play.AccessibleName() != i18n.T("lock-media-play") {
 		t.Errorf("a paused track without artist, play or next shows artist %v, play %v, next %v, button %q", m.Artist.Visible(), m.Play.Visible(), m.Next.Visible(), m.Play.AccessibleName())
 	}
-	if got := m.playIcon.Name(); got != "ld-circle-play-symbolic" {
+	if got := m.playIcon.Name(); got != symbolic.CirclePlay {
 		t.Errorf("a paused track's button draws %s, want the circled play beside the circled pause", got)
 	}
 	m.Set(Track{Title: "So What"}, false)
@@ -43,7 +44,7 @@ func TestTheMediaRowShowsATrackAndHidesWithoutOne(t *testing.T) {
 }
 
 func TestTheBatteryChipShowsTheChargeAndHidesWithoutABattery(t *testing.T) {
-	b := NewBatteryChip(treetest.Font(t), "ld-battery-charging-symbolic")
+	b := NewBatteryChip(treetest.Font(t), symbolic.BatteryCharging)
 	if b.Root.Visible() {
 		t.Fatal("a new battery chip shows before a battery")
 	}

@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -710,7 +711,7 @@ func (p *Picker) windowsPage(toplevels []sharepreview.Toplevel) widget.Widget {
 		toplevels = enumerate()
 	}
 	if len(toplevels) == 0 {
-		return p.placeholder("ld-app-window-symbolic", "No windows available")
+		return p.placeholder(symbolic.AppWindow, "No windows available")
 	}
 	spacing := p.px(p.cfg.WindowsSpacing, config.SharePickerWindowsSpacingBaseRem)
 	cols := gridColumns(len(toplevels), int(p.cfg.WindowsMinPerRow), int(p.cfg.WindowsMaxPerRow))
@@ -817,7 +818,7 @@ func (p *Picker) loadPreview(c previewCard, grab func(size int) (*image.RGBA, er
 func (p *Picker) outputsPage(read outputsRead) widget.Widget {
 	infos := read.infos
 	if len(infos) == 0 {
-		return p.placeholder("ld-monitor-symbolic", "No outputs available")
+		return p.placeholder(symbolic.Monitor, "No outputs available")
 	}
 	if p.cfg.OutputsRespectScaling {
 		applyScaling(infos)

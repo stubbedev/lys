@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -140,7 +141,7 @@ func (p *networkPanel) networkRow(ap network.AccessPoint) widget.Widget {
 	signal := signalIcon(ap.Strength)
 	var controls []widget.Widget
 	if ap.Security != network.SecurityNone {
-		controls = append(controls, widget.NewThemeIcon("ld-lock-symbolic", p.k.px(appIconPx)))
+		controls = append(controls, widget.NewThemeIcon(symbolic.Lock, p.k.px(appIconPx)))
 	}
 	if known {
 		controls = append(controls, p.k.destructiveButton(t.Get("settings-wifi-forget"), func() {

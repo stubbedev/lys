@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/resources"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/lib/render"
@@ -94,7 +95,7 @@ func useBundledIcons(t *testing.T) {
 // clear, in each state a person meets.
 func TestPanelPaintsOnlyThePanel(t *testing.T) {
 	useBundledIcons(t)
-	for _, name := range []string{"ld-search-symbolic", "ld-link-symbolic", "ld-external-link-symbolic", "ld-calculator-symbolic", "ld-globe-symbolic"} {
+	for _, name := range []string{symbolic.Search, symbolic.Link, symbolic.Open, symbolic.Calculator, symbolic.Globe} {
 		if !widget.ThemeIconExists(name) {
 			t.Errorf("the bundle has no %s", name)
 		}
@@ -408,7 +409,7 @@ func TestAFileIconPaintsInItsRow(t *testing.T) {
 		d.Toggles = func(context.Context) []search.Control {
 			return []search.Control{{
 				ID: "x", Title: i18n.T("launcher-control-audio", i18n.Str("device", "Needle Headset")), Subtitle: i18n.T("launcher-control-audio-subtitle"),
-				Icon: "ld-volume-2-symbolic", Effect: search.RunNow(func(context.Context) error { return nil }),
+				Icon: symbolic.Volume2, Effect: search.RunNow(func(context.Context) error { return nil }),
 			}}
 		}
 		return d

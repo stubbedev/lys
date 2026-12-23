@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/render"
@@ -57,7 +58,7 @@ func TestUserSessionIsAnItem(t *testing.T) {
 		t.Fatalf("user-avatar children = %d, want the glyph", len(avatar.Children()))
 	}
 	glyph, isIcon := avatar.Children()[0].(*widget.Icon)
-	if !isIcon || glyph.Name() != "ld-user-symbolic" || glyph.Tint() != 0 {
+	if !isIcon || glyph.Name() != symbolic.User || glyph.Tint() != 0 {
 		t.Fatalf("the avatar = %v, want the untinted ld-user glyph", avatar.Children()[0])
 	}
 	if got := itemText(row, "title"); got != "Test" {

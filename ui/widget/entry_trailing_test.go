@@ -3,6 +3,7 @@ package widget
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/lib/icons/stock"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -17,7 +18,7 @@ func TestEntryTrailingIcon(t *testing.T) {
 	e.AddClass("network-password-input")
 	e.SetText("secret")
 	clicks := 0
-	e.SetTrailingIcon("ld-eye-symbolic", 14, func() { clicks++ })
+	e.SetTrailingIcon(stock.ViewReveal, 14, func() { clicks++ })
 	ic := e.TrailingIcon()
 	if ic == nil {
 		t.Fatal("the trailing icon is unset")

@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shlex"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -153,7 +154,7 @@ func (f *FileBrowser) state(ctx context.Context) launcher.ModeState {
 	items := make([]launcher.Item, 0, len(entries)+1)
 	if parent, ok := f.listing.parent(f.current); ok {
 		f.entries = append(f.entries, fileEntry{kind: entryParent, path: parent})
-		items = append(items, launcher.Item{Display: "..", MatchText: "..", Icon: launcher.IconName("ld-folder-symbolic")})
+		items = append(items, launcher.Item{Display: "..", MatchText: "..", Icon: launcher.IconName(symbolic.Folder)})
 	}
 	for _, e := range entries {
 		items = append(items, entryItem(e, f.listing.display(e.path, f.current)))
@@ -309,7 +310,7 @@ func asciiLower(s string) string {
 // thumbnail request (generated lazily, only for the rows drawn) for a
 // file.
 func entryItem(e listed, name string) launcher.Item {
-	var icon launcher.Icon = launcher.IconName("ld-folder-symbolic")
+	var icon launcher.Icon = launcher.IconName(symbolic.Folder)
 	if !e.isDir {
 		icon = launcher.FileThumbnail(e.path)
 	}

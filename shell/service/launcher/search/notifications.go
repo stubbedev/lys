@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/notifications"
@@ -93,7 +94,7 @@ func (n *Notifications) Load(ctx context.Context, publish func([]Entry)) {
 	}
 	entries = append(entries, Entry{
 		ID: "notifications:clear-all", Learn: "notifications:clear-all", Title: i18n.T("launcher-notifications-clear-all"),
-		Keywords: "notifications dismiss clear history", Icon: launcher.IconName("ld-bell-off-symbolic"), Data: clearAllRow{},
+		Keywords: "notifications dismiss clear history", Icon: launcher.IconName(symbolic.BellOff), Data: clearAllRow{},
 	})
 	publish(entries)
 }
@@ -113,13 +114,13 @@ func (n *Notifications) Actions(e Entry) []Action {
 		if d.Default {
 			out = append(out, n.invoke(d, i18n.T("launcher-action-open-notification"), notifymodel.DefaultActionID))
 		}
-		out = append(out, Action{Title: i18n.T("launcher-action-copy-text"), Icon: "ld-copy-symbolic", Run: func(context.Context) Outcome {
+		out = append(out, Action{Title: i18n.T("launcher-action-copy-text"), Icon: symbolic.Copy, Run: func(context.Context) Outcome {
 			return Copy{Text: notificationText(d)}
 		}})
 		for _, a := range d.Actions {
 			out = append(out, n.invoke(d, a.Label, a.Key))
 		}
-		return append(out, Action{Title: i18n.T("launcher-action-dismiss"), Icon: "ld-x-symbolic", Key: ActionKeyDelete, Run: func(ctx context.Context) Outcome {
+		return append(out, Action{Title: i18n.T("launcher-action-dismiss"), Icon: symbolic.Close, Key: ActionKeyDelete, Run: func(ctx context.Context) Outcome {
 			if r, err := n.history.Reach(ctx, d.ID); err == nil && r == notifications.ReachGone {
 				return Failed{Summary: i18n.T("launcher-notification-gone"), Err: errNotificationGone}
 			}
@@ -127,7 +128,7 @@ func (n *Notifications) Actions(e Entry) []Action {
 			return Close{}
 		}})
 	case clearAllRow:
-		return []Action{confirmed(Action{Title: e.Title, Icon: "ld-bell-off-symbolic", Run: func(context.Context) Outcome {
+		return []Action{confirmed(Action{Title: e.Title, Icon: symbolic.BellOff, Run: func(context.Context) Outcome {
 			n.history.DismissAll()
 			return Close{}
 		}})}
@@ -138,7 +139,7 @@ func (n *Notifications) Actions(e Entry) []Action {
 // invoke runs d's action key once the panel has left the screen, while
 // the app that sent d can still answer it.
 func (n *Notifications) invoke(d HistoryNotification, title, key string) Action {
-	return Action{Title: title, Icon: "ld-bell-symbolic", Run: func(ctx context.Context) Outcome {
+	return Action{Title: title, Icon: symbolic.Bell, Run: func(ctx context.Context) Outcome {
 		r, err := n.history.Reach(ctx, d.ID)
 		switch {
 		case err != nil:

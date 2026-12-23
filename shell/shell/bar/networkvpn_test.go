@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/vpntext"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -153,10 +154,10 @@ func TestVPNRowCaptionAndGlyph(t *testing.T) {
 		}
 	}
 	for state, want := range map[network.VPNState]string{
-		network.VPNConnected:    "ld-lock-symbolic",
-		network.VPNConnecting:   "ld-refresh-cw-symbolic",
-		network.VPNDisconnected: "ld-unplug-symbolic",
-		network.VPNFailed:       "ld-unplug-symbolic",
+		network.VPNConnected:    symbolic.Lock,
+		network.VPNConnecting:   symbolic.RefreshCw,
+		network.VPNDisconnected: symbolic.Unplug,
+		network.VPNFailed:       symbolic.Unplug,
 	} {
 		if got := vpnLookOf(state).icon; got != want {
 			t.Errorf("%v icon = %q, want %q", state, got, want)

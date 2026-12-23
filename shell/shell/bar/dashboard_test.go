@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/icons"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/shell/shell/powermenu"
@@ -48,9 +49,9 @@ func TestDashboardIconOrder(t *testing.T) {
 		want     string
 	}{
 		{"override wins", "custom-icon", distro("arch", ""), have(), "custom-icon"},
-		{"no os-release", "", none, have("si-archlinux-symbolic"), config.DashboardFallbackIcon},
-		{"bundled icon", "", distro("arch", "arch-logo"), have("si-archlinux-symbolic", "arch-logo"), "si-archlinux-symbolic"},
-		{"opensuse variants share one", "", distro("opensuse-leap", ""), have("si-opensuse-symbolic"), "si-opensuse-symbolic"},
+		{"no os-release", "", none, have(symbolic.LogoArchlinux), config.DashboardFallbackIcon},
+		{"bundled icon", "", distro("arch", "arch-logo"), have(symbolic.LogoArchlinux, "arch-logo"), symbolic.LogoArchlinux},
+		{"opensuse variants share one", "", distro("opensuse-leap", ""), have(symbolic.LogoOpensuse), symbolic.LogoOpensuse},
 		{"bundled missing falls to LOGO", "", distro("arch", "arch-logo"), have("arch-logo"), "arch-logo"},
 		{"then distributor-logo", "", distro("weird", "nope"), have("distributor-logo-weird"), "distributor-logo-weird"},
 		{"nothing resolves", "", distro("weird", "nope"), have(), config.DashboardFallbackIcon},
@@ -188,7 +189,7 @@ func TestUserSessionSectionRendersConfiguredActions(t *testing.T) {
 		t.Fatal("no user-avatar tile")
 	}
 	// No ~/.face: the user glyph stands in.
-	if glyph, ok := avatar.Children()[0].(*widget.Icon); !ok || glyph.Name() != "ld-user-symbolic" {
+	if glyph, ok := avatar.Children()[0].(*widget.Icon); !ok || glyph.Name() != symbolic.User {
 		t.Errorf("avatar = %T, want the ld-user-symbolic glyph", avatar.Children()[0])
 	}
 	if name := itemText(row, "title"); name != "Alice Liddell" {

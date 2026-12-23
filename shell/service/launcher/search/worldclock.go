@@ -5,13 +5,14 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
 // worldClockWord asks for the world clock.
 const worldClockWord = "time"
 
-var iconWorldClock launcher.Icon = launcher.IconName("ld-globe-symbolic")
+var iconWorldClock launcher.Icon = launcher.IconName(symbolic.Globe)
 
 // WorldClock answers `time` with the time now in each zone the world
 // clock's format names, beside the calculator's `time in tokyo`. Any

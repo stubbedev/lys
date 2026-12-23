@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -103,7 +104,7 @@ func (s *DrivesSource) Load(ctx context.Context, publish func([]Entry)) {
 		}
 		icon := d.Icon
 		if icon == "" {
-			icon = "ld-usb-symbolic"
+			icon = symbolic.USB
 		}
 		entries[i] = Entry{
 			ID: key, Learn: key, Title: d.Label, Subtitle: subtitle, Keywords: "drive disk usb volume mount eject removable phone mtp",
@@ -120,7 +121,7 @@ func (s *DrivesSource) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	open := Action{Title: i18n.T("launcher-action-open-in-files"), Icon: "ld-folder-open-symbolic", Run: func(ctx context.Context) Outcome {
+	open := Action{Title: i18n.T("launcher-action-open-in-files"), Icon: symbolic.FolderOpen, Run: func(ctx context.Context) Outcome {
 		at := d.MountPoint
 		if at == "" {
 			mounted, err := s.drives.Mount(ctx, d.Key)
@@ -140,14 +141,14 @@ func (s *DrivesSource) Actions(e Entry) []Action {
 			return Close{}
 		}}
 	}
-	mount := act("launcher-action-mount", "ld-hard-drive-symbolic", func(ctx context.Context) error {
+	mount := act("launcher-action-mount", symbolic.HardDrive, func(ctx context.Context) error {
 		_, err := s.drives.Mount(ctx, d.Key)
 		return err
 	})
 	if d.MountPoint != "" {
-		mount = act("launcher-action-unmount", "ld-hard-drive-symbolic", func(ctx context.Context) error { return s.drives.Unmount(ctx, d.Key) })
+		mount = act("launcher-action-unmount", symbolic.HardDrive, func(ctx context.Context) error { return s.drives.Unmount(ctx, d.Key) })
 	}
-	eject := act("launcher-action-eject", "ld-eject-symbolic", func(ctx context.Context) error { return s.drives.Eject(ctx, d.Key) })
+	eject := act("launcher-action-eject", symbolic.Eject, func(ctx context.Context) error { return s.drives.Eject(ctx, d.Key) })
 	return []Action{open, mount, eject}
 }
 

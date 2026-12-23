@@ -18,6 +18,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/peercred"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -255,7 +256,7 @@ func (p *Processes) Load(ctx context.Context, publish func([]Entry)) {
 		entries[i] = Entry{
 			ID: "process:" + pid, Title: proc.name,
 			Subtitle: i18n.T("launcher-process-subtitle", i18n.Str("memory", i18n.Shell().ByteSize(proc.rss)), i18n.Str("pid", pid)),
-			Keywords: pid + " " + proc.cmdline, Icon: launcher.IconName("ld-activity-symbolic"), Data: proc,
+			Keywords: pid + " " + proc.cmdline, Icon: launcher.IconName(symbolic.Activity), Data: proc,
 		}
 	}
 	publish(entries)
@@ -268,7 +269,7 @@ func (p *Processes) Actions(e Entry) []Action {
 		return nil
 	}
 	signal := func(title string, sig unix.Signal) Action {
-		return confirmed(Action{Title: title, Icon: "ld-x-symbolic", Run: func(context.Context) Outcome {
+		return confirmed(Action{Title: title, Icon: symbolic.Close, Run: func(context.Context) Outcome {
 			if err := signalProcess(p.root, proc, sig); err != nil {
 				return failed(title, err)
 			}

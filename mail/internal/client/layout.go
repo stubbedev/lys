@@ -3,12 +3,13 @@ package client
 import (
 	"cmp"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-const sidebarIcon = "ld-panel-left-symbolic"
+const sidebarIcon = symbolic.PanelLeft
 
 // layout is how the window lays its panes out for its width: wide,
 // the list and the reader side by side; stacked, the reader under the

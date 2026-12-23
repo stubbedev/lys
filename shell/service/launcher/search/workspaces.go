@@ -10,14 +10,15 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
 
 // The icons of workspace and output rows.
 var (
-	iconWorkspace launcher.Icon = launcher.IconName("ld-layout-grid-symbolic")
-	iconOutput    launcher.Icon = launcher.IconName("ld-monitor-symbolic")
+	iconWorkspace launcher.Icon = launcher.IconName(symbolic.LayoutGrid)
+	iconOutput    launcher.Icon = launcher.IconName(symbolic.Monitor)
 )
 
 // workspacePrefix starts a query naming a workspace by number: `ws 3`.
@@ -142,7 +143,7 @@ func (p *Workspaces) Actions(e Entry) []Action {
 	default:
 		return nil
 	}
-	return []Action{{Title: title, Icon: "ld-layout-grid-symbolic", Run: run}}
+	return []Action{{Title: title, Icon: symbolic.LayoutGrid, Run: run}}
 }
 
 // goToOpen shows ws while it is still open; one gone since it was listed

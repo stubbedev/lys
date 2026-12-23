@@ -7,6 +7,7 @@ import (
 	"log"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bitwarden/generator"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -21,7 +22,7 @@ const (
 const defaultPasswordLength = 20
 
 // iconGenerate leads every generated row.
-var iconGenerate launcher.Icon = launcher.IconName("ld-dices-symbolic")
+var iconGenerate launcher.Icon = launcher.IconName(symbolic.Dices)
 
 // Generators answers `uuid` with a random version 4 UUID and `password`
 // or `password 32` with a random password of every character class,

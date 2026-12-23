@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/logtest"
 )
@@ -22,7 +23,7 @@ func TestSettingsOffersThePagesAndOpensTheOneChosen(t *testing.T) {
 	var spawned [][]string
 	env := Env{Spawn: func(argv []string) { spawned = append(spawned, argv) }}
 	p := NewSettings(env, NewSettingsPages(func(context.Context) ([]settingspage.Page, error) {
-		return []settingspage.Page{{ID: "wm-input", Title: "Input", Icon: "ld-keyboard-symbolic"}}, nil
+		return []settingspage.Page{{ID: "wm-input", Title: "Input", Icon: symbolic.Keyboard}}, nil
 	}))
 	var got []Entry
 	p.Load(context.Background(), func(e []Entry) { got = e })
@@ -78,7 +79,7 @@ func TestSettingsOffersEachSettingAndOpensItFocused(t *testing.T) {
 	var spawned [][]string
 	env := Env{Spawn: func(argv []string) { spawned = append(spawned, argv) }}
 	p := NewSettings(env, NewSettingsPages(func(context.Context) ([]settingspage.Page, error) {
-		return []settingspage.Page{{ID: "wm-input", Title: "Input", Icon: "ld-keyboard-symbolic", Settings: []settingspage.Setting{
+		return []settingspage.Page{{ID: "wm-input", Title: "Input", Icon: symbolic.Keyboard, Settings: []settingspage.Setting{
 			{Path: "wm:input.touchpad.natural_scroll", Title: "Natural scroll", Keywords: []string{"reverse", "scrolling"}},
 		}}}, nil
 	}))

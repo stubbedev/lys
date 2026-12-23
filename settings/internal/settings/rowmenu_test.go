@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -135,7 +136,7 @@ func TestASwitchRowsMenuFlipsItsSwitchAndOffersNoCopy(t *testing.T) {
 func TestAListRowsMenuRunsItsButtons(t *testing.T) {
 	k := testKit(t, "")
 	var ran []string
-	edit := k.iconButton("ld-pencil-symbolic", "settings-mail-servers-edit", func() { ran = append(ran, "edit") })
+	edit := k.iconButton(symbolic.Pencil, "settings-mail-servers-edit", func() { ran = append(ran, "edit") })
 	signIn := k.secondaryButton("Sign in", func() { ran = append(ran, "sign in") })
 	signIn.SetEnabled(false)
 	hidden := k.secondaryButton("Hidden", func() { ran = append(ran, "hidden") })

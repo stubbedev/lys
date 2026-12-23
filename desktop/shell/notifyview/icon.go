@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/ui/widget"
@@ -12,10 +13,10 @@ import (
 )
 
 // FallbackIcon is the bell every unresolved notification shows.
-const FallbackIcon = "ld-bell-symbolic"
+const FallbackIcon = symbolic.Bell
 
 // lookIcon is the glyph of the button previewing an attachment.
-const lookIcon = "ld-eye-symbolic"
+const lookIcon = symbolic.Eye
 
 // Icon is a resolved notification icon: a theme name or an image file
 // (ResolvedIcon). Exactly one is set.

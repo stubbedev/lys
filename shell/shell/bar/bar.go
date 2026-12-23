@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/region"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/backlight"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
@@ -814,7 +815,7 @@ func (s *shellStart) mount() {
 	baseCtx.PickColor = func() {
 		captureSvc.pickColor(func(text string) {
 			application.Invoke(func() {
-				baseCtx.Toast(i18n.T("launcher-control-color-copied", i18n.Str("color", text)), "ld-palette-symbolic")
+				baseCtx.Toast(i18n.T("launcher-control-color-copied", i18n.Str("color", text)), symbolic.Palette)
 			})
 		})
 	}

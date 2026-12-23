@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -38,7 +39,7 @@ const (
 
 func launcherAIPage(*config.Config) pageSpec {
 	return pageSpec{
-		id: launcherAIPageID, navKey: "settings-nav-launcher-ai-page", icon: "ld-message-circle-symbolic",
+		id: launcherAIPageID, navKey: "settings-nav-launcher-ai-page", icon: symbolic.MessageCircle,
 		header: "settings-page-launcher-ai",
 		sections: []sectionSpec{
 			{title: "settings-section-launcher-ai-providers", rows: []rowSpec{
@@ -122,7 +123,7 @@ func (a *aiProviders) show() {
 	providers := a.providers()
 	if len(providers) == 0 {
 		a.rows.Append(a.state)
-		a.state.Empty("ld-message-circle-symbolic", t.Get("settings-launcher-ai-providers-empty"))
+		a.state.Empty(symbolic.MessageCircle, t.Get("settings-launcher-ai-providers-empty"))
 		return
 	}
 	for _, id := range slices.Sorted(maps.Keys(providers)) {
@@ -141,10 +142,10 @@ func (a *aiProviders) providerRow(id string, p config.LauncherAIProvider) *setti
 	}
 	row := a.k.row(id, detail)
 	row.AddClass("ai-provider")
-	row.SetMedia(a.k.icon("ld-message-circle-symbolic"), widget.MediaTile)
+	row.SetMedia(a.k.icon(symbolic.MessageCircle), widget.MediaTile)
 	row.withActions(
 		a.k.secondaryButton(t.Get("settings-launcher-ai-test"), func() { a.test(id, p) }),
-		a.k.iconButton("ld-pencil-symbolic", "settings-launcher-ai-provider-edit", func() { a.openForm(id, &p) }),
+		a.k.iconButton(symbolic.Pencil, "settings-launcher-ai-provider-edit", func() { a.openForm(id, &p) }),
 	)
 	row.withControl(a.k.removeButton("settings-launcher-ai-provider-remove", func() { a.askRemove(id) }))
 	return row

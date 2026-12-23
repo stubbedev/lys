@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/geo"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -63,7 +64,7 @@ func newLocationPicker(k *kit, s slot, choice locationChoice, places func() ([]z
 		p.automatic.OnChanged = p.switched
 		p.Append(widget.NewItemGroup(k.keyRow("settings-location-automatic").withControl(p.automatic)), false)
 	}
-	p.city, p.cityText = k.contentButton(rolePicker, "ld-globe-symbolic", "", p.openCities)
+	p.city, p.cityText = k.contentButton(rolePicker, symbolic.Globe, "", p.openCities)
 	p.city.SetAccessibleName(t.Get("settings-location-city"))
 	p.city.SetEnabled(false)
 	p.latitude = newNumber(k, p.coordinate(latitudeAxis), latitudeAxis.span)
@@ -102,7 +103,7 @@ func (p *locationPicker) listed(r placesResult) {
 	p.places = r.list
 	p.city.SetEnabled(len(r.list) > 0)
 	if r.err != nil {
-		p.notice.Unavailable("ld-globe-symbolic", locale.T().Get("settings-location-no-cities"), r.err)
+		p.notice.Unavailable(symbolic.Globe, locale.T().Get("settings-location-no-cities"), r.err)
 		return
 	}
 	p.notice.Clear()

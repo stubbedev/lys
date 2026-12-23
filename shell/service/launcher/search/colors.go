@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/colorformat"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -36,7 +37,7 @@ const (
 )
 
 // iconColor leads every color row.
-var iconColor launcher.Icon = launcher.IconName("ld-palette-symbolic")
+var iconColor launcher.Icon = launcher.IconName(symbolic.Palette)
 
 // ThemeBackground is the theme's background color, false when there is
 // none to read.

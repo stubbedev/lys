@@ -97,7 +97,7 @@ func TestANameOutsideTheNamespaceBuildsTheIndex(t *testing.T) {
 func TestAPrefixIsTheWholeFirstComponent(t *testing.T) {
 	n := iconNamespace{dir: namespaceDir, prefixes: []string{"ld"}}
 	for name, want := range map[string]bool{
-		"ld-x-symbolic":  true,
+		"ld-w-symbolic":  true,
 		"ldx-y-symbolic": false,
 		"ld":             false,
 		"":               false,

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
@@ -12,24 +13,24 @@ import (
 // positionRows are how each window position shows: its title's message
 // and its icon.
 var positionRows = map[modes.WindowPosition]struct{ title, icon string }{
-	modes.PositionLeftHalf:           {"launcher-position-left-half", "ld-panel-left-symbolic"},
-	modes.PositionRightHalf:          {"launcher-position-right-half", "ld-panel-right-symbolic"},
-	modes.PositionTopHalf:            {"launcher-position-top-half", "ld-panel-top-symbolic"},
-	modes.PositionBottomHalf:         {"launcher-position-bottom-half", "ld-panel-bottom-symbolic"},
-	modes.PositionTopLeftQuarter:     {"launcher-position-top-left-quarter", "ld-layout-grid-symbolic"},
-	modes.PositionTopRightQuarter:    {"launcher-position-top-right-quarter", "ld-layout-grid-symbolic"},
-	modes.PositionBottomLeftQuarter:  {"launcher-position-bottom-left-quarter", "ld-layout-grid-symbolic"},
-	modes.PositionBottomRightQuarter: {"launcher-position-bottom-right-quarter", "ld-layout-grid-symbolic"},
-	modes.PositionLeftThird:          {"launcher-position-left-third", "ld-layout-grid-symbolic"},
-	modes.PositionCenterThird:        {"launcher-position-center-third", "ld-layout-grid-symbolic"},
-	modes.PositionRightThird:         {"launcher-position-right-third", "ld-layout-grid-symbolic"},
-	modes.PositionLeftTwoThirds:      {"launcher-position-left-two-thirds", "ld-layout-grid-symbolic"},
-	modes.PositionRightTwoThirds:     {"launcher-position-right-two-thirds", "ld-layout-grid-symbolic"},
-	modes.PositionCenter:             {"launcher-position-center", "ld-square-symbolic"},
-	modes.PositionAlmostMaximize:     {"launcher-position-almost-maximize", "ld-app-window-symbolic"},
-	modes.PositionMaximize:           {"launcher-position-maximize", "ld-app-window-symbolic"},
-	modes.PositionNextDisplay:        {"launcher-position-next-display", "ld-monitor-symbolic"},
-	modes.PositionRestore:            {"launcher-position-restore", "ld-undo-2-symbolic"},
+	modes.PositionLeftHalf:           {"launcher-position-left-half", symbolic.PanelLeft},
+	modes.PositionRightHalf:          {"launcher-position-right-half", symbolic.PanelRight},
+	modes.PositionTopHalf:            {"launcher-position-top-half", symbolic.PanelTop},
+	modes.PositionBottomHalf:         {"launcher-position-bottom-half", symbolic.PanelBottom},
+	modes.PositionTopLeftQuarter:     {"launcher-position-top-left-quarter", symbolic.LayoutGrid},
+	modes.PositionTopRightQuarter:    {"launcher-position-top-right-quarter", symbolic.LayoutGrid},
+	modes.PositionBottomLeftQuarter:  {"launcher-position-bottom-left-quarter", symbolic.LayoutGrid},
+	modes.PositionBottomRightQuarter: {"launcher-position-bottom-right-quarter", symbolic.LayoutGrid},
+	modes.PositionLeftThird:          {"launcher-position-left-third", symbolic.LayoutGrid},
+	modes.PositionCenterThird:        {"launcher-position-center-third", symbolic.LayoutGrid},
+	modes.PositionRightThird:         {"launcher-position-right-third", symbolic.LayoutGrid},
+	modes.PositionLeftTwoThirds:      {"launcher-position-left-two-thirds", symbolic.LayoutGrid},
+	modes.PositionRightTwoThirds:     {"launcher-position-right-two-thirds", symbolic.LayoutGrid},
+	modes.PositionCenter:             {"launcher-position-center", symbolic.Square},
+	modes.PositionAlmostMaximize:     {"launcher-position-almost-maximize", symbolic.AppWindow},
+	modes.PositionMaximize:           {"launcher-position-maximize", symbolic.AppWindow},
+	modes.PositionNextDisplay:        {"launcher-position-next-display", symbolic.Monitor},
+	modes.PositionRestore:            {"launcher-position-restore", symbolic.Undo2},
 }
 
 // WindowPositions offers the positions the compositor puts the focused

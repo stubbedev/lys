@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/vpntext"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -63,7 +64,7 @@ const vpnFieldsMaxHeight = 260
 // the button that generates one.
 const (
 	wireGuardPrivateKey = "private-key"
-	iconGenerateKey     = "ld-refresh-cw-symbolic"
+	iconGenerateKey     = symbolic.RefreshCw
 )
 
 // vpnLook is how a VPN state shows: its row's icon (the dropdown's own,
@@ -82,13 +83,13 @@ type vpnLook struct {
 func vpnLookOf(state network.VPNState) vpnLook {
 	switch state {
 	case network.VPNConnected:
-		return vpnLook{icon: "ld-lock-symbolic", caption: "dropdown-network-vpn-connected", class: "connected", mark: config.VpnMarkConnected, toggle: "dropdown-network-disconnect"}
+		return vpnLook{icon: symbolic.Lock, caption: "dropdown-network-vpn-connected", class: "connected", mark: config.VpnMarkConnected, toggle: "dropdown-network-disconnect"}
 	case network.VPNConnecting:
-		return vpnLook{icon: "ld-refresh-cw-symbolic", caption: "dropdown-network-vpn-connecting", class: "connecting", mark: config.VpnMarkConnecting, toggle: "dropdown-network-disconnect"}
+		return vpnLook{icon: symbolic.RefreshCw, caption: "dropdown-network-vpn-connecting", class: "connecting", mark: config.VpnMarkConnecting, toggle: "dropdown-network-disconnect"}
 	case network.VPNFailed:
-		return vpnLook{icon: "ld-unplug-symbolic", caption: "dropdown-network-vpn-failed", mark: config.VpnUnmarked, toggle: "dropdown-network-connect"}
+		return vpnLook{icon: symbolic.Unplug, caption: "dropdown-network-vpn-failed", mark: config.VpnUnmarked, toggle: "dropdown-network-connect"}
 	}
-	return vpnLook{icon: "ld-unplug-symbolic", caption: "dropdown-network-vpn-disconnected", mark: config.VpnUnmarked, toggle: "dropdown-network-connect"}
+	return vpnLook{icon: symbolic.Unplug, caption: "dropdown-network-vpn-disconnected", mark: config.VpnUnmarked, toggle: "dropdown-network-connect"}
 }
 
 // vpnRowCaption is the row's second line: the failure reason as a
@@ -133,7 +134,7 @@ func newNetVPNs(v *networkView) *netVPNs {
 	s.add.SetSmall(true)
 	s.add.AddClass("vpn-item", "vpn-add")
 	s.add.SetOnActivate(v.vpnAdd)
-	s.add.SetMedia(widget.NewThemeIcon("ld-plus-symbolic", itemIconPx), widget.MediaTile)
+	s.add.SetMedia(widget.NewThemeIcon(symbolic.Plus, itemIconPx), widget.MediaTile)
 	s.rows.Append(s.add)
 	s.SetVisible(v.vpn != nil)
 	return s
@@ -177,7 +178,7 @@ func (s *netVPNs) row(r network.VPN) *widget.Item {
 		row.SetTooltip(r.Detail)
 	}
 	edit := vpnEditItem(v, uuid)
-	gear := widget.NewThemeIcon("ld-settings-symbolic", int(v.px))
+	gear := widget.NewThemeIcon(symbolic.Settings, int(v.px))
 	row.AddAction(iconButton(gear, edit.Label, edit.OnClick, "network-vpn-edit", css.Ghost, css.Icon, css.Small))
 	return row
 }
@@ -253,9 +254,9 @@ func newNetVPNForm(v *networkView) *netVPNForm {
 	// share it.
 	f.head = widget.NewItem(v.font, i18n.T("dropdown-network-vpn-new"), "")
 	f.head.SetSmall(true)
-	backBtn := ghostIconButton(widget.NewThemeIcon("ld-arrow-left-symbolic", int(v.px)), i18n.T("dropdown-network-vpn-back"), f.cancel, "network-vpn-back")
+	backBtn := ghostIconButton(widget.NewThemeIcon(symbolic.ArrowLeft, int(v.px)), i18n.T("dropdown-network-vpn-back"), f.cancel, "network-vpn-back")
 	f.head.SetMedia(backBtn, widget.MediaBare)
-	f.importBtn = ghostIconButton(widget.NewThemeIcon("ld-folder-open-symbolic", int(v.px)), i18n.T("dropdown-network-vpn-import"), f.importFile, "network-vpn-import")
+	f.importBtn = ghostIconButton(widget.NewThemeIcon(symbolic.FolderOpen, int(v.px)), i18n.T("dropdown-network-vpn-import"), f.importFile, "network-vpn-import")
 	f.head.AddAction(f.importBtn)
 	f.Append(f.head, false)
 

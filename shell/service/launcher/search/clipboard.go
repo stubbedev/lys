@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/charnames"
@@ -86,8 +87,8 @@ func (c *Clipboard) Actions(e Entry) []Action {
 		return nil
 	}
 	actions := []Action{
-		restoreAction(i18n.T("launcher-action-paste"), "ld-clipboard-symbolic", func() bool { return c.history.CopyForPaste(d.id) }, Paste{}),
-		restoreAction(i18n.T("launcher-action-copy"), "ld-copy-symbolic", func() bool { return c.history.Copy(d.id) }, Close{}),
+		restoreAction(i18n.T("launcher-action-paste"), symbolic.Clipboard, func() bool { return c.history.CopyForPaste(d.id) }, Paste{}),
+		restoreAction(i18n.T("launcher-action-copy"), symbolic.Copy, func() bool { return c.history.Copy(d.id) }, Close{}),
 	}
 	if len(d.paths) > 0 {
 		actions = append(actions, copyAction(i18n.T("launcher-action-copy-path"), strings.Join(d.paths, "\n")))
@@ -99,11 +100,11 @@ func (c *Clipboard) Actions(e Entry) []Action {
 		actions = append(actions, c.pinAction(d))
 	}
 	return append(actions,
-		Action{Title: i18n.T("launcher-action-forget"), Icon: "ld-trash-2-symbolic", Key: ActionKeyDelete, Run: func(context.Context) Outcome {
+		Action{Title: i18n.T("launcher-action-forget"), Icon: symbolic.Delete, Key: ActionKeyDelete, Run: func(context.Context) Outcome {
 			c.history.Forget(d.id)
 			return Reload{}
 		}},
-		Action{Title: i18n.T("launcher-action-clear-unpinned"), Icon: "ld-trash-2-symbolic", Run: func(context.Context) Outcome {
+		Action{Title: i18n.T("launcher-action-clear-unpinned"), Icon: symbolic.Delete, Run: func(context.Context) Outcome {
 			c.history.ClearUnpinned()
 			return Reload{}
 		}},
@@ -125,14 +126,14 @@ func restoreAction(title, icon string, restore func() bool, then Outcome) Action
 // pinned budget is full) is said in the footer.
 func (c *Clipboard) pinAction(d clipboardData) Action {
 	if d.pinned {
-		return Action{Title: i18n.T("launcher-action-unpin"), Icon: "ld-x-symbolic", Run: func(context.Context) Outcome {
+		return Action{Title: i18n.T("launcher-action-unpin"), Icon: symbolic.Close, Run: func(context.Context) Outcome {
 			if err := c.history.Unpin(d.id); err != nil {
 				return Failed{Summary: modes.UnpinFailure(err), Err: err}
 			}
 			return Reload{}
 		}}
 	}
-	return Action{Title: i18n.T("launcher-action-pin"), Icon: "ld-bookmark-symbolic", Run: func(context.Context) Outcome {
+	return Action{Title: i18n.T("launcher-action-pin"), Icon: symbolic.Bookmark, Run: func(context.Context) Outcome {
 		if err := c.history.Pin(d.id); err != nil {
 			return Failed{Summary: modes.PinFailure(err), Err: err}
 		}
@@ -243,7 +244,7 @@ func (e *Emoji) Actions(entry Entry) []Action {
 	}
 	glyph := em.WithTone(e.tone)
 	actions := []Action{
-		{Title: i18n.T("launcher-action-type"), Icon: "ld-keyboard-symbolic", Run: func(context.Context) Outcome { return Type{Text: glyph} }},
+		{Title: i18n.T("launcher-action-type"), Icon: symbolic.Keyboard, Run: func(context.Context) Outcome { return Type{Text: glyph} }},
 		copyAction(i18n.T("launcher-action-copy"), glyph),
 		copyAction(i18n.T("launcher-action-copy-name"), em.Name),
 	}
@@ -254,7 +255,7 @@ func (e *Emoji) Actions(entry Entry) []Action {
 		variant := em.WithTone(tone)
 		actions = append(actions, Action{
 			Title: i18n.T("launcher-action-type-skin-tone", i18n.Str("emoji", variant), i18n.Str("tone", i18n.T(skinTones[tone].key))),
-			Icon:  "ld-smile-symbolic",
+			Icon:  symbolic.Smile,
 			Run:   func(ctx context.Context) Outcome { return e.typeKeeping(ctx, tone, variant) },
 		})
 	}
@@ -316,30 +317,30 @@ func NewPickers(clipboard *Clipboard, levels PickerLevels) *Pickers {
 		title := i18n.T("launcher-picker-clipboard")
 		flat := *clipboard
 		flat.flat = true
-		p.items = append(p.items, picker{"clipboard", title, "cliphist paste history", "ld-clipboard-symbolic", func() *Level {
+		p.items = append(p.items, picker{"clipboard", title, "cliphist paste history", symbolic.Clipboard, func() *Level {
 			return &Level{Title: title, Placeholder: i18n.T("launcher-placeholder-filter"), Providers: []Provider{&flat}}
 		}})
 	}
 	if levels.Emoji != nil {
-		p.items = append(p.items, picker{"emoji", i18n.T("launcher-picker-emoji"), "emoji smiley picker symbols", "ld-smile-symbolic", levels.Emoji})
+		p.items = append(p.items, picker{"emoji", i18n.T("launcher-picker-emoji"), "emoji smiley picker symbols", symbolic.Smile, levels.Emoji})
 	}
 	if levels.Characters != nil {
-		p.items = append(p.items, picker{"characters", i18n.T("launcher-picker-characters"), "unicode character map symbols arrows maths glyphs", "ld-a-large-small-symbolic", levels.Characters})
+		p.items = append(p.items, picker{"characters", i18n.T("launcher-picker-characters"), "unicode character map symbols arrows maths glyphs", symbolic.ALargeSmall, levels.Characters})
 	}
 	if levels.Vault != nil {
-		p.items = append(p.items, picker{"vault", i18n.T("launcher-picker-vault"), "bitwarden bw password vault secrets", "ld-shield-check-symbolic", levels.Vault})
+		p.items = append(p.items, picker{"vault", i18n.T("launcher-picker-vault"), "bitwarden bw password vault secrets", symbolic.ShieldCheck, levels.Vault})
 	}
 	if levels.Bookmarks != nil {
-		p.items = append(p.items, picker{"bookmarks", i18n.T("launcher-picker-bookmarks"), "browser firefox chrome favorites", "ld-bookmark-symbolic", levels.Bookmarks})
+		p.items = append(p.items, picker{"bookmarks", i18n.T("launcher-picker-bookmarks"), "browser firefox chrome favorites", symbolic.Bookmark, levels.Bookmarks})
 	}
 	if levels.Visited != nil {
-		p.items = append(p.items, picker{"visited", i18n.T("launcher-picker-visited"), "browser firefox chrome history frequent top sites", "ld-history-symbolic", levels.Visited})
+		p.items = append(p.items, picker{"visited", i18n.T("launcher-picker-visited"), "browser firefox chrome history frequent top sites", symbolic.History, levels.Visited})
 	}
 	if levels.Processes != nil {
-		p.items = append(p.items, picker{"processes", i18n.T("launcher-picker-processes"), "end task terminate force quit stop", "ld-activity-symbolic", levels.Processes})
+		p.items = append(p.items, picker{"processes", i18n.T("launcher-picker-processes"), "end task terminate force quit stop", symbolic.Activity, levels.Processes})
 	}
 	if levels.Calculations != nil {
-		p.items = append(p.items, picker{"calculations", i18n.T("launcher-picker-calculator-history"), "calculator calculations answers results history maths", "ld-history-symbolic", levels.Calculations})
+		p.items = append(p.items, picker{"calculations", i18n.T("launcher-picker-calculator-history"), "calculator calculations answers results history maths", symbolic.History, levels.Calculations})
 	}
 	return p
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/launchermatch"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -559,8 +560,8 @@ type Scope struct {
 
 // The icons rows of more than one provider share.
 var (
-	iconCalc     launcher.Icon = launcher.IconName("ld-calculator-symbolic")
-	iconWeb      launcher.Icon = launcher.IconName("ld-globe-symbolic")
-	iconTerminal launcher.Icon = launcher.IconName("ld-terminal-symbolic")
-	iconFolder   launcher.Icon = launcher.IconName("ld-folder-symbolic")
+	iconCalc     launcher.Icon = launcher.IconName(symbolic.Calculator)
+	iconWeb      launcher.Icon = launcher.IconName(symbolic.Globe)
+	iconTerminal launcher.Icon = launcher.IconName(symbolic.Terminal)
+	iconFolder   launcher.Icon = launcher.IconName(symbolic.Folder)
 )

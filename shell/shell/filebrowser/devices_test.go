@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/vfstest"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -73,10 +74,10 @@ func TestDevicesAreLocationsToOpenAndEject(t *testing.T) {
 			t.Errorf("Locations shows %v, want %s", labels, want)
 		}
 	}
-	if got, want := deviceIcon(camera), "ld-camera-symbolic"; got != want {
+	if got, want := deviceIcon(camera), symbolic.Camera; got != want {
 		t.Errorf("a camera shows %s, want %s", got, want)
 	}
-	if got, want := deviceIcon(locked), "ld-smartphone-symbolic"; got != want {
+	if got, want := deviceIcon(locked), symbolic.Smartphone; got != want {
 		t.Errorf("a phone shows %s, want %s", got, want)
 	}
 	eject := i18n.T("file-chooser-eject", i18n.Str("volume", "Google Pixel 7"))

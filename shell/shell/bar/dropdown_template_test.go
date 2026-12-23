@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -18,7 +19,7 @@ import (
 func TestEmptyStateCentersInItsPage(t *testing.T) {
 	ctx := styledContext(t, config.Defaults())
 	font, px := dropdownFont(ctx)
-	state, glyph := widgets.EmptyStateIcon(widget.TextFace{Font: font, Px: px}, "ld-play-symbolic", "No Media Playing", "Start playing media in any app to control it here, or pick a player from the list")
+	state, glyph := widgets.EmptyStateIcon(widget.TextFace{Font: font, Px: px}, symbolic.Play, "No Media Playing", "Start playing media in any app to control it here, or pick a player from the list")
 	page := widget.NewBox(widget.Column, 0, 0)
 	page.Append(state, true)
 	ctx.Theme.Attach(page)
@@ -77,7 +78,7 @@ func TestDropdownContentTakesTheThemeMetrics(t *testing.T) {
 func TestDropdownHeaderIsAnItem(t *testing.T) {
 	ctx := styledContext(t, config.Defaults())
 	action := widget.NewSwitch(false)
-	header, glyph, item := dropdownHeaderParts(ctx.Font, "ld-bluetooth-symbolic", "Bluetooth", action)
+	header, glyph, item := dropdownHeaderParts(ctx.Font, symbolic.Bluetooth, "Bluetooth", action)
 	ctx.Theme.Attach(header)
 	widget.SizeWithin(header, availSize(360, 200))
 	header.Arrange(render.Rect{W: 360, H: 200})

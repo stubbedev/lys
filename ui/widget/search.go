@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/lib/icons/stock"
 	"github.com/stubbedev/lys/ui/anim"
 )
 
@@ -156,7 +157,7 @@ func NewComboEntry(tf TextFace, items []string, selected string) *ComboEntry {
 		c.recomputeCompletion()
 		return false
 	}
-	c.SetTrailingIcon("pan-down-symbolic", sizePx, func() { c.toggleAll() })
+	c.SetTrailingIcon(stock.PanDown, sizePx, func() { c.toggleAll() })
 	return c
 }
 

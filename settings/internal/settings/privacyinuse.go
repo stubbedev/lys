@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -196,7 +197,7 @@ func (s *inUseStrip) render() {
 	if svc := s.src.svc; svc != nil {
 		for _, u := range privacy.MicUsers(svc.RecordingStreams(), svc.InputDevices(), intconv.Clamp[uint32](os.Getpid())) {
 			row := k.row(u.Name, t.Get("settings-privacy-in-use-microphone", i18n.Str("source", u.Source)))
-			row.SetMedia(widget.NewThemeIconFallback(cmp.Or(u.Icon, appFallbackIcon), k.px(appIconPx)), widget.MediaBare)
+			row.SetMedia(widget.NewThemeIconFallback(cmp.Or(u.Icon, symbolic.NoApp), k.px(appIconPx)), widget.MediaBare)
 			key := u.Stream
 			mute := newMuteToggle(k, micGlyphs, func(on bool) { s.mute(svc, key, on) })
 			mute.name(t.Get("settings-sound-app-mute", i18n.Str("app", u.Name)))
@@ -221,7 +222,7 @@ func (s *inUseStrip) render() {
 			row.SetMedia(widget.NewThemeIcon(s.l.appIcon(sh.App), k.px(appIconPx)), widget.MediaBare)
 			session := sh.Session
 			var stop *widget.Button
-			stop, _ = k.contentButton(roleSecondary, "ld-x-symbolic", t.Get("settings-privacy-in-use-stop"), func() {
+			stop, _ = k.contentButton(roleSecondary, symbolic.Close, t.Get("settings-privacy-in-use-stop"), func() {
 				stop.SetEnabled(false)
 				s.stopShare(shares, session)
 			})
@@ -244,11 +245,11 @@ func (s *inUseStrip) showState(n int) {
 	case s.failure != nil:
 		s.state.Error(t.Get("settings-privacy-in-use-failed"), s.failure, nil)
 	case len(s.src.unread) == 1:
-		s.state.Unavailable("ld-shield-check-symbolic", s.src.unread[0], s.src.failures[0])
+		s.state.Unavailable(symbolic.ShieldCheck, s.src.unread[0], s.src.failures[0])
 	case len(s.src.unread) > 1:
-		s.state.Unavailable("ld-shield-check-symbolic", t.Get("settings-privacy-in-use-unreadable"), errors.Join(s.src.failures...))
+		s.state.Unavailable(symbolic.ShieldCheck, t.Get("settings-privacy-in-use-unreadable"), errors.Join(s.src.failures...))
 	case n == 0:
-		s.state.Empty("ld-shield-check-symbolic", t.Get("settings-privacy-in-use-none"))
+		s.state.Empty(symbolic.ShieldCheck, t.Get("settings-privacy-in-use-none"))
 	default:
 		s.state.Clear()
 	}

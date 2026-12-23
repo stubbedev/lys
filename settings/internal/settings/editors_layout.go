@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -369,7 +370,7 @@ func (c *layoutEditor) zoneColumn(at zoneRef) *widget.Box {
 			c.showCard()
 		})
 	})
-	addGroup := c.k.iconButton("ld-layers-symbolic", "settings-layout-add-group", func() {
+	addGroup := c.k.iconButton(symbolic.Layers, "settings-layout-add-group", func() {
 		items := c.zone(at.card, at.zone)
 		*items = append(*items, config.BarItem{Group: &config.BarGroup{Name: t.Get("settings-layout-default-group")}})
 		c.commit()
@@ -402,7 +403,7 @@ func (c *layoutEditor) syncGather(box *widget.ChipBox) {
 	switch {
 	case gathers && v.gather == nil:
 		at := v.at
-		v.gather = c.k.iconButton("ld-activity-symbolic", "settings-layout-group-status", func() {
+		v.gather = c.k.iconButton(symbolic.Activity, "settings-layout-group-status", func() {
 			items := c.zone(at.card, at.zone)
 			*items = gatherStatus(*items)
 			c.commit()

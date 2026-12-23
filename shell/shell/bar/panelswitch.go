@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -80,7 +81,7 @@ func (p *livePanel) press(s *panelSwitch, failed *widget.Alert) {
 
 func (p *livePanel) wifiSwitch() *panelSwitch {
 	present := func() bool { return p.ctx.Networking != nil && p.ctx.Networking.Wifi != nil }
-	s := &panelSwitch{labelID: "dropdown-dashboard-wifi", offIcon: "ld-wifi-off-symbolic", onIcon: "ld-wifi-symbolic", radio: true, can: present, failedID: "dropdown-dashboard-wifi-failed"}
+	s := &panelSwitch{labelID: "dropdown-dashboard-wifi", offIcon: symbolic.WifiOff, onIcon: symbolic.Wifi, radio: true, can: present, failedID: "dropdown-dashboard-wifi-failed"}
 	s.write = func(on bool) func(context.Context) error {
 		src := p.ctx.Networking.Wifi
 		return func(c context.Context) error { return src.SetEnabled(c, on) }
@@ -95,7 +96,7 @@ func (p *livePanel) wifiSwitch() *panelSwitch {
 }
 
 func (p *livePanel) bluetoothSwitch() *panelSwitch {
-	s := &panelSwitch{labelID: "dropdown-dashboard-bluetooth", offIcon: "ld-bluetooth-off-symbolic", onIcon: "ld-bluetooth-symbolic", radio: true, failedID: "dropdown-dashboard-bluetooth-failed"}
+	s := &panelSwitch{labelID: "dropdown-dashboard-bluetooth", offIcon: symbolic.BluetoothOff, onIcon: symbolic.Bluetooth, radio: true, failedID: "dropdown-dashboard-bluetooth-failed"}
 	s.can = func() bool { return p.ctx.Bluetooth != nil }
 	s.write = func(on bool) func(context.Context) error {
 		src := p.ctx.Bluetooth
@@ -116,7 +117,7 @@ func (p *livePanel) bluetoothSwitch() *panelSwitch {
 }
 
 func (p *livePanel) airplaneSwitch() *panelSwitch {
-	s := &panelSwitch{labelID: "dropdown-dashboard-airplane", offIcon: "ld-plane-symbolic", onIcon: "ld-plane-symbolic", failedID: "dropdown-dashboard-airplane-failed"}
+	s := &panelSwitch{labelID: "dropdown-dashboard-airplane", offIcon: symbolic.Plane, onIcon: symbolic.Plane, failedID: "dropdown-dashboard-airplane-failed"}
 	s.can = func() bool { return s.has }
 	s.write = func(on bool) func(context.Context) error {
 		src := p.radios
@@ -128,7 +129,7 @@ func (p *livePanel) airplaneSwitch() *panelSwitch {
 
 func (p *livePanel) dndSwitch() *panelSwitch {
 	present := func() bool { return p.ctx.Notifications != nil }
-	s := &panelSwitch{labelID: "dropdown-dashboard-dnd", offIcon: "ld-bell-symbolic", onIcon: "ld-bell-off-symbolic", can: present}
+	s := &panelSwitch{labelID: "dropdown-dashboard-dnd", offIcon: symbolic.Bell, onIcon: symbolic.BellOff, can: present}
 	s.toggle = func() {
 		n := p.ctx.Notifications
 		n.SetDND(!n.DND())
@@ -143,7 +144,7 @@ func (p *livePanel) dndSwitch() *panelSwitch {
 }
 
 func (p *livePanel) idleSwitch() *panelSwitch {
-	s := &panelSwitch{labelID: "dropdown-dashboard-idle-inhibit", offIcon: "ld-eye-symbolic", onIcon: "ld-eye-symbolic", has: true}
+	s := &panelSwitch{labelID: "dropdown-dashboard-idle-inhibit", offIcon: symbolic.Eye, onIcon: symbolic.Eye, has: true}
 	s.can = func() bool { return p.ctx.IdleInhibit != nil }
 	s.toggle = func() { p.ctx.IdleInhibit.Toggle(p.ctx.IdleInhibit.Duration()) }
 	s.observe = func(panelReadings) {
@@ -155,7 +156,7 @@ func (p *livePanel) idleSwitch() *panelSwitch {
 }
 
 func (p *livePanel) saverSwitch() *panelSwitch {
-	s := &panelSwitch{labelID: "dropdown-dashboard-power-saver", offIcon: "ld-leaf-symbolic", onIcon: "ld-leaf-symbolic", failedID: "power-profiles-switch-failed"}
+	s := &panelSwitch{labelID: "dropdown-dashboard-power-saver", offIcon: symbolic.Leaf, onIcon: symbolic.Leaf, failedID: "power-profiles-switch-failed"}
 	s.can = func() bool { return p.ctx.PowerProfiles != nil }
 	s.write = func(on bool) func(context.Context) error {
 		target := powerprofiles.ProfileBalanced

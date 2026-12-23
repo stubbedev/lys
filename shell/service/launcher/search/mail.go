@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -34,13 +35,13 @@ const (
 )
 
 var (
-	iconMail        launcher.Icon = launcher.IconName("ld-mail-symbolic")
-	iconMailRead    launcher.Icon = launcher.IconName("ld-mail-open-symbolic")
-	iconCompose     launcher.Icon = launcher.IconName("ld-square-pen-symbolic")
-	iconAttachment  launcher.Icon = launcher.IconName("ld-paperclip-symbolic")
-	iconPerson      launcher.Icon = launcher.IconName("ld-user-symbolic")
+	iconMail        launcher.Icon = launcher.IconName(symbolic.Mail)
+	iconMailRead    launcher.Icon = launcher.IconName(symbolic.MailOpen)
+	iconCompose     launcher.Icon = launcher.IconName(symbolic.SquarePen)
+	iconAttachment  launcher.Icon = launcher.IconName(symbolic.Paperclip)
+	iconPerson      launcher.Icon = launcher.IconName(symbolic.User)
 	mailActionIcons               = [len(mailapi.Answers)]string{
-		mailapi.AnswerReply: "ld-reply-symbolic", mailapi.AnswerReplyAll: "ld-reply-all-symbolic", mailapi.AnswerForward: "ld-forward-symbolic",
+		mailapi.AnswerReply: symbolic.Reply, mailapi.AnswerReplyAll: symbolic.ReplyAll, mailapi.AnswerForward: symbolic.Forward,
 	}
 	mailAnswerKeys = [len(mailapi.Answers)]string{
 		mailapi.AnswerReply: "launcher-action-reply", mailapi.AnswerReplyAll: "launcher-action-reply-all", mailapi.AnswerForward: "launcher-action-forward",
@@ -258,7 +259,7 @@ func (p *messages) Actions(e Entry) []Action {
 	}
 	id := d.summary.ID
 	actions := make([]Action, 0, 10)
-	actions = append(actions, p.raised(i18n.T("mail-open"), "ld-external-link-symbolic", id, func(ctx context.Context, token string) error {
+	actions = append(actions, p.raised(i18n.T("mail-open"), symbolic.Open, id, func(ctx context.Context, token string) error {
 		return p.m.Client.Open(ctx, id, token)
 	}))
 	for _, how := range mailapi.Answers {
@@ -267,11 +268,11 @@ func (p *messages) Actions(e Entry) []Action {
 		}))
 	}
 	actions = append(actions,
-		p.move(i18n.T("launcher-action-archive"), "ld-archive-symbolic", "launcher-mail-archived", id, mailapi.RoleArchive),
-		p.move(i18n.T("launcher-action-trash"), "ld-trash-2-symbolic", "launcher-mail-trashed", id, mailapi.RoleTrash),
+		p.move(i18n.T("launcher-action-archive"), symbolic.Archive, "launcher-mail-archived", id, mailapi.RoleArchive),
+		p.move(i18n.T("launcher-action-trash"), symbolic.Delete, "launcher-mail-trashed", id, mailapi.RoleTrash),
 		p.toggle(d, mailToggles[mailToggleRead]),
 		p.toggle(d, mailToggles[mailToggleFlag]),
-		Action{Title: i18n.T("launcher-action-attachments"), Icon: "ld-paperclip-symbolic", Run: func(context.Context) Outcome {
+		Action{Title: i18n.T("launcher-action-attachments"), Icon: symbolic.Paperclip, Run: func(context.Context) Outcome {
 			return Push{Level: &Level{
 				Title: i18n.T("launcher-mail-attachments-title", i18n.Str("subject", d.subject())), Placeholder: i18n.T("launcher-placeholder-filter"),
 				Providers: []Provider{&mailAttachments{m: p.m, env: p.env, message: d}},
@@ -335,12 +336,12 @@ const (
 var mailToggles = [...]mailToggle{
 	mailToggleRead: {
 		flag: mailapi.FlagSeen, set: "launcher-action-mark-read", unset: "launcher-action-mark-unread",
-		setIcon: "ld-mail-open-symbolic", unIcon: "ld-mail-symbolic", setDone: "launcher-mail-marked-read", unDone: "launcher-mail-marked-unread",
+		setIcon: symbolic.MailOpen, unIcon: symbolic.Mail, setDone: "launcher-mail-marked-read", unDone: "launcher-mail-marked-unread",
 		change: func(s MailStore) func(context.Context, []int64, bool) error { return s.SetRead },
 	},
 	mailToggleFlag: {
 		flag: mailapi.FlagFlagged, set: "launcher-action-flag", unset: "launcher-action-unflag",
-		setIcon: "ld-flag-symbolic", unIcon: "ld-flag-off-symbolic", setDone: "launcher-mail-flagged", unDone: "launcher-mail-unflagged",
+		setIcon: symbolic.Flag, unIcon: symbolic.FlagOff, setDone: "launcher-mail-flagged", unDone: "launcher-mail-unflagged",
 		change: func(s MailStore) func(context.Context, []int64, bool) error { return s.Flag },
 	},
 }
@@ -400,7 +401,7 @@ func (a *mailAttachments) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	return []Action{{Title: i18n.T("launcher-action-open"), Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome {
+	return []Action{{Title: i18n.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
 		return a.env.open(i18n.T("launcher-action-open"), path)
 	}}}
 }
@@ -504,7 +505,7 @@ func (c *MailCommands) Actions(e Entry) []Action {
 	switch d := e.Data.(type) {
 	case mailCommand:
 		if d == mailCommandUnread {
-			return []Action{{Title: i18n.T("launcher-action-open"), Icon: "ld-mail-symbolic", Run: func(context.Context) Outcome {
+			return []Action{{Title: i18n.T("launcher-action-open"), Icon: symbolic.Mail, Run: func(context.Context) Outcome {
 				return Push{Level: &Level{
 					Title: i18n.T("launcher-picker-unread-mail"), Placeholder: i18n.T("launcher-placeholder-filter"),
 					Providers: []Provider{unreadMail{&messages{m: c.m, env: c.env}}},
@@ -523,7 +524,7 @@ func (c *MailCommands) Actions(e Entry) []Action {
 // written to most first. Enter on the typed text writes to it.
 func (c *MailCommands) recipients() Action {
 	title := i18n.T("launcher-mail-compose")
-	return Action{Title: title, Icon: "ld-send-symbolic", Run: func(context.Context) Outcome {
+	return Action{Title: title, Icon: symbolic.Send, Run: func(context.Context) Outcome {
 		return Push{Level: &Level{
 			Title: title, Placeholder: i18n.T("launcher-placeholder-recipient"),
 			Providers:   []Provider{newMessage{c: c}, &recipientSearch{c: c}},
@@ -597,7 +598,7 @@ func (c *MailCommands) compose(to []string) Action {
 
 // composeAction closes the panel and opens msg in lys-mail-client.
 func composeAction(m Mail, title string, msg mail.NewMessage) Action {
-	return Action{Title: title, Icon: "ld-send-symbolic", Run: func(context.Context) Outcome {
+	return Action{Title: title, Icon: symbolic.Send, Run: func(context.Context) Outcome {
 		return CloseThen{Run: func() {
 			m.Raise(func(ctx context.Context, token string) error { return m.Client.Compose(ctx, msg, token) })
 		}}

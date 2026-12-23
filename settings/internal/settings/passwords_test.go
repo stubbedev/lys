@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/dbustest"
@@ -302,7 +303,7 @@ func TestTheItemsAreGroupedByWhatStoredThemWithItsIcon(t *testing.T) {
 	for _, c := range []struct {
 		it   client.Item
 		want string
-	}{{git, "ld-code-symbolic"}, {wifi, "ld-wifi-symbolic"}, {plain, itemKeyIcon}, {locked, itemLockIcon}} {
+	}{{git, symbolic.Code}, {wifi, symbolic.Wifi}, {plain, itemKeyIcon}, {locked, itemLockIcon}} {
 		if got := itemIcon(c.it); got != c.want {
 			t.Errorf("%v (locked %v) shows %s, want %s", c.it.Attributes, c.it.Locked, got, c.want)
 		}

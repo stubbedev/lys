@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/vfs"
+	"github.com/stubbedev/lys/lib/icons/stock"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -127,7 +128,7 @@ func newHarnessWith(t *testing.T, viewFile string, tweak func(*Deps)) *harness {
 		Font:      treetest.Font(t),
 		MIME:      browsertest.MIME(t),
 		Home:      hs.root,
-		Places:    func() []Place { return []Place{{Label: "Home", Path: hs.root, Icon: "user-home-symbolic"}} },
+		Places:    func() []Place { return []Place{{Label: "Home", Path: hs.root, Icon: stock.UserHome}} },
 		Locations: func() []Place { return []Place{{Label: "Computer", Path: "/", Icon: "drive-harddisk-symbolic"}} },
 		ViewFile:  viewFile,
 		Mounts:    hs.mounts,

@@ -1,5 +1,7 @@
 package config
 
+import "github.com/stubbedev/lys/desktop/resources/symbolic"
+
 // CpuConfig configures the cpu module.
 //
 // CPU usage, frequency, and temperature.
@@ -63,7 +65,7 @@ func DefaultsCpu() CpuConfig {
 		PollIntervalMs: 2000,
 		TempSensor:     "auto",
 		Format:         "{{ percent }}%",
-		IconName:       "ld-cpu-symbolic",
+		IconName:       symbolic.CPU,
 		BorderShow:     false,
 		BorderColor:    mustColor("blue"),
 		IconShow:       true,

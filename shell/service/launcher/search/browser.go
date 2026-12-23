@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -611,7 +612,7 @@ func (b browserRows) actions(e Entry) []Action {
 		return nil
 	}
 	return []Action{
-		{Title: i18n.T("launcher-action-open"), Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome {
+		{Title: i18n.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
 			return b.env.open(i18n.T("launcher-action-open"), p.url)
 		}},
 		copyAction(i18n.T("launcher-action-copy-url"), p.url),
@@ -639,7 +640,7 @@ func (b *Bookmarks) Load(ctx context.Context, publish func([]Entry)) {
 	b.index.publishPages(ctx, func(pages *browserPages) {
 		entries := make([]Entry, len(pages.bookmarks))
 		for i, p := range pages.bookmarks {
-			entries[i] = b.entry("bookmark:", launcher.IconName("ld-bookmark-symbolic"), pages.icons, p)
+			entries[i] = b.entry("bookmark:", launcher.IconName(symbolic.Bookmark), pages.icons, p)
 		}
 		publish(entries)
 	})
@@ -681,7 +682,7 @@ func (v *VisitedPages) Load(ctx context.Context, publish func([]Entry)) {
 		entries := make([]Entry, 0, len(pages.visited))
 		for _, p := range pages.visited {
 			if !bookmarked[p.url] {
-				entries = append(entries, v.entry("visited:", launcher.IconName("ld-history-symbolic"), pages.icons, p))
+				entries = append(entries, v.entry("visited:", launcher.IconName(symbolic.History), pages.icons, p))
 			}
 		}
 		publish(entries)

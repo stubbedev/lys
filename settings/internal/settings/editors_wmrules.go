@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -102,7 +103,7 @@ var windowRules = ruleKind{
 				return a.Icon()
 			}
 		}
-		return appFallbackIcon
+		return symbolic.NoApp
 	},
 	pick: true,
 	apps: true,

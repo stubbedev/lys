@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
@@ -75,20 +76,20 @@ func resolveStreamIcon(props map[string]string, source config.AppIconSource, exi
 func audioVolumeIcon(percentage float64, muted bool) string {
 	switch {
 	case muted || percentage <= 0:
-		return "ld-volume-x-symbolic"
+		return symbolic.VolumeX
 	case percentage < 34:
-		return "ld-volume-symbolic"
+		return symbolic.Volume
 	case percentage < 67:
-		return "ld-volume-1-symbolic"
+		return symbolic.Volume1
 	}
-	return "ld-volume-2-symbolic"
+	return symbolic.Volume2
 }
 
 func audioInputIcon(muted bool) string {
 	if muted {
-		return "ld-mic-off-symbolic"
+		return symbolic.MicOff
 	}
-	return "ld-mic-symbolic"
+	return symbolic.Mic
 }
 
 // appDisplayName is the application name, else the
@@ -110,53 +111,53 @@ func appDisplayName(applicationName, streamName string) string {
 func outputDeviceIcon(name, description string, props map[string]string) string {
 	switch props[paFormFactor] {
 	case "internal", "speaker", "hifi":
-		return "ld-speaker-symbolic"
+		return symbolic.Speaker
 	case "headphone":
-		return "ld-headphones-symbolic"
+		return symbolic.Headphones
 	case "headset":
-		return "ld-headset-symbolic"
+		return symbolic.Headset
 	case "phone":
-		return "ld-smartphone-symbolic"
+		return symbolic.Smartphone
 	case "portable":
-		return "ld-radio-symbolic"
+		return symbolic.Radio
 	case "car":
-		return "ld-car-symbolic"
+		return symbolic.Car
 	case "computer":
-		return "ld-monitor-symbolic"
+		return symbolic.Monitor
 	}
 	haystack := strings.ToLower(name + " " + description)
 	switch {
 	case strings.Contains(haystack, "hdmi"), strings.Contains(haystack, "displayport"), strings.Contains(haystack, "monitor"):
-		return "ld-tv-symbolic"
+		return symbolic.TV
 	case strings.Contains(haystack, "headset"), strings.Contains(haystack, "airpods"):
-		return "ld-headset-symbolic"
+		return symbolic.Headset
 	case strings.Contains(haystack, "headphone"), strings.Contains(haystack, "bluetooth"):
-		return "ld-headphones-symbolic"
+		return symbolic.Headphones
 	}
-	return "ld-speaker-symbolic"
+	return symbolic.Speaker
 }
 
 func inputDeviceIcon(name, description string, props map[string]string) string {
 	switch props[paFormFactor] {
 	case "internal", "microphone":
-		return "ld-mic-symbolic"
+		return symbolic.Mic
 	case "headset":
-		return "ld-headset-symbolic"
+		return symbolic.Headset
 	case "webcam":
-		return "ld-webcam-symbolic"
+		return symbolic.Webcam
 	case "phone":
-		return "ld-smartphone-symbolic"
+		return symbolic.Smartphone
 	}
 	haystack := strings.ToLower(name + " " + description)
 	switch {
 	case strings.Contains(haystack, "headset"), strings.Contains(haystack, "airpods"):
-		return "ld-headset-symbolic"
+		return symbolic.Headset
 	case strings.Contains(haystack, "bluetooth"):
-		return "ld-headphones-symbolic"
+		return symbolic.Headphones
 	case strings.Contains(haystack, "webcam"), strings.Contains(haystack, "camera"):
-		return "ld-webcam-symbolic"
+		return symbolic.Webcam
 	}
-	return "ld-mic-symbolic"
+	return symbolic.Mic
 }
 
 // activePortDescription is the active port's description, "" when
@@ -331,7 +332,7 @@ func newAudioView(ctx ModuleContext) *audioView {
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "audio-dropdown")
-	v.Append(dropdownHeader(font, "ld-volume-2-symbolic", i18n.T("dropdown-audio-title")), false)
+	v.Append(dropdownHeader(font, symbolic.Volume2, i18n.T("dropdown-audio-title")), false)
 
 	v.output = newVolumeSection(v, audioOutput)
 	v.input = newVolumeSection(v, audioInput)
@@ -347,7 +348,7 @@ func newAudioView(ctx ModuleContext) *audioView {
 	content.Append(apps, true)
 	v.main = pageStack()
 	v.main.Add("devices", content)
-	v.main.Add("empty", widgets.EmptyState(widget.TextFace{Font: font, Px: px}, "ld-volume-x-symbolic", i18n.T("dropdown-audio-no-devices-title"), i18n.T("dropdown-audio-no-devices-description")))
+	v.main.Add("empty", widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.VolumeX, i18n.T("dropdown-audio-no-devices-title"), i18n.T("dropdown-audio-no-devices-description")))
 
 	v.pickers[audioOutput] = newDevicePicker(v, audioOutput)
 	v.pickers[audioInput] = newDevicePicker(v, audioInput)
@@ -481,7 +482,7 @@ func newVolumeSection(v *audioView, kind audioKind) *volumeSection {
 	s.muteIcon = widget.NewThemeIcon("", itemIconPx)
 	s.mute = iconButton(s.muteIcon, audioMuteLabel(false), s.toggleMute, "audio-mute-btn", css.Ghost, css.Icon, css.Small)
 	s.item.AddAction(s.mute)
-	s.item.AddAction(ghostIconButton(widget.NewThemeIcon("ld-chevron-right-symbolic", itemIconPx), kind.pickerTitle(), openPicker, "audio-picker-open"))
+	s.item.AddAction(ghostIconButton(widget.NewThemeIcon(symbolic.ChevronRight, itemIconPx), kind.pickerTitle(), openPicker, "audio-picker-open"))
 	s.Append(widget.NewContextMenuFunc(v.font, s.item, func() []widget.MenuItem {
 		return []widget.MenuItem{
 			{Label: audioMuteLabel(s.device != nil && s.device.muted), OnClick: s.toggleMute},
@@ -500,7 +501,7 @@ func newVolumeSection(v *audioView, kind audioKind) *volumeSection {
 	s.noDevice = widget.NewItem(v.font, i18n.T("dropdown-audio-no-device"), title)
 	s.noDevice.SetSmall(true)
 	s.noDevice.AddClass("audio-no-device")
-	s.noDevice.SetMedia(widget.NewThemeIcon(alertIcon, itemIconPx), widget.MediaTile)
+	s.noDevice.SetMedia(widget.NewThemeIcon(symbolic.Failed, itemIconPx), widget.MediaTile)
 	s.Append(s.noDevice, false)
 	return s
 }
@@ -633,7 +634,7 @@ func newAppVolumes(v *audioView) *appVolumes {
 	card.AddClass("audio-app-list")
 	a.list = list
 	a.Add("apps", scrolledCard(card, "app-volumes-scroll"))
-	a.Add("empty", widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, "ld-volume-x-symbolic", i18n.T("dropdown-audio-no-apps"), ""))
+	a.Add("empty", widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.VolumeX, i18n.T("dropdown-audio-no-apps"), ""))
 	return a
 }
 
@@ -683,7 +684,7 @@ func newAppVolumeItem(v *audioView, r appVolume) *appVolumeItem {
 	it.AddClass("audio-app-item")
 	iconName := r.icon
 	if iconName == "" {
-		iconName = "ld-app-window-symbolic"
+		iconName = symbolic.AppWindow
 	}
 	it.item = widget.NewItem(v.font, r.name, "")
 	it.item.SetSmall(true)
@@ -781,7 +782,7 @@ func newDevicePicker(v *audioView, kind audioKind) *devicePicker {
 	p := &devicePicker{view: v, kind: kind, Box: widget.NewBox(widget.Column, 2*th.Spacing, 0)}
 	header := widget.NewBox(widget.Row, th.Spacing, 0)
 	header.AddClass("picker-header")
-	back := widget.NewThemeIcon("ld-arrow-left-symbolic", int(v.px))
+	back := widget.NewThemeIcon(symbolic.ArrowLeft, int(v.px))
 	backBtn := iconButton(back, i18n.T("dropdown-audio-back"), func() { v.showPage("main") }, "picker-back", css.Ghost, css.Icon, css.Small)
 	header.AppendAligned(backBtn, false, widget.AlignCenter)
 	titleLabel := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, kind.pickerTitle(), 0)
@@ -831,7 +832,7 @@ func (p *devicePicker) row(d audioDevice, active bool) *widget.Item {
 	it.SetMedia(widget.NewThemeIcon(d.icon, itemIconPx), widget.MediaTile)
 	if active {
 		it.AddClass("selected")
-		check := widget.NewThemeIcon("ld-check-symbolic", itemIconPx)
+		check := widget.NewThemeIcon(symbolic.Check, itemIconPx)
 		check.AddClass("audio-device-option-check")
 		it.AddAction(check)
 	}

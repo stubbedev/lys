@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -135,7 +136,7 @@ func (s secret) RetrieveSecret(handle dbus.ObjectPath, appID string, fd dbus.Uni
 			Subtitle:   appID,
 			Body:       "The key encrypts the passwords this app saves. In your Bitwarden vault it survives reinstalling and is the same on every computer you use the vault on. A copy stays in this computer's keyring either way.",
 			GrantLabel: "Keep in the vault", DenyLabel: "Only on this computer",
-			Icon: "ld-shield-check-symbolic",
+			Icon: symbolic.ShieldCheck,
 		})
 		return granted, err
 	}

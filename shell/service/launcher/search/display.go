@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/shell/service/brightnessipc"
 	"github.com/stubbedev/lys/shell/service/kbdlight"
@@ -19,9 +20,9 @@ import (
 
 // The icons of display rows.
 var (
-	iconBrightness        launcher.Icon = launcher.IconName("ld-sun-symbolic")
-	iconKeyboardBacklight launcher.Icon = launcher.IconName("ld-keyboard-symbolic")
-	iconNightLight        launcher.Icon = launcher.IconName("ld-sunset-symbolic")
+	iconBrightness        launcher.Icon = launcher.IconName(symbolic.Sun)
+	iconKeyboardBacklight launcher.Icon = launcher.IconName(symbolic.Keyboard)
+	iconNightLight        launcher.Icon = launcher.IconName(symbolic.Sunset)
 )
 
 // The words that start a brightness answer: `bright 60`, `brightness`.
@@ -157,7 +158,7 @@ func (b *BrightnessAnswer) levelEntry(level brightnessipc.Level) Entry {
 func (b *BrightnessAnswer) Actions(e Entry) []Action {
 	switch d := e.Data.(type) {
 	case brightnessTarget:
-		return []Action{{Title: e.Title, Icon: "ld-sun-symbolic", Run: func(ctx context.Context) Outcome {
+		return []Action{{Title: e.Title, Icon: symbolic.Sun, Run: func(ctx context.Context) Outcome {
 			c, err := brightnessipc.Absolute(float64(d.percent))
 			if err != nil {
 				return failed(e.Title, err)
@@ -181,7 +182,7 @@ func (b *BrightnessAnswer) Actions(e Entry) []Action {
 				return Reload{}
 			}}
 		}
-		return []Action{step("launcher-action-brighter", "ld-sun-symbolic", brightnessStep), step("launcher-action-dimmer", "ld-sun-dim-symbolic", -brightnessStep)}
+		return []Action{step("launcher-action-brighter", symbolic.Sun, brightnessStep), step("launcher-action-dimmer", symbolic.SunDim, -brightnessStep)}
 	case rangeNote:
 		return []Action{noteAction(d.says)}
 	}
@@ -275,7 +276,7 @@ func (k *KeyboardBacklightLevels) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	return []Action{{Title: e.Title, Icon: "ld-keyboard-symbolic", Run: func(ctx context.Context) Outcome {
+	return []Action{{Title: e.Title, Icon: symbolic.Keyboard, Run: func(ctx context.Context) Outcome {
 		err := k.keyboard.Set(ctx, d.name, d.raw)
 		if errors.Is(err, kbdlight.ErrNoBacklight) {
 			return Failed{Summary: i18n.T("launcher-keyboard-backlight-gone"), Err: err}
@@ -412,7 +413,7 @@ func (n *NightLightRows) Actions(e Entry) []Action {
 	default:
 		return nil
 	}
-	return []Action{{Title: e.Title, Icon: "ld-sunset-symbolic", Run: func(ctx context.Context) Outcome {
+	return []Action{{Title: e.Title, Icon: symbolic.Sunset, Run: func(ctx context.Context) Outcome {
 		st, running, err := n.light.State(ctx)
 		if err != nil {
 			return failed(e.Title, err)

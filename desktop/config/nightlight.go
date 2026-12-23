@@ -5,6 +5,7 @@ import (
 	"reflect"
 
 	"github.com/stubbedev/lys/desktop/daytime"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/nightlight/nightschedule"
 )
 
@@ -116,8 +117,8 @@ func DefaultsNightlight() NightlightConfig {
 		CustomHours:        mustNightlightHours("21:00", "07:00"),
 		TransitionDuration: mustNightlightTransition(15),
 		Location:           AutoPlace{},
-		IconOff:            "ld-sun-symbolic",
-		IconOn:             "ld-moon-symbolic",
+		IconOff:            symbolic.Sun,
+		IconOn:             symbolic.Moon,
 		BorderShow:         false,
 		BorderColor:        mustColor("yellow"),
 		IconShow:           true,

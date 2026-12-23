@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
@@ -110,7 +111,7 @@ func TestAPictureChoiceMissingAPictureRefusesToBuild(t *testing.T) {
 			t.Error("a picture choice without a picture for every value built")
 		}
 	}()
-	fieldControl(k, k.store, field("styling.appearance", pictureChoice(map[string]picture{"light": {icon: "ld-sun-symbolic"}})))
+	fieldControl(k, k.store, field("styling.appearance", pictureChoice(map[string]picture{"light": {icon: symbolic.Sun}})))
 }
 
 // Media's "Application Mapped" broke onto two lines whose descenders

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
 
 // ScriptLines keeps the line each inline script last printed and when,
@@ -137,7 +138,7 @@ func (p *InlineScripts) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	out := []Action{{Title: i18n.T("launcher-action-refresh"), Icon: "ld-refresh-cw-symbolic", Run: func(ctx context.Context) Outcome {
+	out := []Action{{Title: i18n.T("launcher-action-refresh"), Icon: symbolic.RefreshCw, Run: func(ctx context.Context) Outcome {
 		if gone := pathGone(sc.Path); gone != nil {
 			return gone
 		}

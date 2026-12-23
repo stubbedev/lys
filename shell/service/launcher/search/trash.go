@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -38,7 +39,7 @@ type emptyTrashRow struct{}
 type openTrashRow struct{}
 
 func (t *TrashSource) openAction(title string) Action {
-	return Action{Title: title, Icon: "ld-folder-open-symbolic", Run: func(context.Context) Outcome {
+	return Action{Title: title, Icon: symbolic.FolderOpen, Run: func(context.Context) Outcome {
 		return t.env.open(title, "trash:///")
 	}}
 }
@@ -56,14 +57,14 @@ func (t *TrashSource) Load(ctx context.Context, publish func([]Entry)) {
 		entries = append(entries, Entry{
 			ID: "trash:open", Learn: "trash:open", Title: i18n.T("file-chooser-place-trash"),
 			Subtitle: i18n.T("launcher-action-open-in-files"), Keywords: "trash bin wastebasket",
-			Icon: launcher.IconName("ld-folder-open-symbolic"), Data: openTrashRow{},
+			Icon: launcher.IconName(symbolic.FolderOpen), Data: openTrashRow{},
 		})
 	}
 	if n > 0 {
 		entries = append(entries, Entry{
 			ID: "trash:empty", Learn: "trash:empty", Title: i18n.T("launcher-trash-empty"),
 			Subtitle: i18n.T("launcher-trash-items", i18n.Int("count", int64(n))), Keywords: "trash bin wastebasket delete",
-			Icon: launcher.IconName("ld-trash-2-symbolic"), Data: emptyTrashRow{},
+			Icon: launcher.IconName(symbolic.Delete), Data: emptyTrashRow{},
 		})
 	}
 	publish(entries)
@@ -79,7 +80,7 @@ func (t *TrashSource) Actions(e Entry) []Action {
 		}
 		return []Action{t.openAction(i18n.T("launcher-action-open-in-files"))}
 	case emptyTrashRow:
-		actions := []Action{confirmed(Action{Title: e.Title, Icon: "ld-trash-2-symbolic", Run: func(ctx context.Context) Outcome {
+		actions := []Action{confirmed(Action{Title: e.Title, Icon: symbolic.Delete, Run: func(ctx context.Context) Outcome {
 			n, err := t.trash.Count(ctx)
 			if err != nil {
 				return failed(e.Title, err)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/treeman"
@@ -153,7 +154,7 @@ func treemanDropdown(ctx ModuleContext) widget.Widget {
 	v.reads = newRefresher(ctx, v.life, v.read, v.apply)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "treeman-dropdown")
-	v.back = iconButton(widget.NewThemeIcon("ld-arrow-left-symbolic", int(px)), i18n.T("dropdown-treeman-back"), func() { v.openDetail("") }, css.Ghost, css.Icon)
+	v.back = iconButton(widget.NewThemeIcon(symbolic.ArrowLeft, int(px)), i18n.T("dropdown-treeman-back"), func() { v.openDetail("") }, css.Ghost, css.Icon)
 	header, _, title := dropdownHeaderParts(font, ctx.Config.Treeman.IconName, i18n.T("dropdown-treeman-title"), v.back)
 	v.title = title
 	v.Append(header, false)
@@ -460,9 +461,9 @@ func (c *treemanCard) sync(v *treemanView, r treemanRepoShown) {
 
 func treemanChevron(expanded bool) string {
 	if expanded {
-		return "ld-chevron-down-symbolic"
+		return symbolic.ChevronDown
 	}
-	return "ld-chevron-right-symbolic"
+	return symbolic.ChevronRight
 }
 
 // worktreeRow is the worktree's Item, whose trailing slot shows its
@@ -478,7 +479,7 @@ func (v *treemanView) worktreeRow(wt treeman.Worktree) widget.Widget {
 		return row
 	}
 	path := wt.Path
-	buttons := append([]*widget.Button{ghostIconButton(widget.NewThemeIcon("ld-info-symbolic", itemIconPx), i18n.T("dropdown-treeman-action-info"), func() { v.openDetail(path) })}, v.actionButtons(wt)...)
+	buttons := append([]*widget.Button{ghostIconButton(widget.NewThemeIcon(symbolic.Info, itemIconPx), i18n.T("dropdown-treeman-action-info"), func() { v.openDetail(path) })}, v.actionButtons(wt)...)
 	slot := widget.NewStack()
 	slot.SetTransition(widget.StackCrossfade, hoverTransition)
 	slot.Add("state", atEnd(state))
@@ -495,9 +496,9 @@ func (v *treemanView) actionButtons(wt treeman.Worktree) []*widget.Button {
 	path := wt.Path
 	prepare := wt.PrepareAction()
 	return []*widget.Button{
-		ghostIconButton(widget.NewThemeIcon("ld-refresh-cw-symbolic", itemIconPx), treemanPrepareLabel(prepare), func() { v.run(prepare, path) }, "treeman-prepare"),
-		ghostIconButton(widget.NewThemeIcon("ld-rotate-ccw-symbolic", itemIconPx), i18n.T("dropdown-treeman-action-reset"), func() { v.confirmReset(path) }),
-		ghostIconButton(widget.NewThemeIcon("ld-trash-2-symbolic", itemIconPx), i18n.T("dropdown-treeman-action-teardown"), func() { v.run(treeman.ActionTeardown, path) }),
+		ghostIconButton(widget.NewThemeIcon(symbolic.RefreshCw, itemIconPx), treemanPrepareLabel(prepare), func() { v.run(prepare, path) }, "treeman-prepare"),
+		ghostIconButton(widget.NewThemeIcon(symbolic.RotateCcw, itemIconPx), i18n.T("dropdown-treeman-action-reset"), func() { v.confirmReset(path) }),
+		ghostIconButton(widget.NewThemeIcon(symbolic.Delete, itemIconPx), i18n.T("dropdown-treeman-action-teardown"), func() { v.run(treeman.ActionTeardown, path) }),
 	}
 }
 

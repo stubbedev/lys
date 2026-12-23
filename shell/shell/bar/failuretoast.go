@@ -1,9 +1,10 @@
 package bar
 
-import "log"
+import (
+	"log"
 
-// alertIcon is the warning icon a failure is shown with.
-const alertIcon = "ld-alert-triangle-symbolic"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
+)
 
 // toastFailure shows summary, what failed in the shell's words, in an
 // alert toast and logs it with err under module: a toast is one line
@@ -12,6 +13,6 @@ const alertIcon = "ld-alert-triangle-symbolic"
 func toastFailure(toast func(label, icon string), module, summary string, err error) {
 	log.Printf("%s: %s: %v", module, summary, err)
 	if toast != nil {
-		toast(summary, alertIcon)
+		toast(summary, symbolic.Failed)
 	}
 }

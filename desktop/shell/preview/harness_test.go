@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -153,7 +154,7 @@ type harness struct {
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	h := &harness{t: t, src: Sources{MIME: testDB(t), Pictures: NewPictures(PictureBudget)}, ctxs: map[string]context.Context{}}
-	treetest.IconTheme(t, folderIcon, "ld-file-symbolic", "ld-file-image-symbolic", "ld-file-text-symbolic", "ld-file-play-symbolic")
+	treetest.IconTheme(t, folderIcon, symbolic.File, symbolic.FileImage, symbolic.FileText, symbolic.FilePlay)
 	t.Cleanup(func() {
 		h.mu.Lock()
 		if h.hold != nil {

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -80,7 +81,7 @@ func (b *Battery) Load(ctx context.Context, publish func([]Entry)) {
 		if r, ok := b.sleeps.LastSleep(); ok {
 			entries = append(entries, Entry{
 				ID: "sleep-report", Learn: "sleep-report", Title: i18n.T("launcher-sleep-report"), Subtitle: r.Woke,
-				Keywords: "sleep suspend report battery drain wake", Icon: launcher.IconName("ld-moon-symbolic"),
+				Keywords: "sleep suspend report battery drain wake", Icon: launcher.IconName(symbolic.Moon),
 				Preview: launcher.Preview{Text: reportText(r)}, Data: sleepReportRow{report: r},
 			})
 		}
@@ -97,7 +98,7 @@ func (b *Battery) Actions(e Entry) []Action {
 	switch d := e.Data.(type) {
 	case batteryRow:
 		title := i18n.T("launcher-action-copy-battery")
-		return []Action{{Title: title, Icon: "ld-copy-symbolic", Run: func(ctx context.Context) Outcome {
+		return []Action{{Title: title, Icon: symbolic.Copy, Run: func(ctx context.Context) Outcome {
 			return b.copyBattery(ctx, title)
 		}}}
 	case sleepReportRow:

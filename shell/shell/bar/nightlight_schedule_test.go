@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/geo"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
@@ -194,7 +195,7 @@ func TestNightlightToggleFlipsTheFilterAndIcon(t *testing.T) {
 		t.Fatalf("resting = enabled %v icon %q label %q", m.svc.enabled, m.icon.Name(), m.btn.Label().Text())
 	}
 	m.RunAction(config.ParseClickAction(":toggle"))
-	if !fake.running || !m.svc.enabled || m.icon.Name() != "ld-moon-symbolic" || m.btn.Label().Text() != "On" {
+	if !fake.running || !m.svc.enabled || m.icon.Name() != symbolic.Moon || m.btn.Label().Text() != "On" {
 		t.Fatalf("after toggle = running %v enabled %v icon %q", fake.running, m.svc.enabled, m.icon.Name())
 	}
 	m.RunAction(config.ParseClickAction(":toggle"))

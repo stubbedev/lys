@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/outputs"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -47,7 +48,7 @@ type displayManager interface {
 
 func displaysPage() pageSpec {
 	return pageSpec{
-		id: displaysID, navKey: "settings-nav-wm-outputs", icon: "ld-monitor-symbolic",
+		id: displaysID, navKey: "settings-nav-wm-outputs", icon: symbolic.Monitor,
 		header: "settings-page-wm-outputs", wmLead: true, lead: displaysLead,
 		sections: append([]sectionSpec{{title: "wm-section-display", rows: append(wmFields("color_management", "tearing", "gpu", "hidden_frame_rate", "power_saver_frame_rate"), field("general.tearing-mode"))}}, displayLightSections()...),
 	}
@@ -230,7 +231,7 @@ func (p *displaysPanel) connect() {
 		}
 		if c.err != nil {
 			log.Printf("settings: displays: %v", c.err)
-			p.state.Unavailable("ld-monitor-symbolic", locale.T().Get("settings-displays-unavailable"), c.err)
+			p.state.Unavailable(symbolic.Monitor, locale.T().Get("settings-displays-unavailable"), c.err)
 			return
 		}
 		p.mgr = c.mgr
@@ -317,7 +318,7 @@ func (p *displaysPanel) render() {
 	if has {
 		p.state.Clear()
 	} else {
-		p.state.Empty("ld-monitor-symbolic", locale.T().Get("settings-displays-none"))
+		p.state.Empty(symbolic.Monitor, locale.T().Get("settings-displays-none"))
 	}
 	p.canvas.SetVisible(has)
 	p.output.SetVisible(has)

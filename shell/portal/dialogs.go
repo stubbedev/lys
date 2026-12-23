@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fileuri"
@@ -19,9 +20,9 @@ import (
 // (resources/icons), so the header never shows an empty square on a
 // desktop whose icon theme lacks the freedesktop names.
 const (
-	screenshotIcon    = "ld-camera-symbolic"
-	remoteDesktopIcon = "ld-mouse-symbolic"
-	shortcutsIcon     = "ld-keyboard-symbolic"
+	screenshotIcon    = symbolic.Camera
+	remoteDesktopIcon = symbolic.Mouse
+	shortcutsIcon     = symbolic.Keyboard
 )
 
 // The interfaces whose whole job is one of the shell's native dialogs

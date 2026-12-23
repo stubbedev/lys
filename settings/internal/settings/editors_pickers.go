@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
@@ -522,7 +523,7 @@ func newIconEditor(k *kit, s slot) *iconEditor {
 	c := &iconEditor{Box: widget.NewBox(widget.Row, 0, 0), k: k, slot: s, cell: iconCell}
 	c.SetElement("menubutton")
 	c.AddClass("icon-picker-trigger")
-	c.icon = newIconPreview("ld-image-symbolic", 16)
+	c.icon = newIconPreview(symbolic.Image, 16)
 	c.btn = k.roleButton(rolePickerIcon, c.icon, c.open)
 	c.Append(c.btn, false)
 	c.refresh()
@@ -534,7 +535,7 @@ func newIconEditor(k *kit, s slot) *iconEditor {
 func (c *iconEditor) refresh() {
 	name, shown := c.slot.text(), c.slot.text()
 	if name == "" {
-		name, shown = locale.T().Get("settings-icon-none"), "ld-image-symbolic"
+		name, shown = locale.T().Get("settings-icon-none"), symbolic.Image
 	}
 	c.icon.SetThemeName(shown)
 	c.btn.SetTooltip(name)

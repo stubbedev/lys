@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/mime/mimetest"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -20,9 +21,9 @@ func TestARowsIconIsFoundWhenTheRowIsDrawn(t *testing.T) {
 		want   launcherview.Icon
 		source string
 	}{
-		{engine.FileThumbnail("/tmp/notes.txt"), launcherview.IconName("ld-file-text-symbolic"), "ld-file-text-symbolic"},
-		{engine.IconMime("/tmp/song.mp3"), launcherview.IconName("ld-file-music-symbolic"), "ld-file-music-symbolic"},
-		{engine.IconMime("/tmp/blob.thing"), launcherview.IconName("ld-file-symbolic"), "ld-file-symbolic"},
+		{engine.FileThumbnail("/tmp/notes.txt"), launcherview.IconName(symbolic.FileText), symbolic.FileText},
+		{engine.IconMime("/tmp/song.mp3"), launcherview.IconName(symbolic.FileMusic), symbolic.FileMusic},
+		{engine.IconMime("/tmp/blob.thing"), launcherview.IconName(symbolic.File), symbolic.File},
 		{engine.IconThumbnail{Path: "/tmp/a.png", Fallback: engine.IconName("ld-files-symbolic")}, launcherview.IconName("ld-files-symbolic"), "ld-files-symbolic"},
 		{engine.IconFile("/tmp/a.png"), launcherview.IconFile("/tmp/a.png"), "/tmp/a.png"},
 	} {

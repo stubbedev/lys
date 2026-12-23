@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/power/charge"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -54,9 +55,9 @@ func (f *fakeProfiles) state() (int, []string) {
 }
 
 var (
-	saver       = PowerProfile{Name: "power-saver", Title: "Saver", Icon: "ld-leaf-symbolic"}
+	saver       = PowerProfile{Name: "power-saver", Title: "Saver", Icon: symbolic.Leaf}
 	balanced    = PowerProfile{Name: "balanced", Title: "Balanced", Icon: "ld-gauge-symbolic"}
-	performance = PowerProfile{Name: "performance", Title: "Performance", Icon: "ld-zap-symbolic"}
+	performance = PowerProfile{Name: "performance", Title: "Performance", Icon: symbolic.Zap}
 )
 
 func threeProfiles() *fakeProfiles {

@@ -1,5 +1,7 @@
 package config
 
+import "github.com/stubbedev/lys/desktop/resources/symbolic"
+
 // WorldClockConfig configures the world-clock module.
 //
 // Multiple timezones shown together in a dropdown.
@@ -55,7 +57,7 @@ type WorldClockConfig struct {
 func DefaultsWorldClock() WorldClockConfig {
 	return WorldClockConfig{
 		Format:         "{{ tz('UTC', '%H:%M %Z') }}",
-		IconName:       "ld-globe-symbolic",
+		IconName:       symbolic.Globe,
 		BorderShow:     false,
 		BorderColor:    mustColor("yellow"),
 		IconShow:       true,

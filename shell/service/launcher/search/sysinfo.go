@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 )
@@ -28,7 +29,7 @@ var systemInfoWords = [...]string{"system", "sysinfo", "system info", "cpu", "me
 // System answer names.
 const topConsumers = 3
 
-var iconSystemInfo launcher.Icon = launcher.IconName("ld-activity-symbolic")
+var iconSystemInfo launcher.Icon = launcher.IconName(symbolic.Activity)
 
 // SystemInfo answers `system`, `cpu`, `memory`, `disk` and `uptime`
 // with the machine's load in the preview pane, read only once the row is
@@ -146,7 +147,7 @@ func (s *SystemInfo) Actions(e Entry) []Action {
 	if _, ok := e.Data.(systemInfoRow); !ok {
 		return nil
 	}
-	return []Action{{Title: i18n.T("launcher-action-kill-process"), Icon: "ld-x-symbolic", Run: func(context.Context) Outcome {
+	return []Action{{Title: i18n.T("launcher-action-kill-process"), Icon: symbolic.Close, Run: func(context.Context) Outcome {
 		return Push{Level: s.processes()}
 	}}}
 }

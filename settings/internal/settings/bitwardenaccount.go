@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/vaultlogin"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/vault"
@@ -197,7 +198,7 @@ func newVaultAccount(k *kit) widget.Widget {
 			return
 		}
 		if o.err != nil {
-			a.notice.Unavailable("ld-key-round-symbolic", t.Get("settings-vault-unavailable"), o.err)
+			a.notice.Unavailable(symbolic.KeyRound, t.Get("settings-vault-unavailable"), o.err)
 			return
 		}
 		a.ctl = o.ctl

@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/vfs"
+	"github.com/stubbedev/lys/lib/icons/stock"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/keytest"
@@ -92,7 +93,7 @@ func headlessChooser(t *testing.T, a *app.Application, home string) *Chooser {
 			MIME:   browsertest.MIME(t),
 			Home:   home,
 			Places: func() []filebrowser.Place {
-				return []filebrowser.Place{{Label: "Home", Path: home, Icon: "user-home-symbolic"}}
+				return []filebrowser.Place{{Label: "Home", Path: home, Icon: stock.UserHome}}
 			},
 			Locations:   func() []filebrowser.Place { return nil },
 			QuickLook:   quicklook.Of(a, apptheme.New(cfg).Sheet, func() *app.Output { return nil }),

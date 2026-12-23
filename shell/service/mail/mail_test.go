@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -269,7 +270,7 @@ func TestConfiguredAccountsCountTheirFoldersInConfigOrder(t *testing.T) {
 		{ID: "work", Folders: []string{"Lists"}, Icon: new("briefcase")},
 	}
 	svc, _ := startService(t, cfg, twoAccounts(), nil)
-	want := State{Accounts: []AccountUnread{{ID: "home", Name: "Home", Icon: "si-gmail-symbolic", Count: 41}, {ID: "work", Name: "Work", Icon: "briefcase", Count: 7}}, Total: 48}
+	want := State{Accounts: []AccountUnread{{ID: "home", Name: "Home", Icon: symbolic.LogoGmail, Count: 41}, {ID: "work", Name: "Work", Icon: "briefcase", Count: 7}}, Total: 48}
 	if got := svc.State(); !reflect.DeepEqual(got, want) {
 		t.Errorf("state = %+v, want %+v", got, want)
 	}
@@ -420,8 +421,8 @@ func TestNewMailInACountedFolderNotifiesEachMessage(t *testing.T) {
 	}})
 	waittest.Until(t, func() bool { return len(notifier.all()) == 2 }, "two notifications")
 	want := []sent{
-		{Note{Summary: "2 from Alice", Body: "Lunch (4)", Icon: "si-gmail-symbolic", Ref: "lys-mail:message:3"}, true},
-		{Note{Summary: "2 from bob@example.org", Body: "Build (4)", Icon: "si-gmail-symbolic", Ref: "lys-mail:message:4"}, true},
+		{Note{Summary: "2 from Alice", Body: "Lunch (4)", Icon: symbolic.LogoGmail, Ref: "lys-mail:message:3"}, true},
+		{Note{Summary: "2 from bob@example.org", Body: "Build (4)", Icon: symbolic.LogoGmail, Ref: "lys-mail:message:4"}, true},
 	}
 	if got := notifier.all(); !reflect.DeepEqual(got, want) {
 		t.Errorf("notifications = %+v, want %+v", got, want)
@@ -539,7 +540,7 @@ func TestNotifyIconArgPrefersTheRegistrySVG(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "si-gmail-symbolic.svg"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := notifyIconArg("si-gmail-symbolic"); got != filepath.Join(dir, "si-gmail-symbolic.svg") {
+	if got := notifyIconArg(symbolic.LogoGmail); got != filepath.Join(dir, "si-gmail-symbolic.svg") {
 		t.Errorf("installed icon = %q, want its path", got)
 	}
 	if got := notifyIconArg("mail-unread"); got != "mail-unread" {

@@ -2,15 +2,16 @@ package settings
 
 import (
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
 const windowTitleFormatPath = "modules.window-title.format"
 
 var windowTitleShows = []struct{ format, key, icon string }{
-	{"{{ app }}", "settings-window-title-show-app", "ld-app-window-symbolic"},
-	{"{{ title }}", "settings-window-title-show-title", "ld-type-symbolic"},
-	{"{{ app }}: {{ title }}", "settings-window-title-show-both", "ld-layers-symbolic"},
+	{"{{ app }}", "settings-window-title-show-app", symbolic.AppWindow},
+	{"{{ title }}", "settings-window-title-show-title", symbolic.Type},
+	{"{{ app }}: {{ title }}", "settings-window-title-show-both", symbolic.Layers},
 }
 
 var windowTitleShow = func(r *rowSpec) {

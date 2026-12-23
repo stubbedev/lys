@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -35,7 +36,7 @@ type deviceKind struct {
 
 var pointerDevices = deviceKind{
 	key:    "wm-input-devices",
-	icon:   "ld-mouse-symbolic",
+	icon:   symbolic.Mouse,
 	lists:  func(d wmipc.Device) bool { return d.Class != wmipc.ClassNone },
 	absent: wmipc.ClassPointer,
 	rows: func(class wmipc.DeviceClass) (string, []string, []rowSpec) {
@@ -46,7 +47,7 @@ var pointerDevices = deviceKind{
 
 var keyboardDevices = deviceKind{
 	key:    "wm-input-devices-keyboard",
-	icon:   "ld-keyboard-symbolic",
+	icon:   symbolic.Keyboard,
 	lists:  func(d wmipc.Device) bool { return slices.Contains(d.Capabilities, wmipc.CapKeyboard) },
 	absent: wmipc.ClassNone,
 	rows: func(wmipc.DeviceClass) (string, []string, []rowSpec) {

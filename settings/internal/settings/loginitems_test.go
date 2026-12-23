@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/dbustest"
@@ -571,7 +572,7 @@ func TestANixUnitShowsALockAndTheCommandsFoldAwayAfterTheApps(t *testing.T) {
 	managed := locale.T().Get("settings-login-services-nix")
 	var locks []*widget.Icon
 	for _, ic := range treetest.All[*widget.Icon](page) {
-		if ic.Name() == "ld-lock-symbolic" {
+		if ic.Name() == symbolic.Lock {
 			locks = append(locks, ic)
 		}
 	}

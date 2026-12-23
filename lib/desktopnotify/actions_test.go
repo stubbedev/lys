@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/fdnotify/fdnotifytest"
+	"github.com/stubbedev/lys/lib/icons/stock"
 )
 
 var yesNoActions = []Action{{Key: "deny", Label: "Deny"}, {Key: "allow", Label: "Allow"}}
@@ -32,7 +33,7 @@ func TestAskReportsThePressedButton(t *testing.T) {
 		fdnotifytest.Emit("ActionInvoked", fdnotifytest.DaemonID, "allow"),
 	)
 	q := yesNoQuestion
-	q.Icon = "ld-bluetooth-symbolic"
+	q.Icon = stock.HelpAbout
 	got, err := NewSender(bus.Conn(t)).Ask(context.Background(), q)
 	if want := (Answer{ID: fdnotifytest.DaemonID, Pressed: true, Key: "allow"}); err != nil || got != want {
 		t.Fatalf("Ask = %+v %v, want %+v", got, err, want)
@@ -41,7 +42,7 @@ func TestAskReportsThePressedButton(t *testing.T) {
 	if !slices.Equal(posted.Actions, []string{"deny", "Deny", "allow", "Allow"}) {
 		t.Errorf("actions on the wire = %v", posted.Actions)
 	}
-	if posted.Hints[fdnotify.ImagePathHint].Value() != "ld-bluetooth-symbolic" {
+	if posted.Hints[fdnotify.ImagePathHint].Value() != stock.HelpAbout {
 		t.Errorf("hints = %v, want the icon as %s", posted.Hints, fdnotify.ImagePathHint)
 	}
 	if posted.Timeout != 60000 {

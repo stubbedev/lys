@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -178,7 +179,7 @@ func (s *pausing) show(l pauseListing) {
 	s.rows.Append(s.state)
 	s.addRow.SetVisible(l.err == nil)
 	if l.err != nil {
-		s.state.Unavailable("ld-battery-full-symbolic", t.Get("settings-power-pause-unavailable"), l.err)
+		s.state.Unavailable(symbolic.BatteryFull, t.Get("settings-power-pause-unavailable"), l.err)
 		return
 	}
 	st := l.state.VisibleTo(s.uid)
@@ -188,7 +189,7 @@ func (s *pausing) show(l pauseListing) {
 	}
 	units = pause.Sorted(units)
 	if len(units) == 0 {
-		s.state.Empty("ld-battery-full-symbolic", t.Get("settings-power-pause-none"))
+		s.state.Empty(symbolic.BatteryFull, t.Get("settings-power-pause-none"))
 		return
 	}
 	s.state.Clear()

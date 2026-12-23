@@ -1,5 +1,7 @@
 package config
 
+import "github.com/stubbedev/lys/desktop/resources/symbolic"
+
 // MicrophoneConfig is the microphone module.
 //
 // The microphone's volume and mute, and a capture indicator.
@@ -77,8 +79,8 @@ func DefaultsMicrophone() MicrophoneConfig {
 		IconLive:          MicAnimatedIcon,
 		IconMuted:         MicAnimatedIcon,
 		HideWhenIdle:      false,
-		CaptureCameraIcon: "ld-webcam-symbolic",
-		CaptureScreenIcon: "ld-monitor-symbolic",
+		CaptureCameraIcon: symbolic.Webcam,
+		CaptureScreenIcon: symbolic.Monitor,
 		CaptureColor:      mustColor("status-warning"),
 		BorderShow:        false,
 		BorderColor:       mustColor("red"),

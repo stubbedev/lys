@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/shell/service/sni"
@@ -20,7 +21,6 @@ const (
 	trayBlacklistPath = "modules.systray.blacklist"
 	trayOverridesPath = "modules.systray.overrides"
 	trayQueryTimeout  = 5 * time.Second
-	trayFallbackIcon  = "ld-app-window-symbolic"
 )
 
 type trayItem struct{ id, title, icon string }
@@ -90,9 +90,9 @@ func (c *trayItemsList) refresh() {
 	}
 	switch {
 	case c.listing.err != nil:
-		c.state.Unavailable("ld-panel-top-symbolic", t.Get("settings-tray-items-unreadable"), c.listing.err)
+		c.state.Unavailable(symbolic.PanelTop, t.Get("settings-tray-items-unreadable"), c.listing.err)
 	case len(c.listing.items) == 0:
-		c.state.Empty("ld-panel-top-symbolic", t.Get("settings-tray-items-none"))
+		c.state.Empty(symbolic.PanelTop, t.Get("settings-tray-items-none"))
 	default:
 		c.state.Clear()
 	}
@@ -129,7 +129,7 @@ func (c *trayItemsList) itemRow(it trayItem) *settingRow {
 	}
 	row := c.k.row(it.name(), detail)
 	row.AddClass("tray-item")
-	row.SetMedia(c.k.icon(cmp.Or(it.icon, trayFallbackIcon)), widget.MediaTile)
+	row.SetMedia(c.k.icon(cmp.Or(it.icon, symbolic.NoApp)), widget.MediaTile)
 	row.AddAction(newIconEditor(c.k, c.overrideIcon(it.id)))
 	sw := widget.NewSwitch(!hidden)
 	sw.SetAccessibleName(it.name())

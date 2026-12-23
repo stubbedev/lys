@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 )
 
@@ -85,30 +86,30 @@ func (s *Shortcuts) actions(id rowid.ID, title string) []Action {
 
 // favouriteActions are the alias's and favourites' actions of id.
 func (s *Shortcuts) favouriteActions(id rowid.ID, title string) []Action {
-	out := []Action{{Title: i18n.T("launcher-action-set-alias"), Icon: "ld-hash-symbolic", Run: func(context.Context) Outcome {
+	out := []Action{{Title: i18n.T("launcher-action-set-alias"), Icon: symbolic.Hash, Run: func(context.Context) Outcome {
 		return Push{Level: s.aliasLevel(id, title)}
 	}}}
 	if alias := s.aliasOf(id); alias != "" {
-		out = append(out, Action{Title: i18n.T("launcher-action-remove-alias", i18n.Str("alias", alias)), Icon: "ld-x-symbolic", Run: func(ctx context.Context) Outcome {
+		out = append(out, Action{Title: i18n.T("launcher-action-remove-alias", i18n.Str("alias", alias)), Icon: symbolic.Close, Run: func(ctx context.Context) Outcome {
 			return s.keepAliases(ctx, "", func(now []config.LauncherAlias) []config.LauncherAlias { return withoutAlias(now, id, "") })
 		}})
 	}
 	at := slices.Index(s.favourites, id)
 	if at < 0 {
-		return append(out, Action{Title: i18n.T("launcher-action-add-favourite"), Icon: "ld-bookmark-symbolic", Run: func(ctx context.Context) Outcome {
+		return append(out, Action{Title: i18n.T("launcher-action-add-favourite"), Icon: symbolic.Bookmark, Run: func(ctx context.Context) Outcome {
 			return s.keepFavourites(ctx, func(now []string) []string { return with(now, id) })
 		}})
 	}
-	out = append(out, Action{Title: i18n.T("launcher-action-remove-favourite"), Icon: "ld-x-symbolic", Run: func(ctx context.Context) Outcome {
+	out = append(out, Action{Title: i18n.T("launcher-action-remove-favourite"), Icon: symbolic.Close, Run: func(ctx context.Context) Outcome {
 		return s.keepFavourites(ctx, func(now []string) []string { return without(now, id) })
 	}})
 	if at > 0 {
-		out = append(out, Action{Title: i18n.T("launcher-action-favourite-up"), Icon: "ld-arrow-up-symbolic", Run: func(ctx context.Context) Outcome {
+		out = append(out, Action{Title: i18n.T("launcher-action-favourite-up"), Icon: symbolic.ArrowUp, Run: func(ctx context.Context) Outcome {
 			return s.keepFavourites(ctx, func(now []string) []string { return moved(now, id, -1) })
 		}})
 	}
 	if at < len(s.favourites)-1 {
-		out = append(out, Action{Title: i18n.T("launcher-action-favourite-down"), Icon: "ld-arrow-down-symbolic", Run: func(ctx context.Context) Outcome {
+		out = append(out, Action{Title: i18n.T("launcher-action-favourite-down"), Icon: symbolic.ArrowDown, Run: func(ctx context.Context) Outcome {
 			return s.keepFavourites(ctx, func(now []string) []string { return moved(now, id, 1) })
 		}})
 	}
@@ -219,7 +220,7 @@ func (s *Shortcuts) hotkeyActions(id rowid.ID, title string) []Action {
 	if s.hasHotkey(id) {
 		key = "launcher-action-change-hotkey"
 	}
-	return []Action{{Title: i18n.T(key), Icon: "ld-keyboard-symbolic", Run: func(ctx context.Context) Outcome {
+	return []Action{{Title: i18n.T(key), Icon: symbolic.Keyboard, Run: func(ctx context.Context) Outcome {
 		return s.keepHotkey(ctx, id, title)
 	}}}
 }

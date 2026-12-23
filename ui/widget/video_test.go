@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/icons/stock"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/anim"
@@ -156,11 +157,11 @@ func TestMediaControlsDriveTheStream(t *testing.T) {
 		t.Errorf("clock %q", got)
 	}
 	m.play.OnClick()
-	if !s.Playing() || m.playIcon.Name() != "media-playback-pause-symbolic" {
+	if !s.Playing() || m.playIcon.Name() != stock.MediaPlaybackPause {
 		t.Errorf("play: playing %v icon %q", s.Playing(), m.playIcon.Name())
 	}
 	m.play.OnClick()
-	if s.Playing() || m.playIcon.Name() != "media-playback-start-symbolic" {
+	if s.Playing() || m.playIcon.Name() != stock.MediaPlaybackStart {
 		t.Error("pause did not pause")
 	}
 	m.seek.SetValue(1.5)

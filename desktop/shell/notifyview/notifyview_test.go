@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/fdnotify"
@@ -104,7 +105,7 @@ func TestBodyMarkup(t *testing.T) {
 
 func TestNewIcon(t *testing.T) {
 	icons := widgets.NewFileIcons(func(fn func()) { fn() })
-	if w := NewIcon(Icon{Name: "ld-bell-symbolic"}, 16, icons, nil); w.Name() != "ld-bell-symbolic" || w.Tint() != 0 {
+	if w := NewIcon(Icon{Name: symbolic.Bell}, 16, icons, nil); w.Name() != symbolic.Bell || w.Tint() != 0 {
 		t.Errorf("symbolic: name %q tint %v", w.Name(), w.Tint())
 	}
 	if w := NewIcon(Icon{File: "/no/such.png"}, 16, icons, nil); w.Name() != FallbackIcon {

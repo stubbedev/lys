@@ -6,6 +6,7 @@ import (
 	"log"
 	"slices"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -118,9 +119,9 @@ func (o *WindowPick) show(ch chan windowResult, windows []sharepickeripc.Window,
 		a := &windowArea{o: o, mon: MonitorOf(out)}
 		a.AddClass("region-overlay-area")
 		if o.font != nil {
-			items := []legendItem{{[]keyCap{{icon: "ld-mouse-symbolic"}}, "window-pick-click"}}
+			items := []legendItem{{[]keyCap{{icon: symbolic.Mouse}}, "window-pick-click"}}
 			if screen != "" {
-				items = append(items, legendItem{[]keyCap{{icon: "ld-corner-down-left-symbolic"}}, "window-pick-screen"})
+				items = append(items, legendItem{[]keyCap{{icon: symbolic.CornerDownLeft}}, "window-pick-screen"})
 			}
 			a.legend = legend(o.font, append(items, legendItem{[]keyCap{{text: "Esc"}}, "window-pick-picker"})...)
 		}

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/mediatype"
 )
 
@@ -179,33 +180,33 @@ func (db *Database) globTypes(name string) []string {
 // fileGlyphs maps the freedesktop generic icons shared-mime-info names
 // onto lys-shell's Lucide file glyphs.
 var fileGlyphs = map[string]string{
-	"application-x-addon":      "ld-file-box-symbolic",
-	"application-x-executable": "ld-file-terminal-symbolic",
-	"audio-x-generic":          "ld-file-music-symbolic",
-	"emblem-mail":              "ld-mail-symbolic",
-	"emblem-symbolic-link":     "ld-file-symlink-symbolic",
-	"folder":                   "ld-folder-symbolic",
-	"font-x-generic":           "ld-file-type-symbolic",
-	"image-x-generic":          "ld-file-image-symbolic",
-	"media-floppy":             "ld-save-symbolic",
-	"media-optical":            "ld-disc-3-symbolic",
-	"package-x-generic":        "ld-file-archive-symbolic",
-	"security-high":            "ld-file-key-symbolic",
-	"text-html":                "ld-file-code-symbolic",
-	"text-x-generic":           "ld-file-text-symbolic",
-	"text-x-generic-template":  "ld-file-text-symbolic",
-	"text-x-script":            "ld-file-code-symbolic",
-	"user-home":                "ld-house-symbolic",
-	"video-x-generic":          "ld-file-play-symbolic",
-	"x-office-address-book":    "ld-file-user-symbolic",
-	"x-office-calendar":        "ld-calendar-symbolic",
-	"x-office-document":        "ld-file-text-symbolic",
-	"x-office-presentation":    "ld-presentation-symbolic",
-	"x-office-spreadsheet":     "ld-file-spreadsheet-symbolic",
+	"application-x-addon":      symbolic.FileBox,
+	"application-x-executable": symbolic.FileTerminal,
+	"audio-x-generic":          symbolic.FileMusic,
+	"emblem-mail":              symbolic.Mail,
+	"emblem-symbolic-link":     symbolic.FileSymlink,
+	"folder":                   symbolic.Folder,
+	"font-x-generic":           symbolic.FileType,
+	"image-x-generic":          symbolic.FileImage,
+	"media-floppy":             symbolic.Save,
+	"media-optical":            symbolic.Disc3,
+	"package-x-generic":        symbolic.FileArchive,
+	"security-high":            symbolic.FileKey,
+	"text-html":                symbolic.FileCode,
+	"text-x-generic":           symbolic.FileText,
+	"text-x-generic-template":  symbolic.FileText,
+	"text-x-script":            symbolic.FileCode,
+	"user-home":                symbolic.House,
+	"video-x-generic":          symbolic.FilePlay,
+	"x-office-address-book":    symbolic.FileUser,
+	"x-office-calendar":        symbolic.Calendar,
+	"x-office-document":        symbolic.FileText,
+	"x-office-presentation":    symbolic.Presentation,
+	"x-office-spreadsheet":     symbolic.FileSpreadsheet,
 }
 
 // plainFileGlyph is the file glyph for a generic icon fileGlyphs lacks.
-const plainFileGlyph = "ld-file-symbolic"
+const plainFileGlyph = symbolic.File
 
 // FileIcon names the Lucide glyph for a file of mimeType: the glyph of
 // its generic icon, the plain file for a generic icon without one.

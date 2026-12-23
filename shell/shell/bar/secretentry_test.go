@@ -3,6 +3,7 @@ package bar
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -18,12 +19,12 @@ func TestSecretEntryPeekKeepsItsSize(t *testing.T) {
 		t.Fatalf("peek icon %v, want 14px", want)
 	}
 	s.toggle()
-	if got := s.entry.TrailingIcon(); got.Name() != iconEye || size() != want {
+	if got := s.entry.TrailingIcon(); got.Name() != symbolic.Reveal || size() != want {
 		t.Errorf("revealed: icon %q at %v", got.Name(), size())
 	}
 	s.entry.SetText("hunter2")
 	s.reset()
-	if got := s.entry.TrailingIcon(); got.Name() != iconEyeOff || size() != want || s.eye || s.entry.Text() != "" {
+	if got := s.entry.TrailingIcon(); got.Name() != symbolic.Conceal || size() != want || s.eye || s.entry.Text() != "" {
 		t.Errorf("reset: icon %q at %v, revealed %v, text %q", got.Name(), size(), s.eye, s.entry.Text())
 	}
 }

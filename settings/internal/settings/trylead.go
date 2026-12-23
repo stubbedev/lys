@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/login/program"
@@ -30,7 +31,7 @@ func runCommand(ctx context.Context, program string, args ...string) error {
 	return nil
 }
 
-const testNotificationIcon = "ld-bell-symbolic"
+const testNotificationIcon = symbolic.Bell
 
 func sendNotification(summary, body string) error {
 	conn, err := dbus.ConnectSessionBus()
@@ -65,7 +66,7 @@ func newTryButton(k *kit, labelKey string, try func() error) *tryButton {
 	run := func() {
 		async(k, try, func(err error) { b.outcome.Result(t.Get("settings-try-failed"), err) })
 	}
-	b.button, _ = k.contentButton(roleSecondary, "ld-play-symbolic", t.Get(labelKey), run)
+	b.button, _ = k.contentButton(roleSecondary, symbolic.Play, t.Get(labelKey), run)
 	b.AppendAligned(b.button, false, widget.AlignCenter)
 	b.Append(b.outcome, true)
 	return b

@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/imagedecode/helped"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/pam"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -49,7 +50,7 @@ var stockAvatars embed.FS
 
 func usersPage(*config.Config) pageSpec {
 	return pageSpec{
-		id: usersID, navKey: "settings-nav-users", icon: "ld-user-symbolic",
+		id: usersID, navKey: "settings-nav-users", icon: symbolic.User,
 		header: "settings-page-users",
 		footer: usersFooter,
 		panel: []panelSetting{
@@ -323,7 +324,7 @@ func (p *usersPanel) load() {
 		p.conn = o.conn
 		if o.err != nil {
 			log.Printf("settings: users: %v", o.err)
-			p.accounts.Unavailable("ld-user-symbolic", locale.T().Get("settings-users-unavailable"), o.err)
+			p.accounts.Unavailable(symbolic.User, locale.T().Get("settings-users-unavailable"), o.err)
 			if o.userErr != nil {
 				p.noFingerprint(o.userErr)
 				return
@@ -451,7 +452,7 @@ func (p *usersPanel) showAvatarDialog(stock stockAvatarSet) {
 		b.SetAccessibleName(t.Get("settings-users-avatar-stock", i18n.Str("name", a.name())))
 		grid.Append(b)
 	}
-	choose, _ := p.k.contentButton(roleSecondary, "ld-image-symbolic", t.Get("settings-users-avatar-file"), func() {
+	choose, _ := p.k.contentButton(roleSecondary, symbolic.Image, t.Get("settings-users-avatar-file"), func() {
 		closeDialog()
 		p.k.pickers.openFile(p.cropFile)
 	})
@@ -662,12 +663,12 @@ func strengthWord(pw string) string {
 func (k *kit) revealButton(entries ...*widget.Entry) *widget.Button {
 	var b *widget.Button
 	shown := false
-	icon := k.icon("ld-eye-symbolic")
+	icon := k.icon(symbolic.Reveal)
 	b = k.roleButton(roleIcon, icon, func() {
 		shown = !shown
-		echo, name, tip := widget.EchoPassword, "ld-eye-symbolic", "settings-users-password-show"
+		echo, name, tip := widget.EchoPassword, symbolic.Reveal, "settings-users-password-show"
 		if shown {
-			echo, name, tip = widget.EchoNormal, "ld-eye-off-symbolic", "settings-users-password-hide"
+			echo, name, tip = widget.EchoNormal, symbolic.Conceal, "settings-users-password-hide"
 		}
 		for _, e := range entries {
 			e.SetEcho(echo)

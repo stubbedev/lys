@@ -1,5 +1,7 @@
 package config
 
+import "github.com/stubbedev/lys/desktop/resources/symbolic"
+
 // NetworkConfig configures the network module.
 //
 // Network connection status with a dropdown for switching connections.
@@ -92,8 +94,8 @@ func DefaultsNetwork() NetworkConfig {
 		WiredConnectedIcon:    WiredAnimatedIcon,
 		WiredAcquiringIcon:    WiredAnimatedIcon,
 		WiredDisconnectedIcon: WiredAnimatedIcon,
-		NoInternetIcon:        "ld-cloud-off-symbolic",
-		SignInIcon:            "ld-globe-symbolic",
+		NoInternetIcon:        symbolic.CloudOff,
+		SignInIcon:            symbolic.Globe,
 		BorderShow:            false,
 		BorderColor:           mustColor("accent"),
 		IconShow:              true,

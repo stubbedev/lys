@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -31,9 +32,9 @@ var appearanceModes = []struct {
 	title string
 	icon  string
 }{
-	{config.AppearanceLight, "launcher-appearance-light", "ld-sun-symbolic"},
-	{config.AppearanceDark, "launcher-appearance-dark", "ld-moon-symbolic"},
-	{config.AppearanceAuto, "launcher-appearance-auto", "ld-sun-moon-symbolic"},
+	{config.AppearanceLight, "launcher-appearance-light", symbolic.Sun},
+	{config.AppearanceDark, "launcher-appearance-dark", symbolic.Moon},
+	{config.AppearanceAuto, "launcher-appearance-auto", symbolic.SunMoon},
 }
 
 // accentKeys are the palette colors offered as the accent, each a
@@ -88,7 +89,7 @@ func (a *Appearance) Load(_ context.Context, publish func([]Entry)) {
 	for _, th := range a.settings.Themes() {
 		key := "theme:" + th.Name
 		entries = append(entries, marked(Entry{
-			ID: key, Learn: key, Title: i18n.T("launcher-theme", i18n.Str("theme", config.ThemeTitle(th.Name))), Icon: launcher.IconName("ld-palette-symbolic"),
+			ID: key, Learn: key, Title: i18n.T("launcher-theme", i18n.Str("theme", config.ThemeTitle(th.Name))), Icon: launcher.IconName(symbolic.Palette),
 			Keywords: "theme palette colors preset", Data: appearanceTheme{name: th.Name},
 		}, st.PaletteBaseTheme == th.Name))
 	}
@@ -99,7 +100,7 @@ func (a *Appearance) Load(_ context.Context, publish func([]Entry)) {
 		key := "accent:" + k
 		entries = append(entries, marked(Entry{
 			ID: key, Learn: key, Title: i18n.T("launcher-accent", i18n.Str("color", i18n.T("launcher-accent-"+k))), Subtitle: hex,
-			Icon: launcher.IconName("ld-palette-symbolic"), Keywords: "accent color highlight primary", Data: appearanceAccent{key: k, hex: hex},
+			Icon: launcher.IconName(symbolic.Palette), Keywords: "accent color highlight primary", Data: appearanceAccent{key: k, hex: hex},
 		}, strings.EqualFold(primary, hex)))
 	}
 	publish(entries)
@@ -141,7 +142,7 @@ func (a *Appearance) Actions(e Entry) []Action {
 	default:
 		return nil
 	}
-	return []Action{{Title: i18n.T("launcher-action-apply"), Icon: "ld-palette-symbolic", Run: func(ctx context.Context) Outcome {
+	return []Action{{Title: i18n.T("launcher-action-apply"), Icon: symbolic.Palette, Run: func(ctx context.Context) Outcome {
 		w, refused := writes()
 		if refused != nil {
 			return refused

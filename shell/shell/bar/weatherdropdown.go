@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/geo"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/strftime"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -180,8 +181,8 @@ func (v *weatherView) label(text string, role styling.TextRole, class string) *w
 // which the forecast's context menu offers too. It is the one header
 // that leaves the template's icon hidden.
 func (v *weatherView) header() (widget.Widget, *widget.Button) {
-	refresh := iconButton(v.icon("ld-refresh-cw-symbolic", 1), i18n.T("dropdown-weather-refresh"), v.svc.Refresh, css.Ghost, css.Icon)
-	row, glyph := dropdownHeaderIcon(v.font, "ld-sun-symbolic", i18n.T("dropdown-weather-title"), refresh)
+	refresh := iconButton(v.icon(symbolic.RefreshCw, 1), i18n.T("dropdown-weather-refresh"), v.svc.Refresh, css.Ghost, css.Icon)
+	row, glyph := dropdownHeaderIcon(v.font, symbolic.Sun, i18n.T("dropdown-weather-title"), refresh)
 	glyph.SetVisible(false)
 	return row, refresh
 }
@@ -200,7 +201,7 @@ func vcentered(col *widget.Box, kids ...widget.Widget) *widget.Box {
 
 // loadingPage is the status page the fetch shows.
 func (v *weatherView) loadingPage() widget.Widget {
-	page := widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, "ld-sun-symbolic", i18n.T("dropdown-weather-loading"), "")
+	page := widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.Sun, i18n.T("dropdown-weather-loading"), "")
 	page.AddClass("loading-weather")
 	return vcentered(widget.NewBox(widget.Column, 0, 0), page)
 }
@@ -208,7 +209,7 @@ func (v *weatherView) loadingPage() widget.Widget {
 // errorPage is the failure's status page: its reason and a retry as
 // the page's child.
 func (v *weatherView) errorPage() widget.Widget {
-	page := widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, "ld-info-symbolic", i18n.T("dropdown-weather-error-title"), "")
+	page := widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.Info, i18n.T("dropdown-weather-error-title"), "")
 	page.AddClass("error-weather")
 	v.errorText = v.label("", styling.Body, "error-text")
 	v.errorText.AddClass(css.DimLabel)
@@ -256,7 +257,7 @@ func (v *weatherView) refresh() {
 
 func (v *weatherView) staleAlert(st weather.Status) *widget.Alert {
 	a := widget.NewAlert(v.font, i18n.T("dropdown-weather-stale-title"), weatherErrorText(st))
-	a.SetIcon(widget.NewThemeIcon("ld-info-symbolic", itemIconPx))
+	a.SetIcon(widget.NewThemeIcon(symbolic.Info, itemIconPx))
 	a.AddClass("weather-stale-alert")
 	return a
 }
@@ -344,10 +345,10 @@ func (v *weatherView) statsGrid(w *weather.Weather, units weatherUnits) widget.W
 	stats := []struct {
 		icon, value, label, class string
 	}{
-		{"ld-droplets-symbolic", strconv.Itoa(int(w.Current.Humidity)) + "%", "dropdown-weather-humidity", "humidity"},
-		{"ld-wind-symbolic", units.windSpeed(w.Current.WindSpeed), "dropdown-weather-wind", "wind"},
-		{"ld-sun-symbolic", strconv.Itoa(int(w.Current.UVIndex)), "dropdown-weather-uv", "uv"},
-		{"ld-cloud-rain-symbolic", rain, "dropdown-weather-rain", "rain"},
+		{symbolic.Droplets, strconv.Itoa(int(w.Current.Humidity)) + "%", "dropdown-weather-humidity", "humidity"},
+		{symbolic.Wind, units.windSpeed(w.Current.WindSpeed), "dropdown-weather-wind", "wind"},
+		{symbolic.Sun, strconv.Itoa(int(w.Current.UVIndex)), "dropdown-weather-uv", "uv"},
+		{symbolic.CloudRain, rain, "dropdown-weather-rain", "rain"},
 	}
 	cells := make([]widget.Widget, 0, len(stats))
 	for _, s := range stats {
@@ -434,8 +435,8 @@ func (v *weatherView) sunTimes(w *weather.Weather, clock clockTimes) widget.Widg
 		icon, label, class string
 		at                 weather.TimeOfDay
 	}{
-		{"ld-sunrise-symbolic", "dropdown-weather-sunrise", "sunrise", w.Astronomy.Sunrise},
-		{"ld-sunset-symbolic", "dropdown-weather-sunset", "sunset", w.Astronomy.Sunset},
+		{symbolic.Sunrise, "dropdown-weather-sunrise", "sunrise", w.Astronomy.Sunrise},
+		{symbolic.Sunset, "dropdown-weather-sunset", "sunset", w.Astronomy.Sunset},
 	} {
 		at := v.label(weatherSunTime(s.at, clock, shellClockNames()), styling.Body, "sun-value")
 		at.AddClass(css.Heading)

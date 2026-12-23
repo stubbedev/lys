@@ -3,6 +3,7 @@ package settings
 import (
 	"cmp"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -81,15 +82,15 @@ var buttonRoles = [...]buttonLook{
 	rolePicker:      {classes: []string{css.Outline}},
 	roleTile:        {classes: []string{css.Card}},
 	rolePlain:       {},
-	roleAdd:         {classes: []string{css.Outline, css.Icon}, icon: "ld-plus-symbolic"},
+	roleAdd:         {classes: []string{css.Outline, css.Icon}, icon: symbolic.Plus},
 	roleListAdd:     {classes: []string{css.Secondary, "list-add"}},
-	roleRemove:      {classes: []string{css.Ghost, css.DestructiveAction, css.Icon}, icon: "ld-trash-2-symbolic"},
-	roleReset:       {classes: []string{css.Ghost, css.Icon}, icon: "ld-rotate-ccw-symbolic"},
-	roleClear:       {classes: []string{css.Ghost, css.Icon}, icon: "ld-x-circle-symbolic"},
-	roleReload:      {classes: []string{css.Outline, css.Icon}, icon: "ld-refresh-cw-symbolic"},
+	roleRemove:      {classes: []string{css.Ghost, css.DestructiveAction, css.Icon}, icon: symbolic.Delete},
+	roleReset:       {classes: []string{css.Ghost, css.Icon}, icon: symbolic.RotateCcw},
+	roleClear:       {classes: []string{css.Ghost, css.Icon}, icon: symbolic.XCircle},
+	roleReload:      {classes: []string{css.Outline, css.Icon}, icon: symbolic.RefreshCw},
 	roleIcon:        {classes: []string{css.Ghost, css.Icon}},
 	rolePickerIcon:  {classes: []string{css.Outline, css.Icon}},
-	roleCopy:        {classes: []string{css.Outline, css.Icon}, icon: "ld-copy-symbolic"},
+	roleCopy:        {classes: []string{css.Outline, css.Icon}, icon: symbolic.Copy},
 	roleHeader:      {classes: []string{css.Flat}},
 }
 
@@ -231,8 +232,8 @@ func (k *kit) reloadButton(tooltipKey string, onClick func()) *widget.Button {
 
 // moveButtons move an item one place up and one place down its list.
 func (k *kit) moveButtons(move func(by int)) (up, down *widget.Button) {
-	return k.iconButton("ld-chevron-up-symbolic", "settings-list-move-up", func() { move(-1) }),
-		k.iconButton("ld-chevron-down-symbolic", "settings-list-move-down", func() { move(1) })
+	return k.iconButton(symbolic.ChevronUp, "settings-list-move-up", func() { move(-1) }),
+		k.iconButton(symbolic.ChevronDown, "settings-list-move-down", func() { move(1) })
 }
 
 // hiddenPriority puts a hidden reset button's opacity above every
@@ -274,7 +275,7 @@ func (k *kit) folderButton(pick func(path string)) *widget.Button {
 }
 
 func (k *kit) chooserButton(tooltipKey string, open func(pickers)) *widget.Button {
-	return k.pickerIconButton("ld-folder-open-symbolic", tooltipKey, func() {
+	return k.pickerIconButton(symbolic.FolderOpen, tooltipKey, func() {
 		if k.pickers != nil {
 			open(k.pickers)
 		}

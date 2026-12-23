@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -14,7 +15,7 @@ import (
 )
 
 func pointerTestPage() pageSpec {
-	return wmPage("wm-test", "ld-mouse-symbolic",
+	return wmPage("wm-test", symbolic.Mouse,
 		sectionSpec{title: "wm-section-pointer", hardware: wmipc.ClassPointer, rows: []rowSpec{wmField("input.pointer.accel_profile")}},
 		sectionSpec{title: "wm-section-touchpad", hardware: wmipc.ClassTouchpad, rows: []rowSpec{wmField("input.touchpad.tap")}},
 		sectionSpec{title: "wm-section-gaps", rows: []rowSpec{wmField("gaps.inner")}},

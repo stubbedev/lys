@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/geo"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/weather"
 )
@@ -66,7 +67,7 @@ func TestTheConfiguredPlacesWeatherIsTheModulesWhenItHasIt(t *testing.T) {
 		t.Fatalf("forecast %+v, %v, asked %q", f, err, src.asked)
 	}
 	want := i18n.T("launcher-weather-summary", i18n.Str("temp", "12°C"), i18n.Str("condition", i18n.T("weather-rain")))
-	if f.Summary != want || f.Icon != "ld-cloud-rain-symbolic" {
+	if f.Summary != want || f.Icon != symbolic.CloudRain {
 		t.Errorf("summary %q icon %q, want %q", f.Summary, f.Icon, want)
 	}
 	if len(f.Facts) != 6 || f.Facts[4].Label != i18n.T("dropdown-weather-today") || f.Facts[5].Label != i18n.Shell().Weekday(time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)) {

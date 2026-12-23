@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/sni"
@@ -98,7 +99,7 @@ func (f *FocusedApp) Load(ctx context.Context, publish func([]Entry)) {
 	app := focusedApp{id: win.Class, name: win.Class, icon: launcher.IconName(strings.ToLower(win.Class))}
 	if entry, ok := f.d.Find(win.Class); ok {
 		app.entry, app.found = entry, true
-		app.name, app.icon = entry.DisplayName(), appIcon(entry.Icon(), appFallbackIcon)
+		app.name, app.icon = entry.DisplayName(), appIcon(entry.Icon(), symbolic.NoApp)
 	}
 	var entries []Entry
 	entries = f.desktopRows(entries, app)
@@ -121,7 +122,7 @@ func (f *FocusedApp) desktopRows(out []Entry, app focusedApp) []Entry {
 	entry := app.entry
 	for _, action := range entry.Actions() {
 		name := entry.ActionName(action)
-		run := Action{Title: name, Icon: "ld-play-symbolic", Run: func(context.Context) Outcome {
+		run := Action{Title: name, Icon: symbolic.Play, Run: func(context.Context) Outcome {
 			if err := entry.LaunchAction(action, launcher.AppContext(f.d.Env.Spawner, f.d.Env.Terminal, "")); err != nil {
 				return failed(name, err)
 			}

@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/region"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/desktop/service/outputs"
 	"github.com/stubbedev/lys/desktop/service/pulse"
@@ -1145,7 +1146,7 @@ func TestIconEditorPicks(t *testing.T) {
 	k := testKit(t, "")
 	f := &fakePickers{}
 	k.pickers = f
-	k.iconNames = func() []string { return []string{"ld-battery-symbolic", "ld-bell-symbolic", "tb-cpu-symbolic"} }
+	k.iconNames = func() []string { return []string{symbolic.Battery, symbolic.Bell, "tb-cpu-symbolic"} }
 	path := "modules.clock.icon-name"
 	c := newIconEditor(k, pathSlot(k.store, path))
 	if cur, _ := k.store.value(path).(string); c.btn.TooltipText() != cur || c.icon.Name() != cur {
@@ -1160,8 +1161,8 @@ func TestIconEditorPicks(t *testing.T) {
 	if len(p.shown) != 2 {
 		t.Errorf("filter kept %v, want the two ld-b icons", p.shown)
 	}
-	clickIcon(t, p, "ld-bell-symbolic")
-	if v := k.store.value(path); v != "ld-bell-symbolic" || f.closed != 1 {
+	clickIcon(t, p, symbolic.Bell)
+	if v := k.store.value(path); v != symbolic.Bell || f.closed != 1 {
 		t.Errorf("pick wrote %v (closed %d)", v, f.closed)
 	}
 	// Enter picks the typed name; the clear button picks none.
@@ -1173,7 +1174,7 @@ func TestIconEditorPicks(t *testing.T) {
 	}
 	p.pick("")
 	c.refresh()
-	if c.btn.TooltipText() != locale.T().Get("settings-icon-none") || c.icon.Name() != "ld-image-symbolic" {
+	if c.btn.TooltipText() != locale.T().Get("settings-icon-none") || c.icon.Name() != symbolic.Image {
 		t.Errorf("cleared trigger shows %q/%q", c.btn.TooltipText(), c.icon.Name())
 	}
 }
@@ -1229,7 +1230,7 @@ func TestActionEditor(t *testing.T) {
 func TestStringListEditor(t *testing.T) {
 	k := testKit(t, "")
 	path := "modules.battery.level-icons"
-	if err := k.store.set(path, []any{"ld-battery-low-symbolic", "ld-battery-medium-symbolic", "ld-battery-full-symbolic"}); err != nil {
+	if err := k.store.set(path, []any{symbolic.BatteryLow, symbolic.BatteryMedium, symbolic.BatteryFull}); err != nil {
 		t.Fatal(err)
 	}
 	c := fieldControl(k, k.store, field(path, stringList)).(*listEditor)
@@ -1631,7 +1632,7 @@ func TestWorkspaceStyleMapNumericKeys(t *testing.T) {
 	path := "modules.workspaces.workspace-map"
 	_ = k.store.set(path, map[string]any{
 		"10": map[string]any{"label": "ten"},
-		"2":  map[string]any{"icon": "ld-globe-symbolic", "color": "#4a90d9"},
+		"2":  map[string]any{"icon": symbolic.Globe, "color": "#4a90d9"},
 		"-1": map[string]any{},
 	})
 	c := fieldControl(k, k.store, field(path, workspaceStyleMap)).(*listEditor)
@@ -1643,7 +1644,7 @@ func TestWorkspaceStyleMapNumericKeys(t *testing.T) {
 		t.Fatalf("rows %v, want numeric order", keys)
 	}
 	two := c.items[1].(workspaceStyleItem)
-	if two.icon.btn.TooltipText() != "ld-globe-symbolic" || two.label.Text() != "" {
+	if two.icon.btn.TooltipText() != symbolic.Globe || two.label.Text() != "" {
 		t.Errorf("row 2 shows icon %q label %q", two.icon.btn.TooltipText(), two.label.Text())
 	}
 	// Retyping a key trims it.
@@ -1653,7 +1654,7 @@ func TestWorkspaceStyleMapNumericKeys(t *testing.T) {
 	if _, ok := got["3"]; !ok || len(got) != 3 {
 		t.Fatalf("retyped key stored %v", got)
 	}
-	if s := got["3"].(map[string]any); s["icon"] != "ld-globe-symbolic" || s["color"] != "#4a90d9" {
+	if s := got["3"].(map[string]any); s["icon"] != symbolic.Globe || s["color"] != "#4a90d9" {
 		t.Errorf("the style moved with its key: %v", s)
 	}
 	c.items[0].(workspaceStyleItem).key.Insert("x")

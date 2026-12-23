@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/mail"
 	"github.com/stubbedev/lys/shell/service/translate"
@@ -113,13 +114,13 @@ func (s *Selection) textRows(text string) []Entry {
 	var rows []Entry
 	if !strings.ContainsAny(text, "\n\r") {
 		if link, ok := matchLink(nil, text); ok {
-			rows = append(rows, Entry{ID: "selection-link", Title: i18n.T("launcher-clip-open-link"), Subtitle: link, Icon: launcher.IconName("ld-external-link-symbolic"), Data: selLink{link: link}})
+			rows = append(rows, Entry{ID: "selection-link", Title: i18n.T("launcher-clip-open-link"), Subtitle: link, Icon: launcher.IconName(symbolic.Open), Data: selLink{link: link}})
 		}
 		if addr, ok := matchAddress(nil, text); ok {
-			rows = append(rows, Entry{ID: "selection-address", Title: i18n.T("launcher-clip-write-to", i18n.Str("address", addr)), Icon: launcher.IconName("ld-send-symbolic"), Data: selAddress{addr: addr}})
+			rows = append(rows, Entry{ID: "selection-address", Title: i18n.T("launcher-clip-write-to", i18n.Str("address", addr)), Icon: launcher.IconName(symbolic.Send), Data: selAddress{addr: addr}})
 		}
 		if path, ok := matchPath(s.d.Home, text); ok {
-			rows = append(rows, Entry{ID: "selection-path", Title: i18n.T("launcher-clip-open-path", i18n.Str("name", filepath.Base(path))), Subtitle: path, Icon: launcher.IconName("ld-folder-open-symbolic"), Preview: launcher.Preview{Path: path}, Data: selPath{path: path}})
+			rows = append(rows, Entry{ID: "selection-path", Title: i18n.T("launcher-clip-open-path", i18n.Str("name", filepath.Base(path))), Subtitle: path, Icon: launcher.IconName(symbolic.FolderOpen), Preview: launcher.Preview{Path: path}, Data: selPath{path: path}})
 		}
 	}
 	first, _, _ := strings.Cut(text, "\n")
@@ -178,24 +179,24 @@ func (s *Selection) textActions(d selText) []Action {
 	var out []Action
 	if s.d.Web != nil {
 		if title, target, ok := s.d.Web.search(d.text); ok {
-			out = append(out, Action{Title: title, Icon: "ld-globe-symbolic", Run: func(context.Context) Outcome {
+			out = append(out, Action{Title: title, Icon: symbolic.Globe, Run: func(context.Context) Outcome {
 				return s.d.Env.open(title, target)
 			}})
 		}
 	}
-	out = append(out, Action{Title: i18n.T("launcher-selection-transform"), Icon: "ld-type-symbolic", Run: func(context.Context) Outcome {
+	out = append(out, Action{Title: i18n.T("launcher-selection-transform"), Icon: symbolic.Type, Run: func(context.Context) Outcome {
 		return Push{Level: textLevel(i18n.T("launcher-selection-transform"), transformRows(d.text))}
 	}})
 	if target, ok := translate.ParseLanguage(SessionLanguage()); ok && s.d.Translator != nil {
 		out = append(out, translateAction(s.d.Translator, d.text, target))
 	}
 	if word := d.text; s.d.Definitions != nil && !strings.ContainsAny(word, " \t\n") {
-		out = append(out, Action{Title: i18n.T("launcher-selection-define"), Icon: "ld-scan-text-symbolic", Run: func(ctx context.Context) Outcome {
+		out = append(out, Action{Title: i18n.T("launcher-selection-define"), Icon: symbolic.ScanText, Run: func(ctx context.Context) Outcome {
 			return Push{Level: definitionsLevel(s.d.Definitions(ctx), word)}
 		}})
 	}
 	if s.d.Notes != nil {
-		out = append(out, Action{Title: i18n.T("launcher-note-save"), Icon: "ld-file-text-symbolic", Run: func(context.Context) Outcome {
+		out = append(out, Action{Title: i18n.T("launcher-note-save"), Icon: symbolic.FileText, Run: func(context.Context) Outcome {
 			return saveNote(s.d.Notes, d.text)
 		}})
 	}
@@ -203,7 +204,7 @@ func (s *Selection) textActions(d selText) []Action {
 		out = append(out, composeAction(*s.d.Mail, i18n.T("launcher-action-send-by-mail"), mail.NewMessage{Body: d.text}))
 	}
 	for _, sc := range d.scripts {
-		out = append(out, Action{Title: sc.Title, Icon: "ld-terminal-symbolic", Run: func(ctx context.Context) Outcome {
+		out = append(out, Action{Title: sc.Title, Icon: symbolic.Terminal, Run: func(ctx context.Context) Outcome {
 			return s.d.Scripts.withValues(ctx, sc, []string{d.text})
 		}})
 	}
@@ -224,12 +225,12 @@ func transformRows(text string) []Entry {
 }
 
 func (s *Selection) linkActions(link string) []Action {
-	out := []Action{{Title: i18n.T("launcher-clip-open-link"), Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome {
+	out := []Action{{Title: i18n.T("launcher-clip-open-link"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
 		return s.d.Env.open(i18n.T("launcher-clip-open-link"), link)
 	}}}
 	if apps := s.d.Env.URLAppsBesides; apps != nil {
 		title := i18n.T("launcher-action-open-with")
-		out = append(out, Action{Title: title, Icon: "ld-app-window-symbolic", Run: func(context.Context) Outcome {
+		out = append(out, Action{Title: title, Icon: symbolic.AppWindow, Run: func(context.Context) Outcome {
 			list, err := apps(link, "")
 			if err != nil {
 				return failed(title, err)

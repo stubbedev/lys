@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -43,7 +44,7 @@ var tileStatuses = map[string]tileStatus{
 
 func overviewPage() pageSpec {
 	return pageSpec{
-		id: overviewID, navKey: "settings-nav-overview", icon: "ld-layout-grid-symbolic",
+		id: overviewID, navKey: "settings-nav-overview", icon: symbolic.LayoutGrid,
 		header: "settings-page-overview", lead: overviewTiles,
 	}
 }

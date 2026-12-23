@@ -20,6 +20,7 @@ func TestLinksOnlyItsClients(t *testing.T) {
 		"desktop/mtp/usb",
 		"desktop/opener",
 		"desktop/portal/permissions",
+		"desktop/resources/symbolic",
 		"desktop/shlex",
 		"desktop/spawn",
 		"desktop/terminal",

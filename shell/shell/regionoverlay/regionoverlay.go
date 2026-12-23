@@ -21,6 +21,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -193,12 +194,12 @@ func New(d Deps, windows func() []image.Rectangle) *Overlay {
 func (o *Overlay) surfaceRoot(a *area) widget.Widget {
 	a.AddClass("region-overlay-area")
 	if o.font != nil {
-		a.selecting = legend(o.font, legendItem{[]keyCap{{icon: "ld-mouse-symbolic"}}, "region-overlay-drag-select"},
-			legendItem{[]keyCap{{icon: "ld-mouse-symbolic"}}, "region-overlay-click-pick"},
+		a.selecting = legend(o.font, legendItem{[]keyCap{{icon: symbolic.Mouse}}, "region-overlay-drag-select"},
+			legendItem{[]keyCap{{icon: symbolic.Mouse}}, "region-overlay-click-pick"},
 			legendItem{[]keyCap{{text: "Esc"}}, "region-overlay-cancel"})
-		a.adjust = legend(o.font, legendItem{[]keyCap{{icon: "ld-mouse-symbolic"}}, "region-overlay-drag-adjust"},
-			legendItem{[]keyCap{{icon: "ld-corner-down-left-symbolic"}}, "region-overlay-confirm"},
-			legendItem{[]keyCap{{icon: "ld-arrow-left-right-symbolic"}, {icon: "ld-arrow-up-down-symbolic"}}, "region-overlay-nudge"},
+		a.adjust = legend(o.font, legendItem{[]keyCap{{icon: symbolic.Mouse}}, "region-overlay-drag-adjust"},
+			legendItem{[]keyCap{{icon: symbolic.CornerDownLeft}}, "region-overlay-confirm"},
+			legendItem{[]keyCap{{icon: symbolic.ArrowLeftRight}, {icon: symbolic.ArrowUpDown}}, "region-overlay-nudge"},
 			legendItem{[]keyCap{{text: "Esc"}}, "region-overlay-cancel"})
 		a.legends = []widget.Widget{a.selecting, a.adjust}
 		a.placed = make([]placement, len(a.legends))

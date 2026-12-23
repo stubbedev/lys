@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/pango"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -121,16 +122,16 @@ func (w *Wifi) Actions(e Entry) []Action {
 	}
 	var out []Action
 	if n.Connected {
-		out = append(out, Action{Title: i18n.T("launcher-action-disconnect"), Icon: "ld-wifi-off-symbolic", Run: func(ctx context.Context) Outcome {
+		out = append(out, Action{Title: i18n.T("launcher-action-disconnect"), Icon: symbolic.WifiOff, Run: func(ctx context.Context) Outcome {
 			return w.done(n, "launcher-wifi-not-connected", w.wifi.Disconnect(ctx, n.SSID), Close{})
 		}})
 	} else {
-		out = append(out, Action{Title: i18n.T("launcher-action-connect"), Icon: "ld-wifi-symbolic", Run: func(ctx context.Context) Outcome {
+		out = append(out, Action{Title: i18n.T("launcher-action-connect"), Icon: symbolic.Wifi, Run: func(ctx context.Context) Outcome {
 			return w.join(ctx, n)
 		}})
 	}
 	if n.Saved {
-		out = append(out, confirmed(Action{Title: i18n.T("launcher-action-forget"), Icon: "ld-trash-2-symbolic", Run: func(ctx context.Context) Outcome {
+		out = append(out, confirmed(Action{Title: i18n.T("launcher-action-forget"), Icon: symbolic.Delete, Run: func(ctx context.Context) Outcome {
 			return w.done(n, "launcher-wifi-not-saved", w.wifi.Forget(ctx, n.SSID), Close{})
 		}}))
 	}
@@ -242,9 +243,9 @@ func (v *VPN) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	title, icon, do := i18n.T("launcher-action-connect"), "ld-lock-symbolic", v.vpns.Connect
+	title, icon, do := i18n.T("launcher-action-connect"), symbolic.Lock, v.vpns.Connect
 	if p.Up {
-		title, icon, do = i18n.T("launcher-action-disconnect"), "ld-unplug-symbolic", v.vpns.Disconnect
+		title, icon, do = i18n.T("launcher-action-disconnect"), symbolic.Unplug, v.vpns.Disconnect
 	}
 	return []Action{{Title: title, Icon: icon, Run: func(ctx context.Context) Outcome {
 		err := do(ctx, p.UUID)
@@ -305,7 +306,7 @@ func (a *IPAddress) Load(ctx context.Context, publish func([]Entry)) {
 	}
 	publish([]Entry{{
 		ID: "ip-address", Learn: "ip-address", Title: i18n.T("launcher-ip-address"), Subtitle: strings.Join(addrs, ", "),
-		Keywords: "ip address ipv4 local public network lan wan", Icon: launcher.IconName("ld-ethernet-port-symbolic"), Data: ipAddressRow{},
+		Keywords: "ip address ipv4 local public network lan wan", Icon: launcher.IconName(symbolic.EthernetPort), Data: ipAddressRow{},
 	}})
 }
 
@@ -315,7 +316,7 @@ func (a *IPAddress) Actions(e Entry) []Action {
 	if _, ok := e.Data.(ipAddressRow); !ok {
 		return nil
 	}
-	out := []Action{{Title: i18n.T("launcher-action-copy-local-address"), Icon: "ld-copy-symbolic", Run: func(ctx context.Context) Outcome {
+	out := []Action{{Title: i18n.T("launcher-action-copy-local-address"), Icon: symbolic.Copy, Run: func(ctx context.Context) Outcome {
 		addrs, err := a.local.Local(ctx)
 		switch {
 		case err != nil:
@@ -326,7 +327,7 @@ func (a *IPAddress) Actions(e Entry) []Action {
 		return Copy{Text: addrs[0]}
 	}}}
 	if a.public != nil {
-		out = append(out, Action{Title: i18n.T("launcher-action-copy-public-address"), Icon: "ld-globe-symbolic", Run: func(ctx context.Context) Outcome {
+		out = append(out, Action{Title: i18n.T("launcher-action-copy-public-address"), Icon: symbolic.Globe, Run: func(ctx context.Context) Outcome {
 			addr, err := a.public.Public(ctx)
 			if err != nil {
 				return Failed{Summary: i18n.T("launcher-ip-address-public-failed"), Err: err}

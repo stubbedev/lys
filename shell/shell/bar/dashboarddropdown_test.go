@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/desktop/service/mpris"
@@ -34,12 +35,12 @@ func TestDashboardBatteryHelpers(t *testing.T) {
 		charging bool
 		want     string
 	}{
-		{90, false, "ld-battery-full-symbolic"},
-		{75, false, "ld-battery-medium-symbolic"},
-		{51, false, "ld-battery-medium-symbolic"},
-		{50, false, "ld-battery-low-symbolic"},
-		{25, false, "ld-battery-warning-symbolic"},
-		{10, true, "ld-battery-charging-symbolic"},
+		{90, false, symbolic.BatteryFull},
+		{75, false, symbolic.BatteryMedium},
+		{51, false, symbolic.BatteryMedium},
+		{50, false, symbolic.BatteryLow},
+		{25, false, symbolic.BatteryWarning},
+		{10, true, symbolic.BatteryCharging},
 	} {
 		if got := dashboardBatteryIcon(tc.pct, tc.charging); got != tc.want {
 			t.Errorf("%v%% charging=%v = %q, want %q", tc.pct, tc.charging, got, tc.want)
@@ -546,7 +547,7 @@ func TestDashboardQuickActionTiles(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
 	v := openView(t, ctx, noRadiosDashboard).(*dashboardView)
-	tile := quickActionTile(widget.NewThemeIcon("ld-wifi-symbolic", 16), widget.NewLabel(widget.TextFace{Font: ctx.Font, Px: 12}, "Wifi", 0))
+	tile := quickActionTile(widget.NewThemeIcon(symbolic.Wifi, 16), widget.NewLabel(widget.TextFace{Font: ctx.Font, Px: 12}, "Wifi", 0))
 	if got := len(tile.Children()); got != 2 {
 		t.Fatalf("the tile children = %d, want the icon tile over the label", got)
 	}
@@ -591,7 +592,7 @@ func TestDashboardBatteryCardFollowsPresence(t *testing.T) {
 // size: the colored icon tile stays a square, it never stretches.
 func TestDashboardQuickActionTileCenters(t *testing.T) {
 	ctx := styledContext(t, config.Defaults())
-	icon := widget.NewThemeIcon("ld-wifi-symbolic", 16)
+	icon := widget.NewThemeIcon(symbolic.Wifi, 16)
 	label := widget.NewLabel(widget.TextFace{Font: ctx.Font, Px: 12}, "WiFi", 0)
 	col := quickActionTile(icon, label)
 	b := dropdownButton(col, func() {}, "quick-action")

@@ -3,6 +3,7 @@ package config
 import (
 	"path/filepath"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -97,7 +98,7 @@ func ScreenshotDirectory(configured string, env xdg.Env) string {
 // DefaultsScreenshot returns the schema defaults.
 func DefaultsScreenshot() ScreenshotConfig {
 	return ScreenshotConfig{
-		Icon:              "ld-camera-symbolic",
+		Icon:              symbolic.Camera,
 		OutputDirectory:   "",
 		FilenameFormat:    mustScreenshotFilename("Screenshot_%Y-%m-%d_%H-%M-%S.png"),
 		CopyToClipboard:   true,

@@ -11,12 +11,14 @@ import (
 
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/resources"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/gpa"
+	"github.com/stubbedev/lys/lib/icons/iconconst"
 )
 
 // brandIcons are the bundled logos Simple Icons lacks, which lys draws
 // itself.
-var brandIcons = []string{"lys-fastmail-symbolic"}
+var brandIcons = []string{symbolic.LysFastmail}
 
 // catalog is the slug list of one release of a source, pinned in
 // testdata: the release on its first line, a slug per line after.
@@ -64,6 +66,15 @@ func bundledNames(t *testing.T) []string {
 		names[i] = strings.TrimSuffix(e.Name(), path.Ext(e.Name()))
 	}
 	return names
+}
+
+func TestSymbolicNamesTheBundledIcons(t *testing.T) {
+	iconconst.Require(t, "symbolic/symbolic_gen.go", iconconst.Set{
+		Package:  "symbolic",
+		Icons:    bundledNames(t),
+		Suffix:   "-symbolic",
+		Prefixes: []iconconst.Prefix{{Icon: icons.Lucide.Prefix + "-"}, {Icon: icons.SimpleIcons.Prefix + "-", Go: "Logo"}},
+	})
 }
 
 func sourceSlug(source icons.Source, name string) (string, bool) {
@@ -121,7 +132,7 @@ func TestBundledBrandsResolveAtSimpleIcons(t *testing.T) {
 
 func TestADroppedBrandMustBePinnedAndAPublishedOneMustNot(t *testing.T) {
 	cat := catalog{release: "simple-icons 0.0.0", slugs: map[string]bool{"gmail": true, "slack": true}}
-	names := []string{"si-gmail-symbolic", "si-slack-symbolic", "si-yahoo-symbolic", "si-dropped-symbolic", "ld-mail-symbolic"}
+	names := []string{symbolic.LogoGmail, symbolic.LogoSlack, symbolic.LogoYahoo, "si-dropped-symbolic", symbolic.Mail}
 	got := unservedBrands(names, cat)
 	if len(got) != 2 || !strings.HasPrefix(got[0], "si-slack-symbolic is pinned") || !strings.HasPrefix(got[1], "si-dropped-symbolic is no icon") {
 		t.Errorf("problems = %q, want the needless pin of slack and the unpinned dropped brand", got)

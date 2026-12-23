@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -115,9 +116,9 @@ func (c *monitorChoice) refresh() {
 	case following && len(c.tiles) > 0:
 		c.note.Clear()
 	case len(c.tiles) == 0:
-		c.note.Empty("ld-monitor-symbolic", t.Get("settings-monitors-none"))
+		c.note.Empty(symbolic.Monitor, t.Get("settings-monitors-none"))
 	case !c.connected(current):
-		c.note.Unavailable("ld-monitor-symbolic", t.Get("settings-monitor-away", i18n.Str("name", current)), nil)
+		c.note.Unavailable(symbolic.Monitor, t.Get("settings-monitor-away", i18n.Str("name", current)), nil)
 	default:
 		c.note.Clear()
 	}

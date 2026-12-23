@@ -19,6 +19,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 )
@@ -69,7 +70,7 @@ func (h *Host) readText(c portaldialogs.Caller, img *image.RGBA) (string, error)
 		return "", fmt.Errorf("cannot copy the text: %w", err)
 	}
 	first, _, _ := strings.Cut(text, "\n")
-	h.Toast(first, "ld-scan-text-symbolic")
+	h.Toast(first, symbolic.ScanText)
 	return text, nil
 }
 
@@ -106,13 +107,13 @@ func (h *Host) readCode(img *image.RGBA) (string, error) {
 	h.announce(Notice{
 		Summary: i18n.T("screenshot-qr-code"),
 		Body:    payload,
-		Icon:    "ld-scan-qr-code-symbolic",
+		Icon:    symbolic.ScanQRCode,
 		Actions: actions,
 		Do: map[Action]func(){
 			ActionCopy: func() {
 				if err := h.CopyText(payload); err != nil {
 					log.Printf("screenshot: copy the QR code: %v", err)
-					h.Toast(i18n.T("screenshot-qr-copy-failed"), "ld-scan-qr-code-symbolic")
+					h.Toast(i18n.T("screenshot-qr-copy-failed"), symbolic.ScanQRCode)
 				}
 			},
 			ActionOpen: func() { h.OpenURL(payload) },

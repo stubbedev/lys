@@ -1,6 +1,10 @@
 package config
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
+)
 
 // IconState names one state of a module's icon: the state a stateful
 // icon (a GTK symbolic icon with states) is moved to, so a change
@@ -19,21 +23,21 @@ type IconChoice struct {
 // The animated icons lys bundles, one per module, each declaring that
 // module's states.
 const (
-	WifiAnimatedIcon         = "ld-wifi-animated-symbolic"
-	WiredAnimatedIcon        = "ld-ethernet-animated-symbolic"
-	BatteryAnimatedIcon      = "ld-battery-animated-symbolic"
-	BrightnessAnimatedIcon   = "ld-brightness-animated-symbolic"
-	SpeakerAnimatedIcon      = "ld-volume-animated-symbolic"
-	MicAnimatedIcon          = "ld-mic-animated-symbolic"
-	BluetoothAnimatedIcon    = "ld-bluetooth-animated-symbolic"
-	NotificationAnimatedIcon = "ld-bell-animated-symbolic"
+	WifiAnimatedIcon         = symbolic.WifiAnimated
+	WiredAnimatedIcon        = symbolic.EthernetAnimated
+	BatteryAnimatedIcon      = symbolic.BatteryAnimated
+	BrightnessAnimatedIcon   = symbolic.BrightnessAnimated
+	SpeakerAnimatedIcon      = symbolic.VolumeAnimated
+	MicAnimatedIcon          = symbolic.MicAnimated
+	BluetoothAnimatedIcon    = symbolic.BluetoothAnimated
+	NotificationAnimatedIcon = symbolic.BellAnimated
 )
 
 // The animated icons lys draws from its own art, one per module.
 const (
-	IdleInhibitAnimatedIcon   = "lys-idle-inhibit-animated-symbolic"
-	ControlCenterAnimatedIcon = "lys-control-center-animated-symbolic"
-	TreemanAnimatedIcon       = "lys-treeman-animated-symbolic"
+	IdleInhibitAnimatedIcon   = symbolic.LysIdleInhibitAnimated
+	ControlCenterAnimatedIcon = symbolic.LysControlCenterAnimated
+	TreemanAnimatedIcon       = symbolic.LysTreemanAnimated
 )
 
 // The wifi icon's states.

@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/icons"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -168,7 +169,7 @@ func TestAMissingConfigIconIsReported(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Battery.ChargingIcon = "md-battery_android_frame_bolt-symbolic"
 	cfg.Network.WiredConnectedIcon = "cm-wired-symbolic"
-	cfg.Clock.IconName = "ld-clock-symbolic"
+	cfg.Clock.IconName = symbolic.Clock
 	got := reportedIcons(cfg)
 	want := []struct{ icon, source, hint string }{
 		{"cm-wired-symbolic", "user-imported", "lysctl icon import <file.svg> wired"},

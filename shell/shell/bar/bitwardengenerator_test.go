@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bitwarden/generator"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -198,7 +199,7 @@ func TestBitwardenPresetRows(t *testing.T) {
 }
 
 func TestBitwardenGeneratorIconsAreBundled(t *testing.T) {
-	names := []string{"ld-shuffle-symbolic", "ld-copy-symbolic"}
+	names := []string{symbolic.Shuffle, symbolic.Copy}
 	for _, p := range bwPresets(config.DefaultsBitwarden()) {
 		names = append(names, p.icon)
 	}

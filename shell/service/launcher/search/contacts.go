@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
 	"github.com/stubbedev/lys/shell/service/contacts"
@@ -234,7 +235,7 @@ var errContactGone = errors.New("the contact is no longer in the address book")
 // mailFrom is Show Mail From…: a level of the messages lys-mail holds
 // from c's addresses, newest first, each with a message's actions.
 func (p *people) mailFrom(c contacts.Contact) Action {
-	return Action{Title: i18n.T("launcher-action-show-mail-from"), Icon: "ld-mail-symbolic", Run: func(context.Context) Outcome {
+	return Action{Title: i18n.T("launcher-action-show-mail-from"), Icon: symbolic.Mail, Run: func(context.Context) Outcome {
 		return Push{Level: &Level{
 			Title: i18n.T("launcher-contact-mail-title", i18n.Str("name", c.Name)), Placeholder: i18n.T("launcher-placeholder-filter"),
 			Providers: []Provider{senderMail{messages: &messages{m: *p.mail, env: p.env}, from: c.Emails}},

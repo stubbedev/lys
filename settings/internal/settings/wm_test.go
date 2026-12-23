@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -944,7 +945,7 @@ func TestEveryPageIDIsUnique(t *testing.T) {
 
 func TestAWMPageBuildsItsRowsAndStatus(t *testing.T) {
 	k, _, _, _ := wmKit(t, "")
-	spec := wmPage("wm-test", "ld-monitor-symbolic", sectionSpec{title: "wm-section-gaps", rows: []rowSpec{wmField("gaps.inner"), outerGaps()}})
+	spec := wmPage("wm-test", symbolic.Monitor, sectionSpec{title: "wm-section-gaps", rows: []rowSpec{wmField("gaps.inner"), outerGaps()}})
 	page := buildPage(k, spec)
 	if len(page.rows) != 2 || page.status == nil {
 		t.Fatalf("%d rows, status %v", len(page.rows), page.status)
@@ -959,7 +960,7 @@ func TestAWMPageWhoseSchemaFailsSaysSoAndStillBuilds(t *testing.T) {
 	k := testKit(t, "")
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	page := buildPage(k, wmPage("wm-test", "ld-monitor-symbolic"))
+	page := buildPage(k, wmPage("wm-test", symbolic.Monitor))
 	if page.Scroll == nil || len(page.rows) != 0 {
 		t.Fatalf("%+v", page)
 	}

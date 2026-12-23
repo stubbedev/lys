@@ -1,5 +1,7 @@
 package config
 
+import "github.com/stubbedev/lys/desktop/resources/symbolic"
+
 // KeybindModeConfig configures the keybind-mode module.
 //
 // Current keybind-mode indicator for modal compositors.
@@ -52,7 +54,7 @@ type KeybindModeConfig struct {
 func DefaultsKeybindMode() KeybindModeConfig {
 	return KeybindModeConfig{
 		Format:         "{{ mode }}",
-		IconName:       "ld-layers-symbolic",
+		IconName:       symbolic.Layers,
 		AutoHide:       false,
 		BorderShow:     false,
 		BorderColor:    mustColor("blue"),

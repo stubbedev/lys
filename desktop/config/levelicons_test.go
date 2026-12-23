@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/resources"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -196,26 +197,26 @@ func TestWifiSignalIconBuckets(t *testing.T) {
 // A config written with lists of plain icons keeps the names it showed
 // before states existed, at every level.
 func TestPlainIconListsKeepTheirNames(t *testing.T) {
-	battery := BatteryConfig{LevelIcons: []string{"ld-battery-symbolic", "ld-battery-low-symbolic", "ld-battery-medium-symbolic", "ld-battery-full-symbolic"}}
-	brightness := BrightnessConfig{LevelIcons: []string{"ld-sun-dim-symbolic", "ld-sun-medium-symbolic", "ld-sun-symbolic"}}
-	audio := AudioConfig{SpeakerIcons: []string{"ld-volume-symbolic", "ld-volume-1-symbolic", "ld-volume-2-symbolic"}, SpeakerIconMuted: "ld-volume-x-symbolic"}
-	network := NetworkConfig{WifiSignalIcons: []string{"ld-wifi-low-symbolic", "ld-wifi-high-symbolic", "ld-wifi-symbolic"}}
-	for percent, want := range map[int]string{0: "ld-battery-symbolic", 24: "ld-battery-symbolic", 25: "ld-battery-low-symbolic", 50: "ld-battery-medium-symbolic", 75: "ld-battery-full-symbolic", 100: "ld-battery-full-symbolic"} {
+	battery := BatteryConfig{LevelIcons: []string{symbolic.Battery, symbolic.BatteryLow, symbolic.BatteryMedium, symbolic.BatteryFull}}
+	brightness := BrightnessConfig{LevelIcons: []string{symbolic.SunDim, symbolic.SunMedium, symbolic.Sun}}
+	audio := AudioConfig{SpeakerIcons: []string{symbolic.Volume, symbolic.Volume1, symbolic.Volume2}, SpeakerIconMuted: symbolic.VolumeX}
+	network := NetworkConfig{WifiSignalIcons: []string{symbolic.WifiLow, symbolic.WifiHigh, symbolic.Wifi}}
+	for percent, want := range map[int]string{0: symbolic.Battery, 24: symbolic.Battery, 25: symbolic.BatteryLow, 50: symbolic.BatteryMedium, 75: symbolic.BatteryFull, 100: symbolic.BatteryFull} {
 		if got := battery.LevelIcon(float64(percent)).Name; got != want {
 			t.Errorf("battery at %d%% = %q, want %q", percent, got, want)
 		}
 	}
-	for percent, want := range map[int]string{0: "ld-sun-dim-symbolic", 33: "ld-sun-dim-symbolic", 34: "ld-sun-medium-symbolic", 67: "ld-sun-symbolic"} {
+	for percent, want := range map[int]string{0: symbolic.SunDim, 33: symbolic.SunDim, 34: symbolic.SunMedium, 67: symbolic.Sun} {
 		if got := brightness.LevelIcon(float64(percent)).Name; got != want {
 			t.Errorf("backlight at %d%% = %q, want %q", percent, got, want)
 		}
 	}
-	for percent, want := range map[int]string{0: "ld-volume-symbolic", 33: "ld-volume-symbolic", 34: "ld-volume-1-symbolic", 66: "ld-volume-1-symbolic", 67: "ld-volume-2-symbolic"} {
+	for percent, want := range map[int]string{0: symbolic.Volume, 33: symbolic.Volume, 34: symbolic.Volume1, 66: symbolic.Volume1, 67: symbolic.Volume2} {
 		if got := audio.SpeakerIcon(percent, false).Name; got != want {
 			t.Errorf("speaker at %d%% = %q, want %q", percent, got, want)
 		}
 	}
-	for strength, want := range map[uint8]string{0: "ld-wifi-low-symbolic", 32: "ld-wifi-low-symbolic", 33: "ld-wifi-high-symbolic", 65: "ld-wifi-high-symbolic", 66: "ld-wifi-symbolic", 255: "ld-wifi-symbolic"} {
+	for strength, want := range map[uint8]string{0: symbolic.WifiLow, 32: symbolic.WifiLow, 33: symbolic.WifiHigh, 65: symbolic.WifiHigh, 66: symbolic.Wifi, 255: symbolic.Wifi} {
 		if got := network.WifiSignalIcon(strength).Name; got != want {
 			t.Errorf("wifi at %d%% = %q, want %q", strength, got, want)
 		}

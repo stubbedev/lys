@@ -7,12 +7,13 @@ import (
 	"strconv"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
 
 // iconKeyboard leads a keyboard layout's row.
-const iconKeyboard = "ld-keyboard-symbolic"
+const iconKeyboard = symbolic.Keyboard
 
 // KeyboardLayouts offers each keyboard layout the compositor is
 // configured with, but the active one, to switch to.

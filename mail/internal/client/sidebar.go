@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/render"
@@ -16,23 +17,23 @@ import (
 )
 
 const (
-	folderIcon  = "ld-folder-symbolic"
-	unifiedIcon = "ld-layers-symbolic"
+	folderIcon  = symbolic.Folder
+	unifiedIcon = symbolic.Layers
 )
 
 const (
-	foldedIcon   = "ld-chevron-right-symbolic"
-	unfoldedIcon = "ld-chevron-down-symbolic"
+	foldedIcon   = symbolic.ChevronRight
+	unfoldedIcon = symbolic.ChevronDown
 	countChars   = 4
 )
 
 type accountState struct{ name, icon string }
 
 var accountStates = map[mailapi.State]accountState{
-	mailapi.StateOffline: {"mail-account-offline", "ld-cloud-off-symbolic"},
-	mailapi.StateSyncing: {"mail-account-syncing", "ld-loader-circle-symbolic"},
-	mailapi.StateFailed:  {"mail-account-failed", "ld-alert-triangle-symbolic"},
-	mailapi.StateSignIn:  {"mail-account-sign-in", "ld-key-round-symbolic"},
+	mailapi.StateOffline: {"mail-account-offline", symbolic.CloudOff},
+	mailapi.StateSyncing: {"mail-account-syncing", symbolic.LoaderCircle},
+	mailapi.StateFailed:  {"mail-account-failed", symbolic.Failed},
+	mailapi.StateSignIn:  {"mail-account-sign-in", symbolic.KeyRound},
 }
 
 func folderName(f mailapi.Folder) string {

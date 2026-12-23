@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/mtp/usb"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/vfs/mtpfs/mtpfstest"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
@@ -211,8 +212,8 @@ func TestTheLauncherDrivesSourceOffersMTPPhones(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(phones) != 2 || phones[0].Key != "mtp:1-3" || phones[0].Icon != "ld-smartphone-symbolic" || phones[0].MountPoint != "" ||
-		phones[1].Key != "mtp:1-2" || phones[1].Icon != "ld-camera-symbolic" || phones[1].MountPoint != "mtp://1-2/" {
+	if len(phones) != 2 || phones[0].Key != "mtp:1-3" || phones[0].Icon != symbolic.Smartphone || phones[0].MountPoint != "" ||
+		phones[1].Key != "mtp:1-2" || phones[1].Icon != symbolic.Camera || phones[1].MountPoint != "mtp://1-2/" {
 		t.Fatalf("phones %+v", phones)
 	}
 	at, err := l.Mount(ctx, "mtp:1-3")

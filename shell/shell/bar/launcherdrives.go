@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
@@ -90,9 +91,9 @@ func (l launcherDrives) Phones(ctx context.Context) ([]search.Drive, error) {
 	}
 	out := make([]search.Drive, 0, len(devs))
 	for _, d := range devs {
-		dr := search.Drive{Key: "mtp:" + d.Name, Label: d.Label, Icon: "ld-smartphone-symbolic"}
+		dr := search.Drive{Key: "mtp:" + d.Name, Label: d.Label, Icon: symbolic.Smartphone}
 		if d.Camera {
-			dr.Icon = "ld-camera-symbolic"
+			dr.Icon = symbolic.Camera
 		}
 		if d.Mounted {
 			dr.MountPoint = urischeme.MTP + d.Name + "/"

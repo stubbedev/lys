@@ -3,6 +3,7 @@ package settings
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -77,7 +78,7 @@ func TestATrailingGlyphButtonEndsOnTheControlEdge(t *testing.T) {
 				edge = n.Bounds().X + n.Bounds().W
 			}
 		}
-		for _, b := range trailing(e, "ld-trash-2-symbolic") {
+		for _, b := range trailing(e, symbolic.Delete) {
 			checked++
 			if got := glyphEnd(b); got != edge {
 				t.Errorf("a threshold's trash glyph ends at %d, its fields at %d", got, edge)

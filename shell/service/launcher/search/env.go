@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -104,7 +105,7 @@ func (env Env) open(what, target string) Outcome {
 // openPathAction opens path with its default app, titled title; a path
 // gone by then says so.
 func (env Env) openPathAction(title, path string) Action {
-	return Action{Title: title, Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome {
+	return Action{Title: title, Icon: symbolic.Open, Run: func(context.Context) Outcome {
 		if gone := pathGone(path); gone != nil {
 			return gone
 		}
@@ -143,7 +144,7 @@ func (env Env) revealAction(path string) []Action {
 	if env.ShowItem == nil {
 		return nil
 	}
-	return []Action{{Title: i18n.T("launcher-action-reveal"), Icon: "ld-folder-open-symbolic", Run: func(ctx context.Context) Outcome {
+	return []Action{{Title: i18n.T("launcher-action-reveal"), Icon: symbolic.FolderOpen, Run: func(ctx context.Context) Outcome {
 		return env.reveal(ctx, path)
 	}}}
 }

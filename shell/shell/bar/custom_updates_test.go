@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/shell/service/widgetipc"
 )
@@ -79,10 +80,10 @@ func TestWidget1TellsWhatTheSettingsHave(t *testing.T) {
 		t.Errorf("the defaults have %+v", got)
 	}
 	cfg.Custom = []config.CustomModuleDefinition{{Id: "gpu"}, {Id: "load"}}
-	cfg.Osd.Presets = []config.ToastPreset{{ID: "saved", Label: new("Saved"), Icon: new("ld-check-symbolic")}, {ID: "bare"}}
+	cfg.Osd.Presets = []config.ToastPreset{{ID: "saved", Label: new("Saved"), Icon: new(symbolic.Check)}, {ID: "bare"}}
 	want := widgetipc.Configured{
 		Widgets: []string{"gpu", "load"},
-		Presets: []widgetipc.Preset{{ID: "saved", Label: "Saved", Icon: "ld-check-symbolic"}, {ID: "bare"}},
+		Presets: []widgetipc.Preset{{ID: "saved", Label: "Saved", Icon: symbolic.Check}, {ID: "bare"}},
 	}
 	if got := widgetsConfigured(cfg); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)

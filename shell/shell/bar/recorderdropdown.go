@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
 	"github.com/stubbedev/lys/desktop/service/recorder/webcamframe"
@@ -250,7 +251,7 @@ func recorderDropdown(ctx ModuleContext) widget.Widget {
 	v.time.AddClass("recorder-status-time", css.Heading, css.Numeric)
 	v.status.AppendAligned(v.statusDot, false, widget.AlignCenter)
 	v.status.AppendAligned(v.time, false, widget.AlignCenter)
-	v.Append(dropdownHeader(font, "ld-video-symbolic", i18n.T("dropdown-recorder-title"), v.status), false)
+	v.Append(dropdownHeader(font, symbolic.Video, i18n.T("dropdown-recorder-title"), v.status), false)
 
 	// The content: everything below the header; its class lets the
 	// stylesheet's `.recorder-dropdown-content` rules reach the rows,
@@ -269,7 +270,7 @@ func recorderDropdown(ctx ModuleContext) widget.Widget {
 	micRow.AddAction(v.mic.slot)
 	audio.Append(micRow)
 	audio.Append(v.switchRow(i18n.T("dropdown-recorder-system-audio"), cfg.SystemAudio, recorderPathSystem, nil))
-	content.Append(dropdownGroup(v.sectionHeader("ld-mic-symbolic", i18n.T("dropdown-recorder-section-audio")), audioCard), false)
+	content.Append(dropdownGroup(v.sectionHeader(symbolic.Mic, i18n.T("dropdown-recorder-section-audio")), audioCard), false)
 
 	v.cams = devicechoice.NoCameras()
 	webcamCard, webcam := itemCard()
@@ -285,7 +286,7 @@ func recorderDropdown(ctx ModuleContext) widget.Widget {
 	v.preview = newWebcamPreview(uint8(cfg.WebcamSize), uint8(cfg.WebcamX), uint8(cfg.WebcamY))
 	v.preview.onMove = v.webcamMoved
 	webcam.Append(v.positionPicker())
-	v.webcam = dropdownGroup(v.sectionHeader("ld-camera-symbolic", i18n.T("dropdown-recorder-section-webcam")), webcamCard)
+	v.webcam = dropdownGroup(v.sectionHeader(symbolic.Camera, i18n.T("dropdown-recorder-section-webcam")), webcamCard)
 	v.webcam.SetVisible(len(v.cams) > 1)
 	content.Append(v.webcam, false)
 
@@ -297,8 +298,8 @@ func recorderDropdown(ctx ModuleContext) widget.Widget {
 	v.replayMemory.AddClass("recorder-replay-memory", css.Numeric)
 	memory.AddAction(v.replayMemory)
 	replay.Append(memory)
-	content.Append(dropdownGroup(v.sectionHeader("ld-history-symbolic", i18n.T("dropdown-recorder-section-replay")), replayCard), false)
-	v.replaySave = dropdownButton(widget.NewButtonContent(widget.TextFace{Font: font, Px: px}, "ld-history-symbolic", i18n.T("dropdown-recorder-replay-save")), v.saveReplay, "recorder-replay-save-button")
+	content.Append(dropdownGroup(v.sectionHeader(symbolic.History, i18n.T("dropdown-recorder-section-replay")), replayCard), false)
+	v.replaySave = dropdownButton(widget.NewButtonContent(widget.TextFace{Font: font, Px: px}, symbolic.History, i18n.T("dropdown-recorder-replay-save")), v.saveReplay, "recorder-replay-save-button")
 	content.Append(v.replaySave, false)
 	v.failure = writeAlert(font, "recorder-error")
 	content.Append(v.failure, false)
@@ -322,14 +323,14 @@ func (v *recorderView) positionPicker() *widget.Box {
 func (v *recorderView) controls() widget.Widget {
 	row := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
 	row.AddClass("recorder-controls")
-	v.recordFace = widget.NewButtonContent(widget.TextFace{Font: v.font, Px: v.px}, "ld-circle-dot-symbolic", "")
+	v.recordFace = widget.NewButtonContent(widget.TextFace{Font: v.font, Px: v.px}, symbolic.CircleDot, "")
 	v.record = dropdownButton(v.recordFace, func() {
 		if v.ctx.Recorder != nil {
 			v.ctx.Recorder.Toggle()
 		}
 	}, "recorder-record-button")
 	row.Append(v.record, true)
-	v.pauseIcon = widget.NewThemeIcon("ld-pause-symbolic", int(v.px))
+	v.pauseIcon = widget.NewThemeIcon(symbolic.Pause, int(v.px))
 	v.pause = iconButton(v.pauseIcon, i18n.T("dropdown-recorder-pause"), func() {
 		if r := v.ctx.Recorder; r != nil {
 			togglePause(r)
@@ -485,11 +486,11 @@ func (v *recorderView) applyState(c recorder.Change) {
 	v.record.RemoveClass(css.DestructiveAction, css.SuggestedAction)
 	if c.Active {
 		v.record.AddClass(css.DestructiveAction)
-		v.recordFace.SetIconName("ld-square-symbolic")
+		v.recordFace.SetIconName(symbolic.Square)
 		v.recordFace.SetLabel(i18n.T("dropdown-recorder-stop"))
 	} else {
 		v.record.AddClass(css.SuggestedAction)
-		v.recordFace.SetIconName("ld-circle-dot-symbolic")
+		v.recordFace.SetIconName(symbolic.CircleDot)
 		v.recordFace.SetLabel(i18n.T("dropdown-recorder-record"))
 	}
 	v.pause.SetEnabled(c.Active)
@@ -501,10 +502,10 @@ func (v *recorderView) applyState(c recorder.Change) {
 	}
 	v.replayMemory.SetText(memory)
 	if c.Paused {
-		v.pauseIcon.SetThemeName("ld-play-symbolic")
+		v.pauseIcon.SetThemeName(symbolic.Play)
 		v.pause.SetTooltip(i18n.T("dropdown-recorder-resume"))
 	} else {
-		v.pauseIcon.SetThemeName("ld-pause-symbolic")
+		v.pauseIcon.SetThemeName(symbolic.Pause)
 		v.pause.SetTooltip(i18n.T("dropdown-recorder-pause"))
 	}
 }

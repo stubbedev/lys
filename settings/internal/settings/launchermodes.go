@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -255,7 +256,7 @@ func (c *launcherModeList) refresh() {
 	if shown {
 		c.state.Clear()
 	} else {
-		c.state.Empty("ld-settings-symbolic", locale.T().Get("settings-launcher-mode-no-options"))
+		c.state.Empty(symbolic.Settings, locale.T().Get("settings-launcher-mode-no-options"))
 	}
 }
 

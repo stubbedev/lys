@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/eaptext"
 	"github.com/stubbedev/lys/desktop/shell/barview"
@@ -168,7 +169,7 @@ func (f *netEnterpriseForm) pathField(label, class string) (*widget.Entry, *widg
 	}
 	row := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
 	row.Append(e, true)
-	row.Append(ghostIconButton(widget.NewThemeIcon("ld-folder-open-symbolic", int(f.v.px)), i18n.T("dropdown-network-enterprise-browse"), func() { f.browse(e, label) }, class+"-browse"), false)
+	row.Append(ghostIconButton(widget.NewThemeIcon(symbolic.FolderOpen, int(f.v.px)), i18n.T("dropdown-network-enterprise-browse"), func() { f.browse(e, label) }, class+"-browse"), false)
 	return e, widget.NewField(f.v.font, label, row)
 }
 

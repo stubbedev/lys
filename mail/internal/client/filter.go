@@ -4,6 +4,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
@@ -14,11 +15,10 @@ import (
 
 const (
 	unreadIcon     = readIcon
-	seenIcon       = "ld-mail-open-symbolic"
-	todayIcon      = "ld-clock-symbolic"
-	weekIcon       = "ld-calendar-symbolic"
-	olderIcon      = "ld-history-symbolic"
-	clearIcon      = "ld-x-symbolic"
+	seenIcon       = symbolic.MailOpen
+	todayIcon      = symbolic.Clock
+	weekIcon       = symbolic.Calendar
+	olderIcon      = symbolic.History
 	filteringClass = "filtering"
 )
 

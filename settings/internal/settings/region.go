@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/glibclocale"
 	"github.com/stubbedev/lys/lib/locale1"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -32,7 +33,7 @@ var userFormats = []string{"LC_TIME", "LC_NUMERIC", "LC_MONETARY", "LC_MEASUREME
 
 func regionPage(*config.Config) pageSpec {
 	return pageSpec{
-		id: regionID, navKey: "settings-nav-region", icon: "ld-globe-symbolic",
+		id: regionID, navKey: "settings-nav-region", icon: symbolic.Globe,
 		header:  "settings-page-region",
 		footer:  regionFooter,
 		related: linksTo(regionLinks...),
@@ -140,7 +141,7 @@ func regionFormats(k *kit, lang func() string) (widget.Widget, func()) {
 	state := k.cardState()
 	conf, err := k.host.localeConf()
 	if err != nil {
-		state.Unavailable("ld-globe-symbolic", t.Get("settings-region-formats-unreadable"), err)
+		state.Unavailable(symbolic.Globe, t.Get("settings-region-formats-unreadable"), err)
 		return state.lone(), func() {}
 	}
 	preview := k.note("")
@@ -156,7 +157,7 @@ func regionFormats(k *kit, lang func() string) (widget.Widget, func()) {
 		values, _, err := conf.read()
 		if err != nil {
 			head.SetVisible(false)
-			state.Unavailable("ld-globe-symbolic", t.Get("settings-region-formats-unreadable"), err)
+			state.Unavailable(symbolic.Globe, t.Get("settings-region-formats-unreadable"), err)
 			return
 		}
 		pick := func(key string) string { return cmp.Or(values[key], lang(), "C") }
@@ -175,12 +176,12 @@ func regionFormats(k *kit, lang func() string) (widget.Widget, func()) {
 		return localesListing{locales, err}
 	}, func(l localesListing) {
 		if l.err != nil {
-			state.Unavailable("ld-globe-symbolic", t.Get("settings-region-locales-unreadable"), l.err)
+			state.Unavailable(symbolic.Globe, t.Get("settings-region-locales-unreadable"), l.err)
 			return
 		}
 		values, _, err := conf.read()
 		if err != nil {
-			state.Unavailable("ld-globe-symbolic", t.Get("settings-region-formats-unreadable"), err)
+			state.Unavailable(symbolic.Globe, t.Get("settings-region-formats-unreadable"), err)
 		}
 		labels := append([]string{t.Get("settings-region-same")}, l.locales.labels...)
 		for _, key := range userFormats {
@@ -205,7 +206,7 @@ func regionFormats(k *kit, lang func() string) (widget.Widget, func()) {
 
 func regionFooter(k *kit) widget.Widget {
 	t := locale.T()
-	p := newSysPanel(k, localeName, localePath, "ld-globe-symbolic")
+	p := newSysPanel(k, localeName, localePath, symbolic.Globe)
 	lang := func() string {
 		for _, kv := range p.props.strs("Locale") {
 			if v, ok := strings.CutPrefix(kv, "LANG="); ok {

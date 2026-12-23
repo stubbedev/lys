@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/thumbnail"
@@ -25,8 +26,8 @@ const (
 )
 
 const (
-	sheetIcon    = "ld-layout-grid-symbolic"
-	oneItemIcon  = "ld-square-symbolic"
+	sheetIcon    = symbolic.LayoutGrid
+	oneItemIcon  = symbolic.Square
 	toggleIconPx = 16
 )
 

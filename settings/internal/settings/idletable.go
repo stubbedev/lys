@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
 	"github.com/stubbedev/lys/lib/wallclock"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -39,9 +40,9 @@ var idleSources = []idleSource{idleOnAC, idleOnBattery}
 
 func (s idleSource) icon() string {
 	if s == idleOnBattery {
-		return "ld-battery-symbolic"
+		return symbolic.Battery
 	}
-	return "ld-plug-zap-symbolic"
+	return symbolic.PlugZap
 }
 
 func (s idleSource) name() string { return locale.T().Get("settings-idle-on-" + string(s)) }

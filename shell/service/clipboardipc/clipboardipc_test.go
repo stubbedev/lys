@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/feed"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -123,7 +124,7 @@ func TestCopyReachesTheShellsClipboard(t *testing.T) {
 		}
 		return nil
 	}})
-	if err := client.Copy(t.Context(), "ld-folder-symbolic"); err != nil {
+	if err := client.Copy(t.Context(), symbolic.Folder); err != nil {
 		t.Fatal(err)
 	}
 	if err := client.Copy(t.Context(), ""); !errors.Is(err, dbusx.ErrInvalidArgs) {
@@ -132,7 +133,7 @@ func TestCopyReachesTheShellsClipboard(t *testing.T) {
 	if err := client.Copy(t.Context(), "x"); err == nil || !strings.Contains(err.Error(), "no data-control") {
 		t.Errorf("a failed copy = %v, want the clipboard's error", err)
 	}
-	if first, second := <-copied, <-copied; first != "ld-folder-symbolic" || second != "x" || len(copied) != 0 {
+	if first, second := <-copied, <-copied; first != symbolic.Folder || second != "x" || len(copied) != 0 {
 		t.Errorf("copied %q, %q and %d more", first, second, len(copied))
 	}
 }

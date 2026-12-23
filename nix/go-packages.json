@@ -1986,6 +1986,9 @@
       "path/filepath",
       "strings"
     ],
+    "testImports": [
+      "desktop/resources/symbolic"
+    ],
     "testExternal": [
       "testing"
     ]
@@ -2091,6 +2094,7 @@
       "desktop/geo",
       "desktop/glob",
       "desktop/identity",
+      "desktop/resources/symbolic",
       "desktop/service/bitwarden/generator",
       "desktop/service/clipboard/historybudget",
       "desktop/service/idle/idlepolicy",
@@ -2774,6 +2778,7 @@
     ],
     "testImports": [
       "desktop/icons/icontest",
+      "desktop/resources/symbolic",
       "lib/render",
       "lib/waittest"
     ],
@@ -2834,6 +2839,9 @@
   "desktop/icons/iconsearch": {
     "imports": [
       "desktop/launchermatch"
+    ],
+    "testImports": [
+      "desktop/resources/symbolic"
     ],
     "testExternal": [
       "slices",
@@ -3163,6 +3171,7 @@
   },
   "desktop/mime": {
     "imports": [
+      "desktop/resources/symbolic",
       "lib/mediatype"
     ],
     "external": [
@@ -3610,7 +3619,9 @@
     ],
     "testImports": [
       "desktop/icons",
-      "lib/gpa"
+      "desktop/resources/symbolic",
+      "lib/gpa",
+      "lib/icons/iconconst"
     ],
     "testExternal": [
       "fmt",
@@ -3620,6 +3631,35 @@
       "slices",
       "strings",
       "testing"
+    ]
+  },
+  "desktop/resources/symbolic": {},
+  "desktop/resources/symbolic/symbolictest": {
+    "imports": [
+      "desktop/resources",
+      "lib/srcroot"
+    ],
+    "external": [
+      "go/ast",
+      "go/parser",
+      "go/token",
+      "io/fs",
+      "maps",
+      "os",
+      "path",
+      "path/filepath",
+      "regexp",
+      "slices",
+      "strconv",
+      "strings",
+      "testing"
+    ],
+    "testImports": [
+      "desktop/resources/symbolic",
+      "lib/icons/stock"
+    ],
+    "testExternal": [
+      "fmt"
     ]
   },
   "desktop/service/backlight": {
@@ -3702,6 +3742,7 @@
   "desktop/service/bluetooth": {
     "imports": [
       "desktop/feed",
+      "desktop/resources/symbolic",
       "desktop/service/bluetooth/internal/bluez",
       "lib/dbusx",
       "lib/logutil",
@@ -4491,6 +4532,7 @@
       "time"
     ],
     "testImports": [
+      "desktop/resources/symbolic",
       "lib/fdtest"
     ],
     "testExternal": [
@@ -4525,6 +4567,7 @@
       "time"
     ],
     "testImports": [
+      "desktop/resources/symbolic",
       "desktop/tokens",
       "lib/testbuild",
       "lib/testhome",
@@ -4563,6 +4606,7 @@
     "testImports": [
       "desktop/i18n/locales/shell",
       "desktop/resources",
+      "desktop/resources/symbolic",
       "desktop/shell/treetest"
     ],
     "testExternal": [
@@ -4622,6 +4666,7 @@
       "desktop/config",
       "desktop/i18n",
       "desktop/pango",
+      "desktop/resources/symbolic",
       "desktop/shell/widgets",
       "desktop/styling",
       "lib/render",
@@ -4700,6 +4745,7 @@
       "desktop/imagedecode",
       "desktop/offheap",
       "desktop/rastercache",
+      "desktop/resources/symbolic",
       "desktop/shell/widgets",
       "desktop/styling",
       "lib/intconv",
@@ -4753,6 +4799,7 @@
       "desktop/config",
       "desktop/i18n",
       "desktop/identity",
+      "desktop/resources/symbolic",
       "desktop/service/notifications/notifymodel",
       "desktop/shell/widgets",
       "desktop/styling",
@@ -4787,6 +4834,7 @@
     "imports": [
       "desktop/config",
       "desktop/i18n",
+      "desktop/resources/symbolic",
       "desktop/shell/reveal",
       "desktop/shell/widgets",
       "desktop/styling",
@@ -4818,6 +4866,7 @@
       "desktop/i18n",
       "desktop/imagedecode",
       "desktop/mime",
+      "desktop/resources/symbolic",
       "desktop/shell/widgets",
       "desktop/styling",
       "desktop/thumbnail",
@@ -5034,6 +5083,7 @@
     ],
     "testImports": [
       "desktop/fakeclock",
+      "desktop/resources/symbolic",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
       "lib/testhome",
@@ -5823,6 +5873,7 @@
       "desktop/mime",
       "desktop/mounttable",
       "desktop/opener",
+      "desktop/resources/symbolic",
       "desktop/shell/apptheme",
       "desktop/shell/preview",
       "desktop/shell/widgets",
@@ -5874,10 +5925,9 @@
     ],
     "testImports": [
       "desktop/filemanager",
-      "desktop/icons",
       "desktop/mime/mimetest",
       "desktop/mtp/usb",
-      "desktop/resources",
+      "desktop/resources/symbolic/symbolictest",
       "desktop/shell/treetest",
       "desktop/vfs/mtpfs/mtpfstest",
       "desktop/vfs/vfstest",
@@ -5895,7 +5945,6 @@
       "bytes",
       "compress/gzip",
       "io",
-      "path",
       "regexp",
       "sync/atomic",
       "testing"
@@ -6385,6 +6434,7 @@
     "testImports": [
       "lib/dbustest",
       "lib/fdnotify/fdnotifytest",
+      "lib/icons/stock",
       "lib/testhome"
     ],
     "testExternal": [
@@ -6626,6 +6676,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/icons/stock",
       "lib/testhome"
     ],
     "testExternal": [
@@ -7058,6 +7109,8 @@
       "lib/icons/lucide"
     ],
     "testImports": [
+      "lib/icons/iconconst",
+      "lib/icons/stock",
       "lib/testbuild",
       "lib/waittest"
     ],
@@ -7071,6 +7124,22 @@
       "time"
     ]
   },
+  "lib/icons/iconconst": {
+    "imports": [
+      "lib/golden"
+    ],
+    "external": [
+      "bytes",
+      "fmt",
+      "go/format",
+      "os",
+      "slices",
+      "strings",
+      "testing",
+      "unicode"
+    ]
+  },
+  "lib/icons/stock": {},
   "lib/icontheme": {
     "imports": [
       "lib/icons",
@@ -11866,6 +11935,7 @@
       "desktop/logging",
       "desktop/outputsize",
       "desktop/resources",
+      "desktop/resources/symbolic",
       "desktop/shell/apptheme",
       "desktop/shell/lockview",
       "desktop/shell/reveal",
@@ -12600,6 +12670,7 @@
       "desktop/i18n",
       "desktop/mime",
       "desktop/opener",
+      "desktop/resources/symbolic",
       "desktop/shell/apptheme",
       "desktop/shell/preview",
       "desktop/shell/widgets",
@@ -12662,8 +12733,7 @@
       "desktop/desktopentry",
       "desktop/dochelper/dochelpertest",
       "desktop/i18n/i18ntest",
-      "desktop/icons",
-      "desktop/resources",
+      "desktop/resources/symbolic/symbolictest",
       "desktop/shell/treetest",
       "lib/gputest",
       "lib/logtest",
@@ -12682,7 +12752,6 @@
       "io/fs",
       "math/rand/v2",
       "net/mail",
-      "path",
       "runtime",
       "sync/atomic",
       "testing"
@@ -15447,6 +15516,7 @@
       "desktop/pango",
       "desktop/portal/permissions",
       "desktop/region",
+      "desktop/resources/symbolic",
       "desktop/service/bluetooth",
       "desktop/service/clipboard",
       "desktop/service/idle/idlepolicy",
@@ -15607,8 +15677,8 @@
       "desktop/feed",
       "desktop/formercommand",
       "desktop/gcpolicy",
-      "desktop/icons",
       "desktop/resources",
+      "desktop/resources/symbolic/symbolictest",
       "desktop/service/backlight",
       "desktop/service/backlight/backlighttest",
       "desktop/service/lyswm/lyswmtest",
@@ -16046,7 +16116,8 @@
   },
   "shell/internal/appicons": {
     "imports": [
-      "desktop/glob"
+      "desktop/glob",
+      "desktop/resources/symbolic"
     ],
     "external": [
       "sort",
@@ -16276,20 +16347,14 @@
   },
   "shell/internal/iconscheck": {
     "testImports": [
-      "desktop/resources",
+      "desktop/resources/symbolic/symbolictest",
       "lib/srcroot"
     ],
     "testExternal": [
-      "go/ast",
-      "go/parser",
-      "go/token",
       "io/fs",
       "maps",
-      "path",
       "path/filepath",
-      "regexp",
       "slices",
-      "strconv",
       "strings",
       "testing"
     ]
@@ -16614,6 +16679,7 @@
       "desktop/logging",
       "desktop/opener",
       "desktop/portal/permissions",
+      "desktop/resources/symbolic",
       "desktop/service/lyswm",
       "desktop/service/notifications/notifymodel",
       "desktop/settingspage",
@@ -16832,6 +16898,7 @@
   "shell/service/automount": {
     "imports": [
       "desktop/i18n",
+      "desktop/resources/symbolic",
       "desktop/service/notifications/notifymodel",
       "lib/desktopnotify",
       "lib/third_party/godbus",
@@ -16918,6 +16985,7 @@
   "shell/service/batteryalert": {
     "imports": [
       "desktop/i18n",
+      "desktop/resources/symbolic",
       "desktop/service/powerprofiles",
       "desktop/service/powersupply",
       "lib/desktopnotify",
@@ -17035,6 +17103,7 @@
     "imports": [
       "desktop/feed",
       "desktop/i18n",
+      "desktop/resources/symbolic",
       "lib/third_party/godbus",
       "lib/urischeme",
       "shell/internal/clock",
@@ -17134,6 +17203,7 @@
     ],
     "testImports": [
       "desktop/feed",
+      "desktop/resources/symbolic",
       "lib/dbustest",
       "lib/intconv",
       "lib/mediatype",
@@ -17639,6 +17709,7 @@
     "testImports": [
       "desktop/opener",
       "desktop/opener/openertest",
+      "desktop/resources/symbolic",
       "desktop/thumbnail/thumbnailtest",
       "lib/dbustest",
       "lib/testhome",
@@ -17742,6 +17813,7 @@
       "desktop/i18n",
       "desktop/opener",
       "desktop/pango",
+      "desktop/resources/symbolic",
       "desktop/service/clipboard",
       "desktop/service/hyprland",
       "desktop/service/niri",
@@ -17882,6 +17954,7 @@
       "desktop/launchermatch",
       "desktop/opener",
       "desktop/pango",
+      "desktop/resources/symbolic",
       "desktop/service/bitwarden/generator",
       "desktop/service/clipboard",
       "desktop/service/idleinhibit/inhibitduration",
@@ -18212,6 +18285,7 @@
     ],
     "testImports": [
       "desktop/i18n/locales/shell",
+      "desktop/resources/symbolic",
       "lib/dbustest",
       "lib/fdnotify",
       "lib/fdnotify/fdnotifytest",
@@ -18471,6 +18545,7 @@
     "imports": [
       "desktop/feed",
       "desktop/i18n",
+      "desktop/resources/symbolic",
       "lib/dbusx",
       "lib/desktopnotify",
       "lib/third_party/godbus",
@@ -18571,6 +18646,7 @@
       "desktop/feed",
       "desktop/i18n",
       "desktop/identity",
+      "desktop/resources/symbolic",
       "desktop/service/pulse",
       "desktop/service/recorder/devicechoice",
       "desktop/service/recorder/webcamframe",
@@ -18813,6 +18889,7 @@
   "shell/service/sleepreport": {
     "imports": [
       "desktop/i18n",
+      "desktop/resources/symbolic",
       "lib/desktopnotify",
       "lib/third_party/godbus",
       "power/sleep",
@@ -19317,6 +19394,7 @@
       "context"
     ],
     "testImports": [
+      "desktop/resources/symbolic",
       "lib/dbustest",
       "lib/shellbus/shellbustest",
       "lib/testhome"
@@ -19351,6 +19429,7 @@
       "desktop/pango",
       "desktop/portal/permissions",
       "desktop/region",
+      "desktop/resources/symbolic",
       "desktop/service/backlight",
       "desktop/service/bitwarden/generator",
       "desktop/service/bluetooth",
@@ -19762,6 +19841,7 @@
       "desktop/i18n",
       "desktop/mime",
       "desktop/mounttable",
+      "desktop/resources/symbolic",
       "desktop/shell/preview",
       "desktop/shell/widgets",
       "desktop/styling",
@@ -19824,6 +19904,7 @@
       "desktop/vfs/mtpfs/mtpfstest",
       "desktop/vfs/sftpfs/sftptest",
       "desktop/vfs/vfstest",
+      "lib/icons/stock",
       "lib/logtest",
       "lib/testbuild",
       "lib/testhome",
@@ -19917,6 +19998,7 @@
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
       "desktop/vfs/vfstest",
+      "lib/icons/stock",
       "lib/testhome",
       "lib/urischeme",
       "lib/waittest",
@@ -20002,6 +20084,7 @@
       "desktop/icons",
       "desktop/mime/mimetest",
       "desktop/resources",
+      "desktop/resources/symbolic",
       "desktop/service/clipboard",
       "desktop/service/clipboard/historybudget",
       "desktop/shell/apptheme",
@@ -20066,6 +20149,7 @@
   "shell/shell/markup": {
     "imports": [
       "desktop/i18n",
+      "desktop/resources/symbolic",
       "lib/intconv",
       "lib/render",
       "lib/xkb",
@@ -20149,6 +20233,7 @@
     ],
     "testImports": [
       "desktop/identity",
+      "desktop/resources/symbolic",
       "lib/testhome"
     ],
     "testExternal": [
@@ -20160,6 +20245,7 @@
     "imports": [
       "desktop/config",
       "desktop/i18n",
+      "desktop/resources/symbolic",
       "desktop/service/mpris",
       "desktop/service/pulse",
       "desktop/shell/layers",
@@ -20254,6 +20340,7 @@
       "desktop/desktopentry",
       "desktop/imagedecode/helped",
       "desktop/opener",
+      "desktop/resources/symbolic",
       "desktop/shell/layers",
       "desktop/shell/reveal",
       "desktop/shell/widgets",
@@ -20308,6 +20395,7 @@
     "imports": [
       "desktop/config",
       "desktop/i18n",
+      "desktop/resources/symbolic",
       "desktop/shell/layers",
       "desktop/shell/reveal",
       "desktop/shell/widgets",
@@ -20408,6 +20496,7 @@
       "desktop/htmlview",
       "desktop/i18n",
       "desktop/mime",
+      "desktop/resources/symbolic",
       "desktop/shell/preview",
       "desktop/shell/widgets",
       "desktop/styling",
@@ -20471,6 +20560,7 @@
   "shell/shell/regionoverlay": {
     "imports": [
       "desktop/i18n",
+      "desktop/resources/symbolic",
       "desktop/shell/layers",
       "desktop/shell/widgets",
       "desktop/styling",
@@ -20516,6 +20606,7 @@
       "desktop/i18n",
       "desktop/identity",
       "desktop/offheap",
+      "desktop/resources/symbolic",
       "desktop/service/hyprland",
       "desktop/service/niri",
       "desktop/service/notifications/notifymodel",
@@ -20589,6 +20680,7 @@
     "imports": [
       "desktop/config",
       "desktop/i18n",
+      "desktop/resources/symbolic",
       "desktop/shell/layers",
       "desktop/shell/reveal",
       "desktop/shell/widgets",
@@ -22827,6 +22919,7 @@
       "lib/exif",
       "lib/gpu",
       "lib/icons",
+      "lib/icons/stock",
       "lib/intconv",
       "lib/intern",
       "lib/logutil",
@@ -22989,6 +23082,7 @@
       "desktop/imagedecode/helped",
       "desktop/mime",
       "desktop/opener",
+      "desktop/resources/symbolic",
       "desktop/shell/apptheme",
       "desktop/shell/preview",
       "desktop/shell/widgets",
@@ -23027,9 +23121,8 @@
     ],
     "testImports": [
       "desktop/dochelper/dochelpertest",
-      "desktop/icons",
       "desktop/mime/mimetest",
-      "desktop/resources",
+      "desktop/resources/symbolic/symbolictest",
       "desktop/shell/treetest",
       "lib/fdtest",
       "lib/testbuild",
@@ -23044,8 +23137,6 @@
       "image/gif",
       "image/jpeg",
       "image/png",
-      "io/fs",
-      "path",
       "testing"
     ]
   },

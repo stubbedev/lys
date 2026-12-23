@@ -2,6 +2,7 @@ package batteryalert
 
 import (
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 )
 
@@ -9,14 +10,14 @@ type kindDisplay struct {
 	icon, label string
 }
 
-var genericDisplay = kindDisplay{"ld-battery-full-symbolic", "battery-device-generic"}
+var genericDisplay = kindDisplay{symbolic.BatteryFull, "battery-device-generic"}
 
 var kindDisplays = map[powersupply.DeviceKind]kindDisplay{
-	powersupply.KindMouse:       {"ld-mouse-symbolic", "battery-device-mouse"},
-	powersupply.KindTouchpad:    {"ld-mouse-symbolic", "battery-device-touchpad"},
-	powersupply.KindKeyboard:    {"ld-keyboard-symbolic", "battery-device-keyboard"},
-	powersupply.KindGamingInput: {"ld-gamepad-2-symbolic", "battery-device-controller"},
-	powersupply.KindPen:         {"ld-tablet-symbolic", "battery-device-pen"},
+	powersupply.KindMouse:       {symbolic.Mouse, "battery-device-mouse"},
+	powersupply.KindTouchpad:    {symbolic.Mouse, "battery-device-touchpad"},
+	powersupply.KindKeyboard:    {symbolic.Keyboard, "battery-device-keyboard"},
+	powersupply.KindGamingInput: {symbolic.Gamepad2, "battery-device-controller"},
+	powersupply.KindPen:         {symbolic.Tablet, "battery-device-pen"},
 }
 
 func displayOf(k powersupply.DeviceKind) kindDisplay {

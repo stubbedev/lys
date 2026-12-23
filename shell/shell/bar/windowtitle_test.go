@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
 )
 
@@ -74,14 +75,14 @@ func TestWindowTitleModuleFollowsTheFocusedWindow(t *testing.T) {
 	m := module.(*windowTitleModule)
 	label := findLabel(module.Root())
 	icon := func() string { return onHeadlessLoop(m.ctx.loop, func() string { return m.icon.Name() }) }
-	if label.Text() != "neovim" || icon() != "ld-terminal-symbolic" {
+	if label.Text() != "neovim" || icon() != symbolic.Terminal {
 		t.Fatalf("start: label %q icon %q, want the snapshot and foot's icon", label.Text(), icon())
 	}
 
 	f.set("j/activewindow", `{"address":"0xbb","class":"firefox","title":"Mozilla"}`)
 	f.emit(t, "activewindow>>firefox,Mozilla")
 	waitForText(t, ctx.loop, label, "Mozilla")
-	if got := icon(); got != "si-firefox-symbolic" {
+	if got := icon(); got != symbolic.LogoFirefox {
 		t.Errorf("firefox icon = %q", got)
 	}
 
@@ -110,7 +111,7 @@ func TestWindowTitleIcon(t *testing.T) {
 	for _, tc := range []struct{ title, app, want string }{
 		{"Cats - YouTube", "firefox", "yt"},
 		{"Docs", "firefox", "user-fire"},
-		{"term", "foot", "ld-terminal-symbolic"},
+		{"term", "foot", symbolic.Terminal},
 		{"x", "unknown-app", cfg.IconName},
 		{"YouTube", "", "yt"},
 	} {

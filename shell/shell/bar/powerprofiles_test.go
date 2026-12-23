@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/power/profile"
 	"github.com/stubbedev/lys/shell/internal/apptest"
@@ -104,7 +105,7 @@ func TestLoadFileAppliesPowerProfiles(t *testing.T) {
 	if c.PowerProfiles.Format != "P: {{ profile }}" || !c.PowerProfiles.LabelShow {
 		t.Errorf("config = %+v", c.PowerProfiles)
 	}
-	if got := c.PowerProfiles.Icons()[profile.Performance].Name; got != "ld-zap-symbolic" {
+	if got := c.PowerProfiles.Icons()[profile.Performance].Name; got != symbolic.Zap {
 		t.Errorf("performance icon = %q", got)
 	}
 	// The schema's default left-click is :cycle.

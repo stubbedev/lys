@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/security"
@@ -17,7 +18,7 @@ import (
 const (
 	mailServersKey  = "settings-mail-servers"
 	mailServersPath = "modules.mail.accounts"
-	mailIcon        = "ld-mail-symbolic"
+	mailIcon        = symbolic.Mail
 )
 
 func mailServersRow() rowSpec {
@@ -104,7 +105,7 @@ func (s *mailServers) accountRow(a account.Account) *settingRow {
 	if a.OAuth != nil {
 		row.withActions(s.k.secondaryButton(locale.T().Get("settings-mail-server-sign-in"), func() { s.signIn(a.ID) }))
 	}
-	row.withActions(s.k.iconButton("ld-pencil-symbolic", "settings-mail-servers-edit", func() { s.openForm(&a) }))
+	row.withActions(s.k.iconButton(symbolic.Pencil, "settings-mail-servers-edit", func() { s.openForm(&a) }))
 	row.withControl(s.k.removeButton("settings-mail-servers-remove", func() { s.askRemove(a) }))
 	return row
 }

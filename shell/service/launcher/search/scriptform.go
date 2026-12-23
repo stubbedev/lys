@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -83,7 +84,7 @@ func (r *formRows) Load(_ context.Context, publish func([]Entry)) {
 	entries := make([]Entry, 0, len(f.sc.Args)+1)
 	if f.complete() {
 		entries = append(entries, Entry{
-			ID: "form-run", Title: i18n.T("launcher-action-run"), Subtitle: f.sc.Title, Icon: launcher.IconName("ld-play-symbolic"), Data: formRun{},
+			ID: "form-run", Title: i18n.T("launcher-action-run"), Subtitle: f.sc.Title, Icon: launcher.IconName(symbolic.Play), Data: formRun{},
 		})
 	}
 	for i, a := range f.sc.Args {
@@ -107,7 +108,7 @@ func (r *formRows) Actions(e Entry) []Action {
 	f := r.f
 	switch d := e.Data.(type) {
 	case formRun:
-		return []Action{{Title: i18n.T("launcher-action-run"), Icon: "ld-play-symbolic", Run: func(ctx context.Context) Outcome {
+		return []Action{{Title: i18n.T("launcher-action-run"), Icon: symbolic.Play, Run: func(ctx context.Context) Outcome {
 			if a, missing := f.missing(); missing {
 				return Stay{Message: i18n.T("launcher-script-argument-required", i18n.Str("name", a.Name))}
 			}
@@ -140,24 +141,24 @@ func editTyped(f *scriptForm, i int) Outcome {
 }
 
 var argFields = [...]argField{
-	ArgText:      {show: shownAsIs, kindKey: "launcher-script-kind-text", icon: "ld-type-symbolic", actionKey: "launcher-action-edit", edit: editTyped},
-	ArgSelection: {show: shownAsIs, kindKey: "launcher-script-kind-selection", icon: "ld-type-symbolic", actionKey: "launcher-action-edit", edit: editTyped},
-	ArgPassword: {show: shownMasked, kindKey: "launcher-script-kind-password", icon: "ld-key-round-symbolic", actionKey: "launcher-action-edit", edit: func(f *scriptForm, i int) Outcome {
+	ArgText:      {show: shownAsIs, kindKey: "launcher-script-kind-text", icon: symbolic.Type, actionKey: "launcher-action-edit", edit: editTyped},
+	ArgSelection: {show: shownAsIs, kindKey: "launcher-script-kind-selection", icon: symbolic.Type, actionKey: "launcher-action-edit", edit: editTyped},
+	ArgPassword: {show: shownMasked, kindKey: "launcher-script-kind-password", icon: symbolic.KeyRound, actionKey: "launcher-action-edit", edit: func(f *scriptForm, i int) Outcome {
 		return Push{Level: f.typed(i, true, "", f.set)}
 	}},
-	ArgDropdown: {show: shownAsIs, kindKey: "launcher-script-kind-dropdown", icon: "ld-list-symbolic", actionKey: "launcher-action-choose", edit: func(f *scriptForm, i int) Outcome {
+	ArgDropdown: {show: shownAsIs, kindKey: "launcher-script-kind-dropdown", icon: symbolic.List, actionKey: "launcher-action-choose", edit: func(f *scriptForm, i int) Outcome {
 		return Push{Level: f.choices(i, func(context.Context) ([]string, error) { return f.sc.Args[i].Options, nil }, shownAsIs)}
 	}},
-	ArgFile: {show: shownAsIs, kindKey: "launcher-script-kind-file", icon: "ld-file-symbolic", actionKey: "launcher-action-choose", edit: func(f *scriptForm, i int) Outcome {
+	ArgFile: {show: shownAsIs, kindKey: "launcher-script-kind-file", icon: symbolic.File, actionKey: "launcher-action-choose", edit: func(f *scriptForm, i int) Outcome {
 		return Push{Level: f.typed(i, false, f.values[i], f.setFile)}
 	}},
-	ArgDate: {show: shownAsIs, kindKey: "launcher-script-kind-date", icon: "ld-calendar-symbolic", actionKey: "launcher-action-choose", edit: func(f *scriptForm, i int) Outcome {
+	ArgDate: {show: shownAsIs, kindKey: "launcher-script-kind-date", icon: symbolic.Calendar, actionKey: "launcher-action-choose", edit: func(f *scriptForm, i int) Outcome {
 		level := f.choices(i, func(context.Context) ([]string, error) { return nextDays(f.s.d.Now(), formDateDays), nil }, shownAsDay)
 		level.Placeholder, level.SubmitTitle = time.DateOnly, i18n.T("launcher-action-set")
 		level.Submit = func(_ context.Context, text string) Outcome { return f.setDate(i, text) }
 		return Push{Level: level}
 	}},
-	ArgCheckbox: {show: shownChecked, kindKey: "launcher-script-kind-checkbox", icon: "ld-check-symbolic", actionKey: "launcher-action-toggle", edit: func(f *scriptForm, i int) Outcome {
+	ArgCheckbox: {show: shownChecked, kindKey: "launcher-script-kind-checkbox", icon: symbolic.Check, actionKey: "launcher-action-toggle", edit: func(f *scriptForm, i int) Outcome {
 		f.values[i] = checkboxValue(f.values[i] != checkboxOn)
 		return Reload{}
 	}},
@@ -222,7 +223,7 @@ func (f *scriptForm) choices(i int, list func(context.Context) ([]string, error)
 			return e, true
 		},
 		act: func(v string) Action {
-			return Action{Title: i18n.T("launcher-action-choose"), Icon: "ld-check-symbolic", Run: func(context.Context) Outcome { return f.set(i, v) }}
+			return Action{Title: i18n.T("launcher-action-choose"), Icon: symbolic.Check, Run: func(context.Context) Outcome { return f.set(i, v) }}
 		},
 	}}}
 }

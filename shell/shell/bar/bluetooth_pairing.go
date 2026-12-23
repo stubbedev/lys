@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/ui/widget"
@@ -142,7 +143,7 @@ func newBtPairingCard(ctx ModuleContext) *btPairingCard {
 	font, px := dropdownFont(ctx)
 	c := &btPairingCard{}
 	th := widget.Current()
-	card := newFormCard(font, px, config.IconChoice{Name: "ld-bluetooth-symbolic"}, cardAction{label: btText("dropdown-bluetooth-cancel"), run: func() { c.emit(pairingOutput{}) }}, "bluetooth-pairing-card")
+	card := newFormCard(font, px, config.IconChoice{Name: symbolic.Bluetooth}, cardAction{label: btText("dropdown-bluetooth-cancel"), run: func() { c.emit(pairingOutput{}) }}, "bluetooth-pairing-card")
 	c.device, c.icon = card.head, card.icon
 	c.icon.AddClass("bluetooth-icon")
 	col := card.body

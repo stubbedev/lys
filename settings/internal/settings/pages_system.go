@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/login/greeterconfig"
@@ -24,7 +25,7 @@ import (
 
 func fontsPage(*config.Config) pageSpec {
 	return pageSpec{
-		id: "fonts", navKey: "settings-nav-fonts", icon: "ld-type-symbolic",
+		id: "fonts", navKey: "settings-nav-fonts", icon: symbolic.Type,
 		header: "settings-page-fonts",
 		sections: []sectionSpec{
 			{title: "settings-section-fonts", rows: []rowSpec{field("general.font-sans", fontRow), field("general.font-mono", monoFontRow)}},
@@ -53,7 +54,7 @@ func scalePercent(v float64) string { return unitPercent.format(0)(math.Round(v 
 // lockPage is pages/lock.
 func lockPage(*config.Config) pageSpec {
 	return pageSpec{
-		id: "lock", navKey: "settings-nav-lock-page", icon: "ld-lock-symbolic",
+		id: "lock", navKey: "settings-nav-lock-page", icon: symbolic.Lock,
 		header: "settings-page-lock", lead: lockPreview,
 		sections: []sectionSpec{
 			{title: "settings-section-general", rows: []rowSpec{
@@ -378,7 +379,7 @@ func greeterPrivilegedFailure(err error) error {
 
 func idlePage(*config.Config) pageSpec {
 	return pageSpec{
-		id: "idle", navKey: "settings-nav-idle", icon: "ld-moon-symbolic",
+		id: "idle", navKey: "settings-nav-idle", icon: symbolic.Moon,
 		header: "settings-page-idle",
 		sections: []sectionSpec{
 			{title: "settings-section-general", rows: []rowSpec{field("idle.enable"), field("idle.lock-before-sleep", idleEnabled)}},

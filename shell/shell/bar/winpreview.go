@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -377,11 +378,10 @@ func (c *previewCanvas) HitTest(p widget.Point) widget.Widget {
 
 // iconOf is the icon an app's windows show.
 func (p *windowPreview) iconOf(appID string) string {
-	const fallback = "ld-app-window-symbolic"
 	if p.ctx.Tasks == nil {
-		return fallback
+		return symbolic.NoApp
 	}
-	return p.ctx.Tasks.appIcon(appID, fallback)
+	return p.ctx.Tasks.appIcon(appID, symbolic.NoApp)
 }
 
 // errWindowGone is a window that closed before its capture.

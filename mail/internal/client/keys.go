@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -129,8 +130,8 @@ var (
 
 var (
 	archiveAction     = action{"mail-archive", archiveIcon, []chord{ctrl('e')}, on((*Client).archive), pickingOutside(mailapi.RoleArchive)}
-	trashAction       = action{"mail-trash", trashIcon, []chord{plain(xkb.KeyDelete)}, on((*Client).trash), picking}
-	deleteAction      = action{"mail-delete-forever", trashIcon, []chord{shift(xkb.KeyDelete)}, on((*Client).deleteForever), picking}
+	trashAction       = action{"mail-trash", symbolic.Delete, []chord{plain(xkb.KeyDelete)}, on((*Client).trash), picking}
+	deleteAction      = action{"mail-delete-forever", symbolic.Delete, []chord{shift(xkb.KeyDelete)}, on((*Client).deleteForever), picking}
 	readAction        = action{"mail-toggle-read", readIcon, []chord{ctrl('u')}, on((*Client).toggleRead), picking}
 	flagAction        = action{"mail-toggle-flag", flagIcon, []chord{ctrl('k')}, on((*Client).toggleFlag), picking}
 	moveAction        = action{"mail-move", moveIcon, []chord{ctrl('m')}, on((*Client).moveTo), picking}
@@ -142,7 +143,7 @@ var (
 	forwardAction     = action{"mail-forward", forwardIcon, []chord{ctrl('l')}, on(func(c *Client) { c.answer(Forward) }), picking}
 	searchAction      = action{"mail-search", "", []chord{ctrl('f')}, on(func(c *Client) { c.focus(c.messages.search) }), nil}
 	filterAction      = action{"mail-filters-focus", "", []chord{ctrlShift('f')}, on(func(c *Client) { c.focus(c.messages.filters.toggles[0]) }), nil}
-	clearAction       = action{"mail-filters-clear", clearIcon, nil, on(func(c *Client) { c.messages.filters.set(listFilter{}) }), nil}
+	clearAction       = action{"mail-filters-clear", symbolic.Close, nil, on(func(c *Client) { c.messages.filters.set(listFilter{}) }), nil}
 	viewAction        = action{"mail-view-toggle", threadedIcon, viewKeys, on(func(c *Client) { c.messages.flip() }), nil}
 	syncAction        = action{"mail-sync", syncIcon, []chord{plain(xkb.KeyF5)}, on((*Client).sync), syncing}
 	sidebarAction     = action{"mail-sidebar-toggle", sidebarIcon, sidebarKeys, func(c *Client, at widget.Widget) { c.panes.toggle(at) }, nil}

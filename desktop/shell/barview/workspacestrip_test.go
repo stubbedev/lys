@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -58,7 +59,7 @@ func TestWorkspaceSegmentContent(t *testing.T) {
 		t.Errorf("no apps: content classes %v, want the empty icon", got)
 	}
 	s.cfg.AppIconsShow = false
-	mapped := WorkspaceButton{Label: "1", HasLabel: true, Icon: "ld-globe-symbolic"}
+	mapped := WorkspaceButton{Label: "1", HasLabel: true, Icon: symbolic.Globe}
 	if got := classesIn(s.segmentContent(mapped, &segmentShown{})); slices.Contains(got, "workspace-label") || !slices.Contains(got, "workspace-icon") {
 		t.Errorf("mapped icon: content classes %v, want the icon in the label's place", got)
 	}

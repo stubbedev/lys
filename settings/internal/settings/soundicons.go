@@ -5,18 +5,19 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
 var formFactorIcons = map[string]string{
-	"headphone":  "ld-headphones-symbolic",
-	"headset":    "ld-headset-symbolic",
-	"hands-free": "ld-headset-symbolic",
-	"speaker":    "ld-speaker-symbolic",
-	"tv":         "ld-tv-symbolic",
-	"webcam":     "ld-webcam-symbolic",
-	"microphone": "ld-mic-symbolic",
+	"headphone":  symbolic.Headphones,
+	"headset":    symbolic.Headset,
+	"hands-free": symbolic.Headset,
+	"speaker":    symbolic.Speaker,
+	"tv":         symbolic.TV,
+	"webcam":     symbolic.Webcam,
+	"microphone": symbolic.Mic,
 }
 
 func soundDeviceIcon(d pulse.Device, kind pulse.DeviceType) string {
@@ -25,15 +26,15 @@ func soundDeviceIcon(d pulse.Device, kind pulse.DeviceType) string {
 	}
 	switch {
 	case d.Properties["device.bus"] == "bluetooth":
-		return "ld-bluetooth-symbolic"
+		return symbolic.Bluetooth
 	case strings.Contains(strings.ToLower(d.ActivePort), "hdmi"), strings.Contains(strings.ToLower(d.ActivePort), "displayport"):
-		return "ld-monitor-symbolic"
+		return symbolic.Monitor
 	case d.Properties["device.bus"] == "usb":
-		return "ld-usb-symbolic"
+		return symbolic.USB
 	case kind == pulse.DeviceInput:
-		return "ld-mic-symbolic"
+		return symbolic.Mic
 	}
-	return "ld-speaker-symbolic"
+	return symbolic.Speaker
 }
 
 func soundDeviceName(d pulse.Device) string { return cmp.Or(d.Description, d.Name) }

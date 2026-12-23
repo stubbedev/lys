@@ -3,6 +3,8 @@ package config
 import (
 	"fmt"
 	"time"
+
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
 
 // WeekStart is part of the clock module's configuration.
@@ -142,7 +144,7 @@ type ClockConfig struct {
 func DefaultsClock() ClockConfig {
 	return ClockConfig{
 		Format:               mustStrftime("%a %b %d %I:%M %p"),
-		IconName:             "ld-calendar-clock-symbolic",
+		IconName:             symbolic.CalendarClock,
 		BorderShow:           false,
 		BorderColor:          mustColor("border-accent"),
 		IconShow:             true,

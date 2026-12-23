@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/vpntext"
 	"github.com/stubbedev/lys/lib/render"
@@ -199,7 +200,7 @@ func (f *vpnForm) entry(kind network.VPNKind, field network.VPNField, current st
 	control := widget.Widget(entry)
 	var readout *widget.Label
 	if kind.ID == network.WireGuard && field.Key == wireGuardPrivateKey {
-		entry.SetLeadingIcon("ld-refresh-cw-symbolic", k.textPx(), func() {
+		entry.SetLeadingIcon(symbolic.RefreshCw, k.textPx(), func() {
 			entry.SetText(network.GenerateKeyPair().Private)
 		})
 		readout = wrapped(k.label(vpntext.PublicKey(current), "vpn-public-key", css.Caption, css.DimLabel, css.Monospace))

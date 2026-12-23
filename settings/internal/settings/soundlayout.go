@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -60,9 +61,9 @@ func speakerLayout(m native.ChannelMap) (spots []speakerSpot, listener gridCell)
 
 func speakerIcon(p native.ChannelPosition) string {
 	if p == native.ChannelLFE {
-		return "ld-audio-lines-symbolic"
+		return symbolic.AudioLines
 	}
-	return "ld-speaker-symbolic"
+	return symbolic.Speaker
 }
 
 func (c *deviceControls) showSpeakers(m native.ChannelMap) {
@@ -72,7 +73,7 @@ func (c *deviceControls) showSpeakers(m native.ChannelMap) {
 		c.tests.Remove(w)
 	}
 	spots, listener := speakerLayout(m)
-	you := k.icon("ld-user-symbolic", "sound-listener")
+	you := k.icon(symbolic.User, "sound-listener")
 	you.SetTooltip(t.Get("settings-sound-listener"))
 	c.tests.Attach(you, listener.col, listener.row, 1, 1)
 	c.tests.SetAlign(you, widget.AlignCenter, widget.AlignCenter)

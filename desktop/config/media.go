@@ -3,6 +3,8 @@ package config
 import (
 	"slices"
 	"strings"
+
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
 
 // MediaConfig configures the media module.
@@ -111,8 +113,8 @@ func DefaultsMedia() MediaConfig {
 		PlayerPriority:   []string{},
 		Lyrics:           false,
 		Format:           "{{ title }} - {{ artist }}",
-		IconName:         "ld-music-symbolic",
-		SpinningDiscIcon: "ld-disc-3-symbolic",
+		IconName:         symbolic.Music,
+		SpinningDiscIcon: symbolic.Disc3,
 		BorderShow:       false,
 		BorderColor:      mustColor("blue"),
 		IconShow:         true,
@@ -166,24 +168,24 @@ type IconMapping struct {
 // MediaBuiltinIcons is the schema's BUILTIN_MAPPINGS, verbatim and in
 // order: the first pattern matching the bus name wins.
 var MediaBuiltinIcons = []IconMapping{
-	{"*spotify*", "si-spotify-symbolic"},
-	{"*tidal*", "si-tidal-symbolic"},
-	{"*vlc*", "si-vlcmediaplayer-symbolic"},
-	{"*mpv*", "si-mpv-symbolic"},
-	{"*kodi*", "si-kodi-symbolic"},
-	{"*celluloid*", "si-mpv-symbolic"},
-	{"*jellyfin*", "si-jellyfin-symbolic"},
-	{"*firefox*", "si-firefox-symbolic"},
-	{"*librewolf*", "si-librewolf-symbolic"},
-	{"*floorp*", "si-floorp-symbolic"},
-	{"*zen*", "si-zenbrowser-symbolic"},
-	{"*chrom*", "si-googlechrome-symbolic"},
-	{"*brave*", "si-brave-symbolic"},
-	{"*vivaldi*", "si-vivaldi-symbolic"},
-	{"*opera*", "si-opera-symbolic"},
-	{"*edge*", "ld-globe-symbolic"},
-	{"*tor*", "si-torbrowser-symbolic"},
-	{"*helium*", "si-heliumbrowser-symbolic"},
+	{"*spotify*", symbolic.LogoSpotify},
+	{"*tidal*", symbolic.LogoTidal},
+	{"*vlc*", symbolic.LogoVlcmediaplayer},
+	{"*mpv*", symbolic.LogoMpv},
+	{"*kodi*", symbolic.LogoKodi},
+	{"*celluloid*", symbolic.LogoMpv},
+	{"*jellyfin*", symbolic.LogoJellyfin},
+	{"*firefox*", symbolic.LogoFirefox},
+	{"*librewolf*", symbolic.LogoLibrewolf},
+	{"*floorp*", symbolic.LogoFloorp},
+	{"*zen*", symbolic.LogoZenbrowser},
+	{"*chrom*", symbolic.LogoGooglechrome},
+	{"*brave*", symbolic.LogoBrave},
+	{"*vivaldi*", symbolic.LogoVivaldi},
+	{"*opera*", symbolic.LogoOpera},
+	{"*edge*", symbolic.Globe},
+	{"*tor*", symbolic.LogoTorbrowser},
+	{"*helium*", symbolic.LogoHeliumbrowser},
 }
 
 // PlayerIconMappings is player-icons in pattern order, the order the

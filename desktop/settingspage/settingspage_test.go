@@ -10,11 +10,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/fdtest"
 )
 
 func TestAListSurvivesTheRoundTrip(t *testing.T) {
-	want := []Page{{ID: "bar-general", Title: "Bar", Icon: "ld-panel-top-symbolic"}, {ID: "wm-input", Title: "Saisie", Settings: []Setting{{Path: "wm:input.touchpad.natural_scroll", Title: "Défilement naturel", Keywords: []string{"inverser"}}}}}
+	want := []Page{{ID: "bar-general", Title: "Bar", Icon: symbolic.PanelTop}, {ID: "wm-input", Title: "Saisie", Settings: []Setting{{Path: "wm:input.touchpad.natural_scroll", Title: "Défilement naturel", Keywords: []string{"inverser"}}}}}
 	data, err := Encode(want)
 	if err != nil {
 		t.Fatal(err)

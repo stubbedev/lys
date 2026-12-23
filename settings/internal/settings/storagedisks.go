@@ -2,6 +2,7 @@ package settings
 
 import (
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
@@ -10,7 +11,7 @@ const storageMountPath = "modules.storage.mount-point"
 var mountPoints = checklistRow(checklistSpec{
 	readingKey: "settings-storage-reading", reloadKey: "settings-storage-reload",
 	missingKey: "settings-storage-not-mounted", emptyKey: "settings-storage-none",
-	icon: "ld-hard-drive-symbolic", keepOne: true,
+	icon: symbolic.HardDrive, keepOne: true,
 	read: func(k *kit) checkListing {
 		t := locale.T()
 		disks := k.disks()

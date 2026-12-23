@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/shell/service/recorderipc"
 )
@@ -33,7 +34,7 @@ var (
 	ErrReplayStopped = dbusx.ErrCancelled.Errorf("recorder: the instant replay was stopped before it was armed")
 )
 
-const replayIcon = "ld-history-symbolic"
+const replayIcon = symbolic.History
 
 // ConfigureReplay applies modules.recorder.replay.enable: switching it
 // on arms the replay, off disarms it. An unchanged value leaves a replay

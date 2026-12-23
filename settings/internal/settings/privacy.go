@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -29,7 +30,7 @@ var windowsPerRow = rangeSpec{
 
 func privacyPage(*config.Config) pageSpec {
 	return pageSpec{
-		id: settingspage.PrivacyID, navKey: "settings-nav-privacy", icon: "ld-eye-symbolic",
+		id: settingspage.PrivacyID, navKey: "settings-nav-privacy", icon: symbolic.Eye,
 		header: "settings-page-privacy",
 		sections: []sectionSpec{
 			{title: "settings-section-screen-share", rows: []rowSpec{field("portal.screen-cast.reminder-days", durationChips(inDays, after(7*day), after(30*day), after(90*day), zeroAs(never)))}},
@@ -218,13 +219,13 @@ func (l *grantsList) render() {
 	group := l.rows
 	switch {
 	case l.unreadable != nil:
-		l.state.Unavailable("ld-shield-check-symbolic", t.Get("settings-privacy-unavailable"), l.unreadable)
+		l.state.Unavailable(symbolic.ShieldCheck, t.Get("settings-privacy-unavailable"), l.unreadable)
 		return
 	case l.failure != nil:
 		l.state.Error(t.Get(l.failedKey), l.failure, nil)
 		l.failure = nil
 	case len(l.apps) == 0:
-		l.state.Empty("ld-shield-check-symbolic", t.Get("settings-privacy-none"))
+		l.state.Empty(symbolic.ShieldCheck, t.Get("settings-privacy-none"))
 		return
 	default:
 		l.state.Clear()
@@ -273,7 +274,7 @@ func (l *grantsList) appIcon(id string) string {
 	if a, ok := l.installed.byID[id]; ok && a.Icon() != "" {
 		return a.Icon()
 	}
-	return appFallbackIcon
+	return symbolic.NoApp
 }
 
 func (l *grantsList) renderByResource(group *widget.ItemGroup) {

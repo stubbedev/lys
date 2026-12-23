@@ -13,6 +13,7 @@ import (
 	"testing/iotest"
 
 	"github.com/stubbedev/lys/desktop/icons/icontest"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
 
 const homeSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 12l9-9 9 9" stroke="#000" stroke-width="2" fill="none"/></svg>`
@@ -171,7 +172,7 @@ func TestListMergesTheThemeRoots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"ld-activity-symbolic", "shared-symbolic", "si-gmail-symbolic"}; !slices.Equal(got, want) {
+	if want := []string{symbolic.Activity, "shared-symbolic", symbolic.LogoGmail}; !slices.Equal(got, want) {
 		t.Errorf("List = %v, want %v", got, want)
 	}
 }

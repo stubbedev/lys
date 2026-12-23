@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -260,7 +261,7 @@ func unavailableFingerprint(t *testing.T, p widget.Widget) *cardState {
 	t.Helper()
 	var states []*cardState
 	for _, s := range unavailableStates(p) {
-		if s.glyph.Name() == "ld-fingerprint-symbolic" {
+		if s.glyph.Name() == symbolic.Fingerprint {
 			states = append(states, s)
 		}
 	}
@@ -274,7 +275,7 @@ func TestWithoutAReaderTheSectionSaysWhyAndDrawsNoHands(t *testing.T) {
 	r := startFprint(t, false)
 	r.l.until("the reader asked for", func() bool { c, _ := r.manager.snapshot(); return len(c) == 1 })
 	r.l.until("the fingerprint section", func() bool {
-		return slices.ContainsFunc(unavailableStates(r.p), func(s *cardState) bool { return s.glyph.Name() == "ld-fingerprint-symbolic" })
+		return slices.ContainsFunc(unavailableStates(r.p), func(s *cardState) bool { return s.glyph.Name() == symbolic.Fingerprint })
 	})
 	if r.p.fingerprint != nil || len(r.methods()) != 0 {
 		t.Fatalf("section %v, device calls %v", r.p.fingerprint != nil, r.methods())

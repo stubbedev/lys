@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -165,7 +166,7 @@ func TestHyprIconsFollowTheSharedRule(t *testing.T) {
 		{"firefox", "Music - YouTube", "yt"},
 		{"steam", "", "steam"},
 		{"foot", "", "term"},
-		{"firefox", "", "si-firefox-symbolic"},
+		{"firefox", "", symbolic.LogoFirefox},
 		{"zz-none", "", "fb"},
 		{"Foot", "", "fb"},
 		{"Firefox", "", "fb"},
@@ -614,7 +615,7 @@ func TestHyprlandIgnoredEventsCostNoQuery(t *testing.T) {
 	}
 	// A title: pattern makes title events count.
 	m.cfg.AppIconsShow = true
-	m.cfg.AppIconMap = map[string]string{"title:*vim*": "ld-code-symbolic"}
+	m.cfg.AppIconMap = map[string]string{"title:*vim*": symbolic.Code}
 	if !m.relevant(hyprland.Event{Kind: hyprland.EventWindowTitleV2}) {
 		t.Error("title event ignored despite a title: pattern")
 	}

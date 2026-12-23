@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -195,10 +196,10 @@ func batteryDropdown(ctx ModuleContext) widget.Widget {
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "battery-dropdown")
-	v.Append(dropdownHeader(font, "ld-battery-full-symbolic", i18n.T("dropdown-battery-title")), false)
+	v.Append(dropdownHeader(font, symbolic.BatteryFull, i18n.T("dropdown-battery-title")), false)
 	content := dropdownContent()
 	v.body = pageStack()
-	empty := widgets.EmptyState(widget.TextFace{Font: font, Px: px}, "ld-unplug-symbolic",
+	empty := widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.Unplug,
 		i18n.T("dropdown-battery-no-battery-title"), i18n.T("dropdown-battery-no-battery-description"))
 	v.body.Add("empty", empty)
 	v.body.Add("battery", v.batterySection())
@@ -338,7 +339,7 @@ func (v *batteryView) healthDetail() *widget.Box {
 // infoNote is the note a section shows when a feature is missing: lys-ui's alert with the info icon.
 func (v *batteryView) infoNote(class, text string) *widget.Alert {
 	a := widget.NewAlert(v.font, text, "")
-	a.SetIcon(widget.NewThemeIcon("ld-info-symbolic", itemIconPx))
+	a.SetIcon(widget.NewThemeIcon(symbolic.Info, itemIconPx))
 	a.AddClass(class)
 	return a
 }

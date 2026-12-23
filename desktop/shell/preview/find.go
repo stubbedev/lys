@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/dochelper/pagetext"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
@@ -15,9 +16,8 @@ import (
 
 // The find bar's icons, their size, and how wide its field is.
 const (
-	previousMatchIcon = "ld-chevron-up-symbolic"
-	nextMatchIcon     = "ld-chevron-down-symbolic"
-	closeFindIcon     = "ld-x-symbolic"
+	previousMatchIcon = symbolic.ChevronUp
+	nextMatchIcon     = symbolic.ChevronDown
 	findIconPx        = 16
 	findChars         = 24
 )
@@ -78,7 +78,7 @@ func newFinder(font render.Font, r *reading, src searched, invoke, spawn func(fu
 	f.bar.Append(f.status, false)
 	f.bar.Append(f.button(previousMatchIcon, "preview-find-previous", func() { f.next(-1) }), false)
 	f.bar.Append(f.button(nextMatchIcon, "preview-find-next", func() { f.next(1) }), false)
-	f.bar.Append(f.button(closeFindIcon, "preview-find-close", func() { f.end() }), false)
+	f.bar.Append(f.button(symbolic.Close, "preview-find-close", func() { f.end() }), false)
 	f.bar.SetVisible(false)
 	return f
 }

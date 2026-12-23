@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
@@ -154,7 +155,7 @@ func firstPage(sections []navSection) string {
 
 func motionPage(*config.Config) pageSpec {
 	return pageSpec{
-		id: motionPageID, navKey: "settings-nav-motion", icon: "ld-zap-symbolic",
+		id: motionPageID, navKey: "settings-nav-motion", icon: symbolic.Zap,
 		header: "settings-page-motion",
 		sections: []sectionSpec{
 			{title: "settings-section-general", rows: []rowSpec{

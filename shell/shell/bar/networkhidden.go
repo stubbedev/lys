@@ -6,13 +6,14 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
 var hiddenSecurities = []network.SecurityType{network.SecurityWPA2, network.SecurityWPA3, network.SecurityEnterprise, network.SecurityWEP, network.SecurityNone}
 
-const hiddenNetworkIcon = "ld-wifi-symbolic"
+const hiddenNetworkIcon = symbolic.Wifi
 
 type netHiddenForm struct {
 	*formCard

@@ -10,6 +10,7 @@ import (
 	"math"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
@@ -31,7 +32,7 @@ const (
 	RowEdgeGap      = 8
 	RowHalfGap      = 2
 	searchIconPx    = 22
-	SearchIconName  = "ld-search-symbolic"
+	SearchIconName  = symbolic.Search
 )
 
 // ScaledPx is the styling scale's measure of logical pixels.

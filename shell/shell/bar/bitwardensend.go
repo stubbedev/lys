@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/secrets/vault"
 	"github.com/stubbedev/lys/ui/widget"
@@ -66,9 +67,9 @@ func bwSendName(s vault.Send) string {
 // bwSendIcon is a Send's glyph by what it carries.
 func bwSendIcon(t vault.SendType) string {
 	if t == vault.SendFile {
-		return "ld-file-symbolic"
+		return symbolic.File
 	}
-	return "ld-file-text-symbolic"
+	return symbolic.FileText
 }
 
 func (v *bitwardenView) buildSends() widget.Widget {
@@ -106,7 +107,7 @@ func (v *bitwardenView) buildSends() widget.Widget {
 	v.sendList = list
 	v.sendSt = pageStack()
 	v.sendSt.Add("sends", scrolledCard(card, ""))
-	v.sendSt.Add("empty", widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, "ld-send-symbolic", i18n.T("dropdown-bitwarden-send-none"), ""))
+	v.sendSt.Add("empty", widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.Send, i18n.T("dropdown-bitwarden-send-none"), ""))
 	page.Append(v.sendSt, true)
 	return page
 }
@@ -149,7 +150,7 @@ func (v *bitwardenView) listSends(sends []vault.Send) {
 		row.SetSmall(true)
 		row.SetEllipsize(true)
 		row.SetMedia(widget.NewThemeIcon(bwSendIcon(s.Type), int(v.px*1.2)), widget.MediaTile)
-		row.AddAction(ghostIconButton(widget.NewThemeIcon("ld-trash-2-symbolic", int(v.px)), i18n.T("dropdown-bitwarden-send-delete", i18n.Str("name", bwSendName(s))), func() { v.deleteSend(s.ID) }))
+		row.AddAction(ghostIconButton(widget.NewThemeIcon(symbolic.Delete, int(v.px)), i18n.T("dropdown-bitwarden-send-delete", i18n.Str("name", bwSendName(s))), func() { v.deleteSend(s.ID) }))
 		v.sendList.Append(row)
 	}
 	if len(sends) == 0 {

@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/htmlview/htmlwidget"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/thumbnail"
@@ -32,8 +33,7 @@ import (
 // folderIcon is a folder's glyph, and openIcon the bare frame's Open
 // button's, openIconPx its size.
 const (
-	folderIcon = "ld-folder-symbolic"
-	openIcon   = "ld-external-link-symbolic"
+	folderIcon = symbolic.Folder
 	openIconPx = 16
 )
 
@@ -365,7 +365,7 @@ func (v *View) frameTitled() {
 		strip.Append(c, false)
 	}
 	if v.cfg.Open != nil {
-		v.open = v.openButton(widget.NewThemeIcon(openIcon, openIconPx))
+		v.open = v.openButton(widget.NewThemeIcon(symbolic.Open, openIconPx))
 		v.open.AddClass(css.Flat)
 		v.open.SetTooltip(i18n.T("preview-open"))
 		v.open.SetAccessibleName(i18n.T("preview-open"))

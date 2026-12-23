@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
@@ -22,7 +23,7 @@ import (
 func TestPickersFocusTheirSearchEntry(t *testing.T) {
 	open := map[string]func(t *testing.T) (*fakePickers, *widget.Entry, widget.Widget){
 		"icon": func(t *testing.T) (*fakePickers, *widget.Entry, widget.Widget) {
-			_, c, f := openIconPicker(t, "", "ld-battery-symbolic", "tb-cpu-symbolic")
+			_, c, f := openIconPicker(t, "", symbolic.Battery, "tb-cpu-symbolic")
 			return f, c.picker.search, c.picker.grid
 		},
 	}
@@ -397,19 +398,19 @@ func TestIconPickerGridPaintsNoBackground(t *testing.T) {
 // one is selected and no other, and none when it does not show.
 // Filtering writes nothing.
 func TestIconPickerFiltersAndMarksTheCurrent(t *testing.T) {
-	k, c, f := openIconPicker(t, "ld-bell-symbolic", "ld-battery-symbolic", "ld-bell-symbolic", "tb-cpu-symbolic")
+	k, c, f := openIconPicker(t, symbolic.Bell, symbolic.Battery, symbolic.Bell, "tb-cpu-symbolic")
 	p := c.picker
 	cells := cellsInView(p)
-	if len(cells) != 3 || !slices.Equal(selectedCells(cells), []string{"ld-bell-symbolic"}) {
+	if len(cells) != 3 || !slices.Equal(selectedCells(cells), []string{symbolic.Bell}) {
 		t.Fatalf("the grid shows %v, selected %v; want all three, the current one selected", names(cells), selectedCells(cells))
 	}
 	p.search.Insert("LD-B")
 	relayOut(p)
 	cells = cellsInView(p)
-	if want := []string{"ld-battery-symbolic", "ld-bell-symbolic"}; !slices.Equal(names(cells), want) {
+	if want := []string{symbolic.Battery, symbolic.Bell}; !slices.Equal(names(cells), want) {
 		t.Errorf("the filter shows %v, want the two ld-b icons", names(cells))
 	}
-	if !slices.Equal(selectedCells(cells), []string{"ld-bell-symbolic"}) {
+	if !slices.Equal(selectedCells(cells), []string{symbolic.Bell}) {
 		t.Errorf("filtered, %v selected, want the current icon", selectedCells(cells))
 	}
 	p.search.SelectAll()
@@ -425,7 +426,7 @@ func TestIconPickerFiltersAndMarksTheCurrent(t *testing.T) {
 	if cells := cellsInView(p); len(cells) != 0 || len(p.shown) != 0 {
 		t.Errorf("a query matching nothing shows %v", names(cells))
 	}
-	if f.closed != 0 || k.store.value(iconPickerPath) != "ld-bell-symbolic" {
+	if f.closed != 0 || k.store.value(iconPickerPath) != symbolic.Bell {
 		t.Errorf("filtering wrote %v (closed %d)", k.store.value(iconPickerPath), f.closed)
 	}
 }
@@ -494,7 +495,7 @@ func TestIconPickerHoversOnlyTheCellUnderThePointer(t *testing.T) {
 // included; icons elsewhere in a theme are not offered.
 func TestIconNamesListTheIconSearchPath(t *testing.T) {
 	user, packaged := t.TempDir(), t.TempDir()
-	for root, name := range map[string]string{user: "si-gmail-symbolic", packaged: "ld-activity-symbolic"} {
+	for root, name := range map[string]string{user: symbolic.LogoGmail, packaged: symbolic.Activity} {
 		dir := filepath.Join(root, "hicolor", "scalable", "actions")
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
@@ -512,7 +513,7 @@ func TestIconNamesListTheIconSearchPath(t *testing.T) {
 	}
 	widget.SetIconSearchPaths([]string{user, packaged})
 	t.Cleanup(func() { widget.SetIconSearchPaths(nil) })
-	if got, want := installedIconNames(), []string{"ld-activity-symbolic", "si-gmail-symbolic"}; !slices.Equal(got, want) {
+	if got, want := installedIconNames(), []string{symbolic.Activity, symbolic.LogoGmail}; !slices.Equal(got, want) {
 		t.Errorf("the picker offers %v, want %v", got, want)
 	}
 }

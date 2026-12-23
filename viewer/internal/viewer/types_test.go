@@ -1,9 +1,7 @@
 package viewer
 
 import (
-	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -11,8 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/dochelper"
-	"github.com/stubbedev/lys/desktop/icons"
-	"github.com/stubbedev/lys/desktop/resources"
+	"github.com/stubbedev/lys/desktop/resources/symbolic/symbolictest"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -80,47 +77,12 @@ func TestTheDesktopFileClaimsTheTypesTheViewerShows(t *testing.T) {
 	}
 }
 
-func listedIcons(t *testing.T) []string {
-	t.Helper()
-	list, err := os.ReadFile(filepath.Join("..", "..", "resources", "icons.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return strings.Fields(string(list))
-}
-
 func TestEveryIconTheViewerShowsIsOneItShips(t *testing.T) {
-	listed := listedIcons(t)
-	own, err := filepath.Glob("*.go")
+	repo := filepath.Join("..", "..", "..")
+	sources, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	sources := append(own, filepath.Join("..", "..", "..", "desktop", "shell", "preview", "view.go"), filepath.Join("..", "..", "..", "desktop", "mime", "mime.go"))
-	named := map[string]bool{}
-	for _, f := range sources {
-		if strings.HasSuffix(f, "_test.go") {
-			continue
-		}
-		data, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, icon := range icons.QuotedNames(string(data)) {
-			named[icon] = true
-			if !slices.Contains(listed, icon) {
-				t.Errorf("%s names %s, which resources/icons.txt does not list", f, icon)
-			}
-		}
-	}
-	if !named[trashIcon] || !named["ld-folder-symbolic"] || !named["ld-file-image-symbolic"] {
-		t.Fatalf("found %v, so the pattern or the sources are wrong", named)
-	}
-	for _, icon := range listed {
-		if !named[icon] {
-			t.Errorf("resources/icons.txt lists %s, which nothing the viewer shows names", icon)
-		}
-		if _, err := fs.Stat(resources.Icons, path.Join(resources.IconsDir, icon+".svg")); err != nil {
-			t.Errorf("resources/icons.txt lists %s, which the bundle does not hold", icon)
-		}
-	}
+	sources = append(sources, filepath.Join(repo, "desktop", "shell", "preview", "view.go"), filepath.Join(repo, "desktop", "mime", "mime.go"))
+	symbolictest.RequireShipped(t, filepath.Join("..", "..", "resources", "icons.txt"), sources...)
 }

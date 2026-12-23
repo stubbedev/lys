@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -31,7 +32,7 @@ func connectSound(ctx context.Context) (*pulse.Service, error) { return pulse.Co
 
 func soundPage(*config.Config) pageSpec {
 	return pageSpec{
-		id: soundID, navKey: "settings-nav-sound", icon: "ld-audio-lines-symbolic",
+		id: soundID, navKey: "settings-nav-sound", icon: symbolic.AudioLines,
 		header: "settings-page-sound",
 		lead:   soundLead,
 		panel: []panelSetting{
@@ -118,7 +119,7 @@ func (p *soundPanel) connect() {
 		}
 		if c.err != nil {
 			log.Printf("settings: sound: %v", c.err)
-			p.output.state.Unavailable("ld-volume-x-symbolic", locale.T().Get("settings-sound-unreachable"), c.err)
+			p.output.state.Unavailable(symbolic.VolumeX, locale.T().Get("settings-sound-unreachable"), c.err)
 			return
 		}
 		p.svc = c.svc
@@ -256,8 +257,8 @@ type streamKind struct {
 }
 
 var (
-	playbackStreams  = streamKind{device: pulse.DeviceOutput, glyphs: speakerGlyphs, emptyIcon: "ld-volume-x-symbolic", emptyKey: "settings-sound-no-apps", routeKey: "settings-sound-app-output"}
-	recordingStreams = streamKind{device: pulse.DeviceInput, glyphs: micGlyphs, emptyIcon: "ld-mic-off-symbolic", emptyKey: "settings-sound-no-recording", routeKey: "settings-sound-app-input"}
+	playbackStreams  = streamKind{device: pulse.DeviceOutput, glyphs: speakerGlyphs, emptyIcon: symbolic.VolumeX, emptyKey: "settings-sound-no-apps", routeKey: "settings-sound-app-output"}
+	recordingStreams = streamKind{device: pulse.DeviceInput, glyphs: micGlyphs, emptyIcon: symbolic.MicOff, emptyKey: "settings-sound-no-recording", routeKey: "settings-sound-app-input"}
 )
 
 type streamList struct {
@@ -365,7 +366,7 @@ func newDeviceControls(p *soundPanel, kind pulse.DeviceType) *deviceControls {
 		key := c.keys[i]
 		p.act(func(ctx context.Context, svc *pulse.Service) error { return svc.SetDefault(ctx, key) })
 	}
-	c.more = k.iconButton("ld-ellipsis-symbolic", "settings-sound-device-options", c.openMenu)
+	c.more = k.iconButton(symbolic.Ellipsis, "settings-sound-device-options", c.openMenu)
 	c.more.SetAccessibleName(t.Get("settings-sound-device-options"))
 	c.rows.Append(k.row(t.Get("settings-sound-device"), "").withControl(c.devices).withTrailing(c.more))
 	c.volume = k.valueSlider(0, 100, unitPercent.format(0))
@@ -530,7 +531,7 @@ type appRow struct {
 
 func newAppRow(p *soundPanel, kind streamKind, key pulse.StreamKey) *appRow {
 	k := p.k
-	r := &appRow{kind: kind, icon: widget.NewThemeIconFallback(appFallbackIcon, k.px(appIconPx))}
+	r := &appRow{kind: kind, icon: widget.NewThemeIconFallback(symbolic.NoApp, k.px(appIconPx))}
 	r.icon.AddClass("sound-app-icon")
 	r.route = widget.NewDropdown(widget.TextFace{Font: k.face, Px: k.textPx()}, nil, 0)
 	r.route.OnSelect = func(i int) {
@@ -581,14 +582,14 @@ func (r *appRow) showRoutes(s pulse.AudioStream, devices []pulse.Device, name st
 }
 
 func streamIcon(s pulse.AudioStream) string {
-	return cmp.Or(s.Media.IconName, appFallbackIcon)
+	return cmp.Or(s.Media.IconName, symbolic.NoApp)
 }
 
 type muteGlyphs struct{ sounding, muted string }
 
 var (
-	speakerGlyphs = muteGlyphs{sounding: "ld-volume-2-symbolic", muted: "ld-volume-x-symbolic"}
-	micGlyphs     = muteGlyphs{sounding: "ld-mic-symbolic", muted: "ld-mic-off-symbolic"}
+	speakerGlyphs = muteGlyphs{sounding: symbolic.Volume2, muted: symbolic.VolumeX}
+	micGlyphs     = muteGlyphs{sounding: symbolic.Mic, muted: symbolic.MicOff}
 )
 
 type muteToggle struct {

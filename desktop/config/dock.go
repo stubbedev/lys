@@ -1,5 +1,7 @@
 package config
 
+import "github.com/stubbedev/lys/desktop/resources/symbolic"
+
 // DockEdge is the screen edge the dock sits on.
 //
 // Screen edge the dock sits on.
@@ -76,7 +78,7 @@ func DefaultsDock() DockConfig {
 		HoverZoom:       true,
 		HoverZoomSize:   Scale(3),
 		Pinned:          []string{},
-		Icon:            "ld-app-window-symbolic",
+		Icon:            symbolic.AppWindow,
 	}
 }
 

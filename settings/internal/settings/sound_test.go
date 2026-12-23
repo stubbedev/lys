@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -435,7 +436,7 @@ func TestAMutedServerShowsTheCrossedOutGlyphs(t *testing.T) {
 }
 
 func TestAnAppWithoutAnIconShowsTheGenericAppIcon(t *testing.T) {
-	if got := streamIcon(pulse.AudioStream{}); got != appFallbackIcon {
+	if got := streamIcon(pulse.AudioStream{}); got != symbolic.NoApp {
 		t.Errorf("a stream without an icon shows %q", got)
 	}
 	if got := streamIcon(pulse.AudioStream{Media: pulse.MediaInfo{IconName: "mpv"}}); got != "mpv" {

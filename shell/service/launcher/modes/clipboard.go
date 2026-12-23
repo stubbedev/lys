@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -203,7 +204,7 @@ type kindView struct {
 // kindViews holds a kindView for every clipboard.Kind.
 var kindViews = [clipboard.KindOther + 1]kindView{
 	clipboard.KindText: {
-		icon: "ld-file-text-symbolic",
+		icon: symbolic.FileText,
 		label: func(_ *i18n.Loader, e clipboard.Entry, maxChars int) string {
 			line, _ := e.Line(maxChars)
 			return line
@@ -213,7 +214,7 @@ var kindViews = [clipboard.KindOther + 1]kindView{
 		},
 	},
 	clipboard.KindFiles: {
-		icon: "ld-folder-symbolic",
+		icon: symbolic.Folder,
 		label: func(l *i18n.Loader, e clipboard.Entry, maxChars int) string {
 			return filesLabel(l, e.Paths(), maxChars)
 		},
@@ -226,7 +227,7 @@ var kindViews = [clipboard.KindOther + 1]kindView{
 		},
 	},
 	clipboard.KindImage: {
-		icon: "ld-image-symbolic",
+		icon: symbolic.Image,
 		label: func(l *i18n.Loader, e clipboard.Entry, _ int) string {
 			return sizedLabel(l, "launcher-clipboard-image", e)
 		},
@@ -235,7 +236,7 @@ var kindViews = [clipboard.KindOther + 1]kindView{
 		},
 	},
 	clipboard.KindOther: {
-		icon: "ld-layers-symbolic",
+		icon: symbolic.Layers,
 		label: func(l *i18n.Loader, e clipboard.Entry, _ int) string {
 			return sizedLabel(l, "launcher-clipboard-other", e)
 		},

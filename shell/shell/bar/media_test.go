@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -153,16 +154,16 @@ func TestMediaIconResolution(t *testing.T) {
 		env  mediaIconEnv
 		want string
 	}{
-		{"default mode", config.MediaIconTypeDefault, nil, spotify, env("ld-music-symbolic"), "ld-music-symbolic"},
-		{"disc mode", config.MediaIconTypeSpinningDisc, nil, spotify, env("ld-disc-3-symbolic"), "ld-disc-3-symbolic"},
-		{"mapped built-in", config.MediaIconTypeApplicationMapped, nil, spotify, env("si-spotify-symbolic"), "si-spotify-symbolic"},
-		{"user mapping wins", config.MediaIconTypeApplicationMapped, map[string]string{"*spotify*": "my-spotify"}, spotify, env("my-spotify", "si-spotify-symbolic"), "my-spotify"},
+		{"default mode", config.MediaIconTypeDefault, nil, spotify, env(symbolic.Music), symbolic.Music},
+		{"disc mode", config.MediaIconTypeSpinningDisc, nil, spotify, env(symbolic.Disc3), symbolic.Disc3},
+		{"mapped built-in", config.MediaIconTypeApplicationMapped, nil, spotify, env(symbolic.LogoSpotify), symbolic.LogoSpotify},
+		{"user mapping wins", config.MediaIconTypeApplicationMapped, map[string]string{"*spotify*": "my-spotify"}, spotify, env("my-spotify", symbolic.LogoSpotify), "my-spotify"},
 		{"mapped falls to the entry's -symbolic", config.MediaIconTypeApplicationMapped, nil, obscure, env("obscure-symbolic"), "obscure-symbolic"},
 		{"mapped missing tries the desktop icon", config.MediaIconTypeApplicationMapped, nil, obscure, env(), "obscure-app"},
-		{"mapped with nothing is icon-name", config.MediaIconTypeApplicationMapped, nil, bare, env(), "ld-music-symbolic"},
+		{"mapped with nothing is icon-name", config.MediaIconTypeApplicationMapped, nil, bare, env(), symbolic.Music},
 		{"application reads the desktop entry", config.MediaIconTypeApplication, nil, obscure, env(), "obscure-app"},
-		{"application without one is icon-name", config.MediaIconTypeApplication, nil, spotify, env("spotify-symbolic"), "ld-music-symbolic"},
-		{"a missing resolved icon is icon-name", config.MediaIconTypeSpinningDisc, nil, spotify, env(), "ld-music-symbolic"},
+		{"application without one is icon-name", config.MediaIconTypeApplication, nil, spotify, env("spotify-symbolic"), symbolic.Music},
+		{"a missing resolved icon is icon-name", config.MediaIconTypeSpinningDisc, nil, spotify, env(), symbolic.Music},
 	} {
 		c := cfg
 		c.IconType, c.PlayerIcons = tc.mode, tc.user
@@ -256,7 +257,7 @@ func TestLoadFileAppliesMedia(t *testing.T) {
 	if mappings := m.PlayerIconMappings(); len(mappings) != 2 || mappings[0].Pattern != "*aaa*" {
 		t.Errorf("player-icons = %v, want sorted", mappings)
 	}
-	if d := config.DefaultsMedia(); d.IconType != config.MediaIconTypeApplicationMapped || d.SpinningDiscIcon != "ld-disc-3-symbolic" || d.IconName != "ld-music-symbolic" {
+	if d := config.DefaultsMedia(); d.IconType != config.MediaIconTypeApplicationMapped || d.SpinningDiscIcon != symbolic.Disc3 || d.IconName != symbolic.Music {
 		t.Errorf("defaults = %+v", d)
 	}
 }
@@ -309,7 +310,7 @@ func TestMediaDropdownTransport(t *testing.T) {
 	if v.mode != "player" || v.title.Text() != "Song" || v.artist.Text() != i18n.T("dropdown-media-unknown-artist") {
 		t.Fatalf("player view = mode %q, title %q, artist %q", v.mode, v.title.Text(), v.artist.Text())
 	}
-	if v.playIcon.Name() != "ld-pause-symbolic" || v.loopIcon.Name() != "ld-repeat-1-symbolic" {
+	if v.playIcon.Name() != symbolic.Pause || v.loopIcon.Name() != symbolic.Repeat1 {
 		t.Errorf("icons = %q/%q, want pause and repeat-1", v.playIcon.Name(), v.loopIcon.Name())
 	}
 	if !v.loop.HasClass("active") || v.shuffle.HasClass("active") {
@@ -472,7 +473,7 @@ func TestMediaPickerChrome(t *testing.T) {
 	// The active row checks with ld-check-symbolic;
 	// buttons hide their subtrees from the walks, so the view carries
 	// the icon.
-	if v.check == nil || v.check.Name() != "ld-check-symbolic" || !v.check.HasClass("media-source-option-check") {
+	if v.check == nil || v.check.Name() != symbolic.Check || !v.check.HasClass("media-source-option-check") {
 		t.Errorf("check icon = %v, want the ld-check-symbolic media-source-option-check", v.check)
 	}
 
@@ -510,11 +511,11 @@ func TestMediaTransportButtonsAreUnpaddedPointers(t *testing.T) {
 		glyph string
 		px    float64
 	}{
-		{v.shuffle, "ld-shuffle-symbolic", mediaControlPx},
-		{v.previous, "ld-skip-back-symbolic", mediaControlPx},
-		{v.playPause, "ld-play-symbolic", mediaPlayPx},
-		{v.next, "ld-skip-forward-symbolic", mediaControlPx},
-		{v.loop, "ld-repeat-symbolic", mediaControlPx},
+		{v.shuffle, symbolic.Shuffle, mediaControlPx},
+		{v.previous, symbolic.SkipBack, mediaControlPx},
+		{v.playPause, symbolic.Play, mediaPlayPx},
+		{v.next, symbolic.SkipForward, mediaControlPx},
+		{v.loop, symbolic.Repeat, mediaControlPx},
 	} {
 		bare := widget.NewButton(widget.NewThemeIcon(tc.glyph, int(tc.px)), 0, 0)
 		bare.AddClass(tc.b.Classes()...)
@@ -527,8 +528,8 @@ func TestMediaTransportButtonsAreUnpaddedPointers(t *testing.T) {
 		}
 	}
 	// Negative: constructor padding would show up as a padded measure.
-	padded := widget.NewButton(widget.NewThemeIcon("ld-play-symbolic", int(px)), 6, 6)
-	if widget.SizeWithin(padded, availSize(200, 200)) == widget.SizeWithin(widget.NewThemeIcon("ld-play-symbolic", int(px)), availSize(200, 200)) {
+	padded := widget.NewButton(widget.NewThemeIcon(symbolic.Play, int(px)), 6, 6)
+	if widget.SizeWithin(padded, availSize(200, 200)) == widget.SizeWithin(widget.NewThemeIcon(symbolic.Play, int(px)), availSize(200, 200)) {
 		t.Error("a padded button measures like its icon; the test cannot see padding")
 	}
 }

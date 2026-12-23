@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/geo"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/strftime"
 	"github.com/stubbedev/lys/lib/render"
@@ -59,13 +60,13 @@ func TestWeatherNamesItsPlaceOrElseItsCoordinates(t *testing.T) {
 }
 
 func TestWeatherConditionIconsHaveDayAndNight(t *testing.T) {
-	if weatherLookOf(weather.CondClear).glyph(true) != "ld-sun-symbolic" || weatherLookOf(weather.CondClear).glyph(false) != "ld-moon-symbolic" {
+	if weatherLookOf(weather.CondClear).glyph(true) != symbolic.Sun || weatherLookOf(weather.CondClear).glyph(false) != symbolic.Moon {
 		t.Error("clear day/night icons")
 	}
 	if weatherLookOf(weather.CondRain).glyph(true) != weatherLookOf(weather.CondRain).glyph(false) {
 		t.Error("rain has a single glyph")
 	}
-	if weatherLookOf(weather.CondUnknown).glyph(true) != "ld-cloud-symbolic" {
+	if weatherLookOf(weather.CondUnknown).glyph(true) != symbolic.Cloud {
 		t.Error("unknown condition icon")
 	}
 	if weatherLookOf(weather.CondHail).tint != "stormy" || weatherLookOf(weather.CondMist).tint != "cloudy" {
@@ -208,7 +209,7 @@ func TestWeatherModuleFollowsTheService(t *testing.T) {
 	}
 	wm := m.(*weatherModule)
 	waitForText(t, wm.ctx.loop, wm.btn.Label(), "20°C")
-	waitHeadless(t, wm.ctx.loop, "the night icon", func() bool { return wm.icon.Name() == "ld-moon-symbolic" })
+	waitHeadless(t, wm.ctx.loop, "the night icon", func() bool { return wm.icon.Name() == symbolic.Moon })
 }
 
 func weatherLabelIn(t *testing.T, units config.TemperatureUnit, imperialRegion bool) string {

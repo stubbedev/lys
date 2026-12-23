@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -27,9 +28,9 @@ func (*Links) Spec() Spec { return Spec{Section: SectionLinks, Weight: 8} }
 
 func linkIcon(raw string) launcher.Icon {
 	if raw == "" {
-		return launcher.IconName("ld-link-symbolic")
+		return launcher.IconName(symbolic.Link)
 	}
-	return appIcon(raw, "ld-link-symbolic")
+	return appIcon(raw, symbolic.Link)
 }
 
 // Load implements Provider.
@@ -83,7 +84,7 @@ func (l *Links) Actions(e Entry) []Action {
 			return l.urlActions(d.URL)
 		}
 		// Enter on a link that wants a query asks for one.
-		return []Action{{Title: i18n.T("launcher-action-open"), Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome {
+		return []Action{{Title: i18n.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
 			if d.Keyword != "" {
 				return SetQuery{Text: d.Keyword + " "}
 			}
@@ -95,7 +96,7 @@ func (l *Links) Actions(e Entry) []Action {
 
 func (l *Links) urlActions(target string) []Action {
 	return []Action{
-		{Title: i18n.T("launcher-action-open"), Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome {
+		{Title: i18n.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
 			return l.env.open(i18n.T("launcher-action-open"), target)
 		}},
 		copyAction(i18n.T("launcher-action-copy-url"), target),

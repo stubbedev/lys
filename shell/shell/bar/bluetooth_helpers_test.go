@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 )
 
@@ -134,7 +135,7 @@ func TestSplitDeviceListsSorts(t *testing.T) {
 }
 
 func TestResolveDeviceDisplay(t *testing.T) {
-	if d := resolveDeviceDisplay(bluetooth.Device{}); d.name != "-" || d.icon != "ld-bluetooth-symbolic" {
+	if d := resolveDeviceDisplay(bluetooth.Device{}); d.name != "-" || d.icon != symbolic.Bluetooth {
 		t.Errorf("empty device display = %+v", d)
 	}
 	if d := resolveDeviceDisplay(bluetooth.Device{Name: new("Pods")}); d.name != "Pods" {

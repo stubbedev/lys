@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/osdview"
@@ -253,13 +254,13 @@ func TestDismissFollowsTheLatestEvent(t *testing.T) {
 
 func TestAToastTakesWhatItLeavesEmptyFromItsPreset(t *testing.T) {
 	osd := config.DefaultsOsd()
-	osd.Presets = []config.ToastPreset{{ID: "saved", Label: new("Saved"), Icon: new("ld-check-symbolic")}, {ID: "bare"}}
+	osd.Presets = []config.ToastPreset{{ID: "saved", Label: new("Saved"), Icon: new(symbolic.Check)}, {ID: "bare"}}
 	for name, c := range map[string]struct {
 		toast widgetipc.Toast
 		want  osdview.Event
 	}{
-		"the preset alone":        {widgetipc.Toast{Preset: "saved"}, osdview.Toast("Saved", "ld-check-symbolic")},
-		"another label and a bar": {widgetipc.Toast{Preset: "saved", Label: "Stored", Percentage: new(30.0)}, osdview.Toast("Stored", "ld-check-symbolic").WithPercent(30)},
+		"the preset alone":        {widgetipc.Toast{Preset: "saved"}, osdview.Toast("Saved", symbolic.Check)},
+		"another label and a bar": {widgetipc.Toast{Preset: "saved", Label: "Stored", Percentage: new(30.0)}, osdview.Toast("Stored", symbolic.Check).WithPercent(30)},
 		"an empty bar":            {widgetipc.Toast{Label: "x", Percentage: new(0.0)}, osdview.Toast("x", "").WithPercent(0)},
 		"a preset without fields": {widgetipc.Toast{Preset: "bare", Label: "x"}, osdview.Toast("x", "")},
 		"no preset":               {widgetipc.Toast{Label: "x", Icon: "i", Class: "c", DurationMS: 900}, osdview.Toast("x", "i").WithClass("c").WithDuration(900)},
@@ -304,7 +305,7 @@ func TestAudioEventsDedupe(t *testing.T) {
 	}
 	src.source.Muted = true
 	evs := a.next(context.Background(), src)
-	want := osdview.Slider("Mic", "ld-mic-off-symbolic", src.source.Volume.AveragePercentage(), true)
+	want := osdview.Slider("Mic", symbolic.MicOff, src.source.Volume.AveragePercentage(), true)
 	if len(evs) != 1 || evs[0] != want {
 		t.Errorf("muting the mic flashed %+v, want one muted Mic slider", evs)
 	}

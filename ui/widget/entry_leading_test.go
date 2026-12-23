@@ -3,6 +3,7 @@ package widget
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/lib/icons/stock"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -55,7 +56,7 @@ func TestEntryLeadingIconClears(t *testing.T) {
 // The leading icon sits before the text area, never over it.
 func TestEntryLeadingIconClearsText(t *testing.T) {
 	e := NewEntry(TextFace{Font: goldenFace(t), Px: 14}, DarkTheme().Text)
-	e.SetLeadingIcon("system-search-symbolic", 14, nil)
+	e.SetLeadingIcon(stock.SystemSearch, 14, nil)
 	e.SetText("query")
 	SizeWithin(e, Size{W: 200, H: 40})
 	e.Arrange(render.Rect{W: 200, H: 30})

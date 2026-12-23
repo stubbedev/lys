@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/capture"
@@ -119,7 +120,7 @@ func TestShots(t *testing.T) {
 		}
 	}
 	defer apptheme.Setup(application)()
-	if !widget.ThemeIconExists("ld-bluetooth-off-symbolic") {
+	if !widget.ThemeIconExists(symbolic.BluetoothOff) {
 		t.Fatal("lys-shell's icons are not on the search path")
 	}
 	cfg := k.store.svc.Config()

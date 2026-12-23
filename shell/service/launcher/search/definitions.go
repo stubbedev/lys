@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/dictionary"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -28,7 +29,7 @@ const defineWord = "define "
 // definitionsPerBook bounds what one dictionary shows for a word.
 const definitionsPerBook = 3
 
-var iconDefine launcher.Icon = launcher.IconName("ld-scan-text-symbolic")
+var iconDefine launcher.Icon = launcher.IconName(symbolic.ScanText)
 
 // Definitions answers `define word` with the word's definitions in the
 // installed dictd and StarDict dictionaries, each laid out in the

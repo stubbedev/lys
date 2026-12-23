@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/notes"
 )
@@ -32,7 +33,7 @@ const noteWord = "note "
 // by, so a long note costs each keystroke no more than a short one.
 const noteKeywordsMax = 1024
 
-var iconNote launcher.Icon = launcher.IconName("ld-file-text-symbolic")
+var iconNote launcher.Icon = launcher.IconName(symbolic.FileText)
 
 // NoteAnswer answers `note …` with saving it. Any other query costs one
 // comparison.
@@ -66,7 +67,7 @@ func (a *NoteAnswer) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	return []Action{{Title: e.Title, Icon: "ld-file-text-symbolic", Run: func(context.Context) Outcome {
+	return []Action{{Title: e.Title, Icon: symbolic.FileText, Run: func(context.Context) Outcome {
 		return saveNote(a.store, n.text)
 	}}}
 }
@@ -139,7 +140,7 @@ func (n *Notes) Load(ctx context.Context, publish func([]Entry)) {
 func (n *Notes) Actions(e Entry) []Action {
 	switch d := e.Data.(type) {
 	case noteCommand:
-		return []Action{{Title: i18n.T("launcher-note-new"), Icon: "ld-file-text-symbolic", Run: func(context.Context) Outcome {
+		return []Action{{Title: i18n.T("launcher-note-new"), Icon: symbolic.FileText, Run: func(context.Context) Outcome {
 			return Push{Level: n.newNoteLevel()}
 		}}}
 	case notes.Note:
@@ -168,7 +169,7 @@ func noteFailed(note notes.Note, err error) Outcome {
 func (n *Notes) noteActions(note notes.Note) []Action {
 	actions := make([]Action, 0, 4)
 	if n.windows != nil {
-		actions = append(actions, Action{Title: i18n.T("launcher-action-open-note-window"), Icon: "ld-app-window-symbolic", Run: func(ctx context.Context) Outcome {
+		actions = append(actions, Action{Title: i18n.T("launcher-action-open-note-window"), Icon: symbolic.AppWindow, Run: func(ctx context.Context) Outcome {
 			if err := n.windows.Show(ctx, note.Path); err != nil {
 				return noteFailed(note, err)
 			}
@@ -176,20 +177,20 @@ func (n *Notes) noteActions(note notes.Note) []Action {
 		}})
 	}
 	return append(actions,
-		Action{Title: i18n.T("launcher-action-open"), Icon: "ld-file-text-symbolic", Run: func(context.Context) Outcome {
+		Action{Title: i18n.T("launcher-action-open"), Icon: symbolic.FileText, Run: func(context.Context) Outcome {
 			if _, err := n.store.Read(note.Path); err != nil {
 				return noteFailed(note, err)
 			}
 			return n.env.open(note.Title, note.Path)
 		}},
-		Action{Title: i18n.T("launcher-action-copy-text"), Icon: "ld-copy-symbolic", Run: func(context.Context) Outcome {
+		Action{Title: i18n.T("launcher-action-copy-text"), Icon: symbolic.Copy, Run: func(context.Context) Outcome {
 			current, err := n.store.Read(note.Path)
 			if err != nil {
 				return noteFailed(note, err)
 			}
 			return Copy{Text: current.Text}
 		}},
-		Action{Title: i18n.T("launcher-action-delete-note"), Icon: "ld-trash-2-symbolic", Key: ActionKeyDelete, Run: func(context.Context) Outcome {
+		Action{Title: i18n.T("launcher-action-delete-note"), Icon: symbolic.Delete, Key: ActionKeyDelete, Run: func(context.Context) Outcome {
 			if err := n.store.Delete(note.Path); err != nil {
 				return noteFailed(note, err)
 			}

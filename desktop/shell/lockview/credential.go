@@ -21,6 +21,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
@@ -36,13 +37,11 @@ const layoutChars = 4
 // The password entry's peek icons: the
 // eye reveals masked text, the crossed eye masks it again.
 const (
-	peekReveal      = "ld-eye-symbolic"
-	peekConceal     = "ld-eye-off-symbolic"
-	fingerprintIcon = "ld-fingerprint-symbolic"
+	fingerprintIcon = symbolic.Fingerprint
 )
 
 // Icons are the theme icons the prompt draws.
-func Icons() []string { return []string{peekReveal, peekConceal, fingerprintIcon} }
+func Icons() []string { return []string{symbolic.Reveal, symbolic.Conceal, fingerprintIcon} }
 
 // Fingerprint is the fingerprint prompt, shown in place of
 // the password entry while the reader listens: Text beside the glyph, and
@@ -158,7 +157,7 @@ func newPrompt(o Options, onSubmit func(string)) *Prompt {
 	p.Entry.AddClass("lock-secret")
 	p.Entry.SetEcho(widget.EchoPassword)
 	p.iconPx = int(textPx)
-	p.Entry.SetTrailingIcon(peekReveal, textPx, p.togglePeek)
+	p.Entry.SetTrailingIcon(symbolic.Reveal, textPx, p.togglePeek)
 	p.scaleWatch = widget.NewScaleWatch(p.preloadAt)
 	p.Entry.OnActivate = onSubmit
 	p.Error.SetVisible(false)
@@ -310,9 +309,9 @@ func (p *Prompt) preloadAt(scale render.DeviceScale) {
 func (p *Prompt) togglePeek() {
 	p.peeked = !p.peeked
 	p.Entry.EchoReveal(p.peeked)
-	icon := peekReveal
+	icon := symbolic.Reveal
 	if p.peeked {
-		icon = peekConceal
+		icon = symbolic.Conceal
 	}
 	p.Entry.SetTrailingIcon(icon, float64(p.iconPx), p.togglePeek)
 }

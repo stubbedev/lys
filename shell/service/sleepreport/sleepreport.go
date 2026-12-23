@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/sleep"
@@ -20,7 +21,7 @@ import (
 
 const (
 	appName = "lys-shell"
-	icon    = "ld-battery-warning-symbolic"
+	icon    = symbolic.BatteryWarning
 )
 
 // Monitor is the reports lys-power publishes.

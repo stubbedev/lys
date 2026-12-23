@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
@@ -348,11 +349,11 @@ var fitPictures = map[string]picture{
 }
 
 var themeProviderPictures = map[string]picture{
-	string(config.ThemeProviderLysShell):  {icon: "ld-palette-symbolic"},
-	string(config.ThemeProviderMatugen):   {icon: "ld-droplets-symbolic"},
-	string(config.ThemeProviderPywal):     {icon: "ld-droplet-symbolic"},
-	string(config.ThemeProviderWallust):   {icon: "ld-sun-moon-symbolic"},
-	string(config.ThemeProviderWallpaper): {icon: "ld-image-symbolic"},
+	string(config.ThemeProviderLysShell):  {icon: symbolic.Palette},
+	string(config.ThemeProviderMatugen):   {icon: symbolic.Droplets},
+	string(config.ThemeProviderPywal):     {icon: symbolic.Droplet},
+	string(config.ThemeProviderWallust):   {icon: symbolic.SunMoon},
+	string(config.ThemeProviderWallpaper): {icon: symbolic.Image},
 }
 
 // titlebarSide is the side of a titlebar its buttons sit on, as lys-wm's

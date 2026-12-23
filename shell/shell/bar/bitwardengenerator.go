@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bitwarden/generator"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/ui/widget"
@@ -43,7 +44,7 @@ func bwPresets(cfg config.BitwardenConfig) []bwPreset {
 			name: p.Name,
 			caption: i18n.T("dropdown-bitwarden-generator-password-caption",
 				i18n.Int("length", int64(rules.Length.Int())), i18n.Str("charsets", strings.Join(tokens, " "))),
-			icon:  "ld-key-round-symbolic",
+			icon:  symbolic.KeyRound,
 			field: i18n.T("dropdown-bitwarden-field-password"),
 			rules: rules,
 		})
@@ -53,7 +54,7 @@ func bwPresets(cfg config.BitwardenConfig) []bwPreset {
 		out = append(out, bwPreset{
 			name:    p.Name,
 			caption: i18n.T("dropdown-bitwarden-generator-passphrase-caption", i18n.Int("words", int64(rules.Words.Int()))),
-			icon:    "ld-list-symbolic",
+			icon:    symbolic.List,
 			field:   i18n.T("dropdown-bitwarden-field-passphrase"),
 			rules:   rules,
 		})
@@ -67,7 +68,7 @@ func (v *bitwardenView) buildGenerator() widget.Widget {
 	v.genList = list
 	v.genSt = pageStack()
 	v.genSt.Add("presets", scrolledCard(card, ""))
-	v.genSt.Add("empty", widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, "ld-shuffle-symbolic", i18n.T("dropdown-bitwarden-generator-empty"), i18n.T("dropdown-bitwarden-generator-empty-hint")))
+	v.genSt.Add("empty", widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.Shuffle, i18n.T("dropdown-bitwarden-generator-empty"), i18n.T("dropdown-bitwarden-generator-empty-hint")))
 	page.Append(v.genSt, true)
 	v.genStatus = v.caption(css.DimLabel)
 	page.Append(v.genStatus, false)
@@ -99,7 +100,7 @@ func (v *bitwardenView) rebuildPresets() {
 		row.SetEllipsize(true)
 		row.SetMedia(widget.NewThemeIcon(p.icon, int(v.px*1.2)), widget.MediaTile)
 		row.SetOnActivate(func() { v.generate(p) })
-		row.AddAction(ghostIconButton(widget.NewThemeIcon("ld-copy-symbolic", int(v.px)), i18n.T("dropdown-bitwarden-generate", i18n.Str("field", p.field)), func() { v.generate(p) }))
+		row.AddAction(ghostIconButton(widget.NewThemeIcon(symbolic.Copy, int(v.px)), i18n.T("dropdown-bitwarden-generate", i18n.Str("field", p.field)), func() { v.generate(p) }))
 		v.genList.Append(row)
 		v.genRows = append(v.genRows, row)
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/imagedecode"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/logind"
@@ -179,12 +180,12 @@ func (s lockBackdropShowing) say(note *inlineState, bg config.Background) bool {
 	case lockBackdropLoading:
 		note.Loading(t.Get("settings-lock-preview-loading"))
 	case lockBackdropFailed:
-		note.Unavailable("ld-image-symbolic", t.Get("settings-lock-preview-unreadable", i18n.Str("path", s.path)), s.err)
+		note.Unavailable(symbolic.Image, t.Get("settings-lock-preview-unreadable", i18n.Str("path", s.path)), s.err)
 	case lockBackdropNone:
 		if bg.Mode == config.BackgroundColor {
 			return false
 		}
-		note.Empty("ld-image-symbolic", t.Get("settings-lock-preview-no-image"))
+		note.Empty(symbolic.Image, t.Get("settings-lock-preview-no-image"))
 	case lockBackdropShown:
 		return false
 	}

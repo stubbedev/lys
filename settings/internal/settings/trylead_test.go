@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/ctl/cli/linetest"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -65,7 +66,7 @@ func TestTheOSDPageShowsAVolumeToast(t *testing.T) {
 		return nil
 	}
 	pageLead(t, k, "osd").button.OnClick()
-	want := []widgetipc.Toast{{Label: locale.T().Get("settings-osd-preview-label"), Icon: "ld-volume-2-symbolic", Percentage: new(70.0)}}
+	want := []widgetipc.Toast{{Label: locale.T().Get("settings-osd-preview-label"), Icon: symbolic.Volume2, Percentage: new(70.0)}}
 	if !reflect.DeepEqual(shown, want) {
 		t.Errorf("Show OSD showed %+v, want %+v", shown, want)
 	}

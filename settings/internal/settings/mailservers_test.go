@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -399,7 +400,7 @@ func TestMailAccountCards(t *testing.T) {
 	if !folders.problem.Visible() {
 		t.Error("a folder counted twice was taken")
 	}
-	_ = c.fieldSlot(0, "icon").set("ld-mail-symbolic")
+	_ = c.fieldSlot(0, "icon").set(symbolic.Mail)
 	_ = c.fieldSlot(0, "icon").set("")
 	got, _ = k.store.value(path).([]any)
 	if _, has := got[0].(map[string]any)["icon"]; has {

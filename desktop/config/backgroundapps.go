@@ -1,5 +1,7 @@
 package config
 
+import "github.com/stubbedev/lys/desktop/resources/symbolic"
+
 // BackgroundAppsConfig is the background-apps module.
 //
 // Background apps indicator.
@@ -45,7 +47,7 @@ type BackgroundAppsConfig struct {
 // DefaultsBackgroundApps returns the schema defaults.
 func DefaultsBackgroundApps() BackgroundAppsConfig {
 	return BackgroundAppsConfig{
-		Icon:           "ld-layers-symbolic",
+		Icon:           symbolic.Layers,
 		BorderShow:     false,
 		BorderColor:    mustColor("blue"),
 		IconShow:       true,

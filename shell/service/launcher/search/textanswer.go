@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -26,7 +27,7 @@ func textActions(e Entry) []Action {
 	}
 	return []Action{
 		copyAction(i18n.T("launcher-action-copy"), d.text),
-		{Title: i18n.T("launcher-action-type"), Icon: "ld-keyboard-symbolic", Run: func(context.Context) Outcome { return Type{Text: d.text} }},
+		{Title: i18n.T("launcher-action-type"), Icon: symbolic.Keyboard, Run: func(context.Context) Outcome { return Type{Text: d.text} }},
 	}
 }
 

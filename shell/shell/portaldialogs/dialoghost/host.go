@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/imagedecode/helped"
 	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -252,7 +253,7 @@ func (h *Dialogs) Account(c portaldialogs.Caller, reason string, info portaldial
 			if header := h.headerFile(path, headerPx); header != nil {
 				picture.Append(header, false)
 			} else {
-				picture.Append(h.headerIcon("ld-circle-user-round-symbolic"), false)
+				picture.Append(h.headerIcon(symbolic.CircleUserRound), false)
 			}
 		}
 		setImage(info.Image)
@@ -385,7 +386,7 @@ func (h *Dialogs) ChooseDevices(c portaldialogs.Caller, devices []portaldialogs.
 			}
 			answer(ok, s)
 		}
-		return h.confirm(allow, h.headerIcon("ld-usb-symbolic"), consentText{
+		return h.confirm(allow, h.headerIcon(symbolic.USB), consentText{
 			title: "Allow access to USB devices?", body: "The app can use the devices you leave checked until you revoke it.",
 			decline: "Deny", grant: "Allow",
 		}, rows...)
@@ -751,7 +752,7 @@ func (h *Dialogs) appRow(a desktopentry.App) widget.Widget {
 	row.SetMargin(render.Insets{Top: th.Padding, Right: th.Padding + th.Padding/2, Bottom: th.Padding, Left: th.Padding + th.Padding/2})
 	icon := h.icon(a.Icon(), appIconPx)
 	if icon == nil {
-		icon = widget.NewThemeIcon("ld-app-window-symbolic", appIconPx)
+		icon = widget.NewThemeIcon(symbolic.AppWindow, appIconPx)
 	}
 	icon.AddClass("portal-dialog-app-icon")
 	row.Append(icon, false)

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -31,7 +32,7 @@ func TestViewFollowsTheEvent(t *testing.T) {
 		t.Errorf("slider reads %q %q %v", v.sliderLabel.Text(), v.value.Text(), v.bar.Value())
 	}
 
-	v.Apply(Toggle("Caps Lock", "ld-a-large-small-symbolic", false), cfg)
+	v.Apply(Toggle("Caps Lock", symbolic.ALargeSmall, false), cfg)
 	if !slices.Equal(v.container.Classes(), []string{"osd", css.BlurBehind, "toggle-off", "bordered", css.Card}) {
 		t.Errorf("toggle classes %v", v.container.Classes())
 	}
@@ -129,18 +130,18 @@ func TestIcons(t *testing.T) {
 		muted bool
 		want  string
 	}{
-		{50, true, "ld-volume-x-symbolic"},
-		{0, false, "ld-volume-x-symbolic"},
-		{33, false, "ld-volume-symbolic"},
-		{34, false, "ld-volume-1-symbolic"},
-		{66, false, "ld-volume-1-symbolic"},
-		{67, false, "ld-volume-2-symbolic"},
+		{50, true, symbolic.VolumeX},
+		{0, false, symbolic.VolumeX},
+		{33, false, symbolic.Volume},
+		{34, false, symbolic.Volume1},
+		{66, false, symbolic.Volume1},
+		{67, false, symbolic.Volume2},
 	} {
 		if got := VolumeIcon(tc.pct, tc.muted); got != tc.want {
 			t.Errorf("VolumeIcon(%v, %v) = %s, want %s", tc.pct, tc.muted, got, tc.want)
 		}
 	}
-	if MicrophoneIcon(true) != "ld-mic-off-symbolic" || MicrophoneIcon(false) != "ld-mic-symbolic" {
+	if MicrophoneIcon(true) != symbolic.MicOff || MicrophoneIcon(false) != symbolic.Mic {
 		t.Error("microphone icons")
 	}
 }

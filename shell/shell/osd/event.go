@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/shell/osdview"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -16,15 +17,15 @@ import (
 func toggleEvent(e keytoggles.Event) osdview.Event {
 	switch e.Key {
 	case keytoggles.NumLock:
-		return osdview.Toggle(i18n.T("osd-num-lock"), "ld-hash-symbolic", e.Active)
+		return osdview.Toggle(i18n.T("osd-num-lock"), symbolic.Hash, e.Active)
 	case keytoggles.ScrollLock:
-		return osdview.Toggle(i18n.T("osd-scroll-lock"), "ld-arrow-up-down-symbolic", e.Active)
+		return osdview.Toggle(i18n.T("osd-scroll-lock"), symbolic.ArrowUpDown, e.Active)
 	}
-	return osdview.Toggle(i18n.T("osd-caps-lock"), "ld-a-large-small-symbolic", e.Active)
+	return osdview.Toggle(i18n.T("osd-caps-lock"), symbolic.ALargeSmall, e.Active)
 }
 
 // LayoutIcon is the keyboard layout notice's glyph.
-const LayoutIcon = "ld-keyboard-symbolic"
+const LayoutIcon = symbolic.Keyboard
 
 // layoutEvent is the keyboard layout now active, shown by name.
 func layoutEvent(name string) osdview.Event { return osdview.Toast(name, LayoutIcon) }

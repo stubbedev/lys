@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/icons/stock"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -142,7 +143,7 @@ func TestAnItemsDecorativeActionActivatesIt(t *testing.T) {
 	it.SetOnActivate(func() { activations++ })
 	button := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Mute", 0), 0, 0)
 	button.OnClick = func() { clicks++ }
-	chevron := NewThemeIcon("ld-chevron-right-symbolic", 16)
+	chevron := NewThemeIcon(stock.PanEnd, 16)
 	it.AddAction(button)
 	it.AddAction(chevron)
 	arrangeTree(t, it, 400, 80)
@@ -161,7 +162,7 @@ func TestAnItemsDecorativeActionActivatesIt(t *testing.T) {
 	}
 
 	plain := NewItem(face, "Output", "")
-	icon := NewThemeIcon("ld-chevron-right-symbolic", 16)
+	icon := NewThemeIcon(stock.PanEnd, 16)
 	plain.AddAction(icon)
 	arrangeTree(t, plain, 400, 80)
 	ib := icon.Bounds()
@@ -181,7 +182,7 @@ func TestAnItemsButtonBelowRunsAloneWhenClicked(t *testing.T) {
 	it.SetOnActivate(func() { activations++ })
 	button := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Quick Look", 0), 0, 0)
 	button.OnClick = func() { clicks++ }
-	icon := NewThemeIcon("ld-chevron-right-symbolic", 16)
+	icon := NewThemeIcon(stock.PanEnd, 16)
 	below := NewBox(Row, 4, 0)
 	below.Append(button, false)
 	below.Append(icon, false)

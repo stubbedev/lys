@@ -4,7 +4,10 @@ package config
 // module shows by default. Modules whose icon follows a state build the
 // view for the state's icon choice with ChoiceIcon.
 
-import "github.com/stubbedev/lys/power/profile"
+import (
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/power/profile"
+)
 
 // IconWith builds the view of an icon without states.
 func IconWith(show bool, name string, color ColorValue) IconConfig {
@@ -157,7 +160,7 @@ func (c BackgroundAppsConfig) IconView() IconConfig {
 
 // DashboardFallbackIcon is the dashboard glyph shown when no distro
 // icon is found.
-const DashboardFallbackIcon = "ld-layout-dashboard-symbolic"
+const DashboardFallbackIcon = symbolic.LayoutDashboard
 
 // Icon is the dashboard's icon before the distro's is looked up: the
 // override when set, the dashboard glyph otherwise. The dashboard

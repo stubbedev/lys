@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/pango"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -703,9 +704,9 @@ type formatEditor struct {
 
 func newFormatEditor(k *kit, s slot, optional bool, kind formatKind) *formatEditor {
 	c := &formatEditor{Box: widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), k: k, slot: s, kind: kind, entry: newText(k, s, optional)}
-	icon, tip := "ld-plus-symbolic", "settings-format-insert"
+	icon, tip := symbolic.Plus, "settings-format-insert"
 	if len(kind.insert) == 0 {
-		icon, tip = "ld-chevron-down-symbolic", "settings-format-presets"
+		icon, tip = symbolic.ChevronDown, "settings-format-presets"
 	}
 	c.open = k.pickerIconButton(icon, tip, c.show)
 	c.preview = k.formatPreview()

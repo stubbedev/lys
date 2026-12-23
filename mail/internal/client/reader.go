@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/htmlview/htmlwidget"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
@@ -31,11 +32,11 @@ import (
 const (
 	rawLimit       = 16 << 20
 	nameChars      = 80
-	attachmentIcon = "ld-file-symbolic"
-	quickLookIcon  = "ld-eye-symbolic"
-	replyIcon      = "ld-undo-2-symbolic"
-	replyAllIcon   = "ld-corner-down-left-symbolic"
-	forwardIcon    = "ld-redo-2-symbolic"
+	attachmentIcon = symbolic.File
+	quickLookIcon  = symbolic.Eye
+	replyIcon      = symbolic.Undo2
+	replyAllIcon   = symbolic.CornerDownLeft
+	forwardIcon    = symbolic.Redo2
 	avatarPx       = 40
 	measure        = tokens.Rem(52)
 	leastMeasure   = tokens.Rem(36)
@@ -179,7 +180,7 @@ func (r *reader) leave() {
 func (r *reader) placeholder(key string) {
 	r.leave()
 	r.empty.Clear()
-	r.empty.Append(widgets.EmptyState(r.face(), "ld-mail-symbolic", locale.T().Get(key), ""), true)
+	r.empty.Append(widgets.EmptyState(r.face(), symbolic.Mail, locale.T().Get(key), ""), true)
 	r.reveal(r.empty)
 }
 
@@ -309,7 +310,7 @@ func (r *reader) failed(err error) {
 	r.c.cfg.Log.Printf("mail: %v", err)
 	r.leave()
 	r.failure.Clear()
-	page := widgets.EmptyState(r.face(), "ld-alert-triangle-symbolic", locale.T().Get("mail-message-failed"), said(err))
+	page := widgets.EmptyState(r.face(), symbolic.Failed, locale.T().Get("mail-message-failed"), said(err))
 	details := widget.NewBox(widget.Column, r.c.cfg.space(tokens.SpaceSM), 0)
 	if u, ok := errors.AsType[*unshown](err); ok && u.envelopeErr != nil {
 		r.c.cfg.Log.Printf("mail: message %d: its envelope: %v", u.id, u.envelopeErr)

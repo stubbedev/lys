@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
@@ -296,8 +297,8 @@ func (e *Editor) toolbar() widget.Widget {
 		bar.Append(b, false)
 	}
 	bar.Append(separator(), false)
-	e.undo = actionButton("ld-undo-2-symbolic", "screenshot-editor-undo", px, e.Undo)
-	e.redo = actionButton("ld-redo-2-symbolic", "screenshot-editor-redo", px, e.Redo)
+	e.undo = actionButton(symbolic.Undo2, "screenshot-editor-undo", px, e.Undo)
+	e.redo = actionButton(symbolic.Redo2, "screenshot-editor-redo", px, e.Redo)
 	e.undo.SetEnabled(false)
 	e.redo.SetEnabled(false)
 	bar.Append(e.undo, false)
@@ -306,7 +307,7 @@ func (e *Editor) toolbar() widget.Widget {
 	e.status.SetEllipsize(widget.EllipsizeEnd)
 	e.status.SetAlignment(render.AlignEnd)
 	bar.Append(e.status, true)
-	bar.Append(actionButton("ld-save-symbolic", "screenshot-editor-save", px, e.Save), false)
+	bar.Append(actionButton(symbolic.Save, "screenshot-editor-save", px, e.Save), false)
 	return bar
 }
 

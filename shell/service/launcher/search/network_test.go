@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/pango"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
 
 // fakeWifi is the Wi-Fi device, counting its reads and recording joins.
@@ -77,8 +78,8 @@ func (f *fakeWifi) leave() {
 }
 
 var (
-	homeWifi   = WifiNetwork{SSID: "Home", Security: "WPA2", Icon: "ld-wifi-symbolic", Strength: 80, InRange: true, Saved: true, Connected: true}
-	cafeWifi   = WifiNetwork{SSID: "Cafe", Security: "WPA2", Icon: "ld-wifi-low-symbolic", Strength: 30, InRange: true, Join: WifiJoinPassword}
+	homeWifi   = WifiNetwork{SSID: "Home", Security: "WPA2", Icon: symbolic.Wifi, Strength: 80, InRange: true, Saved: true, Connected: true}
+	cafeWifi   = WifiNetwork{SSID: "Cafe", Security: "WPA2", Icon: symbolic.WifiLow, Strength: 30, InRange: true, Join: WifiJoinPassword}
 	officeWifi = WifiNetwork{SSID: "Office", Security: "Enterprise", Strength: 60, InRange: true, Join: WifiJoinSignIn}
 	cabinWifi  = WifiNetwork{SSID: "Cabin", Saved: true}
 )

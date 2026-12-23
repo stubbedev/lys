@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -85,7 +86,7 @@ func assertDropAtRest(t *testing.T, segs *widget.SegmentIndicator) {
 
 func TestCwsSegmentsAreCircles(t *testing.T) {
 	iconMap := map[string]config.WorkspaceStyle{}
-	icon := "ld-globe-symbolic"
+	icon := symbolic.Globe
 	for _, key := range []string{"1", "10"} {
 		iconMap[key] = config.WorkspaceStyle{Icon: &icon}
 	}

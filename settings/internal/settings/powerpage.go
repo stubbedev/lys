@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/lib/logutil"
@@ -31,9 +32,9 @@ const (
 )
 
 var powerModePictures = map[string]picture{
-	powerprofiles.ProfilePowerSaver:  {icon: "ld-leaf-symbolic"},
-	powerprofiles.ProfileBalanced:    {icon: "ld-scale-symbolic"},
-	powerprofiles.ProfilePerformance: {icon: "ld-rocket-symbolic"},
+	powerprofiles.ProfilePowerSaver:  {icon: symbolic.Leaf},
+	powerprofiles.ProfileBalanced:    {icon: symbolic.Scale},
+	powerprofiles.ProfilePerformance: {icon: symbolic.Rocket},
 }
 
 var powerModeOrder = []string{powerprofiles.ProfilePowerSaver, powerprofiles.ProfileBalanced, powerprofiles.ProfilePerformance}
@@ -165,7 +166,7 @@ func (c *systemPower) upowerAnswered(ctx context.Context) (bool, error) {
 
 func powerBatteryPage(*config.Config) pageSpec {
 	return pageSpec{
-		id: powerPageID, navKey: "settings-nav-power-battery", icon: "ld-battery-full-symbolic",
+		id: powerPageID, navKey: "settings-nav-power-battery", icon: symbolic.BatteryFull,
 		header: "settings-page-power-battery",
 		lead:   func(k *kit) widget.Widget { return newPowerPanel(k) },
 		sections: []sectionSpec{
@@ -248,7 +249,7 @@ func (p *powerPanel) unavailable(err error) {
 	t := locale.T()
 	for _, b := range []*stateBox{p.battery, p.modes} {
 		b.content.Clear()
-		b.state.Unavailable("ld-battery-symbolic", t.Get("settings-power-unavailable"), err)
+		b.state.Unavailable(symbolic.Battery, t.Get("settings-power-unavailable"), err)
 	}
 }
 

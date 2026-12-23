@@ -4,6 +4,7 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
@@ -26,7 +27,7 @@ const (
 	virtualScale      = 1
 )
 
-const virtualDisplayIcon = "ld-monitor-symbolic"
+const virtualDisplayIcon = symbolic.Monitor
 
 // virtualConsent asks before an app adds an output: windows can move
 // onto it, and only the app shows it.

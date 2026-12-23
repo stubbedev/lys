@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -38,14 +39,13 @@ const (
 	// autosaveDelay is how long after the last edit a message saves
 	// itself as a draft.
 	autosaveDelay = 2 * time.Second
-	sendIcon      = "ld-send-symbolic"
-	attachIcon    = "ld-paperclip-symbolic"
-	removeIcon    = "ld-x-symbolic"
-	composeIcon   = "ld-pencil-symbolic"
+	sendIcon      = symbolic.Send
+	attachIcon    = symbolic.Paperclip
+	composeIcon   = symbolic.Pencil
 	// leastText is the least height the message's text keeps, which
 	// the panes around it give before they shrink it.
 	leastText   = tokens.Rem(8)
-	pictureIcon = "ld-image-symbolic"
+	pictureIcon = symbolic.Image
 )
 
 type seedKind uint8
@@ -503,7 +503,7 @@ func (m *composer) header() *widget.Box {
 	m.status = widget.NewLabel(m.cfg.face(styling.Caption), "", 0)
 	m.status.AddClass("mail-compose-status", css.DimLabel)
 	h.AppendAligned(m.status, false, widget.AlignCenter)
-	h.AppendAligned(m.iconButton(removeIcon, locale.T().Get("mail-close"), closeKeys.tooltip(), m.close), false, widget.AlignCenter)
+	h.AppendAligned(m.iconButton(symbolic.Close, locale.T().Get("mail-close"), closeKeys.tooltip(), m.close), false, widget.AlignCenter)
 	return h
 }
 
@@ -520,7 +520,7 @@ func (m *composer) footer() *widget.Box {
 	t := locale.T()
 	f.AppendAligned(m.iconButton(attachIcon, t.Get("mail-compose-attach"), attachKeys.tooltip(), m.attach), false, widget.AlignCenter)
 	f.Append(widget.NewSpacer(0, 0), true)
-	f.AppendAligned(m.iconButton(trashIcon, t.Get("mail-compose-discard"), t.Get("mail-compose-discard-tooltip"), m.askDiscard), false, widget.AlignCenter)
+	f.AppendAligned(m.iconButton(symbolic.Delete, t.Get("mail-compose-discard"), t.Get("mail-compose-discard-tooltip"), m.askDiscard), false, widget.AlignCenter)
 	return f
 }
 
@@ -591,7 +591,7 @@ func (m *composer) relistFiles() {
 			show.OnClick = func() { m.showInText(a) }
 			row.AppendAligned(show, false, widget.AlignCenter)
 		}
-		remove := widget.NewButton(m.cfg.icon(removeIcon), 0, 0)
+		remove := widget.NewButton(m.cfg.icon(symbolic.Close), 0, 0)
 		remove.AddClass(css.Ghost, css.Icon, css.Small)
 		remove.SetTooltip(t.Get("mail-compose-remove", i18n.Str("name", a.name)))
 		remove.SetAccessibleName(t.Get("mail-compose-remove", i18n.Str("name", a.name)))

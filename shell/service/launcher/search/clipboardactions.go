@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -85,46 +86,46 @@ type clipTarget struct {
 // matches is the row, so a Unix time is converted rather than called.
 var clipKinds = []*clipKind{
 	{
-		name: "link", match: matchLink, icon: "ld-external-link-symbolic",
+		name: "link", match: matchLink, icon: symbolic.Open,
 		title: func(string) string { return i18n.T("launcher-clip-open-link") },
 		actions: func(c *ClipboardActions, link string) []Action {
 			title := i18n.T("launcher-clip-open-link")
 			return []Action{
-				{Title: title, Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome { return c.d.Env.open(title, link) }},
+				{Title: title, Icon: symbolic.Open, Run: func(context.Context) Outcome { return c.d.Env.open(title, link) }},
 				copyAction(i18n.T("launcher-action-copy-url"), link),
 			}
 		},
 	},
 	{
-		name: "address", match: matchAddress, icon: "ld-send-symbolic",
+		name: "address", match: matchAddress, icon: symbolic.Send,
 		title: func(addr string) string { return i18n.T("launcher-clip-write-to", i18n.Str("address", addr)) },
 		actions: func(c *ClipboardActions, addr string) []Action {
 			return []Action{writeToAction(c.d.Env, c.d.Mail, addr)}
 		},
 	},
 	{
-		name: "path", match: func(c *ClipboardActions, text string) (string, bool) { return matchPath(c.d.Home, text) }, icon: "ld-folder-open-symbolic",
+		name: "path", match: func(c *ClipboardActions, text string) (string, bool) { return matchPath(c.d.Home, text) }, icon: symbolic.FolderOpen,
 		title: func(path string) string {
 			return i18n.T("launcher-clip-open-path", i18n.Str("name", filepath.Base(path)))
 		},
 		actions: func(c *ClipboardActions, path string) []Action { return pathActions(c.d.Env, path) },
 	},
 	{
-		name: "convert", match: (*ClipboardActions).matchConverted, icon: "ld-arrow-left-right-symbolic",
+		name: "convert", match: (*ClipboardActions).matchConverted, icon: symbolic.ArrowLeftRight,
 		title: func(string) string { return i18n.T("launcher-clip-convert") },
 		actions: func(_ *ClipboardActions, value string) []Action {
-			return []Action{{Title: i18n.T("launcher-clip-convert"), Icon: "ld-arrow-left-right-symbolic", Run: func(context.Context) Outcome {
+			return []Action{{Title: i18n.T("launcher-clip-convert"), Icon: symbolic.ArrowLeftRight, Run: func(context.Context) Outcome {
 				return SetQuery{Text: value}
 			}}}
 		},
 	},
 	{
-		name: "phone", match: matchPhone, icon: "ld-smartphone-symbolic",
+		name: "phone", match: matchPhone, icon: symbolic.Smartphone,
 		title: func(number string) string { return i18n.T("launcher-clip-call", i18n.Str("number", number)) },
 		actions: func(c *ClipboardActions, number string) []Action {
 			title := i18n.T("launcher-clip-call", i18n.Str("number", number))
 			return []Action{
-				{Title: title, Icon: "ld-smartphone-symbolic", Run: func(context.Context) Outcome { return c.d.Env.open(title, urischeme.Tel+number) }},
+				{Title: title, Icon: symbolic.Smartphone, Run: func(context.Context) Outcome { return c.d.Env.open(title, urischeme.Tel+number) }},
 				copyAction(i18n.T("launcher-action-copy-number"), number),
 			}
 		},
@@ -243,7 +244,7 @@ func writeToAction(env Env, m *Mail, addr string) Action {
 	if m != nil {
 		return composeAction(*m, title, mail.NewMessage{To: []string{addr}})
 	}
-	return Action{Title: title, Icon: "ld-send-symbolic", Run: func(context.Context) Outcome {
+	return Action{Title: title, Icon: symbolic.Send, Run: func(context.Context) Outcome {
 		return env.open(title, (&url.URL{Scheme: "mailto", Opaque: addr}).String())
 	}}
 }
@@ -251,6 +252,6 @@ func writeToAction(env Env, m *Mail, addr string) Action {
 // pathActions open the file or folder at path, and reveal it in Files.
 func pathActions(env Env, path string) []Action {
 	open := env.openPathAction(i18n.T("launcher-clip-open-path", i18n.Str("name", filepath.Base(path))), path)
-	open.Icon = "ld-folder-open-symbolic"
+	open.Icon = symbolic.FolderOpen
 	return append([]Action{open}, env.revealAction(path)...)
 }

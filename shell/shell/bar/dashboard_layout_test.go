@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/desktop/service/pulse"
@@ -35,9 +36,9 @@ func TestTheVolumeIconSaysMutedOrShowsTheLevel(t *testing.T) {
 		level float64
 		icon  string
 	}{
-		{"unmuted at 40%", false, 40, "ld-volume-1-symbolic"},
-		{"unmuted at 90%", false, 90, "ld-volume-2-symbolic"},
-		{"muted at 40%", true, 40, "ld-volume-x-symbolic"},
+		{"unmuted at 40%", false, 40, symbolic.Volume1},
+		{"unmuted at 90%", false, 90, symbolic.Volume2},
+		{"muted at 40%", true, 40, symbolic.VolumeX},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			v := volumeDashboard(t, &fakePulseSource{dev: pulse.Device{Description: "Speakers", Volume: pct(c.level), Muted: c.muted}, ticks: make(chan struct{}, 1)})

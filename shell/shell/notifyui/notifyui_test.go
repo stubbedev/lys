@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/ui/app"
@@ -18,7 +19,7 @@ func TestIconString(t *testing.T) {
 		"file:///usr/share/icon.png":           {File: "/usr/share/icon.png"},
 		"/usr/share/icon.png":                  {File: "/usr/share/icon.png"},
 		"firefox":                              {Name: "firefox"},
-		"/opt/icons/si-gmail-symbolic.svg":     {Name: "si-gmail-symbolic"},
+		"/opt/icons/si-gmail-symbolic.svg":     {Name: symbolic.LogoGmail},
 		"file:///x/tb-brand-edge-symbolic.svg": {Name: "tb-brand-edge-symbolic"},
 		"file:///My%20Icons/icon.png":          {File: "/My Icons/icon.png"},
 		"/opt/icons/gmail.svg":                 {File: "/opt/icons/gmail.svg"},
@@ -40,7 +41,7 @@ func TestResolveIcon(t *testing.T) {
 	full := &notifications.Notification{
 		AppName: "firefox", AppIcon: "app-icon", ImagePath: "/img.png", DesktopEntry: "org.app",
 	}
-	mapped := notifyview.Icon{Name: "si-firefox-symbolic"}
+	mapped := notifyview.Icon{Name: symbolic.LogoFirefox}
 	if got := ResolveIcon(config.IconSourceMapped, full); got != mapped {
 		t.Errorf("mapped = %+v", got)
 	}

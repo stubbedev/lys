@@ -3,6 +3,7 @@ package bar
 import (
 	"log"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
@@ -13,7 +14,7 @@ import (
 func writeAlert(font render.Font, class string) *widget.Alert {
 	a := widget.NewAlert(font, "", "")
 	a.SetVariant(widget.AlertDestructive)
-	a.SetIcon(widget.NewThemeIcon(alertIcon, itemIconPx))
+	a.SetIcon(widget.NewThemeIcon(symbolic.Failed, itemIconPx))
 	a.AddClass(class)
 	a.SetVisible(false)
 	return a

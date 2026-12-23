@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 )
@@ -68,7 +69,7 @@ func wmOpenWindow(t *testing.T, run wmconfig.Runner) (*window, *fakeAfter, *coun
 		}
 	})
 	w.sections = append(w.sections, navSection{key: "wm-test", pages: []pageSpec{
-		wmPage(wmTestPage, "ld-monitor-symbolic", sectionSpec{title: "wm-section-gaps", rows: []rowSpec{wmField("gaps.inner")}}),
+		wmPage(wmTestPage, symbolic.Monitor, sectionSpec{title: "wm-section-gaps", rows: []rowSpec{wmField("gaps.inner")}}),
 	}})
 	return w, f, c, q
 }

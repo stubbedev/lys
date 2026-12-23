@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/sni"
 	"github.com/stubbedev/lys/shell/service/trayipc"
@@ -132,7 +133,7 @@ func trayIcon(it sni.Item) launcher.Icon {
 	if it.IconName != "" {
 		return launcher.IconName(it.IconName)
 	}
-	return launcher.IconName("ld-panel-top-symbolic")
+	return launcher.IconName(symbolic.PanelTop)
 }
 
 // menuRows reads it's menu as rows; none for a menu that cannot be read,
@@ -206,15 +207,15 @@ func (t *Tray) Actions(e Entry) []Action {
 			}}
 		}
 		return []Action{
-			activate("launcher-action-activate", "ld-app-window-symbolic", t.tray.Activate),
-			activate("launcher-action-secondary-activate", "ld-app-window-symbolic", t.tray.SecondaryActivate),
+			activate("launcher-action-activate", symbolic.AppWindow, t.tray.Activate),
+			activate("launcher-action-secondary-activate", symbolic.AppWindow, t.tray.SecondaryActivate),
 		}
 	case trayEntryRow:
 		titleKey := "launcher-action-invoke"
 		if d.toggle != sni.ToggleNone {
 			titleKey = "launcher-action-toggle"
 		}
-		return []Action{{Title: i18n.T(titleKey), Icon: "ld-check-symbolic", Run: func(ctx context.Context) Outcome {
+		return []Action{{Title: i18n.T(titleKey), Icon: symbolic.Check, Run: func(ctx context.Context) Outcome {
 			return t.click(ctx, e.Title, d)
 		}}}
 	}

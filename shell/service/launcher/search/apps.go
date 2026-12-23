@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shlex"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -22,8 +23,6 @@ func appIcon(raw, fallback string) launcher.Icon {
 	}
 	return launcher.IconName(raw)
 }
-
-const appFallbackIcon = "ld-app-window-symbolic"
 
 // appWeight lifts apps over an equal match elsewhere: most searches are
 // for an app.
@@ -82,14 +81,14 @@ func (a *Apps) Load(_ context.Context, publish func([]Entry)) {
 		entries = append(entries, Entry{
 			ID: id, Learn: id, Title: app.DisplayName(), Subtitle: subtitle,
 			Keywords: strings.Join(append(app.Keywords(), app.GenericName(), exec), " "),
-			Icon:     appIcon(app.Icon(), appFallbackIcon),
+			Icon:     appIcon(app.Icon(), symbolic.NoApp),
 			Data:     appData{app: app},
 		})
 	}
 	for _, l := range links {
 		id := "link:" + l.ID
 		entries = append(entries, Entry{
-			ID: id, Learn: id, Title: l.Name, Subtitle: l.URL, Icon: appIcon(l.Icon, "ld-link-symbolic"),
+			ID: id, Learn: id, Title: l.Name, Subtitle: l.URL, Icon: appIcon(l.Icon, symbolic.Link),
 			Data: appData{url: l.URL},
 		})
 	}
@@ -125,18 +124,18 @@ func (a *Apps) Actions(e Entry) []Action {
 	d, _ := e.Data.(appData)
 	if d.app == nil {
 		return []Action{
-			{Title: i18n.T("launcher-action-open"), Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome {
+			{Title: i18n.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
 				return a.env.open(i18n.T("launcher-action-open"), d.url)
 			}},
 			copyAction(i18n.T("launcher-action-copy-url"), d.url),
 		}
 	}
 	app := d.app
-	out := []Action{{Title: i18n.T("launcher-action-open"), Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome {
+	out := []Action{{Title: i18n.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
 		return a.start(app)
 	}}}
 	for _, action := range app.Actions() {
-		out = append(out, Action{Title: app.ActionName(action), Icon: "ld-play-symbolic", Run: func(context.Context) Outcome {
+		out = append(out, Action{Title: app.ActionName(action), Icon: symbolic.Play, Run: func(context.Context) Outcome {
 			if refused := a.refusal(app); refused != nil {
 				return refused
 			}
@@ -147,7 +146,7 @@ func (a *Apps) Actions(e Entry) []Action {
 		}})
 	}
 	if !app.Terminal() {
-		out = append(out, Action{Title: i18n.T("launcher-action-run-in-terminal"), Icon: "ld-terminal-symbolic", Run: func(context.Context) Outcome {
+		out = append(out, Action{Title: i18n.T("launcher-action-run-in-terminal"), Icon: symbolic.Terminal, Run: func(context.Context) Outcome {
 			return a.startInTerminal(app)
 		}})
 	}
@@ -156,5 +155,5 @@ func (a *Apps) Actions(e Entry) []Action {
 
 // copyAction copies text and closes.
 func copyAction(title, text string) Action {
-	return Action{Title: title, Icon: "ld-copy-symbolic", Run: func(context.Context) Outcome { return Copy{Text: text} }}
+	return Action{Title: title, Icon: symbolic.Copy, Run: func(context.Context) Outcome { return Copy{Text: text} }}
 }

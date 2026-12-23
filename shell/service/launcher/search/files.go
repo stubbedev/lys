@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -174,7 +175,7 @@ func (f *Files) Actions(e Entry) []Action {
 	if d.dir {
 		terminalAt = d.path
 	}
-	terminal := Action{Title: i18n.T("launcher-action-open-terminal-here"), Icon: "ld-terminal-symbolic", Run: func(context.Context) Outcome {
+	terminal := Action{Title: i18n.T("launcher-action-open-terminal-here"), Icon: symbolic.Terminal, Run: func(context.Context) Outcome {
 		return f.env.terminalAt(i18n.T("launcher-action-open-terminal-here"), terminalAt)
 	}}
 	actions := append([]Action{open}, f.env.revealAction(d.path)...)
@@ -203,7 +204,7 @@ func (f *Files) Actions(e Entry) []Action {
 func (env Env) openWith(path string) Action {
 	title := i18n.T("launcher-action-open-with")
 	there := func() Outcome { return pathGone(path) }
-	return Action{Title: title, Icon: "ld-app-window-symbolic", Run: func(context.Context) Outcome {
+	return Action{Title: title, Icon: symbolic.AppWindow, Run: func(context.Context) Outcome {
 		if gone := there(); gone != nil {
 			return gone
 		}
@@ -224,8 +225,8 @@ func appsLevel(title, name string, apps []FileApp, gone func() Outcome) Outcome 
 	}
 	entries := make([]Entry, len(apps))
 	for i, app := range apps {
-		entries[i] = Entry{ID: strconv.Itoa(i), Title: app.Name, Icon: appIcon(app.Icon, appFallbackIcon), Data: Action{
-			Title: app.Name, Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome {
+		entries[i] = Entry{ID: strconv.Itoa(i), Title: app.Name, Icon: appIcon(app.Icon, symbolic.NoApp), Data: Action{
+			Title: app.Name, Icon: symbolic.Open, Run: func(context.Context) Outcome {
 				if o := gone(); o != nil {
 					return o
 				}

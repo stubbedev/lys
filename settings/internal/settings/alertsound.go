@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -125,7 +126,7 @@ func (e *alertSoundList) build(names []string) {
 				e.choose(name)
 			}
 		}
-		play := e.k.iconButton("ld-play-symbolic", "settings-sound-alert-play", func() { e.preview(name) })
+		play := e.k.iconButton(symbolic.Play, "settings-sound-alert-play", func() { e.preview(name) })
 		play.SetAccessibleName(locale.T().Get("settings-sound-alert-play") + ": " + label)
 		row := e.k.row(label, "").withControl(play)
 		row.SetMedia(radio, widget.MediaBare)
@@ -136,7 +137,7 @@ func (e *alertSoundList) build(names []string) {
 		e.sounds = append(e.sounds, alertSound{name: name, radio: radio, play: play})
 	}
 	if len(e.sounds) == 0 {
-		e.state.Empty("ld-audio-lines-symbolic", locale.T().Get("settings-sound-alert-none"))
+		e.state.Empty(symbolic.AudioLines, locale.T().Get("settings-sound-alert-none"))
 		return
 	}
 	e.state.Clear()

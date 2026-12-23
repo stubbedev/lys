@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -34,9 +35,6 @@ func (k cardStateKind) failed() bool { return k == stateError }
 
 // cardStateIconPx is the size of a state's glyph on its media tile.
 const cardStateIconPx = 16
-
-// cardStateErrorIcon is the glyph of a failure.
-const cardStateErrorIcon = "ld-alert-triangle-symbolic"
 
 // stateFace is where a state's summary and glyph show: a card's row,
 // whose title and media tile they are, or an inline line's.
@@ -73,7 +71,7 @@ type stateAction struct {
 }
 
 func (k *kit) stateParts(face stateFace) *stateParts {
-	s := &stateParts{face: face, glyph: k.icon(cardStateErrorIcon), spinner: widget.NewSpinner(cardStateIconPx), actionText: k.label("")}
+	s := &stateParts{face: face, glyph: k.icon(symbolic.Failed), spinner: widget.NewSpinner(cardStateIconPx), actionText: k.label("")}
 	s.detail = wrapped(k.label("", "card-state-detail", css.Caption, css.DimLabel, css.Monospace))
 	s.reveal = k.chevronDisclosure(false, s.detail.SetVisible)
 	s.action = k.roleButton(roleSecondary, s.actionText, s.runAction)
@@ -203,7 +201,7 @@ func (s *stateParts) Error(summary string, detail error, retry func()) {
 	if retry != nil {
 		act = &stateAction{label: locale.T().Get("settings-card-retry"), run: retry}
 	}
-	s.show(stateView{kind: stateError, icon: cardStateErrorIcon, summary: summary, detail: detail, act: act})
+	s.show(stateView{kind: stateError, icon: symbolic.Failed, summary: summary, detail: detail, act: act})
 }
 
 // Result says how an action ended: nothing when err is nil, else the
@@ -226,7 +224,7 @@ func (s *stateParts) Note(summary string, detail error) {
 	case detail == nil:
 		s.Empty("", summary)
 	default:
-		s.Unavailable(cardStateErrorIcon, summary, detail)
+		s.Unavailable(symbolic.Failed, summary, detail)
 	}
 }
 

@@ -3,6 +3,8 @@ package appicons
 import (
 	"fmt"
 	"testing"
+
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
 
 func app(id string) Window { return Window{AppID: id, HasAppID: true} }
@@ -51,14 +53,14 @@ func TestResolveFallsBack(t *testing.T) {
 }
 
 func TestResolveBuiltinDefaultAndUserOverride(t *testing.T) {
-	if got := NewResolver(nil, "fb").Resolve(app("firefox")); got != "si-firefox-symbolic" {
+	if got := NewResolver(nil, "fb").Resolve(app("firefox")); got != symbolic.LogoFirefox {
 		t.Errorf("builtin: got %q", got)
 	}
 	if got := NewResolver(map[string]string{"firefox": "mine"}, "fb").Resolve(app("firefox")); got != "mine" {
 		t.Errorf("user override: got %q", got)
 	}
 	// The builtin table is case-sensitive.
-	if got := NewResolver(nil, "fb").Resolve(app("Firefox")); got == "si-firefox-symbolic" {
+	if got := NewResolver(nil, "fb").Resolve(app("Firefox")); got == symbolic.LogoFirefox {
 		t.Error("builtin matched with different case")
 	}
 }
@@ -66,7 +68,7 @@ func TestResolveBuiltinDefaultAndUserOverride(t *testing.T) {
 func TestResolverAnswersARepeatedWindowWithoutAllocating(t *testing.T) {
 	r := NewResolver(map[string]string{"app:*kitty*": "cat", "*vim*": "vim"}, "fb")
 	w := app("firefox")
-	if got := r.Resolve(w); got != "si-firefox-symbolic" {
+	if got := r.Resolve(w); got != symbolic.LogoFirefox {
 		t.Fatalf("got %q", got)
 	}
 	if allocs := testing.AllocsPerRun(100, func() { r.Resolve(w) }); allocs != 0 {
@@ -88,7 +90,7 @@ func TestResolverFollowsTitlesOnlyWithTitlePatterns(t *testing.T) {
 	if got := r.Resolve(titled); got != "yt" {
 		t.Errorf("titled = %q, want yt", got)
 	}
-	if got := r.Resolve(plain); got != "si-firefox-symbolic" {
+	if got := r.Resolve(plain); got != symbolic.LogoFirefox {
 		t.Errorf("another title of the same app = %q, want the app's icon", got)
 	}
 	r = NewResolver(map[string]string{"firefox": "fox"}, "fb")
@@ -103,7 +105,7 @@ func TestResolverMemoStaysBounded(t *testing.T) {
 	r := NewResolver(map[string]string{"title:*YouTube*": "yt"}, "fb")
 	for i := range 3 * resolvedLimit {
 		w := Window{AppID: "firefox", HasAppID: true, Title: fmt.Sprintf("tab %d", i), HasTitle: true}
-		if got := r.Resolve(w); got != "si-firefox-symbolic" {
+		if got := r.Resolve(w); got != symbolic.LogoFirefox {
 			t.Fatalf("title %d = %q", i, got)
 		}
 		if len(r.resolved) > resolvedLimit {

@@ -7,16 +7,13 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/backgroundapps"
 	"github.com/stubbedev/lys/ui/widget"
 )
-
-// genericAppIcon stands in for an app whose desktop entry names no icon
-// or that has no entry.
-const genericAppIcon = "ld-app-window-symbolic"
 
 // backgroundAppSource is the portal's background apps
 // (*backgroundapps.Apps).
@@ -117,7 +114,7 @@ func (v *backgroundAppsView) row(a backgroundapps.App) widget.Widget {
 	row.SetSmall(true)
 	row.SetEllipsize(true)
 	row.AddClass("background-apps-dropdown-row")
-	var icon widget.Widget = widget.NewThemeIcon(genericAppIcon, itemIconPx)
+	var icon widget.Widget = widget.NewThemeIcon(symbolic.NoApp, itemIconPx)
 	if named := v.ctx.fileIcons().AppIcon(a.Icon, itemIconPx); named != nil {
 		icon = named
 	}

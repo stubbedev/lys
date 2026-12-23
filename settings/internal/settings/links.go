@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -133,7 +134,7 @@ func (k *kit) chevronRow(title, detail, tooltipKey string, open func()) *setting
 	r := k.row(title, detail)
 	r.SetTooltip(locale.T().Get(tooltipKey))
 	r.opens(open)
-	return r.withControl(k.icon("ld-chevron-right-symbolic", "row-chevron"))
+	return r.withControl(k.icon(symbolic.ChevronRight, "row-chevron"))
 }
 
 // linkTarget is the page a link to id opens. A registered page the

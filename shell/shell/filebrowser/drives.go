@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/vfs"
@@ -143,11 +144,11 @@ func volumeIcon(v udisks.Volume) string {
 	case v.Icon != "":
 		return v.Icon
 	case v.Locked:
-		return "ld-lock-symbolic"
+		return symbolic.Lock
 	case v.Removable:
-		return "ld-usb-symbolic"
+		return symbolic.USB
 	}
-	return "ld-hard-drive-symbolic"
+	return symbolic.HardDrive
 }
 
 // volumeRow is a volume's sidebar row: mounted, it opens where and, on
@@ -166,7 +167,7 @@ func (c *Browser) volumeRow(v udisks.Volume, p Place) widget.Widget {
 	if !v.Mounted() || !v.Removable {
 		return c.placeRow(p, open)
 	}
-	return c.placeRow(p, open, placeAction{icon: "ld-eject-symbolic", item: widget.MenuItem{Label: i18n.T("file-chooser-eject", i18n.Str("volume", p.Label)), OnClick: func() { c.ejectVolume(v, p.Label) }}})
+	return c.placeRow(p, open, placeAction{icon: symbolic.Eject, item: widget.MenuItem{Label: i18n.T("file-chooser-eject", i18n.Str("volume", p.Label)), OnClick: func() { c.ejectVolume(v, p.Label) }}})
 }
 
 // mountVolume mounts the filesystem on object off the loop and opens

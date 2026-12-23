@@ -6,6 +6,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/launchermatch"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/lib/render"
@@ -23,18 +24,18 @@ type launcherSample struct {
 }
 
 var launcherSamples = []launcherSample{
-	{"settings-launcher-sample-files", "ld-folder-symbolic"},
-	{"settings-launcher-sample-terminal", "ld-terminal-symbolic"},
-	{"settings-launcher-sample-browser", "ld-globe-symbolic"},
-	{"settings-launcher-sample-editor", "ld-file-text-symbolic"},
-	{"settings-launcher-sample-calculator", "ld-calculator-symbolic"},
-	{"settings-launcher-sample-calendar", "ld-calendar-symbolic"},
-	{"settings-launcher-sample-mail", "ld-mail-symbolic"},
-	{"settings-launcher-sample-music", "ld-music-symbolic"},
-	{"settings-launcher-sample-camera", "ld-camera-symbolic"},
-	{"settings-launcher-sample-images", "ld-image-symbolic"},
-	{"settings-launcher-sample-settings", "ld-settings-symbolic"},
-	{"settings-launcher-sample-chat", "ld-message-circle-symbolic"},
+	{"settings-launcher-sample-files", symbolic.Folder},
+	{"settings-launcher-sample-terminal", symbolic.Terminal},
+	{"settings-launcher-sample-browser", symbolic.Globe},
+	{"settings-launcher-sample-editor", symbolic.FileText},
+	{"settings-launcher-sample-calculator", symbolic.Calculator},
+	{"settings-launcher-sample-calendar", symbolic.Calendar},
+	{"settings-launcher-sample-mail", symbolic.Mail},
+	{"settings-launcher-sample-music", symbolic.Music},
+	{"settings-launcher-sample-camera", symbolic.Camera},
+	{"settings-launcher-sample-images", symbolic.Image},
+	{"settings-launcher-sample-settings", symbolic.Settings},
+	{"settings-launcher-sample-chat", symbolic.MessageCircle},
 }
 
 // launcherSampleRows are the sample apps query matches as the launcher

@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -164,7 +165,7 @@ func NewCard(env Env, c Content, h Handlers) *Card {
 	if look := LookButton(c.Attachment, h.Look, cardGlyphPx); look != nil {
 		k.Head.AddAction(look)
 	}
-	k.Close = widget.NewButton(widget.NewThemeIcon("ld-x-symbolic", cardGlyphPx), 0, 0)
+	k.Close = widget.NewButton(widget.NewThemeIcon(symbolic.Close, cardGlyphPx), 0, 0)
 	k.Close.AddClass("notification-popup-close", css.Ghost, css.Icon, css.Small)
 	k.Close.SetTooltip(i18n.T("notification-popup-close"))
 	k.Close.OnClick = h.Close

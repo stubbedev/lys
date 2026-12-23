@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/desktop/thumbnail/thumbnailtest"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -144,13 +145,13 @@ func TestAFileThumbnailFallsBackToItsTypesGlyph(t *testing.T) {
 	if icon.Path != "/tmp/notes.txt" || icon.Thumbnail() != "/tmp/notes.txt" {
 		t.Errorf("the thumbnail of notes.txt pictures %q (%q)", icon.Path, icon.Thumbnail())
 	}
-	if got := icon.Source(types); got != "ld-file-text-symbolic" {
+	if got := icon.Source(types); got != symbolic.FileText {
 		t.Errorf("notes.txt shows %q until its thumbnail exists, want the text glyph", got)
 	}
-	if got := icon.Source(mime.Load(nil)); got != "ld-file-symbolic" {
+	if got := icon.Source(mime.Load(nil)); got != symbolic.File {
 		t.Errorf("notes.txt in a database without text shows %q, want the plain file glyph", got)
 	}
-	if got := IconMime("/tmp/blob.thing").Source(types); got != "ld-file-symbolic" {
+	if got := IconMime("/tmp/blob.thing").Source(types); got != symbolic.File {
 		t.Errorf("a file of no known type shows %q, want the plain file glyph", got)
 	}
 }

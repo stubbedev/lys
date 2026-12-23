@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
@@ -30,12 +31,9 @@ const (
 )
 
 const (
-	previousIcon = "ld-chevron-left-symbolic"
-	nextIcon     = "ld-chevron-right-symbolic"
-	loopIcon     = "ld-repeat-symbolic"
-	openWithIcon = "ld-external-link-symbolic"
-	copyIcon     = "ld-copy-symbolic"
-	trashIcon    = "ld-trash-2-symbolic"
+	previousIcon = symbolic.ChevronLeft
+	nextIcon     = symbolic.ChevronRight
+	loopIcon     = symbolic.Repeat
 )
 
 type documentHost interface {
@@ -131,10 +129,10 @@ func New(cfg Config) *Viewer {
 	v.loop = widget.NewToggleButton(widget.NewThemeIcon(loopIcon, toolbarIconPx), 0, 0)
 	label(v.loop, "viewer-loop")
 	v.loop.BindAction(widget.Toggle(v.cmd.loop))
-	v.openWith = toolButton(openWithIcon, "viewer-open-with", nil)
+	v.openWith = toolButton(symbolic.Open, "viewer-open-with", nil)
 	v.openWith.BindAction(v.cmd.openWith.Target(v.openWith))
-	v.copy = boundButton(copyIcon, "viewer-copy", v.cmd.copy)
-	v.trash = boundButton(trashIcon, "viewer-trash", v.cmd.trash)
+	v.copy = boundButton(symbolic.Copy, "viewer-copy", v.cmd.copy)
+	v.trash = boundButton(symbolic.Delete, "viewer-trash", v.cmd.trash)
 	v.bar.Append(v.previous, false)
 	v.bar.Append(v.next, false)
 	v.bar.Append(widget.NewSpacer(0, 0), true)

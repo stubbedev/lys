@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/pango"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
@@ -38,7 +39,7 @@ func NewSystem(env Env, power config.PowerConfig, switchUser func(ctx context.Co
 type switchUserRow struct{}
 
 // switchUserIconName leads Switch User.
-const switchUserIconName = "ld-circle-user-round-symbolic"
+const switchUserIconName = symbolic.CircleUserRound
 
 // Spec implements Provider.
 func (*System) Spec() Spec { return Spec{Section: SectionCommands, MinQuery: 2} }
@@ -53,11 +54,11 @@ type systemCommand struct {
 func (s *System) commands() []systemCommand {
 	p := s.power
 	return []systemCommand{
-		{rowid.SystemLock, "launcher-system-lock", "screen secure away", "ld-lock-symbolic", p.LockCommand, p.ShowLock, false},
-		{rowid.SystemSuspend, "launcher-system-suspend", "sleep standby", "ld-moon-symbolic", p.SuspendCommand, p.ShowSuspend, false},
-		{rowid.SystemLogout, "launcher-system-logout", "sign out exit session", "ld-log-out-symbolic", p.LogoutCommand, p.ShowLogout, true},
-		{rowid.SystemReboot, "launcher-system-reboot", "restart", "ld-rotate-ccw-symbolic", p.RebootCommand, p.ShowReboot, true},
-		{rowid.SystemShutdown, "launcher-system-shutdown", "power off poweroff halt", "ld-power-symbolic", p.ShutdownCommand, p.ShowShutdown, true},
+		{rowid.SystemLock, "launcher-system-lock", "screen secure away", symbolic.Lock, p.LockCommand, p.ShowLock, false},
+		{rowid.SystemSuspend, "launcher-system-suspend", "sleep standby", symbolic.Moon, p.SuspendCommand, p.ShowSuspend, false},
+		{rowid.SystemLogout, "launcher-system-logout", "sign out exit session", symbolic.LogOut, p.LogoutCommand, p.ShowLogout, true},
+		{rowid.SystemReboot, "launcher-system-reboot", "restart", symbolic.RotateCcw, p.RebootCommand, p.ShowReboot, true},
+		{rowid.SystemShutdown, "launcher-system-shutdown", "power off poweroff halt", symbolic.Power, p.ShutdownCommand, p.ShowShutdown, true},
 	}
 }
 
@@ -230,7 +231,7 @@ func (s *Settings) Actions(e Entry) []Action {
 	default:
 		return nil
 	}
-	return []Action{{Title: i18n.T("launcher-action-open"), Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome {
+	return []Action{{Title: i18n.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
 		s.env.Spawn(argv)
 		return Close{}
 	}}}

@@ -6,6 +6,7 @@ import (
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/goregular"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
@@ -23,7 +24,7 @@ func TestACardStateReadsInTheRegularWeightOnAVisibleTile(t *testing.T) {
 	k := testKit(t, "")
 	const text = "No app has a rule yet"
 	state := k.cardState()
-	state.Empty("ld-bell-symbolic", text)
+	state.Empty(symbolic.Bell, text)
 	setting := k.row(text, "")
 	card := widget.NewBox(widget.Column, 0, 0)
 	card.AddClass(css.Card)

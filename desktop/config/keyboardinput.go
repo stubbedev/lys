@@ -1,5 +1,7 @@
 package config
 
+import "github.com/stubbedev/lys/desktop/resources/symbolic"
+
 // KeyboardNextLayoutAction is the module's own click verb: the next layout.
 const KeyboardNextLayoutAction = ":next-layout"
 
@@ -64,7 +66,7 @@ type KeyboardInputConfig struct {
 func DefaultsKeyboardInput() KeyboardInputConfig {
 	return KeyboardInputConfig{
 		Format:         "{{ alias }}",
-		IconName:       "ld-keyboard-symbolic",
+		IconName:       symbolic.Keyboard,
 		BorderShow:     false,
 		BorderColor:    mustColor("yellow"),
 		IconShow:       true,

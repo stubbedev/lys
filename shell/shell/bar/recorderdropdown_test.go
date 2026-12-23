@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/config/configtest"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -168,7 +169,7 @@ func TestRecorderDropdownStateAndControls(t *testing.T) {
 	}
 	doOnLoopOf(ctx, v.pause.OnClick)
 	waitHeadless(t, v.ctx.loop, "paused", func() bool { return v.statusDot.HasClass("paused") })
-	if v.pauseIcon.Name() != "ld-play-symbolic" || v.pause.TooltipText() != i18n.T("dropdown-recorder-resume") {
+	if v.pauseIcon.Name() != symbolic.Play || v.pause.TooltipText() != i18n.T("dropdown-recorder-resume") {
 		t.Error("paused: want the resume button")
 	}
 	if got := engine.Recordings()[0].Paused(); len(got) != 1 || !got[0] {

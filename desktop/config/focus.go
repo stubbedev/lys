@@ -1,8 +1,10 @@
 package config
 
+import "github.com/stubbedev/lys/desktop/resources/symbolic"
+
 // FocusIcon is the icon of Focus sessions: the focus module's default,
 // and every Focus row of the launcher.
-const FocusIcon = "ld-shield-check-symbolic"
+const FocusIcon = symbolic.ShieldCheck
 
 // FocusConfig configures the focus module.
 //

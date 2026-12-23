@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher/answer"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
@@ -218,14 +219,14 @@ func (c *Calculator) Actions(e Entry) []Action {
 		actions = append(actions, recordedCopy(c.d.History, l.Get(v.key), v.text, calc))
 	}
 	if n := d.number; n != nil {
-		actions = append(actions, Action{Title: l.Get("launcher-action-copy-precision"), Icon: "ld-copy-symbolic", Run: func(context.Context) Outcome {
+		actions = append(actions, Action{Title: l.Get("launcher-action-copy-precision"), Icon: symbolic.Copy, Run: func(context.Context) Outcome {
 			return Push{Level: c.precisionLevel(n, calc)}
 		}})
 	}
 	return append(actions,
 		recordedCopy(c.d.History, l.Get("launcher-action-copy-equation"), d.expr+" = "+d.shown, calc),
-		recordedAction(c.d.History, l.Get("launcher-action-type"), "ld-keyboard-symbolic", calc, Type{Text: d.shown}),
-		Action{Title: l.Get("launcher-action-continue"), Icon: "ld-corner-down-left-symbolic", Run: func(context.Context) Outcome {
+		recordedAction(c.d.History, l.Get("launcher-action-type"), symbolic.Keyboard, calc, Type{Text: d.shown}),
+		Action{Title: l.Get("launcher-action-continue"), Icon: symbolic.CornerDownLeft, Run: func(context.Context) Outcome {
 			return SetQuery{Text: d.value}
 		}},
 	)
@@ -285,7 +286,7 @@ type webSearch struct{ target string }
 // webActions are a web search's: Open, through env, and Copy URL.
 func webActions(env Env, target string) []Action {
 	return []Action{
-		{Title: i18n.T("launcher-action-open"), Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome {
+		{Title: i18n.T("launcher-action-open"), Icon: symbolic.Open, Run: func(context.Context) Outcome {
 			return env.open(i18n.T("launcher-action-open"), target)
 		}},
 		copyAction(i18n.T("launcher-action-copy-url"), target),
@@ -320,11 +321,11 @@ func (s *Shell) Actions(e Entry) []Action {
 		return nil
 	}
 	return []Action{
-		{Title: i18n.T("launcher-action-run"), Icon: "ld-play-symbolic", Run: func(context.Context) Outcome {
+		{Title: i18n.T("launcher-action-run"), Icon: symbolic.Play, Run: func(context.Context) Outcome {
 			s.env.SpawnShell(cmd)
 			return Close{}
 		}},
-		{Title: i18n.T("launcher-action-run-in-terminal"), Icon: "ld-terminal-symbolic", Run: func(context.Context) Outcome {
+		{Title: i18n.T("launcher-action-run-in-terminal"), Icon: symbolic.Terminal, Run: func(context.Context) Outcome {
 			return s.env.inTerminal(cmd, "sh", "-c", cmd)
 		}},
 		copyAction(i18n.T("launcher-action-copy-command"), cmd),

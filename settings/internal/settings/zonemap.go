@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/geo"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/tzdb"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/land"
@@ -330,7 +331,7 @@ func newZoneChooser(k *kit, cat zoneCatalog, choose func(string)) *zoneChooser {
 		c.show(zone)
 		choose(zone)
 	}
-	c.button, c.face = k.contentButton(rolePicker, "ld-globe-symbolic", "", c.open)
+	c.button, c.face = k.contentButton(rolePicker, symbolic.Globe, "", c.open)
 	c.button.SetAccessibleName(locale.T().Get("settings-date-zone"))
 	c.worldMap = newZoneMap(cat, c.choose)
 	c.notice = k.inlineState()

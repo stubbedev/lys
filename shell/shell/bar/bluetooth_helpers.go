@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -201,7 +202,7 @@ type deviceDisplay struct {
 
 // unknownDisplay is the display for a request about a
 // device the model has not seen.
-var unknownDisplay = deviceDisplay{name: "-", icon: "ld-bluetooth-symbolic", typeKey: "dropdown-bluetooth-type-unknown"}
+var unknownDisplay = deviceDisplay{name: "-", icon: symbolic.Bluetooth, typeKey: "dropdown-bluetooth-type-unknown"}
 
 func resolveDeviceDisplay(d bluetooth.Device) deviceDisplay {
 	name := d.Alias

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -163,7 +164,7 @@ func newFormCard(font render.Font, px float64, icon config.IconChoice, closing c
 	f.head.SetEllipsize(true)
 	f.icon = barview.ChoiceIcon(icon, itemIconPx)
 	f.head.SetMedia(f.icon, widget.MediaTile)
-	closeBtn := iconButton(widget.NewThemeIcon("ld-x-symbolic", int(px)), closing.label, closing.run, css.Ghost, css.Icon, css.Small, "form-close")
+	closeBtn := iconButton(widget.NewThemeIcon(symbolic.Close, int(px)), closing.label, closing.run, css.Ghost, css.Icon, css.Small, "form-close")
 	f.head.AddAction(closeBtn)
 	f.Append(f.head, false)
 	f.body = itemBody()

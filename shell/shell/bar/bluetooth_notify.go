@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -142,7 +143,7 @@ func (n *btPairingNotifier) notify(req bluetooth.PairingRequest, display deviceD
 	ctx := context.Background()
 	notice := desktopnotify.Notice{
 		AppName: btText("notification-source-bluetooth"), Summary: btText("dropdown-bluetooth-notify-title"),
-		Body: btNotifyBody(req, display), Icon: "ld-bluetooth-symbolic",
+		Body: btNotifyBody(req, display), Icon: symbolic.Bluetooth,
 	}
 	respond := btNotifyResponder(n.src, req)
 	if respond == nil {

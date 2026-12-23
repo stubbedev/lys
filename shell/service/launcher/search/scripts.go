@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -59,7 +60,7 @@ func scriptEntry(sc Script, subtitle string) Entry {
 	id := "script:" + filepath.Base(sc.Path)
 	icon := sc.Icon
 	if icon == "" {
-		icon = "ld-terminal-symbolic"
+		icon = symbolic.Terminal
 	}
 	return Entry{ID: id, Learn: id, Title: sc.Title, Subtitle: subtitle, Keywords: sc.Keywords, Icon: appIcon(icon, icon), Data: sc}
 }
@@ -115,11 +116,11 @@ func (s *Scripts) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	first := Action{Title: i18n.T("launcher-action-run"), Icon: "ld-play-symbolic", Run: func(ctx context.Context) Outcome {
+	first := Action{Title: i18n.T("launcher-action-run"), Icon: symbolic.Play, Run: func(ctx context.Context) Outcome {
 		return s.withValues(ctx, sc, nil)
 	}}
 	if sc.Mode == ScriptList {
-		first = Action{Title: i18n.T("launcher-action-open"), Icon: "ld-list-symbolic", Run: func(context.Context) Outcome {
+		first = Action{Title: i18n.T("launcher-action-open"), Icon: symbolic.List, Run: func(context.Context) Outcome {
 			if gone := pathGone(sc.Path); gone != nil {
 				return gone
 			}
@@ -194,7 +195,7 @@ func detailLevel(sc Script, out string) *Level {
 		first = i18n.T("launcher-script-no-output")
 	}
 	row := Entry{
-		ID: "script-detail", Title: strings.TrimLeft(first, "# "), Subtitle: sc.Title, Icon: launcher.IconName("ld-file-text-symbolic"),
+		ID: "script-detail", Title: strings.TrimLeft(first, "# "), Subtitle: sc.Title, Icon: launcher.IconName(symbolic.FileText),
 		Preview: markdownPreview(out), LargeType: largeType(out), Data: out,
 	}
 	return &Level{Title: sc.Title, Placeholder: i18n.T("launcher-placeholder-filter"), Providers: []Provider{&scriptDetail{row: row}}}

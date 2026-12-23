@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -41,7 +42,7 @@ var fallbackKinds = map[config.LauncherFallback]fallbackKind{
 	config.FallbackWeb:        (*Fallbacks).web,
 	config.FallbackQuicklinks: (*Fallbacks).quicklinks,
 	config.FallbackFiles:      narrowTo(config.SearchFiles, "launcher-fallback-files", iconFolder),
-	config.FallbackMail:       narrowTo(config.SearchMail, "launcher-fallback-mail", launcher.IconName("ld-mail-symbolic")),
+	config.FallbackMail:       narrowTo(config.SearchMail, "launcher-fallback-mail", launcher.IconName(symbolic.Mail)),
 	config.FallbackScripts:    (*Fallbacks).scripts,
 	config.FallbackAI:         (*Fallbacks).ai,
 }
@@ -111,12 +112,12 @@ type aiFallback struct{ query string }
 func (r aiFallback) entry() Entry {
 	return Entry{
 		ID: "fallback:ai", Title: i18n.T("launcher-fallback-ai", i18n.Str("query", r.query)),
-		Icon: launcher.IconName("ld-message-circle-symbolic"), Data: r,
+		Icon: launcher.IconName(symbolic.MessageCircle), Data: r,
 	}
 }
 
 func (r aiFallback) actions(f *Fallbacks) []Action {
-	return []Action{{Title: i18n.T("launcher-action-ask-ai"), Icon: "ld-message-circle-symbolic", Run: func(ctx context.Context) Outcome {
+	return []Action{{Title: i18n.T("launcher-action-ask-ai"), Icon: symbolic.MessageCircle, Run: func(ctx context.Context) Outcome {
 		return f.c.AskAI(ctx, r.query)
 	}}}
 }
@@ -150,7 +151,7 @@ type narrowed struct {
 }
 
 func (r narrowed) actions(*Fallbacks) []Action {
-	return []Action{{Title: i18n.T("launcher-action-search"), Icon: "ld-search-symbolic", Run: func(context.Context) Outcome {
+	return []Action{{Title: i18n.T("launcher-action-search"), Icon: symbolic.Search, Run: func(context.Context) Outcome {
 		return Narrow{Source: r.source, Text: r.query}
 	}}}
 }
@@ -174,7 +175,7 @@ type scriptRun struct {
 }
 
 func (r scriptRun) actions(f *Fallbacks) []Action {
-	return []Action{{Title: i18n.T("launcher-action-run"), Icon: "ld-play-symbolic", Run: func(ctx context.Context) Outcome {
+	return []Action{{Title: i18n.T("launcher-action-run"), Icon: symbolic.Play, Run: func(ctx context.Context) Outcome {
 		return f.c.Scripts.withValues(ctx, r.script, []string{r.query})
 	}}}
 }

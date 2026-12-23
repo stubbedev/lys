@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -137,7 +138,7 @@ func TestAPlainLevelListBandsByItsIcons(t *testing.T) {
 	bundledIcons(t)
 	_, e := levelEditor(t, yaml, thresholdsPageID, "thresholds.battery")
 	l := e.bar.levels
-	if len(l.icons) != 2 || l.icons[0].Name() != "ld-battery-low-symbolic" || l.icons[1].Name() != "ld-battery-full-symbolic" {
+	if len(l.icons) != 2 || l.icons[0].Name() != symbolic.BatteryLow || l.icons[1].Name() != symbolic.BatteryFull {
 		t.Fatalf("bands = %d, want the two listed icons", len(l.icons))
 	}
 	if marks := l.marks(); len(marks) != 1 || marks[0].text != "50" {

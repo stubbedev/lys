@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/pango"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -91,10 +92,10 @@ func (p *modeProvider) Actions(e Entry) []Action {
 		return nil
 	}
 	return []Action{
-		{Title: e.Title, Icon: "ld-copy-symbolic", Run: func(ctx context.Context) Outcome {
+		{Title: e.Title, Icon: symbolic.Copy, Run: func(ctx context.Context) Outcome {
 			return modeOutcome(p.mode, p.title, p.mode.Activate(ctx, launcher.RowTarget(i), launcher.ActivateDefault{}, ""))
 		}},
-		{Title: p.title, Icon: "ld-list-symbolic", Run: func(ctx context.Context) Outcome {
+		{Title: p.title, Icon: symbolic.List, Run: func(ctx context.Context) Outcome {
 			return modeOutcome(p.mode, p.title, p.mode.Activate(ctx, launcher.RowTarget(i), launcher.ActivateAlt{}, ""))
 		}},
 	}

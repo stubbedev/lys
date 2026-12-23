@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/desktopnotify"
@@ -43,9 +44,8 @@ const (
 
 // Toast and notification constants.
 const (
-	toastIcon      = "ld-circle-dot-symbolic"
-	errorIcon      = "ld-alert-triangle-symbolic"
-	savedIcon      = "ld-video-symbolic"
+	toastIcon      = symbolic.CircleDot
+	savedIcon      = symbolic.Video
 	startToastMS   = 1000
 	stopToastMS    = 1500
 	elapsedTick    = time.Second
@@ -593,9 +593,9 @@ func (s *State) toast(label, icon string, ms uint32) {
 // toast and as a desktop notification's summary; the error's own text
 // is the log's, never either's.
 func (s *State) showError(summary string) {
-	s.toast(summary, errorIcon, stopToastMS)
+	s.toast(summary, symbolic.Failed, stopToastMS)
 	if s.hooks.Notify != nil {
-		s.hooks.Notify(desktopnotify.Notice{AppName: i18n.T("notification-source-recorder"), Summary: summary, Icon: errorIcon})
+		s.hooks.Notify(desktopnotify.Notice{AppName: i18n.T("notification-source-recorder"), Summary: summary, Icon: symbolic.Failed})
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/icons/stock"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/urischeme"
@@ -156,7 +157,7 @@ func newHarness(t *testing.T, viewFile string, browse ...func(*filebrowser.Deps)
 		MIME:   browsertest.MIME(t),
 		Home:   hs.root,
 		Places: func() []filebrowser.Place {
-			return []filebrowser.Place{{Label: "Home", Path: hs.root, Icon: "user-home-symbolic"}}
+			return []filebrowser.Place{{Label: "Home", Path: hs.root, Icon: stock.UserHome}}
 		},
 		Locations: func() []filebrowser.Place {
 			return []filebrowser.Place{{Label: "Computer", Path: "/", Icon: "drive-harddisk-symbolic"}}
@@ -1305,7 +1306,7 @@ func TestTheChooserMapsWhilePlacesAndLocationsHold(t *testing.T) {
 		d.Places = func() []filebrowser.Place {
 			asked <- "places"
 			<-release
-			return []filebrowser.Place{{Label: "Held", Path: hs.root, Icon: "user-home-symbolic"}}
+			return []filebrowser.Place{{Label: "Held", Path: hs.root, Icon: stock.UserHome}}
 		}
 		d.Locations = func() []filebrowser.Place {
 			asked <- "locations"

@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -91,7 +92,7 @@ func notificationDropdown(ctx ModuleContext) widget.Widget {
 
 	clearLabel := widget.NewLabel(widget.TextFace{Font: font, Px: px}, i18n.T("notification-dropdown-clear-all"), 0)
 	v.clearAll = dropdownButton(clearLabel, v.dismissAll, "notification-dropdown-clear-all", css.Ghost, css.Small)
-	header, headerIcon := dropdownHeaderIcon(font, "ld-bell-symbolic", i18n.T("notification-dropdown-title"), v.clearAll)
+	header, headerIcon := dropdownHeaderIcon(font, symbolic.Bell, i18n.T("notification-dropdown-title"), v.clearAll)
 	v.headerIcon = headerIcon
 	v.Append(header, false)
 
@@ -105,7 +106,7 @@ func notificationDropdown(ctx ModuleContext) widget.Widget {
 	dnd.AddAction(v.dnd)
 	dndGroup.Append(dnd)
 
-	empty, emptyIcon := widgets.EmptyStateIcon(widget.TextFace{Font: font, Px: px}, "ld-bell-symbolic", i18n.T("notification-dropdown-empty-title"), i18n.T("notification-dropdown-empty-description"))
+	empty, emptyIcon := widgets.EmptyStateIcon(widget.TextFace{Font: font, Px: px}, symbolic.Bell, i18n.T("notification-dropdown-empty-title"), i18n.T("notification-dropdown-empty-description"))
 	v.emptyIcon = emptyIcon
 	v.empty = empty
 	v.list = widget.NewBox(widget.Column, widget.Current().Spacing, 0)
@@ -113,11 +114,11 @@ func notificationDropdown(ctx ModuleContext) widget.Widget {
 	scroll := dropdownScroll(v.list, "notification-dropdown-scroll")
 	v.scroll = scroll
 	scroll.WatchRange(v.scrolled)
-	v.failed = widgets.EmptyState(widget.TextFace{Font: font, Px: px}, "ld-bell-symbolic", i18n.T("notification-dropdown-error-title"), i18n.T("notification-dropdown-error-description"))
+	v.failed = widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.Bell, i18n.T("notification-dropdown-error-title"), i18n.T("notification-dropdown-error-description"))
 	v.failed.AddClass("notification-dropdown-error")
 	v.failed.SetVisible(false)
 	v.readAlert = widget.NewAlert(font, i18n.T("notification-dropdown-error-title"), "")
-	v.readAlert.SetIcon(widget.NewThemeIcon("ld-info-symbolic", itemIconPx))
+	v.readAlert.SetIcon(widget.NewThemeIcon(symbolic.Info, itemIconPx))
 	v.readAlert.AddClass("notification-dropdown-read-alert")
 	v.readAlert.SetVisible(false)
 	v.body = dropdownContent("notification-dropdown-content")
@@ -188,9 +189,9 @@ func (v *notificationView) syncDND() {
 	v.syncing = true
 	v.dnd.SetOn(on)
 	v.syncing = false
-	icon := "ld-bell-symbolic"
+	icon := symbolic.Bell
 	if on {
-		icon = "ld-bell-off-symbolic"
+		icon = symbolic.BellOff
 	}
 	v.headerIcon.SetThemeName(icon)
 	v.emptyIcon.SetThemeName(icon)
@@ -432,7 +433,7 @@ func newNotifGroup(v *notificationView, data notifyui.Group) *notifGroup {
 	clear := widget.MenuItem{Label: i18n.T("notification-dropdown-group-clear"), OnClick: g.clear}
 	clearLabel := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, clear.Label, 0)
 	g.head.AddAction(dropdownButton(clearLabel, clear.OnClick, "notification-dropdown-group-clear", css.Ghost, css.Small))
-	g.chevron = widget.NewThemeIcon("ld-chevron-up-symbolic", itemIconPx)
+	g.chevron = widget.NewThemeIcon(symbolic.ChevronUp, itemIconPx)
 	g.head.AddAction(g.chevron)
 	g.Append(widget.NewContextMenu(v.font, g.head, clear), false)
 
@@ -503,9 +504,9 @@ func (g *notifGroup) sync() {
 		g.head.SetDescription(g.notifs[0].Summary)
 	}
 	if g.expanded {
-		g.chevron.SetThemeName("ld-chevron-up-symbolic")
+		g.chevron.SetThemeName(symbolic.ChevronUp)
 	} else {
-		g.chevron.SetThemeName("ld-chevron-down-symbolic")
+		g.chevron.SetThemeName(symbolic.ChevronDown)
 	}
 	g.moreLabel.SetText(i18n.T("notification-dropdown-group-more", i18n.Int("count", int64(g.overflow))))
 	g.moreRow.SetVisible(g.overflow > 0)
@@ -602,7 +603,7 @@ func newNotifItem(v *notificationView, n *notifications.Notification) *notifItem
 	}
 	id := n.ID
 	commands := notifyui.Commands{Open: it.invokeDefault, Action: it.invoke, Look: it.look, Dismiss: func() { v.dismiss(id) }, DismissLabel: i18n.T("notification-dropdown-item-dismiss")}
-	it.main.AddAction(ghostIconButton(widget.NewThemeIcon("ld-x-symbolic", itemIconPx), commands.DismissLabel, commands.Dismiss, "notification-dropdown-item-dismiss"))
+	it.main.AddAction(ghostIconButton(widget.NewThemeIcon(symbolic.Close, itemIconPx), commands.DismissLabel, commands.Dismiss, "notification-dropdown-item-dismiss"))
 	content := widget.NewBox(widget.Column, 0, 0)
 	it.Append(widget.NewContextMenuFunc(v.font, content, func() []widget.MenuItem { return notifyui.Menu(it.n, commands) }), false)
 	// A default action makes the item open on a click anywhere its

@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -265,7 +266,7 @@ func TestWorkspaceShowRules(t *testing.T) {
 	if !labelled.ShowLabel(cfg.DisplayMode) || labelled.ShowIcon(cfg.DisplayMode) || labelled.ShowDivider(cfg) {
 		t.Error("a labelled button without app icons: label only")
 	}
-	iconed := WorkspaceButton{Label: "1", HasLabel: true, Icon: "ld-globe-symbolic"}
+	iconed := WorkspaceButton{Label: "1", HasLabel: true, Icon: symbolic.Globe}
 	if iconed.ShowLabel(cfg.DisplayMode) || !iconed.ShowIcon(cfg.DisplayMode) {
 		t.Error("a mapped icon replaces the label")
 	}
@@ -284,7 +285,7 @@ func TestWorkspaceShowRules(t *testing.T) {
 
 func TestWorkspaceTagShowRules(t *testing.T) {
 	tag := WorkspaceButton{Flavor: FlavorTags, Label: "1", HasLabel: true}
-	iconed := WorkspaceButton{Flavor: FlavorTags, Label: "1", HasLabel: true, Icon: "ld-globe-symbolic"}
+	iconed := WorkspaceButton{Flavor: FlavorTags, Label: "1", HasLabel: true, Icon: symbolic.Globe}
 	if !iconed.ShowLabel(config.DisplayModeLabel) || iconed.ShowIcon(config.DisplayModeLabel) {
 		t.Error("label mode: tags show the label even with a mapped icon, and no icon")
 	}

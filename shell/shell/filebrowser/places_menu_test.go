@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/icons/stock"
 	"github.com/stubbedev/lys/shell/service/udisks/udiskstest"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 	"github.com/stubbedev/lys/ui/menutest"
@@ -16,7 +17,7 @@ import (
 func TestASidebarPlaceOpensFromItsContextMenu(t *testing.T) {
 	hs := newHarness(t, "")
 	docs := filepath.Join(hs.root, "docs")
-	hs.c.d.Places = func() []Place { return []Place{{Label: "Docs", Path: docs, Icon: "folder-symbolic"}} }
+	hs.c.d.Places = func() []Place { return []Place{{Label: "Docs", Path: docs, Icon: stock.Folder}} }
 	hs.open(t, openFile)
 	hs.flush()
 	var items []widget.MenuItem

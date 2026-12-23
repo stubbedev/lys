@@ -3,6 +3,8 @@ package settings
 import (
 	"reflect"
 	"testing"
+
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
 
 func TestAnIconMapPicksTheIconForEachPattern(t *testing.T) {
@@ -11,7 +13,7 @@ func TestAnIconMapPicksTheIconForEachPattern(t *testing.T) {
 		"media":        "modules.media.player-icons",
 	} {
 		k := testKit(t, "")
-		_ = k.store.set(path, map[string]any{"firefox*": "ld-globe-symbolic"})
+		_ = k.store.set(path, map[string]any{"firefox*": symbolic.Globe})
 		c, ok := fieldControl(k, k.store, pageRow(t, page, path)).(*listEditor)
 		if !ok || len(c.items) != 1 {
 			t.Fatalf("%s is not a pattern list: %T", path, fieldControl(k, k.store, pageRow(t, page, path)))
@@ -31,7 +33,7 @@ func TestAnIconMapPicksTheIconForEachPattern(t *testing.T) {
 			t.Errorf("%s: a value that is not an icon name was taken", path)
 		}
 		c.end.add.OnClick()
-		_ = c.items[1].(mapItem).editor.(*iconEditor).slot.set("ld-x-symbolic")
+		_ = c.items[1].(mapItem).editor.(*iconEditor).slot.set(symbolic.Close)
 		if got, _ := k.store.value(path).(map[string]any); len(got) != 1 {
 			t.Errorf("%s: an icon without a pattern was written: %v", path, got)
 		}

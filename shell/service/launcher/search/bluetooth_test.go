@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
 
 // fakeBluetooth is the paired devices, recording what was asked.
@@ -46,8 +47,8 @@ func (f *fakeBluetooth) SetTrusted(_ context.Context, key string, trusted bool) 
 }
 
 var (
-	budsDevice     = BluetoothDevice{Key: "/buds", Name: "Buds", Kind: "Headphones", Battery: "Battery 70%", Icon: "ld-headphones-symbolic", Connected: true, Trusted: true}
-	keyboardDevice = BluetoothDevice{Key: "/kbd", Name: "Keyboard", Kind: "Keyboard", Icon: "ld-keyboard-symbolic"}
+	budsDevice     = BluetoothDevice{Key: "/buds", Name: "Buds", Kind: "Headphones", Battery: "Battery 70%", Icon: symbolic.Headphones, Connected: true, Trusted: true}
+	keyboardDevice = BluetoothDevice{Key: "/kbd", Name: "Keyboard", Kind: "Keyboard", Icon: symbolic.Keyboard}
 )
 
 func TestThePairedDevicesShowTheirBatteryAndConnectOrDisconnect(t *testing.T) {

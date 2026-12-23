@@ -1,5 +1,7 @@
 package config
 
+import "github.com/stubbedev/lys/desktop/resources/symbolic"
+
 // PowerProfilesConfig configures the power-profiles module.
 //
 // Power profile indicator and switcher (lys-power).
@@ -85,9 +87,9 @@ func (AutoSaverLevel) variants() []string {
 func DefaultsPowerProfiles() PowerProfilesConfig {
 	return PowerProfilesConfig{
 		Format:           "{{ profile }}",
-		IconPowerSaver:   "ld-leaf-symbolic",
-		IconBalanced:     "ld-scale-symbolic",
-		IconPerformance:  "ld-rocket-symbolic",
+		IconPowerSaver:   symbolic.Leaf,
+		IconBalanced:     symbolic.Scale,
+		IconPerformance:  symbolic.Rocket,
 		ColorPowerSaver:  mustColor("green"),
 		ColorBalanced:    mustColor("blue"),
 		ColorPerformance: mustColor("red"),

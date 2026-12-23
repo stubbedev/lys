@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/shell/service/nightlight"
 )
@@ -49,7 +50,7 @@ func TestLoadFileAppliesNightlight(t *testing.T) {
 	if c.Nightlight.Temperature != 3500 || c.Nightlight.Gamma != 80 {
 		t.Errorf("config = %+v", c.Nightlight)
 	}
-	if c.Nightlight.IconOn != "ld-moon-symbolic" {
+	if c.Nightlight.IconOn != symbolic.Moon {
 		t.Errorf("icon-on = %q", c.Nightlight.IconOn)
 	}
 	if c.Nightlight.Clicks().LeftClick.String() != ":toggle" {

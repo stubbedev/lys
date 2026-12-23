@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
@@ -235,7 +236,7 @@ func TestStatRingTakesTheStylesheetDiameter(t *testing.T) {
 func TestGlyphRingGlyphClearsTheTrack(t *testing.T) {
 	const stroke = 4
 	ctx := styledContext(t, config.Defaults())
-	r := newGlyphRing("ld-wifi-symbolic", 65)
+	r := newGlyphRing(symbolic.Wifi, 65)
 	ctx.Theme.Attach(r)
 	sz := widget.SizeWithinAsChild(r, widget.Size{W: 400, H: 400})
 	widget.ArrangeAsChild(r, render.Rect{W: sz.W, H: sz.H})
@@ -256,7 +257,7 @@ func TestDropdownHeaderActionsKeepTheirHeight(t *testing.T) {
 	ctx := styledContext(t, config.Defaults())
 	sw := widget.NewSwitch(true)
 	scan := iconButton(widget.NewThemeIcon("tb-refresh-symbolic", 16), "Scan", nil, css.Ghost, css.Icon)
-	header := dropdownHeader(ctx.Font, "ld-bluetooth-symbolic", "Bluetooth", scan, sw)
+	header := dropdownHeader(ctx.Font, symbolic.Bluetooth, "Bluetooth", scan, sw)
 	ctx.Theme.Attach(header)
 	natural := widget.SizeWithinAsChild(sw, widget.Size{W: 400, H: 400})
 	sz := widget.SizeWithin(header, widget.Size{W: 400, H: 400})

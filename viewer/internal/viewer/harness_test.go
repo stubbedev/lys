@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/mime/mimetest"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -153,7 +154,7 @@ func newHarness(t *testing.T) *harness {
 		t: t, db: testDB(t),
 		bin: fileops.Bin{DataHome: data, UID: os.Getuid(), Volume: fileops.SystemVolume, Now: func() time.Time { return time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC) }},
 	}
-	treetest.IconTheme(t, "ld-file-symbolic", "ld-file-image-symbolic", "ld-file-play-symbolic", "ld-folder-symbolic", previousIcon, nextIcon, loopIcon, openWithIcon, copyIcon, trashIcon, outlineIcon, previousPageIcon, nextPageIcon, searchIcon, closeSearchIcon)
+	treetest.IconTheme(t, symbolic.File, symbolic.FileImage, symbolic.FilePlay, symbolic.Folder, previousIcon, nextIcon, loopIcon, symbolic.Open, symbolic.Copy, symbolic.Delete, outlineIcon, previousPageIcon, nextPageIcon, searchIcon, symbolic.Close)
 	t.Cleanup(func() {
 		h.ungate()
 		h.work.Wait()

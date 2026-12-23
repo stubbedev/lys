@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/jinja"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -22,7 +23,7 @@ const brightnessNoDevice = "--%"
 
 // brightnessAutoIcon stands in for the level icon while automatic
 // brightness follows the room's light.
-const brightnessAutoIcon = "ld-sun-moon-symbolic"
+const brightnessAutoIcon = symbolic.SunMoon
 
 // brightnessLabel is helpers.rs's format_label: the one variable is
 // the rounded percent.

@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -68,10 +69,6 @@ type settingsPage struct {
 	buildable map[int]func() *fieldRow
 }
 
-// wmUnreachableIcon is the glyph of a card saying lys-wm's settings
-// cannot be read.
-const wmUnreachableIcon = "ld-app-window-symbolic"
-
 // wmMissing is the card standing for lys-wm's settings while err keeps
 // them from the page: reading while they are being opened, unreadable
 // once they could not be.
@@ -82,7 +79,7 @@ func (k *kit) wmMissing(err error) *cardState {
 		s.Loading(t.Get("settings-wm-reading"))
 		return s
 	}
-	s.Unavailable(wmUnreachableIcon, t.Get("settings-wm-unreadable"), err)
+	s.Unavailable(symbolic.NoApp, t.Get("settings-wm-unreadable"), err)
 	return s
 }
 

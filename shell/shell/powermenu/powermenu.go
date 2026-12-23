@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -65,11 +66,11 @@ type spec struct {
 }
 
 var specs = [...]spec{
-	Lock:     {"ld-lock-symbolic", "power-menu-lock", false, func(c config.PowerConfig) config.PowerCommand { return c.LockCommand }, func(c config.PowerConfig) bool { return c.ShowLock }},
-	LogOut:   {"ld-log-out-symbolic", "power-menu-log-out", true, func(c config.PowerConfig) config.PowerCommand { return c.LogoutCommand }, func(c config.PowerConfig) bool { return c.ShowLogout }},
-	Suspend:  {"ld-moon-symbolic", "power-menu-suspend", false, func(c config.PowerConfig) config.PowerCommand { return c.SuspendCommand }, func(c config.PowerConfig) bool { return c.ShowSuspend }},
-	Reboot:   {"ld-rotate-ccw-symbolic", "power-menu-reboot", true, func(c config.PowerConfig) config.PowerCommand { return c.RebootCommand }, func(c config.PowerConfig) bool { return c.ShowReboot }},
-	ShutDown: {"ld-power-symbolic", "power-menu-shut-down", true, func(c config.PowerConfig) config.PowerCommand { return c.ShutdownCommand }, func(c config.PowerConfig) bool { return c.ShowShutdown }},
+	Lock:     {symbolic.Lock, "power-menu-lock", false, func(c config.PowerConfig) config.PowerCommand { return c.LockCommand }, func(c config.PowerConfig) bool { return c.ShowLock }},
+	LogOut:   {symbolic.LogOut, "power-menu-log-out", true, func(c config.PowerConfig) config.PowerCommand { return c.LogoutCommand }, func(c config.PowerConfig) bool { return c.ShowLogout }},
+	Suspend:  {symbolic.Moon, "power-menu-suspend", false, func(c config.PowerConfig) config.PowerCommand { return c.SuspendCommand }, func(c config.PowerConfig) bool { return c.ShowSuspend }},
+	Reboot:   {symbolic.RotateCcw, "power-menu-reboot", true, func(c config.PowerConfig) config.PowerCommand { return c.RebootCommand }, func(c config.PowerConfig) bool { return c.ShowReboot }},
+	ShutDown: {symbolic.Power, "power-menu-shut-down", true, func(c config.PowerConfig) config.PowerCommand { return c.ShutdownCommand }, func(c config.PowerConfig) bool { return c.ShowShutdown }},
 }
 
 // Icon is the action's glyph.

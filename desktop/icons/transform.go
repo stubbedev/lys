@@ -39,14 +39,14 @@ type symbolicPaths struct {
 // ToSymbolic converts svg to a symbolic icon; false when nothing can
 // be extracted.
 func ToSymbolic(svg string) (string, bool) {
-	paths, err := symbolic(svg)
+	paths, err := extractPaths(svg)
 	if err != nil || len(paths.filled) == 0 {
 		return buildFallbackSVG(svg)
 	}
 	return buildGTKSVG(paths), true
 }
 
-func symbolic(svg string) (symbolicPaths, error) {
+func extractPaths(svg string) (symbolicPaths, error) {
 	tree, err := usvg.Parse(svg)
 	if err != nil {
 		return symbolicPaths{}, err
@@ -80,7 +80,7 @@ type SourcePen struct {
 // ReadSource reads svg's shapes as ToSymbolic does, on the 16-pixel grid:
 // the stroke source it keeps beside the outlines it draws.
 func ReadSource(svg string) ([]SourcePath, error) {
-	paths, err := symbolic(svg)
+	paths, err := extractPaths(svg)
 	if err != nil {
 		return nil, fmt.Errorf("read the svg: %w", err)
 	}

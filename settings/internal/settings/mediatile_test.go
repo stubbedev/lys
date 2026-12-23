@@ -3,6 +3,7 @@ package settings
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -14,7 +15,7 @@ import (
 func TestARowsMediaTileStandsOffItsCard(t *testing.T) {
 	k := testKit(t, "")
 	row := k.row("Firefox", "")
-	row.SetMedia(k.icon("ld-app-window-symbolic"), widget.MediaTile)
+	row.SetMedia(k.icon(symbolic.AppWindow), widget.MediaTile)
 	card := widget.NewBox(widget.Column, 0, 0)
 	card.AddClass(css.Card)
 	card.Append(widget.NewItemGroup(row), false)

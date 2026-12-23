@@ -1,5 +1,7 @@
 package config
 
+import "github.com/stubbedev/lys/desktop/resources/symbolic"
+
 // WeatherConfig configures the weather module.
 //
 // Current conditions with hourly and daily forecasts in a dropdown.
@@ -75,7 +77,7 @@ func DefaultsWeather() WeatherConfig {
 		Format:                 "{{ temp }}{{ temp_unit }}",
 		TimeFormat:             TimeFormatRegion,
 		RefreshIntervalSeconds: 1800,
-		IconName:               "ld-sun-symbolic",
+		IconName:               symbolic.Sun,
 		BorderShow:             false,
 		BorderColor:            mustColor("border-accent"),
 		IconShow:               true,

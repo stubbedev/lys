@@ -1,5 +1,7 @@
 package config
 
+import "github.com/stubbedev/lys/desktop/resources/symbolic"
+
 // WindowTitleConfig configures the window-title module.
 //
 // Active window title with optional app-icon prefix.
@@ -66,7 +68,7 @@ type WindowTitleConfig struct {
 func DefaultsWindowTitle() WindowTitleConfig {
 	return WindowTitleConfig{
 		Format:         "{{ title }}",
-		IconName:       "ld-app-window-symbolic",
+		IconName:       symbolic.AppWindow,
 		IconMappings:   map[string]string{},
 		BorderShow:     false,
 		BorderColor:    mustColor("blue"),

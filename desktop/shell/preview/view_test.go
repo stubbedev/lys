@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/thumbnail"
@@ -508,7 +509,7 @@ func TestThePictureTypesAreTheTypesShownAsAPicture(t *testing.T) {
 // a text Open button under the content.
 func TestABareViewShowsNoDetailLineAndAnOpenIcon(t *testing.T) {
 	h := newHarness(t)
-	treetest.IconTheme(t, openIcon)
+	treetest.IconTheme(t, symbolic.Open)
 	path := writeFile(t, filepath.Join(t.TempDir(), "pano.png"), pngData(t, gradient(800, 200)))
 	var opened []string
 	open := func(p string) { opened = append(opened, p) }

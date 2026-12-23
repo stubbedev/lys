@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/jinja"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/shell/service/weather"
 	"github.com/stubbedev/lys/ui/widget"
@@ -22,24 +23,24 @@ type weatherLook struct {
 
 // weatherLooks holds every condition's look.
 var weatherLooks = map[weather.Condition]weatherLook{
-	weather.CondClear:        {"weather-clear", "ld-sun-symbolic", "ld-moon-symbolic", "sunny"},
-	weather.CondPartlyCloudy: {"weather-partly-cloudy", "ld-cloud-sun-symbolic", "ld-cloud-moon-symbolic", "sunny"},
-	weather.CondCloudy:       {"weather-cloudy", "ld-cloudy-symbolic", "ld-cloudy-symbolic", "cloudy"},
-	weather.CondOvercast:     {"weather-overcast", "ld-cloud-symbolic", "ld-cloud-symbolic", "cloudy"},
-	weather.CondMist:         {"weather-mist", "ld-haze-symbolic", "ld-haze-symbolic", "cloudy"},
-	weather.CondFog:          {"weather-fog", "ld-cloud-fog-symbolic", "ld-cloud-fog-symbolic", "cloudy"},
-	weather.CondLightRain:    {"weather-light-rain", "ld-cloud-sun-rain-symbolic", "ld-cloud-moon-rain-symbolic", "rainy"},
-	weather.CondRain:         {"weather-rain", "ld-cloud-rain-symbolic", "ld-cloud-rain-symbolic", "rainy"},
-	weather.CondHeavyRain:    {"weather-heavy-rain", "ld-cloud-rain-wind-symbolic", "ld-cloud-rain-wind-symbolic", "rainy"},
-	weather.CondDrizzle:      {"weather-drizzle", "ld-cloud-drizzle-symbolic", "ld-cloud-drizzle-symbolic", "rainy"},
-	weather.CondLightSnow:    {"weather-light-snow", "ld-cloud-snow-symbolic", "ld-cloud-snow-symbolic", "snowy"},
-	weather.CondSnow:         {"weather-snow", "ld-cloud-snow-symbolic", "ld-cloud-snow-symbolic", "snowy"},
-	weather.CondHeavySnow:    {"weather-heavy-snow", "ld-cloud-snow-symbolic", "ld-cloud-snow-symbolic", "snowy"},
-	weather.CondSleet:        {"weather-sleet", "ld-cloud-hail-symbolic", "ld-cloud-hail-symbolic", "snowy"},
-	weather.CondThunderstorm: {"weather-thunderstorm", "ld-cloud-lightning-symbolic", "ld-cloud-lightning-symbolic", "stormy"},
-	weather.CondWindy:        {"weather-windy", "ld-wind-symbolic", "ld-wind-symbolic", "cloudy"},
-	weather.CondHail:         {"weather-hail", "ld-cloud-hail-symbolic", "ld-cloud-hail-symbolic", "stormy"},
-	weather.CondUnknown:      {"weather-unknown", "ld-cloud-symbolic", "ld-cloud-symbolic", "cloudy"},
+	weather.CondClear:        {"weather-clear", symbolic.Sun, symbolic.Moon, "sunny"},
+	weather.CondPartlyCloudy: {"weather-partly-cloudy", symbolic.CloudSun, symbolic.CloudMoon, "sunny"},
+	weather.CondCloudy:       {"weather-cloudy", symbolic.Cloudy, symbolic.Cloudy, "cloudy"},
+	weather.CondOvercast:     {"weather-overcast", symbolic.Cloud, symbolic.Cloud, "cloudy"},
+	weather.CondMist:         {"weather-mist", symbolic.Haze, symbolic.Haze, "cloudy"},
+	weather.CondFog:          {"weather-fog", symbolic.CloudFog, symbolic.CloudFog, "cloudy"},
+	weather.CondLightRain:    {"weather-light-rain", symbolic.CloudSunRain, symbolic.CloudMoonRain, "rainy"},
+	weather.CondRain:         {"weather-rain", symbolic.CloudRain, symbolic.CloudRain, "rainy"},
+	weather.CondHeavyRain:    {"weather-heavy-rain", symbolic.CloudRainWind, symbolic.CloudRainWind, "rainy"},
+	weather.CondDrizzle:      {"weather-drizzle", symbolic.CloudDrizzle, symbolic.CloudDrizzle, "rainy"},
+	weather.CondLightSnow:    {"weather-light-snow", symbolic.CloudSnow, symbolic.CloudSnow, "snowy"},
+	weather.CondSnow:         {"weather-snow", symbolic.CloudSnow, symbolic.CloudSnow, "snowy"},
+	weather.CondHeavySnow:    {"weather-heavy-snow", symbolic.CloudSnow, symbolic.CloudSnow, "snowy"},
+	weather.CondSleet:        {"weather-sleet", symbolic.CloudHail, symbolic.CloudHail, "snowy"},
+	weather.CondThunderstorm: {"weather-thunderstorm", symbolic.CloudLightning, symbolic.CloudLightning, "stormy"},
+	weather.CondWindy:        {"weather-windy", symbolic.Wind, symbolic.Wind, "cloudy"},
+	weather.CondHail:         {"weather-hail", symbolic.CloudHail, symbolic.CloudHail, "stormy"},
+	weather.CondUnknown:      {"weather-unknown", symbolic.Cloud, symbolic.Cloud, "cloudy"},
 }
 
 // weatherLookOf is c's look, the unknown condition's for a value outside

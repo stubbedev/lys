@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/stubbedev/lys/lib/icons/stock"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/media"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -44,13 +45,13 @@ func NewMediaControls(tf TextFace, stream *media.Stream) *MediaControls {
 	th := lengths()
 	m := &MediaControls{face: face, sizePx: sizePx, row: NewBox(Row, th.Px(6), th.Px(4))}
 	icon := int(sizePx)
-	m.playIcon = NewThemeIcon("media-playback-start-symbolic", icon)
+	m.playIcon = NewThemeIcon(stock.MediaPlaybackStart, icon)
 	m.play = NewButton(m.playIcon, th.Px(4), th.Px(4))
 	m.play.AddClass("play")
 	m.play.OnClick = m.togglePlay
 	m.clock = NewLabel(TextFace{Font: face, Px: sizePx}, "", 0)
 	m.clock.AddClass("time", css.DimLabel)
-	m.muteIcon = NewThemeIcon("audio-volume-high-symbolic", icon)
+	m.muteIcon = NewThemeIcon(stock.AudioVolumeHigh, icon)
 	m.mute = NewButton(m.muteIcon, th.Px(4), th.Px(4))
 	m.mute.AddClass("mute")
 	m.mute.OnClick = func() { m.stream.SetMuted(!m.stream.Muted()) }
@@ -138,9 +139,9 @@ func (m *MediaControls) sync() {
 	}
 	m.syncing = true
 	defer func() { m.syncing = false }()
-	playIcon, playTip := "media-playback-start-symbolic", Tr("Play")
+	playIcon, playTip := stock.MediaPlaybackStart, Tr("Play")
 	if s.Playing() {
-		playIcon, playTip = "media-playback-pause-symbolic", Tr("Pause")
+		playIcon, playTip = stock.MediaPlaybackPause, Tr("Pause")
 	}
 	m.playIcon.SetThemeName(playIcon)
 	m.play.SetTooltip(playTip)
@@ -152,9 +153,9 @@ func (m *MediaControls) sync() {
 	audio := s.HasAudio()
 	m.mute.SetVisible(audio)
 	m.volume.SetVisible(audio)
-	muteIcon, muteTip := "audio-volume-high-symbolic", Tr("Mute")
+	muteIcon, muteTip := stock.AudioVolumeHigh, Tr("Mute")
 	if s.Muted() {
-		muteIcon, muteTip = "audio-volume-muted-symbolic", Tr("Unmute")
+		muteIcon, muteTip = stock.AudioVolumeMuted, Tr("Unmute")
 	}
 	m.muteIcon.SetThemeName(muteIcon)
 	m.mute.SetTooltip(muteTip)

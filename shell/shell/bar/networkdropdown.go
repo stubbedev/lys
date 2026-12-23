@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
 	"github.com/stubbedev/lys/desktop/shell/barview"
@@ -188,10 +189,10 @@ func newNetworkView(ctx ModuleContext, deps netDeps) *networkView {
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "network-dropdown")
 
-	v.scanBtn = iconButton(widget.NewThemeIcon("ld-refresh-cw-symbolic", int(px)), i18n.T("dropdown-network-scan"), v.startScan, "network-scan-btn", css.Ghost, css.Icon)
+	v.scanBtn = iconButton(widget.NewThemeIcon(symbolic.RefreshCw, int(px)), i18n.T("dropdown-network-scan"), v.startScan, "network-scan-btn", css.Ghost, css.Icon)
 	v.wifiSwitch = namedSwitch(i18n.T("dropdown-network-wifi"), false)
 	v.wifiSwitch.OnChanged = v.wifiToggled
-	header, icon, _ := dropdownHeaderParts(font, "ld-wifi-symbolic", i18n.T("dropdown-network-title"), v.scanBtn, v.wifiSwitch)
+	header, icon, _ := dropdownHeaderParts(font, symbolic.Wifi, i18n.T("dropdown-network-title"), v.scanBtn, v.wifiSwitch)
 	v.headerIcon = icon
 
 	v.active = newNetActive(v)
@@ -223,15 +224,15 @@ func newNetworkView(ctx ModuleContext, deps netDeps) *networkView {
 	hiddenRow.SetSmall(true)
 	hiddenRow.SetEllipsize(true)
 	hiddenRow.AddClass("network-hidden-join")
-	hiddenRow.SetMedia(widget.NewThemeIcon(iconEyeOff, itemIconPx), widget.MediaTile)
+	hiddenRow.SetMedia(widget.NewThemeIcon(symbolic.Conceal, itemIconPx), widget.MediaTile)
 	hiddenRow.SetOnActivate(v.openHidden)
 	hiddenGroup.Append(hiddenRow)
 	v.hiddenCard = hiddenCard
 	v.availSection = dropdownSection(sectionLabel(v.font, i18n.T("dropdown-network-available")), v.password, v.enterprise, v.hidden, v.listCard, v.hiddenCard)
 	browse.Append(v.availSection, true)
-	noNetworks := widgets.EmptyState(widget.TextFace{Font: font, Px: px}, "ld-wifi-off-symbolic", i18n.T("dropdown-network-no-networks-title"), i18n.T("dropdown-network-no-networks-description"))
+	noNetworks := widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.WifiOff, i18n.T("dropdown-network-no-networks-title"), i18n.T("dropdown-network-no-networks-description"))
 	v.noNetworks = noNetworks
-	noAdapter := widgets.EmptyState(widget.TextFace{Font: font, Px: px}, "ld-wifi-off-symbolic", i18n.T("dropdown-network-no-adapter-title"), i18n.T("dropdown-network-no-adapter-description"))
+	noAdapter := widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.WifiOff, i18n.T("dropdown-network-no-adapter-title"), i18n.T("dropdown-network-no-adapter-description"))
 	v.noAdapter = noAdapter
 	browse.AppendAligned(v.noNetworks, true, widget.AlignCenter)
 	browse.AppendAligned(v.noAdapter, true, widget.AlignCenter)
@@ -281,9 +282,9 @@ func (v *networkView) apply(s netState) {
 	v.cur = s
 	wifiAvail := v.wifi() != nil
 	if wifiAvail {
-		v.headerIcon.SetThemeName("ld-wifi-symbolic")
+		v.headerIcon.SetThemeName(symbolic.Wifi)
 	} else {
-		v.headerIcon.SetThemeName("ld-ethernet-port-symbolic")
+		v.headerIcon.SetThemeName(symbolic.EthernetPort)
 	}
 	v.syncing = true
 	v.wifiSwitch.SetOn(s.snap.WifiEnabled)
@@ -411,7 +412,7 @@ func (v *networkView) row(ap apSnapshot) widget.Widget {
 	}
 	connect := widget.MenuItem{Label: i18n.T("dropdown-network-connect"), OnClick: func() { v.selectNetwork(ssid) }}
 	row.SetOnActivate(connect.OnClick)
-	row.SetMedia(newGlyphRing("ld-wifi-symbolic", ap.strength), widget.MediaBare)
+	row.SetMedia(newGlyphRing(symbolic.Wifi, ap.strength), widget.MediaBare)
 	if !ap.known {
 		return widget.NewContextMenu(v.font, row, connect)
 	}
@@ -718,7 +719,7 @@ func newNetActive(v *networkView) *netActive {
 	a.wired.SetSmall(true)
 	a.wired.SetEllipsize(true)
 	a.wired.AddClass("network-active", "ethernet")
-	a.wired.SetMedia(widget.NewThemeIcon("ld-ethernet-port-symbolic", itemIconPx), widget.MediaTile)
+	a.wired.SetMedia(widget.NewThemeIcon(symbolic.EthernetPort, itemIconPx), widget.MediaTile)
 	a.wired.AddAction(v.statusLabel())
 	group.Append(a.wired)
 
@@ -726,7 +727,7 @@ func newNetActive(v *networkView) *netActive {
 	a.wifi.SetSmall(true)
 	a.wifi.SetEllipsize(true)
 	a.wifi.AddClass("network-active", "wifi")
-	a.wifiSignal = newGlyphRing("ld-wifi-symbolic", 0)
+	a.wifiSignal = newGlyphRing(symbolic.Wifi, 0)
 	a.wifi.SetMedia(a.wifiSignal, widget.MediaBare)
 
 	// Sized to the page it shows, so the status sits at the row's end
@@ -830,13 +831,13 @@ func (a *netActive) apply(s network.Snapshot, p netProgress) {
 	a.wifiRow.SetVisible(s.Wifi == network.StatusConnected || connecting || p.err != "")
 	if a.wifiErr {
 		// The row swaps wifi for error, it never wears both.
-		a.wifiSignal.glyph.SetThemeName("ld-wifi-off-symbolic")
+		a.wifiSignal.glyph.SetThemeName(symbolic.WifiOff)
 		a.wifiSignal.SetValue(0)
 		a.wifiSignal.AddClass("error")
 		a.wifi.RemoveClass("wifi")
 		a.wifi.AddClass("error")
 	} else {
-		a.wifiSignal.glyph.SetThemeName("ld-wifi-symbolic")
+		a.wifiSignal.glyph.SetThemeName(symbolic.Wifi)
 		a.wifiSignal.setPercent(s.WifiStrength)
 		a.wifiSignal.RemoveClass("error")
 		a.wifi.RemoveClass("error")
@@ -1028,7 +1029,7 @@ type netSecretField struct {
 
 func newNetSecretForm(font render.Font, px float64, agent secretAgent, keys formKeys) *netSecretForm {
 	f := &netSecretForm{font: font, px: px, agent: agent, keys: keys}
-	f.formCard = newFormCard(font, px, config.IconChoice{Name: "ld-lock-symbolic"}, cardAction{label: i18n.T("dropdown-network-cancel"), run: f.cancel}, "network-password-card", "network-secret-card")
+	f.formCard = newFormCard(font, px, config.IconChoice{Name: symbolic.Lock}, cardAction{label: i18n.T("dropdown-network-cancel"), run: f.cancel}, "network-password-card", "network-secret-card")
 	f.head.SetDescription(i18n.T("dropdown-network-secret-title"))
 	f.message = widget.NewLabel(widget.TextFace{Font: font, Px: px}, "", 0)
 	f.message.AddClass("network-secret-message", css.DimLabel)

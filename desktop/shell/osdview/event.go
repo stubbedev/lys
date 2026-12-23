@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
@@ -83,7 +84,7 @@ func Media(title, artist, art string, requested bool) Event {
 }
 
 // MediaIcon stands in for a track without art.
-const MediaIcon = "ld-music-symbolic"
+const MediaIcon = symbolic.Music
 
 // Wanted is whether osd.media lets ev show: every event but a track
 // change always does.
@@ -152,22 +153,22 @@ func fraction(ev Event) float64 { return min(max(ev.percent/100, 0), 1) }
 func VolumeIcon(percent float64, muted bool) string {
 	switch {
 	case muted || percent <= 0:
-		return "ld-volume-x-symbolic"
+		return symbolic.VolumeX
 	case percent < 34:
-		return "ld-volume-symbolic"
+		return symbolic.Volume
 	case percent < 67:
-		return "ld-volume-1-symbolic"
+		return symbolic.Volume1
 	}
-	return "ld-volume-2-symbolic"
+	return symbolic.Volume2
 }
 
 // MicrophoneIcon is the input slider's glyph.
 func MicrophoneIcon(muted bool) string {
 	if muted {
-		return "ld-mic-off-symbolic"
+		return symbolic.MicOff
 	}
-	return "ld-mic-symbolic"
+	return symbolic.Mic
 }
 
 // BrightnessIcon is the brightness slider's glyph.
-const BrightnessIcon = "ld-sun-symbolic"
+const BrightnessIcon = symbolic.Sun

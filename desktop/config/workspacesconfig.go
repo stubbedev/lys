@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/compositor"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
 
 // DisplayMode is part of the workspaces module's configuration.
@@ -297,8 +298,8 @@ func DefaultsWorkspaces() WorkspacesConfig {
 		Divider:                       " ",
 		AppIconsShow:                  false,
 		AppIconsDedupe:                true,
-		AppIconsFallback:              "ld-app-window-symbolic",
-		AppIconsEmpty:                 "ld-minus-symbolic",
+		AppIconsFallback:              symbolic.AppWindow,
+		AppIconsEmpty:                 symbolic.Minus,
 		IconGap:                       Size{Value: 0.3, Unit: SizeMultiplier},
 		WorkspacePadding:              Size{Value: 0.5, Unit: SizeMultiplier},
 		IconSize:                      Size{Value: 1, Unit: SizeMultiplier},

@@ -1,12 +1,14 @@
 package calendar
 
-import "github.com/stubbedev/lys/desktop/i18n"
+import (
+	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
+)
 
 // The icons an event, its call and its copied link show as.
 const (
-	EventIcon   = "ld-calendar-symbolic"
-	MeetingIcon = "ld-video-symbolic"
-	copyIcon    = "ld-copy-symbolic"
+	EventIcon   = symbolic.Calendar
+	MeetingIcon = symbolic.Video
 )
 
 // Effect is what running a Command does with its target.
@@ -37,7 +39,7 @@ func Commands(o Occurrence) []Command {
 	}
 	return []Command{
 		{Label: i18n.T("calendar-event-join", i18n.Str("service", link.Service)), Icon: MeetingIcon, Effect: OpenTarget, Target: link.URL},
-		{Label: i18n.T("calendar-event-copy-link"), Icon: copyIcon, Effect: CopyTarget, Target: link.URL},
+		{Label: i18n.T("calendar-event-copy-link"), Icon: symbolic.Copy, Effect: CopyTarget, Target: link.URL},
 		open,
 	}
 }

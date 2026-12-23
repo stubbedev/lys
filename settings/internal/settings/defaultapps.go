@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -25,7 +26,7 @@ const (
 	defaultAppsID  = "default-apps"
 	fileTypesShown = 40
 	terminalPath   = "launcher.terminal"
-	terminalIcon   = "ld-terminal-symbolic"
+	terminalIcon   = symbolic.Terminal
 	appTileIconPx  = 32
 	appTileW       = 168
 )
@@ -49,7 +50,7 @@ var appCategories = []appCategory{
 
 func defaultAppsPage(*config.Config) pageSpec {
 	return pageSpec{
-		id: defaultAppsID, navKey: "settings-nav-default-apps", icon: "ld-app-window-symbolic",
+		id: defaultAppsID, navKey: "settings-nav-default-apps", icon: symbolic.AppWindow,
 		header:   "settings-page-default-apps",
 		sections: []sectionSpec{{title: "settings-section-removable-drives", rows: fields("drives.automount")}},
 		footer:   defaultAppsFooter,
@@ -266,7 +267,7 @@ func (d *defaultApps) tile(title string, shown shownApp, pick func(anchor widget
 	th := widget.Current()
 	face := widget.NewBox(widget.Column, th.Spacing/2, 0)
 	face.SetPadding(render.Insets{Top: th.Spacing, Bottom: th.Spacing, Left: th.Padding, Right: th.Padding})
-	face.AppendAligned(widget.NewThemeIcon(cmp.Or(icon, appFallbackIcon), appTileIconPx), false, widget.AlignCenter)
+	face.AppendAligned(widget.NewThemeIcon(cmp.Or(icon, symbolic.NoApp), appTileIconPx), false, widget.AlignCenter)
 	tile := &appTile{Box: widget.NewBox(widget.Column, th.Spacing/2, 0), title: d.k.label(title), app: d.k.label(app, css.Caption, css.DimLabel)}
 	for _, l := range []*widget.Label{tile.title, tile.app} {
 		l.SetEllipsize(widget.EllipsizeEnd)

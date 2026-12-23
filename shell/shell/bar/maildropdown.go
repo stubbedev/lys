@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
@@ -20,9 +21,9 @@ import (
 )
 
 const (
-	mailMarkReadIcon = "ld-check-symbolic"
-	mailArchiveIcon  = "ld-file-archive-symbolic"
-	mailLookIcon     = "ld-eye-symbolic"
+	mailMarkReadIcon = symbolic.Check
+	mailArchiveIcon  = symbolic.FileArchive
+	mailLookIcon     = symbolic.Eye
 )
 
 // mailView is the mail dropdown: an accordion of the counted accounts,
@@ -88,14 +89,14 @@ func mailDropdown(ctx ModuleContext) widget.Widget {
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "mail-dropdown")
-	v.Append(dropdownHeader(font, "ld-mail-symbolic", i18n.T("dropdown-mail-title")), false)
+	v.Append(dropdownHeader(font, symbolic.Mail, i18n.T("dropdown-mail-title")), false)
 	v.card = widget.NewBox(widget.Column, 0, 0)
 	v.card.AddClass(css.Card, "mail-dropdown-list")
 	v.card.SetPadding(render.Insets{Left: dropdownInset(), Right: dropdownInset()})
 	v.pages = pageStack()
 	v.pages.Add("accounts", growingScroll(scrolledCard(v.card, "")))
 	v.pages.Add("error", v.errorPage())
-	empty := widgets.EmptyState(widget.TextFace{Font: font, Px: px}, "ld-mail-symbolic", i18n.T("dropdown-mail-empty-title"), i18n.T("dropdown-mail-empty-description"))
+	empty := widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.Mail, i18n.T("dropdown-mail-empty-title"), i18n.T("dropdown-mail-empty-description"))
 	empty.AddClass("mail-dropdown-empty")
 	v.pages.Add("empty", empty)
 	content := dropdownContent()
@@ -105,7 +106,7 @@ func mailDropdown(ctx ModuleContext) widget.Widget {
 }
 
 func (v *mailView) errorPage() widget.Widget {
-	page := widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, "ld-mail-symbolic", i18n.T("dropdown-mail-error-title"), "")
+	page := widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.Mail, i18n.T("dropdown-mail-error-title"), "")
 	page.AddClass("mail-dropdown-error")
 	v.errorText = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, "", 0)
 	v.errorText.AddClass("error-text", css.DimLabel)

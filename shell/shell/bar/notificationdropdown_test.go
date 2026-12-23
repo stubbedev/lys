@@ -18,6 +18,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
@@ -68,7 +69,7 @@ func TestNotificationDropdownEmptyAndDND(t *testing.T) {
 	svc := newNotifTestService(t)
 	ctx.Notifications = svc
 	v = openView(t, ctx, notificationDropdown).(*notificationView)
-	if !v.empty.Visible() || v.scroll.Visible() || v.headerIcon.Name() != "ld-bell-symbolic" {
+	if !v.empty.Visible() || v.scroll.Visible() || v.headerIcon.Name() != symbolic.Bell {
 		t.Errorf("empty service: empty shown %v, list shown %v, icon %q", v.empty.Visible(), v.scroll.Visible(), v.headerIcon.Name())
 	}
 	// The switch writes DND; the service's change comes back as the
@@ -78,7 +79,7 @@ func TestNotificationDropdownEmptyAndDND(t *testing.T) {
 		t.Fatal("the switch did not enable DND")
 	}
 	waitHeadless(t, v.ctx.loop, "the muted bells", func() bool {
-		return v.headerIcon.Name() == "ld-bell-off-symbolic" && v.emptyIcon.Name() == "ld-bell-off-symbolic"
+		return v.headerIcon.Name() == symbolic.BellOff && v.emptyIcon.Name() == symbolic.BellOff
 	})
 	// A service-side change moves the switch.
 	svc.SetDND(false)
@@ -199,7 +200,7 @@ func TestNotificationItemBodyIconAndUrgency(t *testing.T) {
 		t.Error("an empty body still shows a label")
 	}
 	icon := findByClass(ff, "notification-dropdown-item-icon").(*widget.Icon)
-	if icon.Name() != "si-firefox-symbolic" || icon.HasClass("file-icon") || len(treetest.WithClass(ff.main, "media")) != 1 {
+	if icon.Name() != symbolic.LogoFirefox || icon.HasClass("file-icon") || len(treetest.WithClass(ff.main, "media")) != 1 {
 		t.Errorf("mapped icon = %q, want the themed glyph on the media tile", icon.Name())
 	}
 	if ff.time.Text() != i18n.T("notification-dropdown-time-just-now") {

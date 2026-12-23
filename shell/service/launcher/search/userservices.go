@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/userunits"
 )
@@ -25,9 +26,9 @@ type UserUnits interface {
 const failedServiceRank = 40
 
 var (
-	iconService       launcher.Icon = launcher.IconName("ld-server-symbolic")
-	iconServiceFailed launcher.Icon = launcher.IconName("ld-alert-triangle-symbolic")
-	iconServicePaused launcher.Icon = launcher.IconName("ld-circle-pause-symbolic")
+	iconService       launcher.Icon = launcher.IconName(symbolic.Server)
+	iconServiceFailed launcher.Icon = launcher.IconName(symbolic.Failed)
+	iconServicePaused launcher.Icon = launcher.IconName(symbolic.CirclePause)
 )
 
 // UserServices offers the session's user services from two typed
@@ -113,19 +114,19 @@ func (u *UserServices) Actions(e Entry) []Action {
 			return Close{}
 		}}
 	}
-	restart := job("launcher-action-restart-service", "ld-refresh-cw-symbolic", u.units.Restart)
-	start := job("launcher-action-start-service", "ld-play-symbolic", u.units.Start)
+	restart := job("launcher-action-restart-service", symbolic.RefreshCw, u.units.Restart)
+	start := job("launcher-action-start-service", symbolic.Play, u.units.Start)
 	var out []Action
 	switch {
 	case s.Running():
-		out = []Action{restart, job("launcher-action-stop-service", "ld-square-symbolic", u.units.Stop)}
+		out = []Action{restart, job("launcher-action-stop-service", symbolic.Square, u.units.Stop)}
 	case s.Failed():
 		out = []Action{restart, start}
 	default:
 		out = []Action{start, restart}
 	}
 	log := i18n.T("launcher-action-show-log")
-	return append(out, Action{Title: log, Icon: "ld-terminal-symbolic", Run: func(context.Context) Outcome {
+	return append(out, Action{Title: log, Icon: symbolic.Terminal, Run: func(context.Context) Outcome {
 		return u.env.inTerminal(log, journalArgv(s.Name)...)
 	}})
 }

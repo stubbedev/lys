@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/translate"
 )
 
@@ -70,7 +71,7 @@ func (a *TranslateAnswer) Actions(e Entry) []Action {
 // translateAction sends text to t on Enter and shows what comes back.
 func translateAction(t Translator, text string, target translate.Language) Action {
 	title := i18n.T("launcher-translate")
-	return Action{Title: title, Icon: "ld-globe-symbolic", Run: func(ctx context.Context) Outcome {
+	return Action{Title: title, Icon: symbolic.Globe, Run: func(ctx context.Context) Outcome {
 		got, err := t.Translate(ctx, text, target)
 		if err != nil {
 			return failed(title, err)

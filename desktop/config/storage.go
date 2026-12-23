@@ -1,5 +1,7 @@
 package config
 
+import "github.com/stubbedev/lys/desktop/resources/symbolic"
+
 // StorageConfig configures the storage module.
 //
 // Disk usage for a mount point.
@@ -58,7 +60,7 @@ func DefaultsStorage() StorageConfig {
 		PollIntervalMs: 30000,
 		MountPoint:     StorageMountPoint{Paths: []string{"/"}},
 		Format:         "{{ percent }}%",
-		IconName:       "ld-hard-drive-symbolic",
+		IconName:       symbolic.HardDrive,
 		BorderShow:     false,
 		BorderColor:    mustColor("yellow"),
 		IconShow:       true,

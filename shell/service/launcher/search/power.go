@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/power/charge"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -130,8 +131,8 @@ func (p *Power) chargeEntries() []Entry {
 
 // The icons of the charge rows.
 var (
-	iconCharging launcher.Icon = launcher.IconName("ld-battery-charging-symbolic")
-	iconBattery  launcher.Icon = launcher.IconName("ld-battery-symbolic")
+	iconCharging launcher.Icon = launcher.IconName(symbolic.BatteryCharging)
+	iconBattery  launcher.Icon = launcher.IconName(symbolic.Battery)
 )
 
 // marked is the subtitle of a choice: that it is the current one, or
@@ -152,11 +153,11 @@ func (p *Power) Actions(e Entry) []Action {
 			return p.switchProfile(ctx, e.Title, d.profile.Name)
 		}}}
 	case chargeFullRow:
-		return []Action{{Title: e.Title, Icon: "ld-battery-charging-symbolic", Run: func(ctx context.Context) Outcome {
+		return []Action{{Title: e.Title, Icon: symbolic.BatteryCharging, Run: func(ctx context.Context) Outcome {
 			return p.whileManaged(ctx, e.Title, p.charge.ChargeFull)
 		}}}
 	case chargeLimitRow:
-		return []Action{{Title: i18n.T("launcher-power-switch"), Icon: "ld-battery-symbolic", Run: func(ctx context.Context) Outcome {
+		return []Action{{Title: i18n.T("launcher-power-switch"), Icon: symbolic.Battery, Run: func(ctx context.Context) Outcome {
 			return p.whileManaged(ctx, e.Title, func(ctx context.Context) error { return p.charge.SetLimit(ctx, d.limit) })
 		}}}
 	}

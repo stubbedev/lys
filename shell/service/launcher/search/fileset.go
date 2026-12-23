@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -45,9 +46,9 @@ func (s FileSet) Actions(paths []string) []Action {
 	}
 	if ops := s.Ops; ops != nil {
 		out = append(out,
-			s.intoFolder(i18n.T("launcher-files-move-to"), "ld-move-up-right-symbolic", paths, ops.Move),
-			s.intoFolder(i18n.T("launcher-files-copy-to"), "ld-copy-symbolic", paths, ops.Copy),
-			Action{Title: i18n.T("launcher-files-trash"), Icon: "ld-trash-2-symbolic", Run: func(ctx context.Context) Outcome {
+			s.intoFolder(i18n.T("launcher-files-move-to"), symbolic.MoveUpRight, paths, ops.Move),
+			s.intoFolder(i18n.T("launcher-files-copy-to"), symbolic.Copy, paths, ops.Copy),
+			Action{Title: i18n.T("launcher-files-trash"), Icon: symbolic.Delete, Run: func(ctx context.Context) Outcome {
 				if gone := anyGone(paths); gone != nil {
 					return gone
 				}
@@ -56,7 +57,7 @@ func (s FileSet) Actions(paths []string) []Action {
 				}
 				return Close{}
 			}},
-			Action{Title: i18n.T("launcher-files-compress"), Icon: "ld-file-archive-symbolic", Run: func(ctx context.Context) Outcome {
+			Action{Title: i18n.T("launcher-files-compress"), Icon: symbolic.FileArchive, Run: func(ctx context.Context) Outcome {
 				if gone := anyGone(paths); gone != nil {
 					return gone
 				}

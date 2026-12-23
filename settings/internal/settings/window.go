@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -109,7 +110,7 @@ func newWindow(k *kit, cfg *config.Config, after func(time.Duration, func())) *w
 			w.jump(hit)
 		}
 	}
-	closeBtn := k.iconButton("ld-x-symbolic", "settings-close", func() {
+	closeBtn := k.iconButton(symbolic.Close, "settings-close", func() {
 		if w.onClose != nil {
 			w.onClose()
 		}

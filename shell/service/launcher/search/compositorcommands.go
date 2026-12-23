@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
@@ -14,12 +15,12 @@ var compositorCommandRows = map[modes.CompositorCommand]struct {
 	title string
 	icon  string
 }{
-	modes.CommandOverview:       {"launcher-command-overview", "ld-layout-dashboard-symbolic"},
-	modes.CommandOverviewOutput: {"launcher-command-overview-output", "ld-layout-dashboard-symbolic"},
-	modes.CommandOverviewApp:    {"launcher-command-overview-app", "ld-layout-dashboard-symbolic"},
-	modes.CommandZoomIn:         {"launcher-command-zoom-in", "ld-plus-symbolic"},
-	modes.CommandZoomOut:        {"launcher-command-zoom-out", "ld-minus-symbolic"},
-	modes.CommandZoomReset:      {"launcher-command-zoom-reset", "ld-search-symbolic"},
+	modes.CommandOverview:       {"launcher-command-overview", symbolic.LayoutDashboard},
+	modes.CommandOverviewOutput: {"launcher-command-overview-output", symbolic.LayoutDashboard},
+	modes.CommandOverviewApp:    {"launcher-command-overview-app", symbolic.LayoutDashboard},
+	modes.CommandZoomIn:         {"launcher-command-zoom-in", symbolic.Plus},
+	modes.CommandZoomOut:        {"launcher-command-zoom-out", symbolic.Minus},
+	modes.CommandZoomReset:      {"launcher-command-zoom-reset", symbolic.Search},
 }
 
 // CompositorCommands offers the compositor's own commands (lys-wm's

@@ -6,13 +6,14 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
 const (
 	iconCapSmall = 16
 	iconCapLarge = 32
-	iconCapName  = "ld-app-window-symbolic"
+	iconCapName  = symbolic.AppWindow
 )
 
 // iconScaleControl is an icon size on a slider between a small and a

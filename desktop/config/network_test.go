@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/resources"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
 
 // Every icon the network module shows by default draws more than one
@@ -49,10 +50,10 @@ func TestNetworkConnectivityIconChoices(t *testing.T) {
 			t.Errorf("%s = %+v, want an icon name and no state", tc.name, tc.got)
 		}
 	}
-	if got, want := DefaultsNetwork().NoInternetChoice(), (IconChoice{Name: "ld-cloud-off-symbolic"}); got != want {
+	if got, want := DefaultsNetwork().NoInternetChoice(), (IconChoice{Name: symbolic.CloudOff}); got != want {
 		t.Errorf("the default carrying-nothing icon = %+v, want %+v", got, want)
 	}
-	if got, want := DefaultsNetwork().SignInChoice(), (IconChoice{Name: "ld-globe-symbolic"}); got != want {
+	if got, want := DefaultsNetwork().SignInChoice(), (IconChoice{Name: symbolic.Globe}); got != want {
 		t.Errorf("the default sign-in icon = %+v, want %+v", got, want)
 	}
 }

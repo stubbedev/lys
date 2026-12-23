@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
@@ -221,7 +222,7 @@ func (c *accelCurveEditor) refresh() {
 	none := raw == nil
 	if none {
 		t := locale.T()
-		c.start.Offer("ld-mouse-symbolic", t.Get("wm-accel-curve-none"), t.Get("wm-accel-curve-start"), c.begin)
+		c.start.Offer(symbolic.Mouse, t.Get("wm-accel-curve-none"), t.Get("wm-accel-curve-start"), c.begin)
 	} else {
 		c.start.Clear()
 	}

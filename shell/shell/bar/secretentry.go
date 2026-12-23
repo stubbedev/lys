@@ -1,14 +1,9 @@
 package bar
 
 import (
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
-)
-
-// Reveal toggle glyphs.
-const (
-	iconEye    = "ld-eye-symbolic"
-	iconEyeOff = "ld-eye-off-symbolic"
 )
 
 // secretEntry is a masked Entry with the peek icon every secret box
@@ -25,7 +20,7 @@ type secretEntry struct {
 func newSecretEntry(font render.Font, px float64) *secretEntry {
 	s := &secretEntry{entry: widget.NewEntry(widget.TextFace{Font: font, Px: px}, 0), px: px}
 	s.entry.SetEcho(widget.EchoPassword)
-	s.entry.SetTrailingIcon(iconEyeOff, px, s.toggle)
+	s.entry.SetTrailingIcon(symbolic.Conceal, px, s.toggle)
 	return s
 }
 
@@ -34,9 +29,9 @@ func (s *secretEntry) toggle() {
 	s.eye = !s.eye
 	s.entry.EchoReveal(s.eye)
 	if s.eye {
-		s.entry.SetTrailingIcon(iconEye, s.px, s.toggle)
+		s.entry.SetTrailingIcon(symbolic.Reveal, s.px, s.toggle)
 	} else {
-		s.entry.SetTrailingIcon(iconEyeOff, s.px, s.toggle)
+		s.entry.SetTrailingIcon(symbolic.Conceal, s.px, s.toggle)
 	}
 }
 
@@ -45,5 +40,5 @@ func (s *secretEntry) reset() {
 	s.entry.SetText("")
 	s.entry.EchoReveal(false)
 	s.eye = false
-	s.entry.SetTrailingIcon(iconEyeOff, s.px, s.toggle)
+	s.entry.SetTrailingIcon(symbolic.Conceal, s.px, s.toggle)
 }

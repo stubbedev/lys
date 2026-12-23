@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/vfs"
@@ -442,11 +443,11 @@ func (c *Browser) networkRows(mounted []vfs.Mount) []widget.Widget {
 		if m.Server.Scheme == vfs.MTP {
 			continue
 		}
-		rows = append(rows, c.placeRow(Place{Label: m.Label, Path: m.Home, Icon: "ld-server-symbolic"}, func() { c.goTo(m.Home) },
-			placeAction{icon: "ld-eject-symbolic", item: widget.MenuItem{Label: i18n.T("file-chooser-disconnect", i18n.Str("server", m.Label)), OnClick: func() { c.disconnect(m) }}}))
+		rows = append(rows, c.placeRow(Place{Label: m.Label, Path: m.Home, Icon: symbolic.Server}, func() { c.goTo(m.Home) },
+			placeAction{icon: symbolic.Eject, item: widget.MenuItem{Label: i18n.T("file-chooser-disconnect", i18n.Str("server", m.Label)), OnClick: func() { c.disconnect(m) }}}))
 	}
 	if c.d.Network != nil {
-		rows = append(rows, c.placeRow(Place{Label: i18n.T("file-chooser-connect-server"), Icon: "ld-globe-symbolic"}, func() { c.ShowConnect("") }))
+		rows = append(rows, c.placeRow(Place{Label: i18n.T("file-chooser-connect-server"), Icon: symbolic.Globe}, func() { c.ShowConnect("") }))
 	}
 	return rows
 }

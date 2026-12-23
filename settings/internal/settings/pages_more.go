@@ -4,13 +4,14 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
 
 const barPageID = "bar"
 
 // barGeneralPage is pages/bar/general.
 func barPage(*config.Config) pageSpec {
-	return pageSpec{id: barPageID, navKey: "settings-nav-bar", icon: "ld-layout-dashboard-symbolic", header: "settings-page-bar", extrasOnRows: true, sections: []sectionSpec{
+	return pageSpec{id: barPageID, navKey: "settings-nav-bar", icon: symbolic.LayoutDashboard, header: "settings-page-bar", extrasOnRows: true, sections: []sectionSpec{
 		{title: "settings-section-layout", rows: []rowSpec{
 			field("bar.layout", layoutRow),
 			field("bar.location", screenPosition),
@@ -79,7 +80,7 @@ var roundingChoice = pictureChoice(roundingPictures)
 
 // notificationsPage is pages/notifications.
 func notificationsPage(*config.Config) pageSpec {
-	return pageSpec{id: "notifications", navKey: "settings-nav-notifications", icon: "ld-bell-symbolic", header: "settings-page-notifications", lead: notificationsLead, extrasOnRows: true, panel: []panelSetting{{"notifications.dnd", "settings-dnd-now", "settings-section-dnd"}}, sections: []sectionSpec{
+	return pageSpec{id: "notifications", navKey: "settings-nav-notifications", icon: symbolic.Bell, header: "settings-page-notifications", lead: notificationsLead, extrasOnRows: true, panel: []panelSetting{{"notifications.dnd", "settings-dnd-now", "settings-section-dnd"}}, sections: []sectionSpec{
 		{title: "settings-section-general", rows: []rowSpec{
 			field("modules.notifications.enabled"),
 		}},
@@ -118,7 +119,7 @@ const notificationBellID = "notification-bell"
 // notificationBellPage is the notifications' bar item: the bell.
 func notificationBellPage(*config.Config) pageSpec {
 	const m = "modules.notifications"
-	return barItemPage(config.ModuleNotifications, pageSpec{id: notificationBellID, navKey: "settings-nav-notification-bell", icon: "ld-bell-symbolic", header: "settings-page-notification-bell"}, barItemParts{
+	return barItemPage(config.ModuleNotifications, pageSpec{id: notificationBellID, navKey: "settings-nav-notification-bell", icon: symbolic.Bell, header: "settings-page-notification-bell"}, barItemParts{
 		icons:      iconPerState(m+".icon-name", m+".icon-unread", m+".icon-dnd"),
 		thresholds: []rowSpec{field(m+".thresholds", thresholdList)},
 	})
@@ -128,7 +129,7 @@ const popupMaxVisibleSoftMax = 10
 
 // osdPage is pages/osd.
 func osdPage(*config.Config) pageSpec {
-	return pageSpec{id: "osd", navKey: "settings-nav-osd", icon: "ld-monitor-symbolic", header: "settings-page-osd", lead: tryLead("settings-show-osd", showOsd), extrasOnRows: true, sections: []sectionSpec{
+	return pageSpec{id: "osd", navKey: "settings-nav-osd", icon: symbolic.Monitor, header: "settings-page-osd", lead: tryLead("settings-show-osd", showOsd), extrasOnRows: true, sections: []sectionSpec{
 		{title: "settings-section-general", rows: []rowSpec{
 			field("osd.enabled"),
 		}},
@@ -152,7 +153,7 @@ func osdPage(*config.Config) pageSpec {
 
 // launcherPage is pages/launcher entry.
 func launcherPage(*config.Config) pageSpec {
-	return pageSpec{id: "launcher", navKey: "settings-nav-launcher-page", icon: "ld-rocket-symbolic", header: "settings-page-launcher", sections: []sectionSpec{
+	return pageSpec{id: "launcher", navKey: "settings-nav-launcher-page", icon: symbolic.Rocket, header: "settings-page-launcher", sections: []sectionSpec{
 		{title: "settings-section-general", rows: []rowSpec{
 			launcherShortcutRow(),
 			field("launcher.monitor", monitorChoiceRow(focusedMonitor)),
@@ -207,7 +208,7 @@ const (
 
 // launcherModesPage is pages/launcher modes_entry.
 func launcherModesPage(*config.Config) pageSpec {
-	return pageSpec{id: "launcher-modes", navKey: "settings-nav-launcher-modes-page", icon: "ld-grid-2x2-symbolic", header: "settings-page-launcher-modes", sections: []sectionSpec{
+	return pageSpec{id: "launcher-modes", navKey: "settings-nav-launcher-modes-page", icon: symbolic.Grid2x2, header: "settings-page-launcher-modes", sections: []sectionSpec{
 		{title: "settings-section-launcher-modes", rows: []rowSpec{launcherModeListRow()}},
 		{title: "settings-section-launcher-search", rows: []rowSpec{
 			field(webEnginePath, webEngineRow),
@@ -239,7 +240,7 @@ func launcherModesPage(*config.Config) pageSpec {
 // and ordered: a page of their own, as their list grows with every
 // source.
 func launcherSourcesPage(*config.Config) pageSpec {
-	return pageSpec{id: "launcher-sources", navKey: "settings-nav-launcher-sources-page", icon: "ld-search-symbolic", header: "settings-page-launcher-sources", sections: []sectionSpec{
+	return pageSpec{id: "launcher-sources", navKey: "settings-nav-launcher-sources-page", icon: symbolic.Search, header: "settings-page-launcher-sources", sections: []sectionSpec{
 		{title: "settings-section-launcher-sources", rows: []rowSpec{
 			field("launcher.search.providers", enumList),
 			field("launcher.search.fallbacks", enumList),
@@ -249,7 +250,7 @@ func launcherSourcesPage(*config.Config) pageSpec {
 
 // themePage is pages/styling.
 func themePage(*config.Config) pageSpec {
-	return pageSpec{id: "theme", navKey: "settings-nav-theme", icon: "ld-palette-symbolic", header: "settings-page-theme", lead: themePreview, extrasOnRows: true, sections: []sectionSpec{
+	return pageSpec{id: "theme", navKey: "settings-nav-theme", icon: symbolic.Palette, header: "settings-page-theme", lead: themePreview, extrasOnRows: true, sections: []sectionSpec{
 		{title: "settings-section-provider", rows: []rowSpec{
 			field("styling.appearance", pictureChoice(appearancePictures)),
 			field("styling.high-contrast"),
@@ -302,7 +303,7 @@ func themeProviderIs(provider config.ThemeProvider) func(store) bool {
 }
 
 func wallpaperPage(*config.Config) pageSpec {
-	return pageSpec{id: "wallpaper", navKey: "settings-nav-wallpaper", icon: "ld-image-symbolic", header: "settings-page-wallpaper", sections: []sectionSpec{
+	return pageSpec{id: "wallpaper", navKey: "settings-nav-wallpaper", icon: symbolic.Image, header: "settings-page-wallpaper", sections: []sectionSpec{
 		{title: "settings-section-general", rows: []rowSpec{field("wallpaper.wallpaper", wallpaperGridRow), field("wallpaper.fit-mode", pictureChoice(fitPictures)), field("wallpaper.picker-directories", folderList), field("wallpaper.oled-dim")}},
 		{title: "settings-section-cycling", rows: []rowSpec{
 			field("wallpaper.cycling-directory"),
@@ -321,7 +322,7 @@ var dockRow = enabledBy("dock.enabled")
 
 // dockPage is the standalone dock.
 func dockPage(*config.Config) pageSpec {
-	return pageSpec{id: "dock", navKey: "settings-nav-dock", icon: "ld-panel-bottom-symbolic", header: "settings-page-dock", lead: dockPreviewLead, extrasOnRows: true, sections: []sectionSpec{
+	return pageSpec{id: "dock", navKey: "settings-nav-dock", icon: symbolic.PanelBottom, header: "settings-page-dock", lead: dockPreviewLead, extrasOnRows: true, sections: []sectionSpec{
 		{title: "settings-section-general", rows: []rowSpec{
 			field("dock.enabled"),
 			field("dock.monitors", monitorSetRow, dockRow),

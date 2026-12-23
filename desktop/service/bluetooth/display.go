@@ -3,6 +3,8 @@ package bluetooth
 import (
 	"fmt"
 	"strings"
+
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
 
 // The Bluetooth class-of-device major classes.
@@ -30,23 +32,23 @@ func DeviceIcon(hint *string, class *uint32) string {
 	if hint != nil {
 		switch *hint {
 		case "audio-headphones", "audio-headset":
-			return "ld-headphones-symbolic"
+			return symbolic.Headphones
 		case "audio-speakers":
-			return "ld-speaker-symbolic"
+			return symbolic.Speaker
 		case "input-keyboard":
-			return "ld-keyboard-symbolic"
+			return symbolic.Keyboard
 		case "input-mouse", "input-tablet":
-			return "ld-mouse-symbolic"
+			return symbolic.Mouse
 		case "input-gaming":
-			return "ld-gamepad-2-symbolic"
+			return symbolic.Gamepad2
 		case "video-display", "computer":
-			return "ld-monitor-symbolic"
+			return symbolic.Monitor
 		case "phone":
-			return "ld-smartphone-symbolic"
+			return symbolic.Smartphone
 		}
 	}
 	if class == nil {
-		return "ld-bluetooth-symbolic"
+		return symbolic.Bluetooth
 	}
 	raw := *class
 	minor := MinorClass(raw)
@@ -54,13 +56,13 @@ func DeviceIcon(hint *string, class *uint32) string {
 	case MajorComputer:
 		switch minor {
 		case 0x03:
-			return "ld-laptop-symbolic"
+			return symbolic.Laptop
 		case 0x07:
-			return "ld-tablet-symbolic"
+			return symbolic.Tablet
 		}
-		return "ld-monitor-symbolic"
+		return symbolic.Monitor
 	case MajorPhone:
-		return "ld-smartphone-symbolic"
+		return symbolic.Smartphone
 	case MajorAV:
 		return avIcon(minor)
 	case MajorPeripheral:
@@ -68,51 +70,51 @@ func DeviceIcon(hint *string, class *uint32) string {
 	case MajorImaging:
 		switch {
 		case minor&0x08 != 0:
-			return "ld-printer-symbolic"
+			return symbolic.Printer
 		case minor&0x02 != 0:
-			return "ld-camera-symbolic"
+			return symbolic.Camera
 		case minor&0x01 != 0:
-			return "ld-monitor-symbolic"
+			return symbolic.Monitor
 		}
-		return "ld-printer-symbolic"
+		return symbolic.Printer
 	case MajorWearable:
-		return "ld-watch-symbolic"
+		return symbolic.Watch
 	}
-	return "ld-bluetooth-symbolic"
+	return symbolic.Bluetooth
 }
 
 func avIcon(minor uint32) string {
 	switch minor {
 	case 0x04:
-		return "ld-mic-symbolic"
+		return symbolic.Mic
 	case 0x05, 0x07, 0x08, 0x0A:
-		return "ld-speaker-symbolic"
+		return symbolic.Speaker
 	case 0x09, 0x0B:
-		return "ld-tv-symbolic"
+		return symbolic.TV
 	case 0x0C, 0x0D:
-		return "ld-camera-symbolic"
+		return symbolic.Camera
 	case 0x0E, 0x0F, 0x10:
-		return "ld-monitor-symbolic"
+		return symbolic.Monitor
 	case 0x12:
-		return "ld-gamepad-2-symbolic"
+		return symbolic.Gamepad2
 	}
-	return "ld-headphones-symbolic"
+	return symbolic.Headphones
 }
 
 func peripheralIcon(minor uint32) string {
 	switch minor >> 4 {
 	case 0x01, 0x03:
-		return "ld-keyboard-symbolic"
+		return symbolic.Keyboard
 	case 0x02:
-		return "ld-mouse-symbolic"
+		return symbolic.Mouse
 	}
 	switch minor & 0x0F {
 	case 0x01, 0x02:
-		return "ld-gamepad-2-symbolic"
+		return symbolic.Gamepad2
 	case 0x05:
-		return "ld-mouse-symbolic"
+		return symbolic.Mouse
 	}
-	return "ld-bluetooth-symbolic"
+	return symbolic.Bluetooth
 }
 
 // IsAudio reports whether a device plays or records sound, by its icon

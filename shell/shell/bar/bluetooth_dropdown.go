@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -108,10 +109,10 @@ func (r *btDropdownRoot) dropdownHidden() {
 func btNoAdapterDropdown(ctx ModuleContext) widget.Widget {
 	font, px := dropdownFont(ctx)
 	col := dropdownContent("bluetooth-content")
-	empty := widgets.EmptyState(widget.TextFace{Font: font, Px: px}, "ld-bluetooth-off-symbolic",
+	empty := widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.BluetoothOff,
 		btText("dropdown-bluetooth-no-adapter-title"), btText("dropdown-bluetooth-no-adapter-description"))
 	col.AppendAligned(empty, true, widget.AlignCenter)
-	return btShell(font, "ld-bluetooth-off-symbolic", dropdownScroll(col, "bluetooth-scroll"))
+	return btShell(font, symbolic.BluetoothOff, dropdownScroll(col, "bluetooth-scroll"))
 }
 
 // btShell is the frame the two entries share: the header over the
@@ -149,14 +150,14 @@ func newBtDropdown(ctx ModuleContext, src bluetooth.Source) *btDropdown {
 	// The header: icon, title, scan button, switch. The
 	// template's `.dropdown-title` box lets the stylesheet ink the icon
 	// and title.
-	d.scanIcon = widget.NewThemeIcon("ld-refresh-cw-symbolic", int(px))
+	d.scanIcon = widget.NewThemeIcon(symbolic.RefreshCw, int(px))
 	// lys-ui's ghost icon square.
 	d.scanBtn = iconButton(d.scanIcon, btText("dropdown-bluetooth-scan"), nil, css.Ghost, css.Icon)
 	d.scanBtn.AddClass("bluetooth-scan-btn")
 	d.scanBtn.OnClick = d.onScan
 	d.toggle = namedSwitch(btText("dropdown-bluetooth-title"), false)
 	d.toggle.OnChanged = d.onToggle
-	header, glyph, _ := dropdownHeaderParts(font, "ld-bluetooth-symbolic", btText("dropdown-bluetooth-title"), d.scanBtn, d.toggle)
+	header, glyph, _ := dropdownHeaderParts(font, symbolic.Bluetooth, btText("dropdown-bluetooth-title"), d.scanBtn, d.toggle)
 	d.headerIcon = glyph
 
 	// The content column, scrolled.
@@ -175,11 +176,11 @@ func newBtDropdown(ctx ModuleContext, src bluetooth.Source) *btDropdown {
 	d.scanningHint.AddClass(css.DimLabel)
 	d.availSection = dropdownSection(sectionLabel(font, btText("dropdown-bluetooth-available-devices")), d.availCard, d.scanningHint)
 	col.Append(d.availSection, false)
-	d.emptyNoDevices = widgets.EmptyState(widget.TextFace{Font: font, Px: px}, "ld-bluetooth-searching-symbolic",
+	d.emptyNoDevices = widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.BluetoothSearching,
 		btText("dropdown-bluetooth-no-devices-title"), btText("dropdown-bluetooth-no-devices-description"))
-	d.emptyOff = widgets.EmptyState(widget.TextFace{Font: font, Px: px}, "ld-bluetooth-off-symbolic",
+	d.emptyOff = widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.BluetoothOff,
 		btText("dropdown-bluetooth-off-title"), btText("dropdown-bluetooth-off-description"))
-	d.emptyNoAdapter = widgets.EmptyState(widget.TextFace{Font: font, Px: px}, "ld-bluetooth-off-symbolic",
+	d.emptyNoAdapter = widgets.EmptyState(widget.TextFace{Font: font, Px: px}, symbolic.BluetoothOff,
 		btText("dropdown-bluetooth-no-adapter-title"), btText("dropdown-bluetooth-no-adapter-description"))
 	// The empty state expands and centers itself.
 	col.AppendAligned(d.emptyNoDevices, true, widget.AlignCenter)
@@ -345,9 +346,9 @@ func (d *btDropdown) buildRow(s deviceSnapshot) *btDeviceRow {
 	if pending != 0 {
 		row.AddClass("pending")
 	}
-	toggleKey, toggleIcon := "dropdown-bluetooth-connect", "ld-plug-zap-symbolic"
+	toggleKey, toggleIcon := "dropdown-bluetooth-connect", symbolic.PlugZap
 	if s.connected {
-		toggleKey, toggleIcon = "dropdown-bluetooth-disconnect", "ld-unplug-symbolic"
+		toggleKey, toggleIcon = "dropdown-bluetooth-disconnect", symbolic.Unplug
 	}
 	toggle := widget.MenuItem{Label: btText(toggleKey), OnClick: func() { d.onDeviceClick(s) }, Disabled: pending != 0}
 	forget := widget.MenuItem{Label: btText("dropdown-bluetooth-forget"), OnClick: func() { d.onForget(s) }, Disabled: pending != 0}
@@ -382,7 +383,7 @@ func (d *btDropdown) buildRow(s deviceSnapshot) *btDeviceRow {
 		for _, a := range []struct {
 			item        widget.MenuItem
 			icon, class string
-		}{{toggle, toggleIcon, "bluetooth-action-toggle"}, {forget, "ld-trash-2-symbolic", "bluetooth-forget"}} {
+		}{{toggle, toggleIcon, "bluetooth-action-toggle"}, {forget, symbolic.Delete, "bluetooth-forget"}} {
 			b := ghostIconButton(widget.NewThemeIcon(a.icon, int(px)), a.item.Label, a.item.OnClick, a.class)
 			b.SetEnabled(a.item.Enabled())
 			actions.Append(b, false)
@@ -422,9 +423,9 @@ func statusLabel(s deviceSnapshot, pending btPending) string {
 
 // render applies the view's visibility rules.
 func (d *btDropdown) render() {
-	icon := "ld-bluetooth-off-symbolic"
+	icon := symbolic.BluetoothOff
 	if d.enabled {
-		icon = "ld-bluetooth-symbolic"
+		icon = symbolic.Bluetooth
 	}
 	d.headerIcon.SetThemeName(icon)
 	d.scanBtn.SetVisible(d.available && d.enabled)

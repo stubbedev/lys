@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -31,9 +32,7 @@ var errSystrayNoStore = errors.New("systray: no SNI store available")
 
 // Tray icon constants.
 const (
-	// trayFallbackIcon is the glyph for an item with no icon at all.
-	trayFallbackIcon = "ld-app-window-symbolic"
-	trayCallTimeout  = 5 * time.Second
+	trayCallTimeout = 5 * time.Second
 	// trayScrollStep is one wheel step in an SNI Scroll delta: Qt's
 	// angle delta for a notch, which KDE's tray hosts send.
 	trayScrollStep = 120
@@ -214,7 +213,7 @@ func resolveTrayLook(cfg config.SystrayConfig, it sni.Item, devicePx int) trayLo
 	}
 	src, ok := iconSource(name, it.IconThemePath, it.IconPixmap, devicePx)
 	if !ok {
-		src = trayIconSource{kind: trayIconFallback, name: trayFallbackIcon}
+		src = trayIconSource{kind: trayIconFallback, name: symbolic.NoApp}
 	}
 	l.icon = src
 	return l
@@ -242,12 +241,12 @@ type trayGlyphEnv struct {
 func buildTrayIcon(src trayIconSource, px int, env trayGlyphEnv) trayGlyph {
 	switch src.kind {
 	case trayIconFile:
-		return env.icons.Icon(widgets.FileIcon{Path: src.name, Fallback: trayFallbackIcon, Size: px}, nil)
+		return env.icons.Icon(widgets.FileIcon{Path: src.name, Fallback: symbolic.NoApp, Size: px}, nil)
 	case trayIconPixmap:
 		if g, err := newTrayPixmap(src.pixmap, px, env.scale, env.hooks); err == nil {
 			return g
 		}
-		return widget.NewThemeIcon(trayFallbackIcon, px)
+		return widget.NewThemeIcon(symbolic.NoApp, px)
 	}
 	return widget.NewThemeIconFallback(src.name, px)
 }

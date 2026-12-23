@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -598,7 +599,7 @@ func TestBrowserRowsShowTheSitesIconElseTheGenericOne(t *testing.T) {
 	if _, ok := entries[0].Icon.(launcher.IconFile); !ok {
 		t.Errorf("iconed row: %#v", entries[0].Icon)
 	}
-	if entries[1].Icon != launcher.Icon(launcher.IconName("ld-history-symbolic")) {
+	if entries[1].Icon != launcher.Icon(launcher.IconName(symbolic.History)) {
 		t.Errorf("plain row: %#v", entries[1].Icon)
 	}
 }

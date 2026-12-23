@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/portal/permissions"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
 
 type privacyResource struct {
@@ -15,27 +16,27 @@ type privacyResource struct {
 }
 
 var (
-	cameraResource     = privacyResource{table: permissions.Devices, device: "camera", key: "settings-privacy-resource-camera", icon: "ld-webcam-symbolic", core: true}
-	microphoneResource = privacyResource{table: permissions.Devices, device: "microphone", key: "settings-privacy-resource-microphone", icon: "ld-mic-symbolic", core: true}
-	screenResource     = privacyResource{table: permissions.ScreenCast, key: "settings-privacy-table-screencast", icon: "ld-monitor-symbolic", core: true}
+	cameraResource     = privacyResource{table: permissions.Devices, device: "camera", key: "settings-privacy-resource-camera", icon: symbolic.Webcam, core: true}
+	microphoneResource = privacyResource{table: permissions.Devices, device: "microphone", key: "settings-privacy-resource-microphone", icon: symbolic.Mic, core: true}
+	screenResource     = privacyResource{table: permissions.ScreenCast, key: "settings-privacy-table-screencast", icon: symbolic.Monitor, core: true}
 	privacyResources   = []privacyResource{
 		cameraResource,
 		microphoneResource,
-		{table: permissions.Devices, device: "speakers", key: "settings-privacy-resource-speakers", icon: "ld-speaker-symbolic"},
-		{table: permissions.Devices, key: "settings-privacy-table-devices", icon: "ld-headset-symbolic"},
+		{table: permissions.Devices, device: "speakers", key: "settings-privacy-resource-speakers", icon: symbolic.Speaker},
+		{table: permissions.Devices, key: "settings-privacy-table-devices", icon: symbolic.Headset},
 		screenResource,
-		{table: permissions.Location, key: "settings-privacy-table-location", icon: "ld-globe-symbolic", core: true},
-		{table: permissions.Screenshot, key: "settings-privacy-table-screenshot", icon: "ld-camera-symbolic"},
-		{table: permissions.RemoteDesktop, key: "settings-privacy-table-remote-desktop", icon: "ld-laptop-symbolic"},
-		{table: permissions.InputCapture, key: "settings-privacy-table-input-capture", icon: "ld-mouse-symbolic"},
-		{table: permissions.Shortcuts, key: "settings-privacy-table-global-shortcuts", icon: "ld-keyboard-symbolic"},
-		{table: permissions.Background, key: "settings-privacy-table-background", icon: "ld-layers-symbolic"},
-		{table: permissions.Notifications, key: "settings-privacy-table-notifications", icon: "ld-bell-symbolic"},
-		{table: permissions.USB, key: "settings-privacy-table-usb", icon: "ld-usb-symbolic"},
-		{table: permissions.Wallpaper, key: "settings-privacy-table-wallpaper", icon: "ld-image-symbolic"},
-		{table: permissions.Inhibit, key: "settings-privacy-table-inhibit", icon: "ld-coffee-symbolic"},
-		{table: permissions.GameMode, key: "settings-privacy-table-gamemode", icon: "ld-gamepad-2-symbolic"},
-		{table: permissions.Realtime, key: "settings-privacy-table-realtime", icon: "ld-cpu-symbolic"},
+		{table: permissions.Location, key: "settings-privacy-table-location", icon: symbolic.Globe, core: true},
+		{table: permissions.Screenshot, key: "settings-privacy-table-screenshot", icon: symbolic.Camera},
+		{table: permissions.RemoteDesktop, key: "settings-privacy-table-remote-desktop", icon: symbolic.Laptop},
+		{table: permissions.InputCapture, key: "settings-privacy-table-input-capture", icon: symbolic.Mouse},
+		{table: permissions.Shortcuts, key: "settings-privacy-table-global-shortcuts", icon: symbolic.Keyboard},
+		{table: permissions.Background, key: "settings-privacy-table-background", icon: symbolic.Layers},
+		{table: permissions.Notifications, key: "settings-privacy-table-notifications", icon: symbolic.Bell},
+		{table: permissions.USB, key: "settings-privacy-table-usb", icon: symbolic.USB},
+		{table: permissions.Wallpaper, key: "settings-privacy-table-wallpaper", icon: symbolic.Image},
+		{table: permissions.Inhibit, key: "settings-privacy-table-inhibit", icon: symbolic.Coffee},
+		{table: permissions.GameMode, key: "settings-privacy-table-gamemode", icon: symbolic.Gamepad2},
+		{table: permissions.Realtime, key: "settings-privacy-table-realtime", icon: symbolic.CPU},
 	}
 )
 

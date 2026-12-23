@@ -1,5 +1,7 @@
 package config
 
+import "github.com/stubbedev/lys/desktop/resources/symbolic"
+
 // RamConfig configures the ram module.
 //
 // Memory and swap usage.
@@ -55,7 +57,7 @@ func DefaultsRam() RamConfig {
 	return RamConfig{
 		PollIntervalMs: 5000,
 		Format:         "{{ percent }}%",
-		IconName:       "ld-memory-stick-symbolic",
+		IconName:       symbolic.MemoryStick,
 		BorderShow:     false,
 		BorderColor:    mustColor("green"),
 		IconShow:       true,

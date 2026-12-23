@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -96,7 +97,7 @@ func TestDockPinnedIsAStripOfAppIconsNamedByAppOrID(t *testing.T) {
 	if got := texts(c.chips); !slices.Equal(got, []string{"Firefox", "gone-app", "Hidden"}) {
 		t.Fatalf("the strip names its apps %q", got)
 	}
-	if got := pinnedIcons(t, c); !slices.Equal(got, []string{"firefox", appFallbackIcon, appFallbackIcon}) {
+	if got := pinnedIcons(t, c); !slices.Equal(got, []string{"firefox", symbolic.NoApp, symbolic.NoApp}) {
 		t.Fatalf("the strip shows icons %q", got)
 	}
 	if got := c.chips.ChipAt(0).TooltipText(); got != "Firefox" {

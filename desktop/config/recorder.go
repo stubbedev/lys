@@ -2,6 +2,8 @@ package config
 
 import (
 	"time"
+
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
 
 // RecorderConfig configures the recorder module.
@@ -96,10 +98,10 @@ type RecorderConfig struct {
 // DefaultsRecorder returns the schema defaults.
 func DefaultsRecorder() RecorderConfig {
 	return RecorderConfig{
-		IconIdle:         "ld-video-symbolic",
-		IconRecording:    "ld-circle-dot-symbolic",
-		IconPaused:       "ld-circle-pause-symbolic",
-		IconReplay:       "ld-history-symbolic",
+		IconIdle:         symbolic.Video,
+		IconRecording:    symbolic.CircleDot,
+		IconPaused:       symbolic.CirclePause,
+		IconReplay:       symbolic.History,
 		Format:           "{{ elapsed }}",
 		Microphone:       false,
 		MicrophoneDevice: "",

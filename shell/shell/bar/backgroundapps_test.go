@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -156,7 +157,7 @@ func TestBackgroundAppsAreListedAndStopKillsTheInstance(t *testing.T) {
 		}
 		return nil
 	})
-	if !slices.Equal(icons, []string{"org.gnome.Fractal", genericAppIcon}) {
+	if !slices.Equal(icons, []string{"org.gnome.Fractal", symbolic.NoApp}) {
 		t.Errorf("row icons %q, want the entry's icon and the generic one for the app without an entry", icons)
 	}
 

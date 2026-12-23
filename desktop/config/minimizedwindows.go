@@ -1,5 +1,7 @@
 package config
 
+import "github.com/stubbedev/lys/desktop/resources/symbolic"
+
 // WindowScope is which outputs' windows a window list shows.
 //
 // Which outputs' windows the module lists.
@@ -47,7 +49,7 @@ type MinimizedWindowsConfig struct {
 // DefaultsMinimizedWindows returns the schema defaults.
 func DefaultsMinimizedWindows() MinimizedWindowsConfig {
 	return MinimizedWindowsConfig{
-		Icon:          "ld-app-window-symbolic",
+		Icon:          symbolic.AppWindow,
 		IconSize:      Scale(1),
 		ShowWhenEmpty: false,
 		Scope:         WindowScopeOutput,

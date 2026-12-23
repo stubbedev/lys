@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/vaultlogin"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -41,19 +42,19 @@ type bwFieldLook struct {
 func bwFieldLookOf(f vault.Field) bwFieldLook {
 	switch f {
 	case vault.FieldUsername:
-		return bwFieldLook{icon: "ld-user-symbolic", name: "dropdown-bitwarden-field-username"}
+		return bwFieldLook{icon: symbolic.User, name: "dropdown-bitwarden-field-username"}
 	case vault.FieldTOTP:
-		return bwFieldLook{icon: "ld-clock-symbolic", name: "dropdown-bitwarden-field-totp"}
+		return bwFieldLook{icon: symbolic.Clock, name: "dropdown-bitwarden-field-totp"}
 	case vault.FieldCardNumber:
-		return bwFieldLook{icon: "ld-credit-card-symbolic", name: "dropdown-bitwarden-field-card-number"}
+		return bwFieldLook{icon: symbolic.CreditCard, name: "dropdown-bitwarden-field-card-number"}
 	case vault.FieldCardCode:
-		return bwFieldLook{icon: "ld-key-round-symbolic", name: "dropdown-bitwarden-field-card-code"}
+		return bwFieldLook{icon: symbolic.KeyRound, name: "dropdown-bitwarden-field-card-code"}
 	case vault.FieldEmail:
-		return bwFieldLook{icon: "ld-mail-symbolic", name: "dropdown-bitwarden-field-email"}
+		return bwFieldLook{icon: symbolic.Mail, name: "dropdown-bitwarden-field-email"}
 	case vault.FieldNotes:
-		return bwFieldLook{icon: "ld-copy-symbolic", name: "dropdown-bitwarden-field-notes"}
+		return bwFieldLook{icon: symbolic.Copy, name: "dropdown-bitwarden-field-notes"}
 	}
-	return bwFieldLook{icon: "ld-key-round-symbolic", name: "dropdown-bitwarden-field-password"}
+	return bwFieldLook{icon: symbolic.KeyRound, name: "dropdown-bitwarden-field-password"}
 }
 
 // bwFieldIcon is a field's copy button glyph.
@@ -76,15 +77,15 @@ func bwTOTPLine(code vault.Value, now time.Time) string {
 func bwItemIcon(t vault.ItemType) string {
 	switch t {
 	case vault.ItemCard:
-		return "ld-credit-card-symbolic"
+		return symbolic.CreditCard
 	case vault.ItemIdentity:
-		return "ld-id-card-symbolic"
+		return symbolic.IDCard
 	case vault.ItemSecureNote:
-		return "ld-file-text-symbolic"
+		return symbolic.FileText
 	case vault.ItemSSHKey:
-		return "ld-terminal-symbolic"
+		return symbolic.Terminal
 	}
-	return "ld-globe-symbolic"
+	return symbolic.Globe
 }
 
 // bwItemCaption is the row's second line: the login's username, the
@@ -222,12 +223,12 @@ func bitwardenDropdown(ctx ModuleContext) widget.Widget {
 	v.AddClass("dropdown", "bitwarden-dropdown")
 	v.spinner = widget.NewSpinner(int(px))
 	v.spinner.SetVisible(false)
-	v.genBtn = ghostIconButton(widget.NewThemeIcon("ld-shuffle-symbolic", int(v.px)), i18n.T("dropdown-bitwarden-generator"), v.toggleGenerator)
-	v.sendBtn = ghostIconButton(widget.NewThemeIcon("ld-send-symbolic", int(v.px)), i18n.T("dropdown-bitwarden-sends"), v.toggleSends)
-	v.syncBtn = ghostIconButton(widget.NewThemeIcon("ld-refresh-cw-symbolic", int(v.px)), i18n.T("dropdown-bitwarden-sync"), v.sync)
-	v.lockBtn = ghostIconButton(widget.NewThemeIcon("ld-lock-symbolic", int(v.px)), i18n.T("dropdown-bitwarden-lock"), v.lock)
-	v.logoutBtn = ghostIconButton(widget.NewThemeIcon("ld-log-out-symbolic", int(v.px)), i18n.T("dropdown-bitwarden-logout"), v.askLogout)
-	v.Append(dropdownHeader(font, "ld-shield-check-symbolic", i18n.T("dropdown-bitwarden-title"), v.spinner, v.genBtn, v.sendBtn, v.syncBtn, v.lockBtn, v.logoutBtn), false)
+	v.genBtn = ghostIconButton(widget.NewThemeIcon(symbolic.Shuffle, int(v.px)), i18n.T("dropdown-bitwarden-generator"), v.toggleGenerator)
+	v.sendBtn = ghostIconButton(widget.NewThemeIcon(symbolic.Send, int(v.px)), i18n.T("dropdown-bitwarden-sends"), v.toggleSends)
+	v.syncBtn = ghostIconButton(widget.NewThemeIcon(symbolic.RefreshCw, int(v.px)), i18n.T("dropdown-bitwarden-sync"), v.sync)
+	v.lockBtn = ghostIconButton(widget.NewThemeIcon(symbolic.Lock, int(v.px)), i18n.T("dropdown-bitwarden-lock"), v.lock)
+	v.logoutBtn = ghostIconButton(widget.NewThemeIcon(symbolic.LogOut, int(v.px)), i18n.T("dropdown-bitwarden-logout"), v.askLogout)
+	v.Append(dropdownHeader(font, symbolic.ShieldCheck, i18n.T("dropdown-bitwarden-title"), v.spinner, v.genBtn, v.sendBtn, v.syncBtn, v.lockBtn, v.logoutBtn), false)
 	content := dropdownContent()
 	v.errLabel = v.caption(css.Error)
 	v.pages = pageStack()
@@ -364,7 +365,7 @@ func (v *bitwardenView) copyLiveTOTP() {
 // showError replaces the pages with why there is no vault.
 func (v *bitwardenView) showError(err error) {
 	log.Printf("bitwarden: %v", err)
-	v.pages.Add(bwPageError, failurePage(v.font, v.px, "ld-shield-check-symbolic", i18n.T("dropdown-bitwarden-unavailable"), err))
+	v.pages.Add(bwPageError, failurePage(v.font, v.px, symbolic.ShieldCheck, i18n.T("dropdown-bitwarden-unavailable"), err))
 	v.pages.Show(bwPageError)
 	v.genBtn.SetVisible(false)
 	v.sendBtn.SetVisible(false)
@@ -509,7 +510,7 @@ func (v *bitwardenView) buildVault() widget.Widget {
 	v.list = list
 	v.listSt = pageStack()
 	v.listSt.Add("items", scrolledCard(card, ""))
-	v.listSt.Add("empty", widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, "ld-shield-check-symbolic", i18n.T("dropdown-bitwarden-no-items"), ""))
+	v.listSt.Add("empty", widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.ShieldCheck, i18n.T("dropdown-bitwarden-no-items"), ""))
 	page.Append(v.listSt, true)
 	v.more = v.caption(css.DimLabel)
 	page.Append(v.more, false)

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -87,7 +88,7 @@ func scriptFailureEntry(sc Script, err error, stderr string) Entry {
 	}
 	return Entry{
 		ID: "script-failure", Title: i18n.T("launcher-script-failed", i18n.Str("script", sc.Title)), Subtitle: summary,
-		Icon: launcher.IconName("ld-alert-triangle-symbolic"), Preview: launcher.Preview{Text: text}, Data: scriptFailure{text: text},
+		Icon: launcher.IconName(symbolic.Failed), Preview: launcher.Preview{Text: text}, Data: scriptFailure{text: text},
 	}
 }
 
@@ -180,13 +181,13 @@ type rowActionKind struct {
 
 // rowActionKinds are the kinds of action a row may have.
 var rowActionKinds = []*rowActionKind{
-	{word: "copy", titleKey: "launcher-action-copy", icon: "ld-copy-symbolic", run: func(_ context.Context, _ *scriptFilter, arg string) Outcome {
+	{word: "copy", titleKey: "launcher-action-copy", icon: symbolic.Copy, run: func(_ context.Context, _ *scriptFilter, arg string) Outcome {
 		return Copy{Text: arg}
 	}},
-	{word: "paste", titleKey: "launcher-action-paste", icon: "ld-clipboard-symbolic", run: func(_ context.Context, _ *scriptFilter, arg string) Outcome {
+	{word: "paste", titleKey: "launcher-action-paste", icon: symbolic.Clipboard, run: func(_ context.Context, _ *scriptFilter, arg string) Outcome {
 		return Type{Text: arg}
 	}},
-	{word: "open", titleKey: "launcher-action-open", icon: "ld-external-link-symbolic", target: true, run: func(_ context.Context, f *scriptFilter, arg string) Outcome {
+	{word: "open", titleKey: "launcher-action-open", icon: symbolic.Open, target: true, run: func(_ context.Context, f *scriptFilter, arg string) Outcome {
 		if filepath.IsAbs(arg) {
 			if gone := pathGone(arg); gone != nil {
 				return gone
@@ -194,10 +195,10 @@ var rowActionKinds = []*rowActionKind{
 		}
 		return f.s.d.Env.open(i18n.T("launcher-action-open"), arg)
 	}},
-	{word: "query", titleKey: "launcher-action-search", icon: "ld-search-symbolic", run: func(_ context.Context, _ *scriptFilter, arg string) Outcome {
+	{word: "query", titleKey: "launcher-action-search", icon: symbolic.Search, run: func(_ context.Context, _ *scriptFilter, arg string) Outcome {
 		return SetQuery{Text: arg}
 	}},
-	{word: "run", titleKey: "launcher-action-run", icon: "ld-play-symbolic", run: func(ctx context.Context, f *scriptFilter, arg string) Outcome {
+	{word: "run", titleKey: "launcher-action-run", icon: symbolic.Play, run: func(ctx context.Context, f *scriptFilter, arg string) Outcome {
 		if gone := pathGone(f.sc.Path); gone != nil {
 			return gone
 		}

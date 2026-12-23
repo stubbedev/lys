@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -44,7 +45,7 @@ const WeatherSettle = 600 * time.Millisecond
 const weatherWord = "weather "
 
 // weatherIconName leads a weather row before its conditions are known.
-const weatherIconName = "ld-cloud-sun-symbolic"
+const weatherIconName = symbolic.CloudSun
 
 var iconWeather launcher.Icon = launcher.IconName(weatherIconName)
 

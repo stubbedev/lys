@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/urischeme"
 )
 
@@ -172,8 +173,8 @@ func TestDrivesThatCannotBeReadOfferNothing(t *testing.T) {
 }
 
 func TestTheDrivesSourceOffersMTPPhones(t *testing.T) {
-	phone := Drive{Key: "mtp:1-3", Label: "Google Pixel 7", Icon: "ld-smartphone-symbolic"}
-	camera := Drive{Key: "mtp:1-2", Label: "Canon Digital Camera", Icon: "ld-camera-symbolic", MountPoint: "mtp://1-2/"}
+	phone := Drive{Key: "mtp:1-3", Label: "Google Pixel 7", Icon: symbolic.Smartphone}
+	camera := Drive{Key: "mtp:1-2", Label: "Canon Digital Camera", Icon: symbolic.Camera, MountPoint: "mtp://1-2/"}
 	f := &fakeDrives{phones: []Drive{phone, camera}}
 	ran := &spawned{}
 	p, s := driveRows(t, f, ran.env(), "Google Pixel 7", "Canon Digital Camera")

@@ -7,12 +7,13 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 )
 
-var saved = Preset{ID: "saved", Label: "Saved", Icon: "ld-check-symbolic"}
+var saved = Preset{ID: "saved", Label: "Saved", Icon: symbolic.Check}
 
 // recordedDesktop has the widget gpu and no preset but saved.
 type recordedDesktop struct {
@@ -51,7 +52,7 @@ func TestAToastArrivesAsItWasSent(t *testing.T) {
 		{Label: "Saved"},
 		{Preset: "saved", Percentage: new(0.0)},
 		{Label: "Loud", Percentage: new(140.0)},
-		{Label: "x", Icon: "ld-check-symbolic", Class: "warning", DurationMS: 900},
+		{Label: "x", Icon: symbolic.Check, Class: "warning", DurationMS: 900},
 	}
 	for _, toast := range toasts {
 		if err := client.ShowToast(t.Context(), toast); err != nil {
