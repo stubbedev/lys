@@ -45,6 +45,12 @@ func Parse(name string) (Profile, error) {
 	return p, nil
 }
 
+// Next is the profile a step away from p, the most frugal again after
+// the fastest.
+func (p Profile) Next() Profile {
+	return profiles[(slices.Index(profiles, p)+1)%len(profiles)]
+}
+
 var (
 	address = dbusx.Address{Name: powerbus.Name, Path: ServicePath, Interface: Interface}
 	active  = dbusx.Property[Profile, string]{Name: Property, Encode: toWire, Decode: Parse}

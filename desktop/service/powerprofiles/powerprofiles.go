@@ -1,12 +1,10 @@
 // Package powerprofiles is the client of the power profile lys-power
-// sets: the active profile, the available set, property-change ticks,
-// and the cycle action.
+// sets: the active profile, the available set and property-change ticks.
 package powerprofiles
 
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -20,34 +18,6 @@ const (
 	ProfileBalanced    = string(profile.Balanced)
 	ProfilePerformance = string(profile.Performance)
 )
-
-// Canonical cycle order: power-saver → balanced →
-// performance.
-var order = []string{ProfilePowerSaver, ProfileBalanced, ProfilePerformance}
-
-// NextProfile is the successor of current
-// in the canonical order restricted to available (empty available
-// means all three), falling back to balanced.
-func NextProfile(current string, available []string) string {
-	cycle := order
-	if len(available) > 0 {
-		cycle = make([]string, 0, len(available))
-		for _, candidate := range order {
-			if slices.Contains(available, candidate) {
-				cycle = append(cycle, candidate)
-			}
-		}
-	}
-	if len(cycle) == 0 {
-		return ProfileBalanced
-	}
-	for i, candidate := range cycle {
-		if candidate == current {
-			return cycle[(i+1)%len(cycle)]
-		}
-	}
-	return cycle[0]
-}
 
 // Snapshot is the profile as lys-power last published it.
 type Snapshot struct {

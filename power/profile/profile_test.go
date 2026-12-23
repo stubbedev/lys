@@ -77,6 +77,19 @@ func TestParseTakesOnlyTheThreeProfiles(t *testing.T) {
 	}
 }
 
+func TestNextStepsThroughEveryProfileAndStartsOver(t *testing.T) {
+	t.Parallel()
+	for p, want := range map[profile.Profile]profile.Profile{
+		profile.PowerSaver:  profile.Balanced,
+		profile.Balanced:    profile.Performance,
+		profile.Performance: profile.PowerSaver,
+	} {
+		if got := p.Next(); got != want {
+			t.Errorf("after %s comes %s, want %s", p, got, want)
+		}
+	}
+}
+
 func TestSetActiveReachesTheHandlerWithItsCaller(t *testing.T) {
 	h := &handler{}
 	bus, _ := serve(t, h, profile.Balanced)

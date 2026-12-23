@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 
-	"github.com/stubbedev/lys/desktop/service/powerprofiles"
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/power/profile"
 	"github.com/stubbedev/lys/shell/internal/cli"
 )
 
@@ -12,72 +15,92 @@ func powerCommand() *cli.Command {
 		Name:  "power",
 		About: "Power profile commands",
 		Subcommands: []*cli.Command{
-			{Name: "status", About: "Show current power profile", Run: withPower(powerStatus)},
+			{Name: "status", About: "Show current power profile", Run: withPower("get active profile", powerStatus)},
 			{
 				Name:  "set",
 				About: "Set power profile",
 				Args: []*cli.Arg{
 					{ID: "profile", ValueName: "PROFILE", Required: true, Help: "Profile name (power-saver, balanced, performance)"},
 				},
-				Run: withPower(powerSet),
+				Run: withPower("set profile", powerSet),
 			},
-			{Name: "cycle", About: "Cycle to next power profile", Run: withPower(powerCycle)},
-			{Name: "list", About: "List available power profiles", Run: withPower(powerList)},
+			{Name: "cycle", About: "Cycle to next power profile", Run: withPower("cycle profile", powerCycle)},
+			{Name: "list", About: "List available power profiles", Run: withPower("list profiles", powerList)},
 		},
 	}
 }
 
-// withPower connects to lys-shell's power profile service around a handler.
-func withPower(run func(*cli.Matches, *daemonProxy) error) func(*cli.Matches) error {
-	return withDaemon(daemon{label: "Power profiles", name: powerprofiles.ServiceName, path: powerprofiles.ServicePath, iface: powerprofiles.ServiceName}, run)
+// withPower runs a handler against lys-power's profile; op names the
+// operation in the error text ("Failed to <op>: ...").
+func withPower(op string, run func(context.Context, *cli.Matches, *profile.Client) error) func(*cli.Matches) error {
+	return func(m *cli.Matches) error {
+		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		defer cancel()
+		conn, err := dbusx.DialSystem(ctx, callTimeout)
+		if err != nil {
+			return cliMessage("Failed to connect to D-Bus system bus: " + err.Error())
+		}
+		defer func() { _ = conn.Close() }()
+		err = run(ctx, m, profile.NewClient(conn))
+		switch {
+		case errors.Is(err, dbusx.ErrNotRunning):
+			return cliMessage("lys-power is not running, so there is no power profile.")
+		case errors.Is(err, dbusx.ErrUnavailable):
+			return cliMessage("lys-power sets no power profile on this machine.")
+		case err != nil:
+			return cliMessage("Failed to " + op + ": " + err.Error())
+		}
+		return nil
+	}
 }
 
-func powerStatus(m *cli.Matches, p *daemonProxy) error {
-	var active string
-	if err := p.prop("get active profile", "ActiveProfile", &active); err != nil {
+func powerStatus(ctx context.Context, m *cli.Matches, c *profile.Client) error {
+	active, err := c.Active(ctx)
+	if err != nil {
 		return err
 	}
-	fmt.Fprintf(m.Stdout(), "Active profile: %s\n", active)
-	return nil
+	_, err = fmt.Fprintf(m.Stdout(), "Active profile: %s\n", active)
+	return err
 }
 
-func powerSet(m *cli.Matches, p *daemonProxy) error {
-	profile, _ := cli.Value[string](m, "profile")
-	if err := p.call("set profile", "SetProfile", nil, profile); err != nil {
+func powerSet(ctx context.Context, m *cli.Matches, c *profile.Client) error {
+	name, _ := cli.Value[string](m, "profile")
+	p, err := profile.Parse(name)
+	if err != nil {
 		return err
 	}
-	fmt.Fprintf(m.Stdout(), "Profile set to: %s\n", profile)
-	return nil
+	if err := c.SetActive(ctx, p); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(m.Stdout(), "Profile set to: %s\n", p)
+	return err
 }
 
-func powerCycle(m *cli.Matches, p *daemonProxy) error {
-	if err := p.call("cycle profile", "Cycle", nil); err != nil {
+func powerCycle(ctx context.Context, m *cli.Matches, c *profile.Client) error {
+	active, err := c.Active(ctx)
+	if err != nil {
 		return err
 	}
-	var active string
-	if err := p.prop("get active profile", "ActiveProfile", &active); err != nil {
+	next := active.Next()
+	if err := c.SetActive(ctx, next); err != nil {
 		return err
 	}
-	fmt.Fprintf(m.Stdout(), "Profile: %s\n", active)
-	return nil
+	_, err = fmt.Fprintf(m.Stdout(), "Profile: %s\n", next)
+	return err
 }
 
-func powerList(m *cli.Matches, p *daemonProxy) error {
-	var profiles []string
-	if err := p.call("list profiles", "ListProfiles", []any{&profiles}); err != nil {
-		return err
-	}
-	var active string
-	if err := p.prop("get active profile", "ActiveProfile", &active); err != nil {
+func powerList(ctx context.Context, m *cli.Matches, c *profile.Client) error {
+	active, err := c.Active(ctx)
+	if err != nil {
 		return err
 	}
 	fmt.Fprintln(m.Stdout(), "Available profiles:")
-	for _, profile := range profiles {
+	for _, p := range profile.All() {
 		marker := ""
-		if profile == active {
+		if p == active {
 			marker = " *"
 		}
-		fmt.Fprintf(m.Stdout(), "  %s%s\n", profile, marker)
+		fmt.Fprintf(m.Stdout(), "  %s%s\n", p, marker)
 	}
 	return nil
 }

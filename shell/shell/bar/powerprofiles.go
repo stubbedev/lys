@@ -74,8 +74,7 @@ func profileOf(active string) profile.Profile {
 }
 
 // RunAction handles the module's own bindings: `:cycle` moves to the
-// next profile in the daemon's available set; the rest fall through
-// to the shared executor.
+// next profile; the rest fall through to the shared executor.
 func (m *powerProfilesModule) RunAction(action config.ClickAction) {
 	if action.Kind == config.ClickShell && action.Command == ":cycle" {
 		m.cycle()
@@ -87,7 +86,7 @@ func (m *powerProfilesModule) RunAction(action config.ClickAction) {
 // cycle writes the next profile off the loop; the daemon's
 // PropertiesChanged tick redraws, and a failure toasts why.
 func (m *powerProfilesModule) cycle() {
-	next := powerprofiles.NextProfile(m.snap.Active, m.snap.Profiles)
+	next := string(profileOf(m.snap.Active).Next())
 	serviceWrite(m.ctx, func(ctx context.Context) error {
 		return m.src.SetActive(ctx, next)
 	}, func(err error) {

@@ -4,7 +4,6 @@ import (
 	"log"
 
 	"github.com/stubbedev/lys/desktop/service/mpris"
-	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/sni"
 )
@@ -26,10 +25,6 @@ func serveCLIDaemons(conn *dbus.Conn, ctx ModuleContext, media *mpris.Service, t
 			return
 		}
 		releases = append(releases, release)
-	}
-	if ctx.PowerProfiles != nil {
-		release, err := powerprofiles.ServeDaemon(conn, ctx.PowerProfiles)
-		serve("power-profiles", release, err)
 	}
 	// The bar's media service is the one the daemon serves, so `lys-shell
 	// media` and the module agree on the active player.

@@ -2568,16 +2568,13 @@
   "desktop/service/powerprofiles": {
     "imports": [
       "lib/dbusx",
-      "lib/intconv",
       "lib/third_party/godbus",
       "power/powerbus",
       "power/profile"
     ],
     "external": [
       "context",
-      "errors",
       "fmt",
-      "slices",
       "time"
     ],
     "testImports": [
@@ -2587,6 +2584,8 @@
       "lib/waittest"
     ],
     "testExternal": [
+      "errors",
+      "slices",
       "sync",
       "testing"
     ]
@@ -13477,7 +13476,6 @@
       "desktop/service/lyswm",
       "desktop/service/mpris",
       "desktop/service/notifications/notifypolicy",
-      "desktop/service/powerprofiles",
       "desktop/service/pulse",
       "desktop/settingspage",
       "desktop/shlex",
@@ -13490,6 +13488,7 @@
       "lib/third_party/godbus",
       "lib/wmipc/wmclient",
       "lib/xdg",
+      "power/profile",
       "shell/internal/audiolevel",
       "shell/internal/cli",
       "shell/internal/configdocs",
@@ -13552,6 +13551,7 @@
       "desktop/shell/treetest",
       "desktop/swaytest",
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/fdnotify",
       "lib/fdtest",
       "lib/fileuri",
@@ -13565,6 +13565,7 @@
       "lib/waittest",
       "lib/wmipc",
       "power/autobrightness",
+      "power/powerbus",
       "shell/internal/notifytest",
       "shell/service/mango",
       "shell/service/recorder/recordertest",
