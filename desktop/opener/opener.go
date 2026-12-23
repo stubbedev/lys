@@ -109,11 +109,15 @@ func (e *NoHandlerError) Error() string {
 	return fmt.Sprintf("opener: no application opens %s (%s)", e.Target, e.MIMEType)
 }
 
+// SchemeType is the mimetype of the URIs of a scheme: what an app that
+// opens them declares.
+func SchemeType(scheme string) string { return "x-scheme-handler/" + strings.ToLower(scheme) }
+
 // mimeType is t's mimetype: x-scheme-handler/<scheme> for a URI, the
 // file's type for a path.
 func (r Resolver) mimeType(t Target) (string, error) {
 	if t.path == "" {
-		return "x-scheme-handler/" + t.scheme, nil
+		return SchemeType(t.scheme), nil
 	}
 	return r.mime.TypeOfFile(t.path)
 }

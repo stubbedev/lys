@@ -521,6 +521,10 @@ func (a App) expandExec(execLine string, targets []launchTarget) ([]string, int,
 	return argv, n, nil
 }
 
+// ActivationTokenEnv carries the XDG activation token into a program that
+// is started.
+const ActivationTokenEnv = "XDG_ACTIVATION_TOKEN"
+
 // LaunchContext is what an app is opened with beside its file: the
 // XDG activation token that lets it raise its window ("" for none), and
 // Terminal, which names the terminal emulator a Terminal=true entry runs
@@ -685,7 +689,7 @@ func (a App) run(argv []string, ctx LaunchContext) error {
 	}
 	cmd.Env = append(os.Environ(), "GIO_LAUNCHED_DESKTOP_FILE="+a.Path)
 	if activationToken != "" {
-		cmd.Env = append(cmd.Env, "XDG_ACTIVATION_TOKEN="+activationToken)
+		cmd.Env = append(cmd.Env, ActivationTokenEnv+"="+activationToken)
 	}
 	return ctx.Spawner.Detached(cmd, a.AppID())
 }

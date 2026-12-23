@@ -382,6 +382,7 @@
     "imports": [
       "ctl/dial",
       "ctl/op",
+      "ctl/ops/app",
       "ctl/ops/audio",
       "ctl/ops/auth",
       "ctl/ops/config",
@@ -398,6 +399,40 @@
       "regexp",
       "slices",
       "strings",
+      "testing"
+    ]
+  },
+  "ctl/ops/app": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/launch",
+      "desktop/desktopentry",
+      "desktop/mime",
+      "desktop/opener",
+      "desktop/portal/permissions",
+      "lib/third_party/godbus",
+      "lib/xdg"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "slices",
+      "strings"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "desktop/opener/openertest",
+      "lib/dbustest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "os",
+      "path/filepath",
+      "reflect",
       "testing"
     ]
   },
@@ -520,6 +555,24 @@
     "testExternal": [
       "path/filepath",
       "testing"
+    ]
+  },
+  "ctl/ops/internal/launch": {
+    "imports": [
+      "desktop/desktopentry",
+      "desktop/mime",
+      "desktop/opener",
+      "desktop/spawn",
+      "desktop/terminal",
+      "lib/xdg"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "os",
+      "os/exec",
+      "strings",
+      "sync"
     ]
   },
   "ctl/ops/opstest": {

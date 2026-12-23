@@ -1,0 +1,10 @@
+[2mApp[0m      Browser
+[2mID[0m       browser
+[2mComment[0m  Browse the web
+[2mCommand[0m  browser %u
+[2mOpens[0m    image/png text/html
+[2mIcon[0m     [2mweb[0m
+[2mFile[0m     [2m/apps/browser.desktop[0m
+
+[1mAction[0m   [1mName[0m
+private  New Private Window
