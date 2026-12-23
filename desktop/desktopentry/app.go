@@ -116,12 +116,17 @@ func walk(dirs []string) []entryFile {
 func AllApps(dirs, locales []string) []App { return Installed(dirs, locales).Apps }
 
 // Entries are what the application dirs install: the apps AllApps
-// lists, and the Type=Link entries gio's app list skips, which a
-// launcher shows too.
+// lists, the Type=Link entries gio's app list skips, which a launcher
+// shows too, and the programs which apps are listed depends on.
 type Entries struct {
-	Apps  []App
-	Links []Link
+	Apps     []App
+	Links    []Link
+	Programs Programs
 }
+
+// Programs are the programs the entries' TryExec and Exec name, each a
+// bare name looked up on $PATH or a path, and whether it was installed.
+type Programs map[string]bool
 
 // Installed is every app and link of the application dirs, each file
 // read once, earlier dirs winning a desktop id, its names read for
@@ -129,7 +134,8 @@ type Entries struct {
 // name and a URL, neither NoDisplay nor Hidden.
 func Installed(dirs, locales []string) Entries {
 	var out Entries
-	onPath := pathPrograms()
+	programs := listPrograms()
+	out.Programs = programs.known
 	for _, f := range walk(dirs) {
 		kf, err := LoadKeyFile(f.path, locales)
 		if err != nil || !kf.HasGroup(DesktopGroup) {
@@ -137,7 +143,7 @@ func Installed(dirs, locales []string) Entries {
 		}
 		switch t, _ := kf.String(DesktopGroup, "Type"); t {
 		case "Application":
-			if app, ok := appOf(f.id, f.path, kf, onPath); ok {
+			if app, ok := appOf(f.id, f.path, kf, programs.installed); ok {
 				out.Apps = append(out.Apps, app)
 			}
 		case "Link":
@@ -184,10 +190,6 @@ func FindApps(dirs, ids, locales []string) []App {
 // LoadApp reads one entry, its names read for locales, applying gio's
 // load rules (see AllApps).
 func LoadApp(id, path string, locales []string) (App, bool) {
-	return loadApp(id, path, locales, findOnPath)
-}
-
-func loadApp(id, path string, locales []string, onPath func(program string) bool) (App, bool) {
 	kf, err := LoadKeyFile(path, locales)
 	if err != nil || !kf.HasGroup(DesktopGroup) {
 		return App{}, false
@@ -195,43 +197,45 @@ func loadApp(id, path string, locales []string, onPath func(program string) bool
 	if t, _ := kf.String(DesktopGroup, "Type"); t != "Application" {
 		return App{}, false
 	}
-	return appOf(id, path, kf, onPath)
+	return appOf(id, path, kf, ProgramInstalled)
 }
 
 // appOf is the Type=Application entry kf, read from path, when gio's
 // load rules let it load.
-func appOf(id, path string, kf *KeyFile, onPath func(program string) bool) (App, bool) {
+func appOf(id, path string, kf *KeyFile, installed func(program string) bool) (App, bool) {
 	if kf.Bool(DesktopGroup, "Hidden") {
 		return App{}, false
 	}
 	workdir, _ := kf.String(DesktopGroup, "Path")
-	if try, _ := kf.String(DesktopGroup, "TryExec"); try != "" && !findProgram(try, workdir, onPath) {
+	if try, _ := kf.String(DesktopGroup, "TryExec"); try != "" && !installed(programIn(workdir, try)) {
 		return App{}, false
 	}
 	if execLine, _ := kf.String(DesktopGroup, "Exec"); execLine != "" {
 		argv, ok := shlex.Split(execLine)
-		if !ok || len(argv) == 0 || !findProgram(argv[0], workdir, onPath) {
+		if !ok || len(argv) == 0 || !installed(programIn(workdir, argv[0])) {
 			return App{}, false
 		}
 	}
 	return App{ID: id, Path: path, file: kf}, true
 }
 
-// findProgram is g_find_program_for_path: an absolute or relative
-// path is checked as is (relative to workdir), a bare name through
-// onPath.
-func findProgram(program, workdir string, onPath func(string) bool) bool {
-	if strings.ContainsRune(program, '/') {
-		if !filepath.IsAbs(program) && workdir != "" {
-			program = filepath.Join(workdir, program)
-		}
-		return executable(program)
+// programIn is program as an entry whose Path is workdir names it: a
+// relative path is workdir's.
+func programIn(workdir, program string) string {
+	if isPath(program) && !filepath.IsAbs(program) && workdir != "" {
+		return filepath.Join(workdir, program)
 	}
-	return onPath(program)
+	return program
 }
 
-// findOnPath stats program in each $PATH directory.
-func findOnPath(program string) bool {
+func isPath(program string) bool { return strings.ContainsRune(program, '/') }
+
+// ProgramInstalled is g_find_program_for_path: a path is checked as is,
+// a bare name in each $PATH directory.
+func ProgramInstalled(program string) bool {
+	if isPath(program) {
+		return executable(program)
+	}
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
 		if executable(filepath.Join(dir, program)) {
 			return true
@@ -240,38 +244,48 @@ func findOnPath(program string) bool {
 	return false
 }
 
-// pathPrograms is findOnPath for looking up many programs: $PATH's
+// programList is ProgramInstalled for looking up many programs: $PATH's
 // directories are listed once, so a name no directory holds costs no
 // stat, a listed name costs one in the first directory holding it rather
-// than one in every directory before it, and a name asked for again costs
-// none: the answers are kept.
-func pathPrograms() func(program string) bool {
-	first := map[string]string{}
+// than one in every directory before it, and a program asked for again
+// costs none: the answers are kept in known.
+type programList struct {
+	first map[string]string
+	known Programs
+}
+
+func listPrograms() programList {
+	l := programList{first: map[string]string{}, known: Programs{}}
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
 		names, err := dirNames(dir)
 		if err != nil {
 			continue
 		}
 		for _, name := range names {
-			if _, seen := first[name]; !seen {
-				first[name] = dir
+			if _, seen := l.first[name]; !seen {
+				l.first[name] = dir
 			}
 		}
 	}
-	known := map[string]bool{}
-	return func(program string) bool {
-		if ok, asked := known[program]; asked {
-			return ok
-		}
-		dir, listed := first[program]
-		if !listed {
-			return false
-		}
-		// A first match that cannot run is rare enough to search the rest.
-		ok := executable(filepath.Join(dir, program)) || findOnPath(program)
-		known[program] = ok
-		return ok
+	return l
+}
+
+func (l programList) installed(program string) bool {
+	ok, asked := l.known[program]
+	if !asked {
+		ok = l.look(program)
+		l.known[program] = ok
 	}
+	return ok
+}
+
+func (l programList) look(program string) bool {
+	if isPath(program) {
+		return executable(program)
+	}
+	dir, listed := l.first[program]
+	// A first match that cannot run is rare enough to search the rest.
+	return listed && (executable(filepath.Join(dir, program)) || ProgramInstalled(program))
 }
 
 func executable(path string) bool {

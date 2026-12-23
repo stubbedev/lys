@@ -8,13 +8,13 @@ import (
 	"slices"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/mime"
-	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -59,7 +59,7 @@ func writeEntry(t *testing.T, dir, id, exec string) {
 func countingIndex(t *testing.T) (*Index, *atomic.Int32) {
 	t.Helper()
 	builds := &atomic.Int32{}
-	ix := watchIndex(func() indexSources { return sourcesOf(xdg.OS) }, func() Resolver { builds.Add(1); return Scan(xdg.OS, mime.Load(xdg.OS.DataSearchPath())) })
+	ix := watchIndex(func() indexSources { return sourcesOf(xdg.OS) }, func() built { builds.Add(1); return scan(xdg.OS, mime.Load(xdg.OS.DataSearchPath())) })
 	t.Cleanup(ix.Close)
 	return ix, builds
 }
@@ -82,7 +82,7 @@ func awaitApps(t *testing.T, ix *Index, want []string) {
 			return
 		}
 		select {
-		case <-ix.built:
+		case <-ix.landed:
 		case <-deadline:
 			r, _ := ix.Resolver()
 			t.Fatalf("the index lists %q, want %q", ids(r), want)
@@ -150,65 +150,257 @@ func TestIndexFollowsASwappedSymlink(t *testing.T) {
 	awaitApps(t, ix, []string{"two.desktop"})
 }
 
-// A program appearing on $PATH, or a mimeapps.list changing, builds the
-// index again; another file of a configuration directory does not.
-func TestIndexRebuildsOnlyForWhatABuildReads(t *testing.T) {
-	_, config, bin := indexDirs(t)
-	w, err := watchSources(sourcesOf(xdg.OS))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer w.close()
-	for _, tc := range []struct {
-		path string
-		want bool
-	}{
-		{filepath.Join(bin, "foot"), true},
-		{filepath.Join(config, desktopentry.MimeAppsList), true},
-		{filepath.Join(config, "sway-"+desktopentry.MimeAppsList), true},
-		{filepath.Join(config, "zsh_history"), false},
-		{filepath.Join(filepath.Dir(config), "data"), true},
-		{filepath.Join(filepath.Dir(config), "unrelated"), false},
-	} {
-		if got := w.relevant(fsd.Event{Path: tc.path, Kind: fsd.Create}); got != tc.want {
-			t.Errorf("%s changing rebuilds %v, want %v", tc.path, got, tc.want)
-		}
+// indexed is an index over one app that runs prog and one that waits
+// for tool to be installed, and the directories it reads.
+type indexed struct {
+	*testing.T
+	ix                *Index
+	builds            *atomic.Int32
+	apps, config, bin string
+}
+
+func startIndexed(t *testing.T) *indexed {
+	t.Helper()
+	apps, config, bin := indexDirs(t)
+	writeEntry(t, apps, "one", "prog")
+	writeEntry(t, apps, "tooled", "tool")
+	ix, builds := countingIndex(t)
+	awaitApps(t, ix, []string{"one.desktop"})
+	return &indexed{T: t, ix: ix, builds: builds, apps: apps, config: config, bin: bin}
+}
+
+// install writes a program and renames it into $PATH.
+func (x *indexed) install(name string, mode os.FileMode) {
+	x.Helper()
+	tmp := filepath.Join(x.TempDir(), name)
+	x.write(tmp, mode)
+	if err := os.Rename(tmp, filepath.Join(x.bin, name)); err != nil {
+		x.Fatal(err)
 	}
 }
 
-func TestLostEventsBuildTheIndexAgain(t *testing.T) {
-	w := &sourceWatch{}
-	for name, lose := range map[string]func(trees, flat chan error) chan error{
-		"trees": func(trees, _ chan error) chan error { return trees },
-		"flat":  func(_, flat chan error) chan error { return flat },
+func (x *indexed) write(path string, mode os.FileMode) {
+	x.Helper()
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), mode); err != nil {
+		x.Fatal(err)
+	}
+}
+
+func (x *indexed) chmod(path string, mode os.FileMode) {
+	x.Helper()
+	if err := os.Chmod(path, mode); err != nil {
+		x.Fatal(err)
+	}
+}
+
+func (x *indexed) remove(path string) {
+	x.Helper()
+	if err := os.Remove(path); err != nil {
+		x.Fatal(err)
+	}
+}
+
+// wantBuilds waits for the changes made to settle and for the index to
+// list want, and checks how often that built it.
+func (x *indexed) wantBuilds(builds int32, want ...string) {
+	x.Helper()
+	awaitApps(x.T, x.ix, want)
+	time.Sleep(2 * changesSettle)
+	if got := x.builds.Swap(0); got != builds {
+		x.Errorf("%d builds, want %d", got, builds)
+	}
+	if r, _ := x.ix.Resolver(); !slices.Equal(ids(r), want) {
+		x.Errorf("the index lists %q, want %q", ids(r), want)
+	}
+}
+
+func TestTheIndexIsBuiltOnceForEachChangeThatCanChangeIt(t *testing.T) {
+	for name, change := range map[string]struct {
+		make   func(x *indexed)
+		builds int32
+		want   []string
+	}{
+		"writing to an installed program": {
+			make: func(x *indexed) {
+				f, err := os.OpenFile(filepath.Join(x.bin, "prog"), os.O_WRONLY|os.O_APPEND, 0)
+				if err != nil {
+					x.Fatal(err)
+				}
+				defer f.Close()
+				for range 100 {
+					if _, err := f.Write(make([]byte, 4096)); err != nil {
+						x.Fatal(err)
+					}
+				}
+			},
+			want: []string{"one.desktop"},
+		},
+		"replacing an installed program": {
+			make: func(x *indexed) { x.remove(filepath.Join(x.bin, "prog")); x.install("prog", 0o755) },
+			want: []string{"one.desktop"},
+		},
+		"a program no app names": {
+			make: func(x *indexed) { x.install("other", 0o755) },
+			want: []string{"one.desktop"},
+		},
+		"a missing program installed": {
+			make:   func(x *indexed) { x.install("tool", 0o755) },
+			builds: 1,
+			want:   []string{"one.desktop", "tooled.desktop"},
+		},
+		"a missing program written, then made executable": {
+			make: func(x *indexed) {
+				x.write(filepath.Join(x.bin, "tool"), 0o600)
+				x.wantBuilds(0, "one.desktop")
+				x.chmod(filepath.Join(x.bin, "tool"), 0o755)
+			},
+			builds: 1,
+			want:   []string{"one.desktop", "tooled.desktop"},
+		},
+		"a program no longer executable": {
+			make:   func(x *indexed) { x.chmod(filepath.Join(x.bin, "prog"), 0o644) },
+			builds: 1,
+		},
+		"a program removed": {
+			make:   func(x *indexed) { x.remove(filepath.Join(x.bin, "prog")) },
+			builds: 1,
+		},
+		"a burst of new entries": {
+			make: func(x *indexed) {
+				for _, id := range []string{"a", "b", "c", "d"} {
+					writeEntry(x.T, x.apps, id, "prog")
+				}
+			},
+			builds: 1,
+			want:   []string{"a.desktop", "b.desktop", "c.desktop", "d.desktop", "one.desktop"},
+		},
+		"an entry changed in place": {
+			make:   func(x *indexed) { writeEntry(x.T, x.apps, "tooled", "prog") },
+			builds: 1,
+			want:   []string{"one.desktop", "tooled.desktop"},
+		},
+		"a mimeapps.list written": {
+			make:   func(x *indexed) { x.write(filepath.Join(x.config, desktopentry.MimeAppsList), 0o600) },
+			builds: 1,
+			want:   []string{"one.desktop"},
+		},
+		"a desktop's mimeapps.list written": {
+			make:   func(x *indexed) { x.write(filepath.Join(x.config, "sway-"+desktopentry.MimeAppsList), 0o600) },
+			builds: 1,
+			want:   []string{"one.desktop"},
+		},
+		"another file of a configuration directory": {
+			make: func(x *indexed) { x.write(filepath.Join(x.config, "zsh_history"), 0o600) },
+			want: []string{"one.desktop"},
+		},
+		"the applications directory gone and made anew": {
+			make: func(x *indexed) {
+				if err := os.RemoveAll(x.apps); err != nil {
+					x.Fatal(err)
+				}
+				x.wantBuilds(1)
+				writeEntry(x.T, x.apps, "back", "prog")
+			},
+			builds: 1,
+			want:   []string{"back.desktop"},
+		},
+		"a $PATH directory gone and made anew": {
+			make: func(x *indexed) {
+				if err := os.RemoveAll(x.bin); err != nil {
+					x.Fatal(err)
+				}
+				x.wantBuilds(1)
+				if err := os.Mkdir(x.bin, 0o755); err != nil {
+					x.Fatal(err)
+				}
+				x.install("prog", 0o755)
+			},
+			builds: 1,
+			want:   []string{"one.desktop"},
+		},
+		"the first of a configuration directory's missing parents made": {
+			make: func(x *indexed) {
+				dir := filepath.Join(filepath.Dir(x.config), "noconfig")
+				if err := os.Mkdir(dir, 0o755); err != nil {
+					x.Fatal(err)
+				}
+				x.wantBuilds(1, "one.desktop")
+				x.write(filepath.Join(dir, desktopentry.MimeAppsList), 0o600)
+			},
+			builds: 1,
+			want:   []string{"one.desktop"},
+		},
 	} {
-		trees, flat := make(chan error), make(chan error)
-		stop := make(chan struct{})
-		changed := make(chan bool, 1)
-		go func() { changed <- w.waitOn(stop, nil, trees, nil, flat) }()
-		lost := lose(trees, flat)
-		lost <- errors.New("watch broke")
-		lost <- fmt.Errorf("queue: %w", fsd.ErrOverflow)
-		if !waittest.For(t, changed, name+" losing events to end the wait") {
-			t.Errorf("%s losing events did not build the index again", name)
+		t.Run(name, func(t *testing.T) {
+			x := startIndexed(t)
+			x.builds.Store(0)
+			change.make(x)
+			x.wantBuilds(change.builds, change.want...)
+		})
+	}
+}
+
+func TestABurstThatNeverSettlesIsBuiltForAtItsLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		events := make(chan fsd.Event)
+		go func() {
+			for {
+				select {
+				case events <- fsd.Event{}:
+					time.Sleep(changesSettle / 2)
+				case <-t.Context().Done():
+					return
+				}
+			}
+		}()
+		start := time.Now()
+		c, ok := waitOn(nil, events, nil, nil, nil)
+		if !ok || !c.read {
+			t.Fatalf("wait = %+v, %v; want a file read whole", c, ok)
 		}
-		close(stop)
+		if waited := time.Since(start); waited != changesLimit {
+			t.Errorf("waited %v for a burst that never settles, want %v", waited, changesLimit)
+		}
+	})
+}
+
+func TestLostEventsSetTheWatchesUpAnew(t *testing.T) {
+	for name, lose := range map[string]func(errs chan<- error, entries chan<- entryChange){
+		"trees": func(errs chan<- error, _ chan<- entryChange) { errs <- fmt.Errorf("queue: %w", fsd.ErrOverflow) },
+		"flat":  func(_ chan<- error, entries chan<- entryChange) { entries <- entryChange{gone: true} },
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			errs, entries := make(chan error), make(chan entryChange)
+			go func() {
+				errs <- errors.New("watch broke")
+				lose(errs, entries)
+			}()
+			if c, ok := waitOn(nil, nil, errs, entries, nil); !ok || !c.moved {
+				t.Errorf("%s losing events = %+v, %v; want the watches set up anew", name, c, ok)
+			}
+		})
 	}
-	trees, stop := make(chan error), make(chan struct{})
-	changed := make(chan bool, 1)
-	go func() { changed <- w.waitOn(stop, nil, trees, nil, nil) }()
-	trees <- errors.New("watch broke")
-	close(stop)
-	if waittest.For(t, changed, "stop to end the wait") {
-		t.Error("a watch error that lost no events built the index again")
-	}
+}
+
+func TestAWatchErrorThatLostNoEventsIsNoChange(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		errs, stop := make(chan error), make(chan struct{})
+		go func() {
+			errs <- errors.New("watch broke")
+			time.Sleep(time.Hour)
+			close(stop)
+		}()
+		if c, ok := waitOn(stop, nil, errs, nil, nil); ok {
+			t.Errorf("a watch error alone = %+v", c)
+		}
+	})
 }
 
 func TestWaitWaitsForTheFirstBuildAndResolverNever(t *testing.T) {
 	apps, _, _ := indexDirs(t)
 	writeEntry(t, apps, "one", "prog")
 	release := make(chan struct{})
-	ix := watchIndex(func() indexSources { return sourcesOf(xdg.OS) }, func() Resolver { <-release; return Scan(xdg.OS, mime.Load(xdg.OS.DataSearchPath())) })
+	ix := watchIndex(func() indexSources { return sourcesOf(xdg.OS) }, func() built { <-release; return scan(xdg.OS, mime.Load(xdg.OS.DataSearchPath())) })
 	t.Cleanup(ix.Close)
 	if _, ok := ix.Resolver(); ok {
 		t.Fatal("Resolver answered before the first build landed")

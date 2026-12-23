@@ -2,6 +2,7 @@ package desktopentry
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -602,7 +603,7 @@ func TestFindAppsKeepsTheOrderAsked(t *testing.T) {
 	}
 }
 
-func TestPathProgramsFindsWhatAPathScanFinds(t *testing.T) {
+func TestListedProgramsAreThoseAPathScanFinds(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name string, mode os.FileMode) {
 		t.Helper()
@@ -616,14 +617,38 @@ func TestPathProgramsFindsWhatAPathScanFinds(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", filepath.Join(dir, "absent")+":"+dir)
-	onPath := pathPrograms()
-	for program, want := range map[string]bool{"runs": true, "notexec": false, "adir": false, "absent": false} {
-		if got := onPath(program); got != want {
+	programs := listPrograms()
+	want := Programs{"runs": true, "notexec": false, "adir": false, "absent": false, filepath.Join(dir, "runs"): true, filepath.Join(dir, "absent"): false}
+	for program, want := range want {
+		if got := programs.installed(program); got != want {
 			t.Errorf("listed lookup of %q = %v, want %v", program, got, want)
 		}
-		if got := findOnPath(program); got != want {
+		if got := ProgramInstalled(program); got != want {
 			t.Errorf("scan of %q = %v, want %v", program, got, want)
 		}
+	}
+	if !maps.Equal(programs.known, want) {
+		t.Errorf("the programs asked for are kept as %v, want %v", programs.known, want)
+	}
+}
+
+func TestInstalledSaysWhichProgramsItsEntriesDependOn(t *testing.T) {
+	dir, bin := t.TempDir(), t.TempDir()
+	t.Setenv("PATH", bin)
+	if err := os.WriteFile(filepath.Join(bin, "here"), nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for id, body := range map[string]string{
+		"one":    "TryExec=missing\nExec=unasked\n",
+		"two":    "TryExec=here\nExec=here --new\n",
+		"three":  "Path=" + bin + "\nExec=./here\n",
+		"hidden": "Hidden=true\nExec=ignored\n",
+	} {
+		write(t, dir, id+".desktop", "[Desktop Entry]\nType=Application\nName="+id+"\n"+body)
+	}
+	got := Installed([]string{dir}, nil).Programs
+	if want := (Programs{"missing": false, "here": true, filepath.Join(bin, "here"): true}); !maps.Equal(got, want) {
+		t.Errorf("programs %v, want %v", got, want)
 	}
 }
 

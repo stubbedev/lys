@@ -74,8 +74,17 @@ func NewResolver(env xdg.Env, db *mime.Database, apps []desktopentry.App) Resolv
 // mimeapps.list files as they are now, read on the caller's goroutine:
 // for a process that resolves once, or a test. A process that resolves
 // again, or on a UI loop, reads an Index.
-func Scan(env xdg.Env, db *mime.Database) Resolver {
-	return NewResolver(env, db, desktopentry.AllApps(desktopentry.ApplicationDirs(env), i18n.LocalesOf(i18n.Languages(env))))
+func Scan(env xdg.Env, db *mime.Database) Resolver { return scan(env, db).resolver }
+
+// built is one scan: its resolver, and the programs it asked for.
+type built struct {
+	resolver Resolver
+	programs desktopentry.Programs
+}
+
+func scan(env xdg.Env, db *mime.Database) built {
+	entries := desktopentry.Installed(desktopentry.ApplicationDirs(env), i18n.LocalesOf(i18n.Languages(env)))
+	return built{resolver: NewResolver(env, db, entries.Apps), programs: entries.Programs}
 }
 
 // readLevels reads the search path's lists, highest priority first:

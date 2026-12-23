@@ -1833,6 +1833,7 @@
       "desktop/spawn",
       "lib/fileuri",
       "lib/i18n",
+      "lib/inotify",
       "lib/xdg"
     ],
     "external": [
@@ -1840,6 +1841,7 @@
       "errors",
       "fmt",
       "github.com/stubbedev/fsd",
+      "golang.org/x/sys/unix",
       "io/fs",
       "log",
       "os",
@@ -1847,22 +1849,22 @@
       "slices",
       "strings",
       "sync",
-      "syscall"
+      "syscall",
+      "time"
     ],
     "testImports": [
       "desktop/opener/openertest",
       "desktop/portal/permissions/permstoretest",
       "lib/dbustest",
       "lib/testhome",
-      "lib/third_party/godbus",
-      "lib/waittest"
+      "lib/third_party/godbus"
     ],
     "testExternal": [
       "maps",
       "reflect",
       "sync/atomic",
       "testing",
-      "time"
+      "testing/synctest"
     ]
   },
   "desktop/opener/openertest": {
