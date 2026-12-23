@@ -43,10 +43,7 @@ func main() {
 		os.Exit(2)
 	}
 	l := log.New(os.Stderr, "lys-mcp: ", log.LstdFlags)
-	settings, _, err := mcp.LoadSettings(os.Getenv)
-	if err != nil {
-		l.Printf("settings: %v", err)
-	}
+	settings, _ := mcp.LoadSettings(os.Getenv)
 	connections := dial.New()
 	defer func() { _ = connections.Close() }()
 	session, err := connections.SessionBus(context.Background())
@@ -75,10 +72,8 @@ func main() {
 	}
 	srv := mcp.NewServer(reg, policy)
 	if paths := mcp.SettingsWatchPaths(os.Getenv); len(paths) > 0 {
-		go mcp.WatchSettings(context.Background(), logger{l}, paths, 500*time.Millisecond, func() (mcp.Settings, error) {
-			next, _, err := mcp.LoadSettings(os.Getenv)
-			return next, err
-		}, func(next mcp.Settings) {
+		go mcp.WatchSettings(context.Background(), logger{l}, paths, 500*time.Millisecond, func() {
+			next, _ := mcp.LoadSettings(os.Getenv)
 			mu.Lock()
 			cur = next
 			mu.Unlock()

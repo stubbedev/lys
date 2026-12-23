@@ -13056,7 +13056,9 @@
     "imports": [
       "ctl/op",
       "desktop/config",
+      "desktop/identity",
       "lib/third_party/godbus",
+      "lib/xdg",
       "shell/service/dialogqueueipc"
     ],
     "external": [
@@ -13070,6 +13072,7 @@
       "github.com/stubbedev/fsd",
       "go.yaml.in/yaml/v3",
       "io",
+      "maps",
       "os",
       "path/filepath",
       "reflect",

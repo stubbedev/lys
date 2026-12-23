@@ -8,10 +8,9 @@ import (
 	"github.com/stubbedev/fsd"
 )
 
-// WatchSettings calls changed with the newly loaded settings whenever
-// one of paths changes. A file that cannot be read or parsed is logged
-// and leaves the running settings in place.
-func WatchSettings(ctx context.Context, logger Logger, paths []string, every time.Duration, load func() (Settings, error), changed func(Settings)) {
+// WatchSettings calls reload whenever one of paths changes, and when it
+// cannot tell whether one did.
+func WatchSettings(ctx context.Context, logger Logger, paths []string, every time.Duration, reload func()) {
 	if len(paths) == 0 {
 		return
 	}
@@ -30,16 +29,7 @@ func WatchSettings(ctx context.Context, logger Logger, paths []string, every tim
 		return
 	}
 	defer func() { _ = w.Close() }()
-	followSettings(ctx, logger, w.Events(), w.Errors(), func() {
-		loaded, err := load()
-		if err != nil {
-			if logger != nil {
-				logger.Logf("settings reload: %v", err)
-			}
-			return
-		}
-		changed(loaded)
-	})
+	followSettings(ctx, logger, w.Events(), w.Errors(), reload)
 }
 
 func followSettings(ctx context.Context, logger Logger, events <-chan fsd.Event, errs <-chan error, reload func()) {

@@ -106,7 +106,7 @@ func TestServerNegotiatesTheProtocolVersion(t *testing.T) {
 func TestAToolIsCalledInTheNameOfTheClient(t *testing.T) {
 	settings := DefaultSettings()
 	var clients []string
-	tool := Tool{Name: "mail.list", Call: func(ctx context.Context, _ json.RawMessage) (Result, error) {
+	tool := Tool{Name: "mail.list", Effect: op.Read, Call: func(ctx context.Context, _ json.RawMessage) (Result, error) {
 		clients = append(clients, PolicyOf(ctx).Client)
 		return Result{}, nil
 	}}

@@ -1,7 +1,11 @@
 package mcp
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
+	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +15,8 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 type DenySettings struct {
@@ -53,268 +59,91 @@ func (s Settings) ConfirmPatterns() []string {
 	return slices.Clone(*s.Confirm)
 }
 
-func DecodeSettings(data []byte) (Settings, error) {
-	mcp, err := settingsNode(data)
+const (
+	ownDir     = "lys-mcp"
+	shellDir   = identity.Name
+	configFile = "config.yaml"
+	// runtimeFile is what the Settings app changed, over the config beside it.
+	runtimeFile = "runtime.yaml"
+
+	explicitFile = "LYS_MCP_CONFIG"
+)
+
+// SettingsWatchPaths lists the files a running server watches for live
+// settings changes.
+func SettingsWatchPaths(getenv func(string) string) []string {
+	if explicit := getenv(explicitFile); explicit != "" {
+		return []string{explicit}
+	}
+	var paths []string
+	for _, of := range []string{ownDir, shellDir} {
+		if dir, ok := xdg.Env(getenv).ConfigDir(of); ok {
+			paths = append(paths, filepath.Join(dir, configFile), filepath.Join(dir, runtimeFile))
+		}
+	}
+	return paths
+}
+
+// settingsFile is a document whose key mcp has settings.
+type settingsFile struct {
+	path string
+	// shared says that others keep their settings under other keys of it.
+	shared bool
+}
+
+// read puts what the file sets onto s, and leaves the rest of it. A key that
+// nobody reads is an error: it may have been to keep a tool off.
+func (f settingsFile) read(s *Settings) error {
+	data, err := os.ReadFile(f.path)
 	if err != nil {
-		return DefaultSettings(), err
+		return err
 	}
-	if mcp == nil {
-		return DefaultSettings(), nil
+	document := struct {
+		MCP    *Settings      `yaml:"mcp"`
+		Others map[string]any `yaml:",inline"`
+	}{MCP: s}
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&document); err != nil && !errors.Is(err, io.EOF) {
+		return fmt.Errorf("read %s: %w", f.path, err)
 	}
-	var saved Settings
-	if err := mcp.Decode(&saved); err != nil {
-		return DefaultSettings(), err
-	}
-	return saved, nil
-}
-
-func settingsNode(data []byte) (*yaml.Node, error) {
-	var node yaml.Node
-	if err := yaml.Unmarshal(data, &node); err != nil {
-		return nil, err
-	}
-	if len(node.Content) == 0 {
-		return nil, nil
-	}
-	root := node.Content[0]
-	if root.Kind != yaml.MappingNode {
-		return nil, errors.New("mcp settings: expected a mapping")
-	}
-	for i := 0; i+1 < len(root.Content); i += 2 {
-		if root.Content[i].Value == "mcp" {
-			if root.Content[i+1].Kind != yaml.MappingNode {
-				return nil, errors.New("mcp settings: mcp is not a mapping")
-			}
-			return root.Content[i+1], nil
-		}
-	}
-	return nil, nil
-}
-
-func mappingValue(m *yaml.Node, key string) *yaml.Node {
-	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value == key {
-			return m.Content[i+1]
-		}
+	if !f.shared && len(document.Others) > 0 {
+		return fmt.Errorf("read %s: it has %q beside or instead of the key mcp, which all settings are under", f.path, slices.Sorted(maps.Keys(document.Others)))
 	}
 	return nil
 }
 
-func decodeStrings(n *yaml.Node) ([]string, error) {
-	if n == nil {
-		return nil, nil
-	}
-	var out []string
-	if err := n.Decode(&out); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// DecodeSettingsOverlay applies the mcp keys present in a runtime.yaml-style
-// document on top of base, keeping the keys it leaves out.
-func DecodeSettingsOverlay(base Settings, data []byte) (Settings, error) {
-	mcp, err := settingsNode(data)
-	if err != nil || mcp == nil {
-		return base, err
-	}
-	s := Settings{
-		Deny: DenySettings{Groups: slices.Clone(base.Deny.Groups), Tools: slices.Clone(base.Deny.Tools)},
-		Mail: MailSettings{
-			Accounts: ListDeny{Deny: slices.Clone(base.Mail.Accounts.Deny)},
-			Folders:  ListDeny{Deny: slices.Clone(base.Mail.Folders.Deny)},
-		},
-		Files: FilesSettings{Paths: ListDeny{Deny: slices.Clone(base.Files.Paths.Deny)}},
-		Apps:  ListDeny{Deny: slices.Clone(base.Apps.Deny)},
-	}
-	if base.Confirm != nil {
-		c := slices.Clone(*base.Confirm)
-		s.Confirm = &c
-	}
-	if deny := mappingValue(mcp, "deny"); deny != nil {
-		if deny.Kind != yaml.MappingNode {
-			return base, errors.New("mcp settings: deny is not a mapping")
-		}
-		if n := mappingValue(deny, "groups"); n != nil {
-			if s.Deny.Groups, err = decodeStrings(n); err != nil {
-				return base, err
-			}
-		}
-		if n := mappingValue(deny, "tools"); n != nil {
-			if s.Deny.Tools, err = decodeStrings(n); err != nil {
-				return base, err
-			}
-		}
-	}
-	if mail := mappingValue(mcp, "mail"); mail != nil {
-		if mail.Kind != yaml.MappingNode {
-			return base, errors.New("mcp settings: mail is not a mapping")
-		}
-		if accounts := mappingValue(mail, "accounts"); accounts != nil {
-			if n := mappingValue(accounts, "deny"); n != nil {
-				if s.Mail.Accounts.Deny, err = decodeStrings(n); err != nil {
-					return base, err
-				}
-			}
-		}
-		if folders := mappingValue(mail, "folders"); folders != nil {
-			if n := mappingValue(folders, "deny"); n != nil {
-				if s.Mail.Folders.Deny, err = decodeStrings(n); err != nil {
-					return base, err
-				}
-			}
-		}
-	}
-	if files := mappingValue(mcp, "files"); files != nil {
-		if files.Kind != yaml.MappingNode {
-			return base, errors.New("mcp settings: files is not a mapping")
-		}
-		if paths := mappingValue(files, "paths"); paths != nil {
-			if n := mappingValue(paths, "deny"); n != nil {
-				if s.Files.Paths.Deny, err = decodeStrings(n); err != nil {
-					return base, err
-				}
-			}
-		}
-	}
-	if apps := mappingValue(mcp, "apps"); apps != nil {
-		if n := mappingValue(apps, "deny"); n != nil {
-			if s.Apps.Deny, err = decodeStrings(n); err != nil {
-				return base, err
-			}
-		}
-	}
-	if n := mappingValue(mcp, "confirm"); n != nil {
-		c, err := decodeStrings(n)
-		if err != nil {
-			return base, err
-		}
-		if c == nil {
-			c = []string{}
-		}
-		s.Confirm = &c
-	}
-	return s, nil
-}
-
-func ConfigDir(getenv func(string) string) string {
-	home := getenv("HOME")
-	if dir := getenv("XDG_CONFIG_HOME"); filepath.IsAbs(dir) {
-		return dir
-	}
-	if filepath.IsAbs(home) {
-		return filepath.Join(home, ".config")
-	}
-	return ""
-}
-
-func LoadSettingsFile(path string) (Settings, error) {
-	data, err := os.ReadFile(path) //nolint:gosec
-	if err != nil {
-		return DefaultSettings(), err
-	}
-	return DecodeSettings(data)
-}
-
-// unread is the settings in place of saved ones that err kept from being
-// read.
-func unread(err error) Settings {
+// LoadSettings reads the saved settings and tells which file they are in,
+// empty for none. They are what could be read, and Unread is what could not.
+func LoadSettings(getenv func(string) string) (Settings, string) {
 	s := DefaultSettings()
-	s.Unread = err
-	return s
-}
-
-func SettingsPaths(getenv func(string) string) []string {
-	dir := ConfigDir(getenv)
-	if dir == "" {
-		return nil
+	if explicit := getenv(explicitFile); explicit != "" {
+		s.Unread = settingsFile{path: explicit}.read(&s)
+		return s, explicit
 	}
-	return []string{
-		filepath.Join(dir, "lys-mcp", "config.yaml"),
-		filepath.Join(dir, "lys-shell", "config.yaml"),
+	own, ok := xdg.Env(getenv).ConfigDir(ownDir)
+	shell, _ := xdg.Env(getenv).ConfigDir(shellDir)
+	if !ok {
+		return s, ""
 	}
-}
-
-func overlayPath(path string) string {
-	return filepath.Join(filepath.Dir(path), "runtime.yaml")
-}
-
-func shellRuntimePath(getenv func(string) string) string {
-	dir := ConfigDir(getenv)
-	if dir == "" {
-		return ""
-	}
-	return filepath.Join(dir, "lys-shell", "runtime.yaml")
-}
-
-// SettingsWatchPaths lists the files a running server watches for live
-// settings changes: the mcp config candidates and their runtime overlays.
-func SettingsWatchPaths(getenv func(string) string) []string {
-	if explicit := getenv("LYS_MCP_CONFIG"); explicit != "" {
-		return []string{explicit}
-	}
-	dir := ConfigDir(getenv)
-	if dir == "" {
-		return nil
-	}
-	return []string{
-		filepath.Join(dir, "lys-mcp", "config.yaml"),
-		filepath.Join(dir, "lys-mcp", "runtime.yaml"),
-		filepath.Join(dir, "lys-shell", "config.yaml"),
-		filepath.Join(dir, "lys-shell", "runtime.yaml"),
-	}
-}
-
-func applyOverlay(s Settings, path string) (Settings, error) {
-	if path == "" {
-		return s, nil
-	}
-	data, err := os.ReadFile(path) //nolint:gosec
-	if errors.Is(err, os.ErrNotExist) {
-		return s, nil
-	}
-	if err != nil {
-		return s, err
-	}
-	return DecodeSettingsOverlay(s, data)
-}
-
-// LoadSettings reads the saved settings and tells which file they are in.
-func LoadSettings(getenv func(string) string) (Settings, string, error) {
-	if explicit := getenv("LYS_MCP_CONFIG"); explicit != "" {
-		s, err := LoadSettingsFile(explicit)
-		if err != nil {
-			return unread(err), explicit, err
-		}
-		return s, explicit, nil
-	}
-	s := DefaultSettings()
-	base := ""
-	for _, path := range SettingsPaths(getenv) {
-		loaded, err := LoadSettingsFile(path)
+	var problems []error
+	read := func(f settingsFile) bool {
+		err := f.read(&s)
 		if errors.Is(err, os.ErrNotExist) {
-			continue
+			return false
 		}
-		if err != nil {
-			return unread(err), path, err
-		}
-		s, base = loaded, path
-		break
+		problems = append(problems, err)
+		return true
 	}
-	overlays := []string{}
-	if base != "" {
-		overlays = append(overlays, overlayPath(base))
+	base := settingsFile{path: filepath.Join(own, configFile)}
+	if read(base) {
+		read(settingsFile{path: filepath.Join(own, runtimeFile)})
+	} else if base = (settingsFile{path: filepath.Join(shell, configFile), shared: true}); !read(base) {
+		base.path = ""
 	}
-	if shellOverlay := shellRuntimePath(getenv); shellOverlay != "" && !slices.Contains(overlays, shellOverlay) {
-		overlays = append(overlays, shellOverlay)
-	}
-	for _, path := range overlays {
-		var err error
-		if s, err = applyOverlay(s, path); err != nil {
-			return unread(err), base, err
-		}
-	}
-	return s, base, nil
+	read(settingsFile{path: filepath.Join(shell, runtimeFile), shared: true})
+	s.Unread = errors.Join(problems...)
+	return s, base.path
 }
 
 func matchPattern(name, pattern string) bool {

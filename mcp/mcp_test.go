@@ -194,9 +194,9 @@ func (g *fakeGroup) Tools() []Tool         { return g.tools }
 func (g *fakeGroup) Resources() []Resource { return nil }
 
 func TestSettingsDecodeAndPathSymlinkDenial(t *testing.T) {
-	s, err := DecodeSettings([]byte("mcp:\n  deny:\n    groups: [secrets]\n    tools: [mail.delete]\n  confirm: []\n"))
-	if err != nil {
-		t.Fatal(err)
+	s := savedSettings(t, "mcp:\n  deny:\n    groups: [secrets]\n    tools: [mail.delete]\n  confirm: []\n")
+	if s.Unread != nil {
+		t.Fatal(s.Unread)
 	}
 	if s.GroupAllowed("secrets") || s.ToolAllowed("mail.delete") || len(s.ConfirmPatterns()) != 0 {
 		t.Fatalf("decoded wrong: %+v", s)

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,9 +33,9 @@ func TestLoadSettingsMergesShellRuntimeOverlayOnBaseConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := map[string]string{"XDG_CONFIG_HOME": dir}
-	s, path, err := LoadSettings(testEnvGetenv(env))
-	if err != nil {
-		t.Fatal(err)
+	s, path := LoadSettings(testEnvGetenv(env))
+	if s.Unread != nil {
+		t.Fatal(s.Unread)
 	}
 	if path != filepath.Join(shellDir, "config.yaml") {
 		t.Fatalf("base path = %q", path)
@@ -52,9 +53,9 @@ func TestLoadSettingsMergesShellRuntimeOverlayOnBaseConfig(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(shellDir, "runtime.yaml"), []byte("mcp:\n  confirm: []\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s, _, err = LoadSettings(testEnvGetenv(env))
-	if err != nil {
-		t.Fatal(err)
+	s, _ = LoadSettings(testEnvGetenv(env))
+	if s.Unread != nil {
+		t.Fatal(s.Unread)
 	}
 	if len(s.ConfirmPatterns()) != 0 {
 		t.Errorf("decimal confirm = %v, want empty", s.ConfirmPatterns())
@@ -86,10 +87,10 @@ func testWatchSettingsReloads(t *testing.T, dir string) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	changed := make(chan Settings, 4)
-	go WatchSettings(ctx, nil, paths, 10*time.Millisecond, func() (Settings, error) {
-		s, _, err := LoadSettings(testEnvGetenv(env))
-		return s, err
-	}, func(s Settings) { changed <- s })
+	go WatchSettings(ctx, nil, paths, 10*time.Millisecond, func() {
+		s, _ := LoadSettings(testEnvGetenv(env))
+		changed <- s
+	})
 
 	time.Sleep(40 * time.Millisecond)
 	if err := os.WriteFile(filepath.Join(shellDir, "runtime.yaml"), []byte("mcp:\n  deny:\n    groups: [secrets]\n"), 0o600); err != nil {
@@ -127,12 +128,65 @@ func TestFollowSettingsReloadsAfterLostEvents(t *testing.T) {
 	}
 }
 
+func savedSettings(t *testing.T, text string) Settings {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), configFile)
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, _ := LoadSettings(testEnvGetenv(map[string]string{explicitFile: path}))
+	return s
+}
+
+// TestAKeyThatNobodyReadsMakesEveryCallAsk saves settings with a key that is
+// wrong, and wants its name in the error and what could be read kept.
+func TestAKeyThatNobodyReadsMakesEveryCallAsk(t *testing.T) {
+	for text, key := range map[string]string{
+		"deny:\n  tools: [mail.delete]\n":                                      "deny",
+		"mcp:\n  deny: {tools: [mail.send]}\nconfirmed: [mail.list]\n":         "confirmed",
+		"mcp:\n  deny: {tools: [mail.send], tool: [mail.list]}\n":              "tool not found",
+		"mcp:\n  denied: {tools: [mail.list]}\n  deny: {tools: [mail.send]}\n": "denied",
+		"mcp:\n  mail: {account: {deny: [work]}}\n":                            "account",
+	} {
+		s := savedSettings(t, text)
+		if s.Unread == nil || !strings.Contains(s.Unread.Error(), key) || !s.NeedsConfirm("mail.list") {
+			t.Errorf("%q: %v, want an error with %s and every tool to ask", text, s.Unread, key)
+		}
+		if strings.Contains(text, "[mail.send]") && s.ToolAllowed("mail.send") {
+			t.Errorf("%q: the rule that is right is lost", text)
+		}
+	}
+	for _, text := range []string{"", "# nothing\n", "mcp:\n", "mcp: {}\n", "mcp:\n  deny: {tools: }\n"} {
+		if s := savedSettings(t, text); s.Unread != nil || !slices.Equal(s.ConfirmPatterns(), DefaultSettings().ConfirmPatterns()) {
+			t.Errorf("%q: %+v, want the defaults", text, s)
+		}
+	}
+}
+
+func TestTheShellKeepsOtherSettingsBesideThose(t *testing.T) {
+	dir := t.TempDir()
+	for file, text := range map[string]string{configFile: "bar: {height: 30}\nmcp:\n  deny: {tools: [mail.send]}\n", runtimeFile: "dock: {}\n"} {
+		path := filepath.Join(dir, shellDir, file)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, _ := LoadSettings(testEnvGetenv(map[string]string{"XDG_CONFIG_HOME": dir}))
+	if s.Unread != nil || s.ToolAllowed("mail.send") || s.NeedsConfirm("mail.list") {
+		t.Errorf("%+v, want the shell's rules", s)
+	}
+}
+
 func TestSettingsThatCannotBeReadAskForEverything(t *testing.T) {
 	for name, files := range map[string]map[string]string{
-		"broken YAML":            {"lys-mcp/config.yaml": "mcp: ["},
-		"a rule of another type": {"lys-mcp/config.yaml": "mcp:\n  confirm: {a: b}\n"},
-		"a broken overlay":       {"lys-shell/config.yaml": "mcp: {}\n", "lys-shell/runtime.yaml": "mcp:\n  deny: 7\n"},
-		"a folder in its place":  {"lys-mcp/config.yaml/file": ""},
+		"broken YAML":                   {"lys-mcp/config.yaml": "mcp: ["},
+		"a rule of another type":        {"lys-mcp/config.yaml": "mcp:\n  confirm: {a: b}\n"},
+		"a broken overlay":              {"lys-shell/config.yaml": "mcp: {}\n", "lys-shell/runtime.yaml": "mcp:\n  deny: 7\n"},
+		"an unknown key of the shell's": {"lys-shell/config.yaml": "mcp:\n  denied: []\n"},
+		"a folder in its place":         {"lys-mcp/config.yaml/file": ""},
 	} {
 		dir := t.TempDir()
 		for file, text := range files {
@@ -144,16 +198,15 @@ func TestSettingsThatCannotBeReadAskForEverything(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		s, _, err := LoadSettings(testEnvGetenv(map[string]string{"XDG_CONFIG_HOME": dir}))
-		if err == nil || !errors.Is(s.Unread, err) || !s.NeedsConfirm("mail.list") {
-			t.Errorf("%s: %+v, %v, want every tool to ask", name, s, err)
+		if s, _ := LoadSettings(testEnvGetenv(map[string]string{"XDG_CONFIG_HOME": dir})); s.Unread == nil || !s.NeedsConfirm("mail.list") {
+			t.Errorf("%s: %+v, want every tool to ask", name, s)
 		}
 	}
-	s, _, err := LoadSettings(testEnvGetenv(map[string]string{"XDG_CONFIG_HOME": t.TempDir()}))
-	if err != nil || s.Unread != nil || s.NeedsConfirm("mail.list") || !s.NeedsConfirm("mail.send") {
-		t.Errorf("without a config: %+v, %v, want the defaults", s, err)
+	s, _ := LoadSettings(testEnvGetenv(map[string]string{"XDG_CONFIG_HOME": t.TempDir()}))
+	if s.Unread != nil || s.NeedsConfirm("mail.list") || !s.NeedsConfirm("mail.send") {
+		t.Errorf("without a config: %+v, want the defaults", s)
 	}
-	if s, _, err := LoadSettings(testEnvGetenv(map[string]string{"LYS_MCP_CONFIG": filepath.Join(t.TempDir(), "gone")})); err == nil || !s.NeedsConfirm("mail.list") {
-		t.Errorf("a named config that is missing: %+v, %v", s, err)
+	if s, _ := LoadSettings(testEnvGetenv(map[string]string{explicitFile: filepath.Join(t.TempDir(), "gone")})); s.Unread == nil || !s.NeedsConfirm("mail.list") {
+		t.Errorf("a named config that is missing: %+v", s)
 	}
 }

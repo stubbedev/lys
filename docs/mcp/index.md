@@ -41,9 +41,10 @@ the action; denial, timeout or no shell fails with the reason.
 
 A `deny` or `confirm` rule that names no group or tool there is, such as one for
 a tool that has another name now, keeps nothing off. Until it is changed every
-call asks, and the dialog and the log name the rule. Every call asks as well when
-`lys-mcp` starts with a config that it cannot read; one that breaks while it runs
-leaves the last rules in force.
+call asks, and the dialog and the log name the rule. Every call asks as well while
+a config file cannot be read, or has a key that nobody reads: any but `mcp` in
+`lys-mcp`'s own files and in the one that `LYS_MCP_CONFIG` names, and an unknown one
+under `mcp` in all of them. The log names the file and the key.
 
 The Settings **MCP** page edits every list above (`mcp:` in
 `desktop/config`), validates entries as exact names, `name.*` or `*` (file
