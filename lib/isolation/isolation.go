@@ -6,7 +6,8 @@ package isolation
 import (
 	"errors"
 	"os"
-	"testing"
+	"runtime/debug"
+	"strings"
 )
 
 // Env names the scratch home lib/testhome isolated the test binary in,
@@ -20,8 +21,19 @@ var ErrUnisolated = errors.New("a test binary lib/testhome did not isolate reach
 // Check is ErrUnisolated in a test binary lib/testhome did not isolate,
 // nil in any other process.
 func Check() error {
-	if testing.Testing() && os.Getenv(Env) == "" {
+	if os.Getenv(Env) == "" && inTest() {
 		return ErrUnisolated
 	}
 	return nil
+}
+
+// testBinary ends the import path go test builds a package's tests as.
+const testBinary = ".test"
+
+// inTest reads what testing.Testing answers from the build information:
+// importing package testing would link it, and its flags, into every
+// program that starts another.
+func inTest() bool {
+	build, ok := debug.ReadBuildInfo()
+	return ok && strings.HasSuffix(build.Path, testBinary)
 }
