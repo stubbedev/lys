@@ -577,8 +577,9 @@ func costService(t *testing.T) *Service {
 	return svc
 }
 
-func wholeEncodedAt(cfg *Config, path string) (any, error) {
-	v := widenFloats(encode(cfg))
+// heldAt is what whole, an encoding with its floats widened, holds at path.
+func heldAt(whole any, path string) (any, error) {
+	v := whole
 	for seg := range strings.SplitSeq(path, ".") {
 		next, ok := lookup(v, seg)
 		if !ok {
@@ -586,7 +587,7 @@ func wholeEncodedAt(cfg *Config, path string) (any, error) {
 		}
 		v = next
 	}
-	return widenFloats(v), nil
+	return v, nil
 }
 
 func encodedPaths(v any, prefix string, out []string) []string {
@@ -615,11 +616,11 @@ func schemaPaths(t reflect.Type, prefix string, out []string) []string {
 
 func TestAReadByPathGivesWhatTheWholeEncodingHoldsAtThatPath(t *testing.T) {
 	svc := costService(t)
-	cfg := svc.Config()
-	paths := encodedPaths(encode(cfg), "", []string{"", "nope", "bar.", ".bar", "bar..location"})
+	whole := widenFloats(encode(svc.Config()))
+	paths := encodedPaths(whole, "", []string{"", "nope", "bar.", ".bar", "bar..location"})
 	paths = schemaPaths(typeOf[Config](), "", paths)
 	for _, path := range paths {
-		want, wantErr := wholeEncodedAt(cfg, path)
+		want, wantErr := heldAt(whole, path)
 		got, err := svc.GetByPath(path)
 		if !reflect.DeepEqual(got, want) || !reflect.DeepEqual(err, wantErr) {
 			t.Errorf("%q: got %#v, %v; the whole encoding holds %#v, %v", path, got, err, want, wantErr)

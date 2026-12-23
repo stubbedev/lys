@@ -292,7 +292,7 @@ func rawError(text string) bool {
 // does whose socket is not there.
 func servicelessKit(t *testing.T) *kit {
 	t.Helper()
-	k := testKit(t, geometryYAML)
+	k := testKit(t, geometryYAML(t))
 	bus := dialFailure("the system bus", "/run/dbus/system_bus_socket")
 	session := dialFailure("the session bus", "/run/user/0/bus")
 	k.systemBus = func() (*dbus.Conn, error) { return nil, bus }

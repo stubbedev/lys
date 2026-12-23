@@ -244,7 +244,7 @@ func TestNightLightSwitchJoinsTheTemperatureCard(t *testing.T) {
 // sharing one column; a custom colour's button stands ahead of its
 // dropdown, the control last on its line.
 func TestWarningLevelCardsShareOneControlColumn(t *testing.T) {
-	p := laidOutPage(t, geometryYAML, thresholdsPageID, sweepW).page
+	p := laidOutPage(t, geometryYAML(t), thresholdsPageID, sweepW).page
 	cards := 0
 	for _, body := range treetest.WithClass(p, "card-form-body") {
 		edges, spins := columnEdges{}, columnEdges{}

@@ -2,6 +2,8 @@ package settings
 
 import (
 	"fmt"
+	"image/color"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -16,7 +18,14 @@ import (
 
 // geometryYAML gives every list and card editor items to lay out, and
 // sets the wallpaper's cycling directory, so its revealed rows are shown.
-const geometryYAML = `
+func geometryYAML(t *testing.T) string {
+	t.Helper()
+	pictures := t.TempDir()
+	wall := filepath.Join(pictures, "a.png")
+	for _, path := range []string{wall, filepath.Join(pictures, "b.png")} {
+		savePNG(t, path, solidImage(8, 8, color.RGBA{B: 0xff, A: 0xff}))
+	}
+	return `
 bar:
   layout:
     - monitor: "*"
@@ -32,11 +41,12 @@ thresholds:
     - below: 20
       icon-color: red
 wallpaper:
-  cycling-directory: /tmp
+  cycling-directory: ` + pictures + `
   monitors:
     - name: DP-1
-      wallpaper: /tmp/a.png
+      wallpaper: ` + wall + `
 `
+}
 
 // pageCheck is a property every page of a styled window holds, checked
 // on each page as it is laid out; done checks what the pages hold
@@ -479,7 +489,7 @@ func TestAWidePageBuiltAheadLeavesANarrowOpenPageInsideTheWindow(t *testing.T) {
 
 func TestEveryPageFitsTheWindowAtStylingScaleTwo(t *testing.T) {
 	registerAppShortcuts(t, recorderShortcuts)
-	win := styledWindowOn(t, desktop{}, geometryYAML+"styling:\n  scale: 2\n")
+	win := styledWindowOn(t, desktop{}, geometryYAML(t)+"styling:\n  scale: 2\n")
 	width := win.k.px(windowWidth)
 	pages := 0
 	for _, sec := range win.sections {

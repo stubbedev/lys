@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -196,6 +197,24 @@ func currentAccountAt(socket string) func() (useraccount.Account, error) {
 	return func() (useraccount.Account, error) { return useraccount.Lookup(context.Background(), socket, testUID) }
 }
 
+// holdsHostFiles reports whether dir is there and not one a test made.
+func holdsHostFiles(dir string) bool {
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	below, err := filepath.Rel(os.TempDir(), dir)
+	return err != nil || below == "." || !filepath.IsLocal(below)
+}
+
+func TestOnlyADirectoryATestMadeHoldsNoHostFiles(t *testing.T) {
+	made := t.TempDir()
+	for dir, want := range map[string]bool{made: false, filepath.Join(made, "missing"): false, os.TempDir(): true, "/": true} {
+		if got := holdsHostFiles(dir); got != want {
+			t.Errorf("%s holds the machine's files: %v, want %v", dir, got, want)
+		}
+	}
+}
+
 func testStore(t *testing.T, configYAML string) store {
 	t.Helper()
 	dir := t.TempDir()
@@ -206,6 +225,11 @@ func testStore(t *testing.T, configYAML string) store {
 	}
 	svc := config.Load(dir, config.DiscardDiagnostics)
 	t.Cleanup(svc.Close)
+	for _, pictures := range svc.Config().Wallpaper.PickerDirs("") {
+		if holdsHostFiles(pictures) {
+			t.Fatalf("the test's config lists the machine's pictures in %s", pictures)
+		}
+	}
 	edited := newStore(svc)
 	t.Cleanup(func() { edited.writer.Flush(config.FlushTimeout) })
 	return edited

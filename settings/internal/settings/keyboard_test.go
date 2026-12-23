@@ -2,6 +2,7 @@ package settings
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -12,11 +13,15 @@ import (
 const maxTabStops = 5000
 
 // Tab, from the search field, reaches every enabled row's control on the page,
-// each stop showing its focus, and comes back round to where it began.
+// each stop showing its focus, and comes back round to where it began. It
+// rests on no stop, so no sidebar row it passes builds its page ahead.
 func tabReachesEveryControl(w *window) pageCheck {
 	router := &widget.Router{Root: w.root}
 	return pageCheck{visit: func(t *testing.T, w *window) {
 		id := w.pageID
+		after := w.after
+		w.after = func(time.Duration, func()) {}
+		defer func() { w.after = after }()
 		if err := router.SetFocus(w.search); err != nil {
 			t.Fatalf("%s: %v", id, err)
 		}
