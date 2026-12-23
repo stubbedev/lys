@@ -192,13 +192,18 @@ type AgentRole uint8
 
 // The agent roles: DefaultAgent also answers what no client started
 // (incoming pairing, service authorization); OwnAgent answers only the
-// pairing its own connection starts.
+// pairing its own connection starts; with NoAgent the service answers
+// nothing, and BlueZ asks the default agent about the pairing it starts.
 const (
 	DefaultAgent AgentRole = iota
 	OwnAgent
+	NoAgent
 )
 
-func (s *Service) registerAgent(ctx context.Context, role AgentRole) error {
+func (s *Service) registerAgent(ctx context.Context) error {
+	if s.role == NoAgent {
+		return nil
+	}
 	if err := s.conn.Export(&agent{s: s}, agentPath, bluez.Agent); err != nil {
 		return fmt.Errorf("bluetooth: cannot register bluetooth agent: export: %w", err)
 	}
@@ -206,7 +211,7 @@ func (s *Service) registerAgent(ctx context.Context, role AgentRole) error {
 	if err := manager.CallWithContext(ctx, bluez.AgentManager+".RegisterAgent", 0, agentPath, agentCapability.String()).Err; err != nil {
 		return fmt.Errorf("bluetooth: cannot register bluetooth agent: %w", err)
 	}
-	if role == OwnAgent {
+	if s.role == OwnAgent {
 		return nil
 	}
 	if err := manager.CallWithContext(ctx, bluez.AgentManager+".RequestDefaultAgent", 0, agentPath).Err; err != nil {
@@ -339,6 +344,9 @@ func verdict(accepted bool) agentAnswer {
 }
 
 func (s *Service) unregisterAgent() error {
+	if s.role == NoAgent {
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), agentUnregisterTimeout)
 	defer cancel()
 	var errs []error

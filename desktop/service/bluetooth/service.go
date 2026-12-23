@@ -110,6 +110,7 @@ func (s State) Snapshot() Snapshot {
 // Service is the live BlueZ model plus the pairing agent.
 type Service struct {
 	conn      *dbus.Conn
+	role      AgentRole
 	watch     *dbusx.Watch
 	closeOnce sync.Once
 
@@ -123,16 +124,17 @@ type Service struct {
 }
 
 // New starts the service on conn, which stays the caller's: it exports
-// and registers the agent, reads the object tree, and follows BlueZ's
+// and registers the agent of role, reads the object tree, and follows BlueZ's
 // signals. ctx bounds the calls of the start, not the service's life.
 // Close takes back what it put there.
 func New(ctx context.Context, conn *dbus.Conn, role AgentRole) (*Service, error) {
 	s := &Service{
 		conn:     conn,
+		role:     role,
 		ticks:    feed.NewTick(),
 		discSubs: make(map[chan DisconnectedEvent]dbus.ObjectPath),
 	}
-	if err := s.registerAgent(ctx, role); err != nil {
+	if err := s.registerAgent(ctx); err != nil {
 		return nil, err
 	}
 	if err := s.follow(ctx); err != nil {

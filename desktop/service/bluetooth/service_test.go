@@ -86,6 +86,34 @@ func TestAnOwnAgentLeavesTheDefaultAndAnswersItsOwnPairing(t *testing.T) {
 	}
 }
 
+func TestWithoutAnAgentTheDefaultOneAnswersThePairing(t *testing.T) {
+	f := populated(t)
+	desktop := startService(t, f)
+	s, err := New(t.Context(), f.Bus.Conn(t), NoAgent)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	f.SetPairMode(bluetoothtest.Dev2, "confirm")
+	paired := make(chan error, 1)
+	go func() { paired <- s.Device(bluetoothtest.Dev2).Pair(context.Background()) }()
+	waitPairing(t, desktop)
+	if asked := s.State().Pairing; asked != nil {
+		t.Errorf("the service without an agent was asked %#v", asked)
+	}
+	if err := desktop.ProvideConfirmation(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := waittest.For(t, paired, "the pairing to finish"); err != nil {
+		t.Fatalf("Pair: %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if _, _, isDefault := f.Registration(); !isDefault {
+		t.Error("closing it took the default agent away")
+	}
+}
+
 func TestNewFailsWhenRegistrationIsRefused(t *testing.T) {
 	f := bluetoothtest.Start(t)
 	f.RejectRegister()
