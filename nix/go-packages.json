@@ -1253,11 +1253,13 @@
       "ctl/ops/internal/named",
       "ctl/ops/internal/switched",
       "desktop/service/mpris",
+      "lib/mpris2",
       "lib/third_party/godbus",
       "lib/xdg",
       "shell/service/lyrics"
     ],
     "external": [
+      "cmp",
       "context",
       "fmt",
       "iter",
@@ -1270,13 +1272,13 @@
       "ctl/ops/opstest",
       "lib/dbustest",
       "lib/dbusx",
-      "lib/mpris2",
       "lib/mpris2/mpristest",
       "lib/shellbus/shellbustest",
       "lib/testbuild",
       "lib/testhome"
     ],
     "testExternal": [
+      "encoding/json/jsontext",
       "errors",
       "testing"
     ]

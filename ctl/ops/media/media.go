@@ -20,6 +20,7 @@ import (
 func Noun(c *dial.Connections) op.Noun { return noun(onMedia1(c)) }
 
 func noun(on op.Service[media]) op.Noun {
+	on = op.Within(on, func(m media, limits op.Limits) media { return limited{media: m, limits: limits} })
 	return op.Noun{
 		Name:    "media",
 		Area:    op.Media,
