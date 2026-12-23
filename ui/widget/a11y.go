@@ -5,6 +5,8 @@
 package widget
 
 import (
+	"slices"
+	"sync"
 	"sync/atomic"
 	"unicode/utf8"
 
@@ -143,16 +145,62 @@ func (n *node) SetAccessibleName(name string) {
 	MarkA11yChanged()
 }
 
-var a11yGen atomic.Uint64
+// a11yWatches holds the channels WatchA11y handed out, nil while there
+// is none: a mark in an application no assistive technology reads costs
+// the load of it.
+var (
+	a11yWatches   atomic.Pointer[[]chan struct{}]
+	a11yWatchesMu sync.Mutex
+)
 
-// A11yGeneration moves whenever what an assistive technology reads may
-// have changed: on any damage but an animation's frame, and on the
-// changes that paint nothing. It is never zero. Safe from any goroutine.
-func A11yGeneration() uint64 { return a11yGen.Load() + 1 }
+// WatchA11y returns a channel that holds one value once what an
+// assistive technology reads may have changed since the channel was last
+// received from: on any damage but an animation's frame, on a widget
+// placed anew, on the focus moving, and on the changes that paint
+// nothing. A burst of marks is one value. stop ends the watch. Safe from
+// any goroutine.
+func WatchA11y() (changed <-chan struct{}, stop func()) {
+	c := make(chan struct{}, 1)
+	setA11yWatches(func(ws []chan struct{}) []chan struct{} { return append(ws, c) })
+	return c, sync.OnceFunc(func() {
+		setA11yWatches(func(ws []chan struct{}) []chan struct{} {
+			return slices.DeleteFunc(ws, func(o chan struct{}) bool { return o == c })
+		})
+	})
+}
 
-// MarkA11yChanged moves A11yGeneration without owing a frame: an
-// accessible name, or a window coming or going.
-func MarkA11yChanged() { a11yGen.Add(1) }
+func setA11yWatches(change func([]chan struct{}) []chan struct{}) {
+	a11yWatchesMu.Lock()
+	defer a11yWatchesMu.Unlock()
+	var ws []chan struct{}
+	if held := a11yWatches.Load(); held != nil {
+		ws = slices.Clone(*held)
+	}
+	if ws = change(ws); len(ws) == 0 {
+		a11yWatches.Store(nil)
+		return
+	}
+	a11yWatches.Store(&ws)
+}
+
+// MarkA11yChanged tells the watches of WatchA11y that what an assistive
+// technology reads may have changed, without owing a frame: an
+// accessible name, or a window coming or going. Damage that may change
+// it marks it by itself. Safe from any goroutine.
+func MarkA11yChanged() {
+	if ws := a11yWatches.Load(); ws != nil {
+		wakeA11yWatches(*ws)
+	}
+}
+
+func wakeA11yWatches(ws []chan struct{}) {
+	for _, c := range ws {
+		select {
+		case c <- struct{}{}:
+		default:
+		}
+	}
+}
 
 // SetAccessibleExpansion makes the widget a disclosure trigger for
 // assistive technology, reporting whether the content it shows and

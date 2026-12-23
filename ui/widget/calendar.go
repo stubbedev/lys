@@ -672,13 +672,25 @@ func (c *Calendar) ClickAt(p Point) {
 
 // HoverMove tracks the day under the pointer for its Detail tooltip.
 func (c *Calendar) HoverMove(p Point) {
-	c.hover, _ = c.dayAt(p)
+	day, _ := c.dayAt(p)
+	c.hoverDay(day)
+}
+
+// hoverDay makes d the hovered day, whose Detail the calendar reads as.
+func (c *Calendar) hoverDay(d Date) {
+	if d == c.hover {
+		return
+	}
+	c.hover = d
+	if c.Detail != nil {
+		MarkA11yChanged()
+	}
 }
 
 // SetHovered forgets the day when the pointer leaves.
 func (c *Calendar) SetHovered(on bool) {
 	if !on {
-		c.hover = Date{}
+		c.hoverDay(Date{})
 	}
 }
 

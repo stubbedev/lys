@@ -204,6 +204,7 @@ func (r *Revealer) SetRevealed(reveal bool) {
 		return
 	}
 	r.reveal = reveal
+	MarkA11yChanged()
 	if r.cancel != nil {
 		r.cancel()
 		r.cancel = nil
@@ -373,6 +374,7 @@ func (r *Revealer) setProgress(p float64) {
 	}
 	if (r.progress > 0) != (p > 0) || (r.progress < 1) != (p < 1) {
 		shapeGen.Add(1)
+		MarkA11yChanged()
 	}
 	r.progress = p
 	r.resettleInk()

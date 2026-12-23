@@ -87,8 +87,7 @@ func (a *Application) AdaptiveDialog(parent *Window, cfg AdaptiveDialogConfig) (
 	d.host = hw
 	d.sheet = widget.NewBottomSheet(hw.router.Root, frame.root)
 	d.sheet.OnClosed = d.sheetClosed
-	hw.router.Root = d.sheet
-	hw.dirty = true
+	hw.setRoot(d.sheet)
 	d.sheet.SetOpen(true)
 	return d, nil
 }
@@ -153,8 +152,7 @@ func (d *AdaptiveDialog) sheetClosed() {
 	}
 	d.responded, d.closed = true, true
 	if d.host.router.Root == widget.Widget(d.sheet) {
-		d.host.router.Root = d.sheet.Content()
-		d.host.dirty = true
+		d.host.setRoot(d.sheet.Content())
 	}
 	if d.cfg.OnClosed != nil {
 		d.cfg.OnClosed()

@@ -49,13 +49,17 @@ func TestRealAtSpi2Core(t *testing.T) {
 	root.Append(entry, false)
 	root.Append(picture, true)
 	arrange(t, root, 300, 100)
-	scene := &testScene{roots: []widget.Widget{root}}
-	br, err := Serve(scene, Options{Poll: -1})
+	scene := newCountingScene()
+	scene.roots = []widget.Widget{root}
+	br, err := Serve(scene, Options{Interval: -1})
 	if err != nil {
 		t.Fatalf("Serve: %v", err)
 	}
-	defer br.Stop()
-	br.Refresh()
+	defer func() {
+		br.Stop()
+		scene.drain()
+	}()
+	scene.refresh(br)
 
 	var owner string
 	if err := at.BusObject().Call("org.freedesktop.DBus.GetNameOwner", 0, br.name).Store(&owner); err != nil {
@@ -109,8 +113,8 @@ func TestRealAtSpi2Core(t *testing.T) {
 	}
 	var ok bool
 	err = obj.Call(ifaceText+".SetCaretOffset", 0, int32(3)).Store(&ok)
-	var caret int
-	scene.Invoke(func() { caret = entry.Cursor() })
+	scene.drain()
+	caret := entry.Cursor()
 	if err != nil || !ok || caret != 3 {
 		t.Errorf("SetCaretOffset: ok %v err %v caret %d", ok, err, caret)
 	}
@@ -122,8 +126,8 @@ func TestRealAtSpi2Core(t *testing.T) {
 	}
 	signals := make(chan *dbus.Signal, 16)
 	at.Signal(signals)
-	scene.Invoke(func() { widget.Announce(entry, "hello world", widget.Polite) })
-	br.Refresh()
+	widget.Announce(entry, "hello world", widget.Polite)
+	scene.refresh(br)
 	var s *dbus.Signal
 	for s == nil || s.Name != "org.a11y.atspi.Event.Object.Announcement" {
 		s = waittest.For(t, signals, "an Announcement to reach the assistive technology")

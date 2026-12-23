@@ -140,8 +140,7 @@ func (a *Application) hostToast(hw *hostWindow, t *widget.Toast, pl toastPlaceme
 		l := &toastLayer{hw: hw, root: hw.router.Root, clock: hw.anim, owe: hw.owe}
 		// The first toast wraps the window's tree; the last removal
 		// unwraps it.
-		hw.router.Root = l
-		hw.dirty = true
+		hw.setRoot(l)
 		return l
 	})
 	layer.pos, layer.margin, layer.max, layer.over = pl.pos, pl.margin, pl.max, pl.over
@@ -318,6 +317,7 @@ func (l *toastLayer) syncChildren() {
 	for _, t := range l.slots {
 		l.children = append(l.children, t)
 	}
+	widget.MarkA11yChanged()
 }
 
 // Measure passes through to the wrapped root: the toasts float, the
@@ -499,8 +499,7 @@ func (l *toastLayer) close() {
 	l.slots = nil
 	l.syncChildren()
 	if l.hw != nil && l.hw.router.Root == widget.Widget(l) {
-		l.hw.router.Root = l.root
-		l.markDirty()
+		l.hw.setRoot(l.root)
 	}
 	l.hw = nil
 }

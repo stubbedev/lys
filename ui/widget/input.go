@@ -1377,6 +1377,7 @@ func (r *Router) setFocus(w Widget, visible bool) error {
 // widget's action moved on its own (FocusMark).
 func (r *Router) focusLanded(w Widget, step bool) {
 	if w != r.focus {
+		MarkA11yChanged()
 		r.marks.moves++
 		if step {
 			r.marks.steps++

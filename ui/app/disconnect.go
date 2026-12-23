@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // ErrDisconnected reports the compositor ended the connection. Run
@@ -117,4 +118,5 @@ func (a *Application) dropWindows() {
 		w.release(func() {})
 	}
 	a.windows = nil
+	widget.MarkA11yChanged()
 }

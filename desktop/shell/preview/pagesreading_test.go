@@ -142,7 +142,15 @@ func TestALinkOnAPageLeadsToItsPageOrOutOfTheDocument(t *testing.T) {
 		t.Fatalf("a click off the links opened %q and scrolled to %d", f.opened, p.scroll.AxisRange(widget.Column).Offset)
 	}
 	slot := p.slots[0]
+	r.Move(f.at(0, p.read[0].text.Char(0).Box))
+	changed, stop := widget.WatchA11y()
+	defer stop()
 	r.Move(f.at(0, links[1].Box))
+	select {
+	case <-changed:
+	default:
+		t.Error("the page reads as the link it leads to and nothing marked it")
+	}
 	if slot.CursorName() != "pointer" || slot.TooltipText() != "https://example.org/" {
 		t.Errorf("over the link out the cursor is %q and the tooltip %q", slot.CursorName(), slot.TooltipText())
 	}

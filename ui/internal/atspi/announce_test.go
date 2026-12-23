@@ -33,9 +33,8 @@ func (r *announcementRecorder) take() []event {
 	return out
 }
 
-func (r *announcementRecorder) pass(br *Bridge) []event {
-	br.check()
-	br.settle()
+func (r *announcementRecorder) pass(scene *countingScene, br *Bridge) []event {
+	scene.check(br)
 	return r.take()
 }
 
@@ -47,10 +46,10 @@ func announcedText(ev event) (string, int32) {
 
 func TestAnnounceSpeaksOnceOnTheWidgetsObject(t *testing.T) {
 	rec := &announcementRecorder{}
-	scene := &countingScene{}
+	scene := newCountingScene()
 	br, lbl := serveLabel(t, scene, rec.emit)
 	widget.Announce(lbl, "3 new messages", widget.Assertive)
-	got := rec.pass(br)
+	got := rec.pass(scene, br)
 	if len(got) != 1 {
 		t.Fatalf("%d announcements, want one", len(got))
 	}
@@ -58,21 +57,21 @@ func TestAnnounceSpeaksOnceOnTheWidgetsObject(t *testing.T) {
 	if got[0].path != widgetPath(idOf(t, br, lbl)) || text != "3 new messages" || politeness != int32(widget.Assertive) {
 		t.Errorf("announcement %+v, want the text, assertive, on the label's object", got[0])
 	}
-	if again := rec.pass(br); len(again) != 0 {
+	if again := rec.pass(scene, br); len(again) != 0 {
 		t.Errorf("the next pass spoke %d announcements again", len(again))
 	}
 }
 
 func TestALiveRegionChangingThriceInAPassSpeaksItsLastText(t *testing.T) {
 	rec := &announcementRecorder{}
-	scene := &countingScene{}
+	scene := newCountingScene()
 	br, lbl := serveLabel(t, scene, rec.emit)
 	region := lbl.Parent()
 	widget.SetLiveRegion(region, widget.Polite)
 	for _, v := range []string{"Volume 40%", "Volume 45%", "Volume 50%"} {
 		lbl.SetText(v)
 	}
-	got := rec.pass(br)
+	got := rec.pass(scene, br)
 	if len(got) != 1 {
 		t.Fatalf("%d announcements for three changes in a pass, want one", len(got))
 	}
@@ -82,19 +81,19 @@ func TestALiveRegionChangingThriceInAPassSpeaksItsLastText(t *testing.T) {
 	}
 	widget.SetLiveRegion(region, 0)
 	lbl.SetText("Volume 55%")
-	if got := rec.pass(br); len(got) != 0 {
+	if got := rec.pass(scene, br); len(got) != 0 {
 		t.Errorf("a region turned off spoke %d announcements", len(got))
 	}
 }
 
 func TestAnAnnouncementFromAWidgetNoWindowShowsIsNotSpoken(t *testing.T) {
 	rec := &announcementRecorder{}
-	scene := &countingScene{}
+	scene := newCountingScene()
 	br, _ := serveLabel(t, scene, rec.emit)
 	hidden := widget.NewToast(faceOf(t), "Saved", time.Second)
 	widget.Announce(hidden, hidden.Text(), widget.LiveRegion(hidden))
 	hidden.SetText("Saved again")
-	if got := rec.pass(br); len(got) != 0 {
+	if got := rec.pass(scene, br); len(got) != 0 {
 		t.Errorf("a toast no window shows spoke %d announcements", len(got))
 	}
 	shown := widget.NewToast(faceOf(t), "Copied", time.Second)
@@ -102,7 +101,7 @@ func TestAnAnnouncementFromAWidgetNoWindowShowsIsNotSpoken(t *testing.T) {
 	root.Append(shown, false)
 	arrange(t, root, 300, 100)
 	widget.Announce(shown, shown.Text(), widget.LiveRegion(shown))
-	got := rec.pass(br)
+	got := rec.pass(scene, br)
 	if len(got) != 1 {
 		t.Fatalf("%d announcements for a shown toast, want one", len(got))
 	}

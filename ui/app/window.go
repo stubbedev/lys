@@ -404,6 +404,14 @@ func (w *hostWindow) holdsInput() bool {
 	return w.input.inside || w.sess != nil && w.sess.KeyboardFocus() == w.host.HostSurface()
 }
 
+// setRoot puts root in place of the tree the window shows, as a layer
+// over it comes or goes.
+func (w *hostWindow) setRoot(root widget.Widget) {
+	w.router.Root = root
+	w.dirty = true
+	widget.MarkA11yChanged()
+}
+
 func (w *hostWindow) oweSpare() { w.spareOwed = true }
 
 func (w *hostWindow) readySpare() error {

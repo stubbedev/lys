@@ -83,8 +83,8 @@ func DamageGeneration() uint64 { return damageGen.Load() + 1 }
 func DamageWalks() uint64 { return damageWalks.Load() }
 
 // markDamage bumps the generation every drain-source flip owes, so no
-// window can skip past a dirty tree, and the accessibility generation
-// with it.
+// window can skip past a dirty tree, and marks the change for assistive
+// technology with it.
 func markDamage() { damageState.mark() }
 
 // damageKind is what a damage mark may change besides pixels.
@@ -95,16 +95,16 @@ const (
 	// setter's change, a move, a restyle.
 	damageState damageKind = iota
 	// damagePixels changes pixels alone: an animation's next frame, a
-	// caret's blink. It leaves the accessibility generation be.
+	// caret's blink. It marks nothing for assistive technology.
 	damagePixels
 )
 
-// mark bumps the damage generation, and the accessibility generation for
-// a mark that may change state.
+// mark bumps the damage generation, and marks a change that may be of
+// state for assistive technology.
 func (k damageKind) mark() {
 	damageGen.Add(1)
 	if k == damageState {
-		a11yGen.Add(1)
+		MarkA11yChanged()
 	}
 }
 

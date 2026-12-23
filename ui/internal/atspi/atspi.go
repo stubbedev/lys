@@ -7,13 +7,13 @@
 // (org.a11y.Status, status.go), so without one it costs nothing.
 //
 // The bridge is snapshot-driven and nothing it does on the loop waits on
-// a bus. Serve runs off the loop. A poller goroutine watches the scene's
-// accessibility generation and only when it moved does a sampling pass run on
-// the application's loop goroutine (Scene.Invoke), describing every
-// widget again into a tree of widget.A11yState snapshots keyed by stable
-// widget identity, which shares every node that stands as it was with
-// the tree before it. The emitter goroutine takes the finished tree,
-// publishes it, and turns the nodes it added, replaced and dropped into
+// a bus. Serve runs off the loop. The bridge's one goroutine sleeps until
+// the scene marks a change (Scene.WatchA11y), waits for the frame the
+// change owes, and has a sampling pass run on the application's loop
+// goroutine (Scene.Invoke), describing every widget again into a tree of
+// widget.A11yState snapshots keyed by stable widget identity, which
+// shares every node that stands as it was with the tree before it. It
+// publishes the tree and turns the nodes it added, replaced and dropped into
 // the AT-SPI events it sends: focus (and state-changed focused), state-changed
 // (checked, expandable, expanded, enabled, sensitive, editable),
 // text-changed,
@@ -163,7 +163,10 @@ type Scene interface {
 	Focused() widget.Widget
 	// Invoke runs fn on the application's loop goroutine, asynchronously.
 	Invoke(fn func())
-	A11yGeneration() uint64
+	// WatchA11y returns a channel that holds a value once anything the
+	// scene serves may have changed since it was last received from,
+	// until stop (widget.WatchA11y).
+	WatchA11y() (changed <-chan struct{}, stop func())
 	// SetFocus moves keyboard focus to w through its window's router
 	// (AT-driven focus), failing as widget.Router.SetFocus does; called
 	// on the loop goroutine.
@@ -180,18 +183,23 @@ type Options struct {
 	// org.a11y.atspi.lysui.p<pid> (a bus element may not lead with a
 	// digit).
 	Name string
-	// Poll is the sampling interval. Zero means the default (100ms);
-	// negative means no ticker — the embedder drives Refresh itself.
-	Poll time.Duration
+	// Interval is the least time between two sampling passes. Zero means
+	// the default (100ms); negative means no pass but the first runs by
+	// itself — the embedder drives Refresh.
+	Interval time.Duration
 
 	emit func(ev event) error
 }
 
-// DefaultPoll is the cadence the scene's generation is checked
-// at: fast enough that a screen reader hears state changes promptly.
-// A check that finds no change costs one atomic load, so an idle scene
-// never wakes the loop.
-const DefaultPoll = 100 * time.Millisecond
+// DefaultInterval is the least time between two sampling passes, and so
+// the longest a change waits for its own: a widget that changes every
+// frame is announced ten times a second, with what it then reads.
+const DefaultInterval = 100 * time.Millisecond
+
+// settleTime is how long a change after a quiet interval waits for its
+// pass: the frame it owes is laid out by then, so the change and the
+// bounds it moves are one round of events.
+const settleTime = 20 * time.Millisecond
 
 const (
 	busTimeout  = 5 * time.Second
@@ -202,10 +210,10 @@ const (
 // Every method is safe from any goroutine; snapshots are immutable and
 // swapped under the bridge mutex.
 type Bridge struct {
-	conn  *dbus.Conn
-	name  string
-	scene Scene
-	poll  time.Duration
+	conn     *dbus.Conn
+	name     string
+	scene    Scene
+	interval time.Duration
 
 	mu     sync.Mutex
 	ids    map[widget.Widget]int32
@@ -226,32 +234,29 @@ type Bridge struct {
 	// ATs walk up to from the application root.
 	desktop objRef
 
+	// changed is the scene's watch, which unwatch ends.
+	changed <-chan struct{}
+	unwatch func()
+
 	stop   chan struct{}
 	closed sync.Once
 	emit   func(ev event) error
 
-	// sampledGen is the generation the last pass saw, and
-	// sampleQueued says a pass waits in the scene's Invoke queue, so a
-	// stalled loop accumulates one at most. builds counts the passes.
 	// taken is the announcements a pass drained, reused across passes.
 	taken []widget.Announcement
 
-	sampledGen   atomic.Uint64
-	sampleQueued atomic.Bool
-	builds       atomic.Uint64
+	// spare is a retired tree the next pass builds into. The bridge's
+	// goroutine hands it to the loop with the pass and takes it back
+	// with the pass's tree.
+	spare *tree
+	// sampled is when the last pass's tree was built, builds how many
+	// were.
+	sampled time.Time
+	builds  atomic.Uint64
 
-	// handoff guards what crosses from the loop's pass to the emitter:
-	// the finished tree, and the retired nodes coming back. A pass that
-	// finds pending taken builds nothing, so a stuck bus costs the loop
-	// nothing and the next pass still diffs against what was published.
-	handoff  sync.Mutex
-	settled  *sync.Cond
-	pending  *tree
-	applying bool
-	exited   bool
-	spare    *tree
-	kick     chan struct{}
-	done     chan struct{}
+	// calls is work for the bridge's goroutine, between its passes.
+	calls chan func()
+	done  chan struct{}
 }
 
 // tree is one sampling pass: the synthetic application root, every
@@ -324,46 +329,23 @@ func Serve(scene Scene, opts Options) (*Bridge, error) {
 		_ = conn.Close()
 		return nil, fmt.Errorf("atspi: request name %s: %w", name, err)
 	}
-	poll := DefaultPoll
-	switch {
-	case opts.Poll > 0:
-		poll = opts.Poll
-	case opts.Poll < 0:
-		poll = 0
-	}
-	b := &Bridge{
-		conn:    conn,
-		name:    name,
-		scene:   scene,
-		poll:    poll,
-		ids:     make(map[widget.Widget]int32),
-		cur:     &tree{root: &anode{id: 0, parent: noParent, index: -1}, nodes: map[int32]*anode{}},
-		desktop: desktopRef,
-		stop:    make(chan struct{}),
-		kick:    make(chan struct{}, 1),
-		done:    make(chan struct{}),
-		emit:    opts.emit,
-	}
+	b := newBridge(scene, opts)
+	b.conn, b.name = conn, name
 	if b.emit == nil {
 		b.emit = func(ev event) error { return conn.Emit(ev.path, ev.name, ev.args...) }
 	}
-	b.settled = sync.NewCond(&b.handoff)
 	// The application node serves its tables from the start; children
 	// gain theirs as sampling first sees them.
-	b.cur.nodes[0] = b.cur.root
-	b.last = b.cur
 	b.exportNode(0, ifApplication)
 	b.exportCache()
-	go b.emitter()
-
-	// The first sample queues through Invoke — before Run it drains
 	// Announcements are heard from now on; the toggle runs on the loop,
 	// which owns the queue.
 	scene.Invoke(func() { widget.SetAnnouncementsHeard(true) })
+	// The first sample queues through Invoke — before Run it drains
 	// once the loop starts, which is fine: the registry probes the
 	// root asynchronously after the Embed below, and ATs enumerate
 	// after that.
-	scene.Invoke(b.sample)
+	go b.run()
 
 	// Embed with the registry; an absent or older registry is not an
 	// error (it watches for names and probes the root itself). The
@@ -379,11 +361,30 @@ func Serve(scene Scene, opts Options) (*Bridge, error) {
 		b.desktop = socket
 		b.mu.Unlock()
 	}
-
-	if b.poll > 0 {
-		go b.loop()
-	}
 	return b, nil
+}
+
+// newBridge is the bridge over scene before it has a bus, watching the
+// scene already so that no change between a pass and the next is missed.
+func newBridge(scene Scene, opts Options) *Bridge {
+	b := &Bridge{
+		scene:    scene,
+		interval: opts.Interval,
+		ids:      make(map[widget.Widget]int32),
+		cur:      &tree{root: &anode{id: 0, parent: noParent, index: -1}, nodes: map[int32]*anode{}},
+		desktop:  desktopRef,
+		stop:     make(chan struct{}),
+		calls:    make(chan func()),
+		done:     make(chan struct{}),
+		emit:     opts.emit,
+	}
+	if b.interval == 0 {
+		b.interval = DefaultInterval
+	}
+	b.cur.nodes[0] = b.cur.root
+	b.last = b.cur
+	b.changed, b.unwatch = scene.WatchA11y()
+	return b
 }
 
 // discoverBus asks the session bus for the accessibility bus address —
@@ -403,38 +404,75 @@ func discoverBus(ctx context.Context) (string, error) {
 	return address, nil
 }
 
-// loop checks the scene at the poll cadence until Stop.
-func (b *Bridge) loop() {
-	t := time.NewTicker(b.poll)
-	defer t.Stop()
+// run is the bridge's goroutine: a pass at once, then one for every
+// change the scene marks until Stop, blocked while there is none.
+func (b *Bridge) run() {
+	defer close(b.done)
+	b.pass()
+	changed := b.changed
+	if b.interval < 0 {
+		changed = nil
+	}
 	for {
 		select {
 		case <-b.stop:
 			return
-		case <-t.C:
-			b.check()
+		case call := <-b.calls:
+			call()
+		case <-changed:
+			if b.rest(max(settleTime, time.Until(b.sampled.Add(b.interval)))) {
+				b.pass()
+			}
 		}
 	}
 }
 
-// check queues a pass when the scene's generation moved since the last one,
-// and leaves the loop asleep otherwise.
-func (b *Bridge) check() {
-	if b.scene.A11yGeneration() == b.sampledGen.Load() || !b.sampleQueued.CompareAndSwap(false, true) {
-		return
+// rest waits d, and reports false when the bridge stopped meanwhile.
+func (b *Bridge) rest(d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-b.stop:
+		return false
 	}
-	b.scene.Invoke(func() {
-		b.sampleQueued.Store(false)
-		b.sample()
-	})
 }
 
-// Stop tears the bridge down: the poller and the emitter stop, and the
-// bus connection closes. An emitter stuck in a write to a bus that
-// stopped reading keeps its goroutine until the write fails. Safe to
-// call twice; Serve's error path never returns a bridge.
+// pass has the loop sample the scene, then publishes the tree and sends
+// its events. The next pass waits for this one's events to be taken, so
+// a stuck bus or a stalled loop holds up the bridge's goroutine alone.
+func (b *Bridge) pass() {
+	sampled := make(chan *tree, 1)
+	b.scene.Invoke(func() {
+		if !b.stopped() {
+			sampled <- b.sample()
+		}
+	})
+	select {
+	case nt := <-sampled:
+		b.sampled = time.Now()
+		b.apply(nt)
+	case <-b.stop:
+	}
+}
+
+func (b *Bridge) stopped() bool {
+	select {
+	case <-b.stop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Stop tears the bridge down: its goroutine stops, and the bus
+// connection closes. A goroutine stuck in a write to a bus that stopped
+// reading stays until the write fails. Safe to call twice; Serve's error
+// path never returns a bridge.
 func (b *Bridge) Stop() {
 	b.closed.Do(func() {
+		b.unwatch()
 		b.scene.Invoke(func() { widget.SetAnnouncementsHeard(false) })
 		close(b.stop)
 		t := time.NewTimer(stopTimeout)
@@ -443,93 +481,47 @@ func (b *Bridge) Stop() {
 		case <-b.done:
 			_ = b.conn.Close()
 		case <-t.C:
-			debug.Log("a11y", "the emitter is stuck on the bus; closing without it")
+			debug.Log("a11y", "the bridge is stuck on the bus; closing without it")
 			go func() { _ = b.conn.Close() }()
 		}
 	})
 }
 
-// Refresh runs one sampling pass whatever the generation and returns once
-// its tree is published and its events sent: for embedders that drive
-// sampling themselves (Options.Poll < 0) and for tests. It queues
-// through the scene's Invoke like the poller does, so it must not run
-// on the loop goroutine.
-func (b *Bridge) Refresh() {
-	b.settle()
-	sampled := make(chan struct{})
-	b.scene.Invoke(func() {
-		b.sample()
-		close(sampled)
-	})
+// Refresh runs one sampling pass whatever changed and returns once its
+// tree is published and its events sent: for embedders that drive
+// sampling themselves (Options.Interval < 0) and for tests. The pass
+// queues through the scene's Invoke, so Refresh must not run on the loop
+// goroutine.
+func (b *Bridge) Refresh() { b.call(b.pass) }
+
+// call runs fn on the bridge's goroutine between two passes and waits
+// for it, or for Stop.
+func (b *Bridge) call(fn func()) {
+	ran := make(chan struct{})
 	select {
-	case <-sampled:
+	case b.calls <- func() { fn(); close(ran) }:
 	case <-b.stop:
 		return
 	}
-	b.settle()
-}
-
-func (b *Bridge) settle() {
-	b.handoff.Lock()
-	defer b.handoff.Unlock()
-	for (b.pending != nil || b.applying) && !b.exited {
-		b.settled.Wait()
+	select {
+	case <-ran:
+	case <-b.stop:
 	}
 }
 
-// sample rebuilds the snapshot tree and hands it to the emitter. Runs
-// inside scene.Invoke — the loop goroutine — where reads of the widget
-// tree are consistent. While the emitter is behind it builds nothing and
-// leaves the generation unseen, so the poller comes back.
-func (b *Bridge) sample() {
-	gen := b.scene.A11yGeneration()
-	b.handoff.Lock()
-	idle := b.pending == nil && !b.exited
-	b.handoff.Unlock()
-	if !idle {
-		return
+// sample rebuilds the snapshot tree. Runs inside scene.Invoke — the loop
+// goroutine — where reads of the widget tree are consistent. A change
+// marked before it is in the tree, so it takes the mark first: one
+// marked from here on is the next pass's.
+func (b *Bridge) sample() *tree {
+	select {
+	case <-b.changed:
+	default:
 	}
 	nt := b.build()
 	b.announcements(nt)
 	b.builds.Add(1)
-	b.sampledGen.Store(gen)
-	b.handoff.Lock()
-	b.pending = nt
-	b.handoff.Unlock()
-	select {
-	case b.kick <- struct{}{}:
-	default:
-	}
-}
-
-func (b *Bridge) emitter() {
-	defer func() {
-		b.handoff.Lock()
-		b.exited = true
-		b.settled.Broadcast()
-		b.handoff.Unlock()
-		close(b.done)
-	}()
-	for {
-		select {
-		case <-b.stop:
-			return
-		case <-b.kick:
-		}
-		b.handoff.Lock()
-		nt := b.pending
-		b.pending = nil
-		b.applying = nt != nil
-		b.handoff.Unlock()
-		if nt == nil {
-			continue
-		}
-		b.apply(nt)
-		b.handoff.Lock()
-		b.applying = false
-		b.settled.Broadcast()
-		b.handoff.Unlock()
-	}
+	return nt
 }
 
 func (b *Bridge) apply(nt *tree) {
@@ -574,11 +566,7 @@ func (b *Bridge) retire(old, nt *tree) {
 	}
 	clear(old.nodes)
 	old.root = nil
-	b.handoff.Lock()
-	defer b.handoff.Unlock()
-	if b.spare == nil {
-		b.spare = old
-	}
+	b.spare = old
 }
 
 func (tr *tree) newNode() *anode {
@@ -605,10 +593,8 @@ type exportJob struct {
 // without touching it), but a node whose snapshot, place and children
 // all stand as they were is the last tree's own.
 func (b *Bridge) build() *tree {
-	b.handoff.Lock()
 	tr := b.spare
 	b.spare = nil
-	b.handoff.Unlock()
 	if tr == nil {
 		tr = &tree{nodes: map[int32]*anode{}}
 	}

@@ -75,7 +75,7 @@ func (s *testScene) Invoke(fn func()) {
 	fn()
 }
 
-func (s *testScene) A11yGeneration() uint64 { return widget.A11yGeneration() }
+func (s *testScene) WatchA11y() (<-chan struct{}, func()) { return widget.WatchA11y() }
 
 func (s *testScene) SetFocus(w widget.Widget) error {
 	s.mu.Lock()
@@ -236,13 +236,13 @@ func newFixture(t *testing.T) *fixture {
 	arrange(t, f.root, 300, 400)
 
 	f.scene = &testScene{roots: []widget.Widget{f.root}}
-	br, err := Serve(f.scene, Options{Address: address, Name: name, Poll: -1})
+	br, err := Serve(f.scene, Options{Address: address, Name: name, Interval: -1})
 	if err != nil {
 		t.Fatalf("Serve: %v", err)
 	}
 	t.Cleanup(br.Stop)
 	f.br = br
-	br.Refresh() // the deterministic first sample (Poll: -1, sync scene)
+	br.Refresh() // the deterministic first sample (Interval: -1, sync scene)
 	return f
 }
 
@@ -810,7 +810,7 @@ func TestBusDiscovery(t *testing.T) {
 
 	root := widget.NewBox(widget.Column, 0, 0)
 	scene := &testScene{roots: []widget.Widget{root}}
-	br, err := Serve(scene, Options{Name: fmt.Sprintf("org.a11y.atspi.lysui.disc.p%d", os.Getpid()), Poll: -1})
+	br, err := Serve(scene, Options{Name: fmt.Sprintf("org.a11y.atspi.lysui.disc.p%d", os.Getpid()), Interval: -1})
 	if err != nil {
 		t.Fatalf("Serve through discovery: %v", err)
 	}
@@ -837,7 +837,7 @@ func TestServeDefaultNameIsValid(t *testing.T) {
 	startFakeRegistry(t, a11y)
 	root := widget.NewBox(widget.Column, 0, 0)
 	scene := &testScene{roots: []widget.Widget{root}}
-	br, err := Serve(scene, Options{Address: address, Poll: -1})
+	br, err := Serve(scene, Options{Address: address, Interval: -1})
 	if err != nil {
 		t.Fatalf("Serve with the default name: %v", err)
 	}
@@ -885,15 +885,74 @@ func TestCacheGetItems(t *testing.T) {
 	}
 }
 
+// countingScene is a scene whose loop is the test's goroutine: what the
+// bridge invokes waits there for runUntil.
 type countingScene struct {
 	testScene
-	invokes int
+	invokes atomic.Int64
+	work    chan func()
 }
 
+func newCountingScene() *countingScene { return &countingScene{work: make(chan func(), 16)} }
+
 func (s *countingScene) Invoke(fn func()) {
-	s.invokes++
-	s.testScene.Invoke(fn)
+	s.invokes.Add(1)
+	s.work <- fn
 }
+
+// runUntil runs what the bridge invokes until done.
+func (s *countingScene) runUntil(done <-chan struct{}) {
+	for {
+		select {
+		case fn := <-s.work:
+			fn()
+		case <-done:
+			return
+		}
+	}
+}
+
+// drain runs what the bridge already invoked.
+func (s *countingScene) drain() {
+	for {
+		select {
+		case fn := <-s.work:
+			fn()
+		default:
+			return
+		}
+	}
+}
+
+// later runs fn on br's goroutine once it is between two passes.
+func later(br *Bridge, fn func()) (done <-chan struct{}) {
+	ran := make(chan struct{})
+	go func() {
+		br.call(fn)
+		close(ran)
+	}()
+	return ran
+}
+
+// settle waits until br is between two passes.
+func (s *countingScene) settle(br *Bridge) { s.runUntil(later(br, func() {})) }
+
+// refresh is br.Refresh from the goroutine that is the scene's loop.
+func (s *countingScene) refresh(br *Bridge) { s.runUntil(later(br, br.pass)) }
+
+// passIfChanged has br, whose passes the test drives, take a pass if the
+// scene marked a change since the last one.
+func passIfChanged(br *Bridge) (done <-chan struct{}) {
+	return later(br, func() {
+		select {
+		case <-br.changed:
+			br.pass()
+		default:
+		}
+	})
+}
+
+func (s *countingScene) check(br *Bridge) { s.runUntil(passIfChanged(br)) }
 
 func goroutineName() string {
 	buf := make([]byte, 64)
@@ -914,60 +973,63 @@ func serveLabelOn(t *testing.T, scene *countingScene, emit func(event) error) (*
 	root.Append(lbl, false)
 	arrange(t, root, 300, 100)
 	scene.roots = []widget.Widget{root}
-	br, err := Serve(scene, Options{Address: a11y.Address, Name: "org.a11y.atspi.lysui.gate", Poll: -1, emit: emit})
+	br, err := Serve(scene, Options{Address: a11y.Address, Name: "org.a11y.atspi.lysui.gate", Interval: -1, emit: emit})
 	if err != nil {
 		t.Fatalf("Serve: %v", err)
 	}
-	t.Cleanup(br.Stop)
-	br.settle()
+	t.Cleanup(func() {
+		br.Stop()
+		scene.drain()
+	})
+	scene.settle(br)
 	return br, lbl, a11y.Address
 }
 
 func TestUndamagedSceneBuildsNothing(t *testing.T) {
-	scene := &countingScene{}
+	scene := newCountingScene()
 	br, lbl := serveLabel(t, scene, nil)
-	builds, invokes := br.builds.Load(), scene.invokes
+	builds, invokes := br.builds.Load(), scene.invokes.Load()
 	if builds != 1 {
 		t.Fatalf("%d builds before the first check, want the first sample", builds)
 	}
 	for range 100 {
-		br.check()
+		scene.check(br)
 	}
 	if got := br.builds.Load() - builds; got != 0 {
 		t.Errorf("%d builds over 100 undamaged checks, want none", got)
 	}
-	if got := scene.invokes - invokes; got != 0 {
+	if got := scene.invokes.Load() - invokes; got != 0 {
 		t.Errorf("%d loop wakes over 100 undamaged checks, want none", got)
 	}
 	lbl.SetText("after")
-	br.check()
-	br.check()
+	scene.check(br)
+	scene.check(br)
 	if got := br.builds.Load() - builds; got != 1 {
 		t.Errorf("%d builds after one change, want one", got)
 	}
-	br.settle()
+	scene.settle(br)
 	if n := br.node(idOf(t, br, lbl)); n == nil || n.st.Name != "after" {
 		t.Errorf("published node %+v, want the new text", n)
 	}
 }
 
 func TestUnpaintedChangesStillSample(t *testing.T) {
-	scene := &countingScene{}
+	scene := newCountingScene()
 	br, lbl := serveLabel(t, scene, nil)
 	lbl.SetAccessibleName("named")
-	br.check()
-	br.settle()
+	scene.check(br)
+	scene.settle(br)
 	if n := br.node(idOf(t, br, lbl)); n == nil || n.st.Name != "named" {
 		t.Errorf("published node %+v, want the new name", n)
 	}
 	builds := br.builds.Load()
 	lbl.SetAccessibleName("named")
-	br.check()
+	scene.check(br)
 	if got := br.builds.Load() - builds; got != 0 {
 		t.Errorf("%d builds after an equal name, want none", got)
 	}
 	lbl.SetTooltip("tip")
-	br.check()
+	scene.check(br)
 	if got := br.builds.Load() - builds; got != 1 {
 		t.Errorf("%d builds after a tooltip change, want one", got)
 	}
@@ -994,7 +1056,7 @@ func TestStuckBusHoldsUpNoLoopPass(t *testing.T) {
 	entered := make(chan struct{}, 1)
 	t.Cleanup(func() { once.Do(func() { close(release) }) })
 	var hold atomic.Bool
-	scene := &countingScene{}
+	scene := newCountingScene()
 	br, lbl := serveLabel(t, scene, func(event) error {
 		mu.Lock()
 		sent++
@@ -1013,26 +1075,25 @@ func TestStuckBusHoldsUpNoLoopPass(t *testing.T) {
 	})
 	hold.Store(true)
 	lbl.SetText("stuck")
-	br.check()
-	<-entered
-	builds := br.builds.Load()
-	lbl.SetText("stuck too")
-	br.check()
-	lbl.SetText("stuck three")
-	br.check()
-	if got := br.builds.Load() - builds; got != 1 {
-		t.Errorf("%d builds behind a stuck emitter, want the one waiting", got)
+	passIfChanged(br)
+	scene.runUntil(entered)
+	builds, invokes := br.builds.Load(), scene.invokes.Load()
+	recovered := passIfChanged(br)
+	for _, text := range []string{"stuck too", "stuck three", "stuck four"} {
+		lbl.SetText(text)
 	}
-	lbl.SetText("stuck four")
-	br.check()
-	if got := br.builds.Load() - builds; got != 1 {
-		t.Errorf("%d builds with a tree already waiting, want no more", got)
+	if got := br.builds.Load() - builds; got != 0 {
+		t.Errorf("%d builds behind a stuck bus, want none until it takes the last one's events", got)
+	}
+	if got := scene.invokes.Load() - invokes; got != 0 {
+		t.Errorf("%d loop wakes behind a stuck bus, want none", got)
 	}
 	hold.Store(false)
 	once.Do(func() { close(release) })
-	br.settle()
-	br.check()
-	br.settle()
+	scene.runUntil(recovered)
+	if got := br.builds.Load() - builds; got != 1 {
+		t.Errorf("%d builds for three changes made behind the stuck bus, want one", got)
+	}
 	if n := br.node(idOf(t, br, lbl)); n == nil || n.st.Name != "stuck four" {
 		t.Errorf("published node %+v, want the last text once the bus recovered", n)
 	}
@@ -1061,16 +1122,16 @@ func labelRows(t *testing.T, scene *countingScene, rows, n int) {
 // publication, in a scene of rows rows of 9 labels.
 func allocsPerLabelChange(t *testing.T, rows int) float64 {
 	t.Helper()
-	scene := &countingScene{}
+	scene := newCountingScene()
 	br, lbl := serveLabel(t, scene, func(event) error { return nil })
 	labelRows(t, scene, rows, 9)
-	br.Refresh()
+	scene.refresh(br)
 	texts := [2]string{"one", "two"}
 	i := 0
 	return testing.AllocsPerRun(50, func() {
 		i++
 		lbl.SetText(texts[i%2])
-		br.Refresh()
+		scene.refresh(br)
 	})
 }
 
@@ -1086,7 +1147,7 @@ func TestALabelChangeAllocatesTheSameInAnyTreeSize(t *testing.T) {
 func TestALabelChangeReplacesOnlyItsNode(t *testing.T) {
 	var mu sync.Mutex
 	var sent []event
-	scene := &countingScene{}
+	scene := newCountingScene()
 	br, lbl := serveLabel(t, scene, func(ev event) error {
 		mu.Lock()
 		defer mu.Unlock()
@@ -1094,14 +1155,14 @@ func TestALabelChangeReplacesOnlyItsNode(t *testing.T) {
 		return nil
 	})
 	labelRows(t, scene, 3, 3)
-	br.Refresh()
+	scene.refresh(br)
 	before := maps.Clone(br.cur.nodes)
 	mu.Lock()
 	sent = nil
 	mu.Unlock()
 
 	lbl.SetText("after")
-	br.Refresh()
+	scene.refresh(br)
 	id := idOf(t, br, lbl)
 	if got := br.cur.changed; len(got) != 1 || got[0] != id {
 		t.Errorf("the pass replaced %v, want the label %d alone", got, id)
@@ -1131,16 +1192,16 @@ func TestALabelChangeReplacesOnlyItsNode(t *testing.T) {
 }
 
 func TestAChildAddedOrRemovedReplacesItsParent(t *testing.T) {
-	scene := &countingScene{}
+	scene := newCountingScene()
 	br, _ := serveLabel(t, scene, nil)
 	labelRows(t, scene, 2, 2)
-	br.Refresh()
+	scene.refresh(br)
 	root := scene.roots[0].(*widget.Box)
 	rootID := idOf(t, br, root)
 	kid := widget.NewLabel(widget.TextFace{Font: faceOf(t), Px: 13}, "new", render.RGB(0, 0, 0))
 	root.Append(kid, false)
 	arrange(t, root, 3000, 3000)
-	br.Refresh()
+	scene.refresh(br)
 	kidID := idOf(t, br, kid)
 	if got := br.cur.fresh; len(got) != 1 || got[0] != kidID {
 		t.Errorf("appending a child added %v, want %d", got, kidID)
@@ -1150,7 +1211,7 @@ func TestAChildAddedOrRemovedReplacesItsParent(t *testing.T) {
 	}
 	root.Remove(kid)
 	arrange(t, root, 3000, 3000)
-	br.Refresh()
+	scene.refresh(br)
 	if got := br.cur.gone; len(got) != 1 || got[0] != kidID {
 		t.Errorf("removing the child dropped %v, want %d", got, kidID)
 	}
@@ -1166,7 +1227,7 @@ func TestStopDoesNotWaitOnAStuckBus(t *testing.T) {
 	release := make(chan struct{})
 	var hold atomic.Bool
 	entered := make(chan struct{}, 1)
-	scene := &countingScene{}
+	scene := newCountingScene()
 	br, lbl := serveLabel(t, scene, func(event) error {
 		if hold.Load() {
 			select {
@@ -1180,8 +1241,8 @@ func TestStopDoesNotWaitOnAStuckBus(t *testing.T) {
 	defer close(release)
 	hold.Store(true)
 	lbl.SetText("stuck")
-	br.check()
-	<-entered
+	passIfChanged(br)
+	scene.runUntil(entered)
 	stopped := make(chan struct{})
 	go func() {
 		br.Stop()
@@ -1195,7 +1256,7 @@ func TestStopDoesNotWaitOnAStuckBus(t *testing.T) {
 }
 
 func TestRemovedWidgetsLeaveNothingBehind(t *testing.T) {
-	scene := &countingScene{}
+	scene := newCountingScene()
 	br, _, address := serveLabelOn(t, scene, nil)
 	root := scene.roots[0].(*widget.Box)
 	live := len(br.ids)
@@ -1203,13 +1264,13 @@ func TestRemovedWidgetsLeaveNothingBehind(t *testing.T) {
 	for i := range 50 {
 		kid := widget.NewLabel(widget.TextFace{Font: faceOf(t), Px: 13}, "churn", render.RGB(0, 0, 0))
 		root.Append(kid, false)
-		br.Refresh()
+		scene.refresh(br)
 		last = idOf(t, br, kid)
 		if len(br.ids) != live+1 {
 			t.Fatalf("pass %d: %d ids with one child added, want %d", i, len(br.ids), live+1)
 		}
 		root.Remove(kid)
-		br.Refresh()
+		scene.refresh(br)
 		if len(br.ids) != live {
 			t.Fatalf("pass %d: %d ids after removal, want %d", i, len(br.ids), live)
 		}
@@ -1240,7 +1301,7 @@ func TestTheApplicationOffersNoPeerToPeerBus(t *testing.T) {
 }
 
 func TestASpinningSceneBuildsNothing(t *testing.T) {
-	scene := &countingScene{}
+	scene := newCountingScene()
 	br, lbl := serveLabel(t, scene, nil)
 	root := scene.Roots()[0].(*widget.Box)
 	sp := widget.NewSpinner(16)
@@ -1250,14 +1311,14 @@ func TestASpinningSceneBuildsNothing(t *testing.T) {
 	arrange(t, root, 300, 100)
 	widget.AttachAnimations(clock)
 	sp.SetSpinning(true)
-	br.check()
-	br.settle()
+	scene.check(br)
+	scene.settle(br)
 	builds, damage := br.builds.Load(), widget.DamageGeneration()
 	now := time.Now()
 	for range 60 {
 		now = now.Add(anim.FrameInterval)
 		clock.Tick(now)
-		br.check()
+		scene.check(br)
 	}
 	if widget.DamageGeneration() == damage {
 		t.Fatal("the spinner turned through 60 frames without damage")
@@ -1266,11 +1327,11 @@ func TestASpinningSceneBuildsNothing(t *testing.T) {
 		t.Errorf("%d builds over 60 frames of a spinner turning, want none", got)
 	}
 	lbl.SetText("after")
-	br.check()
+	scene.check(br)
 	if got := br.builds.Load() - builds; got != 1 {
 		t.Errorf("%d builds after the label's text changed under the spinner, want one", got)
 	}
-	br.settle()
+	scene.settle(br)
 	if n := br.node(idOf(t, br, lbl)); n == nil || n.st.Name != "after" {
 		t.Errorf("published node %+v, want the new text", n)
 	}

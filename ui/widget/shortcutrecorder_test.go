@@ -197,9 +197,9 @@ func TestShortcutRecorderAccessibility(t *testing.T) {
 	if st := Describe(r.button); st.Description != "Ctrl+[" {
 		t.Errorf("the description reads the stored key name: %q", st.Description)
 	}
-	gen := A11yGeneration()
+	marked := a11yMarks(t)
 	r.StartRecording()
-	if A11yGeneration() == gen {
+	if !marked() {
 		t.Error("starting to record did not mark the accessibility tree changed")
 	}
 	if st := Describe(r.button); st.Description != "Recording, press a shortcut" {

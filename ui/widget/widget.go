@@ -1132,6 +1132,9 @@ func (n *node) Arrange(r render.Rect) {
 	}
 	if r != n.bounds {
 		shapeGen.Add(1)
+		if !t.reading {
+			MarkA11yChanged()
+		}
 	}
 	if !t.shift.shifted && !n.bounds.Empty() && r != n.bounds {
 		switch bands, ok := n.resizeBands(r); {

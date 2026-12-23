@@ -145,8 +145,8 @@ func (a *Application) stopAccessibility() {
 func (a *Application) ServeAccessibility(opts A11YOptions, done func(error)) {
 	// A negative interval means the embedder samples by hand, which an
 	// application cannot: the bridge would never sample.
-	if opts.Poll < 0 {
-		a.reportDone("serve accessibility", done, fmt.Errorf("app: ServeAccessibility: negative poll interval %v", opts.Poll))
+	if opts.Interval < 0 {
+		a.reportDone("serve accessibility", done, fmt.Errorf("app: ServeAccessibility: negative interval %v", opts.Interval))
 		return
 	}
 	a.postA11y("serve accessibility", func() error {
@@ -162,8 +162,8 @@ func (a *Application) ServeAccessibility(opts A11YOptions, done func(error)) {
 	}, done)
 }
 
-// A11yGeneration implements atspi.Scene.
-func (a *Application) A11yGeneration() uint64 { return widget.A11yGeneration() }
+// WatchA11y implements atspi.Scene.
+func (a *Application) WatchA11y() (changed <-chan struct{}, stop func()) { return widget.WatchA11y() }
 
 // Roots implements atspi.Scene: the window roots in window order.
 // Only ever called on the loop goroutine (from inside Invoke), where

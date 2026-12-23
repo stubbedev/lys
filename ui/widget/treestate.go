@@ -15,7 +15,10 @@ type treeState struct {
 	// unculling counts the culled subtrees being arranged: their
 	// widgets' bounds are those of a cull that left them off the view,
 	// never painted there, so a move owes none of the old rects.
-	unculling  int
+	unculling int
+	// reading is set while a bounds read places a culled subtree: the
+	// scroll that culled it marked its move for assistive technology.
+	reading    bool
 	volatility uint64
 	stickiness uint64
 	// lazy is the pass of the Scroll laying its content out, which lazy

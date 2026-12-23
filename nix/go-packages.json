@@ -18883,8 +18883,10 @@
       "golang.org/x/image/font/gofont/goregular",
       "image",
       "maps",
+      "net",
       "runtime",
-      "testing"
+      "testing",
+      "testing/synctest"
     ]
   },
   "ui/internal/atspi/proto": {

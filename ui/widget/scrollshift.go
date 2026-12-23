@@ -195,9 +195,12 @@ func (n *node) settleCulled() {
 	st := t.beginShift(render.Rect{}, false)
 	wasCulling := t.shift.culling
 	t.shift.culling = false
+	wasReading := t.reading
+	t.reading = true
 	t.unculling++
 	ArrangeOwn(top.self, top.slot)
 	t.unculling--
+	t.reading = wasReading
 	t.shift.culling = wasCulling
 	t.endShift(st)
 }

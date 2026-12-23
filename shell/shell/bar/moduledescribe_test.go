@@ -120,13 +120,16 @@ func TestAnUnchangedStateMarksNothing(t *testing.T) {
 	b.configure("Audio", barview.ModuleButton("audio", cfg), config.ClickConfig{}, nil)
 	b.SetLabel("40%")
 	b.SetDescription("40%, muted")
-	before := widget.A11yGeneration()
+	changed, stop := widget.WatchA11y()
+	defer stop()
 	for range 100 {
 		b.SetLabel("40%")
 		b.SetDescription("40%, muted")
 	}
-	if moved := widget.A11yGeneration() - before; moved != 0 {
-		t.Errorf("200 unchanged updates moved the accessibility generation %d times", moved)
+	select {
+	case <-changed:
+		t.Error("200 unchanged updates marked a change for assistive technology")
+	default:
 	}
 }
 

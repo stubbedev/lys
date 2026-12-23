@@ -308,7 +308,23 @@ func TestTooltipMarkup(t *testing.T) {
 	}
 }
 
-func TestAnimationFramesLeaveTheA11yGeneration(t *testing.T) {
+// a11yMarks reports whether anything was marked for assistive technology
+// since it was last asked.
+func a11yMarks(t *testing.T) (marked func() bool) {
+	t.Helper()
+	changed, stop := WatchA11y()
+	t.Cleanup(stop)
+	return func() bool {
+		select {
+		case <-changed:
+			return true
+		default:
+			return false
+		}
+	}
+}
+
+func TestAnimationFramesMarkNothingForAssistiveTechnology(t *testing.T) {
 	c := pinAnimClock(t)
 	loadCSS(t, `@keyframes fade { from { opacity: 1; } to { opacity: 0.3; } }
 		box.fading { animation: fade 1s linear infinite; }`)
@@ -322,7 +338,7 @@ func TestAnimationFramesLeaveTheA11yGeneration(t *testing.T) {
 	c.frame(t, root, 50, 50)
 	sp.SetSpinning(true)
 	CollectDamage(root)
-	gen, damage := A11yGeneration(), DamageGeneration()
+	marked, damage := a11yMarks(t), DamageGeneration()
 	for range 30 {
 		c.step()
 		CollectDamage(root)
@@ -330,16 +346,16 @@ func TestAnimationFramesLeaveTheA11yGeneration(t *testing.T) {
 	if DamageGeneration() == damage {
 		t.Fatal("thirty frames of a spinner and a fade damaged nothing")
 	}
-	if A11yGeneration() != gen {
-		t.Errorf("thirty frames of a spinner and a fade moved the accessibility generation %d times", A11yGeneration()-gen)
+	if marked() {
+		t.Error("thirty frames of a spinner and a fade marked a change for assistive technology")
 	}
 	l := NewLabel(TextFace{Font: entryFace(t), Px: 14}, "before", 0)
 	root.Append(l, false)
 	c.frame(t, root, 50, 50)
-	gen = A11yGeneration()
+	marked()
 	l.SetText("after")
-	if A11yGeneration() == gen {
-		t.Error("a label's new text left the accessibility generation")
+	if !marked() {
+		t.Error("a label's new text marked nothing for assistive technology")
 	}
 }
 

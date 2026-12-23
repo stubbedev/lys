@@ -622,7 +622,12 @@ func (s *pageSlot) HoverMove(at widget.Point) {
 	x, y := s.pageAt(at)
 	r := s.p.read[s.page]
 	s.cursor = pagetext.Cursor(r.text, r.links, x, y)
-	s.hover, s.hovering = pagetext.LinkAt(r.links, x, y)
+	link, on := pagetext.LinkAt(r.links, x, y)
+	if on == s.hovering && link == s.hover {
+		return
+	}
+	s.hover, s.hovering = link, on
+	widget.MarkA11yChanged()
 }
 
 func (s *pageSlot) CursorName() string { return s.cursor }

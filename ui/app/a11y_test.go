@@ -68,11 +68,11 @@ func TestServeAccessibilityWaitsOnNoBus(t *testing.T) {
 // An application cannot sample the bridge by hand, so the negative
 // interval that means "the embedder drives sampling" is refused instead
 // of starting a bridge that never samples.
-func TestServeAccessibilityRefusesNegativePoll(t *testing.T) {
+func TestServeAccessibilityRefusesANegativeInterval(t *testing.T) {
 	app := testApp(nil)
-	err := serveResult(t, app, A11YOptions{Address: "unix:path=/nonexistent/lys-ui-a11y-test", Poll: -time.Second})
-	if err == nil || !strings.Contains(err.Error(), "negative poll interval") {
-		t.Fatalf("ServeAccessibility with a negative poll = %v, want the refusal", err)
+	err := serveResult(t, app, A11YOptions{Address: "unix:path=/nonexistent/lys-ui-a11y-test", Interval: -time.Second})
+	if err == nil || !strings.Contains(err.Error(), "negative interval") {
+		t.Fatalf("ServeAccessibility with a negative interval = %v, want the refusal", err)
 	}
 }
 

@@ -29,13 +29,18 @@ func TestCalendarMarksAndDetail(t *testing.T) {
 	c.SetTooltip("calendar")
 	SizeWithin(c, Size{W: 400, H: 400})
 	c.Arrange(render.Rect{W: 400, H: 400})
+	marked := a11yMarks(t)
 	c.HoverMove(center(t, c, day(14)))
-	if got := c.TooltipText(); got != "Release" {
-		t.Errorf("tooltip over the 14th = %q", got)
+	if got := c.TooltipText(); got != "Release" || !marked() {
+		t.Errorf("tooltip over the 14th = %q, want its detail, marked for assistive technology", got)
+	}
+	c.HoverMove(center(t, c, day(14)))
+	if marked() {
+		t.Error("a move within the day marked a change")
 	}
 	c.HoverMove(center(t, c, day(15)))
-	if got := c.TooltipText(); got != "calendar" {
-		t.Errorf("tooltip over a day without detail = %q, want the calendar's own", got)
+	if got := c.TooltipText(); got != "calendar" || !marked() {
+		t.Errorf("tooltip over a day without detail = %q, want the calendar's own, marked", got)
 	}
 	c.ClearMarks()
 	if c.DayMarked(day(3)) {
