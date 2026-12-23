@@ -110,8 +110,12 @@ func TestFocusRowsOfferEndFocusWhileOneRunsAndSayWhenItAlreadyEnded(t *testing.T
 		t.Error("a length that is none was taken")
 	}
 	presets := loadLevel(t, level)
-	if len(presets) != len(focusPresets) {
-		t.Fatalf("presets %q", entryTitles(presets))
+	var offered []string
+	for _, length := range []string{"25m", "45m", "1h", "2h"} {
+		offered = append(offered, i18n.T("launcher-focus-for", i18n.Str("profile", "Deep Work"), i18n.Str("span", length)))
+	}
+	if got := entryTitles(presets); !slices.Equal(got, offered) {
+		t.Fatalf("presets %q, want %q", got, offered)
 	}
 	if o := level.Providers[0].Actions(presets[1])[0].Run(context.Background()); o != (Close{}) {
 		t.Fatalf("a preset gave %#v", o)

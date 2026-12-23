@@ -120,11 +120,7 @@ var ErrUntil = errors.New("want a time of day as HH:MM or a duration such as 30m
 // (HH:MM, its next occurrence in now's zone) or a positive duration.
 func ParseUntil(raw string, now time.Time) (time.Time, error) {
 	if at, err := daytime.Parse(raw); err == nil {
-		until := at.On(now)
-		if !until.After(now) {
-			until = at.On(now.AddDate(0, 0, 1))
-		}
-		return until, nil
+		return at.Next(now), nil
 	}
 	d, err := time.ParseDuration(raw)
 	if err != nil || d <= 0 {

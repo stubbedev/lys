@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
 	"github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/lib/wallclock"
 )
 
 // IdleConfig is the idle section: the shell's built-in idle policy.
@@ -247,7 +248,7 @@ func (t IdleTimeout) MarshalConfig() any {
 	if !ok {
 		return idleNever
 	}
-	return idlepolicy.FormatDuration(d)
+	return wallclock.FormatDuration(d)
 }
 
 func (IdleTimeout) configSchema(*schemaGen) Schema {

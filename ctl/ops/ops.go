@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/clipboard"
 	"github.com/stubbedev/lys/ctl/ops/config"
 	"github.com/stubbedev/lys/ctl/ops/file"
+	"github.com/stubbedev/lys/ctl/ops/focus"
 	"github.com/stubbedev/lys/ctl/ops/icon"
 	"github.com/stubbedev/lys/ctl/ops/idle"
 	"github.com/stubbedev/lys/ctl/ops/input"
@@ -45,6 +46,7 @@ func Nouns(c *dial.Connections) []op.Noun {
 		clipboard.Noun(c),
 		config.Noun(),
 		file.Noun(c),
+		focus.Noun(c),
 		icon.Noun(),
 		idle.Noun(c),
 		input.Noun(),

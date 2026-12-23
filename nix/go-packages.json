@@ -411,6 +411,7 @@
       "ctl/ops/clipboard",
       "ctl/ops/config",
       "ctl/ops/file",
+      "ctl/ops/focus",
       "ctl/ops/icon",
       "ctl/ops/idle",
       "ctl/ops/input",
@@ -715,6 +716,39 @@
     ],
     "testExternal": [
       "golang.org/x/crypto/ssh/knownhosts",
+      "testing"
+    ]
+  },
+  "ctl/ops/focus": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/latest",
+      "ctl/ops/internal/switched",
+      "desktop/daytime",
+      "lib/dbusx",
+      "lib/third_party/godbus",
+      "lib/wallclock",
+      "shell/service/focusipc"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "iter",
+      "time"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "lib/dbustest",
+      "lib/shellbus/shellbustest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "fmt",
+      "slices",
+      "strings",
       "testing"
     ]
   },
@@ -1659,6 +1693,7 @@
       "lib/lazy",
       "lib/logind",
       "lib/vaultserver",
+      "lib/wallclock",
       "lib/xdg",
       "mail/mailapi",
       "power/profile",
@@ -3343,7 +3378,6 @@
       "errors",
       "fmt",
       "math",
-      "strings",
       "time"
     ],
     "testExternal": [
@@ -10609,6 +10643,7 @@
       "log",
       "os",
       "path/filepath",
+      "strings",
       "sync",
       "sync/atomic",
       "time"
@@ -14836,6 +14871,7 @@
       "lib/systemd1",
       "lib/third_party/godbus",
       "lib/upower",
+      "lib/wallclock",
       "lib/wmipc",
       "lib/wmipc/wmclient",
       "lib/xcursor",
@@ -17132,6 +17168,7 @@
     "imports": [
       "desktop/colorformat",
       "desktop/config",
+      "desktop/daytime",
       "desktop/desktopentry",
       "desktop/feed",
       "desktop/i18n",
@@ -17157,6 +17194,7 @@
       "lib/peercred",
       "lib/recentfiles",
       "lib/third_party/gomath",
+      "lib/wallclock",
       "lib/wmipc",
       "lib/xdg",
       "mail/mailapi",
@@ -17174,6 +17212,7 @@
       "shell/service/endpoint",
       "shell/service/fileindex",
       "shell/service/focus",
+      "shell/service/focusipc",
       "shell/service/idleinhibitipc",
       "shell/service/kbdlight",
       "shell/service/launcher",

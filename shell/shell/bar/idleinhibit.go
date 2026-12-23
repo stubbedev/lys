@@ -10,8 +10,8 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/jinja"
-	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
 	"github.com/stubbedev/lys/desktop/shell/barview"
+	"github.com/stubbedev/lys/lib/wallclock"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/idle"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
@@ -190,7 +190,7 @@ func idleTooltip(policy *idle.Service, inhibited idleinhibitipc.Status) string {
 	if !ok {
 		return i18n.T("bar-idle-all-reached")
 	}
-	return i18n.T("bar-idle-next", i18n.Str("stage", i18n.T("bar-idle-stage-"+next.Stage.String())), i18n.Str("after", idlepolicy.FormatDuration(next.After)))
+	return i18n.T("bar-idle-next", i18n.Str("stage", i18n.T("bar-idle-stage-"+next.Stage.String())), i18n.Str("after", wallclock.FormatDuration(next.After)))
 }
 
 func idleHolders(status idleinhibitipc.Status) []string {

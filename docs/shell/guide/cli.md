@@ -82,7 +82,7 @@ These are commands of [`lysctl`](/wm/ipc), over the running shell. `N` sets, `+N
 | `focus end` | End the Focus session running; says so when none was |
 | `focus status` | Print the session's profile, the minutes it has left and when it ends, or `Inactive` |
 
-Sessions are started from the launcher (see [Focus](/shell/guide/launcher#focus)); both commands fail while the shell runs no notification service, which a session holds do not disturb through. The [`focus`](/shell/config/modules/focus) module's default click is `focus end`, run in-process.
+Sessions are started from the launcher (see [Focus](/shell/guide/launcher#focus)) or with [`lysctl`](/wm/ipc): `lysctl focus start [PROFILE]`, for 25 minutes or as `--for` or `--until` say. Both commands fail while the shell runs no notification service, which a session holds do not disturb through. The [`focus`](/shell/config/modules/focus) module's default click is `focus end`, run in-process.
 
 ## power, notify, systray
 

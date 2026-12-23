@@ -4,7 +4,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/daytime"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/wallclock"
 )
 
 // span is how long a timed setting lasts, as typed: for a length from
@@ -13,13 +15,10 @@ import (
 // which its row repeats.
 type span struct {
 	length time.Duration
-	clock  timeOfDay
+	clock  daytime.Time
 	until  bool
 	text   string
 }
-
-// timeOfDay is a wall-clock time, hours and minutes.
-type timeOfDay struct{ hour, minute int }
 
 // The words a span starts with.
 const (
@@ -43,6 +42,11 @@ func parseSpan(text string) (span, bool) {
 	}
 	d, ok := parseLength(length, spanUnits)
 	return span{length: d, text: length}, ok
+}
+
+// lasting is the span of length, as a person would type it.
+func lasting(length time.Duration) span {
+	return span{length: length, text: wallclock.FormatDuration(length)}
 }
 
 // title is the span's row title: forKey's message with the length, or
@@ -88,14 +92,18 @@ func parseLength(text string, units []lengthUnit) (time.Duration, bool) {
 }
 
 // parseTimeOfDay reads 24-hour `H:MM`.
-func parseTimeOfDay(text string) (timeOfDay, bool) {
+func parseTimeOfDay(text string) (daytime.Time, bool) {
 	hours, minutes, ok := strings.Cut(text, ":")
 	if !ok || len(minutes) != 2 {
-		return timeOfDay{}, false
+		return daytime.Time{}, false
 	}
 	h, okH := typedUint(hours)
 	m, okM := typedUint(minutes)
-	return timeOfDay{hour: int(h), minute: int(m)}, okH && okM && h < 24 && m < 60
+	if !okH || !okM {
+		return daytime.Time{}, false
+	}
+	at, err := daytime.At(int(h), int(m))
+	return at, err == nil
 }
 
 // End is when the span ends if it starts at now: now plus its length, or
@@ -104,10 +112,5 @@ func (s span) End(now time.Time) time.Time {
 	if !s.until {
 		return now.Add(s.length)
 	}
-	y, mo, d := now.Date()
-	end := time.Date(y, mo, d, s.clock.hour, s.clock.minute, 0, 0, now.Location())
-	if !end.After(now) {
-		end = end.AddDate(0, 0, 1)
-	}
-	return end
+	return s.clock.Next(now)
 }

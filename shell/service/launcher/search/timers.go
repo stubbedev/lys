@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/daytime"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -155,13 +156,12 @@ func parseReminderDay(word string) (reminderDay, bool) {
 // at is when clock falls on the day, read at now in now's location: a
 // weekday's next one still ahead, false for a time today already
 // passed.
-func (d reminderDay) at(clock timeOfDay, now time.Time) (time.Time, bool) {
-	y, mo, day := now.Date()
+func (d reminderDay) at(clock daytime.Time, now time.Time) (time.Time, bool) {
 	after := d.after
 	if d.named {
 		after = (int(d.weekday) - int(now.Weekday()) + 7) % 7
 	}
-	at := time.Date(y, mo, day+after, clock.hour, clock.minute, 0, 0, now.Location())
+	at := clock.On(now.AddDate(0, 0, after))
 	if d.named && !at.After(now) {
 		at = at.AddDate(0, 0, 7)
 	}

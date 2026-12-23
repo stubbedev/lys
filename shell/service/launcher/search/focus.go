@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/shell/service/focus"
+	"github.com/stubbedev/lys/shell/service/focusipc"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -32,9 +33,6 @@ const focusWord = "focus "
 
 // iconFocus leads every Focus row.
 const iconFocus = config.FocusIcon
-
-// focusPresets are the lengths a profile's Start Focus offers.
-var focusPresets = []string{"25m", "45m", "1h", "2h"}
 
 // errFocusOver is End Focus chosen once the session already ended.
 var errFocusOver = errors.New("the Focus session already ended")
@@ -204,14 +202,14 @@ func (r *FocusRows) lengthLevel(p focus.Profile) *Level {
 	title := i18n.T("launcher-focus-start", focusTitleArgs(p))
 	return &Level{
 		Title: title, Placeholder: i18n.T("launcher-focus-length-placeholder"), SubmitTitle: i18n.T("launcher-action-start"),
-		Providers: []Provider{&targets[string]{
-			list: func(context.Context) ([]string, error) { return focusPresets, nil },
-			entry: func(length string) (Entry, bool) {
-				s, ok := parseSpan(length)
-				return Entry{ID: "focus-length:" + length, Title: s.title("launcher-focus-for", "launcher-focus-until", focusTitleArgs(p)), Icon: launcher.IconName(iconFocus)}, ok
+		Providers: []Provider{&targets[time.Duration]{
+			list: func(context.Context) ([]time.Duration, error) { return focusipc.Lengths[:], nil },
+			entry: func(length time.Duration) (Entry, bool) {
+				s := lasting(length)
+				return Entry{ID: "focus-length:" + s.text, Title: s.title("launcher-focus-for", "launcher-focus-until", focusTitleArgs(p)), Icon: launcher.IconName(iconFocus)}, true
 			},
-			act: func(length string) Action {
-				s, _ := parseSpan(length)
+			act: func(length time.Duration) Action {
+				s := lasting(length)
 				return startFocus(r.sessions, r.now, s.title("launcher-focus-for", "launcher-focus-until", focusTitleArgs(p)), p, s)
 			},
 		}},

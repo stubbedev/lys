@@ -68,3 +68,22 @@ func (t Time) On(day time.Time) time.Time {
 	y, mo, d := day.Date()
 	return time.Date(y, mo, d, t.Hour(), t.Minute(), 0, 0, day.Location())
 }
+
+// Next is the first moment after now that a clock in now's zone shows t.
+func (t Time) Next(now time.Time) time.Time {
+	at := t.On(now)
+	if !at.After(now) {
+		at = t.On(now.AddDate(0, 0, 1))
+	}
+	return at
+}
+
+// UnmarshalText is Parse.
+func (t *Time) UnmarshalText(text []byte) error {
+	parsed, err := Parse(string(text))
+	if err != nil {
+		return err
+	}
+	*t = parsed
+	return nil
+}

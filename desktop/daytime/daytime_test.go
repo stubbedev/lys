@@ -57,3 +57,23 @@ func TestATimeOfDayIsReadOffAClockToTheMinute(t *testing.T) {
 		t.Errorf("Of then On = %s, want the clock's minute", got)
 	}
 }
+
+func TestTheNextOfATimeOfDayIsAlwaysAhead(t *testing.T) {
+	zone := time.FixedZone("UTC+2", 2*60*60)
+	var at Time
+	if err := at.UnmarshalText([]byte("21:30")); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ now, want time.Time }{
+		{time.Date(2026, 3, 2, 21, 29, 59, 0, zone), time.Date(2026, 3, 2, 21, 30, 0, 0, zone)},
+		{time.Date(2026, 3, 2, 21, 30, 0, 0, zone), time.Date(2026, 3, 3, 21, 30, 0, 0, zone)},
+		{time.Date(2026, 12, 31, 23, 0, 0, 0, zone), time.Date(2027, 1, 1, 21, 30, 0, 0, zone)},
+	} {
+		if got := at.Next(c.now); !got.Equal(c.want) || got.Location() != zone {
+			t.Errorf("after %s: %s, want %s", c.now, got, c.want)
+		}
+	}
+	if err := at.UnmarshalText([]byte("25:00")); !errors.Is(err, ErrInvalid) || at.String() != "21:30" {
+		t.Errorf("25:00 read as %s, %v", at, err)
+	}
+}

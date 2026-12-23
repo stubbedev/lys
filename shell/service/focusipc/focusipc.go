@@ -22,6 +22,9 @@ const (
 // Address is where the shell serves Interface.
 var Address = dbusx.Address{Name: shellbus.Name, Path: shellbus.FocusPath, Interface: Interface}
 
+// Lengths are the lengths a session is offered for, the usual one first.
+var Lengths = [...]time.Duration{25 * time.Minute, 45 * time.Minute, time.Hour, 2 * time.Hour}
+
 // Session is the Focus session that runs, the zero Session when none does.
 type Session struct {
 	Running bool

@@ -22,3 +22,14 @@ func TestLeftRoundsUpToWholeUnitsAndEndsAtZero(t *testing.T) {
 		}
 	}
 }
+
+func TestADurationIsSpelledWithoutZeroTails(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		0: "0s", 30 * time.Second: "30s", 90 * time.Second: "1m30s", 4 * time.Minute: "4m", 10 * time.Minute: "10m",
+		time.Hour: "1h", 20 * time.Hour: "20h", 90 * time.Minute: "1h30m", time.Hour + 30*time.Second: "1h0m30s",
+	} {
+		if got := FormatDuration(d); got != want {
+			t.Errorf("%v is spelled %q, want %q", d, got, want)
+		}
+	}
+}

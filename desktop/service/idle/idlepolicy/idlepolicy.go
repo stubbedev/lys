@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/lib/logind"
@@ -147,17 +146,4 @@ func (p Policy) Arms(source PowerSource) []Arm {
 		}
 	}
 	return arms
-}
-
-// FormatDuration spells d the way the config writes it: 4m, 1h, 1h30m,
-// 1m30s, without the zero tails time.Duration's String keeps.
-func FormatDuration(d time.Duration) string {
-	s := d.String()
-	if trimmed, ok := strings.CutSuffix(s, "m0s"); ok {
-		s = trimmed + "m"
-	}
-	if trimmed, ok := strings.CutSuffix(s, "h0m"); ok {
-		s = trimmed + "h"
-	}
-	return s
 }

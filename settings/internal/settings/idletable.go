@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
+	"github.com/stubbedev/lys/lib/wallclock"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -132,7 +133,7 @@ func idleMinutes(s slot) slot {
 			if m == 0 {
 				return s.set(idleNever)
 			}
-			return s.set(idlepolicy.FormatDuration(time.Duration(m * float64(time.Minute)).Round(time.Second)))
+			return s.set(wallclock.FormatDuration(time.Duration(m * float64(time.Minute)).Round(time.Second)))
 		},
 		unset: s.unset,
 	}
