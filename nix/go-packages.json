@@ -406,6 +406,7 @@
       "ctl/ops/app",
       "ctl/ops/audio",
       "ctl/ops/auth",
+      "ctl/ops/bar",
       "ctl/ops/bluetooth",
       "ctl/ops/calendar",
       "ctl/ops/capture",
@@ -543,6 +544,36 @@
     "testExternal": [
       "errors",
       "sync/atomic",
+      "testing"
+    ]
+  },
+  "ctl/ops/bar": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/changed",
+      "ctl/ops/internal/latest",
+      "ctl/ops/internal/named",
+      "lib/third_party/godbus",
+      "shell/service/baripc"
+    ],
+    "external": [
+      "context",
+      "iter"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "lib/dbustest",
+      "lib/dbusx",
+      "lib/shellbus/shellbustest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "slices",
+      "strings",
       "testing"
     ]
   },

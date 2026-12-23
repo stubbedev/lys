@@ -22,9 +22,9 @@ var Address = dbusx.Address{Name: shellbus.Name, Path: shellbus.BarPath, Interfa
 
 // Output is an output that has a bar.
 type Output struct {
-	Name string
+	Name string `json:"name"`
 	// Hidden says that its bar was hidden.
-	Hidden bool
+	Hidden bool `json:"hidden"`
 }
 
 // Bars is the bars that are served. An output without a bar is
