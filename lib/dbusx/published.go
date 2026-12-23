@@ -149,14 +149,22 @@ func (p *Published[T, W]) Track(ticks <-chan struct{}, current func() T) (wait f
 	return func() { <-done }
 }
 
+// Tracked is a property and the state it is kept at.
+type Tracked[T, W any] struct {
+	Property Declaration[T, W]
+	// Current is the state.
+	Current func() T
+	// Changes ticks after every change of the state; stop ends the feed.
+	Changes func() (ticks <-chan struct{}, stop func())
+}
+
 // ExportTracking serves methods and one property at address on conn, the
-// property at what current returns, now and after every tick of a feed that
-// changes opens, until the returned func runs.
-func ExportTracking[T, W any](conn *dbus.Conn, address Address, methods any, property Declaration[T, W], changes func() (ticks <-chan struct{}, stop func()), current func() T) (unexport func(), err error) {
+// property at its current state, until the returned func runs.
+func ExportTracking[T, W any](conn *dbus.Conn, address Address, methods any, tracked Tracked[T, W]) (unexport func(), err error) {
 	var zero T
-	published := NewPublished(property, zero)
-	ticks, stop := changes()
-	wait := published.Track(ticks, current)
+	published := NewPublished(tracked.Property, zero)
+	ticks, stop := tracked.Changes()
+	wait := published.Track(ticks, tracked.Current)
 	release, err := Export(conn, address.Path, Interface{Name: address.Interface, Methods: methods, Published: []PublishedProperty{published}})
 	if err != nil {
 		stop()

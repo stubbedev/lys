@@ -93,7 +93,7 @@ func export(conn *dbus.Conn, m methods) (unexport func(), err error) {
 	if m.history == nil {
 		return dbusx.Export(conn, Address.Path, dbusx.Interface{Name: Address.Interface, Methods: m})
 	}
-	return dbusx.ExportTracking(conn, Address, m, count, m.history.Changes, m.history.Count)
+	return dbusx.ExportTracking(conn, Address, m, dbusx.Tracked[uint32, uint32]{Property: count, Current: m.history.Count, Changes: m.history.Changes})
 }
 
 type methods struct {

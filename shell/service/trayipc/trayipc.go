@@ -69,7 +69,7 @@ type Tray interface {
 
 // Export serves tray on conn until the returned func runs.
 func Export(conn *dbus.Conn, tray Tray) (func(), error) {
-	return dbusx.ExportTracking(conn, Address, methods{tray}, items, tray.Changes, tray.Items)
+	return dbusx.ExportTracking(conn, Address, methods{tray}, dbusx.Tracked[[]Item, []Item]{Property: items, Current: tray.Items, Changes: tray.Changes})
 }
 
 type methods struct{ tray Tray }
