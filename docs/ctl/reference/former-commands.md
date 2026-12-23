@@ -169,4 +169,13 @@ Before `lysctl`, the programs of the desktop had commands of their own. These ar
 | `lys-wmctl binary` | [`lysctl wm binary`](/ctl/reference/wm#binary) |
 | `lys-wmctl watch` | [`lysctl wm watch`](/ctl/reference/wm#watch) |
 
+## Without a successor
+
+| Before | Instead |
+| --- | --- |
+| `lys-shell icons list -i` | The search while typing is gone. `lysctl icon list QUERY` prints the icons that match, best first. |
+| `lys-shell launcher -clear-history` | It also worked while the shell was not running. `lysctl launcher clear` asks the running shell, and exits with status 3 when there is none. |
+| `lys-shell completions` | The commands that lys-shell has left need none. `lysctl completion` prints those of `lysctl`, which its packages install. |
+| `lys-shell config docs` | It wrote pages of this manual, which `just shell::config-reference` does in the repository. |
+
 </div>

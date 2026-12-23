@@ -5,27 +5,13 @@ the path as `LYS_WM_SOCKET` to everything it starts.
 
 ## lysctl
 
-`lysctl`, the desktop's command line, speaks this protocol. It finds the socket
+[`lysctl`](/ctl/), the desktop's command line, speaks this protocol: its nouns
+[`window`](/ctl/reference/window), [`workspace`](/ctl/reference/workspace),
+[`output`](/ctl/reference/output), [`input`](/ctl/reference/input) and
+[`wm`](/ctl/reference/wm) are commands to the compositor. It finds the socket
 through `LYS_WM_SOCKET`, then takes the only socket in
-`$XDG_RUNTIME_DIR/lys-wm`. Each noun lists its commands with `lysctl <noun>
---help`:
-
-| Noun | Covers |
-| --- | --- |
-| `lysctl window` | The windows: their focus, their place and how each shows |
-| `lysctl workspace` | The workspaces, the scratchpads and the [workspace layouts](#workspace-layouts) |
-| `lysctl output` | The outputs, their power, their brightness and night light, and the [virtual outputs](#virtual-outputs) |
-| `lysctl input` | The input devices, the keyboard layout and the lock keys |
-| `lysctl wm` | lys-wm itself: its config, binds, submap, overview, [events](#events) and [upgrade](./guide/upgrade) |
-
-`lysctl wm dispatch <action>...` runs any [action](./actions), each quoted as one
-argument, as one [batch](#batches). `--json` prints a command's result as this
-protocol gives it.
-
-Exit status: 0 on success, 2 for a command line it cannot read, 3 when no lys-wm
-answers on the socket, 4 when lys-wm refuses, 5 when the lys-wm there speaks
-another version of the protocol, 1 for any other failure (the error goes to
-stderr).
+`$XDG_RUNTIME_DIR/lys-wm`. `lysctl wm dispatch <action>...` runs any
+[action](./actions), each quoted as one argument, as one [batch](#batches).
 
 ## Protocol
 
@@ -158,7 +144,7 @@ reused; `rect` is in layout coordinates.
 
 **`devices`**: input devices. `capabilities` from `keyboard`, `pointer`,
 `touch`, `tablet`, `tablet_pad`; keyboards also carry the seat's shared
-`layout`. `class` is the [input section](./config#inputpointer-inputtouchpad-inputtrackpoint-and-inputdevices) that configures the
+`layout`. `class` is the [input section](./config#input_devices) that configures the
 device: `pointer`, `touchpad` or `trackpoint`, or `none` for a device none of
 them configures (a keyboard, a tablet, a virtual pointer).
 

@@ -11,8 +11,8 @@ import (
 const formerPage = "former-commands"
 
 // former is the page of what became of commands, a table for each program
-// that had them, in the order they come.
-func former(commands []formercommand.Command) []byte {
+// that had them, in the order they come, and of those that nothing took over.
+func former(commands []formercommand.Command, dropped []formercommand.Dropped) []byte {
 	page := markdown.New("Moving from the old commands", "Moving from the old commands")
 	page.Paragraph("Before " + markdown.Code(identity.Name) + ", the programs of the desktop had commands of their own. " +
 		"These are the ones that are gone, each with the command that does its work now, whose page tells its arguments and options.")
@@ -31,6 +31,12 @@ func former(commands []formercommand.Command) []byte {
 		page.Heading(program)
 		page.Table([]string{"Before", "Now"}, rows[program])
 	}
+	page.Heading("Without a successor")
+	var rest [][]string
+	for _, d := range dropped {
+		rest = append(rest, []string{markdown.Code(d.Former), d.Instead})
+	}
+	page.Table([]string{"Before", "Instead"}, rest)
 	return page.End()
 }
 

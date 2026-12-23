@@ -42,7 +42,7 @@ bar:
 
 ## Documentation
 
-The guides, the CLI and the config reference are in [the manual](https://stubbedev.github.io/lys/shell/). For development, see [CLAUDE.md](CLAUDE.md).
+The guides, the D-Bus interfaces and the config reference are in [the manual](https://stubbedev.github.io/lys/shell/). For development, see [CLAUDE.md](CLAUDE.md).
 
 ## Credits
 

@@ -105,7 +105,8 @@ lysctl workspace focus 3
 lysctl wm watch
 ```
 
-See [IPC](../ipc).
+The [reference of `lysctl`](/ctl/reference/) has every command, and [IPC](../ipc)
+the protocol under them.
 
 ## A desktop around it
 

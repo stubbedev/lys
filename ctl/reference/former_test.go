@@ -13,7 +13,7 @@ func TestTheFormerCommandsAreListedByTheirProgram(t *testing.T) {
 		{Former: "two b", Current: "lysctl launcher -dmenu"},
 		{Former: "one c", Current: "lysctl wm binds"},
 		{Former: "two d", Current: "another"},
-	}))
+	}, []formercommand.Dropped{{Former: "one e", Instead: "Use `f`."}}))
 	const want = `
 ## one
 
@@ -27,7 +27,12 @@ func TestTheFormerCommandsAreListedByTheirProgram(t *testing.T) {
 | Before | Now |
 | --- | --- |
 | ` + "`two b` | [`lysctl launcher -dmenu`](/ctl/reference/launcher) |\n" +
-		"| `two d` | `another` |\n"
+		"| `two d` | `another` |\n" + `
+## Without a successor
+
+| Before | Instead |
+| --- | --- |
+` + "| `one e` | Use `f`. |\n"
 	if !strings.Contains(page, want) {
 		t.Errorf("the page lacks %q:\n%s", want, page)
 	}

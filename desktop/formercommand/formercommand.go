@@ -187,6 +187,23 @@ var Commands = []Command{
 	{Former: "lys-wmctl watch", Current: "lysctl wm watch"},
 }
 
+// Dropped is a command that is gone, or a use of one, that nothing took over.
+type Dropped struct {
+	// Former is the program and the words that named the command.
+	Former string
+	// Instead is what to do now, in Markdown.
+	Instead string
+}
+
+// WithoutSuccessor is every command that is gone and has no replacement, or
+// one that does less.
+var WithoutSuccessor = []Dropped{
+	{Former: "lys-shell icons list -i", Instead: "The search while typing is gone. `lysctl icon list QUERY` prints the icons that match, best first."},
+	{Former: "lys-shell launcher -clear-history", Instead: "It also worked while the shell was not running. `lysctl launcher clear` asks the running shell, and exits with status 3 when there is none."},
+	{Former: "lys-shell completions", Instead: "The commands that lys-shell has left need none. `lysctl completion` prints those of `lysctl`, which its packages install."},
+	{Former: "lys-shell config docs", Instead: "It wrote pages of this manual, which `just shell::config-reference` does in the repository."},
+}
+
 // With is the current command with the arguments of the former one.
 func (c Command) With(arguments string) string {
 	return strings.TrimSuffix(c.Current+" "+arguments, " ")

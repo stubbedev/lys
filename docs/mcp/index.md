@@ -91,7 +91,7 @@ arguments.
 ## Tools
 
 The tools named `<noun>_<verb>`, such as `tray_list`, are the operations of
-[`lysctl`](../shell/guide/cli.md): `lysctl tray list` does the same, and
+[`lysctl`](/ctl/reference/): `lysctl tray list` does the same, and
 `lysctl tray list --help` describes it. A list comes in pages of 100 with a
 `next_cursor`, which the `cursor` of the next call takes. The operations that are
 no tools are in `mcp/leftout.go` with the reason for each.

@@ -39,7 +39,7 @@ const sections = [
           { text: 'Custom icons', link: '/guide/custom-icons' },
           { text: 'Custom modules', link: '/guide/custom-modules' },
           { text: 'Launcher', link: '/guide/launcher' },
-          { text: 'CLI', link: '/guide/cli' },
+          { text: 'D-Bus interfaces', link: '/guide/dbus' },
         ],
       },
       {

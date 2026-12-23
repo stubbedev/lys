@@ -52,7 +52,7 @@ func run(args []string) error {
 	}
 	dir := filepath.Join(root, manual, filepath.FromSlash(pages))
 	want := cli.Reference(cli.Program{Name: identity.Name, Summary: identity.Summary, Nouns: ops.Nouns(dial.New())}, pages)
-	want[formerPage+".md"] = former(formercommand.Commands)
+	want[formerPage+".md"] = former(formercommand.Commands, formercommand.WithoutSuccessor)
 	stale, err := stalePages(dir, want)
 	if err != nil {
 		return err

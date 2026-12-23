@@ -110,7 +110,7 @@ console from the VTs (`/sys/class/vtconsole`); the switch to text mode then
 draws nothing, and the frame the greeter's lys-wm leaves on screen stays until
 the session's compositor replaces it. lys-wm takes that frame over without a
 modeset and fades from it to the desktop
-([Inheriting a splash](/wm/architecture#drm-backend)).
+([Inheriting a splash](/wm/architecture#gpu)).
 
 A kernel that boots quietly defers the framebuffer console until a VT has text
 to show (`fbcon: Deferring console take-over`), so at the first login there may
@@ -151,7 +151,7 @@ tint comes in over the greeter's own fade, since the splash under it is not
 tinted. When the greeter makes way its compositor leaves the tint on the
 outputs, the session's compositor keeps it through the frame it takes over,
 and the session's night light then sets what it wants
-([A colour transform across a hand-over](/wm/architecture#drm-backend)); with
+([A colour transform across a hand-over](/wm/architecture#gpu)); with
 the same config on both sides nothing changes colour at a login. The lock
 screen is a surface of the session, under the session's night light like
 everything else on its outputs.
