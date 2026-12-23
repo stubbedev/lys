@@ -39,7 +39,7 @@ func TestWatchFollowsLysWM(t *testing.T) {
 	if got[0] != (wmipc.SubmapEvent{Submap: "a"}) || got[1] != (wmipc.SubmapEvent{Submap: "b"}) {
 		t.Errorf("got %+v", got)
 	}
-	if requests := fake.Requests(); len(requests) != 1 || requests[0] != `{"request":"watch","params":{"snapshot":true}}` {
+	if requests := fake.Requests(); len(requests) != 1 || requests[0] != `{"request":"watch","params":{"snapshot":true,"kinds":["submap"]}}` {
 		t.Errorf("asked %q", requests)
 	}
 }

@@ -12,10 +12,10 @@ import (
 	"github.com/stubbedev/lys/lib/wmipc"
 )
 
-const watchRequest = `{"request":"watch"}`
+const watchRequest = `{"request":"watch"`
 
 func streamsAsked(f *lyswmtest.WM) int {
-	return len(slices.DeleteFunc(f.Requests(), func(r string) bool { return r != watchRequest }))
+	return len(slices.DeleteFunc(f.Requests(), func(r string) bool { return !strings.HasPrefix(r, watchRequest) }))
 }
 
 func TestTheWatchersOfOneClientShareAStream(t *testing.T) {

@@ -53,7 +53,7 @@ func (a *Arrival) kept() Arrival {
 // they neither wait nor call the client.
 type Follower struct {
 	// Kinds are the events Take is handed, every one when there are none.
-	Kinds []wmipc.EventKind
+	Kinds wmipc.Kinds
 	// Seed asks lys-wm for the state the events change, once the stream is
 	// open and again whenever it was opened anew; apply stores the answer,
 	// before Take has any event that came since the stream opened.
@@ -69,8 +69,6 @@ type Follower struct {
 	Ended func(error)
 }
 
-func (f *Follower) follows(kind wmipc.EventKind) bool { return follows(f.Kinds, kind) }
-
 // Following is a Follower that has joined the stream.
 type Following struct {
 	follower Follower
@@ -84,12 +82,22 @@ type Following struct {
 	why      error
 }
 
+// feed is the shared stream. All but changing, which holds back a change of
+// the stream's kinds until the one before is answered, is under the
+// client's shared.mu.
 type feed struct {
 	client    *Client
+	life      context.Context
 	cancel    context.CancelFunc
 	opened    chan struct{}
 	followers []*Following
 	arrival   Arrival
+
+	changing sync.Mutex
+	// stream is "" for a stream that carries every event and stays so.
+	stream wmipc.StreamID
+	// asked is nil from when lys-wm is asked for other kinds until it did.
+	asked *wmipc.Kinds
 }
 
 type shared struct {
@@ -124,8 +132,8 @@ func (c *Client) join(ctx context.Context, fl *Following) {
 	defer c.shared.mu.Unlock()
 	if c.shared.feed == nil {
 		life, cancel := context.WithCancel(context.Background())
-		c.shared.feed = &feed{client: c, cancel: cancel, opened: make(chan struct{})}
-		go c.shared.feed.run(life)
+		c.shared.feed = &feed{client: c, life: life, cancel: cancel, opened: make(chan struct{})}
+		go c.shared.feed.run()
 	}
 	fl.release = context.AfterFunc(ctx, func() { c.end(fl, context.Cause(ctx)) })
 	fl.feed = c.shared.feed
@@ -162,7 +170,7 @@ func (c *Client) settle(ctx context.Context, fl *Following) error {
 			return about(wmipc.KindWatch, context.Cause(ctx))
 		}
 		apply := func() {}
-		if fl.follower.Seed != nil {
+		if err = fl.feed.carry(ctx); err == nil && fl.follower.Seed != nil {
 			apply, err = fl.follower.Seed(ctx)
 		}
 		if settled, err := c.settleOn(fl, opened, apply, err); settled || err != nil {
@@ -206,11 +214,65 @@ func (c *Client) settleOn(fl *Following, opened <-chan struct{}, apply func(), s
 	return true, nil
 }
 
-func (f *feed) run(ctx context.Context) {
+// carry has lys-wm write the events that the followers of f follow now,
+// and no others, to the stream.
+func (f *feed) carry(ctx context.Context) error {
+	f.changing.Lock()
+	defer f.changing.Unlock()
+	stream, kinds, changed := f.change()
+	if !changed {
+		return nil
+	}
+	err := offer(kinds, func(kinds wmipc.Kinds) error {
+		return command(ctx, f.client, wmipc.KindSetWatchKinds, wmipc.SetWatchKindsParams{Stream: stream, Kinds: kinds})
+	})
+	if errors.Is(err, wmipc.ErrNotFound) || errors.Is(err, wmipc.ErrUnknownRequest) {
+		f.changedOn(stream, func() { f.stream = "" })
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	f.changedOn(stream, func() { f.asked = &kinds })
+	return nil
+}
+
+func (f *feed) change() (stream wmipc.StreamID, kinds wmipc.Kinds, changed bool) {
+	f.client.shared.mu.Lock()
+	defer f.client.shared.mu.Unlock()
+	if !f.outdated() {
+		return "", nil, false
+	}
+	f.asked = nil
+	return f.stream, f.wanted(), true
+}
+
+func (f *feed) changedOn(stream wmipc.StreamID, store func()) {
+	f.client.shared.mu.Lock()
+	defer f.client.shared.mu.Unlock()
+	if f.stream == stream {
+		store()
+	}
+}
+
+func (f *feed) outdated() bool {
+	return f.stream != "" && (f.asked == nil || !slices.Equal(*f.asked, f.wanted()))
+}
+
+func (f *feed) wanted() wmipc.Kinds {
+	return wmipc.Union(func(yield func(wmipc.Kinds) bool) {
+		for _, fl := range f.followers {
+			if !yield(fl.follower.Kinds) {
+				return
+			}
+		}
+	})
+}
+
+func (f *feed) run() {
 	delays := f.client.reopen
-	stream, err := f.client.Watch(ctx)
+	stream, err := f.watch()
 	for err == nil {
-		f.open()
 		heard, lost := f.pump(stream)
 		if heard {
 			delays = f.client.reopen
@@ -220,22 +282,38 @@ func (f *feed) run(ctx context.Context) {
 			break
 		}
 		f.lose()
-		stream, delays, err = f.client.watchAgain(ctx, delays, lost)
+		stream, delays, err = f.watchAgain(delays, lost)
 	}
 	f.end(err)
 }
 
-func (c *Client) watchAgain(ctx context.Context, delays []time.Duration, lost error) (*Stream, []time.Duration, error) {
+// watch opens the stream for the followers there are, and says so.
+func (f *feed) watch() (*Stream, error) {
+	f.client.shared.mu.Lock()
+	kinds := f.wanted()
+	f.client.shared.mu.Unlock()
+	cn, id, err := f.client.openWatch(f.life, wmipc.WatchParams{Kinds: kinds})
+	if err != nil {
+		return nil, err
+	}
+	f.client.shared.mu.Lock()
+	defer f.client.shared.mu.Unlock()
+	f.stream, f.asked = id, &kinds
+	close(f.opened)
+	return &Stream{cn: cn}, nil
+}
+
+func (f *feed) watchAgain(delays []time.Duration, lost error) (*Stream, []time.Duration, error) {
 	err := lost
 	for len(delays) > 0 && !answered(err) {
 		select {
-		case <-ctx.Done():
-			return nil, nil, context.Cause(ctx)
+		case <-f.life.Done():
+			return nil, nil, context.Cause(f.life)
 		case <-time.After(delays[0]):
 		}
 		delays = delays[1:]
 		var stream *Stream
-		if stream, err = c.Watch(ctx); err == nil {
+		if stream, err = f.watch(); err == nil {
 			return stream, delays, nil
 		}
 	}
@@ -265,7 +343,7 @@ func (f *feed) deliver(kind wmipc.EventKind, line []byte) {
 	defer f.client.shared.mu.Unlock()
 	f.arrival = Arrival{kind: kind, line: line}
 	for _, fl := range slices.Backward(f.followers) {
-		if fl.follower.follows(kind) {
+		if fl.follower.Kinds.Include(kind) {
 			if err := fl.take(&f.arrival); err != nil {
 				fl.end(err)
 			}
@@ -284,16 +362,10 @@ func (fl *Following) take(a *Arrival) error {
 	return nil
 }
 
-func (f *feed) open() {
-	f.client.shared.mu.Lock()
-	defer f.client.shared.mu.Unlock()
-	close(f.opened)
-}
-
 func (f *feed) lose() {
 	f.client.shared.mu.Lock()
 	defer f.client.shared.mu.Unlock()
-	f.opened = make(chan struct{})
+	f.opened, f.stream = make(chan struct{}), ""
 	for _, fl := range f.followers {
 		fl.held = nil
 		if fl.settled {
@@ -320,6 +392,9 @@ func (f *feed) leave(fl *Following) {
 	i := slices.Index(f.followers, fl)
 	f.followers = slices.Delete(f.followers, i, i+1)
 	if len(f.followers) > 0 {
+		if f.outdated() {
+			go func() { _ = f.carry(f.life) }()
+		}
 		return
 	}
 	f.cancel()

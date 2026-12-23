@@ -38,6 +38,8 @@ type queryRequest struct {
 
 type watchRequest wmipc.WatchParams
 
+type watchKindsRequest wmipc.SetWatchKindsParams
+
 type iconRequest wmipc.IconParams
 
 type pickRequest struct{}
@@ -93,7 +95,8 @@ var requestKinds = []requestKind{
 	query(wmipc.KindLocks, func(s Snapshot) any { return s.Locks }),
 	query(wmipc.KindReducedMotion, func(s Snapshot) any { return s.ReducedMotion }),
 	with(wmipc.KindDispatch, parseDispatch),
-	with(wmipc.KindWatch, func(p wmipc.WatchParams) (request, error) { return watchRequest(p), nil }),
+	with(wmipc.KindWatch, parseWatch),
+	with(wmipc.KindSetWatchKinds, parseSetWatchKinds),
 	with(wmipc.KindIcon, parseIcon),
 	query(wmipc.KindOverview, func(s Snapshot) any { return s.Overview }),
 	query(wmipc.KindScratchpads, func(s Snapshot) any { return nonNil(s.Scratchpads) }),
@@ -164,6 +167,26 @@ func parseDispatch(p wmipc.DispatchParams) (request, error) {
 		actions[i] = a
 	}
 	return dispatchRequest{actions: actions}, nil
+}
+
+func parseWatch(p wmipc.WatchParams) (request, error) {
+	return watchRequest(p), declared(p.Kinds)
+}
+
+func parseSetWatchKinds(p wmipc.SetWatchKindsParams) (request, error) {
+	if p.Stream == "" {
+		return nil, errors.New("needs the stream that watch answered")
+	}
+	return watchKindsRequest(p), declared(p.Kinds)
+}
+
+func declared(kinds wmipc.Kinds) error {
+	for _, kind := range kinds {
+		if !kind.Declared() {
+			return fmt.Errorf("unknown event %q", kind)
+		}
+	}
+	return nil
 }
 
 func parseIcon(p wmipc.IconParams) (request, error) {

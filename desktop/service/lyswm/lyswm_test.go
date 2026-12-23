@@ -84,7 +84,7 @@ func checkSeed[T comparable](t *testing.T, s lyswm.State[T], kind wmipc.Kind, se
 	if got := w.Value(); got != want {
 		t.Errorf("seeded %s = %+v, want %+v", kind, got, want)
 	}
-	if got, want := f.Requests(), []string{`{"request":"watch"}`, `{"request":"` + string(kind) + `"}`}; !slices.Equal(got, want) {
+	if got, want := f.Requests(), []string{`{"request":"watch","params":{"kinds":["` + string(kind) + `"]}}`, `{"request":"` + string(kind) + `"}`}; !slices.Equal(got, want) {
 		t.Errorf("requests = %q, want %q", got, want)
 	}
 	select {

@@ -295,10 +295,10 @@ func command[P any](ctx context.Context, c *Client, kind wmipc.Kind, params P) e
 	return err
 }
 
-func (c *Client) stream(ctx context.Context, request any) (_ *conn, err error) {
+func stream[R any](ctx context.Context, c *Client, request any) (_ *conn, result *R, err error) {
 	cn, err := c.open(ctx, request)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer func() {
 		if err != nil {
@@ -307,13 +307,13 @@ func (c *Client) stream(ctx context.Context, request any) (_ *conn, err error) {
 	}()
 	line, err := cn.answerWhileWorking()
 	if err != nil {
-		return nil, fmt.Errorf("read the answer: %w", err)
+		return nil, nil, fmt.Errorf("read the answer: %w", err)
 	}
-	if _, err := decode[wmipc.None](line); err != nil {
-		return nil, err
+	if result, err = decode[R](line); err != nil {
+		return nil, nil, err
 	}
 	if err := cn.c.SetReadDeadline(time.Time{}); err != nil {
-		return nil, cn.failure(err)
+		return nil, nil, cn.failure(err)
 	}
-	return cn, nil
+	return cn, result, nil
 }

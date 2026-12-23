@@ -8,11 +8,13 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
+	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 )
 
@@ -54,6 +56,28 @@ func buildWithProtocol1(t *testing.T) string {
 	return out
 }
 
+func TestAHandedOverWatchKeepsItsKindsAndAnOlderOneHasEvery(t *testing.T) {
+	kept := ipc.Watch{Stream: "a", Kinds: wmipc.Kinds{wmipc.EventOutput}}
+	line, err := json.Marshal(handoverState{Watchers: []int{4, 5}, Watches: map[int]ipc.Watch{4: kept}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for state, want := range map[string][2]ipc.Watch{
+		string(line):         {kept, {}},
+		`{"Watchers":[4,5]}`: {},
+	} {
+		var st handoverState
+		if err := json.Unmarshal([]byte(state), &st); err != nil {
+			t.Fatal(err)
+		}
+		for i, watcher := range st.Watchers {
+			if got := st.watch(watcher); !reflect.DeepEqual(got, want[i]) {
+				t.Errorf("the watcher %d of %s follows %+v, want %+v", watcher, state, got, want[i])
+			}
+		}
+	}
+}
+
 func TestAnUpgradeFromProtocol1AnswersInItAndEndsItsWatches(t *testing.T) {
 	old, next := buildWithProtocol1(t), buildLysWM(t)
 	s := startProcess(t, old, "")
@@ -75,7 +99,7 @@ func TestAnUpgradeFromProtocol1AnswersInItAndEndsItsWatches(t *testing.T) {
 		t.Fatal(err)
 	}
 	events := bufio.NewReader(watch)
-	if opened, err := events.ReadString('\n'); err != nil || opened != `{"version":1}`+"\n" {
+	if opened, err := events.ReadString('\n'); err != nil || !strings.HasPrefix(opened, `{"version":1,`) {
 		t.Fatalf("the watch opened with %q, %v", opened, err)
 	}
 
@@ -98,6 +122,18 @@ func TestAnUpgradeFromProtocol1AnswersInItAndEndsItsWatches(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer stream.Close()
+	raw, err := net.Dial("unix", s.socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	if _, err := io.WriteString(raw, `{"request":"watch","params":{"kinds":["title"]}}`+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	titles := bufio.NewReader(raw)
+	if opened, err := titles.ReadString('\n'); err != nil || !strings.Contains(opened, `"stream"`) {
+		t.Fatalf("a watch of titles opened with %q, %v", opened, err)
+	}
 	again, err := s.upgrade(buildCopy(t, next))
 	if err != nil {
 		t.Fatalf("upgrade within protocol %d: %v\n%s", wmipc.Version, err, s.log())
@@ -105,8 +141,11 @@ func TestAnUpgradeFromProtocol1AnswersInItAndEndsItsWatches(t *testing.T) {
 	if again.Windows != 1 {
 		t.Fatalf("upgrade result %+v", again)
 	}
-	if err := errors.Join(w.Toplevel.SetTitle("renamed"), c.Display.Roundtrip()); err != nil {
+	if err := errors.Join(w.Toplevel.SetAppID("renamed"), c.Display.Roundtrip(), w.Toplevel.SetTitle("renamed"), c.Display.Roundtrip()); err != nil {
 		t.Fatal(err)
+	}
+	if line, err := titles.ReadString('\n'); err != nil || !strings.HasPrefix(line, `{"event":"title"`) {
+		t.Fatalf("a watch of titles read %q, %v after the upgrade", line, err)
 	}
 	if e, err := stream.Next(); err != nil || e != (wmipc.TitleEvent{Window: windows[0].ID, Title: "renamed"}) {
 		t.Fatalf("the watch of protocol %d carried %+v, %v across the upgrade", wmipc.Version, e, err)

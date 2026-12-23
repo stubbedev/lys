@@ -51,11 +51,12 @@ func TestAWatchDeliversTheEventsItWasAskedFor(t *testing.T) {
 	first, focus, last := wmipc.TitleEvent{Window: 7, Title: long}, wmipc.FocusEvent{}, wmipc.TitleEvent{Window: 8, Title: "b"}
 	for _, c := range []struct {
 		kinds []wmipc.EventKind
+		asks  string
 		want  []wmipc.Event
 	}{
-		{nil, []wmipc.Event{first, focus, last}},
-		{[]wmipc.EventKind{wmipc.EventTitle}, []wmipc.Event{first, last}},
-		{[]wmipc.EventKind{wmipc.EventFocus, wmipc.EventMRU}, []wmipc.Event{focus}},
+		{nil, `{"request":"watch"}`, []wmipc.Event{first, focus, last}},
+		{[]wmipc.EventKind{wmipc.EventTitle}, `{"request":"watch","params":{"kinds":["title"]}}`, []wmipc.Event{first, last}},
+		{[]wmipc.EventKind{wmipc.EventFocus, wmipc.EventMRU}, `{"request":"watch","params":{"kinds":["focus","mru"]}}`, []wmipc.Event{focus}},
 	} {
 		client, asked := streaming(t, lines...)
 		s, err := client.Watch(t.Context(), c.kinds...)
@@ -65,8 +66,8 @@ func TestAWatchDeliversTheEventsItWasAskedFor(t *testing.T) {
 		if got := readAll(t, s); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("following %v: %v, want %v", c.kinds, got, c.want)
 		}
-		if got := <-asked; got != `{"request":"watch"}` {
-			t.Errorf("asked %s", got)
+		if got := <-asked; got != c.asks {
+			t.Errorf("asked %s, want %s", got, c.asks)
 		}
 		if err := s.Close(); err != nil {
 			t.Error(err)
@@ -83,6 +84,27 @@ func TestAWatchWithASnapshotAsksForIt(t *testing.T) {
 	defer func() { _ = s.Close() }()
 	if got := <-asked; got != `{"request":"watch","params":{"snapshot":true}}` {
 		t.Errorf("asked %s", got)
+	}
+}
+
+func TestAnLysWMThatRefusesTheKindsIsAskedForEveryEvent(t *testing.T) {
+	client, requests := answering(t, noKinds, acknowledged+"\n"+`{"event":"rect"}`+"\n"+title)
+	s, err := client.Watch(t.Context(), wmipc.EventTitle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if e, err := s.Next(); err != nil || e != (wmipc.TitleEvent{Window: 7, Title: "a title"}) {
+		t.Errorf("read %+v, %v, want the title alone", e, err)
+	}
+	if got, want := requests(), []string{`{"request":"watch","params":{"kinds":["title"]}}`, `{"request":"watch"}`}; !slices.Equal(got, want) {
+		t.Errorf("asked %q, want %q", got, want)
+	}
+	for _, answers := range [][]string{{noKinds}, {`{"version":2,"error":{"code":"refused","message":"no"}}`}} {
+		client, requests := answering(t, answers...)
+		if _, err := client.Watch(t.Context()); err == nil || len(requests()) != 1 {
+			t.Errorf("a refused watch of every event: %v after %q, want one request", err, requests())
+		}
 	}
 }
 

@@ -1,5 +1,10 @@
 package wmipc
 
+import (
+	"iter"
+	"slices"
+)
+
 // Event is one event of the watch stream: the fields its line carries
 // beside its kind.
 type Event interface {
@@ -61,6 +66,27 @@ const (
 	EventMRU            EventKind = "mru"
 	EventSwitcher       EventKind = "switcher"
 )
+
+// Kinds is a choice of events of the watch stream: every one when it
+// names none.
+type Kinds []EventKind
+
+// Include reports whether kind is among the chosen.
+func (k Kinds) Include(kind EventKind) bool { return len(k) == 0 || slices.Contains(k, kind) }
+
+// Union is every event that one of the choices includes, each kind once
+// and in the order of their names.
+func Union(choices iter.Seq[Kinds]) Kinds {
+	var all Kinds
+	for kinds := range choices {
+		if len(kinds) == 0 {
+			return nil
+		}
+		all = append(all, kinds...)
+	}
+	slices.Sort(all)
+	return slices.Compact(all)
+}
 
 // LayerChange is what a layer event says happened to its surface.
 type LayerChange string

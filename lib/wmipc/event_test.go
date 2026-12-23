@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -231,5 +232,32 @@ func TestDecodingAnEventAllocatesNoMoreThanBeforeItWasTyped(t *testing.T) {
 		}); n > most {
 			t.Errorf("decoding %s allocates %v times, want at most %v", line, n, most)
 		}
+	}
+}
+
+func TestAChoiceOfEvents(t *testing.T) {
+	some := Kinds{EventTitle, EventRect}
+	if !some.Include(EventTitle) || some.Include(EventOutput) || !Kinds(nil).Include("moonrise") {
+		t.Errorf("%v or every event includes the wrong ones", some)
+	}
+	for _, tc := range []struct {
+		of   []Kinds
+		want Kinds
+	}{
+		{nil, nil},
+		{[]Kinds{some, {EventTitle, EventOutput}}, Kinds{EventOutput, EventRect, EventTitle}},
+		{[]Kinds{some, nil, {EventOutput}}, nil},
+	} {
+		if got := Union(slices.Values(tc.of)); !slices.Equal(got, tc.want) {
+			t.Errorf("the union of %v is %v, want %v", tc.of, got, tc.want)
+		}
+	}
+	for _, kind := range EventKinds() {
+		if !kind.Declared() {
+			t.Errorf("%s is not declared", kind)
+		}
+	}
+	if EventKind("moonrise").Declared() {
+		t.Error("moonrise is declared")
 	}
 }

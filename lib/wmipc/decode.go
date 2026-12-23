@@ -59,6 +59,16 @@ func EventKinds() []EventKind {
 	return kinds
 }
 
+// Declared reports whether k is one of EventKinds.
+func (k EventKind) Declared() bool {
+	for i := range eventDecoders {
+		if k == eventDecoders[i].kind {
+			return true
+		}
+	}
+	return false
+}
+
 var captureEventDecoders = [...]decoder[CaptureEventKind, CaptureEvent]{
 	{CaptureKeymap, decodeCaptureEvent[CaptureKeymapEvent]},
 	{CaptureActivated, decodeCaptureEvent[CaptureActivatedEvent]},

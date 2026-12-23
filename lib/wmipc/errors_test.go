@@ -35,10 +35,11 @@ func TestAnErrorMatchesByItsCode(t *testing.T) {
 
 func TestARequestWithoutParamsLeavesThemOut(t *testing.T) {
 	for want, r := range map[string]any{
-		`{"request":"windows"}`:                            Request[None]{Request: KindWindows},
-		`{"request":"watch"}`:                              Request[WatchParams]{Request: KindWatch},
-		`{"request":"watch","params":{"snapshot":true}}`:   Request[WatchParams]{Request: KindWatch, Params: WatchParams{Snapshot: true}},
-		`{"request":"dispatch","params":{"actions":null}}`: Request[*DispatchParams]{Request: KindDispatch, Params: &DispatchParams{}},
+		`{"request":"windows"}`:                             Request[None]{Request: KindWindows},
+		`{"request":"watch"}`:                               Request[WatchParams]{Request: KindWatch},
+		`{"request":"watch","params":{"snapshot":true}}`:    Request[WatchParams]{Request: KindWatch, Params: WatchParams{Snapshot: true}},
+		`{"request":"watch","params":{"kinds":["output"]}}`: Request[WatchParams]{Request: KindWatch, Params: WatchParams{Kinds: Kinds{EventOutput}}},
+		`{"request":"dispatch","params":{"actions":null}}`:  Request[*DispatchParams]{Request: KindDispatch, Params: &DispatchParams{}},
 	} {
 		if got, err := json.Marshal(r); err != nil || string(got) != want {
 			t.Errorf("%+v encodes as %s, %v; want %s", r, got, err, want)

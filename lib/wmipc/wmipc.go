@@ -62,6 +62,9 @@ const (
 	KindWorkspaceLayouts Kind = "workspace_layouts"
 	// KindSetWorkspaceLayout takes one WorkspaceLayout and builds it.
 	KindSetWorkspaceLayout Kind = "set_workspace_layout"
+	// KindSetWatchKinds changes the events of an open watch stream, which
+	// carries the new ones once it is answered.
+	KindSetWatchKinds Kind = "set_watch_kinds"
 )
 
 // The actions that change the outputs' roles at runtime, until the next

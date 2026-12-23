@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -365,17 +366,22 @@ func TestSubmapLayoutsAndLocksAreQueries(t *testing.T) {
 
 func (r *rig) follow(kind wmipc.Kind) (net.Conn, <-chan string) {
 	r.t.Helper()
+	return r.asking(`{"request":"` + string(kind) + `"}`)
+}
+
+func (r *rig) asking(request string) (net.Conn, <-chan string) {
+	r.t.Helper()
 	c, err := net.Dial("unix", r.path)
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	if _, err := c.Write([]byte(`{"request":"` + string(kind) + `"}` + "\n")); err != nil {
+	if _, err := c.Write([]byte(request + "\n")); err != nil {
 		r.t.Fatal(err)
 	}
 	in := bufio.NewReader(c)
 	first, err := in.ReadString('\n')
-	if err != nil || first != `{"version":2}`+"\n" {
-		r.t.Fatalf("%s answered %q, %v", kind, first, err)
+	if err != nil || !strings.HasPrefix(first, `{"version":2`) || strings.Contains(first, "error") {
+		r.t.Fatalf("%s was answered %q, %v", request, first, err)
 	}
 	lines := make(chan string, 1024)
 	go func() {
@@ -451,7 +457,21 @@ func TestWatchStreamsDiffsAndDispatches(t *testing.T) {
 	}
 }
 
-func TestAnAdoptedWatcherHearsOfAChangeRightAfterItsAdoption(t *testing.T) {
+func TestAnAdoptedWatcherKeepsWhatItFollows(t *testing.T) {
+	const submap, overview = `{"event":"submap","submap":"resize"}`, `{"event":"overview","open":true}`
+	for _, tc := range []struct {
+		watch Watch
+		want  string
+	}{
+		{Watch{}, submap},
+		{Watch{Stream: "kept", Kinds: wmipc.Kinds{wmipc.EventOverview}}, overview},
+	} {
+		adoptedReads(t, tc.watch, tc.want)
+	}
+}
+
+func adoptedReads(t *testing.T, watch Watch, want string) {
+	t.Helper()
 	r := start(t)
 	pair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
 	if err != nil {
@@ -460,10 +480,17 @@ func TestAnAdoptedWatcherHearsOfAChangeRightAfterItsAdoption(t *testing.T) {
 	ours, theirs := os.NewFile(uintptr(pair[0]), "watcher"), os.NewFile(uintptr(pair[1]), "lys-wm")
 	defer ours.Close()
 	r.do(func(f *fake) {
-		if err := errors.Join(r.server.AdoptWatcher(theirs), theirs.Close()); err != nil {
+		if err := errors.Join(r.server.AdoptWatcher(theirs, watch), theirs.Close()); err != nil {
 			t.Error(err)
 		}
-		f.snap.Submap = "resize"
+		files, err := r.server.WatchFiles()
+		if err != nil || len(files) != 1 || files[0].Stream != watch.Stream || !slices.Equal(files[0].Kinds, watch.Kinds) {
+			t.Errorf("it is handed over again as %+v, %v, want %+v", files, err, watch)
+		}
+		for _, w := range files {
+			_ = w.File.Close()
+		}
+		f.snap.Submap, f.snap.Overview = "resize", true
 	})
 	watcher, err := net.FileConn(ours)
 	if err != nil {
@@ -473,8 +500,120 @@ func TestAnAdoptedWatcherHearsOfAChangeRightAfterItsAdoption(t *testing.T) {
 	if err := watcher.SetReadDeadline(time.Now().Add(testenv.HangLimit)); err != nil {
 		t.Fatal(err)
 	}
-	if line, err := bufio.NewReader(watcher).ReadString('\n'); err != nil || line != `{"event":"submap","submap":"resize"}`+"\n" {
-		t.Fatalf("the adopted watcher read %q, %v", line, err)
+	if line, err := bufio.NewReader(watcher).ReadString('\n'); err != nil || line != want+"\n" {
+		t.Fatalf("the adopted watcher read %q, %v; want %s", line, err, want)
+	}
+}
+
+func TestAWatchCarriesTheEventsItNames(t *testing.T) {
+	r := start(t)
+	r.do(func(f *fake) {
+		f.snap.Outputs = []wmipc.Output{{Name: "DP-1", Workspace: 1, Focused: true}}
+		f.snap.Windows = []wmipc.WindowDetails{{ID: 1}}
+	})
+	conn, lines := r.asking(`{"request":"watch","params":{"snapshot":true,"kinds":["workspace","open"]}}`)
+	defer conn.Close()
+	for _, want := range []string{`{"event":"workspace","output":"DP-1","workspace":1}`, `{"event":"open",`} {
+		if got := next(t, lines); !strings.HasPrefix(got, want) {
+			t.Fatalf("the snapshot has %s, want %s", got, want)
+		}
+	}
+	move := func(x int) {
+		r.do(func(f *fake) {
+			f.snap.Windows[0].Rect.X, f.snap.Windows[0].Title, f.snap.Outputs[0].Workspace = x, strconv.Itoa(x), x
+		})
+	}
+	move(2)
+	if got := next(t, lines); got != `{"event":"workspace","output":"DP-1","workspace":2}` {
+		t.Fatalf("a watch of workspaces read %s", got)
+	}
+	r.do(func(f *fake) {
+		if err := r.server.setWatchKinds(r.server.watchers[0].Stream, wmipc.Kinds{wmipc.EventRect}); err != nil {
+			t.Error(err)
+		}
+	})
+	move(3)
+	if got := next(t, lines); !strings.HasPrefix(got, `{"event":"rect","window":1,`) {
+		t.Fatalf("the watch changed to rects read %s", got)
+	}
+	for line, says := range map[string]string{
+		`{"request":"watch","params":{"kinds":["output","moonrise"]}}`:               `unknown event "moonrise"`,
+		`{"request":"set_watch_kinds","params":{"stream":"a","kinds":["moonrise"]}}`: `unknown event "moonrise"`,
+		`{"request":"set_watch_kinds","params":{"kinds":["output"]}}`:                `needs the stream`,
+	} {
+		r.refuses(line, wmipc.CodeInvalid, says)
+	}
+	r.refuses(`{"request":"set_watch_kinds","params":{"stream":"a","kinds":["output"]}}`, wmipc.CodeNotFound, `no watch stream is called "a"`)
+}
+
+func TestAFollowerOfANewEventMissesNoneOfThem(t *testing.T) {
+	r := start(t)
+	r.do(func(f *fake) { f.snap.Windows = []wmipc.WindowDetails{{ID: 1, Title: "0"}} })
+	client := r.client()
+	quiet := wmclient.Follower{
+		Kinds: wmipc.Kinds{wmipc.EventSubmap}, Take: func(*wmclient.Arrival) error { return nil },
+		Reopened: func() { t.Error("the stream was opened anew") }, Ended: func(error) {},
+	}
+	submap, err := client.Follow(t.Context(), quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer submap.Close()
+	retitle := func(title string) { r.do(func(f *fake) { f.snap.Windows[0].Title = title }) }
+	titles := make(chan string, 8)
+	following, err := client.Follow(t.Context(), wmclient.Follower{
+		Kinds: wmipc.Kinds{wmipc.EventTitle},
+		Seed: func(context.Context) (func(), error) {
+			retitle("during the change")
+			return func() { titles <- "seed" }, nil
+		},
+		Take: func(a *wmclient.Arrival) error {
+			e, err := a.Event()
+			if err == nil {
+				titles <- e.(wmipc.TitleEvent).Title
+			}
+			return err
+		},
+		Reopened: quiet.Reopened, Ended: quiet.Ended,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	retitle("after it")
+	for _, want := range []string{"seed", "during the change", "after it"} {
+		if got := waittest.For(t, titles, want); got != want {
+			t.Errorf("took %q, want %q", got, want)
+		}
+	}
+	following.Close()
+	r.until("the stream to carry submaps alone", func(*fake) bool {
+		return len(r.server.watchers) == 1 && slices.Equal(r.server.watchers[0].Kinds, quiet.Kinds)
+	})
+}
+
+func TestAnEventNoWatcherFollowsIsNotEncoded(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	r := start(t)
+	r.do(func(f *fake) { f.snap.Windows = stacked(twentyWindows()[:1]) })
+	conn, lines := r.asking(`{"request":"watch","params":{"kinds":["submap"]}}`)
+	defer conn.Close()
+	r.do(func(f *fake) {
+		publish := func() {
+			f.snap.Windows[0].Rect.X++
+			r.server.Changed()
+			r.server.Dispatched(wm.KillAction{})
+			if err := r.server.publish(); err != nil {
+				t.Error(err)
+			}
+		}
+		const boxed = 1
+		if got := testbuild.AllocatedAfter(publish, publish); got.Mallocs > boxed || len(r.server.scratch) != 0 {
+			t.Errorf("a rect nobody follows allocated %d objects and encoded %q, want at most the event", got.Mallocs, r.server.scratch)
+		}
+		f.snap.Submap = "resize"
+	})
+	if got := next(t, lines); got != `{"event":"submap","submap":"resize"}` {
+		t.Errorf("read %s, want the submap alone", got)
 	}
 }
 

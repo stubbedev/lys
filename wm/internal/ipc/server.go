@@ -3,6 +3,7 @@ package ipc
 import (
 	"bufio"
 	"bytes"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -54,7 +55,27 @@ type Handler interface {
 type Upgrader func(params wmipc.UpgradeParams, conn *os.File, done func(wmipc.UpgradeResult, error))
 
 type watcher struct {
+	Watch
 	lines chan []byte
+}
+
+// Watch is what a watch stream is besides its connection. A stream that
+// an lys-wm from before StreamID handed over has none.
+type Watch struct {
+	Stream wmipc.StreamID
+	Kinds  wmipc.Kinds
+}
+
+// WatchFile is a watch stream to hand over: its connection, which the
+// receiver closes.
+type WatchFile struct {
+	Watch
+	File *os.File
+}
+
+type streamedLine struct {
+	kind wmipc.EventKind
+	end  int
 }
 
 type Server struct {
@@ -69,7 +90,7 @@ type Server struct {
 
 	mu       sync.Mutex
 	conns    map[*net.UnixConn]struct{}
-	watching map[*net.UnixConn]struct{}
+	watching map[*net.UnixConn]*watcher
 
 	upgrade  Upgrader
 	resume   chan struct{}
@@ -77,6 +98,7 @@ type Server struct {
 	watchers []*watcher
 	pending  []wmipc.Event
 	scratch  []byte
+	lines    []streamedLine
 	changed  bool
 }
 
@@ -102,7 +124,7 @@ func listen(path string, s *Server) (*Server, error) {
 
 func (s *Server) listening(ln *net.UnixListener) *Server {
 	ln.SetUnlinkOnClose(true)
-	s.ln, s.done, s.conns, s.watching = ln, make(chan struct{}), map[*net.UnixConn]struct{}{}, map[*net.UnixConn]struct{}{}
+	s.ln, s.done, s.conns, s.watching = ln, make(chan struct{}), map[*net.UnixConn]struct{}{}, map[*net.UnixConn]*watcher{}
 	s.loop.BeforeWait(s.publish)
 	return s
 }
@@ -395,7 +417,12 @@ func (q queryRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
 }
 
 func (w watchRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
-	s.watch(conn, w.Snapshot, func() { s.reply(conn, nil, nil) })
+	s.watch(conn, wmipc.WatchParams(w))
+}
+
+func (k watchKindsRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
+	_, err := onLoop(s, func() (any, error) { return nil, s.setWatchKinds(k.Stream, k.Kinds) })
+	s.reply(conn, nil, err)
 }
 
 func (pickRequest) serve(s *Server, conn *net.UnixConn, r *bufio.Reader) {
@@ -467,21 +494,21 @@ func (s *Server) icon(req iconRequest) (any, error) {
 	return wmipc.IconImage{Size: px.img.Bounds().Dx(), Scale: px.scale, PNG: buf.Bytes()}, nil
 }
 
-func (s *Server) WatcherFiles() ([]*os.File, error) {
+func (s *Server) WatchFiles() ([]WatchFile, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	files := make([]*os.File, 0, len(s.watching))
-	for conn := range s.watching {
+	files := make([]WatchFile, 0, len(s.watching))
+	for conn, w := range s.watching {
 		f, err := conn.File()
 		if err != nil {
 			return nil, fmt.Errorf("ipc: keep a watcher: %w", err)
 		}
-		files = append(files, f)
+		files = append(files, WatchFile{Watch: w.Watch, File: f})
 	}
 	return files, nil
 }
 
-func (s *Server) AdoptWatcher(file *os.File) error {
+func (s *Server) AdoptWatcher(file *os.File, watch Watch) error {
 	fc, err := net.FileConn(file)
 	if err != nil {
 		return fmt.Errorf("ipc: adopt a watcher: %w", err)
@@ -490,7 +517,7 @@ func (s *Server) AdoptWatcher(file *os.File) error {
 	if !ok {
 		return errors.Join(fmt.Errorf("ipc: adopted a %T watcher", fc), fc.Close())
 	}
-	w, err := s.addWatcher(conn)
+	w, err := s.addWatcher(conn, watch)
 	if err != nil {
 		return errors.Join(fmt.Errorf("ipc: adopt a watcher: %w", err), conn.Close())
 	}
@@ -504,24 +531,48 @@ func (s *Server) AdoptWatcher(file *os.File) error {
 	return nil
 }
 
-func (s *Server) watch(conn *net.UnixConn, snapshot bool, opened func()) {
-	var state []byte
-	w, err := onLoop(s, func() (*watcher, error) {
-		w, err := s.addWatcher(conn)
-		if err == nil && snapshot {
-			state = s.encode(nil, s.follower.State())
+func (s *Server) watch(conn *net.UnixConn, params wmipc.WatchParams) {
+	type opened struct {
+		w     *watcher
+		state []byte
+	}
+	o, err := onLoop(s, func() (opened, error) {
+		w, err := s.addWatcher(conn, Watch{Stream: wmipc.StreamID(rand.Text()), Kinds: params.Kinds})
+		if err != nil || !params.Snapshot {
+			return opened{w: w}, err
 		}
-		return w, err
+		return opened{w, s.stateOf(params.Kinds)}, nil
 	})
 	if err != nil {
 		s.reply(conn, nil, err)
 		return
 	}
-	opened()
-	s.stream(conn, w, state)
+	s.reply(conn, wmipc.WatchResult{Stream: o.w.Stream}, nil)
+	s.stream(conn, o.w, o.state)
 }
 
-func (s *Server) addWatcher(conn *net.UnixConn) (*watcher, error) {
+func (s *Server) stateOf(kinds wmipc.Kinds) []byte {
+	var state []byte
+	for _, e := range s.follower.State() {
+		if kinds.Include(wmipc.KindOf(e)) {
+			state = s.encode(state, e)
+		}
+	}
+	return state
+}
+
+func (s *Server) setWatchKinds(id wmipc.StreamID, kinds wmipc.Kinds) error {
+	i := slices.IndexFunc(s.watchers, func(w *watcher) bool { return w.Stream == id })
+	if i < 0 {
+		return wmipc.NotFound("no watch stream is called %q", id)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.watchers[i].Kinds = kinds
+	return nil
+}
+
+func (s *Server) addWatcher(conn *net.UnixConn, watch Watch) (*watcher, error) {
 	if s.follower == nil {
 		return nil, errors.New("this lys-wm has no state to watch")
 	}
@@ -529,10 +580,10 @@ func (s *Server) addWatcher(conn *net.UnixConn) (*watcher, error) {
 		s.follower.CatchUp()
 		s.pending, s.changed = emptied(s.pending), false
 	}
-	w := &watcher{lines: make(chan []byte, watchBacklog)}
+	w := &watcher{Watch: watch, lines: make(chan []byte, watchBacklog)}
 	s.watchers = append(s.watchers, w)
 	s.mu.Lock()
-	s.watching[conn] = struct{}{}
+	s.watching[conn] = w
 	s.mu.Unlock()
 	return w, nil
 }
@@ -566,14 +617,18 @@ func (s *Server) drop(w *watcher) {
 	}
 }
 
+func (s *Server) wanted(kind wmipc.EventKind) bool {
+	return slices.ContainsFunc(s.watchers, func(w *watcher) bool { return w.Kinds.Include(kind) })
+}
+
 func (s *Server) Dispatched(a wm.Action) {
-	if len(s.watchers) > 0 {
+	if s.wanted(wmipc.EventDispatch) {
 		s.Announce(wmipc.DispatchEvent{Action: a.String()})
 	}
 }
 
 func (s *Server) Announce(e wmipc.Event) {
-	if len(s.watchers) > 0 {
+	if s.wanted(wmipc.KindOf(e)) {
 		s.pending = append(s.pending, e)
 	}
 }
@@ -588,19 +643,34 @@ func (s *Server) publish() error {
 	}
 	s.changed = false
 	s.pending = s.follower.AppendChanges(s.pending)
-	s.scratch = s.encode(s.scratch[:0], s.pending)
+	s.scratch, s.lines = s.scratch[:0], s.lines[:0]
+	for _, e := range s.pending {
+		kind := wmipc.KindOf(e)
+		if !s.wanted(kind) {
+			continue
+		}
+		s.scratch = s.encode(s.scratch, e)
+		s.lines = append(s.lines, streamedLine{kind, len(s.scratch)})
+	}
 	s.pending = emptied(s.pending)
 	if len(s.scratch) == 0 {
 		return nil
 	}
-	for line := range bytes.Lines(bytes.Clone(s.scratch)) {
-		s.send(line)
+	text, start := bytes.Clone(s.scratch), 0
+	for _, line := range s.lines {
+		if line.end > start {
+			s.send(line.kind, text[start:line.end:line.end])
+		}
+		start = line.end
 	}
 	return nil
 }
 
-func (s *Server) send(line []byte) {
+func (s *Server) send(kind wmipc.EventKind, line []byte) {
 	s.watchers = slices.DeleteFunc(s.watchers, func(w *watcher) bool {
+		if !w.Kinds.Include(kind) {
+			return false
+		}
 		select {
 		case w.lines <- line:
 			return false
@@ -611,12 +681,10 @@ func (s *Server) send(line []byte) {
 	})
 }
 
-func (s *Server) encode(buf []byte, events []wmipc.Event) []byte {
-	for _, e := range events {
-		var err error
-		if buf, err = wmipc.AppendEvent(buf, e); err != nil {
-			s.report(err)
-		}
+func (s *Server) encode(buf []byte, e wmipc.Event) []byte {
+	buf, err := wmipc.AppendEvent(buf, e)
+	if err != nil {
+		s.report(err)
 	}
 	return buf
 }

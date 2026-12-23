@@ -30,7 +30,7 @@ type Capture struct {
 // Capture starts an input capture, which lasts until ctx is done or the
 // capture is closed.
 func (c *Client) Capture(ctx context.Context) (*Capture, error) {
-	cn, err := c.stream(ctx, wmipc.Request[wmipc.None]{Request: wmipc.KindCapture})
+	cn, _, err := stream[wmipc.None](ctx, c, wmipc.Request[wmipc.None]{Request: wmipc.KindCapture})
 	if err != nil {
 		return nil, about(wmipc.KindCapture, err)
 	}

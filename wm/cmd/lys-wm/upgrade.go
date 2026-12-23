@@ -62,8 +62,13 @@ type handoverState struct {
 	Reply      int
 	X          *xwayland.HandoverState
 	Watchers   []int
+	Watches    map[int]ipc.Watch
 	Stderr     int
 }
+
+// watch is what the watcher at an index of Watchers follows: every event
+// for one that an older lys-wm hands over, which does not say.
+func (st *handoverState) watch(watcher int) ipc.Watch { return st.Watches[watcher] }
 
 // ipcVersion is the version of the IPC protocol the old lys-wm and the
 // clients it hands over speak; one that does not say speaks version 1.
@@ -412,17 +417,21 @@ func (u *upgrader) state(conn *os.File, t *handover.FDs) (*handoverState, error)
 		}
 		st.X = &x
 	}
-	watchers, err := u.srv.WatcherFiles()
+	watchers, err := u.srv.WatchFiles()
 	if err != nil {
 		return nil, err
 	}
-	u.held = append(u.held, watchers...)
-	for _, f := range watchers {
-		i, err := passOn(t, "an IPC watcher", f)
+	for _, w := range watchers {
+		u.held = append(u.held, w.File)
+	}
+	st.Watches = make(map[int]ipc.Watch, len(watchers))
+	for _, w := range watchers {
+		i, err := passOn(t, "an IPC watcher", w.File)
 		if err != nil {
 			return nil, err
 		}
 		st.Watchers = append(st.Watchers, i)
+		st.Watches[i] = w.Watch
 	}
 	return st, nil
 }
@@ -832,7 +841,7 @@ func (a *adopted) commit() error {
 			}
 			continue
 		}
-		if err := a.srv.AdoptWatcher(f); err != nil {
+		if err := a.srv.AdoptWatcher(f, a.a.state.watch(n)); err != nil {
 			return err
 		}
 	}

@@ -3,6 +3,7 @@ package ipc
 import (
 	"errors"
 	"image"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -24,15 +25,17 @@ func TestParseRequest(t *testing.T) {
 		}
 	}
 	for text, want := range map[string]request{
-		`{"request":"icon","params":{"window":7,"size":32}}`: iconRequest{Window: 7, Size: 32},
-		`{"request":"binary"}`:                               binaryRequest{},
-		`{"request":"watch"}`:                                watchRequest{},
-		`{"request":"watch","params":{"snapshot":true}}`:     watchRequest{Snapshot: true},
+		`{"request":"icon","params":{"window":7,"size":32}}`:                                           iconRequest{Window: 7, Size: 32},
+		`{"request":"binary"}`:                                                                         binaryRequest{},
+		`{"request":"watch"}`:                                                                          watchRequest{},
+		`{"request":"watch","params":{"snapshot":true}}`:                                               watchRequest{Snapshot: true},
+		`{"request":"watch","params":{"kinds":["output"]}}`:                                            watchRequest{Kinds: wmipc.Kinds{wmipc.EventOutput}},
+		`{"request":"set_watch_kinds","params":{"stream":"a"}}`:                                        watchKindsRequest{Stream: "a"},
 		`{"request":"create_output","params":{"mode":{"width":800,"height":600,"refresh_mhz":30000}}}`: createOutputRequest{spec: OutputSpec{Size: image.Pt(800, 600), RefreshMHz: 30000}},
 		`{"request":"remove_output","params":{"name":"VIRT-2"}}`:                                       removeOutputRequest{Name: "VIRT-2"},
 		`{"request":"upgrade","params":{"binary":"/run/lys-wm","notice":true}}`:                        upgradeRequest{Binary: "/run/lys-wm", Notice: true},
 	} {
-		if r, err := parseRequest([]byte(text)); err != nil || r != want {
+		if r, err := parseRequest([]byte(text)); err != nil || !reflect.DeepEqual(r, want) {
 			t.Fatalf("%s parsed to %+v, %v; want %+v", text, r, err, want)
 		}
 	}

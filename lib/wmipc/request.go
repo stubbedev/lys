@@ -26,9 +26,27 @@ type DispatchParams struct {
 }
 
 // WatchParams are the params of KindWatch: Snapshot starts the stream
-// with the events that build the current state.
+// with the events that build the current state, and Kinds are the events
+// it carries.
 type WatchParams struct {
-	Snapshot bool `json:"snapshot,omitempty"`
+	Snapshot bool  `json:"snapshot,omitempty"`
+	Kinds    Kinds `json:"kinds,omitempty"`
+}
+
+// StreamID names one watch stream of a lys-wm, across its upgrades too.
+type StreamID string
+
+// WatchResult is the result of KindWatch, ahead of the events. A lys-wm
+// that cannot change the events of a stream answers none.
+type WatchResult struct {
+	Stream StreamID `json:"stream"`
+}
+
+// SetWatchKindsParams are the params of KindSetWatchKinds: the stream and
+// the events it carries from now on.
+type SetWatchKindsParams struct {
+	Stream StreamID `json:"stream"`
+	Kinds  Kinds    `json:"kinds,omitempty"`
 }
 
 // IconParams are the params of KindIcon: the window and the edge in

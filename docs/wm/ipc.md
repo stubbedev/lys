@@ -46,7 +46,8 @@ response line, and the server closes the connection (except `watch` and
 | `create_output` | `mode` (`width`, `height`, `refresh_mhz`), optional `name`, `scale` |
 | `remove_output` | `name` |
 | `set_workspace_layout` | The [workspace layout](#workspace-layouts) |
-| `watch` | optional `snapshot` |
+| `watch` | optional `snapshot`, `kinds`; see [Events](#events) |
+| `set_watch_kinds` | `stream` (as `watch` answered it), optional `kinds` |
 | `capture` | none; see [Input capture](#input-capture) |
 | every query | none |
 
@@ -373,11 +374,20 @@ The trace format is described in [Frame pacing](./frame-pacing#the-trace).
 
 ## Events
 
-`watch` answers `{"version":2}`, then writes one JSON object per line, each
-with an `event` field. With the param `"snapshot":true` it first writes the current
-state as the events that would build it from nothing (outputs, workspaces,
-windows, focus, scratchpads, layers, binds, submap, layout, locks, ...). The
-snapshot and the live stream are cut in one loop pass, so nothing falls
+`watch` answers `{"version":2,"result":{"stream":"<id>"}}`, then writes one JSON
+object per line, each with an `event` field. The param `kinds` lists the events
+to write, `{"request":"watch","params":{"kinds":["output","workspace"]}}`; without
+it, or with an empty list, every event is written. A name that is not in the
+table below is refused with `invalid`.
+
+`set_watch_kinds` changes the `kinds` of an open watch, on a connection of its
+own: once it is answered, every later event of the new `kinds` is on the stream.
+An upgrade of lys-wm keeps a watch with its ID and its `kinds`.
+
+With the param `"snapshot":true` a watch first writes the current state as the
+events that would build it from nothing (outputs, workspaces, windows, focus,
+scratchpads, layers, binds, submap, layout, locks, ...), those of its `kinds`.
+The snapshot and the live stream are cut in one loop pass, so nothing falls
 between them.
 
 Events from one loop pass arrive in this order: `dispatch`; per output
@@ -425,7 +435,7 @@ its changes; `focus`; `show_desktop`; `mru`; `switcher`; `binds`; `submap`;
 | `bell` | `window` (ID or `null`) | `xdg_system_bell_v1` rang |
 | `window_menu` | `window`, `x`, `y` | `xdg_toplevel.show_window_menu`; the point is in layout coordinates |
 
-A watcher 256 events behind is disconnected; reconnect and re-query.
+A watcher 256 events of its `kinds` behind is disconnected; reconnect and re-query.
 
 ## Input capture
 

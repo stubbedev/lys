@@ -10724,6 +10724,7 @@
       "encoding/json",
       "errors",
       "fmt",
+      "iter",
       "math",
       "slices",
       "strconv",
@@ -22336,6 +22337,7 @@
       "maps",
       "math",
       "net",
+      "reflect",
       "regexp",
       "testing"
     ]
@@ -23358,6 +23360,7 @@
     "external": [
       "bufio",
       "bytes",
+      "crypto/rand",
       "encoding/json",
       "encoding/json/jsontext",
       "encoding/json/v2",
@@ -23393,6 +23396,7 @@
       "image/color",
       "reflect",
       "runtime",
+      "strconv",
       "testing"
     ]
   },
