@@ -78,7 +78,7 @@ func (n nightTint) schedule() (days nightlight.Daylight, night nightlight.Settin
 	if !n.cfg.AutoSchedule {
 		return nil, nightlight.Setting{}, false, nil
 	}
-	if night, err = nightlight.NewSetting(int(n.cfg.Temperature), int(n.cfg.Gamma)); err != nil {
+	if night, err = nightlight.NewSetting(n.cfg.Temperature, n.cfg.Gamma); err != nil {
 		return nil, nightlight.Setting{}, false, err
 	}
 	if n.cfg.Schedule == config.NightlightScheduleCustom {

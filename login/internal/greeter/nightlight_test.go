@@ -82,7 +82,7 @@ var (
 
 func nightOf(t *testing.T, cfg config.NightlightConfig) nightlight.Setting {
 	t.Helper()
-	s, err := nightlight.NewSetting(int(cfg.Temperature), int(cfg.Gamma))
+	s, err := nightlight.NewSetting(cfg.Temperature, cfg.Gamma)
 	if err != nil {
 		t.Fatal(err)
 	}
