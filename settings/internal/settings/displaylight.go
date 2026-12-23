@@ -9,7 +9,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -18,43 +17,42 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// brightnessControl is lys-shell's brightness daemon: the level of each
-// output a backlight or DDC/CI monitor drives, and setting one.
+// brightnessControl is lys-shell's brightness of the displays: the level
+// of each one a backlight or DDC/CI monitor drives, and setting one.
 type brightnessControl interface {
-	levels(ctx context.Context, outputs []string) (map[string]float64, error)
-	set(ctx context.Context, output string, percent int32) (float64, error)
+	// follow has handle take the levels now and each new ones, and failed
+	// why there are none, until close.
+	follow(handle func([]brightness.Level), failed func(error)) error
+	set(ctx context.Context, output string, change brightness.Change) (float64, error)
 	close() error
 }
 
-type shellBrightness struct{ shellService }
+type shellBrightness struct {
+	conn   *dbus.Conn
+	client *brightness.Client
+}
 
 func openBrightness(dial func() (*dbus.Conn, error)) (brightnessControl, error) {
-	svc, err := openShellService(dial, brightness.Address)
+	conn, err := dialShell(dial)
 	if err != nil {
 		return nil, err
 	}
-	return &shellBrightness{svc}, nil
+	return &shellBrightness{conn: conn, client: brightness.NewClient(conn)}, nil
 }
 
-func (c *shellBrightness) levels(ctx context.Context, outputs []string) (map[string]float64, error) {
-	out, err := dbusx.Ask[map[string]float64](ctx, c.Remote, "Levels", outputs)
-	if err != nil {
-		return nil, fmt.Errorf("read the displays' brightness from lys-shell: %w", err)
-	}
-	return out, nil
+func (c *shellBrightness) follow(handle func([]brightness.Level), failed func(error)) error {
+	_, err := c.client.Follow(context.Background(), handle, failed)
+	return err
 }
 
-func (c *shellBrightness) set(ctx context.Context, output string, percent int32) (float64, error) {
-	var name string
-	var level float64
-	if err := c.Call(ctx, "Apply", []any{&name, &level}, output, false, percent); err != nil {
-		return 0, fmt.Errorf("set %s's brightness to %d%% in lys-shell: %w", output, percent, err)
-	}
-	return level, nil
+func (c *shellBrightness) set(ctx context.Context, output string, change brightness.Change) (float64, error) {
+	return c.client.Set(ctx, output, change)
 }
+
+func (c *shellBrightness) close() error { return c.conn.Close() }
 
 // displayLight is the brightness of the displays the Displays page
-// shows: read from lys-shell for every output, set for one.
+// shows, as lys-shell last told it.
 type displayLight struct {
 	ctl    brightnessControl
 	levels map[string]float64
@@ -62,51 +60,62 @@ type displayLight struct {
 	known  bool
 }
 
-type lightRead struct {
-	ctl    brightnessControl
-	levels map[string]float64
-	err    error
+func (p *displaysPanel) followBrightness() {
+	type opened struct {
+		ctl brightnessControl
+		err error
+	}
+	asyncAlways(p.k, func() opened {
+		ctl, err := p.k.brightness()
+		if err != nil {
+			return opened{err: err}
+		}
+		if err := ctl.follow(
+			func(levels []brightness.Level) { p.k.invoke(func() { p.brightnessTold(levels, nil) }) },
+			func(err error) { p.k.invoke(func() { p.brightnessTold(nil, err) }) },
+		); err != nil {
+			return opened{err: errors.Join(err, ctl.close())}
+		}
+		return opened{ctl: ctl}
+	}, func(o opened) {
+		switch {
+		case p.closed && o.ctl != nil:
+			_ = o.ctl.close()
+		case o.err != nil:
+			p.brightnessTold(nil, o.err)
+		default:
+			p.light.ctl = o.ctl
+		}
+	})
 }
 
-func (p *displaysPanel) readBrightness() {
-	names := make([]string, len(p.heads))
-	for i, h := range p.heads {
-		names[i] = h.Name
+func (p *displaysPanel) brightnessTold(levels []brightness.Level, err error) {
+	if p.closed {
+		return
 	}
-	ctl := p.light.ctl
-	asyncAlways(p.k, func() lightRead {
-		if ctl == nil {
-			opened, err := p.k.brightness()
-			if err != nil {
-				return lightRead{err: err}
-			}
-			ctl = opened
-		}
-		levels, err := callWithin(shellCallWait, func(ctx context.Context) (map[string]float64, error) { return ctl.levels(ctx, names) })
-		return lightRead{ctl: ctl, levels: levels, err: err}
-	}, func(r lightRead) {
-		if p.closed {
-			if r.ctl != nil {
-				_ = r.ctl.close()
-			}
-			return
-		}
-		p.light = displayLight{ctl: r.ctl, levels: r.levels, err: r.err, known: true}
-		p.showBrightness()
-	})
+	p.light.known, p.light.err = true, err
+	p.light.levels = make(map[string]float64, len(levels))
+	for _, l := range levels {
+		p.light.levels[l.Output] = l.Percent
+	}
+	p.showBrightness()
 }
 
 func (p *displaysPanel) setBrightness(v float64) {
 	if p.light.ctl == nil || p.selected >= len(p.draft) {
 		return
 	}
-	ctl, name, percent := p.light.ctl, p.draft[p.selected].Name, int32(math.Round(v))
+	ctl, name := p.light.ctl, p.draft[p.selected].Name
 	type result struct {
 		level float64
 		err   error
 	}
 	async(p.k, func() result {
-		level, err := callWithin(shellCallWait, func(ctx context.Context) (float64, error) { return ctl.set(ctx, name, percent) })
+		change, err := brightness.Absolute(math.Round(v))
+		if err != nil {
+			return result{err: err}
+		}
+		level, err := callWithin(shellCallWait, func(ctx context.Context) (float64, error) { return ctl.set(ctx, name, change) })
 		return result{level, err}
 	}, func(r result) {
 		if p.closed {
@@ -156,22 +165,22 @@ type nightlightControl interface {
 	preview(ctx context.Context, kelvin uint32) error
 }
 
-type shellNightlight struct{ shellService }
+type shellNightlight struct {
+	shellService
+	client *nightlight.Client
+}
 
 func openNightlight(dial func() (*dbus.Conn, error)) (nightlightControl, error) {
 	svc, err := openShellService(dial, nightlight.Address)
 	if err != nil {
 		return nil, err
 	}
-	return &shellNightlight{svc}, nil
+	return &shellNightlight{shellService: svc, client: nightlight.NewClient(svc.conn)}, nil
 }
 
 func (c *shellNightlight) read(ctx context.Context) (bool, error) {
-	on, err := dbusx.Read(ctx, c.Remote, nightlight.Enabled)
-	if err != nil {
-		return false, fmt.Errorf("read the night light from lys-shell: %w", err)
-	}
-	return on, nil
+	status, err := c.client.Status(ctx)
+	return status.Enabled, err
 }
 
 func (c *shellNightlight) changes(ctx context.Context) (<-chan struct{}, error) {
@@ -179,14 +188,11 @@ func (c *shellNightlight) changes(ctx context.Context) (<-chan struct{}, error) 
 }
 
 func (c *shellNightlight) set(ctx context.Context, on bool) error {
-	return c.Call(ctx, "SetEnabled", nil, on)
+	return c.client.SetEnabled(ctx, on)
 }
 
 func (c *shellNightlight) preview(ctx context.Context, kelvin uint32) error {
-	if err := c.Call(ctx, "Preview", nil, kelvin); err != nil {
-		return fmt.Errorf("preview %dK in lys-shell: %w", kelvin, err)
-	}
-	return nil
+	return c.client.Preview(ctx, kelvin)
 }
 
 var nightlightSwitch = switchSpec[bool]{
@@ -306,7 +312,7 @@ func (e *kelvinEditor) previewing(on bool) {
 // the warmest temperature the slider offers to the coolest.
 func kelvinTrack() []render.Color {
 	out := make([]render.Color, kelvinStops)
-	for i := range out {
+	for i := range uint32(kelvinStops) {
 		temp := warmestKelvin + (coolestKelvin-warmestKelvin)*i/(kelvinStops-1)
 		setting, err := nightlight.NewSetting(temp, 100)
 		if err != nil {

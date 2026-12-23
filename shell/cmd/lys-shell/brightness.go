@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/internal/cli"
@@ -57,13 +56,17 @@ func brightnessCommand() *cli.Command {
 
 func (s setLevel) run(m *cli.Matches) error {
 	return withDaemon(daemon{label: "Brightness", address: brightness.Address}, func(m *cli.Matches, p *daemonProxy) error {
-		output, _ := cli.Value[string](m, "output")
-		var name string
-		var level float64
-		if err := p.call("set brightness", "Apply", []any{&name, &level}, output, s.change.IsRelative(), s.change.Percent()); err != nil {
+		output, named := cli.Value[string](m, "output")
+		level, err := ask(p, "set brightness", func(ctx context.Context) (float64, error) {
+			return brightness.NewClient(p.conn).Set(ctx, output, s.change)
+		})
+		if err != nil {
 			return err
 		}
-		fmt.Fprintf(m.Stdout(), "%s: %d%%\n", name, int64(math.Round(level)))
+		if named {
+			fmt.Fprintf(m.Stdout(), "%s: ", output)
+		}
+		fmt.Fprintf(m.Stdout(), "%.0f%%\n", level)
 		return nil
 	})(m)
 }

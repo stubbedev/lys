@@ -93,7 +93,7 @@ func (d *nightlightDay) configChanged() {
 // an error the words say what could not be shown, the error why.
 func nightDay(k *kit, cfg config.NightlightConfig, now time.Time) (string, []render.Color, float64, error) {
 	t := locale.T()
-	night, err := nightlight.NewSetting(int(cfg.Temperature), int(cfg.Gamma))
+	night, err := nightlight.NewSetting(cfg.Temperature, cfg.Gamma)
 	if err != nil {
 		return t.Get("settings-nightlight-day-failed"), nil, 0, err
 	}

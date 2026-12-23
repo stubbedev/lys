@@ -1,6 +1,7 @@
 package nightlight
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/memfd"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
@@ -34,7 +36,7 @@ const (
 )
 
 // ErrUnsupported is a compositor that offers neither colour protocol.
-var ErrUnsupported = errors.New("nightlight: the compositor offers neither " + ctmIface + " nor " + gammaIface)
+var ErrUnsupported = dbusx.ErrUnavailable.Errorf("nightlight: the compositor offers neither %s nor %s", ctmIface, gammaIface)
 
 // RefusedError is the compositor turning the filter away because another
 // client already controls the display colours.
@@ -42,6 +44,9 @@ type RefusedError struct {
 	Protocol string
 	Output   string
 }
+
+// Unwrap is the name the bus has for a refusal.
+func (e *RefusedError) Unwrap() error { return dbusx.ErrRefused }
 
 func (e *RefusedError) Error() string {
 	if e.Output == "" {
@@ -356,6 +361,43 @@ func (f *Filter) refuseLocked(err error) {
 		f.refused = err
 	}
 }
+
+// Settle waits until the compositor has answered every request so far, and
+// returns why it refused them, nil when it took them. ctx ends the wait.
+func (f *Filter) Settle(ctx context.Context) error {
+	// A gamma control is given its ramp size in answer to the first sync,
+	// and the ramps sent on that are refused before the second.
+	for range 2 {
+		if err := f.sync(ctx); err != nil {
+			return err
+		}
+	}
+	return f.Refused()
+}
+
+func (f *Filter) sync(ctx context.Context) error {
+	reply := &syncReply{ch: make(chan struct{})}
+	f.mu.Lock()
+	cb := wl.NewCallback(f.ctx)
+	cb.AddDoneHandler(reply)
+	err := f.ctx.SendRequest(f.display, 0, cb)
+	f.mu.Unlock()
+	if err != nil {
+		return fmt.Errorf("nightlight: ask the compositor whether it is done: %w", err)
+	}
+	select {
+	case <-reply.ch:
+		return nil
+	case <-f.ended:
+		return errors.Join(errors.New("nightlight: the filter closed before the compositor was done"), f.Err())
+	case <-ctx.Done():
+		return fmt.Errorf("nightlight: wait for the compositor: %w", ctx.Err())
+	}
+}
+
+type syncReply struct{ ch chan struct{} }
+
+func (r *syncReply) HandleCallbackDone(wl.CallbackDoneEvent) { close(r.ch) }
 
 func (f *Filter) notify() {
 	if f.changed != nil {

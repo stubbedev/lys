@@ -1,6 +1,8 @@
 package nightlight
 
 import (
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -10,82 +12,134 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
-func TestTheDaemonSwitchesAndAnnouncesTheNightLight(t *testing.T) {
-	bus := dbustest.Start(t)
-	var asked calls[bool]
-	d := NewDaemon(asked.add, func(int) { t.Error("nothing asked for a preview") })
-	shellbustest.Serve(t, bus.Conn(t), d.Export)
-	client := bus.Conn(t)
-	obj := client.Object(Address.Name, Address.Path)
-	if err := obj.Call(Interface+".SetEnabled", 0, true).Err; err != nil {
-		t.Fatal(err)
+// fakeControl records what it is asked, and fails with refusal.
+type fakeControl struct {
+	mu      sync.Mutex
+	asked   []string
+	refusal error
+	// switched runs as the night light is switched.
+	switched func(on bool)
+}
+
+func (c *fakeControl) ask(what string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.asked = append(c.asked, what)
+	return c.refusal
+}
+
+func (c *fakeControl) SetEnabled(on bool) error {
+	if c.switched != nil {
+		c.switched(on)
 	}
-	if got := asked.list(); len(got) != 1 || !got[0] {
-		t.Fatalf("SetEnabled(true) asked the shell for %v", got)
-	}
-	changes := make(chan map[string]dbus.Variant, 4)
-	watch, err := dbusx.WatchSignals(t.Context(), client, dbusx.FromOwner(Address.Name), func(err error) { t.Error(err) },
-		dbusx.On(dbusx.PropertiesChanged, Address.Path, func(c dbusx.ChangedProperties, _ dbus.Sequence) error {
-			changes <- c.Changed
-			return nil
-		}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = watch.Stop() })
-	d.Show(false)
-	d.Show(true)
-	if got := waittest.For(t, changes, "switching on announced"); got[string(Enabled)].Value() != true {
-		t.Errorf("announced %v, want Enabled true", got)
-	}
-	select {
-	case got := <-changes:
-		t.Errorf("an unchanged state announced %v", got)
-	default:
-	}
-	v, err := obj.GetProperty(Interface + "." + string(Enabled))
-	if err != nil || v.Value() != true {
-		t.Errorf("Enabled reads %v, %v; want true", v, err)
+	return c.ask(fmt.Sprintf("enabled %v", on))
+}
+
+func (c *fakeControl) Preview(kelvin uint32) error { return c.ask(fmt.Sprintf("preview %d", kelvin)) }
+
+func (c *fakeControl) refuse(err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.refusal = err
+}
+
+func (c *fakeControl) requireAsked(t *testing.T, want ...string) {
+	t.Helper()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !slices.Equal(c.asked, want) {
+		t.Errorf("asked for %q, want %q", c.asked, want)
 	}
 }
 
-func TestTheDaemonPreviewsOnlyATemperatureInRange(t *testing.T) {
+func serveControl(t *testing.T, control Control) (*Daemon, *Client) {
+	t.Helper()
 	bus := dbustest.Start(t)
-	var previewed calls[int]
-	d := NewDaemon(func(bool) { t.Error("a preview switched the night light") }, previewed.add)
+	d := NewDaemon(control)
 	shellbustest.Serve(t, bus.Conn(t), d.Export)
-	obj := bus.Conn(t).Object(Address.Name, Address.Path)
-	if err := obj.Call(Interface+".Preview", 0, uint32(3200)).Err; err != nil {
+	return d, NewClient(bus.Conn(t))
+}
+
+func TestASwitchIsPublishedBeforeItIsAnswered(t *testing.T) {
+	var d *Daemon
+	on := Status{Enabled: true, Temperature: 3400}
+	control := &fakeControl{switched: func(enabled bool) {
+		if enabled {
+			d.Show(on)
+			return
+		}
+		d.Show(Status{})
+	}}
+	d, client := serveControl(t, control)
+	for _, c := range []struct {
+		on   bool
+		want Status
+	}{{true, on}, {false, Status{}}} {
+		if err := client.SetEnabled(t.Context(), c.on); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := client.Status(t.Context()); err != nil || got != c.want {
+			t.Errorf("once switched %v the night light is %+v, %v; want %+v", c.on, got, err, c.want)
+		}
+	}
+	control.requireAsked(t, "enabled true", "enabled false")
+}
+
+func TestTheTemperatureIsAnnouncedWithTheSwitchAndOnlyWhenItMoves(t *testing.T) {
+	d, client := serveControl(t, &fakeControl{})
+	seen := dbusxtest.Following(t, client.Follow)
+	requireNext := func(want Status) {
+		t.Helper()
+		if got := waittest.For(t, seen, "the night light"); got != want {
+			t.Fatalf("followed %+v, want %+v", got, want)
+		}
+	}
+	requireNext(Status{})
+	d.Show(Status{})
+	d.Show(Status{Enabled: true, Temperature: 6500})
+	requireNext(Status{Enabled: true, Temperature: 6500})
+	d.Show(Status{Enabled: true, Temperature: 6500})
+	d.Show(Status{Enabled: true, Temperature: 6499})
+	requireNext(Status{Enabled: true, Temperature: 6499})
+	d.Show(Status{})
+	requireNext(Status{})
+}
+
+func TestOnlyATemperatureInRangeIsPreviewed(t *testing.T) {
+	control := &fakeControl{}
+	_, client := serveControl(t, control)
+	if err := client.Preview(t.Context(), 3200); err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range []uint32{MinTemp - 1, MaxTemp + 1} {
-		err := obj.Call(Interface+".Preview", 0, bad).Err
-		if dbusxtest.ErrorName(err) != dbusx.NameInvalidArgs || !strings.Contains(err.Error(), "outside") {
+	for _, bad := range []uint32{0, MinTemp - 1, MaxTemp + 1} {
+		if err := client.Preview(t.Context(), bad); !errors.Is(err, dbusx.ErrInvalidArgs) || !strings.Contains(err.Error(), "outside") {
 			t.Errorf("Preview(%d) = %v, want the range refused", bad, err)
 		}
 	}
-	if got := previewed.list(); !slices.Equal(got, []int{3200}) {
-		t.Errorf("previewed %v, want only 3200", got)
+	control.requireAsked(t, "preview 3200")
+	if status, err := client.Status(t.Context()); err != nil || status != (Status{}) {
+		t.Errorf("a preview left the status %+v, %v", status, err)
 	}
 }
 
-type calls[T any] struct {
-	mu   sync.Mutex
-	seen []T
-}
-
-func (c *calls[T]) add(v T) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.seen = append(c.seen, v)
-}
-
-func (c *calls[T]) list() []T {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return slices.Clone(c.seen)
+func TestWhatKeepsTheTintOffIsNamed(t *testing.T) {
+	control := &fakeControl{}
+	_, client := serveControl(t, control)
+	for _, c := range []struct{ why, is error }{
+		{ErrUnsupported, dbusx.ErrUnavailable},
+		{&RefusedError{Protocol: ctmIface}, dbusx.ErrRefused},
+	} {
+		control.refuse(c.why)
+		for what, err := range map[string]error{
+			"switching":  client.SetEnabled(t.Context(), true),
+			"previewing": client.Preview(t.Context(), 3000),
+		} {
+			if !errors.Is(err, c.is) || !strings.Contains(err.Error(), c.why.Error()) {
+				t.Errorf("%s: %v, want %q as %v", what, err, c.why, c.is)
+			}
+		}
+	}
 }

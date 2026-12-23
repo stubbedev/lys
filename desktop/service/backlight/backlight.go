@@ -66,7 +66,7 @@ func (d Device) Percentage() float64 {
 	if d.Max == 0 {
 		return 0
 	}
-	return float64(d.Brightness) / float64(d.Max) * 100
+	return float64(d.Brightness) * 100 / float64(d.Max)
 }
 
 // AveragePercentage is the mean level across devices, false when there

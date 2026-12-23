@@ -20,7 +20,7 @@ func TestAShellWithoutTheServicesOffersNoDisplaySources(t *testing.T) {
 
 func TestTheDisplaySourcesReadTheShellsServices(t *testing.T) {
 	ctx := ModuleContext{
-		BrightnessDaemon: brightness.NewDaemon(nil, func() (string, bool) { return "", false }, func() float64 { return 0 }),
+		OutputBrightness: brightness.NewOutputs(nil, func() (string, bool) { return "", false }, func() float64 { return 0 }),
 		Nightlight:       &nightlightService{},
 		SetConfig:        func(string, any, func(error)) {},
 		Themes:           config.BuiltinThemes,

@@ -4,182 +4,116 @@ import (
 	"context"
 	"errors"
 	"math"
-	"strings"
-	"sync"
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/service/backlight"
+	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
-type fakeSource struct {
-	mu      sync.Mutex
-	devices []Device
-	setErr  error
-	sets    []string
-}
-
-func (f *fakeSource) Devices(context.Context) ([]Device, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]Device(nil), f.devices...), nil
-}
-
-func (f *fakeSource) Subscribe(context.Context) (<-chan struct{}, func(), error) {
-	return nil, func() {}, nil
-}
-
-func (f *fakeSource) Set(_ context.Context, name string, percent float64) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.setErr != nil {
-		return f.setErr
-	}
-	f.sets = append(f.sets, name)
-	for i, d := range f.devices {
-		if d.Name == name {
-			f.devices[i].Brightness = backlight.RawLevel(percent, d.Max)
-		}
-	}
-	return nil
-}
-
-func (f *fakeSource) level(name string) uint32 {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for _, d := range f.devices {
-		if d.Name == name {
-			return d.Brightness
-		}
-	}
-	return math.MaxUint32
-}
-
-func laptopWithMonitor() *fakeSource {
-	return &fakeSource{devices: []Device{
-		{Name: "intel_backlight", Type: TypeRaw, Brightness: 500, Max: 1000, Connector: "eDP-1"},
-		{Name: "ddci2c-6", Type: TypeDDC, Brightness: 40, Max: 100, Connector: "DP-2"},
-	}}
-}
-
-func TestSetOutputChangesOnlyThatOutputsDevices(t *testing.T) {
-	src := laptopWithMonitor()
-	level, err := setOutput(t.Context(), src, "DP-2", heldChange{Relative(15), 5})
-	if err != nil || level != 55 {
-		t.Fatalf("+15 on DP-2 = %v, %v; want 55", level, err)
-	}
-	if src.level("ddci2c-6") != 55 || src.level("intel_backlight") != 500 {
-		t.Errorf("levels: monitor %d panel %d, want 55 and the panel untouched", src.level("ddci2c-6"), src.level("intel_backlight"))
-	}
-	level, err = setOutput(t.Context(), src, "eDP-1", heldChange{Relative(-100), 5})
-	if err != nil || level != 5 || src.level("intel_backlight") != 50 {
-		t.Errorf("-100 on eDP-1 = %v, %v (raw %d); want the 5%% floor", level, err, src.level("intel_backlight"))
-	}
-}
-
-func TestSetOutputFailsLoudly(t *testing.T) {
-	src := laptopWithMonitor()
-	if _, err := setOutput(t.Context(), src, "HDMI-A-1", heldChange{Relative(10), 5}); err == nil || !strings.Contains(err.Error(), "drives output HDMI-A-1") {
-		t.Errorf("an output without a device: %v", err)
-	}
-	src.setErr = errors.New("logind: access denied")
-	_, err := setOutput(t.Context(), src, "eDP-1", heldChange{Relative(10), 5})
-	if err == nil || err.Error() != "brightness: set intel_backlight on eDP-1: logind: access denied" {
-		t.Errorf("a failed write: %v", err)
-	}
-	if len(src.sets) != 0 {
-		t.Errorf("writes recorded despite failing: %v", src.sets)
-	}
-}
-
-func serveDaemon(t *testing.T, src Source, focused func() (string, bool)) dbus.BusObject {
+func serveOutputs(t *testing.T, outputs *Outputs) *Client {
 	t.Helper()
 	bus := dbustest.Start(t)
-	shellbustest.Serve(t, bus.Conn(t), NewDaemon(src, focused, func() float64 { return 5 }).Export)
-	return bus.Conn(t).Object(Address.Name, Address.Path)
+	shellbustest.Serve(t, bus.Conn(t), newDaemon(outputs, 0).Export)
+	return NewClient(bus.Conn(t))
 }
 
-func apply(obj dbus.BusObject, output string, relative bool, percent int32) (string, float64, error) {
-	var name string
-	var level float64
-	err := obj.Call(Interface+".Apply", 0, output, relative, percent).Store(&name, &level)
-	return name, level, err
+// mute is a source that never says it changed.
+type mute struct{ *backlighttest.Source }
+
+func (mute) Subscribe(ctx context.Context) (<-chan struct{}, func(), error) {
+	return backlight.NewBroadcast().Subscribe(ctx)
 }
 
-func TestDaemonAppliesToTheFocusedOrNamedOutput(t *testing.T) {
-	src := laptopWithMonitor()
-	obj := serveDaemon(t, src, func() (string, bool) { return "eDP-1", true })
-	if name, level, err := apply(obj, "", true, 10); err != nil || name != "eDP-1" || level != 60 {
-		t.Errorf("focused +10 = %q %v %v, want eDP-1 at 60", name, level, err)
-	}
-	if name, level, err := apply(obj, "DP-2", false, 0); err != nil || name != "DP-2" || level != 5 {
-		t.Errorf("DP-2 at 0 = %q %v %v, want DP-2 held at 5", name, level, err)
-	}
-}
-
-func TestDaemonRefusesWithoutFocusOrWithABadLevel(t *testing.T) {
-	obj := serveDaemon(t, laptopWithMonitor(), func() (string, bool) { return "", false })
-	_, _, err := apply(obj, "", true, 10)
-	de, ok := errors.AsType[dbus.Error](err)
-	if !ok || de.Name != dbusx.NameFailed || de.Body[0] != "the compositor reports no focused output; name one with --output" {
-		t.Errorf("no focus: %v", err)
-	}
-	_, _, err = apply(obj, "eDP-1", false, 101)
-	de, ok = errors.AsType[dbus.Error](err)
-	if !ok || de.Name != dbusx.NameInvalidArgs || de.Body[0] != "101 is not in 0..=100" {
-		t.Errorf("level 101: %v", err)
+func TestTheClientSetsAnOutputAndReadsItsNewLevel(t *testing.T) {
+	client := serveOutputs(t, laptop(mute{backlighttest.NewSource(panel, monitor)}))
+	for _, step := range []struct {
+		output string
+		change Change
+		level  float64
+		levels []Level
+	}{
+		{"", Relative(10), 60, []Level{{"DP-2", 40}, {"eDP-1", 60}}},
+		{"DP-2", mustAbsolute(t, 0), testFloor, []Level{{"DP-2", testFloor}, {"eDP-1", 60}}},
+		{"eDP-1", Relative(250), 100, []Level{{"DP-2", testFloor}, {"eDP-1", 100}}},
+	} {
+		level, err := client.Set(t.Context(), step.output, step.change)
+		if err != nil || level != step.level {
+			t.Errorf("%+v on %q = %v, %v; want %v", step.change, step.output, level, err, step.level)
+		}
+		if levels, err := client.Levels(t.Context()); err != nil || !slices.Equal(levels, step.levels) {
+			t.Errorf("once %+v on %q was answered the levels are %v, %v; want %v", step.change, step.output, levels, err, step.levels)
+		}
 	}
 }
 
-func TestDaemonReportsTheLevelOfEachOutputADeviceDrives(t *testing.T) {
-	obj := serveDaemon(t, laptopWithMonitor(), func() (string, bool) { return "", false })
-	var levels map[string]float64
-	if err := obj.Call(Interface+".Levels", 0, []string{"eDP-1", "DP-2", "HDMI-A-1"}).Store(&levels); err != nil {
+func TestTheDaemonRefusesUnderTheSharedNames(t *testing.T) {
+	src := backlighttest.NewSource(panel, monitor)
+	client := serveOutputs(t, laptop(src))
+	for _, c := range []struct {
+		method, output string
+		percent        float64
+		name           string
+	}{
+		{"Set", "eDP-1", math.NaN(), dbusx.NameInvalidArgs},
+		{"Set", "eDP-1", math.Inf(1), dbusx.NameInvalidArgs},
+		{"Set", "eDP-1", 100.5, dbusx.NameInvalidArgs},
+		{"Set", "eDP-1", -1, dbusx.NameInvalidArgs},
+		{"Adjust", "eDP-1", math.NaN(), dbusx.NameInvalidArgs},
+		{"Adjust", "eDP-1", math.Inf(-1), dbusx.NameInvalidArgs},
+		{"Set", "DP-9", 50, dbusx.NameNotFound},
+		{"Adjust", "HDMI-A-1", 5, dbusx.NameUnavailable},
+	} {
+		if err := client.remote.Call(t.Context(), c.method, nil, c.output, c.percent); dbusxtest.ErrorName(err) != c.name {
+			t.Errorf("%s(%q, %v) = %v, want %s", c.method, c.output, c.percent, err, c.name)
+		}
+	}
+	if n := src.Writes(); n != 0 {
+		t.Errorf("refused calls wrote %d levels", n)
+	}
+	if _, err := client.Set(t.Context(), "", Relative(5)); err != nil {
+		t.Errorf("after them: %v", err)
+	}
+}
+
+func TestTheLevelsFollowEveryHandAndPlug(t *testing.T) {
+	src := backlighttest.NewSource(panel, monitor)
+	outputs := laptop(src)
+	levels := dbusxtest.Following(t, serveOutputs(t, outputs).Follow)
+	requireNext := func(after string, want ...Level) {
+		t.Helper()
+		if got := waittest.For(t, levels, "the levels after "+after); !slices.Equal(got, want) {
+			t.Fatalf("after %s the levels are %v, want %v", after, got, want)
+		}
+	}
+	requireNext("following", Level{"DP-2", 40}, Level{"eDP-1", 50})
+	if err := src.Set(t.Context(), panel.Name, 50); err != nil {
 		t.Fatal(err)
 	}
-	if len(levels) != 2 || levels["eDP-1"] != 50 || levels["DP-2"] != 40 {
-		t.Errorf("levels %v, want eDP-1 at 50, DP-2 at 40 and HDMI-A-1, which no device drives, left out", levels)
-	}
-	var none map[string]float64
-	if err := obj.Call(Interface+".Levels", 0, []string{}).Store(&none); err != nil || len(none) != 0 {
-		t.Errorf("no outputs gave %v, %v", none, err)
-	}
-}
-
-func TestSetChangesTheFocusedOrNamedOutputAndLevelReadsIt(t *testing.T) {
-	src := laptopWithMonitor()
-	d := NewDaemon(src, func() (string, bool) { return "eDP-1", true }, func() float64 { return 5 })
-	if name, level, err := d.Level(t.Context(), ""); err != nil || name != "eDP-1" || level != 50 {
-		t.Errorf("focused level = %q %v %v, want eDP-1 at 50", name, level, err)
-	}
-	sixty, err := Absolute(60)
-	if err != nil {
+	if err := src.Set(t.Context(), panel.Name, 70); err != nil {
 		t.Fatal(err)
 	}
-	if name, level, err := d.Set(t.Context(), "", sixty); err != nil || name != "eDP-1" || level != 60 || src.level("intel_backlight") != 600 {
-		t.Errorf("focused 60 = %q %v %v, want eDP-1 at 60", name, level, err)
-	}
-	if name, level, err := d.Level(t.Context(), "DP-2"); err != nil || name != "DP-2" || level != 40 {
-		t.Errorf("DP-2 level = %q %v %v, want 40, the monitor untouched", name, level, err)
-	}
+	requireNext("a brightness key", Level{"DP-2", 40}, Level{"eDP-1", 70})
+	outputs.SetConnected([]string{"eDP-1"})
+	requireNext("the monitor's unplugging", Level{"eDP-1", 70})
+	src.Replug(panel)
+	requireNext("the panel's reset", Level{"eDP-1", 50})
+	outputs.SetConnected([]string{"DP-2", "eDP-1"})
+	src.Replug(panel, monitor)
+	requireNext("the monitor's return", Level{"DP-2", 40}, Level{"eDP-1", 50})
 }
 
-func TestSetAndLevelRefuseAnOutputNoDeviceDrivesOrNoFocus(t *testing.T) {
-	src := laptopWithMonitor()
-	d := NewDaemon(src, func() (string, bool) { return "", false }, func() float64 { return 5 })
-	if _, _, err := d.Level(t.Context(), ""); !errors.Is(err, ErrNoFocusedOutput) {
-		t.Errorf("no focus: %v, want ErrNoFocusedOutput", err)
+func TestTheClientSaysWhenTheShellIsNotThere(t *testing.T) {
+	client := NewClient(dbustest.Start(t).Conn(t))
+	if _, err := client.Levels(t.Context()); !errors.Is(err, dbusx.ErrNotRunning) {
+		t.Errorf("reading: %v, want ErrNotRunning", err)
 	}
-	if _, _, err := d.Set(t.Context(), "HDMI-A-1", Relative(10)); !errors.Is(err, ErrNoDevice) || !strings.Contains(err.Error(), "HDMI-A-1") {
-		t.Errorf("an output nothing drives: %v, want ErrNoDevice naming it", err)
-	}
-	if _, _, err := d.Level(t.Context(), "HDMI-A-1"); !errors.Is(err, ErrNoDevice) {
-		t.Errorf("level of an output nothing drives: %v, want ErrNoDevice", err)
-	}
-	if len(src.sets) != 0 {
-		t.Errorf("wrote %v", src.sets)
+	if _, err := client.Set(t.Context(), "", Relative(5)); !errors.Is(err, dbusx.ErrNotRunning) {
+		t.Errorf("setting: %v, want ErrNotRunning", err)
 	}
 }

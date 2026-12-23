@@ -1,14 +1,14 @@
 package nightlight
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
-	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/dbusx"
 )
 
 func openFilter(t *testing.T) (*Filter, *atomic.Int32) {
@@ -187,11 +187,47 @@ func TestSecondGammaClientIsRefused(t *testing.T) {
 	eventually(t, "owner's ramps kept", wantRamps(comp, "DP-1", warm.Ramps(comp.gammaSize)))
 }
 
+func TestSettleSaysWhetherTheCompositorTookTheTint(t *testing.T) {
+	for name, offers := range map[string]struct{ ctm, gamma bool }{"ctm": {ctm: true}, "gamma": {gamma: true}} {
+		t.Run(name, func(t *testing.T) {
+			comp := newCompositor(t, offers.ctm, offers.gamma)
+			comp.addOutput("DP-1")
+			owner, _ := openFilter(t)
+			if err := errors.Join(owner.Apply(mustSetting(t, 3000, 100)), owner.Settle(t.Context())); err != nil {
+				t.Fatalf("the first program: %v", err)
+			}
+			second, _ := openFilter(t)
+			if err := second.Apply(mustSetting(t, 6000, 100)); err != nil {
+				t.Fatal(err)
+			}
+			if err := second.Settle(t.Context()); !errors.Is(err, dbusx.ErrRefused) {
+				t.Errorf("a second program: %v, want ErrRefused", err)
+			}
+			second.Close()
+			if err := second.Settle(t.Context()); err == nil {
+				t.Error("a closed filter settled")
+			}
+		})
+	}
+}
+
+func TestSettleEndsWithItsContext(t *testing.T) {
+	comp := newCompositor(t, true, false)
+	f, _ := openFilter(t)
+	comp.mu.Lock()
+	defer comp.mu.Unlock()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := f.Settle(ctx); !errors.Is(err, context.Canceled) {
+		t.Errorf("an ended wait: %v", err)
+	}
+}
+
 func TestOpenWithoutAColourProtocol(t *testing.T) {
 	comp := newCompositor(t, false, false)
 	comp.addOutput("DP-1")
-	if _, err := Open(nil); !errors.Is(err, ErrUnsupported) {
-		t.Errorf("Open = %v, want ErrUnsupported", err)
+	if _, err := Open(nil); !errors.Is(err, ErrUnsupported) || !errors.Is(err, dbusx.ErrUnavailable) {
+		t.Errorf("Open = %v, want ErrUnsupported, which is ErrUnavailable", err)
 	}
 }
 
@@ -257,21 +293,10 @@ func eventuallyCommits(t *testing.T, c *compositor, want int) {
 // is answered in order, after the requests before it.
 func roundtripFilter(t *testing.T, f *Filter) {
 	t.Helper()
-	done := &syncDone{ch: make(chan struct{})}
-	f.mu.Lock()
-	wlcb := wl.NewCallback(f.ctx)
-	wlcb.AddDoneHandler(done)
-	err := f.ctx.SendRequest(f.display, 0, wlcb)
-	f.mu.Unlock()
-	if err != nil {
+	if err := f.sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	waittest.For(t, done.ch, "the sync reply")
 }
-
-type syncDone struct{ ch chan struct{} }
-
-func (d *syncDone) HandleCallbackDone(wl.CallbackDoneEvent) { close(d.ch) }
 
 func TestCTMSendsOnlyWhatTheWireWouldChange(t *testing.T) {
 	comp := newCompositor(t, true, false)
@@ -418,7 +443,7 @@ func firstOutput(f *Filter) uint32 {
 func TestEaseCommitCounts(t *testing.T) {
 	const steps = 900
 	for _, c := range []struct {
-		temp, gamma int
+		temp, gamma uint32
 		max         int
 	}{{5000, 100, 120}, {2500, 90, 400}} {
 		night := mustSetting(t, c.temp, c.gamma)

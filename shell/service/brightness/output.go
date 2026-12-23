@@ -1,7 +1,6 @@
 package brightness
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/drmconn"
+	"github.com/stubbedev/lys/lib/dbusx"
 )
 
 func (hw hardware) i2cConnector(bus uint32) (string, error) {
@@ -55,18 +55,15 @@ func typeRank(t Type) int {
 	return 2
 }
 
-// ForOutput picks the devices that drive output: the backlights and
+// driving picks the devices that drive output: the backlights and
 // DDC/CI monitors wired to its connector, else, for an internal panel,
 // the backlights wired to no connector. Of several backlights only the
 // best kind is kept (firmware, then platform, then raw), as the kernel's
 // backlight ABI advises.
-func ForOutput(devices []Device, output string) ([]Device, error) {
+func driving(devices []Device, output string) []Device {
 	picked := slices.DeleteFunc(slices.Clone(devices), func(d Device) bool { return d.Connector != output })
 	if len(picked) == 0 && internalPanel(output) {
 		picked = slices.DeleteFunc(slices.Clone(devices), func(d Device) bool { return d.Connector != "" || d.Type == TypeDDC })
-	}
-	if len(picked) == 0 {
-		return nil, noDeviceError(devices, output)
 	}
 	best := -1
 	for _, d := range picked {
@@ -76,20 +73,20 @@ func ForOutput(devices []Device, output string) ([]Device, error) {
 	}
 	return slices.DeleteFunc(picked, func(d Device) bool {
 		return d.Type != TypeDDC && typeRank(d.Type) != best
-	}), nil
+	})
 }
 
-// ErrNoDevice is an output no backlight or DDC/CI monitor drives.
-var ErrNoDevice = errors.New("no backlight or DDC/CI monitor drives the output")
+// forOutput is the devices that drive output, or ErrUnavailable naming
+// the outputs that have one.
+func forOutput(devices []Device, output string) ([]Device, error) {
+	picked := driving(devices, output)
+	if len(picked) == 0 {
+		return nil, undriven(devices, output)
+	}
+	return picked, nil
+}
 
-// noDeviceErr is ErrNoDevice for one output, naming those that have one.
-type noDeviceErr struct{ message string }
-
-func (e noDeviceErr) Error() string { return e.message }
-
-func (noDeviceErr) Is(target error) bool { return target == ErrNoDevice }
-
-func noDeviceError(devices []Device, output string) error {
+func undriven(devices []Device, output string) error {
 	var wired []string
 	for _, d := range devices {
 		if d.Connector != "" && !slices.Contains(wired, d.Connector) {
@@ -97,8 +94,8 @@ func noDeviceError(devices []Device, output string) error {
 		}
 	}
 	if len(wired) == 0 {
-		return noDeviceErr{"no backlight or DDC/CI monitor drives output " + output}
+		return dbusx.ErrUnavailable.Errorf("no backlight or DDC/CI monitor drives output %s", output)
 	}
 	slices.Sort(wired)
-	return noDeviceErr{fmt.Sprintf("no backlight or DDC/CI monitor drives output %s (outputs with one: %s)", output, strings.Join(wired, ", "))}
+	return dbusx.ErrUnavailable.Errorf("no backlight or DDC/CI monitor drives output %s (outputs with one: %s)", output, strings.Join(wired, ", "))
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/settings/internal/accounts"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/settings/internal/wmtest"
+	"github.com/stubbedev/lys/shell/service/brightness"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -70,7 +71,7 @@ func shotFakes(t *testing.T, k *kit) {
 	k.vault = func() (vaultControl, error) { return v, nil }
 	dnd := &fakeDND{}
 	k.dnd = func() (dndControl, error) { return dnd, nil }
-	br := &fakeBrightness{at: map[string]float64{"eDP-1": 60}}
+	br := &fakeBrightness{at: brightness.Level{Output: "eDP-1", Percent: 60}}
 	k.brightness = func() (brightnessControl, error) { return br, nil }
 	nl := &fakeNightlight{}
 	k.nightlight = func() (nightlightControl, error) { return nl, nil }

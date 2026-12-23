@@ -12,20 +12,22 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-func nightlightLabel(format string, live *nightlight.Setting, temp, gamma int) string {
+func nightlightLabel(format string, live *nightlight.Setting, temp, gamma uint32) string {
 	return jinja.RenderOr(format, nightlightVars(live, temp, gamma))
 }
 
-func nightlightVars(live *nightlight.Setting, temp, gamma int) map[string]any {
+func nightlightVars(live *nightlight.Setting, temp, gamma uint32) map[string]any {
 	status, tempText, gammaText := i18n.T("bar-nightlight-off"), "--", "--"
 	if live != nil {
-		status, tempText, gammaText = i18n.T("bar-nightlight-on"), strconv.Itoa(live.Temp()), strconv.Itoa(live.Gamma())
+		status, tempText, gammaText = i18n.T("bar-nightlight-on"), wholeNumber(live.Temp()), wholeNumber(live.Gamma())
 	}
 	return map[string]any{
 		"status": status, "temp": tempText, "gamma": gammaText,
-		"config_temp": strconv.Itoa(temp), "config_gamma": strconv.Itoa(gamma),
+		"config_temp": wholeNumber(temp), "config_gamma": wholeNumber(gamma),
 	}
 }
+
+func wholeNumber(v uint32) string { return strconv.FormatUint(uint64(v), 10) }
 
 type nightlightModule struct {
 	ctx    ModuleContext
@@ -72,7 +74,7 @@ func (m *nightlightModule) render() {
 		live = &m.svc.live
 		icon = cfg.IconOnView()
 	}
-	m.btn.SetLabel(nightlightLabel(cfg.Format, live, int(m.svc.cfg.Temperature), int(m.svc.cfg.Gamma)))
+	m.btn.SetLabel(nightlightLabel(cfg.Format, live, m.svc.cfg.Temperature, m.svc.cfg.Gamma))
 	if m.icon != nil {
 		m.icon.SetThemeName(icon.Name)
 	}

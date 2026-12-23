@@ -1,5 +1,6 @@
 // Package backlighttest fakes a sysfs backlight class directory for
-// tests of code that reads or writes backlights.
+// tests of code that reads or writes backlights, and a backlight.Source
+// in memory for those of code that uses one.
 package backlighttest
 
 import (

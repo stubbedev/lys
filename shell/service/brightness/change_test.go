@@ -1,6 +1,7 @@
 package brightness
 
 import (
+	"math"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/service/backlight"
@@ -10,7 +11,7 @@ func TestParseChangeAcceptsLevelsAndSteps(t *testing.T) {
 	for _, tc := range []struct {
 		raw      string
 		relative bool
-		percent  int32
+		percent  float64
 	}{
 		{"+10", true, 10},
 		{"-10", true, -10},
@@ -27,8 +28,8 @@ func TestParseChangeAcceptsLevelsAndSteps(t *testing.T) {
 			t.Errorf("ParseChange(%q): %v", tc.raw, err)
 			continue
 		}
-		if got.IsRelative() != tc.relative || got.Percent() != tc.percent {
-			t.Errorf("ParseChange(%q) = relative %v percent %d, want %v %d", tc.raw, got.IsRelative(), got.Percent(), tc.relative, tc.percent)
+		if got.relative != tc.relative || got.percent != tc.percent {
+			t.Errorf("ParseChange(%q) = relative %v percent %v, want %v %v", tc.raw, got.relative, got.percent, tc.relative, tc.percent)
 		}
 	}
 }
@@ -56,15 +57,19 @@ func TestParseChangeRejectsWithAPreciseError(t *testing.T) {
 	}
 }
 
-func TestNewChangeValidatesOnlyLevels(t *testing.T) {
-	if c, err := NewChange(true, -500); err != nil || c.Percent() != -500 {
+func TestAChangeIsAPercentageOrAStep(t *testing.T) {
+	for _, bad := range []float64{-0.5, 100.5, math.NaN(), math.Inf(1)} {
+		if c, err := Absolute(bad); err == nil {
+			t.Errorf("Absolute(%v) = %+v", bad, c)
+		}
+	}
+	for _, bad := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		if c, err := stepBy(bad); err == nil {
+			t.Errorf("stepBy(%v) = %+v", bad, c)
+		}
+	}
+	if c, err := stepBy(-500.5); err != nil || c != (Change{relative: true, percent: -500.5}) {
 		t.Errorf("a big step: %+v %v", c, err)
-	}
-	if _, err := NewChange(false, -1); err == nil || err.Error() != "-1 is not in 0..=100" {
-		t.Errorf("a negative level: %v", err)
-	}
-	if _, err := NewChange(false, 101); err == nil {
-		t.Error("a level over 100 was accepted")
 	}
 }
 

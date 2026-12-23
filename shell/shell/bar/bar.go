@@ -487,7 +487,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 		s.ctx.Idle = idlePolicy.svc
 	}
 	s.ctx.Brightness = backlights
-	s.ctx.BrightnessDaemon = brightness.NewDaemon(backlights, screenshot.CompositorFocus{Hyprland: s.ctx.Hyprland, WM: s.ctx.WM}.FocusedOutput,
+	s.ctx.OutputBrightness = brightness.NewOutputs(backlights, screenshot.CompositorFocus{Hyprland: s.ctx.Hyprland, WM: s.ctx.WM}.FocusedOutput,
 		func() float64 { return float64(s.current.Load().Brightness.MinBrightness) })
 	s.ctx.KeyboardLight = idlePolicy.keyboardLight()
 	s.down.add(func() { _ = audio.Close() })
@@ -605,7 +605,6 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 		s.ctx.Recorder = recState
 		recState.ConfigureReplay(s.current.Load().Recorder.Replay.Enable)
 		s.down.export(conn, "recorder", recorder.NewDaemon(recState).Export)
-		s.down.export(conn, "brightness", s.ctx.BrightnessDaemon.Export)
 		s.down.export(conn, "audio", pulse.NewDaemon(audio).Export)
 	}
 	s.ctx.Contacts = newContactBooks(s.current.Load, s.home, s.ctx.Clock.Now, contactsKeyring(s.session))
@@ -835,10 +834,7 @@ func (s *shellStart) mount() {
 		}
 	}
 	if s.session != nil {
-		bus := nightlight.NewDaemon(
-			func(on bool) { application.Invoke(func() { rt.ctx.Nightlight.setEnabled(on) }) },
-			func(temp int) { application.Invoke(func() { rt.ctx.Nightlight.preview(temp) }) },
-		)
+		bus := nightlight.NewDaemon(nightlightControl{loop: application, current: func() *nightlightService { return rt.ctx.Nightlight }})
 		baseCtx.NightlightBus = bus
 		s.down.export(s.session, "nightlight", bus.Export)
 	}
@@ -885,6 +881,10 @@ func (s *shellStart) mount() {
 	awaitWallpaper := awaitFirstFrame(noWallpaper)
 	if s.wall != nil {
 		awaitWallpaper = s.wall.AwaitFirstFrame
+	}
+	s.down.add(followConnectors(sess, s.ctx.OutputBrightness.SetConnected))
+	if s.session != nil {
+		s.down.export(s.session, "brightness", brightness.NewDaemon(s.ctx.OutputBrightness).Export)
 	}
 	bars := newSurfaceSet(host.open, awaitWallpaper)
 	barDaemon := baripc.NewDaemon(barControl{app: application, bars: bars, rt: rt, focused: focused})

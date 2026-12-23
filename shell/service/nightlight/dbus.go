@@ -1,6 +1,8 @@
 package nightlight
 
 import (
+	"context"
+	"fmt"
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -8,55 +10,82 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// Interface is dev.stubbe.lys.Nightlight1, the shell's night light as
-// other processes see and switch it, and Enabled its property.
-const (
-	Interface = "dev.stubbe.lys.Nightlight1"
-	Enabled   = dbusx.Plain[bool]("Enabled")
-)
+// Interface is the night light's interface.
+const Interface = "dev.stubbe.lys.Nightlight1"
 
-// Address is where the shell serves the night light.
+// Address is where the shell serves Interface.
 var Address = dbusx.Address{Name: shellbus.Name, Path: shellbus.NightlightPath, Interface: Interface}
 
 // PreviewLength is how long Preview shows a temperature before the
 // display goes back to what the night light shows.
 const PreviewLength = 5 * time.Second
 
-// Daemon is the dev.stubbe.lys.Nightlight1 object: Enabled says whether
-// the filter is on, announced in a PropertiesChanged on every change,
-// SetEnabled switches it as the bar's toggle does, and Preview shows a
-// temperature for PreviewLength.
-type Daemon struct {
-	enabled  *dbusx.Published[bool, bool]
-	switchTo func(on bool)
-	preview  func(temp int)
+// Status is the night light as it is now.
+type Status struct {
+	Enabled bool
+	// Temperature is the colour temperature shown now, in whole kelvin,
+	// which moves as a schedule eases it in and out; 0 while off. A
+	// preview does not change it.
+	Temperature uint32
 }
 
-// NewDaemon is the object over switchTo, which turns the filter on or
-// off on the shell's loop, and preview, which shows a valid temperature
-// for PreviewLength there.
-func NewDaemon(switchTo func(on bool), preview func(temp int)) *Daemon {
-	return &Daemon{enabled: dbusx.NewPublished(Enabled, false), switchTo: switchTo, preview: preview}
+const (
+	enabled     = dbusx.Plain[bool]("Enabled")
+	temperature = dbusx.Plain[uint32]("Temperature")
+)
+
+var status = dbusx.Record[Status](func(s *Status) []dbusx.Followed {
+	return []dbusx.Followed{
+		dbusx.OnProperty(enabled, func(v bool) { s.Enabled = v }),
+		dbusx.OnProperty(temperature, func(v uint32) { s.Temperature = v }),
+	}
+})
+
+// Control is the night light the daemon drives. Each method returns once
+// the display took the change, or with why it did not: ErrUnsupported
+// without a colour protocol, a RefusedError when another program has the
+// display's colours.
+type Control interface {
+	// SetEnabled turns the night light on or off, as the bar's toggle
+	// does.
+	SetEnabled(on bool) error
+	// Preview shows kelvin, which is in MinTemp..MaxTemp, for
+	// PreviewLength.
+	Preview(kelvin uint32) error
+}
+
+// Daemon is the dev.stubbe.lys.Nightlight1 object.
+type Daemon struct {
+	control     Control
+	enabled     *dbusx.Published[bool, bool]
+	temperature *dbusx.Published[uint32, uint32]
+}
+
+// NewDaemon serves control, whose state Show tells.
+func NewDaemon(control Control) *Daemon {
+	return &Daemon{
+		control:     control,
+		enabled:     dbusx.NewPublished(enabled, false),
+		temperature: dbusx.NewPublished(temperature, 0),
+	}
+}
+
+// Show publishes the state the night light has now.
+func (d *Daemon) Show(now Status) {
+	dbusx.Publish(d.enabled.To(now.Enabled), d.temperature.To(now.Temperature))
 }
 
 // SetEnabled turns the night light on or off.
-func (d *Daemon) SetEnabled(on bool) *dbus.Error {
-	d.switchTo(on)
-	return nil
-}
+func (d *Daemon) SetEnabled(on bool) *dbus.Error { return dbusx.Refuse(d.control.SetEnabled(on)) }
 
-// Preview shows temp for PreviewLength, refusing one outside
+// Preview shows kelvin for PreviewLength: InvalidArgs for one outside
 // MinTemp..MaxTemp.
-func (d *Daemon) Preview(temp uint32) *dbus.Error {
-	if err := CheckTemp(int(temp)); err != nil {
+func (d *Daemon) Preview(kelvin uint32) *dbus.Error {
+	if err := CheckTemp(kelvin); err != nil {
 		return dbusx.InvalidArgs(err.Error())
 	}
-	d.preview(int(temp))
-	return nil
+	return dbusx.Refuse(d.control.Preview(kelvin))
 }
-
-// Show records whether the filter is on and announces a change.
-func (d *Daemon) Show(on bool) { d.enabled.Set(on) }
 
 // Export serves the daemon on conn until the returned func runs.
 func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
@@ -67,6 +96,37 @@ func (d *Daemon) served() dbusx.Interface {
 	return dbusx.Interface{
 		Name:      Address.Interface,
 		Methods:   d,
-		Published: []dbusx.PublishedProperty{d.enabled},
+		Published: []dbusx.PublishedProperty{d.enabled, d.temperature},
 	}
+}
+
+// Client drives the running shell's night light.
+type Client struct{ remote dbusx.Remote }
+
+// NewClient is a client on conn, a connection to the session bus.
+func NewClient(conn *dbus.Conn) *Client { return &Client{remote: dbusx.NewRemote(conn, Address)} }
+
+// Status reads the night light.
+func (c *Client) Status(ctx context.Context) (Status, error) { return status.Read(ctx, c.remote) }
+
+// Follow has handle take the status now and each new one, and failed told
+// as dbusx.Follow says.
+func (c *Client) Follow(ctx context.Context, handle func(Status), failed func(error)) (*dbusx.Watch, error) {
+	return status.Follow(ctx, c.remote, handle, failed)
+}
+
+// SetEnabled turns the night light on or off; see Control.
+func (c *Client) SetEnabled(ctx context.Context, on bool) error {
+	if err := c.remote.Call(ctx, "SetEnabled", nil, on); err != nil {
+		return fmt.Errorf("switch the night light: %w", err)
+	}
+	return nil
+}
+
+// Preview shows kelvin for PreviewLength; see Daemon.Preview.
+func (c *Client) Preview(ctx context.Context, kelvin uint32) error {
+	if err := c.remote.Call(ctx, "Preview", nil, kelvin); err != nil {
+		return fmt.Errorf("preview %dK: %w", kelvin, err)
+	}
+	return nil
 }

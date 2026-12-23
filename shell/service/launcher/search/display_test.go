@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/shell/service/brightness"
 	"github.com/stubbedev/lys/shell/service/kbdlight"
 	"github.com/stubbedev/lys/shell/service/nightlight"
@@ -22,38 +23,34 @@ type fakeBrightness struct {
 	mu            sync.Mutex
 	output        string
 	level         float64
-	gone          bool
+	gone          error
 	reads, writes int
 	sets          []string
 }
 
-func (f *fakeBrightness) Level(_ context.Context, output string) (string, float64, error) {
+func (f *fakeBrightness) Level(_ context.Context, output string) (brightness.Level, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reads++
 	if output == "" {
 		output = f.output
 	}
-	return output, f.level, nil
+	return brightness.Level{Output: output, Percent: f.level}, nil
 }
 
-func (f *fakeBrightness) Set(_ context.Context, output string, c brightness.Change) (string, float64, error) {
+func (f *fakeBrightness) Set(_ context.Context, output string, c brightness.Change) (float64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.writes++
-	if f.gone {
-		return "", 0, fmt.Errorf("%w: %s", brightness.ErrNoDevice, output)
+	if f.gone != nil {
+		return 0, f.gone
 	}
 	if output == "" {
 		output = f.output
 	}
-	if c.IsRelative() {
-		f.level += float64(c.Percent())
-	} else {
-		f.level = float64(c.Percent())
-	}
+	f.level = c.Target(brightness.Device{Brightness: uint32(f.level), Max: 100}, 0)
 	f.sets = append(f.sets, fmt.Sprintf("%s %v", output, f.level))
-	return output, f.level, nil
+	return f.level, nil
 }
 
 func (f *fakeBrightness) asked() (int, []string) {
@@ -134,13 +131,15 @@ func TestABrightnessOutOfRangeSaysSoAndSetsNothing(t *testing.T) {
 }
 
 func TestAnOutputGoneSinceItWasListedSaysSo(t *testing.T) {
-	f := &fakeBrightness{output: "DP-2", level: 42}
-	b := brightnessAnswer(t, f)
-	rows := queried(b, "bright")
-	f.gone = true
-	out, ok := b.Actions(rows[0])[1].Run(context.Background()).(Failed)
-	if !ok || !errors.Is(out.Err, brightness.ErrNoDevice) || out.Summary != i18n.T("launcher-brightness-gone", i18n.Str("output", "DP-2")) {
-		t.Errorf("outcome %+v", out)
+	for _, why := range []error{dbusx.ErrNotFound, dbusx.ErrUnavailable} {
+		f := &fakeBrightness{output: "DP-2", level: 42}
+		b := brightnessAnswer(t, f)
+		rows := queried(b, "bright")
+		f.gone = why
+		out, ok := b.Actions(rows[0])[1].Run(context.Background()).(Failed)
+		if !ok || !errors.Is(out.Err, why) || out.Summary != i18n.T("launcher-brightness-gone", i18n.Str("output", "DP-2")) {
+			t.Errorf("%v: outcome %+v", why, out)
+		}
 	}
 }
 

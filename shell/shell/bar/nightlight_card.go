@@ -3,7 +3,6 @@ package bar
 import (
 	"context"
 	"math"
-	"strconv"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -62,7 +61,7 @@ func nightlightTemperature(v float64) uint32 {
 }
 
 func kelvinText(kelvin uint32) string {
-	return i18n.T("dropdown-brightness-nightlight-kelvin", i18n.Str("kelvin", strconv.FormatUint(uint64(kelvin), 10)))
+	return i18n.T("dropdown-brightness-nightlight-kelvin", i18n.Str("kelvin", wholeNumber(kelvin)))
 }
 
 func (c *nightlightCard) follow(life context.Context) {
@@ -120,7 +119,7 @@ func (c *nightlightCard) status() string {
 	case s.noLocation() != nil:
 		return i18n.T("bar-nightlight-no-location")
 	case s.showing():
-		return i18n.T("dropdown-brightness-nightlight-on", i18n.Str("kelvin", strconv.Itoa(s.live.Temp())))
+		return i18n.T("dropdown-brightness-nightlight-on", i18n.Str("kelvin", wholeNumber(s.live.Temp())))
 	}
 	return i18n.T("bar-nightlight-off")
 }
@@ -130,7 +129,7 @@ func (c *nightlightCard) switched(on bool) {
 		return
 	}
 	c.writeErr = nil
-	c.svc.setEnabled(on)
+	_ = c.svc.setEnabled(on) // the service keeps the failure, which apply shows
 	c.apply()
 }
 

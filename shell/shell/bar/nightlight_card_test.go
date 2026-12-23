@@ -185,7 +185,7 @@ func TestBrightnessDropdownFailedSaveRestoresTheSavedTemperature(t *testing.T) {
 		t.Errorf("a new attempt still shows %q", got)
 	}
 	waitHeadless(t, d.view.ctx.loop, "the saved strength recorded", func() bool { return d.svc.savedTemp == 3200 })
-	got, failure, applied := onHeadlessLoop(d.view.ctx.loop, d.card.slider.Value), onHeadlessLoop(d.view.ctx.loop, d.failure), onHeadlessLoop(d.view.ctx.loop, func() int { return fake.applied.Temp() })
+	got, failure, applied := onHeadlessLoop(d.view.ctx.loop, d.card.slider.Value), onHeadlessLoop(d.view.ctx.loop, d.failure), onHeadlessLoop(d.view.ctx.loop, func() uint32 { return fake.applied.Temp() })
 	if got != 3200 || failure != "" || applied != 3200 {
 		t.Errorf("a saved write: slider %v error %q display %dK, want 3200K and no error", got, failure, applied)
 	}
@@ -325,7 +325,7 @@ func TestAnOlderFailedSaveOfTheSameStrengthDoesNotUndoANewerOne(t *testing.T) {
 		return true
 	})
 	waitHeadless(t, d.view.ctx.loop, "the newer save recorded", func() bool { return d.svc.savedTemp == 3200 })
-	got, failure, applied := onHeadlessLoop(d.view.ctx.loop, d.card.slider.Value), onHeadlessLoop(d.view.ctx.loop, d.failure), onHeadlessLoop(d.view.ctx.loop, func() int { return fake.applied.Temp() })
+	got, failure, applied := onHeadlessLoop(d.view.ctx.loop, d.card.slider.Value), onHeadlessLoop(d.view.ctx.loop, d.failure), onHeadlessLoop(d.view.ctx.loop, func() uint32 { return fake.applied.Temp() })
 	if got != 3200 || failure != "" || applied != 3200 {
 		t.Errorf("after an older failed and a newer saved write of 3200K: slider %v error %q display %dK, want 3200K and no error", got, failure, applied)
 	}

@@ -74,9 +74,9 @@ type ModuleContext struct {
 	WM         *wmclient.Client
 	Battery    powersupply.Source
 	Brightness brightness.Source
-	// BrightnessDaemon sets the outputs' brightness as `lys-shell
-	// brightness` does; nil in headless construction.
-	BrightnessDaemon *brightness.Daemon
+	// OutputBrightness is the brightness of each output, which `lys-shell
+	// brightness` sets too; nil in headless construction.
+	OutputBrightness *brightness.Outputs
 	// KeyboardLight owns the keyboard backlights; nil without the idle
 	// policy or logind.
 	KeyboardLight *kbdlight.Light

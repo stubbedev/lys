@@ -30,6 +30,8 @@ type colourFilter interface {
 	EaseStep() time.Duration
 	Apply(nightlight.Setting) error
 	Clear() error
+	// Settle waits for the compositor and returns why it refused.
+	Settle(ctx context.Context) error
 	Refused() error
 	Close()
 }
@@ -65,11 +67,16 @@ func liveSunsetEnv(vars xdg.Env, clock timeclock.Clock) (sunsetEnv, error) {
 }
 
 type nightlightService struct {
-	ctx    ModuleContext
-	owner  *serialWorker
-	env    sunsetEnv
-	cfg    config.NightlightConfig
-	filter colourFilter
+	ctx   ModuleContext
+	owner *serialWorker
+	env   sunsetEnv
+	cfg   config.NightlightConfig
+
+	// filter, why it did not open and how the last work on it ended are
+	// the owner's.
+	filter  colourFilter
+	openErr error
+	outcome error
 
 	unavailable error
 	connected   bool
@@ -122,7 +129,7 @@ func newNightlightService(ctx ModuleContext, env sunsetEnv, owner *serialWorker)
 	cfg := ctx.Config.Nightlight
 	s := &nightlightService{ctx: ctx, owner: owner, env: env, cfg: cfg, savedTemp: cfg.Temperature}
 	ctx.OnRetire(s.stop)
-	if s.night, s.nightErr = nightlight.NewSetting(int(cfg.Temperature), int(cfg.Gamma)); s.nightErr != nil {
+	if s.night, s.nightErr = nightlight.NewSetting(cfg.Temperature, cfg.Gamma); s.nightErr != nil {
 		log.Print(s.nightErr)
 		s.refused = s.nightErr
 	}
@@ -134,6 +141,7 @@ func newNightlightService(ctx ModuleContext, env sunsetEnv, owner *serialWorker)
 		filter, err := env.open(func() { s.onOwner(s.readRefusal) })
 		if err != nil {
 			log.Print(err)
+			s.openErr = err
 			s.onLoop(func() {
 				s.unavailable = err
 				s.notify()
@@ -175,14 +183,23 @@ func (s *nightlightService) watch(change func()) (stop func()) {
 
 func (s *nightlightService) notify() {
 	if s.ctx.NightlightBus != nil {
-		s.ctx.NightlightBus.Show(s.showing())
+		s.ctx.NightlightBus.Show(s.status())
 	}
 	for _, w := range s.watchers {
 		w.change()
 	}
 }
 
-func (s *nightlightService) showing() bool { return s.enabled && s.refused == nil }
+func (s *nightlightService) showing() bool {
+	return s.enabled && s.refused == nil && s.unavailable == nil
+}
+
+func (s *nightlightService) status() nightlight.Status {
+	if !s.showing() {
+		return nightlight.Status{}
+	}
+	return nightlight.Status{Enabled: true, Temperature: s.live.Temp()}
+}
 
 // refusal is what keeps the filter off, in the shell's words: a
 // configured strength out of range, or a display that refused it.
@@ -207,6 +224,32 @@ func (s *nightlightService) onLoop(fn func()) {
 		return
 	}
 	s.ctx.Invoke(fn)
+}
+
+// onFilter has work done on the filter, if it opened.
+func (s *nightlightService) onFilter(work func(colourFilter) error) {
+	s.onOwner(func() {
+		if s.filter != nil {
+			s.outcome = work(s.filter)
+		}
+	})
+}
+
+// settled gives, once the display took all that was asked of the filter so
+// far, what kept it from doing so.
+func (s *nightlightService) settled() <-chan error {
+	settled := make(chan error, 1)
+	s.onOwner(func() {
+		switch {
+		case s.openErr != nil:
+			settled <- s.openErr
+		case s.outcome != nil:
+			settled <- s.outcome
+		default:
+			settled <- s.filter.Settle(s.ctx.Life())
+		}
+	})
+	return settled
 }
 
 type serialWorker struct {
@@ -348,26 +391,28 @@ func (s *nightlightService) stop() {
 // preview shows temp at the configured gamma for PreviewLength, then
 // the display goes back to what the night light shows; a later preview
 // restarts the wait.
-func (s *nightlightService) preview(temp int) {
-	setting, err := nightlight.NewSetting(temp, int(s.cfg.Gamma))
+func (s *nightlightService) preview(temp uint32) error {
+	if s.unavailable != nil {
+		return s.unavailable
+	}
+	setting, err := nightlight.NewSetting(temp, s.cfg.Gamma)
 	if err != nil {
-		log.Printf("nightlight: preview: %v", err)
-		return
+		return err
 	}
 	if s.stopPreview != nil {
 		s.stopPreview()
 	}
 	s.previews++
 	n := s.previews
-	s.onOwner(func() {
-		if s.filter == nil {
-			return
-		}
-		if err := s.filter.Apply(setting); err != nil {
+	s.onFilter(func(filter colourFilter) error {
+		err := filter.Apply(setting)
+		if err != nil {
 			log.Printf("nightlight: preview %dK: %v", temp, err)
 		}
+		return err
 	})
 	s.stopPreview = s.env.after(nightlight.PreviewLength, func() { s.onLoop(func() { s.endPreview(n) }) })
+	return nil
 }
 
 // endPreview puts back what the night light shows, unless a later
@@ -378,17 +423,16 @@ func (s *nightlightService) endPreview(n uint64) {
 	}
 	s.stopPreview = nil
 	on, live := s.showing(), s.live
-	s.onOwner(func() {
-		if s.filter == nil {
-			return
-		}
-		apply := s.filter.Clear
+	s.onFilter(func(filter colourFilter) error {
+		end := filter.Clear
 		if on {
-			apply = func() error { return s.filter.Apply(live) }
+			end = func() error { return filter.Apply(live) }
 		}
-		if err := apply(); err != nil {
+		err := end()
+		if err != nil {
 			log.Printf("nightlight: end the preview: %v", err)
 		}
+		return err
 	})
 }
 
@@ -489,11 +533,19 @@ func (s *nightlightService) show(target nightlight.Setting) {
 
 func (s *nightlightService) toggle() { s.switchTo(!s.enabled) }
 
-func (s *nightlightService) setEnabled(on bool) {
-	if on == s.showing() {
-		return
+// setEnabled switches the filter on or off, failing when it cannot show;
+// settled says whether the display took it.
+func (s *nightlightService) setEnabled(on bool) error {
+	if s.unavailable != nil {
+		return s.unavailable
 	}
-	s.switchTo(on)
+	if on && !s.showing() || !on && s.enabled {
+		s.switchTo(on)
+	}
+	if on {
+		return s.nightErr
+	}
+	return nil
 }
 
 func (s *nightlightService) switchTo(on bool) {
@@ -517,7 +569,7 @@ func (s *nightlightService) switchTo(on bool) {
 }
 
 func (s *nightlightService) setTemperature(kelvin uint32) error {
-	night, err := nightlight.NewSetting(int(kelvin), int(s.cfg.Gamma))
+	night, err := nightlight.NewSetting(kelvin, s.cfg.Gamma)
 	if err != nil {
 		return err
 	}
@@ -553,7 +605,7 @@ func (s *nightlightService) reconfigure(cfg config.NightlightConfig) {
 		return
 	}
 	s.savedTemp = cfg.Temperature
-	night, err := nightlight.NewSetting(int(cfg.Temperature), int(cfg.Gamma))
+	night, err := nightlight.NewSetting(cfg.Temperature, cfg.Gamma)
 	if err == nil {
 		s.applyTemperature(cfg.Temperature, night)
 		return
@@ -594,13 +646,10 @@ func (s *nightlightService) applyFilter(setting nightlight.Setting) {
 	wasOn := s.enabled
 	s.enabled, s.refused, s.live = true, nil, setting
 	s.notify()
-	s.onOwner(func() {
-		if s.filter == nil {
-			return
-		}
-		err := s.filter.Apply(setting)
+	s.onFilter(func(filter colourFilter) error {
+		err := filter.Apply(setting)
 		if err == nil {
-			err = s.filter.Refused()
+			err = filter.Refused()
 		}
 		if err != nil {
 			log.Print(err)
@@ -608,24 +657,23 @@ func (s *nightlightService) applyFilter(setting nightlight.Setting) {
 				s.refused = err
 				s.notify()
 			})
-			return
+			return err
 		}
 		if !wasOn {
-			log.Printf("nightlight: on at %dK %d%% through %s", setting.Temp(), setting.Gamma(), s.filter.Protocol())
+			log.Printf("nightlight: on at %dK %d%% through %s", setting.Temp(), setting.Gamma(), filter.Protocol())
 		}
+		return nil
 	})
 }
 
 func (s *nightlightService) stopFilter() {
-	s.onOwner(func() {
-		if s.filter == nil {
-			return
-		}
-		if err := s.filter.Clear(); err != nil {
+	s.onFilter(func(filter colourFilter) error {
+		if err := filter.Clear(); err != nil {
 			log.Print(err)
-		} else {
-			log.Printf("nightlight: off")
+			return err
 		}
+		log.Printf("nightlight: off")
+		return nil
 	})
 	s.enabled, s.refused = false, s.nightErr
 	s.notify()

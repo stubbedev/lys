@@ -102,29 +102,27 @@ func (s sysService) ticks(ctx context.Context, what string) (<-chan struct{}, er
 	return mergeTicks(what, w.Stop, ticks), nil
 }
 
-// shellService is one of lys-shell's interfaces: called and read only
-// while the shell runs, and watched for what it announces.
-type shellService struct {
-	dbusx.Remote
-	announced sysService
-}
-
-func openShellService(dial func() (*dbus.Conn, error), at dbusx.Address) (shellService, error) {
+func dialShell(dial func() (*dbus.Conn, error)) (*dbus.Conn, error) {
 	conn, err := dial()
 	if err != nil {
-		return shellService{}, fmt.Errorf("connect to the session bus: %w", err)
+		return nil, fmt.Errorf("connect to the session bus: %w", err)
 	}
-	return shellService{
-		Remote:    dbusx.NewRemote(conn, at),
-		announced: sysService{conn: conn, name: at.Name, iface: at.Interface, path: at.Path},
-	}, nil
+	return conn, nil
 }
 
-func (s shellService) ticks(ctx context.Context, what string) (<-chan struct{}, error) {
-	return s.announced.ticks(ctx, what)
+// shellService is one of lys-shell's interfaces, watched for what it
+// announces over a connection of its own.
+type shellService struct{ sysService }
+
+func openShellService(dial func() (*dbus.Conn, error), at dbusx.Address) (shellService, error) {
+	conn, err := dialShell(dial)
+	if err != nil {
+		return shellService{}, err
+	}
+	return shellService{sysService{conn: conn, name: at.Name, iface: at.Interface, path: at.Path}}, nil
 }
 
-func (s shellService) close() error { return s.announced.conn.Close() }
+func (s shellService) close() error { return s.conn.Close() }
 
 func withTimeout[T any](fn func(context.Context) (T, error)) (T, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)

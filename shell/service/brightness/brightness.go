@@ -1,7 +1,8 @@
 // Package brightness is the shell's brightness control: the kernel's
 // backlights from desktop/service/backlight, external monitors over
 // DDC/CI (ddc.go) re-scanned on DRM hotplug, the outputs each drives
-// (output.go), and the shell's brightness daemon.
+// (output.go), the session's outputs' levels (outputs.go), and
+// dev.stubbe.lys.Brightness1 with its client (daemon.go).
 package brightness
 
 import "github.com/stubbedev/lys/desktop/service/backlight"

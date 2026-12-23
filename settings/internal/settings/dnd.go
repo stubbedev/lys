@@ -70,7 +70,7 @@ func openDND(dial func() (*dbus.Conn, error)) (dndControl, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &shellDND{shellService: svc, client: notificationsipc.NewClient(svc.announced.conn)}, nil
+	return &shellDND{shellService: svc, client: notificationsipc.NewClient(svc.conn)}, nil
 }
 
 func dialSessionBus() (*dbus.Conn, error) {

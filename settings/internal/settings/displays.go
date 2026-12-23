@@ -234,6 +234,7 @@ func (p *displaysPanel) connect() {
 			return
 		}
 		p.mgr = c.mgr
+		p.followBrightness()
 		p.identifyOutputs(p.enabledNames())
 	})
 }
@@ -272,7 +273,6 @@ func (p *displaysPanel) showHeads(heads []outputs.Head) {
 	p.render()
 	p.showExtraRows()
 	p.readCapabilities()
-	p.readBrightness()
 }
 
 func (p *displaysPanel) showOffTray() {

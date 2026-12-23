@@ -37,18 +37,18 @@ var identity = Setting{temp: NeutralTemp, gamma: 100}
 
 // NewSetting validates temp against MinTemp..MaxTemp and gamma against
 // 0..MaxGamma.
-func NewSetting(temp, gamma int) (Setting, error) {
+func NewSetting(temp, gamma uint32) (Setting, error) {
 	if err := CheckTemp(temp); err != nil {
 		return Setting{}, err
 	}
-	if gamma < 0 || gamma > MaxGamma {
+	if gamma > MaxGamma {
 		return Setting{}, fmt.Errorf("nightlight: gamma %d%% is outside 0-%d%%", gamma, MaxGamma)
 	}
 	return Setting{temp: float64(temp), gamma: float64(gamma)}, nil
 }
 
 // CheckTemp validates temp against MinTemp..MaxTemp.
-func CheckTemp(temp int) error {
+func CheckTemp(temp uint32) error {
 	if temp < MinTemp || temp > MaxTemp {
 		return fmt.Errorf("nightlight: temperature %dK is outside %d-%dK", temp, MinTemp, MaxTemp)
 	}
@@ -56,10 +56,10 @@ func CheckTemp(temp int) error {
 }
 
 // Temp is the colour temperature in Kelvin, to the nearest whole one.
-func (s Setting) Temp() int { return int(math.Round(s.temp)) }
+func (s Setting) Temp() uint32 { return uint32(math.Round(s.temp)) }
 
 // Gamma is the brightness percentage, to the nearest whole one.
-func (s Setting) Gamma() int { return int(math.Round(s.gamma)) }
+func (s Setting) Gamma() uint32 { return uint32(math.Round(s.gamma)) }
 
 // IsIdentity reports whether s leaves the display's colours alone, so
 // the filter can let go of the protocol instead of applying it.

@@ -2914,9 +2914,13 @@
       "desktop/service/backlight"
     ],
     "external": [
+      "context",
+      "fmt",
       "os",
       "path/filepath",
+      "slices",
       "strconv",
+      "sync",
       "testing"
     ]
   },
@@ -14256,6 +14260,7 @@
       "desktop/icons",
       "desktop/resources",
       "desktop/service/backlight",
+      "desktop/service/backlight/backlighttest",
       "desktop/service/lyswm/lyswmtest",
       "desktop/service/workspaces/workspacestest",
       "desktop/shell/treetest",
@@ -14561,7 +14566,6 @@
       "io",
       "io/fs",
       "log",
-      "math",
       "net/http",
       "os",
       "os/exec",
@@ -14582,6 +14586,7 @@
       "desktop/opener/openertest",
       "desktop/portal/permissions/permstoretest",
       "desktop/resources",
+      "desktop/service/backlight/backlighttest",
       "desktop/service/lyswm/lyswmtest",
       "desktop/service/niri",
       "desktop/service/wallpaper/extract",
@@ -15697,12 +15702,14 @@
     "testImports": [
       "desktop/service/backlight/backlighttest",
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/udevmonitor/udevmonitortest",
       "lib/waittest"
     ],
     "testExternal": [
+      "maps",
       "testing"
     ]
   },
@@ -16438,6 +16445,7 @@
       "desktop/spawn",
       "desktop/strftime",
       "lib/atomicfile",
+      "lib/dbusx",
       "lib/fileuri",
       "lib/i18n",
       "lib/intconv",
@@ -16771,6 +16779,7 @@
       "lib/wlr"
     ],
     "external": [
+      "context",
       "encoding/binary",
       "errors",
       "fmt",
@@ -17919,6 +17928,7 @@
       "desktop/swaytest",
       "desktop/vfs/mtpfs/mtpfstest",
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/fdnotify",
       "lib/fdtest",
       "lib/gputest",

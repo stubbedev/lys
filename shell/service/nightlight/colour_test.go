@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func mustSetting(t *testing.T, temp, gamma int) Setting {
+func mustSetting(t *testing.T, temp, gamma uint32) Setting {
 	t.Helper()
 	s, err := NewSetting(temp, gamma)
 	if err != nil {
@@ -21,7 +21,7 @@ func mustSetting(t *testing.T, temp, gamma int) Setting {
 // fit is continuous, which hyprsunset's is not.
 func TestMatrixMatchesHyprsunset(t *testing.T) {
 	for _, tc := range []struct {
-		temp int
+		temp uint32
 		want [3]float64
 	}{
 		{1000, [3]float64{1, 0.266354585, 0}},
@@ -104,12 +104,11 @@ func TestRampsMatchTheMatrix(t *testing.T) {
 
 func TestNewSettingRejectsOutOfRange(t *testing.T) {
 	for _, tc := range []struct {
-		temp, gamma int
+		temp, gamma uint32
 		want        string
 	}{
 		{999, 100, "temperature 999K"},
 		{20001, 100, "temperature 20001K"},
-		{5000, -1, "gamma -1%"},
 		{5000, 201, "gamma 201%"},
 	} {
 		_, err := NewSetting(tc.temp, tc.gamma)
@@ -117,7 +116,7 @@ func TestNewSettingRejectsOutOfRange(t *testing.T) {
 			t.Errorf("NewSetting(%d, %d) = %v, want an error naming %q", tc.temp, tc.gamma, err, tc.want)
 		}
 	}
-	for _, ok := range [][2]int{{MinTemp, 0}, {MaxTemp, MaxGamma}} {
+	for _, ok := range [][2]uint32{{MinTemp, 0}, {MaxTemp, MaxGamma}} {
 		if _, err := NewSetting(ok[0], ok[1]); err != nil {
 			t.Errorf("NewSetting(%d, %d): %v", ok[0], ok[1], err)
 		}
@@ -130,7 +129,7 @@ func TestNewSettingRejectsOutOfRange(t *testing.T) {
 func TestAnEaseCrossesTheFitsSeamWithoutAStep(t *testing.T) {
 	const visible = 0.005
 	const steps = 900
-	for _, temp := range []int{MinTemp, 3000, 6500, 6599, 6601, 6700, 7500, 10000, MaxTemp} {
+	for _, temp := range []uint32{MinTemp, 3000, 6500, 6599, 6601, 6700, 7500, 10000, MaxTemp} {
 		night := mustSetting(t, temp, 100)
 		prev := night.Eased(0).scale()
 		if prev != ([3]float64{1, 1, 1}) {

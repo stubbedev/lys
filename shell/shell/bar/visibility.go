@@ -265,6 +265,29 @@ type outputSource interface {
 	WatchOutputs(added, removed func(*app.Output)) (stop func())
 }
 
+// followConnectors tells the connector names of sess's outputs, now and
+// after each output that is plugged, renamed or unplugged, on the loop
+// goroutine.
+func followConnectors(sess outputSource, tell func([]string)) (stop func()) {
+	changed := func(*app.Output) {
+		outputs := sess.Outputs()
+		names := make([]string, 0, len(outputs))
+		for _, output := range outputs {
+			if output.Name != "" {
+				names = append(names, output.Name)
+			}
+		}
+		tell(names)
+	}
+	changed(nil)
+	stopIdentity := sess.WatchOutputIdentity(changed)
+	stopOutputs := sess.WatchOutputs(nil, changed)
+	return func() {
+		stopOutputs()
+		stopIdentity()
+	}
+}
+
 func logOutputWait(sess outputSource) (stop func()) {
 	waiting := false
 	check := func() {
@@ -319,9 +342,9 @@ const loopAnswerTimeout = 2 * time.Second
 // answerOnLoop runs fn on the loop and returns its error, failing with
 // what was asked once the loop leaves it unanswered for
 // loopAnswerTimeout.
-func answerOnLoop(application *app.Application, what string, fn func() error) error {
+func answerOnLoop(loop eventLoop, what string, fn func() error) error {
 	done := make(chan error, 1)
-	application.Invoke(func() { done <- fn() })
+	loop.Invoke(func() { done <- fn() })
 	select {
 	case err := <-done:
 		return err

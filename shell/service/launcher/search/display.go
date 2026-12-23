@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/shell/service/brightness"
 	"github.com/stubbedev/lys/shell/service/kbdlight"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -46,11 +47,11 @@ type DisplayDeps struct {
 	Changes *DisplayChanges
 }
 
-// BrightnessControl is the outputs' brightness as `lys-shell brightness`
-// sets it (brightness.Daemon); an output "" is the focused one.
+// BrightnessControl is the outputs' brightness (brightness.Outputs); an
+// output "" is the focused one.
 type BrightnessControl interface {
-	Level(ctx context.Context, output string) (string, float64, error)
-	Set(ctx context.Context, output string, c brightness.Change) (string, float64, error)
+	Level(ctx context.Context, output string) (brightness.Level, error)
+	Set(ctx context.Context, output string, c brightness.Change) (float64, error)
 }
 
 // KeyboardBacklight is the keyboard backlights (kbdlight.Light).
@@ -114,14 +115,14 @@ func (b *BrightnessAnswer) Query(ctx context.Context, query string, publish func
 		return
 	}
 	if arg == "" {
-		output, level, err := b.control.Level(ctx, "")
+		level, err := b.control.Level(ctx, "")
 		if err != nil {
 			if ctx.Err() == nil {
 				log.Printf("launcher: brightness: %v", err)
 			}
 			return
 		}
-		publish([]Entry{b.levelEntry(output, level)})
+		publish([]Entry{b.levelEntry(level)})
 		return
 	}
 	if percent, ok := typedPercent(arg); ok {
@@ -135,17 +136,18 @@ func (b *BrightnessAnswer) Query(ctx context.Context, query string, publish func
 	}
 }
 
-// levelEntry is output's level, its slider setting it.
-func (b *BrightnessAnswer) levelEntry(output string, level float64) Entry {
+// levelEntry is an output's level, its slider setting it.
+func (b *BrightnessAnswer) levelEntry(level brightness.Level) Entry {
+	output := level.Output
 	return Entry{
-		ID: "brightness:" + output, Title: i18n.T("launcher-brightness-level", i18n.Int("percent", int64(math.Round(level)))),
+		ID: "brightness:" + output, Title: i18n.T("launcher-brightness-level", i18n.Int("percent", int64(math.Round(level.Percent)))),
 		Subtitle: output, Icon: iconBrightness, Data: brightnessLevel{output: output},
-		Preview: launcher.Preview{Level: &launcher.PreviewLevel{Percent: level, Set: func(ctx context.Context, percent float64) error {
-			c, err := brightness.Absolute(int32(math.Round(percent)))
+		Preview: launcher.Preview{Level: &launcher.PreviewLevel{Percent: level.Percent, Set: func(ctx context.Context, percent float64) error {
+			c, err := brightness.Absolute(math.Round(percent))
 			if err != nil {
 				return err
 			}
-			_, _, err = b.control.Set(ctx, output, c)
+			_, err = b.control.Set(ctx, output, c)
 			return err
 		}}},
 	}
@@ -156,11 +158,11 @@ func (b *BrightnessAnswer) Actions(e Entry) []Action {
 	switch d := e.Data.(type) {
 	case brightnessTarget:
 		return []Action{{Title: e.Title, Icon: "ld-sun-symbolic", Run: func(ctx context.Context) Outcome {
-			c, err := brightness.Absolute(int32(d.percent))
+			c, err := brightness.Absolute(float64(d.percent))
 			if err != nil {
 				return failed(e.Title, err)
 			}
-			if _, _, err := b.control.Set(ctx, "", c); err != nil {
+			if _, err := b.control.Set(ctx, "", c); err != nil {
 				return failed(e.Title, err)
 			}
 			return Close{}
@@ -169,8 +171,8 @@ func (b *BrightnessAnswer) Actions(e Entry) []Action {
 		step := func(titleKey, icon string, delta int32) Action {
 			title := i18n.T(titleKey)
 			return Action{Title: title, Icon: icon, Run: func(ctx context.Context) Outcome {
-				_, _, err := b.control.Set(ctx, d.output, brightness.Relative(delta))
-				if errors.Is(err, brightness.ErrNoDevice) {
+				_, err := b.control.Set(ctx, d.output, brightness.Relative(delta))
+				if errors.Is(err, dbusx.ErrNotFound) || errors.Is(err, dbusx.ErrUnavailable) {
 					return Failed{Summary: i18n.T("launcher-brightness-gone", i18n.Str("output", d.output)), Err: err}
 				}
 				if err != nil {
@@ -375,7 +377,7 @@ func (n *NightLightRows) Answer(query string) []Entry {
 	if !ok {
 		return nil
 	}
-	if nightlight.CheckTemp(int(kelvin)) != nil {
+	if nightlight.CheckTemp(kelvin) != nil {
 		says := i18n.T("launcher-nightlight-range", i18n.Int("lowest", nightlight.MinTemp), i18n.Int("highest", nightlight.MaxTemp))
 		return []Entry{{ID: "nightlight:range", Title: says, Icon: iconNightLight, Data: rangeNote{says: says}}}
 	}

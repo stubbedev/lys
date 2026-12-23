@@ -12,12 +12,12 @@ import (
 func TestAnEnabledReadBeforeASwitchIsAnsweredBeforeTheSwitchIsAnnounced(t *testing.T) {
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)
-	d := NewDaemon(func(bool) {}, func(int) {})
-	wire, held := dbusxtest.ExportHolding(t, bus, conn, Address.Path, d.served(), string(Enabled), func(conn *dbus.Conn, iface dbusx.Interface) (func(), error) {
+	d := NewDaemon(nil)
+	wire, held := dbusxtest.ExportHolding(t, bus, conn, Address.Path, d.served(), string(enabled), func(conn *dbus.Conn, iface dbusx.Interface) (func(), error) {
 		return dbusx.Export(conn, Address.Path, iface)
 	})
 	wire.RequireReadAnsweredFirst(t, held, Interface,
-		func() error { d.Show(true); return nil },
+		func() error { d.Show(Status{Enabled: true, Temperature: 3000}); return nil },
 		func() bool { return d.enabled.Wire() == true },
 		false, true)
 }

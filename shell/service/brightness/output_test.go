@@ -100,9 +100,9 @@ func TestForOutputPicksTheDevicesWiredToTheOutput(t *testing.T) {
 		"DP-2":     {"ddci2c-6"},
 		"HDMI-A-1": {"ddci2c-3"},
 	} {
-		got, err := ForOutput(devices, output)
+		got, err := forOutput(devices, output)
 		if err != nil || !slices.Equal(deviceNames(got), want) {
-			t.Errorf("ForOutput(%s) = %v, %v; want %v", output, deviceNames(got), err, want)
+			t.Errorf("forOutput(%s) = %v, %v; want %v", output, deviceNames(got), err, want)
 		}
 	}
 }
@@ -115,12 +115,12 @@ func TestForOutputFallsBackToUnwiredBacklightsOnlyForAnInternalPanel(t *testing.
 		{Name: "ddci2c-9", Type: TypeDDC},
 	}
 	for _, panel := range []string{"eDP-1", "LVDS-1", "DSI-1"} {
-		got, err := ForOutput(devices, panel)
+		got, err := forOutput(devices, panel)
 		if err != nil || !slices.Equal(deviceNames(got), []string{"acpi_video0"}) {
-			t.Errorf("ForOutput(%s) = %v, %v; want the firmware backlight alone", panel, deviceNames(got), err)
+			t.Errorf("forOutput(%s) = %v, %v; want the firmware backlight alone", panel, deviceNames(got), err)
 		}
 	}
-	_, err := ForOutput(devices, "HDMI-A-2")
+	_, err := forOutput(devices, "HDMI-A-2")
 	want := "no backlight or DDC/CI monitor drives output HDMI-A-2 (outputs with one: DP-2)"
 	if err == nil || err.Error() != want {
 		t.Errorf("an external output without a device: %v, want %q", err, want)
@@ -133,14 +133,14 @@ func TestForOutputKeepsTheBestBacklightKindAndEveryMonitor(t *testing.T) {
 		{Name: "platform", Type: TypePlatform, Connector: "eDP-1"},
 		{Name: "ddcci", Type: TypeDDC, Connector: "eDP-1"},
 	}
-	got, err := ForOutput(devices, "eDP-1")
+	got, err := forOutput(devices, "eDP-1")
 	if err != nil || !slices.Equal(deviceNames(got), []string{"platform", "ddcci"}) {
-		t.Errorf("ForOutput = %v, %v; want platform and the monitor", deviceNames(got), err)
+		t.Errorf("forOutput = %v, %v; want platform and the monitor", deviceNames(got), err)
 	}
 }
 
 func TestForOutputWithNoDevicesNamesNone(t *testing.T) {
-	_, err := ForOutput(nil, "eDP-1")
+	_, err := forOutput(nil, "eDP-1")
 	if err == nil || err.Error() != "no backlight or DDC/CI monitor drives output eDP-1" {
 		t.Errorf("no devices: %v", err)
 	}

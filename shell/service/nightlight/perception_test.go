@@ -134,7 +134,7 @@ func largestEaseStep(night Setting, shown shownColour, codes []int, sends int) (
 
 func TestNoEaseStepIsAJustNoticeableDifference(t *testing.T) {
 	codes := []int{16, 32, 64, 96, 128, 160, 192, 224, 255}
-	for _, strength := range [][2]int{{5000, 100}, {3500, 100}, {2500, 90}, {1000, 50}} {
+	for _, strength := range [][2]uint32{{5000, 100}, {3500, 100}, {2500, 90}, {1000, 50}} {
 		night, err := NewSetting(strength[0], strength[1])
 		if err != nil {
 			t.Fatal(err)

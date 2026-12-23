@@ -18,8 +18,8 @@ const launcherLoopTimeout = 5 * time.Second
 // runs without it.
 func displayDeps(ctx ModuleContext, current func() *config.Config) search.DisplayDeps {
 	var d search.DisplayDeps
-	if ctx.BrightnessDaemon != nil {
-		d.Brightness = ctx.BrightnessDaemon
+	if ctx.OutputBrightness != nil {
+		d.Brightness = ctx.OutputBrightness
 	}
 	if ctx.KeyboardLight != nil {
 		d.KeyboardBacklight = ctx.KeyboardLight
@@ -75,11 +75,8 @@ func (n launcherNightLight) State(ctx context.Context) (search.NightLightState, 
 }
 
 func (n launcherNightLight) SetOn(ctx context.Context, on bool) error {
-	_, err := onLoopWait(ctx, n.invoke, func() struct{} {
-		n.svc.setEnabled(on)
-		return struct{}{}
-	})
-	return err
+	refused, err := onLoopWait(ctx, n.invoke, func() error { return n.svc.setEnabled(on) })
+	return errors.Join(err, refused)
 }
 
 func (n launcherNightLight) SetTemperature(ctx context.Context, kelvin uint32) error {
