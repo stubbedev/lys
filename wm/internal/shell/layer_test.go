@@ -98,7 +98,7 @@ func TestLayerSurfaceConfigureMapAndUnmap(t *testing.T) {
 	})
 	must(t, l.surf.Attach(nil, 0, 0), l.surf.Commit(), l.surf.Commit())
 	c.roundtrip()
-	want := []string{"layer committed false", "layer committed true", "layer committed true", "layer unmapped", "layer committed false"}
+	want := []string{"layer changed false", "layer changed true", "layer committed true", "layer unmapped", "layer committed false"}
 	if got := e.log(); !slices.Equal(got, want) {
 		t.Fatalf("events %v, want %v", got, want)
 	}

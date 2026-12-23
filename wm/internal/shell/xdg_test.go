@@ -77,7 +77,10 @@ func (r *recorder) ClientResponsive(_ *server.Client, responsive bool) error {
 
 func (r *recorder) PopupConstraint(PopupRoot) image.Rectangle { return r.constraint }
 
-func (r *recorder) LayerCommitted(l *LayerSurface) error {
+func (r *recorder) LayerCommitted(l *LayerSurface) error { return r.layerNoted(l, "committed") }
+func (r *recorder) LayerChanged(l *LayerSurface) error   { return r.layerNoted(l, "changed") }
+
+func (r *recorder) layerNoted(l *LayerSurface, what string) error {
 	if !slices.Contains(r.layers, l) {
 		r.layers = append(r.layers, l)
 	}
@@ -86,7 +89,7 @@ func (r *recorder) LayerCommitted(l *LayerSurface) error {
 			return err
 		}
 	}
-	return r.note("layer committed %t", l.Mapped())
+	return r.note("layer %s %t", what, l.Mapped())
 }
 
 func (r *recorder) LayerUnmapped(*LayerSurface) error  { return r.note("layer unmapped") }

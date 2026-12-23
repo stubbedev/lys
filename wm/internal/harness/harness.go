@@ -56,6 +56,7 @@ type Harness struct {
 	xlog       *syncBuffer
 	done       chan error
 	loopG      atomic.Uint64
+	announced  int
 	clients    []*Client
 }
 
@@ -817,6 +818,7 @@ func (h *Harness) auditIPC() {
 	said := false
 	h.compositor.OnStateChange(func() {
 		said = true
+		h.announced++
 		h.ipc.Changed()
 	})
 	last := h.compositor.Snapshot()

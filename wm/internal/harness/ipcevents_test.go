@@ -306,3 +306,77 @@ func TestPickWindowAnswersTheClickedWindowAndEscapeCancels(t *testing.T) {
 	}
 	h.Eventually("the default cursor back", func(_ *headless.Backend, comp *compositor.Compositor) bool { return comp.CursorShape() != "crosshair" })
 }
+
+func (h *Harness) stateChanges() int {
+	h.t.Helper()
+	n := 0
+	h.Do(func(*headless.Backend, *compositor.Compositor) error {
+		n = h.announced
+		return nil
+	})
+	return n
+}
+
+func TestOnlyALayerCommitThatChangesTheLayerAnnouncesAStateChange(t *testing.T) {
+	t.Parallel()
+	h := Start(t, desktop)
+	lines := h.watch()
+	c := testclient.Connect(t, h.Socket())
+	bar := c.Layer(testclient.LayerSpec{Layer: cwlr.ZwlrLayerShellV1LayerTop, Anchor: cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorLeft, Size: image.Pt(200, 30), Namespace: "bar"}, testclient.Fill(0, 0, 0xff))
+	bar.AwaitMapped("the bar to map")
+	opened := func(e streamed) bool { return e.Event == "layer" && e.Change == "open" && e.Namespace == "bar" }
+	awaitStreamed(t, lines, "the bar opening", opened)
+
+	const frames = 120
+	before, drawn := h.stateChanges(), bar.Frames
+	c.DispatchUntil("the bar to draw its frames", func() bool { return bar.Frames >= drawn+frames })
+	c.Sync()
+	if n := h.stateChanges() - before; n != 0 {
+		t.Fatalf("%d frames of a bar announced %d state changes, want none", frames, n)
+	}
+
+	at := func(l wmipc.Layer) bool { return l.Rect == wmipc.Rect{Width: 200, Height: 30} }
+	for _, step := range []struct {
+		what   string
+		change func() error
+		want   func(wmipc.Layer) bool
+	}{
+		{"its margin", func() error { return bar.Layer.SetMargin(5, 0, 0, 7) }, func(l wmipc.Layer) bool { return l.Rect == wmipc.Rect{X: 7, Y: 5, Width: 200, Height: 30} }},
+		{"its margin back", func() error { return bar.Layer.SetMargin(0, 0, 0, 0) }, at},
+		{"its size", func() error { return bar.Layer.SetSize(300, 40) }, func(l wmipc.Layer) bool { return l.Rect.Width == 300 && l.Rect.Height == 40 }},
+		{"its layer", func() error { return bar.Layer.SetLayer(cwlr.ZwlrLayerShellV1LayerOverlay) }, func(l wmipc.Layer) bool { return l.Layer == wmipc.LayerOverlay }},
+		{"its keyboard interactivity", func() error {
+			return bar.Layer.SetKeyboardInteractivity(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityOnDemand)
+		}, func(l wmipc.Layer) bool { return l.Keyboard == wmipc.KeyboardOnDemand }},
+	} {
+		before := h.stateChanges()
+		if err := errors.Join(step.change(), bar.Surface.Commit()); err != nil {
+			t.Fatal(err)
+		}
+		c.Sync()
+		if h.stateChanges() == before {
+			t.Errorf("a commit that changes %s announced no state change", step.what)
+		}
+		c.DispatchUntil(step.what+" to show in the layers query", func() bool {
+			layers := query(h, (*wmclient.Client).Layers)
+			return len(layers) == 1 && step.want(layers[0])
+		})
+	}
+
+	bar.Stop()
+	settled := bar.Frames
+	c.DispatchUntil("the bar's last frame", func() bool { return bar.Frames > settled })
+	for range 2 {
+		if err := errors.Join(bar.Surface.Attach(nil, 0, 0), bar.Surface.Commit()); err != nil {
+			t.Fatal(err)
+		}
+		c.Sync()
+		awaitStreamed(t, lines, "the bar closing", func(e streamed) bool { return e.Event == "layer" && e.Change == "close" && e.Namespace == "bar" })
+		if err := bar.Surface.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		shown := bar.Frames
+		c.DispatchUntil("the bar to map again, as it was", func() bool { return bar.Frames > shown })
+		awaitStreamed(t, lines, "the bar opening again", opened)
+	}
+}

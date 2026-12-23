@@ -192,6 +192,7 @@ func (l *LayerSurface) Committed(s *surface.Surface) error {
 	if err := l.validate(l.pending); err != nil {
 		return err
 	}
+	changed := l.current != l.pending
 	l.current = l.pending
 	if _, ok := l.configures.take(); ok {
 		l.life.acked()
@@ -200,9 +201,12 @@ func (l *LayerSurface) Committed(s *surface.Surface) error {
 	if !configured {
 		return l.resource.ProtocolError(swlr.ZwlrLayerSurfaceV1ErrorInvalidSurfaceState, "a buffer was attached before the first configure was acked")
 	}
-	if step == stepUnmap {
+	switch {
+	case step == stepUnmap:
 		l.configures.reset()
 		return errors.Join(l.dismissPopups(), l.shell.listener.LayerUnmapped(l))
+	case changed || step == stepMap:
+		return l.shell.listener.LayerChanged(l)
 	}
 	return l.shell.listener.LayerCommitted(l)
 }

@@ -126,6 +126,11 @@ func (c *Compositor) layersChanged(o *output.Output) error {
 	return errors.Join(err, c.refocus(), c.refreshPointer(), c.scheduleAll())
 }
 
+func (c *Compositor) LayerChanged(l *shell.LayerSurface) error {
+	c.stateChanged()
+	return c.LayerCommitted(l)
+}
+
 func (c *Compositor) LayerCommitted(l *shell.LayerSurface) error {
 	if c.layerFocus == l && l.Current().Interactivity == swlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone {
 		c.layerFocus = nil
@@ -140,12 +145,12 @@ func (c *Compositor) LayerCommitted(l *shell.LayerSurface) error {
 		c.layers = append(c.layers, &layer{id: c.layerIDs, surface: l, output: o})
 		return c.layersChanged(o)
 	}
-	c.stateChanged()
 	moved, err := c.rearrange(e.output)
 	err = errors.Join(err, c.refocus())
 	if !moved {
 		return err
 	}
+	c.stateChanged()
 	return errors.Join(err, c.scheduleAll(), c.refreshPointer())
 }
 

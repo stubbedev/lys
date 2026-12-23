@@ -84,6 +84,7 @@ type Listener interface {
 	ClientResponsive(c *server.Client, responsive bool) error
 	PopupConstraint(root PopupRoot) image.Rectangle
 	LayerCommitted(l *LayerSurface) error
+	LayerChanged(l *LayerSurface) error
 	LayerUnmapped(l *LayerSurface) error
 	LayerDestroyed(l *LayerSurface) error
 	PopupMapped(p *Popup) error
