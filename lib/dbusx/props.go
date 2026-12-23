@@ -61,39 +61,14 @@ func wireValues(body []any) (map[string]dbus.Variant, error) {
 	return nil, fmt.Errorf("the message carries (%s) where a{sv} belongs", dbus.SignatureOf(body...))
 }
 
-// ChangedProperty is the new value of the property name of iface that
-// sig announces, as a T, when sig is a PropertiesChanged from the object
-// at path carrying it; false for any other signal. A PropertiesChanged
-// that does not decode, or whose value's D-Bus signature is not T's, is
-// an error.
-func ChangedProperty[T any](sig *dbus.Signal, path dbus.ObjectPath, iface, name string) (T, bool, error) {
-	var zero T
-	if sig.Path != path || !PropertiesChanged.signal.named(sig.Name) {
-		return zero, false, nil
-	}
-	changed, err := PropertiesChanged.signal.Decode(sig)
-	if err != nil {
-		return zero, false, fmt.Errorf("%s from %s at %s: %w", sig.Name, sig.Sender, path, err)
-	}
-	if changed.Interface != iface {
-		return zero, false, nil
-	}
-	value, ok := changed.Changed[name]
-	if !ok {
-		return zero, false, nil
-	}
-	if wire, ok := sig.Body[1].(map[string]dbus.Variant); ok {
-		value = wire[name]
-	}
-	v, err := variantAs[T](value)
-	if err != nil {
-		return zero, false, fmt.Errorf("%s from %s at %s: %s.%s: %w", sig.Name, sig.Sender, path, iface, name, err)
-	}
-	return v, true, nil
-}
-
+// variantAs is the value of a property as a T. As a dbus.Variant it is
+// whatever the property holds, of its own type or, where the property's
+// type is a variant, of any.
 func variantAs[T any](value dbus.Variant) (T, error) {
 	if v, ok := any(value).(T); ok {
+		if held, ok := value.Value().(T); ok {
+			return held, nil
+		}
 		return v, nil
 	}
 	var v T

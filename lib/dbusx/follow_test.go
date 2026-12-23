@@ -1,6 +1,7 @@
 package dbusx_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"runtime"
@@ -194,6 +195,52 @@ func TestAFollowedPropertyTheServiceLacksIsAFailure(t *testing.T) {
 	defer func() { _ = watch.Stop() }()
 	if event := waittest.For(t, f.events, "the failure"); !strings.HasPrefix(event, "failed: ") || !strings.Contains(event, iface+".Missing") {
 		t.Errorf("a missing property was told as %q", event)
+	}
+}
+
+func TestOnlyTheFollowedPropertyIsHandled(t *testing.T) {
+	bus := dbustest.Start(t)
+	conn := bus.Conn(t)
+	l := serveLevels(t, conn, at(20))
+	f := followLevel(t, bus.Conn(t))
+	f.require("level 20 until 60")
+	changed := map[string]dbus.Variant{"Level": dbus.MakeVariant(wireLevel{99, 60})}
+	for _, other := range []struct {
+		path   dbus.ObjectPath
+		signal string
+		body   []any
+	}{
+		{path, dbusx.PropertiesChanged.Name(), []any{iface, map[string]dbus.Variant{"On": dbus.MakeVariant(true)}, []string{}}},
+		{path, dbusx.PropertiesChanged.Name(), []any{"org.example.Other", changed, []string{}}},
+		{"/org/example/Other", dbusx.PropertiesChanged.Name(), []any{iface, changed, []string{}}},
+		{path, iface + ".Changed", []any{iface, changed, []string{}}},
+	} {
+		if err := conn.Emit(other.path, other.signal, other.body...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l.level.Set(at(30))
+	f.require("level 30 until 60")
+}
+
+func TestAPropertyOfAnyTypeIsFollowedAsAVariant(t *testing.T) {
+	bus := dbustest.Start(t)
+	property := dbusx.Plain[dbus.Variant]("Any")
+	published := dbusx.NewPublished(property, dbus.MakeVariant("a"))
+	release, err := dbusx.Serve(bus.Conn(t), dbusx.Service{Name: name, Path: path, Interface: iface, Published: []dbusx.PublishedProperty{published}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	values := dbusxtest.Following(t, func(ctx context.Context, handle func(dbus.Variant), failed func(error)) (*dbusx.Watch, error) {
+		return dbusx.Follow(ctx, dbusx.NewRemote(bus.Conn(t), testAddress), property, handle, failed)
+	})
+	if got := waittest.For(t, values, "the value now"); got.Value() != "a" {
+		t.Errorf("following starts with %v, want a", got)
+	}
+	published.Set(dbus.MakeVariant(uint32(2)))
+	if got := waittest.For(t, values, "the value announced"); got.Value() != uint32(2) {
+		t.Errorf("announced %v, want 2", got)
 	}
 }
 
