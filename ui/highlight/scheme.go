@@ -1,17 +1,23 @@
 package highlight
 
 import (
+	"github.com/stubbedev/lys/lib/lazy"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// Adwaita and AdwaitaDark are the style schemes for the def: ids every
+// adwaita and adwaitaDark are the style schemes for the def: ids every
 // language here emits, in the libadwaita palette for a light and a
 // dark view (GtkSourceView's Adwaita schemes' roles). They leave the
 // text and background to the theme; SchemeFor picks the one matching a
 // theme.
 var (
-	Adwaita = widget.TextScheme{
+	adwaita     = lazy.Value[widget.TextScheme]{Make: newAdwaita}
+	adwaitaDark = lazy.Value[widget.TextScheme]{Make: newAdwaitaDark}
+)
+
+func newAdwaita() widget.TextScheme {
+	return widget.TextScheme{
 		styleComment:      {Color: render.RGB(0x77, 0x76, 0x7b), Italic: true},
 		styleKeyword:      {Color: render.RGB(0x1a, 0x5f, 0xb4), Bold: true},
 		"def:statement":   {Color: render.RGB(0x1a, 0x5f, 0xb4)},
@@ -35,7 +41,10 @@ var (
 		styleInserted:     {Color: render.RGB(0x26, 0xa2, 0x69)},
 		styleDeleted:      {Color: render.RGB(0xc0, 0x1c, 0x28)},
 	}
-	AdwaitaDark = widget.TextScheme{
+}
+
+func newAdwaitaDark() widget.TextScheme {
+	return widget.TextScheme{
 		styleComment:      {Color: render.RGB(0x9a, 0x99, 0x96), Italic: true},
 		styleKeyword:      {Color: render.RGB(0x62, 0xa0, 0xea), Bold: true},
 		"def:statement":   {Color: render.RGB(0x62, 0xa0, 0xea)},
@@ -59,12 +68,12 @@ var (
 		styleInserted:     {Color: render.RGB(0x8f, 0xf0, 0xa4)},
 		styleDeleted:      {Color: render.RGB(0xff, 0x7b, 0x63)},
 	}
-)
+}
 
 // SchemeFor is the Adwaita scheme matching th's lightness.
 func SchemeFor(th *widget.Theme) widget.TextScheme {
 	if th.IsDark() {
-		return AdwaitaDark
+		return adwaitaDark.Get()
 	}
-	return Adwaita
+	return adwaita.Get()
 }

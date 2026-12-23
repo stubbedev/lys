@@ -2087,6 +2087,9 @@
     "embeds": [
       "desktop/service/bitwarden/generator/eff_large_wordlist.txt"
     ],
+    "testImports": [
+      "lib/testbuild"
+    ],
     "testExternal": [
       "bytes",
       "math/rand/v2",
@@ -3461,6 +3464,7 @@
       "desktop/config",
       "desktop/service/wallpaper/extract",
       "desktop/tokens",
+      "lib/lazy",
       "lib/render",
       "ui/widget"
     ],
@@ -3485,6 +3489,7 @@
       "desktop/styling/material",
       "lib/logtest",
       "lib/logutil",
+      "lib/testbuild",
       "ui/widget/css"
     ],
     "testExternal": [
@@ -3492,7 +3497,6 @@
       "golang.org/x/image/font/gofont/goregular",
       "log/slog",
       "path",
-      "regexp",
       "slices",
       "testing",
       "testing/fstest"
@@ -5596,6 +5600,19 @@
       "testing"
     ]
   },
+  "lib/lazy": {
+    "external": [
+      "regexp",
+      "sync"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "sync/atomic",
+      "testing"
+    ]
+  },
   "lib/logind": {
     "imports": [
       "lib/dbusx",
@@ -6846,6 +6863,7 @@
   "lib/render": {
     "imports": [
       "lib/intconv",
+      "lib/lazy",
       "lib/lru",
       "lib/motion",
       "lib/render/internal/autofit",
@@ -7103,6 +7121,7 @@
     "external": [
       "bytes",
       "context",
+      "fmt",
       "os",
       "os/exec",
       "runtime",
@@ -18730,14 +18749,15 @@
   },
   "ui/highlight": {
     "imports": [
+      "lib/lazy",
       "lib/render",
       "ui/widget"
     ],
     "external": [
       "path/filepath",
-      "regexp",
       "slices",
       "strings",
+      "sync",
       "unicode",
       "unicode/utf8"
     ],

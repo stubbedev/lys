@@ -1,8 +1,7 @@
 package highlight
 
 import (
-	"regexp"
-
+	"github.com/stubbedev/lys/lib/lazy"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -15,8 +14,8 @@ type JSON struct{}
 var _ widget.Highlighter = JSON{}
 
 var jsonNumbers = []form{
-	{regexp.MustCompile(`^-?(?:0|[1-9]\d*)(?:\.\d+(?:[eE][+-]?\d+)?|[eE][+-]?\d+)`), styleFloat},
-	{regexp.MustCompile(`^-?(?:0|[1-9]\d*)`), styleDecimal},
+	{&lazy.Regexp{Pattern: `^-?(?:0|[1-9]\d*)(?:\.\d+(?:[eE][+-]?\d+)?|[eE][+-]?\d+)`}, styleFloat},
+	{&lazy.Regexp{Pattern: `^-?(?:0|[1-9]\d*)`}, styleDecimal},
 }
 
 // Highlight implements widget.Highlighter.

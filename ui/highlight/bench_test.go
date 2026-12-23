@@ -7,9 +7,7 @@ import (
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
-// benchSource is forty lines of C-family code, the most a launcher
-// preview shows at once.
-var benchSource = strings.Repeat(`// Sum adds the values up, skipping none.
+const benchSource = `// Sum adds the values up, skipping none.
 fn sum(values: &[u32]) -> Option<u64> {
 	let mut total: u64 = 0; // running
 	for v in values.iter() { total += *v as u64; }
@@ -18,10 +16,12 @@ fn sum(values: &[u32]) -> Option<u64> {
 }
 /* a block
    comment */
-`, 5)[:]
+`
 
+// benchLines are forty lines of C-family code, the most a launcher
+// preview shows at once.
 func benchLines() [][]rune {
-	lines := strings.Split(benchSource, "\n")[:40]
+	lines := strings.Split(strings.Repeat(benchSource, 5), "\n")[:40]
 	out := make([][]rune, len(lines))
 	for i, l := range lines {
 		out[i] = []rune(l)

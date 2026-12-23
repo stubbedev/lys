@@ -1,9 +1,10 @@
 package styling
 
 import (
-	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/lazy"
 )
 
 // The scale declares each role once per scale variable, smallest first,
@@ -35,7 +36,7 @@ func TestTypeScaleCSSDeclaresEveryRole(t *testing.T) {
 }
 
 // fontSizeDecl is a font-size declaration's value.
-var fontSizeDecl = regexp.MustCompile(`font-size:\s*([^;]+);`)
+var fontSizeDecl = lazy.Regexp{Pattern: `font-size:\s*([^;]+);`}
 
 // offScaleSizes is every font-size value in css that is not one of the
 // scale's tokens.
@@ -46,7 +47,7 @@ func offScaleSizes(css string) []string {
 		allowed["var("+r.BarToken()+")"] = true
 	}
 	var out []string
-	for _, m := range fontSizeDecl.FindAllStringSubmatch(css, -1) {
+	for _, m := range fontSizeDecl.Get().FindAllStringSubmatch(css, -1) {
 		if v := strings.TrimSpace(m[1]); !allowed[v] {
 			out = append(out, v)
 		}
@@ -56,7 +57,7 @@ func offScaleSizes(css string) []string {
 
 // The built-in stylesheet sizes text only by the scale's tokens.
 func TestStaticCSSSizesTextByTheScale(t *testing.T) {
-	if off := offScaleSizes(StaticCSS); off != nil {
+	if off := offScaleSizes(StaticCSS()); off != nil {
 		t.Errorf("StaticCSS sizes text off the scale: %q", off)
 	}
 }

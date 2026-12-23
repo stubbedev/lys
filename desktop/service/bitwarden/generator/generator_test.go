@@ -39,12 +39,18 @@ func mustWords(t *testing.T, n int) Words {
 	return w
 }
 
+func listed() []string { return strings.Split(strings.TrimSuffix(wordlist, "\n"), "\n") }
+
 func TestWordlistIsTheEFFLargeList(t *testing.T) {
-	if len(words) != 7776 {
-		t.Fatalf("%d words, want 7776", len(words))
+	words := listed()
+	if len(words) != wordCount {
+		t.Fatalf("%d words, want %d", len(words), wordCount)
 	}
 	seen := make(map[string]bool, len(words))
-	for _, w := range words {
+	for i, w := range words {
+		if got := word(i); got != w {
+			t.Errorf("word %d is %q, want %q", i, got, w)
+		}
 		if seen[w] {
 			t.Errorf("%q twice", w)
 		}
@@ -224,6 +230,7 @@ func TestPasswordIsDeterministicInItsRandomness(t *testing.T) {
 }
 
 func TestPassphraseShape(t *testing.T) {
+	words := listed()
 	inList := make(map[string]bool, len(words))
 	for _, w := range words {
 		inList[w] = true
@@ -275,8 +282,8 @@ func TestPassphraseDrawsAcrossTheWordlist(t *testing.T) {
 			seen[w] = true
 		}
 	}
-	if len(seen) < len(words)*99/100 {
-		t.Errorf("40000 draws saw %d of %d words", len(seen), len(words))
+	if len(seen) < wordCount*99/100 {
+		t.Errorf("40000 draws saw %d of %d words", len(seen), wordCount)
 	}
 }
 

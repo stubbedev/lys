@@ -1,9 +1,9 @@
 package highlight
 
 import (
-	"regexp"
 	"unicode"
 
+	"github.com/stubbedev/lys/lib/lazy"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -32,11 +32,11 @@ const (
 )
 
 var (
-	mdFenceRe   = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})\\s*([^`\\s]*)")
-	mdHeadingRe = regexp.MustCompile(`^ {0,3}#{1,6}(?:\s|$)`)
-	mdBreakRe   = regexp.MustCompile(`^ {0,3}(?:(?:\*\s*){3,}|(?:-\s*){3,}|(?:_\s*){3,})$`)
-	mdListRe    = regexp.MustCompile(`^(?:[-+*]|\d{1,9}[.)])(?:\s|$)`)
-	mdAutoRe    = regexp.MustCompile(`^<(?:[a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^\s<>]*|[^\s<>@]+@[^\s<>]+)>`)
+	mdFenceRe   = lazy.Regexp{Pattern: "^ {0,3}(`{3,}|~{3,})\\s*([^`\\s]*)"}
+	mdHeadingRe = lazy.Regexp{Pattern: `^ {0,3}#{1,6}(?:\s|$)`}
+	mdBreakRe   = lazy.Regexp{Pattern: `^ {0,3}(?:(?:\*\s*){3,}|(?:-\s*){3,}|(?:_\s*){3,})$`}
+	mdListRe    = lazy.Regexp{Pattern: `^(?:[-+*]|\d{1,9}[.)])(?:\s|$)`}
+	mdAutoRe    = lazy.Regexp{Pattern: `^<(?:[a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^\s<>]*|[^\s<>@]+@[^\s<>]+)>`}
 )
 
 // Highlight implements widget.Highlighter.
@@ -46,7 +46,7 @@ func (Markdown) Highlight(line []rune, state int) ([]widget.TextSpan, int) {
 		return s.fenced(state)
 	}
 	text := string(line)
-	if m := mdFenceRe.FindStringSubmatch(text); m != nil {
+	if m := mdFenceRe.Get().FindStringSubmatch(text); m != nil {
 		s.rest(stylePreformatted)
 		st := mdFence | min(len(m[1]), mdLenMask)<<mdLenShift | languageID(m[2])<<mdLangShift
 		if m[1][0] == '~' {
@@ -55,10 +55,10 @@ func (Markdown) Highlight(line []rune, state int) ([]widget.TextSpan, int) {
 		return s.spans, st
 	}
 	switch {
-	case mdHeadingRe.MatchString(text):
+	case mdHeadingRe.Get().MatchString(text):
 		s.rest(styleHeading)
 		return s.spans, 0
-	case mdBreakRe.MatchString(text):
+	case mdBreakRe.Get().MatchString(text):
 		s.rest(styleBreak)
 		return s.spans, 0
 	}
@@ -70,7 +70,7 @@ func (Markdown) Highlight(line []rune, state int) ([]widget.TextSpan, int) {
 		}
 		s.take(1, styleQuoteMarker)
 	}
-	if n := s.match(mdListRe); n > 0 {
+	if n := s.match(&mdListRe); n > 0 {
 		if r := s.rs[s.i+n-1]; r == ' ' || r == '\t' {
 			n-- // the marker, not the space after it
 		}
@@ -121,8 +121,8 @@ func (s *scanner) inline() {
 			s.take(2, styleEscape)
 		case r == '`':
 			s.codeSpan()
-		case r == '<' && s.match(mdAutoRe) > 0:
-			s.take(s.match(mdAutoRe), styleLinkDest)
+		case r == '<' && s.match(&mdAutoRe) > 0:
+			s.take(s.match(&mdAutoRe), styleLinkDest)
 		case r == '[':
 			s.link()
 		case r == '*' || r == '_':

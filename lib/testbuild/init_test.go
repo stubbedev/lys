@@ -47,4 +47,18 @@ PASS
 	}
 }
 
+func TestInitBytesReadsATraceLine(t *testing.T) {
+	line := "init example.com/a/render @1.2 ms, 0.076 ms clock, 26264 bytes, 301 allocs"
+	if got, err := initBytes(line); err != nil || got != 26264 {
+		t.Errorf("initBytes(%q) = %d, %v; want 26264", line, got, err)
+	}
+	for _, line := range []string{"", "init a @1 ms, 0 ms clock", "init a @1 ms, 0 ms clock, many bytes, 3 allocs"} {
+		if got, err := initBytes(line); err == nil {
+			t.Errorf("initBytes(%q) = %d, want an error", line, got)
+		}
+	}
+}
+
+func TestThisPackageStaysWithinNothing(t *testing.T) { RequireInitWithin(t, 0) }
+
 func TestThisPackageCostsNothingToo(t *testing.T) { RequireNoInit(t) }

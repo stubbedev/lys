@@ -1,10 +1,10 @@
 package highlight
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/lazy"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -27,7 +27,7 @@ const (
 	tagsSingle
 )
 
-var tagsEntity = regexp.MustCompile(`^&(?:#\d+|#[xX][\da-fA-F]+|[A-Za-z][A-Za-z\d]*);`)
+var tagsEntity = lazy.Regexp{Pattern: `^&(?:#\d+|#[xX][\da-fA-F]+|[A-Za-z][A-Za-z\d]*);`}
 
 // isTagName is a tag or attribute name's rune.
 func isTagName(r rune) bool { return isIdent(r) || r == '-' || r == ':' || r == '.' }
@@ -75,8 +75,8 @@ func (Tags) Highlight(line []rune, state int) ([]widget.TextSpan, int) {
 			s.skip(isTagName)
 			s.span(start, s.i, styleKeyword)
 			state = tagsInTag
-		case r == '&' && s.matchShort(tagsEntity, 32) > 0:
-			s.take(s.matchShort(tagsEntity, 32), styleEscape)
+		case r == '&' && s.matchShort(&tagsEntity, 32) > 0:
+			s.take(s.matchShort(&tagsEntity, 32), styleEscape)
 		default:
 			s.i++
 		}
@@ -129,8 +129,8 @@ const (
 )
 
 var (
-	cssNumber = regexp.MustCompile(`^-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?(?:%|[a-zA-Z]+)?`)
-	cssColor  = regexp.MustCompile(`^#[\da-fA-F]{3,8}\b`)
+	cssNumber = lazy.Regexp{Pattern: `^-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?(?:%|[a-zA-Z]+)?`}
+	cssColor  = lazy.Regexp{Pattern: `^#[\da-fA-F]{3,8}\b`}
 )
 
 func isCSSIdent(r rune) bool { return isIdent(r) || r == '-' }
@@ -163,15 +163,15 @@ func (CSS) Highlight(line []rune, state int) ([]widget.TextSpan, int) {
 			s.span(start, s.i, stylePreproc)
 		case s.at("!important"):
 			s.take(len("!important"), styleKeyword)
-		case r == '#' && s.matchShort(cssColor, 10) > 0 && depth > 0 && cssInValue(s):
-			s.take(s.matchShort(cssColor, 10), styleConstant)
+		case r == '#' && s.matchShort(&cssColor, 10) > 0 && depth > 0 && cssInValue(s):
+			s.take(s.matchShort(&cssColor, 10), styleConstant)
 		case (r == '.' || r == '#') && isCSSIdent(s.peek(1)) && (depth == 0 || !cssInValue(s)):
 			start := s.i
 			s.i++
 			s.skip(isCSSIdent)
 			s.span(start, s.i, styleType)
 		case r >= '0' && r <= '9' || (r == '.' || r == '-') && s.peek(1) >= '0' && s.peek(1) <= '9':
-			s.take(max(s.matchShort(cssNumber, 32), 1), styleDecimal)
+			s.take(max(s.matchShort(&cssNumber, 32), 1), styleDecimal)
 		case isCSSIdent(r):
 			start := s.i
 			s.skip(isCSSIdent)
@@ -246,7 +246,7 @@ func (INI) Highlight(line []rune, _ int) ([]widget.TextSpan, int) {
 	value := strings.TrimSpace(string(s.rs[s.i:]))
 	switch {
 	case value == "":
-	case iniBooleans[strings.ToLower(value)]:
+	case iniBooleans.all()[strings.ToLower(value)]:
 		s.rest(styleBoolean)
 	case s.match(cNumbers[2].re) == len(s.rs)-s.i:
 		s.rest(styleDecimal)

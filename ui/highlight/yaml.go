@@ -1,9 +1,9 @@
 package highlight
 
 import (
-	"regexp"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/lazy"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -30,13 +30,13 @@ const (
 )
 
 var (
-	yamlBooleans = newSet("true", "false", "yes", "no", "on", "off")
-	yamlNulls    = newSet("null", "~")
+	yamlBooleans = words("true false yes no on off")
+	yamlNulls    = words("null ~")
 	yamlNumbers  = []form{
-		{regexp.MustCompile(`^[-+]?(?:\d[\d_]*\.\d*(?:[eE][-+]?\d+)?|\.\d+(?:[eE][-+]?\d+)?|\d[\d_]*[eE][-+]?\d+|\.(?:inf|Inf|INF|nan|NaN|NAN))$`), styleFloat},
-		{regexp.MustCompile(`^(?:[-+]?\d[\d_]*|0x[\da-fA-F_]+|0o[0-7_]+)$`), styleDecimal},
+		{&lazy.Regexp{Pattern: `^[-+]?(?:\d[\d_]*\.\d*(?:[eE][-+]?\d+)?|\.\d+(?:[eE][-+]?\d+)?|\d[\d_]*[eE][-+]?\d+|\.(?:inf|Inf|INF|nan|NaN|NAN))$`}, styleFloat},
+		{&lazy.Regexp{Pattern: `^(?:[-+]?\d[\d_]*|0x[\da-fA-F_]+|0o[0-7_]+)$`}, styleDecimal},
 	}
-	yamlBlockRe = regexp.MustCompile(`^[|>][-+0-9]*\s*(?:#.*)?$`)
+	yamlBlockRe = lazy.Regexp{Pattern: `^[|>][-+0-9]*\s*(?:#.*)?$`}
 )
 
 // Highlight implements widget.Highlighter.
@@ -135,7 +135,7 @@ func (s *scanner) yamlValue(indent int) int {
 			start := s.i
 			s.word(func(r rune) bool { return r != ' ' && r != '\t' })
 			s.span(start, s.i, stylePreproc)
-		case (r == '|' || r == '>') && s.match(yamlBlockRe) > 0:
+		case (r == '|' || r == '>') && s.match(&yamlBlockRe) > 0:
 			s.take(1, styleEscape)
 			s.i = len(s.rs)
 			return yamlBlock | indent<<yamlIndentShift
@@ -185,13 +185,13 @@ func (s *scanner) yamlPlain() {
 	word := string(s.rs[start:end])
 	lower := strings.ToLower(word)
 	switch {
-	case yamlBooleans[lower]:
+	case yamlBooleans.all()[lower]:
 		s.span(start, end, styleBoolean)
-	case yamlNulls[lower]:
+	case yamlNulls.all()[lower]:
 		s.span(start, end, styleSpecialConst)
 	default:
 		for _, f := range yamlNumbers {
-			if f.re.MatchString(word) {
+			if f.re.Get().MatchString(word) {
 				s.span(start, end, f.class)
 				break
 			}

@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/lazy"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
@@ -250,7 +251,7 @@ func arcToCubics(p *Path, cur [2]float64, rx, ry, rot float64, large, sweep bool
 }
 
 // pathData matches a d="..." attribute.
-var pathData = lazyRegexp{pattern: `\sd\s*=\s*("[^"]*"|'[^']*')`}
+var pathData = lazy.Regexp{Pattern: `\sd\s*=\s*("[^"]*"|'[^']*')`}
 
 // pathCommands are the path command letters, in upper case.
 const pathCommands = "MLHVCSQTAZ"
@@ -281,7 +282,7 @@ func pathArity(cmd byte) int {
 // use them (Lucide's arcs). The output repeats every letter and spaces
 // every number.
 func normalizePaths(data []byte) []byte {
-	return rewriteAttr(data, pathData.get(), normalizePathData)
+	return rewriteAttr(data, pathData.Get(), normalizePathData)
 }
 
 // normalizePathData is normalizePaths for one d value.

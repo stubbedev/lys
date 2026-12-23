@@ -78,24 +78,24 @@ func orderGaps(fsys fs.FS, root string, order []string) []string {
 // styles the widgets the shell does not, and a universal `all: unset`
 // would erase it.
 func TestStaticCSSIsTheBundle(t *testing.T) {
-	if strings.Contains(StaticCSS, "--palette-bg:") {
+	if strings.Contains(StaticCSS(), "--palette-bg:") {
 		t.Error("StaticCSS declares a palette of its own")
 	}
 	for _, tok := range config.CssTokens() {
-		if strings.Contains(StaticCSS, "--"+string(tok)+":") {
+		if strings.Contains(StaticCSS(), "--"+string(tok)+":") {
 			t.Errorf("StaticCSS restates the %s token", tok)
 		}
 	}
-	if strings.Contains(StaticCSS, "* {\n  all: unset;") {
+	if strings.Contains(StaticCSS(), "* {\n  all: unset;") {
 		t.Error("StaticCSS resets every node, erasing lys-ui's theme layer")
 	}
 	for _, m := range spaces {
-		if strings.Contains(StaticCSS, "--space-"+m.name+":") {
+		if strings.Contains(StaticCSS(), "--space-"+m.name+":") {
 			t.Errorf("StaticCSS restates the space-%s token", m.name)
 		}
 	}
 	for _, m := range radii {
-		if strings.Contains(StaticCSS, "--radius-"+m.name+":") {
+		if strings.Contains(StaticCSS(), "--radius-"+m.name+":") {
 			t.Errorf("StaticCSS restates the radius-%s token", m.name)
 		}
 	}
@@ -103,7 +103,7 @@ func TestStaticCSSIsTheBundle(t *testing.T) {
 		"button.bar-button {",
 		".bar-group {",
 	} {
-		if !strings.Contains(StaticCSS, want) {
+		if !strings.Contains(StaticCSS(), want) {
 			t.Errorf("StaticCSS lacks %q", want)
 		}
 	}
@@ -115,7 +115,7 @@ func TestStaticCSSIsTheBundle(t *testing.T) {
 // stylesheet starts using before the engine grows it, or a rule regression —
 // so this fails naming it instead of silently rendering wrong.
 func TestStaticCSSParsesClean(t *testing.T) {
-	warns := captureWarnings(t, func() { widget.NewStylesheet(StaticCSS, 200) })
+	warns := captureWarnings(t, func() { widget.NewStylesheet(StaticCSS(), 200) })
 	if len(warns) == 0 {
 		return
 	}
@@ -130,7 +130,7 @@ func TestStaticCSSParsesClean(t *testing.T) {
 // it with the error color.
 func TestTreemanIconCarriesNoStylesheetAnimation(t *testing.T) {
 	var failedTint bool
-	for rule := range strings.SplitSeq(StaticCSS, "}") {
+	for rule := range strings.SplitSeq(StaticCSS(), "}") {
 		selector, body, ok := strings.Cut(rule, "{")
 		if !ok || !strings.Contains(selector, ".treeman") {
 			continue

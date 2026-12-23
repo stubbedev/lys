@@ -2,7 +2,6 @@ package config
 
 import (
 	"regexp"
-	"slices"
 	"testing"
 )
 
@@ -37,14 +36,9 @@ func misspellings(doc string) []string {
 }
 
 func TestSchemaDocsUseTheCatalogueSpelling(t *testing.T) {
-	keys := make([]string, 0, len(schemaDocs))
-	for k := range schemaDocs {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	for _, k := range keys {
-		if found := misspellings(schemaDocs[k]); len(found) > 0 {
-			t.Errorf("%s: %v", k, found)
+	for _, doc := range schemaDocs {
+		if found := misspellings(doc.text); len(found) > 0 {
+			t.Errorf("%s: %v", doc.key, found)
 		}
 	}
 }

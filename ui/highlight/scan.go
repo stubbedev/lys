@@ -1,9 +1,11 @@
 package highlight
 
 import (
-	"regexp"
+	"strings"
+	"sync"
 	"unicode"
 
+	"github.com/stubbedev/lys/lib/lazy"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -111,9 +113,9 @@ func (s *scanner) word(in func(rune) bool) string {
 
 // match is the rune length of re's match anchored at the cursor, 0 for
 // none (re must begin with ^).
-func (s *scanner) match(re *regexp.Regexp) int {
+func (s *scanner) match(re *lazy.Regexp) int {
 	rest := string(s.rs[s.i:])
-	if loc := re.FindStringIndex(rest); loc != nil {
+	if loc := re.Get().FindStringIndex(rest); loc != nil {
 		return len([]rune(rest[:loc[1]]))
 	}
 	return 0
@@ -121,7 +123,7 @@ func (s *scanner) match(re *regexp.Regexp) int {
 
 // form is one token shape: an anchored pattern and its style.
 type form struct {
-	re    *regexp.Regexp
+	re    *lazy.Regexp
 	class string
 }
 
@@ -250,14 +252,27 @@ func (s *scanner) wordAt(w string, part func(rune) bool) bool {
 	return end == len(s.rs) || !part(s.rs[end])
 }
 
-// set is a word list.
-type set map[string]bool
+// set is a word list, split when it is first read; a nil one is empty.
+type set struct {
+	list string
 
-// newSet builds a set from words.
-func newSet(words ...string) set {
-	out := make(set, len(words))
-	for _, w := range words {
-		out[w] = true
+	once sync.Once
+	in   map[string]bool
+}
+
+// words is the set of a space-separated word list.
+func words(list string) *set { return &set{list: list} }
+
+func (s *set) all() map[string]bool {
+	if s == nil {
+		return nil
 	}
-	return out
+	s.once.Do(func() {
+		words := strings.Fields(s.list)
+		s.in = make(map[string]bool, len(words))
+		for _, w := range words {
+			s.in[w] = true
+		}
+	})
+	return s.in
 }

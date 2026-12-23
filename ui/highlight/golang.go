@@ -1,8 +1,7 @@
 package highlight
 
 import (
-	"regexp"
-
+	"github.com/stubbedev/lys/lib/lazy"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -25,23 +24,18 @@ const (
 )
 
 var (
-	goKeywords = newSet("break", "case", "chan", "const", "continue", "default", "defer", "else",
-		"fallthrough", "for", "func", "go", "goto", "if", "import", "interface", "map", "package",
-		"range", "return", "select", "struct", "switch", "type", "var")
-	goTypes = newSet("any", "bool", "byte", "comparable", "complex64", "complex128", "error",
-		"float32", "float64", "int", "int8", "int16", "int32", "int64", "rune", "string",
-		"uint", "uint8", "uint16", "uint32", "uint64", "uintptr")
-	goConstants = newSet("iota", "nil")
-	goBooleans  = newSet("true", "false")
-	goBuiltins  = newSet("append", "cap", "clear", "close", "complex", "copy", "delete", "imag",
-		"len", "make", "max", "min", "new", "panic", "print", "println", "real", "recover")
+	goKeywords  = words("break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var")
+	goTypes     = words("any bool byte comparable complex64 complex128 error float32 float64 int int8 int16 int32 int64 rune string uint uint8 uint16 uint32 uint64 uintptr")
+	goConstants = words("iota nil")
+	goBooleans  = words("true false")
+	goBuiltins  = words("append cap clear close complex copy delete imag len make max min new panic print println real recover")
 
 	// goNumbers are the numeric literals, the longest form first.
 	goNumbers = []form{
-		{regexp.MustCompile(`^(?:\d[\d_]*(?:\.[\d_]*)?(?:[eE][+-]?\d+)?|\.\d[\d_]*(?:[eE][+-]?\d+)?)i`), styleComplex},
-		{regexp.MustCompile(`^0[xX][\da-fA-F_]+(?:\.[\da-fA-F_]*)?(?:[pP][+-]?\d+)?|^0[oO]?[0-7_]+\b|^0[bB][01_]+`), styleBaseN},
-		{regexp.MustCompile(`^(?:\d[\d_]*\.[\d_]*(?:[eE][+-]?\d+)?|\d[\d_]*[eE][+-]?\d+|\.\d[\d_]*(?:[eE][+-]?\d+)?)`), styleFloat},
-		{regexp.MustCompile(`^\d[\d_]*`), styleDecimal},
+		{&lazy.Regexp{Pattern: `^(?:\d[\d_]*(?:\.[\d_]*)?(?:[eE][+-]?\d+)?|\.\d[\d_]*(?:[eE][+-]?\d+)?)i`}, styleComplex},
+		{&lazy.Regexp{Pattern: `^0[xX][\da-fA-F_]+(?:\.[\da-fA-F_]*)?(?:[pP][+-]?\d+)?|^0[oO]?[0-7_]+\b|^0[bB][01_]+`}, styleBaseN},
+		{&lazy.Regexp{Pattern: `^(?:\d[\d_]*\.[\d_]*(?:[eE][+-]?\d+)?|\d[\d_]*[eE][+-]?\d+|\.\d[\d_]*(?:[eE][+-]?\d+)?)`}, styleFloat},
+		{&lazy.Regexp{Pattern: `^\d[\d_]*`}, styleDecimal},
 	}
 )
 
@@ -85,15 +79,15 @@ func (Go) Highlight(line []rune, state int) ([]widget.TextSpan, int) {
 			start := s.i
 			w := s.word(isIdent)
 			switch {
-			case goKeywords[w]:
+			case goKeywords.all()[w]:
 				s.span(start, s.i, styleKeyword)
-			case goTypes[w]:
+			case goTypes.all()[w]:
 				s.span(start, s.i, styleType)
-			case goBooleans[w]:
+			case goBooleans.all()[w]:
 				s.span(start, s.i, styleBoolean)
-			case goConstants[w]:
+			case goConstants.all()[w]:
 				s.span(start, s.i, styleSpecialConst)
-			case goBuiltins[w] && s.peek(0) == '(':
+			case goBuiltins.all()[w] && s.peek(0) == '(':
 				s.span(start, s.i, styleBuiltin)
 			}
 		default:

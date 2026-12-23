@@ -3,6 +3,8 @@ package styling
 import (
 	"embed"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/lazy"
 )
 
 // sheets is the built-in stylesheet, one plain CSS file per surface.
@@ -75,16 +77,25 @@ var sheetOrder = []string{
 }
 
 // StaticCSS is the built-in stylesheet: every file in sheetOrder,
-// concatenated.
-var StaticCSS = concatSheets()
+// concatenated when it is first asked for.
+func StaticCSS() string { return staticCSS.Get() }
+
+var staticCSS = lazy.Value[string]{Make: concatSheets}
 
 func concatSheets() string {
-	var b strings.Builder
-	for _, name := range sheetOrder {
+	files := make([][]byte, len(sheetOrder))
+	size := 0
+	for i, name := range sheetOrder {
 		data, err := sheets.ReadFile("css/" + name)
 		if err != nil {
 			panic("styling: built-in stylesheet " + name + ": " + err.Error())
 		}
+		files[i] = data
+		size += len(data) + 1
+	}
+	var b strings.Builder
+	b.Grow(size)
+	for _, data := range files {
 		b.Write(data)
 		b.WriteByte('\n')
 	}

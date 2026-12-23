@@ -48,10 +48,22 @@ var alphabets = [charsetCount]string{
 	Symbols:   "!@#$%^&*",
 }
 
+// wordlist is wordCount words, a line each.
+//
 //go:embed eff_large_wordlist.txt
 var wordlist string
 
-var words = strings.Split(strings.TrimSuffix(wordlist, "\n"), "\n")
+const wordCount = 7776
+
+// word is the k-th word of the list, counted from 0. A passphrase takes
+// a few, so they are looked for instead of indexed.
+func word(k int) string {
+	list := wordlist
+	for range k {
+		list = list[strings.IndexByte(list, '\n')+1:]
+	}
+	return list[:strings.IndexByte(list, '\n')]
+}
 
 // Alphabet is every character c draws from.
 func (c Charset) Alphabet() string { return alphabets[c] }
@@ -187,11 +199,11 @@ type Passphrase struct {
 func (p Passphrase) Generate(random io.Reader) (string, error) {
 	picked := make([]string, p.Words.Int())
 	for i := range picked {
-		k, err := uniform(random, len(words))
+		k, err := uniform(random, wordCount)
 		if err != nil {
 			return "", err
 		}
-		picked[i] = words[k]
+		picked[i] = word(k)
 		if p.Capitalize {
 			picked[i] = strings.ToUpper(picked[i][:1]) + picked[i][1:]
 		}

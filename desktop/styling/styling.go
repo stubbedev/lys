@@ -45,10 +45,10 @@ func Default() *Palette {
 	return p
 }
 
-var (
-	transparent = render.Color(0)
-	white       = render.RGB(0xff, 0xff, 0xff)
-	black       = render.RGB(0, 0, 0)
+const (
+	transparent render.Color = 0
+	white       render.Color = 0xffffffff
+	black       render.Color = 0xff000000
 )
 
 // ColorMix interpolates two premultiplied colors: color-mix(in srgb, a

@@ -1,11 +1,11 @@
 package highlight
 
 import (
-	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/lib/lazy"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -28,7 +28,7 @@ type lexicon struct {
 	strings []stringForm
 	// char is a character literal ('a', '\n') where a quote alone is
 	// something else (a Rust lifetime).
-	char *regexp.Regexp
+	char *lazy.Regexp
 	// preprocessor starts a preprocessor line at the line's first rune
 	// ('#' in C).
 	preprocessor string
@@ -47,7 +47,7 @@ type lexicon struct {
 	foldCase bool
 	// keywords, types, constants, booleans and builtins are the word
 	// lists; builtins are styled only before '(' when callsOnly.
-	keywords, types, constants, booleans, builtins set
+	keywords, types, constants, booleans, builtins *set
 	callsOnly                                      bool
 	// numbers are the numeric forms, longest first; nil is cNumbers.
 	numbers []form
@@ -81,9 +81,9 @@ type stringForm struct {
 // with digit separators, floats with exponents, and integer and float
 // suffixes (u, l, f, i32, f64, n).
 var cNumbers = []form{
-	{regexp.MustCompile(`^0[xX][\da-fA-F_']+(?:\.[\da-fA-F_]*)?(?:[pP][+-]?\d+)?[a-zA-Z\d]*|^0[oObB][0-7_']+[a-zA-Z\d]*`), styleBaseN},
-	{regexp.MustCompile(`^(?:\d[\d_']*\.[\d_']*(?:[eE][+-]?\d+)?|\d[\d_']*[eE][+-]?\d+|\.\d[\d_']*(?:[eE][+-]?\d+)?)[a-zA-Z\d]*`), styleFloat},
-	{regexp.MustCompile(`^\d[\d_']*[a-zA-Z\d]*`), styleDecimal},
+	{&lazy.Regexp{Pattern: `^0[xX][\da-fA-F_']+(?:\.[\da-fA-F_]*)?(?:[pP][+-]?\d+)?[a-zA-Z\d]*|^0[oObB][0-7_']+[a-zA-Z\d]*`}, styleBaseN},
+	{&lazy.Regexp{Pattern: `^(?:\d[\d_']*\.[\d_']*(?:[eE][+-]?\d+)?|\d[\d_']*[eE][+-]?\d+|\.\d[\d_']*(?:[eE][+-]?\d+)?)[a-zA-Z\d]*`}, styleFloat},
+	{&lazy.Regexp{Pattern: `^\d[\d_']*[a-zA-Z\d]*`}, styleDecimal},
 }
 
 var _ widget.Highlighter = (*lexicon)(nil)
@@ -246,15 +246,15 @@ func (l *lexicon) classify(s *scanner, part func(rune) bool) {
 	case l.macros && s.peek(0) == '!' && s.peek(1) != '=':
 		s.i++
 		s.span(start, s.i, stylePreproc)
-	case l.keywords[string(w)]:
+	case l.keywords.all()[string(w)]:
 		s.span(start, s.i, styleKeyword)
-	case l.types[string(w)]:
+	case l.types.all()[string(w)]:
 		s.span(start, s.i, styleType)
-	case l.booleans[string(w)]:
+	case l.booleans.all()[string(w)]:
 		s.span(start, s.i, styleBoolean)
-	case l.constants[string(w)]:
+	case l.constants.all()[string(w)]:
 		s.span(start, s.i, styleSpecialConst)
-	case l.builtins[string(w)] && (!l.callsOnly || s.peek(0) == '('):
+	case l.builtins.all()[string(w)] && (!l.callsOnly || s.peek(0) == '('):
 		s.span(start, s.i, styleBuiltin)
 	}
 }
@@ -321,18 +321,19 @@ func targetEnd(rs []rune) int {
 	return 0
 }
 
-// words splits a space-separated word list into a set.
-func words(list string) set { return newSet(strings.Fields(list)...) }
+// The C family's shared words.
+const (
+	cTypes      = "void char short int long float double signed unsigned bool _Bool size_t ssize_t ptrdiff_t intptr_t uintptr_t int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t wchar_t FILE"
+	cKeywords   = "auto break case const continue default do else enum extern for goto if inline register restrict return sizeof static struct switch typedef union volatile while _Alignas _Alignof _Atomic _Generic _Noreturn _Static_assert _Thread_local"
+	cppKeywords = cKeywords + " alignas alignof and asm catch class concept consteval constexpr constinit const_cast co_await co_return co_yield decltype delete dynamic_cast explicit export final friend mutable namespace new noexcept not operator or override private protected public reinterpret_cast requires static_assert static_cast template this thread_local throw try typeid typename using virtual xor"
+	jsKeywords  = "as async await break case catch class const continue debugger default delete do else export extends finally for from function get if import in instanceof let new of return set static super switch this throw try typeof var void while with yield"
+)
 
 // The C family's shared forms.
 var (
 	cComments    = []delims{{"/*", "*/"}}
 	cStrings     = []stringForm{{open: `"`, close: `"`, escapes: true}}
-	cChar        = regexp.MustCompile(`^'(?:\\(?:x[\da-fA-F]+|u\{?[\da-fA-F]+\}?|.)|[^'\\])'`)
-	cTypes       = "void char short int long float double signed unsigned bool _Bool size_t ssize_t ptrdiff_t intptr_t uintptr_t int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t wchar_t FILE"
-	cKeywords    = "auto break case const continue default do else enum extern for goto if inline register restrict return sizeof static struct switch typedef union volatile while _Alignas _Alignof _Atomic _Generic _Noreturn _Static_assert _Thread_local"
-	cppKeywords  = cKeywords + " alignas alignof and asm catch class concept consteval constexpr constinit const_cast co_await co_return co_yield decltype delete dynamic_cast explicit export final friend mutable namespace new noexcept not operator or override private protected public reinterpret_cast requires static_assert static_cast template this thread_local throw try typeid typename using virtual xor"
-	jsKeywords   = "as async await break case catch class const continue debugger default delete do else export extends finally for from function get if import in instanceof let new of return set static super switch this throw try typeof var void while with yield"
+	cChar        = lazy.Regexp{Pattern: `^'(?:\\(?:x[\da-fA-F]+|u\{?[\da-fA-F]+\}?|.)|[^'\\])'`}
 	jsStrings    = []stringForm{{open: `"`, close: `"`, escapes: true}, {open: "'", close: "'", escapes: true}, {open: "`", close: "`", escapes: true, multiline: true}}
 	hashComments = []string{"#"}
 )
@@ -340,15 +341,15 @@ var (
 // The languages the lexicon tells.
 var (
 	langC = &lexicon{
-		lineComments: []string{"//"}, blockComments: cComments, strings: cStrings, char: cChar, preprocessor: "#",
+		lineComments: []string{"//"}, blockComments: cComments, strings: cStrings, char: &cChar, preprocessor: "#",
 		keywords: words(cKeywords), types: words(cTypes), constants: words("NULL"), booleans: words("true false"),
 	}
 	langCPP = &lexicon{
-		lineComments: []string{"//"}, blockComments: cComments, strings: cStrings, char: cChar, preprocessor: "#",
+		lineComments: []string{"//"}, blockComments: cComments, strings: cStrings, char: &cChar, preprocessor: "#",
 		keywords: words(cppKeywords), types: words(cTypes + " char8_t char16_t char32_t"), constants: words("NULL nullptr"), booleans: words("true false"),
 	}
 	langRust = &lexicon{
-		lineComments: []string{"//"}, blockComments: cComments, char: cChar, attributes: true, macros: true,
+		lineComments: []string{"//"}, blockComments: cComments, char: &cChar, attributes: true, macros: true,
 		strings: []stringForm{
 			{open: `r#"`, close: `"#`, multiline: true},
 			{open: `br"`, close: `"`, multiline: true},
@@ -374,14 +375,14 @@ var (
 	}
 	langJava = &lexicon{
 		lineComments: []string{"//"}, blockComments: cComments, strings: []stringForm{{open: `"""`, close: `"""`, escapes: true, multiline: true}, {open: `"`, close: `"`, escapes: true}},
-		char: cChar, decorators: true,
+		char: &cChar, decorators: true,
 		keywords:  words("abstract assert break case catch class const continue default do else enum extends final finally for goto if implements import instanceof interface native new package permits private protected public record return sealed static strictfp super switch synchronized this throw throws transient try var volatile while yield"),
 		types:     words("boolean byte char double float int long short void String Object Integer Long Double Boolean List Map Set"),
 		constants: words("null"), booleans: words("true false"),
 	}
 	langCSharp = &lexicon{
 		lineComments: []string{"//"}, blockComments: cComments, strings: []stringForm{{open: `@"`, close: `"`, multiline: true}, {open: `"`, close: `"`, escapes: true}},
-		char: cChar, preprocessor: "#",
+		char: &cChar, preprocessor: "#",
 		keywords:  words("abstract as async await base break case catch checked class const continue default delegate do else enum event explicit extern finally fixed for foreach get goto if implicit in init interface internal is lock namespace new operator out override params partial private protected public readonly record ref required return sealed set sizeof stackalloc static struct switch this throw try typeof unchecked unsafe using var virtual volatile when where while yield"),
 		types:     words("bool byte char decimal double dynamic float int long nint nuint object sbyte short string uint ulong ushort void"),
 		constants: words("null"), booleans: words("true false"),
@@ -458,13 +459,13 @@ func (s *scanner) skip(in func(rune) bool) {
 // matchShort is match over at most n runes past the cursor: a token's
 // pattern (a number, a character literal) never needs the whole line
 // copied out.
-func (s *scanner) matchShort(re *regexp.Regexp, n int) int {
+func (s *scanner) matchShort(re *lazy.Regexp, n int) int {
 	var buf [64]byte
 	window := buf[:0]
 	for _, r := range s.rs[s.i:min(s.i+n, len(s.rs))] {
 		window = utf8.AppendRune(window, r)
 	}
-	loc := re.FindIndex(window)
+	loc := re.Get().FindIndex(window)
 	if loc == nil {
 		return 0
 	}

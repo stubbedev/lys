@@ -1,12 +1,12 @@
 package styling
 
 import (
-	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/tokens"
+	"github.com/stubbedev/lys/lib/lazy"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -93,10 +93,10 @@ func TestFieldTokensPaintTheFieldMix(t *testing.T) {
 	}
 }
 
-var lockFieldRule = regexp.MustCompile(`(?s)\.lock-window \.lock-credentials entry,[^{]*\{([^}]*)\}`)
+var lockFieldRule = lazy.Regexp{Pattern: `(?s)\.lock-window \.lock-credentials entry,[^{]*\{([^}]*)\}`}
 
 func TestTheLoginFieldRestsOnTheFieldTokens(t *testing.T) {
-	m := lockFieldRule.FindStringSubmatch(StaticCSS)
+	m := lockFieldRule.Get().FindStringSubmatch(StaticCSS())
 	if m == nil {
 		t.Fatal("StaticCSS has no rule for the login screen's entries")
 	}

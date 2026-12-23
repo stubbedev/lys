@@ -3,9 +3,11 @@ package testbuild
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -26,14 +28,43 @@ const initTraceTimeout = time.Minute
 //	func TestImportingCostsNothing(t *testing.T) { testbuild.RequireNoInit(t) }
 func RequireNoInit(t *testing.T) {
 	t.Helper()
+	pkg, line := callersInit(t)
+	if line != "" {
+		t.Errorf("importing %s runs its initialisation (%s), want none: build what it computes on first use", pkg, line)
+	}
+}
+
+// RequireInitWithin fails the test of a package whose initialisation
+// allocates more than bytes, its test files' included: a package that
+// has to run some code, a registry's, but may not grow a table in it.
+// It names the package as RequireNoInit does.
+func RequireInitWithin(t *testing.T, bytes uint64) {
+	t.Helper()
+	pkg, line := callersInit(t)
+	if line == "" {
+		return
+	}
+	allocated, err := initBytes(line)
+	if err != nil {
+		t.Fatalf("testbuild: %v", err)
+	}
+	if allocated > bytes {
+		t.Errorf("importing %s allocates %d bytes (%s), want at most %d: build large tables on first use", pkg, allocated, line, bytes)
+	}
+}
+
+// callersInit is the package of the test calling testbuild, and its line
+// of the test binary's init trace, "" when it has none.
+func callersInit(t *testing.T) (pkg, line string) {
+	t.Helper()
 	if !AllocBudgetsHold || testing.CoverMode() != "" {
 		t.Skip("lysdebug, -race and -cover add initialisation of their own")
 	}
-	pc, _, _, ok := runtime.Caller(1)
+	pc, _, _, ok := runtime.Caller(2)
 	if !ok {
 		t.Fatal("testbuild: no caller to name the package under test")
 	}
-	pkg := packageOf(runtime.FuncForPC(pc).Name())
+	pkg = packageOf(runtime.FuncForPC(pc).Name())
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatalf("testbuild: find the test binary: %v", err)
@@ -47,13 +78,24 @@ func RequireNoInit(t *testing.T) {
 	if err := cmd.Run(); err != nil {
 		t.Fatalf("testbuild: run %s for its init trace: %v\n%s", exe, err, trace.Bytes())
 	}
-	line, err := initOf(trace.Bytes(), pkg)
+	line, err = initOf(trace.Bytes(), pkg)
 	if err != nil {
 		t.Fatalf("testbuild: %s: %v", exe, err)
 	}
-	if line != "" {
-		t.Errorf("importing %s runs its initialisation (%s), want none: build what it computes on first use", pkg, line)
+	return pkg, line
+}
+
+// initBytes is what a line of an init trace says was allocated.
+func initBytes(line string) (uint64, error) {
+	before, _, ok := strings.Cut(line, " bytes, ")
+	if !ok {
+		return 0, fmt.Errorf("the init trace line %q names no bytes", line)
 	}
+	allocated, err := strconv.ParseUint(before[strings.LastIndexByte(before, ' ')+1:], 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("the init trace line %q: %w", line, err)
+	}
+	return allocated, nil
 }
 
 // packageOf is the import path of the package under test, given the

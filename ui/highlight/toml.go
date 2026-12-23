@@ -5,9 +5,9 @@
 package highlight
 
 import (
-	"regexp"
 	"unicode"
 
+	"github.com/stubbedev/lys/lib/lazy"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -82,10 +82,10 @@ func (st tomlState) encode() int {
 }
 
 var (
-	tomlDatetimeRe = regexp.MustCompile(`^(?:\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?)?(?:Z|[+-]\d\d:\d\d)?|\d\d:\d\d(?::\d\d(?:\.\d+)?)?)`)
-	tomlHexRe      = regexp.MustCompile(`^0x[0-9a-fA-F][_0-9a-fA-F]*|^0o[0-7][_0-7]*|^0b[01][_01]*`)
-	tomlNumberRe   = regexp.MustCompile(`^[+-]?(?:inf|nan)\b|^[+-]?(?:[1-9][0-9_]*|0)(?:\.[0-9_]+)?(?:[eE][+-]?[0-9_]+)?`)
-	tomlIntegerRe  = regexp.MustCompile(`^[+-]?(?:[1-9][0-9_]*|0)$`)
+	tomlDatetimeRe = lazy.Regexp{Pattern: `^(?:\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?)?(?:Z|[+-]\d\d:\d\d)?|\d\d:\d\d(?::\d\d(?:\.\d+)?)?)`}
+	tomlHexRe      = lazy.Regexp{Pattern: `^0x[0-9a-fA-F][_0-9a-fA-F]*|^0o[0-7][_0-7]*|^0b[01][_01]*`}
+	tomlNumberRe   = lazy.Regexp{Pattern: `^[+-]?(?:inf|nan)\b|^[+-]?(?:[1-9][0-9_]*|0)(?:\.[0-9_]+)?(?:[eE][+-]?[0-9_]+)?`}
+	tomlIntegerRe  = lazy.Regexp{Pattern: `^[+-]?(?:[1-9][0-9_]*|0)$`}
 )
 
 // Highlight implements widget.Highlighter.
@@ -310,14 +310,14 @@ func (l *tomlLine) scalar() {
 		l.take(4, tomlBoolean)
 	case l.wordAt("false", isBareKey):
 		l.take(5, tomlBoolean)
-	case l.match(tomlDatetimeRe) > 0:
-		l.take(l.match(tomlDatetimeRe), tomlDatetime)
-	case l.match(tomlHexRe) > 0:
-		l.take(l.match(tomlHexRe), tomlInteger)
-	case l.match(tomlNumberRe) > 0:
-		n := l.match(tomlNumberRe)
+	case l.match(&tomlDatetimeRe) > 0:
+		l.take(l.match(&tomlDatetimeRe), tomlDatetime)
+	case l.match(&tomlHexRe) > 0:
+		l.take(l.match(&tomlHexRe), tomlInteger)
+	case l.match(&tomlNumberRe) > 0:
+		n := l.match(&tomlNumberRe)
 		class := tomlFloat
-		if tomlIntegerRe.MatchString(string(l.rs[l.i : l.i+n])) {
+		if tomlIntegerRe.Get().MatchString(string(l.rs[l.i : l.i+n])) {
 			class = tomlInteger
 		}
 		l.take(n, class)

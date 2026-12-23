@@ -23,7 +23,7 @@ func TestBundleCarriesStaticThemeAndUserCSS(t *testing.T) {
 	cfg := config.Defaults()
 	theme := NewWithUserStyles(cfg, dir)
 	bundle := theme.Bundle()
-	if !strings.HasPrefix(bundle, styling.StaticCSS) {
+	if !strings.HasPrefix(bundle, styling.StaticCSS()) {
 		t.Error("the bundle does not open with the built-in CSS")
 	}
 	if !strings.Contains(bundle, ":root {\n    --palette-bg: ") {
@@ -57,7 +57,7 @@ func TestBundleCarriesStaticThemeAndUserCSS(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "styles", "index.scss"), []byte(".bar { .x { color: red; } }"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if b := theme.Bundle(); !strings.HasPrefix(b, styling.StaticCSS) || strings.Contains(b, ".bar .x") {
+	if b := theme.Bundle(); !strings.HasPrefix(b, styling.StaticCSS()) || strings.Contains(b, ".bar .x") {
 		t.Error("a rejected user stylesheet broke the bundle or still applied")
 	}
 }
@@ -312,7 +312,7 @@ func TestCompilingTheStartBundleStaysWithinItsAllocationBudget(t *testing.T) {
 		mallocs, bytes uint64
 		run            func()
 	}{
-		{"parsing the static stylesheet", 590, 2_850_000, func() { widget.ParseStylesheet(styling.StaticCSS) }},
+		{"parsing the static stylesheet", 590, 2_850_000, func() { widget.ParseStylesheet(styling.StaticCSS()) }},
 		{"preparing lys-ui's theme layer", 505, 1_850_000, func() { widget.PrepareTheme(theme) }},
 		{"compiling the bundle", 1300, 4_950_000, func() { compiler.Compile(cfg) }},
 	} {

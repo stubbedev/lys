@@ -2,10 +2,10 @@ package highlight
 
 import (
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/lazy"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -16,10 +16,10 @@ const modelineLines = 5
 var (
 	// vimModeline is a vim modeline's filetype: "vim: set ft=go:",
 	// "vi: filetype=python", "ex: syntax=sh".
-	vimModeline = regexp.MustCompile(`(?:^|\s)(?:vim?|ex):.*?\b(?:ft|filetype|syntax)=([\w+#-]+)`)
+	vimModeline = lazy.Regexp{Pattern: `(?:^|\s)(?:vim?|ex):.*?\b(?:ft|filetype|syntax)=([\w+#-]+)`}
 	// emacsModeline is an Emacs mode line: "-*- mode: python -*-" or
 	// "-*- python -*-".
-	emacsModeline = regexp.MustCompile(`-\*-\s*(?:.*?mode:\s*([\w+#-]+)|([\w+#-]+))\s*(?:;.*?)?-\*-`)
+	emacsModeline = lazy.Regexp{Pattern: `-\*-\s*(?:.*?mode:\s*([\w+#-]+)|([\w+#-]+))\s*(?:;.*?)?-\*-`}
 )
 
 // Detect finds text's highlighter the way bat does: by the file's name
@@ -82,7 +82,7 @@ func forInterpreter(interp string) (widget.Highlighter, bool) {
 // forFirstLine finds the language whose first-line pattern line matches.
 func forFirstLine(line string) (widget.Highlighter, bool) {
 	for _, l := range languages {
-		if l.FirstLine != nil && l.FirstLine.MatchString(line) {
+		if l.FirstLine != nil && l.FirstLine.Get().MatchString(line) {
 			return l.Highlighter, true
 		}
 	}
@@ -118,10 +118,10 @@ func forModeline(text string) (widget.Highlighter, bool) {
 
 // modeline is the language line's modeline names.
 func modeline(line string) (widget.Highlighter, bool) {
-	if m := vimModeline.FindStringSubmatch(line); m != nil {
+	if m := vimModeline.Get().FindStringSubmatch(line); m != nil {
 		return Lookup(m[1])
 	}
-	if m := emacsModeline.FindStringSubmatch(line); m != nil {
+	if m := emacsModeline.Get().FindStringSubmatch(line); m != nil {
 		if m[1] != "" {
 			return Lookup(m[1])
 		}

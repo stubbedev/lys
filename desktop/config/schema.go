@@ -275,13 +275,13 @@ func (g *schemaGen) enumSchema(t reflect.Type, variants []string) Schema {
 	oneOf := make([]any, len(variants))
 	for i, v := range variants {
 		entry := Schema{"const": v, "type": "string"}
-		if doc := schemaDocs[t.Name()+"="+v]; doc != "" {
+		if doc := schemaDoc(t.Name() + "=" + v); doc != "" {
 			entry["description"] = doc
 		}
 		oneOf[i] = entry
 	}
 	s := Schema{"oneOf": oneOf}
-	if doc := schemaDocs[t.Name()]; doc != "" {
+	if doc := schemaDoc(t.Name()); doc != "" {
 		s["description"] = doc
 	}
 	return s
@@ -322,7 +322,7 @@ func (g *schemaGen) structSchema(t reflect.Type) Schema {
 		if hasDefault {
 			prop["default"] = jsonValue(def.FieldByIndex(f.index))
 		}
-		if doc := schemaDocs[f.owner.Name()+"."+f.goName]; doc != "" {
+		if doc := schemaDoc(f.owner.Name() + "." + f.goName); doc != "" {
 			prop["description"] = doc
 		}
 		if ps := placeholdersOf(t, f); ps != nil {
@@ -359,7 +359,7 @@ func typeDoc(t reflect.Type) string {
 		d, _ := reflect.TypeAssert[schemaDescriber](zeroOf(t).Addr())
 		return d.configDescription()
 	}
-	return schemaDocs[t.Name()]
+	return schemaDoc(t.Name())
 }
 
 func copySchema(s Schema) Schema {

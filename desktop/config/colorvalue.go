@@ -178,7 +178,7 @@ func (ColorValue) configSchema(*schemaGen) Schema {
 	tokens := make([]any, len(variants))
 	for i, v := range variants {
 		entry := Schema{"const": v, "type": "string"}
-		if doc := schemaDocs["CssToken="+v]; doc != "" {
+		if doc := schemaDoc("CssToken=" + v); doc != "" {
 			entry["description"] = doc
 		}
 		tokens[i] = entry
