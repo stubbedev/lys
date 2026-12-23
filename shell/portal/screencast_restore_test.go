@@ -11,11 +11,11 @@ import (
 
 	"github.com/stubbedev/lys/lib/capture"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // grantOf is a ScreenCast grant keeping targets by their names alone.
-func grantOf(targets ...sharepicker.Target) restoreGrant {
+func grantOf(targets ...sharepickeripc.Target) restoreGrant {
 	g := restoreGrant{}
 	for _, t := range targets {
 		g.targets = append(g.targets, restoreTarget{picked: t})
@@ -26,7 +26,7 @@ func grantOf(targets ...sharepicker.Target) restoreGrant {
 var (
 	monitorA = displayID{pnp: "DEL", model: "U2720Q", serial: "ABC123"}
 	monitorB = displayID{pnp: "GSM", model: "LG HDR 4K", serial: "XYZ789"}
-	notesWin = restoreTarget{picked: sharepicker.Target{Kind: sharepicker.TargetWindow, Name: "old-1"}, appID: "org.app", title: "Notes"}
+	notesWin = restoreTarget{picked: sharepickeripc.Target{Kind: sharepickeripc.TargetWindow, Name: "old-1"}, appID: "org.app", title: "Notes"}
 )
 
 // restoreRig is a ScreenCast session of every source type replaying
@@ -66,7 +66,7 @@ func TestRestoreFindsTheWindowByAppAndTitle(t *testing.T) {
 	if asked || !slices.Equal(started, []string{"window:new-7"}) {
 		t.Fatalf("started %v, picker asked %v: want new-7 without asking", started, asked)
 	}
-	want := restoreTarget{picked: sharepicker.Target{Kind: sharepicker.TargetWindow, Name: "new-7"}, appID: "org.app", title: "Notes"}
+	want := restoreTarget{picked: sharepickeripc.Target{Kind: sharepickeripc.TargetWindow, Name: "new-7"}, appID: "org.app", title: "Notes"}
 	if len(reissued.targets) != 1 || reissued.targets[0] != want {
 		t.Errorf("reissued %+v, want %+v", reissued.targets, want)
 	}
@@ -107,8 +107,8 @@ func TestRestoreAsksForAnAmbiguousWindow(t *testing.T) {
 // region on it moves with it; another monitor now on DP-1 is not taken
 // for it, so the picker asks.
 func TestRestoreFindsTheOutputByEDID(t *testing.T) {
-	screen := restoreTarget{picked: sharepicker.Target{Kind: sharepicker.TargetOutput, Name: "DP-1"}, display: monitorA}
-	region := restoreTarget{picked: sharepicker.Target{Kind: sharepicker.TargetRegion, Name: "DP-1", X: 1, Y: 2, Width: 30, Height: 40}, display: monitorA}
+	screen := restoreTarget{picked: sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: "DP-1"}, display: monitorA}
+	region := restoreTarget{picked: sharepickeripc.Target{Kind: sharepickeripc.TargetRegion, Name: "DP-1", X: 1, Y: 2, Width: 30, Height: 40}, display: monitorA}
 	started, asked, reissued := restoreRig(t, encodeRestore(restoreGrant{targets: []restoreTarget{screen, region}}), nil,
 		map[string]displayID{"DP-1": monitorB, "DP-2": monitorA})
 	if asked || !slices.Equal(started, []string{"screen:DP-2", "region:DP-2@1,2,30,40"}) {
@@ -126,12 +126,12 @@ func TestRestoreFindsTheOutputByEDID(t *testing.T) {
 // Without an EDID on either side (a nested or virtual output) an output
 // restores by its connector.
 func TestRestoreFallsBackToTheConnector(t *testing.T) {
-	screen := restoreTarget{picked: sharepicker.Target{Kind: sharepicker.TargetOutput, Name: "DP-2"}, display: monitorA}
+	screen := restoreTarget{picked: sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: "DP-2"}, display: monitorA}
 	started, asked, _ := restoreRig(t, encodeRestore(restoreGrant{targets: []restoreTarget{screen}}), nil, map[string]displayID{})
 	if asked || !slices.Equal(started, []string{"screen:DP-2"}) {
 		t.Errorf("no EDID now: started %v, asked %v", started, asked)
 	}
-	started, asked, _ = restoreRig(t, encodeRestore(grantOf(sharepicker.Target{Kind: sharepicker.TargetOutput, Name: "DP-2"})), nil, map[string]displayID{"DP-2": monitorB})
+	started, asked, _ = restoreRig(t, encodeRestore(grantOf(sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: "DP-2"})), nil, map[string]displayID{"DP-2": monitorB})
 	if asked || !slices.Equal(started, []string{"screen:DP-2"}) {
 		t.Errorf("no EDID kept: started %v, asked %v", started, asked)
 	}
@@ -165,8 +165,8 @@ func TestRestoreIgnoresUnknownTokens(t *testing.T) {
 		"v2 string":     onWire(t, restoreToken{restoreVendor, restoreV2, dbus.MakeVariant("screen:DP-1")}),
 		"v1 struct":     onWire(t, restoreToken{restoreVendor, restoreV1, wire}),
 		"bad kind":      onWire(t, restoreToken{restoreVendor, restoreV2, dbus.MakeVariant(tokenGrant{Targets: []tokenTarget{{Kind: 7, Name: "x"}}})}),
-		"empty name":    onWire(t, restoreToken{restoreVendor, restoreV2, dbus.MakeVariant(tokenGrant{Targets: []tokenTarget{{Kind: sharepicker.TargetWindow}}})}),
-		"empty region":  onWire(t, restoreToken{restoreVendor, restoreV2, dbus.MakeVariant(tokenGrant{Targets: []tokenTarget{{Kind: sharepicker.TargetRegion, Name: "DP-1"}}})}),
+		"empty name":    onWire(t, restoreToken{restoreVendor, restoreV2, dbus.MakeVariant(tokenGrant{Targets: []tokenTarget{{Kind: sharepickeripc.TargetWindow}}})}),
+		"empty region":  onWire(t, restoreToken{restoreVendor, restoreV2, dbus.MakeVariant(tokenGrant{Targets: []tokenTarget{{Kind: sharepickeripc.TargetRegion, Name: "DP-1"}}})}),
 		"devices":       onWire(t, restoreToken{restoreVendor, restoreV2, dbus.MakeVariant(tokenGrant{Devices: 64})}),
 		"v1 bad remote": onWire(t, restoreToken{restoreVendor, restoreV1, dbus.MakeVariant("remote:0/screen:DP-1")}),
 	} {
@@ -188,11 +188,11 @@ func TestResolveErrors(t *testing.T) {
 	if _, err := resolve([]restoreTarget{notesWin}, now); !errors.Is(err, errAmbiguous) {
 		t.Errorf("two windows: %v", err)
 	}
-	gone := restoreTarget{picked: sharepicker.Target{Kind: sharepicker.TargetOutput, Name: "DP-9"}, display: monitorB}
+	gone := restoreTarget{picked: sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: "DP-9"}, display: monitorB}
 	if _, err := resolve([]restoreTarget{gone}, now); !errors.Is(err, errGone) {
 		t.Errorf("gone output: %v", err)
 	}
-	twin := restoreTarget{picked: sharepicker.Target{Kind: sharepicker.TargetOutput, Name: "DP-2"}, display: monitorA}
+	twin := restoreTarget{picked: sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: "DP-2"}, display: monitorA}
 	if got, err := resolve([]restoreTarget{twin}, now); err != nil || got[0].Name != "DP-2" {
 		t.Errorf("twin monitors = %v, %v", got, err)
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/vfs/vfstest"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/shell/service/filechooseripc"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 )
 
@@ -82,7 +83,7 @@ func (r *remote) serverHolds(t *testing.T, p, want, what string) {
 // file left as it is.
 func TestOpenOnANetworkLocationAnswersAFollowedCopy(t *testing.T) {
 	r := newRemote(t)
-	got := r.open(t, OpenRequest{Title: "Open"})
+	got := r.open(t, filechooseripc.OpenRequest{Title: "Open"})
 	r.share()
 	r.pick(t, "doc.txt")
 	r.click(t, "Open")
@@ -115,7 +116,7 @@ func TestOpenOnANetworkLocationAnswersAFollowedCopy(t *testing.T) {
 func TestARemoteFileNotFetchedKeepsTheDialog(t *testing.T) {
 	r := newRemote(t)
 	r.c.d.Copies = ""
-	got := r.open(t, OpenRequest{Title: "Open"})
+	got := r.open(t, filechooseripc.OpenRequest{Title: "Open"})
 	r.share()
 	r.pick(t, "doc.txt")
 	r.click(t, "Open")
@@ -128,7 +129,9 @@ func TestARemoteFileNotFetchedKeepsTheDialog(t *testing.T) {
 		t.Errorf("cancel answered %v", uris)
 	}
 
-	got = r.ask(t, func() []string { return r.c.Open(testCaller, OpenRequest{Title: "Folder", Directory: true}).URIs })
+	got = r.ask(t, func() []string {
+		return r.c.Open(testCaller, filechooseripc.OpenRequest{Title: "Folder", Directory: true}).URIs
+	})
 	r.share()
 	r.click(t, r.c.mode.confirmLabel())
 	pending(t, got)
@@ -144,7 +147,7 @@ func TestSaveToANetworkLocationSendsTheFileOnceWritten(t *testing.T) {
 	r := newRemote(t)
 	save := func(name string) chan []string {
 		got := r.ask(t, func() []string {
-			return r.c.Save(testCaller, SaveRequest{Title: "Save", CurrentName: name}).URIs
+			return r.c.Save(testCaller, filechooseripc.SaveRequest{Title: "Save", CurrentName: name}).URIs
 		})
 		r.share()
 		r.do(func() { r.c.name.SetText(name); r.c.name.OnActivate(name) })

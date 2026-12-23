@@ -4,7 +4,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/capture"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // Source types of ScreenCast (the AvailableSourceTypes bits). Virtual,
@@ -53,29 +53,29 @@ func parseCursorMode(v uint32) (cursorMode, bool) {
 // pickerSources is what the share picker offers for the source types:
 // a monitor is a whole output, a region of one, or the compositor's cast
 // target where it offers one.
-func pickerSources(types uint32, dynamic bool) sharepicker.Sources {
-	var s sharepicker.Sources
+func pickerSources(types uint32, dynamic bool) sharepickeripc.Sources {
+	var s sharepickeripc.Sources
 	if types&sourceMonitor != 0 {
-		s |= sharepicker.SourceOutputs | sharepicker.SourceRegions
+		s |= sharepickeripc.SourceOutputs | sharepickeripc.SourceRegions
 		if dynamic {
-			s |= sharepicker.SourceDynamic
+			s |= sharepickeripc.SourceDynamic
 		}
 	}
 	if types&sourceWindow != 0 {
-		s |= sharepicker.SourceWindows
+		s |= sharepickeripc.SourceWindows
 	}
 	return s
 }
 
 // sourceTypeOf is the target's AvailableSourceTypes bit: a region and
 // the cast target stream as a monitor.
-func sourceTypeOf(t sharepicker.Target) uint32 { return kindOf(t).sourceType }
+func sourceTypeOf(t sharepickeripc.Target) uint32 { return kindOf(t).sourceType }
 
 // targetGeometry is the target's place in the compositor's logical
 // space: an output's, or a region's within its output; false for a
 // window, whose place the capture does not know, the cast target, which
 // moves, or an output not listed.
-func targetGeometry(t sharepicker.Target, outputs []outputGeometry) (x, y, width, height int32, ok bool) {
+func targetGeometry(t sharepickeripc.Target, outputs []outputGeometry) (x, y, width, height int32, ok bool) {
 	place := kindOf(t).place
 	if place == nil {
 		return 0, 0, 0, 0, false

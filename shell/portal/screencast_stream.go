@@ -12,7 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/pipewire"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // defaultFPS is the advertised capture rate, clamped to the output's
@@ -110,7 +110,7 @@ type screenStreams struct {
 
 // start opens the capture for target, the pointer when the cursor mode
 // carries it beside the frames, and its PipeWire producer.
-func (st screenStreams) start(target sharepicker.Target, mode cursorMode, fps uint32) (screenStream, error) {
+func (st screenStreams) start(target sharepickeripc.Target, mode cursorMode, fps uint32) (screenStream, error) {
 	cur := castCursor{painted: mode.painted()}
 	if mode == cursorMetadata {
 		p, err := openCastPointer(target)
@@ -140,7 +140,7 @@ type castCursor struct {
 // reason, and for a consumer of shared memory, the frames come from a
 // shared-memory capture.Stream, which starts capturing on the first
 // frame such a consumer asks for.
-func (st screenStreams) startCapture(target sharepicker.Target, cur castCursor, fps uint32) (screenStream, error) {
+func (st screenStreams) startCapture(target sharepickeripc.Target, cur castCursor, fps uint32) (screenStream, error) {
 	shm, err := openTargetStream(target, cur.painted)
 	if err != nil {
 		return nil, fmt.Errorf("screencast: capture %s: %w", targetName(target), err)
@@ -170,12 +170,12 @@ func (st screenStreams) startCapture(target sharepicker.Target, cur castCursor, 
 // frames show the pointer when cursor is CursorPainted: painted by the
 // stream itself over the target's shared capture, which carries none, or
 // by the compositor into a region's own.
-func openTargetStream(target sharepicker.Target, cursor capture.CursorMode) (*capture.Stream, error) {
+func openTargetStream(target sharepickeripc.Target, cursor capture.CursorMode) (*capture.Stream, error) {
 	return kindOf(target).openStream(target, cursor)
 }
 
 // targetName names a target in the log.
-func targetName(t sharepicker.Target) string { return kindOf(t).describe(t) }
+func targetName(t sharepickeripc.Target) string { return kindOf(t).describe(t) }
 
 // firstOf closes once a or b does.
 func firstOf(a, b <-chan struct{}) <-chan struct{} {
@@ -327,7 +327,7 @@ type castPointer struct {
 }
 
 // openCastPointer follows the pointer over target's output or window.
-func openCastPointer(target sharepicker.Target) (*castPointer, error) {
+func openCastPointer(target sharepickeripc.Target) (*castPointer, error) {
 	p, err := kindOf(target).openCursor(target)
 	if err != nil {
 		return nil, fmt.Errorf("screencast: follow the pointer over %s: %w", target.Payload(), err)
@@ -454,7 +454,7 @@ func (g gpuStream) close() {
 // startGPU readies target's zero-copy source on a capture connection of
 // its own, beside its feeds. Any failure is errNoDmabuf: the caller
 // streams the feeds' shm alone.
-func (st screenStreams) startGPU(target sharepicker.Target, cur castCursor, feeds castFeeds) (gpuStream, error) {
+func (st screenStreams) startGPU(target sharepickeripc.Target, cur castCursor, feeds castFeeds) (gpuStream, error) {
 	c, err := capture.Connect()
 	if err != nil {
 		return gpuStream{}, fmt.Errorf("%w: %w", errNoDmabuf, err)
@@ -470,7 +470,7 @@ func (st screenStreams) startGPU(target sharepicker.Target, cur castCursor, feed
 	return gpuStream{}, fmt.Errorf("%w: %w", errNoDmabuf, err)
 }
 
-func (st screenStreams) openGPU(c *capture.Client, target sharepicker.Target, cursor capture.CursorMode, feeds castFeeds) (gpuStream, error) {
+func (st screenStreams) openGPU(c *capture.Client, target sharepickeripc.Target, cursor capture.CursorMode, feeds castFeeds) (gpuStream, error) {
 	open, probe, err := dmabufOpener(c, target, cursor)
 	if err != nil {
 		return gpuStream{}, err
@@ -495,7 +495,7 @@ func (st screenStreams) openGPU(c *capture.Client, target sharepicker.Target, cu
 // a layout is probed: an ext-image-copy session on a window or the cast
 // target, the output's capture for an output, and screencopy for a
 // region.
-func dmabufOpener(c *capture.Client, target sharepicker.Target, cursor capture.CursorMode) (dmabufOpen, copyProbe, error) {
+func dmabufOpener(c *capture.Client, target sharepickeripc.Target, cursor capture.CursorMode) (dmabufOpen, copyProbe, error) {
 	return kindOf(target).openDmabuf(c, target, cursor)
 }
 

@@ -12,8 +12,8 @@ import (
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/shell/filechooser"
-	"github.com/stubbedev/lys/shell/shell/printdialog"
+	"github.com/stubbedev/lys/shell/service/filechooseripc"
+	"github.com/stubbedev/lys/shell/service/printipc"
 )
 
 // fakeChooser is the shell's file dialog: it answers the URIs, the
@@ -21,12 +21,12 @@ import (
 type fakeChooser struct {
 	gate
 	uris   dbustest.Var[[]string]
-	opened dbustest.Var[filechooser.OpenRequest]
-	saved  dbustest.Var[filechooser.SaveRequest]
+	opened dbustest.Var[filechooseripc.OpenRequest]
+	saved  dbustest.Var[filechooseripc.SaveRequest]
 }
 
-func answerChooser(uris []string, filters []filechooser.Filter, current int32, choices []portaldialogs.Choice) filechooser.Result {
-	res := filechooser.Result{URIs: uris}
+func answerChooser(uris []string, filters []filechooseripc.Filter, current int32, choices []portaldialogs.Choice) filechooseripc.Result {
+	res := filechooseripc.Result{URIs: uris}
 	if int(current) < len(filters) {
 		res.Filter = filters[current]
 	}
@@ -36,18 +36,18 @@ func answerChooser(uris []string, filters []filechooser.Filter, current int32, c
 	return res
 }
 
-func (f *fakeChooser) Open(c portaldialogs.Caller, r filechooser.OpenRequest) filechooser.Result {
+func (f *fakeChooser) Open(c portaldialogs.Caller, r filechooseripc.OpenRequest) filechooseripc.Result {
 	f.opened.Store(r)
 	if f.enter(c) {
-		return filechooser.Result{}
+		return filechooseripc.Result{}
 	}
 	return answerChooser(f.uris.Load(), r.Filters, r.CurrentFilter, r.Choices)
 }
 
-func (f *fakeChooser) Save(c portaldialogs.Caller, r filechooser.SaveRequest) filechooser.Result {
+func (f *fakeChooser) Save(c portaldialogs.Caller, r filechooseripc.SaveRequest) filechooseripc.Result {
 	f.saved.Store(r)
 	if f.enter(c) {
-		return filechooser.Result{}
+		return filechooseripc.Result{}
 	}
 	return answerChooser(f.uris.Load(), r.Filters, r.CurrentFilter, r.Choices)
 }
@@ -56,7 +56,7 @@ func serveChooser(t *testing.T, r *rig, uris ...string) *fakeChooser {
 	t.Helper()
 	f := &fakeChooser{}
 	f.uris.Store(uris)
-	r.serveShell(t, filechooser.NewDaemon(f).Export)
+	r.serveShell(t, filechooseripc.NewDaemon(f).Export)
 	return f
 }
 
@@ -65,7 +65,7 @@ const fileChooserIfaceName = "org.freedesktop.impl.portal.FileChooser."
 func TestFileChooserOpen(t *testing.T) {
 	r := newRig(t, nil)
 	f := serveChooser(t, r, "file:///a.png", "file:///b.png")
-	filters := []filechooser.Filter{{Name: "Images", Rules: []filechooser.Rule{{Kind: filechooser.RuleGlob, Value: "*.png"}, {Kind: filechooser.RuleMIME, Value: "image/jpeg"}}}}
+	filters := []filechooseripc.Filter{{Name: "Images", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.png"}, {Kind: filechooseripc.RuleMIME, Value: "image/jpeg"}}}}
 	code, res := r.interactive(t, fileChooserIfaceName+"OpenFile", handle, "org.app", "", "Pick", Vardict{
 		"multiple": dbus.MakeVariant(true), "filters": dbus.MakeVariant(filters),
 		"current_folder": dbus.MakeVariant([]byte("/home/u\x00")),
@@ -131,13 +131,13 @@ type fakePrinter struct {
 	got     dbustest.Var[[]any]
 }
 
-func (f *fakePrinter) Prepare(c portaldialogs.Caller, r printdialog.PrepareRequest) (bool, []printdialog.Setting, printdialog.PageSetup, uint32) {
+func (f *fakePrinter) Prepare(c portaldialogs.Caller, r printipc.PrepareRequest) (bool, []printipc.Setting, printipc.PageSetup, uint32) {
 	f.got.Store([]any{r})
 	if f.enter(c) {
-		return false, nil, printdialog.PageSetup{}, 0
+		return false, nil, printipc.PageSetup{}, 0
 	}
-	setup := printdialog.PageSetup{Name: "iso_a4", DisplayName: "A4", Width: 210, Height: 297, MarginTop: 6.35, Orientation: "landscape"}
-	return f.granted, []printdialog.Setting{{Key: "printer", Value: "Office"}, {Key: "n-copies", Value: "2"}}, setup, 7
+	setup := printipc.PageSetup{Name: "iso_a4", DisplayName: "A4", Width: 210, Height: 297, MarginTop: 6.35, Orientation: "landscape"}
+	return f.granted, []printipc.Setting{{Key: "printer", Value: "Office"}, {Key: "n-copies", Value: "2"}}, setup, 7
 }
 
 func (f *fakePrinter) Print(_ portaldialogs.Caller, title string, doc *os.File, token uint32) bool {
@@ -149,7 +149,7 @@ func (f *fakePrinter) Print(_ portaldialogs.Caller, title string, doc *os.File, 
 
 func servePrinter(t *testing.T, r *rig, f *fakePrinter) {
 	t.Helper()
-	r.serveShell(t, printdialog.NewDaemon(f).Export)
+	r.serveShell(t, printipc.NewDaemon(f).Export)
 }
 
 func TestPrintPrepareAndSpool(t *testing.T) {
@@ -165,10 +165,10 @@ func TestPrintPrepareAndSpool(t *testing.T) {
 		t.Errorf("PreparePrint = %d %v", code, res)
 	}
 	// The app's settings, page setup and options reach the dialog.
-	want := printdialog.PrepareRequest{
+	want := printipc.PrepareRequest{
 		Title:       "Doc",
-		Settings:    []printdialog.Setting{{Key: "n-copies", Value: "3"}, {Key: "printer", Value: "Office"}},
-		PageSetup:   printdialog.PageSetup{Name: "na_letter", Width: 215.9, Orientation: "portrait"},
+		Settings:    []printipc.Setting{{Key: "n-copies", Value: "3"}, {Key: "printer", Value: "Office"}},
+		PageSetup:   printipc.PageSetup{Name: "na_letter", Width: 215.9, Orientation: "portrait"},
 		AcceptLabel: "Export", HasCurrentPage: true, OutputFormats: []string{"ps", "pdf"},
 	}
 	if got := host.got.Load()[0]; !reflect.DeepEqual(got, want) {
@@ -251,18 +251,18 @@ func TestFileChooserPassesModal(t *testing.T) {
 func TestFileChooserOptions(t *testing.T) {
 	r := newRig(t, nil)
 	f := serveChooser(t, r, "file:///a.png")
-	txt := filechooser.Filter{Name: "Text", Rules: []filechooser.Rule{{Kind: filechooser.RuleGlob, Value: "*.txt"}}}
-	png := filechooser.Filter{Name: "Images", Rules: []filechooser.Rule{{Kind: filechooser.RuleGlob, Value: "*.png"}}}
+	txt := filechooseripc.Filter{Name: "Text", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.txt"}}}
+	png := filechooseripc.Filter{Name: "Images", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.png"}}}
 	choices := []portaldialogs.Choice{{ID: "ro", Label: "Read-only", Options: []portaldialogs.Option{}, Initial: "true"}}
 	code, res := r.interactive(t, fileChooserIfaceName+"OpenFile", handle, "org.app", "", "Pick", Vardict{
-		"accept_label": dbus.MakeVariant("_Import"), "filters": dbus.MakeVariant([]filechooser.Filter{txt, png}),
+		"accept_label": dbus.MakeVariant("_Import"), "filters": dbus.MakeVariant([]filechooseripc.Filter{txt, png}),
 		"current_filter": dbus.MakeVariant(png), "choices": dbus.MakeVariant(choices),
 	})
 	got := f.opened.Load()
 	if got.AcceptLabel != "_Import" || got.CurrentFilter != 1 || len(got.Choices) != 1 || got.Choices[0].ID != "ro" {
 		t.Errorf("open request = %+v", got)
 	}
-	var cf filechooser.Filter
+	var cf filechooseripc.Filter
 	if err := dbus.Store([]any{res["current_filter"].Value()}, &cf); err != nil || code != ResponseSuccess || cf.Name != "Images" {
 		t.Errorf("current_filter = %v, %v", res["current_filter"], err)
 	}
@@ -270,9 +270,9 @@ func TestFileChooserOptions(t *testing.T) {
 	if err := dbus.Store([]any{res["choices"].Value()}, &picked); err != nil || !slices.Equal(picked, []portaldialogs.Selection{{ID: "ro", Value: "true"}}) {
 		t.Errorf("choices = %v, %v", res["choices"], err)
 	}
-	other := filechooser.Filter{Name: "Other", Rules: []filechooser.Rule{{Kind: filechooser.RuleGlob, Value: "*.x"}}}
+	other := filechooseripc.Filter{Name: "Other", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.x"}}}
 	r.interactive(t, fileChooserIfaceName+"OpenFile", handle, "org.app", "", "Pick", Vardict{
-		"filters": dbus.MakeVariant([]filechooser.Filter{txt, png}), "current_filter": dbus.MakeVariant(other),
+		"filters": dbus.MakeVariant([]filechooseripc.Filter{txt, png}), "current_filter": dbus.MakeVariant(other),
 	})
 	if got := f.opened.Load(); got.CurrentFilter != 0 || len(got.Filters) != 2 {
 		t.Errorf("a stray current_filter = %+v", got)

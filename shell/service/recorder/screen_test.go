@@ -27,7 +27,7 @@ import (
 	"github.com/stubbedev/lys/lib/pulse/pulsetest"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/gpuhost"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // encoderNode is the host's first render node with a Vulkan device
@@ -244,7 +244,7 @@ func TestEncodingLine(t *testing.T) {
 func TestWebcamOverlayIsEncodedIntoTheFrame(t *testing.T) {
 	requireFFmpeg(t)
 	output := gpuSway(t)
-	s, err := openScreen(sharepicker.Target{Kind: sharepicker.TargetOutput, Name: output}, capture.CursorHidden, noLogical, func(dev uint64) (*gpu.Device, error) { return gpu.OpenNode(xdg.OS, dev) })
+	s, err := openScreen(sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: output}, capture.CursorHidden, noLogical, func(dev uint64) (*gpu.Device, error) { return gpu.OpenNode(xdg.OS, dev) })
 	if err != nil {
 		t.Fatal(err)
 	}

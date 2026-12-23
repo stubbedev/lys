@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/apptest"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 	"github.com/stubbedev/lys/shell/service/sharepreview"
 )
 
@@ -44,7 +45,9 @@ func TestADismissedPickerReleasesItsPixels(t *testing.T) {
 	})
 	before := apptest.ShmHeld(t)
 	answers := make(chan string, 1)
-	go func() { answers <- p.Pick(portaldialogs.Caller{Handle: "/r/memory"}, Request{Sources: AllSources}) }()
+	go func() {
+		answers <- p.Pick(portaldialogs.Caller{Handle: "/r/memory"}, sharepickeripc.Request{Sources: sharepickeripc.AllSources})
+	}()
 	apptest.Answer(t, "the picker presented", presented)
 	shown := apptest.ShmHeld(t)
 	resume()

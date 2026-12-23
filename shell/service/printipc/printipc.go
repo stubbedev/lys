@@ -1,7 +1,6 @@
-// Package printdialog is the shell's dev.stubbe.lys.Print1 host (lys-shell
-// services/print and shell/print): the print dialog and spooler behind
-// the portal backend's Print.
-package printdialog
+// Package printipc is dev.stubbe.lys.Print1: the shell's print dialog and
+// spooler, behind the portal backend's Print.
+package printipc
 
 import (
 	"context"

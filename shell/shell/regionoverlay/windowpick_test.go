@@ -5,9 +5,10 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
-var stacked = []Window{
+var stacked = []sharepickeripc.Window{
 	{ID: "front", Output: "DP-1", X: 10, Y: 10, Width: 10, Height: 8},
 	{ID: "other", Output: "DP-2", X: 0, Y: 0, Width: 40, Height: 30},
 	{ID: "back", Output: "DP-1", X: 4, Y: 4, Width: 30, Height: 20},

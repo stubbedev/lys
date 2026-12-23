@@ -135,7 +135,9 @@ type kit struct {
 	// with the arguments given; the tests stub both.
 	notify       func(summary, body string) error
 	shellCommand func(args ...string) error
-	checkPAM     func(ctx context.Context, service string) error
+	// previewPicker opens lys-shell's share picker for nobody.
+	previewPicker func() error
+	checkPAM      func(ctx context.Context, service string) error
 	// readAccounts reads the user accounts; changeAccount makes a change
 	// to them through lys-users.
 	readAccounts  func() (accounts.Database, error)

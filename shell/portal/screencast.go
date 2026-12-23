@@ -16,8 +16,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
-	"github.com/stubbedev/lys/shell/shell/regionoverlay"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // ScreenCastIface is org.freedesktop.impl.portal.ScreenCast:
@@ -48,7 +47,7 @@ type castState struct {
 type screenCast struct {
 	sessionRequests
 	// start runs one stream (screenStreams.start; a fake in tests).
-	start func(target sharepicker.Target, cursor cursorMode, fps uint32) (screenStream, error)
+	start func(target sharepickeripc.Target, cursor cursorMode, fps uint32) (screenStream, error)
 	// outputs is the outputs' logical geometry (the Wayland loop's; a
 	// fake in tests).
 	outputs func() ([]outputGeometry, error)
@@ -86,7 +85,7 @@ type screenCast struct {
 // not taken for the source vanishing.
 type startedStream struct {
 	stream screenStream
-	target sharepicker.Target
+	target sharepickeripc.Target
 	// virtual is the size of the virtual output the stream shows, nil
 	// for a monitor or a window.
 	virtual *virtualSize
@@ -95,7 +94,7 @@ type startedStream struct {
 	stopped chan struct{}
 }
 
-func newScreenCast(sr sessionRequests, reminder castReminder, start func(sharepicker.Target, cursorMode, uint32) (screenStream, error), outputs func() ([]outputGeometry, error), wm lysWM) *screenCast {
+func newScreenCast(sr sessionRequests, reminder castReminder, start func(sharepickeripc.Target, cursorMode, uint32) (screenStream, error), outputs func() ([]outputGeometry, error), wm lysWM) *screenCast {
 	return &screenCast{
 		sessionRequests: sr, reminder: reminder, start: start, outputs: outputs, focused: wm.focusedOutput, windows: wm.windows,
 		toplevels: listToplevels, displays: func() (map[string]displayID, error) { return readDisplays(drmconn.Dir) },
@@ -106,7 +105,7 @@ func newScreenCast(sr sessionRequests, reminder castReminder, start func(sharepi
 }
 
 // sources lists what targets of these kinds resolve against.
-func (c *screenCast) sources(targets []sharepicker.Target) (sources, error) {
+func (c *screenCast) sources(targets []sharepickeripc.Target) (sources, error) {
 	var now sources
 	var errs []error
 	if slices.ContainsFunc(targets, windowed) {
@@ -128,7 +127,7 @@ func (c *screenCast) sources(targets []sharepicker.Target) (sources, error) {
 
 // describe is what a restore token keeps of the targets; a source that
 // cannot be listed is kept by its name alone.
-func (c *screenCast) describe(targets []sharepicker.Target) []restoreTarget {
+func (c *screenCast) describe(targets []sharepickeripc.Target) []restoreTarget {
 	now, err := c.sources(targets)
 	if err != nil {
 		warnf("screencast: the restore token keeps sources by name only: %v", err)
@@ -137,7 +136,7 @@ func (c *screenCast) describe(targets []sharepicker.Target) []restoreTarget {
 }
 
 // resolveRestore is the current targets a token's kept ones name.
-func (c *screenCast) resolveRestore(kept []restoreTarget) ([]sharepicker.Target, error) {
+func (c *screenCast) resolveRestore(kept []restoreTarget) ([]sharepickeripc.Target, error) {
 	picked := pickedOf(kept)
 	now, err := c.sources(picked)
 	if err != nil {
@@ -149,9 +148,9 @@ func (c *screenCast) resolveRestore(kept []restoreTarget) ([]sharepicker.Target,
 // choose is the session's sources: the one output a request for a
 // single monitor can only mean, the window a click picks, or else what
 // the share picker replies.
-func (c *screenCast) choose(call *call, cfg castState) (token bool, targets []sharepicker.Target, code uint32) {
+func (c *screenCast) choose(call *call, cfg castState) (token bool, targets []sharepickeripc.Target, code uint32) {
 	if t, ok := c.onlyMonitor(cfg); ok {
-		return false, []sharepicker.Target{t}, ResponseSuccess
+		return false, []sharepickeripc.Target{t}, ResponseSuccess
 	}
 	if targets, code, ok := c.clickWindow(call, cfg); ok {
 		return false, targets, code
@@ -165,7 +164,7 @@ func (c *screenCast) choose(call *call, cfg castState) (token bool, targets []sh
 // focused output. It is not ok, so the picker asks, without lys-wm, a
 // shown window, or the shell's overlay or one that cannot open; only
 // Escape cancels the request, as a cancelled picker does.
-func (c *screenCast) clickWindow(call *call, cfg castState) ([]sharepicker.Target, uint32, bool) {
+func (c *screenCast) clickWindow(call *call, cfg castState) ([]sharepickeripc.Target, uint32, bool) {
 	if cfg.types&sourceWindow == 0 || cfg.multiple {
 		return nil, 0, false
 	}
@@ -176,9 +175,9 @@ func (c *screenCast) clickWindow(call *call, cfg castState) ([]sharepicker.Targe
 		}
 		return nil, 0, false
 	}
-	var req sharepicker.WindowRequest
+	var req sharepickeripc.WindowRequest
 	for _, w := range lyswm.Stacked(all) {
-		req.Windows = append(req.Windows, regionoverlay.Window{
+		req.Windows = append(req.Windows, sharepickeripc.Window{
 			ID: w.ID.ToplevelIdentifier(), Output: w.Output,
 			X: intconv.Clamp[int32](w.Rect.X), Y: intconv.Clamp[int32](w.Rect.Y),
 			Width: intconv.Clamp[int32](w.Rect.Width), Height: intconv.Clamp[int32](w.Rect.Height),
@@ -192,7 +191,7 @@ func (c *screenCast) clickWindow(call *call, cfg castState) ([]sharepicker.Targe
 			req.Screen = name
 		}
 	}
-	reply, err := sharepicker.NewClient(c.conn).PickWindow(call.onShell(), call.caller, req)
+	reply, err := sharepickeripc.NewClient(c.conn).PickWindow(call.onShell(), call.caller, req)
 	switch {
 	case call.closed():
 		return nil, ResponseCancelled, true
@@ -204,7 +203,7 @@ func (c *screenCast) clickWindow(call *call, cfg castState) ([]sharepicker.Targe
 	case reply == "":
 		return nil, ResponseCancelled, true
 	}
-	_, targets, ok := sharepicker.ParseReply(reply)
+	_, targets, ok := sharepickeripc.ParseReply(reply)
 	if !ok || len(targets) != 1 || !offered(targets[0], req) {
 		warnf("screencast: the click-to-pick replied %q for what it was offered", reply)
 		return nil, ResponseOther, true
@@ -214,24 +213,24 @@ func (c *screenCast) clickWindow(call *call, cfg castState) ([]sharepicker.Targe
 
 // offered reports whether a click-to-pick request offered t: one of its
 // windows, or its screen.
-func offered(t sharepicker.Target, req sharepicker.WindowRequest) bool {
-	if t.Kind == sharepicker.TargetOutput {
+func offered(t sharepickeripc.Target, req sharepickeripc.WindowRequest) bool {
+	if t.Kind == sharepickeripc.TargetOutput {
 		return req.Screen != "" && t.Name == req.Screen
 	}
-	return t.Kind == sharepicker.TargetWindow && slices.ContainsFunc(req.Windows, func(w regionoverlay.Window) bool { return w.ID == t.Name })
+	return t.Kind == sharepickeripc.TargetWindow && slices.ContainsFunc(req.Windows, func(w sharepickeripc.Window) bool { return w.ID == t.Name })
 }
 
 // onlyMonitor is the output a request for one monitor shares without
 // asking again: the app's own dialog already chose the entire screen.
 // It is the one output there is, or the focused one where lys-wm says
 // which; on another compositor with several, the picker asks.
-func (c *screenCast) onlyMonitor(cfg castState) (sharepicker.Target, bool) {
+func (c *screenCast) onlyMonitor(cfg castState) (sharepickeripc.Target, bool) {
 	if cfg.types != sourceMonitor || cfg.multiple {
-		return sharepicker.Target{}, false
+		return sharepickeripc.Target{}, false
 	}
 	outputs, err := c.outputs()
 	if err != nil || len(outputs) == 0 {
-		return sharepicker.Target{}, false
+		return sharepickeripc.Target{}, false
 	}
 	name := outputs[0].name
 	if len(outputs) > 1 {
@@ -239,13 +238,13 @@ func (c *screenCast) onlyMonitor(cfg castState) (sharepicker.Target, bool) {
 			if !errors.Is(err, wmclient.ErrNotRunning) {
 				warnf("screencast: no focused output, so the picker asks: %v", err)
 			}
-			return sharepicker.Target{}, false
+			return sharepickeripc.Target{}, false
 		}
 		if !slices.ContainsFunc(outputs, func(o outputGeometry) bool { return o.name == name }) {
-			return sharepicker.Target{}, false
+			return sharepickeripc.Target{}, false
 		}
 	}
-	return sharepicker.Target{Kind: sharepicker.TargetOutput, Name: name}, true
+	return sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: name}, true
 }
 
 func (c *screenCast) iface() dbusx.Interface {
@@ -305,11 +304,11 @@ func (c *screenCast) config(s *session) castState {
 // picker call, and other for a shell that never appeared or a reply the
 // picker should not have made: one malformed, or naming a type not asked
 // for.
-func (c *screenCast) pick(call *call, cfg castState) (token bool, targets []sharepicker.Target, code uint32) {
+func (c *screenCast) pick(call *call, cfg castState) (token bool, targets []sharepickeripc.Target, code uint32) {
 	// No window list: the picker enumerates toplevels itself and
 	// replies identifiers the capture re-resolves.
 	sources := pickerSources(cfg.types, c.offersDynamic())
-	reply, err := sharepicker.NewClient(c.conn).Pick(call.onShell(), call.caller, sharepicker.Request{
+	reply, err := sharepickeripc.NewClient(c.conn).Pick(call.onShell(), call.caller, sharepickeripc.Request{
 		Sources: sources, AllowToken: cfg.persistMode > 0, Multiple: cfg.multiple,
 	})
 	switch {
@@ -323,8 +322,8 @@ func (c *screenCast) pick(call *call, cfg castState) (token bool, targets []shar
 	case reply == "":
 		return false, nil, ResponseCancelled
 	}
-	token, targets, ok := sharepicker.ParseReply(reply)
-	if !ok || !allOfTypes(targets, cfg.types) || sources&sharepicker.SourceDynamic == 0 && slices.ContainsFunc(targets, isDynamic) {
+	token, targets, ok := sharepickeripc.ParseReply(reply)
+	if !ok || !allOfTypes(targets, cfg.types) || sources&sharepickeripc.SourceDynamic == 0 && slices.ContainsFunc(targets, isDynamic) {
 		warnf("screencast: the picker replied %q for source types %#x", reply, cfg.types)
 		return false, nil, ResponseOther
 	}
@@ -332,7 +331,7 @@ func (c *screenCast) pick(call *call, cfg castState) (token bool, targets []shar
 }
 
 // allOfTypes reports whether every target is of one of the types.
-func allOfTypes(targets []sharepicker.Target, types uint32) bool {
+func allOfTypes(targets []sharepickeripc.Target, types uint32) bool {
 	for _, t := range targets {
 		if sourceTypeOf(t)&types == 0 {
 			return false
@@ -349,7 +348,7 @@ var errSessionClosed = errors.New("the session closed")
 // call started, so a partial set never runs, and so does a session that
 // ended meanwhile. A stream that ends by itself (its window closed, its
 // output unplugged) ends the session.
-func (c *screenCast) begin(session *session, targets []sharepicker.Target, cursor cursorMode) ([]startedStream, error) {
+func (c *screenCast) begin(session *session, targets []sharepickeripc.Target, cursor cursorMode) ([]startedStream, error) {
 	started, err := startStreams(targets, cursor, c.start)
 	if err != nil {
 		return nil, err
@@ -359,7 +358,7 @@ func (c *screenCast) begin(session *session, targets []sharepicker.Target, curso
 
 // startStreams starts a stream per target with start; one that fails
 // stops the ones started before it.
-func startStreams(targets []sharepicker.Target, cursor cursorMode, start func(sharepicker.Target, cursorMode, uint32) (screenStream, error)) ([]startedStream, error) {
+func startStreams(targets []sharepickeripc.Target, cursor cursorMode, start func(sharepickeripc.Target, cursorMode, uint32) (screenStream, error)) ([]startedStream, error) {
 	var started []startedStream
 	for _, t := range targets {
 		s, err := start(t, cursor, defaultFPS)
@@ -518,7 +517,7 @@ func (o screenCastObject) Start(handle, session dbus.ObjectPath, appID, parent s
 		return ResponseOther, Vardict{}, nil
 	}
 	call, ok := o.c.beginOnSession(handle, s, parent, func(ctx context.Context, h string) error {
-		return errors.Join(sharepicker.NewClient(o.c.conn).Dismiss(ctx, h), portaldialogs.NewClient(o.c.conn).Dismiss(ctx, h))
+		return errors.Join(sharepickeripc.NewClient(o.c.conn).Dismiss(ctx, h), portaldialogs.NewClient(o.c.conn).Dismiss(ctx, h))
 	})
 	if !ok {
 		return ResponseOther, Vardict{}, nil
@@ -545,7 +544,7 @@ func (o screenCastObject) Start(handle, session dbus.ObjectPath, appID, parent s
 // keeps it.
 type sharedScreens struct {
 	streams    []castStream
-	targets    []sharepicker.Target
+	targets    []sharepickeripc.Target
 	virtual    []virtualSize
 	allowToken bool
 	issued     time.Time
@@ -577,7 +576,7 @@ func (c *screenCast) share(call *call, s *session) (sharedScreens, uint32) {
 	}
 	// Replaying a token is the grant it was issued for.
 	var restoring, allowToken bool
-	var targets []sharepicker.Target
+	var targets []sharepickeripc.Target
 	if len(cfg.restore) > 0 {
 		resolved, err := c.resolveRestore(cfg.restore)
 		if err != nil {
@@ -618,7 +617,7 @@ func (c *screenCast) share(call *call, s *session) (sharedScreens, uint32) {
 }
 
 // reply is what share started, with each stream's properties.
-func (c *screenCast) reply(streams []startedStream, targets []sharepicker.Target, allowToken bool) sharedScreens {
+func (c *screenCast) reply(streams []startedStream, targets []sharepickeripc.Target, allowToken bool) sharedScreens {
 	outputs, err := c.outputs()
 	if err != nil {
 		warnf("screencast: no output geometry, so no stream positions: %v", err)

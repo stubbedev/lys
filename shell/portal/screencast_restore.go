@@ -16,7 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/edid"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // Restore tokens are (suv): vendor, version, and the grant. Version 1
@@ -49,7 +49,7 @@ func displayIDOf(i edid.Info) displayID { return displayID{i.PNP, i.Model, i.Ser
 // picked, and what identifies it once that name is stale: a window's
 // app id and title, an output's (or a region's output's) display.
 type restoreTarget struct {
-	picked       sharepicker.Target
+	picked       sharepickeripc.Target
 	appID, title string
 	display      displayID
 }
@@ -72,8 +72,8 @@ func (g restoreGrant) fits(types uint32) bool {
 }
 
 // pickedOf is every kept target as it was picked.
-func pickedOf(kept []restoreTarget) []sharepicker.Target {
-	out := make([]sharepicker.Target, len(kept))
+func pickedOf(kept []restoreTarget) []sharepickeripc.Target {
+	out := make([]sharepickeripc.Target, len(kept))
 	for i, t := range kept {
 		out[i] = t.picked
 	}
@@ -103,7 +103,7 @@ type tokenSize struct{ Width, Height int32 }
 // toplevel identifier; the app id and title are a window's, the display
 // an output's or a region's, the rectangle a region's.
 type tokenTarget struct {
-	Kind                sharepicker.TargetKind
+	Kind                sharepickeripc.TargetKind
 	Name                string
 	AppID, Title        string
 	PNP, Model, Serial  string
@@ -173,7 +173,7 @@ func decodeRestoreV1(payload string) (restoreGrant, bool) {
 			return g, true
 		}
 	}
-	targets, ok := sharepicker.ParseTargets(payload)
+	targets, ok := sharepickeripc.ParseTargets(payload)
 	if !ok {
 		return restoreGrant{}, false
 	}
@@ -213,8 +213,8 @@ func decodeTargets(devices uint32, targets []tokenTarget) (restoreGrant, bool) {
 	}
 	g := restoreGrant{devices: devices, targets: make([]restoreTarget, len(targets))}
 	for i, w := range targets {
-		picked := sharepicker.Target{Kind: w.Kind, Name: w.Name, X: w.X, Y: w.Y, Width: w.Width, Height: w.Height}
-		if parsed, ok := sharepicker.ParseTarget(picked.Payload()); !ok || parsed != picked {
+		picked := sharepickeripc.Target{Kind: w.Kind, Name: w.Name, X: w.X, Y: w.Y, Width: w.Width, Height: w.Height}
+		if parsed, ok := sharepickeripc.ParseTarget(picked.Payload()); !ok || parsed != picked {
 			return restoreGrant{}, false
 		}
 		g.targets[i] = restoreTarget{picked: picked, appID: w.AppID, title: w.Title, display: displayID{w.PNP, w.Model, w.Serial}}
@@ -238,8 +238,8 @@ var errAmbiguous = errors.New("matches more than one source")
 var errGone = errors.New("matches no source")
 
 // resolve is the current target each kept one names, best match first.
-func resolve(kept []restoreTarget, now sources) ([]sharepicker.Target, error) {
-	out := make([]sharepicker.Target, len(kept))
+func resolve(kept []restoreTarget, now sources) ([]sharepickeripc.Target, error) {
+	out := make([]sharepickeripc.Target, len(kept))
 	for i, k := range kept {
 		t := k.picked
 		var err error
@@ -313,7 +313,7 @@ func resolveOutput(k restoreTarget, now sources) (string, error) {
 }
 
 // describe keeps targets with what identifies them beyond their names.
-func describe(targets []sharepicker.Target, now sources) []restoreTarget {
+func describe(targets []sharepickeripc.Target, now sources) []restoreTarget {
 	out := make([]restoreTarget, len(targets))
 	for i, t := range targets {
 		out[i] = restoreTarget{picked: t}

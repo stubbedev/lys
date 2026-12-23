@@ -89,6 +89,7 @@ func testKit(t *testing.T, configYAML string) *kit {
 		bluetooth:         func() (btControl, error) { return nil, errors.New("no BlueZ in the tests") },
 		notify:            func(string, string) error { return errors.New("no notification daemon in the tests") },
 		shellCommand:      func(...string) error { return errors.New("no lys-shell in the tests") },
+		previewPicker:     func() error { return errors.New("no lys-shell in the tests") },
 		checkPAM:          func(context.Context, string) error { return errors.New("no lys-login in the tests") },
 		readAccounts:      func() (accounts.Database, error) { return accounts.Database{}, errors.New("no accounts in the tests") },
 		currentAccount:    fakeCurrentAccount(t),

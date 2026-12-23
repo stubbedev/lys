@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/shell/service/filechooseripc"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface/surfacetest"
 )
 
@@ -29,7 +30,7 @@ func TestTheChooserIsTransientForTheAppWindow(t *testing.T) {
 	})
 	go func() {
 		defer close(answered)
-		c.Open(portaldialogs.Caller{Handle: handle, ParentWindow: r.Parent, Modal: true}, OpenRequest{Title: "Open", CurrentFolder: home})
+		c.Open(portaldialogs.Caller{Handle: handle, ParentWindow: r.Parent, Modal: true}, filechooseripc.OpenRequest{Title: "Open", CurrentFolder: home})
 	}()
 	r.AwaitParented(t, "lys-shell-file-chooser")
 	r.AwaitOtherFocused(t)

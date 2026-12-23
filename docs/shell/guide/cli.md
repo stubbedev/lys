@@ -190,9 +190,14 @@ lysctl session logout --yes
 | Command | Does |
 | --- | --- |
 | `portal` / `portal run` | Run the xdg-desktop-portal backend (what the D-Bus and systemd units start) |
-| `portal show DIALOG` | Preview a portal dialog: `file-chooser`, `screenshot`, `color`, `print`, `screen-cast`, `access`, `account`, `app-chooser`, `dynamic-launcher`, `authenticate`, `wallpaper` |
-| `portal permissions list` | List what each app was granted |
-| `portal permissions revoke APP TABLE [ENTRY]` | Revoke a table of grants, or one entry |
+
+These are commands of [`lysctl`](/wm/ipc):
+
+| Command | Does |
+| --- | --- |
+| `lysctl portal list-permissions` | List what each app was granted |
+| `lysctl portal revoke-permission APP TABLE [ENTRY]` | Take back a table of grants, or one entry |
+| `lysctl portal show-dialog DIALOG` | Show a portal dialog without an app that asks: `access`, `account`, `app-chooser`, `authenticate`, `color`, `install-launcher`, `open-file`, `open-files`, `open-folder`, `open-folders`, `print`, `save-file`, `screenshot`, `share-source`, `share-sources`, or `wallpaper`, with `--image FILE`. Prints `accepted`, `declined` or what was chosen; nothing comes of it |
 
 Permission tables: `background`, `devices`, `gamemode`, `global-shortcuts`, `inhibit`, `input-capture`, `location`, `notifications`, `realtime`, `remote-desktop`, `screencast`, `screenshot`, `usb`, `wallpaper`.
 

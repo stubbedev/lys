@@ -45,7 +45,7 @@ Register-ArgumentCompleter -Native -CommandName 'lys-shell' -ScriptBlock {
             [CompletionResult]::new('colorpicker', 'colorpicker', [CompletionResultType]::ParameterValue, 'Pick a color on screen, print it and copy it; exit status 1 when cancelled')
             [CompletionResult]::new('widget', 'widget', [CompletionResultType]::ParameterValue, 'Widget control commands')
             [CompletionResult]::new('toast', 'toast', [CompletionResultType]::ParameterValue, 'Show a custom on-screen toast')
-            [CompletionResult]::new('portal', 'portal', [CompletionResultType]::ParameterValue, 'xdg-desktop-portal backend, screencast picker stub, and dialog previewer')
+            [CompletionResult]::new('portal', 'portal', [CompletionResultType]::ParameterValue, 'xdg-desktop-portal backend and screencast picker stub')
             [CompletionResult]::new('shell', 'shell', [CompletionResultType]::ParameterValue, 'Run the desktop shell in the foreground')
             [CompletionResult]::new('completions', 'completions', [CompletionResultType]::ParameterValue, 'Generate shell completions')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
@@ -1196,8 +1196,6 @@ Register-ArgumentCompleter -Native -CommandName 'lys-shell' -ScriptBlock {
             [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
             [CompletionResult]::new('run', 'run', [CompletionResultType]::ParameterValue, 'Run the xdg-desktop-portal backend (the default when no subcommand is given, so the installed D-Bus/systemd units can keep execing `lys-shell portal`)')
             [CompletionResult]::new('share-picker', 'share-picker', [CompletionResultType]::ParameterValue, 'xdg-desktop-portal-hyprland screencast picker stub (invoked by the portal, not by hand)')
-            [CompletionResult]::new('permissions', 'permissions', [CompletionResultType]::ParameterValue, 'List and revoke what apps were granted through the portal (screen-share tokens, devices, background, shortcuts)')
-            [CompletionResult]::new('show', 'show', [CompletionResultType]::ParameterValue, 'Preview a portal dialog UI without an application request (developer tool; talks to the running shell over D-Bus, same as the real backend)')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
         }
@@ -1212,185 +1210,9 @@ Register-ArgumentCompleter -Native -CommandName 'lys-shell' -ScriptBlock {
             [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
             break
         }
-        'lys-shell;portal;permissions' {
-            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
-            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
-            [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'List every app''s grants')
-            [CompletionResult]::new('revoke', 'revoke', [CompletionResultType]::ParameterValue, 'Revoke an app''s grants in a table, or one entry of it')
-            [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
-            break
-        }
-        'lys-shell;portal;permissions;list' {
-            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
-            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
-            break
-        }
-        'lys-shell;portal;permissions;revoke' {
-            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
-            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
-            break
-        }
-        'lys-shell;portal;permissions;help' {
-            [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'List every app''s grants')
-            [CompletionResult]::new('revoke', 'revoke', [CompletionResultType]::ParameterValue, 'Revoke an app''s grants in a table, or one entry of it')
-            [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
-            break
-        }
-        'lys-shell;portal;permissions;help;list' {
-            break
-        }
-        'lys-shell;portal;permissions;help;revoke' {
-            break
-        }
-        'lys-shell;portal;permissions;help;help' {
-            break
-        }
-        'lys-shell;portal;show' {
-            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
-            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
-            [CompletionResult]::new('file-chooser', 'file-chooser', [CompletionResultType]::ParameterValue, 'File open/save dialog (`org.freedesktop.impl.portal.FileChooser`)')
-            [CompletionResult]::new('screenshot', 'screenshot', [CompletionResultType]::ParameterValue, 'Screenshot capture (`org.freedesktop.impl.portal.Screenshot`)')
-            [CompletionResult]::new('color', 'color', [CompletionResultType]::ParameterValue, 'Interactive color picker (`Screenshot.PickColor`)')
-            [CompletionResult]::new('print', 'print', [CompletionResultType]::ParameterValue, 'Printer selection dialog (`org.freedesktop.impl.portal.Print`); only the printer/settings prepare step is shown, no document is spooled')
-            [CompletionResult]::new('screen-cast', 'screen-cast', [CompletionResultType]::ParameterValue, 'Screencast source picker (`org.freedesktop.impl.portal.ScreenCast`)')
-            [CompletionResult]::new('screen-cast-preview', 'screen-cast-preview', [CompletionResultType]::ParameterValue, 'Screencast source picker offering every source, returning at once; what is picked never leaves the shell')
-            [CompletionResult]::new('access', 'access', [CompletionResultType]::ParameterValue, 'Generic grant/deny access prompt (`org.freedesktop.impl.portal.Access`)')
-            [CompletionResult]::new('account', 'account', [CompletionResultType]::ParameterValue, 'Account info sharing consent (`org.freedesktop.impl.portal.Account`)')
-            [CompletionResult]::new('app-chooser', 'app-chooser', [CompletionResultType]::ParameterValue, 'Application chooser (`org.freedesktop.impl.portal.AppChooser`)')
-            [CompletionResult]::new('dynamic-launcher', 'dynamic-launcher', [CompletionResultType]::ParameterValue, 'Dynamic launcher install confirmation (`org.freedesktop.impl.portal.DynamicLauncher`)')
-            [CompletionResult]::new('authenticate', 'authenticate', [CompletionResultType]::ParameterValue, 'Administrator authentication dialog (`dev.stubbe.lys.PortalDialogs1` `Authenticate`, lys-polkit''s)')
-            [CompletionResult]::new('wallpaper', 'wallpaper', [CompletionResultType]::ParameterValue, 'Wallpaper preview confirmation (`org.freedesktop.impl.portal.Wallpaper` `show-preview`)')
-            [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
-            break
-        }
-        'lys-shell;portal;show;file-chooser' {
-            [CompletionResult]::new('--save', '--save', [CompletionResultType]::ParameterName, 'Show the save dialog instead of the open dialog')
-            [CompletionResult]::new('--multiple', '--multiple', [CompletionResultType]::ParameterName, 'Allow selecting multiple files (open only)')
-            [CompletionResult]::new('--directory', '--directory', [CompletionResultType]::ParameterName, 'Select a directory instead of files (open only)')
-            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
-            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
-            break
-        }
-        'lys-shell;portal;show;screenshot' {
-            [CompletionResult]::new('--mode', '--mode', [CompletionResultType]::ParameterName, 'Capture mode')
-            [CompletionResult]::new('--target', '--target', [CompletionResultType]::ParameterName, 'Output connector name (used by `output` mode)')
-            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
-            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
-            break
-        }
-        'lys-shell;portal;show;color' {
-            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
-            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
-            break
-        }
-        'lys-shell;portal;show;print' {
-            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
-            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
-            break
-        }
-        'lys-shell;portal;show;screen-cast' {
-            [CompletionResult]::new('--allow-token', '--allow-token', [CompletionResultType]::ParameterName, 'Pre-check the "allow restore token" box')
-            [CompletionResult]::new('--multiple', '--multiple', [CompletionResultType]::ParameterName, 'Allow selecting multiple sources')
-            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
-            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
-            break
-        }
-        'lys-shell;portal;show;screen-cast-preview' {
-            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
-            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
-            break
-        }
-        'lys-shell;portal;show;access' {
-            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
-            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
-            break
-        }
-        'lys-shell;portal;show;account' {
-            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
-            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
-            break
-        }
-        'lys-shell;portal;show;app-chooser' {
-            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
-            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
-            break
-        }
-        'lys-shell;portal;show;dynamic-launcher' {
-            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
-            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
-            break
-        }
-        'lys-shell;portal;show;authenticate' {
-            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
-            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
-            break
-        }
-        'lys-shell;portal;show;wallpaper' {
-            [CompletionResult]::new('--uri', '--uri', [CompletionResultType]::ParameterName, '`file://` image URI to preview (defaults to a placeholder)')
-            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
-            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
-            break
-        }
-        'lys-shell;portal;show;help' {
-            [CompletionResult]::new('file-chooser', 'file-chooser', [CompletionResultType]::ParameterValue, 'File open/save dialog (`org.freedesktop.impl.portal.FileChooser`)')
-            [CompletionResult]::new('screenshot', 'screenshot', [CompletionResultType]::ParameterValue, 'Screenshot capture (`org.freedesktop.impl.portal.Screenshot`)')
-            [CompletionResult]::new('color', 'color', [CompletionResultType]::ParameterValue, 'Interactive color picker (`Screenshot.PickColor`)')
-            [CompletionResult]::new('print', 'print', [CompletionResultType]::ParameterValue, 'Printer selection dialog (`org.freedesktop.impl.portal.Print`); only the printer/settings prepare step is shown, no document is spooled')
-            [CompletionResult]::new('screen-cast', 'screen-cast', [CompletionResultType]::ParameterValue, 'Screencast source picker (`org.freedesktop.impl.portal.ScreenCast`)')
-            [CompletionResult]::new('screen-cast-preview', 'screen-cast-preview', [CompletionResultType]::ParameterValue, 'Screencast source picker offering every source, returning at once; what is picked never leaves the shell')
-            [CompletionResult]::new('access', 'access', [CompletionResultType]::ParameterValue, 'Generic grant/deny access prompt (`org.freedesktop.impl.portal.Access`)')
-            [CompletionResult]::new('account', 'account', [CompletionResultType]::ParameterValue, 'Account info sharing consent (`org.freedesktop.impl.portal.Account`)')
-            [CompletionResult]::new('app-chooser', 'app-chooser', [CompletionResultType]::ParameterValue, 'Application chooser (`org.freedesktop.impl.portal.AppChooser`)')
-            [CompletionResult]::new('dynamic-launcher', 'dynamic-launcher', [CompletionResultType]::ParameterValue, 'Dynamic launcher install confirmation (`org.freedesktop.impl.portal.DynamicLauncher`)')
-            [CompletionResult]::new('authenticate', 'authenticate', [CompletionResultType]::ParameterValue, 'Administrator authentication dialog (`dev.stubbe.lys.PortalDialogs1` `Authenticate`, lys-polkit''s)')
-            [CompletionResult]::new('wallpaper', 'wallpaper', [CompletionResultType]::ParameterValue, 'Wallpaper preview confirmation (`org.freedesktop.impl.portal.Wallpaper` `show-preview`)')
-            [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
-            break
-        }
-        'lys-shell;portal;show;help;file-chooser' {
-            break
-        }
-        'lys-shell;portal;show;help;screenshot' {
-            break
-        }
-        'lys-shell;portal;show;help;color' {
-            break
-        }
-        'lys-shell;portal;show;help;print' {
-            break
-        }
-        'lys-shell;portal;show;help;screen-cast' {
-            break
-        }
-        'lys-shell;portal;show;help;screen-cast-preview' {
-            break
-        }
-        'lys-shell;portal;show;help;access' {
-            break
-        }
-        'lys-shell;portal;show;help;account' {
-            break
-        }
-        'lys-shell;portal;show;help;app-chooser' {
-            break
-        }
-        'lys-shell;portal;show;help;dynamic-launcher' {
-            break
-        }
-        'lys-shell;portal;show;help;authenticate' {
-            break
-        }
-        'lys-shell;portal;show;help;wallpaper' {
-            break
-        }
-        'lys-shell;portal;show;help;help' {
-            break
-        }
         'lys-shell;portal;help' {
             [CompletionResult]::new('run', 'run', [CompletionResultType]::ParameterValue, 'Run the xdg-desktop-portal backend (the default when no subcommand is given, so the installed D-Bus/systemd units can keep execing `lys-shell portal`)')
             [CompletionResult]::new('share-picker', 'share-picker', [CompletionResultType]::ParameterValue, 'xdg-desktop-portal-hyprland screencast picker stub (invoked by the portal, not by hand)')
-            [CompletionResult]::new('permissions', 'permissions', [CompletionResultType]::ParameterValue, 'List and revoke what apps were granted through the portal (screen-share tokens, devices, background, shortcuts)')
-            [CompletionResult]::new('show', 'show', [CompletionResultType]::ParameterValue, 'Preview a portal dialog UI without an application request (developer tool; talks to the running shell over D-Bus, same as the real backend)')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
         }
@@ -1398,68 +1220,6 @@ Register-ArgumentCompleter -Native -CommandName 'lys-shell' -ScriptBlock {
             break
         }
         'lys-shell;portal;help;share-picker' {
-            break
-        }
-        'lys-shell;portal;help;permissions' {
-            [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'List every app''s grants')
-            [CompletionResult]::new('revoke', 'revoke', [CompletionResultType]::ParameterValue, 'Revoke an app''s grants in a table, or one entry of it')
-            break
-        }
-        'lys-shell;portal;help;permissions;list' {
-            break
-        }
-        'lys-shell;portal;help;permissions;revoke' {
-            break
-        }
-        'lys-shell;portal;help;show' {
-            [CompletionResult]::new('file-chooser', 'file-chooser', [CompletionResultType]::ParameterValue, 'File open/save dialog (`org.freedesktop.impl.portal.FileChooser`)')
-            [CompletionResult]::new('screenshot', 'screenshot', [CompletionResultType]::ParameterValue, 'Screenshot capture (`org.freedesktop.impl.portal.Screenshot`)')
-            [CompletionResult]::new('color', 'color', [CompletionResultType]::ParameterValue, 'Interactive color picker (`Screenshot.PickColor`)')
-            [CompletionResult]::new('print', 'print', [CompletionResultType]::ParameterValue, 'Printer selection dialog (`org.freedesktop.impl.portal.Print`); only the printer/settings prepare step is shown, no document is spooled')
-            [CompletionResult]::new('screen-cast', 'screen-cast', [CompletionResultType]::ParameterValue, 'Screencast source picker (`org.freedesktop.impl.portal.ScreenCast`)')
-            [CompletionResult]::new('screen-cast-preview', 'screen-cast-preview', [CompletionResultType]::ParameterValue, 'Screencast source picker offering every source, returning at once; what is picked never leaves the shell')
-            [CompletionResult]::new('access', 'access', [CompletionResultType]::ParameterValue, 'Generic grant/deny access prompt (`org.freedesktop.impl.portal.Access`)')
-            [CompletionResult]::new('account', 'account', [CompletionResultType]::ParameterValue, 'Account info sharing consent (`org.freedesktop.impl.portal.Account`)')
-            [CompletionResult]::new('app-chooser', 'app-chooser', [CompletionResultType]::ParameterValue, 'Application chooser (`org.freedesktop.impl.portal.AppChooser`)')
-            [CompletionResult]::new('dynamic-launcher', 'dynamic-launcher', [CompletionResultType]::ParameterValue, 'Dynamic launcher install confirmation (`org.freedesktop.impl.portal.DynamicLauncher`)')
-            [CompletionResult]::new('authenticate', 'authenticate', [CompletionResultType]::ParameterValue, 'Administrator authentication dialog (`dev.stubbe.lys.PortalDialogs1` `Authenticate`, lys-polkit''s)')
-            [CompletionResult]::new('wallpaper', 'wallpaper', [CompletionResultType]::ParameterValue, 'Wallpaper preview confirmation (`org.freedesktop.impl.portal.Wallpaper` `show-preview`)')
-            break
-        }
-        'lys-shell;portal;help;show;file-chooser' {
-            break
-        }
-        'lys-shell;portal;help;show;screenshot' {
-            break
-        }
-        'lys-shell;portal;help;show;color' {
-            break
-        }
-        'lys-shell;portal;help;show;print' {
-            break
-        }
-        'lys-shell;portal;help;show;screen-cast' {
-            break
-        }
-        'lys-shell;portal;help;show;screen-cast-preview' {
-            break
-        }
-        'lys-shell;portal;help;show;access' {
-            break
-        }
-        'lys-shell;portal;help;show;account' {
-            break
-        }
-        'lys-shell;portal;help;show;app-chooser' {
-            break
-        }
-        'lys-shell;portal;help;show;dynamic-launcher' {
-            break
-        }
-        'lys-shell;portal;help;show;authenticate' {
-            break
-        }
-        'lys-shell;portal;help;show;wallpaper' {
             break
         }
         'lys-shell;portal;help;help' {
@@ -1496,7 +1256,7 @@ Register-ArgumentCompleter -Native -CommandName 'lys-shell' -ScriptBlock {
             [CompletionResult]::new('colorpicker', 'colorpicker', [CompletionResultType]::ParameterValue, 'Pick a color on screen, print it and copy it; exit status 1 when cancelled')
             [CompletionResult]::new('widget', 'widget', [CompletionResultType]::ParameterValue, 'Widget control commands')
             [CompletionResult]::new('toast', 'toast', [CompletionResultType]::ParameterValue, 'Show a custom on-screen toast')
-            [CompletionResult]::new('portal', 'portal', [CompletionResultType]::ParameterValue, 'xdg-desktop-portal backend, screencast picker stub, and dialog previewer')
+            [CompletionResult]::new('portal', 'portal', [CompletionResultType]::ParameterValue, 'xdg-desktop-portal backend and screencast picker stub')
             [CompletionResult]::new('shell', 'shell', [CompletionResultType]::ParameterValue, 'Run the desktop shell in the foreground')
             [CompletionResult]::new('completions', 'completions', [CompletionResultType]::ParameterValue, 'Generate shell completions')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
@@ -1913,76 +1673,12 @@ Register-ArgumentCompleter -Native -CommandName 'lys-shell' -ScriptBlock {
         'lys-shell;help;portal' {
             [CompletionResult]::new('run', 'run', [CompletionResultType]::ParameterValue, 'Run the xdg-desktop-portal backend (the default when no subcommand is given, so the installed D-Bus/systemd units can keep execing `lys-shell portal`)')
             [CompletionResult]::new('share-picker', 'share-picker', [CompletionResultType]::ParameterValue, 'xdg-desktop-portal-hyprland screencast picker stub (invoked by the portal, not by hand)')
-            [CompletionResult]::new('permissions', 'permissions', [CompletionResultType]::ParameterValue, 'List and revoke what apps were granted through the portal (screen-share tokens, devices, background, shortcuts)')
-            [CompletionResult]::new('show', 'show', [CompletionResultType]::ParameterValue, 'Preview a portal dialog UI without an application request (developer tool; talks to the running shell over D-Bus, same as the real backend)')
             break
         }
         'lys-shell;help;portal;run' {
             break
         }
         'lys-shell;help;portal;share-picker' {
-            break
-        }
-        'lys-shell;help;portal;permissions' {
-            [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'List every app''s grants')
-            [CompletionResult]::new('revoke', 'revoke', [CompletionResultType]::ParameterValue, 'Revoke an app''s grants in a table, or one entry of it')
-            break
-        }
-        'lys-shell;help;portal;permissions;list' {
-            break
-        }
-        'lys-shell;help;portal;permissions;revoke' {
-            break
-        }
-        'lys-shell;help;portal;show' {
-            [CompletionResult]::new('file-chooser', 'file-chooser', [CompletionResultType]::ParameterValue, 'File open/save dialog (`org.freedesktop.impl.portal.FileChooser`)')
-            [CompletionResult]::new('screenshot', 'screenshot', [CompletionResultType]::ParameterValue, 'Screenshot capture (`org.freedesktop.impl.portal.Screenshot`)')
-            [CompletionResult]::new('color', 'color', [CompletionResultType]::ParameterValue, 'Interactive color picker (`Screenshot.PickColor`)')
-            [CompletionResult]::new('print', 'print', [CompletionResultType]::ParameterValue, 'Printer selection dialog (`org.freedesktop.impl.portal.Print`); only the printer/settings prepare step is shown, no document is spooled')
-            [CompletionResult]::new('screen-cast', 'screen-cast', [CompletionResultType]::ParameterValue, 'Screencast source picker (`org.freedesktop.impl.portal.ScreenCast`)')
-            [CompletionResult]::new('screen-cast-preview', 'screen-cast-preview', [CompletionResultType]::ParameterValue, 'Screencast source picker offering every source, returning at once; what is picked never leaves the shell')
-            [CompletionResult]::new('access', 'access', [CompletionResultType]::ParameterValue, 'Generic grant/deny access prompt (`org.freedesktop.impl.portal.Access`)')
-            [CompletionResult]::new('account', 'account', [CompletionResultType]::ParameterValue, 'Account info sharing consent (`org.freedesktop.impl.portal.Account`)')
-            [CompletionResult]::new('app-chooser', 'app-chooser', [CompletionResultType]::ParameterValue, 'Application chooser (`org.freedesktop.impl.portal.AppChooser`)')
-            [CompletionResult]::new('dynamic-launcher', 'dynamic-launcher', [CompletionResultType]::ParameterValue, 'Dynamic launcher install confirmation (`org.freedesktop.impl.portal.DynamicLauncher`)')
-            [CompletionResult]::new('authenticate', 'authenticate', [CompletionResultType]::ParameterValue, 'Administrator authentication dialog (`dev.stubbe.lys.PortalDialogs1` `Authenticate`, lys-polkit''s)')
-            [CompletionResult]::new('wallpaper', 'wallpaper', [CompletionResultType]::ParameterValue, 'Wallpaper preview confirmation (`org.freedesktop.impl.portal.Wallpaper` `show-preview`)')
-            break
-        }
-        'lys-shell;help;portal;show;file-chooser' {
-            break
-        }
-        'lys-shell;help;portal;show;screenshot' {
-            break
-        }
-        'lys-shell;help;portal;show;color' {
-            break
-        }
-        'lys-shell;help;portal;show;print' {
-            break
-        }
-        'lys-shell;help;portal;show;screen-cast' {
-            break
-        }
-        'lys-shell;help;portal;show;screen-cast-preview' {
-            break
-        }
-        'lys-shell;help;portal;show;access' {
-            break
-        }
-        'lys-shell;help;portal;show;account' {
-            break
-        }
-        'lys-shell;help;portal;show;app-chooser' {
-            break
-        }
-        'lys-shell;help;portal;show;dynamic-launcher' {
-            break
-        }
-        'lys-shell;help;portal;show;authenticate' {
-            break
-        }
-        'lys-shell;help;portal;show;wallpaper' {
             break
         }
         'lys-shell;help;shell' {

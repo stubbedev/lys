@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -62,12 +63,23 @@ func privacyPage(*config.Config) pageSpec {
 	}
 }
 
-var sharePickerPreviewArgs = []string{"portal", "show", "screen-cast-preview"}
+// previewSharePicker shows lys-shell's share picker, whose answer shares
+// nothing.
+func previewSharePicker(dial func() (*dbus.Conn, error)) error {
+	conn, err := dialShell(dial)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+	defer cancel()
+	return sharepickeripc.NewClient(conn).Preview(ctx)
+}
 
 // sharePickerTry is the share picker card's first row, opening the
 // picker as an app sharing the screen would.
 func sharePickerTry(k *kit) rowWidget {
-	try := newTryButton(k, "settings-share-picker-open", func() error { return k.shellCommand(sharePickerPreviewArgs...) })
+	try := newTryButton(k, "settings-share-picker-open", k.previewPicker)
 	return k.keyRow("settings-share-picker-preview").withControl(try)
 }
 

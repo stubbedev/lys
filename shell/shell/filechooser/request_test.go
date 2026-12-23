@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/shell/service/filechooseripc"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -12,14 +13,14 @@ import (
 
 func TestOpenModeAndConfirmLabel(t *testing.T) {
 	for _, c := range []struct {
-		r     OpenRequest
+		r     filechooseripc.OpenRequest
 		mode  Mode
 		label string
 	}{
-		{OpenRequest{}, ModeOpenFile, "Open"},
-		{OpenRequest{Multiple: true}, ModeOpenMultiple, "Open"},
-		{OpenRequest{Directory: true}, ModeFolder, "Select"},
-		{OpenRequest{Multiple: true, Directory: true}, ModeFolders, "Select"},
+		{filechooseripc.OpenRequest{}, ModeOpenFile, "Open"},
+		{filechooseripc.OpenRequest{Multiple: true}, ModeOpenMultiple, "Open"},
+		{filechooseripc.OpenRequest{Directory: true}, ModeFolder, "Select"},
+		{filechooseripc.OpenRequest{Multiple: true, Directory: true}, ModeFolders, "Select"},
 	} {
 		if got := openMode(c.r); got != c.mode || got.confirmLabel() != c.label {
 			t.Errorf("openMode(%+v) = %v %q, want %v %q", c.r, got, got.confirmLabel(), c.mode, c.label)

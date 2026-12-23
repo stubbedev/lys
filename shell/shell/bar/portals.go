@@ -25,6 +25,8 @@ import (
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/shell/internal/ipp"
 	"github.com/stubbedev/lys/shell/service/dnssd"
+	"github.com/stubbedev/lys/shell/service/filechooseripc"
+	"github.com/stubbedev/lys/shell/service/printipc"
 	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/service/udisks/volumename"
 	"github.com/stubbedev/lys/shell/shell/dialogqueue"
@@ -145,7 +147,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, saves *saveDialog, focused fu
 	})
 	down.add(chooser.Close)
 	saves.serve(chooser)
-	down.export(conn, "file chooser", filechooser.NewDaemon(chooser).Export)
+	down.export(conn, "file chooser", filechooseripc.NewDaemon(chooser).Export)
 	resolve := ui.apps.Wait
 	dialogs := dialoghost.New(dialoghost.Deps{
 		Config: current,
@@ -190,7 +192,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, saves *saveDialog, focused fu
 		Home:       home,
 		User:       user,
 	})
-	down.export(conn, "print", printdialog.NewDaemon(printer).Export)
+	down.export(conn, "print", printipc.NewDaemon(printer).Export)
 	return down.run
 }
 
@@ -276,9 +278,9 @@ func dialogOutput(outs []*app.Output, focused func() (string, bool)) *app.Output
 // dialog that offers to change one, and hands the path to chosen on the
 // loop. The chooser waits on the user, so it runs off the loop.
 func pickImage(application *app.Application, chooser *filechooser.Chooser, chosen func(string)) {
-	images := filechooser.Filter{Name: "Images", Rules: []filechooser.Rule{{Kind: filechooser.RuleMIME, Value: "image/*"}}}
+	images := filechooseripc.Filter{Name: "Images", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: "image/*"}}}
 	go func() {
-		uris := chooser.Open(portaldialogs.Caller{Modal: true}, filechooser.OpenRequest{Title: "Choose a picture", Filters: []filechooser.Filter{images}}).URIs
+		uris := chooser.Open(portaldialogs.Caller{Modal: true}, filechooseripc.OpenRequest{Title: "Choose a picture", Filters: []filechooseripc.Filter{images}}).URIs
 		if len(uris) == 0 {
 			return
 		}
@@ -292,7 +294,7 @@ func pickImage(application *app.Application, chooser *filechooser.Chooser, chose
 // the file chooser, starting from suggested, and hands the path to
 // chosen on the loop.
 func pickOutput(application *app.Application, chooser *filechooser.Chooser, suggested string, chosen func(string)) {
-	chooseSave(application, chooser, filechooser.SaveRequest{
+	chooseSave(application, chooser, filechooseripc.SaveRequest{
 		Title: "Print to File", CurrentName: filepath.Base(suggested), CurrentFolder: filepath.Dir(suggested),
 	}, chosen)
 }
@@ -300,7 +302,7 @@ func pickOutput(application *app.Application, chooser *filechooser.Chooser, sugg
 // chooseSave lets the user choose where to save with chooser's save
 // dialog r, and hands the path to chosen on the loop, nothing on a
 // cancel. The chooser waits on the user, so it runs off the loop.
-func chooseSave(application *app.Application, chooser *filechooser.Chooser, r filechooser.SaveRequest, chosen func(string)) {
+func chooseSave(application *app.Application, chooser *filechooser.Chooser, r filechooseripc.SaveRequest, chosen func(string)) {
 	go func() {
 		uris := chooser.Save(portaldialogs.Caller{Modal: true}, r).URIs
 		if len(uris) == 0 {
@@ -339,7 +341,7 @@ func (s *saveDialog) saveAs(application *app.Application) func(title, name strin
 				log.Printf("save %q: the file chooser has no session bus to serve on", name)
 				return
 			}
-			chooseSave(application, s.chooser, filechooser.SaveRequest{Title: title, CurrentName: name}, chosen)
+			chooseSave(application, s.chooser, filechooseripc.SaveRequest{Title: title, CurrentName: name}, chosen)
 		}()
 	}
 }

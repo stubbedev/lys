@@ -7,7 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/pipewire/pwtest"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // The real capture-to-PipeWire path against a private headless
@@ -29,9 +29,9 @@ func TestHeadlessScreenStreams(t *testing.T) {
 	}
 	pwtest.Start(t)
 	streams := screenStreams{openDevice: openVulkanAllocator, now: time.Now}
-	for _, target := range []sharepicker.Target{
-		{Kind: sharepicker.TargetOutput, Name: outs[0].Name},
-		{Kind: sharepicker.TargetRegion, Name: outs[0].Name, X: 10, Y: 20, Width: 200, Height: 100},
+	for _, target := range []sharepickeripc.Target{
+		{Kind: sharepickeripc.TargetOutput, Name: outs[0].Name},
+		{Kind: sharepickeripc.TargetRegion, Name: outs[0].Name, X: 10, Y: 20, Width: 200, Height: 100},
 	} {
 		s, err := streams.start(target, cursorEmbedded, defaultFPS)
 		if err != nil {
@@ -41,15 +41,15 @@ func TestHeadlessScreenStreams(t *testing.T) {
 		if s.NodeID() == 0 || w <= 0 || h <= 0 {
 			t.Errorf("%s: node %d size %dx%d", target.Payload(), s.NodeID(), w, h)
 		}
-		if target.Kind == sharepicker.TargetRegion && (w < 200 || h < 100) {
+		if target.Kind == sharepickeripc.TargetRegion && (w < 200 || h < 100) {
 			t.Errorf("region streams %dx%d", w, h)
 		}
 		s.Close()
 	}
-	if _, err := streams.start(sharepicker.Target{Kind: sharepicker.TargetOutput, Name: "NOPE-1"}, cursorHidden, defaultFPS); err == nil {
+	if _, err := streams.start(sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: "NOPE-1"}, cursorHidden, defaultFPS); err == nil {
 		t.Error("a missing output streamed")
 	}
-	if _, err := streams.start(sharepicker.Target{Kind: sharepicker.TargetWindow, Name: "no-such-window"}, cursorHidden, defaultFPS); err == nil {
+	if _, err := streams.start(sharepickeripc.Target{Kind: sharepickeripc.TargetWindow, Name: "no-such-window"}, cursorHidden, defaultFPS); err == nil {
 		t.Error("a missing window streamed")
 	}
 }
@@ -73,7 +73,7 @@ func TestHeadlessGPUStream(t *testing.T) {
 	}
 	pwtest.Start(t)
 	streams := screenStreams{openDevice: openVulkanAllocator, now: time.Now}
-	s, err := streams.start(sharepicker.Target{Kind: sharepicker.TargetOutput, Name: outs[0].Name}, cursorHidden, 30)
+	s, err := streams.start(sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: outs[0].Name}, cursorHidden, 30)
 	if err != nil {
 		t.Fatal(err)
 	}

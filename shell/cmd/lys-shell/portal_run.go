@@ -21,7 +21,7 @@ import (
 	"github.com/stubbedev/lys/shell/internal/cli"
 	"github.com/stubbedev/lys/shell/internal/dbuscli"
 	"github.com/stubbedev/lys/shell/portal"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // runPortal is `lys-shell portal` / `lys-shell portal run`: the backend serves until SIGTERM or SIGINT, then clears
@@ -77,8 +77,8 @@ func runSharePicker(m *cli.Matches) error {
 	}
 	defer func() { _ = conn.Close() }()
 	// The legacy single-select path: never multi-select.
-	selection, err := sharepicker.NewClient(conn).Pick(context.Background(), portaldialogs.Caller{}, sharepicker.Request{
-		WindowList: os.Getenv("XDPH_WINDOW_SHARING_LIST"), Sources: sharepicker.AllSources, AllowToken: m.Flag("allow_token"),
+	selection, err := sharepickeripc.NewClient(conn).Pick(context.Background(), portaldialogs.Caller{}, sharepickeripc.Request{
+		WindowList: os.Getenv("XDPH_WINDOW_SHARING_LIST"), Sources: sharepickeripc.AllSources, AllowToken: m.Flag("allow_token"),
 	})
 	if err != nil {
 		_, _ = fmt.Fprintln(m.Stderr(), dbuscli.FormatError("SharePicker", "open share picker", err))

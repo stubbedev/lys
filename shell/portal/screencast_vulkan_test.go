@@ -22,7 +22,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/gpuhost"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -144,7 +144,7 @@ func TestOutputStreamTakesTheGPUOrSaysWhyNot(t *testing.T) {
 	if len(outs) == 0 {
 		t.Fatal("the headless sway has no output")
 	}
-	output := sharepicker.Target{Kind: sharepicker.TargetOutput, Name: outs[0].Name}
+	output := sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: outs[0].Name}
 	offered, err := c.DmabufFormat(outs[0], capture.CursorHidden)
 	if err != nil {
 		t.Fatal(err)
@@ -157,7 +157,7 @@ func TestOutputStreamTakesTheGPUOrSaysWhyNot(t *testing.T) {
 	logged := logtest.Capture(t)
 	streams := screenStreams{openDevice: openVulkanAllocator, now: time.Now}
 	zeroCopy(t, streams, output).Close()
-	region := sharepicker.Target{Kind: sharepicker.TargetRegion, Name: output.Name, X: 10, Y: 20, Width: 200, Height: 100}
+	region := sharepickeripc.Target{Kind: sharepickeripc.TargetRegion, Name: output.Name, X: 10, Y: 20, Width: 200, Height: 100}
 	s := zeroCopy(t, streams, region)
 	if w, h := s.Size(); w != 200 || h != 100 {
 		t.Errorf("the region's stream is %dx%d, want 200x100", w, h)
@@ -183,7 +183,7 @@ func TestOutputStreamTakesTheGPUOrSaysWhyNot(t *testing.T) {
 }
 
 // zeroCopy starts target's stream, which must take the GPU.
-func zeroCopy(t *testing.T, streams screenStreams, target sharepicker.Target) screenStream {
+func zeroCopy(t *testing.T, streams screenStreams, target sharepickeripc.Target) screenStream {
 	t.Helper()
 	s, err := streams.start(target, cursorHidden, 30)
 	if err != nil {
@@ -261,7 +261,7 @@ func TestWindowStreamTakesTheGPUOrSaysWhyNot(t *testing.T) {
 	node, _, _ := vulkanNode(t)
 	a := apptest.Run(t, "WLR_RENDERER=vulkan", "WLR_RENDER_DRM_DEVICE="+node)
 	pwtest.Start(t)
-	window := sharepicker.Target{Kind: sharepicker.TargetWindow, Name: sharedWindow(t, a, widget.NewLabel(widget.TextFace{Font: treetest.Font(t), Px: 14}, "shared", render.RGBA(255, 255, 255, 255)))}
+	window := sharepickeripc.Target{Kind: sharepickeripc.TargetWindow, Name: sharedWindow(t, a, widget.NewLabel(widget.TextFace{Font: treetest.Font(t), Px: 14}, "shared", render.RGBA(255, 255, 255, 255)))}
 
 	logged := logtest.Capture(t)
 	streams := screenStreams{openDevice: openVulkanAllocator, now: time.Now}

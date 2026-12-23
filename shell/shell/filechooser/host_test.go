@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/shell/service/filechooseripc"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
@@ -279,7 +280,7 @@ func (hs *harness) ask(t *testing.T, fn func() []string) chan []string {
 	return got
 }
 
-func (hs *harness) open(t *testing.T, r OpenRequest) chan []string {
+func (hs *harness) open(t *testing.T, r filechooseripc.OpenRequest) chan []string {
 	t.Helper()
 	if r.CurrentFolder == "" {
 		r.CurrentFolder = hs.root
@@ -402,7 +403,7 @@ func (hs *harness) uri(rel string) string { return "file://" + filepath.Join(hs.
 
 func TestOpenAnswersTheSelectedFile(t *testing.T) {
 	hs := newHarness(t, "")
-	got := hs.open(t, OpenRequest{Title: "Pick one"})
+	got := hs.open(t, filechooseripc.OpenRequest{Title: "Pick one"})
 	if hs.cfg.Layer != app.LayerOverlay || hs.cfg.Namespace != "lys-shell-file-chooser" || hs.cfg.Keyboard != app.KeyboardExclusive {
 		t.Errorf("surface = %+v", hs.cfg)
 	}
@@ -431,7 +432,7 @@ func TestOpenAnswersTheSelectedFile(t *testing.T) {
 
 func TestOpenMultipleAnswersEveryFile(t *testing.T) {
 	hs := newHarness(t, "")
-	got := hs.open(t, OpenRequest{Multiple: true})
+	got := hs.open(t, filechooseripc.OpenRequest{Multiple: true})
 	hs.do(func() {
 		v := hs.view()
 		if v.SelectionMode() != widget.SelectionMultiple {
@@ -449,7 +450,7 @@ func TestOpenMultipleAnswersEveryFile(t *testing.T) {
 // dialog left open.
 func TestActivatingAFileOpensItAndAFolderEntersIt(t *testing.T) {
 	hs := newHarness(t, "")
-	got := hs.open(t, OpenRequest{})
+	got := hs.open(t, filechooseripc.OpenRequest{})
 	hs.activate(t, "pics")
 	if got := hs.shown(); !slices.Equal(got, []string{"a.png"}) {
 		t.Fatalf("after entering pics = %v", got)
@@ -463,7 +464,7 @@ func TestActivatingAFileOpensItAndAFolderEntersIt(t *testing.T) {
 
 func TestCancelEscapeAndQueueing(t *testing.T) {
 	hs := newHarness(t, "")
-	got := hs.open(t, OpenRequest{Filters: []Filter{{"Images", []Rule{{RuleGlob, "*.png"}}}}})
+	got := hs.open(t, filechooseripc.OpenRequest{Filters: []filechooseripc.Filter{{Name: "Images", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.png"}}}}})
 	// Escape closes quick look first, then the dialog.
 	hs.pick(t, "a.png")
 	hs.do(func() { hs.cfg.OnKey(&widget.Router{}, treetest.Code(xkb.KeySpace), 0) })
@@ -478,10 +479,10 @@ func TestCancelEscapeAndQueueing(t *testing.T) {
 	}
 
 	// A second request waits for the first rather than cancelling it.
-	first := hs.open(t, OpenRequest{})
+	first := hs.open(t, filechooseripc.OpenRequest{})
 	second := make(chan []string, 1)
 	go func() {
-		second <- hs.c.Save(portaldialogs.Caller{Handle: "/r/second", Modal: true}, SaveRequest{CurrentFolder: hs.root, CurrentName: "x"}).URIs
+		second <- hs.c.Save(portaldialogs.Caller{Handle: "/r/second", Modal: true}, filechooseripc.SaveRequest{CurrentFolder: hs.root, CurrentName: "x"}).URIs
 	}()
 	pending(t, first)
 	hs.click(t, "Cancel")
@@ -498,7 +499,7 @@ func TestCancelEscapeAndQueueing(t *testing.T) {
 func TestSaveAnswersTheNameInTheFolder(t *testing.T) {
 	hs := newHarness(t, "")
 	got := hs.ask(t, func() []string {
-		return hs.c.Save(testCaller, SaveRequest{Title: "Save", CurrentName: "draft.txt", CurrentFolder: hs.root}).URIs
+		return hs.c.Save(testCaller, filechooseripc.SaveRequest{Title: "Save", CurrentName: "draft.txt", CurrentFolder: hs.root}).URIs
 	})
 	var focused bool
 	var text string
@@ -525,7 +526,7 @@ func TestSaveAnswersTheNameInTheFolder(t *testing.T) {
 
 func TestFolderPickAnswersTheFolder(t *testing.T) {
 	hs := newHarness(t, "")
-	got := hs.open(t, OpenRequest{Directory: true})
+	got := hs.open(t, filechooseripc.OpenRequest{Directory: true})
 	if got := hs.shown(); !slices.Equal(got, []string{"docs", "pics"}) {
 		t.Errorf("folder pick lists %v", got)
 	}
@@ -539,7 +540,7 @@ func TestFolderPickAnswersTheFolder(t *testing.T) {
 // filter dropdown offers All Files after the app's filters.
 func TestFiltersHiddenAndSort(t *testing.T) {
 	hs := newHarness(t, "")
-	filtered := hs.open(t, OpenRequest{Filters: []Filter{{"Images", []Rule{{RuleGlob, "*.png"}}}}})
+	filtered := hs.open(t, filechooseripc.OpenRequest{Filters: []filechooseripc.Filter{{Name: "Images", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.png"}}}}})
 	if got := hs.shown(); !slices.Equal(got, []string{"docs", "pics", "a.png"}) {
 		t.Errorf("filtered = %v", got)
 	}
@@ -565,7 +566,7 @@ func TestFiltersHiddenAndSort(t *testing.T) {
 func TestOpenFailureAnswersNothing(t *testing.T) {
 	hs := newHarness(t, "")
 	hs.openErr = errors.New("no layer shell")
-	if uris := hs.c.Open(testCaller, OpenRequest{CurrentFolder: hs.root}).URIs; uris != nil {
+	if uris := hs.c.Open(testCaller, filechooseripc.OpenRequest{CurrentFolder: hs.root}).URIs; uris != nil {
 		t.Errorf("an unmapped chooser answered %v", uris)
 	}
 }
@@ -575,7 +576,7 @@ func TestOpenFailureAnswersNothing(t *testing.T) {
 func TestUnfocusableOverlayAnswersNothing(t *testing.T) {
 	hs := newHarness(t, "")
 	hs.focusErr = app.ErrClosed
-	if uris := hs.c.Open(testCaller, OpenRequest{CurrentFolder: hs.root}).URIs; uris != nil {
+	if uris := hs.c.Open(testCaller, filechooseripc.OpenRequest{CurrentFolder: hs.root}).URIs; uris != nil {
 		t.Errorf("an unfocusable chooser answered %v", uris)
 	}
 	var closed bool
@@ -595,7 +596,7 @@ func TestPanelFloatsOnTheOutput(t *testing.T) {
 	dp1, dp2 := &app.Output{Name: "DP-1"}, &app.Output{Name: "DP-2"}
 	target := dp1
 	hs.c.d.Target = func() *app.Output { return target }
-	got := hs.open(t, OpenRequest{Title: "Open File"})
+	got := hs.open(t, filechooseripc.OpenRequest{Title: "Open File"})
 	c := hs.cfg
 	if c.Output != dp1 {
 		t.Errorf("mapped on %v, want the target output", c.Output)
@@ -645,7 +646,7 @@ func TestPanelFloatsOnTheOutput(t *testing.T) {
 	}
 	hs.do(func() { hs.c.finish(nil) })
 	answer(t, got)
-	got = hs.open(t, OpenRequest{})
+	got = hs.open(t, filechooseripc.OpenRequest{})
 	hs.run(func() { lay(hs.cfg.Root, 1920, 1080) })
 	if p := hs.panelRect(t); p != moved {
 		t.Errorf("the next request opened at %v, want the dragged %v", p, moved)
@@ -653,7 +654,7 @@ func TestPanelFloatsOnTheOutput(t *testing.T) {
 	hs.do(func() { hs.c.finish(nil) })
 	answer(t, got)
 	target = dp2
-	hs.open(t, OpenRequest{})
+	hs.open(t, filechooseripc.OpenRequest{})
 	hs.run(func() { lay(hs.cfg.Root, 2560, 1440) })
 	if want := (render.Rect{X: (2560 - panelSize.W) / 2, Y: (1440 - panelSize.H) / 2, W: panelSize.W, H: panelSize.H}); hs.cfg.Output != dp2 || hs.panelRect(t) != want {
 		t.Errorf("on another output: %v at %v, want DP-2 at %v", hs.cfg.Output, hs.panelRect(t), want)
@@ -664,7 +665,7 @@ func TestPanelFloatsOnTheOutput(t *testing.T) {
 // top left fixed, and the next request opens at the size it was left.
 func TestPanelSizeIsLimitedAndKept(t *testing.T) {
 	hs := newHarness(t, "")
-	got := hs.open(t, OpenRequest{})
+	got := hs.open(t, filechooseripc.OpenRequest{})
 	panel := hs.panel(t)
 	r := &widget.Router{Root: panel}
 	resize := func(dx, dy int) render.Rect {
@@ -693,7 +694,7 @@ func TestPanelSizeIsLimitedAndKept(t *testing.T) {
 	}
 	hs.do(func() { hs.c.finish(nil) })
 	answer(t, got)
-	hs.open(t, OpenRequest{})
+	hs.open(t, filechooseripc.OpenRequest{})
 	hs.run(func() { lay(hs.cfg.Root, 3840, 2160) })
 	if p := hs.panelRect(t); p != kept {
 		t.Errorf("the next request opened at %v, want the %v it was left at", p, kept)
@@ -703,7 +704,7 @@ func TestPanelSizeIsLimitedAndKept(t *testing.T) {
 // A new chooser opens at its default size, centred.
 func TestPanelOpensAtItsDefaultSize(t *testing.T) {
 	hs := newHarness(t, "")
-	hs.open(t, OpenRequest{})
+	hs.open(t, filechooseripc.OpenRequest{})
 	hs.run(func() { lay(hs.cfg.Root, 1920, 1080) })
 	if p := hs.panelRect(t); p != (render.Rect{X: (1920 - panelSize.W) / 2, Y: (1080 - panelSize.H) / 2, W: panelSize.W, H: panelSize.H}) {
 		t.Errorf("a new chooser opened at %v, want %dx%d centred", p, panelSize.W, panelSize.H)
@@ -720,7 +721,7 @@ func TestASqueezedPanelKeepsTheSizeItWasChosenAt(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			hs := newHarness(t, "")
-			got := hs.open(t, OpenRequest{Title: "Open File"})
+			got := hs.open(t, filechooseripc.OpenRequest{Title: "Open File"})
 			panel := hs.panel(t)
 			hs.do(func() {
 				lay(hs.cfg.Root, room.W, room.H)
@@ -733,7 +734,7 @@ func TestASqueezedPanelKeepsTheSizeItWasChosenAt(t *testing.T) {
 			}
 			hs.do(func() { hs.c.finish(nil) })
 			answer(t, got)
-			hs.open(t, OpenRequest{})
+			hs.open(t, filechooseripc.OpenRequest{})
 			hs.run(func() { lay(hs.cfg.Root, 1920, 1080) })
 			if p := hs.panelRect(t); p.W != panelSize.W || p.H != panelSize.H {
 				t.Errorf("after a squeezed panel the next request opened at %v, want the %v it was chosen at", p, panelSize)
@@ -748,7 +749,7 @@ func TestAPanelShrunkOnASmallOutputKeepsThatSize(t *testing.T) {
 	room := widget.Size{W: panelSize.W - 60, H: panelSize.H - 40}
 	shrunk := widget.Size{W: room.W - 30, H: room.H - 20}
 	hs := newHarness(t, "")
-	got := hs.open(t, OpenRequest{})
+	got := hs.open(t, filechooseripc.OpenRequest{})
 	panel := hs.panel(t)
 	hs.do(func() {
 		lay(hs.cfg.Root, room.W, room.H)
@@ -762,7 +763,7 @@ func TestAPanelShrunkOnASmallOutputKeepsThatSize(t *testing.T) {
 	}
 	hs.do(func() { hs.c.finish(nil) })
 	answer(t, got)
-	hs.open(t, OpenRequest{})
+	hs.open(t, filechooseripc.OpenRequest{})
 	hs.run(func() { lay(hs.cfg.Root, 1920, 1080) })
 	if p := hs.panelRect(t); p.W != shrunk.W || p.H != shrunk.H {
 		t.Errorf("the next request opened at %v, want the %v it was shrunk to", p, shrunk)
@@ -777,10 +778,10 @@ func TestLongTitleKeepsClearOfTheHeaderButtons(t *testing.T) {
 		buttons int
 	}{
 		{name: "open", buttons: 7, request: func(hs *harness) []string {
-			return hs.c.Open(testCaller, OpenRequest{Title: title, CurrentFolder: hs.root}).URIs
+			return hs.c.Open(testCaller, filechooseripc.OpenRequest{Title: title, CurrentFolder: hs.root}).URIs
 		}},
 		{name: "save", buttons: 8, request: func(hs *harness) []string {
-			return hs.c.Save(testCaller, SaveRequest{Title: title, CurrentFolder: hs.root, CurrentName: "a.txt"}).URIs
+			return hs.c.Save(testCaller, filechooseripc.SaveRequest{Title: title, CurrentFolder: hs.root, CurrentName: "a.txt"}).URIs
 		}},
 	} {
 		t.Run(mode.name, func(t *testing.T) {
@@ -826,7 +827,7 @@ func TestLongTitleKeepsClearOfTheHeaderButtons(t *testing.T) {
 func TestModalDecidesTheKeyboard(t *testing.T) {
 	hs := newHarness(t, "")
 	got := hs.ask(t, func() []string {
-		return hs.c.Open(portaldialogs.Caller{Handle: "/r/m", Modal: true}, OpenRequest{CurrentFolder: hs.root}).URIs
+		return hs.c.Open(portaldialogs.Caller{Handle: "/r/m", Modal: true}, filechooseripc.OpenRequest{CurrentFolder: hs.root}).URIs
 	})
 	if hs.cfg.Keyboard != app.KeyboardExclusive {
 		t.Errorf("modal keyboard = %v, want exclusive", hs.cfg.Keyboard)
@@ -834,7 +835,7 @@ func TestModalDecidesTheKeyboard(t *testing.T) {
 	hs.do(func() { hs.c.finish(nil) })
 	answer(t, got)
 	hs.ask(t, func() []string {
-		return hs.c.Open(portaldialogs.Caller{Handle: "/r/n", Modal: false}, OpenRequest{CurrentFolder: hs.root}).URIs
+		return hs.c.Open(portaldialogs.Caller{Handle: "/r/n", Modal: false}, filechooseripc.OpenRequest{CurrentFolder: hs.root}).URIs
 	})
 	if hs.cfg.Keyboard != app.KeyboardOnDemand {
 		t.Errorf("non-modal keyboard = %v, want on demand", hs.cfg.Keyboard)
@@ -844,10 +845,10 @@ func TestModalDecidesTheKeyboard(t *testing.T) {
 // Two requests at once both get answered: the second waits its turn.
 func TestConcurrentRequestsBothGetAnswers(t *testing.T) {
 	hs := newHarness(t, "")
-	first := hs.open(t, OpenRequest{})
+	first := hs.open(t, filechooseripc.OpenRequest{})
 	second := make(chan []string, 1)
 	go func() {
-		second <- hs.c.Open(portaldialogs.Caller{Handle: "/r/2"}, OpenRequest{CurrentFolder: hs.root}).URIs
+		second <- hs.c.Open(portaldialogs.Caller{Handle: "/r/2"}, filechooseripc.OpenRequest{CurrentFolder: hs.root}).URIs
 	}()
 	select {
 	case uris := <-first:
@@ -872,7 +873,7 @@ func TestConcurrentRequestsBothGetAnswers(t *testing.T) {
 // in the header and in the body alike.
 func TestLayoutWidgetsReportTheirChildToTheFocusRing(t *testing.T) {
 	hs := newHarness(t, "")
-	hs.open(t, OpenRequest{})
+	hs.open(t, filechooseripc.OpenRequest{})
 	hs.run(func() {
 		root := hs.cfg.Root
 		for _, name := range []string{"Up", "Cancel"} {
@@ -901,7 +902,7 @@ var testCaller = portaldialogs.Caller{Handle: "/r/test", AppID: "org.app", Modal
 // takes it down; another request's dismissal leaves it up.
 func TestDismissTakesDownItsRequestOnly(t *testing.T) {
 	hs := newHarness(t, "")
-	got := hs.open(t, OpenRequest{})
+	got := hs.open(t, filechooseripc.OpenRequest{})
 	hs.c.Dismiss("/r/other")
 	pending(t, got)
 	hs.c.Dismiss(testCaller.Handle)
@@ -912,9 +913,9 @@ func TestDismissTakesDownItsRequestOnly(t *testing.T) {
 
 // askResult starts a request and waits for its surface, answering the
 // whole Result.
-func (hs *harness) askResult(t *testing.T, fn func() Result) chan Result {
+func (hs *harness) askResult(t *testing.T, fn func() filechooseripc.Result) chan filechooseripc.Result {
 	t.Helper()
-	got := make(chan Result, 1)
+	got := make(chan filechooseripc.Result, 1)
 	hs.asks.Go(func() { got <- fn() })
 	hs.cfg = waittest.For(t, hs.opened, "the chooser to open")
 	hs.settle()
@@ -922,8 +923,8 @@ func (hs *harness) askResult(t *testing.T, fn func() Result) chan Result {
 }
 
 var (
-	txtFilter = Filter{Name: "Text", Rules: []Rule{{RuleGlob, "*.txt"}}}
-	pngFilter = Filter{Name: "Images", Rules: []Rule{{RuleGlob, "*.[pP][nN][gG]"}}}
+	txtFilter = filechooseripc.Filter{Name: "Text", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.txt"}}}
+	pngFilter = filechooseripc.Filter{Name: "Images", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.[pP][nN][gG]"}}}
 )
 
 // The confirm button takes the accept label, the dialog starts on the
@@ -935,9 +936,9 @@ func TestOpenTakesTheAppsOptions(t *testing.T) {
 		{ID: "encoding", Label: "Encoding", Options: []portaldialogs.Option{{ID: "utf8", Label: "UTF-8"}, {ID: "latin1", Label: "Latin-1"}}, Initial: "latin1"},
 		{ID: "readonly", Label: "Open read-only", Initial: "true"},
 	}
-	got := hs.askResult(t, func() Result {
-		return hs.c.Open(testCaller, OpenRequest{
-			CurrentFolder: hs.root, AcceptLabel: "Import", Filters: []Filter{txtFilter, pngFilter}, CurrentFilter: 1, Choices: choices,
+	got := hs.askResult(t, func() filechooseripc.Result {
+		return hs.c.Open(testCaller, filechooseripc.OpenRequest{
+			CurrentFolder: hs.root, AcceptLabel: "Import", Filters: []filechooseripc.Filter{txtFilter, pngFilter}, CurrentFilter: 1, Choices: choices,
 		})
 	})
 	if shown := hs.shown(); !slices.Equal(shown, []string{"docs", "pics", "a.png"}) {
@@ -957,7 +958,9 @@ func TestOpenTakesTheAppsOptions(t *testing.T) {
 	if want := []portaldialogs.Selection{{ID: "encoding", Value: "latin1"}, {ID: "readonly", Value: "false"}}; !slices.Equal(r.Choices, want) {
 		t.Errorf("choices = %v, want %v", r.Choices, want)
 	}
-	got = hs.askResult(t, func() Result { return hs.c.Open(testCaller, OpenRequest{CurrentFolder: hs.root, Choices: choices}) })
+	got = hs.askResult(t, func() filechooseripc.Result {
+		return hs.c.Open(testCaller, filechooseripc.OpenRequest{CurrentFolder: hs.root, Choices: choices})
+	})
 	hs.click(t, "Cancel")
 	if r := answer(t, got); r.URIs != nil || r.Choices != nil || len(r.Filter.Rules) != 0 {
 		t.Errorf("a cancel answered %+v", r)
@@ -967,7 +970,7 @@ func TestOpenTakesTheAppsOptions(t *testing.T) {
 // A pick of several folders answers each selected one.
 func TestOpenSeveralFolders(t *testing.T) {
 	hs := newHarness(t, "")
-	got := hs.open(t, OpenRequest{Directory: true, Multiple: true})
+	got := hs.open(t, filechooseripc.OpenRequest{Directory: true, Multiple: true})
 	hs.do(func() {
 		hs.view().Select(hs.index(t, "docs"))
 		hs.view().SelectAll()
@@ -988,14 +991,14 @@ func TestSaveResolvesTheNamedPath(t *testing.T) {
 		"~/docs/home.txt":                   hs.uri("docs/home.txt"),
 		"docs/sub.txt":                      hs.uri("docs/sub.txt"),
 	} {
-		got := hs.ask(t, func() []string { return hs.c.Save(testCaller, SaveRequest{CurrentFolder: hs.root}).URIs })
+		got := hs.ask(t, func() []string { return hs.c.Save(testCaller, filechooseripc.SaveRequest{CurrentFolder: hs.root}).URIs })
 		hs.do(func() { hs.c.name.SetText(name) })
 		hs.click(t, "Save")
 		if uris := answer(t, got); !slices.Equal(uris, []string{want}) {
 			t.Errorf("%q answered %v, want %s", name, uris, want)
 		}
 	}
-	got := hs.ask(t, func() []string { return hs.c.Save(testCaller, SaveRequest{CurrentFolder: hs.root}).URIs })
+	got := hs.ask(t, func() []string { return hs.c.Save(testCaller, filechooseripc.SaveRequest{CurrentFolder: hs.root}).URIs })
 	hs.do(func() { hs.c.name.SetText("docs") })
 	hs.click(t, "Save")
 	pending(t, got)
@@ -1013,7 +1016,7 @@ func TestSaveResolvesTheNamedPath(t *testing.T) {
 func TestSaveAsksBeforeReplacing(t *testing.T) {
 	hs := newHarness(t, "")
 	got := hs.ask(t, func() []string {
-		return hs.c.Save(testCaller, SaveRequest{CurrentFolder: hs.root, CurrentName: "b.txt"}).URIs
+		return hs.c.Save(testCaller, filechooseripc.SaveRequest{CurrentFolder: hs.root, CurrentName: "b.txt"}).URIs
 	})
 	hs.click(t, "Save")
 	pending(t, got)
@@ -1035,7 +1038,7 @@ func TestSaveAsksBeforeReplacing(t *testing.T) {
 		t.Errorf("replace answered %v", uris)
 	}
 
-	got = hs.ask(t, func() []string { return hs.c.Save(testCaller, SaveRequest{CurrentFolder: hs.root}).URIs })
+	got = hs.ask(t, func() []string { return hs.c.Save(testCaller, filechooseripc.SaveRequest{CurrentFolder: hs.root}).URIs })
 	hs.do(func() { hs.c.name.SetText("missing/x.txt") })
 	hs.click(t, "Save")
 	pending(t, got)
@@ -1062,7 +1065,7 @@ func TestSaveAsksBeforeReplacing(t *testing.T) {
 func TestSaveFilterSetsTheExtension(t *testing.T) {
 	hs := newHarness(t, "")
 	got := hs.ask(t, func() []string {
-		return hs.c.Save(testCaller, SaveRequest{CurrentFolder: hs.root, CurrentName: "report.txt", Filters: []Filter{txtFilter, pngFilter}}).URIs
+		return hs.c.Save(testCaller, filechooseripc.SaveRequest{CurrentFolder: hs.root, CurrentName: "report.txt", Filters: []filechooseripc.Filter{txtFilter, pngFilter}}).URIs
 	})
 	hs.do(func() { hs.c.filter.SetSelected(1) })
 	var text string
@@ -1114,12 +1117,12 @@ func TestTypeAheadAndLocation(t *testing.T) {
 			r.KeyAction(widget.KeyEnter, 0)
 		})
 	}
-	got := hs.open(t, OpenRequest{CurrentFolder: filepath.Join(hs.root, "pics")})
+	got := hs.open(t, filechooseripc.OpenRequest{CurrentFolder: filepath.Join(hs.root, "pics")})
 	locate("a.png")
 	if uris := answer(t, got); !slices.Equal(uris, []string{hs.uri("pics/a.png")}) {
 		t.Errorf("a typed file answered %v", uris)
 	}
-	got = hs.ask(t, func() []string { return hs.c.Save(testCaller, SaveRequest{CurrentFolder: hs.root}).URIs })
+	got = hs.ask(t, func() []string { return hs.c.Save(testCaller, filechooseripc.SaveRequest{CurrentFolder: hs.root}).URIs })
 	locate("docs/report.odt")
 	var text string
 	hs.do(func() { text = hs.c.name.Text() })
@@ -1128,7 +1131,7 @@ func TestTypeAheadAndLocation(t *testing.T) {
 	}
 	hs.click(t, "Cancel")
 	answer(t, got)
-	got = hs.open(t, OpenRequest{Directory: true})
+	got = hs.open(t, filechooseripc.OpenRequest{Directory: true})
 	locate("b.txt")
 	pending(t, got)
 	if notice, _ := hs.notice(t); notice != i18n.T("file-chooser-location-missing", i18n.Str("path", hs.uri("b.txt")[len("file://"):])) {
@@ -1141,19 +1144,19 @@ func TestTypeAheadAndLocation(t *testing.T) {
 // A save and a folder pick offer Create Folder; opening files does not.
 func TestCreateFolder(t *testing.T) {
 	hs := newHarness(t, "")
-	got := hs.ask(t, func() []string { return hs.c.Save(testCaller, SaveRequest{CurrentFolder: hs.root}).URIs })
+	got := hs.ask(t, func() []string { return hs.c.Save(testCaller, filechooseripc.SaveRequest{CurrentFolder: hs.root}).URIs })
 	if !hs.hasButton("Create Folder") {
 		t.Error("a save offers no Create Folder")
 	}
 	hs.click(t, "Cancel")
 	answer(t, got)
-	got = hs.open(t, OpenRequest{Directory: true})
+	got = hs.open(t, filechooseripc.OpenRequest{Directory: true})
 	if !hs.hasButton("Create Folder") {
 		t.Error("a folder pick offers no Create Folder")
 	}
 	hs.click(t, "Cancel")
 	answer(t, got)
-	got = hs.open(t, OpenRequest{})
+	got = hs.open(t, filechooseripc.OpenRequest{})
 	if hs.hasButton("Create Folder") {
 		t.Error("an open dialog offers Create Folder")
 	}
@@ -1183,7 +1186,7 @@ func TestRecentAndListingErrors(t *testing.T) {
 	if err := os.WriteFile(recent, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got := hs.open(t, OpenRequest{})
+	got := hs.open(t, filechooseripc.OpenRequest{})
 	if !hs.hasButton("Recent") {
 		t.Fatal("no Recent place")
 	}
@@ -1193,7 +1196,7 @@ func TestRecentAndListingErrors(t *testing.T) {
 	if uris := answer(t, got); !slices.Equal(uris, []string{hs.uri("b.txt")}) {
 		t.Errorf("opened %v from Recent, want the file", uris)
 	}
-	got = hs.ask(t, func() []string { return hs.c.Save(testCaller, SaveRequest{CurrentFolder: hs.root}).URIs })
+	got = hs.ask(t, func() []string { return hs.c.Save(testCaller, filechooseripc.SaveRequest{CurrentFolder: hs.root}).URIs })
 	if hs.hasButton("Recent") {
 		t.Error("a save offers Recent")
 	}
@@ -1207,7 +1210,7 @@ func TestTrashPlace(t *testing.T) {
 	trash := filepath.Join(t.TempDir(), "Trash")
 	trashed := browsertest.Trashed(t, trash, "notes.txt.2", browsertest.TrashInfo("/home/u/notes.txt"))
 	hs := newHarness(t, "", func(d *filebrowser.Deps) { d.TrashDirs = func() []string { return []string{trash} } })
-	got := hs.open(t, OpenRequest{})
+	got := hs.open(t, filechooseripc.OpenRequest{})
 	if !hs.hasButton("Trash") {
 		t.Fatal("no Trash place")
 	}
@@ -1221,13 +1224,13 @@ func TestTrashPlace(t *testing.T) {
 		t.Errorf("opened %v, want the trashed file", uris)
 	}
 
-	got = hs.ask(t, func() []string { return hs.c.Save(testCaller, SaveRequest{CurrentFolder: hs.root}).URIs })
+	got = hs.ask(t, func() []string { return hs.c.Save(testCaller, filechooseripc.SaveRequest{CurrentFolder: hs.root}).URIs })
 	if hs.hasButton("Trash") {
 		t.Error("a save offers Trash")
 	}
 	hs.click(t, "Cancel")
 	answer(t, got)
-	got = hs.open(t, OpenRequest{Directory: true})
+	got = hs.open(t, filechooseripc.OpenRequest{Directory: true})
 	if hs.hasButton("Trash") {
 		t.Error("a folder pick offers Trash")
 	}
@@ -1239,7 +1242,7 @@ func TestTrashPlace(t *testing.T) {
 // browser, an outline Cancel and the suggested confirm.
 func TestChooserTakesLysUiParts(t *testing.T) {
 	hs := newHarness(t, "")
-	got := hs.open(t, OpenRequest{})
+	got := hs.open(t, filechooseripc.OpenRequest{})
 	hs.run(func() {
 		root := hs.cfg.Root
 		hs.panelOnLoop(t)
@@ -1263,7 +1266,7 @@ func TestChooserTakesLysUiParts(t *testing.T) {
 func TestPanelRevealsAndHidesWithItsAnimation(t *testing.T) {
 	hs := newHarness(t, "")
 	hs.conf.Animations.Enabled = true
-	got := hs.open(t, OpenRequest{})
+	got := hs.open(t, filechooseripc.OpenRequest{})
 	rev, ok := hs.cfg.Root.(*widget.Revealer)
 	if !ok {
 		t.Fatalf("root %T, want the revealer around the panel", hs.cfg.Root)
@@ -1283,7 +1286,7 @@ func TestPanelRevealsAndHidesWithItsAnimation(t *testing.T) {
 	}
 
 	hs.conf.Animations.Enabled = false
-	got = hs.open(t, OpenRequest{})
+	got = hs.open(t, filechooseripc.OpenRequest{})
 	win = hs.windows[len(hs.windows)-1]
 	hs.do(func() { hs.cfg.OnKey(&widget.Router{}, treetest.Code(xkb.KeyEscape), 0) })
 	answer(t, got)
@@ -1310,7 +1313,7 @@ func TestTheChooserMapsWhilePlacesAndLocationsHold(t *testing.T) {
 		}
 	})
 	got := make(chan []string, 1)
-	hs.asks.Go(func() { got <- hs.c.Open(testCaller, OpenRequest{CurrentFolder: hs.root}).URIs })
+	hs.asks.Go(func() { got <- hs.c.Open(testCaller, filechooseripc.OpenRequest{CurrentFolder: hs.root}).URIs })
 	waittest.For(t, hs.opened, "the chooser to map without waiting on its sidebar")
 	waittest.For(t, asked, "the sidebar to be read")
 	hs.flush()
@@ -1322,7 +1325,7 @@ func TestTheChooserIsOpenedForTheRequestWindow(t *testing.T) {
 	hs := newHarness(t, "")
 	caller := portaldialogs.Caller{Handle: "/r/parent", AppID: "org.app", ParentWindow: "wayland:abc", Modal: true}
 	got := hs.ask(t, func() []string {
-		return hs.c.Open(caller, OpenRequest{Title: "Pick a file", CurrentFolder: hs.root}).URIs
+		return hs.c.Open(caller, filechooseripc.OpenRequest{Title: "Pick a file", CurrentFolder: hs.root}).URIs
 	})
 	hs.mu.Lock()
 	spec := hs.specs[len(hs.specs)-1]
@@ -1338,10 +1341,10 @@ func TestTheChooserIsOpenedForTheRequestWindow(t *testing.T) {
 
 func TestCloseAnswersTheRequestShowingAndThoseWaiting(t *testing.T) {
 	hs := newHarness(t, "")
-	showing := hs.open(t, OpenRequest{})
+	showing := hs.open(t, filechooseripc.OpenRequest{})
 	waiting := make(chan []string, 1)
 	hs.asks.Go(func() {
-		waiting <- hs.c.Open(portaldialogs.Caller{Handle: "/r/second", AppID: "org.app"}, OpenRequest{CurrentFolder: hs.root}).URIs
+		waiting <- hs.c.Open(portaldialogs.Caller{Handle: "/r/second", AppID: "org.app"}, filechooseripc.OpenRequest{CurrentFolder: hs.root}).URIs
 	})
 	waittest.Until(t, func() bool {
 		var queued int

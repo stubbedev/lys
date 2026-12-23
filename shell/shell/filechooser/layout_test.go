@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/shell/service/filechooseripc"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -114,7 +115,7 @@ func TestFooterStaysInThePanel(t *testing.T) {
 				dir = crowded(t, hs.root, tc.files)
 			}
 			hs.ask(t, func() []string {
-				return hs.c.Save(portaldialogs.Caller{Handle: "/r/footer", Modal: true}, SaveRequest{CurrentFolder: dir, CurrentName: "new.txt"}).URIs
+				return hs.c.Save(portaldialogs.Caller{Handle: "/r/footer", Modal: true}, filechooseripc.SaveRequest{CurrentFolder: dir, CurrentName: "new.txt"}).URIs
 			})
 			if tc.show != nil {
 				tc.show(hs)
@@ -149,8 +150,8 @@ func TestFooterStaysInThePanel(t *testing.T) {
 // read, and a pick applies the filter and closes it.
 func TestFilterOpensAPopoverOfReadableRows(t *testing.T) {
 	hs := newHarness(t, "")
-	filters := []Filter{{"Images", []Rule{{RuleGlob, "*.png"}}}, {"Text", []Rule{{RuleGlob, "*.txt"}}}}
-	hs.open(t, OpenRequest{Filters: filters})
+	filters := []filechooseripc.Filter{{Name: "Images", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.png"}}}, {Name: "Text", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.txt"}}}}
+	hs.open(t, filechooseripc.OpenRequest{Filters: filters})
 	host := &popoverHost{}
 	hs.run(func() { widget.SetSurfaceHost(hs.cfg.Root, host) })
 	if len(host.opened) != 0 {
@@ -205,7 +206,7 @@ func TestFilterOpensAPopoverOfReadableRows(t *testing.T) {
 // A request without filters shows no filter at all.
 func TestNoFiltersNoFilterDropdown(t *testing.T) {
 	hs := newHarness(t, "")
-	hs.open(t, OpenRequest{})
+	hs.open(t, filechooseripc.OpenRequest{})
 	if widget.IsVisible(hs.c.filter) {
 		t.Error("a request without filters shows the filter dropdown")
 	}
@@ -222,7 +223,7 @@ func TestReplaceNoticeWrapsInsideThePanel(t *testing.T) {
 			hs := newHarness(t, "")
 			browsertest.Touch(t, hs.root, name)
 			hs.ask(t, func() []string {
-				return hs.c.Save(testCaller, SaveRequest{CurrentFolder: hs.root, CurrentName: name}).URIs
+				return hs.c.Save(testCaller, filechooseripc.SaveRequest{CurrentFolder: hs.root, CurrentName: name}).URIs
 			})
 			hs.do(hs.c.confirm)
 			hs.run(func() {
@@ -263,10 +264,10 @@ func TestSaveNameIsPaddedFromTheSeparator(t *testing.T) {
 			hs := newHarness(t, "")
 			if save {
 				hs.ask(t, func() []string {
-					return hs.c.Save(testCaller, SaveRequest{CurrentFolder: hs.root, CurrentName: "x.txt"}).URIs
+					return hs.c.Save(testCaller, filechooseripc.SaveRequest{CurrentFolder: hs.root, CurrentName: "x.txt"}).URIs
 				})
 			} else {
-				hs.open(t, OpenRequest{})
+				hs.open(t, filechooseripc.OpenRequest{})
 			}
 			hs.run(func() {
 				panel := hs.laidOut(t)
@@ -302,9 +303,9 @@ func TestTheViewMenuOffersTheSelectionOnlyPickingSeveral(t *testing.T) {
 	selectAll := i18n.T("file-chooser-menu-select-all")
 	for _, tc := range []struct {
 		name string
-		req  OpenRequest
+		req  filechooseripc.OpenRequest
 		want bool
-	}{{"open one", OpenRequest{}, false}, {"open several", OpenRequest{Multiple: true}, true}, {"pick folders", OpenRequest{Directory: true, Multiple: true}, true}} {
+	}{{"open one", filechooseripc.OpenRequest{}, false}, {"open several", filechooseripc.OpenRequest{Multiple: true}, true}, {"pick folders", filechooseripc.OpenRequest{Directory: true, Multiple: true}, true}} {
 		t.Run(tc.name, func(t *testing.T) {
 			hs := newHarness(t, "")
 			hs.open(t, tc.req)

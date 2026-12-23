@@ -3,13 +3,13 @@ package portal
 import (
 	"testing"
 
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 func TestEveryTargetThePickerRepliesIsCastable(t *testing.T) {
 	names := map[string]bool{}
 	for _, payload := range []string{"screen:DP-1", "window:w1", "region:DP-1@0,0,10,10", "dynamic"} {
-		target, ok := sharepicker.ParseTarget(payload)
+		target, ok := sharepickeripc.ParseTarget(payload)
 		if !ok {
 			t.Fatalf("the picker's %q does not parse", payload)
 		}
@@ -26,11 +26,11 @@ func TestEveryTargetThePickerRepliesIsCastable(t *testing.T) {
 }
 
 func TestATokenKindThePickerDoesNotReplyIsRefused(t *testing.T) {
-	bogus := sharepicker.TargetKind(len(castKinds))
+	bogus := sharepickeripc.TargetKind(len(castKinds))
 	if _, ok := decodeTargets(0, []tokenTarget{{Kind: bogus, Name: "DP-1"}}); ok {
 		t.Error("a token naming a kind no target has decoded")
 	}
-	if _, ok := decodeTargets(0, []tokenTarget{{Kind: sharepicker.TargetOutput, Name: "DP-1"}}); !ok {
+	if _, ok := decodeTargets(0, []tokenTarget{{Kind: sharepickeripc.TargetOutput, Name: "DP-1"}}); !ok {
 		t.Error("a token naming an output was refused")
 	}
 }

@@ -15,7 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // fakeSharePicker is the shell's dev.stubbe.lys.SharePicker1.
@@ -25,14 +25,14 @@ type fakeSharePicker struct {
 	asked dbustest.Var[[]any]
 	// windowAsked are the click-to-pick requests; click is where the
 	// user clicks in them, nil for Escape.
-	windowAsked dbustest.Var[[]sharepicker.WindowRequest]
+	windowAsked dbustest.Var[[]sharepickeripc.WindowRequest]
 	click       dbustest.Var[*windowClick]
 	// shell, when set, answers the click-to-pick in place of click: the
 	// shell's own daemon over its own picker.
-	shell dbustest.Var[*sharepicker.Daemon]
+	shell dbustest.Var[*sharepickeripc.Daemon]
 }
 
-func (f *fakeSharePicker) Pick(c portaldialogs.Caller, r sharepicker.Request) (string, *dbus.Error) {
+func (f *fakeSharePicker) Pick(c portaldialogs.Caller, r sharepickeripc.Request) (string, *dbus.Error) {
 	f.asked.Update(func(a []any) []any { return append(a, r) })
 	if f.enter(c) {
 		return "", nil
@@ -50,7 +50,7 @@ func serveSharePicker(t *testing.T, r *rig, reply string) *fakeSharePicker {
 	f := &fakeSharePicker{}
 	f.reply.Store(reply)
 	r.serveShell(t, func(conn *dbus.Conn) (func(), error) {
-		return dbusx.Export(conn, sharepicker.Address.Path, dbusx.Interface{Name: sharepicker.Interface, Methods: f})
+		return dbusx.Export(conn, sharepickeripc.Address.Path, dbusx.Interface{Name: sharepickeripc.Interface, Methods: f})
 	})
 	return f
 }
@@ -136,7 +136,7 @@ func (f *fakeStarts) outputs() ([]outputGeometry, error) {
 	}, nil
 }
 
-func (f *fakeStarts) start(t sharepicker.Target, cursor cursorMode, fps uint32) (screenStream, error) {
+func (f *fakeStarts) start(t sharepickeripc.Target, cursor cursorMode, fps uint32) (screenStream, error) {
 	if starting := f.starting.Load(); starting != nil {
 		starting()
 	}
@@ -219,7 +219,7 @@ func pair(v dbus.Variant) [2]int32 {
 	return [2]int32{a, b}
 }
 
-func payloads(targets []sharepicker.Target) []string {
+func payloads(targets []sharepickeripc.Target) []string {
 	out := make([]string, len(targets))
 	for i, t := range targets {
 		out[i] = t.Payload()
@@ -252,7 +252,7 @@ func TestScreenCastPicksAndStreams(t *testing.T) {
 	if got := f.started.Load(); !slices.Equal(got, []string{"screen:DP-1"}) {
 		t.Errorf("started %v, want the pointer hidden", got)
 	}
-	want := sharepicker.Request{Sources: sharepicker.SourceOutputs | sharepicker.SourceRegions, AllowToken: true}
+	want := sharepickeripc.Request{Sources: sharepickeripc.SourceOutputs | sharepickeripc.SourceRegions, AllowToken: true}
 	if asked := p.asked.Load(); len(asked) != 1 || asked[0] != want {
 		t.Errorf("picker asked %v, want %+v", asked, want)
 	}
@@ -378,7 +378,7 @@ func TestScreenCastWithoutATokenGrant(t *testing.T) {
 	if got := f.started.Load(); !slices.Equal(got, []string{"window:kitty-1+cursor"}) {
 		t.Errorf("started %v: an embedded cursor", got)
 	}
-	if asked := p.asked.Load(); len(asked) != 1 || asked[0].(sharepicker.Request).Sources != sharepicker.SourceWindows {
+	if asked := p.asked.Load(); len(asked) != 1 || asked[0].(sharepickeripc.Request).Sources != sharepickeripc.SourceWindows {
 		t.Errorf("picker asked %v, want windows only", asked)
 	}
 }
@@ -389,7 +389,7 @@ func TestScreenCastReplaysARestoreToken(t *testing.T) {
 	r, f := castRig(t)
 	f.toplevels.Store([]capture.Toplevel{{Identifier: "w1", AppID: "org.app", Title: "Notes"}})
 	p := serveSharePicker(t, r, "/screen:HDMI-A-1")
-	kept := []sharepicker.Target{{Kind: sharepicker.TargetRegion, Name: "DP-2", X: 5, Y: 6, Width: 640, Height: 480}, {Kind: sharepicker.TargetWindow, Name: "w1"}}
+	kept := []sharepickeripc.Target{{Kind: sharepickeripc.TargetRegion, Name: "DP-2", X: 5, Y: 6, Width: 640, Height: 480}, {Kind: sharepickeripc.TargetWindow, Name: "w1"}}
 	token := dbus.MakeVariant(encodeRestore(grantOf(kept...)))
 	r.castSession(t, Vardict{"restore_data": token, "persist_mode": dbus.MakeVariant(uint32(2)), "types": dbus.MakeVariant(sourceMonitor | sourceWindow)})
 	code, res := r.castStart(t)
@@ -417,7 +417,7 @@ func TestScreenCastReplaysARestoreToken(t *testing.T) {
 func TestScreenCastRepromptsAGoneRestoreTarget(t *testing.T) {
 	r, f := castRig(t)
 	p := serveSharePicker(t, r, "/screen:DP-1")
-	r.castSession(t, Vardict{"restore_data": dbus.MakeVariant(encodeRestore(grantOf(sharepicker.Target{Kind: sharepicker.TargetOutput, Name: "DP-9"})))})
+	r.castSession(t, Vardict{"restore_data": dbus.MakeVariant(encodeRestore(grantOf(sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: "DP-9"})))})
 	if code, _ := r.castStart(t); code != ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
@@ -426,7 +426,7 @@ func TestScreenCastRepromptsAGoneRestoreTarget(t *testing.T) {
 	}
 	r2, f2 := castRig(t, "screen:DP-2")
 	p2 := serveSharePicker(t, r2, "/screen:DP-1")
-	r2.castSession(t, Vardict{"restore_data": dbus.MakeVariant(encodeRestore(grantOf(sharepicker.Target{Kind: sharepicker.TargetOutput, Name: "DP-2"})))})
+	r2.castSession(t, Vardict{"restore_data": dbus.MakeVariant(encodeRestore(grantOf(sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: "DP-2"})))})
 	if code, _ := r2.castStart(t); code != ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
@@ -454,7 +454,7 @@ func TestScreenCastStartsAllOrNothing(t *testing.T) {
 	if code, _ := r.castStart(t); code != ResponseOther {
 		t.Fatalf("Start = %d, want other", code)
 	}
-	if asked := p.asked.Load(); !asked[0].(sharepicker.Request).Multiple {
+	if asked := p.asked.Load(); !asked[0].(sharepickeripc.Request).Multiple {
 		t.Errorf("not multi-select: %v", asked)
 	}
 	if s := f.streams.Load(); len(s) != 1 || !s[0].closed.Load() {
@@ -467,10 +467,10 @@ func TestScreenCastStartsAllOrNothing(t *testing.T) {
 
 // A region is a monitor's source type.
 func TestSourceTypeOf(t *testing.T) {
-	for kind, want := range map[sharepicker.TargetKind]uint32{
-		sharepicker.TargetOutput: sourceMonitor, sharepicker.TargetRegion: sourceMonitor, sharepicker.TargetWindow: sourceWindow,
+	for kind, want := range map[sharepickeripc.TargetKind]uint32{
+		sharepickeripc.TargetOutput: sourceMonitor, sharepickeripc.TargetRegion: sourceMonitor, sharepickeripc.TargetWindow: sourceWindow,
 	} {
-		if got := sourceTypeOf(sharepicker.Target{Kind: kind, Name: "x"}); got != want {
+		if got := sourceTypeOf(sharepickeripc.Target{Kind: kind, Name: "x"}); got != want {
 			t.Errorf("kind %d: source type %d, want %d", kind, got, want)
 		}
 	}

@@ -60,25 +60,13 @@ method for it.
 
 ## Previewing dialogs
 
-`lys-shell portal show <dialog>` pops a single dialog UI directly, without an
-application making a portal request — handy for developing and eyeballing the
-dialogs. It talks to the running shell over the same `dev.stubbe.lys.*` services the
-real backend delegates to, so `lys-shell shell` must be running.
+`lysctl portal show-dialog <dialog>` shows a single dialog without an
+application making a portal request, for working on the dialogs. It asks the
+shell over the same `dev.stubbe.lys.*` services as the real backend, and starts
+one that is not running. `lysctl portal show-dialog --help` lists the dialogs.
 
-```sh
-lys-shell portal show file-chooser [--save] [--multiple] [--directory]
-lys-shell portal show screenshot [--mode region|output|screen|window] [--target <output>]
-lys-shell portal show color
-lys-shell portal show print
-lys-shell portal show screen-cast [--allow-token] [--multiple]
-lys-shell portal show access
-lys-shell portal show account
-lys-shell portal show app-chooser
-lys-shell portal show dynamic-launcher
-```
-
-The chosen result (or `cancelled`) is printed to stdout. The dialogs use
-placeholder arguments, so they exercise the UI but do not act on a real request.
+What was chosen, or `accepted` or `declined`, is printed. The dialogs get
+placeholder arguments and nothing comes of the answer.
 
 ## Installing (non-Nix)
 

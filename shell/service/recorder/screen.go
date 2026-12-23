@@ -12,7 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/dmabufprobe"
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/gpu"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // The H.264 stream: a keyframe every two seconds at constant quality.
@@ -64,7 +64,7 @@ func (b screenBuffer) close() {
 // coordinates (measured by logical), for capture into a buffer the
 // device the compositor names can encode. A device without an H.264
 // encoder is ErrNoVideoEncoder, found before any buffer is allocated.
-func openScreen(target sharepicker.Target, cursor capture.CursorMode, logical LogicalSize, openDevice func(uint64) (*gpu.Device, error)) (_ *screen, err error) {
+func openScreen(target sharepickeripc.Target, cursor capture.CursorMode, logical LogicalSize, openDevice func(uint64) (*gpu.Device, error)) (_ *screen, err error) {
 	output := target.Name
 	c, err := capture.Connect()
 	if err != nil {
@@ -137,8 +137,8 @@ func outputDmabufFormat(c *capture.Client, o capture.Output, cursor capture.Curs
 
 // targetSource is the part of the output's buffer target records: the
 // whole buffer for an output, the region's pixels for a region.
-func targetSource(target sharepicker.Target, logical LogicalSize, buffer image.Point, t capture.Transform) (image.Rectangle, error) {
-	if target.Kind != sharepicker.TargetRegion {
+func targetSource(target sharepickeripc.Target, logical LogicalSize, buffer image.Point, t capture.Transform) (image.Rectangle, error) {
+	if target.Kind != sharepickeripc.TargetRegion {
 		return image.Rectangle{Max: buffer}, nil
 	}
 	size, ok := logical(target.Name)

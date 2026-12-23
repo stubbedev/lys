@@ -42,7 +42,7 @@ set edit:completion:arg-completer[lys-shell] = {|@words|
             cand colorpicker 'Pick a color on screen, print it and copy it; exit status 1 when cancelled'
             cand widget 'Widget control commands'
             cand toast 'Show a custom on-screen toast'
-            cand portal 'xdg-desktop-portal backend, screencast picker stub, and dialog previewer'
+            cand portal 'xdg-desktop-portal backend and screencast picker stub'
             cand shell 'Run the desktop shell in the foreground'
             cand completions 'Generate shell completions'
             cand help 'Print this message or the help of the given subcommand(s)'
@@ -963,8 +963,6 @@ set edit:completion:arg-completer[lys-shell] = {|@words|
             cand --help 'Print help'
             cand run 'Run the xdg-desktop-portal backend (the default when no subcommand is given, so the installed D-Bus/systemd units can keep execing `lys-shell portal`)'
             cand share-picker 'xdg-desktop-portal-hyprland screencast picker stub (invoked by the portal, not by hand)'
-            cand permissions 'List and revoke what apps were granted through the portal (screen-share tokens, devices, background, shortcuts)'
-            cand show 'Preview a portal dialog UI without an application request (developer tool; talks to the running shell over D-Bus, same as the real backend)'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'lys-shell;portal;run'= {
@@ -976,202 +974,14 @@ set edit:completion:arg-completer[lys-shell] = {|@words|
             cand -h 'Print help'
             cand --help 'Print help'
         }
-        &'lys-shell;portal;permissions'= {
-            cand -h 'Print help'
-            cand --help 'Print help'
-            cand list 'List every app''s grants'
-            cand revoke 'Revoke an app''s grants in a table, or one entry of it'
-            cand help 'Print this message or the help of the given subcommand(s)'
-        }
-        &'lys-shell;portal;permissions;list'= {
-            cand -h 'Print help'
-            cand --help 'Print help'
-        }
-        &'lys-shell;portal;permissions;revoke'= {
-            cand -h 'Print help'
-            cand --help 'Print help'
-        }
-        &'lys-shell;portal;permissions;help'= {
-            cand list 'List every app''s grants'
-            cand revoke 'Revoke an app''s grants in a table, or one entry of it'
-            cand help 'Print this message or the help of the given subcommand(s)'
-        }
-        &'lys-shell;portal;permissions;help;list'= {
-        }
-        &'lys-shell;portal;permissions;help;revoke'= {
-        }
-        &'lys-shell;portal;permissions;help;help'= {
-        }
-        &'lys-shell;portal;show'= {
-            cand -h 'Print help'
-            cand --help 'Print help'
-            cand file-chooser 'File open/save dialog (`org.freedesktop.impl.portal.FileChooser`)'
-            cand screenshot 'Screenshot capture (`org.freedesktop.impl.portal.Screenshot`)'
-            cand color 'Interactive color picker (`Screenshot.PickColor`)'
-            cand print 'Printer selection dialog (`org.freedesktop.impl.portal.Print`); only the printer/settings prepare step is shown, no document is spooled'
-            cand screen-cast 'Screencast source picker (`org.freedesktop.impl.portal.ScreenCast`)'
-            cand screen-cast-preview 'Screencast source picker offering every source, returning at once; what is picked never leaves the shell'
-            cand access 'Generic grant/deny access prompt (`org.freedesktop.impl.portal.Access`)'
-            cand account 'Account info sharing consent (`org.freedesktop.impl.portal.Account`)'
-            cand app-chooser 'Application chooser (`org.freedesktop.impl.portal.AppChooser`)'
-            cand dynamic-launcher 'Dynamic launcher install confirmation (`org.freedesktop.impl.portal.DynamicLauncher`)'
-            cand authenticate 'Administrator authentication dialog (`dev.stubbe.lys.PortalDialogs1` `Authenticate`, lys-polkit''s)'
-            cand wallpaper 'Wallpaper preview confirmation (`org.freedesktop.impl.portal.Wallpaper` `show-preview`)'
-            cand help 'Print this message or the help of the given subcommand(s)'
-        }
-        &'lys-shell;portal;show;file-chooser'= {
-            cand --save 'Show the save dialog instead of the open dialog'
-            cand --multiple 'Allow selecting multiple files (open only)'
-            cand --directory 'Select a directory instead of files (open only)'
-            cand -h 'Print help'
-            cand --help 'Print help'
-        }
-        &'lys-shell;portal;show;screenshot'= {
-            cand --mode 'Capture mode'
-            cand --target 'Output connector name (used by `output` mode)'
-            cand -h 'Print help'
-            cand --help 'Print help'
-        }
-        &'lys-shell;portal;show;color'= {
-            cand -h 'Print help'
-            cand --help 'Print help'
-        }
-        &'lys-shell;portal;show;print'= {
-            cand -h 'Print help'
-            cand --help 'Print help'
-        }
-        &'lys-shell;portal;show;screen-cast'= {
-            cand --allow-token 'Pre-check the "allow restore token" box'
-            cand --multiple 'Allow selecting multiple sources'
-            cand -h 'Print help'
-            cand --help 'Print help'
-        }
-        &'lys-shell;portal;show;screen-cast-preview'= {
-            cand -h 'Print help'
-            cand --help 'Print help'
-        }
-        &'lys-shell;portal;show;access'= {
-            cand -h 'Print help'
-            cand --help 'Print help'
-        }
-        &'lys-shell;portal;show;account'= {
-            cand -h 'Print help'
-            cand --help 'Print help'
-        }
-        &'lys-shell;portal;show;app-chooser'= {
-            cand -h 'Print help'
-            cand --help 'Print help'
-        }
-        &'lys-shell;portal;show;dynamic-launcher'= {
-            cand -h 'Print help'
-            cand --help 'Print help'
-        }
-        &'lys-shell;portal;show;authenticate'= {
-            cand -h 'Print help'
-            cand --help 'Print help'
-        }
-        &'lys-shell;portal;show;wallpaper'= {
-            cand --uri '`file://` image URI to preview (defaults to a placeholder)'
-            cand -h 'Print help'
-            cand --help 'Print help'
-        }
-        &'lys-shell;portal;show;help'= {
-            cand file-chooser 'File open/save dialog (`org.freedesktop.impl.portal.FileChooser`)'
-            cand screenshot 'Screenshot capture (`org.freedesktop.impl.portal.Screenshot`)'
-            cand color 'Interactive color picker (`Screenshot.PickColor`)'
-            cand print 'Printer selection dialog (`org.freedesktop.impl.portal.Print`); only the printer/settings prepare step is shown, no document is spooled'
-            cand screen-cast 'Screencast source picker (`org.freedesktop.impl.portal.ScreenCast`)'
-            cand screen-cast-preview 'Screencast source picker offering every source, returning at once; what is picked never leaves the shell'
-            cand access 'Generic grant/deny access prompt (`org.freedesktop.impl.portal.Access`)'
-            cand account 'Account info sharing consent (`org.freedesktop.impl.portal.Account`)'
-            cand app-chooser 'Application chooser (`org.freedesktop.impl.portal.AppChooser`)'
-            cand dynamic-launcher 'Dynamic launcher install confirmation (`org.freedesktop.impl.portal.DynamicLauncher`)'
-            cand authenticate 'Administrator authentication dialog (`dev.stubbe.lys.PortalDialogs1` `Authenticate`, lys-polkit''s)'
-            cand wallpaper 'Wallpaper preview confirmation (`org.freedesktop.impl.portal.Wallpaper` `show-preview`)'
-            cand help 'Print this message or the help of the given subcommand(s)'
-        }
-        &'lys-shell;portal;show;help;file-chooser'= {
-        }
-        &'lys-shell;portal;show;help;screenshot'= {
-        }
-        &'lys-shell;portal;show;help;color'= {
-        }
-        &'lys-shell;portal;show;help;print'= {
-        }
-        &'lys-shell;portal;show;help;screen-cast'= {
-        }
-        &'lys-shell;portal;show;help;screen-cast-preview'= {
-        }
-        &'lys-shell;portal;show;help;access'= {
-        }
-        &'lys-shell;portal;show;help;account'= {
-        }
-        &'lys-shell;portal;show;help;app-chooser'= {
-        }
-        &'lys-shell;portal;show;help;dynamic-launcher'= {
-        }
-        &'lys-shell;portal;show;help;authenticate'= {
-        }
-        &'lys-shell;portal;show;help;wallpaper'= {
-        }
-        &'lys-shell;portal;show;help;help'= {
-        }
         &'lys-shell;portal;help'= {
             cand run 'Run the xdg-desktop-portal backend (the default when no subcommand is given, so the installed D-Bus/systemd units can keep execing `lys-shell portal`)'
             cand share-picker 'xdg-desktop-portal-hyprland screencast picker stub (invoked by the portal, not by hand)'
-            cand permissions 'List and revoke what apps were granted through the portal (screen-share tokens, devices, background, shortcuts)'
-            cand show 'Preview a portal dialog UI without an application request (developer tool; talks to the running shell over D-Bus, same as the real backend)'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'lys-shell;portal;help;run'= {
         }
         &'lys-shell;portal;help;share-picker'= {
-        }
-        &'lys-shell;portal;help;permissions'= {
-            cand list 'List every app''s grants'
-            cand revoke 'Revoke an app''s grants in a table, or one entry of it'
-        }
-        &'lys-shell;portal;help;permissions;list'= {
-        }
-        &'lys-shell;portal;help;permissions;revoke'= {
-        }
-        &'lys-shell;portal;help;show'= {
-            cand file-chooser 'File open/save dialog (`org.freedesktop.impl.portal.FileChooser`)'
-            cand screenshot 'Screenshot capture (`org.freedesktop.impl.portal.Screenshot`)'
-            cand color 'Interactive color picker (`Screenshot.PickColor`)'
-            cand print 'Printer selection dialog (`org.freedesktop.impl.portal.Print`); only the printer/settings prepare step is shown, no document is spooled'
-            cand screen-cast 'Screencast source picker (`org.freedesktop.impl.portal.ScreenCast`)'
-            cand screen-cast-preview 'Screencast source picker offering every source, returning at once; what is picked never leaves the shell'
-            cand access 'Generic grant/deny access prompt (`org.freedesktop.impl.portal.Access`)'
-            cand account 'Account info sharing consent (`org.freedesktop.impl.portal.Account`)'
-            cand app-chooser 'Application chooser (`org.freedesktop.impl.portal.AppChooser`)'
-            cand dynamic-launcher 'Dynamic launcher install confirmation (`org.freedesktop.impl.portal.DynamicLauncher`)'
-            cand authenticate 'Administrator authentication dialog (`dev.stubbe.lys.PortalDialogs1` `Authenticate`, lys-polkit''s)'
-            cand wallpaper 'Wallpaper preview confirmation (`org.freedesktop.impl.portal.Wallpaper` `show-preview`)'
-        }
-        &'lys-shell;portal;help;show;file-chooser'= {
-        }
-        &'lys-shell;portal;help;show;screenshot'= {
-        }
-        &'lys-shell;portal;help;show;color'= {
-        }
-        &'lys-shell;portal;help;show;print'= {
-        }
-        &'lys-shell;portal;help;show;screen-cast'= {
-        }
-        &'lys-shell;portal;help;show;screen-cast-preview'= {
-        }
-        &'lys-shell;portal;help;show;access'= {
-        }
-        &'lys-shell;portal;help;show;account'= {
-        }
-        &'lys-shell;portal;help;show;app-chooser'= {
-        }
-        &'lys-shell;portal;help;show;dynamic-launcher'= {
-        }
-        &'lys-shell;portal;help;show;authenticate'= {
-        }
-        &'lys-shell;portal;help;show;wallpaper'= {
         }
         &'lys-shell;portal;help;help'= {
         }
@@ -1204,7 +1014,7 @@ set edit:completion:arg-completer[lys-shell] = {|@words|
             cand colorpicker 'Pick a color on screen, print it and copy it; exit status 1 when cancelled'
             cand widget 'Widget control commands'
             cand toast 'Show a custom on-screen toast'
-            cand portal 'xdg-desktop-portal backend, screencast picker stub, and dialog previewer'
+            cand portal 'xdg-desktop-portal backend and screencast picker stub'
             cand shell 'Run the desktop shell in the foreground'
             cand completions 'Generate shell completions'
             cand help 'Print this message or the help of the given subcommand(s)'
@@ -1513,58 +1323,10 @@ set edit:completion:arg-completer[lys-shell] = {|@words|
         &'lys-shell;help;portal'= {
             cand run 'Run the xdg-desktop-portal backend (the default when no subcommand is given, so the installed D-Bus/systemd units can keep execing `lys-shell portal`)'
             cand share-picker 'xdg-desktop-portal-hyprland screencast picker stub (invoked by the portal, not by hand)'
-            cand permissions 'List and revoke what apps were granted through the portal (screen-share tokens, devices, background, shortcuts)'
-            cand show 'Preview a portal dialog UI without an application request (developer tool; talks to the running shell over D-Bus, same as the real backend)'
         }
         &'lys-shell;help;portal;run'= {
         }
         &'lys-shell;help;portal;share-picker'= {
-        }
-        &'lys-shell;help;portal;permissions'= {
-            cand list 'List every app''s grants'
-            cand revoke 'Revoke an app''s grants in a table, or one entry of it'
-        }
-        &'lys-shell;help;portal;permissions;list'= {
-        }
-        &'lys-shell;help;portal;permissions;revoke'= {
-        }
-        &'lys-shell;help;portal;show'= {
-            cand file-chooser 'File open/save dialog (`org.freedesktop.impl.portal.FileChooser`)'
-            cand screenshot 'Screenshot capture (`org.freedesktop.impl.portal.Screenshot`)'
-            cand color 'Interactive color picker (`Screenshot.PickColor`)'
-            cand print 'Printer selection dialog (`org.freedesktop.impl.portal.Print`); only the printer/settings prepare step is shown, no document is spooled'
-            cand screen-cast 'Screencast source picker (`org.freedesktop.impl.portal.ScreenCast`)'
-            cand screen-cast-preview 'Screencast source picker offering every source, returning at once; what is picked never leaves the shell'
-            cand access 'Generic grant/deny access prompt (`org.freedesktop.impl.portal.Access`)'
-            cand account 'Account info sharing consent (`org.freedesktop.impl.portal.Account`)'
-            cand app-chooser 'Application chooser (`org.freedesktop.impl.portal.AppChooser`)'
-            cand dynamic-launcher 'Dynamic launcher install confirmation (`org.freedesktop.impl.portal.DynamicLauncher`)'
-            cand authenticate 'Administrator authentication dialog (`dev.stubbe.lys.PortalDialogs1` `Authenticate`, lys-polkit''s)'
-            cand wallpaper 'Wallpaper preview confirmation (`org.freedesktop.impl.portal.Wallpaper` `show-preview`)'
-        }
-        &'lys-shell;help;portal;show;file-chooser'= {
-        }
-        &'lys-shell;help;portal;show;screenshot'= {
-        }
-        &'lys-shell;help;portal;show;color'= {
-        }
-        &'lys-shell;help;portal;show;print'= {
-        }
-        &'lys-shell;help;portal;show;screen-cast'= {
-        }
-        &'lys-shell;help;portal;show;screen-cast-preview'= {
-        }
-        &'lys-shell;help;portal;show;access'= {
-        }
-        &'lys-shell;help;portal;show;account'= {
-        }
-        &'lys-shell;help;portal;show;app-chooser'= {
-        }
-        &'lys-shell;help;portal;show;dynamic-launcher'= {
-        }
-        &'lys-shell;help;portal;show;authenticate'= {
-        }
-        &'lys-shell;help;portal;show;wallpaper'= {
         }
         &'lys-shell;help;shell'= {
         }

@@ -47,16 +47,13 @@ var Tables = []Table{
 	Notifications, Realtime, RemoteDesktop, ScreenCast, Screenshot, USB, Wallpaper,
 }
 
-// ParseTable is the table named s.
-func ParseTable(s string) (Table, error) {
-	if t := Table(s); slices.Contains(Tables, t) {
-		return t, nil
-	}
+// Values is the name of every table.
+func (Table) Values() []string {
 	names := make([]string, len(Tables))
 	for i, t := range Tables {
 		names[i] = string(t)
 	}
-	return "", fmt.Errorf("unknown permission table %q; the tables are %s", s, strings.Join(names, ", "))
+	return names
 }
 
 // Grant is one thing an app was granted: an entry of a table (a device

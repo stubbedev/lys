@@ -23,7 +23,7 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // sourceFile keeps the output or region the user let the recorder
@@ -47,9 +47,9 @@ var errNoFocusedOutput = errors.New("recorder: the compositor reports no focused
 // ErrPickerCancelled is a start the user dismissed at the picker.
 var ErrPickerCancelled = dbusx.ErrCancelled.Errorf("recorder: nothing was picked to record")
 
-// Picker shows the share picker: sharepicker.Client.
+// Picker shows the share picker: sharepickeripc.Client.
 type Picker interface {
-	Pick(ctx context.Context, caller portaldialogs.Caller, r sharepicker.Request) (string, error)
+	Pick(ctx context.Context, caller portaldialogs.Caller, r sharepickeripc.Request) (string, error)
 	Dismiss(ctx context.Context, handle string) error
 }
 
@@ -122,12 +122,12 @@ func (e *GPUEngine) OpenOutput(output string, cursor capture.CursorMode) (Sessio
 		}
 		output = focused
 	}
-	return e.session(openScreen(sharepicker.Target{Kind: sharepicker.TargetOutput, Name: output}, cursor, e.logical, e.openDevice))
+	return e.session(openScreen(sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: output}, cursor, e.logical, e.openDevice))
 }
 
 // recordable is a target the recorder captures: an output or a region.
-func recordable(t sharepicker.Target) bool {
-	return t.Kind == sharepicker.TargetOutput || t.Kind == sharepicker.TargetRegion
+func recordable(t sharepickeripc.Target) bool {
+	return t.Kind == sharepickeripc.TargetOutput || t.Kind == sharepickeripc.TargetRegion
 }
 
 func (e *GPUEngine) session(s *screen, err error) (Session, error) {
@@ -139,10 +139,10 @@ func (e *GPUEngine) session(s *screen, err error) (Session, error) {
 
 // pick asks the share picker for one output or region. A cancelled ctx
 // takes the picker down.
-func (e *GPUEngine) pick(ctx context.Context) (target sharepicker.Target, remember bool, err error) {
+func (e *GPUEngine) pick(ctx context.Context) (target sharepickeripc.Target, remember bool, err error) {
 	handle := fmt.Sprintf("/dev/stubbe/lys/Recorder/pick/%d", e.picks.Add(1))
-	reply, err := e.picker.Pick(ctx, portaldialogs.Caller{Handle: handle, AppID: pickerAppID}, sharepicker.Request{
-		Sources: sharepicker.SourceOutputs | sharepicker.SourceRegions, AllowToken: e.stateDir != "",
+	reply, err := e.picker.Pick(ctx, portaldialogs.Caller{Handle: handle, AppID: pickerAppID}, sharepickeripc.Request{
+		Sources: sharepickeripc.SourceOutputs | sharepickeripc.SourceRegions, AllowToken: e.stateDir != "",
 	})
 	if ctx.Err() != nil {
 		dctx, cancel := context.WithTimeout(context.Background(), dismissTimeout)
@@ -150,17 +150,17 @@ func (e *GPUEngine) pick(ctx context.Context) (target sharepicker.Target, rememb
 		if derr := e.picker.Dismiss(dctx, handle); derr != nil {
 			log.Printf("recorder: take down the cancelled picker: %v", derr)
 		}
-		return sharepicker.Target{}, false, ctx.Err()
+		return sharepickeripc.Target{}, false, ctx.Err()
 	}
 	if err != nil {
-		return sharepicker.Target{}, false, fmt.Errorf("recorder: the share picker: %w", err)
+		return sharepickeripc.Target{}, false, fmt.Errorf("recorder: the share picker: %w", err)
 	}
 	if reply == "" {
-		return sharepicker.Target{}, false, ErrPickerCancelled
+		return sharepickeripc.Target{}, false, ErrPickerCancelled
 	}
-	remember, targets, ok := sharepicker.ParseReply(reply)
+	remember, targets, ok := sharepickeripc.ParseReply(reply)
 	if !ok || len(targets) != 1 || !recordable(targets[0]) {
-		return sharepicker.Target{}, false, fmt.Errorf("recorder: the share picker replied %q, not one output or region", reply)
+		return sharepickeripc.Target{}, false, fmt.Errorf("recorder: the share picker replied %q, not one output or region", reply)
 	}
 	return targets[0], remember, nil
 }
@@ -169,28 +169,28 @@ func (e *GPUEngine) sourcePath() string { return filepath.Join(e.stateDir, sourc
 
 // rememberedSource is the output or region a past pick let the
 // recorder keep.
-func (e *GPUEngine) rememberedSource() (sharepicker.Target, bool) {
+func (e *GPUEngine) rememberedSource() (sharepickeripc.Target, bool) {
 	if e.stateDir == "" {
-		return sharepicker.Target{}, false
+		return sharepickeripc.Target{}, false
 	}
 	data, err := os.ReadFile(e.sourcePath())
 	if errors.Is(err, os.ErrNotExist) {
-		return sharepicker.Target{}, false
+		return sharepickeripc.Target{}, false
 	}
 	if err != nil {
 		log.Printf("recorder: read the remembered source: %v", err)
-		return sharepicker.Target{}, false
+		return sharepickeripc.Target{}, false
 	}
-	t, ok := sharepicker.ParseTarget(strings.TrimSpace(string(data)))
+	t, ok := sharepickeripc.ParseTarget(strings.TrimSpace(string(data)))
 	if !ok || !recordable(t) {
 		log.Printf("recorder: %s holds %q, not an output or region; asking again", e.sourcePath(), data)
 		e.forgetSource()
-		return sharepicker.Target{}, false
+		return sharepickeripc.Target{}, false
 	}
 	return t, true
 }
 
-func (e *GPUEngine) rememberSource(t sharepicker.Target) {
+func (e *GPUEngine) rememberSource(t sharepickeripc.Target) {
 	if err := os.MkdirAll(e.stateDir, 0o700); err != nil {
 		log.Printf("recorder: remember %s: %v", t.Payload(), err)
 		return

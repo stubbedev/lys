@@ -73,6 +73,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/recorder"
 	"github.com/stubbedev/lys/shell/service/screenshare"
 	"github.com/stubbedev/lys/shell/service/sessionctl"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 	"github.com/stubbedev/lys/shell/service/shellipc"
 	"github.com/stubbedev/lys/shell/service/sni"
 	"github.com/stubbedev/lys/shell/service/sounds"
@@ -91,7 +92,6 @@ import (
 	"github.com/stubbedev/lys/shell/shell/powermenu"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
 	"github.com/stubbedev/lys/shell/shell/screenshot"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
 	wallpapershell "github.com/stubbedev/lys/shell/shell/wallpaper"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
@@ -593,7 +593,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 			log.Printf("%v; a recording without one fails", err)
 		}
 		recState := recorder.NewState(recorder.NewGPUEngine(recorder.GPUEngineDeps{
-			Picker: sharepicker.NewClient(conn), Audio: audio, Logical: logicalOutputSize(s.application, s.sess.Outputs),
+			Picker: sharepickeripc.NewClient(conn), Audio: audio, Logical: logicalOutputSize(s.application, s.sess.Outputs),
 			Focused: focus.FocusedOutput, StateDir: stateDir,
 		}),
 			func() config.RecorderConfig { return recorder.WithVideosDir(s.current.Load().Recorder, videos) },

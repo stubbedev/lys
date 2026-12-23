@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/lib/capture"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // dynamicCaptureOffered asks the compositor, on a capture connection of
@@ -28,10 +28,10 @@ func (c *screenCast) offersDynamic() bool {
 	return offered
 }
 
-func isDynamic(t sharepicker.Target) bool { return t.Kind == sharepicker.TargetDynamic }
+func isDynamic(t sharepickeripc.Target) bool { return t.Kind == sharepickeripc.TargetDynamic }
 
 // onOutput reports whether t is a whole output or a region of one.
-func onOutput(t sharepicker.Target) bool { return kindOf(t).place != nil }
+func onOutput(t sharepickeripc.Target) bool { return kindOf(t).place != nil }
 
 // windowed reports whether t is a window.
-func windowed(t sharepicker.Target) bool { return kindOf(t).windowed }
+func windowed(t sharepickeripc.Target) bool { return kindOf(t).windowed }

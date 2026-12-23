@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/ipp"
+	"github.com/stubbedev/lys/shell/service/printipc"
 )
 
 func TestPageRanges(t *testing.T) {
@@ -100,43 +101,43 @@ func TestFormSettings(t *testing.T) {
 		copies: 2, pages: pagesRanges, ranges: "1-3", landscape: true, paper: commonPapers[1], color: "monochrome", side: "two-sided-short-edge", quality: qualityDraft,
 		numberUp: 1, layout: "lrtb", pageSet: "all", collate: true, scale: 100,
 	}
-	want := []Setting{
-		{"printer", "office"},
-		{"n-copies", "2"},
-		{"orientation", "landscape"},
-		{"paper-format", "na_letter"},
-		{"paper-width", "215.9"},
-		{"paper-height", "279.4"},
-		{"use-color", "false"},
-		{"duplex", "vertical"},
-		{"quality", "draft"},
-		{"number-up", "1"},
-		{"number-up-layout", "lrtb"},
-		{"page-set", "all"},
-		{"reverse", "false"},
-		{"collate", "true"},
-		{"scale", "100"},
-		{"print-pages", "ranges"},
-		{"page-ranges", "0-2"},
+	want := []printipc.Setting{
+		{Key: "printer", Value: "office"},
+		{Key: "n-copies", Value: "2"},
+		{Key: "orientation", Value: "landscape"},
+		{Key: "paper-format", Value: "na_letter"},
+		{Key: "paper-width", Value: "215.9"},
+		{Key: "paper-height", Value: "279.4"},
+		{Key: "use-color", Value: "false"},
+		{Key: "duplex", Value: "vertical"},
+		{Key: "quality", Value: "draft"},
+		{Key: "number-up", Value: "1"},
+		{Key: "number-up-layout", Value: "lrtb"},
+		{Key: "page-set", Value: "all"},
+		{Key: "reverse", Value: "false"},
+		{Key: "collate", Value: "true"},
+		{Key: "scale", Value: "100"},
+		{Key: "print-pages", Value: "ranges"},
+		{Key: "page-ranges", Value: "0-2"},
 	}
 	if got := f.settings("office"); !slices.Equal(got, want) {
 		t.Errorf("settings =\n %v\nwant\n %v", got, want)
 	}
 	plain := form{copies: 1, paper: a4(), color: "color", side: "one-sided", quality: qualityNormal}.settings("x")
-	if !slices.Contains(plain, Setting{"print-pages", "all"}) || !slices.Contains(plain, Setting{"paper-format", "iso_a4"}) ||
-		!slices.Contains(plain, Setting{"use-color", "true"}) || !slices.Contains(plain, Setting{"orientation", "portrait"}) {
+	if !slices.Contains(plain, printipc.Setting{Key: "print-pages", Value: "all"}) || !slices.Contains(plain, printipc.Setting{Key: "paper-format", Value: "iso_a4"}) ||
+		!slices.Contains(plain, printipc.Setting{Key: "use-color", Value: "true"}) || !slices.Contains(plain, printipc.Setting{Key: "orientation", Value: "portrait"}) {
 		t.Errorf("defaults = %v", plain)
 	}
-	if slices.ContainsFunc(plain, func(s Setting) bool { return s.Key == "page-ranges" || s.Key == "output-uri" }) {
+	if slices.ContainsFunc(plain, func(s printipc.Setting) bool { return s.Key == "page-ranges" || s.Key == "output-uri" }) {
 		t.Errorf("all pages to a printer carried %v", plain)
 	}
 	for kind, want := range map[pagesKind]string{pagesCurrent: "current", pagesSelection: "selection"} {
-		if got := (form{pages: kind, paper: a4()}).settings("x"); !slices.Contains(got, Setting{"print-pages", want}) {
+		if got := (form{pages: kind, paper: a4()}).settings("x"); !slices.Contains(got, printipc.Setting{Key: "print-pages", Value: want}) {
 			t.Errorf("%s pages = %v", want, got)
 		}
 	}
 	file := form{copies: 1, paper: a4(), output: "/home/u/My docs/out.pdf"}.settings(fileQueue)
-	if !slices.Contains(file, Setting{"output-uri", "file:///home/u/My%20docs/out.pdf"}) || !slices.Contains(file, Setting{"output-file-format", "pdf"}) {
+	if !slices.Contains(file, printipc.Setting{Key: "output-uri", Value: "file:///home/u/My%20docs/out.pdf"}) || !slices.Contains(file, printipc.Setting{Key: "output-file-format", Value: "pdf"}) {
 		t.Errorf("Print to File = %v", file)
 	}
 }
@@ -145,7 +146,7 @@ func TestFormSettings(t *testing.T) {
 // GTK's default margins, and the orientation.
 func TestFormPageSetup(t *testing.T) {
 	got := form{paper: commonPapers[1], landscape: true}.pageSetup()
-	want := PageSetup{
+	want := printipc.PageSetup{
 		Name: "na_letter", DisplayName: "Letter", Width: 215.9, Height: 279.4,
 		MarginTop: 6.35, MarginBottom: 6.35, MarginLeft: 6.35, MarginRight: 6.35, Orientation: "landscape",
 	}
@@ -198,17 +199,17 @@ func TestFormJobAttrs(t *testing.T) {
 // settings and page setup where the queue offers what they name.
 func TestInitialForm(t *testing.T) {
 	c := capabilitiesOf(nil)
-	f := initialForm(PrepareRequest{
-		Settings: []Setting{
-			{"n-copies", "3"},
-			{"use-color", "false"},
-			{"duplex", "horizontal"},
-			{"quality", "high"},
-			{"print-pages", "ranges"},
-			{"page-ranges", "0-1,4"},
-			{"paper-format", "iso_a3"},
+	f := initialForm(printipc.PrepareRequest{
+		Settings: []printipc.Setting{
+			{Key: "n-copies", Value: "3"},
+			{Key: "use-color", Value: "false"},
+			{Key: "duplex", Value: "horizontal"},
+			{Key: "quality", Value: "high"},
+			{Key: "print-pages", Value: "ranges"},
+			{Key: "page-ranges", Value: "0-1,4"},
+			{Key: "paper-format", Value: "iso_a3"},
 		},
-		PageSetup: PageSetup{Name: "na_letter", Orientation: "landscape"},
+		PageSetup: printipc.PageSetup{Name: "na_letter", Orientation: "landscape"},
 	}, c)
 	if f.copies != 3 || f.color != "monochrome" || f.side != "two-sided-long-edge" || f.quality != qualityHigh {
 		t.Errorf("form %+v", f)
@@ -216,15 +217,15 @@ func TestInitialForm(t *testing.T) {
 	if f.pages != pagesRanges || f.ranges != "1-2,5" || !f.landscape || f.paper.gtk != "na_letter" {
 		t.Errorf("form %+v: the page setup's paper wins over paper-format", f)
 	}
-	plain := initialForm(PrepareRequest{Settings: []Setting{{"n-copies", "5000"}, {"print-pages", "current"}, {"paper-format", "iso_b9"}}}, c)
+	plain := initialForm(printipc.PrepareRequest{Settings: []printipc.Setting{{Key: "n-copies", Value: "5000"}, {Key: "print-pages", Value: "current"}, {Key: "paper-format", Value: "iso_b9"}}}, c)
 	if plain.copies != maxCopies || plain.pages != pagesAll || plain.paper.gtk != "iso_a4" {
 		t.Errorf("unoffered values = %+v: copies clamped, current page and an unknown paper ignored", plain)
 	}
-	if cur := initialForm(PrepareRequest{Settings: []Setting{{"print-pages", "current"}}, HasCurrentPage: true}, c); cur.pages != pagesCurrent {
+	if cur := initialForm(printipc.PrepareRequest{Settings: []printipc.Setting{{Key: "print-pages", Value: "current"}}, HasCurrentPage: true}, c); cur.pages != pagesCurrent {
 		t.Errorf("an offered current page = %v", cur.pages)
 	}
 	mono := capabilitiesOf(&ipp.Printer{ColorModes: []string{"monochrome"}})
-	if f := initialForm(PrepareRequest{Settings: []Setting{{"use-color", "true"}}}, mono); f.color != "monochrome" {
+	if f := initialForm(printipc.PrepareRequest{Settings: []printipc.Setting{{Key: "use-color", Value: "true"}}}, mono); f.color != "monochrome" {
 		t.Errorf("color on a monochrome queue = %s", f.color)
 	}
 }

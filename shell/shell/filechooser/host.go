@@ -1,3 +1,5 @@
+// Package filechooser is the shell's file dialog, which it serves as
+// dev.stubbe.lys.FileChooser1.
 package filechooser
 
 import (
@@ -22,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/shell/service/filechooseripc"
 	"github.com/stubbedev/lys/shell/shell/dialogqueue"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
@@ -86,7 +89,7 @@ type Chooser struct {
 	// hides before the overlay closes.
 	rev     *widget.Revealer
 	closing bool
-	reply   func(Result)
+	reply   func(filechooseripc.Result)
 	queue   dialogqueue.Queue
 	// readChoices reads the request's choices as the user left them.
 	readChoices func() []portaldialogs.Selection
@@ -97,7 +100,7 @@ type Chooser struct {
 	// mode is the request's, filters its type filters, the last All
 	// Files, and active the one picked.
 	mode    Mode
-	filters []Filter
+	filters []filechooseripc.Filter
 	active  int
 	// name is the save name entry, filter the type filter dropdown.
 	name   *widget.Entry
@@ -143,13 +146,13 @@ func (c *Chooser) setFocus(w widget.Widget) error {
 type request struct {
 	title, folder, name, acceptLabel string
 	mode                             Mode
-	filters                          []Filter
+	filters                          []filechooseripc.Filter
 	currentFilter                    int32
 	choices                          []portaldialogs.Choice
 }
 
 // Open shows the open dialog.
-func (c *Chooser) Open(caller portaldialogs.Caller, r OpenRequest) Result {
+func (c *Chooser) Open(caller portaldialogs.Caller, r filechooseripc.OpenRequest) filechooseripc.Result {
 	return c.ask(caller, request{
 		title: r.Title, folder: r.CurrentFolder, acceptLabel: r.AcceptLabel, mode: openMode(r),
 		filters: r.Filters, currentFilter: r.CurrentFilter, choices: r.Choices,
@@ -157,7 +160,7 @@ func (c *Chooser) Open(caller portaldialogs.Caller, r OpenRequest) Result {
 }
 
 // Save shows the save dialog seeded with the suggested name.
-func (c *Chooser) Save(caller portaldialogs.Caller, r SaveRequest) Result {
+func (c *Chooser) Save(caller portaldialogs.Caller, r filechooseripc.SaveRequest) filechooseripc.Result {
 	return c.ask(caller, request{
 		title: r.Title, folder: r.CurrentFolder, name: r.CurrentName, acceptLabel: r.AcceptLabel, mode: ModeSave,
 		filters: r.Filters, currentFilter: r.CurrentFilter, choices: r.Choices,
@@ -176,18 +179,18 @@ func (c *Chooser) Dismiss(handle string) {
 }
 
 // ask queues a request on the loop and waits for its answer.
-func (c *Chooser) ask(caller portaldialogs.Caller, r request) Result {
+func (c *Chooser) ask(caller portaldialogs.Caller, r request) filechooseripc.Result {
 	if r.folder == "" && caller.AppID != "" {
 		r.folder = c.folders.folder(caller.AppID)
 	}
 	r.folder = filebrowser.UsableFolder(r.folder)
-	ch := make(chan Result, 1)
+	ch := make(chan filechooseripc.Result, 1)
 	c.d.Browser.Invoke(func() {
 		c.queue.Enqueue(caller.Handle, func() {
-			c.reply = func(res Result) { ch <- res }
+			c.reply = func(res filechooseripc.Result) { ch <- res }
 			c.caller, c.title = caller, r.title
 			c.begin(r)
-		}, func() { ch <- Result{} })
+		}, func() { ch <- filechooseripc.Result{} })
 	})
 	return <-ch
 }
@@ -210,7 +213,7 @@ func (c *Chooser) answer(uris []string) {
 	if c.reply == nil {
 		return
 	}
-	res := Result{URIs: uris}
+	res := filechooseripc.Result{URIs: uris}
 	if len(uris) > 0 {
 		if c.active >= 0 && c.active < len(c.filters) {
 			res.Filter = c.filters[c.active]
@@ -302,7 +305,7 @@ func (c *Chooser) build(r request) (nameRow, footer widget.Widget, replace *widg
 func (c *Chooser) Close() {
 	c.b.End()
 	if c.reply != nil {
-		c.reply(Result{})
+		c.reply(filechooseripc.Result{})
 		c.reply = nil
 	}
 	c.queue.CancelWaiting()

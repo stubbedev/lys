@@ -8,7 +8,7 @@ import (
 	"github.com/stubbedev/lys/lib/pipewire/pwtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // framesUntil is how many buffers a consumer reads waiting for a frame
@@ -43,7 +43,7 @@ func TestScreenCastDynamicOnLysWM(t *testing.T) {
 	if code != ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
-	if asked := p.asked.Load(); len(asked) != 1 || asked[0].(sharepicker.Request).Sources&sharepicker.SourceDynamic == 0 {
+	if asked := p.asked.Load(); len(asked) != 1 || asked[0].(sharepickeripc.Request).Sources&sharepickeripc.SourceDynamic == 0 {
 		t.Fatalf("picker asked %v", asked)
 	}
 	streams := castStreams(t, res)

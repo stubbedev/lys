@@ -10,7 +10,7 @@ import (
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/shell/shell/filechooser"
+	"github.com/stubbedev/lys/shell/service/filechooseripc"
 )
 
 // openFileAsync calls OpenFile, its reply on the channel.
@@ -107,7 +107,7 @@ func TestAShellDyingMidDialogFailsAtOnce(t *testing.T) {
 	f := &fakeChooser{}
 	f.hold.Store(true)
 	shell := r.bus.Conn(t)
-	shellbustest.Serve(t, shell, filechooser.NewDaemon(f).Export)
+	shellbustest.Serve(t, shell, filechooseripc.NewDaemon(f).Export)
 	done := openFileAsync(t, r)
 	f.waitOpen(t, handle)
 	if err := shell.Close(); err != nil {

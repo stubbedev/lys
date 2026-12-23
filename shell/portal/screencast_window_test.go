@@ -19,6 +19,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 	"github.com/stubbedev/lys/ui/app"
@@ -745,8 +746,8 @@ type windowClick struct {
 
 // PickWindow answers as the shell's overlay does: a click picks the
 // front window there, Enter the offered screen, no click is Escape.
-func (f *fakeSharePicker) PickWindow(c portaldialogs.Caller, r sharepicker.WindowRequest) (string, *dbus.Error) {
-	f.windowAsked.Update(func(a []sharepicker.WindowRequest) []sharepicker.WindowRequest { return append(a, r) })
+func (f *fakeSharePicker) PickWindow(c portaldialogs.Caller, r sharepickeripc.WindowRequest) (string, *dbus.Error) {
+	f.windowAsked.Update(func(a []sharepickeripc.WindowRequest) []sharepickeripc.WindowRequest { return append(a, r) })
 	if shell := f.shell.Load(); shell != nil {
 		return shell.PickWindow(c, r)
 	}
@@ -787,7 +788,7 @@ func windowRig(t *testing.T, grid string) (*rig, *fakeStarts, *fakeSharePicker) 
 	return r, f, serveSharePicker(t, r, grid)
 }
 
-func windowIDs(r sharepicker.WindowRequest) []string {
+func windowIDs(r sharepickeripc.WindowRequest) []string {
 	ids := make([]string, len(r.Windows))
 	for i, w := range r.Windows {
 		ids[i] = w.ID
@@ -813,7 +814,7 @@ func TestAWindowRequestOnLysWMSharesTheFrontWindowAClickPicks(t *testing.T) {
 	if got, want := windowIDs(asked[0]), []string{"lys-wm-7", "lys-wm-5", "lys-wm-3"}; !slices.Equal(got, want) {
 		t.Errorf("the overlay was offered %v, want the shown windows front to back %v", got, want)
 	}
-	if got, want := asked[0].Windows[0], (regionoverlay.Window{ID: "lys-wm-7", Output: "DP-1", X: 100, Y: 100, Width: 400, Height: 300}); got != want {
+	if got, want := asked[0].Windows[0], (sharepickeripc.Window{ID: "lys-wm-7", Output: "DP-1", X: 100, Y: 100, Width: 400, Height: 300}); got != want {
 		t.Errorf("window 7 offered as %+v, want %+v", got, want)
 	}
 	if asked[0].Screen != "" {
@@ -879,7 +880,7 @@ func TestAClickToPickThatCannotOpenAsksThePicker(t *testing.T) {
 	}
 	defer end()
 	a := &app.Application{}
-	p.shell.Store(sharepicker.NewDaemon(sharepicker.New(sharepicker.Deps{App: a, Gate: gate, Windows: regionoverlay.NewWindowPick(regionoverlay.Deps{App: a, Gate: gate})})))
+	p.shell.Store(sharepickeripc.NewDaemon(sharepicker.New(sharepicker.Deps{App: a, Gate: gate, Windows: regionoverlay.NewWindowPick(regionoverlay.Deps{App: a, Gate: gate})})))
 	r.castSession(t, Vardict{"types": dbus.MakeVariant(sourceWindow)})
 	if code, _ := r.castStart(t); code != ResponseSuccess {
 		t.Fatalf("Start = %d, want the picker's pick shared", code)

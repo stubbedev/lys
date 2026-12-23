@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/glob"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/shell/service/filechooseripc"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -25,7 +26,7 @@ const (
 )
 
 // openMode maps an open request to its mode.
-func openMode(r OpenRequest) Mode {
+func openMode(r filechooseripc.OpenRequest) Mode {
 	switch {
 	case r.Directory && r.Multiple:
 		return ModeFolders
@@ -78,14 +79,14 @@ func (m Mode) confirmLabel() string {
 // them in the name; GTK's case-insensitive suffix globs
 // (*.[pP][nN][gG]) would read as noise. Only a nameless filter shows
 // its patterns, MIME types as their *.ext.
-func FilterLabel(f Filter) string {
+func FilterLabel(f filechooseripc.Filter) string {
 	if strings.TrimSpace(f.Name) != "" {
 		return f.Name
 	}
 	var tokens []string
 	for _, r := range f.Rules {
 		token := r.Value
-		if r.Kind == RuleMIME {
+		if r.Kind == filechooseripc.RuleMIME {
 			if ext := mimeExt(r.Value); ext != "" {
 				token = "*." + ext
 			}
@@ -178,21 +179,21 @@ func mimeExt(mimeType string) string { return mimeExts[mimeType] }
 
 // matchesEverything reports a * or *.* glob, so no redundant "All
 // Files" is added.
-func matchesEverything(f Filter) bool {
-	return slices.ContainsFunc(f.Rules, func(r Rule) bool {
-		return r.Kind == RuleGlob && (r.Value == "*" || r.Value == "*.*")
+func matchesEverything(f filechooseripc.Filter) bool {
+	return slices.ContainsFunc(f.Rules, func(r filechooseripc.Rule) bool {
+		return r.Kind == filechooseripc.RuleGlob && (r.Value == "*" || r.Value == "*.*")
 	})
 }
 
 // filterExt is the extension a filter names when it names one: a
 // single *.ext glob (GTK's case classes read back as lower case), or a
 // single MIME type with a canonical one; "" otherwise.
-func filterExt(f Filter) string {
+func filterExt(f filechooseripc.Filter) string {
 	if len(f.Rules) != 1 {
 		return ""
 	}
 	r := f.Rules[0]
-	if r.Kind == RuleMIME {
+	if r.Kind == filechooseripc.RuleMIME {
 		return mimeExt(r.Value)
 	}
 	ext, ok := strings.CutPrefix(r.Value, "*.")
@@ -216,7 +217,7 @@ func filterExt(f Filter) string {
 
 // withExtension gives name the filter's extension in place of its own;
 // a name or filter without one is left as it is.
-func withExtension(name string, f Filter) string {
+func withExtension(name string, f filechooseripc.Filter) string {
 	ext := filterExt(f)
 	if name == "" || ext == "" {
 		return name
@@ -225,13 +226,13 @@ func withExtension(name string, f Filter) string {
 }
 
 // allFiles is the escape hatch appended after a request's filters.
-func allFiles() Filter {
-	return Filter{Name: i18n.T("file-chooser-filter-all"), Rules: []Rule{{RuleGlob, "*"}}}
+func allFiles() filechooseripc.Filter {
+	return filechooseripc.Filter{Name: i18n.T("file-chooser-filter-all"), Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*"}}}
 }
 
 // withAllFiles appends All Files to a non-empty filter list that has
 // no catch-all, so a restrictive app filter can always be bypassed.
-func withAllFiles(filters []Filter) []Filter {
+func withAllFiles(filters []filechooseripc.Filter) []filechooseripc.Filter {
 	if len(filters) == 0 || slices.ContainsFunc(filters, matchesEverything) {
 		return filters
 	}
@@ -242,12 +243,12 @@ func withAllFiles(filters []Filter) []Filter {
 // filters, an out-of-range index or an empty rule set pass everything;
 // otherwise any one rule must match, a glob by pattern, a MIME rule
 // against the type guessed from the name.
-func MatchesFilter(db *mime.Database, name string, filters []Filter, active int) bool {
+func MatchesFilter(db *mime.Database, name string, filters []filechooseripc.Filter, active int) bool {
 	if active < 0 || active >= len(filters) || len(filters[active].Rules) == 0 {
 		return true
 	}
-	return slices.ContainsFunc(filters[active].Rules, func(r Rule) bool {
-		if r.Kind == RuleMIME {
+	return slices.ContainsFunc(filters[active].Rules, func(r filechooseripc.Rule) bool {
+		if r.Kind == filechooseripc.RuleMIME {
 			return matchesMIME(db, name, r.Value)
 		}
 		return matchGlob(name, r.Value)

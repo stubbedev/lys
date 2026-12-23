@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/shell/service/filechooseripc"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 )
 
@@ -20,7 +21,7 @@ func TestSaveNameSelectsTheStem(t *testing.T) {
 	} {
 		hs := newHarness(t, "")
 		got := hs.ask(t, func() []string {
-			return hs.c.Save(testCaller, SaveRequest{Title: "Save", CurrentName: c.name, CurrentFolder: hs.root}).URIs
+			return hs.c.Save(testCaller, filechooseripc.SaveRequest{Title: "Save", CurrentName: c.name, CurrentFolder: hs.root}).URIs
 		})
 		var text string
 		hs.do(func() {
@@ -42,7 +43,7 @@ func TestFolderIsKeptPerApp(t *testing.T) {
 	viewFile := filepath.Join(t.TempDir(), "state", "view")
 	hs := newHarness(t, viewFile)
 	ask := func(caller portaldialogs.Caller, folder string) chan []string {
-		return hs.ask(t, func() []string { return hs.c.Open(caller, OpenRequest{CurrentFolder: folder}).URIs })
+		return hs.ask(t, func() []string { return hs.c.Open(caller, filechooseripc.OpenRequest{CurrentFolder: folder}).URIs })
 	}
 	app, other := testCaller, portaldialogs.Caller{Handle: "/r/other", AppID: "org.other", Modal: true}
 	docs := filepath.Join(hs.root, "docs")

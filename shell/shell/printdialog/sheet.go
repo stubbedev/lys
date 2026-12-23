@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/ipp"
 	"github.com/stubbedev/lys/shell/service/dnssd"
+	"github.com/stubbedev/lys/shell/service/printipc"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -30,7 +31,7 @@ const lookingForPrinters = "Looking for printers…"
 // close.
 type sheet struct {
 	h     *Dialog
-	r     PrepareRequest
+	r     printipc.PrepareRequest
 	appID string
 
 	root   *widget.Card
@@ -90,7 +91,7 @@ type sheet struct {
 // the printers still being looked for: the title, the printer list in
 // a scroll that grows with it from 64 to 240px, the .print-form grid
 // of labels and controls, Print to File's output row, and the actions.
-func (h *Dialog) newSheet(c portaldialogs.Caller, r PrepareRequest) *sheet {
+func (h *Dialog) newSheet(c portaldialogs.Caller, r printipc.PrepareRequest) *sheet {
 	s := &sheet{h: h, r: r, appID: c.AppID, papersOf: map[string]paper{}, optional: map[widget.Widget]*widget.Label{}}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	s.list = widget.NewListBox()
@@ -300,7 +301,7 @@ func (s *sheet) reset() {
 	if !ok {
 		return
 	}
-	s.setForm(initialForm(PrepareRequest{HasCurrentPage: s.r.HasCurrentPage, HasSelectedPages: s.r.HasSelectedPages}, q.caps), q.caps)
+	s.setForm(initialForm(printipc.PrepareRequest{HasCurrentPage: s.r.HasCurrentPage, HasSelectedPages: s.r.HasSelectedPages}, q.caps), q.caps)
 }
 
 // form is what the form holds now.

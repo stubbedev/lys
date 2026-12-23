@@ -1,0 +1,5 @@
+[1mApp[0m               [1mTable[0m             [1mEntry[0m             [1mGranted[0m
+com.example.Chat  devices           camera            no
+com.example.Chat  devices           microphone        yes
+com.example.Chat  notifications     notification      yes
+org.app           global-shortcuts  toggle-recording  Start or stop recording

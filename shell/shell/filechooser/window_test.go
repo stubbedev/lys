@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/shell/service/filechooseripc"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -24,7 +25,7 @@ func (hs *harness) openWindow(t *testing.T) chan []string {
 	hs.mu.Lock()
 	hs.surface = dialogsurface.OnWindow
 	hs.mu.Unlock()
-	return hs.open(t, OpenRequest{Title: "Open File"})
+	return hs.open(t, filechooseripc.OpenRequest{Title: "Open File"})
 }
 
 func TestAChooserWindowOpensAtItsSizeWithinThePanelBounds(t *testing.T) {
@@ -131,7 +132,7 @@ func TestAChooserWindowResizeIsKeptForTheNextRequest(t *testing.T) {
 			hs.mu.Lock()
 			hs.surface = dialogsurface.OnOverlay
 			hs.mu.Unlock()
-			hs.open(t, OpenRequest{})
+			hs.open(t, filechooseripc.OpenRequest{})
 			hs.run(func() { lay(hs.cfg.Root, 3840, 2160) })
 			if p := hs.panelRect(t); p.W != tc.kept.W || p.H != tc.kept.H {
 				t.Errorf("after a window resize to %v the overlay's panel opened at %v, want %v", tc.resized, p, tc.kept)

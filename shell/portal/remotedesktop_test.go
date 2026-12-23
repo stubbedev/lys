@@ -20,7 +20,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // fakeSink records the injected input.
@@ -351,7 +351,7 @@ func TestRemoteDesktopRestoreToken(t *testing.T) {
 	}
 	r4, _ := remoteRig(t, nil)
 	d4 := serveDialogs(t, r4, false)
-	castToken := dbus.MakeVariant(encodeRestore(grantOf(sharepicker.Target{Kind: sharepicker.TargetOutput, Name: "DP-1"})))
+	castToken := dbus.MakeVariant(encodeRestore(grantOf(sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: "DP-1"})))
 	if code, _ := r4.remoteStart(t, Vardict{"restore_data": castToken}); code != ResponseCancelled || len(d4.asked.Load()) != 1 {
 		t.Errorf("a ScreenCast token replayed a RemoteDesktop grant: %d, asked %d times", code, len(d4.asked.Load()))
 	}

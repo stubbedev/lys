@@ -3,16 +3,17 @@ package filechooser
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/shell/service/filechooseripc"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 )
 
 func TestMatchesFilterHandlesGlobsMIMEAndBounds(t *testing.T) {
 	db := browsertest.MIME(t)
-	filters := []Filter{
-		{"Images", []Rule{{RuleGlob, "*.png"}, {RuleGlob, "*.jpg"}}},
-		{"Text", []Rule{{RuleGlob, "*.txt"}}},
+	filters := []filechooseripc.Filter{
+		{Name: "Images", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.png"}, {Kind: filechooseripc.RuleGlob, Value: "*.jpg"}}},
+		{Name: "Text", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.txt"}}},
 	}
-	check := func(name string, fs []Filter, active int, want bool) {
+	check := func(name string, fs []filechooseripc.Filter, active int, want bool) {
 		t.Helper()
 		if got := MatchesFilter(db, name, fs, active); got != want {
 			t.Errorf("MatchesFilter(%q, %d) = %v, want %v", name, active, got, want)
@@ -24,32 +25,32 @@ func TestMatchesFilterHandlesGlobsMIMEAndBounds(t *testing.T) {
 	check("a.txt", filters, 1, true)
 	check("a.png", filters, 1, false)
 	check("anything", nil, 0, true)
-	check("x.bin", []Filter{{"All", []Rule{{RuleGlob, "*"}}}}, 0, true)
-	exact := []Filter{{"Make", []Rule{{RuleGlob, "Makefile"}}}}
+	check("x.bin", []filechooseripc.Filter{{Name: "All", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*"}}}}, 0, true)
+	exact := []filechooseripc.Filter{{Name: "Make", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "Makefile"}}}}
 	check("Makefile", exact, 0, true)
 	check("makefile", exact, 0, true)
 	check("Makefile.old", exact, 0, false)
-	mimeOnly := []Filter{{"Img", []Rule{{RuleMIME, "image/png"}}}}
+	mimeOnly := []filechooseripc.Filter{{Name: "Img", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: "image/png"}}}}
 	check("photo.png", mimeOnly, 0, true)
 	check("notes.txt", mimeOnly, 0, false)
-	images := []Filter{{"Images", []Rule{{RuleMIME, "image/*"}}}}
+	images := []filechooseripc.Filter{{Name: "Images", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: "image/*"}}}}
 	check("a.png", images, 0, true)
 	check("a.jpg", images, 0, true)
 	check("a.txt", images, 0, false)
 	// A MIME rule takes subtypes: svg is xml is text.
-	check("drawing.svg", []Filter{{"Text", []Rule{{RuleMIME, "text/plain"}}}}, 0, true)
-	check("x.bin", []Filter{{"Any", nil}}, 0, true)
+	check("drawing.svg", []filechooseripc.Filter{{Name: "Text", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: "text/plain"}}}}, 0, true)
+	check("x.bin", []filechooseripc.Filter{{Name: "Any", Rules: nil}}, 0, true)
 	check("x", filters, 99, true)
 	check("x", filters, -1, true)
 }
 
 func TestGTK4SuffixFiltersMatchInAnyCase(t *testing.T) {
 	db := browsertest.MIME(t)
-	gtk4 := []Filter{{"Images", []Rule{
-		{RuleGlob, "*.[pP][nN][gG]"},
-		{RuleGlob, "*.[jJ][pP][gG]"},
-		{RuleGlob, "*.gif"},
-		{RuleMIME, "image/webp"},
+	gtk4 := []filechooseripc.Filter{{Name: "Images", Rules: []filechooseripc.Rule{
+		{Kind: filechooseripc.RuleGlob, Value: "*.[pP][nN][gG]"},
+		{Kind: filechooseripc.RuleGlob, Value: "*.[jJ][pP][gG]"},
+		{Kind: filechooseripc.RuleGlob, Value: "*.gif"},
+		{Kind: filechooseripc.RuleMIME, Value: "image/webp"},
 	}}}
 	for _, name := range []string{"photo.png", "Photo.PNG", "photo.PnG", "shot.jpg", "SHOT.JPG", "anim.gif", "ANIM.GIF", "sticker.webp"} {
 		if !MatchesFilter(db, name, gtk4, 0) {
@@ -108,13 +109,13 @@ func TestMimeExtCoversCommonTypes(t *testing.T) {
 
 func TestFilterLabelPrefersNameFallsBackToPatterns(t *testing.T) {
 	for _, c := range []struct {
-		f    Filter
+		f    filechooseripc.Filter
 		want string
 	}{
-		{Filter{"Images", []Rule{{RuleGlob, "*.png"}, {RuleGlob, "*.[Jj][Pp][Gg]"}}}, "Images"},
-		{Filter{"", []Rule{{RuleGlob, "*.png"}, {RuleMIME, "image/png"}}}, "*.png"},
-		{Filter{" ", []Rule{{RuleMIME, "image/jpeg"}}}, "*.jpg"},
-		{Filter{"", []Rule{{RuleMIME, "image/*"}}}, "image/*"},
+		{filechooseripc.Filter{Name: "Images", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.png"}, {Kind: filechooseripc.RuleGlob, Value: "*.[Jj][Pp][Gg]"}}}, "Images"},
+		{filechooseripc.Filter{Name: "", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.png"}, {Kind: filechooseripc.RuleMIME, Value: "image/png"}}}, "*.png"},
+		{filechooseripc.Filter{Name: " ", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: "image/jpeg"}}}, "*.jpg"},
+		{filechooseripc.Filter{Name: "", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: "image/*"}}}, "image/*"},
 	} {
 		if got := FilterLabel(c.f); got != c.want {
 			t.Errorf("FilterLabel(%+v) = %q, want %q", c.f, got, c.want)
@@ -123,7 +124,7 @@ func TestFilterLabelPrefersNameFallsBackToPatterns(t *testing.T) {
 }
 
 func TestWithAllFilesAddsTheEscapeHatchOnce(t *testing.T) {
-	images := []Filter{{"Images", []Rule{{RuleGlob, "*.png"}}}}
+	images := []filechooseripc.Filter{{Name: "Images", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.png"}}}}
 	got := withAllFiles(images)
 	if len(got) != 2 || got[1].Name != "All Files" {
 		t.Fatalf("restrictive filters = %+v, want All Files appended", got)
@@ -132,7 +133,7 @@ func TestWithAllFilesAddsTheEscapeHatchOnce(t *testing.T) {
 		t.Error("appending mutated the request's filters")
 	}
 	for _, catchAll := range []string{"*", "*.*"} {
-		fs := []Filter{{"Any", []Rule{{RuleGlob, catchAll}}}}
+		fs := []filechooseripc.Filter{{Name: "Any", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: catchAll}}}}
 		if got := withAllFiles(fs); len(got) != 1 {
 			t.Errorf("a %q filter got All Files appended", catchAll)
 		}
@@ -145,10 +146,10 @@ func TestWithAllFilesAddsTheEscapeHatchOnce(t *testing.T) {
 // The appended All Files must not land in the caller's spare capacity,
 // where the caller's next append would overwrite it.
 func TestWithAllFilesDoesNotAliasTheRequest(t *testing.T) {
-	request := make([]Filter, 1, 4)
-	request[0] = Filter{"Images", []Rule{{RuleGlob, "*.png"}}}
+	request := make([]filechooseripc.Filter, 1, 4)
+	request[0] = filechooseripc.Filter{Name: "Images", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.png"}}}
 	got := withAllFiles(request)
-	_ = append(request, Filter{Name: "Clobber"})
+	_ = append(request, filechooseripc.Filter{Name: "Clobber"})
 	if got[1].Name != "All Files" {
 		t.Errorf("All Files became %q through the request's backing array", got[1].Name)
 	}
@@ -158,25 +159,25 @@ func TestWithAllFilesDoesNotAliasTheRequest(t *testing.T) {
 // read back) or one MIME type with a canonical one.
 func TestFilterExt(t *testing.T) {
 	for _, tc := range []struct {
-		f    Filter
+		f    filechooseripc.Filter
 		want string
 	}{
-		{Filter{Rules: []Rule{{RuleGlob, "*.txt"}}}, "txt"},
-		{Filter{Rules: []Rule{{RuleGlob, "*.[pP][nN][gG]"}}}, "png"},
-		{Filter{Rules: []Rule{{RuleMIME, "application/pdf"}}}, "pdf"},
-		{Filter{Rules: []Rule{{RuleGlob, "*"}}}, ""},
-		{Filter{Rules: []Rule{{RuleGlob, "*.tar.*"}}}, ""},
-		{Filter{Rules: []Rule{{RuleGlob, "*.png"}, {RuleGlob, "*.jpg"}}}, ""},
-		{Filter{Rules: []Rule{{RuleMIME, "image/*"}}}, ""},
+		{filechooseripc.Filter{Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.txt"}}}, "txt"},
+		{filechooseripc.Filter{Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.[pP][nN][gG]"}}}, "png"},
+		{filechooseripc.Filter{Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: "application/pdf"}}}, "pdf"},
+		{filechooseripc.Filter{Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*"}}}, ""},
+		{filechooseripc.Filter{Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.tar.*"}}}, ""},
+		{filechooseripc.Filter{Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.png"}, {Kind: filechooseripc.RuleGlob, Value: "*.jpg"}}}, ""},
+		{filechooseripc.Filter{Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: "image/*"}}}, ""},
 	} {
 		if got := filterExt(tc.f); got != tc.want {
 			t.Errorf("filterExt(%v) = %q, want %q", tc.f.Rules, got, tc.want)
 		}
 	}
-	if got := withExtension("notes.md", Filter{Rules: []Rule{{RuleGlob, "*.txt"}}}); got != "notes.txt" {
+	if got := withExtension("notes.md", filechooseripc.Filter{Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.txt"}}}); got != "notes.txt" {
 		t.Errorf("withExtension = %q", got)
 	}
-	if got := withExtension("", Filter{Rules: []Rule{{RuleGlob, "*.txt"}}}); got != "" {
+	if got := withExtension("", filechooseripc.Filter{Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.txt"}}}); got != "" {
 		t.Errorf("an empty name took %q", got)
 	}
 }

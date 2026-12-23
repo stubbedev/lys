@@ -6,7 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // virtualSize is the size of a virtual output a session streams, all a
@@ -126,8 +126,8 @@ func (c *screenCast) shareVirtual(call *call, s *session, cfg castState) (shared
 		warnf("screencast: no virtual output of %dx%d: %v", size.width, size.height, err)
 		return sharedScreens{}, ResponseOther
 	}
-	target := sharepicker.Target{Kind: sharepicker.TargetOutput, Name: name}
-	streams, err := startStreams([]sharepicker.Target{target}, cfg.cursorMode, func(t sharepicker.Target, cursor cursorMode, fps uint32) (screenStream, error) {
+	target := sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: name}
+	streams, err := startStreams([]sharepickeripc.Target{target}, cfg.cursorMode, func(t sharepickeripc.Target, cursor cursorMode, fps uint32) (screenStream, error) {
 		st, err := c.start(t, cursor, fps)
 		if err != nil {
 			return nil, err

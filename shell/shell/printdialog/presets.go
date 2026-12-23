@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/shell/internal/statefile"
+	"github.com/stubbedev/lys/shell/service/printipc"
 )
 
 // maxPresets is how many (app, printer) pairs' last forms are kept.
@@ -22,9 +23,9 @@ var documentKeys = []string{"printer", "print-pages", "page-ranges", "output-uri
 // preset is the last form an app confirmed for a printer, as its
 // settings.
 type preset struct {
-	App      string    `json:"app"`
-	Printer  string    `json:"printer"`
-	Settings []Setting `json:"settings"`
+	App      string             `json:"app"`
+	Printer  string             `json:"printer"`
+	Settings []printipc.Setting `json:"settings"`
 }
 
 // presets are the last forms confirmed, the most recent first, kept in
@@ -59,7 +60,7 @@ func loadPresets(path string) *presets {
 
 // settings are the settings app last confirmed for printer, none for a
 // pair never seen.
-func (p *presets) settings(app, printer string) []Setting {
+func (p *presets) settings(app, printer string) []printipc.Setting {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, e := range p.list {
@@ -72,8 +73,8 @@ func (p *presets) settings(app, printer string) []Setting {
 
 // remember keeps settings, the document's own left out, as app's last
 // form for printer, and saves the presets.
-func (p *presets) remember(app, printer string, settings []Setting) {
-	kept := slices.DeleteFunc(slices.Clone(settings), func(s Setting) bool { return slices.Contains(documentKeys, s.Key) })
+func (p *presets) remember(app, printer string, settings []printipc.Setting) {
+	kept := slices.DeleteFunc(slices.Clone(settings), func(s printipc.Setting) bool { return slices.Contains(documentKeys, s.Key) })
 	p.mu.Lock()
 	list := make([]preset, 0, maxPresets)
 	list = append(list, preset{App: app, Printer: printer, Settings: kept})
@@ -94,13 +95,13 @@ func (p *presets) remember(app, printer string, settings []Setting) {
 
 // withPreset is r with app's last form for printer under its own
 // settings, which win where both name a key.
-func (p *presets) withPreset(r PrepareRequest, app, printer string) PrepareRequest {
+func (p *presets) withPreset(r printipc.PrepareRequest, app, printer string) printipc.PrepareRequest {
 	saved := p.settings(app, printer)
 	if len(saved) == 0 {
 		return r
 	}
-	merged := slices.DeleteFunc(saved, func(s Setting) bool {
-		return slices.ContainsFunc(r.Settings, func(o Setting) bool { return o.Key == s.Key })
+	merged := slices.DeleteFunc(saved, func(s printipc.Setting) bool {
+		return slices.ContainsFunc(r.Settings, func(o printipc.Setting) bool { return o.Key == s.Key })
 	})
 	r.Settings = append(merged, r.Settings...)
 	return r

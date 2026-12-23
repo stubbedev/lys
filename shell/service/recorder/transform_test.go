@@ -13,7 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/recorder/webcamframe"
 	"github.com/stubbedev/lys/desktop/swaytest"
 	"github.com/stubbedev/lys/lib/capture"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // blockSize is the side of the test pattern's blocks in pixels: large
@@ -83,13 +83,13 @@ func TestRecordsTransformedOutputsAndRegionsUpright(t *testing.T) {
 		settledScreen(t, c, o, "transform "+transform, (upright.X/blockSize)*(upright.Y/blockSize)/2)
 		logical := logicalSize(t, output)
 		layout := func(name string) (image.Point, bool) { return logical, name == output }
-		for _, target := range []sharepicker.Target{
-			{Kind: sharepicker.TargetOutput, Name: output},
-			{Kind: sharepicker.TargetRegion, Name: output, X: 37, Y: 21, Width: 150, Height: 101},
+		for _, target := range []sharepickeripc.Target{
+			{Kind: sharepickeripc.TargetOutput, Name: output},
+			{Kind: sharepickeripc.TargetRegion, Name: output, X: 37, Y: 21, Width: 150, Height: 101},
 		} {
 			t.Run(transform+" "+target.Payload(), func(t *testing.T) {
 				want := image.Rectangle{Max: upright}
-				if target.Kind == sharepicker.TargetRegion {
+				if target.Kind == sharepickeripc.TargetRegion {
 					want = image.Rect(int(target.X)*2, int(target.Y)*2, int(target.X+target.Width)*2, int(target.Y+target.Height)*2)
 				}
 				e := NewGPUEngine(GPUEngineDeps{Picker: &fakePicker{reply: "/" + target.Payload()}, Logical: layout, Focused: noFocus})

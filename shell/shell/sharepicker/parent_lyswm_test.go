@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface/surfacetest"
 )
 
@@ -22,7 +23,7 @@ func TestThePickerIsTransientForTheAppWindow(t *testing.T) {
 	})
 	go func() {
 		defer close(answered)
-		p.Pick(portaldialogs.Caller{Handle: handle, ParentWindow: r.Parent, Modal: true}, Request{Sources: SourceWindows})
+		p.Pick(portaldialogs.Caller{Handle: handle, ParentWindow: r.Parent, Modal: true}, sharepickeripc.Request{Sources: sharepickeripc.SourceWindows})
 	}()
 	r.AwaitParented(t, "lys-shell-share-picker")
 	r.AwaitOtherFocused(t)

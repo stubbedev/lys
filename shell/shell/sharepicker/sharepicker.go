@@ -32,6 +32,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 	"github.com/stubbedev/lys/shell/service/sharepreview"
 	"github.com/stubbedev/lys/shell/shell/dialogqueue"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
@@ -91,7 +92,7 @@ type Picker struct {
 	// windowPick is the click-to-pick overlay PickWindow opens; nil
 	// fails every PickWindow with errNoWindowPick.
 	windowPick interface {
-		Request(ctx context.Context, windows []regionoverlay.Window, screen string) (regionoverlay.Picked, bool, error)
+		Request(ctx context.Context, windows []sharepickeripc.Window, screen string) (regionoverlay.Picked, bool, error)
 	}
 	// picks ends the window pick open for each request handle.
 	picksMu sync.Mutex
@@ -155,7 +156,7 @@ func New(d Deps) *Picker {
 // flag seeds the restore-token box; multiple enables multi-select. A
 // request arriving while one is open waits its turn. Call it from any
 // goroutine but the loop's.
-func (p *Picker) Pick(c portaldialogs.Caller, r Request) string {
+func (p *Picker) Pick(c portaldialogs.Caller, r sharepickeripc.Request) string {
 	ch := make(chan string, 1)
 	toplevels := sharepreview.ParseList(r.WindowList)
 	requester := p.describe(c)
@@ -171,7 +172,7 @@ func (p *Picker) Pick(c portaldialogs.Caller, r Request) string {
 // dismissal replies "". An overlay that cannot open (none built, or
 // another capture session holds the gate) is an error, so the request
 // goes on to the picker. Call it from any goroutine but the loop's.
-func (p *Picker) PickWindow(c portaldialogs.Caller, r WindowRequest) (string, error) {
+func (p *Picker) PickWindow(c portaldialogs.Caller, r sharepickeripc.WindowRequest) (string, error) {
 	if p.windowPick == nil {
 		return "", errNoWindowPick
 	}
@@ -192,9 +193,9 @@ func (p *Picker) PickWindow(c portaldialogs.Caller, r WindowRequest) (string, er
 	case !ok:
 		return "", nil
 	case picked.Window != "":
-		return "/" + Target{Kind: TargetWindow, Name: picked.Window}.Payload(), nil
+		return "/" + sharepickeripc.Target{Kind: sharepickeripc.TargetWindow, Name: picked.Window}.Payload(), nil
 	}
-	return "/" + Target{Kind: TargetOutput, Name: picked.Screen}.Payload(), nil
+	return "/" + sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: picked.Screen}.Payload(), nil
 }
 
 // Dismiss cancels the request at handle: the window pick or the picker
@@ -225,7 +226,7 @@ type pickRequest struct {
 	caller    portaldialogs.Caller
 	requester string
 	toplevels []sharepreview.Toplevel
-	r         Request
+	r         sharepickeripc.Request
 	reply     chan string
 }
 
@@ -237,7 +238,7 @@ func (p *Picker) show(q pickRequest) {
 	p.reply, p.allowToken, p.multiple, p.pending = ch, r.AllowToken, r.Multiple, nil
 	p.requester, p.caller = requester, c
 	p.previews, p.endPreviews = context.WithCancel(context.Background())
-	if r.Sources&SourceOutputs == 0 {
+	if r.Sources&sharepickeripc.SourceOutputs == 0 {
 		p.open(toplevels, r.Sources, outputsRead{})
 		return
 	}
@@ -318,7 +319,7 @@ func compositorOutputs() []outputInfo {
 }
 
 // open builds and maps the surface.
-func (p *Picker) open(toplevels []sharepreview.Toplevel, sources Sources, read outputsRead) {
+func (p *Picker) open(toplevels []sharepreview.Toplevel, sources sharepickeripc.Sources, read outputsRead) {
 	p.surface = p.build(toplevels, sources, read)
 	if err := p.mapSurface(); err != nil {
 		log.Printf("share picker: %v", err)
@@ -557,12 +558,12 @@ func windowPayload(tl sharepreview.Toplevel) string {
 	if id == "" {
 		id = strconv.FormatUint(tl.ID, 10)
 	}
-	return Target{Kind: TargetWindow, Name: id}.Payload()
+	return sharepickeripc.Target{Kind: sharepickeripc.TargetWindow, Name: id}.Payload()
 }
 
 // regionPayload is a region selection's payload.
 func regionPayload(sel regionoverlay.Selection) string {
-	return Target{Kind: TargetRegion, Name: sel.Output, X: intconv.Clamp[int32](sel.X), Y: intconv.Clamp[int32](sel.Y), Width: intconv.Clamp[int32](sel.Width), Height: intconv.Clamp[int32](sel.Height)}.Payload()
+	return sharepickeripc.Target{Kind: sharepickeripc.TargetRegion, Name: sel.Output, X: intconv.Clamp[int32](sel.X), Y: intconv.Clamp[int32](sel.Y), Width: intconv.Clamp[int32](sel.Width), Height: intconv.Clamp[int32](sel.Height)}.Payload()
 }
 
 // build assembles the card p.root puts on each surface (the view!):
@@ -577,7 +578,7 @@ func regionPayload(sel regionoverlay.Selection) string {
 //
 // The configured default page opens when it is offered, else the first
 // page offered.
-func (p *Picker) build(toplevels []sharepreview.Toplevel, sources Sources, read outputsRead) *widget.Card {
+func (p *Picker) build(toplevels []sharepreview.Toplevel, sources sharepickeripc.Sources, read outputsRead) *widget.Card {
 	nb := widget.NewNotebook(p.d.Font)
 	nb.AddClass("share-picker-notebook")
 	nb.SetVExpand(true)
@@ -585,13 +586,13 @@ func (p *Picker) build(toplevels []sharepreview.Toplevel, sources Sources, read 
 	var pages []string
 	for _, page := range []struct {
 		name, title string
-		source      Sources
+		source      sharepickeripc.Sources
 		build       func() widget.Widget
 	}{
-		{pageWindows, pageWindows, SourceWindows, func() widget.Widget { return p.windowsPage(toplevels) }},
-		{pageOutputs, pageOutputs, SourceOutputs, func() widget.Widget { return p.outputsPage(read) }},
-		{pageRegion, pageRegion, SourceRegions, p.regionPage},
-		{pageDynamic, dynamicPageTitle(), SourceDynamic, p.dynamicPage},
+		{pageWindows, pageWindows, sharepickeripc.SourceWindows, func() widget.Widget { return p.windowsPage(toplevels) }},
+		{pageOutputs, pageOutputs, sharepickeripc.SourceOutputs, func() widget.Widget { return p.outputsPage(read) }},
+		{pageRegion, pageRegion, sharepickeripc.SourceRegions, p.regionPage},
+		{pageDynamic, dynamicPageTitle(), sharepickeripc.SourceDynamic, p.dynamicPage},
 	} {
 		if sources&page.source != 0 {
 			content := page.build()
@@ -851,7 +852,7 @@ func (p *Picker) outputCard(o outputInfo, thumb <-chan outputThumbResult) widget
 	button := widget.NewButton(card, 0, 0)
 	button.AddClass(css.Flat, "share-picker-output-button", choiceClass)
 	button.SetCursorName("pointer")
-	payload := Target{Kind: TargetOutput, Name: o.name}.Payload()
+	payload := sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: o.name}.Payload()
 	button.OnClick = func() { p.selectPayload(payload) }
 	p.loadPreview(previewCard{image: preview, card: card}, func(int) (*image.RGBA, error) {
 		r := <-thumb

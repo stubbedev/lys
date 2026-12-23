@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/keytest"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 	"github.com/stubbedev/lys/shell/service/sharepreview"
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
 	"github.com/stubbedev/lys/ui/app"
@@ -49,7 +50,7 @@ type keyRig struct {
 // on the page named, and waits until it holds the keyboard: the
 // compositor sends keys to its surface, not to the requester's, and its
 // focus is on one of its widgets.
-func keyPicker(t *testing.T, page config.SharePickerPage, r Request) *keyRig {
+func keyPicker(t *testing.T, page config.SharePickerPage, r sharepickeripc.Request) *keyRig {
 	t.Helper()
 	a := apptest.Run(t)
 	apptest.On(a, func() error {
@@ -137,7 +138,7 @@ func (k *keyRig) answer(what string) string {
 // physical keyboard's codes for Tab and Right, which carry no key in
 // this keymap, move nothing.
 func TestHeadlessEnterChoosesTheFirstCard(t *testing.T) {
-	k := keyPicker(t, config.SharePickerWindows, Request{Sources: AllSources})
+	k := keyPicker(t, config.SharePickerWindows, sharepickeripc.Request{Sources: sharepickeripc.AllSources})
 	k.kb.Tap(physicalTab)
 	k.kb.Tap(physicalRight)
 	apptest.Never(t, "a key with no symbol", k.answers)
@@ -151,7 +152,7 @@ func TestHeadlessEnterChoosesTheFirstCard(t *testing.T) {
 // to the card below; Up, Left, and then Right and Down from the last
 // card have no card that way and stay put.
 func TestHeadlessArrowsMoveBetweenWindowCards(t *testing.T) {
-	k := keyPicker(t, config.SharePickerWindows, Request{Sources: AllSources})
+	k := keyPicker(t, config.SharePickerWindows, sharepickeripc.Request{Sources: sharepickeripc.AllSources})
 	defaults := config.DefaultsSharePicker()
 	cols := gridColumns(len(fiveWindows), int(defaults.WindowsMinPerRow), int(defaults.WindowsMaxPerRow))
 	if cols >= len(fiveWindows) {
@@ -172,7 +173,7 @@ func TestHeadlessArrowsMoveBetweenWindowCards(t *testing.T) {
 // On the output map Right reaches the output to the right; past the
 // last output it stays, and Space chooses as Enter does.
 func TestHeadlessArrowsMoveAcrossOutputs(t *testing.T) {
-	k := keyPicker(t, config.SharePickerOutputs, Request{Sources: SourceOutputs | SourceRegions})
+	k := keyPicker(t, config.SharePickerOutputs, sharepickeripc.Request{Sources: sharepickeripc.SourceOutputs | sharepickeripc.SourceRegions})
 	k.press(keytest.Right, 1, "Right reaches DP-2")
 	k.press(keytest.Right, 1, "Right past the last output stays")
 	k.kb.Tap(keytest.Space)
@@ -185,7 +186,7 @@ func TestHeadlessArrowsMoveAcrossOutputs(t *testing.T) {
 // switched to has its first card focused; PageDown alone switches
 // nothing.
 func TestHeadlessCtrlPageKeysSwitchPages(t *testing.T) {
-	k := keyPicker(t, config.SharePickerWindows, Request{Sources: AllSources})
+	k := keyPicker(t, config.SharePickerWindows, sharepickeripc.Request{Sources: sharepickeripc.AllSources})
 	selected := func() string { return apptest.On(k.a, func() string { return k.p.nb.SelectedTab() }) }
 	k.kb.Tap(keytest.PageDown)
 	apptest.Never(t, "PageDown", k.answers)
@@ -207,7 +208,7 @@ func TestHeadlessCtrlPageKeysSwitchPages(t *testing.T) {
 // nothing; Tab reaches the Share button, and Enter on it answers the
 // set.
 func TestHeadlessMultiSelectByKeyboard(t *testing.T) {
-	k := keyPicker(t, config.SharePickerOutputs, Request{Sources: SourceOutputs, Multiple: true})
+	k := keyPicker(t, config.SharePickerOutputs, sharepickeripc.Request{Sources: sharepickeripc.SourceOutputs, Multiple: true})
 	k.kb.Tap(keytest.Space)
 	k.press(keytest.Right, 1, "Right reaches DP-2")
 	k.kb.Tap(keytest.Space)
@@ -234,7 +235,9 @@ func TestHeadlessEscapeCancelsByItsSymbol(t *testing.T) {
 	p.outputs = func() []outputInfo { return []outputInfo{{name: "HEADLESS-1", width: 1920, height: 1080, scale: 1}} }
 	t.Cleanup(func() { p.Dismiss("/r/headless") })
 	answers := make(chan string, 1)
-	go func() { answers <- p.Pick(portaldialogs.Caller{Handle: "/r/headless"}, Request{Sources: AllSources}) }()
+	go func() {
+		answers <- p.Pick(portaldialogs.Caller{Handle: "/r/headless"}, sharepickeripc.Request{Sources: sharepickeripc.AllSources})
+	}()
 	kb := keytest.Dial(t, a)
 	keytest.AwaitFocus(t, a)
 	kb.Tap(keytest.Return)
@@ -249,7 +252,7 @@ func TestHeadlessEscapeCancelsByItsSymbol(t *testing.T) {
 // failed here as these windows do not exist, the open picker idles: no
 // widget invalidates and no frame is drawn while nothing changes.
 func TestHeadlessIdlePickerDrawsNothing(t *testing.T) {
-	k := keyPicker(t, config.SharePickerWindows, Request{Sources: AllSources})
+	k := keyPicker(t, config.SharePickerWindows, sharepickeripc.Request{Sources: sharepickeripc.AllSources})
 	spinners := apptest.On(k.a, func() []*widget.Spinner { return treetest.All[*widget.Spinner](k.p.surface) })
 	if len(spinners) != len(fiveWindows) {
 		t.Fatalf("%d spinners, want one per window card (%d)", len(spinners), len(fiveWindows))
@@ -319,7 +322,9 @@ func TestHeadlessTallPreviewKeepsItsCardsTitle(t *testing.T) {
 		return image.NewRGBA(image.Rectangle{Max: shapes[tl.ID]}), nil
 	}
 	answers := make(chan string, 1)
-	go func() { answers <- p.Pick(portaldialogs.Caller{Handle: "/r/tall"}, Request{Sources: AllSources}) }()
+	go func() {
+		answers <- p.Pick(portaldialogs.Caller{Handle: "/r/tall"}, sharepickeripc.Request{Sources: sharepickeripc.AllSources})
+	}()
 	apptest.Answer(t, "the picker presented", presented)
 	apptest.Until(t, a, "every preview landed and laid out", func() bool {
 		return int(landed.Load()) == len(shapes) && len(treetest.WithClass(p.surface, "share-picker-card-loading")) == 0 && p.laidOutPreviews() == len(shapes)
@@ -398,7 +403,7 @@ type regionRig struct {
 
 func regionPicker(t *testing.T) *regionRig {
 	t.Helper()
-	k := keyPicker(t, config.SharePickerRegion, Request{Sources: SourceRegions})
+	k := keyPicker(t, config.SharePickerRegion, sharepickeripc.Request{Sources: sharepickeripc.SourceRegions})
 	gate := &regionoverlay.Gate{}
 	region := regionoverlay.New(regionoverlay.Deps{App: k.a, Gate: gate, Outputs: k.a.Session().Outputs, Font: treetest.Font(t)}, nil)
 	apptest.On(k.a, func() bool { k.p.region, k.p.gate = region, gate; return true })
@@ -597,7 +602,9 @@ func TestHeadlessOutputPreviewsWaitOutTheOverlay(t *testing.T) {
 		return image.NewRGBA(image.Rect(0, 0, 8, 8)), nil
 	}
 	answers := make(chan string, 1)
-	go func() { answers <- p.Pick(portaldialogs.Caller{Handle: "/r/over"}, Request{Sources: AllSources}) }()
+	go func() {
+		answers <- p.Pick(portaldialogs.Caller{Handle: "/r/over"}, sharepickeripc.Request{Sources: sharepickeripc.AllSources})
+	}()
 	for range fiveWindows {
 		apptest.Answer(t, "a window preview during the session", windows)
 	}
@@ -625,7 +632,9 @@ func TestHeadlessPreviewsWaitingEndWithTheirRequest(t *testing.T) {
 		return image.NewRGBA(image.Rect(0, 0, 8, 8)), nil
 	}
 	answers := make(chan string, 1)
-	go func() { answers <- p.Pick(portaldialogs.Caller{Handle: "/r/gone"}, Request{Sources: AllSources}) }()
+	go func() {
+		answers <- p.Pick(portaldialogs.Caller{Handle: "/r/gone"}, sharepickeripc.Request{Sources: sharepickeripc.AllSources})
+	}()
 	apptest.Until(t, a, "the picker mapped", func() bool { return p.layer != nil })
 	p.Dismiss("/r/gone")
 	apptest.Answer(t, "the dismissed request", answers)
@@ -692,7 +701,9 @@ func TestHeadlessOutputsAreReadOffTheLoopBeforeThePickerMaps(t *testing.T) {
 		return image.NewRGBA(image.Rect(0, 0, 8, 8)), nil
 	}
 	answers := make(chan string, 1)
-	go func() { answers <- p.Pick(portaldialogs.Caller{Handle: "/r/read"}, Request{Sources: AllSources}) }()
+	go func() {
+		answers <- p.Pick(portaldialogs.Caller{Handle: "/r/read"}, sharepickeripc.Request{Sources: sharepickeripc.AllSources})
+	}()
 	apptest.Until(t, a, "the request reached the picker", func() bool { return p.reply != nil })
 	if apptest.On(a, func() bool { return p.layer != nil }) {
 		t.Error("the picker mapped before its outputs were read")
@@ -716,7 +727,9 @@ func TestHeadlessDismissedWhileReadingMapsNothing(t *testing.T) {
 		return []outputInfo{{name: "DP-1", width: 100, height: 100}}
 	}
 	answers := make(chan string, 1)
-	go func() { answers <- p.Pick(portaldialogs.Caller{Handle: "/r/gone"}, Request{Sources: AllSources}) }()
+	go func() {
+		answers <- p.Pick(portaldialogs.Caller{Handle: "/r/gone"}, sharepickeripc.Request{Sources: sharepickeripc.AllSources})
+	}()
 	apptest.Until(t, a, "the request reached the picker", func() bool { return p.reply != nil })
 	p.Dismiss("/r/gone")
 	if got := apptest.Answer(t, "the dismissed request", answers); got != "" {
@@ -740,7 +753,9 @@ func TestHeadlessASlowThumbnailDoesNotHoldThePickerBack(t *testing.T) {
 		return nil, errors.New("released")
 	}
 	answers := make(chan string, 1)
-	go func() { answers <- p.Pick(portaldialogs.Caller{Handle: "/r/slow"}, Request{Sources: AllSources}) }()
+	go func() {
+		answers <- p.Pick(portaldialogs.Caller{Handle: "/r/slow"}, sharepickeripc.Request{Sources: sharepickeripc.AllSources})
+	}()
 	apptest.Until(t, a, "the picker mapped", func() bool { return p.layer != nil })
 	p.Dismiss("/r/slow")
 	apptest.Answer(t, "the dismissed request", answers)

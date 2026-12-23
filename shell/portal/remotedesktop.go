@@ -19,7 +19,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/lib/xkb"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // RemoteDesktopIface lets a session drive the pointer, the keyboard and,
@@ -459,7 +459,7 @@ func (o remoteDesktopObject) Start(handle, session dbus.ObjectPath, appID, paren
 	}
 	dialogs := portaldialogs.NewClient(o.r.conn)
 	c, ok := o.r.beginOnSession(handle, s, parent, func(ctx context.Context, h string) error {
-		return errors.Join(dialogs.Dismiss(ctx, h), sharepicker.NewClient(o.r.conn).Dismiss(ctx, h))
+		return errors.Join(dialogs.Dismiss(ctx, h), sharepickeripc.NewClient(o.r.conn).Dismiss(ctx, h))
 	})
 	if !ok {
 		return ResponseOther, Vardict{}, nil

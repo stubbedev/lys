@@ -11,7 +11,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/shell/portal"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // fakePicker is the shell's dev.stubbe.lys.SharePicker1 answering with a
@@ -21,7 +21,7 @@ type fakePicker struct {
 	got       *dbustest.Var[[]any]
 }
 
-func (f fakePicker) Pick(_ portaldialogs.Caller, r sharepicker.Request) (string, *dbus.Error) {
+func (f fakePicker) Pick(_ portaldialogs.Caller, r sharepickeripc.Request) (string, *dbus.Error) {
 	f.got.Store([]any{r})
 	return f.selection, nil
 }
@@ -30,14 +30,9 @@ func servePicker(t *testing.T, shell *dbus.Conn, selection string) *dbustest.Var
 	t.Helper()
 	got := &dbustest.Var[[]any]{}
 	shellbustest.Serve(t, shell, func(conn *dbus.Conn) (func(), error) {
-		return dbusx.Export(conn, sharepicker.Address.Path, dbusx.Interface{Name: sharepicker.Interface, Methods: fakePicker{selection, got}})
+		return dbusx.Export(conn, sharepickeripc.Address.Path, dbusx.Interface{Name: sharepickeripc.Interface, Methods: fakePicker{selection, got}})
 	})
 	return got
-}
-
-func (f fakePicker) Preview() *dbus.Error {
-	f.got.Store([]any{"preview"})
-	return nil
 }
 
 func TestSharePickerPrintsOnlyTheSelection(t *testing.T) {
@@ -48,7 +43,7 @@ func TestSharePickerPrintsOnlyTheSelection(t *testing.T) {
 	if code != 0 || stdout != "[SELECTION]window:1\n" || stderr != "" {
 		t.Fatalf("code %d stdout %q stderr %q", code, stdout, stderr)
 	}
-	want := sharepicker.Request{WindowList: "1[HC>]kitty[HT>]~[HE>]", Sources: sharepicker.AllSources, AllowToken: true}
+	want := sharepickeripc.Request{WindowList: "1[HC>]kitty[HT>]~[HE>]", Sources: sharepickeripc.AllSources, AllowToken: true}
 	if args := got.Load(); len(args) != 1 || args[0] != want {
 		t.Errorf("Pick args = %v: the window list, every source, the token flag, never multiple", args)
 	}

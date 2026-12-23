@@ -10,7 +10,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/screenshotipc"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // fakeShooter is the shell's dev.stubbe.lys.Screenshot1; an app's
@@ -114,7 +114,7 @@ func TestScreenshotTargets(t *testing.T) {
 	if got := f.modes.Load(); len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] || got[3] != want[3] {
 		t.Errorf("modes = %v, want %v", got, want)
 	}
-	if asked := p.asked.Load(); len(asked) != 1 || asked[0] != (sharepicker.Request{Sources: sharepicker.SourceWindows}) {
+	if asked := p.asked.Load(); len(asked) != 1 || asked[0] != (sharepickeripc.Request{Sources: sharepickeripc.SourceWindows}) {
 		t.Errorf("window picker asked %v", asked)
 	}
 	for _, v := range []uint32{0, 16, targetScreen | targetArea} {

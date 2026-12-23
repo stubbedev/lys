@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/ipp"
 	"github.com/stubbedev/lys/shell/internal/ipp/ipptest"
+	"github.com/stubbedev/lys/shell/service/printipc"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
 	"github.com/stubbedev/lys/shell/shell/printdialog"
 	"github.com/stubbedev/lys/ui/widget"
@@ -75,7 +76,7 @@ func newGTKPrintRig(t *testing.T) *gtkPrintRig {
 		Home:         g.home,
 		User:         "u",
 	})
-	g.r.serveShell(t, printdialog.NewDaemon(dialog).Export)
+	g.r.serveShell(t, printipc.NewDaemon(dialog).Export)
 	startFrontend(t, g.r, t.TempDir())
 	return g
 }

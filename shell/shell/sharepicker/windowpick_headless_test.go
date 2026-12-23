@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/keytest"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
 	"github.com/stubbedev/lys/ui/app"
 )
@@ -41,7 +42,7 @@ func windowPicker(t *testing.T, screen string) *pickRig {
 	p := New(Deps{App: a, Gate: gate, Windows: o, Config: func() *config.Config { return cfg }, Font: treetest.Font(t)})
 	output := apptest.On(a, func() string { return a.Session().Outputs()[0].Name })
 	r := &pickRig{t: t, a: a, p: p, o: o, gate: gate, kb: keytest.Dial(t, a), output: output, answers: make(chan string, 1)}
-	req := WindowRequest{Windows: []regionoverlay.Window{
+	req := sharepickeripc.WindowRequest{Windows: []sharepickeripc.Window{
 		{ID: "front", Output: output, X: 200, Y: 150, Width: 200, Height: 100},
 		{ID: "elsewhere", Output: "NOPE-1", X: 0, Y: 0, Width: 1000, Height: 1000},
 		{ID: "back", Output: output, X: 50, Y: 50, Width: 600, Height: 400},
@@ -73,7 +74,7 @@ func (r *pickRig) point(x, y int, under string) {
 			}
 			apptest.Dispatched(r.t, r.a)
 		}
-		hovered := apptest.On(r.a, func() regionoverlay.Window { w, _ := r.o.Hovered(); return w })
+		hovered := apptest.On(r.a, func() sharepickeripc.Window { w, _ := r.o.Hovered(); return w })
 		return hovered.ID == under
 	}, fmt.Sprintf("the overlay to have the pointer at %d,%d over %q", x, y, under))
 }
@@ -150,7 +151,7 @@ func TestHeadlessDismissTakesTheWindowPickDown(t *testing.T) {
 }
 
 func TestPickWindowFailsWhenTheOverlayCannotOpenAndAnswersEscapeWithNothing(t *testing.T) {
-	req := WindowRequest{Windows: []regionoverlay.Window{{ID: "w", Output: "DP-1", Width: 10, Height: 10}}, Screen: "DP-1"}
+	req := sharepickeripc.WindowRequest{Windows: []sharepickeripc.Window{{ID: "w", Output: "DP-1", Width: 10, Height: 10}}, Screen: "DP-1"}
 	if got, err := New(Deps{App: &app.Application{}, Gate: &regionoverlay.Gate{}}).PickWindow(portaldialogs.Caller{Handle: "/r/none"}, req); !errors.Is(err, errNoWindowPick) || got != "" {
 		t.Fatalf("a picker without the overlay answered %q %v, want errNoWindowPick", got, err)
 	}
@@ -174,6 +175,6 @@ func TestPickWindowFailsWhenTheOverlayCannotOpenAndAnswersEscapeWithNothing(t *t
 
 type endedPick struct{}
 
-func (endedPick) Request(context.Context, []regionoverlay.Window, string) (regionoverlay.Picked, bool, error) {
+func (endedPick) Request(context.Context, []sharepickeripc.Window, string) (regionoverlay.Picked, bool, error) {
 	return regionoverlay.Picked{}, false, nil
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/internal/ipp"
+	"github.com/stubbedev/lys/shell/service/printipc"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -143,17 +144,17 @@ func (hs *harness) do(fn func()) {
 
 type prepareResult struct {
 	ok       bool
-	settings []Setting
-	setup    PageSetup
+	settings []printipc.Setting
+	setup    printipc.PageSetup
 	token    uint32
 }
 
 func (hs *harness) prepare(t *testing.T) (chan prepareResult, app.LayerConfig) {
 	t.Helper()
-	return hs.prepareWith(t, testCaller, PrepareRequest{Title: "Doc"})
+	return hs.prepareWith(t, testCaller, printipc.PrepareRequest{Title: "Doc"})
 }
 
-func (hs *harness) prepareWith(t *testing.T, c portaldialogs.Caller, r PrepareRequest) (chan prepareResult, app.LayerConfig) {
+func (hs *harness) prepareWith(t *testing.T, c portaldialogs.Caller, r printipc.PrepareRequest) (chan prepareResult, app.LayerConfig) {
 	t.Helper()
 	got := make(chan prepareResult, 1)
 	go func() {
@@ -230,7 +231,7 @@ func TestPrepareListsQueuesAndAnswersTheForm(t *testing.T) {
 	if !r.ok || r.token == 0 {
 		t.Fatalf("prepare = %+v", r)
 	}
-	for _, want := range []Setting{{"printer", "office"}, {"lys-printer-n-copies", "2"}, {"orientation", "landscape"}, {"use-color", "false"}, {"print-pages", "ranges"}, {"page-ranges", "1-2"}} {
+	for _, want := range []printipc.Setting{{Key: "printer", Value: "office"}, {Key: "lys-printer-n-copies", Value: "2"}, {Key: "orientation", Value: "landscape"}, {Key: "use-color", Value: "false"}, {Key: "print-pages", Value: "ranges"}, {Key: "page-ranges", Value: "1-2"}} {
 		if !slices.Contains(r.settings, want) {
 			t.Errorf("settings %v lack %v", r.settings, want)
 		}
@@ -272,7 +273,7 @@ func TestCopiesStayInBounds(t *testing.T) {
 		treetest.Button(t, c.Root, "Print").OnClick()
 	})
 	r := <-got
-	if !slices.Contains(r.settings, Setting{"lys-printer-n-copies", "999"}) {
+	if !slices.Contains(r.settings, printipc.Setting{Key: "lys-printer-n-copies", Value: "999"}) {
 		t.Errorf("past the top = %v, want 999", r.settings)
 	}
 }
@@ -332,7 +333,7 @@ func TestCancelEscapeAndQueueing(t *testing.T) {
 	first, c := hs.prepare(t)
 	second := make(chan prepareResult, 1)
 	go func() {
-		ok, s, setup, tok := hs.h.Prepare(portaldialogs.Caller{Handle: "/r/second"}, PrepareRequest{Title: "Doc 2"})
+		ok, s, setup, tok := hs.h.Prepare(portaldialogs.Caller{Handle: "/r/second"}, printipc.PrepareRequest{Title: "Doc 2"})
 		second <- prepareResult{ok, s, setup, tok}
 	}()
 	select {
@@ -376,7 +377,7 @@ func TestPrintToFileAndAMissingScheduler(t *testing.T) {
 		treetest.Button(t, c.Root, "Print").OnClick()
 	})
 	r := <-got
-	if !slices.Contains(r.settings, Setting{"printer", fileQueue}) || !slices.Contains(r.settings, Setting{"output-uri", "file://" + out}) {
+	if !slices.Contains(r.settings, printipc.Setting{Key: "printer", Value: fileQueue}) || !slices.Contains(r.settings, printipc.Setting{Key: "output-uri", Value: "file://" + out}) {
 		t.Fatalf("settings = %v", r.settings)
 	}
 	if !hs.h.Print(testCaller, "Doc", document(t, "%PDF to file"), r.token) {
@@ -486,10 +487,10 @@ func TestPrintWithoutATokenAsks(t *testing.T) {
 func TestPrepareStartsFromTheApp(t *testing.T) {
 	hs := newHarness(t)
 	hs.printers = append(hs.printers, ipp.Printer{Name: "lab", State: ipp.StateIdle, Accepting: true})
-	got, c := hs.prepareWith(t, testCaller, PrepareRequest{
+	got, c := hs.prepareWith(t, testCaller, printipc.PrepareRequest{
 		Title:          "Doc",
-		Settings:       []Setting{{"printer", "lab"}, {"n-copies", "4"}, {"print-pages", "ranges"}, {"page-ranges", "1-2"}},
-		PageSetup:      PageSetup{Name: "na_letter"},
+		Settings:       []printipc.Setting{{Key: "printer", Value: "lab"}, {Key: "n-copies", Value: "4"}, {Key: "print-pages", Value: "ranges"}, {Key: "page-ranges", Value: "1-2"}},
+		PageSetup:      printipc.PageSetup{Name: "na_letter"},
 		AcceptLabel:    "Export",
 		HasCurrentPage: true,
 	})
@@ -510,7 +511,7 @@ func TestPrepareStartsFromTheApp(t *testing.T) {
 		t.Errorf("range = %q", e)
 	}
 	hs.do(func() { treetest.Button(t, c.Root, "Export").OnClick() })
-	if r := <-got; !slices.Contains(r.settings, Setting{"printer", "lab"}) || !slices.Contains(r.settings, Setting{"lys-printer-n-copies", "4"}) || !slices.Contains(r.settings, Setting{"n-copies", "1"}) {
+	if r := <-got; !slices.Contains(r.settings, printipc.Setting{Key: "printer", Value: "lab"}) || !slices.Contains(r.settings, printipc.Setting{Key: "lys-printer-n-copies", Value: "4"}) || !slices.Contains(r.settings, printipc.Setting{Key: "n-copies", Value: "1"}) {
 		t.Errorf("settings = %v", r.settings)
 	}
 }
@@ -549,7 +550,7 @@ func TestFormFollowsThePrinter(t *testing.T) {
 	}
 	hs.do(func() { treetest.Button(t, c.Root, "Print").OnClick() })
 	r := <-got
-	if !slices.Contains(r.settings, Setting{"paper-format", "iso_a5"}) || !slices.Contains(r.settings, Setting{"printer", "photo"}) {
+	if !slices.Contains(r.settings, printipc.Setting{Key: "paper-format", Value: "iso_a5"}) || !slices.Contains(r.settings, printipc.Setting{Key: "printer", Value: "photo"}) {
 		t.Errorf("settings = %v", r.settings)
 	}
 }
@@ -620,7 +621,7 @@ func TestSheetTakesLysUiParts(t *testing.T) {
 func TestTheDialogIsOpenedForTheRequestWindow(t *testing.T) {
 	hs := newHarness(t)
 	caller := portaldialogs.Caller{Handle: "/r/parent", AppID: "org.app", ParentWindow: "wayland:abc", Modal: true}
-	got, _ := hs.prepareWith(t, caller, PrepareRequest{Title: "Doc"})
+	got, _ := hs.prepareWith(t, caller, printipc.PrepareRequest{Title: "Doc"})
 	hs.mu.Lock()
 	spec := hs.specs[len(hs.specs)-1]
 	hs.mu.Unlock()

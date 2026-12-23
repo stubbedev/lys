@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/ipp"
 	"github.com/stubbedev/lys/shell/internal/keytest"
+	"github.com/stubbedev/lys/shell/service/printipc"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
 	"github.com/stubbedev/lys/ui/app"
 )
@@ -25,7 +26,7 @@ func TestHeadlessEscapeCancelsByItsSymbol(t *testing.T) {
 	t.Cleanup(func() { h.Dismiss(handle) })
 	answers := make(chan bool, 1)
 	go func() {
-		ok, _, _, _ := h.Prepare(portaldialogs.Caller{Handle: handle}, PrepareRequest{Title: "Doc"})
+		ok, _, _, _ := h.Prepare(portaldialogs.Caller{Handle: handle}, printipc.PrepareRequest{Title: "Doc"})
 		answers <- ok
 	}()
 	kb := keytest.Dial(t, a)

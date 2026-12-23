@@ -1,10 +1,10 @@
-args: portal show screenshot --mode regoin
+args: colorpicker --format heex
 code: 2
 --- stdout
 --- stderr
-error: invalid value 'regoin' for '--mode <MODE>'
-  [possible values: region, output, screen, window]
+error: invalid value 'heex' for '--format <FORMAT>'
+  [possible values: hex, rgb, hsl, hsv, oklch, cmyk]
 
-  tip: a similar value exists: 'region'
+  tip: a similar value exists: 'hex'
 
 For more information, try '--help'.

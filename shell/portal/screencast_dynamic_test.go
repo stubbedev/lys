@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // Where the compositor offers its cast target, a monitor request's
@@ -21,7 +21,7 @@ func TestScreenCastStreamsTheCastTarget(t *testing.T) {
 	if code != ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
-	want := sharepicker.Request{Sources: sharepicker.SourceOutputs | sharepicker.SourceRegions | sharepicker.SourceDynamic, AllowToken: true}
+	want := sharepickeripc.Request{Sources: sharepickeripc.SourceOutputs | sharepickeripc.SourceRegions | sharepickeripc.SourceDynamic, AllowToken: true}
 	if asked := p.asked.Load(); len(asked) != 1 || asked[0] != want {
 		t.Errorf("picker asked %v, want %+v", asked, want)
 	}
@@ -59,7 +59,7 @@ func TestScreenCastRefusesTheCastTargetNotOffered(t *testing.T) {
 	if code, _ := r.castStart(t); code != ResponseOther || len(f.started.Load()) != 0 {
 		t.Errorf("an unoffered cast target = %d, started %v", code, f.started.Load())
 	}
-	want := sharepicker.Request{Sources: sharepicker.SourceOutputs | sharepicker.SourceRegions}
+	want := sharepickeripc.Request{Sources: sharepickeripc.SourceOutputs | sharepickeripc.SourceRegions}
 	if asked := p.asked.Load(); len(asked) != 1 || asked[0] != want {
 		t.Errorf("picker asked %v, want %+v", asked, want)
 	}
@@ -68,10 +68,10 @@ func TestScreenCastRefusesTheCastTargetNotOffered(t *testing.T) {
 // A window-only request never offers the cast target, which streams as
 // a monitor.
 func TestPickerSourcesOfferTheCastTargetWithMonitorsOnly(t *testing.T) {
-	if got := pickerSources(sourceWindow, true); got != sharepicker.SourceWindows {
+	if got := pickerSources(sourceWindow, true); got != sharepickeripc.SourceWindows {
 		t.Errorf("a window request offers %#x", got)
 	}
-	if got := pickerSources(sourceMonitor, true); got&sharepicker.SourceDynamic == 0 {
+	if got := pickerSources(sourceMonitor, true); got&sharepickeripc.SourceDynamic == 0 {
 		t.Errorf("a monitor request on a compositor with a cast target offers %#x", got)
 	}
 }

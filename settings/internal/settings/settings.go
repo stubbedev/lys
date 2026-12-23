@@ -128,6 +128,7 @@ func Run(page, setting string) error {
 		screenShares:      func() (shareSource, func(), error) { return followShares(dialSessionBus) },
 		notify:            sendNotification,
 		shellCommand:      runShellCommand,
+		previewPicker:     func() error { return previewSharePicker(dialSessionBus) },
 		checkPAM:          checkPAMService,
 		readAccounts:      accounts.ReadDatabase,
 		changeAccount:     changeAccountOver(dialSystemBus),

@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/recorder"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 	"github.com/stubbedev/lys/shell/shell/colorpicker"
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
 	"github.com/stubbedev/lys/shell/shell/screenshot"
@@ -109,7 +110,7 @@ func (s *captureServices) serve(conn *dbus.Conn) (stop func()) {
 	}
 	var down teardown
 	down.export(conn, "screenshot", screenshot.NewDaemon(s.host).Export)
-	down.export(conn, "share picker", sharepicker.NewDaemon(s.picker).Export)
+	down.export(conn, "share picker", sharepickeripc.NewDaemon(s.picker).Export)
 	return down.run
 }
 

@@ -1,7 +1,6 @@
-// Package filechooser is the shell's dev.stubbe.lys.FileChooser1 host
-// (lys-shell services/file_chooser and shell/file_chooser): the file
-// dialog behind the portal backend's FileChooser.
-package filechooser
+// Package filechooseripc is dev.stubbe.lys.FileChooser1: the shell's file
+// dialog, behind the portal backend's FileChooser.
+package filechooseripc
 
 import (
 	"context"

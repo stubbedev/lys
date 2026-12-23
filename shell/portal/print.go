@@ -6,7 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/shell/printdialog"
+	"github.com/stubbedev/lys/shell/service/printipc"
 )
 
 // printPortal is org.freedesktop.impl.portal.Print over the shell's
@@ -26,14 +26,14 @@ func printIface(r requests) dbusx.Interface {
 // settings and page setup, and replies the settings, the page setup
 // and the token Print takes.
 func (p printPortal) PreparePrint(handle dbus.ObjectPath, appID, parent, title string, settings, pageSetup, options Vardict) (uint32, Vardict, *dbus.Error) {
-	client := printdialog.NewClient(p.conn)
+	client := printipc.NewClient(p.conn)
 	c, ok := p.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
 		return ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
 	c.modal(options)
-	req := printdialog.PrepareRequest{
+	req := printipc.PrepareRequest{
 		Title:         title,
 		Settings:      printSettings(settings),
 		PageSetup:     parsePageSetup(pageSetup),
@@ -59,21 +59,21 @@ func (p printPortal) PreparePrint(handle dbus.ObjectPath, appID, parent, title s
 
 // printSettings are the app's GtkPrintSettings, each a string; a value
 // of another type is skipped.
-func printSettings(settings Vardict) []printdialog.Setting {
-	out := make([]printdialog.Setting, 0, len(settings))
+func printSettings(settings Vardict) []printipc.Setting {
+	out := make([]printipc.Setting, 0, len(settings))
 	for key, v := range settings {
 		if s, ok := v.Value().(string); ok {
-			out = append(out, printdialog.Setting{Key: key, Value: s})
+			out = append(out, printipc.Setting{Key: key, Value: s})
 		}
 	}
-	slices.SortFunc(out, func(a, b printdialog.Setting) int { return strings.Compare(a.Key, b.Key) })
+	slices.SortFunc(out, func(a, b printipc.Setting) int { return strings.Compare(a.Key, b.Key) })
 	return out
 }
 
 // parsePageSetup reads the app's GtkPageSetup; missing keys stay zero.
-func parsePageSetup(v Vardict) printdialog.PageSetup {
+func parsePageSetup(v Vardict) printipc.PageSetup {
 	num := func(key string) float64 { f, _ := v[key].Value().(float64); return f }
-	return printdialog.PageSetup{
+	return printipc.PageSetup{
 		PPDName: stringOr(v, "PPDName", ""), Name: stringOr(v, "Name", ""), DisplayName: stringOr(v, "DisplayName", ""),
 		Width: num("Width"), Height: num("Height"),
 		MarginTop: num("MarginTop"), MarginBottom: num("MarginBottom"), MarginLeft: num("MarginLeft"), MarginRight: num("MarginRight"),
@@ -84,7 +84,7 @@ func parsePageSetup(v Vardict) printdialog.PageSetup {
 // pageSetupDict is a GtkPageSetup as the portal returns it: the names
 // and orientation as strings, the size and margins as doubles in
 // millimetres.
-func pageSetupDict(s printdialog.PageSetup) Vardict {
+func pageSetupDict(s printipc.PageSetup) Vardict {
 	return Vardict{
 		"PPDName": dbus.MakeVariant(s.PPDName), "Name": dbus.MakeVariant(s.Name), "DisplayName": dbus.MakeVariant(s.DisplayName),
 		"Width": dbus.MakeVariant(s.Width), "Height": dbus.MakeVariant(s.Height),
@@ -102,7 +102,7 @@ func (p printPortal) Print(handle dbus.ObjectPath, appID, parent, title string, 
 		return ResponseOther, Vardict{}, dbusx.InvalidArgs(err.Error())
 	}
 	defer func() { _ = doc.Close() }()
-	client := printdialog.NewClient(p.conn)
+	client := printipc.NewClient(p.conn)
 	c, ok := p.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
 		return ResponseOther, Vardict{}, nil

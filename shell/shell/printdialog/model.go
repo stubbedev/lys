@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/ipp"
+	"github.com/stubbedev/lys/shell/service/printipc"
 )
 
 // paper is one size the form offers: its label, GTK's paper name (the
@@ -373,70 +374,70 @@ const printerSide = "lys-printer-"
 // nothing (GTK 3 draws every one, GTK 4 all but the copies and pages
 // per sheet), and the form's under printerSide; Print to File's app
 // lays out all of it.
-func (f form) appSettings(printer string) []Setting {
+func (f form) appSettings(printer string) []printipc.Setting {
 	s := f.settings(printer)
 	if printer == fileQueue {
 		return s
 	}
-	out := make([]Setting, 0, len(s)+len(sheetLayout))
-	var printerSet []Setting
+	out := make([]printipc.Setting, 0, len(s)+len(sheetLayout))
+	var printerSet []printipc.Setting
 	for _, kv := range s {
 		none, ok := sheetLayout[kv.Key]
 		if !ok {
 			out = append(out, kv)
 			continue
 		}
-		out = append(out, Setting{kv.Key, none})
-		printerSet = append(printerSet, Setting{printerSide + kv.Key, kv.Value})
+		out = append(out, printipc.Setting{Key: kv.Key, Value: none})
+		printerSet = append(printerSet, printipc.Setting{Key: printerSide + kv.Key, Value: kv.Value})
 	}
 	return append(out, printerSet...)
 }
 
 // settings are the form as GtkPrintSettings keys, the printer GTK's
 // dialog records included, and Print to File's output.
-func (f form) settings(printer string) []Setting {
+func (f form) settings(printer string) []printipc.Setting {
 	orientation := "portrait"
 	if f.landscape {
 		orientation = "landscape"
 	}
-	s := []Setting{
-		{"printer", printer},
-		{"n-copies", strconv.Itoa(f.copies)},
-		{"orientation", orientation},
-		{"paper-format", f.paper.gtk},
-		{"paper-width", mm(f.paper.width)},
-		{"paper-height", mm(f.paper.height)},
-		{"use-color", strconv.FormatBool(f.color != "monochrome")},
-		{"duplex", gtkDuplex[f.side]},
-		{"quality", gtkQuality[f.quality]},
+	s := []printipc.Setting{
+		{Key: "printer", Value: printer},
+		{Key: "n-copies", Value: strconv.Itoa(f.copies)},
+		{Key: "orientation", Value: orientation},
+		{Key: "paper-format", Value: f.paper.gtk},
+		{Key: "paper-width", Value: mm(f.paper.width)},
+		{Key: "paper-height", Value: mm(f.paper.height)},
+		{Key: "use-color", Value: strconv.FormatBool(f.color != "monochrome")},
+		{Key: "duplex", Value: gtkDuplex[f.side]},
+		{Key: "quality", Value: gtkQuality[f.quality]},
 	}
 	s = append(s,
-		Setting{"number-up", strconv.Itoa(int(f.numberUp))},
-		Setting{"number-up-layout", f.layout},
-		Setting{"page-set", f.pageSet},
-		Setting{"reverse", strconv.FormatBool(f.reverse)},
-		Setting{"collate", strconv.FormatBool(f.collate)},
-		Setting{"scale", strconv.Itoa(f.scale)},
+		printipc.Setting{Key: "number-up", Value: strconv.Itoa(int(f.numberUp))},
+		printipc.Setting{Key: "number-up-layout", Value: f.layout},
+		printipc.Setting{Key: "page-set", Value: f.pageSet},
+		printipc.Setting{Key: "reverse", Value: strconv.FormatBool(f.reverse)},
+		printipc.Setting{Key: "collate", Value: strconv.FormatBool(f.collate)},
+		printipc.Setting{Key: "scale", Value: strconv.Itoa(f.scale)},
 	)
 	for _, kv := range [][2]string{{"default-source", f.source}, {"media-type", f.mediaType}, {"output-bin", f.outputBin}} {
 		if kv[1] != "" {
-			s = append(s, Setting{kv[0], kv[1]})
+			s = append(s, printipc.Setting{Key: kv[0], Value: kv[1]})
 		}
 	}
 	if f.output != "" {
 		format := strings.TrimPrefix(filepath.Ext(f.output), ".")
-		s = append(s, Setting{"output-uri", fileuri.FromPath(f.output)}, Setting{"output-file-format", format})
+		s = append(s, printipc.Setting{Key: "output-uri", Value: fileuri.FromPath(f.output)}, printipc.Setting{Key: "output-file-format", Value: format})
 	}
 	switch f.pages {
 	case pagesCurrent:
-		return append(s, Setting{"print-pages", "current"})
+		return append(s, printipc.Setting{Key: "print-pages", Value: "current"})
 	case pagesSelection:
-		return append(s, Setting{"print-pages", "selection"})
+		return append(s, printipc.Setting{Key: "print-pages", Value: "selection"})
 	}
 	if rs, ok := f.pageList(); ok {
-		return append(s, Setting{"print-pages", "ranges"}, Setting{"page-ranges", gtkRanges(rs)})
+		return append(s, printipc.Setting{Key: "print-pages", Value: "ranges"}, printipc.Setting{Key: "page-ranges", Value: gtkRanges(rs)})
 	}
-	return append(s, Setting{"print-pages", "all"})
+	return append(s, printipc.Setting{Key: "print-pages", Value: "all"})
 }
 
 // defaultMargin is GTK's default margin of a sheet of paper, a quarter
@@ -444,12 +445,12 @@ func (f form) settings(printer string) []Setting {
 const defaultMargin = 6.35
 
 // pageSetup is the GtkPageSetup the portal returns for the form.
-func (f form) pageSetup() PageSetup {
+func (f form) pageSetup() printipc.PageSetup {
 	orientation := "portrait"
 	if f.landscape {
 		orientation = "landscape"
 	}
-	return PageSetup{
+	return printipc.PageSetup{
 		Name: f.paper.gtk, DisplayName: f.paper.label, Width: f.paper.width, Height: f.paper.height,
 		MarginTop: defaultMargin, MarginBottom: defaultMargin, MarginLeft: defaultMargin, MarginRight: defaultMargin,
 		Orientation: orientation,
@@ -541,7 +542,7 @@ func (f form) media() ipp.Attr {
 // initialForm is the form a request opens on: the queue's defaults,
 // overridden by the app's settings and page setup where the queue
 // offers what they name.
-func initialForm(r PrepareRequest, c capabilities) form {
+func initialForm(r printipc.PrepareRequest, c capabilities) form {
 	in := map[string]string{}
 	for _, s := range r.Settings {
 		in[s.Key] = s.Value

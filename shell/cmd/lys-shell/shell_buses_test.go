@@ -27,6 +27,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/brightnessipc"
 	"github.com/stubbedev/lys/shell/service/calendaripc"
 	"github.com/stubbedev/lys/shell/service/clipboardipc"
+	"github.com/stubbedev/lys/shell/service/filechooseripc"
 	"github.com/stubbedev/lys/shell/service/focusipc"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
 	"github.com/stubbedev/lys/shell/service/idleinhibitipc"
@@ -34,8 +35,10 @@ import (
 	"github.com/stubbedev/lys/shell/service/mtp"
 	"github.com/stubbedev/lys/shell/service/nightlightipc"
 	"github.com/stubbedev/lys/shell/service/notificationsipc"
+	"github.com/stubbedev/lys/shell/service/printipc"
 	"github.com/stubbedev/lys/shell/service/recorderipc"
 	"github.com/stubbedev/lys/shell/service/screenshotipc"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 	"github.com/stubbedev/lys/shell/service/shellipc"
 	"github.com/stubbedev/lys/shell/service/sni"
 	"github.com/stubbedev/lys/shell/service/trayipc"
@@ -43,9 +46,6 @@ import (
 	"github.com/stubbedev/lys/shell/service/wallpaperipc"
 	"github.com/stubbedev/lys/shell/service/widgetipc"
 	"github.com/stubbedev/lys/shell/shell/dialogqueue"
-	"github.com/stubbedev/lys/shell/shell/filechooser"
-	"github.com/stubbedev/lys/shell/shell/printdialog"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
 
 var shellSessionNames = []string{
@@ -53,10 +53,10 @@ var shellSessionNames = []string{
 }
 
 var shellInterfaces = []dbusx.Address{
-	pulse.Address, baripc.Address, brightnessipc.Address, calendaripc.Address, clipboardipc.Address, dialogqueue.ConfirmAddress, filechooser.Address, focusipc.Address,
+	pulse.Address, baripc.Address, brightnessipc.Address, calendaripc.Address, clipboardipc.Address, dialogqueue.ConfirmAddress, filechooseripc.Address, focusipc.Address,
 	idleinhibitipc.Address, launcherbus.Address, mpris.Address, mtp.Address, nightlightipc.Address, notificationsipc.Address,
-	portaldialogs.Address, printdialog.Address, recorderipc.Address, screenshotipc.Address,
-	sharepicker.Address, shellipc.Address, trayipc.Address, vpnipc.Address, wallpaperipc.Address, widgetipc.Address,
+	portaldialogs.Address, printipc.Address, recorderipc.Address, screenshotipc.Address,
+	sharepickeripc.Address, shellipc.Address, trayipc.Address, vpnipc.Address, wallpaperipc.Address, widgetipc.Address,
 }
 
 func reach(t *testing.T, conn *dbus.Conn, at dbusx.Address) error {
@@ -269,10 +269,7 @@ func TestOnlyDialogsStartAStoppedShell(t *testing.T) {
 		})
 	}
 	for _, args := range [][]string{
-		{"portal", "show", "access"},
-		{"portal", "show", "file-chooser"},
-		{"portal", "show", "print"},
-		{"portal", "show", "screen-cast"},
+		{"portal", "share-picker"},
 		{"screenshot", "region"},
 		{"wallpaper", "next"},
 	} {
@@ -291,8 +288,8 @@ func TestOnlyDialogsStartAStoppedShell(t *testing.T) {
 
 func TestTheInterfacesADialogIsAskedThroughAreTheActivatableOnes(t *testing.T) {
 	want := []dbusx.Address{
-		dialogqueue.ConfirmAddress, filechooser.Address, portaldialogs.Address, printdialog.Address,
-		screenshotipc.Address, sharepicker.Address, wallpaperipc.Address,
+		dialogqueue.ConfirmAddress, filechooseripc.Address, portaldialogs.Address, printipc.Address,
+		screenshotipc.Address, sharepickeripc.Address, wallpaperipc.Address,
 	}
 	paths := map[dbus.ObjectPath]string{}
 	for _, at := range shellInterfaces {

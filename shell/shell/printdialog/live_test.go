@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/ipp"
 	"github.com/stubbedev/lys/shell/internal/ipp/ipptest"
+	"github.com/stubbedev/lys/shell/service/printipc"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -41,7 +42,7 @@ func TestTheDialogShowsBeforeTheScheduler(t *testing.T) {
 	srv := overIPP(t, hs, time.Hour)
 	srv.SetPrinter("office", idlePrinter()...)
 	srv.Hold()
-	go hs.h.Prepare(testCaller, PrepareRequest{Title: "Doc"})
+	go hs.h.Prepare(testCaller, printipc.PrepareRequest{Title: "Doc"})
 	c := waittest.For(t, hs.opened, "the dialog to show before the scheduler answers")
 	if replies := srv.Replies(); replies != 0 {
 		t.Fatalf("the dialog mapped after %d replies, want before any", replies)
@@ -65,7 +66,7 @@ func TestTheDialogShowsBeforeTheScheduler(t *testing.T) {
 // The scheduler's default is selected, the user's lpoptions default
 // over it, and the app's printer over both.
 func TestTheDefaultPrinterIsSelected(t *testing.T) {
-	selected := func(hs *harness, r PrepareRequest) string {
+	selected := func(hs *harness, r printipc.PrepareRequest) string {
 		t.Helper()
 		got, c := hs.prepareWith(t, testCaller, r)
 		var name string
@@ -79,11 +80,11 @@ func TestTheDefaultPrinterIsSelected(t *testing.T) {
 	}
 	hs := newHarness(t)
 	hs.printers = []ipp.Printer{{Name: "first"}, {Name: "second"}, {Name: "third"}}
-	if got := selected(hs, PrepareRequest{}); got != "first" {
+	if got := selected(hs, printipc.PrepareRequest{}); got != "first" {
 		t.Errorf("without a default %s is selected, want the first", got)
 	}
 	hs.def = "second"
-	if got := selected(hs, PrepareRequest{}); got != "second" {
+	if got := selected(hs, printipc.PrepareRequest{}); got != "second" {
 		t.Errorf("CUPS' default second: %s is selected", got)
 	}
 	lp := filepath.Join(t.TempDir(), "lpoptions")
@@ -91,13 +92,13 @@ func TestTheDefaultPrinterIsSelected(t *testing.T) {
 		t.Fatal(err)
 	}
 	hs.h.d.LPOptions = lp
-	if got := selected(hs, PrepareRequest{}); got != "third" {
+	if got := selected(hs, printipc.PrepareRequest{}); got != "third" {
 		t.Errorf("lpoptions' Default third: %s is selected", got)
 	}
-	if got := selected(hs, PrepareRequest{Settings: []Setting{{"printer", "first"}}}); got != "first" {
+	if got := selected(hs, printipc.PrepareRequest{Settings: []printipc.Setting{{Key: "printer", Value: "first"}}}); got != "first" {
 		t.Errorf("the app's printer first: %s is selected", got)
 	}
-	if got := selected(hs, PrepareRequest{Settings: []Setting{{"printer", "gone"}}}); got != "third" {
+	if got := selected(hs, printipc.PrepareRequest{Settings: []printipc.Setting{{Key: "printer", Value: "gone"}}}); got != "third" {
 		t.Errorf("an app printer not listed: %s is selected, want the user's default", got)
 	}
 }

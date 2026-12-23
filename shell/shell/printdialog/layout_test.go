@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/shell/internal/ipp"
+	"github.com/stubbedev/lys/shell/service/printipc"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -40,35 +41,35 @@ func TestLayoutSettingsAndJobAttrs(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		edit     func(*form)
-		settings []Setting
+		settings []printipc.Setting
 		attrs    map[string]string
 		absent   []string
 	}{
 		{
 			"four up, even pages, reversed",
 			func(f *form) { f.numberUp, f.pageSet, f.reverse = 4, "even", true },
-			[]Setting{{"number-up", "4"}, {"page-set", "even"}, {"reverse", "true"}},
+			[]printipc.Setting{{Key: "number-up", Value: "4"}, {Key: "page-set", Value: "even"}, {Key: "reverse", Value: "true"}},
 			map[string]string{"page-set": "even", "output-order": "reverse-order", "number-up-layout": "lrtb", "multiple-document-handling": "separate-documents-uncollated-copies"},
 			nil,
 		},
 		{
 			"collated, scaled, odd",
 			func(f *form) { f.collate, f.scale, f.scaling, f.pageSet = true, 75, "fit", "odd" },
-			[]Setting{{"collate", "true"}, {"scale", "75"}, {"page-set", "odd"}},
+			[]printipc.Setting{{Key: "collate", Value: "true"}, {Key: "scale", Value: "75"}, {Key: "page-set", Value: "odd"}},
 			map[string]string{"print-scaling": "fit", "page-set": "odd", "multiple-document-handling": "separate-documents-collated-copies"},
 			[]string{"number-up", "output-order"},
 		},
 		{
 			"defaults",
 			func(*form) {},
-			[]Setting{{"number-up", "1"}, {"page-set", "all"}, {"reverse", "false"}},
+			[]printipc.Setting{{Key: "number-up", Value: "1"}, {Key: "page-set", Value: "all"}, {Key: "reverse", Value: "false"}},
 			map[string]string{"media": "iso_a4_210x297mm"},
 			[]string{"number-up", "page-set", "output-order", "print-scaling", "media-col", "output-bin"},
 		},
 		{
 			"tray, media type and output tray",
 			func(f *form) { f.source, f.mediaType, f.outputBin = "tray-2", "photographic", "face-down" },
-			[]Setting{{"default-source", "tray-2"}, {"media-type", "photographic"}, {"output-bin", "face-down"}},
+			[]printipc.Setting{{Key: "default-source", Value: "tray-2"}, {Key: "media-type", Value: "photographic"}, {Key: "output-bin", Value: "face-down"}},
 			map[string]string{"output-bin": "face-down"},
 			[]string{"media"},
 		},
@@ -115,21 +116,21 @@ func TestLayoutSettingsAndJobAttrs(t *testing.T) {
 func TestTheAppLaysOutOnlyForAFile(t *testing.T) {
 	f := form{copies: 3, paper: a4(), color: "color", side: "one-sided", quality: qualityNormal, numberUp: 4, layout: "tblr", pageSet: "odd", reverse: true, collate: true, scale: 80}
 	app := f.appSettings("office")
-	for _, want := range []Setting{
-		{"n-copies", "1"},
-		{"number-up", "1"},
-		{"number-up-layout", "lrtb"},
-		{"page-set", "all"},
-		{"reverse", "false"},
-		{"collate", "false"},
-		{"lys-printer-n-copies", "3"},
-		{"lys-printer-number-up", "4"},
-		{"lys-printer-number-up-layout", "tblr"},
-		{"lys-printer-page-set", "odd"},
-		{"lys-printer-reverse", "true"},
-		{"lys-printer-collate", "true"},
-		{"scale", "80"},
-		{"printer", "office"},
+	for _, want := range []printipc.Setting{
+		{Key: "n-copies", Value: "1"},
+		{Key: "number-up", Value: "1"},
+		{Key: "number-up-layout", Value: "lrtb"},
+		{Key: "page-set", Value: "all"},
+		{Key: "reverse", Value: "false"},
+		{Key: "collate", Value: "false"},
+		{Key: "lys-printer-n-copies", Value: "3"},
+		{Key: "lys-printer-number-up", Value: "4"},
+		{Key: "lys-printer-number-up-layout", Value: "tblr"},
+		{Key: "lys-printer-page-set", Value: "odd"},
+		{Key: "lys-printer-reverse", Value: "true"},
+		{Key: "lys-printer-collate", Value: "true"},
+		{Key: "scale", Value: "80"},
+		{Key: "printer", Value: "office"},
 	} {
 		if !slices.Contains(app, want) {
 			t.Errorf("a printer's app settings %v lack %v", app, want)
@@ -143,10 +144,10 @@ func TestTheAppLaysOutOnlyForAFile(t *testing.T) {
 	if !slices.Equal(file, f.settings(fileQueue)) {
 		t.Errorf("Print to File's app settings %v, want the form's %v", file, f.settings(fileQueue))
 	}
-	if slices.ContainsFunc(file, func(s Setting) bool { return strings.HasPrefix(s.Key, printerSide) }) {
+	if slices.ContainsFunc(file, func(s printipc.Setting) bool { return strings.HasPrefix(s.Key, printerSide) }) {
 		t.Errorf("Print to File's app settings %v carry a printer's layout", file)
 	}
-	back := initialForm(PrepareRequest{Settings: app}, capabilitiesOf(&ipp.Printer{NumberUp: allNumberUp}))
+	back := initialForm(printipc.PrepareRequest{Settings: app}, capabilitiesOf(&ipp.Printer{NumberUp: allNumberUp}))
 	if back.copies != 3 || back.numberUp != 4 || back.layout != "tblr" || back.pageSet != "odd" || !back.reverse || !back.collate {
 		t.Errorf("the settings an app keeps reopen as %+v", back)
 	}
@@ -167,7 +168,7 @@ func TestTheLayoutReachesTheAppAndThePrinter(t *testing.T) {
 		treetest.Button(t, c.Root, "Print").OnClick()
 	})
 	r := <-got
-	for _, want := range []Setting{{"number-up", "1"}, {"page-set", "all"}, {"reverse", "false"}, {"lys-printer-number-up", "4"}, {"lys-printer-page-set", "even"}, {"lys-printer-reverse", "true"}} {
+	for _, want := range []printipc.Setting{{Key: "number-up", Value: "1"}, {Key: "page-set", Value: "all"}, {Key: "reverse", Value: "false"}, {Key: "lys-printer-number-up", Value: "4"}, {Key: "lys-printer-page-set", Value: "even"}, {Key: "lys-printer-reverse", Value: "true"}} {
 		if !slices.Contains(r.settings, want) {
 			t.Errorf("settings %v lack %v", r.settings, want)
 		}
@@ -239,7 +240,7 @@ func TestTheLastFormIsKeptPerAppAndPrinter(t *testing.T) {
 	})
 	<-got
 	read := func(caller string) (float64, string, string) {
-		got, c := hs.prepareWith(t, callerFor(caller), PrepareRequest{Title: "Doc"})
+		got, c := hs.prepareWith(t, callerFor(caller), printipc.PrepareRequest{Title: "Doc"})
 		dropdowns := treetest.All[*widget.Dropdown](c.Root)
 		var n float64
 		var up, color string
@@ -258,7 +259,7 @@ func TestTheLastFormIsKeptPerAppAndPrinter(t *testing.T) {
 		t.Errorf("another app opens on %v copies, %s up, %s; want the defaults", n, up, color)
 	}
 	hs.h.presets.file.Wait()
-	if s := loadPresets(presets).settings(testCaller.AppID, "office"); !slices.Contains(s, Setting{"n-copies", "3"}) || slices.ContainsFunc(s, func(x Setting) bool { return x.Key == "printer" }) {
+	if s := loadPresets(presets).settings(testCaller.AppID, "office"); !slices.Contains(s, printipc.Setting{Key: "n-copies", Value: "3"}) || slices.ContainsFunc(s, func(x printipc.Setting) bool { return x.Key == "printer" }) {
 		t.Errorf("after a restart the preset reads %v", s)
 	}
 	got, c = hs.prepare(t)

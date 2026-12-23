@@ -1,4 +1,7 @@
-package sharepicker
+// Package sharepickeripc is dev.stubbe.lys.SharePicker1: the shell's picker
+// of what to share of the screen, behind the portal backend's ScreenCast,
+// and the targets it answers with.
+package sharepickeripc
 
 import (
 	"context"
@@ -9,7 +12,6 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/shell/regionoverlay"
 )
 
 // Interface is the share picker's interface.
@@ -42,28 +44,36 @@ type Request struct {
 	Multiple   bool
 }
 
+// Window is a window a click can pick, (ssiiii): its identifier, the
+// output that shows it, and its global logical rectangle.
+type Window struct {
+	ID                  string
+	Output              string
+	X, Y, Width, Height int32
+}
+
 // WindowRequest is one click-to-pick, (a(ssiiii)s): the windows a click
 // can pick, front to back on each output, and the output Enter shares,
 // "" for none.
 type WindowRequest struct {
-	Windows []regionoverlay.Window
+	Windows []Window
 	Screen  string
 }
 
-// picker is what the daemon serves: the Picker, or a fake in tests.
-type picker interface {
+// Host shows the picker and the click-to-pick overlay; each blocks until
+// the user answers.
+type Host interface {
 	Pick(portaldialogs.Caller, Request) string
 	PickWindow(portaldialogs.Caller, WindowRequest) (string, error)
+	// Dismiss takes down what shows for the request at handle.
 	Dismiss(handle string)
 }
 
-// Daemon exports a Picker as dev.stubbe.lys.SharePicker1.
-type Daemon struct {
-	picker picker
-}
+// Daemon serves a Host as dev.stubbe.lys.SharePicker1.
+type Daemon struct{ host Host }
 
-// NewDaemon wraps the picker for export.
-func NewDaemon(p *Picker) *Daemon { return &Daemon{picker: p} }
+// NewDaemon wraps the host for export.
+func NewDaemon(host Host) *Daemon { return &Daemon{host: host} }
 
 // Export serves the interface on conn until the returned func runs.
 func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
@@ -78,7 +88,7 @@ func (d *Daemon) Pick(c portaldialogs.Caller, r Request) (string, *dbus.Error) {
 	if r.Sources&AllSources == 0 {
 		return "", dbus.MakeFailedError(fmt.Errorf("share picker: no kind of source to offer in %#x", uint32(r.Sources)))
 	}
-	return d.picker.Pick(c, r), nil
+	return d.host.Pick(c, r), nil
 }
 
 // PickWindow opens the click-to-pick overlay and blocks until a click
@@ -90,7 +100,7 @@ func (d *Daemon) PickWindow(c portaldialogs.Caller, r WindowRequest) (string, *d
 	if len(r.Windows) == 0 {
 		return "", dbus.MakeFailedError(errors.New("share picker: no window to pick from"))
 	}
-	selection, err := d.picker.PickWindow(c, r)
+	selection, err := d.host.PickWindow(c, r)
 	if err != nil {
 		return "", dbus.MakeFailedError(err)
 	}
@@ -102,13 +112,13 @@ const previewHandle = "/dev/stubbe/lys/preview/share-picker"
 // Preview shows the picker offering every source, with no restore token
 // to grant, and returns at once: what is picked never leaves the shell.
 func (d *Daemon) Preview() *dbus.Error {
-	go d.picker.Pick(portaldialogs.Caller{Handle: previewHandle}, Request{Sources: AllSources})
+	go d.host.Pick(portaldialogs.Caller{Handle: previewHandle}, Request{Sources: AllSources})
 	return nil
 }
 
 // Dismiss cancels the picker showing for the request at handle.
 func (d *Daemon) Dismiss(handle string) *dbus.Error {
-	d.picker.Dismiss(handle)
+	d.host.Dismiss(handle)
 	return nil
 }
 

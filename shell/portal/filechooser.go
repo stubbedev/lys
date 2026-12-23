@@ -15,7 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/shell/filechooser"
+	"github.com/stubbedev/lys/shell/service/filechooseripc"
 )
 
 // fileChooser is org.freedesktop.impl.portal.FileChooser over the
@@ -30,13 +30,13 @@ func fileChooserIface(r requests) dbusx.Interface {
 	}
 }
 
-func (f fileChooser) client() *filechooser.Client { return filechooser.NewClient(f.conn) }
+func (f fileChooser) client() *filechooseripc.Client { return filechooseripc.NewClient(f.conn) }
 
 // chooserOpts are the options OpenFile, SaveFile and SaveFiles share:
 // the filters and the one to start on, the choices, and the confirm
 // button's label.
 type chooserOpts struct {
-	filters []filechooser.Filter
+	filters []filechooseripc.Filter
 	current int32
 	choices []portaldialogs.Choice
 	accept  string
@@ -48,13 +48,13 @@ type chooserOpts struct {
 func chooserOptions(options Vardict) (chooserOpts, error) {
 	o := chooserOpts{filters: fileFilters(options), accept: stringOr(options, "accept_label", "")}
 	if v, ok := options["current_filter"]; ok {
-		var cf filechooser.Filter
+		var cf filechooseripc.Filter
 		if err := dbus.Store([]any{v.Value()}, &cf); err != nil {
 			return chooserOpts{}, fmt.Errorf("malformed current_filter: %w", err)
 		}
-		switch i := slices.IndexFunc(o.filters, func(f filechooser.Filter) bool { return reflect.DeepEqual(f, cf) }); {
+		switch i := slices.IndexFunc(o.filters, func(f filechooseripc.Filter) bool { return reflect.DeepEqual(f, cf) }); {
 		case len(o.filters) == 0:
-			o.filters = []filechooser.Filter{cf}
+			o.filters = []filechooseripc.Filter{cf}
 		case i >= 0:
 			current, err := intconv.Exact[int32](i)
 			if err != nil {
@@ -89,7 +89,7 @@ func (f fileChooser) OpenFile(handle dbus.ObjectPath, appID, parent, title strin
 	c.modal(options)
 	multiple, _ := optBool(options, "multiple")
 	directory, _ := optBool(options, "directory")
-	res, err := client.Open(c.onShell(), c.caller, filechooser.OpenRequest{
+	res, err := client.Open(c.onShell(), c.caller, filechooseripc.OpenRequest{
 		Title: title, Multiple: multiple, Directory: directory,
 		Filters: opts.filters, CurrentFolder: currentFolder(options),
 		AcceptLabel: opts.accept, CurrentFilter: opts.current, Choices: opts.choices,
@@ -117,7 +117,7 @@ func (f fileChooser) SaveFile(handle dbus.ObjectPath, appID, parent, title strin
 		file := cString(b)
 		folder, name = filepath.Dir(file), filepath.Base(file)
 	}
-	res, err := client.Save(c.onShell(), c.caller, filechooser.SaveRequest{
+	res, err := client.Save(c.onShell(), c.caller, filechooseripc.SaveRequest{
 		Title: title, CurrentName: name, Filters: opts.filters, CurrentFolder: folder,
 		AcceptLabel: opts.accept, CurrentFilter: opts.current, Choices: opts.choices,
 	})
@@ -151,11 +151,11 @@ func (f fileChooser) SaveFiles(handle dbus.ObjectPath, appID, parent, title stri
 	}
 	defer c.end()
 	c.modal(options)
-	res, err := client.Open(c.onShell(), c.caller, filechooser.OpenRequest{
+	res, err := client.Open(c.onShell(), c.caller, filechooseripc.OpenRequest{
 		Title: title, Directory: true, CurrentFolder: currentFolder(options), AcceptLabel: opts.accept, Choices: opts.choices,
 	})
 	if err != nil || len(res.URIs) == 0 {
-		return chooserOpts{}.reply(c, "folder pick", filechooser.Result{}, err)
+		return chooserOpts{}.reply(c, "folder pick", filechooseripc.Result{}, err)
 	}
 	folder, ok := fileuri.Path(res.URIs[0])
 	if !ok {
@@ -193,7 +193,7 @@ func freeName(folder, name string, taken map[string]bool) string {
 // reply is the dialog's answer to a request of o as a reply: no URIs (or
 // a closed request) is a cancel, a failed dialog (no shell) other; the
 // filter chosen and the choices made ride along when o offered them.
-func (o chooserOpts) reply(c *call, what string, res filechooser.Result, err error) (uint32, Vardict, *dbus.Error) {
+func (o chooserOpts) reply(c *call, what string, res filechooseripc.Result, err error) (uint32, Vardict, *dbus.Error) {
 	if code := c.response("filechooser "+what, len(res.URIs) > 0, err); code != ResponseSuccess {
 		return code, Vardict{}, nil
 	}
@@ -208,8 +208,8 @@ func (o chooserOpts) reply(c *call, what string, res filechooser.Result, err err
 }
 
 // fileFilters reads the filters option, a(sa(us)).
-func fileFilters(options Vardict) []filechooser.Filter {
-	var filters []filechooser.Filter
+func fileFilters(options Vardict) []filechooseripc.Filter {
+	var filters []filechooseripc.Filter
 	if v, ok := options["filters"]; ok {
 		if err := dbus.Store([]any{v.Value()}, &filters); err != nil {
 			warnf("filechooser: malformed filters: %v", err)

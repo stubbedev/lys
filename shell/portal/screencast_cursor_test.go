@@ -15,7 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wltest"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // cursorRig is a headless lys-wm with a still output under a pointer
@@ -24,7 +24,7 @@ type cursorRig struct {
 	t       *testing.T
 	painter *wltest.Painter
 	pointer *vinput.Device
-	target  sharepicker.Target
+	target  sharepickeripc.Target
 	w, h    uint32
 }
 
@@ -53,7 +53,7 @@ func newCursorRig(t *testing.T) *cursorRig {
 	}
 	o := outs[0]
 	r := &cursorRig{
-		t: t, painter: p, pointer: pointer, target: sharepicker.Target{Kind: sharepicker.TargetOutput, Name: o.Name},
+		t: t, painter: p, pointer: pointer, target: sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: o.Name},
 		w: uint32(o.Width), h: uint32(o.Height),
 	}
 	r.move(r.w/2, r.h/2)
@@ -90,7 +90,7 @@ func (r *cursorRig) stream(mode cursorMode) *castView { return r.streamOf(r.targ
 // streamOf starts target's stream in mode with its consumer linked; it
 // streams from a shared-memory capture.Stream, as lys-wm's software
 // renderer offers no dmabuf.
-func (r *cursorRig) streamOf(target sharepicker.Target, mode cursorMode) *castView {
+func (r *cursorRig) streamOf(target sharepickeripc.Target, mode cursorMode) *castView {
 	r.t.Helper()
 	s := r.start(target, mode)
 	ext, ok := s.(*pipewireStream).source.(*extSource)
@@ -113,7 +113,7 @@ func (v *castView) take() (pwtest.Buffer, bool) {
 }
 
 // start streams target in mode, closed with the test.
-func (r *cursorRig) start(target sharepicker.Target, mode cursorMode) screenStream {
+func (r *cursorRig) start(target sharepickeripc.Target, mode cursorMode) screenStream {
 	r.t.Helper()
 	s, err := screenStreams{openDevice: openVulkanAllocator, now: time.Now}.start(target, mode, defaultFPS)
 	if err != nil {
@@ -355,7 +355,7 @@ func TestTheHiddenCursorModeCarriesNoCursorMeta(t *testing.T) {
 // once the pointer is back.
 func TestTheMetadataCursorModePlacesThePointerInARegion(t *testing.T) {
 	r := newCursorRig(t)
-	region := sharepicker.Target{Kind: sharepicker.TargetRegion, Name: r.target.Name, X: 100, Y: 50, Width: 400, Height: 300}
+	region := sharepickeripc.Target{Kind: sharepickeripc.TargetRegion, Name: r.target.Name, X: 100, Y: 50, Width: 400, Height: 300}
 	r.start(region, cursorMetadata)
 	v := &castView{t: t, consumer: pwtest.Consume(t, screencastNode)}
 	none := func(pwtest.Buffer) {}
@@ -378,7 +378,7 @@ func TestTheMetadataCursorModePlacesThePointerInARegion(t *testing.T) {
 // capture.
 func TestARegionOfAStillOutputCapturesOnlyWhatChanges(t *testing.T) {
 	r := newCursorRig(t)
-	region := sharepicker.Target{Kind: sharepicker.TargetRegion, Name: r.target.Name, X: 100, Y: 50, Width: 400, Height: 300}
+	region := sharepickeripc.Target{Kind: sharepickeripc.TargetRegion, Name: r.target.Name, X: 100, Y: 50, Width: 400, Height: 300}
 	v := r.streamOf(region, cursorEmbedded)
 	none := func(pwtest.Buffer) {}
 	v.until("the first frame", func(b pwtest.Buffer) bool { return b.Size > 0 }, none)

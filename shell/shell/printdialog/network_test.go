@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/shell/internal/ipp/ipptest"
 	"github.com/stubbedev/lys/shell/service/dnssd"
 	"github.com/stubbedev/lys/shell/service/dnssd/dnssdtest"
+	"github.com/stubbedev/lys/shell/service/printipc"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -101,7 +102,7 @@ func listedAndPrintedTo(t *testing.T, addr string) {
 	}
 	hs.do(func() { treetest.Button(t, c.Root, "Print").OnClick() })
 	r := <-got
-	if !r.ok || !slices.Contains(r.settings, Setting{"printer", "Example Laser (network)"}) {
+	if !r.ok || !slices.Contains(r.settings, printipc.Setting{Key: "printer", Value: "Example Laser (network)"}) {
 		t.Fatalf("prepare = %+v", r)
 	}
 	avahi.waitFreed(t)

@@ -12,7 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // fakeVirtual is lys-wm's virtual outputs: offered says whether it makes
@@ -267,7 +267,7 @@ func TestScreenCastVirtualBesideOtherTypesHasNoPickerCard(t *testing.T) {
 	if code, _ := r.castStart(t); code != ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
-	want := sharepicker.Request{Sources: sharepicker.SourceOutputs | sharepicker.SourceRegions | sharepicker.SourceWindows}
+	want := sharepickeripc.Request{Sources: sharepickeripc.SourceOutputs | sharepickeripc.SourceRegions | sharepickeripc.SourceWindows}
 	if asked := p.asked.Load(); len(asked) != 1 || asked[0] != want {
 		t.Errorf("picker asked %v, want %+v", asked, want)
 	}
@@ -346,7 +346,7 @@ func TestVirtualTokensKeepOnlyASize(t *testing.T) {
 	if !ok || g.virtual == nil || *g.virtual != size || len(g.targets) != 0 || g.devices != 0 {
 		t.Fatalf("decoded %+v %v", g, ok)
 	}
-	v2 := restoreToken{restoreVendor, restoreV2, dbus.MakeVariant(tokenGrant{Targets: []tokenTarget{{Kind: sharepicker.TargetOutput, Name: "DP-1"}}})}
+	v2 := restoreToken{restoreVendor, restoreV2, dbus.MakeVariant(tokenGrant{Targets: []tokenTarget{{Kind: sharepickeripc.TargetOutput, Name: "DP-1"}}})}
 	if g, ok := decodeRestore(onWire(t, v2)); !ok || g.virtual != nil || !slices.Equal(payloads(pickedOf(g.targets)), []string{"screen:DP-1"}) {
 		t.Errorf("a version 2 token decoded to %+v %v", g, ok)
 	}

@@ -1,4 +1,4 @@
-package sharepicker
+package sharepickeripc
 
 import (
 	"fmt"

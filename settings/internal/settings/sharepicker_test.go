@@ -8,7 +8,14 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -102,17 +109,47 @@ func sharePickerTryButton(t *testing.T, k *kit) *tryButton {
 	return tries[0]
 }
 
-func TestPreviewShowsTheSharePickerThroughLysShell(t *testing.T) {
+// pickerHost is lys-shell's share picker, saying what it was asked for.
+type pickerHost struct{ asked chan sharepickeripc.Request }
+
+func (h pickerHost) Pick(_ portaldialogs.Caller, r sharepickeripc.Request) string {
+	h.asked <- r
+	return ""
+}
+
+func (pickerHost) PickWindow(portaldialogs.Caller, sharepickeripc.WindowRequest) (string, error) {
+	return "", nil
+}
+
+func (pickerHost) Dismiss(string) {}
+
+func TestThePreviewIsLysShellsSharePicker(t *testing.T) {
+	bus := dbustest.Start(t)
+	dial := func() (*dbus.Conn, error) { return bus.Conn(t), nil }
+	if err := previewSharePicker(dial); !errors.Is(err, dbusx.ErrNotRunning) {
+		t.Errorf("without lys-shell the preview says %v", err)
+	}
+	host := pickerHost{asked: make(chan sharepickeripc.Request, 1)}
+	shellbustest.Serve(t, bus.Conn(t), sharepickeripc.NewDaemon(host).Export)
+	if err := previewSharePicker(dial); err != nil {
+		t.Fatal(err)
+	}
+	if got := waittest.For(t, host.asked, "the picker to show"); got != (sharepickeripc.Request{Sources: sharepickeripc.AllSources}) {
+		t.Errorf("the preview offers %+v, want every source and no token", got)
+	}
+}
+
+func TestPreviewShowsTheSharePicker(t *testing.T) {
 	k := testKit(t, "")
-	var ran [][]string
-	k.shellCommand = func(args ...string) error {
-		ran = append(ran, args)
+	shown := 0
+	k.previewPicker = func() error {
+		shown++
 		return nil
 	}
 	b := sharePickerTryButton(t, k)
 	b.button.OnClick()
-	if len(ran) != 1 || !slices.Equal(ran[0], []string{"portal", "show", "screen-cast-preview"}) {
-		t.Fatalf("Preview ran lys-shell %q, want portal show screen-cast-preview", ran)
+	if shown != 1 {
+		t.Fatalf("a click showed the picker %d times", shown)
 	}
 	if b.outcome.Visible() {
 		t.Errorf("a shown preview reports %q", b.outcome.Text())
@@ -121,7 +158,7 @@ func TestPreviewShowsTheSharePickerThroughLysShell(t *testing.T) {
 
 func TestAPreviewLysShellRefusesSaysWhy(t *testing.T) {
 	k := testKit(t, "")
-	k.shellCommand = func(...string) error { return errors.New("SharePicker service not running") }
+	k.previewPicker = func() error { return errors.New("SharePicker service not running") }
 	b := sharePickerTryButton(t, k)
 	b.button.OnClick()
 	if !failedWith(b.outcome, locale.T().Get("settings-try-failed"), "SharePicker service not running") {

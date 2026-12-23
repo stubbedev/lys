@@ -1,3 +1,5 @@
+// Package printdialog is the shell's print dialog and spooler, which it
+// serves as dev.stubbe.lys.Print1.
 package printdialog
 
 import (
@@ -23,6 +25,7 @@ import (
 	"github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/internal/ipp"
 	"github.com/stubbedev/lys/shell/service/dnssd"
+	"github.com/stubbedev/lys/shell/service/printipc"
 	"github.com/stubbedev/lys/shell/shell/dialogqueue"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
 	"github.com/stubbedev/lys/shell/shell/keys"
@@ -175,21 +178,21 @@ func New(d Deps) *Dialog {
 // Prepare shows the printer picker and settings form for the request;
 // a confirmed one is stashed under the returned token, a random one
 // only the same app can print with, until it expires.
-func (h *Dialog) Prepare(c portaldialogs.Caller, r PrepareRequest) (bool, []Setting, PageSetup, uint32) {
+func (h *Dialog) Prepare(c portaldialogs.Caller, r printipc.PrepareRequest) (bool, []printipc.Setting, printipc.PageSetup, uint32) {
 	p, ok := h.ask(c, r)
 	if !ok {
-		return false, nil, PageSetup{}, 0
+		return false, nil, printipc.PageSetup{}, 0
 	}
 	token, err := h.stash(c.AppID, p)
 	if err != nil {
 		log.Printf("print: %v", err)
-		return false, nil, PageSetup{}, 0
+		return false, nil, printipc.PageSetup{}, 0
 	}
 	return true, p.form.appSettings(p.printer), p.form.pageSetup(), token
 }
 
 // ask shows the dialog for the request and waits for the user.
-func (h *Dialog) ask(c portaldialogs.Caller, r PrepareRequest) (prepared, bool) {
+func (h *Dialog) ask(c portaldialogs.Caller, r printipc.PrepareRequest) (prepared, bool) {
 	type answer struct {
 		p  prepared
 		ok bool
@@ -257,7 +260,7 @@ func (h *Dialog) Print(c portaldialogs.Caller, title string, document *os.File, 
 	job, ok := h.claim(c.AppID, token)
 	drawn := drawnToSettings
 	if token == 0 {
-		job, ok = h.ask(c, PrepareRequest{Title: title})
+		job, ok = h.ask(c, printipc.PrepareRequest{Title: title})
 		drawn = drawnAsIs
 	}
 	if !ok {
@@ -427,7 +430,7 @@ func (c *choices[T]) set(want T) {
 func (c *choices[T]) clear() { c.values = nil }
 
 // settingOf is the value of key among settings, "" without one.
-func settingOf(settings []Setting, key string) string {
+func settingOf(settings []printipc.Setting, key string) string {
 	for _, s := range settings {
 		if s.Key == key {
 			return s.Value

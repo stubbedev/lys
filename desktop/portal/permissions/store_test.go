@@ -192,17 +192,10 @@ func TestWatchClosesTheDescriptorsOfAnImpostorsChanged(t *testing.T) {
 	pipe.RequireEveryCopyClosed(t)
 }
 
-func TestParseTable(t *testing.T) {
-	for _, table := range permissions.Tables {
-		if got, err := permissions.ParseTable(string(table)); err != nil || got != table {
-			t.Errorf("ParseTable(%q) = %q, %v", table, got, err)
-		}
-	}
-	if !slices.Contains(permissions.Tables, permissions.Shortcuts) {
-		t.Error("the shortcut store is not a table")
-	}
-	if _, err := permissions.ParseTable("camera"); err == nil {
-		t.Error("an entry parsed as a table")
+func TestATableIsNamedAsItIsStored(t *testing.T) {
+	names := permissions.Table("").Values()
+	if len(names) != len(permissions.Tables) || !slices.Contains(names, string(permissions.Shortcuts)) || !slices.Contains(names, "devices") {
+		t.Errorf("the tables are called %q", names)
 	}
 }
 

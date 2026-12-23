@@ -9,29 +9,22 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 	"github.com/stubbedev/lys/shell/shell/keys"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// Window is a window a click can pick, (ssiiii): its identifier, the
-// output that shows it, and its global logical rectangle.
-type Window struct {
-	ID                  string
-	Output              string
-	X, Y, Width, Height int32
-}
-
-func (w Window) rect() image.Rectangle {
+func rectOf(w sharepickeripc.Window) image.Rectangle {
 	return image.Rect(int(w.X), int(w.Y), int(w.X+w.Width), int(w.Y+w.Height))
 }
 
 // WindowAt is the frontmost of windows, listed front to back on each
 // output, that output shows at the global point p.
-func WindowAt(windows []Window, output string, p image.Point) (Window, bool) {
-	i := slices.IndexFunc(windows, func(w Window) bool { return w.Output == output && p.In(w.rect()) })
+func WindowAt(windows []sharepickeripc.Window, output string, p image.Point) (sharepickeripc.Window, bool) {
+	i := slices.IndexFunc(windows, func(w sharepickeripc.Window) bool { return w.Output == output && p.In(rectOf(w)) })
 	if i < 0 {
-		return Window{}, false
+		return sharepickeripc.Window{}, false
 	}
 	return windows[i], true
 }
@@ -64,7 +57,7 @@ type WindowPick struct {
 	reply    chan windowResult
 	surfaces []*app.LayerWindow
 	areas    []*windowArea
-	windows  []Window
+	windows  []sharepickeripc.Window
 	screen   string
 	// pointer is the last global pointer position any surface saw;
 	// onSurface is false once it left them all.
@@ -87,7 +80,7 @@ func NewWindowPick(d Deps) *WindowPick {
 // ("" offers no screen): ok. Escape, or ctx ending, answers not ok
 // without an error; another capture session holding the gate answers
 // ErrBusy. Call it from any goroutine but the loop's.
-func (o *WindowPick) Request(ctx context.Context, windows []Window, screen string) (Picked, bool, error) {
+func (o *WindowPick) Request(ctx context.Context, windows []sharepickeripc.Window, screen string) (Picked, bool, error) {
 	r, err := OpenSession(ctx, o.gate, AppLoop(o.app), Request[windowResult]{
 		Show: func(_ map[string]render.StillImage, ch chan windowResult) {
 			o.show(ch, windows, screen)
@@ -98,16 +91,16 @@ func (o *WindowPick) Request(ctx context.Context, windows []Window, screen strin
 }
 
 // Hovered is the window under the pointer, on the loop.
-func (o *WindowPick) Hovered() (Window, bool) {
+func (o *WindowPick) Hovered() (sharepickeripc.Window, bool) {
 	if !o.onSurface {
-		return Window{}, false
+		return sharepickeripc.Window{}, false
 	}
 	for _, a := range o.areas {
 		if o.pointer.In(a.mon.rect()) {
 			return WindowAt(o.windows, a.mon.Connector, o.pointer)
 		}
 	}
-	return Window{}, false
+	return sharepickeripc.Window{}, false
 }
 
 // cancelOpen answers the request at ch, if it is still the open one, as
@@ -119,7 +112,7 @@ func (o *WindowPick) cancelOpen(ch chan windowResult) {
 }
 
 // show maps one surface per monitor for the request.
-func (o *WindowPick) show(ch chan windowResult, windows []Window, screen string) {
+func (o *WindowPick) show(ch chan windowResult, windows []sharepickeripc.Window, screen string) {
 	o.reply, o.windows, o.screen, o.onSurface = ch, windows, screen, false
 	for _, out := range o.outputs() {
 		a := &windowArea{o: o, mon: MonitorOf(out)}
@@ -283,7 +276,7 @@ func (a *windowArea) Paint(cv *render.Canvas) {
 		if w.Output != a.mon.Connector {
 			continue
 		}
-		r := a.local(w.rect())
+		r := a.local(rectOf(w))
 		if lit && w == hovered {
 			cv.ClearDevice(cv.MapRect(r).Intersect(dev), 0)
 			strokeAccent(cv, r, widget.CascadeColor(a))

@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/keytest"
+	"github.com/stubbedev/lys/shell/service/filechooseripc"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
@@ -44,9 +45,9 @@ func TestHeadlessKeysFollowTheKeymap(t *testing.T) {
 	c = headlessChooser(t, a, home)
 	const handle = "/r/headless"
 	t.Cleanup(func() { c.Dismiss(handle) })
-	answers := make(chan Result, 1)
+	answers := make(chan filechooseripc.Result, 1)
 	go func() {
-		answers <- c.Open(portaldialogs.Caller{Handle: handle, Modal: true}, OpenRequest{CurrentFolder: home})
+		answers <- c.Open(portaldialogs.Caller{Handle: handle, Modal: true}, filechooseripc.OpenRequest{CurrentFolder: home})
 	}()
 	kb := keytest.Dial(t, a)
 	keytest.AwaitFocus(t, a)

@@ -13,7 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/swaytest"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // fakePicker answers every pick with reply, or, when shown is set, calls
@@ -24,12 +24,12 @@ type fakePicker struct {
 	shown func()
 
 	mu        sync.Mutex
-	asked     []sharepicker.Request
+	asked     []sharepickeripc.Request
 	callers   []portaldialogs.Caller
 	dismissed []string
 }
 
-func (p *fakePicker) Pick(ctx context.Context, c portaldialogs.Caller, r sharepicker.Request) (string, error) {
+func (p *fakePicker) Pick(ctx context.Context, c portaldialogs.Caller, r sharepickeripc.Request) (string, error) {
 	p.mu.Lock()
 	p.asked = append(p.asked, r)
 	p.callers = append(p.callers, c)
@@ -61,13 +61,13 @@ func noFocus() (string, bool) { return "", false }
 // errors, not guesses.
 func TestPickAsksForOneOutputOrRegion(t *testing.T) {
 	for reply, want := range map[string]struct {
-		target   sharepicker.Target
+		target   sharepickeripc.Target
 		remember bool
 		err      string
 	}{
-		"r/screen:DP-1":              {target: sharepicker.Target{Kind: sharepicker.TargetOutput, Name: "DP-1"}, remember: true},
-		"/screen:HDMI-A-1":           {target: sharepicker.Target{Kind: sharepicker.TargetOutput, Name: "HDMI-A-1"}},
-		"r/region:DP-1@5,6,70,80":    {target: sharepicker.Target{Kind: sharepicker.TargetRegion, Name: "DP-1", X: 5, Y: 6, Width: 70, Height: 80}, remember: true},
+		"r/screen:DP-1":              {target: sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: "DP-1"}, remember: true},
+		"/screen:HDMI-A-1":           {target: sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: "HDMI-A-1"}},
+		"r/region:DP-1@5,6,70,80":    {target: sharepickeripc.Target{Kind: sharepickeripc.TargetRegion, Name: "DP-1", X: 5, Y: 6, Width: 70, Height: 80}, remember: true},
 		"":                           {err: ErrPickerCancelled.Error()},
 		"/window:firefox":            {err: `replied "/window:firefox", not one output or region`},
 		"/screen:A;screen:B":         {err: "not one output or region"},
@@ -85,7 +85,7 @@ func TestPickAsksForOneOutputOrRegion(t *testing.T) {
 		case err != nil || target != want.target || remember != want.remember:
 			t.Errorf("%q: %+v remember %v (%v), want %+v remember %v", reply, target, remember, err, want.target, want.remember)
 		}
-		if r := p.asked[0]; r.Sources != sharepicker.SourceOutputs|sharepicker.SourceRegions || !r.AllowToken || r.Multiple {
+		if r := p.asked[0]; r.Sources != sharepickeripc.SourceOutputs|sharepickeripc.SourceRegions || !r.AllowToken || r.Multiple {
 			t.Errorf("%q: asked %+v, want one output or region with the remember box", reply, r)
 		}
 	}
@@ -157,11 +157,11 @@ func TestRememberedSourceGoneAsksAgain(t *testing.T) {
 func TestTargetSource(t *testing.T) {
 	logical := func(name string) (image.Point, bool) { return image.Pt(640, 360), name == "DP-1" }
 	buffer := image.Pt(1280, 720)
-	whole, err := targetSource(sharepicker.Target{Kind: sharepicker.TargetOutput, Name: "DP-1"}, noLogical, buffer, capture.TransformNormal)
+	whole, err := targetSource(sharepickeripc.Target{Kind: sharepickeripc.TargetOutput, Name: "DP-1"}, noLogical, buffer, capture.TransformNormal)
 	if err != nil || whole != image.Rect(0, 0, 1280, 720) {
 		t.Errorf("an output: %v (%v), want the whole buffer", whole, err)
 	}
-	region := sharepicker.Target{Kind: sharepicker.TargetRegion, Name: "DP-1", X: 10, Y: 20, Width: 100, Height: 50}
+	region := sharepickeripc.Target{Kind: sharepickeripc.TargetRegion, Name: "DP-1", X: 10, Y: 20, Width: 100, Height: 50}
 	if got, err := targetSource(region, logical, buffer, capture.TransformNormal); err != nil || got != image.Rect(20, 40, 220, 140) {
 		t.Errorf("a region at scale 2: %v (%v)", got, err)
 	}

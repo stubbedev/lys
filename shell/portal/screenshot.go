@@ -10,7 +10,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/screenshotipc"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
+	"github.com/stubbedev/lys/shell/service/sharepickeripc"
 )
 
 // Screenshot targets (the AvailableTargets bits, and the target
@@ -128,7 +128,7 @@ func (s screenshotPortal) Screenshot(handle dbus.ObjectPath, appID, parent strin
 		return ResponseOther, Vardict{}, nil
 	}
 	client := screenshotipc.NewClient(s.conn)
-	picker := sharepicker.NewClient(s.conn)
+	picker := sharepickeripc.NewClient(s.conn)
 	dialogs := portaldialogs.NewClient(s.conn)
 	c, ok := s.beginOr(handle, appID, parent, func(ctx context.Context, h string) error {
 		return errors.Join(client.Dismiss(ctx, h), picker.Dismiss(ctx, h), dialogs.Dismiss(ctx, h))
@@ -150,12 +150,12 @@ func (s screenshotPortal) Screenshot(handle dbus.ObjectPath, appID, parent strin
 	}
 	window := ""
 	if sh.target == targetPickedWindow {
-		reply, err := picker.Pick(c.onShell(), c.caller, sharepicker.Request{Sources: sharepicker.SourceWindows})
+		reply, err := picker.Pick(c.onShell(), c.caller, sharepickeripc.Request{Sources: sharepickeripc.SourceWindows})
 		if code := c.response("screenshot window picker", reply != "", err); code != ResponseSuccess {
 			return code, Vardict{}, nil
 		}
-		_, targets, ok := sharepicker.ParseReply(reply)
-		if !ok || len(targets) != 1 || targets[0].Kind != sharepicker.TargetWindow {
+		_, targets, ok := sharepickeripc.ParseReply(reply)
+		if !ok || len(targets) != 1 || targets[0].Kind != sharepickeripc.TargetWindow {
 			warnf("screenshot: the window picker replied %q", reply)
 			return ResponseOther, Vardict{}, nil
 		}
