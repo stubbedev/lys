@@ -2,6 +2,7 @@ package imapsync
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -322,6 +323,56 @@ func TestAFirstFetchMakesGoodTheOneCutShortBeforeIt(t *testing.T) {
 				p.mirrors()
 			})
 		}
+	}
+}
+
+// restartedFrom is p in another run of the program, on the store p leaves
+// put back to schema version.
+func (p *puller) restartedFrom(version int) *puller {
+	p.t.Helper()
+	if err := p.store.Close(); err != nil {
+		p.t.Fatal(err)
+	}
+	db, err := sql.Open(store.Driver, p.path)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	_, err = db.Exec(fmt.Sprintf("PRAGMA user_version = %d", version))
+	if err := errors.Join(err, db.Close()); err != nil {
+		p.t.Fatal(err)
+	}
+	f := newFixtureOn(p.t, p.path, p.srv, p.engine.cfg.Account, password(imaptest.Password), fastBackoff)
+	return &puller{fixture: f, t: p.t, admin: p.admin, conn: dialled(p.t, f), folder: p.folder}
+}
+
+func TestAStoreFromBeforeFirstFetchesMadeGoodIsComparedInFullOnce(t *testing.T) {
+	const before = 8
+	for _, s := range servers {
+		t.Run(s.name, func(t *testing.T) {
+			ctx := context.Background()
+			p := newPuller(t, s.start(t))
+			p.pull()
+			p.expunge(2)
+			p.mark(imap.FlagSeen, 5)
+			p.pull()
+			if _, err := p.store.AddMessages(ctx, p.folder, []store.NewMessage{{UID: 2}}); err != nil {
+				t.Fatal(err)
+			}
+			if err := p.store.SetFlags(ctx, p.folder, []store.FlagUpdate{{UID: 5}}); err != nil {
+				t.Fatal(err)
+			}
+
+			p = p.restartedFrom(before)
+			if n := searches(p.pull()); n != 1 {
+				t.Errorf("the first pull listed the uids %d times, want once", n)
+			}
+			p.mirrors()
+			lines := p.pull()
+			if searches(lines) != 0 || !s.flags && slices.ContainsFunc(lines, isFetch) {
+				t.Errorf("the pull after it sent %q", lines)
+			}
+			p.mirrors()
+		})
 	}
 }
 

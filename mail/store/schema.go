@@ -144,6 +144,11 @@ var migrations = []migration{
 	{schema: `ALTER TABLE messages ADD COLUMN flagged INTEGER NOT NULL GENERATED ALWAYS AS ((flags & ` + FlagFlagged.literal() + `) != 0) VIRTUAL;
 	CREATE INDEX messages_flagged ON messages (folder, date, id) WHERE flagged = 1;
 	CREATE INDEX messages_attached ON messages (folder, date, id) WHERE attachments = 1;`},
+	// A first fetch used to keep what an interrupted one before it had left,
+	// and a server asked for the changes since a modseq names neither what was
+	// expunged nor what was read before it. A folder that knows no modseq is
+	// compared with the server in full, once.
+	{schema: `UPDATE folders SET highestmodseq = 0;`},
 }
 
 func (m migration) apply(tx *sql.Tx) error {

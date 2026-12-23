@@ -928,6 +928,48 @@ func TestOpeningAnOlderStoreRecordsItsAddresses(t *testing.T) {
 	}
 }
 
+func TestAnOlderStoreForgetsItsModSeqsOnceAndNothingElse(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mail.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	f := folderOf(t, s, "work", "INBOX")
+	add(t, s, f, message(1, 0, ""))
+	known := FolderState{UIDValidity: 9, UIDNext: 4, HighestModSeq: 70}
+	const before = 8
+	for _, tc := range []struct {
+		version int
+		want    uint64
+	}{{before, 0}, {len(migrations), known.HighestModSeq}} {
+		if err := s.SetFolderState(ctx, f.ID, known); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.write.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, tc.version)); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if s, err = Open(path); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.Folder(ctx, f.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := known
+		want.HighestModSeq = tc.want
+		if got.State != want || got.Unread != 1 {
+			t.Errorf("a store of version %d opens with %+v, want %+v and 1 unread", tc.version, got, want)
+		}
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestByMessageIDFindsTheFirstCopyOfAMessageAndNoOther(t *testing.T) {
 	s := openStore(t)
 	ctx := context.Background()

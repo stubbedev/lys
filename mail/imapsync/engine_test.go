@@ -79,6 +79,7 @@ func (excerpter) Excerpts(_ context.Context, raws []body.Message) ([]string, err
 
 type fixture struct {
 	srv    *imaptest.Server
+	path   string
 	store  *store.Store
 	sql    *sqlcount.Counter
 	cache  *rawcache.Cache
@@ -103,13 +104,18 @@ func password(secret string) Credentials {
 
 func newFixture(t testing.TB, srv *imaptest.Server, a account.Account, creds Credentials, backoff Backoff) *fixture {
 	t.Helper()
+	return newFixtureOn(t, filepath.Join(t.TempDir(), "mail.db"), srv, a, creds, backoff)
+}
+
+func newFixtureOn(t testing.TB, path string, srv *imaptest.Server, a account.Account, creds Credentials, backoff Backoff) *fixture {
+	t.Helper()
 	driver, counter := sqlcount.Register()
-	st, err := store.OpenDriver(driver, filepath.Join(t.TempDir(), "mail.db"))
+	st, err := store.OpenDriver(driver, path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	f := &fixture{srv: srv, store: st, sql: counter, cache: newCache(t), events: newRecorder()}
+	f := &fixture{srv: srv, path: path, store: st, sql: counter, cache: newCache(t), events: newRecorder()}
 	f.engine, err = New(context.Background(), Config{
 		Account: a, Dial: srv.Dial, Store: st, Excerpts: excerpter{}, Cache: f.cache, Events: f.events,
 		Credentials: creds,
