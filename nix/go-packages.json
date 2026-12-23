@@ -15650,13 +15650,13 @@
   "shell/service/privacy": {
     "imports": [
       "desktop/feed",
-      "desktop/service/pulse"
+      "desktop/service/pulse",
+      "lib/inotify"
     ],
     "external": [
       "cmp",
       "errors",
       "fmt",
-      "github.com/stubbedev/fsd",
       "golang.org/x/sys/unix",
       "io/fs",
       "log",
@@ -15666,14 +15666,16 @@
       "strconv",
       "strings",
       "sync",
-      "syscall"
+      "syscall",
+      "time"
     ],
     "testImports": [
       "lib/waittest"
     ],
     "testExternal": [
+      "sync/atomic",
       "testing",
-      "time"
+      "testing/synctest"
     ]
   },
   "shell/service/recorder": {

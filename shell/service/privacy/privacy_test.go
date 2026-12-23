@@ -2,17 +2,20 @@ package privacy
 
 import (
 	"errors"
-	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
-	"github.com/stubbedev/fsd"
+	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/service/pulse"
+	"github.com/stubbedev/lys/lib/inotify"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -62,107 +65,264 @@ func TestMicUsersAreTheAppsRecordingAMicrophone(t *testing.T) {
 
 // quietWindow is how long a test watches for a /proc scan that must not
 // happen.
-const quietWindow = 100 * time.Millisecond
+const quietWindow = 3 * probeWindow
 
-func TestCamerasFollowOpensAndClosesOfTheVideoNodes(t *testing.T) {
+// scansOf counts the scans of the cameras it stands for.
+type scansOf struct {
+	*Cameras
+	scans atomic.Int32
+}
+
+func (s *scansOf) scan() (bool, error) {
+	s.scans.Add(1)
+	return s.Cameras.scan()
+}
+
+// watchCounted follows the cameras of a fresh device directory with one
+// video node, held by processes under proc.
+func watchCounted(t *testing.T, proc string) (c *scansOf, node string) {
+	t.Helper()
 	dev := t.TempDir()
-	node := filepath.Join(dev, "video0")
-	if err := os.WriteFile(node, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dev, "null"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	c, err := WatchCameras(dev, "/proc", os.Getuid(), unnamed)
+	node = filepath.Join(dev, "video0")
+	touch(t, node)
+	cameras, err := openCameras(dev, proc, os.Getuid(), unnamed)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
-	ticks, stop := c.Subscribe()
-	defer stop()
-	scans := func() int {
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		return c.scans
-	}
-	idle := scans()
-	time.Sleep(quietWindow)
-	if got := scans(); got != idle {
-		t.Fatalf("%d /proc scans with nothing opened, want none", got-idle)
-	}
-	f, err := os.Open(node)
-	if err != nil {
+	c = &scansOf{Cameras: cameras}
+	c.follow(c)
+	t.Cleanup(func() {
+		if err := c.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return c, node
+}
+
+func touch(t *testing.T, path string) {
+	t.Helper()
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
 		t.Fatal(err)
-	}
-	waittest.For(t, ticks, "a tick for the open")
-	users := c.Users()
-	if len(users) != 1 || users[0].PID != os.Getpid() || users[0].Device != node || users[0].Name == "" {
-		t.Fatalf("users %+v, want this process on %s", users, node)
-	}
-	f.Close()
-	waittest.For(t, ticks, "a tick for the close")
-	if users := c.Users(); len(users) != 0 {
-		t.Errorf("users after the close %+v", users)
-	}
-	other, err := os.Open(filepath.Join(dev, "null"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	other.Close()
-	before := scans()
-	time.Sleep(quietWindow)
-	if got := scans(); got != before {
-		t.Errorf("opening another device scanned /proc %d times", got-before)
-	}
-	second := filepath.Join(dev, "video1")
-	if err := os.WriteFile(second, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	waittest.Until(t, func() bool {
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		return slices.Contains(c.watched, second)
-	}, "the new video node to be watched")
-	g, err := os.Open(second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer g.Close()
-	waittest.For(t, ticks, "a tick for the open of the new node")
-	if users := c.Users(); len(users) != 1 || users[0].Device != second {
-		t.Errorf("users %+v, want this process on the new node", users)
 	}
 }
 
-func TestLostDeviceEventsRescanTheCameras(t *testing.T) {
-	dev := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dev, "video0"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	nodes, err := newNodeWatch()
+func openNode(t *testing.T, path string) *os.File {
+	t.Helper()
+	f, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &Cameras{devDir: dev, procRoot: "/proc", describe: unnamed, uid: os.Getuid(), nodeWatch: nodes, done: make(chan struct{})}
-	t.Cleanup(func() { _ = nodes.Close() })
-	if err := c.rescan(); err != nil {
+	return f
+}
+
+func closeNode(t *testing.T, f *os.File) {
+	t.Helper()
+	if err := f.Close(); err != nil {
 		t.Fatal(err)
 	}
-	scans := func() int {
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		return c.scans
+}
+
+// wantScans waits for what happened to be over and checks how often it
+// scanned /proc.
+func (s *scansOf) wantScans(t *testing.T, what string, most int32) {
+	t.Helper()
+	time.Sleep(quietWindow)
+	if got := s.scans.Swap(0); got > most {
+		t.Errorf("%s scanned /proc %d times, want at most %d", what, got, most)
 	}
-	before := scans()
-	errs := make(chan error)
-	c.wg.Go(func() { c.loop(nil, errs) })
-	errs <- errors.New("watch broke")
-	errs <- fmt.Errorf("queue: %w", fsd.ErrOverflow)
-	waittest.Until(t, func() bool { return scans() > before }, "a rescan after lost events")
-	close(c.done)
-	c.wg.Wait()
-	if got := scans() - before; got != 1 {
-		t.Errorf("a watch error then lost events scanned /proc %d times, want once", got)
+}
+
+func (s *scansOf) wantHeld(t *testing.T, node string) {
+	t.Helper()
+	waittest.Until(t, func() bool {
+		users := s.Users()
+		return len(users) == 1 && users[0].PID == os.Getpid() && users[0].Device == node && users[0].Name != ""
+	}, "this process to be reported on "+node)
+}
+
+func (s *scansOf) wantFree(t *testing.T) {
+	t.Helper()
+	waittest.Until(t, func() bool { return len(s.Users()) == 0 }, "nobody to be reported on a camera")
+}
+
+func TestCamerasFollowOpensAndClosesOfTheVideoNodes(t *testing.T) {
+	c, node := watchCounted(t, "/proc")
+	ticks, stop := c.Subscribe()
+	defer stop()
+	c.wantScans(t, "nothing happening", 0)
+
+	f := openNode(t, node)
+	waittest.For(t, ticks, "a tick for the open")
+	c.wantHeld(t, node)
+	c.wantScans(t, "one open", 1)
+	closeNode(t, f)
+	waittest.For(t, ticks, "a tick for the close")
+	c.wantFree(t)
+	c.wantScans(t, "one close", 1)
+}
+
+func TestOtherDevicesDoNotScanTheCameras(t *testing.T) {
+	c, node := watchCounted(t, "/proc")
+	dev := filepath.Dir(node)
+	for _, name := range []string{"sda1", "null", "media0"} {
+		touch(t, filepath.Join(dev, name))
+		closeNode(t, openNode(t, filepath.Join(dev, name)))
+		if err := os.Remove(filepath.Join(dev, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.wantScans(t, "other devices coming, being opened and going", 0)
+}
+
+func TestACloseThatLeavesTheHoldersHoldingDoesNotScan(t *testing.T) {
+	c, node := watchCounted(t, "/proc")
+	f, second := openNode(t, node), openNode(t, node)
+	c.wantHeld(t, node)
+	c.wantScans(t, "two opens by one process", 3)
+	closeNode(t, second)
+	c.wantScans(t, "closing one of two", 0)
+	c.wantHeld(t, node)
+	closeNode(t, f)
+	c.wantFree(t)
+}
+
+// An unplugged camera's node is made anew when it is back: it is
+// another inode, which the watch on the old one says nothing of.
+func TestACameraPluggedInLaterOrAgainIsFollowed(t *testing.T) {
+	c, node := watchCounted(t, "/proc")
+	for _, at := range []string{node, filepath.Join(filepath.Dir(node), "video1")} {
+		if err := os.Remove(at); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal(err)
+		}
+		c.wantScans(t, "a free camera going", 0)
+		touch(t, at)
+		time.Sleep(quietWindow)
+		f := openNode(t, at)
+		c.wantHeld(t, at)
+		closeNode(t, f)
+		c.wantFree(t)
+		c.wantScans(t, "a camera coming, opened and closed", 5)
+	}
+}
+
+func TestACameraThisUserIsGrantedLaterIsFollowed(t *testing.T) {
+	c, node := watchCounted(t, "/proc")
+	second := filepath.Join(filepath.Dir(node), "video1")
+	if err := os.WriteFile(second, nil, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(quietWindow)
+	if err := os.Chmod(second, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(quietWindow)
+	f := openNode(t, second)
+	c.wantHeld(t, second)
+	closeNode(t, f)
+	c.wantFree(t)
+}
+
+func TestAnUnpluggedCameraIsHeldByNobody(t *testing.T) {
+	c, node := watchCounted(t, "/proc")
+	f := openNode(t, node)
+	defer closeNode(t, f)
+	c.wantHeld(t, node)
+	if err := os.Remove(node); err != nil {
+		t.Fatal(err)
+	}
+	c.wantFree(t)
+}
+
+// fakeHolders says who was found and what is asked of it, on a fake
+// clock.
+type fakeHolders struct {
+	scanned []time.Duration
+	started time.Time
+	found   bool
+	gone    bool
+	asked   int
+}
+
+func (f *fakeHolders) scan() (bool, error) {
+	f.scanned = append(f.scanned, time.Since(f.started))
+	return f.found, nil
+}
+
+func (f *fakeHolders) left() bool {
+	f.asked++
+	return f.gone
+}
+
+func TestSightsScanAtOnceAndABurstOnceMore(t *testing.T) {
+	opened, closed := sight{opened: true, held: true}, sight{closed: true}
+	burst := make([]sight, 0, 20)
+	for range 10 {
+		burst = append(burst, opened, closed)
+	}
+	for name, tc := range map[string]struct {
+		holders fakeHolders
+		sights  []sight
+		scans   []time.Duration
+		asked   int
+	}{
+		"an open that finds its holder": {
+			holders: fakeHolders{found: true},
+			sights:  []sight{opened},
+			scans:   []time.Duration{0},
+		},
+		"an open whose holder is not there yet": {
+			sights: []sight{opened},
+			scans:  []time.Duration{0, probeWindow},
+		},
+		"an open closed again": {
+			sights: []sight{opened, closed},
+			scans:  []time.Duration{0},
+			asked:  1,
+		},
+		"ten opens and closes": {
+			sights: burst,
+			scans:  []time.Duration{0, probeWindow},
+		},
+		"ten opens and closes, then an open": {
+			holders: fakeHolders{found: true},
+			sights:  append(slices.Clone(burst), opened),
+			scans:   []time.Duration{0, probeWindow},
+		},
+		"a holder closing": {
+			holders: fakeHolders{gone: true},
+			sights:  []sight{closed},
+			scans:   []time.Duration{0},
+			asked:   1,
+		},
+		"a close that leaves the holders": {
+			sights: []sight{closed},
+			asked:  1,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := tc.holders
+				h.started = time.Now()
+				done, sights := make(chan struct{}), make(chan sight)
+				go followSights(done, sights, &h)
+				for _, s := range tc.sights {
+					sights <- s
+				}
+				time.Sleep(time.Hour)
+				close(done)
+				synctest.Wait()
+				if !slices.Equal(h.scanned, tc.scans) || h.asked != tc.asked {
+					t.Errorf("scanned at %v and asked the holders %d times, want %v and %d", h.scanned, h.asked, tc.scans, tc.asked)
+				}
+			})
+		})
+	}
+}
+
+func TestLostEventsMayHaveBeenAnything(t *testing.T) {
+	c := &Cameras{dir: 1}
+	if got, want := c.sightOf(inotify.Event{Watch: inotify.NoDescriptor, Mask: unix.IN_Q_OVERFLOW}), (sight{opened: true, closed: true, held: true}); got != want {
+		t.Errorf("lost events = %+v, want %+v", got, want)
 	}
 }
 

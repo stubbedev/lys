@@ -1,7 +1,8 @@
 // Package privacy follows what records the user: the applications
 // capturing a microphone, from the audio server's record streams, and
 // the processes holding a camera open, from inotify on the video
-// devices and one /proc scan per open or close.
+// devices and a /proc scan when that says a holder may have come or
+// gone.
 package privacy
 
 import (
@@ -17,12 +18,13 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
-	"github.com/stubbedev/fsd"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/service/pulse"
+	"github.com/stubbedev/lys/lib/inotify"
 )
 
 // MicUser is one application recording a microphone.
@@ -149,6 +151,9 @@ func holding(fdDir string, devices []string) (string, bool) {
 	return "", false
 }
 
+// videoPrefix begins the name of every video4linux node.
+const videoPrefix = "video"
+
 // videoDevices lists the video4linux nodes in devDir.
 func videoDevices(devDir string) ([]string, error) {
 	entries, err := os.ReadDir(devDir)
@@ -157,7 +162,7 @@ func videoDevices(devDir string) ([]string, error) {
 	}
 	var out []string
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), "video") {
+		if strings.HasPrefix(e.Name(), videoPrefix) {
 			out = append(out, filepath.Join(devDir, e.Name()))
 		}
 	}
@@ -166,108 +171,201 @@ func videoDevices(devDir string) ([]string, error) {
 
 // Cameras follows which processes hold a camera open. Nothing runs
 // between events: inotify reports opens and closes of the video nodes
-// and nodes appearing in the device directory, and each report rescans
-// /proc once.
+// and nodes appearing in the device directory. An open scans /proc at
+// once; a close does only when a known holder no longer holds its
+// camera, which reading that process alone says. An application probing
+// a camera opens and closes it many times in a row, so what comes within
+// probeWindow of a scan is one more scan at the end of it.
 type Cameras struct {
 	devDir, procRoot string
 	describe         func(appID string) (name, icon string)
 	uid              int
-	dir              *fsd.Watcher
-	nodeWatch        *nodeWatch
+	watch            *inotify.Watch
+	dir              inotify.Descriptor
 	changes          feed.Tick
 	done             chan struct{}
+	closeOnce        sync.Once
 	wg               sync.WaitGroup
 
-	mu      sync.Mutex
-	users   []CameraUser
-	watched []string
-	scans   int
+	mu    sync.Mutex
+	users []CameraUser
 }
+
+// probeWindow is how long after a scan the next one waits, and with it
+// the longest a camera's use goes unreported.
+const probeWindow = 100 * time.Millisecond
 
 // WatchCameras starts following the cameras of devDir (/dev) held by
 // uid's processes under procRoot (/proc), named by describe.
 func WatchCameras(devDir, procRoot string, uid int, describe func(appID string) (name, icon string)) (*Cameras, error) {
-	dir, err := fsd.New(fsd.WithBaseDir(devDir), fsd.WithPaths("*"), fsd.WithKinds(fsd.Create, fsd.Delete))
+	c, err := openCameras(devDir, procRoot, uid, describe)
 	if err != nil {
-		return nil, fmt.Errorf("privacy: watching %s: %w", devDir, err)
+		return nil, err
 	}
-	nodes, err := newNodeWatch()
-	if err != nil {
-		return nil, errors.Join(fmt.Errorf("privacy: watching the camera nodes: %w", err), dir.Close())
-	}
-	c := &Cameras{devDir: devDir, procRoot: procRoot, describe: describe, uid: uid, dir: dir, nodeWatch: nodes, done: make(chan struct{})}
-	if err := c.rescan(); err != nil {
-		return nil, errors.Join(err, c.Close())
-	}
-	c.wg.Go(func() { c.loop(dir.Events(), dir.Errors()) })
+	c.follow(c)
 	return c, nil
 }
 
-func (c *Cameras) loop(events <-chan fsd.Event, errs <-chan error) {
-	nodeTicks := c.nodeWatch.Changed()
+func openCameras(devDir, procRoot string, uid int, describe func(appID string) (name, icon string)) (*Cameras, error) {
+	watch, err := inotify.New()
+	if err != nil {
+		return nil, fmt.Errorf("privacy: watching the cameras: %w", err)
+	}
+	dir, err := watch.Add(devDir, unix.IN_CREATE|unix.IN_DELETE|unix.IN_MOVED_FROM|unix.IN_MOVED_TO|unix.IN_ATTRIB)
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("privacy: watching the cameras: %w", err), watch.Close())
+	}
+	c := &Cameras{devDir: devDir, procRoot: procRoot, describe: describe, uid: uid, watch: watch, dir: dir, done: make(chan struct{})}
+	if _, err := c.scan(); err != nil {
+		return nil, errors.Join(err, c.Close())
+	}
+	return c, nil
+}
+
+func (c *Cameras) follow(h holders) {
+	sights := make(chan sight)
+	c.wg.Go(func() { c.read(sights) })
+	c.wg.Go(func() { followSights(c.done, sights, h) })
+}
+
+// sight is what a run of events says happened to the camera nodes.
+type sight struct {
+	// opened: one was opened, or may have been while it was not watched.
+	opened bool
+	// closed: one was closed or went.
+	closed bool
+	// held: nothing was closed after the last open.
+	held bool
+}
+
+func (s sight) then(next sight) sight {
+	return sight{opened: s.opened || next.opened, closed: s.closed || next.closed, held: next.held || s.held && !next.closed}
+}
+
+// sightOf is what one event says, nothing for another device's.
+func (c *Cameras) sightOf(e inotify.Event) sight {
+	switch {
+	case e.Lost():
+		return sight{opened: true, closed: true, held: true}
+	case e.Watch == c.dir && !strings.HasPrefix(string(e.Name), videoPrefix):
+		return sight{}
+	case e.Watch == c.dir && e.Mask&(unix.IN_DELETE|unix.IN_MOVED_FROM) != 0:
+		return sight{closed: true}
+	case e.Watch == c.dir:
+		return sight{opened: true}
+	case e.Mask&unix.IN_OPEN != 0:
+		return sight{opened: true, held: true}
+	case e.Mask&cameraClosed != 0:
+		return sight{closed: true}
+	}
+	return sight{}
+}
+
+// read hands on what the camera nodes' events say until the watch is
+// closed.
+func (c *Cameras) read(sights chan<- sight) {
 	for {
+		events, err := c.watch.Read()
+		if err != nil {
+			if !errors.Is(err, os.ErrClosed) {
+				log.Printf("privacy: the cameras are no longer followed: %v", err)
+			}
+			return
+		}
+		var seen sight
+		for e := range events {
+			seen = seen.then(c.sightOf(e))
+		}
+		if seen == (sight{}) {
+			continue
+		}
 		select {
+		case sights <- seen:
 		case <-c.done:
 			return
-		case _, ok := <-events:
-			if !ok {
-				events = nil
-				continue
-			}
-		case err, ok := <-errs:
-			if !ok {
-				errs = nil
-				continue
-			}
-			if !errors.Is(err, fsd.ErrOverflow) {
-				log.Printf("privacy: %v", err)
-				continue
-			}
-		case _, ok := <-nodeTicks:
-			if !ok {
-				nodeTicks = nil
-				continue
-			}
-		}
-		if err := c.rescan(); err != nil {
-			log.Printf("privacy: %v", err)
 		}
 	}
 }
 
-// rescan watches every video node there is now and lists who holds one.
-func (c *Cameras) rescan() error {
-	devices, err := videoDevices(c.devDir)
-	if err != nil {
-		return err
-	}
-	for _, d := range devices {
-		c.mu.Lock()
-		known := slices.Contains(c.watched, d)
-		c.mu.Unlock()
-		if known {
+// holders is who holds the cameras.
+type holders interface {
+	// scan lists them anew and says whether one was not known.
+	scan() (found bool, err error)
+	// left says whether a known one no longer holds its camera.
+	left() bool
+}
+
+// followSights scans for holders as sights call for it until done. An
+// open is told of before its descriptor is in the process's table, so
+// one that nobody is found to hold and that is not closed since is
+// looked for once more.
+func followSights(done <-chan struct{}, sights <-chan sight, h holders) {
+	window := time.NewTimer(probeWindow)
+	window.Stop()
+	defer window.Stop()
+	var seen sight
+	waiting, again := false, false
+	for {
+		select {
+		case <-done:
+			return
+		case <-window.C:
+			waiting = false
+		case s := <-sights:
+			seen = seen.then(s)
+		}
+		if waiting {
 			continue
 		}
-		if err := c.nodeWatch.add(d); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("privacy: watching %s: %w", d, err)
+		if !seen.opened && (!again || seen.closed) && (!seen.closed || !h.left()) {
+			seen, again = sight{}, false
+			continue
 		}
-		c.mu.Lock()
-		c.watched = append(c.watched, d)
-		c.mu.Unlock()
+		found, err := h.scan()
+		if err != nil {
+			log.Printf("privacy: %v", err)
+		}
+		again = seen.held && !found
+		seen = sight{}
+		waiting = true
+		window.Reset(probeWindow)
+	}
+}
+
+const cameraClosed = unix.IN_CLOSE_WRITE | unix.IN_CLOSE_NOWRITE
+
+// scan watches every video node there is now and lists who holds one. A
+// node this user may not open is not watched: its permissions changing
+// scans again.
+func (c *Cameras) scan() (found bool, err error) {
+	devices, err := videoDevices(c.devDir)
+	if err != nil {
+		return false, err
+	}
+	for _, d := range devices {
+		if _, err := c.watch.Add(d, unix.IN_OPEN|cameraClosed); err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) {
+			return false, fmt.Errorf("privacy: watching the cameras: %w", err)
+		}
 	}
 	users, err := ScanCameras(c.procRoot, c.uid, devices, c.describe)
 	if err != nil {
-		return err
+		return false, err
 	}
 	c.mu.Lock()
-	c.scans++
-	changed := !slices.Equal(users, c.users)
+	known := c.users
 	c.users = users
 	c.mu.Unlock()
-	if changed {
+	if !slices.Equal(users, known) {
 		feed.Notify(&c.changes)
 	}
-	return nil
+	return slices.ContainsFunc(users, func(u CameraUser) bool { return !slices.Contains(known, u) }), nil
+}
+
+func (c *Cameras) left() bool {
+	return slices.ContainsFunc(c.Users(), func(u CameraUser) bool {
+		_, holds := holding(filepath.Join(c.procRoot, strconv.Itoa(u.PID), "fd"), []string{u.Device})
+		return !holds
+	})
 }
 
 // Users are the processes holding a camera now.
@@ -282,72 +380,8 @@ func (c *Cameras) Subscribe() (<-chan struct{}, func()) { return c.changes.Subsc
 
 // Close stops following the cameras.
 func (c *Cameras) Close() error {
-	select {
-	case <-c.done:
-	default:
-		close(c.done)
-	}
+	c.closeOnce.Do(func() { close(c.done) })
+	err := c.watch.Close()
 	c.wg.Wait()
-	return errors.Join(c.dir.Close(), c.nodeWatch.Close())
-}
-
-const nodeWatchMask = unix.IN_OPEN | unix.IN_CLOSE_WRITE | unix.IN_CLOSE_NOWRITE
-
-type nodeWatch struct {
-	file   *os.File
-	fd     int
-	mu     sync.Mutex
-	closed bool
-	ticks  chan struct{}
-	done   chan struct{}
-}
-
-func newNodeWatch() (*nodeWatch, error) {
-	fd, err := unix.InotifyInit1(unix.IN_CLOEXEC | unix.IN_NONBLOCK)
-	if err != nil {
-		return nil, err
-	}
-	w := &nodeWatch{file: os.NewFile(uintptr(fd), "inotify"), fd: fd, ticks: make(chan struct{}, 1), done: make(chan struct{})}
-	go w.loop()
-	return w, nil
-}
-
-func (w *nodeWatch) loop() {
-	defer close(w.done)
-	defer close(w.ticks)
-	buf := make([]byte, 4096)
-	for {
-		if _, err := w.file.Read(buf); err != nil {
-			return
-		}
-		select {
-		case w.ticks <- struct{}{}:
-		default:
-		}
-	}
-}
-
-func (w *nodeWatch) add(path string) error {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.closed {
-		return errors.New("privacy: watcher closed")
-	}
-	_, err := unix.InotifyAddWatch(w.fd, path, nodeWatchMask)
-	return err
-}
-
-func (w *nodeWatch) Changed() <-chan struct{} { return w.ticks }
-
-func (w *nodeWatch) Close() error {
-	w.mu.Lock()
-	if w.closed {
-		w.mu.Unlock()
-		return nil
-	}
-	w.closed = true
-	err := w.file.Close()
-	w.mu.Unlock()
-	<-w.done
 	return err
 }
