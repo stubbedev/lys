@@ -288,6 +288,40 @@ func (s *Service) Set(output, path string) error {
 	return s.on(output, func(o *Output) { o.Wallpaper = path })
 }
 
+// SetImages has an output show the first of images that there is, and none
+// when there is not any. It fails with an ImageNotFoundError for each that
+// is missing, having shown what comes after it, and with a
+// wallpaperipc.UnknownOutputError for an unknown output.
+func (s *Service) SetImages(output string, images Images) error {
+	own, missingOwn := existing(images.Own)
+	single, missingSingle := existing(images.Single)
+	var cycling bool
+	err := s.on(output, func(o *Output) {
+		o.Own = own
+		cycling = s.cycling != nil
+		switch {
+		case own != "":
+			o.Wallpaper = own
+		case cycling:
+			o.render(s.cycling)
+		default:
+			o.Wallpaper = single
+		}
+	})
+	if own != "" || cycling {
+		missingSingle = nil
+	}
+	return errors.Join(err, missingOwn, missingSingle)
+}
+
+// existing is path, or "" and an ImageNotFoundError when nothing is there.
+func existing(path string) (string, error) {
+	if path == "" || exists(path) {
+		return path, nil
+	}
+	return "", &ImageNotFoundError{Path: path}
+}
+
 // SetFit sets the fit mode of an output, of every one for "". An unknown
 // output is a wallpaperipc.UnknownOutputError.
 func (s *Service) SetFit(output string, fit wallpapermode.FitMode) error {
@@ -375,8 +409,9 @@ func (s *Service) renderCycle() {
 	_ = s.step(func(*Output, int) {})
 }
 
-// step moves every output through the cycle and renders its image. There
-// is none without cycling, or in a pool that emptied.
+// step moves every output through the cycle and renders its image, one with
+// an image of its own keeping that. There is none without cycling, or in a
+// pool that emptied.
 func (s *Service) step(move func(*Output, int)) (err error) {
 	s.updateOutputs(func(m map[string]Output) {
 		cfg := s.cycling
@@ -392,9 +427,7 @@ func (s *Service) step(move func(*Output, int)) (err error) {
 		for _, name := range slices.Sorted(maps.Keys(m)) {
 			st := m[name]
 			move(&st, cfg.ImageCount())
-			if img, ok := cfg.ImageAt(st.CycleIndex); ok {
-				st.Wallpaper = img
-			}
+			st.render(cfg)
 			m[name] = st
 		}
 	})
@@ -437,9 +470,7 @@ func (s *Service) SetSharedCycle(shared bool) {
 			} else {
 				st.CycleIndex = s.rng.IntN(cfg.ImageCount())
 			}
-			if img, ok := cfg.ImageAt(st.CycleIndex); ok {
-				st.Wallpaper = img
-			}
+			st.render(cfg)
 			m[name] = st
 		}
 	})
@@ -482,7 +513,7 @@ func (s *Service) AddOutput(output string) {
 		}
 		st := Output{FitMode: wallpapermode.FitFill, CycleIndex: s.startingIndexLocked(m)}
 		if s.cycling != nil {
-			st.Wallpaper, _ = s.cycling.ImageAt(st.CycleIndex)
+			st.render(s.cycling)
 		}
 		m[output] = st
 	})

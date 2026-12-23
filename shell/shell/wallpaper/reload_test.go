@@ -105,19 +105,27 @@ func TestReloadChangesOnlyTheOutputsItsChangeIsAbout(t *testing.T) {
 	}{
 		"a new global fit": {
 			func(cfg *config.WallpaperConfig) { cfg.FitMode = wallpapermode.FitStretch },
-			shown{"DP-1": {Wallpaper: at("set.png"), FitMode: wallpapermode.FitStretch}, "DP-2": {Wallpaper: at("own.png"), FitMode: wallpapermode.FitCenter}},
+			shown{"DP-1": {Wallpaper: at("set.png"), FitMode: wallpapermode.FitStretch}, "DP-2": {Wallpaper: at("own.png"), Own: at("own.png"), FitMode: wallpapermode.FitCenter}},
 		},
 		"a new single image": {
 			func(cfg *config.WallpaperConfig) { cfg.Wallpaper = at("other.png") },
-			shown{"DP-1": {Wallpaper: at("other.png"), FitMode: wallpapermode.FitFill}, "DP-2": {Wallpaper: at("own.png"), FitMode: wallpapermode.FitCenter}},
+			shown{"DP-1": {Wallpaper: at("other.png"), FitMode: wallpapermode.FitFill}, "DP-2": {Wallpaper: at("own.png"), Own: at("own.png"), FitMode: wallpapermode.FitCenter}},
 		},
 		"an entry gone": {
 			func(cfg *config.WallpaperConfig) { cfg.Monitors = nil },
 			shown{"DP-1": {Wallpaper: at("set.png"), FitMode: wallpapermode.FitFill}, "DP-2": {Wallpaper: at("single.png"), FitMode: wallpapermode.FitFill}},
 		},
+		"no single image": {
+			func(cfg *config.WallpaperConfig) { cfg.Wallpaper = "" },
+			shown{"DP-1": {FitMode: wallpapermode.FitFill}, "DP-2": {Wallpaper: at("own.png"), Own: at("own.png"), FitMode: wallpapermode.FitCenter}},
+		},
+		"no image at all": {
+			func(cfg *config.WallpaperConfig) { cfg.Wallpaper, cfg.Monitors = "", nil },
+			shown{"DP-1": {FitMode: wallpapermode.FitFill}, "DP-2": {FitMode: wallpapermode.FitFill}},
+		},
 		"nothing of theirs": {
 			func(cfg *config.WallpaperConfig) { cfg.OLEDDim = !cfg.OLEDDim },
-			shown{"DP-1": {Wallpaper: at("set.png"), FitMode: wallpapermode.FitFill}, "DP-2": {Wallpaper: at("own.png"), FitMode: wallpapermode.FitCenter}},
+			shown{"DP-1": {Wallpaper: at("set.png"), FitMode: wallpapermode.FitFill}, "DP-2": {Wallpaper: at("own.png"), Own: at("own.png"), FitMode: wallpapermode.FitCenter}},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -136,6 +144,46 @@ func TestReloadChangesOnlyTheOutputsItsChangeIsAbout(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAReloadedEntryStandsOverTheCycle(t *testing.T) {
+	cycle := files(t, "1.png", "2.png", "3.png")
+	own := filepath.Join(files(t, "own.png"), "own.png")
+	first, second, third := filepath.Join(cycle, "1.png"), filepath.Join(cycle, "2.png"), filepath.Join(cycle, "3.png")
+	svc := newSvc("DP-1", "DP-2")
+	cfg := config.DefaultsWallpaper()
+	reload := func(change func(*config.WallpaperConfig)) {
+		next := cfg
+		change(&next)
+		applyWallpaperChange(svc, cfg, next)
+		cfg = next
+	}
+	shows := func(when, one, two string) {
+		t.Helper()
+		if got := svc.Shown(); got["DP-1"].Wallpaper != one || got["DP-2"].Wallpaper != two {
+			t.Errorf("%s: %q and %q, want %q and %q", when, got["DP-1"].Wallpaper, got["DP-2"].Wallpaper, one, two)
+		}
+	}
+	step := func() {
+		t.Helper()
+		if err := svc.Next(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reload(func(c *config.WallpaperConfig) { c.CyclingDirectory = cycle })
+	shows("a cycle", first, first)
+	reload(func(c *config.WallpaperConfig) {
+		c.Monitors = []config.MonitorWallpaperConfig{{Name: "DP-2", FitMode: c.FitMode, Wallpaper: own}}
+	})
+	shows("an entry", first, own)
+	step()
+	shows("a step", second, own)
+	reload(func(c *config.WallpaperConfig) { c.Monitors = nil })
+	shows("the entry gone", second, second)
+	step()
+	shows("a step after", third, third)
+	reload(func(c *config.WallpaperConfig) { c.CyclingDirectory = "" })
+	shows("nothing configured", "", "")
 }
 
 func TestReloadAppliesChangedMonitorEntries(t *testing.T) {

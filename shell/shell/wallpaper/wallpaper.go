@@ -6,6 +6,7 @@
 package wallpaper
 
 import (
+	"cmp"
 	"context"
 	"log"
 	"slices"
@@ -187,13 +188,12 @@ func Bootstrap(svc *wallpaper.Service, cfg config.WallpaperConfig) {
 	cycling := svc.CyclingConfig() != nil
 	for _, output := range outputs(svc) {
 		setFit(svc, output, configuredFit(cfg, output))
-		configuredImages(cfg, output, cycling).show(svc, output)
+		setImages(svc, output, configuredImages(cfg, output, cycling))
 	}
 }
 
 // AddOutput registers an output once its connector name is known and
-// applies the config a hotplugged monitor gets: its fit mode and image, or
-// the image of an active cycle, which registering it already gave it.
+// applies the config to it, as Bootstrap does to those of the start.
 func (s *Shell) AddOutput(out *app.Output) {
 	if out.Name == "" {
 		return
@@ -202,9 +202,7 @@ func (s *Shell) AddOutput(out *app.Output) {
 	if _, known := s.svc.Shown()[out.Name]; !known {
 		s.svc.AddOutput(out.Name)
 		setFit(s.svc, out.Name, configuredFit(s.cfg, out.Name))
-		if s.svc.CyclingConfig() == nil {
-			configuredImages(s.cfg, out.Name, false).show(s.svc, out.Name)
-		}
+		setImages(s.svc, out.Name, configuredImages(s.cfg, out.Name, s.svc.CyclingConfig() != nil))
 	}
 	s.reconcile()
 }
@@ -230,24 +228,8 @@ func (s *Shell) UpdateOutput(out *app.Output) {
 	s.reconcile()
 }
 
-// resolve is the image and fit a monitor renders (reconcile): its own
-// state, else its [[wallpaper.monitors]] image, else the global one, else
-// the built-in one.
-func resolve(cfg config.WallpaperConfig, name string, st wallpaper.Output) (string, wallpapermode.FitMode) {
-	path := st.Wallpaper
-	if path == "" {
-		if m, ok := cfg.Monitor(name); ok {
-			path = m.Wallpaper
-		}
-	}
-	if path == "" {
-		path = cfg.Wallpaper
-	}
-	if path == "" {
-		path = builtinWallpaper
-	}
-	return path, st.FitMode
-}
+// shownImage is the image an output renders, the built-in one when none is set.
+func shownImage(st wallpaper.Output) string { return cmp.Or(st.Wallpaper, builtinWallpaper) }
 
 // reconcile creates, updates, and removes surfaces to match the
 // service state and the known outputs: both sides must know an output
@@ -272,8 +254,7 @@ func (s *Shell) reconcile() {
 			surf = s.newSurface(name, out)
 			s.surfaces[name] = surf
 		}
-		path, fit := resolve(s.cfg, name, st)
-		surf.render(path, fit)
+		surf.render(shownImage(st), st.FitMode)
 	}
 }
 

@@ -58,8 +58,8 @@ func applyWallpaperChange(svc *wallpaper.Service, old, next config.WallpaperConf
 		if fit := configuredFit(next, output); fit != configuredFit(old, output) {
 			setFit(svc, output, fit)
 		}
-		if shown := configuredImages(next, output, cycling); cycleChanged || shown != configuredImages(old, output, cycling) {
-			shown.show(svc, output)
+		if images := configuredImages(next, output, cycling); cycleChanged || images != configuredImages(old, output, cycling) {
+			setImages(svc, output, images)
 		}
 	}
 }
@@ -91,32 +91,18 @@ func configuredFit(cfg config.WallpaperConfig, output string) wallpapermode.FitM
 	return cfg.FitMode
 }
 
-// images are what the config has an output show: the image of its own
-// entry, and the single one for when it has none that can be shown. Either
-// is "" when the config names none.
-type images struct{ own, single string }
-
-// configuredImages are output's images; a running cycle takes the place of
-// the single one.
-func configuredImages(cfg config.WallpaperConfig, output string, cycling bool) images {
+// configuredImages are output's images: that of its own entry, and the
+// single one, whose place a running cycle takes.
+func configuredImages(cfg config.WallpaperConfig, output string, cycling bool) wallpaper.Images {
 	m, _ := cfg.Monitor(output)
 	if cycling {
-		return images{own: m.Wallpaper}
+		return wallpaper.Images{Own: m.Wallpaper}
 	}
-	return images{own: m.Wallpaper, single: cfg.Wallpaper}
+	return wallpaper.Images{Own: m.Wallpaper, Single: cfg.Wallpaper}
 }
 
-// show sets the first image that can be shown on output, which keeps what
-// it shows when there is none.
-func (i images) show(svc *wallpaper.Service, output string) {
-	for _, path := range [...]string{i.own, i.single} {
-		if path == "" {
-			continue
-		}
-		err := svc.Set(output, path)
-		if err == nil {
-			return
-		}
+func setImages(svc *wallpaper.Service, output string, images wallpaper.Images) {
+	if err := svc.SetImages(output, images); err != nil {
 		log.Printf("wallpaper: cannot show the configured wallpaper of %s: %v", output, err)
 	}
 }

@@ -19983,6 +19983,7 @@
       "ui/widget"
     ],
     "external": [
+      "cmp",
       "context",
       "errors",
       "fmt",

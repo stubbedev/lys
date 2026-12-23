@@ -742,3 +742,79 @@ func TestPicturesDirReportsAUserDirsItCannotRead(t *testing.T) {
 type fakeEnv map[string]string
 
 func (e fakeEnv) get(name string) string { return e[name] }
+
+func TestTheCycleLeavesAnOutputItsOwnImage(t *testing.T) {
+	for _, mode := range []wallpapermode.CyclingMode{wallpapermode.CyclingSequential, wallpapermode.CyclingShuffle} {
+		t.Run(string(mode), func(t *testing.T) {
+			dir, own := t.TempDir(), filepath.Join(t.TempDir(), "own.png")
+			for _, path := range []string{filepath.Join(dir, "1.png"), filepath.Join(dir, "2.png"), own} {
+				if err := os.WriteFile(path, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s := New(Options{Extractor: extract.Config{Tool: extract.None}})
+			s.AddOutput("DP-1")
+			s.AddOutput("DP-2")
+			if err := s.SetImages("DP-2", Images{Own: own}); err != nil {
+				t.Fatal(err)
+			}
+			for name, do := range map[string]func() error{
+				"start":       func() error { return s.StartCycling(dir, time.Hour, mode) },
+				"next":        s.Next,
+				"previous":    s.Previous,
+				"the timer":   func() error { s.tick(); return nil },
+				"one for all": func() error { s.SetSharedCycle(true); return nil },
+				"a rescan":    func() error { s.refreshCycling(dir); return nil },
+			} {
+				if err := s.StartCycling(dir, time.Hour, mode); err != nil {
+					t.Fatal(err)
+				}
+				if err := do(); err != nil {
+					t.Errorf("%s: %v", name, err)
+				}
+				if got := s.Shown(); got["DP-2"].Wallpaper != own || filepath.Dir(got["DP-1"].Wallpaper) != dir {
+					t.Errorf("%s: DP-1 shows %q and DP-2 %q, want the cycle's and its own", name, got["DP-1"].Wallpaper, got["DP-2"].Wallpaper)
+				}
+				s.SetSharedCycle(false)
+			}
+		})
+	}
+}
+
+func TestSetImagesShowsTheFirstThatThereIs(t *testing.T) {
+	dir := t.TempDir()
+	at := func(name string) string { return filepath.Join(dir, name) }
+	for _, name := range []string{"own.png", "single.png", "was.png"} {
+		if err := os.WriteFile(at(name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, tc := range map[string]struct {
+		images  Images
+		want    string
+		missing string
+	}{
+		"its own":             {Images{Own: at("own.png"), Single: at("single.png")}, at("own.png"), ""},
+		"the single one":      {Images{Single: at("single.png")}, at("single.png"), ""},
+		"its own missing":     {Images{Own: at("gone.png"), Single: at("single.png")}, at("single.png"), at("gone.png")},
+		"the single missing":  {Images{Single: at("gone.png")}, "", at("gone.png")},
+		"a missing one after": {Images{Own: at("own.png"), Single: at("gone.png")}, at("own.png"), ""},
+		"none":                {Images{}, "", ""},
+	} {
+		s := New(Options{Extractor: extract.Config{Tool: extract.None}})
+		s.AddOutput("DP-1")
+		if err := s.Set("DP-1", at("was.png")); err != nil {
+			t.Fatal(err)
+		}
+		err := s.SetImages("DP-1", tc.images)
+		if got, _ := s.Wallpaper("DP-1"); got != tc.want {
+			t.Errorf("%s: shows %q, want %q", name, got, tc.want)
+		}
+		if missing, ok := errors.AsType[*ImageNotFoundError](err); ok != (tc.missing != "") || ok && missing.Path != tc.missing {
+			t.Errorf("%s: %v, want %q missing", name, err, tc.missing)
+		}
+	}
+	if err := New(Options{}).SetImages("DP-9", Images{}); err == nil {
+		t.Error("an unknown output took images")
+	}
+}

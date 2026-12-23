@@ -18,11 +18,26 @@ import (
 )
 
 // Output is one output's wallpaper, scaling, and cycle position.
-// An empty Wallpaper means none is set.
+// An empty Wallpaper means none is set. Own is the image the output has to
+// itself, which a cycle leaves alone, "" for none.
 type Output struct {
 	Wallpaper  string
+	Own        string
 	FitMode    wallpapermode.FitMode
 	CycleIndex int
+}
+
+// Images are what an output shows until something else is set on it: Own,
+// which a cycle leaves alone, else the image of the cycle, else Single.
+// Either is "" for none.
+type Images struct{ Own, Single string }
+
+// render shows the output its image of cfg's pool, unless it has its own
+// or the pool emptied.
+func (o *Output) render(cfg *Cycling) {
+	if img, ok := cfg.ImageAt(o.CycleIndex); ok && o.Own == "" {
+		o.Wallpaper = img
+	}
 }
 
 // advance steps the cycle index forward, wrapping at count.

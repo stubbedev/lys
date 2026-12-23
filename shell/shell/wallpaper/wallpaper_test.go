@@ -234,12 +234,13 @@ func TestAPluggedOutputShowsItsConfiguredFitAndImage(t *testing.T) {
 		cycling bool
 		want    wallpaper.Output
 	}{
-		"its own entry":           {config.MonitorWallpaperConfig{Name: "DP-1", FitMode: wallpapermode.FitCenter, Wallpaper: h.path("b.png")}, single, false, wallpaper.Output{Wallpaper: h.path("b.png"), FitMode: wallpapermode.FitCenter}},
-		"an entry of the fit":     {config.MonitorWallpaperConfig{Name: "DP-1", FitMode: wallpapermode.FitCenter}, single, false, wallpaper.Output{Wallpaper: single, FitMode: wallpapermode.FitCenter}},
-		"an entry's missing file": {config.MonitorWallpaperConfig{Name: "DP-1", FitMode: wallpapermode.FitCenter, Wallpaper: h.path("gone.png")}, single, false, wallpaper.Output{Wallpaper: single, FitMode: wallpapermode.FitCenter}},
-		"another output's entry":  {config.MonitorWallpaperConfig{Name: "DP-2", FitMode: wallpapermode.FitCenter, Wallpaper: h.path("b.png")}, single, false, wallpaper.Output{Wallpaper: single, FitMode: wallpapermode.FitStretch}},
-		"no image configured":     {config.MonitorWallpaperConfig{Name: "DP-2"}, "", false, wallpaper.Output{FitMode: wallpapermode.FitStretch}},
-		"a running cycle":         {config.MonitorWallpaperConfig{Name: "DP-1", FitMode: wallpapermode.FitCenter, Wallpaper: h.path("b.png")}, single, true, wallpaper.Output{Wallpaper: cycled, FitMode: wallpapermode.FitCenter}},
+		"its own entry":            {config.MonitorWallpaperConfig{Name: "DP-1", FitMode: wallpapermode.FitCenter, Wallpaper: h.path("b.png")}, single, false, wallpaper.Output{Wallpaper: h.path("b.png"), Own: h.path("b.png"), FitMode: wallpapermode.FitCenter}},
+		"an entry of the fit":      {config.MonitorWallpaperConfig{Name: "DP-1", FitMode: wallpapermode.FitCenter}, single, false, wallpaper.Output{Wallpaper: single, FitMode: wallpapermode.FitCenter}},
+		"an entry's missing file":  {config.MonitorWallpaperConfig{Name: "DP-1", FitMode: wallpapermode.FitCenter, Wallpaper: h.path("gone.png")}, single, false, wallpaper.Output{Wallpaper: single, FitMode: wallpapermode.FitCenter}},
+		"another output's entry":   {config.MonitorWallpaperConfig{Name: "DP-2", FitMode: wallpapermode.FitCenter, Wallpaper: h.path("b.png")}, single, false, wallpaper.Output{Wallpaper: single, FitMode: wallpapermode.FitStretch}},
+		"no image configured":      {config.MonitorWallpaperConfig{Name: "DP-2"}, "", false, wallpaper.Output{FitMode: wallpapermode.FitStretch}},
+		"a cycle":                  {config.MonitorWallpaperConfig{Name: "DP-2", FitMode: wallpapermode.FitCenter, Wallpaper: h.path("b.png")}, single, true, wallpaper.Output{Wallpaper: cycled, FitMode: wallpapermode.FitStretch}},
+		"its own entry in a cycle": {config.MonitorWallpaperConfig{Name: "DP-1", FitMode: wallpapermode.FitCenter, Wallpaper: h.path("b.png")}, single, true, wallpaper.Output{Wallpaper: h.path("b.png"), Own: h.path("b.png"), FitMode: wallpapermode.FitCenter}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h.s.svc = newSvc()
@@ -256,25 +257,6 @@ func TestAPluggedOutputShowsItsConfiguredFitAndImage(t *testing.T) {
 			h.s.RemoveOutput(out)
 			h.settle()
 		})
-	}
-}
-
-func TestResolve(t *testing.T) {
-	c := wcfg(config.MonitorWallpaperConfig{Name: "DP-1", Wallpaper: "override.png"})
-	c.Wallpaper = "global.png"
-	st := wallpaper.Output{FitMode: wallpapermode.FitFit}
-	if p, fit := resolve(c, "DP-1", st); p != "override.png" || fit != wallpapermode.FitFit {
-		t.Errorf("override = %q %v", p, fit)
-	}
-	if p, _ := resolve(c, "DP-2", st); p != "global.png" {
-		t.Errorf("fallback = %q", p)
-	}
-	st.Wallpaper = "state.png"
-	if p, _ := resolve(c, "DP-1", st); p != "state.png" {
-		t.Errorf("state wins = %q", p)
-	}
-	if p, _ := resolve(wcfg(), "DP-1", wallpaper.Output{}); p != builtinWallpaper {
-		t.Errorf("nothing configured = %q, want the built-in wallpaper", p)
 	}
 }
 
