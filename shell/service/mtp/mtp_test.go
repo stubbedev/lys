@@ -151,8 +151,7 @@ func TestChangedIsEmittedWhenADeviceIsPluggED(t *testing.T) {
 	dbusBus := dbustest.Start(t)
 	shellbustest.Serve(t, dbusBus.Conn(t), NewDaemon(bus.Source()).Export)
 	c := NewClient(dbusBus.Conn(t))
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	changed := make(chan struct{}, 4)
 	go func() { _ = c.Watch(ctx, func() { changed <- struct{}{} }) }()
 	waittest.Until(t, func() bool { return len(changed) > 0 }, "the initial change")
@@ -161,7 +160,7 @@ func TestChangedIsEmittedWhenADeviceIsPluggED(t *testing.T) {
 		for len(changed) > 0 {
 			<-changed
 		}
-		devs, _ := c.Devices(context.Background())
+		devs, _ := c.Devices(ctx)
 		return slices.ContainsFunc(devs, func(d Device) bool { return d.Name == "1-4" })
 	}, "the plugged phone to be listed")
 	devs, err := c.Devices(ctx)

@@ -217,10 +217,27 @@ func TestADialogCallWhileTheShellStartsIsAnswered(t *testing.T) {
 
 func TestOnlyDialogsStartAStoppedShell(t *testing.T) {
 	for _, args := range [][]string{
-		{"audio", "status"}, {"audio", "output-volume"}, {"audio", "sinks"}, {"audio", "output-mute"}, {"brightness", "+5"},
-		{"focus", "status"}, {"idle", "status"}, {"idle", "on"}, {"media", "list"}, {"media", "active"}, {"notify", "status"},
-		{"notify", "list"}, {"notify", "dnd"}, {"panel", "reveal"},
-		{"recorder", "status"}, {"recorder", "start"}, {"systray", "list"}, {"systray", "status"}, {"toast", "x"}, {"wallpaper", "info"}, {"widget", "update", "gpu", "42"},
+		{"audio", "status"},
+		{"audio", "output-volume"},
+		{"audio", "sinks"},
+		{"audio", "output-mute"},
+		{"brightness", "+5"},
+		{"focus", "status"},
+		{"idle", "status"},
+		{"idle", "on"},
+		{"media", "list"},
+		{"media", "active"},
+		{"notify", "status"},
+		{"notify", "list"},
+		{"notify", "dnd"},
+		{"panel", "reveal"},
+		{"recorder", "status"},
+		{"recorder", "start"},
+		{"systray", "list"},
+		{"systray", "status"},
+		{"toast", "x"},
+		{"wallpaper", "info"},
+		{"widget", "update", "gpu", "42"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			service, started := dbustest.Unstartable(t, shellbus.Name)
@@ -235,8 +252,12 @@ func TestOnlyDialogsStartAStoppedShell(t *testing.T) {
 		})
 	}
 	for _, args := range [][]string{
-		{"portal", "show", "access"}, {"portal", "show", "file-chooser"}, {"portal", "show", "print"},
-		{"portal", "show", "screen-cast"}, {"screenshot", "region"}, {"wallpaper", "next"},
+		{"portal", "show", "access"},
+		{"portal", "show", "file-chooser"},
+		{"portal", "show", "print"},
+		{"portal", "show", "screen-cast"},
+		{"screenshot", "region"},
+		{"wallpaper", "next"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			service, started := dbustest.Unstartable(t, shellbus.Name)
