@@ -194,12 +194,69 @@ func TestReadingAMessageAllocatesItAndLittleMore(t *testing.T) {
 	}
 }
 
+func fileOf(t *testing.T, dir string) string {
+	t.Helper()
+	var path string
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			path = p
+		}
+		return err
+	})
+	if err != nil || path == "" {
+		t.Fatalf("no message on disk: %v", err)
+	}
+	return path
+}
+
+func TestAFileThatIsNotTheMessageItWasPutAsIsGoneAfterAReopen(t *testing.T) {
+	const whole = "whole message"
+	for name, spoil := range map[string]func(path string) error{
+		"cut to nothing":           func(path string) error { return os.Truncate(path, 0) },
+		"cut":                      func(path string) error { return os.Truncate(path, 3) },
+		"grown":                    func(path string) error { return os.Truncate(path, 2*int64(len(whole))) },
+		"of a name without a size": func(path string) error { return os.Rename(path, filepath.Join(filepath.Dir(path), "1")) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, clk := t.TempDir(), &clock{}
+			put(t, open(t, dir, 1<<20, clk), key(1), []byte(whole))
+			if err := spoil(fileOf(t, dir)); err != nil {
+				t.Fatal(err)
+			}
+			again := open(t, dir, 1<<20, clk)
+			if raw, ok := get(t, again, key(1)); ok || again.Has(key(1)) {
+				t.Fatalf("served as %q", raw)
+			}
+			if files, _ := onDisk(t, dir); files != 0 {
+				t.Fatalf("%d files left on disk", files)
+			}
+			put(t, again, key(1), []byte(whole))
+			if raw, ok := get(t, open(t, dir, 1<<20, clk), key(1)); !ok || string(raw) != whole {
+				t.Fatalf("after it was fetched again: %q %v", raw, ok)
+			}
+		})
+	}
+}
+
+func TestAMessagePutAgainWithAnotherSizeLeavesOneFile(t *testing.T) {
+	dir, clk := t.TempDir(), &clock{}
+	c := open(t, dir, 1<<20, clk)
+	put(t, c, key(1), []byte("one"))
+	put(t, c, key(1), []byte("another"))
+	if files, size := onDisk(t, dir); files != 1 || size != int64(len("another")) {
+		t.Fatalf("%d files of %d bytes on disk", files, size)
+	}
+	if raw, ok := get(t, open(t, dir, 1<<20, clk), key(1)); !ok || string(raw) != "another" {
+		t.Fatalf("after a reopen: %q %v", raw, ok)
+	}
+}
+
 func TestAMessageShorterThanItWasPutIsMissingNotServedShort(t *testing.T) {
-	dir := t.TempDir()
-	c := open(t, dir, 1<<20, &clock{})
+	const whole = "whole message"
+	c := open(t, t.TempDir(), 1<<20, &clock{})
 	for uid, left := range map[store.UID]int64{1: 0, 2: 3} {
-		put(t, c, key(uid), []byte("whole message"))
-		if err := os.Truncate(c.path(key(uid)), left); err != nil {
+		put(t, c, key(uid), []byte(whole))
+		if err := os.Truncate(c.path(key(uid), int64(len(whole))), left); err != nil {
 			t.Fatal(err)
 		}
 		if raw, ok := get(t, c, key(uid)); ok || c.Has(key(uid)) {

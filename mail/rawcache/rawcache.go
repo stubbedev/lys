@@ -22,6 +22,7 @@ import (
 const (
 	DefaultLimit = 256 << 20
 	tmpDir       = ".tmp"
+	sizeMark     = "-"
 )
 
 type Folder struct {
@@ -85,9 +86,12 @@ func Open(dir string, limit int64, now func() time.Time) (*Cache, error) {
 		return nil, err
 	}
 	slices.SortFunc(entries, func(a, b found) int {
-		return cmp.Or(a.at.Compare(b.at), cmp.Compare(c.path(a.key), c.path(b.key)))
+		return cmp.Or(a.at.Compare(b.at), cmp.Compare(c.path(a.key, a.size), c.path(b.key, b.size)))
 	})
 	for _, e := range entries {
+		if err := c.supersede(e.key, e.size); err != nil {
+			return nil, err
+		}
 		c.index(e.key, e.size)
 	}
 	if err := c.evict(); err != nil {
@@ -114,19 +118,19 @@ func (c *Cache) scan() ([]found, error) {
 		if d.IsDir() {
 			return nil
 		}
-		key, ok := parsePath(rel)
-		if !ok {
-			return os.Remove(path) //nolint:gosec // a stray file of the cache's own 0700 directory
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		key, size, ok := parsePath(rel)
+		if !ok || info.Size() != size {
+			return os.Remove(path) //nolint:gosec // a stray or cut file of the cache's own 0700 directory
 		}
 		if v, seen := validities[key.Folder]; seen && v != key.Validity {
 			stale[c.folderDir(key.Folder)] = true
 		}
 		validities[key.Folder] = key.Validity
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		out = append(out, found{key: key, size: info.Size(), at: info.ModTime()})
+		out = append(out, found{key: key, size: size, at: info.ModTime()})
 		return nil
 	})
 	if err != nil {
@@ -140,28 +144,36 @@ func (c *Cache) scan() ([]found, error) {
 	return slices.DeleteFunc(out, func(f found) bool { return stale[c.folderDir(f.key.Folder)] }), nil
 }
 
-func parsePath(rel string) (Key, bool) {
+func parsePath(rel string) (key Key, size int64, ok bool) {
 	parts := strings.Split(filepath.ToSlash(rel), "/")
 	if len(parts) != 4 {
-		return Key{}, false
+		return Key{}, 0, false
 	}
 	id, err := account.ParseID(parts[0])
 	if err != nil {
-		return Key{}, false
+		return Key{}, 0, false
 	}
 	name, err := base64.RawURLEncoding.DecodeString(parts[1])
 	if err != nil {
-		return Key{}, false
+		return Key{}, 0, false
 	}
 	validity, err := strconv.ParseUint(parts[2], 10, 32)
 	if err != nil {
-		return Key{}, false
+		return Key{}, 0, false
 	}
-	uid, err := strconv.ParseUint(parts[3], 10, 32)
+	message, length, sized := strings.Cut(parts[3], sizeMark)
+	if !sized {
+		return Key{}, 0, false
+	}
+	uid, err := strconv.ParseUint(message, 10, 32)
 	if err != nil {
-		return Key{}, false
+		return Key{}, 0, false
 	}
-	return Key{Folder: Folder{Account: id, Name: string(name)}, Validity: uint32(validity), UID: store.UID(uid)}, true
+	size, err = strconv.ParseInt(length, 10, 64)
+	if err != nil {
+		return Key{}, 0, false
+	}
+	return Key{Folder: Folder{Account: id, Name: string(name)}, Validity: uint32(validity), UID: store.UID(uid)}, size, true
 }
 
 func (c *Cache) accountDir(a account.ID) string { return filepath.Join(c.dir, string(a)) }
@@ -170,8 +182,8 @@ func (c *Cache) folderDir(f Folder) string {
 	return filepath.Join(c.accountDir(f.Account), base64.RawURLEncoding.EncodeToString([]byte(f.Name)))
 }
 
-func (c *Cache) path(k Key) string {
-	return filepath.Join(c.folderDir(k.Folder), strconv.FormatUint(uint64(k.Validity), 10), strconv.FormatUint(uint64(k.UID), 10))
+func (c *Cache) path(k Key, size int64) string {
+	return filepath.Join(c.folderDir(k.Folder), strconv.FormatUint(uint64(k.Validity), 10), strconv.FormatUint(uint64(k.UID), 10)+sizeMark+strconv.FormatInt(size, 10))
 }
 
 func (c *Cache) index(k Key, size int64) {
@@ -206,13 +218,26 @@ func (c *Cache) unindex(it *item) {
 	}
 }
 
+func (c *Cache) discard(it *item) error {
+	path := c.path(it.key, it.size)
+	c.unindex(it)
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("drop %s from the message cache: %w", path, err)
+	}
+	return nil
+}
+
+func (c *Cache) supersede(k Key, size int64) error {
+	if it := c.lookup(k); it != nil && it.size != size {
+		return c.discard(it)
+	}
+	return nil
+}
+
 func (c *Cache) evict() error {
 	for c.used > c.limit {
-		it := c.lru.prev
-		path := c.path(it.key)
-		c.unindex(it)
-		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("evict %s from the message cache: %w", path, err)
+		if err := c.discard(c.lru.prev); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -249,7 +274,7 @@ func (c *Cache) open(k Key) (*os.File, int64, error) {
 	if it == nil {
 		return nil, 0, nil
 	}
-	path := c.path(k)
+	path := c.path(k, it.size)
 	file, err := os.Open(path) //nolint:gosec // a path the cache builds from a parsed Key under its own directory
 	if errors.Is(err, fs.ErrNotExist) {
 		c.unindex(it)
@@ -286,7 +311,10 @@ func (c *Cache) Put(k Key, raw []byte) error {
 			return err
 		}
 	}
-	path := c.path(k)
+	if err := c.supersede(k, size); err != nil {
+		return err
+	}
+	path := c.path(k, size)
 	if err := write(filepath.Join(c.dir, tmpDir), path, raw); err != nil {
 		return fmt.Errorf("cache message %s: %w", path, err)
 	}
@@ -322,14 +350,8 @@ func (c *Cache) Remove(f Folder, uids []store.UID) error {
 	}
 	var errs []error
 	for _, u := range uids {
-		it := cached.uids[u]
-		if it == nil {
-			continue
-		}
-		path := c.path(it.key)
-		c.unindex(it)
-		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			errs = append(errs, fmt.Errorf("drop %s from the message cache: %w", path, err))
+		if it := cached.uids[u]; it != nil {
+			errs = append(errs, c.discard(it))
 		}
 	}
 	return errors.Join(errs...)

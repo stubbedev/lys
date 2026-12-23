@@ -467,7 +467,8 @@ keyset, never by offset. Message ids are never reused.
 
 Whole messages are kept in a cache beside it, `$XDG_CACHE_HOME/lys-mail/messages`,
 one file per message under its account, folder, UIDVALIDITY and UID, written to
-a temporary file and renamed into place. It holds at most 256 MiB and drops the
+a temporary file and renamed into place. Its name carries its size, so a file a
+power loss cut short is dropped and the message fetched again. The cache holds at most 256 MiB and drops the
 least recently used message past that. A message expunged or moved away leaves
 it, a folder whose UIDVALIDITY changes or that the server no longer has is
 emptied, and an account removed or moved to another server is dropped. A
