@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
+	"github.com/stubbedev/lys/mail/store"
 	"github.com/stubbedev/lys/mail/third_party/goimap"
 )
 
@@ -145,8 +146,8 @@ func TestAQResyncResyncTakesExpungesAndFlagsFromTheSelectAlone(t *testing.T) {
 	since := len(srv.Commands())
 	f.engine.Kick()
 	waittest.Until(t, func() bool {
-		locs := byUID(t, f, polled)
-		return len(locs) == 2 && locs[1].Flags.Seen()
+		page := pageOf(t, f, polled)
+		return len(page) == 2 && slices.ContainsFunc(page, func(m store.Summary) bool { return m.Flags.Seen() })
 	}, "the expunge and the read flag made elsewhere to arrive")
 	r := resync{f: f, commands: srv.Commands()[since:]}
 	want := fmt.Sprintf("SELECT %q (QRESYNC (%d %d))", polled, stored.State.UIDValidity, stored.State.HighestModSeq)

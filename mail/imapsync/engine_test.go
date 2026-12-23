@@ -436,12 +436,18 @@ func byUID(t testing.TB, f *fixture, folder string) []store.Location {
 	return locs
 }
 
-func idsOf(t testing.TB, f *fixture, folder string) []store.MessageID {
+func pageOf(t testing.TB, f *fixture, folder string) []store.Summary {
 	t.Helper()
 	page, err := f.store.Page(context.Background(), f.folder(t, folder).ID, store.Filter{}, nil, store.MaxPage)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return page
+}
+
+func idsOf(t testing.TB, f *fixture, folder string) []store.MessageID {
+	t.Helper()
+	page := pageOf(t, f, folder)
 	ids := make([]store.MessageID, len(page))
 	for i, m := range page {
 		ids[i] = m.ID
