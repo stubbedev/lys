@@ -15,7 +15,7 @@ func TestBeginningARenderPassAllocatesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tg.Close()
-	if err := d.ensureScratch(tg.s.w, tg.s.h); err != nil {
+	if err := d.readyBlank(); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.takeFrameBuffers(); err != nil {

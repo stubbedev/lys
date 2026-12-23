@@ -166,7 +166,7 @@ func (d *Device) render(l *render.List, t *Target, fence fencing, carry []Carry)
 	}
 	d.images.frames++
 	defer d.forgetImages()
-	if err := d.ensureScratch(t.s.w, t.s.h); err != nil {
+	if err := d.readyBlank(); err != nil {
 		return err
 	}
 	if err := d.takeFrameBuffers(); err != nil {
@@ -488,27 +488,81 @@ func (f *frame) sprite(s render.State, call string, paint func(cv *render.Canvas
 }
 
 // pageSlot is where a w x h upload goes on the sprite page this
-// segment, flushing the segment first when the page is full; false
-// after an error.
+// segment, growing a full page, or flushing the segment first when it
+// grows no more; false after an error.
 func (f *frame) pageSlot(w, h int) (image.Point, bool) {
-	at, ok := f.place(w, h)
-	if ok {
-		return at, true
+	for f.err == nil {
+		if at, ok := f.place(w, h); ok {
+			return at, true
+		}
+		if !f.growPage(w, h) && f.err == nil {
+			f.err = f.flushSegment()
+		}
 	}
-	if f.err = f.flushSegment(); f.err != nil {
-		return image.Point{}, false
-	}
-	at, _ = f.place(w, h)
-	return at, true
+	return image.Point{}, false
 }
 
-// place packs a w x h sprite onto the page, false when it is full.
+// spritePageMin is the side a sprite page starts at.
+const spritePageMin = 256
+
+// growPage doubles the sides of the sprite page, up to the target's, or to
+// a w x h sprite past that, taking the segment's sprites along to where
+// they stood; false for a page already as large and after an error.
+func (f *frame) growPage(w, h int) bool {
+	d, limit := f.d, f.bounds()
+	var have image.Point
+	if d.page != nil {
+		have = image.Pt(d.page.w, d.page.h)
+	}
+	size := image.Pt(
+		max(d.grown(have.X, w), min(max(2*have.X, spritePageMin), limit.W)),
+		max(d.grown(have.Y, h), min(max(2*have.Y, spritePageMin), limit.H)),
+	)
+	if size == have {
+		return false
+	}
+	grown, err := d.replaceSurface(d.page, size.X, size.Y)
+	if err != nil {
+		f.fail(err)
+		return false
+	}
+	f.repoint(d.page, grown)
+	d.page = grown
+	return true
+}
+
+// repoint moves the segment's uploads into old, and the draws sampling
+// them, to grown, which holds them at the same place.
+func (f *frame) repoint(old, grown *surface) {
+	if old == nil {
+		return
+	}
+	for i := range f.uploads {
+		if u := &f.uploads[i]; u.dst == old {
+			u.dst = grown
+		}
+	}
+	for i := range f.steps {
+		st := &f.steps[i]
+		if st.tex == old {
+			st.tex = grown
+		}
+		if st.tex2 == old {
+			st.tex2 = grown
+		}
+	}
+}
+
+// place packs a w x h sprite onto the page, false when it has no room.
 func (f *frame) place(w, h int) (image.Point, bool) {
-	pw, ph := f.d.page.w, f.d.page.h
-	if f.px+w > pw {
+	page := f.d.page
+	if page == nil || w > page.w {
+		return image.Point{}, false
+	}
+	if f.px+w > page.w {
 		f.px, f.py, f.shelf = 0, f.py+f.shelf, 0
 	}
-	if f.py+h > ph {
+	if f.py+h > page.h {
 		return image.Point{}, false
 	}
 	at := image.Pt(f.px, f.py)
@@ -576,8 +630,6 @@ func (f *frame) flushSegment() error {
 	if err := f.submit(f.record, submission{}); err != nil {
 		return err
 	}
-	f.steps, f.uploads, f.staged = f.steps[:0], f.uploads[:0], 0
-	f.px, f.py, f.shelf, f.downloads = 0, 0, 0, 0
 	if err := f.d.takeFrameBuffers(); err != nil {
 		return err
 	}
@@ -616,15 +668,14 @@ func (f *frame) flushFinal() error {
 func (f *frame) submit(record func(cb vk.CommandBuffer), sub submission) error {
 	d, fb := f.d, f.d.current
 	f.steps = occlude(f.steps, func(st *step) bool { return st.covers }, f.targetReach)
-	var err error
-	if d.readback, err = d.readback.fit(f.downloads); err != nil {
+	if err := d.fitReadback(f.downloads); err != nil {
 		return err
 	}
 	f.stats.segments++
 	d.masks.segment++
 	d.stills.segment++
 	fb.staged = f.staged
-	err = d.submitAsync(record, sub)
+	err := d.submitAsync(record, sub)
 	f.clear()
 	if err != nil {
 		return err
@@ -1542,8 +1593,7 @@ func (f *frame) DrawLayer(s render.State, l *render.Layer, src render.Rect, mode
 
 // blendLayer draws l's src rect over the backdrop under mode in place,
 // as render's DrawLayer blends: the backdrop region copied aside, then
-// every pixel through the shader's blendPixel. A region past the
-// filter surfaces' reach blends on the CPU.
+// every pixel through the shader's blendPixel.
 func (f *frame) blendLayer(s render.State, l *render.Layer, src render.Rect, mode render.BlendMode) {
 	if s.Round.Active() {
 		panic("gpu: DrawLayer by another blend mode than source-over under a rounded clip")
@@ -1552,13 +1602,6 @@ func (f *frame) blendLayer(s render.State, l *render.Layer, src render.Rect, mod
 	r := s.Bounds.Intersect(src).Intersect(f.bounds()).Intersect(f.reach(l))
 	a := alphaScale(s.Alpha)
 	if r.Empty() || a == 0 || f.err != nil {
-		return
-	}
-	if !f.filterRoom(r.X+r.W, r.Y+r.H) {
-		f.cpu(s.Bounds, []*surface{dst, ls}, func(cvs []*render.Canvas) {
-			cvs[0].ApplyState(s)
-			cvs[0].DrawLayer(render.LayerOf(cvs[1]), src, mode)
-		})
 		return
 	}
 	var p prim
@@ -1669,19 +1712,15 @@ func (f *frame) ApplyFilters(l *render.Layer, region render.Rect, fl *render.Fil
 // gpuSteps reports whether the GPU runs steps on region: the
 // shader's int32 fixed point holds every linear color step (a
 // channel's three weighted products and the rounding half stay below
-// 2^31), and every shadow's silhouette fits a filter surface the
-// device can make.
+// 2^31), and the device makes a surface that holds every shadow's
+// silhouette.
 func (f *frame) gpuSteps(steps []render.FilterStep, region render.Rect) bool {
 	for _, st := range steps {
 		//exhaustive:enforce
 		switch st.Kind {
-		case render.StepBlur:
-		case render.StepRefract:
-			if !f.filterRoom(region.X+region.W, region.Y+region.H) {
-				return false
-			}
+		case render.StepBlur, render.StepRefract:
 		case render.StepShadow:
-			if w, h := st.Shadow.Size(region); !f.filterRoom(w, h) {
+			if w, h := st.Shadow.Size(region); w > f.d.maxDim || h > f.d.maxDim {
 				return false
 			}
 		case render.StepMatrix:
@@ -1749,12 +1788,14 @@ func (f *frame) blur(s *surface, region render.Rect, pl render.BlurPlan) {
 	if f.err != nil || r.Empty() {
 		return
 	}
-	t1, t2 := f.d.filterTemp, f.d.filterTemp2
-	work := r
+	work := render.Rect{X: r.X, Y: r.Y, W: (r.W + pl.D - 1) / pl.D, H: (r.H + pl.D - 1) / pl.D}
+	t1, t2 := f.working(&f.d.filterTemp, work.X+work.W, work.Y+work.H), f.working(&f.d.filterTemp2, work.X+work.W, work.Y+work.H)
+	if f.err != nil {
+		return
+	}
 	if pl.D == 1 {
 		f.copyStep(s, t1, rectOf(r))
 	} else {
-		work = render.Rect{X: r.X, Y: r.Y, W: (r.W + pl.D - 1) / pl.D, H: (r.H + pl.D - 1) / pl.D}
 		p := prim{quad: quadOf(work), box: quadOf(r), info: [4]uint32{kindDownsample, 255, 0, flagRaw}}
 		p.radii[0] = float32(pl.D)
 		f.replace(t1, s, p)
@@ -1769,22 +1810,14 @@ func (f *frame) blur(s *surface, region render.Rect, pl render.BlurPlan) {
 	f.replace(s, t1, p)
 }
 
-// filterRoom reports whether the filter surfaces hold w x h, growing
-// them when the device allows, after flushing the segment that may
-// still use the old ones.
-func (f *frame) filterRoom(w, h int) bool {
-	d := f.d
-	if w <= d.filterW && h <= d.filterH {
-		return true
+// working is the working surface kept at s, holding w x h: grown when it
+// did not, the one before staying until the segment that may still name it
+// is done.
+func (f *frame) working(s **surface, w, h int) *surface {
+	if f.err == nil {
+		*s, f.err = f.d.fitSurface(*s, w, h)
 	}
-	if f.err != nil || w > d.maxDim || h > d.maxDim {
-		return false
-	}
-	if f.err = f.flushSegment(); f.err != nil {
-		return false
-	}
-	f.err = d.fitFilters(w, h)
-	return f.err == nil
+	return *s
 }
 
 // dropShadow draws pl's shadow under s's region on the GPU, as
@@ -1800,7 +1833,10 @@ func (f *frame) dropShadow(s *surface, r render.Rect, pl render.ShadowPlan) {
 	work := render.Rect{W: w, H: h}
 	p := prim{quad: quadOf(work), box: quadOf(r), info: [4]uint32{kindSilhouette, 255, 0, flagRaw}}
 	p.radii[0] = float32(pl.Margin)
-	t1, t2 := f.d.filterTemp2, f.d.filterTemp
+	t1, t2 := f.working(&f.d.filterTemp2, w, h), f.working(&f.d.filterTemp, max(w, r.X+r.W), max(h, r.Y+r.H))
+	if f.err != nil {
+		return
+	}
 	f.replace(t1, s, p)
 	f.boxPasses(t1, t2, work, pl.Boxes)
 	p = prim{box: quadOf(r), radii: [4]float32{float32(pl.Margin - pl.DX), float32(pl.Margin - pl.DY), float32(w), float32(h)}}
@@ -1833,8 +1869,12 @@ func (f *frame) inPlace(s *surface, r render.Rect, tex2 *surface, kind uint32, p
 	if f.err != nil || r.Empty() {
 		return
 	}
-	f.copyStep(s, f.d.filterTemp, rectOf(r))
+	aside := f.working(&f.d.filterTemp, r.X+r.W, r.Y+r.H)
+	if f.err != nil {
+		return
+	}
+	f.copyStep(s, aside, rectOf(r))
 	p.quad, p.info = quadOf(r), [4]uint32{kind, 255, 0, flagRaw}
 	f.samples(rectOf(r))
-	f.replace2(s, f.d.filterTemp, tex2, p)
+	f.replace2(s, aside, tex2, p)
 }

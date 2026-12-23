@@ -121,8 +121,9 @@ func (r *gpuRenderer) leaving() bool {
 }
 
 // trimIdle trims the device once it has drawn nothing for a whole trim
-// interval: its scratch canvases and oversized staging go back, which a
-// device still drawing would only allocate again. It reports whether
+// interval: its working surfaces, scratch canvases and oversized staging
+// go back, which a device still drawing would only allocate again. It
+// reports whether
 // the device drew since the last look, so the trim timer keeps running
 // until it has gone idle.
 func (r *gpuRenderer) trimIdle() bool {

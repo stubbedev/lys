@@ -87,7 +87,7 @@ func TestDrawsSamplingNothingJoinTheStepAround(t *testing.T) {
 	if err := d.Render(rec.Recording(), tg); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.ensureScratch(64, 64); err != nil {
+	if err := d.readyBlank(); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.takeFrameBuffers(); err != nil {

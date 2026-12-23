@@ -51,10 +51,6 @@ func heldStaging(d *Device) int {
 // needs one allocates it again (#17).
 func TestTrimFreesTheScratchCanvases(t *testing.T) {
 	d := openDevice(t)
-	newTarget(t, d, 64, 64)
-	if err := d.ensureScratch(64, 64); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := d.scratchCanvas(0, 64, 64, render.DeviceScale{Num: 1, Denom: 1}); err != nil {
 		t.Fatal(err)
 	}
@@ -105,9 +101,9 @@ func TestAResizeMakesALogarithmicNumberOfSurfaces(t *testing.T) {
 		step(100+i*2, 100+i)
 	}
 	working := d.surfacesMade.Load() - before - steps
-	const page, filters, layer = 1, 2, 1
+	const filters, layer = 2, 1
 	const widthGrowths, heightGrowths = 3, 2
-	if want := uint64((page + filters + layer) * (widthGrowths + heightGrowths)); working > want {
+	if want := uint64((filters + layer) * (widthGrowths + heightGrowths)); working > want {
 		t.Errorf("a %d-step resize made %d working surfaces, want at most %d", steps, working, want)
 	}
 	t.Logf("%d working surfaces over %d steps", working, steps)

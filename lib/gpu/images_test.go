@@ -388,7 +388,7 @@ func TestAFullAtlasGivesUpItsLeastRecentlyDrawnShelf(t *testing.T) {
 	d := openDevice(t)
 	d.masks.size = 64
 	tg := newTarget(t, d, 64, 64)
-	if err := d.ensureScratch(64, 64); err != nil {
+	if err := d.readyBlank(); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.takeFrameBuffers(); err != nil {

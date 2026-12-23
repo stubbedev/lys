@@ -311,6 +311,16 @@ func (d *Device) growUpload(n int) error {
 	return nil
 }
 
+// trimUpload hands back a staging ring past its smallest, which a large
+// upload left; no submission may still read it.
+func (d *Device) trimUpload() {
+	if d.upload == nil || len(d.upload.mapped) <= stagingMin {
+		return
+	}
+	d.retire(d.upload)
+	d.upload, d.uploads = nil, stagingRing{}
+}
+
 // Close releases the texture; closing it again, after its device, or
 // closing a target's texture, which its target owns, does nothing.
 func (t *Texture) Close() {

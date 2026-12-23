@@ -270,16 +270,13 @@ func TestReadBuffersAreCached(t *testing.T) {
 	if !offered {
 		t.Skipf("%s has no cached host memory", d.Name())
 	}
-	if err := d.ensureScratch(4, 4); err != nil {
-		t.Fatal(err)
-	}
-	grown, err := d.readback.fit(1 << 20)
-	if err != nil {
-		t.Fatal(err)
-	}
-	d.readback = grown
-	if d.readback.flags&cached != cached {
-		t.Errorf("the grown readback buffer sits in memory %#x, want cached", d.readback.flags)
+	for _, n := range []int{1, 1 << 20} {
+		if err := d.fitReadback(n); err != nil {
+			t.Fatal(err)
+		}
+		if len(d.readback.mapped) < n || d.readback.flags&cached != cached {
+			t.Errorf("the readback for %d bytes holds %d in memory %#x, want cached", n, len(d.readback.mapped), d.readback.flags)
+		}
 	}
 }
 

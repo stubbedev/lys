@@ -50,17 +50,31 @@ func (d *Device) checkCarry(dst *Target, c Carry) error {
 // checkCarries checks carries onto dst and readies the scratch surface a
 // carry of dst onto itself goes through.
 func (d *Device) checkCarries(dst *Target, carries []Carry) error {
-	self := false
+	var held image.Rectangle
 	for _, c := range carries {
 		if err := d.checkCarry(dst, c); err != nil {
 			return err
 		}
-		self = self || c.From == dst
+		if c.From != dst {
+			continue
+		}
+		for _, r := range c.Rects {
+			held = held.Union(c.within(r, dst))
+		}
 	}
-	if !self {
+	if held.Empty() {
 		return nil
 	}
-	return d.fitFilters(dst.s.w, dst.s.h)
+	var err error
+	d.filterTemp, err = d.fitSurface(d.filterTemp, held.Max.X, held.Max.Y)
+	return err
+}
+
+// within is the part of r a carry of t onto itself moves: what has its
+// source in t too.
+func (c Carry) within(r image.Rectangle, t *Target) image.Rectangle {
+	bounds := image.Rectangle{Max: t.Size()}
+	return r.Intersect(bounds).Intersect(bounds.Sub(c.Offset))
 }
 
 // carrier records carries into one target: what Render and a Pass copy
@@ -154,10 +168,9 @@ func (c *carrier) order(cb vk.CommandBuffer) {
 // filter surface at the rect's place, then all of them back. Rects that
 // overlap move one at a time, in order.
 func (c *carrier) recordSelf(cb vk.CommandBuffer, carry Carry) {
-	bounds := image.Rectangle{Max: c.target.Size()}
 	c.selfRects = c.selfRects[:0]
 	for _, r := range carry.Rects {
-		if r = r.Intersect(bounds).Intersect(bounds.Sub(carry.Offset)); !r.Empty() {
+		if r = carry.within(r, c.target); !r.Empty() {
 			c.selfRects = append(c.selfRects, r)
 		}
 	}

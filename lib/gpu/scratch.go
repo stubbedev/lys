@@ -22,12 +22,12 @@ type scratchCanvas struct {
 	cv  *render.Canvas
 }
 
-// newScratchCanvas allocates a w x h scratch canvas in pixels with room
-// for a capW x capH one.
-func newScratchCanvas(pixels memory.Allocator, w, h, capW, capH int, scale render.DeviceScale) (*scratchCanvas, error) {
-	mem, err := memory.MakeSlice[byte](pixels, render.Stride(capW)*capH)
+// newScratchCanvas allocates a w x h scratch canvas in pixels, in a
+// buffer of capacity bytes.
+func newScratchCanvas(pixels memory.Allocator, w, h, capacity int, scale render.DeviceScale) (*scratchCanvas, error) {
+	mem, err := memory.MakeSlice[byte](pixels, capacity)
 	if err != nil {
-		return nil, fmt.Errorf("gpu: a %dx%d scratch canvas: %w", capW, capH, err)
+		return nil, fmt.Errorf("gpu: a %dx%d scratch canvas in %d bytes: %w", w, h, capacity, err)
 	}
 	buf := mem.Elems()[:render.Stride(w)*h]
 	return &scratchCanvas{mem: mem, buf: buf, cv: render.NewScaled(buf, render.Stride(w), w, h, scale)}, nil
@@ -59,18 +59,18 @@ func (sc *scratchCanvas) clear(r render.Rect) {
 	}
 }
 
-// scratch is the renderer's per-device working set, sized to the
-// largest target drawn so far.
+// scratch is the renderer's per-device working set: each part made by the
+// first draw that needs it, grown to the most one has needed since, and
+// handed back by Trim.
 type scratch struct {
 	// scratches are the CPU canvases; the first rasterizes sprites.
 	scratches []*scratchCanvas
-	// page holds a segment's sprites; blank is sampled by draws that
-	// sample nothing.
+	// page holds a segment's sprites (frame.growPage); blank is sampled
+	// by draws that sample nothing.
 	page, blank *surface
-	// filterTemp and filterTemp2 hold a layer region an in-place
-	// call reads while it writes the layer, a blur's passes and a
-	// shadow's silhouette, filterW x filterH: at least the target, more
-	// when a silhouette needed it.
+	// filterTemp holds a region an in-place call reads while it writes
+	// its surface, at the region's place, and with filterTemp2 a blur's
+	// passes and a shadow's silhouette.
 	filterTemp, filterTemp2 *surface
 	// current is the buffers of the segment recording, spareFrameBuffers
 	// those of finished segments, and frameBufferCount how many exist.
@@ -84,9 +84,7 @@ type scratch struct {
 	primBytes, wordBytes int
 	// readback holds the downloads of a segment, which is waited for
 	// before they are read.
-	readback           *buffer
-	scratchW, scratchH int
-	filterW, filterH   int
+	readback *buffer
 	// freeLayers are the surfaces released scratch layers left, the
 	// target's size, and freeKept those freed kept layers left, the size
 	// of a region: each serves its own kind, so neither grows or drops
@@ -108,6 +106,9 @@ type scratch struct {
 	frame frame
 }
 
+// grown is the side a surface grows to from have to hold need: half as
+// much again, so a side that grows a little a frame makes a logarithmic
+// number of surfaces.
 func (d *Device) grown(have, need int) int {
 	if need <= have {
 		return have
@@ -115,38 +116,74 @@ func (d *Device) grown(have, need int) int {
 	return max(need, min(have*3/2, d.maxDim))
 }
 
-// ensureScratch sizes the working set for a w x h target.
-func (d *Device) ensureScratch(w, h int) error {
-	if d.blank == nil {
-		var err error
-		if d.blank, err = d.newSurface(1, 1); err != nil {
-			return err
-		}
-		if err := d.blank.ready(); err != nil {
-			return err
-		}
-		if d.readback, err = d.newReadBuffer(1<<16, vk.BufferUsageTransferDstBit, nil); err != nil {
-			return err
-		}
+// workingSurface is a new w x h surface ready to draw into and sample.
+func (d *Device) workingSurface(w, h int) (*surface, error) {
+	s, err := d.newSurface(w, h)
+	if err != nil {
+		return nil, err
 	}
-	if w <= d.scratchW && h <= d.scratchH {
+	if err := s.ready(); err != nil {
+		s.close()
+		return nil, err
+	}
+	return s, nil
+}
+
+// fitSurface is s when it holds w x h, else a new surface grown from s
+// that does, nothing of s's in it, s retired; a nil s is made. It never
+// shrinks one, so uses of different sizes in turn settle on one surface.
+// After an error it is s as it was.
+func (d *Device) fitSurface(s *surface, w, h int) (*surface, error) {
+	var have image.Point
+	if s != nil {
+		have = image.Pt(s.w, s.h)
+	}
+	if w <= have.X && h <= have.Y {
+		return s, nil
+	}
+	return d.replaceSurface(s, d.grown(have.X, w), d.grown(have.Y, h))
+}
+
+// replaceSurface is a new w x h surface in place of s, if any, which is
+// retired; after an error it is s as it was.
+func (d *Device) replaceSurface(s *surface, w, h int) (*surface, error) {
+	replacement, err := d.workingSurface(w, h)
+	if err != nil {
+		return s, fmt.Errorf("gpu: a %dx%d working surface: %w", w, h, err)
+	}
+	if s != nil {
+		d.retire(s)
+	}
+	return replacement, nil
+}
+
+// workingSurfaces are where the device keeps the surfaces a draw makes
+// when it needs them.
+func (d *Device) workingSurfaces() []**surface {
+	return []**surface{&d.page, &d.filterTemp, &d.filterTemp2}
+}
+
+// readyBlank makes the surface draws that sample nothing bind.
+func (d *Device) readyBlank() error {
+	if d.blank != nil {
 		return nil
 	}
-	d.scratchW, d.scratchH = d.grown(d.scratchW, w), d.grown(d.scratchH, h)
-	if d.page != nil {
-		d.retire(d.page)
-	}
 	var err error
-	if d.page, err = d.newSurface(d.scratchW, d.scratchH); err != nil {
-		return err
+	d.blank, err = d.workingSurface(1, 1)
+	return err
+}
+
+// fitReadback makes the readback hold a segment's n bytes of downloads.
+func (d *Device) fitReadback(n int) error {
+	var err error
+	switch {
+	case n == 0:
+	case d.readback == nil:
+		d.readback, err = d.newReadBuffer(max(n, stagingMin), vk.BufferUsageTransferDstBit, nil)
+	default:
+		d.readback, err = d.readback.fit(n)
 	}
-	if err := d.fitFilters(w, h); err != nil {
-		return err
-	}
-	if err := d.dropScratches(); err != nil {
-		return err
-	}
-	return d.page.ready()
+	return err
 }
 
 // stagingMin is the staging buffer a segment starts with and shrinks
@@ -170,10 +207,12 @@ func (d *Device) dropScratches() error {
 
 // Trim hands back what the device keeps only for speed: the CPU
 // scratch canvases, freed off the Go heap and unmapped, the layer
-// surfaces no layer holds, the buffers of finished segments, and the
-// image textures and atlas pages not drawn from since the last Trim. A device that draws
-// again allocates them anew. Call it when the device has been idle a
-// while, between frames, on the device's goroutine.
+// surfaces no layer holds, the sprite page and filter surfaces, the
+// readback, a staging ring past its smallest, the buffers of finished
+// segments, and the image textures and atlas pages not drawn from since
+// the last Trim. A device that draws again allocates what its frames then
+// need. Call it when the device has been idle a while, between frames, on
+// the device's goroutine: it waits for whatever the GPU still runs.
 func (d *Device) Trim() error {
 	if err := d.dropScratches(); err != nil {
 		return err
@@ -182,35 +221,25 @@ func (d *Device) Trim() error {
 	if err := d.pixels.Trim(); err != nil {
 		return fmt.Errorf("gpu: trim the scratch canvases: %w", err)
 	}
+	d.reapFinished()
 	if err := d.idle(); err != nil {
 		return err
 	}
 	d.closeFrameBuffers()
+	for _, s := range d.workingSurfaces() {
+		if *s != nil {
+			d.retire(*s)
+			*s = nil
+		}
+	}
+	if d.readback != nil {
+		d.retire(d.readback)
+		d.readback = nil
+	}
+	d.trimUpload()
 	d.sweepImages()
 	d.masks.sweep(d)
 	d.stills.sweep(d)
-	return nil
-}
-
-// fitFilters grows the filter surfaces to hold w x h; the old ones go
-// once nothing pending uses them.
-func (d *Device) fitFilters(w, h int) error {
-	if w <= d.filterW && h <= d.filterH {
-		return nil
-	}
-	d.filterW, d.filterH = d.grown(d.filterW, w), d.grown(d.filterH, h)
-	for _, t := range []**surface{&d.filterTemp, &d.filterTemp2} {
-		if *t != nil {
-			d.retire(*t)
-		}
-		var err error
-		if *t, err = d.newSurface(d.filterW, d.filterH); err != nil {
-			return fmt.Errorf("gpu: filter surface %dx%d: %w", d.filterW, d.filterH, err)
-		}
-		if err := (*t).ready(); err != nil {
-			return err
-		}
-	}
 	return nil
 }
 
@@ -225,12 +254,14 @@ func (d *Device) scratchCanvas(i, w, h int, scale render.DeviceScale) (*scratchC
 	need := render.Stride(w) * h
 	switch {
 	case sc == nil || cap(sc.buf) < need:
+		capacity := need
 		if sc != nil {
+			capacity = max(need, cap(sc.buf)*3/2)
 			if err := memory.FreeSlice(&d.pixels, sc.mem); err != nil {
 				return nil, fmt.Errorf("gpu: free a scratch canvas: %w", err)
 			}
 		}
-		grown, err := newScratchCanvas(&d.pixels, w, h, max(w, d.scratchW), max(h, d.scratchH), scale)
+		grown, err := newScratchCanvas(&d.pixels, w, h, capacity, scale)
 		if err != nil {
 			d.scratches[i] = nil
 			return nil, err
@@ -539,9 +570,9 @@ func (d *Device) closeScratch() {
 		ls.cleanup.Stop()
 		ls.s.close()
 	}
-	for _, s := range []*surface{d.page, d.blank, d.filterTemp, d.filterTemp2} {
-		if s != nil {
-			s.close()
+	for _, s := range append(d.workingSurfaces(), &d.blank) {
+		if *s != nil {
+			(*s).close()
 		}
 	}
 	if d.current != nil {

@@ -146,7 +146,7 @@ func TestAFrameDrawsEachRunOfOneKindAsItsKind(t *testing.T) {
 	if err := d.Render(rec.Recording(), tg); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.ensureScratch(w, h); err != nil {
+	if err := d.readyBlank(); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.takeFrameBuffers(); err != nil {

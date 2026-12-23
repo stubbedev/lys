@@ -95,9 +95,9 @@ func (b *buffer) fit(size int) (*buffer, error) {
 	d, usage, read := b.d, b.usage, b.read
 	d.retire(b)
 	if read {
-		return d.newReadBuffer(max(2*size, 1<<16), usage, nil)
+		return d.newReadBuffer(max(2*size, stagingMin), usage, nil)
 	}
-	return d.newBuffer(max(2*size, 1<<16), usage)
+	return d.newBuffer(max(2*size, stagingMin), usage)
 }
 
 // invalidate makes the device's writes to b visible in mapped.
