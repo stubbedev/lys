@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/resources"
+	"github.com/stubbedev/lys/lib/icons/iconname"
 )
 
 // This file finds every icon name a config references and
@@ -93,7 +94,7 @@ func notIconNameChar(r rune) bool {
 // prefix, whose icons only exist in its bundle, and for the custom
 // prefix, whose icons only exist where they were imported.
 func classify(name string) (MissingIcon, bool) {
-	stripped, ok := strings.CutSuffix(name, "-symbolic")
+	stripped, ok := iconname.CutSymbolic(name)
 	if !ok {
 		return MissingIcon{}, false
 	}

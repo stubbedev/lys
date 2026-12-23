@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/gpa"
 	"github.com/stubbedev/lys/lib/icons/iconconst"
+	"github.com/stubbedev/lys/lib/icons/iconname"
 )
 
 // brandIcons are the bundled logos Simple Icons lacks, which lys draws
@@ -72,13 +73,13 @@ func TestSymbolicNamesTheBundledIcons(t *testing.T) {
 	iconconst.Require(t, "symbolic/symbolic_gen.go", iconconst.Set{
 		Package:  "symbolic",
 		Icons:    bundledNames(t),
-		Suffix:   "-symbolic",
 		Prefixes: []iconconst.Prefix{{Icon: icons.Lucide.Prefix + "-"}, {Icon: icons.SimpleIcons.Prefix + "-", Go: "Logo"}},
 	})
 }
 
 func sourceSlug(source icons.Source, name string) (string, bool) {
-	return strings.CutPrefix(strings.TrimSuffix(name, "-symbolic"), source.Prefix+"-")
+	plain, _ := iconname.CutSymbolic(name)
+	return strings.CutPrefix(plain, source.Prefix+"-")
 }
 
 // Every bundled Lucide glyph is one Lucide publishes, so the source's
@@ -148,7 +149,8 @@ func TestLysOwnIconsAreNoSourcesIcons(t *testing.T) {
 	}{{icons.Lucide, lucideSlugs(t)}, {icons.SimpleIcons, simpleIconsSlugs(t)}}
 	own := 0
 	for _, name := range bundledNames(t) {
-		slug, ok := strings.CutPrefix(strings.TrimSuffix(name, "-symbolic"), icons.OwnPrefix+"-")
+		plain, _ := iconname.CutSymbolic(name)
+		slug, ok := strings.CutPrefix(plain, icons.OwnPrefix+"-")
 		if !ok {
 			continue
 		}

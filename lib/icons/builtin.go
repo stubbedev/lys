@@ -6,6 +6,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/icons/iconname"
 )
 
 // lucideFS is the bundled icon set: a lean selection of Lucide icons
@@ -97,7 +99,7 @@ var freedesktopLucide = [...]struct{ name, lucide string }{
 // -symbolic, or a Lucide name - against the bundled set; "" when it has
 // none.
 func lookupBuiltin(name string) string {
-	stem := strings.TrimSuffix(name, symbolicSuffix)
+	stem, _ := iconname.CutSymbolic(name)
 	for _, icon := range freedesktopLucide {
 		if icon.name == stem {
 			stem = icon.lucide

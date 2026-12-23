@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/lib/icons/iconname"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/internal/appicons"
 	"github.com/stubbedev/lys/ui/widget"
@@ -54,7 +55,7 @@ func mediaSourceIcon(p mpris.Player) string {
 		}
 	}
 	if p.DesktopEntry != "" {
-		return p.DesktopEntry + "-symbolic"
+		return iconname.Symbolic(p.DesktopEntry)
 	}
 	return symbolic.Music
 }

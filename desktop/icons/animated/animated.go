@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/resources"
 	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/icons/iconname"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
@@ -183,7 +184,6 @@ type Family struct {
 
 const (
 	sourcePrefix = "ld-"
-	sourceSuffix = "-symbolic.svg"
 	dimOpacity   = "0.35"
 	toneOpacity  = "0.2"
 	iconCenter   = 8.0
@@ -226,7 +226,7 @@ func (s *Sources) strokes(icon string) ([]sourceStroke, error) {
 	if got, ok := s.cache[icon]; ok {
 		return got, nil
 	}
-	file := sourcePrefix + icon + sourceSuffix
+	file := iconname.Symbolic(sourcePrefix+icon) + ".svg"
 	data, err := fs.ReadFile(s.fsys, path.Join(s.dir, file))
 	if err != nil {
 		return nil, fmt.Errorf("read the stroke source %s: %w", file, err)

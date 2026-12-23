@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/shell/barview"
+	"github.com/stubbedev/lys/lib/icons/iconname"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -124,7 +125,7 @@ func (m *desktopIconMemo) resolve(entry string) {
 func resolveMediaIcon(cfg config.MediaConfig, p mpris.Player) string {
 	entrySymbolic := func() string {
 		if p.DesktopEntry != "" {
-			return p.DesktopEntry + "-symbolic"
+			return iconname.Symbolic(p.DesktopEntry)
 		}
 		return cfg.IconName
 	}

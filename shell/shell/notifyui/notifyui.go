@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/icons/iconname"
 	"github.com/stubbedev/lys/shell/internal/appicons"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/ui/app"
@@ -59,7 +60,7 @@ func iconString(value string) (notifyview.Icon, bool) {
 	if !strings.HasPrefix(path, "/") {
 		return notifyview.Icon{Name: value}, true
 	}
-	if stem, ok := strings.CutSuffix(filepath.Base(path), ".svg"); ok && strings.HasSuffix(stem, "-symbolic") {
+	if stem, ok := strings.CutSuffix(filepath.Base(path), ".svg"); ok && iconname.IsSymbolic(stem) {
 		return notifyview.Icon{Name: stem}, true
 	}
 	return notifyview.Icon{File: path}, true

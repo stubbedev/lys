@@ -3,7 +3,8 @@ package icons
 import (
 	"os"
 	"path/filepath"
-	"strings"
+
+	"github.com/stubbedev/lys/lib/icons/iconname"
 )
 
 // The lookup as it stood before the theme index (#394): every name
@@ -21,10 +22,10 @@ func refResolve(ix refDirIndex, chain []*Theme, paths []string, name string, siz
 	if path := refLookupUnthemed(ix, paths, name); path != "" {
 		return path
 	}
-	if path := lookupBuiltin(name); path != "" || strings.HasSuffix(name, symbolicSuffix) || name == "" {
+	if path := lookupBuiltin(name); path != "" || iconname.IsSymbolic(name) || name == "" {
 		return path
 	}
-	return refResolve(ix, chain, paths, name+symbolicSuffix, size, frac120)
+	return refResolve(ix, chain, paths, iconname.Symbolic(name), size, frac120)
 }
 
 func refLookupTheme(ix refDirIndex, t *Theme, baseDirs []string, name string, size, scale int) string {
@@ -79,7 +80,7 @@ func refLookupUnthemed(ix refDirIndex, baseDirs []string, name string) string {
 func refFindIconFile(ix refDirIndex, base, theme, dir, name string) string {
 	d := filepath.Join(base, theme, dir)
 	stems := []string{name}
-	if b, ok := strings.CutSuffix(name, symbolicSuffix); ok {
+	if b, ok := iconname.CutSymbolic(name); ok {
 		stems = append(stems, b)
 	}
 	for _, nm := range stems {

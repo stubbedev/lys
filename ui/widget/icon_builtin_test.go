@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/icons"
+	"github.com/stubbedev/lys/lib/icons/iconname"
 )
 
 // TestGoldenBuiltinIcons pins the bundled Lucide set as stock chrome
@@ -18,7 +19,7 @@ func TestGoldenBuiltinIcons(t *testing.T) {
 	grid.SetSelectionMode(SelectionNone)
 	grid.SetMaxChildrenPerLine(12)
 	for _, name := range icons.BuiltinNames() {
-		grid.Append(NewThemeIcon(name+"-symbolic", 20))
+		grid.Append(NewThemeIcon(iconname.Symbolic(name), 20))
 	}
 	NewGolden(t, grid, "icons-builtin", goldenTheme(th), goldenFrame(320, 160))
 }

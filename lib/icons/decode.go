@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/gpa"
+	"github.com/stubbedev/lys/lib/icons/iconname"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -82,7 +83,7 @@ func hasJPEGMagic(data []byte) bool {
 // currentColor, or it is a stateful GTK symbolic icon.
 func IsSymbolic(fileName string, data []byte) bool {
 	stem := strings.TrimSuffix(fileName, filepath.Ext(fileName))
-	if strings.Contains(stem, symbolicSuffix) {
+	if strings.Contains(stem, iconname.SymbolicSuffix) {
 		return true
 	}
 	return bytes.Contains(data, []byte(currentColor)) || gpa.IsStateful(data)

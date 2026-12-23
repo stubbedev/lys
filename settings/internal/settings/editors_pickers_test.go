@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/icons/iconname"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -60,7 +61,7 @@ func TestPickersFocusTheirSearchEntry(t *testing.T) {
 func manyIcons(n int) []string {
 	names := make([]string, 0, n)
 	for i := range n {
-		names = append(names, "icon-"+string(rune('a'+i/26/26))+string(rune('a'+i/26%26))+string(rune('a'+i%26))+"-symbolic")
+		names = append(names, iconname.Symbolic("icon-"+string(rune('a'+i/26/26))+string(rune('a'+i/26%26))+string(rune('a'+i%26))))
 	}
 	return names
 }

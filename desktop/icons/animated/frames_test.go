@@ -4,12 +4,12 @@ import (
 	"image"
 	"image/draw"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/golden"
+	"github.com/stubbedev/lys/lib/icons/iconname"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -121,7 +121,8 @@ func keyFrames(t *testing.T, f Family, st *render.StatefulIcon, px int) []*image
 }
 
 func goldenName(name string, w render.StrokeWeight) string {
-	return strings.TrimSuffix(name, "-symbolic") + "-" + w.String()
+	plain, _ := iconname.CutSymbolic(name)
+	return plain + "-" + w.String()
 }
 
 // The icons lys draws from its own art, and the link icons a VPN marks,

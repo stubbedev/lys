@@ -2756,6 +2756,7 @@
       "desktop/resources",
       "lib/atomicfile",
       "lib/gpa",
+      "lib/icons/iconname",
       "lib/xdg"
     ],
     "external": [
@@ -2798,6 +2799,7 @@
       "desktop/icons",
       "desktop/resources",
       "lib/atomicfile",
+      "lib/icons/iconname",
       "lib/render",
       "lib/third_party/gomath"
     ],
@@ -3624,7 +3626,8 @@
       "desktop/icons",
       "desktop/resources/symbolic",
       "lib/gpa",
-      "lib/icons/iconconst"
+      "lib/icons/iconconst",
+      "lib/icons/iconname"
     ],
     "testExternal": [
       "fmt",
@@ -3640,6 +3643,7 @@
   "desktop/resources/symbolic/symbolictest": {
     "imports": [
       "desktop/resources",
+      "lib/icons/iconname",
       "lib/srcroot"
     ],
     "external": [
@@ -4808,6 +4812,7 @@
       "desktop/styling",
       "lib/fdnotify",
       "lib/fileuri",
+      "lib/icons/iconname",
       "lib/render",
       "ui/app",
       "ui/widget",
@@ -7079,6 +7084,7 @@
       "lib/debug",
       "lib/dirent",
       "lib/gpa",
+      "lib/icons/iconname",
       "lib/logutil",
       "lib/lru",
       "lib/render",
@@ -7129,7 +7135,8 @@
   },
   "lib/icons/iconconst": {
     "imports": [
-      "lib/golden"
+      "lib/golden",
+      "lib/icons/iconname"
     ],
     "external": [
       "bytes",
@@ -7140,6 +7147,14 @@
       "strings",
       "testing",
       "unicode"
+    ]
+  },
+  "lib/icons/iconname": {
+    "external": [
+      "strings"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "lib/icons/stock": {},
@@ -15691,6 +15706,7 @@
       "lib/glibclocale/glibclocaletest",
       "lib/golden",
       "lib/gputest",
+      "lib/icons/iconname",
       "lib/logind/logindtest",
       "lib/logtest",
       "lib/portaldialogs",
@@ -19391,6 +19407,7 @@
       "lib/fileuri",
       "lib/glibclocale",
       "lib/i18n",
+      "lib/icons/iconname",
       "lib/intconv",
       "lib/logind",
       "lib/logutil",
@@ -20127,6 +20144,7 @@
       "desktop/service/notifications/notifymodel",
       "desktop/shell/notifyview",
       "lib/fileuri",
+      "lib/icons/iconname",
       "shell/internal/appicons",
       "shell/service/notifications",
       "ui/app",
@@ -22893,6 +22911,7 @@
       "lib/golden",
       "lib/gputest",
       "lib/i18n",
+      "lib/icons/iconname",
       "lib/media/demux",
       "lib/testbuild",
       "lib/testhome",

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/icons/iconconst"
+	"github.com/stubbedev/lys/lib/icons/iconname"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -16,13 +17,13 @@ func TestBuiltinSetResolves(t *testing.T) {
 	c.SetSearchPaths([]string{t.TempDir()}) // no theme anywhere
 	tint := render.RGB(0xff, 0, 0)
 	for _, name := range BuiltinNames() {
-		for _, n := range []string{name, name + "-symbolic"} {
+		for _, n := range []string{name, iconname.Symbolic(name)} {
 			p, err := c.Lookup(n, 16, 120)
 			if err != nil || !strings.HasPrefix(p, builtinPrefix) {
 				t.Fatalf("Lookup(%q) = %q, %v", n, p, err)
 			}
 		}
-		ic, err := c.SymbolicIcon(name+"-symbolic", 24, 120, tint)
+		ic, err := c.SymbolicIcon(iconname.Symbolic(name), 24, 120, tint)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -55,7 +56,7 @@ func inkOf(ic *render.Icon, tint render.Color) bool {
 func TestStockNamesTheBundledIcons(t *testing.T) {
 	names := BuiltinNames()
 	for i, name := range names {
-		names[i] = name + symbolicSuffix
+		names[i] = iconname.Symbolic(name)
 	}
-	iconconst.Require(t, "stock/stock_gen.go", iconconst.Set{Package: "stock", Icons: names, Suffix: symbolicSuffix})
+	iconconst.Require(t, "stock/stock_gen.go", iconconst.Set{Package: "stock", Icons: names})
 }

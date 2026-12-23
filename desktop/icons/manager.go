@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/icons/usvg"
 	"github.com/stubbedev/lys/desktop/resources"
 	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/icons/iconname"
 )
 
 // This file installs icons from a CDN, removes, lists, and imports
@@ -354,7 +355,7 @@ func (m *Manager) ImportLocal(path, name string) (string, error) {
 	if !ok {
 		return "", &InvalidSVGError{Slug: name, Reason: reasonNoPaths}
 	}
-	iconName := CustomPrefix + "-" + name + "-symbolic"
+	iconName := iconname.Symbolic(CustomPrefix + "-" + name)
 	dest := filepath.Join(dir, iconName+".svg")
 	if err := os.WriteFile(dest, []byte(transformed), filePerm); err != nil {
 		return "", &WriteError{Path: dest, Err: err}
@@ -398,14 +399,14 @@ func importSingleFile(path, icons string, prefixes []string) (string, error) {
 	if !ok {
 		return "", &NotFoundError{Name: path}
 	}
-	base := strings.TrimSuffix(stem, "-symbolic")
+	base, _ := iconname.CutSymbolic(stem)
 	hasPrefix := slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(base, p+"-") })
 	if err := validateIconName(base); err != nil {
 		return "", err
 	}
-	iconName := CustomPrefix + "-" + base + "-symbolic"
+	iconName := iconname.Symbolic(CustomPrefix + "-" + base)
 	if hasPrefix {
-		iconName = base + "-symbolic"
+		iconName = iconname.Symbolic(base)
 	}
 	content, err := readUTF8(path)
 	if err != nil {

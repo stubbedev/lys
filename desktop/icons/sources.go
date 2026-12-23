@@ -3,6 +3,8 @@ package icons
 import (
 	"slices"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/icons/iconname"
 )
 
 // CustomPrefix marks user-imported icons.
@@ -45,7 +47,7 @@ func (s Source) IconName(slug string) string { return s.Prefix + "-" + slug }
 
 // InstalledName is the name an installed icon goes by (and its file
 // stem): "<prefix>-<slug>-symbolic".
-func (s Source) InstalledName(slug string) string { return s.IconName(slug) + "-symbolic" }
+func (s Source) InstalledName(slug string) string { return iconname.Symbolic(s.IconName(slug)) }
 
 // The sources, one per CDN icon set.
 var (

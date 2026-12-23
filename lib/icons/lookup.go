@@ -15,6 +15,7 @@ import (
 	"syscall"
 
 	"github.com/stubbedev/lys/lib/assetfile"
+	"github.com/stubbedev/lys/lib/icons/iconname"
 )
 
 // ErrNotFound reports that no theme in the chain, nor any unthemed
@@ -453,7 +454,7 @@ func (ix *themeIndex) resolve(name string, size, scale int) string {
 // the only one newer themes ship of many names, as Adwaita does
 // audio-volume-medium; GTK falls back the same way.
 func (ix *themeIndex) find(name string, size, scale int) string {
-	alt, symbolic := strings.CutSuffix(name, symbolicSuffix)
+	alt, symbolic := iconname.CutSymbolic(name)
 	st := stems{name: name, nameHits: ix.stems[name]}
 	if symbolic {
 		st.alt, st.altHits = alt, ix.stems[alt]
@@ -476,7 +477,7 @@ func (ix *themeIndex) find(name string, size, scale int) string {
 	if path := lookupBuiltin(name); path != "" || symbolic || name == "" {
 		return path
 	}
-	return ix.find(name+symbolicSuffix, size, scale)
+	return ix.find(iconname.Symbolic(name), size, scale)
 }
 
 // lookupTheme runs both spec passes for one theme. A theme that has no
@@ -613,9 +614,6 @@ func (st *stems) slots() iter.Seq[slotHits] {
 	}
 }
 
-// symbolicSuffix marks a symbolic icon name.
-const symbolicSuffix = "-symbolic"
-
 // FallbackName is the first of name and its dash-shortened forms that
 // resolves, GThemedIcon's default fallbacks: a missing
 // preferences-system-network tries preferences-system, then
@@ -652,10 +650,10 @@ func (c *Cache) PeekFallback(name string) (string, bool) {
 }
 
 func (c *Cache) fallbackOf(name string) string {
-	base, suffix := strings.CutSuffix(name, symbolicSuffix)
+	base, suffix := iconname.CutSymbolic(name)
 	tail := ""
 	if suffix {
-		tail = symbolicSuffix
+		tail = iconname.SymbolicSuffix
 	}
 	for n := base; n != ""; {
 		if _, err := c.resolve(n+tail, 16, 120); err == nil {

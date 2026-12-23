@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/lib/icons/iconname"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/internal/appicons"
 	"github.com/stubbedev/lys/ui/widget"
@@ -57,10 +58,7 @@ func streamIcon(props map[string]string, source config.AppIconSource) string {
 	if !ok {
 		return ""
 	}
-	if strings.HasSuffix(name, "-symbolic") {
-		return name
-	}
-	return name + "-symbolic"
+	return iconname.Symbolic(name)
 }
 
 // resolveStreamIcon is the stream's icon; a Native icon the theme

@@ -6,7 +6,7 @@ import (
 )
 
 func TestSourceIsAConstantForEveryIcon(t *testing.T) {
-	set := Set{Package: "p", Suffix: "-symbolic", Icons: []string{"si-7bridges-symbolic", "ld-tile-2x2-symbolic", "ld-id-tag-symbolic", "ld-w-symbolic", "si-w-symbolic"}, Prefixes: []Prefix{{"ld-", ""}, {"si-", "Logo"}}}
+	set := Set{Package: "p", Icons: []string{"si-7bridges-symbolic", "ld-tile-2x2-symbolic", "ld-id-tag-symbolic", "ld-w-symbolic", "si-w-symbolic"}, Prefixes: []Prefix{{"ld-", ""}, {"si-", "Logo"}}}
 	got, err := set.source()
 	if err != nil {
 		t.Fatal(err)
@@ -33,13 +33,13 @@ func TestSourceRefusesNamesWithNoConstant(t *testing.T) {
 		icons []string
 		want  string
 	}{
-		{[]string{"ld-bell"}, "does not end in"},
+		{[]string{"ld-bell"}, "is not symbolic"},
 		{[]string{"3d-symbolic"}, "does not begin with a letter"},
 		{[]string{"a--b-symbolic"}, "empty word"},
 		{[]string{"-symbolic"}, "empty word"},
 		{[]string{"ld-w-symbolic", "w-symbolic"}, "are both W"},
 	} {
-		if _, err := (Set{Package: "p", Suffix: "-symbolic", Icons: c.icons, Prefixes: []Prefix{{"ld-", ""}}}).source(); err == nil || !strings.Contains(err.Error(), c.want) {
+		if _, err := (Set{Package: "p", Icons: c.icons, Prefixes: []Prefix{{"ld-", ""}}}).source(); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%q: %v, want an error saying %q", c.icons, err, c.want)
 		}
 	}

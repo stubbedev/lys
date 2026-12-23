@@ -13,14 +13,14 @@ import (
 	"unicode"
 
 	"github.com/stubbedev/lys/lib/golden"
+	"github.com/stubbedev/lys/lib/icons/iconname"
 )
 
 // Set is the icons that a package has the constants of.
 type Set struct {
 	Package string
-	Icons   []string
-	// Suffix is what every name ends in and no constant does.
-	Suffix string
+	// Icons are the names of symbolic icons.
+	Icons []string
 	// Prefixes is what a prefix of a name becomes in its constant.
 	Prefixes []Prefix
 }
@@ -74,9 +74,9 @@ func (s Set) source() ([]byte, error) {
 }
 
 func (s Set) constant(icon string) (string, error) {
-	rest, suffixed := strings.CutSuffix(icon, s.Suffix)
-	if !suffixed {
-		return "", fmt.Errorf("the icon %q does not end in %s", icon, s.Suffix)
+	rest, symbolic := iconname.CutSymbolic(icon)
+	if !symbolic {
+		return "", fmt.Errorf("the icon %q is not symbolic", icon)
 	}
 	var name strings.Builder
 	for _, prefix := range s.Prefixes {

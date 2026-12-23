@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/resources"
 	"github.com/stubbedev/lys/lib/gpa"
+	"github.com/stubbedev/lys/lib/icons/iconname"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -164,7 +165,7 @@ func testSources(files map[string]string) *Sources {
 			art[path.Join(artDir, artExportDir, name+".svg")] = &fstest.MapFile{Data: []byte(body)}
 			continue
 		}
-		fsys["icons/"+sourcePrefix+name+sourceSuffix] = &fstest.MapFile{Data: []byte(body)}
+		fsys["icons/"+iconname.Symbolic(sourcePrefix+name)+".svg"] = &fstest.MapFile{Data: []byte(body)}
 	}
 	return &Sources{fsys: fsys, dir: "icons", cache: map[string][]sourceStroke{}, artFS: art, art: map[string]map[string]sourceStroke{}}
 }

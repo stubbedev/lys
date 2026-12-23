@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/fsd"
 
+	"github.com/stubbedev/lys/lib/icons/iconname"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -313,7 +314,7 @@ func TestADroppedSlugIsFetchedFromTheLastReleaseWithIt(t *testing.T) {
 		if got := SimpleIcons.CDNURL(slug); got != url {
 			t.Errorf("%s url = %q, want %q", slug, got, url)
 		}
-		if got := SimpleIcons.InstalledName(slug); got != "si-"+slug+"-symbolic" {
+		if got := SimpleIcons.InstalledName(slug); got != iconname.Symbolic("si-"+slug) {
 			t.Errorf("%s installs as %q", slug, got)
 		}
 	}

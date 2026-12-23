@@ -3,11 +3,11 @@ package notifyview
 import (
 	"log"
 	"path/filepath"
-	"strings"
 
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/icons/iconname"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -39,7 +39,7 @@ func NewIcon(icon Icon, size int, icons *widgets.FileIcons, ready func()) *widge
 // recolored glyph (an image, or a theme name that is not -symbolic):
 // the card's icon box takes the file-icon class for it.
 func IsFileIcon(icon Icon) bool {
-	return icon.File != "" || !strings.HasSuffix(icon.Name, "-symbolic")
+	return icon.File != "" || !iconname.IsSymbolic(icon.Name)
 }
 
 // Attachment is the picture a notification attaches that its icon

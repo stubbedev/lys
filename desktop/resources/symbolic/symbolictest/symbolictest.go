@@ -18,13 +18,14 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/resources"
+	"github.com/stubbedev/lys/lib/icons/iconname"
 	"github.com/stubbedev/lys/lib/srcroot"
 )
 
 // constants are the packages whose constants are icons, below the module.
 var constants = []string{"desktop/resources/symbolic", "lib/icons/stock"}
 
-var iconName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*-symbolic$`)
+var iconName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
 // Bundled reports whether desktop/resources holds icon.
 func Bundled(icon string) bool {
@@ -69,8 +70,11 @@ func Named(t testing.TB, files ...string) map[string]string {
 					}
 				}
 			case *ast.BasicLit:
-				if n.Kind == token.STRING && iconName.MatchString(unquoted(t, n)) {
-					named[unquoted(t, n)] = fset.Position(n.Pos()).String()
+				if n.Kind != token.STRING {
+					return true
+				}
+				if text := unquoted(t, n); iconname.IsSymbolic(text) && iconName.MatchString(text) {
+					named[text] = fset.Position(n.Pos()).String()
 				}
 			}
 			return true
