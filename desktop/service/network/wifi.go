@@ -236,25 +236,36 @@ func (w *Wifi) Scan(ctx context.Context) error {
 	return nil
 }
 
-// LastScan is the device's LastScan stamp; NM bumps it when a scan
-// finishes, the only real "done" signal.
-func (w *Wifi) LastScan(ctx context.Context) int64 {
-	var at int64
-	_ = w.nm.prop(ctx, w.Device, wirelessIface, "LastScan", &at)
-	return at
-}
-
-// ScanAndWait scans and returns once LastScan moves past its value
-// before the request, or after timeout.
+// ScanAndWait scans and returns once NM moves the device's LastScan, its
+// one sign that a scan is done, or after timeout.
 func (w *Wifi) ScanAndWait(ctx context.Context, timeout time.Duration) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	before := w.LastScan(ctx)
-	_ = w.Scan(ctx)
-	for w.LastScan(ctx) == before {
-		if !sleepCtx(ctx, 200*time.Millisecond) {
-			return
+	done, stop, err := dbusx.Ticks(ctx, w.nm.conn, dbusx.FromOwner(networkmanager.BusName), "network: wifi scan", w.scanRoutes)
+	if err != nil {
+		log.Printf("network: cannot follow a wifi scan: %v", err)
+		return
+	}
+	defer func() {
+		if err := stop(); err != nil && !errors.Is(err, dbusx.ErrDisconnected) {
+			log.Printf("network: %v", err)
 		}
+	}()
+	_ = w.Scan(ctx)
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
+}
+
+func (w *Wifi) scanRoutes(done func()) []dbusx.Route {
+	return []dbusx.Route{
+		dbusx.On(dbusx.PropertiesChanged, w.Device, func(props dbusx.ChangedProperties, _ dbus.Sequence) error {
+			if _, scanned := props.Changed[propLastScan]; scanned {
+				done()
+			}
+			return nil
+		}).WithArg0(wirelessIface),
 	}
 }
 

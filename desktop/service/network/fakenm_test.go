@@ -69,8 +69,10 @@ type fakeNM struct {
 	// underlay is the primary connection's IPv4 config, whose addresses
 	// say whether the network under a tunnel is usable.
 	underlay *prop.Properties
-	wifi     *fakeWifi
-	wired    bool
+	// underlay6 is its IPv6 config, nil until exportIP6.
+	underlay6 *prop.Properties
+	wifi      *fakeWifi
+	wired     bool
 }
 
 // The primary (non-VPN) connection the fake carries traffic on, and its
@@ -78,6 +80,7 @@ type fakeNM struct {
 const (
 	fakePrimaryPath = dbus.ObjectPath("/org/freedesktop/NetworkManager/ActiveConnection/primary")
 	fakeIP4Path     = dbus.ObjectPath("/org/freedesktop/NetworkManager/IP4Config/primary")
+	fakeIP6Path     = dbus.ObjectPath("/org/freedesktop/NetworkManager/IP6Config/primary")
 )
 
 type registration struct {
@@ -144,22 +147,22 @@ func (f *fakeNM) own() {
 		"WirelessEnabled":       {Value: true, Writable: true, Emit: prop.EmitTrue},
 		"Connectivity":          {Value: uint32(ConnectivityFull), Emit: prop.EmitTrue},
 		"PrimaryConnectionType": {Value: "", Emit: prop.EmitTrue},
-		"PrimaryConnection":     {Value: fakePrimaryPath, Emit: prop.EmitTrue},
+		propPrimaryConnection:   {Value: fakePrimaryPath, Emit: prop.EmitTrue},
 	}})
 	must(f.t, err)
 	f.manager = props
 	f.primary, err = prop.Export(f.conn, fakePrimaryPath, prop.Map{activeIface: {
-		"Connection":     {Value: rootPath, Emit: prop.EmitTrue},
-		"Vpn":            {Value: false, Emit: prop.EmitTrue},
-		"Ip4Config":      {Value: fakeIP4Path, Emit: prop.EmitTrue},
-		"Ip6Config":      {Value: rootPath, Emit: prop.EmitTrue},
-		"Uuid":           {Value: "primary", Emit: prop.EmitTrue},
-		"State":          {Value: uint32(ActiveActivated), Emit: prop.EmitTrue},
-		"SpecificObject": {Value: rootPath, Emit: prop.EmitTrue},
+		"Connection":       {Value: rootPath, Emit: prop.EmitTrue},
+		propVPN:            {Value: false, Emit: prop.EmitTrue},
+		"Ip4Config":        {Value: fakeIP4Path, Emit: prop.EmitTrue},
+		"Ip6Config":        {Value: rootPath, Emit: prop.EmitTrue},
+		"Uuid":             {Value: "primary", Emit: prop.EmitTrue},
+		"State":            {Value: uint32(ActiveActivated), Emit: prop.EmitTrue},
+		propSpecificObject: {Value: rootPath, Emit: prop.EmitTrue},
 	}})
 	must(f.t, err)
 	f.underlay, err = prop.Export(f.conn, fakeIP4Path, prop.Map{ip4ConfigIface: {
-		"AddressData": {Value: addressData("192.168.1.166"), Emit: prop.EmitTrue},
+		propAddressData: {Value: addressData("192.168.1.166"), Emit: prop.EmitTrue},
 	}})
 	must(f.t, err)
 	f.exportWifi()
@@ -236,7 +239,7 @@ func must(t *testing.T, err error) {
 }
 
 // client is a peer the service under test runs on.
-func (f *fakeNM) client() *dbus.Conn { return f.bus.Conn(f.t) }
+func (f *fakeNM) client(opts ...dbus.ConnOption) *dbus.Conn { return f.bus.Conn(f.t, opts...) }
 
 // addProfile saves a connection directly, as another NM client would.
 func (f *fakeNM) addProfile(dict ConnectionDict) dbus.ObjectPath {
@@ -377,7 +380,7 @@ func (f *fakeNM) setConnectivity(c Connectivity) {
 // setUnderlay sets the primary connection's IPv4 addresses: none is a
 // network that lost its lease.
 func (f *fakeNM) setUnderlay(addresses ...string) {
-	f.underlay.SetMust(ip4ConfigIface, "AddressData", addressData(addresses...))
+	f.underlay.SetMust(ip4ConfigIface, propAddressData, addressData(addresses...))
 }
 
 // addressData is NM's AddressData for addresses.
@@ -400,9 +403,34 @@ func (f *fakeNM) setPrimaryProfile(path dbus.ObjectPath) {
 	f.primary.SetMust(activeIface, "Connection", path)
 }
 
-// setNoPrimary leaves NM carrying traffic on nothing.
-func (f *fakeNM) setNoPrimary() {
-	f.manager.SetMust(networkmanager.Interface, "PrimaryConnection", rootPath)
+// setPrimaryConnection moves the traffic to the active connection at
+// path, rootPath for none.
+func (f *fakeNM) setPrimaryConnection(path dbus.ObjectPath) {
+	f.manager.SetMust(networkmanager.Interface, propPrimaryConnection, path)
+}
+
+// exportIP6 puts the primary connection's IPv6 config on the bus.
+func (f *fakeNM) exportIP6(addresses ...string) {
+	var err error
+	f.underlay6, err = prop.Export(f.conn, fakeIP6Path, prop.Map{ip6ConfigIface: {
+		propAddressData: {Value: addressData(addresses...), Emit: prop.EmitTrue},
+	}})
+	must(f.t, err)
+}
+
+func (f *fakeNM) setUnderlay6(addresses ...string) {
+	f.underlay6.SetMust(ip6ConfigIface, propAddressData, addressData(addresses...))
+}
+
+// carryOnVPN makes a VPN over the primary connection carry the traffic.
+func (f *fakeNM) carryOnVPN() {
+	const path = activeConnectionsPath + "/vpn"
+	_, err := prop.Export(f.conn, path, prop.Map{activeIface: {
+		propVPN:            {Value: true, Emit: prop.EmitTrue},
+		propSpecificObject: {Value: fakePrimaryPath, Emit: prop.EmitTrue},
+	}})
+	must(f.t, err)
+	f.setPrimaryConnection(path)
 }
 
 // registered waits for an agent registration.

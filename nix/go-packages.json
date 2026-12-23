@@ -2361,7 +2361,8 @@
       "flag",
       "io/fs",
       "reflect",
-      "testing"
+      "testing",
+      "testing/synctest"
     ]
   },
   "desktop/service/network/eaptext": {

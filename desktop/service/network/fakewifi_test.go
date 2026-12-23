@@ -19,6 +19,8 @@ type fakeWifi struct {
 	aps    []dbus.ObjectPath
 	nextAP int
 	scans  int
+	// held leaves the scans asked for running until holdScans' finish.
+	held bool
 }
 
 type fakeAP struct {
@@ -47,7 +49,7 @@ func (f *fakeNM) exportWifi() {
 			"Managed":          {Value: true},
 		},
 		wirelessIface: {
-			"LastScan":          {Value: int64(0), Emit: prop.EmitTrue},
+			propLastScan:        {Value: int64(0), Emit: prop.EmitTrue},
 			"ActiveAccessPoint": {Value: rootPath, Emit: prop.EmitTrue},
 		},
 	})
@@ -100,10 +102,32 @@ func (x fakeWireless) RequestScan(map[string]dbus.Variant) *dbus.Error {
 	defer done()
 	x.w.mu.Lock()
 	x.w.scans++
-	n := x.w.scans
+	held := x.w.held
 	x.w.mu.Unlock()
-	x.w.props.SetMust(wirelessIface, "LastScan", int64(n))
+	if !held {
+		x.w.finishScan()
+	}
 	return nil
+}
+
+// finishScan says the scans asked for are done, as NM does.
+func (w *fakeWifi) finishScan() {
+	w.props.SetMust(wirelessIface, propLastScan, int64(w.scanCount()))
+}
+
+// holdScans leaves the scans asked for from now on running until
+// finish.
+func (w *fakeWifi) holdScans() (finish func()) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.held = true
+	return w.finishScan
+}
+
+func (w *fakeWifi) scanCount() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.scans
 }
 
 const (
@@ -133,7 +157,7 @@ func (f *fakeNM) exportUnmanagedRadio() {
 // exportIP4 puts an IP4Config object carrying addr on the bus.
 func (f *fakeNM) exportIP4(path dbus.ObjectPath, addr string) {
 	_, err := prop.Export(f.conn, path, prop.Map{ip4ConfigIface: {
-		"AddressData": {Value: []map[string]dbus.Variant{
+		propAddressData: {Value: []map[string]dbus.Variant{
 			{"address": dbus.MakeVariant(addr), "prefix": dbus.MakeVariant(uint32(24))},
 		}},
 		"Gateway":        {Value: fakeGateway},

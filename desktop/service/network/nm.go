@@ -24,6 +24,15 @@ const (
 	rootPath          = dbus.ObjectPath("/")
 )
 
+// Properties NM is both read and followed for.
+const (
+	propPrimaryConnection = "PrimaryConnection"
+	propVPN               = "Vpn"
+	propSpecificObject    = "SpecificObject"
+	propAddressData       = "AddressData"
+	propLastScan          = "LastScan"
+)
+
 // ConnectionDict is a connection profile in NM's a{sa{sv}} shape.
 type ConnectionDict = map[string]map[string]dbus.Variant
 
@@ -158,7 +167,7 @@ func (n nm) activeState(ctx context.Context, path dbus.ObjectPath) (ActiveState,
 // none when it cannot be read.
 func (n nm) configAddresses(ctx context.Context, config dbus.ObjectPath, iface string) []string {
 	var data []map[string]dbus.Variant
-	if err := n.prop(ctx, config, iface, "AddressData", &data); err != nil {
+	if err := n.prop(ctx, config, iface, propAddressData, &data); err != nil {
 		return nil
 	}
 	addresses := make([]string, 0, len(data))

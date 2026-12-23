@@ -20,12 +20,12 @@ import (
 )
 
 var fastResume = resumeTiming{
-	networkWait:  2 * time.Second,
-	attempts:     2,
-	retryDelay:   50 * time.Millisecond,
-	nmStopWindow: 20 * time.Second,
-	agentSettle:  50 * time.Millisecond,
-	underlayLook: 30 * time.Millisecond,
+	networkWait:   2 * time.Second,
+	attempts:      2,
+	retryDelay:    50 * time.Millisecond,
+	nmStopWindow:  20 * time.Second,
+	agentSettle:   50 * time.Millisecond,
+	underlayGrace: 30 * time.Millisecond,
 }
 
 type serviceFixture struct {
@@ -36,14 +36,14 @@ type serviceFixture struct {
 	conn   *dbus.Conn
 }
 
-func startService(t *testing.T, setup func(f *fakeNM)) *serviceFixture {
+func startService(t *testing.T, setup func(f *fakeNM), opts ...dbus.ConnOption) *serviceFixture {
 	t.Helper()
 	f := startFakeNM(t)
 	if setup != nil {
 		setup(f)
 	}
 	ld := logindtest.Serve(t, f.bus, logindtest.Config{})
-	conn := f.client()
+	conn := f.client(opts...)
 	signIn := &fakeSignIn{}
 	svc, err := start(t.Context(), conn, startDeps{owner: testOwner, signIn: signIn, timing: fastResume})
 	if err != nil {

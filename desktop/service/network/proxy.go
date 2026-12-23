@@ -150,7 +150,7 @@ func withoutLegacyIP(dict ConnectionDict) ConnectionDict {
 // traffic; false when nothing does.
 func (s *Settings) PrimaryProfile(ctx context.Context) (Profile, bool, error) {
 	var active dbus.ObjectPath
-	if err := s.nm.prop(ctx, networkmanager.Path, networkmanager.Interface, "PrimaryConnection", &active); err != nil {
+	if err := s.nm.prop(ctx, networkmanager.Path, networkmanager.Interface, propPrimaryConnection, &active); err != nil {
 		return Profile{}, false, fmt.Errorf("read the primary connection: %w", err)
 	}
 	if active == rootPath {

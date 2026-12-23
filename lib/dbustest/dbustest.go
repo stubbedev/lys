@@ -214,9 +214,9 @@ func (b *Bus) Stop(t testing.TB) {
 
 // Conn opens a new authenticated connection to the bus, closed at
 // cleanup. Each call is a distinct peer with its own unique name.
-func (b *Bus) Conn(t testing.TB) *dbus.Conn {
+func (b *Bus) Conn(t testing.TB, opts ...dbus.ConnOption) *dbus.Conn {
 	t.Helper()
-	conn, err := dbus.Connect(b.Address)
+	conn, err := dbus.Connect(b.Address, opts...)
 	if err != nil {
 		t.Fatalf("dbustest: connect %s: %v", b.Address, err)
 	}

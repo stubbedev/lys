@@ -4,10 +4,12 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -165,11 +167,6 @@ func TestTheRadioAndTheScan(t *testing.T) {
 	if on, _ := w.Enabled(t.Context()); !on {
 		t.Error("the radio did not come back on")
 	}
-	before := w.LastScan(t.Context())
-	w.ScanAndWait(t.Context(), time.Second)
-	if w.LastScan(t.Context()) == before {
-		t.Error("the scan did not move LastScan")
-	}
 	fx.nm.wifi.addAP(fakeAP{ssid: "cafe", strength: 50})
 	aps, err := w.AccessPoints(t.Context())
 	if err != nil || len(aps) != 1 || aps[0].Name() != "cafe" || aps[0].Strength != 50 {
@@ -177,6 +174,49 @@ func TestTheRadioAndTheScan(t *testing.T) {
 	}
 	// No active connection: disconnecting is a no-op.
 	must(t, w.Disconnect(t.Context()))
+}
+
+func TestAScanIsWaitedForByNMsSignalAndNotAskedFor(t *testing.T) {
+	var calls atomic.Int32
+	f := startFakeNM(t)
+	n := nm{conn: f.client(dbus.WithOutgoingInterceptor(func(msg *dbus.Message) {
+		if msg.Type == dbus.TypeMethodCall && msg.Headers[dbus.FieldDestination].Value() == networkmanager.BusName {
+			calls.Add(1)
+		}
+	}))}
+	w := &Wifi{nm: n, Device: fakeWifiPath}
+	finish := f.wifi.holdScans()
+	returned := make(chan struct{})
+	go func() {
+		w.ScanAndWait(t.Context(), time.Minute)
+		close(returned)
+	}()
+	waittest.Until(t, func() bool { return f.wifi.scanCount() == 1 }, "the scan request")
+	select {
+	case <-returned:
+		t.Fatal("returned before the scan was done")
+	case <-time.After(2 * quietWindow):
+	}
+	finish()
+	waittest.For(t, returned, "the wait to end with the scan")
+	if got := calls.Load(); got != 1 {
+		t.Errorf("%d calls to NM, want the scan request alone", got)
+	}
+	if rules := dbustest.MatchRules(t, n.conn); len(rules) != 0 {
+		t.Errorf("the scan left the match rules %q", rules)
+	}
+}
+
+func TestAScanThatNeverEndsIsLeftAfterTheTimeout(t *testing.T) {
+	f := startFakeNM(t)
+	f.wifi.holdScans()
+	w := &Wifi{nm: nm{conn: f.client()}, Device: fakeWifiPath}
+	returned := make(chan struct{})
+	go func() {
+		w.ScanAndWait(t.Context(), quietWindow)
+		close(returned)
+	}()
+	waittest.For(t, returned, "the wait to time out")
 }
 
 func TestNewHiddenNetworkRefusesWhatANameAndPasswordCannotJoin(t *testing.T) {

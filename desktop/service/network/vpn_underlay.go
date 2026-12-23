@@ -2,12 +2,14 @@ package network
 
 import (
 	"context"
+	"errors"
 	"log"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/feed"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -23,49 +25,19 @@ import (
 // NM's own state does not move either: the wifi device stays activated
 // through a DHCP restart, and the connectivity check runs minutes apart.
 //
-// So while a tunnel is up, the network under it is looked at directly:
-// does the connection carrying the traffic still hold an address? After
-// stallAfter looks running without one, the tunnels that were up show
-// as reconnecting, with the reason. When the address is back, a tunnel
-// NM still runs shows connected again (openconnect reconnects on its own
-// within its window), and one that dropped meanwhile is restored the way
-// a suspend restores it, unless someone turned it off.
+// So while a tunnel is up, the network under it is followed: does the
+// connection carrying the traffic still hold an address? Every property
+// that says so (followUnderlay) is one NM announces, so the network is
+// read when a tunnel comes up and when NM says one of them changed, and
+// not in between. Once it has been without an address for the grace,
+// the tunnels that were up show as reconnecting, with the reason. When
+// the address is back, a tunnel NM still runs shows connected again
+// (openconnect reconnects on its own within its window), and one that
+// dropped meanwhile is restored the way a suspend restores it, unless
+// someone turned it off.
 
-const (
-	// stallAfter is how many looks running without an address make the
-	// tunnels stalled. One miss is a DHCP renewal swapping its lease,
-	// which loses nothing.
-	stallAfter = 2
-	// waitingDetail is a stalled tunnel's caption.
-	waitingDetail = "Waiting for the network"
-)
-
-// lookChange is what one look at the network changes.
-type lookChange int
-
-const (
-	lookNothing lookChange = iota
-	// lookLost: the network has just been missing for stallAfter looks.
-	lookLost
-	// lookBack: the network is back after having been lost.
-	lookBack
-)
-
-// nextLook folds one look into the run of looks without an address:
-// the new run, and what it changes.
-func nextLook(misses int, usable bool) (int, lookChange) {
-	if usable {
-		if misses >= stallAfter {
-			return 0, lookBack
-		}
-		return 0, lookNothing
-	}
-	misses++
-	if misses == stallAfter {
-		return misses, lookLost
-	}
-	return misses, lookNothing
-}
+// waitingDetail is a stalled tunnel's caption.
+const waitingDetail = "Waiting for the network"
 
 // afterStall is what becomes of a stalled tunnel once the network is
 // back.
@@ -96,51 +68,133 @@ func settleStall(state ActiveState, running, turnedOff bool) afterStall {
 }
 
 // ipFamily is one address family of an active connection: the property
-// naming its IP config, that config's interface, and whether an address
-// off its AddressData can carry a tunnel.
+// naming its IP config, the interface and namespace of the configs, and
+// whether an address off its AddressData can carry a tunnel.
 type ipFamily struct {
 	property, iface string
+	configs         dbus.ObjectPath
 	routable        func(address string) bool
 }
 
 // ipFamilies are IPv4, where any address carries a tunnel, and IPv6,
 // where one beyond the link does.
 var ipFamilies = [...]ipFamily{
-	{property: "Ip4Config", iface: ip4ConfigIface, routable: func(address string) bool { return address != "" }},
-	{property: "Ip6Config", iface: ip6ConfigIface, routable: func(address string) bool {
+	{property: "Ip4Config", iface: ip4ConfigIface, configs: networkmanager.Path + "/IP4Config", routable: func(address string) bool { return address != "" }},
+	{property: "Ip6Config", iface: ip6ConfigIface, configs: networkmanager.Path + "/IP6Config", routable: func(address string) bool {
 		return address != "" && !strings.HasPrefix(strings.ToLower(address), "fe80")
 	}},
 }
 
-// watchUnderlay looks at the network every timing.underlayLook while a
-// tunnel is up or stalled, until ctx ends.
-func (s *VPNService) watchUnderlay(ctx context.Context) {
-	ticker := time.NewTicker(s.timing.underlayLook)
-	defer ticker.Stop()
-	misses := 0
+// underlay is the network tunnels ride on.
+type underlay interface {
+	// networkUsable reads whether it can carry a tunnel now.
+	networkUsable(ctx context.Context) bool
+	// followUnderlay ticks when what networkUsable reads has changed,
+	// until ctx ends or stop is called.
+	followUnderlay(ctx context.Context) (changes <-chan struct{}, stop func() error, err error)
+}
+
+// tunnels are what rides the underlay.
+type tunnels interface {
+	anyUpOrStalled() bool
+	stall()
+	recover(ctx context.Context)
+}
+
+// underlayWatch tells the tunnels when the network under them is lost
+// and when it is back.
+type underlayWatch struct {
+	network underlay
+	tunnels tunnels
+	// grace is how long the network may be without an address before it
+	// is lost: a DHCP renewal swapping its lease loses nothing.
+	grace time.Duration
+}
+
+// run follows the network whenever a tunnel rides it, until ctx ends or
+// rows, which ticks when a tunnel's state changes, closes.
+func (w *underlayWatch) run(ctx context.Context, rows <-chan struct{}) {
 	for {
-		select {
-		case <-ctx.Done():
+		if w.tunnels.anyUpOrStalled() {
+			if err := w.ride(ctx, rows); err != nil {
+				log.Printf("network: the network under the VPN: %v", err)
+			}
+		}
+		if _, open := <-rows; !open {
 			return
-		case <-ticker.C:
-		}
-		if !s.anyUpOrStalled() {
-			misses = 0
-			continue
-		}
-		var change lookChange
-		misses, change = nextLook(misses, s.nm.networkUsable(ctx))
-		switch {
-		case change == lookLost:
-			log.Printf("network: the network under the VPN lost its address; showing the VPN as reconnecting")
-			s.stall()
-		case change == lookBack:
-			log.Printf("network: the network under the VPN is back")
-			s.recover(ctx)
-		case misses >= stallAfter:
-			s.stall()
 		}
 	}
+}
+
+// footing is what the tunnels have under them.
+type footing int
+
+const (
+	// footingHeld: a usable network.
+	footingHeld footing = iota
+	// footingMissing: none, for less than the grace.
+	footingMissing
+	// footingOverdue: none when last read, and the grace is over.
+	footingOverdue
+	// footingLost: none, and the tunnels were told.
+	footingLost
+)
+
+// ride follows the network until no tunnel rides it.
+func (w *underlayWatch) ride(ctx context.Context, rows <-chan struct{}) (err error) {
+	changes, stop, err := w.network.followUnderlay(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, stop()) }()
+	grace := time.NewTimer(w.grace)
+	grace.Stop()
+	defer grace.Stop()
+	at := w.settle(ctx, footingHeld, grace)
+	for w.tunnels.anyUpOrStalled() {
+		select {
+		case _, open := <-rows:
+			if !open {
+				return nil
+			}
+			if at == footingLost {
+				w.tunnels.stall()
+			}
+		case _, open := <-changes:
+			if !open {
+				return nil
+			}
+			at = w.settle(ctx, at, grace)
+		case <-grace.C:
+			at = w.settle(ctx, footingOverdue, grace)
+		}
+	}
+	return nil
+}
+
+// settle reads the network, arms the grace when it has just gone, and
+// tells the tunnels once it is lost and once it is back.
+func (w *underlayWatch) settle(ctx context.Context, at footing, grace *time.Timer) footing {
+	if w.network.networkUsable(ctx) {
+		grace.Stop()
+		if at == footingLost {
+			log.Printf("network: the network under the VPN is back")
+			w.tunnels.recover(ctx)
+		}
+		return footingHeld
+	}
+	//exhaustive:enforce
+	switch at {
+	case footingHeld:
+		grace.Reset(w.grace)
+		return footingMissing
+	case footingOverdue:
+		log.Printf("network: the network under the VPN lost its address; showing the VPN as reconnecting")
+		w.tunnels.stall()
+		return footingLost
+	case footingMissing, footingLost:
+	}
+	return at
 }
 
 // anyUpOrStalled reports whether a tunnel rides the network now.
@@ -155,19 +209,25 @@ func (s *VPNService) anyUpOrStalled() bool {
 	return false
 }
 
-// stall shows every tunnel that is up as reconnecting. Said again on
-// every look while the network stays gone: NM's own transitions may
-// have set a tunnel connected since, from a state that is no longer
-// true.
+// stall shows every tunnel that is up as reconnecting. Said again
+// whenever a row changes while the network stays gone: NM's own
+// transitions may have set a tunnel connected since, from a state that
+// is no longer true.
 func (s *VPNService) stall() {
+	changed := false
 	s.mu.Lock()
 	for _, e := range s.entries {
-		if e.state.IsConnected() || e.stalled {
-			e.stalled, e.state, e.detail = true, VPNConnecting, waitingDetail
+		shown := e.stalled && e.state == VPNConnecting && e.detail == waitingDetail
+		if shown || !e.state.IsConnected() && !e.stalled {
+			continue
 		}
+		e.stalled, e.state, e.detail = true, VPNConnecting, waitingDetail
+		changed = true
 	}
 	s.mu.Unlock()
-	feed.Notify(&s.changes)
+	if changed {
+		feed.Notify(&s.changes)
+	}
 }
 
 // recover settles every stalled tunnel once the network is back:
@@ -205,6 +265,40 @@ func (s *VPNService) recover(ctx context.Context) {
 	}
 }
 
+// followUnderlay ticks when a property networkUsable reads changes, and
+// when NM leaves the bus or comes back to it.
+func (n nm) followUnderlay(ctx context.Context) (<-chan struct{}, func() error, error) {
+	return dbusx.Ticks(ctx, n.conn, dbusx.FromOwner(networkmanager.BusName), "network: the network under the VPN", underlayRoutes)
+}
+
+func underlayRoutes(tick func()) []dbusx.Route {
+	onChange := func(names ...string) func(dbus.ObjectPath, dbusx.ChangedProperties, dbus.Sequence) error {
+		return func(_ dbus.ObjectPath, props dbusx.ChangedProperties, _ dbus.Sequence) error {
+			if slices.ContainsFunc(names, func(name string) bool { _, changed := props.Changed[name]; return changed }) {
+				tick()
+			}
+			return nil
+		}
+	}
+	active := []string{propVPN, propSpecificObject}
+	routes := make([]dbusx.Route, 0, len(ipFamilies)+3)
+	for _, f := range ipFamilies {
+		active = append(active, f.property)
+		routes = append(routes, dbusx.OnUnder(dbusx.PropertiesChanged, f.configs, onChange(propAddressData)).WithArg0(f.iface))
+	}
+	primary := onChange(propPrimaryConnection)
+	return append(routes,
+		dbusx.OnUnder(dbusx.PropertiesChanged, activeConnectionsPath, onChange(active...)).WithArg0(activeIface),
+		dbusx.On(dbusx.PropertiesChanged, networkmanager.Path, func(props dbusx.ChangedProperties, sent dbus.Sequence) error {
+			return primary(networkmanager.Path, props, sent)
+		}).WithArg0(networkmanager.Interface),
+		dbusx.OnOwnerChange(networkmanager.BusName, func(string, string, dbus.Sequence) error {
+			tick()
+			return nil
+		}),
+	)
+}
+
 // networkUsable reports whether the connection carrying the traffic
 // holds an address a tunnel can ride: the primary connection, or - when
 // a VPN carries the default route itself - the connection under it.
@@ -212,19 +306,19 @@ func (s *VPNService) recover(ctx context.Context) {
 // never shown stalled on a guess.
 func (n nm) networkUsable(ctx context.Context) bool {
 	var active dbus.ObjectPath
-	if err := n.prop(ctx, networkmanager.Path, networkmanager.Interface, "PrimaryConnection", &active); err != nil {
+	if err := n.prop(ctx, networkmanager.Path, networkmanager.Interface, propPrimaryConnection, &active); err != nil {
 		return true
 	}
 	if active == rootPath {
 		return false
 	}
 	var vpn bool
-	if err := n.prop(ctx, active, activeIface, "Vpn", &vpn); err != nil {
+	if err := n.prop(ctx, active, activeIface, propVPN, &vpn); err != nil {
 		return true
 	}
 	if vpn {
 		var base dbus.ObjectPath
-		if err := n.prop(ctx, active, activeIface, "SpecificObject", &base); err != nil || base == rootPath {
+		if err := n.prop(ctx, active, activeIface, propSpecificObject, &base); err != nil || base == rootPath {
 			return true
 		}
 		active = base

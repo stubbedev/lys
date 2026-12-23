@@ -43,18 +43,18 @@ type resumeTiming struct {
 	// agentSettle gives the secret agent time to re-register with an
 	// NM that just came back; both follow the same bus signal.
 	agentSettle time.Duration
-	// underlayLook is how often the network under an up tunnel is
-	// looked at.
-	underlayLook time.Duration
+	// underlayGrace is how long the network under an up tunnel may be
+	// without an address before the tunnel shows as reconnecting.
+	underlayGrace time.Duration
 }
 
 var defaultResumeTiming = resumeTiming{
-	networkWait:  90 * time.Second,
-	attempts:     5,
-	retryDelay:   3 * time.Second,
-	nmStopWindow: 20 * time.Second,
-	agentSettle:  2 * time.Second,
-	underlayLook: 3 * time.Second,
+	networkWait:   90 * time.Second,
+	attempts:      5,
+	retryDelay:    3 * time.Second,
+	nmStopWindow:  20 * time.Second,
+	agentSettle:   2 * time.Second,
+	underlayGrace: 3 * time.Second,
 }
 
 // restoreRun is one restore in flight: its tunnels, whether it has

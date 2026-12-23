@@ -189,7 +189,8 @@ func newVPNService(ctx context.Context, n nm, d vpnDeps) (*VPNService, func() er
 		sleep.cancel()
 		restart.cancel()
 	})
-	go s.watchUnderlay(ctx)
+	underlay := underlayWatch{network: n, tunnels: s, grace: d.timing.underlayGrace}
+	go underlay.run(ctx, s.changes.SubscribeContext(ctx))
 	return s, func() error { return errors.Join(nmWatch.Stop(), sleepWatch.Stop()) }, nil
 }
 
