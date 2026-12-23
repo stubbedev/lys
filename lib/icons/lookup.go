@@ -405,7 +405,11 @@ func (ix *themeIndex) add(s slot, des []dirEntry) {
 		if !ok {
 			continue
 		}
-		hits := ix.stems[stem]
+		hits, known := ix.stems[stem]
+		if !known {
+			// A stem is part of a name that may be part of every listing.
+			stem = strings.Clone(stem)
+		}
 		if len(hits) == 0 || hits[len(hits)-1].slot != n {
 			hits = append(hits, hit{slot: n})
 		}

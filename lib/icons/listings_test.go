@@ -3,9 +3,11 @@ package icons
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -37,6 +39,64 @@ func launch(base, file string, stable func(string) bool) (*Cache, *countingFS) {
 	c.SetSearchPaths([]string{base})
 	c.listings = newListings(file, stable)
 	return c, fsys
+}
+
+// clutter adds n files that are no icons to dir.
+func clutter(t *testing.T, dir string, n int) {
+	t.Helper()
+	for i := range n {
+		if err := os.WriteFile(filepath.Join(dir, "clutter"+strconv.Itoa(i)+".txt"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestALookupHoldsTheIndexAndNotTheListingsItIsBuiltFrom(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	const files = 2000
+	base, file := t.TempDir(), filepath.Join(t.TempDir(), "listings.bin")
+	clutter(t, listingsTree(t, base), files)
+	for _, start := range []string{"listed from the disk", "read from the kept file"} {
+		held := testbuild.Held(func() *Cache {
+			c, _ := launch(base, file, always)
+			lookupOK(t, c, "first")
+			return c
+		})
+		if held.Mallocs > files/10 || held.Bytes > files*10 {
+			t.Errorf("%s: %d objects of %d B held over %d files the index has no use for", start, held.Mallocs, held.Bytes, files)
+		}
+	}
+}
+
+func TestKeptListingsAreReadWithoutAnAllocationPerFile(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	const files = 2000
+	base, file := t.TempDir(), filepath.Join(t.TempDir(), "listings.bin")
+	clutter(t, listingsTree(t, base), files)
+	c, _ := launch(base, file, always)
+	lookupOK(t, c, "first")
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := newListings(file, always)
+	if n := testbuild.Mallocs(func() { err = l.decode(data) }); err != nil || n > files/10 {
+		t.Errorf("%d allocations for %d files, error %v; want a few per directory", n, files, err)
+	}
+}
+
+func TestAResetInOneProcessListsNoStableDirectoryAgain(t *testing.T) {
+	base, file := t.TempDir(), filepath.Join(t.TempDir(), "listings.bin")
+	listingsTree(t, base)
+	c, fsys := launch(base, file, always)
+	lookupOK(t, c, "first")
+	listed := listedDirs(fsys)
+	c.SetTheme("")
+	c.SetTheme("kept")
+	lookupOK(t, c, "first")
+	if got := listedDirs(fsys) - listed; got != 0 {
+		t.Errorf("a reset listed %d directories of a stable base, want none", got)
+	}
 }
 
 func never(string) bool  { return false }

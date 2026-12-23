@@ -66,16 +66,19 @@ type keptListing struct {
 // and listed again when its device, inode or modification time moved. A
 // file that is truncated, corrupt or of another format is not trusted:
 // the listings are read from the disk again and the file rewritten.
+//
+// The listings are only of use while an index is built, and hold every
+// file of every theme directory, so they are in memory only from over to
+// save.
 type listings struct {
 	path   string
 	stable func(real string) bool
 
-	mu     sync.Mutex
-	loaded bool
-	bases  map[string]keptBase
-	dirs   map[string]keptListing
-	used   map[string]bool
-	dirty  bool
+	mu    sync.Mutex
+	bases map[string]keptBase
+	dirs  map[string]keptListing
+	used  map[string]bool
+	dirty bool
 }
 
 // storeStable reports a real path inside the Nix store, whose contents
@@ -83,14 +86,17 @@ type listings struct {
 func storeStable(real string) bool { return strings.HasPrefix(real, "/nix/store/") }
 
 func newListings(path string, stable func(string) bool) *listings {
-	return &listings{path: path, stable: stable, bases: map[string]keptBase{}, dirs: map[string]keptListing{}, used: map[string]bool{}}
+	l := &listings{path: path, stable: stable}
+	l.forget()
+	return l
+}
+
+func (l *listings) forget() {
+	l.bases, l.dirs, l.used = map[string]keptBase{}, map[string]keptListing{}, map[string]bool{}
+	l.dirty = false
 }
 
 func (l *listings) load() {
-	if l.loaded {
-		return
-	}
-	l.loaded = true
 	data, err := readLimited(l.path, listingsLimit)
 	if errors.Is(err, fs.ErrNotExist) {
 		return
@@ -100,7 +106,6 @@ func (l *listings) load() {
 	}
 	if err != nil {
 		debug.Log("icons", "icon listings %s not used: %v", l.path, err)
-		l.bases, l.dirs = map[string]keptBase{}, map[string]keptListing{}
 		l.dirty = true
 	}
 }
@@ -131,8 +136,8 @@ func readLimited(path string, limit int64) ([]byte, error) {
 func (l *listings) over(fsys themeFS, baseDirs []string) themeFS {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.forget()
 	l.load()
-	clear(l.used)
 	o := &listedFS{themeFS: fsys, l: l}
 	for _, base := range baseDirs {
 		o.bases = append(o.bases, listedBase{dir: filepath.Clean(base), stable: l.stableBase(base)})
@@ -162,10 +167,12 @@ func (l *listings) stableBase(base string) bool {
 	return false
 }
 
-// save writes the listings an index build used, when any changed.
+// save writes the listings an index build used, when any changed, and
+// lets go of them.
 func (l *listings) save() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	defer l.forget()
 	if !l.dirty {
 		return
 	}
@@ -176,9 +183,7 @@ func (l *listings) save() {
 	}
 	if err := atomicfile.WriteFile(l.path, data, 0o600); err != nil {
 		debug.Log("icons", "icon listings not kept: %v", err)
-		return
 	}
-	l.dirty = false
 }
 
 type listedBase struct {
@@ -316,8 +321,9 @@ func appendString(p []byte, s string) []byte {
 	return append(p, s...)
 }
 
-// decode reads what encode wrote, refusing a file of another format, a
-// truncated or extended one and one whose payload fails its checksum.
+// decode reads what encode wrote, the names parts of one string. It
+// refuses a file of another format, a truncated or extended one and one
+// whose payload fails its checksum.
 func (l *listings) decode(data []byte) error {
 	head, ok := bytes.CutPrefix(data, []byte(listingsMagic))
 	if !ok {
@@ -334,7 +340,7 @@ func (l *listings) decode(data []byte) error {
 	if crc32.ChecksumIEEE(p) != sum {
 		return errors.New("icons: a listings file fails its checksum")
 	}
-	r := reader{p: p}
+	r := reader{p: p, text: string(p)}
 	bases, dirs := map[string]keptBase{}, map[string]keptListing{}
 	for range r.u32() {
 		base := r.str()
@@ -370,9 +376,11 @@ func (l *listings) decode(data []byte) error {
 	return nil
 }
 
+// reader reads p from its start; text is what is left of it as a string.
 type reader struct {
-	p   []byte
-	err error
+	p    []byte
+	text string
+	err  error
 }
 
 func (r *reader) take(n int) []byte {
@@ -384,7 +392,7 @@ func (r *reader) take(n int) []byte {
 		return nil
 	}
 	b := r.p[:n]
-	r.p = r.p[n:]
+	r.p, r.text = r.p[n:], r.text[n:]
 	return b
 }
 
@@ -409,4 +417,8 @@ func (r *reader) u64() uint64 {
 	return 0
 }
 
-func (r *reader) str() string { return string(r.take(int(r.u32()))) }
+func (r *reader) str() string {
+	n := int(r.u32())
+	text := r.text
+	return text[:len(r.take(n))]
+}
