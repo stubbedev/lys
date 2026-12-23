@@ -17,6 +17,7 @@ const root dbus.ObjectPath = "/dev/stubbe/lys/"
 const (
 	AudioPath         = root + "Audio"
 	BrightnessPath    = root + "Brightness"
+	CalendarPath      = root + "Calendar"
 	ClipboardPath     = root + "Clipboard"
 	DialogQueuePath   = root + "DialogQueue"
 	FileChooserPath   = root + "FileChooser"

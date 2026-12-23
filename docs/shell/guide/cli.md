@@ -203,6 +203,7 @@ The shell serves its interfaces under the one name `dev.stubbe.lys.Shell1`, whic
 | --- | --- |
 | `/dev/stubbe/lys/Audio` | `dev.stubbe.lys.Audio1` |
 | `/dev/stubbe/lys/Brightness` | `dev.stubbe.lys.Brightness1` |
+| `/dev/stubbe/lys/Calendar` | `dev.stubbe.lys.Calendar1` |
 | `/dev/stubbe/lys/Clipboard` | `dev.stubbe.lys.Clipboard1` |
 | `/dev/stubbe/lys/DialogQueue` | `dev.stubbe.lys.DialogQueue1` |
 | `/dev/stubbe/lys/FileChooser` | `dev.stubbe.lys.FileChooser1` |

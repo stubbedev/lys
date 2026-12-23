@@ -24,6 +24,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/brightness"
+	"github.com/stubbedev/lys/shell/service/calendaripc"
 	"github.com/stubbedev/lys/shell/service/clipboardipc"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
 	"github.com/stubbedev/lys/shell/service/mtp"
@@ -45,7 +46,7 @@ var shellSessionNames = []string{
 }
 
 var shellInterfaces = []dbusx.Address{
-	pulse.Address, brightness.Address, clipboardipc.Address, dialogqueue.ConfirmAddress, filechooser.Address,
+	pulse.Address, brightness.Address, calendaripc.Address, clipboardipc.Address, dialogqueue.ConfirmAddress, filechooser.Address,
 	idleinhibit.Address, mpris.DaemonAddress, mtp.Address, nightlight.Address, notifications.LysShellAddress,
 	portaldialogs.Address, printdialog.Address, recorder.Address, screenshot.Address,
 	sharepicker.Address, shellipc.Address, sni.DaemonAddress, wallpaper.Address,
