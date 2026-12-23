@@ -6,13 +6,13 @@ import (
 	"context"
 	"fmt"
 	"iter"
-	"reflect"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/ctl/ops/internal/distinct"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
 	"github.com/stubbedev/lys/ctl/ops/internal/switched"
 )
@@ -148,26 +148,11 @@ func watch(on op.Service[radio]) op.Operation {
 	return op.Watch(on, op.WatchSpec[radio, op.None, Status]{
 		Verb:    "watch",
 		Summary: "Print the status now and whenever it changes",
-		Run:     func(ctx context.Context, r radio, _ op.None) iter.Seq2[Status, error] { return changes(r.Follow(ctx)) },
-		View:    Status.line,
+		Run: func(ctx context.Context, r radio, _ op.None) iter.Seq2[Status, error] {
+			return distinct.Of(r.Follow(ctx), State.status)
+		},
+		View: Status.line,
 	})
-}
-
-// changes is the status of each state that differs from the one before:
-// most of what the adapter announces is about devices that are only heard.
-func changes(states iter.Seq2[State, error]) iter.Seq2[Status, error] {
-	return func(yield func(Status, error) bool) {
-		var last *Status
-		for state, err := range states {
-			if err == nil && last != nil && reflect.DeepEqual(*last, state.Status) {
-				continue
-			}
-			last = &state.Status
-			if !yield(state.Status, err) {
-				return
-			}
-		}
-	}
 }
 
 // Power is whether the adapter is on.

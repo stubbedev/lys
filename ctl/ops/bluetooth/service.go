@@ -21,6 +21,8 @@ type State struct {
 	Devices []Device
 }
 
+func (s State) status() Status { return s.Status }
+
 // radio is what the operations need of Bluetooth. A device goes by its
 // address.
 type radio interface {

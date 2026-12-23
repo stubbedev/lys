@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/cli/clitest"
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/ops/internal/distinct"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/bluetooth/bluetoothtest"
 	"github.com/stubbedev/lys/lib/dbustest"
@@ -90,7 +91,7 @@ func TestFollowTellsOfEachChange(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	next, stop := iter.Pull2(changes(r.Follow(ctx)))
+	next, stop := iter.Pull2(distinct.Of(r.Follow(ctx), State.status))
 	defer stop()
 	for _, powered := range []bool{true, false} {
 		if got, err, ok := next(); err != nil || !ok || got.Powered != powered {

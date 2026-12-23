@@ -388,6 +388,7 @@
       "ctl/ops/bluetooth",
       "ctl/ops/config",
       "ctl/ops/icon",
+      "ctl/ops/network",
       "ctl/ops/secret",
       "ctl/ops/system",
       "ctl/ops/vault"
@@ -501,6 +502,7 @@
     "imports": [
       "ctl/dial",
       "ctl/op",
+      "ctl/ops/internal/distinct",
       "ctl/ops/internal/named",
       "ctl/ops/internal/switched",
       "desktop/service/bluetooth",
@@ -512,7 +514,6 @@
       "errors",
       "fmt",
       "iter",
-      "reflect",
       "slices",
       "strings",
       "time"
@@ -592,6 +593,17 @@
       "testing"
     ]
   },
+  "ctl/ops/internal/distinct": {
+    "external": [
+      "iter",
+      "reflect"
+    ],
+    "testExternal": [
+      "errors",
+      "slices",
+      "testing"
+    ]
+  },
   "ctl/ops/internal/launch": {
     "imports": [
       "ctl/ops/internal/named",
@@ -619,12 +631,71 @@
       "fmt"
     ]
   },
+  "ctl/ops/internal/nm": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "desktop/service/network",
+      "lib/dbusx",
+      "lib/networkmanager",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "iter"
+    ],
+    "testImports": [
+      "desktop/service/network/networktest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "testing",
+      "time"
+    ]
+  },
   "ctl/ops/internal/switched": {
     "imports": [
       "ctl/op"
     ],
     "external": [
       "context"
+    ]
+  },
+  "ctl/ops/network": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/distinct",
+      "ctl/ops/internal/named",
+      "ctl/ops/internal/nm",
+      "ctl/ops/internal/switched",
+      "desktop/service/network",
+      "desktop/service/rfkill",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "errors",
+      "fmt",
+      "iter",
+      "slices",
+      "strconv",
+      "strings"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "desktop/service/network/networktest",
+      "lib/dbustest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "os",
+      "path/filepath",
+      "testing"
     ]
   },
   "ctl/ops/opstest": {
@@ -2645,6 +2716,7 @@
   "desktop/service/network": {
     "imports": [
       "desktop/feed",
+      "desktop/service/network/internal/nmbus",
       "desktop/service/network/openconnect",
       "desktop/service/network/secrets",
       "lib/dbusx",
@@ -2656,6 +2728,7 @@
     ],
     "external": [
       "bytes",
+      "cmp",
       "context",
       "crypto/rand",
       "encoding/base64",
@@ -2709,6 +2782,26 @@
     "testExternal": [
       "fmt",
       "testing"
+    ]
+  },
+  "desktop/service/network/internal/nmbus": {},
+  "desktop/service/network/networktest": {
+    "imports": [
+      "desktop/service/network",
+      "desktop/service/network/internal/nmbus",
+      "lib/dbustest",
+      "lib/networkmanager",
+      "lib/third_party/godbus",
+      "lib/third_party/godbus/prop"
+    ],
+    "external": [
+      "fmt",
+      "slices",
+      "sync",
+      "testing"
+    ],
+    "testImports": [
+      "lib/testhome"
     ]
   },
   "desktop/service/network/openconnect": {
@@ -11463,7 +11556,6 @@
       "os/exec",
       "path/filepath",
       "slices",
-      "sort",
       "strconv",
       "strings",
       "sync",
