@@ -12,7 +12,6 @@ import (
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
-	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/notifytest"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
 	"github.com/stubbedev/lys/shell/service/notifications"
@@ -154,13 +153,14 @@ func TestRecorderCommands(t *testing.T) {
 	runSteps(t, []step{{[]string{"recorder", "status"}, "Error: Recorder service not running. Start lys-shell shell first.\n"}})
 	cfg := config.Defaults().Recorder
 	cfg.OutputDirectory, cfg.StartDelayMs = t.TempDir(), 0
-	state := recorder.NewState(&recordertest.Engine{}, func() config.RecorderConfig { return cfg }, recorder.Hooks{}, time.Now)
+	state := recorder.NewState(&recordertest.Engine{WriteOutput: true}, func() config.RecorderConfig { return cfg }, recorder.Hooks{}, time.Now)
 	shellbustest.Serve(t, dbustest.SessionConn(t), recorder.NewDaemon(state).Export)
 	runSteps(t, []step{
 		{[]string{"recorder", "status"}, "Idle\n"},
+		{[]string{"recorder", "stop"}, "Error: Failed to stop recording: recorder: nothing is recording\n"},
 		{[]string{"recorder", "start"}, "Recording started\n"},
+		{[]string{"recorder", "start"}, "Error: Failed to start recording: recorder: a recording is already running\n"},
 	})
-	waittest.Until(t, func() bool { return state.Snapshot().Active }, "the recording to start")
 	stdout, _, _ := runCaptured(t, false, "recorder", "status")
 	if !strings.HasPrefix(stdout, "Recording (0:0") || !strings.Contains(stdout, " -> ") {
 		t.Errorf("status while recording: %q", stdout)
@@ -172,9 +172,11 @@ func TestRecorderCommands(t *testing.T) {
 	runSteps(t, []step{
 		{[]string{"recorder", "resume"}, "Resumed\n"},
 		{[]string{"recorder", "toggle"}, "Recording stopped\n"},
+		{[]string{"recorder", "status"}, "Idle\n"},
+		{[]string{"recorder", "toggle"}, "Recording started\n"},
+		{[]string{"recorder", "stop"}, "Recording stopped\n"},
+		{[]string{"recorder", "replay", "save"}, "Error: Failed to save the instant replay: recorder: the instant replay is not armed\n"},
 	})
-	waittest.Until(t, func() bool { return !state.Snapshot().Active }, "the recording to stop")
-	runSteps(t, []step{{[]string{"recorder", "stop"}, "Recording stopped\n"}})
 }
 
 func TestNotifyDndUntil(t *testing.T) {

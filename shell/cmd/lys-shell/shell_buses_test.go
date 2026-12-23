@@ -30,7 +30,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/mtp"
 	"github.com/stubbedev/lys/shell/service/nightlight"
 	"github.com/stubbedev/lys/shell/service/notificationsipc"
-	"github.com/stubbedev/lys/shell/service/recorder"
+	"github.com/stubbedev/lys/shell/service/recorderipc"
 	"github.com/stubbedev/lys/shell/service/shellipc"
 	"github.com/stubbedev/lys/shell/service/sni"
 	"github.com/stubbedev/lys/shell/service/trayipc"
@@ -49,7 +49,7 @@ var shellSessionNames = []string{
 var shellInterfaces = []dbusx.Address{
 	pulse.Address, brightness.Address, calendaripc.Address, clipboardipc.Address, dialogqueue.ConfirmAddress, filechooser.Address,
 	idleinhibit.Address, mpris.DaemonAddress, mtp.Address, nightlight.Address, notificationsipc.Address,
-	portaldialogs.Address, printdialog.Address, recorder.Address, screenshot.Address,
+	portaldialogs.Address, printdialog.Address, recorderipc.Address, screenshot.Address,
 	sharepicker.Address, shellipc.Address, trayipc.Address, wallpaper.Address,
 }
 

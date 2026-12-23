@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/recorder/webcamframe"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/capture"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -44,7 +45,7 @@ const audioFragment = audioRate / 100
 var errNoFocusedOutput = errors.New("recorder: the compositor reports no focused output")
 
 // ErrPickerCancelled is a start the user dismissed at the picker.
-var ErrPickerCancelled = errors.New("recorder: nothing was picked to record")
+var ErrPickerCancelled = dbusx.ErrCancelled.Saying("recorder: nothing was picked to record")
 
 // Picker shows the share picker: sharepicker.Client.
 type Picker interface {

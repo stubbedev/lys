@@ -108,7 +108,7 @@ Sessions are started from the launcher (see [Focus](/shell/guide/launcher#focus)
 
 | Command | Does |
 | --- | --- |
-| `recorder start` / `stop` / `toggle` | Record |
+| `recorder start` / `stop` / `toggle` | Record; `start` returns once the output is picked and recording began, `stop` once the file is written |
 | `recorder pause` / `resume` | Pause a recording |
 | `recorder status` | Print the state |
 | `recorder replay start` | Arm the instant replay |

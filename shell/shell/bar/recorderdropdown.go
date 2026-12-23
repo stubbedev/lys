@@ -330,11 +330,21 @@ func (v *recorderView) controls() widget.Widget {
 	v.pauseIcon = widget.NewThemeIcon("ld-pause-symbolic", int(v.px))
 	v.pause = iconButton(v.pauseIcon, i18n.T("dropdown-recorder-pause"), func() {
 		if r := v.ctx.Recorder; r != nil {
-			r.SetPaused(!r.Snapshot().Paused)
+			togglePause(r)
 		}
 	}, "recorder-pause-button", css.Secondary, css.Icon)
 	row.Append(v.pause, false)
 	return widget.NewContextMenuFunc(v.font, row, func() []widget.MenuItem { return buttonItems(v.record, v.pause, v.replaySave) })
+}
+
+func togglePause(r *recorder.State) {
+	change := r.Pause
+	if r.Snapshot().Paused {
+		change = r.Resume
+	}
+	if err := change(); err != nil {
+		log.Printf("recorder: pause or resume the recording: %v", err)
+	}
 }
 
 // saveReplay saves the instant replay off the loop: the service reports

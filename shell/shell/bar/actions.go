@@ -91,8 +91,16 @@ var recorderBuiltins = map[config.ShellBuiltin]func(*recorder.State){
 	config.ShellBuiltinRecorderToggle: (*recorder.State).Toggle,
 	config.ShellBuiltinRecorderStart:  (*recorder.State).Start,
 	config.ShellBuiltinRecorderStop:   (*recorder.State).Stop,
-	config.ShellBuiltinRecorderPause:  func(r *recorder.State) { r.SetPaused(true) },
-	config.ShellBuiltinRecorderResume: func(r *recorder.State) { r.SetPaused(false) },
+	config.ShellBuiltinRecorderPause:  logged("pause the recording", (*recorder.State).Pause),
+	config.ShellBuiltinRecorderResume: logged("resume the recording", (*recorder.State).Resume),
+}
+
+func logged(what string, do func(*recorder.State) error) func(*recorder.State) {
+	return func(r *recorder.State) {
+		if err := do(r); err != nil {
+			log.Printf("click: %s: %v", what, err)
+		}
+	}
 }
 
 // powerRunner runs the power menu's commands: a built-in in process,

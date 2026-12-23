@@ -8,34 +8,30 @@ import (
 	"path/filepath"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/shell/service/recorderipc"
 )
 
 // ReplayStatus is the instant replay's lifecycle.
-type ReplayStatus int
+type ReplayStatus = recorderipc.Replay
 
 // Replay statuses.
 const (
-	ReplayOff ReplayStatus = iota
-	ReplayStarting
-	ReplayArmed
+	ReplayOff      = recorderipc.ReplayOff
+	ReplayStarting = recorderipc.ReplayStarting
+	ReplayArmed    = recorderipc.ReplayArmed
 )
 
-// String names the status.
-func (s ReplayStatus) String() string {
-	switch s {
-	case ReplayStarting:
-		return "starting"
-	case ReplayArmed:
-		return "armed"
-	}
-	return "off"
-}
-
-// ErrReplayOff is a save with no instant replay armed.
-var ErrReplayOff = errors.New("recorder: the instant replay is not armed")
-
-// ErrReplaySaving is a save while another is still writing.
-var ErrReplaySaving = errors.New("recorder: an instant replay save is already writing")
+var (
+	// ErrReplayOff is a save or a stop with no instant replay armed.
+	ErrReplayOff = dbusx.ErrNotFound.Saying("recorder: the instant replay is not armed")
+	// ErrReplayOn is a start of an instant replay that is on.
+	ErrReplayOn = dbusx.ErrBusy.Saying("recorder: the instant replay is already armed")
+	// ErrReplaySaving is a save while another is still writing.
+	ErrReplaySaving = dbusx.ErrBusy.Saying("recorder: an instant replay save is already writing")
+	// ErrReplayStopped is an instant replay stopped before it was armed.
+	ErrReplayStopped = dbusx.ErrCancelled.Saying("recorder: the instant replay was stopped before it was armed")
+)
 
 const replayIcon = "ld-history-symbolic"
 
@@ -52,71 +48,76 @@ func (s *State) ConfigureReplay(enable bool) {
 	case enable:
 		s.StartReplay()
 	default:
-		s.StopReplay()
+		if err := s.StopReplay(); err != nil && !errors.Is(err, ErrReplayOff) {
+			log.Print(err)
+		}
 	}
 }
 
 // StartReplay arms the instant replay on the configured output. The
 // Off→Starting claim is synchronous; opening the output and starting
 // the capture run off the caller.
-func (s *State) StartReplay() {
+func (s *State) StartReplay() { s.arm() }
+
+// arm is StartReplay that says how it came out once the replay is armed
+// or the start gave up.
+func (s *State) arm() <-chan outcome {
 	s.mu.Lock()
 	if s.replayStatus != ReplayOff {
 		s.mu.Unlock()
-		return
+		return settled(outcome{err: ErrReplayOn})
 	}
 	s.replayStatus = ReplayStarting
 	s.replayGen++
 	gen := s.replayGen
 	s.mu.Unlock()
 	s.notify()
-	go s.runReplay(gen)
+	return settling(func() (string, error) { return "", s.runReplay(gen) })
 }
 
-func (s *State) runReplay(gen uint64) {
+func (s *State) runReplay(gen uint64) error {
 	cfg := s.config()
 	opts, err := BuildOptions(cfg, s.now())
 	if err != nil {
-		s.replayFailed(gen, err)
-		return
+		return s.replayFailed(gen, err)
 	}
 	session, err := s.engine.OpenOutput(cfg.Replay.Output, opts.Cursor)
 	if err != nil {
-		s.replayFailed(gen, err)
-		return
+		return s.replayFailed(gen, err)
 	}
 	rep, err := session.StartReplay(opts, cfg.Replay.Seconds.Span(), func(err error) { s.replayEnded(gen, err) }, s.notify)
 	if err != nil {
-		s.replayFailed(gen, errors.Join(err, session.Close()))
-		return
+		return s.replayFailed(gen, errors.Join(err, session.Close()))
 	}
 	s.mu.Lock()
 	if s.replayStatus != ReplayStarting || s.replayGen != gen {
 		s.mu.Unlock()
 		stopReplay(rep, session)
-		return
+		return ErrReplayStopped
 	}
 	s.replayStatus = ReplayArmed
 	s.replay, s.replaySession = rep, session
 	s.mu.Unlock()
 	s.notify()
 	s.toast(i18n.T("recorder-toast-replay-armed"), replayIcon, startToastMS)
+	return nil
 }
 
 // StopReplay disarms the instant replay, freeing its ring once a save
 // still writing it returns; one still starting is torn down as it comes
-// up.
-func (s *State) StopReplay() {
+// up. One that is off is ErrReplayOff.
+func (s *State) StopReplay() error {
 	s.mu.Lock()
 	if s.replayStatus == ReplayOff {
 		s.mu.Unlock()
-		return
+		return ErrReplayOff
 	}
 	s.replayGen++
 	teardown := s.takeReplayLocked()
 	s.mu.Unlock()
 	s.notify()
 	teardown.run()
+	return nil
 }
 
 // replaySave is a save writing rep; done closes once it returns.
@@ -213,19 +214,20 @@ func (s *State) replaySaved(saving *replaySave) {
 	s.notify()
 }
 
-// replayFailed settles a start that failed to Off, unless a stop or a
-// newer start came first, and reports it.
-func (s *State) replayFailed(gen uint64, err error) {
+// replayFailed settles a start that failed to Off, reports it and
+// returns err, unless a stop or a newer start came first.
+func (s *State) replayFailed(gen uint64, err error) error {
 	s.mu.Lock()
 	if s.replayGen != gen || s.replayStatus != ReplayStarting {
 		s.mu.Unlock()
-		return
+		return ErrReplayStopped
 	}
 	s.replayStatus = ReplayOff
 	s.mu.Unlock()
 	log.Printf("recorder: failed to arm the instant replay: %v", err)
 	s.notify()
 	s.showError(i18n.T("recorder-toast-replay-failed"))
+	return err
 }
 
 // replayEnded tears down an armed replay whose capture died on its own.

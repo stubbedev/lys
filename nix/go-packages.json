@@ -5452,6 +5452,7 @@
       "errors",
       "fmt",
       "maps",
+      "math",
       "os",
       "reflect",
       "slices",
@@ -11985,7 +11986,7 @@
       "shell/service/launcher/typetext",
       "shell/service/lyrics",
       "shell/service/notificationsipc",
-      "shell/service/recorder",
+      "shell/service/recorderipc",
       "shell/service/sessionctl",
       "shell/service/sysinfo",
       "shell/service/trayipc",
@@ -14433,7 +14434,7 @@
       "shell/service/launcher/modes",
       "shell/service/launcher/rowid",
       "shell/service/notificationsipc",
-      "shell/service/recorder",
+      "shell/service/recorderipc",
       "shell/service/sessionctl",
       "shell/service/shellipc",
       "shell/service/trayipc",
@@ -14502,6 +14503,7 @@
       "shell/service/mtp",
       "shell/service/nightlight",
       "shell/service/notifications",
+      "shell/service/recorder",
       "shell/service/recorder/recordertest",
       "shell/service/sharepreview",
       "shell/service/sni",
@@ -16857,11 +16859,10 @@
       "lib/media/mux",
       "lib/media/opus",
       "lib/portaldialogs",
-      "lib/shellbus",
-      "lib/third_party/godbus",
       "lib/v4l2",
       "lib/xdg",
       "shell/internal/desktopnotify",
+      "shell/service/recorderipc",
       "shell/shell/sharepicker"
     ],
     "external": [
@@ -16882,10 +16883,12 @@
     ],
     "testImports": [
       "desktop/swaytest",
+      "lib/dbustest",
       "lib/gputest",
       "lib/logtest",
       "lib/pulse/native",
       "lib/pulse/pulsetest",
+      "lib/shellbus/shellbustest",
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
@@ -16916,6 +16919,26 @@
       "os",
       "sync",
       "time"
+    ]
+  },
+  "shell/service/recorderipc": {
+    "imports": [
+      "lib/dbusx",
+      "lib/shellbus",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "lib/dbustest"
+    ],
+    "testExternal": [
+      "errors",
+      "testing"
     ]
   },
   "shell/service/screenshare": {

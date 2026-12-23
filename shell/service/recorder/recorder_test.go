@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -119,12 +120,17 @@ func TestRecordPauseStopSaves(t *testing.T) {
 		t.Errorf("output dir not created: %v", err)
 	}
 
-	s.SetPaused(true)
-	s.SetPaused(true) // no change: not forwarded
+	for range 2 { // the second changes nothing: not forwarded
+		if err := s.Pause(); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if got := rec.Paused(); !slices.Equal(got, []bool{true}) || !s.Snapshot().Paused {
 		t.Errorf("pause calls = %v", got)
 	}
-	s.SetPaused(false)
+	if err := s.Resume(); err != nil {
+		t.Fatal(err)
+	}
 
 	release := rec.HoldStop()
 	s.Stop()
@@ -273,38 +279,62 @@ func TestUnexpectedTerminationTearsDown(t *testing.T) {
 }
 
 func TestElapsedSkipsPausedSeconds(t *testing.T) {
-	engine := &recordertest.Engine{}
-	s, _ := newState(t, engine, nil)
-	ticks := make(chan time.Time)
-	recorder.DriveElapsed(s, ticks)
-	// tick hands the timer a tick; the timer takes the next one only
-	// once it handled this one.
-	tick := func() {
+	var now atomic.Int64
+	at := func(seconds int64) { now.Store(1000 + seconds) }
+	at(0)
+	cfg := config.Defaults().Recorder
+	cfg.OutputDirectory, cfg.StartDelayMs = t.TempDir(), 0
+	s := recorder.NewState(&recordertest.Engine{WriteOutput: true}, func() config.RecorderConfig { return cfg }, recorder.Hooks{}, func() time.Time { return time.Unix(now.Load(), 0) })
+	require := func(when string, elapsed uint32, pausedFor time.Duration, pausedSince time.Time) {
 		t.Helper()
-		waittest.Until(t, func() bool {
-			select {
-			case ticks <- time.Time{}:
-				return true
-			default:
-				return false
-			}
-		}, "the elapsed timer to take a tick")
+		snap := s.Snapshot()
+		if snap.ElapsedSecs != elapsed || snap.PausedFor != pausedFor || !snap.PausedSince.Equal(pausedSince) || !snap.Started.Equal(time.Unix(1000, 0)) {
+			t.Errorf("%s: %+v, want %d s recorded, %v paused, since %v", when, snap, elapsed, pausedFor, pausedSince)
+		}
 	}
 	s.Start()
 	waittest.Until(t, func() bool { return s.Snapshot().Active }, "the state to be recording")
-	tick()
-	tick()
-	waittest.Until(t, func() bool { return s.Snapshot().ElapsedSecs == 2 }, "two seconds")
-	s.SetPaused(true)
-	tick()
-	tick()
-	tick() // the first two are handled, paused
-	if got := s.Snapshot().ElapsedSecs; got != 2 {
-		t.Errorf("elapsed moved while paused: 2 -> %d", got)
+	at(2)
+	require("after two seconds", 2, 0, time.Time{})
+	if err := s.Pause(); err != nil {
+		t.Fatal(err)
 	}
-	s.SetPaused(false)
-	tick()
-	waittest.Until(t, func() bool { return s.Snapshot().ElapsedSecs >= 3 }, "a second after the resume")
+	at(5)
+	require("paused for three", 2, 0, time.Unix(1002, 0))
+	if err := s.Resume(); err != nil {
+		t.Fatal(err)
+	}
+	at(6)
+	require("a second after the resume", 3, 3*time.Second, time.Time{})
+	s.Stop()
+	if snap := s.Snapshot(); snap.ElapsedSecs != 0 || !snap.Started.IsZero() || snap.PausedFor != 0 {
+		t.Errorf("a stopped recording still counts: %+v", snap)
+	}
+}
+
+func TestSubscribersAreToldOfRecordedSecondsOnly(t *testing.T) {
+	s, _ := newState(t, &recordertest.Engine{WriteOutput: true}, nil)
+	ticks := make(chan time.Time)
+	recorder.DriveElapsed(s, ticks)
+	s.Start()
+	waittest.Until(t, func() bool { return s.Snapshot().Active }, "the state to be recording")
+	changes, stop := s.Changes()
+	defer stop()
+	ticks <- time.Time{}
+	ticks <- time.Time{} // the first is handled
+	waittest.For(t, changes, "a recorded second")
+	if err := s.Pause(); err != nil {
+		t.Fatal(err)
+	}
+	ticks <- time.Time{}
+	for len(changes) > 0 {
+		<-changes
+	}
+	ticks <- time.Time{}
+	ticks <- time.Time{} // the one before is handled
+	if len(changes) != 0 {
+		t.Error("a paused second was told")
+	}
 	s.Stop()
 }
 

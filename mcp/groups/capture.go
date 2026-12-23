@@ -6,11 +6,10 @@ import (
 	"os"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/mcp"
-	"github.com/stubbedev/lys/shell/service/recorder"
+	"github.com/stubbedev/lys/shell/service/recorderipc"
 	"github.com/stubbedev/lys/shell/shell/screenshot"
 )
 
@@ -125,14 +124,14 @@ func (g *CaptureGroup) Tools() []mcp.Tool {
 type RealCapture struct {
 	conn     *dbus.Conn
 	shot     *screenshot.Client
-	recorder dbusx.Remote
+	recorder *recorderipc.Client
 }
 
 func NewRealCapture(conn *dbus.Conn) *RealCapture {
 	r := &RealCapture{conn: conn}
 	if conn != nil {
 		r.shot = screenshot.NewClient(conn)
-		r.recorder = dbusx.NewRemote(conn, recorder.Address)
+		r.recorder = recorderipc.NewClient(conn)
 	}
 	return r
 }
@@ -158,16 +157,25 @@ func (r *RealCapture) PickColor(ctx context.Context) (string, bool, error) {
 }
 
 func (r *RealCapture) Record(ctx context.Context, action string) error {
-	method := map[string]string{
-		"start": "Start", "stop": "Stop", "toggle": "Toggle", "pause": "Pause",
-		"resume": "Resume", "replay_start": "ReplayStart", "replay_stop": "ReplayStop",
-	}[action]
-	if method == "" {
-		return mcp.Unknown("recorder action", action)
+	switch action {
+	case "start":
+		_, err := r.recorder.Start(ctx)
+		return err
+	case "stop":
+		_, err := r.recorder.Stop(ctx)
+		return err
+	case "pause":
+		return r.recorder.Pause(ctx)
+	case "resume":
+		return r.recorder.Resume(ctx)
+	case "replay_start":
+		return r.recorder.StartReplay(ctx)
+	case "replay_stop":
+		return r.recorder.StopReplay(ctx)
 	}
-	return r.recorder.Call(ctx, method, nil)
+	return mcp.Unknown("recorder action", action)
 }
 
 func (r *RealCapture) ReplaySave(ctx context.Context) (string, error) {
-	return dbusx.Ask[string](ctx, r.recorder, "ReplaySave")
+	return r.recorder.SaveReplay(ctx)
 }

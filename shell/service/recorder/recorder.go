@@ -25,6 +25,8 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/capture"
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 )
 
@@ -39,19 +41,6 @@ const (
 	StatusRecording
 	StatusStopping
 )
-
-// String names the status.
-func (s Status) String() string {
-	switch s {
-	case StatusStarting:
-		return "starting"
-	case StatusRecording:
-		return "recording"
-	case StatusStopping:
-		return "stopping"
-	}
-	return "idle"
-}
 
 // Toast and notification constants.
 const (
@@ -124,7 +113,14 @@ type Change struct {
 	Paused      bool
 	Preparing   bool
 	ElapsedSecs uint32
-	OutputPath  string
+	// Started is when the recording began, PausedFor how long it was
+	// paused before now or before the pause it is in, and PausedSince when
+	// that one began; zero while not Active.
+	Started     time.Time
+	PausedFor   time.Duration
+	PausedSince time.Time
+	// OutputPath is the file recorded to, "" until a recording begins.
+	OutputPath string
 	// Error says, in the shell's words, that the last recording failed
 	// to start or ended on its own, "" once a new one starts; what
 	// failed is the log's.
@@ -148,12 +144,14 @@ type State struct {
 	active      bool
 	paused      bool
 	preparing   bool
-	elapsed     uint32
+	clock       activeClock
 	output      string
 	failed      bool
 	recording   Recording
 	session     Session
 	cancelStart context.CancelFunc
+	// startSettled closes once the last start began or gave up.
+	startSettled chan struct{}
 	// gen numbers each start, so a late termination report from an
 	// earlier recording is ignored.
 	gen       uint64
@@ -178,7 +176,7 @@ type State struct {
 // cfg at each start and naming the files it saves by the wall time now
 // reads.
 func NewState(engine Engine, cfg func() config.RecorderConfig, hooks Hooks, now func() time.Time) *State {
-	return &State{engine: engine, config: cfg, hooks: hooks, now: now, changes: feed.New[Change](8), newTicker: systemTicker}
+	return &State{engine: engine, config: cfg, hooks: hooks, now: now, changes: feed.New[Change](8), newTicker: systemTicker, replayStatus: ReplayOff}
 }
 
 // systemTicker is a time.Ticker as the channel and stop newTicker
@@ -205,10 +203,16 @@ func (s *State) snapshotLocked() Change {
 		Active:       s.active,
 		Paused:       s.paused,
 		Preparing:    s.preparing,
-		ElapsedSecs:  s.elapsed,
 		OutputPath:   s.output,
 		Replay:       s.replayStatus,
 		ReplaySaving: s.replaySave != nil,
+	}
+	if s.active {
+		c.ElapsedSecs = intconv.Clamp[uint32](s.clock.elapsed(s.now()) / time.Second)
+		c.Started, c.PausedFor = s.clock.start, s.clock.pausedFor
+		if s.paused {
+			c.PausedSince = s.clock.pausedAt
+		}
 	}
 	if s.replay != nil {
 		c.ReplayBytes = s.replay.Bytes()
@@ -248,43 +252,85 @@ func (x Extras) on(cfg config.RecorderConfig) config.RecorderConfig {
 	return cfg
 }
 
+// The answers to a start or a stop that finds nothing for it to do.
+var (
+	ErrRecording    = dbusx.ErrBusy.Saying("recorder: a recording is already running")
+	ErrStopping     = dbusx.ErrBusy.Saying("recorder: the recording is already stopping")
+	ErrNotRecording = dbusx.ErrNotFound.Saying("recorder: nothing is recording")
+	// ErrStartStopped is a recording stopped before it began.
+	ErrStartStopped = dbusx.ErrCancelled.Saying("recorder: the recording was stopped before it began")
+)
+
+// outcome is the file a start records to or a stop finished, or why there
+// is none.
+type outcome struct {
+	file string
+	err  error
+}
+
+func settled(o outcome) <-chan outcome {
+	done := make(chan outcome, 1)
+	done <- o
+	return done
+}
+
+func settling(work func() (string, error)) <-chan outcome {
+	done := make(chan outcome, 1)
+	go func() {
+		file, err := work()
+		done <- outcome{file, err}
+	}()
+	return done
+}
+
 // Start begins a recording with the current config. The Idle→Starting
 // claim is synchronous, so a second call while one is in flight is a
 // no-op; the rest (picker, delay, recording) runs off the caller.
 func (s *State) Start() { s.StartWith(Extras{}) }
 
 // StartWith begins a recording as Start does, with extras on.
-func (s *State) StartWith(extras Extras) {
+func (s *State) StartWith(extras Extras) { s.begin(extras) }
+
+// begin is StartWith that says how it came out once the recording began
+// or the start gave up.
+func (s *State) begin(extras Extras) <-chan outcome {
 	s.mu.Lock()
 	if s.status != StatusIdle {
-		s.mu.Unlock()
-		return
+		defer s.mu.Unlock()
+		if s.status == StatusStopping {
+			return settled(outcome{err: ErrStopping})
+		}
+		return settled(outcome{err: ErrRecording})
 	}
 	s.status = StatusStarting
 	s.preparing = true
 	s.failed = false
+	s.output = ""
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancelStart = cancel
+	settledStart := make(chan struct{})
+	s.startSettled = settledStart
 	s.gen++
 	gen := s.gen
 	s.mu.Unlock()
 	s.notify()
-	go s.runStart(ctx, gen, extras)
+	return settling(func() (string, error) {
+		defer close(settledStart)
+		return s.runStart(ctx, gen, extras)
+	})
 }
 
-// runStart starts a recording: the output directory, the capture session
-// (first, so the picker answers the click), the announced start delay,
-// then the recording.
-func (s *State) runStart(ctx context.Context, gen uint64, extras Extras) {
+// runStart starts a recording and returns its file: the output directory,
+// the capture session (first, so the picker answers the click), the
+// announced start delay, then the recording.
+func (s *State) runStart(ctx context.Context, gen uint64, extras Extras) (string, error) {
 	cfg := extras.on(s.config())
 	opts, err := BuildOptions(cfg, s.now())
 	if err != nil {
-		s.failStart(err)
-		return
+		return "", s.failStart(err)
 	}
 	if err := os.MkdirAll(filepath.Dir(opts.OutputPath), outputDirPerms); err != nil {
-		s.failStart(err)
-		return
+		return "", s.failStart(err)
 	}
 	session, err := s.engine.OpenSession(ctx, opts.Cursor)
 	if ctx.Err() != nil {
@@ -292,31 +338,29 @@ func (s *State) runStart(ctx context.Context, gen uint64, extras Extras) {
 			closeCancelled(session)
 		}
 		s.resetIdle()
-		return
+		return "", ErrStartStopped
 	}
 	if err != nil {
-		s.failStart(err)
-		return
+		return "", s.failStart(err)
 	}
 	s.toast(i18n.T("recorder-toast-starting"), toastIcon, startToastMS)
 	select {
 	case <-ctx.Done():
 		closeCancelled(session)
 		s.resetIdle()
-		return
+		return "", ErrStartStopped
 	case <-time.After(time.Duration(cfg.StartDelayMs) * time.Millisecond):
 	}
 	rec, err := session.Start(opts, func(err error) { s.unexpectedStop(gen, err) })
 	if err != nil {
-		s.failStart(errors.Join(err, session.Close()))
-		return
+		return "", s.failStart(errors.Join(err, session.Close()))
 	}
-	s.commit(ctx, rec, session, opts.OutputPath)
+	return s.commit(ctx, rec, session, opts.OutputPath)
 }
 
-// commit moves to Recording, unless a stop cancelled the
+// commit moves to Recording and returns path, unless a stop cancelled the
 // start meanwhile, which tears the fresh recording back down.
-func (s *State) commit(ctx context.Context, rec Recording, session Session, path string) {
+func (s *State) commit(ctx context.Context, rec Recording, session Session, path string) (string, error) {
 	s.mu.Lock()
 	if s.status != StatusStarting || ctx.Err() != nil {
 		s.mu.Unlock()
@@ -324,18 +368,19 @@ func (s *State) commit(ctx context.Context, rec Recording, session Session, path
 			log.Printf("recorder: end a recording cancelled while starting: %v", err)
 		}
 		s.resetIdle()
-		return
+		return "", ErrStartStopped
 	}
 	s.status = StatusRecording
 	s.recording, s.session = rec, session
 	s.output = path
-	s.elapsed = 0
+	s.clock = newActiveClock(s.now())
 	s.paused = false
 	s.active = true
 	s.preparing = false
 	s.startTimerLocked()
 	s.mu.Unlock()
 	s.notify()
+	return path, nil
 }
 
 func closeCancelled(session Session) {
@@ -348,10 +393,12 @@ func endCapture(c interface{ Stop() error }, session Session) error {
 	return errors.Join(c.Stop(), session.Close())
 }
 
-// failStart logs a failed start and settles to Idle with its error.
-func (s *State) failStart(err error) {
+// failStart logs a failed start, settles to Idle with its error and
+// returns it.
+func (s *State) failStart(err error) error {
 	log.Printf("recorder: failed to start recording: %v", err)
 	s.fail()
+	return err
 }
 
 // fail settles to Idle in the failed state and reports it; the caller
@@ -386,63 +433,106 @@ func (s *State) unexpectedStop(gen uint64, err error) {
 // first call from Starting or Recording does work. From Recording the
 // UI flips to stopped at once, the blocking finalize runs off the
 // caller, and the status settles to Idle after it.
-func (s *State) Stop() {
+func (s *State) Stop() { s.end() }
+
+// end is Stop that says how it came out once the file is finished.
+func (s *State) end() <-chan outcome {
 	s.mu.Lock()
-	prev := s.status
-	if prev == StatusIdle || prev == StatusStopping {
+	switch s.status {
+	case StatusIdle:
 		s.mu.Unlock()
-		return
-	}
-	s.status = StatusStopping
-	if s.cancelStart != nil {
+		return settled(outcome{err: ErrNotRecording})
+	case StatusStopping:
+		s.mu.Unlock()
+		return settled(outcome{err: ErrStopping})
+	case StatusStarting:
+		s.status = StatusStopping
 		s.cancelStart()
-	}
-	if prev == StatusStarting {
-		// The in-flight start sees the cancellation and resets.
+		startSettled := s.startSettled
 		s.mu.Unlock()
 		s.notify()
-		return
+		return settling(func() (string, error) {
+			<-startSettled
+			return "", ErrStartStopped
+		})
+	case StatusRecording:
 	}
+	s.status = StatusStopping
 	s.stopTimerLocked()
-	s.active, s.paused, s.elapsed = false, false, 0
+	s.active, s.paused = false, false
 	rec, session, path := s.recording, s.session, s.output
 	s.recording, s.session = nil, nil
 	s.mu.Unlock()
 	s.notify()
-	go func() {
-		if err := endCapture(rec, session); err != nil {
-			log.Printf("recorder: end the recording to %s: %v", path, err)
-			s.fail()
-			return
-		}
-		s.mu.Lock()
-		s.status = StatusIdle
-		s.mu.Unlock()
-		s.notify()
-		if info, err := os.Stat(path); err == nil && info.Size() > 0 {
-			s.toast(i18n.T("recorder-toast-stopped"), toastIcon, stopToastMS)
-			if s.hooks.Saved != nil {
-				s.hooks.Saved(i18n.T("recorder-notification-saved"), path, savedIcon)
-			}
-			return
-		}
-		log.Printf("recorder: recording produced no output file: %s", path)
-		s.showError(i18n.T("recorder-toast-failed"))
-	}()
+	return settling(func() (string, error) { return s.finish(rec, session, path) })
 }
 
-// SetPaused pauses or resumes an active recording.
-func (s *State) SetPaused(paused bool) {
-	s.mu.Lock()
-	rec := s.recording
-	if !s.active || rec == nil || s.paused == paused {
-		s.mu.Unlock()
-		return
+// finish finalizes the recording to path, settles to Idle and returns
+// path, once the user is told how it went.
+func (s *State) finish(rec Recording, session Session, path string) (string, error) {
+	if err := endCapture(rec, session); err != nil {
+		err = fmt.Errorf("recorder: end the recording to %s: %w", path, err)
+		log.Print(err)
+		s.fail()
+		return "", err
 	}
-	rec.SetPaused(paused)
-	s.paused = paused
+	s.mu.Lock()
+	s.status = StatusIdle
 	s.mu.Unlock()
 	s.notify()
+	if info, err := os.Stat(path); err != nil || info.Size() == 0 {
+		err = fmt.Errorf("recorder: recording produced no output file: %s", path)
+		log.Print(err)
+		s.showError(i18n.T("recorder-toast-failed"))
+		return "", err
+	}
+	s.toast(i18n.T("recorder-toast-stopped"), toastIcon, stopToastMS)
+	if s.hooks.Saved != nil {
+		s.hooks.Saved(i18n.T("recorder-notification-saved"), path, savedIcon)
+	}
+	return path, nil
+}
+
+// Pause pauses the recording; pausing a paused one changes nothing.
+// Without a recording it is ErrNotRecording.
+func (s *State) Pause() error {
+	return s.retime(func(rec Recording) bool {
+		if !s.clock.pause(s.now()) {
+			return false
+		}
+		rec.SetPaused(true)
+		s.paused = true
+		return true
+	})
+}
+
+// Resume goes on with a paused recording; resuming a running one changes
+// nothing. Without a recording it is ErrNotRecording.
+func (s *State) Resume() error {
+	return s.retime(func(rec Recording) bool {
+		if !s.clock.resume(s.now()) {
+			return false
+		}
+		rec.SetPaused(false)
+		s.paused = false
+		return true
+	})
+}
+
+// retime runs change on the running recording under mu, and reports a
+// change it made.
+func (s *State) retime(change func(Recording) bool) error {
+	s.mu.Lock()
+	if !s.active || s.recording == nil {
+		s.mu.Unlock()
+		return ErrNotRecording
+	}
+	changed := change(s.recording)
+	s.mu.Unlock()
+	if changed {
+		s.notify()
+	}
+	return nil
 }
 
 // resetIdle returns to Idle, dropping the recording, its session, and its timer.
@@ -451,14 +541,13 @@ func (s *State) resetIdle() {
 	s.stopTimerLocked()
 	s.status = StatusIdle
 	s.preparing, s.active, s.paused = false, false, false
-	s.elapsed = 0
 	s.recording, s.session = nil, nil
 	s.mu.Unlock()
 	s.notify()
 }
 
-// startTimerLocked counts recorded seconds, skipping paused ones.
-// The caller holds mu.
+// startTimerLocked tells the subscribers of every recorded second,
+// skipping paused ones. The caller holds mu.
 func (s *State) startTimerLocked() {
 	stop := make(chan struct{})
 	s.timerStop = stop
@@ -480,7 +569,6 @@ func (s *State) startTimerLocked() {
 					s.mu.Unlock()
 					continue
 				}
-				s.elapsed++
 				s.mu.Unlock()
 				s.notify()
 			}
