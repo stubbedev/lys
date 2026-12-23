@@ -11,6 +11,7 @@ func TestLinksOnlyItsClient(t *testing.T) {
 		"desktop/service/idleinhibit/inhibitduration",
 		"lib/inotify",
 		"lib/shellbus",
+		"lib/timerfd",
 		"lib/wallclock",
 		"shell/service/idleinhibitipc",
 	)

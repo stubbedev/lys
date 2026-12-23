@@ -23,6 +23,7 @@ func TestLinksOnlyItsClient(t *testing.T) {
 		"lib/isolation",
 		"lib/shellbus",
 		"lib/systemd1",
+		"lib/timerfd",
 		"lib/wallclock",
 		"lib/xdg",
 		"shell/service/calendaripc",

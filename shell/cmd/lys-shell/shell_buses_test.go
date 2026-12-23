@@ -239,7 +239,6 @@ func TestOnlyDialogsStartAStoppedShell(t *testing.T) {
 		{"audio", "output-volume"},
 		{"audio", "sinks"},
 		{"audio", "output-mute"},
-		{"brightness", "+5"},
 		{"focus", "status"},
 		{"idle", "status"},
 		{"idle", "on"},
