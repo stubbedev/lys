@@ -384,6 +384,7 @@
       "ctl/op",
       "ctl/ops/audio",
       "ctl/ops/auth",
+      "ctl/ops/config",
       "ctl/ops/secret",
       "ctl/ops/system",
       "ctl/ops/vault"
@@ -452,6 +453,32 @@
     ],
     "testExternal": [
       "errors",
+      "testing"
+    ]
+  },
+  "ctl/ops/config": {
+    "imports": [
+      "ctl/op",
+      "desktop/config",
+      "shell/schema"
+    ],
+    "external": [
+      "context",
+      "encoding/json/jsontext",
+      "fmt",
+      "os",
+      "strings"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "path/filepath",
+      "slices",
       "testing"
     ]
   },

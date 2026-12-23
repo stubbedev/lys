@@ -1,0 +1,56 @@
+general	General lys-shell settings.
+bar	Bar layout and module placement.
+dock	The standalone dock: pinned apps and open windows on a surface of its own.
+dropdowns	Dropdown foldout panel sizing.
+styling	Styling configuration (theme, fonts, scale).
+modules.audio	Audio module: the speaker.
+modules.background-apps	Background apps indicator module.
+modules.battery	Battery status module.
+modules.bluetooth	Bluetooth connection module.
+modules.brightness	Backlight brightness module.
+modules.cava	Cava audio visualizer module.
+modules.clock	Clock display module.
+modules.control-center	Control center module.
+modules.cpu	CPU usage module.
+modules.dashboard	Dashboard module.
+modules.focus	Focus session module.
+modules.nightlight	Night light (blue light filter) module.
+modules.idle-inhibit	Idle inhibitor module.
+modules.keybind-mode	Keybind mode indicator module.
+modules.keyboard-input	Keyboard input module.
+modules.bitwarden	Bitwarden vault module.
+modules.mail	Unread mail count module.
+modules.media	Media player module.
+modules.microphone	Microphone module: the microphone and the capture indicator.
+modules.minimized-windows	Minimized windows module.
+modules.network	Network connection module.
+modules.netstat	Network traffic statistics module.
+modules.notifications	Notification center module.
+modules.power	Power menu module.
+modules.power-profiles	Power profile indicator/switcher module.
+modules.ram	RAM usage module.
+modules.recorder	Screen recorder module.
+modules.screenshot	Screenshot capture module.
+modules.storage	Storage usage module.
+modules.separator	Separator module.
+modules.systray	System tray module.
+modules.treeman	treeman worktree health module.
+modules.weather	Weather display module.
+modules.workspaces	Workspace switcher module, on whichever compositor runs.
+modules.window-title	Window title module.
+modules.world-clock	World clock module.
+modules.custom	Custom user-defined modules, each backed by a shell command. Reference them in a layout with `custom-<id>`.
+thresholds	Warning levels of CPU, RAM, disk and battery, shared by their bar modules and the dashboard.
+osd	On-screen display settings.
+login	Login screen settings: the greeter and the lock screen.
+share-picker	Screen-share picker settings.
+launcher	Application launcher (rofi replacement) settings.
+animations	Animation settings.
+wallpaper	Wallpaper service settings.
+portal	Desktop-portal policy for sandboxed apps.
+clipboard	Clipboard history settings.
+colorpicker	Color picker settings.
+idle	Built-in idle policy: dim, lock, screens off and suspend.
+passwords	The Passwords page over the keyring.
+drives	Removable drives: mounting them as they are plugged in.
+mcp	MCP server access policy.

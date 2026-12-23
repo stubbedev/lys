@@ -1,0 +1,13 @@
+[1mSetting[0m                               [1mValue[0m    [1mSet by[0m
+share-picker.default-page             windows  [2mdefault[0m
+share-picker.hide-token-restore       false    [2mdefault[0m
+share-picker.width                    1        [2mdefault[0m
+share-picker.height                   1        [2mdefault[0m
+share-picker.resize-size              640      [2mdefault[0m
+share-picker.widget-size              1        [2mdefault[0m
+share-picker.windows-spacing          1        [2mdefault[0m
+share-picker.windows-min-per-row      3        [2mdefault[0m
+share-picker.windows-max-per-row      4        [2mdefault[0m
+share-picker.outputs-spacing          1        [2mdefault[0m
+share-picker.outputs-show-label       false    [2mdefault[0m
+share-picker.outputs-respect-scaling  true     [2mdefault[0m
