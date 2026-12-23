@@ -249,6 +249,7 @@ const sections = [
           { text: 'argon2', link: '/third-party/argon2' },
           { text: 'godbus', link: '/third-party/godbus' },
           { text: 'gomath', link: '/third-party/gomath' },
+          { text: 'jxl', link: '/third-party/jxl' },
           { text: 'libraw', link: '/third-party/libraw' },
           { text: 'oksvg', link: '/third-party/oksvg' },
           { text: 'onehtml', link: '/third-party/onehtml' },

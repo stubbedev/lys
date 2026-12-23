@@ -11,7 +11,8 @@ import (
 	"testing"
 
 	"github.com/gen2brain/h265/heic"
-	"github.com/gen2brain/jxl"
+
+	"github.com/stubbedev/lys/lib/third_party/jxl"
 )
 
 // The fixtures were written by ImageMagick 7 through libheif with x265

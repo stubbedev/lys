@@ -9,7 +9,8 @@ import (
 	"testing"
 
 	"github.com/gen2brain/h265/heic"
-	"github.com/gen2brain/jxl"
+
+	"github.com/stubbedev/lys/lib/third_party/jxl"
 )
 
 func goroutinesCreated(t *testing.T) uint64 {

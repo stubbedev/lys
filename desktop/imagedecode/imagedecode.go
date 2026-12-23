@@ -1,10 +1,10 @@
 // Package imagedecode opens raster images in the formats wallpapers can
 // use: PNG, JPEG, GIF, BMP, TIFF, WebP (stdlib and golang.org/x/image),
-// HEIF and JPEG XL (github.com/gen2brain/h265 and jxl, pure Go), AVIF
-// (lib/avif, on lys's pure-Go port of dav1d), plus farbfeld, PNM
-// (P1-P6), and TGA, which Go has no decoder for and this package
-// registers itself. SVG is listed as a wallpaper extension but is not
-// decoded.
+// HEIF (github.com/gen2brain/h265, pure Go), JPEG XL
+// (lib/third_party/jxl, pure Go), AVIF (lib/avif, on lys's pure-Go port
+// of dav1d), plus farbfeld, PNM (P1-P6), and TGA, which Go has no
+// decoder for and this package registers itself. SVG is listed as a
+// wallpaper extension but is not decoded.
 package imagedecode
 
 import (
@@ -22,7 +22,6 @@ import (
 	"slices"
 
 	"github.com/gen2brain/h265/heic"
-	"github.com/gen2brain/jxl"
 	_ "golang.org/x/image/bmp"  // BMP decoder
 	_ "golang.org/x/image/tiff" // TIFF decoder
 	_ "golang.org/x/image/webp" // WebP decoder
@@ -30,9 +29,11 @@ import (
 	"github.com/stubbedev/lys/lib/avif"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/parallel"
+	"github.com/stubbedev/lys/lib/third_party/jxl"
 )
 
 func init() {
+	jxl.Register()
 	image.RegisterFormat("farbfeld", "farbfeld", decodeFarbfeld, decodeFarbfeldConfig)
 	for _, magic := range []string{"P1", "P2", "P3", "P4", "P5", "P6"} {
 		image.RegisterFormat("pnm", magic, decodePNM, decodePNMConfig)

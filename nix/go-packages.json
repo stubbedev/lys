@@ -1330,7 +1330,8 @@
       "lib/icc",
       "lib/intconv",
       "lib/parallel",
-      "lib/render"
+      "lib/render",
+      "lib/third_party/jxl"
     ],
     "external": [
       "bufio",
@@ -1341,7 +1342,6 @@
       "errors",
       "fmt",
       "github.com/gen2brain/h265/heic",
-      "github.com/gen2brain/jxl",
       "github.com/stubbedev/memory-go",
       "golang.org/x/image/bmp",
       "golang.org/x/image/tiff",
@@ -7938,6 +7938,41 @@
       "crypto/sha256",
       "encoding/binary",
       "fmt",
+      "testing"
+    ]
+  },
+  "lib/third_party/jxl": {
+    "imports": [
+      "lib/third_party/gomath"
+    ],
+    "external": [
+      "cmp",
+      "encoding/binary",
+      "errors",
+      "image",
+      "image/color",
+      "io",
+      "maps",
+      "math",
+      "math/bits",
+      "runtime",
+      "slices",
+      "sort",
+      "sync",
+      "sync/atomic"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "bufio",
+      "bytes",
+      "compress/gzip",
+      "crypto/sha256",
+      "encoding/hex",
+      "fmt",
+      "os",
+      "path/filepath",
       "testing"
     ]
   },

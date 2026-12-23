@@ -16,7 +16,6 @@ require (
 	github.com/emersion/go-sasl v0.0.0-20241020182733-b788ff22d5a6
 	github.com/emersion/go-smtp v0.26.0
 	github.com/gen2brain/h265 v0.3.0
-	github.com/gen2brain/jxl v0.2.2
 	github.com/jlaffaye/ftp v0.2.4
 	github.com/kettek/apng v0.0.0-20250827064933-2bb5f5fcf253
 	github.com/klauspost/compress v1.20.5

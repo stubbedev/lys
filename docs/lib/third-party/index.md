@@ -8,6 +8,7 @@
 | [argon2](/lib/third-party/argon2) | golang.org/x/crypto/argon2 | `secrets`, for deriving keys from passwords |
 | [godbus](/lib/third-party/godbus) | github.com/godbus/dbus/v5 | `dbusx`, `portaldialogs`, `dbustest` |
 | [gomath](/lib/third-party/gomath) | Go's `math` | Every lys component, for results that are the same on every architecture |
+| [jxl](/lib/third-party/jxl) | github.com/gen2brain/jxl | `desktop/imagedecode`, for JPEG XL pictures |
 | [libraw](/lib/third-party/libraw) | LibRaw's camera data: its colour table and its per-model raw crops (data only, CDDL-1.0) | `desktop/imagedecode/confined`, for camera raw files' colours and crops |
 | [oksvg](/lib/third-party/oksvg) | github.com/srwiley/oksvg | `render`, for SVG icons and OT-SVG glyphs |
 | [onehtml](/lib/third-party/onehtml) | recursiveai.org/go/onehtml | `onerender`, for parsing HTML and CSS and computing styles |
