@@ -140,7 +140,7 @@ func TestARunSetsBackADriftedPreferenceOnResume(t *testing.T) {
 
 func (f *fixture) evalWith(t *testing.T, pc daemon.ProfileSetter) daemon.Result {
 	t.Helper()
-	r, err := daemon.Eval(f.cfg, f.log, time.Date(2026, 1, 5, 16, 0, 0, 0, time.UTC), pc)
+	r, err := f.tryEval(t, time.Date(2026, 1, 5, 16, 0, 0, 0, time.UTC), pc)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,33 +1,15 @@
 // Package powersupply is the battery sample the bar, its dropdown and the
 // battery alerts read, and how close that sample is to empty: Warning is the
 // level UPower publishes for it, which `upower.conf` sets. What the sample
-// says is UPower's to read; what this package reads itself is the kernel's
-// power_supply class, and only for lys-power: whether a mains source is
-// online, and which of the batteries power the machine.
+// says is UPower's to read: this package reads nothing of the kernel's
+// power_supply class.
 package powersupply
 
 import (
 	"context"
-	"errors"
-	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/lib/upower"
-)
-
-// Dir is where the kernel lists its power supplies.
-const Dir = "/sys/class/power_supply"
-
-var (
-	// ErrMissing is an attribute a supply must have and does not.
-	ErrMissing = errors.New("powersupply: attribute missing")
-	// ErrMalformed is an attribute whose value the kernel never writes.
-	ErrMalformed = errors.New("powersupply: attribute malformed")
 )
 
 // DeviceState is what a battery is doing.
@@ -133,7 +115,7 @@ const (
 // machine.
 type Peripheral struct {
 	// Name is the device's name where it lives outside UPower: the
-	// supply's name under Dir.
+	// supply's name in the kernel's class.
 	Name       string
 	Kind       DeviceKind
 	Model      string
@@ -159,148 +141,4 @@ type Source interface {
 	// SubscribePeripherals ticks per change to what Peripherals
 	// returns.
 	SubscribePeripherals(ctx context.Context) (<-chan struct{}, func() error, error)
-}
-
-type supplyType uint8
-
-const (
-	typeOther supplyType = iota
-	typeBattery
-	typeMains
-)
-
-var supplyTypes = map[string]supplyType{
-	"Battery": typeBattery,
-	"Mains":   typeMains,
-	"USB":     typeMains,
-}
-
-type supply struct {
-	name, dir string
-}
-
-func (s supply) path(attr string) string { return filepath.Join(s.dir, attr) }
-
-func (s supply) text(attr string) (string, error) {
-	raw, err := os.ReadFile(s.path(attr))
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("%w: %s", ErrMissing, s.path(attr))
-	}
-	if err != nil {
-		return "", fmt.Errorf("powersupply: read %s: %w", s.path(attr), err)
-	}
-	return strings.TrimSpace(string(raw)), nil
-}
-
-func (s supply) optionalText(attr string) (string, bool, error) {
-	v, err := s.text(attr)
-	if errors.Is(err, ErrMissing) {
-		return "", false, nil
-	}
-	return v, err == nil, err
-}
-
-func (s supply) optionalInt(attr string) (int64, bool, error) {
-	raw, ok, err := s.optionalText(attr)
-	if !ok {
-		return 0, false, err
-	}
-	v, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil {
-		return 0, false, fmt.Errorf("%w: %s is %q", ErrMalformed, s.path(attr), raw)
-	}
-	return v, true, nil
-}
-
-func (s supply) kind() (supplyType, error) {
-	raw, err := s.text("type")
-	if err != nil {
-		return typeOther, err
-	}
-	return supplyTypes[raw], nil
-}
-
-func (s supply) present() (bool, error) {
-	v, ok, err := s.optionalInt("present")
-	return !ok || v != 0, err
-}
-
-func (s supply) online() (bool, error) {
-	v, _, err := s.optionalInt("online")
-	return v == 1, err
-}
-
-// powersSystem says whether a battery powers the machine: the kernel's
-// scope is Device for a peripheral's and absent or System otherwise.
-func (s supply) powersSystem() (bool, error) {
-	scope, _, err := s.optionalText("scope")
-	return scope != "Device", err
-}
-
-// supplies lists what dir holds.
-func supplies(dir string) ([]supply, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, fmt.Errorf("powersupply: list %s: %w", dir, err)
-	}
-	out := make([]supply, 0, len(entries))
-	for _, e := range entries {
-		out = append(out, supply{name: e.Name(), dir: filepath.Join(dir, e.Name())})
-	}
-	return out, nil
-}
-
-// SystemBatteries names the batteries under dir that power the
-// machine, in directory order: present, and not a peripheral's.
-func SystemBatteries(dir string) ([]string, error) {
-	list, err := supplies(dir)
-	if err != nil {
-		return nil, err
-	}
-	var names []string
-	for _, s := range list {
-		ok, err := s.systemBattery()
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			names = append(names, s.name)
-		}
-	}
-	return names, nil
-}
-
-func (s supply) systemBattery() (bool, error) {
-	typ, err := s.kind()
-	if err != nil || typ != typeBattery {
-		return false, err
-	}
-	present, err := s.present()
-	if err != nil || !present {
-		return false, err
-	}
-	return s.powersSystem()
-}
-
-// OnAC reports whether any mains or USB source under dir is online,
-// reading no battery.
-func OnAC(dir string) (bool, error) {
-	list, err := supplies(dir)
-	if err != nil {
-		return false, err
-	}
-	for _, s := range list {
-		typ, err := s.kind()
-		if err != nil {
-			return false, err
-		}
-		if typ != typeMains {
-			continue
-		}
-		online, err := s.online()
-		if err != nil || online {
-			return online, err
-		}
-	}
-	return false, nil
 }

@@ -75,7 +75,7 @@ func (p Probe) s0ixFailures() ([]S0ixFailure, error) {
 		return nil, err
 	}
 	path := filepath.Join(p.Sys, substatesPath)
-	table, ok, err := readOptional(path)
+	table, ok, err := sysfs.Optional(sysfs.Read(path))
 	if err != nil || !ok {
 		return nil, err
 	}

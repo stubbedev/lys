@@ -7,6 +7,7 @@ package sysfs
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strconv"
 	"strings"
@@ -54,6 +55,16 @@ func Read(path string) (string, error) {
 func ReadTrim(path string) (string, error) {
 	raw, err := Read(path)
 	return strings.TrimSpace(raw), err
+}
+
+// Optional is what a read of an attribute that need not exist returned,
+// false where there is none.
+func Optional[T any](value T, err error) (T, bool, error) {
+	if errors.Is(err, fs.ErrNotExist) {
+		var none T
+		return none, false, nil
+	}
+	return value, err == nil, err
 }
 
 // ReadUint is the attribute at path as a decimal unsigned integer.

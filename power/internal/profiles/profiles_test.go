@@ -2,6 +2,8 @@ package profiles
 
 import (
 	"errors"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -69,14 +71,19 @@ func (tr tree) policy(n, current, choices string) {
 	tr.write(filepath.Join(filepath.Dir(policy(n)), "energy_performance_available_preferences"), choices)
 }
 
-func (tr tree) knobs() Knobs {
+func (tr tree) knobs() *Knobs {
 	tr.t.Helper()
 	return tr.knobsWriting(sysfs.Write)
 }
 
-func (tr tree) knobsWriting(write Writer) Knobs {
+func (tr tree) knobsWriting(write func(path, value string) error) *Knobs {
 	tr.t.Helper()
-	k, err := Find(tr.sys, write)
+	return tr.knobsOver(Files{Read: sysfs.ReadTrim, Write: write})
+}
+
+func (tr tree) knobsOver(files Files) *Knobs {
+	tr.t.Helper()
+	k, err := Find(tr.sys, files)
 	if err != nil {
 		tr.t.Fatal(err)
 	}
@@ -250,15 +257,146 @@ func TestAKnobMovedSinceIsWrittenBackAndAStableOneIsLeftAlone(t *testing.T) {
 	}
 }
 
-func TestAMachineWithoutKnobsIsEmpty(t *testing.T) {
+func TestAMachineWithoutKnobsIsTheDefinedError(t *testing.T) {
 	t.Parallel()
 	tr := newTree(t)
-	if !tr.knobs().Empty() {
-		t.Error("no platform profile and no preference read as knobs")
+	files := Files{Read: sysfs.ReadTrim, Write: sysfs.Write}
+	if _, err := Find(tr.sys, files); !errors.Is(err, ErrNoKnob) {
+		t.Errorf("Find without a platform profile or a cpufreq policy = %v, want %v", err, ErrNoKnob)
+	}
+	tr.write("devices/system/cpu/cpufreq/policy0/scaling_governor", "schedutil")
+	if _, err := Find(tr.sys, files); !errors.Is(err, ErrNoKnob) {
+		t.Errorf("Find with a policy that has no preference = %v, want %v", err, ErrNoKnob)
 	}
 	tr.policy("0", "default", eppChoices)
-	if tr.knobs().Empty() {
-		t.Error("a cpufreq preference alone reads as no knob")
+	if _, err := Find(tr.sys, files); err != nil {
+		t.Errorf("Find with a preference alone = %v", err)
+	}
+}
+
+// reader counts the reads of each file, and fails those of the paths in
+// fail.
+type reader struct {
+	tr    tree
+	reads map[string]int
+	fail  map[string]error
+}
+
+func (r *reader) read(path string) (string, error) {
+	rel, err := filepath.Rel(r.tr.sys, path)
+	if err != nil {
+		return "", err
+	}
+	r.reads[rel]++
+	if err := r.fail[rel]; err != nil {
+		return "", err
+	}
+	return sysfs.ReadTrim(path)
+}
+
+func (tr tree) counting() (*reader, *Knobs) {
+	tr.t.Helper()
+	r := &reader{tr: tr, reads: map[string]int{}, fail: map[string]error{}}
+	return r, tr.knobsOver(Files{Read: r.read, Write: sysfs.Write})
+}
+
+func (r *reader) apply(k *Knobs, p profile.Profile) (map[string]int, []string, error) {
+	clear(r.reads)
+	written, err := k.Apply(p)
+	for i, path := range written {
+		rel, relErr := filepath.Rel(r.tr.sys, path)
+		if relErr != nil {
+			return nil, nil, relErr
+		}
+		written[i] = rel
+	}
+	return r.reads, written, err
+}
+
+func choicesOf(n string) string {
+	return filepath.Join(filepath.Dir(policy(n)), "energy_performance_available_preferences")
+}
+
+func TestASettledKnobIsReadOnceAndItsChoicesNotAgain(t *testing.T) {
+	tr := newTree(t)
+	tr.platform("balanced", platformChoices)
+	tr.policy("0", "default", eppChoices)
+	r, k := tr.counting()
+	if reads, _, err := r.apply(k, profile.Performance); err != nil || reads[choicesOf("0")] != 1 || reads[platform+"_choices"] != 1 {
+		t.Fatalf("the first apply read %v, %v; want each list of choices once", reads, err)
+	}
+	if reads, written, err := r.apply(k, profile.Performance); err != nil || len(written) != 0 || !maps.Equal(reads, map[string]int{platform: 1, policy("0"): 1}) {
+		t.Errorf("settled knobs read %v, wrote %v, %v; want each knob read once and nothing else", reads, written, err)
+	}
+}
+
+func TestADriverWithOtherChoicesIsNoticedWhenTheKnobMoves(t *testing.T) {
+	for _, tc := range []struct{ name, before, after, want string }{
+		{"a choice that is gone is not written", "default performance power", "default performance balance_power", "balance_power"},
+		{"a nearer choice is taken", "default performance balance_power", eppChoices, "power"},
+	} {
+		tr := newTree(t)
+		tr.policy("0", "default", tc.before)
+		r, k := tr.counting()
+		if _, _, err := r.apply(k, profile.PowerSaver); err != nil {
+			t.Fatal(err)
+		}
+		tr.policy("0", "default", tc.after)
+		if _, written, err := r.apply(k, profile.PowerSaver); err != nil || !slices.Equal(written, []string{policy("0")}) || tr.read(policy("0")) != tc.want {
+			t.Errorf("%s: wrote %v, %v and left %q; want %q", tc.name, written, err, tr.read(policy("0")), tc.want)
+		}
+		if reads, _, err := r.apply(k, profile.PowerSaver); err != nil || reads[policy("0")] != 1 || reads[choicesOf("0")] != 0 {
+			t.Errorf("%s: settled again, it read %v, %v; want the knob without its choices", tc.name, reads, err)
+		}
+	}
+}
+
+func TestPoliciesComeAndGoWithTheirCPUsAndTheirDriver(t *testing.T) {
+	tr := newTree(t)
+	tr.policy("0", "default", eppChoices)
+	tr.policy("4", "default", eppChoices)
+	r, k := tr.counting()
+	step := func(name string, want ...string) {
+		t.Helper()
+		if _, written, err := r.apply(k, profile.Performance); err != nil || !slices.Equal(written, want) {
+			t.Errorf("%s: wrote %v, %v; want %v", name, written, err, want)
+		}
+	}
+	step("two policies", policy("0"), policy("4"))
+	r.fail[policy("4")] = &fs.PathError{Op: "read", Path: policy("4"), Err: syscall.EBUSY}
+	step("the CPUs of policy4 offline")
+	delete(r.fail, policy("4"))
+	tr.policy("4", "default", "default balance_performance")
+	step("policy4 online again with other choices", policy("4"))
+	if got := tr.read(policy("4")); got != "balance_performance" {
+		t.Errorf("policy4 reads %q, want the nearest its driver offers now", got)
+	}
+	if err := os.RemoveAll(filepath.Join(tr.sys, filepath.Dir(policy("4")))); err != nil {
+		t.Fatal(err)
+	}
+	step("policy4 removed")
+	tr.policy("8", "default", eppChoices)
+	step("policy8 added", policy("8"))
+	for _, n := range []string{"0", "8"} {
+		if err := os.Remove(filepath.Join(tr.sys, policy(n))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := k.Apply(profile.Performance); !errors.Is(err, ErrNoKnob) {
+		t.Errorf("Apply under a driver without preferences = %v, want %v", err, ErrNoKnob)
+	}
+	tr.policy("0", "default", eppChoices)
+	step("the first driver again", policy("0"))
+}
+
+func TestAKnobThatCannotBeReadIsReportedBesideTheOthers(t *testing.T) {
+	tr := newTree(t)
+	tr.platform("balanced", platformChoices)
+	tr.policy("0", "default", eppChoices)
+	r, k := tr.counting()
+	r.fail[platform] = syscall.EIO
+	if _, written, err := r.apply(k, profile.Performance); !errors.Is(err, syscall.EIO) || !slices.Equal(written, []string{policy("0")}) {
+		t.Errorf("Apply = %v, %v; want %v and the policy written", written, err, syscall.EIO)
 	}
 }
 

@@ -22,11 +22,8 @@ type DeviceState struct {
 	Decisions []devicepower.Decision
 }
 
-func PlanDevices(ctx context.Context, cfg config.Config, conn *dbus.Conn) (DeviceState, error) {
-	source, err := supply.Supply{Dir: cfg.SupplyDir}.Source()
-	if err != nil {
-		return DeviceState{}, err
-	}
+// PlanDevices is what the device power policy of cfg wants for source.
+func PlanDevices(ctx context.Context, cfg config.Config, conn *dbus.Conn, source supply.Source) (DeviceState, error) {
 	rivals, err := rivalsOn(ctx, conn)
 	if err != nil {
 		return DeviceState{Source: source}, err
@@ -83,11 +80,13 @@ func (d DevicePower) Apply(ctx context.Context, source supply.Source) error {
 	})
 }
 
+// deviceFollower applies the device power and USB wake policies when the
+// source changes. at is the source they were last applied for, none before
+// the first.
 type deviceFollower struct {
-	power   DevicePower
-	wake    USBWake
-	at      supply.Source
-	applied bool
+	power DevicePower
+	wake  USBWake
+	at    supply.Source
 }
 
 // USBWake keeps removable USB devices from waking the machine on battery,
@@ -128,16 +127,11 @@ func (w USBWake) Follow(source supply.Source) ([]wakesource.Change, error) {
 	return changes, err
 }
 
-func (f *deviceFollower) follow(ctx context.Context) {
-	source, err := supply.Supply{Dir: f.power.Cfg.SupplyDir}.Source()
-	if err != nil {
-		f.power.Log.Error("reading the power source for device power", "err", err)
+func (f *deviceFollower) follow(ctx context.Context, source supply.Source) {
+	if source == f.at {
 		return
 	}
-	if f.applied && source == f.at {
-		return
-	}
-	f.at, f.applied = source, true
+	f.at = source
 	if err := f.power.Apply(ctx, source); err != nil {
 		f.power.Log.Error("device power", "err", err)
 	}

@@ -3436,17 +3436,12 @@
     ],
     "external": [
       "context",
-      "errors",
-      "fmt",
-      "io/fs",
-      "os",
-      "path/filepath",
-      "strconv",
-      "strings",
       "time"
     ],
     "testExternal": [
-      "slices",
+      "os",
+      "path/filepath",
+      "strings",
       "testing"
     ]
   },
@@ -12616,7 +12611,6 @@
   },
   "power/internal/config": {
     "imports": [
-      "desktop/service/powersupply",
       "lib/third_party/godbus",
       "lib/upower",
       "power/internal/devicepower",
@@ -12682,6 +12676,7 @@
     "testImports": [
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
+      "lib/inotify",
       "lib/logind/logindtest",
       "lib/polkit/polkittest",
       "lib/testhome",
@@ -12694,6 +12689,7 @@
     "testExternal": [
       "encoding/xml",
       "io",
+      "maps",
       "path/filepath",
       "slices",
       "testing"
@@ -12975,6 +12971,7 @@
       "context",
       "errors",
       "fmt",
+      "golang.org/x/sys/unix",
       "io/fs",
       "os",
       "path/filepath",
@@ -12987,6 +12984,7 @@
       "power/internal/sysfs"
     ],
     "testExternal": [
+      "maps",
       "syscall",
       "testing"
     ]
@@ -13090,7 +13088,6 @@
   },
   "power/internal/supply": {
     "imports": [
-      "desktop/service/powersupply",
       "lib/intconv",
       "lib/upower",
       "power/internal/sysfs"
@@ -13099,11 +13096,11 @@
       "context",
       "errors",
       "fmt",
+      "golang.org/x/sys/unix",
       "io/fs",
       "math",
       "os",
       "path/filepath",
-      "slices",
       "strconv",
       "time"
     ],
@@ -13119,13 +13116,13 @@
     "external": [
       "errors",
       "fmt",
+      "io/fs",
       "os",
       "strconv",
       "strings",
       "syscall"
     ],
     "testExternal": [
-      "io/fs",
       "path/filepath",
       "testing"
     ]

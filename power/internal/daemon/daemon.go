@@ -37,7 +37,6 @@ import (
 
 // Result reports what one evaluation observed and changed.
 type Result struct {
-	Source supply.Source
 	// ProfileSet is the profile an AC edge switched to, "" when none
 	// was; ProfileDrift the knobs found moved off the active profile
 	// between edges and set back; ProfileErr why either failed.
@@ -64,7 +63,6 @@ func (r Result) Changed() bool {
 // LogValue renders the result for structured logs.
 func (r Result) LogValue() slog.Value {
 	attrs := []slog.Attr{
-		slog.String("source", r.Source.String()),
 		slog.String("profile", string(r.ProfileSet)),
 		slog.Bool("recorded_unplug", r.RecordedUnplug),
 		slog.Bool("cleared_full_now", r.ClearedFullNow),
@@ -94,30 +92,20 @@ type Host struct {
 	Ready func() error
 }
 
-// acState is the power source as last recorded, for edge detection.
-type acState byte
+// Policy is the charge and power profile policy of Cfg. A nil Profile is a
+// machine without profile knobs.
+type Policy struct {
+	Cfg     config.Config
+	Log     *slog.Logger
+	Profile ProfileSetter
+}
 
-const (
-	acUnknown acState = iota
-	acBattery
-	acMains
-)
-
-// Eval performs one evaluation of the policy. It is idempotent: nothing at
-// the wanted state is touched, including a profile the user picked by hand
-// between AC edges.
-func Eval(cfg config.Config, log *slog.Logger, now time.Time, pc ProfileSetter) (Result, error) {
+// Eval performs one evaluation of the policy for supplies. It is
+// idempotent: nothing at the wanted state is touched, including a profile
+// the user picked by hand between AC edges.
+func (p Policy) Eval(now time.Time, supplies supply.Snapshot) (Result, error) {
+	cfg, mains := p.Cfg, supplies.Mains
 	at := history.At(now)
-	sup := supply.Supply{Dir: cfg.SupplyDir}
-
-	mains, err := sup.Mains()
-	if err != nil {
-		return Result{}, fmt.Errorf("reading power supplies: %w", err)
-	}
-	cur := acBattery
-	if mains == supply.Plugged {
-		cur = acMains
-	}
 	prev, err := readLastAC(cfg.LastACPath())
 	if err != nil {
 		return Result{}, err
@@ -134,16 +122,16 @@ func Eval(cfg config.Config, log *slog.Logger, now time.Time, pc ProfileSetter) 
 	}
 	result.Charge = charge.State{Limit: in.Limit, Reason: charge.ReasonUnmanaged, Dock: in.Dock}
 
-	if prev != cur {
-		if err := writeLastAC(cfg.LastACPath(), cur); err != nil {
+	if prev != mains {
+		if err := writeLastAC(cfg.LastACPath(), mains); err != nil {
 			return result, err
 		}
-		result.ProfileSet, result.ProfileErr = applyProfile(log, pc, mains)
+		result.ProfileSet, result.ProfileErr = applyProfile(p.Log, p.Profile, mains)
 	} else {
-		result.ProfileDrift, result.ProfileErr = keepProfile(log, pc)
+		result.ProfileDrift, result.ProfileErr = keepProfile(p.Log, p.Profile)
 	}
 
-	if prev == acMains && cur == acBattery {
+	if prev == supply.Plugged && mains == supply.Unplugged {
 		at.Docked = docked
 		if err := history.Add(cfg.HistoryPath(), at, config.HistMax); err != nil {
 			return result, fmt.Errorf("recording unplug: %w", err)
@@ -155,7 +143,7 @@ func Eval(cfg config.Config, log *slog.Logger, now time.Time, pc ProfileSetter) 
 		}
 		result.ClearedFullNow = cleared
 	}
-	if prev != cur {
+	if prev != mains {
 		if err := clearDocked(cfg); err != nil {
 			return result, err
 		}
@@ -164,11 +152,7 @@ func Eval(cfg config.Config, log *slog.Logger, now time.Time, pc ProfileSetter) 
 		return result, err
 	}
 
-	battery, err := sup.Battery()
-	if err != nil {
-		return result, fmt.Errorf("finding battery: %w", err)
-	}
-	result.Source = supply.SourceOf(battery, mains)
+	battery := supplies.Battery
 	if battery == nil {
 		return result, nil
 	}
@@ -241,10 +225,7 @@ func Run(ctx context.Context, cfg config.Config, host Host) error {
 		adoptLegacyHistory(cfg.HistoryPath(), config.LegacyStateDirs[:], log)
 	}
 
-	var sources chan supply.Source
-	var pz *pauser.Pauser
 	var pauses <-chan struct{}
-	var chargeChanges *charges
 	var limits <-chan struct{}
 	var resumes chan struct{}
 	conn, err := dbusx.DialSystem(ctx, config.BusTimeout)
@@ -254,11 +235,17 @@ func Run(ctx context.Context, cfg config.Config, host Host) error {
 	} else {
 		defer closeLogged(log, "system bus", conn)
 	}
-	pc, unexportProfile, err := startProfile(ctx, cfg, log, conn)
+	eval := evaluator{supply: supply.Supply{Dir: cfg.SupplyDir}, policy: Policy{Cfg: cfg, Log: log}}
+	supplies, err := eval.supply.Read()
+	if err != nil {
+		return err
+	}
+	pc, unexportProfile, err := startProfile(ctx, cfg, log, conn, supplies.Mains)
 	if err != nil {
 		return err
 	}
 	defer unexportProfile()
+	eval.policy.Profile = pc
 	if conn != nil && pc != nil {
 		resumes = make(chan struct{}, 1)
 		watch, err := logind.NewManager(conn).FollowResumes(ctx, func(err error) { log.Warn("reading a logind signal", "err", err) }, func() {
@@ -281,14 +268,15 @@ func Run(ctx context.Context, cfg config.Config, host Host) error {
 		if attribution, err := energyd.Export(conn, energyd.Config{Sampler: cfg.Meter(conn), Log: log, Now: host.Now}); err != nil {
 			log.Error("no energy attribution", "err", err)
 		} else {
-			sources = make(chan supply.Source, 1)
+			sources := make(chan supply.Source, 1)
+			eval.sources = sources
 			defer background(ctx, func(ctx context.Context) {
 				if err := attribution.Run(ctx, sources); err != nil {
 					log.Error("energy attribution stopped", "err", err)
 				}
 			})()
 		}
-		probe := sleepcheck.Probe{Sys: cfg.SysDir, Kmsg: cfg.KmsgPath(), Supply: supply.Supply{Dir: cfg.SupplyDir}}
+		probe := sleepcheck.Probe{Sys: cfg.SysDir, Kmsg: cfg.KmsgPath(), Supply: eval.supply}
 		if err := probe.LogS0ixFailures(); err != nil {
 			log.Warn("sleep reports name no S0ix blockers the kernel logs", "err", err)
 		}
@@ -306,31 +294,31 @@ func Run(ctx context.Context, cfg config.Config, host Host) error {
 				log.Error("NetworkManager is no longer checked after a resume", "err", err)
 			}
 		})()
-		if pz, err = pauser.Load(cfg.PausePath(), pauser.Bus{SystemConn: conn, UserRuntimeDir: cfg.UserRunDir}, pauser.Polkit(conn), log); err != nil {
+		if eval.pauser, err = pauser.Load(cfg.PausePath(), pauser.Bus{SystemConn: conn, UserRuntimeDir: cfg.UserRunDir}, pauser.Polkit(conn), log); err != nil {
 			return err
 		}
-		unexportPause, err := pz.Export(conn)
+		unexportPause, err := eval.pauser.Export(conn)
 		if err != nil {
 			return err
 		}
 		defer unexportPause()
-		pauses = pz.Wakes()
+		pauses = eval.pauser.Wakes()
 		unexportNap, err := nap.Export(conn, slack.Tree{Cgroup: cfg.CgroupDir, Proc: cfg.ProcDir})
 		if err != nil {
 			log.Error("apps hidden from the user keep their timer slack", "err", err)
 		} else {
 			defer unexportNap()
 		}
-		chargeChanges = newCharges(cfg, conn, busauth.Polkit(conn, ChargeAction), host)
-		defer chargeChanges.close()
-		limits = chargeChanges.wakes
+		eval.charges = newCharges(cfg, conn, busauth.Polkit(conn, ChargeAction), host)
+		defer eval.charges.close()
+		limits = eval.charges.wakes
 	}
 
-	supplies, err := watchUdev(supplySubsystem)
+	plugs, err := watchUdev(supplySubsystem)
 	if err != nil {
 		log.Warn("power supply events unseen, polling the power source", "err", err, "every", config.Tick)
 	} else {
-		defer closeLogged(log, "uevent socket", supplies)
+		defer closeLogged(log, "uevent socket", plugs)
 	}
 
 	displays, err := watchUdev(displaySubsystem)
@@ -360,32 +348,14 @@ func Run(ctx context.Context, cfg config.Config, host Host) error {
 	signal.Notify(hup, syscall.SIGHUP)
 	defer signal.Stop(hup)
 
-	devices := deviceFollower{power: DevicePower{Cfg: cfg, Conn: conn, Log: log}, wake: NewUSBWake(cfg)}
+	eval.devices = deviceFollower{power: DevicePower{Cfg: cfg, Conn: conn, Log: log}, wake: NewUSBWake(cfg)}
 	announced := false
 	dropName := func() {}
 	defer func() { dropName() }()
 	for {
 		now := host.Now()
-		result, err := Eval(cfg, log, now, pc)
-		next := result.Recheck
-		switch {
-		case err != nil:
-			log.Error("evaluating policy", "err", err)
-			next = earliest(next, now.Add(config.Tick))
-		case result.Changed():
-			log.Info("applied", "result", result)
-		}
-		devices.follow(ctx)
-		if err == nil && chargeChanges != nil {
-			chargeChanges.publish(result.Charge)
-		}
-		if err == nil && sources != nil {
-			latest(sources, result.Source)
-		}
-		if err == nil && pz != nil && applyPause(ctx, pz, result.Source, log) {
-			next = earliest(next, now.Add(config.Tick))
-		}
-		if supplies == nil {
+		next := eval.evaluate(ctx, now)
+		if plugs == nil {
 			next = earliest(next, now.Add(config.Tick))
 		}
 		if pc != nil {
@@ -412,7 +382,7 @@ func Run(ctx context.Context, cfg config.Config, host Host) error {
 		case <-ctx.Done():
 			return nil
 		case <-timer.wakes():
-		case <-supplies.wakes():
+		case <-plugs.wakes():
 		case <-requests.wakes():
 		case <-pauses:
 		case <-limits:
@@ -421,6 +391,52 @@ func Run(ctx context.Context, cfg config.Config, host Host) error {
 		case <-hup:
 		}
 	}
+}
+
+// evaluator evaluates the policy and has everything that follows the power
+// source follow the one it was evaluated for. The parts the machine or the
+// bus is missing are nil.
+type evaluator struct {
+	supply  supply.Supply
+	policy  Policy
+	devices deviceFollower
+	charges *charges
+	sources chan supply.Source
+	pauser  *pauser.Pauser
+}
+
+// evaluate returns when the outcome next changes or is to be retried, zero
+// when only an event can change it. Power supplies that cannot be read say
+// nothing of the source, so everything stays as it was; a policy that fails
+// on supplies that were read keeps no one from following their source.
+func (e *evaluator) evaluate(ctx context.Context, now time.Time) time.Time {
+	log := e.policy.Log
+	supplies, err := e.supply.Read()
+	if err != nil {
+		log.Error("reading the power supplies", "err", err)
+		return now.Add(config.Tick)
+	}
+	source := supplies.Source()
+	result, err := e.policy.Eval(now, supplies)
+	next := result.Recheck
+	switch {
+	case err != nil:
+		log.Error("evaluating policy", "err", err)
+		next = earliest(next, now.Add(config.Tick))
+	case result.Changed():
+		log.Info("applied", "source", source, "result", result)
+	}
+	e.devices.follow(ctx, source)
+	if err == nil && e.charges != nil {
+		e.charges.publish(result.Charge)
+	}
+	if e.sources != nil {
+		latest(e.sources, source)
+	}
+	if e.pauser != nil && applyPause(ctx, e.pauser, source, log) {
+		next = earliest(next, now.Add(config.Tick))
+	}
+	return next
 }
 
 func applyPause(ctx context.Context, pz *pauser.Pauser, source supply.Source, log *slog.Logger) (retry bool) {
@@ -493,27 +509,29 @@ func adoptLegacyHistory(history string, legacyDirs []string, log *slog.Logger) {
 	}
 }
 
-func readLastAC(path string) (acState, error) {
+// readLastAC is mains as last recorded, for edge detection; zero when it
+// never was.
+func readLastAC(path string) (supply.Mains, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return acUnknown, nil
+		return 0, nil
 	}
 	if err != nil {
-		return acUnknown, fmt.Errorf("reading %s: %w", path, err)
+		return 0, fmt.Errorf("reading %s: %w", path, err)
 	}
 	switch string(raw) {
 	case "0":
-		return acBattery, nil
+		return supply.Unplugged, nil
 	case "1":
-		return acMains, nil
+		return supply.Plugged, nil
 	default:
-		return acUnknown, nil
+		return 0, nil
 	}
 }
 
-func writeLastAC(path string, state acState) error {
+func writeLastAC(path string, mains supply.Mains) error {
 	value := "0"
-	if state == acMains {
+	if mains == supply.Plugged {
 		value = "1"
 	}
 	if err := statefile.Write(path, []byte(value)); err != nil {

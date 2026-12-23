@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/upower"
 	"github.com/stubbedev/lys/power/internal/devicepower"
@@ -167,7 +166,7 @@ type Getenv func(key string) string
 func LoadPaths(getenv Getenv) Paths {
 	env := getenv.or
 	return Paths{
-		SupplyDir:   env("LYS_POWER_SUPPLY_DIR", powersupply.Dir),
+		SupplyDir:   env("LYS_POWER_SUPPLY_DIR", supply.ClassDir),
 		StateDir:    env("LYS_POWER_STATE_DIR", DefaultStateDir),
 		RuntimeDir:  env("LYS_POWER_RUNTIME_DIR", DefaultRuntimeDir),
 		IIODir:      env("LYS_POWER_IIO_DIR", DefaultIIODir),

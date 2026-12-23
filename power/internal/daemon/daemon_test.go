@@ -134,13 +134,27 @@ func (f *fixture) setOnline(t *testing.T, value string) {
 	}
 }
 
+func (f *fixture) supplies(t *testing.T) supply.Snapshot {
+	t.Helper()
+	supplies, err := supply.Supply{Dir: f.cfg.SupplyDir}.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return supplies
+}
+
+func (f *fixture) tryEval(t *testing.T, now time.Time, pc daemon.ProfileSetter) (daemon.Result, error) {
+	t.Helper()
+	return daemon.Policy{Cfg: f.cfg, Log: f.log, Profile: pc}.Eval(now, f.supplies(t))
+}
+
 // eval runs one evaluation at a fixed wall clock. Monday 2026-01-05 16:00
 // is ISO weekday 1, minute 960.
 func (f *fixture) eval(t *testing.T, dow, hour, minute int) daemon.Result {
 	t.Helper()
 	base := time.Date(2026, 1, 5, hour, minute, 0, 0, time.UTC)
 	now := base.AddDate(0, 0, dow-1)
-	result, err := daemon.Eval(f.cfg, f.log, now, f.profiles)
+	result, err := f.tryEval(t, now, f.profiles)
 	if err != nil {
 		t.Fatalf("Eval() error = %v", err)
 	}
@@ -260,7 +274,7 @@ func TestUnwritableBatteryIsSkipped(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := daemon.Eval(f.cfg, f.log, time.Date(2026, 1, 5, 16, 0, 0, 0, time.UTC), f.profiles); err != nil {
+	if _, err := f.tryEval(t, time.Date(2026, 1, 5, 16, 0, 0, 0, time.UTC), f.profiles); err != nil {
 		t.Fatalf("Eval() error = %v, want a graceful skip", err)
 	}
 }
@@ -271,7 +285,7 @@ func TestAProfileFailureIsReportedAndTheThresholdsStillApply(t *testing.T) {
 	f.profiles.fail = busy
 	f.writeBattery(t, "40", "100")
 
-	result, err := daemon.Eval(f.cfg, f.log, time.Date(2026, 1, 5, 16, 0, 0, 0, time.UTC), f.profiles)
+	result, err := f.tryEval(t, time.Date(2026, 1, 5, 16, 0, 0, 0, time.UTC), f.profiles)
 	if err != nil {
 		t.Fatalf("Eval() error = %v, want thresholds to still apply", err)
 	}
@@ -287,7 +301,7 @@ func TestNoProfilesClientStillManagesThresholds(t *testing.T) {
 	f := newFixture(t)
 	f.seedHistory(t, []string{"1 1020", "1 1035", "1 1005", "1 1050"})
 
-	if _, err := daemon.Eval(f.cfg, f.log, time.Date(2026, 1, 5, 16, 0, 0, 0, time.UTC), nil); err != nil {
+	if _, err := f.tryEval(t, time.Date(2026, 1, 5, 16, 0, 0, 0, time.UTC), nil); err != nil {
 		t.Fatalf("Eval() error = %v", err)
 	}
 	if got := f.thresholds(t); got != "95/100" {
@@ -349,22 +363,5 @@ func TestSteadyStateWritesNothing(t *testing.T) {
 	result := f.eval(t, 1, 16, 5)
 	if result.Changed() {
 		t.Errorf("result = %+v, want nothing changed in steady state", result)
-	}
-}
-
-func TestTheSourceNeedsABatteryOffMains(t *testing.T) {
-	f := newFixture(t)
-	if got := f.eval(t, 1, 16, 0).Source; got != supply.OnAC {
-		t.Errorf("on mains: %s, want AC", got)
-	}
-	f.unplug(t)
-	if got := f.eval(t, 1, 16, 1).Source; got != supply.OnBattery {
-		t.Errorf("unplugged: %s, want battery", got)
-	}
-	if err := os.RemoveAll(filepath.Join(f.root, "ps", "BAT0")); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.eval(t, 1, 16, 2).Source; got != supply.NoBattery {
-		t.Errorf("off mains without a battery: %s, want no battery", got)
 	}
 }

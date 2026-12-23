@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/sys/unix"
+
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/internal/supply"
 	"github.com/stubbedev/lys/power/profile"
@@ -23,6 +25,10 @@ import (
 // ErrNoChoice is a knob whose driver lists none of the choices a profile
 // can use.
 var ErrNoChoice = errors.New("profiles: the driver offers no choice for the profile")
+
+// ErrNoKnob is a machine without any knob, where no profile changes
+// anything.
+var ErrNoKnob = errors.New("profiles: neither a platform profile nor a cpufreq energy preference")
 
 var ErrNotKept = errors.New("profiles: the knob did not keep the choice written")
 
@@ -43,91 +49,153 @@ var (
 	}
 )
 
+// Files reads an attribute without surrounding white space and stores a
+// value in an existing one, as sysfs.ReadTrim and sysfs.Write do.
+type Files struct {
+	Read  func(path string) (string, error)
+	Write func(path, value string) error
+}
+
 // knob is one sysfs attribute a profile sets, with the file listing the
-// choices its driver takes.
+// choices its driver takes and those it was last read to list.
 type knob struct {
 	path, choices string
 	nearest       map[profile.Profile][]string
+	offered       []string
 }
 
-// Writer stores value in the existing attribute at path, as sysfs.Write
-// does.
-type Writer func(path, value string) error
-
-// Knobs are the profile knobs under a sysfs root.
+// Knobs are the profile knobs under a sysfs root: the platform profile, and
+// the preference of each cpufreq policy there is as they are applied. It is
+// not safe for concurrent use.
 type Knobs struct {
-	knobs []knob
-	write Writer
+	files    Files
+	platform *knob
+	cpufreq  string
+	policies map[string]*knob
 }
 
-// Find lists the knobs under sys, the sysfs root, which write sets.
-func Find(sys string, write Writer) (Knobs, error) {
-	k := Knobs{write: write}
+const policyPrefix = "policy"
+
+// Find is the knobs under sys, the sysfs root, ErrNoKnob where there are
+// none.
+func Find(sys string, files Files) (*Knobs, error) {
 	platform := filepath.Join(sys, "firmware", "acpi", "platform_profile")
-	switch _, err := os.Stat(platform); {
-	case err == nil:
-		k.knobs = append(k.knobs, knob{path: platform, choices: platform + "_choices", nearest: platformNearest})
-	case !errors.Is(err, fs.ErrNotExist):
-		return Knobs{}, fmt.Errorf("profiles: look for %s: %w", platform, err)
+	k := &Knobs{
+		files:    files,
+		platform: &knob{path: platform, choices: platform + "_choices", nearest: platformNearest},
+		cpufreq:  filepath.Join(sys, "devices", "system", "cpu", "cpufreq"),
+		policies: map[string]*knob{},
 	}
-	policies, err := filepath.Glob(filepath.Join(sys, "devices", "system", "cpu", "cpufreq", "policy*", "energy_performance_preference"))
+	candidates, err := k.candidates()
 	if err != nil {
-		return Knobs{}, fmt.Errorf("profiles: list the cpufreq policies under %s: %w", sys, err)
+		return nil, err
 	}
-	slices.Sort(policies)
-	for _, pref := range policies {
-		k.knobs = append(k.knobs, knob{path: pref, choices: filepath.Join(filepath.Dir(pref), "energy_performance_available_preferences"), nearest: preferenceNearest})
+	for _, kn := range candidates {
+		if _, err := files.Read(kn.path); !absent(err) {
+			return k, nil
+		}
 	}
-	return k, nil
+	return nil, ErrNoKnob
 }
 
-// Empty reports a machine with no knob, where no profile changes
-// anything.
-func (k Knobs) Empty() bool { return len(k.knobs) == 0 }
+// candidates is where a knob may be, the platform profile first. The
+// policies are listed each time: they come and go with the CPUs and the
+// driver.
+func (k *Knobs) candidates() ([]*knob, error) {
+	entries, err := os.ReadDir(k.cpufreq)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("profiles: list the cpufreq policies: %w", err)
+	}
+	candidates := make([]*knob, 0, 1+len(entries))
+	candidates = append(candidates, k.platform)
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), policyPrefix) {
+			continue
+		}
+		kn, ok := k.policies[e.Name()]
+		if !ok {
+			dir := filepath.Join(k.cpufreq, e.Name())
+			kn = &knob{path: filepath.Join(dir, "energy_performance_preference"), choices: filepath.Join(dir, "energy_performance_available_preferences"), nearest: preferenceNearest}
+			k.policies[e.Name()] = kn
+		}
+		candidates = append(candidates, kn)
+	}
+	return candidates, nil
+}
+
+// absent tells the error of a knob there is not, or not now: no such
+// attribute, one removed while it was read, and the EBUSY cpufreq answers
+// for a policy whose CPUs are all offline.
+func absent(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, unix.ENODEV) || errors.Is(err, unix.EBUSY)
+}
 
 // Apply sets every knob to its choice nearest p, writing only those not
 // already there, and returns the knobs it wrote. The platform profile is
 // written before the energy preferences, since firmware may move those
 // along with it. Every knob written is read back. A knob that fails does
-// not stop the others; every failure is in the error.
-func (k Knobs) Apply(p profile.Profile) ([]string, error) {
+// not stop the others; every failure is in the error, which is ErrNoKnob
+// when every knob is gone.
+func (k *Knobs) Apply(p profile.Profile) ([]string, error) {
+	candidates, err := k.candidates()
+	if err != nil {
+		return nil, err
+	}
 	var written []string
-	errs := make([]error, 0, len(k.knobs))
-	for _, kn := range k.knobs {
-		wrote, err := kn.apply(p, k.write)
+	var errs []error
+	found := false
+	for _, kn := range candidates {
+		current, err := k.files.Read(kn.path)
+		if absent(err) {
+			kn.offered = nil
+			continue
+		}
+		found = true
+		wrote := false
+		if err != nil {
+			err = fmt.Errorf("profiles: %w", err)
+		} else {
+			wrote, err = kn.apply(p, current, k.files)
+		}
 		if wrote {
 			written = append(written, kn.path)
 		}
 		errs = append(errs, err)
 	}
+	if !found {
+		return nil, ErrNoKnob
+	}
 	return written, errors.Join(errs...)
 }
 
-func (kn knob) apply(p profile.Profile, write Writer) (wrote bool, err error) {
-	choices, err := readFields(kn.choices)
-	if err != nil {
-		return false, err
-	}
-	want, ok := choose(kn.nearest[p], choices)
-	if !ok {
-		return false, fmt.Errorf("%w: %s offers %v, none of %v for %s", ErrNoChoice, kn.path, choices, kn.nearest[p], p)
-	}
-	current, err := readFields(kn.path)
-	if err != nil {
-		return false, err
-	}
-	if slices.Equal(current, []string{want}) {
+// apply moves the knob from current to its choice nearest p. A knob at the
+// nearest of the choices last read is settled. Any other has them read
+// again: what moved it may be a driver with other choices.
+func (kn *knob) apply(p profile.Profile, current string, files Files) (wrote bool, err error) {
+	if want, ok := choose(kn.nearest[p], kn.offered); ok && current == want {
 		return false, nil
 	}
-	if err := write(kn.path, want); err != nil {
+	choices, err := files.Read(kn.choices)
+	if err != nil {
+		return false, fmt.Errorf("profiles: %w", err)
+	}
+	kn.offered = strings.Fields(choices)
+	want, ok := choose(kn.nearest[p], kn.offered)
+	if !ok {
+		return false, fmt.Errorf("%w: %s offers %v, none of %v for %s", ErrNoChoice, kn.path, kn.offered, kn.nearest[p], p)
+	}
+	if current == want {
+		return false, nil
+	}
+	if err := files.Write(kn.path, want); err != nil {
 		return false, fmt.Errorf("profiles: write %s to %s for %s: %w", want, kn.path, p, err)
 	}
-	kept, err := readFields(kn.path)
+	kept, err := files.Read(kn.path)
 	if err != nil {
-		return true, err
+		return true, fmt.Errorf("profiles: %w", err)
 	}
-	if !slices.Equal(kept, []string{want}) {
-		return true, fmt.Errorf("%w: wrote %s to %s for %s, it reads %v", ErrNotKept, want, kn.path, p, kept)
+	if kept != want {
+		return true, fmt.Errorf("%w: wrote %s to %s for %s, it reads %q", ErrNotKept, want, kn.path, p, kept)
 	}
 	return true, nil
 }
@@ -140,14 +208,6 @@ func choose(nearest, offered []string) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-func readFields(path string) ([]string, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("profiles: read %s: %w", path, err)
-	}
-	return strings.Fields(string(raw)), nil
 }
 
 // rivals are the bus names of the daemons that set the same knobs:

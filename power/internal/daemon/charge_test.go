@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/power/charge"
-	"github.com/stubbedev/lys/power/internal/daemon"
 	"github.com/stubbedev/lys/power/internal/history"
 )
 
@@ -45,7 +44,7 @@ func TestTheChosenLimitIsHeld(t *testing.T) {
 func TestAnUnknownLimitIsAnError(t *testing.T) {
 	f := newFixture(t)
 	f.write(t, f.cfg.LimitPath(), "87")
-	if _, err := daemon.Eval(f.cfg, f.log, time.Date(2026, 1, 5, 12, 0, 0, 0, time.UTC), f.profiles); err == nil {
+	if _, err := f.tryEval(t, time.Date(2026, 1, 5, 12, 0, 0, 0, time.UTC), f.profiles); err == nil {
 		t.Error("a limit of 87 is no error")
 	}
 	if got := f.thresholds(t); got != "75/80" {

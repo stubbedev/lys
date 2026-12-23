@@ -99,19 +99,16 @@ func (p Probe) residency() (*Residency, error) {
 }
 
 func (p Probe) battery() (bool, *uint64, error) {
-	battery, err := p.Supply.Battery()
-	if err != nil || battery == nil {
+	supplies, err := p.Supply.Read()
+	if err != nil || supplies.Battery == nil {
 		return false, nil, err
 	}
-	mains, err := p.Supply.Mains()
-	if err != nil {
-		return false, nil, err
-	}
-	energy, known, err := battery.EnergyMicrowattHours()
+	onBattery := supplies.Source() == supply.OnBattery
+	energy, known, err := supplies.Battery.EnergyMicrowattHours()
 	if err != nil || !known {
-		return mains == supply.Unplugged, nil, err
+		return onBattery, nil, err
 	}
-	return mains == supply.Unplugged, &energy, nil
+	return onBattery, &energy, nil
 }
 
 func (p Probe) wakeups() (map[string]uint64, error) {
@@ -190,7 +187,7 @@ func (p Probe) gpes() (map[string]uint64, error) {
 
 func (p Probe) s0ixBlocks() (map[string]uint64, error) {
 	path := filepath.Join(p.Sys, s0ixBlockPath)
-	table, ok, err := readOptional(path)
+	table, ok, err := sysfs.Optional(sysfs.Read(path))
 	if err != nil || !ok {
 		return nil, err
 	}
@@ -206,12 +203,12 @@ func (p Probe) s0ixBlocks() (map[string]uint64, error) {
 // without low-power modes does not publish.
 func (p Probe) substates() (*Substates, error) {
 	residencyPath := filepath.Join(p.Sys, residenciesPath)
-	residencies, hasResidencies, err := readOptional(residencyPath)
+	residencies, hasResidencies, err := sysfs.Optional(sysfs.Read(residencyPath))
 	if err != nil {
 		return nil, err
 	}
 	statusPath := filepath.Join(p.Sys, lpmStatusPath)
-	status, hasStatus, err := readOptional(statusPath)
+	status, hasStatus, err := sysfs.Optional(sysfs.Read(statusPath))
 	if err != nil {
 		return nil, err
 	}
@@ -230,16 +227,6 @@ func (p Probe) substates() (*Substates, error) {
 		}
 	}
 	return substates, nil
-}
-
-// readOptional is the attribute at path, false on a machine whose kernel
-// publishes none there.
-func readOptional(path string) (text string, ok bool, err error) {
-	text, err = sysfs.Read(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", false, nil
-	}
-	return text, err == nil, err
 }
 
 // substateNames are the S0ix substates Intel pmc_core publishes a

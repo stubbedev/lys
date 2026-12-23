@@ -36,7 +36,7 @@ type ProfileSetter interface {
 // in the state directory for the next start, and published on the bus
 // once exported.
 type PowerProfile struct {
-	knobs profiles.Knobs
+	knobs *profiles.Knobs
 	path  string
 
 	mu        sync.Mutex
@@ -49,8 +49,11 @@ type PowerProfile struct {
 // when none was, over the knobs under cfg's sysfs; nil when there are
 // none.
 func LoadProfile(cfg config.Config, mains supply.Mains) (*PowerProfile, error) {
-	knobs, err := profiles.Find(cfg.SysDir, sysfs.Write)
-	if err != nil || knobs.Empty() {
+	knobs, err := profiles.Find(cfg.SysDir, profiles.Files{Read: sysfs.ReadTrim, Write: sysfs.Write})
+	if errors.Is(err, profiles.ErrNoKnob) {
+		return nil, nil
+	}
+	if err != nil {
 		return nil, err
 	}
 	active, err := readProfile(cfg.ProfilePath())
@@ -78,18 +81,14 @@ func readProfile(path string) (profile.Profile, error) {
 	return p, nil
 }
 
-// OpenProfile loads the profile and sets the knobs to it; a machine
-// without knobs has none. Another daemon setting the profile on conn,
+// OpenProfile loads the profile for mains and sets the knobs to it; a
+// machine without knobs has none. Another daemon setting the profile on conn,
 // when there is a bus, is ErrRival.
-func OpenProfile(ctx context.Context, cfg config.Config, log *slog.Logger, conn *dbus.Conn) (*PowerProfile, error) {
+func OpenProfile(ctx context.Context, cfg config.Config, log *slog.Logger, conn *dbus.Conn, mains supply.Mains) (*PowerProfile, error) {
 	if conn != nil {
 		if err := profiles.Rival(ctx, conn); err != nil {
 			return nil, err
 		}
-	}
-	mains, err := supply.Supply{Dir: cfg.SupplyDir}.Mains()
-	if err != nil {
-		return nil, fmt.Errorf("reading power supplies: %w", err)
 	}
 	pp, err := LoadProfile(cfg, mains)
 	if err != nil || pp == nil {
@@ -105,8 +104,8 @@ func OpenProfile(ctx context.Context, cfg config.Config, log *slog.Logger, conn 
 }
 
 // startProfile is OpenProfile, exported on conn when there is a bus.
-func startProfile(ctx context.Context, cfg config.Config, log *slog.Logger, conn *dbus.Conn) (ProfileSetter, func(), error) {
-	pp, err := OpenProfile(ctx, cfg, log, conn)
+func startProfile(ctx context.Context, cfg config.Config, log *slog.Logger, conn *dbus.Conn, mains supply.Mains) (ProfileSetter, func(), error) {
+	pp, err := OpenProfile(ctx, cfg, log, conn, mains)
 	if err != nil {
 		return nil, nil, err
 	}

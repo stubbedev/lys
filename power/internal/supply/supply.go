@@ -1,8 +1,8 @@
-// Package supply reads and writes the kernel's power supply class through
-// powersupply: whether a mains source is online, and the managed battery's
-// charge thresholds, capacity, cycles and energy. What the battery draws while
-// it discharges is UPower's own sample rather than another read of the class,
-// so the embedded controller has one poller (UPower.DischargeMicrowatts).
+// Package supply reads and writes the kernel's power supply class: whether a
+// mains source is online, and the managed battery's charge thresholds,
+// capacity, cycles and energy. What the battery draws while it discharges is
+// UPower's own sample rather than another read of the class, so the embedded
+// controller has one poller (UPower.DischargeMicrowatts).
 package supply
 
 import (
@@ -11,114 +11,21 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 
-	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/power/internal/sysfs"
 )
 
 const (
-	preferred = "BAT0"
 	startAttr = "charge_control_start_threshold"
 	endAttr   = "charge_control_end_threshold"
 )
-
-// Supply addresses one sysfs power supply class directory.
-type Supply struct {
-	Dir string
-}
 
 // Battery names one discovered battery and its sysfs directory.
 type Battery struct {
 	Name string
 	Path string
-}
-
-// Mains is whether a mains or USB-C source is online, with or without a
-// battery beside it.
-type Mains uint8
-
-const (
-	Unplugged Mains = iota
-	Plugged
-)
-
-// Mains reads whether any mains or USB-C source is currently online. Both
-// types matter: a USB-C-only charger may never fire a Mains event.
-func (s Supply) Mains() (Mains, error) {
-	online, err := powersupply.OnAC(s.Dir)
-	if err != nil || !online {
-		return Unplugged, err
-	}
-	return Plugged, nil
-}
-
-// Source is what powers the machine.
-type Source uint8
-
-const (
-	NoBattery Source = iota
-	OnAC
-	OnBattery
-)
-
-func (s Source) String() string {
-	switch s {
-	case OnAC:
-		return "AC"
-	case OnBattery:
-		return "battery"
-	default:
-		return "no battery"
-	}
-}
-
-// Source is what powers the machine: no battery, or a battery with AC
-// online or without.
-func (s Supply) Source() (Source, error) {
-	battery, err := s.Battery()
-	if err != nil {
-		return NoBattery, fmt.Errorf("finding battery: %w", err)
-	}
-	if battery == nil {
-		return NoBattery, nil
-	}
-	mains, err := s.Mains()
-	if err != nil {
-		return NoBattery, fmt.Errorf("reading power supplies: %w", err)
-	}
-	return SourceOf(battery, mains), nil
-}
-
-// SourceOf is the source of a machine with battery, nil for none, and
-// mains.
-func SourceOf(battery *Battery, mains Mains) Source {
-	switch {
-	case battery == nil:
-		return NoBattery
-	case mains == Plugged:
-		return OnAC
-	default:
-		return OnBattery
-	}
-}
-
-// Battery finds the battery to manage: BAT0 when it powers the machine,
-// else the first battery that does. A peripheral's battery, a mouse's or
-// a keyboard's, is never one. It returns nil, nil on machines without a
-// battery, where only profile handling applies.
-func (s Supply) Battery() (*Battery, error) {
-	names, err := powersupply.SystemBatteries(s.Dir)
-	if err != nil || len(names) == 0 {
-		return nil, err
-	}
-	name := names[0]
-	if slices.Contains(names, preferred) {
-		name = preferred
-	}
-	return &Battery{Name: name, Path: filepath.Join(s.Dir, name)}, nil
 }
 
 // Thresholds is a battery's charge_control start/end pair, in percent of
@@ -228,14 +135,14 @@ var capacityAttrs = [...]struct {
 // is hidden instead of computed from a wrong number.
 func (b Battery) Capacity() (Capacity, bool, error) {
 	for _, attrs := range capacityAttrs {
-		full, ok, err := b.optionalCounter(attrs.full)
+		full, ok, err := sysfs.Optional(b.counter(attrs.full))
 		if err != nil {
 			return Capacity{}, false, err
 		}
 		if !ok {
 			continue
 		}
-		design, ok, err := b.optionalCounter(attrs.design)
+		design, ok, err := sysfs.Optional(b.counter(attrs.design))
 		if err != nil {
 			return Capacity{}, false, err
 		}
@@ -251,7 +158,7 @@ func (b Battery) Capacity() (Capacity, bool, error) {
 // battery reports none, or 0, which drivers report when they do not
 // know.
 func (b Battery) Cycles() (uint64, bool, error) {
-	cycles, ok, err := b.optionalCounter("cycle_count")
+	cycles, ok, err := sysfs.Optional(b.counter("cycle_count"))
 	if err != nil || !ok {
 		return 0, false, err
 	}
@@ -262,11 +169,11 @@ func (b Battery) Cycles() (uint64, bool, error) {
 // on a battery that counts charge instead, charge_now at voltage_now. It
 // is false for a battery that reports neither.
 func (b Battery) EnergyMicrowattHours() (uint64, bool, error) {
-	energy, ok, err := b.optionalCounter("energy_now")
+	energy, ok, err := sysfs.Optional(b.counter("energy_now"))
 	if err != nil || ok {
 		return energy, ok, err
 	}
-	charge, ok, err := b.optionalCounter("charge_now")
+	charge, ok, err := sysfs.Optional(b.counter("charge_now"))
 	if err != nil || !ok {
 		return 0, false, err
 	}
@@ -275,17 +182,6 @@ func (b Battery) EnergyMicrowattHours() (uint64, bool, error) {
 		return 0, false, err
 	}
 	return uint64(float64(charge) * float64(voltage) / 1e6), true, nil
-}
-
-func (b Battery) optionalCounter(attr string) (uint64, bool, error) {
-	value, err := b.counter(attr)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, false, nil
-	}
-	if err != nil {
-		return 0, false, err
-	}
-	return value, true, nil
 }
 
 func (b Battery) counter(attr string) (uint64, error) {

@@ -26,108 +26,6 @@ func batteryFixture(t *testing.T, dir, name string, start, end string) {
 	}
 }
 
-func sourceFixture(t *testing.T, dir, name, typ, online string) {
-	t.Helper()
-	ps := filepath.Join(dir, name)
-	if err := os.MkdirAll(ps, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(ps, "type"), []byte(typ), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(ps, "online"), []byte(online), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestSourceIsTheBatteryAndWhetherACIsOnline(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	sup := Supply{Dir: dir}
-	sourceFixture(t, dir, "AC", "Mains", "1")
-	if got, err := sup.Source(); err != nil || got != NoBattery {
-		t.Errorf("without a battery: %s, %v; want no battery", got, err)
-	}
-	batteryFixture(t, dir, "BAT0", "75", "80")
-	if got, err := sup.Source(); err != nil || got != OnAC {
-		t.Errorf("plugged in: %s, %v; want AC", got, err)
-	}
-	sourceFixture(t, dir, "AC", "Mains", "0")
-	if got, err := sup.Source(); err != nil || got != OnBattery {
-		t.Errorf("unplugged: %s, %v; want battery", got, err)
-	}
-}
-
-func TestMains(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-
-	sourceFixture(t, dir, "AC", "Mains", "0")
-	sourceFixture(t, dir, "ucsi-1", "USB", "0")
-
-	sup := Supply{Dir: dir}
-	if mains, err := sup.Mains(); err != nil || mains != Unplugged {
-		t.Errorf("Mains() = (%v, %v), want (Unplugged, nil)", mains, err)
-	}
-
-	sourceFixture(t, dir, "ucsi-1", "USB", "1")
-	if mains, err := sup.Mains(); err != nil || mains != Plugged {
-		t.Errorf("Mains() = (%v, %v), want (Plugged, nil)", mains, err)
-	}
-}
-
-func TestMainsIgnoresOtherTypes(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	sourceFixture(t, dir, "BAT0", "Battery", "1")
-	sourceFixture(t, dir, "broken", "UPS", "1")
-
-	sup := Supply{Dir: dir}
-	if mains, err := sup.Mains(); err != nil || mains != Unplugged {
-		t.Errorf("Mains() = (%v, %v), want (Unplugged, nil)", mains, err)
-	}
-}
-
-func TestBatteryPrefersBAT0(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	batteryFixture(t, dir, "BAT1", "70", "75")
-	batteryFixture(t, dir, "BAT0", "75", "80")
-
-	sup := Supply{Dir: dir}
-	battery, err := sup.Battery()
-	if err != nil || battery == nil {
-		t.Fatalf("Battery() = (%v, %v), want BAT0", battery, err)
-	}
-	if battery.Name != "BAT0" {
-		t.Errorf("Battery().Name = %q, want BAT0", battery.Name)
-	}
-}
-
-func TestBatteryFallsBackToFirstBattery(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	batteryFixture(t, dir, "CMB0", "70", "75")
-
-	sup := Supply{Dir: dir}
-	battery, err := sup.Battery()
-	if err != nil || battery == nil || battery.Name != "CMB0" {
-		t.Errorf("Battery() = (%v, %v), want CMB0", battery, err)
-	}
-}
-
-func TestBatteryNone(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	sourceFixture(t, dir, "AC", "Mains", "1")
-
-	sup := Supply{Dir: dir}
-	battery, err := sup.Battery()
-	if err != nil || battery != nil {
-		t.Errorf("Battery() = (%v, %v), want (nil, nil)", battery, err)
-	}
-}
-
 func TestSetThresholdsOrder(t *testing.T) {
 	t.Parallel()
 
@@ -141,10 +39,7 @@ func TestSetThresholdsOrder(t *testing.T) {
 	dir := t.TempDir()
 	batteryFixture(t, dir, "BAT0", "95", "100")
 	sup := Supply{Dir: dir}
-	battery, err := sup.Battery()
-	if err != nil || battery == nil {
-		t.Fatalf("Battery() = (%v, %v)", battery, err)
-	}
+	battery := managed(t, sup)
 	if writable, err := battery.Writable(); err != nil || !writable {
 		t.Fatalf("Writable() = (%v, %v), want (true, nil)", writable, err)
 	}
@@ -167,10 +62,7 @@ func TestSetThresholdsNoopAtTarget(t *testing.T) {
 	batteryFixture(t, dir, "BAT0", "75", "80")
 
 	sup := Supply{Dir: dir}
-	battery, err := sup.Battery()
-	if err != nil || battery == nil {
-		t.Fatalf("Battery() = (%v, %v)", battery, err)
-	}
+	battery := managed(t, sup)
 	for _, attr := range []string{startAttr, endAttr} {
 		if err := os.Chmod(filepath.Join(battery.Path, attr), 0o400); err != nil {
 			t.Fatal(err)
@@ -243,27 +135,5 @@ func TestEnergyReadsEnergyNowOrChargeAtVoltage(t *testing.T) {
 				t.Errorf("EnergyMicrowattHours = %d, %v, %v; want %d, %v", got, known, err, tc.want, tc.known)
 			}
 		})
-	}
-}
-
-func TestBatteryIsNeverAPeripherals(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	mouse := filepath.Join(dir, "hidpp_battery_0")
-	if err := os.MkdirAll(mouse, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	for file, content := range map[string]string{"type": "Battery", "scope": "Device"} {
-		if err := os.WriteFile(filepath.Join(mouse, file), []byte(content+"\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	sup := Supply{Dir: dir}
-	if battery, err := sup.Battery(); err != nil || battery != nil {
-		t.Errorf("Battery() beside only a mouse = (%v, %v), want (nil, nil)", battery, err)
-	}
-	batteryFixture(t, dir, "CMB0", "70", "75")
-	if battery, err := sup.Battery(); err != nil || battery == nil || battery.Name != "CMB0" {
-		t.Errorf("Battery() beside a mouse = (%v, %v), want CMB0", battery, err)
 	}
 }

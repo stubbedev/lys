@@ -141,24 +141,25 @@ func dispatch(args []string, getenv config.Getenv, log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
+		supplies, err := supply.Supply{Dir: cfg.SupplyDir}.Read()
+		if err != nil {
+			return err
+		}
 		return withBus(log, func(conn *dbus.Conn) error {
-			pp, err := daemon.OpenProfile(context.Background(), cfg, log, conn)
+			pp, err := daemon.OpenProfile(context.Background(), cfg, log, conn, supplies.Mains)
 			if err != nil {
 				return err
 			}
-			var pc daemon.ProfileSetter
+			policy := daemon.Policy{Cfg: cfg, Log: log}
 			if pp != nil {
-				pc = pp
+				policy.Profile = pp
 			}
-			result, err := daemon.Eval(cfg, log, time.Now(), pc)
-			log.Info("evaluated", "result", result)
+			source := supplies.Source()
+			result, err := policy.Eval(time.Now(), supplies)
+			log.Info("evaluated", "source", source, "result", result)
 			if conn == nil {
 				log.Warn("device power left alone", "err", daemon.ErrNoBus)
 				return err
-			}
-			source, serr := supply.Supply{Dir: cfg.SupplyDir}.Source()
-			if serr != nil {
-				return errors.Join(err, serr)
 			}
 			return errors.Join(err, daemon.DevicePower{Cfg: cfg, Conn: conn, Log: log}.Apply(context.Background(), source))
 		})
@@ -233,24 +234,19 @@ func status(cfg config.Config, now time.Time, conn *dbus.Conn) (string, error) {
 	if conn != nil {
 		client = profile.NewClient(conn)
 	}
-	sup := supply.Supply{Dir: cfg.SupplyDir}
-
-	var out []byte
-	mains, err := sup.Mains()
+	supplies, err := supply.Supply{Dir: cfg.SupplyDir}.Read()
 	if err != nil {
 		return "", err
 	}
+
+	var out []byte
 	state := "on battery"
-	if mains == supply.Plugged {
+	if supplies.Mains == supply.Plugged {
 		state = "connected"
 	}
 	out = fmt.Appendf(out, "AC:          %s\n", state)
 
-	battery, err := sup.Battery()
-	if err != nil {
-		return "", err
-	}
-	if battery != nil {
+	if battery := supplies.Battery; battery != nil {
 		if thresholds, err := battery.Thresholds(); err == nil {
 			out = fmt.Appendf(out, "battery:     %s (%d-%d%%)\n", battery.Name, thresholds.Start, thresholds.End)
 		} else {
@@ -261,7 +257,7 @@ func status(cfg config.Config, now time.Time, conn *dbus.Conn) (string, error) {
 		}
 	}
 
-	in, err := daemon.ChargeInput(cfg, now, mains)
+	in, err := daemon.ChargeInput(cfg, now, supplies.Mains)
 	if err != nil {
 		return "", err
 	}
@@ -280,7 +276,7 @@ func status(cfg config.Config, now time.Time, conn *dbus.Conn) (string, error) {
 		out = fmt.Appendf(out, "prediction:  none yet, holding the base thresholds\n")
 	}
 
-	devices, err := daemon.PlanDevices(context.Background(), cfg, conn)
+	devices, err := daemon.PlanDevices(context.Background(), cfg, conn, supplies.Source())
 	out = appendDevices(out, cfg.Devices.Mode, devices, err)
 	sleeps, err := sleepcheck.Load(cfg.SleepsPath())
 	out = appendSleeps(out, sleeps, err, now.Location())

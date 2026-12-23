@@ -36,6 +36,8 @@ Each knob takes the first of its list that its driver offers in
 every cpufreq policy alike; a knob already at its value is not written. A
 driver that offers none of the list, or a write the kernel refuses, fails the
 switch with the knob's path, and the profile in force stays the last one set.
+A cpufreq policy whose CPUs are all offline is skipped, and gets the profile at
+the next check after they are back.
 The profile is kept in `/var/lib/lys-power/profile` and set again at start.
 
 The active profile is the `Active` property of `dev.stubbe.lys.Profile1` on
