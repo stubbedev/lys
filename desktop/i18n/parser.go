@@ -34,6 +34,17 @@ func parseResource(src string) *resource {
 	return res
 }
 
+// parseEntry parses the message or term source begins with, nil when it
+// does not parse.
+func parseEntry(source string) *entry {
+	p := &parser{src: source}
+	e, err := p.entryRuntime(0)
+	if err != nil {
+		return nil
+	}
+	return e
+}
+
 func (p *parser) fail(kind string) *parseError { return &parseError{kind: kind, pos: p.ptr} }
 
 func (p *parser) cur() (byte, bool) {

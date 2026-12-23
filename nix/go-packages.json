@@ -1123,8 +1123,11 @@
       "lib/intconv"
     ],
     "external": [
+      "bytes",
+      "cmp",
       "errors",
       "fmt",
+      "io",
       "io/fs",
       "maps",
       "math",
@@ -1134,12 +1137,15 @@
       "strconv",
       "strings",
       "sync",
+      "sync/atomic",
       "time"
     ],
     "testImports": [
-      "desktop/i18n/i18ntest"
+      "desktop/i18n/i18ntest",
+      "lib/testbuild"
     ],
     "testExternal": [
+      "reflect",
       "testing",
       "testing/fstest",
       "unicode"

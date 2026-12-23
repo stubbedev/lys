@@ -99,11 +99,11 @@ func (a Assets) Available() ([]LangID, error) {
 	slices.Sort(names)
 	var ids []LangID
 	for _, name := range names {
-		parts, err := a.partials(name)
+		carries, err := a.carries(name)
 		if err != nil {
 			return nil, err
 		}
-		if len(parts) == 0 {
+		if !carries {
 			continue
 		}
 		id, err := ParseLangID(name)
@@ -139,6 +139,24 @@ func (a Assets) partials(locale string) ([]partial, error) {
 	return all, nil
 }
 
+// carries says whether a locale has at least one partial.
+func (a Assets) carries(locale string) (bool, error) {
+	if a.file != "" {
+		files, err := a.partials(locale)
+		return len(files) > 0, err
+	}
+	for _, tree := range a.trees() {
+		found := false
+		if err := walkPartials(tree, locale, func(partial) error {
+			found = true
+			return fs.SkipAll
+		}); found || err != nil {
+			return found, err
+		}
+	}
+	return false, nil
+}
+
 // partial is one FTL file and the tree holding it.
 type partial struct {
 	tree fs.FS
@@ -148,27 +166,35 @@ type partial struct {
 // treePartials is one tree's partials of a locale, sorted; a tree
 // without the locale has none.
 func treePartials(tree fs.FS, locale string) ([]partial, error) {
-	if _, err := fs.Stat(tree, locale); errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
 	var files []partial
-	err := fs.WalkDir(tree, locale, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		name := d.Name()
-		if !d.IsDir() && strings.HasPrefix(name, "_") && strings.HasSuffix(name, ".ftl") {
-			files = append(files, partial{tree, p})
-		}
+	if err := walkPartials(tree, locale, func(p partial) error {
+		files = append(files, p)
 		return nil
-	})
-	if err != nil {
+	}); err != nil {
 		return nil, err
 	}
 	slices.SortFunc(files, func(x, y partial) int {
 		return slices.Compare(strings.Split(x.path, "/"), strings.Split(y.path, "/"))
 	})
 	return files, nil
+}
+
+// walkPartials visits one tree's partials of a locale, as fs.WalkDir
+// does, until visit returns fs.SkipAll.
+func walkPartials(tree fs.FS, locale string, visit func(partial) error) error {
+	if _, err := fs.Stat(tree, locale); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return fs.WalkDir(tree, locale, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		name := d.Name()
+		if d.IsDir() || !strings.HasPrefix(name, "_") || !strings.HasSuffix(name, ".ftl") {
+			return nil
+		}
+		return visit(partial{tree, p})
+	})
 }
 
 // Source is a locale's combined FTL, each partial followed by a
@@ -187,7 +213,7 @@ func (a Assets) Source(locale string) (string, error) {
 		b.Write(data)
 		b.WriteByte('\n')
 	}
-	return strings.ReplaceAll(b.String(), "\r\n", "\n"), nil
+	return foldNewlines(b.String()), nil
 }
 
 // Select negotiates the requested languages against the available
@@ -202,14 +228,18 @@ func Select(assets Assets, requested []LangID) (*Loader, error) {
 	supported := negotiate(requested, available)
 	l := &Loader{languages: supported}
 	for _, lang := range supported {
-		src, err := assets.Source(lang.String())
+		files, err := assets.partials(lang.String())
 		if err != nil {
 			return nil, err
 		}
-		if src == "" && lang.Equal(Fallback) {
+		if len(files) == 0 && lang.Equal(Fallback) {
 			return nil, fmt.Errorf("i18n: fallback language %s has no FTL partials", Fallback)
 		}
-		b, err := newBundle(lang, parseResource(src))
+		c, err := openCatalogue(files)
+		if err != nil {
+			return nil, err
+		}
+		b, err := newBundle(lang, c)
 		if err != nil {
 			return nil, err
 		}
@@ -225,7 +255,7 @@ func (l *Loader) Languages() []LangID { return slices.Clone(l.languages) }
 // or returns i18n-embed's `No localization for id: "<id>"` marker.
 func (l *Loader) Get(id string, args ...Arg) string {
 	for _, b := range l.bundles {
-		if msg := b.messages[id]; msg != nil && msg.value != nil {
+		if msg := b.catalogue.message(id); msg != nil && msg.value != nil {
 			return b.format(msg.value, argMap(args))
 		}
 	}
@@ -236,7 +266,7 @@ func (l *Loader) Get(id string, args ...Arg) string {
 // or returns i18n-embed's missing-attribute marker.
 func (l *Loader) Attr(id, attr string, args ...Arg) string {
 	for _, b := range l.bundles {
-		if msg := b.messages[id]; msg != nil {
+		if msg := b.catalogue.message(id); msg != nil {
 			if p := msg.attribute(attr); p != nil {
 				return b.format(p, argMap(args))
 			}
@@ -249,7 +279,7 @@ func (l *Loader) Attr(id, attr string, args ...Arg) string {
 // value.
 func (l *Loader) Has(id string) bool {
 	for _, b := range l.bundles {
-		if msg := b.messages[id]; msg != nil && msg.value != nil {
+		if msg := b.catalogue.message(id); msg != nil && msg.value != nil {
 			return true
 		}
 	}
@@ -260,7 +290,7 @@ func (l *Loader) Has(id string) bool {
 // attribute: an optional attribute is shown only where it exists.
 func (l *Loader) HasAttr(id, attr string) bool {
 	for _, b := range l.bundles {
-		if msg := b.messages[id]; msg != nil && msg.attribute(attr) != nil {
+		if msg := b.catalogue.message(id); msg != nil && msg.attribute(attr) != nil {
 			return true
 		}
 	}

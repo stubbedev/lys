@@ -102,6 +102,18 @@ func TestEnglishOwnPluralKeysAreChecked(t *testing.T) {
 	}
 }
 
+func TestGapsNameAMessageALineInTheFirstColumnSplits(t *testing.T) {
+	got, err := mapAssets(map[string]string{
+		"en-US/_a.ftl": "whole = {\n  $n }\nsplit = { NUMBER(\nn: 1) }\nclosed = { $n ->\n   *[other] x\n}\n",
+	}).Gaps()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"en-US: _a.ftl: split: a line of it begins in the first column"}; !slices.Equal(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
 func TestGapsNameACountShownWithoutAPluralSelect(t *testing.T) {
 	got, err := mapAssets(map[string]string{
 		"en-US/_a.ftl": "bare = { $count } items\n" +
@@ -209,7 +221,7 @@ func TestEmbeddedPartialsParseCleanly(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				res := parseResource(strings.ReplaceAll(string(data), "\r\n", "\n"))
+				res := parseResource(foldNewlines(string(data)))
 				for _, j := range res.junk {
 					t.Errorf("%s/%s: junk (%v): %q", name, f.path, j.err, j.content)
 				}

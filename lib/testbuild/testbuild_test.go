@@ -71,6 +71,22 @@ func TestAllocatedCountsTheBytesTheWorkAllocates(t *testing.T) {
 	}
 }
 
+func TestHeldCountsWhatAValueKeepsAndNotWhatItsMakingDropped(t *testing.T) {
+	SkipAllocBudget(t)
+	const kept, dropped = 1 << 20, 8 << 20
+	held := Held(func() []byte {
+		sink = append(sink[:0], new([64]byte))
+		scratch := make([]byte, dropped)
+		value := make([]byte, kept)
+		copy(value, scratch)
+		return value
+	})
+	sink = nil
+	if held.Bytes < kept || held.Bytes >= dropped {
+		t.Errorf("a value of %d bytes, made beside %d dropped, holds %d", kept, dropped, held.Bytes)
+	}
+}
+
 func TestOverlappingMeasurementsTakeTurns(t *testing.T) {
 	procs := runtime.GOMAXPROCS(0)
 	if procs < 2 {

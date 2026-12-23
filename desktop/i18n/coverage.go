@@ -12,8 +12,10 @@ import (
 // sorted: a message, term or attribute en-US has and it lacks, one it
 // has and en-US does not, a placeable set that differs from en-US's,
 // a variant key naming a plural category its language does not have,
-// a count shown without a plural select on it, and a catalogue without
-// a plural rule set. Each names the locale, the file and the id.
+// a count shown without a plural select on it, a message or term a
+// catalogue cannot look up because a line of it begins in the first
+// column, where an entry begins, and a catalogue without a plural rule
+// set. Each names the locale, the file and the id.
 func (a Assets) Gaps() ([]string, error) {
 	available, err := a.Available()
 	if err != nil {
@@ -33,6 +35,7 @@ func (a Assets) Gaps() ([]string, error) {
 			problems = append(problems, compareCatalogues(locale, reference, entries)...)
 		}
 		problems = append(problems, countGaps(locale, entries)...)
+		problems = append(problems, splitGaps(locale, entries)...)
 		rules, err := cardinalRulesFor(locale)
 		if err != nil {
 			problems = append(problems, err.Error())
@@ -46,13 +49,14 @@ func (a Assets) Gaps() ([]string, error) {
 
 // catalogued is one message, term or attribute of a catalogue: the file
 // defining it, the sorted placeables it references, the variant keys
-// naming a plural category and the counts it shows without selecting
-// on them.
+// naming a plural category, the counts it shows without selecting on
+// them, and whether the catalogue takes a line of it for another entry.
 type catalogued struct {
 	file             string
 	placeables       []string
 	pluralKeys       []pluralCategory
 	unselectedCounts []string
+	split            bool
 }
 
 var countVariables = []string{"count", "length", "max", "new", "total", "words"}
@@ -90,6 +94,17 @@ func countGaps(locale LangID, entries map[string]catalogued) []string {
 	return problems
 }
 
+func splitGaps(locale LangID, entries map[string]catalogued) []string {
+	var problems []string
+	for _, id := range slices.Sorted(maps.Keys(entries)) {
+		if entries[id].split {
+			problems = append(problems, fmt.Sprintf("%s: %s: %s: a line of it begins in the first column",
+				locale, entries[id].file, id))
+		}
+	}
+	return problems
+}
+
 func pluralGaps(locale LangID, rules pluralRules, entries map[string]catalogued) []string {
 	var problems []string
 	for _, id := range slices.Sorted(maps.Keys(entries)) {
@@ -110,6 +125,10 @@ func (a Assets) catalogueOf(locale LangID) (map[string]catalogued, error) {
 	if err != nil {
 		return nil, fmt.Errorf("i18n: listing the files of %s: %w", locale, err)
 	}
+	c, err := openCatalogue(files)
+	if err != nil {
+		return nil, err
+	}
 	entries := map[string]catalogued{}
 	for _, f := range files {
 		data, err := fs.ReadFile(f.tree, f.path)
@@ -117,12 +136,10 @@ func (a Assets) catalogueOf(locale LangID) (map[string]catalogued, error) {
 			return nil, fmt.Errorf("i18n: reading %s: %w", f.path, err)
 		}
 		file := strings.TrimPrefix(f.path, locale.String()+"/")
-		res := parseResource(strings.ReplaceAll(string(data), "\r\n", "\n"))
+		res := parseResource(foldNewlines(string(data)))
 		for _, e := range res.entries {
-			id := e.id
-			if e.term {
-				id = "-" + id
-			}
+			id := e.key()
+			split := c.entry(id) == nil
 			fields := map[string]*pattern{id: e.value}
 			for _, attr := range e.attrs {
 				fields[id+"."+attr.id] = attr.value
@@ -136,6 +153,7 @@ func (a Assets) catalogueOf(locale LangID) (map[string]catalogued, error) {
 					placeables:       placeablesOf(fields[field]),
 					pluralKeys:       pluralKeysOf(fields[field]),
 					unselectedCounts: unselectedCountsOf(fields[field]),
+					split:            split,
 				}
 			}
 		}

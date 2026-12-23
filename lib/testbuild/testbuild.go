@@ -57,6 +57,25 @@ func AllocatedAfter(warm, f func()) Allocation {
 	return Allocation{Mallocs: after.Mallocs - before.Mallocs, Bytes: after.TotalAlloc - before.TotalAlloc}
 }
 
+// Held is what the value make returns keeps alive on the heap, counted
+// after collecting everything unreachable.
+func Held[T any](make func() T) Allocation {
+	measuring.Lock()
+	defer measuring.Unlock()
+	before := live()
+	v := make()
+	after := live()
+	runtime.KeepAlive(v)
+	return Allocation{Mallocs: after.HeapObjects - before.HeapObjects, Bytes: after.HeapAlloc - before.HeapAlloc}
+}
+
+func live() (stats runtime.MemStats) {
+	runtime.GC()
+	runtime.GC()
+	runtime.ReadMemStats(&stats)
+	return stats
+}
+
 // Mallocs is how many heap objects f allocates, as Allocated counts them.
 func Mallocs(f func()) uint64 { return Allocated(f).Mallocs }
 

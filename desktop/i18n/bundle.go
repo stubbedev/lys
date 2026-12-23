@@ -21,20 +21,20 @@ func Unisolated(s string) string { return isolation.Replace(s) }
 // maxPlaceables is fluent-bundle's billion-laughs guard.
 const maxPlaceables = 100
 
-// bundle is one language's resource: fluent-bundle's FluentBundle with
-// a single locale and no registered functions (i18n-embed adds none).
+// bundle is one language's catalogue: fluent-bundle's FluentBundle with
+// a single locale and no registered functions (i18n-embed adds none). As
+// FluentBundle::add_resource has it, a duplicate id keeps the first
+// definition.
 type bundle struct {
-	locale   LangID
-	plural   pluralRules
-	formats  localeFormats
-	messages map[string]*entry
-	terms    map[string]*entry
+	locale    LangID
+	plural    pluralRules
+	formats   localeFormats
+	catalogue *catalogue
 }
 
-// newBundle adds a resource the way FluentBundle::add_resource does: a
-// duplicate id keeps the first definition. A locale without a plural
-// rule set or number and date formats is an error.
-func newBundle(locale LangID, res *resource) (*bundle, error) {
+// newBundle is c as locale reads it. A locale without a plural rule set
+// or number and date formats is an error.
+func newBundle(locale LangID, c *catalogue) (*bundle, error) {
 	rules, err := cardinalRulesFor(locale)
 	if err != nil {
 		return nil, err
@@ -43,24 +43,7 @@ func newBundle(locale LangID, res *resource) (*bundle, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &bundle{
-		locale:   locale,
-		plural:   rules,
-		formats:  formats,
-		messages: map[string]*entry{},
-		terms:    map[string]*entry{},
-	}
-	for i := range res.entries {
-		e := &res.entries[i]
-		table := b.messages
-		if e.term {
-			table = b.terms
-		}
-		if _, dup := table[e.id]; !dup {
-			table[e.id] = e
-		}
-	}
-	return b, nil
+	return &bundle{locale: locale, plural: rules, formats: formats, catalogue: c}, nil
 }
 
 func (e *entry) attribute(name string) *pattern {
@@ -196,7 +179,7 @@ func (s *scope) writeInline(w *strings.Builder, e inlineExpr) {
 	case numberLiteral:
 		tryNumber(x.raw).write(w)
 	case messageRef:
-		msg := s.bundle.messages[x.id]
+		msg := s.bundle.catalogue.message(x.id)
 		switch {
 		case msg == nil:
 			s.writeRefError(w, x)
@@ -213,7 +196,7 @@ func (s *scope) writeInline(w *strings.Builder, e inlineExpr) {
 		}
 	case termRef:
 		s.localArgs = s.namedArgs(x.args)
-		term := s.bundle.terms[x.id]
+		term := s.bundle.catalogue.term(x.id)
 		switch {
 		case term == nil:
 			s.writeRefError(w, x)
