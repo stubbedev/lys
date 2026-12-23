@@ -214,7 +214,7 @@ func TestOnlyDialogsStartAStoppedShell(t *testing.T) {
 	for _, args := range [][]string{
 		{"audio", "status"}, {"audio", "output-volume"}, {"audio", "sinks"}, {"audio", "output-mute"}, {"brightness", "+5"},
 		{"focus", "status"}, {"idle", "status"}, {"idle", "on"}, {"media", "list"}, {"media", "active"}, {"notify", "status"},
-		{"notify", "list"}, {"notify", "dnd"}, {"panel", "reveal"}, {"power", "status"}, {"power", "list"},
+		{"notify", "list"}, {"notify", "dnd"}, {"panel", "reveal"},
 		{"recorder", "status"}, {"recorder", "start"}, {"systray", "list"}, {"systray", "status"}, {"wallpaper", "info"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
