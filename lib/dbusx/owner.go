@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -76,6 +77,30 @@ func nameOwner(ctx context.Context, conn *dbus.Conn, name string) (owner string,
 		return "", call.ResponseSequence, fmt.Errorf("owner of %s: %w", name, err)
 	}
 	return owner, call.ResponseSequence, nil
+}
+
+// ProcessID returns the pid of the process that owns name; a name nobody
+// owns is an error.
+func ProcessID(ctx context.Context, conn *dbus.Conn, name string) (int, error) {
+	var pid uint32
+	err := conn.BusObject().CallWithContext(ctx, bus+".GetConnectionUnixProcessID", 0, name).Store(&pid)
+	if err != nil {
+		return 0, fmt.Errorf("the process of %s: %w", name, err)
+	}
+	id, err := intconv.Exact[int](pid)
+	if err != nil {
+		return 0, fmt.Errorf("the process of %s: %w", name, err)
+	}
+	return id, nil
+}
+
+// ActivatableNames returns the names the bus can start a service for.
+func ActivatableNames(ctx context.Context, conn *dbus.Conn) ([]string, error) {
+	var names []string
+	if err := conn.BusObject().CallWithContext(ctx, bus+".ListActivatableNames", 0).Store(&names); err != nil {
+		return nil, fmt.Errorf("list the activatable names: %w", err)
+	}
+	return names, nil
 }
 
 // OwnerMatch matches the NameOwnerChanged signals the bus sends about

@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"slices"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/procwait"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -48,18 +51,61 @@ func (c *Client) Lock(ctx context.Context) error { return c.remote.Call(ctx, "Lo
 func (c *Client) Inspect(ctx context.Context) error { return c.remote.Call(ctx, "Inspect", nil) }
 
 // Start has the bus start the shell and returns once it serves its
-// interfaces; a shell that runs is left as it is.
+// interfaces; a shell that serves them is left as it is, also one the bus
+// has no service file for.
 func (c *Client) Start(ctx context.Context) error {
+	if _, err := dbusx.NameOwner(ctx, c.conn, Address.Name); !dbusx.Unowned(err) {
+		return err
+	}
 	if err := c.conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.StartServiceByName", 0, Address.Name, uint32(0)).Err; err != nil {
 		return fmt.Errorf("start the shell: %w", err)
 	}
 	return nil
 }
 
-// Stop has the shell quit and returns once it has left the session, which
-// can then have another. A session without a shell is
+// Restart stops the shell, if the session has one, and starts it again. A
+// session whose bus cannot start a shell keeps the one it has.
+func (c *Client) Restart(ctx context.Context) error {
+	startable, err := dbusx.ActivatableNames(ctx, c.conn)
+	if err != nil {
+		return fmt.Errorf("look for how to start the shell: %w", err)
+	}
+	if !slices.Contains(startable, Address.Name) {
+		return fmt.Errorf("the session bus has no service file for %s, so it could not start the shell again", Address.Name)
+	}
+	if err := c.Stop(ctx); err != nil && !errors.Is(err, dbusx.ErrNotRunning) {
+		return err
+	}
+	return c.Start(ctx)
+}
+
+// Stop has the shell quit and returns once its process has ended, so that
+// the session, and systemd, can have another; a shell this very process
+// serves only has to leave the bus. A session without a shell is
 // dbusx.ErrNotRunning.
 func (c *Client) Stop(ctx context.Context) error {
+	pid, err := dbusx.ProcessID(ctx, c.conn, AppID)
+	if dbusx.Unowned(err) || err == nil && pid == os.Getpid() {
+		return c.leave(ctx)
+	}
+	if err != nil {
+		return fmt.Errorf("stop the shell: %w", err)
+	}
+	process, err := procwait.Open(pid)
+	if errors.Is(err, os.ErrProcessDone) {
+		return c.leave(ctx)
+	}
+	if err != nil {
+		return fmt.Errorf("stop the shell: %w", err)
+	}
+	err = c.leave(ctx)
+	if err == nil {
+		err = process.Wait(ctx)
+	}
+	return errors.Join(err, process.Close())
+}
+
+func (c *Client) leave(ctx context.Context) error {
 	left, failed := make(chan struct{}, 1), make(chan error, 1)
 	watch, err := dbusx.WatchSignals(ctx, c.conn, dbusx.FromBus(),
 		func(err error) {

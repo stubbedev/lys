@@ -189,9 +189,9 @@ func (b *keyringBus) findProvider(ctx context.Context) (providerFinding, error) 
 		}
 		return providerFinding{locked: fmt.Sprintf("%s runs as %s with its wallet closed: %s", kwallet.name, b.describe(ctx, owner), pamKwalletAdvice)}, nil
 	}
-	var activatable []string
-	if err := b.conn.BusObject().CallWithContext(ctx, busInterface+".ListActivatableNames", 0).Store(&activatable); err != nil {
-		return providerFinding{}, fmt.Errorf("list activatable names: %w", err)
+	activatable, err := dbusx.ActivatableNames(ctx, b.conn)
+	if err != nil {
+		return providerFinding{}, err
 	}
 	for _, kwallet := range kwalletServices {
 		if slices.Contains(activatable, kwallet.name) {
@@ -249,11 +249,11 @@ func (b *keyringBus) kwalletOpen(ctx context.Context, owner string, path dbus.Ob
 }
 
 func (b *keyringBus) describe(ctx context.Context, owner string) string {
-	var pid uint32
-	if err := b.conn.BusObject().CallWithContext(ctx, busInterface+".GetConnectionUnixProcessID", 0, owner).Store(&pid); err != nil {
+	pid, err := dbusx.ProcessID(ctx, b.conn, owner)
+	if err != nil {
 		return owner
 	}
-	comm, err := os.ReadFile("/proc/" + strconv.FormatUint(uint64(pid), 10) + "/comm")
+	comm, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/comm")
 	if err != nil {
 		return fmt.Sprintf("%s (pid %d)", owner, pid)
 	}

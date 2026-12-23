@@ -29,6 +29,7 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/power"
 	"github.com/stubbedev/lys/ctl/ops/secret"
 	"github.com/stubbedev/lys/ctl/ops/session"
+	"github.com/stubbedev/lys/ctl/ops/shell"
 	"github.com/stubbedev/lys/ctl/ops/system"
 	"github.com/stubbedev/lys/ctl/ops/tray"
 	"github.com/stubbedev/lys/ctl/ops/vault"
@@ -66,6 +67,7 @@ func Nouns(c *dial.Connections) []op.Noun {
 		power.Noun(c),
 		secret.Noun(c),
 		session.Noun(c),
+		shell.Noun(c),
 		system.Noun(),
 		tray.Noun(c),
 		vault.Noun(c),

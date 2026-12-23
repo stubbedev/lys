@@ -2,6 +2,7 @@ package dbusx_test
 
 import (
 	"context"
+	"os"
 	"slices"
 	"testing"
 	"time"
@@ -116,6 +117,33 @@ func TestNameOwnerIsTheUniqueName(t *testing.T) {
 	}
 	if owner, err := dbusx.NameOwner(context.Background(), client, "dev.stubbe.lys.Late"); err != nil || owner != service.Names()[0] {
 		t.Fatalf("NameOwner = %q, %v; want %s", owner, err, service.Names()[0])
+	}
+}
+
+func TestProcessIDIsTheOwnersPid(t *testing.T) {
+	conn := dbustest.Start(t).Conn(t)
+	if pid, err := dbusx.ProcessID(t.Context(), conn, "dev.stubbe.lys.Late"); !dbusx.Unowned(err) {
+		t.Errorf("ProcessID of an unowned name = %d, %v", pid, err)
+	}
+	if pid, err := dbusx.ProcessID(t.Context(), conn, conn.Names()[0]); err != nil || pid != os.Getpid() {
+		t.Errorf("ProcessID = %d, %v; want this process, %d", pid, err, os.Getpid())
+	}
+}
+
+func TestActivatableNamesHasWhatTheBusCanStart(t *testing.T) {
+	const name = "dev.stubbe.lys.Late"
+	service, started := dbustest.Unstartable(t, name)
+	for _, tc := range []struct {
+		bus  *dbustest.Bus
+		want bool
+	}{{dbustest.Start(t, service), true}, {dbustest.Start(t), false}} {
+		names, err := dbusx.ActivatableNames(t.Context(), tc.bus.Conn(t))
+		if err != nil || slices.Contains(names, name) != tc.want {
+			t.Errorf("ActivatableNames = %q, %v; want %s in it: %v", names, err, name, tc.want)
+		}
+	}
+	if started() {
+		t.Error("asking what the bus can start started it")
 	}
 }
 

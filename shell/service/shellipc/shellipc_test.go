@@ -161,12 +161,13 @@ func TestOnlyStartStartsTheShell(t *testing.T) {
 
 func TestStartLeavesARunningShellAsItIs(t *testing.T) {
 	service, started := dbustest.Unstartable(t, shellbus.Name)
-	bus := dbustest.Start(t, service)
-	conn := bus.Conn(t)
-	shell := &fakeShell{conn: conn}
-	shellbustest.Serve(t, conn, NewDaemon(shell).Export)
-	if err := NewClient(bus.Conn(t)).Start(t.Context()); err != nil || started() || len(shell.asked.Load()) != 0 {
-		t.Errorf("start: %v, started another %v, the shell was asked %q", err, started(), shell.asked.Load())
+	for _, bus := range []*dbustest.Bus{dbustest.Start(t, service), dbustest.Start(t)} {
+		conn := bus.Conn(t)
+		shell := &fakeShell{conn: conn}
+		shellbustest.Serve(t, conn, NewDaemon(shell).Export)
+		if err := NewClient(bus.Conn(t)).Start(t.Context()); err != nil || started() || len(shell.asked.Load()) != 0 {
+			t.Errorf("start: %v, started another %v, the shell was asked %q", err, started(), shell.asked.Load())
+		}
 	}
 }
 

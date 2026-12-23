@@ -120,9 +120,9 @@ func (d *Daemon) Hold(app, reason string, sender dbus.Sender) (uint32, *dbus.Err
 func callerLeft() *dbus.Error { return dbusx.Failed("the caller left the bus") }
 
 func (d *Daemon) processOf(owner string) (int32, error) {
-	var pid uint32
-	if err := d.conn.BusObject().Call("org.freedesktop.DBus.GetConnectionUnixProcessID", 0, owner).Store(&pid); err != nil {
-		return 0, fmt.Errorf("the process of %s: %w", owner, err)
+	pid, err := dbusx.ProcessID(context.Background(), d.conn, owner)
+	if err != nil {
+		return 0, err
 	}
 	id, err := intconv.Exact[int32](pid)
 	if err != nil {

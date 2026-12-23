@@ -18,7 +18,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/procwait"
 )
 
 // syscallsChild names the test a child of this binary runs traced.
@@ -205,32 +205,14 @@ func groupMembers(pgid int) ([]int, error) {
 }
 
 func awaitExit(ctx context.Context, pid int) error {
-	fd, err := unix.PidfdOpen(pid, 0)
-	if errors.Is(err, unix.ESRCH) {
+	process, err := procwait.Open(pid)
+	if errors.Is(err, os.ErrProcessDone) {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("open a pidfd of process %d: %w", pid, err)
+		return err
 	}
-	defer func() { _ = unix.Close(fd) }()
-	fds := []unix.PollFd{{Fd: intconv.Must[int32](fd), Events: unix.POLLIN}}
-	for {
-		timeout := -1
-		if deadline, ok := ctx.Deadline(); ok {
-			timeout = max(0, intconv.Clamp[int](time.Until(deadline).Milliseconds()))
-		}
-		n, err := unix.Poll(fds, timeout)
-		switch {
-		case errors.Is(err, unix.EINTR):
-			continue
-		case err != nil:
-			return fmt.Errorf("poll the pidfd of process %d: %w", pid, err)
-		case n > 0:
-			return nil
-		case timeout == 0:
-			return fmt.Errorf("process %d still runs: %w", pid, context.DeadlineExceeded)
-		}
-	}
+	return errors.Join(process.Wait(ctx), process.Close())
 }
 
 func mark(path string) {

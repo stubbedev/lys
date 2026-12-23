@@ -117,8 +117,7 @@ func TestTheShellServesEveryInterfaceOnceItHasItsName(t *testing.T) {
 			t.Errorf("%s is owned by %s, the shell's name by %s", name, owner, shared)
 		}
 	}
-	var pid uint32
-	if err := conn.BusObject().Call("org.freedesktop.DBus.GetConnectionUnixProcessID", 0, shared).Store(&pid); err != nil || int(pid) != s.cmd.Process.Pid {
+	if pid, err := dbusx.ProcessID(t.Context(), conn, shared); err != nil || pid != s.cmd.Process.Pid {
 		t.Errorf("the shared connection belongs to pid %d (%v), want the shell's %d", pid, err, s.cmd.Process.Pid)
 	}
 	awaitBar(t)
@@ -174,11 +173,11 @@ func activatedShell(t *testing.T) dbustest.Service {
 
 func killWithTheTest(t *testing.T, conn *dbus.Conn, owner string) {
 	t.Helper()
-	var pid uint32
-	if err := conn.BusObject().Call("org.freedesktop.DBus.GetConnectionUnixProcessID", 0, owner).Store(&pid); err != nil {
+	pid, err := dbusx.ProcessID(t.Context(), conn, owner)
+	if err != nil {
 		t.Fatal(err)
 	}
-	shell, err := os.FindProcess(int(pid))
+	shell, err := os.FindProcess(pid)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,8 +226,7 @@ func TestADialogCallWhileTheShellStartsIsAnswered(t *testing.T) {
 		t.Fatalf("%s has the owner %s before the shell's services are up", shellbus.Name, owner)
 	}
 	requireDialogCallAnswered(t, conn)
-	var pid uint32
-	if err := conn.BusObject().Call("org.freedesktop.DBus.GetConnectionUnixProcessID", 0, ownerOf(t, conn, shellbus.Name)).Store(&pid); err != nil || int(pid) != s.cmd.Process.Pid {
+	if pid, err := dbusx.ProcessID(t.Context(), conn, ownerOf(t, conn, shellbus.Name)); err != nil || pid != s.cmd.Process.Pid {
 		t.Errorf("pid %d (%v) answered, want the shell that was starting, %d", pid, err, s.cmd.Process.Pid)
 	}
 }

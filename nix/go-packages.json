@@ -427,6 +427,7 @@
       "ctl/ops/power",
       "ctl/ops/secret",
       "ctl/ops/session",
+      "ctl/ops/shell",
       "ctl/ops/system",
       "ctl/ops/tray",
       "ctl/ops/vault",
@@ -1411,6 +1412,34 @@
       "lib/testbuild",
       "lib/testhome",
       "lib/wmipc"
+    ],
+    "testExternal": [
+      "slices",
+      "strings",
+      "testing"
+    ]
+  },
+  "ctl/ops/shell": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "lib/dbusx",
+      "lib/third_party/godbus",
+      "shell/service/shellipc"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "time"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "lib/dbustest",
+      "lib/shellbus",
+      "lib/shellbus/shellbustest",
+      "lib/testbuild",
+      "lib/testhome"
     ],
     "testExternal": [
       "slices",
@@ -4637,7 +4666,7 @@
     "imports": [
       "lib/gpu",
       "lib/gputest",
-      "lib/intconv",
+      "lib/procwait",
       "lib/render",
       "lib/testbuild",
       "lib/waittest",
@@ -5956,6 +5985,7 @@
   },
   "lib/dbusx": {
     "imports": [
+      "lib/intconv",
       "lib/logutil",
       "lib/third_party/godbus",
       "lib/third_party/godbus/introspect"
@@ -5978,7 +6008,6 @@
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
       "lib/fdtest",
-      "lib/intconv",
       "lib/sockdir",
       "lib/srcroot",
       "lib/testbuild",
@@ -8223,6 +8252,27 @@
       "errors",
       "io/fs",
       "os",
+      "testing"
+    ]
+  },
+  "lib/procwait": {
+    "imports": [
+      "lib/intconv"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "golang.org/x/sys/unix",
+      "os"
+    ],
+    "testImports": [
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "io",
+      "os/exec",
       "testing"
     ]
   },
@@ -18298,13 +18348,16 @@
   "shell/service/shellipc": {
     "imports": [
       "lib/dbusx",
+      "lib/procwait",
       "lib/shellbus",
       "lib/third_party/godbus"
     ],
     "external": [
       "context",
       "errors",
-      "fmt"
+      "fmt",
+      "os",
+      "slices"
     ],
     "testImports": [
       "lib/dbustest",
@@ -18313,9 +18366,10 @@
       "lib/testhome"
     ],
     "testExternal": [
-      "slices",
+      "os/exec",
       "strings",
-      "testing"
+      "testing",
+      "time"
     ]
   },
   "shell/service/sleepreport": {

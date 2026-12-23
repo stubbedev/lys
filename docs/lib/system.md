@@ -154,6 +154,7 @@ func main() {
 | A signal whose arguments are not read | `NewSignal` with a `T` without fields: it decodes whatever the signal carries |
 | Methods run one at a time in arrival order | `Interface.Ordered` |
 | Following a service that starts or restarts | `WatchOwner`, `NameOwner` |
+| The process behind a name; the names the bus can start | `ProcessID`; `ActivatableNames` |
 | One peer's signals, decoded | `WatchSignals` with an `On` route per signal, from `FromOwner(name)` or `FromBus()` |
 | That peer's name changing owner, in order with its signals | an `OnOwnerChange` route in the same watch |
 | Every name changing owner, or those in a namespace | `OnNameOwnerChanged`, narrowed by `WithArg0` or `WithArg0Namespace` |
@@ -552,6 +553,7 @@ real `localedef` output for tests.
 | `peercred` | Who is at a Unix socket's other end: `Of` reads its `Credentials` (uid, gid, pid, from `SO_PEERCRED`), `PIDFDOf` opens a `PIDFD` of that process (`SO_PEERPIDFD`), which keeps naming it after its pid is reused and tells whether it has `Exited`; `OfFD` and `PIDFDOfFD` do the same for a raw connected socket descriptor. `Adopt` takes over a pidfd handed over by other means, such as a bus's `ProcessFD`. A kernel before Linux 6.5 has none: `ErrNoPIDFD` |
 | `parallel` | `Background` is how many goroutines background work (image decodes) may keep running: one fewer than GOMAXPROCS and at least one, so a frame loop in the same process always finds a processor. `Each` runs a function over every index of a range on that many goroutines, each with its own worker state, on the caller alone when that is one |
 | `lru` | `Cache` is the byte-budget least-recently-used map every decoded or rendered cache shares (shaped text, glyph, shadow and path masks, stylesheet images): `Get` refreshes an entry, `Fetch` builds a missing one outside the lock and keeps the first of two racing builds, `Put` evicts the coldest entries past the budget and always keeps the one put; entries live in shared chunks, so churn allocates nothing |
+| `procwait` | The end of a process that is no child: `Open(pid)` holds the process by its pidfd and `Wait` returns once it has ended |
 | `procstat` | A process's `/proc/<pid>/stat`: `Of(pid)` and `Read(path)` return its command name, state, CPU ticks (user plus system) and start time, parsing the command name by its last `)` so a name holding one stays whole; `Parse` takes a stat file already read |
 | `kernfile` | Reads the files of procfs, sysfs and cgroupfs with open, read and close alone, where the `os` package sets each up for the runtime's poller: a `Reader` keeps one buffer from file to file and takes names relative to an open directory (`Read`, `ReadAt`, `ReadUntil`, `ReadLinkAt`, `OpenDirAt`), and `Fields` walks the `key: value` lines of a status file in place |
 | `debug` | `Log` traces only in builds with the `lysdebug` tag; otherwise it compiles out with its arguments. `LYS_DEBUG` selects categories: unset, empty or `*` for all, a comma-separated list for those, `-name` to exclude one |
