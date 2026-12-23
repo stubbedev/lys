@@ -369,9 +369,14 @@ func (c *Client) NewMail(ev mailapi.NewMailEvent) {
 	}
 }
 
+// Reveal shows a message in its folder, a draft to write on.
 func (c *Client) Reveal(env mailapi.Envelope) {
 	c.messages.reveal(env.ID)
 	c.show(FolderOf(env.Account, env.Folder))
+	if slices.Contains(env.Flags, mailapi.FlagDraft) {
+		c.compose(Resume(env.ID))
+		return
+	}
 	c.reader.show(env.ID, env.Subject)
 }
 

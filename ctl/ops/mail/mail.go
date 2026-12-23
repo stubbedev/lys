@@ -23,9 +23,12 @@ func noun(on op.Service[mailbox], shown op.Service[window]) op.Noun {
 		Declare: func() []op.Operation {
 			return []op.Operation{
 				accounts(on), folders(on), identities(on), sync(on),
-				list(on), search(on), thread(on), show(on), raw(on), save(on),
+				signIn(on), watch(on), watchUnread(on),
+				list(on), search(on), thread(on), show(on), envelope(on), display(on), raw(on), attachment(on), save(on),
 				mark(on), archive(on), trash(on), junk(on), move(on), remove(on),
-				send(on), compose(shown), open(on, shown), reply(on, shown), forward(on, shown),
+				send(on), sendReply(on), sendForward(on),
+				drafts(on), draft(on), saveDraft(on),
+				compose(shown), open(on, shown), reply(on, shown), forward(on, shown),
 			}
 		},
 	}
@@ -212,5 +215,30 @@ func sync(on op.Service[mailbox]) op.Operation {
 			}
 			return op.Answer(op.Text(strings.Join(s.Accounts, ", ")), op.Text("looking for new mail"))
 		},
+	})
+}
+
+type SigningIn struct {
+	Account string `json:"account"`
+	Address string `json:"address"`
+}
+
+func signIn(on op.Service[mailbox]) op.Operation {
+	return op.New(on, op.Spec[mailbox, string, SigningIn]{
+		Verb: "sign-in", Effect: op.Write,
+		Summary: "Begin to sign in to an account in a browser",
+		Help:    "It prints the address of the page to sign in on. The account connects once that is done there; accounts shows its state.",
+		Params: func(account *string) []op.Param {
+			return []op.Param{accountParam(on, op.Arg("account", account, accountHelp))}
+		},
+		Run: func(ctx context.Context, m mailbox, name string) (SigningIn, error) {
+			account, err := accountCalled(ctx, m, name)
+			if err != nil {
+				return SigningIn{}, err
+			}
+			address, err := m.SignIn(ctx, account.ID)
+			return SigningIn{Account: account.ID, Address: address}, err
+		},
+		View: func(s SigningIn) op.Document { return op.Answer(op.Text(s.Address)) },
 	})
 }

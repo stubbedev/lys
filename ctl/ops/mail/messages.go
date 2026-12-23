@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
+	"github.com/stubbedev/lys/mail/answer"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
 	"github.com/stubbedev/lys/mail/shelf"
@@ -70,17 +71,10 @@ func (m Message) state() string {
 	return strings.Join(words, ", ")
 }
 
-func sender(from mailapi.Address) string {
-	if from.Name != "" {
-		return from.Name
-	}
-	return from.Addr
-}
-
 var messageFields = op.Fields[Message]{
 	{Label: "Message", Value: func(m Message) op.Value { return op.Count(m.ID) }},
 	{Label: "Date", Value: func(m Message) op.Value { return op.Time(m.Date.Local()) }},
-	{Label: "From", Value: func(m Message) op.Value { return op.Text(sender(m.From)) }},
+	{Label: "From", Value: func(m Message) op.Value { return op.Text(answer.DisplayName(m.From)) }},
 	{Label: "Subject", Value: func(m Message) op.Value { return op.Text(m.Subject) }},
 	{Label: "State", Value: func(m Message) op.Value { return op.Text(m.state()).In(op.Muted) }},
 }
@@ -91,7 +85,7 @@ func messageParam(on op.Service[mailbox], param op.Param) op.Param {
 	return param.Completing(named.Completing(on, func(ctx context.Context, m mailbox) ([]Message, error) {
 		return messagesOf(m.Inboxes(ctx, mailapi.Filter{}, mailapi.Cursor{}, defaultLimit))
 	}, func(m Message) op.Candidate {
-		return op.Candidate{Value: strconv.FormatInt(m.ID, 10), Help: sender(m.From) + ": " + m.Subject}
+		return op.Candidate{Value: strconv.FormatInt(m.ID, 10), Help: answer.DisplayName(m.From) + ": " + m.Subject}
 	}))
 }
 
@@ -104,11 +98,16 @@ type pageParams struct {
 }
 
 func (p *pageParams) params(on op.Service[mailbox]) []op.Param {
-	p.Limit = defaultLimit
-	return []op.Param{
+	return append([]op.Param{
 		op.Flag("unread", &p.Unread, "Only unread messages").Short('u'),
 		op.Flag("flagged", &p.Flagged, "Only flagged messages").Short('f'),
 		op.Flag("attachments", &p.Attachments, "Only messages with attachments"),
+	}, p.span(on)...)
+}
+
+func (p *pageParams) span(on op.Service[mailbox]) []op.Param {
+	p.Limit = defaultLimit
+	return []op.Param{
 		messageParam(on, op.Flag("before", &p.Before, "Only messages older than this one, to go on where a list ended")),
 		op.Flag("limit", &p.Limit, "How many messages to list, at most 500").Short('n'),
 	}
@@ -220,36 +219,61 @@ func thread(on op.Service[mailbox]) op.Operation {
 	})
 }
 
+type Envelope struct {
+	ID        int64             `json:"id"`
+	Thread    int64             `json:"thread"`
+	Account   string            `json:"account"`
+	Folder    string            `json:"folder"`
+	Date      time.Time         `json:"date"`
+	From      mailapi.Address   `json:"from"`
+	To        []mailapi.Address `json:"to"`
+	Cc        []mailapi.Address `json:"cc"`
+	ReplyTo   []mailapi.Address `json:"reply_to"`
+	Subject   string            `json:"subject"`
+	MessageID string            `json:"message_id"`
+	InReplyTo string            `json:"in_reply_to"`
+	Size      int64             `json:"size"`
+	Unread    bool              `json:"unread"`
+	Flagged   bool              `json:"flagged"`
+}
+
+func envelopeOf(ctx context.Context, m mailbox, message int64) (Envelope, error) {
+	e, err := m.Envelope(ctx, message)
+	return Envelope{
+		ID: e.ID, Thread: e.Thread, Account: e.Account, Folder: e.Folder, Date: time.Unix(e.Date, 0).UTC(),
+		From: e.From, To: e.To, Cc: e.Cc, ReplyTo: e.ReplyTo, Subject: e.Subject,
+		MessageID: e.MessageID, InReplyTo: e.InReplyTo, Size: e.Size,
+		Unread: !slices.Contains(e.Flags, mailapi.FlagSeen), Flagged: slices.Contains(e.Flags, mailapi.FlagFlagged),
+	}, err
+}
+
 type Letter struct {
-	ID          int64                `json:"id"`
-	Thread      int64                `json:"thread"`
-	Account     string               `json:"account"`
-	Folder      string               `json:"folder"`
-	Date        time.Time            `json:"date"`
-	From        mailapi.Address      `json:"from"`
-	To          []mailapi.Address    `json:"to"`
-	Cc          []mailapi.Address    `json:"cc"`
-	Subject     string               `json:"subject"`
+	Envelope
+
 	Text        string               `json:"text"`
 	HTML        string               `json:"html,omitempty"`
 	Attachments []mailapi.Attachment `json:"attachments"`
 }
 
-var letterFields = op.Fields[Letter]{
-	{Label: "From", Value: func(l Letter) op.Value { return op.Text(mailto.Format([]mailapi.Address{l.From})) }},
-	{Label: "To", Value: func(l Letter) op.Value { return op.Text(mailto.Format(l.To)) }},
-	{Label: "Cc", Value: func(l Letter) op.Value { return op.Text(mailto.Format(l.Cc)) }},
-	{Label: "Date", Value: func(l Letter) op.Value { return op.Time(l.Date.Local()) }},
-	{Label: "Folder", Value: func(l Letter) op.Value { return op.Text(l.Account + "/" + l.Folder).In(op.Muted) }},
-	{Label: "Subject", Value: func(l Letter) op.Value { return op.Text(l.Subject) }},
+var envelopeFields = op.Fields[Envelope]{
+	{Label: "From", Value: func(e Envelope) op.Value { return op.Text(mailto.Format([]mailapi.Address{e.From})) }},
+	{Label: "To", Value: func(e Envelope) op.Value { return op.Text(mailto.Format(e.To)) }},
+	{Label: "Cc", Value: func(e Envelope) op.Value { return op.Text(mailto.Format(e.Cc)) }},
+	{Label: "Date", Value: func(e Envelope) op.Value { return op.Time(e.Date.Local()) }},
+	{Label: "Folder", Value: func(e Envelope) op.Value { return op.Text(e.Account + "/" + e.Folder).In(op.Muted) }},
+	{Label: "Subject", Value: func(e Envelope) op.Value { return op.Text(e.Subject) }},
 }
 
 func (l Letter) view() op.Document {
-	document := append(letterFields.Record(l), op.Prose(l.Text))
-	if len(l.Attachments) > 0 {
-		document = append(document, attachmentFields.Table("", nil)(l.Attachments)...)
+	document := append(envelopeFields.Record(l.Envelope), op.Prose(l.Text))
+	return append(document, attached(l.Attachments)...)
+}
+
+func attached(attachments []mailapi.Attachment) op.Document {
+	if len(attachments) == 0 {
+		return nil
 	}
-	return document
+	return attachmentFields.Table("", nil)(attachments)
 }
 
 var attachmentFields = op.Fields[mailapi.Attachment]{
@@ -267,19 +291,74 @@ func show(on op.Service[mailbox]) op.Operation {
 			return []op.Param{messageParam(on, op.Arg("message", message, messageHelp))}
 		},
 		Run: func(ctx context.Context, m mailbox, message int64) (Letter, error) {
-			envelope, err := m.Envelope(ctx, message)
+			envelope, err := envelopeOf(ctx, m, message)
 			if err != nil {
 				return Letter{}, err
 			}
 			body, err := m.Body(ctx, message)
-			return Letter{
-				ID: envelope.ID, Thread: envelope.Thread, Account: envelope.Account, Folder: envelope.Folder,
-				Date: time.Unix(envelope.Date, 0).UTC(), From: envelope.From, To: envelope.To, Cc: envelope.Cc,
-				Subject: envelope.Subject, Text: body.Text, HTML: body.HTML, Attachments: body.Attachments,
-			}, err
+			return Letter{Envelope: envelope, Text: body.Text, HTML: body.HTML, Attachments: body.Attachments}, err
 		},
 		View: Letter.view,
 	})
+}
+
+func envelope(on op.Service[mailbox]) op.Operation {
+	return op.New(on, op.Spec[mailbox, int64, Envelope]{
+		Verb: "envelope", Effect: op.Read,
+		Summary: "Print who sent a message, to whom, when and about what",
+		Params: func(message *int64) []op.Param {
+			return []op.Param{messageParam(on, op.Arg("message", message, messageHelp))}
+		},
+		Run:  envelopeOf,
+		View: envelopeFields.Record,
+	})
+}
+
+type displayParams struct {
+	Message int64
+	Remote  bool
+}
+
+type Displayed struct {
+	Message []byte `json:"message"`
+	// Remote is the addresses of the pictures that it leaves out.
+	Remote []string `json:"remote"`
+}
+
+func display(on op.Service[mailbox]) op.Operation {
+	return op.New(on, op.Spec[mailbox, displayParams, Displayed]{
+		Verb: "display", Effect: op.Read,
+		Summary: "Print a message as the mail client shows it, headers and all",
+		Help:    "Scripts are taken out of it. The pictures it shows from the web are left out unless --remote fetches them, which tells the sender that the message was read.",
+		Params: func(p *displayParams) []op.Param {
+			return []op.Param{
+				messageParam(on, op.Arg("message", &p.Message, messageHelp)),
+				op.Flag("remote", &p.Remote, "Fetch the pictures it shows from the web"),
+			}
+		},
+		Run: func(ctx context.Context, m mailbox, p displayParams) (Displayed, error) {
+			fetch := m.Display
+			if p.Remote {
+				fetch = m.DisplayWithRemote
+			}
+			shown, err := fetch(ctx, p.Message)
+			if err != nil {
+				return Displayed{}, err
+			}
+			text, err := content(shown.Message, nil)
+			return Displayed{Message: text, Remote: shown.Remote}, err
+		},
+		View: func(d Displayed) op.Document { return op.Document{op.Raw(d.Message)} },
+	})
+}
+
+// content is all that the file a service handed over holds.
+func content(f *os.File, err error) ([]byte, error) {
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(f)
 }
 
 type Raw struct {
@@ -295,16 +374,48 @@ func raw(on op.Service[mailbox]) op.Operation {
 			return []op.Param{messageParam(on, op.Arg("message", message, messageHelp))}
 		},
 		Run: func(ctx context.Context, m mailbox, message int64) (Raw, error) {
-			f, err := m.Source(ctx, message)
-			if err != nil {
-				return Raw{}, err
-			}
-			defer func() { _ = f.Close() }()
-			text, err := io.ReadAll(f)
+			text, err := content(m.Source(ctx, message))
 			return Raw{Message: text}, err
 		},
 		View: func(r Raw) op.Document { return op.Document{op.Raw(r.Message)} },
 	})
+}
+
+type attachmentParams struct {
+	Message int64
+	Part    string
+}
+
+type Attachment struct {
+	Data []byte `json:"data"`
+}
+
+func attachment(on op.Service[mailbox]) op.Operation {
+	return op.New(on, op.Spec[mailbox, attachmentParams, Attachment]{
+		Verb: "attachment", Effect: op.Read,
+		Summary:  "Print what an attachment holds",
+		Examples: []op.Example{{Args: "4711 2 > report.pdf", Does: "keep an attachment as a file"}},
+		Params: func(p *attachmentParams) []op.Param {
+			return []op.Param{
+				messageParam(on, op.Arg("message", &p.Message, messageHelp)),
+				partParam(on, op.Arg("part", &p.Part, partHelp), &p.Message),
+			}
+		},
+		Run: func(ctx context.Context, m mailbox, p attachmentParams) (Attachment, error) {
+			data, err := content(m.Attachment(ctx, p.Message, p.Part))
+			return Attachment{Data: data}, err
+		},
+		View: func(a Attachment) op.Document { return op.Document{op.Raw(a.Data)} },
+	})
+}
+
+const partHelp = "The part of an attachment, as show prints it"
+
+func partParam(on op.Service[mailbox], param op.Param, message *int64) op.Param {
+	return param.Completing(named.Completing(on, func(ctx context.Context, m mailbox) ([]mailapi.Attachment, error) {
+		body, err := m.Body(ctx, *message)
+		return body.Attachments, err
+	}, func(a mailapi.Attachment) op.Candidate { return op.Candidate{Value: a.Part, Help: a.Name} }))
 }
 
 type saveParams struct {
@@ -337,11 +448,7 @@ func save(on op.Service[mailbox]) op.Operation {
 		Params: func(p *saveParams) []op.Param {
 			return []op.Param{
 				messageParam(on, op.Arg("message", &p.Message, messageHelp)),
-				op.OptionalArg("part", &p.Parts, "The part of an attachment, as show prints it; every attachment unless given").
-					Completing(named.Completing(on, func(ctx context.Context, m mailbox) ([]mailapi.Attachment, error) {
-						body, err := m.Body(ctx, p.Message)
-						return body.Attachments, err
-					}, func(a mailapi.Attachment) op.Candidate { return op.Candidate{Value: a.Part, Help: a.Name} })),
+				partParam(on, op.OptionalArg("part", &p.Parts, partHelp+"; every attachment unless given"), &p.Message),
 				op.Flag("into", &p.Into, "The folder to save to, the current one unless given"),
 			}
 		},

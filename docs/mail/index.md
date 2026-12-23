@@ -193,7 +193,7 @@ running:
 
 | Method | |
 | --- | --- |
-| `Open(x id, s activation_token)` | shows the message: its folder in the sidebar, the message picked and shown, the window raised with the token. A message that is no longer there answers `dev.stubbe.lys.Mail1.Error.NoSuchMessage`, and the window, raised with the token all the same, says in place of the message that it no longer exists |
+| `Open(x id, s activation_token)` | shows the message: its folder in the sidebar, the message picked and shown, a draft opened to write on, the window raised with the token. A message that is no longer there answers `dev.stubbe.lys.Mail1.Error.NoSuchMessage`, and the window, raised with the token all the same, says in place of the message that it no longer exists |
 | `Compose(as to, s body, a(ssh) files, s activation_token)` | opens a new message to the addresses, each one address bare or with its name, with the body as its text (empty: none) and the files attached, raised with the token. Each file is its name, its media type (empty: the client reads it from the bytes) and a descriptor the client reads it from once, as `Send` takes a draft's files: the client never opens a path it is handed. An address that is not one, or a file without a descriptor, answers `org.freedesktop.DBus.Error.InvalidArgs`; files past the largest message lys-mail sends, or that cannot be read, answer `org.freedesktop.DBus.Error.Failed` |
 | `Reply(x id, s activation_token)`, `ReplyAll(x id, s activation_token)`, `Forward(x id, s activation_token)` | opens a reply to the message's sender, a reply to everyone on it, or a forward of it with its attachments, as the reading pane's buttons do, raised with the token. A message that is no longer there answers `dev.stubbe.lys.Mail1.Error.NoSuchMessage`, and the window says it no longer exists |
 
@@ -590,4 +590,6 @@ message. A second `lys-mail-client` raises the one running.
 
 `lysctl mail` reads, files and sends mail from a terminal or a script, over the
 same two services: `lysctl mail list --unread`, `lysctl mail show 4711`,
-`lysctl mail --help`.
+`lysctl mail send-reply 4711 --text "Thanks."`, `lysctl mail watch`. A draft
+that `lysctl mail save-draft` keeps opens in the client, to go on with, on
+`lysctl mail open`. `lysctl mail --help` lists every command.

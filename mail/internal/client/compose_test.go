@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/mail/answer"
 	"github.com/stubbedev/lys/mail/compose"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -388,7 +389,7 @@ func TestAReplyGoesToTheSenderQuotedFromTheIdentityItWasAddressedTo(t *testing.T
 	hs.key(nil, 'r', app.ModCtrl)
 	m := hs.composing(t)
 	from, to, cc, _, subject, text := fields(hs, m)
-	wantText := "\n\n" + attribution(hs.mail.composing.envelopes[3], hs.c.cfg.Zone) + "\n> Will it run?\n>> earlier\n>\n> Grace\n\n-- \nThe list\n"
+	wantText := "\n\n" + answerWords(hs.c.cfg.Zone).Wrote(sentAt(hs.mail.composing.envelopes[3], hs.c.cfg.Zone), "Grace") + "\n> Will it run?\n>> earlier\n>\n> Grace\n\n-- \nThe list\n"
 	if from != identityLabel(lists) || to != "Grace <grace@navy.example>" || cc != "" || subject != "Re: Compilers" || text != wantText {
 		t.Fatalf("reply: from %q to %q cc %q subject %q text %q, want text %q", from, to, cc, subject, text, wantText)
 	}
@@ -737,7 +738,7 @@ func TestWithoutAnAccountNoMessageCanBeWritten(t *testing.T) {
 	if hs.c.composer != nil || hs.toasts[len(hs.toasts)-1] != locale.T().Get("mail-compose-no-account") {
 		t.Fatalf("writing %t, toasts %q", hs.c.composer != nil, hs.toasts)
 	}
-	if got := hs.logged.String(); got != "mail: compose: "+errNoIdentity.Error()+"\n" {
+	if got := hs.logged.String(); got != "mail: compose: "+answer.ErrNoIdentity.Error()+"\n" {
 		t.Fatalf("logged %q, want why no message can be written", got)
 	}
 	hs.key(nil, 'r', app.ModCtrl)

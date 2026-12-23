@@ -175,6 +175,8 @@ func (s *session) set(p *op.Param, text string) error {
 		return p.Set(text)
 	case p.Secret:
 		return s.setSecret(p)
+	case s.typed != nil:
+		return fmt.Errorf("%s: standard input was read for another value already", p.Label())
 	}
 	content, err := io.ReadAll(s.input())
 	if err != nil {

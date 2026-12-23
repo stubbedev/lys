@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/mail/answer"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/compose"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
@@ -50,14 +51,14 @@ type seedKind uint8
 
 const (
 	seedNew seedKind = iota
-	seedReply
-	seedReplyAll
-	seedForward
+	seedAnswer
 	seedDraft
 )
 
 type Seed struct {
-	kind  seedKind
+	kind seedKind
+	// how is how a seedAnswer answers message id.
+	how   mailapi.Answer
 	id    int64
 	mail  mailto.Mail
 	files []Shelved
@@ -69,11 +70,7 @@ func NewMessageWith(m mailto.Mail, files []Shelved) Seed {
 	return Seed{kind: seedNew, mail: m, files: files}
 }
 
-var answerSeeds = [len(mailapi.Answers)]seedKind{
-	mailapi.AnswerReply: seedReply, mailapi.AnswerReplyAll: seedReplyAll, mailapi.AnswerForward: seedForward,
-}
-
-func Answering(how mailapi.Answer, id int64) Seed { return Seed{kind: answerSeeds[how], id: id} }
+func Answering(how mailapi.Answer, id int64) Seed { return Seed{kind: seedAnswer, how: how, id: id} }
 
 func Reply(id int64) Seed { return Answering(mailapi.AnswerReply, id) }
 
@@ -111,8 +108,6 @@ type prepared struct {
 	attached   []*attached
 }
 
-var errNoIdentity = errors.New("no account to send from")
-
 func partsOf(id int64, list []mailapi.Attachment) []*attached {
 	out := make([]*attached, len(list))
 	for i, a := range list {
@@ -127,21 +122,18 @@ func (s Seed) prepare(ctx context.Context, mail Mail, zone *time.Location) (prep
 		return prepared{}, err
 	}
 	if len(ids) == 0 {
-		return prepared{}, errNoIdentity
+		return prepared{}, answer.ErrNoIdentity
 	}
 	p := prepared{identities: ids, identity: ids[0]}
-	mine := func(addr string) bool {
-		return slices.ContainsFunc(ids, func(id mailapi.Identity) bool { return sameAddress(id.Address, addr) })
-	}
 	switch s.kind {
 	case seedNew:
 		p.to, p.cc, p.bcc, p.subject = s.mail.To, s.mail.Cc, s.mail.Bcc, s.mail.Subject
-		p.doc = richtext.FromPlain(s.mail.Body + signatureBlock(p.identity.Signature))
+		p.doc = richtext.FromPlain(s.mail.Body + answer.SignatureBlock(p.identity.Signature))
 		p.attached = make([]*attached, len(s.files))
 		for i, f := range s.files {
 			p.attached[i] = &attached{name: f.Name, size: f.Size, path: f.Path, media: f.Media, file: true}
 		}
-	case seedReply, seedReplyAll, seedForward:
+	case seedAnswer:
 		env, err := mail.Envelope(ctx, s.id)
 		if err != nil {
 			return prepared{}, err
@@ -150,31 +142,29 @@ func (s Seed) prepare(ctx context.Context, mail Mail, zone *time.Location) (prep
 		if err != nil {
 			return prepared{}, err
 		}
-		p.identity, _ = identityFor(ids, env.Account, slices.Concat(env.To, env.Cc))
-		sig := signatureBlock(p.identity.Signature)
-		if s.kind == seedForward {
-			p.subject = forwardSubject(env.Subject)
-			p.doc = richtext.FromPlain("\n\n" + forwardHeader(env, zone) + "\n" + strings.TrimRight(mailto.PlainLines(b.Text), "\n") + "\n" + sig)
-			p.attached = partsOf(s.id, b.Attachments)
-			break
+		original := answer.Original{Envelope: env, Body: b, Identities: ids}
+		if p.identity, err = original.Identity(); err != nil {
+			return prepared{}, err
 		}
-		p.to = replyTo(env, mine)
-		if s.kind == seedReplyAll {
-			p.cc = replyCc(env, mine, p.to)
-		}
-		p.subject, p.reply = replySubject(env.Subject), s.id
-		p.doc = richtext.FromPlain("\n\n" + attribution(env, zone) + "\n" + quoted(b.Text) + sig)
+		answered := original.Answer(s.how, p.identity, answerWords(zone))
+		p.to, p.cc, p.subject, p.reply = answered.To, answered.Cc, answered.Subject, answered.Reply
+		p.doc = richtext.FromPlain("\n\n" + answered.Below)
+		p.attached = partsOf(s.id, answered.Attachments)
 	case seedDraft:
 		r, err := mail.Draft(ctx, s.id)
 		if err != nil {
 			return prepared{}, err
 		}
 		d := r.Draft
-		at := slices.IndexFunc(ids, func(id mailapi.Identity) bool { return id.Account == d.Account && sameAddress(id.Address, d.From) })
+		at := slices.IndexFunc(ids, func(id mailapi.Identity) bool {
+			return id.Account == d.Account && answer.SameAddress(id.Address, d.From)
+		})
 		if at >= 0 {
 			p.identity = ids[at]
 		} else {
-			p.identity, _ = identityFor(ids, d.Account, nil)
+			if p.identity, err = answer.IdentityFor(ids, d.Account, nil); err != nil {
+				return prepared{}, err
+			}
 		}
 		p.to, p.cc, p.bcc, p.subject = d.To, d.Cc, d.Bcc, d.Subject
 		if p.doc, err = draftText(d); err != nil {
@@ -338,7 +328,7 @@ func openComposer(cfg Config, s Seed, site composeSite, after func(text string))
 			if err != nil {
 				m.cancel()
 				key := "mail-compose-failed"
-				if errors.Is(err, errNoIdentity) {
+				if errors.Is(err, answer.ErrNoIdentity) {
 					key = "mail-compose-no-account"
 				}
 				cfg.Log.Printf("mail: compose: %v", err)

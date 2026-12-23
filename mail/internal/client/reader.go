@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/mail/answer"
 	"github.com/stubbedev/lys/mail/bodyview"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -343,7 +344,7 @@ func said(err error) string {
 func names(list []mailapi.Address) string {
 	out := make([]string, len(list))
 	for i, a := range list {
-		out[i] = displayName(a)
+		out[i] = answer.DisplayName(a)
 	}
 	return strings.Join(out, ", ")
 }
@@ -357,7 +358,7 @@ func (r *reader) accountName(id string) string {
 
 func (r *reader) head(env mailapi.Envelope) {
 	cfg, t := r.c.cfg, locale.T()
-	who := displayName(env.From)
+	who := answer.DisplayName(env.From)
 	r.about.Clear()
 	avatar := widget.NewAvatar(cfg.Font, cfg.px(avatarPx), who)
 	r.about.AppendAligned(avatar, false, widget.AlignStart)
@@ -390,7 +391,7 @@ func (r *reader) detail(text string) *widget.Label {
 func (r *reader) envelopeLines(env mailapi.Envelope, snippet string) []string {
 	t := locale.T()
 	lines := []string{
-		t.Get("mail-envelope-from", i18n.Str("who", displayName(env.From))),
+		t.Get("mail-envelope-from", i18n.Str("who", answer.DisplayName(env.From))),
 		t.Get("mail-envelope-to", i18n.Str("who", names(env.To))),
 		t.Get("mail-envelope-date", i18n.Str("when", sentAt(env, r.c.cfg.Zone))),
 		t.Get("mail-envelope-subject", i18n.Str("subject", subject(env.Subject))),

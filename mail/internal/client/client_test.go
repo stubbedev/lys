@@ -347,6 +347,22 @@ func TestRevealOpensTheMessagesFolderAndShowsIt(t *testing.T) {
 	}
 }
 
+func TestRevealOpensADraftToWriteOn(t *testing.T) {
+	f := composingMail(t)
+	f.folders["work"] = append(f.folders["work"], mailapi.Folder{Name: "Drafts", Role: mailapi.RoleDrafts})
+	f.lists[FolderOf("work", "Drafts")] = []mailapi.Summary{summary(7, 70, 1, "Ada", "Plans", "seen", "draft")}
+	f.compose().drafts[7] = mailapi.Resumed{Draft: mailapi.Draft{Account: "work", From: "ada@work.example", Subject: "Plans", Text: "So far", Replaces: 7}}
+	hs := newHarness(t, f)
+	hs.start()
+	hs.do(func() {
+		hs.c.Reveal(mailapi.Envelope{ID: 7, Account: "work", Folder: "Drafts", Subject: "Plans", Flags: []mailapi.Flag{mailapi.FlagSeen, mailapi.FlagDraft}})
+	})
+	m := hs.composing(t)
+	if _, _, _, _, subject, text := fields(hs, m); subject != "Plans" || text != "So far" {
+		t.Fatalf("a draft revealed is written on as %q, %q", subject, text)
+	}
+}
+
 func TestOpeningMailSelectsTheFirstMessageAndRendersIt(t *testing.T) {
 	hs := newHarness(t, twoAccounts(t))
 	hs.start()

@@ -1,7 +1,9 @@
 package mail
 
 import (
+	"errors"
 	"fmt"
+	"iter"
 	"os"
 	"slices"
 	"testing"
@@ -38,6 +40,79 @@ func (s *served) Delete(ids []int64) *dbus.Error {
 	}
 	s.deleted = ids
 	return nil
+}
+
+// busy is a mail service that messages arrive at while it lists its accounts.
+type busy struct {
+	served
+
+	arrive func() error
+}
+
+func (b *busy) Accounts() ([]mailapi.Account, *dbus.Error) {
+	if err := b.arrive(); err != nil {
+		return nil, dbus.MakeFailedError(err)
+	}
+	return b.served.Accounts()
+}
+
+func TestAWatchHearsEveryMessageUntilTheServiceLeaves(t *testing.T) {
+	bus := dbustest.Start(t)
+	bus.UseAsSessionBus(t)
+	const messages = 200
+	conn, at := bus.Conn(t), mailapi.ServiceAddress
+	release, err := dbusx.Serve(conn, dbusx.Service{
+		Name: at.Name, Path: at.Path, Interface: at.Interface, Signals: []dbusx.SignalDecl{mailapi.NewMail},
+		Methods: &busy{arrive: func() error {
+			for i := range messages {
+				event := mailapi.NewMailEvent{Account: "work", Folder: mailapi.Inbox, Messages: []mailapi.Summary{{ID: int64(i)}}}
+				if err := mailapi.NewMail.Emit(conn, at.Path, event); err != nil {
+					return err
+				}
+			}
+			return nil
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var heard []int64
+	var ended error
+	for event, err := range newMail(t) {
+		if err != nil {
+			ended = err
+			break
+		}
+		heard = append(heard, event.Messages[0].ID)
+		if len(heard) == messages {
+			release()
+		}
+	}
+	if len(heard) != messages || !slices.IsSorted(heard) || !errors.Is(ended, dbusx.ErrNotRunning) {
+		t.Errorf("heard %d of %d messages, in order: %t, until %v", len(heard), messages, slices.IsSorted(heard), ended)
+	}
+}
+
+func TestAWatchWithoutTheServiceSaysSo(t *testing.T) {
+	dbustest.Start(t).UseAsSessionBus(t)
+	for event, err := range newMail(t) {
+		if !errors.Is(err, dbusx.ErrNotRunning) {
+			t.Fatalf("got %+v and %v, want ErrNotRunning", event, err)
+		}
+		return
+	}
+	t.Error("the watch ended without a word")
+}
+
+func newMail(t *testing.T) iter.Seq2[mailapi.NewMailEvent, error] {
+	t.Helper()
+	connections := dial.New()
+	t.Cleanup(func() { _ = connections.Close() })
+	m, err := onMail1(connections).Dial(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m.NewMail(t.Context())
 }
 
 func TestTheServicesOverTheBus(t *testing.T) {

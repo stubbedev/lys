@@ -117,13 +117,10 @@ func TestFilesPastTheLargestMessageAreRefusedAndLeaveNothingOnTheShelf(t *testin
 	}
 }
 
-func TestEachAnswerSeedsAMessageOfItsOwnKindFromTheMessage(t *testing.T) {
-	seen := map[seedKind]bool{seedNew: true, seedDraft: true}
+func TestEachAnswerSeedsItsOwnAnswerToTheMessage(t *testing.T) {
 	for _, how := range mailapi.Answers {
-		got := Answering(how, 3)
-		if seen[got.kind] || got.id != 3 {
-			t.Fatalf("%s seeds %+v", how.Method(), got)
+		if got := Answering(how, 3); got.kind != seedAnswer || got.how != how || got.id != 3 {
+			t.Errorf("%s seeds %+v", how.Method(), got)
 		}
-		seen[got.kind] = true
 	}
 }

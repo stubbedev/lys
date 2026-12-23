@@ -1121,16 +1121,21 @@
       "ctl/dial",
       "ctl/op",
       "ctl/ops/internal/named",
+      "lib/dbusx",
       "lib/third_party/godbus",
+      "mail/answer",
       "mail/mailapi",
       "mail/mailto",
       "mail/shelf"
     ],
     "external": [
+      "cmp",
       "context",
       "errors",
       "fmt",
+      "html",
       "io",
+      "iter",
       "os",
       "path/filepath",
       "slices",
@@ -1142,7 +1147,6 @@
       "ctl/cli/clitest",
       "ctl/ops/opstest",
       "lib/dbustest",
-      "lib/dbusx",
       "lib/testbuild",
       "lib/testhome"
     ],
@@ -12020,6 +12024,21 @@
       "testing"
     ]
   },
+  "mail/answer": {
+    "imports": [
+      "mail/mailapi",
+      "mail/mailto"
+    ],
+    "external": [
+      "errors",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "mail/body": {
     "imports": [
       "lib/intconv",
@@ -12369,6 +12388,7 @@
       "lib/third_party/godbus",
       "lib/xdg",
       "lib/xkb",
+      "mail/answer",
       "mail/body",
       "mail/bodyview",
       "mail/compose",

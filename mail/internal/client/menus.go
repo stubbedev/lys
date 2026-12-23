@@ -2,6 +2,7 @@ package client
 
 import (
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/mail/answer"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
@@ -66,7 +67,7 @@ func (cfg Config) copyAddressItem(a mailapi.Address) widget.MenuItem {
 }
 
 func (r *reader) addressItems(a mailapi.Address) []widget.MenuItem {
-	write := widget.ActionItem(locale.T().Get("mail-write-to", i18n.Str("who", displayName(a))), widget.NewAction("mail-write-to", func() {
+	write := widget.ActionItem(locale.T().Get("mail-write-to", i18n.Str("who", answer.DisplayName(a))), widget.NewAction("mail-write-to", func() {
 		r.c.compose(NewMessage(mailto.Mail{To: []mailapi.Address{a}}))
 	}))
 	write.Disabled = a.Addr == ""
@@ -79,7 +80,7 @@ func (r *reader) addressMenu(child widget.Widget, list []mailapi.Address) *widge
 	}
 	items := make([]widget.MenuItem, 0, len(list))
 	for _, a := range list {
-		items = append(items, widget.MenuItem{Label: displayName(a), Items: r.addressItems(a)})
+		items = append(items, widget.MenuItem{Label: answer.DisplayName(a), Items: r.addressItems(a)})
 	}
 	return widget.NewContextMenu(r.c.cfg.Font, child, items...)
 }
