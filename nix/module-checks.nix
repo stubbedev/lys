@@ -129,12 +129,37 @@
     whole = desktop {};
     wholeHome = desktopHome {};
     withoutSplash = desktop {boot.lys-splash.enable = false;};
+    asRofi = {
+      programs.lys-ctl = {
+        enable = true;
+        package = pkgs.writeShellScriptBin "lysctl" "";
+        rofi = true;
+      };
+    };
+    rofis = {
+      NixOS = (nixos [self.nixosModules.lys-ctl asRofi {environment.systemPackages = [pkgs.rofi];}]).config.system.path;
+      home-manager = (home [self.homeModules.lys-ctl asRofi {home.packages = [pkgs.rofi];}]).config.home.path;
+    };
+    rofiLinks = lib.filter (package: lib.getName package == "lys-ctl-rofi");
   in {
     checks.lys-modules-twice = pkgs.runCommand "lys-modules-twice" {} ''
       ${declaredOnce "NixOS" (nixos (twice (lib.attrValues self.nixosModules)))}
       ${declaredOnce "home-manager" (home (twice (lib.attrValues self.homeModules)))}
       touch $out
     '';
+
+    checks.lys-modules-rofi = pkgs.runCommand "lys-modules-rofi" {} (
+      expect "NixOS: the desktop installs lysctl as rofi unasked" (rofiLinks whole.environment.systemPackages == [])
+      + expect "home-manager: the desktop installs lysctl as rofi unasked" (rofiLinks wholeHome.home.packages == [])
+      + lib.concatMapAttrsStringSep "" (what: path: ''
+        [[ $(readlink -f ${path}/bin/rofi) == $(readlink -f ${path}/bin/lysctl) ]] || {
+          echo "${what}: programs.lys-ctl.rofi leaves rofi as $(readlink -f ${path}/bin/rofi)" >&2
+          exit 1
+        }
+      '')
+      rofis
+      + "touch $out\n"
+    );
 
     checks.lys-modules-persistence = pkgs.runCommand "lys-modules-persistence" {nativeBuildInputs = [pkgs.jq];} (
       expect "with no lys service enabled, persistence lists ${toString (persisted nothing)}" (nothing.programs.lys.persistence == [])

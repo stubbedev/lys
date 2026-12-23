@@ -66,7 +66,7 @@
     {"file": "files/nix/nixos-module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-files."},
     {"file": "mail/nix/hm-module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-mail: the service, its body helper and the mail client."},
     {"file": "mail/nix/nixos-module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-mail: the service, its body helper and the mail client."},
-    {"file": "ctl/nix/modules.nix", "program": "[package]", "class": "own", "reason": "Installs lysctl."},
+    {"file": "ctl/nix/modules.nix", "program": "packages", "class": "own", "reason": "Installs lysctl and, when asked to, a link to it called rofi."},
     {"file": "mcp/nix/hm-module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-mcp."},
     {"file": "login/nix/hm-module.nix", "program": "lib.optional (cfg.enable || cfg.greeter.enable) cfg.package ++ lib.optional cfg.greeter.enable greeterSession", "class": "own", "reason": "Installs lys-login and, for the greeter, lys-greeter-session, which starts lys-login kiosk."},
     {"file": "login/nix/nixos-module.nix", "program": "[cfg.package]", "class": "own", "reason": "Installs lys-login."},

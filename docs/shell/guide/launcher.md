@@ -725,7 +725,7 @@ A command with arguments opens a form: a row per argument with its value, **Run*
 
 ## rofi mode
 
-With rofi flags, `lysctl launcher` and `lys-shell launcher` are a rofi-compatible launcher and dmenu: `-show drun`, `-dmenu`, `-e`, custom keybindings and exit codes, script modes and the options in [`launcher`](/shell/config/launcher). Either program takes the same flags through a symlink named `rofi`, for scripts that call rofi: `ln -s "$(command -v lysctl)" ~/.local/bin/rofi`. `-show search` is the search panel; `-show emoji`, `-show unicode`, `-show wallpaper`, `-show clipboard`, `-show window` and `-show vault` are the modes above. `lysctl launcher -help` lists them.
+With rofi flags, `lysctl launcher` and `lys-shell launcher` are a rofi-compatible launcher and dmenu: `-show drun`, `-dmenu`, `-e`, custom keybindings and exit codes, script modes and the options in [`launcher`](/shell/config/launcher). Either program takes the same flags through a symlink named `rofi`, for scripts that call rofi: `ln -s "$(command -v lysctl)" ~/.local/bin/rofi`, or `programs.lys-ctl.rofi = true` in the NixOS or home-manager configuration, which takes the place of an installed rofi's command. `-show search` is the search panel; `-show emoji`, `-show unicode`, `-show wallpaper`, `-show clipboard`, `-show window` and `-show vault` are the modes above. `lysctl launcher -help` lists them.
 
 `lysctl launcher history` lists what was launched in a mode, and `lysctl launcher clear` forgets it for every mode together with what the search panel learned from it, after it asked. `lys-shell launcher -clear-history` clears the same without a question, also while the shell does not run.
 

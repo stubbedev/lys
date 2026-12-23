@@ -73,7 +73,9 @@ list, and `launch` opens files and links with their apps.
 
 A noun can take the command line of a program it stands in for as well: its
 `Compat` runs `lysctl NOUN -option`, one dash and as that program reads it, and
-a link to `lysctl` with that program's name. `launcher` does so for rofi.
+a link to `lysctl` with that program's name. `launcher` does so for rofi, and
+`programs.lys-ctl.rofi` of the Nix modules installs the link. The packages leave
+it out, since a rofi that is installed too has the same file.
 
 What the declaration decides:
 
