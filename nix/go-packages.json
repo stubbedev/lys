@@ -391,7 +391,8 @@
       "ctl/ops/network",
       "ctl/ops/secret",
       "ctl/ops/system",
-      "ctl/ops/vault"
+      "ctl/ops/vault",
+      "ctl/ops/wifi"
     ],
     "testImports": [
       "lib/testbuild"
@@ -792,6 +793,38 @@
       "os",
       "reflect",
       "sync/atomic",
+      "testing"
+    ]
+  },
+  "ctl/ops/wifi": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/distinct",
+      "ctl/ops/internal/named",
+      "ctl/ops/internal/nm",
+      "ctl/ops/internal/switched",
+      "desktop/service/network",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "iter",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "desktop/service/network/networktest",
+      "lib/dbustest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
