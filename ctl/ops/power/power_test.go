@@ -26,7 +26,7 @@ func TestImportingCostsNothing(t *testing.T) { testbuild.RequireNoInit(t) }
 
 func TestLinksOnlyItsClients(t *testing.T) {
 	opstest.RequireLinks(t,
-		"lib/busauth", "lib/intconv", "lib/logind", "lib/peercred", "lib/polkit", "lib/procstat",
+		"lib/busauth", "lib/logind", "lib/polkit",
 		"power/charge", "power/energy", "power/pause", "power/powerbus", "power/profile", "power/sleep",
 	)
 }
