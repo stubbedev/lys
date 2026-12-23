@@ -89,6 +89,7 @@ type Summary struct {
 	Thread      int64  `json:"thread"`
 	Date        int64  `json:"date"`
 	Account     string `json:"account"`
+	Folder      string `json:"folder"`
 	FromName    string `json:"from_name"`
 	FromAddr    string `json:"from_addr"`
 	Subject     string `json:"subject"`

@@ -87,6 +87,7 @@ type Summary struct {
 	Thread      ThreadID
 	Date        time.Time
 	AccountName string
+	FolderName  string
 	From        envelope.Address
 	Subject     string
 	Snippet     string
@@ -98,7 +99,6 @@ type Message struct {
 	Summary
 	Account    AccountID
 	Folder     FolderID
-	FolderName string
 	UID        UID
 	MessageID  string
 	InReplyTo  string

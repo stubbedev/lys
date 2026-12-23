@@ -85,8 +85,8 @@ func (f *fakeMail) Sync(_ context.Context, account string) error { return f.do("
 
 func summaries() []mailapi.Summary {
 	return []mailapi.Summary{
-		{ID: 12, Thread: 7, Date: 1772623800, Account: "work", FromName: "Bo", FromAddr: "bo@example.org", Subject: "The report", Snippet: "Here", Attachments: true},
-		{ID: 11, Thread: 11, Date: 1772537400, Account: "home", FromAddr: "news@example.org", Subject: "News\x1b[2J", Flags: []mailapi.Flag{mailapi.FlagSeen, mailapi.FlagFlagged}},
+		{ID: 12, Thread: 7, Date: 1772623800, Account: "work", Folder: mailapi.Inbox, FromName: "Bo", FromAddr: "bo@example.org", Subject: "The report", Snippet: "Here", Attachments: true},
+		{ID: 11, Thread: 11, Date: 1772537400, Account: "home", Folder: mailapi.Inbox, FromAddr: "news@example.org", Subject: "News\x1b[2J", Flags: []mailapi.Flag{mailapi.FlagSeen, mailapi.FlagFlagged}},
 	}
 }
 

@@ -35,24 +35,7 @@ func (l limited) messages(ctx context.Context, messages ...int64) error {
 	return nil
 }
 
-// within is the messages of the list that are within the limits. A summary
-// does not tell its folder, which is asked for.
-func (l limited) within(ctx context.Context, list []mailapi.Summary) ([]mailapi.Summary, error) {
-	kept := make([]mailapi.Summary, 0, len(list))
-	for _, s := range list {
-		if !l.limits(op.Account, s.Account) {
-			continue
-		}
-		envelope, err := l.mail.Envelope(ctx, s.ID)
-		if err != nil {
-			return nil, err
-		}
-		if l.limits(op.Folder, envelope.Folder) {
-			kept = append(kept, s)
-		}
-	}
-	return kept, nil
-}
+func (l limited) past(s mailapi.Summary) bool { return l.folder(s.Account, s.Folder) != nil }
 
 func (l limited) Accounts(ctx context.Context) ([]mailapi.Account, error) {
 	all, err := l.mail.Accounts(ctx)
@@ -112,24 +95,20 @@ func (l limited) Search(ctx context.Context, terms string, only mailapi.Filter, 
 		if err != nil {
 			return nil, err
 		}
-		kept, err := l.within(ctx, page)
-		if err != nil {
-			return nil, err
+		full := len(page) > 0 && len(page) >= int(limit)
+		if full {
+			before = page[len(page)-1].ID
 		}
-		found = append(found, kept...)
-		if len(page) == 0 || len(page) < int(limit) || len(found) >= int(limit) {
+		found = append(found, slices.DeleteFunc(page, l.past)...)
+		if !full || len(found) >= int(limit) {
 			return found[:min(len(found), int(limit))], nil
 		}
-		before = page[len(page)-1].ID
 	}
 }
 
 func (l limited) Thread(ctx context.Context, thread int64, limit uint32) ([]mailapi.Summary, error) {
 	all, err := l.mail.Thread(ctx, thread, limit)
-	if err != nil {
-		return nil, err
-	}
-	return l.within(ctx, all)
+	return slices.DeleteFunc(all, l.past), err
 }
 
 func (l limited) Envelope(ctx context.Context, message int64) (mailapi.Envelope, error) {

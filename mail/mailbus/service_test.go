@@ -309,7 +309,7 @@ func TestNewestUnreadListsSenderSubjectTimeAndSnippet(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("newest unread %+v", got)
 	}
-	want := mailapi.Summary{ID: int64(f.ids[2]), Thread: got[0].Thread, Date: when.Add(3 * time.Hour).Unix(), Account: "work", FromName: "Grace", FromAddr: "grace@navy.example", Subject: "subject 3", Snippet: "snippet 3", Flags: []mailapi.Flag{}, Attachments: true}
+	want := mailapi.Summary{ID: int64(f.ids[2]), Thread: got[0].Thread, Date: when.Add(3 * time.Hour).Unix(), Account: "work", Folder: account.Inbox, FromName: "Grace", FromAddr: "grace@navy.example", Subject: "subject 3", Snippet: "snippet 3", Flags: []mailapi.Flag{}, Attachments: true}
 	if fmt.Sprint(got[0]) != fmt.Sprint(want) || got[1].Subject != "subject 1" || got[1].Attachments {
 		t.Fatalf("newest unread %+v, want first %+v", got, want)
 	}
@@ -415,7 +415,7 @@ func TestSignalsAnnounceCountsNewMailAndState(t *testing.T) {
 		t.Errorf("counts %+v", got)
 	}
 	got := waittest.For(t, mail, "NewMail")
-	if got.Account != "work" || len(got.Messages) != 1 || got.Messages[0].ID != 42 || got.Messages[0].Account != "work" || got.Messages[0].Subject != "hi" || got.Messages[0].Snippet != "there" || got.Messages[0].Date != when.Unix() {
+	if got.Account != "work" || len(got.Messages) != 1 || got.Messages[0].ID != 42 || got.Messages[0].Account != "work" || got.Messages[0].Folder != account.Inbox || got.Messages[0].Subject != "hi" || got.Messages[0].Snippet != "there" || got.Messages[0].Date != when.Unix() {
 		t.Errorf("new mail %+v", got)
 	}
 	if got := waittest.For(t, states, "AccountChanged"); got != (mailapi.AccountEvent{Account: "work", State: "offline", Error: "account work: connect: refused"}) {
@@ -480,12 +480,12 @@ func TestTheInterfaceHasItsDocumentedSignatures(t *testing.T) {
 	want := map[string]string{
 		"Accounts":          "->a(sssss)",
 		"Folders":           "s->a(sssu)",
-		"NewestUnread":      "ssu->a(xxxsssssasb)",
+		"NewestUnread":      "ssu->a(xxxssssssasb)",
 		"Envelope":          "x->(xssxssxs(ss)a(ss)a(ss)a(ss)xas)",
 		"Body":              "x->(ssa(sssx))",
-		"Page":              "ss(ybbxx)(xx)u->a(xxxsssssasb)",
-		"Inboxes":           "(ybbxx)(xx)u->a(xxxsssssasb)",
-		"Thread":            "xu->a(xxxsssssasb)",
+		"Page":              "ss(ybbxx)(xx)u->a(xxxssssssasb)",
+		"Inboxes":           "(ybbxx)(xx)u->a(xxxssssssasb)",
+		"Thread":            "xu->a(xxxssssssasb)",
 		"Display":           "x->hasa(sssx)",
 		"DisplayWithRemote": "x->hasa(sssx)",
 		"Attachment":        "xs->h",
@@ -493,8 +493,8 @@ func TestTheInterfaceHasItsDocumentedSignatures(t *testing.T) {
 		"Flag":              "axb->",
 		"Move":              "axs->a(xs)",
 		"MoveTo":            "axs->a(xs)",
-		"Search":            "s(ybbxx)xu->a(xxxsssssasb)",
-		"From":              "s(ybbxx)(xx)u->a(xxxsssssasb)",
+		"Search":            "s(ybbxx)xu->a(xxxssssssasb)",
+		"From":              "s(ybbxx)(xx)u->a(xxxssssssasb)",
 		"Addresses":         "su->a(ss)",
 		"ByMessageID":       "s->x",
 		"MarkRead":          "axb->",
@@ -507,7 +507,7 @@ func TestTheInterfaceHasItsDocumentedSignatures(t *testing.T) {
 		"SaveDraft":         "(ssa(ss)a(ss)a(ss)sssxxa(xss)a((ssh)s))->xa(xss)as",
 		"Draft":             "x->(ssa(ss)a(ss)a(ss)sssxxa(xss)a((ssh)s))a(sssx)",
 		"CountsChanged":     "ssu",
-		"NewMail":           "ssa(xxxsssssasb)",
+		"NewMail":           "ssa(xxxssssssasb)",
 		"AccountChanged":    "sss",
 		"AccountsChanged":   "a(sssss)",
 	}

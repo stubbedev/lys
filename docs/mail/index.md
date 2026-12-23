@@ -501,7 +501,7 @@ envelopes and the few header fields it needs itself.
 
 `dev.stubbe.lys.Mail1` at `/dev/stubbe/lys/Mail`, interface
 `dev.stubbe.lys.Mail1`. A message is named by its id (`x`), a summary is
-`(id, thread, date, account, from name, from address, subject, snippet, flags, attachments)` with
+`(id, thread, date, account, folder, from name, from address, subject, snippet, flags, attachments)` with
 the date in Unix seconds, the flags among `seen`, `answered`, `flagged`,
 `draft`, `deleted`, and attachments true when the message carries a file.
 
@@ -509,12 +509,12 @@ the date in Unix seconds, the flags among `seen`, `answered`, `flagged`,
 | --- | --- | --- |
 | `Accounts()` | `a(sssss)` | id, name, address, state (`offline`, `syncing`, `online`, `failed`, `sign-in`), last error |
 | `Folders(s account)` | `a(sssu)` | name, role (`inbox`, `archive`, `trash`, `sent`, `drafts`, `junk` or empty), the server's hierarchy delimiter (empty for none), unread; hidden folders are left out |
-| `NewestUnread(s account, s folder, u limit)` | `a(xxxsssssasb)` | the newest unread summaries, at most 500 |
+| `NewestUnread(s account, s folder, u limit)` | `a(xxxssssssasb)` | the newest unread summaries, at most 500 |
 | `Envelope(x id)` | `(xssxssxs(ss)a(ss)a(ss)a(ss)xas)` | id, account, folder, thread, Message-ID, In-Reply-To, date, subject, from, to, cc, reply-to, size, flags |
 | `Body(x id)` | `(ssa(sssx))` | text, HTML, attachments (part, type, name, size), fetched and parsed on demand |
-| `Page(s account, s folder, (xx) after, u limit)` | `a(xxxsssssasb)` | a page of the folder, newest first, at most 500, after the cursor `(date, id)` of the last summary of the page before; `(0, 0)` starts at the newest |
-| `Inboxes((xx) after, u limit)` | `a(xxxsssssasb)` | a page of every account's inbox together, as `Page` |
-| `Thread(x thread, u limit)` | `a(xxxsssssasb)` | a conversation's messages, oldest first, in whatever folder |
+| `Page(s account, s folder, (xx) after, u limit)` | `a(xxxssssssasb)` | a page of the folder, newest first, at most 500, after the cursor `(date, id)` of the last summary of the page before; `(0, 0)` starts at the newest |
+| `Inboxes((xx) after, u limit)` | `a(xxxssssssasb)` | a page of every account's inbox together, as `Page` |
+| `Thread(x thread, u limit)` | `a(xxxssssssasb)` | a conversation's messages, oldest first, in whatever folder |
 | `Display(x id)` | `(has a(sssx))` | the message made safe to show, as a sealed memfd, the remote pictures it blocks, and its attachments |
 | `DisplayWithRemote(x id)` | `(has a(sssx))` | as `Display`, with the remote pictures fetched and shown; those it could not fetch it still lists as blocked |
 | `Source(x id)` | `h` | the message as the server has it, unparsed, as a sealed memfd, for a reader to show as text when it cannot be shown |
@@ -522,8 +522,8 @@ the date in Unix seconds, the flags among `seen`, `answered`, `flagged`,
 | `Flag(ax ids, b flagged)` | | sets or clears `\Flagged` on the server, then in the store |
 | `Move(ax ids, s folder)` | `a(xs)` | moves each message to the folder of that name in its own account, and names each where it landed and the folder it came from, for an undo; a message the server cannot name after the move (no UIDPLUS) is left out |
 | `MoveTo(ax ids, s role)` | `a(xs)` | as `Move`, to each account's folder of the role (`inbox`, `archive`, `trash`, `sent`, `drafts`, `junk`) |
-| `Search(s terms, x before, u limit)` | `a(xxxsssssasb)` | the messages of every account whose sender, subject or text hold every term, newest first, at most 500, with ids below `before` (0 for the newest) |
-| `From(s address, (xx) after, u limit)` | `a(xxxsssssasb)` | the messages of every account the address sent, ignoring the case of its ASCII letters, newest first, at most 500, after the cursor as `Page`; an address only named in a message's recipients, subject or text finds nothing, and no address is `org.freedesktop.DBus.Error.InvalidArgs` |
+| `Search(s terms, x before, u limit)` | `a(xxxssssssasb)` | the messages of every account whose sender, subject or text hold every term, newest first, at most 500, with ids below `before` (0 for the newest) |
+| `From(s address, (xx) after, u limit)` | `a(xxxssssssasb)` | the messages of every account the address sent, ignoring the case of its ASCII letters, newest first, at most 500, after the cursor as `Page`; an address only named in a message's recipients, subject or text finds nothing, and no address is `org.freedesktop.DBus.Error.InvalidArgs` |
 | `Addresses(s terms, u limit)` | `a(ss)` | the addresses the store holds, as (name, address), at most 50: those whose address, domain, name or a word of them begins with the terms, ignoring case; those the user wrote to most (recipients of messages in Sent) first, then those who wrote most. Empty terms list the most written to. Drafts and junk count for nothing, and a message held in two folders counts once |
 | `ByMessageID(s message_id)` | `x` | the id of the message of that Message-ID, with or without its angle brackets, the first stored where several folders hold it; `dev.stubbe.lys.Mail1.Error.NoSuchMessage` when none does, `org.freedesktop.DBus.Error.InvalidArgs` for no Message-ID |
 | `MarkRead(ax ids, b read)` | | sets or clears `\Seen` on the server, then in the store |
@@ -551,7 +551,7 @@ content id of its own, in a draft with HTML. One without is attached.
 | Signal | Arguments |
 | --- | --- |
 | `CountsChanged` | `account s, folder s, unread u` |
-| `NewMail` | `account s, folder s, messages a(xxxsssssasb)`: unread messages that arrived after the first sync |
+| `NewMail` | `account s, folder s, messages a(xxxssssssasb)`: unread messages that arrived after the first sync |
 | `AccountChanged` | `account s, state s, error s` |
 | `AccountsChanged` | `accounts a(sssss)`: every account, as `Accounts()` lists them, after the accounts file changed them |
 

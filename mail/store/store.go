@@ -74,7 +74,7 @@ const (
 	uidMinSQL = `SELECT uid FROM messages WHERE folder = ? ORDER BY uid LIMIT 1`
 	uidMaxSQL = `SELECT uid FROM messages WHERE folder = ? ORDER BY uid DESC LIMIT 1`
 
-	summaryColumns = `m.id, m.thread, m.date, a.name, m.sender_name, m.sender_addr, m.subject, m.snippet, m.flags, m.attachments`
+	summaryColumns = `m.id, m.thread, m.date, a.name, f.name, m.sender_name, m.sender_addr, m.subject, m.snippet, m.flags, m.attachments`
 	summaryAccount = ` JOIN folders f ON f.id = m.folder JOIN accounts a ON a.id = f.account`
 	summaryFrom    = ` FROM messages m` + summaryAccount
 	pageSQL        = `SELECT ` + summaryColumns + summaryFrom + ` WHERE m.folder = ?`
@@ -85,7 +85,7 @@ const (
 	fromSQL     = `SELECT ` + summaryColumns + summaryFrom + ` WHERE m.sender_addr = ? COLLATE NOCASE`
 	newestOrder = ` ORDER BY m.date DESC, m.id DESC LIMIT ?`
 	messageSQL  = `SELECT ` + summaryColumns + `,
-		f.account, m.folder, f.name, m.uid, m.message_id, m.in_reply_to, m.size, m.recipients` + summaryFrom + ` WHERE m.id = ?`
+		f.account, m.folder, m.uid, m.message_id, m.in_reply_to, m.size, m.recipients` + summaryFrom + ` WHERE m.id = ?`
 	byMessageIDSQL = `SELECT id FROM messages WHERE message_id = ? ORDER BY id LIMIT 1`
 	locationsSQL   = `SELECT m.id, f.account, m.folder, f.name, m.uid, m.flags
 		FROM messages m JOIN folders f ON f.id = m.folder
@@ -651,7 +651,7 @@ func scanSummaries(rows *sql.Rows) ([]Summary, error) {
 		var m Summary
 		var date int64
 		var flags uint8
-		if err := rows.Scan(&m.ID, &m.Thread, &date, &m.AccountName, &m.From.Name, &m.From.Addr, &m.Subject, &m.Snippet, &flags, &m.Attachments); err != nil {
+		if err := rows.Scan(&m.ID, &m.Thread, &date, &m.AccountName, &m.FolderName, &m.From.Name, &m.From.Addr, &m.Subject, &m.Snippet, &flags, &m.Attachments); err != nil {
 			return nil, err
 		}
 		m.Date, m.Flags = time.Unix(date, 0).UTC(), Flags(flags)
@@ -773,8 +773,8 @@ func (s *Store) Message(ctx context.Context, id MessageID) (Message, error) {
 	var flags uint8
 	var uid uint32
 	var recipients string
-	err := s.read.QueryRowContext(ctx, messageSQL, id).Scan(&m.ID, &m.Thread, &date, &m.AccountName, &m.From.Name, &m.From.Addr,
-		&m.Subject, &m.Snippet, &flags, &m.Attachments, &m.Account, &m.Folder, &m.FolderName, &uid, &m.MessageID, &m.InReplyTo,
+	err := s.read.QueryRowContext(ctx, messageSQL, id).Scan(&m.ID, &m.Thread, &date, &m.AccountName, &m.FolderName, &m.From.Name, &m.From.Addr,
+		&m.Subject, &m.Snippet, &flags, &m.Attachments, &m.Account, &m.Folder, &uid, &m.MessageID, &m.InReplyTo,
 		&m.Size, &recipients)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Message{}, fmt.Errorf("message %d: %w", id, ErrNotFound)

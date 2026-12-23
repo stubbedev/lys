@@ -626,7 +626,7 @@ func (s *Service) lookAt(ctx context.Context, id int64) error {
 
 // summaryOf is what a message list tells of the message e describes.
 func summaryOf(e mailapi.Envelope) mailapi.Summary {
-	return mailapi.Summary{ID: e.ID, Thread: e.Thread, Date: e.Date, Account: e.Account, FromName: e.From.Name, FromAddr: e.From.Addr, Subject: e.Subject, Flags: e.Flags}
+	return mailapi.Summary{ID: e.ID, Thread: e.Thread, Date: e.Date, Account: e.Account, Folder: e.Folder, FromName: e.From.Name, FromAddr: e.From.Addr, Subject: e.Subject, Flags: e.Flags}
 }
 
 func bounded(ctx context.Context, id int64, do func(context.Context, int64) error) error {

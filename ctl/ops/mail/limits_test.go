@@ -84,16 +84,17 @@ func (m *manyMails) Search(_ context.Context, _ string, _ mailapi.Filter, before
 	var page []mailapi.Summary
 	for id := int64(100); id > 0 && len(page) < int(limit); id-- {
 		if before == 0 || id < before {
-			page = append(page, mailapi.Summary{ID: id, Account: account(id)})
+			page = append(page, mailapi.Summary{ID: id, Account: account(id), Folder: fmt.Sprint("F", id/10)})
 		}
 	}
 	return page, nil
 }
 
 func (m *manyMails) Envelope(_ context.Context, message int64) (mailapi.Envelope, error) {
-	return mailapi.Envelope{ID: message, Account: account(message), Folder: fmt.Sprint("F", message/10)}, nil
+	return mailapi.Envelope{}, fmt.Errorf("message %d: %w", message, mailapi.ErrNoSuchMessage)
 }
 
+// The envelopes are gone by then, which no search asks for.
 func TestASearchWithinLimitsFillsItsPage(t *testing.T) {
 	limits := func(scope op.Scope, name string) bool {
 		return name != "work" && name != "F9"

@@ -280,7 +280,7 @@ func (s *Service) Counts(id account.ID, folder string, unread uint32) {
 func (s *Service) NewMail(id account.ID, folder string, msgs []store.Summary) {
 	list := summaries(msgs)
 	for i := range list {
-		list[i].Account = string(id)
+		list[i].Account, list[i].Folder = string(id), folder
 	}
 	s.emit(mailapi.NewMail.Emit(s.conn, mailapi.ServiceAddress.Path, mailapi.NewMailEvent{Account: string(id), Folder: folder, Messages: list}))
 }

@@ -297,6 +297,32 @@ func TestSearchFindsSenderSubjectAndText(t *testing.T) {
 	}
 }
 
+func TestASummaryNamesItsAccountAndFolder(t *testing.T) {
+	s := openStore(t)
+	ctx := context.Background()
+	id := add(t, s, folderOf(t, s, "work", "INBOX"), message(1, 0, "a"))[0]
+	lists := folderOf(t, s, "home", "Lists")
+	other := add(t, s, lists, message(1, 0, "b"))[0]
+	want := map[MessageID][2]string{id: {"work", "INBOX"}, other: {"home", "Lists"}}
+	for name, read := range map[string]func() ([]Summary, error){
+		"search": func() ([]Summary, error) { return s.Search(ctx, "body", Filter{}, 0, 10) },
+		"from":   func() ([]Summary, error) { return s.From(ctx, "ada@example.org", Filter{}, nil, 10) },
+	} {
+		got, err := read()
+		if err != nil || len(got) != len(want) {
+			t.Fatalf("%s: %+v, %v", name, got, err)
+		}
+		for _, m := range got {
+			if at := [2]string{m.AccountName, m.FolderName}; at != want[m.ID] {
+				t.Errorf("%s: message %d is in %q, want %q", name, m.ID, at, want[m.ID])
+			}
+		}
+	}
+	if m, err := s.Message(ctx, other); err != nil || m.AccountName != "home" || m.FolderName != "Lists" || m.Folder != lists.ID {
+		t.Errorf("the message is %+v, %v", m, err)
+	}
+}
+
 func TestFromListsASendersNewestFirstUpToTheLimitAndPagesOn(t *testing.T) {
 	s := openStore(t)
 	ctx := context.Background()
