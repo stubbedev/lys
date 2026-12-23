@@ -384,6 +384,7 @@
       "ctl/op",
       "ctl/ops/audio",
       "ctl/ops/auth",
+      "ctl/ops/secret",
       "ctl/ops/system"
     ],
     "testImports": [
@@ -460,6 +461,38 @@
       "os/exec",
       "slices",
       "strings",
+      "testing"
+    ]
+  },
+  "ctl/ops/secret": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "lib/third_party/godbus",
+      "secrets/client"
+    ],
+    "external": [
+      "context",
+      "encoding/json/jsontext",
+      "encoding/json/v2",
+      "errors",
+      "fmt",
+      "maps",
+      "math",
+      "slices",
+      "strings",
+      "time",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "lib/dbustest",
+      "lib/testbuild",
+      "lib/testhome",
+      "secrets/secretstest"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
