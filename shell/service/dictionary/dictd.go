@@ -100,33 +100,31 @@ func (b *Book) openDictd(s Source) error {
 	if err != nil {
 		return err
 	}
-	var alternates []string
-	for n, line := range bytes.Split(raw, []byte{'\n'}) {
-		if len(line) == 0 {
+	entries := newIndexBuilder(bytes.Count(raw, []byte{'\n'})+1, len(raw))
+	n := 0
+	for line := range strings.SplitSeq(string(raw), "\n") {
+		n++
+		if line == "" {
 			continue
 		}
-		l, err := parseDictdLine(string(line))
+		l, err := parseDictdLine(line)
 		if err != nil {
-			return fmt.Errorf("%s:%d: %w", s.Index, n+1, err)
+			return fmt.Errorf("%s:%d: %w", s.Index, n, err)
 		}
 		if isDictdInfo(l.key.headword) {
 			continue
 		}
-		if len(b.entries) == maxEntries {
+		if entries.len() == maxEntries {
 			return fmt.Errorf("%s holds more than %d entries", s.Index, maxEntries)
 		}
 		shown := l.key
 		if l.written != "" {
 			shown.headword = l.written
 		}
-		b.entries = append(b.entries, shown)
-		alternates = append(alternates, l.key.headword)
+		entries.add(shown, l.key.headword)
 	}
-	if err := b.openData(); err != nil {
-		return err
-	}
-	b.index(alternates)
-	return nil
+	b.index = entries.index()
+	return b.openData()
 }
 
 // dictdShortName is the name s's 00-database-short entry gives, false
@@ -148,7 +146,9 @@ func dictdShortName(s Source) (string, bool, error) {
 		if err != nil {
 			return "", false, fmt.Errorf("%s:%d: %w", s.Index, n, err)
 		}
-		b := &Book{name: s.Name, format: FormatDictd, data: s.Data, entries: []entry{l.key}}
+		only := newIndexBuilder(1, len(l.key.headword))
+		only.add(l.key, "")
+		b := &Book{name: s.Name, format: FormatDictd, data: s.Data, index: only.index()}
 		if err := b.openData(); err != nil {
 			return "", false, err
 		}

@@ -151,35 +151,32 @@ func (b *Book) openStarDict(s Source) error {
 	if uint64(len(raw)) != ifo.idxFileSize {
 		return fmt.Errorf("%s is %d bytes, %s says %d", s.Index, len(raw), s.Info, ifo.idxFileSize)
 	}
-	if b.entries, err = parseIdx(raw, ifo); err != nil {
+	if b.index, err = parseIdx(raw, ifo); err != nil {
 		return fmt.Errorf("%s: %w", s.Index, err)
 	}
-	if err := b.openData(); err != nil {
-		return err
-	}
-	b.index(nil)
-	return nil
+	return b.openData()
 }
 
 // parseIdx reads an .idx file's entries: a zero-terminated headword,
 // its definition's offset, 32 or 64 bits, and its size, 32 bits, both
 // big-endian; exactly the count the .ifo gives.
-func parseIdx(raw []byte, ifo info) ([]entry, error) {
+func parseIdx(raw []byte, ifo info) (index, error) {
 	offsetLen := ifo.offsetBits / 8
-	entries := make([]entry, 0, ifo.wordCount)
+	count := int(ifo.wordCount) //nolint:gosec // at most maxEntries
+	entries := newIndexBuilder(count, len(raw))
 	for len(raw) > 0 {
-		n := len(entries) + 1
+		n := entries.len() + 1
 		end := bytes.IndexByte(raw[:min(len(raw), maxHeadwordBytes+1)], 0)
 		if end < 0 {
-			return nil, fmt.Errorf("entry %d: no headword of at most %d bytes", n, maxHeadwordBytes)
+			return index{}, fmt.Errorf("entry %d: no headword of at most %d bytes", n, maxHeadwordBytes)
 		}
 		if end == 0 {
-			return nil, fmt.Errorf("entry %d: an empty headword", n)
+			return index{}, fmt.Errorf("entry %d: an empty headword", n)
 		}
 		e := entry{headword: string(raw[:end])}
 		raw = raw[end+1:]
 		if len(raw) < offsetLen+sizeLength {
-			return nil, fmt.Errorf("entry %d, %q: cut short", n, e.headword)
+			return index{}, fmt.Errorf("entry %d, %q: cut short", n, e.headword)
 		}
 		if offsetLen == 8 {
 			e.offset = binary.BigEndian.Uint64(raw)
@@ -189,17 +186,17 @@ func parseIdx(raw []byte, ifo info) ([]entry, error) {
 		e.size = binary.BigEndian.Uint32(raw[offsetLen:])
 		raw = raw[offsetLen+sizeLength:]
 		if e.size > maxDefinitionBytes {
-			return nil, fmt.Errorf("entry %d, %q: a definition of %d bytes, past the %d allowed", n, e.headword, e.size, maxDefinitionBytes)
+			return index{}, fmt.Errorf("entry %d, %q: a definition of %d bytes, past the %d allowed", n, e.headword, e.size, maxDefinitionBytes)
 		}
-		if uint64(n) > ifo.wordCount {
-			return nil, fmt.Errorf("more entries than the wordcount %d", ifo.wordCount)
+		if n > count {
+			return index{}, fmt.Errorf("more entries than the wordcount %d", count)
 		}
-		entries = append(entries, e)
+		entries.add(e, "")
 	}
-	if uint64(len(entries)) != ifo.wordCount {
-		return nil, fmt.Errorf("%d entries, the wordcount says %d", len(entries), ifo.wordCount)
+	if entries.len() != count {
+		return index{}, fmt.Errorf("%d entries, the wordcount says %d", entries.len(), count)
 	}
-	return entries, nil
+	return entries.index(), nil
 }
 
 func isLower(c byte) bool { return 'a' <= c && c <= 'z' }

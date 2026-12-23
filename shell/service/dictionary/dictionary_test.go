@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // testChunk is the dictzip chunk length of the fixtures: small, so a
@@ -445,6 +447,33 @@ func TestStarDictRefusesBadFiles(t *testing.T) {
 			t.Error("a field without its terminator was read")
 		}
 	})
+}
+
+func TestAnOpenBookIsAFewObjects(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	const words = 20_000
+	defs := make([]dictdDef, words)
+	entries := make([]starDictEntry, words)
+	for i := range words {
+		word := "Headword" + strconv.Itoa(i)
+		defs[i] = dictdDef{key: strings.ToLower(word), written: word, text: "x"}
+		entries[i] = starDictEntry{word: word, data: []byte("x")}
+	}
+	for name, s := range map[string]Source{
+		"dictd":    dictdFixture(t, t.TempDir(), "book", defs, false),
+		"StarDict": starDictFixture(t, t.TempDir(), "book", entries, starDictOptions{}),
+	} {
+		held := testbuild.Held(func() *Book {
+			b, err := Open(s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return b
+		})
+		if held.Mallocs > 32 || held.Bytes > 40*words {
+			t.Errorf("%s: %d headwords are %d objects of %d B, want at most 32 of %d", name, words, held.Mallocs, held.Bytes, 40*words)
+		}
+	}
 }
 
 func TestStripMarkup(t *testing.T) {

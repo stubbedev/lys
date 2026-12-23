@@ -244,19 +244,6 @@ func findStarDict(dir, stem string, names map[string]bool) (Source, error) {
 	return Source{Format: FormatStarDict, Name: ifo.bookname, Index: idx, Data: data, Info: info}, nil
 }
 
-// entry is one headword of an index and where its definition is.
-type entry struct {
-	headword string
-	offset   uint64
-	size     uint32
-}
-
-// key is a folded headword and the entry it finds.
-type key struct {
-	folded string
-	at     int32
-}
-
 // stamp is what a data file was as a Book opened it.
 type stamp struct {
 	size int64
@@ -266,14 +253,13 @@ type stamp struct {
 // Book is an opened dictionary: its index in memory, its data read on
 // lookup.
 type Book struct {
-	name    string
-	format  Format
-	data    string
-	stamp   stamp
-	zip     *dictzip
-	types   string
-	entries []entry
-	keys    []key
+	name   string
+	format Format
+	data   string
+	stamp  stamp
+	zip    *dictzip
+	types  string
+	index  index
 }
 
 // Open reads and validates s's index, and what its data file is.
@@ -317,33 +303,13 @@ func (b *Book) openData() error {
 		}
 		limit = b.zip.total
 	}
-	for _, e := range b.entries {
-		if e.offset > limit || uint64(e.size) > limit-e.offset {
+	for i, offset := range b.index.offsets {
+		if size := b.index.sizes[i]; offset > limit || uint64(size) > limit-offset {
+			e := b.index.entry(int32(i))
 			return fmt.Errorf("%s: the definition of %q at %d, %d bytes, lies past the data's %d bytes", b.data, e.headword, e.offset, e.size, limit)
 		}
 	}
 	return nil
-}
-
-// index sorts the folded headwords for lookup, each entry found by its
-// headword and by alternate, its other spelling ("" for none).
-func (b *Book) index(alternates []string) {
-	b.keys = make([]key, 0, len(b.entries))
-	for i, e := range b.entries {
-		f := fold(e.headword)
-		b.keys = append(b.keys, key{folded: f, at: int32(i)})
-		if alternates != nil && alternates[i] != "" {
-			if a := fold(alternates[i]); a != f {
-				b.keys = append(b.keys, key{folded: a, at: int32(i)})
-			}
-		}
-	}
-	slices.SortFunc(b.keys, func(x, y key) int {
-		if c := strings.Compare(x.folded, y.folded); c != 0 {
-			return c
-		}
-		return int(x.at - y.at)
-	})
 }
 
 // Lookup is the definitions whose headword is word, case aside, in
@@ -353,17 +319,10 @@ func (b *Book) Lookup(word string, limit int) ([]Definition, error) {
 	if limit < 1 {
 		return nil, fmt.Errorf("look up %q in %s: limit %d is not positive", word, b.name, limit)
 	}
-	folded := fold(word)
-	i, _ := slices.BinarySearchFunc(b.keys, folded, func(k key, f string) int { return strings.Compare(k.folded, f) })
-	var hits []int32
-	for ; i < len(b.keys) && b.keys[i].folded == folded; i++ {
-		hits = append(hits, b.keys[i].at)
-	}
+	hits := b.index.find(word)
 	if len(hits) == 0 {
 		return nil, nil
 	}
-	slices.Sort(hits)
-	hits = slices.Compact(hits)
 	f, err := b.openCurrent()
 	if err != nil {
 		return nil, err
@@ -374,7 +333,7 @@ func (b *Book) Lookup(word string, limit int) ([]Definition, error) {
 		if len(out) == limit {
 			break
 		}
-		e := b.entries[at]
+		e := b.index.entry(at)
 		raw, err := b.read(f, e)
 		if err != nil {
 			return nil, fmt.Errorf("look up %q in %s: %w", e.headword, b.name, err)

@@ -16625,6 +16625,7 @@
     "external": [
       "bufio",
       "bytes",
+      "cmp",
       "compress/flate",
       "compress/gzip",
       "encoding/binary",
@@ -16635,14 +16636,19 @@
       "os",
       "path/filepath",
       "slices",
+      "sort",
       "strconv",
       "strings",
       "time",
       "unicode",
       "unicode/utf8"
     ],
+    "testImports": [
+      "lib/testbuild"
+    ],
     "testExternal": [
       "hash/crc32",
+      "math/rand/v2",
       "testing"
     ]
   },
