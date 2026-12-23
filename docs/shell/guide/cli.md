@@ -58,7 +58,7 @@ lys-shell brightness auto
 | `media active [PLAYER]` | Print or set the active player |
 | `media info [PLAYER]` | Show player details |
 
-`PLAYER` is a number or part of a name; the active player when omitted. A player that reports `CanControl` false refuses every control. `next` and `previous` show the now-playing OSD (see [`osd.media`](/shell/config/osd)).
+`PLAYER` is a number or part of a name; the active player when omitted. A player that reports `CanControl` false refuses every control, and one that reports it cannot go to a next or previous track, shuffle or loop refuses that. `next` and `previous` show the now-playing OSD (see [`osd.media`](/shell/config/osd)).
 
 ## idle
 
@@ -210,7 +210,7 @@ The shell serves its interfaces under the one name `dev.stubbe.lys.Shell1`, whic
 | `/dev/stubbe/lys/FileChooser` | `dev.stubbe.lys.FileChooser1` |
 | `/dev/stubbe/lys/Focus` | `dev.stubbe.lys.Focus1`: `Start` with a profile, `""` for the first, and an end in Unix seconds, `End`; properties `Session` (running, profile, start, end) and `Profiles` |
 | `/dev/stubbe/lys/IdleInhibit` | `dev.stubbe.lys.IdleInhibit1` |
-| `/dev/stubbe/lys/Media` | `dev.stubbe.lys.Media1` |
+| `/dev/stubbe/lys/Media` | `dev.stubbe.lys.Media1`: properties `Players`, each player with its track, state (`playing`, `paused`, `stopped`), length in ms, loop mode (`none`, `track`, `playlist`), shuffle (`on`, `off`), volume in percent and whether it can seek, go next and go previous, and `ActivePlayer`, announced together when they change, at most ten times a second. `Play`, `Pause`, `PlayPause`, `Stop`, `Next`, `Previous`, `Position`, `SetPosition` (both in ms), `SetShuffle`, `ToggleShuffle`, `SetLoop` and `SetActivePlayer` take the id of a player, `""` for the active one |
 | `/dev/stubbe/lys/MTP` | `dev.stubbe.lys.MTP1` |
 | `/dev/stubbe/lys/Nightlight` | `dev.stubbe.lys.Nightlight1` |
 | `/dev/stubbe/lys/Notifications` | `dev.stubbe.lys.Notifications1`: `List`, `Dismiss`, `Clear`, `Invoke`, `SetDnd`, `ToggleDnd`, `SetDndUntil`; properties `Count`, `PopupCount`, `Dnd`, `DndReason`, `DndUntil`; signal `Changed` when the history changed |

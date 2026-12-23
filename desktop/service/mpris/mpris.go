@@ -9,7 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"maps"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -37,84 +37,15 @@ const (
 
 // ErrNoPlayer reports a control aimed at a bus name the service does
 // not track.
-var ErrNoPlayer = errors.New("mpris: no such player")
+var ErrNoPlayer = dbusx.ErrNotFound.Errorf("no such player")
 
 // ErrNotControllable reports a method call or a property write on a
 // player whose CanControl is false.
-var ErrNotControllable = errors.New("mpris: player cannot be controlled")
+var ErrNotControllable = dbusx.ErrUnavailable.Errorf("the player cannot be controlled")
 
-// PlaybackState is the player's transport state.
-type PlaybackState uint8
+var errNoActivePlayer = dbusx.ErrNotFound.Errorf("there is no active player")
 
-// Playback states.
-const (
-	StateStopped PlaybackState = iota
-	StatePlaying
-	StatePaused
-)
-
-// StateFromString maps MPRIS's PlaybackStatus.
-func StateFromString(status string) PlaybackState {
-	switch strings.TrimSpace(status) {
-	case "Playing":
-		return StatePlaying
-	case "Paused":
-		return StatePaused
-	}
-	return StateStopped
-}
-
-// LoopMode is the player's LoopStatus; LoopUnsupported marks a player
-// without the property or with an unknown value.
-type LoopMode uint8
-
-// Loop modes.
-const (
-	LoopNone LoopMode = iota
-	LoopTrack
-	LoopPlaylist
-	LoopUnsupported
-)
-
-// ParseLoopMode maps MPRIS's LoopStatus.
-func ParseLoopMode(status string) LoopMode {
-	switch status {
-	case "None":
-		return LoopNone
-	case "Track":
-		return LoopTrack
-	case "Playlist":
-		return LoopPlaylist
-	}
-	return LoopUnsupported
-}
-
-// wire is the LoopStatus spelling; unsupported has none.
-func (m LoopMode) wire() (string, bool) {
-	switch m {
-	case LoopNone:
-		return "None", true
-	case LoopTrack:
-		return "Track", true
-	case LoopPlaylist:
-		return "Playlist", true
-	}
-	return "", false
-}
-
-// Next is toggle_loop's cycle: None, Track, Playlist, None; false for
-// an unsupported mode.
-func (m LoopMode) Next() (LoopMode, bool) {
-	switch m {
-	case LoopNone:
-		return LoopTrack, true
-	case LoopTrack:
-		return LoopPlaylist, true
-	case LoopPlaylist:
-		return LoopNone, true
-	}
-	return LoopUnsupported, false
-}
+func noPlayer(busName string) error { return fmt.Errorf("%w: %s", ErrNoPlayer, busName) }
 
 const playerCallTimeout = 5 * time.Second
 
@@ -133,9 +64,11 @@ type Player struct {
 	// Length is the track length; zero when the player reports none.
 	Length time.Duration
 
-	State   PlaybackState
+	State PlaybackState
+	// Loop and Shuffle are the unsupported mode for a player that does not
+	// publish the property.
 	Loop    LoopMode
-	Shuffle bool
+	Shuffle ShuffleMode
 
 	// RefusesControl is true only for a player that reports CanControl
 	// false; the transport refuses such a player without calling it.
@@ -143,11 +76,7 @@ type Player struct {
 	CanGoNext      bool
 	CanGoPrevious  bool
 	CanSeek        bool
-	// CanLoop and CanShuffle report whether the player publishes the
-	// LoopStatus and Shuffle properties at all.
-	CanLoop    bool
-	CanShuffle bool
-	// Volume is the player's Volume property, 0..1 (0 when unpublished).
+	// Volume is in percent, 0 when the player publishes none.
 	Volume float64
 }
 
@@ -216,17 +145,28 @@ type Service struct {
 	names      *dbusx.Watch
 
 	mu      sync.Mutex
-	players []Player
-	watches map[string]*dbusx.Watch
+	players []*tracked
 	active  string
 	ticks   *feed.Tick
 
 	ctx    context.Context
 	cancel context.CancelFunc
 
-	now         func() time.Time
-	requestedAt map[string]time.Time
-	tracks      *feed.Feed[TrackChange]
+	now    func() time.Time
+	tracks *feed.Feed[TrackChange]
+}
+
+// tracked is a player the service follows. Service.mu guards its Player
+// and requestedUntil.
+type tracked struct {
+	Player
+
+	watch *dbusx.Watch
+	// requestedUntil is until when the player's next track change is one
+	// the user asked for, zero while none is awaited.
+	requestedUntil time.Time
+	// reading keeps an older reading from replacing a newer one.
+	reading sync.Mutex
 }
 
 // TrackChange is the active player moving to another track. Requested
@@ -254,16 +194,14 @@ const messageBus = "org.freedesktop.DBus"
 func New(conn *dbus.Conn, ignored, priority []string) (*Service, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Service{
-		conn:        conn,
-		ignored:     ignored,
-		priority:    priority,
-		watches:     make(map[string]*dbusx.Watch),
-		ticks:       feed.NewTick(),
-		ctx:         ctx,
-		cancel:      cancel,
-		now:         time.Now,
-		requestedAt: make(map[string]time.Time),
-		tracks:      feed.New[TrackChange](4),
+		conn:     conn,
+		ignored:  ignored,
+		priority: priority,
+		ticks:    feed.NewTick(),
+		ctx:      ctx,
+		cancel:   cancel,
+		now:      time.Now,
+		tracks:   feed.New[TrackChange](4),
 	}
 	s.membership.Lock()
 	names, err := dbusx.WatchSignals(ctx, conn, dbusx.FromBus(), logFailure,
@@ -308,11 +246,10 @@ func (s *Service) Close() error {
 	s.cancel()
 	errs := []error{s.names.Stop()}
 	s.mu.Lock()
-	watches := slices.Collect(maps.Values(s.watches))
-	clear(s.watches)
+	players := slices.Clone(s.players)
 	s.mu.Unlock()
-	for _, w := range watches {
-		errs = append(errs, w.Stop())
+	for _, t := range players {
+		errs = append(errs, t.watch.Stop())
 	}
 	s.ticks.Close()
 	s.tracks.Close()
@@ -336,17 +273,16 @@ func (s *Service) ownerChanged(change dbusx.OwnerChange, _ dbus.Sequence) error 
 	return s.add(change.Name)
 }
 
-// playerRoutes re-read the player name's snapshot on a PropertiesChanged
-// of its root or player interface, once ready is closed.
-func (s *Service) playerRoutes(name string, ready <-chan struct{}) []dbusx.Route {
-	refresh := func(dbusx.ChangedProperties, dbus.Sequence) error {
-		<-ready
-		return s.refresh(name)
+// playerRoutes re-read what t announces a change of, once ready is
+// closed.
+func (s *Service) playerRoutes(t *tracked, ready <-chan struct{}) []dbusx.Route {
+	reread := func(of facet) dbusx.Route {
+		return dbusx.On(dbusx.PropertiesChanged, ObjectPath, func(dbusx.ChangedProperties, dbus.Sequence) error {
+			<-ready
+			return s.refresh(t, of)
+		}).WithArg0(of.iface)
 	}
-	return []dbusx.Route{
-		dbusx.On(dbusx.PropertiesChanged, ObjectPath, refresh).WithArg0(PlayerIface),
-		dbusx.On(dbusx.PropertiesChanged, ObjectPath, refresh).WithArg0(RootIface),
-	}
+	return []dbusx.Route{reread(playback), reread(root)}
 }
 
 // add reads a player, replacing one tracked under its name, and
@@ -358,16 +294,19 @@ func (s *Service) add(name string) error {
 	if err := s.remove(name); err != nil {
 		return err
 	}
+	t := &tracked{BusName: name}
 	ready := make(chan struct{})
-	w, err := dbusx.WatchSignals(s.ctx, s.conn, dbusx.FromOwner(name), logFailure, s.playerRoutes(name, ready)...)
+	w, err := dbusx.WatchSignals(s.ctx, s.conn, dbusx.FromOwner(name), logFailure, s.playerRoutes(t, ready)...)
 	if err != nil {
 		return fmt.Errorf("follow new player %s: %w", name, err)
 	}
-	ctx, cancel := context.WithTimeout(s.ctx, playerCallTimeout)
-	defer cancel()
-	p, err := s.read(ctx, name)
+	t.watch = w
+	err = s.read(&t.Player, root)
 	if err == nil {
-		s.track(p, w)
+		err = s.read(&t.Player, playback)
+	}
+	if err == nil {
+		s.track(t)
 	}
 	close(ready)
 	if err != nil {
@@ -377,41 +316,45 @@ func (s *Service) add(name string) error {
 	return nil
 }
 
-func (s *Service) track(p Player, w *dbusx.Watch) {
+func (s *Service) track(t *tracked) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.players = append(s.players, p)
-	s.watches[p.BusName] = w
-	if best, ok := SelectBest(s.players, s.priority); ok {
-		s.active = best.BusName
-	}
+	s.players = append(s.players, t)
+	s.selectBestLocked()
+}
+
+func (s *Service) selectBestLocked() {
+	best, _ := SelectBest(s.playersLocked(), s.priority)
+	s.active = best.BusName
 }
 
 // remove drops a player and stops following it; the active one leaving
 // re-selects (handle_player_removed). The caller holds membership.
 func (s *Service) remove(name string) error {
 	s.mu.Lock()
-	w := s.watches[name]
-	delete(s.watches, name)
-	i := slices.IndexFunc(s.players, func(p Player) bool { return p.BusName == name })
-	if i >= 0 {
-		s.players = slices.Delete(s.players, i, i+1)
-		if s.active == name {
-			s.active = ""
-			if best, ok := SelectBest(s.players, s.priority); ok {
-				s.active = best.BusName
-			}
-		}
-	}
-	s.mu.Unlock()
-	if i >= 0 {
-		s.notify()
-	}
-	if w == nil {
+	t := s.trackedLocked(name)
+	if t == nil {
+		s.mu.Unlock()
 		return nil
 	}
-	if err := w.Stop(); err != nil {
+	s.players = slices.DeleteFunc(s.players, func(other *tracked) bool { return other == t })
+	if s.active == name {
+		s.selectBestLocked()
+	}
+	s.mu.Unlock()
+	s.notify()
+	if err := t.watch.Stop(); err != nil {
 		return fmt.Errorf("stop following %s: %w", name, err)
+	}
+	return nil
+}
+
+// trackedLocked is the player with that bus name, nil when there is none.
+func (s *Service) trackedLocked(busName string) *tracked {
+	for _, t := range s.players {
+		if t.BusName == busName {
+			return t
+		}
 	}
 	return nil
 }
@@ -419,39 +362,40 @@ func (s *Service) remove(name string) error {
 // store replaces the player's snapshot, reporting whether that changed
 // it, and the track change it is when the active player moved to
 // another titled track.
-func (s *Service) store(p Player) (bool, TrackChange, bool) {
+func (s *Service) store(t *tracked, p Player) (bool, TrackChange, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for i := range s.players {
-		if s.players[i].BusName != p.BusName {
-			continue
-		}
-		prev := s.players[i]
-		s.players[i] = p
-		if prev.sameTrack(p) || p.Title == "" || p.BusName != s.active {
-			return prev != p, TrackChange{}, false
-		}
-		deadline, asked := s.requestedAt[p.BusName]
-		delete(s.requestedAt, p.BusName)
-		return true, TrackChange{Player: p, Requested: asked && !s.now().After(deadline)}, true
+	if !slices.Contains(s.players, t) {
+		return false, TrackChange{}, false
 	}
-	return false, TrackChange{}, false
+	prev := t.Player
+	t.Player = p
+	if prev.sameTrack(p) || p.Title == "" || p.BusName != s.active {
+		return prev != p, TrackChange{}, false
+	}
+	asked := !s.now().After(t.requestedUntil)
+	t.requestedUntil = time.Time{}
+	return true, TrackChange{Player: p, Requested: asked}, true
 }
 
 // requested wraps a transport call as one the user asked for: the
 // player's next track change within requestWindow is Requested.
 func (s *Service) requested(run func(context.Context, string) error) func(context.Context, string) error {
 	return func(ctx context.Context, busName string) error {
-		s.mu.Lock()
-		s.requestedAt[busName] = s.now().Add(requestWindow)
-		s.mu.Unlock()
+		s.awaitTrack(busName, s.now().Add(requestWindow))
 		err := run(ctx, busName)
 		if err != nil {
-			s.mu.Lock()
-			delete(s.requestedAt, busName)
-			s.mu.Unlock()
+			s.awaitTrack(busName, time.Time{})
 		}
 		return err
+	}
+}
+
+func (s *Service) awaitTrack(busName string, until time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if t := s.trackedLocked(busName); t != nil {
+		t.requestedUntil = until
 	}
 }
 
@@ -459,15 +403,18 @@ func (s *Service) requested(run func(context.Context, string) error) func(contex
 // stop ends it.
 func (s *Service) TrackChanges() (<-chan TrackChange, func()) { return s.tracks.Subscribe() }
 
-// refresh re-reads one player's snapshot in place.
-func (s *Service) refresh(name string) error {
-	ctx, cancel := context.WithTimeout(s.ctx, playerCallTimeout)
-	defer cancel()
-	p, err := s.read(ctx, name)
-	if err != nil {
+// refresh re-reads one facet of a player that is still tracked.
+func (s *Service) refresh(t *tracked, of facet) error {
+	t.reading.Lock()
+	defer t.reading.Unlock()
+	p, ok := s.snapshot(t)
+	if !ok {
+		return nil
+	}
+	if err := s.read(&p, of); err != nil {
 		return fmt.Errorf("refresh: %w", err)
 	}
-	changed, change, moved := s.store(p)
+	changed, change, moved := s.store(t, p)
 	if moved {
 		s.tracks.Publish(change)
 	}
@@ -477,54 +424,75 @@ func (s *Service) refresh(name string) error {
 	return nil
 }
 
-// read pulls one player's root and player properties.
-func (s *Service) read(ctx context.Context, name string) (Player, error) {
-	obj := s.conn.Object(name, ObjectPath)
-	root, err := dbusx.GetAll(ctx, obj, RootIface)
-	if err != nil {
-		return Player{}, err
-	}
-	player, err := dbusx.GetAll(ctx, obj, PlayerIface)
-	if err != nil {
-		return Player{}, err
-	}
-	return parsePlayer(name, root, player), nil
+func (s *Service) snapshot(t *tracked) (Player, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return t.Player, slices.Contains(s.players, t)
 }
 
-// parsePlayer builds a snapshot from the two GetAll maps.
-func parsePlayer(name string, root, player map[string]dbus.Variant) Player {
-	p := Player{
-		BusName:       name,
-		Identity:      variantString(root["Identity"]),
-		DesktopEntry:  variantString(root["DesktopEntry"]),
-		State:         StateFromString(variantString(player["PlaybackStatus"])),
-		CanGoNext:     variantBool(player["CanGoNext"]),
-		CanGoPrevious: variantBool(player["CanGoPrevious"]),
-		CanSeek:       variantBool(player["CanSeek"]),
-		Loop:          LoopUnsupported,
+// reread refreshes what a control may have changed, for a caller that
+// tells it before the player announces it. The control is done, so a
+// player that cannot be read is only logged; one that left was not.
+func (s *Service) reread(busName string) {
+	s.mu.Lock()
+	t := s.trackedLocked(busName)
+	s.mu.Unlock()
+	if t == nil {
+		return
 	}
-	canControl, published := player["CanControl"]
+	if err := s.refresh(t, playback); err != nil && !dbusx.Gone(err) {
+		logFailure(err)
+	}
+}
+
+// facet is what one interface of a player tells of it.
+type facet struct {
+	iface string
+	set   func(*Player, map[string]dbus.Variant)
+}
+
+var (
+	root     = facet{iface: RootIface, set: (*Player).setRoot}
+	playback = facet{iface: PlayerIface, set: (*Player).setPlayback}
+)
+
+// read replaces one facet of p with what the player tells now.
+func (s *Service) read(p *Player, of facet) error {
+	ctx, cancel := context.WithTimeout(s.ctx, playerCallTimeout)
+	defer cancel()
+	props, err := dbusx.GetAll(ctx, s.conn.Object(p.BusName, ObjectPath), of.iface)
+	if err != nil {
+		return err
+	}
+	of.set(p, props)
+	return nil
+}
+
+func (p *Player) setRoot(props map[string]dbus.Variant) {
+	p.Identity = variantString(props["Identity"])
+	p.DesktopEntry = variantString(props["DesktopEntry"])
+}
+
+func (p *Player) setPlayback(props map[string]dbus.Variant) {
+	p.State = StateFromString(variantString(props["PlaybackStatus"]))
+	p.CanGoNext = variantBool(props["CanGoNext"])
+	p.CanGoPrevious = variantBool(props["CanGoPrevious"])
+	p.CanSeek = variantBool(props["CanSeek"])
+	canControl, published := props["CanControl"]
 	p.RefusesControl = published && !variantBool(canControl)
-	p.Volume, _ = player["Volume"].Value().(float64)
-	if loop, ok := player["LoopStatus"]; ok {
-		p.CanLoop = true
-		p.Loop = ParseLoopMode(variantString(loop))
+	p.Volume = variantPercent(props["Volume"])
+	p.Loop = ParseLoopMode(variantString(props["LoopStatus"]))
+	p.Shuffle = ShuffleUnsupported
+	if shuffle, ok := props["Shuffle"]; ok {
+		p.Shuffle = shuffleMode(variantBool(shuffle))
 	}
-	if shuffle, ok := player["Shuffle"]; ok {
-		p.CanShuffle = true
-		p.Shuffle = variantBool(shuffle)
-	}
-	var meta map[string]dbus.Variant
-	if v, ok := player["Metadata"]; ok {
-		meta, _ = v.Value().(map[string]dbus.Variant)
-	}
+	meta, _ := props["Metadata"].Value().(map[string]dbus.Variant)
 	p.Title = variantString(meta["xesam:title"])
 	p.Artist = strings.Join(variantStringArray(meta["xesam:artist"]), ", ")
 	p.Album = variantString(meta["xesam:album"])
 	p.ArtURL = variantString(meta["mpris:artUrl"])
 	p.TrackID = variantString(meta["mpris:trackid"])
 	p.Length = variantMicros(meta["mpris:length"])
-	return p
 }
 
 // notify ticks every subscriber, coalescing per feed.
@@ -537,8 +505,14 @@ func (s *Service) Subscribe() (<-chan struct{}, func()) { return s.ticks.Subscri
 func (s *Service) Players() []Player {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.playersLocked()
+}
+
+func (s *Service) playersLocked() []Player {
 	out := make([]Player, len(s.players))
-	copy(out, s.players)
+	for i, t := range s.players {
+		out[i] = t.Player
+	}
 	return out
 }
 
@@ -546,51 +520,48 @@ func (s *Service) Players() []Player {
 func (s *Service) Active() (Player, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, p := range s.players {
-		if p.BusName == s.active {
-			return p, true
-		}
+	if t := s.trackedLocked(s.active); t != nil {
+		return t.Player, true
 	}
 	return Player{}, false
 }
 
 // SetActive implements Source.
-// An empty bus name clears the active player.
 func (s *Service) SetActive(busName string) error {
 	s.mu.Lock()
-	if busName == "" {
-		s.active = ""
-		s.mu.Unlock()
-		s.notify()
-		return nil
-	}
-	found := false
-	for _, p := range s.players {
-		if p.BusName == busName {
-			found = true
-		}
-	}
+	found := s.trackedLocked(busName) != nil
 	if found {
 		s.active = busName
 	}
 	s.mu.Unlock()
 	if !found {
-		return fmt.Errorf("%w: %s", ErrNoPlayer, busName)
+		return noPlayer(busName)
 	}
 	s.notify()
 	return nil
+}
+
+// named is the bus name of the player called player, the active one for "".
+func (s *Service) named(player string) (string, error) {
+	if player != "" {
+		return player, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.active == "" {
+		return "", errNoActivePlayer
+	}
+	return s.active, nil
 }
 
 // lookup returns the tracked snapshot for a control.
 func (s *Service) lookup(busName string) (Player, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, p := range s.players {
-		if p.BusName == busName {
-			return p, nil
-		}
+	if t := s.trackedLocked(busName); t != nil {
+		return t.Player, nil
 	}
-	return Player{}, fmt.Errorf("%w: %s", ErrNoPlayer, busName)
+	return Player{}, noPlayer(busName)
 }
 
 // controlled is a tracked player that accepts control, the only
@@ -610,16 +581,27 @@ func (s *Service) control(busName string) (controlled, error) {
 	return controlled(p), nil
 }
 
+// cannot refuses what the player tells it cannot do, without asking it.
+func (p controlled) cannot(what string) error {
+	return dbusx.ErrUnavailable.Errorf("%s cannot %s", p.BusName, what)
+}
+
 // call runs one Player-interface method on a player that accepts
 // control.
 func (s *Service) call(ctx context.Context, p controlled, method string, args ...any) error {
-	return s.conn.Object(p.BusName, ObjectPath).CallWithContext(ctx, PlayerIface+"."+method, 0, args...).Err
+	if err := s.conn.Object(p.BusName, ObjectPath).CallWithContext(ctx, PlayerIface+"."+method, 0, args...).Err; err != nil {
+		return fmt.Errorf("%s of %s: %w", method, p.BusName, err)
+	}
+	return nil
 }
 
 // setProp writes one Player-interface property on a player that
 // accepts control.
 func (s *Service) setProp(ctx context.Context, p controlled, prop string, value any) error {
-	return s.conn.Object(p.BusName, ObjectPath).CallWithContext(ctx, dbusx.PropertiesInterface+".Set", 0, PlayerIface, prop, dbus.MakeVariant(value)).Err
+	if err := s.conn.Object(p.BusName, ObjectPath).CallWithContext(ctx, dbusx.PropertiesInterface+".Set", 0, PlayerIface, prop, dbus.MakeVariant(value)).Err; err != nil {
+		return fmt.Errorf("set %s of %s: %w", prop, p.BusName, err)
+	}
+	return nil
 }
 
 // transport runs one argument-less Player-interface method on a
@@ -654,12 +636,26 @@ func (s *Service) Stop(ctx context.Context, busName string) error {
 
 // Next implements Source.
 func (s *Service) Next(ctx context.Context, busName string) error {
-	return s.transport(ctx, busName, "Next")
+	p, err := s.control(busName)
+	if err != nil {
+		return err
+	}
+	if !p.CanGoNext {
+		return p.cannot("go to a next track")
+	}
+	return s.call(ctx, p, "Next")
 }
 
 // Previous implements Source.
 func (s *Service) Previous(ctx context.Context, busName string) error {
-	return s.transport(ctx, busName, "Previous")
+	p, err := s.control(busName)
+	if err != nil {
+		return err
+	}
+	if !p.CanGoPrevious {
+		return p.cannot("go to a previous track")
+	}
+	return s.call(ctx, p, "Previous")
 }
 
 // SetPosition implements Source: SetPosition on the current track id,
@@ -668,6 +664,9 @@ func (s *Service) SetPosition(ctx context.Context, busName string, pos time.Dura
 	p, err := s.control(busName)
 	if err != nil {
 		return err
+	}
+	if !p.CanSeek {
+		return p.cannot("seek")
 	}
 	track := noTrack
 	if p.TrackID != "" && dbus.ObjectPath(p.TrackID).IsValid() {
@@ -683,54 +682,63 @@ func (s *Service) ToggleLoop(ctx context.Context, busName string) error {
 		return err
 	}
 	next, ok := p.Loop.Next()
-	if !ok || !p.CanLoop {
-		return fmt.Errorf("mpris: %s: loop unsupported", busName)
+	if !ok {
+		return p.cannot("loop")
 	}
-	wire, _ := next.wire()
-	return s.setProp(ctx, p, "LoopStatus", wire)
+	return s.writeLoop(ctx, p, next)
+}
+
+// SetLoop sets the LoopStatus property; LoopUnsupported is
+// dbusx.ErrInvalidArgs.
+func (s *Service) SetLoop(ctx context.Context, busName string, mode LoopMode) error {
+	if mode == LoopUnsupported {
+		return dbusx.ErrInvalidArgs.Errorf("a player cannot be set to no loop mode")
+	}
+	p, err := s.control(busName)
+	if err != nil {
+		return err
+	}
+	if p.Loop == LoopUnsupported {
+		return p.cannot("loop")
+	}
+	return s.writeLoop(ctx, p, mode)
+}
+
+func (s *Service) writeLoop(ctx context.Context, p controlled, mode LoopMode) error {
+	return s.setProp(ctx, p, "LoopStatus", loopModes.of(mode).mpris)
 }
 
 // ToggleShuffle implements Source.
 func (s *Service) ToggleShuffle(ctx context.Context, busName string) error {
-	p, err := s.control(busName)
-	if err != nil {
-		return err
-	}
-	if !p.CanShuffle {
-		return fmt.Errorf("mpris: %s: shuffle unsupported", busName)
-	}
-	return s.setProp(ctx, p, "Shuffle", !p.Shuffle)
+	return s.shuffle(ctx, busName, func(now ShuffleMode) bool { return now == ShuffleOff })
 }
 
-// SetShuffle sets the Shuffle property (player set_shuffle_mode).
+// SetShuffle sets the Shuffle property.
 func (s *Service) SetShuffle(ctx context.Context, busName string, on bool) error {
+	return s.shuffle(ctx, busName, func(ShuffleMode) bool { return on })
+}
+
+func (s *Service) shuffle(ctx context.Context, busName string, on func(now ShuffleMode) bool) error {
 	p, err := s.control(busName)
 	if err != nil {
 		return err
 	}
-	return s.setProp(ctx, p, "Shuffle", on)
+	if p.Shuffle == ShuffleUnsupported {
+		return p.cannot("shuffle")
+	}
+	return s.setProp(ctx, p, "Shuffle", on(p.Shuffle))
 }
 
-// SetLoop sets the LoopStatus property (player set_loop_mode);
-// LoopUnsupported is refused.
-func (s *Service) SetLoop(ctx context.Context, busName string, mode LoopMode) error {
-	wire, ok := mode.wire()
-	if !ok {
-		return fmt.Errorf("mpris: %s: loop mode %d has no LoopStatus", busName, mode)
-	}
-	p, err := s.control(busName)
-	if err != nil {
-		return err
-	}
-	return s.setProp(ctx, p, "LoopStatus", wire)
-}
-
-// Position implements Source.
+// Position implements Source. A player that answers without one is
+// dbusx.ErrUnavailable: its own error would read as a mistake of who asks.
 func (s *Service) Position(ctx context.Context, busName string) (time.Duration, error) {
 	if _, err := s.lookup(busName); err != nil {
 		return 0, err
 	}
 	v, err := dbusx.Get[dbus.Variant](ctx, s.conn.Object(busName, ObjectPath), PlayerIface, "Position")
+	if _, answered := errors.AsType[dbus.Error](err); answered && !dbusx.Gone(err) {
+		return 0, dbusx.ErrUnavailable.Errorf("%s does not tell its position: %v", busName, err)
+	}
 	if err != nil {
 		return 0, err
 	}
@@ -760,6 +768,16 @@ func variantStringArray(v dbus.Variant) []string {
 func variantBool(v dbus.Variant) bool {
 	b, _ := v.Value().(bool)
 	return b
+}
+
+// variantPercent reads an MPRIS volume, where 1 is 100 percent; zero for
+// anything that is not a positive number.
+func variantPercent(v dbus.Variant) float64 {
+	volume, _ := v.Value().(float64)
+	if volume > 0 && !math.IsInf(volume, 1) {
+		return volume * 100
+	}
+	return 0
 }
 
 // variantMicros reads an MPRIS microsecond count (x or t); zero for

@@ -92,7 +92,7 @@ func serveMedia(t *testing.T, priority []string) *mpris.Service {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = c.Close() })
-	shellbustest.Serve(t, conn, func(conn *dbus.Conn) (func(), error) { return mpris.ServeDaemon(conn, c) })
+	shellbustest.Serve(t, conn, mpris.NewDaemon(c).Export)
 	return c
 }
 
@@ -110,24 +110,21 @@ func TestMediaCommands(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"media", "list"}, "Available media players:\n  1. VLC media player (org.mpris.MediaPlayer2.vlc) [Paused]\n  2. Spotify (org.mpris.MediaPlayer2.spotify) [Playing]\n"},
+		{[]string{"media", "list"}, "Available media players:\n  1. VLC media player (org.mpris.MediaPlayer2.vlc) [paused]\n  2. Spotify (org.mpris.MediaPlayer2.spotify) [playing]\n"},
 		// The first playing player is active (no priority configured).
-		{[]string{"media", "active"}, "Active player: Spotify - Song [Playing]\n"},
+		{[]string{"media", "active"}, "Active player: Spotify - Song [playing]\n"},
 		{[]string{"media", "active", "1"}, "Set active player to: org.mpris.MediaPlayer2.vlc\n"},
-		{[]string{"media", "active"}, "Active player: VLC media player - Song [Paused]\n"},
+		{[]string{"media", "active"}, "Active player: VLC media player - Song [paused]\n"},
 		{[]string{"media", "next"}, ""},
 		{[]string{"media", "play-pause", "spot"}, ""},
 		{[]string{"media", "loop", "track", "2"}, "Loop mode set to track\n"},
+		{[]string{"media", "shuffle", "off", "spotify"}, ""},
+		{[]string{"media", "shuffle", "toggle", "spotify"}, ""},
 		{[]string{"media", "shuffle", "on", "spotify"}, ""},
-		{[]string{"media", "info", "spotify"}, "Player: Spotify\nStatus: Playing\nTitle: Song\nArtist: A, B\nAlbum: Record\nLength: 03:05\nVolume: 50%\nShuffle: On\nLoop: Track\nCapabilities: Seek, Next\n"},
+		{[]string{"media", "info", "spotify"}, "Player: Spotify\nStatus: playing\nTitle: Song\nArtist: A, B\nAlbum: Record\nLength: 03:05\nVolume: 50%\nShuffle: on\nLoop: track\nCapabilities: Seek, Next\n"},
 	}
 	for _, s := range steps {
-		run := runCaptured
-		if s.args[1] == "info" {
-			// The snapshot follows the player's PropertiesChanged.
-			run = func(t *testing.T, _ bool, args ...string) (string, string, int) { return runUntil(t, s.want, args...) }
-		}
-		stdout, stderr, code := run(t, false, s.args...)
+		stdout, stderr, code := runCaptured(t, false, s.args...)
 		if code != 0 || stdout != s.want {
 			t.Errorf("%v: code %d stdout %q stderr %q\nwant %q", s.args, code, stdout, stderr, s.want)
 		}
@@ -166,15 +163,15 @@ func TestMediaStop(t *testing.T) {
 	if stdout, stderr, code := runCaptured(t, false, "media", "stop"); code != 0 || stdout != "" || stderr != "" {
 		t.Errorf("media stop: code %d stdout %q stderr %q", code, stdout, stderr)
 	}
-	want := "Available media players:\n  1. VLC (org.mpris.MediaPlayer2.vlc) [Stopped]\n  2. Spotify (org.mpris.MediaPlayer2.spotify) [Paused]\n"
-	if stdout, stderr, code := runUntil(t, want, "media", "list"); code != 0 || stdout != want {
+	want := "Available media players:\n  1. VLC (org.mpris.MediaPlayer2.vlc) [stopped]\n  2. Spotify (org.mpris.MediaPlayer2.spotify) [paused]\n"
+	if stdout, stderr, code := runCaptured(t, false, "media", "list"); code != 0 || stdout != want {
 		t.Errorf("after media stop: code %d stdout %q stderr %q, want %q", code, stdout, stderr, want)
 	}
 	if stdout, stderr, code := runCaptured(t, false, "media", "stop", "spot"); code != 0 || stdout != "" || stderr != "" {
 		t.Errorf("media stop spot: code %d stdout %q stderr %q", code, stdout, stderr)
 	}
-	want = "Available media players:\n  1. VLC (org.mpris.MediaPlayer2.vlc) [Stopped]\n  2. Spotify (org.mpris.MediaPlayer2.spotify) [Stopped]\n"
-	if stdout, stderr, code := runUntil(t, want, "media", "list"); code != 0 || stdout != want {
+	want = "Available media players:\n  1. VLC (org.mpris.MediaPlayer2.vlc) [stopped]\n  2. Spotify (org.mpris.MediaPlayer2.spotify) [stopped]\n"
+	if stdout, stderr, code := runCaptured(t, false, "media", "list"); code != 0 || stdout != want {
 		t.Errorf("after media stop spot: code %d stdout %q stderr %q, want %q", code, stdout, stderr, want)
 	}
 
@@ -191,7 +188,7 @@ func TestMediaStop(t *testing.T) {
 		}
 		return false
 	}, "spotify's CanControl false in the snapshot")
-	wantErr := "Error: Failed to stop playback: cannot control player: stop: mpris: player cannot be controlled: org.mpris.MediaPlayer2.spotify\n"
+	wantErr := "Error: Failed to stop playback: the player cannot be controlled: org.mpris.MediaPlayer2.spotify\n"
 	if stdout, stderr, code := runCaptured(t, false, "media", "stop", "spotify"); code != 1 || stdout != "" || stderr != wantErr {
 		t.Errorf("media stop on a player with CanControl false: code %d stdout %q stderr %q, want %q", code, stdout, stderr, wantErr)
 	}
@@ -214,11 +211,12 @@ func TestMediaErrors(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"media", "next"}, "Error: Failed to skip to next track: No active player\n"},
-		{[]string{"media", "play-pause"}, "Error: Failed to toggle play/pause: No active player\n"},
-		{[]string{"media", "stop"}, "Error: Failed to stop playback: No active player\n"},
+		{[]string{"media", "next"}, "Error: Failed to skip to next track: there is no active player\n"},
+		{[]string{"media", "play-pause"}, "Error: Failed to toggle play/pause: there is no active player\n"},
+		{[]string{"media", "stop"}, "Error: Failed to stop playback: there is no active player\n"},
 		{[]string{"media", "next", "1"}, "Error: No media players available\n"},
 		{[]string{"media", "stop", "1"}, "Error: No media players available\n"},
+		{[]string{"media", "info"}, "Error: there is no active player\n"},
 	}
 	for _, c := range cases {
 		if _, stderr, code := runCaptured(t, false, c.args...); code != 1 || stderr != c.want {
@@ -241,12 +239,12 @@ func TestMediaErrors(t *testing.T) {
 		{[]string{"media", "next", "0"}, "Error: Player numbers start at 1\n"},
 		{[]string{"media", "next", "5"}, "Error: Player 5 not found (available: 1-1)\n"},
 		{[]string{"media", "next", "mpv"}, "Error: No player matching 'mpv'\nAvailable players:\n  1. VLC\n"},
-		// Without a Shuffle property the toggle's Set fails in the player.
-		{[]string{"media", "shuffle"}, "Error: Failed to set shuffle: cannot control player: set shuffle: org.freedesktop.DBus.Properties.Error.PropertyNotFound"},
+		{[]string{"media", "previous"}, "Error: Failed to go to previous track: org.mpris.MediaPlayer2.vlc cannot go to a previous track\n"},
+		{[]string{"media", "shuffle"}, "Error: Failed to set shuffle: org.mpris.MediaPlayer2.vlc cannot shuffle\n"},
 	}
 	for _, c := range cases {
 		_, stderr, code := runCaptured(t, false, c.args...)
-		if code != 1 || !strings.HasPrefix(stderr, c.want) {
+		if code != 1 || stderr != c.want {
 			t.Errorf("%v: code %d %q, want %q", c.args, code, stderr, c.want)
 		}
 	}

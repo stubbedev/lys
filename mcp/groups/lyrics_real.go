@@ -22,11 +22,8 @@ func NewRealLyrics() *RealLyrics {
 	return &RealLyrics{svc: lyrics.New(lyrics.Endpoint, dir)}
 }
 
-func (r *RealLyrics) Lyrics(ctx context.Context, artist, title, album string, lengthUS int64) (string, error) {
-	l, err := r.svc.Get(ctx, lyrics.Track{
-		Artist: artist, Title: title, Album: album,
-		Length: timeDurationMicros(lengthUS),
-	})
+func (r *RealLyrics) Lyrics(ctx context.Context, track lyrics.Track) (string, error) {
+	l, err := r.svc.Get(ctx, track)
 	if err != nil {
 		return "", err
 	}
@@ -40,5 +37,3 @@ func (r *RealLyrics) Lyrics(ctx context.Context, artist, title, album string, le
 	}
 	return b.String(), nil
 }
-
-func timeDurationMicros(us int64) (d durationAlias) { return durationAlias(us) * 1000 }

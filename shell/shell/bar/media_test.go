@@ -299,7 +299,7 @@ func TestMediaDropdownTransport(t *testing.T) {
 	bus := "org.mpris.MediaPlayer2.vlc"
 	player := mpris.Player{
 		BusName: bus, Identity: "VLC", Title: "Song", State: mpris.StatePlaying, Length: time.Minute,
-		CanGoNext: true, CanGoPrevious: false, CanSeek: true, CanLoop: true, Loop: mpris.LoopTrack,
+		CanGoNext: true, CanGoPrevious: false, CanSeek: true, Loop: mpris.LoopTrack,
 	}
 	source := newFakeMedia(player, mpris.Player{BusName: "org.mpris.MediaPlayer2.mpv", Identity: "mpv"})
 	ctx := newTestContext(t, cfg)
@@ -666,7 +666,7 @@ func (c aheadClock) Now() time.Time { return c.Clock.Now().Add(c.by) }
 func refusingAndControllablePlayers() (refusing, controllable mpris.Player) {
 	refusing = mpris.Player{
 		BusName: "org.mpris.MediaPlayer2.locked", Identity: "Locked", Title: "Song", State: mpris.StatePlaying, Length: time.Minute,
-		CanGoNext: true, CanGoPrevious: true, CanSeek: true, CanLoop: true, CanShuffle: true, RefusesControl: true,
+		CanGoNext: true, CanGoPrevious: true, CanSeek: true, Loop: mpris.LoopNone, Shuffle: mpris.ShuffleOff, RefusesControl: true,
 	}
 	controllable = refusing
 	controllable.BusName, controllable.Identity, controllable.RefusesControl = "org.mpris.MediaPlayer2.vlc", "VLC", false

@@ -12,7 +12,10 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
+// heldPlayer holds its answer to one read of its playback, the held'th.
 type heldPlayer struct {
+	held int
+
 	mu      sync.Mutex
 	status  string
 	reads   int
@@ -37,16 +40,32 @@ func (p *heldPlayer) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error)
 	reads := p.reads
 	p.mu.Unlock()
 	switch reads {
-	case 1:
+	case p.held:
 		close(p.entered)
 		<-p.release
-	case 2:
+	case p.held + 1:
 		close(p.again)
 	}
 	return map[string]dbus.Variant{"PlaybackStatus": dbus.MakeVariant(status)}, nil
 }
 
-func TestAChangeSentWhileANewPlayerIsReadIsNotOvertakenByTheRead(t *testing.T) {
+func TestAChangeSentWhileAPlayerIsReadIsNotOvertakenByTheRead(t *testing.T) {
+	const player = BusNamePrefix + "held"
+	t.Run("as it appears", func(t *testing.T) {
+		requireChangeOutlastsRead(t, 1, func(*Service) {})
+	})
+	t.Run("after a control", func(t *testing.T) {
+		requireChangeOutlastsRead(t, 2, func(svc *Service) {
+			waittest.Until(t, func() bool { return len(svc.Players()) == 1 }, "the player to be tracked")
+			var control sync.WaitGroup
+			control.Go(func() { svc.reread(player) })
+			t.Cleanup(control.Wait)
+		})
+	})
+}
+
+func requireChangeOutlastsRead(t *testing.T, read int, begin func(*Service)) {
+	t.Helper()
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)
 	svc, err := New(conn, nil, nil)
@@ -55,7 +74,7 @@ func TestAChangeSentWhileANewPlayerIsReadIsNotOvertakenByTheRead(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = svc.Close() })
 
-	held := &heldPlayer{status: "Paused", entered: make(chan struct{}), again: make(chan struct{}), release: make(chan struct{})}
+	held := &heldPlayer{held: read, status: "Paused", entered: make(chan struct{}), again: make(chan struct{}), release: make(chan struct{})}
 	player := bus.Conn(t)
 	if err := player.Export(held, ObjectPath, dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
@@ -74,7 +93,8 @@ func TestAChangeSentWhileANewPlayerIsReadIsNotOvertakenByTheRead(t *testing.T) {
 			t.Fatalf("request %s: %v %v", name, reply, err)
 		}
 	}
-	waittest.For(t, held.entered, "the service to read the new player")
+	begin(svc)
+	waittest.For(t, held.entered, "the service to read the player")
 
 	ticked := make(chan struct{}, 1)
 	marker, err := dbusx.WatchSignals(t.Context(), conn, dbusx.FromOwner(markerName), func(err error) { t.Errorf("the marker watch failed: %v", err) },

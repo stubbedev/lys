@@ -24,7 +24,7 @@ func serveCLIDaemons(conn *dbus.Conn, ctx ModuleContext, media *mpris.Service, t
 	// The bar's media service is the one the daemon serves, so `lys-shell
 	// media` and the module agree on the active player.
 	if media != nil {
-		down.export(conn, "media", func(conn *dbus.Conn) (func(), error) { return mpris.ServeDaemon(conn, media) })
+		down.export(conn, "media", mpris.NewDaemon(media).Export)
 	}
 	if tray != nil {
 		down.export(conn, "tray", func(conn *dbus.Conn) (func(), error) { return sni.ServeDaemon(conn, ctx.SNI, tray.Actions()) })

@@ -3,39 +3,34 @@ package groups
 import (
 	"context"
 	"encoding/json"
-	"maps"
-	"strconv"
+	"errors"
+	"fmt"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/service/mpris"
-	"github.com/stubbedev/lys/lib/dbusx"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/mcp"
+	"github.com/stubbedev/lys/shell/service/lyrics"
 )
 
-type MediaPlayerRow struct {
-	ID       string `json:"id"`
-	Identity string `json:"identity"`
-	State    string `json:"state"`
-}
-
+// MediaService is Media1 as the tools use it; "" is the active player.
 type MediaService interface {
-	ListPlayers(context.Context) ([]MediaPlayerRow, error)
-	GetActivePlayer(context.Context) (string, error)
-	SetActivePlayer(context.Context, string) error
-	GetPlayerInfo(context.Context, string) (map[string]string, error)
-	PlayPause(context.Context, string) error
-	Play(context.Context, string) error
-	Pause(context.Context, string) error
-	Stop(context.Context, string) error
-	Next(context.Context, string) error
-	Previous(context.Context, string) error
-	Seek(context.Context, string, int64) error
-	SetShuffle(context.Context, string, string) error
-	SetLoopStatus(context.Context, string, string) error
+	Players(context.Context) (mpris.Players, error)
+	SetActivePlayer(ctx context.Context, player string) error
+	PlayPause(ctx context.Context, player string) error
+	Play(ctx context.Context, player string) error
+	Pause(ctx context.Context, player string) error
+	Stop(ctx context.Context, player string) error
+	Next(ctx context.Context, player string) error
+	Previous(ctx context.Context, player string) error
+	SetPosition(ctx context.Context, player string, position time.Duration) error
+	SetShuffle(ctx context.Context, player string, on bool) error
+	ToggleShuffle(ctx context.Context, player string) error
+	SetLoop(ctx context.Context, player string, mode mpris.LoopMode) error
 }
 
 type LyricsService interface {
-	Lyrics(context.Context, string, string, string, int64) (string, error)
+	Lyrics(context.Context, lyrics.Track) (string, error)
 }
 
 type MediaGroup struct {
@@ -50,39 +45,118 @@ func NewMediaGroup(media MediaService, lyrics LyricsService) *MediaGroup {
 func (g *MediaGroup) Name() string              { return "media" }
 func (g *MediaGroup) Resources() []mcp.Resource { return nil }
 
+type playerRow struct {
+	mpris.PlayerState
+
+	// LengthMS is 0 when the player tells none.
+	LengthMS int64 `json:"length_ms"`
+}
+
+func rowOf(p mpris.PlayerState) playerRow {
+	return playerRow{PlayerState: p, LengthMS: p.Length.Milliseconds()}
+}
+
+type playerTarget struct {
+	Player string `json:"player"`
+}
+
+func (t playerTarget) target() string { return t.Player }
+
+func playerSchema(extra map[string]any, required ...string) map[string]any {
+	extra["player"] = mcp.Str("Player id; the active player when empty")
+	return mcp.Schema(extra, required...)
+}
+
+// playerTool is a tool that has do work on a player.
+func playerTool[A interface{ target() string }](name, description string, schema map[string]any, do func(ctx context.Context, player string, args A) error) mcp.Tool {
+	return mcp.Tool{
+		Name: name, Description: description, Effect: mcp.EffectWrite, InputSchema: schema,
+		Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
+			a, err := decode[A](raw)
+			if err != nil {
+				return mcp.Result{}, err
+			}
+			return mcp.Result{Data: map[string]any{"ok": true}}, do(ctx, a.target(), a)
+		},
+	}
+}
+
+func transportTool(name, description string, do func(ctx context.Context, player string) error) mcp.Tool {
+	return playerTool(name, description, playerSchema(map[string]any{}), func(ctx context.Context, player string, _ playerTarget) error {
+		return do(ctx, player)
+	})
+}
+
+func (g *MediaGroup) player(ctx context.Context, raw json.RawMessage) (mpris.PlayerState, error) {
+	a, err := decode[playerTarget](raw)
+	if err != nil {
+		return mpris.PlayerState{}, err
+	}
+	players, err := g.media.Players(ctx)
+	if err != nil {
+		return mpris.PlayerState{}, err
+	}
+	return players.Named(a.Player)
+}
+
+type seekArgs struct {
+	playerTarget
+
+	PositionMS *int64 `json:"position_ms"`
+}
+
+func (g *MediaGroup) seek(ctx context.Context, player string, a seekArgs) error {
+	if a.PositionMS == nil {
+		return errors.New("position_ms is required")
+	}
+	return g.media.SetPosition(ctx, player, intconv.Duration(*a.PositionMS, time.Millisecond))
+}
+
+type shuffleArgs struct {
+	playerTarget
+
+	State string `json:"state"`
+}
+
+func (g *MediaGroup) shuffle(ctx context.Context, player string, a shuffleArgs) error {
+	switch a.State {
+	case mpris.ShuffleOn.String():
+		return g.media.SetShuffle(ctx, player, true)
+	case mpris.ShuffleOff.String():
+		return g.media.SetShuffle(ctx, player, false)
+	case "toggle":
+		return g.media.ToggleShuffle(ctx, player)
+	}
+	return fmt.Errorf("state is %q, want on, off or toggle", a.State)
+}
+
+type loopArgs struct {
+	playerTarget
+
+	Mode mpris.LoopMode `json:"mode"`
+}
+
+func (g *MediaGroup) loop(ctx context.Context, player string, a loopArgs) error {
+	if a.Mode == mpris.LoopUnsupported {
+		return errors.New("mode is required")
+	}
+	return g.media.SetLoop(ctx, player, a.Mode)
+}
+
 func (g *MediaGroup) Tools() []mcp.Tool {
-	playerSchema := func(extra map[string]any, req ...string) map[string]any {
-		props := map[string]any{"player": mcp.Str("Player bus name; active when empty")}
-		maps.Copy(props, extra)
-		return mcp.Schema(props, req...)
-	}
-	playerCall := func(name, desc string, extra map[string]any, fn func(ctx context.Context, player string, raw json.RawMessage) error) mcp.Tool {
-		return mcp.Tool{
-			Name: name, Description: desc, Effect: mcp.EffectWrite, InputSchema: playerSchema(extra),
-			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				var a struct {
-					Player string `json:"player"`
-				}
-				if err := decodeInto(raw, &a); err != nil {
-					return mcp.Result{}, err
-				}
-				if err := fn(ctx, a.Player, raw); err != nil {
-					return mcp.Result{}, err
-				}
-				return mcp.Result{Data: map[string]any{"ok": true, "player": a.Player}}, nil
-			},
-		}
-	}
-	_ = playerCall
 	tools := []mcp.Tool{
 		{
-			Name: "media.players", Description: "List media players.",
+			Name: "media.players", Description: "List media players with their track and state.",
 			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
-				rows, err := g.media.ListPlayers(ctx)
+				players, err := g.media.Players(ctx)
 				if err != nil {
 					return mcp.Result{}, err
+				}
+				rows := make([]playerRow, len(players.All))
+				for i, p := range players.All {
+					rows[i] = rowOf(p)
 				}
 				return mcp.Result{Data: rows}, nil
 			},
@@ -90,196 +164,55 @@ func (g *MediaGroup) Tools() []mcp.Tool {
 		{
 			Name: "media.active", Description: "Read or set the active player.",
 			Effect:      mcp.EffectWrite,
-			InputSchema: mcp.Schema(map[string]any{"player": mcp.Str("Player bus name; empty reads")}),
+			InputSchema: mcp.Schema(map[string]any{"player": mcp.Str("Player id; empty reads")}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				var a struct {
-					Player string `json:"player"`
-				}
-				if err := decodeInto(raw, &a); err != nil {
-					return mcp.Result{}, err
-				}
-				if a.Player != "" {
-					if err := g.media.SetActivePlayer(ctx, a.Player); err != nil {
-						return mcp.Result{}, err
-					}
-					return mcp.Result{Data: map[string]any{"active": a.Player}}, nil
-				}
-				active, err := g.media.GetActivePlayer(ctx)
+				a, err := decode[playerTarget](raw)
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				return mcp.Result{Data: map[string]any{"active": active}}, nil
+				if a.Player != "" {
+					return mcp.Result{Data: map[string]any{"active": a.Player}}, g.media.SetActivePlayer(ctx, a.Player)
+				}
+				players, err := g.media.Players(ctx)
+				return mcp.Result{Data: map[string]any{"active": players.Active}}, err
 			},
 		},
 		{
 			Name: "media.now_playing", Description: "Read the active or named player's track and state.",
 			Effect:      mcp.EffectRead,
-			InputSchema: playerSchema(nil),
+			InputSchema: playerSchema(map[string]any{}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				var a struct {
-					Player string `json:"player"`
-				}
-				if err := decodeInto(raw, &a); err != nil {
-					return mcp.Result{}, err
-				}
-				info, err := g.media.GetPlayerInfo(ctx, a.Player)
+				p, err := g.player(ctx, raw)
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				return mcp.Result{Data: info}, nil
+				return mcp.Result{Data: rowOf(p)}, nil
 			},
 		},
-		{
-			Name: "media.play_pause", Description: "Toggle play/pause.",
-			Effect:      mcp.EffectWrite,
-			InputSchema: playerSchema(nil),
-			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				var a struct {
-					Player string `json:"player"`
-				}
-				if err := decodeInto(raw, &a); err != nil {
-					return mcp.Result{}, err
-				}
-				return mcp.Result{Data: map[string]any{"ok": true}}, g.media.PlayPause(ctx, a.Player)
-			},
-		},
-		{
-			Name: "media.play", Description: "Start or resume playback; a playing player keeps playing.",
-			Effect:      mcp.EffectWrite,
-			InputSchema: playerSchema(nil),
-			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				var a struct {
-					Player string `json:"player"`
-				}
-				if err := decodeInto(raw, &a); err != nil {
-					return mcp.Result{}, err
-				}
-				return mcp.Result{Data: map[string]any{"ok": true}}, g.media.Play(ctx, a.Player)
-			},
-		},
-		{
-			Name: "media.pause", Description: "Pause playback; a paused player stays paused.",
-			Effect:      mcp.EffectWrite,
-			InputSchema: playerSchema(nil),
-			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				var a struct {
-					Player string `json:"player"`
-				}
-				if err := decodeInto(raw, &a); err != nil {
-					return mcp.Result{}, err
-				}
-				return mcp.Result{Data: map[string]any{"ok": true}}, g.media.Pause(ctx, a.Player)
-			},
-		},
-		{
-			Name: "media.stop", Description: "Stop playback.",
-			Effect:      mcp.EffectWrite,
-			InputSchema: playerSchema(nil),
-			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				var a struct {
-					Player string `json:"player"`
-				}
-				if err := decodeInto(raw, &a); err != nil {
-					return mcp.Result{}, err
-				}
-				return mcp.Result{Data: map[string]any{"ok": true}}, g.media.Stop(ctx, a.Player)
-			},
-		},
-		{
-			Name: "media.next", Description: "Skip to the next track.",
-			Effect:      mcp.EffectWrite,
-			InputSchema: playerSchema(nil),
-			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				var a struct {
-					Player string `json:"player"`
-				}
-				if err := decodeInto(raw, &a); err != nil {
-					return mcp.Result{}, err
-				}
-				return mcp.Result{Data: map[string]any{"ok": true}}, g.media.Next(ctx, a.Player)
-			},
-		},
-		{
-			Name: "media.previous", Description: "Skip to the previous track.",
-			Effect:      mcp.EffectWrite,
-			InputSchema: playerSchema(nil),
-			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				var a struct {
-					Player string `json:"player"`
-				}
-				if err := decodeInto(raw, &a); err != nil {
-					return mcp.Result{}, err
-				}
-				return mcp.Result{Data: map[string]any{"ok": true}}, g.media.Previous(ctx, a.Player)
-			},
-		},
-		{
-			Name: "media.seek", Description: "Seek the current track to a position in microseconds.",
-			Effect:      mcp.EffectWrite,
-			InputSchema: playerSchema(map[string]any{"position_us": mcp.Int("Position in microseconds")}, "position_us"),
-			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				var a struct {
-					Player     string `json:"player"`
-					PositionUS int64  `json:"position_us"`
-				}
-				if err := decodeInto(raw, &a); err != nil {
-					return mcp.Result{}, err
-				}
-				return mcp.Result{Data: map[string]any{"ok": true}}, g.media.Seek(ctx, a.Player, a.PositionUS)
-			},
-		},
-		{
-			Name: "media.shuffle", Description: "Set shuffle on, off or toggle.",
-			Effect:      mcp.EffectWrite,
-			InputSchema: playerSchema(map[string]any{"state": mcp.Str("on, off or toggle")}, "state"),
-			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				var a struct {
-					Player string `json:"player"`
-					State  string `json:"state"`
-				}
-				if err := decodeInto(raw, &a); err != nil {
-					return mcp.Result{}, err
-				}
-				return mcp.Result{Data: map[string]any{"ok": true}}, g.media.SetShuffle(ctx, a.Player, a.State)
-			},
-		},
-		{
-			Name: "media.loop", Description: "Set loop mode none, track or playlist.",
-			Effect:      mcp.EffectWrite,
-			InputSchema: playerSchema(map[string]any{"mode": mcp.Str("none, track or playlist")}, "mode"),
-			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				var a struct {
-					Player string `json:"player"`
-					Mode   string `json:"mode"`
-				}
-				if err := decodeInto(raw, &a); err != nil {
-					return mcp.Result{}, err
-				}
-				return mcp.Result{Data: map[string]any{"ok": true}}, g.media.SetLoopStatus(ctx, a.Player, a.Mode)
-			},
-		},
+		transportTool("media.play_pause", "Toggle play/pause.", g.media.PlayPause),
+		transportTool("media.play", "Start or resume playback; a playing player keeps playing.", g.media.Play),
+		transportTool("media.pause", "Pause playback; a paused player stays paused.", g.media.Pause),
+		transportTool("media.stop", "Stop playback.", g.media.Stop),
+		transportTool("media.next", "Skip to the next track.", g.media.Next),
+		transportTool("media.previous", "Skip to the previous track.", g.media.Previous),
+		playerTool("media.seek", "Seek the current track to a position in milliseconds.",
+			playerSchema(map[string]any{"position_ms": mcp.Int("Position in milliseconds from the start")}, "position_ms"), g.seek),
+		playerTool("media.shuffle", "Set shuffle on, off or toggle.",
+			playerSchema(map[string]any{"state": mcp.Str("on, off or toggle")}, "state"), g.shuffle),
+		playerTool("media.loop", "Set loop mode none, track or playlist.",
+			playerSchema(map[string]any{"mode": mcp.Str("none, track or playlist")}, "mode"), g.loop),
 	}
 	if g.lyrics != nil {
 		tools = append(tools, mcp.Tool{
 			Name: "media.lyrics", Description: "Look up lyrics for the playing track from LRCLIB.",
 			Effect:      mcp.EffectRead,
-			InputSchema: playerSchema(nil),
+			InputSchema: playerSchema(map[string]any{}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				var a struct {
-					Player string `json:"player"`
-				}
-				if err := decodeInto(raw, &a); err != nil {
-					return mcp.Result{}, err
-				}
-				info, err := g.media.GetPlayerInfo(ctx, a.Player)
+				p, err := g.player(ctx, raw)
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				var length int64
-				if rawLen, ok := info["length_us"]; ok {
-					length, _ = strconv.ParseInt(rawLen, 10, 64)
-				}
-				text, err := g.lyrics.Lyrics(ctx, info["artist"], info["title"], info["album"], length)
+				text, err := g.lyrics.Lyrics(ctx, lyrics.Track{Artist: p.Artist, Title: p.Title, Album: p.Album, Length: p.Length})
 				if err != nil {
 					return mcp.Result{}, err
 				}
@@ -288,76 +221,4 @@ func (g *MediaGroup) Tools() []mcp.Tool {
 		})
 	}
 	return tools
-}
-
-type RealMedia struct {
-	remote dbusx.Remote
-}
-
-func NewRealMedia(conn *dbus.Conn) *RealMedia {
-	return &RealMedia{remote: dbusx.NewRemote(conn, mpris.DaemonAddress)}
-}
-
-func (r *RealMedia) ListPlayers(ctx context.Context) ([]MediaPlayerRow, error) {
-	var rows []struct {
-		ID       string
-		Identity string
-		State    string
-	}
-	if err := r.remote.Call(ctx, "ListPlayers", []any{&rows}); err != nil {
-		return nil, err
-	}
-	out := make([]MediaPlayerRow, len(rows))
-	for i, row := range rows {
-		out[i] = MediaPlayerRow{ID: row.ID, Identity: row.Identity, State: row.State}
-	}
-	return out, nil
-}
-
-func (r *RealMedia) GetActivePlayer(ctx context.Context) (string, error) {
-	return dbusx.Ask[string](ctx, r.remote, "GetActivePlayer")
-}
-
-func (r *RealMedia) SetActivePlayer(ctx context.Context, player string) error {
-	return r.remote.Call(ctx, "SetActivePlayer", nil, player)
-}
-
-func (r *RealMedia) GetPlayerInfo(ctx context.Context, player string) (map[string]string, error) {
-	return dbusx.Ask[map[string]string](ctx, r.remote, "GetPlayerInfo", player)
-}
-
-func (r *RealMedia) PlayPause(ctx context.Context, player string) error {
-	return r.remote.Call(ctx, "PlayPause", nil, player)
-}
-
-func (r *RealMedia) Play(ctx context.Context, player string) error {
-	return r.remote.Call(ctx, "Play", nil, player)
-}
-
-func (r *RealMedia) Pause(ctx context.Context, player string) error {
-	return r.remote.Call(ctx, "Pause", nil, player)
-}
-
-func (r *RealMedia) Stop(ctx context.Context, player string) error {
-	return r.remote.Call(ctx, "Stop", nil, player)
-}
-
-func (r *RealMedia) Next(ctx context.Context, player string) error {
-	return r.remote.Call(ctx, "Next", nil, player)
-}
-
-func (r *RealMedia) Previous(ctx context.Context, player string) error {
-	return r.remote.Call(ctx, "Previous", nil, player)
-}
-
-func (r *RealMedia) Seek(ctx context.Context, player string, positionUS int64) error {
-	return r.remote.Call(ctx, "Seek", nil, player, positionUS)
-}
-
-func (r *RealMedia) SetShuffle(ctx context.Context, player, state string) error {
-	return r.remote.Call(ctx, "SetShuffle", nil, player, state)
-}
-
-func (r *RealMedia) SetLoopStatus(ctx context.Context, player, mode string) error {
-	return r.remote.Call(ctx, "SetLoopStatus", nil, player, mode)
 }

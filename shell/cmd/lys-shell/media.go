@@ -1,13 +1,17 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/shell/internal/cli"
 )
+
+const shuffleToggle = "toggle"
 
 func mediaCommand() *cli.Command {
 	player := func(help string) *cli.Arg {
@@ -19,18 +23,18 @@ func mediaCommand() *cli.Command {
 		About: "Media player control commands",
 		Subcommands: []*cli.Command{
 			{Name: "list", About: "List all available media players", Run: withMedia(mediaList)},
-			{Name: "play-pause", About: "Toggle play/pause for a media player", Args: []*cli.Arg{player(playerHelp)}, Run: withMedia(mediaTransport("toggle play/pause", "PlayPause"))},
-			{Name: "stop", About: "Stop playback for a media player", Args: []*cli.Arg{player(playerHelp)}, Run: withMedia(mediaTransport("stop playback", "Stop"))},
-			{Name: "next", About: "Skip to next track", Args: []*cli.Arg{player(playerHelp)}, Run: withMedia(mediaTransport("skip to next track", "Next"))},
-			{Name: "previous", About: "Go to previous track", Args: []*cli.Arg{player(playerHelp)}, Run: withMedia(mediaTransport("go to previous track", "Previous"))},
+			{Name: "play-pause", About: "Toggle play/pause for a media player", Args: []*cli.Arg{player(playerHelp)}, Run: withMedia(mediaTransport("toggle play/pause", (*mpris.Client).PlayPause))},
+			{Name: "stop", About: "Stop playback for a media player", Args: []*cli.Arg{player(playerHelp)}, Run: withMedia(mediaTransport("stop playback", (*mpris.Client).Stop))},
+			{Name: "next", About: "Skip to next track", Args: []*cli.Arg{player(playerHelp)}, Run: withMedia(mediaTransport("skip to next track", (*mpris.Client).Next))},
+			{Name: "previous", About: "Go to previous track", Args: []*cli.Arg{player(playerHelp)}, Run: withMedia(mediaTransport("go to previous track", (*mpris.Client).Previous))},
 			{
 				Name:  "shuffle",
 				About: "Toggle or set shuffle mode",
 				Args: []*cli.Arg{
 					{ID: "state", ValueName: "SHUFFLE_STATE", Help: "Shuffle state", Value: cli.Enum(
-						cli.PossibleValue{Name: "on", Help: "Enable shuffle"},
-						cli.PossibleValue{Name: "off", Help: "Disable shuffle"},
-						cli.PossibleValue{Name: "toggle", Help: "Toggle shuffle state"},
+						cli.PossibleValue{Name: mpris.ShuffleOn.String(), Help: "Enable shuffle"},
+						cli.PossibleValue{Name: mpris.ShuffleOff.String(), Help: "Disable shuffle"},
+						cli.PossibleValue{Name: shuffleToggle, Help: "Toggle shuffle state"},
 					)},
 					player(playerHelp),
 				},
@@ -41,9 +45,9 @@ func mediaCommand() *cli.Command {
 				About: "Set loop/repeat mode",
 				Args: []*cli.Arg{
 					{ID: "mode", Required: true, Help: "Loop mode", Value: cli.Enum(
-						cli.PossibleValue{Name: "none", Help: "No looping"},
-						cli.PossibleValue{Name: "track", Help: "Loop current track"},
-						cli.PossibleValue{Name: "playlist", Help: "Loop entire playlist"},
+						cli.PossibleValue{Name: mpris.LoopNone.String(), Help: "No looping"},
+						cli.PossibleValue{Name: mpris.LoopTrack.String(), Help: "Loop current track"},
+						cli.PossibleValue{Name: mpris.LoopPlaylist.String(), Help: "Loop entire playlist"},
 					)},
 					player(playerHelp),
 				},
@@ -55,50 +59,67 @@ func mediaCommand() *cli.Command {
 	}
 }
 
-func withMedia(run func(*cli.Matches, *daemonProxy) error) func(*cli.Matches) error {
-	return withDaemon(daemon{label: "Media", address: mpris.DaemonAddress}, run)
+// mediaService is the shell's media service as the CLI asks it.
+type mediaService struct {
+	*daemonProxy
+	client *mpris.Client
 }
 
-func listPlayers(p *daemonProxy) ([]mpris.PlayerRow, error) {
-	var players []mpris.PlayerRow
-	err := p.call("list players", "ListPlayers", []any{&players})
-	return players, err
+func withMedia(run func(*cli.Matches, mediaService) error) func(*cli.Matches) error {
+	return withDaemon(daemon{label: "Media", address: mpris.Address}, func(m *cli.Matches, p *daemonProxy) error {
+		return run(m, mediaService{daemonProxy: p, client: mpris.NewClient(p.conn)})
+	})
 }
 
-// resolvePlayer resolves a 1-based index or a
-// case-insensitive substring of the id or identity; "" or absent means
-// the active player.
-func resolvePlayer(p *daemonProxy, input string) (string, error) {
+func (s mediaService) players() (mpris.Players, error) {
+	return ask(s.daemonProxy, "list players", s.client.Players)
+}
+
+func (s mediaService) do(op string, call func(context.Context) error) error {
+	_, err := ask(s.daemonProxy, op, func(ctx context.Context) (struct{}, error) { return struct{}{}, call(ctx) })
+	return err
+}
+
+// target is the id of the player input means; see choosePlayer.
+func (s mediaService) target(input string) (string, error) {
 	if input == "" {
 		return "", nil
 	}
-	players, err := listPlayers(p)
+	players, err := s.players()
 	if err != nil {
 		return "", err
 	}
-	if len(players) == 0 {
-		return "", cliMessage("No media players available")
+	player, err := choosePlayer(players, input)
+	return player.ID, err
+}
+
+// choosePlayer is the player with a 1-based number or with a part of its
+// id or identity, whatever its case; "" is the active one.
+func choosePlayer(players mpris.Players, input string) (mpris.PlayerState, error) {
+	if input == "" {
+		return players.Named("")
 	}
-	if index, err := strconv.ParseUint(input, 10, 64); err == nil {
-		if index == 0 {
-			return "", cliMessage("Player numbers start at 1")
+	if len(players.All) == 0 {
+		return mpris.PlayerState{}, cliMessage("No media players available")
+	}
+	if number, err := strconv.ParseUint(input, 10, 64); err == nil {
+		if number == 0 {
+			return mpris.PlayerState{}, cliMessage("Player numbers start at 1")
 		}
-		if index <= uint64(len(players)) {
-			return players[index-1].ID, nil
+		if number <= uint64(len(players.All)) {
+			return players.All[number-1], nil
 		}
-		return "", cliMessage(fmt.Sprintf("Player %d not found (available: 1-%d)", index, len(players)))
+		return mpris.PlayerState{}, cliMessage(fmt.Sprintf("Player %d not found (available: 1-%d)", number, len(players.All)))
 	}
 	needle := strings.ToLower(input)
-	for _, pl := range players {
-		if strings.Contains(strings.ToLower(pl.ID), needle) || strings.Contains(strings.ToLower(pl.Identity), needle) {
-			return pl.ID, nil
+	available := make([]string, len(players.All))
+	for i, p := range players.All {
+		if strings.Contains(strings.ToLower(p.ID), needle) || strings.Contains(strings.ToLower(p.Identity), needle) {
+			return p, nil
 		}
+		available[i] = fmt.Sprintf("%d. %s", i+1, p.Identity)
 	}
-	available := make([]string, len(players))
-	for i, pl := range players {
-		available[i] = fmt.Sprintf("%d. %s", i+1, pl.Identity)
-	}
-	return "", cliMessage(fmt.Sprintf("No player matching '%s'\nAvailable players:\n  %s", input, strings.Join(available, "\n  ")))
+	return mpris.PlayerState{}, cliMessage(fmt.Sprintf("No player matching '%s'\nAvailable players:\n  %s", input, strings.Join(available, "\n  ")))
 }
 
 func playerArg(m *cli.Matches) string {
@@ -106,139 +127,134 @@ func playerArg(m *cli.Matches) string {
 	return player
 }
 
-func mediaList(m *cli.Matches, p *daemonProxy) error {
-	players, err := listPlayers(p)
+func mediaList(m *cli.Matches, s mediaService) error {
+	players, err := s.players()
 	if err != nil {
 		return err
 	}
-	if len(players) == 0 {
+	if len(players.All) == 0 {
 		fmt.Fprintln(m.Stdout(), "No media players found")
 		return nil
 	}
 	fmt.Fprintln(m.Stdout(), "Available media players:")
-	for i, pl := range players {
-		status := "Stopped"
-		if pl.State == "Playing" || pl.State == "Paused" {
-			status = pl.State
-		}
-		fmt.Fprintf(m.Stdout(), "  %d. %s (%s) [%s]\n", i+1, pl.Identity, pl.ID, status)
+	for i, p := range players.All {
+		fmt.Fprintf(m.Stdout(), "  %d. %s (%s) [%s]\n", i+1, p.Identity, p.ID, p.State)
 	}
 	return nil
 }
 
-func mediaTransport(op, method string) func(*cli.Matches, *daemonProxy) error {
-	return func(m *cli.Matches, p *daemonProxy) error {
-		player, err := resolvePlayer(p, playerArg(m))
+func mediaTransport(op string, control func(*mpris.Client, context.Context, string) error) func(*cli.Matches, mediaService) error {
+	return func(m *cli.Matches, s mediaService) error {
+		player, err := s.target(playerArg(m))
 		if err != nil {
 			return err
 		}
-		return p.call(op, method, nil, player)
+		return s.do(op, func(ctx context.Context) error { return control(s.client, ctx, player) })
 	}
 }
 
-func mediaShuffle(m *cli.Matches, p *daemonProxy) error {
-	player, err := resolvePlayer(p, playerArg(m))
+func mediaShuffle(m *cli.Matches, s mediaService) error {
+	player, err := s.target(playerArg(m))
 	if err != nil {
 		return err
 	}
-	state, ok := cli.Value[string](m, "state")
-	if !ok {
-		state = "toggle"
-	}
-	return p.call("set shuffle", "SetShuffle", nil, player, state)
+	state, set := cli.Value[string](m, "state")
+	return s.do("set shuffle", func(ctx context.Context) error {
+		if !set || state == shuffleToggle {
+			return s.client.ToggleShuffle(ctx, player)
+		}
+		return s.client.SetShuffle(ctx, player, state == mpris.ShuffleOn.String())
+	})
 }
 
-func mediaLoop(m *cli.Matches, p *daemonProxy) error {
-	player, err := resolvePlayer(p, playerArg(m))
+func mediaLoop(m *cli.Matches, s mediaService) error {
+	word, _ := cli.Value[string](m, "mode")
+	var mode mpris.LoopMode
+	if err := mode.UnmarshalText([]byte(word)); err != nil {
+		return err
+	}
+	player, err := s.target(playerArg(m))
 	if err != nil {
 		return err
 	}
-	mode, _ := cli.Value[string](m, "mode")
-	if err := p.call("set loop mode", "SetLoopStatus", nil, player, mode); err != nil {
+	if err := s.do("set loop mode", func(ctx context.Context) error { return s.client.SetLoop(ctx, player, mode) }); err != nil {
 		return err
 	}
 	fmt.Fprintf(m.Stdout(), "Loop mode set to %s\n", mode)
 	return nil
 }
 
-func playerInfo(p *daemonProxy, player string) (map[string]string, error) {
-	var info map[string]string
-	err := p.call("get player info", "GetPlayerInfo", []any{&info}, player)
-	return info, err
-}
-
-func infoOr(info map[string]string, key, fallback string) string {
-	if v, ok := info[key]; ok {
-		return v
-	}
-	return fallback
-}
-
-func mediaActive(m *cli.Matches, p *daemonProxy) error {
-	if input, set := cli.Value[string](m, "player"); set {
-		player, err := resolvePlayer(p, input)
+func mediaActive(m *cli.Matches, s mediaService) error {
+	if input := playerArg(m); input != "" {
+		player, err := s.target(input)
 		if err != nil {
 			return err
 		}
-		if err := p.call("set active player", "SetActivePlayer", nil, player); err != nil {
+		if err := s.do("set active player", func(ctx context.Context) error { return s.client.SetActivePlayer(ctx, player) }); err != nil {
 			return err
 		}
 		fmt.Fprintf(m.Stdout(), "Set active player to: %s\n", player)
 		return nil
 	}
-	var active string
-	if err := p.call("get active player", "GetActivePlayer", []any{&active}); err != nil {
+	players, err := s.players()
+	if err != nil {
 		return err
 	}
-	if active == "" {
+	if players.Active == "" {
 		fmt.Fprintln(m.Stdout(), "No active player set")
 		return nil
 	}
-	info, err := playerInfo(p, active)
+	active, err := players.Named("")
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(m.Stdout(), "Active player: %s - %s [%s]\n",
-		infoOr(info, "identity", "Unknown"), infoOr(info, "title", "Unknown"), infoOr(info, "playback_state", "Unknown"))
+	fmt.Fprintf(m.Stdout(), "Active player: %s - %s [%s]\n", active.Identity, active.Title, active.State)
 	return nil
 }
 
-func mediaInfo(m *cli.Matches, p *daemonProxy) error {
-	player, err := resolvePlayer(p, playerArg(m))
+func mediaInfo(m *cli.Matches, s mediaService) error {
+	players, err := s.players()
 	if err != nil {
 		return err
 	}
-	info, err := playerInfo(p, player)
+	player, err := choosePlayer(players, playerArg(m))
 	if err != nil {
 		return err
 	}
-	lines := []string{
-		"Player: " + infoOr(info, "identity", "Unknown"),
-		"Status: " + infoOr(info, "playback_state", "Unknown"),
-		"Title: " + infoOr(info, "title", "Unknown"),
-		"Artist: " + infoOr(info, "artist", "Unknown"),
-		"Album: " + infoOr(info, "album", "Unknown"),
-	}
-	if raw, ok := info["length_us"]; ok {
-		if us, err := strconv.ParseUint(raw, 10, 64); err == nil {
-			secs := us / 1_000_000
-			lines = append(lines, fmt.Sprintf("Length: %02d:%02d", secs/60, secs%60))
-		}
-	}
-	lines = append(lines,
-		"Volume: "+infoOr(info, "volume", "0")+"%",
-		"Shuffle: "+infoOr(info, "shuffle_mode", "Unknown"),
-		"Loop: "+infoOr(info, "loop_mode", "Unknown"),
-	)
-	var caps []string
-	for _, c := range []struct{ key, name string }{{"can_seek", "Seek"}, {"can_go_next", "Next"}, {"can_go_previous", "Previous"}} {
-		if info[c.key] == "true" {
-			caps = append(caps, c.name)
-		}
-	}
-	if len(caps) > 0 {
-		lines = append(lines, "Capabilities: "+strings.Join(caps, ", "))
-	}
-	fmt.Fprintln(m.Stdout(), strings.Join(lines, "\n"))
+	fmt.Fprintln(m.Stdout(), strings.Join(playerLines(player), "\n"))
 	return nil
+}
+
+func playerLines(p mpris.PlayerState) []string {
+	lines := []string{
+		"Player: " + p.Identity,
+		"Status: " + p.State.String(),
+		"Title: " + p.Title,
+		"Artist: " + p.Artist,
+		"Album: " + p.Album,
+	}
+	if p.Length > 0 {
+		seconds := int64(p.Length / time.Second)
+		lines = append(lines, fmt.Sprintf("Length: %02d:%02d", seconds/60, seconds%60))
+	}
+	lines = append(lines, "Volume: "+strconv.FormatFloat(p.Volume, 'f', 0, 64)+"%")
+	if p.Shuffle != mpris.ShuffleUnsupported {
+		lines = append(lines, "Shuffle: "+p.Shuffle.String())
+	}
+	if p.Loop != mpris.LoopUnsupported {
+		lines = append(lines, "Loop: "+p.Loop.String())
+	}
+	var able []string
+	for _, c := range []struct {
+		can  bool
+		what string
+	}{{p.CanSeek, "Seek"}, {p.CanGoNext, "Next"}, {p.CanGoPrevious, "Previous"}} {
+		if c.can {
+			able = append(able, c.what)
+		}
+	}
+	if len(able) > 0 {
+		lines = append(lines, "Capabilities: "+strings.Join(able, ", "))
+	}
+	return lines
 }

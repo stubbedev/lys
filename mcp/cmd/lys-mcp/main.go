@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -92,7 +93,7 @@ func desktopGroups(session, system *dbus.Conn) []mcp.Group {
 		groups.NewMailGroup(groups.NewRealMail(session)),
 		groups.NewWindowsGroup(wm),
 		groups.NewAudioGroup(pulse.NewClient(session)),
-		groups.NewMediaGroup(groups.NewRealMedia(session), groups.NewRealLyrics()),
+		groups.NewMediaGroup(mpris.NewClient(session), groups.NewRealLyrics()),
 		groups.NewNotificationsGroup(groups.NewRealNotifications(session)),
 		groups.NewClipboardGroup(groups.NewRealClipboard(session)),
 		groups.NewFilesGroup(groups.NewRealFiles(session, system)),

@@ -96,7 +96,7 @@ func TestEveryDropdownControlIsNamed(t *testing.T) {
 // The media transport buttons are named, and the play, shuffle and
 // repeat names follow the player's state.
 func TestMediaTransportButtonsAreNamedByTheirState(t *testing.T) {
-	source := newFakeMedia(mpris.Player{BusName: "org.mpris.MediaPlayer2.vlc", Identity: "VLC", CanShuffle: true, CanLoop: true, CanGoNext: true, CanGoPrevious: true})
+	source := newFakeMedia(mpris.Player{BusName: "org.mpris.MediaPlayer2.vlc", Identity: "VLC", Shuffle: mpris.ShuffleOff, Loop: mpris.LoopNone, CanGoNext: true, CanGoPrevious: true})
 	ctx := newTestContext(t, config.Defaults())
 	ctx.Media = source
 	v := openView(t, ctx, mediaDropdown).(*mediaView)
@@ -121,7 +121,7 @@ func TestMediaTransportButtonsAreNamedByTheirState(t *testing.T) {
 		}
 	}
 	source.players[0].State = mpris.StatePlaying
-	source.players[0].Shuffle = true
+	source.players[0].Shuffle = mpris.ShuffleOn
 	source.players[0].Loop = mpris.LoopTrack
 	refresh()
 	for b, w := range map[*widget.Button]string{

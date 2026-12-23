@@ -15,17 +15,18 @@ func TestStoreReportsTrackChangesOfTheActivePlayer(t *testing.T) {
 	clock := fakeclock.New()
 	vlc := Player{BusName: BusNamePrefix + "vlc", Title: "One", TrackID: "/t/1"}
 	mpv := Player{BusName: BusNamePrefix + "mpv", Title: "Other", TrackID: "/t/1"}
-	s := &Service{players: []Player{vlc, mpv}, active: vlc.BusName, now: clock.Now, requestedAt: map[string]time.Time{}}
+	active, inactive := &tracked{Player: vlc}, &tracked{Player: mpv}
+	s := &Service{players: []*tracked{active, inactive}, active: vlc.BusName, now: clock.Now}
 	run := s.requested(func(_ context.Context, _ string) error { return nil })
 
 	paused := vlc
 	paused.State = StatePaused
-	if _, _, moved := s.store(paused); moved {
+	if _, _, moved := s.store(active, paused); moved {
 		t.Error("a state change on the same track counted as a track change")
 	}
 	two := paused
 	two.Title, two.TrackID = "Two", "/t/2"
-	if _, change, moved := s.store(two); !moved || change.Requested || change.Player.Title != "Two" {
+	if _, change, moved := s.store(active, two); !moved || change.Requested || change.Player.Title != "Two" {
 		t.Errorf("an unrequested track change = %+v, %v; want Two, not requested", change, moved)
 	}
 
@@ -34,12 +35,12 @@ func TestStoreReportsTrackChangesOfTheActivePlayer(t *testing.T) {
 	}
 	three := two
 	three.Title, three.TrackID = "Three", "/t/3"
-	if _, change, moved := s.store(three); !moved || !change.Requested {
+	if _, change, moved := s.store(active, three); !moved || !change.Requested {
 		t.Errorf("a track change right after Next = %+v, %v; want requested", change, moved)
 	}
 	four := three
 	four.Title, four.TrackID = "Four", "/t/4"
-	if _, change, _ := s.store(four); change.Requested {
+	if _, change, _ := s.store(active, four); change.Requested {
 		t.Error("one request marked two track changes")
 	}
 
@@ -49,18 +50,18 @@ func TestStoreReportsTrackChangesOfTheActivePlayer(t *testing.T) {
 	clock.Advance(requestWindow + time.Millisecond)
 	five := four
 	five.Title, five.TrackID = "Five", "/t/5"
-	if _, change, _ := s.store(five); change.Requested {
+	if _, change, _ := s.store(active, five); change.Requested {
 		t.Error("a request older than its window marked a later automatic change")
 	}
 
 	blank := five
 	blank.Title, blank.TrackID = "", ""
-	if _, _, moved := s.store(blank); moved {
+	if _, _, moved := s.store(active, blank); moved {
 		t.Error("a player clearing its metadata counted as a track change")
 	}
 	other := mpv
 	other.Title = "Elsewhere"
-	if _, _, moved := s.store(other); moved {
+	if _, _, moved := s.store(inactive, other); moved {
 		t.Error("an inactive player's track change was reported")
 	}
 }
@@ -68,14 +69,15 @@ func TestStoreReportsTrackChangesOfTheActivePlayer(t *testing.T) {
 func TestRequestedCallThatFailsMarksNothing(t *testing.T) {
 	clock := fakeclock.New()
 	vlc := Player{BusName: BusNamePrefix + "vlc", Title: "One"}
-	s := &Service{players: []Player{vlc}, active: vlc.BusName, now: clock.Now, requestedAt: map[string]time.Time{}}
+	followed := &tracked{Player: vlc}
+	s := &Service{players: []*tracked{followed}, active: vlc.BusName, now: clock.Now}
 	failing := s.requested(func(_ context.Context, _ string) error { return ErrNoPlayer })
 	if err := failing(context.Background(), vlc.BusName); err == nil {
 		t.Fatal("the wrapped error was swallowed")
 	}
 	next := vlc
 	next.Title = "Two"
-	if _, change, _ := s.store(next); change.Requested {
+	if _, change, _ := s.store(followed, next); change.Requested {
 		t.Error("a failed Next marked the next track change as requested")
 	}
 }
@@ -103,7 +105,7 @@ func TestDaemonNextFlagsTheTrackChangeItCauses(t *testing.T) {
 		return waittest.For(t, changes, "a track change")
 	}
 
-	d := &Daemon{s: svc}
+	d := methods{d: NewDaemon(svc)}
 	if derr := d.Next(""); derr != nil {
 		t.Fatal(derr)
 	}

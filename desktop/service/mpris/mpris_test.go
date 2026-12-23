@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"sync"
 	"testing"
@@ -113,7 +114,9 @@ func TestParsePlayer(t *testing.T) {
 		"LoopStatus":     dbus.MakeVariant("Track"),
 		"CanGoNext":      dbus.MakeVariant(true),
 	}
-	p := parsePlayer(BusNamePrefix+"vlc", root, player)
+	p := Player{BusName: BusNamePrefix + "vlc"}
+	p.setRoot(root)
+	p.setPlayback(player)
 	if p.Identity != "VLC" || p.DesktopEntry != "vlc" || p.Title != "Song" || p.Artist != "One, Two" || p.Album != "Album" {
 		t.Errorf("text fields = %+v", p)
 	}
@@ -123,20 +126,27 @@ func TestParsePlayer(t *testing.T) {
 	if p.State != StatePaused || p.RefusesControl || !p.CanGoNext || p.CanGoPrevious {
 		t.Errorf("state/caps = %+v", p)
 	}
-	if !p.CanLoop || p.Loop != LoopTrack {
-		t.Errorf("loop = %v (can %v), want Track", p.Loop, p.CanLoop)
+	if p.Loop != LoopTrack || p.Shuffle != ShuffleUnsupported || p.Volume != 0 {
+		t.Errorf("loop %q, shuffle %q, volume %v; want track, unsupported, 0", p.Loop, p.Shuffle, p.Volume)
 	}
 	player["CanControl"] = dbus.MakeVariant(false)
-	if q := parsePlayer("x", root, player); !q.RefusesControl {
-		t.Error("a player reporting CanControl false parsed as controllable")
+	player["Shuffle"] = dbus.MakeVariant(true)
+	player["Volume"] = dbus.MakeVariant(0.25)
+	p.setPlayback(player)
+	if !p.RefusesControl || p.Shuffle != ShuffleOn || p.Volume != 25 {
+		t.Errorf("a changed player = %+v, want it to refuse control, shuffle, at 25%%", p)
 	}
-	// No Shuffle property: unsupported.
-	if p.CanShuffle {
-		t.Error("a player without Shuffle reported it")
+	p.setPlayback(nil)
+	if want := (Player{BusName: BusNamePrefix + "vlc", Identity: "VLC", DesktopEntry: "vlc"}); p != want {
+		t.Errorf("a player that tells nothing any more = %+v, want %+v", p, want)
 	}
-	// No LoopStatus: unsupported.
-	if q := parsePlayer("x", nil, map[string]dbus.Variant{}); q.CanLoop || q.Loop != LoopUnsupported || q.Length != 0 {
-		t.Errorf("bare player = %+v", q)
+}
+
+func TestAVolumeThatIsNoShareIsNone(t *testing.T) {
+	for _, volume := range []any{-0.5, math.NaN(), math.Inf(1), "loud"} {
+		if got := variantPercent(dbus.MakeVariant(volume)); got != 0 {
+			t.Errorf("a volume of %v is %v%%, want 0", volume, got)
+		}
 	}
 }
 
@@ -145,15 +155,22 @@ func TestParsePlayer(t *testing.T) {
 type fakePlayer struct {
 	mu    sync.Mutex
 	calls []string
+	fails *dbus.Error
 	props *prop.Properties
 	conn  *dbus.Conn
 }
 
 func (f *fakePlayer) record(call string) *dbus.Error {
 	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls = append(f.calls, call)
-	f.mu.Unlock()
-	return nil
+	return f.fails
+}
+
+func (f *fakePlayer) failWith(failure *dbus.Error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.fails = failure
 }
 
 func (f *fakePlayer) PlayPause() *dbus.Error { return f.record("PlayPause") }
@@ -177,7 +194,7 @@ func (f *fakePlayer) Calls() []string {
 	return append([]string(nil), f.calls...)
 }
 
-func startFakePlayer(t *testing.T, bus *dbustest.Bus, name, title string, status string) *fakePlayer {
+func startFakePlayer(t *testing.T, bus *dbustest.Bus, name, title string, status string, but ...func(player map[string]*prop.Prop)) *fakePlayer {
 	t.Helper()
 	conn := bus.Conn(t)
 	f := &fakePlayer{conn: conn}
@@ -185,26 +202,31 @@ func startFakePlayer(t *testing.T, bus *dbustest.Bus, name, title string, status
 	if err := conn.Export(f, ObjectPath, PlayerIface); err != nil {
 		t.Fatal(err)
 	}
+	player := map[string]*prop.Prop{
+		"PlaybackStatus": {Value: status, Emit: prop.EmitTrue},
+		"LoopStatus":     {Value: "None", Writable: true, Emit: prop.EmitTrue, Callback: recordSet},
+		"Shuffle":        {Value: false, Writable: true, Emit: prop.EmitTrue, Callback: recordSet},
+		"Position":       {Value: int64(42_000_000), Emit: prop.EmitFalse},
+		"Volume":         {Value: 0.5, Emit: prop.EmitTrue},
+		"CanControl":     {Value: true, Emit: prop.EmitTrue},
+		"CanGoNext":      {Value: true, Emit: prop.EmitTrue},
+		"CanGoPrevious":  {Value: true, Emit: prop.EmitTrue},
+		"CanSeek":        {Value: true, Emit: prop.EmitTrue},
+		"Metadata": {Value: map[string]dbus.Variant{
+			"xesam:title":   dbus.MakeVariant(title),
+			"mpris:trackid": dbus.MakeVariant(dbus.ObjectPath("/t/1")),
+			"mpris:length":  dbus.MakeVariant(int64(120_000_000)),
+		}, Emit: prop.EmitTrue},
+	}
+	for _, change := range but {
+		change(player)
+	}
 	props, err := prop.Export(conn, ObjectPath, prop.Map{
 		RootIface: {
-			"Identity":     {Value: title + " player", Emit: prop.EmitConst},
+			"Identity":     {Value: title + " player", Emit: prop.EmitTrue},
 			"DesktopEntry": {Value: "fake", Emit: prop.EmitConst},
 		},
-		PlayerIface: {
-			"PlaybackStatus": {Value: status, Emit: prop.EmitTrue},
-			"LoopStatus":     {Value: "None", Writable: true, Emit: prop.EmitTrue, Callback: recordSet},
-			"Shuffle":        {Value: false, Writable: true, Emit: prop.EmitTrue, Callback: recordSet},
-			"Position":       {Value: int64(42_000_000), Emit: prop.EmitFalse},
-			"CanControl":     {Value: true, Emit: prop.EmitTrue},
-			"CanGoNext":      {Value: true, Emit: prop.EmitTrue},
-			"CanGoPrevious":  {Value: true, Emit: prop.EmitTrue},
-			"CanSeek":        {Value: true, Emit: prop.EmitTrue},
-			"Metadata": {Value: map[string]dbus.Variant{
-				"xesam:title":   dbus.MakeVariant(title),
-				"mpris:trackid": dbus.MakeVariant(dbus.ObjectPath("/t/1")),
-				"mpris:length":  dbus.MakeVariant(int64(120_000_000)),
-			}, Emit: prop.EmitTrue},
-		},
+		PlayerIface: player,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -291,7 +313,7 @@ func TestServiceFollowsPlayersOnABus(t *testing.T) {
 	waittest.Until(t, func() bool {
 		for _, p := range svc.Players() {
 			if p.BusName == mpvName {
-				return p.Loop == LoopTrack && p.Shuffle
+				return p.Loop == LoopTrack && p.Shuffle == ShuffleOn
 			}
 		}
 		return false
@@ -407,15 +429,16 @@ func TestPropertyWritesRefuseAPlayerThatRefusesControl(t *testing.T) {
 
 func TestStoreReportsOnlyARealChange(t *testing.T) {
 	p := Player{BusName: BusNamePrefix + ".x", Title: "a"}
-	s := &Service{players: []Player{p}}
-	if changed, _, _ := s.store(p); changed {
+	followed := &tracked{Player: p}
+	s := &Service{players: []*tracked{followed}}
+	if changed, _, _ := s.store(followed, p); changed {
 		t.Error("an identical read counted as a change, which would notify every subscriber")
 	}
 	p.Title = "b"
-	if changed, _, _ := s.store(p); !changed {
+	if changed, _, _ := s.store(followed, p); !changed {
 		t.Error("a new title did not count as a change")
 	}
-	if changed, _, _ := s.store(Player{BusName: BusNamePrefix + ".gone"}); changed {
+	if changed, _, _ := s.store(&tracked{Player: p}, Player{BusName: p.BusName, Title: "c"}); changed {
 		t.Error("a player no longer listed counted as a change")
 	}
 }

@@ -3112,13 +3112,13 @@
       "lib/third_party/godbus"
     ],
     "external": [
+      "cmp",
       "context",
       "errors",
       "fmt",
       "log",
-      "maps",
+      "math",
       "slices",
-      "strconv",
       "strings",
       "sync",
       "time"
@@ -3127,6 +3127,7 @@
       "desktop/fakeclock",
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
+      "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/third_party/godbus/prop",
       "lib/waittest"
@@ -11945,6 +11946,7 @@
   },
   "mcp/cmd/lys-mcp": {
     "imports": [
+      "desktop/service/mpris",
       "desktop/service/pulse",
       "lib/logind",
       "lib/third_party/godbus",
@@ -11987,6 +11989,7 @@
       "desktop/terminal",
       "lib/dbusx",
       "lib/fdnotify",
+      "lib/intconv",
       "lib/logind",
       "lib/portaldialogs",
       "lib/third_party/godbus",

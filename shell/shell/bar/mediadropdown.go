@@ -93,8 +93,8 @@ func mediaLoopLabel(mode mpris.LoopMode) string {
 	}
 }
 
-func mediaShuffleLabel(on bool) string {
-	if on {
+func mediaShuffleLabel(mode mpris.ShuffleMode) string {
+	if mode == mpris.ShuffleOn {
 		return i18n.T("dropdown-media-shuffle-on")
 	}
 	return i18n.T("dropdown-media-shuffle-off")
@@ -113,8 +113,8 @@ func mediaControlsOf(p mpris.Player) mediaControls {
 		previous:  c && p.CanGoPrevious,
 		next:      c && p.CanGoNext,
 		seek:      c && p.CanSeek,
-		loop:      c && p.CanLoop,
-		shuffle:   c && p.CanShuffle,
+		loop:      c && p.Loop != mpris.LoopUnsupported,
+		shuffle:   c && p.Shuffle != mpris.ShuffleUnsupported,
 	}
 }
 
@@ -304,7 +304,7 @@ func (v *mediaView) buildPlayer(font render.Font, px float64) {
 
 	controls := widget.NewBox(widget.Row, th.Spacing, 0)
 	controls.AddClass("media-controls")
-	v.shuffle = v.controlButton(widget.NewThemeIcon("ld-shuffle-symbolic", mediaControlPx), mediaShuffleLabel(false), func() { v.fire("toggle shuffle", v.src.ToggleShuffle) })
+	v.shuffle = v.controlButton(widget.NewThemeIcon("ld-shuffle-symbolic", mediaControlPx), mediaShuffleLabel(mpris.ShuffleOff), func() { v.fire("toggle shuffle", v.src.ToggleShuffle) })
 	v.shuffle.AddClass("minor")
 	v.previous = v.controlButton(widget.NewThemeIcon("ld-skip-back-symbolic", mediaControlPx), i18n.T("dropdown-media-previous"), func() { v.fire("previous track", v.src.Previous) })
 	v.playIcon = widget.NewThemeIcon("ld-play-symbolic", mediaPlayPx)
@@ -406,7 +406,7 @@ func (v *mediaView) refresh() {
 	controls := mediaControlsOf(p)
 	v.seek.SetEnabled(controls.seek)
 	v.shuffle.SetEnabled(controls.shuffle)
-	setClass(v.shuffle, "active", p.Shuffle)
+	setClass(v.shuffle, "active", p.Shuffle == mpris.ShuffleOn)
 	v.shuffle.SetTooltip(mediaShuffleLabel(p.Shuffle))
 	v.previous.SetEnabled(controls.previous)
 	v.playPause.SetEnabled(controls.playPause)

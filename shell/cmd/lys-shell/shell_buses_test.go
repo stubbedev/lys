@@ -52,7 +52,7 @@ var shellSessionNames = []string{
 
 var shellInterfaces = []dbusx.Address{
 	pulse.Address, baripc.Address, brightness.Address, calendaripc.Address, clipboardipc.Address, dialogqueue.ConfirmAddress, filechooser.Address, focusipc.Address,
-	idleinhibit.Address, mpris.DaemonAddress, mtp.Address, nightlight.Address, notificationsipc.Address,
+	idleinhibit.Address, mpris.Address, mtp.Address, nightlight.Address, notificationsipc.Address,
 	portaldialogs.Address, printdialog.Address, recorderipc.Address, screenshot.Address,
 	sharepicker.Address, shellipc.Address, trayipc.Address, vpnipc.Address, wallpaper.Address, widgetipc.Address,
 }
