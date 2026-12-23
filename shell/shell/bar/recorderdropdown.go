@@ -5,6 +5,7 @@ import (
 	"log"
 	"slices"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
@@ -452,7 +453,7 @@ func (v *recorderView) webcamMoved(x, y uint8) {
 // writeConfig saves a capture setting; a failed save shows why under the
 // dropdown and revert puts the control back on the saved value.
 func (v *recorderView) writeConfig(path string, value any, revert func()) {
-	v.ctx.setConfig(path, value, func(err error) {
+	v.ctx.changeConfig(config.Set(path, value), func(err error) {
 		reportWrite(v.failure, "recorder", i18n.T("recorder-setting-not-saved"), err)
 		if err == nil {
 			return

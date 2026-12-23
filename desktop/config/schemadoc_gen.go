@@ -325,6 +325,8 @@ var schemaDocs = [...]schemaDocEntry{
 	{"CavaStyle=bars", "Rectangular frequency bars."},
 	{"CavaStyle=peaks", "Bars with floating peak indicators that decay over time."},
 	{"CavaStyle=wave", "Smooth curve connecting bar peaks."},
+	{"Change.Path", "Path is the override's dot path."},
+	{"Change.To", "To is what the override is set to, made of the config that is\ncurrent: no other change is published before this one. It may read\nthe config but not change it. False changes nothing."},
 	{"ClipboardConfig", "Clipboard history settings."},
 	{"ClipboardConfig.HistoryMiB", "Most memory the history keeps, in MiB, across every entry that is\nnot pinned. The oldest entries are forgotten to make room for a\nnew one. The budget is never less than the largest single entry\nkept."},
 	{"ClipboardConfig.Persist", "Keep the whole history across restarts, in\n`$XDG_DATA_HOME/lys-shell/clipboard-history/`, rather than in\nmemory only. Turning it off removes what was kept. Selections a\npassword manager marks secret are never kept either way."},
@@ -1585,6 +1587,7 @@ var schemaDocs = [...]schemaDocEntry{
 	{"SeparatorConfig.Color", "Color of the separator line."},
 	{"SeparatorConfig.Length", "Length of the separator line. Accepts a scale multiplier or pixels (e.g. `\"24px\"`)."},
 	{"SeparatorConfig.Size", "Thickness of the separator line in pixels."},
+	{"Service.taken", "taken is the content of runtime.yaml that cur has, but for what is\nunsaved; nil when cur has none of it. disk guards it."},
 	{"SessionAction", "One action the dashboard session actions"},
 	{"SessionAction=lock", "Lock the session"},
 	{"SessionAction=log-out", "Logout of the current session"},
@@ -1938,5 +1941,6 @@ var schemaDocs = [...]schemaDocEntry{
 	{"placeFields.Name", "The place's name as shown, such as the city; left out for a position\nset by hand."},
 	{"schemaGen.defaults", "defaults maps each container type to its default instance, from\nthe walk of Defaults()."},
 	{"schemaGen.describe", "describe gives the placeholders their descriptions."},
+	{"unsaved.all", "all is the change that dropped every override, 0 for none: nothing\nthe file holds is in effect."},
 	{"valueStruct", "Leaf types are decoded wholesale: a layer replaces the whole value.\nEvery non-struct type is a\nleaf; a struct is a leaf when it implements Unmarshaler or is marked\nas a value struct (like SurfaceAnimation or DropdownSize). Any other\nstruct is a container whose fields are properties of their own."},
 }

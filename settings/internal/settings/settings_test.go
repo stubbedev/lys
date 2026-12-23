@@ -206,12 +206,15 @@ func testStore(t *testing.T, configYAML string) store {
 	}
 	svc := config.Load(dir, config.DiscardDiagnostics)
 	t.Cleanup(svc.Close)
-	return store{svc}
+	edited := newStore(svc)
+	t.Cleanup(func() { edited.writer.Flush(config.FlushTimeout) })
+	return edited
 }
 
 // runtimeFile is runtime.yaml's content.
 func runtimeFile(t *testing.T, k *kit) string {
 	t.Helper()
+	k.store.writer.Flush(config.FlushTimeout)
 	b, err := os.ReadFile(k.store.svc.RuntimePath())
 	if err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
@@ -604,6 +607,7 @@ func TestResetAllConfirmation(t *testing.T) {
 	if k.store.svc.Source("osd.enabled") != config.SourceDefault {
 		t.Error("reset-all kept an override")
 	}
+	k.store.writer.Flush(config.FlushTimeout)
 	if _, err := os.Stat(k.store.svc.RuntimePath()); !os.IsNotExist(err) {
 		t.Errorf("runtime.yaml survived reset-all: %v", err)
 	}

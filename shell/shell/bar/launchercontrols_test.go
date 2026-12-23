@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/config/configtest"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/mpris"
@@ -363,14 +364,14 @@ func TestTheWallpaperRowOpensThePickerOnceThePanelHasGone(t *testing.T) {
 }
 
 func TestAToneTypedFromTheActionsBecomesTheConfiguredDefault(t *testing.T) {
-	var set [][2]any
+	var set []config.Write
 	refused := errors.New("config: save: read-only file system")
 	var saveErr error
-	ctx := headless(t, ModuleContext{SetConfig: func(path string, value any, done func(error)) {
-		set = append(set, [2]any{path, value})
+	cfg := config.Defaults()
+	ctx := headless(t, ModuleContext{WriteConfig: func(changes []config.Change, done func(error)) {
+		set = append(set, configtest.Written(cfg, changes)...)
 		done(saveErr)
 	}})
-	cfg := config.Defaults()
 	cfg.Launcher.Emoji.SkinTone = config.SkinToneMediumLight
 	d := panelDeps(func() *config.Config { return cfg }, func() ModuleContext { return ctx }, panelExtras{})()
 	if d.SkinTone != modes.ToneMediumLight {
@@ -378,7 +379,7 @@ func TestAToneTypedFromTheActionsBecomesTheConfiguredDefault(t *testing.T) {
 	}
 	var heard []error
 	d.SetSkinTone(modes.ToneDark, func(err error) { heard = append(heard, err) })
-	if len(set) != 1 || set[0] != [2]any{"launcher.emoji.skin-tone", "dark"} {
+	if len(set) != 1 || set[0] != (config.Write{Path: "launcher.emoji.skin-tone", Value: "dark"}) {
 		t.Errorf("config writes %v", set)
 	}
 	saveErr = refused
@@ -391,7 +392,7 @@ func TestAToneTypedFromTheActionsBecomesTheConfiguredDefault(t *testing.T) {
 	}
 	svc := config.Load(t.TempDir(), config.DiscardDiagnostics)
 	t.Cleanup(svc.Close)
-	if err := svc.SetByPath(set[0][0].(string), set[0][1]); err != nil || svc.Config().Launcher.Emoji.SkinTone != config.SkinToneDark {
+	if err := svc.SetByPath(set[0].Path, set[0].Value); err != nil || svc.Config().Launcher.Emoji.SkinTone != config.SkinToneDark {
 		t.Errorf("the written path: %v, tone %q", err, svc.Config().Launcher.Emoji.SkinTone)
 	}
 }
@@ -426,12 +427,14 @@ func TestTheWallpaperPickersSaveIsHeardOnTheLoop(t *testing.T) {
 	refused := errors.New("config: save: read-only file system")
 	var queued []func()
 	var writes []string
-	set := savedOnLoop(func(path string, _ any, done func(error)) {
-		writes = append(writes, path)
+	write := savedOnLoop(func(changes []config.Change, done func(error)) {
+		for _, c := range changes {
+			writes = append(writes, c.Path)
+		}
 		done(refused)
 	}, func(fn func()) { queued = append(queued, fn) })
 	var heard []error
-	set("wallpaper", map[string]any{"wallpaper": "/w/a.png"}, func(err error) { heard = append(heard, err) })
+	write([]config.Change{config.Set("wallpaper", map[string]any{"wallpaper": "/w/a.png"})}, func(err error) { heard = append(heard, err) })
 	if len(heard) != 0 || len(queued) != 1 {
 		t.Fatalf("the outcome came off the loop: heard %v, %d queued", heard, len(queued))
 	}

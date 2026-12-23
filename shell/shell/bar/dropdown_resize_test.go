@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/config/configtest"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
@@ -14,10 +15,10 @@ import (
 
 // recordingWrites has ctx's config writes recorded, each answered with
 // fail.
-func recordingWrites(ctx *ModuleContext, fail error) *[]configWrite {
-	var writes []configWrite
-	ctx.SetConfig = func(path string, value any, done func(error)) {
-		writes = append(writes, configWrite{path, value})
+func recordingWrites(ctx *ModuleContext, fail error) *[]config.Write {
+	var writes []config.Write
+	ctx.WriteConfig = func(changes []config.Change, done func(error)) {
+		writes = append(writes, configtest.Written(ctx.Config, changes)...)
 		done(fail)
 	}
 	return &writes
@@ -88,12 +89,12 @@ func TestADraggedSizeIsSavedAsTheDropdownsWidthAndHeight(t *testing.T) {
 	resize.Resizing(ended)
 	layoutCard(card, ended)
 	resize.Resized(ended)
-	if len(*writes) != 1 || (*writes)[0].path != "dropdowns.notification" {
+	if len(*writes) != 1 || (*writes)[0].Path != "dropdowns.notification" {
 		t.Fatalf("the drag wrote %v, want the notification dropdown's size in one write", *writes)
 	}
-	value, ok := (*writes)[0].value.(map[string]any)
+	value, ok := (*writes)[0].Value.(map[string]any)
 	if !ok || value["width"] != "460px" {
-		t.Fatalf("the drag wrote %v, want 460px wide", (*writes)[0].value)
+		t.Fatalf("the drag wrote %v, want 460px wide", (*writes)[0].Value)
 	}
 	var height config.PixelLength
 	if err := height.UnmarshalConfig(value["height"]); err != nil {
@@ -126,11 +127,11 @@ func TestADraggedSizeReachesTheConfig(t *testing.T) {
 	dir := t.TempDir()
 	svc := config.Load(dir, config.DiscardDiagnostics)
 	defer svc.Close()
-	w := &configWriter{store: svc}
+	w := config.NewWriter(svc)
 	ctx := newTestContext(t, config.Defaults())
-	ctx.SetConfig = w.set
+	ctx.WriteConfig = w.Write
 	saveDropdownSize(ctx, "calendar", widget.Size{W: 420, H: 360})
-	w.flush(10 * time.Second)
+	w.Flush(10 * time.Second)
 	reread := config.Load(dir, config.DiscardDiagnostics)
 	defer reread.Close()
 	got := reread.Config().Dropdowns.Calendar

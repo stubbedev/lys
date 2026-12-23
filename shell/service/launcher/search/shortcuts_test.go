@@ -9,26 +9,31 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/config/configtest"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 )
 
-// fakeConfig records the config writes saved; err refuses every one.
+// fakeConfig is a config that holds search. It records the writes saved;
+// err refuses every one.
 type fakeConfig struct {
+	search config.LauncherSearchConfig
 	mu     sync.Mutex
 	writes []config.Write
 	err    error
 }
 
-func (f *fakeConfig) Write(_ context.Context, writes []config.Write) error {
+func (f *fakeConfig) Write(_ context.Context, change config.Change) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
 		return f.err
 	}
-	f.writes = append(f.writes, writes...)
+	cur := config.Defaults()
+	cur.Launcher.Search = f.search
+	f.writes = append(f.writes, configtest.Written(cur, []config.Change{change})...)
 	return nil
 }
 
@@ -138,8 +143,8 @@ func equalWrites(a, b []config.Write) bool { return reflect.DeepEqual(a, b) }
 
 func TestARowsActionsSetItsAliasAndFavourite(t *testing.T) {
 	s := &sink{}
-	cfg := &fakeConfig{}
-	sc := NewShortcuts(config.LauncherSearchConfig{Aliases: []config.LauncherAlias{{Alias: "ff", Row: "apps/Firefox"}}, Favourites: []string{"apps/Foot", "apps/Files"}}, cfg, nil)
+	cfg := &fakeConfig{search: config.LauncherSearchConfig{Aliases: []config.LauncherAlias{{Alias: "ff", Row: "apps/Firefox"}}, Favourites: []string{"apps/Foot", "apps/Files"}}}
+	sc := NewShortcuts(cfg.search, cfg, nil)
 	e := startLevel(t, s, shortcutRoot(sc), nil)
 	got := actionsOf(t, s, e, "fire", "Firefox")
 	want := []string{
@@ -163,8 +168,8 @@ func TestARowsActionsSetItsAliasAndFavourite(t *testing.T) {
 
 func TestFavouritesMoveAndLeaveThroughTheActions(t *testing.T) {
 	s := &sink{}
-	cfg := &fakeConfig{}
-	sc := NewShortcuts(config.LauncherSearchConfig{Favourites: []string{"apps/Foot", "apps/Files"}}, cfg, nil)
+	cfg := &fakeConfig{search: config.LauncherSearchConfig{Favourites: []string{"apps/Foot", "apps/Files"}}}
+	sc := NewShortcuts(cfg.search, cfg, nil)
 	e := startLevel(t, s, shortcutRoot(sc), nil)
 	got := actionsOf(t, s, e, "files", "Files")
 	want := []string{i18n.T("launcher-action-set-alias"), i18n.T("launcher-action-remove-favourite"), i18n.T("launcher-action-favourite-up")}
@@ -177,6 +182,54 @@ func TestFavouritesMoveAndLeaveThroughTheActions(t *testing.T) {
 	})
 	if got := cfg.saved(); !equalWrites(got, []config.Write{{Path: favouritesPath, Value: []any{"apps/Files", "apps/Foot"}}}) {
 		t.Errorf("saved %#v", got)
+	}
+}
+
+func TestAShortcutIsKeptBesideThoseTheConfigGotMeanwhile(t *testing.T) {
+	foot := rowid.New(config.SearchApps, "Foot")
+	alias := func(name, row string) config.LauncherAlias { return config.LauncherAlias{Alias: name, Row: row} }
+	named := config.LauncherSearchConfig{Aliases: []config.LauncherAlias{alias("t", "apps/Foot")}, Favourites: []string{"apps/Files", "apps/Foot"}}
+	meanwhile := config.LauncherSearchConfig{
+		Aliases:    []config.LauncherAlias{alias("t", "apps/Foot"), alias("w", "apps/Web")},
+		Favourites: []string{"apps/Files", "apps/Web", "apps/Foot"},
+		Hotkeys:    []config.LauncherHotkey{{Row: "apps/Web", Title: "Web"}},
+	}
+	for name, tc := range map[string]struct {
+		run  func(sc *Shortcuts) Outcome
+		want config.Write
+	}{
+		"an alias removed":    {func(sc *Shortcuts) Outcome { return sc.actions(foot, "Foot")[1].Run(t.Context()) }, config.Write{Path: aliasesPath, Value: config.Encode([]config.LauncherAlias{alias("w", "apps/Web")})}},
+		"a favourite removed": {func(sc *Shortcuts) Outcome { return sc.actions(foot, "Foot")[2].Run(t.Context()) }, config.Write{Path: favouritesPath, Value: []any{"apps/Files", "apps/Web"}}},
+		"a favourite moved":   {func(sc *Shortcuts) Outcome { return sc.actions(foot, "Foot")[3].Run(t.Context()) }, config.Write{Path: favouritesPath, Value: []any{"apps/Files", "apps/Foot", "apps/Web"}}},
+		"a hotkey set":        {func(sc *Shortcuts) Outcome { return sc.keepHotkey(t.Context(), foot, "Foot") }, config.Write{Path: HotkeysPath, Value: config.Encode(append(slices.Clone(meanwhile.Hotkeys), config.LauncherHotkey{Row: "apps/Foot", Title: "Foot"}))}},
+	} {
+		cfg := &fakeConfig{search: meanwhile}
+		tc.run(NewShortcuts(named, cfg, nil))
+		if got := cfg.saved(); !equalWrites(got, []config.Write{tc.want}) {
+			t.Errorf("%s saved %#v, want %#v", name, got, tc.want)
+		}
+	}
+}
+
+func TestAFavouriteMovesOnlyWhereThereIsRoom(t *testing.T) {
+	ids := []string{"a", "b", "c"}
+	for _, tc := range []struct {
+		id   rowid.ID
+		by   int
+		want []string
+	}{
+		{"b", -1, []string{"b", "a", "c"}},
+		{"b", 1, []string{"a", "c", "b"}},
+		{"a", -1, ids},
+		{"c", 1, ids},
+		{"gone", 1, ids},
+	} {
+		if got := moved(ids, tc.id, tc.by); !slices.Equal(got, tc.want) {
+			t.Errorf("%s moved by %d: %v, want %v", tc.id, tc.by, got, tc.want)
+		}
+	}
+	if got := with(ids, "b"); !slices.Equal(got, ids) {
+		t.Errorf("a favourite added again: %v", got)
 	}
 }
 

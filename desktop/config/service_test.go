@@ -729,20 +729,38 @@ func TestSubscribersHearOnlyEffectiveChanges(t *testing.T) {
 	}
 }
 
-func TestSaveDoesNoWorkBeyondRenderingTheDocument(t *testing.T) {
+func TestSaveDoesNoWorkBeyondReadingAndRenderingTheDocument(t *testing.T) {
 	svc := costService(t)
-	render := testing.AllocsPerRun(3, func() {
+	if err := svc.Save(); err != nil {
+		t.Fatal(err)
+	}
+	set := func() {
+		if err := svc.SetByPath("bar.layer", "bottom"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	allocs := func(work func()) float64 { return testing.AllocsPerRun(3, work) }
+	render := allocs(func() {
 		if _, err := yamlDocumentBytes(widenFloats(svc.cur.Load().staged)); err != nil {
 			t.Fatal(err)
 		}
 	})
-	save := testing.AllocsPerRun(3, func() {
-		if err := svc.Save(); err != nil {
+	parse := allocs(func() {
+		if _, err := readOverlay(svc.RuntimePath()); err != nil {
 			t.Fatal(err)
 		}
 	})
-	if save > render+5 {
-		t.Fatalf("Save allocates %v, %v beyond rendering the document and atomicfile's five", save, save-render)
+	save := func() {
+		if err := svc.Save(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	changed := allocs(func() { set(); save() }) - allocs(set)
+	if beyond := changed - render - parse; beyond > 20 {
+		t.Errorf("Save allocates %v, %v beyond reading and rendering the document, want at most 20: a file nobody else wrote is not built again", changed, beyond)
+	}
+	if nothing := allocs(save); nothing > parse+12 {
+		t.Errorf("Save with nothing unsaved allocates %v, %v of them for reading the file", nothing, parse)
 	}
 	data, err := os.ReadFile(svc.RuntimePath())
 	if err != nil {
@@ -773,7 +791,7 @@ func TestSaveNamesTheFileItCouldNotWriteAndKeepsTheOldOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = svc.Save()
-	if err == nil || err.Error() != "cannot persist config to '"+svc.RuntimePath()+"'" || !errors.Is(err, fs.ErrPermission) {
+	if err == nil || !strings.HasPrefix(err.Error(), "cannot persist config to '"+svc.RuntimePath()+"': ") || !errors.Is(err, fs.ErrPermission) {
 		t.Fatalf("save into a read-only directory: %v", err)
 	}
 	if after, _ := os.ReadFile(svc.RuntimePath()); !bytes.Equal(after, before) {

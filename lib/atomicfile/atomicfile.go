@@ -208,6 +208,27 @@ func writeTemp(path string, own Ownership, write func(tempFile) error) (string, 
 	return tmp, nil
 }
 
+// Lock waits for the lock that the writers of path take who read it before
+// they replace it, in this process or another, and holds it until unlock.
+// It is on LockPath, not on path, which each write replaces. A process that
+// ends holding it lets it go.
+func Lock(path string) (unlock func(), err error) {
+	fd, err := unix.Open(LockPath(path), unix.O_CREAT|unix.O_RDWR|unix.O_CLOEXEC, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("atomicfile: lock %s: %w", path, &os.PathError{Op: "open", Path: LockPath(path), Err: err})
+	}
+	for err = unix.EINTR; errors.Is(err, unix.EINTR); {
+		err = unix.Flock(fd, unix.LOCK_EX)
+	}
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("atomicfile: lock %s: %w", path, os.NewSyscallError("flock", err)), unix.Close(fd))
+	}
+	return func() { _ = unix.Close(fd) }, nil
+}
+
+// LockPath is the file Lock holds for path. It stays once made.
+func LockPath(path string) string { return path + ".lock" }
+
 // IsTemporary reports whether candidate names a temporary a write of
 // path uses, as a watcher of path's directory sees it come and go.
 func IsTemporary(path, candidate string) bool {

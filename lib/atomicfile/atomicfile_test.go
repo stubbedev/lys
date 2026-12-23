@@ -1,16 +1,20 @@
 package atomicfile
 
 import (
+	"bufio"
 	"errors"
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 const writeFileAllocs = 5
@@ -406,5 +410,88 @@ func TestTheOwnershipOfAFileWithoutALabelHasNone(t *testing.T) {
 	}
 	if len(own.attrs) != 0 || own.perm != 0o644 || !own.owned {
 		t.Errorf("ownership %+v, want 0644 with no attributes", own)
+	}
+}
+
+func TestOneWriterHoldsTheLockAtATime(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings")
+	unlock, err := Lock(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	taken := make(chan error, 1)
+	go func() {
+		unlock, err := Lock(path)
+		if err == nil {
+			unlock()
+		}
+		taken <- err
+	}()
+	if err := WriteFile(path, []byte("replaced"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-taken:
+		t.Errorf("a second writer took a held lock: %v", err)
+	default:
+	}
+	unlock()
+	if err := waittest.For(t, taken, "the lock once it is let go"); err != nil {
+		t.Error(err)
+	}
+	if IsTemporary(path, LockPath(path)) {
+		t.Error("the lock is taken for a write's temporary")
+	}
+	if _, err := Lock(filepath.Join(t.TempDir(), "none", "settings")); err == nil {
+		t.Error("a lock beside a file whose directory is missing was taken")
+	}
+}
+
+const lockedEnv = "LYS_TEST_LOCKED"
+
+func TestAProcessThatDiesLetsTheLockGo(t *testing.T) {
+	if path := os.Getenv(lockedEnv); path != "" {
+		if _, err := Lock(path); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stdout.WriteString("held\n"); err != nil {
+			t.Fatal(err)
+		}
+		select {}
+	}
+	path := filepath.Join(t.TempDir(), "settings")
+	holder := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+t.Name()+"$")
+	holder.Env = append(os.Environ(), lockedEnv+"="+path)
+	out, err := holder.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := holder.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if line, err := bufio.NewReader(out).ReadString('\n'); err != nil || line != "held\n" {
+		t.Fatalf("the other process says %q, %v", line, err)
+	}
+	taken := make(chan error, 1)
+	go func() {
+		unlock, err := Lock(path)
+		if err == nil {
+			unlock()
+		}
+		taken <- err
+	}()
+	select {
+	case err := <-taken:
+		t.Errorf("took the lock another process holds: %v", err)
+	default:
+	}
+	if err := holder.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	if err := holder.Wait(); err == nil {
+		t.Error("the killed process ended well")
+	}
+	if err := waittest.For(t, taken, "the lock of a process that died"); err != nil {
+		t.Error(err)
 	}
 }

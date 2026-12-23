@@ -22,7 +22,7 @@ func TestTheDisplaySourcesReadTheShellsServices(t *testing.T) {
 	ctx := ModuleContext{
 		OutputBrightness: brightness.NewOutputs(nil, func() (string, bool) { return "", false }, func() float64 { return 0 }),
 		Nightlight:       &nightlightService{},
-		SetConfig:        func(string, any, func(error)) {},
+		WriteConfig:      func([]config.Change, func(error)) {},
 		Themes:           config.BuiltinThemes,
 	}
 	d := displayDeps(ctx, func() *config.Config { return config.Defaults() })
@@ -61,13 +61,15 @@ func TestAppearanceWritesWaitForEachToBeSaved(t *testing.T) {
 	refused := errors.New("not a color")
 	a := launcherAppearance{
 		current: config.Defaults, themes: config.BuiltinThemes,
-		set: func(path string, _ any, done func(error)) {
-			paths = append(paths, path)
-			if path == config.PalettePath("primary") {
-				go done(refused)
-				return
+		write: func(changes []config.Change, done func(error)) {
+			var err error
+			for _, c := range changes {
+				paths = append(paths, c.Path)
+				if c.Path == config.PalettePath("primary") {
+					err = refused
+				}
 			}
-			go done(nil)
+			go done(err)
 		},
 	}
 	if err := a.Write(context.Background(), []config.Write{{Path: config.AppearancePath, Value: "dark"}}); err != nil {
@@ -79,7 +81,7 @@ func TestAppearanceWritesWaitForEachToBeSaved(t *testing.T) {
 	if want := []string{config.AppearancePath, config.AppearancePath, config.PalettePath("primary")}; !slices.Equal(paths, want) {
 		t.Errorf("paths %q", paths)
 	}
-	never := launcherAppearance{set: func(string, any, func(error)) {}}
+	never := launcherAppearance{write: func([]config.Change, func(error)) {}}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := never.Write(ctx, []config.Write{{Path: config.AppearancePath, Value: "dark"}}); !errors.Is(err, context.Canceled) {

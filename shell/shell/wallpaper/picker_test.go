@@ -8,30 +8,26 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/config/configtest"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/wallpaper"
 )
 
-type recordedChange struct {
-	path  string
-	value any
-}
-
-func testPicker(t *testing.T, cfg *config.Config, monitors ...string) (*Picker, *wallpaper.Service, *[]recordedChange) {
+func testPicker(t *testing.T, cfg *config.Config, monitors ...string) (*Picker, *wallpaper.Service, *[]config.Write) {
 	t.Helper()
 	p, svc, changes, _ := testPickerSaving(t, cfg, nil, monitors...)
 	return p, svc, changes
 }
 
-func testPickerSaving(t *testing.T, cfg *config.Config, saveErr error, monitors ...string) (p *Picker, svc *wallpaper.Service, changes *[]recordedChange, outcomes *[]error) {
+func testPickerSaving(t *testing.T, cfg *config.Config, saveErr error, monitors ...string) (p *Picker, svc *wallpaper.Service, changes *[]config.Write, outcomes *[]error) {
 	t.Helper()
 	svc = newSvc(monitors...)
-	changes, outcomes = &[]recordedChange{}, &[]error{}
+	changes, outcomes = &[]config.Write{}, &[]error{}
 	s := &Shell{svc: svc}
-	p = s.NewPicker(func() *config.Config { return cfg }, func(path string, value any, done func(error)) {
-		*changes = append(*changes, recordedChange{path, value})
+	p = s.NewPicker(func() *config.Config { return cfg }, func(asked []config.Change, done func(error)) {
+		*changes = append(*changes, configtest.Written(cfg, asked)...)
 		done(saveErr)
 	}, mime.Load(xdg.OS.DataSearchPath()))
 	return p, svc, changes, outcomes
@@ -89,7 +85,7 @@ func TestPickerCommitWritesOnlyTheFocusedMonitorsEntry(t *testing.T) {
 	if got := p.Shown("DP-1"); got != b {
 		t.Errorf("DP-1 shows %s after the commit, want b", got)
 	}
-	want := []recordedChange{{"wallpaper.monitors", []any{
+	want := []config.Write{{Path: "wallpaper.monitors", Value: []any{
 		map[string]any{"name": "DP-2", "fit-mode": "fit", "wallpaper": "/keep/dp2.png"},
 		map[string]any{"name": "DP-1", "fit-mode": "center", "wallpaper": b},
 	}}}
@@ -103,10 +99,12 @@ func TestPickerCommitWritesOnlyTheFocusedMonitorsEntry(t *testing.T) {
 
 func TestPickerCommitAddsAnEntryForAnUnlistedMonitor(t *testing.T) {
 	cfg := config.Defaults()
-	key, value := commitChange(cfg.Wallpaper, "/w/x.png", "eDP-1")
-	want := []any{map[string]any{"name": "eDP-1", "fit-mode": string(cfg.Wallpaper.FitMode), "wallpaper": "/w/x.png"}}
-	if key != "wallpaper.monitors" || !reflect.DeepEqual(value, want) {
-		t.Errorf("commitChange = %s %#v", key, value)
+	got := configtest.Written(cfg, []config.Change{commitChange("/w/x.png", "eDP-1")})
+	want := []config.Write{{Path: "wallpaper.monitors", Value: []any{
+		map[string]any{"name": "eDP-1", "fit-mode": string(cfg.Wallpaper.FitMode), "wallpaper": "/w/x.png"},
+	}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the commit writes %#v, want %#v", got, want)
 	}
 }
 
@@ -119,7 +117,7 @@ func TestPickerCommitEveryMonitorSetsTheGlobalImageInOneChange(t *testing.T) {
 	if err := p.Commit(a, "", func(error) {}); err != nil {
 		t.Fatal(err)
 	}
-	want := []recordedChange{{"wallpaper", map[string]any{
+	want := []config.Write{{Path: "wallpaper", Value: map[string]any{
 		"wallpaper": a,
 		"monitors":  []any{map[string]any{"name": "DP-1", "fit-mode": "fit", "wallpaper": ""}},
 	}}}

@@ -19,10 +19,16 @@ import (
 )
 
 // store is the config the window edits. Every write is a runtime
-// override saved at once. A path inside a value struct (animations.osd.enter)
-// edits that field of its leaf: the leaf is what the layers hold, so
-// the write is the whole leaf with the field changed.
-type store struct{ svc *config.Service }
+// override in effect at once and saved off the UI loop. A path inside a
+// value struct (animations.osd.enter) edits that field of its leaf: the
+// leaf is what the layers hold, so the write is the whole leaf with the
+// field changed.
+type store struct {
+	svc    *config.Service
+	writer *config.Writer
+}
+
+func newStore(svc *config.Service) store { return store{svc: svc, writer: config.NewWriter(svc)} }
 
 // value is the effective value at path, plain; nil for an unset
 // optional.
@@ -92,12 +98,12 @@ func (s store) update(path string, next func() any) error {
 	if !ok {
 		return fmt.Errorf("settings: %s names no config field", path)
 	}
-	if err := s.svc.UpdateByPath(leaf, func() (any, bool) {
+	if err := s.svc.Update(config.Change{Path: leaf, To: func(*config.Config) (any, bool) {
 		if sub == "" {
 			return next(), true
 		}
 		return withSub(s.value(leaf), sub, next()), true
-	}); err != nil {
+	}}); err != nil {
 		log.Printf("settings: set %s: %v", path, err)
 		return err
 	}
@@ -156,14 +162,14 @@ func (s store) dropOverride(path string) {
 		return
 	}
 	var inRuntime bool
-	if err := s.svc.UpdateByPath(leaf, func() (any, bool) {
+	if err := s.svc.Update(config.Change{Path: leaf, To: func(*config.Config) (any, bool) {
 		var current any
 		if current, inRuntime = s.svc.RuntimeValue(leaf); !inRuntime {
 			return nil, false // the field already shows the baseline
 		}
 		field, _ := subValue(s.baseline(leaf), sub)
 		return withSub(current, sub, field), true
-	}); err != nil {
+	}}); err != nil {
 		log.Printf("settings: reset %s: %v", path, err)
 		return
 	}
@@ -195,15 +201,19 @@ func (s store) unset(path string) {
 
 // resetAll drops every runtime override (perform_reset_all).
 func (s store) resetAll() {
-	if err := s.svc.ResetAllRuntime(); err != nil {
-		log.Printf("settings: reset-all partially failed: %v", err)
+	if err := s.svc.ResetAll(); err != nil {
+		log.Printf("settings: reset all: %v", err)
+		return
 	}
+	s.save()
 }
 
 func (s store) save() {
-	if err := s.svc.Save(); err != nil {
-		log.Printf("settings: cannot persist config changes: %v", err)
-	}
+	s.writer.Write(nil, func(err error) {
+		if err != nil {
+			log.Printf("settings: %v", err)
+		}
+	})
 }
 
 // sourceInfo is what a row shows about where its value comes from:

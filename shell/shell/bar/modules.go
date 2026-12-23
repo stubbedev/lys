@@ -189,11 +189,10 @@ type ModuleContext struct {
 	// Tasks is the window list the minimized-windows modules and the docks
 	// share; nil when the compositor offers no foreign-toplevel list.
 	Tasks *taskHub
-	// SetConfig writes a runtime override and persists it, off the loop,
-	// then hands done the error that refused or lost it, or nil once it
-	// is saved; nil without a config service. Modules write through
-	// setConfig, which brings done back onto the loop.
-	SetConfig func(path string, value any, done func(error))
+	// WriteConfig changes runtime overrides; nil without a config service.
+	// Modules write through changeConfig, which brings done back onto the
+	// loop.
+	WriteConfig configWrite
 	// Themes are the theme presets to choose from, the built-ins and the
 	// config directory's; nil without a config service.
 	Themes func() []config.ThemeEntry

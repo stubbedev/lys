@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"syscall"
 
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/atomicfile"
@@ -63,14 +62,11 @@ func UpdateShortcuts(path string, edit func(map[string][]Shortcut)) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("create the shortcut store's directory: %w", err)
 	}
-	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // beside the shortcut store
+	unlock, err := atomicfile.Lock(path)
 	if err != nil {
-		return fmt.Errorf("open the shortcut store's lock: %w", err)
-	}
-	defer func() { _ = lock.Close() }()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
 		return fmt.Errorf("lock the shortcut store: %w", err)
 	}
+	defer unlock()
 	all, err := ReadShortcuts(path)
 	if err != nil {
 		return err

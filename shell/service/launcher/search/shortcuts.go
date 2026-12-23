@@ -19,10 +19,10 @@ const (
 	HotkeysPath = "launcher.search.hotkeys"
 )
 
-// ConfigWriter saves config values, each write waited for until it is
-// saved or refused.
+// ConfigWriter makes a config change and returns once it is saved or
+// refused.
 type ConfigWriter interface {
-	Write(ctx context.Context, writes []config.Write) error
+	Write(ctx context.Context, change config.Change) error
 }
 
 // Shortcuts are the rows named at the root: an alias puts its row first
@@ -43,14 +43,10 @@ type Shortcuts struct {
 // saved through w (nil offers no change); openHotkeys opens Settings on
 // the hotkeys, nil offering none to set.
 func NewShortcuts(cfg config.LauncherSearchConfig, w ConfigWriter, openHotkeys func()) *Shortcuts {
-	s := &Shortcuts{
-		aliases: slices.Clone(cfg.Aliases), hotkeys: slices.Clone(cfg.Hotkeys), config: w, openHotkeys: openHotkeys,
-		favourites: make([]rowid.ID, len(cfg.Favourites)),
+	return &Shortcuts{
+		aliases: slices.Clone(cfg.Aliases), hotkeys: slices.Clone(cfg.Hotkeys), favourites: rowIDs(cfg.Favourites),
+		config: w, openHotkeys: openHotkeys,
 	}
-	for i, f := range cfg.Favourites {
-		s.favourites[i] = rowid.ID(f)
-	}
-	return s
 }
 
 // aliased is the row query names by an alias, typed whole, whatever its
@@ -94,26 +90,26 @@ func (s *Shortcuts) favouriteActions(id rowid.ID, title string) []Action {
 	}}}
 	if alias := s.aliasOf(id); alias != "" {
 		out = append(out, Action{Title: i18n.T("launcher-action-remove-alias", i18n.Str("alias", alias)), Icon: "ld-x-symbolic", Run: func(ctx context.Context) Outcome {
-			return s.keepAliases(ctx, withoutAlias(s.aliases, id, ""), "")
+			return s.keepAliases(ctx, "", func(now []config.LauncherAlias) []config.LauncherAlias { return withoutAlias(now, id, "") })
 		}})
 	}
 	at := slices.Index(s.favourites, id)
 	if at < 0 {
 		return append(out, Action{Title: i18n.T("launcher-action-add-favourite"), Icon: "ld-bookmark-symbolic", Run: func(ctx context.Context) Outcome {
-			return s.keepFavourites(ctx, append(slices.Clone(s.favourites), id))
+			return s.keepFavourites(ctx, func(now []string) []string { return with(now, id) })
 		}})
 	}
 	out = append(out, Action{Title: i18n.T("launcher-action-remove-favourite"), Icon: "ld-x-symbolic", Run: func(ctx context.Context) Outcome {
-		return s.keepFavourites(ctx, slices.Delete(slices.Clone(s.favourites), at, at+1))
+		return s.keepFavourites(ctx, func(now []string) []string { return without(now, id) })
 	}})
 	if at > 0 {
 		out = append(out, Action{Title: i18n.T("launcher-action-favourite-up"), Icon: "ld-arrow-up-symbolic", Run: func(ctx context.Context) Outcome {
-			return s.keepFavourites(ctx, swapped(s.favourites, at, at-1))
+			return s.keepFavourites(ctx, func(now []string) []string { return moved(now, id, -1) })
 		}})
 	}
 	if at < len(s.favourites)-1 {
 		out = append(out, Action{Title: i18n.T("launcher-action-favourite-down"), Icon: "ld-arrow-down-symbolic", Run: func(ctx context.Context) Outcome {
-			return s.keepFavourites(ctx, swapped(s.favourites, at, at+1))
+			return s.keepFavourites(ctx, func(now []string) []string { return moved(now, id, 1) })
 		}})
 	}
 	return out
@@ -130,7 +126,9 @@ func (s *Shortcuts) aliasLevel(id rowid.ID, title string) *Level {
 			if alias == "" {
 				return Stay{Message: i18n.T("launcher-alias-empty")}
 			}
-			return s.keepAliases(ctx, append(withoutAlias(s.aliases, id, alias), config.LauncherAlias{Alias: alias, Row: string(id)}), alias)
+			return s.keepAliases(ctx, alias, func(now []config.LauncherAlias) []config.LauncherAlias {
+				return append(withoutAlias(now, id, alias), config.LauncherAlias{Alias: alias, Row: string(id)})
+			})
 		},
 	}
 }
@@ -142,39 +140,72 @@ func withoutAlias(aliases []config.LauncherAlias, id rowid.ID, alias string) []c
 	})
 }
 
-// swapped is ids with i and j swapped.
-func swapped(ids []rowid.ID, i, j int) []rowid.ID {
-	out := slices.Clone(ids)
-	out[i], out[j] = out[j], out[i]
+// with is favourites with id, last unless it is among them already.
+func with(favourites []string, id rowid.ID) []string {
+	if slices.Contains(favourites, string(id)) {
+		return favourites
+	}
+	return append(slices.Clone(favourites), string(id))
+}
+
+// without is favourites less id.
+func without(favourites []string, id rowid.ID) []string {
+	return slices.DeleteFunc(slices.Clone(favourites), func(f string) bool { return rowid.ID(f) == id })
+}
+
+// moved is favourites with id by places further on, unless id is not among
+// them or already at that end.
+func moved(favourites []string, id rowid.ID, by int) []string {
+	out := slices.Clone(favourites)
+	from := slices.Index(out, string(id))
+	if to := from + by; from >= 0 && to >= 0 && to < len(out) {
+		out[from], out[to] = out[to], out[from]
+	}
 	return out
 }
 
-// keepAliases saves aliases and, once saved, goes back to the root with
-// query typed.
-func (s *Shortcuts) keepAliases(ctx context.Context, aliases []config.LauncherAlias, query string) Outcome {
-	value := make([]any, len(aliases))
-	for i, a := range aliases {
-		value[i] = map[string]any{"alias": a.Alias, "row": a.Row}
+// keep saves what next makes of the list the config holds at path, and is
+// that list once saved.
+func keep[T any](ctx context.Context, w ConfigWriter, path string, in func(*config.LauncherSearchConfig) []T, next func(now []T) []T) ([]T, error) {
+	var kept []T
+	err := w.Write(ctx, config.Change{Path: path, To: func(cur *config.Config) (any, bool) {
+		kept = next(in(&cur.Launcher.Search))
+		return config.Encode(kept), true
+	}})
+	if err != nil {
+		return nil, err
 	}
-	if err := s.config.Write(ctx, []config.Write{{Path: aliasesPath, Value: value}}); err != nil {
+	return kept, nil
+}
+
+// keepAliases saves what next makes of the aliases and, once saved, goes
+// back to the root with query typed.
+func (s *Shortcuts) keepAliases(ctx context.Context, query string, next func(now []config.LauncherAlias) []config.LauncherAlias) Outcome {
+	kept, err := keep(ctx, s.config, aliasesPath, func(c *config.LauncherSearchConfig) []config.LauncherAlias { return c.Aliases }, next)
+	if err != nil {
 		return failed(i18n.T("launcher-action-set-alias"), err)
 	}
-	s.aliases = aliases
+	s.aliases = kept
 	return RootQuery{Text: query}
 }
 
-// keepFavourites saves favourites and, once saved, goes back to the
-// root, where they lead.
-func (s *Shortcuts) keepFavourites(ctx context.Context, favourites []rowid.ID) Outcome {
-	value := make([]any, len(favourites))
-	for i, f := range favourites {
-		value[i] = string(f)
-	}
-	if err := s.config.Write(ctx, []config.Write{{Path: favouritesPath, Value: value}}); err != nil {
+// keepFavourites saves what next makes of the favourites and, once saved,
+// goes back to the root, where they lead.
+func (s *Shortcuts) keepFavourites(ctx context.Context, next func(now []string) []string) Outcome {
+	kept, err := keep(ctx, s.config, favouritesPath, func(c *config.LauncherSearchConfig) []string { return c.Favourites }, next)
+	if err != nil {
 		return failed(i18n.T("launcher-favourites-save"), err)
 	}
-	s.favourites = favourites
+	s.favourites = rowIDs(kept)
 	return RootQuery{}
+}
+
+func rowIDs(names []string) []rowid.ID {
+	ids := make([]rowid.ID, len(names))
+	for i, name := range names {
+		ids[i] = rowid.ID(name)
+	}
+	return ids
 }
 
 // hotkeyActions are Set Hotkey…, or Change Hotkey… for a row with one:
@@ -194,23 +225,26 @@ func (s *Shortcuts) hotkeyActions(id rowid.ID, title string) []Action {
 }
 
 // hasHotkey reports a row with a hotkey.
-func (s *Shortcuts) hasHotkey(id rowid.ID) bool {
-	return slices.ContainsFunc(s.hotkeys, func(h config.LauncherHotkey) bool { return rowid.ID(h.Row) == id })
+func (s *Shortcuts) hasHotkey(id rowid.ID) bool { return hotkeyed(s.hotkeys, id) }
+
+func hotkeyed(hotkeys []config.LauncherHotkey, id rowid.ID) bool {
+	return slices.ContainsFunc(hotkeys, func(h config.LauncherHotkey) bool { return rowid.ID(h.Row) == id })
 }
 
 // keepHotkey saves id, titled title, among the hotkeys unless it is one
 // already, then closes and opens Settings on them.
 func (s *Shortcuts) keepHotkey(ctx context.Context, id rowid.ID, title string) Outcome {
 	if !s.hasHotkey(id) {
-		hotkeys := append(slices.Clone(s.hotkeys), config.LauncherHotkey{Row: string(id), Title: title})
-		value := make([]any, len(hotkeys))
-		for i, h := range hotkeys {
-			value[i] = map[string]any{"row": h.Row, "title": h.Title}
-		}
-		if err := s.config.Write(ctx, []config.Write{{Path: HotkeysPath, Value: value}}); err != nil {
+		kept, err := keep(ctx, s.config, HotkeysPath, func(c *config.LauncherSearchConfig) []config.LauncherHotkey { return c.Hotkeys }, func(now []config.LauncherHotkey) []config.LauncherHotkey {
+			if hotkeyed(now, id) {
+				return now
+			}
+			return append(slices.Clone(now), config.LauncherHotkey{Row: string(id), Title: title})
+		})
+		if err != nil {
 			return failed(i18n.T("launcher-hotkeys-save"), err)
 		}
-		s.hotkeys = hotkeys
+		s.hotkeys = kept
 	}
 	return CloseThen{Run: s.openHotkeys}
 }

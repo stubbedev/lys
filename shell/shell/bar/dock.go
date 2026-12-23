@@ -58,29 +58,25 @@ func dockApps(pinned []string, windows []taskWindow, output string) []dockApp {
 	return apps
 }
 
-// dockPin is pinned with appID after the others, unless it is there
-// already, as the config value the dock writes.
-func dockPin(pinned []string, appID string) []any {
-	out := make([]any, 0, len(pinned)+1)
-	for _, id := range pinned {
-		out = append(out, id)
-	}
-	if !slices.Contains(pinned, appID) {
-		out = append(out, appID)
-	}
-	return out
+// dockPin pins appID after the apps the config has pinned, unless it is
+// among them already.
+func dockPin(appID string) config.Change {
+	return config.Change{Path: dockPathPinned, To: func(cur *config.Config) (any, bool) {
+		if slices.Contains(cur.Dock.Pinned, appID) {
+			return nil, false
+		}
+		return config.Encode(append(slices.Clone(cur.Dock.Pinned), appID)), true
+	}}
 }
 
-// dockUnpin is pinned without appID, as the config value the dock
-// writes.
-func dockUnpin(pinned []string, appID string) []any {
-	out := make([]any, 0, len(pinned))
-	for _, id := range pinned {
-		if id != appID {
-			out = append(out, id)
+// dockUnpin takes appID out of the apps the config has pinned.
+func dockUnpin(appID string) config.Change {
+	return config.Change{Path: dockPathPinned, To: func(cur *config.Config) (any, bool) {
+		if !slices.Contains(cur.Dock.Pinned, appID) {
+			return nil, false
 		}
-	}
-	return out
+		return config.Encode(slices.DeleteFunc(slices.Clone(cur.Dock.Pinned), func(id string) bool { return id == appID })), true
+	}}
 }
 
 // running reports whether the app has a window open.
@@ -399,9 +395,9 @@ func (d *dock) menuItems(a dockApp) []widget.MenuItem {
 		items = append(items, menuItem(i18n.T("bar-task-launch"), func() { d.start(app) }))
 	}
 	if a.pinned {
-		items = append(items, menuItem(i18n.T("dock-unpin"), func() { d.writePinned(dockUnpin(d.cfg.Pinned, a.appID), "dock-unpin-failed", a.appID) }))
+		items = append(items, menuItem(i18n.T("dock-unpin"), func() { d.changePinned(dockUnpin(a.appID), "dock-unpin-failed", a.appID) }))
 	} else {
-		items = append(items, menuItem(i18n.T("dock-pin"), func() { d.writePinned(dockPin(d.cfg.Pinned, a.appID), "dock-pin-failed", a.appID) }))
+		items = append(items, menuItem(i18n.T("dock-pin"), func() { d.changePinned(dockPin(a.appID), "dock-pin-failed", a.appID) }))
 	}
 	if a.running() {
 		items = append(items, menuItem(i18n.T("bar-task-close"), a.close))
@@ -409,10 +405,10 @@ func (d *dock) menuItems(a dockApp) []widget.MenuItem {
 	return items
 }
 
-// writePinned saves pinned as the dock's pinned apps, toasting the
+// changePinned saves a change of the dock's pinned apps, toasting the
 // message failed names, about appID, when the save fails.
-func (d *dock) writePinned(pinned []any, failed, appID string) {
-	d.ctx.setConfig(dockPathPinned, pinned, func(err error) {
+func (d *dock) changePinned(change config.Change, failed, appID string) {
+	d.ctx.changeConfig(change, func(err error) {
 		if err != nil {
 			toastFailure(d.ctx.Toast, "dock", i18n.T(failed, i18n.Str("app", appID)), err)
 		}

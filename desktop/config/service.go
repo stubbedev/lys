@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -31,7 +32,10 @@ type Service struct {
 	sink        DiagnosticSink
 
 	disk sync.Mutex
-	cur  atomic.Pointer[layers]
+	// taken is the content of runtime.yaml that cur has, but for what is
+	// unsaved; nil when cur has none of it. disk guards it.
+	taken *overlay
+	cur   atomic.Pointer[layers]
 
 	mu           sync.Mutex
 	subs         []*subscription
@@ -103,11 +107,13 @@ func Load(dir string, sink DiagnosticSink) *Service {
 		log.Printf("config: using defaults, %s failed:\n%v", filepath.Base(s.MainPath()), err)
 		tree = nil
 	}
-	runtimeTree, err := readRuntime(s.RuntimePath())
+	overrides, err := readRuntime(s.runtimePath)
 	if err != nil {
 		log.Printf("config: runtime.yaml failed:\n%v", err)
+	} else {
+		s.taken = &overrides
 	}
-	cur, rerr := build(tree, runtimeTree, nil, sink)
+	cur, rerr := build(tree, overrides.tree, nil, sink)
 	if rerr != nil {
 		log.Printf("config: invalid runtime.yaml value:\n%v", rerr)
 	}
@@ -263,24 +269,39 @@ func build(configTree, runtimeTree any, warn *table, sink DiagnosticSink) (layer
 	return layers{cfg: cfg, tree: configTree, staged: ra.staged, configSet: ca.staged}, err
 }
 
-// readRuntime parses runtime.yaml. A missing one is no overrides (the
-// file exists only once something wrote one), unless a runtime.toml
-// from before the YAML switch is beside it: that is an error naming
-// the file to convert, so the old overrides are not dropped without a
-// word.
-func readRuntime(path string) (any, error) {
+// overlay is runtime.yaml: its content, and what that parses to, nil for
+// no overrides.
+type overlay struct {
+	data []byte
+	tree any
+}
+
+// readRuntime is readOverlay, but a runtime.toml from before the YAML
+// switch with no runtime.yaml beside it is an error naming the file to
+// convert, so the old overrides are not dropped without a word.
+func readRuntime(path string) (overlay, error) {
+	read, err := readOverlay(path)
+	if err != nil || read.data != nil {
+		return read, err
+	}
+	return read, legacyTOMLError(filepath.Join(filepath.Dir(path), "runtime.toml"), path)
+}
+
+// readOverlay parses runtime.yaml. A missing one is no overrides, its data
+// nil: the file exists only once something wrote one.
+func readOverlay(path string) (overlay, error) {
 	data, err := os.ReadFile(path) //nolint:gosec // runtime.yaml in the config dir
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, legacyTOMLError(filepath.Join(filepath.Dir(path), "runtime.toml"), path)
+		return overlay{}, nil
 	}
 	if err != nil {
-		return nil, &LoadError{msg: "cannot read file", err: err}
+		return overlay{}, &LoadError{msg: fmt.Sprintf("cannot read file: %v", err), err: err}
 	}
 	tree, err := parseYAML(data)
 	if err != nil {
-		return nil, &LoadError{msg: fmt.Sprintf("%s: %v", path, err), err: err}
+		return overlay{}, &LoadError{msg: fmt.Sprintf("%s: %v", path, err), err: err}
 	}
-	return tree, nil
+	return overlay{data, tree}, nil
 }
 
 // Value is the effective config as it serializes, in the parsed shape:
@@ -297,49 +318,51 @@ func (s *Service) GetByPath(path string) (any, error) { return widenedAt(s.Confi
 // SetByPath sets a runtime override at a dot path. A value the field
 // rejects is a *RuntimeValueError; a path, or a table under it, that
 // names no config field is an error naming the path, and applies nothing.
-func (s *Service) SetByPath(path string, value any) error {
-	return s.UpdateByPath(path, func() (any, bool) { return value, true })
+func (s *Service) SetByPath(path string, value any) error { return s.Update(Set(path, value)) }
+
+// Update makes c, refusing it as SetByPath does. It is not saved.
+func (s *Service) Update(c Change) error {
+	return s.change(func(report DiagnosticSink) error { return s.set(c, report) })
 }
 
-// UpdateByPath sets the runtime override at a dot path as SetByPath does,
-// to what next makes of the config that is current: no other change is
-// published before next's own, so next may read s but not change it. False
-// changes nothing.
-func (s *Service) UpdateByPath(path string, next func() (value any, set bool)) error {
-	return s.change(func(report DiagnosticSink) error {
-		return s.swap(report, func(cur layers) (*revision, error) {
-			value, set := next()
-			if !set {
-				return nil, nil
-			}
-			root := map[string]any{}
-			if err := InsertPath(root, path, value); err != nil {
-				return nil, err
-			}
-			cfg := *cur.cfg
-			touched := newTable()
-			ra := &layerApply{kind: runtimeLayer, sink: report, staged: touched}
-			if err := ra.applyContainer(valueOf(&cfg), root, ""); err != nil {
-				return nil, err
-			}
-			if touched.len() == 0 {
-				return nil, fmt.Errorf("config: %s names no config field", path)
-			}
-			s.unsaved.add(stagedPaths(touched, typeOf[Config]())...)
-			cur.cfg, cur.staged = &cfg, withStaged(cur.staged, touched, typeOf[Config]())
-			return &revision{layers: cur, touched: []*table{touched}}, nil
-		})
+func (s *Service) set(c Change, report DiagnosticSink) error {
+	return s.swap(report, func(cur layers) (*revision, error) {
+		value, set := c.To(cur.cfg)
+		if !set {
+			return nil, nil
+		}
+		root := map[string]any{}
+		if err := InsertPath(root, c.Path, value); err != nil {
+			return nil, err
+		}
+		cfg := *cur.cfg
+		touched := newTable()
+		ra := &layerApply{kind: runtimeLayer, sink: report, staged: touched}
+		if err := ra.applyContainer(valueOf(&cfg), root, ""); err != nil {
+			return nil, err
+		}
+		if touched.len() == 0 {
+			return nil, fmt.Errorf("config: %s names no config field", c.Path)
+		}
+		s.unsaved.add(stagedPaths(touched, typeOf[Config]())...)
+		cur.cfg, cur.staged = &cfg, withStaged(cur.staged, touched, typeOf[Config]())
+		return &revision{layers: cur, touched: []*table{touched}}, nil
 	})
 }
 
 // ResetByPath drops the runtime override at a dot path; cleared reports
 // whether one existed. The path must name one leaf.
 func (s *Service) ResetByPath(path string) (cleared bool, err error) {
+	return s.reset(path, s.change)
+}
+
+// reset drops the override at path as a change that within makes.
+func (s *Service) reset(path string, within func(work func(report DiagnosticSink) error) error) (cleared bool, err error) {
 	canonical, err := clearRuntimePath(typeOf[Config](), path)
 	if err != nil {
 		return false, err
 	}
-	err = s.change(func(report DiagnosticSink) error {
+	err = within(func(report DiagnosticSink) error {
 		return s.swap(report, func(cur layers) (*revision, error) {
 			if cleared = stagedAt(cur.staged, canonical); !cleared {
 				return nil, nil
@@ -356,7 +379,7 @@ func (s *Service) ResetByPath(path string) (cleared bool, err error) {
 			return &revision{layers: cur, touched: []*table{touched}}, nil
 		})
 	})
-	return cleared && err == nil, err
+	return cleared, err
 }
 
 func layeredBelowRuntime(configSet *table, canonical string) (reflect.Value, error) {
@@ -394,52 +417,150 @@ func schemaOrdered(staged *table, t reflect.Type) *table {
 	return out
 }
 
-// ResetAllRuntime drops every runtime override and removes
-// runtime.yaml; a missing file is not an error.
-func (s *Service) ResetAllRuntime() error {
+// ResetAll drops every runtime override, those that another process saved
+// included. It is not saved.
+func (s *Service) ResetAll() error {
 	return s.change(func(report DiagnosticSink) error {
-		s.disk.Lock()
-		defer s.disk.Unlock()
-		var reset uint64
-		err := s.swap(report, func(cur layers) (*revision, error) {
-			next, _ := build(cur.tree, nil, nil, DiscardDiagnostics)
-			s.unsaved.add(stagedPaths(cur.staged, typeOf[Config]())...)
-			reset = s.unsaved.changes
+		return s.swap(report, func(cur layers) (*revision, error) {
+			next, err := build(cur.tree, nil, nil, DiscardDiagnostics)
+			if err != nil {
+				return nil, err
+			}
+			s.unsaved.dropAll()
 			return &revision{layers: next, touched: []*table{cur.staged}}, nil
 		})
-		if err != nil {
-			return err
-		}
-		if err := os.Remove(s.RuntimePath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		s.saved(reset)
-		return nil
 	})
 }
 
-func (s *Service) saved(upTo uint64) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.unsaved.saved(upTo)
-}
-
-// Override sets a runtime override as SetByPath does and saves it.
-func (s *Service) Override(path string, value any) error {
-	if err := s.SetByPath(path, value); err != nil {
+// ResetAllRuntime drops every runtime override as ResetAll does and removes
+// runtime.yaml; a missing file is not an error.
+func (s *Service) ResetAllRuntime() error {
+	if err := s.ResetAll(); err != nil {
 		return err
 	}
 	return s.Save()
 }
 
-// DropOverride clears a runtime override as ResetByPath does and saves
-// what is left when there was one.
+// Override sets a runtime override as SetByPath does and saves it.
+func (s *Service) Override(path string, value any) error {
+	return s.saving(func(report DiagnosticSink) error { return s.set(Set(path, value), report) })
+}
+
+// DropOverride clears a runtime override as ResetByPath does, one that
+// another process saved included, and saves what is left.
 func (s *Service) DropOverride(path string) (cleared bool, err error) {
-	cleared, err = s.ResetByPath(path)
-	if err != nil || !cleared {
-		return false, err
+	return s.reset(path, s.saving)
+}
+
+// Save saves the changes made since the last save: runtime.yaml keeps what
+// another process wrote to it meanwhile, which is published. It waits for a
+// process that is saving, so it is not for a UI loop: Writer is. A
+// runtime.yaml that cannot be read is left alone, unless every override was
+// dropped.
+func (s *Service) Save() error { return s.saving(func(DiagnosticSink) error { return nil }) }
+
+// SaveChanges makes changes in order, each of the config that runtime.yaml
+// and the changes before it give, and saves once. refused has the error
+// that refused each change, nil for one that was made; err is why they were
+// not saved, or not made at all.
+func (s *Service) SaveChanges(changes []Change) (refused []error, err error) {
+	refused = make([]error, len(changes))
+	err = s.saving(func(report DiagnosticSink) error {
+		for i, c := range changes {
+			refused[i] = s.set(c, report)
+		}
+		return nil
+	})
+	return refused, err
+}
+
+// saving is change for work whose changes are saved with it, made of what
+// runtime.yaml holds. No other process writes the file from when it is read
+// until it is written. disk is taken after that lock, so a reload does not
+// wait for another process.
+func (s *Service) saving(work func(report DiagnosticSink) error) error {
+	return s.change(func(report DiagnosticSink) error {
+		unlock, err := atomicfile.Lock(s.runtimePath)
+		if err != nil {
+			return s.unsavedError(err)
+		}
+		defer unlock()
+		s.disk.Lock()
+		defer s.disk.Unlock()
+		if err := s.takeOverrides(report); err != nil {
+			return s.unsavedError(err)
+		}
+		if err := work(report); err != nil {
+			return err
+		}
+		if err := s.write(); err != nil {
+			return s.unsavedError(err)
+		}
+		return nil
+	})
+}
+
+func (s *Service) unsavedError(err error) error {
+	return &LoadError{msg: fmt.Sprintf("cannot persist config to '%s': %v", s.runtimePath, err), err: err}
+}
+
+// takeOverrides publishes what runtime.yaml holds that is not taken yet.
+// disk is held.
+func (s *Service) takeOverrides(report DiagnosticSink) error {
+	s.mu.Lock()
+	replaced := s.unsaved.all != 0
+	s.mu.Unlock()
+	if replaced {
+		return nil
 	}
-	return true, s.Save()
+	overrides, err := readOverlay(s.runtimePath)
+	if err != nil {
+		return err
+	}
+	return s.take(overrides, report)
+}
+
+func (s *Service) take(overrides overlay, report DiagnosticSink) error {
+	if s.taken != nil && bytes.Equal(s.taken.data, overrides.data) {
+		return nil
+	}
+	if err := s.publish(report, func(cur layers) (layers, error) {
+		return s.unsaved.over(cur, cur.tree, overrides.tree, nil, report)
+	}); err != nil {
+		return err
+	}
+	s.taken = &overrides
+	return nil
+}
+
+// write has runtime.yaml hold the overrides, when some are unsaved: none
+// are no file. disk and the file's lock are held.
+func (s *Service) write() error {
+	s.mu.Lock()
+	staged, dirty, upTo := s.cur.Load().staged, s.unsaved.any(), s.unsaved.changes
+	s.mu.Unlock()
+	if !dirty {
+		return nil
+	}
+	var content []byte
+	if staged.len() == 0 {
+		if err := os.Remove(s.runtimePath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	} else {
+		var err error
+		if content, err = runtimeDocument(staged); err != nil {
+			return fmt.Errorf("render the runtime overrides: %w", err)
+		}
+		if err := atomicfile.WriteFile(s.runtimePath, content, 0o644); err != nil {
+			return err
+		}
+	}
+	s.taken = &overlay{data: content}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.unsaved.saved(upTo)
+	return nil
 }
 
 // RuntimeYAML renders the runtime overrides as runtime.yaml content.
@@ -450,77 +571,59 @@ func (s *Service) RuntimeYAML() (string, error) {
 
 func runtimeDocument(staged *table) ([]byte, error) { return yamlDocumentBytes(widenFloats(staged)) }
 
-// Save persists the runtime overrides to runtime.yaml atomically
-// (atomicfile).
-func (s *Service) Save() error {
-	s.disk.Lock()
-	defer s.disk.Unlock()
-	s.mu.Lock()
-	staged, upTo := s.cur.Load().staged, s.unsaved.changes
-	s.mu.Unlock()
-	content, err := runtimeDocument(staged)
-	if err != nil {
-		return &LoadError{msg: "cannot render the runtime overrides", err: err}
-	}
-	if err := atomicfile.WriteFile(s.runtimePath, content, 0o644); err != nil {
-		return &LoadError{msg: fmt.Sprintf("cannot persist config to '%s'", s.runtimePath), err: err}
-	}
-	s.saved(upTo)
-	return nil
-}
-
 // reloadMain re-reads the main config and runtime.yaml after a file
 // change. A broken main file leaves everything as it was; an
-// unreadable runtime.yaml drops the runtime layer, but for what is not
-// saved yet.
+// unreadable runtime.yaml keeps the runtime overrides.
 func (s *Service) reloadMain() error {
-	return s.reload(func() (func(cur layers, report DiagnosticSink) layers, error) {
+	return s.change(func(report DiagnosticSink) error {
+		s.disk.Lock()
+		defer s.disk.Unlock()
 		tree, err := loadTree(s.MainPath())
 		if err != nil {
-			return nil, err
+			return err
 		}
-		runtimeTree, _ := readRuntime(s.RuntimePath())
-		return func(cur layers, report DiagnosticSink) layers {
-			next, _ := build(tree, runtimeTree, cur.staged, report)
-			return next
-		}, nil
+		overrides, unread := readRuntime(s.runtimePath)
+		if err := s.publish(report, func(cur layers) (layers, error) {
+			if unread != nil {
+				overrides.tree = toPlain(cur.staged)
+			}
+			return s.unsaved.over(cur, tree, overrides.tree, cur.staged, report)
+		}); err != nil {
+			return err
+		}
+		if unread != nil {
+			return fmt.Errorf("keeping the runtime overrides: %w", unread)
+		}
+		s.taken = &overrides
+		return nil
 	})
 }
 
 // reloadRuntime re-reads only runtime.yaml; an unreadable file keeps
 // the current overrides.
 func (s *Service) reloadRuntime() error {
-	return s.reload(func() (func(cur layers, report DiagnosticSink) layers, error) {
-		runtimeTree, err := readRuntime(s.RuntimePath())
-		if err != nil {
-			return nil, err
-		}
-		return func(cur layers, report DiagnosticSink) layers {
-			next, _ := build(cur.tree, runtimeTree, nil, report)
-			return next
-		}, nil
-	})
-}
-
-// reload publishes the layers made of what read finds in the files, with
-// the overrides that are not saved yet. Whoever reads or writes the files
-// holds disk, taken before mu: no reload publishes what it read before a
-// save or before another reload.
-func (s *Service) reload(read func() (func(cur layers, report DiagnosticSink) layers, error)) error {
 	return s.change(func(report DiagnosticSink) error {
 		s.disk.Lock()
 		defer s.disk.Unlock()
-		layered, err := read()
+		overrides, err := readRuntime(s.runtimePath)
 		if err != nil {
-			return err
+			return fmt.Errorf("keeping the runtime overrides: %w", err)
 		}
-		return s.swap(report, func(cur layers) (*revision, error) {
-			next, err := s.unsaved.keep(cur, layered(cur, report))
-			if err != nil {
-				return nil, err
-			}
-			return &revision{layers: next, touched: []*table{cur.staged, next.staged, cur.configSet, next.configSet}}, nil
-		})
+		return s.take(overrides, report)
+	})
+}
+
+// publish publishes the layers next makes of files that were read, which
+// may differ anywhere. Whoever reads or writes the files holds disk, taken
+// before mu: no reload publishes what it read before a save or before
+// another reload.
+func (s *Service) publish(report DiagnosticSink, next func(cur layers) (layers, error)) error {
+	return s.swap(report, func(cur layers) (*revision, error) {
+		to, err := next(cur)
+		if err != nil {
+			return nil, err
+		}
+		return &revision{layers: to, touched: []*table{cur.staged, to.staged, cur.configSet, to.configSet}}, nil
 	})
 }
 

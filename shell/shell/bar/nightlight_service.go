@@ -578,7 +578,7 @@ func (s *nightlightService) setTemperature(kelvin uint32) error {
 	s.applyTemperature(kelvin, night)
 	s.saves++
 	save := s.saves
-	s.ctx.setConfig(nightlightTemperaturePath, int64(kelvin), func(err error) { s.temperatureSaved(save, kelvin, err) })
+	s.ctx.changeConfig(config.Set(nightlightTemperaturePath, int64(kelvin)), func(err error) { s.temperatureSaved(save, kelvin, err) })
 	return nil
 }
 

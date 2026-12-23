@@ -27,8 +27,8 @@ func displayDeps(ctx ModuleContext, current func() *config.Config) search.Displa
 	if ctx.Nightlight != nil {
 		d.NightLight = launcherNightLight{svc: ctx.Nightlight, invoke: ctx.Invoke}
 	}
-	if ctx.SetConfig != nil && ctx.Themes != nil {
-		d.Appearance = launcherAppearance{current: current, themes: ctx.Themes, set: ctx.SetConfig}
+	if ctx.WriteConfig != nil && ctx.Themes != nil {
+		d.Appearance = launcherAppearance{current: current, themes: ctx.Themes, write: ctx.WriteConfig}
 	}
 	return d
 }
@@ -90,46 +90,42 @@ func (n launcherNightLight) SetTemperature(ctx context.Context, kelvin uint32) e
 type launcherAppearance struct {
 	current func() *config.Config
 	themes  func() []config.ThemeEntry
-	set     func(path string, value any, done func(error))
+	write   configWrite
 }
 
 func (a launcherAppearance) Styling() config.StylingConfig { return a.current().Styling }
 
 func (a launcherAppearance) Themes() []config.ThemeEntry { return a.themes() }
 
-// Write implements search.Appearance through writeConfig.
+// Write implements search.AppearanceSettings through writeConfig.
 func (a launcherAppearance) Write(ctx context.Context, writes []config.Write) error {
-	return writeConfig(ctx, a.set, writes)
+	changes := make([]config.Change, len(writes))
+	for i, w := range writes {
+		changes[i] = config.Set(w.Path, w.Value)
+	}
+	return writeConfig(ctx, a.write, changes...)
 }
 
 // launcherConfig is the config service's writes as the launcher's
-// aliases and favourites are saved through them.
-type launcherConfig struct {
-	set func(path string, value any, done func(error))
-}
+// aliases, favourites and hotkeys are saved through them.
+type launcherConfig struct{ write configWrite }
 
 // Write implements search.ConfigWriter through writeConfig.
-func (c launcherConfig) Write(ctx context.Context, writes []config.Write) error {
-	return writeConfig(ctx, c.set, writes)
+func (c launcherConfig) Write(ctx context.Context, change config.Change) error {
+	return writeConfig(ctx, c.write, change)
 }
 
-// writeConfig queues every write through set and waits until each is
-// saved or refused, at most launcherLoopTimeout.
-func writeConfig(ctx context.Context, set func(path string, value any, done func(error)), writes []config.Write) error {
+// writeConfig makes changes through write and waits until they are saved
+// or refused, at most launcherLoopTimeout.
+func writeConfig(ctx context.Context, write configWrite, changes ...config.Change) error {
 	ctx, cancel := context.WithTimeout(ctx, launcherLoopTimeout)
 	defer cancel()
-	saved := make(chan error, len(writes))
-	for _, w := range writes {
-		set(w.Path, w.Value, func(err error) { saved <- err })
+	saved := make(chan error, 1)
+	write(changes, func(err error) { saved <- err })
+	select {
+	case err := <-saved:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
 	}
-	errs := make([]error, 0, len(writes))
-	for range writes {
-		select {
-		case err := <-saved:
-			errs = append(errs, err)
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	}
-	return errors.Join(errs...)
 }

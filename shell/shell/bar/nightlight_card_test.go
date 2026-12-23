@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/config/configtest"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -14,16 +15,11 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-type configWrite struct {
-	path  string
-	value any
-}
-
 type nightlightDropdown struct {
 	view     *brightnessView
 	card     *nightlightCard
 	svc      *nightlightService
-	writes   *[]configWrite
+	writes   *[]config.Write
 	saveFail *error
 }
 
@@ -31,10 +27,10 @@ func newNightlightDropdown(t *testing.T, cfg *config.Config, env sunsetEnv) nigh
 	t.Helper()
 	ctx := newTestContext(t, cfg)
 	ctx.Brightness = backlighttest.NewSource()
-	writes := &[]configWrite{}
+	writes := &[]config.Write{}
 	saveFail := new(error)
-	ctx.SetConfig = func(path string, value any, done func(error)) {
-		*writes = append(*writes, configWrite{path, value})
+	ctx.WriteConfig = func(changes []config.Change, done func(error)) {
+		*writes = append(*writes, configtest.Written(cfg, changes)...)
 		go done(*saveFail)
 	}
 	ctx.Nightlight = newNightlightService(ctx, env, &serialWorker{})
@@ -92,7 +88,7 @@ func TestBrightnessDropdownSetsTheNightLightTemperature(t *testing.T) {
 	if fake.starts != 0 {
 		t.Error("setting the strength while off turned the night light on")
 	}
-	want := []configWrite{{nightlightTemperaturePath, int64(3200)}}
+	want := []config.Write{{Path: nightlightTemperaturePath, Value: int64(3200)}}
 	if len(*d.writes) != 1 || (*d.writes)[0] != want[0] {
 		t.Errorf("config writes %v, want %v", *d.writes, want)
 	}

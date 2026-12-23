@@ -263,9 +263,9 @@ const (
 	systemDialTimeout = 5 * time.Second
 	// serviceStartTimeout bounds the calls a client's start makes, off
 	// the bars' first frame.
-	serviceStartTimeout = 5 * time.Second
-	configFlushTimeout  = 5 * time.Second
-	pollIdleAfter       = 5 * time.Minute
+	serviceStartTimeout      = 5 * time.Second
+	notificationFlushTimeout = 5 * time.Second
+	pollIdleAfter            = 5 * time.Minute
 )
 
 type teardown []func()
@@ -542,7 +542,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	s.ctx.Focus = newFocus(s.application, s.notifSvc, s.ctx.Clock, xdg.OS)
 	if svc := s.notifSvc; svc != nil {
 		s.down.add(func() {
-			if err := svc.Shutdown(configFlushTimeout); err != nil {
+			if err := svc.Shutdown(notificationFlushTimeout); err != nil {
 				log.Print(err)
 			}
 		})
@@ -709,9 +709,9 @@ func (s *shellStart) mount() {
 		}
 	}
 	if svc != nil {
-		writer := &configWriter{store: svc}
-		s.down.add(func() { writer.flush(configFlushTimeout) })
-		baseCtx.SetConfig = writer.set
+		writer := config.NewWriter(svc)
+		s.down.add(func() { writer.Flush(config.FlushTimeout) })
+		baseCtx.WriteConfig = writer.Write
 		baseCtx.Themes = func() []config.ThemeEntry {
 			themes, skipped := config.LoadThemes(config.ThemesDir(svc.Dir()))
 			for _, err := range skipped {
@@ -1077,8 +1077,8 @@ func (s *shellStart) mount() {
 	}
 	// The launcher surface serves `lysctl launcher` sessions.
 	var walls launcher.Wallpapers
-	if s.wall != nil && baseCtx.SetConfig != nil {
-		walls = s.wall.NewPicker(current.Load, savedOnLoop(baseCtx.SetConfig, application.Invoke), baseCtx.MIME)
+	if s.wall != nil && baseCtx.WriteConfig != nil {
+		walls = s.wall.NewPicker(current.Load, savedOnLoop(baseCtx.WriteConfig, application.Invoke), baseCtx.MIME)
 	}
 	launcherHost := startLauncher(ui, func() ModuleContext { return rt.ctx }, launcherShell{wallpapers: walls, focused: focused, session: s.session})
 	s.down.add(launcherHost.stop)

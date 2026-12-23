@@ -192,6 +192,7 @@ func (s *Service) reloadChanges(c changes) error {
 			theme = true
 		case p == runtime || atomicfile.IsTemporary(runtime, p):
 			runtimeOnly = true
+		case p == atomicfile.LockPath(runtime):
 		default:
 			main = true
 		}

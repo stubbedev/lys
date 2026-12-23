@@ -456,15 +456,22 @@ func menuLabel(items []widget.MenuItem, label string) *widget.MenuItem {
 }
 
 // An unpinned app's menu offers Pin, never Unpin, and pins it once after
-// the others; a pinned one offers Unpin, never Pin, and drops it. The
-// value written is one the config service takes for dock.pinned.
+// the others; a pinned one offers Unpin, never Pin, and drops it. Each is a
+// change of what the config has pinned, not of what the dock shows.
 func TestTheDockMenuPinsAndUnpins(t *testing.T) {
 	cfg := config.DefaultsDock()
 	cfg.Pinned = []string{"firefox", "org.gnome.Nautilus"}
 	foot := &fakeWindow{appID: "foot", outputs: []string{"DP-1"}}
 	r := newDockRig(t, cfg, foot)
-	writes := map[string]any{}
-	r.d.ctx.SetConfig = func(path string, value any, done func(error)) { writes[path] = value; done(nil) }
+	svc := config.Load(t.TempDir(), nil)
+	if err := svc.SetByPath(dockPathPinned, config.Encode(cfg.Pinned)); err != nil {
+		t.Fatal(err)
+	}
+	r.d.ctx.WriteConfig = func(changes []config.Change, done func(error)) {
+		refused, err := svc.SaveChanges(changes)
+		done(errors.Join(append(refused, err)...))
+	}
+	pinned := func() []string { return svc.Config().Dock.Pinned }
 	pin, unpin := i18n.T("dock-pin"), i18n.T("dock-unpin")
 
 	items := r.d.menuItems(r.d.entries["foot"].app)
@@ -472,11 +479,9 @@ func TestTheDockMenuPinsAndUnpins(t *testing.T) {
 		t.Fatalf("an unpinned app's menu %v, want Pin and no Unpin", items)
 	}
 	menuLabel(items, pin).OnClick()
-	if got, want := writes[dockPathPinned], []any{"firefox", "org.gnome.Nautilus", "foot"}; !slices.Equal(got.([]any), want) {
-		t.Errorf("Pin wrote %v, want %v", got, want)
-	}
-	if got, want := dockPin([]string{"firefox", "foot"}, "foot"), []any{"firefox", "foot"}; !slices.Equal(got, want) {
-		t.Errorf("pinning a pinned app = %v, want it there once: %v", got, want)
+	menuLabel(items, pin).OnClick()
+	if want := []string{"firefox", "org.gnome.Nautilus", "foot"}; !slices.Equal(pinned(), want) {
+		t.Errorf("Pin, twice, left %v pinned, want %v", pinned(), want)
 	}
 
 	items = r.d.menuItems(r.d.entries["firefox"].app)
@@ -484,16 +489,9 @@ func TestTheDockMenuPinsAndUnpins(t *testing.T) {
 		t.Fatalf("a pinned app's menu %v, want Unpin and no Pin", items)
 	}
 	menuLabel(items, unpin).OnClick()
-	if got, want := writes[dockPathPinned], []any{"org.gnome.Nautilus"}; !slices.Equal(got.([]any), want) {
-		t.Errorf("Unpin wrote %v, want %v", got, want)
-	}
-
-	svc := config.Load(t.TempDir(), nil)
-	if err := svc.SetByPath(dockPathPinned, dockPin(cfg.Pinned, "foot")); err != nil {
-		t.Fatalf("the config service rejects the pinned apps the dock writes: %v", err)
-	}
-	if got := svc.Config().Dock.Pinned; !slices.Equal(got, []string{"firefox", "org.gnome.Nautilus", "foot"}) {
-		t.Errorf("dock.pinned reads %v after the write", got)
+	menuLabel(items, unpin).OnClick()
+	if want := []string{"org.gnome.Nautilus", "foot"}; !slices.Equal(pinned(), want) {
+		t.Errorf("Unpin, twice, left %v pinned, want what was pinned since the menu opened too: %v", pinned(), want)
 	}
 }
 
@@ -578,7 +576,7 @@ func TestTheDockToastsAPinThatIsNotSavedEvenWhenItRemountedTheDock(t *testing.T)
 	shown := &toasts{}
 	r.d.ctx.Toast = shown.record
 	var saveErr error
-	r.d.ctx.SetConfig = func(_ string, _ any, done func(error)) {
+	r.d.ctx.WriteConfig = func(_ []config.Change, done func(error)) {
 		r.d.ctx.gen.retire()
 		done(saveErr)
 	}

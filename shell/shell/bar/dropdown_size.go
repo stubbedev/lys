@@ -130,7 +130,7 @@ func saveDropdownSize(ctx ModuleContext, name string, size widget.Size) {
 		"width":  config.Px(float32(size.W)).String(),
 		"height": config.PixelLength(size.H).MarshalConfig(),
 	}
-	ctx.setConfig("dropdowns."+name, value, func(err error) {
+	ctx.changeConfig(config.Set("dropdowns."+name, value), func(err error) {
 		if err == nil {
 			return
 		}

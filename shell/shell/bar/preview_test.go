@@ -245,7 +245,7 @@ func dropdownFixtures() []dropdownFixture {
 		}},
 		{"recorder", "recorder", func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			rc, _, _ := recorderTestCtx(t, []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}})
-			ctx.Config, ctx.SetConfig, ctx.Recorder = rc.Config, rc.SetConfig, rc.Recorder
+			ctx.Config, ctx.WriteConfig, ctx.Recorder = rc.Config, rc.WriteConfig, rc.Recorder
 			return openView(t, *ctx, recorderDropdown)
 		}},
 		{"weather", "weather", func(t *testing.T, ctx *ModuleContext) widget.Widget {

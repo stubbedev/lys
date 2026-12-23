@@ -81,6 +81,8 @@ func Run(page, setting string) error {
 		log.Printf("settings: monospace font: %v", err)
 		mono = face
 	}
+	edited := newStore(svc)
+	defer edited.writer.Flush(config.FlushTimeout)
 	env := xdg.OS
 	db := mime.Load(env.DataSearchPath())
 	apps := opener.NewIndex(env, db)
@@ -90,7 +92,7 @@ func Run(page, setting string) error {
 		env:  env,
 		mime: db,
 		face: app.FontFallback(face), mono: app.FontFallback(mono), monoVariants: app.FontVariants(mono),
-		store: store{svc}, invoke: application.Invoke, fileIcons: widgets.NewFileIcons(application.Invoke), parts: installed,
+		store: edited, invoke: application.Invoke, fileIcons: widgets.NewFileIcons(application.Invoke), parts: installed,
 		background:        func(fn func()) { go fn() },
 		wmConfigured:      wmconfig.Over(lysWM),
 		lysWM:             lysWM,

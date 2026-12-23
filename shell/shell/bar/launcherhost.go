@@ -236,11 +236,11 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 			ApplicationDirs: desktopentry.ApplicationDirs(xdg.OS),
 		}
 		d.SkinTone = search.SkinToneOf(cfg.Launcher.Emoji.SkinTone)
-		if set := ctx.SetConfig; set != nil {
+		if write := ctx.WriteConfig; write != nil {
 			d.SetSkinTone = func(tone modes.SkinTone, saved func(error)) {
-				set(skinTonePath, string(search.SkinToneName(tone)), saved)
+				write([]config.Change{config.Set(skinTonePath, string(search.SkinToneName(tone)))}, saved)
 			}
-			d.Config = launcherConfig{set: set}
+			d.Config = launcherConfig{write: write}
 		}
 		if cfg.Launcher.Search.CurrencyRates && extras.rates != nil {
 			d.Rates = extras.rates

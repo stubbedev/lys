@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/config/configtest"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
@@ -85,7 +86,7 @@ func TestWebcamPreviewDrag(t *testing.T) {
 	}
 }
 
-// configLog records ModuleContext.SetConfig writes at once, and refuses
+// configLog records ModuleContext.WriteConfig writes at once, and refuses
 // them all with fail once failWith set it. It answers off the loop and
 // in write order, as the config service does.
 type configLog struct {
@@ -95,8 +96,8 @@ type configLog struct {
 	answered chan struct{}
 }
 
-func (c *configLog) set(path string, value any, done func(error)) {
-	err := c.record(path, value)
+func (c *configLog) write(changes []config.Change, done func(error)) {
+	err := c.record(changes)
 	c.mu.Lock()
 	prev, next := c.answered, make(chan struct{})
 	c.answered = next
@@ -110,7 +111,7 @@ func (c *configLog) set(path string, value any, done func(error)) {
 	}()
 }
 
-func (c *configLog) record(path string, value any) error {
+func (c *configLog) record(changes []config.Change) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.fail != nil {
@@ -119,7 +120,9 @@ func (c *configLog) record(path string, value any) error {
 	if c.writes == nil {
 		c.writes = map[string]any{}
 	}
-	c.writes[path] = value
+	for _, w := range configtest.Written(config.Defaults(), changes) {
+		c.writes[w.Path] = w.Value
+	}
 	return nil
 }
 
@@ -142,7 +145,7 @@ func recorderTestCtx(t *testing.T, cams []devicechoice.DeviceChoice) (ModuleCont
 	ctx := newTestContext(t, cfg)
 	ctx.CameraChoices = func() ([]devicechoice.DeviceChoice, error) { return cams, nil }
 	log := &configLog{}
-	ctx.SetConfig = log.set
+	ctx.WriteConfig = log.write
 	engine := &recordertest.Engine{}
 	ctx.Recorder = recorder.NewState(engine, func() config.RecorderConfig { return cfg.Recorder }, recorder.Hooks{}, time.Now)
 	return ctx, log, engine
@@ -404,7 +407,7 @@ func TestRecorderDevicePickersAreEnabledOnlyWhileTheirCaptureIsOn(t *testing.T) 
 
 func TestRecorderDropdownShowsAFailedSaveWhoseWriteRemountedTheBars(t *testing.T) {
 	ctx, _, _ := recorderTestCtx(t, []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}})
-	ctx.SetConfig = func(_ string, _ any, done func(error)) {
+	ctx.WriteConfig = func(_ []config.Change, done func(error)) {
 		ctx.gen.retire()
 		go done(errors.New("config: save: no space left on device"))
 	}

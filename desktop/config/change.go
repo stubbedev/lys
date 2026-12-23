@@ -7,6 +7,21 @@ import (
 	"strings"
 )
 
+// Change is a change of one runtime override.
+type Change struct {
+	// Path is the override's dot path.
+	Path string
+	// To is what the override is set to, made of the config that is
+	// current: no other change is published before this one. It may read
+	// the config but not change it. False changes nothing.
+	To func(cur *Config) (value any, set bool)
+}
+
+// Set is the change of the override at path to value.
+func Set(path string, value any) Change {
+	return Change{Path: path, To: func(*Config) (any, bool) { return value, true }}
+}
+
 // change has work make changes to the config, and what it reports and
 // publishes told once work holds no lock any more: a sink or a subscriber
 // may change the config itself.
@@ -128,10 +143,13 @@ func (s *Service) nextDelivery() (delivery, bool) {
 
 // unsaved are the runtime overrides that were set or dropped since they
 // were last saved, by canonical path, each with the number of its change.
-// A reload keeps them: the file it reads is older.
+// A reload keeps them, and a save applies them to what the file holds.
 type unsaved struct {
 	changes uint64
 	at      map[string]uint64
+	// all is the change that dropped every override, 0 for none: nothing
+	// the file holds is in effect.
+	all uint64
 }
 
 func (u *unsaved) add(paths ...string) {
@@ -144,14 +162,28 @@ func (u *unsaved) add(paths ...string) {
 	}
 }
 
+func (u *unsaved) dropAll() {
+	u.changes++
+	u.at, u.all = nil, u.changes
+}
+
+func (u *unsaved) any() bool { return u.all != 0 || len(u.at) > 0 }
+
 // saved forgets the changes up to the one numbered upTo.
 func (u *unsaved) saved(upTo uint64) {
+	if u.all <= upTo {
+		u.all = 0
+	}
 	maps.DeleteFunc(u.at, func(_ string, change uint64) bool { return change <= upTo })
 }
 
-// keep has next, made from what was read, hold the unsaved overrides as cur
-// has them.
-func (u *unsaved) keep(cur, next layers) (layers, error) {
+// over is the layers of the config file tree and the overrides that were
+// read, with the unsaved ones as cur has them. warn is build's.
+func (u *unsaved) over(cur layers, tree, overrides any, warn *table, report DiagnosticSink) (layers, error) {
+	if u.all != 0 {
+		overrides = nil
+	}
+	next, _ := build(tree, overrides, warn, report)
 	if len(u.at) == 0 {
 		return next, nil
 	}

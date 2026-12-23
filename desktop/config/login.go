@@ -173,11 +173,11 @@ func LoadGreeter(configPath, runtimePath string, sink DiagnosticSink) (*Config, 
 	if err := unmovedGreeterRuntime(configPath, runtimePath); err != nil {
 		errs = append(errs, err)
 	}
-	runtimeTree, err := readRuntime(runtimePath)
+	overrides, err := readRuntime(runtimePath)
 	if err != nil {
 		errs = append(errs, err)
 	}
-	configTree, runtimeTree = migrate(configTree), migrate(runtimeTree)
+	configTree, runtimeTree := migrate(configTree), migrate(overrides.tree)
 	built, err := build(configTree, runtimeTree, nil, sink)
 	cfg := built.cfg
 	if err != nil {

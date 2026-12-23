@@ -40,11 +40,13 @@ func BenchmarkGetByPathAfterAWrite(b *testing.B) {
 
 func BenchmarkSave(b *testing.B) {
 	svc := benchService(b)
-	if err := svc.SetByPath("bar.location", "bottom"); err != nil {
-		b.Fatal(err)
-	}
 	b.ReportAllocs()
-	for range b.N {
+	for i := range b.N {
+		b.StopTimer()
+		if err := svc.SetByPath("bar.location", benchLocations[i%2]); err != nil {
+			b.Fatal(err)
+		}
+		b.StartTimer()
 		if err := svc.Save(); err != nil {
 			b.Fatal(err)
 		}

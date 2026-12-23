@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"slices"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/mime"
@@ -17,20 +18,20 @@ import (
 // through: the running service for previews and the live view, and the
 // config for what is kept.
 type Picker struct {
-	svc       *wallpaper.Service
-	config    func() *config.Config
-	setConfig func(path string, value any, done func(error))
-	pictures  func() (string, error)
-	thumbs    *thumbnail.Thumbnailer
-	mime      *mime.Database
+	svc         *wallpaper.Service
+	config      func() *config.Config
+	writeConfig func(changes []config.Change, done func(error))
+	pictures    func() (string, error)
+	thumbs      *thumbnail.Thumbnailer
+	mime        *mime.Database
 }
 
-// NewPicker serves the picker from the shell's service; setConfig queues
-// a config change to apply and save, and hands done its outcome on the UI
-// loop: the error that refused or lost it, or nil once it is saved.
-func (s *Shell) NewPicker(cfg func() *config.Config, setConfig func(path string, value any, done func(error)), db *mime.Database) *Picker {
+// NewPicker serves the picker from the shell's service; writeConfig queues
+// config changes to make and save, and hands done their outcome on the UI
+// loop: the error that refused or lost them, or nil once they are saved.
+func (s *Shell) NewPicker(cfg func() *config.Config, writeConfig func(changes []config.Change, done func(error)), db *mime.Database) *Picker {
 	return &Picker{
-		svc: s.svc, config: cfg, setConfig: setConfig, pictures: func() (string, error) { return wallpaper.PicturesDir(xdg.OS) },
+		svc: s.svc, config: cfg, writeConfig: writeConfig, pictures: func() (string, error) { return wallpaper.PicturesDir(xdg.OS) },
 		thumbs: thumbnail.New(thumbnail.Defaults(xdg.OS, db)), mime: db,
 	}
 }
@@ -64,8 +65,7 @@ func (p *Picker) Commit(path, monitor string, saved func(error)) error {
 	if err := p.svc.Set(monitor, path); err != nil {
 		return fmt.Errorf("setting the wallpaper: %w", err)
 	}
-	key, value := commitChange(p.config().Wallpaper, path, monitor)
-	p.setConfig(key, value, saved)
+	p.writeConfig([]config.Change{commitChange(path, monitor)}, saved)
 	return nil
 }
 
@@ -75,26 +75,26 @@ func (p *Picker) LoadThumbnail(path string) (image.Image, error) {
 	return p.thumbs.Image(context.Background(), path, p.mime.TypeByName(path), thumbnail.LargePx)
 }
 
-// commitChange is the config change that keeps path on monitor ("" every
-// monitor), as a path and a plain value for SetByPath.
-func commitChange(cfg config.WallpaperConfig, path, monitor string) (string, any) {
-	entries := make([]any, 0, len(cfg.Monitors)+1)
-	found := false
-	for _, m := range cfg.Monitors {
-		wall := m.Wallpaper
-		switch {
-		case monitor == "":
-			wall = ""
-		case m.Name == monitor:
-			wall, found = path, true
-		}
-		entries = append(entries, map[string]any{"name": m.Name, "fit-mode": string(m.FitMode), "wallpaper": wall})
-	}
+// commitChange keeps path on monitor, or on every monitor when monitor is
+// empty.
+func commitChange(path, monitor string) config.Change {
 	if monitor == "" {
-		return "wallpaper", map[string]any{"wallpaper": path, "monitors": entries}
+		return config.Change{Path: "wallpaper", To: func(cur *config.Config) (any, bool) {
+			monitors := slices.Clone(cur.Wallpaper.Monitors)
+			for i := range monitors {
+				monitors[i].Wallpaper = ""
+			}
+			return map[string]any{"wallpaper": path, "monitors": config.Encode(monitors)}, true
+		}}
 	}
-	if !found {
-		entries = append(entries, map[string]any{"name": monitor, "fit-mode": string(cfg.FitMode), "wallpaper": path})
-	}
-	return "wallpaper.monitors", entries
+	return config.Change{Path: "wallpaper.monitors", To: func(cur *config.Config) (any, bool) {
+		monitors := slices.Clone(cur.Wallpaper.Monitors)
+		at := slices.IndexFunc(monitors, func(m config.MonitorWallpaperConfig) bool { return m.Name == monitor })
+		if at < 0 {
+			at = len(monitors)
+			monitors = append(monitors, config.MonitorWallpaperConfig{Name: monitor, FitMode: cur.Wallpaper.FitMode})
+		}
+		monitors[at].Wallpaper = path
+		return config.Encode(monitors), true
+	}}
 }

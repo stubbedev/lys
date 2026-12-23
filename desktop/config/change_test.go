@@ -168,15 +168,15 @@ func TestAResetWhoseFileStaysIsKeptByAReload(t *testing.T) {
 func TestAnUpdateIsMadeOfTheConfigThatIsCurrent(t *testing.T) {
 	svc := Load(t.TempDir(), DiscardDiagnostics)
 	other := make(chan error, 1)
-	if err := svc.UpdateByPath("modules.dashboard.icon-override", func() (any, bool) {
+	if err := svc.Update(Change{Path: "modules.dashboard.icon-override", To: func(cur *Config) (any, bool) {
 		started := make(chan struct{})
 		go func() {
 			close(started)
 			other <- svc.SetByPath("modules.dashboard.icon-override", "other")
 		}()
 		<-started
-		return svc.Config().Dashboard.IconOverride + "-changed", true
-	}); err != nil {
+		return cur.Dashboard.IconOverride + "-changed", true
+	}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := waittest.For(t, other, lateFor); err != nil {
@@ -186,7 +186,7 @@ func TestAnUpdateIsMadeOfTheConfigThatIsCurrent(t *testing.T) {
 		t.Errorf("icon %q, want the one set after the update", got)
 	}
 	before := svc.Config()
-	if err := svc.UpdateByPath("modules.dashboard.icon-override", func() (any, bool) { return "ignored", false }); err != nil {
+	if err := svc.Update(Change{Path: "modules.dashboard.icon-override", To: func(*Config) (any, bool) { return "ignored", false }}); err != nil {
 		t.Fatal(err)
 	}
 	if svc.Config() != before {

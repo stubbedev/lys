@@ -2152,6 +2152,11 @@
       "testing"
     ]
   },
+  "desktop/config/configtest": {
+    "imports": [
+      "desktop/config"
+    ]
+  },
   "desktop/config/internal/schemadoc": {
     "external": [
       "bytes",
@@ -3495,8 +3500,7 @@
       "path/filepath",
       "slices",
       "strconv",
-      "strings",
-      "syscall"
+      "strings"
     ],
     "testImports": [
       "desktop/portal/permissions/permstoretest",
@@ -5984,10 +5988,12 @@
       "strings"
     ],
     "testImports": [
-      "lib/testbuild"
+      "lib/testbuild",
+      "lib/waittest"
     ],
     "testExternal": [
       "io/fs",
+      "os/exec",
       "syscall",
       "testing"
     ]
@@ -17846,6 +17852,7 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "desktop/config/configtest",
       "desktop/fakeclock",
       "desktop/i18n/locales/shell",
       "desktop/service/clipboard/historybudget",
@@ -19410,6 +19417,7 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "desktop/config/configtest",
       "desktop/fakeclock",
       "desktop/i18n/locales/shell",
       "desktop/icons",
@@ -20546,6 +20554,7 @@
       "time"
     ],
     "testImports": [
+      "desktop/config/configtest",
       "desktop/imagedecode/imagedecodetest",
       "lib/exif",
       "lib/logtest",

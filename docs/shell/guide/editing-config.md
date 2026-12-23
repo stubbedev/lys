@@ -86,6 +86,8 @@ lysctl config schema     # the JSON Schema
 
 - `set` writes `runtime.yaml`. The value is parsed as YAML (`true`, `5`, `[a, b]`, `{module: clock}`); anything that does not parse is a string.
 - `reset` removes the override from `runtime.yaml`.
+- Programs that change settings at the same time keep each other's changes; of two to the same key the later one stays. They take turns through `runtime.yaml.lock`, which stays in the config directory.
+- A `runtime.yaml` that cannot be read or parsed is never overwritten: a change fails with the reason until the file is fixed or every override is reset.
 - `default` and `schema` print; the shell keeps `schema.json` in the config directory up to date itself.
 - `config.yaml` is never written by the CLI or lys-settings.
 
