@@ -25,14 +25,14 @@ config.yaml:12: binds[3].action: bad action: unknown action "teleport"
 | `--config-schema` | Print the JSON schema, as [`schema/lys-wm-config.schema.json`](https://github.com/stubbedev/lys/blob/main/wm/schema/lys-wm-config.schema.json) |
 | `--effective-config` | Print, as JSON, the layers read and every key they set, with its source layer, file, line and value |
 
-`SIGHUP`, the `reload` action and `lys-wmctl reload` read the file again;
+`SIGHUP`, the `reload` action and `lysctl wm reload` read the file again;
 editing the file does not. A file that does not parse, or whose chords, keymap
 or font do not load, is rejected whole and the running config stays.
 
 An unknown key is a warning: it is skipped and the rest applies. Errors and
 warnings show as a red notice on every output until fixed or dismissed
-(`dismissconfignotice`). `lys-wmctl reload` prints warnings and exits 1 on a
-rejected file; `lys-wmctl config_problems` lists them.
+(`dismissconfignotice`). `lysctl wm reload` prints what it did not apply and
+exits 4 on a rejected file; `lysctl wm problems` lists them.
 
 Schema `format`s for string keys:
 
@@ -213,9 +213,9 @@ virtual_outputs:
 | `name` | Required, unique. [`outputs`](#outputs) rules match it like a connector |
 | `mode` | Required. `<w>x<h>` or `<w>x<h>@<hz>`; 60 Hz without a rate |
 
-They behave like [`lys-wmctl output create`](./ipc#virtual-outputs) outputs,
+They behave like [`lysctl output create`](./ipc#virtual-outputs) outputs,
 rendering only while captured. Reloads add, remove and remake them to match;
-`output remove` refuses them; a taken name is reported and skipped. An
+`lysctl output remove` refuses them; a taken name is reported and skipped. An
 [upgrade](./guide/upgrade) recreates them.
 
 ## input.keyboard
@@ -229,7 +229,7 @@ rendering only while captured. Reloads add, remove and remake them to match;
 | `slow_keys` | Milliseconds a key must be held to count; 0 is off | 0 |
 | `numlock` | Num Lock on at startup and after every reload | `false` |
 
-`lys-wmctl dispatch stickykeys on|off` and `slowkeys <ms>` change them until
+`lysctl input sticky-keys on|off` and `lysctl input slow-keys <delay>` change them until
 the next reload.
 
 ## input.pointer, input.touchpad, input.trackpoint and input.devices {#input_devices}
@@ -467,7 +467,7 @@ animations:
 | Key | Value | Default |
 | --- | --- | --- |
 | `enabled` | Bool | `true` |
-| `reduced_motion` | Bool: events marked **still** below happen at once; **fade** and **cross-fade** become plain `ease_out` fades. Reported by `lys-wmctl reduced_motion` and IPC; lys-shell follows it and publishes it to apps through the portal | `false` |
+| `reduced_motion` | Bool: events marked **still** below happen at once; **fade** and **cross-fade** become plain `ease_out` fades. Reported by `lysctl wm status` and IPC; lys-shell follows it and publishes it to apps through the portal | `false` |
 | `curves` | Named curves: `bezier: [x1, y1, x2, y2]` (x in 0 to 1) or `spring: {stiffness, damping, mass}` (all above 0, `mass` default 1) | |
 | `events` | Per event: `enabled`, `curve`, `duration` (milliseconds, above 0; bézier only), `style` | |
 
@@ -776,7 +776,7 @@ submaps:
 | `flags` | List of flags, below |
 | `long_press` | Milliseconds, 1 or more: fire on release only if held that long |
 | `cooldown` | Milliseconds, 1 or more: ignore the bind within that time of its last firing |
-| `description` | Text listed by `lys-wmctl binds` and the IPC `binds` query |
+| `description` | Text listed by `lysctl wm binds` and the IPC `binds` query |
 
 Modifiers: `SUPER` (`MOD4`, `WIN`, `LOGO`), `SHIFT`, `CTRL` (`CONTROL`), `ALT`
 (`MOD1`). Triggers: a keysym from the first layout (`Return`, `Q`,
@@ -945,8 +945,8 @@ rules:
 Later rules override earlier ones. A rule needs at least one matcher.
 `enabled: false` keeps a rule in the file, checked like any other, without
 applying it; the default is `true`.
-`lys-wmctl dispatch setprop <id> <key> <value>` applies a rule key to one
-window until it closes (`setprop 7 border {width: 4}`).
+`lysctl window set <id> <key> <value>` applies a rule key to one
+window until it closes (`lysctl window set 7 border '{width: 4}'`).
 
 | Matcher | Matches |
 | --- | --- |

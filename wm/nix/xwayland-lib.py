@@ -12,11 +12,11 @@ def in_x(command):
 
 
 def windows():
-    return json.loads(machine.succeed(as_alice("lys-wmctl windows")))
+    return json.loads(machine.succeed(as_alice("lysctl window list --json")))
 
 
 def outputs():
-    return json.loads(machine.succeed(as_alice("lys-wmctl outputs")))
+    return json.loads(machine.succeed(as_alice("lysctl output list --json")))
 
 
 def x_windows():
@@ -76,7 +76,7 @@ def wait_drawn(x_window, what):
 
 
 def launch(name):
-    machine.succeed(as_alice(f"lys-wmctl dispatch exec {params['launchers'][name]}"))
+    machine.succeed(as_alice(f'lysctl wm dispatch "exec {params["launchers"][name]}"'))
 
 
 def assert_physical_root():
@@ -177,5 +177,5 @@ def dump(logs):
     for log in logs:
         print(machine.execute(f"tail -40 {log}")[1])
     print(machine.execute("journalctl -b --no-pager -t lys-wm | grep -v -e xkbcomp -e '> ' | tail -60")[1])
-    print(machine.execute(as_alice("lys-wmctl windows") + " | jq -c '.[] | {id, app_id, title, rect, floating, focused}'")[1])
+    print(machine.execute(as_alice("lysctl window list --json") + " | jq -c '.[] | {id, app_id, title, rect, floating, focused}'")[1])
     print(machine.execute(in_x(params["xwindows"]))[1])

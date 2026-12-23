@@ -4,11 +4,11 @@ A session started with `--holder` can move to a new lys-wm binary without
 logging out:
 
 ```sh
-lys-wmctl upgrade "$(command -v lys-wm)"
+lysctl wm upgrade "$(command -v lys-wm)"
 ```
 
 If the session already runs that file, under any path, nothing happens and the
-command reports `"unchanged": true`.
+command says so.
 
 ## Enabling it
 
@@ -21,19 +21,19 @@ lys-wm --systemd --holder
 ```
 
 Without it lys-wm is one process that talks to logind itself, and
-`lys-wmctl upgrade` is refused. The feature is tested on virtio-gpu in a VM;
+`lysctl wm upgrade` is refused. The feature is tested on virtio-gpu in a VM;
 on other GPUs, NVIDIA especially, try it when losing the session is
 acceptable.
 
 Under `--holder` each session has two processes: the holder, which keeps the
-logind session and is never replaced, and the compositor. `lys-wmctl upgrade`
+logind session and is never replaced, and the compositor. `lysctl wm upgrade`
 reports the new compositor's pid.
 
 ## What happens
 
 Windows, workspaces, layout and clients stay. The new binary reads the config,
 so this also applies config changes the old binary could not read. On
-success `lys-wmctl upgrade` prints the new pid, binary, and the clients and
+success `lysctl wm upgrade` prints the new pid, binary, and the clients and
 windows kept, and exits 0.
 
 When the upgrade is refused before anything moves (a client that cannot be
@@ -53,7 +53,7 @@ The NixOS and home-manager modules add the user unit `lys-wm-upgrade.service`.
 It is wanted by `lys-wm-session.target` and runs
 
 ```sh
-lys-wmctl upgrade --notice <the package>/bin/lys-wm
+lysctl wm upgrade --notice <the package>/bin/lys-wm
 ```
 
 At login this changes nothing. The unit names the package's store path, so a
@@ -72,7 +72,7 @@ compositor come from the same generation.
 When the upgrade is refused or fails, the session stays on its lys-wm and its
 clients stay on the build that goes with it, and the reason is in the unit's
 journal (`journalctl --user -u lys-wm-upgrade`). A refusal changed nothing
-and is expected, so `lys-wmctl` exits with status 4, which the unit counts as
+and is expected, so `lysctl` exits with status 4, which the unit counts as
 success and the switch passes; only an upgrade that was tried and failed
 fails the unit and the switch. A red notice on every output says which lys-wm
 did not take over and why, until `dismissconfignotice` hides it.
@@ -107,7 +107,7 @@ Each reason is reported and nothing changes:
 - The session is locked.
 - A drag is in progress, between Wayland clients too, or between X11 and Wayland.
 - The session is not on the active VT.
-- Any virtual output created with `lys-wmctl output create` exists.
+- Any virtual output created with `lysctl output create` exists.
 - A client exports or imports a window across clients (xdg-foreign, as portal
   file choosers do while open), holds a sandbox listener or runs inside a
   sandbox (security-context), or uses `wl_shell`.

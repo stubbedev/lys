@@ -46,7 +46,6 @@ Everything lives under `internal/` except the commands.
 | Package | Owns |
 | --- | --- |
 | `cmd/lys-wm` | The compositor binary: picks backend, renderer and primary GPU, builds the loop and compositor, the holder process, thread priority |
-| `cmd/lys-wmctl` | The IPC client |
 | `cmd/lys-wm-pace` | Boots lys-wm with its frame trace on and reports how smoothly each animation reached the screen ([Frame pacing](./frame-pacing)) |
 | `compositor` | Connects backend events to the server, places windows, draws each output's frames; `cmd/lys-wm` and `harness` both build on it |
 | `wm` | The pure core: container tree, workspaces, focus, rules, layout and the action dispatcher |
@@ -392,7 +391,7 @@ cursor). Anything not known to stay put wakes every output.
 ## Dispatch
 
 One typed `wm.Action` set and one `wm.Dispatch`. Keybinds,
-`lys-wmctl dispatch`, the IPC socket and protocol requests such as
+`lysctl wm dispatch`, the IPC socket and protocol requests such as
 foreign-toplevel activate all call it. Nothing else mutates WM state.
 
 ## Opening floating
@@ -894,7 +893,7 @@ Bridges:
 
 ## IPC
 
-`lys-wmctl`, bars and scripts use a Unix socket at
+`lysctl`, bars and scripts use a Unix socket at
 `$XDG_RUNTIME_DIR/lys-wm/<WAYLAND_DISPLAY>.sock`, exported as `LYS_WM_SOCKET`.
 One JSON request line, one JSON response line carrying the protocol version; a
 `watch` request turns the connection into an event stream.
@@ -981,7 +980,7 @@ surfaces.
 
 ## Upgrading a running session
 
-`lys-wmctl upgrade [--notice] <path>` moves a session started with
+`lysctl wm upgrade [--notice] <path>` moves a session started with
 `--holder` to another lys-wm binary, keeping its clients. Without `--holder`
 none of this runs. [Upgrade](./guide/upgrade) is the user guide.
 
@@ -1057,7 +1056,7 @@ none of this runs. [Upgrade](./guide/upgrade) is the user guide.
 - **Following the system**: the display manager session starts with
   `--holder`, and the NixOS and home-manager modules add
   `lys-wm-upgrade.service` to `lys-wm-session.target`. It runs
-  `lys-wmctl upgrade --notice` with the package's own lys-wm, so a switch that
+  `lysctl wm upgrade --notice` with the package's own lys-wm, so a switch that
   changes the package restarts it. The session's client units
   (`programs.lys-wm.clients`) are restarted by that unit, after the handover
   and only when they run another package than their unit names, never by the

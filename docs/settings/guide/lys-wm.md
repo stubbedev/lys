@@ -34,7 +34,7 @@ follows it as soon as it changes.
    `lys-wm --check-config --runtime <file>`, over the real `config.yaml`.
 4. If the file changed during the check, the change starts over, up to three tries.
 5. The override file is replaced atomically, keeping its mode.
-6. `lys-wmctl reload` makes a running lys-wm read it. With no lys-wm running, the
+6. `lysctl wm reload` makes a running lys-wm read it. With no lys-wm running, the
    page says the change is saved for the next one.
 
 Changes made in quick succession to the same key are written once.

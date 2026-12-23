@@ -19,6 +19,7 @@ Requires:       systemd
 Recommends:     vulkan-loader
 Recommends:     mesa-vulkan-drivers
 Recommends:     (lys-shell = @VERSION@ or lys-wm)
+Recommends:     lys-ctl
 Conflicts:      lys-shell < @VERSION@
 
 %description

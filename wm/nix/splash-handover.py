@@ -16,7 +16,7 @@ def vkms_after_marker():
 
 
 def wait_for_outputs():
-    outputs = as_alice("lys-wmctl outputs")
+    outputs = as_alice("lysctl output list --json")
     machine.wait_until_succeeds(f"{outputs} | jq -e 'length == 2'", timeout=timedelta(seconds=120))
     return {o["name"]: o for o in json.loads(machine.succeed(outputs))}
 

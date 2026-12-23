@@ -29,11 +29,11 @@ SHARE_FIELDS = re.compile(r"^shared (\d+x\d+) frames (\d+) seconds ([\d.]+) fps 
 
 
 def windows():
-    return json.loads(machine.succeed(as_alice("lys-wmctl windows")))
+    return json.loads(machine.succeed(as_alice("lysctl window list --json")))
 
 
 def launch(name):
-    machine.succeed(as_alice(f"lys-wmctl dispatch exec {params['launchers'][name]}"))
+    machine.succeed(as_alice(f'lysctl wm dispatch "exec {params["launchers"][name]}"'))
 
 
 def cpu_times():
@@ -48,7 +48,7 @@ def stolen(since=(0, 0)):
 
 def dump(*logs):
     print(f"{stolen()} since boot")
-    print(machine.execute(as_alice("lys-wmctl windows") + " | jq -c '.[] | {id, app_id, title, rect}'")[1])
+    print(machine.execute(as_alice("lysctl window list --json") + " | jq -c '.[] | {id, app_id, title, rect}'")[1])
     for log in logs:
         print(machine.execute(f"tail -60 /tmp/{log}.log")[1])
         print(machine.execute(f"grep -n -B60 -m1 'Network service crashed' /tmp/{log}.log | cut -c1-260")[1])
@@ -242,7 +242,7 @@ VIRTUAL_PIXELS = f"{VIRTUAL_MODE['width']}x{VIRTUAL_MODE['height']}"
 
 
 def outputs():
-    return {o["name"]: o for o in json.loads(machine.succeed(as_alice("lys-wmctl outputs")))}
+    return {o["name"]: o for o in json.loads(machine.succeed(as_alice("lysctl output list --json")))}
 
 
 def window_output(window_id):
@@ -250,26 +250,26 @@ def window_output(window_id):
 
 
 def capture_virtual(window_id):
-    name = json.loads(machine.succeed(as_alice(f"lys-wmctl output create {VIRTUAL_PIXELS}@30")))["name"]
+    name = json.loads(machine.succeed(as_alice(f"lysctl output create {VIRTUAL_PIXELS}@30 --json")))["name"]
     listed = outputs()
     assert name in listed and listed[name]["mode"] == VIRTUAL_MODE, f"lys-wm lists {listed} after making {name}"
     real = listed[OUTPUT]["rect"]
     info = machine.succeed(as_alice(f"WAYLAND_DISPLAY={display} wayland-info"))
     for want in [f"name: {name}", f"logical_x: {real['x'] + real['width']}, logical_y: 0", f"logical_width: {VIRTUAL_MODE['width']}, logical_height: {VIRTUAL_MODE['height']}"]:
         assert want in info, f"wayland-info does not show {want!r} for {name}:\n{info}"
-    machine.succeed(as_alice(f"lys-wmctl dispatch focuswindow {window_id}"))
-    machine.succeed(as_alice(f"lys-wmctl dispatch movetoworkspace {listed[name]['workspace']}"))
-    machine.wait_until_succeeds(as_alice("lys-wmctl windows") + f" | jq -e 'any(.[]; .id == {window_id} and .output == \"{name}\")'", timeout=30)
+    machine.succeed(as_alice(f"lysctl window focus {window_id}"))
+    machine.succeed(as_alice(f"lysctl window move-to-workspace {listed[name]['workspace']}"))
+    machine.wait_until_succeeds(as_alice("lysctl window list --json") + f" | jq -e 'any(.[]; .id == {window_id} and .output == \"{name}\")'", timeout=30)
     capture("virtual", "monitor", "hidden", f"Monitor: {name}", shows="anything")
     log = machine.succeed("cat /tmp/virtual.log")
     assert f", {VIRTUAL_PIXELS}," in log, f"the stream of {name} is not {VIRTUAL_PIXELS}: {log}"
     print(machine.execute("journalctl -b --no-pager -t xdg-desktop-portal-wlr | grep -i -m5 dmabuf")[1])
-    machine.succeed(as_alice(f"lys-wmctl output remove {name}"))
+    machine.succeed(as_alice(f"lysctl output remove {name}"))
     assert list(outputs()) == [OUTPUT], f"outputs after removing {name}: {list(outputs())}"
     assert window_output(window_id) == OUTPUT, f"the window stayed on {window_output(window_id)} after {name} went"
     [moved] = [w for w in windows() if w["id"] == window_id]
-    machine.succeed(as_alice(f"lys-wmctl dispatch workspace {moved['workspace']}"))
-    machine.wait_until_succeeds(as_alice("lys-wmctl workspaces") + f" | jq -e 'any(.[]; .id == {moved['workspace']} and .visible)'", timeout=30)
+    machine.succeed(as_alice(f"lysctl workspace focus {moved['workspace']}"))
+    machine.wait_until_succeeds(as_alice("lysctl workspace list --json") + f" | jq -e 'any(.[]; .id == {moved['workspace']} and .visible)'", timeout=30)
 
 
 POLL_SYSCALLS = {"7", "271"}
@@ -283,7 +283,7 @@ def portal_polls_one_fd(pid):
 def capture_with_wayland_pending():
     portal = machine.succeed(as_alice("systemctl --user show -P MainPID xdg-desktop-portal-wlr")).strip()
     launch("flower")
-    machine.wait_until_succeeds(as_alice("lys-wmctl windows") + " | jq -e 'any(.[]; .title == \"Flower\")'", timeout=30)
+    machine.wait_until_succeeds(as_alice("lysctl window list --json") + " | jq -e 'any(.[]; .title == \"Flower\")'", timeout=30)
     [flower] = [w for w in windows() if w["title"] == "Flower"]
     try:
         capture("wayland-pending", "window", "hidden", WINDOW, pending=(portal, flower["pid"]))
@@ -355,7 +355,7 @@ def share(app, label, confirms):
     started = cpu_times()
     launch(app)
     try:
-        machine.wait_until_succeeds(as_alice("lys-wmctl windows") + " | jq -e 'any(.[]; .title | startswith(\"waiting\"))'", timeout=PAGE_LOADS_S)
+        machine.wait_until_succeeds(as_alice("lysctl window list --json") + " | jq -e 'any(.[]; .title | startswith(\"waiting\"))'", timeout=PAGE_LOADS_S)
     except Exception as e:
         report_failure()
         dump(app)
@@ -366,7 +366,7 @@ def share(app, label, confirms):
     ran = choose(label)
     machine.send_key(KEYS[label])
     confirm = (lambda: confirm_in_dialog(shown["id"])) if confirms else None
-    finished = as_alice("lys-wmctl windows") + f" | jq -e 'any(.[]; .id == {shown['id']} and (.title | test(\"^(shared|failed)\")))'"
+    finished = as_alice("lysctl window list --json") + f" | jq -e 'any(.[]; .id == {shown['id']} and (.title | test(\"^(shared|failed)\")))'"
     try:
         answer(label, ran, lambda: machine.execute(finished)[0] == 0, confirm)
         machine.wait_until_succeeds(finished, timeout=params["seconds"] + CHOOSER_APPEARS_S)
@@ -422,7 +422,7 @@ def captures():
 def xwayland():
     machine.fail("pgrep -u alice -x Xwayland")
     launch("xterm")
-    machine.wait_until_succeeds(as_alice("lys-wmctl windows") + " | jq -e 'any(.[]; .app_id | test(\"xterm\"; \"i\"))'", timeout=60)
+    machine.wait_until_succeeds(as_alice("lysctl window list --json") + " | jq -e 'any(.[]; .app_id | test(\"xterm\"; \"i\"))'", timeout=60)
     [xterm] = [w for w in windows() if "xterm" in w["app_id"].lower()]
     machine.succeed(f"kill {xterm['pid']}")
     machine.wait_until_fails("pgrep -u alice -x Xwayland", timeout=60)
@@ -471,7 +471,7 @@ def tear_off_and_redock():
         machine.succeed(f"echo '<title>tab-{name}</title>' > /tmp/tab-{name}.html && chmod 644 /tmp/tab-{name}.html")
     launch("tabs")
     try:
-        machine.wait_until_succeeds(as_alice("lys-wmctl windows") + " | jq -e 'any(.[]; .title | startswith(\"tab-\"))'", timeout=PAGE_LOADS_S)
+        machine.wait_until_succeeds(as_alice("lysctl window list --json") + " | jq -e 'any(.[]; .title | startswith(\"tab-\"))'", timeout=PAGE_LOADS_S)
     except Exception:
         report_failure()
         machine.screenshot("tabs-loading")
@@ -493,7 +493,7 @@ def tear_off_and_redock():
     grab = (t["x"] + ONLY_TAB_X, t["y"] + TAB_STRIP_Y)
     redock = press_drag(grab, (grab[0], grab[1] + 250), (r["x"] + DOCK_X, r["y"] + 250), (r["x"] + DOCK_X, r["y"] + TAB_STRIP_Y))
     try:
-        machine.wait_until_succeeds(as_alice("lys-wmctl windows") + " | jq -e '[.[] | select(.title | startswith(\"tab-\"))] | length == 1'", timeout=30)
+        machine.wait_until_succeeds(as_alice("lysctl window list --json") + " | jq -e '[.[] | select(.title | startswith(\"tab-\"))] | length == 1'", timeout=30)
     except Exception:
         report_failure()
         machine.screenshot("tab-redock")
@@ -521,7 +521,7 @@ if params["portal"] != "wlr":
     machine.wait_until_succeeds("[ $(pgrep -c -u alice -x dbus-monitor) -eq 2 ]", timeout=30)
     machine.wait_until_succeeds(as_alice(f"busctl --user list --acquired --no-legend | grep -q {SHELL_NAME}"), timeout=CHOOSER_APPEARS_S)
 launch("animation")
-machine.wait_until_succeeds(as_alice("lys-wmctl windows") + " | jq -e 'length == 1'", timeout=30)
+machine.wait_until_succeeds(as_alice("lysctl window list --json") + " | jq -e 'length == 1'", timeout=30)
 machine.sleep(3)
 [animation] = windows()
 for step in params["steps"]:

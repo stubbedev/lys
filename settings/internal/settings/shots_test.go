@@ -192,7 +192,7 @@ func (s *shooter) on(fn func()) {
 
 func (s *shooter) all(wm *wmtest.Session) error {
 	time.Sleep(time.Second)
-	out, err := wm.Ctl("windows")
+	out, err := wm.Ctl("window", "list", "--json")
 	if err != nil {
 		return err
 	}

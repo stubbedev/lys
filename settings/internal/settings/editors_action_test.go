@@ -34,7 +34,7 @@ func TestKeybindModeOffersToLeaveTheMode(t *testing.T) {
 	for _, ch := range actionChoices("keybind-mode") {
 		commands[ch.command] = true
 	}
-	for _, want := range []string{"lys-wmctl dispatch submap reset", "hyprctl dispatch submap reset"} {
+	for _, want := range []string{"lysctl wm submap reset", "hyprctl dispatch submap reset"} {
 		if !commands[want] {
 			t.Errorf("keybind-mode does not offer %q", want)
 		}

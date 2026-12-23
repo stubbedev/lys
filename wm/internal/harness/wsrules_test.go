@@ -46,7 +46,7 @@ func TestWorkspaceRulesBindNameAndKeepWorkspaces(t *testing.T) {
 		}
 		return out
 	}(), ","), "chat") {
-		t.Fatalf("lys-wmctl workspaces: %+v, want the empty persistent chat on HEADLESS-2", ws)
+		t.Fatalf("lysctl workspace list: %+v, want the empty persistent chat on HEADLESS-2", ws)
 	}
 	h.dispatch("focus right")
 	h.dispatch("workspace 1")

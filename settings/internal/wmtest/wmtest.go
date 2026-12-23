@@ -25,7 +25,7 @@ import (
 const Bound = 60 * time.Second
 
 // Need skips t outside `just test`, which sets LYS_SETTINGS_HEADLESS away
-// from the desktop session, and puts lys-wm and lys-wmctl, built from this
+// from the desktop session, and puts lys-wm and lysctl, built from this
 // source tree, first on PATH.
 func Need(t *testing.T) {
 	t.Helper()
@@ -145,7 +145,7 @@ func Start(t *testing.T, config string) *Session {
 			t.Fatalf("lys-wm exited: %v\n%s", waitErr, s.logs.String())
 		default:
 		}
-		_, err := s.Ctl("version")
+		_, err := s.Ctl("wm", "binary")
 		return err == nil
 	}, "lys-wm to answer")
 	return s
@@ -154,11 +154,11 @@ func Start(t *testing.T, config string) *Session {
 // Stop ends lys-wm before the test does.
 func (s *Session) Stop() { s.stop() }
 
-// Ctl runs lys-wmctl against this lys-wm and returns its trimmed output.
+// Ctl runs lysctl against this lys-wm and returns its trimmed output.
 func (s *Session) Ctl(args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), Bound)
 	defer cancel()
-	out, err := wmconfig.Exec(ctx, append([]string{"lys-wmctl"}, args...)...)
+	out, err := wmconfig.Exec(ctx, append([]string{wmconfig.Control}, args...)...)
 	return strings.TrimSpace(string(out)), err
 }
 

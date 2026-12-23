@@ -5,7 +5,6 @@ import (
 	"image"
 	"strings"
 
-	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/output"
 	"github.com/stubbedev/lys/wm/internal/render"
 )
@@ -74,7 +73,7 @@ func (p ConfigProblems) noticeLines(room int) []string {
 	lines := append([]string{head}, p.Messages...)
 	if len(lines) > room {
 		more := len(lines) - room + 1
-		lines = append(lines[:room-1:room-1], fmt.Sprintf("and %d more: lys-wmctl %s", more, wmipc.KindConfigProblems))
+		lines = append(lines[:room-1:room-1], fmt.Sprintf("and %d more: lysctl wm problems", more))
 	}
 	return lines
 }

@@ -26,7 +26,7 @@ def set_ac(state):
 
 def unplug_external():
     machine.succeed(f"echo 1 > /sys/class/drm/{params['external_card']}/device/remove")
-    machine.wait_until_succeeds(f"{as_alice('lys-wmctl outputs')} | jq -e 'length == 0'", timeout=60)
+    machine.wait_until_succeeds(f"{as_alice('lysctl output list --json')} | jq -e 'length == 0'", timeout=60)
 
 
 def stays_awake(why, change):

@@ -11,7 +11,7 @@ import (
 
 const family = "lys-wm-test"
 
-var commands = []string{"lys-wm", "lys-wmctl"}
+var commands = [...]string{"wm/cmd/lys-wm", "ctl/cmd/lysctl"}
 
 var binaries = sync.OnceValues(func() (*buildtest.Dir, error) {
 	d, err := buildtest.Hold(family)
@@ -19,8 +19,8 @@ var binaries = sync.OnceValues(func() (*buildtest.Dir, error) {
 		return nil, fmt.Errorf("lyswmtest: build %v: %w", commands, err)
 	}
 	args := make([]string, 0, len(commands))
-	for _, name := range commands {
-		args = append(args, "./wm/cmd/"+name)
+	for _, command := range commands {
+		args = append(args, "./"+command)
 	}
 	if err := d.Build(args...); err != nil {
 		return nil, fmt.Errorf("lyswmtest: build %v: %w", commands, err)
@@ -28,7 +28,7 @@ var binaries = sync.OnceValues(func() (*buildtest.Dir, error) {
 	return d, nil
 })
 
-// Build builds lys-wm and lys-wmctl now. A TestMain calls it before any
+// Build builds lys-wm and lysctl now. A TestMain calls it before any
 // test runs, so a test that moves the working directory or narrows PATH
 // cannot be the one the shared build happens in.
 func Build() error {
@@ -36,7 +36,7 @@ func Build() error {
 	return err
 }
 
-// Binaries is a directory holding lys-wm and lys-wmctl, built from the
+// Binaries is a directory holding lys-wm and lysctl, built from the
 // source tree the test binary was built from by the first call of the
 // process; later calls, concurrent ones included, share that build. The
 // process holds the directory until it ends, and the next build removes
@@ -51,7 +51,7 @@ func Binaries(t testing.TB) string {
 }
 
 // OnPath puts Binaries first on PATH for the test, for code that runs
-// lys-wm or lys-wmctl by name.
+// lys-wm or lysctl by name.
 func OnPath(t *testing.T) {
 	t.Helper()
 	t.Setenv("PATH", Binaries(t)+string(os.PathListSeparator)+os.Getenv("PATH"))

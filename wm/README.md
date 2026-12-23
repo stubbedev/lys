@@ -31,8 +31,8 @@ Wayland session to get a nested window. `SUPER + Return` runs `foot`,
 `SUPER + Q` closes a window and `SUPER + SHIFT + E` leaves the session.
 
 ```sh
-lys-wmctl windows                # query a running lys-wm
-lys-wmctl dispatch workspace 3   # or control it
+lysctl window list        # query a running lys-wm
+lysctl workspace focus 3  # or control it
 ```
 
 - [Getting started](https://stubbedev.github.io/lys/wm/guide/getting-started): default binds and a first config

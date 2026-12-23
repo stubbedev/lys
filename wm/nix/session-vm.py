@@ -68,7 +68,7 @@ def start_session(scenario):
 
 def session_started(scenario):
     want = scenario["outputs"]
-    outputs = as_alice("lys-wmctl outputs")
+    outputs = as_alice("lysctl output list --json")
     machine.wait_for_unit("greetd.service")
     try:
         machine.wait_until_succeeds(f"{outputs} | jq -e 'length == {len(want)}'", timeout=120)
@@ -87,10 +87,10 @@ def session_started(scenario):
         machine.wait_until_succeeds("[ \"$(pgrep -cx lys-wm)\" = 1 ] && ls -l /proc/$(pgrep -x lys-wm)/fd | grep -q /dev/dri/card", timeout=60)
         compositor = machine.succeed("pgrep -x lys-wm").split()
         assert len(compositor) == 1, f"a session without --holder runs {compositor}"
-        same = json.loads(machine.succeed(as_alice("lys-wmctl upgrade /run/current-system/sw/bin/lys-wm")))
+        same = json.loads(machine.succeed(as_alice("lysctl wm upgrade /run/current-system/sw/bin/lys-wm --json")))
         assert same["unchanged"] and same["pid"] == int(compositor[0]), f"an upgrade to the running lys-wm without a holder: {same}"
         machine.succeed("cp /run/current-system/sw/bin/lys-wm /tmp/lys-wm-copy")
-        status, refusal = machine.execute(f"{as_alice('lys-wmctl upgrade /tmp/lys-wm-copy')} 2>&1")
+        status, refusal = machine.execute(f"{as_alice('lysctl wm upgrade /tmp/lys-wm-copy')} 2>&1")
         assert status != 0 and "--holder" in refusal, f"an upgrade without a holder: {refusal}"
     got = sorted(machine.succeed(f"{outputs} | jq -r '.[].name'").split())
     assert got == sorted(want), f"outputs {got}, want {want}"
@@ -119,7 +119,7 @@ def run_scripts(scenario, display):
 
 def unplug(card, outputs):
     machine.succeed(f"echo 1 > /sys/class/drm/{card}/device/remove")
-    machine.wait_until_succeeds(f"{as_alice('lys-wmctl outputs')} | jq -e --argjson want '{json.dumps(outputs)}' 'map(.name) == $want'", timeout=60)
+    machine.wait_until_succeeds(f"{as_alice('lysctl output list --json')} | jq -e --argjson want '{json.dumps(outputs)}' 'map(.name) == $want'", timeout=60)
     machine.succeed("pgrep -x lys-wm")
     print(machine.succeed("journalctl -b --no-pager -t lys-wm | tail -5"))
 

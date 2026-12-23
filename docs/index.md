@@ -77,7 +77,7 @@ with the others under one version.
 | Component | What it is | Binary |
 | --- | --- | --- |
 | [lys-shell](/shell/) | Desktop shell: bar, notifications, launcher, portal | `lys-shell` |
-| [lys-wm](/wm/) | Tiling Wayland compositor | `lys-wm`, `lys-wmctl` |
+| [lys-wm](/wm/) | Tiling Wayland compositor | `lys-wm` |
 | [lys-login](/login/) | Display manager, greeter and lock screen | `lys-login` |
 | [lys-settings](/settings/) | Settings app for lys-shell and lys-wm | `lys-settings` |
 | [lys-viewer](/viewer/) | Viewer for pictures, videos and documents, the default app for them | `lys-viewer` |

@@ -10,7 +10,7 @@
       lys-wm = lysGo.build {
         pname = "lys-wm";
 
-        subPackages = ["wm/cmd/lys-wm" "wm/cmd/lys-wmctl"];
+        subPackages = ["wm/cmd/lys-wm"];
 
         resources = [
           "wm/packaging/systemd/lys-wm-session.target"

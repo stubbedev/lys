@@ -56,7 +56,7 @@ version, which any `go` from 1.21 on downloads itself.
 
 ```sh
 go install github.com/stubbedev/lys/wm/cmd/lys-wm@latest
-go install github.com/stubbedev/lys/wm/cmd/lys-wmctl@latest
+go install github.com/stubbedev/lys/ctl/cmd/lysctl@latest
 go install github.com/stubbedev/lys/shell/cmd/lys-shell@latest
 go install github.com/stubbedev/lys/login/cmd/lys-login@latest
 go install github.com/stubbedev/lys/settings/cmd/lys-settings@latest

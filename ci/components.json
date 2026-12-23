@@ -57,7 +57,7 @@
       "race": true
     },
     "wm": {
-      "depends": ["ui", "packaging"],
+      "depends": ["ui", "ctl", "packaging"],
       "paths": ["docs/wm/actions.md", "docs/wm/shaders/"],
       "package": true,
       "gates": ["fmt-check", "vet", "lint", "no-fused", "test", "build", "vuln"],

@@ -7,7 +7,7 @@ WORK_AREA = (0, BAR, 1280, 800 - BAR)
 
 
 def windows():
-    return {w["id"]: w for w in json.loads(machine.succeed(as_alice("lys-wmctl windows")))}
+    return {w["id"]: w for w in json.loads(machine.succeed(as_alice("lysctl window list --json")))}
 
 
 def region_command(x, y, w, h):
@@ -24,11 +24,11 @@ def wait_for_region(x, y, w, h, condition, timeout):
 
 
 def launch(name):
-    machine.succeed(as_alice(f"lys-wmctl dispatch exec {params['launchers'][name]}"))
+    machine.succeed(as_alice(f'lysctl wm dispatch "exec {params["launchers"][name]}"'))
 
 
-def dispatch(*args):
-    machine.succeed(as_alice("lys-wmctl dispatch " + " ".join(args)))
+def focus_workspace(workspace):
+    machine.succeed(as_alice(f"lysctl workspace focus {workspace}"))
 
 
 def protocol_errors(name):
@@ -38,7 +38,7 @@ def protocol_errors(name):
 def dump():
     print(machine.execute("for f in /tmp/*.log; do echo \"== $f\"; tail -30 \"$f\"; done")[1])
     print(machine.execute("journalctl -b --no-pager -t lys-wm | tail -60")[1])
-    print(machine.execute(as_alice("lys-wmctl windows") + " | jq -c '.[] | {id, app_id, title, rect}'")[1])
+    print(machine.execute(as_alice("lysctl window list --json") + " | jq -c '.[] | {id, app_id, title, rect}'")[1])
 
 
 def inset(window):
@@ -62,12 +62,12 @@ def bar_drawn():
 def check_windows():
     checked = {}
     for workspace, name in enumerate(params["windows"], start=2):
-        dispatch("workspace", str(workspace))
+        focus_workspace(workspace)
         wait_for_region(*WORK_AREA, "$2 == 1", 60)
         before = set(windows())
         launch(name)
         machine.wait_until_succeeds(
-            as_alice("lys-wmctl windows") + f" | jq -e 'map(.id) - {json.dumps(sorted(before))} | length > 0'",
+            as_alice("lysctl window list --json") + f" | jq -e 'map(.id) - {json.dumps(sorted(before))} | length > 0'",
             timeout=300,
         )
         [id] = [i for i in windows() if i not in before]
@@ -87,7 +87,7 @@ def check_windows():
 
 
 def check_notification():
-    dispatch("workspace", "1")
+    focus_workspace(1)
     launch("mako")
     machine.wait_until_succeeds(f"pgrep -u {USER} mako", timeout=60)
     digest, _, _ = region(880, BAR, 400, 200)
@@ -99,7 +99,7 @@ def check_launcher(name):
     digest, _, _ = region(*WORK_AREA)
     launch(name)
     wait_for_region(*WORK_AREA, f"$1 != \"{digest}\"", 120)
-    machine.wait_until_succeeds(as_alice("lys-wmctl layers") + " | jq -e 'any(.[]; .keyboard_interactivity == \"exclusive\")'", timeout=60)
+    machine.wait_until_succeeds(as_alice("lysctl wm layers --json") + " | jq -e 'any(.[]; .keyboard_interactivity == \"exclusive\")'", timeout=60)
     machine.send_key("esc")
     machine.wait_until_fails(f"pgrep -u {USER} {name}", timeout=60)
 
@@ -117,7 +117,7 @@ def requests(name, request):
 
 
 def check_fifo():
-    dispatch("workspace", "20")
+    focus_workspace(20)
     launch("vkcube")
     machine.wait_until_succeeds("grep -q 'vkcube exit=' /tmp/vkcube.log", timeout=300)
     status, ms = (int(field.split("=")[1]) for field in machine.succeed("grep 'vkcube exit=' /tmp/vkcube.log").split()[1:])
@@ -138,7 +138,7 @@ def check_randr():
     listing = machine.succeed(randr())
     print(listing)
     assert "Virtual-1" in listing, "wlr-randr does not list the output"
-    outputs = as_alice("lys-wmctl outputs")
+    outputs = as_alice("lysctl output list --json")
     machine.succeed(randr("--output Virtual-1 --scale 2"))
     machine.wait_until_succeeds(f"{outputs} | jq -e '.[0].scale == 2 and .[0].rect.width == 640'", timeout=30)
     machine.succeed(randr("--output Virtual-1 --mode 1024x768"))

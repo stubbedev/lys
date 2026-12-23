@@ -23,7 +23,8 @@ Depends:
 Recommends:
  libvulkan1,
  mesa-vulkan-drivers,
- lys-shell (= @VERSION@) | lys-wm
+ lys-shell (= @VERSION@) | lys-wm,
+ lys-ctl
 Breaks:
  lys-shell (<< @VERSION@)
 Description: settings app for the lys desktop

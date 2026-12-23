@@ -226,7 +226,7 @@ func actionChoices(module config.BarModule) []actionChoice {
 		return []actionChoice{shell("settings-action-open-power-menu", ":menu")}
 	case "keybind-mode":
 		return []actionChoice{
-			shell("settings-action-leave-mode-lys-wm", "lys-wmctl dispatch submap reset"),
+			shell("settings-action-leave-mode-lys-wm", "lysctl wm submap reset"),
 			shell("settings-action-leave-mode-hyprland", "hyprctl dispatch submap reset"),
 		}
 	case "keyboard-input":

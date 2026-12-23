@@ -23,6 +23,7 @@ Recommends:
  xwayland,
  xdg-desktop-portal,
  lys-shell,
+ lys-ctl,
  foot,
  mesa-vulkan-drivers
 Description: pure-Go tiling Wayland compositor for the lys desktop
@@ -34,4 +35,4 @@ Description: pure-Go tiling Wayland compositor for the lys desktop
  configuration that routes every portal to lys-shell. The session puts
  lys's xdg-open first on PATH, which opens with lys's default apps and
  asks the OpenURI portal for a type no app is the default for.
- lys-wmctl queries and drives a running lys-wm over its IPC socket.
+ lysctl, from lys-ctl, queries and drives a running lys-wm.

@@ -31,7 +31,7 @@ def dropped(log, path):
 def drop_case(source_name, target_name, path):
     machine.succeed(f"echo {source_name} > {path} && chmod a+r {path}")
     target = open_window(target_name)
-    machine.succeed(as_alice("lys-wmctl dispatch togglefloating"))
+    machine.succeed(as_alice("lysctl window float off"))
     wait_for(f"the {target_name} window tiled", lambda: not window_titled(target["title"], target["app_id"])["floating"])
     target = window_titled(target["title"], target["app_id"])
     source = open_window(source_name)

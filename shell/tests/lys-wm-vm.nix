@@ -103,10 +103,10 @@ let
         machine.wait_until_fails("kill -0 $(cat /tmp/lys/wl-copy.pid)", timeout=10)
 
     def launcher_open():
-        return any(l["namespace"] == "lys-shell-launcher" for l in json.loads(clip_run("lys-wmctl layers")))
+        return any(l["namespace"] == "lys-shell-launcher" for l in json.loads(clip_run("lysctl wm layers --json")))
 
     def active_app():
-        return next((w["app_id"] for w in json.loads(clip_run("lys-wmctl windows")) if w["focused"]), None)
+        return next((w["app_id"] for w in json.loads(clip_run("lysctl window list --json")) if w["focused"]), None)
 
     try:
         with subtest("a copy outlives the client that made it"):
@@ -133,9 +133,9 @@ let
             clip_wait("the newer copy on the clipboard", lambda: pasted_text() == "newer-entry")
             time.sleep(1)
 
-            terminals = len(json.loads(clip_run("lys-wmctl windows")))
-            clip_run("lys-wmctl dispatch exec foot")
-            clip_wait("a new foot window", lambda: len(json.loads(clip_run("lys-wmctl windows"))) == terminals + 1, tries=60)
+            terminals = len(json.loads(clip_run("lysctl window list --json")))
+            clip_run('lysctl wm dispatch "exec foot"')
+            clip_wait("a new foot window", lambda: len(json.loads(clip_run("lysctl window list --json"))) == terminals + 1, tries=60)
             clip_wait("the new foot focused", lambda: active_app() == "foot", tries=60)
             time.sleep(2)
             machine.send_chars("cat > /tmp/lys/pasted\n")
@@ -332,14 +332,14 @@ in
         def run_bg(command, log):
             machine.succeed(f"su - ${user} -c '{env} {command} > /tmp/lys/{log} 2>&1 &'")
 
-        def wmctl(args):
-            return json.loads(run(f"lys-wmctl {args}"))
+        def lysctl(args):
+            return json.loads(run(f"lysctl {args} --json"))
 
         def focused(field):
-            return next((w[field] for w in wmctl("windows") if w["focused"]), None)
+            return next((w[field] for w in lysctl("window list") if w["focused"]), None)
 
         def dispatch(action):
-            run(f"lys-wmctl dispatch {action}")
+            run(f'lysctl wm dispatch "{action}"')
 
         def events(kind):
             found = []
@@ -374,18 +374,18 @@ in
                 machine.copy_from_machine(path)
 
         def outputs():
-            return sorted(wmctl("outputs"), key=lambda o: o["name"])
+            return sorted(lysctl("output list"), key=lambda o: o["name"])
 
         def windows():
-            return wmctl("windows")
+            return lysctl("window list")
 
         def focused_workspace():
-            return [w["id"] for w in wmctl("workspaces") if w["focused"]]
+            return [w["id"] for w in lysctl("workspace list") if w["focused"]]
 
         def count(line):
             return shell_log().count(line)
 
-        run_bg("lys-wmctl watch", "events.jsonl")
+        run_bg("lysctl wm watch --json", "events.jsonl")
 
         wait("both outputs", lambda: [o["name"] for o in outputs()] == ["Virtual-1", "Virtual-2"])
         first, second = outputs()
@@ -496,13 +496,13 @@ in
         shot("03-title-renamed")
 
         renamed = region(*title_strip(out))
-        shown = wmctl("workspaces")
+        shown = lysctl("workspace list")
         print("workspaces:", shown)
         dispatch("workspace 5")
         wait("workspace 5 focused", lambda: focused_workspace() == [5])
         wait("the bar to follow the empty workspace", lambda: region(*title_strip(out)) != renamed, tries=20)
         shot("04-workspace-5")
-        print("workspaces:", wmctl("workspaces"))
+        print("workspaces:", lysctl("workspace list"))
 
         def click(x, y):
             layout = outputs()
@@ -697,7 +697,7 @@ in
             else:
                 wait(f"the {mode} dialog's confirm button on screen", lambda: len(confirm_points()) > shown)
                 x, y = map(int, confirm_points()[-1])
-                dialog = [l for l in wmctl("layers") if l["namespace"] == "lys-shell-portal-dialog"][0]["rect"]
+                dialog = [l for l in lysctl("wm layers") if l["namespace"] == "lys-shell-portal-dialog"][0]["rect"]
                 click(dialog["x"] + x, dialog["y"] + y)
 
         portals = "/run/current-system/sw/share/xdg-desktop-portal/portals"

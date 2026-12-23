@@ -26,7 +26,7 @@ const (
 	// Program is lys-wm, which checks every change.
 	Program = "lys-wm"
 	// Control is the program that speaks to the running lys-wm.
-	Control    = "lys-wmctl"
+	Control    = "lysctl"
 	notRunning = 3
 	toolLimit  = 10 * time.Second
 	// A file edited by hand between the read and the write is read again.
@@ -400,7 +400,7 @@ func (f *File) check(t target, data []byte) error {
 }
 
 func (f *File) reload() (Reload, error) {
-	_, err := f.tool(Control, "reload")
+	_, err := f.tool(Control, "wm", "reload")
 	if err == nil {
 		return Reloaded, nil
 	}

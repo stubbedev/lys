@@ -92,7 +92,7 @@ func startDisplays(t *testing.T) *displaysRig {
 
 func (r *displaysRig) outputs(t *testing.T) map[string]wmOutput {
 	t.Helper()
-	out, err := r.s.Ctl("outputs")
+	out, err := r.s.Ctl("output", "list", "--json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestDraggingTheSecondOutputLeftAndKeepingWritesPositionsLysWMTakes(t *testi
 		o := r.outputs(t)
 		return o[secondOutput].Rect.X == 0 && o["HEADLESS-1"].Rect.X == o[secondOutput].Rect.Width
 	}, "lys-wm reporting the kept layout")
-	if _, err := r.s.Ctl("reload"); err != nil {
+	if _, err := r.s.Ctl("wm", "reload"); err != nil {
 		t.Fatal(err)
 	}
 	o := r.outputs(t)

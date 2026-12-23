@@ -21215,41 +21215,6 @@
       "regexp"
     ]
   },
-  "wm/cmd/lys-wmctl": {
-    "imports": [
-      "lib/wmipc",
-      "lib/wmipc/wmclient",
-      "wm/internal/wm"
-    ],
-    "external": [
-      "context",
-      "encoding/json",
-      "errors",
-      "flag",
-      "fmt",
-      "io",
-      "os",
-      "os/exec",
-      "path/filepath",
-      "strconv",
-      "strings"
-    ],
-    "testImports": [
-      "lib/testhome",
-      "wm/internal/ipc",
-      "wm/internal/loop",
-      "wm/internal/testenv"
-    ],
-    "testExternal": [
-      "bufio",
-      "bytes",
-      "image",
-      "net",
-      "slices",
-      "sync",
-      "testing"
-    ]
-  },
   "wm/internal/alphamodifier": {
     "imports": [
       "wm/internal/protocol/server/alphamodifier",

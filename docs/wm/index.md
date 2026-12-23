@@ -29,7 +29,7 @@ features:
   - title: A finished look by default
     details: Rounded corners, gaps, soft shadows, borders and spring animations out of the box, with blur behind bars and dropdowns on a GPU. Each is a config key.
   - title: One config file, one socket
-    details: One validated YAML file whose errors name file, line and key, and lys-wmctl with a JSON protocol and event stream.
+    details: One validated YAML file whose errors name file, line and key, and lysctl over a JSON protocol and event stream.
   - title: Packaged
     details: A NixOS module, a home-manager module, and Debian, Ubuntu, Fedora and tarball release builds.
 ---

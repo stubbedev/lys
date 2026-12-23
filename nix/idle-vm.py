@@ -28,7 +28,7 @@ def lys_threads(report, wm):
 
 
 def flips():
-    return {o["output"]: o["flips"] for o in json.loads(machine.succeed(as_alice("lys-wmctl flips")))}
+    return {o["output"]: o["flips"] for o in json.loads(machine.succeed(as_alice("lysctl output frames --json")))}
 
 
 def minute(back=0):
@@ -40,7 +40,7 @@ def clear_of_the_clock(seconds):
     if left > seconds + CLOCK_REDRAW:
         return
     before = json.dumps(flips())
-    machine.wait_until_succeeds(f"{as_alice('lys-wmctl flips')} | jq -e --argjson before '{before}' 'all(.[]; .flips > $before[.output])'", timeout=90)
+    machine.wait_until_succeeds(f"{as_alice('lysctl output frames --json')} | jq -e --argjson before '{before}' 'all(.[]; .flips > $before[.output])'", timeout=90)
 
 
 def measure(window, unit=None):
@@ -147,7 +147,7 @@ problems = over_budget({name: found[name] for name in unrelated}, PROBE, unrelat
 assert not problems, f"uevents of a subsystem nothing acts on woke lys: {'; '.join(problems)}"
 
 BUSY = "app-busy-1.scope"
-WINDOWS = as_alice("lys-wmctl windows")
+WINDOWS = as_alice("lysctl window list --json")
 
 
 def busy_property(name):
@@ -173,7 +173,7 @@ shown = measure(PROBE, BUSY)[1][BUSY]["wakeups"]
 assert shown * WINDOW / PROBE >= BUDGETS["shown_client_wakeups"], f"a shown busy client woke only {shown} times in {PROBE}s: it is not busy, so hiding it proves nothing"
 assert busy_property("CPUWeight") == "[not set]", f"a shown app has CPUWeight {busy_property('CPUWeight')}"
 
-machine.succeed(as_alice("lys-wmctl dispatch workspace 9"))
+machine.succeed(as_alice("lysctl workspace focus 9"))
 machine.wait_until_succeeds(f"[ \"$({WINDOWS} | jq -c '[.[].asleep]')\" = '[true]' ]", timeout=30)
 machine.wait_until_succeeds(f"[ \"$({as_alice(f'systemctl --user show -P CPUWeight {BUSY}')})\" = 20 ]", timeout=30)
 assert busy_property("IOWeight") == "20", f"a napping app has IOWeight {busy_property('IOWeight')}"
@@ -185,7 +185,7 @@ assert hidden <= BUDGETS["hidden_client_wakeups"], f"a hidden busy client woke {
 problems = over_budget(found, WINDOW, idle_wakeups(WINDOW)) + over_flips(found)
 assert not problems, f"with a busy client hidden: {'; '.join(problems)}"
 
-machine.succeed(as_alice("lys-wmctl dispatch workspace 1"))
+machine.succeed(as_alice("lysctl workspace focus 1"))
 machine.wait_until_succeeds(f"[ \"$({as_alice(f'systemctl --user show -P CPUWeight {BUSY}')})\" = '[not set]' ]", timeout=10)
 assert asleep() == "[false]", f"a shown window is still asleep: {asleep()}"
 assert busy_slack() == 50_000, f"a woken app's timer slack is {busy_slack()} ns, want the default"

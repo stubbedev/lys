@@ -18,7 +18,7 @@
 | Directory | What it is | Binary or import path |
 | --- | --- | --- |
 | [`shell/`](shell) | Desktop shell: bar, notifications, launcher, wallpaper, dialogs, desktop portal | `lys-shell` |
-| [`wm/`](wm) | Tiling Wayland compositor | `lys-wm`, `lys-wmctl` |
+| [`wm/`](wm) | Tiling Wayland compositor | `lys-wm` |
 | [`login/`](login) | Display manager, greeter and lock screen | `lys-login` |
 | [`settings/`](settings) | Settings app for lys-shell and lys-wm | `lys-settings` |
 | [`viewer/`](viewer) | Viewer for pictures, videos and documents, the default app for them | `lys-viewer` |

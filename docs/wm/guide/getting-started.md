@@ -83,7 +83,7 @@ mkdir -p ~/.config/lys-wm
 lys-wm --default-config > ~/.config/lys-wm/config.yaml
 ```
 
-Edit it, then press `SUPER + SHIFT + R` or run `lys-wmctl reload`. Nothing
+Edit it, then press `SUPER + SHIFT + R` or run `lysctl wm reload`. Nothing
 reloads automatically. For example, a keyboard layout:
 
 ```yaml
@@ -100,9 +100,9 @@ every key, [Actions](../actions) every action.
 ## Script it
 
 ```sh
-lys-wmctl windows
-lys-wmctl dispatch workspace 3
-lys-wmctl watch
+lysctl window list
+lysctl workspace focus 3
+lysctl wm watch
 ```
 
 See [IPC](../ipc).

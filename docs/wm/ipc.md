@@ -3,28 +3,29 @@
 lys-wm listens on `$XDG_RUNTIME_DIR/lys-wm/<WAYLAND_DISPLAY>.sock` and exports
 the path as `LYS_WM_SOCKET` to everything it starts.
 
-## lys-wmctl
+## lysctl
 
-`lys-wmctl` finds the socket through `--socket <path>`, then `LYS_WM_SOCKET`,
-then the only socket in `$XDG_RUNTIME_DIR/lys-wm`.
+`lysctl`, the desktop's command line, speaks this protocol. It finds the socket
+through `LYS_WM_SOCKET`, then takes the only socket in
+`$XDG_RUNTIME_DIR/lys-wm`. Each noun lists its commands with `lysctl <noun>
+--help`:
 
-| Command | Does |
+| Noun | Covers |
 | --- | --- |
-| `dispatch <action> [args...]` | Run an [action](./actions) |
-| `batch <action>...` | Run each argument as an action, in order, as one [batch](#batches) |
-| `reload` | Same as `dispatch reload`; prints what the config did not apply as warnings |
-| `upgrade [--notice] <path>` | Move the session to another lys-wm binary; see [Upgrading in place](./guide/upgrade) |
-| `outputs`, `workspaces`, `windows`, `active_window`, `submap`, `layout`, `keyboard_layouts`, `locks`, `reduced_motion`, `overview`, `scratchpads`, `config_problems`, `layers`, `devices`, `binds`, `cast_target`, `flips`, `binary`, `workspace_layouts`, `version` | Print that [query](#results) as JSON |
-| `pick_window` | Wait for a click and print the ID of the window under it; fails when none is, and Escape cancels |
-| `watch [--snapshot]` | Print [events](#events) as JSON lines until lys-wm exits |
-| `icon <window> <size>` | Print the window's icon buffer closest to `size` pixels |
-| `output create [--name <name>] [--scale <s>] <w>x<h>[@<hz>]` | Add a [virtual output](#virtual-outputs), 60 Hz by default; prints `{"name":...}` |
-| `output remove <name>` | Remove a virtual output |
-| `set_workspace_layout <json>` | Build one [workspace layout](#workspace-layouts), given as one JSON argument |
+| `lysctl window` | The windows: their focus, their place and how each shows |
+| `lysctl workspace` | The workspaces, the scratchpads and the [workspace layouts](#workspace-layouts) |
+| `lysctl output` | The outputs, their power and the [virtual outputs](#virtual-outputs) |
+| `lysctl input` | The input devices, the keyboard layout and the lock keys |
+| `lysctl wm` | lys-wm itself: its config, binds, submap, overview, [events](#events) and [upgrade](./guide/upgrade) |
 
-Exit status: 0 on success, 3 when no lys-wm answers on the socket, 4 when an
-`upgrade` is refused, 5 when the lys-wm there speaks another version of the
-protocol, 1 for any other failure (the error goes to stderr).
+`lysctl wm dispatch <action>...` runs any [action](./actions), each quoted as one
+argument, as one [batch](#batches). `--json` prints a command's result as this
+protocol gives it.
+
+Exit status: 0 on success, 2 for a command line it cannot read, 3 when no lys-wm
+answers on the socket, 4 when lys-wm refuses, 5 when the lys-wm there speaks
+another version of the protocol, 1 for any other failure (the error goes to
+stderr).
 
 ## Protocol
 
@@ -68,10 +69,10 @@ A field a request does not have is an error. The response always has
 `message` is for people; match on `code`.
 
 `version` changes when the protocol does incompatibly. A client refuses any
-version but its own, naming both, as `lys-wmctl` does. It meets another one
+version but its own, naming both, as `lysctl` does. It meets another one
 when an [upgrade](./guide/upgrade) has moved the session to another lys-wm and
 the client has not been restarted, or the other way round. `upgrade` is the
-one request `lys-wmctl` also makes of a lys-wm of version 1, so that a session
+one request `lysctl` also makes of a lys-wm of version 1, so that a session
 can leave it.
 
 Go programs of this repository use `lib/wmipc`, which declares every request,
@@ -319,18 +320,18 @@ last until removed or until lys-wm exits, and block an
 The `debug` action works on a live session:
 
 ```sh
-lys-wmctl dispatch debug damage on      # tint each frame's damage, fading over 8 frames
-lys-wmctl dispatch debug opaque on      # tint what the culler treats as opaque
-lys-wmctl dispatch debug planes on      # tint composited frames; untinted = direct scanout or overlay plane
-lys-wmctl dispatch debug trace start /tmp/frames.jsonl
-lys-wmctl dispatch debug trace stop     # same format as -frame-trace; see Frame pacing
-lys-wmctl dispatch debug profile start /tmp/cpu.pprof
-lys-wmctl dispatch debug profile stop
-lys-wmctl dispatch debug heap /tmp/heap.pprof
-lys-wmctl dispatch debug protocol on    # keep each client's recent Wayland messages in memory
-lys-wmctl dispatch debug protocol dump /tmp/wire.log
-lys-wmctl dispatch debug protocol off   # drop them
-lys-wmctl dispatch debug spin 500       # run the compositor thread 500 ms without blocking
+lysctl wm dispatch "debug damage on"            # tint each frame's damage, fading over 8 frames
+lysctl wm dispatch "debug opaque on"            # tint what the culler treats as opaque
+lysctl wm dispatch "debug planes on"            # tint composited frames; untinted = direct scanout or overlay plane
+lysctl wm dispatch "debug trace start /tmp/frames.jsonl"
+lysctl wm dispatch "debug trace stop"           # same format as -frame-trace; see Frame pacing
+lysctl wm dispatch "debug profile start /tmp/cpu.pprof"
+lysctl wm dispatch "debug profile stop"
+lysctl wm dispatch "debug heap /tmp/heap.pprof"
+lysctl wm dispatch "debug protocol on"          # keep each client's recent Wayland messages in memory
+lysctl wm dispatch "debug protocol dump /tmp/wire.log"
+lysctl wm dispatch "debug protocol off"         # drop them
+lysctl wm dispatch "debug spin 500"             # run the compositor thread 500 ms without blocking
 ```
 
 - Overlays take `on`, `off` or `toggle` (default). They are drawn after the

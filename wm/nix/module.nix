@@ -11,16 +11,17 @@
     lib,
     pkgs,
     cfg,
+    lysctl,
   }: {
     description = "Move the running lys-wm session to the lys-wm installed with it";
-    exec = "${lib.getExe' cfg.package "lys-wmctl"} upgrade --notice ${lib.getExe cfg.package}";
+    exec = "${lysctl} wm upgrade --notice ${lib.getExe cfg.package}";
     refused = 4;
     clients = lib.optional (cfg.clients != {}) "${pkgs.writeShellScript "lys-wm-restart-clients" ''
       set -euo pipefail
       code=0
-      running=$(${lib.getExe' cfg.package "lys-wmctl"} binary) || code=$?
+      running=$(${lysctl} wm binary) || code=$?
       case $code in
-        0) running=$(${lib.getExe pkgs.jq} -r . <<< "$running") ;;
+        0) ;;
         ${toString otherVersion}) exit 0 ;;
         *) exit "$code" ;;
       esac
@@ -69,7 +70,10 @@
     ...
   }: let
     cfg = config.programs.lys-wm;
+    lysctl = lib.getExe config.programs.lys-ctl.package;
   in {
+    imports = [self.nixosModules.lys-ctl];
+
     options.programs.lys-wm = options {
       inherit lib pkgs;
       description = "lys-wm, a tiling Wayland compositor, as a display manager session";
@@ -78,6 +82,7 @@
     config = lib.mkIf cfg.enable (lib.mkMerge [
       {
         environment.systemPackages = [cfg.package];
+        programs.lys-ctl.enable = lib.mkDefault true;
         programs.foot.enable = lib.mkDefault true;
         systemd.packages = [cfg.package];
         security.pam.loginLimits = [
@@ -98,7 +103,7 @@
         services.pipewire.extraConfig.pipewire.${noX11Bell.name} = lib.mkDefault noX11Bell.config;
         xdg.portal.configPackages = lib.mkDefault [cfg.package];
         systemd.user.services.lys-wm-upgrade = let
-          unit = upgrade {inherit lib pkgs cfg;};
+          unit = upgrade {inherit lib pkgs cfg lysctl;};
         in {
           inherit (unit) description;
           wantedBy = [sessionTarget];
@@ -130,6 +135,7 @@
     ...
   }: let
     cfg = config.programs.lys-wm;
+    lysctl = lib.getExe config.programs.lys-ctl.package;
     yaml = pkgs.formats.yaml {};
     configFile = pkgs.runCommand "lys-wm-config.yaml" {} ''
       mkdir lys-wm
@@ -139,7 +145,6 @@
     '';
     reload = pkgs.writeShellScript "lys-wm-reload" ''
       set -euo pipefail
-      wmctl=${lib.getExe' cfg.package "lys-wmctl"}
       say() {
         [[ -z $2 ]] || while IFS= read -r line; do
           printf '%s: %s\n' "$1" "$line" >&2
@@ -149,9 +154,9 @@
       for socket in "$1"/*.sock; do
         [[ -S $socket ]] || continue
         code=0
-        running=$("$wmctl" --socket "$socket" binary 2>&1) || code=$?
+        running=$(LYS_WM_SOCKET=$socket ${lysctl} wm binary 2>&1) || code=$?
         case $code in
-          0) running=$(${lib.getExe pkgs.jq} -r . <<< "$running") ;;
+          0) ;;
           3) continue ;;
           ${toString otherVersion}) running= ;;
           *)
@@ -165,7 +170,7 @@
           continue
         fi
         code=0
-        output=$("$wmctl" --socket "$socket" reload 2>&1) || code=$?
+        output=$(LYS_WM_SOCKET=$socket ${lysctl} wm reload 2>&1) || code=$?
         case $code in
           0) ;;
           3) continue ;;
@@ -176,6 +181,8 @@
       exit "$status"
     '';
   in {
+    imports = [self.homeModules.lys-ctl];
+
     options.programs.lys-wm =
       options {
         inherit lib pkgs;
@@ -206,6 +213,7 @@
 
     config = lib.mkIf cfg.enable {
       home.packages = [cfg.package];
+      programs.lys-ctl.enable = lib.mkDefault true;
       home.file.".profile".text = ''
         . "${config.home.sessionVariablesPackage}/etc/profile.d/hm-session-vars.sh"
       '';
@@ -227,7 +235,7 @@
       };
       xdg.configFile."systemd/user/${sessionTarget}".source = "${cfg.package}/share/systemd/user/${sessionTarget}";
       systemd.user.services.lys-wm-upgrade = let
-        unit = upgrade {inherit lib pkgs cfg;};
+        unit = upgrade {inherit lib pkgs cfg lysctl;};
       in {
         Unit = {
           Description = unit.description;

@@ -51,14 +51,14 @@ func (s *tools) run(_ context.Context, argv ...string) ([]byte, error) {
 			return nil, &ToolError{Argv: argv, Exit: 1, Stderr: candidate + ":1: " + s.reject, Err: errors.New("exit status 1")}
 		}
 		return nil, nil
-	case "lys-wmctl reload":
+	case Control + " wm":
 		return nil, s.reloadErr
 	}
 	return nil, fmt.Errorf("unexpected program: %q", argv)
 }
 
 func (s *tools) ran(name string) bool {
-	return slices.ContainsFunc(s.calls, func(argv []string) bool { return argv[0]+" "+argv[1] == name })
+	return slices.ContainsFunc(s.calls, func(argv []string) bool { return strings.HasPrefix(strings.Join(argv, " "), name) })
 }
 
 func (s *tools) check(t *testing.T) []string {
@@ -151,7 +151,7 @@ func TestAChangeIsCheckedWrittenToTheOverridesAndReloadedInThatOrder(t *testing.
 	if got, ok := flagValue(s.check(t), "--config"); !ok || got != config {
 		t.Fatalf("checked against %q", got)
 	}
-	if !s.ran("lys-wmctl reload") {
+	if !s.ran("lysctl wm reload") {
 		t.Fatal("no reload")
 	}
 	info, err := os.Stat(runtime)
@@ -176,7 +176,7 @@ func TestSeveralEditsAreOneWriteAndOneReload(t *testing.T) {
 	}
 	reloads := 0
 	for _, argv := range s.calls {
-		if argv[0] == "lys-wmctl" {
+		if argv[0] == Control {
 			reloads++
 		}
 	}
@@ -219,7 +219,7 @@ func TestARefusedChangeLeavesTheOverridesAndDoesNotReload(t *testing.T) {
 	if got := read(t, runtime); got != before {
 		t.Fatalf("%q", got)
 	}
-	if s.ran("lys-wmctl reload") {
+	if s.ran("lysctl wm reload") {
 		t.Fatal("reloaded after a refusal")
 	}
 	only(t, filepath.Dir(runtime), "runtime.yaml")
@@ -274,7 +274,7 @@ func TestResettingAnOverrideRemovesOnlyIt(t *testing.T) {
 	if got := read(t, runtime); got != "tearing: true\n" {
 		t.Fatalf("%q", got)
 	}
-	if !s.ran("lys-wmctl reload") {
+	if !s.ran("lysctl wm reload") {
 		t.Fatal("no reload")
 	}
 }
@@ -499,7 +499,7 @@ func TestAFileThatKeepsChangingIsGivenUpOn(t *testing.T) {
 }
 
 func TestNoRunningLysWMIsNotAFailure(t *testing.T) {
-	s := &tools{reloadErr: &ToolError{Exit: notRunning, Stderr: "lys-wmctl: no socket", Err: errors.New("exit status 3")}}
+	s := &tools{reloadErr: &ToolError{Exit: notRunning, Stderr: "lysctl wm reload: no socket", Err: errors.New("exit status 3")}}
 	f, _, runtime := openIn(t, s)
 	write(t, runtime, "gaps:\n  inner: 1\n", 0o644)
 	reload, err := f.Apply(setGaps)
@@ -512,7 +512,7 @@ func TestNoRunningLysWMIsNotAFailure(t *testing.T) {
 }
 
 func TestAFailedReloadSaysTheChangeWasSaved(t *testing.T) {
-	s := &tools{reloadErr: &ToolError{Exit: 1, Stderr: "lys-wmctl: bad layout", Err: errors.New("exit status 1")}}
+	s := &tools{reloadErr: &ToolError{Exit: 1, Stderr: "lysctl wm reload: bad layout", Err: errors.New("exit status 1")}}
 	f, _, runtime := openIn(t, s)
 	write(t, runtime, "gaps:\n  inner: 1\n", 0o644)
 	_, err := f.Apply(setGaps)
@@ -820,7 +820,7 @@ func TestACheckAsksLysWMAboutTheEditedOverridesAndWritesNothing(t *testing.T) {
 	if got := read(t, runtime); got != before {
 		t.Fatalf("%q", got)
 	}
-	if s.ran("lys-wmctl reload") {
+	if s.ran("lysctl wm reload") {
 		t.Fatal("a check reloaded")
 	}
 	only(t, filepath.Dir(runtime), "runtime.yaml")

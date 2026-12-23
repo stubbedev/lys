@@ -45,7 +45,7 @@ func TestAnOutputRowShowsWhenTheDisplayCanUseItOrItsRuleSetsIt(t *testing.T) {
 func TestTheDisplayNoteSaysWhyEveryOptionShows(t *testing.T) {
 	tr := locale.T()
 	known := map[string]wmipc.OutputCapabilities{"DP-1": {MaxBitDepth: wmipc.Depth8}}
-	broken := errors.New("lys-wmctl: broken pipe")
+	broken := errors.New("lysctl output list: broken pipe")
 	for _, c := range []struct {
 		name    string
 		caps    outputCapabilities
@@ -69,7 +69,7 @@ func TestTheDisplayNoteSaysWhyEveryOptionShows(t *testing.T) {
 	if _, ok := (outputCapabilities{read: true, byName: known}).of("DP-1"); !ok {
 		t.Error("a shown display's capabilities are not known")
 	}
-	if _, ok := (outputCapabilities{read: true, byName: known, err: errors.New("lys-wmctl: broken")}).of("DP-1"); ok {
+	if _, ok := (outputCapabilities{read: true, byName: known, err: errors.New("lysctl output list: broken")}).of("DP-1"); ok {
 		t.Error("capabilities read with an error are known")
 	}
 }

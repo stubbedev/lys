@@ -63,7 +63,7 @@ func (w *fakeWM) run(_ context.Context, argv ...string) ([]byte, error) {
 			return nil, &wmconfig.ToolError{Argv: argv, Exit: 1, Stderr: candidate + ":3: " + w.reject, Err: errors.New("exit status 1")}
 		}
 		return nil, nil
-	case "lys-wmctl reload":
+	case wmconfig.Control + " wm":
 		w.reloads++
 		return nil, nil
 	}
@@ -817,7 +817,7 @@ func TestResetAllReachesTheWMOverridesBeforeAnyWMPageOpened(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "config"))
 	bin := filepath.Join(dir, "bin")
 	log := filepath.Join(dir, "calls")
-	for _, program := range []string{"lys-wm", "lys-wmctl"} {
+	for _, program := range []string{wmconfig.Program, wmconfig.Control} {
 		writeFile(t, filepath.Join(bin, program), "#!/bin/sh\necho \"$0 $*\" >> "+log+"\n")
 		if err := os.Chmod(filepath.Join(bin, program), 0o755); err != nil {
 			t.Fatal(err)
@@ -831,7 +831,7 @@ func TestResetAllReachesTheWMOverridesBeforeAnyWMPageOpened(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 	calls := fileText(t, log)
-	if !strings.Contains(calls, "lys-wm --check-config --runtime") || !strings.Contains(calls, "lys-wmctl reload") {
+	if !strings.Contains(calls, "lys-wm --check-config --runtime") || !strings.Contains(calls, "lysctl wm reload") {
 		t.Fatalf("%q", calls)
 	}
 }

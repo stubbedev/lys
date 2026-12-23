@@ -50,13 +50,19 @@ func start(t *testing.T) *session {
 	return s
 }
 
-func (s *session) reducedMotion() string {
+func (s *session) reducedMotion() bool {
 	s.t.Helper()
-	out, err := s.Ctl("reduced_motion")
+	out, err := s.Ctl("wm", "status", "--json")
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	return out
+	var status struct {
+		ReducedMotion bool `json:"reduced_motion"`
+	}
+	if err := json.Unmarshal([]byte(out), &status); err != nil {
+		s.t.Fatalf("lysctl wm status answered %q: %v", out, err)
+	}
+	return status.ReducedMotion
 }
 
 const declared = "# my config\nxwayland:\n  enabled: false # no X here\n"
@@ -163,16 +169,16 @@ var motion = []string{"animations", "reduced_motion"}
 
 func TestAChangeReachesTheRunningCompositorAndARefusedOneDoesNot(t *testing.T) {
 	s := start(t)
-	if got := s.reducedMotion(); got != "false" {
-		t.Fatalf("at the start: %s", got)
+	if got := s.reducedMotion(); got {
+		t.Fatalf("at the start: %t", got)
 	}
 
 	reload, err := s.file.Apply([]wmconfig.Edit{{Path: motion, Value: true}})
 	if err != nil || reload != wmconfig.Reloaded {
 		t.Fatalf("%v, %v", reload, err)
 	}
-	if got := s.reducedMotion(); got != "true" {
-		t.Fatalf("the running lys-wm did not take the change: %s", got)
+	if got := s.reducedMotion(); !got {
+		t.Fatalf("the running lys-wm did not take the change: %t", got)
 	}
 	if got := s.overrides(); got != "animations:\n  reduced_motion: true\n" {
 		t.Fatalf("%q", got)
@@ -200,8 +206,8 @@ func TestAChangeReachesTheRunningCompositorAndARefusedOneDoesNot(t *testing.T) {
 	if s.overrides() != before {
 		t.Fatal("a refused change reached the file")
 	}
-	if got := s.reducedMotion(); got != "true" {
-		t.Fatalf("after a refusal: %s", got)
+	if got := s.reducedMotion(); !got {
+		t.Fatalf("after a refusal: %t", got)
 	}
 
 	_, err = s.file.Apply([]wmconfig.Edit{{Path: []string{"no_such_key"}, Value: 1}})
@@ -212,8 +218,8 @@ func TestAChangeReachesTheRunningCompositorAndARefusedOneDoesNot(t *testing.T) {
 	if _, err := s.file.Apply([]wmconfig.Edit{{Path: motion, Unset: true}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.reducedMotion(); got != "false" {
-		t.Fatalf("after removing the override: %s", got)
+	if got := s.reducedMotion(); got {
+		t.Fatalf("after removing the override: %t", got)
 	}
 	if k := source(t, motion); k.Source != "" {
 		t.Fatalf("a reset key still comes from %+v", k)
@@ -225,8 +231,8 @@ func TestAChangeReachesTheRunningCompositorAndARefusedOneDoesNot(t *testing.T) {
 	if _, err := s.file.ResetAll(); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.reducedMotion(); got != "false" {
-		t.Fatalf("after a reset of everything: %s", got)
+	if got := s.reducedMotion(); got {
+		t.Fatalf("after a reset of everything: %t", got)
 	}
 	agreesWithLysWM(t, s.file)
 
@@ -255,8 +261,8 @@ func TestAHomeManagerLinkTakesChangesAsOverridesAndStays(t *testing.T) {
 	if _, err := s.file.Apply([]wmconfig.Edit{{Path: motion, Value: true}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.reducedMotion(); got != "true" {
-		t.Fatalf("%s", got)
+	if got := s.reducedMotion(); !got {
+		t.Fatalf("%t", got)
 	}
 	if target, err := os.Readlink(s.Path); err != nil || target != store {
 		t.Fatalf("the link moved: %q, %v", target, err)
@@ -357,14 +363,14 @@ func TestTheAppOpensOnALysWMPageAsAClientOfLysWM(t *testing.T) {
 		}
 	})
 	waittest.UntilSlow(t, func() bool {
-		windows, err := s.Ctl("windows")
+		windows, err := s.Ctl("window", "list", "--json")
 		return err == nil && strings.Contains(windows, settingsApp)
 	}, "settings window")
 }
 
 func (s *session) settingsWindows() int {
 	s.t.Helper()
-	out, err := s.Ctl("windows")
+	out, err := s.Ctl("window", "list", "--json")
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -488,13 +494,13 @@ type activeWindow struct {
 }
 
 func (s *session) active() activeWindow {
-	out, err := s.Ctl("active_window")
+	out, err := s.Ctl("window", "show", "--json")
 	if err != nil {
 		return activeWindow{Err: err}
 	}
 	var w activeWindow
 	if err := json.Unmarshal([]byte(out), &w); err != nil {
-		return activeWindow{Err: fmt.Errorf("lys-wmctl active_window answered %q: %w", out, err)}
+		return activeWindow{Err: fmt.Errorf("lysctl window show answered %q: %w", out, err)}
 	}
 	return w
 }
@@ -555,7 +561,7 @@ func TestTheShortcutRecorderHoldsLysWMsBindsOffAndWritesTheChord(t *testing.T) {
 		return strings.Contains(s.overrides(), "chord: SUPER + SHIFT + J")
 	}, "the recorded chord in lys-wm's syntax, taken by lys-wm")
 	waittest.UntilSlow(t, func() bool { return !s.inhibiting() }, "the inhibitor dropped once the chord was recorded")
-	if problems, err := s.Ctl("config_problems"); err != nil || strings.Contains(problems, "binds") {
+	if problems, err := s.Ctl("wm", "problems"); err != nil || strings.Contains(problems, "binds") {
 		t.Fatalf("lys-wm reports %q, %v", problems, err)
 	}
 }
@@ -630,7 +636,7 @@ func TestARecordedAppShortcutPressesWhatTheAppRegistered(t *testing.T) {
 		o := s.overrides()
 		return strings.Contains(o, "chord: SUPER + ALT + R") && strings.Contains(o, "action: global org.example.Recorder:start")
 	}, "a global bind for the app's shortcut, taken by lys-wm")
-	if out, err := s.Ctl("dispatch", "global", "org.example.Recorder:start"); err != nil {
+	if out, err := s.Ctl("wm", "dispatch", "global org.example.Recorder:start"); err != nil {
 		t.Fatalf("dispatch the bind's action: %v %s", err, out)
 	}
 	if !waittest.ForSlow(t, presses, "the app's shortcut to be pressed") {

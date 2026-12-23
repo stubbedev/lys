@@ -300,7 +300,7 @@ build:
 # through purego by soname), with the xdg-open the packaged session puts
 # first on PATH.
 dist:
-    just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build dist ./cmd/lys-wm ./cmd/lys-wmctl ../shell/cmd/xdg-open
+    just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build dist ./cmd/lys-wm ../shell/cmd/xdg-open
 
 # Regenerate the protocol bindings from lys-lib's protocols.
 generate:
@@ -354,7 +354,7 @@ archive version arch=arch() dist="dist":
     staging="lys-wm-{{ version }}-{{ arch }}-linux"
     rm -rf "${staging}"
     mkdir -p "${staging}"
-    cp "{{ dist }}/lys-wm" "{{ dist }}/lys-wmctl" "{{ dist }}/xdg-open" LICENSE THIRD_PARTY.md \
+    cp "{{ dist }}/lys-wm" "{{ dist }}/xdg-open" LICENSE THIRD_PARTY.md \
         packaging/session/lys-session \
         packaging/systemd/lys-wm-session.target \
         packaging/xdg-desktop-portal/lys-wm-portals.conf \
@@ -398,7 +398,6 @@ smoke-test package:
     }
 
     expect_error 'unknown backend "none"' lys-wm -backend none
-    expect_error 'no command' lys-wmctl
 
     session=/usr/libexec/lys/lys-session
     helper=/usr/libexec/lys/bin/xdg-open

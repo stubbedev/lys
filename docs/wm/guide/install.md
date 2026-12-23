@@ -5,13 +5,16 @@ packages, tarball and Nix modules hold and need.
 
 Every install provides:
 
-- `lys-wm` and `lys-wmctl`
+- `lys-wm`
 - the `lys-wm` display manager session (`lys-wm --systemd --holder`; the Debian and
   Fedora packages start it through `lys-session`, see [xdg-open](#xdg-open))
 - the `lys-wm-session.target` systemd user unit
 - `lys-wm-portals.conf`, the [portal routing](../config#session)
 - login limits (`rtprio 1`, `nice -10`) so the compositor thread can run
   with real-time priority
+
+`lysctl`, which queries and drives a running lys-wm, is in the lys-ctl package:
+the Nix modules install it, and the Debian and Fedora packages recommend it.
 
 ## NixOS
 
@@ -70,10 +73,10 @@ when home-manager runs there:
 
 The file is built with `lys-wm --check-config`, so an unknown key or a bad
 action fails the build with lys-wm's own error, not the next reload. A switch
-that changes it runs `lys-wmctl --socket <socket> reload` for every socket in
+that changes it runs `lysctl wm reload` for every socket in
 `$XDG_RUNTIME_DIR/lys-wm`, after `lys-wm-upgrade.service` has moved the session
 to the new lys-wm, and prints what each reload did not apply. A reload that is
-refused fails the switch. Only a session whose `lys-wmctl binary` is the file of
+refused fails the switch. Only a session whose `lysctl wm binary` is the file of
 the package the config was checked against is reloaded. One that still runs
 another lys-wm, because its upgrade was refused, is skipped with a line naming
 its socket: it takes the config when it upgrades or at the next login.
@@ -150,7 +153,7 @@ limits file and licences, and the [xdg-open](#xdg-open) helper and
 ```sh
 tar xzf lys-wm-<version>-<arch>-linux.tar.gz
 cd lys-wm-<version>-<arch>-linux
-sudo install -m 0755 lys-wm lys-wmctl /usr/bin/
+sudo install -m 0755 lys-wm /usr/bin/
 sudo install -Dm 0644 lys-wm-session.target /usr/lib/systemd/user/lys-wm-session.target
 sudo install -Dm 0644 lys-wm-portals.conf /usr/share/xdg-desktop-portal/lys-wm-portals.conf
 sudo install -Dm 0644 lys-wm.desktop /usr/share/wayland-sessions/lys-wm.desktop
@@ -174,8 +177,7 @@ work on every install.
 
 ```sh
 lys-wm -backend none     # unknown backend "none" (available: drm, nested, headless)
-lys-wmctl                # no command
 ```
 
-Both exit 1, which shows the binaries load. Then
+It exits 1, which shows the binary loads. Then
 [start a session](./getting-started).

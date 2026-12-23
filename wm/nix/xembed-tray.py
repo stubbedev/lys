@@ -42,14 +42,14 @@ def dump():
 try:
     machine.wait_until_succeeds(f"{as_alice('lys-shell systray status')} | grep -qx 'StatusNotifierWatcher: active'", timeout=120)
     assert PROBE not in tray_list(), f"the tray lists {PROBE} before it started: {tray_list()}"
-    machine.succeed(as_alice(f"lys-wmctl dispatch exec {params['probe']}"))
+    machine.succeed(as_alice(f'lysctl wm dispatch "exec {params["probe"]}"'))
 
     with subtest("the GtkStatusIcon is listed by lys-shell with its pixels"):
         machine.wait_until_succeeds(f"{as_alice('lys-shell systray list')} | grep -q '^  {PROBE}[ \"]'", timeout=120)
         item = wait_for("the probe's item registered with lys-shell's watcher", probe_item, 60)
         wait_for("the probe's opaque magenta in its IconPixmap", lambda: centre_pixel(*item) == [255, 255, 0, 255], 60)
         wait_for("the probe's magenta drawn in lys-shell's bar", lambda: magenta_on_screen() >= 16, 60)
-        shown = [w for w in json.loads(machine.succeed(as_alice("lys-wmctl windows"))) if PROBE in (w.get("app_id") or "").lower()]
+        shown = [w for w in json.loads(machine.succeed(as_alice("lysctl window list --json"))) if PROBE in (w.get("app_id") or "").lower()]
         assert not shown, f"the docked icon shows as a window: {shown}"
 
     with subtest("activating the item through lys-shell clicks the GtkStatusIcon"):

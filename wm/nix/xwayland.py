@@ -27,7 +27,7 @@ def checkerboard_on(name, want):
 
 
 def flips(output):
-    return next(o["flips"] for o in json.loads(machine.succeed(as_alice("lys-wmctl flips"))) if o["output"] == output)
+    return next(o["flips"] for o in json.loads(machine.succeed(as_alice("lysctl output frames --json"))) if o["output"] == output)
 
 
 def drawn_size(x_window):
@@ -77,7 +77,7 @@ try:
         print(f"{o['name']}: scale {o['scale']}, logical {o['rect']}, X origin {x}")
 
     hidpi, hidpi_x = open_checker("Virtual-1")
-    machine.succeed(as_alice("lys-wmctl dispatch focus right"))
+    machine.succeed(as_alice("lysctl window focus right"))
     plain, plain_x = open_checker("Virtual-2")
     assert plain_x["x"] == outs["Virtual-1"]["mode"]["width"] + plain["rect"]["x"] - outs["Virtual-2"]["rect"]["x"], f"the plain output's window is at X {plain_x['x']}"
     print(f"HiDPI checker: logical {hidpi['rect']}, X {x_geometry(hidpi_x)}")

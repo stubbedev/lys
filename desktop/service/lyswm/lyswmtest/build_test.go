@@ -9,10 +9,11 @@ import (
 	"github.com/stubbedev/lys/lib/buildtest"
 )
 
-func TestBinariesBuildsLysWMAndLysWMCtlOncePerProcess(t *testing.T) {
+func TestBinariesBuildsLysWMAndLysctlOncePerProcess(t *testing.T) {
 	first := Binaries(t)
 	before := map[string]os.FileInfo{}
-	for _, name := range commands {
+	for _, command := range commands {
+		name := filepath.Base(command)
 		info, err := os.Stat(filepath.Join(first, name))
 		if err != nil {
 			t.Fatal(err)
@@ -26,7 +27,8 @@ func TestBinariesBuildsLysWMAndLysWMCtlOncePerProcess(t *testing.T) {
 	if again != first {
 		t.Fatalf("the second Binaries = %s, want the first build's %s", again, first)
 	}
-	for _, name := range commands {
+	for _, command := range commands {
+		name := filepath.Base(command)
 		after, err := os.Stat(filepath.Join(again, name))
 		if err != nil {
 			t.Fatal(err)
@@ -42,7 +44,8 @@ func TestTheBuiltDirectoryOutlivesTheNextHoldOfItsFamily(t *testing.T) {
 	if _, err := buildtest.Hold(family); err != nil {
 		t.Fatalf("Hold(%s): %v", family, err)
 	}
-	for _, name := range commands {
+	for _, command := range commands {
+		name := filepath.Base(command)
 		if _, err := os.Stat(filepath.Join(built, name)); err != nil {
 			t.Errorf("the next Hold of %s removed %s of this running process: %v", family, name, err)
 		}
@@ -52,7 +55,8 @@ func TestTheBuiltDirectoryOutlivesTheNextHoldOfItsFamily(t *testing.T) {
 func TestOnPathRunsTheBuiltLysWMByName(t *testing.T) {
 	t.Setenv("PATH", t.TempDir()+string(os.PathListSeparator)+os.Getenv("PATH"))
 	OnPath(t)
-	for _, name := range commands {
+	for _, command := range commands {
+		name := filepath.Base(command)
 		got, err := exec.LookPath(name)
 		if err != nil {
 			t.Fatalf("LookPath(%s) after OnPath: %v", name, err)

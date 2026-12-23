@@ -11,7 +11,7 @@ outputs:
 ```
 
 The path is absolute, starts with `~/`, or is relative to the config file.
-`lys-wmctl reload` rereads it with the rest of the config. An output without a
+`lysctl wm reload` rereads it with the rest of the config. An output without a
 shader has no extra pass and scans out fullscreen windows directly.
 
 ## The language
@@ -72,8 +72,8 @@ textures. Sources are at most 64 KiB.
 ## Errors
 
 A shader that fails to compile, in lys-wm or the driver, leaves the output
-unshaded. The log names file, line and column, and `lys-wmctl outputs` shows
-it as `shader_error` until a reload fixes it.
+unshaded. The log names file, line and column, and `lysctl output show` shows
+it until a reload fixes it.
 
 ## What is shaded
 
