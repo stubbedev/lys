@@ -84,6 +84,9 @@ type Service struct {
 	subs          map[int]chan struct{}
 	nextSub       int
 	following     sync.WaitGroup
+	// folding is held from the query of an object to the storing of its
+	// answer, so that an older answer never replaces a newer one.
+	folding sync.Mutex
 }
 
 type session struct {
@@ -159,7 +162,7 @@ func (s *Service) open(ctx context.Context) (*session, error) {
 	conn, err := native.Dial(ctx, xdg.OS, native.Options{
 		Server:      s.server,
 		ClientName:  clientName,
-		OnSubscribe: func(ev native.SubscribeEvent) { s.handleEvent(sess, ev) },
+		OnSubscribe: func(ev native.SubscribeEvent) { s.handleEvent(context.Background(), sess, ev) },
 	})
 	if err != nil {
 		return nil, fmt.Errorf("pulse: cannot connect to the server: %w", err)
@@ -325,26 +328,27 @@ func (s *Service) currentLocked() (*native.Conn, error) {
 // a removal drops the object, a new or changed object is re-queried
 // by index, a server change re-reads the defaults. Queries that race a
 // removal (no such entity) are dropped, and so is anything from a connection since replaced.
-func (s *Service) handleEvent(sess *session, ev native.SubscribeEvent) {
+func (s *Service) handleEvent(ctx context.Context, sess *session, ev native.SubscribeEvent) {
 	select {
 	case <-sess.ready:
 	case <-sess.abort:
 		return
 	}
-	ctx := context.Background()
+	s.folding.Lock()
+	defer s.folding.Unlock()
 	var changed bool
 	var err error
 	switch ev.Facility {
 	case native.FacilitySink:
-		changed, err = foldObject(s, sess, ev, s.outputs, sess.conn.Sink, fromSink)
+		changed, err = foldObject(ctx, s, sess, ev, s.outputs, sess.conn.Sink, fromSink)
 	case native.FacilitySource:
-		changed, err = foldObject(s, sess, ev, s.inputs, sess.conn.Source, fromSource)
+		changed, err = foldObject(ctx, s, sess, ev, s.inputs, sess.conn.Source, fromSource)
 	case native.FacilitySinkInput:
 		changed, err = foldStream(ctx, s, sess, ev, StreamPlayback, sess.conn.SinkInput)
 	case native.FacilitySourceOutput:
 		changed, err = foldStream(ctx, s, sess, ev, StreamRecord, sess.conn.SourceOutput)
 	case native.FacilityCard:
-		changed, err = foldObject(s, sess, ev, s.cards, sess.conn.Card, func(c native.CardInfo) native.CardInfo { return c })
+		changed, err = foldObject(ctx, s, sess, ev, s.cards, sess.conn.Card, func(c native.CardInfo) native.CardInfo { return c })
 	case native.FacilityServer:
 		if ev.Operation == native.OpChange {
 			changed, err = s.refreshDefaults(ctx, sess)
@@ -362,7 +366,18 @@ func (s *Service) handleEvent(sess *session, ev native.SubscribeEvent) {
 	}
 }
 
-func foldObject[X, K ~uint32, I, T any](s *Service, sess *session, ev native.SubscribeEvent, m map[K]T,
+// refresh reads again what the caller changed, whose event may still be on
+// its way.
+func (s *Service) refresh(ctx context.Context, what native.Facility, index uint32) {
+	s.mu.RLock()
+	sess := s.sess
+	s.mu.RUnlock()
+	if sess != nil {
+		s.handleEvent(ctx, sess, native.SubscribeEvent{Facility: what, Operation: native.OpChange, Index: index})
+	}
+}
+
+func foldObject[X, K ~uint32, I, T any](ctx context.Context, s *Service, sess *session, ev native.SubscribeEvent, m map[K]T,
 	query func(context.Context, X) (I, error), convert func(I) T,
 ) (bool, error) {
 	if ev.Operation == native.OpRemove {
@@ -375,7 +390,7 @@ func foldObject[X, K ~uint32, I, T any](s *Service, sess *session, ev native.Sub
 		delete(m, K(ev.Index))
 		return had, nil
 	}
-	info, err := query(context.Background(), X(ev.Index))
+	info, err := query(ctx, X(ev.Index))
 	if err != nil {
 		return false, err
 	}
@@ -506,12 +521,11 @@ func sortedValues[K comparable, V any](m map[K]V, less func(a, b V) int, clone f
 	return out
 }
 
-func byDeviceIndex[T interface{ key() DeviceKey }](a, b T) int {
-	return cmp.Compare(a.key().Index, b.key().Index)
+func byDeviceIndex[T interface{ base() Device }](a, b T) int {
+	return cmp.Compare(a.base().Key.Index, b.base().Key.Index)
 }
 
-func (d OutputDevice) key() DeviceKey { return d.Key }
-func (d InputDevice) key() DeviceKey  { return d.Key }
+func (d Device) base() Device { return d }
 
 func (d OutputDevice) clone() OutputDevice {
 	d.Device = d.Device.clone()
@@ -562,23 +576,26 @@ func (s *Service) streamsOf(t StreamType) []AudioStream {
 func (s *Service) DefaultOutput() (OutputDevice, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return findByName(s.outputs, s.defaultSink, func(d OutputDevice) string { return d.Name })
+	return findByName(s.outputs, s.defaultSink)
 }
 
 // DefaultInput is the default source.
 func (s *Service) DefaultInput() (InputDevice, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return findByName(s.inputs, s.defaultSource, func(d InputDevice) string { return d.Name })
+	return findByName(s.inputs, s.defaultSource)
 }
 
-func findByName[T interface{ clone() T }](m map[uint32]T, name string, nameOf func(T) string) (T, bool) {
+func findByName[T interface {
+	clone() T
+	base() Device
+}](m map[uint32]T, name string) (T, bool) {
 	var zero T
 	if name == "" {
 		return zero, false
 	}
 	for _, d := range m {
-		if nameOf(d) == name {
+		if d.base().Name == name {
 			return d.clone(), true
 		}
 	}
@@ -626,17 +643,20 @@ func (s *Service) device(key DeviceKey) (string, *native.Conn, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	switch key.Type {
-	case DeviceOutput:
-		if d, ok := s.outputs[key.Index]; ok {
-			return d.Name, conn, nil
-		}
-	case DeviceInput:
-		if d, ok := s.inputs[key.Index]; ok {
-			return d.Name, conn, nil
-		}
+	name, ok := s.deviceNameLocked(key)
+	if !ok {
+		return "", nil, &DeviceNotFoundError{Key: key}
 	}
-	return "", nil, &DeviceNotFoundError{Key: key}
+	return name, conn, nil
+}
+
+func (s *Service) deviceNameLocked(key DeviceKey) (string, bool) {
+	if key.Type == DeviceInput {
+		d, ok := s.inputs[key.Index]
+		return d.Name, ok
+	}
+	d, ok := s.outputs[key.Index]
+	return d.Name, ok
 }
 
 func (s *Service) stream(key StreamKey) (*native.Conn, error) {

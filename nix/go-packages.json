@@ -480,13 +480,14 @@
       "context",
       "fmt",
       "math",
-      "strconv",
+      "slices",
       "strings"
     ],
     "testImports": [
       "ctl/cli/clitest",
       "ctl/ops/opstest",
       "lib/dbustest",
+      "lib/dbusx",
       "lib/pulse/native",
       "lib/pulse/pulsetest",
       "lib/shellbus/shellbustest",
@@ -497,7 +498,6 @@
     "testExternal": [
       "errors",
       "reflect",
-      "slices",
       "testing"
     ]
   },
@@ -3484,6 +3484,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/pulse/pulsetest",
       "lib/shellbus/shellbustest",
       "lib/testhome",
@@ -3491,6 +3492,7 @@
     ],
     "testExternal": [
       "bytes",
+      "reflect",
       "runtime",
       "testing"
     ]

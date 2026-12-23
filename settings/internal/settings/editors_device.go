@@ -28,11 +28,11 @@ func newDeviceChoice(k *kit, s slot, devices []devicechoice.DeviceChoice) *choic
 	return newChoiceControl(k, s, closedChoice{options: deviceOptions(devices), live: true})
 }
 
-// microphoneQueryTimeout bounds the audio daemon's source listing.
+// microphoneQueryTimeout bounds the audio daemon's listing of its inputs.
 const microphoneQueryTimeout = 5 * time.Second
 
-// microphoneChoices asks the audio daemon for its sources
-// (dev.stubbe.lys.Audio1 ListSources), monitors dropped by their name; with
+// microphoneChoices asks the audio daemon for its inputs
+// (dev.stubbe.lys.Audio1), monitors dropped by their name; with
 // no daemon the list is the default alone.
 func microphoneChoices() []devicechoice.DeviceChoice {
 	sources, _ := audioDaemonSources()
@@ -47,9 +47,9 @@ func audioDaemonSources() ([]devicechoice.Source, bool) {
 	defer func() { _ = conn.Close() }()
 	ctx, cancel := context.WithTimeout(context.Background(), microphoneQueryTimeout)
 	defer cancel()
-	entries, err := pulse.NewClient(conn).ListSources(ctx)
+	entries, err := pulse.NewClient(conn).Devices(ctx, pulse.DeviceInput)
 	if err != nil {
-		log.Printf("settings: audio sources: %v", err)
+		log.Printf("settings: audio inputs: %v", err)
 		return nil, false
 	}
 	sources := make([]devicechoice.Source, len(entries))

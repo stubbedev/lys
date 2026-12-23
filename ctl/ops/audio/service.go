@@ -3,8 +3,8 @@ package audio
 import (
 	"context"
 	"fmt"
-	"strconv"
-	"strings"
+	"math"
+	"slices"
 
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
@@ -32,91 +32,57 @@ func onAudio1(c *dial.Connections) op.Service[sound] {
 // service is the audio service over Audio1.
 type service struct{ audio *pulse.Client }
 
-func (s service) Devices(ctx context.Context, d direction) ([]Device, error) {
-	list, current := s.audio.ListSinks, s.audio.DefaultSink
+func (d direction) devices() pulse.DeviceType {
 	if d == input {
-		list, current = s.audio.ListSources, s.audio.DefaultSource
+		return pulse.DeviceInput
 	}
-	entries, err := list(ctx)
+	return pulse.DeviceOutput
+}
+
+func (s service) Devices(ctx context.Context, d direction) ([]Device, error) {
+	listed, err := s.audio.Devices(ctx, d.devices())
 	if err != nil {
 		return nil, err
 	}
-	inUse, err := current(ctx)
-	if err != nil {
-		return nil, err
-	}
-	devices := make([]Device, len(entries))
-	for i, entry := range entries {
-		devices[i] = Device{Name: entry.Name, Description: entry.Description, Default: entry.Name == inUse}
+	devices := make([]Device, len(listed))
+	for i, device := range listed {
+		devices[i] = Device{Name: device.Name, Description: device.Description, Default: device.Default}
 	}
 	return devices, nil
 }
 
 func (s service) Current(ctx context.Context, d direction) (Status, error) {
-	read := s.audio.GetDefaultSinkInfo
-	if d == input {
-		read = s.audio.GetDefaultSourceInfo
-	}
-	info, err := read(ctx)
+	listed, err := s.audio.Devices(ctx, d.devices())
 	if err != nil {
 		return Status{}, err
 	}
-	volume, err := strconv.Atoi(info["volume"])
-	if err != nil {
-		return Status{}, fmt.Errorf("read the volume of %v: %w", info, err)
+	i := slices.IndexFunc(listed, pulse.DeviceState.IsDefault)
+	if i < 0 {
+		return Status{}, fmt.Errorf("there is no default %s", d)
 	}
-	muted, err := strconv.ParseBool(info["muted"])
-	if err != nil {
-		return Status{}, fmt.Errorf("read the mute of %v: %w", info, err)
-	}
+	device := listed[i]
 	return Status{
-		Name: info["name"], Description: info["description"],
-		Volume: Volume{Volume: volume, Muted: muted},
-		State:  strings.ToLower(info["state"]), Port: info["active_port"],
+		Name: device.Name, Description: device.Description, State: string(device.State), Port: device.Port,
+		Volume: Volume{Volume: int(math.Round(device.Volume)), Muted: device.Muted},
 	}, nil
 }
 
 func (s service) SetVolume(ctx context.Context, d direction, percent float64) (float64, error) {
-	if d == input {
-		return s.audio.SetInputVolume(ctx, percent)
-	}
-	return s.audio.SetOutputVolume(ctx, percent)
+	return s.audio.SetVolume(ctx, d.devices(), "", percent)
 }
 
 func (s service) AdjustVolume(ctx context.Context, d direction, by float64) (float64, error) {
-	if d == input {
-		return s.audio.AdjustInputVolume(ctx, by)
-	}
-	return s.audio.AdjustOutputVolume(ctx, by)
+	return s.audio.AdjustVolume(ctx, d.devices(), "", by)
 }
 
 func (s service) SetMuted(ctx context.Context, d direction, muted bool) error {
-	if d == input {
-		return s.audio.SetInputMute(ctx, muted)
-	}
-	return s.audio.SetOutputMute(ctx, muted)
+	return s.audio.SetMuted(ctx, d.devices(), "", muted)
 }
 
 func (s service) ToggleMuted(ctx context.Context, d direction) (bool, error) {
-	if d == input {
-		return s.audio.ToggleInputMute(ctx)
-	}
-	return s.audio.ToggleOutputMute(ctx)
+	return s.audio.ToggleMuted(ctx, d.devices(), "")
 }
 
 func (s service) Use(ctx context.Context, d direction, name string) error {
-	list, choose := s.audio.ListSinks, s.audio.SetDefaultSink
-	if d == input {
-		list, choose = s.audio.ListSources, s.audio.SetDefaultSource
-	}
-	entries, err := list(ctx)
-	if err != nil {
-		return err
-	}
-	for _, entry := range entries {
-		if entry.Name == name {
-			return choose(ctx, entry.Index)
-		}
-	}
-	return fmt.Errorf("the %s %s is gone", d, name)
+	return s.audio.SetDefault(ctx, d.devices(), name)
 }

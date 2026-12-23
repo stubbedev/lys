@@ -1,15 +1,11 @@
 package pulse
 
 import (
-	"cmp"
-	"context"
-	"strconv"
+	"fmt"
+	"slices"
 
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/intconv"
-	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/lib/shellbus"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
 // Interface is the audio service's interface.
@@ -18,420 +14,80 @@ const Interface = "dev.stubbe.lys.Audio1"
 // Address is where the shell serves the audio service.
 var Address = dbusx.Address{Name: shellbus.Name, Path: shellbus.AudioPath, Interface: Interface}
 
-// Daemon serves the audio service on the session bus for the
-// `lys-shell audio` CLI and scripts.
-type Daemon struct {
-	svc *Service
+// DeviceState is an output or an input as Audio1 tells it.
+type DeviceState struct {
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Port        string   `json:"port"`
+	State       RunState `json:"state"`
+	// Volume is in percent, over 100 for a device that amplifies.
+	Volume  float64 `json:"volume"`
+	Muted   bool    `json:"muted"`
+	Default bool    `json:"default"`
 }
 
-// NewDaemon wraps the service for export.
-func NewDaemon(svc *Service) *Daemon { return &Daemon{svc: svc} }
+// IsDefault reports the device that is used unless another is named.
+func (d DeviceState) IsDefault() bool { return d.Default }
 
-// Export serves the object and its properties on conn until the returned
-// func runs.
-func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
-	return dbusx.Export(conn, Address.Path, dbusx.Interface{
-		Name:       Address.Interface,
-		Methods:    &audioObject{svc: d.svc},
-		Properties: properties(d.svc),
-	})
+// StreamState is the sound one application plays or records.
+type StreamState struct {
+	ID uint32 `json:"id"`
+	// Direction is the kind of device it is on, and Device the name of it.
+	Direction DeviceType `json:"direction"`
+	App       string     `json:"app"`
+	Device    string     `json:"device"`
+	Volume    float64    `json:"volume"`
+	Muted     bool       `json:"muted"`
 }
 
-// audioObject carries the dev.stubbe.lys.Audio1 methods; godbus exports
-// every method returning *dbus.Error.
-type audioObject struct {
-	svc *Service
+// CardEntry is a sound card, with the profiles that can be chosen now.
+type CardEntry struct {
+	Index       uint32   `json:"index"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Active      string   `json:"active"`
+	Profiles    []string `json:"profiles"`
 }
 
 var (
-	errNoOutput = dbus.NewError(dbusx.NameUnavailable, []any{"No default output device"})
-	errNoInput  = dbus.NewError(dbusx.NameUnavailable, []any{"No default input device"})
+	outputs = listOf("Outputs", DeviceState.check)
+	inputs  = listOf("Inputs", DeviceState.check)
+	streams = listOf("Streams", StreamState.check)
+	cards   = listOf("Cards", func(CardEntry) error { return nil })
 )
 
-func (o *audioObject) output() (OutputDevice, *dbus.Error) {
-	d, ok := o.svc.DefaultOutput()
-	if !ok {
-		return OutputDevice{}, errNoOutput
-	}
-	return d, nil
-}
-
-func (o *audioObject) input() (InputDevice, *dbus.Error) {
-	d, ok := o.svc.DefaultInput()
-	if !ok {
-		return InputDevice{}, errNoInput
-	}
-	return d, nil
-}
-
-// setPercent applies a 0-100 percentage over the device's channels.
-func (o *audioObject) setPercent(d Device, percent float64) *dbus.Error {
-	v := VolumeFromPercentage(percent, d.Volume.Channels())
-	return dbusx.Refuse(o.svc.SetDeviceVolume(context.Background(), d.Key, v))
-}
-
-func (o *audioObject) setMute(d Device, muted bool) *dbus.Error {
-	return dbusx.Refuse(o.svc.SetDeviceMute(context.Background(), d.Key, muted))
-}
-
-// SetOutputVolume sets the default output to a 0-100 percentage and
-// returns the clamped value.
-func (o *audioObject) SetOutputVolume(volume float64) (float64, *dbus.Error) {
-	d, derr := o.output()
-	if derr != nil {
-		return 0, derr
-	}
-	clamped := clampPercent(volume)
-	return clamped, o.setPercent(d.Device, clamped)
-}
-
-// AdjustOutputVolume moves the default output by delta percentage
-// points and returns the new, clamped volume.
-func (o *audioObject) AdjustOutputVolume(delta float64) (float64, *dbus.Error) {
-	d, derr := o.output()
-	if derr != nil {
-		return 0, derr
-	}
-	next := clampPercent(d.Volume.AveragePercentage() + delta)
-	return next, o.setPercent(d.Device, next)
-}
-
-// SetOutputMute sets the default output's mute.
-func (o *audioObject) SetOutputMute(muted bool) *dbus.Error {
-	d, derr := o.output()
-	if derr != nil {
-		return derr
-	}
-	return o.setMute(d.Device, muted)
-}
-
-// ToggleOutputMute flips the default output's mute and returns the
-// new state.
-func (o *audioObject) ToggleOutputMute() (bool, *dbus.Error) {
-	d, derr := o.output()
-	if derr != nil {
-		return false, derr
-	}
-	return !d.Muted, o.setMute(d.Device, !d.Muted)
-}
-
-// SetInputVolume sets the default input to a 0-100 percentage.
-func (o *audioObject) SetInputVolume(volume float64) (float64, *dbus.Error) {
-	d, derr := o.input()
-	if derr != nil {
-		return 0, derr
-	}
-	clamped := clampPercent(volume)
-	return clamped, o.setPercent(d.Device, clamped)
-}
-
-// AdjustInputVolume moves the default input by delta points.
-func (o *audioObject) AdjustInputVolume(delta float64) (float64, *dbus.Error) {
-	d, derr := o.input()
-	if derr != nil {
-		return 0, derr
-	}
-	next := clampPercent(d.Volume.AveragePercentage() + delta)
-	return next, o.setPercent(d.Device, next)
-}
-
-// SetInputMute sets the default input's mute.
-func (o *audioObject) SetInputMute(muted bool) *dbus.Error {
-	d, derr := o.input()
-	if derr != nil {
-		return derr
-	}
-	return o.setMute(d.Device, muted)
-}
-
-// ToggleInputMute flips the default input's mute.
-func (o *audioObject) ToggleInputMute() (bool, *dbus.Error) {
-	d, derr := o.input()
-	if derr != nil {
-		return false, derr
-	}
-	return !d.Muted, o.setMute(d.Device, !d.Muted)
-}
-
-// SetDefaultSink makes the sink with this index the default.
-func (o *audioObject) SetDefaultSink(index uint32) *dbus.Error {
-	return o.setDefault(DeviceKey{Index: index, Type: DeviceOutput})
-}
-
-// SetDefaultSource makes the source with this index the default.
-func (o *audioObject) SetDefaultSource(index uint32) *dbus.Error {
-	return o.setDefault(DeviceKey{Index: index, Type: DeviceInput})
-}
-
-func (o *audioObject) setDefault(key DeviceKey) *dbus.Error {
-	return dbusx.Refuse(o.svc.SetDefault(context.Background(), key))
-}
-
-// DeviceEntry is one ListSinks/ListSources row, (index, name,
-// description) on the wire.
-type DeviceEntry struct {
-	Index       uint32 `json:"index"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-}
-
-// ListSinks lists the outputs by index.
-func (o *audioObject) ListSinks() ([]DeviceEntry, *dbus.Error) {
-	var out []DeviceEntry
-	for _, d := range o.svc.OutputDevices() {
-		out = append(out, DeviceEntry{Index: d.Key.Index, Name: d.Name, Description: d.Description})
-	}
-	return nonNil(out), nil
-}
-
-// ListSources lists the inputs, monitors included.
-func (o *audioObject) ListSources() ([]DeviceEntry, *dbus.Error) {
-	var out []DeviceEntry
-	for _, d := range o.svc.InputDevices() {
-		out = append(out, DeviceEntry{Index: d.Key.Index, Name: d.Name, Description: d.Description})
-	}
-	return nonNil(out), nil
-}
-
-// nonNil keeps an empty list an empty array on the wire.
-func nonNil[T any](s []T) []T {
-	if s == nil {
-		return []T{}
-	}
-	return s
-}
-
-// GetDefaultSinkInfo describes the default output.
-func (o *audioObject) GetDefaultSinkInfo() (map[string]string, *dbus.Error) {
-	d, derr := o.output()
-	if derr != nil {
-		return nil, derr
-	}
-	return deviceInfoMap(d.Device), nil
-}
-
-// GetDefaultSourceInfo describes the default input.
-func (o *audioObject) GetDefaultSourceInfo() (map[string]string, *dbus.Error) {
-	d, derr := o.input()
-	if derr != nil {
-		return nil, derr
-	}
-	return deviceInfoMap(d.Device), nil
-}
-
-// deviceInfoMap is GetDefaultSinkInfo's and GetDefaultSourceInfo's
-// dictionary: the volume is the rounded average percentage, the state
-// its name.
-func deviceInfoMap(d Device) map[string]string {
-	info := map[string]string{
-		"index":       strconv.FormatUint(uint64(d.Key.Index), 10),
-		"name":        d.Name,
-		"description": d.Description,
-		"volume":      strconv.FormatFloat(d.Volume.AveragePercentage(), 'f', 0, 64),
-		"muted":       strconv.FormatBool(d.Muted),
-		"state":       d.State.String(),
-	}
-	if d.ActivePort != "" {
-		info["active_port"] = d.ActivePort
-	}
-	return info
-}
-
-// The object's properties.
-const (
-	outputVolume  = dbusx.Plain[float64]("OutputVolume")
-	outputMuted   = dbusx.Plain[bool]("OutputMuted")
-	inputVolume   = dbusx.Plain[float64]("InputVolume")
-	inputMuted    = dbusx.Plain[bool]("InputMuted")
-	defaultSink   = dbusx.Plain[string]("DefaultSink")
-	defaultSource = dbusx.Plain[string]("DefaultSource")
-	sinkCount     = dbusx.Plain[uint32]("SinkCount")
-	sourceCount   = dbusx.Plain[uint32]("SourceCount")
-)
-
-// properties are the object's read-only properties, each computed on
-// read.
-func properties(svc *Service) dbusx.Getters {
-	return dbusx.Getters{
-		string(outputVolume): func() any {
-			out, ok := svc.DefaultOutput()
-			if !ok {
-				return 0.0
+// listOf is the property name, a list of Ts that check accepts.
+func listOf[T any](name string, check func(T) error) dbusx.Property[[]T, []T] {
+	return dbusx.Property[[]T, []T]{
+		Name:   name,
+		Encode: func(rows []T) []T { return rows },
+		Decode: func(rows []T) ([]T, error) {
+			for _, row := range rows {
+				if err := check(row); err != nil {
+					return nil, err
+				}
 			}
-			return out.Volume.AveragePercentage()
+			return rows, nil
 		},
-		string(outputMuted): func() any { out, ok := svc.DefaultOutput(); return ok && out.Muted },
-		string(inputVolume): func() any {
-			in, ok := svc.DefaultInput()
-			if !ok {
-				return 0.0
-			}
-			return in.Volume.AveragePercentage()
-		},
-		string(inputMuted):    func() any { in, ok := svc.DefaultInput(); return ok && in.Muted },
-		string(defaultSink):   func() any { out, _ := svc.DefaultOutput(); return out.Name },
-		string(defaultSource): func() any { in, _ := svc.DefaultInput(); return in.Name },
-		string(sinkCount):     func() any { return intconv.Clamp[uint32](len(svc.OutputDevices())) },
-		string(sourceCount):   func() any { return intconv.Clamp[uint32](len(svc.InputDevices())) },
 	}
 }
 
-// Client is the CLI side.
-type Client struct {
-	remote dbusx.Remote
-}
-
-// NewClient addresses the daemon over conn.
-func NewClient(conn *dbus.Conn) *Client {
-	return &Client{remote: dbusx.NewRemote(conn, Address)}
-}
-
-// SetOutputVolume sets the output volume percentage.
-func (c *Client) SetOutputVolume(ctx context.Context, volume float64) (float64, error) {
-	return dbusx.Ask[float64](ctx, c.remote, "SetOutputVolume", volume)
-}
-
-// AdjustOutputVolume shifts the output volume.
-func (c *Client) AdjustOutputVolume(ctx context.Context, delta float64) (float64, error) {
-	return dbusx.Ask[float64](ctx, c.remote, "AdjustOutputVolume", delta)
-}
-
-// SetOutputMute sets the output mute.
-func (c *Client) SetOutputMute(ctx context.Context, muted bool) error {
-	return c.remote.Call(ctx, "SetOutputMute", nil, muted)
-}
-
-// ToggleOutputMute flips the output mute.
-func (c *Client) ToggleOutputMute(ctx context.Context) (bool, error) {
-	return dbusx.Ask[bool](ctx, c.remote, "ToggleOutputMute")
-}
-
-// SetInputVolume sets the input volume percentage.
-func (c *Client) SetInputVolume(ctx context.Context, volume float64) (float64, error) {
-	return dbusx.Ask[float64](ctx, c.remote, "SetInputVolume", volume)
-}
-
-// AdjustInputVolume shifts the input volume.
-func (c *Client) AdjustInputVolume(ctx context.Context, delta float64) (float64, error) {
-	return dbusx.Ask[float64](ctx, c.remote, "AdjustInputVolume", delta)
-}
-
-// SetInputMute sets the input mute.
-func (c *Client) SetInputMute(ctx context.Context, muted bool) error {
-	return c.remote.Call(ctx, "SetInputMute", nil, muted)
-}
-
-// ToggleInputMute flips the input mute.
-func (c *Client) ToggleInputMute(ctx context.Context) (bool, error) {
-	return dbusx.Ask[bool](ctx, c.remote, "ToggleInputMute")
-}
-
-// SetDefaultSink makes a sink the default by index.
-func (c *Client) SetDefaultSink(ctx context.Context, index uint32) error {
-	return c.remote.Call(ctx, "SetDefaultSink", nil, index)
-}
-
-// SetDefaultSource makes a source the default by index.
-func (c *Client) SetDefaultSource(ctx context.Context, index uint32) error {
-	return c.remote.Call(ctx, "SetDefaultSource", nil, index)
-}
-
-// ListSinks lists the outputs.
-func (c *Client) ListSinks(ctx context.Context) ([]DeviceEntry, error) {
-	return dbusx.Ask[[]DeviceEntry](ctx, c.remote, "ListSinks")
-}
-
-// ListSources lists the inputs.
-func (c *Client) ListSources(ctx context.Context) ([]DeviceEntry, error) {
-	return dbusx.Ask[[]DeviceEntry](ctx, c.remote, "ListSources")
-}
-
-// GetDefaultSinkInfo describes the default output.
-func (c *Client) GetDefaultSinkInfo(ctx context.Context) (map[string]string, error) {
-	return dbusx.Ask[map[string]string](ctx, c.remote, "GetDefaultSinkInfo")
-}
-
-// GetDefaultSourceInfo describes the default input.
-func (c *Client) GetDefaultSourceInfo(ctx context.Context) (map[string]string, error) {
-	return dbusx.Ask[map[string]string](ctx, c.remote, "GetDefaultSourceInfo")
-}
-
-// OutputVolume reads the OutputVolume property.
-func (c *Client) OutputVolume(ctx context.Context) (float64, error) {
-	return dbusx.Read(ctx, c.remote, outputVolume)
-}
-
-// OutputMuted reads the OutputMuted property.
-func (c *Client) OutputMuted(ctx context.Context) (bool, error) {
-	return dbusx.Read(ctx, c.remote, outputMuted)
-}
-
-// InputVolume reads the InputVolume property.
-func (c *Client) InputVolume(ctx context.Context) (float64, error) {
-	return dbusx.Read(ctx, c.remote, inputVolume)
-}
-
-// InputMuted reads the InputMuted property.
-func (c *Client) InputMuted(ctx context.Context) (bool, error) {
-	return dbusx.Read(ctx, c.remote, inputMuted)
-}
-
-// DefaultSink reads the DefaultSink property.
-func (c *Client) DefaultSink(ctx context.Context) (string, error) {
-	return dbusx.Read(ctx, c.remote, defaultSink)
-}
-
-// DefaultSource reads the DefaultSource property.
-func (c *Client) DefaultSource(ctx context.Context) (string, error) {
-	return dbusx.Read(ctx, c.remote, defaultSource)
-}
-
-// SinkCount reads the SinkCount property.
-func (c *Client) SinkCount(ctx context.Context) (uint32, error) {
-	return dbusx.Read(ctx, c.remote, sinkCount)
-}
-
-// SourceCount reads the SourceCount property.
-func (c *Client) SourceCount(ctx context.Context) (uint32, error) {
-	return dbusx.Read(ctx, c.remote, sourceCount)
-}
-
-// CardEntry is one ListCards row: (index, name, description, active
-// profile, the profiles that can be chosen now) on the wire.
-type CardEntry struct {
-	Index       uint32
-	Name        string
-	Description string
-	Active      string
-	Profiles    []string
-}
-
-// ListCards lists the cards with their available profiles.
-func (o *audioObject) ListCards() ([]CardEntry, *dbus.Error) {
-	var out []CardEntry
-	for _, c := range o.svc.Cards() {
-		e := CardEntry{Index: uint32(c.Index), Name: c.Name, Description: cmp.Or(c.Props["device.description"], c.Name), Active: c.ActiveProfile, Profiles: []string{}}
-		for _, p := range c.Profiles {
-			if p.Available {
-				e.Profiles = append(e.Profiles, p.Name)
-			}
-		}
-		out = append(out, e)
+func (d DeviceState) check() error {
+	if !slices.Contains([]RunState{StateRunning, StateIdle, StateSuspended, StateOffline}, d.State) {
+		return fmt.Errorf("the device %s is in the unknown state %q", d.Name, d.State)
 	}
-	return nonNil(out), nil
+	return nil
 }
 
-// SetCardProfile switches a card's profile.
-func (o *audioObject) SetCardProfile(card uint32, profile string) *dbus.Error {
-	return dbusx.Refuse(o.svc.SetCardProfile(context.Background(), native.CardIndex(card), profile))
+func (s StreamState) check() error {
+	if s.Direction != DeviceOutput && s.Direction != DeviceInput {
+		return fmt.Errorf("the stream %d has the unknown direction %q", s.ID, s.Direction)
+	}
+	return nil
 }
 
-// ListCards lists the cards and their available profiles.
-func (c *Client) ListCards(ctx context.Context) ([]CardEntry, error) {
-	return dbusx.Ask[[]CardEntry](ctx, c.remote, "ListCards")
-}
+// id is the one number of k: the server counts playback and record
+// streams apart.
+func (k StreamKey) id() uint32 { return k.Index<<1 | uint32(k.Type) }
 
-// SetCardProfile switches a card's profile.
-func (c *Client) SetCardProfile(ctx context.Context, card uint32, profile string) error {
-	return c.remote.Call(ctx, "SetCardProfile", nil, card, profile)
-}
+func streamKey(id uint32) StreamKey { return StreamKey{Index: id >> 1, Type: StreamType(id & 1)} }

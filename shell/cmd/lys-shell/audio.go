@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/stubbedev/lys/desktop/service/pulse"
@@ -21,8 +23,8 @@ func audioCommand() *cli.Command {
 			{Name: "output-mute", About: "Toggle output mute state", Run: withAudio(outputSide.toggleMute)},
 			{Name: "input-volume", About: "Get or set input volume level", AllowHyphenValues: true, Args: level(), Run: withAudio(inputSide.volume)},
 			{Name: "input-mute", About: "Toggle input mute state", Run: withAudio(inputSide.toggleMute)},
-			{Name: "sinks", About: "List available audio sinks (outputs)", Run: withAudio(outputSide.list)},
-			{Name: "sources", About: "List available audio sources (inputs)", Run: withAudio(inputSide.list)},
+			{Name: "sinks", About: "List available audio sinks (outputs)", Run: withAudio(outputSide.printList)},
+			{Name: "sources", About: "List available audio sources (inputs)", Run: withAudio(inputSide.printList)},
 			{Name: "status", About: "Show current audio status", Run: withAudio(audioStatus)},
 		},
 	}
@@ -32,43 +34,36 @@ func withAudio(run func(*cli.Matches, *daemonProxy) error) func(*cli.Matches) er
 	return withDaemon(daemon{label: "Audio", address: pulse.Address}, run)
 }
 
-// audioSide is one direction of the Audio1 interface: the output and
-// input commands are the same code over different member names and
-// operation texts.
+// audioSide is the outputs or the inputs, and the words the commands on
+// them have for them.
 type audioSide struct {
-	member      string // "Output" / "Input"
-	opQualifier string // "" / "input " in the get texts
-	listMember  string // "Sinks" / "Sources"
-	listOp      string
-	defaultProp string
-	defaultOp   string
-	empty       string
+	devices     pulse.DeviceType
+	opQualifier string // "" / "input " in the texts of operations
+	listed      string
 	heading     string
 }
 
 var (
-	outputSide = audioSide{
-		member: "Output", listMember: "Sinks", listOp: "list sinks",
-		defaultProp: "DefaultSink", defaultOp: "get default sink",
-		empty: "No audio sinks found", heading: "Audio outputs:",
-	}
-	inputSide = audioSide{
-		member: "Input", opQualifier: "input ", listMember: "Sources", listOp: "list sources",
-		defaultProp: "DefaultSource", defaultOp: "get default source",
-		empty: "No audio sources found", heading: "Audio inputs:",
-	}
+	outputSide = audioSide{devices: pulse.DeviceOutput, listed: "sinks", heading: "Audio outputs:"}
+	inputSide  = audioSide{devices: pulse.DeviceInput, opQualifier: "input ", listed: "sources", heading: "Audio inputs:"}
 )
 
-func (s audioSide) readVolume(p *daemonProxy) (float64, bool, error) {
-	var volume float64
-	var muted bool
-	if err := p.prop("get "+s.opQualifier+"volume", s.member+"Volume", &volume); err != nil {
-		return 0, false, err
+func (s audioSide) list(p *daemonProxy) ([]pulse.DeviceState, error) {
+	return ask(p, "list "+s.listed, func(ctx context.Context) ([]pulse.DeviceState, error) {
+		return pulse.NewClient(p.conn).Devices(ctx, s.devices)
+	})
+}
+
+func (s audioSide) used(p *daemonProxy) (pulse.DeviceState, error) {
+	devices, err := s.list(p)
+	if err != nil {
+		return pulse.DeviceState{}, err
 	}
-	if err := p.prop("get "+s.opQualifier+"mute state", s.member+"Muted", &muted); err != nil {
-		return 0, false, err
+	i := slices.IndexFunc(devices, pulse.DeviceState.IsDefault)
+	if i < 0 {
+		return pulse.DeviceState{}, cliMessage(fmt.Sprintf("There is no default %s", s.devices))
 	}
-	return volume, muted, nil
+	return devices[i], nil
 }
 
 func printVolume(m *cli.Matches, volume float64, muted bool) {
@@ -83,36 +78,40 @@ func printVolume(m *cli.Matches, volume float64, muted bool) {
 func (s audioSide) volume(m *cli.Matches, p *daemonProxy) error {
 	value, set := cli.Value[string](m, "level")
 	if !set {
-		volume, muted, err := s.readVolume(p)
+		device, err := s.used(p)
 		if err != nil {
 			return err
 		}
-		printVolume(m, volume, muted)
+		printVolume(m, device.Volume, device.Muted)
 		return nil
 	}
 	level, err := audiolevel.Parse(value)
 	if err != nil {
 		return err
 	}
-	var next float64
+	op, change := "set ", pulse.NewClient(p.conn).SetVolume
 	if level.Relative {
-		if err := p.call("adjust "+s.opQualifier+"volume", "Adjust"+s.member+"Volume", []any{&next}, level.Percent); err != nil {
-			return err
-		}
-	} else if err := p.call("set "+s.opQualifier+"volume", "Set"+s.member+"Volume", []any{&next}, level.Percent); err != nil {
+		op, change = "adjust ", pulse.NewClient(p.conn).AdjustVolume
+	}
+	next, err := ask(p, op+s.opQualifier+"volume", func(ctx context.Context) (float64, error) {
+		return change(ctx, s.devices, "", level.Percent)
+	})
+	if err != nil {
 		return err
 	}
-	var muted bool
-	if err := p.prop("get "+s.opQualifier+"mute state", s.member+"Muted", &muted); err != nil {
+	device, err := s.used(p)
+	if err != nil {
 		return err
 	}
-	printVolume(m, next, muted)
+	printVolume(m, next, device.Muted)
 	return nil
 }
 
 func (s audioSide) toggleMute(m *cli.Matches, p *daemonProxy) error {
-	var muted bool
-	if err := p.call("toggle "+s.opQualifier+"mute", "Toggle"+s.member+"Mute", []any{&muted}); err != nil {
+	muted, err := ask(p, "toggle "+s.opQualifier+"mute", func(ctx context.Context) (bool, error) {
+		return pulse.NewClient(p.conn).ToggleMuted(ctx, s.devices, "")
+	})
+	if err != nil {
 		return err
 	}
 	if muted {
@@ -123,48 +122,41 @@ func (s audioSide) toggleMute(m *cli.Matches, p *daemonProxy) error {
 	return nil
 }
 
-func (s audioSide) list(m *cli.Matches, p *daemonProxy) error {
-	var rows []pulse.DeviceEntry
-	if err := p.call(s.listOp, "List"+s.listMember, []any{&rows}); err != nil {
+func (s audioSide) printList(m *cli.Matches, p *daemonProxy) error {
+	devices, err := s.list(p)
+	if err != nil {
 		return err
 	}
-	var def string
-	if err := p.prop(s.defaultOp, s.defaultProp, &def); err != nil {
-		return err
-	}
-	if len(rows) == 0 {
-		fmt.Fprintln(m.Stdout(), s.empty)
+	if len(devices) == 0 {
+		fmt.Fprintf(m.Stdout(), "No audio %s found\n", s.listed)
 		return nil
 	}
 	fmt.Fprintln(m.Stdout(), s.heading)
-	for _, row := range rows {
+	for _, device := range devices {
 		marker := ""
-		if row.Name == def {
+		if device.Default {
 			marker = " *"
 		}
-		fmt.Fprintf(m.Stdout(), "  %s%s\n", row.Description, marker)
+		fmt.Fprintf(m.Stdout(), "  %s%s\n", device.Description, marker)
 	}
 	return nil
 }
 
 func audioStatus(m *cli.Matches, p *daemonProxy) error {
-	volume, muted, err := outputSide.readVolume(p)
+	outputs, err := outputSide.list(p)
 	if err != nil {
 		return err
 	}
-	var sink string
-	var sinks, sources uint32
-	if err := p.prop("get default sink", "DefaultSink", &sink); err != nil {
+	inputs, err := inputSide.list(p)
+	if err != nil {
 		return err
 	}
-	if err := p.prop("get sink count", "SinkCount", &sinks); err != nil {
-		return err
+	used := "none"
+	if i := slices.IndexFunc(outputs, pulse.DeviceState.IsDefault); i >= 0 {
+		used = outputs[i].Name
+		printVolume(m, outputs[i].Volume, outputs[i].Muted)
 	}
-	if err := p.prop("get source count", "SourceCount", &sources); err != nil {
-		return err
-	}
-	printVolume(m, volume, muted)
-	fmt.Fprintf(m.Stdout(), "Default output: %s\n", sink)
-	fmt.Fprintf(m.Stdout(), "Outputs: %d, Inputs: %d\n", sinks, sources)
+	fmt.Fprintf(m.Stdout(), "Default output: %s\n", used)
+	fmt.Fprintf(m.Stdout(), "Outputs: %d, Inputs: %d\n", len(outputs), len(inputs))
 	return nil
 }

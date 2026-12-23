@@ -1,12 +1,14 @@
 package audio
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/lib/pulse/pulsetest"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
@@ -75,9 +77,17 @@ func TestTheServiceOverAudio1(t *testing.T) {
 				}
 				waittest.Until(t, current(func(s Status) bool { return s.Name == device.Name }), device.Name+" to be in use")
 			}
-			if err := s.Use(t.Context(), d, "nothing"); err == nil {
-				t.Error("a device that is not there was chosen")
+			if err := s.Use(t.Context(), d, "nothing"); !errors.Is(err, dbusx.ErrNotFound) {
+				t.Errorf("a device that is not there: got %v, want ErrNotFound", err)
 			}
 		})
+	}
+
+	server.SetDefaults("", "")
+	for _, d := range []direction{output, input} {
+		waittest.Until(t, func() bool {
+			_, err := s.Current(t.Context(), d)
+			return err != nil && err.Error() == "there is no default "+d.String()
+		}, "no "+d.String()+" to be in use")
 	}
 }

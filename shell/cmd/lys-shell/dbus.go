@@ -71,6 +71,18 @@ func (p *daemonProxy) call(op, method string, out []any, args ...any) error {
 	return nil
 }
 
+// ask is what call, a client's method, returns, its error worded as call's
+// is.
+func ask[T any](p *daemonProxy, op string, call func(context.Context) (T, error)) (T, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	answer, err := call(ctx)
+	if err != nil {
+		return answer, dbuscli.FormatError(p.label, op, err)
+	}
+	return answer, nil
+}
+
 // prop reads a property into out.
 func (p *daemonProxy) prop(op, name string, out any) error {
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)

@@ -12,21 +12,15 @@ import (
 	"github.com/stubbedev/lys/lib/pulse/native"
 )
 
-// DeviceType is input (source) or output (sink).
-type DeviceType int
+// DeviceType is which way a device takes sound: an input (source) or an
+// output (sink).
+type DeviceType string
 
 // Device types.
 const (
-	DeviceInput DeviceType = iota
-	DeviceOutput
+	DeviceInput  DeviceType = "input"
+	DeviceOutput DeviceType = "output"
 )
-
-func (t DeviceType) String() string {
-	if t == DeviceOutput {
-		return "Output"
-	}
-	return "Input"
-}
 
 // DeviceKey identifies a device: PulseAudio indexes sinks and sources
 // separately, so the index alone is ambiguous.
@@ -35,23 +29,18 @@ type DeviceKey struct {
 	Type  DeviceType
 }
 
-// DeviceState is the device's run state.
-type DeviceState int
+// RunState is what a device is doing.
+type RunState string
 
-// Device states; an invalid PulseAudio state reads as Offline.
+// Run states; an invalid PulseAudio state reads as offline.
 const (
-	StateRunning DeviceState = iota
-	StateIdle
-	StateSuspended
-	StateOffline
+	StateRunning   RunState = "running"
+	StateIdle      RunState = "idle"
+	StateSuspended RunState = "suspended"
+	StateOffline   RunState = "offline"
 )
 
-var deviceStateNames = [...]string{"Running", "Idle", "Suspended", "Offline"}
-
-// String is the state name the D-Bus info map carries.
-func (s DeviceState) String() string { return deviceStateNames[s] }
-
-func deviceState(raw uint32) DeviceState {
+func runState(raw uint32) RunState {
 	switch raw {
 	case native.StateRunning:
 		return StateRunning
@@ -110,7 +99,7 @@ type Device struct {
 	Card              OptIndex
 	OwnerModule       OptIndex
 	Driver            string
-	State             DeviceState
+	State             RunState
 	Volume            Volume
 	BaseVolume        Volume
 	VolumeSteps       uint32
@@ -205,24 +194,6 @@ type StreamKey struct {
 	Type  StreamType
 }
 
-// StreamState is a stream's state. PulseAudio's introspection only
-// distinguishes corked from running, so those are the two the service
-// produces.
-type StreamState int
-
-// Stream states.
-const (
-	StreamRunning StreamState = iota
-	StreamCorked
-)
-
-func (s StreamState) String() string {
-	if s == StreamCorked {
-		return "Corked"
-	}
-	return "Running"
-}
-
 // MediaInfo is the stream's media metadata; empty fields are unset.
 type MediaInfo struct {
 	Title    string
@@ -242,7 +213,6 @@ type AudioStream struct {
 	PID             uint32
 	OwnerModule     OptIndex
 	Client          OptIndex
-	State           StreamState
 	Volume          Volume
 	Muted           bool
 	Corked          bool
@@ -312,7 +282,7 @@ func fromDevice[I, M ~uint32](d native.DeviceInfo[I, M], t DeviceType) Device {
 		Card:              optIndex(d.Card),
 		OwnerModule:       optIndex(d.OwnerModule),
 		Driver:            d.Driver,
-		State:             deviceState(d.State),
+		State:             runState(d.State),
 		Volume:            volumeFromPulse(d.Volume),
 		BaseVolume:        volumeFromPulseSingle(d.BaseVolume),
 		VolumeSteps:       d.VolumeSteps,
@@ -350,10 +320,6 @@ func fromSource(d native.SourceInfo) InputDevice {
 
 // fromStream converts a sink input's or source output's info.
 func fromStream[I, D ~uint32](s native.StreamInfo[I, D], t StreamType) AudioStream {
-	state := StreamRunning
-	if s.Corked {
-		state = StreamCorked
-	}
 	var pid uint32
 	if raw, ok := s.Props["application.process.id"]; ok {
 		if v, err := strconv.ParseUint(raw, 10, 31); err == nil {
@@ -368,7 +334,6 @@ func fromStream[I, D ~uint32](s native.StreamInfo[I, D], t StreamType) AudioStre
 		PID:             pid,
 		OwnerModule:     optIndex(s.OwnerModule),
 		Client:          optIndex(s.Client),
-		State:           state,
 		Volume:          volumeFromPulse(s.Volume),
 		Muted:           s.Mute,
 		Corked:          s.Corked,

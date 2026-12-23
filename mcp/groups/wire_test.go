@@ -55,7 +55,8 @@ func TestToolOutputTypesUseSnakeCaseKeys(t *testing.T) {
 		mcp.Page[mailapi.Summary]{},
 		NotificationRow{},
 		MediaPlayerRow{},
-		pulse.DeviceEntry{},
+		pulse.DeviceState{},
+		audioStatus{},
 		chargeRow{},
 	} {
 		checkWireKeys(t, reflect.TypeOf(v), seen)

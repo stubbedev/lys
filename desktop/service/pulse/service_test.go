@@ -118,11 +118,11 @@ func TestConnectDiscoversEverything(t *testing.T) {
 	p := play[0]
 	if p.Key != (StreamKey{Index: 40, Type: StreamPlayback}) || p.ApplicationName != "Firefox" || p.PID != 4242 ||
 		p.Binary != "firefox" || p.Media.IconName != "firefox" || p.Media.Title != "Song" || p.Media.Artist != "Band" ||
-		p.DeviceIndex != 1 || p.State != StreamRunning || p.BufferLatency != 2*time.Millisecond || p.Format != "PCM" {
+		p.DeviceIndex != 1 || p.Corked || p.BufferLatency != 2*time.Millisecond || p.Format != "PCM" {
 		t.Errorf("playback = %+v", p)
 	}
 	recs := s.RecordingStreams()
-	if len(recs) != 1 || recs[0].ApplicationName != "OBS" || recs[0].PID != 0 || recs[0].State != StreamCorked {
+	if len(recs) != 1 || recs[0].ApplicationName != "OBS" || recs[0].PID != 0 || !recs[0].Corked {
 		t.Errorf("recording = %+v (a non-numeric pid reads as unset)", recs)
 	}
 

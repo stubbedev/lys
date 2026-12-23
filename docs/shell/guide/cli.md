@@ -201,7 +201,7 @@ The shell serves its interfaces under the one name `dev.stubbe.lys.Shell1`, whic
 
 | Object | Interface |
 | --- | --- |
-| `/dev/stubbe/lys/Audio` | `dev.stubbe.lys.Audio1` |
+| `/dev/stubbe/lys/Audio` | `dev.stubbe.lys.Audio1`: properties `Outputs`, `Inputs`, `Streams` and `Cards`, announced when they change, at most ten times a second. `SetOutputVolume`, `AdjustOutputVolume`, `SetOutputMuted`, `ToggleOutputMuted` and `SetDefaultOutput` take the name of an output, `""` for the default one, and have twins for inputs; `SetStreamVolume`, `SetStreamMuted` and `MoveStream` take the id of a stream, `SetCardProfile` the index of a card. Volumes are in percent |
 | `/dev/stubbe/lys/Brightness` | `dev.stubbe.lys.Brightness1` |
 | `/dev/stubbe/lys/Calendar` | `dev.stubbe.lys.Calendar1` |
 | `/dev/stubbe/lys/Clipboard` | `dev.stubbe.lys.Clipboard1` |

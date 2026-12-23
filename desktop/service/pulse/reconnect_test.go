@@ -100,7 +100,7 @@ func TestStaleConnectionEventsAreIgnored(t *testing.T) {
 	s := connect(t, srv)
 	old := s.sess
 	s.drop(old)
-	changed, err := foldObject(s, old, native.SubscribeEvent{Facility: native.FacilitySink, Operation: native.OpRemove, Index: 1}, s.outputs, old.conn.Sink, fromSink)
+	changed, err := foldObject(t.Context(), s, old, native.SubscribeEvent{Facility: native.FacilitySink, Operation: native.OpRemove, Index: 1}, s.outputs, old.conn.Sink, fromSink)
 	if err != nil || changed {
 		t.Errorf("a replaced connection's event applied: changed %v err %v", changed, err)
 	}

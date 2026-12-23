@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/lib/pulse/pulsetest"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
@@ -123,13 +124,14 @@ func TestAudioWithoutADefaultInput(t *testing.T) {
 	srv := audioFixture(t)
 	srv.RemoveSource(10)
 	runUntil(t, "No audio sources found\n", "audio", "sources")
-	if _, stderr, _ := runCaptured(t, false, "audio", "input-mute"); stderr != "Error: Failed to toggle input mute: No default input device\n" {
+	if _, stderr, _ := runCaptured(t, false, "audio", "input-mute"); stderr != "Error: Failed to toggle input mute: there is no default input\n" {
 		t.Errorf("no default: %q", stderr)
 	}
-	// Properties degrade to zero values without a default.
-	if stdout, _, _ := runUntil(t, "Volume: 0%\n", "audio", "input-volume"); stdout != "Volume: 0%\n" {
-		t.Errorf("no default volume: %q", stdout)
+	if stdout, stderr, code := runCaptured(t, false, "audio", "input-volume"); code != 1 || stdout != "" || stderr != "Error: There is no default input\n" {
+		t.Errorf("the volume of no input: code %d stdout %q stderr %q", code, stdout, stderr)
 	}
+	srv.SetDefaults("", "")
+	runUntil(t, "Default output: none\nOutputs: 2, Inputs: 0\n", "audio", "status")
 }
 
 func TestAudioEmptyLists(t *testing.T) {
@@ -148,7 +150,6 @@ func TestAudioEmptyLists(t *testing.T) {
 type recordingAudio struct {
 	mu    sync.Mutex
 	calls []string
-	muted bool
 }
 
 func (a *recordingAudio) record(call string) {
@@ -163,34 +164,35 @@ func (a *recordingAudio) recorded() []string {
 	return slices.Clone(a.calls)
 }
 
-func (a *recordingAudio) AdjustOutputVolume(delta float64) (float64, *dbus.Error) {
+func (a *recordingAudio) AdjustOutputVolume(_ string, points float64) (float64, *dbus.Error) {
 	a.record("AdjustOutputVolume")
-	return 50 + delta, nil
+	return 50 + points, nil
 }
 
-func (a *recordingAudio) SetInputVolume(level float64) (float64, *dbus.Error) {
+func (a *recordingAudio) SetInputVolume(_ string, percent float64) (float64, *dbus.Error) {
 	a.record("SetInputVolume")
-	return level, nil
+	return percent, nil
 }
 
-type recordingAudioProps struct{ audio *recordingAudio }
-
-func (p recordingAudioProps) Get(_, name string) (dbus.Variant, *dbus.Error) {
-	p.audio.record("Get " + name)
-	return dbus.MakeVariant(p.audio.muted), nil
-}
-
-func serveRecordingAudio(t *testing.T, muted bool) *recordingAudio {
+func serveRecordingAudio(t *testing.T) *recordingAudio {
 	t.Helper()
 	dbustest.Session(t)
 	conn := dbustest.SessionConn(t)
-	audio := &recordingAudio{muted: muted}
-	if err := conn.Export(audio, pulse.Address.Path, pulse.Interface); err != nil {
+	audio := &recordingAudio{}
+	told := func(name string, muted bool) func() any {
+		return func() any {
+			audio.record("Get " + name)
+			return []pulse.DeviceState{{Name: name, State: pulse.StateIdle, Muted: muted, Default: true}}
+		}
+	}
+	unexport, err := dbusx.Export(conn, pulse.Address.Path, dbusx.Interface{
+		Name: pulse.Interface, Methods: audio,
+		Properties: dbusx.Getters{"Outputs": told("Outputs", false), "Inputs": told("Inputs", true)},
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := conn.Export(recordingAudioProps{audio}, pulse.Address.Path, "org.freedesktop.DBus.Properties"); err != nil {
-		t.Fatal(err)
-	}
+	t.Cleanup(unexport)
 	shellbustest.Own(t, conn)
 	return audio
 }
@@ -198,14 +200,13 @@ func serveRecordingAudio(t *testing.T, muted bool) *recordingAudio {
 func TestAVolumeChangeIsTheFirstCall(t *testing.T) {
 	for _, c := range []struct {
 		args  []string
-		muted bool
 		calls []string
 		want  string
 	}{
-		{[]string{"audio", "output-volume", "+5"}, false, []string{"AdjustOutputVolume", "Get OutputMuted"}, "Volume: 55%\n"},
-		{[]string{"audio", "input-volume", "30"}, true, []string{"SetInputVolume", "Get InputMuted"}, "Volume: 30% (muted)\n"},
+		{[]string{"audio", "output-volume", "+5"}, []string{"AdjustOutputVolume", "Get Outputs"}, "Volume: 55%\n"},
+		{[]string{"audio", "input-volume", "30"}, []string{"SetInputVolume", "Get Inputs"}, "Volume: 30% (muted)\n"},
 	} {
-		audio := serveRecordingAudio(t, c.muted)
+		audio := serveRecordingAudio(t)
 		stdout, stderr, code := runCaptured(t, false, c.args...)
 		if code != 0 || stdout != c.want {
 			t.Errorf("%v: code %d stdout %q stderr %q, want %q", c.args, code, stdout, stderr, c.want)
