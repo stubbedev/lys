@@ -32,7 +32,13 @@ Drop the copy once upstream carries every change below.
   the client. Outside a QRESYNC selection it goes to the new
   `UnilateralDataHandler.Vanished`, and the selected mailbox's message
   count drops by the UIDs it names.
+- `readLiteral` in `imapclient/fetch.go`: a FETCH literal is read into a
+  buffer of the size it announces, up to 64 MiB on the server's word, and
+  one the connection ends inside is `io.ErrUnexpectedEOF`, not a shorter
+  literal. `fetchLiteralReader` keeps returning its first error, since the
+  read goroutine has the connection's buffer from then on. Pinned by
+  `imapclient/lys_literal_test.go`, the second under the race detector.
 
-Pinned by `imapclient/lys_qresync_test.go` and, end to end against the
+QRESYNC is pinned by `imapclient/lys_qresync_test.go` and, end to end against the
 test server, by lys-mail's
 `TestAQResyncResyncTakesExpungesAndFlagsFromTheSelectAlone`.

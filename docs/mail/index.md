@@ -482,7 +482,10 @@ installed beside `lys-mail` (or in `libexec/lys-mail`), parses them in a
 process of its own: an empty environment, its own process group killed with
 its parent, at most 512 MiB of memory past what it maps at start, and 30
 seconds a request. It reads requests on stdin and writes an answer to each,
-every one a JSON document behind its length as four big-endian bytes; a
+every one a JSON header behind its length as four big-endian bytes, then the
+bytes of the messages, pictures, excerpts or attachment, whose sizes the header
+gives; a frame cut short or with a size below zero is malformed, one past the
+limits is refused before it is read. A
 failure is its exit status and stderr, so a worker that fails is gone. One
 worker is kept warm between calls and is replaced after 64 requests, and a
 call that finds it busy starts another. An answer is a message's

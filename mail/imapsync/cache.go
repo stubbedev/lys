@@ -3,6 +3,7 @@ package imapsync
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -161,14 +162,22 @@ func (c *conn) prefetch(ctx context.Context, folder store.FolderID) error {
 	if len(picked) == 0 {
 		return nil
 	}
-	raws, err := c.c.Fetch(picked, prefetchRaws).Collect()
-	if err != nil {
+	if err := c.cacheEach(f, picked); err != nil {
 		return e.fail(f.Name, "prefetch messages "+picked.String(), err)
 	}
-	for _, r := range raws {
-		if raw := r.FindBodySection(rawSection); len(raw) <= body.MaxMessage {
-			e.keep(e.cacheKey(f, store.UID(r.UID)), raw)
+	return nil
+}
+
+func (c *conn) cacheEach(f store.Folder, uids imap.UIDSet) error {
+	cmd := c.c.Fetch(uids, prefetchRaws)
+	for msg := cmd.Next(); msg != nil; msg = cmd.Next() {
+		r, err := msg.Collect()
+		if err != nil {
+			return errors.Join(err, cmd.Close())
+		}
+		if raw := r.FindBodySection(rawSection); raw != nil && len(raw) <= body.MaxMessage {
+			c.e.keep(c.e.cacheKey(f, store.UID(r.UID)), raw)
 		}
 	}
-	return nil
+	return cmd.Close()
 }

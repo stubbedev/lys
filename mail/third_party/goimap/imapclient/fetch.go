@@ -510,13 +510,36 @@ type FetchMessageBuffer struct {
 	ModSeq            uint64 // requires CONDSTORE
 }
 
+// maxPreallocated is the most a literal's buffer takes on the word of the
+// server alone; a longer literal grows its buffer as its bytes arrive.
+const maxPreallocated = 64<<20 + 1
+
+func readLiteral(lit imap.LiteralReader) ([]byte, error) {
+	size := lit.Size()
+	if size > maxPreallocated {
+		b, err := io.ReadAll(lit)
+		if err == nil && int64(len(b)) < size {
+			err = io.ErrUnexpectedEOF
+		}
+		return b, err
+	}
+	b := make([]byte, size)
+	if n, err := io.ReadFull(lit, b); err != nil {
+		if err == io.EOF {
+			err = io.ErrUnexpectedEOF
+		}
+		return b[:n], err
+	}
+	return b, nil
+}
+
 func (buf *FetchMessageBuffer) populateItemData(item FetchItemData) error {
 	switch item := item.(type) {
 	case FetchItemDataBodySection:
 		var b []byte
 		if item.Literal != nil {
 			var err error
-			b, err = io.ReadAll(item.Literal)
+			b, err = readLiteral(item.Literal)
 			if err != nil {
 				return err
 			}
@@ -529,7 +552,7 @@ func (buf *FetchMessageBuffer) populateItemData(item FetchItemData) error {
 		var b []byte
 		if item.Literal != nil {
 			var err error
-			b, err = io.ReadAll(item.Literal)
+			b, err = readLiteral(item.Literal)
 			if err != nil {
 				return err
 			}
@@ -1315,14 +1338,20 @@ func readSectionPart(dec *imapwire.Decoder) (part []int, dot bool) {
 
 type fetchLiteralReader struct {
 	*imapwire.LiteralReader
-	ch chan<- struct{}
+	ch  chan<- struct{}
+	err error
 }
 
+// Read returns its first error for good: closing ch hands the connection's
+// buffer back to the read goroutine, so it must not be read here again.
 func (lit *fetchLiteralReader) Read(b []byte) (int, error) {
+	if lit.err != nil {
+		return 0, lit.err
+	}
 	n, err := lit.LiteralReader.Read(b)
-	if err != nil && lit.ch != nil {
+	if err != nil {
+		lit.err = err
 		close(lit.ch)
-		lit.ch = nil
 	}
 	return n, err
 }

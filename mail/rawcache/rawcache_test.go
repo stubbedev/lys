@@ -3,10 +3,12 @@ package rawcache
 import (
 	"bytes"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/mail/store"
 )
 
@@ -175,5 +177,41 @@ func TestOpenRefusesARelativeDirOrNoRoom(t *testing.T) {
 		if _, err := Open(c.dir, c.limit, time.Now); err == nil {
 			t.Errorf("%q with %d bytes was accepted", c.dir, c.limit)
 		}
+	}
+}
+
+func TestReadingAMessageAllocatesItAndLittleMore(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	c := open(t, t.TempDir(), DefaultLimit, &clock{})
+	const goPage = 8 << 10
+	for _, size := range []int{1 << 10, 64 << 10, 10 << 20} {
+		k := key(store.UID(size))
+		put(t, c, k, make([]byte, size))
+		read := func() { get(t, c, k) }
+		if got := testbuild.AllocatedAfter(read, read); got.Bytes > uint64(size+goPage) {
+			t.Errorf("reading %d bytes allocated %d in %d allocations", size, got.Bytes, got.Mallocs)
+		}
+	}
+}
+
+func TestAMessageShorterThanItWasPutIsMissingNotServedShort(t *testing.T) {
+	dir := t.TempDir()
+	c := open(t, dir, 1<<20, &clock{})
+	for uid, left := range map[store.UID]int64{1: 0, 2: 3} {
+		put(t, c, key(uid), []byte("whole message"))
+		if err := os.Truncate(c.path(key(uid)), left); err != nil {
+			t.Fatal(err)
+		}
+		if raw, ok := get(t, c, key(uid)); ok || c.Has(key(uid)) {
+			t.Errorf("a file cut to %d bytes was served as %q", left, raw)
+		}
+		put(t, c, key(uid), []byte("fetched again"))
+		if raw, ok := get(t, c, key(uid)); !ok || string(raw) != "fetched again" {
+			t.Errorf("after it was fetched again: %q %v", raw, ok)
+		}
+	}
+	put(t, c, key(3), nil)
+	if raw, ok := get(t, c, key(3)); !ok || len(raw) != 0 {
+		t.Errorf("an empty message: %q %v", raw, ok)
 	}
 }

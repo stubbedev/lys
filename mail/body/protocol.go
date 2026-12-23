@@ -3,14 +3,13 @@ package body
 import (
 	"bufio"
 	"bytes"
-	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"math"
 	"os"
 	"runtime/debug"
+	"slices"
 	"strconv"
 
 	"golang.org/x/sys/unix"
@@ -32,23 +31,37 @@ const (
 const (
 	MaxExcerptInput = 64 << 10
 	MaxExcerpts     = 500
-	maxRequest      = (MaxMessage+MaxResources)/3*4 + 1<<20
-	maxResponse     = MaxDisplay/3*4 + 1<<20
-	frameHeader     = 4
 )
 
+type Message [][]byte
+
+func (m Message) size() int {
+	n := 0
+	for _, piece := range m {
+		n += len(piece)
+	}
+	return n
+}
+
+func (m Message) Whole() []byte {
+	if len(m) == 1 {
+		return m[0]
+	}
+	return slices.Concat(m...)
+}
+
 type Request struct {
-	Kind      Kind       `json:"kind"`
-	Messages  [][]byte   `json:"messages"`
-	Part      string     `json:"part,omitempty"`
-	Resources []Resource `json:"resources,omitempty"`
+	Kind      Kind
+	Messages  []Message
+	Part      string
+	Resources []Resource
 }
 
 type Response struct {
-	Body     *Body    `json:"body,omitempty"`
-	Excerpts []string `json:"excerpts,omitempty"`
-	Display  *Display `json:"display,omitempty"`
-	Part     []byte   `json:"part,omitempty"`
+	Body     *Body
+	Excerpts []string
+	Display  *Display
+	Part     []byte
 }
 
 type handling struct {
@@ -68,8 +81,8 @@ func (r Request) one() error {
 	if len(r.Messages) != 1 {
 		return fmt.Errorf("a %s request of %d messages, want 1", r.Kind, len(r.Messages))
 	}
-	if len(r.Messages[0]) > MaxMessage {
-		return fmt.Errorf("%w: %d bytes, past %d", ErrTooLarge, len(r.Messages[0]), MaxMessage)
+	if n := r.Messages[0].size(); n > MaxMessage {
+		return fmt.Errorf("%w: %d bytes, past %d", ErrTooLarge, n, MaxMessage)
 	}
 	return nil
 }
@@ -86,8 +99,8 @@ func (r Request) excerpts() error {
 		return fmt.Errorf("an excerpt request of %d messages, past %d", len(r.Messages), MaxExcerpts)
 	}
 	for i, m := range r.Messages {
-		if len(m) > MaxExcerptInput {
-			return fmt.Errorf("excerpt %d: %w: %d bytes, past %d", i, ErrTooLarge, len(m), MaxExcerptInput)
+		if n := m.size(); n > MaxExcerptInput {
+			return fmt.Errorf("excerpt %d: %w: %d bytes, past %d", i, ErrTooLarge, n, MaxExcerptInput)
 		}
 	}
 	return nil
@@ -108,7 +121,7 @@ func (r Request) handling() (handling, error) {
 }
 
 func answerBody(r Request) (Response, error) {
-	b, err := Parse(r.Messages[0])
+	b, err := Parse(r.Messages[0].Whole())
 	if err != nil {
 		return Response{}, err
 	}
@@ -116,7 +129,7 @@ func answerBody(r Request) (Response, error) {
 }
 
 func answerDisplay(r Request) (Response, error) {
-	d, err := Show(r.Messages[0], r.Resources)
+	d, err := Show(r.Messages[0].Whole(), r.Resources)
 	if err != nil {
 		return Response{}, err
 	}
@@ -124,7 +137,7 @@ func answerDisplay(r Request) (Response, error) {
 }
 
 func answerPart(r Request) (Response, error) {
-	p, err := Part(r.Messages[0], r.Part)
+	p, err := Part(r.Messages[0].Whole(), r.Part)
 	if err != nil {
 		return Response{}, err
 	}
@@ -134,7 +147,7 @@ func answerPart(r Request) (Response, error) {
 func answerExcerpts(r Request) (Response, error) {
 	out := make([]string, len(r.Messages))
 	for i, m := range r.Messages {
-		out[i] = Excerpt(m)
+		out[i] = Excerpt(m.Whole())
 	}
 	return Response{Excerpts: out}, nil
 }
@@ -147,72 +160,22 @@ func Answer(req Request) (Response, error) {
 	return h.answer(req)
 }
 
-func writeFrame(w *bufio.Writer, v any) error {
-	var data bytes.Buffer
-	enc := json.NewEncoder(&data)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
-		return err
-	}
-	var size [frameHeader]byte
-	binary.BigEndian.PutUint32(size[:], uint32(data.Len())) //nolint:gosec // every frame is below maxRequest or maxResponse, far below 4 GiB
-	if _, err := w.Write(size[:]); err != nil {
-		return err
-	}
-	if _, err := w.Write(data.Bytes()); err != nil {
-		return err
-	}
-	return w.Flush()
-}
-
-func readFrame(r io.Reader, limit int, v any) error {
-	var size [frameHeader]byte
-	if _, err := io.ReadFull(r, size[:]); err != nil {
-		return err
-	}
-	n := binary.BigEndian.Uint32(size[:])
-	if int64(n) > int64(limit) {
-		return fmt.Errorf("%w: a frame of %d bytes, past %d", ErrTooLarge, n, limit)
-	}
-	data := make([]byte, n)
-	if _, err := io.ReadFull(r, data); err != nil {
-		return fmt.Errorf("a frame cut short: %w", err)
-	}
-	return json.Unmarshal(data, v)
-}
-
-func WriteRequest(w *bufio.Writer, req Request) error {
-	if err := writeFrame(w, req); err != nil {
-		return fmt.Errorf("write the request: %w", err)
-	}
-	return nil
-}
-
-func ReadResponse(r io.Reader) (Response, error) {
-	var resp Response
-	if err := readFrame(r, maxResponse, &resp); err != nil {
-		return Response{}, fmt.Errorf("read the answer: %w", err)
-	}
-	return resp, nil
-}
-
 func Serve(r io.Reader, w io.Writer) error {
 	in, out := bufio.NewReader(r), bufio.NewWriter(w)
 	for {
-		var req Request
-		err := readFrame(in, maxRequest, &req)
+		req, err := ReadRequest(in)
 		if errors.Is(err, io.EOF) {
 			return nil
 		}
 		if err != nil {
-			return fmt.Errorf("read the request: %w", err)
+			return err
 		}
 		resp, err := Answer(req)
 		if err != nil {
 			return err
 		}
-		if err := writeFrame(out, resp); err != nil {
-			return fmt.Errorf("write the answer: %w", err)
+		if err := WriteResponse(out, resp); err != nil {
+			return err
 		}
 	}
 }
@@ -222,6 +185,7 @@ const (
 	exitDamaged  = 3
 	exitTooLarge = 4
 	exitNoPart   = 5
+	exitBadFrame = 6
 )
 
 var exits = [...]struct {
@@ -231,6 +195,7 @@ var exits = [...]struct {
 	{exitTooLarge, ErrTooLarge},
 	{exitDamaged, ErrDamaged},
 	{exitNoPart, ErrNoPart},
+	{exitBadFrame, ErrFrame},
 }
 
 func ExitCode(err error) int {

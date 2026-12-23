@@ -100,7 +100,7 @@ type worker struct {
 	cmd    *exec.Cmd
 	in     io.WriteCloser
 	send   *bufio.Writer
-	out    io.Reader
+	out    *bufio.Reader
 	stderr *capped
 	served int
 }
@@ -200,7 +200,7 @@ func (p *Parser) run(ctx context.Context, req Request) (Response, error) {
 }
 
 func (p *Parser) Body(ctx context.Context, raw []byte) (Body, error) {
-	resp, err := p.run(ctx, Request{Kind: KindBody, Messages: [][]byte{raw}})
+	resp, err := p.run(ctx, Request{Kind: KindBody, Messages: []Message{{raw}}})
 	if err != nil {
 		return Body{}, err
 	}
@@ -210,7 +210,7 @@ func (p *Parser) Body(ctx context.Context, raw []byte) (Body, error) {
 	return *resp.Body, nil
 }
 
-func (p *Parser) Excerpts(ctx context.Context, raws [][]byte) ([]string, error) {
+func (p *Parser) Excerpts(ctx context.Context, raws []Message) ([]string, error) {
 	if len(raws) == 0 {
 		return nil, nil
 	}
@@ -225,7 +225,7 @@ func (p *Parser) Excerpts(ctx context.Context, raws [][]byte) ([]string, error) 
 }
 
 func (p *Parser) Display(ctx context.Context, raw []byte, resources []Resource) (Display, error) {
-	resp, err := p.run(ctx, Request{Kind: KindDisplay, Messages: [][]byte{raw}, Resources: resources})
+	resp, err := p.run(ctx, Request{Kind: KindDisplay, Messages: []Message{{raw}}, Resources: resources})
 	if err != nil {
 		return Display{}, err
 	}
@@ -236,7 +236,7 @@ func (p *Parser) Display(ctx context.Context, raw []byte, resources []Resource) 
 }
 
 func (p *Parser) Part(ctx context.Context, raw []byte, part string) ([]byte, error) {
-	resp, err := p.run(ctx, Request{Kind: KindPart, Messages: [][]byte{raw}, Part: part})
+	resp, err := p.run(ctx, Request{Kind: KindPart, Messages: []Message{{raw}}, Part: part})
 	if err != nil {
 		return nil, err
 	}

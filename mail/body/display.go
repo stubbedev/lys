@@ -35,11 +35,11 @@ func isPictureData(v string) bool {
 type Resource struct {
 	URL  string `json:"url"`
 	Type string `json:"type"`
-	Data []byte `json:"data"`
+	Data []byte `json:"-"`
 }
 
 type Display struct {
-	Message     []byte       `json:"message"`
+	Message     []byte       `json:"-"`
 	Remote      []string     `json:"remote"`
 	Attachments []Attachment `json:"attachments"`
 	Skipped     []string     `json:"skipped"`

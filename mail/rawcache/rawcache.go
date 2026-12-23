@@ -227,42 +227,45 @@ func (c *Cache) lookup(k Key) *item {
 }
 
 func (c *Cache) Get(k Key) ([]byte, bool, error) {
-	file, ok, err := c.open(k)
-	if !ok || err != nil {
+	file, size, err := c.open(k)
+	if file == nil || err != nil {
 		return nil, false, err
 	}
 	defer func() { _ = file.Close() }()
-	raw, err := io.ReadAll(file)
-	if err != nil {
+	raw := make([]byte, size)
+	switch _, err := io.ReadFull(file, raw); {
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return nil, false, c.Remove(k.Folder, []store.UID{k.UID})
+	case err != nil:
 		return nil, false, fmt.Errorf("read %s from the message cache: %w", file.Name(), err)
 	}
 	return raw, true, nil
 }
 
-func (c *Cache) open(k Key) (*os.File, bool, error) {
+func (c *Cache) open(k Key) (*os.File, int64, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	it := c.lookup(k)
 	if it == nil {
-		return nil, false, nil
+		return nil, 0, nil
 	}
 	path := c.path(k)
 	file, err := os.Open(path) //nolint:gosec // a path the cache builds from a parsed Key under its own directory
 	if errors.Is(err, fs.ErrNotExist) {
 		c.unindex(it)
-		return nil, false, nil
+		return nil, 0, nil
 	}
 	if err != nil {
-		return nil, false, fmt.Errorf("read %s from the message cache: %w", path, err)
+		return nil, 0, fmt.Errorf("read %s from the message cache: %w", path, err)
 	}
 	it.unlink()
 	c.pushFront(it)
 	now := c.now()
 	if err := os.Chtimes(path, now, now); err != nil {
 		_ = file.Close()
-		return nil, false, fmt.Errorf("mark %s used in the message cache: %w", path, err)
+		return nil, 0, fmt.Errorf("mark %s used in the message cache: %w", path, err)
 	}
-	return file, true, nil
+	return file, it.size, nil
 }
 
 func (c *Cache) Has(k Key) bool {

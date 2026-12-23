@@ -1,17 +1,25 @@
 package imapsync
 
 import (
+	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
+	"net"
+	"runtime"
+	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/store"
 	"github.com/stubbedev/lys/mail/third_party/goimap"
+	"github.com/stubbedev/lys/mail/third_party/goimap/imapclient"
 )
 
 func (f *fixture) cachedKey(t testing.TB, loc store.Location) bool {
@@ -138,5 +146,93 @@ func TestNothingIsPrefetchedPastTheByteBudget(t *testing.T) {
 	srv.WaitIdling(t, 1)
 	if f.cachedKey(t, byUID(t, f, account.Inbox)[0]) {
 		t.Fatal("a message larger than the byte budget was prefetched")
+	}
+}
+
+func scriptedConn(t *testing.T, f *fixture, serve func(server io.Writer, tag string) error) (*conn, <-chan error) {
+	t.Helper()
+	server, client := net.Pipe()
+	served := make(chan error, 1)
+	go func() {
+		defer func() { _ = server.Close() }()
+		if _, err := io.WriteString(server, "* PREAUTH [CAPABILITY IMAP4rev1] ready\r\n"); err != nil {
+			served <- err
+			return
+		}
+		line, err := bufio.NewReader(server).ReadString('\n')
+		if err != nil {
+			served <- err
+			return
+		}
+		tag, _, _ := strings.Cut(line, " ")
+		served <- serve(server, tag)
+	}()
+	c := imapclient.New(client, nil)
+	t.Cleanup(func() { _ = c.Close() })
+	return &conn{e: f.engine, c: c}, served
+}
+
+func liveHeap() uint64 {
+	runtime.GC()
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return m.HeapAlloc
+}
+
+func TestPrefetchedMessagesReachTheCacheOneAtATime(t *testing.T) {
+	const messages, size = 20, 786_598
+	f := newFixture(t, imaptest.Start(t), testAccount(), password(imaptest.Password), fastBackoff)
+	inbox := store.Folder{Name: account.Inbox, State: store.FolderState{UIDValidity: 7}}
+	raw := bytes.Repeat([]byte("x"), size)
+	base := liveHeap()
+	var uids imap.UIDSet
+	uids.AddRange(1, messages)
+	c, served := scriptedConn(t, f, func(server io.Writer, tag string) error {
+		for uid := store.UID(1); uid <= messages; uid++ {
+			if _, err := fmt.Fprintf(server, "* %d FETCH (UID %d BODY[]<0> {%d}\r\n", uid, uid, size); err != nil {
+				return err
+			}
+			if _, err := server.Write(raw); err != nil {
+				return err
+			}
+			if _, err := io.WriteString(server, ")\r\n"); err != nil {
+				return err
+			}
+			waittest.Until(t, func() bool { return f.cache.Has(f.engine.cacheKey(inbox, uid)) }, fmt.Sprintf("message %d to be cached before the next is sent", uid))
+			if live := liveHeap(); testbuild.AllocBudgetsHold && live > base+size*3/2 {
+				return fmt.Errorf("%d bytes are live past the start once %d messages of %d are cached", live-base, uid, size)
+			}
+		}
+		_, err := io.WriteString(server, tag+" OK done\r\n")
+		return err
+	})
+	if err := c.cacheEach(inbox, uids); err != nil {
+		t.Fatal(err)
+	}
+	if err := waittest.For(t, served, "the server to finish"); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok, err := f.cache.Get(f.engine.cacheKey(inbox, messages)); err != nil || !ok || !bytes.Equal(got, raw) {
+		t.Fatalf("the last message is cached as %d bytes: %v %v", len(got), ok, err)
+	}
+}
+
+func TestAPrefetchCutInsideAMessageKeepsTheWholeOnesAlone(t *testing.T) {
+	f := newFixture(t, imaptest.Start(t), testAccount(), password(imaptest.Password), fastBackoff)
+	inbox := store.Folder{Name: account.Inbox, State: store.FolderState{UIDValidity: 7}}
+	c, _ := scriptedConn(t, f, func(server io.Writer, _ string) error {
+		_, err := io.WriteString(server, "* 1 FETCH (UID 1 BODY[]<0> {5}\r\nwhole)\r\n* 2 FETCH (UID 2 BODY[]<0> NIL)\r\n* 3 FETCH (UID 3 BODY[]<0> {5}\r\ncut")
+		return err
+	})
+	if err := c.cacheEach(inbox, imap.UIDSetNum(1, 2, 3, 4)); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("a prefetch the connection ended in: %v", err)
+	}
+	if got, ok, err := f.cache.Get(f.engine.cacheKey(inbox, 1)); err != nil || !ok || string(got) != "whole" {
+		t.Errorf("the message sent whole is cached as %q %v %v", got, ok, err)
+	}
+	for _, uid := range []store.UID{2, 3, 4} {
+		if f.cache.Has(f.engine.cacheKey(inbox, uid)) {
+			t.Errorf("message %d, never sent whole, is cached", uid)
+		}
 	}
 }

@@ -69,10 +69,10 @@ func (r *recorder) online(t testing.TB) {
 
 type excerpter struct{}
 
-func (excerpter) Excerpts(_ context.Context, raws [][]byte) ([]string, error) {
+func (excerpter) Excerpts(_ context.Context, raws []body.Message) ([]string, error) {
 	out := make([]string, len(raws))
 	for i, r := range raws {
-		out[i] = body.Excerpt(r)
+		out[i] = body.Excerpt(r.Whole())
 	}
 	return out, nil
 }

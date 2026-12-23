@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/mail/account"
+	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/imapsync/greeting"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -52,7 +53,7 @@ func (s shown) NewMail(id account.ID, folder string, msgs []store.Summary) {
 }
 
 type Excerpter interface {
-	Excerpts(ctx context.Context, raws [][]byte) ([]string, error)
+	Excerpts(ctx context.Context, raws []body.Message) ([]string, error)
 }
 
 type Backoff struct {

@@ -67,7 +67,7 @@ func TestOneWarmWorkerServesRequestUntilItsShare(t *testing.T) {
 		t.Fatal("no worker was kept warm")
 	}
 	for range WorkerRequests - 2 {
-		if _, err := p.Excerpts(ctx, [][]byte{[]byte("\r\nx")}); err != nil {
+		if _, err := p.Excerpts(ctx, []Message{{[]byte("\r\nx")}}); err != nil {
 			t.Fatal(err)
 		}
 		if got := p.warm(t); got != first {
@@ -139,10 +139,10 @@ func TestTheHelperParsesABodyInItsOwnProcess(t *testing.T) {
 }
 
 func TestTheHelperAnswersABatchOfExcerpts(t *testing.T) {
-	got, err := parser(t, DefaultMemory).Excerpts(context.Background(), [][]byte{
-		[]byte("\r\nfirst message"),
-		[]byte("Content-Type: text/html\r\n\r\n<p>second</p>"),
-		[]byte("Content-Type: image/png\r\n\r\nx"),
+	got, err := parser(t, DefaultMemory).Excerpts(context.Background(), []Message{
+		{[]byte("\r\nfirst message")},
+		{[]byte("Content-Type: text/html\r\n"), []byte("\r\n"), []byte("<p>second</p>")},
+		{[]byte("Content-Type: image/png\r\n\r\nx")},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -167,7 +167,7 @@ func TestTheHelpersFailuresAreTold(t *testing.T) {
 	if _, err := p.Body(context.Background(), make([]byte, MaxMessage+1)); !errors.Is(err, ErrTooLarge) {
 		t.Errorf("an oversized message: %v", err)
 	}
-	if _, err := p.Excerpts(context.Background(), make([][]byte, MaxExcerpts+1)); err == nil {
+	if _, err := p.Excerpts(context.Background(), make([]Message, MaxExcerpts+1)); err == nil {
 		t.Error("an oversized batch was sent")
 	}
 	ctx, cancel := context.WithCancel(context.Background())

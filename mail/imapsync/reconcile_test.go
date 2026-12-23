@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/mail/account"
+	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/store"
 	"github.com/stubbedev/lys/mail/third_party/goimap"
@@ -224,7 +225,7 @@ type hooked struct {
 	before func()
 }
 
-func (h *hooked) Excerpts(ctx context.Context, raws [][]byte) ([]string, error) {
+func (h *hooked) Excerpts(ctx context.Context, raws []body.Message) ([]string, error) {
 	if h.before != nil {
 		h.before()
 	}
@@ -350,6 +351,21 @@ func TestGapsAreWhatTheServerDoesNotName(t *testing.T) {
 		}
 		if got := gaps(within(present, tc.span), tc.span); !slices.Equal(got, tc.want) {
 			t.Errorf("%q within %+v leaves %+v, want %+v", tc.present, tc.span, got, tc.want)
+		}
+	}
+}
+
+func TestAnExcerptsHeaderEndsInABlankLineBeforeItsText(t *testing.T) {
+	for head, want := range map[string]string{
+		"":             "\r\ntext",
+		"A: b":         "A: b\r\n\r\ntext",
+		"A: b\r\n":     "A: b\r\n\r\ntext",
+		"A: b\n":       "A: b\n\r\ntext",
+		"A: b\n\n":     "A: b\n\ntext",
+		"A: b\r\n\r\n": "A: b\r\n\r\ntext",
+	} {
+		if got := string(excerptInput([]byte(head), []byte("text")).Whole()); got != want {
+			t.Errorf("%q and its text join as %q, want %q", head, got, want)
 		}
 	}
 }

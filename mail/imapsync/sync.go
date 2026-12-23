@@ -431,19 +431,17 @@ func (c *conn) changedFlags(f store.Folder, sel *imap.SelectData, span store.UID
 	return c.fetchFlags(f.Name, uids, opts, "fetch the flags")
 }
 
-func excerptInput(head, text []byte) []byte {
-	raw := make([]byte, 0, len(head)+len(text)+4)
-	raw = append(raw, head...)
+var headEnd = []byte("\r\n\r\n")
+
+func excerptInput(head, text []byte) body.Message {
 	switch {
-	case len(head) == 0:
-		raw = append(raw, "\r\n"...)
-	case !bytes.HasSuffix(head, []byte("\r\n\r\n")) && !bytes.HasSuffix(head, []byte("\n\n")):
-		if !bytes.HasSuffix(head, []byte("\n")) {
-			raw = append(raw, "\r\n"...)
-		}
-		raw = append(raw, "\r\n"...)
+	case bytes.HasSuffix(head, headEnd), bytes.HasSuffix(head, []byte("\n\n")):
+		return body.Message{head, text}
+	case len(head) == 0, bytes.HasSuffix(head, []byte("\n")):
+		return body.Message{head, headEnd[:2], text}
+	default:
+		return body.Message{head, headEnd, text}
 	}
-	return append(raw, text...)
 }
 
 func (c *conn) fetchMessages(ctx context.Context, f store.Folder, set imap.NumSet) ([]store.Summary, error) {
@@ -456,7 +454,7 @@ func (c *conn) fetchMessages(ctx context.Context, f store.Folder, set imap.NumSe
 		return nil, nil
 	}
 	slices.SortFunc(bufs, func(a, b *imapclient.FetchMessageBuffer) int { return cmp.Compare(b.UID, a.UID) })
-	raws := make([][]byte, len(bufs))
+	raws := make([]body.Message, len(bufs))
 	for i, b := range bufs {
 		head := b.FindBodySection(headerSection)
 		if len(head) > header.MaxHeader {
