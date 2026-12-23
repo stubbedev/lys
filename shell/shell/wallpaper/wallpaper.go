@@ -175,55 +175,25 @@ func Launch(application *app.Application, outputs []*app.Output, cfg *config.Con
 // its Extracted ticks).
 func (s *Shell) Service() *wallpaper.Service { return s.svc }
 
-// Bootstrap applies the config to freshly added outputs: the
-// global fit mode, then cycling when a directory is set (else the
-// single image), then the [[wallpaper.monitors]] entries on top.
+// Bootstrap applies the config to freshly added outputs: cycling when a
+// directory is set, then the fit mode and image of each output, the
+// single image standing in for a cycle that cannot start.
 // Seeding the fit mode keeps the service, the D-Bus properties, and the
 // pixels in agreement.
 func Bootstrap(svc *wallpaper.Service, cfg config.WallpaperConfig) {
-	setFit(svc, "", cfg.FitMode)
-	cycling := false
 	if cfg.CyclingDirectory != "" {
-		interval := cyclingInterval(cfg)
-		if err := svc.StartCycling(cfg.CyclingDirectory, interval, cfg.CyclingMode); err != nil {
-			log.Printf("wallpaper: could not start wallpaper cycling from config: %v", err)
-		} else {
-			cycling = true
-		}
+		startCycling(svc, cfg)
 	}
-	if !cycling && cfg.Wallpaper != "" {
-		if err := svc.Set("", cfg.Wallpaper); err != nil {
-			log.Printf("wallpaper: cannot apply single-file wallpaper from config: %v", err)
-		}
+	cycling := svc.CyclingConfig() != nil
+	for _, output := range outputs(svc) {
+		setFit(svc, output, configuredFit(cfg, output))
+		configuredImages(cfg, output, cycling).show(svc, output)
 	}
-	applyMonitorEntries(svc, cfg.Monitors)
-}
-
-// hotplugFitMode is the fit mode for a monitor appearing after
-// startup: its own entry, else the global fit-mode.
-func hotplugFitMode(cfg config.WallpaperConfig, name string) wallpapermode.FitMode {
-	if m, ok := cfg.Monitor(name); ok {
-		return m.FitMode
-	}
-	return cfg.FitMode
-}
-
-// hotplugWallpaper is the image for a monitor appearing after startup;
-// false leaves the service state alone: registration already seeded
-// it from an active cycle, or no image is configured at all.
-func hotplugWallpaper(cfg config.WallpaperConfig, name string, cycling bool) (string, bool) {
-	if cycling {
-		return "", false
-	}
-	path := cfg.Wallpaper
-	if m, ok := cfg.Monitor(name); ok && m.Wallpaper != "" {
-		path = m.Wallpaper
-	}
-	return path, path != ""
 }
 
 // AddOutput registers an output once its connector name is known and
-// applies the config a hotplugged monitor gets.
+// applies the config a hotplugged monitor gets: its fit mode and image, or
+// the image of an active cycle, which registering it already gave it.
 func (s *Shell) AddOutput(out *app.Output) {
 	if out.Name == "" {
 		return
@@ -231,11 +201,9 @@ func (s *Shell) AddOutput(out *app.Output) {
 	s.outputs[out.Name] = out
 	if _, known := s.svc.Shown()[out.Name]; !known {
 		s.svc.AddOutput(out.Name)
-		setFit(s.svc, out.Name, hotplugFitMode(s.cfg, out.Name))
-		if path, ok := hotplugWallpaper(s.cfg, out.Name, s.svc.CyclingConfig() != nil); ok {
-			if err := s.svc.Set(out.Name, path); err != nil {
-				log.Printf("wallpaper: cannot apply wallpaper to new output %s: %v", out.Name, err)
-			}
+		setFit(s.svc, out.Name, configuredFit(s.cfg, out.Name))
+		if s.svc.CyclingConfig() == nil {
+			configuredImages(s.cfg, out.Name, false).show(s.svc, out.Name)
 		}
 	}
 	s.reconcile()

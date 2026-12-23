@@ -2,6 +2,7 @@ package wallpaper
 
 import (
 	"log"
+	"maps"
 	"slices"
 	"time"
 
@@ -33,32 +34,17 @@ func applyStyling(svc *wallpaper.Service, cfg config.ColorExtractorConfig) {
 }
 
 // applyWallpaperChange applies what changed between two [wallpaper]
-// snapshots: the global fit
-// mode to every monitor; a new single image unless a cycling directory
-// takes precedence; cycling started (or, with the directory cleared,
-// stopped and the per-monitor and single images restored) when the
-// directory or mode changed; the interval and shared-image flags; and
-// every [[wallpaper.monitors]] entry when the list changed.
+// snapshots: cycling started or stopped when its directory or order did,
+// its interval and shared image, and the fit and image of every output
+// whose own changed. A changed cycle shows every output its image again,
+// as at start-up.
 func applyWallpaperChange(svc *wallpaper.Service, old, next config.WallpaperConfig) {
-	if next.FitMode != old.FitMode {
-		setFit(svc, "", next.FitMode)
-	}
-	if next.Wallpaper != old.Wallpaper && next.Wallpaper != "" && next.CyclingDirectory == "" {
-		if err := svc.Set("", next.Wallpaper); err != nil {
-			log.Printf("wallpaper: cannot apply single-file wallpaper from config change: %v", err)
-		}
-	}
-	if next.CyclingDirectory != old.CyclingDirectory || next.CyclingMode != old.CyclingMode {
+	cycleChanged := next.CyclingDirectory != old.CyclingDirectory || next.CyclingMode != old.CyclingMode
+	if cycleChanged {
 		if next.CyclingDirectory == "" {
 			svc.StopCycling()
-			applyMonitorWallpapers(svc, connected(svc, next.Monitors))
-			if next.Wallpaper != "" {
-				if err := svc.Set("", next.Wallpaper); err != nil {
-					log.Printf("wallpaper: cannot restore single-file wallpaper: %v", err)
-				}
-			}
-		} else if err := svc.StartCycling(next.CyclingDirectory, cyclingInterval(next), next.CyclingMode); err != nil {
-			log.Printf("wallpaper: could not apply cycling config change: %v", err)
+		} else {
+			startCycling(svc, next)
 		}
 	}
 	if next.CyclingIntervalMins != old.CyclingIntervalMins {
@@ -67,10 +53,24 @@ func applyWallpaperChange(svc *wallpaper.Service, old, next config.WallpaperConf
 	if next.CyclingSameImage != old.CyclingSameImage {
 		svc.SetSharedCycle(next.CyclingSameImage)
 	}
-	if !slices.Equal(next.Monitors, old.Monitors) {
-		applyMonitorEntries(svc, next.Monitors)
+	cycling := svc.CyclingConfig() != nil
+	for _, output := range outputs(svc) {
+		if fit := configuredFit(next, output); fit != configuredFit(old, output) {
+			setFit(svc, output, fit)
+		}
+		if shown := configuredImages(next, output, cycling); cycleChanged || shown != configuredImages(old, output, cycling) {
+			shown.show(svc, output)
+		}
 	}
 }
+
+func startCycling(svc *wallpaper.Service, cfg config.WallpaperConfig) {
+	if err := svc.StartCycling(cfg.CyclingDirectory, cyclingInterval(cfg), cfg.CyclingMode); err != nil {
+		log.Printf("wallpaper: cannot cycle through %s: %v", cfg.CyclingDirectory, err)
+	}
+}
+
+func outputs(svc *wallpaper.Service) []string { return slices.Sorted(maps.Keys(svc.Shown())) }
 
 func cyclingInterval(cfg config.WallpaperConfig) time.Duration {
 	return intconv.Duration(cfg.CyclingIntervalMins, time.Minute)
@@ -82,33 +82,41 @@ func setFit(svc *wallpaper.Service, output string, fit wallpapermode.FitMode) {
 	}
 }
 
-// connected are the entries of the outputs that are there; the others wait
-// for theirs to be plugged in (AddOutput).
-func connected(svc *wallpaper.Service, monitors []config.MonitorWallpaperConfig) []config.MonitorWallpaperConfig {
-	shown := svc.Shown()
-	return slices.DeleteFunc(slices.Clone(monitors), func(m config.MonitorWallpaperConfig) bool {
-		_, ok := shown[m.Name]
-		return !ok
-	})
-}
-
-// applyMonitorEntries applies the fit mode of each entry whose output is
-// there, then its image when it names one.
-func applyMonitorEntries(svc *wallpaper.Service, monitors []config.MonitorWallpaperConfig) {
-	entries := connected(svc, monitors)
-	for _, m := range entries {
-		setFit(svc, m.Name, m.FitMode)
+// configuredFit is an output's fit mode: its own entry's, else the global
+// one.
+func configuredFit(cfg config.WallpaperConfig, output string) wallpapermode.FitMode {
+	if m, ok := cfg.Monitor(output); ok {
+		return m.FitMode
 	}
-	applyMonitorWallpapers(svc, entries)
+	return cfg.FitMode
 }
 
-func applyMonitorWallpapers(svc *wallpaper.Service, entries []config.MonitorWallpaperConfig) {
-	for _, m := range entries {
-		if m.Wallpaper == "" {
+// images are what the config has an output show: the image of its own
+// entry, and the single one for when it has none that can be shown. Either
+// is "" when the config names none.
+type images struct{ own, single string }
+
+// configuredImages are output's images; a running cycle takes the place of
+// the single one.
+func configuredImages(cfg config.WallpaperConfig, output string, cycling bool) images {
+	m, _ := cfg.Monitor(output)
+	if cycling {
+		return images{own: m.Wallpaper}
+	}
+	return images{own: m.Wallpaper, single: cfg.Wallpaper}
+}
+
+// show sets the first image that can be shown on output, which keeps what
+// it shows when there is none.
+func (i images) show(svc *wallpaper.Service, output string) {
+	for _, path := range [...]string{i.own, i.single} {
+		if path == "" {
 			continue
 		}
-		if err := svc.Set(m.Name, m.Wallpaper); err != nil {
-			log.Printf("wallpaper: cannot apply the wallpaper of %s: %v", m.Name, err)
+		err := svc.Set(output, path)
+		if err == nil {
+			return
 		}
+		log.Printf("wallpaper: cannot show the configured wallpaper of %s: %v", output, err)
 	}
 }

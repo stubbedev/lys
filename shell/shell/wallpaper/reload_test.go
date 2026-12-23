@@ -1,11 +1,13 @@
 package wallpaper
 
 import (
+	"maps"
 	"path/filepath"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
+	"github.com/stubbedev/lys/shell/service/wallpaper"
 )
 
 func TestReloadAppliesTheGlobalFitModeOnlyWhenItChanged(t *testing.T) {
@@ -76,11 +78,63 @@ func TestReloadClearingTheCycleRestoresTheConfiguredImages(t *testing.T) {
 	if svc.CyclingConfig() != nil {
 		t.Fatal("clearing cycling-directory left cycling on")
 	}
-	// The single image is applied last, to every monitor.
-	for _, m := range []string{"DP-1", "DP-2"} {
-		if got, _ := svc.Wallpaper(m); got != cycling.Wallpaper {
-			t.Errorf("%s = %q, want the restored single image", m, got)
+	started := newSvc("DP-1", "DP-2")
+	Bootstrap(started, cleared)
+	for output, want := range map[string]string{"DP-1": cycling.Wallpaper, "DP-2": cycling.Monitors[0].Wallpaper} {
+		if got, _ := svc.Wallpaper(output); got != want {
+			t.Errorf("%s = %q, want its configured %q", output, got, want)
 		}
+		if got, _ := started.Wallpaper(output); got != want {
+			t.Errorf("%s = %q at start-up, want %q as after the reload", output, got, want)
+		}
+	}
+}
+
+// A change applies to the outputs whose own fit or image it changes: an
+// entry stands over a new global one, an output whose entry went falls
+// back to the global one, and one the change leaves alone keeps what was
+// set on it since.
+func TestReloadChangesOnlyTheOutputsItsChangeIsAbout(t *testing.T) {
+	dir := files(t, "single.png", "other.png", "own.png", "set.png")
+	at := func(name string) string { return filepath.Join(dir, name) }
+	own := config.MonitorWallpaperConfig{Name: "DP-2", FitMode: wallpapermode.FitCenter, Wallpaper: at("own.png")}
+	type shown = map[string]wallpaper.Output
+	for name, c := range map[string]struct {
+		change func(*config.WallpaperConfig)
+		want   shown
+	}{
+		"a new global fit": {
+			func(cfg *config.WallpaperConfig) { cfg.FitMode = wallpapermode.FitStretch },
+			shown{"DP-1": {Wallpaper: at("set.png"), FitMode: wallpapermode.FitStretch}, "DP-2": {Wallpaper: at("own.png"), FitMode: wallpapermode.FitCenter}},
+		},
+		"a new single image": {
+			func(cfg *config.WallpaperConfig) { cfg.Wallpaper = at("other.png") },
+			shown{"DP-1": {Wallpaper: at("other.png"), FitMode: wallpapermode.FitFill}, "DP-2": {Wallpaper: at("own.png"), FitMode: wallpapermode.FitCenter}},
+		},
+		"an entry gone": {
+			func(cfg *config.WallpaperConfig) { cfg.Monitors = nil },
+			shown{"DP-1": {Wallpaper: at("set.png"), FitMode: wallpapermode.FitFill}, "DP-2": {Wallpaper: at("single.png"), FitMode: wallpapermode.FitFill}},
+		},
+		"nothing of theirs": {
+			func(cfg *config.WallpaperConfig) { cfg.OLEDDim = !cfg.OLEDDim },
+			shown{"DP-1": {Wallpaper: at("set.png"), FitMode: wallpapermode.FitFill}, "DP-2": {Wallpaper: at("own.png"), FitMode: wallpapermode.FitCenter}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := newSvc("DP-1", "DP-2")
+			old := wcfg(own)
+			old.Wallpaper = at("single.png")
+			Bootstrap(svc, old)
+			if err := svc.Set("DP-1", at("set.png")); err != nil {
+				t.Fatal(err)
+			}
+			next := old
+			c.change(&next)
+			applyWallpaperChange(svc, old, next)
+			if got := svc.Shown(); !maps.Equal(got, c.want) {
+				t.Errorf("shown = %+v, want %+v", got, c.want)
+			}
+		})
 	}
 }
 
@@ -124,7 +178,7 @@ func TestSetConfigUpdatesThemingAndTheHotplugSnapshot(t *testing.T) {
 	if got := svc.State().ThemingOutput; got != "DP-1" {
 		t.Errorf("theming output = %q, want DP-1", got)
 	}
-	if got := hotplugFitMode(s.cfg, "HDMI-1"); got != wallpapermode.FitFit {
+	if got := configuredFit(s.cfg, "HDMI-1"); got != wallpapermode.FitFit {
 		t.Errorf("hotplug fit mode = %v, want the reloaded tile", got)
 	}
 }

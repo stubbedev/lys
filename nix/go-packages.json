@@ -19731,6 +19731,7 @@
       "image",
       "image/draw",
       "log",
+      "maps",
       "math",
       "slices",
       "strconv",

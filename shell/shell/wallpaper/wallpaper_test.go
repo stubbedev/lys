@@ -224,38 +224,38 @@ func wcfg(monitors ...config.MonitorWallpaperConfig) config.WallpaperConfig {
 	return c
 }
 
-func TestHotplugWallpaper(t *testing.T) {
-	entry := config.MonitorWallpaperConfig{Name: "DP-1", Wallpaper: "mine.png"}
-	global := wcfg(entry)
-	global.Wallpaper = "global.png"
-	if p, ok := hotplugWallpaper(global, "DP-1", false); !ok || p != "mine.png" {
-		t.Errorf("override = %q %v", p, ok)
-	}
-	if p, ok := hotplugWallpaper(global, "HDMI-1", false); !ok || p != "global.png" {
-		t.Errorf("global fallback = %q %v", p, ok)
-	}
-	fitOnly := wcfg(config.MonitorWallpaperConfig{Name: "DP-1", FitMode: wallpapermode.FitFit})
-	fitOnly.Wallpaper = "global.png"
-	if p, _ := hotplugWallpaper(fitOnly, "DP-1", false); p != "global.png" {
-		t.Errorf("a fit-only entry = %q, want the global image", p)
-	}
-	// Cycling already seeded the monitor at registration.
-	if _, ok := hotplugWallpaper(global, "DP-1", true); ok {
-		t.Error("hotplug overwrote a cycling monitor")
-	}
-	if _, ok := hotplugWallpaper(wcfg(), "DP-1", false); ok {
-		t.Error("hotplug applied an image with none configured")
-	}
-}
-
-func TestHotplugFitMode(t *testing.T) {
-	c := wcfg(config.MonitorWallpaperConfig{Name: "DP-1", FitMode: wallpapermode.FitCenter})
-	c.FitMode = wallpapermode.FitStretch
-	if got := hotplugFitMode(c, "DP-1"); got != wallpapermode.FitCenter {
-		t.Errorf("entry fit = %v", got)
-	}
-	if got := hotplugFitMode(c, "HDMI-1"); got != wallpapermode.FitStretch {
-		t.Errorf("global fit = %v", got)
+func TestAPluggedOutputShowsItsConfiguredFitAndImage(t *testing.T) {
+	h := newHarness(t, config.AnimationNone)
+	single := h.path("a.png")
+	cycled := filepath.Join(files(t, "cycled.png"), "cycled.png")
+	for name, c := range map[string]struct {
+		entry   config.MonitorWallpaperConfig
+		single  string
+		cycling bool
+		want    wallpaper.Output
+	}{
+		"its own entry":           {config.MonitorWallpaperConfig{Name: "DP-1", FitMode: wallpapermode.FitCenter, Wallpaper: h.path("b.png")}, single, false, wallpaper.Output{Wallpaper: h.path("b.png"), FitMode: wallpapermode.FitCenter}},
+		"an entry of the fit":     {config.MonitorWallpaperConfig{Name: "DP-1", FitMode: wallpapermode.FitCenter}, single, false, wallpaper.Output{Wallpaper: single, FitMode: wallpapermode.FitCenter}},
+		"an entry's missing file": {config.MonitorWallpaperConfig{Name: "DP-1", FitMode: wallpapermode.FitCenter, Wallpaper: h.path("gone.png")}, single, false, wallpaper.Output{Wallpaper: single, FitMode: wallpapermode.FitCenter}},
+		"another output's entry":  {config.MonitorWallpaperConfig{Name: "DP-2", FitMode: wallpapermode.FitCenter, Wallpaper: h.path("b.png")}, single, false, wallpaper.Output{Wallpaper: single, FitMode: wallpapermode.FitStretch}},
+		"no image configured":     {config.MonitorWallpaperConfig{Name: "DP-2"}, "", false, wallpaper.Output{FitMode: wallpapermode.FitStretch}},
+		"a running cycle":         {config.MonitorWallpaperConfig{Name: "DP-1", FitMode: wallpapermode.FitCenter, Wallpaper: h.path("b.png")}, single, true, wallpaper.Output{Wallpaper: cycled, FitMode: wallpapermode.FitCenter}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h.s.svc = newSvc()
+			h.s.cfg = wcfg(c.entry)
+			h.s.cfg.Wallpaper, h.s.cfg.FitMode = c.single, wallpapermode.FitStretch
+			if c.cycling {
+				h.s.cfg.CyclingDirectory = filepath.Dir(cycled)
+				startCycling(h.s.svc, h.s.cfg)
+			}
+			out := h.plug("DP-1", 64, 36)
+			if got := h.s.svc.Shown()["DP-1"]; got != c.want {
+				t.Errorf("DP-1 = %+v, want %+v", got, c.want)
+			}
+			h.s.RemoveOutput(out)
+			h.settle()
+		})
 	}
 }
 
