@@ -11,15 +11,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/lib/gpa"
 	"github.com/stubbedev/lys/lib/motion"
 )
 
 const (
-	gpaNamespace    = "https://www.gtk.org/grappa"
-	gpaPrefix       = "gpa"
 	gpaMaxStates    = 64
 	gpaAllStates    = ^uint64(0)
-	gpaVersion      = "1"
 	gpaSegmentShare = 0.2
 )
 
@@ -135,52 +133,6 @@ func (p gpaPath) transitions() bool {
 }
 
 func (p gpaPath) shows(state int) bool { return p.states&(1<<uint(state)) != 0 }
-
-func isGPAName(n xml.Name) bool { return n.Space == gpaNamespace || n.Space == gpaPrefix }
-
-func gpaAttr(attrs []xml.Attr, local string) (string, bool) {
-	for _, a := range attrs {
-		if a.Name.Local == local && isGPAName(a.Name) {
-			return strings.TrimSpace(a.Value), true
-		}
-	}
-	return "", false
-}
-
-var gpaStatefulAttrs = []string{"state-names", "state", "states", "transition-type", "animation-direction", "attach-to"}
-
-// IsStatefulSVG reports whether data is a GTK symbolic icon of format
-// version 1 that declares states, transitions or animations, the icons
-// LoadStatefulSVG plays.
-func IsStatefulSVG(data []byte) bool {
-	if !bytes.Contains(data, []byte(gpaNamespace)) {
-		return false
-	}
-	d := xml.NewDecoder(bytes.NewReader(data))
-	d.Strict = false
-	root := true
-	for {
-		tok, err := d.Token()
-		if err != nil {
-			return false
-		}
-		t, ok := tok.(xml.StartElement)
-		if !ok {
-			continue
-		}
-		if root {
-			if v, ok := gpaAttr(t.Attr, "version"); !ok || v != gpaVersion {
-				return false
-			}
-			root = false
-		}
-		for _, name := range gpaStatefulAttrs {
-			if _, ok := gpaAttr(t.Attr, name); ok {
-				return true
-			}
-		}
-	}
-}
 
 const (
 	gpaIDNotShape = -1 - iota
@@ -324,11 +276,11 @@ func (doc *gpaDoc) readRoot(t xml.StartElement) error {
 	if t.Name.Local != "svg" {
 		return fmt.Errorf("render: parse gpa: root is <%s>, not <svg>", t.Name.Local)
 	}
-	if v, ok := gpaAttr(t.Attr, "version"); !ok || v != gpaVersion {
-		return fmt.Errorf("render: parse gpa: gpa:version is %q, want %q", v, gpaVersion)
+	if err := gpa.CheckVersion(t.Attr); err != nil {
+		return fmt.Errorf("render: parse gpa: %w", err)
 	}
 	doc.stateNames = []string{}
-	if v, ok := gpaAttr(t.Attr, "state-names"); ok {
+	if v, ok := gpa.Attr(t.Attr, "state-names"); ok {
 		names := strings.Fields(v)
 		if len(names) > gpaMaxStates {
 			return fmt.Errorf("render: parse gpa: %d state names, at most %d", len(names), gpaMaxStates)
@@ -340,7 +292,7 @@ func (doc *gpaDoc) readRoot(t xml.StartElement) error {
 		}
 		doc.stateNames = names
 	}
-	if v, ok := gpaAttr(t.Attr, "state"); ok {
+	if v, ok := gpa.Attr(t.Attr, "state"); ok {
 		s, err := doc.state(v)
 		if err != nil {
 			return fmt.Errorf("render: parse gpa: gpa:state: %w", err)
@@ -387,7 +339,7 @@ type gpaAttrReader struct {
 }
 
 func (r *gpaAttrReader) read(local string, parse func(string) error) {
-	v, ok := gpaAttr(r.attrs, local)
+	v, ok := gpa.Attr(r.attrs, local)
 	if !ok || r.err != nil {
 		return
 	}

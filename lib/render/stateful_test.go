@@ -131,24 +131,6 @@ func TestParseGPARejects(t *testing.T) {
 	}
 }
 
-func TestIsStatefulSVG(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		svg  string
-		want bool
-	}{
-		{"stateful", statefulWifiSVG, true},
-		{"lys version 3 symbolic", `<svg xmlns:gpa='https://www.gtk.org/grappa' gpa:version='3'><path d='M0 0' gpa:fill='foreground'/></svg>`, false},
-		{"version 1 without states", `<svg xmlns:gpa='https://www.gtk.org/grappa' gpa:version='1'><path d='M0 0' gpa:fill='foreground'/></svg>`, false},
-		{"attachment only", `<svg xmlns:gpa='https://www.gtk.org/grappa' gpa:version='1'><path id='a' d='M0 0h4'/><path d='M0 0h1' gpa:attach-to='a'/></svg>`, true},
-		{"plain svg", testCircleSVG, false},
-	} {
-		if got := IsStatefulSVG([]byte(tc.svg)); got != tc.want {
-			t.Errorf("%s: IsStatefulSVG = %v, want %v", tc.name, got, tc.want)
-		}
-	}
-}
-
 func TestKeyframeIntervals(t *testing.T) {
 	near := func(got, want [][2]float64) bool {
 		if len(got) != len(want) {

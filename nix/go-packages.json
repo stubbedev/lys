@@ -467,6 +467,7 @@
       "encoding/json/jsontext",
       "fmt",
       "os",
+      "strconv",
       "strings"
     ],
     "testImports": [
@@ -1347,7 +1348,7 @@
       "desktop/identity",
       "desktop/resources",
       "lib/atomicfile",
-      "lib/render",
+      "lib/gpa",
       "lib/xdg"
     ],
     "external": [
@@ -1372,6 +1373,7 @@
     ],
     "testImports": [
       "desktop/icons/icontest",
+      "lib/render",
       "lib/waittest"
     ],
     "testExternal": [
@@ -1419,7 +1421,8 @@
       "desktop/icons/animated/art/export/stamps"
     ],
     "testImports": [
-      "lib/golden"
+      "lib/golden",
+      "lib/gpa"
     ],
     "testExternal": [
       "image",
@@ -2156,7 +2159,7 @@
     ],
     "testImports": [
       "desktop/icons",
-      "lib/render"
+      "lib/gpa"
     ],
     "testExternal": [
       "fmt",
@@ -5156,6 +5159,17 @@
       "testing"
     ]
   },
+  "lib/gpa": {
+    "external": [
+      "bytes",
+      "encoding/xml",
+      "fmt",
+      "strings"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/gpu": {
     "imports": [
       "lib/atomicfile",
@@ -5405,6 +5419,7 @@
       "lib/atomicfile",
       "lib/debug",
       "lib/dirent",
+      "lib/gpa",
       "lib/logutil",
       "lib/lru",
       "lib/render",
@@ -7014,6 +7029,7 @@
   },
   "lib/render": {
     "imports": [
+      "lib/gpa",
       "lib/hexcolor",
       "lib/intconv",
       "lib/lazy",

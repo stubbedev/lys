@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/gpa"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -45,7 +46,7 @@ func DecodeImage(data []byte, fileName string, w, h int, weight render.StrokeWei
 	if ext == ".jpg" || ext == ".jpeg" || hasJPEGMagic(data) {
 		return render.LoadJPEG(data, w, h)
 	}
-	if render.IsStatefulSVG(data) {
+	if gpa.IsStateful(data) {
 		return render.LoadStatefulSVG(data, w, h, weight)
 	}
 	if symbolic {
@@ -84,7 +85,7 @@ func IsSymbolic(fileName string, data []byte) bool {
 	if strings.Contains(stem, symbolicSuffix) {
 		return true
 	}
-	return bytes.Contains(data, []byte(currentColor)) || render.IsStatefulSVG(data)
+	return bytes.Contains(data, []byte(currentColor)) || gpa.IsStateful(data)
 }
 
 // pngMagic is the first bytes of every PNG file.

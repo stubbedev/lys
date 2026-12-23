@@ -36,7 +36,7 @@ type pathRaster struct {
 	w, h int
 }
 
-// LoadStatefulSVG rasterizes a stateful GTK symbolic icon (IsStatefulSVG)
+// LoadStatefulSVG rasterizes a stateful GTK symbolic icon (gpa.IsStateful)
 // at w x h pixels, its strokes weighted and snapped as LoadSymbolicSVG
 // does. A shape drawn for one weight only (lys:weight) is left out at
 // the others, so an icon can redraw what a heavier stroke would crowd.

@@ -11,7 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/resources"
-	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/gpa"
 )
 
 // brandIcons are the bundled logos Simple Icons lacks, which lys draws
@@ -78,7 +78,7 @@ func TestBundledLucideIconsResolveAtLucide(t *testing.T) {
 	cat := lucideSlugs(t)
 	for _, name := range bundledNames(t) {
 		slug, ok := sourceSlug(icons.Lucide, name)
-		if !ok || render.IsStatefulSVG([]byte(bundledIcon(t, name))) {
+		if !ok || gpa.IsStateful([]byte(bundledIcon(t, name))) {
 			continue
 		}
 		if !cat.slugs[slug] {
@@ -207,7 +207,7 @@ func TestBundledSymbolicIconsCarryTheCurrentFormat(t *testing.T) {
 	for _, e := range entries {
 		name := strings.TrimSuffix(e.Name(), path.Ext(e.Name()))
 		svg := bundledIcon(t, name)
-		if render.IsStatefulSVG([]byte(svg)) {
+		if gpa.IsStateful([]byte(svg)) {
 			continue
 		}
 		if !strings.HasPrefix(svg, formatMarker()) || !strings.Contains(svg, "gpa:version='1'") {
@@ -236,7 +236,7 @@ func TestBundledLucideIconsCarryTheirStrokeSourceAndBrandsAreFillOnly(t *testing
 	for _, e := range entries {
 		name := strings.TrimSuffix(e.Name(), path.Ext(e.Name()))
 		svg := bundledIcon(t, name)
-		if render.IsStatefulSVG([]byte(svg)) {
+		if gpa.IsStateful([]byte(svg)) {
 			continue
 		}
 		switch sourced := strokeSourced(svg); {

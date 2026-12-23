@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/resources"
+	"github.com/stubbedev/lys/lib/gpa"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -63,7 +64,7 @@ func TestEveryStateDrawsItsOwnPicture(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !render.IsStatefulSVG(data) {
+			if !gpa.IsStateful(data) {
 				t.Fatal("not a stateful GTK icon")
 			}
 			for _, w := range render.StrokeWeights() {

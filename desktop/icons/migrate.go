@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
-	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/gpa"
 )
 
 // This file rewrites icons written in an older format
@@ -147,7 +147,7 @@ func scanAndMigrate(dir string) MigrationReport {
 }
 
 func needsMigration(content string) bool {
-	if render.IsStatefulSVG([]byte(content)) {
+	if gpa.IsStateful([]byte(content)) {
 		return false
 	}
 	if strings.Contains(content, legacyStrokeMarker) {
