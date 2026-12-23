@@ -382,7 +382,8 @@
     "imports": [
       "ctl/dial",
       "ctl/op",
-      "ctl/ops/audio"
+      "ctl/ops/audio",
+      "ctl/ops/system"
     ],
     "testImports": [
       "lib/testbuild"
@@ -434,6 +435,32 @@
       "slices",
       "strings",
       "testing"
+    ]
+  },
+  "ctl/ops/system": {
+    "imports": [
+      "ctl/op",
+      "shell/service/sysinfo"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "os",
+      "strconv",
+      "time"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "path/filepath",
+      "reflect",
+      "testing",
+      "testing/synctest"
     ]
   },
   "desktop/appcli": {
@@ -16141,6 +16168,7 @@
     ],
     "external": [
       "bytes",
+      "context",
       "errors",
       "fmt",
       "golang.org/x/sys/unix",

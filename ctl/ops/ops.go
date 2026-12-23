@@ -6,11 +6,13 @@ import (
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/audio"
+	"github.com/stubbedev/lys/ctl/ops/system"
 )
 
 // Nouns is every noun, on the services c reaches.
 func Nouns(c *dial.Connections) []op.Noun {
 	return []op.Noun{
 		audio.Noun(c),
+		system.Noun(),
 	}
 }

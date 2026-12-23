@@ -1,0 +1,10 @@
+[2mHost[0m    desk
+[2mUptime[0m  26h3m0s
+
+[1mMemory[0m  [1mUsed[0m  [1mAvailable[0m     [1mTotal[0m
+RAM      75%    4.0 GiB  16.0 GiB
+Swap     50%    1.0 GiB   2.0 GiB
+
+[1mMounted at[0m  [1mUsed[0m  [1mAvailable[0m      [1mTotal[0m  [1mFilesystem[0m
+/            [31m95%[0m    5.0 GiB  100.0 GiB  [2mext4[0m
+/home        25%  150.0 GiB  200.0 GiB  [2mbtrfs[0m
