@@ -52,6 +52,27 @@ func TestAFilePastTheLimitsIsNotThere(t *testing.T) {
 	}
 }
 
+func TestTheTrashIsNotEmptiedOfFilesPastTheLimits(t *testing.T) {
+	const refused = "the fake service: the trash holds files that are not to be reached"
+	for _, tc := range []struct {
+		denied string
+		fails  string
+		want   string
+		did    []string
+	}{
+		{denied: "/home/ann/work", fails: refused},
+		{denied: "/home/ann/notes.txt/deeper", fails: refused},
+		{denied: "/media/stick", fails: refused},
+		{denied: "/srv", want: `{"files":3}`, did: []string{"empty"}},
+	} {
+		f := newFakes()
+		opstest.Case{Denied: opstest.Denied{op.Path: {tc.denied}}, Verb: "empty-trash", Want: tc.want, Fails: tc.fails}.Run(t, noun(clitest.Service[files](f.files), clitest.Service[drives](f.drives)))
+		if !slices.Equal(f.did(), tc.did) {
+			t.Errorf("without %s it did %q, want %q", tc.denied, f.did(), tc.did)
+		}
+	}
+}
+
 type manyFiles struct{ fakeFiles }
 
 func (*manyFiles) Search(_ context.Context, q Query) ([]Found, error) {

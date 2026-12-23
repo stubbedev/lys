@@ -142,4 +142,17 @@ func (l limited) Restore(ctx context.Context, t Trashed) error {
 	return l.files.Restore(ctx, t)
 }
 
-func (l limited) EmptyTrash(ctx context.Context) error { return l.files.EmptyTrash(ctx) }
+// EmptyTrash refuses to delete what the limits protect, which the trash
+// does not list for them.
+func (l limited) EmptyTrash(ctx context.Context) error {
+	all, err := l.files.Trashed(ctx)
+	if err != nil {
+		return err
+	}
+	for _, t := range all {
+		if l.whole(t.Path, t.Trash) != nil {
+			return op.Errorf(op.Refused, "the trash holds files that are not to be reached")
+		}
+	}
+	return l.files.EmptyTrash(ctx)
+}
