@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/ui/widget"
@@ -45,9 +46,10 @@ const wmSchema = `{"type":"object","properties":{
 const wmBuiltIn = "binds:\n  - {chord: SUPER + Q, action: kill}\n"
 
 type fakeWM struct {
-	reject  string
-	reloads int
-	checks  int
+	reject   string
+	problems []string
+	reloads  int
+	checks   int
 }
 
 func (w *fakeWM) run(_ context.Context, argv ...string) ([]byte, error) {
@@ -63,12 +65,16 @@ func (w *fakeWM) run(_ context.Context, argv ...string) ([]byte, error) {
 			return nil, &wmconfig.ToolError{Argv: argv, Exit: 1, Stderr: candidate + ":3: " + w.reject, Err: errors.New("exit status 1")}
 		}
 		return nil, nil
-	case wmconfig.Control + " wm":
-		w.reloads++
-		return nil, nil
 	}
 	return nil, fmt.Errorf("unexpected program %q", argv)
 }
+
+func (w *fakeWM) reload(context.Context) (wmipc.ConfigProblems, error) {
+	w.reloads++
+	return wmipc.ConfigProblems{Messages: w.problems}, nil
+}
+
+func (w *fakeWM) lysWM() wmconfig.LysWM { return wmconfig.LysWM{Run: w.run, Reload: w.reload} }
 
 type wmFiles struct{ config, runtime string }
 
@@ -95,7 +101,7 @@ func wmKitWith(t *testing.T, config, runtime string) (*kit, *wmBackend, *fakeWM,
 		writeFile(t, files.runtime, runtime)
 	}
 	fake := &fakeWM{}
-	w, err := openWM(k, fake.run)
+	w, err := openWM(k, fake.lysWM())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +272,7 @@ func TestAHomeManagerConfigTakesChangesAsOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	fake := &fakeWM{}
-	w, err := openWM(k, fake.run)
+	w, err := openWM(k, fake.lysWM())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +313,7 @@ func TestAReadOnlyOverrideFileShowsOnThePage(t *testing.T) {
 		t.Fatal(err)
 	}
 	fake := &fakeWM{}
-	w, err := openWM(k, fake.run)
+	w, err := openWM(k, fake.lysWM())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -815,24 +821,35 @@ func TestResetAllReachesTheWMOverridesBeforeAnyWMPageOpened(t *testing.T) {
 	k := testKit(t, "")
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "config"))
-	bin := filepath.Join(dir, "bin")
-	log := filepath.Join(dir, "calls")
-	for _, program := range []string{wmconfig.Program, wmconfig.Control} {
-		writeFile(t, filepath.Join(bin, program), "#!/bin/sh\necho \"$0 $*\" >> "+log+"\n")
-		if err := os.Chmod(filepath.Join(bin, program), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	fake := &fakeWM{}
+	k.wmConfigured = fake.lysWM()
 	runtime := filepath.Join(dir, "config", "lys-wm", "runtime.yaml")
 	writeFile(t, runtime, "tearing: true\n")
 	k.resetAll()
 	if got := fileText(t, runtime); strings.TrimSpace(got) != "" {
 		t.Fatalf("%q", got)
 	}
-	calls := fileText(t, log)
-	if !strings.Contains(calls, "lys-wm --check-config --runtime") || !strings.Contains(calls, "lysctl wm reload") {
-		t.Fatalf("%q", calls)
+	if fake.checks != 1 || fake.reloads != 1 {
+		t.Fatalf("%d checks and %d reloads", fake.checks, fake.reloads)
+	}
+}
+
+func TestAPageSaysWhatOfItsConfigLysWMDidNotApply(t *testing.T) {
+	_, w, fake, _ := wmKit(t, "gaps: {inner: 3}\n")
+	fake.problems = []string{"config.yaml:9: gpu: no such device", "config.yaml:12: bad bind"}
+	edit := func(v int) {
+		if err := w.edit(wmconfig.Edit{Path: wmPath("gaps.inner"), Value: v}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	edit(5)
+	if w.notice.failed() || w.notice.summary != locale.T().Get("wm-status-partly-applied") || w.notice.err.Error() != strings.Join(fake.problems, "\n") {
+		t.Fatalf("%+v", w.notice)
+	}
+	fake.problems = nil
+	edit(6)
+	if w.notice != (wmNotice{}) {
+		t.Fatalf("%+v", w.notice)
 	}
 }
 
@@ -852,7 +869,7 @@ func TestResetAllWithoutLysWMTouchesNoWMFile(t *testing.T) {
 func TestASchemaThatCannotBeReadFailsThePageNotTheApp(t *testing.T) {
 	k := testKit(t, "")
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	if _, err := openWM(k, func(context.Context, ...string) ([]byte, error) { return nil, errors.New("lys-wm is too old") }); err == nil || !strings.Contains(err.Error(), "too old") {
+	if _, err := openWM(k, wmconfig.LysWM{Run: func(context.Context, ...string) ([]byte, error) { return nil, errors.New("lys-wm is too old") }}); err == nil || !strings.Contains(err.Error(), "too old") {
 		t.Fatalf("%v", err)
 	}
 }

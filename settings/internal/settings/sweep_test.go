@@ -252,7 +252,7 @@ func TestEveryWMControlWritesOnlyWhatLysWMAccepts(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	writeFile(t, filepath.Join(dir, "lys-wm", "config.yaml"), sweepWMConfig)
-	w, err := openWM(k, wmconfig.Exec)
+	w, err := openWM(k, installedLysWM())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -483,7 +483,7 @@ func TestARefusedChangeLeavesEveryWMControlAtTheLastAcceptedState(t *testing.T) 
 		}
 		return wmconfig.Exec(ctx, argv...)
 	}
-	w, err := openWM(k, refusing)
+	w, err := openWM(k, wmconfig.LysWM{Run: refusing, Reload: runningLysWM(os.Getenv).Reload})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -18,7 +18,7 @@ import (
 
 func TestEveryWMRowIsAKeyOfLysWM(t *testing.T) {
 	lyswmtest.OnPath(t)
-	f, err := wmconfig.Open(os.Getenv, wmconfig.Exec)
+	f, err := wmconfig.Open(os.Getenv, installedLysWM())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestEveryWMRowIsAKeyOfLysWM(t *testing.T) {
 func TestNoWMRowFallsBackToPlainText(t *testing.T) {
 	k := testKit(t, "")
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	w, err := openWM(k, wmconfig.Exec)
+	w, err := openWM(k, installedLysWM())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestNoWMRowFallsBackToPlainText(t *testing.T) {
 func TestEveryWMRowBuildsWithLabelsAgainstLysWM(t *testing.T) {
 	k := testKit(t, "")
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	w, err := openWM(k, wmconfig.Exec)
+	w, err := openWM(k, installedLysWM())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestEveryWMRowBuildsWithLabelsAgainstLysWM(t *testing.T) {
 func TestEveryDisplayFieldHasItsLabelAgainstLysWM(t *testing.T) {
 	k := testKit(t, "")
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	w, err := openWM(k, wmconfig.Exec)
+	w, err := openWM(k, installedLysWM())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ var systemDefaulted = []string{
 func TestEveryWMRowShowsTheValueLysWMUsesUnlessTheSystemDecides(t *testing.T) {
 	k := testKit(t, "")
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	w, err := openWM(k, wmconfig.Exec)
+	w, err := openWM(k, installedLysWM())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestEveryWMRowShowsTheValueLysWMUsesUnlessTheSystemDecides(t *testing.T) {
 func TestARefusedListItemNamesItsRuntimeLine(t *testing.T) {
 	lyswmtest.OnPath(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	f, err := wmconfig.Open(os.Getenv, wmconfig.Exec)
+	f, err := wmconfig.Open(os.Getenv, installedLysWM())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestARefusedListItemNamesItsRuntimeLine(t *testing.T) {
 func TestEveryChordOfLysWMsDefaultsIsReadAndHasKeycaps(t *testing.T) {
 	lyswmtest.OnPath(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	f, err := wmconfig.Open(os.Getenv, wmconfig.Exec)
+	f, err := wmconfig.Open(os.Getenv, installedLysWM())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestEveryChordOfLysWMsDefaultsIsReadAndHasKeycaps(t *testing.T) {
 func TestEveryRecordedTapIsABindLysWMReads(t *testing.T) {
 	lyswmtest.OnPath(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	f, err := wmconfig.Open(os.Getenv, wmconfig.Exec)
+	f, err := wmconfig.Open(os.Getenv, installedLysWM())
 	if err != nil {
 		t.Fatal(err)
 	}

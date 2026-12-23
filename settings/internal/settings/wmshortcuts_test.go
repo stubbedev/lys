@@ -325,7 +325,7 @@ func TestLysWMTakesTheBuiltInModeDeletedAndAModeAdded(t *testing.T) {
 	wmtest.Need(t)
 	k := testKit(t, "")
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	w, err := openWM(k, wmconfig.Exec)
+	w, err := openWM(k, installedLysWM())
 	if err != nil {
 		t.Fatal(err)
 	}

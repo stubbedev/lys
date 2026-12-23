@@ -65,14 +65,14 @@ type kit struct {
 	// wm is lys-wm's config once it was opened off the loop, read again
 	// once per page build: builds counts the builds begun, wmReadIn the
 	// one it was read in; wmErr is why it could not be opened, wmOpening
-	// that it is being opened, through wmRun, the runner of lys-wm's
-	// programs. onWMOpened builds again the pages built while it was
+	// that it is being opened, through wmConfigured, the lys-wm it is
+	// the config of. onWMOpened builds again the pages built while it was
 	// opening; onWMChange refreshes the window when a change to it
 	// settled.
-	wm        *wmBackend
-	wmErr     error
-	wmOpening bool
-	wmRun     wmconfig.Runner
+	wm           *wmBackend
+	wmErr        error
+	wmOpening    bool
+	wmConfigured wmconfig.LysWM
 	// lysWM answers what the pages ask of the running lys-wm.
 	lysWM      wmstate.LysWM
 	onWMOpened func()

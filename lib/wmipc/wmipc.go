@@ -67,6 +67,9 @@ const (
 	KindSetWatchKinds Kind = "set_watch_kinds"
 )
 
+// ActionReload has lys-wm read its config again.
+const ActionReload = "reload"
+
 // The actions that change the outputs' roles at runtime, until the next
 // reload: ActionMirror takes the output and the output it shows,
 // ActionUnmirror and ActionPrimaryOutput the output, and

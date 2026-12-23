@@ -56,6 +56,10 @@ import (
 // loop invoke running inline.
 var bothParts = parts{shell: true, wm: true}
 
+// installedLysWM is the lys-wm on PATH, and the one that runs where
+// wmipc.SocketEnv names it.
+func installedLysWM() wmconfig.LysWM { return wmconfig.Over(runningLysWM(os.Getenv)) }
+
 func testKit(t *testing.T, configYAML string) *kit {
 	t.Helper()
 	lyswmtest.OnPath(t)
@@ -76,7 +80,7 @@ func testKit(t *testing.T, configYAML string) *kit {
 		parts:             bothParts,
 		invoke:            func(fn func()) { fn() },
 		fileIcons:         widgets.NewFileIcons(func(fn func()) { fn() }),
-		wmRun:             wmconfig.Exec,
+		wmConfigured:      installedLysWM(),
 		lysWM:             wmstatetest.Results{},
 		systemBus:         func() (*dbus.Conn, error) { return nil, errors.New("no system bus in the tests") },
 		network:           func() (netControl, error) { return nil, errors.New("no NetworkManager in the tests") },

@@ -35,6 +35,10 @@ func (f *fakeCompositor) ConfigProblems(context.Context) (wmipc.ConfigProblems, 
 	return f.problems, f.Failure
 }
 
+func (f *fakeCompositor) Reload(ctx context.Context) (wmipc.ConfigProblems, error) {
+	return f.problems, f.Dispatch(ctx, wmipc.ActionReload)
+}
+
 func (f *fakeCompositor) ReducedMotion(context.Context) (bool, error) { return true, f.Failure }
 
 func (f *fakeCompositor) Submap(context.Context) (string, error) { return f.submap, f.Failure }

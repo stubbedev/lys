@@ -158,7 +158,7 @@ func (s *Session) Stop() { s.stop() }
 func (s *Session) Ctl(args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), Bound)
 	defer cancel()
-	out, err := wmconfig.Exec(ctx, append([]string{wmconfig.Control}, args...)...)
+	out, err := wmconfig.Exec(ctx, append([]string{"lysctl"}, args...)...)
 	return strings.TrimSpace(string(out)), err
 }
 

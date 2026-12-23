@@ -57,7 +57,7 @@ func wmOpenWindow(t *testing.T, run wmconfig.Runner) (*window, *fakeAfter, *coun
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	k := testKit(t, "")
 	c := &countingWM{run: run}
-	k.wmRun = c.runner
+	k.wmConfigured.Run = c.runner
 	q := &queuedLoop{}
 	q.attach(k)
 	f := &fakeAfter{}

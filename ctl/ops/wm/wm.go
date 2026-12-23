@@ -112,10 +112,7 @@ func reload(on op.Service[compositor]) op.Operation {
 		Summary: "Read the config again and list what of it was not applied",
 		Help:    "A config that cannot be read is refused, and the running one stays.",
 		Run: func(ctx context.Context, s compositor, _ op.None) (wmipc.ConfigProblems, error) {
-			if err := s.Dispatch(ctx, "reload"); err != nil {
-				return wmipc.ConfigProblems{}, err
-			}
-			return s.ConfigProblems(ctx)
+			return s.Reload(ctx)
 		},
 		View: func(p wmipc.ConfigProblems) op.Document { return problemFields.Table("", nil)(p.Messages) },
 	})

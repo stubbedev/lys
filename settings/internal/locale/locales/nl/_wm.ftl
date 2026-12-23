@@ -77,6 +77,7 @@ wm-section-palette = Palet
 enum-wm-toggle-on = Aan
 enum-wm-toggle-off = Uit
 wm-status-not-running = Opgeslagen. Hier draait geen lys-wm; de volgende leest het in.
+wm-status-partly-applied = Opgeslagen. lys-wm heeft niet alles uit zijn configuratie overgenomen
 wm-status-unreadable = De configuratie van lys-wm kan niet worden gelezen
 wm-status-read-only = De configuratie van lys-wm kan hier niet worden gewijzigd, dus wijzigingen worden niet bewaard
 wm-status-not-applied = lys-wm heeft de wijziging niet overgenomen

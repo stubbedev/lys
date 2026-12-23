@@ -163,6 +163,16 @@ func (c *Client) Dispatch(ctx context.Context, actions ...string) error {
 	return command(ctx, c, wmipc.KindDispatch, wmipc.DispatchParams{Actions: actions})
 }
 
+// Reload has lys-wm read its config again and answers what of it was not
+// applied. A config that lys-wm refuses is an error saying why, and the
+// running one stays.
+func (c *Client) Reload(ctx context.Context) (wmipc.ConfigProblems, error) {
+	if err := c.Dispatch(ctx, wmipc.ActionReload); err != nil {
+		return wmipc.ConfigProblems{}, err
+	}
+	return c.ConfigProblems(ctx)
+}
+
 // CreateOutput adds a virtual output and returns its name.
 func (c *Client) CreateOutput(ctx context.Context, o wmipc.CreateOutputParams) (string, error) {
 	created, err := query[wmipc.CreatedOutput](ctx, c, wmipc.KindCreateOutput, o, (*conn).answerWhileWorking)

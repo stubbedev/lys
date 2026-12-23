@@ -22,7 +22,6 @@ import (
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/secrets/vault"
 	"github.com/stubbedev/lys/settings/internal/accounts"
-	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/settings/internal/wmtest"
 	"github.com/stubbedev/lys/shell/service/brightnessipc"
 	"github.com/stubbedev/lys/ui/app"
@@ -98,7 +97,7 @@ func TestShots(t *testing.T) {
 	k := testKit(t, "")
 	k.connectDisplays = connectOutputs
 	shotFakes(t, k)
-	wm, err := openWM(k, wmconfig.Exec)
+	wm, err := openWM(k, installedLysWM())
 	if err != nil {
 		t.Fatal(err)
 	}

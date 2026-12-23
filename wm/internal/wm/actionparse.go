@@ -282,7 +282,7 @@ var Actions = []ActionSpec{
 		parse:   bare(ClearPrimaryOutputAction{}),
 	},
 	{
-		Name:    "reload",
+		Name:    wmipc.ActionReload,
 		Summary: "Read the config file again; a bad file keeps the running config and reports the error.",
 		parse:   bare(ReloadAction{}),
 	},

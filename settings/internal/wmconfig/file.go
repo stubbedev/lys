@@ -19,16 +19,15 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
 const (
 	// Program is lys-wm, which checks every change.
-	Program = "lys-wm"
-	// Control is the program that speaks to the running lys-wm.
-	Control    = "lysctl"
-	notRunning = 3
-	toolLimit  = 10 * time.Second
+	Program   = "lys-wm"
+	toolLimit = 10 * time.Second
 	// A file edited by hand between the read and the write is read again.
 	maxAttempts = 3
 )
@@ -55,7 +54,7 @@ type Runner func(ctx context.Context, argv ...string) ([]byte, error)
 
 // Exec is the Runner that starts the program.
 func Exec(ctx context.Context, argv ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // argv is built from the two lys-wm programs and a path, never through a shell
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // argv is built from a program's name and a path, never through a shell
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -68,6 +67,19 @@ func Exec(ctx context.Context, argv ...string) ([]byte, error) {
 	}
 	return nil, &ToolError{Argv: argv, Exit: code, Stderr: strings.TrimSpace(stderr.String()), Err: err}
 }
+
+// Reloader has the running lys-wm read its config again and answers what of
+// it was not applied: the Reload of a *wmclient.Client, or a fake.
+type Reloader func(ctx context.Context) (wmipc.ConfigProblems, error)
+
+// LysWM is the installed lys-wm and the running one.
+type LysWM struct {
+	Run    Runner
+	Reload Reloader
+}
+
+// Over is the lys-wm on PATH and the running one that client asks.
+func Over(client *wmclient.Client) LysWM { return LysWM{Run: Exec, Reload: client.Reload} }
 
 // ReadOnlyError is an override file this program cannot write.
 type ReadOnlyError struct {
@@ -101,28 +113,38 @@ const (
 	NotRunning
 )
 
-// ReloadError is a change that was written but that lys-wm did not take.
-type ReloadError struct{ Reason string }
-
-func (e *ReloadError) Error() string {
-	return "the change was saved, but lys-wm did not reload it: " + e.Reason
+// Applied is what became of a change that was accepted. Problems is what the
+// lys-wm that Reloaded did not apply of its config, which need not be the
+// change.
+type Applied struct {
+	Reload   Reload
+	Problems []string
 }
 
+// ReloadError is a change that was written but that lys-wm did not take.
+type ReloadError struct{ Err error }
+
+func (e *ReloadError) Error() string {
+	return "the change was saved, but lys-wm did not reload it: " + e.Err.Error()
+}
+
+func (e *ReloadError) Unwrap() error { return e.Err }
+
 // File is lys-wm's config file, the runtime overrides this program writes over
-// it, and the programs that speak for them.
+// it, and the lys-wm that reads them.
 type File struct {
 	path    string
 	runtime string
-	run     Runner
+	wm      LysWM
 }
 
 // Open names the files lys-wm reads under this environment.
-func Open(getenv func(string) string, run Runner) (*File, error) {
+func Open(getenv func(string) string, wm LysWM) (*File, error) {
 	dir, ok := xdg.Env(getenv).ConfigDir(Program)
 	if !ok {
 		return nil, errors.New("wmconfig: neither XDG_CONFIG_HOME nor HOME is an absolute path")
 	}
-	return &File{path: filepath.Join(dir, "config.yaml"), runtime: filepath.Join(dir, "runtime.yaml"), run: run}, nil
+	return &File{path: filepath.Join(dir, "config.yaml"), runtime: filepath.Join(dir, "runtime.yaml"), wm: wm}, nil
 }
 
 // Path is the config file's path, the link when it is one.
@@ -133,7 +155,7 @@ func (f *File) Runtime() string { return f.runtime }
 func (f *File) tool(argv ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), toolLimit)
 	defer cancel()
-	return f.run(ctx, argv...)
+	return f.wm.Run(ctx, argv...)
 }
 
 // BuiltIn is the config lys-wm runs without a config file.
@@ -259,20 +281,20 @@ func (f *File) target() (target, error) {
 // Apply makes the edits to the override file in one write after lys-wm
 // accepted the result, and has a running lys-wm reload it. A refused or
 // impossible change leaves the file as it was; the config file is only read.
-func (f *File) Apply(edits []Edit) (Reload, error) {
+func (f *File) Apply(edits []Edit) (Applied, error) {
 	for range maxAttempts {
-		reload, retry, err := f.attempt(edits)
+		applied, retry, err := f.attempt(edits)
 		if !retry {
-			return reload, err
+			return applied, err
 		}
 	}
-	return Unchanged, fmt.Errorf("wmconfig: %s keeps changing; try again", f.runtime)
+	return Applied{}, fmt.Errorf("wmconfig: %s keeps changing; try again", f.runtime)
 }
 
-func (f *File) ResetAll() (Reload, error) {
+func (f *File) ResetAll() (Applied, error) {
 	over, err := f.Overrides()
 	if err != nil {
-		return Unchanged, err
+		return Applied{}, err
 	}
 	return f.Apply(ResetEdits(over))
 }
@@ -285,37 +307,37 @@ func ResetEdits(over map[string]any) []Edit {
 	return edits
 }
 
-func (f *File) attempt(edits []Edit) (Reload, bool, error) {
+func (f *File) attempt(edits []Edit) (Applied, bool, error) {
 	t, err := f.target()
 	if err != nil {
-		return Unchanged, false, err
+		return Applied{}, false, err
 	}
 	current, err := f.current(t)
 	if err != nil {
-		return Unchanged, existenceChanged(err), err
+		return Applied{}, existenceChanged(err), err
 	}
 	next, err := applyEdits(current, edits)
 	if err != nil {
-		return Unchanged, false, err
+		return Applied{}, false, err
 	}
 	if bytes.Equal(next, current) {
-		return Unchanged, false, nil
+		return Applied{}, false, nil
 	}
 	if err := f.check(t, next); err != nil {
-		return Unchanged, false, err
+		return Applied{}, false, err
 	}
 	now, err := f.current(t)
 	if existenceChanged(err) || err == nil && !bytes.Equal(now, current) {
-		return Unchanged, true, nil
+		return Applied{}, true, nil
 	}
 	if err != nil {
-		return Unchanged, false, err
+		return Applied{}, false, err
 	}
 	if err := atomicfile.WriteFile(t.path, next, t.perm); err != nil {
-		return Unchanged, false, readOnly(f.runtime, t.path, fmt.Errorf("wmconfig: write %s: %w", t.path, err))
+		return Applied{}, false, readOnly(f.runtime, t.path, fmt.Errorf("wmconfig: write %s: %w", t.path, err))
 	}
-	reload, err := f.reload()
-	return reload, false, err
+	applied, err := f.reload()
+	return applied, false, err
 }
 
 // Check reports why lys-wm would refuse the override file with the edits
@@ -399,21 +421,17 @@ func (f *File) check(t target, data []byte) error {
 	return fmt.Errorf("wmconfig: have lys-wm check the change: %w", err)
 }
 
-func (f *File) reload() (Reload, error) {
-	_, err := f.tool(Control, "wm", "reload")
-	if err == nil {
-		return Reloaded, nil
+func (f *File) reload() (Applied, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), toolLimit)
+	defer cancel()
+	problems, err := f.wm.Reload(ctx)
+	switch {
+	case errors.Is(err, wmclient.ErrNotRunning):
+		return Applied{Reload: NotRunning}, nil
+	case err != nil:
+		return Applied{}, &ReloadError{Err: err}
 	}
-	if IsNotRunning(err) {
-		return NotRunning, nil
-	}
-	return Unchanged, &ReloadError{Reason: err.Error()}
-}
-
-// IsNotRunning reports whether err is Control saying no lys-wm answered.
-func IsNotRunning(err error) bool {
-	var tool *ToolError
-	return errors.As(err, &tool) && tool.Exit == notRunning
+	return Applied{Reload: Reloaded, Problems: problems.Messages}, nil
 }
 
 // Lookup is the value at path in a tree of keys.

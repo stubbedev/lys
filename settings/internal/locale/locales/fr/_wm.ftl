@@ -79,6 +79,7 @@ wm-section-palette = Palette
 enum-wm-toggle-on = Activé
 enum-wm-toggle-off = Désactivé
 wm-status-not-running = Enregistré. Aucun lys-wm ne tourne ici ; le prochain le lira.
+wm-status-partly-applied = Enregistré. lys-wm n'a pas appliqué toute sa configuration
 wm-status-unreadable = Impossible de lire la configuration de lys-wm
 wm-status-read-only = La configuration de lys-wm ne peut pas être modifiée ici, les modifications ne sont donc pas enregistrées
 wm-status-not-applied = lys-wm n'a pas accepté la modification

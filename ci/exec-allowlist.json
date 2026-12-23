@@ -32,7 +32,7 @@
     {"package": "polkit/internal/helper", "function": "spawn", "program": "dynamic", "class": "integration", "reason": "Runs the setuid polkit-agent-helper-1 when its socket is absent: polkitd accepts an authentication response only from uid 0."},
     {"package": "settings/internal/settings", "function": "osHost", "program": "dynamic", "class": "integration", "reason": "The host's PATH lookup: finds lys-shell, treeman and lys-wm to show their pages only when installed, and lys-login and pkexec to apply a login screen change as root where no display manager serves its socket, as under greetd; it starts none of them."},
     {"package": "settings/internal/settings", "function": "runCommand", "program": "dynamic", "class": "own", "reason": "Runs lys-shell and lys-login check-pam for the pages' try buttons and the PAM service check."},
-    {"package": "settings/internal/wmconfig", "function": "Exec", "program": "dynamic", "class": "own", "reason": "Runs lys-wm and lysctl to validate and reload the wm config."},
+    {"package": "settings/internal/wmconfig", "function": "Exec", "program": "dynamic", "class": "own", "reason": "Runs lys-wm to describe and check its config."},
     {"package": "shell/cmd/lys-shell", "function": "panelStart", "program": "dynamic", "class": "own", "reason": "lys-shell panel start runs lys-shell shell."},
     {"package": "shell/cmd/lys-shell", "function": "panelSettings", "program": "lys-settings", "class": "own", "reason": "lys-shell panel settings opens lys-settings."},
     {"package": "shell/portal", "function": "detach", "program": "dynamic", "class": "own", "reason": "Starts lys-settings --page privacy for the screencast reminder."},

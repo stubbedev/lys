@@ -104,20 +104,20 @@ func (k *kit) wmBackend() (*wmBackend, error) {
 	return nil, errWMOpening
 }
 
-// openWM opens lys-wm's config off the loop through k.wmRun, once: a
+// openWM opens lys-wm's config off the loop through k.wmConfigured, once: a
 // second call while it runs, or after it landed, starts nothing.
 func (k *kit) openWM() {
 	if k.wmOpening || k.wm != nil || k.wmErr != nil {
 		return
 	}
 	k.wmOpening = true
-	run := k.wmRun
+	wm := k.wmConfigured
 	type opened struct {
 		w   *wmBackend
 		err error
 	}
 	asyncAlways(k, func() opened {
-		w, err := openWM(k, run)
+		w, err := openWM(k, wm)
 		return opened{w, err}
 	}, func(o opened) {
 		k.wmOpening = false
@@ -128,8 +128,8 @@ func (k *kit) openWM() {
 	})
 }
 
-func openWM(k *kit, run wmconfig.Runner) (*wmBackend, error) {
-	file, err := wmconfig.Open(os.Getenv, run)
+func openWM(k *kit, wm wmconfig.LysWM) (*wmBackend, error) {
+	file, err := wmconfig.Open(os.Getenv, wm)
 	if err != nil {
 		return nil, err
 	}
@@ -241,34 +241,36 @@ func (w *wmBackend) flush() {
 	w.busy = true
 	batch := slices.Clone(w.pending)
 	file, last, lastOK := w.file, w.read, w.readOK
-	type applied struct {
-		reload wmconfig.Reload
-		err    error
-		read   wmRead
+	type outcome struct {
+		applied wmconfig.Applied
+		err     error
+		read    wmRead
 	}
-	asyncAlways(w.k, func() applied {
-		reload, err := file.Apply(batch)
-		return applied{reload, err, readWM(file, last, lastOK)}
-	}, func(r applied) {
+	asyncAlways(w.k, func() outcome {
+		applied, err := file.Apply(batch)
+		return outcome{applied, err, readWM(file, last, lastOK)}
+	}, func(r outcome) {
 		w.busy = false
 		w.pending = slices.DeleteFunc(w.pending, func(e wmconfig.Edit) bool {
 			return slices.ContainsFunc(batch, func(b wmconfig.Edit) bool { return reflect.DeepEqual(b, e) })
 		})
-		w.settled(r.reload, r.err, r.read)
+		w.settled(r.applied, r.err, r.read)
 		w.flush()
 	})
 }
 
 // settled shows how a batch of edits went, read the files as they stand
 // after it.
-func (w *wmBackend) settled(reload wmconfig.Reload, err error, read wmRead) {
+func (w *wmBackend) settled(applied wmconfig.Applied, err error, read wmRead) {
 	w.show(wmNotice{})
 	w.take(read)
 	switch {
 	case err != nil:
 		w.notApplied(err)
-	case reload == wmconfig.NotRunning:
+	case applied.Reload == wmconfig.NotRunning:
 		w.show(wmNotice{kind: stateEmpty, summary: locale.T().Get("wm-status-not-running")})
+	case len(applied.Problems) > 0:
+		w.show(wmNotice{kind: stateEmpty, summary: locale.T().Get("wm-status-partly-applied"), err: errors.New(strings.Join(applied.Problems, "\n"))})
 	}
 	if w.k.onWMChange != nil {
 		w.k.onWMChange()

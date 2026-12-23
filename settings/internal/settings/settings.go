@@ -84,14 +84,15 @@ func Run(page, setting string) error {
 	db := mime.Load(env.DataSearchPath())
 	apps := opener.NewIndex(env, db)
 	defer apps.Close()
+	lysWM := runningLysWM(os.Getenv)
 	k := &kit{
 		env:  env,
 		mime: db,
 		face: app.FontFallback(face), mono: app.FontFallback(mono), monoVariants: app.FontVariants(mono),
 		store: store{svc}, invoke: application.Invoke, fileIcons: widgets.NewFileIcons(application.Invoke), parts: installed,
 		background:        func(fn func()) { go fn() },
-		wmRun:             wmconfig.Exec,
-		lysWM:             runningLysWM(os.Getenv),
+		wmConfigured:      wmconfig.Over(lysWM),
+		lysWM:             lysWM,
 		systemBus:         dialSystemBus,
 		network:           func() (netControl, error) { return openNetwork(dialSystemBus) },
 		statuses:          tileStatuses,

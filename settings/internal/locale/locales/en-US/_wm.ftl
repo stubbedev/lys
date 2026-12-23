@@ -79,6 +79,7 @@ wm-section-palette = Palette
 enum-wm-toggle-on = On
 enum-wm-toggle-off = Off
 wm-status-not-running = Saved. No lys-wm is running here; the next one reads it.
+wm-status-partly-applied = Saved. lys-wm did not apply everything in its config
 wm-status-unreadable = lys-wm's config cannot be read
 wm-status-read-only = lys-wm's config cannot be changed here, so changes are not saved
 wm-status-not-applied = lys-wm did not take the change

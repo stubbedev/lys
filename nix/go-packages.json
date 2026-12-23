@@ -14706,6 +14706,7 @@
       "desktop/settingspage",
       "lib/testhome",
       "lib/waittest",
+      "lib/wmipc/wmclient",
       "settings/internal/wmconfig",
       "settings/internal/wmtest",
       "ui/app"
@@ -15160,6 +15161,8 @@
   "settings/internal/wmconfig": {
     "imports": [
       "lib/atomicfile",
+      "lib/wmipc",
+      "lib/wmipc/wmclient",
       "lib/xdg"
     ],
     "external": [

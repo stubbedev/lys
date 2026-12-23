@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"time"
+
+	"github.com/stubbedev/lys/lib/wmipc"
 )
 
 type Action interface {
@@ -305,7 +307,7 @@ func (a GlobalAction) apply(s State, _ Settings) (State, []Effect, error) {
 	return emit(s, a)
 }
 
-func (ReloadAction) String() string { return "reload" }
+func (ReloadAction) String() string { return wmipc.ActionReload }
 
 func (ExitAction) String() string { return "exit" }
 

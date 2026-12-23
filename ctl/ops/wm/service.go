@@ -18,6 +18,7 @@ type compositor interface {
 	Version(context.Context) (int, error)
 	Binary(context.Context) (string, error)
 	ConfigProblems(context.Context) (wmipc.ConfigProblems, error)
+	Reload(context.Context) (wmipc.ConfigProblems, error)
 	ReducedMotion(context.Context) (bool, error)
 	Submap(context.Context) (string, error)
 	Overview(context.Context) (bool, error)

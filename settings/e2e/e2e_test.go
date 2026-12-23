@@ -20,6 +20,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/settings/internal/wmtest"
 	"github.com/stubbedev/lys/ui/app"
@@ -37,13 +38,25 @@ type session struct {
 	file *wmconfig.File
 }
 
+// openFile is the config of the lys-wm on PATH, which the one of the test's
+// session, where there is one, reloads.
+func openFile(t *testing.T) *wmconfig.File {
+	t.Helper()
+	path, err := wmclient.Find(os.Getenv)
+	if err != nil && !errors.Is(err, wmclient.ErrNotRunning) {
+		t.Fatal(err)
+	}
+	f, err := wmconfig.Open(os.Getenv, wmconfig.Over(wmclient.New(path)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
 func start(t *testing.T) *session {
 	t.Helper()
 	s := &session{Session: wmtest.Start(t, declared), t: t}
-	var err error
-	if s.file, err = wmconfig.Open(os.Getenv, wmconfig.Exec); err != nil {
-		t.Fatal(err)
-	}
+	s.file = openFile(t)
 	if s.file.Path() != s.Path {
 		t.Fatalf("the file is %s, want %s", s.file.Path(), s.Path)
 	}
@@ -173,9 +186,9 @@ func TestAChangeReachesTheRunningCompositorAndARefusedOneDoesNot(t *testing.T) {
 		t.Fatalf("at the start: %t", got)
 	}
 
-	reload, err := s.file.Apply([]wmconfig.Edit{{Path: motion, Value: true}})
-	if err != nil || reload != wmconfig.Reloaded {
-		t.Fatalf("%v, %v", reload, err)
+	applied, err := s.file.Apply([]wmconfig.Edit{{Path: motion, Value: true}})
+	if err != nil || applied.Reload != wmconfig.Reloaded {
+		t.Fatalf("%+v, %v", applied, err)
 	}
 	if got := s.reducedMotion(); !got {
 		t.Fatalf("the running lys-wm did not take the change: %t", got)
@@ -237,9 +250,9 @@ func TestAChangeReachesTheRunningCompositorAndARefusedOneDoesNot(t *testing.T) {
 	agreesWithLysWM(t, s.file)
 
 	s.Stop()
-	reload, err = s.file.Apply([]wmconfig.Edit{{Path: motion, Value: true}})
-	if err != nil || reload != wmconfig.NotRunning {
-		t.Fatalf("with lys-wm gone: %v, %v", reload, err)
+	applied, err = s.file.Apply([]wmconfig.Edit{{Path: motion, Value: true}})
+	if err != nil || applied.Reload != wmconfig.NotRunning {
+		t.Fatalf("with lys-wm gone: %+v, %v", applied, err)
 	}
 	if !strings.Contains(s.overrides(), "reduced_motion: true") {
 		t.Fatal("the change did not reach the file for the next lys-wm")
@@ -276,10 +289,7 @@ func TestAHomeManagerLinkTakesChangesAsOverridesAndStays(t *testing.T) {
 func TestTheBuiltInConfigAndSchemaAreWhatThisAppExpects(t *testing.T) {
 	wmtest.Need(t)
 	wmtest.Private(t)
-	f, err := wmconfig.Open(os.Getenv, wmconfig.Exec)
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := openFile(t)
 	schema, err := f.Schema()
 	if err != nil {
 		t.Fatal(err)

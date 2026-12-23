@@ -368,7 +368,7 @@ func (k *kit) resetAll() {
 	if !k.parts.wm {
 		return
 	}
-	file, err := wmconfig.Open(os.Getenv, k.wmRun)
+	file, err := wmconfig.Open(os.Getenv, k.wmConfigured)
 	if err != nil {
 		log.Printf("settings: reset-all: %v", err)
 		return

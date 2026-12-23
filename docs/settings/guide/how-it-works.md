@@ -23,14 +23,14 @@ lys-settings reads lys-shell's config through the packages of
 
 ## lys-wm
 
-lys-settings does not link lys-wm. It runs the `lys-wm` on `PATH`:
+lys-settings does not link lys-wm. It runs the `lys-wm` on `PATH`, and asks the
+running one to reload over its [socket](/wm/ipc):
 
 | Command | Gives |
 | --- | --- |
 | `lys-wm --config-schema` | Every key, with its choices, bounds, format and default |
 | `lys-wm --default-config` | The built-in config, which applies under the overrides when there is no `config.yaml` |
 | `lys-wm --check-config --runtime <file>` | Whether a reload would accept the override file over the real config, and why not |
-| `lysctl wm reload` | Makes a running lys-wm reload; exit status 3 means none is running |
 
 lys-wm merges overrides over `config.yaml`, or over its built-in config when there
 is none: mappings key by key, scalars and lists whole.

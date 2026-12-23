@@ -18,7 +18,6 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/settings/internal/displays"
 	"github.com/stubbedev/lys/settings/internal/locale"
-	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/settings/internal/wmtest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -65,7 +64,7 @@ func twoOutputs(t *testing.T) (*wmtest.Session, *kit, *loop) {
 	k.lysWM = runningLysWM(os.Getenv)
 	l := &loop{t: t, queue: make(chan func(), 64)}
 	k.invoke = func(fn func()) { l.queue <- fn }
-	w, err := openWM(k, wmconfig.Exec)
+	w, err := openWM(k, installedLysWM())
 	if err != nil {
 		t.Fatal(err)
 	}

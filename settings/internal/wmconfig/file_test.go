@@ -11,11 +11,16 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 
 type tools struct {
 	calls       [][]string
 	reject      string
+	reloads     int
+	problems    []string
 	reloadErr   error
 	duringCheck func()
 	checked     []string
@@ -51,10 +56,13 @@ func (s *tools) run(_ context.Context, argv ...string) ([]byte, error) {
 			return nil, &ToolError{Argv: argv, Exit: 1, Stderr: candidate + ":1: " + s.reject, Err: errors.New("exit status 1")}
 		}
 		return nil, nil
-	case Control + " wm":
-		return nil, s.reloadErr
 	}
 	return nil, fmt.Errorf("unexpected program: %q", argv)
+}
+
+func (s *tools) reload(context.Context) (wmipc.ConfigProblems, error) {
+	s.reloads++
+	return wmipc.ConfigProblems{Messages: s.problems}, s.reloadErr
 }
 
 func (s *tools) ran(name string) bool {
@@ -80,7 +88,7 @@ func openIn(t *testing.T, s *tools) (f *File, config, runtime string) {
 			return dir
 		}
 		return ""
-	}, s.run)
+	}, LysWM{Run: s.run, Reload: s.reload})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,9 +142,9 @@ func TestAChangeIsCheckedWrittenToTheOverridesAndReloadedInThatOrder(t *testing.
 	const declared = "gaps:\n  inner: 1\n"
 	write(t, config, declared, 0o644)
 	write(t, runtime, "# mine\nunknown_to_me: 1\ngaps:\n  inner: 2 # small\n", 0o640)
-	reload, err := f.Apply(setGaps)
-	if err != nil || reload != Reloaded {
-		t.Fatalf("%v, %v", reload, err)
+	applied, err := f.Apply(setGaps)
+	if err != nil || applied.Reload != Reloaded {
+		t.Fatalf("%+v, %v", applied, err)
 	}
 	want := "# mine\nunknown_to_me: 1\ngaps:\n  inner: 3 # small\n"
 	if got := read(t, runtime); got != want {
@@ -151,7 +159,7 @@ func TestAChangeIsCheckedWrittenToTheOverridesAndReloadedInThatOrder(t *testing.
 	if got, ok := flagValue(s.check(t), "--config"); !ok || got != config {
 		t.Fatalf("checked against %q", got)
 	}
-	if !s.ran("lysctl wm reload") {
+	if s.reloads != 1 {
 		t.Fatal("no reload")
 	}
 	info, err := os.Stat(runtime)
@@ -174,14 +182,8 @@ func TestSeveralEditsAreOneWriteAndOneReload(t *testing.T) {
 	if len(s.checked) != 1 {
 		t.Fatalf("%d checks", len(s.checked))
 	}
-	reloads := 0
-	for _, argv := range s.calls {
-		if argv[0] == Control {
-			reloads++
-		}
-	}
-	if reloads != 1 {
-		t.Fatalf("%d reloads", reloads)
+	if s.reloads != 1 {
+		t.Fatalf("%d reloads", s.reloads)
 	}
 }
 
@@ -219,7 +221,7 @@ func TestARefusedChangeLeavesTheOverridesAndDoesNotReload(t *testing.T) {
 	if got := read(t, runtime); got != before {
 		t.Fatalf("%q", got)
 	}
-	if s.ran("lysctl wm reload") {
+	if s.reloads != 0 {
 		t.Fatal("reloaded after a refusal")
 	}
 	only(t, filepath.Dir(runtime), "runtime.yaml")
@@ -238,9 +240,9 @@ func TestAChangeThatChangesNothingIsNotWrittenOrReloaded(t *testing.T) {
 	s := &tools{}
 	f, _, runtime := openIn(t, s)
 	write(t, runtime, "gaps:\n  inner: 3\n", 0o644)
-	reload, err := f.Apply(setGaps)
-	if err != nil || reload != Unchanged {
-		t.Fatalf("%v, %v", reload, err)
+	applied, err := f.Apply(setGaps)
+	if err != nil || applied.Reload != Unchanged {
+		t.Fatalf("%+v, %v", applied, err)
 	}
 	if len(s.calls) != 0 {
 		t.Fatalf("ran %q", s.calls)
@@ -251,13 +253,13 @@ func TestResettingAKeyWithNoOverrideDoesNothing(t *testing.T) {
 	s := &tools{}
 	f, _, runtime := openIn(t, s)
 	unset := []Edit{{Path: []string{"gaps", "inner"}, Unset: true}}
-	if reload, err := f.Apply(unset); err != nil || reload != Unchanged {
-		t.Fatalf("no file: %v, %v", reload, err)
+	if applied, err := f.Apply(unset); err != nil || applied.Reload != Unchanged {
+		t.Fatalf("no file: %+v, %v", applied, err)
 	}
 	absent(t, runtime)
 	write(t, runtime, "tearing: true\n", 0o644)
-	if reload, err := f.Apply(unset); err != nil || reload != Unchanged {
-		t.Fatalf("another key: %v, %v", reload, err)
+	if applied, err := f.Apply(unset); err != nil || applied.Reload != Unchanged {
+		t.Fatalf("another key: %+v, %v", applied, err)
 	}
 	if len(s.calls) != 0 {
 		t.Fatalf("ran %q", s.calls)
@@ -274,7 +276,7 @@ func TestResettingAnOverrideRemovesOnlyIt(t *testing.T) {
 	if got := read(t, runtime); got != "tearing: true\n" {
 		t.Fatalf("%q", got)
 	}
-	if !s.ran("lysctl wm reload") {
+	if s.reloads != 1 {
 		t.Fatal("no reload")
 	}
 }
@@ -284,9 +286,9 @@ func TestResetAllDropsEveryOverride(t *testing.T) {
 	f, config, runtime := openIn(t, s)
 	write(t, config, "tearing: false\n", 0o644)
 	write(t, runtime, "tearing: true\ngaps:\n  inner: 3\ninput: {keyboard: {layout: us}}\n", 0o644)
-	reload, err := f.ResetAll()
-	if err != nil || reload != Reloaded {
-		t.Fatalf("%v, %v", reload, err)
+	applied, err := f.ResetAll()
+	if err != nil || applied.Reload != Reloaded {
+		t.Fatalf("%+v, %v", applied, err)
 	}
 	if over, err := f.Overrides(); err != nil || len(over) != 0 {
 		t.Fatalf("%v %v", over, err)
@@ -299,8 +301,8 @@ func TestResetAllDropsEveryOverride(t *testing.T) {
 func TestResetAllWithoutOverridesRunsNothing(t *testing.T) {
 	s := &tools{}
 	f, _, runtime := openIn(t, s)
-	if reload, err := f.ResetAll(); err != nil || reload != Unchanged {
-		t.Fatalf("%v, %v", reload, err)
+	if applied, err := f.ResetAll(); err != nil || applied.Reload != Unchanged {
+		t.Fatalf("%+v, %v", applied, err)
 	}
 	absent(t, runtime)
 	if len(s.calls) != 0 {
@@ -328,9 +330,9 @@ func TestAHomeManagerConfigTakesOverridesAndIsLeftAlone(t *testing.T) {
 	if err := f.Writable(); err != nil {
 		t.Fatalf("a read-only config blocks nothing now: %v", err)
 	}
-	reload, err := f.Apply(setGaps)
-	if err != nil || reload != Reloaded {
-		t.Fatalf("%v, %v", reload, err)
+	applied, err := f.Apply(setGaps)
+	if err != nil || applied.Reload != Reloaded {
+		t.Fatalf("%+v, %v", applied, err)
 	}
 	if got := read(t, runtime); got != "gaps:\n  inner: 3\n" {
 		t.Fatalf("%q", got)
@@ -499,20 +501,40 @@ func TestAFileThatKeepsChangingIsGivenUpOn(t *testing.T) {
 }
 
 func TestNoRunningLysWMIsNotAFailure(t *testing.T) {
-	s := &tools{reloadErr: &ToolError{Exit: notRunning, Stderr: "lysctl wm reload: no socket", Err: errors.New("exit status 3")}}
+	s := &tools{reloadErr: fmt.Errorf("lys-wm: dispatch: %w", wmclient.ErrNotRunning)}
 	f, _, runtime := openIn(t, s)
 	write(t, runtime, "gaps:\n  inner: 1\n", 0o644)
-	reload, err := f.Apply(setGaps)
-	if err != nil || reload != NotRunning {
-		t.Fatalf("%v, %v", reload, err)
+	applied, err := f.Apply(setGaps)
+	if err != nil || applied.Reload != NotRunning {
+		t.Fatalf("%+v, %v", applied, err)
 	}
 	if got := read(t, runtime); got != "gaps:\n  inner: 3\n" {
 		t.Fatalf("%q", got)
 	}
 }
 
+func TestAReloadAnswersWhatLysWMDidNotApply(t *testing.T) {
+	s := &tools{problems: []string{"config.yaml:9: gpu: no such device"}}
+	f, _, runtime := openIn(t, s)
+	write(t, runtime, "gaps:\n  inner: 1\n", 0o644)
+	applied, err := f.Apply(setGaps)
+	if err != nil || !reflect.DeepEqual(applied, Applied{Reload: Reloaded, Problems: s.problems}) {
+		t.Fatalf("%+v, %v", applied, err)
+	}
+}
+
+func TestAReloadOfAnotherProtocolVersionSaysSo(t *testing.T) {
+	s := &tools{reloadErr: &wmclient.VersionError{Server: wmipc.Version + 1}}
+	f, _, runtime := openIn(t, s)
+	write(t, runtime, "gaps:\n  inner: 1\n", 0o644)
+	_, err := f.Apply(setGaps)
+	if _, ok := errors.AsType[*wmclient.VersionError](err); !ok || !strings.Contains(err.Error(), "the change was saved") {
+		t.Fatalf("%v", err)
+	}
+}
+
 func TestAFailedReloadSaysTheChangeWasSaved(t *testing.T) {
-	s := &tools{reloadErr: &ToolError{Exit: 1, Stderr: "lysctl wm reload: bad layout", Err: errors.New("exit status 1")}}
+	s := &tools{reloadErr: &wmipc.Error{Code: wmipc.CodeRefused, Message: "c.yaml:3: bad layout"}}
 	f, _, runtime := openIn(t, s)
 	write(t, runtime, "gaps:\n  inner: 1\n", 0o644)
 	_, err := f.Apply(setGaps)
@@ -530,7 +552,7 @@ func TestACheckThatCouldNotRunIsNotReportedAsARefusal(t *testing.T) {
 		return nil, &ToolError{Argv: argv, Exit: -1, Err: errors.New("killed by the timeout")}
 	}
 	dir := t.TempDir()
-	f, err := Open(func(string) string { return dir }, run)
+	f, err := Open(func(string) string { return dir }, LysWM{Run: run})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -599,7 +621,7 @@ func TestExecReportsTheProgramsExitAndStderr(t *testing.T) {
 }
 
 func TestOpenNeedsAnAbsoluteConfigDir(t *testing.T) {
-	if _, err := Open(func(string) string { return "" }, Exec); err == nil {
+	if _, err := Open(func(string) string { return "" }, LysWM{}); err == nil {
 		t.Fatal("no home, no error")
 	}
 }
@@ -820,7 +842,7 @@ func TestACheckAsksLysWMAboutTheEditedOverridesAndWritesNothing(t *testing.T) {
 	if got := read(t, runtime); got != before {
 		t.Fatalf("%q", got)
 	}
-	if s.ran("lysctl wm reload") {
+	if s.reloads != 0 {
 		t.Fatal("a check reloaded")
 	}
 	only(t, filepath.Dir(runtime), "runtime.yaml")

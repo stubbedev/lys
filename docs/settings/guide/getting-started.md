@@ -141,7 +141,7 @@ login screen's cursor size, are picked the same way.
 | Pages | Written to | Takes effect |
 | --- | --- | --- |
 | lys-shell's | `~/.config/lys-shell/runtime.yaml` | At once, through the shell's config watcher |
-| Compositor | `~/.config/lys-wm/runtime.yaml` | At once on a running lys-wm, through `lysctl wm reload` |
+| Compositor | `~/.config/lys-wm/runtime.yaml` | At once on a running lys-wm |
 
 Both files are overrides over the project's `config.yaml`, which the app only reads.
 

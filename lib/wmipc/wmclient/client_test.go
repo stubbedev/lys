@@ -197,6 +197,33 @@ func TestARefusalMatchesItsCode(t *testing.T) {
 	}
 }
 
+func TestAReloadAnswersWhatWasNotAppliedOrWhyItWasRefused(t *testing.T) {
+	const dispatch, problems = `{"request":"dispatch","params":{"actions":["reload"]}}`, `{"request":"config_problems"}`
+	refused := &wmipc.Error{Code: wmipc.CodeRefused, Message: "c.yaml:3: colour: unknown key"}
+	for name, tc := range map[string]struct {
+		answers []string
+		want    []string
+		err     error
+		sent    []string
+	}{
+		"in full": {[]string{acknowledged, `{"version":2,"result":{"rejected":false,"messages":[]}}`}, []string{}, nil, []string{dispatch, problems}},
+		"in part": {[]string{acknowledged, `{"version":2,"result":{"rejected":false,"messages":["c.yaml:9: gpu"]}}`}, []string{"c.yaml:9: gpu"}, nil, []string{dispatch, problems}},
+		"refused": {[]string{`{"version":2,"error":{"code":"refused","message":"c.yaml:3: colour: unknown key"}}`}, nil, refused, []string{dispatch}},
+	} {
+		c, requests := answering(t, tc.answers...)
+		got, err := c.Reload(t.Context())
+		if !reflect.DeepEqual(got.Messages, tc.want) || (err == nil) != (tc.err == nil) || err != nil && !strings.HasSuffix(err.Error(), tc.err.Error()) {
+			t.Errorf("%s: %+v, %v; want %q, %v", name, got, err, tc.want, tc.err)
+		}
+		if sent := requests(); !slices.Equal(sent, tc.sent) {
+			t.Errorf("%s: sent %q, want %q", name, sent, tc.sent)
+		}
+	}
+	if _, err := New("").Reload(t.Context()); !errors.Is(err, ErrNotRunning) {
+		t.Errorf("with no lys-wm: %v, want ErrNotRunning", err)
+	}
+}
+
 func TestAnAnswerWithoutItsResultIsAnError(t *testing.T) {
 	for _, answer := range []string{acknowledged, `{"version":2,"result":null}`} {
 		c, _ := answering(t, answer)
