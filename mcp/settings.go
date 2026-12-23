@@ -178,6 +178,8 @@ func matchAny(name string, patterns []string) bool {
 // partOf is the groups that a rule for another one denies too.
 var partOf = map[string]string{
 	"session": "power",
+	"vpn":     "network",
+	"wifi":    "network",
 }
 
 func (s Settings) GroupAllowed(group string) bool {

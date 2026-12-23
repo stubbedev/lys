@@ -42,6 +42,7 @@ func TestWhatAskedBeforeItWasAnOperationStillAsks(t *testing.T) {
 	asked := &refusing{}
 	reg := mcp.NewRegistry(desktopGroups(dial.New(), nil, nil), mcp.DefaultSettings(), asked, nil)
 	for i, tool := range []struct{ before, now, args string }{
+		{"network.wifi_forget", "wifi_forget", `{"network":"Home"}`},
 		{"power.suspend", "session_suspend", "{}"},
 		{"power.logout", "session_logout", "{}"},
 		{"power.reboot", "session_reboot", "{}"},

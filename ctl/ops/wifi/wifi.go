@@ -105,7 +105,7 @@ func (s Status) line() op.Document {
 
 func status(on op.Service[radio]) op.Operation {
 	return op.New(on, op.Spec[radio, op.None, Status]{
-		Verb: "status", Effect: op.Read,
+		Verb: "status", Effect: op.Read, Public: true,
 		Summary: "Show whether Wi-Fi is on and the network it is on",
 		Run: func(ctx context.Context, r radio, _ op.None) (Status, error) {
 			state, err := r.State(ctx)
@@ -134,7 +134,7 @@ type Power struct {
 
 func power(on op.Service[radio]) op.Operation {
 	return op.New(on, op.Spec[radio, *op.Switch, Power]{
-		Verb: "power", Effect: op.Write,
+		Verb: "power", Effect: op.Write, Public: true,
 		Summary: "Print whether Wi-Fi is on, or turn it on or off",
 		Help:    "Without STATE the power is printed.",
 		Params: func(to **op.Switch) []op.Param {
@@ -153,7 +153,7 @@ func power(on op.Service[radio]) op.Operation {
 
 func list(on op.Service[radio]) op.Operation {
 	return op.New(on, op.Spec[radio, op.None, []Network]{
-		Verb: "list", Effect: op.Read,
+		Verb: "list", Effect: op.Read, Public: true,
 		Summary: "List the networks in range and the saved ones",
 		Help:    "The networks in range are those heard of late; scan listens anew.",
 		Run:     func(ctx context.Context, r radio, _ op.None) ([]Network, error) { return networks(ctx, r) },
@@ -168,7 +168,7 @@ func networks(ctx context.Context, r radio) ([]Network, error) {
 
 func scan(on op.Service[radio]) op.Operation {
 	return op.New(on, op.Spec[radio, op.None, []Network]{
-		Verb: "scan", Effect: op.Write,
+		Verb: "scan", Effect: op.Write, Public: true,
 		Summary: "Listen for networks and list those in range",
 		Run: func(ctx context.Context, r radio, _ op.None) ([]Network, error) {
 			if err := r.Scan(ctx); err != nil {
@@ -312,7 +312,7 @@ func look(ctx context.Context, r radio, name string) (Network, error) {
 
 func disconnect(on op.Service[radio]) op.Operation {
 	return op.New(on, op.Spec[radio, op.None, Status]{
-		Verb: "disconnect", Effect: op.Write,
+		Verb: "disconnect", Effect: op.Write, Public: true,
 		Summary: "Leave the network, which stays saved",
 		Run: func(ctx context.Context, r radio, _ op.None) (Status, error) {
 			state, err := r.State(ctx)
@@ -327,7 +327,7 @@ func disconnect(on op.Service[radio]) op.Operation {
 
 func forget(on op.Service[radio]) op.Operation {
 	return op.New(on, op.Spec[radio, string, Network]{
-		Verb: "forget", Effect: op.Destructive,
+		Verb: "forget", Effect: op.Destructive, Public: true,
 		Summary: "Delete a saved network and its passphrase",
 		Params: func(name *string) []op.Param {
 			return []op.Param{networkParam(on, name, "The name of a saved network", func(n Network) bool { return n.Saved })}

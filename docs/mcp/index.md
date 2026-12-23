@@ -28,15 +28,15 @@ Patterns are exact names or `group.*`, and `noun_*` for the tools of a noun such
 as `tray_*`. Denied means absent: denied groups, tools and resources are not
 listed, denied accounts, folders, paths and apps are absent from results, and
 calling one fails as unknown rather than forbidden. Denying the group `power`
-denies `session` with it. File path rules resolve
+denies `session` with it, and denying `network` denies `wifi` and `vpn`. File path rules resolve
 symlinks, and a file rule keeps the folders above it from being copied, moved or
 trashed with it. An app rule covers the app, its windows, its media player
 and what the portal granted it; it does not cover what an app calls itself, as in a
 notification or a sound stream, and what acts on the focused window acts on any. The
 same section is part of the lys-shell configuration schema (`mcp` in `desktop/config`).
 
-`confirm` defaults to `mail.send`, `mail.delete`, `session_suspend`, `secrets.read`
-and `secrets.vault_field`. A destructive tool, which loses or sends something for
+`confirm` defaults to `mail.send`, `mail.delete`, `network_proxy`, `session_suspend`,
+`secrets.read` and `secrets.vault_field`. A destructive tool, which loses or sends something for
 good, asks whether it is listed or not, and so does one whose operation has a
 question of its own; `confirm: []` removes the confirmation of the others.
 A call that asks runs only after the user presses Allow on a shell dialog showing
@@ -99,14 +99,16 @@ no tools are in `mcp/leftout.go` with the reason for each.
 | tray | `tray_list`, `tray_activate`, `tray_menu`, `tray_choose` |
 | calendar | `calendar_list`, `calendar_events`, `calendar_show`, `calendar_next`, `calendar_join` |
 | displays | `displays.list`, `displays.set_mode`, `displays.set_scale`, `displays.set_rotation`, `displays.set_enabled`, `displays.mirror`, `displays.unmirror`, `displays.set_primary` |
-| network | `network.status`, `network.wifi_list`, `network.wifi_scan`, `network.wifi_enable`, `network.wifi_connect`, `network.wifi_disconnect`, `network.wifi_forget`, `network.profiles`, `network.vpns`, `network.vpn_connect`, `network.vpn_disconnect` |
+| network | `network_status`, `network_airplane`, `network_list`, `network_show`, `network_connect`, `network_disconnect`, `network_autoconnect`, `network_proxy`, `network_forget` |
+| wifi | `wifi_status`, `wifi_power`, `wifi_list`, `wifi_scan`, `wifi_connect`, `wifi_disconnect`, `wifi_forget` |
+| vpn | `vpn_status`, `vpn_list`, `vpn_show`, `vpn_connect`, `vpn_disconnect` |
 | secrets | `secrets.collections`, `secrets.list`, `secrets.read`, `secrets.store`, `secrets.delete`, `secrets.vault_status`, `secrets.vault_items`, `secrets.vault_field`, `secrets.vault_lock`, `secrets.vault_sync` |
 | settings | `settings.sections`, `settings.get`, `settings.default`, `settings.set`, `settings.reset`, `settings.reset_all` |
 | system | `system_status`, `system_cpu`, `system_memory`, `system_disks` |
 | launcher | `launcher.search`, `launcher.run`, `launcher.history`, `launcher.clear_history` |
 
-`displays` uses wlr-output-management and lys-wm's output roles; `network` reads
-and controls NetworkManager; `secrets` reads the Secret Service keyring and the
+`displays` uses wlr-output-management and lys-wm's output roles; `network`, `wifi`
+and `vpn` read and control NetworkManager; `secrets` reads the Secret Service keyring and the
 Bitwarden vault, with `secrets.read` and `secrets.vault_field` confirmed;
 `settings` reads and writes lys-shell's runtime config overrides; and
 `launcher` searches the running shell's launcher and runs rows by

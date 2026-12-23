@@ -14,10 +14,13 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/audio"
 	"github.com/stubbedev/lys/ctl/ops/calendar"
 	"github.com/stubbedev/lys/ctl/ops/media"
+	"github.com/stubbedev/lys/ctl/ops/network"
 	"github.com/stubbedev/lys/ctl/ops/power"
 	"github.com/stubbedev/lys/ctl/ops/session"
 	"github.com/stubbedev/lys/ctl/ops/system"
 	"github.com/stubbedev/lys/ctl/ops/tray"
+	"github.com/stubbedev/lys/ctl/ops/vpn"
+	"github.com/stubbedev/lys/ctl/ops/wifi"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/mcp"
@@ -95,8 +98,9 @@ func desktopGroups(connections *dial.Connections, sessionBus, systemBus *dbus.Co
 	secrets := groups.NewRealSecrets(sessionBus)
 	wm := wmclient.Session(os.Getenv)
 	operations := mcp.NounGroups([]op.Noun{
-		audio.Noun(connections), calendar.Noun(connections), media.Noun(connections), power.Noun(connections),
-		session.Noun(connections), system.Noun(), tray.Noun(connections),
+		audio.Noun(connections), calendar.Noun(connections), media.Noun(connections), network.Noun(connections),
+		power.Noun(connections), session.Noun(connections), system.Noun(), tray.Noun(connections), vpn.Noun(connections),
+		wifi.Noun(connections),
 	})
 	return append(operations,
 		groups.NewMailGroup(groups.NewRealMail(sessionBus)),
@@ -107,7 +111,6 @@ func desktopGroups(connections *dial.Connections, sessionBus, systemBus *dbus.Co
 		groups.NewAppsGroup(groups.NewRealApps()),
 		groups.NewCaptureGroup(screenshotipc.NewClient(sessionBus), recorderipc.NewClient(sessionBus)),
 		groups.NewDisplaysGroup(groups.NewRealDisplays(wm)),
-		groups.NewNetworkGroup(groups.NewRealNetwork(systemBus)),
 		groups.NewSecretsGroup(secrets, secrets),
 		groups.NewSettingsGroup(groups.NewRealSettings()),
 		groups.NewLauncherGroup(launcherbus.NewClient(sessionBus)),

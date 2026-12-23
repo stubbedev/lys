@@ -16,6 +16,7 @@ var leftOut = [...]omission{
 	{"login_record_cursor", "the session does it by itself"},
 	{"output_frames", "it is a count to measure the compositor by"},
 	{"portal_show_dialog", "it is there to look at the dialogs while working on them"},
+	{"vpn_complete_sign_in", "the desktop runs it with the address that the browser was sent to"},
 	{"window_pick", "it waits for the user to click a window; window_list tells of all of them"},
 	{"wm_binary", "only wm_upgrade has a use for it"},
 	{"wm_exit", "session_logout ends the session"},

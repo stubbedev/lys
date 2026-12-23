@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -60,18 +61,18 @@ func TestDeniedGroupAndToolAreAbsentAndUnknown(t *testing.T) {
 }
 
 func TestDenyingAGroupDeniesTheGroupsThatArePartOfIt(t *testing.T) {
-	for _, tc := range []struct {
-		rule                 string
-		power, session, tray bool
-	}{
-		{"power", false, false, true},
-		{"power.*", false, false, true},
-		{"session", true, false, true},
-		{"tray", true, true, false},
+	tools := []string{"network_status", "power_status", "session_reboot", "tray_list", "vpn_connect", "wifi_forget"}
+	for rule, denied := range map[string][]string{
+		"power":   {"power_status", "session_reboot"},
+		"power.*": {"power_status", "session_reboot"},
+		"session": {"session_reboot"},
+		"network": {"network_status", "vpn_connect", "wifi_forget"},
+		"wifi":    {"wifi_forget"},
+		"tray":    {"tray_list"},
 	} {
-		s := Settings{Deny: DenySettings{Groups: []string{tc.rule}}}
-		if power, session, tray := s.ToolAllowed("power_status"), s.ToolAllowed("session_reboot"), s.GroupAllowed("tray"); power != tc.power || session != tc.session || tray != tc.tray {
-			t.Errorf("denying %s allows power %v, session %v, tray %v", tc.rule, power, session, tray)
+		s := Settings{Deny: DenySettings{Groups: []string{rule}}}
+		if got := slices.DeleteFunc(slices.Clone(tools), s.ToolAllowed); !slices.Equal(got, denied) {
+			t.Errorf("denying %s denies %q, want %q", rule, got, denied)
 		}
 	}
 }

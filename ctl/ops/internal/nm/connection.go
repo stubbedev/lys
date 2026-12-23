@@ -118,7 +118,7 @@ func (o Operations[M]) OnOne(spec op.Spec[M, string, Connection], fits func(Conn
 // List lists the connections.
 func (o Operations[M]) List() op.Operation {
 	return op.New(o.On, op.Spec[M, op.None, []Connection]{
-		Verb: "list", Effect: op.Read,
+		Verb: "list", Effect: op.Read, Public: true,
 		Summary: "List the saved " + o.Word + "s and mark those that are up",
 		Run:     func(ctx context.Context, m M, _ op.None) ([]Connection, error) { return Sorted(ctx, m) },
 		View:    connectionFields.Table("No "+o.Word+" is saved.", Connection.IsConnected),
@@ -128,7 +128,7 @@ func (o Operations[M]) List() op.Operation {
 // Show shows one.
 func (o Operations[M]) Show() op.Operation {
 	return o.OnOne(op.Spec[M, string, Connection]{
-		Verb: "show", Effect: op.Read,
+		Verb: "show", Effect: op.Read, Public: true,
 		Summary: "Show a saved " + o.Word,
 		View:    connectionFields.Record,
 	}, Any, func(context.Context, M, *Connection) error { return nil })
@@ -137,7 +137,7 @@ func (o Operations[M]) Show() op.Operation {
 // Connect brings one up. More is what else its help says.
 func (o Operations[M]) Connect(more string) op.Operation {
 	return o.OnOne(op.Spec[M, string, Connection]{
-		Verb: "connect", Effect: op.Write,
+		Verb: "connect", Effect: op.Write, Public: true,
 		Summary:      "Bring a saved " + o.Word + " up",
 		Help:         "The desktop asks for a password that is not saved. " + more,
 		WaitsForUser: true,
@@ -154,7 +154,7 @@ func (o Operations[M]) Connect(more string) op.Operation {
 // Disconnect takes one down.
 func (o Operations[M]) Disconnect() op.Operation {
 	return o.OnOne(op.Spec[M, string, Connection]{
-		Verb: "disconnect", Effect: op.Write,
+		Verb: "disconnect", Effect: op.Write, Public: true,
 		Summary: "Take a " + o.Word + " down, which stays saved",
 		View:    Connection.answer,
 	}, Connection.IsActive, func(ctx context.Context, m M, c *Connection) error {

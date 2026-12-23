@@ -73,7 +73,7 @@ func (s Status) line() op.Document { return op.Answer(s.state(), s.names()) }
 
 func status(on op.Service[manager]) op.Operation {
 	return op.New(on, op.Spec[manager, op.None, Status]{
-		Verb: "status", Effect: op.Read,
+		Verb: "status", Effect: op.Read, Public: true,
 		Summary: "Show whether a VPN is up, and which",
 		Run: func(ctx context.Context, m manager, _ op.None) (Status, error) {
 			vpns, err := nm.Sorted(ctx, m)

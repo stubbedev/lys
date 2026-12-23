@@ -42,6 +42,7 @@ mcp:
   confirm:
     - mail.send
     - mail.delete
+    - network_proxy
     - session_suspend
     - secrets.read
     - secrets.vault_field

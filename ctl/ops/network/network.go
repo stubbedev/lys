@@ -168,7 +168,7 @@ type Airplane struct {
 
 func airplane(on op.Service[manager]) op.Operation {
 	return op.New(on, op.Spec[manager, *op.Switch, Airplane]{
-		Verb: "airplane", Effect: op.Write,
+		Verb: "airplane", Effect: op.Write, Public: true,
 		Summary: "Print whether airplane mode is on, or turn it on or off",
 		Help:    "Airplane mode turns off every radio, Wi-Fi and Bluetooth among them. Without STATE it is printed.",
 		Params: func(to **op.Switch) []op.Param {
@@ -184,7 +184,7 @@ func airplane(on op.Service[manager]) op.Operation {
 
 func forget(saved connections) op.Operation {
 	return saved.OnOne(op.Spec[manager, string, nm.Connection]{
-		Verb: "forget", Effect: op.Destructive,
+		Verb: "forget", Effect: op.Destructive, Public: true,
 		Summary: "Delete a saved connection and its password",
 		Confirm: func(name string) string { return fmt.Sprintf("Forget the connection %s and its password?", name) },
 		View:    func(c nm.Connection) op.Document { return op.Answer(op.Text("forgot " + c.Name)) },
@@ -203,7 +203,7 @@ type autoconnectParams struct {
 
 func autoconnect(saved connections) op.Operation {
 	return op.New(saved.On, op.Spec[manager, autoconnectParams, Autoconnect]{
-		Verb: "autoconnect", Effect: op.Write,
+		Verb: "autoconnect", Effect: op.Write, Public: true,
 		Summary: "Print or set whether a connection comes up by itself",
 		Help:    "Without STATE it is printed.",
 		Params: func(p *autoconnectParams) []op.Param {
