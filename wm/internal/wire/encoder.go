@@ -140,13 +140,13 @@ func (e *Encoder) FD(fd int) {
 		return
 	}
 	c := e.c
-	if len(c.fdsOut) == maxFDsOut && !c.muted {
+	if len(c.fdsOut)-e.fdStart == maxFDsOut {
+		e.fail(fmt.Errorf("%w: more than %d in one message", ErrTooManyFDs, maxFDsOut))
+		return
+	}
+	if len(c.fdsOut) >= maxFDsOut && !c.muted {
 		if err := e.flushBefore(); err != nil {
 			e.fail(err)
-			return
-		}
-		if len(c.fdsOut) == maxFDsOut && !c.muted {
-			e.fail(fmt.Errorf("%w: more than %d in one message", ErrTooManyFDs, maxFDsOut))
 			return
 		}
 	}

@@ -242,8 +242,11 @@ func (c *Conn) send(limit, fdLimit int) error {
 	sent := 0
 	defer func() { c.consume(sent) }()
 	for sent < limit {
-		oob := c.rights(fdLimit)
-		n, err := unix.SendmsgN(c.fd, c.out[sent:limit], oob, nil, unix.MSG_DONTWAIT|unix.MSG_NOSIGNAL)
+		fds, upTo := fdLimit, limit
+		if fds > maxFDsOut {
+			fds, upTo = maxFDsOut, sent+headerSize
+		}
+		n, err := unix.SendmsgN(c.fd, c.out[sent:upTo], c.rights(fds), nil, unix.MSG_DONTWAIT|unix.MSG_NOSIGNAL)
 		switch {
 		case errors.Is(err, unix.EINTR):
 			continue
@@ -254,9 +257,9 @@ func (c *Conn) send(limit, fdLimit int) error {
 			c.broken(err)
 			return err
 		}
-		if fdLimit > 0 {
-			c.dropFDsOut(fdLimit)
-			fdLimit = 0
+		if fds > 0 {
+			c.dropFDsOut(fds)
+			fdLimit -= fds
 		}
 		sent += n
 	}
