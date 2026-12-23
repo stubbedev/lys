@@ -32,8 +32,9 @@ Inside a shell, `just <component>::<recipe>` runs the same recipe:
 | `just build-caches` | The CI job every other build job of a run waits for: every Go build cache layer the packages take, so a `go.mod` change pays the cold path once. `just cold-path-check`, part of `just repository-check`, holds that set to the one the packages' derivations take. |
 | `just packages <name>...` | Build flake packages: `just packages lys-wm`. |
 | `just affected [base]` | The components and CI jobs a change since `base` (default `origin/main`) touches. |
-| `just repository-check` | At the same time: a tidy `go.mod`, the CI helpers' tests and lint, `nix/go-packages.json` matching the tree, the issue forms and labelers matching the `issue-areas` of `ci/components.json`, every flake output evaluating in nix-eval-jobs workers that share one 8 GiB budget, the `vms` lists of `ci/components.json` naming every VM check of the flake once, the caches job's layers matching the ones the packages take, and each package hashing only its own sources (touching `docs/` changes no package, touching a Go package changes exactly its importers and what is built on them); prints each part's result and the wall clock. |
+| `just repository-check` | At the same time: a tidy `go.mod`, the CI helpers' tests and lint, `nix/go-packages.json` matching the tree, every literal that names a fact declared once (`ci/literals`), the issue forms and labelers matching the `issue-areas` of `ci/components.json`, every flake output evaluating in nix-eval-jobs workers that share one 8 GiB budget, the `vms` lists of `ci/components.json` naming every VM check of the flake once, the caches job's layers matching the ones the packages take, and each package hashing only its own sources (touching `docs/` changes no package, touching a Go package changes exactly its importers and what is built on them); prints each part's result and the wall clock. |
 | `just go-packages` | Rewrite `nix/go-packages.json` after a change to the imports, the embedded files or the set of Go packages. |
+| `just literals-shrink` | Take what the tree no longer spells out off `ci/literals-backlog.json`, the list of literals written out again where a constant should be imported. It adds nothing. |
 | `just issue-forms` | Rewrite the issue forms' area dropdown (`.github/ISSUE_TEMPLATE/`) and the issue labeler's map from each area to its label (`.github/workflows/issue-labeler.yml`) after a change to the `issue-areas` of `ci/components.json` or to the forms' templates in `ci/issueforms/templates/`. |
 | `just issue-labels` | Print the `gh label create` commands that give each issue area's label its colour and description on GitHub. |
 | `just update` | Update every Go dependency, then the vendor hash. |
@@ -238,6 +239,20 @@ programs and those a protocol mandates, `own` for a lys program, `replace`
 for one an issue removes, which `issue` names) and a `reason`. A start without
 an entry fails at its line, and so does an entry nothing in the tree matches,
 so the change that removes a start deletes its entry.
+
+The licences job, which a change to any component plans, also runs
+`ci/literals`: every literal that names a fact is a constant that one package
+exports and every other imports, tests included. By its form it knows bus names
+and object paths, environment variables, file paths, media types, schemes, icon
+names and lys programs, and fails at the line of a second spelling, naming the
+constant to import, or of a value that several packages spell and none exports.
+Of any other value it only refuses that two packages declare it as a constant.
+A test of the package that exports a constant may spell it, to pin it. Values
+that are alike by chance have an entry with their packages and a `reason` in
+`ci/literals-allowlist.json`. `ci/literals-backlog.json` counts, for each value
+and package, the spellings from before the check; it may only shrink, so the
+change that removes one runs `just literals-shrink`, and it goes once it is
+empty.
 
 The account runs about twenty jobs at once, so a full run's wall clock is about
 its runner-minutes divided by twenty, plus the longest lane's build, and

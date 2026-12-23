@@ -452,7 +452,7 @@ affected base="origin/main":
 # The repository's own gate, its parts at the same time: a tidy go.mod, the CI
 # helpers' tests and lint, nix/go-packages.json matching the tree, every
 # process start and runtime PATH addition in ci/exec-allowlist.json, every
-# package, dev shell and check evaluating on both systems in nix-eval-jobs'
+# literal that names a fact declared once, every package, dev shell and check evaluating on both systems in nix-eval-jobs'
 # workers within one memory budget, the NixOS
 # modules evaluating, the VM jobs covering every VM check, every Go build
 # cache layer a package takes being one the caches job builds, and each package
@@ -466,6 +466,8 @@ repository-check:
     declare -A parts=()
     nix develop .#lib -c bash -euo pipefail -c 'go mod tidy -diff && go test ./ci/... && golangci-lint run --config lib/.golangci.yml ./ci/... && go run ./ci/gopackages -check nix/go-packages.json && go run ./ci/issueforms -check && go run ./ci/execsites ci/exec-allowlist.json' > "${dir}/go" 2>&1 &
     parts[$!]=go
+    nix develop .#lib -c go run ./ci/literals > "${dir}/literals" 2>&1 &
+    parts[$!]=literals
     # shellcheck disable=SC2016
     just eval-jobs 'flake: flake.inputs.nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (system: { packages = flake.outputs.packages.${system}; devShells = flake.outputs.devShells.${system}; checks = flake.outputs.checks.${system}; })' > /dev/null 2> "${dir}/outputs" &
     parts[$!]=outputs
@@ -642,6 +644,11 @@ source-check:
 # and Go build caches in nix/go.nix follow.
 go-packages:
     go run ./ci/gopackages nix/go-packages.json
+
+# Take the literals that the tree no longer spells out off the list of those
+# ci/literals still puts up with, ci/literals-backlog.json.
+literals-shrink:
+    go run ./ci/literals -shrink
 
 # Write the issue forms' area dropdown and the labeler's map from the
 # issue-areas of ci/components.json.

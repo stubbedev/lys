@@ -1176,9 +1176,9 @@ func TestAJobOfAComponentWithoutADevShellBuildsTheShellsItNames(t *testing.T) {
 	cfg := testConfig
 	cfg.Components = maps.Clone(testComponents)
 	cfg.Components["packaging"] = Component{Jobs: []Job{{
-		Name:    "licences",
+		Name:    "licences and literals",
 		Runners: []Runner{X86_64},
-		Run:     "nix develop .#lib -c go run ./ci/licenses -check",
+		Run:     "nix develop .#lib -c bash -euo pipefail -c 'go run ./ci/licenses -check && go run ./ci/literals'",
 		Covers:  []string{"wm"},
 		Shells:  []string{"lib"},
 	}}}
