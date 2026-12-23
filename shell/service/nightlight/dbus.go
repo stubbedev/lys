@@ -1,11 +1,9 @@
 package nightlight
 
 import (
-	"sync"
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -14,7 +12,8 @@ import (
 const (
 	ServiceName     = "dev.stubbe.lys.Nightlight1"
 	ServicePath     = dbus.ObjectPath("/dev/stubbe/lys/Nightlight")
-	EnabledProperty = "Enabled"
+	EnabledProperty = string(enabled)
+	enabled         = dbusx.Plain[bool]("Enabled")
 	SetEnabled      = ServiceName + ".SetEnabled"
 	Preview         = ServiceName + ".Preview"
 )
@@ -28,9 +27,7 @@ const PreviewLength = 5 * time.Second
 // SetEnabled switches it as the bar's toggle does, and Preview shows a
 // temperature for PreviewLength.
 type Daemon struct {
-	mu       sync.Mutex
-	on       bool
-	changes  *dbusx.PropertyChanges
+	enabled  *dbusx.Published[bool, bool]
 	switchTo func(on bool)
 	preview  func(temp int)
 }
@@ -39,7 +36,7 @@ type Daemon struct {
 // off on the shell's loop, and preview, which shows a valid temperature
 // for PreviewLength there.
 func NewDaemon(switchTo func(on bool), preview func(temp int)) *Daemon {
-	return &Daemon{switchTo: switchTo, preview: preview}
+	return &Daemon{enabled: dbusx.NewPublished(enabled, false), switchTo: switchTo, preview: preview}
 }
 
 // SetEnabled turns the night light on or off.
@@ -52,67 +49,24 @@ func (d *Daemon) SetEnabled(on bool) *dbus.Error {
 // MinTemp..MaxTemp.
 func (d *Daemon) Preview(temp uint32) *dbus.Error {
 	if err := CheckTemp(int(temp)); err != nil {
-		return dbusx.Failed(err.Error())
+		return dbusx.InvalidArgs(err.Error())
 	}
 	d.preview(int(temp))
 	return nil
 }
 
 // Show records whether the filter is on and announces a change.
-func (d *Daemon) Show(on bool) {
-	d.mu.Lock()
-	changes := d.changes
-	d.mu.Unlock()
-	apply := func() map[string]any {
-		d.mu.Lock()
-		defer d.mu.Unlock()
-		if d.on == on {
-			return nil
-		}
-		d.on = on
-		return map[string]any{EnabledProperty: on}
-	}
-	if changes == nil {
-		apply()
-		return
-	}
-	changes.Announce(ServicePath, ServiceName, apply)
-}
-
-func (d *Daemon) enabled() bool {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.on
-}
+func (d *Daemon) Show(on bool) { d.enabled.Set(on) }
 
 // Export serves the daemon on conn under ServiceName.
-func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
-	return d.serve(conn, d.service())
-}
+func (d *Daemon) Export(conn *dbus.Conn) (func(), error) { return dbusx.Serve(conn, d.service()) }
 
 func (d *Daemon) service() dbusx.Service {
 	return dbusx.Service{
-		Name:       ServiceName,
-		Path:       ServicePath,
-		Interface:  ServiceName,
-		Methods:    d,
-		Properties: dbusx.Getters{EnabledProperty: func() any { return d.enabled() }},
+		Name:      ServiceName,
+		Path:      ServicePath,
+		Interface: ServiceName,
+		Methods:   d,
+		Published: []dbusx.PublishedProperty{d.enabled},
 	}
-}
-
-func (d *Daemon) serve(conn *dbus.Conn, s dbusx.Service) (func(), error) {
-	changes := dbusx.OrderPropertyChanges(conn, logutil.Logged("nightlight"))
-	release, err := dbusx.Serve(conn, s)
-	if err != nil {
-		return nil, err
-	}
-	d.mu.Lock()
-	d.changes = changes
-	d.mu.Unlock()
-	return func() {
-		d.mu.Lock()
-		d.changes = nil
-		d.mu.Unlock()
-		release()
-	}, nil
 }

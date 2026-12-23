@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/imagedecode"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -121,15 +122,21 @@ type DirectoryNotFoundError struct{ Path string }
 
 func (e *DirectoryNotFoundError) Error() string { return "directory not found: " + e.Path }
 
+func (e *DirectoryNotFoundError) Unwrap() error { return dbusx.ErrNotFound }
+
 // NoImagesFoundError is a cycling directory without a supported image.
 type NoImagesFoundError struct{ Path string }
 
 func (e *NoImagesFoundError) Error() string { return "no images found in directory: " + e.Path }
 
+func (e *NoImagesFoundError) Unwrap() error { return dbusx.ErrNotFound }
+
 // ImageNotFoundError is a wallpaper path that does not exist.
 type ImageNotFoundError struct{ Path string }
 
 func (e *ImageNotFoundError) Error() string { return "image not found: " + e.Path }
+
+func (e *ImageNotFoundError) Unwrap() error { return dbusx.ErrNotFound }
 
 // newCycling scans directory into a pool ordered by mode.
 func newCycling(directory string, mode CyclingMode, interval time.Duration, rng *rand.Rand) (*Cycling, error) {

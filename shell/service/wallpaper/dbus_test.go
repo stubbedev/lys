@@ -66,10 +66,15 @@ func TestDaemonRoundTrip(t *testing.T) {
 		t.Errorf("tile = %#v", err)
 	}
 	if err := client.SetWallpaper(ctx, "/nonexistent.png", ""); !errors.As(err, &dbusErr) ||
-		dbusErr.Name != dbusx.NameFailed || dbusErr.Body[0] != "image not found: /nonexistent.png" {
+		dbusErr.Name != dbusx.NameNotFound || dbusErr.Body[0] != "image not found: /nonexistent.png" {
 		t.Errorf("missing image = %#v", err)
 	}
 
+	for _, dir := range []string{"/nonexistent", imageDir(t)} {
+		if err := client.StartCycling(ctx, dir, 300, "sequential"); !errors.Is(err, dbusx.ErrNotFound) {
+			t.Errorf("StartCycling(%s) = %v, want ErrNotFound", dir, err)
+		}
+	}
 	if on, _ := client.GetIsCycling(ctx); on {
 		t.Error("cycling before start")
 	}
@@ -110,14 +115,14 @@ func TestDaemonRoundTrip(t *testing.T) {
 		t.Error("a read-only property accepted a write")
 	}
 
-	if err := client.call(ctx, "RegisterMonitor", nil, "HDMI-1"); err != nil {
+	if err := client.remote.Call(ctx, "RegisterMonitor", nil, "HDMI-1"); err != nil {
 		t.Fatal(err)
 	}
 	names, _ := client.ListMonitors(ctx)
 	if strings.Join(names, ",") != "DP-1,DP-2,HDMI-1" {
 		t.Errorf("ListMonitors = %v", names)
 	}
-	if err := client.call(ctx, "UnregisterMonitor", nil, "HDMI-1"); err != nil {
+	if err := client.remote.Call(ctx, "UnregisterMonitor", nil, "HDMI-1"); err != nil {
 		t.Fatal(err)
 	}
 	if names, _ := client.ListMonitors(ctx); len(names) != 2 {

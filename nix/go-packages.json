@@ -15457,7 +15457,6 @@
       "desktop/tzdb",
       "lib/atomicfile",
       "lib/dbusx",
-      "lib/logutil",
       "lib/memfd",
       "lib/third_party/godbus",
       "lib/third_party/gomath",

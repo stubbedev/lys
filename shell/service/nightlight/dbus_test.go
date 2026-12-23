@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -70,7 +71,7 @@ func TestTheDaemonPreviewsOnlyATemperatureInRange(t *testing.T) {
 	}
 	for _, bad := range []uint32{MinTemp - 1, MaxTemp + 1} {
 		err := obj.Call(Preview, 0, bad).Err
-		if err == nil || !strings.Contains(err.Error(), "outside") {
+		if dbusxtest.ErrorName(err) != dbusx.NameInvalidArgs || !strings.Contains(err.Error(), "outside") {
 			t.Errorf("Preview(%d) = %v, want the range refused", bad, err)
 		}
 	}
