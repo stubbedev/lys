@@ -66,7 +66,8 @@ func (c *Client) Position(ctx context.Context, player string) (time.Duration, er
 }
 
 // SetPosition moves the player to position in its track, the start for one
-// before it.
+// before it. One past the end of a track of known length is
+// dbusx.ErrInvalidArgs.
 func (c *Client) SetPosition(ctx context.Context, player string, position time.Duration) error {
 	return c.remote.Call(ctx, "SetPosition", nil, player, position.Milliseconds())
 }

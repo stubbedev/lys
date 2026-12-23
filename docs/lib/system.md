@@ -163,7 +163,7 @@ func main() {
 | Every other signal of an interface, to fail on what a contract does not define | an `OnOthers` route, listed last |
 | A signal channel of your own, taken off the connection | `RemoveSignal`: it closes the descriptors of what nobody read |
 | Proving a descriptor sent over the bus was closed by everyone it reached | `dbustest.NewPipe`, `Pipe.RequireEveryCopyClosed` |
-| Ordering a signal against a call's reply | the `dbus.Sequence` every `On` handler and `WatchOwner`'s `appeared` get, against `dbus.Call.ResponseSequence` |
+| Ordering a signal against a call's reply | the `dbus.Sequence` every `On` handler and `WatchOwner`'s `appeared` get, against `dbus.Call.ResponseSequence`, or against `GetAllAsOf` for the properties of an interface |
 | The system or session bus, without hanging on a silent one | `DialSystem`, `DialSession` with a timeout |
 
 A D-Bus method is an exported method whose last result is `*dbus.Error`;

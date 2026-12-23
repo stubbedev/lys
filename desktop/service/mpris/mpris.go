@@ -73,9 +73,13 @@ type Player struct {
 	// RefusesControl is true only for a player that reports CanControl
 	// false; the transport refuses such a player without calling it.
 	RefusesControl bool
-	CanGoNext      bool
-	CanGoPrevious  bool
-	CanSeek        bool
+	// RefusesPlay and RefusesPause are true only for a player that reports
+	// CanPlay or CanPause false.
+	RefusesPlay   bool
+	RefusesPause  bool
+	CanGoNext     bool
+	CanGoPrevious bool
+	CanSeek       bool
 	// Volume is in percent, 0 when the player publishes none.
 	Volume float64
 }
@@ -165,8 +169,12 @@ type tracked struct {
 	// requestedUntil is until when the player's next track change is one
 	// the user asked for, zero while none is awaited.
 	requestedUntil time.Time
-	// reading keeps an older reading from replacing a newer one.
-	reading sync.Mutex
+
+	// updating keeps an older reading from replacing a newer one.
+	updating sync.Mutex
+	// asOf is, for each facet's interface, the reply it was last read from.
+	// updating guards it.
+	asOf map[string]dbus.Sequence
 }
 
 // TrackChange is the active player moving to another track. Requested
@@ -273,37 +281,36 @@ func (s *Service) ownerChanged(change dbusx.OwnerChange, _ dbus.Sequence) error 
 	return s.add(change.Name)
 }
 
-// playerRoutes re-read what t announces a change of, once ready is
-// closed.
+// playerRoutes take over what t announces, once ready is closed.
 func (s *Service) playerRoutes(t *tracked, ready <-chan struct{}) []dbusx.Route {
-	reread := func(of facet) dbusx.Route {
-		return dbusx.On(dbusx.PropertiesChanged, ObjectPath, func(dbusx.ChangedProperties, dbus.Sequence) error {
+	follow := func(of facet) dbusx.Route {
+		return dbusx.On(dbusx.PropertiesChanged, ObjectPath, func(change dbusx.ChangedProperties, sent dbus.Sequence) error {
 			<-ready
-			return s.refresh(t, of)
+			return s.changed(t, of, change, sent)
 		}).WithArg0(of.iface)
 	}
-	return []dbusx.Route{reread(playback), reread(root)}
+	return []dbusx.Route{follow(playback), follow(root)}
 }
 
 // add reads a player, replacing one tracked under its name, and
 // re-selects the active one, as handle_player_added does on every
 // arrival. Its PropertiesChanged are watched before it is read and
-// handled only once the read is stored, so none sent after the read
-// began is lost or overtaken by the read. The caller holds membership.
+// handled only once the read is stored, so that none is lost. The caller
+// holds membership.
 func (s *Service) add(name string) error {
 	if err := s.remove(name); err != nil {
 		return err
 	}
-	t := &tracked{BusName: name}
+	t := &tracked{BusName: name, asOf: map[string]dbus.Sequence{}}
 	ready := make(chan struct{})
 	w, err := dbusx.WatchSignals(s.ctx, s.conn, dbusx.FromOwner(name), logFailure, s.playerRoutes(t, ready)...)
 	if err != nil {
 		return fmt.Errorf("follow new player %s: %w", name, err)
 	}
 	t.watch = w
-	err = s.read(&t.Player, root)
+	err = s.read(t, &t.Player, root)
 	if err == nil {
-		err = s.read(&t.Player, playback)
+		err = s.read(t, &t.Player, playback)
 	}
 	if err == nil {
 		s.track(t)
@@ -403,17 +410,45 @@ func (s *Service) awaitTrack(busName string, until time.Time) {
 // stop ends it.
 func (s *Service) TrackChanges() (<-chan TrackChange, func()) { return s.tracks.Subscribe() }
 
+// changed takes over what the player announced of one facet. A change
+// sent before the player answered the last read of the facet is in what
+// was read, or came while the player was answering; where the two differ
+// only the player can say which is newer, as it can for a property that
+// changed without its value being told.
+func (s *Service) changed(t *tracked, of facet, change dbusx.ChangedProperties, sent dbus.Sequence) error {
+	t.updating.Lock()
+	defer t.updating.Unlock()
+	before, ok := s.snapshot(t)
+	if !ok {
+		return nil
+	}
+	p := before
+	of.update(&p, change.Changed)
+	if slices.ContainsFunc(change.Invalidated, of.tells) || sent <= t.asOf[of.iface] && p != before {
+		if err := s.read(t, &p, of); err != nil {
+			return fmt.Errorf("re-read what changed: %w", err)
+		}
+	}
+	s.update(t, p)
+	return nil
+}
+
 // refresh re-reads one facet of a player that is still tracked.
 func (s *Service) refresh(t *tracked, of facet) error {
-	t.reading.Lock()
-	defer t.reading.Unlock()
+	t.updating.Lock()
+	defer t.updating.Unlock()
 	p, ok := s.snapshot(t)
 	if !ok {
 		return nil
 	}
-	if err := s.read(&p, of); err != nil {
+	if err := s.read(t, &p, of); err != nil {
 		return fmt.Errorf("refresh: %w", err)
 	}
+	s.update(t, p)
+	return nil
+}
+
+func (s *Service) update(t *tracked, p Player) {
 	changed, change, moved := s.store(t, p)
 	if moved {
 		s.tracks.Publish(change)
@@ -421,7 +456,6 @@ func (s *Service) refresh(t *tracked, of facet) error {
 	if changed {
 		s.notify()
 	}
-	return nil
 }
 
 func (s *Service) snapshot(t *tracked) (Player, bool) {
@@ -445,54 +479,91 @@ func (s *Service) reread(busName string) {
 	}
 }
 
+// property is one property of a player and what it sets of the snapshot.
+type property struct {
+	name string
+	set  func(*Player, dbus.Variant)
+}
+
 // facet is what one interface of a player tells of it.
 type facet struct {
-	iface string
-	set   func(*Player, map[string]dbus.Variant)
+	iface      string
+	properties []property
+	// forget sets what the interface tells back to what a player without
+	// any of its properties has.
+	forget func(*Player)
 }
 
-var (
-	root     = facet{iface: RootIface, set: (*Player).setRoot}
-	playback = facet{iface: PlayerIface, set: (*Player).setPlayback}
-)
+var root = facet{
+	iface: RootIface,
+	properties: []property{
+		{"Identity", func(p *Player, v dbus.Variant) { p.Identity = variantString(v) }},
+		{"DesktopEntry", func(p *Player, v dbus.Variant) { p.DesktopEntry = variantString(v) }},
+	},
+	forget: func(p *Player) { p.Identity, p.DesktopEntry = "", "" },
+}
 
-// read replaces one facet of p with what the player tells now.
-func (s *Service) read(p *Player, of facet) error {
-	ctx, cancel := context.WithTimeout(s.ctx, playerCallTimeout)
-	defer cancel()
-	props, err := dbusx.GetAll(ctx, s.conn.Object(p.BusName, ObjectPath), of.iface)
-	if err != nil {
-		return err
+var playback = facet{
+	iface: PlayerIface,
+	properties: []property{
+		{"PlaybackStatus", func(p *Player, v dbus.Variant) { p.State = StateFromString(variantString(v)) }},
+		{"LoopStatus", func(p *Player, v dbus.Variant) { p.Loop = ParseLoopMode(variantString(v)) }},
+		{"Shuffle", func(p *Player, v dbus.Variant) { p.Shuffle = shuffleMode(variantBool(v)) }},
+		{"Volume", func(p *Player, v dbus.Variant) { p.Volume = variantPercent(v) }},
+		{"Metadata", (*Player).setTrack},
+		{"CanControl", func(p *Player, v dbus.Variant) { p.RefusesControl = !variantBool(v) }},
+		{"CanPlay", func(p *Player, v dbus.Variant) { p.RefusesPlay = !variantBool(v) }},
+		{"CanPause", func(p *Player, v dbus.Variant) { p.RefusesPause = !variantBool(v) }},
+		{"CanGoNext", func(p *Player, v dbus.Variant) { p.CanGoNext = variantBool(v) }},
+		{"CanGoPrevious", func(p *Player, v dbus.Variant) { p.CanGoPrevious = variantBool(v) }},
+		{"CanSeek", func(p *Player, v dbus.Variant) { p.CanSeek = variantBool(v) }},
+	},
+	forget: func(p *Player) {
+		*p = Player{BusName: p.BusName, Identity: p.Identity, DesktopEntry: p.DesktopEntry}
+	},
+}
+
+func (f facet) tells(name string) bool {
+	return slices.ContainsFunc(f.properties, func(known property) bool { return known.name == name })
+}
+
+// update sets of p what props has.
+func (f facet) update(p *Player, props map[string]dbus.Variant) {
+	for _, known := range f.properties {
+		if v, ok := props[known.name]; ok {
+			known.set(p, v)
+		}
 	}
-	of.set(p, props)
-	return nil
 }
 
-func (p *Player) setRoot(props map[string]dbus.Variant) {
-	p.Identity = variantString(props["Identity"])
-	p.DesktopEntry = variantString(props["DesktopEntry"])
+// replace is update for props being all there is of the facet.
+func (f facet) replace(p *Player, props map[string]dbus.Variant) {
+	f.forget(p)
+	f.update(p, props)
 }
 
-func (p *Player) setPlayback(props map[string]dbus.Variant) {
-	p.State = StateFromString(variantString(props["PlaybackStatus"]))
-	p.CanGoNext = variantBool(props["CanGoNext"])
-	p.CanGoPrevious = variantBool(props["CanGoPrevious"])
-	p.CanSeek = variantBool(props["CanSeek"])
-	canControl, published := props["CanControl"]
-	p.RefusesControl = published && !variantBool(canControl)
-	p.Volume = variantPercent(props["Volume"])
-	p.Loop = ParseLoopMode(variantString(props["LoopStatus"]))
-	p.Shuffle = ShuffleUnsupported
-	if shuffle, ok := props["Shuffle"]; ok {
-		p.Shuffle = shuffleMode(variantBool(shuffle))
-	}
-	meta, _ := props["Metadata"].Value().(map[string]dbus.Variant)
+func (p *Player) setTrack(v dbus.Variant) {
+	meta, _ := v.Value().(map[string]dbus.Variant)
 	p.Title = variantString(meta["xesam:title"])
 	p.Artist = strings.Join(variantStringArray(meta["xesam:artist"]), ", ")
 	p.Album = variantString(meta["xesam:album"])
 	p.ArtURL = variantString(meta["mpris:artUrl"])
 	p.TrackID = variantString(meta["mpris:trackid"])
 	p.Length = variantMicros(meta["mpris:length"])
+}
+
+// read replaces one facet of p with what the player t tells now. The
+// caller holds t.updating once t is tracked.
+func (s *Service) read(t *tracked, p *Player, of facet) error {
+	ctx, cancel := context.WithTimeout(s.ctx, playerCallTimeout)
+	defer cancel()
+	props, answered, err := dbusx.GetAllAsOf(ctx, s.conn.Object(p.BusName, ObjectPath), of.iface)
+	if err != nil {
+		return err
+	}
+	of.replace(p, props)
+	t.asOf[of.iface] = answered
+	return dbus.CloseFDs([]any{props})
 }
 
 // notify ticks every subscriber, coalescing per feed.
@@ -604,62 +675,64 @@ func (s *Service) setProp(ctx context.Context, p controlled, prop string, value 
 	return nil
 }
 
-// transport runs one argument-less Player-interface method on a
-// tracked player that accepts control.
-func (s *Service) transport(ctx context.Context, busName, method string) error {
+// CanPlayPause reports whether PlayPause does anything: whether a player
+// that plays can be paused, and any other can be played.
+func (p Player) CanPlayPause() bool {
+	if p.RefusesControl {
+		return false
+	}
+	if p.State == StatePlaying {
+		return !p.RefusesPause
+	}
+	return !p.RefusesPlay
+}
+
+// transport runs the argument-less Player-interface method that does what,
+// on a tracked player that accepts control and can.
+func (s *Service) transport(ctx context.Context, busName, method, what string, can func(Player) bool) error {
 	p, err := s.control(busName)
 	if err != nil {
 		return err
+	}
+	if !can(Player(p)) {
+		return p.cannot(what)
 	}
 	return s.call(ctx, p, method)
 }
 
 // PlayPause implements Source.
 func (s *Service) PlayPause(ctx context.Context, busName string) error {
-	return s.transport(ctx, busName, "PlayPause")
+	return s.transport(ctx, busName, "PlayPause", "switch between playing and pausing", Player.CanPlayPause)
 }
 
 // Play starts or resumes playback; a player already playing stays so.
 func (s *Service) Play(ctx context.Context, busName string) error {
-	return s.transport(ctx, busName, "Play")
+	return s.transport(ctx, busName, "Play", "play", func(p Player) bool { return p.State == StatePlaying || !p.RefusesPlay })
 }
 
 // Pause pauses playback; a player already paused stays so.
 func (s *Service) Pause(ctx context.Context, busName string) error {
-	return s.transport(ctx, busName, "Pause")
+	return s.transport(ctx, busName, "Pause", "pause", func(p Player) bool { return p.State == StatePaused || !p.RefusesPause })
 }
 
 // Stop implements Source.
 func (s *Service) Stop(ctx context.Context, busName string) error {
-	return s.transport(ctx, busName, "Stop")
+	return s.transport(ctx, busName, "Stop", "stop", func(Player) bool { return true })
 }
 
 // Next implements Source.
 func (s *Service) Next(ctx context.Context, busName string) error {
-	p, err := s.control(busName)
-	if err != nil {
-		return err
-	}
-	if !p.CanGoNext {
-		return p.cannot("go to a next track")
-	}
-	return s.call(ctx, p, "Next")
+	return s.transport(ctx, busName, "Next", "go to a next track", func(p Player) bool { return p.CanGoNext })
 }
 
 // Previous implements Source.
 func (s *Service) Previous(ctx context.Context, busName string) error {
-	p, err := s.control(busName)
-	if err != nil {
-		return err
-	}
-	if !p.CanGoPrevious {
-		return p.cannot("go to a previous track")
-	}
-	return s.call(ctx, p, "Previous")
+	return s.transport(ctx, busName, "Previous", "go to a previous track", func(p Player) bool { return p.CanGoPrevious })
 }
 
 // SetPosition implements Source: SetPosition on the current track id,
-// the NoTrack path when the player publishes none.
+// the NoTrack path when the player publishes none. A player ignores a
+// position past the end of the track, so that is dbusx.ErrInvalidArgs.
 func (s *Service) SetPosition(ctx context.Context, busName string, pos time.Duration) error {
 	p, err := s.control(busName)
 	if err != nil {
@@ -667,6 +740,9 @@ func (s *Service) SetPosition(ctx context.Context, busName string, pos time.Dura
 	}
 	if !p.CanSeek {
 		return p.cannot("seek")
+	}
+	if p.Length > 0 && pos > p.Length {
+		return dbusx.ErrInvalidArgs.Errorf("%v is past the end of the track, which is %v long", pos, p.Length)
 	}
 	track := noTrack
 	if p.TrackID != "" && dbus.ObjectPath(p.TrackID).IsValid() {

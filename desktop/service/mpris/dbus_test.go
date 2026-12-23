@@ -244,6 +244,24 @@ func TestAPlayerThatIsNotThereIsNotFound(t *testing.T) {
 	}
 }
 
+// requireRefused runs the controls of those names, every one for nil, and
+// fails unless the refused ones, and no other, are Unavailable without the
+// player being asked.
+func requireRefused(t *testing.T, c *Client, player *fakePlayer, names, refused []string) {
+	t.Helper()
+	for _, control := range controlsOf(c) {
+		if names != nil && !slices.Contains(names, control.name) {
+			continue
+		}
+		before := len(player.Calls())
+		err := control.run(t.Context(), "")
+		asked := len(player.Calls()) > before
+		if refuse := slices.Contains(refused, control.name); refuse != errors.Is(err, dbusx.ErrUnavailable) || refuse == asked || !refuse && err != nil {
+			t.Errorf("%s = %v, the player asked: %v; want it refused: %v", control.name, err, asked, refuse)
+		}
+	}
+}
+
 func TestAPlayerThatCannotIsUnavailableAndNotAsked(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -261,14 +279,7 @@ func TestAPlayerThatCannotIsUnavailableAndNotAsked(t *testing.T) {
 			bus := dbustest.Start(t)
 			vlc := startFakePlayer(t, bus, vlcID, "First", "Playing", tc.player)
 			c, _ := serveMedia1(t, bus, startService(t, bus), announcePace)
-			for _, control := range controlsOf(c) {
-				before := len(vlc.Calls())
-				err := control.run(t.Context(), "")
-				asked := len(vlc.Calls()) > before
-				if refused := slices.Contains(tc.refused, control.name); refused != errors.Is(err, dbusx.ErrUnavailable) || refused == asked || !refused && err != nil {
-					t.Errorf("%s = %v, the player asked: %v; want it refused: %v", control.name, err, asked, refused)
-				}
-			}
+			requireRefused(t, c, vlc, nil, tc.refused)
 		})
 	}
 }
@@ -445,51 +456,186 @@ func TestARowSurvivesTheBusAndAnUnknownWordDoesNot(t *testing.T) {
 	}
 }
 
-// countedPlayer counts how often each of its interfaces is read.
-type countedPlayer struct {
+// scriptedPlayer answers with what it is told, counting the reads of each
+// interface.
+type scriptedPlayer struct {
+	conn *dbus.Conn
+	// answering runs before each answer to a read of the playback, with how
+	// many there were.
+	answering func(read int)
+
 	mu    sync.Mutex
-	name  string
-	title string
+	props map[string]map[string]dbus.Variant
 	reads map[string]int
 }
 
-func (p *countedPlayer) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.reads[iface]++
-	if iface == RootIface {
-		return map[string]dbus.Variant{"Identity": dbus.MakeVariant(p.name)}, nil
-	}
-	return map[string]dbus.Variant{"Metadata": dbus.MakeVariant(map[string]dbus.Variant{"xesam:title": dbus.MakeVariant(p.title)})}, nil
-}
-
-func (p *countedPlayer) now(name, title string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.name, p.title = name, title
-}
-
-func TestAChangeReadsOnlyTheInterfaceItIsOf(t *testing.T) {
-	bus := dbustest.Start(t)
-	conn := bus.Conn(t)
-	player := &countedPlayer{name: "One", title: "A", reads: map[string]int{}}
-	if err := conn.Export(player, ObjectPath, dbusx.PropertiesInterface); err != nil {
+func startScriptedPlayer(t *testing.T, bus *dbustest.Bus, title string, answering func(p *scriptedPlayer, read int)) *scriptedPlayer {
+	t.Helper()
+	p := &scriptedPlayer{conn: bus.Conn(t), reads: map[string]int{}, props: map[string]map[string]dbus.Variant{
+		RootIface: {"Identity": dbus.MakeVariant("One")}, PlayerIface: titled(title),
+	}}
+	p.answering = func(read int) { answering(p, read) }
+	if err := p.conn.Export(p, ObjectPath, dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
 	}
-	dbusxtest.Own(t, conn, vlcID)
-	svc := startService(t, bus)
-	announce := func(iface string) {
-		emitChanged(t, conn, dbusx.ChangedProperties{Interface: iface, Changed: map[string]dbus.Variant{}, Invalidated: []string{}})
+	dbusxtest.Own(t, p.conn, vlcID)
+	return p
+}
+
+func silently(*scriptedPlayer, int) {}
+
+func titled(title string) map[string]dbus.Variant {
+	return map[string]dbus.Variant{"Metadata": dbus.MakeVariant(map[string]dbus.Variant{"xesam:title": dbus.MakeVariant(title)})}
+}
+
+func (p *scriptedPlayer) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error) {
+	p.mu.Lock()
+	p.reads[iface]++
+	read, props := p.reads[iface], p.props[iface]
+	p.mu.Unlock()
+	if iface == PlayerIface {
+		p.answering(read)
 	}
-	player.now("One", "B")
-	announce(PlayerIface)
-	waittest.Until(t, func() bool { p, _ := svc.Active(); return p.Title == "B" && p.Identity == "One" }, "the new title")
-	player.now("Two", "B")
-	announce(RootIface)
-	waittest.Until(t, func() bool { p, _ := svc.Active(); return p.Identity == "Two" && p.Title == "B" }, "the new name")
-	player.mu.Lock()
-	defer player.mu.Unlock()
-	if player.reads[RootIface] != 2 || player.reads[PlayerIface] != 2 {
-		t.Errorf("a new title and a new name read %v, want each interface twice: once at first and once for its change", player.reads)
+	return props, nil
+}
+
+func (p *scriptedPlayer) set(iface string, props map[string]dbus.Variant) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.props[iface] = props
+}
+
+func (p *scriptedPlayer) requireReads(t *testing.T, root, playback int) {
+	t.Helper()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.reads[RootIface] != root || p.reads[PlayerIface] != playback {
+		t.Errorf("the player was read %v, want its root %d and its playback %d times", p.reads, root, playback)
+	}
+}
+
+func (p *scriptedPlayer) announce(t *testing.T, iface string, changed map[string]dbus.Variant, invalidated ...string) {
+	t.Helper()
+	emitChanged(t, p.conn, dbusx.ChangedProperties{Interface: iface, Changed: changed, Invalidated: append([]string{}, invalidated...)})
+}
+
+func untilActive(t *testing.T, svc *Service, what string, is func(Player) bool) {
+	t.Helper()
+	waittest.Until(t, func() bool { p, ok := svc.Active(); return ok && is(p) }, what)
+}
+
+func TestAChangeIsTakenFromItsSignalWithoutARead(t *testing.T) {
+	bus := dbustest.Start(t)
+	player := startScriptedPlayer(t, bus, "A", silently)
+	svc := startService(t, bus)
+	for _, title := range []string{"B", "C", "D"} {
+		player.announce(t, PlayerIface, titled(title))
+	}
+	player.announce(t, PlayerIface, map[string]dbus.Variant{"PlaybackStatus": dbus.MakeVariant("Playing")})
+	player.announce(t, PlayerIface, map[string]dbus.Variant{"Shuffle": dbus.MakeVariant(true)}, "Rate", "Position")
+	player.announce(t, RootIface, map[string]dbus.Variant{"Identity": dbus.MakeVariant("Two")})
+	want := Player{BusName: vlcID, Identity: "Two", Title: "D", State: StatePlaying, Shuffle: ShuffleOn}
+	untilActive(t, svc, "every change", func(p Player) bool { return p == want })
+	player.requireReads(t, 1, 1)
+}
+
+func TestAPropertyThatChangedWithoutItsValueIsRead(t *testing.T) {
+	bus := dbustest.Start(t)
+	player := startScriptedPlayer(t, bus, "A", silently)
+	svc := startService(t, bus)
+	player.set(PlayerIface, titled("B"))
+	player.announce(t, PlayerIface, map[string]dbus.Variant{}, "Metadata")
+	untilActive(t, svc, "the new title", func(p Player) bool { return p.Title == "B" })
+	player.requireReads(t, 1, 2)
+}
+
+func TestAChangeOlderThanAReadDoesNotUndoIt(t *testing.T) {
+	bus := dbustest.Start(t)
+	player := startScriptedPlayer(t, bus, "new", func(p *scriptedPlayer, read int) {
+		if read == 1 {
+			p.announce(t, PlayerIface, titled("old"))
+		}
+	})
+	svc := startService(t, bus)
+	player.announce(t, RootIface, map[string]dbus.Variant{"Identity": dbus.MakeVariant("Two")})
+	untilActive(t, svc, "the change behind the old one", func(p Player) bool { return p.Identity == "Two" })
+	if p, _ := svc.Active(); p.Title != "new" {
+		t.Errorf("a change sent before the player answered left the title %q, want what it answered", p.Title)
+	}
+	player.requireReads(t, 1, 2)
+}
+
+func TestAControlWhoseChangeIsAlreadyReadCostsOneRead(t *testing.T) {
+	bus := dbustest.Start(t)
+	player := startScriptedPlayer(t, bus, "A", func(p *scriptedPlayer, read int) {
+		if read == 2 {
+			p.announce(t, PlayerIface, titled("B"))
+		}
+	})
+	svc := startService(t, bus)
+	player.set(PlayerIface, titled("B"))
+	svc.reread(vlcID)
+	player.announce(t, RootIface, map[string]dbus.Variant{"Identity": dbus.MakeVariant("Two")})
+	untilActive(t, svc, "the change behind it", func(p Player) bool { return p.Identity == "Two" && p.Title == "B" })
+	player.requireReads(t, 1, 2)
+}
+
+func TestTheDescriptorsAPlayerAnswersWithAreClosed(t *testing.T) {
+	bus := dbustest.Start(t)
+	pipe := dbustest.NewPipe(t)
+	player := startScriptedPlayer(t, bus, "A", silently)
+	player.set(PlayerIface, map[string]dbus.Variant{"Handle": dbus.MakeVariant(pipe.Write)})
+	svc := startService(t, bus)
+	if len(svc.Players()) != 1 {
+		t.Fatal("the player is not tracked")
+	}
+	pipe.RequireEveryCopyClosed(t)
+}
+
+func TestPlayingAndPausingAskOnlyAPlayerThatCan(t *testing.T) {
+	for _, tc := range []struct {
+		name, status, cannot string
+		refused              []string
+	}{
+		{"playing, no pause", "Playing", "CanPause", []string{"Pause", "PlayPause"}},
+		{"playing, no play", "Playing", "CanPlay", nil},
+		{"paused, no play", "Paused", "CanPlay", []string{"Play", "PlayPause"}},
+		{"paused, no pause", "Paused", "CanPause", nil},
+		{"stopped, no play", "Stopped", "CanPlay", []string{"Play", "PlayPause"}},
+		{"stopped, no pause", "Stopped", "CanPause", []string{"Pause"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bus := dbustest.Start(t)
+			vlc := startFakePlayer(t, bus, vlcID, "First", tc.status, with(tc.cannot, false))
+			c, _ := serveMedia1(t, bus, startService(t, bus), announcePace)
+			requireRefused(t, c, vlc, []string{"Play", "Pause", "PlayPause"}, tc.refused)
+		})
+	}
+	t.Run("not told", func(t *testing.T) {
+		bus := dbustest.Start(t)
+		vlc := startFakePlayer(t, bus, vlcID, "First", "Playing", without("CanPlay", "CanPause"))
+		c, _ := serveMedia1(t, bus, startService(t, bus), announcePace)
+		requireRefused(t, c, vlc, []string{"Play", "Pause", "PlayPause"}, nil)
+	})
+}
+
+func TestAPositionPastTheEndIsMalformed(t *testing.T) {
+	bus := dbustest.Start(t)
+	vlc := startFakePlayer(t, bus, vlcID, "First", "Playing")
+	svc := startService(t, bus)
+	c, _ := serveMedia1(t, bus, svc, announcePace)
+	if err := c.SetPosition(t.Context(), "", 2*time.Minute+time.Millisecond); !errors.Is(err, dbusx.ErrInvalidArgs) || !strings.Contains(err.Error(), "2m0s") {
+		t.Errorf("past the end = %v, want ErrInvalidArgs saying how long the track is", err)
+	}
+	if calls := vlc.Calls(); len(calls) != 0 {
+		t.Errorf("the player was asked %q", calls)
+	}
+	if err := c.SetPosition(t.Context(), "", 2*time.Minute); err != nil {
+		t.Errorf("the end itself: %v", err)
+	}
+	setTrack(vlc, "Live", "/t/2")
+	untilActive(t, svc, "a track of unknown length", func(p Player) bool { return p.Title == "Live" })
+	if err := c.SetPosition(t.Context(), "", time.Hour); err != nil {
+		t.Errorf("in a track of unknown length: %v", err)
 	}
 }

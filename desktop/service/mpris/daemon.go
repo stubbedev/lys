@@ -146,7 +146,7 @@ func (m methods) Position(player string) (position int64, derr *dbus.Error) {
 }
 
 // SetPosition moves to position, in ms, within the track; one before its
-// start is the start.
+// start is the start, and one past its end is refused.
 func (m methods) SetPosition(player string, position int64) *dbus.Error {
 	return m.on(player, func(ctx context.Context, name string) error {
 		return m.d.svc.SetPosition(ctx, name, intconv.Duration(max(position, 0), time.Millisecond))

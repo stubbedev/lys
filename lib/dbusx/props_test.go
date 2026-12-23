@@ -54,6 +54,17 @@ func TestGetReadsAPropertyAsItsType(t *testing.T) {
 	}
 }
 
+func TestGetAllAsOfOrdersTheValuesByTheReply(t *testing.T) {
+	obj := propsObject(t)
+	all, first, err := dbusx.GetAllAsOf(t.Context(), obj, propsIface)
+	if err != nil || len(all) != 3 || first == dbus.NoSequence {
+		t.Fatalf("GetAllAsOf = %v as of %d, %v", all, first, err)
+	}
+	if _, second, err := dbusx.GetAllAsOf(t.Context(), obj, propsIface); err != nil || second <= first {
+		t.Errorf("a later read is as of %d, %v; want one after %d", second, err, first)
+	}
+}
+
 func TestGetNamesThePropertyItCouldNotRead(t *testing.T) {
 	obj := propsObject(t)
 	for _, tc := range []struct {

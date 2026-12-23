@@ -249,9 +249,6 @@ func (s controlSources) mediaControls(context.Context) []search.Control {
 		return nil
 	}
 	controls := mediaControlsOf(player)
-	if !controls.playPause {
-		return nil
-	}
 	subtitle := player.Identity
 	if player.Title != "" {
 		subtitle = player.Title
@@ -266,11 +263,14 @@ func (s controlSources) mediaControls(context.Context) []search.Control {
 			Effect: search.RunNow(func(ctx context.Context) error { return do(ctx, bus) }),
 		}
 	}
-	titleKey, icon := "launcher-control-play", "ld-play-symbolic"
-	if player.State == mpris.StatePlaying {
-		titleKey, icon = "launcher-control-pause", "ld-pause-symbolic"
+	var out []search.Control
+	if controls.playPause {
+		titleKey, icon := "launcher-control-play", "ld-play-symbolic"
+		if player.State == mpris.StatePlaying {
+			titleKey, icon = "launcher-control-pause", "ld-pause-symbolic"
+		}
+		out = append(out, row("play-pause", titleKey, "play pause resume", icon, s.media.PlayPause))
 	}
-	out := []search.Control{row("play-pause", titleKey, "play pause resume", icon, s.media.PlayPause)}
 	if controls.next {
 		out = append(out, row("next", "launcher-control-next", "skip forward", "ld-skip-forward-symbolic", s.media.Next))
 	}

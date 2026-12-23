@@ -109,7 +109,7 @@ type mediaControls struct {
 func mediaControlsOf(p mpris.Player) mediaControls {
 	c := !p.RefusesControl
 	return mediaControls{
-		playPause: c,
+		playPause: p.CanPlayPause(),
 		previous:  c && p.CanGoPrevious,
 		next:      c && p.CanGoNext,
 		seek:      c && p.CanSeek,

@@ -240,6 +240,26 @@ func TestMediaControlsOfferNothingForAPlayerThatRefusesControl(t *testing.T) {
 	}
 }
 
+func TestMediaControlsOfferNoPlayOrPauseThatThePlayerRefuses(t *testing.T) {
+	refused, offered := []string{"Next Track"}, []string{"Pause Media", "Next Track"}
+	for _, tc := range []struct {
+		name   string
+		player mpris.Player
+		want   []string
+	}{
+		{"playing, no pause", mpris.Player{State: mpris.StatePlaying, RefusesPause: true}, refused},
+		{"playing, no play", mpris.Player{State: mpris.StatePlaying, RefusesPlay: true}, offered},
+		{"paused, no play", mpris.Player{State: mpris.StatePaused, RefusesPlay: true}, refused},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.player.CanGoNext = true
+			if got := titlesOf(controlSources{media: newFakeMedia(tc.player)}.mediaControls(t.Context())); !slices.Equal(got, tc.want) {
+				t.Errorf("rows %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestCaptureWaitsForThePanelToClose(t *testing.T) {
 	var shots []config.ScreenshotMode
 	picks := 0

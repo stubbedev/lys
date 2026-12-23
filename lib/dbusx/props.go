@@ -33,8 +33,14 @@ func unread(obj dbus.BusObject, iface, prop string, err error) error {
 
 // GetAll reads every property of iface on obj.
 func GetAll(ctx context.Context, obj dbus.BusObject, iface string) (map[string]dbus.Variant, error) {
-	props, _, err := getAll(ctx, obj, 0, iface)
+	props, _, err := GetAllAsOf(ctx, obj, iface)
 	return props, err
+}
+
+// GetAllAsOf is GetAll with the sequence of the reply, which orders the
+// values against those a PropertiesChanged of obj carries.
+func GetAllAsOf(ctx context.Context, obj dbus.BusObject, iface string) (props map[string]dbus.Variant, answered dbus.Sequence, err error) {
+	return getAll(ctx, obj, 0, iface)
 }
 
 func getAll(ctx context.Context, obj dbus.BusObject, flags dbus.Flags, iface string) (props map[string]dbus.Variant, answered dbus.Sequence, err error) {

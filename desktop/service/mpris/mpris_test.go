@@ -99,7 +99,7 @@ func TestIgnoredTakesGlobPatterns(t *testing.T) {
 }
 
 func TestParsePlayer(t *testing.T) {
-	root := map[string]dbus.Variant{"Identity": dbus.MakeVariant("VLC"), "DesktopEntry": dbus.MakeVariant("vlc")}
+	identity := map[string]dbus.Variant{"Identity": dbus.MakeVariant("VLC"), "DesktopEntry": dbus.MakeVariant("vlc")}
 	meta := map[string]dbus.Variant{
 		"xesam:title":   dbus.MakeVariant("Song"),
 		"xesam:artist":  dbus.MakeVariant([]string{"One", "Two"}),
@@ -115,8 +115,8 @@ func TestParsePlayer(t *testing.T) {
 		"CanGoNext":      dbus.MakeVariant(true),
 	}
 	p := Player{BusName: BusNamePrefix + "vlc"}
-	p.setRoot(root)
-	p.setPlayback(player)
+	root.replace(&p, identity)
+	playback.replace(&p, player)
 	if p.Identity != "VLC" || p.DesktopEntry != "vlc" || p.Title != "Song" || p.Artist != "One, Two" || p.Album != "Album" {
 		t.Errorf("text fields = %+v", p)
 	}
@@ -132,11 +132,11 @@ func TestParsePlayer(t *testing.T) {
 	player["CanControl"] = dbus.MakeVariant(false)
 	player["Shuffle"] = dbus.MakeVariant(true)
 	player["Volume"] = dbus.MakeVariant(0.25)
-	p.setPlayback(player)
+	playback.replace(&p, player)
 	if !p.RefusesControl || p.Shuffle != ShuffleOn || p.Volume != 25 {
 		t.Errorf("a changed player = %+v, want it to refuse control, shuffle, at 25%%", p)
 	}
-	p.setPlayback(nil)
+	playback.replace(&p, nil)
 	if want := (Player{BusName: BusNamePrefix + "vlc", Identity: "VLC", DesktopEntry: "vlc"}); p != want {
 		t.Errorf("a player that tells nothing any more = %+v, want %+v", p, want)
 	}
@@ -209,6 +209,8 @@ func startFakePlayer(t *testing.T, bus *dbustest.Bus, name, title string, status
 		"Position":       {Value: int64(42_000_000), Emit: prop.EmitFalse},
 		"Volume":         {Value: 0.5, Emit: prop.EmitTrue},
 		"CanControl":     {Value: true, Emit: prop.EmitTrue},
+		"CanPlay":        {Value: true, Emit: prop.EmitTrue},
+		"CanPause":       {Value: true, Emit: prop.EmitTrue},
 		"CanGoNext":      {Value: true, Emit: prop.EmitTrue},
 		"CanGoPrevious":  {Value: true, Emit: prop.EmitTrue},
 		"CanSeek":        {Value: true, Emit: prop.EmitTrue},
