@@ -8,17 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/filemanager"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/transfer"
-)
-
-// D-Bus identity.
-const (
-	ServiceName = "org.freedesktop.FileManager1"
-	ServicePath = dbus.ObjectPath("/org/freedesktop/FileManager1")
-	iface       = "org.freedesktop.FileManager1"
 )
 
 // Host acts on the requests, each with local paths and the activation
@@ -38,7 +32,7 @@ func NewDaemon(host Host) *Daemon { return &Daemon{host: host} }
 // Export serves the interface under its name; the returned release
 // drops the name.
 func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
-	return dbusx.Serve(conn, dbusx.Service{Name: ServiceName, Path: ServicePath, Interface: iface, Methods: d})
+	return dbusx.Serve(conn, dbusx.Service{Name: filemanager.BusName, Path: filemanager.Path, Interface: filemanager.Interface, Methods: d})
 }
 
 // ShowFolders opens each folder.
@@ -71,7 +65,7 @@ func (d *Daemon) call(uris []string, startupID string, show func([]string, strin
 // no local file is an error.
 func Paths(uris []string) ([]string, error) {
 	if len(uris) == 0 {
-		return nil, fmt.Errorf("%s: no URI given", iface)
+		return nil, fmt.Errorf("%s: no URI given", filemanager.Interface)
 	}
 	paths := make([]string, 0, len(uris))
 	for _, u := range uris {
@@ -82,14 +76,14 @@ func Paths(uris []string) ([]string, error) {
 		if strings.HasPrefix(strings.ToLower(u), "mtp://") {
 			loc, ok := vfs.FromURI(u)
 			if !ok {
-				return nil, fmt.Errorf("%s: %q is not an mtp location", iface, u)
+				return nil, fmt.Errorf("%s: %q is not an mtp location", filemanager.Interface, u)
 			}
 			paths = append(paths, loc)
 			continue
 		}
 		p, ok := transfer.URIPath(u)
 		if !ok {
-			return nil, fmt.Errorf("%s: %q is not a local file", iface, u)
+			return nil, fmt.Errorf("%s: %q is not a local file", filemanager.Interface, u)
 		}
 		paths = append(paths, filepath.Clean(p))
 	}

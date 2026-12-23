@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/filemanager"
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/fileuri"
 )
 
 // fileManagerTimeout bounds the call to the file manager, which the bus
@@ -23,10 +23,5 @@ func ShowItem(ctx context.Context, path string) error {
 		return fmt.Errorf("show %s in the file manager: %w", path, err)
 	}
 	defer func() { _ = conn.Close() }()
-	call := conn.Object("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1").
-		CallWithContext(ctx, "org.freedesktop.FileManager1.ShowItems", 0, []string{fileuri.FromPath(path)}, "")
-	if call.Err != nil {
-		return fmt.Errorf("show %s in the file manager: %w", path, call.Err)
-	}
-	return nil
+	return filemanager.ShowItems(ctx, conn, []string{path}, "")
 }

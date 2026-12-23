@@ -10,9 +10,9 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/filemanager"
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/resources"
-	"github.com/stubbedev/lys/files/internal/filemanager1"
 )
 
 func resource(t *testing.T, name string) *desktopentry.KeyFile {
@@ -45,10 +45,10 @@ func TestTheDesktopFileClaimsFolders(t *testing.T) {
 // The D-Bus activation file starts lys-files as the service that owns
 // FileManager1's name.
 func TestTheActivationFileStartsTheService(t *testing.T) {
-	kf := resource(t, filemanager1.ServiceName+".service")
+	kf := resource(t, filemanager.BusName+".service")
 	const group = "D-BUS Service"
-	if name, _ := kf.String(group, "Name"); name != filemanager1.ServiceName {
-		t.Errorf("Name=%q, want %q", name, filemanager1.ServiceName)
+	if name, _ := kf.String(group, "Name"); name != filemanager.BusName {
+		t.Errorf("Name=%q, want %q", name, filemanager.BusName)
 	}
 	if exec, _ := kf.String(group, "Exec"); exec != "/usr/bin/lys-files "+ServiceArg {
 		t.Errorf("Exec=%q, want /usr/bin/lys-files %s", exec, ServiceArg)

@@ -12,13 +12,13 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/filemanager"
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/mounttable"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/terminal"
-	"github.com/stubbedev/lys/lib/fileuri"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/fileindex"
@@ -228,12 +228,7 @@ func (r *RealFiles) Reveal(ctx context.Context, path string) error {
 	if r.conn == nil {
 		return errors.New("files: no session bus")
 	}
-	err := r.conn.Object("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1").
-		CallWithContext(ctx, "org.freedesktop.FileManager1.ShowItems", 0, []string{fileuri.FromPath(path)}, "").Err
-	if err != nil {
-		return fmt.Errorf("files: reveal %s: %w", path, err)
-	}
-	return nil
+	return filemanager.ShowItems(ctx, r.conn, []string{path}, "")
 }
 
 func (r *RealFiles) resolve(ctx context.Context) opener.Resolver {

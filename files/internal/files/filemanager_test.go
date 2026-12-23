@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/filemanager"
 	"github.com/stubbedev/lys/files/internal/filemanager1"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -24,7 +25,7 @@ func (hs *harness) serve(t *testing.T) dbus.BusObject {
 		t.Fatal(err)
 	}
 	t.Cleanup(release)
-	return bus.Conn(t).Object(filemanager1.ServiceName, filemanager1.ServicePath)
+	return bus.Conn(t).Object(filemanager.BusName, filemanager.Path)
 }
 
 func (hs *harness) call(t *testing.T, obj dbus.BusObject, method string, paths ...string) error {
