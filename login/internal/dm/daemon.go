@@ -22,8 +22,9 @@ import (
 	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/vtconsole"
 	"github.com/stubbedev/lys/login/greeterconfig"
+	"github.com/stubbedev/lys/login/internal/accounts"
 	"github.com/stubbedev/lys/login/internal/auth"
-	"github.com/stubbedev/lys/login/internal/greeter"
+	"github.com/stubbedev/lys/login/internal/greeteroptions"
 	"github.com/stubbedev/lys/login/internal/keyboard"
 	"github.com/stubbedev/lys/login/internal/kiosk"
 )
@@ -31,6 +32,8 @@ import (
 // Options configure the daemon.
 type Options struct {
 	WorkerOptions
+	// Self is the lys-login-daemon the workers run.
+	Self string
 	// GreeterUser is the unprivileged account the greeter runs as.
 	GreeterUser string
 	// Compositor is the greeter's compositor command, lys-wm; the daemon
@@ -39,7 +42,9 @@ type Options struct {
 	// Greeter is the greeter's command line, resolved once here: the
 	// greeter is started with all of it said, and the daemon reads the
 	// same config and state files.
-	Greeter greeter.Options
+	Greeter greeteroptions.Options
+	// Login is the lys-login the greeter runs.
+	Login string
 	// RuntimeDir holds the greeter's socket, ApplySocket, CursorSocket
 	// and the kiosk config.
 	RuntimeDir string
@@ -65,12 +70,9 @@ const (
 	FingerprintService = "lys-login-fingerprint"
 )
 
-// The modes of lys-login the display manager starts itself in: the
-// greeter, and a worker that runs a WorkerKind.
-const (
-	GreetMode  = "greet"
-	WorkerMode = "worker"
-)
+// WorkerMode is the mode the display manager starts itself in for a worker
+// that runs a WorkerKind.
+const WorkerMode = "worker"
 
 // WorkerKind is what a worker runs: the greeter's compositor or a
 // user's session.
@@ -333,12 +335,12 @@ func (o Options) greet(ctx context.Context, seat greeterSeat, handOff func()) (g
 		return greeted{}, err
 	}
 	defer func() { _ = ln.Close() }()
-	users := greeter.ReadUsers()
-	cfg, err := kiosk.Write(o.RuntimeDir, sources.Config(settings, users, o.greeterCommand(greeter.SystemAccounts(greeter.AccountsServiceUsersDir, users))))
+	users := accounts.Read()
+	cfg, err := kiosk.Write(o.RuntimeDir, sources.Config(settings, users, o.greeterCommand(accounts.System(accounts.AccountsServiceDir, users))))
 	if err != nil {
 		return greeted{}, err
 	}
-	gw := exec.Command(o.Self, o.greeterWorkerArgs(sock, cfg, seat.vt)...) //nolint:gosec // lys-login itself
+	gw := exec.Command(o.Self, o.greeterWorkerArgs(sock, cfg, seat.vt)...) //nolint:gosec // lys-login-daemon itself
 	tail := newOutputTail(os.Stderr)
 	gw.Stdout, gw.Stderr, gw.WaitDelay = tail, tail, greeterOutputDrain
 	if err := gw.Start(); err != nil {
@@ -391,7 +393,7 @@ func (o Options) greeterCommand(systemAccounts []string) []string {
 	g := o.Greeter
 	g.HandOver = true
 	g.SystemAccounts = append(slices.Clone(g.SystemAccounts), systemAccounts...)
-	return append([]string{o.Self, GreetMode}, g.Args()...)
+	return g.Argv(o.Login)
 }
 
 func (o Options) greeterWorkerArgs(sock, kioskConfig string, vt int) []string {
@@ -851,7 +853,7 @@ func (o Options) startSessionWorker(user string, vt int, method loginMethod) (*w
 	}
 	mine, theirs := os.NewFile(uintptr(pair[0]), "dm"), os.NewFile(uintptr(pair[1]), "worker")
 	defer func() { _ = theirs.Close() }()
-	cmd := exec.Command(o.Self, args...) //nolint:gosec // lys-login itself
+	cmd := exec.Command(o.Self, args...) //nolint:gosec // lys-login-daemon itself
 	cmd.ExtraFiles = []*os.File{theirs}
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	if err := cmd.Start(); err != nil {

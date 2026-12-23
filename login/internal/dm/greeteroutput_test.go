@@ -68,7 +68,7 @@ func TestAGreeterThatEndsCarriesItsLastOutput(t *testing.T) {
 	if exit.Error() != "the greeter ended: exit status 1" {
 		t.Errorf("error %q, want one line naming the exit status", exit.Error())
 	}
-	want := []string{"xwayland: :0 is another user's: remove /tmp/.X0-lock: permission denied", "lys-login worker greeter: the greeter's compositor exited: exit status 1"}
+	want := []string{"xwayland: :0 is another user's: remove /tmp/.X0-lock: permission denied", "lys-login-daemon worker greeter: the greeter's compositor exited: exit status 1"}
 	if !slices.Equal(exit.output, want) {
 		t.Errorf("output %q, want %q", exit.output, want)
 	}

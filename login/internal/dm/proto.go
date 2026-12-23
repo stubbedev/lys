@@ -1,4 +1,4 @@
-// Package dm is the login screen's display manager: `lys-login daemon`,
+// Package dm is the login screen's display manager: `lys-login-daemon run`,
 // run as root by its system service on a VT, shows the greeter there and
 // starts the session a user logs in to. It needs PAM with pam_systemd
 // and a running logind, which register each session, and lys-wm, which
@@ -6,7 +6,7 @@
 // user's changes of the login screen without polkit.
 //
 // The daemon itself never authenticates or opens a session: each greeter
-// and each login runs in a worker, `lys-login worker`, a root process of
+// and each login runs in a worker, `lys-login-daemon worker`, a root process of
 // its own that holds the PAM transaction from start to end and leads the
 // logind session pam_systemd registers. The greeter runs as the
 // unprivileged greeter user inside lys-wm, configured as a kiosk, and

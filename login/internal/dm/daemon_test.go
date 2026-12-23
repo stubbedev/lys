@@ -25,7 +25,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/login/internal/auth"
 	"github.com/stubbedev/lys/login/internal/fprint"
-	"github.com/stubbedev/lys/login/internal/greeter"
+	"github.com/stubbedev/lys/login/internal/greeteroptions"
 )
 
 const quietWindow = 100 * time.Millisecond
@@ -478,11 +478,11 @@ func TestGreeterKnowsTheRuntimeDir(t *testing.T) {
 }
 
 func TestTheGreeterHandsOverToTheDisplayManager(t *testing.T) {
-	greet, err := greeter.ParseOptions(greeter.SystemDefaults(func(string) string { return "" }), []string{"--", "fallback-session"})
+	greet, err := greeteroptions.Parse(greeteroptions.SystemDefaults(func(string) string { return "" }), []string{"--", "fallback-session"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := Options{Self: "/bin/lys-login", Greeter: greet}
+	o := Options{Self: "/bin/lys-login-daemon", Login: "/bin/lys-login", Greeter: greet}
 	want := []string{
 		"/bin/lys-login", "greet", "--config", "/etc/lys-shell/config.yaml", "--runtime", "/var/lib/lys-login/greeter/runtime.yaml", "--state", "/var/lib/lys-greeter/last-session",
 		"--sessions", "/usr/local/share/wayland-sessions", "--sessions", "/usr/share/wayland-sessions",

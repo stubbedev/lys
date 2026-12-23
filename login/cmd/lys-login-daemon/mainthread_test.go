@@ -8,10 +8,12 @@ import (
 	"testing"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/login/internal/dm"
 )
 
 const (
-	mainThreadProbeEnv = "LYS_LOGIN_TEST_MAIN_THREAD_MODE"
+	mainThreadProbeEnv = "LYS_LOGIN_DAEMON_TEST_MAIN_THREAD_MODE"
 	exitOnMainThread   = 10
 	exitOffMainThread  = 11
 )
@@ -38,10 +40,9 @@ func TestOnlyTheWorkerHoldsTheMainThread(t *testing.T) {
 		mode string
 		want int
 	}{
-		{"worker", exitOnMainThread},
-		{"greet", exitOffMainThread},
-		{"daemon", exitOffMainThread},
-		{"lock", exitOffMainThread},
+		{dm.WorkerMode, exitOnMainThread},
+		{"run", exitOffMainThread},
+		{dm.ResumeMode, exitOffMainThread},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			cmd := exec.Command(os.Args[0])

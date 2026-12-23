@@ -1,24 +1,28 @@
 # Architecture
 
 ```text
-lys-login daemon → worker (greeter session) → lys-wm kiosk → lys-login greet
-                 → worker (your login)      → your compositor
+lys-login-daemon run → worker (greeter session) → lys-wm kiosk → lys-login greet
+                     → worker (your login)      → your compositor
 ```
 
 The daemon never authenticates or opens a session itself. Each greeter and each
-login runs in a worker (`lys-login worker`, root) that holds the PAM transaction
+login runs in a worker (`lys-login-daemon worker`, root) that holds the PAM transaction
 for its lifetime and leads the logind session `pam_systemd` registers. A worker
 stays on one OS thread, as PAM keeps per-thread state.
+
+The daemon and the workers stay up as long as the machine and the sessions, so
+they are a program of their own, `lys-login-daemon`, which links none of the
+screens; `lys-login` draws those.
 
 ## Processes
 
 | Process | Runs as | Job |
 | --- | --- | --- |
-| `lys-login daemon` | root | Owns the VTs and sockets, starts workers, keeps one session per user on its own VT, and a greeter when asked for or when no session runs. |
-| `lys-login worker greeter` | root | Opens the greeter account's session and runs the compositor in it. |
+| `lys-login-daemon run` | root | Owns the VTs and sockets, starts workers, keeps one session per user on its own VT, and a greeter when asked for or when no session runs. |
+| `lys-login-daemon worker greeter` | root | Opens the greeter account's session and runs the compositor in it. |
 | `lys-wm` (kiosk config) | `lys-greeter` | Shows the greeter, with no binds or borders. |
 | `lys-login greet --hand-over` | `lys-greeter` | The login screen; speaks the greetd protocol to the daemon. |
-| `lys-login worker session` | root, one per attempt | Authenticates, opens and runs the session, stops it on SIGTERM. Holds `session.<vt>.lock` in the runtime directory while running, so a restarted daemon waits for it instead of starting a greeter on top. |
+| `lys-login-daemon worker session` | root, one per attempt | Authenticates, opens and runs the session, stops it on SIGTERM. Holds `session.<vt>.lock` in the runtime directory while running, so a restarted daemon waits for it instead of starting a greeter on top. |
 | Your compositor | you | The session. |
 
 The greeter speaks the same protocol under greetd (on `GREETD_SOCK`); under the
@@ -199,7 +203,7 @@ stack; the worker runs that stack and finds the wallet open.
 
 ## Upgrading in place
 
-`lys-login upgrade`, run from a new build, asks the daemon on `upgrade.sock` to
+`lys-login-daemon upgrade`, run from a new build, asks the daemon on `upgrade.sock` to
 become that build. The daemon `execve`s it: the pid, systemd's main pid and the
 children stay.
 
@@ -220,9 +224,9 @@ that does not know the version or a worker's protocol refuses it.
 
 An upgrade can fail at three points, each leaving the old daemon running:
 
-1. **Before the exec**: the new build runs `lys-login daemon-resume --check`
-   (10 s limit), checking the state, arguments, greeter account, compositor and
-   libpam. Nothing has changed yet.
+1. **Before the exec**: the new build runs `lys-login-daemon daemon-resume --check`
+   (10 s limit), checking the state, arguments, greeter account, compositor,
+   `lys-login` and libpam. Nothing has changed yet.
 2. **The exec**: the call returns an error and the daemon continues.
 3. **After the exec**: a new build that cannot take over, or panics, re-executes
    the old program from a descriptor it was handed (valid even if the package
@@ -240,7 +244,7 @@ is restarted by systemd like any crash.
 | `/run/lys-login/apply.sock` | Root, users with a running session, others through polkit | [`apply-config`](/login/guide/configuration#change-the-login-screen-from-your-session). |
 | `/run/lys-login/cursor.sock` | Users with a running session | [`record-cursor`](/login/guide/configuration#cursor). |
 | `/run/lys-login/splash.sock` | Root, greeter account | Greeter's first frame: quits lys-splash, and tells the daemon the greeter is on screen. |
-| `/run/lys-login/upgrade.sock` | Root | [`upgrade`](/login/reference/cli#lys-login-upgrade). |
+| `/run/lys-login/upgrade.sock` | Root | [`upgrade`](/login/reference/cli#lys-login-daemon-upgrade). |
 | `/run/lys-login/switch.sock` | Root, users with a running session | [`switch-user`](/login/reference/cli#lys-login-switch-user). |
 | `/run/lys-login/kiosk.yaml` | Read by the greeter account | Generated lys-wm config. |
 | `/run/lys-login/autologin.done` | Root | Marks the boot's autologin as done. |

@@ -15,7 +15,7 @@ import (
 func runSelf(t *testing.T, args ...string) (int, string) {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], args...)
-	cmd.Env = append(os.Environ(), "LYS_LOGIN_TEST_MAIN=1")
+	cmd.Env = append(os.Environ(), testMainEnv+"=1")
 	out, err := cmd.CombinedOutput()
 	if err == nil {
 		return 0, string(out)

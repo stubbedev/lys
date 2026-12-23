@@ -56,7 +56,7 @@ in {
         return sid, int(vt)
 
     def workers():
-        return sorted(int(p) for p in machine.succeed("pgrep -f '^/nix/store/[^ ]*/lys-login worker session' || true").split())
+        return sorted(int(p) for p in machine.succeed("pgrep -f '^/nix/store/[^ ]*/lys-login-daemon worker session' || true").split())
 
     def greeters():
         return machine.execute("pgrep -u lys-greeter -f 'lys-login greet'")[0] == 0
@@ -162,7 +162,7 @@ in {
     took = time.monotonic() - begun
     if took >= 20:
         raise Exception(f"stopping with two sessions took {took:.0f}s")
-    machine.wait_until_succeeds("[ -z \"$(pgrep -f '^/nix/store/[^ ]*/lys-login worker session')\" ]", timeout=15)
+    machine.wait_until_succeeds("[ -z \"$(pgrep -f '^/nix/store/[^ ]*/lys-login-daemon worker session')\" ]", timeout=15)
     for sid in (carl_sid, dana_sid):
         machine.wait_until_succeeds(f"! loginctl show-session {sid}", timeout=30)
     log = journal()

@@ -22,13 +22,14 @@ lys-login greet [--config PATH] [--sessions DIR]... [--no-sessions] [--xsessions
 Every `PATH` and `DIR` is absolute. Exits 2 on a malformed command line or when
 there is no session to offer.
 
-## lys-login daemon
+## lys-login-daemon run
 
 ```text
-lys-login daemon [--vt N] [--service NAME] [--greeter-user NAME] [--compositor PATH] [--runtime-dir DIR] [--splash PATH] [--autologin USER [--autologin-session ID]] [-- <greet args...>]
+lys-login-daemon run [--vt N] [--service NAME] [--greeter-user NAME] [--compositor PATH] [--runtime-dir DIR] [--splash PATH] [--autologin USER [--autologin-session ID]] [-- <greet args...>]
 ```
 
-Runs as root. Arguments after `--` are `lys-login greet`'s; an empty session list
+The display manager, a program of its own that starts the `lys-login` installed
+beside it as the greeter. Runs as root. Arguments after `--` are `lys-login greet`'s; an empty session list
 stops it at startup. The daemon resolves what they leave unsaid once, in its own
 environment, and starts the greeter with every flag given: the session
 directories default to those of the daemon's `$XDG_DATA_DIRS`, and `--state` to
@@ -52,10 +53,10 @@ The packaged unit's `ExecStart` and `ExecReload` both use
 --vt 1 --service lys-login --greeter-user lys-greeter --compositor /usr/bin/lys-wm --splash /usr/bin/lys-splash -- --config /etc/lys-shell/config.yaml --state /var/lib/lys-greeter/last-session
 ```
 
-## lys-login upgrade
+## lys-login-daemon upgrade
 
 ```text
-lys-login upgrade [-- <daemon args...>]
+lys-login-daemon upgrade [-- <run args...>]
 ```
 
 Run as root from the new build, normally by `systemctl reload lys-login`. Moves
@@ -124,8 +125,8 @@ greeter on a free VT. See [Switching users](/login/reference/architecture#switch
 
 ## Internal modes
 
-`lys-login worker`, `lys-login daemon-resume` and `lys-login vault-unlock` are
-started by lys-login itself.
+`lys-login-daemon worker` and `lys-login-daemon daemon-resume` are started by
+lys-login-daemon itself, `lys-login vault-unlock` by the lock screen.
 
 ## Environment
 

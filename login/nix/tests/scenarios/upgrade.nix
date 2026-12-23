@@ -11,17 +11,17 @@
   first = self.packages.${pkgs.stdenv.hostPlatform.system}.lys-login;
   next = first.overrideAttrs (old: {version = "${old.version}-next";});
 
-  refusing = pkgs.writeShellScriptBin "lys-login" ''
+  refusing = pkgs.writeShellScriptBin "lys-login-daemon" ''
     echo "this build cannot take over: $*" >&2
     exit 3
   '';
-  failsToResume = pkgs.writeShellScriptBin "lys-login" ''
+  failsToResume = pkgs.writeShellScriptBin "lys-login-daemon" ''
     if [ "$1" = daemon-resume ] && [ "$2" != --check ]; then
       state=$3
       shift 4
-      exec ${next}/bin/lys-login daemon-resume --state-fd "$state" -- --runtime-dir ${otherRuntimeDir} "$@"
+      exec ${next}/bin/lys-login-daemon daemon-resume --state-fd "$state" -- --runtime-dir ${otherRuntimeDir} "$@"
     fi
-    exec ${next}/bin/lys-login "$@"
+    exec ${next}/bin/lys-login-daemon "$@"
   '';
 
   requestUpgrade =
@@ -109,7 +109,7 @@ in {
             raise Exception(f"{what} (pid {pid}) runs {got}, want {build}")
 
     def worker():
-        return int(machine.succeed("pgrep -f '^/nix/store/[^ ]*/lys-login worker session' | head -n 1").strip())
+        return int(machine.succeed("pgrep -f '^/nix/store/[^ ]*/lys-login-daemon worker session' | head -n 1").strip())
 
     def locker():
         return int(machine.succeed("pgrep -u ${user} -f 'lys-login lock$' | head -n 1").strip())
@@ -228,7 +228,7 @@ in {
     tracked(FIRST)
     args = machine.succeed(f"cat /proc/{pid}/cmdline").split("\0")[2:-1]
     out = machine.succeed(
-        "${requestUpgrade} ${failsToResume}/bin/lys-login "
+        "${requestUpgrade} ${failsToResume}/bin/lys-login-daemon "
         + " ".join(shlex.quote(a) for a in args)
     )
     if "could not resume" not in out or "${otherRuntimeDir}" not in out:

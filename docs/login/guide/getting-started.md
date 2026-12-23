@@ -1,13 +1,13 @@
 # Getting started
 
-lys-login is one binary with these modes:
+lys-login is two programs, the screens and the display manager that starts them:
 
 | Command | What it is |
 | --- | --- |
-| `lys-login daemon` | The display manager, a root service on a VT. |
-| `lys-login greet` | The greeter, under `lys-login daemon` or under greetd. |
+| `lys-login-daemon run` | The display manager, a root service on a VT. |
+| `lys-login greet` | The greeter, under `lys-login-daemon` or under greetd. |
 | `lys-login lock` | The session lock, started by lys-shell. |
-| `lys-login upgrade` | Moves the running daemon to a new build in place. |
+| `lys-login-daemon upgrade` | Moves the running daemon to a new build in place. |
 | `lys-login apply-config` | Changes the login screen from your session. |
 | `lys-login record-cursor` | Hands your session's cursor to the daemon for the next greeter. |
 | `lys-login check-pam` | Tells whether the lock can unlock you through a PAM service. |
@@ -40,7 +40,7 @@ greetd.
 - **Session picker**: Wayland and X11 sessions sorted by name, X11 ones labelled
   `(X11)`. The last one used is preselected. Hidden when there is only one.
 - **User list**: accounts with a login shell and a UID in `UID_MIN`–`UID_MAX`
-  of `/etc/login.defs` (1000–60000 where it sets none). Under `lys-login daemon`
+  of `/etc/login.defs` (1000–60000 where it sets none). Under `lys-login-daemon`
   it leaves out an account whose `/var/lib/AccountsService/users/<user>`, left
   by AccountsService, says `SystemAccount=true`; the daemon reads it as root,
   and AccountsService itself is never asked. Avatars come from

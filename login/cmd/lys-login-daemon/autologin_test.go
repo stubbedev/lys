@@ -4,12 +4,12 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/login/internal/greeter"
+	"github.com/stubbedev/lys/login/internal/sessions"
 )
 
-var offered = []greeter.Session{
+var offered = []sessions.Session{
 	{ID: "niri", Name: "Niri", Exec: []string{"niri-session"}},
-	{ID: "plasma-x11", Kind: greeter.X11, Name: "Plasma (X11)", Exec: []string{"startx", "startplasma-x11"}},
+	{ID: "plasma-x11", Kind: sessions.X11, Name: "Plasma (X11)", Exec: []string{"startx", "startplasma-x11"}},
 }
 
 func TestAutologinPicksTheNamedTheLastOrTheFirstSession(t *testing.T) {

@@ -85,7 +85,7 @@ it is moved, the greeter reports the old file and does not apply it.
 
 Who may run it:
 
-- **Under `lys-login daemon`**: root and the user whose session the daemon runs,
+- **Under `lys-login-daemon`**: root and the user whose session the daemon runs,
   through `/run/lys-login/apply.sock`. Anyone else is asked by polkit for the
   action `dev.stubbe.lys.login.apply-config` (administrator authentication by
   default, kept for a while in an active session). The daemon checks the change

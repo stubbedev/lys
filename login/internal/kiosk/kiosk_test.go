@@ -10,12 +10,15 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/uaccess"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
-	"github.com/stubbedev/lys/login/internal/greeter"
+	"github.com/stubbedev/lys/login/internal/accounts"
+	"github.com/stubbedev/lys/login/internal/cursorrecord"
+	"github.com/stubbedev/lys/login/internal/greeterstate"
 	"github.com/stubbedev/lys/login/internal/keyboard"
 	"github.com/stubbedev/lys/login/internal/keyboard/keyboardtest"
 )
@@ -25,7 +28,7 @@ func TestMain(m *testing.M) { testhome.Run(m) }
 func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
 
 func TestKioskConfigQuotesTheGreeter(t *testing.T) {
-	got := Config{Greet: []string{"/nix/store/x/bin/lys-login", "greet", "--sessions", "/run/my sessions", `--env`, `A="b"`}, Cursor: greeter.Cursor{Size: 24}}.YAML()
+	got := Config{Greet: []string{"/nix/store/x/bin/lys-login", "greet", "--sessions", "/run/my sessions", `--env`, `A="b"`}, Cursor: cursorrecord.Cursor{Size: 24}}.YAML()
 	want := "binds: []\n" + look + lid + "env:\n  XCURSOR_SIZE: \"24\"\nautostart:\n  - \"/nix/store/x/bin/lys-login greet --sessions '/run/my sessions' --env 'A=\\\"b\\\"'\"\n"
 	if got != want {
 		t.Errorf("kiosk config =\n%s\nwant\n%s", got, want)
@@ -38,7 +41,7 @@ func TestKioskConfigDrawsNoBorder(t *testing.T) {
 			Width *int `yaml:"width"`
 		} `yaml:"borders"`
 	}
-	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: greeter.Cursor{Size: 24}}.YAML()), &cfg); err != nil {
+	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: cursorrecord.Cursor{Size: 24}}.YAML()), &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if cfg.Borders.Width == nil || *cfg.Borders.Width != 0 {
@@ -64,7 +67,7 @@ func TestKioskConfigTurnsOffTheDefaultLook(t *testing.T) {
 			Enabled *bool `yaml:"enabled"`
 		} `yaml:"animations"`
 	}
-	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: greeter.Cursor{Size: 24}}.YAML()), &cfg); err != nil {
+	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: cursorrecord.Cursor{Size: 24}}.YAML()), &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if cfg.Gaps.Inner == nil || *cfg.Gaps.Inner != 0 || cfg.Gaps.Outer == nil || *cfg.Gaps.Outer != 0 {
@@ -85,7 +88,7 @@ func TestKioskConfigLeavesTheLidToLogind(t *testing.T) {
 	var cfg struct {
 		LidAction *string `yaml:"lid_action"`
 	}
-	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: greeter.Cursor{Size: 24}}.YAML()), &cfg); err != nil {
+	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: cursorrecord.Cursor{Size: 24}}.YAML()), &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if cfg.LidAction == nil || *cfg.LidAction != "logind" {
@@ -99,14 +102,14 @@ func TestKioskConfigCarriesTheCursor(t *testing.T) {
 	var cfg struct {
 		Env map[string]string `yaml:"env"`
 	}
-	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: greeter.Cursor{Theme: `Bibata "Ice"`, Size: 48}}.YAML()), &cfg); err != nil {
+	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: cursorrecord.Cursor{Theme: `Bibata "Ice"`, Size: 48}}.YAML()), &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if want := map[string]string{"XCURSOR_THEME": `Bibata "Ice"`, "XCURSOR_SIZE": "48"}; !reflect.DeepEqual(cfg.Env, want) {
 		t.Errorf("env = %v, want %v", cfg.Env, want)
 	}
 	cfg.Env = nil
-	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: greeter.Cursor{Size: 24}}.YAML()), &cfg); err != nil {
+	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: cursorrecord.Cursor{Size: 24}}.YAML()), &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if want := map[string]string{"XCURSOR_SIZE": "24"}; !reflect.DeepEqual(cfg.Env, want) {
@@ -124,7 +127,7 @@ type kioskKeyboard struct {
 func greeterKiosk(t *testing.T, s Sources) kioskKeyboard {
 	t.Helper()
 	var cfg kioskKeyboard
-	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: greeter.Cursor{Size: 24}, Keyboard: s.KeyboardNames()}.YAML()), &cfg); err != nil {
+	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: cursorrecord.Cursor{Size: 24}, Keyboard: s.KeyboardNames()}.YAML()), &cfg); err != nil {
 		t.Fatal(err)
 	}
 	return cfg
@@ -177,19 +180,19 @@ func TestALayoutLysWMCannotCompileLeavesTheKioskOnItsDefault(t *testing.T) {
 }
 
 func TestNoSystemLayoutLeavesInputOut(t *testing.T) {
-	if got := (Config{Greet: []string{"lys-login", "greet"}, Cursor: greeter.Cursor{Size: 24}}).YAML(); strings.Contains(got, "input:") {
+	if got := (Config{Greet: []string{"lys-login", "greet"}, Cursor: cursorrecord.Cursor{Size: 24}}).YAML(); strings.Contains(got, "input:") {
 		t.Errorf("a kiosk without a system layout names one:\n%s", got)
 	}
 }
 
 func TestTheRememberedStickyAndSlowKeysReachTheKiosk(t *testing.T) {
 	state := filepath.Join(t.TempDir(), "last-session")
-	if err := greeter.SaveLast(greeter.AccessibilityPath(state), "sticky-keys\nslow-keys\nlarge-text\n"); err != nil {
+	if err := greeterstate.SaveLast(greeterstate.AccessibilityPath(state), "sticky-keys\nslow-keys\nlarge-text\n"); err != nil {
 		t.Fatal(err)
 	}
 	s := Sources{StatePath: state}
 	var cfg kioskKeyboard
-	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: greeter.Cursor{Size: 24}, Keyboard: xkb.Names{Layout: "de"}, A11y: s.Accessibility()}.YAML()), &cfg); err != nil {
+	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: cursorrecord.Cursor{Size: 24}, Keyboard: xkb.Names{Layout: "de"}, A11y: s.Accessibility()}.YAML()), &cfg); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]string{"layout": "de", "sticky_keys": "true", "slow_keys": "300"}
@@ -197,7 +200,7 @@ func TestTheRememberedStickyAndSlowKeysReachTheKiosk(t *testing.T) {
 		t.Errorf("input.keyboard = %v, want %v", cfg.Input.Keyboard, want)
 	}
 	var bare kioskKeyboard
-	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: greeter.Cursor{Size: 24}, A11y: greeter.Accessibility{greeter.StickyKeys: true}}.YAML()), &bare); err != nil {
+	if err := yaml.Unmarshal([]byte(Config{Greet: []string{"lys-login", "greet"}, Cursor: cursorrecord.Cursor{Size: 24}, A11y: greeterstate.Accessibility{greeterstate.StickyKeys: true}}.YAML()), &bare); err != nil {
 		t.Fatal(err)
 	}
 	if want := map[string]string{"sticky_keys": "true"}; !reflect.DeepEqual(bare.Input.Keyboard, want) {
@@ -207,7 +210,7 @@ func TestTheRememberedStickyAndSlowKeysReachTheKiosk(t *testing.T) {
 
 func TestWriteReplacesTheKioskConfigReadableByAll(t *testing.T) {
 	dir := t.TempDir()
-	c := Config{Greet: []string{"lys-login", "greet"}, Cursor: greeter.Cursor{Size: 24}}
+	c := Config{Greet: []string{"lys-login", "greet"}, Cursor: cursorrecord.Cursor{Size: 24}}
 	if err := os.WriteFile(filepath.Join(dir, FileName), []byte("stale"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -305,5 +308,47 @@ func TestTheGreeterWaitsOnlyForTheDevicesOfItsOwnSeat(t *testing.T) {
 	seat0 := xdg.Env(func(name string) string { return map[string]string{"XDG_SEAT": "seat0"}[name] })
 	if err := AwaitDevices(seat0, roots); err != nil {
 		t.Errorf("a greeter on seat0 waited for seat1's device: %v", err)
+	}
+}
+
+// The display manager's cursor for the kiosk: the greeter's config
+// over the remembered user's record, and nobody's dotfiles.
+func TestTheKioskShowsTheRememberedUsersRecordedCursor(t *testing.T) {
+	records, home := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(home, ".config/gtk-4.0"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".config/gtk-4.0/settings.ini"), []byte("[Settings]\ngtk-cursor-theme-name=Dotfile\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ada, bob := accounts.User{Name: "ada", UID: 1000, Home: home}, accounts.User{Name: "bob", UID: 1001, Home: home}
+	if _, err := cursorrecord.Write(records, ada.UID, cursorrecord.Cursor{Theme: "Bibata", Size: 48}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XCURSOR_THEME", "")
+	t.Setenv("XCURSOR_SIZE", "")
+	cursorOf := func(last string, settings config.LoginGreeterConfig) cursorrecord.Cursor {
+		t.Helper()
+		state := filepath.Join(t.TempDir(), "last-session")
+		if err := greeterstate.SaveLast(greeterstate.LastUserPath(state), last); err != nil {
+			t.Fatal(err)
+		}
+		return Sources{CursorDir: records, StatePath: state}.Cursor(settings, []accounts.User{ada, bob})
+	}
+	defaults := config.DefaultsLogin().Greeter
+	if got := cursorOf("ada", defaults); got != (cursorrecord.Cursor{Theme: "Bibata", Size: 48}) {
+		t.Errorf("ada's record: %+v", got)
+	}
+	if got := cursorOf("bob", defaults); got != (cursorrecord.Cursor{Size: 24}) {
+		t.Errorf("bob has no record and his dotfiles stay unread: %+v", got)
+	}
+	g := defaults
+	g.CursorTheme = "Configured"
+	if got := cursorOf("ada", g); got != (cursorrecord.Cursor{Theme: "Bibata", Size: 48}) {
+		t.Errorf("matching the session, the record over the config's theme: %+v", got)
+	}
+	g.MatchCursor = false
+	if got := cursorOf("ada", g); got != (cursorrecord.Cursor{Theme: "Configured", Size: 24}) {
+		t.Errorf("not matching the session, the config over the record: %+v", got)
 	}
 }

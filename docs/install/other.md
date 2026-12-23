@@ -59,6 +59,7 @@ go install github.com/stubbedev/lys/wm/cmd/lys-wm@latest
 go install github.com/stubbedev/lys/ctl/cmd/lysctl@latest
 go install github.com/stubbedev/lys/shell/cmd/lys-shell@latest
 go install github.com/stubbedev/lys/login/cmd/lys-login@latest
+go install github.com/stubbedev/lys/login/cmd/lys-login-daemon@latest
 go install github.com/stubbedev/lys/settings/cmd/lys-settings@latest
 go install github.com/stubbedev/lys/viewer/cmd/lys-viewer@latest
 go install github.com/stubbedev/lys/files/cmd/lys-files@latest

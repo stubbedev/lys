@@ -50,8 +50,6 @@ type WorkerOptions struct {
 	Service string
 	// VT is the virtual terminal the sessions run on.
 	VT int
-	// Self is the lys-login program the workers and the greeter run.
-	Self string
 	// RuntimeDir holds the lock a session worker keeps while its session runs.
 	RuntimeDir string
 	// Splash is lys-splash, which the greeter's worker takes the screen

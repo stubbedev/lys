@@ -1,18 +1,18 @@
-// Package greeter is `lys-login greet`: the login screen in its greeter
-// mode, as a greetd greeter. It runs as the single client of the lys-wm
-// kiosk `lys-login kiosk` starts under greetd, drives the login over the
-// greetd IPC socket, and exits when greetd starts the chosen session.
-package greeter
+// Package greeteroptions is the command line of `lys-login greet`, which the
+// display manager and `lys-login kiosk` read to start the greeter and the
+// greeter parses. It links no part of the screen.
+package greeteroptions
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/login/internal/sessions"
 )
 
 // The directories of session files under a data directory.
@@ -20,6 +20,9 @@ const (
 	waylandSessionsDir = "wayland-sessions"
 	xSessionsDir       = "xsessions"
 )
+
+// GreetMode is the mode of lys-login that is the greeter.
+const GreetMode = "greet"
 
 const (
 	stateApp        = "lys-greeter"
@@ -146,15 +149,15 @@ func (f sessionDirFlags) resolved(dirFlag, noneFlag string, defaults []string) (
 	return defaults, nil
 }
 
-// ParseOptions parses the arguments after the program name, taking
+// Parse parses the arguments after the program name, taking
 // what they leave unsaid from d. Everything after "--" is the fallback
 // session argv; the repeatable --sessions and --xsessions replace their
 // defaults once given, and --no-sessions and --no-xsessions replace
 // them with nothing. Every path is absolute: the greeter does not run
 // where its command line was written.
-func ParseOptions(d Defaults, args []string) (Options, error) {
+func Parse(d Defaults, args []string) (Options, error) {
 	o := Options{ConfigPath: config.GreeterConfigPath, RuntimePath: config.GreeterRuntimePath}
-	var sessions, xsessions sessionDirFlags
+	var wayland, x11 sessionDirFlags
 	value := func(i *int, flag, need string) (string, error) {
 		if *i+1 >= len(args) {
 			return "", UsageError{flag + " requires " + need}
@@ -184,14 +187,14 @@ func ParseOptions(d Defaults, args []string) (Options, error) {
 			o.RuntimePath = v
 		case sessionsFlag:
 			v, err = absolute(&i, sessionsFlag, "a DIR")
-			sessions.dirs = append(sessions.dirs, v)
+			wayland.dirs = append(wayland.dirs, v)
 		case noSessionsFlag:
-			sessions.none = true
+			wayland.none = true
 		case xSessionsFlag:
 			v, err = absolute(&i, xSessionsFlag, "a DIR")
-			xsessions.dirs = append(xsessions.dirs, v)
+			x11.dirs = append(x11.dirs, v)
 		case noXSessionsFlag:
-			xsessions.none = true
+			x11.none = true
 		case stateFlag:
 			v, err = absolute(&i, stateFlag, "a path")
 			o.StatePath = v
@@ -217,10 +220,10 @@ func ParseOptions(d Defaults, args []string) (Options, error) {
 		}
 	}
 	var err error
-	if o.SessionDirs, err = sessions.resolved(sessionsFlag, noSessionsFlag, d.sessionDirs(waylandSessionsDir)); err != nil {
+	if o.SessionDirs, err = wayland.resolved(sessionsFlag, noSessionsFlag, d.sessionDirs(waylandSessionsDir)); err != nil {
 		return Options{}, err
 	}
-	if o.XSessionDirs, err = xsessions.resolved(xSessionsFlag, noXSessionsFlag, d.sessionDirs(xSessionsDir)); err != nil {
+	if o.XSessionDirs, err = x11.resolved(xSessionsFlag, noXSessionsFlag, d.sessionDirs(xSessionsDir)); err != nil {
 		return Options{}, err
 	}
 	if o.StatePath == "" {
@@ -230,6 +233,11 @@ func ParseOptions(d Defaults, args []string) (Options, error) {
 		o.StatePath = d.statePath
 	}
 	return o, nil
+}
+
+// Argv starts program, a lys-login, as the greeter with o.
+func (o Options) Argv(program string) []string {
+	return append([]string{program, GreetMode}, o.Args()...)
 }
 
 // Args is the command line that parses back to o under any Defaults:
@@ -265,28 +273,19 @@ func appendSessionDirs(args []string, dirFlag, noneFlag string, dirs []string) [
 	return args
 }
 
-// LastUserPath is the last-user file beside the session state file.
-func LastUserPath(statePath string) string {
-	return filepath.Join(filepath.Dir(statePath), "last-user")
-}
+var ErrNoSessions = errors.New("no sessions to log into")
 
-// LoadLast reads a remembered value; "" when unset or unreadable.
-func LoadLast(path string) string {
-	data, err := os.ReadFile(path) //nolint:gosec // the greeter's own state file
-	if err != nil {
-		return ""
+// Sessions are the sessions o offers, the one after "--" last.
+func (o Options) Sessions() ([]sessions.Session, error) {
+	offered := sessions.Discover(o.SessionDirs, sessions.Wayland)
+	offered = append(offered, sessions.Discover(o.XSessionDirs, sessions.X11)...)
+	sessions.Sort(offered)
+	if len(o.Command) > 0 {
+		offered = append(offered, sessions.Session{ID: "custom", Kind: sessions.Wayland, Exec: o.Command})
 	}
-	return strings.TrimSpace(string(data))
-}
-
-// SaveLast persists a remembered value, creating its directory and replacing the
-// file whole, so a crash leaves the old value or the new one.
-func SaveLast(path, value string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // the greeter's state dir is not secret
-		return fmt.Errorf("greeter: create the directory of %s: %w", path, err)
+	if len(offered) == 0 {
+		return nil, fmt.Errorf("%w: no session files in the Wayland session dirs %q (--sessions) or the X11 session dirs %q (--xsessions), and no `-- <argv>` fallback session",
+			ErrNoSessions, o.SessionDirs, o.XSessionDirs)
 	}
-	if err := atomicfile.WriteFile(path, []byte(value), 0o644); err != nil {
-		return fmt.Errorf("greeter: write %s: %w", path, err)
-	}
-	return nil
+	return offered, nil
 }

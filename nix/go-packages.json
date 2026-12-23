@@ -10794,22 +10794,23 @@
       "desktop/config",
       "desktop/gcpolicy",
       "desktop/shell/lockclient",
-      "lib/sdnotify",
       "lib/uaccess",
-      "lib/userdb",
       "lib/xdg",
       "login/dmsocket",
       "login/greeterconfig",
+      "login/internal/accounts",
       "login/internal/auth",
       "login/internal/cursorrecord",
       "login/internal/dm",
       "login/internal/greeter",
+      "login/internal/greeteroptions",
+      "login/internal/greeterstate",
       "login/internal/keyboard",
       "login/internal/kiosk",
-      "login/internal/lock"
+      "login/internal/lock",
+      "login/internal/program"
     ],
     "external": [
-      "context",
       "errors",
       "flag",
       "fmt",
@@ -10817,9 +10818,6 @@
       "log",
       "os",
       "os/signal",
-      "path/filepath",
-      "runtime",
-      "slices",
       "syscall"
     ],
     "testImports": [
@@ -10833,12 +10831,50 @@
       "bufio",
       "bytes",
       "go.yaml.in/yaml/v3",
-      "golang.org/x/sys/unix",
       "os/exec",
+      "path/filepath",
+      "slices",
       "strings",
       "sync",
       "testing",
       "time"
+    ]
+  },
+  "login/cmd/lys-login-daemon": {
+    "imports": [
+      "lib/sdnotify",
+      "lib/userdb",
+      "lib/xdg",
+      "login/dmsocket",
+      "login/internal/auth",
+      "login/internal/cursorrecord",
+      "login/internal/dm",
+      "login/internal/greeteroptions",
+      "login/internal/greeterstate",
+      "login/internal/keyboard",
+      "login/internal/program",
+      "login/internal/sessions"
+    ],
+    "external": [
+      "context",
+      "flag",
+      "fmt",
+      "os",
+      "os/signal",
+      "runtime",
+      "slices"
+    ],
+    "testImports": [
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "golang.org/x/sys/unix",
+      "os/exec",
+      "path/filepath",
+      "strings",
+      "testing"
     ]
   },
   "login/dmsocket": {
@@ -10905,6 +10941,28 @@
       "testing"
     ]
   },
+  "login/internal/accounts": {
+    "imports": [
+      "desktop/useraccount"
+    ],
+    "external": [
+      "bufio",
+      "errors",
+      "io/fs",
+      "log",
+      "os",
+      "path/filepath",
+      "slices",
+      "sort",
+      "strings"
+    ],
+    "testImports": [
+      "lib/logtest"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "login/internal/auth": {
     "imports": [
       "lib/dbusx",
@@ -10958,6 +11016,7 @@
   },
   "login/internal/cursorrecord": {
     "imports": [
+      "desktop/config",
       "lib/atomicfile",
       "lib/xdg"
     ],
@@ -10965,6 +11024,8 @@
       "encoding/json",
       "errors",
       "fmt",
+      "io/fs",
+      "log",
       "os",
       "path/filepath",
       "strconv",
@@ -10972,7 +11033,6 @@
       "unicode"
     ],
     "testExternal": [
-      "io/fs",
       "testing"
     ]
   },
@@ -10990,10 +11050,11 @@
       "lib/xdg",
       "login/dmsocket",
       "login/greeterconfig",
+      "login/internal/accounts",
       "login/internal/auth",
       "login/internal/cursorrecord",
       "login/internal/fprint",
-      "login/internal/greeter",
+      "login/internal/greeteroptions",
       "login/internal/keyboard",
       "login/internal/kiosk"
     ],
@@ -11092,7 +11153,6 @@
       "desktop/styling",
       "desktop/tokens",
       "desktop/tzdb",
-      "desktop/useraccount",
       "lib/atomicfile",
       "lib/logind",
       "lib/render",
@@ -11103,11 +11163,14 @@
       "lib/wmipc/wmclient",
       "lib/xdg",
       "lib/xkb",
+      "login/internal/accounts",
       "login/internal/auth",
       "login/internal/cursorrecord",
       "login/internal/fprint",
+      "login/internal/greeterstate",
       "login/internal/layouts",
       "login/internal/screen",
+      "login/internal/sessions",
       "shell/service/nightlight",
       "ui/app",
       "ui/gtksettings",
@@ -11115,7 +11178,6 @@
       "ui/widget/css"
     ],
     "external": [
-      "bufio",
       "cmp",
       "context",
       "errors",
@@ -11130,7 +11192,6 @@
       "path",
       "path/filepath",
       "slices",
-      "sort",
       "strconv",
       "strings",
       "sync",
@@ -11154,6 +11215,46 @@
       "image/color",
       "reflect",
       "sync/atomic",
+      "testing"
+    ]
+  },
+  "login/internal/greeteroptions": {
+    "imports": [
+      "desktop/config",
+      "lib/xdg",
+      "login/internal/sessions"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "os",
+      "path/filepath",
+      "strings"
+    ],
+    "testImports": [
+      "login/internal/greeterstate"
+    ],
+    "testExternal": [
+      "reflect",
+      "slices",
+      "testing"
+    ]
+  },
+  "login/internal/greeterstate": {
+    "imports": [
+      "lib/atomicfile"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "io/fs",
+      "os",
+      "path/filepath",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -11202,7 +11303,9 @@
       "lib/uaccess",
       "lib/xdg",
       "lib/xkb",
-      "login/internal/greeter",
+      "login/internal/accounts",
+      "login/internal/cursorrecord",
+      "login/internal/greeterstate",
       "login/internal/keyboard"
     ],
     "external": [
@@ -11273,10 +11376,10 @@
       "lib/wmipc/wmclient",
       "lib/xdg",
       "login/dmsocket",
+      "login/internal/accounts",
       "login/internal/auth",
       "login/internal/dm",
       "login/internal/fprint",
-      "login/internal/greeter",
       "login/internal/layouts",
       "login/internal/screen",
       "secrets/vault",
@@ -11331,6 +11434,16 @@
       "testing"
     ]
   },
+  "login/internal/program": {
+    "external": [
+      "fmt",
+      "os",
+      "path/filepath"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "login/internal/screen": {
     "imports": [
       "desktop/i18n",
@@ -11352,6 +11465,21 @@
     ],
     "testExternal": [
       "strings",
+      "testing"
+    ]
+  },
+  "login/internal/sessions": {
+    "imports": [
+      "login/internal/auth"
+    ],
+    "external": [
+      "os",
+      "path/filepath",
+      "sort",
+      "strings"
+    ],
+    "testExternal": [
+      "reflect",
       "testing"
     ]
   },

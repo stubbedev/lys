@@ -38,7 +38,7 @@
         kiosk = machine.succeed("cat /run/lys-login/kiosk.yaml")
         if f'layout: "{layout}"' not in kiosk:
             raise Exception(f"the kiosk config lacks the layout {layout}:\n{kiosk}")
-        for proc in ("lys-login daemon", "lys-login greet"):
+        for proc in ("lys-login-daemon run", "lys-login greet"):
             pid = machine.succeed(f"pgrep -f '{proc}' | head -n 1").strip()
             env = machine.succeed(f"tr '\\0' '\\n' < /proc/{pid}/environ")
             if "XKB_DEFAULT" in env:

@@ -5,15 +5,16 @@
     pkgs,
     ...
   }: let
-    # What the binary dlopens through purego: libpam for authentication
-    # and sessions, and what drawing loads through
+    # What the binaries dlopen through purego: both libpam, for
+    # authentication and sessions, and lys-login what drawing loads through
     # lys-ui (libvulkan, libva).
-    libs = [pkgs.pam pkgs.libva pkgs.vulkan-loader];
+    daemonLibs = [pkgs.pam];
+    libs = daemonLibs ++ [pkgs.libva pkgs.vulkan-loader];
   in {
     packages.lys-login = lysGo.build {
       pname = "lys-login";
 
-      subPackages = ["login/cmd/lys-login"];
+      subPackages = ["login/cmd/lys-login" "login/cmd/lys-login-daemon"];
 
       resources = ["login/resources/dev.stubbe.lys.login.policy"];
 
@@ -35,6 +36,7 @@
 
       postFixup = ''
         wrapProgram $out/bin/lys-login --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath libs}"
+        wrapProgram $out/bin/lys-login-daemon --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath daemonLibs}"
       '';
 
       passthru = {inherit libs;};

@@ -23,7 +23,8 @@ virtio-gpu, put `LYS_WM_RENDERER=lavapipe` in `/etc/environment`
 
 ## What it installs
 
-- `/usr/bin/lys-login`;
+- `/usr/bin/lys-login`, the screens, and `/usr/bin/lys-login-daemon`, the display
+  manager;
 - `lys-login.service`: the daemon on VT 1 with `/usr/bin/lys-wm`,
   `Alias=display-manager.service`, installed but not enabled;
 - the `lys-greeter` system user (sysusers.d) and `/var/lib/lys-greeter`
@@ -34,8 +35,8 @@ virtio-gpu, put `LYS_WM_RENDERER=lavapipe` in `/etc/environment`
 - the polkit action `dev.stubbe.lys.login.apply-config`
   ([Change the login screen](/login/guide/configuration#change-the-login-screen-from-your-session)).
 
-On Fedora with SELinux enabled, `/usr/bin/lys-login` is labelled `xdm_exec_t`;
-the label is removed on uninstall.
+On Fedora with SELinux enabled, both programs are labelled `xdm_exec_t`;
+the labels are removed on uninstall.
 
 ## Enable
 
@@ -53,7 +54,7 @@ The greeter reads `/etc/lys-shell/config.yaml`, which the package does not creat
 see [Configuration](/login/guide/configuration).
 
 The unit's arguments live in `LYS_LOGIN_DAEMON_ARGS`
-([Command line](/login/reference/cli#lys-login-daemon)). To autologin, override it with
+([Command line](/login/reference/cli#lys-login-daemon-run)). To autologin, override it with
 a drop-in (`systemctl edit lys-login`) that adds `--autologin USER`.
 
 ## Lock screen

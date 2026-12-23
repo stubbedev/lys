@@ -26,9 +26,12 @@ import (
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wlr"
+	"github.com/stubbedev/lys/login/internal/accounts"
 	"github.com/stubbedev/lys/login/internal/auth"
+	"github.com/stubbedev/lys/login/internal/greeterstate"
 	"github.com/stubbedev/lys/login/internal/layouts"
 	loginscreen "github.com/stubbedev/lys/login/internal/screen"
+	"github.com/stubbedev/lys/login/internal/sessions"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -128,12 +131,12 @@ func buildRig(t *testing.T, edit func(*Init), r *rig) *rig {
 	state := filepath.Join(t.TempDir(), "last-session")
 	init := Init{
 		Config: config.Defaults(),
-		Sessions: []Session{
+		Sessions: []sessions.Session{
 			{ID: "niri", Name: "Niri", Exec: []string{"niri-session"}},
 			{ID: "sway", Name: "Sway", Exec: []string{"sway"}},
-			{ID: "plasma-x11", Kind: X11, Name: "Plasma (X11)", Exec: []string{"startx", "/usr/bin/env", "startplasma-x11"}},
+			{ID: "plasma-x11", Kind: sessions.X11, Name: "Plasma (X11)", Exec: []string{"startx", "/usr/bin/env", "startplasma-x11"}},
 		},
-		Users:      []User{{Name: "ada", DisplayName: "Ada", Home: "/home/ada"}, {Name: "bob", DisplayName: "Bob", Home: "/home/bob"}},
+		Users:      []accounts.User{{Name: "ada", DisplayName: "Ada", Home: "/home/ada"}, {Name: "bob", DisplayName: "Bob", Home: "/home/bob"}},
 		StatePath:  state,
 		SessionEnv: []string{"LANG=C"},
 	}
@@ -170,7 +173,7 @@ func buildRig(t *testing.T, edit func(*Init), r *rig) *rig {
 			if r.save != nil {
 				r.save(path, value)
 			}
-			return SaveLast(path, value)
+			return greeterstate.SaveLast(path, value)
 		},
 		focus: func(w widget.Widget) {
 			if !r.treeFocus || holds(r.s.root, w) {
@@ -434,7 +437,7 @@ func TestGreeterRemembersTheLoginBeforeTheSessionStarts(t *testing.T) {
 	r.s.prompt.Username.SetText(" ada ")
 	r.s.drop.OnSelect(1)
 	r.s.submit("hunter2")
-	if got := LoadLast(LastUserPath(r.s.init.StatePath)); got != "" {
+	if got := greeterstate.LoadLast(greeterstate.LastUserPath(r.s.init.StatePath)); got != "" {
 		t.Fatalf("user %q remembered before the login succeeded", got)
 	}
 	presented := make(chan struct{})
@@ -446,10 +449,10 @@ func TestGreeterRemembersTheLoginBeforeTheSessionStarts(t *testing.T) {
 	r.s.prompt.Reveal.Finish()
 	r.starts[0].Before()
 	<-presented
-	if got := LoadLast(r.s.init.StatePath); got != "sway" {
+	if got := greeterstate.LoadLast(r.s.init.StatePath); got != "sway" {
 		t.Errorf("remembered session = %q; the display manager may end the greeter as soon as the session starts", got)
 	}
-	if got := LoadLast(LastUserPath(r.s.init.StatePath)); got != "ada" {
+	if got := greeterstate.LoadLast(greeterstate.LastUserPath(r.s.init.StatePath)); got != "ada" {
 		t.Errorf("remembered user = %q; the display manager may end the greeter as soon as the session starts", got)
 	}
 }
@@ -459,10 +462,10 @@ func TestGreeterRemembersNothingOfAFailedLogin(t *testing.T) {
 	r.s.prompt.Username.SetText("ada")
 	r.s.submit("wrong")
 	r.conv(t).emit(auth.Event{Kind: auth.EventFailure, Reason: "no"})
-	if got := LoadLast(LastUserPath(r.s.init.StatePath)); got != "" {
+	if got := greeterstate.LoadLast(greeterstate.LastUserPath(r.s.init.StatePath)); got != "" {
 		t.Errorf("a failed login remembered user %q", got)
 	}
-	if got := LoadLast(r.s.init.StatePath); got != "" {
+	if got := greeterstate.LoadLast(r.s.init.StatePath); got != "" {
 		t.Errorf("a failed login remembered session %q", got)
 	}
 }
@@ -538,9 +541,9 @@ func TestGreeterUserRowAndPower(t *testing.T) {
 	if r.s.prompt.Username.Text() != "bob" || r.focused != r.s.prompt.Entry || !slices.Contains(r.s.users[1].Button.Classes(), "selected") || slices.Contains(r.s.users[0].Button.Classes(), "selected") {
 		t.Error("a user click fills the name, marks it and focuses the password")
 	}
-	many := make([]User, lockview.MaxListedUsers+1)
+	many := make([]accounts.User, lockview.MaxListedUsers+1)
 	for i := range many {
-		many[i] = User{Name: "u", DisplayName: "U"}
+		many[i] = accounts.User{Name: "u", DisplayName: "U"}
 	}
 	if r := newRig(t, func(i *Init) { i.Users = many }); len(r.s.users) != 0 {
 		t.Error("more users than the cap still listed")
@@ -604,9 +607,11 @@ func TestGreeterSessionPickerAndCaps(t *testing.T) {
 	}
 }
 
-func TestCustomSessionName(t *testing.T) {
-	if CustomSessionName() != "Custom" {
-		t.Errorf("custom = %q", CustomSessionName())
+func TestThePickerNamesTheCommandLinesOwnSession(t *testing.T) {
+	for want, s := range map[string]sessions.Session{"Custom": {ID: "custom"}, "Sway": {ID: "sway", Name: "Sway"}} {
+		if got := sessionLabel(s); got != want {
+			t.Errorf("%+v is labelled %q, want %q", s, got, want)
+		}
 	}
 }
 
@@ -968,7 +973,7 @@ func TestTheLoginIsSavedOffTheLoopBeforeThePromptLeaves(t *testing.T) {
 	if got := onLoop.Load(); got != 0 {
 		t.Errorf("%d writes on the loop's goroutine", got)
 	}
-	if got := LoadLast(LastUserPath(r.s.init.StatePath)); got != "ada" {
+	if got := greeterstate.LoadLast(greeterstate.LastUserPath(r.s.init.StatePath)); got != "ada" {
 		t.Errorf("remembered user = %q", got)
 	}
 }
@@ -998,7 +1003,7 @@ func TestAnAvatarKeepsOnlyWhatItsSlotShows(t *testing.T) {
 	for _, scale := range []int{1, 2, 3} {
 		source := image.NewRGBA(image.Rect(0, 0, 4000, 3000))
 		r := buildRig(t, func(i *Init) {
-			i.Users = []User{{Name: "ada", DisplayName: "Ada", Icon: "/face"}}
+			i.Users = []accounts.User{{Name: "ada", DisplayName: "Ada", Icon: "/face"}}
 		}, &rig{outputs: []image.Point{{1920, 1080}}, timeout: make(chan time.Time), scale: scale, avatar: source})
 		got := r.s.avatarPicture(r.s.init.Users[0])
 		if got == nil {
@@ -1113,7 +1118,7 @@ func TestAvatarsAreDecodedOffTheGreetersStart(t *testing.T) {
 	decodedOn := make(chan uint64, 1)
 	shown := make(chan func(), 8)
 	buildRig(t, func(i *Init) {
-		i.Users = []User{{Name: "ada", DisplayName: "Ada", Icon: "/face"}, {Name: "bob", DisplayName: "Bob"}}
+		i.Users = []accounts.User{{Name: "ada", DisplayName: "Ada", Icon: "/face"}, {Name: "bob", DisplayName: "Bob"}}
 	}, &rig{
 		outputs: []image.Point{{1920, 1080}}, timeout: make(chan time.Time), scale: 1,
 		loadAvatar: func(string) (image.Image, error) {

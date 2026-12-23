@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/stubbedev/lys/login/internal/greeterstate"
 )
 
 func lastLayoutDir(statePath string) string {
@@ -31,7 +33,7 @@ func LoadLayouts(statePath string) map[string]string {
 	}
 	recorded := make(map[string]string, len(entries))
 	for _, e := range entries {
-		if layout := LoadLast(filepath.Join(dir, e.Name())); layout != "" {
+		if layout := greeterstate.LoadLast(filepath.Join(dir, e.Name())); layout != "" {
 			recorded[e.Name()] = layout
 		}
 	}

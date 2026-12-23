@@ -31,9 +31,9 @@ import (
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/login/dmsocket"
+	"github.com/stubbedev/lys/login/internal/accounts"
 	"github.com/stubbedev/lys/login/internal/auth"
 	"github.com/stubbedev/lys/login/internal/dm"
-	"github.com/stubbedev/lys/login/internal/greeter"
 	"github.com/stubbedev/lys/login/internal/layouts"
 	"github.com/stubbedev/lys/ui/app"
 )
@@ -377,7 +377,7 @@ func switchUser(shown bool) func() {
 	if !shown {
 		return nil
 	}
-	if users := greeter.ReadUsers(); len(users) < 2 {
+	if users := accounts.Read(); len(users) < 2 {
 		return nil
 	}
 	if _, err := os.Stat(dm.SwitchSocket.Path(dmsocket.DefaultRuntimeDir)); err != nil {

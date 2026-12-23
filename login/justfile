@@ -35,12 +35,12 @@ race:
 build:
     go build -o /dev/null ./...
 
-# Build the release binary into dist/, as the archive and the Debian and
+# Build the release binaries into dist/, as the archive and the Debian and
 # RPM packages ship it (libpam and the drawing libraries load at runtime
 # through purego); beside it the notice of the wordlist lys-desktop's config
 # links in.
 dist:
-    just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build dist ./cmd/lys-login
+    just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build dist ./cmd/lys-login ./cmd/lys-login-daemon
     install -m 0644 "../desktop/service/bitwarden/generator/eff_large_wordlist.NOTICE" dist/
 
 # Round every float product that reaches an addition or subtraction, as
@@ -59,7 +59,7 @@ fmt-check:
     go run ../ci/formatters
     golangci-lint fmt --diff
 
-# The greeter under the lys-login daemon in one NixOS VM (needs KVM): a login
+# The greeter under lys-login-daemon in one NixOS VM (needs KVM): a login
 # with a wrong and a right password, the hand-over to the session, and the
 # accessibility menu. Screenshots in ./result.
 vms-greeter:
@@ -71,7 +71,7 @@ vms-greeter:
 vms-keyboard:
     nix build -L .#checks.{{ arch() }}-{{ os() }}.login-vms-keyboard
 
-# Sessions under the lys-login daemon in one NixOS VM (needs KVM): the lock
+# Sessions under lys-login-daemon in one NixOS VM (needs KVM): the lock
 # screen's status row and fingerprint, re-keying the login collection, fast
 # user switching, and the daemon upgraded in place.
 vms-sessions:
@@ -106,7 +106,7 @@ archive version arch=arch() dist="dist":
     staging="lys-login-{{ version }}-{{ arch }}-linux"
     rm -rf "${staging}"
     mkdir -p "${staging}"
-    cp "{{ dist }}/lys-login" "{{ dist }}/eff_large_wordlist.NOTICE" LICENSE \
+    cp "{{ dist }}/lys-login" "{{ dist }}/lys-login-daemon" "{{ dist }}/eff_large_wordlist.NOTICE" LICENSE \
         resources/lys-login.service \
         resources/lys-login.sysusers \
         resources/lys-login.tmpfiles \
@@ -130,9 +130,11 @@ smoke-test package:
         exit 1
     }
 
-    status=0
-    lys-login >/dev/null 2>&1 || status=$?
-    [[ ${status} -eq 2 ]] || fail "lys-login without a mode exited ${status}, want its usage (2)"
+    for program in lys-login lys-login-daemon; do
+        status=0
+        "${program}" >/dev/null 2>&1 || status=$?
+        [[ ${status} -eq 2 ]] || fail "${program} without a mode exited ${status}, want its usage (2)"
+    done
 
     for file in /usr/lib/systemd/system/lys-login.service /etc/pam.d/lys-login /etc/pam.d/lys-login-autologin /etc/pam.d/lys-login-fingerprint /etc/pam.d/lys-shell \
         /usr/lib/sysusers.d/lys-login.conf /usr/lib/tmpfiles.d/lys-login.conf /usr/share/polkit-1/actions/dev.stubbe.lys.login.policy; do

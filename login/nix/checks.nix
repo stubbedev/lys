@@ -66,13 +66,13 @@
           system = daemonSystem {session.environment = ["A=b c"];};
           unit = system.systemd.services.lys-login;
           unitFile = "${system.systemd.units."lys-login.service".unit}/lys-login.service";
-          daemonArgs = lib.last (lib.splitString " daemon " unit.serviceConfig.ExecStart);
+          daemonArgs = lib.last (lib.splitString " run " unit.serviceConfig.ExecStart);
         in
           pkgs.runCommand "lys-login-upgrade-unit" {} ''
             for unit in ${unitFile} ${../resources/lys-login.service}; do
               grep -qxF Type=notify "$unit" || { echo "$unit does not start the daemon as Type=notify, so systemd holds or races its start" >&2; exit 1; }
             done
-            for key in Restart RestartSec KeyringMode IgnoreSIGPIPE SendSIGHUP TimeoutStopSec; do
+            for key in SyslogIdentifier Restart RestartSec KeyringMode IgnoreSIGPIPE SendSIGHUP TimeoutStopSec; do
               [ "$(grep "^$key=" ${unitFile})" = "$(grep "^$key=" ${../resources/lys-login.service})" ] || { echo "the NixOS unit's $key differs from the packaged unit's" >&2; exit 1; }
             done
             ${lib.optionalString (!unit.reloadIfChanged) ''echo "a switch does not reload the changed unit" >&2; exit 1''}
@@ -212,7 +212,7 @@
             (builtins.unsafeDiscardStringContext (greetdCommand greeter));
           runsDaemonIn = compositor: sys:
             lib.hasInfix
-            (builtins.unsafeDiscardStringContext " daemon --vt 1 --service lys-login --greeter-user lys-greeter --compositor ${lib.getExe' compositor "lys-wm"} ")
+            (builtins.unsafeDiscardStringContext "/bin/lys-login-daemon run --vt 1 --service lys-login --greeter-user lys-greeter --compositor ${lib.getExe' compositor "lys-wm"} ")
             (builtins.unsafeDiscardStringContext sys.systemd.services.lys-login.serviceConfig.ExecStart);
           defaultCompositor = self.packages.${pkgs.stdenv.hostPlatform.system}.lys-wm;
         in
@@ -246,8 +246,10 @@
         # The package wraps the binary with the libraries it dlopens, libpam
         # above all.
         package = pkgs.runCommand "lys-login-package" {} ''
-          grep -q "${lib.getLib pkgs.pam}/lib" ${pkg}/bin/lys-login || { echo "lys-login lacks libpam on its library path" >&2; exit 1; }
-          grep -q "${pkgs.xkeyboard-config}/share/X11/xkb" ${pkg}/bin/.lys-login-wrapped || { echo "lys-login lacks the keyboard data path" >&2; exit 1; }
+          for program in lys-login lys-login-daemon; do
+            grep -q "${lib.getLib pkgs.pam}/lib" ${pkg}/bin/$program || { echo "$program lacks libpam on its library path" >&2; exit 1; }
+            grep -q "${pkgs.xkeyboard-config}/share/X11/xkb" ${pkg}/bin/.$program-wrapped || { echo "$program lacks the keyboard data path" >&2; exit 1; }
+          done
           grep -q '<action id="dev.stubbe.lys.login.apply-config">' ${pkg}/share/polkit-1/actions/dev.stubbe.lys.login.policy || { echo "lys-login does not install its polkit action" >&2; exit 1; }
           grep -q 'org.freedesktop.policykit.exec.path">${pkg}/bin/lys-login<' ${pkg}/share/polkit-1/actions/dev.stubbe.lys.login.policy || { echo "the apply-config action names no program, so pkexec asks for its own action instead" >&2; exit 1; }
           touch "$out"

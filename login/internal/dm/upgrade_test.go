@@ -28,7 +28,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/login/internal/auth"
 	"github.com/stubbedev/lys/login/internal/cursorrecord"
-	"github.com/stubbedev/lys/login/internal/greeter"
+	"github.com/stubbedev/lys/login/internal/greeteroptions"
 	"github.com/stubbedev/lys/login/internal/keyboard"
 	"github.com/stubbedev/lys/login/internal/keyboard/keyboardtest"
 )
@@ -40,6 +40,7 @@ const (
 	fakeBreakEnv       = "LYS_FAKE_BREAK_RESUME"
 	fakePanicEnv       = "LYS_FAKE_PANIC_RESUME"
 	fakeRootOnlyEnv    = "LYS_FAKE_ROOT_ONLY"
+	fakeNoLoginEnv     = "LYS_FAKE_NO_LOGIN"
 	fakeGreeterFailEnv = "LYS_FAKE_GREETER_FAILS"
 	fakeGreeterSlowEnv = "LYS_FAKE_GREETER_CLOSES_AFTER_START"
 	fakeLoginOrder     = "login-order"
@@ -145,11 +146,12 @@ func fakeOptions(dir, runtime string) Options {
 		Service:     "lys-login",
 		VT:          7,
 		Self:        self,
+		Login:       self,
 		GreeterUser: fakeGreeterUser,
 		Compositor:  []string{"sh"},
 		RuntimeDir:  runtime,
 		HandOverDir: filepath.Join(runtime, "handover"),
-		Greeter:     greeter.Options{ConfigPath: filepath.Join(dir, "etc", "config.yaml"), RuntimePath: filepath.Join(dir, "lys-login", "greeter", "runtime.yaml"), StatePath: filepath.Join(dir, "last-session")},
+		Greeter:     greeteroptions.Options{ConfigPath: filepath.Join(dir, "etc", "config.yaml"), RuntimePath: filepath.Join(dir, "lys-login", "greeter", "runtime.yaml"), StatePath: filepath.Join(dir, "last-session")},
 		CursorDir:   filepath.Join(dir, "cursor"),
 		Keyboard:    keyboard.Sources{Localed: keyboardtest.NoLocaled},
 		Args:        []string{"fake"},
@@ -202,6 +204,9 @@ func fakeDaemon() int {
 }
 
 func fakeResume(ctx context.Context, dh host) error {
+	if os.Getenv(fakeNoLoginEnv) != "" {
+		dh.o.Login = filepath.Join(dh.o.RuntimeDir, "no-lys-login")
+	}
 	args := os.Args[2:]
 	check := args[0] == "--"+ResumeCheckFlag
 	if check {
@@ -228,7 +233,7 @@ func fakeResume(ctx context.Context, dh host) error {
 
 func fakeGreeterWorker() int {
 	if os.Getenv(fakeGreeterFailEnv) != "" {
-		fmt.Fprint(os.Stderr, "xwayland: :0 is another user's: remove /tmp/.X0-lock: permission denied\nlys-login worker greeter: the greeter's compositor exited: exit status 1")
+		fmt.Fprint(os.Stderr, "xwayland: :0 is another user's: remove /tmp/.X0-lock: permission denied\nlys-login-daemon worker greeter: the greeter's compositor exited: exit status 1")
 		return 1
 	}
 	stop := make(chan os.Signal, 1)
@@ -824,6 +829,19 @@ func TestAPreflightRefusalLeavesTheOldDaemonAndSaysWhy(t *testing.T) {
 	}
 }
 
+func TestABuildWithoutItsLoginScreenIsRefusedBeforeTheUpgrade(t *testing.T) {
+	d := startFakeDM(t)
+	d.awaitGreeter(1)
+	cmdline := d.cmdline()
+	_, err := d.upgrade(nextBuild(t, fakeNoLoginEnv+"=1"))
+	if err == nil || !strings.Contains(err.Error(), "the greeter's program") || !strings.Contains(err.Error(), "no-lys-login") {
+		t.Errorf("upgrade = %v, want the missing lys-login named", err)
+	}
+	if got := d.cmdline(); got != cmdline {
+		t.Errorf("the daemon now runs %q", got)
+	}
+}
+
 func TestAResumeThatFailsGoesBackToTheOldDaemon(t *testing.T) {
 	for name, tc := range map[string]struct{ env, says string }{
 		"refuses the handover": {fakeBreakEnv + "=1", "this daemon is to run in"},
@@ -1394,7 +1412,7 @@ func stoppedDaemon(t *testing.T, dir string, ready func() error) ([]int, error) 
 		stop:     func(worker int) error { stopped = append(stopped, worker); return nil },
 		warnings: newWarningLogger(os.Stderr, ""),
 	}
-	o := Options{UserDB: fakeGreeterAccount(t), RuntimeDir: dir, GreeterUser: fakeGreeterUser, HandOverDir: filepath.Join(dir, "handover"), Greeter: greeter.Options{ConfigPath: filepath.Join(dir, "config.yaml"), RuntimePath: filepath.Join(dir, "greeter", "runtime.yaml")}}
+	o := Options{UserDB: fakeGreeterAccount(t), RuntimeDir: dir, GreeterUser: fakeGreeterUser, HandOverDir: filepath.Join(dir, "handover"), Greeter: greeteroptions.Options{ConfigPath: filepath.Join(dir, "config.yaml"), RuntimePath: filepath.Join(dir, "greeter", "runtime.yaml")}}
 	err := host{o: o, c: c, mayUpgrade: rootOnly}.run(ctx, nil, ready)
 	return stopped, err
 }

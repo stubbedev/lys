@@ -427,6 +427,14 @@ func readHandover(fd int) (handover, error) {
 	return parseHandover(data)
 }
 
+// CheckLogin reports whether the lys-login the greeter runs is there.
+func (o Options) CheckLogin() error {
+	if _, err := exec.LookPath(o.Login); err != nil {
+		return fmt.Errorf("the greeter's program: %w", err)
+	}
+	return nil
+}
+
 func CheckResume(stateFD int, o Options, out io.Writer) error {
 	h, err := readHandover(stateFD)
 	if err != nil {
@@ -440,6 +448,9 @@ func CheckResume(stateFD int, o Options, out io.Writer) error {
 	}
 	if _, err := exec.LookPath(o.Compositor[0]); err != nil {
 		return fmt.Errorf("the greeter's compositor: %w", err)
+	}
+	if err := o.CheckLogin(); err != nil {
+		return err
 	}
 	_, err = fmt.Fprintln(out, preflightOK)
 	return err

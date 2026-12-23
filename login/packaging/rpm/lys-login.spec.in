@@ -37,7 +37,7 @@ The package enables nothing: switch to it with systemctl enable lys-login after 
 
 %install
 install -d %{buildroot}%{_bindir}
-install -m 0755 lys-login %{buildroot}%{_bindir}/
+install -m 0755 lys-login lys-login-daemon %{buildroot}%{_bindir}/
 
 install -d %{buildroot}%{_unitdir}
 install -m 0644 lys-login.service %{buildroot}%{_unitdir}/
@@ -54,10 +54,12 @@ install -m 0644 pam/fedora/lys-login pam/fedora/lys-login-autologin pam/fedora/l
 %systemd_post lys-login.service
 %tmpfiles_create lys-login.conf
 if selinuxenabled; then
-    if [ "$1" -eq 1 ]; then
-        semanage fcontext -a -t xdm_exec_t %{_bindir}/lys-login
-    fi
-    restorecon %{_bindir}/lys-login
+    for program in lys-login lys-login-daemon; do
+        if ! matchpathcon -n "%{_bindir}/${program}" | grep -q :xdm_exec_t:; then
+            semanage fcontext -a -t xdm_exec_t "%{_bindir}/${program}"
+        fi
+        restorecon "%{_bindir}/${program}"
+    done
 fi
 
 if [ "$1" -gt 1 ] && systemctl is-active --quiet lys-login.service; then
@@ -73,11 +75,13 @@ fi
 %systemd_postun lys-login.service
 if [ "$1" -eq 0 ] && selinuxenabled; then
     semanage fcontext -d %{_bindir}/lys-login
+    semanage fcontext -d %{_bindir}/lys-login-daemon
 fi
 
 %files
 %license LICENSE eff_large_wordlist.NOTICE
 %{_bindir}/lys-login
+%{_bindir}/lys-login-daemon
 %{_unitdir}/lys-login.service
 %{_sysusersdir}/lys-login.conf
 %{_tmpfilesdir}/lys-login.conf

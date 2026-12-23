@@ -21,7 +21,9 @@ import (
 	"github.com/stubbedev/lys/lib/uaccess"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
-	"github.com/stubbedev/lys/login/internal/greeter"
+	"github.com/stubbedev/lys/login/internal/accounts"
+	"github.com/stubbedev/lys/login/internal/cursorrecord"
+	"github.com/stubbedev/lys/login/internal/greeterstate"
 	"github.com/stubbedev/lys/login/internal/keyboard"
 )
 
@@ -36,9 +38,9 @@ const look = "borders:\n  width: 0\ngaps:\n  inner: 0\n  outer: 0\ndecoration:\n
 
 type Config struct {
 	Greet    []string
-	Cursor   greeter.Cursor
+	Cursor   cursorrecord.Cursor
 	Keyboard xkb.Names
-	A11y     greeter.Accessibility
+	A11y     greeterstate.Accessibility
 }
 
 const lid = "lid_action: logind\n"
@@ -64,7 +66,7 @@ func (c Config) YAML() string {
 	return b.String()
 }
 
-func writeKeyboard(b *strings.Builder, names xkb.Names, a11y greeter.Accessibility) {
+func writeKeyboard(b *strings.Builder, names xkb.Names, a11y greeterstate.Accessibility) {
 	keys := a11y.WMConfig()
 	if names == (xkb.Names{}) && keys == "" {
 		return
@@ -111,14 +113,20 @@ func (s Sources) Settings() config.LoginGreeterConfig {
 	return cfg.Login.Greeter
 }
 
-func (s Sources) Config(settings config.LoginGreeterConfig, users []greeter.User, greet []string) Config {
+func (s Sources) Config(settings config.LoginGreeterConfig, users []accounts.User, greet []string) Config {
 	return Config{Greet: greet, Cursor: s.Cursor(settings, users), Keyboard: s.KeyboardNames(), A11y: s.Accessibility()}
 }
 
-// Cursor is the cursor the next greeter shows: the greeter's config,
-// else the record the remembered user's last session left.
-func (s Sources) Cursor(settings config.LoginGreeterConfig, users []greeter.User) greeter.Cursor {
-	return greeter.KioskCursor(settings, s.CursorDir, users, greeter.LoadLast(greeter.LastUserPath(s.StatePath)))
+// Cursor is the cursor the next greeter shows: the greeter's config over
+// the record the last session of the remembered user, else of the only
+// user, left. It reads no dotfiles: the display manager runs as root, and
+// opens nothing a user controls.
+func (s Sources) Cursor(settings config.LoginGreeterConfig, users []accounts.User) cursorrecord.Cursor {
+	var recorded cursorrecord.Cursor
+	if u, ok := accounts.Remembered(users, greeterstate.LoadLast(greeterstate.LastUserPath(s.StatePath))); ok && settings.MatchCursor {
+		recorded = cursorrecord.Recorded(s.CursorDir, u.UID)
+	}
+	return cursorrecord.Resolve(settings, recorded)
 }
 
 func (s Sources) KeyboardNames() xkb.Names {
@@ -136,8 +144,8 @@ func (s Sources) KeyboardNames() xkb.Names {
 	return r.Names
 }
 
-func (s Sources) Accessibility() greeter.Accessibility {
-	a, err := greeter.LoadAccessibility(s.StatePath)
+func (s Sources) Accessibility() greeterstate.Accessibility {
+	a, err := greeterstate.LoadAccessibility(s.StatePath)
 	if err != nil {
 		log.Printf("kiosk: the greeter starts without sticky or slow keys: %v", err)
 	}

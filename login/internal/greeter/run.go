@@ -1,3 +1,7 @@
+// Package greeter is `lys-login greet`: the login screen in its greeter
+// mode, as a greetd greeter. It runs as the single client of the lys-wm
+// kiosk the display manager or `lys-login kiosk` starts, drives the login
+// over the greetd IPC socket, and exits once the chosen session starts.
 package greeter
 
 import (
@@ -29,6 +33,8 @@ import (
 	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/login/internal/auth"
+	"github.com/stubbedev/lys/login/internal/cursorrecord"
+	"github.com/stubbedev/lys/login/internal/greeterstate"
 	"github.com/stubbedev/lys/login/internal/layouts"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -39,7 +45,7 @@ import (
 func Run(init Init) error {
 	// lys-ui draws the cursor client-side from the XCURSOR_* theme: set
 	// the resolved one before connecting.
-	ApplyCursor(ResolveCursor(init.Config.Login.Greeter, detectLastCursor(init)))
+	ApplyCursor(cursorrecord.Resolve(init.Config.Login.Greeter, detectLastCursor(init)))
 
 	// The stylesheet's font families and weights resolve through the
 	// system store, as in the shell (the clock's 700 weight).
@@ -131,7 +137,7 @@ func Run(init Init) error {
 		after:           time.After,
 		wall:            wall,
 		now:             wall.Now,
-		saveLast:        SaveLast,
+		saveLast:        greeterstate.SaveLast,
 		power:           power.press,
 		backdrops:       backdrops,
 		prepared:        prepared,

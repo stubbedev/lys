@@ -30,7 +30,7 @@ sudo systemctl enable lys-login
 ```
 
 Reboot. The greeter offers the `lys-wm` session. With SELinux enabled,
-`/usr/bin/lys-login` is labelled `xdm_exec_t`.
+`/usr/bin/lys-login-daemon` and `/usr/bin/lys-login` are labelled `xdm_exec_t`.
 [lys-login on Debian, Ubuntu and Fedora](/login/install/packages) covers the
 greeter's config, autologin and how to revert.
 

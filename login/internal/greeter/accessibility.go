@@ -1,79 +1,56 @@
 package greeter
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"log"
-	"os"
-	"path/filepath"
-	"slices"
-	"strings"
 	"sync"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/login/internal/greeterstate"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
-type A11yOption uint8
-
-const (
-	ScreenReader A11yOption = iota
-	LargeText
-	HighContrast
-	StickyKeys
-	SlowKeys
-	a11yOptions
-)
-
-// a11yFeature is one option: its name in the state file, its label,
-// whether the greeter can offer it, how it is turned on or off, and the
-// lys-wm config it adds while on.
+// a11yFeature is one option: its label, whether the greeter
+// can offer it, and how it is turned on or off.
 type a11yFeature struct {
-	name, label string
-	offered     func(a11yDeps) bool
-	enact       func(s *screen, on bool)
-	wmConfig    string
+	label   string
+	offered func(a11yDeps) bool
+	enact   func(s *screen, on bool)
 }
 
-var a11yFeatures = [a11yOptions]a11yFeature{
-	ScreenReader: {
-		name: "screen-reader", label: "greeter-screen-reader",
+var a11yFeatures = [greeterstate.A11yOptions]a11yFeature{
+	greeterstate.ScreenReader: {
+		label:   "greeter-screen-reader",
 		offered: func(d a11yDeps) bool { return d.readerFound },
 		enact:   (*screen).screenReader,
 	},
-	LargeText: {
-		name: "large-text", label: "greeter-large-text",
+	greeterstate.LargeText: {
+		label:   "greeter-large-text",
 		offered: always,
 		enact:   func(s *screen, on bool) { s.d.a11y.textScale(largeTextScale(on)) },
 	},
-	HighContrast: {
-		name: "high-contrast", label: "greeter-high-contrast",
+	greeterstate.HighContrast: {
+		label:   "greeter-high-contrast",
 		offered: always,
 		enact:   func(s *screen, on bool) { s.d.a11y.highContrast(on) },
 	},
-	StickyKeys: {
-		name: "sticky-keys", label: "greeter-sticky-keys",
-		offered:  wmDispatches,
-		enact:    dispatching(stickyKeysAction),
-		wmConfig: "    sticky_keys: true\n",
+	greeterstate.StickyKeys: {
+		label:   "greeter-sticky-keys",
+		offered: wmDispatches,
+		enact:   dispatching(stickyKeysAction),
 	},
-	SlowKeys: {
-		name: "slow-keys", label: "greeter-slow-keys",
-		offered:  wmDispatches,
-		enact:    dispatching(slowKeysAction),
-		wmConfig: fmt.Sprintf("    slow_keys: %d\n", SlowKeysDelay.Milliseconds()),
+	greeterstate.SlowKeys: {
+		label:   "greeter-slow-keys",
+		offered: wmDispatches,
+		enact:   dispatching(slowKeysAction),
 	},
 }
-
-func (o A11yOption) String() string { return a11yFeatures[o].name }
 
 func always(a11yDeps) bool { return true }
 
@@ -95,77 +72,12 @@ func stickyKeysAction(on bool) string { return "stickykeys " + onOff(on) }
 
 func slowKeysAction(on bool) string {
 	if on {
-		return fmt.Sprintf("slowkeys %d", SlowKeysDelay.Milliseconds())
+		return fmt.Sprintf("slowkeys %d", greeterstate.SlowKeysDelay.Milliseconds())
 	}
 	return "slowkeys 0"
 }
 
-type Accessibility [a11yOptions]bool
-
-const (
-	LargeTextScale = 1.5
-	SlowKeysDelay  = 300 * time.Millisecond
-)
-
-func AccessibilityPath(statePath string) string {
-	return filepath.Join(filepath.Dir(statePath), "accessibility")
-}
-
-func LoadAccessibility(statePath string) (Accessibility, error) {
-	path := AccessibilityPath(statePath)
-	data, err := os.ReadFile(path) //nolint:gosec // the greeter's own state file
-	if errors.Is(err, fs.ErrNotExist) {
-		return Accessibility{}, nil
-	}
-	if err != nil {
-		return Accessibility{}, fmt.Errorf("greeter: read %s: %w", path, err)
-	}
-	return parseAccessibility(path, string(data))
-}
-
-func parseAccessibility(path, data string) (Accessibility, error) {
-	var a Accessibility
-	for line := range strings.Lines(data) {
-		name := strings.TrimSpace(line)
-		if name == "" {
-			continue
-		}
-		i := slices.IndexFunc(a11yFeatures[:], func(f a11yFeature) bool { return f.name == name })
-		if i < 0 {
-			return Accessibility{}, fmt.Errorf("greeter: %s names %q, not one of %v", path, name, a11yOptionNames())
-		}
-		a[i] = true
-	}
-	return a, nil
-}
-
-func a11yOptionNames() []string {
-	names := make([]string, 0, a11yOptions)
-	for _, f := range a11yFeatures {
-		names = append(names, f.name)
-	}
-	return names
-}
-
-func (a Accessibility) String() string {
-	var b strings.Builder
-	for o, on := range a {
-		if on {
-			b.WriteString(a11yFeatures[o].name + "\n")
-		}
-	}
-	return b.String()
-}
-
-func (a Accessibility) WMConfig() string {
-	var b strings.Builder
-	for o, on := range a {
-		if on {
-			b.WriteString(a11yFeatures[o].wmConfig)
-		}
-	}
-	return b.String()
-}
+const LargeTextScale = 1.5
 
 type a11yDeps struct {
 	readerFound  bool
@@ -178,13 +90,13 @@ type a11yDeps struct {
 
 type a11yMenu struct {
 	button    *widget.Button
-	rows      [a11yOptions]*widget.SwitchRow
+	rows      [greeterstate.A11yOptions]*widget.SwitchRow
 	content   *widget.Box
 	close     func()
 	stopRead  func()
-	state     Accessibility
+	state     greeterstate.Accessibility
 	applying  bool
-	available [a11yOptions]bool
+	available [greeterstate.A11yOptions]bool
 	saveSeq   uint64
 	saveMu    sync.Mutex
 	savedSeq  uint64
@@ -204,7 +116,7 @@ func (s *screen) a11yButton(font render.Font) *widget.Box {
 	px := widgets.TextPx(styling.Body, 1)
 	m.content = widget.NewBox(widget.Column, th.Spacing/2, 0)
 	m.content.AddClass("lock-a11y-menu")
-	for o := range a11yOptions {
+	for o := range greeterstate.A11yOptions {
 		row := widget.NewSwitchRow(widget.TextFace{Font: font, Px: px}, t(a11yFeatures[o].label), "", func(on bool) { s.setA11y(o, on) })
 		row.SetAccessibleName(t(a11yFeatures[o].label))
 		row.Switch().SetAccessibleName(t(a11yFeatures[o].label))
@@ -227,7 +139,7 @@ func (s *screen) toggleA11yMenu() {
 		return
 	}
 	var first widget.Widget
-	for o := range a11yOptions {
+	for o := range greeterstate.A11yOptions {
 		if m.available[o] {
 			first = m.rows[o].Switch()
 			break
@@ -236,23 +148,23 @@ func (s *screen) toggleA11yMenu() {
 	m.close = s.d.a11y.popover(m.button, m.content, first, func() { m.close = nil })
 }
 
-func (s *screen) applyA11y(a Accessibility) {
+func (s *screen) applyA11y(a greeterstate.Accessibility) {
 	m := &s.a11y
 	m.applying = true
-	for o := range a11yOptions {
+	for o := range greeterstate.A11yOptions {
 		if a[o] && m.available[o] {
 			m.rows[o].Set(true)
 		}
 	}
 	m.applying = false
-	for o := range a11yOptions {
+	for o := range greeterstate.A11yOptions {
 		if m.state[o] {
 			s.enactA11y(o, true)
 		}
 	}
 }
 
-func (s *screen) setA11y(o A11yOption, on bool) {
+func (s *screen) setA11y(o greeterstate.A11yOption, on bool) {
 	m := &s.a11y
 	if m.state[o] == on {
 		return
@@ -273,13 +185,13 @@ func (s *screen) setA11y(o A11yOption, on bool) {
 			return
 		}
 		m.savedSeq = seq
-		if err := s.d.saveLast(AccessibilityPath(s.init.StatePath), state.String()); err != nil {
+		if err := s.d.saveLast(greeterstate.AccessibilityPath(s.init.StatePath), state.String()); err != nil {
 			log.Printf("greeter: remember the accessibility settings: %v", err)
 		}
 	})
 }
 
-func (s *screen) enactA11y(o A11yOption, on bool) { a11yFeatures[o].enact(s, on) }
+func (s *screen) enactA11y(o greeterstate.A11yOption, on bool) { a11yFeatures[o].enact(s, on) }
 
 func (s *screen) screenReader(on bool) {
 	m := &s.a11y
@@ -296,10 +208,10 @@ func (s *screen) screenReader(on bool) {
 }
 
 func (s *screen) toggleScreenReader() {
-	if !s.a11y.available[ScreenReader] {
+	if !s.a11y.available[greeterstate.ScreenReader] {
 		return
 	}
-	s.a11y.rows[ScreenReader].Set(!s.a11y.state[ScreenReader])
+	s.a11y.rows[greeterstate.ScreenReader].Set(!s.a11y.state[greeterstate.ScreenReader])
 }
 
 func onOff(on bool) string {

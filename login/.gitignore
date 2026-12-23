@@ -1,4 +1,5 @@
 /lys-login
+/lys-login-daemon
 /result
 *.test
 /.direnv

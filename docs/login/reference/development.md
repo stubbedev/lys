@@ -14,7 +14,7 @@ private D-Bus the tests use.
 | `just race` | Tests under the race detector. |
 | `just build` | Compile every package. |
 | `just fmt` | Round every float product before it is added (`ci/fusefix`), then format all Go sources (gofumpt, gci). |
-| `just dist` | Release binary in `dist/`, pure Go, with the standard loader and the wordlist notice. |
+| `just dist` | Release binaries in `dist/`, pure Go, with the standard loader and the wordlist notice. |
 | `just distro-vm <debian\|fedora>` | Build, install and log in through the `.deb` or `.rpm` in a cloud VM (KVM, guest network). |
 
 NixOS VM checks (KVM), each `just <name>`. A check boots one VM and runs its

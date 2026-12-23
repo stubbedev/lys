@@ -19,10 +19,13 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/login/internal/accounts"
 	"github.com/stubbedev/lys/login/internal/auth"
 	"github.com/stubbedev/lys/login/internal/fprint"
+	"github.com/stubbedev/lys/login/internal/greeterstate"
 	"github.com/stubbedev/lys/login/internal/layouts"
 	loginscreen "github.com/stubbedev/lys/login/internal/screen"
+	"github.com/stubbedev/lys/login/internal/sessions"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -30,8 +33,9 @@ import (
 // t is the greeter's t! (lys-greeter.ftl, the desktop locale).
 func t(id string) string { return i18n.Greeter().Get(id) }
 
-// CustomSessionName labels the explicit `-- <argv>` session.
-func CustomSessionName() string { return t("greeter-custom-session") }
+// sessionLabel is s's name in the picker; the session given after "--" has
+// none of its own.
+func sessionLabel(s sessions.Session) string { return cmp.Or(s.Name, t("greeter-custom-session")) }
 
 const handOverWait = 2 * time.Second
 
@@ -39,12 +43,12 @@ const handOverWait = 2 * time.Second
 type Init struct {
 	Config *config.Config
 	// Sessions is non-empty (main enforces it).
-	Sessions    []Session
-	Users       []User
+	Sessions    []sessions.Session
+	Users       []accounts.User
 	LastSession string
 	LastUser    string
 	Layouts     map[string]string
-	A11y        Accessibility
+	A11y        greeterstate.Accessibility
 	StatePath   string
 	SessionEnv  []string
 	OnPresented func()
@@ -163,7 +167,7 @@ type screen struct {
 // userButton is one account in the user list.
 type userButton struct {
 	*lockview.UserButton
-	user User
+	user accounts.User
 }
 
 // newScreen builds the greeter view: the login screen in its greeter
@@ -177,7 +181,7 @@ func newScreen(init Init, font render.Font, sheet *widget.Stylesheet, d deps) *s
 
 	names := make([]string, len(init.Sessions))
 	for i, sess := range init.Sessions {
-		names[i] = sess.Name
+		names[i] = sessionLabel(sess)
 		if sess.ID == init.LastSession && init.LastSession != "" {
 			s.selected = i
 		}
@@ -360,12 +364,12 @@ func (s *screen) pickUser(picked *userButton) {
 
 // avatarPicture is the user's image at the size their tile shows it, nil
 // when they have none that reads.
-func (s *screen) avatarPicture(u User) image.Image {
+func (s *screen) avatarPicture(u accounts.User) image.Image {
 	return lockview.AvatarPicture(s.d.loadAvatar, u.Icon, s.d.outputScale())
 }
 
 // selectedSession is the session the picker shows.
-func (s *screen) selectedSession() Session {
+func (s *screen) selectedSession() sessions.Session {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.init.Sessions[s.selected]
@@ -564,7 +568,7 @@ func (s *screen) remember(l rememberedLogin) {
 	if l.user == "" {
 		return
 	}
-	if err := s.d.saveLast(LastUserPath(s.init.StatePath), l.user); err != nil {
+	if err := s.d.saveLast(greeterstate.LastUserPath(s.init.StatePath), l.user); err != nil {
 		log.Printf("greeter: could not save last user: %v", err)
 	}
 	path, ok := LastLayoutPath(s.init.StatePath, l.user)

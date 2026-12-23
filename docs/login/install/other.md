@@ -4,16 +4,16 @@ Run the display manager from the release archive, or only the greeter, in the sa
 
 ## Display manager from the archive
 
-`lys-login-<version>-<arch>-linux.tar.gz` (`x86_64`, `aarch64`) holds the binary,
+`lys-login-<version>-<arch>-linux.tar.gz` (`x86_64`, `aarch64`) holds the binaries,
 unit, sysusers and tmpfiles files, the polkit action, and both distributions' PAM
 files under `pam/`.
-The binary uses the standard program interpreter; the unit expects
-`/usr/bin/lys-login` and `/usr/bin/lys-wm` (lys-wm's archive is in the same
+The binaries use the standard program interpreter; the unit expects
+`/usr/bin/lys-login-daemon`, `/usr/bin/lys-login` beside it and `/usr/bin/lys-wm` (lys-wm's archive is in the same
 [release](https://github.com/stubbedev/lys/releases/latest)). From the unpacked
 directory:
 
 ```sh
-sudo install -m 0755 lys-login /usr/bin/lys-login
+sudo install -m 0755 lys-login lys-login-daemon /usr/bin/
 sudo install -m 0644 lys-login.service /usr/lib/systemd/system/
 sudo install -D -m 0644 lys-login.sysusers /usr/lib/sysusers.d/lys-login.conf
 sudo install -D -m 0644 lys-login.tmpfiles /usr/lib/tmpfiles.d/lys-login.conf

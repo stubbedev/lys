@@ -179,7 +179,7 @@ self: {
 
   upgradeScript = pkgs.writeShellScript "lys-login-upgrade" ''
     ${config.systemd.package}/bin/systemctl start ${userdbSocket}
-    if said=$(${lib.escapeShellArgs ([(lib.getExe' cfg.package "lys-login") "upgrade" "--"] ++ daemonArgs)} 2>&1); then
+    if said=$(${lib.escapeShellArgs ([(lib.getExe' cfg.package "lys-login-daemon") "upgrade" "--"] ++ daemonArgs)} 2>&1); then
       printf '%s\n' "$said"
       exit 0
     fi
@@ -549,7 +549,7 @@ in {
         serviceConfig =
           packagedService
           // {
-            ExecStart = lib.escapeShellArgs ([(lib.getExe' cfg.package "lys-login") "daemon"] ++ daemonArgs);
+            ExecStart = lib.escapeShellArgs ([(lib.getExe' cfg.package "lys-login-daemon") "run"] ++ daemonArgs);
             ExecReload = upgradeScript;
           };
       };

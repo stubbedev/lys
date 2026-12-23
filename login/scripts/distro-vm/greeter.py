@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A stand-in for the greeter's kiosk: lys-login daemon starts it as the
+"""A stand-in for the greeter's kiosk: lys-login-daemon starts it as the
 compositor, and it speaks the greetd protocol on GREETD_SOCK the way the
 greeter does. The first time it logs in with a wrong and then the right
 password and starts the session, which stops it; once the session ends and the daemon

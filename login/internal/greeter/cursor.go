@@ -10,8 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/login/internal/accounts"
 	"github.com/stubbedev/lys/login/internal/cursorrecord"
 	"github.com/stubbedev/lys/ui/gtksettings"
 )
@@ -34,43 +33,40 @@ import (
 // before connecting. The bundled-PNG fallback the Rust greeter works
 // around does not exist here.
 
-// Cursor is what one source found; either side may be missing.
-type Cursor = cursorrecord.Cursor
-
 // DetectCursor is the cursor u's session shows: the record under
 // records, then the dotfiles in u's home; session is the remembered
 // session id, whose compositor is consulted first. A dotfile the
 // greeter can read but not parse is logged and skipped.
-func DetectCursor(records string, u User, session string) Cursor {
+func DetectCursor(records string, u accounts.User, session string) cursorrecord.Cursor {
 	home := u.Home
 	read := func(rel string) string {
 		data, _ := os.ReadFile(filepath.Join(home, rel)) //nolint:gosec // best-effort dotfile read
 		return string(data)
 	}
-	found := recordedCursor(records, u.UID)
+	found := cursorrecord.Recorded(records, u.UID)
 	if found.Complete() {
 		return found
 	}
-	niri := func() Cursor { return parseNiri(read(".config/niri/config.kdl")) }
-	sway := func() Cursor { return parseSway(read(".config/sway/config")) }
-	environment := func() Cursor {
+	niri := func() cursorrecord.Cursor { return parseNiri(read(".config/niri/config.kdl")) }
+	sway := func() cursorrecord.Cursor { return parseSway(read(".config/sway/config")) }
+	environment := func() cursorrecord.Cursor {
 		c, err := environmentDCursor(filepath.Join(home, environmentDDir))
 		if err != nil {
 			log.Printf("greeter: %v", err)
 		}
 		return c
 	}
-	sources := []func() Cursor{environment, niri, sway}
+	sources := []func() cursorrecord.Cursor{environment, niri, sway}
 	switch session = strings.ToLower(session); {
 	case strings.Contains(session, "niri"):
-		sources = []func() Cursor{niri, environment, sway}
+		sources = []func() cursorrecord.Cursor{niri, environment, sway}
 	case strings.Contains(session, "sway"):
-		sources = []func() Cursor{sway, environment, niri}
+		sources = []func() cursorrecord.Cursor{sway, environment, niri}
 	}
 	sources = append(sources,
-		func() Cursor { return parseGTKSettings(read(".config/gtk-4.0/settings.ini")) },
-		func() Cursor { return parseGTKSettings(read(".config/gtk-3.0/settings.ini")) },
-		func() Cursor { return parseIndexTheme(read(".icons/default/index.theme")) },
+		func() cursorrecord.Cursor { return parseGTKSettings(read(".config/gtk-4.0/settings.ini")) },
+		func() cursorrecord.Cursor { return parseGTKSettings(read(".config/gtk-3.0/settings.ini")) },
+		func() cursorrecord.Cursor { return parseIndexTheme(read(".icons/default/index.theme")) },
 	)
 	for _, source := range sources {
 		if found.Complete() {
@@ -81,95 +77,35 @@ func DetectCursor(records string, u User, session string) Cursor {
 	return found
 }
 
-// cursorUser is whose cursor the greeter shows: the remembered user's,
-// else the only user's; false for neither.
-func cursorUser(users []User, lastUser string) (User, bool) {
-	for _, u := range users {
-		if u.Name == lastUser && lastUser != "" {
-			return u, true
-		}
-	}
-	if len(users) == 1 {
-		return users[0], true
-	}
-	return User{}, false
-}
-
-// detectLastCursor is the cursor cursorUser's last session showed,
+// detectLastCursor is the cursor the remembered user's last session showed,
 // none without such a user or with match-cursor off.
-func detectLastCursor(init Init) Cursor {
-	u, ok := cursorUser(init.Users, init.LastUser)
+func detectLastCursor(init Init) cursorrecord.Cursor {
+	u, ok := accounts.Remembered(init.Users, init.LastUser)
 	if !ok || !init.Config.Login.Greeter.MatchCursor {
-		return Cursor{}
+		return cursorrecord.Cursor{}
 	}
 	return DetectCursor(cursorrecord.Dir, u, init.LastSession)
 }
 
-// KioskCursor is the cursor the display manager has the greeter's
-// kiosk compositor draw: ResolveCursor over the record the last
-// session of lastUser, else of the only user, left under records. It
-// reads no dotfiles: the display manager runs as root, and opens
-// nothing a user controls.
-func KioskCursor(g config.LoginGreeterConfig, records string, users []User, lastUser string) Cursor {
-	var recorded Cursor
-	if u, ok := cursorUser(users, lastUser); ok && g.MatchCursor {
-		recorded = recordedCursor(records, u.UID)
-	}
-	return ResolveCursor(g, recorded)
-}
-
-// ResolveCursor is the cursor the greeter shows. With match-cursor on:
-// what the last session showed (detected), the XCURSOR_* environment,
-// then cursor-theme and cursor-size. With it off: cursor-theme and
-// cursor-size, an empty theme leaving the environment's. The theme may
-// stay "".
-func ResolveCursor(g config.LoginGreeterConfig, detected Cursor) Cursor {
-	configured := Cursor{Theme: g.CursorTheme, Size: g.CursorSize}
-	env, _, err := cursorrecord.FromEnv(xdg.OS)
-	if err != nil {
-		log.Printf("greeter: the environment's cursor: %v", err)
-	}
-	resolved := configured.Or(env)
-	if g.MatchCursor {
-		resolved = detected.Or(env).Or(configured)
-	}
-	resolved.Size = max(resolved.Size, 1)
-	return resolved
-}
-
 // ApplyCursor exports the resolved cursor for lys-ui's theme loader.
-func ApplyCursor(c Cursor) {
+func ApplyCursor(c cursorrecord.Cursor) {
 	if c.Theme != "" {
 		_ = os.Setenv("XCURSOR_THEME", c.Theme)
 	}
 	_ = os.Setenv("XCURSOR_SIZE", strconv.FormatUint(uint64(c.Size), 10))
 }
 
-// recordedCursor is the cursor uid's last session recorded under
-// records; none when it left no record or the record cannot be read,
-// which is logged.
-func recordedCursor(records string, uid uint32) Cursor {
-	c, err := cursorrecord.Read(records, uid)
-	if err != nil {
-		if !errors.Is(err, fs.ErrNotExist) {
-			log.Printf("greeter: %v", err)
-		}
-		return Cursor{}
-	}
-	return c
-}
-
 const environmentDDir = ".config/environment.d"
 
-func environmentDCursor(dir string) (Cursor, error) {
+func environmentDCursor(dir string) (cursorrecord.Cursor, error) {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
-		return Cursor{}, nil
+		return cursorrecord.Cursor{}, nil
 	}
 	if err != nil {
-		return Cursor{}, fmt.Errorf("read the cursor from %s: %w", dir, err)
+		return cursorrecord.Cursor{}, fmt.Errorf("read the cursor from %s: %w", dir, err)
 	}
-	var c Cursor
+	var c cursorrecord.Cursor
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".conf") {
 			continue
@@ -177,19 +113,19 @@ func environmentDCursor(dir string) (Cursor, error) {
 		path := filepath.Join(dir, e.Name())
 		data, err := os.ReadFile(path) //nolint:gosec // best-effort dotfile read
 		if err != nil {
-			return Cursor{}, fmt.Errorf("read the cursor from %s: %w", path, err)
+			return cursorrecord.Cursor{}, fmt.Errorf("read the cursor from %s: %w", path, err)
 		}
 		file, err := parseEnvironmentD(string(data))
 		if err != nil {
-			return Cursor{}, fmt.Errorf("read the cursor from %s: %w", path, err)
+			return cursorrecord.Cursor{}, fmt.Errorf("read the cursor from %s: %w", path, err)
 		}
 		c = file.Or(c)
 	}
 	return c, nil
 }
 
-func parseEnvironmentD(text string) (Cursor, error) {
-	var c Cursor
+func parseEnvironmentD(text string) (cursorrecord.Cursor, error) {
+	var c cursorrecord.Cursor
 	for i, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
@@ -198,14 +134,14 @@ func parseEnvironmentD(text string) (Cursor, error) {
 		key, value, ok := strings.Cut(line, "=")
 		key = strings.TrimSpace(key)
 		if !ok || key == "" || strings.ContainsAny(key, " \t") {
-			return Cursor{}, fmt.Errorf("line %d: %q is no KEY=VALUE assignment", i+1, line)
+			return cursorrecord.Cursor{}, fmt.Errorf("line %d: %q is no KEY=VALUE assignment", i+1, line)
 		}
 		if key != "XCURSOR_THEME" && key != "XCURSOR_SIZE" {
 			continue
 		}
 		value = unquote(strings.TrimSpace(value))
 		if strings.Contains(value, "$") {
-			return Cursor{}, fmt.Errorf("line %d: %s=%s references a variable", i+1, key, value)
+			return cursorrecord.Cursor{}, fmt.Errorf("line %d: %s=%s references a variable", i+1, key, value)
 		}
 		if key == "XCURSOR_THEME" {
 			c.Theme = value
@@ -213,7 +149,7 @@ func parseEnvironmentD(text string) (Cursor, error) {
 		}
 		size, err := strconv.ParseUint(value, 10, 32)
 		if err != nil || size == 0 {
-			return Cursor{}, fmt.Errorf("line %d: XCURSOR_SIZE=%s is no positive size", i+1, value)
+			return cursorrecord.Cursor{}, fmt.Errorf("line %d: XCURSOR_SIZE=%s is no positive size", i+1, value)
 		}
 		c.Size = uint32(size)
 	}
@@ -228,8 +164,8 @@ func unquote(s string) string {
 }
 
 // parseNiri scans niri's KDL for xcursor-theme and xcursor-size.
-func parseNiri(text string) Cursor {
-	var c Cursor
+func parseNiri(text string) cursorrecord.Cursor {
+	var c cursorrecord.Cursor
 	for line := range strings.SplitSeq(text, "\n") {
 		line, _, _ = strings.Cut(line, "//")
 		line = strings.TrimSpace(line)
@@ -245,8 +181,8 @@ func parseNiri(text string) Cursor {
 }
 
 // parseSway reads `seat <name> xcursor_theme <theme> [size]`.
-func parseSway(text string) Cursor {
-	var c Cursor
+func parseSway(text string) cursorrecord.Cursor {
+	var c cursorrecord.Cursor
 	for line := range strings.SplitSeq(text, "\n") {
 		line, _, _ = strings.Cut(line, "#")
 		tok := strings.Fields(line)
@@ -264,21 +200,21 @@ func parseSway(text string) Cursor {
 }
 
 // parseGTKSettings reads gtk-cursor-theme-name/-size.
-func parseGTKSettings(text string) Cursor {
+func parseGTKSettings(text string) cursorrecord.Cursor {
 	s := gtksettings.Parse(text)
-	return Cursor{Theme: s.CursorThemeName, Size: s.CursorThemeSize}
+	return cursorrecord.Cursor{Theme: s.CursorThemeName, Size: s.CursorThemeSize}
 }
 
 // parseIndexTheme reads the Inherits= of ~/.icons/default/index.theme
 // (theme only).
-func parseIndexTheme(text string) Cursor {
+func parseIndexTheme(text string) cursorrecord.Cursor {
 	for line := range strings.SplitSeq(text, "\n") {
 		key, value, ok := strings.Cut(line, "=")
 		if !ok || strings.TrimSpace(key) != "Inherits" {
 			continue
 		}
 		first, _, _ := strings.Cut(value, ",")
-		return Cursor{Theme: strings.TrimSpace(first)}
+		return cursorrecord.Cursor{Theme: strings.TrimSpace(first)}
 	}
-	return Cursor{}
+	return cursorrecord.Cursor{}
 }
