@@ -22,7 +22,7 @@ var lysUIIcons = iconSearch{paths: widget.IconSearchPaths, set: widget.SetIconSe
 
 // initIcons sets up the icons directory and index.theme, migrates stale
 // icons, puts the registry's roots first on the icon search path, and
-// watches the directory so icons `lys-shell icons install` writes while the shell runs
+// watches the directory so icons `lysctl icon install` writes while the shell runs
 // resolve without a restart. lys-shell's prefixes are declared its own, so
 // neither drawing them nor checking them in ReportMissingIcons lists the
 // theme chain. A failure is logged and the shell runs on
@@ -64,8 +64,8 @@ func Setup(a *app.Application) (stop func()) {
 
 // missingIconDiagnostics warns, in name order, about each lys-shell
 // icon cfg names that exists cannot find, rather than letting it paint
-// nothing unexplained: one a CDN source serves points at `lys-shell
-// icons sync`, a user-imported cm- one at `lys-shell icons import`.
+// nothing unexplained: one a CDN source serves points at `lysctl
+// icon sync`, a user-imported cm- one at `lysctl icon import`.
 func missingIconDiagnostics(cfg *config.Config, exists func(string) bool) []config.Diagnostic {
 	referenced := map[string]bool{}
 	icons.ScanValue(config.Encode(cfg), referenced)
@@ -80,13 +80,13 @@ func missingIconDiagnostics(cfg *config.Config, exists func(string) bool) []conf
 		switch icon.From {
 		case icons.FromImport:
 			d.Fields = append(d.Fields, [2]string{"Source", "user-imported"})
-			d.Hint = "lys-shell icons import <file.svg> " + icon.Slug
+			d.Hint = "lysctl icon import <file.svg> " + icon.Slug
 		case icons.FromBundle:
 			d.Fields = append(d.Fields, [2]string{"Source", "bundled"})
-			d.Hint = "lys-shell icons sync"
+			d.Hint = "lysctl icon sync"
 		case icons.FromCDN:
 			d.Fields = append(d.Fields, [2]string{"Source", icon.Source})
-			d.Hint = "lys-shell icons sync"
+			d.Hint = "lysctl icon sync"
 		}
 		out = append(out, d)
 	}

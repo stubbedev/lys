@@ -2,11 +2,16 @@ package linetest
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/formercommand"
+	"github.com/stubbedev/lys/desktop/service/network/openconnect"
+	"github.com/stubbedev/lys/desktop/settingspage"
+	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 )
 
 func TestCheckRefusesWhatLysctlDoes(t *testing.T) {
@@ -58,10 +63,15 @@ var arguments = map[string]string{
 	"lysctl output remove":            "HEADLESS-1",
 	"lysctl workspace set-layout":     "{}",
 	"lysctl window icon":              "7",
+	"lysctl widget update":            "gpu 72°C",
+	"lysctl vpn complete-sign-in":     "globalprotectcallback:answer",
 }
 
 func TestLysctlTakesWhatTookOverEveryFormerCommand(t *testing.T) {
 	for _, c := range formercommand.Commands {
+		if c.Current == settingspage.Program {
+			continue
+		}
 		if got := Check(c.With(arguments[c.Current])); got != nil {
 			t.Errorf("%s: %v", c, got)
 		}
@@ -93,4 +103,24 @@ func TestLysctlTakesEveryDefaultCommandOfTheShell(t *testing.T) {
 		lines = append(lines, r.Command())
 	}
 	Require(t, append(lines, config.ScreenshotBinding{Mode: config.ScreenshotOutput, Output: "DP-1"}.String()))
+}
+
+func TestTheLinkHandlersHandLysctlTheirLinks(t *testing.T) {
+	for scheme, entry := range map[string]string{
+		rowid.Scheme:               "dev.stubbe.lys.launcher-link.desktop",
+		openconnect.CallbackScheme: "dev.stubbe.lys.vpn-sso-callback.desktop",
+	} {
+		file, err := desktopentry.LoadKeyFile("../../../shell/resources/"+entry, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		line, _ := file.String(desktopentry.DesktopGroup, "Exec")
+		words, ok := strings.CutSuffix(line, " %u")
+		if err := Check(words + " " + scheme + "://run/apps/app:x"); err != nil || !ok {
+			t.Errorf("%s: Exec=%s: %v, want it to take the link", entry, line, err)
+		}
+		if mime, _ := file.String(desktopentry.DesktopGroup, "MimeType"); mime != "x-scheme-handler/"+scheme+";" {
+			t.Errorf("%s: MimeType=%s, want the scheme %s", entry, mime, scheme)
+		}
+	}
 }

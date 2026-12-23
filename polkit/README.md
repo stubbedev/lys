@@ -45,5 +45,5 @@ polkitd, systemd-logind and lys-shell.
 ```sh
 systemctl --user status lys-polkit
 pkexec --disable-internal-agent true   # opens the dialog
-lys-polkit revoke                      # drop retained admin authorizations, like sudo -k
+lysctl auth revoke                     # drop retained admin authorizations, like sudo -k
 ```

@@ -20,7 +20,7 @@ lys-shell comes from the lys flake as `nixosModules.lys-shell`, `homeModules.lys
 | --- | --- | --- |
 | `programs.lys-shell.enable` | `false` | Install lys-shell. |
 | `programs.lys-shell.package` | the flake's package | Package to install. |
-| `programs.lys-shell.settingsApp.enable` | `true` | Also install lys-settings. Without it, `panel settings`, the dashboard and the launcher have no settings app to open. |
+| `programs.lys-shell.settingsApp.enable` | `true` | Also install lys-settings. Without it, the dashboard and the launcher have no settings app to open. |
 | `programs.lys-shell.settingsApp.package` | the flake's lys-settings | Package to install. |
 | `programs.lys-ctl.enable` | `true` with lys-shell | Install `lysctl`, which the bar's default clicks and the actions lys-settings offers run. |
 | `programs.lys-shell.systemd.enable` | `false` | Run `lys-shell shell` as a systemd user service, which a notification sent before the shell is up starts. |
@@ -125,7 +125,7 @@ The `mail` module reads its counts from [lys-mail](/mail/). With `mail` in the l
 
 ## Converting settings to Nix
 
-lys-settings and `lys-shell config set` write to `~/.config/lys-shell/runtime.yaml`. To turn `config.yaml` and `runtime.yaml` into a Nix expression for `settings`, using [yq](https://github.com/mikefarah/yq) (`nixpkgs#yq-go`):
+lys-settings and `lysctl config set` write to `~/.config/lys-shell/runtime.yaml`. To turn `config.yaml` and `runtime.yaml` into a Nix expression for `settings`, using [yq](https://github.com/mikefarah/yq) (`nixpkgs#yq-go`):
 
 ```sh
 cd ~/.config/lys-shell

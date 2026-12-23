@@ -2,7 +2,7 @@
 Type=Application
 Name=lys-shell Launcher Link
 Comment=Runs the launcher row a lys-launcher://run/ link names
-Exec=lys-shell launcher run %u
+Exec=lysctl launcher run %u
 Icon=system-search
 Terminal=false
 NoDisplay=true

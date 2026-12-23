@@ -1,5 +1,5 @@
 // Package lockclient is the shell's side of locking: it owns the
-// triggers (logind's Lock signal, `lys-shell lock`, lock-on-start, and a
+// triggers (logind's Lock signal, `lysctl session lock`, lock-on-start, and a
 // lock found held at startup) and answers each by starting `lys-login
 // lock`, the login screen in its lock mode, as a process of its own. The
 // shell links no lock screen code; the lock outlives a shell restart in a

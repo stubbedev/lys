@@ -1048,7 +1048,7 @@ func TestAnUnlistedDRMDeviceIsKeptAndMarked(t *testing.T) {
 }
 
 func TestALongCardTitleShrinksInsteadOfWideningTheList(t *testing.T) {
-	long := "exec lys-shell launcher -show clipboard && wtype -M ctrl v -m ctrl && notify-send \"Pasted selection\" " + strings.Repeat("and more ", 20)
+	long := "exec lysctl launcher -show clipboard && wtype -M ctrl v -m ctrl && notify-send \"Pasted selection\" " + strings.Repeat("and more ", 20)
 	k, w, _, _ := wmKit(t, "binds:\n  - {chord: SUPER + V, action: '"+strings.ReplaceAll(long, "'", "''")+"'}\n")
 	c := fieldControl(k, w, wmShortcutsRow()).(*shortcutTable).main
 	k, w, _, _ = wmKit(t, "binds:\n  - {chord: SUPER + V, action: kill}\n")

@@ -367,7 +367,11 @@
     ],
     "testImports": [
       "desktop/config",
-      "desktop/formercommand"
+      "desktop/desktopentry",
+      "desktop/formercommand",
+      "desktop/service/network/openconnect",
+      "desktop/settingspage",
+      "shell/service/launcher/rowid"
     ],
     "testExternal": [
       "os",
@@ -2506,6 +2510,9 @@
     ]
   },
   "desktop/formercommand": {
+    "imports": [
+      "desktop/settingspage"
+    ],
     "external": [
       "fmt",
       "path",
@@ -15402,6 +15409,7 @@
       "shell/service/contacts",
       "shell/service/launcher",
       "shell/service/launcher/rowid",
+      "shell/service/launcherbus",
       "shell/service/nightlight",
       "shell/service/nightlightipc",
       "shell/service/notificationsipc",
@@ -15414,6 +15422,7 @@
       "shell/service/spell",
       "shell/service/sysinfo",
       "shell/service/wallpaper",
+      "shell/service/widgetipc",
       "ui/anim",
       "ui/app",
       "ui/gtksettings",
@@ -15798,7 +15807,6 @@
     ],
     "testImports": [
       "desktop/colorformat",
-      "desktop/desktopentry",
       "desktop/fakeclock",
       "desktop/icons/icontest",
       "desktop/opener/openertest",

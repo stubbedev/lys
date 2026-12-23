@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"io/fs"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -263,5 +264,18 @@ func TestAPersonsFormerCommandIsWarnedOfAndLeftAlone(t *testing.T) {
 	}
 	if !slices.Equal(got, wantWarnings) {
 		t.Errorf("warned %q, want %q", got, wantWarnings)
+	}
+}
+
+func TestSourcesTellTheCommandsThatRun(t *testing.T) {
+	for source, want := range map[string]string{SourceRuntime: "lysctl session logout --yes", SourceConfig: "lys-shell logout "} {
+		keys, err := Sources(Layer{Source: source, File: "a.yaml", Data: []byte("binds: [{chord: Q, action: \"exec lys-shell logout \", description: lys-shell logout}]\n")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		bind := map[string]any{"chord": "Q", "action": "exec " + want, "description": "lys-shell logout"}
+		if len(keys) != 1 || !reflect.DeepEqual(keys[0].Value, []any{bind}) {
+			t.Errorf("%s: %v, want %v", source, keys, bind)
+		}
 	}
 }

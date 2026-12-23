@@ -69,6 +69,6 @@ Module fields such as `left-click`, `right-click`, `middle-click`, `scroll-up` a
 | `dropdown:<name>` | Toggle a dropdown under this module: `audio`, `background-apps`, `battery`, `bitwarden`, `bluetooth`, `brightness`, `calendar`, `control-center`, `dashboard`, `mail`, `media`, `network`, `notification`, `recorder`, `treeman`, `weather` |
 | `brightness:<N>` | Change every backlight by `N` percent (`+5`, `-5`), never below `modules.brightness.min-brightness` |
 | `brightness:toggle` | Turn all backlights off, or back to 100% when all are off |
-| `lys-shell audio output-mute` / `input-mute` | Toggle the speaker's or the microphone's mute, in the shell itself |
-| `lys-shell audio output-volume <L>` / `input-volume <L>` | Set the speaker's or the microphone's volume: `50` absolute, `+5` / `-10` relative, in the shell itself |
+| `lysctl audio mute toggle`, with `--input` | Toggle the speaker's or, with `--input`, the microphone's mute, in the shell itself |
+| `lysctl audio volume <L>`, with `--input` | Set the speaker's or, with `--input`, the microphone's volume: `50` absolute, `+5` / `-10` relative, in the shell itself |
 | anything else | Run as a shell command |

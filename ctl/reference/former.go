@@ -15,7 +15,7 @@ const formerPage = "former-commands"
 func former(commands []formercommand.Command) []byte {
 	page := markdown.New("Moving from the old commands", "Moving from the old commands")
 	page.Paragraph("Before " + markdown.Code(identity.Name) + ", the programs of the desktop had commands of their own. " +
-		"These are the ones it took over, each with the command that does its work now, whose page tells its arguments and options.")
+		"These are the ones that are gone, each with the command that does its work now, whose page tells its arguments and options.")
 	page.Paragraph("[lys-shell](/shell/guide/editing-config#commands-that-lysctl-took-over) and [lys-wm](/wm/config) " +
 		"report a line of their configs that names an old one, with the command to use instead.")
 	var programs []string
@@ -25,7 +25,7 @@ func former(commands []formercommand.Command) []byte {
 		if rows[program] == nil {
 			programs = append(programs, program)
 		}
-		rows[program] = append(rows[program], []string{markdown.Code(c.Former), markdown.Link(markdown.Code(c.Current), referenceOf(c.Current))})
+		rows[program] = append(rows[program], []string{markdown.Code(c.Former), current(c.Current)})
 	}
 	for _, program := range programs {
 		page.Heading(program)
@@ -34,12 +34,16 @@ func former(commands []formercommand.Command) []byte {
 	return page.End()
 }
 
-// referenceOf is the address of a command in the reference.
-func referenceOf(command string) string {
+// current is a command that took over, with a link to its place in the
+// reference when it is one of lysctl.
+func current(command string) string {
 	words := strings.Fields(command)
+	if words[0] != identity.Name {
+		return markdown.Code(command)
+	}
 	address := pages + words[1]
 	if verb := words[2]; !strings.HasPrefix(verb, "-") {
 		address += "#" + verb
 	}
-	return address
+	return markdown.Link(markdown.Code(command), address)
 }

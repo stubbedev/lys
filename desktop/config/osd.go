@@ -28,7 +28,7 @@ type OsdConfig struct {
 	// Which track changes of the active media player flash the now-playing OSD
 	// (art, title and artist).
 	Media OsdMedia `cfg:"media"`
-	// Reusable toast presets, each triggerable with `lys-shell toast --preset <id>`.
+	// Reusable toast presets, each triggerable with `lysctl widget toast --preset <id>`.
 	Presets []ToastPreset `cfg:"presets"`
 }
 
@@ -81,7 +81,7 @@ func (OsdTextAlign) variants() []string {
 
 // ToastPreset is one `osd.presets` entry.
 //
-// A reusable toast preset, triggerable by id with `lys-shell toast --preset <id>`.
+// A reusable toast preset, triggerable by id with `lysctl widget toast --preset <id>`.
 //
 // A preset captures a toast's text and icon so it can be fired by name. The
 // label/icon can still be overridden per invocation, and runtime-only fields
@@ -93,11 +93,11 @@ func (OsdTextAlign) variants() []string {
 // ```yaml
 // osd: {presets: [{id: saved, label: Saved, icon: ld-check-symbolic}]}
 //
-// # Fire it: lys-shell toast --preset saved
-// # With a progress bar: lys-shell toast --preset saved --percentage 80
+// # Fire it: lysctl widget toast --preset saved
+// # With a progress bar: lysctl widget toast --preset saved --percentage 80
 // ```
 type ToastPreset struct {
-	// Unique identifier. Trigger with `lys-shell toast --preset <id>`.
+	// Unique identifier. Trigger with `lysctl widget toast --preset <id>`.
 	ID string `cfg:"id,required"`
 	// Toast text. An explicit label on the command line overrides this.
 	Label *string `cfg:"label,default"`

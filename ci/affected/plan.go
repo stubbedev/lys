@@ -152,6 +152,10 @@ type Config struct {
 	// its binaries are, with their slash, and the environment files
 	// they build in.
 	dist map[string][]string
+	// packageDependencies are, for each packaged component, the components
+	// whose packages its own cannot be installed without: its package jobs
+	// build and install those as well.
+	packageDependencies map[string][]string
 }
 
 const componentPlaceholder = "{component}"
@@ -833,15 +837,17 @@ func matches(path, file string) bool {
 }
 
 // packaged reports whether a change to changed rebuilds the archive and
-// packages of the packaged component name.
+// packages of the packaged component name, or of one they depend on.
 func (cfg Config) packaged(name string, changed []string) bool {
 	if !cfg.Components[name].Package {
 		return false
 	}
-	inputs := slices.Concat(cfg.dist[name], cfg.PackageInputs)
-	return slices.ContainsFunc(inputs, func(input string) bool {
-		path := strings.ReplaceAll(input, componentPlaceholder, name)
-		return slices.ContainsFunc(changed, func(file string) bool { return matches(path, file) })
+	return slices.ContainsFunc(append([]string{name}, cfg.packageDependencies[name]...), func(built string) bool {
+		inputs := slices.Concat(cfg.dist[built], cfg.PackageInputs)
+		return slices.ContainsFunc(inputs, func(input string) bool {
+			path := strings.ReplaceAll(input, componentPlaceholder, built)
+			return slices.ContainsFunc(changed, func(file string) bool { return matches(path, file) })
+		})
 	})
 }
 

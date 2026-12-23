@@ -1,6 +1,6 @@
-// Package audiolevel is the volume level the `lys-shell audio
-// output-volume` and `input-volume` commands take: a percentage to set,
-// or +N and -N to move the current one.
+// Package audiolevel is the volume level `lysctl audio volume` and the
+// volume bindings of the bar take: a percentage to set, or +N and -N to
+// move the current one.
 package audiolevel
 
 import (

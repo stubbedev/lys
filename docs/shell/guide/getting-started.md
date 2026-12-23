@@ -25,7 +25,7 @@ CGO_ENABLED=0 go build -o dist/ ./shell/cmd/... ./ctl/cmd/lysctl
 CGO_ENABLED=0 GOEXPERIMENT=nogreenteagc go build -o dist/ ./desktop/cmd/lys-docthumb
 sudo install -Dm755 dist/lys-shell dist/lys-lock dist/lysctl -t /usr/local/bin
 sudo install -Dm755 dist/lys-docthumb -t /usr/local/libexec/lys-shell
-lys-shell icons setup
+lysctl icon setup
 ```
 
 lys-shell finds `lys-docthumb`, which draws documents' thumbnails, next to its
@@ -34,7 +34,7 @@ binary or in `<prefix>/libexec/lys-shell/`; without it documents keep their icon
 The bar's default clicks run `lysctl`, the command line of the desktop, from the
 `PATH`. The Debian and Fedora packages require its package, lys-ctl.
 
-`lys-shell icons setup` copies the bundled icons into `~/.local/share/lys-shell/icons`. The packages install them system-wide instead.
+`lysctl icon setup` copies the bundled icons into `~/.local/share/lys-shell/icons`. The packages install them system-wide instead.
 
 ### Runtime dependencies
 
@@ -91,18 +91,18 @@ The shell needs read and write access to `/dev/rfkill`, and no root. systemd's `
 
 ```sh
 systemctl --user enable --now lys-shell.service   # packaged install
-lys-shell panel start                             # or: start it in the background
+lysctl shell start                                # or: start it in the background
 lys-shell shell                                   # or: run it in the foreground, logging to the terminal
 ```
 
-`lys-shell panel status`, `panel restart` and `panel stop` manage a running shell. Only one shell runs per session.
+`lysctl shell status`, `lysctl shell restart` and `lysctl shell stop` manage a running shell. Only one shell runs per session.
 
 ## Configure
 
 lys-shell reads `$XDG_CONFIG_HOME/lys-shell/config.yaml` (default `~/.config/lys-shell/config.yaml`) and applies changes on save. A missing file is created holding only the schema modeline; every field has a default. See [Editing config](/shell/guide/editing-config) and the [config reference](/shell/config/).
 
-`lys-shell panel settings` opens [lys-settings](/settings/), which edits the same config live.
+[lys-settings](/settings/) edits the same config live.
 
 ## Lock screen
 
-Locking is done by [lys-login](/login/), which must be on the `PATH`. `lys-shell lock`, logind's Lock signal and `login.lock.lock-on-start` each start `lys-login lock` as its own process, which survives a shell restart. If that process dies while the session is still locked, the shell starts it again. On Hyprland this needs `hl.config({ misc = { allow_session_lock_restore = true } })`.
+Locking is done by [lys-login](/login/), which must be on the `PATH`. `lysctl session lock`, logind's Lock signal and `login.lock.lock-on-start` each start `lys-login lock` as its own process, which survives a shell restart. If that process dies while the session is still locked, the shell starts it again. On Hyprland this needs `hl.config({ misc = { allow_session_lock_restore = true } })`.

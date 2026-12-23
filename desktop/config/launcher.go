@@ -92,7 +92,7 @@ type LauncherConfig struct {
 	Filebrowser LauncherFilebrowserConfig `cfg:"filebrowser"`
 	// combi (combined modes) mode.
 	Combi LauncherCombiConfig `cfg:"combi"`
-	// The search panel, `lys-shell launcher` with no arguments.
+	// The search panel, `lysctl launcher -show search`.
 	Search LauncherSearchConfig `cfg:"search"`
 	// Emoji in the search panel, the emoji grid and the emoji mode.
 	Emoji LauncherEmojiConfig `cfg:"emoji"`
@@ -519,7 +519,7 @@ const (
 	SearchAI LauncherSearchProvider = "ai"
 	// Saved AI commands, run on the selection or the clipboard and optionally given an argument.
 	SearchAICommands LauncherSearchProvider = "ai-commands"
-	// What `lys-shell launcher -show selection` offers for the primary selection: text, a link, an address, a path or files.
+	// What `lysctl launcher -show selection` offers for the primary selection: text, a link, an address, a path or files.
 	SearchSelection LauncherSearchProvider = "selection"
 	// Markdown notes: `note …` saves one, and the notes are searched by their text, each laid out in the preview and opened in a floating window to edit in place.
 	SearchNotes LauncherSearchProvider = "notes"

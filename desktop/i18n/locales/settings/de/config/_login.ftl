@@ -30,7 +30,7 @@ settings-login-show-failed-attempts = Fehlversuche anzeigen
     .description = Die Anzahl der Fehlversuche auf dem Sperrbildschirm anzeigen
 
 settings-login-lock-enabled = Aktiviert
-    .description = lys-shell die Sitzung sperren lassen (reagiert auf loginctl lock-session und lys-shell lock)
+    .description = lys-shell die Sitzung sperren lassen (reagiert auf loginctl lock-session und lysctl session lock)
 
 settings-login-lock-external-confirms = Anderer Sperrbildschirm bestätigt die Sperre
     .description = Der stattdessen verwendete Sperrbildschirm meldet logind, sobald er gesperrt hat, und die Bereitschaft wartet darauf, höchstens fünf Sekunden. Für einen, der das nicht tut, ausgeschaltet lassen, sonst wartet jede Bereitschaft so lange

@@ -22,17 +22,17 @@ Set with `go build -ldflags "-X <variable>=<value>"`.
 
 ```
 lys-polkit [--version | --help]
-lys-polkit revoke
 ```
 
 | Invocation | Effect |
 | --- | --- |
 | `lys-polkit` | Serves as the session's agent until SIGTERM or SIGINT, then unregisters |
-| `lys-polkit revoke` | Revokes every [retained admin authorization](./how-it-works#retained-admin-authorizations) of the session (15 s timeout) |
 | `--version` | Prints `lys-polkit <version>` and exits |
 | `--help` | Prints usage and exits |
 
 Exit status: 0 on success, 1 on failure, 2 on an invalid command line.
+
+`lysctl auth revoke` revokes every [retained admin authorization](./how-it-works#retained-admin-authorizations) of the session.
 
 ## Language
 

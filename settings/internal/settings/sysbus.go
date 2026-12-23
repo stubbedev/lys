@@ -110,6 +110,18 @@ func dialShell(dial func() (*dbus.Conn, error)) (*dbus.Conn, error) {
 	return conn, nil
 }
 
+// askShell runs ask against the shell on a connection of its own.
+func askShell(dial func() (*dbus.Conn, error), ask func(context.Context, *dbus.Conn) error) error {
+	conn, err := dialShell(dial)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+	defer cancel()
+	return ask(ctx, conn)
+}
+
 // shellService is one of lys-shell's interfaces, watched for what it
 // announces over a connection of its own.
 type shellService struct{ sysService }

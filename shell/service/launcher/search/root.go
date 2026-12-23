@@ -543,7 +543,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	return r.level
 }
 
-// NewSelectionRoot builds the level `lys-shell launcher -show selection`
+// NewSelectionRoot builds the level `lysctl launcher -show selection`
 // opens on from the configuration: the selection's rows, their actions
 // drawn from the sources enabled, or a message while the selection
 // source is not.

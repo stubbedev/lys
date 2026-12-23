@@ -6,7 +6,7 @@
 // and a strip of recently picked swatches, a click on one picking it
 // again. A click samples that pixel; Escape cancels. The screenshot host
 // captures the frames and hands them over (it owns the capture path), and
-// the portal's Screenshot.PickColor and `lys-shell colorpicker` reach it
+// the portal's Screenshot.PickColor and `lysctl capture color` reach it
 // over dev.stubbe.lys.Screenshot1.
 package colorpicker
 

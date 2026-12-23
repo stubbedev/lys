@@ -23,7 +23,7 @@ import (
 // clients do: the portal hands the sign-in to the real browser and takes
 // the answer back through a custom URI scheme, globalprotectcallback:.
 // lys-shell registers a handler for that scheme, the browser hands the
-// payload to `lys-shell vpn sso-callback`, and it reaches the waiting
+// payload to `lysctl vpn complete-sign-in`, and it reaches the waiting
 // sign-in over the shell's D-Bus interface (DeliverSSOCallback).
 //
 // Not verified, because it needs a real SAML portal: the callback
@@ -73,9 +73,9 @@ func (c gpCallback) cookie() string {
 	return c.portalCookie
 }
 
-// callbackScheme is the URI scheme GlobalProtect sends its browser
+// CallbackScheme is the URI scheme GlobalProtect sends its browser
 // answer back on.
-const callbackScheme = "globalprotectcallback"
+const CallbackScheme = "globalprotectcallback"
 
 // parseSAMLRequest reads the SAML request out of a prelogin response,
 // or nil for an ordinary gateway (every gateway that sends field labels
@@ -131,7 +131,7 @@ func parseCallback(uri string) (gpCallback, error) {
 	payload := trimmed
 	if scheme, rest, ok := strings.Cut(trimmed, ":"); ok {
 		switch {
-		case asciiEqualFold(scheme, callbackScheme):
+		case asciiEqualFold(scheme, CallbackScheme):
 			payload = rest
 		case scheme == "" || strings.IndexFunc(scheme, unicode.IsSpace) >= 0:
 			// Not a scheme at all: the colon belongs to a header line.

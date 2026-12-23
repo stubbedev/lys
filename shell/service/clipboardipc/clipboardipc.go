@@ -1,7 +1,7 @@
 // Package clipboardipc is dev.stubbe.lys.Clipboard1: the shell's clipboard
-// and what it remembers of it, for another process (`lys-shell icons list
-// -i`, lys-mcp). What is copied through it belongs to the shell, so it
-// outlives the process that copied.
+// and what it remembers of it, for another process (lysctl, lys-mcp).
+// What is copied through it belongs to the shell, so it outlives the
+// process that copied.
 package clipboardipc
 
 import (

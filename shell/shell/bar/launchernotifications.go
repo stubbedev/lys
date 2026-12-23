@@ -75,7 +75,7 @@ func (n *launcherNotifications) DismissAll() { n.svc.DismissAll() }
 
 // launcherTray is the tray items and their menus as the launcher's tray
 // source drives them: the items as the tray holds them, each activated
-// at no position in particular, as `lys-shell systray activate` does.
+// at no position in particular, as `lysctl tray activate` does.
 type launcherTray struct {
 	store *sni.Store
 	tray  TrayService

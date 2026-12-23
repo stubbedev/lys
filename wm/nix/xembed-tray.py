@@ -1,8 +1,8 @@
 PROBE = params["id"]
 
 
-def tray_list():
-    return machine.succeed(as_alice("lys-shell systray list"))
+def tray_ids():
+    return [item["id"] for item in json.loads(machine.succeed(as_alice("lysctl tray list --json")))]
 
 
 def watcher(property):
@@ -44,11 +44,11 @@ def dump():
 
 try:
     machine.wait_until_succeeds(f"{watcher('IsStatusNotifierHostRegistered')} | grep -q '\"data\":true'", timeout=120)
-    assert PROBE not in tray_list(), f"the tray lists {PROBE} before it started: {tray_list()}"
+    assert PROBE not in tray_ids(), f"the tray lists {PROBE} before it started: {tray_ids()}"
     machine.succeed(as_alice(f'lysctl wm dispatch "exec {params["probe"]}"'))
 
     with subtest("the GtkStatusIcon is listed by lys-shell with its pixels"):
-        machine.wait_until_succeeds(f"{as_alice('lys-shell systray list')} | grep -q '^  {PROBE}[ \"]'", timeout=120)
+        wait_for("the probe in lys-shell's tray", lambda: PROBE in tray_ids(), 120)
         item = wait_for("the probe's item registered with lys-shell's watcher", probe_item, 60)
         wait_for("the probe's opaque magenta in its IconPixmap", lambda: centre_pixel(*item) == [255, 255, 0, 255], 60)
         wait_for("the probe's magenta drawn in lys-shell's bar", lambda: magenta_on_screen() >= 16, 60)
@@ -56,13 +56,13 @@ try:
         assert not shown, f"the docked icon shows as a window: {shown}"
 
     with subtest("activating the item through lys-shell clicks the GtkStatusIcon"):
-        machine.succeed(as_alice(f"lys-shell systray activate {PROBE}"))
+        machine.succeed(as_alice(f"lysctl tray activate {PROBE}"))
         machine.wait_until_succeeds(f"grep -qx activate {params['activations']}", timeout=60)
 
     with subtest("quitting the app removes its item"):
         machine.succeed(f"kill -TERM $(cat {params['pid']})")
         machine.wait_until_fails(f"kill -0 $(cat {params['pid']})", timeout=60)
-        machine.wait_until_fails(f"{as_alice('lys-shell systray list')} | grep -q '^  {PROBE}[ \"]'", timeout=60)
+        wait_for("the probe gone from lys-shell's tray", lambda: PROBE not in tray_ids(), 60)
         wait_for("the probe's item gone from lys-shell's watcher", lambda: probe_item() is None, 60)
         wait_for("the probe's magenta gone from lys-shell's bar", lambda: magenta_on_screen() == 0, 60)
 except Exception:

@@ -197,7 +197,7 @@ func TestACallbackWithNothingWaitingIsDropped(t *testing.T) {
 }
 
 // deliverWhenOpened swaps the browser for one that, once opened, hands
-// uri back through DeliverSSOCallback the way `lys-shell vpn sso-callback`
+// uri back through DeliverSSOCallback the way `lysctl vpn complete-sign-in`
 // does through the shell.
 func deliverWhenOpened(t *testing.T, signer *Signer, uri string) *string {
 	t.Helper()

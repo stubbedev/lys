@@ -112,8 +112,8 @@ in
         type = lib.types.bool;
         default = true;
         description = ''
-          Install lys-settings, the settings app the launcher, the dashboard and
-          `lys-shell panel settings` open. It is a package of its own; without it
+          Install lys-settings, the settings app the launcher and the
+          dashboard open. It is a package of its own; without it
           those find nothing to open, and the launcher offers no settings pages.
         '';
       };

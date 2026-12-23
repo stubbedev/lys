@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 )
 
@@ -102,20 +101,5 @@ func TestLauncherRunWithoutARowNeverReachesTheShell(t *testing.T) {
 	var stderr strings.Builder
 	if code := runLauncher(t.Context(), []string{"run", "nosuch/x"}, nil, io.Discard, &stderr); code != 1 || !strings.HasPrefix(stderr.String(), "Error: row \"nosuch/x\": unknown search source") {
 		t.Errorf("code %d stderr %q", code, stderr.String())
-	}
-}
-
-// The desktop entry that handles lys-launcher links hands them to
-// `lys-shell launcher run`, for the scheme ParseURL reads.
-func TestTheLinkHandlerRunsTheLinkItIsGiven(t *testing.T) {
-	kf, err := desktopentry.LoadKeyFile("../../resources/dev.stubbe.lys.launcher-link.desktop", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if exec, _ := kf.String(desktopentry.DesktopGroup, "Exec"); exec != "lys-shell launcher "+launcherRun+" %u" {
-		t.Errorf("Exec=%s", exec)
-	}
-	if mime, _ := kf.String(desktopentry.DesktopGroup, "MimeType"); mime != "x-scheme-handler/"+rowid.Scheme+";" {
-		t.Errorf("MimeType=%s", mime)
 	}
 }

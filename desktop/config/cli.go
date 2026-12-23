@@ -14,10 +14,10 @@ import (
 	"github.com/stubbedev/lys/lib/atomicfile"
 )
 
-// Helpers behind `lys-shell config`, kept here so the output forms live
+// Helpers behind `lysctl config`, kept here so the output forms live
 // next to the tree they format.
 
-// FormatGetValue renders a `lys-shell config get` result: scalars bare
+// FormatGetValue renders a `lysctl config get` result: scalars bare
 // (strings unquoted, floats in their shortest form), tables as a YAML
 // document, arrays inline.
 func FormatGetValue(v any) string {
@@ -41,7 +41,7 @@ func FormatGetValue(v any) string {
 	return YAMLInline(v)
 }
 
-// ParseCLIValue reads a `lys-shell config set` value as a YAML value
+// ParseCLIValue reads a `lysctl config set` value as a YAML value
 // ("true", "5", "[1, 2]", "{module: clock}", "'quoted'"). Anything that
 // is not valid YAML, is empty or null, or reads as a mapping without
 // being written as a flow mapping ("Now: playing") is taken as a plain
@@ -71,7 +71,7 @@ func parseYAMLValue(data []byte) (any, error) {
 }
 
 // DefaultYAML renders the default configuration as a YAML document
-// (the `lys-shell config default` output).
+// (the `lysctl config default` output).
 func DefaultYAML() (string, error) {
 	out, err := yamlDocument(encode(Defaults()))
 	if err != nil {

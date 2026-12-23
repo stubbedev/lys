@@ -6,8 +6,12 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/stubbedev/lys/desktop/formercommand"
+	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
 const (
@@ -95,6 +99,9 @@ func merged(layers []Layer) (*yaml.Node, layered, error) {
 			return nil, layered{}, fmt.Errorf("%s: %w", layer.File, err)
 		}
 		shift(&n, i*lineStride)
+		if layer.Source == SourceRuntime {
+			replaceFormerCommands(&n, "")
+		}
 		l.files, l.sources = append(l.files, layer.File), append(l.sources, layer.Source)
 		doc = overlay(doc, &n)
 	}
@@ -102,6 +109,53 @@ func merged(layers []Layer) (*yaml.Node, layered, error) {
 		doc = &yaml.Node{}
 	}
 	return doc, l, nil
+}
+
+// replaceFormerCommands puts what took over in the place of each command that
+// lys-settings wrote into the overrides at n, the value of key, and that lys
+// no longer has.
+func replaceFormerCommands(n *yaml.Node, key string) {
+	switch n.Kind {
+	case yaml.MappingNode:
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			replaceFormerCommands(n.Content[i+1], n.Content[i].Value)
+		}
+	case yaml.DocumentNode, yaml.SequenceNode:
+		for _, c := range n.Content {
+			replaceFormerCommands(c, key)
+		}
+	case yaml.ScalarNode:
+		if current, ok := currentValue(n.Value, key); ok {
+			n.Value = current
+		}
+	}
+}
+
+func currentValue(value, key string) (string, bool) {
+	switch key {
+	case "autostart", "exec":
+		return formercommand.Rewrite(value)
+	case "action":
+		action, err := wm.ParseAction(value)
+		if err != nil {
+			return "", false
+		}
+		line, _ := commandOf(action)
+		current, ok := formercommand.Rewrite(line)
+		return value[:strings.LastIndex(value, line)] + current, ok
+	}
+	return "", false
+}
+
+// commandOf is the command line an action runs, false for one that runs none.
+func commandOf(action wm.Action) (string, bool) {
+	switch action := action.(type) {
+	case wm.ExecAction:
+		return action.Command, true
+	case wm.SummonAction:
+		return action.Command, true
+	}
+	return "", false
 }
 
 var typeErrorLine = regexp.MustCompile(`^line ([0-9]+): `)

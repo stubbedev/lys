@@ -30,7 +30,7 @@ settings-login-show-failed-attempts = Show Failed Attempts
     .description = Show the failed-attempt count on the lock screen
 
 settings-login-lock-enabled = Enabled
-    .description = Let lys-shell lock the session (responds to loginctl lock-session and lys-shell lock)
+    .description = Let lys-shell lock the session (responds to loginctl lock-session and lysctl session lock)
 
 settings-login-lock-external-confirms = Another locker confirms the lock
     .description = The locker used instead sets logind's locked hint once it has locked, and a sleep waits for it, five seconds at most. Leave it off for one that does not, or every sleep waits that long

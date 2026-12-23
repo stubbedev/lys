@@ -58,7 +58,7 @@ type SelectionDeps struct {
 }
 
 // Selection offers what can be done with the primary selection, as
-// `lys-shell launcher -show selection` opens on it: for text, search the
+// `lysctl launcher -show selection` opens on it: for text, search the
 // web, copy it transformed, translate, define, save as a note, the
 // script commands taking it, and Large Type; for a link, open it, open
 // it with another app or copy it as Markdown; for an address, write to
@@ -249,7 +249,7 @@ func linkName(link string) string {
 	return link
 }
 
-// SelectionLevel is the level `lys-shell launcher -show selection` opens
+// SelectionLevel is the level `lysctl launcher -show selection` opens
 // on: the selection's rows, or, with the selection source left out of
 // launcher.search.providers, a message saying so.
 func SelectionLevel(s *Selection) *Level {

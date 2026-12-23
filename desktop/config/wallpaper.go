@@ -33,7 +33,7 @@ type WallpaperConfig struct {
 	// Show the same cycling wallpaper on all monitors. Only affects shuffle
 	// mode since sequential already displays the same image.
 	CyclingSameImage bool `cfg:"cycling-same-image"`
-	// Directories the wallpaper picker (`lys-shell launcher -show wallpaper`)
+	// Directories the wallpaper picker (`lysctl launcher -show wallpaper`)
 	// lists images from. Empty lists the cycling directory and the
 	// `Wallpapers` folder of `XDG_PICTURES_DIR`.
 	PickerDirectories []string `cfg:"picker-directories"`

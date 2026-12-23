@@ -59,8 +59,8 @@ type launcherShell struct {
 }
 
 // launcherHost is the launcher started in process: stop closes the
-// socket, open toggles the search panel, as a bare `lys-shell launcher`
-// does, run runs a row, as `lys-shell launcher run` does, and served is
+// socket, open toggles the search panel, as `lysctl launcher -show search`
+// does, run runs a row, as `lysctl launcher run` does, and served is
 // the launcher for the bus.
 type launcherHost struct {
 	stop, open func()

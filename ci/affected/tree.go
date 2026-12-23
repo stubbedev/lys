@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"maps"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -243,6 +244,38 @@ func distInputs(tree fs.FS, cfg Config) (map[string][]string, error) {
 		inputs[name] = paths
 	}
 	return inputs, errors.Join(errs...)
+}
+
+var (
+	debianDepends   = regexp.MustCompile(`(?m)^Depends:.*(?:\n .*)*`)
+	debianComponent = regexp.MustCompile(`(?m)^ lys-([a-z]+)`)
+)
+
+// packageDependencies is, for each packaged component, the components in
+// the Depends of its Debian package, as packaging::dependencies reads them.
+func packageDependencies(tree fs.FS, cfg Config) (map[string][]string, error) {
+	dependencies := map[string][]string{}
+	var errs []error
+	for _, name := range slices.Sorted(maps.Keys(cfg.Components)) {
+		if !cfg.Components[name].Package {
+			continue
+		}
+		control := path.Join(name, "packaging/debian/control.in")
+		data, err := fs.ReadFile(tree, control)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s is packaged, but its Debian control does not read: %w", name, err))
+			continue
+		}
+		for _, match := range debianComponent.FindAllSubmatch(debianDepends.Find(data), -1) {
+			dependency := string(match[1])
+			if !cfg.Components[dependency].Package {
+				errs = append(errs, fmt.Errorf("%s depends on lys-%s, which no packaged component builds", control, dependency))
+				continue
+			}
+			dependencies[name] = append(dependencies[name], dependency)
+		}
+	}
+	return dependencies, errors.Join(errs...)
 }
 
 // slashed are dirs, each with its slash.

@@ -45,7 +45,7 @@ brightness is `services.lys-power.autoBrightness.enable = true;` on NixOS and
 
 ```sh
 lys-power status    # the power source, thresholds, profile, prediction, device power and last sleeps
-lys-power full      # charge to 100% until the next unplug
+lysctl power full   # charge to 100% until the next unplug
 lys-power predict   # the predicted unplug time
 lys-power energy    # what each app costs in power, CPU, wakeups and GPU time
 ```

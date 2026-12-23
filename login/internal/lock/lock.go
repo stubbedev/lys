@@ -5,7 +5,7 @@
 // worker goroutine (service/auth), so the event loop is never stalled.
 //
 // Triggers: logind's Lock and Unlock signals (loginctl lock-session,
-// idle daemons), the dev.stubbe.lys.Shell1 Lock method (`lys-shell lock`,
+// idle daemons), the dev.stubbe.lys.Shell1 Lock method (`lysctl session lock`,
 // lys-lock), lock-on-start for autologin sessions, and the LockedHint
 // restart recovery. The screen reports its state back with
 // SetLockedHint.

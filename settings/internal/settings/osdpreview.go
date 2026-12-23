@@ -6,6 +6,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/shell/service/widgetipc"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -26,7 +27,7 @@ func drawOsdOnScreen(k *kit, cfg *config.Config, font render.Font) widget.Widget
 	}
 	shown := wallpaperScreen(k, osdPreviewScreenH)
 	t := osdSampleToast()
-	card := osdview.Preview(cfg, font, osdview.Toast(t.label, t.icon).WithPercent(float64(t.percentage)))
+	card := osdview.Preview(cfg, font, osdview.Toast(t.Label, t.Icon).WithPercent(osdPreviewPercent))
 	inset := widget.NewBox(widget.Column, 0, widget.Current().Padding)
 	inset.Append(card.Root(), false)
 	h, v := widgets.Placement(cfg.Osd.Position)
@@ -34,6 +35,6 @@ func drawOsdOnScreen(k *kit, cfg *config.Config, font render.Font) widget.Widget
 	return overflowing(shown)
 }
 
-func osdSampleToast() shellToast {
-	return shellToast{label: locale.T().Get("settings-osd-preview-label"), icon: osdview.VolumeIcon(osdPreviewPercent, false), percentage: osdPreviewPercent}
+func osdSampleToast() widgetipc.Toast {
+	return widgetipc.Toast{Label: locale.T().Get("settings-osd-preview-label"), Icon: osdview.VolumeIcon(osdPreviewPercent, false), Percentage: new(float64(osdPreviewPercent))}
 }

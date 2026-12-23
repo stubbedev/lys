@@ -167,7 +167,7 @@ type tracked struct {
 
 // TrackChange is the active player moving to another track. Requested
 // marks a change the user asked for through the daemon's Next or
-// Previous (a media key, `lys-shell media next`), not the player
+// Previous (a media key, `lysctl media next`), not the player
 // advancing on its own.
 type TrackChange struct {
 	Player    Player

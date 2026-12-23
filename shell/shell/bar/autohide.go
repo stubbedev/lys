@@ -276,7 +276,7 @@ func (w *barWindow) fold(folded bool) {
 // peek reveals the bar for d.
 func (w *barWindow) peek(d time.Duration) { w.hide.peek(d) }
 
-// walkKeyboard hands the bar the keyboard (`lys-shell panel focus`),
+// walkKeyboard hands the bar the keyboard (`lysctl bar focus`),
 // revealed until the walk ends.
 func (w *barWindow) walkKeyboard() error {
 	release := w.hide.hold()

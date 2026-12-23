@@ -7,7 +7,7 @@ outline: 2
 
 # Moving from the old commands
 
-Before `lysctl`, the programs of the desktop had commands of their own. These are the ones it took over, each with the command that does its work now, whose page tells its arguments and options.
+Before `lysctl`, the programs of the desktop had commands of their own. These are the ones that are gone, each with the command that does its work now, whose page tells its arguments and options.
 
 [lys-shell](/shell/guide/editing-config#commands-that-lysctl-took-over) and [lys-wm](/wm/config) report a line of their configs that names an old one, with the command to use instead.
 
@@ -102,6 +102,21 @@ Before `lysctl`, the programs of the desktop had commands of their own. These ar
 | `lys-shell launcher -dmenu` | [`lysctl launcher -dmenu`](/ctl/reference/launcher) |
 | `lys-shell launcher -clear-history` | [`lysctl launcher clear`](/ctl/reference/launcher#clear) |
 | `lys-shell launcher run` | [`lysctl launcher run`](/ctl/reference/launcher#run) |
+| `lys-shell panel start` | [`lysctl shell start`](/ctl/reference/shell#start) |
+| `lys-shell panel stop` | [`lysctl shell stop`](/ctl/reference/shell#stop) |
+| `lys-shell panel restart` | [`lysctl shell restart`](/ctl/reference/shell#restart) |
+| `lys-shell panel status` | [`lysctl shell status`](/ctl/reference/shell#status) |
+| `lys-shell panel inspect` | [`lysctl shell inspect`](/ctl/reference/shell#inspect) |
+| `lys-shell panel settings` | `lys-settings` |
+| `lys-shell panel hide` | [`lysctl bar hide`](/ctl/reference/bar#hide) |
+| `lys-shell panel show` | [`lysctl bar show`](/ctl/reference/bar#show) |
+| `lys-shell panel toggle` | [`lysctl bar toggle`](/ctl/reference/bar#toggle) |
+| `lys-shell panel reveal` | [`lysctl bar reveal`](/ctl/reference/bar#reveal) |
+| `lys-shell panel dashboard` | [`lysctl bar dashboard`](/ctl/reference/bar#dashboard) |
+| `lys-shell panel focus` | [`lysctl bar focus`](/ctl/reference/bar#focus) |
+| `lys-shell widget update` | [`lysctl widget update`](/ctl/reference/widget#update) |
+| `lys-shell toast` | [`lysctl widget toast`](/ctl/reference/widget#toast) |
+| `lys-shell vpn sso-callback` | [`lysctl vpn complete-sign-in`](/ctl/reference/vpn#complete-sign-in) |
 
 ## lys-power
 

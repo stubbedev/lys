@@ -46,6 +46,7 @@ import (
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/settings/internal/wmstate/wmstatetest"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
+	"github.com/stubbedev/lys/shell/service/widgetipc"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
@@ -88,7 +89,8 @@ func testKit(t *testing.T, configYAML string) *kit {
 		pausing:           func() (pauseControl, error) { return nil, errors.New("no lys-power in the tests") },
 		bluetooth:         func() (btControl, error) { return nil, errors.New("no BlueZ in the tests") },
 		notify:            func(string, string) error { return errors.New("no notification daemon in the tests") },
-		shellCommand:      func(...string) error { return errors.New("no lys-shell in the tests") },
+		showToast:         func(widgetipc.Toast) error { return errors.New("no lys-shell in the tests") },
+		clearHistory:      func() error { return errors.New("no lys-shell in the tests") },
 		previewPicker:     func() error { return errors.New("no lys-shell in the tests") },
 		checkPAM:          func(context.Context, string) error { return errors.New("no lys-login in the tests") },
 		readAccounts:      func() (accounts.Database, error) { return accounts.Database{}, errors.New("no accounts in the tests") },

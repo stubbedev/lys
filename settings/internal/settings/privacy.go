@@ -66,14 +66,9 @@ func privacyPage(*config.Config) pageSpec {
 // previewSharePicker shows lys-shell's share picker, whose answer shares
 // nothing.
 func previewSharePicker(dial func() (*dbus.Conn, error)) error {
-	conn, err := dialShell(dial)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = conn.Close() }()
-	ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
-	defer cancel()
-	return sharepickeripc.NewClient(conn).Preview(ctx)
+	return askShell(dial, func(ctx context.Context, conn *dbus.Conn) error {
+		return sharepickeripc.NewClient(conn).Preview(ctx)
+	})
 }
 
 // sharePickerTry is the share picker card's first row, opening the

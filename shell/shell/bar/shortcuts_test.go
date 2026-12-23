@@ -72,7 +72,7 @@ func TestTheShortcutSessionIsTheSearchPanelApartFromCLISessions(t *testing.T) {
 	var sessions inProcessSessions
 	a, b := sessions.open(launcher.SearchMode), sessions.open(launcher.SearchMode)
 	if a.Options.Mode == nil || *a.Options.Mode != launcher.SearchMode || a.Options.Dmenu || a.Replace {
-		t.Errorf("session options = %+v, want the search panel as a bare lys-shell launcher asks", a.Options)
+		t.Errorf("session options = %+v, want the search panel as lysctl launcher -show search asks", a.Options)
 	}
 	if a.ID>>63 != 1 || b.ID == a.ID {
 		t.Errorf("session ids %d %d, want distinct ids outside the socket's counter", a.ID, b.ID)

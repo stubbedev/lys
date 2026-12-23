@@ -128,7 +128,6 @@ others later when the charge policy fails to run at start.
 ```
 lys-power run       Evaluate continuously (the service runs this)
 lys-power once      Evaluate once
-lys-power full      Charge to 100% until the next unplug
 lys-power status    Print the power source, thresholds, battery health and cycles,
                     charge limit, dock, profile, prediction, device power and
                     last sleeps
@@ -142,7 +141,11 @@ lys-power attention Answer the idle dim's camera check (the user service the che
 lys-power version   Print the version
 ```
 
-`full` writes a flag file into `/run/battery-charge`, which members of the
+`lysctl power` is the command for the desktop: `full` charges to 100% until the
+next unplug, `energy` shows what each app uses, `sleeps` how the last sleeps
+went, and `limit` and `profile` print or set what lys-power holds.
+
+`lysctl power full` writes a flag file into `/run/battery-charge`, which members of the
 `users` group may write to; the service picks it up at once. `once` suits a
 setup that runs lys-power from a timer or a udev rule instead of as a service.
 
@@ -374,14 +377,14 @@ not have taken deep names no blockers at all, however many `s0ix_blocker`
 counters rose: on a machine with no idle driver they all rise together, and
 naming them beside its verdict says something kept it from a state it never
 could reach. The notification names the first three blockers and counts the
-rest; `lys-power status` lists them all.
+rest; `lysctl power sleeps` lists them all.
 
 A suspend-then-hibernate is judged up to the hibernation: lys-power's
 systemd-sleep hook (`/usr/lib/systemd/system-sleep/lys-power`, or
 `/etc/systemd/system-sleep/lys-power` on NixOS) snapshots the battery and
 residency just before the machine hibernates, so the report's duration,
 share and drain are the s2idle phase's, and the time spent hibernated is
-reported beside them, never averaged in: `lys-power sleeps` prints it, and
+reported beside them, never averaged in: `lysctl power sleeps` prints it, and
 the notification says how long the machine then hibernated. systemd-sleep calls the hook after
 the attempt with the same arguments whether it hibernated or failed, and the
 kernel offers no record of a hibernation's success, so the hook reads how
@@ -398,7 +401,7 @@ sleep whose counter started over, or a platform without a counter, is not
 judged.
 
 The last ten sleeps are kept in `/var/lib/lys-power/sleeps`, printed by
-`lys-power status`, and published as the `Sleeps` property of
+`lysctl power sleeps`, and published as the `Sleeps` property of
 `dev.stubbe.lys.Sleep1` on the system bus, which every user may read.
 lys-shell notifies once after each shallow sleep on battery with its drain
 and what kept it shallow or woke it, and says where nothing did that the

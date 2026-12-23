@@ -29,6 +29,7 @@ import (
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
+	"github.com/stubbedev/lys/shell/service/widgetipc"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -127,7 +128,8 @@ func Run(page, setting string) error {
 		connectDisplays:   connectOutputs,
 		screenShares:      func() (shareSource, func(), error) { return followShares(dialSessionBus) },
 		notify:            sendNotification,
-		shellCommand:      runShellCommand,
+		showToast:         func(toast widgetipc.Toast) error { return showToastOver(dialSessionBus, toast) },
+		clearHistory:      func() error { return clearHistoryOver(dialSessionBus) },
 		previewPicker:     func() error { return previewSharePicker(dialSessionBus) },
 		checkPAM:          checkPAMService,
 		readAccounts:      accounts.ReadDatabase,

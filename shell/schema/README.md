@@ -19,7 +19,7 @@ editors running the YAML language server (the Red Hat "YAML" extension in VS
 Code, `yaml-language-server` in Neovim, Helix, or Zed).
 
 lys-shell writes the schema for the installed version to `schema.json` in the
-config directory (see `lys-shell config schema`), and the stub `config.yaml` it
+config directory (see `lysctl config schema`), and the stub `config.yaml` it
 creates starts with a modeline pointing at it. Add the same line to the top of
 your own file:
 

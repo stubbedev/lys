@@ -25,8 +25,8 @@ The manual's [install section](https://stubbedev.github.io/lys/install/) covers 
 ## Usage
 
 ```sh
-lys-shell panel start     # run the shell in the background
-lys-shell panel settings  # open lys-settings
+lysctl shell start  # run the shell in the background
+lys-settings        # change its settings
 ```
 
 The config is `~/.config/lys-shell/config.yaml`; changes apply on save:

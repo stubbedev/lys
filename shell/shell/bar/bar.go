@@ -527,7 +527,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 		log.Print(err)
 	}
 	// The idle-inhibit service owns its state here and serves it on the
-	// session bus for the `lys-shell idle` CLI.
+	// session bus for `lysctl idle`.
 	s.inhibitState = idleinhibit.NewState(s.ctx.Clock, s.cfg.IdleInhibit.StartupDuration.Duration())
 	s.ctx.IdleInhibit = s.inhibitState
 	s.ctx.Treeman = treeman.New("treeman", xdg.OS)
@@ -907,7 +907,7 @@ func (s *shellStart) mount() {
 		}
 		rt.ctx.Dropdowns.detachHost(output.Name)
 	}))
-	// The lock triggers (logind, lock-on-start, and `lys-shell lock`
+	// The lock triggers (logind, lock-on-start, and `lysctl session lock`
 	// through Shell1) start `lys-login lock`, the login screen in its
 	// lock mode, as a process of its own.
 	locker, stopLock := lockclient.Start(s.system, s.ctx.Spawner, current.Load, lockclient.Events{
@@ -1075,7 +1075,7 @@ func (s *shellStart) mount() {
 			s.down.export(conn, "focus", focusDaemon.Export)
 		}
 	}
-	// The launcher surface serves `lys-shell launcher` sessions.
+	// The launcher surface serves `lysctl launcher` sessions.
 	var walls launcher.Wallpapers
 	if s.wall != nil && baseCtx.SetConfig != nil {
 		walls = s.wall.NewPicker(current.Load, savedOnLoop(baseCtx.SetConfig, application.Invoke), baseCtx.MIME)

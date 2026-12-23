@@ -1,16 +1,23 @@
 package settings
 
 import (
+	"context"
+
 	"github.com/stubbedev/lys/desktop/config"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/shell/service/launcherbus"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
 const clearHistoryKey = "settings-launcher-clear-history"
 
-// clearLauncherHistoryArgs is the lys-shell command that forgets every
-// launch the launcher ranks by.
-var clearLauncherHistoryArgs = []string{"launcher", "-clear-history"}
+// clearHistoryOver has the shell forget every launch the launcher ranks by.
+func clearHistoryOver(dial func() (*dbus.Conn, error)) error {
+	return askShell(dial, func(ctx context.Context, conn *dbus.Conn) error {
+		return launcherbus.NewClient(conn).ClearHistory(ctx)
+	})
+}
 
 // clearHistoryRow asks before lys-shell forgets the launcher's history.
 func clearHistoryRow() rowSpec {
@@ -45,7 +52,7 @@ func (c *clearHistory) ask() {
 
 func (c *clearHistory) clear() {
 	c.button.SetEnabled(false)
-	async(c.k, func() error { return c.k.shellCommand(clearLauncherHistoryArgs...) }, func(err error) {
+	async(c.k, c.k.clearHistory, func(err error) {
 		c.button.SetEnabled(true)
 		c.show(err)
 	})

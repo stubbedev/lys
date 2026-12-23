@@ -84,11 +84,11 @@ in
         type = lib.types.bool;
         default = true;
         description = ''
-          Install lys-settings, the settings app the launcher, the dashboard and
-          `lys-shell panel settings` open, through `programs.lys-settings`, so the
-          accounts service its Users page changes accounts through comes with it.
-          It is a package of its own; without it those find nothing to open, and
-          the launcher offers no settings pages.
+          Install lys-settings, the settings app the launcher and the dashboard
+          open, through `programs.lys-settings`, so the accounts service its
+          Users page changes accounts through comes with it. It is a package of
+          its own; without it those find nothing to open, and the launcher
+          offers no settings pages.
         '';
       };
 

@@ -670,8 +670,9 @@ first runners. The jobs on the builds:
      the dev shells, for a component whose packages a change touches the
      inputs of: a path `package-inputs` names, `{component}` standing for
      its name (its `packaging/`, `resources/`, justfile and `LICENSE`, the
-     shared `packaging/`, `package.yml`, `go.mod` and `go.sum`). A change
-     to its Go code alone packages nothing: the Go jobs and its Nix build
+     shared `packaging/`, `package.yml`, `go.mod` and `go.sum`), or those of
+     a component whose package its own depends on, which its job builds and
+     installs too. A change to its Go code alone packages nothing: the Go jobs and its Nix build
      compile that code already, and the package jobs were about 24 of a
      full run's 213 runner-minutes. A run of every component (the weekly
      schedule, a manual run, a release) changes `go.mod` and so packages

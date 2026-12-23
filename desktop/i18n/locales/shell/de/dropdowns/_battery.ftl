@@ -86,7 +86,7 @@ battery-sleep-blocked = Vom Tiefschlaf abgehalten durch { $sources }
 battery-sleep-blocked-more = Vom Tiefschlaf abgehalten durch { $sources } und { $count ->
     [one] ein weiteres
    *[other] { $count } weitere
-}; lys-power status listet alle auf
+}; lysctl power sleeps listet alle auf
 battery-sleep-hibernated = Anschließend war es { $hours } h im Ruhezustand.
 battery-sleep-never-deep-body = Er zog { $watts } W über { $hours } h Schlaf, ohne je den tiefsten Schlafzustand zu erreichen.
 battery-sleep-no-idle-body = Er zog { $watts } W über { $hours } h Schlaf und hätte nicht tiefer gehen können: Die CPUs haben keinen Ruhezustand unterhalb von hlt, der Prozessor erreicht also keinen tiefen Zustand, bis ein Kernel mit einem passenden Idle-Treiber startet.

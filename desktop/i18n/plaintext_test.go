@@ -11,7 +11,7 @@ import (
 )
 
 // lys-settings shows config descriptions as plain text, so a Markdown
-// code span read as literal backticks ("`lys-shell lock`"). No message
+// code span read as literal backticks ("`lysctl session lock`"). No message
 // of the settings tree carries one; comments may.
 func TestSettingsMessagesCarryNoMarkdownCodeSpans(t *testing.T) {
 	err := fs.WalkDir(settingslocales.FS, ".", func(path string, d fs.DirEntry, err error) error {

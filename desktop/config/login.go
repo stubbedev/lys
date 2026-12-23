@@ -50,12 +50,12 @@ type LoginConfig struct {
 // Lock mode: the login screen locking the session via `ext-session-lock-v1`.
 //
 // When `enabled`, the session locks in response to the logind `Lock` signal
-// (`loginctl lock-session`), the `lys-shell lock` CLI, or the shell IPC
-// `lock()` method. The lock surface grabs all input and survives client
-// crashes (the compositor shows a solid color), unlike a layer-shell overlay.
+// (`loginctl lock-session`), `lysctl session lock`, or the `Lock` method
+// of `dev.stubbe.lys.Shell1`. The lock surface grabs all input and survives
+// client crashes (the compositor shows a solid color), unlike a layer-shell overlay.
 type LoginLockConfig struct {
 	// Let lys-shell handle session locking. When off, an external locker
-	// (e.g. hyprlock) is responsible: `lys-shell lock` is refused, and logind's
+	// (e.g. hyprlock) is responsible: `lysctl session lock` is refused, and logind's
 	// `Lock` signal and `lock-on-start` start no lock screen.
 	Enabled bool `cfg:"enabled"`
 	// With `enabled` off: the external locker sets logind's `LockedHint` once

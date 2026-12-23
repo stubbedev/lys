@@ -64,7 +64,7 @@ const (
 	ArgDate
 	ArgCheckbox
 	// ArgSelection is text, given the primary selection when the script
-	// runs from `lys-shell launcher -show selection`.
+	// runs from `lysctl launcher -show selection`.
 	ArgSelection
 )
 

@@ -50,7 +50,7 @@ func TestTheOsdPagePreviewsTheToastShowOsdFlashes(t *testing.T) {
 	p := buildPage(k, osdPage(nil))
 	card, at := previewedOsd(t, p)
 	sample := osdSampleToast()
-	if labels := treetest.Labels(card); !slices.Contains(labels, sample.label) || !slices.Contains(labels, "70%") {
+	if labels := treetest.Labels(card); !slices.Contains(labels, sample.Label) || !slices.Contains(labels, "70%") {
 		t.Errorf("the OSD previews %v, want the toast Show OSD flashes", labels)
 	}
 	if !card.HasClass("bordered") {
@@ -86,7 +86,7 @@ func TestADisabledOsdPreviewsThatNothingShows(t *testing.T) {
 }
 
 func TestTheOsdSampleShowsAnIconTheAppShips(t *testing.T) {
-	if icon := osdSampleToast().icon; !slices.Contains(listedIcons(t), icon) {
+	if icon := osdSampleToast().Icon; !slices.Contains(listedIcons(t), icon) {
 		t.Errorf("the OSD sample shows %s, which resources/icons.txt does not list", icon)
 	}
 }

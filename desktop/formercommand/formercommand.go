@@ -7,6 +7,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/stubbedev/lys/desktop/settingspage"
 )
 
 // Command is a command that is gone and the one that does its work.
@@ -126,6 +128,24 @@ var Commands = []Command{
 	{Former: "lys-shell launcher -dmenu", Current: "lysctl launcher -dmenu"},
 	{Former: "lys-shell launcher -clear-history", Current: "lysctl launcher clear"},
 	{Former: "lys-shell launcher run", Current: "lysctl launcher run"},
+
+	{Former: "lys-shell panel start", Current: "lysctl shell start"},
+	{Former: "lys-shell panel stop", Current: "lysctl shell stop"},
+	{Former: "lys-shell panel restart", Current: "lysctl shell restart"},
+	{Former: "lys-shell panel status", Current: "lysctl shell status"},
+	{Former: "lys-shell panel inspect", Current: "lysctl shell inspect"},
+	{Former: "lys-shell panel settings", Current: settingspage.Program},
+	{Former: "lys-shell panel hide", Current: "lysctl bar hide"},
+	{Former: "lys-shell panel show", Current: "lysctl bar show"},
+	{Former: "lys-shell panel toggle", Current: "lysctl bar toggle"},
+	{Former: "lys-shell panel reveal", Current: "lysctl bar reveal"},
+	{Former: "lys-shell panel dashboard", Current: "lysctl bar dashboard"},
+	{Former: "lys-shell panel focus", Current: "lysctl bar focus"},
+
+	{Former: "lys-shell widget update", Current: "lysctl widget update"},
+	{Former: "lys-shell toast", Current: "lysctl widget toast"},
+
+	{Former: "lys-shell vpn sso-callback", Current: "lysctl vpn complete-sign-in"},
 
 	{Former: "lys-power status", Current: "lysctl power status"},
 	{Former: "lys-power predict", Current: "lysctl power status"},

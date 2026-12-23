@@ -23,7 +23,7 @@ import (
 )
 
 // SearchMode is the mode name that opens the search panel rather than a
-// rofi session: `-show search`, or `lys-shell launcher` with no arguments.
+// rofi session: `-show search`.
 const SearchMode = "search"
 
 // UnicodeMode is the mode name that opens the search panel on every named

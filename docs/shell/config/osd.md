@@ -22,7 +22,7 @@ On-screen display overlay for transient events like volume and brightness.
 | `border` | bool | `true` | Show a border around the OSD. |
 | `layer` | [`Layer`](/shell/config/types#layer) | `"overlay"` | Layer-shell layer the OSD is placed on. |
 | `media` | [`OsdMedia`](/shell/config/types#osd-media) | `"requested"` | Which track changes of the active media player flash the now-playing OSD (art, title and artist). |
-| `presets` | array of [`ToastPreset`](/shell/config/types#toast-preset) | `[]` | Reusable toast presets, each triggerable with `lys-shell toast --preset <id>`. |
+| `presets` | array of [`ToastPreset`](/shell/config/types#toast-preset) | `[]` | Reusable toast presets, each triggerable with `lysctl widget toast --preset <id>`. |
 
 ::: details More about `layer`
 

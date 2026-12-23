@@ -15,7 +15,7 @@ import (
 )
 
 // session is one shell run over the stores in dir: a fresh history and
-// clipboard, as after `lys-shell panel restart`.
+// clipboard, as after `lysctl shell restart`.
 func session(t *testing.T, dir string, persist bool) (*Clipboard, *fakeDevice) {
 	t.Helper()
 	pins, err := OpenPinnedStore(dir)

@@ -7,7 +7,7 @@ outline: [2, 3]
 
 <div v-pre>
 
-A reusable toast preset, triggerable by id with `lys-shell toast --preset <id>`.
+A reusable toast preset, triggerable by id with `lysctl widget toast --preset <id>`.
 
 A preset captures a toast's text and icon so it can be fired by name. The
 label/icon can still be overridden per invocation, and runtime-only fields
@@ -19,15 +19,15 @@ stored on the preset. Duration always follows the OSD config.
 ```yaml
 osd: {presets: [{id: saved, label: Saved, icon: ld-check-symbolic}]}
 
-# Fire it: lys-shell toast --preset saved
-# With a progress bar: lys-shell toast --preset saved --percentage 80
+# Fire it: lysctl widget toast --preset saved
+# With a progress bar: lysctl widget toast --preset saved --percentage 80
 ```
 
 ## General
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `id` | string | required | Unique identifier. Trigger with `lys-shell toast --preset <id>`. |
+| `id` | string | required | Unique identifier. Trigger with `lysctl widget toast --preset <id>`. |
 | `label` | unknown | `null` | Toast text. An explicit label on the command line overrides this. |
 | `icon` | unknown | `null` | Symbolic icon name shown beside the text. |
 

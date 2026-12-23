@@ -72,7 +72,7 @@ func (BitwardenServer) configSchema(*schemaGen) Schema {
 // opens it again. Copied secrets are marked so clipboard managers, the
 // shell's own history included, do not keep them.
 //
-// The launcher's `vault` mode (`lys-shell launcher -show vault`) searches
+// The launcher's `vault` mode (`lysctl launcher -show vault`) searches
 // the open vault from anywhere: Enter copies an item's password (or its
 // first field), Shift+Enter lists its fields to pick one. A locked vault
 // asks for the master password in the launcher's masked input, and a

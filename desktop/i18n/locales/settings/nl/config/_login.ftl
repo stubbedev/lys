@@ -26,7 +26,7 @@ settings-login-show-failed-attempts = Mislukte pogingen tonen
     .description = Het aantal mislukte pogingen op het vergrendelscherm tonen
 
 settings-login-lock-enabled = Ingeschakeld
-    .description = lys-shell de sessie laten vergrendelen (reageert op loginctl lock-session en lys-shell lock)
+    .description = lys-shell de sessie laten vergrendelen (reageert op loginctl lock-session en lysctl session lock)
 
 settings-login-lock-external-confirms = Andere vergrendelaar bevestigt de vergrendeling
     .description = De vergrendelaar die in plaats hiervan wordt gebruikt meldt logind wanneer hij heeft vergrendeld, en de slaapstand wacht daarop, hoogstens vijf seconden. Laat dit uit als hij dat niet meldt, anders wacht elke slaapstand zo lang

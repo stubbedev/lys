@@ -21,7 +21,7 @@ import (
 
 // Service is the live configuration: the defaults, the config file
 // layer, and the runtime override layer (runtime.yaml, written by
-// `lys-shell config set` and the settings GUI), resolved into immutable
+// `lysctl config set` and the settings GUI), resolved into immutable
 // *Config snapshots that subscribers receive on every effective change.
 // Snapshots are never mutated; a change is a function of the current one
 // and publishes a new one.

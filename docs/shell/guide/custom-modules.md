@@ -97,7 +97,7 @@ color-map:
 Another program can push output to a module by `id`, parsed exactly like command output:
 
 ```sh
-lys-shell widget update gpu '{"text":"72°C","alt":"hot","percentage":90}'
+lysctl widget update gpu '{"text":"72°C","alt":"hot","percentage":90}'
 ```
 
 This works alongside `poll` and `watch`.

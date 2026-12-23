@@ -229,7 +229,7 @@ func TestReloadWarnsWhenRuntimeShadowsConfig(t *testing.T) {
 	}
 	var warned bool
 	for _, d := range diags() {
-		if d.Kind == DiagnosticWarning && d.Field("Field") == "bar.location" && d.Hint == "lys-shell config reset bar.location" {
+		if d.Kind == DiagnosticWarning && d.Field("Field") == "bar.location" && d.Hint == "lysctl config reset bar.location" {
 			warned = true
 		}
 	}

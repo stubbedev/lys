@@ -143,6 +143,9 @@ func load(tree fs.FS) (Config, error) {
 	if cfg.dist, err = distInputs(tree, cfg); err != nil {
 		return Config{}, fmt.Errorf("%s: %w", path, err)
 	}
+	if cfg.packageDependencies, err = packageDependencies(tree, cfg); err != nil {
+		return Config{}, fmt.Errorf("%s: %w", path, err)
+	}
 	return cfg, nil
 }
 

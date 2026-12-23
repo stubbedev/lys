@@ -10,7 +10,7 @@ locked. lys-shell runs `lys-login` from the PATH; the unlock needs a
 lys-shell starts the lock for:
 
 - logind's Lock signal (`loginctl lock-session`, idle daemons);
-- `lys-shell lock` and `lysctl session lock`;
+- `lysctl session lock`;
 - `login.lock.lock-on-start`;
 - a lock already held when the shell starts.
 
@@ -56,7 +56,7 @@ from a pipe.
 
 | Key | Type | Default | Effect |
 | --- | --- | --- | --- |
-| `login.lock.enabled` | bool | `true` | Off makes `lys-login lock` exit 4 without locking, and `lys-shell lock` and `lys-lock` fail. The other triggers start no lock screen and leave them to another locker. |
+| `login.lock.enabled` | bool | `true` | Off makes `lys-login lock` exit 4 without locking, and `lysctl session lock` and `lys-lock` fail. The other triggers start no lock screen and leave them to another locker. |
 | `login.lock.external-confirms` | bool | `false` | With `enabled` off: the other locker sets logind's `LockedHint` once it has locked, and lys-shell holds a sleep until it has, five seconds at most. Without it a sleep is not held for a lock. |
 | `login.lock.lock-on-start` | bool | `false` | lys-shell locks as the session starts. |
 | `login.lock.grace-period-ms` | uint | `0` | Pressing Enter within this time after locking unlocks without a password. |
@@ -73,7 +73,7 @@ from a pipe.
 
 `lys-login lock` locks at once. lys-desktop's `shell/lockclient` is the other
 side; `cmd/lys-login/lock_test.go` tests the contract against the binary.
-`lys-shell lock`, `lys-lock`, `lysctl session lock` and lys-mcp's `power.lock` answer once `locked` came or another lys-login
+`lysctl session lock`, `lys-lock` and lys-mcp's `power.lock` answer once `locked` came or another lys-login
 turns out to hold the session (exit 3), and fail when the process ends before
 that line.
 

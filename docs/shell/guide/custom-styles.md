@@ -43,7 +43,7 @@ The basic bar buttons, the tray items, the task entries and the dock entries all
 
 The built-in rules are in lys-desktop's [`styling/css`](https://github.com/stubbedev/lys/tree/main/desktop/styling/css), grouped into tokens, base, primitives, components and modules. They read colors, sizes and spacing from variables; overriding a variable under a narrower selector is the most robust change.
 
-`lys-shell panel inspect` draws the widget tree over every bar and dropdown. While it is armed:
+`lysctl shell inspect` draws the widget tree over every bar and dropdown. While it is armed:
 
 | Key | Does |
 | --- | --- |

@@ -238,7 +238,7 @@ settings-animations-launcher = Launcher
 # Search panel
 
 settings-launcher-search = Search Panel
-    .description = The panel lys-shell launcher opens with no arguments
+    .description = The panel lysctl launcher -show search opens
 
 settings-launcher-search-providers = Sources
     .description = What the list searches

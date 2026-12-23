@@ -171,8 +171,8 @@ func TestAMissingConfigIconIsReported(t *testing.T) {
 	cfg.Clock.IconName = "ld-clock-symbolic"
 	got := reportedIcons(cfg)
 	want := []struct{ icon, source, hint string }{
-		{"cm-wired-symbolic", "user-imported", "lys-shell icons import <file.svg> wired"},
-		{"md-battery_android_frame_bolt-symbolic", "material", "lys-shell icons sync"},
+		{"cm-wired-symbolic", "user-imported", "lysctl icon import <file.svg> wired"},
+		{"md-battery_android_frame_bolt-symbolic", "material", "lysctl icon sync"},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("reported %d icons, want %d: %v", len(got), len(want), got)

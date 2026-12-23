@@ -130,7 +130,7 @@ type schemaGen struct {
 
 // GenerateSchema returns the JSON Schema of the whole config, indented
 // by two spaces with sorted keys and ending in a newline (the
-// `lys-shell config schema --stdout` output and the committed
+// `lysctl config schema` output and the committed
 // shell/schema/lys-shell-config.schema.json, which lys-shell embeds).
 func GenerateSchema(describe Describe) string {
 	var b bytes.Buffer

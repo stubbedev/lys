@@ -30,7 +30,7 @@ settings-login-show-failed-attempts = Mostrar intentos fallidos
     .description = Muestra el número de intentos fallidos en la pantalla de bloqueo
 
 settings-login-lock-enabled = Activado
-    .description = Permite que lys-shell bloquee la sesión (responde a loginctl lock-session y a lys-shell lock)
+    .description = Permite que lys-shell bloquee la sesión (responde a loginctl lock-session y a lysctl session lock)
 
 settings-login-lock-external-confirms = Otro bloqueador confirma el bloqueo
     .description = El bloqueador usado en su lugar avisa a logind cuando ha bloqueado, y la suspensión lo espera, cinco segundos como máximo. Déjalo desactivado si no avisa, o cada suspensión esperará ese tiempo

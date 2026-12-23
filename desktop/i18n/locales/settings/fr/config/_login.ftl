@@ -17,7 +17,7 @@ settings-login-max-attempts = Tentatives maximales
 settings-login-show-failed-attempts = Afficher les tentatives échouées
     .description = Afficher le nombre de tentatives échouées sur l'écran de verrouillage
 settings-login-lock-enabled = Activé
-    .description = Laisser lys-shell verrouiller la session (répond à loginctl lock-session et à lys-shell lock)
+    .description = Laisser lys-shell verrouiller la session (répond à loginctl lock-session et à lysctl session lock)
 
 settings-login-lock-external-confirms = Un autre verrouilleur confirme le verrouillage
     .description = Le verrouilleur utilisé à la place prévient logind une fois la session verrouillée, et la mise en veille l'attend, cinq secondes au plus. Laisser désactivé s'il ne prévient pas, sinon chaque mise en veille attend ce temps

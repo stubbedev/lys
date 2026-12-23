@@ -119,7 +119,7 @@ Some pages also act on the system:
 | Privacy | Per-app portal grants: background and notifications switch on or off, GameMode and realtime are read-only, others can be revoked; the screen-share reminder; a link to the online lyrics on the Media page, which send every track played to lrclib.net | xdg-desktop-portal permission store |
 | Login & Lock Screen | **Apply to login screen** sends the background, clock and login screen settings to lys-login's display manager, which asks polkit when you are not the logged-in user; the footer says whether they were applied, invalid, not authorized, or the authentication was dismissed, and whether the login screen has changes not applied yet (the last applied settings are kept in `~/.local/state/lys-settings/greeter-applied.yaml`) | `/run/lys-login/apply.sock` |
 | Notifications | **Send Test Notification** shows a notification with the settings on the page; the page says why when nothing answers | org.freedesktop.Notifications |
-| On-Screen Display | **Show OSD** shows a volume toast with the settings on the page; each toast preset's **Show** shows that preset and the card names the `lys-shell toast --preset` line that does the same | `lys-shell toast` |
+| On-Screen Display | **Show OSD** shows a volume toast with the settings on the page; each toast preset's **Show** shows that preset and the card names the `lysctl widget toast --preset` line that does the same | lys-shell |
 | Displays (`wm-outputs`) | Output layout, tested and applied live | wlr-output-management |
 
 ## Durations and sizes

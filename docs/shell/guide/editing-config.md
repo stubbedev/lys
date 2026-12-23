@@ -11,7 +11,7 @@ All files live in `$XDG_CONFIG_HOME/lys-shell/` (default `~/.config/lys-shell/`)
 | File | Written by | Role |
 | --- | --- | --- |
 | `config.yaml` (or `config.yml`) | you | Your settings. Created with only the schema modeline when missing. |
-| `runtime.yaml` | `lys-shell config`, lys-settings | Overrides on top of `config.yaml`. |
+| `runtime.yaml` | `lysctl config`, lys-settings | Overrides on top of `config.yaml`. |
 | `schema.json` | the shell, at startup | JSON Schema for editor completion. |
 | `.env`, `.*.env` | you | Environment variables for `$NAME` secrets. |
 | `themes/*.yaml` | you | Custom [themes](/shell/guide/themes). |
@@ -77,16 +77,16 @@ VS Code needs the [YAML extension](https://marketplace.visualstudio.com/items?it
 ## CLI
 
 ```sh
-lys-shell config get bar.scale
-lys-shell config set modules.clock.format "%H:%M"
-lys-shell config reset modules.clock.format
-lys-shell config default --stdout   # every key with its default
-lys-shell config schema --stdout    # the JSON Schema
+lysctl config get bar.scale
+lysctl config set modules.clock.format "%H:%M"
+lysctl config reset modules.clock.format
+lysctl config default    # every key with its default
+lysctl config schema     # the JSON Schema
 ```
 
 - `set` writes `runtime.yaml`. The value is parsed as YAML (`true`, `5`, `[a, b]`, `{module: clock}`); anything that does not parse is a string.
 - `reset` removes the override from `runtime.yaml`.
-- `default` and `schema` without `--stdout` write `config.yaml.example` and `schema.json` into the config directory.
+- `default` and `schema` print; the shell keeps `schema.json` in the config directory up to date itself.
 - `config.yaml` is never written by the CLI or lys-settings.
 
 ## Commands that lysctl took over

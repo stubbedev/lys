@@ -4,18 +4,18 @@ title: Launcher
 
 # Launcher
 
-`lys-shell launcher` toggles the search panel: one field and one ranked list over every source below. The shell must be running; it hosts the panel. The panel opens on the focused output, or on [`launcher.monitor`](/shell/config/launcher) (an unknown name is logged and the focused output used).
+`lysctl launcher -show search` toggles the search panel: one field and one ranked list over every source below. The shell must be running; it hosts the panel. The panel opens on the focused output, or on [`launcher.monitor`](/shell/config/launcher) (an unknown name is logged and the focused output used).
 
 Bind it in your compositor. lys-wm's default config binds `SUPER + Space`.
 
 ```ini
 # sway
-bindsym $mod+space exec lys-shell launcher
+bindsym $mod+space exec lysctl launcher -show search
 ```
 
 ```lua
 -- Hyprland
-hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
+hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lysctl launcher -show search"))
 ```
 
 ## Sources
@@ -50,7 +50,7 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Translation | `tr de hello` translates through the configured LibreTranslate server on `Enter`, never while typing. Off until `launcher.search.translate.url` is set |
 | AI | From two typed letters, saved chats found by their title and messages, showing their provider, model and last update: **Open** continues the chat, **Copy** copies its last answer, **Copy Transcript** and **Export Markdown** take the whole chat, **Rename** changes its title, **Pin**/**Unpin** keeps it first, **Delete Chat** (`Ctrl+Backspace`) removes it, and **Clear Unpinned** clears the rest. `Tab` on a query asks AI when a provider is configured, and the `ai` fallback offers **Ask AI**. See [AI](#ai) |
 | AI commands | Saved prompts with `{selection}`, `{clipboard}` and `{argument}` placeholders, run on the selection or the clipboard. See [AI](#ai) |
-| Selection | What `lys-shell launcher -show selection` offers for the primary selection. See [The selection](#the-selection) |
+| Selection | What `lysctl launcher -show selection` offers for the primary selection. See [The selection](#the-selection) |
 | Timers | `timer 10m tea`, `stopwatch`, `remind 17:00 call`, `remind tomorrow 9:00 call bank`; from two typed letters, the running ones with **Cancel**. See [Timers and reminders](#timers-and-reminders) |
 | Notes | `note …` saves a Markdown note; from two typed letters, **New Note** and the notes, found by their text, laid out in the preview and opened in a floating window. See [Notes](#notes) |
 | Focus | `focus 45m` or `focus until 12:00`, optionally followed by a profile's name, starts a Focus session; from two typed letters, each profile's **Start Focus**, and **End Focus** while one runs. See [Focus](#focus) |
@@ -324,7 +324,7 @@ The selection and clipboard are sent only for an AI command run that uses them; 
 
 ## The selection
 
-`lys-shell launcher -show selection`, bound to a key, opens the panel on the primary selection (the text last selected anywhere), read once as it opens, or on the files it names when the window that owns it offers them as a `text/uri-list`; a `text/uri-list` naming no local file falls back to the selection's text when it offers one. Selecting files in lys-files offers their absolute local paths as the primary selection's `text/uri-list`. It lists what can be done with it, each row's actions in its actions panel:
+`lysctl launcher -show selection`, bound to a key, opens the panel on the primary selection (the text last selected anywhere), read once as it opens, or on the files it names when the window that owns it offers them as a `text/uri-list`; a `text/uri-list` naming no local file falls back to the selection's text when it offers one. Selecting files in lys-files offers their absolute local paths as the primary selection's `text/uri-list`. It lists what can be done with it, each row's actions in its actions panel:
 
 | Selected | Actions |
 | --- | --- |
@@ -376,7 +376,7 @@ Both are found by typing too, from two letters, and each row's actions are in it
 - the windows of the profile's blocked apps are minimized, and minimized again when they open or come back;
 - launching a blocked app from the panel says it is blocked by Focus and for how many more minutes, and launching it from the [dock](/shell/config/dock) shows the same in a toast; one started from a terminal or by the current app's actions still starts, its windows minimized as they open;
 - the [`focus`](/shell/config/modules/focus) bar module shows the minutes left (hidden while no session runs), and a click on it ends the session;
-- **End Focus** (suggested before anything is typed, and from two typed letters) stops it early, as `lys-shell focus end` does; `lysctl focus` starts, stops, shows and follows sessions from outside.
+- **End Focus** (suggested before anything is typed, and from two typed letters) stops it early, as `lysctl focus stop` does; `lysctl focus` also starts, shows and follows sessions from outside.
 
 Its end, by time or by hand, turns do not disturb back to what the rules and your own choice say and brings the hidden windows back. The session is kept in `$XDG_STATE_HOME/lys-shell/focus-session.json`: a shell restarted during it takes it up again, and one restarted after it ended restores the windows of its blocked apps. Profiles are [`launcher.search.focus-profiles`](/shell/config/types#launcher-focus-profile), each with a `name`, the `block-apps` it hides (by app id or desktop id, `*` for any run of characters), and the `allow-apps` and `allow-people` whose notifications still show; edited on the [lys-settings](/settings/) launcher page. Without profiles a session is do not disturb alone.
 
@@ -609,7 +609,7 @@ The clipboard outlives the app you copied from: when that app quits, the shell t
 - **Forget** a row with `Ctrl+Backspace`; `Clear Unpinned` forgets the rest.
 - `clipboard.persist: true` stores the whole history in `$XDG_DATA_HOME/lys-shell/clipboard-history/`; turning it off empties that folder. Stored entries load when first listed.
 
-In `lys-shell launcher -show clipboard`, `kb-custom-1` forgets the entry, `kb-custom-2` every unpinned one, `kb-custom-3` pins or unpins it.
+In `lysctl launcher -show clipboard`, `kb-custom-1` forgets the entry, `kb-custom-2` every unpinned one, `kb-custom-3` pins or unpins it.
 
 ## Emoji and characters
 
@@ -725,8 +725,8 @@ A command with arguments opens a form: a row per argument with its value, **Run*
 
 ## rofi mode
 
-With rofi flags, `lysctl launcher` and `lys-shell launcher` are a rofi-compatible launcher and dmenu: `-show drun`, `-dmenu`, `-e`, custom keybindings and exit codes, script modes and the options in [`launcher`](/shell/config/launcher). Either program takes the same flags through a symlink named `rofi`, for scripts that call rofi: `ln -s "$(command -v lysctl)" ~/.local/bin/rofi`, or `programs.lys-ctl.rofi = true` in the NixOS or home-manager configuration, which takes the place of an installed rofi's command. `-show search` is the search panel; `-show emoji`, `-show unicode`, `-show wallpaper`, `-show clipboard`, `-show window` and `-show vault` are the modes above. `lysctl launcher -help` lists them.
+With rofi flags, `lysctl launcher` is a rofi-compatible launcher and dmenu: `-show drun`, `-dmenu`, `-e`, custom keybindings and exit codes, script modes and the options in [`launcher`](/shell/config/launcher). It takes the same flags through a symlink named `rofi`, for scripts that call rofi: `ln -s "$(command -v lysctl)" ~/.local/bin/rofi`, or `programs.lys-ctl.rofi = true` in the NixOS or home-manager configuration, which takes the place of an installed rofi's command. `-show search` is the search panel; `-show emoji`, `-show unicode`, `-show wallpaper`, `-show clipboard`, `-show window` and `-show vault` are the modes above. `lysctl launcher -help` lists them.
 
-`lysctl launcher history` lists what was launched in a mode, and `lysctl launcher clear` forgets it for every mode together with what the search panel learned from it, after it asked. `lys-shell launcher -clear-history` clears the same without a question, also while the shell does not run.
+`lysctl launcher history` lists what was launched in a mode, and `lysctl launcher clear` forgets it for every mode together with what the search panel learned from it, after it asked. With `--yes` it does not ask.
 
 Right-click a row, or press `Menu` or `Shift+F10` on the selected one, for a menu of what its mode does to it, each entry what its key does: **Open** and **Forget** in `drun`, **Run**, **Run in Terminal** and **Forget** in `run`, **Connect** and **Forget** in `ssh`, **Switch to Window**, **Run Window Command** (with `-window-command`) and **Close Window** (with `close-on-delete`) in `window`, **Paste**, **Copy**, **Pin** or **Unpin**, **Forget** and **Clear Unpinned** in `clipboard`, **Copy Result** and **Continue with Result** in `calc`, **Open** and **Reveal in Files** in `files`, **Open** in the file browsers, **Insert** in `emoji`, and **Choose** in `-dmenu` and script modes. **Forget** needs the launcher history. A right click bound in `launcher.mouse-bindings` (`MouseSecondary`) runs its binding instead.

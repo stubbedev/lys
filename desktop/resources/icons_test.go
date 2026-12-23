@@ -111,7 +111,7 @@ func unservedBrands(names []string, cat catalog) []string {
 }
 
 // Every bundled Simple Icons brand is one Simple Icons serves at the
-// URL `lys-shell icons install` fetches: the latest release's, or for a
+// URL `lysctl icon install` fetches: the latest release's, or for a
 // brand it dropped, the last release that had it.
 func TestBundledBrandsResolveAtSimpleIcons(t *testing.T) {
 	for _, problem := range unservedBrands(bundledNames(t), simpleIconsSlugs(t)) {

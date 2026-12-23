@@ -1228,7 +1228,8 @@ func (p *parser) scratchpads(raw map[string]At[rawScratchpad]) map[wm.Scratchpad
 		r, key := raw[name].V, "scratchpads."+name
 		spec := wm.ScratchpadSpec{Stays: r.HideOnWorkspaceSwitch != nil && !*r.HideOnWorkspaceSwitch}
 		if r.Exec != nil {
-			spec.Exec = p.command(*r.Exec, key+".exec")
+			spec.Exec = r.Exec.V
+			p.warnFormer(*r.Exec, key+".exec")
 		}
 		if r.Size != nil {
 			size, ok := parseExtent(r.Size.V)
@@ -2087,7 +2088,8 @@ func ParseLayers(accent render.Straight, host Host, layers ...Layer) (Config, er
 	cfg.Rules = p.rules(raw.Rules)
 	cfg.Env = p.env(raw.Env)
 	for i, a := range raw.Autostart {
-		cfg.Autostart = append(cfg.Autostart, p.command(a, fmt.Sprintf("autostart[%d]", i)))
+		cfg.Autostart = append(cfg.Autostart, a.V)
+		p.warnFormer(a, fmt.Sprintf("autostart[%d]", i))
 	}
 	if len(p.errs) != 0 {
 		return Config{}, errors.Join(slices.Concat(p.errs, p.warnings)...)
@@ -2593,30 +2595,17 @@ func (p *parser) action(a At[string], key string) wm.Action {
 		p.fail(a.Line, key, "%v", err)
 		return nil
 	}
-	switch action := action.(type) {
-	case wm.ExecAction:
-		action.Command = p.command(At[string]{V: action.Command, Line: a.Line}, key)
-		return action
-	case wm.SummonAction:
-		action.Command = p.command(At[string]{V: action.Command, Line: a.Line}, key)
-		return action
+	if line, ok := commandOf(action); ok {
+		p.warnFormer(At[string]{V: line, Line: a.Line}, key)
 	}
 	return action
 }
 
-// command is the command line at a. One that lys-settings wrote into the
-// runtime overrides and that lys no longer has is read as the one that took
-// over; a person's own is left as it is and warned of.
-func (p *parser) command(a At[string], key string) string {
-	if p.source(a.Line) == SourceRuntime {
-		if current, ok := formercommand.Rewrite(a.V); ok {
-			return current
-		}
+// warnFormer warns of a command line that names a command lys no longer has.
+func (p *parser) warnFormer(line At[string], key string) {
+	if former, ok := formercommand.Find(line.V); ok {
+		p.warn(line.Line, key, "%s", former)
 	}
-	if former, ok := formercommand.Find(a.V); ok {
-		p.warn(a.Line, key, "%s", former)
-	}
-	return a.V
 }
 
 func (p *parser) nonDragAction(a At[string], key string) wm.Action {

@@ -1228,6 +1228,50 @@ func TestDistInputsReadEveryPackagedComponentsJustfileAndCheckThePathsExist(t *t
 	wantErrors(t, err, []string{"c/justfile's dist recipe builds from c/cmd/gone/", "d is packaged, but its justfile does not read"})
 }
 
+func TestAPackageIsBuiltAgainWithThePackagesItDependsOn(t *testing.T) {
+	root := writeTree(map[string]string{
+		"a/packaging/debian/control.in": "Package: lys-a\nDepends:\n ${misc:Depends},\n lys-b (= @VERSION@)\nRecommends:\n lys-c\n",
+		"b/packaging/debian/control.in": "Package: lys-b\nDescription: no\n lys-c\n",
+		"c/packaging/debian/control.in": "Package: lys-c\nDepends: ${misc:Depends}\n",
+	})
+	cfg := Config{
+		Components:    map[string]Component{"a": {Package: true}, "b": {Package: true}, "c": {Package: true}, "d": {}},
+		PackageInputs: []string{"{component}/packaging/"},
+		dist:          map[string][]string{"b": {"b/cmd/b/"}},
+	}
+	var err error
+	if cfg.packageDependencies, err = packageDependencies(root, cfg); err != nil || !reflect.DeepEqual(cfg.packageDependencies, map[string][]string{"a": {"b"}}) {
+		t.Fatalf("packageDependencies = %v, %v", cfg.packageDependencies, err)
+	}
+	for file, want := range map[string][]string{
+		"a/packaging/x": {"a"},
+		"b/packaging/x": {"a", "b"},
+		"b/cmd/b/b.go":  {"a", "b"},
+		"b/b.go":        {},
+		"c/packaging/x": {"c"},
+	} {
+		if got := plan(cfg, []string{"a", "b", "c", "d"}, []string{file}).Packages; !slices.Equal(got, want) {
+			t.Errorf("a change to %s packages %v, want %v", file, got, want)
+		}
+	}
+
+	cfg.Components["b"] = Component{}
+	cfg.Components["e"] = Component{Package: true}
+	_, err = packageDependencies(root, cfg)
+	wantErrors(t, err, []string{"a/packaging/debian/control.in depends on lys-b, which no packaged component builds", "e is packaged, but its Debian control does not read"})
+}
+
+func TestTheShellIsPackagedAgainForAChangeToLysctlsPackage(t *testing.T) {
+	cfg, err := load(repository())
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, changed := []string{"ctl", "shell", "wm"}, []string{"ctl/packaging/debian/control.in"}
+	if got := plan(cfg, names, changed).Packages; !slices.Equal(got, []string{"ctl", "shell"}) {
+		t.Errorf("a change to %v packages %v, want ctl and the shell, whose package needs it", changed, got)
+	}
+}
+
 // A change to a binary a package ships reruns that package's jobs, the
 // binary's own component's or not; a change to a package the binary
 // only imports does not.

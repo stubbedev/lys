@@ -75,7 +75,7 @@ battery-sleep-blocked = Impedida de dormir profundamente por { $sources }
 battery-sleep-blocked-more = Impedida de dormir profundamente por { $sources } e { $count ->
     [one] mais um
    *[other] mais { $count }
-}; lys-power status lista todos
+}; lysctl power sleeps lista todos
 battery-sleep-hibernated = Depois ficou { $hours } h em hibernação.
 battery-sleep-never-deep-body = Consumiu { $watts } W durante { $hours } h de suspensão sem nunca entrar no estado de suspensão mais profundo.
 battery-sleep-no-idle-body = Consumiu { $watts } W durante { $hours } h de suspensão e não podia ir mais fundo: os CPU não têm um estado de inatividade abaixo de hlt, por isso o processador só atinge um estado profundo quando arranca com um controlador de inatividade.

@@ -157,7 +157,7 @@ func (a *layerApply) applyLeaf(dst reflect.Value, v any, path, semantic string) 
 			d := Diagnostic{Kind: DiagnosticWarning, Title: "config file change ignored"}.
 				field("Field", path).
 				field("Reason", "runtime override active")
-			d.Hint = "lys-shell config reset " + path
+			d.Hint = "lysctl config reset " + path
 			a.sink(d)
 		}
 	}

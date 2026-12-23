@@ -46,7 +46,7 @@ Application launcher / dmenu (rofi replacement).
 | `ssh` | [`LauncherSshConfig`](/shell/config/types#launcher-ssh-config) | `{...}` | ssh mode. |
 | `filebrowser` | [`LauncherFilebrowserConfig`](/shell/config/types#launcher-filebrowser-config) | `{...}` | file browser mode. |
 | `combi` | [`LauncherCombiConfig`](/shell/config/types#launcher-combi-config) | `{...}` | combi (combined modes) mode. |
-| `search` | [`LauncherSearchConfig`](/shell/config/types#launcher-search-config) | `{...}` | The search panel, `lys-shell launcher` with no arguments. |
+| `search` | [`LauncherSearchConfig`](/shell/config/types#launcher-search-config) | `{...}` | The search panel, `lysctl launcher -show search`. |
 | `emoji` | [`LauncherEmojiConfig`](/shell/config/types#launcher-emoji-config) | `{...}` | Emoji in the search panel, the emoji grid and the emoji mode. |
 
 ::: details More about `styles`

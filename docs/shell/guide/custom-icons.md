@@ -2,11 +2,11 @@
 
 Icon fields such as `icon-name: tb-home-symbolic` resolve against lys-shell's icon theme in `~/.local/share/lys-shell/icons/` (`$XDG_DATA_HOME`), then `lys-shell/icons` under each `$XDG_DATA_DIRS` entry and `/usr/share/lys-shell/icons`. Icons installed while the shell runs resolve without a restart.
 
-The bundled icons are [Lucide](https://lucide.dev/icons) (`ld-`), [Simple Icons](https://simpleicons.org) (`si-`) and lys's own (`lys-`), which no source publishes. Everything else is installed with `lys-shell icons`.
+The bundled icons are [Lucide](https://lucide.dev/icons) (`ld-`), [Simple Icons](https://simpleicons.org) (`si-`) and lys's own (`lys-`), which no source publishes. Everything else is installed with `lysctl icon`.
 
 ## Sources
 
-`lys-shell icons sources` lists them. Slugs are the names on the upstream site.
+`lysctl icon sets` lists them. Slugs are the names on the upstream site.
 
 | Source | Prefix | Contents | Browse |
 |---|---|---|---|
@@ -21,15 +21,15 @@ A brand lys bundles that Simple Icons' latest release dropped installs from the 
 An installed icon is named `<prefix>-<slug>-symbolic`:
 
 ```sh
-lys-shell icons install tabler home settings bell   # tb-home-symbolic, ...
-lys-shell icons install simple-icons firefox        # si-firefox-symbolic
+lysctl icon install tabler home settings bell   # tb-home-symbolic, ...
+lysctl icon install simple-icons firefox        # si-firefox-symbolic
 ```
 
 ## Local SVGs
 
 ```sh
-lys-shell icons import ~/Downloads/my-logo.svg my-logo   # cm-my-logo-symbolic
-lys-shell icons import ~/exported-icons/                  # every SVG in the folder
+lysctl icon import ~/Downloads/my-logo.svg my-logo   # cm-my-logo-symbolic
+lysctl icon import ~/exported-icons/                  # every SVG in the folder
 ```
 
 A single file needs a name and gets the `cm-` prefix. In a folder, files already named with a known prefix (`tb-`, `tbf-`, `si-`, `md-`, `ld-`, `lys-`, `cm-`) keep their name; the rest get `cm-`. Imported SVGs are converted to symbolic icons so they take the theme's colors.
@@ -38,12 +38,13 @@ A single file needs a name and gets the `cm-` prefix. In a folder, files already
 
 | Command | Does |
 | --- | --- |
-| `icons list [--source tb] [--interactive]` | List installed icons, by prefix; `--interactive` searches them in the terminal and copies the picked name |
-| `icons remove tb-home-symbolic ...` | Remove icons by full name |
-| `icons sync [--dry-run]` | Install every icon the config names that is missing: one lys bundles from the bundle, offline (the animated module icons exist only there), any other from its CDN |
-| `icons export <dir>` | Copy all installed icons to a folder |
-| `icons open` | Open the icons folder in the file manager |
-| `icons setup` | Install the bundled icons (needed for source builds) |
+| `lysctl icon list [QUERY] [--set tabler]` | List the installed icons, or those that match `QUERY`, best match first |
+| `lysctl icon remove tb-home-symbolic ...` | Remove icons by full name |
+| `lysctl icon missing` | List every icon the config names that is not installed |
+| `lysctl icon sync` | Install those: one lys bundles from the bundle, offline (the animated module icons exist only there), any other from its CDN |
+| `lysctl icon export <dir>` | Copy all installed icons to a folder |
+| `lysctl icon open` | Open the icons folder in the file manager |
+| `lysctl icon setup` | Install the bundled icons (needed for source builds) |
 
 ## Using icons
 
@@ -55,4 +56,4 @@ modules:
     icon-name: ld-clock-symbolic
 ```
 
-At startup and on every reload, the shell logs each icon the config names that is not installed, with the command that gets it: `icons sync` for a bundled or CDN icon, `icons import` for a `cm-` icon.
+At startup and on every reload, the shell logs each icon the config names that is not installed, with the command that gets it: `lysctl icon sync` for a bundled or CDN icon, `lysctl icon import` for a `cm-` icon.

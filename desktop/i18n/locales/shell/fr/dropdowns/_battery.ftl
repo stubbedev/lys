@@ -86,7 +86,7 @@ battery-sleep-blocked = Empêchée de dormir profondément par { $sources }
 battery-sleep-blocked-more = Empêchée de dormir profondément par { $sources } et { $count ->
     [one] un autre
    *[other] { $count } autres
-} ; lys-power status les liste tous
+} ; lysctl power sleeps les liste tous
 battery-sleep-hibernated = Elle a ensuite hiberné pendant { $hours } h.
 battery-sleep-never-deep-body = Elle a tiré { $watts } W pendant { $hours } h de veille sans jamais atteindre l’état de veille le plus profond.
 battery-sleep-no-idle-body = Elle a tiré { $watts } W pendant { $hours } h de veille et n’aurait pas pu descendre plus bas : les processeurs n’ont aucun état d’inactivité sous hlt, donc le processeur n’atteint un état profond qu’une fois démarré avec un pilote d’inactivité.

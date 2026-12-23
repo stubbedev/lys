@@ -1,4 +1,4 @@
-// Package launcher is the launcher surface: a layer-shell overlay per `lys-shell launcher` session,
+// Package launcher is the launcher surface: a layer-shell overlay per `lysctl launcher` session,
 // hosting the service/launcher engine. Sessions arrive over the
 // launcher socket; the engine runs on its own goroutine and this
 // package only renders and forwards input.

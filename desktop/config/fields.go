@@ -9,7 +9,7 @@ import (
 )
 
 // The config schema is declared once, on the Go types, through `cfg`
-// struct tags; loading, runtime overrides, `lys-shell config get/set/
+// struct tags; loading, runtime overrides, `lysctl config get/set/
 // reset/default`, and the JSON Schema all walk the same metadata, so a
 // key added to a struct is covered everywhere by construction.
 //

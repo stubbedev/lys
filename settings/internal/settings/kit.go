@@ -28,6 +28,7 @@ import (
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/settings/internal/wmstate"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
+	"github.com/stubbedev/lys/shell/service/widgetipc"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -131,10 +132,12 @@ type kit struct {
 	hibernation func() ([]hibernate.Blocker, error)
 	copySecret  func(text string) error
 	copyText    func(text string) error
-	// notify sends a desktop notification, shellCommand runs lys-shell
-	// with the arguments given; the tests stub both.
-	notify       func(summary, body string) error
-	shellCommand func(args ...string) error
+	// notify sends a desktop notification.
+	notify func(summary, body string) error
+	// showToast shows a toast of lys-shell's.
+	showToast func(widgetipc.Toast) error
+	// clearHistory has lys-shell's launcher forget what was launched.
+	clearHistory func() error
 	// previewPicker opens lys-shell's share picker for nobody.
 	previewPicker func() error
 	checkPAM      func(ctx context.Context, service string) error

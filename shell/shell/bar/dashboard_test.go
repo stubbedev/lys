@@ -62,7 +62,7 @@ func TestDashboardIconOrder(t *testing.T) {
 }
 
 // Every distro logo the dashboard maps is one lys bundles, so
-// `lys-shell icons sync` installs it from the bundle; a name outside
+// `lysctl icon sync` installs it from the bundle; a name outside
 // the bundle, or under the prefix of user imports, would never install.
 func TestBundledDistroIconsSyncFromTheBundle(t *testing.T) {
 	referenced := map[string]bool{}

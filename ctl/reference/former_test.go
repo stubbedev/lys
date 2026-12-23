@@ -12,6 +12,7 @@ func TestTheFormerCommandsAreListedByTheirProgram(t *testing.T) {
 		{Former: "one a", Current: "lysctl audio volume --input"},
 		{Former: "two b", Current: "lysctl launcher -dmenu"},
 		{Former: "one c", Current: "lysctl wm binds"},
+		{Former: "two d", Current: "another"},
 	}))
 	const want = `
 ## one
@@ -25,7 +26,8 @@ func TestTheFormerCommandsAreListedByTheirProgram(t *testing.T) {
 
 | Before | Now |
 | --- | --- |
-| ` + "`two b` | [`lysctl launcher -dmenu`](/ctl/reference/launcher) |\n"
+| ` + "`two b` | [`lysctl launcher -dmenu`](/ctl/reference/launcher) |\n" +
+		"| `two d` | `another` |\n"
 	if !strings.Contains(page, want) {
 		t.Errorf("the page lacks %q:\n%s", want, page)
 	}

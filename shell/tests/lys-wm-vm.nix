@@ -141,7 +141,7 @@ let
             machine.send_chars("cat > /tmp/lys/pasted\n")
             time.sleep(1)
 
-            clip_bg("lys-shell launcher -show clipboard", "dismissed.log")
+            clip_bg("lysctl launcher -show clipboard", "dismissed.log")
             clip_wait("the clipboard launcher", launcher_open)
             time.sleep(1)
             machine.send_chars("picked")
@@ -151,7 +151,7 @@ let
             clip_wait("foot focused after the dismissal", lambda: active_app() == "foot")
             time.sleep(1)
 
-            clip_bg("lys-shell launcher -show clipboard", "picked.log")
+            clip_bg("lysctl launcher -show clipboard", "picked.log")
             clip_wait("the clipboard launcher again", launcher_open)
             time.sleep(1)
             machine.send_chars("picked")
@@ -595,28 +595,26 @@ in
         machine.send_key("alt-shift")
         wait("the layout back", lambda: events("layout")[-1]["layout"]["index"] == 0)
 
-        run("lys-shell toast --duration 6000 Hello-from-the-test")
+        run("lysctl widget toast --duration 6s Hello-from-the-test")
         wait("the CLI toast", lambda: colors(*toast_area) > 1, tries=20, pause=0.25)
         shot("08-cli-toast")
 
         dispatch("workspace " + str(foot["workspace"]))
         wait("foot focused again", lambda: focused("app_id") == "foot")
-        saved = run(f"lys-shell screenshot output {out['name']}").strip()
-        print(saved)
-        path = saved.removeprefix("Screenshot saved to ")
+        path = lysctl(f"capture output {out['name']}")["file"]
+        print(path)
         machine.succeed(f"test -s '{path}'")
         size = machine.succeed(f"file '{path}'")
         if f"{out['rect']['width']} x {out['rect']['height']}" not in size:
             raise Exception(f"the output screenshot is {size}, want the output's size")
-        saved = run("lys-shell screenshot window").strip()
-        print(saved)
-        path = saved.removeprefix("Screenshot saved to ")
+        path = lysctl("capture window")["file"]
+        print(path)
         size = machine.succeed(f"file '{path}'")
         if f"{foot['rect']['width']} x {foot['rect']['height']}" not in size:
             raise Exception(f"the window screenshot is {size}, want foot's {foot['rect']}")
         machine.copy_from_machine(path)
 
-        run("lys-shell lock")
+        run("lysctl session lock")
         wait("the session lock", lambda: count("lock: session locked (2 monitors)") == 1)
         if "/session.slice/" not in cgroup("lys-login lock"):
             raise Exception(f"the lock screen runs in {cgroup('lys-login lock')}, want a scope under session.slice")
@@ -626,7 +624,7 @@ in
         wait("the unlock", lambda: count("lock: session unlocked") == 1)
         shot("11-unlocked")
 
-        run("lys-shell lock")
+        run("lysctl session lock")
         wait("the second lock", lambda: count("lock: session locked (2 monitors)") == 2)
         machine.succeed("pkill -KILL -f 'lys-login lock'")
         wait("the shell to re-acquire the lock", lambda: "still locked; re-acquiring" in shell_log() and count("lock: session locked (2 monitors)") == 3, tries=60)
@@ -776,11 +774,10 @@ in
         print("notification sent before the shell:", notified)
         if shell_state() != "active":
             raise Exception(f"notify-send returned {notified!r} with lys-shell {shell_state()}, want it started by the notification")
-        listed = run("lys-shell notify list")
-        if f"[{notified}] notify-send: Before the shell" not in listed:
+        listed = lysctl("notification list")
+        if (int(notified), "notify-send", "Before the shell") not in [(n["id"], n["app"], n["summary"]) for n in listed]:
             raise Exception(f"the notification sent before the shell is not in its history: {listed}")
-        popups = re.search(r"^Active popups: (\d+)$", run("lys-shell notify status"), re.M)
-        if not popups or int(popups.group(1)) < 1:
+        if lysctl("notification status")["popups"] < 1:
             raise Exception("the notification sent before the shell shows no popup")
         shot("15b-notification-after-activation")
 

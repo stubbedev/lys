@@ -2,11 +2,19 @@ package settings
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/ctl/cli/linetest"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/shell/service/widgetipc"
 )
 
 func pageLead(t *testing.T, k *kit, id string) *tryButton {
@@ -51,23 +59,23 @@ func TestATestNotificationNoDaemonTakesSaysWhy(t *testing.T) {
 
 func TestTheOSDPageShowsAVolumeToast(t *testing.T) {
 	k := testKit(t, "")
-	var ran [][]string
-	k.shellCommand = func(args ...string) error {
-		ran = append(ran, args)
+	var shown []widgetipc.Toast
+	k.showToast = func(toast widgetipc.Toast) error {
+		shown = append(shown, toast)
 		return nil
 	}
 	pageLead(t, k, "osd").button.OnClick()
-	want := []string{"toast", locale.T().Get("settings-osd-preview-label"), "--icon", "ld-volume-2-symbolic", "--percentage", "70"}
-	if len(ran) != 1 || !slices.Equal(ran[0], want) {
-		t.Errorf("Show OSD ran %q, want lys-shell %q", ran, want)
+	want := []widgetipc.Toast{{Label: locale.T().Get("settings-osd-preview-label"), Icon: "ld-volume-2-symbolic", Percentage: new(70.0)}}
+	if !reflect.DeepEqual(shown, want) {
+		t.Errorf("Show OSD showed %+v, want %+v", shown, want)
 	}
 }
 
 func TestAToastPresetCardShowsItsPresetAndItsCommand(t *testing.T) {
 	k := testKit(t, "osd:\n  presets:\n    - id: brb\n      label: Back soon\n")
-	var ran [][]string
-	k.shellCommand = func(args ...string) error {
-		ran = append(ran, args)
+	var shown []widgetipc.Toast
+	k.showToast = func(toast widgetipc.Toast) error {
+		shown = append(shown, toast)
 		return errors.New("lys-shell is not running")
 	}
 	c := fieldControl(k, k.store, field("osd.presets", toastPresetList))
@@ -77,13 +85,14 @@ func TestAToastPresetCardShowsItsPresetAndItsCommand(t *testing.T) {
 		t.Fatalf("one preset has %d try controls", len(tries))
 	}
 	p := tries[0]
-	if got := p.command.Text(); got != "lys-shell toast --preset brb" {
+	if got := p.command.Text(); got != "lysctl widget toast --preset brb" {
 		t.Errorf("the preset's command reads %q", got)
 	}
+	linetest.Require(t, []string{p.command.Text()})
 	b := treetest.All[*tryButton](p)[0]
 	b.button.OnClick()
-	if len(ran) != 1 || !slices.Equal(ran[0], []string{"toast", "--preset", "brb"}) {
-		t.Errorf("trying the preset ran %q", ran)
+	if !slices.Equal(shown, []widgetipc.Toast{{Preset: "brb"}}) {
+		t.Errorf("trying the preset showed %+v", shown)
 	}
 	if !failedWith(b.outcome, locale.T().Get("settings-try-failed"), "lys-shell is not running") {
 		t.Errorf("a failed try shows %q over %q (visible %v)", b.outcome.Text(), b.outcome.detail.Text(), b.outcome.Visible())
@@ -99,5 +108,31 @@ func TestTheTryLeadsLeaveWithLysShell(t *testing.T) {
 		if got, shown := spec.on(parts{shell: true}); !shown || got.lead == nil {
 			t.Errorf("%s lost its try button with lys-shell", id)
 		}
+	}
+}
+
+type fakeDesktop struct {
+	widgetipc.Desktop
+	shown chan widgetipc.Toast
+}
+
+func (d fakeDesktop) ShowToast(toast widgetipc.Toast) error {
+	d.shown <- toast
+	return nil
+}
+
+func TestTheShellShowsAToastOverTheBus(t *testing.T) {
+	bus := dbustest.Start(t)
+	dial := func() (*dbus.Conn, error) { return bus.Conn(t), nil }
+	if err := showToastOver(dial, osdSampleToast()); !errors.Is(err, dbusx.ErrNotRunning) {
+		t.Errorf("without lys-shell showing a toast says %v", err)
+	}
+	desktop := fakeDesktop{shown: make(chan widgetipc.Toast, 1)}
+	shellbustest.Serve(t, bus.Conn(t), widgetipc.NewDaemon(desktop, widgetipc.Configured{}).Export)
+	if err := showToastOver(dial, osdSampleToast()); err != nil {
+		t.Fatal(err)
+	}
+	if got := waittest.For(t, desktop.shown, "the toast"); !reflect.DeepEqual(got, osdSampleToast()) {
+		t.Errorf("the shell shows %+v, want %+v", got, osdSampleToast())
 	}
 }

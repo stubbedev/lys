@@ -4,26 +4,19 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
-	"strconv"
 	"strings"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/login/program"
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/shell/service/widgetipc"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 const commandTimeout = 5 * time.Second
-
-func runShellCommand(args ...string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout)
-	defer cancel()
-	return runCommand(ctx, identity.Name, args...)
-}
 
 func checkPAMService(ctx context.Context, service string) error {
 	return runCommand(ctx, program.Login, "check-pam", service)
@@ -51,19 +44,14 @@ func sendNotification(summary, body string) error {
 	return err
 }
 
-type shellToast struct {
-	label, icon, preset string
-	percentage          int
-}
+// toastPresetCommand is the command that shows a toast preset, by its ID.
+const toastPresetCommand = "lysctl widget toast --preset "
 
-func (t shellToast) args() []string {
-	if t.preset != "" {
-		return []string{"toast", "--preset", t.preset}
-	}
-	return []string{"toast", t.label, "--icon", t.icon, "--percentage", strconv.Itoa(t.percentage)}
+func showToastOver(dial func() (*dbus.Conn, error), toast widgetipc.Toast) error {
+	return askShell(dial, func(ctx context.Context, conn *dbus.Conn) error {
+		return widgetipc.NewClient(conn).ShowToast(ctx, toast)
+	})
 }
-
-func (k *kit) showToast(t shellToast) error { return k.shellCommand(t.args()...) }
 
 type tryButton struct {
 	*widget.Box
@@ -98,14 +86,14 @@ type presetTry struct {
 func newPresetTry(k *kit, id slot) *presetTry {
 	p := &presetTry{Box: gapBox(widget.Column), id: id, command: k.label("", css.Caption, css.DimLabel, css.Monospace)}
 	p.command.SetWrap(true)
-	p.Append(newTryButton(k, "settings-show-toast", func() error { return k.showToast(shellToast{preset: p.id.text()}) }), false)
+	p.Append(newTryButton(k, "settings-show-toast", func() error { return k.showToast(widgetipc.Toast{Preset: p.id.text()}) }), false)
 	p.Append(p.command, false)
 	p.refresh()
 	return p
 }
 
 func (p *presetTry) refresh() {
-	p.command.SetText(strings.Join(append([]string{identity.Name}, shellToast{preset: p.id.text()}.args()...), " "))
+	p.command.SetText(toastPresetCommand + p.id.text())
 }
 
 // notificationSender is the app name lys-settings' notifications carry.

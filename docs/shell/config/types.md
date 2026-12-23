@@ -1112,7 +1112,7 @@ A source of rows in the search panel.
 | `"translate"` | `tr de hello` translates through the `translate` server, the text sent only on Enter. |
 | `"ai"` | AI chats, searchable by their text, each opened to continue or deleted. |
 | `"ai-commands"` | Saved AI commands, run on the selection or the clipboard and optionally given an argument. |
-| `"selection"` | What `lys-shell launcher -show selection` offers for the primary selection: text, a link, an address, a path or files. |
+| `"selection"` | What `lysctl launcher -show selection` offers for the primary selection: text, a link, an address, a path or files. |
 | `"timers"` | `timer 10m tea`, `stopwatch`, `remind 17:00 call` and `remind tomorrow 9:00 call bank`, each ending in a notification, and the running ones to cancel; reminders outlive a restart. |
 | `"notes"` | Markdown notes: `note …` saves one, and the notes are searched by their text, each laid out in the preview and opened in a floating window to edit in place. |
 | `"focus"` | Focus sessions: `focus 45m` or `focus until 12:00` turns on do not disturb and hides and blocks a profile's apps until it ends, and End Focus stops it early. |
@@ -1280,13 +1280,13 @@ Greeter mode: the login screen before login, as the display manager.
 Lock mode: the login screen locking the session via `ext-session-lock-v1`.
 
 When `enabled`, the session locks in response to the logind `Lock` signal
-(`loginctl lock-session`), the `lys-shell lock` CLI, or the shell IPC
-`lock()` method. The lock surface grabs all input and survives client
-crashes (the compositor shows a solid color), unlike a layer-shell overlay.
+(`loginctl lock-session`), `lysctl session lock`, or the `Lock` method
+of `dev.stubbe.lys.Shell1`. The lock surface grabs all input and survives
+client crashes (the compositor shows a solid color), unlike a layer-shell overlay.
 
 | Field | Description |
 |---|---|
-| `enabled` | Let lys-shell handle session locking. When off, an external locker (e.g. hyprlock) is responsible: `lys-shell lock` is refused, and logind's `Lock` signal and `lock-on-start` start no lock screen. |
+| `enabled` | Let lys-shell handle session locking. When off, an external locker (e.g. hyprlock) is responsible: `lysctl session lock` is refused, and logind's `Lock` signal and `lock-on-start` start no lock screen. |
 | `external-confirms` | With `enabled` off: the external locker sets logind's `LockedHint` once it has locked. `idle.lock-before-sleep` then holds a sleep until it has, five seconds at most. With a locker that does not set the hint, leave this off, or every sleep waits those five seconds. |
 | `lock-on-start` | Lock the session as soon as the shell starts. For autologin setups (e.g. greetd with no password at boot) where the lock screen is the access gate: the session comes up locked and requires the password before use. Off by default — a normal login has already authenticated. |
 | `grace-period-ms` | Grace window after locking during which the screen unlocks without a password (milliseconds, `0` = always require the password). |
@@ -1971,7 +1971,7 @@ Time display format.
 
 ## ToastPreset {#toast-preset}
 
-A reusable toast preset, triggerable by id with `lys-shell toast --preset <id>`.
+A reusable toast preset, triggerable by id with `lysctl widget toast --preset <id>`.
 
 A preset captures a toast's text and icon so it can be fired by name. The
 label/icon can still be overridden per invocation, and runtime-only fields
@@ -1983,13 +1983,13 @@ stored on the preset. Duration always follows the OSD config.
 ```yaml
 osd: {presets: [{id: saved, label: Saved, icon: ld-check-symbolic}]}
 
-# Fire it: lys-shell toast --preset saved
-# With a progress bar: lys-shell toast --preset saved --percentage 80
+# Fire it: lysctl widget toast --preset saved
+# With a progress bar: lysctl widget toast --preset saved --percentage 80
 ```
 
 | Field | Description |
 |---|---|
-| `id` | Unique identifier. Trigger with `lys-shell toast --preset <id>`. |
+| `id` | Unique identifier. Trigger with `lysctl widget toast --preset <id>`. |
 | `label` | Toast text. An explicit label on the command line overrides this. |
 | `icon` | Symbolic icon name shown beside the text. |
 

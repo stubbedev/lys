@@ -11,7 +11,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// YAML output for `lys-shell config default`, `get`, `set`, runtime.yaml,
+// YAML output for `lysctl config default`, `get`, `set`, runtime.yaml,
 // and diagnostics: tables in their encoded field order, two-space
 // block indentation, and f32 values in their own width (0.35, not its
 // widened f64).
@@ -52,7 +52,7 @@ func isEmptyTable(v any) bool {
 }
 
 // YAMLInline renders a value on one line in YAML flow style (the form
-// `lys-shell config set` echoes).
+// `lysctl config set` echoes).
 func YAMLInline(v any) string {
 	out, err := yaml.Marshal(yamlNode(v, yaml.FlowStyle))
 	if err != nil {

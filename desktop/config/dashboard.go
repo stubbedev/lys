@@ -4,7 +4,7 @@ package config
 //
 // Quick-access button with a distro icon; opens the dashboard dropdown.
 //
-// `lys-shell panel dashboard` opens or closes it from a compositor bind, on
+// `lysctl bar dashboard` opens or closes it from a compositor bind, on
 // the focused monitor or the one named.
 //
 // While it holds the keyboard, the arrow keys move between its controls,
