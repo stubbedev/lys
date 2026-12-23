@@ -261,6 +261,38 @@ func TestOneShotAsyncReadsOfOneSizeAllocateOneReadback(t *testing.T) {
 	}
 }
 
+func TestTrimDeviceHandsBackALargeUploadsStaging(t *testing.T) {
+	r := testenv.Vulkan(t)
+	size := image.Pt(1024, 1024)
+	tex, err := r.NewBlankTexture(render.ARGB8888, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pix := make([]byte, size.X*size.Y*4)
+	upload := func() {
+		t.Helper()
+		if err := tex.Update(image.Rectangle{Max: size}, size.X*4, pix); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := r.Device().MemoryBytes()
+	upload()
+	if held := r.Device().MemoryBytes() - before; held < len(pix) {
+		t.Fatalf("a %d-byte upload staged in %d bytes", len(pix), held)
+	}
+	if err := r.TrimDevice(); err != nil {
+		t.Fatal(err)
+	}
+	if held := r.Device().MemoryBytes() - before; held > 0 {
+		t.Errorf("after a trim the device still holds %d bytes of staging", held)
+	}
+	upload()
+	r.LoseDevice()
+	if err := r.TrimDevice(); err != nil {
+		t.Errorf("a trim of a lost device: %v, want nothing before it recovers", err)
+	}
+}
+
 func TestASteadyPassDoesNotAllocate(t *testing.T) {
 	if raceEnabled {
 		t.Skip("the race detector allocates on its own")

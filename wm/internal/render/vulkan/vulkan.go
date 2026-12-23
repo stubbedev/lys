@@ -79,6 +79,13 @@ func (r *Renderer) TrimTargets() {
 	r.drainPools()
 }
 
+func (r *Renderer) TrimDevice() error {
+	if r.lost != nil {
+		return nil
+	}
+	return r.note(r.d.Trim())
+}
+
 type source struct {
 	reopen func() (*lgpu.Device, error)
 	node   uint64

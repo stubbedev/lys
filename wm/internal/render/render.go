@@ -438,6 +438,10 @@ type OffThreadBuilder interface {
 	BuildOffThread() error
 }
 
+type DeviceTrimmer interface {
+	TrimDevice() error
+}
+
 type Renderer interface {
 	Stager
 	Speed() Speed
