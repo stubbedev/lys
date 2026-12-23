@@ -1565,6 +1565,7 @@
       "unicode/utf8"
     ],
     "testExternal": [
+      "math/rand/v2",
       "reflect",
       "testing"
     ]
@@ -3747,15 +3748,14 @@
   },
   "desktop/vfs": {
     "imports": [
+      "lib/dirent",
       "lib/fileuri"
     ],
     "external": [
-      "bytes",
       "context",
       "crypto/sha256",
       "crypto/tls",
       "crypto/x509",
-      "encoding/binary",
       "errors",
       "fmt",
       "github.com/stubbedev/memory-go",
@@ -4642,6 +4642,21 @@
       "testing"
     ]
   },
+  "lib/dirent": {
+    "external": [
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "golang.org/x/sys/unix",
+      "io/fs"
+    ],
+    "testExternal": [
+      "os",
+      "path/filepath",
+      "syscall",
+      "testing"
+    ]
+  },
   "lib/dmabuf": {
     "imports": [
       "lib/fourcc",
@@ -5220,6 +5235,7 @@
       "lib/assetfile",
       "lib/atomicfile",
       "lib/debug",
+      "lib/dirent",
       "lib/logutil",
       "lib/lru",
       "lib/render",
@@ -15206,6 +15222,7 @@
       "desktop/terminal",
       "lib/fdtest",
       "lib/logtest",
+      "lib/testbuild",
       "lib/waittest",
       "shell/service/launcher/launchertest"
     ],
@@ -15213,7 +15230,9 @@
       "go/ast",
       "go/parser",
       "go/token",
+      "math/rand/v2",
       "net/http/httptest",
+      "runtime",
       "testing"
     ]
   },

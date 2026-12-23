@@ -1,10 +1,7 @@
 package vfs
 
 import (
-	"bytes"
 	"context"
-	"encoding/binary"
-	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -17,6 +14,8 @@ import (
 	"github.com/stubbedev/memory-go"
 	"github.com/stubbedev/memory-go/bufpool"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/dirent"
 )
 
 // The listing's buffers: getdents64 reads into dirBufSize, about 3,000
@@ -29,13 +28,6 @@ const (
 // infosStart is a listing's first capacity; it doubles from there,
 // where append would grow a large listing by a quarter at a time.
 const infosStart = 512
-
-// linux_dirent64: d_ino, d_off, then d_reclen, d_type and the name.
-const (
-	direntReclen = 16
-	direntType   = 18
-	direntName   = 19
-)
 
 // LocalFS is the local disk; the zero LocalFS is ready to use. A folder
 // is listed through one directory fd, getdents64 into a pooled
@@ -78,13 +70,13 @@ func (l *LocalFS) ReadDirCounted(dir string) ([]Info, DirCounts, error) {
 	var names nameArena
 	var infos []Info
 	var st unix.Stat_t
-	n, err := l.scan(dir, func(fd int, name []byte, cname *byte, link bool) bool {
+	n, err := l.scan(dir, func(fd int, e dirent.Entry) bool {
 		counts.Stats++
-		info := Info{Name: names.add(name)}
-		if statAt(fd, cname, &st) == nil {
+		info := Info{Name: names.add(e.Name)}
+		if statAt(fd, &e.Name[0], &st) == nil {
 			info = infoOf(info.Name, &st)
 		}
-		info.Link = link
+		info.Link = e.Type == unix.DT_LNK
 		if len(infos) == cap(infos) {
 			infos = slices.Grow(infos, max(len(infos), infosStart))
 		}
@@ -98,15 +90,12 @@ func (l *LocalFS) ReadDirCounted(dir string) ([]Info, DirCounts, error) {
 	return infos, counts, nil
 }
 
-// scan opens dir and hands visit each entry but . and ..: the
-// directory fd, the name, the name NUL-terminated in the dirent buffer,
-// which stays valid only during the call, and whether it is a link. A
-// false from visit stops the scan. It reports the getdents64 calls
-// made.
-func (l *LocalFS) scan(dir string, visit func(fd int, name []byte, cname *byte, link bool) bool) (int, error) {
-	fd, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+// scan opens dir and hands visit each entry with the directory fd, until
+// visit returns false. It reports the getdents64 calls made.
+func (l *LocalFS) scan(dir string, visit func(fd int, e dirent.Entry) bool) (int, error) {
+	fd, err := dirent.Open(dir)
 	if err != nil {
-		return 0, &fs.PathError{Op: "open", Path: dir, Err: err}
+		return 0, err
 	}
 	defer func() { _ = unix.Close(fd) }()
 	bufs := l.pool()
@@ -115,34 +104,11 @@ func (l *LocalFS) scan(dir string, visit func(fd int, name []byte, cname *byte, 
 		return 0, fmt.Errorf("reading %s: a %d byte buffer: %w", dir, dirBufSize, err)
 	}
 	defer func() { _ = bufs.Put(buf) }()
-	b := buf.Bytes()
-	calls := 0
-	for {
-		n, err := unix.Getdents(fd, b)
-		calls++
-		if errors.Is(err, unix.EINTR) {
-			continue
-		}
-		if err != nil {
-			return calls, &fs.PathError{Op: "getdents", Path: dir, Err: err}
-		}
-		if n == 0 {
-			return calls, nil
-		}
-		for off := 0; off < n; {
-			reclen := int(binary.NativeEndian.Uint16(b[off+direntReclen:]))
-			name := b[off+direntName : off+reclen]
-			name = name[:bytes.IndexByte(name, 0)]
-			at, link := off+direntName, b[off+direntType] == unix.DT_LNK
-			off += reclen
-			if string(name) == "." || string(name) == ".." {
-				continue
-			}
-			if !visit(fd, name, &b[at], link) {
-				return calls, nil
-			}
-		}
+	calls, err := dirent.Each(fd, buf.Bytes(), func(e dirent.Entry) bool { return visit(fd, e) })
+	if err != nil {
+		return calls, fmt.Errorf("reading %s: %w", dir, err)
 	}
+	return calls, nil
 }
 
 // statAt stats the NUL-terminated name at name relative to the

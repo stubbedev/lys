@@ -60,28 +60,3 @@ func TestListDirErrorsReadLikeTheStandardLibrarys(t *testing.T) {
 		t.Errorf("a file: %v", err)
 	}
 }
-
-func TestADirentOfUnknownTypeIsStatted(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.Symlink("nowhere", filepath.Join(dir, "link")); err != nil {
-		t.Fatal(err)
-	}
-	rec := make([]byte, 32)
-	rec[direntReclenAt] = 32
-	copy(rec[direntNameAt:], "link")
-	got, err := appendDirents(nil, dir, rec)
-	if err != nil || len(got) != 1 || got[0].Type() != fs.ModeSymlink {
-		t.Errorf("entries %v, %v; want the symlink an lstat finds", got, err)
-	}
-}
-
-func TestATruncatedDirentIsAnError(t *testing.T) {
-	if _, err := appendDirents(nil, "/d", make([]byte, 8)); err == nil {
-		t.Error("a short record was accepted")
-	}
-	rec := make([]byte, 24)
-	rec[direntReclenAt] = 200
-	if _, err := appendDirents(nil, "/d", rec); err == nil {
-		t.Error("a record longer than the read was accepted")
-	}
-}
