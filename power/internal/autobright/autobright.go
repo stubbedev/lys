@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/service/backlight"
+	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/autobrightness"
 	"github.com/stubbedev/lys/power/internal/ambient"
@@ -25,19 +26,26 @@ type Light interface {
 	Sample(ctx context.Context) (ambient.Lux, error)
 }
 
-// Session is the logind session whose backlight is driven. Its IdleHint,
-// read after the backlights, tells the idle policy's dim from someone
-// lowering the backlight: the policy sets it before it dims and clears it
-// after it restores.
+// Session is the logind session whose backlight is driven. Follow is its
+// status, the current one first, then each change, until ctx ends; one with
+// nobody at it while logind is away. The channel closing before ctx ends
+// stops the daemon.
+//
+// A followed status may trail what it is about. A change of the backlight
+// is judged by Status, read after the backlights: another session changes
+// them once it is in the foreground, and the idle policy sets the session's
+// IdleHint before it dims and clears it after it restores.
 type Session interface {
 	Path() dbus.ObjectPath
-	Active(ctx context.Context) (bool, error)
-	LockedHint(ctx context.Context) (bool, error)
-	IdleHint(ctx context.Context) (bool, error)
+	Follow(ctx context.Context) (<-chan logind.Status, error)
+	Status(ctx context.Context) (logind.Status, error)
 }
 
-// Sessions resolves the user's display session as it is now.
+// Sessions resolves the user's display session as it is now. Changes tells
+// when it may have become another, until ctx ends; the channel closing
+// before then stops the daemon.
 type Sessions interface {
+	Changes(ctx context.Context) (<-chan struct{}, error)
 	Display(ctx context.Context) (Session, error)
 }
 
@@ -100,6 +108,9 @@ type Daemon struct {
 	log       *slog.Logger
 	params    Params
 
+	foreground bool
+	sampled    time.Time
+
 	owner   *ambient.Owner
 	smooth  ambient.Smoother
 	steps   []float64
@@ -148,11 +159,19 @@ func (d *Daemon) Resume(ctx context.Context) error {
 // Run samples, follows and serves Resume until ctx ends, announcing the
 // state through pub.
 func (d *Daemon) Run(ctx context.Context, pub Publisher) error {
+	changes, err := d.sessions.Changes(ctx)
+	if err != nil {
+		return fmt.Errorf("follow the sessions: %w", err)
+	}
 	session, err := d.sessions.Display(ctx)
 	if err != nil {
 		return fmt.Errorf("find the display session: %w", err)
 	}
 	d.session = session
+	statuses, err := session.Follow(ctx)
+	if err != nil {
+		return fmt.Errorf("follow the display session: %w", err)
+	}
 	ticks, stop, err := d.backlight.Subscribe(ctx)
 	if err != nil {
 		return fmt.Errorf("watch the backlight: %w", err)
@@ -165,24 +184,38 @@ func (d *Daemon) Run(ctx context.Context, pub Publisher) error {
 	if err != nil {
 		return fmt.Errorf("follow the power profile: %w", err)
 	}
-	sample := d.clock.After(0)
-	var step <-chan time.Time
+	var sample, step <-chan time.Time
 	for {
-		sampled := false
 		var resumed chan error
 		select {
 		case <-ctx.Done():
 			return nil
+		case _, ok := <-changes:
+			if !ok {
+				return ended(ctx, "session")
+			}
+			if err := d.sameDisplay(ctx); err != nil {
+				return err
+			}
+		case status, ok := <-statuses:
+			if !ok {
+				return ended(ctx, "display session")
+			}
+			if err := d.turn(ctx, status); err != nil {
+				return err
+			}
 		case _, ok := <-ticks:
 			if !ok {
-				return d.ended(ctx)
+				return ended(ctx, "backlight")
 			}
-			if err := d.observeIfForeground(ctx, pub); err != nil {
-				return err
+			if d.foreground {
+				if _, _, err := d.observe(ctx, pub); err != nil {
+					return err
+				}
 			}
 		case on, ok := <-saver:
 			if !ok {
-				return d.profileEnded(ctx)
+				return ended(ctx, "power profile")
 			}
 			if err := d.lowPower(ctx, on); err != nil {
 				return err
@@ -192,12 +225,13 @@ func (d *Daemon) Run(ctx context.Context, pub Publisher) error {
 				reply <- err
 				return err
 			}
-			resumed, step, sample = reply, nil, d.clock.After(0)
+			resumed, step, sample = reply, nil, nil
+			d.sampled = time.Time{}
 		case <-sample:
 			if err := d.sample(ctx, pub); err != nil {
 				return err
 			}
-			sampled = true
+			d.sampled, sample = d.clock.Now(), nil
 		case <-step:
 			step = nil
 			if err := d.step(ctx, pub); err != nil {
@@ -209,8 +243,10 @@ func (d *Daemon) Run(ctx context.Context, pub Publisher) error {
 		} else if step == nil {
 			step = d.clock.After(d.params.Step)
 		}
-		if sampled {
-			sample = d.clock.After(d.params.Interval)
+		if !d.foreground {
+			sample = nil
+		} else if sample == nil {
+			sample = d.clock.After(max(d.sampled.Add(d.params.Interval).Sub(d.clock.Now()), 0))
 		}
 		if resumed != nil {
 			resumed <- nil
@@ -218,11 +254,11 @@ func (d *Daemon) Run(ctx context.Context, pub Publisher) error {
 	}
 }
 
-func (d *Daemon) ended(ctx context.Context) error {
+func ended(ctx context.Context, watch string) error {
 	if ctx.Err() != nil {
 		return nil
 	}
-	return errors.New("the backlight watch ended")
+	return fmt.Errorf("the %s watch ended", watch)
 }
 
 // estimate announces how lit the room is, unknown while paused, since a
@@ -235,13 +271,6 @@ func (d *Daemon) estimate(pub Publisher, room autobrightness.Room) error {
 	return pub.PublishRoom(room)
 }
 
-func (d *Daemon) profileEnded(ctx context.Context) error {
-	if ctx.Err() != nil {
-		return nil
-	}
-	return errors.New("the power profile watch ended")
-}
-
 // lowPower dims or undims the target when power-saver starts or ends,
 // moving there at once as the daemon's own transition, so the change
 // neither counts as someone else's nor waits for the room to change.
@@ -250,9 +279,8 @@ func (d *Daemon) lowPower(ctx context.Context, on bool) error {
 		return nil
 	}
 	d.saver = on
-	fg, err := d.foreground(ctx)
-	if err != nil || !fg || d.owner.State() != autobrightness.Following {
-		return err
+	if !d.foreground || d.owner.State() != autobrightness.Following {
+		return nil
 	}
 	devices, err := d.levels(ctx)
 	if err != nil {
@@ -262,29 +290,35 @@ func (d *Daemon) lowPower(ctx context.Context, on bool) error {
 	return nil
 }
 
-// foreground reports whether the session is active and unlocked, the
-// only time the daemon samples, writes or attributes a change. A session
-// that is no longer the display session stops the daemon.
-func (d *Daemon) foreground(ctx context.Context) (bool, error) {
+// drivable reports whether the session is active and unlocked, the only
+// time the daemon samples, writes or attributes a change.
+func drivable(status logind.Status) bool { return status.Active && !status.Locked }
+
+// turn takes the session's new status. A session that comes back is
+// resolved again: logind may have restarted while it was away.
+func (d *Daemon) turn(ctx context.Context, status logind.Status) error {
+	before := d.foreground
+	d.foreground = drivable(status)
+	switch {
+	case !d.foreground:
+		d.steps = nil
+	case !before:
+		return d.sameDisplay(ctx)
+	}
+	return nil
+}
+
+// sameDisplay stops the daemon once its session is no longer the display
+// session.
+func (d *Daemon) sameDisplay(ctx context.Context) error {
 	current, err := d.sessions.Display(ctx)
 	if err != nil {
-		return false, fmt.Errorf("%w: find the display session in place of %s: %w", ErrSessionChanged, d.session.Path(), err)
+		return fmt.Errorf("%w: find the display session in place of %s: %w", ErrSessionChanged, d.session.Path(), err)
 	}
 	if current.Path() != d.session.Path() {
-		return false, fmt.Errorf("%w from %s to %s", ErrSessionChanged, d.session.Path(), current.Path())
+		return fmt.Errorf("%w from %s to %s", ErrSessionChanged, d.session.Path(), current.Path())
 	}
-	active, err := d.session.Active(ctx)
-	if err != nil {
-		return false, fmt.Errorf("read whether the session is active: %w", err)
-	}
-	if !active {
-		return false, nil
-	}
-	locked, err := d.session.LockedHint(ctx)
-	if err != nil {
-		return false, fmt.Errorf("read whether the session is locked: %w", err)
-	}
-	return !locked, nil
+	return nil
 }
 
 func (d *Daemon) levels(ctx context.Context) ([]backlight.Device, error) {
@@ -306,35 +340,33 @@ func raw(devices []backlight.Device) []ambient.Level {
 	return out
 }
 
-func (d *Daemon) observeIfForeground(ctx context.Context, pub Publisher) error {
-	fg, err := d.foreground(ctx)
-	if err != nil || !fg {
-		return err
-	}
-	_, err = d.observe(ctx, pub)
-	return err
-}
-
-// observe reads the backlights and attributes any change, returning
-// what it read.
-func (d *Daemon) observe(ctx context.Context, pub Publisher) ([]backlight.Device, error) {
-	devices, err := d.levels(ctx)
+// observe reads the backlights and attributes any change, returning what
+// it read and whether they are the daemon's to move. A change made while
+// the session is in the background or locked is attributed on its return.
+func (d *Daemon) observe(ctx context.Context, pub Publisher) (devices []backlight.Device, ours bool, err error) {
+	devices, err = d.levels(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	presence, err := d.presence(ctx)
+	if d.owner.Settled(raw(devices)) {
+		return devices, d.owner.State() == autobrightness.Following, nil
+	}
+	status, err := d.status(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	if !d.owner.Observe(raw(devices), presence) {
-		return devices, nil
+	if !drivable(status) {
+		return devices, false, nil
+	}
+	if !d.owner.Observe(raw(devices), presence(status)) {
+		return devices, d.owner.State() == autobrightness.Following, nil
 	}
 	state := d.owner.State()
 	if state == autobrightness.Paused {
 		d.steps = nil
 		d.log.Info("the backlight was changed by someone else, pausing automatic brightness", "backlights", raw(devices))
 		if err := d.estimate(pub, autobrightness.RoomUnknown); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	} else {
 		d.log.Info("the backlight is back at its automatic level, following the room again")
@@ -343,32 +375,32 @@ func (d *Daemon) observe(ctx context.Context, pub Publisher) ([]backlight.Device
 		}
 	}
 	if err := pub.Publish(state); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return devices, nil
+	return devices, state == autobrightness.Following, nil
 }
 
-func (d *Daemon) presence(ctx context.Context) (ambient.Presence, error) {
-	idle, err := d.session.IdleHint(ctx)
+// status reads the session's status; that of a session which is gone is
+// ErrSessionChanged.
+func (d *Daemon) status(ctx context.Context) (logind.Status, error) {
+	status, err := d.session.Status(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("read whether the session is idle: %w", err)
+		return logind.Status{}, errors.Join(d.sameDisplay(ctx), fmt.Errorf("read the display session: %w", err))
 	}
-	if idle {
-		return ambient.Idle, nil
+	return status, nil
+}
+
+func presence(status logind.Status) ambient.Presence {
+	if status.Idle {
+		return ambient.Idle
 	}
-	return ambient.Attended, nil
+	return ambient.Attended
 }
 
 func (d *Daemon) sample(ctx context.Context, pub Publisher) error {
-	fg, err := d.foreground(ctx)
-	if err != nil || !fg {
+	devices, ours, err := d.observe(ctx, pub)
+	if err != nil || !ours {
 		return err
-	}
-	if _, err := d.observe(ctx, pub); err != nil {
-		return err
-	}
-	if d.owner.State() != autobrightness.Following {
-		return nil
 	}
 	lux, err := d.light.Sample(ctx)
 	if errors.Is(err, ambient.ErrNoSample) {
@@ -381,10 +413,6 @@ func (d *Daemon) sample(ctx context.Context, pub Publisher) error {
 	d.smooth = d.smooth.Add(lux, d.clock.Now())
 	smoothed, _ := d.smooth.Lux()
 	if err := d.estimate(pub, d.params.Room.After(d.room, smoothed)); err != nil {
-		return err
-	}
-	devices, err := d.levels(ctx)
-	if err != nil {
 		return err
 	}
 	d.follow(devices)
@@ -432,12 +460,9 @@ func (d *Daemon) step(ctx context.Context, pub Publisher) error {
 	if len(d.steps) == 0 {
 		return nil
 	}
-	devices, err := d.observe(ctx, pub)
-	if err != nil {
+	devices, ours, err := d.observe(ctx, pub)
+	if err != nil || !ours {
 		return err
-	}
-	if d.owner.State() != autobrightness.Following {
-		return nil
 	}
 	percent := d.steps[0]
 	d.steps = d.steps[1:]
@@ -466,10 +491,8 @@ func (d *Daemon) resume(ctx context.Context, pub Publisher) error {
 		}
 	}
 	d.steps = nil
-	fg, err := d.foreground(ctx)
-	if err != nil || !fg {
-		return err
+	if d.foreground {
+		d.retarget(devices)
 	}
-	d.retarget(devices)
 	return nil
 }

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/service/backlight"
+	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/power/autobrightness"
@@ -30,6 +31,7 @@ const (
 type clock struct {
 	samples chan chan time.Time
 	steps   chan chan time.Time
+	waits   chan time.Duration
 	now     time.Time
 }
 
@@ -37,6 +39,7 @@ func newClock() *clock {
 	return &clock{
 		samples: make(chan chan time.Time, 4),
 		steps:   make(chan chan time.Time, 4),
+		waits:   make(chan time.Duration, 64),
 		now:     time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC),
 	}
 }
@@ -45,13 +48,14 @@ func (c *clock) Now() time.Time { return c.now }
 
 func (c *clock) After(d time.Duration) <-chan time.Time {
 	ch := make(chan time.Time, 1)
-	switch d {
-	case 0:
+	switch {
+	case d == 0:
 		ch <- c.now
-	case interval:
-		c.samples <- ch
-	case stepGap:
+	case d == stepGap:
 		c.steps <- ch
+	case d > stepGap && d <= interval:
+		c.waits <- d
+		c.samples <- ch
 	default:
 		panic(fmt.Sprintf("a timer of %v", d))
 	}
@@ -147,59 +151,65 @@ func (b *fakeBacklight) level(name string) uint32 {
 }
 
 type session struct {
-	mu                   sync.Mutex
-	path                 dbus.ObjectPath
-	active, locked, idle bool
-	idleErr              error
+	mu        sync.Mutex
+	path      dbus.ObjectPath
+	status    logind.Status
+	statusErr error
+	reads     int
+	told      chan logind.Status
+}
+
+func newSession(path dbus.ObjectPath) *session {
+	s := &session{path: path, status: logind.Status{Active: true}, told: make(chan logind.Status, 1)}
+	s.told <- s.status
+	return s
 }
 
 func (s *session) Path() dbus.ObjectPath { return s.path }
 
-func (s *session) Active(context.Context) (bool, error) {
+func (s *session) Follow(context.Context) (<-chan logind.Status, error) { return s.told, nil }
+
+func (s *session) Status(context.Context) (logind.Status, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.active, nil
+	s.reads++
+	return s.status, s.statusErr
 }
 
-func (s *session) LockedHint(context.Context) (bool, error) {
+func (s *session) set(status logind.Status) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.locked, nil
+	s.status = status
 }
 
-func (s *session) IdleHint(context.Context) (bool, error) {
+func (s *session) setIdle(idle bool) { s.set(logind.Status{Active: true, Idle: idle}) }
+
+func (s *session) fail(err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.idle, s.idleErr
+	s.statusErr = err
 }
 
-func (s *session) setIdle(idle bool) {
+func (s *session) read() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.idle = idle
-}
-
-func (s *session) failIdleHint(err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.idleErr = err
-}
-
-func (s *session) set(active, locked bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.active, s.locked = active, locked
+	return s.reads
 }
 
 type sessions struct {
-	mu      sync.Mutex
-	display Session
-	err     error
+	mu       sync.Mutex
+	display  Session
+	err      error
+	resolved int
+	changes  chan struct{}
 }
+
+func (s *sessions) Changes(context.Context) (<-chan struct{}, error) { return s.changes, nil }
 
 func (s *sessions) Display(context.Context) (Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.resolved++
 	return s.display, s.err
 }
 
@@ -207,6 +217,12 @@ func (s *sessions) set(display Session, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.display, s.err = display, err
+}
+
+func (s *sessions) resolves() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.resolved
 }
 
 type profile struct{ saver chan bool }
@@ -272,13 +288,13 @@ func start(t *testing.T, names ...string) *harness {
 		clock:   newClock(),
 		light:   &light{readings: make(chan reading)},
 		back:    newBacklight(names...),
-		session: &session{path: "/org/freedesktop/login1/session/_32", active: true},
+		session: newSession("/org/freedesktop/login1/session/_32"),
 		profile: newProfile(),
 		pub:     &publisher{states: make(chan autobrightness.State, 8)},
 		curve:   curve,
 		done:    make(chan error, 1),
 	}
-	h.sessions = &sessions{display: h.session}
+	h.sessions = &sessions{display: h.session, changes: make(chan struct{})}
 	dim, err := ambient.NewDim(0.5)
 	if err != nil {
 		t.Fatal(err)
@@ -358,6 +374,24 @@ func (h *harness) changed() {
 	h.t.Helper()
 	for range 2 {
 		deliver(h.t, h.back.ticks, struct{}{}, "the daemon to watch the backlight")
+	}
+}
+
+func (h *harness) tell(status logind.Status) {
+	h.t.Helper()
+	h.session.set(status)
+	for range 2 {
+		deliver(h.t, h.session.told, status, "the daemon to take the session's status")
+	}
+	deliver(h.t, h.back.ticks, struct{}{}, "the daemon to act on the session's status")
+}
+
+func (h *harness) resting() {
+	h.t.Helper()
+	select {
+	case <-h.clock.samples:
+		h.t.Fatal("a sample timer is armed")
+	default:
 	}
 }
 
@@ -523,40 +557,104 @@ func TestAManualLowerAndRaiseBackToOurLevelHoldsThePause(t *testing.T) {
 	h.quiet()
 }
 
-func TestAnUnreadableIdleHintStopsTheDaemon(t *testing.T) {
+func TestAnUnreadableSessionStopsTheDaemon(t *testing.T) {
 	h := start(t)
 	h.follow(100)
 	fail := errors.New("org.freedesktop.DBus.Error.NoReply")
-	h.session.failIdleHint(fail)
+	h.session.fail(fail)
 	h.back.setAll(900)
 	h.back.ticks <- struct{}{}
 	err := h.stopped()
-	if !errors.Is(err, fail) || !strings.Contains(err.Error(), "read whether the session is idle") {
+	if !errors.Is(err, fail) || errors.Is(err, ErrSessionChanged) || !strings.Contains(err.Error(), "read the display session") {
 		t.Fatalf("the daemon stopped with %v, want %v saying what it read", err, fail)
 	}
 	h.quiet()
 }
 
+func TestASampleAsksLogindNothing(t *testing.T) {
+	h := start(t)
+	next := h.follow(100)
+	reads, resolves := h.session.read(), h.sessions.resolves()
+	for range 5 {
+		next = h.sampleWith(next, 100)
+	}
+	h.changed()
+	if r, d := h.session.read()-reads, h.sessions.resolves()-resolves; r != 0 || d != 0 {
+		t.Errorf("five samples read the session %d times and resolved the display session %d times, want neither", r, d)
+	}
+	h.quiet()
+}
+
 func TestNothingIsSampledOrWrittenInTheBackgroundOrLocked(t *testing.T) {
-	for name, s := range map[string]struct{ active, locked bool }{
-		"inactive": {false, false},
-		"locked":   {true, true},
+	for name, away := range map[string]logind.Status{
+		"inactive":                 {},
+		"locked":                   {Active: true, Locked: true},
+		"locked in the background": {Locked: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := start(t)
 			next := h.follow(100)
-			h.session.set(s.active, s.locked)
-			next = h.tick(next)
+			h.tell(away)
+			h.clock.now = h.clock.now.Add(interval)
+			next <- h.clock.now
 			h.back.setAll(900)
 			h.changed()
+			h.powerSaver(true)
 			h.quiet()
+			h.resting()
 
-			h.session.set(true, false)
-			h.tick(next)
+			h.session.set(logind.Status{Active: true})
+			deliver(t, h.session.told, logind.Status{Active: true}, "the daemon to take the return")
 			h.published(autobrightness.Paused)
+			h.armed()
 			h.quiet()
 		})
 	}
+}
+
+func TestAnUnlockWaitsOutTheSampleInterval(t *testing.T) {
+	h := start(t)
+	h.follow(100)
+	if got := <-h.clock.waits; got != interval {
+		t.Fatalf("the timer after a sample is of %s, want %s", got, interval)
+	}
+	h.tell(logind.Status{Active: true, Locked: true})
+	h.clock.now = h.clock.now.Add(interval / 3)
+	h.tell(logind.Status{Active: true})
+	h.armed()
+	if got := <-h.clock.waits; got != interval-interval/3 {
+		t.Errorf("the timer after the unlock is of %s, want what is left of the interval, %s", got, interval-interval/3)
+	}
+	h.quiet()
+}
+
+func TestALockStopsATransition(t *testing.T) {
+	h := start(t)
+	h.read(1000)
+	h.armed()
+	waittest.For(t, h.clock.steps, "the first step") <- h.clock.now
+	waittest.For(t, h.back.writes, "the first step's write")
+	pending := waittest.For(t, h.clock.steps, "the second step")
+	h.tell(logind.Status{Active: true, Locked: true})
+	pending <- h.clock.now
+	h.changed()
+	h.quiet()
+}
+
+func TestAChangeMadeByAnotherSessionBeforeItsSwitchIsToldIsNotTheUsers(t *testing.T) {
+	h := start(t)
+	h.follow(100)
+	ours := h.back.level("intel_backlight")
+	h.session.set(logind.Status{})
+	h.back.setAll(900)
+	h.changed()
+	h.quiet()
+
+	h.tell(logind.Status{})
+	h.back.setAll(ours)
+	h.tell(logind.Status{Active: true})
+	h.sampleWith(h.armed(), 100)
+	h.quiet()
 }
 
 func TestABusyCameraSkipsTheSampleAndKeepsTheLevel(t *testing.T) {
@@ -590,7 +688,7 @@ func TestEveryBacklightIsDriven(t *testing.T) {
 }
 
 func TestNoBacklightIsAnError(t *testing.T) {
-	d := New(Env{Light: &light{}, Backlight: newBacklight(), Sessions: &sessions{display: &session{active: true}}, Profile: newProfile(), Clock: newClock(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}, Params{Steps: steps})
+	d := New(Env{Light: &light{}, Backlight: newBacklight(), Sessions: &sessions{display: newSession("/")}, Profile: newProfile(), Clock: newClock(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}, Params{Steps: steps})
 	if err := d.Run(context.Background(), &publisher{}); err == nil {
 		t.Fatal("the daemon ran without a backlight")
 	}
@@ -603,10 +701,16 @@ func (h *harness) stopped() error {
 	return err
 }
 
+func (h *harness) sessionsChanged() {
+	h.t.Helper()
+	deliver(h.t, h.sessions.changes, struct{}{}, "the daemon to hear of the sessions")
+}
+
 func TestTheSameDisplaySessionKeepsFollowing(t *testing.T) {
 	h := start(t)
 	next := h.follow(100)
-	h.sessions.set(&session{path: h.session.path, active: true}, nil)
+	h.sessions.set(newSession(h.session.path), nil)
+	h.sessionsChanged()
 	h.clock.now = h.clock.now.Add(time.Hour)
 	h.sampleWith(next, 10000)
 	levels := h.transition(1)
@@ -615,31 +719,61 @@ func TestTheSameDisplaySessionKeepsFollowing(t *testing.T) {
 	}
 }
 
-func TestAnotherDisplaySessionStopsTheDaemon(t *testing.T) {
-	h := start(t)
-	next := h.follow(100)
-	h.sessions.set(&session{path: "/org/freedesktop/login1/session/_33", active: true}, nil)
-	h.clock.now = h.clock.now.Add(interval)
-	next <- h.clock.now
-	err := h.stopped()
-	if !errors.Is(err, ErrSessionChanged) || !strings.Contains(err.Error(), "_33") {
-		t.Fatalf("the daemon stopped with %v, want %v naming the new session", err, ErrSessionChanged)
+func TestAnotherOrNoDisplaySessionStopsTheDaemon(t *testing.T) {
+	gone := errors.New("org.freedesktop.login1.NoSuchSession")
+	for name, tc := range map[string]struct {
+		display Session
+		err     error
+		names   string
+	}{
+		"another": {display: newSession("/org/freedesktop/login1/session/_33"), names: "_33"},
+		"none":    {err: gone, names: gone.Error()},
+	} {
+		for told, tell := range map[string]func(h *harness){
+			"by the sessions": (*harness).sessionsChanged,
+			"while locked": func(h *harness) {
+				h.tell(logind.Status{Active: true, Locked: true})
+				h.sessionsChanged()
+			},
+			"on logind's return": func(h *harness) {
+				h.tell(logind.Status{})
+				deliver(h.t, h.session.told, logind.Status{Active: true}, "the daemon to take logind's return")
+			},
+			"by a session that cannot be read": func(h *harness) {
+				h.session.fail(errors.New("org.freedesktop.DBus.Error.UnknownObject"))
+				h.back.setAll(900)
+				deliver(h.t, h.back.ticks, struct{}{}, "the daemon to watch the backlight")
+			},
+		} {
+			t.Run(name+" told "+told, func(t *testing.T) {
+				h := start(t)
+				h.follow(100)
+				h.sessions.set(tc.display, tc.err)
+				tell(h)
+				err := h.stopped()
+				if !errors.Is(err, ErrSessionChanged) || !strings.Contains(err.Error(), tc.names) {
+					t.Fatalf("the daemon stopped with %v, want %v naming %s", err, ErrSessionChanged, tc.names)
+				}
+				h.quiet()
+			})
+		}
 	}
-	h.quiet()
 }
 
-func TestAGoneDisplaySessionStopsTheDaemon(t *testing.T) {
-	h := start(t)
-	h.follow(100)
-	gone := errors.New("org.freedesktop.login1.NoSuchSession")
-	h.sessions.set(nil, gone)
-	h.back.setAll(900)
-	h.back.ticks <- struct{}{}
-	err := h.stopped()
-	if !errors.Is(err, ErrSessionChanged) || !errors.Is(err, gone) {
-		t.Fatalf("the daemon stopped with %v, want %v wrapping %v", err, ErrSessionChanged, gone)
+func TestAnEndedWatchOfLogindStopsTheDaemon(t *testing.T) {
+	for what, end := range map[string]func(h *harness){
+		"the session watch ended":         func(h *harness) { close(h.sessions.changes) },
+		"the display session watch ended": func(h *harness) { close(h.session.told) },
+	} {
+		t.Run(what, func(t *testing.T) {
+			h := start(t)
+			h.follow(100)
+			end(h)
+			if err := h.stopped(); err == nil || !strings.Contains(err.Error(), what) {
+				t.Errorf("the daemon stopped with %v, want %q", err, what)
+			}
+		})
 	}
-	h.quiet()
 }
 
 func TestNoDisplaySessionAtStartIsAnError(t *testing.T) {

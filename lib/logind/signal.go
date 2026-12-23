@@ -71,15 +71,24 @@ func (DeviceResumed) event()     {}
 func (ActiveChanged) event()     {}
 func (LockedHintChanged) event() {}
 
-// The logind signals lys reads, each declared once: PrepareForSleep
-// from the manager, the rest from a session.
+// The logind signals lys reads, each declared once: PrepareForSleep,
+// SessionNew and SessionRemoved from the manager, the rest from a
+// session.
 var (
 	PrepareForSleep = dbusx.NewSignal[Sleep](ManagerInterface, "PrepareForSleep")
 	Lock            = dbusx.NewSignal[Locked](SessionInterface, "Lock")
 	Unlock          = dbusx.NewSignal[Unlocked](SessionInterface, "Unlock")
 	PauseDevice     = dbusx.NewSignal[DevicePaused](SessionInterface, "PauseDevice")
 	ResumeDevice    = dbusx.NewSignal[DeviceResumed](SessionInterface, "ResumeDevice")
+	SessionNew      = dbusx.NewSignal[SessionRef](ManagerInterface, "SessionNew")
+	SessionRemoved  = dbusx.NewSignal[SessionRef](ManagerInterface, "SessionRemoved")
 )
+
+// SessionRef is the session a SessionNew or SessionRemoved is about.
+type SessionRef struct {
+	ID   string
+	Path dbus.ObjectPath
+}
 
 // PrepareForSleepMatch matches PrepareForSleep from logind's manager.
 func PrepareForSleepMatch() []dbus.MatchOption {
@@ -179,6 +188,44 @@ func (s Session) watch(ctx context.Context, failed func(error), routes []dbusx.R
 		return nil, fmt.Errorf("logind: watch session %s: %w", s.obj.path, err)
 	}
 	return &Watch{signals: signals, object: s.obj.path}, nil
+}
+
+// FollowStatus has handle take the session's Status now, after each change
+// of it, and whenever logind comes back; none is older than one handled
+// before it. failed is told dbusx.ErrNotRunning once logind leaves: until
+// the next Status there is none. It is also told of a Status that could not
+// be read or understood. Both run on the watch's goroutine.
+func (s Session) FollowStatus(ctx context.Context, failed func(error), handle func(Status)) (*Watch, error) {
+	if s.obj.conn == nil {
+		return nil, fmt.Errorf("logind: follow a session's status: %w", errZeroHandle)
+	}
+	signals, err := statusRecord.Follow(ctx, s.remote(), handle, func(err error) { failed(fmt.Errorf("logind: %w", err)) })
+	if err != nil {
+		return nil, fmt.Errorf("logind: follow the status of %s: %w", s.obj.path, err)
+	}
+	return &Watch{signals: signals, object: s.obj.path}, nil
+}
+
+// WatchSessions runs changed, on the watch's goroutine, each time logind
+// announces that a session, any user's, began or is gone: a name such as
+// AutoSession may resolve to another session since. failed gets an
+// announcement that could not be decoded.
+func (m Manager) WatchSessions(ctx context.Context, failed func(error), changed func()) (*Watch, error) {
+	if m.obj.conn == nil {
+		return nil, fmt.Errorf("logind: watch the sessions: %w", errZeroHandle)
+	}
+	announced := func(SessionRef, dbus.Sequence) error {
+		changed()
+		return nil
+	}
+	signals, err := dbusx.WatchSignals(ctx, m.obj.conn, dbusx.FromOwner(BusName),
+		func(err error) { failed(fmt.Errorf("logind: %w", err)) },
+		dbusx.On(SessionNew, ManagerPath, announced),
+		dbusx.On(SessionRemoved, ManagerPath, announced))
+	if err != nil {
+		return nil, fmt.Errorf("logind: watch the sessions: %w", err)
+	}
+	return &Watch{signals: signals, object: ManagerPath}, nil
 }
 
 // FollowLid reads whether the lid is closed and then runs onChange, on

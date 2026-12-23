@@ -52,7 +52,7 @@ func Run(ctx context.Context, cfg config.Paths, log *slog.Logger) (err error) {
 	defer closing.Join(&err, "session bus", sessionBus)
 
 	d := New(Env{
-		Light: light, Backlight: sysfs, Sessions: displaySessions{logind.NewManager(system)},
+		Light: light, Backlight: sysfs, Sessions: displaySessions{manager: logind.NewManager(system), log: log},
 		Profile: lysProfile{source: powerprofiles.NewOn(system), log: log}, Clock: realClock{}, Log: log,
 	}, p)
 	server, release, err := autobrightness.Serve(sessionBus, autobrightness.Following, d.Resume)
@@ -63,14 +63,71 @@ func Run(ctx context.Context, cfg config.Paths, log *slog.Logger) (err error) {
 	return d.Run(ctx, server)
 }
 
-type displaySessions struct{ manager logind.Manager }
+type displaySessions struct {
+	manager logind.Manager
+	log     *slog.Logger
+}
 
 func (s displaySessions) Display(ctx context.Context) (Session, error) {
 	session, err := s.manager.GetSession(ctx, logind.AutoSession)
 	if err != nil {
 		return nil, err
 	}
-	return session, nil
+	return displaySession{Session: session, log: s.log}, nil
+}
+
+func (s displaySessions) Changes(ctx context.Context) (<-chan struct{}, error) {
+	return feed(ctx, s.log, func(ctx context.Context, send func(struct{}), failed func(error)) (*logind.Watch, error) {
+		return s.manager.WatchSessions(ctx, failed, func() { send(struct{}{}) })
+	})
+}
+
+type displaySession struct {
+	logind.Session
+	log *slog.Logger
+}
+
+func (s displaySession) Follow(ctx context.Context) (<-chan logind.Status, error) {
+	return feed(ctx, s.log, func(ctx context.Context, send func(logind.Status), failed func(error)) (*logind.Watch, error) {
+		return s.FollowStatus(ctx, func(err error) {
+			if errors.Is(err, dbusx.ErrNotRunning) {
+				s.log.Warn("resting until logind is back", "err", err)
+				send(logind.Status{})
+				return
+			}
+			failed(err)
+		}, send)
+	})
+}
+
+// feed is what follow sends, the latest kept for a reader that is behind.
+// It closes once the watch ends, which a failure has it do.
+func feed[T any](ctx context.Context, log *slog.Logger, follow func(ctx context.Context, send func(T), failed func(error)) (*logind.Watch, error)) (<-chan T, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	out := make(chan T, 1)
+	watch, err := follow(ctx, func(v T) {
+		select {
+		case <-out:
+		default:
+		}
+		out <- v
+	}, func(err error) {
+		log.Error("following logind", "err", err)
+		cancel()
+	})
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	go func() {
+		defer close(out)
+		defer cancel()
+		<-watch.Done()
+		if err := watch.Stop(); err != nil {
+			log.Error("following logind", "err", err)
+		}
+	}()
+	return out, nil
 }
 
 // lysProfile is the active profile lys-power publishes.

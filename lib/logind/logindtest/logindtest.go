@@ -4,9 +4,11 @@
 package logindtest
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -105,7 +107,7 @@ type Logind struct {
 	// connection closes at the end of the test.
 	OnLock dbustest.Var[func()]
 
-	cfg     Config
+	can     map[string]string
 	conn    *dbus.Conn
 	changes *dbusx.PropertyChanges
 
@@ -113,6 +115,8 @@ type Logind struct {
 	unsent   []error
 
 	mu         sync.Mutex
+	own        logind.SessionID
+	displayed  logind.SessionID
 	sessions   map[logind.SessionID]*session
 	lidClosed  bool
 	lidRead    func()
@@ -171,6 +175,8 @@ type session struct {
 	active bool
 	locked bool
 	idle   bool
+
+	unexports []func()
 }
 
 // Start runs the fake for cfg on a private bus of its own.
@@ -198,7 +204,7 @@ func StartUnit(t testing.TB, cfg Config) *Logind {
 func Serve(t testing.TB, bus *dbustest.Bus, cfg Config) *Logind {
 	t.Helper()
 	conn := bus.Conn(t)
-	l := &Logind{Bus: bus, cfg: cfg, conn: conn, sessions: map[logind.SessionID]*session{}, refusals: map[string]*dbus.Error{}, challenges: map[string]chan Prompt{}, ended: make(chan struct{})}
+	l := &Logind{Bus: bus, can: cfg.Can, own: cfg.Own, displayed: cfg.Display, conn: conn, sessions: map[logind.SessionID]*session{}, refusals: map[string]*dbus.Error{}, challenges: map[string]chan Prompt{}, ended: make(chan struct{})}
 	l.changes = dbusx.OrderPropertyChanges(conn, l.failed)
 	t.Cleanup(l.hooks.wait)
 	t.Cleanup(func() { close(l.ended) })
@@ -211,7 +217,7 @@ func Serve(t testing.TB, bus *dbustest.Bus, cfg Config) *Logind {
 		path  dbus.ObjectPath
 		iface dbusx.Interface
 	}{
-		{logind.ManagerPath, dbusx.Interface{Name: logind.ManagerInterface, Methods: manager{l}, Properties: dbusx.Getters{"LidClosed": l.lidClosedNow}, Signals: []dbusx.SignalDecl{logind.PrepareForSleep}}},
+		{logind.ManagerPath, dbusx.Interface{Name: logind.ManagerInterface, Methods: manager{l}, Properties: dbusx.Getters{"LidClosed": l.lidClosedNow}, Signals: []dbusx.SignalDecl{logind.PrepareForSleep, logind.SessionNew, logind.SessionRemoved}}},
 		{SeatPath, dbusx.Interface{Name: logind.SeatInterface, Methods: seat{l}, Properties: dbusx.Getters{"Id": func() any { return string(Seat) }}}},
 		{userSelfPath, dbusx.Interface{Name: logind.UserInterface, Methods: user{}, Properties: dbusx.Getters{"Display": l.display}}},
 	}
@@ -227,27 +233,82 @@ func Serve(t testing.TB, bus *dbustest.Bus, cfg Config) *Logind {
 		}
 	}
 	for path, s := range paths {
-		iface := dbusx.Interface{
-			Name:    logind.SessionInterface,
-			Methods: sessionObject{l, s},
-			Properties: dbusx.Getters{
-				"Id":         func() any { return string(s.id) },
-				"Active":     func() any { return l.state(func() bool { return s.active }) },
-				"State":      func() any { return string(l.sessionState(s)) },
-				"LockedHint": func() any { return l.state(func() bool { return s.locked }) },
-				"IdleHint":   func() any { return l.state(func() bool { return s.idle }) },
-				"Seat":       func() any { return objectRef{ID: string(Seat), Path: SeatPath} },
-			},
-			Signals: []dbusx.SignalDecl{logind.Lock, logind.Unlock, logind.PauseDevice, logind.ResumeDevice},
-		}
-		if _, err := dbusx.Export(l.conn, path, iface); err != nil {
-			t.Fatalf("logindtest: export %s: %v", path, err)
+		if err := l.export(path, s); err != nil {
+			t.Fatalf("logindtest: %v", err)
 		}
 	}
+	l.ComeBack(t)
+	return l
+}
+
+func (l *Logind) export(path dbus.ObjectPath, s *session) error {
+	unexport, err := dbusx.Export(l.conn, path, dbusx.Interface{
+		Name:    logind.SessionInterface,
+		Methods: sessionObject{l, s},
+		Properties: dbusx.Getters{
+			"Id":         func() any { return string(s.id) },
+			"Active":     func() any { return l.state(func() bool { return s.active }) },
+			"State":      func() any { return string(l.sessionState(s)) },
+			"LockedHint": func() any { return l.state(func() bool { return s.locked }) },
+			"IdleHint":   func() any { return l.state(func() bool { return s.idle }) },
+			"Seat":       func() any { return objectRef{ID: string(Seat), Path: SeatPath} },
+		},
+		Signals: []dbusx.SignalDecl{logind.Lock, logind.Unlock, logind.PauseDevice, logind.ResumeDevice},
+	})
+	if err != nil {
+		return fmt.Errorf("export %s: %w", path, err)
+	}
+	s.unexports = append(s.unexports, unexport)
+	return nil
+}
+
+// Leave gives up logind's name, as logind does when it stops: its state
+// stays for ComeBack.
+func (l *Logind) Leave(t testing.TB) {
+	t.Helper()
+	if _, err := l.conn.ReleaseName(logind.BusName); err != nil {
+		t.Errorf("logindtest: leave: %v", err)
+	}
+}
+
+// ComeBack takes logind's name, as a logind that starts does.
+func (l *Logind) ComeBack(t testing.TB) {
+	t.Helper()
 	if _, err := dbusx.Own(l.conn, logind.BusName); err != nil {
 		t.Fatalf("logindtest: %v", err)
 	}
-	return l
+}
+
+// OpenDisplay opens session id, active, unlocked and not idle, makes it
+// the user's display session and announces it with SessionNew.
+func (l *Logind) OpenDisplay(t testing.TB, id logind.SessionID) bool {
+	t.Helper()
+	s := &session{id: id, path: logind.SessionPath(id), active: true}
+	if err := l.export(s.path, s); err != nil {
+		return sent(t, err)
+	}
+	l.mu.Lock()
+	l.sessions[id], l.displayed = s, id
+	l.mu.Unlock()
+	return sent(t, l.send(func() error {
+		return logind.SessionNew.Emit(l.conn, logind.ManagerPath, logind.SessionRef{ID: string(id), Path: s.path})
+	}))
+}
+
+// CloseSession ends session id and announces it with SessionRemoved.
+func (l *Logind) CloseSession(t testing.TB, id logind.SessionID) bool {
+	t.Helper()
+	return l.announce(t, id, func(s *session) error {
+		for _, unexport := range s.unexports {
+			unexport()
+		}
+		l.mu.Lock()
+		delete(l.sessions, id)
+		l.mu.Unlock()
+		return l.send(func() error {
+			return logind.SessionRemoved.Emit(l.conn, logind.ManagerPath, logind.SessionRef{ID: string(id), Path: s.path})
+		})
+	})
 }
 
 type objectRef struct {
@@ -256,7 +317,9 @@ type objectRef struct {
 }
 
 func (l *Logind) display() any {
-	if s := l.sessions[l.cfg.Display]; s != nil {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if s := l.sessions[l.displayed]; s != nil {
 		return objectRef{ID: string(s.id), Path: s.path}
 	}
 	return objectRef{Path: "/"}
@@ -276,14 +339,16 @@ func (l *Logind) sessionState(s *session) logind.SessionState {
 }
 
 func (l *Logind) resolve(name logind.SessionID) *session {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	switch name {
 	case logind.AutoSession:
-		if s := l.sessions[l.cfg.Own]; s != nil {
+		if s := l.sessions[l.own]; s != nil {
 			return s
 		}
-		return l.sessions[l.cfg.Display]
+		return l.sessions[l.displayed]
 	case logind.SelfSession:
-		return l.sessions[l.cfg.Own]
+		return l.sessions[l.own]
 	}
 	return l.sessions[name]
 }
@@ -292,7 +357,9 @@ func (l *Logind) resolve(name logind.SessionID) *session {
 // and reports whether it did.
 func (l *Logind) announce(t testing.TB, id logind.SessionID, send func(*session) error) bool {
 	t.Helper()
+	l.mu.Lock()
 	s := l.sessions[id]
+	l.mu.Unlock()
 	if s == nil {
 		t.Errorf("logindtest: no session %q", id)
 		return false
@@ -606,7 +673,7 @@ func (m manager) GetSessionByPID(pid uint32) (dbus.ObjectPath, *dbus.Error) {
 	if err := m.l.enter(logind.ManagerPath, "Manager.GetSessionByPID", pid); err != nil {
 		return "", err
 	}
-	s := m.l.sessions[m.l.cfg.Own]
+	s := m.l.resolve(logind.SelfSession)
 	if s == nil {
 		return "", dbus.NewError(logind.ErrNoSessionForPID, []any{"PID does not belong to any known session"})
 	}
@@ -632,14 +699,11 @@ func (m manager) ActivateSession(name string) *dbus.Error {
 	if target == nil {
 		return dbus.NewError(logind.ErrNoSuchSession, []any{"No session '" + name + "' known"})
 	}
-	ids := make([]logind.SessionID, 0, len(m.l.sessions))
-	for id := range m.l.sessions {
-		ids = append(ids, id)
-	}
-	slices.Sort(ids)
+	m.l.mu.Lock()
+	sessions := slices.SortedFunc(maps.Values(m.l.sessions), func(a, b *session) int { return cmp.Compare(a.id, b.id) })
+	m.l.mu.Unlock()
 	var errs []error
-	for _, id := range ids {
-		s := m.l.sessions[id]
+	for _, s := range sessions {
 		active := s == target
 		if m.l.state(func() bool { return s.active }) != active {
 			errs = append(errs, m.l.setActive(s, active))
@@ -705,7 +769,7 @@ func (m manager) can(method string) (string, *dbus.Error) {
 	if err := m.l.enter(logind.ManagerPath, "Manager."+method); err != nil {
 		return "", err
 	}
-	if answer, ok := m.l.cfg.Can[method]; ok {
+	if answer, ok := m.l.can[method]; ok {
 		return answer, nil
 	}
 	return "yes", nil

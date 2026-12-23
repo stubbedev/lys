@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -63,6 +64,36 @@ func (s Session) IdleHint(ctx context.Context) (bool, error) {
 	var idle bool
 	err := s.obj.property(ctx, SessionInterface, "IdleHint", &idle)
 	return idle, err
+}
+
+// Status is whether someone is at the session: Active is it in the
+// foreground of its seat, Locked and Idle its LockedHint and IdleHint.
+type Status struct{ Active, Locked, Idle bool }
+
+var statusRecord = dbusx.Record[Status](func(s *Status) []dbusx.Followed {
+	return []dbusx.Followed{
+		dbusx.OnProperty(dbusx.Plain[bool]("Active"), func(v bool) { s.Active = v }),
+		dbusx.OnProperty(dbusx.Plain[bool]("LockedHint"), func(v bool) { s.Locked = v }),
+		dbusx.OnProperty(dbusx.Plain[bool]("IdleHint"), func(v bool) { s.Idle = v }),
+	}
+})
+
+func (s Session) remote() dbusx.Remote {
+	return dbusx.NewRemote(s.obj.conn, dbusx.Address{Name: BusName, Path: s.obj.path, Interface: SessionInterface})
+}
+
+// Status reads the session's Status, all of it at one moment.
+func (s Session) Status(ctx context.Context) (Status, error) {
+	if s.obj.conn == nil {
+		return Status{}, fmt.Errorf("logind: read a session's status: %w", errZeroHandle)
+	}
+	ctx, cancel := context.WithTimeout(ctx, CallTimeout)
+	defer cancel()
+	status, err := statusRecord.Read(ctx, s.remote())
+	if err != nil {
+		return Status{}, fmt.Errorf("logind: read the status of %s: %w", s.obj.path, err)
+	}
+	return status, nil
 }
 
 // Seat reads the seat the session is on; a session on none is an error.

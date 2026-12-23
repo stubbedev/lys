@@ -164,3 +164,24 @@ func TestOwnerForgetsLevelsOlderThanItKeeps(t *testing.T) {
 		{observe: panel(100), want: paused},
 	})
 }
+
+func TestOwnerIsSettledOnlyWhereItLeftOrSawEveryBacklight(t *testing.T) {
+	o := NewOwner(3)
+	at := func(raw uint32) []Level { return []Level{{Name: "a", Raw: raw}} }
+	require := func(levels []Level, want bool, when string) {
+		t.Helper()
+		if got := o.Settled(levels); got != want {
+			t.Errorf("%s: settled at %v is %t, want %t", when, levels, got, want)
+		}
+	}
+	require(at(100), false, "before any backlight was seen")
+	o.Observe(at(100), Attended)
+	require(at(100), true, "once adopted")
+	require(append(at(100), Level{Name: "b", Raw: 5}), false, "beside a new backlight")
+	o.Wrote(at(120))
+	require(at(120), true, "at the level written")
+	require(at(100), false, "at the level before")
+	o.Observe(at(100), Idle)
+	require(at(100), true, "paused, at the level that paused it")
+	require(at(120), false, "paused, back at the level written")
+}

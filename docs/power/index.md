@@ -505,7 +505,8 @@ the mark once it has put the screen back when you return, so automatic
 brightness carries on. Lowering the backlight yourself and raising it back to
 exactly where it was keeps it paused, as does changing a dim yourself before
 it is put back. lys-power neither samples nor writes while the session is
-locked or another session is in the foreground. When your display session ends, or another of your sessions
+locked, another session is in the foreground or logind is not running; it
+follows logind's signals and sets no timer until you are back. When your display session ends, or another of your sessions
 becomes it, the service exits with an error naming the session, and systemd
 starts it again for the session now in front.
 

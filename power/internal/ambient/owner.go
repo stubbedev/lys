@@ -56,6 +56,20 @@ func NewOwner(keep int) *Owner {
 // State is who holds the backlight.
 func (o *Owner) State() autobrightness.State { return o.state }
 
+// Settled reports whether every backlight is where the last write or
+// observation left it, so that Observe would learn nothing.
+func (o *Owner) Settled(levels []Level) bool {
+	if o.state == autobrightness.Paused {
+		return maps.Equal(o.seen, snapshot(levels))
+	}
+	for _, l := range levels {
+		if latest, known := o.latest[l.Name]; !known || l.Raw != latest {
+			return false
+		}
+	}
+	return true
+}
+
 // Observe takes the backlights as read, with the session's presence read
 // after them, and reports whether the state changed. A backlight not seen
 // before is adopted at its level.

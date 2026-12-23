@@ -6714,9 +6714,11 @@
       "lib/third_party/godbus"
     ],
     "external": [
+      "cmp",
       "errors",
       "fmt",
       "io",
+      "maps",
       "os",
       "slices",
       "strings",
