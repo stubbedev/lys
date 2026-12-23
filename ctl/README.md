@@ -63,6 +63,11 @@ parameters, `Call.Schema` and `Call.Decode` their JSON, `Call.Run` and
    `ops/ops_test.go` holds the names and summaries of every noun to the rules.
 6. Run `just go-packages` in the root.
 
+What nouns share is in `ops/internal`: `named` finds and completes a thing by
+the name a person gives it, `switched` is a command that prints, sets or
+toggles a state, `distinct` leaves the repetitions out of a watch, and `launch`
+opens files and links with their apps.
+
 What the declaration decides:
 
 - **Effect.** `op.Read` changes nothing, `op.Write` changes what can be
