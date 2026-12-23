@@ -285,29 +285,29 @@ func TestElapsedSkipsPausedSeconds(t *testing.T) {
 	cfg := config.Defaults().Recorder
 	cfg.OutputDirectory, cfg.StartDelayMs = t.TempDir(), 0
 	s := recorder.NewState(&recordertest.Engine{WriteOutput: true}, func() config.RecorderConfig { return cfg }, recorder.Hooks{}, func() time.Time { return time.Unix(now.Load(), 0) })
-	require := func(when string, elapsed uint32, pausedFor time.Duration, pausedSince time.Time) {
+	require := func(when string, elapsed, pausedFor time.Duration, pausedSince time.Time) {
 		t.Helper()
 		snap := s.Snapshot()
-		if snap.ElapsedSecs != elapsed || snap.PausedFor != pausedFor || !snap.PausedSince.Equal(pausedSince) || !snap.Started.Equal(time.Unix(1000, 0)) {
-			t.Errorf("%s: %+v, want %d s recorded, %v paused, since %v", when, snap, elapsed, pausedFor, pausedSince)
+		if snap.Elapsed != elapsed || snap.PausedFor != pausedFor || !snap.PausedSince.Equal(pausedSince) || !snap.Started.Equal(time.Unix(1000, 0)) {
+			t.Errorf("%s: %+v, want %v recorded, %v paused, since %v", when, snap, elapsed, pausedFor, pausedSince)
 		}
 	}
 	s.Start()
 	waittest.Until(t, func() bool { return s.Snapshot().Active }, "the state to be recording")
 	at(2)
-	require("after two seconds", 2, 0, time.Time{})
+	require("after two seconds", 2*time.Second, 0, time.Time{})
 	if err := s.Pause(); err != nil {
 		t.Fatal(err)
 	}
 	at(5)
-	require("paused for three", 2, 0, time.Unix(1002, 0))
+	require("paused for three", 2*time.Second, 0, time.Unix(1002, 0))
 	if err := s.Resume(); err != nil {
 		t.Fatal(err)
 	}
 	at(6)
-	require("a second after the resume", 3, 3*time.Second, time.Time{})
+	require("a second after the resume", 3*time.Second, 3*time.Second, time.Time{})
 	s.Stop()
-	if snap := s.Snapshot(); snap.ElapsedSecs != 0 || !snap.Started.IsZero() || snap.PausedFor != 0 {
+	if snap := s.Snapshot(); snap.Elapsed != 0 || !snap.Started.IsZero() || snap.PausedFor != 0 {
 		t.Errorf("a stopped recording still counts: %+v", snap)
 	}
 }
@@ -345,14 +345,6 @@ func TestToggle(t *testing.T) {
 	waittest.Until(t, func() bool { return s.Snapshot().Active }, "the state to be recording")
 	s.Toggle()
 	waittest.Until(t, func() bool { return s.Snapshot().Status == recorder.StatusIdle }, "the state to be idle")
-}
-
-func TestFormatElapsed(t *testing.T) {
-	for secs, want := range map[uint32]string{5: "0:05", 65: "1:05", 3661: "1:01:01", 0: "0:00"} {
-		if got := recorder.FormatElapsed(secs); got != want {
-			t.Errorf("FormatElapsed(%d) = %q, want %q", secs, got, want)
-		}
-	}
 }
 
 func TestOutputPath(t *testing.T) {

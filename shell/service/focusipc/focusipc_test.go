@@ -129,13 +129,3 @@ func TestASessionTheShellStartsOrEndsIsAnnounced(t *testing.T) {
 		}
 	}
 }
-
-func TestTheTimeLeftIsRoundedUpToTheMinute(t *testing.T) {
-	for left, want := range map[time.Duration]time.Duration{
-		-time.Second: 0, 0: 0, time.Second: time.Minute, time.Minute: time.Minute, time.Minute + 1: 2 * time.Minute,
-	} {
-		if got := Left(started.Add(left), started); got != want {
-			t.Errorf("%v before the end, %v is left, want %v", left, got, want)
-		}
-	}
-}

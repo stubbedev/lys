@@ -14524,6 +14524,7 @@
       "power/profile",
       "shell/internal/audiolevel",
       "shell/internal/cli",
+      "shell/internal/clock",
       "shell/internal/configdocs",
       "shell/internal/dbuscli",
       "shell/internal/launcheripc",
@@ -16028,7 +16029,6 @@
       "desktop/i18n",
       "lib/atomicfile",
       "shell/internal/clock",
-      "shell/service/focusipc",
       "shell/service/notifications"
     ],
     "external": [

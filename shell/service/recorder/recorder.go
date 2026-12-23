@@ -26,7 +26,6 @@ import (
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 )
 
@@ -108,11 +107,12 @@ type Hooks struct {
 // Change is the state the bar module, the dropdown, and the daemon
 // read.
 type Change struct {
-	Status      Status
-	Active      bool
-	Paused      bool
-	Preparing   bool
-	ElapsedSecs uint32
+	Status    Status
+	Active    bool
+	Paused    bool
+	Preparing bool
+	// Elapsed is how much was recorded, without the pauses.
+	Elapsed time.Duration
 	// Started is when the recording began, PausedFor how long it was
 	// paused before now or before the pause it is in, and PausedSince when
 	// that one began; zero while not Active.
@@ -208,7 +208,7 @@ func (s *State) snapshotLocked() Change {
 		ReplaySaving: s.replaySave != nil,
 	}
 	if s.active {
-		c.ElapsedSecs = intconv.Clamp[uint32](s.clock.elapsed(s.now()) / time.Second)
+		c.Elapsed = s.clock.elapsed(s.now())
 		c.Started, c.PausedFor = s.clock.start, s.clock.pausedFor
 		if s.paused {
 			c.PausedSince = s.clock.pausedAt
@@ -691,15 +691,4 @@ func WithVideosDir(cfg config.RecorderConfig, videos string) config.RecorderConf
 		cfg.OutputDirectory = videos
 	}
 	return cfg
-}
-
-// FormatElapsed renders H:MM:SS above the hour, M:SS within.
-func FormatElapsed(totalSecs uint32) string {
-	hours := totalSecs / 3600
-	minutes := (totalSecs % 3600) / 60
-	seconds := totalSecs % 60
-	if hours > 0 {
-		return fmt.Sprintf("%d:%02d:%02d", hours, minutes, seconds)
-	}
-	return fmt.Sprintf("%d:%02d", minutes, seconds)
 }

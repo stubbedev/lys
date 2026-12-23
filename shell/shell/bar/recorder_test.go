@@ -18,10 +18,10 @@ func TestRecorderLabel(t *testing.T) {
 	if got := recorderLabel("{{ elapsed }}", recorder.Change{}); got != "-" {
 		t.Errorf("idle = %q", got)
 	}
-	if got := recorderLabel("{{ elapsed }}", recorder.Change{Active: true, ElapsedSecs: 65}); got != "1:05" {
+	if got := recorderLabel("{{ elapsed }}", recorder.Change{Active: true, Elapsed: 65 * time.Second}); got != "1:05" {
 		t.Errorf("recording = %q", got)
 	}
-	if got := recorderLabel("{{ state }} {{ elapsed }}", recorder.Change{Active: true, Paused: true, ElapsedSecs: 3661}); got != i18n.T("bar-recorder-paused")+" 1:01:01" {
+	if got := recorderLabel("{{ state }} {{ elapsed }}", recorder.Change{Active: true, Paused: true, Elapsed: 3661 * time.Second}); got != i18n.T("bar-recorder-paused")+" 1:01:01" {
 		t.Errorf("paused = %q", got)
 	}
 	if got := recorderLabel("{{ state }} {{ elapsed }}", recorder.Change{Replay: recorder.ReplayArmed}); got != i18n.T("bar-recorder-replay")+" -" {

@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/barview"
+	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/recorder"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -30,7 +31,7 @@ func recorderVars(snap recorder.Change) map[string]any {
 	}
 	elapsed := "-"
 	if snap.Active {
-		elapsed = recorder.FormatElapsed(snap.ElapsedSecs)
+		elapsed = timeclock.FormatDuration(snap.Elapsed)
 	}
 	return map[string]any{"state": state, "elapsed": elapsed}
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/internal/cli"
+	"github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/focusipc"
 )
 
@@ -57,7 +58,7 @@ func focusStatus(m *cli.Matches) error {
 		fmt.Fprintln(m.Stdout(), "Inactive")
 		return nil
 	}
-	left := int64(focusipc.Left(session.Ends, time.Now()) / time.Minute)
+	left := int64(clock.Left(session.Ends, time.Now(), time.Minute) / time.Minute)
 	fmt.Fprintln(m.Stdout(), focusStatusLine(session.Profile, session.Ends.Local(), left))
 	return nil
 }

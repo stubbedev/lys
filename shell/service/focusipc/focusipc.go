@@ -30,16 +30,6 @@ type Session struct {
 	Started, Ends time.Time
 }
 
-// Left is how long a session that ends at ends has to run at now, rounded
-// up to the minute.
-func Left(ends, now time.Time) time.Duration {
-	left := ends.Sub(now)
-	if left <= 0 {
-		return 0
-	}
-	return (left + time.Minute - 1).Truncate(time.Minute)
-}
-
 type sentSession struct {
 	Running       bool
 	Profile       string

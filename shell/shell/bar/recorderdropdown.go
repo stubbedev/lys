@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/recorder/webcamframe"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
+	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/recorder"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -474,7 +475,7 @@ func (v *recorderView) snapshot() recorder.Change {
 // class carry the colors; the stylesheet paints them.
 func (v *recorderView) applyState(c recorder.Change) {
 	v.status.SetVisible(c.Active)
-	v.time.SetText(recorder.FormatElapsed(c.ElapsedSecs))
+	v.time.SetText(timeclock.FormatDuration(c.Elapsed))
 	if c.Paused {
 		v.statusDot.AddClass("paused")
 	} else {

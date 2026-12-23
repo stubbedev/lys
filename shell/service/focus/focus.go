@@ -20,7 +20,6 @@ import (
 	"github.com/stubbedev/lys/desktop/glob"
 	"github.com/stubbedev/lys/desktop/i18n"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
-	"github.com/stubbedev/lys/shell/service/focusipc"
 	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
@@ -92,7 +91,9 @@ type Session struct {
 }
 
 // Left is how long s has to run at now, rounded up to the minute.
-func (s Session) Left(now time.Time) time.Duration { return focusipc.Left(s.Ends, now) }
+func (s Session) Left(now time.Time) time.Duration {
+	return timeclock.Left(s.Ends, now, time.Minute)
+}
 
 // MinutesLeft is Left in minutes.
 func (s Session) MinutesLeft(now time.Time) int64 { return int64(s.Left(now) / time.Minute) }
