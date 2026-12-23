@@ -241,7 +241,7 @@ func (s *session) manual(root *cobra.Command) []byte {
 	line("SH", "SYNOPSIS")
 	out.WriteString(roff(top.usage) + "\n")
 	for _, noun := range s.Nouns {
-		command := s.noun(noun, false)
+		command := s.noun(noun, nil)
 		root.AddCommand(command)
 		line("SH", strings.ToUpper(noun.Name))
 		out.WriteString(roff(noun.Summary) + "\n")

@@ -132,6 +132,46 @@ func TestNothingIsDialledUnlessAnOperationRuns(t *testing.T) {
 	}
 }
 
+func TestOnlyTheOperationThatIsUsedDeclaresItsParameters(t *testing.T) {
+	const operations = 3
+	for line, want := range map[string]int{
+		"door open":             1,
+		"door open --wide":      1,
+		"door --json open":      1,
+		"door open shut":        2,
+		"door":                  operations,
+		"help door":             operations,
+		"help door shut":        1,
+		"door opne":             operations,
+		"__complete door o":     operations,
+		"__complete door open ": 1,
+		"list":                  0,
+	} {
+		declared := 0
+		door := op.Noun{Name: "door", Summary: "A door", Declare: func() []op.Operation {
+			swing := func(verb string) op.Operation {
+				return op.New(clitest.Service(fullBasket()), op.Spec[*basket, struct{ Wide bool }, op.None]{
+					Verb: verb, Summary: "Move it", Effect: op.Write,
+					Params: func(p *struct{ Wide bool }) []op.Param {
+						declared++
+						return []op.Param{op.Flag("wide", &p.Wide, "All the way")}
+					},
+					Run:  func(context.Context, *basket, struct{ Wide bool }) (op.None, error) { return op.None{}, nil },
+					View: op.Done,
+				})
+			}
+			return []op.Operation{swing("open"), swing("shut"), swing("lock")}
+		}}
+		clitest.Run(door, strings.Split(line, " ")...)
+		if declared != want {
+			t.Errorf("%q declared the parameters of %d operations, want %d", line, declared, want)
+		}
+	}
+	if got := clitest.Run(demo(fullBasket()), "fruit", "lst", "add"); !strings.Contains(got.Err, "did you mean list?") {
+		t.Errorf("an operation that is not mentioned is not suggested: %+v", got)
+	}
+}
+
 func TestAWatchThatFailsHasShownWhatCameBefore(t *testing.T) {
 	b := &basket{fruits: []fruit{{Name: "fig", Count: 1}}, failure: errRotten}
 	want := clitest.Outcome{Status: 1, Out: "fig\t1\n", Err: "lysctl fruit watch: the fake service: the fruit is rotten\n"}

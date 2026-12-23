@@ -25,7 +25,8 @@ const (
 )
 
 // tree is the commands args may name. Only a noun args mentions gets its
-// operations: the rest are there to be listed.
+// operations, and only an operation args mentions its parameters: the rest
+// are there to be listed.
 func (s *session) tree(args []string) *cobra.Command {
 	root := s.group(s.Name, s.Summary)
 	root.Version = s.Version
@@ -37,7 +38,7 @@ func (s *session) tree(args []string) *cobra.Command {
 	root.Flags().Bool("version", false, "Print the version")
 	s.helped(root, func(c *cobra.Command) page { return s.rootPage(c) })
 	for _, noun := range s.Nouns {
-		root.AddCommand(s.noun(noun, slices.Contains(args, noun.Name)))
+		root.AddCommand(s.noun(noun, args))
 	}
 	root.SetHelpCommand(s.helpCommand())
 	root.AddCommand(s.completionCommand(), s.manCommand())
@@ -81,12 +82,20 @@ func (s *session) flagError(c *cobra.Command, err error) error {
 	return s.misuse(c, err)
 }
 
-func (s *session) noun(noun op.Noun, used bool) *cobra.Command {
+func (s *session) noun(noun op.Noun, args []string) *cobra.Command {
 	command := s.group(noun.Name, noun.Summary)
 	var commands []*cobra.Command
-	if used {
-		for _, operation := range noun.Operations() {
-			commands = append(commands, s.operation(operation))
+	if slices.Contains(args, noun.Name) {
+		operations := noun.Operations()
+		mentioned := func(o op.Operation) bool { return slices.Contains(args, o.Verb) }
+		// Without a verb the help lists what each operation takes.
+		all := !slices.ContainsFunc(operations, mentioned)
+		for _, operation := range operations {
+			if all || mentioned(operation) {
+				commands = append(commands, s.operation(operation))
+			} else {
+				commands = append(commands, s.group(operation.Verb, operation.Summary))
+			}
 		}
 	}
 	command.AddCommand(commands...)
