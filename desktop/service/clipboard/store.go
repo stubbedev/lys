@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,11 +30,13 @@ func DigestOf(data []byte) Digest { return sha256.Sum256(data) }
 // String is the digest in lowercase hex, its file name.
 func (d Digest) String() string { return hex.EncodeToString(d[:]) }
 
-// Record is one entry a Store holds: which bytes, under which mime.
+// Record is one entry a Store holds: which bytes, under which mime, and
+// what a listing reads of them.
 type Record struct {
 	Digest Digest
 	Mime   string
 	Size   int
+	Head   Head
 }
 
 // storeItem is one entry a Sync wants on disk. Data is nil for an entry
@@ -64,7 +67,8 @@ type Store struct {
 
 // OpenStore opens the store in dir, creating it, and reads its index.
 // Files the index does not name are what an interrupted write left
-// behind, and are removed.
+// behind, and are removed; a record whose payload is gone is no entry any
+// more.
 func OpenStore(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil { //nolint:gosec // the shell's own data directory
 		return nil, fmt.Errorf("clipboard: create the store %s: %w", dir, err)
@@ -162,31 +166,45 @@ func (s *Store) removeUnnamed() error {
 	if err != nil {
 		return fmt.Errorf("clipboard: list the store %s: %w", s.dir, err)
 	}
-	named := make(map[string]bool, len(s.records)+1)
-	named[storeIndex] = true
+	found := make(map[string]bool, len(s.records)+1)
+	found[storeIndex] = false
 	for _, r := range s.records {
-		named[r.Digest.String()] = true
+		found[r.Digest.String()] = false
 	}
 	var errs []error
 	for _, f := range files {
-		if named[f.Name()] {
+		if _, named := found[f.Name()]; named {
+			found[f.Name()] = true
 			continue
 		}
 		if err := os.RemoveAll(filepath.Join(s.dir, f.Name())); err != nil {
 			errs = append(errs, fmt.Errorf("clipboard: remove %s left in the store: %w", f.Name(), err))
 		}
 	}
+	s.records = slices.DeleteFunc(s.records, func(r Record) bool { return !found[r.Digest.String()] })
 	return errors.Join(errs...)
 }
 
+// writeIndex writes a line a record: digest, size, quoted mime and, when
+// it is known, quoted head, separated by tabs.
 func writeIndex(w io.Writer, records []Record) error {
+	var line []byte
 	for _, r := range records {
-		if _, err := fmt.Fprintf(w, "%s\t%d\t%s\n", r.Digest, r.Size, strconv.Quote(r.Mime)); err != nil {
+		line = fmt.Appendf(line[:0], "%s\t%d\t", r.Digest, r.Size)
+		line = strconv.AppendQuote(line, r.Mime)
+		if r.Head.known {
+			line = strconv.AppendQuote(append(line, '\t'), r.Head.text)
+		}
+		if _, err := w.Write(append(line, '\n')); err != nil {
 			return err
 		}
 	}
 	return nil
 }
+
+// indexLineMax bounds a line of the index, far past the longest quoted
+// head.
+const indexLineMax = 1 << 20
 
 func readIndex(path string) ([]Record, error) {
 	f, err := os.Open(path) //nolint:gosec // the store's own index
@@ -199,6 +217,7 @@ func readIndex(path string) ([]Record, error) {
 	defer func() { _ = f.Close() }()
 	var records []Record
 	sc := bufio.NewScanner(f)
+	sc.Buffer(nil, indexLineMax)
 	for line := 1; sc.Scan(); line++ {
 		r, err := parseRecord(sc.Text())
 		if err != nil {
@@ -212,12 +231,14 @@ func readIndex(path string) ([]Record, error) {
 	return records, nil
 }
 
+// parseRecord reads a line of the index. Its errors, which reach the log,
+// quote none of the head: that is what was copied.
 func parseRecord(line string) (Record, error) {
-	sum, rest, ok1 := strings.Cut(line, "\t")
-	size, mime, ok2 := strings.Cut(rest, "\t")
-	if !ok1 || !ok2 {
-		return Record{}, fmt.Errorf("want digest, size and mime separated by tabs, got %q", line)
+	fields := strings.Split(line, "\t")
+	if len(fields) != 3 && len(fields) != 4 {
+		return Record{}, fmt.Errorf("want digest, size, mime and head separated by tabs, got %d fields", len(fields))
 	}
+	sum, size, mime := fields[0], fields[1], fields[2]
 	var r Record
 	if len(sum) != hex.EncodedLen(len(r.Digest)) {
 		return Record{}, fmt.Errorf("bad digest %q", sum)
@@ -232,6 +253,12 @@ func parseRecord(line string) (Record, error) {
 	r.Size = n
 	if r.Mime, err = strconv.Unquote(mime); err != nil || r.Mime == "" {
 		return Record{}, fmt.Errorf("bad mime %s", mime)
+	}
+	if len(fields) == 4 {
+		if r.Head.text, err = strconv.Unquote(fields[3]); err != nil {
+			return Record{}, errors.New("bad head")
+		}
+		r.Head.known = true
 	}
 	return r, nil
 }

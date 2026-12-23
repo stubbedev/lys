@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/waittest"
@@ -38,13 +39,18 @@ func copyIn(dev *fakeDevice, mime, data string) {
 	offer.finish(data)
 }
 
-// listed is every entry as mime=bytes, pinned ones starred.
+// listed is every entry whose bytes can be read, as mime=bytes, pinned
+// ones starred.
 func listed(c *Clipboard) []string {
 	snap := c.Entries()
 	defer snap.Release()
 	var out []string
 	for _, e := range snap.Entries() {
-		s := fmt.Sprintf("%s=%s", e.Mime, e.Bytes())
+		data, err := c.Read(e.ID)
+		if err != nil {
+			continue
+		}
+		s := fmt.Sprintf("%s=%s", e.Mime, data)
 		if e.Pinned {
 			s = "*" + s
 		}
@@ -58,12 +64,41 @@ func idOf(t *testing.T, c *Clipboard, data string) uint64 {
 	snap := c.Entries()
 	defer snap.Release()
 	for _, e := range snap.Entries() {
-		if string(e.Bytes()) == data {
+		if got, err := c.Read(e.ID); err == nil && string(got) == data {
 			return e.ID
 		}
 	}
 	t.Fatalf("no entry holds %q", data)
 	return 0
+}
+
+// labels is what a listing reads of every entry: its line, its paths, or
+// its mime and size.
+func labels(c *Clipboard) []string {
+	snap := c.Entries()
+	defer snap.Release()
+	var out []string
+	for _, e := range snap.Entries() {
+		line, ok := e.Line(LineMax)
+		switch {
+		case ok:
+		case e.Kind() == KindFiles:
+			line = strings.Join(e.Paths(), ":")
+		default:
+			line = fmt.Sprintf("%s of %d bytes", e.Mime, e.Size())
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// inMemory counts the entries whose bytes are in memory and those whose
+// bytes are still only on disk.
+func inMemory(c *Clipboard) (loaded, waiting int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	waiting = len(c.history.unloaded(func(*stored) bool { return true }))
+	return c.history.Len() - waiting, waiting
 }
 
 func TestAPinnedEntrySurvivesARestartAndAnUnpinnedOneDoesNot(t *testing.T) {
@@ -97,14 +132,14 @@ func TestStartingReadsTheIndexButNoPayload(t *testing.T) {
 	}
 
 	c2, _ := session(t, dir, false)
-	c2.mu.Lock()
-	waiting := len(c2.history.unloaded(0))
-	c2.mu.Unlock()
-	if waiting != 1 {
+	if loaded, waiting := inMemory(c2); loaded != 0 || waiting != 1 {
 		t.Fatalf("%d entries wait for their bytes, want the pin", waiting)
 	}
+	if got := labels(c2); !slices.Equal(got, []string{"pinned text"}) {
+		t.Fatalf("listing without the bytes: %q", got)
+	}
 	if got := listed(c2); len(got) != 0 {
-		t.Fatalf("an unreadable payload was listed: %q", got)
+		t.Fatalf("an unreadable payload was read: %q", got)
 	}
 	if err := os.Chmod(payload, 0o600); err != nil {
 		t.Fatal(err)
@@ -277,5 +312,231 @@ func TestWithoutPersistenceNothingUnpinnedIsWritten(t *testing.T) {
 	}
 	if got := mustStore(t, filepath.Join(dir, pinnedDir)).Records(); len(got) != 0 {
 		t.Errorf("pinned records = %+v", got)
+	}
+}
+
+// longFiles is a list of files too long for a head.
+func longFiles() string {
+	var list strings.Builder
+	for i := range 300 {
+		fmt.Fprintf(&list, "file:///tmp/some-directory/file-%d.txt\n", i)
+	}
+	return list.String()
+}
+
+// A listing after a restart says what it said before, without reading any
+// entry's bytes in; reading, copying and pinning one reads that one.
+func TestListingAfterARestartLeavesTheBytesOnDisk(t *testing.T) {
+	dir := t.TempDir()
+	c, dev := session(t, dir, true)
+	long := "  first\nsecond " + strings.Repeat("wörd\t", 1<<18)
+	copyIn(dev, textMime, long)
+	copyIn(dev, textMime, "short\n\ttext")
+	copyIn(dev, textMime, "not text \xff")
+	copyIn(dev, URIListMime, "file:///tmp/a%20b.png\nfile:///tmp/c\n")
+	copyIn(dev, "image/png", strings.Repeat("\x89PNG", 1<<19))
+	copyIn(dev, "application/pdf", "%PDF")
+	if err := c.Pin(idOf(t, c, "%PDF")); err != nil {
+		t.Fatal(err)
+	}
+	before := labels(c)
+	c.Close()
+
+	c2, dev2 := session(t, dir, true)
+	if got := labels(c2); !slices.Equal(got, before) {
+		t.Errorf("after a restart: %.200q, want %.200q", got, before)
+	}
+	if loaded, waiting := inMemory(c2); loaded != 0 || waiting != len(before) {
+		t.Fatalf("a listing read %d entries in, %d wait", loaded, waiting)
+	}
+	snap := c2.Entries()
+	defer snap.Release()
+	oldest := snap.Entries()[len(before)-1]
+	if got, err := c2.Read(oldest.ID); err != nil || string(got) != long {
+		t.Fatalf("reading the long text: %d bytes, %v, want %d", len(got), err, len(long))
+	}
+	if loaded, _ := inMemory(c2); loaded != 1 {
+		t.Errorf("reading one entry left %d in memory", loaded)
+	}
+	if !c2.Copy(snap.Entries()[1].ID) {
+		t.Fatal("copying a restored image failed")
+	}
+	if got := dev2.claims[0].paste(t, "image/png"); got != strings.Repeat("\x89PNG", 1<<19) {
+		t.Errorf("the image pastes as %d bytes", len(got))
+	}
+}
+
+// An entry a head cannot tell, and one an older version stored without a
+// head, is read in to be listed, once: what it told is stored.
+func TestAnEntryWithoutAHeadIsReadToBeListed(t *testing.T) {
+	zalgo := strings.Repeat("a"+strings.Repeat("\u0301", 100), 2*LineMax)
+	for _, tc := range []struct {
+		name, mime, data string
+		headless         bool
+		loadsAgain       int
+	}{
+		{"a long list of files", URIListMime, longFiles(), false, 1},
+		{"a line of long characters", textMime, zalgo, false, 1},
+		{"a text of an older version", textMime, "older", true, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			c, dev := session(t, dir, true)
+			copyIn(dev, tc.mime, tc.data)
+			want := labels(c)
+			c.Close()
+			index := filepath.Join(dir, historyDir, storeIndex)
+			if tc.headless {
+				dropHeads(t, index)
+			}
+			for i, loads := range []int{1, tc.loadsAgain} {
+				again, _ := session(t, dir, true)
+				if got := labels(again); !slices.Equal(got, want) {
+					t.Errorf("session %d lists %.100q, want %.100q", i, got, want)
+				}
+				if loaded, _ := inMemory(again); loaded != loads {
+					t.Errorf("session %d read %d entries to list them, want %d", i, loaded, loads)
+				}
+				again.Close()
+			}
+		})
+	}
+}
+
+// dropHeads rewrites the index as it was before records had heads.
+func dropHeads(t *testing.T, index string) {
+	t.Helper()
+	b, err := os.ReadFile(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var old strings.Builder
+	for line := range strings.Lines(string(b)) {
+		fields := strings.Split(strings.TrimSuffix(line, "\n"), "\t")
+		old.WriteString(strings.Join(fields[:3], "\t") + "\n")
+	}
+	if err := os.WriteFile(index, []byte(old.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestADamagedEntryIsListedUntilItIsRead(t *testing.T) {
+	dir := t.TempDir()
+	c, dev := session(t, dir, true)
+	copyIn(dev, textMime, "damaged")
+	copyIn(dev, textMime, "missing")
+	copyIn(dev, textMime, "whole")
+	c.Close()
+	payload := func(data string) string { return filepath.Join(dir, historyDir, DigestOf([]byte(data)).String()) }
+	if err := os.WriteFile(payload("damaged"), []byte("damagex"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(payload("missing")); err != nil {
+		t.Fatal(err)
+	}
+
+	c2, _ := session(t, dir, true)
+	if got := labels(c2); !slices.Equal(got, []string{"whole", "damaged"}) {
+		t.Fatalf("listed %q", got)
+	}
+	snap := c2.Entries()
+	damaged := snap.Entries()[1].ID
+	snap.Release()
+	if c2.Copy(damaged) {
+		t.Error("damaged bytes were put on the clipboard")
+	}
+	if _, err := c2.Read(damaged); !errors.Is(err, ErrEntryGone) {
+		t.Errorf("reading it: %v, want ErrEntryGone", err)
+	}
+	if got := labels(c2); !slices.Equal(got, []string{"whole"}) {
+		t.Errorf("once read, listed %q", got)
+	}
+}
+
+// Turning persistence off removes the store, so what a listing showed of
+// it is read in first and stays; what was never shown goes with it.
+func TestTurningPersistenceOffKeepsWhatWasListed(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		list bool
+		want []string
+	}{
+		{"listed", true, []string{textMime + "=kept"}},
+		{"never listed", false, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			c, dev := session(t, dir, true)
+			copyIn(dev, textMime, "kept")
+			c.Close()
+			c2, _ := session(t, dir, true)
+			if tc.list {
+				labels(c2)
+			}
+			if err := c2.SetPersist(nil); err != nil {
+				t.Fatal(err)
+			}
+			if got := listed(c2); !slices.Equal(got, tc.want) {
+				t.Errorf("entries = %q, want %q", got, tc.want)
+			}
+			if got := dirNames(t, filepath.Join(dir, historyDir)); !slices.Equal(got, []string{storeIndex}) {
+				t.Errorf("files = %v, want only an empty index", got)
+			}
+		})
+	}
+}
+
+func TestUnpinningARestoredEntryKeepsItsBytes(t *testing.T) {
+	dir := t.TempDir()
+	c, dev := session(t, dir, false)
+	copyIn(dev, textMime, "pinned")
+	if err := c.Pin(idOf(t, c, "pinned")); err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	c2, _ := session(t, dir, false)
+	snap := c2.Entries()
+	id := snap.Entries()[0].ID
+	snap.Release()
+	if err := c2.Unpin(id); err != nil {
+		t.Fatal(err)
+	}
+	if got := listed(c2); !slices.Equal(got, []string{textMime + "=pinned"}) {
+		t.Errorf("entries = %q", got)
+	}
+	if got := dirNames(t, filepath.Join(dir, pinnedDir)); !slices.Equal(got, []string{storeIndex}) {
+		t.Errorf("the pinned store keeps %v", got)
+	}
+}
+
+// A secret selection reaches neither store, its text in no index either.
+func TestASecretReachesNoFile(t *testing.T) {
+	dir := t.TempDir()
+	c, dev := session(t, dir, true)
+	copyIn(dev, textMime, "open")
+	offer := &fakeOffer{mimes: []string{textMime, SensitiveMimes[0]}}
+	dev.announce(offer)
+	if offer.w != nil {
+		offer.finish("hunter2")
+	}
+	if _, err := c.Put(SecretContent("hunter2")); err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	index, err := os.ReadFile(filepath.Join(dir, historyDir, storeIndex))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(index), "open") || strings.Contains(string(index), "hunter2") {
+		t.Errorf("the index holds %q", index)
+	}
+
+	c2, _ := session(t, dir, true)
+	if !c2.Forget(idOf(t, c2, "open")) {
+		t.Fatal("the restored entry is not there to forget")
+	}
+	c2.Close()
+	if index, err = os.ReadFile(filepath.Join(dir, historyDir, storeIndex)); err != nil || len(index) != 0 {
+		t.Errorf("a forgotten entry stays in the index: %q, %v", index, err)
 	}
 }

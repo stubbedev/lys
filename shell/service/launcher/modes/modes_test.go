@@ -849,7 +849,8 @@ func newFakeClipboard(t *testing.T, selections ...[2]string) (*fakeClipboard, []
 	return &fakeClipboard{history: h}, ids
 }
 
-func (f *fakeClipboard) Entries() *clipboard.Snapshot { return f.history.Entries() }
+func (f *fakeClipboard) Entries() *clipboard.Snapshot   { return f.history.Entries() }
+func (f *fakeClipboard) Read(id uint64) ([]byte, error) { return f.history.Read(id) }
 
 func (f *fakeClipboard) Forget(id uint64) bool { return f.history.Remove(id) }
 

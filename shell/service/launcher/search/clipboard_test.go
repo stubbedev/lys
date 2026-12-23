@@ -44,11 +44,12 @@ func newFakeHistory(t *testing.T, selections ...[2]string) *fakeHistory {
 	return &fakeHistory{history: h}
 }
 
-func (f *fakeHistory) Entries() *clipboard.Snapshot { return f.history.Entries() }
-func (f *fakeHistory) Forget(id uint64) bool        { return f.history.Remove(id) }
-func (f *fakeHistory) ClearUnpinned()               { f.history.ClearUnpinned() }
-func (*fakeHistory) CanPin() bool                   { return true }
-func (f *fakeHistory) Pin(id uint64) error          { return f.history.Pin(id) }
+func (f *fakeHistory) Entries() *clipboard.Snapshot   { return f.history.Entries() }
+func (f *fakeHistory) Read(id uint64) ([]byte, error) { return f.history.Read(id) }
+func (f *fakeHistory) Forget(id uint64) bool          { return f.history.Remove(id) }
+func (f *fakeHistory) ClearUnpinned()                 { f.history.ClearUnpinned() }
+func (*fakeHistory) CanPin() bool                     { return true }
+func (f *fakeHistory) Pin(id uint64) error            { return f.history.Pin(id) }
 func (f *fakeHistory) Unpin(id uint64) error {
 	f.history.Unpin(id)
 	return nil

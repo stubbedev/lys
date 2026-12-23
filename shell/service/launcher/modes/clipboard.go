@@ -18,6 +18,7 @@ import (
 // clipboard service; *clipboard.Clipboard implements it.
 type ClipboardHistory interface {
 	Entries() *clipboard.Snapshot
+	Read(id uint64) ([]byte, error)
 	Forget(id uint64) bool
 	ClearUnpinned()
 	Copy(id uint64) bool
@@ -319,7 +320,7 @@ func EntryPreview(history ClipboardHistory, e clipboard.Entry) launcher.Preview 
 // entryLoader loads e's bytes once the row is selected.
 func entryLoader(history ClipboardHistory, e clipboard.Entry) func() ([]byte, error) {
 	id := e.ID
-	return func() ([]byte, error) { return entryBytes(history, id) }
+	return func() ([]byte, error) { return history.Read(id) }
 }
 
 // entryFacts are e's type and size.
@@ -328,18 +329,6 @@ func entryFacts(e clipboard.Entry) []launcher.PreviewFact {
 		{Label: i18n.T("launcher-preview-type"), Value: e.Mime},
 		{Label: i18n.T("launcher-preview-size"), Value: i18n.Shell().ByteSize(intconv.Clamp[uint64](e.Size()))},
 	}
-}
-
-// entryBytes copies one entry's bytes out while a snapshot holds them.
-func entryBytes(history ClipboardHistory, id uint64) ([]byte, error) {
-	snap := history.Entries()
-	defer snap.Release()
-	for _, e := range snap.Entries() {
-		if e.ID == id {
-			return e.Bytes(), nil
-		}
-	}
-	return nil, clipboard.ErrEntryGone
 }
 
 // PinFailure is what the launcher says of a pin that err refused.

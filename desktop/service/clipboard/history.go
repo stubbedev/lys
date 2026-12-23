@@ -23,6 +23,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/stubbedev/memory-go"
@@ -150,7 +151,9 @@ func (s *Snapshot) Release() {
 		panic("clipboard: a snapshot was released twice")
 	}
 	for _, e := range s.entries {
-		e.p.release()
+		if e.p != nil {
+			e.p.release()
+		}
 	}
 }
 
@@ -167,15 +170,23 @@ type Entry struct {
 	// evicted.
 	Pinned bool
 
+	size int
+	// p is nil while the bytes are still only on disk, and head what is
+	// known of them then.
 	p    *payload
+	head Head
 	snap *Snapshot
 }
 
-// content is the entry's bytes under its mime, read while its snapshot
-// holds them.
+// content is as much of the entry as a listing reads, under its mime: its
+// bytes while its snapshot holds them, its head while they are only on
+// disk.
 func (e Entry) content() content {
 	if e.snap.released.Load() {
 		panic(fmt.Sprintf("clipboard: entry %d read after its snapshot was released", e.ID))
+	}
+	if e.p == nil {
+		return content{mime: e.Mime, data: []byte(e.head.text)}
 	}
 	return content{mime: e.Mime, data: e.p.bytes()}
 }
@@ -184,15 +195,62 @@ func (e Entry) content() content {
 func (e Entry) Kind() Kind { return kindOf(e.Mime) }
 
 // Size is how many bytes the entry holds.
-func (e Entry) Size() int { return len(e.content().data) }
+func (e Entry) Size() int { return e.size }
 
 // Paths returns the decoded paths in a text/uri-list entry.
 func (e Entry) Paths() []string { return e.content().paths() }
 
 // Line is a text entry folded onto one line, at most maxChars
-// characters; false for any other kind, which a caller labels from
-// its Kind, Mime, Size and Paths in its own language.
-func (e Entry) Line(maxChars int) (string, bool) { return e.content().line(maxChars) }
+// characters and never more than LineMax; false for any other kind, which
+// a caller labels from its Kind, Mime, Size and Paths in its own language.
+func (e Entry) Line(maxChars int) (string, bool) { return e.content().line(min(maxChars, LineMax)) }
+
+// Text is a text entry as it was copied, false for any other kind and for
+// a text past HeadBytes, which only Read has whole.
+func (e Entry) Text() (string, bool) {
+	if e.Kind() != KindText || e.size > HeadBytes {
+		return "", false
+	}
+	return string(e.content().data), true
+}
+
+// LineMax is the longest line of a text a listing has, in characters, and
+// HeadBytes the longest text and list of files it has whole. A line past
+// headLineBytes, whose characters are long sequences, is too much to keep
+// beside a stored entry.
+const (
+	LineMax       = 4096
+	HeadBytes     = 4096
+	headLineBytes = 4 * LineMax
+)
+
+// Head is what a listing reads of an entry, kept beside a stored one so
+// listing it leaves its bytes on disk: a text or a list of files whole up
+// to HeadBytes, a longer text as its line. Of anything else the mime and
+// the size say all. It is not known of a longer list of files, of a line
+// past headLineBytes, nor of an entry stored without one: those are read to
+// be listed.
+type Head struct {
+	text  string
+	known bool
+}
+
+// headOf is the head of a selection of data under mime.
+func headOf(mime string, data []byte) Head {
+	switch kind := kindOf(mime); {
+	case kind != KindText && kind != KindFiles:
+		return Head{known: true}
+	case len(data) <= HeadBytes:
+		return Head{text: string(data), known: true}
+	case kind == KindFiles:
+		return Head{}
+	}
+	line, _ := content{mime: mime, data: data}.line(LineMax)
+	if len(line) > headLineBytes {
+		return Head{}
+	}
+	return Head{text: line, known: true}
+}
 
 // content is a selection's bytes under its mime, which is all reading
 // it needs.
@@ -214,18 +272,6 @@ func kindOf(mime string) Kind {
 	return KindOther
 }
 
-// text returns the selection as text, when it is text (or a file
-// list) and valid UTF-8.
-func (c content) text() (string, bool) {
-	if k := kindOf(c.mime); k != KindText && k != KindFiles {
-		return "", false
-	}
-	if !utf8.Valid(c.data) {
-		return "", false
-	}
-	return string(c.data), true
-}
-
 // paths returns the local paths a text/uri-list selection names, by
 // [transfer.FilePaths]: comment lines are part of the format (RFC 2483)
 // and are not paths, and a URI that is not a local file has no path to
@@ -245,8 +291,43 @@ func (c content) line(maxChars int) (string, bool) {
 	if kindOf(c.mime) != KindText {
 		return "", false
 	}
-	selected, _ := c.text()
-	return text.Ellipsize(strings.Join(strings.Fields(selected), " "), maxChars), true
+	if !utf8.Valid(c.data) {
+		return "", true
+	}
+	return foldLine(c.data, maxChars), true
+}
+
+// foldLine is data with its runs of whitespace as one space each, cut to
+// maxChars characters. It reads no further than the characters it needs,
+// so a line of a long text costs what one of a short text does.
+func foldLine(data []byte, maxChars int) string {
+	if maxChars < 1 {
+		return ""
+	}
+	var line strings.Builder
+	line.Grow(min(len(data), maxChars+1))
+	runes, space := 0, false
+	// A character is one rune or more, so as many runes as characters
+	// wanted, and one, are enough or else twice as many are tried.
+	for want := maxChars + 1; ; want *= 2 {
+		for runes < want && len(data) > 0 {
+			r, size := utf8.DecodeRune(data)
+			if unicode.IsSpace(r) {
+				space = line.Len() > 0
+			} else {
+				if space {
+					line.WriteByte(' ')
+					runes, space = runes+1, false
+				}
+				line.Write(data[:size])
+				runes++
+			}
+			data = data[size:]
+		}
+		if cut := text.Ellipsize(line.String(), maxChars); len(data) == 0 || cut != line.String() {
+			return cut
+		}
+	}
 }
 
 // IsTextMime reports whether a mime type names plain text.
@@ -335,7 +416,8 @@ type History struct {
 }
 
 // stored is one entry the history holds. p is nil while a restored
-// entry's bytes are still only on disk; digest is set once summed.
+// entry's bytes are still only on disk; digest and head are set once
+// summed.
 type stored struct {
 	id     uint64
 	mime   string
@@ -344,6 +426,10 @@ type stored struct {
 	digest Digest
 	summed bool
 	pinned bool
+	// head is what a listing reads of the entry while p is nil, and seen
+	// whether one listed it.
+	head Head
+	seen bool
 }
 
 // NewHistory builds an empty history keeping at most capacity unpinned
@@ -424,7 +510,7 @@ func (h *History) pushOwned(mime string, buf memory.Slice[byte]) (uint64, bool, 
 // moved to the front, or as a new entry.
 func (h *History) place(mime string, buf memory.Slice[byte], v verdict) uint64 {
 	if v.fill {
-		h.entries[0].p = newPayload(&h.mem, buf)
+		h.entries[0].take(newPayload(&h.mem, buf))
 		return v.id
 	}
 	return h.insert(mime, buf)
@@ -453,7 +539,7 @@ func (h *History) judge(mime string, data []byte) verdict {
 	if len(data) == 0 || len(data) > h.maxEntryBytes || h.capacity == 0 {
 		return verdict{settled: true}
 	}
-	if IsTextMime(mime) && utf8.Valid(data) && strings.TrimSpace(string(data)) == "" {
+	if IsTextMime(mime) && utf8.Valid(data) && len(bytes.TrimSpace(data)) == 0 {
 		return verdict{settled: true}
 	}
 	var sum Digest
@@ -548,17 +634,21 @@ func (h *History) SetPinnedBudget(budget int) error {
 	return nil
 }
 
-// Entries returns every entry whose bytes are in memory, pinned first,
-// each most recent first, each held until the snapshot is released.
+// Entries returns every entry whose bytes or head are in memory, pinned
+// first, each most recent first, each held until the snapshot is released.
 func (h *History) Entries() *Snapshot {
 	s := &Snapshot{entries: make([]Entry, 0, len(h.entries))}
 	for _, on := range shelves {
-		for _, e := range h.entries {
-			if e.shelf() != on || e.p == nil {
+		for i := range h.entries {
+			e := &h.entries[i]
+			if e.shelf() != on || !e.listable() {
 				continue
 			}
-			e.p.hold()
-			s.entries = append(s.entries, Entry{ID: e.id, Mime: e.mime, Pinned: e.pinned, p: e.p, snap: s})
+			if e.p != nil {
+				e.p.hold()
+			}
+			e.seen = true
+			s.entries = append(s.entries, Entry{ID: e.id, Mime: e.mime, Pinned: e.pinned, size: e.size, p: e.p, head: e.head, snap: s})
 		}
 	}
 	return s
@@ -632,7 +722,7 @@ func (h *History) Close() {
 // ErrPinnedFull is a pin past the pinned entries' byte budget.
 var ErrPinnedFull = errors.New("clipboard: the pinned entries' budget is full")
 
-// errNotInMemory is a pin of an entry whose bytes were not read yet.
+// errNotInMemory is a use of an entry whose bytes were not read yet.
 var errNotInMemory = errors.New("clipboard: the entry's bytes are not in memory")
 
 // Pin keeps the entry with this id for good: listed first, never
@@ -695,7 +785,7 @@ func (e stored) shelf() shelf {
 // their bytes.
 func (h *History) restore(records []Record, on shelf) {
 	for _, r := range records {
-		e := stored{id: h.nextID, mime: r.Mime, size: r.Size, digest: r.Digest, summed: true, pinned: on == pinnedShelf}
+		e := stored{id: h.nextID, mime: r.Mime, size: r.Size, digest: r.Digest, summed: true, pinned: on == pinnedShelf, head: r.Head}
 		h.nextID++
 		h.entries = append(h.entries, e)
 		h.account(e, 1)
@@ -705,18 +795,31 @@ func (h *History) restore(records []Record, on shelf) {
 
 // onDisk is an entry whose bytes are still only in a Store.
 type onDisk struct {
-	id     uint64
-	pinned bool
-	rec    Record
+	id  uint64
+	on  shelf
+	rec Record
 }
 
-// unloaded lists the entries whose bytes are still only on disk; with
-// a non-zero id, only that one.
-func (h *History) unloaded(id uint64) []onDisk {
+// take gives a restored entry its bytes, reporting whether they told its
+// head.
+func (e *stored) take(p *payload) (learned bool) {
+	e.p = p
+	if e.head.known {
+		return false
+	}
+	e.head = headOf(e.mime, p.bytes())
+	return e.head.known
+}
+
+// listable reports that a listing can show the entry.
+func (e *stored) listable() bool { return e.p != nil || e.head.known }
+
+// unloaded lists the entries wanted whose bytes are still only on disk.
+func (h *History) unloaded(wanted func(*stored) bool) []onDisk {
 	var out []onDisk
-	for _, e := range h.entries {
-		if e.p == nil && (id == 0 || e.id == id) {
-			out = append(out, onDisk{id: e.id, pinned: e.pinned, rec: Record{Digest: e.digest, Mime: e.mime, Size: e.size}})
+	for i := range h.entries {
+		if e := &h.entries[i]; e.p == nil && wanted(e) {
+			out = append(out, onDisk{id: e.id, on: e.shelf(), rec: Record{Digest: e.digest, Mime: e.mime, Size: e.size, Head: e.head}})
 		}
 	}
 	return out
@@ -724,13 +827,12 @@ func (h *History) unloaded(id uint64) []onDisk {
 
 // fill gives a restored entry its bytes, taking buf; false, buf not
 // taken, when the entry left or was filled meanwhile.
-func (h *History) fill(id uint64, buf memory.Slice[byte]) bool {
+func (h *History) fill(id uint64, buf memory.Slice[byte]) (filled, learned bool) {
 	i := h.index(id)
 	if i < 0 || h.entries[i].p != nil {
-		return false
+		return false, false
 	}
-	h.entries[i].p = newPayload(&h.mem, buf)
-	return true
+	return true, h.entries[i].take(newPayload(&h.mem, buf))
 }
 
 // heldEntry is an entry handed out for storing, its bytes (when in
@@ -741,6 +843,7 @@ type heldEntry struct {
 	size   int
 	p      *payload
 	digest Digest
+	head   Head
 	summed bool
 }
 
@@ -755,15 +858,16 @@ func (h *History) held(on shelf) []heldEntry {
 		if e.p != nil {
 			e.p.hold()
 		}
-		out = append(out, heldEntry{id: e.id, mime: e.mime, size: e.size, p: e.p, digest: e.digest, summed: e.summed})
+		out = append(out, heldEntry{id: e.id, mime: e.mime, size: e.size, p: e.p, digest: e.digest, head: e.head, summed: e.summed})
 	}
 	return out
 }
 
-// setDigest remembers an entry's digest once summed.
-func (h *History) setDigest(id uint64, d Digest) {
+// setSummed remembers an entry's digest and head once summed.
+func (h *History) setSummed(id uint64, d Digest, head Head) {
 	if i := h.index(id); i >= 0 {
-		h.entries[i].digest, h.entries[i].summed = d, true
+		e := &h.entries[i]
+		e.digest, e.head, e.summed = d, head, true
 	}
 }
 
@@ -774,9 +878,18 @@ func (h *History) Len() int { return len(h.entries) }
 // for it.
 var ErrEntryGone = errors.New("clipboard: the entry is no longer in the history")
 
-// Bytes copies the entry's bytes out, for a reader that outlives its
-// snapshot.
-func (e Entry) Bytes() []byte { return slices.Clone(e.content().data) }
+// Read copies out the bytes of the entry with this id.
+func (h *History) Read(id uint64) ([]byte, error) {
+	_, p, ok := h.hold(id)
+	switch {
+	case ok:
+		defer p.release()
+		return slices.Clone(p.bytes()), nil
+	case h.index(id) >= 0:
+		return nil, errNotInMemory
+	}
+	return nil, ErrEntryGone
+}
 
 // dropUnloaded forgets the unpinned entries whose bytes are still only
 // on disk.

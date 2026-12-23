@@ -13,10 +13,6 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
 
-// clipboardPreviewChars is how much of a text entry a row searches and
-// its pane shows.
-const clipboardPreviewChars = 4096
-
 // Clipboard offers the clipboard history. Accepting a row puts it back
 // under the mime it arrived with and pastes it into the window the panel
 // leaves focused; the second action only puts it back.
@@ -58,13 +54,13 @@ func (c *Clipboard) read() []Entry {
 	for i, e := range all {
 		// The label folds a text's lines into one, so the title is what is searched.
 		entries[i] = Entry{
-			ID: "clipboard:" + strconv.FormatUint(e.ID, 10), Title: modes.EntryLabel(i18n.Shell(), e, clipboardPreviewChars), Icon: launcher.IconName(modes.KindIcon(e.Kind())), Data: clipboardData{id: e.ID, kind: e.Kind(), paths: e.Paths(), pinned: e.Pinned},
+			ID: "clipboard:" + strconv.FormatUint(e.ID, 10), Title: modes.EntryLabel(i18n.Shell(), e, clipboard.LineMax), Icon: launcher.IconName(modes.KindIcon(e.Kind())), Data: clipboardData{id: e.ID, kind: e.Kind(), paths: e.Paths(), pinned: e.Pinned},
 		}
 		if e.Pinned {
 			entries[i].Hint = i18n.T("launcher-clipboard-pinned")
 		}
-		if e.Kind() == clipboard.KindText && e.Size() <= largeTypeMaxBytes {
-			entries[i].LargeType = string(e.Bytes())
+		if text, whole := e.Text(); whole {
+			entries[i].LargeType = largeType(text)
 		}
 		if c.previews {
 			entries[i].Preview = modes.EntryPreview(c.history, e)

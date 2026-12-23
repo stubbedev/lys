@@ -220,11 +220,12 @@ func newLauncherClipboard(t *testing.T, own func(release func()), selections ...
 	return &launcherClipboard{history: h}
 }
 
-func (c *launcherClipboard) Entries() *clipboard.Snapshot { return c.history.Entries() }
-func (c *launcherClipboard) Forget(id uint64) bool        { return c.history.Remove(id) }
-func (c *launcherClipboard) ClearUnpinned()               { c.history.ClearUnpinned() }
-func (*launcherClipboard) CanPin() bool                   { return true }
-func (c *launcherClipboard) Pin(id uint64) error          { return c.history.Pin(id) }
+func (c *launcherClipboard) Entries() *clipboard.Snapshot   { return c.history.Entries() }
+func (c *launcherClipboard) Read(id uint64) ([]byte, error) { return c.history.Read(id) }
+func (c *launcherClipboard) Forget(id uint64) bool          { return c.history.Remove(id) }
+func (c *launcherClipboard) ClearUnpinned()                 { c.history.ClearUnpinned() }
+func (*launcherClipboard) CanPin() bool                     { return true }
+func (c *launcherClipboard) Pin(id uint64) error            { return c.history.Pin(id) }
 func (c *launcherClipboard) Unpin(id uint64) error {
 	c.history.Unpin(id)
 	return nil

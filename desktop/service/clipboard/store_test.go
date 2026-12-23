@@ -142,10 +142,41 @@ func TestABadIndexIsRefusedNamingTheLine(t *testing.T) {
 	if _, err := OpenStore(dir); err == nil || !strings.Contains(err.Error(), "line 2") {
 		t.Errorf("open: %v, want the bad line named", err)
 	}
-	for _, line := range []string{"zz\t1\t\"a\"", good.Digest.String() + "\t0\t\"a\"", good.Digest.String() + "\t1\t\"\"", good.Digest.String() + "ab\t1\t\"a\""} {
+	for _, line := range []string{"zz\t1\t\"a\"", good.Digest.String() + "\t0\t\"a\"", good.Digest.String() + "\t1\t\"\"", good.Digest.String() + "ab\t1\t\"a\"", good.Digest.String() + "\t1\t\"a\"\t\"\"\t"} {
 		if _, err := parseRecord(line); err == nil {
 			t.Errorf("%q parsed", line)
 		}
+	}
+}
+
+// The index holds what a listing shows of any entry, the longest heads
+// and bytes that are no text included, and an error over it repeats none
+// of that.
+func TestTheIndexKeepsEveryHead(t *testing.T) {
+	var records []Record
+	for _, data := range []string{
+		"tab\tand\nline \\ \"quoted\"", "\xff\x00", strings.Repeat("\x01", HeadBytes),
+		strings.Repeat("\x01", 2*LineMax), strings.Repeat("👨‍👩‍👧‍👦", 2*LineMax), strings.Repeat("😀", 2*LineMax),
+	} {
+		r := item(textMime, data).rec
+		r.Head = headOf(textMime, []byte(data))
+		records = append(records, r)
+	}
+	var b bytes.Buffer
+	if err := writeIndex(&b, records); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), storeIndex)
+	if err := os.WriteFile(path, b.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := readIndex(path); err != nil || !slices.Equal(got, records) {
+		t.Errorf("%d of %d records read back as they were, %v", len(got), len(records), err)
+	}
+
+	line := records[0].Digest.String() + "\t1\t\"a\"\t\"copied"
+	if _, err := parseRecord(line); err == nil || strings.Contains(err.Error(), "copied") {
+		t.Errorf("a cut-short head: %v, want an error without its text", err)
 	}
 }
 

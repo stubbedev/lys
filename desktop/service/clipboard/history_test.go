@@ -7,6 +7,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/service/clipboard/historybudget"
+	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/text"
 	"github.com/stubbedev/lys/ui/transfer"
 )
 
@@ -51,7 +53,7 @@ func texts(h *History) []string {
 	defer snap.Release()
 	var out []string
 	for _, e := range snap.Entries() {
-		if s, ok := e.content().text(); ok {
+		if s, ok := e.Text(); ok {
 			out = append(out, s)
 		}
 	}
@@ -281,15 +283,83 @@ func TestKindsComeFromTheMime(t *testing.T) {
 	}
 }
 
-func TestTextOnlyForTextAndValidUTF8(t *testing.T) {
-	if s, ok := entry(textMime, "hi").text(); !ok || s != "hi" {
-		t.Errorf("text = %q, %v", s, ok)
+func TestOnlyAShortTextIsReadWhole(t *testing.T) {
+	short, long := strings.Repeat("a", HeadBytes), strings.Repeat("a", HeadBytes+1)
+	for _, tc := range []struct {
+		mime, data string
+		whole      bool
+	}{
+		{textMime, "  two\n lines ", true},
+		{textMime, short, true},
+		{textMime, long, false},
+		{"image/png", "hi", false},
+		{URIListMime, "file:///a", false},
+	} {
+		h := defaultHistory(t)
+		push(t, h, tc.mime, []byte(tc.data))
+		snap := h.Entries()
+		got, whole := snap.Entries()[0].Text()
+		snap.Release()
+		if whole != tc.whole || whole && got != tc.data {
+			t.Errorf("%d bytes of %s: %q, %v", len(tc.data), tc.mime, got, whole)
+		}
 	}
-	if _, ok := entry("image/png", "hi").text(); ok {
-		t.Error("an image read as text")
+}
+
+// lineTexts are texts a line is made of: whitespace of every kind and
+// place, characters of many code points, a cut inside each, and bytes
+// that are no text.
+func lineTexts() []string {
+	family, accented := "👨‍👩‍👧‍👦", "e\u0301"
+	return []string{
+		"", " ", "\n\t ", "a", " a ", "a b", "a\u00a0\u2003b\u0085c", "\r\nfirst\r\n\r\nsecond\r\n",
+		"\xff\xfe", "a\xffb", strings.Repeat("a", 5000) + "\xff",
+		strings.Repeat("word ", 40), strings.Repeat(family, 12), strings.Repeat(family+" ", 12),
+		strings.Repeat(accented, 30), strings.Repeat("🇩🇰", 9), "🇩🇰🇩🇰🇩" + strings.Repeat(" 🇰", 9),
+		"a" + strings.Repeat("\u0301", 200) + "b", strings.Repeat("a\n\n\n\n\n\n", 30), "a…", "ab…c",
+		"a" + strings.Repeat(" ", 9000) + "b" + strings.Repeat("\n", 9000),
 	}
-	if _, ok := entry(textMime, "\xff\xfe").text(); ok {
-		t.Error("invalid UTF-8 read as text")
+}
+
+// A line reads only as much of a text as it shows, and says what folding
+// the whole text and cutting it would.
+func TestALineIsTheWholeTextFoldedAndCut(t *testing.T) {
+	for _, s := range lineTexts() {
+		whole := s
+		if !utf8.ValidString(s) {
+			whole = ""
+		}
+		for _, maxChars := range []int{-1, 0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 30, 160, LineMax} {
+			want := text.Ellipsize(strings.Join(strings.Fields(whole), " "), maxChars)
+			if got, ok := entry(textMime, s).line(maxChars); !ok || got != want {
+				t.Errorf("line(%d) of %.40q = %q, %v, want %q", maxChars, s, got, ok, want)
+			}
+		}
+	}
+}
+
+// The line of the largest entry costs what the line of a short one does,
+// and remembering a selection allocates nothing that grows with it: its
+// bytes are off the heap.
+func TestALargeTextCostsWhatAShortOneDoes(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	line := func(size int) uint64 {
+		h := defaultHistory(t)
+		push(t, h, textMime, []byte(strings.Repeat("word ", size/5)))
+		snap := h.Entries()
+		defer snap.Release()
+		e := snap.Entries()[0]
+		return testbuild.Allocated(func() { e.Line(LineMax) }).Bytes
+	}
+	// Twice the short text fills the line, so both are cut.
+	if short, long := line(2*LineMax), line(historybudget.MaxEntryBytes); long > short {
+		t.Errorf("the line of the largest text allocates %d bytes, of a short one %d", long, short)
+	}
+
+	h := defaultHistory(t)
+	data := []byte(strings.Repeat("a", historybudget.MaxEntryBytes))
+	if got := testbuild.Allocated(func() { push(t, h, textMime, data) }).Bytes; got > 4096 {
+		t.Errorf("remembering %d bytes allocates %d on the heap", len(data), got)
 	}
 }
 

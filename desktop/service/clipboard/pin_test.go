@@ -14,7 +14,7 @@ func pinnedTexts(h *History) []string {
 	defer snap.Release()
 	var out []string
 	for _, e := range snap.Entries() {
-		s, _ := e.content().text()
+		s, _ := e.Text()
 		if e.Pinned {
 			s = "*" + s
 		}
@@ -129,15 +129,16 @@ func TestARestoredEntryIsMatchedByItsDigest(t *testing.T) {
 	if got := pinnedTexts(h); len(got) != 0 {
 		t.Fatalf("an entry without its bytes is listed: %v", got)
 	}
-	todo := h.unloaded(0)
-	if len(todo) != 1 || !todo[0].pinned {
+	all := func(*stored) bool { return true }
+	todo := h.unloaded(all)
+	if len(todo) != 1 || todo[0].on != pinnedShelf {
 		t.Fatalf("unloaded = %+v", todo)
 	}
 	id, kept := push(t, h, textMime, data)
 	if !kept || id != todo[0].id || h.Len() != 1 {
 		t.Fatalf("recopying restored bytes made entry %d (restored %d), %d entries", id, todo[0].id, h.Len())
 	}
-	if got := pinnedTexts(h); !slices.Equal(got, []string{"*restored"}) || len(h.unloaded(0)) != 0 {
+	if got := pinnedTexts(h); !slices.Equal(got, []string{"*restored"}) || len(h.unloaded(all)) != 0 {
 		t.Fatalf("the recopy did not give the restored entry its bytes: %v", got)
 	}
 	other, _ := push(t, h, textMime, []byte("restorex"))

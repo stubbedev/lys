@@ -21,7 +21,7 @@ import (
 // that copied; a selection the history did not keep, a secret among
 // them, stays gone. The primary selection is not remembered.
 //
-// Entries, Forget, Clear and SetBudget are safe from any goroutine.
+// Entries, Read, Forget, Clear and SetBudget are safe from any goroutine.
 // Copy and CopyForPaste hop onto the loop goroutine themselves, since
 // claiming a selection is Wayland work.
 type Clipboard struct {
@@ -153,7 +153,8 @@ func Start(a *app.Application, history *History, stores Stores) (*Clipboard, err
 
 // start wires the service onto a device; invoke runs a function on
 // the loop goroutine. The stored entries join the history by their
-// index alone: their bytes are read when something first lists them.
+// index alone: the bytes of one are read when it is previewed, put back or
+// pinned.
 func start(dev selectionDevice, invoke func(func()), history *History, stores Stores) *Clipboard {
 	c := &Clipboard{history: history, dev: dev, invoke: invoke, pins: stores.Pinned, serving: map[app.Selection]*serving{}}
 	if stores.Pinned != nil {
@@ -169,12 +170,22 @@ func start(dev selectionDevice, invoke func(func()), history *History, stores St
 
 // Entries returns a snapshot of the history, pinned entries first, for
 // the caller to release once it has read it. Entries restored from disk
-// are read in first.
+// are listed by their heads, those without one read in first.
 func (c *Clipboard) Entries() *Snapshot {
-	c.load(0)
+	c.loadUnlisted()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.history.Entries()
+}
+
+// Read copies out the bytes of the entry with this id, reading them from
+// disk if that is where they still are: ErrEntryGone once it left the
+// history, or its stored bytes are gone or damaged.
+func (c *Clipboard) Read(id uint64) ([]byte, error) {
+	c.loadEntry(id)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.history.Read(id)
 }
 
 // Forget drops one entry, pinned or not, reporting whether it was
@@ -234,7 +245,7 @@ func (c *Clipboard) CopyForPaste(id uint64) bool {
 // restore claims each of sels with the entry, reporting whether it was
 // still in the history.
 func (c *Clipboard) restore(id uint64, sels ...app.Selection) bool {
-	c.load(id)
+	c.loadEntry(id)
 	mime, p, ok := c.hold(id, len(sels))
 	if !ok {
 		return false

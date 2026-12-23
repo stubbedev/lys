@@ -24,7 +24,7 @@ func (c *Clipboard) Pin(id uint64) error {
 	if c.pins == nil {
 		return ErrNoPinStore
 	}
-	c.load(id)
+	c.loadEntry(id)
 	c.mu.Lock()
 	err := c.history.Pin(id)
 	c.mu.Unlock()
@@ -42,12 +42,18 @@ func (c *Clipboard) Pin(id uint64) error {
 }
 
 // Unpin returns an entry to the rest of the history and removes it
-// from the pinned store; the budget may then evict it like any other.
+// from the pinned store; the budget may then evict it like any other. Its
+// bytes are read first, for that store is the only one with them.
 func (c *Clipboard) Unpin(id uint64) error {
 	if c.pins == nil {
 		return ErrNoPinStore
 	}
+	c.loadEntry(id)
 	c.mu.Lock()
+	if len(c.history.unloaded(withID(id))) > 0 {
+		c.mu.Unlock()
+		return fmt.Errorf("clipboard: unpin entry %d: %w", id, errNotInMemory)
+	}
 	ok := c.history.Unpin(id)
 	c.mu.Unlock()
 	if !ok {
@@ -60,12 +66,33 @@ func (c *Clipboard) Unpin(id uint64) error {
 	return nil
 }
 
-// load reads the bytes of entries restored from disk, all of them for
-// id 0. An entry whose stored bytes are gone or damaged is forgotten,
+func withID(id uint64) func(*stored) bool {
+	return func(e *stored) bool { return e.id == id }
+}
+
+// loadEntry reads the bytes of the entry with this id, as load does.
+func (c *Clipboard) loadEntry(id uint64) { c.load(withID(id)) }
+
+// loadUnlisted reads the entries a listing could not show without their
+// bytes, and stores the heads that gave, so the next session need not.
+func (c *Clipboard) loadUnlisted() {
+	learned := c.load(func(e *stored) bool { return !e.listable() })
+	if learned[historyShelf] {
+		c.changed()
+	}
+	if learned[pinnedShelf] {
+		if err := c.store(c.pins, pinnedShelf); err != nil {
+			log.Printf("clipboard: storing what the pinned entries are listed by: %v", err)
+		}
+	}
+}
+
+// load reads the bytes of the entries wanted that were restored from
+// disk, and reports the shelves of those whose heads they told. An entry whose stored bytes are gone or damaged is forgotten,
 // said in the log; any other read failure leaves it for the next try.
-func (c *Clipboard) load(id uint64) {
+func (c *Clipboard) load(wanted func(*stored) bool) (learned [len(shelves)]bool) {
 	c.mu.Lock()
-	todo := c.history.unloaded(id)
+	todo := c.history.unloaded(wanted)
 	pins := c.pins
 	var saved *Store
 	if c.saver != nil {
@@ -75,7 +102,7 @@ func (c *Clipboard) load(id uint64) {
 	mem := &c.history.mem
 	for _, d := range todo {
 		store := saved
-		if d.pinned {
+		if d.on == pinnedShelf {
 			store = pins
 		}
 		if store == nil {
@@ -101,14 +128,19 @@ func (c *Clipboard) load(id uint64) {
 			continue
 		}
 		c.mu.Lock()
-		filled := c.history.fill(d.id, data)
+		filled, told := c.history.fill(d.id, data)
 		c.mu.Unlock()
 		if !filled {
 			if err := offheap.Free(mem, data); err != nil {
 				log.Printf("clipboard: freeing restored entry %d: %v", d.id, err)
 			}
+			continue
+		}
+		if told {
+			learned[d.on] = true
 		}
 	}
+	return learned
 }
 
 // store writes the entries on one shelf to s as they stand. One store
@@ -130,9 +162,9 @@ func (c *Clipboard) store(s *Store, on shelf) error {
 	for i := range held {
 		e := &held[i]
 		if !e.summed {
-			e.digest = DigestOf(e.p.bytes())
+			e.digest, e.head = DigestOf(e.p.bytes()), headOf(e.mime, e.p.bytes())
 		}
-		items[i].rec = Record{Digest: e.digest, Mime: e.mime, Size: e.size}
+		items[i].rec = Record{Digest: e.digest, Mime: e.mime, Size: e.size, Head: e.head}
 		if e.p != nil {
 			items[i].data = e.p.bytes()
 		}
@@ -141,7 +173,7 @@ func (c *Clipboard) store(s *Store, on shelf) error {
 	c.mu.Lock()
 	for _, e := range held {
 		if !e.summed {
-			c.history.setDigest(e.id, e.digest)
+			c.history.setSummed(e.id, e.digest, e.head)
 		}
 	}
 	c.mu.Unlock()
@@ -159,7 +191,7 @@ type saver struct {
 
 // SetPersist starts keeping the unpinned entries in store, or, with
 // nil, stops and removes what was kept: the entries restored from it
-// and not read since go with it, the rest stay in memory.
+// and not listed since go with it, the rest stay in memory.
 func (c *Clipboard) SetPersist(store *Store) error {
 	c.mu.Lock()
 	running := c.saver != nil
@@ -170,6 +202,7 @@ func (c *Clipboard) SetPersist(store *Store) error {
 		c.changed()
 		return nil
 	case store == nil && running:
+		c.load(func(e *stored) bool { return e.seen && !e.pinned })
 		c.mu.Lock()
 		c.history.dropUnloaded()
 		c.mu.Unlock()

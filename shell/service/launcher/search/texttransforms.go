@@ -27,7 +27,8 @@ func NewestClipboardText(history modes.ClipboardHistory) ClipboardText {
 		if len(all) == 0 || all[0].Kind() != clipboard.KindText {
 			return "", false
 		}
-		return string(all[0].Bytes()), true
+		text, err := history.Read(all[0].ID)
+		return string(text), err == nil
 	}
 }
 

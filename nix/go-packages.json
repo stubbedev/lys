@@ -2142,6 +2142,7 @@
       "strings",
       "sync",
       "sync/atomic",
+      "unicode",
       "unicode/utf8"
     ],
     "testImports": [
