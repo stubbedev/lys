@@ -3,6 +3,7 @@ package udisks_test
 import (
 	"context"
 	"errors"
+	"path"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -72,7 +73,7 @@ func TestVolumesListWhatTheUserSees(t *testing.T) {
 		t.Fatalf("volumes %+v, want the stick and the vault", vols)
 	}
 	s, _ := find(vols, stickPart)
-	if s.Label != "STICK" || !s.Removable || s.Locked || s.Mounted() || s.Icon != "" {
+	if s.Label != "STICK" || s.Device != "/dev/"+path.Base(string(stickPart)) || !s.Removable || s.Locked || s.Mounted() || s.Icon != "" {
 		t.Errorf("the stick reads %+v", s)
 	}
 	v, _ := find(vols, vault)

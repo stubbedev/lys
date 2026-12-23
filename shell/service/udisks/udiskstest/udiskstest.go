@@ -6,6 +6,7 @@ package udiskstest
 import (
 	"maps"
 	"os"
+	gopath "path"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -108,6 +109,7 @@ func (u *UDisks) AddDrive(t *testing.T, path dbus.ObjectPath, d Drive) {
 func (u *UDisks) AddVolume(t *testing.T, path dbus.ObjectPath, v Volume) {
 	t.Helper()
 	ifaces := map[string]map[string]dbus.Variant{udisks.BlockIface: {
+		"Device":  device(path),
 		"IdLabel": dbus.MakeVariant(v.Label), "HintName": dbus.MakeVariant(v.HintName),
 		"Size": dbus.MakeVariant(v.Size), "Drive": dbus.MakeVariant(drivePath(v.Drive)),
 		"HintSystem": dbus.MakeVariant(v.HintSystem), "HintIgnore": dbus.MakeVariant(v.HintIgnore),
@@ -119,6 +121,11 @@ func (u *UDisks) AddVolume(t *testing.T, path dbus.ObjectPath, v Volume) {
 		ifaces[udisks.FilesystemIface] = map[string]dbus.Variant{"MountPoints": dbus.MakeVariant([][]byte{})}
 	}
 	u.add(t, path, ifaces)
+}
+
+// device is the file in /dev of the block device at p.
+func device(p dbus.ObjectPath) dbus.Variant {
+	return dbus.MakeVariant(append([]byte("/dev/"+gopath.Base(string(p))), 0))
 }
 
 func drivePath(p dbus.ObjectPath) dbus.ObjectPath {
@@ -273,6 +280,7 @@ func (e encrypted) Unlock(passphrase string, _ map[string]dbus.Variant) (dbus.Ob
 	inner := cleartext(e.path)
 	if err := e.u.export(inner, map[string]map[string]dbus.Variant{
 		udisks.BlockIface: {
+			"Device":  device(inner),
 			"IdLabel": dbus.MakeVariant(label + " (unlocked)"), "Drive": dbus.MakeVariant(dbus.ObjectPath("/")),
 			"CryptoBackingDevice": dbus.MakeVariant(e.path),
 		},

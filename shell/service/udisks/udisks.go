@@ -5,6 +5,7 @@
 package udisks
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -39,11 +40,13 @@ var ErrBusy = errors.New("udisks: the volume is in use")
 
 // Volume is one volume the user may see: a filesystem, or an encrypted
 // container still locked. Object is the block device to mount, the
-// cleartext device of an unlocked container; MountPoints are where it
+// cleartext device of an unlocked container, and Device its file in /dev;
+// MountPoints are where it
 // is mounted now; Icon is the icon UDisks2 hints, "" for none.
 // Removable volumes can be ejected.
 type Volume struct {
 	Object      dbus.ObjectPath
+	Device      string
 	Label       string
 	Size        uint64
 	Icon        string
@@ -101,7 +104,7 @@ func volumesOf(objs objects, unnamed func(Volume) string) []Volume {
 		if !ok || boolOf(block, "HintIgnore") || boolOf(block, "HintSystem") {
 			continue
 		}
-		v := Volume{Object: path, Size: uint64Of(block, "Size"), container: pathOf(block, "CryptoBackingDevice"), drive: pathOf(block, "Drive")}
+		v := Volume{Object: path, Device: pathText(bytesOf(block, "Device")), Size: uint64Of(block, "Size"), container: pathOf(block, "CryptoBackingDevice"), drive: pathOf(block, "Drive")}
 		_, isFS := ifaces[FilesystemIface]
 		_, isCrypto := ifaces[EncryptedIface]
 		switch {
@@ -292,10 +295,18 @@ func bytesListOf(props map[string]dbus.Variant, key string) []string {
 	raw, _ := props[key].Value().([][]byte)
 	out := make([]string, 0, len(raw))
 	for _, b := range raw {
-		if i := slices.Index(b, 0); i >= 0 {
-			b = b[:i]
-		}
-		out = append(out, string(b))
+		out = append(out, pathText(b))
 	}
 	return out
+}
+
+func bytesOf(props map[string]dbus.Variant, key string) []byte {
+	b, _ := props[key].Value().([]byte)
+	return b
+}
+
+// pathText is a path without the NUL that ends it.
+func pathText(b []byte) string {
+	path, _, _ := bytes.Cut(b, []byte{0})
+	return string(path)
 }
