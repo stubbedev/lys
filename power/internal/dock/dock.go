@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/power/charge"
+	"github.com/stubbedev/lys/power/internal/sysfs"
 )
 
 var connectorName = regexp.MustCompile(`^card[0-9]+-(.+)$`)
@@ -41,12 +42,11 @@ func Read(sysDir string) (charge.Dock, error) {
 		if !external(match[1]) {
 			continue
 		}
-		path := filepath.Join(dir, entry.Name(), "status")
-		status, err := os.ReadFile(path)
+		status, err := sysfs.ReadTrim(filepath.Join(dir, entry.Name(), "status"))
 		if err != nil {
-			return 0, fmt.Errorf("reading %s: %w", path, err)
+			return 0, err
 		}
-		if strings.TrimSpace(string(status)) == "connected" {
+		if status == "connected" {
 			return charge.DockDocked, nil
 		}
 	}

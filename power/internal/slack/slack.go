@@ -4,14 +4,14 @@
 package slack
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 
+	"github.com/stubbedev/lys/lib/kernfile"
 	"github.com/stubbedev/lys/power/internal/meter"
 	"github.com/stubbedev/lys/power/internal/sysfs"
 	"github.com/stubbedev/lys/power/nap"
@@ -34,8 +34,9 @@ func (t Tree) SetTimerSlack(uid uint32, unit nap.Unit, slack nap.Slack) error {
 		return err
 	}
 	value := strconv.FormatInt(slack.Duration().Nanoseconds(), 10)
+	var r kernfile.Reader
 	for _, tid := range tids {
-		if err := t.set(uid, tid, value); err != nil {
+		if err := t.set(&r, uid, tid, value); err != nil {
 			return err
 		}
 	}
@@ -65,9 +66,9 @@ func (t Tree) unitDir(uid uint32, unit nap.Unit) (string, error) {
 	return found, nil
 }
 
-func (t Tree) set(uid, tid uint32, value string) error {
+func (t Tree) set(r *kernfile.Reader, uid, tid uint32, value string) error {
 	task := filepath.Join(t.Proc, strconv.FormatUint(uint64(tid), 10))
-	owner, err := realUID(filepath.Join(task, "status"))
+	owner, err := realUID(r, filepath.Join(task, "status"))
 	if meter.Gone(err) {
 		return nil
 	}
@@ -87,21 +88,17 @@ func (t Tree) set(uid, tid uint32, value string) error {
 	return nil
 }
 
-func realUID(path string) (uint32, error) {
-	raw, err := os.ReadFile(path)
+func realUID(r *kernfile.Reader, path string) (uint32, error) {
+	raw, err := r.Read(path)
 	if err != nil {
 		return 0, fmt.Errorf("reading %s: %w", path, err)
 	}
-	for line := range strings.Lines(string(raw)) {
-		rest, ok := strings.CutPrefix(line, "Uid:")
-		if !ok {
+	for key, value := range kernfile.Fields(raw) {
+		if string(key) != "Uid" {
 			continue
 		}
-		fields := strings.Fields(rest)
-		if len(fields) == 0 {
-			break
-		}
-		uid, err := strconv.ParseUint(fields[0], 10, 32)
+		own, _, _ := bytes.Cut(value, []byte("\t"))
+		uid, err := strconv.ParseUint(string(own), 10, 32)
 		if err != nil {
 			return 0, fmt.Errorf("parsing the Uid line of %s: %w", path, err)
 		}

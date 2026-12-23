@@ -126,33 +126,33 @@ func (p Probe) wakeups() (map[string]uint64, error) {
 	counts := make(map[string]uint64, len(entries))
 	for _, e := range entries {
 		source := filepath.Join(dir, e.Name())
-		name, err := os.ReadFile(filepath.Join(source, "name"))
+		name, err := sysfs.ReadTrim(filepath.Join(source, "name"))
 		if err != nil {
-			return nil, fmt.Errorf("reading the name of %s: %w", source, err)
+			return nil, err
 		}
 		n, err := sysfs.ReadUint(filepath.Join(source, "wakeup_count"))
 		if err != nil {
 			return nil, err
 		}
-		counts[strings.TrimSpace(string(name))] += n
+		counts[name] += n
 	}
 	return counts, nil
 }
 
 func (p Probe) idle() (*Idle, error) {
 	dir := filepath.Join(p.Sys, cpuidleDir)
-	raw, err := os.ReadFile(filepath.Join(dir, "current_driver"))
+	driver, err := sysfs.ReadTrim(filepath.Join(dir, "current_driver"))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", filepath.Join(dir, "current_driver"), err)
+		return nil, err
 	}
 	states, err := os.ReadDir(filepath.Join(p.Sys, cpuidleCPUDir))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("reading %s: %w", filepath.Join(p.Sys, cpuidleCPUDir), err)
 	}
-	return &Idle{Driver: strings.TrimSpace(string(raw)), States: len(states)}, nil
+	return &Idle{Driver: driver, States: len(states)}, nil
 }
 
 func (p Probe) gpes() (map[string]uint64, error) {
@@ -171,11 +171,11 @@ func (p Probe) gpes() (map[string]uint64, error) {
 			continue
 		}
 		path := filepath.Join(dir, name)
-		fields, err := os.ReadFile(path)
+		fields, err := sysfs.Read(path)
 		if err != nil {
-			return nil, fmt.Errorf("reading %s: %w", path, err)
+			return nil, err
 		}
-		first := strings.Fields(string(fields))
+		first := strings.Fields(fields)
 		if len(first) == 0 {
 			return nil, fmt.Errorf("reading %s: no count", path)
 		}
@@ -190,14 +190,11 @@ func (p Probe) gpes() (map[string]uint64, error) {
 
 func (p Probe) s0ixBlocks() (map[string]uint64, error) {
 	path := filepath.Join(p.Sys, s0ixBlockPath)
-	raw, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+	table, ok, err := readOptional(path)
+	if err != nil || !ok {
+		return nil, err
 	}
-	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", path, err)
-	}
-	blocks, err := ParseS0ixBlocks(string(raw))
+	blocks, err := ParseS0ixBlocks(table)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
@@ -209,34 +206,40 @@ func (p Probe) s0ixBlocks() (map[string]uint64, error) {
 // without low-power modes does not publish.
 func (p Probe) substates() (*Substates, error) {
 	residencyPath := filepath.Join(p.Sys, residenciesPath)
-	residencies, err := os.ReadFile(residencyPath)
-	if errors.Is(err, fs.ErrNotExist) {
-		residencies = nil
-	} else if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", residencyPath, err)
+	residencies, hasResidencies, err := readOptional(residencyPath)
+	if err != nil {
+		return nil, err
 	}
 	statusPath := filepath.Join(p.Sys, lpmStatusPath)
-	status, err := os.ReadFile(statusPath)
-	if errors.Is(err, fs.ErrNotExist) {
-		status = nil
-	} else if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", statusPath, err)
+	status, hasStatus, err := readOptional(statusPath)
+	if err != nil {
+		return nil, err
 	}
-	if residencies == nil && status == nil {
+	if !hasResidencies && !hasStatus {
 		return nil, nil
 	}
 	substates := &Substates{}
-	if residencies != nil {
-		if substates.Residency, err = ParseSubstateResidencies(string(residencies)); err != nil {
+	if hasResidencies {
+		if substates.Residency, err = ParseSubstateResidencies(residencies); err != nil {
 			return nil, fmt.Errorf("%s: %w", residencyPath, err)
 		}
 	}
-	if status != nil {
-		if substates.Latched, err = ParseSubstateStatusRegisters(string(status)); err != nil {
+	if hasStatus {
+		if substates.Latched, err = ParseSubstateStatusRegisters(status); err != nil {
 			return nil, fmt.Errorf("%s: %w", statusPath, err)
 		}
 	}
 	return substates, nil
+}
+
+// readOptional is the attribute at path, false on a machine whose kernel
+// publishes none there.
+func readOptional(path string) (text string, ok bool, err error) {
+	text, err = sysfs.Read(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", false, nil
+	}
+	return text, err == nil, err
 }
 
 // substateNames are the S0ix substates Intel pmc_core publishes a

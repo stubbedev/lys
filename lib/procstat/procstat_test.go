@@ -13,10 +13,22 @@ import (
 func TestImportingCostsNothing(t *testing.T) { testbuild.RequireNoInit(t) }
 
 func TestACommandNameWithSpacesAndParenthesesEndsAtItsLastParenthesis(t *testing.T) {
-	got, err := parse([]byte("4242 (a) b (c)) S 1 4242 4242 0 -1 4194560 100 0 0 0 31 11 0 0 20 0 1 0 987654 12345 67 18446744073709551615\n"))
+	got, err := Parse([]byte("4242 (a) b (c)) S 1 4242 4242 0 -1 4194560 100 0 0 0 31 11 0 0 20 0 1 0 987654 12345 67 18446744073709551615\n"))
 	want := Stat{Comm: "a) b (c)", State: "S", Parent: 1, CPUTicks: 42, StartTime: 987654}
 	if err != nil || got != want {
-		t.Fatalf("parse = %+v, %v; want %+v", got, err, want)
+		t.Fatalf("Parse = %+v, %v; want %+v", got, err, want)
+	}
+}
+
+func TestParsingAllocatesTheCommandNameAlone(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	stat := []byte("4242 (foot) S 1 4242 4242 0 -1 4194560 100 0 0 0 31 11 0 0 20 0 1 0 987654 12345 67\n")
+	if allocs := testing.AllocsPerRun(100, func() {
+		if _, err := Parse(stat); err != nil {
+			t.Fatal(err)
+		}
+	}); allocs > 1 {
+		t.Errorf("%v allocations, want 1", allocs)
 	}
 }
 
@@ -32,8 +44,8 @@ func TestAMalformedStatIsAnError(t *testing.T) {
 		"a parent not a number":     "4242 (sh) S x 2 3 4 5 6 7 8 9 10 31 11 0 0 20 0 9 0 100",
 		"a parent past a pid":       "4242 (sh) S 4294967296 2 3 4 5 6 7 8 9 10 31 11 0 0 20 0 9 0 100",
 	} {
-		if got, err := parse([]byte(bad)); err == nil {
-			t.Errorf("%s: parse = %+v, want an error", name, got)
+		if got, err := Parse([]byte(bad)); err == nil {
+			t.Errorf("%s: Parse = %+v, want an error", name, got)
 		}
 	}
 }

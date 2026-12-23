@@ -174,14 +174,14 @@ type Sysfs struct {
 // ACPI reads /proc/acpi/wakeup; none on a machine without ACPI.
 func (s Sysfs) ACPI() ([]ACPIDevice, error) {
 	path := filepath.Join(s.Proc, "acpi/wakeup")
-	raw, err := os.ReadFile(path)
+	table, err := sysfs.Read(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", path, err)
+		return nil, err
 	}
-	devices, err := ParseACPI(string(raw))
+	devices, err := ParseACPI(table)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}

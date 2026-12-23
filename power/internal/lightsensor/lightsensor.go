@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/power/internal/ambient"
+	"github.com/stubbedev/lys/power/internal/sysfs"
 )
 
 const devicePrefix = "iio:device"
@@ -85,12 +86,10 @@ func probe(dir string) (Sensor, bool, error) {
 }
 
 func (s Sensor) named() (Sensor, bool, error) {
-	path := filepath.Join(s.dir, "name")
-	name, err := os.ReadFile(path)
-	if err != nil {
-		return Sensor{}, false, fmt.Errorf("read the IIO device name %s: %w", path, err)
+	var err error
+	if s.name, err = sysfs.ReadTrim(filepath.Join(s.dir, "name")); err != nil {
+		return Sensor{}, false, fmt.Errorf("the IIO device's name: %w", err)
 	}
-	s.name = strings.TrimSpace(string(name))
 	return s, true, nil
 }
 
@@ -115,11 +114,11 @@ func optional(path string, absent float64) (float64, error) {
 }
 
 func readNumber(path string) (float64, error) {
-	data, err := os.ReadFile(path)
+	raw, err := sysfs.ReadTrim(path)
 	if err != nil {
-		return 0, fmt.Errorf("read %s: %w", path, err)
+		return 0, err
 	}
-	v, err := strconv.ParseFloat(strings.TrimSpace(string(data)), 64)
+	v, err := strconv.ParseFloat(raw, 64)
 	if err != nil {
 		return 0, fmt.Errorf("read %s: %w", path, err)
 	}

@@ -42,6 +42,7 @@ func TestTheClientLinksOnlyWhatItNeeds(t *testing.T) {
 	slices.Sort(linked)
 	want := []string{
 		"github.com/stubbedev/lys/lib/intconv",
+		"github.com/stubbedev/lys/lib/kernfile",
 		"github.com/stubbedev/lys/lib/peercred",
 		"github.com/stubbedev/lys/lib/procstat",
 		"github.com/stubbedev/lys/lib/wmipc",

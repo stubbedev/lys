@@ -75,14 +75,11 @@ func (p Probe) s0ixFailures() ([]S0ixFailure, error) {
 		return nil, err
 	}
 	path := filepath.Join(p.Sys, substatesPath)
-	raw, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+	table, ok, err := readOptional(path)
+	if err != nil || !ok {
+		return nil, err
 	}
-	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", path, err)
-	}
-	required, err := ParseRequiredElements(string(raw))
+	required, err := ParseRequiredElements(table)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}

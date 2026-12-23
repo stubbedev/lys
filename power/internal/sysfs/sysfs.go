@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"github.com/stubbedev/lys/lib/kernfile"
 )
 
 // ErrRefused is a write the kernel rejected the value of, as a driver
@@ -38,13 +40,20 @@ func classify(path, value string, err error) error {
 	}
 }
 
-// ReadTrim is the attribute at path without surrounding white space.
-func ReadTrim(path string) (string, error) {
-	raw, err := os.ReadFile(path)
+// Read is the attribute at path as the kernel writes it.
+func Read(path string) (string, error) {
+	var r kernfile.Reader
+	raw, err := r.Read(path)
 	if err != nil {
 		return "", fmt.Errorf("reading %s: %w", path, err)
 	}
-	return strings.TrimSpace(string(raw)), nil
+	return string(raw), nil
+}
+
+// ReadTrim is the attribute at path without surrounding white space.
+func ReadTrim(path string) (string, error) {
+	raw, err := Read(path)
+	return strings.TrimSpace(raw), err
 }
 
 // ReadUint is the attribute at path as a decimal unsigned integer.

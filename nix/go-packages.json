@@ -6476,6 +6476,27 @@
       "strconv"
     ]
   },
+  "lib/kernfile": {
+    "external": [
+      "bytes",
+      "errors",
+      "golang.org/x/sys/unix",
+      "io/fs",
+      "iter",
+      "slices",
+      "unsafe"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "os",
+      "path/filepath",
+      "strconv",
+      "strings",
+      "testing"
+    ]
+  },
   "lib/keymapfd": {
     "external": [
       "errors",
@@ -7605,14 +7626,13 @@
   },
   "lib/procstat": {
     "imports": [
-      "lib/intconv"
+      "lib/intconv",
+      "lib/kernfile"
     ],
     "external": [
       "bytes",
       "encoding/binary",
       "fmt",
-      "math",
-      "os",
       "strconv",
       "strings",
       "sync",
@@ -7624,6 +7644,7 @@
     "testExternal": [
       "errors",
       "io/fs",
+      "os",
       "testing"
     ]
   },
@@ -8043,6 +8064,7 @@
     ],
     "testExternal": [
       "errors",
+      "golang.org/x/sys/unix",
       "slices",
       "sync/atomic"
     ]
@@ -12701,7 +12723,8 @@
   },
   "power/internal/dock": {
     "imports": [
-      "power/charge"
+      "power/charge",
+      "power/internal/sysfs"
     ],
     "external": [
       "errors",
@@ -12746,7 +12769,8 @@
   "power/internal/facecam": {
     "imports": [
       "lib/v4l2",
-      "power/internal/presence"
+      "power/internal/presence",
+      "power/internal/sysfs"
     ],
     "external": [
       "context",
@@ -12755,14 +12779,13 @@
       "golang.org/x/sys/unix",
       "image",
       "io/fs",
-      "os",
       "path/filepath",
       "slices",
       "strconv",
-      "strings",
       "time"
     ],
     "testExternal": [
+      "os",
       "testing"
     ]
   },
@@ -12785,7 +12808,8 @@
   },
   "power/internal/lightsensor": {
     "imports": [
-      "power/internal/ambient"
+      "power/internal/ambient",
+      "power/internal/sysfs"
     ],
     "external": [
       "context",
@@ -12804,18 +12828,19 @@
   },
   "power/internal/meter": {
     "imports": [
+      "lib/dirent",
+      "lib/kernfile",
       "lib/procstat",
       "power/energy",
       "power/internal/sysfs"
     ],
     "external": [
       "bytes",
+      "cmp",
       "errors",
       "fmt",
       "golang.org/x/sys/unix",
-      "io",
       "io/fs",
-      "os",
       "path/filepath",
       "slices",
       "strconv",
@@ -12825,12 +12850,15 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/testbuild",
       "lib/testhome",
       "lib/upower",
       "lib/upower/upowertest",
       "power/internal/supply"
     ],
     "testExternal": [
+      "os",
+      "os/exec",
       "reflect",
       "testing"
     ]
@@ -12960,20 +12988,22 @@
   },
   "power/internal/slack": {
     "imports": [
+      "lib/kernfile",
       "power/internal/meter",
       "power/internal/sysfs",
       "power/nap"
     ],
     "external": [
+      "bytes",
       "errors",
       "fmt",
       "io/fs",
-      "os",
       "path/filepath",
-      "strconv",
-      "strings"
+      "strconv"
     ],
     "testExternal": [
+      "os",
+      "strings",
       "testing",
       "time"
     ]
@@ -13078,6 +13108,9 @@
     ]
   },
   "power/internal/sysfs": {
+    "imports": [
+      "lib/kernfile"
+    ],
     "external": [
       "errors",
       "fmt",

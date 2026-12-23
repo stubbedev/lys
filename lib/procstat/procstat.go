@@ -4,13 +4,12 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
-	"math"
-	"os"
 	"strconv"
 	"sync"
 	"time"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/kernfile"
 )
 
 // Stat is what /proc/<pid>/stat says of a process: its command name, its
@@ -42,18 +41,20 @@ func Of(pid int) (Stat, error) {
 // Read is the Stat in the procfs stat file at path, a process's or a
 // thread's.
 func Read(path string) (Stat, error) {
-	stat, err := os.ReadFile(path) //nolint:gosec // a procfs stat file
+	var r kernfile.Reader
+	stat, err := r.Read(path)
 	if err != nil {
 		return Stat{}, fmt.Errorf("procstat: %w", err)
 	}
-	st, err := parse(stat)
+	st, err := Parse(stat)
 	if err != nil {
 		return Stat{}, fmt.Errorf("procstat: %s: %w", path, err)
 	}
 	return st, nil
 }
 
-func parse(stat []byte) (Stat, error) {
+// Parse is the Stat a procfs stat file holding stat says.
+func Parse(stat []byte) (Stat, error) {
 	_, afterOpen, ok := bytes.Cut(stat, []byte("("))
 	if !ok {
 		return Stat{}, fmt.Errorf("no (comm) in %q", stat)
@@ -62,37 +63,33 @@ func parse(stat []byte) (Stat, error) {
 	if !ok {
 		return Stat{}, fmt.Errorf("no end to (comm) in %q", stat)
 	}
-	fields := bytes.Fields(afterComm)
-	if len(fields) <= startTimeField-firstAfterComm {
-		return Stat{}, fmt.Errorf("%d fields after (comm), want at least %d, in %q", len(fields), startTimeField-firstAfterComm+1, stat)
-	}
-	field := func(n int) (uint64, error) {
-		v, err := strconv.ParseUint(string(fields[n-firstAfterComm]), 10, 64)
-		if err != nil {
-			return 0, fmt.Errorf("field %d of %q: %w", n, stat, err)
+	st := Stat{Comm: string(comm)}
+	n := firstAfterComm
+	for field := range bytes.FieldsSeq(afterComm) {
+		var v uint64
+		var err error
+		switch n {
+		case stateField:
+			st.State = string(field)
+		case parentField:
+			v, err = strconv.ParseUint(string(field), 10, 32)
+			st.Parent = uint32(v)
+		case utimeField, stimeField:
+			v, err = strconv.ParseUint(string(field), 10, 64)
+			st.CPUTicks += v
+		case startTimeField:
+			v, err = strconv.ParseUint(string(field), 10, 64)
+			st.StartTime = v
 		}
-		return v, nil
+		if err != nil {
+			return Stat{}, fmt.Errorf("field %d of %q: %w", n, stat, err)
+		}
+		if n == startTimeField {
+			return st, nil
+		}
+		n++
 	}
-	parent, err := field(parentField)
-	if err != nil {
-		return Stat{}, err
-	}
-	if parent > math.MaxUint32 {
-		return Stat{}, fmt.Errorf("parent %d of %q: not a process id", parent, stat)
-	}
-	utime, err := field(utimeField)
-	if err != nil {
-		return Stat{}, err
-	}
-	stime, err := field(stimeField)
-	if err != nil {
-		return Stat{}, err
-	}
-	start, err := field(startTimeField)
-	if err != nil {
-		return Stat{}, err
-	}
-	return Stat{Comm: string(comm), State: string(fields[stateField-firstAfterComm]), Parent: uint32(parent), CPUTicks: utime + stime, StartTime: start}, nil
+	return Stat{}, fmt.Errorf("%d fields after (comm), want at least %d, in %q", n-firstAfterComm, startTimeField-firstAfterComm+1, stat)
 }
 
 // CPU is the time the process or thread ran in user and kernel mode.
@@ -123,7 +120,8 @@ func readClockTick() (time.Duration, error) {
 
 func readClockTicks() (uint64, error) {
 	const name = "/proc/self/auxv"
-	auxv, err := os.ReadFile(name)
+	var r kernfile.Reader
+	auxv, err := r.Read(name)
 	if err != nil {
 		return 0, fmt.Errorf("procstat: %w", err)
 	}

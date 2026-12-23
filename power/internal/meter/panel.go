@@ -1,15 +1,17 @@
 package meter
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 
+	"github.com/stubbedev/lys/lib/dirent"
+	"github.com/stubbedev/lys/lib/kernfile"
 	"github.com/stubbedev/lys/power/energy"
 )
 
@@ -21,30 +23,35 @@ var (
 )
 
 func (m Meter) Panels() ([]energy.PanelState, bool, error) {
-	devices, err := os.ReadDir(m.DRIDebug)
+	f := newFiles()
+	return f.panels(m.DRIDebug)
+}
+
+func (f *files) panels(debugfs string) ([]energy.PanelState, bool, error) {
+	devices, err := f.list(debugfs, func(dirent.Entry) bool { return true })
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, false, nil
 	case errors.Is(err, fs.ErrPermission):
 		return nil, true, nil
 	case err != nil:
-		return nil, false, fmt.Errorf("listing %s: %w", m.DRIDebug, err)
+		return nil, false, fmt.Errorf("listing %s: %w", debugfs, err)
 	}
 	seen := map[string]bool{}
 	var out []energy.PanelState
-	for _, d := range devices {
-		dir, err := filepath.EvalSymlinks(filepath.Join(m.DRIDebug, d.Name()))
+	for _, device := range devices {
+		dir, err := filepath.EvalSymlinks(filepath.Join(debugfs, device))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {
-			return nil, false, fmt.Errorf("resolving %s/%s: %w", m.DRIDebug, d.Name(), err)
+			return nil, false, fmt.Errorf("resolving %s/%s: %w", debugfs, device, err)
 		}
 		if seen[dir] {
 			continue
 		}
 		seen[dir] = true
-		files, err := os.ReadDir(dir)
+		statuses, err := f.list(dir, isPSRStatus)
 		if errors.Is(err, fs.ErrPermission) {
 			return nil, true, nil
 		}
@@ -54,12 +61,9 @@ func (m Meter) Panels() ([]energy.PanelState, bool, error) {
 		if err != nil {
 			return nil, false, fmt.Errorf("listing %s: %w", dir, err)
 		}
-		for _, f := range files {
-			if !strings.HasSuffix(f.Name(), psrStatusSuffix) {
-				continue
-			}
-			path := filepath.Join(dir, f.Name())
-			raw, err := os.ReadFile(path)
+		for _, name := range statuses {
+			path := filepath.Join(dir, name)
+			raw, err := f.Read(path)
 			if errors.Is(err, fs.ErrPermission) {
 				return nil, true, nil
 			}
@@ -77,22 +81,19 @@ func (m Meter) Panels() ([]energy.PanelState, bool, error) {
 	return out, false, nil
 }
 
+func isPSRStatus(e dirent.Entry) bool { return bytes.HasSuffix(e.Name, []byte(psrStatusSuffix)) }
+
 func ParsePSRStatus(raw []byte) (energy.SelfRefresh, bool, error) {
 	var sink, mode, status string
 	var hasMode, hasStatus bool
-	for line := range strings.Lines(string(raw)) {
-		key, value, ok := strings.Cut(line, ":")
-		if !ok {
-			continue
-		}
-		value = strings.TrimSpace(value)
-		switch key {
+	for key, value := range kernfile.Fields(raw) {
+		switch string(key) {
 		case "Sink support":
-			sink = value
+			sink = string(value)
 		case "PSR mode":
-			mode, hasMode = value, true
+			mode, hasMode = string(value), true
 		case "Source PSR/PanelReplay status", "Source PSR status":
-			status, hasStatus = value, true
+			status, hasStatus = string(value), true
 		}
 	}
 	if !hasMode {

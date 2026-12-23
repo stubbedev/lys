@@ -12,17 +12,16 @@ import (
 	"fmt"
 	"image"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/v4l2"
 	"github.com/stubbedev/lys/power/internal/presence"
+	"github.com/stubbedev/lys/power/internal/sysfs"
 )
 
 var (
@@ -213,11 +212,11 @@ func (v V4L2) USB(path string) (USB, bool, error) {
 }
 
 func usbID(device, name string) (uint16, error) {
-	raw, err := os.ReadFile(filepath.Join(device, name))
+	raw, err := sysfs.ReadTrim(filepath.Join(device, name))
 	if err != nil {
 		return 0, fmt.Errorf("read the USB %s of %s: %w", name, device, err)
 	}
-	id, err := strconv.ParseUint(strings.TrimSpace(string(raw)), 16, 16)
+	id, err := strconv.ParseUint(raw, 16, 16)
 	if err != nil {
 		return 0, fmt.Errorf("read the USB %s of %s: %w", name, device, err)
 	}

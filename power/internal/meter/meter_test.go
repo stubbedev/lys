@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/procstat"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/upower"
 	"github.com/stubbedev/lys/lib/upower/upowertest"
 	"github.com/stubbedev/lys/power/energy"
@@ -312,6 +313,35 @@ func TestAMalformedThreadStatusIsAnError(t *testing.T) {
 	}
 }
 
+func TestAFailedSampleLeavesNoDescriptorOpen(t *testing.T) {
+	descriptors := func() int {
+		fds, err := os.ReadDir("/proc/self/fd")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(fds)
+	}
+	mc := newMachine(t)
+	mc.gpuProcess("drm-client-id:\tseven\n")
+	before := descriptors()
+	for _, broken := range []func(){
+		func() {},
+		func() { mc.proc.write("40/task/40/status", "Name:\tfoot\n") },
+		func() { mc.proc.write("40/stat", "40 (foot) S 1 2 3\n") },
+		func() { mc.cgroup.write(appScope+"/cgroup.procs", "forty\n") },
+		func() { mc.cgroup.write(appScope+"/cpu.stat", "user_usec 1\n") },
+	} {
+		broken()
+		_, _, err := mc.m.Sample(time.Now)
+		if err == nil {
+			t.Error("a malformed tree sampled")
+		}
+		if after := descriptors(); after > before {
+			t.Errorf("%v: %d descriptors open, %d before it", err, after, before)
+		}
+	}
+}
+
 func TestACgroupWithoutUsageIsAnError(t *testing.T) {
 	mc := newMachine(t)
 	mc.cgroup.write("cpu.stat", "user_usec 1\n")
@@ -364,33 +394,57 @@ func TestOnlyDescriptorsOnADRMDeviceAreGPUClients(t *testing.T) {
 	}
 }
 
-func TestParseFDInfo(t *testing.T) {
-	xe := []byte("drm-driver:\txe\ndrm-pdev:\t0000:00:02.0\ndrm-client-id:\t12\ndrm-cycles-rcs:\t400\ndrm-total-cycles-rcs:\t9000\ndrm-cycles-bcs:\t0\ndrm-total-cycles-bcs:\t9000\n")
-	client, engines, ok, err := meter.ParseFDInfo(xe)
-	if err != nil || !ok {
-		t.Fatalf("xe: %v %v", ok, err)
-	}
-	if client != (energy.DRMClient{Device: "0000:00:02.0", ID: 12}) {
-		t.Errorf("client = %+v", client)
-	}
-	want := map[string]energy.Engine{
-		"rcs": {Clock: energy.EngineCycles, Busy: 400, Total: 9000},
-		"bcs": {Clock: energy.EngineCycles, Busy: 0, Total: 9000},
-	}
-	if !reflect.DeepEqual(engines, want) {
-		t.Errorf("engines = %+v, want %+v", engines, want)
-	}
+func (mc machine) gpuProcess(info string) {
+	mc.unit(appScope, "1", "40\n")
+	mc.process("40", "app")
+	mc.thread("40", "40", "app", "0", "0")
+	mc.proc.link("40/fd/3", "/dev/dri/renderD128")
+	mc.proc.write("40/fdinfo/3", info)
+}
 
-	if _, _, ok, err := meter.ParseFDInfo([]byte("pos:\t0\nflags:\t0\nmnt_id:\t5\n")); ok || err != nil {
-		t.Errorf("a file that is not a DRM client: %v %v", ok, err)
+func TestEnginesCountInNanosecondsOrCycles(t *testing.T) {
+	for _, tc := range []struct {
+		name, info string
+		want       map[energy.DRMClient]map[string]energy.Engine
+	}{
+		{
+			"cycles, the total first or last",
+			"drm-driver:\txe\ndrm-pdev:\t0000:00:02.0\ndrm-client-id:\t12\ndrm-cycles-rcs:\t400\ndrm-total-cycles-rcs:\t9000\ndrm-total-cycles-bcs:\t9000\ndrm-cycles-bcs:\t0\n",
+			map[energy.DRMClient]map[string]energy.Engine{{Device: "0000:00:02.0", ID: 12}: {
+				"rcs": {Clock: energy.EngineCycles, Busy: 400, Total: 9000},
+				"bcs": {Clock: energy.EngineCycles, Busy: 0, Total: 9000},
+			}},
+		},
+		{
+			"nanoseconds, an engine's capacity left out",
+			"drm-driver:\tamdgpu\ndrm-client-id:\t7\ndrm-engine-gfx:\t1500 ns\ndrm-engine-capacity-gfx:\t1\n",
+			map[energy.DRMClient]map[string]energy.Engine{{Device: "amdgpu", ID: 7}: {
+				"gfx": {Clock: energy.EngineNanoseconds, Busy: 1500},
+			}},
+		},
+		{"no DRM client", "pos:\t0\nflags:\t0\nmnt_id:\t5\n", map[energy.DRMClient]map[string]energy.Engine{}},
+	} {
+		mc := newMachine(t)
+		mc.gpuProcess(tc.info)
+		s, _ := mc.sample(t)
+		if got := find(t, s, appScope).Processes[0].GPU; !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
+		}
 	}
+}
+
+func TestAMalformedDRMCountIsAnErrorNamingItsProcess(t *testing.T) {
 	for _, bad := range []string{
 		"drm-client-id:\tseven\n",
 		"drm-client-id:\t1\ndrm-engine-gfx:\tfast ns\n",
 		"drm-client-id:\t1\ndrm-cycles-rcs:\t-1\n",
+		"drm-client-id:\t1\ndrm-total-cycles-rcs:\t1.5\n",
 	} {
-		if _, _, _, err := meter.ParseFDInfo([]byte(bad)); err == nil {
-			t.Errorf("%q parsed", bad)
+		mc := newMachine(t)
+		mc.gpuProcess(bad)
+		_, _, err := mc.m.Sample(time.Now)
+		if err == nil || !strings.Contains(err.Error(), "process 40: fdinfo/3: ") {
+			t.Errorf("%q sampled with %v, want an error naming process 40 and fdinfo/3", bad, err)
 		}
 	}
 }
@@ -470,14 +524,19 @@ func TestTheOldPowerSupplyIsNotReadForTheBattery(t *testing.T) {
 	}
 }
 
-func BenchmarkSampleProcessesWithGPUClients(b *testing.B) {
-	mc := newMachine(b)
+// gpuApp is a unit of processes with 40 descriptors and a DRM client each.
+func gpuApp(t testing.TB, processes, threads int) meter.Meter {
+	mc := newMachine(t)
+	mc.m.Battery = nil
 	var unit []string
-	for p := range 40 {
-		pid := strconv.Itoa(100 + p)
+	for p := range processes {
+		first := 1000 + p*threads
+		pid := strconv.Itoa(first)
 		unit = append(unit, pid)
 		mc.process(pid, "app")
-		mc.thread(pid, pid, "app", "10", "2")
+		for tid := range threads {
+			mc.thread(pid, strconv.Itoa(first+tid), "app", "10", "2")
+		}
 		for fd := range 40 {
 			mc.proc.link(pid+"/fd/"+strconv.Itoa(fd), "/dev/null")
 			mc.proc.write(pid+"/fdinfo/"+strconv.Itoa(fd), "pos:\t0\n")
@@ -486,9 +545,56 @@ func BenchmarkSampleProcessesWithGPUClients(b *testing.B) {
 		mc.proc.write(pid+"/fdinfo/40", "drm-driver:\ti915\ndrm-client-id:\t"+pid+"\ndrm-engine-render:\t20 ns\ndrm-engine-video:\t5 ns\n")
 	}
 	mc.unit("app.slice/app.scope", "500", strings.Join(unit, "\n")+"\n")
+	return mc.m
+}
+
+func sampleAllocations(t *testing.T, m meter.Meter) float64 {
+	t.Helper()
+	return testing.AllocsPerRun(10, func() {
+		if _, _, err := m.Sample(func() time.Time { return at }); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestASampleAllocatesPerProcessAndNotPerThread(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	const processes, threads, more = 20, 2, 20
+	base := sampleAllocations(t, gpuApp(t, processes, threads))
+	if perThread := (sampleAllocations(t, gpuApp(t, processes, threads+more)) - base) / (processes * more); perThread > 0.05 {
+		t.Errorf("%.2f allocations a thread, want none", perThread)
+	}
+	const budget = 8
+	if perProcess := (sampleAllocations(t, gpuApp(t, processes+more, threads)) - base) / more; perProcess > budget {
+		t.Errorf("%.2f allocations a process with a DRM client, want at most %d", perProcess, budget)
+	}
+}
+
+func sampleReads(t *testing.T, m meter.Meter) uint64 {
+	t.Helper()
+	return testbuild.ReadCalls(t, func() {
+		if _, _, err := m.Sample(func() time.Time { return at }); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestAThreadTakesOneReadAndAFileOfAProcessTwo(t *testing.T) {
+	const processes, threads, more = 5, 2, 5
+	base := sampleReads(t, gpuApp(t, processes, threads))
+	if got := sampleReads(t, gpuApp(t, processes, threads+more)) - base; got != processes*more {
+		t.Errorf("%d more threads took %d reads, want one each", processes*more, got)
+	}
+	if got := sampleReads(t, gpuApp(t, processes+more, threads)) - base; got != more*(2*2+threads) {
+		t.Errorf("%d more processes took %d reads, want two for the stat and the DRM client of each and one a thread", more, got)
+	}
+}
+
+func BenchmarkSampleProcessesWithGPUClients(b *testing.B) {
+	m := gpuApp(b, 40, 1)
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, _, err := mc.m.Sample(func() time.Time { return at }); err != nil {
+		if _, _, err := m.Sample(func() time.Time { return at }); err != nil {
 			b.Fatal(err)
 		}
 	}
