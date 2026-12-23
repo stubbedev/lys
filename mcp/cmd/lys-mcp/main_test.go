@@ -48,6 +48,9 @@ func TestWhatAskedBeforeItWasAnOperationStillAsks(t *testing.T) {
 		{"power.logout", "session_logout", "{}"},
 		{"power.reboot", "session_reboot", "{}"},
 		{"power.shutdown", "session_shutdown", "{}"},
+		{"secrets.read", "secret_get", `{"item":"Router"}`},
+		{"secrets.delete", "secret_remove", `{"item":"Router"}`},
+		{"secrets.vault_field", "vault_get", `{"item":"Bank"}`},
 		{"windows.close", "window_close", `{"window":7}`},
 		{"windows.dispatch", "wm_dispatch", `{"action":["closewindow 7"]}`},
 	} {

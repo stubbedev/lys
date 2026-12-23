@@ -13,7 +13,7 @@ section of `$XDG_CONFIG_HOME/lys-shell/config.yaml` (or the file named by
 ```yaml
 mcp:
   deny:
-    groups: [secrets]
+    groups: [secret, vault]
     tools: [mail.delete, session_shutdown]
   mail:
     accounts: {deny: [private]}
@@ -21,7 +21,7 @@ mcp:
   files:
     paths: {deny: [~/.ssh, ~/.gnupg, ~/Documents/taxes]}
   apps: {deny: [org.gnome.Terminal]}
-  confirm: [mail.send, mail.delete, files.trash, session_*, secrets.*]
+  confirm: [mail.send, mail.delete, files.trash, session_*, wifi_*]
 ```
 
 Patterns are exact names or `group.*`, and `noun_*` for the tools of a noun such
@@ -44,7 +44,7 @@ on the focused window, such as `window_move`: they go to the window that has it 
 they arrive, which can be one that got it in that moment.
 
 `confirm` defaults to `mail.send`, `mail.delete`, `network_proxy`, `session_suspend`,
-`secrets.read`, `secrets.vault_field` and `window_close`. A destructive tool, which
+`secret_get`, `vault_get` and `window_close`. A destructive tool, which
 loses or sends something for good, asks whether it is listed or not, and so does one
 whose operation has a question of its own; `confirm: []` removes the confirmation of
 the others.
@@ -114,15 +114,15 @@ no tools are in `mcp/leftout.go` with the reason for each.
 | network | `network_status`, `network_airplane`, `network_list`, `network_show`, `network_connect`, `network_disconnect`, `network_autoconnect`, `network_proxy`, `network_forget` |
 | wifi | `wifi_status`, `wifi_power`, `wifi_list`, `wifi_scan`, `wifi_connect`, `wifi_disconnect`, `wifi_forget` |
 | vpn | `vpn_status`, `vpn_list`, `vpn_show`, `vpn_connect`, `vpn_disconnect` |
-| secrets | `secrets.collections`, `secrets.list`, `secrets.read`, `secrets.store`, `secrets.delete`, `secrets.vault_status`, `secrets.vault_items`, `secrets.vault_field`, `secrets.vault_lock`, `secrets.vault_sync` |
+| secret | `secret_list`, `secret_get`, `secret_set`, `secret_remove`, `secret_collections` |
+| vault | `vault_status`, `vault_list`, `vault_get`, `vault_lock`, `vault_sync` |
 | settings | `settings.sections`, `settings.get`, `settings.default`, `settings.set`, `settings.reset`, `settings.reset_all` |
 | system | `system_status`, `system_cpu`, `system_memory`, `system_disks` |
 | launcher | `launcher.search`, `launcher.run`, `launcher.history`, `launcher.clear_history` |
 
-`displays` uses wlr-output-management; `network`, `wifi`
-and `vpn` read and control NetworkManager; `secrets` reads the Secret Service keyring and the
-Bitwarden vault, with `secrets.read` and `secrets.vault_field` confirmed;
-`settings` reads and writes lys-shell's runtime config overrides; and
+`displays` uses wlr-output-management; `network`, `wifi` and `vpn` read and control
+NetworkManager; `secret` is the Secret Service keyring and `vault` the Bitwarden
+vault; `settings` reads and writes lys-shell's runtime config overrides; and
 `launcher` searches the running shell's launcher and runs rows by
 `<source>/<row>` id. It offers apps, system commands, links, scripts, settings
 pages, emoji and characters; what another group serves (mail, files, windows,
@@ -162,8 +162,8 @@ explicit `mail.body` call with `remote: true`.
 ```nix
 programs.lys-mcp.enable = true;
 programs.lys-mcp.settings = {
-  deny.groups = [ "secrets" ];
-  confirm = [ "mail.send" "mail.delete" "files.trash" "session_*" "secrets.*" ];
+  deny.groups = [ "secret" "vault" ];
+  confirm = [ "mail.send" "mail.delete" "files.trash" "session_*" "wifi_*" ];
 };
 ```
 

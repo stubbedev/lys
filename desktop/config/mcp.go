@@ -145,8 +145,8 @@ func DefaultsMCP() MCPConfig {
 			"mail.delete",
 			"network_proxy",
 			"session_suspend",
-			"secrets.read",
-			"secrets.vault_field",
+			"secret_get",
+			"vault_get",
 			"window_close",
 		},
 	}

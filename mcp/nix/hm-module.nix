@@ -24,12 +24,12 @@ in {
       example = lib.literalExpression ''
         {
           deny = {
-            groups = [ "secrets" ];
+            groups = [ "secret" "vault" ];
             tools = [ "mail.delete" "session_shutdown" ];
           };
           mail.accounts.deny = [ "private" ];
           files.paths.deny = [ "~/.ssh" "~/.gnupg" ];
-          confirm = [ "mail.send" "mail.delete" "files.trash" "session_*" "secrets.*" ];
+          confirm = [ "mail.send" "mail.delete" "files.trash" "session_*" "wifi_*" ];
         }
       '';
       description = ''

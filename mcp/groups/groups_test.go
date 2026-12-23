@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/mcp"
+	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
 func callTool(t *testing.T, g mcp.Group, settings mcp.Settings, conf mcp.Confirmer, name string, args string) (mcp.Result, error) {
@@ -19,10 +20,24 @@ func callTool(t *testing.T, g mcp.Group, settings mcp.Settings, conf mcp.Confirm
 	return res, err
 }
 
+type recordingConfirmer struct {
+	allow bool
+	calls int
+	act   string
+}
+
+func (c *recordingConfirmer) Confirm(_ context.Context, _, action string) (dialogqueueipc.Decision, error) {
+	c.calls++
+	c.act = action
+	if c.allow {
+		return dialogqueueipc.AllowOnce, nil
+	}
+	return dialogqueueipc.Deny, nil
+}
+
 func TestNewGroupsDeniedGroupAndToolAreAbsentAndUnknown(t *testing.T) {
 	groups := []mcp.Group{
 		NewDisplaysGroup(&fakeDisplays{}),
-		NewSecretsGroup(&fakeSecrets{}, &fakeVault{}),
 		NewSettingsGroup(&fakeSettings{}),
 		NewLauncherGroup(&fakeLauncher{}),
 	}

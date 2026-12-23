@@ -42,7 +42,7 @@ func TestMCPPageListsReadOnlyToolsAndEveryPolicyList(t *testing.T) {
 	}
 	k := testKit(t, "")
 	preview := strings.Join(treetest.Labels(mcpToolsPreview(k)), " ")
-	if !strings.Contains(preview, "mail") || !strings.Contains(preview, "mail.send") || !strings.Contains(preview, "secrets.read") {
+	if !strings.Contains(preview, "mail") || !strings.Contains(preview, "mail.send") || !strings.Contains(preview, "secret_get") {
 		t.Errorf("the read-only tools list reads %q", preview)
 	}
 }

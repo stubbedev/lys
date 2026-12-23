@@ -19,9 +19,11 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/notification"
 	"github.com/stubbedev/lys/ctl/ops/output"
 	"github.com/stubbedev/lys/ctl/ops/power"
+	"github.com/stubbedev/lys/ctl/ops/secret"
 	"github.com/stubbedev/lys/ctl/ops/session"
 	"github.com/stubbedev/lys/ctl/ops/system"
 	"github.com/stubbedev/lys/ctl/ops/tray"
+	"github.com/stubbedev/lys/ctl/ops/vault"
 	"github.com/stubbedev/lys/ctl/ops/vpn"
 	"github.com/stubbedev/lys/ctl/ops/wifi"
 	"github.com/stubbedev/lys/ctl/ops/window"
@@ -100,11 +102,12 @@ func main() {
 }
 
 func desktopGroups(connections *dial.Connections, sessionBus, systemBus *dbus.Conn) []mcp.Group {
-	secrets := groups.NewRealSecrets(sessionBus)
 	operations := mcp.NounGroups([]op.Noun{
 		audio.Noun(connections), calendar.Noun(connections), clipboard.Noun(connections), media.Noun(connections),
-		network.Noun(connections), notification.Noun(connections), output.Noun(connections), power.Noun(connections), session.Noun(connections), system.Noun(), tray.Noun(connections),
-		vpn.Noun(connections), wifi.Noun(connections), window.Noun(), wm.Noun(), workspace.Noun(),
+		network.Noun(connections), notification.Noun(connections), output.Noun(connections), power.Noun(connections),
+		secret.Noun(connections), session.Noun(connections), system.Noun(), tray.Noun(connections),
+		vault.Noun(connections), vpn.Noun(connections), wifi.Noun(connections), window.Noun(), wm.Noun(),
+		workspace.Noun(),
 	})
 	return append(operations,
 		groups.NewMailGroup(groups.NewRealMail(sessionBus)),
@@ -112,7 +115,6 @@ func desktopGroups(connections *dial.Connections, sessionBus, systemBus *dbus.Co
 		groups.NewAppsGroup(groups.NewRealApps()),
 		groups.NewCaptureGroup(screenshotipc.NewClient(sessionBus), recorderipc.NewClient(sessionBus)),
 		groups.NewDisplaysGroup(groups.NewRealDisplays(wmclient.Session(os.Getenv))),
-		groups.NewSecretsGroup(secrets, secrets),
 		groups.NewSettingsGroup(groups.NewRealSettings()),
 		groups.NewLauncherGroup(launcherbus.NewClient(sessionBus)),
 	)
