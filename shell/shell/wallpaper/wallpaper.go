@@ -86,11 +86,13 @@ func Start(application *app.Application, outputs []*app.Output, cfg *config.Conf
 		Sample:        func(ctx context.Context, output string) ([]material.ARGB, error) { return s.sample(ctx, output) },
 	})
 	s = newShell(appLoop(application), svc, cfg, rasterDeps{
-		decode: imagedecode.OpenOffHeapOriented,
-		spawn:  func(fn func()) { go fn() },
-		invoke: application.Invoke,
-		forget: application.ForgetImage,
-		cache:  openRasterCache(),
+		decode:  imagedecode.OpenOffHeapOriented,
+		spawn:   func(fn func()) { go fn() },
+		invoke:  application.Invoke,
+		forget:  application.ForgetImage,
+		every:   application.Every,
+		cache:   openRasterCache(),
+		program: programFile(),
 	})
 	for _, out := range outputs {
 		if out.Name != "" {
@@ -333,6 +335,7 @@ func (surf *surface) openLayer() {
 		Namespace:     layers.Wallpaper.Name(),
 		Root:          surf.view,
 		Background:    backdrop,
+		Prepare:       surf.view.prepare,
 		OnClosed: func() {
 			// The output went away (or the compositor closed us): the
 			// next reconcile rebuilds it if the monitor is still known.
@@ -448,7 +451,11 @@ func (surf *surface) swap(r *raster, animate bool) {
 		kind = TransitionNone
 	}
 	rs := surf.shell.rasters
-	transitions := surf.view.show(&shown{pic: pic, size: r.size(), release: func() { rs.release(r) }}, kind)
+	transitions := surf.view.show(&shown{
+		pic: pic, size: r.size(),
+		prepare: func() bool { return rs.prepare(r) },
+		release: func() { rs.release(r) },
+	}, kind)
 	if surf.closeLayer == nil {
 		surf.openLayer()
 	}

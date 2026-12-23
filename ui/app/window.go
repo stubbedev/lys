@@ -248,6 +248,8 @@ type windowHooks struct {
 	blur bool
 	// keyCapture sees each press before any routing; true consumes it.
 	keyCapture func(Accel) bool
+	// prepare is LayerConfig.Prepare.
+	prepare func() bool
 	// onPresented runs once the compositor reports the surface's first
 	// buffer presented.
 	onPresented func()
@@ -1236,13 +1238,13 @@ func (w *hostWindow) draw() bool {
 	if w.renderer != nil && w.renderer.Failed() {
 		w.dropRenderer()
 	}
+	if w.cfg.prepare != nil && !w.cfg.prepare() {
+		return w.putOff("what it paints is not there yet")
+	}
 	b, err := w.pool.Acquire()
 	if errors.Is(err, buffer.ErrBusy) {
-		// The release event wakes the park below; stay dirty. The
-		// pending region is kept for the retry.
-		debug.Log("frame", "draw deferred: pool busy")
-		w.dirty = true
-		return true
+		// The release event wakes the park below.
+		return w.putOff("pool busy")
 	}
 	if err != nil {
 		w.drawErr = fmt.Errorf("app: acquire buffer: %w", err)
@@ -1273,11 +1275,9 @@ func (w *hostWindow) draw() bool {
 		}
 		switch outcome {
 		case buffer.FrameRefused:
-			debug.Log("frame", "draw deferred: the GPU is busy or an image is on its way there")
 			b.Release()
 			w.damage.Refuse()
-			w.dirty = true
-			return true
+			return w.putOff("the GPU is busy or an image is on its way there")
 		case buffer.FrameLost:
 			// The frame never reached the compositor: its buffer goes
 			// back, the window turns to the CPU, and the next pass
@@ -1370,6 +1370,15 @@ func (w *hostWindow) draw() bool {
 
 	debug.Log("frame", "frame committed, waiting for callback")
 	w.framePending = true
+	return true
+}
+
+// putOff leaves the frame for a later pass, the surface keeping the one
+// it shows: the window stays dirty and its damage owed. What brings why to
+// an end wakes the loop.
+func (w *hostWindow) putOff(why string) bool {
+	debug.Log("frame", "draw deferred: %s", why)
+	w.dirty = true
 	return true
 }
 

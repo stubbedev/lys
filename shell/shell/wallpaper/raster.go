@@ -5,6 +5,7 @@ import (
 	"log"
 	"slices"
 	"sync/atomic"
+	"time"
 
 	"github.com/stubbedev/memory-go"
 
@@ -26,7 +27,8 @@ type rasterKey struct {
 }
 
 // raster is a wallpaper ready to draw, its pixels off the Go heap, and
-// the number of surfaces that hold it.
+// the number of surfaces that hold it. At rest it keeps its size and
+// identity and holds no pixels: again reads them back.
 type raster struct {
 	key     rasterKey
 	image   render.StillImage
@@ -34,10 +36,19 @@ type raster struct {
 	pix     memory.Slice[byte]
 	refs    int
 	unsaved *rastercache.Source
+	// again reads the pixels once more; nil while memory holds the only
+	// copy, which then never rests.
+	again rastercache.Reader
+	// readers are who waits for the pixels being read back.
+	readers []func(ok bool)
 }
 
 // size is the raster's pixel size.
 func (r *raster) size() image.Point { return r.image.Rect.Size() }
+
+func (r *raster) atRest() bool { return r.image.Pix == nil }
+
+func (r *raster) canRest() bool { return r.again != nil && !r.atRest() }
 
 // rasterDeps are the effects the rasters run through.
 type rasterDeps struct {
@@ -50,8 +61,20 @@ type rasterDeps struct {
 	// forget drops the renderer's copy of a raster nothing draws any
 	// more, before its pixels are freed.
 	forget func(render.ImageID)
-	cache  *rastercache.Cache
+	// every runs fn on the loop once per d until cancel.
+	every func(d time.Duration, fn func()) (cancel func())
+	cache *rastercache.Cache
+	// program is the running program's file; "" when it is not known.
+	program string
 }
+
+// restInterval is how long after the last frame that drew a wallpaper the
+// rasters come to rest.
+const restInterval = 5 * time.Second
+
+// retryInterval is how long pixels that could not be made again are left
+// before the next try.
+const retryInterval = time.Second
 
 type waiter struct {
 	ready    func(*raster)
@@ -77,6 +100,9 @@ type rasters struct {
 	// decoding are the files being decoded and the keys to make from
 	// each.
 	decoding map[string][]rasterKey
+	// stopRest stops the timer the rasters come to rest at, nil while it
+	// is not running.
+	stopRest func()
 }
 
 func newRasters(d rasterDeps) *rasters {
@@ -95,7 +121,14 @@ func newRasters(d rasterDeps) *rasters {
 func (rs *rasters) acquire(key rasterKey, ready func(*raster), failed, decoding func()) {
 	if r, ok := rs.live[key]; ok {
 		r.refs++
-		ready(r)
+		rs.whenRead(r, func(ok bool) {
+			if !ok {
+				rs.release(r)
+				failed()
+				return
+			}
+			ready(r)
+		})
 		return
 	}
 	w := waiter{ready: ready, failed: failed, decoding: decoding}
@@ -107,28 +140,45 @@ func (rs *rasters) acquire(key rasterKey, ready func(*raster), failed, decoding 
 		return
 	}
 	rs.waiting[key] = []waiter{w}
-	if key.path == builtinWallpaper {
-		rs.work.Go(rs.d.spawn, func() { rs.deliver(key, func() (*raster, error) { return builtinRaster(&rs.mem, key.box) }) })
-		return
-	}
 	if rs.d.cache == nil || !key.box.reported() {
-		rs.decode(key)
+		rs.compute(key)
 		return
 	}
 	rs.work.Go(rs.d.spawn, func() {
 		if rs.work.Closed() {
 			return
 		}
-		r, err := loadRaster(rs.d.cache, &rs.mem, key)
+		r, err := loadRaster(rs.d.cache, &rs.mem, key, cacheKey(key, rs.d.program))
 		if err != nil {
 			log.Printf("wallpaper: decoding %s again: %v", key.path, err)
 		}
 		if r == nil {
-			rs.d.invoke(func() { rs.decode(key) })
+			rs.d.invoke(func() { rs.compute(key) })
 			return
 		}
-		rs.work.Deliver(rs.d.invoke, func() { rs.made(key, r, nil) }, func() { rs.free(key, r) })
+		rs.work.Deliver(rs.d.invoke, func() { rs.made(key, r, nil) }, func() { rs.drop(key, r) })
 	})
+}
+
+// compute makes key's raster anew: drawn when it is the built-in
+// wallpaper, decoded from its file otherwise.
+func (rs *rasters) compute(key rasterKey) {
+	if key.path != builtinWallpaper {
+		rs.decode(key)
+		return
+	}
+	rs.work.Go(rs.d.spawn, func() { rs.deliver(key, func() (*raster, error) { return rs.drawBuiltin(key) }) })
+}
+
+func (rs *rasters) drawBuiltin(key rasterKey) (*raster, error) {
+	r, err := builtinRaster(&rs.mem, key.box)
+	if err != nil {
+		return nil, err
+	}
+	if source, ok := rastercache.StatSource(rs.d.program); ok && key.box.reported() {
+		r.unsaved = &source
+	}
+	return r, nil
 }
 
 func (rs *rasters) decode(key rasterKey) {
@@ -232,7 +282,7 @@ func (rs *rasters) deliver(key rasterKey, draw func() (*raster, error)) {
 		rs.d.invoke(func() { rs.made(key, nil, err) })
 		return
 	}
-	rs.work.Deliver(rs.d.invoke, func() { rs.made(key, r, nil) }, func() { rs.free(key, r) })
+	rs.work.Deliver(rs.d.invoke, func() { rs.made(key, r, nil) }, func() { rs.drop(key, r) })
 }
 
 // made hands a new raster to everyone waiting for its key, and saves it
@@ -247,12 +297,15 @@ func (rs *rasters) made(key rasterKey, r *raster, err error) {
 	delete(rs.waiting, key)
 	r.key, r.refs = key, len(waiters)
 	rs.live[key] = r
+	rs.use()
 	rs.save(r)
 	for _, w := range waiters {
 		w.ready(r)
 	}
 }
 
+// save writes a decoded raster to the cache, which then reads it back
+// when it has come to rest.
 func (rs *rasters) save(r *raster) {
 	if rs.d.cache == nil || r.unsaved == nil {
 		return
@@ -261,10 +314,18 @@ func (rs *rasters) save(r *raster) {
 	r.unsaved = nil
 	r.refs++
 	if !rs.work.Go(rs.d.spawn, func() {
-		if err := rs.d.cache.Store(cacheKey(r.key), source, r.image.RGBA); err != nil {
+		again, err := storeRaster(rs.d.cache, cacheKey(r.key, rs.d.program), r, source)
+		if err != nil {
 			log.Printf("wallpaper: next login decodes %s again: %v", r.key.path, err)
 		}
-		rs.work.Deliver(rs.d.invoke, func() { rs.release(r) }, func() { rs.free(r.key, r) })
+		rs.work.Deliver(rs.d.invoke, func() {
+			r.again = again
+			rs.use()
+			rs.release(r)
+		}, func() {
+			r.again = again
+			rs.drop(r.key, r)
+		})
 	}) {
 		rs.release(r)
 	}
@@ -283,19 +344,39 @@ func (rs *rasters) release(r *raster) {
 		return
 	}
 	delete(rs.live, r.key)
+	rs.use()
 	rs.d.forget(r.image.ID)
-	render.Retire(func() { rs.free(r.key, r) })
+	render.Retire(func() { rs.drop(r.key, r) })
 }
 
-// free frees the pixels of key's raster r; nothing may read them any
-// more.
-func (rs *rasters) free(key rasterKey, r *raster) {
-	if err := offheap.Free(&rs.mem, r.pix); err != nil {
-		log.Printf("wallpaper: freeing the %v raster of %s: %v", r.size(), key.path, err)
+// drop frees key's raster r, its pixels and what reads them back;
+// nothing may read them any more.
+func (rs *rasters) drop(key rasterKey, r *raster) {
+	rs.closeReader(key, r.again)
+	if !r.atRest() {
+		rs.free(key, r.size(), r.pix)
+	}
+}
+
+func (rs *rasters) free(key rasterKey, size image.Point, pix memory.Slice[byte]) {
+	if err := offheap.Free(&rs.mem, pix); err != nil {
+		log.Printf("wallpaper: freeing the %v raster of %s: %v", size, key.path, err)
+	}
+}
+
+func (rs *rasters) closeReader(key rasterKey, again rastercache.Reader) {
+	if again == nil {
+		return
+	}
+	if err := again.Close(); err != nil {
+		log.Printf("wallpaper: closing the kept raster of %s: %v", key.path, err)
 	}
 }
 
 // close ends the rasters once the loop has ended: no decode or
 // resample starts any more, those running are waited for, and every
 // raster they made that the loop never took is freed.
-func (rs *rasters) close() { rs.work.Close() }
+func (rs *rasters) close() {
+	rs.cancelRest()
+	rs.work.Close()
+}

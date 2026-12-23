@@ -95,6 +95,13 @@ func encodeHeader(w, h int, source Source) []byte {
 	return binary.LittleEndian.AppendUint64(header, uint64(source.modTime)) //nolint:gosec // bits round trip
 }
 
+// Reader is a raster kept outside memory: Read makes its pixels in mem as
+// often as they are wanted, until Close.
+type Reader interface {
+	Read(mem *memory.Shared) (*image.RGBA, memory.Slice[byte], error)
+	Close() error
+}
+
 // Stored is a raster the cache holds, its file open: it stays readable
 // after the file is replaced or pruned. Its pixels are read, never mapped,
 // so that a file cut short or a disk that fails is an error and not a
@@ -148,6 +155,9 @@ func readHeader(f *os.File) (image.Point, Source, error) {
 	}
 	return image.Pt(w, h), source, nil
 }
+
+// Size is the raster's pixel size.
+func (s *Stored) Size() image.Point { return s.size }
 
 // Read reads the raster into mem.
 func (s *Stored) Read(mem *memory.Shared) (*image.RGBA, memory.Slice[byte], error) {

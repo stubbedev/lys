@@ -31,15 +31,20 @@ func loginWith(t *testing.T, dir, image string) *harness {
 	return h
 }
 
-func (h *harness) livePixels() []byte {
+func (h *harness) liveRaster() *raster {
 	h.t.Helper()
 	if len(h.s.rasters.live) != 1 {
 		h.t.Fatalf("%d live rasters, want 1", len(h.s.rasters.live))
 	}
 	for _, r := range h.s.rasters.live {
-		return r.image.Pix
+		return r
 	}
 	return nil
+}
+
+func (h *harness) livePixels() []byte {
+	h.t.Helper()
+	return h.liveRaster().image.Pix
 }
 
 func TestSecondLoginSkipsTheDecode(t *testing.T) {
@@ -98,7 +103,7 @@ func TestDamagedCacheFileIsDecodedAgainAndReplaced(t *testing.T) {
 			if !ok {
 				t.Fatal("no source to key the raster by")
 			}
-			if err := rastercache.New(dir).Store(cacheKey(key), source, image.NewRGBA(image.Rect(0, 0, key.box.w+1, key.box.h))); err != nil {
+			if err := rastercache.New(dir).Store(cacheKey(key, ""), source, image.NewRGBA(image.Rect(0, 0, key.box.w+1, key.box.h))); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -133,13 +138,18 @@ func TestDamagedCacheFileIsDecodedAgainAndReplaced(t *testing.T) {
 	}
 }
 
-func rewrite(t *testing.T, dir string, damage func([]byte) []byte) {
+func cacheFile(t *testing.T, dir string) string {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) != 1 {
 		t.Fatalf("cache holds %v, %v", entries, err)
 	}
-	file := filepath.Join(dir, entries[0].Name())
+	return filepath.Join(dir, entries[0].Name())
+}
+
+func rewrite(t *testing.T, dir string, damage func([]byte) []byte) {
+	t.Helper()
+	file := cacheFile(t, dir)
 	data, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
@@ -151,7 +161,7 @@ func rewrite(t *testing.T, dir string, damage func([]byte) []byte) {
 
 func TestOtherOutputSizeAndFitAreCachedApart(t *testing.T) {
 	base := rasterKey{path: "/a", fit: "fill", box: target{w: 64, h: 36, scale: 1}}
-	seen := map[string]bool{fmt.Sprint(cacheKey(base)): true}
+	seen := map[string]bool{fmt.Sprint(cacheKey(base, "")): true}
 	for _, k := range []rasterKey{
 		{path: "/b", fit: "fill", box: base.box},
 		{path: "/a", fit: "fit", box: base.box},
@@ -159,11 +169,54 @@ func TestOtherOutputSizeAndFitAreCachedApart(t *testing.T) {
 		{path: "/a", fit: "fill", box: target{w: 64, h: 37, scale: 1}},
 		{path: "/a", fit: "fill", box: target{w: 64, h: 36, scale: 2}},
 	} {
-		if f := fmt.Sprint(cacheKey(k)); seen[f] {
+		if f := fmt.Sprint(cacheKey(k, "")); seen[f] {
 			t.Errorf("%+v shares a key", k)
 		} else {
 			seen[f] = true
 		}
+	}
+}
+
+func builtinHarness(t *testing.T, dir, program string) *harness {
+	t.Helper()
+	logtest.Capture(t)
+	h := cachedHarness(t, dir)
+	h.s.rasters.d.program = program
+	h.decodable[h.path("a.png")] = false
+	h.plug("DP-1", 64, 36)
+	return h
+}
+
+func TestTheBuiltinWallpaperIsCachedForItsProgram(t *testing.T) {
+	dir, program := t.TempDir(), filepath.Join(t.TempDir(), "lys-shell")
+	if err := os.WriteFile(program, []byte("one"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := builtinHarness(t, dir, program)
+	h.run()
+	want := bytes.Clone(h.livePixels())
+	h.idle()
+	h.wantLive(0, "at rest")
+	h.wantBack(want)
+
+	kept := cacheFile(t, dir)
+	rewrite(t, dir, func(b []byte) []byte { b[len(b)-1] ^= 0xff; return b })
+	again := builtinHarness(t, dir, program)
+	again.run()
+	if bytes.Equal(again.livePixels(), want) {
+		t.Error("the next login drew the built-in wallpaper instead of reading it")
+	}
+
+	if err := os.WriteFile(program, []byte("other"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	updated := builtinHarness(t, dir, program)
+	updated.run()
+	if !bytes.Equal(updated.livePixels(), want) {
+		t.Error("another version of the program shows what the last one drew")
+	}
+	if cacheFile(t, dir) != kept {
+		t.Error("the version before keeps its file")
 	}
 }
 

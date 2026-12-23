@@ -137,14 +137,9 @@ type PendingBackdrop struct {
 
 type parkedBackdrop struct {
 	path   string
-	stored storedRaster
+	stored rastercache.Reader
 	mem    *memory.Shared
 	remake func() (*Backdrop, error)
-}
-
-type storedRaster interface {
-	Read(mem *memory.Shared) (*image.RGBA, memory.Slice[byte], error)
-	Close() error
 }
 
 // parkedReadWait bounds how long a lock waits for its cached backdrop: a

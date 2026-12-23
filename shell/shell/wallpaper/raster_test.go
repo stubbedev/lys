@@ -41,6 +41,15 @@ func photo(w, h int) image.Image {
 	return img
 }
 
+func photoFile(t *testing.T, w, h int) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, photo(w, h), nil); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
 // The pixels on screen are the ones the Go-heap pipeline drew before
 // the rasters moved off the heap (render.Resample, then the widget),
 // hashed from it, for every fit: downscaled, upscaled at a fractional
@@ -121,11 +130,16 @@ type harness struct {
 	refuseLayers bool
 	opened       map[string]int
 	paint        map[string]func()
-	closed       map[string]int
-	onClosed     map[string]func()
-	clock        *anim.Clock
-	now          *time.Time
-	ended        atomic.Bool
+	// prepare is each open layer's Prepare; elapse, not nil while the rest
+	// timer runs, is its fire, and wakes how often it fired.
+	prepare  map[string]func() bool
+	elapse   func()
+	wakes    int
+	closed   map[string]int
+	onClosed map[string]func()
+	clock    *anim.Clock
+	now      *time.Time
+	ended    atomic.Bool
 }
 
 // newHarness starts a shell on monitors, all showing a.png, with the
@@ -136,15 +150,12 @@ func newHarness(t *testing.T, kind config.AnimationType, monitors ...string) *ha
 		t: t, dir: files(t, "a.png", "b.png", "c.png"),
 		decodable: map[string]bool{}, decodes: map[string]int{},
 		closed: map[string]int{}, onClosed: map[string]func(){}, now: pinnedAnimNow(t),
-		opened: map[string]int{}, paint: map[string]func(){},
+		opened: map[string]int{}, paint: map[string]func(){}, prepare: map[string]func() bool{},
 	}
 	h.clock = anim.NewClock(func() time.Time { return *h.now })
-	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, photo(120, 80), nil); err != nil {
-		t.Fatal(err)
-	}
+	data := photoFile(t, 120, 80)
 	for _, n := range []string{"a.png", "b.png", "c.png"} {
-		if err := os.WriteFile(h.path(n), buf.Bytes(), 0o600); err != nil {
+		if err := os.WriteFile(h.path(n), data, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		h.decodable[h.path(n)] = true
@@ -167,6 +178,7 @@ func newHarness(t *testing.T, kind config.AnimationType, monitors ...string) *ha
 				h.t.Errorf("the wallpaper layer of %s waits for a presentation the compositor withholds from a hidden surface", name)
 			}
 			root := c.Root.(*view)
+			h.prepare[name] = c.Prepare
 			h.paint[name] = func() { paintView(root, 64, 36) }
 			unhost := widget.Host(root, h.clock)
 			return func() {
@@ -200,6 +212,16 @@ func newHarness(t *testing.T, kind config.AnimationType, monitors ...string) *ha
 				}
 			}
 			h.forgotten = append(h.forgotten, id)
+		},
+		every: func(d time.Duration, fn func()) func() {
+			if h.elapse != nil {
+				t.Errorf("a timer of %v beside one running, want one at a time", d)
+			}
+			h.elapse = func() {
+				h.wakes++
+				fn()
+			}
+			return func() { h.elapse = nil }
 		},
 	})
 	return h

@@ -482,14 +482,16 @@ func nextWake(repeat, animFrame, windowNext, timers, now time.Time) (time.Time, 
 // A configure-driven resize always repaints: compositors hold the
 // surface's frame callback until it commits at the configured size, so
 // a resize repaint gated on pacing would deadlock the resize - a
-// liveness requirement, not politeness. Otherwise the previous frame's
-// callback must have returned (frameOwed), and the frame waits until
-// its pacer's start before the next vblank (framepace.Pacer.Wake).
-func shouldDraw(w *hostWindow, resized bool, now time.Time) bool {
+// liveness requirement, not politeness. That holds until the new size is
+// committed: a frame of it that was put off (no buffer free, refused, its
+// content not there yet) is not gated either. Otherwise the previous
+// frame's callback must have returned (frameOwed), and the frame waits
+// until its pacer's start before the next vblank (framepace.Pacer.Wake).
+func shouldDraw(w *hostWindow, now time.Time) bool {
 	if !w.dirty {
 		return false
 	}
-	if resized {
+	if w.resized {
 		return true
 	}
 	if !w.frameOwed() {

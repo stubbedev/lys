@@ -19997,6 +19997,7 @@
       "log",
       "maps",
       "math",
+      "os",
       "slices",
       "strconv",
       "sync/atomic",
@@ -20006,6 +20007,7 @@
       "desktop/imagedecode/imagedecodetest",
       "lib/exif",
       "lib/logtest",
+      "lib/testbuild",
       "lib/waittest"
     ],
     "testExternal": [
@@ -20013,7 +20015,6 @@
       "crypto/sha256",
       "image/color",
       "image/jpeg",
-      "os",
       "path/filepath",
       "reflect",
       "strings",

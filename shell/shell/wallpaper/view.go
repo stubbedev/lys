@@ -65,6 +65,9 @@ type shown struct {
 	pic *widget.Image
 	// size is the image's pixel size, for the crossfade's letterbox.
 	size image.Point
+	// prepare reports whether pic's pixels are there to draw, and has
+	// them brought when they are not.
+	prepare func() bool
 	// release runs once the view no longer draws pic.
 	release func()
 }
@@ -191,6 +194,18 @@ func (v *view) arrangeChildren() {
 		widget.ArrangeOwn(v.prev.pic, render.Rect{X: r.X + outX, Y: r.Y + outY, W: r.W, H: r.H})
 	}
 	widget.SetParents(v, v.Children()...)
+}
+
+// prepare reports whether every image a frame draws has its pixels, and
+// has those brought that do not.
+func (v *view) prepare() bool {
+	ready := true
+	for _, img := range [...]*shown{v.prev, v.cur} {
+		if img != nil && !img.prepare() {
+			ready = false
+		}
+	}
+	return ready
 }
 
 // Paint draws the outgoing image under the incoming one, clipped to

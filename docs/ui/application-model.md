@@ -41,6 +41,13 @@ event (`OnClosed`).
 `wp_viewporter` and `wp_fractional_scale_manager_v1`, the compositor's
 `preferred_scale` overrides it live and buffers resize in place.
 
+A layer surface whose content is not always in memory sets
+`LayerConfig.Prepare`: it runs on the loop before each frame and reports
+whether what the frame paints is there. While it is not, the surface keeps
+the frame it shows, or stays unmapped before its first, and other windows
+draw on. Bring the content off the loop and hand it over through
+`Application.Invoke`, which draws the owed frame.
+
 ## Compositor disconnects
 
 A lost connection surfaces as `*wlsession.DisconnectError`, matched by

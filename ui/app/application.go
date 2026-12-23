@@ -617,6 +617,12 @@ type LayerConfig struct {
 	KeyCapture    func(Accel) bool
 	// OnPresented mirrors WindowConfig.OnPresented.
 	OnPresented func()
+	// Prepare runs on the loop before each frame and reports whether what
+	// the frame paints is there. While it is not, the surface keeps the
+	// frame it shows and the new one stays owed: whoever brings what is
+	// missing does it through Invoke, which draws again. Nil is always
+	// ready.
+	Prepare func() bool
 	// OwnMotion is a surface that plays its own enter and exit, so the
 	// toolkit adds none: it would scale the whole buffer in software on
 	// every frame, far too dear for one that covers an output, and Close
@@ -806,6 +812,7 @@ func (a *Application) openLayer(l *LayerWindow, cfg LayerConfig) (*hostWindow, e
 		onKey:       cfg.OnKey,
 		keyCapture:  cfg.KeyCapture,
 		blur:        cfg.BackgroundBlur,
+		prepare:     cfg.Prepare,
 		onPresented: cfg.OnPresented,
 		onClosed:    cfg.OnClosed,
 	}, layerMotion(cfg))
@@ -1149,7 +1156,7 @@ func (a *Application) tick(step func() error, now time.Time) error {
 		// Pick up a configure-driven size change even when nothing
 		// else is dirty: syncSize resizes the pool and schedules the
 		// repaint, so the frame below already runs at the new size.
-		resized := w.syncSize()
+		w.syncSize()
 		if w.host.EnsureUsable() != nil {
 			// Not configured yet; the configure event wakes the park.
 			continue
@@ -1164,7 +1171,7 @@ func (a *Application) tick(step func() error, now time.Time) error {
 		// repaint always goes out (a pacing-gated one deadlocks,
 		// see shouldDraw), otherwise the previous frame's callback
 		// must have returned and the pacer's start come.
-		if shouldDraw(w, resized, now) {
+		if shouldDraw(w, now) {
 			w.dirty = false
 			if !w.draw() {
 				// A wire failure mid-frame (attach/commit on a dead
