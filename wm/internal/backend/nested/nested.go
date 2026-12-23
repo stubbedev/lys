@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/edid"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	clcd "github.com/stubbedev/lys/wm/internal/protocol/client/lyscommitdeadline"
@@ -380,7 +381,7 @@ func (*Output) MaxBitDepth() backend.BitDepth {
 }
 
 func (o *Output) mode() backend.Mode {
-	return backend.Mode{Size: o.size, RefreshMHz: backend.DefaultRefreshMHz, Preferred: true}
+	return backend.Mode{Size: o.size, RefreshMHz: wmipc.DefaultRefreshMHz, Preferred: true}
 }
 
 func (o *Output) Modes() []backend.Mode {

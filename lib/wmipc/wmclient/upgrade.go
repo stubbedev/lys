@@ -37,7 +37,7 @@ func (c *Client) Upgrade(ctx context.Context, params wmipc.UpgradeParams) (wmipc
 }
 
 func (c *Client) upgrade(ctx context.Context, params wmipc.UpgradeParams) (*wmipc.UpgradeResult, error) {
-	line, err := c.ask(ctx, wmipc.Request[wmipc.UpgradeParams]{Request: wmipc.KindUpgrade, Params: params}, within(upgradeTimeout))
+	line, err := c.ask(ctx, wmipc.Request[wmipc.UpgradeParams]{Request: wmipc.KindUpgrade, Params: params}, within(UpgradeTimeout))
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +49,7 @@ func (c *Client) upgrade(ctx context.Context, params wmipc.UpgradeParams) (*wmip
 	if err != nil || answer.Error == "" {
 		return answer.Result, err
 	}
-	line, err = c.ask(ctx, flatUpgrade{Request: wmipc.KindUpgrade, UpgradeParams: params}, within(upgradeTimeout))
+	line, err = c.ask(ctx, flatUpgrade{Request: wmipc.KindUpgrade, UpgradeParams: params}, within(UpgradeTimeout))
 	if err != nil {
 		return nil, err
 	}

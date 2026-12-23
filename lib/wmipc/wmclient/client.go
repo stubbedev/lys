@@ -24,10 +24,12 @@ import (
 )
 
 const (
-	ioTimeout      = 5 * time.Second
-	upgradeTimeout = 2 * time.Minute
-	pickTimeout    = 2 * time.Minute
+	ioTimeout   = 5 * time.Second
+	pickTimeout = 2 * time.Minute
 )
+
+// UpgradeTimeout is how long Upgrade waits for each answer of lys-wm.
+const UpgradeTimeout = 2 * time.Minute
 
 // ErrNotRunning is a request without a lys-wm to answer it: no socket is
 // named or found, or nothing listens on it.

@@ -16,7 +16,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
-	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
@@ -290,7 +289,7 @@ func parseCreateOutput(args []string) (command, error) {
 		return nil, fmt.Errorf("%w: output create: %w", errUsage, err)
 	}
 	if m.RefreshMHz == 0 {
-		m.RefreshMHz = backend.DefaultRefreshMHz
+		m.RefreshMHz = wmipc.DefaultRefreshMHz
 	}
 	return func(ctx context.Context, c *wmclient.Client, out output) error {
 		created, err := c.CreateOutput(ctx, wmipc.CreateOutputParams{Name: *name, Mode: m, Scale: *scale})

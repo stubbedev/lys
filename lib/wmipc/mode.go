@@ -7,6 +7,9 @@ import (
 	"strings"
 )
 
+// DefaultRefreshMHz is the refresh rate of a mode that names none.
+const DefaultRefreshMHz = 60000
+
 // ParseMode reads a mode as the config and lysctl write it: a size in
 // pixels and a refresh rate in hertz, as 1920x1080@59.94. Without the
 // rate RefreshMHz is 0.

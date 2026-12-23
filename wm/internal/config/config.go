@@ -2671,7 +2671,7 @@ func (p *parser) virtualOutputs(raw []At[rawVirtualOutput]) []compositor.Virtual
 			continue
 		}
 		if m.RefreshMHz == 0 {
-			m.RefreshMHz = backend.DefaultRefreshMHz
+			m.RefreshMHz = wmipc.DefaultRefreshMHz
 		}
 		if err := virtual.Fits(backend.Mode{Size: image.Pt(m.Width, m.Height), RefreshMHz: m.RefreshMHz}); err != nil {
 			p.fail(v.Mode.Line, key+".mode", "%q: %v", v.Mode.V, err)

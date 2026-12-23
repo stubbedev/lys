@@ -25,8 +25,6 @@ func NextVblank(last, now, interval time.Duration) (at time.Duration, ticks uint
 	return last + time.Duration(ticks)*interval, ticks //nolint:gosec // a tick count fits a duration
 }
 
-const DefaultRefreshMHz = 60000
-
 func IndexMode(modes []Mode, m Mode) int {
 	return slices.IndexFunc(modes, func(o Mode) bool { return o.Size == m.Size && o.RefreshMHz == m.RefreshMHz })
 }

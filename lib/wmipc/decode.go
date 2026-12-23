@@ -50,6 +50,15 @@ var eventDecoders = [...]decoder[EventKind, Event]{
 	{EventSwitcher, decodeEvent[SwitcherEvent]},
 }
 
+// EventKinds is every event of the watch stream.
+func EventKinds() []EventKind {
+	kinds := make([]EventKind, len(eventDecoders))
+	for i := range eventDecoders {
+		kinds[i] = eventDecoders[i].kind
+	}
+	return kinds
+}
+
 var captureEventDecoders = [...]decoder[CaptureEventKind, CaptureEvent]{
 	{CaptureKeymap, decodeCaptureEvent[CaptureKeymapEvent]},
 	{CaptureActivated, decodeCaptureEvent[CaptureActivatedEvent]},
