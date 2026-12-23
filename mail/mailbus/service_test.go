@@ -173,7 +173,7 @@ func (e *engine) Raw(_ context.Context, loc store.Location) ([]byte, error) {
 
 type fixture struct {
 	client *dbus.Conn
-	obj    dbus.BusObject
+	remote dbusx.Remote
 	svc    *mailbus.Service
 	store  *store.Store
 	engine *engine
@@ -252,11 +252,15 @@ func newFixture(t *testing.T) *fixture {
 	}
 	t.Cleanup(release)
 	client := bus.Conn(t)
-	return &fixture{client: client, obj: client.Object(mailapi.BusName, mailapi.Path), svc: svc, store: st, engine: eng, ids: ids, inbox: inbox, logs: logs}
+	return &fixture{client: client, remote: dbusx.NewRemote(client, mailapi.ServiceAddress), svc: svc, store: st, engine: eng, ids: ids, inbox: inbox, logs: logs}
 }
 
-func (f *fixture) call(method string, args ...any) *dbus.Call {
-	return f.obj.Call(mailapi.Interface+"."+method, 0, args...)
+func (f *fixture) call(out any, method string, args ...any) error {
+	return f.remote.Call(context.Background(), method, []any{out}, args...)
+}
+
+func (f *fixture) tell(method string, args ...any) error {
+	return f.remote.Call(context.Background(), method, nil, args...)
 }
 
 func errorName(err error) string {
@@ -269,26 +273,26 @@ func errorName(err error) string {
 func TestAccountsAndFoldersCarryTheirUnreadCounts(t *testing.T) {
 	f := newFixture(t)
 	var accounts []mailapi.Account
-	if err := f.call("Accounts").Store(&accounts); err != nil {
+	if err := f.call(&accounts, "Accounts"); err != nil {
 		t.Fatal(err)
 	}
 	if want := []mailapi.Account{{ID: "work", Name: "Work", Address: "ada@example.org", State: "online"}}; !slices.Equal(accounts, want) {
 		t.Fatalf("accounts %+v", accounts)
 	}
 	var folders []mailapi.Folder
-	if err := f.call("Folders", "work").Store(&folders); err != nil {
+	if err := f.call(&folders, "Folders", "work"); err != nil {
 		t.Fatal(err)
 	}
 	if want := []mailapi.Folder{{Name: "Archive", Role: "archive", Delim: "/"}, {Name: "INBOX", Role: "inbox", Unread: 2}}; !slices.Equal(folders, want) {
 		t.Fatalf("folders %+v", folders)
 	}
-	if err := f.call("Folders", "home").Store(&folders); errorName(err) != mailapi.ErrNoSuchAccount {
+	if err := f.call(&folders, "Folders", "home"); !errors.Is(err, mailapi.ErrNoSuchAccount) {
 		t.Fatalf("folders of an unknown account: %v", err)
 	}
 	f.engine.mu.Lock()
 	f.engine.status = imapsync.Status{State: mailapi.StateFailed, Err: errors.New("account work: log in: refused")}
 	f.engine.mu.Unlock()
-	if err := f.call("Accounts").Store(&accounts); err != nil {
+	if err := f.call(&accounts, "Accounts"); err != nil {
 		t.Fatal(err)
 	}
 	if accounts[0].State != "failed" || accounts[0].Error != "account work: log in: refused" {
@@ -299,7 +303,7 @@ func TestAccountsAndFoldersCarryTheirUnreadCounts(t *testing.T) {
 func TestNewestUnreadListsSenderSubjectTimeAndSnippet(t *testing.T) {
 	f := newFixture(t)
 	var got []mailapi.Summary
-	if err := f.call("NewestUnread", "work", account.Inbox, uint32(10)).Store(&got); err != nil {
+	if err := f.call(&got, "NewestUnread", "work", account.Inbox, uint32(10)); err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 2 {
@@ -313,11 +317,11 @@ func TestNewestUnreadListsSenderSubjectTimeAndSnippet(t *testing.T) {
 		"no limit": {"work", account.Inbox, uint32(0)},
 		"too many": {"work", account.Inbox, uint32(store.MaxPage + 1)},
 	} {
-		if err := f.call("NewestUnread", args...).Store(&got); errorName(err) != dbusx.NameInvalidArgs {
+		if err := f.call(&got, "NewestUnread", args...); errorName(err) != dbusx.NameInvalidArgs {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if err := f.call("NewestUnread", "work", "Nope", uint32(5)).Store(&got); errorName(err) != mailapi.ErrNoFolder {
+	if err := f.call(&got, "NewestUnread", "work", "Nope", uint32(5)); !errors.Is(err, mailapi.ErrNoFolder) {
 		t.Errorf("an unknown folder: %v", err)
 	}
 }
@@ -329,64 +333,64 @@ const mime = "Content-Type: multipart/alternative; boundary=b\r\n\r\n" +
 func TestEnvelopeAndBodyByID(t *testing.T) {
 	f := newFixture(t)
 	var env mailapi.Envelope
-	if err := f.call("Envelope", int64(f.ids[0])).Store(&env); err != nil {
+	if err := f.call(&env, "Envelope", int64(f.ids[0])); err != nil {
 		t.Fatal(err)
 	}
 	if env.Account != "work" || env.Folder != account.Inbox || env.MessageID != "1@x" || env.Subject != "subject 1" ||
 		env.From != (mailapi.Address{Name: "Grace", Addr: "grace@navy.example"}) || len(env.To) != 1 || env.To[0].Addr != "ada@example.org" || env.Size != 100 {
 		t.Fatalf("envelope %+v", env)
 	}
-	if err := f.call("Envelope", int64(9999)).Store(&env); errorName(err) != mailapi.ErrNoSuchMessage {
+	if err := f.call(&env, "Envelope", int64(9999)); !errors.Is(err, mailapi.ErrNoSuchMessage) {
 		t.Fatalf("an unknown envelope: %v", err)
 	}
 	f.engine.set([]byte(mime), nil)
 	var b mailapi.Body
-	if err := f.call("Body", int64(f.ids[0])).Store(&b); err != nil {
+	if err := f.call(&b, "Body", int64(f.ids[0])); err != nil {
 		t.Fatal(err)
 	}
 	if b.Text != "plain text" || b.HTML != "<p>html</p>" || len(b.Attachments) != 0 {
 		t.Fatalf("body %+v", b)
 	}
 	f.engine.set([]byte("Content-Type: multipart/mixed\r\n\r\nno boundary"), nil)
-	err := f.call("Body", int64(f.ids[0])).Store(&b)
+	err := f.call(&b, "Body", int64(f.ids[0]))
 	if errorName(err) != dbusx.NameFailed {
 		t.Fatalf("a damaged body: %v", err)
 	}
 	f.engine.set(nil, fmt.Errorf("account work: read: %w", imapsync.ErrOffline))
-	if err := f.call("Body", int64(f.ids[0])).Store(&b); errorName(err) != mailapi.ErrOffline {
+	if err := f.call(&b, "Body", int64(f.ids[0])); !errors.Is(err, mailapi.ErrOffline) {
 		t.Fatalf("a body while offline: %v", err)
 	}
 }
 
 func TestMarkReadArchiveAndDeleteReachTheAccount(t *testing.T) {
 	f := newFixture(t)
-	if err := f.call("MarkRead", []int64{int64(f.ids[2]), int64(f.ids[0])}, true).Err; err != nil {
+	if err := f.tell("MarkRead", []int64{int64(f.ids[2]), int64(f.ids[0])}, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.call("Archive", []int64{int64(f.ids[1])}).Err; err != nil {
+	if err := f.tell("Archive", []int64{int64(f.ids[1])}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.call("Delete", []int64{int64(f.ids[3])}).Err; err != nil {
+	if err := f.tell("Delete", []int64{int64(f.ids[3])}); err != nil {
 		t.Fatal(err)
 	}
 	want := []call{{op: "seen", uids: []store.UID{1, 3}, seen: true}, {op: "archive", uids: []store.UID{2}}, {op: "delete", uids: []store.UID{4}}}
 	if calls, _ := f.engine.recorded(); fmt.Sprint(calls) != fmt.Sprint(want) {
 		t.Fatalf("engine calls %+v, want %+v", calls, want)
 	}
-	if err := f.call("MarkRead", []int64{}, true).Err; errorName(err) != dbusx.NameInvalidArgs {
+	if err := f.tell("MarkRead", []int64{}, true); errorName(err) != dbusx.NameInvalidArgs {
 		t.Fatalf("marking nothing: %v", err)
 	}
-	if err := f.call("Archive", []int64{int64(f.ids[0]), 9999}).Err; errorName(err) != mailapi.ErrNoSuchMessage {
+	if err := f.tell("Archive", []int64{int64(f.ids[0]), 9999}); !errors.Is(err, mailapi.ErrNoSuchMessage) {
 		t.Fatalf("archiving an unknown message: %v", err)
 	}
 	if calls, _ := f.engine.recorded(); len(calls) != 3 {
 		t.Fatalf("a refused call reached the account: %+v", calls)
 	}
-	err := f.call("Sync", "work").Err
+	err := f.tell("Sync", "work")
 	if _, kicked := f.engine.recorded(); err != nil || kicked != 1 {
 		t.Fatalf("sync: %v, kicked %d", err, kicked)
 	}
-	if err := f.call("Sync", "home").Err; errorName(err) != mailapi.ErrNoSuchAccount {
+	if err := f.tell("Sync", "home"); !errors.Is(err, mailapi.ErrNoSuchAccount) {
 		t.Fatalf("syncing an unknown account: %v", err)
 	}
 }
@@ -396,10 +400,10 @@ func TestSignalsAnnounceCountsNewMailAndState(t *testing.T) {
 	counts := make(chan mailapi.CountsEvent, 4)
 	mail := make(chan mailapi.NewMailEvent, 4)
 	states := make(chan mailapi.AccountEvent, 4)
-	w, err := dbusx.WatchSignals(context.Background(), f.client, dbusx.FromOwner(mailapi.BusName), func(err error) { t.Error(err) },
-		dbusx.On(mailapi.CountsChanged, mailapi.Path, func(v mailapi.CountsEvent, _ dbus.Sequence) error { counts <- v; return nil }),
-		dbusx.On(mailapi.NewMail, mailapi.Path, func(v mailapi.NewMailEvent, _ dbus.Sequence) error { mail <- v; return nil }),
-		dbusx.On(mailapi.AccountChanged, mailapi.Path, func(v mailapi.AccountEvent, _ dbus.Sequence) error { states <- v; return nil }))
+	w, err := dbusx.WatchSignals(context.Background(), f.client, dbusx.FromOwner(mailapi.ServiceAddress.Name), func(err error) { t.Error(err) },
+		dbusx.On(mailapi.CountsChanged, mailapi.ServiceAddress.Path, func(v mailapi.CountsEvent, _ dbus.Sequence) error { counts <- v; return nil }),
+		dbusx.On(mailapi.NewMail, mailapi.ServiceAddress.Path, func(v mailapi.NewMailEvent, _ dbus.Sequence) error { mail <- v; return nil }),
+		dbusx.On(mailapi.AccountChanged, mailapi.ServiceAddress.Path, func(v mailapi.AccountEvent, _ dbus.Sequence) error { states <- v; return nil }))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -442,7 +446,7 @@ func TestTheNameIsServedOnce(t *testing.T) {
 func TestTheInterfaceHasItsDocumentedSignatures(t *testing.T) {
 	f := newFixture(t)
 	var xml string
-	if err := f.client.Object(mailapi.BusName, mailapi.Path).Call("org.freedesktop.DBus.Introspectable.Introspect", 0).Store(&xml); err != nil {
+	if err := f.client.Object(mailapi.ServiceAddress.Name, mailapi.ServiceAddress.Path).Call("org.freedesktop.DBus.Introspectable.Introspect", 0).Store(&xml); err != nil {
 		t.Fatal(err)
 	}
 	var node introspect.Node
@@ -530,10 +534,10 @@ func TestTheClientReadsAccountsAndFoldersAndSyncs(t *testing.T) {
 	if _, kicked := f.engine.recorded(); kicked != 1 {
 		t.Fatalf("kicked %d, want 1", kicked)
 	}
-	if _, err := c.Folders(ctx, "home"); errorName(err) != mailapi.ErrNoSuchAccount || !strings.Contains(err.Error(), "account home") {
+	if _, err := c.Folders(ctx, "home"); !errors.Is(err, mailapi.ErrNoSuchAccount) || !strings.Contains(err.Error(), "account home") {
 		t.Fatalf("folders of an unknown account: %v, want NoSuchAccount naming it", err)
 	}
-	if err := c.Sync(ctx, "home"); errorName(err) != mailapi.ErrNoSuchAccount || !strings.Contains(err.Error(), "sync account home") {
+	if err := c.Sync(ctx, "home"); !errors.Is(err, mailapi.ErrNoSuchAccount) || !strings.Contains(err.Error(), "sync account home") {
 		t.Fatalf("syncing an unknown account: %v, want NoSuchAccount naming it", err)
 	}
 	if _, kicked := f.engine.recorded(); kicked != 1 {
@@ -544,7 +548,7 @@ func TestTheClientReadsAccountsAndFoldersAndSyncs(t *testing.T) {
 func TestTheClientFailsWithoutTheService(t *testing.T) {
 	bus := dbustest.Start(t)
 	c := mailapi.NewClient(bus.Conn(t))
-	if _, err := c.Accounts(context.Background()); err == nil || !strings.Contains(err.Error(), mailapi.BusName) {
+	if _, err := c.Accounts(context.Background()); err == nil || !strings.Contains(err.Error(), mailapi.ServiceAddress.Name) {
 		t.Fatalf("accounts without lys-mail: %v, want an error naming it", err)
 	}
 }
@@ -556,14 +560,14 @@ func TestAHiddenFolderIsLeftOutOfTheFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	var folders []mailapi.Folder
-	if err := f.call("Folders", "work").Store(&folders); err != nil {
+	if err := f.call(&folders, "Folders", "work"); err != nil {
 		t.Fatal(err)
 	}
 	if want := []mailapi.Folder{{Name: "INBOX", Role: "inbox", Unread: 2}}; !slices.Equal(folders, want) {
 		t.Fatalf("with Archive hidden the folders are %+v", folders)
 	}
 	var page []mailapi.Summary
-	if err := f.call("Page", "work", "Archive", mailapi.Filter{}, mailapi.Cursor{}, uint32(5)).Store(&page); err != nil {
+	if err := f.call(&page, "Page", "work", "Archive", mailapi.Filter{}, mailapi.Cursor{}, uint32(5)); err != nil {
 		t.Fatalf("a hidden folder that is stored still pages: %v", err)
 	}
 }

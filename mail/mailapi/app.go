@@ -4,15 +4,16 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
 const (
 	AppID        = "dev.stubbe.lys.mail"
-	AppBusName   = "dev.stubbe.lys.MailClient1"
-	AppPath      = dbus.ObjectPath("/dev/stubbe/lys/MailClient1")
 	AppInterface = "dev.stubbe.lys.MailClient1"
 )
+
+var AppAddress = dbusx.Address{Name: AppInterface, Path: "/dev/stubbe/lys/MailClient", Interface: AppInterface, Activatable: true}
 
 type Answer uint8
 
@@ -28,42 +29,35 @@ var answerMethods = [len(Answers)]string{AnswerReply: "Reply", AnswerReplyAll: "
 
 func (a Answer) Method() string { return answerMethods[a] }
 
-type App struct{ obj dbus.BusObject }
+type App struct{ remote dbusx.Remote }
 
 func NewApp(conn *dbus.Conn) App {
-	return App{obj: conn.Object(AppBusName, AppPath)}
+	return App{remote: dbusx.NewRemote(conn, AppAddress)}
 }
 
-func (a App) Compose(ctx context.Context, to []string, files []File, token string) error {
-	if files == nil {
-		files = []File{}
-	}
-	if err := a.obj.CallWithContext(ctx, AppInterface+".Compose", 0, to, files, token).Err; err != nil {
-		return fmt.Errorf("%s: compose to %q with %d files: %w", AppBusName, to, len(files), err)
-	}
-	return nil
+type NewMessage struct {
+	To    []string
+	Body  string
+	Files []File
 }
 
-func (a App) ComposeWithBody(ctx context.Context, to []string, body string, files []File, token string) error {
-	if files == nil {
-		files = []File{}
-	}
-	if err := a.obj.CallWithContext(ctx, AppInterface+".ComposeWithBody", 0, to, body, files, token).Err; err != nil {
-		return fmt.Errorf("%s: compose to %q with %d files: %w", AppBusName, to, len(files), err)
+func (a App) Compose(ctx context.Context, m NewMessage, token string) error {
+	if err := a.remote.Call(ctx, "Compose", nil, m.To, m.Body, m.Files, token); err != nil {
+		return fmt.Errorf("compose to %q with %d files: %w", m.To, len(m.Files), err)
 	}
 	return nil
 }
 
 func (a App) Open(ctx context.Context, id int64, token string) error {
-	if err := a.obj.CallWithContext(ctx, AppInterface+".Open", 0, id, token).Err; err != nil {
-		return fmt.Errorf("%s: open message %d: %w", AppBusName, id, err)
+	if err := a.remote.Call(ctx, "Open", nil, id, token); err != nil {
+		return fmt.Errorf("open message %d: %w", id, err)
 	}
 	return nil
 }
 
 func (a App) Answer(ctx context.Context, how Answer, id int64, token string) error {
-	if err := a.obj.CallWithContext(ctx, AppInterface+"."+how.Method(), 0, id, token).Err; err != nil {
-		return fmt.Errorf("%s: %s message %d: %w", AppBusName, how.Method(), id, err)
+	if err := a.remote.Call(ctx, how.Method(), nil, id, token); err != nil {
+		return fmt.Errorf("%s message %d: %w", how.Method(), id, err)
 	}
 	return nil
 }

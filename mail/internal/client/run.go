@@ -297,25 +297,25 @@ func follow(conn *dbus.Conn, w *window) (stop func()) {
 			}
 		})
 	}
-	watch, err := dbusx.WatchSignals(context.Background(), conn, dbusx.FromOwner(mailapi.BusName), func(err error) { log.Printf("mail: %v", err) },
-		dbusx.On(mailapi.CountsChanged, mailapi.Path, func(v mailapi.CountsEvent, _ dbus.Sequence) error {
+	watch, err := dbusx.WatchSignals(context.Background(), conn, dbusx.FromOwner(mailapi.ServiceAddress.Name), func(err error) { log.Printf("mail: %v", err) },
+		dbusx.On(mailapi.CountsChanged, mailapi.ServiceAddress.Path, func(v mailapi.CountsEvent, _ dbus.Sequence) error {
 			on(func(c *Client) { c.CountsChanged(v) })
 			return nil
 		}),
-		dbusx.On(mailapi.NewMail, mailapi.Path, func(v mailapi.NewMailEvent, _ dbus.Sequence) error {
+		dbusx.On(mailapi.NewMail, mailapi.ServiceAddress.Path, func(v mailapi.NewMailEvent, _ dbus.Sequence) error {
 			on(func(c *Client) { c.NewMail(v) })
 			return nil
 		}),
-		dbusx.On(mailapi.AccountChanged, mailapi.Path, func(v mailapi.AccountEvent, _ dbus.Sequence) error {
+		dbusx.On(mailapi.AccountChanged, mailapi.ServiceAddress.Path, func(v mailapi.AccountEvent, _ dbus.Sequence) error {
 			on(func(c *Client) { c.AccountChanged(v) })
 			return nil
 		}),
-		dbusx.On(mailapi.AccountsChanged, mailapi.Path, func(v mailapi.AccountsEvent, _ dbus.Sequence) error {
+		dbusx.On(mailapi.AccountsChanged, mailapi.ServiceAddress.Path, func(v mailapi.AccountsEvent, _ dbus.Sequence) error {
 			on(func(c *Client) { c.AccountsChanged(v.Accounts) })
 			return nil
 		}))
 	if err != nil {
-		log.Printf("mail: follow %s: %v", mailapi.BusName, err)
+		log.Printf("mail: follow %s: %v", mailapi.ServiceAddress.Name, err)
 		return nil
 	}
 	return func() { _ = watch.Stop() }

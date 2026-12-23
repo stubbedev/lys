@@ -67,12 +67,12 @@ func (b Bus) Watch(ctx context.Context, events chan<- Event) (func() error, erro
 			return ctx.Err()
 		}
 	}
-	w, err := dbusx.WatchSignals(ctx, b.conn, dbusx.FromOwner(mailapi.BusName), logutil.Logged("mail: a lys-mail signal"),
-		dbusx.On(mailapi.CountsChanged, mailapi.Path, func(v mailapi.CountsEvent, _ dbus.Sequence) error { return send(CountsChanged(v)) }),
-		dbusx.On(mailapi.NewMail, mailapi.Path, func(v mailapi.NewMailEvent, _ dbus.Sequence) error { return send(Arrived(v)) }),
-		dbusx.On(mailapi.AccountChanged, mailapi.Path, func(v mailapi.AccountEvent, _ dbus.Sequence) error { return send(AccountChanged(v)) }),
-		dbusx.On(mailapi.AccountsChanged, mailapi.Path, func(v mailapi.AccountsEvent, _ dbus.Sequence) error { return send(AccountsChanged(v)) }),
-		dbusx.OnOwnerChange(mailapi.BusName, func(_, owner string, _ dbus.Sequence) error {
+	w, err := dbusx.WatchSignals(ctx, b.conn, dbusx.FromOwner(mailapi.ServiceAddress.Name), logutil.Logged("mail: a lys-mail signal"),
+		dbusx.On(mailapi.CountsChanged, mailapi.ServiceAddress.Path, func(v mailapi.CountsEvent, _ dbus.Sequence) error { return send(CountsChanged(v)) }),
+		dbusx.On(mailapi.NewMail, mailapi.ServiceAddress.Path, func(v mailapi.NewMailEvent, _ dbus.Sequence) error { return send(Arrived(v)) }),
+		dbusx.On(mailapi.AccountChanged, mailapi.ServiceAddress.Path, func(v mailapi.AccountEvent, _ dbus.Sequence) error { return send(AccountChanged(v)) }),
+		dbusx.On(mailapi.AccountsChanged, mailapi.ServiceAddress.Path, func(v mailapi.AccountsEvent, _ dbus.Sequence) error { return send(AccountsChanged(v)) }),
+		dbusx.OnOwnerChange(mailapi.ServiceAddress.Name, func(_, owner string, _ dbus.Sequence) error {
 			if owner == "" {
 				return send(Stopped{})
 			}

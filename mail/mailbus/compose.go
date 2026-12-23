@@ -178,7 +178,9 @@ func readFiles(files mailapi.Received, meta []mailapi.File, budget int) ([]compo
 	return out, nil
 }
 
-func tooLarge(err error) *dbus.Error { return dbus.NewError(mailapi.ErrTooLarge, []any{err.Error()}) }
+func tooLarge(err error) *dbus.Error {
+	return dbusx.Refuse(fmt.Errorf("%w: %w", mailapi.ErrTooLarge, err))
+}
 
 type built struct {
 	entry  entry

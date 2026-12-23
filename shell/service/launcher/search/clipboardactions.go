@@ -2,7 +2,7 @@ package search
 
 import (
 	"context"
-	"net/mail"
+	netmail "net/mail"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/mail"
 )
 
 // clipActionMaxBytes bounds the clipboard text a row is offered for: a
@@ -177,7 +178,7 @@ func matchLink(_ *ClipboardActions, text string) (string, bool) {
 
 // matchAddress reads text as a bare email address.
 func matchAddress(_ *ClipboardActions, text string) (string, bool) {
-	addr, err := mail.ParseAddress(text)
+	addr, err := netmail.ParseAddress(text)
 	if err != nil || addr.Address != text || addr.Name != "" {
 		return "", false
 	}
@@ -236,7 +237,7 @@ func (c *ClipboardActions) matchConverted(text string) (string, bool) {
 func writeToAction(env Env, m *Mail, addr string) Action {
 	title := i18n.T("launcher-clip-write-to", i18n.Str("address", addr))
 	if m != nil {
-		return composeAction(*m, title, []string{addr}, nil)
+		return composeAction(*m, title, mail.NewMessage{To: []string{addr}})
 	}
 	return Action{Title: title, Icon: "ld-send-symbolic", Run: func(context.Context) Outcome {
 		return env.open(title, (&url.URL{Scheme: "mailto", Opaque: addr}).String())

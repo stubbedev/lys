@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/mail"
 	"github.com/stubbedev/lys/shell/service/translate"
 )
 
@@ -199,7 +200,7 @@ func (s *Selection) textActions(d selText) []Action {
 		}})
 	}
 	if s.d.Mail != nil {
-		out = append(out, sendTextAction(*s.d.Mail, i18n.T("launcher-action-send-by-mail"), d.text))
+		out = append(out, composeAction(*s.d.Mail, i18n.T("launcher-action-send-by-mail"), mail.NewMessage{Body: d.text}))
 	}
 	for _, sc := range d.scripts {
 		out = append(out, Action{Title: sc.Title, Icon: "ld-terminal-symbolic", Run: func(ctx context.Context) Outcome {

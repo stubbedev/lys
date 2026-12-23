@@ -405,7 +405,7 @@ func TestAChangeIsTheServicesChangeAndItsRefusalIsTheError(t *testing.T) {
 		t.Fatalf("a change with no service on the bus: %v", err)
 	}
 	fake := &fakeUsersService{}
-	release, err := dbusx.Serve(bus.Conn(t), dbusx.Service{Name: accounts.BusName, Path: accounts.BusPath, Interface: accounts.BusInterface, Methods: fake})
+	release, err := dbusx.Serve(bus.Conn(t), dbusx.Service{Name: accounts.Address.Name, Path: accounts.Address.Path, Interface: accounts.Interface, Methods: fake})
 	if err != nil {
 		t.Fatal(err)
 	}

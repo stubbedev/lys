@@ -2,6 +2,7 @@ package mailbus_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -98,13 +99,13 @@ func TestPagesOfAFolderAndOfEveryInboxFollowTheirCursor(t *testing.T) {
 			t.Errorf("%s: %v, want InvalidArgs", name, err)
 		}
 	}
-	if _, err := c.Page(ctx, "work", "Nope", mailapi.Filter{}, mailapi.Cursor{}, 5); errorName(err) != mailapi.ErrNoFolder || mailapi.NotSynced(err) || !strings.Contains(err.Error(), `"Nope"`) {
+	if _, err := c.Page(ctx, "work", "Nope", mailapi.Filter{}, mailapi.Cursor{}, 5); !errors.Is(err, mailapi.ErrNoFolder) || errors.Is(err, mailapi.ErrNotSynced) || !strings.Contains(err.Error(), `"Nope"`) {
 		t.Fatalf("a page of a folder the account does not have: %v", err)
 	}
-	if _, err := c.Page(ctx, "home", account.Inbox, mailapi.Filter{}, mailapi.Cursor{}, 5); errorName(err) != mailapi.ErrNoSuchAccount || !strings.Contains(err.Error(), "account home") {
+	if _, err := c.Page(ctx, "home", account.Inbox, mailapi.Filter{}, mailapi.Cursor{}, 5); !errors.Is(err, mailapi.ErrNoSuchAccount) || !strings.Contains(err.Error(), "account home") {
 		t.Fatalf("a page of an unknown account: %v", err)
 	}
-	if _, err := c.Envelope(ctx, 9999); errorName(err) != mailapi.ErrNoSuchMessage {
+	if _, err := c.Envelope(ctx, 9999); !errors.Is(err, mailapi.ErrNoSuchMessage) {
 		t.Fatalf("an unknown envelope: %v", err)
 	}
 }
@@ -123,11 +124,11 @@ func TestAPageBeforeTheFirstSyncListedTheFoldersIsNotSyncedYet(t *testing.T) {
 		}
 	}
 	_, err = c.Page(ctx, "work", account.Inbox, mailapi.Filter{}, mailapi.Cursor{}, 5)
-	if errorName(err) != mailapi.ErrNotSynced || !mailapi.NotSynced(err) || !strings.Contains(err.Error(), "account work") {
+	if !errors.Is(err, mailapi.ErrNotSynced) || !strings.Contains(err.Error(), "account work") {
 		t.Fatalf("a page of an account that has listed no folder yet: %v", err)
 	}
 	var unread []mailapi.Summary
-	if err := f.call("NewestUnread", "work", account.Inbox, uint32(5)).Store(&unread); errorName(err) != mailapi.ErrNotSynced {
+	if err := f.call(&unread, "NewestUnread", "work", account.Inbox, uint32(5)); !errors.Is(err, mailapi.ErrNotSynced) {
 		t.Fatalf("the newest unread of an account that has listed no folder yet: %v", err)
 	}
 }
@@ -182,10 +183,10 @@ func TestDisplayHandsOverTheSanitisedMessageAndFetchesRemoteContentOnRequest(t *
 		t.Errorf("the message shown with its remote content:\n%s", msg)
 	}
 	f.engine.set(nil, fmt.Errorf("account work: read: %w", imapsync.ErrOffline))
-	if _, err := c.Display(ctx, int64(f.ids[0])); errorName(err) != mailapi.ErrOffline {
+	if _, err := c.Display(ctx, int64(f.ids[0])); !errors.Is(err, mailapi.ErrOffline) {
 		t.Fatalf("a message shown while offline: %v", err)
 	}
-	if _, err := c.Display(ctx, 9999); errorName(err) != mailapi.ErrNoSuchMessage {
+	if _, err := c.Display(ctx, 9999); !errors.Is(err, mailapi.ErrNoSuchMessage) {
 		t.Fatalf("an unknown message shown: %v", err)
 	}
 }
@@ -229,7 +230,7 @@ func TestSourceHandsOverTheMessageAsTheServerHasIt(t *testing.T) {
 	if got := readAll(t, file); got != remoteMail {
 		t.Errorf("the source reads %q, want the message as the server has it", got)
 	}
-	if _, err := c.Source(ctx, 9999); errorName(err) != mailapi.ErrNoSuchMessage {
+	if _, err := c.Source(ctx, 9999); !errors.Is(err, mailapi.ErrNoSuchMessage) {
 		t.Fatalf("the source of an unknown message: %v", err)
 	}
 }
@@ -379,7 +380,7 @@ func TestByMessageIDNamesTheStoredMessageOfAMessageID(t *testing.T) {
 			t.Fatalf("%q: %d %v, want %d", given, got, err, f.ids[1])
 		}
 	}
-	if _, err := c.ByMessageID(ctx, "<absent@x>"); errorName(err) != mailapi.ErrNoSuchMessage {
+	if _, err := c.ByMessageID(ctx, "<absent@x>"); !errors.Is(err, mailapi.ErrNoSuchMessage) {
 		t.Fatalf("an unknown Message-ID: %v", err)
 	}
 }

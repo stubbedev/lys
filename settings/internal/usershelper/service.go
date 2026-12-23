@@ -1,5 +1,5 @@
 // Package usershelper is lys-users, the accounts service: run as root
-// and activated on the system bus as accounts.BusName, it takes one
+// and activated on the system bus as accounts.Address.Name, it takes one
 // change to the user accounts per call, asks polkit whether the caller
 // may make it, and makes it in the account files itself, answering a
 // refusal or a failure with an accounts.Error.
@@ -84,9 +84,9 @@ func accountsError(err error) *accounts.Error {
 
 // serve exports the service on conn and takes its name.
 func serve(conn *dbus.Conn, sys system, logger *log.Logger) (func(), error) {
-	release, err := dbusx.Serve(conn, dbusx.Service{Name: accounts.BusName, Path: accounts.BusPath, Interface: accounts.BusInterface, Methods: service{conn: conn, sys: sys, log: logger}})
+	release, err := dbusx.Serve(conn, dbusx.Service{Name: accounts.Address.Name, Path: accounts.Address.Path, Interface: accounts.Interface, Methods: service{conn: conn, sys: sys, log: logger}})
 	if err != nil {
-		return nil, fmt.Errorf("serve %s: %w", accounts.BusName, err)
+		return nil, fmt.Errorf("serve %s: %w", accounts.Address.Name, err)
 	}
 	return release, nil
 }

@@ -41,7 +41,7 @@ type activatedClient struct {
 
 func (c *activatedClient) Open(id int64, token string) *dbus.Error {
 	if id != 7 {
-		return dbus.NewError(mailapi.ErrNoSuchMessage, []any{fmt.Sprintf("message %d is no longer there", id)})
+		return dbusx.Refuse(fmt.Errorf("message %d: %w", id, mailapi.ErrNoSuchMessage))
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -63,16 +63,16 @@ func serveActivatedClient() int {
 	}
 	defer func() { _ = conn.Close() }()
 	c := &activatedClient{}
-	if err := conn.Export(c, mailapi.AppPath, mailapi.AppInterface); err != nil {
+	if err := conn.Export(c, mailapi.AppAddress.Path, mailapi.AppInterface); err != nil {
 		fmt.Fprintln(os.Stderr, "export the client:", err)
 		return 1
 	}
-	if err := conn.Export(c, mailapi.AppPath, openedInterface); err != nil {
+	if err := conn.Export(c, mailapi.AppAddress.Path, openedInterface); err != nil {
 		fmt.Fprintln(os.Stderr, "export the client's record:", err)
 		return 1
 	}
-	if reply, err := conn.RequestName(mailapi.AppBusName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
-		fmt.Fprintf(os.Stderr, "own %s: %v %v\n", mailapi.AppBusName, reply, err)
+	if reply, err := conn.RequestName(mailapi.AppAddress.Name, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+		fmt.Fprintf(os.Stderr, "own %s: %v %v\n", mailapi.AppAddress.Name, reply, err)
 		return 1
 	}
 	<-conn.Context().Done()
@@ -81,7 +81,7 @@ func serveActivatedClient() int {
 
 func TestTheBusOpensAMessageInTheClientItActivates(t *testing.T) {
 	t.Setenv(activatedClientEnv, "1")
-	bus := dbustest.Start(t, dbustest.Service{Name: mailapi.AppBusName, Exec: []string{os.Args[0], "-test.run=^$"}})
+	bus := dbustest.Start(t, dbustest.Service{Name: mailapi.AppAddress.Name, Exec: []string{os.Args[0], "-test.run=^$"}})
 	b := NewBus(bus.Conn(t))
 	ctx := context.Background()
 	if err := b.Open(ctx, 7, "tok-1"); err != nil {
@@ -91,7 +91,7 @@ func TestTheBusOpensAMessageInTheClientItActivates(t *testing.T) {
 		t.Errorf("open a message that is gone = %v, want ErrMessageGone naming it", err)
 	}
 	var opened []string
-	if err := bus.Conn(t).Object(mailapi.AppBusName, mailapi.AppPath).CallWithContext(ctx, openedInterface+".Opened", 0).Store(&opened); err != nil {
+	if err := bus.Conn(t).Object(mailapi.AppAddress.Name, mailapi.AppAddress.Path).CallWithContext(ctx, openedInterface+".Opened", 0).Store(&opened); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(opened, []string{"7 tok-1"}) {
@@ -102,10 +102,10 @@ func TestTheBusOpensAMessageInTheClientItActivates(t *testing.T) {
 func TestTheBusSaysWhenTheClientCannotStart(t *testing.T) {
 	ctx := context.Background()
 	missing := NewBus(dbustest.Start(t).Conn(t))
-	if err := missing.Open(ctx, 7, ""); !errors.Is(err, ErrNoClient) || !strings.Contains(err.Error(), mailapi.AppBusName) {
+	if err := missing.Open(ctx, 7, ""); !errors.Is(err, ErrNoClient) || !strings.Contains(err.Error(), mailapi.AppAddress.Name) {
 		t.Errorf("open without a client = %v, want ErrNoClient naming the client", err)
 	}
-	broken := NewBus(dbustest.Start(t, dbustest.Service{Name: mailapi.AppBusName, Exec: []string{filepath.Join(t.TempDir(), "lys-mail-client")}}).Conn(t))
+	broken := NewBus(dbustest.Start(t, dbustest.Service{Name: mailapi.AppAddress.Name, Exec: []string{filepath.Join(t.TempDir(), "lys-mail-client")}}).Conn(t))
 	err := broken.Open(ctx, 7, "")
 	if err == nil || errors.Is(err, ErrNoClient) || errors.Is(err, ErrMessageGone) {
 		t.Errorf("open in a client that fails to start = %v, want the bus's failure, neither missing nor gone", err)
@@ -118,14 +118,14 @@ type fakeMail1 struct{ acted chan<- string }
 
 func (fakeMail1) NewestUnread(id, folder string, limit uint32) ([]mailapi.Summary, *dbus.Error) {
 	if id != "work" {
-		return nil, dbus.NewError(mailapi.ErrNoSuchAccount, []any{"no account " + id})
+		return nil, dbusx.Refuse(fmt.Errorf("%w: %q", mailapi.ErrNoSuchAccount, id))
 	}
 	return []mailapi.Summary{{ID: 7, Thread: 70, Date: 1700000000, FromName: "Ada", FromAddr: "ada@example.org", Subject: folder, Snippet: strconv.FormatUint(uint64(limit), 10), Flags: []mailapi.Flag{}}}, nil
 }
 
 func (f fakeMail1) MarkRead(ids []int64, read bool) *dbus.Error {
 	if slices.Contains(ids, 404) {
-		return dbus.NewError(mailapi.ErrNoSuchMessage, []any{"no message 404"})
+		return dbusx.Refuse(fmt.Errorf("message 404: %w", mailapi.ErrNoSuchMessage))
 	}
 	f.acted <- fmt.Sprintf("read %v %t", ids, read)
 	return nil
@@ -133,7 +133,7 @@ func (f fakeMail1) MarkRead(ids []int64, read bool) *dbus.Error {
 
 func (f fakeMail1) Archive(ids []int64) *dbus.Error {
 	if slices.Contains(ids, 404) {
-		return dbus.NewError(mailapi.ErrNoSuchMessage, []any{"no message 404"})
+		return dbusx.Refuse(fmt.Errorf("message 404: %w", mailapi.ErrNoSuchMessage))
 	}
 	f.acted <- fmt.Sprintf("archive %v", ids)
 	return nil
@@ -145,7 +145,7 @@ func (fakeMail1) Accounts() ([]mailapi.Account, *dbus.Error) {
 
 func (fakeMail1) Folders(id string) ([]mailapi.Folder, *dbus.Error) {
 	if id != "work" {
-		return nil, dbus.NewError(mailapi.ErrNoSuchAccount, []any{"no account " + id})
+		return nil, dbusx.Refuse(fmt.Errorf("%w: %q", mailapi.ErrNoSuchAccount, id))
 	}
 	return []mailapi.Folder{{Name: mailapi.Inbox, Role: "inbox", Unread: 3}}, nil
 }
@@ -158,7 +158,7 @@ func serveMail1(t *testing.T, conn *dbus.Conn) func() {
 func serveMail1With(t *testing.T, conn *dbus.Conn, methods fakeMail1) func() {
 	t.Helper()
 	release, err := dbusx.Serve(conn, dbusx.Service{
-		Name: mailapi.BusName, Path: mailapi.Path, Interface: mailapi.Interface, Methods: methods,
+		Name: mailapi.ServiceAddress.Name, Path: mailapi.ServiceAddress.Path, Interface: mailapi.Interface, Methods: methods,
 		Signals: []dbusx.SignalDecl{mailapi.CountsChanged, mailapi.NewMail, mailapi.AccountChanged, mailapi.AccountsChanged},
 	})
 	if err != nil {
@@ -198,9 +198,9 @@ func TestTheBusReadsLysMailAndFollowsItsSignalsAndName(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	emit(mailapi.CountsChanged.Emit(server, mailapi.Path, mailapi.CountsEvent{Account: "work", Folder: mailapi.Inbox, Unread: 4}))
-	emit(mailapi.NewMail.Emit(server, mailapi.Path, mailapi.NewMailEvent{Account: "work", Folder: mailapi.Inbox, Messages: []mailapi.Summary{{ID: 7, Thread: 70, Subject: "hi", Flags: []mailapi.Flag{}}}}))
-	emit(mailapi.AccountChanged.Emit(server, mailapi.Path, mailapi.AccountEvent{Account: "work", State: mailapi.StateFailed, Error: "refused"}))
+	emit(mailapi.CountsChanged.Emit(server, mailapi.ServiceAddress.Path, mailapi.CountsEvent{Account: "work", Folder: mailapi.Inbox, Unread: 4}))
+	emit(mailapi.NewMail.Emit(server, mailapi.ServiceAddress.Path, mailapi.NewMailEvent{Account: "work", Folder: mailapi.Inbox, Messages: []mailapi.Summary{{ID: 7, Thread: 70, Subject: "hi", Flags: []mailapi.Flag{}}}}))
+	emit(mailapi.AccountChanged.Emit(server, mailapi.ServiceAddress.Path, mailapi.AccountEvent{Account: "work", State: mailapi.StateFailed, Error: "refused"}))
 	if got := waittest.For(t, events, "countsChanged"); got != (CountsChanged{Account: "work", Folder: mailapi.Inbox, Unread: 4}) {
 		t.Errorf("counts %+v", got)
 	}
@@ -211,13 +211,13 @@ func TestTheBusReadsLysMailAndFollowsItsSignalsAndName(t *testing.T) {
 		t.Errorf("account %+v", got)
 	}
 	listed := []mailapi.Account{{ID: "work", Name: "Work", Address: "ada@example.org", State: mailapi.StateSignIn}}
-	emit(mailapi.AccountsChanged.Emit(server, mailapi.Path, mailapi.AccountsEvent{Accounts: listed}))
+	emit(mailapi.AccountsChanged.Emit(server, mailapi.ServiceAddress.Path, mailapi.AccountsEvent{Accounts: listed}))
 	if got, ok := waittest.For(t, events, "accountsChanged").(AccountsChanged); !ok || !slices.Equal(got.Accounts, listed) {
 		t.Errorf("accounts %+v, want the new list", got)
 	}
 
 	impostor := bus.Conn(t)
-	emit(mailapi.CountsChanged.Emit(impostor, mailapi.Path, mailapi.CountsEvent{Account: "work", Folder: mailapi.Inbox, Unread: 99}))
+	emit(mailapi.CountsChanged.Emit(impostor, mailapi.ServiceAddress.Path, mailapi.CountsEvent{Account: "work", Folder: mailapi.Inbox, Unread: 99}))
 
 	release()
 	if got := waittest.For(t, events, "stopped"); got != (Stopped{}) {
@@ -231,7 +231,7 @@ func TestTheBusReadsLysMailAndFollowsItsSignalsAndName(t *testing.T) {
 
 func TestTheBusFailsWithoutLysMail(t *testing.T) {
 	b := NewBus(dbustest.Start(t).Conn(t))
-	if _, err := b.Accounts(context.Background()); err == nil || !strings.Contains(err.Error(), mailapi.BusName) {
+	if _, err := b.Accounts(context.Background()); err == nil || !strings.Contains(err.Error(), mailapi.ServiceAddress.Name) {
 		t.Fatalf("accounts without lys-mail: %v, want an error naming it", err)
 	}
 }

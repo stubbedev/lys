@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/mail/mailto"
 	"github.com/stubbedev/lys/shell/service/calendar"
 	"github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/mail"
 )
 
 // CalendarEvents is the configured calendars' events, recurrences and
@@ -257,7 +258,7 @@ func (c *CalendarSource) eventActions(ev calendarEvent) []Action {
 		for i, a := range ev.Attendees {
 			to[i] = mailto.Format([]mailapi.Address{{Name: a.Name, Addr: a.Addr}})
 		}
-		out = append(out, held(ev, composeAction(*c.mail, i18n.T("launcher-action-email-attendees"), to, nil)))
+		out = append(out, held(ev, composeAction(*c.mail, i18n.T("launcher-action-email-attendees"), mail.NewMessage{To: to})))
 	}
 	return out
 }

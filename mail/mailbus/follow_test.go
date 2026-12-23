@@ -136,8 +136,8 @@ func startService(t testing.TB, hc *http.Client, servers ...*imaptest.Server) *f
 	}
 	client := bus.Conn(t)
 	f.client = mailapi.NewClient(client)
-	w, err := dbusx.WatchSignals(context.Background(), client, dbusx.FromOwner(mailapi.BusName), func(err error) { t.Error(err) },
-		dbusx.On(mailapi.AccountsChanged, mailapi.Path, func(v mailapi.AccountsEvent, _ dbus.Sequence) error { f.lists <- v.Accounts; return nil }))
+	w, err := dbusx.WatchSignals(context.Background(), client, dbusx.FromOwner(mailapi.ServiceAddress.Name), func(err error) { t.Error(err) },
+		dbusx.On(mailapi.AccountsChanged, mailapi.ServiceAddress.Path, func(v mailapi.AccountsEvent, _ dbus.Sequence) error { f.lists <- v.Accounts; return nil }))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +304,7 @@ func TestTheAccountsFileIsFollowedAccountByAccount(t *testing.T) {
 	if got := f.stored(t); !slices.Equal(got, []string{"a", "c"}) {
 		t.Fatalf("the store holds %v after removing b", got)
 	}
-	if _, err := f.client.Folders(context.Background(), "b"); errorName(err) != mailapi.ErrNoSuchAccount {
+	if _, err := f.client.Folders(context.Background(), "b"); !errors.Is(err, mailapi.ErrNoSuchAccount) {
 		t.Fatalf("the folders of the removed account: %v", err)
 	}
 }
@@ -537,7 +537,7 @@ func TestSigningInOverTheBusBringsAnAccountOnlineAndARevocationAsksAgain(t *test
 	if _, err := f.client.SignIn(ctx, "plain"); errorName(err) != dbusx.NameInvalidArgs {
 		t.Fatalf("signing in a password account: %v", err)
 	}
-	if _, err := f.client.SignIn(ctx, "nobody"); errorName(err) != mailapi.ErrNoSuchAccount {
+	if _, err := f.client.SignIn(ctx, "nobody"); !errors.Is(err, mailapi.ErrNoSuchAccount) {
 		t.Fatalf("signing in an unknown account: %v", err)
 	}
 

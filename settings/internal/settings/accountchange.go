@@ -12,7 +12,7 @@ func changeAccountOver(bus func() (*dbus.Conn, error)) func(context.Context, acc
 	return func(ctx context.Context, r accounts.Request) error {
 		conn, err := bus()
 		if err != nil {
-			return fmt.Errorf("reach %s: %w", accounts.BusName, err)
+			return fmt.Errorf("reach %s: %w", accounts.Address.Name, err)
 		}
 		defer func() { _ = conn.Close() }()
 		return accounts.Change(ctx, conn, r)

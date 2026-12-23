@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/shelf"
 )
@@ -37,7 +36,7 @@ func tempWith(text string) (*os.File, error) {
 func (f *fakeDisplay) show(id int64, suffix string) (mailapi.Shown, error) {
 	text, ok := f.messages[id]
 	if !ok {
-		return mailapi.Shown{}, mailError(dbus.Error{Name: mailapi.ErrNoSuchMessage, Body: []any{"gone"}})
+		return mailapi.Shown{}, mailError(mailapi.ErrNoSuchMessage)
 	}
 	file, err := tempWith(text + suffix)
 	if err != nil {

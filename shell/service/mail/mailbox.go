@@ -62,10 +62,9 @@ func (m Mailbox) Restore(ctx context.Context, moved []mailapi.Moved) error {
 	return m.bus.Restore(ctx, moved)
 }
 
-// Compose opens a new message in lys-mail-client with the files at
-// paths attached.
-func (m Mailbox) Compose(ctx context.Context, to, paths []string, token string) error {
-	return m.bus.Compose(ctx, to, paths, token)
+// Compose opens msg in lys-mail-client.
+func (m Mailbox) Compose(ctx context.Context, msg NewMessage, token string) error {
+	return m.bus.Compose(ctx, msg, token)
 }
 
 // ByMessageID is the id of the message lys-mail holds of that

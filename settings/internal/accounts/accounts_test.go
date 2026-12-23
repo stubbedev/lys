@@ -259,7 +259,7 @@ func TestEveryErrorKindTravelsAsItsOwnBusError(t *testing.T) {
 			t.Errorf("%s and %s are both %s", k, other, name)
 		}
 		seen[name] = k
-		if strings.ContainsAny(strings.TrimPrefix(name, BusName+".Error."), ".-") {
+		if strings.ContainsAny(strings.TrimPrefix(name, errorPrefix), ".-") {
 			t.Errorf("%s travels as %s, not one D-Bus name element", k, name)
 		}
 		e := Errorf(k, "said %d", 1)

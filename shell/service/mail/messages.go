@@ -24,7 +24,7 @@ func mailError(err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case mailapi.NoSuchMessage(err):
+	case errors.Is(err, mailapi.ErrNoSuchMessage):
 		return fmt.Errorf("%w: %w", ErrMessageGone, err)
 	case dbusx.Unowned(err):
 		return fmt.Errorf("%w: %w", ErrNoMail, err)
@@ -39,7 +39,7 @@ func clientError(err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case mailapi.NoSuchMessage(err):
+	case errors.Is(err, mailapi.ErrNoSuchMessage):
 		return fmt.Errorf("%w: %w", ErrMessageGone, err)
 	case dbusx.Unowned(err):
 		return fmt.Errorf("%w: %w", ErrNoClient, err)
@@ -162,18 +162,25 @@ func (b Bus) Answer(ctx context.Context, how mailapi.Answer, id int64, token str
 	return clientError(b.app.Answer(ctx, how, id, token))
 }
 
-// Compose opens a new message in lys-mail-client to the addresses,
-// with the files at paths attached: each opened here and handed over
-// as a descriptor, so the client never opens a path.
-func (b Bus) Compose(ctx context.Context, to, paths []string, token string) error {
-	files := make([]mailapi.File, 0, len(paths))
-	opened := make([]*os.File, 0, len(paths))
+// NewMessage is a message to begin in lys-mail-client, with the files at
+// Paths attached.
+type NewMessage struct {
+	To    []string
+	Body  string
+	Paths []string
+}
+
+// Compose opens m in lys-mail-client: each of its files opened here and
+// handed over as a descriptor, so the client never opens a path.
+func (b Bus) Compose(ctx context.Context, m NewMessage, token string) error {
+	files := make([]mailapi.File, 0, len(m.Paths))
+	opened := make([]*os.File, 0, len(m.Paths))
 	defer func() {
 		for _, f := range opened {
 			_ = f.Close()
 		}
 	}()
-	for _, p := range paths {
+	for _, p := range m.Paths {
 		f, err := os.Open(p) //nolint:gosec // a file the user picked to send
 		if err != nil {
 			return fmt.Errorf("send %s by mail: %w", p, err)
@@ -181,7 +188,7 @@ func (b Bus) Compose(ctx context.Context, to, paths []string, token string) erro
 		opened = append(opened, f)
 		files = append(files, mailapi.File{Name: filepath.Base(p), Data: dbus.UnixFD(intconv.Must[int32](f.Fd()))})
 	}
-	return clientError(b.app.Compose(ctx, to, files, token))
+	return clientError(b.app.Compose(ctx, mailapi.NewMessage{To: m.To, Body: m.Body, Files: files}, token))
 }
 
 // Attachments lists the attachments message id carries, as Display

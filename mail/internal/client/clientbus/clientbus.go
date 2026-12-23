@@ -2,6 +2,7 @@ package clientbus
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -37,9 +38,9 @@ type Host interface {
 type methods struct{ host Host }
 
 func Serve(conn *dbus.Conn, host Host) (func(), error) {
-	release, err := dbusx.Serve(conn, dbusx.Service{Name: mailapi.AppBusName, Path: mailapi.AppPath, Interface: mailapi.AppInterface, Methods: methods{host: host}})
+	release, err := dbusx.Serve(conn, dbusx.Service{Name: mailapi.AppAddress.Name, Path: mailapi.AppAddress.Path, Interface: mailapi.AppInterface, Methods: methods{host: host}})
 	if err != nil {
-		return nil, fmt.Errorf("serve %s: %w", mailapi.AppBusName, err)
+		return nil, fmt.Errorf("serve %s: %w", mailapi.AppAddress.Name, err)
 	}
 	return release, nil
 }
@@ -59,15 +60,7 @@ func addresses(to []string) ([]mailapi.Address, *dbus.Error) {
 	return list, nil
 }
 
-func (m methods) Compose(to []string, files []mailapi.File, token string) *dbus.Error {
-	return m.compose(to, "", files, token)
-}
-
-func (m methods) ComposeWithBody(to []string, body string, files []mailapi.File, token string) *dbus.Error {
-	return m.compose(to, body, files, token)
-}
-
-func (m methods) compose(to []string, body string, files []mailapi.File, token string) *dbus.Error {
+func (m methods) Compose(to []string, body string, files []mailapi.File, token string) *dbus.Error {
 	received, err := mailapi.Receive(files)
 	if err != nil {
 		return dbusx.InvalidArgs(err.Error())
@@ -94,9 +87,9 @@ func (m methods) envelope(id int64, token string) (mailapi.Envelope, *dbus.Error
 	ctx, cancel := context.WithTimeout(context.Background(), lookupTimeout)
 	defer cancel()
 	env, err := m.host.Envelope(ctx, id)
-	if mailapi.NoSuchMessage(err) {
+	if errors.Is(err, mailapi.ErrNoSuchMessage) {
 		m.host.Gone(token)
-		return mailapi.Envelope{}, dbus.NewError(mailapi.ErrNoSuchMessage, []any{fmt.Sprintf("message %d is no longer there", id)})
+		return mailapi.Envelope{}, dbusx.Refuse(fmt.Errorf("message %d: %w", id, mailapi.ErrNoSuchMessage))
 	}
 	if err != nil {
 		return mailapi.Envelope{}, dbusx.Failed(fmt.Sprintf("look up message %d: %v", id, err))

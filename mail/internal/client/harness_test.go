@@ -25,7 +25,6 @@ import (
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testhome"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/body"
@@ -168,9 +167,9 @@ func (f *fakeMail) Page(_ context.Context, account, folder string, only mailapi.
 	defer f.mu.Unlock()
 	switch own := f.folders[account]; {
 	case len(own) == 0:
-		return nil, fmt.Errorf("a page of %s %q: %w", account, folder, dbus.Error{Name: mailapi.ErrNotSynced, Body: []any{"not listed yet"}})
+		return nil, fmt.Errorf("a page of %s %q: %w", account, folder, mailapi.ErrNotSynced)
 	case !slices.ContainsFunc(own, func(fo mailapi.Folder) bool { return fo.Name == folder }):
-		return nil, fmt.Errorf("a page of %s %q: %w", account, folder, dbus.Error{Name: mailapi.ErrNoFolder, Body: []any{"not found"}})
+		return nil, fmt.Errorf("a page of %s %q: %w", account, folder, mailapi.ErrNoFolder)
 	}
 	return pageOf(f.lists[FolderOf(account, folder)], only, after, limit), nil
 }
@@ -236,7 +235,7 @@ func (f *fakeMail) display(id int64, method string, remote bool) (mailapi.Shown,
 		return mailapi.Shown{}, failure
 	}
 	if !ok {
-		return mailapi.Shown{}, fmt.Errorf("show message %d: %w", id, dbus.Error{Name: mailapi.ErrNoSuchMessage, Body: []any{"gone"}})
+		return mailapi.Shown{}, fmt.Errorf("show message %d: %w", id, mailapi.ErrNoSuchMessage)
 	}
 	var fetched []body.Resource
 	if remote {
@@ -583,7 +582,7 @@ func (f *fakeMail) eachID(ids []int64, fn func(src Source, at int)) error {
 	for _, id := range ids {
 		src, at, ok := f.locate(id)
 		if !ok {
-			return fmt.Errorf("message %d: %w", id, dbus.Error{Name: mailapi.ErrNoSuchMessage, Body: []any{"gone"}})
+			return fmt.Errorf("message %d: %w", id, mailapi.ErrNoSuchMessage)
 		}
 		fn(src, at)
 	}
@@ -648,7 +647,7 @@ func (f *fakeMail) move(ids []int64, dest func(account string) (string, bool)) (
 	for _, id := range ids {
 		src, at, ok := f.locate(id)
 		if !ok {
-			return nil, fmt.Errorf("message %d: %w", id, dbus.Error{Name: mailapi.ErrNoSuchMessage, Body: []any{"gone"}})
+			return nil, fmt.Errorf("message %d: %w", id, mailapi.ErrNoSuchMessage)
 		}
 		to, ok := dest(src.Account())
 		if !ok {
@@ -710,7 +709,7 @@ func (f *fakeMail) Source(_ context.Context, id int64) (*os.File, error) {
 	s, ok := f.shown[id]
 	f.mu.Unlock()
 	if !ok {
-		return nil, fmt.Errorf("source of message %d: %w", id, dbus.Error{Name: mailapi.ErrNoSuchMessage, Body: []any{"gone"}})
+		return nil, fmt.Errorf("source of message %d: %w", id, mailapi.ErrNoSuchMessage)
 	}
 	return f.file("source.eml", s.raw)
 }

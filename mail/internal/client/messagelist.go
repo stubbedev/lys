@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -218,7 +219,7 @@ func (m *messageList) more() {
 				return
 			}
 			m.loading = false
-			if mailapi.NotSynced(err) && len(l.items) == 0 {
+			if errors.Is(err, mailapi.ErrNotSynced) && len(l.items) == 0 {
 				m.state = listSyncing
 				m.settle()
 				return

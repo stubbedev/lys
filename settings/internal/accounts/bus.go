@@ -6,22 +6,25 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// The accounts service on the system bus: its name, object, interface,
-// and the one method that takes an encoded Request.
+// The accounts service's interface, and its one method, which takes an
+// encoded Request.
 const (
-	BusName      = "dev.stubbe.lys.Users1"
-	BusPath      = dbus.ObjectPath("/dev/stubbe/lys/Users1")
-	BusInterface = BusName
+	Interface    = "dev.stubbe.lys.Users1"
 	ChangeMethod = "Change"
 
-	errorPrefix = BusName + ".Error."
+	errorPrefix = Interface + ".Error."
 )
 
+// Address is where lys-users serves the interface on the system bus,
+// which starts it for a call.
+var Address = dbusx.Address{Name: Interface, Path: "/dev/stubbe/lys/Users", Interface: Interface, Activatable: true}
+
 // BusErrorName is the D-Bus error an Error of kind travels as: its words
-// capitalised and joined under BusName's Error namespace.
+// capitalised and joined under Interface's Error namespace.
 func BusErrorName(kind ErrorKind) string {
 	var b strings.Builder
 	b.WriteString(errorPrefix)
@@ -62,7 +65,7 @@ func Change(ctx context.Context, conn *dbus.Conn, r Request) error {
 	if err != nil {
 		return err
 	}
-	call := conn.Object(BusName, BusPath).CallWithContext(ctx, BusInterface+"."+ChangeMethod, dbus.FlagAllowInteractiveAuthorization, body)
+	call := conn.Object(Address.Name, Address.Path).CallWithContext(ctx, Interface+"."+ChangeMethod, dbus.FlagAllowInteractiveAuthorization, body)
 	if call.Err == nil {
 		return nil
 	}
@@ -71,5 +74,5 @@ func Change(ctx context.Context, conn *dbus.Conn, r Request) error {
 			return e
 		}
 	}
-	return fmt.Errorf("accounts: ask %s to make the %s request: %w", BusName, r.op(), call.Err)
+	return fmt.Errorf("accounts: ask %s to make the %s request: %w", Address.Name, r.op(), call.Err)
 }

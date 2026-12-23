@@ -79,41 +79,29 @@ type Resumed struct {
 }
 
 func (c Client) Identities(ctx context.Context) ([]Identity, error) {
-	var out []Identity
-	if err := c.obj.CallWithContext(ctx, Interface+".Identities", 0).Store(&out); err != nil {
-		return nil, fmt.Errorf("%s: list the identities: %w", BusName, err)
-	}
-	return out, nil
+	return ask[[]Identity](ctx, c, "list the identities", "Identities")
 }
 
 func (c Client) Body(ctx context.Context, id int64) (Body, error) {
-	var out Body
-	if err := c.obj.CallWithContext(ctx, Interface+".Body", 0, id).Store(&out); err != nil {
-		return Body{}, fmt.Errorf("%s: the body of message %d: %w", BusName, id, err)
-	}
-	return out, nil
+	return ask[Body](ctx, c, fmt.Sprintf("the body of message %d", id), "Body", id)
 }
 
 func (c Client) Send(ctx context.Context, d Draft) ([]string, error) {
-	var problems []string
-	if err := c.obj.CallWithContext(ctx, Interface+".Send", 0, d).Store(&problems); err != nil {
-		return nil, fmt.Errorf("%s: send from %s: %w", BusName, d.From, err)
-	}
-	return problems, nil
+	return ask[[]string](ctx, c, "send from "+d.From, "Send", d)
 }
 
 func (c Client) SaveDraft(ctx context.Context, d Draft) (Saved, error) {
 	var out Saved
-	if err := c.obj.CallWithContext(ctx, Interface+".SaveDraft", 0, d).Store(&out.ID, &out.Parts, &out.Problems); err != nil {
-		return Saved{}, fmt.Errorf("%s: save a draft from %s: %w", BusName, d.From, err)
+	if err := c.remote.Call(ctx, "SaveDraft", []any{&out.ID, &out.Parts, &out.Problems}, d); err != nil {
+		return Saved{}, fmt.Errorf("save a draft from %s: %w", d.From, err)
 	}
 	return out, nil
 }
 
 func (c Client) Draft(ctx context.Context, id int64) (Resumed, error) {
 	var out Resumed
-	if err := c.obj.CallWithContext(ctx, Interface+".Draft", 0, id).Store(&out.Draft, &out.Attachments); err != nil {
-		return Resumed{}, fmt.Errorf("%s: draft %d: %w", BusName, id, err)
+	if err := c.remote.Call(ctx, "Draft", []any{&out.Draft, &out.Attachments}, id); err != nil {
+		return Resumed{}, fmt.Errorf("draft %d: %w", id, err)
 	}
 	return out, nil
 }

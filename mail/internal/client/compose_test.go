@@ -18,7 +18,6 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/compose"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
@@ -297,7 +296,7 @@ func (f *fakeMail) Envelope(_ context.Context, id int64) (mailapi.Envelope, erro
 	}
 	src, at, ok := f.locate(id)
 	if !ok {
-		return mailapi.Envelope{}, dbus.Error{Name: mailapi.ErrNoSuchMessage, Body: []any{"gone"}}
+		return mailapi.Envelope{}, mailapi.ErrNoSuchMessage
 	}
 	m := f.lists[src][at]
 	return mailapi.Envelope{ID: id, Account: src.Account(), Folder: src.Folder(), Subject: m.Subject}, nil
@@ -545,7 +544,7 @@ func TestAttachmentsUpToWhatAMessageCarriesAreTakenAndNoMore(t *testing.T) {
 
 func TestAMessageTheServiceFindsTooLargeSaysSo(t *testing.T) {
 	hs := newHarness(t, composingMail(t))
-	hs.mail.set(func() { hs.mail.composing.sendErr = dbus.Error{Name: mailapi.ErrTooLarge, Body: []any{"too large"}} })
+	hs.mail.set(func() { hs.mail.composing.sendErr = mailapi.ErrTooLarge })
 	hs.start()
 	hs.key(nil, 'n', app.ModCtrl)
 	m := hs.composing(t)

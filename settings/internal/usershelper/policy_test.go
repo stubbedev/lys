@@ -57,7 +57,7 @@ func TestTheBusLetsRootOwnTheServiceAndAnyoneCallOnlyChange(t *testing.T) {
 			Allow   []rule `xml:"allow"`
 		} `xml:"policy"`
 	}
-	if err := xml.Unmarshal(resource(t, accounts.BusName+".conf"), &conf); err != nil {
+	if err := xml.Unmarshal(resource(t, accounts.Address.Name+".conf"), &conf); err != nil {
 		t.Fatal(err)
 	}
 	var owners []string
@@ -72,12 +72,12 @@ func TestTheBusLetsRootOwnTheServiceAndAnyoneCallOnlyChange(t *testing.T) {
 			}
 		}
 	}
-	if !slices.Equal(owners, []string{"root " + accounts.BusName}) {
+	if !slices.Equal(owners, []string{"root " + accounts.Address.Name}) {
 		t.Errorf("owners %q", owners)
 	}
 	want := []rule{
-		{Destination: accounts.BusName, Interface: accounts.BusInterface, Member: accounts.ChangeMethod},
-		{Destination: accounts.BusName, Interface: "org.freedesktop.DBus.Introspectable"},
+		{Destination: accounts.Address.Name, Interface: accounts.Interface, Member: accounts.ChangeMethod},
+		{Destination: accounts.Address.Name, Interface: "org.freedesktop.DBus.Introspectable"},
 	}
 	if !slices.Equal(calls, want) {
 		t.Errorf("calls %+v, want %+v", calls, want)
@@ -85,14 +85,14 @@ func TestTheBusLetsRootOwnTheServiceAndAnyoneCallOnlyChange(t *testing.T) {
 }
 
 func TestTheBusActivatesTheServiceThroughItsUnit(t *testing.T) {
-	activation := string(resource(t, accounts.BusName+".service"))
+	activation := string(resource(t, accounts.Address.Name+".service"))
 	unit := string(resource(t, "lys-users.service"))
-	for _, line := range []string{"Name=" + accounts.BusName, "User=root", "SystemdService=lys-users.service", "Exec=/usr/libexec/lys-users"} {
+	for _, line := range []string{"Name=" + accounts.Address.Name, "User=root", "SystemdService=lys-users.service", "Exec=/usr/libexec/lys-users"} {
 		if !slices.Contains(strings.Split(activation, "\n"), line) {
 			t.Errorf("the activation file lacks %s", line)
 		}
 	}
-	for _, line := range []string{"Type=dbus", "BusName=" + accounts.BusName, "ExecStart=/usr/libexec/lys-users", "ProtectSystem=strict", "ReadWritePaths=/etc /home -/var/spool/mail -/var/mail", "StateDirectory=" + strings.TrimPrefix(useraccount.AvatarsDir, "/var/lib/")} {
+	for _, line := range []string{"Type=dbus", "BusName=" + accounts.Address.Name, "ExecStart=/usr/libexec/lys-users", "ProtectSystem=strict", "ReadWritePaths=/etc /home -/var/spool/mail -/var/mail", "StateDirectory=" + strings.TrimPrefix(useraccount.AvatarsDir, "/var/lib/")} {
 		if !slices.Contains(strings.Split(unit, "\n"), line) {
 			t.Errorf("the unit lacks %s", line)
 		}

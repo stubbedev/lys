@@ -183,7 +183,7 @@ func (s *Service) Apply(ctx context.Context, accounts []account.Account) error {
 	}
 	s.publish(next)
 	errs = append(errs, s.dropUnconfigured(ctx, accounts))
-	s.emit(mailapi.AccountsChanged.Emit(s.conn, mailapi.Path, mailapi.AccountsEvent{Accounts: s.list()}))
+	s.emit(mailapi.AccountsChanged.Emit(s.conn, mailapi.ServiceAddress.Path, mailapi.AccountsEvent{Accounts: s.list()}))
 	return errors.Join(errs...)
 }
 
@@ -247,14 +247,14 @@ func (s *Service) reload(ctx context.Context, path string) {
 
 func Serve(conn *dbus.Conn, s *Service) (func(), error) {
 	release, err := dbusx.Serve(conn, dbusx.Service{
-		Name:      mailapi.BusName,
-		Path:      mailapi.Path,
+		Name:      mailapi.ServiceAddress.Name,
+		Path:      mailapi.ServiceAddress.Path,
 		Interface: mailapi.Interface,
 		Methods:   methods{s: s},
 		Signals:   []dbusx.SignalDecl{mailapi.CountsChanged, mailapi.NewMail, mailapi.AccountChanged, mailapi.AccountsChanged},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("serve %s: %w", mailapi.BusName, err)
+		return nil, fmt.Errorf("serve %s: %w", mailapi.ServiceAddress.Name, err)
 	}
 	return release, nil
 }
@@ -270,11 +270,11 @@ func (s *Service) Status(id account.ID, st imapsync.Status) {
 	if st.Err != nil {
 		ev.Error = st.Err.Error()
 	}
-	s.emit(mailapi.AccountChanged.Emit(s.conn, mailapi.Path, ev))
+	s.emit(mailapi.AccountChanged.Emit(s.conn, mailapi.ServiceAddress.Path, ev))
 }
 
 func (s *Service) Counts(id account.ID, folder string, unread uint32) {
-	s.emit(mailapi.CountsChanged.Emit(s.conn, mailapi.Path, mailapi.CountsEvent{Account: string(id), Folder: folder, Unread: unread}))
+	s.emit(mailapi.CountsChanged.Emit(s.conn, mailapi.ServiceAddress.Path, mailapi.CountsEvent{Account: string(id), Folder: folder, Unread: unread}))
 }
 
 func (s *Service) NewMail(id account.ID, folder string, msgs []store.Summary) {
@@ -282,7 +282,7 @@ func (s *Service) NewMail(id account.ID, folder string, msgs []store.Summary) {
 	for i := range list {
 		list[i].Account = string(id)
 	}
-	s.emit(mailapi.NewMail.Emit(s.conn, mailapi.Path, mailapi.NewMailEvent{Account: string(id), Folder: folder, Messages: list}))
+	s.emit(mailapi.NewMail.Emit(s.conn, mailapi.ServiceAddress.Path, mailapi.NewMailEvent{Account: string(id), Folder: folder, Messages: list}))
 }
 
 func (s *Service) find(id string) (entry, *dbus.Error) {
@@ -291,7 +291,7 @@ func (s *Service) find(id string) (entry, *dbus.Error) {
 			return e, nil
 		}
 	}
-	return entry{}, dbus.NewError(mailapi.ErrNoSuchAccount, []any{fmt.Sprintf("no account %q", id)})
+	return entry{}, dbusx.Refuse(fmt.Errorf("%w: %q", mailapi.ErrNoSuchAccount, id))
 }
 
 func (s *Service) byStoreID(id store.AccountID) (entry, bool) {
@@ -314,13 +314,13 @@ func (s *Service) owner(id store.AccountID, what string) (entry, *dbus.Error) {
 func failed(err error) *dbus.Error {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		return dbus.NewError(mailapi.ErrNoSuchMessage, []any{err.Error()})
+		return dbusx.Refuse(fmt.Errorf("%w: %w", mailapi.ErrNoSuchMessage, err))
 	case errors.Is(err, store.ErrNoAddress):
 		return dbusx.InvalidArgs(err.Error())
 	case errors.Is(err, imapsync.ErrOffline):
-		return dbus.NewError(mailapi.ErrOffline, []any{err.Error()})
+		return dbusx.Refuse(fmt.Errorf("%w: %w", mailapi.ErrOffline, err))
 	case errors.Is(err, imapsync.ErrNoRole):
-		return dbus.NewError(mailapi.ErrNoFolder, []any{err.Error()})
+		return dbusx.Refuse(fmt.Errorf("%w: %w", mailapi.ErrNoFolder, err))
 	default:
 		return dbusx.Failed(err.Error())
 	}
@@ -380,9 +380,9 @@ func (m methods) folder(ctx context.Context, e entry, name string) (store.Folder
 	case lerr != nil:
 		return store.Folder{}, failed(fmt.Errorf("account %s: %w", e.account.ID, lerr))
 	case listed:
-		return store.Folder{}, dbus.NewError(mailapi.ErrNoFolder, []any{fmt.Sprintf("account %s: %v", e.account.ID, err)})
+		return store.Folder{}, dbusx.Refuse(fmt.Errorf("%w: account %s: %w", mailapi.ErrNoFolder, e.account.ID, err))
 	default:
-		return store.Folder{}, dbus.NewError(mailapi.ErrNotSynced, []any{fmt.Sprintf("account %s: %v: the account has not listed its folders yet", e.account.ID, err)})
+		return store.Folder{}, dbusx.Refuse(fmt.Errorf("%w: account %s: %w: the account has not listed its folders yet", mailapi.ErrNotSynced, e.account.ID, err))
 	}
 }
 
@@ -570,7 +570,7 @@ func (s *Service) finishSignIn(id account.ID, err error) {
 		return
 	}
 	s.log.Printf("lys-mail: %v", err)
-	s.emit(mailapi.AccountChanged.Emit(s.conn, mailapi.Path, mailapi.AccountEvent{Account: string(id), State: e.engine.Status().State, Error: err.Error()}))
+	s.emit(mailapi.AccountChanged.Emit(s.conn, mailapi.ServiceAddress.Path, mailapi.AccountEvent{Account: string(id), State: e.engine.Status().State, Error: err.Error()}))
 }
 
 func (m methods) Sync(id string) *dbus.Error {

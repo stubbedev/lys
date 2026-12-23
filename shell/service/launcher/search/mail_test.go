@@ -189,19 +189,15 @@ func (f *fakeMail) Answer(_ context.Context, how mailapi.Answer, id int64, token
 	return nil
 }
 
-func (f *fakeMail) Compose(_ context.Context, to, paths []string, token string) error {
+func (f *fakeMail) Compose(_ context.Context, m mail.NewMessage, token string) error {
 	if f.client != nil {
 		return f.client
 	}
-	f.note("compose %q %q %s", to, paths, token)
-	return nil
-}
-
-func (f *fakeMail) ComposeText(_ context.Context, to []string, body, token string) error {
-	if f.client != nil {
-		return f.client
+	if m.Body != "" {
+		f.note("compose %q %q %q %s", m.To, m.Body, m.Paths, token)
+		return nil
 	}
-	f.note("composeText %q %q %s", to, body, token)
+	f.note("compose %q %q %s", m.To, m.Paths, token)
 	return nil
 }
 

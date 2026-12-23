@@ -44,7 +44,7 @@ in {
     def users_run(user, op, request):
         body = json.dumps({"op": op, "request": request}).encode()
         arg = shlex.quote("@ay [" + ", ".join(str(b) for b in body) + "]")
-        return machine.execute(f"runuser -u {user} -- ${gdbus} call --system --dest dev.stubbe.lys.Users1 --object-path /dev/stubbe/lys/Users1 --method dev.stubbe.lys.Users1.Change {arg} 2>&1")
+        return machine.execute(f"runuser -u {user} -- ${gdbus} call --system --dest dev.stubbe.lys.Users1 --object-path /dev/stubbe/lys/Users --method dev.stubbe.lys.Users1.Change {arg} 2>&1")
 
     def users_change(user, op, request):
         status, out = users_run(user, op, request)

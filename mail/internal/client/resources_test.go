@@ -44,10 +44,10 @@ func TestTheDesktopFileStartsTheClientMatchedToItsWindow(t *testing.T) {
 }
 
 func TestTheActivationFileStartsTheService(t *testing.T) {
-	kf := resource(t, mailapi.AppBusName+".service")
+	kf := resource(t, mailapi.AppAddress.Name+".service")
 	const group = "D-BUS Service"
-	if name, _ := kf.String(group, "Name"); name != mailapi.AppBusName {
-		t.Errorf("Name=%q, want %q", name, mailapi.AppBusName)
+	if name, _ := kf.String(group, "Name"); name != mailapi.AppAddress.Name {
+		t.Errorf("Name=%q, want %q", name, mailapi.AppAddress.Name)
 	}
 	if exec, _ := kf.String(group, "Exec"); exec != "/usr/bin/"+Program+" "+ServiceArg {
 		t.Errorf("Exec=%q, want /usr/bin/%s %s", exec, Program, ServiceArg)

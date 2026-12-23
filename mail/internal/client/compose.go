@@ -675,7 +675,7 @@ func (m *composer) take(paths []string, inline func(a *attached) bool) {
 // message is too large where that is why.
 func (m *composer) fail(key string, err error) {
 	m.cfg.Log.Printf("mail: %v", err)
-	if errors.Is(err, errTooLarge) || mailapi.TooLarge(err) {
+	if errors.Is(err, errTooLarge) || errors.Is(err, mailapi.ErrTooLarge) {
 		m.toast(locale.T().Get("mail-compose-too-large", i18n.Str("size", i18n.Shell().ByteSize(compose.MaxAttached))))
 		return
 	}

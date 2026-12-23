@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
@@ -30,7 +31,7 @@ func (c *fakeClient) note(s string) {
 
 func (c *fakeClient) answer(method string, id int64, token string) *dbus.Error {
 	if id != 7 {
-		return dbus.NewError(mailapi.ErrNoSuchMessage, []any{fmt.Sprintf("message %d is no longer there", id)})
+		return dbusx.Refuse(fmt.Errorf("message %d: %w", id, mailapi.ErrNoSuchMessage))
 	}
 	c.note(fmt.Sprintf("%s %d %s", method, id, token))
 	return nil
@@ -46,7 +47,7 @@ func (c *fakeClient) Forward(id int64, token string) *dbus.Error {
 	return c.answer("Forward", id, token)
 }
 
-func (c *fakeClient) Compose(to []string, files []mailapi.File, token string) *dbus.Error {
+func (c *fakeClient) Compose(to []string, body string, files []mailapi.File, token string) *dbus.Error {
 	got, err := mailapi.Receive(files)
 	if err != nil {
 		return dbus.MakeFailedError(err)
@@ -60,7 +61,7 @@ func (c *fakeClient) Compose(to []string, files []mailapi.File, token string) *d
 		}
 		names[i] = files[i].Name + "=" + string(data)
 	}
-	c.note(fmt.Sprintf("Compose %v %v %s", to, names, token))
+	c.note(fmt.Sprintf("Compose %v %q %v %s", to, body, names, token))
 	return nil
 }
 
@@ -68,10 +69,10 @@ func TestTheBusAnswersAndSendsFilesThroughTheClient(t *testing.T) {
 	bus := dbustest.Start(t)
 	served := bus.Conn(t)
 	c := &fakeClient{}
-	if err := served.Export(c, mailapi.AppPath, mailapi.AppInterface); err != nil {
+	if err := served.Export(c, mailapi.AppAddress.Path, mailapi.AppInterface); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := served.RequestName(mailapi.AppBusName, dbus.NameFlagDoNotQueue); err != nil {
+	if _, err := served.RequestName(mailapi.AppAddress.Name, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
 	b := NewBus(bus.Conn(t))
@@ -88,15 +89,15 @@ func TestTheBusAnswersAndSendsFilesThroughTheClient(t *testing.T) {
 	if err := os.WriteFile(path, []byte("the plan"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.Compose(ctx, []string{"ada@example.org"}, []string{path}, "tok"); err != nil {
+	if err := b.Compose(ctx, NewMessage{To: []string{"ada@example.org"}, Body: "read this", Paths: []string{path}}, "tok"); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.Compose(ctx, nil, []string{filepath.Join(t.TempDir(), "gone")}, ""); !errors.Is(err, os.ErrNotExist) {
+	if err := b.Compose(ctx, NewMessage{Paths: []string{filepath.Join(t.TempDir(), "gone")}}, ""); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("sending a file that is gone: %v", err)
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	want := []string{"Reply 7 tok", "ReplyAll 7 tok", "Forward 7 tok", "Compose [ada@example.org] [plan.txt=the plan] tok"}
+	want := []string{"Reply 7 tok", "ReplyAll 7 tok", "Forward 7 tok", `Compose [ada@example.org] "read this" [plan.txt=the plan] tok`}
 	if !slices.Equal(c.seen, want) {
 		t.Fatalf("the client saw %q, want %q", c.seen, want)
 	}
@@ -114,7 +115,7 @@ func TestTheBusSaysWhenNeitherLysMailNorTheClientIsThere(t *testing.T) {
 	if err := b.Answer(ctx, mailapi.AnswerReply, 7, ""); !errors.Is(err, ErrNoClient) {
 		t.Errorf("reply without a client: %v", err)
 	}
-	if err := b.Compose(ctx, []string{"a@example.org"}, nil, ""); !errors.Is(err, ErrNoClient) || !strings.Contains(err.Error(), mailapi.AppBusName) {
+	if err := b.Compose(ctx, NewMessage{To: []string{"a@example.org"}}, ""); !errors.Is(err, ErrNoClient) || !strings.Contains(err.Error(), mailapi.AppAddress.Name) {
 		t.Errorf("compose without a client: %v", err)
 	}
 }

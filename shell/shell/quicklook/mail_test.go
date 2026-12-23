@@ -112,8 +112,8 @@ func (f *fakeMail) Restore(_ context.Context, moved []mailapi.Moved) error {
 	return nil
 }
 
-func (f *fakeMail) Compose(_ context.Context, to, paths []string, token string) error {
-	f.note("compose %v %v %s", to, paths, token)
+func (f *fakeMail) Compose(_ context.Context, m mail.NewMessage, token string) error {
+	f.note("compose %v %v %s", m.To, m.Paths, token)
 	return nil
 }
 

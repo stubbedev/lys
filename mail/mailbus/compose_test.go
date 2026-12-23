@@ -3,6 +3,7 @@ package mailbus_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -217,14 +218,14 @@ func TestWhatCannotBeSentIsRefusedAndNothingGoesOut(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if _, err := c.client.Send(ctx, mailapi.Draft{Account: "home", From: imaptest.User, To: grace}); errorName(err) != mailapi.ErrNoSuchAccount {
+	if _, err := c.client.Send(ctx, mailapi.Draft{Account: "home", From: imaptest.User, To: grace}); !errors.Is(err, mailapi.ErrNoSuchAccount) {
 		t.Errorf("an unknown account: %v", err)
 	}
 	if _, err := c.client.Draft(ctx, parent.ID); errorName(err) != dbusx.NameInvalidArgs {
 		t.Errorf("resuming a message that is no draft: %v", err)
 	}
 	big := mailapi.Draft{Account: "work", From: imaptest.User, To: grace, Files: []mailapi.DraftFile{attach(t, "big.bin", strings.Repeat("x", compose.MaxAttached+1))}}
-	if _, err := c.client.Send(ctx, big); !mailapi.TooLarge(err) {
+	if _, err := c.client.Send(ctx, big); !errors.Is(err, mailapi.ErrTooLarge) {
 		t.Errorf("attachments past %d bytes: %v", compose.MaxAttached, err)
 	}
 	if got := c.smtp.Delivered(); len(got) != 0 {
@@ -259,7 +260,7 @@ func TestGmailKeepsItsOwnCopyOfWhatItSends(t *testing.T) {
 func TestADraftNeedsADraftsFolder(t *testing.T) {
 	c := startComposing(t, func(a *account.Account) { a.Drafts = "" })
 	_, err := c.client.SaveDraft(context.Background(), mailapi.Draft{Account: "work", From: imaptest.User, Subject: "x"})
-	if errorName(err) != mailapi.ErrNoFolder || !strings.Contains(err.Error(), "drafts") {
+	if !errors.Is(err, mailapi.ErrNoFolder) || !strings.Contains(err.Error(), "drafts") {
 		t.Fatalf("saving without a drafts folder: %v", err)
 	}
 }
@@ -352,7 +353,7 @@ func TestAPictureThatCannotBeShownIsRefused(t *testing.T) {
 		}
 	}
 	big := mailapi.Draft{Account: "work", From: imaptest.User, To: grace, HTML: catHTML, Files: []mailapi.DraftFile{picture(t, "cat.png", strings.Repeat("x", compose.MaxAttached+1), catID)}}
-	if _, err := c.client.Send(ctx, big); !mailapi.TooLarge(err) {
+	if _, err := c.client.Send(ctx, big); !errors.Is(err, mailapi.ErrTooLarge) {
 		t.Errorf("a picture past %d bytes: %v", compose.MaxAttached, err)
 	}
 	if got := c.smtp.Delivered(); len(got) != 0 {

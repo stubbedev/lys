@@ -598,7 +598,7 @@ func TestACallPolkitAuthorizesIsMadeForTheCallerAndAMalformedOneIsInvalid(t *tes
 	if checks := b.authority.Checks.Load(); len(checks) != 1 || checks[0].Action != polkit.Action(accounts.Self.Action()) {
 		t.Errorf("polkit was asked %+v", checks)
 	}
-	call := b.client.Object(accounts.BusName, accounts.BusPath).CallWithContext(t.Context(), accounts.BusInterface+"."+accounts.ChangeMethod, 0, []byte(`{"op":"delete","request":{"login":"-r"}}`))
+	call := b.client.Object(accounts.Address.Name, accounts.Address.Path).CallWithContext(t.Context(), accounts.Interface+"."+accounts.ChangeMethod, 0, []byte(`{"op":"delete","request":{"login":"-r"}}`))
 	if reply, ok := errors.AsType[dbus.Error](call.Err); !ok || reply.Name != accounts.BusErrorName(accounts.ErrInvalid) {
 		t.Fatalf("a malformed request: %v", call.Err)
 	}

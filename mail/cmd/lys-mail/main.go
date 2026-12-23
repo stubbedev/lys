@@ -173,8 +173,8 @@ func run(o options) error {
 	defer svc.Close()
 	release, err := mailbus.Serve(conn, svc)
 	if errors.Is(err, dbusx.ErrNameTaken) {
-		owner, _ := dbusx.NameOwner(ctx, conn, mailapi.BusName)
-		logger.Printf("lys-mail: %s is already served by %s; staying off", mailapi.BusName, owner)
+		owner, _ := dbusx.NameOwner(ctx, conn, mailapi.ServiceAddress.Name)
+		logger.Printf("lys-mail: %s is already served by %s; staying off", mailapi.ServiceAddress.Name, owner)
 		return nil
 	}
 	if err != nil {
@@ -185,7 +185,7 @@ func run(o options) error {
 	if err := svc.Apply(ctx, cfg.Accounts); err != nil {
 		return err
 	}
-	logger.Printf("lys-mail: serving %s for %d accounts from %s", mailapi.BusName, len(cfg.Accounts), o.config)
+	logger.Printf("lys-mail: serving %s for %d accounts from %s", mailapi.ServiceAddress.Name, len(cfg.Accounts), o.config)
 	svc.Follow(ctx, watcher)
 	return nil
 }

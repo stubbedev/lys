@@ -54,7 +54,7 @@ type Mail interface {
 	SetRead(ctx context.Context, ids []int64, read bool) error
 	MoveTo(ctx context.Context, ids []int64, role mailapi.Role) ([]mailapi.Moved, error)
 	Restore(ctx context.Context, moved []mailapi.Moved) error
-	Compose(ctx context.Context, to, paths []string, token string) error
+	Compose(ctx context.Context, m mail.NewMessage, token string) error
 	ByMessageID(ctx context.Context, messageID string) (int64, error)
 }
 
@@ -468,7 +468,7 @@ func (m *mailPanel) openInMail() {
 
 func (m *mailPanel) sendFile(path string) {
 	m.withToken(func(ctx context.Context, token string) error {
-		return m.q.d.Mail.Box.Compose(ctx, nil, []string{path}, token)
+		return m.q.d.Mail.Box.Compose(ctx, mail.NewMessage{Paths: []string{path}}, token)
 	})
 }
 

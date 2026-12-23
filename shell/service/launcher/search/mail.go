@@ -67,13 +67,7 @@ type MailStore interface {
 type MailClient interface {
 	Open(ctx context.Context, id int64, token string) error
 	Answer(ctx context.Context, how mailapi.Answer, id int64, token string) error
-	Compose(ctx context.Context, to, paths []string, token string) error
-}
-
-// TextMailClient is a MailClient whose compose takes a body, one that
-// can send selected text by mail.
-type TextMailClient interface {
-	ComposeText(ctx context.Context, to []string, body, token string) error
+	Compose(ctx context.Context, m mail.NewMessage, token string) error
 }
 
 // MailShelf keeps what lys-mail shows as files the preview shows
@@ -519,7 +513,7 @@ func (c *MailCommands) Actions(e Entry) []Action {
 		}
 		return []Action{c.recipients()}
 	case mailWrite:
-		return []Action{c.compose(d.to, nil)}
+		return []Action{c.compose(d.to)}
 	}
 	return nil
 }
@@ -536,7 +530,7 @@ func (c *MailCommands) recipients() Action {
 			SubmitTitle: title,
 			Submit: func(ctx context.Context, text string) Outcome {
 				to, _ := addressesOf(strings.TrimSpace(text))
-				return c.compose(to, nil).Run(ctx)
+				return c.compose(to).Run(ctx)
 			},
 		}}
 	}}
@@ -596,32 +590,16 @@ func recipientEntry(a mailapi.Address) Entry {
 func (p *recipientSearch) Actions(e Entry) []Action { return p.c.Actions(e) }
 
 // compose closes the panel and opens a new message in lys-mail-client to
-// the addresses, with the files at paths attached.
-func (c *MailCommands) compose(to, paths []string) Action {
-	return composeAction(c.m, i18n.T("launcher-mail-compose"), to, paths)
+// the addresses.
+func (c *MailCommands) compose(to []string) Action {
+	return composeAction(c.m, i18n.T("launcher-mail-compose"), mail.NewMessage{To: to})
 }
 
-// composeAction closes the panel and opens a new message in
-// lys-mail-client to the addresses with the files at paths attached.
-func composeAction(m Mail, title string, to, paths []string) Action {
+// composeAction closes the panel and opens msg in lys-mail-client.
+func composeAction(m Mail, title string, msg mail.NewMessage) Action {
 	return Action{Title: title, Icon: "ld-send-symbolic", Run: func(context.Context) Outcome {
 		return CloseThen{Run: func() {
-			m.Raise(func(ctx context.Context, token string) error { return m.Client.Compose(ctx, to, paths, token) })
-		}}
-	}}
-}
-
-// sendTextAction closes the panel and opens a new message in
-// lys-mail-client with text as its body.
-func sendTextAction(m Mail, title, text string) Action {
-	return Action{Title: title, Icon: "ld-send-symbolic", Run: func(context.Context) Outcome {
-		return CloseThen{Run: func() {
-			m.Raise(func(ctx context.Context, token string) error {
-				if c, ok := m.Client.(TextMailClient); ok {
-					return c.ComposeText(ctx, nil, text, token)
-				}
-				return m.Client.Compose(ctx, nil, nil, token)
-			})
+			m.Raise(func(ctx context.Context, token string) error { return m.Client.Compose(ctx, msg, token) })
 		}}
 	}}
 }
@@ -633,6 +611,6 @@ type SendByMail func(paths []string) Action
 // NewSendByMail is m's Send by Mail.
 func NewSendByMail(m Mail) SendByMail {
 	return func(paths []string) Action {
-		return composeAction(m, i18n.T("launcher-action-send-by-mail"), nil, paths)
+		return composeAction(m, i18n.T("launcher-action-send-by-mail"), mail.NewMessage{Paths: paths})
 	}
 }

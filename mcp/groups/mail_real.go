@@ -187,5 +187,5 @@ func (r *RealMail) Compose(ctx context.Context, to, paths []string, token string
 	for i, f := range draftFiles {
 		handed[i] = f.File
 	}
-	return r.app.Compose(ctx, to, handed, token)
+	return r.app.Compose(ctx, mailapi.NewMessage{To: to, Files: handed}, token)
 }

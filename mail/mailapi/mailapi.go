@@ -2,7 +2,6 @@ package mailapi
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -11,32 +10,21 @@ import (
 
 const (
 	Unit      = "lys-mail.service"
-	BusName   = "dev.stubbe.lys.Mail1"
-	Path      = dbus.ObjectPath("/dev/stubbe/lys/Mail1")
 	Interface = "dev.stubbe.lys.Mail1"
 )
 
-const (
-	ErrNoSuchAccount = Interface + ".Error.NoSuchAccount"
-	ErrNoSuchMessage = Interface + ".Error.NoSuchMessage"
-	ErrNoFolder      = Interface + ".Error.NoFolder"
-	ErrNotSynced     = Interface + ".Error.NotSynced"
-	ErrOffline       = Interface + ".Error.Offline"
-	ErrTooLarge      = Interface + ".Error.TooLarge"
+var ServiceAddress = dbusx.Address{Name: Interface, Path: "/dev/stubbe/lys/Mail", Interface: Interface, Activatable: true}
+
+const errorPrefix = Interface + ".Error."
+
+var (
+	ErrNoSuchAccount = dbusx.NewNamedError(errorPrefix+"NoSuchAccount", "no such account")
+	ErrNoSuchMessage = dbusx.NewNamedError(errorPrefix+"NoSuchMessage", "no such message")
+	ErrNoFolder      = dbusx.NewNamedError(errorPrefix+"NoFolder", "no such folder")
+	ErrNotSynced     = dbusx.NewNamedError(errorPrefix+"NotSynced", "not synced yet")
+	ErrOffline       = dbusx.NewNamedError(errorPrefix+"Offline", "offline")
+	ErrTooLarge      = dbusx.NewNamedError(errorPrefix+"TooLarge", "too large")
 )
-
-func named(err error, name string) bool {
-	de, ok := errors.AsType[dbus.Error](err)
-	return ok && de.Name == name
-}
-
-func NoSuchMessage(err error) bool { return named(err, ErrNoSuchMessage) }
-
-func NotSynced(err error) bool { return named(err, ErrNotSynced) }
-
-// TooLarge reports a message refused for holding more than one message
-// carries.
-func TooLarge(err error) bool { return named(err, ErrTooLarge) }
 
 const Inbox = "INBOX"
 
@@ -173,61 +161,51 @@ var (
 	AccountsChanged = dbusx.NewSignal[AccountsEvent](Interface, "AccountsChanged")
 )
 
-type Client struct{ obj dbus.BusObject }
+type Client struct{ remote dbusx.Remote }
 
 func NewClient(conn *dbus.Conn) Client {
-	return Client{obj: conn.Object(BusName, Path)}
+	return Client{remote: dbusx.NewRemote(conn, ServiceAddress)}
+}
+
+func ask[T any](ctx context.Context, c Client, what, method string, args ...any) (T, error) {
+	out, err := dbusx.Ask[T](ctx, c.remote, method, args...)
+	if err != nil {
+		return out, fmt.Errorf("%s: %w", what, err)
+	}
+	return out, nil
+}
+
+func (c Client) tell(ctx context.Context, what, method string, args ...any) error {
+	if err := c.remote.Call(ctx, method, nil, args...); err != nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	return nil
 }
 
 func (c Client) Accounts(ctx context.Context) ([]Account, error) {
-	var out []Account
-	if err := c.obj.CallWithContext(ctx, Interface+".Accounts", 0).Store(&out); err != nil {
-		return nil, fmt.Errorf("%s: list the accounts: %w", BusName, err)
-	}
-	return out, nil
+	return ask[[]Account](ctx, c, "list the accounts", "Accounts")
 }
 
 func (c Client) Folders(ctx context.Context, account string) ([]Folder, error) {
-	var out []Folder
-	if err := c.obj.CallWithContext(ctx, Interface+".Folders", 0, account).Store(&out); err != nil {
-		return nil, fmt.Errorf("%s: list the folders of account %s: %w", BusName, account, err)
-	}
-	return out, nil
+	return ask[[]Folder](ctx, c, "list the folders of account "+account, "Folders", account)
 }
 
 func (c Client) SignIn(ctx context.Context, account string) (string, error) {
-	var url string
-	if err := c.obj.CallWithContext(ctx, Interface+".SignIn", 0, account).Store(&url); err != nil {
-		return "", fmt.Errorf("%s: sign in account %s: %w", BusName, account, err)
-	}
-	return url, nil
+	return ask[string](ctx, c, "sign in account "+account, "SignIn", account)
 }
 
 func (c Client) Sync(ctx context.Context, account string) error {
-	if err := c.obj.CallWithContext(ctx, Interface+".Sync", 0, account).Err; err != nil {
-		return fmt.Errorf("%s: sync account %s: %w", BusName, account, err)
-	}
-	return nil
+	return c.tell(ctx, "sync account "+account, "Sync", account)
 }
 
 func (c Client) NewestUnread(ctx context.Context, account, folder string, limit uint32) ([]Summary, error) {
-	var out []Summary
-	if err := c.obj.CallWithContext(ctx, Interface+".NewestUnread", 0, account, folder, limit).Store(&out); err != nil {
-		return nil, fmt.Errorf("%s: read the newest %d unread of account %s folder %q: %w", BusName, limit, account, folder, err)
-	}
-	return out, nil
+	return ask[[]Summary](ctx, c, fmt.Sprintf("read the newest %d unread of account %s folder %q", limit, account, folder), "NewestUnread", account, folder, limit)
 }
 
 func (c Client) MarkRead(ctx context.Context, ids []int64, read bool) error {
-	if err := c.obj.CallWithContext(ctx, Interface+".MarkRead", 0, ids, read).Err; err != nil {
-		return fmt.Errorf("%s: mark messages %v read=%t: %w", BusName, ids, read, err)
-	}
-	return nil
+	return c.tell(ctx, fmt.Sprintf("mark messages %v read=%t", ids, read), "MarkRead", ids, read)
 }
 
 func (c Client) Archive(ctx context.Context, ids []int64) error {
-	if err := c.obj.CallWithContext(ctx, Interface+".Archive", 0, ids).Err; err != nil {
-		return fmt.Errorf("%s: archive messages %v: %w", BusName, ids, err)
-	}
-	return nil
+	return c.tell(ctx, fmt.Sprintf("archive messages %v", ids), "Archive", ids)
 }

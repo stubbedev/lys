@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/mail/mailto"
 	"github.com/stubbedev/lys/shell/service/contacts"
 	"github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/mail"
 )
 
 // ContactBook is the address book as the launcher reads it
@@ -175,7 +176,7 @@ func (p *people) Actions(e Entry) []Action {
 	if p.mail != nil && len(c.Emails) > 0 {
 		for _, addr := range c.Emails {
 			title := eachTitle(c.Emails, addr, "launcher-mail-compose", "launcher-contact-compose-to", "address")
-			actions = append(actions, composeAction(*p.mail, title, []string{recipient(c, addr)}, nil))
+			actions = append(actions, composeAction(*p.mail, title, mail.NewMessage{To: []string{recipient(c, addr)}}))
 		}
 		actions = append(actions, p.mailFrom(c))
 	}

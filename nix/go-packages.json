@@ -11116,6 +11116,7 @@
     ],
     "external": [
       "context",
+      "errors",
       "fmt",
       "os",
       "time"
@@ -11125,7 +11126,6 @@
       "lib/testhome"
     ],
     "testExternal": [
-      "errors",
       "io",
       "path/filepath",
       "strings",
@@ -11171,7 +11171,6 @@
     ],
     "external": [
       "context",
-      "errors",
       "fmt",
       "os"
     ],
@@ -11179,6 +11178,7 @@
       "lib/intconv"
     ],
     "testExternal": [
+      "errors",
       "strings",
       "syscall",
       "testing"
@@ -13570,6 +13570,7 @@
   "settings/internal/accounts": {
     "imports": [
       "desktop/useraccount",
+      "lib/dbusx",
       "lib/shacrypt",
       "lib/third_party/godbus"
     ],

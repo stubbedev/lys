@@ -288,7 +288,7 @@ func snippetOf(rows []msgRow, id int64) string {
 }
 
 func (r *reader) unshown(ctx context.Context, mail Mail, id int64, snippet string, err error) error {
-	if mailapi.NoSuchMessage(err) {
+	if errors.Is(err, mailapi.ErrNoSuchMessage) {
 		return err
 	}
 	env, eerr := mail.Envelope(ctx, id)
@@ -300,7 +300,7 @@ func (u *unshown) Error() string { return fmt.Sprintf("message %d: %v", u.id, u.
 func (u *unshown) Unwrap() error { return u.err }
 
 func (r *reader) failed(err error) {
-	if mailapi.NoSuchMessage(err) {
+	if errors.Is(err, mailapi.ErrNoSuchMessage) {
 		r.c.cfg.Log.Printf("mail: %v", err)
 		r.gone()
 		return

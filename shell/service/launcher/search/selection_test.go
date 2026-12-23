@@ -84,7 +84,7 @@ func TestSelectedTextCanBeSentByMailWithItsBodyAndOffersNothingWithoutMail(t *te
 	s := NewSelection(SelectionDeps{Read: selecting(SelectedText("the plan"), nil), Mail: &m})
 	actions := s.Actions(loaded(t, s)[0])
 	runEnding(t, actionTitled(t, actions, i18n.T("launcher-action-send-by-mail")).Run(context.Background()))
-	if got := f.noted(); !slices.Equal(got, []string{`composeText [] "the plan" tok`}) {
+	if got := f.noted(); !slices.Equal(got, []string{`compose [] "the plan" [] tok`}) {
 		t.Errorf("calls %q, want the text as the message's body", got)
 	}
 	off := NewSelection(SelectionDeps{Read: selecting(SelectedText("the plan"), nil)})
