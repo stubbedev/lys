@@ -451,8 +451,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	if has(config.SearchFiles) && d.Files != nil {
 		fc := filesCfg
 		fc.Index = d.Files
-		key := fmt.Sprintf("files\x00%p\x00%s\x00%t\x00%t\x00%t\x00%t", d.Files, home, cfg.Previews, send != nil, sendFile != nil, d.FileOps != nil)
-		r.add(config.SearchFiles, keep(key, stagedSource(NewFiles(d.Env, fc)), keepSpec{changes: d.Files.Changes}))
+		r.add(config.SearchFiles, NewFiles(d.Env, fc))
 	}
 	if d.Contents != nil && has(config.SearchFileContents) {
 		r.add(config.SearchFileContents, NewFileContents(d.Env, filesCfg, d.Contents))

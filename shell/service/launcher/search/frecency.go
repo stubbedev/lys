@@ -204,15 +204,17 @@ func boostOf(count float64) int {
 	return min(int(math.Round(boostPerDoubling*gomath.Log2(1+count))), boostMax)
 }
 
-// Boost is the score key's history adds, overall.
-func (f *Frecency) Boost(key string) int {
+// Boosts are the scores the keys' histories add, overall, for every key
+// learned.
+func (f *Frecency) Boosts() map[string]int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	r := f.entries[key]
-	if r == nil {
-		return 0
+	now := f.now().Unix()
+	out := make(map[string]int, len(f.entries))
+	for key, r := range f.entries {
+		out[key] = boostOf(decay(r.Score, r.At, now))
 	}
-	return boostOf(decay(r.Score, r.At, f.now().Unix()))
+	return out
 }
 
 // QueryBoostsInto fills into, empty, with each key picked for query (or a

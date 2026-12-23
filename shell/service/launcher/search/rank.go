@@ -36,17 +36,13 @@ type hit struct {
 	score int32
 }
 
-// corpus is one provider's rows prepared for matching, on the engine
-// goroutine. titles and full are slices of one arena per publish.
+// corpus is one provider's rows matched against the query, on the engine
+// goroutine. The matcher reads them as they were published, so a list kept
+// between sessions costs the next one nothing.
 type corpus struct {
 	prov    Provider
 	spec    Spec
 	entries []Entry
-	titles  [][]rune
-	full    [][]rune
-	boost   []int32
-	// quick is each row's hint saying its quick key, "" for none.
-	quick []string
 	// hits are every match of lastQuery with its match score, so a query
 	// extending it rescans only them. Scores carry no query boost, so
 	// they stay valid while the query narrows.
@@ -80,57 +76,44 @@ func (c *corpus) forget() {
 	c.scanned, c.lastQuery = false, ""
 }
 
-// learning is what a corpus reads of what was learned as its rows land:
-// a key's boost and the hint saying its quick key, "" for none.
-type learning interface {
-	boost(key string) int
-	quickHint(key string) string
-}
-
-// set replaces the rows, each read in learned.
-func (c *corpus) set(entries []Entry, learned learning) {
+// set replaces the rows.
+func (c *corpus) set(entries []Entry) {
 	c.entries = entries
 	c.scanned, c.lastQuery = false, ""
-	c.titles = slices.Grow(c.titles[:0], len(entries))[:len(entries)]
-	c.full = slices.Grow(c.full[:0], len(entries))[:len(entries)]
-	c.boost = slices.Grow(c.boost[:0], len(entries))[:len(entries)]
-	c.quick = slices.Grow(c.quick[:0], len(entries))[:len(entries)]
-	size := 0
-	for i := range entries {
-		e := &entries[i]
-		size += len(e.Title) + len(e.Subtitle) + len(e.Keywords) + 2
-	}
-	arena := make([]rune, 0, size)
-	// size counts bytes, so it holds every rune and the arena never moves
-	// under the slices taken of it.
-	for i := range entries {
-		e := &entries[i]
-		start := len(arena)
-		arena = launchermatch.AppendHaystack(arena, e.Title)
-		titleEnd := len(arena)
-		if e.Subtitle != "" {
-			arena = launchermatch.AppendHaystack(append(arena, ' '), e.Subtitle)
-		}
-		if e.Keywords != "" {
-			arena = launchermatch.AppendHaystack(append(arena, ' '), e.Keywords)
-		}
-		c.titles[i] = arena[start:titleEnd:titleEnd]
-		c.full[i] = arena[start:len(arena):len(arena)]
-		c.boost[i] = intconv.Clamp[int32](learned.boost(e.Learn))
-		c.quick[i] = learned.quickHint(e.Learn)
-	}
 }
 
-// matchOne scores one entry: its title, else the whole of it for less.
-func (c *corpus) matchOne(q *launchermatch.FuzzyQuery, i int) (int32, bool) {
-	c.tested++
-	if s, ok := q.Score(c.titles[i]); ok {
-		return intconv.Clamp[int32](s), true
-	}
-	if len(c.full[i]) == len(c.titles[i]) {
+// matcher matches rows against a query, over memory reused from one to
+// the next.
+type matcher struct {
+	query launchermatch.FuzzyQuery
+	hay   []rune
+}
+
+// score is e's: its title's, else its whole text's for less.
+func (m *matcher) score(e *Entry) (int32, bool) {
+	if m.query.Misses(nil, e.Title, e.Subtitle, e.Keywords) {
 		return 0, false
 	}
-	if s, ok := q.Score(c.full[i]); ok {
+	m.hay = launchermatch.AppendHaystack(m.hay[:0], e.Title)
+	title := len(m.hay)
+	for _, more := range [...]string{e.Subtitle, e.Keywords} {
+		if more != "" {
+			m.hay = launchermatch.AppendHaystack(append(m.hay, ' '), more)
+		}
+	}
+	return scoreRow(&m.query, m.hay, title)
+}
+
+// scoreRow scores a row's whole text, its title the first title
+// characters of it: the title alone, else the whole for less.
+func scoreRow(q *launchermatch.FuzzyQuery, whole []rune, title int) (int32, bool) {
+	if s, ok := q.Score(whole[:title]); ok {
+		return intconv.Clamp[int32](s), true
+	}
+	if len(whole) == title {
+		return 0, false
+	}
+	if s, ok := q.Score(whole); ok {
 		return intconv.Clamp[int32](max(s-subtitlePenalty, 1)), true
 	}
 	return 0, false
@@ -138,24 +121,27 @@ func (c *corpus) matchOne(q *launchermatch.FuzzyQuery, i int) (int32, bool) {
 
 // scan brings hits up to query: only the last query's hits when query
 // extends it, a query that narrows matching a subset by construction.
-func (c *corpus) scan(q *launchermatch.FuzzyQuery, query string) {
-	if c.scanned && c.lastQuery != "" && strings.HasPrefix(query, c.lastQuery) {
+func (c *corpus) scan(m *matcher, query string) {
+	narrowed := c.scanned && c.lastQuery != "" && strings.HasPrefix(query, c.lastQuery)
+	c.scanned, c.lastQuery = true, query
+	if narrowed {
+		c.tested += uint64(len(c.hits))
 		kept := c.hits[:0]
 		for _, h := range c.hits {
-			if s, ok := c.matchOne(q, int(h.index)); ok {
+			if s, ok := m.score(&c.entries[h.index]); ok {
 				kept = append(kept, hit{index: h.index, score: s})
 			}
 		}
 		c.hits = kept
-	} else {
-		c.hits = c.hits[:0]
-		for i := range c.entries {
-			if s, ok := c.matchOne(q, i); ok {
-				c.hits = append(c.hits, hit{index: intconv.Clamp[int32](i), score: s})
-			}
+		return
+	}
+	c.tested += uint64(len(c.entries))
+	c.hits = c.hits[:0]
+	for i := range c.entries {
+		if s, ok := m.score(&c.entries[i]); ok {
+			c.hits = append(c.hits, hit{index: intconv.Clamp[int32](i), score: s})
 		}
 	}
-	c.scanned, c.lastQuery = true, query
 }
 
 // ranked is a candidate row on its way into the list.
@@ -164,9 +150,14 @@ type ranked struct {
 	index  int32
 	score  int32
 	// answer is an Answerer's or a Searcher's row, which indexes nothing;
-	// title is a Searcher's row's title as the matcher read it.
+	// found marks the Searcher's.
 	answer *Entry
-	title  []rune
+	found  bool
+}
+
+// foundRow is a Searcher's row f of c, scored score.
+func foundRow(c *corpus, f *Found, score int32) ranked {
+	return ranked{corpus: c, answer: &f.Entry, found: true, score: score}
 }
 
 func (r ranked) entry() *Entry {

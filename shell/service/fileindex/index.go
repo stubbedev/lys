@@ -7,6 +7,7 @@ import (
 	"log"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -85,6 +86,15 @@ type File struct {
 
 // Path is the file's full path.
 func (f File) Path() string { return join(f.Folder, f.Name) }
+
+// AppendPath appends the file's full path to dst.
+func (f File) AppendPath(dst []byte) []byte {
+	dst = append(dst, f.Folder...)
+	if !strings.HasSuffix(f.Folder, "/") {
+		dst = append(dst, '/')
+	}
+	return append(dst, f.Name...)
+}
 
 // Snapshot is the index at one moment. It is never written again.
 type Snapshot struct {

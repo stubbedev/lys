@@ -15662,6 +15662,7 @@
       "lib/logtest",
       "lib/pulse/native",
       "lib/pulse/pulsetest",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
       "shell/internal/gpuhost",
@@ -15675,7 +15676,6 @@
       "image/png",
       "os/exec",
       "regexp",
-      "runtime",
       "strconv",
       "testing"
     ]
@@ -19278,6 +19278,7 @@
       "sync"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/waittest"
     ],
     "testExternal": [
@@ -19287,7 +19288,6 @@
       "os",
       "os/exec",
       "path/filepath",
-      "runtime",
       "strings",
       "sync/atomic",
       "testing"

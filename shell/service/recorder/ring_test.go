@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"sync/atomic"
@@ -16,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/media/mux"
 	"github.com/stubbedev/lys/lib/media/opus"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -238,13 +238,7 @@ func TestPinnedChunksAreNotRecycledUnderASave(t *testing.T) {
 // Closing the ring lets go of every chunk: the heap returns to where it
 // was before it filled.
 func TestClosedRingFreesItsMemory(t *testing.T) {
-	heap := func() uint64 {
-		runtime.GC()
-		var m runtime.MemStats
-		runtime.ReadMemStats(&m)
-		return m.HeapAlloc
-	}
-	before := heap()
+	before := testbuild.LiveHeap()
 	buf := make([]byte, 64<<10)
 	r := newReplayRing(10*time.Second, nil, nil)
 	feed := &ringFeed{r: r, fps: 60, gop: 120, video: func(i int) []byte { return synthetic(buf, len(buf), i) }}
@@ -258,7 +252,7 @@ func TestClosedRingFreesItsMemory(t *testing.T) {
 	if held := r.Bytes(); held != 0 {
 		t.Errorf("a closed ring reports %d bytes", held)
 	}
-	if after := heap(); after > before+2<<20 {
+	if after := testbuild.LiveHeap(); after > before+2<<20 {
 		t.Errorf("heap %d bytes after closing, %d before: the ring's chunks were kept", after, before)
 	}
 }

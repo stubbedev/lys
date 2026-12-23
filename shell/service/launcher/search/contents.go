@@ -5,8 +5,8 @@ import (
 	"log"
 	"path/filepath"
 	"strconv"
-	"strings"
 
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/contentindex"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -68,13 +68,12 @@ func (c *Contents) Query(ctx context.Context, query string, publish func([]Entry
 	if ctx.Err() != nil {
 		return
 	}
-	var block strings.Builder
 	entries := make([]Entry, len(hits))
 	data := make([]fileData, len(hits))
 	icons := map[string]launcher.Icon{}
 	for i, h := range hits {
 		data[i] = fileData{path: h.Path}
-		e := c.files.entry(&data[i], fileRow{title: filepath.Base(h.Path), shown: c.files.displayDir(filepath.Dir(h.Path), &block)}, icons)
+		e := c.files.entry(&data[i], fileRow{title: filepath.Base(h.Path), shown: xdg.CollapseHome(filepath.Dir(h.Path), c.files.cfg.Home)}, icons)
 		e.ID = "content:" + strconv.FormatInt(h.ID, 10)
 		if c.files.cfg.Previews {
 			id := h.ID

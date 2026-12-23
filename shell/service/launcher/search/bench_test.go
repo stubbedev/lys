@@ -29,7 +29,7 @@ func benchEngine(n int) (*Engine, *levelState) {
 	e := newEngine()
 	st := &levelState{level: &Level{}}
 	c := newCorpus(&fakeProvider{spec: Spec{Section: SectionFiles}})
-	c.set(benchEntries(n), noLearning{})
+	c.set(benchEntries(n))
 	st.corpora = []*corpus{c}
 	e.stack = []*levelState{st}
 	return e, st
@@ -71,24 +71,13 @@ func BenchmarkTyping(b *testing.B) {
 	}
 }
 
-// BenchmarkPublish prepares rows for matching.
-func BenchmarkPublish(b *testing.B) {
-	entries := benchEntries(30000)
-	c := newCorpus(&fakeProvider{spec: Spec{Section: SectionFiles}})
-	b.ReportAllocs()
-	for b.Loop() {
-		c.set(entries, noLearning{})
-	}
-}
-
 // BenchmarkHighlights is the cost of one visible row's highlights.
 func BenchmarkHighlights(b *testing.B) {
 	q := launchermatch.NewFuzzyQuery("vsc")
-	hay := launchermatch.Haystack("Visual Studio Code - Insiders")
 	dst := make([]int, 0, 8)
 	b.ReportAllocs()
 	for b.Loop() {
-		dst = q.AppendPositions(dst[:0], hay)
+		dst = q.AppendTextPositions(dst[:0], "Visual Studio Code - Insiders")
 	}
 }
 
@@ -110,18 +99,21 @@ func BenchmarkLoadEmoji(b *testing.B) {
 	}
 }
 
-// BenchmarkFilesEntries builds thirty thousand file rows.
-func BenchmarkFilesEntries(b *testing.B) {
-	snap := &fileindex.Snapshot{Ready: true, Files: make([]fileindex.File, 30000)}
-	for i := range snap.Files {
-		name := "report-" + strconv.Itoa(i) + ".txt"
-		snap.Files[i] = fileindex.File{Folder: "/home/x/Documents/project-" + strconv.Itoa(i/100), Name: name, Fold: name}
-	}
-	f := NewFiles(Env{}, FilesConfig{Home: "/home/x", Previews: true})
+// BenchmarkFilesSearch answers a word typed a letter at a time over fifty
+// thousand files.
+func BenchmarkFilesSearch(b *testing.B) {
+	f := NewFiles(Env{}, FilesConfig{Index: newFakeIndex(bigSnapshot(fileindex.DefaultMax)), Home: "/home/x", Previews: true})
 	b.ReportAllocs()
 	for b.Loop() {
-		f.entries(snap)
+		for _, q := range []string{"re", "rep", "report-12", "zq"} {
+			f.Search(asking(q, SectionFiles.rowCap()))
+		}
 	}
+}
+
+// asking is a Searcher asked query, nothing learned.
+func asking(query string, limit int) Ask {
+	return Ask{Query: launchermatch.NewFuzzyQuery(query), Text: query, Limit: limit}
 }
 
 // Answering a keystroke allocates nothing once warm: a regression fails
@@ -145,9 +137,8 @@ func TestAnsweringAQueryAllocatesNothing(t *testing.T) {
 
 func TestHighlightsAllocateNothing(t *testing.T) {
 	q := launchermatch.NewFuzzyQuery("vsc code")
-	hay := launchermatch.Haystack("Visual Studio Code - Insiders")
 	dst := make([]int, 0, 16)
-	if got := testing.AllocsPerRun(20, func() { dst = q.AppendPositions(dst[:0], hay) }); got != 0 {
+	if got := testing.AllocsPerRun(20, func() { dst = q.AppendTextPositions(dst[:0], "Visual Studio Code - Insiders") }); got != 0 {
 		t.Errorf("%v allocations per row", got)
 	}
 }
@@ -201,9 +192,3 @@ func TestTypingRescansOnlyWhatMatched(t *testing.T) {
 		t.Errorf("a shorter query tested %d rows, want all 5000: its matches are not a subset", back)
 	}
 }
-
-// noLearning is a store that learned nothing.
-type noLearning struct{}
-
-func (noLearning) boost(string) int        { return 0 }
-func (noLearning) quickHint(string) string { return "" }

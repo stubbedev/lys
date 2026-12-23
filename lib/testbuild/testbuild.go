@@ -60,6 +60,16 @@ func AllocatedAfter(warm, f func()) Allocation {
 // Mallocs is how many heap objects f allocates, as Allocated counts them.
 func Mallocs(f func()) uint64 { return Allocated(f).Mallocs }
 
+// LiveHeap is the bytes of the heap still reachable, after full
+// collections: two, for a sync.Pool lets go of its objects at the second.
+func LiveHeap() uint64 {
+	runtime.GC()
+	runtime.GC()
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return m.HeapAlloc
+}
+
 const steadyRounds = 1 << 16
 
 // SteadyMallocs is how many heap objects f allocates once the runtime's

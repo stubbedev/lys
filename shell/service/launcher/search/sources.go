@@ -29,7 +29,7 @@ func treesAt(paths []string) watchPaths {
 }
 
 // Sources keeps what the panel searches and rarely changes for the
-// shell's lifetime: the rows of the apps, scripts, settings, files and
+// shell's lifetime: the rows of the apps, scripts, settings, projects and
 // emoji, and the frecency store. A session shows the rows kept from the
 // last one in its first frame and loads a source again only once a watch
 // saw its files change, so opening the panel reads nothing from the disk.
@@ -66,8 +66,8 @@ func (s *Sources) Frecency(open func() (*Frecency, error)) func() (*Frecency, er
 }
 
 // Stamped is a source whose rows come from a version of it, the token
-// its rows are as current as: the files source's is the index snapshot
-// they were built from. A Stamp compares with ==, and no two states of
+// its rows are as current as: the projects source's is the index snapshot
+// they were found in. A Stamp compares with ==, and no two states of
 // the source share one.
 //
 // A source that follows its own changes needs it: the tick that change

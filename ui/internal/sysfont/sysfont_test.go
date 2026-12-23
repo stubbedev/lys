@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"context"
 	"os"
-	"runtime"
 	"strings"
 	"testing"
 
 	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/fontscan"
 	"github.com/stubbedev/lys/ui/internal/uifont"
@@ -423,14 +423,6 @@ func TestFallbackLoadsFacesOnlyOnDemand(t *testing.T) {
 	}
 }
 
-// liveHeap returns the bytes of live heap after a full collection.
-func liveHeap() uint64 {
-	runtime.GC()
-	var m runtime.MemStats
-	runtime.ReadMemStats(&m)
-	return m.HeapAlloc
-}
-
 // A file the store knows under another family name is one face
 // whichever name reaches it: the alias resolves to the very typeface
 // the matcher handed out for the generic (#427).
@@ -492,18 +484,18 @@ func TestAFileReachedByNameThenMatcherIsParsedOnce(t *testing.T) {
 	if !found {
 		t.Skipf("every face of %s is already loaded", sans.Family())
 	}
-	before := liveHeap()
+	before := testbuild.LiveHeap()
 	named, err := s.lookup(sans.Family(), pick.aspect)
 	if err != nil {
 		t.Fatal(err)
 	}
-	parsed := liveHeap() - before
-	before = liveHeap()
+	parsed := testbuild.LiveHeap() - before
+	before = testbuild.LiveHeap()
 	generic, err := s.lookup(fontscan.SansSerif, pick.aspect)
 	if err != nil {
 		t.Fatal(err)
 	}
-	again := int64(liveHeap()) - int64(before)
+	again := int64(testbuild.LiveHeap()) - int64(before)
 	if generic.Describe() != named.Describe() {
 		t.Skipf("sans-serif at %v resolves %v, not %v", pick.aspect, generic.Describe(), named.Describe())
 	}

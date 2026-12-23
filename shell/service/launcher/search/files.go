@@ -13,12 +13,8 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
-const (
-	// recentRank lifts a recent file over one merely indexed.
-	recentRank = 24
-	// pathRowsMax bounds a directory listing answered for a typed path.
-	pathRowsMax = 30
-)
+// pathRowsMax bounds a directory listing answered for a typed path.
+const pathRowsMax = 30
 
 // FileIndex is the index the files source reads (*fileindex.Index).
 type FileIndex interface {
@@ -45,10 +41,14 @@ type FilesConfig struct {
 }
 
 // Files searches the recent files and the shell's file index, and
-// answers a typed path with its directory's contents.
+// answers a typed path with its directory's contents. The index's tens of
+// thousands of files are never published as rows: each query is matched
+// against the snapshot the index holds as it is typed, and rows are built
+// only for what shows.
 type Files struct {
-	env Env
-	cfg FilesConfig
+	env    Env
+	cfg    FilesConfig
+	search fileSearch
 }
 
 // NewFiles builds the provider.
@@ -59,21 +59,11 @@ func (*Files) Spec() Spec {
 	return Spec{Section: SectionFiles, MinQuery: 2, Weight: -8}
 }
 
-// Stamp implements Stamped: the rows are the index snapshot they were
-// built from, and a snapshot is never written again, so the index
-// holding another one says they have moved on. It is read from the
-// index rather than remembered, so a session's own provider names the
-// same version as the one that loaded them.
-func (f *Files) Stamp() any { return f.cfg.Index.Snapshot() }
-
-// Load implements Provider.
-func (f *Files) Load(ctx context.Context, publish func([]Entry)) { f.LoadStaged(ctx, publish) }
-
-// LoadStaged implements Staged: the index as it stands, and once more
-// when its first walk ends if it had not. Only the session's end before
-// that cuts it short.
-func (f *Files) LoadStaged(session context.Context, publish func([]Entry)) bool {
-	return loadIndex(session, f.cfg.Index, func(snap *fileindex.Snapshot) { publish(f.entries(snap)) })
+// Load implements Loader: it lists no rows, and publishes none to say
+// there is more to find, once the index has been read and again when its
+// first walk ends if it had not.
+func (f *Files) Load(ctx context.Context, publish func([]Entry)) {
+	loadIndex(ctx, f.cfg.Index, func(*fileindex.Snapshot) { publish(nil) })
 }
 
 // loadIndex hands show the index as it stands, and once more when its
@@ -99,83 +89,15 @@ func loadIndex(session context.Context, index FileIndex, show func(*fileindex.Sn
 	return true
 }
 
-// entries are the rows: recents first and only once. A row's path and
-// its folder as shown live in one block the rows share, its title in
-// the index's own name, so fifty thousand rows are a few allocations
-// rather than a few per row.
-func (f *Files) entries(snap *fileindex.Snapshot) []Entry {
-	total := len(snap.Recent) + len(snap.Files)
-	seen := make(map[string]struct{}, len(snap.Recent))
-	out := make([]Entry, 0, total)
-	data := make([]fileData, total)
-	size := 0
-	for _, p := range snap.Recent {
-		size += len(p)
-	}
-	for _, file := range snap.Files {
-		size += len(file.Folder) + 1 + len(file.Name)
-	}
-	var block strings.Builder
-	block.Grow(size)
-	icons := map[string]launcher.Icon{}
-	add := func(path, title, shown string, dir bool, rank int) {
-		d := &data[len(out)]
-		*d = fileData{path: path, dir: dir}
-		out = append(out, f.entry(d, fileRow{title: title, shown: shown, rank: rank}, icons))
-	}
-	for _, p := range snap.Recent {
-		seen[p] = struct{}{}
-		add(p, p[strings.LastIndexByte(p, '/')+1:], f.displayDir(folderOf(p), &block), false, recentRank)
-	}
-	folder, shown := "", ""
-	for _, file := range snap.Files {
-		if file.Folder != folder {
-			folder, shown = file.Folder, f.displayDir(file.Folder, &block)
-		}
-		at := block.Len()
-		block.WriteString(folder)
-		if !strings.HasSuffix(folder, "/") {
-			block.WriteByte('/')
-		}
-		block.WriteString(file.Name)
-		path := block.String()[at:]
-		if _, dup := seen[path]; dup {
-			continue
-		}
-		add(path, file.Name, shown, file.Dir, 0)
-	}
-	return out
-}
-
-// folderOf is the folder path is in.
-func folderOf(path string) string { return path[:max(strings.LastIndexByte(path, '/'), 1)] }
-
-// displayDir is dir as shown: under the home directory, ~/. Outside it
-// dir's own bytes serve, and within it the shortened form goes in the
-// shared block.
-func (f *Files) displayDir(dir string, block *strings.Builder) string {
-	rest, ok := xdg.CutHome(dir, f.cfg.Home)
-	if !ok {
-		return dir
-	}
-	start := block.Len()
-	block.WriteByte('~')
-	block.WriteString(rest)
-	return block.String()[start:]
-}
-
-// fileRow is how a file's row reads: its title, the folder shown under
-// it, and its rank.
-type fileRow struct {
-	title, shown string
-	rank         int
-}
+// fileRow is how a file's row reads: its title and the folder shown under
+// it.
+type fileRow struct{ title, shown string }
 
 // entry is d's row; icons keeps each extension's icon once looked up,
 // nil keeps none.
 func (f *Files) entry(d *fileData, row fileRow, icons map[string]launcher.Icon) Entry {
 	path := d.path
-	e := Entry{ID: path, Learn: path, Title: row.title, Subtitle: row.shown, Data: d, Rank: row.rank}
+	e := Entry{ID: path, Learn: path, Title: row.title, Subtitle: row.shown, Data: d}
 	if d.dir {
 		e.Icon = iconFolder
 		e.Completion = strings.TrimSuffix(e.Subtitle, "/") + "/" + e.Title + "/"
@@ -222,8 +144,7 @@ func (f *Files) Answer(query string) []Entry {
 		return nil
 	}
 	folded := strings.ToLower(prefix)
-	var block strings.Builder
-	shown := f.displayDir(filepath.Clean(dir), &block)
+	shown := xdg.CollapseHome(filepath.Clean(dir), f.cfg.Home)
 	out := make([]Entry, 0, min(len(listing), pathRowsMax))
 	for _, d := range listing {
 		name := d.Name()

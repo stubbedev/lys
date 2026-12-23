@@ -65,16 +65,22 @@ func TestFilesRowsAreTheRecentThenTheIndexedOnce(t *testing.T) {
 		indexed("/srv", "data.csv", false),
 		indexed("/", "top.txt", false),
 	}}
-	rows := NewFiles(Env{}, FilesConfig{Index: newFakeIndex(snap), Home: home}).entries(snap)
+	files := NewFiles(Env{}, FilesConfig{Index: newFakeIndex(snap), Home: home})
+	rows := foundEntries(files.Search(asking("", flatRowCap)))
 	if got, want := entryTitles(rows), []string{"plan.md", "drafts", "data.csv", "top.txt"}; !slices.Equal(got, want) {
 		t.Fatalf("rows %v, want %v: the recent file once, first", got, want)
 	}
-	for i, want := range []struct {
-		id, subtitle string
-		rank         int
-	}{{home + "/notes/plan.md", "~/notes", recentRank}, {home + "/notes/drafts", "~/notes", 0}, {"/srv/data.csv", "/srv", 0}, {"/top.txt", "/", 0}} {
-		if r := rows[i]; r.ID != want.id || r.Subtitle != want.subtitle || r.Rank != want.rank {
-			t.Errorf("row %d = %q in %q ranked %d, want %q in %q ranked %d", i, r.ID, r.Subtitle, r.Rank, want.id, want.subtitle, want.rank)
+	for i, want := range []struct{ id, subtitle string }{{home + "/notes/plan.md", "~/notes"}, {home + "/notes/drafts", "~/notes"}, {"/srv/data.csv", "/srv"}, {"/top.txt", "/"}} {
+		if r := rows[i]; r.ID != want.id || r.Subtitle != want.subtitle {
+			t.Errorf("row %d = %q in %q, want %q in %q", i, r.ID, r.Subtitle, want.id, want.subtitle)
+		}
+		if found, ok := files.Find(want.id); !ok || found.Entry.ID != want.id || found.Entry.Subtitle != want.subtitle {
+			t.Errorf("finding %q gave %q in %q (found %v)", want.id, found.Entry.ID, found.Entry.Subtitle, ok)
+		}
+	}
+	for _, id := range []string{home + "/notes/gone.md", home + "/notes", "plan.md", "", "/"} {
+		if found, ok := files.Find(id); ok {
+			t.Errorf("finding %q gave %q", id, found.Entry.ID)
 		}
 	}
 	if rows[1].Completion != "~/notes/drafts/" || rows[2].Completion != "" {
@@ -82,12 +88,36 @@ func TestFilesRowsAreTheRecentThenTheIndexedOnce(t *testing.T) {
 	}
 }
 
-// keptOver is a Files over idx kept by a Sources following the index:
+func foundEntries(found []Found) []Entry {
+	out := make([]Entry, len(found))
+	for i, f := range found {
+		out[i] = f.Entry
+	}
+	return out
+}
+
+// indexedRows is a source publishing a row for every file of the index,
+// the recent ones first, versioned by the snapshot it read.
+type indexedRows struct {
+	fakeProvider
+	index FileIndex
+}
+
+func (p *indexedRows) Stamp() any { return p.index.Snapshot() }
+
+func (p *indexedRows) Load(ctx context.Context, publish func([]Entry)) { p.LoadStaged(ctx, publish) }
+
+func (p *indexedRows) LoadStaged(ctx context.Context, publish func([]Entry)) bool {
+	return loadIndex(ctx, p.index, func(snap *fileindex.Snapshot) {
+		publish(foundEntries(NewFiles(Env{}, FilesConfig{Index: newFakeIndex(snap)}).Search(asking("", flatRowCap))))
+	})
+}
+
+// keptOver is a source over idx kept by a Sources following the index:
 // the provider a session loads, and whether the rows kept are there and
 // current.
 func keptOver(idx FileIndex) (Loader, func() (kept []string, has, fresh bool)) {
-	files := NewFiles(Env{}, FilesConfig{Index: idx, Home: "/home/x"})
-	p := NewSources(nil, time.Now).keep("files", stagedSource(files), keepSpec{changes: idx.Changes})
+	p := NewSources(nil, time.Now).keep("files", stagedSource(&indexedRows{index: idx}), keepSpec{changes: idx.Changes})
 	return p, func() ([]string, bool, bool) {
 		entries, has, fresh := p.(rowsKeeper).keptRows()
 		return entryTitles(entries), has, fresh
@@ -109,7 +139,7 @@ func readyWith(names ...string) *fileindex.Snapshot {
 // Before the index's first walk ends the rows are the recent files, and
 // the walk's end publishes the whole list, which is kept even when the
 // session ends as it arrives.
-func TestFilesWaitForTheFirstWalkAndKeepIt(t *testing.T) {
+func TestASourceOverTheIndexWaitsForTheFirstWalkAndKeepsIt(t *testing.T) {
 	idx := newFakeIndex(notReady())
 	p, keptRows := keptOver(idx)
 	session, end := context.WithCancel(context.Background())
@@ -134,7 +164,7 @@ func TestFilesWaitForTheFirstWalkAndKeepIt(t *testing.T) {
 
 // A session that ends before the first walk does keeps nothing: the next
 // one loads again.
-func TestFilesTheSessionLeftBeforeTheWalkAreNotKept(t *testing.T) {
+func TestRowsTheSessionLeftBeforeTheWalkAreNotKept(t *testing.T) {
 	p, keptRows := keptOver(newFakeIndex(notReady()))
 	session, end := context.WithCancel(context.Background())
 	defer end()
@@ -153,7 +183,7 @@ func TestFilesTheSessionLeftBeforeTheWalkAreNotKept(t *testing.T) {
 // held one snapshot are stale as soon as it holds another, even when the
 // tick has not reached the keeper, the next load carries the new file,
 // and an index that stood still leaves them current.
-func TestTheKeptFilesGoStaleOnTheIndexesVersionNotItsTick(t *testing.T) {
+func TestTheKeptRowsGoStaleOnTheIndexesVersionNotItsTick(t *testing.T) {
 	idx := newFakeIndex(readyWith("a.txt"))
 	p, keptRows := keptOver(idx)
 	p.Load(context.Background(), func([]Entry) {})
@@ -173,7 +203,7 @@ func TestTheKeptFilesGoStaleOnTheIndexesVersionNotItsTick(t *testing.T) {
 	}
 }
 
-func TestTheKeptFilesGoStaleWhenTheIndexPublishes(t *testing.T) {
+func TestTheKeptRowsGoStaleWhenTheIndexPublishes(t *testing.T) {
 	idx := newFakeIndex(readyWith("a.txt"))
 	p, keptRows := keptOver(idx)
 	p.Load(context.Background(), func([]Entry) {})
@@ -188,30 +218,62 @@ func TestTheKeptFilesGoStaleWhenTheIndexPublishes(t *testing.T) {
 	}
 }
 
-// A panel opened after the index moved on shows its file, even when the
-// tick announcing it has not reached the keeper: the rows the keeper
-// holds are the earlier index's, and its version says so at once.
-func TestAPanelOpenedAfterTheIndexMovedOnShowsItsFile(t *testing.T) {
-	idx := newFakeIndex(readyWith("a.txt"))
-	sources := NewSources(nil, time.Now)
-	p := sources.keep("files", stagedSource(NewFiles(Env{}, FilesConfig{Index: idx, Home: "/home/x"})), keepSpec{changes: idx.Changes})
-	panel := func() *Level { return &Level{Providers: []Provider{p}, Query: "txt"} }
+// Before the index's first walk ends an open panel shows the recent files
+// that match, and the walk's end adds the indexed ones with nothing typed.
+func TestAnOpenPanelShowsTheFilesOnceTheFirstWalkEnds(t *testing.T) {
+	idx := newFakeIndex(notReady())
+	s := &sink{}
+	startLevel(t, s, &Level{Providers: []Provider{NewFiles(Env{}, FilesConfig{Index: idx, Home: "/home/x"})}, Query: "txt"}, nil)
+	until(t, s, "#"+SectionFiles.Title(), "recent.txt")
+	idx.publish(readyWith("a.txt"))
+	until(t, s, "#"+SectionFiles.Title(), "recent.txt", "a.txt")
+	if !s.last().Late {
+		t.Error("the walk's files came as an answer to a query, want them late")
+	}
+}
+
+// A session left before the first walk ended stops waiting for it, and
+// the next one finds what the walk read.
+func TestASessionLeftBeforeTheWalkEndsAndTheNextFindsItsFiles(t *testing.T) {
+	idx := newFakeIndex(notReady())
+	panel := func() *Level {
+		return &Level{Providers: []Provider{NewFiles(Env{}, FilesConfig{Index: idx, Home: "/home/x"})}, Query: "a.txt"}
+	}
 	first := &sink{}
-	startLevel(t, first, panel(), nil)
-	waittest.Until(t, func() bool {
-		got := titles(first.last())
-		return slices.Contains(got, "recent.txt") && slices.Contains(got, "a.txt")
-	}, "the first panel's rows")
+	session(t, first, panel(), nil)()
+	idx.publish(readyWith("a.txt"))
+	second := &sink{}
+	session(t, second, panel(), nil)
+	if got := titles(firstFrame(t, second)); !slices.Contains(got, "a.txt") {
+		t.Errorf("the second session's first frame = %q, want the walked file", got)
+	}
+}
+
+// A panel shows a file the index took meanwhile, even when the tick
+// announcing it is not read yet: one opened after it in its first frame,
+// one open already with the next query.
+func TestAPanelShowsAFileTheIndexTookMeanwhile(t *testing.T) {
+	idx := newFakeIndex(readyWith("a.txt"))
+	panel := func() *Level {
+		return &Level{Providers: []Provider{NewFiles(Env{}, FilesConfig{Index: idx, Home: "/home/x"})}, Query: "txt"}
+	}
+	first := &sink{}
+	e := startLevel(t, first, panel(), nil)
+	until(t, first, "#"+SectionFiles.Title(), "recent.txt", "a.txt")
 	idx.mu.Lock()
 	idx.mute = true
 	idx.mu.Unlock()
 	idx.publish(readyWith("a.txt", "b.txt"))
 	second := &sink{}
 	startLevel(t, second, panel(), nil)
-	waittest.Until(t, func() bool { return slices.Contains(titles(second.last()), "b.txt") }, "the panel's rows to carry the new file")
-	if got := titles(second.last()); !slices.Contains(got, "a.txt") {
-		t.Errorf("the rows are %v, want both files", got)
+	if got, want := titles(firstFrame(t, second)), []string{"#" + SectionFiles.Title(), "recent.txt", "a.txt", "b.txt"}; !slices.Equal(got, want) {
+		t.Errorf("a panel opened after the index moved shows %q, want %q", got, want)
 	}
+	e.SetQuery("b.txt", 1)
+	until(t, first, "#"+SectionFiles.Title(), "b.txt")
+	idx.publish(readyWith("a.txt"))
+	e.SetQuery("txt", 2)
+	until(t, first, "#"+SectionFiles.Title(), "recent.txt", "a.txt")
 }
 
 // A file created under the roots is a row as soon as the index has seen
@@ -227,20 +289,15 @@ func TestTheFilesSourceFindsANewFileWithoutWaiting(t *testing.T) {
 	}
 	t.Cleanup(ix.Close)
 	waittest.Until(t, func() bool { return ix.Snapshot().Ready }, "the first walk")
-	p, keptRows := keptOver(ix)
-	p.Load(context.Background(), func([]Entry) {})
-	if got, _, fresh := keptRows(); !fresh || !slices.Equal(got, []string{"old.txt"}) {
-		t.Fatalf("the first load kept %v (current %v)", got, fresh)
+	files := NewFiles(Env{}, FilesConfig{Index: ix, Home: home})
+	rows := func() []string { return entryTitles(foundEntries(files.Search(asking("txt", flatRowCap)))) }
+	if got := rows(); !slices.Equal(got, []string{"old.txt"}) {
+		t.Fatalf("the rows are %v, want the file there", got)
 	}
 	if err := os.WriteFile(filepath.Join(home, "new.txt"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	waittest.Until(t, func() bool { _, _, fresh := keptRows(); return !fresh }, "the index to see the new file")
-	var last []string
-	p.Load(context.Background(), func(e []Entry) { last = entryTitles(e) })
-	if !slices.Contains(last, "new.txt") || !slices.Contains(last, "old.txt") {
-		t.Errorf("after the file was created the rows are %v", last)
-	}
+	waittest.Until(t, func() bool { return slices.Equal(rows(), []string{"new.txt", "old.txt"}) }, "the created file's row")
 }
 
 // fileActionsEnv records what Reveal in Files showed and the apps Open

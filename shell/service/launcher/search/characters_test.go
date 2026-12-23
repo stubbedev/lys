@@ -10,7 +10,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/launchermatch"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/launcher/charnames"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -33,7 +32,7 @@ func TestCharactersReadTheTableOnTheFirstSearchOnly(t *testing.T) {
 		t.Fatal("opening the panel read the table")
 	}
 	for _, q := range []string{"right arrow", "degree"} {
-		if got := c.Search(launchermatch.NewFuzzyQuery(q), q, 4); len(got) == 0 {
+		if got := c.Search(asking(q, 4)); len(got) == 0 {
 			t.Errorf("%q found nothing", q)
 		}
 	}
@@ -84,7 +83,7 @@ func TestTheCharacterLevelListsWithAnEmptyQuery(t *testing.T) {
 
 func TestCharacterActionsCopyTheCodePointAndEntity(t *testing.T) {
 	c := NewCharacters(charnames.Shared)
-	found := c.Search(launchermatch.NewFuzzyQuery("U+2192"), "U+2192", 4)
+	found := c.Search(asking("U+2192", 4))
 	if len(found) != 1 {
 		t.Fatalf("found %d", len(found))
 	}
@@ -107,11 +106,11 @@ func TestACharacterSearchBuildsOnlyTheRowsItShows(t *testing.T) {
 	}
 	c := NewCharacters(charnames.Shared)
 	cost := func(query string) float64 {
-		q := launchermatch.NewFuzzyQuery(query)
-		if got := c.Search(q, query, 1); len(got) != 1 {
+		ask := asking(query, 1)
+		if got := c.Search(ask); len(got) != 1 {
 			t.Fatalf("%q found %d", query, len(got))
 		}
-		return testing.AllocsPerRun(10, func() { c.Search(q, query, 1) })
+		return testing.AllocsPerRun(10, func() { c.Search(ask) })
 	}
 	many, one := cost("letter"), cost("interrobang")
 	if many != one {

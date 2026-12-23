@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/launchermatch"
+	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -406,12 +407,46 @@ type Answerer interface {
 }
 
 // Searcher is a provider with too many rows to publish (every character
-// Unicode names): it matches the query against a compact table of its own,
-// on the engine goroutine, and returns at most limit rows with their
-// scores, best first, building only those. An empty query lists its first
-// rows.
+// Unicode names, every file indexed): it matches the query against a
+// compact table of its own, on the engine goroutine, and returns the rows
+// asked for with their scores, best first, building only those. An empty
+// query lists its first rows, those used most ahead. One that is a Loader
+// too publishes no rows: a publish of none says it has more to find than
+// when it was last asked.
 type Searcher interface {
-	Search(q *launchermatch.FuzzyQuery, query string, limit int) []Found
+	Search(ask Ask) []Found
+}
+
+// Recaller is a Searcher whose rows learn from their use. Used are those
+// that get used, scored by how much, the best first as a query's are.
+type Recaller interface {
+	Used(ask Ask) []Found
+}
+
+// Finder is a Searcher that finds a row by its ID, for an alias, a
+// favourite or a hotkey naming it. Find is safe on any goroutine.
+type Finder interface {
+	Find(id string) (Found, bool)
+}
+
+// Ask is what a Searcher is asked: the query compiled and as typed, at
+// most how many rows, and what was learned, which lifts the rows it names.
+type Ask struct {
+	Query   *launchermatch.FuzzyQuery
+	Text    string
+	Limit   int
+	Learned Learned
+}
+
+// Learned is the score each key's history adds: overall, naming every key
+// learned, and for the query asked.
+type Learned struct {
+	overall, query map[string]int
+}
+
+// boost is what key's history adds.
+func (l Learned) boost(key []byte) int32 {
+	return intconv.Clamp[int32](l.overall[string(key)] + l.query[string(key)])
 }
 
 // Querier is a provider whose rows answer the query by asking something
@@ -462,12 +497,10 @@ type QueryTaker interface {
 	PassQuery(ctx context.Context, e Entry, query string) Outcome
 }
 
-// Found is a row a Searcher built, its score, and its title as the matcher
-// reads it, for highlights.
+// Found is a row a Searcher built and its score.
 type Found struct {
 	Entry Entry
 	Score int32
-	Title []rune
 }
 
 // Level is one screen of the panel: the search field and what it

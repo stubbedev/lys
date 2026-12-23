@@ -16,6 +16,8 @@ import (
 // warm; a query belongs to one goroutine.
 type FuzzyQuery struct {
 	atoms []atom
+	// hay is the text AppendTextPositions last read.
+	hay []rune
 }
 
 // NewFuzzyQuery compiles text.
@@ -100,6 +102,61 @@ func (q *FuzzyQuery) Work() uint64 {
 
 // Score is hay's match quality, false when any word does not match.
 func (q *FuzzyQuery) Score(hay []rune) (int, bool) { return patternScore(q.atoms, hay) }
+
+// AppendNeeds appends to dst, for each word of the query, how many of
+// its first characters must match, in order, ahead of tail for a haystack
+// ending in tail to match it: 0 for a word tail matches alone.
+// Misses tells by them which heads are not worth scoring.
+func (q *FuzzyQuery) AppendNeeds(dst []int, tail []rune) []int {
+	for i := range q.atoms {
+		a := &q.atoms[i]
+		need := len(a.needle)
+		for j := len(tail) - 1; j >= 0 && need > 0; j-- {
+			if a.cfg.norm(tail[j]) == a.needle[need-1] {
+				need--
+			}
+		}
+		dst = append(dst, need)
+	}
+	return dst
+}
+
+// Misses reports that no haystack of parts, one after the other with a
+// space between, and then the tail AppendNeeds gave needs for (nil for no
+// tail) matches the query. It reads the parts' bytes alone, so a search
+// passes over most of a long list without preparing it; false for parts
+// that are not ASCII, which only Score can tell.
+func (q *FuzzyQuery) Misses(needs []int, parts ...string) bool {
+	for i := range q.atoms {
+		a := &q.atoms[i]
+		need := a.needle
+		if needs != nil {
+			need = need[:needs[i]]
+		}
+		for _, part := range parts {
+			for j := 0; j < len(part) && len(need) > 0; j++ {
+				c := rune(part[j])
+				if c >= utf8.RuneSelf {
+					return false
+				}
+				if a.cfg.norm(c) == need[0] {
+					need = need[1:]
+				}
+			}
+		}
+		if len(need) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// AppendTextPositions is AppendPositions in text, counted in grapheme
+// clusters.
+func (q *FuzzyQuery) AppendTextPositions(dst []int, text string) []int {
+	q.hay = AppendHaystack(q.hay[:0], text)
+	return q.AppendPositions(dst, q.hay)
+}
 
 // AppendPositions appends to dst the indices into hay of the characters
 // to highlight, ascending and distinct: each word's match, preferring

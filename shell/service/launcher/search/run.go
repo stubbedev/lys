@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
@@ -38,6 +39,21 @@ func RunRow(ctx context.Context, root *Level, id rowid.ID) (Outcome, error) {
 		return nil, fmt.Errorf("row %s: %w", id, ErrNothingToRun)
 	}
 	return actions[0].Run(ctx), nil
+}
+
+// entryOf is p's row id, among the entries it published or, for a
+// Finder, which publishes none, those it finds; nil for none.
+func entryOf(p Provider, entries []Entry, id string) *Entry {
+	if f, ok := p.(Finder); ok {
+		if found, ok := f.Find(id); ok {
+			return &found.Entry
+		}
+		return nil
+	}
+	if i := slices.IndexFunc(entries, func(e Entry) bool { return e.ID == id }); i >= 0 {
+		return &entries[i]
+	}
+	return nil
 }
 
 // FindRow is the row id names among the rows its source's providers at
@@ -75,13 +91,10 @@ func FindRow(ctx context.Context, root *Level, id rowid.ID) (Row, error) {
 					return
 				}
 				first = false
-				for i := range entries {
-					if entries[i].ID != entry {
-						continue
-					}
+				if e := entryOf(p, entries, entry); e != nil {
 					mu.Lock()
 					if !hit {
-						found, hit = Row{Entry: &entries[i], prov: p}, true
+						found, hit = Row{Entry: e, prov: p}, true
 						cancel()
 					}
 					mu.Unlock()

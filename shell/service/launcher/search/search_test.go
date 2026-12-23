@@ -219,7 +219,7 @@ func TestFrecencyDecaysAndPersistsAtomically(t *testing.T) {
 	if err := f.Record("a", "query"); err != nil {
 		t.Fatal(err)
 	}
-	fresh := f.Boost("a")
+	fresh := f.Boosts()["a"]
 	if fresh == 0 {
 		t.Fatal("a use must count")
 	}
@@ -235,13 +235,13 @@ func TestFrecencyDecaysAndPersistsAtomically(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := reread.Boost("a"); got == 0 || got >= fresh {
+	if got := reread.Boosts()["a"]; got == 0 || got >= fresh {
 		t.Errorf("boost after four half-lives = %d, fresh %d", got, fresh)
 	}
 	if err := reread.Forget("a"); err != nil {
 		t.Fatal(err)
 	}
-	if reread.Boost("a") != 0 {
+	if reread.Boosts()["a"] != 0 {
 		t.Error("forgotten must be gone")
 	}
 }
@@ -255,7 +255,7 @@ func TestFrecencyCorruptFileIsAnErrorAndAnEmptyStore(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), path) {
 		t.Errorf("err = %v, want one naming the file", err)
 	}
-	if f == nil || f.Boost("x") != 0 {
+	if f == nil || f.Boosts()["x"] != 0 {
 		t.Error("the launcher still has to open")
 	}
 }
@@ -272,8 +272,8 @@ func TestFrecencyIsBounded(t *testing.T) {
 	if err := f.Record("new", ""); err != nil {
 		t.Fatal(err)
 	}
-	if len(f.entries) > frecencyMaxEntries || f.Boost("new") == 0 {
-		t.Errorf("%d entries, new boost %d", len(f.entries), f.Boost("new"))
+	if len(f.entries) > frecencyMaxEntries || f.Boosts()["new"] == 0 {
+		t.Errorf("%d entries, new boost %d", len(f.entries), f.Boosts()["new"])
 	}
 }
 
@@ -421,7 +421,7 @@ func TestActivatingRecordsTheUse(t *testing.T) {
 	until(t, s, "Thing")
 	e.Activate("Thing", 0)
 	<-done
-	if freq.Boost("Thing") == 0 {
+	if freq.Boosts()["Thing"] == 0 {
 		t.Error("the use did not count")
 	}
 	data, err := os.ReadFile(freq.path)

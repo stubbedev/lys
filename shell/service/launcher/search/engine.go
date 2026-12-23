@@ -28,9 +28,9 @@ type Row struct {
 	Entry *Entry
 
 	prov Provider
-	// title is the title as the matcher read it; nil for an answer, whose
-	// text is the answer rather than a match.
-	title []rune
+	// matched is a row whose title the query is matched against; an
+	// answer's text is the answer rather than a match.
+	matched bool
 	// quick is the hint saying the row's quick key, "" for none.
 	quick string
 }
@@ -48,6 +48,11 @@ func (r Row) Mark() (Mark, bool) {
 		return Mark{}, false
 	}
 	return Mark{prov: r.prov, marker: m, entry: *r.Entry}, true
+}
+
+// is reports whether r is prov's row entry.
+func (r Row) is(prov Provider, entry *Entry) bool {
+	return r.prov == prov && r.Entry.ID == entry.ID
 }
 
 // Marks reports whether mark is this row's, across queries.
@@ -88,10 +93,10 @@ func (r Row) TakesQuery() bool {
 // asked, so only rows on screen pay for it, on the reader's own q and
 // buffer.
 func (r Row) AppendHighlights(dst []int, q *launchermatch.FuzzyQuery) []int {
-	if r.title == nil {
+	if !r.matched {
 		return dst
 	}
-	return q.AppendPositions(dst, r.title)
+	return q.AppendTextPositions(dst, r.Entry.Title)
 }
 
 // Frame is everything the panel shows for one state of the search.
@@ -190,6 +195,10 @@ type levelState struct {
 	scope  *Scope
 	cancel context.CancelFunc
 	load   uint64
+	// learned is the score each key's history added as the level last
+	// loaded, so a use of it with the panel open moves no row under the
+	// selection.
+	learned map[string]int
 	// actions marks a row's actions panel.
 	actions bool
 }
@@ -229,7 +238,7 @@ type Engine struct {
 	seq uint64
 
 	// What one query's answer works in, reused.
-	query     launchermatch.FuzzyQuery
+	matcher
 	sections  []sectionRows
 	secBuf    [sectionCount][]ranked
 	boosts    map[string]int
@@ -238,10 +247,13 @@ type Engine struct {
 	suggestBuf []ranked
 	// favs are the favourites an empty query listed, so nothing lists
 	// them twice.
-	favs []*Entry
-	// quick are the quick keys learned, by key, read as the session
-	// opened.
-	quick map[string]string
+	favs []Row
+	// learned is the score each key's history adds and quick the quick
+	// keys learned, by key, read as the session opened; hints say the
+	// quick keys of the rows shown so far.
+	learned map[string]int
+	quick   map[string]string
+	hints   map[string]string
 }
 
 // EngineDeps is what an engine runs over and through: Spawn starts the
@@ -270,7 +282,15 @@ func Start(d EngineDeps) *Engine {
 }
 
 func newEngine() *Engine {
-	return &Engine{wake: make(chan struct{}, 1), done: make(chan struct{}), boosts: map[string]int{}}
+	return &Engine{wake: make(chan struct{}, 1), done: make(chan struct{}), boosts: map[string]int{}, hints: map[string]string{}}
+}
+
+// learn reads what f learned; nil learned nothing.
+func (e *Engine) learn(f *Frecency) {
+	e.freq = f
+	if f != nil {
+		e.learned, e.quick = f.Boosts(), f.QuickKeys()
+	}
 }
 
 func (e *Engine) send(c engineCmd) {
@@ -460,7 +480,7 @@ var cmdKinds = [...]cmdKindOf{
 			if c.load != c.state.load || c.ask != c.corpus.ask {
 				return
 			}
-			c.corpus.set(c.entries, e)
+			c.corpus.set(c.entries)
 			if c.state == e.top() {
 				e.frame(frameOpts{late: true})
 			}
@@ -483,10 +503,7 @@ func (e *Engine) run(ctx context.Context, root *Level, then Outcome, openFrecenc
 		if err != nil {
 			log.Printf("launcher: %v", err)
 		}
-		e.freq = f
-		if f != nil {
-			e.quick = f.QuickKeys()
-		}
+		e.learn(f)
 	}
 	var loads sync.WaitGroup
 	defer loads.Wait()
@@ -505,20 +522,18 @@ func (e *Engine) run(ctx context.Context, root *Level, then Outcome, openFrecenc
 
 func (e *Engine) top() *levelState { return e.stack[len(e.stack)-1] }
 
-func (e *Engine) boost(key string) int {
-	if e.freq == nil || key == "" {
-		return 0
-	}
-	return e.freq.Boost(key)
-}
-
 // quickHint is the hint saying key's quick key, "" for none.
 func (e *Engine) quickHint(key string) string {
 	quick, ok := e.quick[key]
 	if !ok {
 		return ""
 	}
-	return i18n.T("launcher-quick-key", i18n.Str("keys", quick))
+	hint, ok := e.hints[key]
+	if !ok {
+		hint = i18n.T("launcher-quick-key", i18n.Str("keys", quick))
+		e.hints[key] = hint
+	}
+	return hint
 }
 
 // push enters a level and starts its providers.
@@ -540,6 +555,7 @@ func (e *Engine) enter(ctx context.Context, l *Level, loads *sync.WaitGroup) *le
 func (st *levelState) start(ctx context.Context, e *Engine, loads *sync.WaitGroup) {
 	st.ctx = ctx
 	st.load++
+	st.learned = e.learned
 	load := st.load
 	for i, p := range st.level.Providers {
 		l, isLoader := p.(Loader)
@@ -548,13 +564,13 @@ func (st *levelState) start(ctx context.Context, e *Engine, loads *sync.WaitGrou
 		}
 		c := st.corpora[i]
 		if _, now := p.(Immediate); now {
-			l.Load(ctx, func(entries []Entry) { c.set(entries, e) })
+			l.Load(ctx, c.set)
 			continue
 		}
 		if k, ok := p.(rowsKeeper); ok {
 			entries, has, fresh := k.keptRows()
 			if has {
-				c.set(entries, e)
+				c.set(entries)
 			}
 			if fresh {
 				continue
@@ -640,6 +656,7 @@ func (e *Engine) record(learn, query string) {
 	if err := e.freq.Record(learn, query); err != nil {
 		log.Printf("launcher: %v", err)
 	}
+	e.learned = e.freq.Boosts()
 }
 
 func (e *Engine) activate(ctx context.Context, c *engineCmd, loads *sync.WaitGroup) {
@@ -994,32 +1011,32 @@ func (e *Engine) compute(st *levelState, late bool, rows []Row) []Row {
 			continue
 		}
 		if s, ok := c.prov.(Searcher); ok {
-			e.searched(c, s.Search(&e.query, st.query, limit), limit)
+			e.searched(c, s.Search(Ask{Query: &e.query, Text: st.query, Limit: limit, Learned: Learned{overall: st.learned, query: e.boosts}}), limit)
 			continue
 		}
 		if _, ok := c.prov.(Querier); ok {
 			e.queried(c)
 			continue
 		}
-		c.scan(&e.query, st.query)
+		c.scan(&e.matcher, st.query)
 		if len(c.hits) == 0 {
 			continue
 		}
 		sec := e.sectionOf(spec.Section)
 		for _, h := range c.hits {
 			entry := &c.entries[h.index]
-			score := h.score + intconv.Clamp[int32](spec.Weight+entry.Rank) + c.boost[h.index]
+			score := h.score + intconv.Clamp[int32](spec.Weight+entry.Rank) + intconv.Clamp[int32](st.learned[entry.Learn])
 			if useBoosts && entry.Learn != "" {
 				score += intconv.Clamp[int32](e.boosts[entry.Learn])
 			}
 			sec.rows = insertTop(sec.rows, ranked{corpus: c, index: h.index, score: score}, limit)
 		}
 	}
-	lead, hasLead := st.aliasedRow()
+	lead, hasLead := e.aliasedRow(st)
 	kept := e.sections[:0]
 	for _, s := range e.sections {
 		if hasLead {
-			s.rows = slices.DeleteFunc(s.rows, func(r ranked) bool { return r.entry() == lead.Entry })
+			s.rows = slices.DeleteFunc(s.rows, func(r ranked) bool { return lead.is(r.corpus.prov, r.entry()) })
 		}
 		if len(s.rows) > 0 {
 			kept = append(kept, s)
@@ -1038,7 +1055,7 @@ func (e *Engine) compute(st *levelState, late bool, rows []Row) []Row {
 			rows = append(rows, Row{Header: sec.section.Title()})
 		}
 		for _, r := range sec.rows {
-			rows = append(rows, rowOf(r))
+			rows = append(rows, e.rowOf(r))
 		}
 		e.secBuf[sec.section] = sec.rows[:0]
 	}
@@ -1092,14 +1109,14 @@ func (e *Engine) searched(c *corpus, found []Found, limit int) {
 	for i := range found {
 		f := &found[i]
 		score := f.Score + intconv.Clamp[int32](c.spec.Weight)
-		sec.rows = insertTop(sec.rows, ranked{corpus: c, answer: &f.Entry, title: f.Title, score: score}, limit)
+		sec.rows = insertTop(sec.rows, foundRow(c, f, score), limit)
 	}
 }
 
-func rowOf(r ranked) Row {
-	row := Row{Entry: r.entry(), prov: r.corpus.prov, title: r.title}
-	if r.answer == nil {
-		row.title, row.quick = r.corpus.titles[r.index], r.corpus.quick[r.index]
+func (e *Engine) rowOf(r ranked) Row {
+	row := Row{Entry: r.entry(), prov: r.corpus.prov, matched: r.answer == nil || r.found}
+	if row.matched {
+		row.quick = e.quickHint(row.Entry.Learn)
 	}
 	return row
 }
@@ -1128,7 +1145,7 @@ func (e *Engine) emptyRows(st *levelState, rows []Row) []Row {
 	cands := e.emptyCand[:0]
 	root := st.isRoot() && st.scope == nil
 	if root {
-		rows, e.favs = st.favouriteRows(rows, e.favs[:0])
+		rows = e.favouriteRows(st, rows)
 		rows = e.suggested(st, rows)
 	}
 	for _, c := range st.corpora {
@@ -1139,19 +1156,26 @@ func (e *Engine) emptyRows(st *levelState, rows []Row) []Row {
 			continue
 		}
 		if s, ok := c.prov.(Searcher); ok {
+			var found []Found
 			if !root {
-				for _, f := range s.Search(&e.query, "", flatRowCap) {
-					cands = append(cands, ranked{corpus: c, answer: &f.Entry, title: f.Title})
+				found = s.Search(Ask{Query: &e.query, Limit: flatRowCap, Learned: Learned{overall: st.learned}})
+			} else if r, ok := c.prov.(Recaller); ok {
+				found = r.Used(Ask{Query: &e.query, Limit: recentRows + len(e.favs), Learned: Learned{overall: st.learned}})
+			}
+			for i := range found {
+				if f := &found[i]; !root || !e.favourite(c.prov, &f.Entry) {
+					cands = append(cands, foundRow(c, f, f.Score))
 				}
 			}
 			continue
 		}
 		suggester, suggests := providerAs[Suggester](c.prov)
 		for i := range c.entries {
-			if root && (c.boost[i] == 0 || suggests && suggester.Suggests(&c.entries[i]) || slices.Contains(e.favs, &c.entries[i])) {
+			boost := intconv.Clamp[int32](st.learned[c.entries[i].Learn])
+			if root && (boost == 0 || suggests && suggester.Suggests(&c.entries[i]) || e.favourite(c.prov, &c.entries[i])) {
 				continue
 			}
-			cands = append(cands, ranked{corpus: c, index: intconv.Clamp[int32](i), score: c.boost[i]})
+			cands = append(cands, ranked{corpus: c, index: intconv.Clamp[int32](i), score: boost})
 		}
 	}
 	e.emptyCand = cands
@@ -1163,13 +1187,13 @@ func (e *Engine) emptyRows(st *levelState, rows []Row) []Row {
 		}
 		rows = append(rows, Row{Header: SectionRecent.Title()})
 		for _, r := range cands {
-			rows = append(rows, rowOf(r))
+			rows = append(rows, e.rowOf(r))
 		}
 		return rows
 	}
 	slices.SortStableFunc(cands, func(a, b ranked) int { return int(b.score) - int(a.score) })
 	for _, r := range cands[:min(len(cands), flatRowCap)] {
-		rows = append(rows, rowOf(r))
+		rows = append(rows, e.rowOf(r))
 	}
 	return rows
 }
@@ -1185,10 +1209,10 @@ func (e *Engine) suggested(st *levelState, rows []Row) []Row {
 		}
 		picked := e.suggestBuf[:0]
 		for i := range c.entries {
-			if !s.Suggests(&c.entries[i]) || slices.Contains(e.favs, &c.entries[i]) {
+			if !s.Suggests(&c.entries[i]) || e.favourite(c.prov, &c.entries[i]) {
 				continue
 			}
-			picked = append(picked, ranked{corpus: c, index: intconv.Clamp[int32](i), score: c.boost[i]})
+			picked = append(picked, ranked{corpus: c, index: intconv.Clamp[int32](i), score: intconv.Clamp[int32](st.learned[c.entries[i].Learn])})
 		}
 		e.suggestBuf = picked
 		if len(picked) == 0 {
@@ -1197,7 +1221,7 @@ func (e *Engine) suggested(st *levelState, rows []Row) []Row {
 		slices.SortStableFunc(picked, func(a, b ranked) int { return cmp.Compare(b.score, a.score) })
 		rows = append(rows, Row{Header: c.spec.Section.Title()})
 		for _, r := range picked[:min(len(picked), c.spec.Section.rowCap())] {
-			rows = append(rows, rowOf(r))
+			rows = append(rows, e.rowOf(r))
 		}
 	}
 	return rows
@@ -1218,7 +1242,7 @@ func (st *levelState) rowID(row Row) (rowid.ID, bool) {
 }
 
 // rowOfID is the row id names among st's rows loaded so far.
-func (st *levelState) rowOfID(id rowid.ID) (Row, bool) {
+func (e *Engine) rowOfID(st *levelState, id rowid.ID) (Row, bool) {
 	source, entry, ok := id.Split()
 	if !ok {
 		return Row{}, false
@@ -1231,9 +1255,15 @@ func (st *levelState) rowOfID(id rowid.ID) (Row, bool) {
 		if !slices.Contains(sc.Providers, c.prov) {
 			continue
 		}
+		if f, ok := c.prov.(Finder); ok {
+			if found, ok := f.Find(entry); ok {
+				return e.rowOf(foundRow(c, &found, found.Score)), true
+			}
+			continue
+		}
 		for i := range c.entries {
 			if c.entries[i].ID == entry {
-				return rowOf(ranked{corpus: c, index: intconv.Clamp[int32](i)}), true
+				return e.rowOf(ranked{corpus: c, index: intconv.Clamp[int32](i)}), true
 			}
 		}
 	}
@@ -1242,7 +1272,7 @@ func (st *levelState) rowOfID(id rowid.ID) (Row, bool) {
 
 // aliasedRow is the row st's query names by its alias, at a root
 // searching every source.
-func (st *levelState) aliasedRow() (Row, bool) {
+func (e *Engine) aliasedRow(st *levelState) (Row, bool) {
 	if st.level.Shortcuts == nil || st.scope != nil {
 		return Row{}, false
 	}
@@ -1250,25 +1280,36 @@ func (st *levelState) aliasedRow() (Row, bool) {
 	if !ok {
 		return Row{}, false
 	}
-	return st.rowOfID(id)
+	return e.rowOfID(st, id)
 }
 
 // favouriteRows appends st's favourites loaded so far, in their order
-// under their heading, and to favs their entries.
-func (st *levelState) favouriteRows(rows []Row, favs []*Entry) ([]Row, []*Entry) {
+// under their heading, and keeps them in favs.
+func (e *Engine) favouriteRows(st *levelState, rows []Row) []Row {
+	e.favs = e.favs[:0]
 	if st.level.Shortcuts == nil {
-		return rows, favs
+		return rows
 	}
 	for _, id := range st.level.Shortcuts.favourites {
-		row, ok := st.rowOfID(id)
+		row, ok := e.rowOfID(st, id)
 		if !ok {
 			continue
 		}
-		if len(favs) == 0 {
+		if len(e.favs) == 0 {
 			rows = append(rows, Row{Header: SectionFavourites.Title()})
 		}
 		rows = append(rows, row)
-		favs = append(favs, row.Entry)
+		e.favs = append(e.favs, row)
 	}
-	return rows, favs
+	return rows
+}
+
+// favourite reports a row of the favourites listed.
+func (e *Engine) favourite(prov Provider, entry *Entry) bool {
+	for _, f := range e.favs {
+		if f.is(prov, entry) {
+			return true
+		}
+	}
+	return false
 }
