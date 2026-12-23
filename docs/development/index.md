@@ -90,7 +90,7 @@ start, so a `go.mod` change pays the cold path once there rather than in each
 lane build; `just cold-path-check` holds that set to the one the packages'
 derivations take, in both directions. A package maps in `completions` each
 binary that prints its shell completions to the command that does,
-`lysctl completion <shell>` and `lys-shell completions <shell>`;
+`lysctl completion <shell>`;
 `lysGo.build` runs it for bash, zsh and fish and
 installs the output as `share/bash-completion/completions/<name>`,
 `share/zsh/site-functions/_<name>` and

@@ -11,9 +11,8 @@ import (
 )
 
 // selfManaged are the commands that run outside the shared CLI
-// setup: the shell and the portal set up their own logging, and
-// completions only print.
-var selfManaged = map[string]bool{"shell": true, "portal": true, "completions": true}
+// setup: the shell and the portal set up their own logging.
+var selfManaged = map[string]bool{"shell": true, "portal": true}
 
 // The daily log prefixes: the running shell and the one-shot CLI
 // commands keep separate files, so neither prunes the other's.

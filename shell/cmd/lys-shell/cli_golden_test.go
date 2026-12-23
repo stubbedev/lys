@@ -132,30 +132,6 @@ func TestColoredOutputMatchesGoldens(t *testing.T) {
 	}
 }
 
-func TestCompletionsMatchGoldens(t *testing.T) {
-	for _, shell := range []string{"bash", "elvish", "fish", "powershell", "zsh"} {
-		t.Run(shell, func(t *testing.T) {
-			want, err := os.ReadFile("testdata/cli/completions/lys-shell." + shell)
-			if err != nil {
-				t.Fatal(err)
-			}
-			stdout, stderr, code := runCaptured(t, false, "completions", shell)
-			if code != 0 || stderr != "" {
-				t.Fatalf("code %d stderr %q", code, stderr)
-			}
-			if stdout != string(want) {
-				gotLines, wantLines := strings.Split(stdout, "\n"), strings.Split(string(want), "\n")
-				for i := range min(len(gotLines), len(wantLines)) {
-					if gotLines[i] != wantLines[i] {
-						t.Fatalf("first difference at line %d:\n got %q\nwant %q", i+1, gotLines[i], wantLines[i])
-					}
-				}
-				t.Fatalf("length differs: got %d lines, want %d", len(gotLines), len(wantLines))
-			}
-		})
-	}
-}
-
 // The binary invoked as `rofi` hands its whole argv to the launcher,
 // flags included; under its own name the same flags are lys-shell's.
 func TestRofiInvocationRoutesToLauncher(t *testing.T) {

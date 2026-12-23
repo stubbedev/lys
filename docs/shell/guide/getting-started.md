@@ -12,7 +12,7 @@ lys-shell is a Wayland desktop shell written in Go on [lys-ui](/ui/). It runs on
 
 ## Install
 
-[Install](/install/) covers the packages, the tarball and the flake; [NixOS](/shell/guide/getting-started-nixos) has the module options. lys-shell's packages install the binaries, the systemd user units, the portal and D-Bus files, the icons and shell completions, and the document thumbnailer `lys-docthumb` at `/usr/libexec/lys-shell/lys-docthumb`.
+[Install](/install/) covers the packages, the tarball and the flake; [NixOS](/shell/guide/getting-started-nixos) has the module options. lys-shell's packages install the binaries, the systemd user units, the portal and D-Bus files, the icons and the document thumbnailer `lys-docthumb` at `/usr/libexec/lys-shell/lys-docthumb`.
 
 ### Build from source
 

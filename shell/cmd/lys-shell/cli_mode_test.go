@@ -31,10 +31,9 @@ func TestCLIModeLogsToFileAndEnsuresConfigDir(t *testing.T) {
 		t.Errorf("the CLI wrote the shell's log %v: the two would prune each other", shell)
 	}
 
-	// Parse errors, help, and completions run no handler setup.
+	// Parse errors and help run no handler setup.
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "other"))
 	runCaptured(t, false, "widget", "--help")
-	runCaptured(t, false, "completions", "bash")
 	if _, err := os.Stat(filepath.Join(home, "other")); !os.IsNotExist(err) {
 		t.Errorf("setup ran without a CLI handler: %v", err)
 	}

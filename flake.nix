@@ -91,6 +91,7 @@
         ./ctl/nix/package.nix
         ./ctl/nix/shell.nix
         ./ctl/nix/modules.nix
+        (checks "ctl" ./ctl/nix/checks.nix)
         ./splash/nix/package.nix
         ./splash/nix/shell.nix
         ./splash/nix/module.nix

@@ -1,9 +1,8 @@
 // Package cli is lys-shell's declarative command tree.
 //
 // A tree is plain data: Commands holding Args and child Commands, each
-// leaf naming a Run handler. Parsing, help, usage, errors, and the
-// completion scripts all derive from that one declaration; nothing is
-// restated per subcommand.
+// leaf naming a Run handler. Parsing, help, usage and errors all derive
+// from that one declaration; nothing is restated per subcommand.
 package cli
 
 import "strings"
@@ -128,10 +127,8 @@ type cmd struct {
 const helpAbout = "Print this message or the help of the given subcommand(s)"
 
 // build turns a declaration into a cmd, each command with subcommands
-// given the help subcommand helpSub builds: the parser's
-// (*cmd).helpPositional or the completion generators'
-// (*cmd).helpTree.
-func build(decl *Command, parent *cmd, helpSub func(*cmd) *cmd) *cmd {
+// given a help subcommand.
+func build(decl *Command, parent *cmd) *cmd {
 	c := &cmd{
 		decl:          decl,
 		name:          decl.Name,
@@ -174,9 +171,9 @@ func build(decl *Command, parent *cmd, helpSub func(*cmd) *cmd) *cmd {
 		c.subRequired = !decl.SubcommandOptional
 		c.elseHelp = !decl.SubcommandOptional
 		for _, sub := range decl.Subcommands {
-			c.subs = append(c.subs, build(sub, c, helpSub))
+			c.subs = append(c.subs, build(sub, c))
 		}
-		c.subs = append(c.subs, helpSub(c))
+		c.subs = append(c.subs, c.helpCommand())
 	}
 	return c
 }
@@ -198,7 +195,8 @@ func buildArg(a *Arg, cmdHyphen bool) *arg {
 	return built
 }
 
-// helpCommand is the generated `help` subcommand, bare.
+// helpCommand is the generated `help` subcommand: the subcommands to show
+// help for are a [COMMAND]... positional.
 func (c *cmd) helpCommand() *cmd {
 	return &cmd{
 		name:        "help",
@@ -207,50 +205,16 @@ func (c *cmd) helpCommand() *cmd {
 		parent:      c,
 		helpFlagOff: true,
 		helpSubOff:  true,
+		args: []*arg{{
+			Arg: &Arg{
+				ID: "subcommand", ValueName: "COMMAND", Multiple: true,
+				Help: "Print help for the subcommand(s)",
+			},
+			action: actionAppend,
+			index:  1,
+			parser: String,
+		}},
 	}
-}
-
-// helpPositional is the `help` subcommand the parser uses: the
-// subcommands to show help for are a [COMMAND]... positional.
-func (c *cmd) helpPositional() *cmd {
-	h := c.helpCommand()
-	h.args = []*arg{{
-		Arg: &Arg{
-			ID: "subcommand", ValueName: "COMMAND", Multiple: true,
-			Help: "Print help for the subcommand(s)",
-		},
-		action: actionAppend,
-		index:  1,
-		parser: String,
-	}}
-	return h
-}
-
-// helpTree is the `help` subcommand the completion generators see: a
-// copy of the command tree.
-func (c *cmd) helpTree() *cmd {
-	h := c.helpCommand()
-	for _, sub := range c.subs {
-		h.subs = append(h.subs, copyForHelp(sub, h))
-	}
-	h.subs = append(h.subs, h.helpCommand())
-	return h
-}
-
-// copyForHelp copies a subtree for the help subcommand: names and
-// abouts only.
-func copyForHelp(src, parent *cmd) *cmd {
-	c := &cmd{
-		name: src.name, about: src.about, bin: parent.bin + " " + src.name,
-		parent: parent, helpFlagOff: true, helpSubOff: true,
-	}
-	for _, sub := range src.subs {
-		if sub.name == "help" && sub.decl == nil {
-			continue
-		}
-		c.subs = append(c.subs, copyForHelp(sub, c))
-	}
-	return c
 }
 
 // computeLongHelpExists reports whether --help differs from -h: there
