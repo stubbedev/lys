@@ -490,46 +490,60 @@ func (s *Server) AdoptWatcher(file *os.File) error {
 	if !ok {
 		return errors.Join(fmt.Errorf("ipc: adopted a %T watcher", fc), fc.Close())
 	}
+	w, err := s.addWatcher(conn)
+	if err != nil {
+		return errors.Join(fmt.Errorf("ipc: adopt a watcher: %w", err), conn.Close())
+	}
 	s.mu.Lock()
 	s.conns[conn] = struct{}{}
 	s.mu.Unlock()
 	s.wg.Go(func() {
 		defer s.forget(conn)
-		s.watch(conn, false, func() {})
+		s.stream(conn, w, nil)
 	})
 	return nil
 }
 
 func (s *Server) watch(conn *net.UnixConn, snapshot bool, opened func()) {
-	s.mu.Lock()
-	s.watching[conn] = struct{}{}
-	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		delete(s.watching, conn)
-		s.mu.Unlock()
-	}()
-	w := &watcher{lines: make(chan []byte, watchBacklog)}
-	state, err := onLoop(s, func() ([]byte, error) {
-		if s.follower == nil {
-			return nil, errors.New("this lys-wm has no state to watch")
+	var state []byte
+	w, err := onLoop(s, func() (*watcher, error) {
+		w, err := s.addWatcher(conn)
+		if err == nil && snapshot {
+			state = s.encode(nil, s.follower.State())
 		}
-		if len(s.watchers) == 0 {
-			s.follower.CatchUp()
-			s.pending, s.changed = emptied(s.pending), false
-		}
-		s.watchers = append(s.watchers, w)
-		if !snapshot {
-			return nil, nil
-		}
-		return s.encode(nil, s.follower.State()), nil
+		return w, err
 	})
 	if err != nil {
 		s.reply(conn, nil, err)
 		return
 	}
-	defer s.post(func() { s.drop(w) })
 	opened()
+	s.stream(conn, w, state)
+}
+
+func (s *Server) addWatcher(conn *net.UnixConn) (*watcher, error) {
+	if s.follower == nil {
+		return nil, errors.New("this lys-wm has no state to watch")
+	}
+	if len(s.watchers) == 0 {
+		s.follower.CatchUp()
+		s.pending, s.changed = emptied(s.pending), false
+	}
+	w := &watcher{lines: make(chan []byte, watchBacklog)}
+	s.watchers = append(s.watchers, w)
+	s.mu.Lock()
+	s.watching[conn] = struct{}{}
+	s.mu.Unlock()
+	return w, nil
+}
+
+func (s *Server) stream(conn *net.UnixConn, w *watcher, state []byte) {
+	defer s.post(func() { s.drop(w) })
+	defer func() {
+		s.mu.Lock()
+		delete(s.watching, conn)
+		s.mu.Unlock()
+	}()
 	if len(state) > 0 && write(conn, state) != nil {
 		return
 	}

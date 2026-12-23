@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -446,6 +448,33 @@ func TestWatchStreamsDiffsAndDispatches(t *testing.T) {
 		if got := next(t, lines); got != want {
 			t.Fatalf("event %s, want %s", got, want)
 		}
+	}
+}
+
+func TestAnAdoptedWatcherHearsOfAChangeRightAfterItsAdoption(t *testing.T) {
+	r := start(t)
+	pair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ours, theirs := os.NewFile(uintptr(pair[0]), "watcher"), os.NewFile(uintptr(pair[1]), "lys-wm")
+	defer ours.Close()
+	r.do(func(f *fake) {
+		if err := errors.Join(r.server.AdoptWatcher(theirs), theirs.Close()); err != nil {
+			t.Error(err)
+		}
+		f.snap.Submap = "resize"
+	})
+	watcher, err := net.FileConn(ours)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer watcher.Close()
+	if err := watcher.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if line, err := bufio.NewReader(watcher).ReadString('\n'); err != nil || line != `{"event":"submap","submap":"resize"}`+"\n" {
+		t.Fatalf("the adopted watcher read %q, %v", line, err)
 	}
 }
 

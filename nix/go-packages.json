@@ -22370,6 +22370,7 @@
     ],
     "testExternal": [
       "context",
+      "golang.org/x/sys/unix",
       "image/color",
       "reflect",
       "runtime",
