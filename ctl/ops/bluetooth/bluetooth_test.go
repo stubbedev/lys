@@ -135,7 +135,7 @@ func TestCommands(t *testing.T) {
 
 		{args: []string{"scan"}, want: clitest.Outcome{Out: "-\tSpeaker\tnew\t\tAA:02\n"}, did: []string{"scan 10s"}},
 		{args: []string{"scan", "--for", "3s", "--json"}, want: clitest.Outcome{Out: `[{"name":"Speaker","address":"AA:02","connected":false,"paired":false,"trusted":false}]` + "\n"}, did: []string{"scan 3s"}},
-		{args: []string{"scan", "--for", "1m"}, want: clitest.Outcome{Status: 2, Err: "lysctl bluetooth scan: --for: 1m0s is not a time up to 20s" + misused}},
+		{args: []string{"scan", "--for", "1m"}, want: clitest.Outcome{Status: 2, Err: "lysctl bluetooth scan: 1m0s is not a time to listen for, which is at most 20s" + misused}},
 
 		{args: []string{"connect", "speaker", "--json"}, want: clitest.Outcome{Out: `{"name":"Speaker","address":"AA:02","connected":true,"paired":true,"trusted":true}` + "\n"}, did: []string{"connect AA:02"}},
 		{args: []string{"connect", "mouse", "--json"}, want: clitest.Outcome{Out: `{"name":"Mouse","address":"AA:01","connected":true,"paired":true,"trusted":false}` + "\n"}, did: []string{"connect AA:01"}},

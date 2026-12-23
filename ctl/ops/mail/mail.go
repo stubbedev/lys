@@ -98,7 +98,7 @@ func accountCalled(ctx context.Context, m mailbox, name string) (mailapi.Account
 	case len(found) == 0:
 		return mailapi.Account{}, op.Errorf(op.Failed, "no mail account is set up")
 	case len(found) > 1:
-		return mailapi.Account{}, op.Errorf(op.Misused, "there are %d accounts; --account says which one is meant", len(found))
+		return mailapi.Account{}, op.Errorf(op.Misused, "there are %d accounts; name the one that is meant", len(found))
 	}
 	return found[0], nil
 }

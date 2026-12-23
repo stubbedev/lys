@@ -325,7 +325,7 @@ func TestCommands(t *testing.T) {
 		{[]string{"list", "--account", "home"}, clitest.Outcome{Err: "There are no messages.\n"}, []string{"page home/INBOX " + anything + " " + newest + " 20"}},
 		{[]string{"list", "Sent", "-a", "work"}, clitest.Outcome{Err: "There are no messages.\n"}, []string{"page work/Sent " + anything + " " + newest + " 20"}},
 		{[]string{"list", "sent", "-a", "work", "--json"}, clitest.Outcome{Out: "[]\n"}, []string{"page work/Sent Items " + anything + " " + newest + " 20"}},
-		{[]string{"list", "sent"}, clitest.Outcome{Status: 2, Err: "lysctl mail list: there are 2 accounts; --account says which one is meant\n" + help("list")}, nil},
+		{[]string{"list", "sent"}, clitest.Outcome{Status: 2, Err: "lysctl mail list: there are 2 accounts; name the one that is meant\n" + help("list")}, nil},
 		{[]string{"list", "sent", "-a", "home"}, clitest.Outcome{Status: 1, Err: "lysctl mail list: the fake service: account home has no folder called \"sent\"\n"}, nil},
 		{[]string{"list", "--before", "9"}, clitest.Outcome{Status: 1, Err: "lysctl mail list: the fake service: the envelope of message 9: no such message\n"}, nil},
 		{[]string{"search", "the", "report", "--before", "40"}, clitest.Outcome{Out: firstRow}, []string{`search "the report" ` + anything + " 40 20"}},

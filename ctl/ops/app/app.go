@@ -177,7 +177,7 @@ func startApp(ctx context.Context, on apps, p startParams) (App, error) {
 		return on.Start(ctx, p.App, p.Targets)
 	}
 	if len(p.Targets) > 0 {
-		return App{}, op.Errorf(op.Misused, "an action opens no files: give either TARGET or --action")
+		return App{}, op.Errorf(op.Misused, "an action opens no files: give a target or an action, not both")
 	}
 	return on.StartAction(ctx, p.App, p.Action)
 }

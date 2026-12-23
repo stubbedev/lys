@@ -97,7 +97,7 @@ func run(on op.Service[launcher]) op.Operation {
 		Run: func(ctx context.Context, l launcher, p runParams) (op.None, error) {
 			id, err := rowid.ParseTarget(p.Row)
 			if err != nil {
-				return op.None{}, op.Errorf(op.Misused, "ROW: %w", err)
+				return op.None{}, op.Errorf(op.Misused, "%w", err)
 			}
 			return op.None{}, l.RunRow(ctx, id)
 		},

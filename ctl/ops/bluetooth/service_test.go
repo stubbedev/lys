@@ -124,7 +124,7 @@ func TestWhatIsMissingIsSaid(t *testing.T) {
 		bluez := startBlueZ(t, false)
 		for _, args := range [][]string{{"scan"}, {"connect", "headset"}} {
 			got := lysctl(t)(args...)
-			if got.Status != 1 || got.Err != "lysctl bluetooth "+args[0]+": Bluetooth: it is off; lysctl bluetooth power on turns it on\n" {
+			if got.Status != 1 || got.Err != "lysctl bluetooth "+args[0]+": Bluetooth: it is off; bluetooth power turns it on\n" {
 				t.Errorf("%s: got %+v", args, got)
 			}
 		}

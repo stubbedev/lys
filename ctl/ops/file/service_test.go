@@ -219,7 +219,7 @@ func TestAServer(t *testing.T) {
 		t.Errorf("an unknown host key: %+v", got)
 	}
 	c.write(".ssh/known_hosts", knownhosts.Line([]string{server.Addr}, server.Key)+"\n")
-	c.refused(4, "give --password -", "list", at)
+	c.refused(4, "give the password", "list", at)
 
 	if got := c.run(typed, "list", at, "--password", "-", "--json"); got.Status != 0 || !strings.Contains(got.Out, `"location":"`+at+`/a.txt","folder":false`) {
 		t.Errorf("list: %+v", got)

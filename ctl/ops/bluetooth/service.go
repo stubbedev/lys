@@ -135,7 +135,7 @@ func (s service) Scan(ctx context.Context, d time.Duration) ([]Device, error) {
 
 func ready(a bluetooth.Adapter) error {
 	if !a.Powered {
-		return errors.New("it is off; lysctl bluetooth power on turns it on")
+		return errors.New("it is off; bluetooth power turns it on")
 	}
 	return nil
 }

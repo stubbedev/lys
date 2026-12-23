@@ -188,7 +188,7 @@ func (s filesService) server(ctx context.Context, at vfs.Location, password stri
 	}
 	conn, err := netfs.Connect(ctx, at, vfs.Access{Credentials: login, Trust: netfs.SystemTrust(s.home)}, netfs.Options{AgentSocket: os.Getenv("SSH_AUTH_SOCK")})
 	if errors.Is(err, vfs.ErrAuth) {
-		return nil, op.Errorf(op.Refused, "%w; give --password -, or let the file manager keep the password", errors.Join(err, unread))
+		return nil, op.Errorf(op.Refused, "%w; give the password, or let the file manager keep it", errors.Join(err, unread))
 	}
 	if key, ok := errors.AsType[*vfs.HostKeyError](err); ok && !key.Changed {
 		return nil, fmt.Errorf("%w; connect with the file manager first to trust it", err)

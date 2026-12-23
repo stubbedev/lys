@@ -74,11 +74,11 @@ func TestWhyANetworkIsNotJoined(t *testing.T) {
 		status int
 		err    string
 	}{
-		{"home", 2, "a secured network needs a password: \"home\"; give --passphrase -" + misused},
+		{"home", 2, "a secured network needs a password: \"home\"; give the passphrase" + misused},
 		{"home -p -", 1, "NetworkManager: wifi connection failed: the password was refused (reason 7)\n"},
-		{"cafe -p -", 2, "--passphrase: an open network takes no password: \"cafe\"" + misused},
+		{"cafe -p -", 2, "an open network takes no password: \"cafe\"" + misused},
 		{"nowhere", 1, "NetworkManager: the network is not in range: \"nowhere\"\n"},
-		{"attic --hidden --security wpa2", 2, "a secured network needs a password: \"attic\"; give --passphrase -" + misused},
+		{"attic --hidden --security wpa2", 2, "a secured network needs a password: \"attic\"; give the passphrase" + misused},
 		{"attic --hidden", 1, "NetworkManager: wifi connection failed: the network is not in range (reason 53)\n"},
 	} {
 		want := clitest.Outcome{Status: tc.status, Err: "lysctl wifi connect: " + tc.err}
@@ -113,7 +113,7 @@ func TestWhatIsMissingIsSaid(t *testing.T) {
 		startNetworkManager(t)
 		run := lysctl(t, "")
 		run("power", "off")
-		want := clitest.Outcome{Status: 1, Err: "lysctl wifi scan: NetworkManager: Wi-Fi is off; lysctl wifi power on turns it on\n"}
+		want := clitest.Outcome{Status: 1, Err: "lysctl wifi scan: NetworkManager: Wi-Fi is off; wifi power turns it on\n"}
 		if got := run("scan"); got != want {
 			t.Errorf("got %+v, want %+v", got, want)
 		}

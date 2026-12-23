@@ -72,7 +72,7 @@ func (s service) ready(ctx context.Context) (*network.Wifi, error) {
 	}
 	enabled, err := device.Enabled(ctx)
 	if err == nil && !enabled {
-		err = errors.New("Wi-Fi is off; lysctl wifi power on turns it on")
+		err = errors.New("Wi-Fi is off; wifi power turns it on")
 	}
 	return device, err
 }
@@ -157,9 +157,9 @@ func (s service) JoinHidden(ctx context.Context, name string, security network.S
 func said(err error) error {
 	switch {
 	case errors.Is(err, network.ErrPasswordNeeded):
-		return op.Errorf(op.Misused, "%w; give --passphrase -", err)
+		return op.Errorf(op.Misused, "%w; give the passphrase", err)
 	case errors.Is(err, network.ErrOpen):
-		return op.Errorf(op.Misused, "--passphrase: %w", err)
+		return op.Errorf(op.Misused, "%w", err)
 	case errors.Is(err, network.ErrEnterpriseSignIn), errors.Is(err, network.ErrEnterprisePassword):
 		return fmt.Errorf("%w; join it from the network menu", err)
 	}

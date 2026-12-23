@@ -29,8 +29,10 @@ type Call struct {
 	provider string
 	timeout  time.Duration
 	question func() string
-	run      func(context.Context) (Result, error)
-	watch    func(context.Context) iter.Seq2[Result, error]
+	// decoded says that the parameters go by their names in JSON.
+	decoded bool
+	run     func(context.Context) (Result, error)
+	watch   func(context.Context) iter.Seq2[Result, error]
 }
 
 // Question is what to ask a person before the call runs, empty for
@@ -79,7 +81,11 @@ func (c *Call) Check() error { return c.explain(c.complete()) }
 func (c *Call) complete() error {
 	for i := range c.Params {
 		if p := &c.Params[i]; p.Required && !p.given {
-			return Errorf(Misused, "%s is missing", p.Label())
+			name := p.Label()
+			if c.decoded {
+				name = p.Property()
+			}
+			return Errorf(Misused, "%s is missing", name)
 		}
 	}
 	return nil
@@ -96,6 +102,7 @@ func (c *Call) Refuse(err error) error {
 // Decode gives the parameters the values of a JSON object as Schema
 // describes it. An unknown property is an error.
 func (c *Call) Decode(arguments jsontext.Value) error {
+	c.decoded = true
 	if len(arguments) == 0 {
 		return nil
 	}

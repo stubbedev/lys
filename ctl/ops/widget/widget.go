@@ -101,7 +101,7 @@ const (
 func (p toastParams) toast() (widgetipc.Toast, error) {
 	t := widgetipc.Toast{Icon: p.Icon, Class: p.Class, Percentage: p.Percentage}
 	if p.Label == nil && p.Preset == nil {
-		return t, op.Errorf(op.Misused, "give LABEL or --preset")
+		return t, op.Errorf(op.Misused, "give a label or a preset")
 	}
 	if p.Label != nil {
 		t.Label = *p.Label
@@ -110,11 +110,11 @@ func (p toastParams) toast() (widgetipc.Toast, error) {
 		t.Preset = *p.Preset
 	}
 	if p.Percentage != nil && (*p.Percentage < 0 || *p.Percentage > 100) {
-		return t, op.Errorf(op.Misused, "--percentage: %v is not from 0 to 100", *p.Percentage)
+		return t, op.Errorf(op.Misused, "the percentage %v is not from 0 to 100", *p.Percentage)
 	}
 	if p.Duration != nil {
 		if *p.Duration < shortestToast || *p.Duration > longestToast {
-			return t, op.Errorf(op.Misused, "--duration: %s is not from %s to %s", *p.Duration, shortestToast, longestToast)
+			return t, op.Errorf(op.Misused, "the duration %s is not from %s to %s", *p.Duration, shortestToast, longestToast)
 		}
 		t.DurationMS = intconv.Must[uint32](p.Duration.Milliseconds())
 	}

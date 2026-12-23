@@ -67,7 +67,7 @@ func search(on op.Service[files]) op.Operation {
 		},
 		Run: func(ctx context.Context, f files, p searchParams) ([]Found, error) {
 			if p.Limit < 1 || p.Limit > longestSearch {
-				return nil, op.Errorf(op.Misused, "--limit: %d is not from 1 to %d", p.Limit, longestSearch)
+				return nil, op.Errorf(op.Misused, "the limit %d is not from 1 to %d", p.Limit, longestSearch)
 			}
 			return f.Search(ctx, Query{Words: strings.Join(p.Words, " "), In: string(p.In), Limit: p.Limit, Hidden: p.Hidden})
 		},

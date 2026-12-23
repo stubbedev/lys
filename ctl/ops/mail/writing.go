@@ -73,7 +73,7 @@ func (w *writing) params() []op.Param {
 func sealed[R any](w writing, message mailapi.Draft, hand func(mailapi.Draft) (R, error)) (R, error) {
 	var none R
 	if w.HTML != "" && w.Text == "" {
-		return none, op.Errorf(op.Misused, "--html needs --text, for those who read mail as plain text")
+		return none, op.Errorf(op.Misused, "a message as a web page needs the plain text too, for those who read mail as that")
 	}
 	files, opened, err := mailapi.OpenFiles(paths(w.Attach))
 	if err != nil {

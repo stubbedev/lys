@@ -521,8 +521,14 @@
     ],
     "testExternal": [
       "encoding/json/v2",
+      "go/ast",
+      "go/parser",
+      "go/token",
+      "io/fs",
+      "path/filepath",
       "regexp",
       "slices",
+      "strconv",
       "strings",
       "testing"
     ]

@@ -105,7 +105,8 @@ What the declaration decides:
   `time.Duration` field has no JSON form and fails. A nil slice is `[]`.
 - **Errors** are returned as the client gives them, wrapped with what was
   attempted. The frontend adds the operation and the service. `op.Errorf`
-  gives an error a kind only the operation knows.
+  gives an error a kind only the operation knows. A client of `lys-mcp` reads them
+  too, so they name no flag.
 
 | Exit status | Meaning |
 | --- | --- |

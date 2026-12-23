@@ -339,7 +339,7 @@ func use(on op.Service[power]) op.Operation {
 		},
 		Run: func(ctx context.Context, p power, params energyParams) (Energy, error) {
 			if params.For <= 0 || params.For > longestMeasure {
-				return Energy{}, op.Errorf(op.Misused, "--for: %s is not a time up to %s", params.For, longestMeasure)
+				return Energy{}, op.Errorf(op.Misused, "%s is not a time to measure for, which is at most %s", params.For, longestMeasure)
 			}
 			return p.Measure(ctx, params.For)
 		},

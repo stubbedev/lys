@@ -180,7 +180,7 @@ func TestCommands(t *testing.T) {
 	}{
 		{args: []string{"search", "tax", "2025"}, want: clitest.Outcome{Out: "tax 2025.ods\t/home/ann/tax 2025.ods\nTax 2025/\t/home/ann/old/Tax 2025\n"}, did: []string{"search tax 2025 in  50 false"}},
 		{args: []string{"search", "tax", "--in", "old", "--limit", "2", "--hidden", "--json"}, want: clitest.Outcome{Out: `[{"path":"/home/ann/tax 2025.ods","folder":false,"recent":true},{"path":"/home/ann/old/Tax 2025","folder":true,"recent":false}]` + "\n"}, did: []string{"search tax in " + inHere("old") + " 2 true"}},
-		{args: []string{"search", "tax", "--limit", "0"}, want: clitest.Outcome{Status: 2, Err: "lysctl file search: --limit: 0 is not from 1 to 1000" + misused("search")}},
+		{args: []string{"search", "tax", "--limit", "0"}, want: clitest.Outcome{Status: 2, Err: "lysctl file search: the limit 0 is not from 1 to 1000" + misused("search")}},
 
 		{args: []string{"open", "a.txt", "https://example.org"}, want: clitest.Outcome{Out: "file://" + inHere("a.txt") + "\tgimp\nhttps://example.org\tgimp\n"}, did: []string{"open [file://" + inHere("a.txt") + " https://example.org] with "}},
 		{args: []string{"open", "https://example.org", "--app", "gimp", "--json"}, want: clitest.Outcome{Out: `[{"target":"https://example.org","app":"gimp"}]` + "\n"}, did: []string{"open [https://example.org] with gimp"}},
@@ -210,13 +210,13 @@ func TestCommands(t *testing.T) {
 		{args: []string{"list-drives"}, want: clitest.Outcome{Out: "*\tSTICK\tmounted\t16.0 GiB\t/run/media/ann/STICK\t/dev/sdb1\n-\tBackup\tlocked\t2.0 TiB\t\t/dev/sdc1\n-\tData\tunmounted\t512.0 GiB\t\t/dev/sda2\n-\tPixel 7\tunmounted\t\t\tmtp://1-3/\n"}},
 		{args: []string{"mount", "data"}, want: clitest.Outcome{Out: "Data\tmounted\t/run/media/ann/Data\n"}, did: []string{"mount /dev/sda2 "}},
 		{args: []string{"mount", "/dev/sdb1", "--json"}, want: clitest.Outcome{Out: stick + "\n"}},
-		{args: []string{"mount", "backup"}, want: clitest.Outcome{Status: 2, Err: "lysctl file mount: Backup is encrypted; give --passphrase -" + misused("mount")}},
+		{args: []string{"mount", "backup"}, want: clitest.Outcome{Status: 2, Err: "lysctl file mount: Backup is encrypted; give its passphrase" + misused("mount")}},
 		{args: []string{"mount", "backup", "-p", "-"}, input: "correct horse\n", want: clitest.Outcome{Out: "Backup\tmounted\t/run/media/ann/Backup\n"}, did: []string{"mount /dev/sdc1 correct horse"}},
 		{args: []string{"mount", "gone"}, want: clitest.Outcome{Status: 1, Err: "lysctl file mount: the fake service: no drive is called \"gone\"\n"}},
 		{args: []string{"unmount", "/run/media/ann/STICK"}, want: clitest.Outcome{Out: "STICK\tunmounted\n"}, did: []string{"unmount /dev/sdb1"}},
 		{args: []string{"unmount", "data"}, want: clitest.Outcome{Out: "Data\tunmounted\n"}},
 		{args: []string{"eject", "stick"}, want: clitest.Outcome{Out: "STICK\tremoved\n"}, did: []string{"eject /dev/sdb1"}},
-		{args: []string{"eject", "data"}, want: clitest.Outcome{Status: 2, Err: "lysctl file eject: Data is no drive to unplug; lysctl file unmount unmounts it" + misused("eject")}},
+		{args: []string{"eject", "data"}, want: clitest.Outcome{Status: 2, Err: "lysctl file eject: Data is no drive to unplug; file unmount unmounts it" + misused("eject")}},
 		{args: []string{"watch"}, want: clitest.Outcome{Out: "STICK\tmounted\t/run/media/ann/STICK\nBackup\tlocked\nData\tunmounted\nPixel 7\tunmounted\nBackup\tmounted\t/run/media/ann/Backup\nSTICK\tremoved\n"}},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {

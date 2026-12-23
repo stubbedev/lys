@@ -142,7 +142,7 @@ func start(on op.Service[sessions]) op.Operation {
 		},
 		Run: func(ctx context.Context, f sessions, p startParams) (Session, error) {
 			if p.For != nil && p.Until != nil {
-				return Session{}, op.Errorf(op.Misused, "--for and --until each say when the session ends; give one")
+				return Session{}, op.Errorf(op.Misused, "a length and a time to end at each say when the session ends; give one")
 			}
 			if err := f.Start(ctx, p.Profile, p.ends(f.Now())); err != nil {
 				return Session{}, err

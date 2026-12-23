@@ -113,7 +113,7 @@ func TestCommands(t *testing.T) {
 		{args: []string{"start", "browser"}, want: clitest.Outcome{Out: "Browser\tbrowser\n"}, did: []string{`start browser []`}},
 		{args: []string{"start", "browser", "https://example.org", "/tmp/a b"}, want: clitest.Outcome{Out: "Browser\tbrowser\n"}, did: []string{`start browser ["https://example.org" "file:///tmp/a%20b"]`}},
 		{args: []string{"start", "browser", "--action", "private"}, want: clitest.Outcome{Out: "Browser\tbrowser\n"}, did: []string{"start browser to private"}},
-		{args: []string{"start", "browser", "/tmp/a", "--action", "private"}, want: clitest.Outcome{Status: 2, Err: "lysctl app start: an action opens no files: give either TARGET or --action\nRun 'lysctl app start --help' for how to use it.\n"}},
+		{args: []string{"start", "browser", "/tmp/a", "--action", "private"}, want: clitest.Outcome{Status: 2, Err: "lysctl app start: an action opens no files: give a target or an action, not both\nRun 'lysctl app start --help' for how to use it.\n"}},
 
 		{args: []string{"run", "--", "mpv", "--loop", "a b.ogg"}, did: []string{`run ["mpv" "--loop" "a b.ogg"]`}},
 		{args: []string{"run", "true", "--json"}, want: clitest.Outcome{Out: `{"command":["true"]}` + "\n"}, did: []string{`run ["true"]`}},

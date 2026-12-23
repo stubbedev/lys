@@ -204,7 +204,7 @@ func importFile(on op.Service[library]) op.Operation {
 		Run: func(_ context.Context, l library, p importParams) (Installed, error) {
 			result, err := l.Import(string(p.Path), p.Name)
 			if errors.Is(err, icons.ErrNameRequired) {
-				return Installed{}, op.Errorf(op.Misused, "%s is a single file: give the icon a NAME", p.Path)
+				return Installed{}, op.Errorf(op.Misused, "%s is a single file, whose icon needs a name", p.Path)
 			}
 			if err != nil {
 				return Installed{}, err

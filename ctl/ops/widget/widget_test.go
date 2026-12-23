@@ -140,14 +140,14 @@ func TestToast(t *testing.T) {
 
 func TestAMalformedCommandShowsNothing(t *testing.T) {
 	for _, tc := range []struct{ args, input, why string }{
-		{args: "toast", why: "give LABEL or --preset"},
-		{args: "toast --icon ld-x", why: "give LABEL or --preset"},
-		{args: "toast x --percentage -1", why: "--percentage: -1 is not from 0 to 100"},
-		{args: "toast x --percentage 100.5", why: "--percentage: 100.5 is not from 0 to 100"},
+		{args: "toast", why: "give a label or a preset"},
+		{args: "toast --icon ld-x", why: "give a label or a preset"},
+		{args: "toast x --percentage -1", why: "the percentage -1 is not from 0 to 100"},
+		{args: "toast x --percentage 100.5", why: "the percentage 100.5 is not from 0 to 100"},
 		{args: "toast x --percentage half", why: `--percentage: "half" is not a number`},
-		{args: "toast x --duration 0s", why: "--duration: 0s is not from 1ms to"},
-		{args: "toast x --duration 999us", why: "--duration: 999µs is not from 1ms to"},
-		{args: "toast x --duration 1194h", why: "--duration: 1194h0m0s is not from 1ms to"},
+		{args: "toast x --duration 0s", why: "the duration 0s is not from 1ms to"},
+		{args: "toast x --duration 999us", why: "the duration 999µs is not from 1ms to"},
+		{args: "toast x --duration 1194h", why: "the duration 1194h0m0s is not from 1ms to"},
 		{args: "toast x --duration 2000", why: "is not a duration such as"},
 		{args: "toast x y", why: ""},
 		{args: "update", why: "WIDGET"},

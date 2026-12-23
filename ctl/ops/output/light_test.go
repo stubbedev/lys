@@ -147,7 +147,7 @@ func TestEveryLightCommandReportsAFailure(t *testing.T) {
 // is; a change leaves it to lys-shell, which runs on other compositors too.
 func TestOnlyTheFocusNeedsTheCompositor(t *testing.T) {
 	fake := &fakeLight{compositor: wmipc.NotFound("no lys-wm")}
-	want := failed("brightness", "which output has the focus is not known, name one with --output: no lys-wm")
+	want := failed("brightness", "which output has the focus is not known, so name one: no lys-wm")
 	if got := fake.run("brightness"); got != want {
 		t.Errorf("got %+v, want %+v", got, want)
 	}

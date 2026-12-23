@@ -137,7 +137,7 @@ func mount(on op.Service[drives]) op.Operation {
 			case err != nil || drive.isMounted():
 				return drive, err
 			case drive.State == Locked && p.Passphrase == "":
-				return Drive{}, op.Errorf(op.Misused, "%s is encrypted; give --passphrase -", drive.Name)
+				return Drive{}, op.Errorf(op.Misused, "%s is encrypted; give its passphrase", drive.Name)
 			}
 			return d.Mount(ctx, drive, string(p.Passphrase))
 		},
@@ -178,7 +178,7 @@ func eject(on op.Service[drives]) op.Operation {
 			case err != nil:
 				return Drive{}, err
 			case !drive.Removable:
-				return Drive{}, op.Errorf(op.Misused, "%s is no drive to unplug; lysctl file unmount unmounts it", drive.Name)
+				return Drive{}, op.Errorf(op.Misused, "%s is no drive to unplug; file unmount unmounts it", drive.Name)
 			}
 			was := drive
 			drive.State, drive.MountedAt = Removed, nil

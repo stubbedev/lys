@@ -83,7 +83,7 @@ func (s service) Sync(ctx context.Context) error { return explained(s.client.Syn
 func explained(err error) error {
 	switch {
 	case errors.Is(err, vault.ErrRepromptRequired):
-		return op.Errorf(op.Refused, "%w; --password - gives it", err)
+		return op.Errorf(op.Refused, "%w; give the password", err)
 	case errors.Is(err, vault.ErrWrongPassword), errors.Is(err, vault.ErrAccessDenied):
 		return op.Errorf(op.Refused, "%w", err)
 	default:

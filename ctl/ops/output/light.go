@@ -143,7 +143,7 @@ func focusedOutput(ctx context.Context, from op.Service[outputs]) (string, error
 			return output, nil
 		}
 	}
-	return "", op.Errorf(op.Failed, "which output has the focus is not known, name one with --output: %w", err)
+	return "", op.Errorf(op.Failed, "which output has the focus is not known, so name one: %w", err)
 }
 
 func nameOfFocused(ctx context.Context, compositor outputs) (string, error) {

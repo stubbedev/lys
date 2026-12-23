@@ -135,9 +135,16 @@ func (p *Param) Property() string { return strings.ReplaceAll(p.Name, "-", "_") 
 // Set gives the parameter the value text says; one that repeats gets
 // another.
 func (p *Param) Set(text string) error {
+	if err := p.set(text); err != nil {
+		return fmt.Errorf("%s: %w", p.Label(), err)
+	}
+	return nil
+}
+
+func (p *Param) set(text string) error {
 	target, commit := p.target()
 	if err := p.parse(target, text); err != nil {
-		return fmt.Errorf("%s: %w", p.Label(), err)
+		return err
 	}
 	commit()
 	p.given = true
@@ -314,7 +321,10 @@ func (p *Param) decodeOne(raw jsontext.Value) error {
 	default:
 		return wrong()
 	}
-	return p.Set(text)
+	if err := p.set(text); err != nil {
+		return fmt.Errorf("%s: %w", p.Property(), err)
+	}
+	return nil
 }
 
 // quote is raw as an error may repeat it.

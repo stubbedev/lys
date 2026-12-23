@@ -119,7 +119,7 @@ func TestCommands(t *testing.T) {
 		{args: []string{"connect", "attic", "--hidden"}, want: clitest.Outcome{Out: "attic\tconnected\n"}, did: []string{"join hidden attic open with "}},
 		{args: []string{"connect", "attic", "--hidden", "-p", "-"}, want: clitest.Outcome{Out: "attic\tconnected\n"}, did: []string{"join hidden attic wpa2 with " + passphrase}},
 		{args: []string{"connect", "attic", "--hidden", "--security", "wpa3", "-p", "-", "--json"}, want: clitest.Outcome{Out: `{"name":"attic","connected":true,"saved":true,"in_range":false,"security":"wpa3"}` + "\n"}, did: []string{"join hidden attic wpa3 with " + passphrase}},
-		{args: []string{"connect", "cafe", "--security", "wpa3"}, want: clitest.Outcome{Status: 2, Err: "lysctl wifi connect: --security: only a hidden network does not tell how it is secured; add --hidden" + misused}},
+		{args: []string{"connect", "cafe", "--security", "wpa3"}, want: clitest.Outcome{Status: 2, Err: "lysctl wifi connect: only a hidden network does not tell how it is secured; say that it is hidden, or leave the security out" + misused}},
 
 		{args: []string{"disconnect"}, want: clitest.Outcome{Out: "disconnected\n"}, did: []string{"disconnect"}},
 		{args: []string{"disconnect", "--json"}, want: clitest.Outcome{Out: `{"enabled":true}` + "\n"}, did: []string{"disconnect"}},

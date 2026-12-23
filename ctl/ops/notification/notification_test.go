@@ -227,12 +227,12 @@ func TestAMalformedArgumentReachesNoNotification(t *testing.T) {
 		args []string
 		want clitest.Outcome
 	}{
-		{[]string{"dnd", "off", "--until", "1h"}, misused("dnd", "--until turns do-not-disturb on, which goes with no other STATE than on")},
-		{[]string{"dnd", "toggle", "--until", "1h"}, misused("dnd", "--until turns do-not-disturb on, which goes with no other STATE than on")},
+		{[]string{"dnd", "off", "--until", "1h"}, misused("dnd", "a time to end at turns do-not-disturb on, which goes with no other state than on")},
+		{[]string{"dnd", "toggle", "--until", "1h"}, misused("dnd", "a time to end at turns do-not-disturb on, which goes with no other state than on")},
 		{[]string{"dnd", "--until", "soon"}, misused("dnd", notATime)},
-		{[]string{"create", "Hi", "--timeout", "0s"}, misused("create", "--timeout 0s: it has to be longer than nothing")},
-		{[]string{"ask", "Hi", "--action", "Yes", "--timeout", "-1s"}, misused("ask", "--timeout -1s: it has to be longer than nothing")},
-		{[]string{"ask", "Hi"}, misused("ask", "give it a button to press with --action")},
+		{[]string{"create", "Hi", "--timeout", "0s"}, misused("create", "the timeout 0s is not longer than nothing")},
+		{[]string{"ask", "Hi", "--action", "Yes", "--timeout", "-1s"}, misused("ask", "the timeout -1s is not longer than nothing")},
+		{[]string{"ask", "Hi"}, misused("ask", "it needs an action, which is a button to press")},
 	} {
 		fake := newFakeNotifications()
 		if got := fake.run(tc.args...); got != tc.want || len(fake.calls) != 0 {

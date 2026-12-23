@@ -98,7 +98,7 @@ func (p notice) question(whenUnset time.Duration) (desktopnotify.Question, error
 	timeout := whenUnset
 	if p.Timeout != nil {
 		if timeout = *p.Timeout; timeout <= 0 {
-			return desktopnotify.Question{}, op.Errorf(op.Misused, "--timeout %s: it has to be longer than nothing", timeout)
+			return desktopnotify.Question{}, op.Errorf(op.Misused, "the timeout %s is not longer than nothing", timeout)
 		}
 	}
 	return desktopnotify.Question{
@@ -176,7 +176,7 @@ func ask(on op.Service[notifications]) op.Operation {
 
 func askUser(ctx context.Context, n notifications, p askParams) (Answer, error) {
 	if len(p.Actions) == 0 {
-		return Answer{}, op.Errorf(op.Misused, "give it a button to press with --action")
+		return Answer{}, op.Errorf(op.Misused, "it needs an action, which is a button to press")
 	}
 	q, err := p.question(untilAnswered)
 	if err != nil {

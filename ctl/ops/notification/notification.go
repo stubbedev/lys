@@ -319,7 +319,7 @@ func setDnd(ctx context.Context, n notifications, p dndParams) (DoNotDisturb, er
 	switch {
 	case p.Until != nil:
 		if p.State != nil && *p.State != op.On {
-			return DoNotDisturb{}, op.Errorf(op.Misused, "--until turns do-not-disturb on, which goes with no other STATE than %s", op.On)
+			return DoNotDisturb{}, op.Errorf(op.Misused, "a time to end at turns do-not-disturb on, which goes with no other state than %s", op.On)
 		}
 		until, err := notifypolicy.ParseUntil(*p.Until, n.Now())
 		if err != nil {

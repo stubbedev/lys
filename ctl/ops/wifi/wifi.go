@@ -264,7 +264,7 @@ func connect(on op.Service[radio]) op.Operation {
 
 func join(ctx context.Context, r radio, p connectParams) (Network, error) {
 	if p.Security != "" && !p.Hidden {
-		return Network{}, op.Errorf(op.Misused, "--security: only a hidden network does not tell how it is secured; add --hidden")
+		return Network{}, op.Errorf(op.Misused, "only a hidden network does not tell how it is secured; say that it is hidden, or leave the security out")
 	}
 	if p.Hidden {
 		kind := p.Security.kind(p.Passphrase)

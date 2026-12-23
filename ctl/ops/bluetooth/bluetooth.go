@@ -260,7 +260,7 @@ func scan(on op.Service[radio]) op.Operation {
 		},
 		Run: func(ctx context.Context, r radio, d time.Duration) ([]Device, error) {
 			if d <= 0 || d > longestScan {
-				return nil, op.Errorf(op.Misused, "--for: %s is not a time up to %s", d, longestScan)
+				return nil, op.Errorf(op.Misused, "%s is not a time to listen for, which is at most %s", d, longestScan)
 			}
 			return r.Scan(ctx, d)
 		},
