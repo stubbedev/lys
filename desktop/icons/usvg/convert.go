@@ -302,8 +302,8 @@ func (n *node) userLength(name string, st *state, def length) float32 {
 }
 
 var (
-	xLike = setOf("cx dx fx markerWidth refX rx width x x1 x2")
-	yLike = setOf("cy dy fy height markerHeight refY ry y y1 y2")
+	xLike = nameSet{names: "cx dx fx markerWidth refX rx width x x1 x2"}
+	yLike = nameSet{names: "cy dy fy height markerHeight refY ry y y1 y2"}
 )
 
 // convertLength is units::convert_length.
@@ -329,9 +329,9 @@ func convertLength(l length, n *node, name string, objectBBox bool, st *state) f
 			return num / 100
 		}
 		switch {
-		case xLike[name]:
+		case xLike.has(name):
 			return st.viewBox.w * num / 100
-		case yLike[name]:
+		case yLike.has(name):
 			return st.viewBox.h * num / 100
 		default:
 			vbLen := float32(st.viewBox.w*st.viewBox.w) + float32(st.viewBox.h*st.viewBox.h)
@@ -493,7 +493,7 @@ func parseTransformOrigin(text string) (length, length, bool) {
 	return x, y, true
 }
 
-var switchFeatures = setOf(`http://www.w3.org/TR/SVG11/feature#SVGDOM-static
+var switchFeatures = nameSet{names: `http://www.w3.org/TR/SVG11/feature#SVGDOM-static
 http://www.w3.org/TR/SVG11/feature#SVG-static http://www.w3.org/TR/SVG11/feature#CoreAttribute
 http://www.w3.org/TR/SVG11/feature#Structure http://www.w3.org/TR/SVG11/feature#BasicStructure
 http://www.w3.org/TR/SVG11/feature#ContainerAttribute http://www.w3.org/TR/SVG11/feature#ConditionalProcessing
@@ -506,7 +506,7 @@ http://www.w3.org/TR/SVG11/feature#Marker http://www.w3.org/TR/SVG11/feature#Gra
 http://www.w3.org/TR/SVG11/feature#Pattern http://www.w3.org/TR/SVG11/feature#Clip
 http://www.w3.org/TR/SVG11/feature#BasicClip http://www.w3.org/TR/SVG11/feature#Mask
 http://www.w3.org/TR/SVG11/feature#Filter http://www.w3.org/TR/SVG11/feature#BasicFilter
-http://www.w3.org/TR/SVG11/feature#XlinkAttribute`)
+http://www.w3.org/TR/SVG11/feature#XlinkAttribute`}
 
 // isConditionPassed is switch::is_condition_passed with usvg's default
 // languages (["en"]).
@@ -516,7 +516,7 @@ func isConditionPassed(n *node) bool {
 	}
 	if v, ok := n.attribute("requiredFeatures"); ok {
 		for f := range strings.SplitSeq(v, " ") {
-			if !switchFeatures[f] {
+			if !switchFeatures.has(f) {
 				return false
 			}
 		}
@@ -536,7 +536,7 @@ func isConditionPassed(n *node) bool {
 	return true
 }
 
-var graphicElements = setOf("circle ellipse image line path polygon polyline rect text use")
+var graphicElements = nameSet{names: "circle ellipse image line path polygon polyline rect text use"}
 
 func convertChildren(parent *node, st *state, g *Group) {
 	for _, c := range parent.children {
@@ -545,7 +545,7 @@ func convertChildren(parent *node, st *state, g *Group) {
 }
 
 func convertElement(n *node, st *state, parent *Group) {
-	if !graphicElements[n.tag] && n.tag != "g" && n.tag != "switch" && n.tag != "svg" {
+	if !graphicElements.has(n.tag) && n.tag != "g" && n.tag != "switch" && n.tag != "svg" {
 		return
 	}
 	if !n.isVisibleElement() {
@@ -642,7 +642,7 @@ func clipPathValid(n *node, st *state, hasBBox bool, depth int) bool {
 // clipHasContent is convert_clip_path_elements producing any node.
 func clipHasContent(clip *node, st *state) bool {
 	for _, c := range clip.children {
-		if !graphicElements[c.tag] || !c.isVisibleElement() {
+		if !graphicElements.has(c.tag) || !c.isVisibleElement() {
 			continue
 		}
 		if c.tag == "use" {

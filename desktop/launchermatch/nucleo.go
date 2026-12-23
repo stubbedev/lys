@@ -113,7 +113,7 @@ func isUpperCase(c rune) bool { return unicode.ToLower(c) != c }
 // normalizeRune is chars::normalize: latin variants of ASCII letters to
 // the letter.
 func normalizeRune(c rune) rune {
-	if n, ok := normalizeTable[c]; ok {
+	if n, ok := normalizeTable.Get()[c]; ok {
 		return n
 	}
 	return c

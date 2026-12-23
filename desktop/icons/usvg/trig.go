@@ -4,6 +4,7 @@ import (
 	"math"
 	"math/big"
 
+	"github.com/stubbedev/lys/lib/lazy"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
@@ -16,19 +17,21 @@ const trigPrec = 320
 
 func bf() *big.Float { return new(big.Float).SetPrec(trigPrec) }
 
-var (
-	bigPi = func() *big.Float {
-		pi, _, err := big.ParseFloat("3.14159265358979323846264338327950288419716939937510582097494459230781640628620899862803482534211706798214808651328230664709384460955058223172535940812848111745028410270193852110555964462294895493038196", 10, trigPrec, big.ToNearestEven)
-		if err != nil {
-			panic(err)
-		}
-		return pi
-	}()
-	bigTwoPi  = bf().Mul(bigPi, big.NewFloat(2))
-	bigHalfPi = bf().Quo(bigPi, big.NewFloat(2))
-	bigOne    = bf().SetInt64(1)
-	bigEps    = bf().SetMantExp(big.NewFloat(1), -trigPrec)
-)
+type trigConstants struct{ pi, twoPi, halfPi, one, eps *big.Float }
+
+var constants = lazy.Value[trigConstants]{Make: func() trigConstants {
+	pi, _, err := big.ParseFloat("3.14159265358979323846264338327950288419716939937510582097494459230781640628620899862803482534211706798214808651328230664709384460955058223172535940812848111745028410270193852110555964462294895493038196", 10, trigPrec, big.ToNearestEven)
+	if err != nil {
+		panic(err)
+	}
+	return trigConstants{
+		pi:     pi,
+		twoPi:  bf().Mul(pi, big.NewFloat(2)),
+		halfPi: bf().Quo(pi, big.NewFloat(2)),
+		one:    bf().SetInt64(1),
+		eps:    bf().SetMantExp(big.NewFloat(1), -trigPrec),
+	}
+}}
 
 func special(x float64) bool { return x == 0 || math.IsNaN(x) || math.IsInf(x, 0) }
 
@@ -36,7 +39,7 @@ func special(x float64) bool { return x == 0 || math.IsNaN(x) || math.IsInf(x, 0
 func bigSincos(x float64) (*big.Float, *big.Float) {
 	r := bf().SetFloat64(x)
 	if k := math.Round(x / (2 * math.Pi)); k != 0 {
-		r.Sub(r, bf().Mul(bigTwoPi, big.NewFloat(k)))
+		r.Sub(r, bf().Mul(constants.Get().twoPi, big.NewFloat(k)))
 	}
 	x2 := bf().Mul(r, r)
 	sin, cos := bf().Set(r), bf().SetInt64(1)
@@ -46,7 +49,7 @@ func bigSincos(x float64) (*big.Float, *big.Float) {
 		termC.Mul(termC, x2).Quo(termC, bf().SetInt64(-(2*n-1)*(2*n)))
 		sin.Add(sin, termS)
 		cos.Add(cos, termC)
-		if bf().Abs(termS).Cmp(bigEps) < 0 && bf().Abs(termC).Cmp(bigEps) < 0 {
+		if bf().Abs(termS).Cmp(constants.Get().eps) < 0 && bf().Abs(termC).Cmp(constants.Get().eps) < 0 {
 			break
 		}
 	}
@@ -85,12 +88,12 @@ func atan2R(y, x float64) float64 {
 		a = bigAtan(bf().Quo(by, bx))
 		switch {
 		case x < 0 && y > 0:
-			a.Add(a, bigPi)
+			a.Add(a, constants.Get().pi)
 		case x < 0:
-			a.Sub(a, bigPi)
+			a.Sub(a, constants.Get().pi)
 		}
 	} else {
-		half := bf().Set(bigHalfPi)
+		half := bf().Set(constants.Get().halfPi)
 		if y < 0 {
 			half.Neg(half)
 		}
@@ -106,7 +109,7 @@ func bigAtan(t *big.Float) *big.Float {
 	x := bf().Set(t)
 	for range 3 {
 		s := bf().Mul(x, x)
-		s.Add(s, bigOne).Sqrt(s).Add(s, bigOne)
+		s.Add(s, constants.Get().one).Sqrt(s).Add(s, constants.Get().one)
 		x.Quo(x, s)
 	}
 	x2 := bf().Mul(x, x)
@@ -115,7 +118,7 @@ func bigAtan(t *big.Float) *big.Float {
 		term.Mul(term, x2).Neg(term)
 		step := bf().Quo(term, bf().SetInt64(2*n+1))
 		sum.Add(sum, step)
-		if bf().Abs(step).Cmp(bigEps) < 0 {
+		if bf().Abs(step).Cmp(constants.Get().eps) < 0 {
 			break
 		}
 	}

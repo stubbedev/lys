@@ -683,7 +683,7 @@ func (s *stream) parseColor() (uint8, bool) {
 		s.skipSpaces()
 		return alpha, s.consumeByte(')') == nil
 	default:
-		if _, ok := namedColors[name]; !ok {
+		if !namedColors.has(name) {
 			return 0, false
 		}
 		if name == "transparent" {
@@ -763,8 +763,7 @@ func parsePaint(text string) (paint, bool) {
 	return paint{kind: paintColor}, true
 }
 
-var namedColors = func() map[string]struct{} {
-	names := strings.Fields(`lightgrey lavenderblush deeppink seashell lightsalmon green lightgreen black
+var namedColors = nameSet{names: `lightgrey lavenderblush deeppink seashell lightsalmon green lightgreen black
 deepskyblue mistyrose silver dimgray navajowhite royalblue peru darkgrey steelblue teal orangered
 mediumslateblue blueviolet cornflowerblue cyan beige goldenrod rosybrown yellow blue darkblue aliceblue
 white mediumblue dodgerblue limegreen purple lightsteelblue lightslategray seagreen mediumvioletred
@@ -778,10 +777,4 @@ darkorange lightblue khaki coral brown mediumpurple linen mediumorchid indianred
 darkgray hotpink olive sienna cadetblue darkslategray slateblue plum mediumspringgreen thistle mintcream
 darkmagenta lemonchiffon bisque antiquewhite darkgreen whitesmoke lightpink darkcyan tan blanchedalmond
 honeydew salmon lightyellow springgreen cornsilk sandybrown mediumaquamarine darkviolet darkolivegreen
-gold peachpuff greenyellow gray navy ghostwhite chocolate`)
-	m := make(map[string]struct{}, len(names))
-	for _, n := range names {
-		m[n] = struct{}{}
-	}
-	return m
-}()
+gold peachpuff greenyellow gray navy ghostwhite chocolate`}

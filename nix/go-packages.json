@@ -453,6 +453,7 @@
     ],
     "testExternal": [
       "errors",
+      "sync/atomic",
       "testing"
     ]
   },
@@ -576,6 +577,7 @@
     "testExternal": [
       "os",
       "reflect",
+      "sync/atomic",
       "testing"
     ]
   },
@@ -1461,6 +1463,7 @@
   "desktop/icons/usvg": {
     "imports": [
       "desktop/icons/skpath",
+      "lib/lazy",
       "lib/third_party/gomath"
     ],
     "external": [
@@ -1714,7 +1717,8 @@
   "desktop/launchermatch": {
     "imports": [
       "desktop/config",
-      "desktop/glob"
+      "desktop/glob",
+      "lib/lazy"
     ],
     "external": [
       "github.com/rivo/uniseg",

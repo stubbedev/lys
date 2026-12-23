@@ -3,6 +3,9 @@ package usvg
 import (
 	"errors"
 	"strings"
+	"sync"
+
+	"github.com/stubbedev/lys/lib/lazy"
 )
 
 // This file ports usvg's svgtree: the XML turned into SVG elements with
@@ -12,14 +15,14 @@ import (
 
 // elements usvg knows (svgtree/names.rs); anything else is skipped with
 // its subtree.
-var knownElements = setOf(`feFlood radialGradient feImage stop fePointLight feConvolveMatrix
+var knownElements = nameSet{names: `feFlood radialGradient feImage stop fePointLight feConvolveMatrix
 feComposite clipPath feMerge defs mask svg symbol linearGradient feSpecularLighting feFuncB filter
 feFuncG circle g tref feFuncA image text line pattern use feDropShadow feSpotLight marker style switch
 tspan feColorMatrix feOffset path feGaussianBlur feTile feTurbulence feMergeNode feMorphology a
 textPath ellipse feComponentTransfer feDistantLight polyline polygon feBlend feDisplacementMap
-feDiffuseLighting rect feFuncR`)
+feDiffuseLighting rect feFuncR`}
 
-var presentationAttrs = setOf(`alignment-baseline baseline-shift background-color clip-path
+var presentationAttrs = nameSet{names: `alignment-baseline baseline-shift background-color clip-path
 clip-rule color color-interpolation color-interpolation-filters color-rendering direction display
 dominant-baseline fill fill-opacity fill-rule filter flood-color flood-opacity font-family
 font-kerning font-size font-size-adjust font-stretch font-style font-variant font-weight
@@ -28,50 +31,61 @@ lighting-color marker-end marker-mid marker-start mask mask-type mix-blend-mode 
 paint-order shape-rendering stop-color stop-opacity stroke stroke-dasharray stroke-dashoffset
 stroke-linecap stroke-linejoin stroke-miterlimit stroke-opacity stroke-width text-anchor
 text-decoration text-overflow text-rendering transform transform-origin unicode-bidi vector-effect
-visibility white-space word-spacing writing-mode`)
+visibility white-space word-spacing writing-mode`}
 
-var nonInheritableAttrs = setOf(`alignment-baseline baseline-shift clip-path display
+var nonInheritableAttrs = nameSet{names: `alignment-baseline baseline-shift clip-path display
 dominant-baseline filter flood-color flood-opacity mask opacity overflow lighting-color stop-color
-stop-opacity text-decoration transform transform-origin`)
+stop-opacity text-decoration transform transform-origin`}
 
-var allowsInheritAttrs = setOf(`alignment-baseline baseline-shift clip-path clip-rule color
+var allowsInheritAttrs = nameSet{names: `alignment-baseline baseline-shift clip-path clip-rule color
 color-interpolation-filters direction display dominant-baseline fill fill-opacity fill-rule filter
 flood-color flood-opacity font-family font-kerning font-size font-stretch font-style font-variant
 font-weight image-rendering kerning letter-spacing marker-end marker-mid marker-start mask opacity
 overflow shape-rendering stop-color stop-opacity stroke stroke-dasharray stroke-dashoffset
 stroke-linecap stroke-linejoin stroke-miterlimit stroke-opacity stroke-width text-anchor
-text-decoration text-rendering visibility word-spacing writing-mode`)
+text-decoration text-rendering visibility word-spacing writing-mode`}
 
 // possiblyNoneAttrs read as absent when set to "none".
-var possiblyNoneAttrs = setOf(`mask marker-start marker-mid marker-end clip-path filter
-font-size-adjust text-decoration stroke stroke-dasharray`)
+var possiblyNoneAttrs = nameSet{names: `mask marker-start marker-mid marker-end clip-path filter
+font-size-adjust text-decoration stroke stroke-dasharray`}
 
 // inheritDefaults are the fallbacks resolve_inherit uses.
-var inheritDefaults = map[string]string{
-	"image-rendering": "auto", "shape-rendering": "auto", "text-rendering": "auto",
-	"clip-path": "none", "filter": "none", "marker-end": "none", "marker-mid": "none",
-	"marker-start": "none", "mask": "none", "stroke": "none", "stroke-dasharray": "none",
-	"text-decoration": "none", "font-stretch": "normal", "font-style": "normal",
-	"font-variant": "normal", "font-weight": "normal", "letter-spacing": "normal",
-	"word-spacing": "normal", "fill": "black", "flood-color": "black", "stop-color": "black",
-	"fill-opacity": "1", "flood-opacity": "1", "opacity": "1", "stop-opacity": "1",
-	"stroke-opacity": "1", "clip-rule": "nonzero", "fill-rule": "nonzero",
-	"baseline-shift": "baseline", "color-interpolation-filters": "linearRGB", "direction": "ltr",
-	"display": "inline", "font-size": "medium", "overflow": "visible", "stroke-dashoffset": "0",
-	"stroke-linecap": "butt", "stroke-linejoin": "miter", "stroke-miterlimit": "4",
-	"stroke-width": "1", "text-anchor": "start", "visibility": "visible", "writing-mode": "lr-tb",
+var inheritDefaults = lazy.Value[map[string]string]{Make: func() map[string]string {
+	return map[string]string{
+		"image-rendering": "auto", "shape-rendering": "auto", "text-rendering": "auto",
+		"clip-path": "none", "filter": "none", "marker-end": "none", "marker-mid": "none",
+		"marker-start": "none", "mask": "none", "stroke": "none", "stroke-dasharray": "none",
+		"text-decoration": "none", "font-stretch": "normal", "font-style": "normal",
+		"font-variant": "normal", "font-weight": "normal", "letter-spacing": "normal",
+		"word-spacing": "normal", "fill": "black", "flood-color": "black", "stop-color": "black",
+		"fill-opacity": "1", "flood-opacity": "1", "opacity": "1", "stop-opacity": "1",
+		"stroke-opacity": "1", "clip-rule": "nonzero", "fill-rule": "nonzero",
+		"baseline-shift": "baseline", "color-interpolation-filters": "linearRGB", "direction": "ltr",
+		"display": "inline", "font-size": "medium", "overflow": "visible", "stroke-dashoffset": "0",
+		"stroke-linecap": "butt", "stroke-linejoin": "miter", "stroke-miterlimit": "4",
+		"stroke-width": "1", "text-anchor": "start", "visibility": "visible", "writing-mode": "lr-tb",
+	}
+}}
+
+// nameSet is a set of names, split when the first one is looked up.
+type nameSet struct {
+	names string
+	once  sync.Once
+	set   map[string]bool
 }
 
-func setOf(names string) map[string]bool {
-	m := map[string]bool{}
-	for n := range strings.FieldsSeq(names) {
-		m[n] = true
-	}
-	return m
+func (s *nameSet) has(name string) bool {
+	s.once.Do(func() {
+		s.set = map[string]bool{}
+		for n := range strings.FieldsSeq(s.names) {
+			s.set[n] = true
+		}
+	})
+	return s.set[name]
 }
 
 func isInheritable(name string) bool {
-	return presentationAttrs[name] && !nonInheritableAttrs[name]
+	return presentationAttrs.has(name) && !nonInheritableAttrs.has(name)
 }
 
 type attribute struct {
@@ -97,7 +111,7 @@ type document struct {
 func (n *node) attribute(name string) (string, bool) {
 	for _, a := range n.attrs {
 		if a.name == name {
-			if possiblyNoneAttrs[name] && a.value == "none" {
+			if possiblyNoneAttrs.has(name) && a.value == "none" {
 				return "", false
 			}
 			return a.value, true
@@ -262,7 +276,7 @@ func tagName(x *xmlNode) (string, bool) {
 	if x.bound && x.space != svgNS {
 		return "", false
 	}
-	if !knownElements[x.name] {
+	if !knownElements.has(x.name) {
 		return "", false
 	}
 	return x.name, true
@@ -347,7 +361,7 @@ func (b *builder) parseElement(x *xmlNode, parent *node, tag string, ignoreIDs b
 			insert("marker-end", d.value, d.important)
 		case d.name == "font":
 			// The font shorthand only feeds text layout, which is not ported.
-		case presentationAttrs[d.name]:
+		case presentationAttrs.has(d.name):
 			insert(d.name, d.value, d.important)
 		}
 	}
@@ -381,7 +395,7 @@ func (b *builder) appendAttribute(n, parent *node, name, value string, important
 	if n.tag == "tspan" && name == "href" {
 		return false
 	}
-	if allowsInheritAttrs[name] && value == "inherit" {
+	if allowsInheritAttrs.has(name) && value == "inherit" {
 		return resolveInherit(n, parent, name)
 	}
 	n.attrs = append(n.attrs, attribute{name: name, value: value, important: important})
@@ -403,7 +417,7 @@ func resolveInherit(n, parent *node, name string) bool {
 			}
 		}
 	}
-	def, ok := inheritDefaults[name]
+	def, ok := inheritDefaults.Get()[name]
 	if !ok {
 		return false
 	}
