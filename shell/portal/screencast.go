@@ -5,7 +5,6 @@ import (
 	"errors"
 	"slices"
 	"strconv"
-	"sync/atomic"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/drmconn"
@@ -71,9 +70,10 @@ type screenCast struct {
 	probeVirtual  func() (bool, error)
 	createVirtual func(virtualSize) (string, error)
 	removeVirtual func(name string) error
-	// virtualOffered is whether the running lys-wm makes virtual outputs,
-	// as followVirtual last learned.
-	virtualOffered atomic.Bool
+	// offered is AvailableSourceTypes, as followVirtual last learned. A
+	// read asks nobody: reads are answered in order, so one that waited on
+	// lys-wm would hold up every other.
+	offered *dbusx.Published[uint32, uint32]
 	// dynamicOffered asks the compositor whether it offers its cast
 	// target as a capture source (a fake in tests).
 	dynamicOffered func() (bool, error)
@@ -101,6 +101,7 @@ func newScreenCast(sr sessionRequests, reminder castReminder, start func(sharepi
 		toplevels: listToplevels, displays: func() (map[string]displayID, error) { return readDisplays(drmconn.Dir) },
 		watchLysWM: wm.watchOutputs, probeVirtual: wm.offersVirtualOutputs, createVirtual: wm.createOutput, removeVirtual: wm.removeOutput,
 		dynamicOffered: dynamicCaptureOffered,
+		offered:        dbusx.NewPublished(dbusx.Plain[uint32]("AvailableSourceTypes"), offeredSources(false)),
 	}
 }
 
@@ -252,10 +253,10 @@ func (c *screenCast) iface() dbusx.Interface {
 		Name:    ScreenCastIface,
 		Methods: screenCastObject{c},
 		Properties: dbusx.Getters{
-			"AvailableSourceTypes": func() any { return c.availableSources() },
 			"AvailableCursorModes": func() any { return uint32(availableCursorModes) },
 			"version":              func() any { return uint32(6) },
 		},
+		Published: []dbusx.PublishedProperty{c.offered},
 	}
 }
 
@@ -478,7 +479,7 @@ func (o screenCastObject) SelectSources(_, session dbus.ObjectPath, appID string
 	if !ok {
 		types = sourceMonitor
 	}
-	if available := o.c.availableSources(); types == 0 || types&^available != 0 {
+	if available := o.c.offered.Wire(); types == 0 || types&^available != 0 {
 		warnf("screencast: SelectSources: source types %#x, of %#x offered", types, available)
 		return ResponseOther, Vardict{}, nil
 	}

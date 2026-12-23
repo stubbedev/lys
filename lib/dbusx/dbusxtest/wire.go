@@ -182,7 +182,7 @@ func EmitPropertiesChanged(conn *dbus.Conn, path dbus.ObjectPath, c dbusx.Change
 // what conn sends of name.
 func ServeHolding(t testing.TB, bus *dbustest.Bus, conn *dbus.Conn, s dbusx.Service, name string, serve func(*dbus.Conn, dbusx.Service) (func(), error)) (*Wire, *Held) {
 	t.Helper()
-	held := holdIn(t, s.Name, &s.Published, s.Properties, name)
+	held := holdIn(t, s.Name, &s.Published, name)
 	release, err := serve(conn, s)
 	if err != nil {
 		t.Fatalf("serve %s: %v", s.Name, err)
@@ -196,7 +196,7 @@ func ServeHolding(t testing.TB, bus *dbustest.Bus, conn *dbus.Conn, s dbusx.Serv
 // takes no name.
 func ExportHolding(t testing.TB, bus *dbustest.Bus, conn *dbus.Conn, path dbus.ObjectPath, iface dbusx.Interface, name string, export func(*dbus.Conn, dbusx.Interface) (func(), error)) (*Wire, *Held) {
 	t.Helper()
-	held := holdIn(t, iface.Name, &iface.Published, iface.Properties, name)
+	held := holdIn(t, iface.Name, &iface.Published, name)
 	unexport, err := export(conn, iface)
 	if err != nil {
 		t.Fatalf("export %s: %v", iface.Name, err)
@@ -205,23 +205,18 @@ func ExportHolding(t testing.TB, bus *dbustest.Bus, conn *dbus.Conn, path dbus.O
 	return DialWire(t, bus, conn.Names()[0], path, name), held
 }
 
-func holdIn(t testing.TB, server string, published *[]dbusx.PublishedProperty, properties dbusx.Getters, name string) *Held {
+func holdIn(t testing.TB, server string, published *[]dbusx.PublishedProperty, name string) *Held {
 	t.Helper()
 	for i, p := range *published {
 		if p.Name() == name {
-			held := Hold(p.Wire)
+			held := Hold(p.Shown)
 			*published = slices.Clone(*published)
 			(*published)[i] = heldProperty{PublishedProperty: p, held: held}
 			return held
 		}
 	}
-	get, ok := properties[name]
-	if !ok {
-		t.Fatalf("%s serves no property %s to hold", server, name)
-	}
-	held := Hold(get)
-	properties[name] = held.Get
-	return held
+	t.Fatalf("%s publishes no property %s to hold", server, name)
+	return nil
 }
 
 type heldProperty struct {
@@ -229,4 +224,4 @@ type heldProperty struct {
 	held *Held
 }
 
-func (p heldProperty) Wire() any { return p.held.Get() }
+func (p heldProperty) Shown() any { return p.held.Get() }

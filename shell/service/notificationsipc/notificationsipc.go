@@ -99,16 +99,6 @@ type Status struct {
 	Focus  Focus
 }
 
-func (s Status) properties() map[string]any {
-	return map[string]any{
-		string(Count):      s.Count,
-		string(PopupCount): s.Popups,
-		string(Dnd):        s.Focus.On,
-		DndReason.Name:     DndReason.Encode(s.Focus.Reason),
-		DndUntil.Name:      DndUntil.Encode(s.Focus.Until),
-	}
-}
-
 func unixOrZero(t time.Time) int64 {
 	if t.IsZero() {
 		return 0

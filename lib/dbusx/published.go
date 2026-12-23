@@ -11,50 +11,65 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
+// PropertyReads is the lane on which conn answers property reads (Get,
+// GetAll), one at a time in arrival order. What is run on it is ordered
+// against them: a read is answered with either all of what a task changed,
+// after every signal the task sent, or none of it, before them. Replies and
+// signals leave a connection in the order they are sent, and the bus
+// delivers them in that order. Call it before exporting the properties; a
+// getter must not wait on another read of conn.
+func PropertyReads(conn *dbus.Conn) *dbus.Lane {
+	return conn.DispatchInOrder(PropertiesInterface, "Get", "GetAll")
+}
+
 // PublishedProperty is a Published of any type, as the interface that
 // serves it lists it.
 type PublishedProperty interface {
 	// Name is the property's name.
 	Name() string
-	// Wire is the value it has now, as it crosses the bus.
-	Wire() any
+	// Shown is the value a read over the bus gets, as it crosses it.
+	Shown() any
 	announceFrom(at *announcer) error
 	silence()
+	// show shows the newest value, and reports whether at owes the bus an
+	// announcement of the one shown.
+	show(at *announcer) (owed bool)
+	// pay adds the value shown to changed when it is owed.
+	pay(at *announcer, changed map[string]dbus.Variant)
 }
 
 // Published is a property with its current value. While it is exported
-// (Interface.Published) a change of its value is announced, once and
-// after the reply to every read of the older one; a value it already has
-// is not. Interface.Pace joins the announcements of changes that follow
-// each other closely; a read always gets the newest value.
+// (Interface.Published) a change of its value is announced; a value it
+// already has is not. Peers see one order of values, whether they read them
+// or are told: the lane that answers the reads shows a new value and
+// announces it in one step, so no reply carries an older value than an
+// announcement before it, and no announcement an older one than a reply
+// before it. A read that arrives after a Set gets that value or a newer
+// one. Changes that follow each other before the lane gets to them are
+// announced as one, and so are, with Interface.Pace, those that follow
+// each other closely.
 type Published[T, W any] struct {
 	property Declaration[T, W]
 	equal    func(a, b W) bool
 
-	mu    sync.Mutex
-	value W
-	at    *announcer
+	mu            sync.Mutex
+	newest, shown W
+	unshown, owed bool
+	at            *announcer
 }
 
 // NewPublished is p with the value it starts out with.
 func NewPublished[T, W any](p Declaration[T, W], initial T) *Published[T, W] {
-	return &Published[T, W]{property: p, equal: equality[W](), value: p.encode(initial)}
+	wire := p.encode(initial)
+	return &Published[T, W]{property: p, equal: equality[W](), newest: wire, shown: wire}
 }
 
 // Set replaces the value and announces it when it changed. It returns
 // without waiting on the bus.
 func (p *Published[T, W]) Set(v T) {
-	wire := p.property.encode(v)
-	at := p.unannounced(wire)
-	if at == nil {
-		return
+	if at := p.replace(p.property.encode(v)); at != nil {
+		at.schedule()
 	}
-	at.changes.Announce(at.path, at.iface, func() map[string]any {
-		if !p.replace(wire) {
-			return nil
-		}
-		return at.paced(map[string]any{p.property.name(): wire})
-	})
 }
 
 // Announce announces the value it has, to those who found none before it
@@ -62,30 +77,40 @@ func (p *Published[T, W]) Set(v T) {
 func (p *Published[T, W]) Announce() {
 	p.mu.Lock()
 	at := p.at
+	p.owed = at != nil
 	p.mu.Unlock()
-	if at == nil {
-		return
+	if at != nil {
+		at.schedule()
 	}
-	at.changes.Announce(at.path, at.iface, func() map[string]any {
-		return at.paced(map[string]any{p.property.name(): p.Wire()})
-	})
 }
 
-// unannounced replaces the value of a property that is not exported, and
-// gives what announces the change of one that is.
-func (p *Published[T, W]) unannounced(wire W) *announcer {
+// replace takes wire as the newest value and gives what is to announce it:
+// nil when it is the one before, or the property is not exported.
+func (p *Published[T, W]) replace(wire W) *announcer {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.at == nil {
-		p.value = wire
+	if p.equal(p.newest, wire) {
+		return nil
 	}
+	p.newest = wire
+	if p.at == nil {
+		p.shown = wire
+		return nil
+	}
+	p.unshown = true
+	return p.at
+}
+
+func (p *Published[T, W]) announcer() *announcer {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	return p.at
 }
 
 // Assignment is a new value for a Published.
 type Assignment interface {
-	unannounced() *announcer
-	assign(changed map[string]any)
+	announcer() *announcer
+	assign() *announcer
 }
 
 type assignment[T, W any] struct {
@@ -93,13 +118,9 @@ type assignment[T, W any] struct {
 	wire W
 }
 
-func (a assignment[T, W]) unannounced() *announcer { return a.to.unannounced(a.wire) }
+func (a assignment[T, W]) announcer() *announcer { return a.to.announcer() }
 
-func (a assignment[T, W]) assign(changed map[string]any) {
-	if a.to.replace(a.wire) {
-		changed[a.to.Name()] = a.wire
-	}
-}
+func (a assignment[T, W]) assign() *announcer { return a.to.replace(a.wire) }
 
 // To is the value v for p, which Publish sets.
 func (p *Published[T, W]) To(v T) Assignment {
@@ -107,32 +128,28 @@ func (p *Published[T, W]) To(v T) Assignment {
 }
 
 // Publish sets several properties of one interface as a single change:
-// those that changed are announced together.
+// those that changed are announced together, and one GetAll gets all of
+// them or none.
 func Publish(values ...Assignment) {
 	var at *announcer
+	if len(values) > 0 {
+		at = values[0].announcer()
+	}
+	if at != nil {
+		at.showing.Lock()
+	}
+	var changed *announcer
 	for _, v := range values {
-		at = v.unannounced()
-	}
-	if at == nil {
-		return
-	}
-	at.changes.Announce(at.path, at.iface, func() map[string]any {
-		changed := map[string]any{}
-		for _, v := range values {
-			v.assign(changed)
+		if by := v.assign(); by != nil {
+			changed = by
 		}
-		return at.paced(changed)
-	})
-}
-
-func (p *Published[T, W]) replace(wire W) (changed bool) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.equal(p.value, wire) {
-		return false
 	}
-	p.value = wire
-	return true
+	if at != nil {
+		at.showing.Unlock()
+	}
+	if changed != nil {
+		changed.schedule()
+	}
 }
 
 // Track sets the value to what current returns, now and after every tick,
@@ -181,11 +198,18 @@ func ExportTracking[T, W any](conn *dbus.Conn, address Address, methods any, tra
 // Name is the property's name.
 func (p *Published[T, W]) Name() string { return p.property.name() }
 
-// Wire is the value it has now, as it crosses the bus.
-func (p *Published[T, W]) Wire() any {
+// Wire is the newest value, as it crosses the bus.
+func (p *Published[T, W]) Wire() W {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.value
+	return p.newest
+}
+
+// Shown is the value a read over the bus gets, as it crosses it.
+func (p *Published[T, W]) Shown() any {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.shown
 }
 
 func (p *Published[T, W]) announceFrom(at *announcer) error {
@@ -201,65 +225,130 @@ func (p *Published[T, W]) announceFrom(at *announcer) error {
 func (p *Published[T, W]) silence() {
 	p.mu.Lock()
 	at := p.at
-	p.at = nil
+	p.at, p.shown, p.unshown, p.owed = nil, p.newest, false, false
 	p.mu.Unlock()
 	if at != nil {
-		at.stop()
+		at.stopResting()
+	}
+}
+
+func (p *Published[T, W]) show(at *announcer) (owed bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.at != at {
+		return false
+	}
+	if p.unshown {
+		p.unshown = false
+		if !p.equal(p.shown, p.newest) {
+			p.shown, p.owed = p.newest, true
+		}
+	}
+	return p.owed
+}
+
+func (p *Published[T, W]) pay(at *announcer, changed map[string]dbus.Variant) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.at == at && p.owed {
+		p.owed = false
+		changed[p.property.name()] = dbus.MakeVariant(p.shown)
 	}
 }
 
 // announcer is the exported interface a Published is announced from.
 type announcer struct {
-	changes *PropertyChanges
-	path    dbus.ObjectPath
-	iface   string
-	pace    time.Duration
+	conn       *dbus.Conn
+	reads      *dbus.Lane
+	path       dbus.ObjectPath
+	iface      string
+	pace       time.Duration
+	properties []PublishedProperty
+	failed     func(error)
+	// announceNow is announce, made a func once instead of with each
+	// change.
+	announceNow func()
 
-	// rest runs for pace after an announcement, and held is what changed
-	// meanwhile. Both are used only within Announce, which runs one change
-	// at a time.
+	// showing keeps the values Publish sets as one from being shown apart.
+	showing sync.Mutex
+
+	mu        sync.Mutex
+	scheduled bool
+	// rest runs for pace after an announcement; what is shown meanwhile is
+	// owed until it is over.
 	rest *time.Timer
-	held map[string]any
 }
 
-// paced is what of changed to announce now; the rest is held until the
-// pause after the last announcement is over.
-func (a *announcer) paced(changed map[string]any) map[string]any {
-	switch {
-	case len(changed) == 0 || a.pace == 0:
-		return changed
-	case a.rest == nil:
-		a.startRest()
-		return changed
-	case a.held == nil:
-		a.held = changed
-	default:
-		maps.Copy(a.held, changed)
+func newAnnouncer(conn *dbus.Conn, path dbus.ObjectPath, iface Interface) *announcer {
+	a := &announcer{conn: conn, reads: PropertyReads(conn), path: path, iface: iface.Name, pace: iface.Pace, properties: iface.Published, failed: logutil.Logged(iface.Name)}
+	a.announceNow = a.announce
+	return a
+}
+
+// schedule has the lane of reads show and announce what changed.
+func (a *announcer) schedule() {
+	a.mu.Lock()
+	due := !a.scheduled
+	a.scheduled = true
+	a.mu.Unlock()
+	if !due {
+		return
 	}
-	return nil
-}
-
-func (a *announcer) startRest() {
-	a.rest = time.AfterFunc(a.pace, func() { a.changes.Announce(a.path, a.iface, a.rested) })
-}
-
-func (a *announcer) rested() map[string]any {
-	held := a.held
-	a.rest, a.held = nil, nil
-	if held != nil {
-		a.startRest()
+	if err := a.reads.Run(a.announceNow); err != nil {
+		a.failed(fmt.Errorf("announce a change at %s: %w", a.path, err))
 	}
-	return held
 }
 
-func (a *announcer) stop() {
-	a.changes.Announce(a.path, a.iface, func() map[string]any {
-		if a.rest != nil {
-			a.rest.Stop()
+// announce runs on the lane of reads.
+func (a *announcer) announce() {
+	a.mu.Lock()
+	a.scheduled = false
+	resting := a.rest != nil
+	a.mu.Unlock()
+	if !a.show() || resting {
+		return
+	}
+	changed := make(map[string]dbus.Variant, len(a.properties))
+	for _, p := range a.properties {
+		p.pay(a, changed)
+	}
+	if len(changed) == 0 {
+		return
+	}
+	if a.pace > 0 {
+		a.mu.Lock()
+		a.rest = time.AfterFunc(a.pace, a.rested)
+		a.mu.Unlock()
+	}
+	if err := PropertiesChanged.signal.Emit(a.conn, a.path, ChangedProperties{Interface: a.iface, Changed: changed, Invalidated: []string{}}); err != nil {
+		a.failed(fmt.Errorf("announce %v at %s: %w", slices.Sorted(maps.Keys(changed)), a.path, err))
+	}
+}
+
+func (a *announcer) show() (owed bool) {
+	a.showing.Lock()
+	defer a.showing.Unlock()
+	for _, p := range a.properties {
+		if p.show(a) {
+			owed = true
 		}
-		a.rest, a.held = nil, nil
-		return nil
-	})
+	}
+	return owed
+}
+
+func (a *announcer) rested() {
+	a.mu.Lock()
+	a.rest = nil
+	a.mu.Unlock()
+	a.schedule()
+}
+
+func (a *announcer) stopResting() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.rest != nil {
+		a.rest.Stop()
+	}
 }
 
 func publishes(iface Interface) bool { return len(iface.Published) > 0 }
@@ -278,7 +367,7 @@ func withPublished(path dbus.ObjectPath, ifaces []Interface) ([]Interface, error
 			if _, dup := getters[p.Name()]; dup {
 				return nil, fmt.Errorf("export %s at %s: the property %s is given twice", iface.Name, path, p.Name())
 			}
-			getters[p.Name()] = p.Wire
+			getters[p.Name()] = p.Shown
 		}
 		served[i].Properties = getters
 	}
@@ -292,7 +381,7 @@ func announceFrom(conn *dbus.Conn, path dbus.ObjectPath, ifaces []Interface) err
 		if !publishes(iface) {
 			continue
 		}
-		at := &announcer{changes: OrderPropertyChanges(conn, logutil.Logged(iface.Name)), path: path, iface: iface.Name, pace: iface.Pace}
+		at := newAnnouncer(conn, path, iface)
 		for j, p := range iface.Published {
 			if err := p.announceFrom(at); err != nil {
 				silence(append(slices.Clone(ifaces[:i]), Interface{Published: iface.Published[:j]}))

@@ -43,7 +43,7 @@ func TestNothingOutsideDbusxEmitsPropertiesChanged(t *testing.T) {
 		}
 		files++
 		for _, at := range propertiesChangedEmits(fset, f) {
-			t.Errorf("%s: PropertiesChanged emitted outside dbusx: announce it through dbusx.PropertyChanges", at)
+			t.Errorf("%s: PropertiesChanged emitted outside dbusx: publish the property with dbusx.Published", at)
 		}
 		return nil
 	})
@@ -63,7 +63,7 @@ func c() { conn.Emit(path, dbusx.PropertiesChanged.Name(), iface, changed, nil) 
 func d() { dbusxtest.EmitPropertiesChanged(conn, path, changed) }
 func h() { dbusx.PropertiesChanged.Emit(conn, path, changed) }
 func e() { DeviceAdded.Emit(conn, path, change) }
-func f() { changes.Announce(path, iface, change) }
+func f() { property.Set(value) }
 func g() { log.Printf("%s", dbusx.PropertiesChanged.Name()) }
 `
 	fset := token.NewFileSet()

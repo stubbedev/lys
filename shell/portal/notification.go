@@ -76,24 +76,25 @@ type notifier struct {
 	// them no ask could be answered.
 	listening atomic.Bool
 	sounds    *soundCache
-	// caps are the capabilities the daemon last answered with, nil
-	// before any daemon did; learning lets one ask at a time.
-	caps     atomic.Pointer[[]string]
+	// options is SupportedOptions for the capabilities the daemon last
+	// answered with, none before any daemon did; learning lets one ask at a
+	// time. A read asks nobody: the portal frontend reads it while starting,
+	// and a read that started the daemon would wait on the session the
+	// frontend is part of.
+	options  *dbusx.Published[Vardict, Vardict]
 	learning sync.Mutex
 }
 
 func newNotifier(conn *dbus.Conn) *notifier {
-	return &notifier{conn: conn, byDaemon: map[uint32]shown{}, byKey: map[portalKey]uint32{}, asks: map[uint32]chan string{}, tokens: map[uint32]string{}, sounds: newSoundCache()}
+	return &notifier{conn: conn, byDaemon: map[uint32]shown{}, byKey: map[portalKey]uint32{}, asks: map[uint32]chan string{}, tokens: map[uint32]string{}, sounds: newSoundCache(), options: dbusx.NewPublished(dbusx.Plain[Vardict]("SupportedOptions"), supportedOptions(nil))}
 }
 
 func (n *notifier) iface() dbusx.Interface {
 	return dbusx.Interface{
-		Name:    NotificationIface,
-		Methods: notificationObject{n},
-		Properties: dbusx.Getters{
-			"version":          func() any { return uint32(2) },
-			"SupportedOptions": func() any { return n.supportedOptions() },
-		},
+		Name:       NotificationIface,
+		Methods:    notificationObject{n},
+		Properties: dbusx.Getters{"version": func() any { return uint32(2) }},
+		Published:  []dbusx.PublishedProperty{n.options},
 	}
 }
 

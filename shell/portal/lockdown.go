@@ -1,6 +1,8 @@
 package portal
 
 import (
+	"sync"
+
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/dbusx"
 )
@@ -26,31 +28,47 @@ var lockdownProps = []struct {
 	{"disable-sound-output", func(l config.LockdownConfig) bool { return l.DisableSoundOutput }},
 }
 
-// lockdown serves the properties from the live config.
-type lockdown struct{ cfg *config.Service }
-
-func (l lockdown) iface() dbusx.Interface {
-	props := dbusx.Getters{}
-	for _, p := range lockdownProps {
-		props[p.name] = func() any { return p.read(l.cfg.Config().Portal.Lockdown) }
-	}
-	return dbusx.Interface{Name: LockdownIface, Methods: struct{}{}, Properties: props}
+// lockdown publishes the properties of the live config.
+type lockdown struct {
+	cfg   *config.Service
+	props []*dbusx.Published[bool, bool]
+	// publishing keeps an older reading of the config from replacing a
+	// newer one.
+	publishing sync.Mutex
 }
 
-// watch announces through changes the properties a config change
-// flips, so the frontend's cached proxy follows. The returned func
-// stops.
-func (l lockdown) watch(changes *dbusx.PropertyChanges) (stop func()) {
-	return l.cfg.Subscribe(func(old, new *config.Config) {
-		changed := map[string]any{}
-		for _, p := range lockdownProps {
-			if now := p.read(new.Portal.Lockdown); now != p.read(old.Portal.Lockdown) {
-				changed[p.name] = now
-			}
-		}
-		if len(changed) == 0 {
-			return
-		}
-		changes.Announce(ObjectPath, LockdownIface, func() map[string]any { return changed })
-	})
+func newLockdown(cfg *config.Service) *lockdown {
+	l := &lockdown{cfg: cfg, props: make([]*dbusx.Published[bool, bool], len(lockdownProps))}
+	now := cfg.Config().Portal.Lockdown
+	for i, p := range lockdownProps {
+		l.props[i] = dbusx.NewPublished(dbusx.Plain[bool](p.name), p.read(now))
+	}
+	return l
+}
+
+func (l *lockdown) iface() dbusx.Interface {
+	published := make([]dbusx.PublishedProperty, len(l.props))
+	for i, p := range l.props {
+		published[i] = p
+	}
+	return dbusx.Interface{Name: LockdownIface, Methods: struct{}{}, Published: published}
+}
+
+// watch publishes the properties with each config change, so the
+// frontend's cached proxy follows. The returned func stops.
+func (l *lockdown) watch() (stop func()) {
+	stop = l.cfg.Subscribe(func(_, _ *config.Config) { l.publish() })
+	l.publish()
+	return stop
+}
+
+func (l *lockdown) publish() {
+	l.publishing.Lock()
+	defer l.publishing.Unlock()
+	now := l.cfg.Config().Portal.Lockdown
+	values := make([]dbusx.Assignment, len(l.props))
+	for i, p := range lockdownProps {
+		values[i] = l.props[i].To(p.read(now))
+	}
+	dbusx.Publish(values...)
 }

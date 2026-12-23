@@ -192,15 +192,13 @@ func TestAReadOverlappingASwitchIsAnsweredBeforeTheSignal(t *testing.T) {
 	}
 	read := client.Object(logind.BusName, logind.ManagerPath).Go(dbusx.PropertiesInterface+".Get", 0, make(chan *dbus.Call, 1), logind.ManagerInterface, "LidClosed")
 	waittest.For(t, reading, "the read to take the open lid")
-	switched := make(chan bool, 1)
-	go func() { switched <- fake.SwitchLid(t, true) }()
-	waittest.Until(t, func() bool { return logindtest.LidClosed(fake) }, "the switch to close the lid")
+	switched := logindtest.QueueLidSwitch(fake, true)
 	close(release)
 	if done := waittest.For(t, read.Done, "the read's reply"); done.Err != nil {
 		t.Fatalf("read: %v", done.Err)
 	}
-	if !waittest.For(t, switched, "the switch to be announced") {
-		t.FailNow()
+	if err := waittest.For(t, switched, "the switch to be announced"); err != nil {
+		t.Fatal(err)
 	}
 	want := []string{"reply false", "signal true"}
 	waittest.Until(t, func() bool { return len(wire.read()) >= len(want) }, "the reply and the signal")

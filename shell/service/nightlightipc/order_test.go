@@ -18,6 +18,6 @@ func TestAnEnabledReadBeforeASwitchIsAnsweredBeforeTheSwitchIsAnnounced(t *testi
 	})
 	wire.RequireReadAnsweredFirst(t, held, Interface,
 		func() error { d.Show(Status{Enabled: true, Temperature: 3000}); return nil },
-		func() bool { return d.enabled.Wire() == true },
+		d.enabled.Wire,
 		false, true)
 }

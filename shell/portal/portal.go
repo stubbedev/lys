@@ -17,7 +17,6 @@ import (
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -50,6 +49,7 @@ type Backend struct {
 	logind     *logind
 	inhibitor  *inhibitor
 	notifier   *notifier
+	lockdown   *lockdown
 	clipboard  *clipboardBridge
 	shortcuts  *globalShortcuts
 	screenCast *screenCast
@@ -108,7 +108,7 @@ func newBackend(d Deps, shellBound time.Duration) *Backend {
 	b := &Backend{
 		requests: r, cfg: d.Config, sessions: newSessions(conn), spawner: d.Spawner, now: d.Now, getenv: d.Getenv,
 		settings: newSettings(d.Config, xdg.OS),
-		spawn:    detach, logind: &logind{}, notifier: newNotifier(conn),
+		spawn:    detach, logind: &logind{}, notifier: newNotifier(conn), lockdown: newLockdown(d.Config),
 		account: useraccount.Current, resolve: d.Resolve,
 	}
 	b.inhibitor = newInhibitor(conn, b.sessions, b.logind)
@@ -136,7 +136,7 @@ func newBackend(d Deps, shellBound time.Duration) *Backend {
 func (b *Backend) interfaces() []dbusx.Interface {
 	ifaces := append([]dbusx.Interface{
 		b.settings.iface(),
-		lockdown{b.cfg}.iface(),
+		b.lockdown.iface(),
 		background{b.requests, b.notifier, b.windows}.iface(),
 		usbIface(b.requests),
 		emailIface(b.requests, b.resolve, mailLaunch{spawner: b.spawner, getenv: b.getenv}),
@@ -159,19 +159,18 @@ func (b *Backend) interfaces() []dbusx.Interface {
 	return ifaces
 }
 
-// Serve has the connection answer property reads in order, mounts the
-// interfaces, learns the notification daemon's capabilities and follows
-// them, claims BusName (failing loudly when another backend owns it
-// rather than queueing and idling forever) and starts the settings and
-// lockdown watchers, the notification action forwarder and the
-// follower of lys-wm's virtual outputs. The returned stop ends
-// them all, runs every live session's cleanup and drops the name.
+// Serve mounts the interfaces, learns the notification daemon's
+// capabilities and follows them, claims BusName (failing loudly when
+// another backend owns it rather than queueing and idling forever) and
+// starts the settings and lockdown watchers, the notification action
+// forwarder and the follower of lys-wm's virtual outputs. The returned
+// stop ends them all, runs every live session's cleanup and drops the
+// name.
 func (b *Backend) Serve() (stop func(), err error) {
-	changes := dbusx.OrderPropertyChanges(b.conn, logutil.Logged("portal"))
 	if _, err := dbusx.Export(b.conn, ObjectPath, b.interfaces()...); err != nil {
 		return nil, fmt.Errorf("cannot register D-Bus object: %w", err)
 	}
-	unfollow, err := b.notifier.followCapabilities(changes)
+	unfollow, err := b.notifier.followCapabilities()
 	if err != nil {
 		return nil, err
 	}
@@ -187,8 +186,8 @@ func (b *Backend) Serve() (stop func(), err error) {
 		unforward = func() {}
 	}
 	unwatch := b.settings.watch(b.conn)
-	unwatchLockdown := lockdown{b.cfg}.watch(changes)
-	unfollowVirtual := b.screenCast.followVirtual(changes)
+	unwatchLockdown := b.lockdown.watch()
+	unfollowVirtual := b.screenCast.followVirtual()
 	return func() {
 		b.shortcuts.close()
 		unfollowVirtual()

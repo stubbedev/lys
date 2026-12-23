@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -107,12 +108,9 @@ type Logind struct {
 	// connection closes at the end of the test.
 	OnLock dbustest.Var[func()]
 
-	can     map[string]string
-	conn    *dbus.Conn
-	changes *dbusx.PropertyChanges
-
-	unsentMu sync.Mutex
-	unsent   []error
+	can   map[string]string
+	conn  *dbus.Conn
+	reads *dbus.Lane
 
 	mu         sync.Mutex
 	own        logind.SessionID
@@ -205,7 +203,7 @@ func Serve(t testing.TB, bus *dbustest.Bus, cfg Config) *Logind {
 	t.Helper()
 	conn := bus.Conn(t)
 	l := &Logind{Bus: bus, can: cfg.Can, own: cfg.Own, displayed: cfg.Display, conn: conn, sessions: map[logind.SessionID]*session{}, refusals: map[string]*dbus.Error{}, challenges: map[string]chan Prompt{}, ended: make(chan struct{})}
-	l.changes = dbusx.OrderPropertyChanges(conn, l.failed)
+	l.reads = dbusx.PropertyReads(conn)
 	t.Cleanup(l.hooks.wait)
 	t.Cleanup(func() { close(l.ended) })
 	for _, id := range []logind.SessionID{cfg.Own, cfg.Display} {
@@ -367,35 +365,30 @@ func (l *Logind) announce(t testing.TB, id logind.SessionID, send func(*session)
 	return sent(t, send(s))
 }
 
-func (l *Logind) failed(err error) {
-	l.unsentMu.Lock()
-	defer l.unsentMu.Unlock()
-	l.unsent = append(l.unsent, err)
-}
+// send has emit send a signal and waits for it: the fake's caller is a
+// test, which reads what logind sent once the call returns.
+func (l *Logind) send(emit func() error) error { return <-l.queue(emit) }
 
-// send has emit send a signal after the announcements before it, as
-// logind's one connection orders them, and waits for it: the fake's
-// caller is a test, which reads what logind sent once the call returns.
-// The error is emit's, with those of the announcements before it.
-func (l *Logind) send(emit func() error) error {
+// queue has emit run between two reads, as logind's one thread orders them,
+// and tells sent its error.
+func (l *Logind) queue(emit func() error) (sent <-chan error) {
 	done := make(chan error, 1)
-	if err := l.changes.Send(func() error {
-		err := emit()
-		l.unsentMu.Lock()
-		defer l.unsentMu.Unlock()
-		done <- errors.Join(append(l.unsent, err)...)
-		l.unsent = nil
-		return nil
-	}); err != nil {
-		return err
+	if err := l.reads.Run(func() { done <- emit() }); err != nil {
+		done <- fmt.Errorf("send a signal: %w", err)
 	}
-	return <-done
+	return done
 }
 
-// change announces what change changed and waits for the signal.
-func (l *Logind) change(path dbus.ObjectPath, iface string, change func() map[string]any) error {
-	l.changes.Announce(path, iface, change)
-	return l.send(func() error { return nil })
+// changing has a func for send run change, which returns the properties of
+// iface at path it changed, and announce them.
+func (l *Logind) changing(path dbus.ObjectPath, iface string, change func() map[string]any) (emit func() error) {
+	return func() error {
+		changed := map[string]dbus.Variant{}
+		for name, v := range change() {
+			changed[name] = dbus.MakeVariant(v)
+		}
+		return dbusxtest.EmitPropertiesChanged(l.conn, path, dbusx.ChangedProperties{Interface: iface, Changed: changed, Invalidated: []string{}})
+	}
 }
 
 func sent(t testing.TB, err error) bool {
@@ -532,12 +525,12 @@ func (l *Logind) setIdleHint(s *session, idle bool) error {
 // property name of s is now v, after the replies to every read of the
 // older value.
 func (l *Logind) changeSession(s *session, name string, v any, set func()) error {
-	return l.change(s.path, logind.SessionInterface, func() map[string]any {
+	return l.send(l.changing(s.path, logind.SessionInterface, func() map[string]any {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		set()
 		return map[string]any{name: v}
-	})
+	}))
 }
 
 // SetLidClosed sets the lid state the Manager's LidClosed reports.
@@ -552,10 +545,14 @@ func (l *Logind) SetLidClosed(closed bool) {
 // state is answered before the signal goes out.
 func (l *Logind) SwitchLid(t testing.TB, closed bool) bool {
 	t.Helper()
-	return sent(t, l.change(logind.ManagerPath, logind.ManagerInterface, func() map[string]any {
+	return sent(t, l.send(l.switching(closed)))
+}
+
+func (l *Logind) switching(closed bool) (emit func() error) {
+	return l.changing(logind.ManagerPath, logind.ManagerInterface, func() map[string]any {
 		l.SetLidClosed(closed)
 		return map[string]any{"LidClosed": closed}
-	}))
+	})
 }
 
 // AnnounceManagerProperty has logind announce, with PropertiesChanged,
@@ -563,9 +560,9 @@ func (l *Logind) SwitchLid(t testing.TB, closed bool) bool {
 // without changing the manager.
 func (l *Logind) AnnounceManagerProperty(t testing.TB, name string, v any) bool {
 	t.Helper()
-	return sent(t, l.change(logind.ManagerPath, logind.ManagerInterface, func() map[string]any {
+	return sent(t, l.send(l.changing(logind.ManagerPath, logind.ManagerInterface, func() map[string]any {
 		return map[string]any{name: v}
-	}))
+	})))
 }
 
 func (l *Logind) lidClosedNow() any {

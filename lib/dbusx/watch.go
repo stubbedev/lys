@@ -29,9 +29,8 @@ func (c ChangedProperties) closeLent() error {
 type lent interface{ closeLent() error }
 
 // PropertiesChanged is the signal an object sends when properties of
-// one of its interfaces change. A service here announces it through
-// PropertyChanges, which sends it after the reply to every read of the
-// older values.
+// one of its interfaces change. A service here announces a Published
+// property, whose reads and announcements have one order.
 var PropertiesChanged = Received[ChangedProperties]{signal: Signal[ChangedProperties]{iface: PropertiesInterface, member: "PropertiesChanged"}}
 
 // ObjectManagerInterface is where an object manager announces the

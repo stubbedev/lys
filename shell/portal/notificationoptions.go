@@ -61,14 +61,8 @@ func ringing(notification Vardict) bool {
 }
 
 // supportedOptions lists the categories and button purposes whose needs
-// the capabilities the daemon last answered with meet. It asks nobody:
-// the portal frontend reads it while starting, and a read that started
-// the daemon would wait on the session the frontend is part of.
-func (n *notifier) supportedOptions() Vardict {
-	var caps []string
-	if known := n.caps.Load(); known != nil {
-		caps = *known
-	}
+// caps meet.
+func supportedOptions(caps []string) Vardict {
 	met := func(reqs []requirement) []string {
 		out := []string{}
 		for _, r := range reqs {
@@ -82,14 +76,14 @@ func (n *notifier) supportedOptions() Vardict {
 }
 
 // followCapabilities learns the capabilities of the daemon running now
-// and of each one that takes the name later, announcing through changes
-// the SupportedOptions they change; the returned func stops following.
-func (n *notifier) followCapabilities(changes *dbusx.PropertyChanges) (stop func(), err error) {
-	unwatch, err := dbusx.WatchOwner(context.Background(), n.conn, fdnotify.Interface, func(dbus.Sequence) { n.learnCapabilities(changes) })
+// and of each one that takes the name later; the returned func stops
+// following.
+func (n *notifier) followCapabilities() (stop func(), err error) {
+	unwatch, err := dbusx.WatchOwner(context.Background(), n.conn, fdnotify.Interface, func(dbus.Sequence) { n.learnCapabilities() })
 	if err != nil {
 		return nil, fmt.Errorf("notification: %w", err)
 	}
-	n.learnCapabilities(changes)
+	n.learnCapabilities()
 	return func() {
 		if err := unwatch(); err != nil {
 			warnf("notification: %v", err)
@@ -98,10 +92,10 @@ func (n *notifier) followCapabilities(changes *dbusx.PropertyChanges) (stop func
 }
 
 // learnCapabilities asks the daemon running now, without starting one,
-// for its capabilities, and announces SupportedOptions when they differ
-// from the ones known. Without a daemon the known ones stay: they are
-// the last daemon's, which the next notification activates again.
-func (n *notifier) learnCapabilities(changes *dbusx.PropertyChanges) {
+// for its capabilities, and publishes the SupportedOptions they make.
+// Without a daemon the options stay: they are the last daemon's, which the
+// next notification activates again.
+func (n *notifier) learnCapabilities() {
 	n.learning.Lock()
 	defer n.learning.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), shellCallTimeout)
@@ -114,13 +108,7 @@ func (n *notifier) learnCapabilities(changes *dbusx.PropertyChanges) {
 		warnf("notification: %v; the supported options stay as they were", err)
 		return
 	}
-	if known := n.caps.Load(); known != nil && slices.Equal(*known, caps) {
-		return
-	}
-	changes.Announce(ObjectPath, NotificationIface, func() map[string]any {
-		n.caps.Store(&caps)
-		return map[string]any{"SupportedOptions": n.supportedOptions()}
-	})
+	n.options.Set(supportedOptions(caps))
 }
 
 // soundHints maps the v2 sound option: "silent" suppresses the sound,

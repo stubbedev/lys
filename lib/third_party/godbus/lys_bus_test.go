@@ -1,11 +1,13 @@
 package dbus_test
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -138,6 +140,86 @@ func TestOrderedCallsRunInArrivalOrder(t *testing.T) {
 	if got := waitSeen(t, free, 2); !slices.Equal(got, []string{"fast", "slow"}) {
 		t.Errorf("unordered calls ran %v, want the blocked Slow overtaken", got)
 	}
+}
+
+type holder struct {
+	reads   atomic.Int32
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (h *holder) Read() (int32, *dbus.Error) {
+	n := h.reads.Add(1)
+	if n == 1 {
+		close(h.entered)
+		<-h.release
+	}
+	return n, nil
+}
+
+// What a lane is given to run while it answers a call reaches a peer after
+// that call's reply and ahead of the replies to the calls waiting behind it.
+func TestATaskRunsBetweenTheCallsOfItsLane(t *testing.T) {
+	server, client := pairedConns(t)
+	h := &holder{entered: make(chan struct{}), release: make(chan struct{})}
+	if err := server.Export(h, "/o", "a.held"); err != nil {
+		t.Fatal(err)
+	}
+	lane := server.DispatchInOrder("a.held", "Read")
+	signals := make(chan *dbus.Signal, 8)
+	client.Signal(signals)
+	if err := client.AddMatchSignal(dbus.WithMatchInterface("a.held")); err != nil {
+		t.Fatal(err)
+	}
+	o := client.Object(server.Names()[0], "/o")
+	replies := make(chan *dbus.Call, 2)
+	o.Go("a.held.Read", 0, replies)
+	waittest.For(t, h.entered, "the first call to be held")
+	o.Go("a.held.Read", 0, replies)
+	if err := o.Call("org.freedesktop.DBus.Peer.Ping", 0).Err; err != nil {
+		t.Fatal(err)
+	}
+	for i := range int32(2) {
+		if err := lane.Run(func() { _ = server.Emit("/o", "a.held.Ran", i, h.reads.Load()) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	close(h.release)
+	first, second := waittest.For(t, replies, "the first reply"), waittest.For(t, replies, "the second reply")
+	for i := range int32(2) {
+		ran := waittest.For(t, signals, "a task's signal")
+		for ran.Name != "a.held.Ran" {
+			ran = waittest.For(t, signals, "a task's signal")
+		}
+		if ran.Body[0] != i || ran.Body[1] != int32(1) {
+			t.Errorf("signal %d is of task %v with %v calls begun, want one", i, ran.Body[0], ran.Body[1])
+		}
+		if ran.Sequence <= first.ResponseSequence || ran.Sequence >= second.ResponseSequence {
+			t.Errorf("task %d's signal arrived as %d, want it between the replies, %d and %d", i, ran.Sequence, first.ResponseSequence, second.ResponseSequence)
+		}
+	}
+}
+
+func TestALaneRunsEveryTaskItTookBeforeItEnds(t *testing.T) {
+	server, _ := pairedConns(t)
+	lane := server.DispatchInOrder("a.held", "Read")
+	entered, release := make(chan struct{}), make(chan struct{})
+	if err := lane.Run(func() { close(entered); <-release }); err != nil {
+		t.Fatal(err)
+	}
+	waittest.For(t, entered, "the first task to run")
+	sent := make(chan error, 1)
+	if err := lane.Run(func() { sent <- server.Emit("/o", "a.held.Ran") }); err != nil {
+		t.Fatal(err)
+	}
+	if err := server.Close(); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	if err := waittest.For(t, sent, "the task left to run"); !errors.Is(err, dbus.ErrClosed) {
+		t.Errorf("it sent with %v, want ErrClosed", err)
+	}
+	waittest.Until(t, func() bool { return errors.Is(lane.Run(func() {}), dbus.ErrClosed) }, "the lane to refuse a task")
 }
 
 type pinger struct{}

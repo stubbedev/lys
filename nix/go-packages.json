@@ -5771,6 +5771,7 @@
       "go/token",
       "golang.org/x/sys/unix",
       "io/fs",
+      "log",
       "net",
       "path/filepath",
       "runtime",
@@ -6888,6 +6889,7 @@
     "imports": [
       "lib/dbustest",
       "lib/dbusx",
+      "lib/dbusx/dbusxtest",
       "lib/intconv",
       "lib/logind",
       "lib/third_party/godbus"
@@ -15946,7 +15948,6 @@
       "lib/gpu",
       "lib/intconv",
       "lib/logind",
-      "lib/logutil",
       "lib/pipewire",
       "lib/portaldialogs",
       "lib/portalsettings",
@@ -17597,7 +17598,6 @@
       "lib/dbusx",
       "lib/fdnotify",
       "lib/intconv",
-      "lib/logutil",
       "lib/shellbus",
       "lib/third_party/godbus"
     ],
@@ -17608,13 +17608,14 @@
       "fmt",
       "iter",
       "log",
-      "maps",
+      "sync",
       "time"
     ],
     "testImports": [
       "desktop/feed",
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
+      "lib/shellbus/shellbustest",
       "lib/testhome"
     ],
     "testExternal": [

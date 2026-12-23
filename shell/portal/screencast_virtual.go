@@ -4,7 +4,6 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
@@ -36,33 +35,30 @@ var virtualConsent = portaldialogs.AccessRequest{
 	GrantLabel: "Add Display", DenyLabel: "Deny", Icon: virtualDisplayIcon,
 }
 
-// availableSources is what the session can share: monitors and windows,
-// and virtual outputs while lys-wm makes them. It asks nobody: property
-// reads are answered in order, so a read that waited on lys-wm would
-// hold up every other.
-func (c *screenCast) availableSources() uint32 {
-	if c.virtualOffered.Load() {
+// offeredSources is what the session can share: monitors and windows,
+// and virtual outputs while lys-wm makes them.
+func offeredSources(virtual bool) uint32 {
+	if virtual {
 		return pickedSources | sourceVirtual
 	}
 	return pickedSources
 }
 
 // followVirtual learns, off the property reads, whether the running
-// lys-wm makes virtual outputs, and announces through changes the
-// AvailableSourceTypes that adds, and again the one that drops once that
-// lys-wm is gone. A lys-wm answers the same for as long as it runs, so
+// lys-wm makes virtual outputs, and publishes the AvailableSourceTypes
+// that adds, and again the one that drops once that lys-wm is gone. A lys-wm answers the same for as long as it runs, so
 // it is asked once. The returned func stops following.
-func (c *screenCast) followVirtual(changes *dbusx.PropertyChanges) (stop func()) {
+func (c *screenCast) followVirtual() (stop func()) {
 	quit := make(chan struct{})
 	var following sync.WaitGroup
-	following.Go(func() { c.learnVirtual(changes, quit) })
+	following.Go(func() { c.learnVirtual(quit) })
 	return func() {
 		close(quit)
 		following.Wait()
 	}
 }
 
-func (c *screenCast) learnVirtual(changes *dbusx.PropertyChanges, quit <-chan struct{}) {
+func (c *screenCast) learnVirtual(quit <-chan struct{}) {
 	ticks, unwatch, err := c.watchLysWM()
 	if errors.Is(err, wmclient.ErrNotRunning) {
 		return
@@ -78,7 +74,7 @@ func (c *screenCast) learnVirtual(changes *dbusx.PropertyChanges, quit <-chan st
 		return
 	}
 	if offered {
-		c.announceVirtual(changes, true)
+		c.offered.Set(offeredSources(true))
 	}
 	for {
 		select {
@@ -89,18 +85,11 @@ func (c *screenCast) learnVirtual(changes *dbusx.PropertyChanges, quit <-chan st
 				continue
 			}
 			if offered {
-				c.announceVirtual(changes, false)
+				c.offered.Set(offeredSources(false))
 			}
 			return
 		}
 	}
-}
-
-func (c *screenCast) announceVirtual(changes *dbusx.PropertyChanges, offered bool) {
-	changes.Announce(ObjectPath, ScreenCastIface, func() map[string]any {
-		c.virtualOffered.Store(offered)
-		return map[string]any{"AvailableSourceTypes": c.availableSources()}
-	})
 }
 
 // virtualStream streams a virtual output the session made: closing it

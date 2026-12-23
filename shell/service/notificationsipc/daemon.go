@@ -3,12 +3,11 @@ package notificationsipc
 import (
 	"context"
 	"log"
-	"maps"
+	"sync"
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
-	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -35,21 +34,50 @@ type Notifications interface {
 const invokeTimeout = 5 * time.Second
 
 // Daemon is the dev.stubbe.lys.Notifications1 object.
-type Daemon struct{ notifications Notifications }
+type Daemon struct {
+	notifications Notifications
+
+	// publishing keeps an older reading of the status from replacing a
+	// newer one.
+	publishing sync.Mutex
+	count      *dbusx.Published[uint32, uint32]
+	popups     *dbusx.Published[uint32, uint32]
+	dnd        *dbusx.Published[bool, bool]
+	dndReason  *dbusx.Published[FocusReason, string]
+	dndUntil   *dbusx.Published[time.Time, int64]
+}
 
 // NewDaemon serves notifications.
-func NewDaemon(notifications Notifications) *Daemon { return &Daemon{notifications} }
+func NewDaemon(notifications Notifications) *Daemon {
+	now := notifications.Status()
+	return &Daemon{
+		notifications: notifications,
+		count:         dbusx.NewPublished(Count, now.Count),
+		popups:        dbusx.NewPublished(PopupCount, now.Popups),
+		dnd:           dbusx.NewPublished(Dnd, now.Focus.On),
+		dndReason:     dbusx.NewPublished(DndReason, now.Focus.Reason),
+		dndUntil:      dbusx.NewPublished(DndUntil, now.Focus.Until),
+	}
+}
+
+func (d *Daemon) publish() {
+	d.publishing.Lock()
+	defer d.publishing.Unlock()
+	now := d.notifications.Status()
+	dbusx.Publish(d.count.To(now.Count), d.popups.To(now.Popups), d.dnd.To(now.Focus.On), d.dndReason.To(now.Focus.Reason), d.dndUntil.To(now.Focus.Until))
+}
 
 // Export serves the interface on conn and announces its changes until
 // the returned func runs.
 func (d *Daemon) Export(conn *dbus.Conn) (func(), error) { return d.export(conn, d.served()) }
 
 func (d *Daemon) served() dbusx.Interface {
-	getters := dbusx.Getters{}
-	for name := range (Status{}).properties() {
-		getters[name] = func() any { return d.notifications.Status().properties()[name] }
+	return dbusx.Interface{
+		Name:      Address.Interface,
+		Methods:   d,
+		Published: []dbusx.PublishedProperty{d.count, d.popups, d.dnd, d.dndReason, d.dndUntil},
+		Signals:   []dbusx.SignalDecl{Changed},
 	}
-	return dbusx.Interface{Name: Address.Interface, Methods: d, Properties: getters, Signals: []dbusx.SignalDecl{Changed}}
 }
 
 func (d *Daemon) export(conn *dbus.Conn, served dbusx.Interface) (func(), error) {
@@ -59,13 +87,12 @@ func (d *Daemon) export(conn *dbus.Conn, served dbusx.Interface) (func(), error)
 		stopStatus()
 		stopHistory()
 	}
-	announced := d.notifications.Status().properties()
+	d.publish()
 	unexport, err := dbusx.Export(conn, Address.Path, served)
 	if err != nil {
 		stop()
 		return nil, err
 	}
-	properties := dbusx.OrderPropertyChanges(conn, logutil.Logged("notifications"))
 	quit, done := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(done)
@@ -74,13 +101,7 @@ func (d *Daemon) export(conn *dbus.Conn, served dbusx.Interface) (func(), error)
 			case <-quit:
 				return
 			case <-status:
-				properties.Announce(Address.Path, Address.Interface, func() map[string]any {
-					now := d.notifications.Status().properties()
-					changed := maps.Clone(now)
-					maps.DeleteFunc(changed, func(name string, value any) bool { return announced[name] == value })
-					announced = now
-					return changed
-				})
+				d.publish()
 			case <-history:
 				if err := Changed.Emit(conn, Address.Path, struct{}{}); err != nil {
 					log.Printf("notifications: %v", err)
@@ -116,11 +137,15 @@ func (d *Daemon) List(before int64, beforeID, limit uint32) ([]sent, *dbus.Error
 }
 
 // Dismiss closes one notification as its user does.
-func (d *Daemon) Dismiss(id uint32) *dbus.Error { return dbusx.Refuse(d.notifications.Dismiss(id)) }
+func (d *Daemon) Dismiss(id uint32) *dbus.Error {
+	defer d.publish()
+	return dbusx.Refuse(d.notifications.Dismiss(id))
+}
 
 // Clear closes every notification and empties the history.
 func (d *Daemon) Clear() *dbus.Error {
 	d.notifications.Clear()
+	d.publish()
 	return nil
 }
 
@@ -128,22 +153,28 @@ func (d *Daemon) Clear() *dbus.Error {
 func (d *Daemon) Invoke(id uint32, action string) *dbus.Error {
 	ctx, cancel := context.WithTimeout(context.Background(), invokeTimeout)
 	defer cancel()
+	defer d.publish()
 	return dbusx.Refuse(d.notifications.Invoke(ctx, id, action))
 }
 
 // SetDnd turns do-not-disturb on or off.
 func (d *Daemon) SetDnd(on bool) *dbus.Error {
 	d.notifications.SetDND(on)
+	d.publish()
 	return nil
 }
 
 // ToggleDnd turns do-not-disturb to the other state and returns that.
-func (d *Daemon) ToggleDnd() (bool, *dbus.Error) { return d.notifications.ToggleDND(), nil }
+func (d *Daemon) ToggleDnd() (bool, *dbus.Error) {
+	defer d.publish()
+	return d.notifications.ToggleDND(), nil
+}
 
 // SetDndUntil turns do-not-disturb on until a Unix time in seconds.
 func (d *Daemon) SetDndUntil(until int64) *dbus.Error {
 	if err := d.notifications.SetDNDUntil(time.Unix(until, 0)); err != nil {
 		return dbusx.InvalidArgs(err.Error())
 	}
+	d.publish()
 	return nil
 }

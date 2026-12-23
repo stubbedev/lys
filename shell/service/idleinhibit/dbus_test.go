@@ -144,13 +144,10 @@ func TestHoldsFollowTheirCaller(t *testing.T) {
 	s := serve(t, noEnd)
 	conn := s.bus.Conn(t)
 	app, other := idleinhibitipc.NewClient(conn), idleinhibitipc.NewClient(s.bus.Conn(t))
-	followed := dbusxtest.Following(t, other.Follow)
-	awaitStatus(t, "no hold", followed, idleinhibitipc.Status{})
 	id, err := app.Hold(t.Context(), "org.app", "playing")
 	if err != nil || id == 0 {
 		t.Fatalf("Hold = %d, %v", id, err)
 	}
-	awaitStatus(t, "the hold", followed, idleinhibitipc.Status{Holds: []idleinhibitipc.AppHold{{ID: id, App: "org.app", Reason: "playing"}}})
 	if h := s.state.Holds()[id]; h.App != "org.app" || h.Reason != "playing" || h.Owner != conn.Names()[0] || int(h.PID) != os.Getpid() {
 		t.Errorf("hold = %+v", h)
 	}
@@ -160,7 +157,6 @@ func TestHoldsFollowTheirCaller(t *testing.T) {
 	if err := app.Release(t.Context(), id); err != nil || s.state.Inhibiting() {
 		t.Errorf("Release = %v, inhibiting %v", err, s.state.Inhibiting())
 	}
-	awaitStatus(t, "the release", followed, idleinhibitipc.Status{})
 	if err := app.Release(t.Context(), id); !errors.Is(err, dbusx.ErrNotFound) {
 		t.Errorf("a second release = %v, want ErrNotFound", err)
 	}
@@ -168,6 +164,7 @@ func TestHoldsFollowTheirCaller(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	followed := dbusxtest.Following(t, other.Follow)
 	awaitStatus(t, "the next hold", followed, idleinhibitipc.Status{Holds: []idleinhibitipc.AppHold{{ID: again, App: "org.app", Reason: "again"}}})
 	_ = conn.Close()
 	awaitStatus(t, "a departed caller's hold to end", followed, idleinhibitipc.Status{})

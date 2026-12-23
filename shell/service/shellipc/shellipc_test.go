@@ -190,6 +190,6 @@ func TestAReadBeforeTheStartIsAnsweredBeforeTheStartIsAnnounced(t *testing.T) {
 	wire, held := dbusxtest.ExportHolding(t, bus, conn, Address.Path, daemon.served(), string(Started), export)
 	wire.RequireReadAnsweredFirst(t, held, Interface,
 		func() error { daemon.SetStarted(); return nil },
-		func() bool { return daemon.started.Wire().(bool) },
+		func() bool { return daemon.started.Wire() },
 		false, true)
 }

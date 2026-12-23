@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 )
 
 // fake is a history of nothing with a do-not-disturb.
@@ -42,6 +43,21 @@ func TestADndReadBeforeAChangeIsAnsweredBeforeTheChangeIsAnnounced(t *testing.T)
 		func() error { f.SetDND(true); return nil },
 		func() bool { return f.Status().Focus.On },
 		false, true)
+}
+
+func TestDoNotDisturbIsReadBackAsSoonAsACallAnswered(t *testing.T) {
+	bus := dbustest.Start(t)
+	f := &fake{}
+	shellbustest.Serve(t, bus.Conn(t), NewDaemon(f).Export)
+	client := NewClient(bus.Conn(t))
+	for _, on := range []bool{true, false, true} {
+		if err := client.SetDnd(t.Context(), on); err != nil {
+			t.Fatal(err)
+		}
+		if now, err := client.Status(t.Context()); err != nil || now.Focus.On != on {
+			t.Errorf("asked for do-not-disturb %v: %v, %v", on, now.Focus.On, err)
+		}
+	}
 }
 
 func TestAFocusReasonReadsBackFromItsName(t *testing.T) {

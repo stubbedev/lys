@@ -6,8 +6,5 @@ func OnLidRead(l *Logind, read func()) {
 	l.lidRead = read
 }
 
-func LidClosed(l *Logind) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.lidClosed
-}
+// QueueLidSwitch is SwitchLid without the wait for its signal.
+func QueueLidSwitch(l *Logind, closed bool) (sent <-chan error) { return l.queue(l.switching(closed)) }

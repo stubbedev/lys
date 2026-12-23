@@ -186,7 +186,15 @@ Drop the copy once upstream carries every fix below.
   Upstream dispatches each call on its own goroutine, so calls a sender
   does not wait on race: xdg-desktop-portal forwards RemoteDesktop input
   that way, and a click could land before the motion that placed it.
-  Pinned by `TestOrderedCallsRunInArrivalOrder`.
+  Pinned by `TestOrderedCallsRunInArrivalOrder`. It returns the `Lane`,
+  whose `Run` puts a function between two of those calls: what it changes
+  and sends comes after the replies to the calls before it and ahead of the
+  calls after it, without waiting for either. `dbusx.Published` switches a
+  property's value and announces it that way, so reads and announcements
+  have one order. A lane that ends with its connection first runs what it
+  was given, and refuses more with `ErrClosed`. Pinned by
+  `TestATaskRunsBetweenTheCallsOfItsLane` and
+  `TestALaneRunsEveryTaskItTookBeforeItEnds`.
 - `prop/prop.go`, `set`: a new value is stored into a fresh allocation that
   replaces the property's, not into the existing one. `Get` and `GetAll`
   hand out the stored value (a slice shares its backing array) and the
