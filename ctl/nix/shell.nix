@@ -15,6 +15,7 @@
 
       packages = with pkgs; [
         gopls
+        dbus
         golangci-lint
         just
         strace
