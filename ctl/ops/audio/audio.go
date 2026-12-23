@@ -4,12 +4,12 @@ package audio
 
 import (
 	"context"
-	"fmt"
 	"math"
 	"strings"
 
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/ctl/ops/internal/named"
 )
 
 // Noun is `lysctl audio`.
@@ -172,6 +172,8 @@ func (d Device) called(name string) bool {
 	return d.Name == name || strings.EqualFold(d.Description, name)
 }
 
+func (d Device) candidate() op.Candidate { return op.Candidate{Value: d.Name, Help: d.Description} }
+
 var deviceFields = op.Fields[Device]{
 	{Label: "Device", Value: func(d Device) op.Value { return op.Text(d.Description) }},
 	{Label: "Name", Value: func(d Device) op.Value { return op.Text(d.Name).In(op.Muted) }},
@@ -201,9 +203,9 @@ func use(on op.Service[sound]) op.Operation {
 		Summary:  "Choose the device to use",
 		Examples: []op.Example{{Args: `"HDMI Audio"`, Does: "play through that device"}},
 		Params: func(p *useParams) []op.Param {
-			candidates := op.CompletingFrom(on, func(ctx context.Context, s sound) ([]op.Candidate, error) {
-				return candidates(ctx, s, p.direction())
-			})
+			candidates := named.Completing(on, func(ctx context.Context, s sound) ([]Device, error) {
+				return s.Devices(ctx, p.direction())
+			}, Device.candidate)
 			return []op.Param{
 				op.Arg("device", &p.Device, "The name or the description of a device, as list shows them").Completing(candidates),
 				p.param(),
@@ -221,31 +223,10 @@ func useDevice(ctx context.Context, s sound, d direction, name string) (Device, 
 	if err != nil {
 		return Device{}, err
 	}
-	var found []Device
-	for _, device := range devices {
-		if device.called(name) {
-			found = append(found, device)
-		}
-	}
-	switch len(found) {
-	case 0:
-		return Device{}, fmt.Errorf("no %s is called %q", d, name)
-	case 1:
-		chosen := Device{Name: found[0].Name, Description: found[0].Description, Default: true}
-		return chosen, s.Use(ctx, d, chosen.Name)
-	default:
-		return Device{}, fmt.Errorf("%d %ss are called %q; name one of them by its name", len(found), d, name)
-	}
-}
-
-func candidates(ctx context.Context, s sound, d direction) ([]op.Candidate, error) {
-	devices, err := s.Devices(ctx, d)
+	chosen, err := named.One(named.Kind{Word: d.String(), Key: "name"}, devices, name, Device.called)
 	if err != nil {
-		return nil, err
+		return Device{}, err
 	}
-	candidates := make([]op.Candidate, len(devices))
-	for i, device := range devices {
-		candidates[i] = op.Candidate{Value: device.Name, Help: device.Description}
-	}
-	return candidates, nil
+	chosen.Default = true
+	return chosen, s.Use(ctx, d, chosen.Name)
 }

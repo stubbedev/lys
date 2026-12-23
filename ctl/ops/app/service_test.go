@@ -115,7 +115,7 @@ func TestAnAppIsFoundByItsIDThenByItsName(t *testing.T) {
 	}
 	for name, want := range map[string]string{
 		"six":  `no app is called "six"`,
-		"same": `2 apps are called "same"; name one of them by its id: five, four`,
+		"same": `2 apps are called "same"; name one of them by its id`,
 	} {
 		if _, err := s.Show(t.Context(), name); err == nil || err.Error() != want {
 			t.Errorf("%q: got %v, want %s", name, err, want)

@@ -5,12 +5,12 @@ package launch
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"strings"
 	"sync"
 
+	"github.com/stubbedev/lys/ctl/ops/internal/named"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
@@ -66,24 +66,9 @@ func (a Apps) Find(name string) (desktopentry.App, error) {
 			return app, nil
 		}
 	}
-	var found []desktopentry.App
-	for _, app := range installed.All() {
-		if strings.EqualFold(app.DisplayName(), name) {
-			found = append(found, app)
-		}
-	}
-	switch len(found) {
-	case 0:
-		return desktopentry.App{}, fmt.Errorf("no app is called %q", name)
-	case 1:
-		return found[0], nil
-	default:
-		ids := make([]string, len(found))
-		for i, app := range found {
-			ids[i] = app.AppID()
-		}
-		return desktopentry.App{}, fmt.Errorf("%d apps are called %q; name one of them by its id: %s", len(found), name, strings.Join(ids, ", "))
-	}
+	return named.One(named.Kind{Word: "app", Key: "id"}, installed.All(), name, func(app desktopentry.App, name string) bool {
+		return strings.EqualFold(app.DisplayName(), name)
+	})
 }
 
 // Launch starts app, on targets when there are any.

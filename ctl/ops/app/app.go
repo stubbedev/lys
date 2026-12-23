@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/launch"
+	"github.com/stubbedev/lys/ctl/ops/internal/named"
 )
 
 // Noun is `lysctl app`.
@@ -50,6 +51,8 @@ type Action struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
+
+func (a Action) candidate() op.Candidate { return op.Candidate{Value: a.ID, Help: a.Name} }
 
 var appFields = op.Fields[App]{
 	{Label: "App", Value: func(a App) op.Value { return op.Text(a.Name) }},
@@ -123,19 +126,8 @@ func (d Details) view() op.Document {
 }
 
 func appArg(on op.Service[apps], into *string) op.Param {
-	return op.Arg("app", into, "The id or the name of an app, as list shows them").Completing(op.CompletingFrom(on, installed))
-}
-
-func installed(ctx context.Context, on apps) ([]op.Candidate, error) {
-	installed, err := on.Installed(ctx)
-	if err != nil {
-		return nil, err
-	}
-	candidates := make([]op.Candidate, len(installed))
-	for i, app := range installed {
-		candidates[i] = app.candidate()
-	}
-	return candidates, nil
+	installed := named.Completing(on, func(ctx context.Context, on apps) ([]App, error) { return on.Installed(ctx) }, App.candidate)
+	return op.Arg("app", into, "The id or the name of an app, as list shows them").Completing(installed)
 }
 
 func show(on op.Service[apps]) op.Operation {
@@ -166,9 +158,10 @@ func start(on op.Service[apps]) op.Operation {
 		Params: func(p *startParams) []op.Param {
 			targets := op.OptionalArg("target", &p.Targets, "A file or a link to open")
 			targets.Files = true
-			actions := op.CompletingFrom(on, func(ctx context.Context, on apps) ([]op.Candidate, error) {
-				return actionsOf(ctx, on, p.App)
-			})
+			actions := named.Completing(on, func(ctx context.Context, on apps) ([]Action, error) {
+				app, err := on.Show(ctx, p.App)
+				return app.Actions, err
+			}, Action.candidate)
 			return []op.Param{
 				appArg(on, &p.App), targets,
 				op.Flag("action", &p.Action, "One of the actions of the app").Completing(actions),
@@ -187,18 +180,6 @@ func startApp(ctx context.Context, on apps, p startParams) (App, error) {
 		return App{}, op.Errorf(op.Misused, "an action opens no files: give either TARGET or --action")
 	}
 	return on.StartAction(ctx, p.App, p.Action)
-}
-
-func actionsOf(ctx context.Context, on apps, name string) ([]op.Candidate, error) {
-	app, err := on.Show(ctx, name)
-	if err != nil {
-		return nil, err
-	}
-	candidates := make([]op.Candidate, len(app.Actions))
-	for i, action := range app.Actions {
-		candidates[i] = op.Candidate{Value: action.ID, Help: action.Name}
-	}
-	return candidates, nil
 }
 
 // Command is a program that was started, and its arguments.
@@ -271,12 +252,13 @@ func defaultApp(on op.Service[apps]) op.Operation {
 			{Args: "https: firefox", Does: "open links in Firefox"},
 		},
 		Params: func(p *defaultParams) []op.Param {
-			candidates := op.CompletingFrom(on, func(ctx context.Context, on apps) ([]op.Candidate, error) {
-				return openersOf(ctx, on, p.Type)
-			})
+			openers := named.Completing(on, func(ctx context.Context, on apps) ([]App, error) {
+				handlers, err := on.Handlers(ctx, p.Type)
+				return handlers.Apps, err
+			}, App.candidate)
 			return []op.Param{
 				typeArg(&p.Type),
-				op.OptionalArg("app", &p.App, "The id or the name of the app to use from now on").Completing(candidates),
+				op.OptionalArg("app", &p.App, "The id or the name of the app to use from now on").Completing(openers),
 			}
 		},
 		Run: func(ctx context.Context, on apps, p defaultParams) (Default, error) {
@@ -292,18 +274,6 @@ func defaultApp(on op.Service[apps]) op.Operation {
 func currentDefault(ctx context.Context, on apps, kind string) (Default, error) {
 	handlers, err := on.Handlers(ctx, kind)
 	return handlers.usual(), err
-}
-
-func openersOf(ctx context.Context, on apps, kind string) ([]op.Candidate, error) {
-	handlers, err := on.Handlers(ctx, kind)
-	if err != nil {
-		return nil, err
-	}
-	candidates := make([]op.Candidate, len(handlers.Apps))
-	for i, app := range handlers.Apps {
-		candidates[i] = app.candidate()
-	}
-	return candidates, nil
 }
 
 func resetDefault(on op.Service[apps]) op.Operation {
