@@ -12,8 +12,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/sockdir"
+	"github.com/stubbedev/lys/login/cursorrecord"
 	"github.com/stubbedev/lys/login/dmsocket"
-	"github.com/stubbedev/lys/login/internal/cursorrecord"
 )
 
 // serveAt runs s with handle in a scratch runtime directory and
@@ -53,19 +53,19 @@ func refusal(err error) (dmsocket.Refusal, bool) {
 }
 
 func TestSendWithoutADaemon(t *testing.T) {
-	if _, err := CursorSocket.Send(sockdir.Dir(t), cursorrecord.Cursor{Theme: "Bibata"}); !errors.Is(err, dmsocket.ErrNoDaemon) {
+	if _, err := CursorSocket.Send(t.Context(), sockdir.Dir(t), cursorrecord.Cursor{Theme: "Bibata"}); !errors.Is(err, dmsocket.ErrNoDaemon) {
 		t.Errorf("no daemon = %v, want ErrNoDaemon", err)
 	}
 }
 
 func TestSocketsAnswerWithTheCallersCredentials(t *testing.T) {
 	got := make(chan peer, 1)
-	s := Socket[SwitchRequest]{dmsocket.Endpoint[SwitchRequest]{Name: "peer.sock", MaxRequest: 64, Exchange: exchangeTimeout}}
-	dir := serveAt(t, s, func(_ context.Context, p peer, _ SwitchRequest) (string, error) {
+	s := Socket[dmsocket.SwitchRequest]{dmsocket.Endpoint[dmsocket.SwitchRequest]{Name: "peer.sock", MaxRequest: 64, Exchange: dmsocket.QuickExchange}}
+	dir := serveAt(t, s, func(_ context.Context, p peer, _ dmsocket.SwitchRequest) (string, error) {
 		got <- p
 		return "", nil
 	})
-	if _, err := s.Send(dir, SwitchRequest{}); err != nil {
+	if _, err := s.Send(t.Context(), dir, dmsocket.SwitchRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	if p := <-got; p.UID != uint32(os.Getuid()) || p.PID != int32(os.Getpid()) {
@@ -74,15 +74,15 @@ func TestSocketsAnswerWithTheCallersCredentials(t *testing.T) {
 }
 
 func TestAMalformedRequestIsInvalid(t *testing.T) {
-	s := Socket[SwitchRequest]{dmsocket.Endpoint[SwitchRequest]{Name: "small.sock", MaxRequest: 8, Exchange: exchangeTimeout}}
+	s := Socket[dmsocket.SwitchRequest]{dmsocket.Endpoint[dmsocket.SwitchRequest]{Name: "small.sock", MaxRequest: 8, Exchange: dmsocket.QuickExchange}}
 	var handled atomic.Int32
-	dir := serveAt(t, s, func(context.Context, peer, SwitchRequest) (string, error) {
+	dir := serveAt(t, s, func(context.Context, peer, dmsocket.SwitchRequest) (string, error) {
 		handled.Add(1)
 		return "", nil
 	})
-	raw := Socket[string]{dmsocket.Endpoint[string]{Name: s.Name, Exchange: exchangeTimeout}}
+	raw := Socket[string]{dmsocket.Endpoint[string]{Name: s.Name, Exchange: dmsocket.QuickExchange}}
 	for name, req := range map[string]string{"over the bound": strings.Repeat("x", 64), "not the request": "x"} {
-		_, err := raw.Send(dir, req)
+		_, err := raw.Send(t.Context(), dir, req)
 		if r, ok := refusal(err); !ok || r != dmsocket.Invalid || !strings.Contains(err.Error(), "malformed request") {
 			t.Errorf("%s: %v, want an invalid request", name, err)
 		}
@@ -102,11 +102,11 @@ func TestCursorIsTheSessionsUsers(t *testing.T) {
 	me := me(t)
 	bibata := cursorrecord.Cursor{Theme: "Bibata", Size: 32}
 
-	if _, err := CursorSocket.Send(dir, bibata); err == nil || !strings.Contains(err.Error(), "logged in") {
+	if _, err := CursorSocket.Send(t.Context(), dir, bibata); err == nil || !strings.Contains(err.Error(), "logged in") {
 		t.Errorf("without a session: %v, want a refusal", err)
 	}
 	owner.add(me + 1)
-	if _, err := CursorSocket.Send(dir, bibata); err == nil {
+	if _, err := CursorSocket.Send(t.Context(), dir, bibata); err == nil {
 		t.Error("another user's session let this one record a cursor")
 	}
 	if _, err := cursorrecord.Read(records, me); !errors.Is(err, fs.ErrNotExist) {
@@ -114,7 +114,7 @@ func TestCursorIsTheSessionsUsers(t *testing.T) {
 	}
 
 	owner.add(me)
-	if _, err := CursorSocket.Send(dir, bibata); err != nil {
+	if _, err := CursorSocket.Send(t.Context(), dir, bibata); err != nil {
 		t.Fatalf("the session's user: %v", err)
 	}
 	if got, err := cursorrecord.Read(records, me); err != nil || got != bibata {
@@ -128,7 +128,7 @@ func TestCursorRefusesAThemeThatIsNoDirectoryName(t *testing.T) {
 	owner.add(me)
 	records := filepath.Join(t.TempDir(), "cursor")
 	dir := serveAt(t, CursorSocket, recordCursor(owner, records))
-	if _, err := CursorSocket.Send(dir, cursorrecord.Cursor{Theme: "../../etc", Size: 24}); err == nil || !strings.Contains(err.Error(), "malformed request") {
+	if _, err := CursorSocket.Send(t.Context(), dir, cursorrecord.Cursor{Theme: "../../etc", Size: 24}); err == nil || !strings.Contains(err.Error(), "malformed request") {
 		t.Errorf("a theme outside the theme directories: %v, want a refusal", err)
 	}
 	if _, err := cursorrecord.Read(records, me); !errors.Is(err, fs.ErrNotExist) {
@@ -143,7 +143,7 @@ func TestSplashHandOverIsTheGreeters(t *testing.T) {
 	isGreeter := func(uid uint32) bool { return uid == me+1 }
 	quit := func() *splashQuit { return &splashQuit{quit: func() error { quits.Add(1); return nil }} }
 	dir := serveAt(t, SplashSocket, greeterOnScreen(isGreeter, quit(), show))
-	if _, err := SplashSocket.Send(dir, Presented{}); err == nil || !strings.Contains(err.Error(), "only the greeter") {
+	if _, err := SplashSocket.Send(t.Context(), dir, Presented{}); err == nil || !strings.Contains(err.Error(), "only the greeter") {
 		t.Errorf("another user: %v, want a refusal", err)
 	}
 	if q, s := quits.Load(), shown.Load(); q != 0 || s != 0 {
@@ -152,7 +152,7 @@ func TestSplashHandOverIsTheGreeters(t *testing.T) {
 
 	dir = serveAt(t, SplashSocket, greeterOnScreen(func(uid uint32) bool { return uid == me }, quit(), show))
 	for range 2 {
-		if _, err := SplashSocket.Send(dir, Presented{}); err != nil {
+		if _, err := SplashSocket.Send(t.Context(), dir, Presented{}); err != nil {
 			t.Fatalf("the greeter: %v", err)
 		}
 	}

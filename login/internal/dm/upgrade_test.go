@@ -26,8 +26,8 @@ import (
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/userdb/userdbtest"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/login/cursorrecord"
 	"github.com/stubbedev/lys/login/internal/auth"
-	"github.com/stubbedev/lys/login/internal/cursorrecord"
 	"github.com/stubbedev/lys/login/internal/greeteroptions"
 	"github.com/stubbedev/lys/login/internal/keyboard"
 	"github.com/stubbedev/lys/login/internal/keyboard/keyboardtest"
@@ -551,14 +551,14 @@ func (d *fakeDM) login() (worker int, generation string) {
 }
 
 func (d *fakeDM) track() error {
-	_, err := CursorSocket.Send(d.runtime, cursorrecord.Cursor{Theme: "x", Size: 24})
+	_, err := CursorSocket.Send(d.t.Context(), d.runtime, cursorrecord.Cursor{Theme: "x", Size: 24})
 	return err
 }
 
 func (d *fakeDM) tracks() bool { return d.track() == nil }
 
 func (d *fakeDM) upgrade(exec string) (string, error) {
-	return UpgradeSocket.Send(d.runtime, UpgradeRequest{Exec: exec, Args: []string{"fake"}})
+	return UpgradeSocket.Send(d.t.Context(), d.runtime, UpgradeRequest{Exec: exec, Args: []string{"fake"}})
 }
 
 func (d *fakeDM) cmdline() string {

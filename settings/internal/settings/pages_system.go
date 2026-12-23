@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/login/greeterconfig"
+	"github.com/stubbedev/lys/login/program"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/ui/widget"
@@ -303,7 +304,7 @@ func applyGreeter(h host, s store, to greeterTarget) error {
 func sendGreeterChange(h host, to greeterTarget, c greeterconfig.Change, body string) error {
 	switch _, err := h.files.Lstat(dmsocket.Apply.Path(to.runtimeDir)); {
 	case err == nil:
-		_, err := dmsocket.Apply.Send(to.runtimeDir, c)
+		_, err := dmsocket.Apply.Send(context.Background(), to.runtimeDir, c)
 		return err
 	case errors.Is(err, fs.ErrNotExist):
 		return applyGreeterAsRoot(h, to.run, body)
@@ -319,9 +320,9 @@ const greeterPrivilegedProgram = "pkexec"
 // apply-config` as root, under the polkit action
 // dev.stubbe.lys.login.apply-config the display manager asks for too.
 func greeterPrivilegedArgv(h host, staged string) ([]string, error) {
-	login, err := h.lookPath(loginProgram)
+	login, err := h.lookPath(program.Login)
 	if err != nil {
-		return nil, fmt.Errorf("%w: apply as root with %s: %w", dmsocket.ErrNoDaemon, loginProgram, err)
+		return nil, fmt.Errorf("%w: apply as root with %s: %w", dmsocket.ErrNoDaemon, program.Login, err)
 	}
 	pkexec, err := h.lookPath(greeterPrivilegedProgram)
 	if err != nil {

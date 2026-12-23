@@ -3,7 +3,7 @@
 // greeter runs before anyone logs in, as an account that cannot read
 // into a 0700 home, and a session's XDG_STATE_HOME is unknown before
 // it starts; so the session hands its cursor to the display manager
-// (`lys-login record-cursor`), which writes it, world-readable, under
+// (`lys-login record-cursor`, `lysctl login record-cursor`), which writes it, world-readable, under
 // Dir by the session's uid.
 package cursorrecord
 

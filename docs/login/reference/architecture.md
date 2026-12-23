@@ -164,7 +164,7 @@ bound the framebuffer console ... again: <why>`).
 
 ## Switching users
 
-`lys-login switch-user` and the lock screen's Switch User ask the daemon on
+`lysctl login switch-user` and the lock screen's Switch User ask the daemon on
 `switch.sock` for a greeter. The daemon locks the running sessions through logind
 (`LockSession`), finds a free VT (`VT_OPENQRY`), holds it so logind spawns no
 getty, and starts a greeter there. A new login gets its own VT.

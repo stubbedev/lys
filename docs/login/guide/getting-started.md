@@ -8,10 +8,13 @@ lys-login is two programs, the screens and the display manager that starts them:
 | `lys-login greet` | The greeter, under `lys-login-daemon` or under greetd. |
 | `lys-login lock` | The session lock, started by lys-shell. |
 | `lys-login-daemon upgrade` | Moves the running daemon to a new build in place. |
-| `lys-login apply-config` | Changes the login screen from your session. |
-| `lys-login record-cursor` | Hands your session's cursor to the daemon for the next greeter. |
-| `lys-login check-pam` | Tells whether the lock can unlock you through a PAM service. |
-| `lys-login switch-user` | Locks the running sessions and shows a greeter for another user. |
+| `lysctl login apply-config` | Changes the login screen from your session. |
+| `lysctl login record-cursor` | Hands your session's cursor to the daemon for the next greeter. |
+| `lysctl login check-pam` | Tells whether the lock can unlock you through a PAM service. |
+| `lysctl login switch-user` | Locks the running sessions and shows a greeter for another user. |
+
+`lys-login` has the last four commands too, for root under greetd and for a
+system without `lysctl`.
 
 [Command line](/login/reference/cli) lists every flag.
 

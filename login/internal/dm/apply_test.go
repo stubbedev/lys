@@ -50,7 +50,7 @@ func TestApplyIsTheLoggedInUsersOrPolkits(t *testing.T) {
 	dir, runtime := serveApplyAt(t, owner, asked.refuse)
 	me := me(t)
 
-	_, err := ApplySocket.Send(dir, colorChange)
+	_, err := ApplySocket.Send(t.Context(), dir, colorChange)
 	if r, ok := refusal(err); !ok || r != dmsocket.Unauthorized || !strings.Contains(err.Error(), "polkit says no") {
 		t.Errorf("without a session: %v, want polkit's refusal", err)
 	}
@@ -58,7 +58,7 @@ func TestApplyIsTheLoggedInUsersOrPolkits(t *testing.T) {
 		t.Errorf("polkit was asked about %+v, want this process", peers)
 	}
 	owner.add(me + 1)
-	if _, err := ApplySocket.Send(dir, colorChange); err == nil {
+	if _, err := ApplySocket.Send(t.Context(), dir, colorChange); err == nil {
 		t.Error("another user's session let this one apply")
 	}
 	if _, err := os.Stat(runtime); !errors.Is(err, os.ErrNotExist) {
@@ -66,7 +66,7 @@ func TestApplyIsTheLoggedInUsersOrPolkits(t *testing.T) {
 	}
 
 	owner.add(me)
-	path, err := ApplySocket.Send(dir, colorChange)
+	path, err := ApplySocket.Send(t.Context(), dir, colorChange)
 	if err != nil {
 		t.Fatalf("the session's user: %v", err)
 	}
@@ -78,7 +78,7 @@ func TestApplyIsTheLoggedInUsersOrPolkits(t *testing.T) {
 	}
 
 	owner.remove(me)
-	if _, err := ApplySocket.Send(dir, colorChange); err == nil {
+	if _, err := ApplySocket.Send(t.Context(), dir, colorChange); err == nil {
 		t.Error("the session's end left its user able to apply")
 	}
 }
@@ -110,7 +110,7 @@ func TestApplyRefusesAnInvalidChangeBeforeAskingPolkit(t *testing.T) {
 		"oversized staging":  {Staged: "show-clock: true\n" + strings.Repeat("#", greeterconfig.MaxStaged)},
 		"image without data": {Staged: "login:\n  background-mode: image\n  background-image: /home/u/w.png\n"},
 	} {
-		_, err := ApplySocket.Send(dir, c)
+		_, err := ApplySocket.Send(t.Context(), dir, c)
 		if r, ok := refusal(err); !ok || r != dmsocket.Invalid {
 			t.Errorf("%s: %v, want an invalid change", name, err)
 		}
@@ -126,8 +126,8 @@ func TestApplyRefusesAnInvalidChangeBeforeAskingPolkit(t *testing.T) {
 func kernelNamesPeersByPIDFD(t *testing.T) bool {
 	t.Helper()
 	opened := make(chan error, 1)
-	s := Socket[SwitchRequest]{dmsocket.Endpoint[SwitchRequest]{Name: "pidfd.sock", MaxRequest: 64, Exchange: exchangeTimeout}}
-	dir := serveAt(t, s, func(_ context.Context, p peer, _ SwitchRequest) (string, error) {
+	s := Socket[dmsocket.SwitchRequest]{dmsocket.Endpoint[dmsocket.SwitchRequest]{Name: "pidfd.sock", MaxRequest: 64, Exchange: dmsocket.QuickExchange}}
+	dir := serveAt(t, s, func(_ context.Context, p peer, _ dmsocket.SwitchRequest) (string, error) {
 		pidfd, err := peercred.PIDFDOf(p.conn)
 		if err == nil {
 			err = pidfd.Close()
@@ -135,7 +135,7 @@ func kernelNamesPeersByPIDFD(t *testing.T) bool {
 		opened <- err
 		return "", nil
 	})
-	if _, err := s.Send(dir, SwitchRequest{}); err != nil {
+	if _, err := s.Send(t.Context(), dir, dmsocket.SwitchRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	err := <-opened
@@ -185,7 +185,7 @@ func TestApplyAsksPolkitForTheCallingProcess(t *testing.T) {
 	}
 	for _, c := range refused {
 		fake.Answer(c.answer)
-		_, err := ApplySocket.Send(dir, colorChange)
+		_, err := ApplySocket.Send(t.Context(), dir, colorChange)
 		if r, ok := refusal(err); !ok || r != c.want || !strings.Contains(err.Error(), string(applyAction)) {
 			t.Errorf("%s: %v, want %s naming %s", c.name, err, c.want, applyAction)
 		}
@@ -194,7 +194,7 @@ func TestApplyAsksPolkitForTheCallingProcess(t *testing.T) {
 		t.Fatalf("an unauthorized change wrote runtime.yaml: %v", err)
 	}
 	fake.Answer(polkittest.Authorized)
-	if path, err := ApplySocket.Send(dir, colorChange); err != nil || path != runtime {
+	if path, err := ApplySocket.Send(t.Context(), dir, colorChange); err != nil || path != runtime {
 		t.Fatalf("authorized: %s, %v", path, err)
 	}
 	wantPIDFD := 0
@@ -230,7 +230,7 @@ func TestApplyWithoutPolkitFails(t *testing.T) {
 	me(t)
 	dbustest.Start(t).UseAsSystemBus(t)
 	dir, _ := serveApplyAt(t, newSessionOwners(), askPolkit)
-	_, err := ApplySocket.Send(dir, colorChange)
+	_, err := ApplySocket.Send(t.Context(), dir, colorChange)
 	if r, ok := refusal(err); !ok || r != dmsocket.Failed {
 		t.Errorf("no polkitd: %v, want a failure", err)
 	}

@@ -2,11 +2,9 @@ package settings
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,52 +16,19 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/login/dmsocket"
+	"github.com/stubbedev/lys/login/dmsocket/dmsockettest"
 	"github.com/stubbedev/lys/login/greeterconfig"
+	"github.com/stubbedev/lys/login/program"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
-type fakeDaemon struct {
-	requests chan greeterconfig.Change
-}
-
-func serveFakeDaemon(t *testing.T, answer dmsocket.Reply) (string, *fakeDaemon) {
+func serveFakeDaemon(t *testing.T, answer dmsocket.Reply) (string, dmsockettest.Requests[greeterconfig.Change]) {
 	t.Helper()
 	dir := sockdir.Dir(t)
-	ln, err := net.Listen("unix", dmsocket.Apply.Path(dir))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = ln.Close() })
-	d := &fakeDaemon{requests: make(chan greeterconfig.Change, 1)}
-	go func() {
-		conn, err := ln.Accept()
-		if err != nil {
-			return
-		}
-		defer func() { _ = conn.Close() }()
-		var c greeterconfig.Change
-		if err := json.NewDecoder(conn).Decode(&c); err != nil {
-			t.Errorf("the fake daemon read %v", err)
-			return
-		}
-		d.requests <- c
-		_ = json.NewEncoder(conn).Encode(answer)
-	}()
-	return dir, d
-}
-
-func (d *fakeDaemon) request(t *testing.T) greeterconfig.Change {
-	t.Helper()
-	select {
-	case c := <-d.requests:
-		return c
-	default:
-		t.Fatal("nothing reached the display manager")
-		return greeterconfig.Change{}
-	}
+	return dir, dmsockettest.Serve(t, dmsocket.Apply, dir, answer)
 }
 
 func noPrograms(t *testing.T) {
@@ -85,7 +50,7 @@ func TestGreeterApplySendsTheAllowedKeys(t *testing.T) {
 	if err := applyGreeter(k.host, k.store, k.greeter); err != nil {
 		t.Fatal(err)
 	}
-	c := daemon.request(t)
+	c := daemon.Next(t)
 	doc, err := config.ParseYAML(c.Staged)
 	if err != nil {
 		t.Fatalf("staged %q: %v", c.Staged, err)
@@ -129,7 +94,7 @@ func TestGreeterApplyCarriesTheImageNotItsPath(t *testing.T) {
 	if err := applyGreeter(k.host, k.store, k.greeter); err != nil {
 		t.Fatal(err)
 	}
-	if c := daemon.request(t); c.Image == nil || string(c.Image.Data) != "PNGDATA" || c.Image.Ext != ".png" {
+	if c := daemon.Next(t); c.Image == nil || string(c.Image.Data) != "PNGDATA" || c.Image.Ext != ".png" {
 		t.Errorf("image = %+v", c.Image)
 	}
 }
@@ -168,7 +133,7 @@ func TestGreeterApplyNamesWhatHappened(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			dir, daemon := serveFakeDaemon(t, c.answer)
 			f := clickGreeterApply(t, dir)
-			daemon.request(t)
+			daemon.Next(t)
 			if f.status.Text() != tr.Get(c.status) || f.row.Description() != "" {
 				t.Errorf("the footer says %q, its description %q", f.status.Text(), f.row.Description())
 			}
@@ -210,7 +175,7 @@ func TestGreeterApplyAsRootWhenNoDisplayManagerRuns(t *testing.T) {
 	if err := applyGreeter(k.host, k.store, k.greeter); err != nil {
 		t.Fatal(err)
 	}
-	login, pkexec := filepath.Join("/fake/bin", loginProgram), filepath.Join("/fake/bin", greeterPrivilegedProgram)
+	login, pkexec := filepath.Join("/fake/bin", program.Login), filepath.Join("/fake/bin", greeterPrivilegedProgram)
 	if len(argv) != 5 || argv[0] != pkexec || argv[1] != "--disable-internal-agent" || argv[2] != login || argv[3] != "apply-config" {
 		t.Fatalf("root is asked with %q, want %s --disable-internal-agent %s apply-config STAGED", argv, pkexec, login)
 	}
@@ -238,7 +203,7 @@ func TestGreeterApplyLeavesRootOutWhenTheDisplayManagerListens(t *testing.T) {
 	if err := applyGreeter(k.host, k.store, k.greeter); err != nil {
 		t.Fatal(err)
 	}
-	daemon.request(t)
+	daemon.Next(t)
 }
 
 func TestGreeterApplyAsRootNamesWhatItSaid(t *testing.T) {
@@ -305,7 +270,7 @@ func TestTheLoginScreenSaysWhetherItsSettingsWereApplied(t *testing.T) {
 	if err := applyGreeter(k.host, k.store, k.greeter); err != nil {
 		t.Fatal(err)
 	}
-	daemon.request(t)
+	daemon.Next(t)
 	p.refresh()
 	if got := f.status.Text(); got != tr.Get(greeterApplied) {
 		t.Fatalf("after applying, the footer says %q", got)

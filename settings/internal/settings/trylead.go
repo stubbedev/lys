@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/login/program"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -24,10 +25,8 @@ func runShellCommand(args ...string) error {
 	return runCommand(ctx, identity.Name, args...)
 }
 
-const loginProgram = "lys-login"
-
 func checkPAMService(ctx context.Context, service string) error {
-	return runCommand(ctx, loginProgram, "check-pam", service)
+	return runCommand(ctx, program.Login, "check-pam", service)
 }
 
 func runCommand(ctx context.Context, program string, args ...string) error {

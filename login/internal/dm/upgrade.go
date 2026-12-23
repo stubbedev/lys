@@ -58,7 +58,7 @@ func (p *pendingUpgrade) fail(self string, cause error) {
 
 func answerUpgrade(conn *net.UnixConn, path string, cause error) error {
 	defer func() { _ = conn.Close() }()
-	if err := conn.SetWriteDeadline(time.Now().Add(exchangeTimeout)); err != nil {
+	if err := conn.SetWriteDeadline(time.Now().Add(dmsocket.QuickExchange)); err != nil {
 		return fmt.Errorf("bound the answer: %w", err)
 	}
 	return send(conn, dmsocket.Answer(path, cause), nil)
@@ -107,7 +107,7 @@ func (u *upgrader) take(conn *net.UnixConn) error {
 }
 
 func (u *upgrader) read(conn *net.UnixConn) (UpgradeRequest, error) {
-	if err := conn.SetDeadline(time.Now().Add(exchangeTimeout)); err != nil {
+	if err := conn.SetDeadline(time.Now().Add(dmsocket.QuickExchange)); err != nil {
 		return UpgradeRequest{}, fmt.Errorf("bound the request: %w", err)
 	}
 	cred, err := peercred.Of(conn)

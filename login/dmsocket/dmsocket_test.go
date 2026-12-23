@@ -1,9 +1,11 @@
 package dmsocket
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"strings"
 	"testing"
@@ -63,7 +65,7 @@ func TestSendNamesTheRefusal(t *testing.T) {
 	e := Endpoint[string]{Name: "refuse.sock", Exchange: 5 * time.Second}
 	dir := sockdir.Dir(t)
 	serveOnce(t, e, dir, `{"error":"dismissed by the person","refusal":"dismissed"}`)
-	_, err := e.Send(dir, "x")
+	_, err := e.Send(t.Context(), dir, "x")
 	refused, ok := errors.AsType[*RefusedError](err)
 	if !ok || refused.Refusal != Dismissed || !strings.Contains(err.Error(), "dismissed by the person") {
 		t.Fatalf("Send = %v, want the dismissal", err)
@@ -74,7 +76,7 @@ func TestARefusalBeforeTheRequestIsReadStillReachesTheCaller(t *testing.T) {
 	e := Endpoint[string]{Name: "refuse.sock", Exchange: 5 * time.Second}
 	dir := sockdir.Dir(t)
 	serveOnce(t, e, dir, `{"error":"only root may","refusal":"unauthorized"}`)
-	_, err := e.Send(dir, strings.Repeat("x", 1<<22))
+	_, err := e.Send(t.Context(), dir, strings.Repeat("x", 1<<22))
 	if refused, ok := errors.AsType[*RefusedError](err); !ok || refused.Refusal != Unauthorized || !strings.Contains(err.Error(), "only root may") {
 		t.Fatalf("Send = %v, want the refusal", err)
 	}
@@ -84,14 +86,42 @@ func TestAFailedSendWithoutAnAnswerSaysSo(t *testing.T) {
 	e := Endpoint[string]{Name: "silent.sock", Exchange: 5 * time.Second}
 	dir := sockdir.Dir(t)
 	serveOnce(t, e, dir, "")
-	_, err := e.Send(dir, strings.Repeat("x", 1<<22))
+	_, err := e.Send(t.Context(), dir, strings.Repeat("x", 1<<22))
 	if err == nil || !strings.Contains(err.Error(), "send to") {
 		t.Fatalf("Send = %v, want the failed send", err)
 	}
 }
 
 func TestSendWithoutADaemon(t *testing.T) {
-	if _, err := Apply.Send(sockdir.Dir(t), greeterconfig.Change{}); !errors.Is(err, ErrNoDaemon) {
+	if _, err := Apply.Send(t.Context(), sockdir.Dir(t), greeterconfig.Change{}); !errors.Is(err, ErrNoDaemon) {
 		t.Errorf("no daemon = %v, want ErrNoDaemon", err)
+	}
+}
+
+func TestACancelledSendStopsWaitingForTheAnswer(t *testing.T) {
+	dir := sockdir.Dir(t)
+	ln, err := net.Listen("unix", Switch.Path(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		if _, err := io.ReadAll(conn); err != nil {
+			t.Errorf("the daemon read %v", err)
+		}
+		cancel()
+		<-t.Context().Done()
+	}()
+	if _, err := Switch.Send(ctx, dir, SwitchRequest{}); !errors.Is(err, context.Canceled) {
+		t.Errorf("Send = %v, want context.Canceled", err)
+	}
+	if _, err := Switch.Send(ctx, dir, SwitchRequest{}); !errors.Is(err, context.Canceled) {
+		t.Errorf("Send after the end = %v, want context.Canceled", err)
 	}
 }

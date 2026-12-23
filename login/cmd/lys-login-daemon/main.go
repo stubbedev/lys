@@ -27,15 +27,15 @@ import (
 	"github.com/stubbedev/lys/lib/sdnotify"
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/login/cursorrecord"
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/login/internal/auth"
-	"github.com/stubbedev/lys/login/internal/cursorrecord"
 	"github.com/stubbedev/lys/login/internal/dm"
 	"github.com/stubbedev/lys/login/internal/greeteroptions"
 	"github.com/stubbedev/lys/login/internal/greeterstate"
 	"github.com/stubbedev/lys/login/internal/keyboard"
-	"github.com/stubbedev/lys/login/internal/program"
 	"github.com/stubbedev/lys/login/internal/sessions"
+	"github.com/stubbedev/lys/login/program"
 )
 
 const usage = "usage: lys-login-daemon run [options] [-- <greet args...>] | lys-login-daemon upgrade [-- <run args...>]"
@@ -206,7 +206,7 @@ func upgrade(args []string) int {
 	if code != 0 {
 		return code
 	}
-	running, err := dm.UpgradeSocket.Send(o.RuntimeDir, dm.UpgradeRequest{Exec: o.Self, Args: o.Args})
+	running, err := dm.UpgradeSocket.Send(context.Background(), o.RuntimeDir, dm.UpgradeRequest{Exec: o.Self, Args: o.Args})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "lys-login-daemon upgrade:", err)
 		return 1

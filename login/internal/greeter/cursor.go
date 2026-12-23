@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/login/cursorrecord"
 	"github.com/stubbedev/lys/login/internal/accounts"
-	"github.com/stubbedev/lys/login/internal/cursorrecord"
 	"github.com/stubbedev/lys/ui/gtksettings"
 )
 

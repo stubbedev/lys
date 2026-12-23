@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/login/dmsocket"
+	"github.com/stubbedev/lys/login/program"
 )
 
 func greeterHost(files hostFiles, missing string) host {
@@ -43,7 +44,7 @@ func TestTheGreeterIsStagedForRootAndRememberedOnTheHostsFiles(t *testing.T) {
 	if err := applyGreeter(h, k.store, to); err != nil {
 		t.Fatal(err)
 	}
-	if len(argv) != 5 || !slices.Equal(argv[:4], []string{"/bin/" + greeterPrivilegedProgram, "--disable-internal-agent", "/bin/" + loginProgram, "apply-config"}) {
+	if len(argv) != 5 || !slices.Equal(argv[:4], []string{"/bin/" + greeterPrivilegedProgram, "--disable-internal-agent", "/bin/" + program.Login, "apply-config"}) {
 		t.Fatalf("root is asked with %q", argv)
 	}
 	if doc, err := config.ParseYAML(staged); err != nil || len(doc) != 1 {

@@ -16,9 +16,9 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/peercred"
+	"github.com/stubbedev/lys/login/cursorrecord"
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/login/greeterconfig"
-	"github.com/stubbedev/lys/login/internal/cursorrecord"
 )
 
 // Socket is one of the display manager's sockets in its runtime
@@ -29,20 +29,15 @@ type Socket[T any] struct{ dmsocket.Endpoint[T] }
 
 var (
 	ApplySocket   = Socket[greeterconfig.Change]{dmsocket.Apply}
-	CursorSocket  = Socket[cursorrecord.Cursor]{dmsocket.Endpoint[cursorrecord.Cursor]{Name: "cursor.sock", MaxRequest: 4096, Exchange: exchangeTimeout}}
-	SplashSocket  = Socket[Presented]{dmsocket.Endpoint[Presented]{Name: "splash.sock", MaxRequest: 64, Exchange: exchangeTimeout}}
+	CursorSocket  = Socket[cursorrecord.Cursor]{dmsocket.Cursor}
+	SplashSocket  = Socket[Presented]{dmsocket.Endpoint[Presented]{Name: "splash.sock", MaxRequest: 64, Exchange: dmsocket.QuickExchange}}
 	UpgradeSocket = Socket[UpgradeRequest]{dmsocket.Endpoint[UpgradeRequest]{Name: "upgrade.sock", MaxRequest: 1 << 20, Exchange: upgradeExchange}}
-	SwitchSocket  = Socket[SwitchRequest]{dmsocket.Endpoint[SwitchRequest]{Name: "switch.sock", MaxRequest: 64, Exchange: exchangeTimeout}}
+	SwitchSocket  = Socket[dmsocket.SwitchRequest]{dmsocket.Switch}
 )
 
 type Presented struct{}
 
-type SwitchRequest struct{}
-
 const RuntimeDirEnv = "LYS_LOGIN_RUNTIME_DIR"
-
-// exchangeTimeout bounds one exchange on most sockets.
-const exchangeTimeout = 30 * time.Second
 
 type peer struct {
 	peercred.Credentials
@@ -166,7 +161,7 @@ func TakeScreenFromSplash(runtimeDir string) func() {
 		return nil
 	}
 	return func() {
-		if _, err := SplashSocket.Send(runtimeDir, Presented{}); err != nil {
+		if _, err := SplashSocket.Send(context.Background(), runtimeDir, Presented{}); err != nil {
 			log.Printf("greeter: take the screen from the splash: %v", err)
 		}
 	}
@@ -234,8 +229,8 @@ func recordCursor(owner *sessionOwners, dir string) handler[cursorrecord.Cursor]
 
 const switchQueueWait = 5 * time.Second
 
-func askSwitch(owner *sessionOwners, switches chan<- struct{}) handler[SwitchRequest] {
-	return func(_ context.Context, p peer, _ SwitchRequest) (string, error) {
+func askSwitch(owner *sessionOwners, switches chan<- struct{}) handler[dmsocket.SwitchRequest] {
+	return func(_ context.Context, p peer, _ dmsocket.SwitchRequest) (string, error) {
 		if p.UID != 0 && !owner.runs(p.UID) {
 			return "", dmsocket.Refuse(dmsocket.Unauthorized, "only root and the users logged in here may switch users")
 		}

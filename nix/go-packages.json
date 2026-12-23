@@ -417,6 +417,7 @@
       "ctl/ops/idle",
       "ctl/ops/input",
       "ctl/ops/launcher",
+      "ctl/ops/login",
       "ctl/ops/mail",
       "ctl/ops/media",
       "ctl/ops/network",
@@ -1041,6 +1042,37 @@
       "fmt",
       "slices",
       "strings",
+      "testing"
+    ]
+  },
+  "ctl/ops/login": {
+    "imports": [
+      "ctl/op",
+      "lib/xdg",
+      "login/cursorrecord",
+      "login/dmsocket",
+      "login/greeterconfig",
+      "login/program"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "os",
+      "os/exec",
+      "strings"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "lib/fdtest",
+      "lib/sockdir",
+      "lib/testbuild",
+      "lib/testhome",
+      "login/dmsocket/dmsockettest"
+    ],
+    "testExternal": [
+      "path/filepath",
+      "slices",
       "testing"
     ]
   },
@@ -11090,11 +11122,11 @@
       "desktop/shell/lockclient",
       "lib/uaccess",
       "lib/xdg",
+      "login/cursorrecord",
       "login/dmsocket",
       "login/greeterconfig",
       "login/internal/accounts",
       "login/internal/auth",
-      "login/internal/cursorrecord",
       "login/internal/dm",
       "login/internal/greeter",
       "login/internal/greeteroptions",
@@ -11102,9 +11134,10 @@
       "login/internal/keyboard",
       "login/internal/kiosk",
       "login/internal/lock",
-      "login/internal/program"
+      "login/program"
     ],
     "external": [
+      "context",
       "errors",
       "flag",
       "fmt",
@@ -11139,15 +11172,15 @@
       "lib/sdnotify",
       "lib/userdb",
       "lib/xdg",
+      "login/cursorrecord",
       "login/dmsocket",
       "login/internal/auth",
-      "login/internal/cursorrecord",
       "login/internal/dm",
       "login/internal/greeteroptions",
       "login/internal/greeterstate",
       "login/internal/keyboard",
-      "login/internal/program",
-      "login/internal/sessions"
+      "login/internal/sessions",
+      "login/program"
     ],
     "external": [
       "context",
@@ -11171,11 +11204,35 @@
       "testing"
     ]
   },
+  "login/cursorrecord": {
+    "imports": [
+      "desktop/config",
+      "lib/atomicfile",
+      "lib/xdg"
+    ],
+    "external": [
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io/fs",
+      "log",
+      "os",
+      "path/filepath",
+      "strconv",
+      "strings",
+      "unicode"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "login/dmsocket": {
     "imports": [
+      "login/cursorrecord",
       "login/greeterconfig"
     ],
     "external": [
+      "context",
       "encoding/json",
       "errors",
       "fmt",
@@ -11195,6 +11252,16 @@
       "os/exec",
       "slices",
       "strings",
+      "testing"
+    ]
+  },
+  "login/dmsocket/dmsockettest": {
+    "imports": [
+      "login/dmsocket"
+    ],
+    "external": [
+      "encoding/json",
+      "net",
       "testing"
     ]
   },
@@ -11308,28 +11375,6 @@
       "testing"
     ]
   },
-  "login/internal/cursorrecord": {
-    "imports": [
-      "desktop/config",
-      "lib/atomicfile",
-      "lib/xdg"
-    ],
-    "external": [
-      "encoding/json",
-      "errors",
-      "fmt",
-      "io/fs",
-      "log",
-      "os",
-      "path/filepath",
-      "strconv",
-      "strings",
-      "unicode"
-    ],
-    "testExternal": [
-      "testing"
-    ]
-  },
   "login/internal/dm": {
     "imports": [
       "desktop/config",
@@ -11342,11 +11387,11 @@
       "lib/userdb",
       "lib/vtconsole",
       "lib/xdg",
+      "login/cursorrecord",
       "login/dmsocket",
       "login/greeterconfig",
       "login/internal/accounts",
       "login/internal/auth",
-      "login/internal/cursorrecord",
       "login/internal/fprint",
       "login/internal/greeteroptions",
       "login/internal/keyboard",
@@ -11459,9 +11504,9 @@
       "lib/wmipc/wmclient",
       "lib/xdg",
       "lib/xkb",
+      "login/cursorrecord",
       "login/internal/accounts",
       "login/internal/auth",
-      "login/internal/cursorrecord",
       "login/internal/fprint",
       "login/internal/greeterstate",
       "login/internal/layouts",
@@ -11599,8 +11644,8 @@
       "lib/uaccess",
       "lib/xdg",
       "lib/xkb",
+      "login/cursorrecord",
       "login/internal/accounts",
-      "login/internal/cursorrecord",
       "login/internal/greeterstate",
       "login/internal/keyboard"
     ],
@@ -11674,7 +11719,6 @@
       "login/dmsocket",
       "login/internal/accounts",
       "login/internal/auth",
-      "login/internal/dm",
       "login/internal/fprint",
       "login/internal/layouts",
       "login/internal/screen",
@@ -11730,16 +11774,6 @@
       "testing"
     ]
   },
-  "login/internal/program": {
-    "external": [
-      "fmt",
-      "os",
-      "path/filepath"
-    ],
-    "testExternal": [
-      "testing"
-    ]
-  },
   "login/internal/screen": {
     "imports": [
       "desktop/i18n",
@@ -11776,6 +11810,16 @@
     ],
     "testExternal": [
       "reflect",
+      "testing"
+    ]
+  },
+  "login/program": {
+    "external": [
+      "fmt",
+      "os",
+      "path/filepath"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -15006,6 +15050,7 @@
       "login/dmsocket",
       "login/fprintd",
       "login/greeterconfig",
+      "login/program",
       "mail/account",
       "mail/mailapi",
       "mail/oauth",
@@ -15124,6 +15169,7 @@
       "lib/userdb/userdbtest",
       "lib/vinput",
       "lib/waittest",
+      "login/dmsocket/dmsockettest",
       "secrets/secretstest",
       "settings/internal/wmstate/wmstatetest",
       "settings/internal/wmtest",

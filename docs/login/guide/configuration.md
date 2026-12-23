@@ -56,7 +56,7 @@ The greeter applies no user stylesheet.
 
 ## Change the login screen from your session
 
-`lys-login apply-config <STAGED.yaml>` writes login keys to
+`lysctl login apply-config <STAGED.yaml>` writes login keys to
 `/var/lib/lys-login/greeter/runtime.yaml`, leaving `config.yaml` and other
 tables in the overlay untouched. It is state, not configuration, so it lives
 under `/var/lib/lys-login`, which `programs.lys.persistence` lists for the
@@ -108,7 +108,7 @@ the last user to log in, or the only user, and the two keys apply only where
 nothing below names one. Theme and size are resolved separately, first match
 wins:
 
-1. **The session's record.** `lys-login record-cursor` sends `XCURSOR_THEME` and
+1. **The session's record.** `lysctl login record-cursor` sends `XCURSOR_THEME` and
    `XCURSOR_SIZE` (or `HYPRCURSOR_SIZE`) over `/run/lys-login/cursor.sock`. The
    daemon accepts it only from the user whose session it runs and stores it in
    `/var/lib/lys-login/cursor/<uid>`. lys-shell runs it at startup; under other

@@ -20,8 +20,8 @@ func TestLinksNoUserInterface(t *testing.T) {
 	links := opstest.Links(t, ".")
 	ours := opstest.Ours(links)
 	for _, tree := range []string{
-		"files", "login", "settings", "shell/cmd", "shell/internal", "splash", "ui", "viewer", "wm",
-		"desktop/i18n", "desktop/widget", "lib/gpu", "lib/render", "lib/third_party/typesetting", "lib/third_party/wayland", "lib/wltest", "lib/testhome", "lib/testbuild",
+		"files", "login/cmd", "login/internal", "settings", "shell/cmd", "shell/internal", "splash", "ui", "viewer", "wm",
+		"desktop/i18n", "desktop/widget", "lib/gpu", "lib/pam", "lib/render", "lib/third_party/typesetting", "lib/third_party/wayland", "lib/wltest", "lib/testhome", "lib/testbuild",
 	} {
 		for _, link := range ours {
 			if link == tree || strings.HasPrefix(link, tree+"/") {

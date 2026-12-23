@@ -1,11 +1,12 @@
 // Package dmsocket is the wire of lys-login's display manager sockets:
 // one JSON request per connection and one Reply, the file the request
 // went to or a Refusal and its reason. A client sends with an
-// Endpoint; Apply is the change of the login screen any program may
-// ask for.
+// Endpoint; Apply, Cursor and Switch are what any program of a user may ask
+// for.
 package dmsocket
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/stubbedev/lys/login/cursorrecord"
 	"github.com/stubbedev/lys/login/greeterconfig"
 )
 
@@ -29,11 +31,22 @@ type Endpoint[T any] struct {
 	Exchange   time.Duration
 }
 
-var Apply = Endpoint[greeterconfig.Change]{
-	Name:       "apply.sock",
-	MaxRequest: (greeterconfig.MaxStaged+greeterconfig.MaxImage)/3*4 + 4096,
-	Exchange:   5 * time.Minute,
-}
+// QuickExchange bounds an exchange nobody is asked anything in.
+const QuickExchange = 30 * time.Second
+
+// SwitchRequest asks for a greeter for another user, over the sessions that
+// run, locked.
+type SwitchRequest struct{}
+
+var (
+	Apply = Endpoint[greeterconfig.Change]{
+		Name:       "apply.sock",
+		MaxRequest: (greeterconfig.MaxStaged+greeterconfig.MaxImage)/3*4 + 4096,
+		Exchange:   5 * time.Minute,
+	}
+	Cursor = Endpoint[cursorrecord.Cursor]{Name: "cursor.sock", MaxRequest: 4096, Exchange: QuickExchange}
+	Switch = Endpoint[SwitchRequest]{Name: "switch.sock", MaxRequest: 64, Exchange: QuickExchange}
+)
 
 const maxReply = 64 << 10
 
@@ -100,9 +113,12 @@ func Answer(path string, err error) Reply {
 
 func (e Endpoint[T]) Path(runtimeDir string) string { return filepath.Join(runtimeDir, e.Name) }
 
-func (e Endpoint[T]) Send(runtimeDir string, req T) (string, error) {
+// Send asks req of the display manager in runtimeDir, waits for its answer
+// until ctx ends, and is the file the request went to, "" for one that goes
+// to none.
+func (e Endpoint[T]) Send(ctx context.Context, runtimeDir string, req T) (string, error) {
 	path := e.Path(runtimeDir)
-	conn, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: path, Net: "unix"})
+	conn, err := (&net.Dialer{}).DialUnix(ctx, "unix", nil, &net.UnixAddr{Name: path, Net: "unix"})
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) {
 		return "", fmt.Errorf("%w (no %s)", ErrNoDaemon, path)
 	}
@@ -111,12 +127,16 @@ func (e Endpoint[T]) Send(runtimeDir string, req T) (string, error) {
 	}
 	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(e.Exchange))
+	defer context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })()
 	sent := json.NewEncoder(conn).Encode(req)
 	if sent == nil {
 		sent = conn.CloseWrite()
 	}
 	var r Reply
 	if err := json.NewDecoder(io.LimitReader(conn, maxReply)).Decode(&r); err != nil {
+		if ctx.Err() != nil {
+			return "", fmt.Errorf("wait for the display manager's answer on %s: %w", path, context.Cause(ctx))
+		}
 		if sent != nil {
 			return "", fmt.Errorf("send to %s: %w", path, sent)
 		}

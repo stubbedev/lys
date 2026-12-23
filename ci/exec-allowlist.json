@@ -14,6 +14,8 @@
     {"package": "desktop/spawn", "function": "Owned", "program": "sh", "class": "integration", "reason": "Runs the user's custom bar module commands and the settings editor's preview of them."},
     {"package": "desktop/spawn", "function": "Spawner.runQuiet", "program": "sh", "class": "integration", "reason": "Runs the user's configured click and power-menu commands; the defaults it runs today are #410's to move in process."},
     {"package": "files/internal/files", "function": "host.openTerminal", "program": "dynamic", "class": "integration", "reason": "Open in Terminal: starts the configured or detected terminal emulator in the folder, through spawn.Detached."},
+    {"package": "ctl/ops/login", "function": "installed.CheckPAM", "program": "dynamic", "class": "own", "reason": "lysctl login check-pam runs lys-login check-pam: the answer is about the PAM the lock screen loads, which lysctl does not link."},
+    {"package": "ctl/ops/login", "function": "onLockScreen", "program": "lys-login", "class": "own", "reason": "Finds lys-login on PATH for lysctl login check-pam."},
     {"package": "ctl/ops/internal/launch", "function": "Apps.Run", "program": "dynamic", "class": "integration", "reason": "lysctl app run starts the program it was asked to run, detached, without a shell."},
     {"package": "mcp/groups", "function": "execCommand", "program": "sh", "class": "integration", "reason": "The MCP launcher run tool runs the shell command it was asked to execute."},
     {"package": "login/internal/dm", "function": "Options.greet", "program": "dynamic", "class": "own", "reason": "Starts lys-login-daemon itself as the greeter worker."},

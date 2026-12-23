@@ -37,6 +37,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -51,11 +52,11 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/lockclient"
 	"github.com/stubbedev/lys/lib/uaccess"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/login/cursorrecord"
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/login/greeterconfig"
 	"github.com/stubbedev/lys/login/internal/accounts"
 	"github.com/stubbedev/lys/login/internal/auth"
-	"github.com/stubbedev/lys/login/internal/cursorrecord"
 	"github.com/stubbedev/lys/login/internal/dm"
 	"github.com/stubbedev/lys/login/internal/greeter"
 	"github.com/stubbedev/lys/login/internal/greeteroptions"
@@ -63,7 +64,7 @@ import (
 	"github.com/stubbedev/lys/login/internal/keyboard"
 	"github.com/stubbedev/lys/login/internal/kiosk"
 	"github.com/stubbedev/lys/login/internal/lock"
-	"github.com/stubbedev/lys/login/internal/program"
+	"github.com/stubbedev/lys/login/program"
 )
 
 const usage = "usage: lys-login greet [options] [-- <session argv...>] | lys-login kiosk [--compositor PATH] [-- <greet args...>] | lys-login lock [--standby] | lys-login apply-config [--config PATH] [--runtime PATH] <STAGED.yaml> | lys-login migrate-greeter [--config PATH] [--runtime PATH] | lys-login record-cursor | lys-login check-pam SERVICE | lys-login switch-user"
@@ -271,7 +272,7 @@ func applyConfig(args []string) int {
 	if asRoot {
 		dest, err = writeConfig(c, *configPath, *runtimePath)
 	} else {
-		dest, err = dm.ApplySocket.Send(dmsocket.DefaultRuntimeDir, c)
+		dest, err = dmsocket.Apply.Send(context.Background(), dmsocket.DefaultRuntimeDir, c)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "lys-login apply-config:", err)
@@ -354,7 +355,7 @@ func recordCursor(args []string) int {
 	if !ok {
 		return 0
 	}
-	dest, err := dm.CursorSocket.Send(dmsocket.DefaultRuntimeDir, c)
+	dest, err := dmsocket.Cursor.Send(context.Background(), dmsocket.DefaultRuntimeDir, c)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "lys-login record-cursor:", err)
 		return 1
@@ -380,7 +381,7 @@ func switchUser(args []string) int {
 		fmt.Fprintf(os.Stderr, "lys-login switch-user: unexpected argument %q\n", args[0])
 		return 2
 	}
-	if _, err := dm.SwitchSocket.Send(dmsocket.DefaultRuntimeDir, dm.SwitchRequest{}); err != nil {
+	if _, err := dmsocket.Switch.Send(context.Background(), dmsocket.DefaultRuntimeDir, dmsocket.SwitchRequest{}); err != nil {
 		fmt.Fprintln(os.Stderr, "lys-login switch-user:", err)
 		return 1
 	}

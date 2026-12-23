@@ -258,11 +258,11 @@ func TestAGreeterOnScreenIsNoWarning(t *testing.T) {
 	unseen := make(chan time.Time, 1)
 	d, warnings := runGreeterSeat(t, unseen)
 	dir := serveAt(t, SplashSocket, greeterOnScreen(func(uid uint32) bool { return uid == me }, nil, d.greeterShown))
-	if _, err := SplashSocket.Send(dir, Presented{}); err != nil {
+	if _, err := SplashSocket.Send(t.Context(), dir, Presented{}); err != nil {
 		t.Fatalf("the greeter's first frame: %v", err)
 	}
 	unseen <- time.Now()
-	if _, err := SplashSocket.Send(dir, Presented{}); err != nil {
+	if _, err := SplashSocket.Send(t.Context(), dir, Presented{}); err != nil {
 		t.Fatalf("a later frame: %v", err)
 	}
 	select {

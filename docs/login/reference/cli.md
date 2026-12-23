@@ -80,6 +80,15 @@ Locks the session; with `--standby`, prepares the lock and waits for the line
 `lock` on its stdin before it does. Output, exit codes and the standby:
 [The lock screen](/login/guide/lock-screen#interface-with-lys-shell).
 
+## lysctl login
+
+`lysctl login apply-config FILE`, `record-cursor`, `check-pam SERVICE` and
+`switch-user` do from a session what the four commands of `lys-login` below do.
+They exit 3 when no display manager runs (for `check-pam`, when `lys-login` is
+not on the `PATH`), and 4 when the change is invalid, not authorized or its
+authentication was dismissed. `apply-config` has no `--config` and `--runtime`,
+which are root's.
+
 ## lys-login apply-config
 
 ```text
