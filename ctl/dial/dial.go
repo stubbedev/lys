@@ -98,8 +98,9 @@ var kinds = [...]struct {
 	is   func(error) bool
 	kind op.Kind
 }{
-	{dbusx.Unowned, op.NotRunning},
+	{dbusx.Gone, op.NotRunning},
 	{refused, op.Refused},
+	{malformed, op.Misused},
 }
 
 func kindOf(err error) op.Kind {
@@ -111,7 +112,14 @@ func kindOf(err error) op.Kind {
 	return op.Failed
 }
 
+// refused is what a lys service says no with, and what the bus and polkit
+// say it with, whose names no lys package owns.
 func refused(err error) bool {
+	if errors.Is(err, dbusx.ErrRefused) || errors.Is(err, dbusx.ErrCancelled) {
+		return true
+	}
 	reply, ok := errors.AsType[dbus.Error](err)
 	return ok && (strings.HasSuffix(reply.Name, ".AccessDenied") || strings.HasSuffix(reply.Name, ".NotAuthorized") || strings.HasSuffix(reply.Name, ".Cancelled"))
 }
+
+func malformed(err error) bool { return errors.Is(err, dbusx.ErrInvalidArgs) }

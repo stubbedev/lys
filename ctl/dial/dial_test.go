@@ -76,12 +76,46 @@ func TestWhatTheErrorsOfACallMean(t *testing.T) {
 		{fmt.Errorf("list: %w", unowned), op.NotRunning},
 		{dbus.Error{Name: "org.freedesktop.DBus.Error.AccessDenied"}, op.Refused},
 		{dbus.Error{Name: "dev.stubbe.lys.Charge1.Error.NotAuthorized"}, op.Refused},
-		{dbus.Error{Name: "dev.stubbe.lys.Error.Cancelled"}, op.Refused},
 		{dbus.Error{Name: dbusx.NameFailed}, op.Failed},
 		{errors.New("broken pipe"), op.Failed},
 	} {
 		if got := kindOf(tc.err); got != tc.want {
 			t.Errorf("%v: got kind %d, want %d", tc.err, got, tc.want)
+		}
+	}
+}
+
+type failing struct{ with error }
+
+func (f failing) Do() *dbus.Error { return dbusx.Refuse(f.with) }
+
+func TestWhatALysServiceAnswersMeans(t *testing.T) {
+	bus := dbustest.Start(t)
+	server, client := bus.Conn(t), bus.Conn(t)
+	for i, tc := range []struct {
+		with error
+		want op.Kind
+	}{
+		{dbusx.ErrRefused, op.Refused},
+		{dbusx.ErrCancelled, op.Refused},
+		{dbusx.ErrInvalidArgs, op.Misused},
+		{dbusx.ErrNotFound, op.Failed},
+		{dbusx.ErrUnavailable, op.Failed},
+		{dbusx.ErrBusy, op.Failed},
+		{errors.New("broken pipe"), op.Failed},
+	} {
+		at := dbusx.Address{Name: fmt.Sprintf("dev.stubbe.lys.Test%d", i), Path: "/dev/stubbe/lys/Test", Interface: "dev.stubbe.lys.Test1"}
+		release, err := dbusx.Serve(server, dbusx.Service{Name: at.Name, Path: at.Path, Interface: at.Interface, Methods: failing{with: fmt.Errorf("do it: %w", tc.with)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		remote := dbusx.NewRemote(client, at)
+		if got := kindOf(remote.Call(t.Context(), "Do", nil)); got != tc.want {
+			t.Errorf("%v: got kind %d, want %d", tc.with, got, tc.want)
+		}
+		release()
+		if got := kindOf(remote.Call(t.Context(), "Do", nil)); got != op.NotRunning {
+			t.Errorf("a service that left: got kind %d, want %d", got, op.NotRunning)
 		}
 	}
 }
