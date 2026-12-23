@@ -165,7 +165,7 @@ func (d InputDevice) IsMonitor() bool {
 }
 
 // StreamType is playback (sink input) or record (source output).
-type StreamType int
+type StreamType uint8
 
 // Stream types.
 const (
