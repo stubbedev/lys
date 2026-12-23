@@ -85,7 +85,10 @@ told to lock. lys-shell starts the next one when a lock ends, starts one again
 (three times a minute at most) when one dies waiting, and does not use one
 made under a config that has changed since: that lock starts a process the
 old way, and the standby after it is made under the new config. A background
-made for outputs that have changed since is made again at the lock.
+made for outputs that have changed since is made again at the lock. While it waits
+the standby holds no pixels of a background its cache keeps, only the cached file,
+open, and reads it at the lock. One it cannot read is made again, and where that
+fails too, or the disk does not answer within two seconds, the lock shows the color.
 
 | Signal | Meaning |
 | --- | --- |

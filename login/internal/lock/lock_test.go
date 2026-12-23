@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
+	"github.com/stubbedev/lys/desktop/rastercache"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -1123,6 +1124,48 @@ func TestEveryFaceShowsTheSessionAccount(t *testing.T) {
 		if !painted(f) {
 			t.Errorf("face %d paints the initials over the picture", i)
 		}
+	}
+}
+
+func TestALockWhoseStandingByBackdropCannotBeReadStillLocks(t *testing.T) {
+	dir, path := t.TempDir(), filepath.Join(t.TempDir(), "lock.png")
+	if err := os.WriteFile(path, []byte("a source to key by"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, func(l *config.LoginConfig) {
+		l.Background.Mode = config.BackgroundImage
+		l.Background.Image = path
+	})
+	decodes := 0
+	backdrops := lockview.Backdrops{Cache: rastercache.New(dir), Decode: func(*memory.Shared, string) (imagedecode.Decoded, error) {
+		decodes++
+		if decodes > 1 {
+			return imagedecode.Decoded{}, errors.New("gone")
+		}
+		return imagedecode.Decoded{Image: image.NewRGBA(image.Rect(0, 0, 600, 400))}, nil
+	}}
+	var mem memory.Shared
+	bg, err := backdrops.Start(&mem, h.s.cfg, h.s.wallpaper, h.s.d.Outputs()).Take()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := bg.Free(); err != nil {
+		t.Fatal(err)
+	}
+	h.s.d.Prepared = backdrops.StandBy(&mem, h.s.cfg, h.s.wallpaper, h.s.d.Outputs())
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("the cache holds %v, %v", entries, err)
+	}
+	if err := os.Truncate(filepath.Join(dir, entries[0].Name()), 1); err != nil {
+		t.Fatal(err)
+	}
+	h.lock(t)
+	if h.s.bg != nil || !h.locker.active {
+		t.Errorf("background %v, locked %v; want the color fill and a lock", h.s.bg, h.locker.active)
+	}
+	if st := mem.Stats(); st.Live != 0 {
+		t.Errorf("%d allocations left of a backdrop never shown", st.Live)
 	}
 }
 

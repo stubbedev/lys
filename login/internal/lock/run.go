@@ -84,7 +84,11 @@ func Run(cfg *config.Config, stdout io.Writer, standby io.Reader, vaultHelper []
 	}
 	var backdropMem memory.Shared
 	preparedFor := outputsize.Devices(sess.Outputs())
-	prepared := backdrops.Start(&backdropMem, cfg.Login, cfg.Wallpaper.Wallpaper, preparedFor)
+	prepare := backdrops.Start
+	if standby != nil {
+		prepare = backdrops.StandBy
+	}
+	prepared := prepare(&backdropMem, cfg.Login, cfg.Wallpaper.Wallpaper, preparedFor)
 	defer func() {
 		if err := prepared.Discard(); err != nil {
 			log.Printf("lock: freeing the background never shown: %v", err)

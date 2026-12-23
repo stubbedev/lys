@@ -73,6 +73,60 @@ func TestAStoredRasterLoadsBackAsItWas(t *testing.T) {
 	}
 }
 
+func TestAFoundRasterOutlivesItsFile(t *testing.T) {
+	for name, change := range map[string]func(c *Cache, key Key) error{
+		"pruned": func(c *Cache, key Key) error { return os.Remove(c.file(key)) },
+		"replaced": func(c *Cache, key Key) error {
+			source, _ := StatSource(key.Path)
+			return c.Store(key, source, raster(7, 7))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, key, want := stored(t)
+			found, err := c.Find(key)
+			if err != nil || found == nil {
+				t.Fatalf("found %v, %v", found, err)
+			}
+			if err := change(c, key); err != nil {
+				t.Fatal(err)
+			}
+			var mem memory.Shared
+			img, pix, err := found.Read(&mem)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := found.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if img.Rect != want.Rect || !bytes.Equal(img.Pix, want.Pix) {
+				t.Errorf("read %v, want the %v raster found", img.Rect, want.Rect)
+			}
+			if err := offheap.Free(&mem, pix); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestAFoundRasterCutShortIsAnErrorWhenRead(t *testing.T) {
+	c, key, _ := stored(t)
+	found, err := c.Find(key)
+	if err != nil || found == nil {
+		t.Fatalf("found %v, %v", found, err)
+	}
+	defer found.Close()
+	if err := os.Truncate(c.file(key), int64(headerBytes)+4); err != nil {
+		t.Fatal(err)
+	}
+	var mem memory.Shared
+	if img, _, err := found.Read(&mem); img != nil || err == nil {
+		t.Errorf("read %v, %v; want an error", img, err)
+	}
+	if st := mem.Stats(); st.Live != 0 {
+		t.Errorf("a failed read holds %d allocations", st.Live)
+	}
+}
+
 func TestAMissIsNoError(t *testing.T) {
 	c, key, _ := stored(t)
 	for name, k := range map[string]Key{

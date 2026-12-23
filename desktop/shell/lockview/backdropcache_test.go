@@ -2,21 +2,26 @@ package lockview
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/imagedecode"
+	"github.com/stubbedev/lys/desktop/offheap"
 	"github.com/stubbedev/lys/desktop/rastercache"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
+
+const testSigma = 4
 
 type countedDecodes struct {
 	decodes int
@@ -45,7 +50,7 @@ func copiedPhoto(t *testing.T) string {
 func loadedPixels(t *testing.T, b Backdrops, path string, outputs ...image.Point) []byte {
 	t.Helper()
 	var mem memory.Shared
-	bg, err := b.Load(&mem, path, 4, outputs)
+	bg, err := b.Load(&mem, path, testSigma, outputs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,11 +137,7 @@ func TestADamagedCachedBackdropIsMadeAgain(t *testing.T) {
 	var c countedDecodes
 	b := c.backdrops(rastercache.New(dir))
 	made := loadedPixels(t, b, path, image.Pt(256, 144))
-	entries, err := os.ReadDir(dir)
-	if err != nil || len(entries) != 1 {
-		t.Fatalf("the cache holds %v, %v", entries, err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, entries[0].Name()), []byte("damaged"), 0o600); err != nil {
+	if err := os.WriteFile(cachedFile(t, dir), []byte("damaged"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if again := loadedPixels(t, b, path, image.Pt(256, 144)); !bytes.Equal(again, made) || c.decodes != 2 {
@@ -144,8 +145,194 @@ func TestADamagedCachedBackdropIsMadeAgain(t *testing.T) {
 	}
 }
 
+func standBy(t *testing.T, b Backdrops, mem *memory.Shared, path string) *PendingBackdrop {
+	t.Helper()
+	p := b.StandBy(mem, imageLogin(path), "", []image.Point{{256, 144}})
+	<-p.done
+	if p.err != nil {
+		t.Fatal(p.err)
+	}
+	return p
+}
+
+func takenPixels(t *testing.T, p *PendingBackdrop) []byte {
+	t.Helper()
+	bg, err := p.Take()
+	if err != nil || bg == nil {
+		t.Fatalf("took %v, %v", bg, err)
+	}
+	pix := bytes.Clone(bg.Image.Pix)
+	if err := bg.Free(); err != nil {
+		t.Fatal(err)
+	}
+	return pix
+}
+
+func requireNothingHeld(t *testing.T, mem *memory.Shared, when string) {
+	t.Helper()
+	if st := mem.Stats(); st != (memory.Stats{}) {
+		t.Errorf("%s: %+v held off the heap, want nothing", when, st)
+	}
+}
+
+func cachedFile(t *testing.T, dir string) string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("the cache holds %v, %v", entries, err)
+	}
+	return filepath.Join(dir, entries[0].Name())
+}
+
+func TestAStandingByBackdropHoldsNoPixels(t *testing.T) {
+	path := copiedPhoto(t)
+	var c countedDecodes
+	b := c.backdrops(rastercache.New(t.TempDir()))
+	var mem memory.Shared
+	var pixels [2][]byte
+	for i, when := range []string{"the backdrop just made", "the backdrop from the cache"} {
+		p := standBy(t, b, &mem, path)
+		requireNothingHeld(t, &mem, when)
+		pixels[i] = takenPixels(t, p)
+		requireNothingHeld(t, &mem, when+", freed")
+	}
+	if c.decodes != 1 {
+		t.Errorf("two standbys decoded %d times, want once", c.decodes)
+	}
+	if want := loadedPixels(t, c.backdrops(nil), path, image.Pt(256, 144)); !bytes.Equal(pixels[0], want) || !bytes.Equal(pixels[1], want) {
+		t.Error("a backdrop that stood by differs from the one made")
+	}
+}
+
+func TestAStandingByBackdropOutlivesItsFiles(t *testing.T) {
+	path, dir := copiedPhoto(t), t.TempDir()
+	var c countedDecodes
+	b := c.backdrops(rastercache.New(dir))
+	want := loadedPixels(t, b, path, image.Pt(256, 144))
+	var mem memory.Shared
+	for name, change := range map[string]func(file string) error{
+		"pruned": os.Remove,
+		"replaced": func(file string) error {
+			next := filepath.Join(t.TempDir(), "next")
+			if err := os.WriteFile(next, []byte("another raster"), 0o600); err != nil {
+				return err
+			}
+			return os.Rename(next, file)
+		},
+	} {
+		loadedPixels(t, b, path, image.Pt(256, 144))
+		p := standBy(t, b, &mem, path)
+		decodes := c.decodes
+		if err := change(cachedFile(t, dir)); err != nil {
+			t.Fatal(err)
+		}
+		if got := takenPixels(t, p); !bytes.Equal(got, want) || c.decodes != decodes {
+			t.Errorf("%s: same pixels %v after %d more decodes, want them unchanged", name, bytes.Equal(got, want), c.decodes-decodes)
+		}
+	}
+}
+
+func TestAStandingByBackdropCutShortIsMadeAgain(t *testing.T) {
+	path, dir := copiedPhoto(t), t.TempDir()
+	var c countedDecodes
+	var mem memory.Shared
+	b := c.backdrops(rastercache.New(dir))
+	want := loadedPixels(t, b, path, image.Pt(256, 144))
+	p := standBy(t, b, &mem, path)
+	if err := os.Truncate(cachedFile(t, dir), 4096); err != nil {
+		t.Fatal(err)
+	}
+	if got := takenPixels(t, p); !bytes.Equal(got, want) || c.decodes != 2 {
+		t.Errorf("same pixels %v after %d decodes, want it made again", bytes.Equal(got, want), c.decodes)
+	}
+
+	p = standBy(t, b, &mem, path)
+	if err := errors.Join(os.Truncate(cachedFile(t, dir), 4096), os.Remove(path)); err != nil {
+		t.Fatal(err)
+	}
+	if bg, err := p.Take(); bg != nil || err == nil {
+		t.Errorf("took %v, %v with neither the cache nor the source readable; want an error", bg, err)
+	}
+	requireNothingHeld(t, &mem, "nothing readable")
+}
+
+func TestWithoutACachedCopyABackdropStandsByInMemory(t *testing.T) {
+	path := copiedPhoto(t)
+	for name, cache := range map[string]*rastercache.Cache{
+		"no cache":         nil,
+		"unwritable cache": rastercache.New(filepath.Join(t.TempDir(), "missing")),
+	} {
+		var c countedDecodes
+		var mem memory.Shared
+		p := standBy(t, c.backdrops(cache), &mem, path)
+		if live := mem.Stats().Live; live != 1 {
+			t.Errorf("%s: %d allocations while standing by, want the backdrop", name, live)
+		}
+		if len(takenPixels(t, p)) == 0 || c.decodes != 1 {
+			t.Errorf("%s: decoded %d times, want the backdrop made once", name, c.decodes)
+		}
+	}
+}
+
+func TestAStandingByBackdropIsDiscardedUnread(t *testing.T) {
+	var c countedDecodes
+	var mem memory.Shared
+	p := standBy(t, c.backdrops(rastercache.New(t.TempDir())), &mem, copiedPhoto(t))
+	if err := p.Discard(); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.parked.stored.Close(); !errors.Is(err, os.ErrClosed) {
+		t.Errorf("closing the discarded raster again: %v, want it closed already", err)
+	}
+	if bg, err := p.Take(); bg != nil || err != nil {
+		t.Errorf("took a discarded backdrop: %v, %v", bg, err)
+	}
+	if p := c.backdrops(nil).StandBy(&mem, config.DefaultsLogin(), "/wallpaper.png", nil); p != nil {
+		t.Error("the color background stands a backdrop by")
+	}
+}
+
+type hungRaster struct {
+	answer chan struct{}
+	closed bool
+}
+
+func (h *hungRaster) Read(mem *memory.Shared) (*image.RGBA, memory.Slice[byte], error) {
+	<-h.answer
+	return offheap.NewRGBA(mem, 4, 4)
+}
+
+func (h *hungRaster) Close() error { h.closed = true; return nil }
+
+func TestACachedBackdropThatIsNeverReadDoesNotHoldTheLockUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var mem memory.Shared
+		hung := &hungRaster{answer: make(chan struct{})}
+		p := pend(func(p *PendingBackdrop) {
+			p.parked = &parkedBackdrop{path: "/a", stored: hung, mem: &mem, remake: func() (*Backdrop, error) {
+				t.Error("made the backdrop again from a disk that does not answer")
+				return nil, nil
+			}}
+		})
+		if bg, err := p.Take(); bg != nil || err == nil {
+			t.Errorf("took %v, %v from a disk that does not answer; want an error", bg, err)
+		}
+		close(hung.answer)
+		synctest.Wait()
+		requireNothingHeld(t, &mem, "the answer came too late")
+		if !hung.closed {
+			t.Error("the raster read too late is still open")
+		}
+	})
+}
+
 func imageLogin(path string) config.LoginConfig {
 	l := config.DefaultsLogin()
+	blur, err := config.NewLockBlur(testSigma)
+	if err != nil {
+		panic(err)
+	}
+	l.Blur = blur
 	l.Background.Mode = config.BackgroundImage
 	l.Background.Image = path
 	return l

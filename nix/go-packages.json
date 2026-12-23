@@ -3054,7 +3054,8 @@
       "reflect",
       "runtime",
       "strings",
-      "testing"
+      "testing",
+      "testing/synctest"
     ]
   },
   "desktop/shell/notifyview": {
@@ -9733,6 +9734,7 @@
     ],
     "testImports": [
       "desktop/imagedecode/imagedecodetest",
+      "desktop/rastercache",
       "desktop/shell/treetest",
       "lib/dbustest",
       "lib/exif",

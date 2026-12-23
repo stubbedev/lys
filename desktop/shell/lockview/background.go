@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"sync/atomic"
+	"time"
 
 	"github.com/stubbedev/memory-go"
 
@@ -124,12 +125,68 @@ func (b Backdrops) Load(mem *memory.Shared, path string, sigma float64, outputs 
 	return &bg, nil
 }
 
-// PendingBackdrop is a backdrop being made off the caller's goroutine.
+// PendingBackdrop is a backdrop being made off the caller's goroutine. Once
+// made it holds the pixels, or, standing by, the cache's open copy of them.
 type PendingBackdrop struct {
-	done  chan struct{}
-	bg    *Backdrop
-	err   error
-	taken atomic.Bool
+	done   chan struct{}
+	bg     *Backdrop
+	err    error
+	parked *parkedBackdrop
+	taken  atomic.Bool
+}
+
+type parkedBackdrop struct {
+	path   string
+	stored storedRaster
+	mem    *memory.Shared
+	remake func() (*Backdrop, error)
+}
+
+type storedRaster interface {
+	Read(mem *memory.Shared) (*image.RGBA, memory.Slice[byte], error)
+	Close() error
+}
+
+// parkedReadWait bounds how long a lock waits for its cached backdrop: a
+// disk or a network home that does not answer must not hold the session
+// unlocked.
+const parkedReadWait = 2 * time.Second
+
+func (p *parkedBackdrop) close() {
+	if err := p.stored.Close(); err != nil {
+		log.Printf("background %s: closing its cached raster: %v", p.path, err)
+	}
+}
+
+func (p *parkedBackdrop) read() (*Backdrop, error) {
+	defer p.close()
+	img, pix, err := p.stored.Read(p.mem)
+	if err != nil {
+		return nil, err
+	}
+	return &Backdrop{Image: render.NewStillImage(img), pix: pix, mem: p.mem}, nil
+}
+
+func (p *parkedBackdrop) load() (*Backdrop, error) {
+	reading := pend(func(r *PendingBackdrop) { r.bg, r.err = p.read() })
+	late := time.NewTimer(parkedReadWait)
+	defer late.Stop()
+	select {
+	case <-reading.done:
+	case <-late.C:
+		go func() {
+			if err := reading.Discard(); err != nil {
+				log.Printf("background %s: freeing what was read too late: %v", p.path, err)
+			}
+		}()
+		return nil, fmt.Errorf("background %s: its cached raster was not read within %v", p.path, parkedReadWait)
+	}
+	bg, err := reading.Take()
+	if err != nil {
+		log.Printf("background %s: making it again: %v", p.path, err)
+		return p.remake()
+	}
+	return bg, nil
 }
 
 // Start begins making the configured background's backdrop for
@@ -139,10 +196,43 @@ func (b Backdrops) Start(mem *memory.Shared, login config.LoginConfig, wallpaper
 	if path == "" {
 		return nil
 	}
+	return pend(func(p *PendingBackdrop) { p.bg, p.err = b.Load(mem, path, login.Blur.Sigma(), outputs) })
+}
+
+// StandBy is Start for a backdrop that may wait all session before it is
+// taken: with the cache holding a copy its pixels are freed, and Take reads
+// them back. Without one it waits in memory.
+func (b Backdrops) StandBy(mem *memory.Shared, login config.LoginConfig, wallpaper string, outputs []image.Point) *PendingBackdrop {
+	path := login.Background.ImagePath(wallpaper)
+	if path == "" {
+		return nil
+	}
+	sigma := login.Blur.Sigma()
+	load := func() (*Backdrop, error) { return b.Load(mem, path, sigma, outputs) }
+	return pend(func(p *PendingBackdrop) {
+		if p.bg, p.err = load(); p.err != nil || b.Cache == nil {
+			return
+		}
+		stored, err := b.Cache.Find(backdropKey(path, sigma, outputs))
+		if err != nil {
+			log.Printf("background %s: standing by in memory: %v", path, err)
+		}
+		if stored == nil {
+			return
+		}
+		p.parked = &parkedBackdrop{path: path, stored: stored, mem: mem, remake: load}
+		if err := p.bg.Free(); err != nil {
+			log.Printf("background %s: freeing it to stand by: %v", path, err)
+		}
+		p.bg = nil
+	})
+}
+
+func pend(prepare func(*PendingBackdrop)) *PendingBackdrop {
 	p := &PendingBackdrop{done: make(chan struct{})}
 	go func() {
 		defer close(p.done)
-		p.bg, p.err = b.Load(mem, path, login.Blur.Sigma(), outputs)
+		prepare(p)
 	}()
 	return p
 }
@@ -159,20 +249,35 @@ func (b Backdrops) Background(prepared *PendingBackdrop, mem *memory.Shared, log
 // Take waits for the backdrop and hands it over once; later takes
 // get nil.
 func (p *PendingBackdrop) Take() (*Backdrop, error) {
-	if p == nil || p.taken.Swap(true) {
+	if !p.claim() {
 		return nil, nil
 	}
-	<-p.done
+	if p.parked != nil {
+		return p.parked.load()
+	}
 	return p.bg, p.err
+}
+
+func (p *PendingBackdrop) claim() bool {
+	if p == nil || p.taken.Swap(true) {
+		return false
+	}
+	<-p.done
+	return true
 }
 
 // Discard frees the backdrop unless it was taken.
 func (p *PendingBackdrop) Discard() error {
-	bg, _ := p.Take()
-	if bg == nil {
+	if !p.claim() {
 		return nil
 	}
-	return bg.Free()
+	if p.parked != nil {
+		p.parked.close()
+	}
+	if p.bg == nil {
+		return nil
+	}
+	return p.bg.Free()
 }
 
 // NewBackdrop resamples src to the smallest size that still covers

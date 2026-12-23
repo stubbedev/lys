@@ -95,52 +95,87 @@ func encodeHeader(w, h int, source Source) []byte {
 	return binary.LittleEndian.AppendUint64(header, uint64(source.modTime)) //nolint:gosec // bits round trip
 }
 
-// Load reads key's raster back into mem. No raster, or one made from
-// another version of the file, is a miss: a nil image and no error.
-func (c *Cache) Load(mem *memory.Shared, key Key) (*image.RGBA, memory.Slice[byte], error) {
+// Stored is a raster the cache holds, its file open: it stays readable
+// after the file is replaced or pruned. Its pixels are read, never mapped,
+// so that a file cut short or a disk that fails is an error and not a
+// SIGBUS in whatever draws them.
+type Stored struct {
+	f    *os.File
+	size image.Point
+}
+
+// Find opens key's raster without reading its pixels. No raster, or one made
+// from another version of the file, is a miss: nil and no error.
+func (c *Cache) Find(key Key) (*Stored, error) {
 	source, ok := StatSource(key.Path)
 	if !ok {
-		return nil, memory.Slice[byte]{}, nil
+		return nil, nil
 	}
-	file := c.file(key)
-	f, err := os.Open(file) //nolint:gosec // a file in the cache's own directory
+	f, err := os.Open(c.file(key))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, memory.Slice[byte]{}, nil
+		return nil, nil
 	}
 	if err != nil {
-		return nil, memory.Slice[byte]{}, fmt.Errorf("opening its cached raster: %w", err)
+		return nil, fmt.Errorf("opening its cached raster: %w", err)
 	}
-	defer f.Close()
+	size, from, err := readHeader(f)
+	if err != nil || from != source {
+		return nil, errors.Join(err, f.Close())
+	}
+	return &Stored{f: f, size: size}, nil
+}
+
+func readHeader(f *os.File) (image.Point, Source, error) {
 	var header [headerBytes]byte
 	if _, err := io.ReadFull(f, header[:]); err != nil {
-		return nil, memory.Slice[byte]{}, fmt.Errorf("reading the header of %s: %w", file, err)
+		return image.Point{}, Source{}, fmt.Errorf("reading the header of %s: %w", f.Name(), err)
 	}
 	if string(header[:len(magic)]) != magic {
-		return nil, memory.Slice[byte]{}, fmt.Errorf("%s is no cached raster", file)
+		return image.Point{}, Source{}, fmt.Errorf("%s is no cached raster", f.Name())
 	}
 	fields := header[len(magic):]
 	w, h := int(binary.LittleEndian.Uint32(fields)), int(binary.LittleEndian.Uint32(fields[4:]))
-	if int64(binary.LittleEndian.Uint64(fields[8:])) != source.size || int64(binary.LittleEndian.Uint64(fields[16:])) != source.modTime { //nolint:gosec // bits round trip
-		return nil, memory.Slice[byte]{}, nil
-	}
+	source := Source{size: int64(binary.LittleEndian.Uint64(fields[8:])), modTime: int64(binary.LittleEndian.Uint64(fields[16:]))} //nolint:gosec // bits round trip
 	if w <= 0 || h <= 0 {
-		return nil, memory.Slice[byte]{}, fmt.Errorf("%s holds a %dx%d raster", file, w, h)
+		return image.Point{}, Source{}, fmt.Errorf("%s holds a %dx%d raster", f.Name(), w, h)
 	}
 	info, err := f.Stat()
 	if err != nil {
-		return nil, memory.Slice[byte]{}, fmt.Errorf("reading the size of %s: %w", file, err)
+		return image.Point{}, Source{}, fmt.Errorf("reading the size of %s: %w", f.Name(), err)
 	}
 	if want := int64(headerBytes) + 4*int64(w)*int64(h); info.Size() != want {
-		return nil, memory.Slice[byte]{}, fmt.Errorf("%s is %d bytes, want %d", file, info.Size(), want)
+		return image.Point{}, Source{}, fmt.Errorf("%s is %d bytes, want %d", f.Name(), info.Size(), want)
 	}
-	dst, pix, err := offheap.NewRGBA(mem, w, h)
+	return image.Pt(w, h), source, nil
+}
+
+// Read reads the raster into mem.
+func (s *Stored) Read(mem *memory.Shared) (*image.RGBA, memory.Slice[byte], error) {
+	dst, pix, err := offheap.NewRGBA(mem, s.size.X, s.size.Y)
 	if err != nil {
 		return nil, memory.Slice[byte]{}, err
 	}
-	if _, err := io.ReadFull(f, dst.Pix); err != nil {
-		return nil, memory.Slice[byte]{}, errors.Join(fmt.Errorf("reading the pixels of %s: %w", file, err), offheap.Free(mem, pix))
+	if _, err := s.f.ReadAt(dst.Pix, int64(headerBytes)); err != nil {
+		return nil, memory.Slice[byte]{}, errors.Join(fmt.Errorf("reading the pixels of %s: %w", s.f.Name(), err), offheap.Free(mem, pix))
 	}
 	return dst, pix, nil
+}
+
+// Close lets go of the raster's file; rasters read from it stay.
+func (s *Stored) Close() error { return s.f.Close() }
+
+// Load reads key's raster into mem; a miss, as Find has it, is a nil image
+// and no error.
+func (c *Cache) Load(mem *memory.Shared, key Key) (*image.RGBA, memory.Slice[byte], error) {
+	stored, err := c.Find(key)
+	if stored == nil || err != nil {
+		return nil, memory.Slice[byte]{}, err
+	}
+	img, pix, err := stored.Read(mem)
+	if closeErr := stored.Close(); closeErr != nil && err == nil {
+		return nil, memory.Slice[byte]{}, errors.Join(closeErr, offheap.Free(mem, pix))
+	}
+	return img, pix, err
 }
 
 // Store writes img as key's raster, made from the file source
