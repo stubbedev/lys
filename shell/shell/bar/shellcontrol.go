@@ -1,6 +1,7 @@
 package bar
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -17,7 +18,7 @@ type shellControl struct {
 	locker *lockclient.Client
 }
 
-func (c shellControl) Lock() error { return c.locker.Lock() }
+func (c shellControl) Lock(ctx context.Context) error { return c.locker.Lock(ctx) }
 
 func (c shellControl) Quit() { c.app.Invoke(c.app.Quit) }
 

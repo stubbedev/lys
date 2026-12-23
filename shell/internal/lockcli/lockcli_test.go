@@ -1,6 +1,7 @@
 package lockcli
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -17,7 +18,7 @@ type lockScreen struct {
 	err   error
 }
 
-func (s *lockScreen) Lock() error {
+func (s *lockScreen) Lock(context.Context) error {
 	s.locks.Update(func(n int) int { return n + 1 })
 	return s.err
 }

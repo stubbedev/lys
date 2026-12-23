@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"strings"
 	"testing"
 
@@ -66,7 +67,7 @@ func TestUnknownArgumentIsAUsageError(t *testing.T) {
 
 type lockOnly struct{ err error }
 
-func (l lockOnly) Lock() error { return l.err }
+func (l lockOnly) Lock(context.Context) error { return l.err }
 
 func (lockOnly) Quit() {}
 

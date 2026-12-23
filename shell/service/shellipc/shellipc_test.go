@@ -26,7 +26,7 @@ func (s *fakeShell) record(what string) {
 	s.asked.Update(func(asked []string) []string { return append(asked, what) })
 }
 
-func (s *fakeShell) Lock() error {
+func (s *fakeShell) Lock(context.Context) error {
 	s.record("lock")
 	return s.lockErr
 }

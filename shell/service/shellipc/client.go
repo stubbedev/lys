@@ -39,8 +39,9 @@ func (c *Client) Started(ctx context.Context) (bool, error) {
 	return dbusx.Read(ctx, c.remote, Started)
 }
 
-// Lock starts the shell's lock screen; dbusx.ErrRefused is a shell whose
-// config disables locking.
+// Lock has the shell lock the session and returns once it is locked;
+// dbusx.ErrRefused is a shell whose config disables locking, or a
+// compositor that did not lock.
 func (c *Client) Lock(ctx context.Context) error { return c.remote.Call(ctx, "Lock", nil) }
 
 // Inspect opens the shell's widget inspector.

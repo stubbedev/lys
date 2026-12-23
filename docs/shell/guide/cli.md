@@ -168,7 +168,7 @@ lys-shell toast "Volume" --icon audio-volume-high-symbolic --percentage 65
 
 | Command | Does |
 | --- | --- |
-| `lock` | Ask the shell to start the lock screen. `lys-lock` does the same as a single executable, for configs that take one word. Both fail, with status 1, when `login.lock.enabled` is off or the lock screen cannot be started |
+| `lock` | Lock the session through the shell, and return once the compositor has locked it. `lys-lock` does the same as a single executable, for configs that take one word. Both fail, with status 1, when `login.lock.enabled` is off, the lock screen cannot be started or ends early, or the compositor refuses the lock |
 | `logout` | End the session through lys-wm when running, otherwise logind |
 
 ## portal

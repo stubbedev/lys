@@ -6,15 +6,12 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"time"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/internal/cli"
 	"github.com/stubbedev/lys/shell/service/shellipc"
 )
-
-// lockTimeout bounds the wait for the running shell's lock screen.
-const lockTimeout = 25 * time.Second
 
 // Command is the lock command under name: lock the session through the
 // running shell's lock screen. The session
@@ -28,14 +25,14 @@ func Command(name string) *cli.Command {
 			if conn != nil {
 				defer func() { _ = conn.Close() }()
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), lockTimeout)
+			ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
 			defer cancel()
 			return lock(ctx, conn, err, m.Stdout())
 		},
 	}
 }
 
-// lock starts the lock screen of the shell on conn and says so on stdout;
+// lock locks the session through the shell on conn and says so on stdout;
 // connErr is why there is no conn.
 func lock(ctx context.Context, conn *dbus.Conn, connErr error, stdout io.Writer) error {
 	if connErr != nil {

@@ -14671,6 +14671,7 @@
     ],
     "testExternal": [
       "bytes",
+      "context",
       "strings",
       "testing"
     ]
@@ -15250,6 +15251,7 @@
   },
   "shell/internal/lockcli": {
     "imports": [
+      "lib/dbusx",
       "lib/third_party/godbus",
       "shell/internal/cli",
       "shell/service/shellipc"
@@ -15257,13 +15259,11 @@
     "external": [
       "context",
       "fmt",
-      "io",
-      "time"
+      "io"
     ],
     "testImports": [
       "desktop/shell/lockclient",
       "lib/dbustest",
-      "lib/dbusx",
       "lib/shellbus/shellbustest",
       "lib/testhome"
     ],

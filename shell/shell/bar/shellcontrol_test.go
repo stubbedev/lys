@@ -2,6 +2,7 @@ package bar
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -17,19 +18,24 @@ import (
 	"github.com/stubbedev/lys/shell/service/shellipc"
 )
 
-func TestShell1LocksOnlyWhileLockingIsEnabled(t *testing.T) {
+func TestShell1AnswersHowTheLockWent(t *testing.T) {
 	bin := t.TempDir()
-	fdtest.WriteExecutable(t, filepath.Join(bin, "lys-login"), []byte("#!/bin/sh\necho "+lockclient.LockedLine+"\n"))
+	program := filepath.Join(bin, "lys-login")
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	locks := "echo " + lockclient.LockedLine
 	for _, tc := range []struct {
 		name    string
 		enabled bool
+		script  string
 		want    error
 	}{
-		{"enabled", true, nil},
-		{"disabled", false, dbusx.ErrRefused},
+		{"enabled", true, locks, nil},
+		{"held by another lys-login", true, fmt.Sprintf("exit %d", lockclient.ExitHeld), nil},
+		{"refused by the compositor", true, fmt.Sprintf("exit %d", lockclient.ExitRefused), dbusx.ErrRefused},
+		{"disabled", false, locks, dbusx.ErrRefused},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			fdtest.WriteExecutable(t, program, []byte("#!/bin/sh\n"+tc.script+"\n"))
 			cfg := config.Defaults()
 			cfg.Login.Lock.Enabled = tc.enabled
 			cfg.Login.Lock.LockOnStart = false
@@ -44,7 +50,7 @@ func TestShell1LocksOnlyWhileLockingIsEnabled(t *testing.T) {
 			if err := shellipc.NewClient(bus.Conn(t)).Lock(t.Context()); !errors.Is(err, tc.want) {
 				t.Fatalf("lock: %v, want %v", err, tc.want)
 			}
-			if tc.enabled {
+			if tc.enabled && tc.script == locks {
 				waittest.For(t, locked, "the lock screen to start")
 			}
 		})

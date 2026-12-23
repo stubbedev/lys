@@ -73,6 +73,9 @@ from a pipe.
 `lys-login lock` locks at once. lys-desktop's `shell/lockclient` is the other
 side; `cmd/lys-login/lock_test.go` tests the contract against the binary.
 
+`lys-shell lock` and `lys-lock` answer once `locked` came or another lys-login
+turns out to hold the session (exit 3), and fail when the process ends before
+that line.
 A lock that has to start its process first shows nothing for as long as that
 takes, so lys-shell keeps one waiting: `lys-login lock --standby` connects to
 the compositor, loads its fonts and theme and makes its background, logs

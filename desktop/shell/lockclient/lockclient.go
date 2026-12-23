@@ -43,7 +43,7 @@ const (
 	// ExitHeld: another lys-login already holds the session locked.
 	ExitHeld = 3
 	// ExitRefused: the lock never took (disabled, or the compositor
-	// refused it).
+	// refused it, for which ErrNotTaken is the answer).
 	ExitRefused = 4
 )
 
@@ -66,7 +66,13 @@ const (
 // ErrDisabled is a lock asked for while the config turns locking off.
 var ErrDisabled = dbusx.ErrRefused.Errorf("locking is disabled in the config (login.lock.enabled)")
 
-var errNoLogind = errors.New("logind not connected")
+// ErrNotTaken is a lock whose process ended with ExitRefused.
+var ErrNotTaken = dbusx.ErrRefused.Errorf("the compositor did not lock the session (see lys-login's log)")
+
+var (
+	errNoLogind = errors.New("logind not connected")
+	errStopped  = errors.New("the shell stopped before the session was locked")
+)
 
 // Client starts and follows the lock process.
 type Client struct {
@@ -89,14 +95,47 @@ type Client struct {
 	// earlier one is not asked to lock; nil for a config that never changes.
 	stamp func() any
 
-	mu      sync.Mutex
-	running bool
+	mu sync.Mutex
+	// lock is the lock whose process runs; nil when none does.
+	lock *attempt
 	// warm: Warm was asked for, so a standby is kept waiting from then on.
 	warm bool
 	// cooled: the client stopped, and Warm starts nothing any more.
 	cooled   bool
 	waiting  *standby
 	respawns []time.Time
+}
+
+// attempt is one lock, from its request until its process is gone for good;
+// the processes started in place of one that died belong to it.
+type attempt struct {
+	// known closes once it is known whether the session got locked, and err
+	// is why it did not.
+	known chan struct{}
+	err   error
+}
+
+func newAttempt() *attempt { return &attempt{known: make(chan struct{})} }
+
+// settle records how the attempt went, under the client's mu. Only the
+// first word counts: a lock that held is not undone by the end of its
+// process.
+func (a *attempt) settle(err error) {
+	select {
+	case <-a.known:
+	default:
+		a.err = err
+		close(a.known)
+	}
+}
+
+func (a *attempt) wait(ctx context.Context) error {
+	select {
+	case <-a.known:
+		return a.err
+	case <-ctx.Done():
+		return fmt.Errorf("the lock screen has not confirmed the lock: %w", ctx.Err())
+	}
 }
 
 // standby is a lock process that has made everything a lock needs and
@@ -133,27 +172,46 @@ func startScoped(spawner *spawn.Spawner, cmd *exec.Cmd) (io.Reader, error) {
 	return out, nil
 }
 
-// Lock locks through the standby that waits for it, or starts a lock
-// process when none waits or the config changed since it was made. It does
-// nothing while a lock process this client started runs. ErrDisabled is
-// locking turned off in the config.
-func (c *Client) Lock() error {
+// Lock locks the session and returns once the compositor has confirmed it
+// or another lys-login turns out to hold it, else with why the session is
+// not locked: ErrDisabled for locking turned off in the config, ErrNotTaken
+// for a compositor that refused. A lock already under way answers for this
+// one too.
+func (c *Client) Lock(ctx context.Context) error {
+	a, err := c.begin()
+	if err != nil {
+		return err
+	}
+	return a.wait(ctx)
+}
+
+// begin locks through the standby that waits for it, or starts a lock
+// process when none waits or the config changed since it was made. While a
+// lock process this client started runs it starts nothing and returns that
+// lock.
+func (c *Client) begin() (*attempt, error) {
 	if !c.enabled() {
-		return ErrDisabled
+		return nil, ErrDisabled
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.running || c.askStandbyLocked() {
-		return nil
+	if c.lock != nil {
+		return c.lock, nil
 	}
-	return c.spawnLocked()
+	if !c.askStandbyLocked() {
+		if err := c.spawnLocked(); err != nil {
+			return nil, err
+		}
+	}
+	c.lock = newAttempt()
+	return c.lock, nil
 }
 
-// lockFor locks for a trigger nobody waits on an answer from. With locking
-// disabled another locker may answer the same trigger, so a refusal is
-// logged and the shell goes on.
+// lockFor locks for a trigger nobody waits on an answer from, without
+// waiting for the lock itself. With locking disabled another locker may
+// answer the same trigger, so a refusal is logged and the shell goes on.
 func (c *Client) lockFor(trigger string) {
-	if err := c.Lock(); err != nil {
+	if _, err := c.begin(); err != nil {
 		log.Printf("lock: %s: %v", trigger, err)
 	}
 }
@@ -176,7 +234,7 @@ func (c *Client) Warm() {
 }
 
 func (c *Client) warmLocked() {
-	if !c.warm || c.running || c.waiting != nil {
+	if !c.warm || c.lock != nil || c.waiting != nil {
 		return
 	}
 	cmd := exec.Command(c.program, "lock", StandbyFlag) //nolint:gosec // lys-login, resolved beside the shell
@@ -216,11 +274,12 @@ func (c *Client) askStandbyLocked() bool {
 		_ = sb.in.Close()
 		return false
 	}
-	sb.asked, c.running = true, true
+	sb.asked = true
 	return true
 }
 
-// cool ends the standby that waits, for a client that is stopping.
+// cool ends the standby that waits and the wait for a lock not confirmed
+// yet, for a client that is stopping.
 func (c *Client) cool() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -228,6 +287,9 @@ func (c *Client) cool() {
 	if sb := c.waiting; sb != nil {
 		c.waiting = nil
 		_ = sb.in.Close()
+	}
+	if c.lock != nil {
+		c.lock.settle(errStopped)
 	}
 }
 
@@ -237,7 +299,6 @@ func (c *Client) spawnLocked() error {
 	if err != nil {
 		return fmt.Errorf("start %s lock: %w", c.program, err)
 	}
-	c.running = true
 	go c.follow(cmd, out, nil)
 	return nil
 }
@@ -248,8 +309,8 @@ func (c *Client) spawnLocked() error {
 func (c *Client) follow(cmd *exec.Cmd, out io.Reader, sb *standby) {
 	sc := bufio.NewScanner(out)
 	for sc.Scan() {
-		if sc.Text() == LockedLine && c.onLocked != nil {
-			c.onLocked()
+		if sc.Text() == LockedLine {
+			c.confirmed()
 		}
 	}
 	err := cmd.Wait()
@@ -259,36 +320,47 @@ func (c *Client) follow(cmd *exec.Cmd, out io.Reader, sb *standby) {
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
-		c.ended()
+		c.ended(errors.New("lys-login ended without locking the session"))
 		return
 	case errors.As(err, &exit) && exit.ExitCode() == ExitHeld:
 		log.Printf("lock: another lys-login already holds the session locked")
-		c.ended()
+		c.ended(nil)
 		return
 	case errors.As(err, &exit) && exit.ExitCode() == ExitRefused:
-		log.Printf("lock: the session was not locked (see lys-login's log)")
-		c.ended()
+		log.Printf("lock: %v", ErrNotTaken)
+		c.ended(ErrNotTaken)
 		return
 	}
-	log.Printf("lock: lys-login lock ended: %v", err)
-	locked := c.stillLocked()
+	err = fmt.Errorf("lys-login lock ended: %w", err)
+	log.Printf("lock: %v", err)
+	if !c.stillLocked() {
+		c.ended(err)
+		return
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.running = false
-	if !locked {
-		c.unlocked()
-		c.warmLocked()
-		return
-	}
 	if !c.mayRespawn() {
 		log.Printf("lock: lys-login lock died %d times within %s; not starting it again", maxRespawns, respawnWindow)
-		c.unlocked()
+		c.overLocked(err)
 		return
 	}
 	log.Printf("lock: the session is still locked; re-acquiring")
 	if err := c.spawnLocked(); err != nil {
 		log.Printf("lock: not re-acquired: %v", err)
-		c.unlocked()
+		c.overLocked(err)
+	}
+}
+
+// confirmed answers whoever waits for the lock before it runs onLocked,
+// which may take its time.
+func (c *Client) confirmed() {
+	c.mu.Lock()
+	if c.lock != nil {
+		c.lock.settle(nil)
+	}
+	c.mu.Unlock()
+	if c.onLocked != nil {
+		c.onLocked()
 	}
 }
 
@@ -312,15 +384,18 @@ func (c *Client) standbyEnded(sb *standby, err error) bool {
 	return true
 }
 
-func (c *Client) ended() {
+// ended closes the lock whose process is gone for good, with err as why the
+// session was not locked if it never was.
+func (c *Client) ended(err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.running = false
-	c.unlocked()
+	c.overLocked(err)
 	c.warmLocked()
 }
 
-func (c *Client) unlocked() {
+func (c *Client) overLocked(err error) {
+	c.lock.settle(err)
+	c.lock = nil
 	if c.onUnlocked != nil {
 		c.onUnlocked()
 	}

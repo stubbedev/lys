@@ -4,6 +4,7 @@
 package shellipc
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -41,9 +42,9 @@ func Claim(conn *dbus.Conn) (bool, error) {
 
 // Shell is what Shell1 asks of the shell.
 type Shell interface {
-	// Lock starts the lock screen, or says why it did not: a
-	// dbusx.ErrRefused when locking is disabled.
-	Lock() error
+	// Lock returns once the session is locked, or with why it is not: a
+	// dbusx.ErrRefused when locking is disabled or the compositor refused.
+	Lock(ctx context.Context) error
 	// Quit ends the shell.
 	Quit()
 	// Inspect opens the widget inspector.
@@ -73,9 +74,11 @@ func (d *Daemon) served() dbusx.Interface {
 	return dbusx.Interface{Name: Address.Interface, Methods: d, Published: []dbusx.PublishedProperty{d.started}}
 }
 
-// Lock starts the lock screen.
+// Lock locks the session and answers once it is locked.
 func (d *Daemon) Lock() *dbus.Error {
-	return dbusx.Refuse(d.shell.Lock())
+	ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
+	defer cancel()
+	return dbusx.Refuse(d.shell.Lock(ctx))
 }
 
 // Quit ends the shell.

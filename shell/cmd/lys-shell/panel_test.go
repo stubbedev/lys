@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -21,7 +22,7 @@ type fakeShell struct {
 	lockErr error
 }
 
-func (s fakeShell) Lock() error { return s.lockErr }
+func (s fakeShell) Lock(context.Context) error { return s.lockErr }
 
 func (fakeShell) Inspect() {}
 
