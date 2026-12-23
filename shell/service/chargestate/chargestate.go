@@ -28,17 +28,8 @@ type Monitor struct {
 // told of each state that could not be read.
 func Follow(conn *dbus.Conn, failed func(error)) *Monitor {
 	m := &Monitor{client: charge.NewClient(conn)}
-	m.Follower = powerprop.Follow(conn, powerprop.Source[charge.State]{
-		Name: charge.ServiceName, Path: charge.ServicePath, Interface: charge.Interface,
-		Read: func(ctx context.Context) (charge.State, error) {
-			st, err := m.client.State(ctx)
-			if err == nil {
-				m.arrivals.Add(1)
-			}
-			return st, err
-		},
-		Changed: charge.Changed,
-	}, failed)
+	following := powerprop.Stream[charge.State](m.client.Follow)
+	m.Follower = powerprop.Follow(following.Told(func(charge.State) { m.arrivals.Add(1) }, func(charge.State) {}), failed)
 	return m
 }
 

@@ -3,30 +3,31 @@ package autobrightness
 import (
 	"context"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
 const resumeTimeout = 10 * time.Second
 
-type Server struct {
-	changes *dbusx.PropertyChanges
-	resume  func(context.Context) error
+var (
+	address = dbusx.Address{Name: ServiceName, Path: ServicePath, Interface: Interface}
+	state   = dbusx.Property[State, string]{Name: Property, Encode: State.String, Decode: ParseState}
+	room    = dbusx.Property[Room, string]{Name: RoomProperty, Encode: Room.String, Decode: ParseRoom}
+)
 
-	mu    sync.Mutex
-	state State
-	room  Room
+type Server struct {
+	resume func(context.Context) error
+	state  *dbusx.Published[State, string]
+	room   *dbusx.Published[Room, string]
 }
 
 func Serve(conn *dbus.Conn, initial State, resume func(context.Context) error) (*Server, func(), error) {
 	if _, err := ParseState(initial.String()); err != nil {
 		return nil, nil, fmt.Errorf("serve %s: %w", ServiceName, err)
 	}
-	s := newServer(conn, initial, resume)
+	s := newServer(initial, resume)
 	release, err := dbusx.Serve(conn, s.service())
 	if err != nil {
 		return nil, nil, fmt.Errorf("serve %s: %w", ServiceName, err)
@@ -34,8 +35,8 @@ func Serve(conn *dbus.Conn, initial State, resume func(context.Context) error) (
 	return s, release, nil
 }
 
-func newServer(conn *dbus.Conn, initial State, resume func(context.Context) error) *Server {
-	return &Server{changes: dbusx.OrderPropertyChanges(conn, logutil.Logged(ServiceName)), resume: resume, state: initial, room: RoomUnknown}
+func newServer(initial State, resume func(context.Context) error) *Server {
+	return &Server{resume: resume, state: dbusx.NewPublished(state, initial), room: dbusx.NewPublished(room, RoomUnknown)}
 }
 
 func (s *Server) service() dbusx.Service {
@@ -44,32 +45,15 @@ func (s *Server) service() dbusx.Service {
 		Path:      ServicePath,
 		Interface: Interface,
 		Methods:   methods{s},
-		Properties: dbusx.Getters{
-			Property:     func() any { return s.snapshot().String() },
-			RoomProperty: func() any { return s.roomSnapshot().String() },
-		},
+		Published: []dbusx.PublishedProperty{s.state, s.room},
 	}
-}
-
-func (s *Server) snapshot() State {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.state
 }
 
 func (s *Server) Publish(state State) error {
 	if _, err := ParseState(state.String()); err != nil {
 		return fmt.Errorf("publish %s: %w", Property, err)
 	}
-	s.changes.Announce(ServicePath, Interface, func() map[string]any {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if s.state == state {
-			return nil
-		}
-		s.state = state
-		return map[string]any{Property: state.String()}
-	})
+	s.state.Set(state)
 	return nil
 }
 
@@ -78,8 +62,5 @@ type methods struct{ s *Server }
 func (m methods) Resume() *dbus.Error {
 	ctx, cancel := context.WithTimeout(context.Background(), resumeTimeout)
 	defer cancel()
-	if err := m.s.resume(ctx); err != nil {
-		return dbusx.Failed(err.Error())
-	}
-	return nil
+	return dbusx.Refuse(m.s.resume(ctx))
 }

@@ -57,10 +57,13 @@ func (c Caller) process() (polkit.UnixProcess, error) {
 	return polkit.ProcessOf(peercred.Credentials{UID: c.UID, PID: pid})
 }
 
-// Refusal is a call polkit did not authorize, and why.
+// Refusal is a call polkit did not authorize, and why. It is a
+// dbusx.ErrRefused, which the caller gets.
 type Refusal struct{ Reason string }
 
 func (r Refusal) Error() string { return r.Reason }
+
+func (r Refusal) Unwrap() error { return dbusx.ErrRefused }
 
 // Run asks the bus who sender is and runs do for that caller, closing
 // the pidfd the bus gave once do returns.
@@ -106,25 +109,12 @@ func callerOf(sender dbus.Sender, creds map[string]dbus.Variant) (Caller, error)
 // AuthTimeout bounds a call that may wait for the caller to authenticate.
 const AuthTimeout = 2 * time.Minute
 
-// Reply is the answer to a method call whose work ended in err: none
-// for nil, the error named notAuthorized for a Refusal, and a Failed
-// for any other.
-func Reply(err error, notAuthorized string) *dbus.Error {
-	if r, ok := errors.AsType[Refusal](err); ok {
-		return dbus.NewError(notAuthorized, []any{r.Reason})
-	}
-	if err != nil {
-		return dbusx.Failed(err.Error())
-	}
-	return nil
-}
-
-// Answer runs do for the caller behind sender, within AuthTimeout, and
-// answers the method call as Reply does.
-func Answer(conn *dbus.Conn, sender dbus.Sender, notAuthorized string, do func(context.Context, Caller) error) *dbus.Error {
-	ctx, cancel := context.WithTimeout(context.Background(), AuthTimeout)
+// Answer runs do for the caller behind sender, within timeout, and
+// answers the method call as dbusx.Refuse does.
+func Answer(conn *dbus.Conn, sender dbus.Sender, timeout time.Duration, do func(context.Context, Caller) error) *dbus.Error {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	return Reply(Run(ctx, conn, sender, do), notAuthorized)
+	return dbusx.Refuse(Run(ctx, conn, sender, do))
 }
 
 func check(ctx context.Context, conn *dbus.Conn, c Caller, action polkit.Action) (polkit.AuthorizationResult, error) {

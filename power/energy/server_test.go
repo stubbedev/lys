@@ -9,7 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/power/energy"
 )
@@ -24,26 +24,11 @@ func serve(t *testing.T, bus *dbustest.Bus, watch func()) *energy.Server {
 	return s
 }
 
-func signals(t *testing.T, conn *dbus.Conn) <-chan *dbus.Signal {
-	t.Helper()
-	if err := conn.AddMatchSignal(
-		dbus.WithMatchObjectPath(energy.ServicePath),
-		dbus.WithMatchInterface(dbusx.PropertiesInterface),
-		dbus.WithMatchMember("PropertiesChanged"),
-	); err != nil {
-		t.Fatal(err)
-	}
-	ch := make(chan *dbus.Signal, 8)
-	conn.Signal(ch)
-	return ch
-}
-
 func TestTheReportIsReadAndEveryNewOneAnnounced(t *testing.T) {
 	bus := dbustest.Start(t)
 	s := serve(t, bus, func() {})
-	conn := bus.Conn(t)
-	client := energy.NewClient(conn)
-	ch := signals(t, conn)
+	client := energy.NewClient(bus.Conn(t))
+	reports := dbusxtest.Following(t, client.Follow)
 	ctx := context.Background()
 
 	got, err := client.Report(ctx)
@@ -52,6 +37,9 @@ func TestTheReportIsReadAndEveryNewOneAnnounced(t *testing.T) {
 	}
 	if got.Measured() || got.Source != energy.SourceNone || len(got.Apps) != 0 {
 		t.Errorf("before any sample the report is %+v, want unmeasured", got)
+	}
+	if got := waittest.For(t, reports, "the report now"); got.Measured() {
+		t.Errorf("following starts with %+v, want unmeasured", got)
 	}
 
 	want := energy.Report{Covered: 90 * time.Second, Source: energy.SourcePackage, Watts: 12.5, Apps: []energy.App{
@@ -64,18 +52,8 @@ func TestTheReportIsReadAndEveryNewOneAnnounced(t *testing.T) {
 	if err := s.Publish(want); err != nil {
 		t.Fatal(err)
 	}
-	for {
-		r, ok, err := energy.Changed(waittest.For(t, ch, "a Report change"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !ok {
-			continue
-		}
-		if !reflect.DeepEqual(r, want) {
-			t.Errorf("announced %+v, want %+v", r, want)
-		}
-		break
+	if got := waittest.For(t, reports, "the report announced"); !reflect.DeepEqual(got, want) {
+		t.Errorf("announced %+v, want %+v", got, want)
 	}
 	if got, err := client.Report(ctx); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("Report = %+v, %v, want %+v", got, err, want)

@@ -348,9 +348,9 @@ polkitd up to 125 did, without arguments.
 `busauth` is how a service on the system bus names who calls it and asks polkit
 whether they may. `Run` reads the caller's credentials from the bus
 (`GetConnectionCredentials`) and runs the call for that `Caller`; `Polkit` is
-the `Authorizer` that checks an action for it, letting it authenticate; `Reply`
-answers a polkit refusal with the service's own not-authorized error and any
-other failure with `Failed`, and `Answer` is all three within `AuthTimeout`.
+the `Authorizer` that checks an action for it, letting it authenticate; a
+polkit refusal is a `dbusx.ErrRefused`; and `Answer` runs a method for its caller
+within a timeout and answers with what `dbusx.Refuse` makes of its error.
 lys-power and lys-users use it.
 
 Where the bus offers the caller's `ProcessFD` (dbus-broker, dbus-daemon 1.15

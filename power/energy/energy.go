@@ -25,7 +25,7 @@ const (
 	ServicePath = dbus.ObjectPath("/dev/stubbe/lys/Energy")
 	Interface   = "dev.stubbe.lys.Energy1"
 	Property    = "Report"
-	WatchMethod = Interface + ".Watch"
+	WatchMethod = "Watch"
 )
 
 const (

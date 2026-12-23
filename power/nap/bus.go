@@ -17,6 +17,8 @@ const (
 	SetTimerSlackName = "SetTimerSlack"
 )
 
+var address = dbusx.Address{Name: ServiceName, Path: ServicePath, Interface: Interface}
+
 type Unit string
 
 func ParseUnit(name string) (Unit, error) {
@@ -51,26 +53,26 @@ type methods struct {
 func (m methods) SetTimerSlack(unit string, ns uint64, sender dbus.Sender) *dbus.Error {
 	u, err := ParseUnit(unit)
 	if err != nil {
-		return dbus.MakeFailedError(err)
+		return dbusx.InvalidArgs(err.Error())
 	}
 	slack, err := ParseSlack(ns)
 	if err != nil {
-		return dbus.MakeFailedError(err)
+		return dbusx.InvalidArgs(err.Error())
 	}
 	var uid uint32
 	if err := m.conn.BusObject().Call("org.freedesktop.DBus.GetConnectionUnixUser", 0, string(sender)).Store(&uid); err != nil {
-		return dbus.MakeFailedError(fmt.Errorf("the user of %s: %w", sender, err))
+		return dbusx.Refuse(fmt.Errorf("the user of %s: %w", sender, err))
 	}
 	if err := m.slacker.SetTimerSlack(uid, u, slack); err != nil {
-		return dbus.MakeFailedError(fmt.Errorf("timer slack %v for %s of user %d: %w", slack, u, uid, err))
+		return dbusx.Refuse(fmt.Errorf("timer slack %v for %s of user %d: %w", slack, u, uid, err))
 	}
 	return nil
 }
 
-type Client struct{ obj dbus.BusObject }
+type Client struct{ remote dbusx.Remote }
 
 func NewClient(conn *dbus.Conn) *Client {
-	return &Client{obj: conn.Object(ServiceName, ServicePath)}
+	return &Client{remote: dbusx.NewRemote(conn, address)}
 }
 
 func (c *Client) SetTimerSlack(ctx context.Context, unit Unit, slack Slack) error {
@@ -78,7 +80,7 @@ func (c *Client) SetTimerSlack(ctx context.Context, unit Unit, slack Slack) erro
 	if err != nil {
 		return fmt.Errorf("timer slack %v on %s: %w", slack, unit, err)
 	}
-	if err := c.obj.CallWithContext(ctx, Interface+"."+SetTimerSlackName, 0, string(unit), ns).Err; err != nil {
+	if err := c.remote.Call(ctx, SetTimerSlackName, nil, string(unit), ns); err != nil {
 		return fmt.Errorf("ask %s for timer slack %v on %s: %w", ServiceName, slack, unit, err)
 	}
 	return nil

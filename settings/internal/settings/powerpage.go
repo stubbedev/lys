@@ -109,7 +109,7 @@ func (c *systemPower) read(ctx context.Context) (powerState, error) {
 	}
 	st.charge, err = c.charge.State(ctx)
 	switch {
-	case dbusx.Unowned(err):
+	case errors.Is(err, dbusx.ErrNotRunning):
 	case err != nil:
 		return powerState{}, err
 	default:

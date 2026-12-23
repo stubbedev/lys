@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/power/autobrightness"
@@ -23,48 +24,37 @@ func serve(t *testing.T, bus *dbustest.Bus, initial autobrightness.State, resume
 	return s
 }
 
-func watch(t *testing.T, conn *dbus.Conn) <-chan *dbus.Signal {
-	t.Helper()
-	if err := conn.AddMatchSignal(
-		dbus.WithMatchObjectPath(autobrightness.ServicePath),
-		dbus.WithMatchInterface(dbusx.PropertiesInterface),
-		dbus.WithMatchMember("PropertiesChanged"),
-	); err != nil {
-		t.Fatal(err)
-	}
-	ch := make(chan *dbus.Signal, 8)
-	conn.Signal(ch)
-	return ch
+type followed struct {
+	states <-chan autobrightness.State
+	rooms  <-chan autobrightness.Room
 }
 
-func next(t *testing.T, signals <-chan *dbus.Signal) autobrightness.State {
+func follow(t *testing.T, client *autobrightness.Client) followed {
 	t.Helper()
-	for {
-		state, ok, err := autobrightness.Changed(waittest.For(t, signals, "a State change"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if ok {
-			return state
-		}
-	}
+	rooms := make(chan autobrightness.Room, 8)
+	states := dbusxtest.Following(t, func(ctx context.Context, handle func(autobrightness.State), failed func(error)) (*dbusx.Watch, error) {
+		return client.Follow(ctx, handle, func(r autobrightness.Room) { rooms <- r }, failed)
+	})
+	return followed{states: states, rooms: rooms}
 }
 
 func TestStateIsReadAndEveryChangeAnnounced(t *testing.T) {
 	bus := dbustest.Start(t)
 	s := serve(t, bus, autobrightness.Following, func(context.Context) error { return nil })
-	conn := bus.Conn(t)
-	client := autobrightness.NewClient(conn)
-	signals := watch(t, conn)
+	client := autobrightness.NewClient(bus.Conn(t))
+	heard := follow(t, client)
 	ctx := context.Background()
 
 	if got, err := client.State(ctx); err != nil || got != autobrightness.Following {
 		t.Fatalf("State = %v, %v, want following", got, err)
 	}
+	if got := waittest.For(t, heard.states, "the State now"); got != autobrightness.Following {
+		t.Errorf("following starts with %v, want following", got)
+	}
 	if err := s.Publish(autobrightness.Paused); err != nil {
 		t.Fatal(err)
 	}
-	if got := next(t, signals); got != autobrightness.Paused {
+	if got := waittest.For(t, heard.states, "a State"); got != autobrightness.Paused {
 		t.Errorf("announced %v, want paused", got)
 	}
 	if got, err := client.State(ctx); err != nil || got != autobrightness.Paused {
@@ -76,7 +66,7 @@ func TestStateIsReadAndEveryChangeAnnounced(t *testing.T) {
 	if err := s.Publish(autobrightness.Following); err != nil {
 		t.Fatal(err)
 	}
-	if got := next(t, signals); got != autobrightness.Following {
+	if got := waittest.For(t, heard.states, "a State"); got != autobrightness.Following {
 		t.Errorf("after a repeated paused, announced %v, want following: a state that did not change is not announced", got)
 	}
 }
@@ -134,27 +124,16 @@ func TestASecondServerFindsTheNameTaken(t *testing.T) {
 	}
 }
 
-func nextRoom(t *testing.T, signals <-chan *dbus.Signal) autobrightness.Room {
-	t.Helper()
-	for {
-		room, ok, err := autobrightness.RoomChanged(waittest.For(t, signals, "a Room change"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if ok {
-			return room
-		}
-	}
-}
-
 func TestTheRoomIsUnknownUntilPublishedAndEveryChangeAnnounced(t *testing.T) {
 	bus := dbustest.Start(t)
 	s := serve(t, bus, autobrightness.Following, func(context.Context) error { return nil })
-	conn := bus.Conn(t)
-	client := autobrightness.NewClient(conn)
-	signals := watch(t, conn)
+	client := autobrightness.NewClient(bus.Conn(t))
+	heard := follow(t, client)
 	if got, err := client.Room(t.Context()); err != nil || got != autobrightness.RoomUnknown {
 		t.Fatalf("Room before an estimate = %v, %v, want unknown", got, err)
+	}
+	if got := waittest.For(t, heard.rooms, "the Room now"); got != autobrightness.RoomUnknown {
+		t.Errorf("following starts with the room %v, want unknown", got)
 	}
 	publish := func(rooms ...autobrightness.Room) {
 		t.Helper()
@@ -165,11 +144,11 @@ func TestTheRoomIsUnknownUntilPublishedAndEveryChangeAnnounced(t *testing.T) {
 		}
 	}
 	publish(autobrightness.RoomBright)
-	if got := nextRoom(t, signals); got != autobrightness.RoomBright {
+	if got := waittest.For(t, heard.rooms, "a Room"); got != autobrightness.RoomBright {
 		t.Errorf("announced %v, want bright", got)
 	}
 	publish(autobrightness.RoomBright, autobrightness.RoomDim)
-	if got := nextRoom(t, signals); got != autobrightness.RoomDim {
+	if got := waittest.For(t, heard.rooms, "a Room"); got != autobrightness.RoomDim {
 		t.Errorf("after a repeated bright, announced %v, want dim", got)
 	}
 	if got, err := client.Room(t.Context()); err != nil || got != autobrightness.RoomDim {

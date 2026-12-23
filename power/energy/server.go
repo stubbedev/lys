@@ -2,22 +2,22 @@ package energy
 
 import (
 	"fmt"
-	"sync"
 
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-type Server struct {
-	changes *dbusx.PropertyChanges
+var (
+	address = dbusx.Address{Name: ServiceName, Path: ServicePath, Interface: Interface}
+	report  = dbusx.Property[Report, wireReport]{Name: Property, Encode: toWire, Decode: fromWire}
+)
 
-	mu     sync.Mutex
-	report wireReport
+type Server struct {
+	report *dbusx.Published[Report, wireReport]
 }
 
 func Serve(conn *dbus.Conn, watch func()) (*Server, func(), error) {
-	s := newServer(conn)
+	s := newServer()
 	release, err := dbusx.Serve(conn, s.service(watch))
 	if err != nil {
 		return nil, nil, fmt.Errorf("serve %s: %w", ServiceName, err)
@@ -25,24 +25,18 @@ func Serve(conn *dbus.Conn, watch func()) (*Server, func(), error) {
 	return s, release, nil
 }
 
-func newServer(conn *dbus.Conn) *Server {
-	return &Server{changes: dbusx.OrderPropertyChanges(conn, logutil.Logged(ServiceName)), report: toWire(Report{Source: SourceNone})}
+func newServer() *Server {
+	return &Server{report: dbusx.NewPublished(report, Report{Source: SourceNone})}
 }
 
 func (s *Server) service(watch func()) dbusx.Service {
 	return dbusx.Service{
-		Name:       ServiceName,
-		Path:       ServicePath,
-		Interface:  Interface,
-		Methods:    methods{watch},
-		Properties: dbusx.Getters{Property: func() any { return s.snapshot() }},
+		Name:      ServiceName,
+		Path:      ServicePath,
+		Interface: Interface,
+		Methods:   methods{watch},
+		Published: []dbusx.PublishedProperty{s.report},
 	}
-}
-
-func (s *Server) snapshot() wireReport {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.report
 }
 
 func (s *Server) Publish(r Report) error {
@@ -54,13 +48,7 @@ func (s *Server) Publish(r Report) error {
 			return fmt.Errorf("publish %s: panel %s: %w", Property, p.Device, err)
 		}
 	}
-	wire := toWire(r)
-	s.changes.Announce(ServicePath, Interface, func() map[string]any {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		s.report = wire
-		return map[string]any{Property: wire}
-	})
+	s.report.Set(r)
 	return nil
 }
 

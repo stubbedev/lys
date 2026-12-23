@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/pause"
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
@@ -85,27 +86,10 @@ func stillPaused(units []pause.Unit, st pause.State) []pause.Unit {
 // uid; failed is told of each state that could not be read.
 func Follow(conn *dbus.Conn, uid uint32, failed func(error)) *Monitor {
 	m := &Monitor{client: pause.NewClient(conn)}
-	m.Follower = powerprop.Follow(conn, powerprop.Source[pause.State]{
-		Name: pause.ServiceName, Path: pause.ServicePath, Interface: pause.Interface,
-		Read: func(ctx context.Context) (pause.State, error) {
-			st, err := m.client.State(ctx)
-			if err != nil {
-				return pause.State{}, err
-			}
-			visible := st.VisibleTo(uid)
-			m.news.read(visible)
-			return visible, nil
-		},
-		Changed: func(sig *dbus.Signal) (pause.State, bool, error) {
-			st, ok, err := pause.Changed(sig)
-			if err != nil || !ok {
-				return pause.State{}, ok, err
-			}
-			visible := st.VisibleTo(uid)
-			m.news.changed(visible)
-			return visible, true, nil
-		},
-	}, failed)
+	visible := powerprop.Stream[pause.State](func(ctx context.Context, handle func(pause.State), failed func(error)) (*dbusx.Watch, error) {
+		return m.client.Follow(ctx, func(st pause.State) { handle(st.VisibleTo(uid)) }, failed)
+	})
+	m.Follower = powerprop.Follow(visible.Told(m.news.read, m.news.changed), failed)
 	return m
 }
 

@@ -37,11 +37,7 @@ type Monitor struct {
 // is told of each report that could not be read.
 func Follow(conn *dbus.Conn, failed func(error)) *Monitor {
 	client := energy.NewClient(conn)
-	f := powerprop.Follow(conn, powerprop.Source[energy.Report]{
-		Name: energy.ServiceName, Path: energy.ServicePath, Interface: energy.Interface,
-		Read: client.Report, Changed: energy.Changed,
-	}, failed)
-	return &Monitor{Follower: f, client: client}
+	return &Monitor{Follower: powerprop.Follow(client.Follow, failed), client: client}
 }
 
 // Report is the last report, and whether lys-power serves one.
@@ -55,7 +51,7 @@ func (m *Monitor) Watch(life context.Context, failed func(error)) {
 		ctx, cancel := context.WithTimeout(life, callTimeout)
 		err := m.client.Watch(ctx)
 		cancel()
-		if err != nil && life.Err() == nil && !dbusx.Unowned(err) {
+		if err != nil && life.Err() == nil && !errors.Is(err, dbusx.ErrNotRunning) {
 			failed(err)
 		}
 		select {

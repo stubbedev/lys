@@ -10,8 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
-	"github.com/stubbedev/lys/lib/dbusx"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/power/sleep"
 )
@@ -33,32 +32,19 @@ func TestTheSleepsAreReadAndEveryNewListAnnounced(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(release)
-	conn := bus.Conn(t)
-	client := sleep.NewClient(conn)
-	if err := conn.AddMatchSignal(dbus.WithMatchObjectPath(sleep.ServicePath), dbus.WithMatchInterface(dbusx.PropertiesInterface)); err != nil {
-		t.Fatal(err)
-	}
-	ch := make(chan *dbus.Signal, 8)
-	conn.Signal(ch)
-
+	client := sleep.NewClient(bus.Conn(t))
 	got, err := client.Sleeps(context.Background())
 	if err != nil || !reflect.DeepEqual(got, []sleep.Report{first}) {
 		t.Fatalf("Sleeps = %+v, %v; want %+v", got, err, first)
 	}
+	lists := dbusxtest.Following(t, client.Follow)
+	if got := waittest.For(t, lists, "the sleeps now"); !reflect.DeepEqual(got, []sleep.Report{first}) {
+		t.Errorf("following starts with %+v, want %+v", got, first)
+	}
 	want := []sleep.Report{first, shallow()}
 	s.Publish(want)
-	for {
-		rs, ok, err := sleep.Changed(waittest.For(t, ch, "a Sleeps change"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !ok {
-			continue
-		}
-		if !reflect.DeepEqual(rs, want) {
-			t.Errorf("announced %+v, want %+v", rs, want)
-		}
-		break
+	if got := waittest.For(t, lists, "the sleeps announced"); !reflect.DeepEqual(got, want) {
+		t.Errorf("announced %+v, want %+v", got, want)
 	}
 	if mw, ok := want[1].Drained(); !ok || mw != 1400 {
 		t.Errorf("a shallow sleep on battery is not worth a report: %d, %v", mw, ok)

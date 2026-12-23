@@ -15,7 +15,7 @@ const (
 	ServicePath  = dbus.ObjectPath("/dev/stubbe/lys/AutoBrightness")
 	Interface    = "dev.stubbe.lys.AutoBrightness1"
 	Property     = "State"
-	ResumeMethod = Interface + ".Resume"
+	ResumeMethod = "Resume"
 )
 
 type State uint8

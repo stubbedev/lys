@@ -31,11 +31,7 @@ type Monitor struct {
 // Follow starts following the reports on the system bus conn; failed is
 // told of each list that could not be read.
 func Follow(conn *dbus.Conn, failed func(error)) *Monitor {
-	client := sleep.NewClient(conn)
-	return &Monitor{powerprop.Follow(conn, powerprop.Source[[]sleep.Report]{
-		Name: sleep.ServiceName, Path: sleep.ServicePath, Interface: sleep.Interface,
-		Read: client.Sleeps, Changed: sleep.Changed,
-	}, failed)}
+	return &Monitor{powerprop.Follow(sleep.NewClient(conn).Follow, failed)}
 }
 
 // Last is the newest sleep's report, false while lys-power runs no

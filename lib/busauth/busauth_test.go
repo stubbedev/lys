@@ -31,13 +31,12 @@ func TestMain(m *testing.M) {
 func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
 
 const (
-	action        = polkit.Action("org.example.busauth.act")
-	notAuthorized = "org.example.Busauth.Error.NotAuthorized"
-	serviceName   = "org.example.Busauth"
-	servicePath   = dbus.ObjectPath("/org/example/Busauth")
-	serviceIface  = "org.example.Busauth"
-	byPIDFD       = "(by the pidfd the bus gave)"
-	byPID         = "(by pid and start time: the bus gave no pidfd)"
+	action       = polkit.Action("org.example.busauth.act")
+	serviceName  = "org.example.Busauth"
+	servicePath  = dbus.ObjectPath("/org/example/Busauth")
+	serviceIface = "org.example.Busauth"
+	byPIDFD      = "(by the pidfd the bus gave)"
+	byPID        = "(by pid and start time: the bus gave no pidfd)"
 )
 
 func ids() (uid, pid uint32) {
@@ -51,7 +50,7 @@ type service struct {
 
 func (s service) Act(sender dbus.Sender) *dbus.Error {
 	var caller Caller
-	err := Answer(s.conn, sender, notAuthorized, func(ctx context.Context, c Caller) error {
+	err := Answer(s.conn, sender, time.Minute, func(ctx context.Context, c Caller) error {
 		caller = c
 		return Polkit(s.conn, action)(ctx, c)
 	})
@@ -124,7 +123,7 @@ func TestPolkitDecidesAboutTheCallerByThePIDFDTheBusGivesWhichIsClosedAfterTheCa
 	}
 }
 
-func TestARefusalIsTheNotAuthorizedErrorWithPolkitsReason(t *testing.T) {
+func TestARefusalIsRefusedWithPolkitsReason(t *testing.T) {
 	for verdict, want := range map[string]struct {
 		result polkit.AuthorizationResult
 		reason string
@@ -137,8 +136,8 @@ func TestARefusalIsTheNotAuthorizedErrorWithPolkitsReason(t *testing.T) {
 		client, callers := serveOnSystemBus(t)
 		e := busError(t, act(t, client))
 		<-callers
-		if reason, _ := e.Body[0].(string); e.Name != notAuthorized || !strings.Contains(reason, want.reason) {
-			t.Errorf("%s: %s %q, want %s saying %q", verdict, e.Name, e.Body[0], notAuthorized, want.reason)
+		if reason, _ := e.Body[0].(string); e.Name != dbusx.NameRefused || !strings.Contains(reason, want.reason) {
+			t.Errorf("%s: %s %q, want %s saying %q", verdict, e.Name, e.Body[0], dbusx.NameRefused, want.reason)
 		}
 	}
 }
@@ -276,15 +275,12 @@ func TestRunOfASenderTheBusDoesNotKnowRunsNothing(t *testing.T) {
 	}
 }
 
-func TestReplyAnswersARefusalAsNotAuthorizedAndAnyOtherErrorAsFailed(t *testing.T) {
-	if e := Reply(nil, notAuthorized); e != nil {
-		t.Errorf("Reply of nil = %v", e)
-	}
+func TestARefusalIsRefusedThroughWhateverWrapsIt(t *testing.T) {
 	refusal := errors.Join(errors.New("closing"), Refusal{Reason: "no"})
-	if e := Reply(refusal, notAuthorized); e == nil || e.Name != notAuthorized || e.Body[0] != "no" {
-		t.Errorf("Reply of a refusal = %v", e)
+	if e := dbusx.Refuse(refusal); e.Name != dbusx.NameRefused || e.Body[0] != "closing\nno" {
+		t.Errorf("Refuse of a refusal = %v", e)
 	}
-	if e := Reply(errors.New("broke"), notAuthorized); e == nil || e.Name != dbusx.NameFailed || e.Body[0] != "broke" {
-		t.Errorf("Reply of a failure = %v", e)
+	if r, ok := errors.AsType[Refusal](refusal); !ok || r.Reason != "no" || r.Error() != "no" {
+		t.Errorf("the refusal reads %v, %v", r, ok)
 	}
 }

@@ -8,21 +8,18 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"sync"
 
 	"github.com/stubbedev/lys/lib/busauth"
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
 const (
-	ServiceName      = "dev.stubbe.lys.Profile1"
-	ServicePath      = dbus.ObjectPath("/dev/stubbe/lys/Profile")
-	Interface        = "dev.stubbe.lys.Profile1"
-	Property         = "Active"
-	SetActiveMethod  = Interface + ".SetActive"
-	ErrNotAuthorized = Interface + ".Error.NotAuthorized"
+	ServiceName     = "dev.stubbe.lys.Profile1"
+	ServicePath     = dbus.ObjectPath("/dev/stubbe/lys/Profile")
+	Interface       = "dev.stubbe.lys.Profile1"
+	Property        = "Active"
+	SetActiveMethod = "SetActive"
 )
 
 // Profile is how the machine trades speed for battery life.
@@ -48,6 +45,13 @@ func Parse(name string) (Profile, error) {
 	return p, nil
 }
 
+var (
+	address = dbusx.Address{Name: ServiceName, Path: ServicePath, Interface: Interface}
+	active  = dbusx.Property[Profile, string]{Name: Property, Encode: toWire, Decode: Parse}
+)
+
+func toWire(p Profile) string { return string(p) }
+
 type (
 	Caller  = busauth.Caller
 	Refusal = busauth.Refusal
@@ -60,15 +64,12 @@ type Handler interface {
 
 // Server publishes the Active property.
 type Server struct {
-	changes *dbusx.PropertyChanges
-
-	mu     sync.Mutex
-	active Profile
+	active *dbusx.Published[Profile, string]
 }
 
 // Serve claims the service name on conn, answering SetActive through h.
 func Serve(conn *dbus.Conn, h Handler, initial Profile) (*Server, func(), error) {
-	s := newServer(conn, initial)
+	s := newServer(initial)
 	release, err := dbusx.Serve(conn, s.service(conn, h))
 	if err != nil {
 		return nil, nil, fmt.Errorf("serve %s: %w", ServiceName, err)
@@ -76,38 +77,22 @@ func Serve(conn *dbus.Conn, h Handler, initial Profile) (*Server, func(), error)
 	return s, release, nil
 }
 
-func newServer(conn *dbus.Conn, initial Profile) *Server {
-	return &Server{changes: dbusx.OrderPropertyChanges(conn, logutil.Logged(ServiceName)), active: initial}
+func newServer(initial Profile) *Server {
+	return &Server{active: dbusx.NewPublished(active, initial)}
 }
 
 func (s *Server) service(conn *dbus.Conn, h Handler) dbusx.Service {
 	return dbusx.Service{
-		Name:       ServiceName,
-		Path:       ServicePath,
-		Interface:  Interface,
-		Methods:    methods{conn: conn, h: h},
-		Properties: dbusx.Getters{Property: func() any { return string(s.snapshot()) }},
+		Name:      ServiceName,
+		Path:      ServicePath,
+		Interface: Interface,
+		Methods:   methods{conn: conn, h: h},
+		Published: []dbusx.PublishedProperty{s.active},
 	}
 }
 
-func (s *Server) snapshot() Profile {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.active
-}
-
 // Publish replaces the active profile and announces it when it changed.
-func (s *Server) Publish(p Profile) {
-	s.changes.Announce(ServicePath, Interface, func() map[string]any {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if s.active == p {
-			return nil
-		}
-		s.active = p
-		return map[string]any{Property: string(p)}
-	})
-}
+func (s *Server) Publish(p Profile) { s.active.Set(p) }
 
 type methods struct {
 	conn *dbus.Conn
@@ -120,48 +105,32 @@ func (m methods) SetActive(sender dbus.Sender, name string) *dbus.Error {
 	if err != nil {
 		return dbusx.InvalidArgs(err.Error())
 	}
-	return busauth.Answer(m.conn, sender, ErrNotAuthorized, func(ctx context.Context, c Caller) error { return m.h.SetActive(ctx, c, p) })
+	return busauth.Answer(m.conn, sender, busauth.AuthTimeout, func(ctx context.Context, c Caller) error { return m.h.SetActive(ctx, c, p) })
 }
 
 // Client calls the service.
-type Client struct{ obj dbus.BusObject }
+type Client struct{ remote dbusx.Remote }
 
 // NewClient calls the service over conn, which stays the caller's.
 func NewClient(conn *dbus.Conn) *Client {
-	return &Client{obj: conn.Object(ServiceName, ServicePath)}
+	return &Client{remote: dbusx.NewRemote(conn, address)}
 }
 
 // Active reads the active profile.
 func (c *Client) Active(ctx context.Context) (Profile, error) {
-	name, err := dbusx.Get[string](ctx, c.obj, Interface, Property)
-	if err != nil {
-		return "", err
-	}
-	p, err := Parse(name)
-	if err != nil {
-		return "", fmt.Errorf("read %s from %s: %w", Property, ServiceName, err)
-	}
-	return p, nil
+	return dbusx.Read(ctx, c.remote, active)
+}
+
+// Follow has handle take the active profile now and each new one, and
+// failed told as dbusx.Follow says.
+func (c *Client) Follow(ctx context.Context, handle func(Profile), failed func(error)) (*dbusx.Watch, error) {
+	return dbusx.Follow(ctx, c.remote, active, handle, failed)
 }
 
 // SetActive switches the profile.
 func (c *Client) SetActive(ctx context.Context, p Profile) error {
-	if err := c.obj.CallWithContext(ctx, SetActiveMethod, 0, string(p)).Err; err != nil {
+	if err := c.remote.Call(ctx, SetActiveMethod, nil, string(p)); err != nil {
 		return fmt.Errorf("switch the power profile to %s: %w", p, err)
 	}
 	return nil
-}
-
-// Changed reads the active profile out of a PropertiesChanged, false
-// when the signal does not carry it.
-func Changed(sig *dbus.Signal) (Profile, bool, error) {
-	name, ok, err := dbusx.ChangedProperty[string](sig, ServicePath, Interface, Property)
-	if err != nil || !ok {
-		return "", false, err
-	}
-	p, err := Parse(name)
-	if err != nil {
-		return "", false, fmt.Errorf("%s from %s: %w", dbusx.PropertiesChanged.Name(), sig.Sender, err)
-	}
-	return p, true, nil
 }

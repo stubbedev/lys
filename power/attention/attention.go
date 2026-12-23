@@ -8,7 +8,6 @@ package attention
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -21,14 +20,16 @@ const (
 	ServiceName  = "dev.stubbe.lys.Attention1"
 	ServicePath  = dbus.ObjectPath("/dev/stubbe/lys/Attention")
 	Interface    = "dev.stubbe.lys.Attention1"
-	CheckMethod  = Interface + ".Check"
+	CheckMethod  = "Check"
 	CheckTimeout = 10 * time.Second
 	NoCameraName = Interface + ".Error.NoCamera"
 )
 
 // ErrNoCamera is a check on a machine with no camera to look through,
 // which no later check answers differently.
-var ErrNoCamera = errors.New("no camera to check for a face")
+var ErrNoCamera = dbusx.NewNamedError(NoCameraName, "no camera to check for a face")
+
+var address = dbusx.Address{Name: ServiceName, Path: ServicePath, Interface: Interface, Activatable: true}
 
 type Check func(ctx context.Context) (idlepolicy.Presence, error)
 
@@ -51,11 +52,8 @@ func (m methods) Check() (string, *dbus.Error) {
 	ctx, cancel := context.WithTimeout(context.Background(), CheckTimeout)
 	defer cancel()
 	seen, err := m.check(ctx)
-	switch {
-	case errors.Is(err, ErrNoCamera):
-		return "", dbus.NewError(NoCameraName, []any{err.Error()})
-	case err != nil:
-		return "", dbusx.Failed(err.Error())
+	if err != nil {
+		return "", dbusx.Refuse(err)
 	}
 	if _, err := idlepolicy.ParsePresence(seen.String()); err != nil {
 		return "", dbusx.Failed(fmt.Sprintf("the check answered %v", seen))
@@ -63,18 +61,15 @@ func (m methods) Check() (string, *dbus.Error) {
 	return seen.String(), nil
 }
 
-type Client struct{ obj dbus.BusObject }
+type Client struct{ remote dbusx.Remote }
 
 func NewClient(conn *dbus.Conn) *Client {
-	return &Client{obj: conn.Object(ServiceName, ServicePath)}
+	return &Client{remote: dbusx.NewRemote(conn, address)}
 }
 
 func (c *Client) Check(ctx context.Context) (idlepolicy.Presence, error) {
-	var wire string
-	if err := c.obj.CallWithContext(ctx, CheckMethod, 0).Store(&wire); err != nil {
-		if derr := (dbus.Error{}); errors.As(err, &derr) && derr.Name == NoCameraName {
-			return 0, fmt.Errorf("check for a face with %s: %w: %w", ServiceName, ErrNoCamera, err)
-		}
+	wire, err := dbusx.Ask[string](ctx, c.remote, CheckMethod)
+	if err != nil {
 		return 0, fmt.Errorf("check for a face with %s: %w", ServiceName, err)
 	}
 	seen, err := idlepolicy.ParsePresence(wire)

@@ -3,25 +3,25 @@ package sleep
 import (
 	"context"
 	"fmt"
-	"sync"
 
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+)
+
+var (
+	address = dbusx.Address{Name: ServiceName, Path: ServicePath, Interface: Interface}
+	sleeps  = dbusx.Property[[]Report, []Wire]{Name: Property, Encode: toWires, Decode: fromWires}
 )
 
 // Server publishes the reports.
 type Server struct {
-	changes *dbusx.PropertyChanges
-
-	mu      sync.Mutex
-	reports []Wire
+	sleeps *dbusx.Published[[]Report, []Wire]
 }
 
 // Serve takes ServiceName on conn and serves reports, oldest first, until
 // release.
 func Serve(conn *dbus.Conn, reports []Report) (*Server, func(), error) {
-	s := newServer(conn, reports)
+	s := newServer(reports)
 	release, err := dbusx.Serve(conn, s.service())
 	if err != nil {
 		return nil, nil, fmt.Errorf("serve %s: %w", ServiceName, err)
@@ -29,67 +29,38 @@ func Serve(conn *dbus.Conn, reports []Report) (*Server, func(), error) {
 	return s, release, nil
 }
 
-func newServer(conn *dbus.Conn, reports []Report) *Server {
-	return &Server{changes: dbusx.OrderPropertyChanges(conn, logutil.Logged(ServiceName)), reports: toWires(reports)}
+func newServer(reports []Report) *Server {
+	return &Server{sleeps: dbusx.NewPublished(sleeps, reports)}
 }
 
 func (s *Server) service() dbusx.Service {
 	return dbusx.Service{
-		Name:       ServiceName,
-		Path:       ServicePath,
-		Interface:  Interface,
-		Properties: dbusx.Getters{Property: func() any { return s.snapshot() }},
+		Name:      ServiceName,
+		Path:      ServicePath,
+		Interface: Interface,
+		Published: []dbusx.PublishedProperty{s.sleeps},
 	}
 }
 
-func (s *Server) snapshot() []Wire {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.reports
-}
-
-// Publish replaces the reports, oldest first, and announces them.
-func (s *Server) Publish(reports []Report) {
-	wire := toWires(reports)
-	s.changes.Announce(ServicePath, Interface, func() map[string]any {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		s.reports = wire
-		return map[string]any{Property: wire}
-	})
-}
+// Publish replaces the reports, oldest first, and announces them when
+// they changed.
+func (s *Server) Publish(reports []Report) { s.sleeps.Set(reports) }
 
 // Client reads the reports.
-type Client struct{ obj dbus.BusObject }
+type Client struct{ remote dbusx.Remote }
 
 // NewClient reads the reports lys-power serves on conn.
 func NewClient(conn *dbus.Conn) *Client {
-	return &Client{obj: conn.Object(ServiceName, ServicePath)}
+	return &Client{remote: dbusx.NewRemote(conn, address)}
 }
 
 // Sleeps is the reports, oldest first.
 func (c *Client) Sleeps(ctx context.Context) ([]Report, error) {
-	w, err := dbusx.Get[[]Wire](ctx, c.obj, Interface, Property)
-	if err != nil {
-		return nil, err
-	}
-	rs, err := fromWires(w)
-	if err != nil {
-		return nil, fmt.Errorf("read %s from %s: %w", Property, ServiceName, err)
-	}
-	return rs, nil
+	return dbusx.Read(ctx, c.remote, sleeps)
 }
 
-// Changed reads the reports out of a PropertiesChanged, false when the
-// signal does not carry them.
-func Changed(sig *dbus.Signal) ([]Report, bool, error) {
-	w, ok, err := dbusx.ChangedProperty[[]Wire](sig, ServicePath, Interface, Property)
-	if err != nil || !ok {
-		return nil, false, err
-	}
-	rs, err := fromWires(w)
-	if err != nil {
-		return nil, false, fmt.Errorf("%s from %s: %w", dbusx.PropertiesChanged.Name(), sig.Sender, err)
-	}
-	return rs, true, nil
+// Follow has handle take the reports now and each new list, and failed
+// told as dbusx.Follow says.
+func (c *Client) Follow(ctx context.Context, handle func([]Report), failed func(error)) (*dbusx.Watch, error) {
+	return dbusx.Follow(ctx, c.remote, sleeps, handle, failed)
 }

@@ -18,10 +18,9 @@ const (
 	ServicePath        = dbus.ObjectPath("/dev/stubbe/lys/Charge")
 	Interface          = "dev.stubbe.lys.Charge1"
 	Property           = "State"
-	SetLimitMethod     = Interface + ".SetLimit"
-	ChargeFullMethod   = Interface + ".ChargeFull"
-	SetDepartureMethod = Interface + ".SetDeparture"
-	ErrNotAuthorized   = Interface + ".Error.NotAuthorized"
+	SetLimitMethod     = "SetLimit"
+	ChargeFullMethod   = "ChargeFull"
+	SetDepartureMethod = "SetDeparture"
 )
 
 // Limit is the charge, in percent, the battery holds at on AC.

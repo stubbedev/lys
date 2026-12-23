@@ -8,39 +8,23 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-type Client struct{ obj dbus.BusObject }
+type Client struct{ remote dbusx.Remote }
 
 func NewClient(conn *dbus.Conn) *Client {
-	return &Client{obj: conn.Object(ServiceName, ServicePath)}
+	return &Client{remote: dbusx.NewRemote(conn, address)}
 }
 
 func (c *Client) Report(ctx context.Context) (Report, error) {
-	w, err := dbusx.Get[wireReport](ctx, c.obj, Interface, Property)
-	if err != nil {
-		return Report{}, err
-	}
-	r, err := fromWire(w)
-	if err != nil {
-		return Report{}, fmt.Errorf("read %s from %s: %w", Property, ServiceName, err)
-	}
-	return r, nil
+	return dbusx.Read(ctx, c.remote, report)
+}
+
+func (c *Client) Follow(ctx context.Context, handle func(Report), failed func(error)) (*dbusx.Watch, error) {
+	return dbusx.Follow(ctx, c.remote, report, handle, failed)
 }
 
 func (c *Client) Watch(ctx context.Context) error {
-	if err := c.obj.CallWithContext(ctx, WatchMethod, 0).Err; err != nil {
+	if err := c.remote.Call(ctx, WatchMethod, nil); err != nil {
 		return fmt.Errorf("ask %s to watch: %w", ServiceName, err)
 	}
 	return nil
-}
-
-func Changed(sig *dbus.Signal) (Report, bool, error) {
-	w, ok, err := dbusx.ChangedProperty[wireReport](sig, ServicePath, Interface, Property)
-	if err != nil || !ok {
-		return Report{}, false, err
-	}
-	r, err := fromWire(w)
-	if err != nil {
-		return Report{}, false, fmt.Errorf("%s from %s: %w", dbusx.PropertiesChanged.Name(), sig.Sender, err)
-	}
-	return r, true, nil
 }

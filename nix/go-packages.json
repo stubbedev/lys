@@ -11270,7 +11270,6 @@
     ],
     "external": [
       "context",
-      "errors",
       "fmt",
       "time"
     ],
@@ -11279,6 +11278,7 @@
       "lib/testhome"
     ],
     "testExternal": [
+      "errors",
       "sync",
       "testing"
     ]
@@ -11286,13 +11286,11 @@
   "power/autobrightness": {
     "imports": [
       "lib/dbusx",
-      "lib/logutil",
       "lib/third_party/godbus"
     ],
     "external": [
       "context",
       "fmt",
-      "sync",
       "time"
     ],
     "testImports": [
@@ -11303,6 +11301,7 @@
     ],
     "testExternal": [
       "errors",
+      "sync",
       "testing"
     ]
   },
@@ -11310,25 +11309,25 @@
     "imports": [
       "lib/busauth",
       "lib/dbusx",
-      "lib/logutil",
       "lib/third_party/godbus"
     ],
     "external": [
       "context",
       "fmt",
       "slices",
-      "sync",
       "time"
     ],
     "testImports": [
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
       "lib/intconv",
-      "lib/testhome"
+      "lib/testhome",
+      "lib/waittest"
     ],
     "testExternal": [
       "errors",
       "os",
+      "sync",
       "testing"
     ]
   },
@@ -11404,7 +11403,6 @@
     "imports": [
       "lib/dbusx",
       "lib/intconv",
-      "lib/logutil",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -11418,7 +11416,6 @@
       "slices",
       "strconv",
       "strings",
-      "sync",
       "time"
     ],
     "testImports": [
@@ -11697,7 +11694,7 @@
     ],
     "testImports": [
       "lib/dbustest",
-      "lib/dbusx",
+      "lib/dbusx/dbusxtest",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -12085,6 +12082,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/testhome"
     ],
     "testExternal": [
@@ -12098,7 +12096,6 @@
     "imports": [
       "lib/busauth",
       "lib/dbusx",
-      "lib/logutil",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -12109,18 +12106,19 @@
       "slices",
       "strconv",
       "strings",
-      "sync",
       "time"
     ],
     "testImports": [
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
       "lib/intconv",
-      "lib/testhome"
+      "lib/testhome",
+      "lib/waittest"
     ],
     "testExternal": [
       "os",
       "reflect",
+      "sync",
       "testing"
     ]
   },
@@ -12128,32 +12126,30 @@
     "imports": [
       "lib/busauth",
       "lib/dbusx",
-      "lib/logutil",
       "lib/third_party/godbus"
     ],
     "external": [
       "context",
       "fmt",
-      "slices",
-      "sync"
+      "slices"
     ],
     "testImports": [
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
       "lib/intconv",
-      "lib/testhome"
+      "lib/testhome",
+      "lib/waittest"
     ],
     "testExternal": [
       "errors",
       "os",
-      "testing",
-      "time"
+      "sync",
+      "testing"
     ]
   },
   "power/sleep": {
     "imports": [
       "lib/dbusx",
-      "lib/logutil",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -12161,7 +12157,6 @@
       "fmt",
       "math",
       "slices",
-      "sync",
       "time"
     ],
     "testImports": [
@@ -15587,6 +15582,7 @@
     "imports": [
       "desktop/feed",
       "desktop/i18n",
+      "lib/dbusx",
       "lib/third_party/godbus",
       "power/pause",
       "shell/internal/desktopnotify",
@@ -15614,15 +15610,13 @@
   "shell/service/powerprop": {
     "imports": [
       "desktop/feed",
-      "lib/dbusx",
-      "lib/third_party/godbus"
+      "lib/dbusx"
     ],
     "external": [
       "context",
       "errors",
       "fmt",
-      "sync",
-      "time"
+      "sync"
     ]
   },
   "shell/service/privacy": {
@@ -21167,11 +21161,13 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/testhome",
       "wm/internal/looptest"
     ],
     "testExternal": [
       "golang.org/x/sys/unix",
+      "slices",
       "sync/atomic",
       "testing"
     ]

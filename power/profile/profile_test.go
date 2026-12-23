@@ -7,13 +7,13 @@ import (
 	"slices"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/testhome"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/power/profile"
 )
 
@@ -47,14 +47,6 @@ func (h *handler) heard() ([]profile.Profile, []profile.Caller) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return slices.Clone(h.set), slices.Clone(h.callers)
-}
-
-func dbusErrorName(err error) string {
-	reply, ok := errors.AsType[dbus.Error](err)
-	if !ok {
-		return ""
-	}
-	return reply.Name
 }
 
 func serve(t *testing.T, h profile.Handler, initial profile.Profile) (*dbustest.Bus, *profile.Server) {
@@ -101,8 +93,8 @@ func TestSetActiveReachesTheHandlerWithItsCaller(t *testing.T) {
 func TestAnUnknownProfileIsRefusedBeforeTheHandler(t *testing.T) {
 	h := &handler{}
 	bus, _ := serve(t, h, profile.Balanced)
-	err := bus.Conn(t).Object(profile.ServiceName, profile.ServicePath).Call(profile.SetActiveMethod, 0, "turbo").Err
-	if dbusErrorName(err) != dbusx.NameInvalidArgs {
+	err := bus.Conn(t).Object(profile.ServiceName, profile.ServicePath).Call(profile.Interface+"."+profile.SetActiveMethod, 0, "turbo").Err
+	if dbusxtest.ErrorName(err) != dbusx.NameInvalidArgs {
 		t.Errorf("turbo: %v", err)
 	}
 	if _, callers := h.heard(); len(callers) != 0 {
@@ -110,31 +102,30 @@ func TestAnUnknownProfileIsRefusedBeforeTheHandler(t *testing.T) {
 	}
 }
 
-func TestARefusalIsNotAuthorizedAndAFailureFails(t *testing.T) {
+func TestARefusalIsRefusedAndAFailureFails(t *testing.T) {
 	refusing := &handler{refuse: true}
 	bus, _ := serve(t, refusing, profile.Balanced)
-	if err := profile.NewClient(bus.Conn(t)).SetActive(t.Context(), profile.Performance); dbusErrorName(err) != profile.ErrNotAuthorized {
+	if err := profile.NewClient(bus.Conn(t)).SetActive(t.Context(), profile.Performance); dbusxtest.ErrorName(err) != dbusx.NameRefused || !errors.Is(err, dbusx.ErrRefused) {
 		t.Errorf("a refused switch: %v", err)
 	}
 	failing := &handler{fail: errors.New("write platform_profile: device busy")}
 	bus, _ = serve(t, failing, profile.Balanced)
 	err := profile.NewClient(bus.Conn(t)).SetActive(t.Context(), profile.Performance)
-	if dbusErrorName(err) != dbusx.NameFailed {
+	if dbusxtest.ErrorName(err) != dbusx.NameFailed {
 		t.Errorf("a failed switch: %v", err)
 	}
 }
 
 func TestTheActiveProfileCrossesTheBusAndChangesAreAnnounced(t *testing.T) {
 	bus, server := serve(t, &handler{}, profile.Performance)
-	conn := bus.Conn(t)
-	if got, err := profile.NewClient(conn).Active(t.Context()); err != nil || got != profile.Performance {
+	client := profile.NewClient(bus.Conn(t))
+	if got, err := client.Active(t.Context()); err != nil || got != profile.Performance {
 		t.Fatalf("Active = %q, %v", got, err)
 	}
-	if err := conn.AddMatchSignal(dbus.WithMatchObjectPath(profile.ServicePath), dbus.WithMatchInterface(dbusx.PropertiesInterface)); err != nil {
-		t.Fatal(err)
+	profiles := dbusxtest.Following(t, client.Follow)
+	if got := waittest.For(t, profiles, "the profile now"); got != profile.Performance {
+		t.Errorf("following starts with %q, want %q", got, profile.Performance)
 	}
-	signals := make(chan *dbus.Signal, 4)
-	conn.Signal(signals)
 	for _, step := range []struct {
 		publish []profile.Profile
 		want    profile.Profile
@@ -145,27 +136,8 @@ func TestTheActiveProfileCrossesTheBusAndChangesAreAnnounced(t *testing.T) {
 		for _, p := range step.publish {
 			server.Publish(p)
 		}
-		if got := nextProfile(t, signals); got != step.want {
+		if got := waittest.For(t, profiles, "the profile announced"); got != step.want {
 			t.Errorf("announced %q, want %q: an unchanged profile is not announced", got, step.want)
-		}
-	}
-}
-
-func nextProfile(t *testing.T, signals <-chan *dbus.Signal) profile.Profile {
-	t.Helper()
-	timeout := time.After(5 * time.Second)
-	for {
-		select {
-		case sig := <-signals:
-			p, ok, err := profile.Changed(sig)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if ok {
-				return p
-			}
-		case <-timeout:
-			t.Fatal("no PropertiesChanged")
 		}
 	}
 }

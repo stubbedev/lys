@@ -3,12 +3,10 @@ package charge
 import (
 	"context"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/stubbedev/lys/lib/busauth"
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -55,6 +53,11 @@ func unixTime(seconds int64) time.Time {
 	return time.Unix(seconds, 0)
 }
 
+var (
+	address = dbusx.Address{Name: ServiceName, Path: ServicePath, Interface: Interface}
+	state   = dbusx.Property[State, wireState]{Name: Property, Encode: toWire, Decode: fromWire}
+)
+
 // Handler carries out the methods for an authenticated caller.
 type Handler interface {
 	SetLimit(ctx context.Context, caller Caller, limit Limit) error
@@ -66,15 +69,12 @@ type Handler interface {
 
 // Server publishes the State property.
 type Server struct {
-	changes *dbusx.PropertyChanges
-
-	mu    sync.Mutex
-	state wireState
+	state *dbusx.Published[State, wireState]
 }
 
 // Serve claims the service name on conn, answering methods through h.
 func Serve(conn *dbus.Conn, h Handler, initial State) (*Server, func(), error) {
-	s := newServer(conn, initial)
+	s := newServer(initial)
 	release, err := dbusx.Serve(conn, s.service(conn, h))
 	if err != nil {
 		return nil, nil, fmt.Errorf("serve %s: %w", ServiceName, err)
@@ -82,39 +82,22 @@ func Serve(conn *dbus.Conn, h Handler, initial State) (*Server, func(), error) {
 	return s, release, nil
 }
 
-func newServer(conn *dbus.Conn, initial State) *Server {
-	return &Server{changes: dbusx.OrderPropertyChanges(conn, logutil.Logged(ServiceName)), state: toWire(initial)}
+func newServer(initial State) *Server {
+	return &Server{state: dbusx.NewPublished(state, initial)}
 }
 
 func (s *Server) service(conn *dbus.Conn, h Handler) dbusx.Service {
 	return dbusx.Service{
-		Name:       ServiceName,
-		Path:       ServicePath,
-		Interface:  Interface,
-		Methods:    methods{conn: conn, h: h},
-		Properties: dbusx.Getters{Property: func() any { return s.snapshot() }},
+		Name:      ServiceName,
+		Path:      ServicePath,
+		Interface: Interface,
+		Methods:   methods{conn: conn, h: h},
+		Published: []dbusx.PublishedProperty{s.state},
 	}
 }
 
-func (s *Server) snapshot() wireState {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.state
-}
-
 // Publish replaces the State and announces it when it changed.
-func (s *Server) Publish(st State) {
-	wire := toWire(st)
-	s.changes.Announce(ServicePath, Interface, func() map[string]any {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if s.state == wire {
-			return nil
-		}
-		s.state = wire
-		return map[string]any{Property: wire}
-	})
-}
+func (s *Server) Publish(st State) { s.state.Set(st) }
 
 type methods struct {
 	conn *dbus.Conn
@@ -122,7 +105,7 @@ type methods struct {
 }
 
 func (m methods) call(sender dbus.Sender, do func(context.Context, Caller) error) *dbus.Error {
-	return busauth.Answer(m.conn, sender, ErrNotAuthorized, do)
+	return busauth.Answer(m.conn, sender, busauth.AuthTimeout, do)
 }
 
 func (m methods) SetLimit(sender dbus.Sender, percent byte) *dbus.Error {
@@ -145,28 +128,25 @@ func (m methods) SetDeparture(sender dbus.Sender, unix int64) *dbus.Error {
 }
 
 // Client calls the service.
-type Client struct{ obj dbus.BusObject }
+type Client struct{ remote dbusx.Remote }
 
+// NewClient calls the service over conn, which stays the caller's.
 func NewClient(conn *dbus.Conn) *Client {
-	return &Client{obj: conn.Object(ServiceName, ServicePath)}
+	return &Client{remote: dbusx.NewRemote(conn, address)}
 }
 
 // State reads the State property.
-func (c *Client) State(ctx context.Context) (State, error) {
-	w, err := dbusx.Get[wireState](ctx, c.obj, Interface, Property)
-	if err != nil {
-		return State{}, err
-	}
-	s, err := fromWire(w)
-	if err != nil {
-		return State{}, fmt.Errorf("read %s from %s: %w", Property, ServiceName, err)
-	}
-	return s, nil
+func (c *Client) State(ctx context.Context) (State, error) { return dbusx.Read(ctx, c.remote, state) }
+
+// Follow has handle take the State now and each new one, and failed
+// told as dbusx.Follow says.
+func (c *Client) Follow(ctx context.Context, handle func(State), failed func(error)) (*dbusx.Watch, error) {
+	return dbusx.Follow(ctx, c.remote, state, handle, failed)
 }
 
 // SetLimit chooses the charge limit.
 func (c *Client) SetLimit(ctx context.Context, limit Limit) error {
-	if err := c.obj.CallWithContext(ctx, SetLimitMethod, 0, byte(limit)).Err; err != nil {
+	if err := c.remote.Call(ctx, SetLimitMethod, nil, byte(limit)); err != nil {
 		return fmt.Errorf("set the charge limit to %d%%: %w", limit, err)
 	}
 	return nil
@@ -174,7 +154,7 @@ func (c *Client) SetLimit(ctx context.Context, limit Limit) error {
 
 // ChargeFull asks for a full charge until the next unplug.
 func (c *Client) ChargeFull(ctx context.Context) error {
-	if err := c.obj.CallWithContext(ctx, ChargeFullMethod, 0).Err; err != nil {
+	if err := c.remote.Call(ctx, ChargeFullMethod, nil); err != nil {
 		return fmt.Errorf("charge to full: %w", err)
 	}
 	return nil
@@ -187,22 +167,8 @@ func (c *Client) SetDeparture(ctx context.Context, at time.Time) error {
 	if !at.IsZero() {
 		unix = at.Unix()
 	}
-	if err := c.obj.CallWithContext(ctx, SetDepartureMethod, 0, unix).Err; err != nil {
+	if err := c.remote.Call(ctx, SetDepartureMethod, nil, unix); err != nil {
 		return fmt.Errorf("pass the next departure %v: %w", at, err)
 	}
 	return nil
-}
-
-// Changed reads the State out of a PropertiesChanged, false when the
-// signal does not carry it.
-func Changed(sig *dbus.Signal) (State, bool, error) {
-	w, ok, err := dbusx.ChangedProperty[wireState](sig, ServicePath, Interface, Property)
-	if err != nil || !ok {
-		return State{}, false, err
-	}
-	s, err := fromWire(w)
-	if err != nil {
-		return State{}, false, fmt.Errorf("%s from %s: %w", dbusx.PropertiesChanged.Name(), sig.Sender, err)
-	}
-	return s, true, nil
 }

@@ -9,8 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
-	"github.com/stubbedev/lys/lib/dbusx"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/power/energy"
 	"github.com/stubbedev/lys/power/internal/energyd"
@@ -79,44 +78,19 @@ func TestAWatchStartsSamplingAndOnMainsNothingSamplesBefore(t *testing.T) {
 		}
 	})
 
-	conn := bus.Conn(t)
-	owned := make(chan struct{})
-	watch, err := dbusx.WatchSignals(ctx, conn, dbusx.FromBus(), func(error) {},
-		dbusx.OnOwnerChange(energy.ServiceName, func(_, owner string, _ dbus.Sequence) error {
-			if owner != "" {
-				close(owned)
-			}
-			return nil
-		}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = watch.Stop() })
-	if err := conn.AddMatchSignal(dbus.WithMatchObjectPath(energy.ServicePath), dbus.WithMatchMember("PropertiesChanged")); err != nil {
-		t.Fatal(err)
-	}
-	signals := make(chan *dbus.Signal, 16)
-	conn.Signal(signals)
-	var hasOwner bool
-	if err := conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, energy.ServiceName).Store(&hasOwner); err != nil {
-		t.Fatal(err)
-	}
-	if !hasOwner {
-		waittest.For(t, owned, "the service on the bus")
-	}
+	client := energy.NewClient(bus.Conn(t))
+	reports := dbusxtest.Following(t, client.Follow)
+	waittest.For(t, reports, "the service on the bus")
 
 	sampler.mu.Lock()
 	sampler.watched = true
 	sampler.mu.Unlock()
-	if err := energy.NewClient(conn).Watch(ctx); err != nil {
+	if err := client.Watch(ctx); err != nil {
 		t.Fatal(err)
 	}
 	for {
-		r, ok, err := energy.Changed(waittest.For(t, signals, "a report"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !ok || !r.Measured() {
+		r := waittest.For(t, reports, "a report")
+		if !r.Measured() {
 			continue
 		}
 		if len(r.Apps) != 1 || r.Apps[0].Command != "a" || r.Apps[0].CPU <= 0 {

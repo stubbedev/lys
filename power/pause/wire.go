@@ -2,14 +2,11 @@ package pause
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/stubbedev/lys/lib/busauth"
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -18,10 +15,9 @@ const (
 	ServicePath      = dbus.ObjectPath("/dev/stubbe/lys/Pause")
 	Interface        = "dev.stubbe.lys.Pause1"
 	Property         = "State"
-	PickSystemMethod = Interface + ".PickSystem"
-	PickUserMethod   = Interface + ".PickUser"
-	ResumeMethod     = Interface + ".Resume"
-	ErrNotAuthorized = Interface + ".Error.NotAuthorized"
+	PickSystemMethod = "PickSystem"
+	PickUserMethod   = "PickUser"
+	ResumeMethod     = "Resume"
 )
 
 const (
@@ -75,6 +71,11 @@ func fromWire(w wireState) (State, error) {
 	return s, nil
 }
 
+var (
+	address = dbusx.Address{Name: ServiceName, Path: ServicePath, Interface: Interface}
+	state   = dbusx.Property[State, wireState]{Name: Property, Encode: toWire, Decode: fromWire}
+)
+
 type (
 	Caller  = busauth.Caller
 	Refusal = busauth.Refusal
@@ -87,14 +88,11 @@ type Handler interface {
 }
 
 type Server struct {
-	changes *dbusx.PropertyChanges
-
-	mu    sync.Mutex
-	state wireState
+	state *dbusx.Published[State, wireState]
 }
 
 func Serve(conn *dbus.Conn, h Handler, initial State) (*Server, func(), error) {
-	s := newServer(conn, initial)
+	s := newServer(initial)
 	release, err := dbusx.Serve(conn, s.service(conn, h))
 	if err != nil {
 		return nil, nil, fmt.Errorf("serve %s: %w", ServiceName, err)
@@ -102,49 +100,25 @@ func Serve(conn *dbus.Conn, h Handler, initial State) (*Server, func(), error) {
 	return s, release, nil
 }
 
-func newServer(conn *dbus.Conn, initial State) *Server {
-	return &Server{changes: dbusx.OrderPropertyChanges(conn, logutil.Logged(ServiceName)), state: toWire(initial)}
+func newServer(initial State) *Server {
+	return &Server{state: dbusx.NewPublished(state, initial)}
 }
 
 func (s *Server) service(conn *dbus.Conn, h Handler) dbusx.Service {
 	return dbusx.Service{
-		Name:       ServiceName,
-		Path:       ServicePath,
-		Interface:  Interface,
-		Methods:    methods{conn: conn, h: h},
-		Properties: dbusx.Getters{Property: func() any { return s.snapshot() }},
+		Name:      ServiceName,
+		Path:      ServicePath,
+		Interface: Interface,
+		Methods:   methods{conn: conn, h: h},
+		Published: []dbusx.PublishedProperty{s.state},
 	}
 }
 
-func (s *Server) snapshot() wireState {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.state
-}
-
-func (s *Server) Publish(st State) {
-	wire := toWire(st)
-	s.changes.Announce(ServicePath, Interface, func() map[string]any {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		s.state = wire
-		return map[string]any{Property: wire}
-	})
-}
+func (s *Server) Publish(st State) { s.state.Set(st) }
 
 type methods struct {
 	conn *dbus.Conn
 	h    Handler
-}
-
-func (m methods) call(timeout time.Duration, sender dbus.Sender, do func(context.Context, Caller) error) *dbus.Error {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	err := busauth.Run(ctx, m.conn, sender, do)
-	if errors.Is(err, ErrNotPausable) || errors.Is(err, ErrEssential) {
-		return dbusx.InvalidArgs(err.Error())
-	}
-	return busauth.Reply(err, ErrNotAuthorized)
 }
 
 func units(names []string, parse func(string) (Unit, error)) ([]Unit, error) {
@@ -152,7 +126,7 @@ func units(names []string, parse func(string) (Unit, error)) ([]Unit, error) {
 	for _, n := range names {
 		u, err := parse(n)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w: %w", dbusx.ErrInvalidArgs, err)
 		}
 		out = append(out, u)
 	}
@@ -160,7 +134,7 @@ func units(names []string, parse func(string) (Unit, error)) ([]Unit, error) {
 }
 
 func (m methods) PickSystem(sender dbus.Sender, names []string) *dbus.Error {
-	return m.call(AuthTimeout, sender, func(ctx context.Context, c Caller) error {
+	return busauth.Answer(m.conn, sender, AuthTimeout, func(ctx context.Context, c Caller) error {
 		picked, err := units(names, System)
 		if err != nil {
 			return err
@@ -170,7 +144,7 @@ func (m methods) PickSystem(sender dbus.Sender, names []string) *dbus.Error {
 }
 
 func (m methods) PickUser(sender dbus.Sender, names []string) *dbus.Error {
-	return m.call(callTimeout, sender, func(ctx context.Context, c Caller) error {
+	return busauth.Answer(m.conn, sender, callTimeout, func(ctx context.Context, c Caller) error {
 		picked, err := units(names, func(n string) (Unit, error) { return User(c.UID, n) })
 		if err != nil {
 			return err
@@ -180,56 +154,38 @@ func (m methods) PickUser(sender dbus.Sender, names []string) *dbus.Error {
 }
 
 func (m methods) Resume(sender dbus.Sender) *dbus.Error {
-	return m.call(callTimeout, sender, m.h.Resume)
+	return busauth.Answer(m.conn, sender, callTimeout, m.h.Resume)
 }
 
-type Client struct{ obj dbus.BusObject }
+type Client struct{ remote dbusx.Remote }
 
 func NewClient(conn *dbus.Conn) *Client {
-	return &Client{obj: conn.Object(ServiceName, ServicePath)}
+	return &Client{remote: dbusx.NewRemote(conn, address)}
 }
 
-func (c *Client) State(ctx context.Context) (State, error) {
-	w, err := dbusx.Get[wireState](ctx, c.obj, Interface, Property)
-	if err != nil {
-		return State{}, err
-	}
-	s, err := fromWire(w)
-	if err != nil {
-		return State{}, fmt.Errorf("read %s from %s: %w", Property, ServiceName, err)
-	}
-	return s, nil
+func (c *Client) State(ctx context.Context) (State, error) { return dbusx.Read(ctx, c.remote, state) }
+
+func (c *Client) Follow(ctx context.Context, handle func(State), failed func(error)) (*dbusx.Watch, error) {
+	return dbusx.Follow(ctx, c.remote, state, handle, failed)
 }
 
 func (c *Client) PickSystem(ctx context.Context, names []string) error {
-	if err := c.obj.CallWithContext(ctx, PickSystemMethod, 0, names).Err; err != nil {
+	if err := c.remote.Call(ctx, PickSystemMethod, nil, names); err != nil {
 		return fmt.Errorf("pause the system units %q on battery: %w", names, err)
 	}
 	return nil
 }
 
 func (c *Client) PickUser(ctx context.Context, names []string) error {
-	if err := c.obj.CallWithContext(ctx, PickUserMethod, 0, names).Err; err != nil {
+	if err := c.remote.Call(ctx, PickUserMethod, nil, names); err != nil {
 		return fmt.Errorf("pause your units %q on battery: %w", names, err)
 	}
 	return nil
 }
 
 func (c *Client) Resume(ctx context.Context) error {
-	if err := c.obj.CallWithContext(ctx, ResumeMethod, 0).Err; err != nil {
+	if err := c.remote.Call(ctx, ResumeMethod, nil); err != nil {
 		return fmt.Errorf("resume the paused units: %w", err)
 	}
 	return nil
-}
-
-func Changed(sig *dbus.Signal) (State, bool, error) {
-	w, ok, err := dbusx.ChangedProperty[wireState](sig, ServicePath, Interface, Property)
-	if err != nil || !ok {
-		return State{}, false, err
-	}
-	s, err := fromWire(w)
-	if err != nil {
-		return State{}, false, fmt.Errorf("%s from %s: %w", dbusx.PropertiesChanged.Name(), sig.Sender, err)
-	}
-	return s, true, nil
 }

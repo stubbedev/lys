@@ -55,91 +55,50 @@ func controlOf(state autobrightness.State) (Control, error) {
 }
 
 // Auto follows automatic brightness on a session bus: its State on
-// each PropertiesChanged of whichever connection owns its name, read
-// again each time the name gains an owner, and ControlManual while
-// nobody owns it.
+// each change, read again whenever it comes back, and ControlManual while
+// it is off.
 type Auto struct {
 	conn    *dbus.Conn
-	client  *autobrightness.Client
-	failed  func(error)
 	cancel  context.CancelFunc
 	watch   *dbusx.Watch
 	changes feed.Feed[struct{}]
-
-	// serial orders the first read against the watch's handlers.
-	serial sync.Mutex
 
 	mu      sync.Mutex
 	control Control
 	room    autobrightness.Room
 }
 
-// FollowAuto starts following automatic brightness on conn. failed is
-// told of each state that could not be read or understood, which
-// leaves the control as it was.
+// FollowAuto starts following automatic brightness on conn, and returns
+// once it was asked for its state. failed is told of each state that
+// could not be read or understood, which leaves the control as it was.
 func FollowAuto(conn *dbus.Conn, failed func(error)) (*Auto, error) {
 	ctx, cancel := context.WithCancel(context.Background())
-	a := &Auto{conn: conn, client: autobrightness.NewClient(conn), failed: failed, cancel: cancel, room: autobrightness.RoomUnknown}
-	a.serial.Lock()
-	defer a.serial.Unlock()
-	watch, err := dbusx.WatchSignals(ctx, conn, dbusx.FromOwner(autobrightness.ServiceName), failed,
-		dbusx.OnOthers(dbusx.PropertiesInterface, autobrightness.ServicePath, a.changed).WithArg0(autobrightness.Interface),
-		dbusx.OnOwnerChange(autobrightness.ServiceName, func(_, owner string, _ dbus.Sequence) error {
-			a.serial.Lock()
-			defer a.serial.Unlock()
-			if owner == "" {
-				a.set(ControlManual, autobrightness.RoomUnknown)
-				return nil
+	a := &Auto{conn: conn, cancel: cancel, room: autobrightness.RoomUnknown}
+	asked := make(chan struct{})
+	settle := sync.OnceFunc(func() { close(asked) })
+	watch, err := autobrightness.NewClient(conn).Follow(ctx,
+		func(state autobrightness.State) {
+			defer settle()
+			if err := a.apply(state); err != nil {
+				failed(err)
 			}
-			return a.read(ctx)
-		}))
+		},
+		a.setRoom,
+		func(err error) {
+			defer settle()
+			if errors.Is(err, dbusx.ErrNotRunning) {
+				a.set(ControlManual, autobrightness.RoomUnknown)
+				return
+			}
+			failed(err)
+		})
 	if err != nil {
 		cancel()
 		return nil, fmt.Errorf("follow automatic brightness: %w", err)
 	}
 	a.watch = watch
-	if err := a.read(ctx); err != nil {
-		failed(err)
-	}
+	<-asked
 	return a, nil
-}
-
-func (a *Auto) changed(sig *dbus.Signal) error {
-	a.serial.Lock()
-	defer a.serial.Unlock()
-	state, stateOK, stateErr := autobrightness.Changed(sig)
-	room, roomOK, roomErr := autobrightness.RoomChanged(sig)
-	if err := errors.Join(stateErr, roomErr, sig.CloseFDs()); err != nil {
-		return err
-	}
-	if roomOK {
-		a.setRoom(room)
-	}
-	if !stateOK {
-		return nil
-	}
-	return a.apply(state)
-}
-
-// read asks automatic brightness for its state and the room:
-// ControlManual in an unknown room when nobody owns its name.
-func (a *Auto) read(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, autoTimeout)
-	defer cancel()
-	state, err := a.client.State(ctx)
-	if dbusx.Unowned(err) {
-		a.set(ControlManual, autobrightness.RoomUnknown)
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	room, err := a.client.Room(ctx)
-	if err != nil {
-		return err
-	}
-	a.setRoom(room)
-	return a.apply(state)
 }
 
 func (a *Auto) apply(state autobrightness.State) error {
@@ -210,7 +169,7 @@ func ResumeAuto(ctx context.Context, conn *dbus.Conn) error {
 	ctx, cancel := context.WithTimeout(ctx, autoTimeout)
 	defer cancel()
 	err := autobrightness.NewClient(conn).Resume(ctx)
-	if dbusx.Unowned(err) {
+	if errors.Is(err, dbusx.ErrNotRunning) {
 		return fmt.Errorf("%w: %w", ErrAutoNotRunning, err)
 	}
 	return err

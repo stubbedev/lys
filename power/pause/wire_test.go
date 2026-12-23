@@ -12,9 +12,11 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/power/pause"
 )
 
@@ -64,14 +66,6 @@ func (h *handler) seen() handler {
 	return handler{system: h.system, user: h.user, callers: slices.Clone(h.callers), resumed: h.resumed}
 }
 
-func dbusErrorName(err error) string {
-	reply, ok := errors.AsType[dbus.Error](err)
-	if !ok {
-		return ""
-	}
-	return reply.Name
-}
-
 func TestPicksArriveAsUnitsOfTheirCallerAndBadOnesAreRefusedBeforeTheHandler(t *testing.T) {
 	bus := dbustest.Start(t)
 	h := &handler{}
@@ -106,10 +100,10 @@ func TestPicksArriveAsUnitsOfTheirCallerAndBadOnesAreRefusedBeforeTheHandler(t *
 
 	calls := len(h.seen().callers)
 	for _, pick := range []func(context.Context, []string) error{client.PickSystem, client.PickUser} {
-		if err := pick(ctx, []string{"dbus.service"}); dbusErrorName(err) != dbusx.NameInvalidArgs {
+		if err := pick(ctx, []string{"dbus.service"}); dbusxtest.ErrorName(err) != dbusx.NameInvalidArgs {
 			t.Errorf("an essential unit: %v", err)
 		}
-		if err := pick(ctx, []string{"graphical.target"}); dbusErrorName(err) != dbusx.NameInvalidArgs {
+		if err := pick(ctx, []string{"graphical.target"}); dbusxtest.ErrorName(err) != dbusx.NameInvalidArgs {
 			t.Errorf("a target: %v", err)
 		}
 	}
@@ -120,7 +114,7 @@ func TestPicksArriveAsUnitsOfTheirCallerAndBadOnesAreRefusedBeforeTheHandler(t *
 	h.mu.Lock()
 	h.refuse = true
 	h.mu.Unlock()
-	if err := client.PickSystem(ctx, nil); dbusErrorName(err) != pause.ErrNotAuthorized {
+	if err := client.PickSystem(ctx, nil); dbusxtest.ErrorName(err) != dbusx.NameRefused || !errors.Is(err, dbusx.ErrRefused) {
 		t.Errorf("a refusal: %v", err)
 	}
 	if got := h.seen().system; !reflect.DeepEqual(got, []pause.Unit{docker}) {
@@ -143,11 +137,10 @@ func TestTheStateIsReadAndEveryNewOneAnnounced(t *testing.T) {
 	client := pause.NewClient(conn)
 	ctx := context.Background()
 
-	if err := conn.AddMatchSignal(dbus.WithMatchObjectPath(pause.ServicePath), dbus.WithMatchInterface(dbusx.PropertiesInterface)); err != nil {
-		t.Fatal(err)
+	states := dbusxtest.Following(t, client.Follow)
+	if got := waittest.For(t, states, "the state now"); len(got.Picks) != 0 || len(got.Entries) != 0 || got.Resumed {
+		t.Errorf("following starts with %+v, want nothing picked", got)
 	}
-	signals := make(chan *dbus.Signal, 4)
-	conn.Signal(signals)
 
 	docker, _ := pause.System("docker.service")
 	timer, _ := pause.User(1000, "backup.timer")
@@ -160,14 +153,14 @@ func TestTheStateIsReadAndEveryNewOneAnnounced(t *testing.T) {
 	if got, err := client.State(ctx); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("read %+v, %v; want %+v", got, err, want)
 	}
-	select {
-	case sig := <-signals:
-		got, ok, err := pause.Changed(sig)
-		if err != nil || !ok || !reflect.DeepEqual(got, want) {
-			t.Errorf("announced %+v, %v, %v", got, ok, err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("no PropertiesChanged")
+	if got := waittest.For(t, states, "the state announced"); !reflect.DeepEqual(got, want) {
+		t.Errorf("announced %+v, want %+v", got, want)
+	}
+	s.Publish(want)
+	want.Resumed = false
+	s.Publish(want)
+	if got := waittest.For(t, states, "the next state announced"); !reflect.DeepEqual(got, want) {
+		t.Errorf("after an unchanged state, announced %+v, want only %+v", got, want)
 	}
 }
 

@@ -1,6 +1,7 @@
 package powerprofile
 
 import (
+	"slices"
 	"sync/atomic"
 	"testing"
 
@@ -8,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	lysprofile "github.com/stubbedev/lys/power/profile"
 	"github.com/stubbedev/lys/wm/internal/loop"
@@ -96,8 +98,6 @@ func (r *run) changes(n int) func() bool {
 	return func() bool { return len(r.saver) >= n }
 }
 
-func (r *run) holds() bool { return r.w.last.owned }
-
 func TestTheWatcherFollowsTheActiveProfile(t *testing.T) {
 	bus := dbustest.Start(t)
 	d := runDaemon(t, bus.Address, "power-saver")
@@ -134,10 +134,11 @@ func TestNoDaemonIsNoPowerSaver(t *testing.T) {
 	if err := stranger.Emit(lysprofile.ServicePath, dbusx.PropertiesInterface+".PropertiesChanged", "org.example.Other", map[string]dbus.Variant{lysprofile.Property: dbus.MakeVariant("power-saver")}, []string{}); err != nil {
 		t.Fatal(err)
 	}
-	<-r.w.read
-	d := runDaemon(t, bus.Address, "balanced")
-	r.until("the daemon's balanced profile read", r.holds)
-	d.set("power-saver")
+	active := dbusx.NewPublished(dbusx.Plain[string](lysprofile.Property), "balanced")
+	_, held := dbusxtest.ServeHolding(t, bus, bus.Conn(t), dbusx.Service{Name: lysprofile.ServiceName, Path: lysprofile.ServicePath, Interface: lysprofile.Interface, Published: []dbusx.PublishedProperty{active}}, lysprofile.Property, dbusx.Serve)
+	held.AwaitRead(t)
+	held.Release()
+	active.Set("power-saver")
 	r.until("the daemon's power-saver", r.changes(1))
 	if len(r.saver) != 1 || !r.saver[0] || len(r.errors) != 0 {
 		t.Fatalf("changes %v and errors %v, want one change to power-saver: another interface's signal and a balanced daemon change nothing", r.saver, r.errors)
@@ -146,14 +147,15 @@ func TestNoDaemonIsNoPowerSaver(t *testing.T) {
 
 func TestOnlyTheDaemonChangesTheProfile(t *testing.T) {
 	bus := dbustest.Start(t)
-	d := runDaemon(t, bus.Address, "balanced")
+	d := runDaemon(t, bus.Address, "power-saver")
 	r := watch(t, bus.Address)
+	r.until("the daemon's power-saver read", r.changes(1))
 	stranger, err := dbus.Connect(bus.Address)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer stranger.Close()
-	if err := stranger.Emit(lysprofile.ServicePath, dbusx.PropertiesInterface+".PropertiesChanged", lysprofile.Interface, map[string]dbus.Variant{lysprofile.Property: dbus.MakeVariant("power-saver")}, []string{}); err != nil {
+	if err := stranger.Emit(lysprofile.ServicePath, dbusx.PropertiesInterface+".PropertiesChanged", lysprofile.Interface, map[string]dbus.Variant{lysprofile.Property: dbus.MakeVariant("balanced")}, []string{}); err != nil {
 		t.Fatal(err)
 	}
 	var id string
@@ -163,16 +165,16 @@ func TestOnlyTheDaemonChangesTheProfile(t *testing.T) {
 	d.emit(map[string]dbus.Variant{lysprofile.Property: dbus.MakeVariant(int32(1))})
 	d.emit(map[string]dbus.Variant{lysprofile.Property: dbus.MakeVariant("turbo")})
 	r.until("the daemon's profiles that are no profile", func() bool { return len(r.errors) >= 2 })
-	if len(r.saver) != 0 || len(r.errors) != 2 {
-		t.Fatalf("changes %v and errors %v, want no change from another peer's PropertiesChanged in the daemon's name, and an error for each of the daemon's", r.saver, r.errors)
+	if len(r.saver) != 1 || len(r.errors) != 2 {
+		t.Fatalf("changes %v and errors %v, want only the power-saver read, no change from another peer's PropertiesChanged in the daemon's name, and an error for each of the daemon's", r.saver, r.errors)
 	}
 }
 
 func TestTheDescriptorsOfAPropertiesChangedAreClosed(t *testing.T) {
 	bus := dbustest.Start(t)
-	d := runDaemon(t, bus.Address, "balanced")
+	d := runDaemon(t, bus.Address, "power-saver")
 	r := watch(t, bus.Address)
-	r.until("the daemon's balanced profile read", r.holds)
+	r.until("the daemon's power-saver read", r.changes(1))
 	var p [2]int
 	if err := unix.Pipe2(p[:], unix.O_CLOEXEC); err != nil {
 		t.Fatal(err)
@@ -181,9 +183,8 @@ func TestTheDescriptorsOfAPropertiesChangedAreClosed(t *testing.T) {
 	defer unix.Close(read)
 	fd := dbus.UnixFD(write)
 	d.emit(map[string]dbus.Variant{"Handle": dbus.MakeVariant(fd)}, fd)
-	d.profile.Store("power-saver")
-	d.emit(map[string]dbus.Variant{lysprofile.Property: dbus.MakeVariant("power-saver"), "Handle": dbus.MakeVariant(fd)}, fd)
-	r.until("power-saver", r.changes(1))
+	d.emit(map[string]dbus.Variant{lysprofile.Property: dbus.MakeVariant("balanced"), "Handle": dbus.MakeVariant(fd)}, fd)
+	r.until("balanced", r.changes(2))
 	if err := unix.Close(write); err != nil {
 		t.Fatal(err)
 	}
@@ -191,8 +192,8 @@ func TestTheDescriptorsOfAPropertiesChangedAreClosed(t *testing.T) {
 	if n, err := unix.Poll(fds, 10_000); err != nil || n != 1 || fds[0].Revents&unix.POLLHUP == 0 {
 		t.Fatalf("poll the pipe = %d, %v, events %#x; want a hangup, every descriptor the watcher was handed for its write end closed", n, err, fds[0].Revents)
 	}
-	if len(r.saver) != 1 || !r.saver[0] || len(r.errors) != 0 {
-		t.Fatalf("changes %v and errors %v, want one change to power-saver", r.saver, r.errors)
+	if !slices.Equal(r.saver, []bool{true, false}) || len(r.errors) != 0 {
+		t.Fatalf("changes %v and errors %v, want power-saver and then balanced", r.saver, r.errors)
 	}
 }
 

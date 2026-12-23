@@ -5,6 +5,7 @@ package powerprofiles
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -84,7 +85,7 @@ func NewOn(conn *dbus.Conn) *System { return &System{conn: conn, client: profile
 // as unavailable with balanced active.
 func (s *System) Read(ctx context.Context) (Snapshot, error) {
 	active, err := s.client.Active(ctx)
-	if dbusx.Unowned(err) {
+	if errors.Is(err, dbusx.ErrNotRunning) {
 		return Snapshot{Active: ProfileBalanced}, nil
 	}
 	if err != nil {

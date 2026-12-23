@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/power/nap"
 )
 
@@ -65,8 +67,8 @@ func TestTheCallersUserAsksForItsUnitsSlack(t *testing.T) {
 		{"app-x.scope", 0},
 		{"app-x.scope", 2 * uint64(nap.MaxSlack)},
 	} {
-		if err := obj.CallWithContext(ctx, nap.Interface+"."+nap.SetTimerSlackName, 0, bad.unit, bad.ns).Err; err == nil {
-			t.Errorf("unit %q with slack %d ns was accepted", bad.unit, bad.ns)
+		if err := obj.CallWithContext(ctx, nap.Interface+"."+nap.SetTimerSlackName, 0, bad.unit, bad.ns).Err; dbusxtest.ErrorName(err) != dbusx.NameInvalidArgs {
+			t.Errorf("unit %q with slack %d ns: %v, want %s", bad.unit, bad.ns, err, dbusx.NameInvalidArgs)
 		}
 	}
 	if got := len(r.taken()); got != 1 {
