@@ -258,8 +258,8 @@ func TestAPullCutShortIsMadeGoodByTheNext(t *testing.T) {
 	}
 }
 
-func TestAMessageLeftByACutFirstFetchGoesOnceTheServerHasExpungedIt(t *testing.T) {
-	for _, s := range servers[:2] {
+func TestAMessageStoredUnderNoUIDValidityGoesOnceTheServerHasExpungedIt(t *testing.T) {
+	for _, s := range servers {
 		t.Run(s.name, func(t *testing.T) {
 			p := newPuller(t, s.start(t))
 			if _, err := p.store.AddMessages(context.Background(), p.folder, []store.NewMessage{{UID: 2}}); err != nil {
@@ -267,9 +267,61 @@ func TestAMessageLeftByACutFirstFetchGoesOnceTheServerHasExpungedIt(t *testing.T
 			}
 			p.expunge(2)
 			p.pull()
-			p.pull()
 			p.mirrors()
 		})
+	}
+}
+
+func TestAFirstFetchMakesGoodTheOneCutShortBeforeIt(t *testing.T) {
+	const window = 4
+	arrive := func(p *puller, n int) {
+		for i := range n {
+			appendInbox(p.t, p.admin, fmt.Sprintf("late %d", i))
+		}
+	}
+	for _, s := range servers {
+		for _, tc := range []struct {
+			name   string
+			change func(p *puller)
+		}{
+			{"nothing changed", func(*puller) {}},
+			{"a stored message expunged", func(p *puller) { p.expunge(held - 1) }},
+			{"every stored message expunged", func(p *puller) { p.expunge(held-3, held-2, held-1, held) }},
+			{"a stored message read, and out of the window", func(p *puller) { p.mark(imap.FlagSeen, held-1); arrive(p, window) }},
+			{"more unread arriving than the window holds", func(p *puller) { arrive(p, 2*window) }},
+			{"the folder made again", func(p *puller) {
+				if err := errors.Join(p.srv.User().Delete(account.Inbox), p.srv.User().Create(account.Inbox, nil)); err != nil {
+					p.t.Fatal(err)
+				}
+				arrive(p, 1)
+				if _, err := p.admin.Select(account.Inbox, nil).Wait(); err != nil {
+					p.t.Fatal(err)
+				}
+			}},
+		} {
+			t.Run(s.name+" "+tc.name, func(t *testing.T) {
+				p := newPuller(t, s.start(t))
+				p.engine.cfg.Account.InitialFetch = window
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				batches := 0
+				p.engine.cfg.Excerpts = &hooked{before: func() {
+					if batches++; batches == 2 {
+						cancel()
+					}
+				}}
+				if err := p.conn.sync(ctx, p.folder); !errors.Is(err, context.Canceled) {
+					t.Fatalf("a first fetch cancelled in its second batch: %v", err)
+				}
+				if stored := byUID(t, p.fixture, account.Inbox); len(stored) != window {
+					t.Fatalf("the fetch cut short left %d messages, want its first batch of %d", len(stored), window)
+				}
+				p.engine.cfg.Excerpts = excerpter{}
+				tc.change(p)
+				p.pull()
+				p.mirrors()
+			})
+		}
 	}
 }
 

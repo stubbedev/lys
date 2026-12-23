@@ -66,6 +66,8 @@ type FolderState struct {
 	HighestModSeq uint64
 }
 
+func (s FolderState) Fetched() bool { return s.UIDNext != 0 }
+
 type Mailbox struct {
 	Name  string
 	Role  mailapi.Role

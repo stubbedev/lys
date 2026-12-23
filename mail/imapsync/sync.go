@@ -148,16 +148,12 @@ func (c *conn) pull(ctx context.Context, id store.FolderID) (store.Folder, []sto
 	if err != nil {
 		return store.Folder{}, nil, err
 	}
-	initial := f.State.UIDValidity != sel.UIDValidity
-	if initial && f.State.UIDValidity != 0 {
-		e.cfg.Log.Printf("lys-mail: account %s: folder %q: UIDVALIDITY changed from %d to %d; fetching it again", e.cfg.Account.ID, f.Name, f.State.UIDValidity, sel.UIDValidity)
-		if err := e.cfg.Store.ResetFolder(ctx, f.ID, store.FolderState{}); err != nil {
-			return store.Folder{}, nil, e.fail(f.Name, "forget the folder's old messages", err)
-		}
-		if err := e.cfg.Cache.DropFolder(e.cached(f.Name)); err != nil {
-			return store.Folder{}, nil, e.fail(f.Name, "forget the folder's old messages", err)
+	if f.State.UIDValidity != sel.UIDValidity {
+		if f, err = c.restart(ctx, f, sel.UIDValidity); err != nil {
+			return store.Folder{}, nil, err
 		}
 	}
+	initial := !f.State.Fetched()
 	var added []store.Summary
 	var reconciled mailbox
 	if initial {
@@ -178,6 +174,8 @@ func (c *conn) pull(ctx context.Context, id store.FolderID) (store.Folder, []sto
 			return store.Folder{}, nil, e.fail(f.Name, "read the highest uid", err)
 		} else if ok {
 			state.UIDNext = span.High + 1
+		} else {
+			state.UIDNext = 1
 		}
 	}
 	if state != f.State {
@@ -194,6 +192,22 @@ func (c *conn) pull(ctx context.Context, id store.FolderID) (store.Folder, []sto
 		e.cfg.Events.Counts(e.cfg.Account.ID, f.Name, after.Unread)
 	}
 	return after, added, nil
+}
+
+func (c *conn) restart(ctx context.Context, f store.Folder, validity uint32) (store.Folder, error) {
+	e := c.e
+	if f.State.UIDValidity != 0 {
+		e.cfg.Log.Printf("lys-mail: account %s: folder %q: UIDVALIDITY changed from %d to %d; fetching it again", e.cfg.Account.ID, f.Name, f.State.UIDValidity, validity)
+	}
+	state := store.FolderState{UIDValidity: validity}
+	if err := e.cfg.Store.ResetFolder(ctx, f.ID, state); err != nil {
+		return store.Folder{}, e.fail(f.Name, "forget the folder's old messages", err)
+	}
+	if err := e.cfg.Cache.DropFolder(e.cached(f.Name)); err != nil {
+		return store.Folder{}, e.fail(f.Name, "forget the folder's old messages", err)
+	}
+	f.State = state
+	return f, nil
 }
 
 func newestFirst(uids []imap.UID, limit int) []imap.UID {
@@ -231,6 +245,15 @@ func (c *conn) fetchUIDs(ctx context.Context, f store.Folder, uids []imap.UID) (
 
 func (c *conn) initialFetch(ctx context.Context, f store.Folder, sel *imap.SelectData) error {
 	e := c.e
+	left, ok, err := e.cfg.Store.UIDBounds(ctx, f.ID)
+	if err != nil {
+		return e.fail(f.Name, "read the uid range a fetch cut short left", err)
+	}
+	if ok {
+		if err := c.reconcile(ctx, f, sel, left, mailbox{}); err != nil {
+			return err
+		}
+	}
 	n := sel.NumMessages
 	window := min(n, intconv.Clamp[uint32](e.cfg.Account.InitialFetch))
 	for top := n; top > n-window; {
@@ -242,16 +265,14 @@ func (c *conn) initialFetch(ctx context.Context, f store.Folder, sel *imap.Selec
 		}
 		top = bottom - 1
 	}
-	unseen, err := c.searchUIDs(f, &imap.SearchCriteria{NotFlag: []imap.Flag{imap.FlagSeen}})
+	if n == window {
+		return nil
+	}
+	var older imap.SeqSet
+	older.AddRange(1, n-window)
+	unseen, err := c.searchUIDs(f, &imap.SearchCriteria{SeqNum: []imap.SeqSet{older}, NotFlag: []imap.Flag{imap.FlagSeen}})
 	if err != nil {
 		return err
-	}
-	span, ok, err := e.cfg.Store.UIDBounds(ctx, f.ID)
-	if err != nil {
-		return e.fail(f.Name, "read the lowest uid", err)
-	}
-	if ok {
-		unseen = slices.DeleteFunc(unseen, func(u imap.UID) bool { return store.UID(u) >= span.Low })
 	}
 	_, err = c.fetchUIDs(ctx, f, newestFirst(unseen, MaxUnseen))
 	return err
