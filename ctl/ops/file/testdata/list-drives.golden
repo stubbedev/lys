@@ -1,0 +1,5 @@
+  [1mDrive[0m    [1mState[0m           [1mSize[0m  [1mMounted at[0m            [1mDevice[0m
+[35m●[0m [35mSTICK[0m    [32mmounted[0m     [35m16.0 GiB[0m  [35m/run/media/ann/STICK[0m  [2m/dev/sdb1[0m
+  Backup   [33mlocked[0m       2.0 TiB                        [2m/dev/sdc1[0m
+  Data     [2munmounted[0m  512.0 GiB                        [2m/dev/sda2[0m
+  Pixel 7  [2munmounted[0m                                   [2mmtp://1-3/[0m

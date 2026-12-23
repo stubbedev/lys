@@ -387,6 +387,7 @@
       "ctl/ops/auth",
       "ctl/ops/bluetooth",
       "ctl/ops/config",
+      "ctl/ops/file",
       "ctl/ops/icon",
       "ctl/ops/network",
       "ctl/ops/secret",
@@ -555,6 +556,57 @@
       "errors",
       "path/filepath",
       "slices",
+      "testing"
+    ]
+  },
+  "ctl/ops/file": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/launch",
+      "ctl/ops/internal/named",
+      "desktop/desktopentry",
+      "desktop/filemanager",
+      "desktop/fileops",
+      "desktop/mounttable",
+      "desktop/vfs",
+      "desktop/vfs/netfs",
+      "desktop/vfs/passwords",
+      "lib/dbusx",
+      "lib/recentfiles",
+      "lib/third_party/godbus",
+      "lib/xdg",
+      "secrets/client",
+      "shell/service/fileindex",
+      "shell/service/mtp",
+      "shell/service/udisks"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "iter",
+      "os",
+      "path/filepath",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "desktop/mtp/usb",
+      "desktop/opener/openertest",
+      "desktop/vfs/mtpfs/mtpfstest",
+      "desktop/vfs/sftpfs/sftptest",
+      "lib/dbustest",
+      "lib/testbuild",
+      "lib/testhome",
+      "secrets/secretstest",
+      "shell/service/udisks/udiskstest"
+    ],
+    "testExternal": [
+      "golang.org/x/crypto/ssh/knownhosts",
       "testing"
     ]
   },
@@ -1353,8 +1405,30 @@
       "testing"
     ]
   },
+  "desktop/filemanager": {
+    "imports": [
+      "lib/fileuri",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "path/filepath",
+      "strings"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/dbusx",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "slices",
+      "testing"
+    ]
+  },
   "desktop/fileops": {
     "imports": [
+      "desktop/mounttable",
       "desktop/vfs",
       "lib/fileuri",
       "lib/xdg"
@@ -2085,6 +2159,31 @@
       "image/color",
       "image/png",
       "reflect",
+      "testing"
+    ]
+  },
+  "desktop/mounttable": {
+    "imports": [
+      "lib/intconv",
+      "lib/procstat"
+    ],
+    "external": [
+      "bufio",
+      "bytes",
+      "errors",
+      "golang.org/x/sys/unix",
+      "io",
+      "log",
+      "os",
+      "os/user",
+      "strings"
+    ],
+    "testImports": [
+      "lib/testhome",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "slices",
       "testing"
     ]
   },
@@ -4418,7 +4517,8 @@
     ],
     "external": [
       "context",
-      "fmt"
+      "fmt",
+      "path/filepath"
     ],
     "testImports": [
       "desktop/vfs/ftpfs/ftptest"
@@ -4427,6 +4527,23 @@
       "errors",
       "golang.org/x/net/webdav",
       "net/http/httptest",
+      "testing"
+    ]
+  },
+  "desktop/vfs/passwords": {
+    "imports": [
+      "desktop/vfs"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "fmt"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
       "testing"
     ]
   },
@@ -4544,6 +4661,7 @@
   },
   "files/internal/filemanager1": {
     "imports": [
+      "desktop/filemanager",
       "desktop/vfs",
       "lib/dbusx",
       "lib/third_party/godbus",
@@ -4572,6 +4690,7 @@
       "desktop/htmlview",
       "desktop/i18n",
       "desktop/mime",
+      "desktop/mounttable",
       "desktop/opener",
       "desktop/shell/apptheme",
       "desktop/shell/preview",
@@ -4582,6 +4701,7 @@
       "desktop/vfs",
       "desktop/vfs/localcopy",
       "desktop/vfs/mtpfs",
+      "desktop/vfs/passwords",
       "files/internal/filemanager1",
       "files/internal/locale",
       "lib/archive",
@@ -4593,6 +4713,7 @@
       "secrets/client",
       "shell/service/mtp",
       "shell/service/udisks",
+      "shell/service/udisks/volumename",
       "shell/shell/filebrowser",
       "shell/shell/keys",
       "shell/shell/quicklook",
@@ -4619,6 +4740,7 @@
       "time"
     ],
     "testImports": [
+      "desktop/filemanager",
       "desktop/icons",
       "desktop/mime/mimetest",
       "desktop/mtp/usb",
@@ -11528,9 +11650,11 @@
       "desktop/compositor",
       "desktop/config",
       "desktop/desktopentry",
+      "desktop/filemanager",
       "desktop/fileops",
       "desktop/identity",
       "desktop/mime",
+      "desktop/mounttable",
       "desktop/opener",
       "desktop/service/clipboard",
       "desktop/service/mpris",
@@ -11542,7 +11666,6 @@
       "desktop/terminal",
       "lib/dbusx",
       "lib/fdnotify",
-      "lib/fileuri",
       "lib/logind",
       "lib/portaldialogs",
       "lib/third_party/godbus",
@@ -11571,6 +11694,7 @@
       "shell/service/sni",
       "shell/service/sysinfo",
       "shell/service/udisks",
+      "shell/service/udisks/volumename",
       "shell/shell/screenshot"
     ],
     "external": [
@@ -15019,7 +15143,8 @@
     "testImports": [
       "lib/testhome",
       "lib/waittest",
-      "shell/service/udisks/udiskstest"
+      "shell/service/udisks/udiskstest",
+      "shell/service/udisks/volumename"
     ],
     "testExternal": [
       "strings",
@@ -15587,6 +15712,7 @@
     "imports": [
       "desktop/config",
       "desktop/desktopentry",
+      "desktop/filemanager",
       "desktop/identity",
       "desktop/imagedecode/helped",
       "desktop/launchermatch",
@@ -15596,7 +15722,6 @@
       "desktop/terminal",
       "desktop/thumbnail",
       "lib/dbusx",
-      "lib/fileuri",
       "lib/xdg"
     ],
     "external": [
@@ -16788,12 +16913,12 @@
   },
   "shell/service/udisks": {
     "imports": [
-      "desktop/i18n",
       "lib/dbusx",
       "lib/logutil",
       "lib/third_party/godbus"
     ],
     "external": [
+      "bytes",
       "cmp",
       "context",
       "errors",
@@ -16808,14 +16933,16 @@
       "unsafe"
     ],
     "testImports": [
-      "desktop/i18n/locales/shell",
+      "desktop/i18n",
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
       "lib/testhome",
       "lib/waittest",
-      "shell/service/udisks/udiskstest"
+      "shell/service/udisks/udiskstest",
+      "shell/service/udisks/volumename"
     ],
     "testExternal": [
+      "path",
       "sync/atomic",
       "testing",
       "time"
@@ -16832,6 +16959,7 @@
     "external": [
       "maps",
       "os",
+      "path",
       "path/filepath",
       "slices",
       "sync",
@@ -16844,6 +16972,20 @@
     "testExternal": [
       "errors",
       "fmt"
+    ]
+  },
+  "shell/service/udisks/volumename": {
+    "imports": [
+      "desktop/i18n",
+      "shell/service/udisks"
+    ],
+    "testImports": [
+      "desktop/i18n/locales/shell",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "strings",
+      "testing"
     ]
   },
   "shell/service/userunits": {
@@ -16954,6 +17096,7 @@
       "desktop/jinja",
       "desktop/logging",
       "desktop/mime",
+      "desktop/mounttable",
       "desktop/opener",
       "desktop/pango",
       "desktop/portal/permissions",
@@ -17098,6 +17241,7 @@
       "shell/service/translate",
       "shell/service/treeman",
       "shell/service/udisks",
+      "shell/service/udisks/volumename",
       "shell/service/userunits",
       "shell/service/weather",
       "shell/shell/colorpicker",
@@ -17356,6 +17500,7 @@
       "desktop/htmlview",
       "desktop/i18n",
       "desktop/mime",
+      "desktop/mounttable",
       "desktop/shell/preview",
       "desktop/shell/widgets",
       "desktop/styling",
@@ -17364,10 +17509,10 @@
       "desktop/vfs/localcopy",
       "desktop/vfs/mtpfs",
       "desktop/vfs/netfs",
+      "desktop/vfs/passwords",
       "lib/atomicfile",
       "lib/fileuri",
       "lib/intconv",
-      "lib/procstat",
       "lib/recentfiles",
       "lib/render",
       "lib/text",
@@ -17387,20 +17532,17 @@
     ],
     "external": [
       "bufio",
-      "bytes",
       "cmp",
       "context",
       "crypto/x509",
       "errors",
       "fmt",
       "github.com/stubbedev/fsd",
-      "golang.org/x/sys/unix",
       "image",
       "io",
       "io/fs",
       "log",
       "os",
-      "os/user",
       "path/filepath",
       "slices",
       "strings",
@@ -17426,14 +17568,17 @@
       "lib/waittest",
       "lib/wmipc",
       "shell/service/udisks/udiskstest",
+      "shell/service/udisks/volumename",
       "shell/shell/filebrowser/browsertest",
       "ui/anim",
       "ui/menutest"
     ],
     "testExternal": [
+      "bytes",
       "golang.org/x/crypto/ssh",
       "golang.org/x/crypto/ssh/knownhosts",
       "golang.org/x/net/webdav",
+      "golang.org/x/sys/unix",
       "image/color",
       "image/jpeg",
       "image/png",

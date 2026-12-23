@@ -71,6 +71,16 @@ func (a Apps) Find(name string) (desktopentry.App, error) {
 	})
 }
 
+// Opener is the application that opens target.
+func (a Apps) Opener(target Target) (desktopentry.App, error) {
+	parsed, err := opener.ParseTarget(string(target))
+	if err != nil {
+		return desktopentry.App{}, err
+	}
+	app, _, err := a.resolver().Handler(parsed)
+	return app, err
+}
+
 // Launch starts app, on targets when there are any.
 func (a Apps) Launch(app desktopentry.App, targets []Target) error {
 	defer a.spawner.Settle()
