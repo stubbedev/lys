@@ -24,12 +24,7 @@ func TestSigAlignmentMatchesTheTypes(t *testing.T) {
 // an array of them decodes element by element.
 func TestBoolsRoundTripAtTheirWireAlignment(t *testing.T) {
 	for _, v := range []any{true, []bool{true, false, true}} {
-		msg := new(bytes.Buffer)
-		enc := newEncoder(msg, binary.LittleEndian, make([]int, 0))
-		if err := enc.Encode(byte(1), v); err != nil {
-			t.Fatal(err)
-		}
-		dec := newDecoder(bytes.NewReader(msg.Bytes()), binary.LittleEndian, nil)
+		dec := newDecoder(bytes.NewReader(encodedBody(t, binary.LittleEndian, byte(1), v)), binary.LittleEndian, nil)
 		got, err := dec.Decode(SignatureOf(byte(1), v))
 		if err != nil {
 			t.Fatal(err)

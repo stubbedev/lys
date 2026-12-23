@@ -78,7 +78,7 @@ func TestFixedSizeArraysRoundTripInBothByteOrders(t *testing.T) {
 		[]byte{0, 1, 0xff},
 		[]int32{},
 	}
-	for _, order := range []binary.ByteOrder{binary.LittleEndian, binary.BigEndian} {
+	for _, order := range []byteOrder{binary.LittleEndian, binary.BigEndian} {
 		for _, want := range values {
 			body := encodedBody(t, order, uint8(1), want, uint8(2))
 			sig := SignatureOf(uint8(1), want, uint8(2))

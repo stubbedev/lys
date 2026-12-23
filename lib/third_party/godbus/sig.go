@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"sync"
 )
 
 // basicTypeOf is the type a basic type's signature byte decodes to
@@ -119,10 +120,8 @@ func getSignature(t reflect.Type, depth depthCounter) (sig string) {
 			return "g"
 		}
 		var s strings.Builder
-		for field := range t.Fields() {
-			if field.PkgPath == "" && field.Tag.Get("dbus") != "-" {
-				s.WriteString(getSignature(field.Type, depth.EnterStruct()))
-			}
+		for _, i := range wireFields(t) {
+			s.WriteString(getSignature(t.Field(i).Type, depth.EnterStruct()))
 		}
 		if len(s.String()) == 0 {
 			panic(InvalidTypeError{t})
@@ -139,6 +138,26 @@ func getSignature(t reflect.Type, depth depthCounter) (sig string) {
 		return "v"
 	}
 	panic(InvalidTypeError{t})
+}
+
+// wireFieldsOf holds what wireFields found for each struct type, a []int.
+var wireFieldsOf sync.Map
+
+// wireFields are the indices of the fields of struct type t that a message
+// carries: the exported ones not tagged `dbus:"-"` (lys-lib patch: found
+// once for each type, as reflect allocates to describe a field).
+func wireFields(t reflect.Type) []int {
+	if fields, ok := wireFieldsOf.Load(t); ok {
+		return fields.([]int)
+	}
+	var fields []int
+	for i := range t.NumField() {
+		if field := t.Field(i); field.PkgPath == "" && field.Tag.Get("dbus") != "-" {
+			fields = append(fields, i)
+		}
+	}
+	found, _ := wireFieldsOf.LoadOrStore(t, fields)
+	return found.([]int)
 }
 
 // ParseSignature returns the signature represented by this string, or a

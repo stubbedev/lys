@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -235,67 +236,110 @@ func DecodeMessage(rd io.Reader) (msg *Message, err error) {
 	return DecodeMessageWithFDs(rd, nil)
 }
 
-type nullwriter struct{}
+// The first byte of a message says its byte order.
+const (
+	littleEndianMark = 'l'
+	bigEndianMark    = 'B'
+)
 
-func (nullwriter) Write(p []byte) (cnt int, err error) {
-	return len(p), nil
-}
-
-func (msg *Message) CountFds() (int, error) {
-	if len(msg.Body) == 0 {
-		return 0, nil
-	}
-	enc := newEncoder(nullwriter{}, nativeEndian(), make([]int, 0))
-	err := enc.Encode(msg.Body...)
-	return len(enc.fds), err
-}
-
-func (msg *Message) EncodeToWithFDs(out io.Writer, order binary.ByteOrder) (fds []int, err error) {
-	if err := msg.validateHeader(); err != nil {
-		return nil, err
-	}
-	var vs [7]any
+// orderMark is the byte a message in the given order starts with.
+func orderMark(order binary.ByteOrder) (byte, error) {
 	switch order {
 	case binary.LittleEndian:
-		vs[0] = byte('l')
+		return littleEndianMark, nil
 	case binary.BigEndian:
-		vs[0] = byte('B')
-	default:
-		return nil, errors.New("dbus: invalid byte order")
+		return bigEndianMark, nil
 	}
-	body := new(bytes.Buffer)
-	fds = make([]int, 0)
-	enc := newEncoder(body, order, fds)
-	if len(msg.Body) != 0 {
-		err = enc.Encode(msg.Body...)
-		if err != nil {
-			return
+	return 0, errors.New("dbus: invalid byte order")
+}
+
+// markedOrder is the byte order of a message that starts with mark.
+func markedOrder(mark byte) (byteOrder, error) {
+	switch mark {
+	case littleEndianMark:
+		return binary.LittleEndian, nil
+	case bigEndianMark:
+		return binary.BigEndian, nil
+	}
+	return nil, InvalidMessageError("invalid byte order")
+}
+
+const (
+	// maxMessageLen is the maximum length of a message in bytes, header
+	// included, as defined by the D-Bus specification.
+	maxMessageLen = 1 << 27
+	// fixedHeaderLen is the length of what every message starts with: the
+	// fixed fields and the length of the array of the others.
+	fixedHeaderLen = 16
+	// bodyLenOffset is where in it the length of the body is.
+	bodyLenOffset = 4
+)
+
+// encode makes msg the contents of enc, in one pass (lys-lib patch:
+// upstream encoded the body once to count its descriptors and again to
+// send it).
+//
+// The number of descriptors is known once the body is encoded and belongs
+// in the header before it. Its field is last among the header's, starts
+// where the body would without it, and is as long as the alignment both
+// have, so putting it in moves the body and changes no padding.
+func (msg *Message) encode(enc *encoder) (err error) {
+	defer encodeFailure(&err)
+	if err := msg.validateHeader(); err != nil {
+		return err
+	}
+	mark, err := orderMark(enc.order)
+	if err != nil {
+		return err
+	}
+	enc.reset()
+	enc.buf = append(enc.buf, mark, byte(msg.Type), byte(msg.Flags), protoVersion)
+	enc.putUint32(0)
+	enc.putUint32(msg.serial)
+	fields := enc.openArray(8)
+	for field := range FieldUnixFDs {
+		if value, ok := msg.Headers[field]; ok {
+			enc.align(8)
+			enc.buf = append(enc.buf, byte(field))
+			enc.putVariant(value, 0)
 		}
 	}
-	vs[1] = msg.Type
-	vs[2] = msg.Flags
-	vs[3] = protoVersion
-	vs[4] = uint32(len(body.Bytes()))
-	vs[5] = msg.serial
-	headers := make([]header, 0, len(msg.Headers))
-	for k, v := range msg.Headers {
-		headers = append(headers, header{byte(k), v})
-	}
-	vs[6] = headers
-	var buf bytes.Buffer
-	enc = newEncoder(&buf, order, enc.fds)
-	err = enc.Encode(vs[:]...)
-	if err != nil {
-		return
-	}
+	fieldsEnd := len(enc.buf)
 	enc.align(8)
-	if _, err := body.WriteTo(&buf); err != nil {
+	body := len(enc.buf)
+	enc.encodeAll(msg.Body)
+	bodyLen := len(enc.buf) - body
+	declared, declares := msg.Headers[FieldUnixFDs].value.(uint32)
+	if len(enc.fds) != 0 {
+		declared, declares = uint32(len(enc.fds)), true
+	}
+	if declares {
+		field := enc.order.AppendUint32([]byte{byte(FieldUnixFDs), 1, 'u', 0}, declared)
+		enc.buf = slices.Insert(enc.buf, body, field...)
+		fieldsEnd = body + len(field)
+	}
+	if fieldsEnd-fields.elements > maxArrayLen || len(enc.buf) > maxMessageLen {
+		return InvalidMessageError("message is too long")
+	}
+	enc.order.PutUint32(enc.buf[fields.length:], uint32(fieldsEnd-fields.elements))
+	enc.order.PutUint32(enc.buf[bodyLenOffset:], uint32(bodyLen))
+	return nil
+}
+
+// EncodeToWithFDs is EncodeTo for a message whose body holds descriptors,
+// which it returns in the order the message names them, for the caller to
+// pass along with it. The message declares as many of them as its body
+// holds, whatever its headers say.
+func (msg *Message) EncodeToWithFDs(out io.Writer, order binary.ByteOrder) (fds []int, err error) {
+	wire, ok := order.(byteOrder)
+	if !ok {
+		return nil, errors.New("dbus: invalid byte order")
+	}
+	enc := newEncoder(wire)
+	if err := msg.encode(enc); err != nil {
 		return nil, err
 	}
-	if buf.Len() > 1<<27 {
-		return nil, InvalidMessageError("message is too long")
-	}
-	if _, err := buf.WriteTo(out); err != nil {
+	if _, err := out.Write(enc.buf); err != nil {
 		return nil, err
 	}
 	return enc.fds, nil
@@ -312,7 +356,7 @@ func (msg *Message) EncodeTo(out io.Writer, order binary.ByteOrder) (err error) 
 // IsValid checks whether msg is a valid message and returns an
 // InvalidMessageError or FormatError if it is not.
 func (msg *Message) IsValid() error {
-	return msg.EncodeTo(io.Discard, nativeEndian())
+	return msg.encode(newEncoder(nativeEndian()))
 }
 
 func (msg *Message) validateHeader() error {

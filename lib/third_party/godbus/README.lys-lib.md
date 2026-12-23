@@ -119,13 +119,33 @@ Drop the copy once upstream carries every fix below.
   the transports a build leaves out) and functions called on use
   (`nativeEndian`, the signature sets). Pinned by
   `TestImportingCostsNothing`.
-- `encoder.go`, case `variantType`, and `lys_encode_as.go`: a Variant's
+- `lys_encode_as.go` (with `encoder.go`'s `putVariant`): a Variant's
   value is encoded by the Variant's signature. `decode` returns a struct as
   `[]any`, which the Go-type encoder wrote as an array of variants under the
   struct signature: a malformed message, which dbus-daemon answers by
   disconnecting the sender. Echoing a decoded GIcon (DynamicLauncher's
   PrepareInstall) killed the portal's bus connection. Pinned by
   `TestDecodedStructsReencode`.
+- `encoder.go`, `lys_encode_as.go`, `message.go`'s `encode` and the
+  transports' `SendMessage`: a message is encoded once, by appending to one
+  buffer, which the unix transport keeps between messages (up to 16 KiB).
+  An array's length is reserved and filled in after its elements, and the
+  descriptors are collected on the way, so the `UNIX_FDS` field, last of
+  the header, is put in once the body is encoded. Upstream encoded each
+  message twice, the first time (`CountFds`, gone) to count its
+  descriptors, through a buffer and an encoder for every container and
+  `binary.Write` for every integer: a player's `PropertiesChanged` took 212
+  allocations and a boolean reply 48, where both take none. The bytes are
+  the same, with the header fields always in the order of their codes. The
+  message declares the descriptors its body holds, and the caller's headers
+  are left alone; `EncodeToWithFDs` declared what the headers said. A
+  message with descriptors that the socket's buffer does not take in one
+  piece is finished, where upstream returned `io.ErrShortWrite` with half
+  of it sent. An array above 64 MiB is refused for dicts too. Pinned by
+  `lys_encode_test.go`.
+- `sig.go`, `wireFields`: the fields of a struct that go on the wire are
+  found once for each type, for its signature, its encoding and `Store`
+  alike.
 - `lys_file_reply.go` (with `sig.go`, `encoder.go`, `dbus.go`,
   `export.go`): `*os.File` marshals as `h`, and the files an exported
   method replies are closed once the reply is sent. A method returning a

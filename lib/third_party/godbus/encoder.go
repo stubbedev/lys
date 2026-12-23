@@ -1,251 +1,253 @@
 package dbus
 
 import (
-	"bytes"
 	"encoding/binary"
-	"io"
+	"math"
 	"os"
 	"reflect"
 	"strings"
 	"unicode/utf8"
 )
 
-// An encoder encodes values to the D-Bus wire format.
+// byteOrder is a byte order that can also append.
+type byteOrder interface {
+	binary.ByteOrder
+	binary.AppendByteOrder
+}
+
+// An encoder appends values in the D-Bus wire format to buf, aligned from
+// its start, and collects the descriptors among them in fds (lys-lib
+// patch: upstream wrote each value to an io.Writer and each container
+// through a buffer and an encoder of its own).
 type encoder struct {
-	out   io.Writer
+	buf   []byte
 	fds   []int
-	order binary.ByteOrder
-	pos   int
+	order byteOrder
 }
 
-// NewEncoder returns a new encoder that writes to out in the given byte order.
-func newEncoder(out io.Writer, order binary.ByteOrder, fds []int) *encoder {
-	enc := newEncoderAtOffset(out, 0, order, fds)
-	return enc
+func newEncoder(order byteOrder) *encoder {
+	return &encoder{order: order}
 }
 
-// newEncoderAtOffset returns a new encoder that writes to out in the given
-// byte order. Specify the offset to initialize pos for proper alignment
-// computation.
-func newEncoderAtOffset(out io.Writer, offset int, order binary.ByteOrder, fds []int) *encoder {
-	enc := new(encoder)
-	enc.out = out
-	enc.order = order
-	enc.pos = offset
-	enc.fds = fds
-	return enc
+// encoderKeeps is the largest buffer an encoder that is used again holds
+// on to between messages.
+const encoderKeeps = 16 << 10
+
+// reset empties the encoder for the next message, and gives back the
+// buffer of an unusually large one.
+func (enc *encoder) reset() {
+	enc.buf = enc.buf[:0]
+	if cap(enc.buf) > encoderKeeps {
+		enc.buf = nil
+	}
+	enc.fds = enc.fds[:0]
 }
 
-// Aligns the next output to be on a multiple of n. Panics on write errors.
+// align pads the output to a multiple of n.
 func (enc *encoder) align(n int) {
-	pad := enc.padding(0, n)
-	if pad > 0 {
-		empty := make([]byte, pad)
-		if _, err := enc.out.Write(empty); err != nil {
-			panic(err)
-		}
-		enc.pos += pad
-	}
+	var zeros [8]byte
+	enc.buf = append(enc.buf, zeros[:padding(len(enc.buf), n)]...)
 }
 
-// pad returns the number of bytes of padding, based on current position and additional offset.
-// and alignment.
-func (enc *encoder) padding(offset, algn int) int {
-	abs := enc.pos + offset
-	if abs%algn != 0 {
-		newabs := (abs + algn - 1) & ^(algn - 1)
-		return newabs - abs
-	}
-	return 0
+// padding is the number of bytes from pos to the next multiple of n, a
+// power of two.
+func padding(pos, n int) int {
+	return -pos & (n - 1)
 }
 
-// Calls binary.Write(enc.out, enc.order, v) and panics on write errors.
-func (enc *encoder) binwrite(v any) {
-	if err := binary.Write(enc.out, enc.order, v); err != nil {
-		panic(err)
-	}
+func (enc *encoder) putUint32(v uint32) {
+	enc.align(4)
+	enc.buf = enc.order.AppendUint32(enc.buf, v)
 }
 
-// Encode encodes the given values to the underlying reader. All written values
-// are aligned properly as required by the D-Bus spec.
+func (enc *encoder) putString(s string) {
+	if !utf8.ValidString(s) {
+		panic(FormatError("input has a not-utf8 char in string"))
+	}
+	if strings.IndexByte(s, 0) != -1 {
+		panic(FormatError("input has a null char('\\000') in string"))
+	}
+	enc.putUint32(uint32(len(s)))
+	enc.buf = append(enc.buf, s...)
+	enc.buf = append(enc.buf, 0)
+}
+
+func (enc *encoder) putSignature(sig Signature) {
+	enc.buf = append(enc.buf, byte(len(sig.str)))
+	enc.buf = append(enc.buf, sig.str...)
+	enc.buf = append(enc.buf, 0)
+}
+
+func (enc *encoder) putFD(fd int) {
+	enc.putUint32(uint32(len(enc.fds)))
+	enc.fds = append(enc.fds, fd)
+}
+
+func (enc *encoder) putVariant(v Variant, depth int) {
+	checkDepth(depth + 1)
+	enc.putSignature(v.sig)
+	// lys-lib patch: by the signature (lys_encode_as.go).
+	enc.encodeAs(reflect.ValueOf(v.value), v.sig.str, depth+1)
+}
+
+// wireArray is an array being encoded: where its length goes and where
+// its elements start.
+type wireArray struct{ length, elements int }
+
+// openArray reserves the length of an array whose elements align to
+// elemAlign and pads to the first of them, which an empty array does too.
+func (enc *encoder) openArray(elemAlign int) wireArray {
+	enc.putUint32(0)
+	length := len(enc.buf) - 4
+	enc.align(elemAlign)
+	return wireArray{length: length, elements: len(enc.buf)}
+}
+
+// closeArray fills in the length of an array whose elements are encoded.
+func (enc *encoder) closeArray(a wireArray) {
+	n := len(enc.buf) - a.elements
+	if n > maxArrayLen {
+		panic(FormatError("input exceeds array size limitation"))
+	}
+	enc.order.PutUint32(enc.buf[a.length:], uint32(n))
+}
+
+// Encode appends the given values, each aligned as the D-Bus
+// specification requires.
 func (enc *encoder) Encode(vs ...any) (err error) {
-	defer func() {
-		v := recover()
-		if v == nil {
-			return
-		}
-		e, ok := v.(error)
-		if !ok {
-			// Not ours; re-panic.
-			panic(v)
-		}
-		err = e
-	}()
-	for _, v := range vs {
-		enc.encode(reflect.ValueOf(v), 0)
-	}
+	defer encodeFailure(&err)
+	enc.encodeAll(vs)
 	return nil
 }
 
-// encode encodes the given value to the writer and panics on error. depth holds
-// the depth of the container nesting.
-func (enc *encoder) encode(v reflect.Value, depth int) {
+func (enc *encoder) encodeAll(vs []any) {
+	for _, v := range vs {
+		enc.encode(reflect.ValueOf(v), 0)
+	}
+}
+
+// encodeFailure, deferred, makes the error that ended the encoding err.
+func encodeFailure(err *error) {
+	v := recover()
+	if v == nil {
+		return
+	}
+	e, ok := v.(error)
+	if !ok {
+		// Not ours; re-panic.
+		panic(v)
+	}
+	*err = e
+}
+
+func checkDepth(depth int) {
 	if depth > 64 {
 		panic(FormatError("input exceeds depth limitation"))
 	}
-	enc.align(alignment(v.Type()))
+}
+
+// encode appends the given value and panics on error. depth holds the
+// depth of the container nesting.
+func (enc *encoder) encode(v reflect.Value, depth int) {
+	checkDepth(depth)
+	t := v.Type()
+	enc.align(alignment(t))
 	switch v.Kind() {
 	case reflect.Uint8:
-		var b [1]byte
-		b[0] = byte(v.Uint())
-		if _, err := enc.out.Write(b[:]); err != nil {
-			panic(err)
-		}
-		enc.pos++
+		enc.buf = append(enc.buf, byte(v.Uint()))
 	case reflect.Bool:
 		if v.Bool() {
-			enc.encode(reflect.ValueOf(uint32(1)), depth)
+			enc.putUint32(1)
 		} else {
-			enc.encode(reflect.ValueOf(uint32(0)), depth)
+			enc.putUint32(0)
 		}
 	case reflect.Int16:
-		enc.binwrite(int16(v.Int()))
-		enc.pos += 2
+		enc.buf = enc.order.AppendUint16(enc.buf, uint16(v.Int()))
 	case reflect.Uint16:
-		enc.binwrite(uint16(v.Uint()))
-		enc.pos += 2
+		enc.buf = enc.order.AppendUint16(enc.buf, uint16(v.Uint()))
 	case reflect.Int, reflect.Int32:
-		if v.Type() == reflect.TypeFor[UnixFD]() {
-			fd := v.Int()
-			idx := len(enc.fds)
-			enc.fds = append(enc.fds, int(fd))
-			enc.binwrite(uint32(idx))
+		if t == reflect.TypeFor[UnixFD]() {
+			enc.putFD(int(v.Int()))
 		} else {
-			enc.binwrite(int32(v.Int()))
+			enc.putUint32(uint32(v.Int()))
 		}
-		enc.pos += 4
 	case reflect.Uint, reflect.Uint32:
-		enc.binwrite(uint32(v.Uint()))
-		enc.pos += 4
+		enc.putUint32(uint32(v.Uint()))
 	case reflect.Int64:
-		enc.binwrite(v.Int())
-		enc.pos += 8
+		enc.buf = enc.order.AppendUint64(enc.buf, uint64(v.Int()))
 	case reflect.Uint64:
-		enc.binwrite(v.Uint())
-		enc.pos += 8
+		enc.buf = enc.order.AppendUint64(enc.buf, v.Uint())
 	case reflect.Float64:
-		enc.binwrite(v.Float())
-		enc.pos += 8
+		enc.buf = enc.order.AppendUint64(enc.buf, math.Float64bits(v.Float()))
 	case reflect.String:
-		str := v.String()
-		if !utf8.ValidString(str) {
-			panic(FormatError("input has a not-utf8 char in string"))
+		s := v.String()
+		if t == reflect.TypeFor[ObjectPath]() && !ObjectPath(s).IsValid() {
+			panic(FormatError("invalid object path"))
 		}
-		if strings.IndexByte(str, byte(0)) != -1 {
-			panic(FormatError("input has a null char('\\000') in string"))
-		}
-		if v.Type() == reflect.TypeFor[ObjectPath]() {
-			if !ObjectPath(str).IsValid() {
-				panic(FormatError("invalid object path"))
-			}
-		}
-		enc.encode(reflect.ValueOf(uint32(len(str))), depth)
-		b := make([]byte, v.Len()+1)
-		copy(b, str)
-		b[len(b)-1] = 0
-		n, err := enc.out.Write(b)
-		if err != nil {
-			panic(err)
-		}
-		enc.pos += n
+		enc.putString(s)
 	case reflect.Pointer:
-		if v.Type() == fileType() {
+		if f, ok := reflect.TypeAssert[*os.File](v); ok {
 			// lys-lib patch: the file's descriptor, as a UnixFD.
-			enc.encode(reflect.ValueOf(UnixFD(v.Interface().(*os.File).Fd())), depth)
+			enc.putFD(int(UnixFD(f.Fd())))
 			break
 		}
 		enc.encode(v.Elem(), depth)
 	case reflect.Slice, reflect.Array:
-		// Lookahead offset: 4 bytes for uint32 length (with alignment),
-		// plus alignment for elements.
-		n := enc.padding(0, 4) + 4
-		offset := enc.pos + n + enc.padding(n, alignment(v.Type().Elem()))
-
-		var buf bytes.Buffer
-		bufenc := newEncoderAtOffset(&buf, offset, enc.order, enc.fds)
-
-		for i := 0; i < v.Len(); i++ {
-			bufenc.encode(v.Index(i), depth+1)
+		a := enc.openArray(alignment(t.Elem()))
+		if v.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Uint8 && v.Len() != 0 {
+			checkDepth(depth + 1)
+			enc.buf = append(enc.buf, v.Bytes()...)
+		} else {
+			for i := range v.Len() {
+				enc.encode(v.Index(i), depth+1)
+			}
 		}
-
-		if buf.Len() > maxArrayLen {
-			panic(FormatError("input exceeds array size limitation"))
-		}
-
-		enc.fds = bufenc.fds
-		enc.encode(reflect.ValueOf(uint32(buf.Len())), depth)
-		length := buf.Len()
-		enc.align(alignment(v.Type().Elem()))
-		if _, err := buf.WriteTo(enc.out); err != nil {
-			panic(err)
-		}
-		enc.pos += length
+		enc.closeArray(a)
 	case reflect.Struct:
-		switch t := v.Type(); t {
-		case reflect.TypeFor[Signature]():
-			str := v.Field(0)
-			enc.encode(reflect.ValueOf(byte(str.Len())), depth)
-			b := make([]byte, str.Len()+1)
-			copy(b, str.String())
-			b[len(b)-1] = 0
-			n, err := enc.out.Write(b)
-			if err != nil {
-				panic(err)
-			}
-			enc.pos += n
-		case reflect.TypeFor[Variant]():
-			variant := v.Interface().(Variant)
-			enc.encode(reflect.ValueOf(variant.sig), depth+1)
-			// lys-lib patch: by the signature (lys_encode_as.go).
-			enc.encodeAs(reflect.ValueOf(variant.value), variant.sig.str, depth+1)
-		default:
-			for i := 0; i < v.Type().NumField(); i++ {
-				field := t.Field(i)
-				if field.PkgPath == "" && field.Tag.Get("dbus") != "-" {
-					enc.encode(v.Field(i), depth+1)
-				}
-			}
+		if sig, ok := reflect.TypeAssert[Signature](v); ok {
+			enc.putSignature(sig)
+			break
+		}
+		if variant, ok := reflect.TypeAssert[Variant](v); ok {
+			enc.putVariant(variant, depth)
+			break
+		}
+		for _, i := range wireFields(t) {
+			enc.encode(v.Field(i), depth+1)
 		}
 	case reflect.Map:
-		// Maps are arrays of structures, so they actually increase the depth by
-		// 2.
-		if !isKeyType(v.Type().Key()) {
-			panic(InvalidTypeError{v.Type()})
-		}
-		keys := v.MapKeys()
-		// Lookahead offset: 4 bytes for uint32 length (with alignment),
-		// plus 8-byte alignment
-		n := enc.padding(0, 4) + 4
-		offset := enc.pos + n + enc.padding(n, 8)
-
-		var buf bytes.Buffer
-		bufenc := newEncoderAtOffset(&buf, offset, enc.order, enc.fds)
-		for _, k := range keys {
-			bufenc.align(8)
-			bufenc.encode(k, depth+2)
-			bufenc.encode(v.MapIndex(k), depth+2)
-		}
-		enc.fds = bufenc.fds
-		enc.encode(reflect.ValueOf(uint32(buf.Len())), depth)
-		length := buf.Len()
-		enc.align(8)
-		if _, err := buf.WriteTo(enc.out); err != nil {
-			panic(err)
-		}
-		enc.pos += length
+		enc.encodeMap(v, depth)
 	case reflect.Interface:
-		enc.encode(reflect.ValueOf(MakeVariant(v.Interface())), depth)
+		enc.putVariant(MakeVariant(v.Interface()), depth)
 	default:
-		panic(InvalidTypeError{v.Type()})
+		panic(InvalidTypeError{t})
 	}
+}
+
+// encodeMap appends a dict. Maps are arrays of structures, so they
+// actually increase the depth by 2.
+func (enc *encoder) encodeMap(v reflect.Value, depth int) {
+	t := v.Type()
+	if !isKeyType(t.Key()) {
+		panic(InvalidTypeError{t})
+	}
+	a := enc.openArray(8)
+	if properties, ok := reflect.TypeAssert[map[string]Variant](v); ok {
+		for name, value := range properties {
+			checkDepth(depth + 2)
+			enc.align(8)
+			enc.putString(name)
+			enc.putVariant(value, depth+2)
+		}
+	} else {
+		key, value := reflect.New(t.Key()).Elem(), reflect.New(t.Elem()).Elem()
+		for entry := v.MapRange(); entry.Next(); {
+			key.SetIterKey(entry)
+			value.SetIterValue(entry)
+			enc.align(8)
+			enc.encode(key, depth+2)
+			enc.encode(value, depth+2)
+		}
+	}
+	enc.closeArray(a)
 }

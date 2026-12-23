@@ -9,7 +9,7 @@ import (
 
 // nativeEndian is the byte order of this machine (lys-lib patch: found
 // on use, where upstream stored it when the package was imported).
-func nativeEndian() binary.ByteOrder {
+func nativeEndian() byteOrder {
 	var x uint32 = 0x01020304
 	if *(*byte)(unsafe.Pointer(&x)) == 0x01 {
 		return binary.BigEndian
@@ -37,12 +37,13 @@ func (t genericTransport) ReadMessage() (*Message, error) {
 }
 
 func (t genericTransport) SendMessage(msg *Message) error {
-	fds, err := msg.CountFds()
-	if err != nil {
+	enc := newEncoder(nativeEndian())
+	if err := msg.encode(enc); err != nil {
 		return err
 	}
-	if fds != 0 {
+	if len(enc.fds) != 0 {
 		return errors.New("dbus: unix fd passing not enabled")
 	}
-	return msg.EncodeTo(t, nativeEndian())
+	_, err := t.Write(enc.buf)
+	return err
 }

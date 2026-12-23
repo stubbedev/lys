@@ -3,7 +3,6 @@ package dbus
 import (
 	"bytes"
 	"encoding/binary"
-	"io"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -29,13 +28,13 @@ func storeTargets() []any {
 	}
 }
 
-func encodedBody(t testing.TB, order binary.ByteOrder, vs ...any) []byte {
+func encodedBody(t testing.TB, order byteOrder, vs ...any) []byte {
 	t.Helper()
-	var buf bytes.Buffer
-	if err := newEncoder(&buf, order, nil).Encode(vs...); err != nil {
+	enc := newEncoder(order)
+	if err := enc.Encode(vs...); err != nil {
 		t.Fatal(err)
 	}
-	return buf.Bytes()
+	return enc.buf
 }
 
 // FuzzDecodeBodyWithDescriptors decodes message bodies a peer chose,
@@ -84,7 +83,7 @@ func FuzzDecodeBodyWithDescriptors(f *testing.F) {
 		if err != nil {
 			return
 		}
-		var order binary.ByteOrder = binary.LittleEndian
+		var order byteOrder = binary.LittleEndian
 		if bigEndian {
 			order = binary.BigEndian
 		}
@@ -114,7 +113,7 @@ func FuzzDecodeBodyWithDescriptors(f *testing.F) {
 				}
 			}
 			_ = SignatureOf(vs...)
-			_ = newEncoder(io.Discard, order, nil).Encode(vs...)
+			_ = newEncoder(order).Encode(vs...)
 			if err := CloseFDs(vs); err != nil {
 				t.Errorf("closing the descriptors of %#v: %v", vs, err)
 			}

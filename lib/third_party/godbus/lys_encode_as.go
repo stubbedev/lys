@@ -1,7 +1,6 @@
 package dbus
 
 import (
-	"bytes"
 	"reflect"
 	"strings"
 )
@@ -14,6 +13,7 @@ import (
 // produced to the same wire form; values with no struct in their
 // signature take the ordinary path.
 func (enc *encoder) encodeAs(v reflect.Value, sig string, depth int) {
+	checkDepth(depth)
 	// An element of a decoded struct is an interface; the signature, not
 	// the Go type, says what it is (a bare interface would encode as a
 	// variant).
@@ -44,44 +44,23 @@ func (enc *encoder) encodeAs(v reflect.Value, sig string, depth int) {
 		}
 	case sig[0] == 'a' && sig[1] == '{' && v.Kind() == reflect.Map:
 		vsig := sig[3 : len(sig)-1]
-		enc.encodeArray(depth, 8, func(bufenc *encoder) {
-			for _, k := range v.MapKeys() {
-				bufenc.align(8)
-				bufenc.encode(k, depth+2)
-				bufenc.encodeAs(v.MapIndex(k), vsig, depth+2)
-			}
-		})
+		a := enc.openArray(8)
+		for entry := v.MapRange(); entry.Next(); {
+			enc.align(8)
+			enc.encode(entry.Key(), depth+2)
+			enc.encodeAs(entry.Value(), vsig, depth+2)
+		}
+		enc.closeArray(a)
 	case sig[0] == 'a' && (v.Kind() == reflect.Slice || v.Kind() == reflect.Array):
 		elem := sig[1:]
-		enc.encodeArray(depth, sigAlignment(elem), func(bufenc *encoder) {
-			for i := 0; i < v.Len(); i++ {
-				bufenc.encodeAs(v.Index(i), elem, depth+1)
-			}
-		})
+		a := enc.openArray(sigAlignment(elem))
+		for i := range v.Len() {
+			enc.encodeAs(v.Index(i), elem, depth+1)
+		}
+		enc.closeArray(a)
 	default:
 		enc.encode(v, depth)
 	}
-}
-
-// encodeArray writes an array whose elements fill encodes, aligned to
-// elemAlign, as the encoder's own slice and map cases do.
-func (enc *encoder) encodeArray(depth, elemAlign int, fill func(*encoder)) {
-	n := enc.padding(0, 4) + 4
-	offset := enc.pos + n + enc.padding(n, elemAlign)
-	var buf bytes.Buffer
-	bufenc := newEncoderAtOffset(&buf, offset, enc.order, enc.fds)
-	fill(bufenc)
-	if buf.Len() > maxArrayLen {
-		panic(FormatError("input exceeds array size limitation"))
-	}
-	enc.fds = bufenc.fds
-	enc.encode(reflect.ValueOf(uint32(buf.Len())), depth)
-	length := buf.Len()
-	enc.align(elemAlign)
-	if _, err := buf.WriteTo(enc.out); err != nil {
-		panic(err)
-	}
-	enc.pos += length
 }
 
 // sigAlignment is the wire alignment of a single complete type.

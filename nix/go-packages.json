@@ -7821,6 +7821,7 @@
       "golang.org/x/sys/unix",
       "io",
       "maps",
+      "math",
       "net",
       "net/url",
       "os",
@@ -7846,7 +7847,7 @@
       "lib/waittest"
     ],
     "testExternal": [
-      "math",
+      "crypto/sha256",
       "path/filepath",
       "testing",
       "time"

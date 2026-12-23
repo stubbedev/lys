@@ -201,18 +201,10 @@ func storeStruct(dest, src reflect.Value) error {
 	if isVariant(dest.Type()) {
 		return storeBase(dest, src)
 	}
-	dval := make([]any, 0, dest.NumField())
-	dtype := dest.Type()
-	for i := 0; i < dest.NumField(); i++ {
-		field := dest.Field(i)
-		ftype := dtype.Field(i)
-		if ftype.PkgPath != "" {
-			continue
-		}
-		if ftype.Tag.Get("dbus") == "-" {
-			continue
-		}
-		dval = append(dval, field.Addr().Interface())
+	fields := wireFields(dest.Type())
+	dval := make([]any, len(fields))
+	for i, field := range fields {
+		dval[i] = dest.Field(field).Addr().Interface()
 	}
 	if src.Len() != len(dval) {
 		return fmt.Errorf(
@@ -360,26 +352,15 @@ func isKeyType(t reflect.Type) bool {
 	return t == reflect.TypeFor[Signature]()
 }
 
-// isValidInterface returns whether s is a valid name for an interface.
+// isValidInterface returns whether s is a valid name for an interface: two
+// or more members joined by dots.
 func isValidInterface(s string) bool {
-	if len(s) == 0 || len(s) > 255 || s[0] == '.' {
+	if len(s) > 255 || !strings.Contains(s, ".") {
 		return false
 	}
-	elem := strings.Split(s, ".")
-	if len(elem) < 2 {
-		return false
-	}
-	for _, v := range elem {
-		if len(v) == 0 {
+	for element := range strings.SplitSeq(s, ".") {
+		if !isValidMember(element) {
 			return false
-		}
-		if v[0] >= '0' && v[0] <= '9' {
-			return false
-		}
-		for _, c := range v {
-			if !isMemberChar(c) {
-				return false
-			}
 		}
 	}
 	return true

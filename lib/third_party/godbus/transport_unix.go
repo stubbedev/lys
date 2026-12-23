@@ -51,41 +51,38 @@ func (o *oobReader) Read(b []byte) (n int, err error) {
 type unixTransport struct {
 	*net.UnixConn
 	rdr        *oobReader
+	enc        encoder
 	hasUnixFDs bool
 }
 
-func newUnixTransportFromConn(conn *net.UnixConn) transport {
-	t := new(unixTransport)
-	t.UnixConn = conn
-	t.hasUnixFDs = true
+func newUnixTransportOn(conn *net.UnixConn) *unixTransport {
+	return &unixTransport{UnixConn: conn, enc: encoder{order: nativeEndian()}}
+}
 
+func newUnixTransportFromConn(conn *net.UnixConn) transport {
+	t := newUnixTransportOn(conn)
+	t.hasUnixFDs = true
 	return t
 }
 
 func newUnixTransport(keys string) (transport, error) {
-	var err error
-
-	t := new(unixTransport)
 	abstract := getKey(keys, "abstract")
 	path := getKey(keys, "path")
 	switch {
 	case abstract == "" && path == "":
 		return nil, errors.New("dbus: invalid address (neither path nor abstract set)")
-	case abstract != "" && path == "":
-		t.UnixConn, err = net.DialUnix("unix", nil, &net.UnixAddr{Name: "@" + abstract, Net: "unix"})
-		if err != nil {
-			return nil, err
-		}
-		return t, nil
-	case abstract == "" && path != "":
-		t.UnixConn, err = net.DialUnix("unix", nil, &net.UnixAddr{Name: path, Net: "unix"})
-		if err != nil {
-			return nil, err
-		}
-		return t, nil
-	default:
+	case abstract != "" && path != "":
 		return nil, errors.New("dbus: invalid address (both path and abstract set)")
 	}
+	name := path
+	if abstract != "" {
+		name = "@" + abstract
+	}
+	conn, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: name, Net: "unix"})
+	if err != nil {
+		return nil, err
+	}
+	return newUnixTransportOn(conn), nil
 }
 
 func (t *unixTransport) EnableUnixFDs() {
@@ -223,35 +220,36 @@ func decodeMessageBody(msg *Message, dec *decoder) error {
 	return err
 }
 
+// SendMessage writes msg from the buffer the transport keeps for it, which
+// the connection's send lock guards.
 func (t *unixTransport) SendMessage(msg *Message) error {
-	fdcnt, err := msg.CountFds()
-	if err != nil {
+	defer t.enc.reset()
+	if err := msg.encode(&t.enc); err != nil {
 		return err
 	}
-	if fdcnt != 0 {
+	data := t.enc.buf
+	if len(t.enc.fds) != 0 {
 		if !t.hasUnixFDs {
 			return errors.New("dbus: unix fd passing not enabled")
 		}
-		msg.Headers[FieldUnixFDs] = MakeVariant(uint32(fdcnt))
-		buf := new(bytes.Buffer)
-		fds, err := msg.EncodeToWithFDs(buf, nativeEndian())
+		oob := syscall.UnixRights(t.enc.fds...)
+		n, oobn, err := t.WriteMsgUnix(data, oob, nil)
 		if err != nil {
 			return err
 		}
-		oob := syscall.UnixRights(fds...)
-		n, oobn, err := t.WriteMsgUnix(buf.Bytes(), oob, nil)
-		if err != nil {
-			return err
-		}
-		if n != buf.Len() || oobn != len(oob) {
+		if oobn != len(oob) {
 			return io.ErrShortWrite
 		}
-	} else {
-		if err := msg.EncodeTo(t, nativeEndian()); err != nil {
-			return err
+		// lys-lib patch: the descriptors went out with the first byte, so
+		// what a full socket buffer did not take follows on its own;
+		// upstream gave up, leaving the peer half a message.
+		data = data[n:]
+		if len(data) == 0 {
+			return nil
 		}
 	}
-	return nil
+	_, err := t.Write(data)
+	return err
 }
 
 func (t *unixTransport) SupportsUnixFDs() bool {

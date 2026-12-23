@@ -15,11 +15,6 @@ func roundTrip(t *testing.T, body any) ([]any, error) {
 		FieldPath: MakeVariant(ObjectPath("/x")), FieldMember: MakeVariant("M"),
 		FieldSignature: MakeVariant(SignatureOf(body)),
 	}, Body: []any{body}}
-	n, err := msg.CountFds()
-	if err != nil {
-		t.Fatal(err)
-	}
-	msg.Headers[FieldUnixFDs] = MakeVariant(uint32(n))
 	var buf bytes.Buffer
 	fds, err := msg.EncodeToWithFDs(&buf, binary.LittleEndian)
 	if err != nil {

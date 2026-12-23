@@ -17,7 +17,7 @@ type Variant struct {
 // MakeVariant converts the given value to a Variant. It panics if v cannot be
 // represented as a D-Bus type.
 func MakeVariant(v any) Variant {
-	return MakeVariantWithSignature(v, SignatureOf(v))
+	return MakeVariantWithSignature(v, SignatureOfType(reflect.TypeOf(v)))
 }
 
 // MakeVariantWithSignature converts the given value to a Variant.
