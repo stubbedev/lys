@@ -161,7 +161,7 @@ func dispatch(args []string, getenv config.Getenv, log *slog.Logger) error {
 				log.Warn("device power left alone", "err", daemon.ErrNoBus)
 				return err
 			}
-			return errors.Join(err, daemon.DevicePower{Cfg: cfg, Conn: conn, Log: log}.Apply(context.Background(), source))
+			return errors.Join(err, daemon.NewDevicePower(cfg, conn, log).Apply(context.Background(), source))
 		})
 	case "full":
 		return requestFull(paths)

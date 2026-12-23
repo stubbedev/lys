@@ -12725,6 +12725,7 @@
       "log/slog",
       "os",
       "os/signal",
+      "slices",
       "strconv",
       "strings",
       "sync",
@@ -12737,6 +12738,7 @@
       "lib/inotify",
       "lib/logind/logindtest",
       "lib/polkit/polkittest",
+      "lib/systemd1",
       "lib/testhome",
       "lib/third_party/godbus/introspect",
       "lib/waittest",
@@ -12745,11 +12747,11 @@
       "power/sleep"
     ],
     "testExternal": [
+      "bytes",
       "encoding/xml",
       "io",
       "maps",
       "path/filepath",
-      "slices",
       "testing"
     ]
   },

@@ -247,16 +247,19 @@ func readUSB(dev, name string) (USBDevice, bool, error) {
 	return USBDevice{Name: name, Product: product, Hub: class == "09", Removable: place, Wakeup: wakeup, Path: filepath.Join(dev, "power/wakeup")}, true, nil
 }
 
-// Apply writes changes, each named in the error of one that fails while
-// the others are still written.
-func Apply(changes []Change) error {
+// Apply writes changes and returns those it wrote and those it could not,
+// each of which the error names.
+func Apply(changes []Change) (written, failed []Change, err error) {
 	var errs []error
 	for _, c := range changes {
 		if err := sysfs.Write(c.Device.Path, c.Want); err != nil {
+			failed = append(failed, c)
 			errs = append(errs, fmt.Errorf("setting %s wakeup to %s: %w", c.Device.Name, c.Want, err))
+			continue
 		}
+		written = append(written, c)
 	}
-	return errors.Join(errs...)
+	return written, failed, errors.Join(errs...)
 }
 
 func attr(dev, name string) (string, error) {

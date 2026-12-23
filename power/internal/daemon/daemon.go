@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/busauth"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/charge"
 	"github.com/stubbedev/lys/power/internal/chargepolicy"
 	"github.com/stubbedev/lys/power/internal/config"
@@ -107,7 +108,9 @@ func (p Policy) Eval(now time.Time, supplies supply.Snapshot) (Result, error) {
 	cfg, mains := p.Cfg, supplies.Mains
 	at := history.At(now)
 	prev, err := readLastAC(cfg.LastACPath())
-	if err != nil {
+	if errors.Is(err, errDamagedLastAC) {
+		p.Log.Warn("the recorded power source is replaced", "err", err)
+	} else if err != nil {
 		return Result{}, err
 	}
 	var result Result
@@ -125,6 +128,11 @@ func (p Policy) Eval(now time.Time, supplies supply.Snapshot) (Result, error) {
 	if prev != mains {
 		if err := writeLastAC(cfg.LastACPath(), mains); err != nil {
 			return result, err
+		}
+		if p.Profile == nil {
+			if _, err := removeIfExists(cfg.ProfilePath()); err != nil {
+				return result, fmt.Errorf("dropping the power profile kept for the last power source: %w", err)
+			}
 		}
 		result.ProfileSet, result.ProfileErr = applyProfile(p.Log, p.Profile, mains)
 	} else {
@@ -211,9 +219,10 @@ func keepProfile(log *slog.Logger, pc ProfileSetter) ([]string, error) {
 // time-based change Eval reports (a wall-clock timer that survives suspend
 // and clock changes), a change to the units paused on battery, a new
 // charge limit, a display connected or disconnected, a resume, every
-// ProfileRecheck while there is a power profile to keep, or SIGHUP.
-// On battery it pauses the units chosen for it and on AC resumes them,
-// retrying every Tick while any of that fails. Without udev's events it
+// ProfileRecheck, to keep the power profile or to find the first knob of
+// one, or SIGHUP. On battery it pauses the units chosen for it and on AC
+// resumes them. What fails of that and of the device policies is tried
+// again every Tick, alone. Without udev's events it
 // falls back to checking the power source every Tick.
 //
 // Each policy the machine has is exported on the system bus as it starts,
@@ -235,18 +244,16 @@ func Run(ctx context.Context, cfg config.Config, host Host) error {
 	} else {
 		defer closeLogged(log, "system bus", conn)
 	}
-	eval := evaluator{supply: supply.Supply{Dir: cfg.SupplyDir}, policy: Policy{Cfg: cfg, Log: log}}
+	eval := evaluator{conn: conn, supply: supply.Supply{Dir: cfg.SupplyDir}, policy: Policy{Cfg: cfg, Log: log}}
+	defer eval.close()
 	supplies, err := eval.supply.Read()
 	if err != nil {
 		return err
 	}
-	pc, unexportProfile, err := startProfile(ctx, cfg, log, conn, supplies.Mains)
-	if err != nil {
+	if _, err := eval.startProfile(ctx, supplies.Mains); err != nil {
 		return err
 	}
-	defer unexportProfile()
-	eval.policy.Profile = pc
-	if conn != nil && pc != nil {
+	if conn != nil {
 		resumes = make(chan struct{}, 1)
 		watch, err := logind.NewManager(conn).FollowResumes(ctx, func(err error) { log.Warn("reading a logind signal", "err", err) }, func() {
 			select {
@@ -348,18 +355,15 @@ func Run(ctx context.Context, cfg config.Config, host Host) error {
 	signal.Notify(hup, syscall.SIGHUP)
 	defer signal.Stop(hup)
 
-	eval.devices = deviceFollower{power: DevicePower{Cfg: cfg, Conn: conn, Log: log}, wake: NewUSBWake(cfg)}
+	eval.devices = deviceFollower{power: NewDevicePower(cfg, conn, log), wake: newUSBWake(cfg)}
 	announced := false
 	dropName := func() {}
 	defer func() { dropName() }()
 	for {
 		now := host.Now()
-		next := eval.evaluate(ctx, now)
+		next := earliest(eval.evaluate(ctx, now), now.Add(config.ProfileRecheck))
 		if plugs == nil {
 			next = earliest(next, now.Add(config.Tick))
-		}
-		if pc != nil {
-			next = earliest(next, now.Add(config.ProfileRecheck))
 		}
 		if err := timer.Arm(next); err != nil {
 			return err
@@ -397,12 +401,20 @@ func Run(ctx context.Context, cfg config.Config, host Host) error {
 // source follow the one it was evaluated for. The parts the machine or the
 // bus is missing are nil.
 type evaluator struct {
-	supply  supply.Supply
-	policy  Policy
-	devices deviceFollower
-	charges *charges
-	sources chan supply.Source
-	pauser  *pauser.Pauser
+	conn            *dbus.Conn
+	supply          supply.Supply
+	policy          Policy
+	unexportProfile func()
+	devices         deviceFollower
+	charges         *charges
+	sources         chan supply.Source
+	pauser          *pauser.Pauser
+}
+
+func (e *evaluator) close() {
+	if e.unexportProfile != nil {
+		e.unexportProfile()
+	}
 }
 
 // evaluate returns when the outcome next changes or is to be retried, zero
@@ -416,6 +428,11 @@ func (e *evaluator) evaluate(ctx context.Context, now time.Time) time.Time {
 		log.Error("reading the power supplies", "err", err)
 		return now.Add(config.Tick)
 	}
+	if e.policy.Profile == nil {
+		if err := e.takeUpProfile(ctx, supplies.Mains); err != nil {
+			log.Error("taking up the power profile", "err", err)
+		}
+	}
 	source := supplies.Source()
 	result, err := e.policy.Eval(now, supplies)
 	next := result.Recheck
@@ -426,7 +443,9 @@ func (e *evaluator) evaluate(ctx context.Context, now time.Time) time.Time {
 	case result.Changed():
 		log.Info("applied", "source", source, "result", result)
 	}
-	e.devices.follow(ctx, source)
+	if e.devices.follow(ctx, source) {
+		next = earliest(next, now.Add(config.Tick))
+	}
 	if err == nil && e.charges != nil {
 		e.charges.publish(result.Charge)
 	}
@@ -509,8 +528,14 @@ func adoptLegacyHistory(history string, legacyDirs []string, log *slog.Logger) {
 	}
 }
 
+// lastACMarks are the content of the last-ac file for each state of the
+// mains.
+var lastACMarks = [...]string{supply.Unplugged: "0", supply.Plugged: "1"}
+
+var errDamagedLastAC = errors.New("no record of the last power source")
+
 // readLastAC is mains as last recorded, for edge detection; zero when it
-// never was.
+// never was, and with errDamagedLastAC when what is there says neither.
 func readLastAC(path string) (supply.Mains, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -519,22 +544,16 @@ func readLastAC(path string) (supply.Mains, error) {
 	if err != nil {
 		return 0, fmt.Errorf("reading %s: %w", path, err)
 	}
-	switch string(raw) {
-	case "0":
-		return supply.Unplugged, nil
-	case "1":
-		return supply.Plugged, nil
-	default:
-		return 0, nil
+	for mains := supply.Unplugged; mains <= supply.Plugged; mains++ {
+		if string(raw) == lastACMarks[mains] {
+			return mains, nil
+		}
 	}
+	return 0, fmt.Errorf("reading %s: %w: %.16q", path, errDamagedLastAC, raw)
 }
 
 func writeLastAC(path string, mains supply.Mains) error {
-	value := "0"
-	if mains == supply.Plugged {
-		value = "1"
-	}
-	if err := statefile.Write(path, []byte(value)); err != nil {
+	if err := statefile.Write(path, []byte(lastACMarks[mains])); err != nil {
 		return fmt.Errorf("recording AC state: %w", err)
 	}
 	return nil

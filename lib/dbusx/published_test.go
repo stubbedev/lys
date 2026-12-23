@@ -56,6 +56,23 @@ func TestAPublishedValueIsAnnouncedOnlyWhenItChanges(t *testing.T) {
 	wire.Require(t, `signal ["b", "c"]`, `signal @as []`, `signal ["again"]`)
 }
 
+func TestAPropertyExportedLateIsAnnouncedAsItIs(t *testing.T) {
+	bus := dbustest.Start(t)
+	conn := bus.Conn(t)
+	list := dbusx.NewPublished(dbusx.Plain[[]string]("List"), []string{"a"})
+	wire := dbusxtest.DialWire(t, bus, conn.Names()[0], path, "List")
+	list.Announce()
+	release, err := dbusx.Serve(conn, dbusx.Service{Name: name, Path: path, Interface: iface, Published: []dbusx.PublishedProperty{list}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	list.Announce()
+	wire.Require(t, `signal ["a"]`)
+	list.Set([]string{"b"})
+	wire.Require(t, `signal ["a"]`, `signal ["b"]`)
+}
+
 func TestATrackedPropertyFollowsItsTicksUntilTheyEnd(t *testing.T) {
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)

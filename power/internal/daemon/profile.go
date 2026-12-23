@@ -103,23 +103,45 @@ func OpenProfile(ctx context.Context, cfg config.Config, log *slog.Logger, conn 
 	return pp, nil
 }
 
-// startProfile is OpenProfile, exported on conn when there is a bus.
-func startProfile(ctx context.Context, cfg config.Config, log *slog.Logger, conn *dbus.Conn, mains supply.Mains) (ProfileSetter, func(), error) {
-	pp, err := OpenProfile(ctx, cfg, log, conn, mains)
-	if err != nil {
-		return nil, nil, err
+// startProfile has the policy keep the profile of OpenProfile, when there
+// is one, and exports it when there is a bus.
+func (e *evaluator) startProfile(ctx context.Context, mains supply.Mains) (*PowerProfile, error) {
+	pp, err := OpenProfile(ctx, e.policy.Cfg, e.policy.Log, e.conn, mains)
+	if err != nil || pp == nil {
+		return nil, err
 	}
-	if pp == nil {
-		return nil, func() {}, nil
+	if e.conn != nil {
+		if e.unexportProfile, err = pp.Export(e.conn, busauth.Polkit(e.conn, ProfileAction)); err != nil {
+			return nil, err
+		}
 	}
-	if conn == nil {
-		return pp, func() {}, nil
+	e.policy.Profile = pp
+	return pp, nil
+}
+
+// takeUpProfile starts the profile of a machine that got its first knob
+// after lys-power started, as when amd_pstate becomes active, and announces
+// it to the clients that found none.
+func (e *evaluator) takeUpProfile(ctx context.Context, mains supply.Mains) error {
+	found, err := LoadProfile(e.policy.Cfg, mains)
+	if err != nil || found == nil {
+		return err
 	}
-	unexport, err := pp.Export(conn, busauth.Polkit(conn, ProfileAction))
-	if err != nil {
-		return nil, nil, err
+	pp, err := e.startProfile(ctx, mains)
+	if err != nil || pp == nil {
+		return err
 	}
-	return pp, unexport, nil
+	e.policy.Log.Info("the machine got a power profile to set", "profile", pp.Active())
+	pp.announce()
+	return nil
+}
+
+func (pp *PowerProfile) announce() {
+	pp.mu.Lock()
+	defer pp.mu.Unlock()
+	if pp.server != nil {
+		pp.server.Announce()
+	}
 }
 
 // Active is the profile last set.

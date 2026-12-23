@@ -163,6 +163,32 @@ func TestAChargePolicyThatCouldNotBeEvaluatedIsFollowedOnceItCan(t *testing.T) {
 	}
 }
 
+func TestAProfileFollowedBeforeTheMachineHadAKnobIsAnnouncedOnceItHas(t *testing.T) {
+	f := newFixture(t)
+	bus := dbustest.Start(t)
+	runReady(t, f, bus)
+	client := profile.NewClient(bus.Conn(t))
+	active, failures := make(chan profile.Profile, 4), make(chan error, 4)
+	watch, err := client.Follow(t.Context(), func(p profile.Profile) { active <- p }, func(err error) { failures <- err })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = watch.Stop() })
+	if err := waittest.For(t, failures, "the profile to be missing"); !errors.Is(err, dbusx.ErrUnavailable) {
+		t.Errorf("following the profile without a knob: %v, want ErrUnavailable", err)
+	}
+	f.platformProfile(t, "balanced", "low-power balanced performance")
+	if err := daemon.RequestFull(f.cfg.Paths, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := waittest.For(t, active, "the profile taken up"); got != profile.Performance {
+		t.Errorf("the profile taken up is %s, want performance on AC", got)
+	}
+	if got, err := client.Active(t.Context()); err != nil || got != profile.Performance {
+		t.Errorf("Active = %s, %v; want performance", got, err)
+	}
+}
+
 func TestASecondLysPowerFindsTheNameTaken(t *testing.T) {
 	bus := dbustest.Start(t)
 	dbusxtest.Own(t, bus.Conn(t), powerbus.Name)

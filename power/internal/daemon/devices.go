@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -40,53 +41,128 @@ func PlanDevices(ctx context.Context, cfg config.Config, conn *dbus.Conn, source
 	return state, err
 }
 
-// DevicePower applies the device power policy of Cfg, after asking Conn
-// whether another power manager runs, and logs what it set to Log.
+// DevicePower applies a device power policy.
 type DevicePower struct {
-	Cfg  config.Config
-	Conn *dbus.Conn
-	Log  *slog.Logger
+	cfg   config.Config
+	conn  *dbus.Conn
+	log   *slog.Logger
+	radio func(func(devicepower.Radio) error) error
+}
+
+// NewDevicePower follows cfg's device power policy, after asking conn
+// whether another power manager runs, and logs what it set to log.
+func NewDevicePower(cfg config.Config, conn *dbus.Conn, log *slog.Logger) DevicePower {
+	return DevicePower{cfg: cfg, conn: conn, log: log, radio: withRadio}
 }
 
 // Apply applies the policy for source.
 func (d DevicePower) Apply(ctx context.Context, source supply.Source) error {
-	if d.Cfg.Devices.Mode == devicepower.ModeOff || source == supply.NoBattery {
-		return nil
+	_, err := d.apply(ctx, source, everything[deviceKnob]())
+	return err
+}
+
+type deviceKnob struct {
+	kind    devicepower.Kind
+	subject string
+}
+
+func knobOf(d devicepower.Decision) deviceKnob { return deviceKnob{kind: d.Kind, subject: d.Subject} }
+
+// apply sets the knobs of todo and returns those to try again. Nothing is
+// tried again without the bus, which is dialled once.
+func (d DevicePower) apply(ctx context.Context, source supply.Source, todo remaining[deviceKnob]) (remaining[deviceKnob], error) {
+	var none remaining[deviceKnob]
+	if d.cfg.Devices.Mode == devicepower.ModeOff || source == supply.NoBattery {
+		return none, nil
 	}
-	rivals, err := rivalsOn(ctx, d.Conn)
+	rivals, err := rivalsOn(ctx, d.conn)
+	if errors.Is(err, ErrNoBus) {
+		return none, err
+	}
 	if err != nil {
-		return err
+		return todo, err
 	}
 	if len(rivals) > 0 {
-		d.Log.Info("device power left alone: another power manager is active", "rivals", rivals)
-		return nil
+		d.log.Info("device power left alone: another power manager is active", "rivals", rivals)
+		return none, nil
 	}
-	return withRadio(func(radio devicepower.Radio) error {
-		inv, err := devicepower.Survey(devicepower.Sysfs{Root: d.Cfg.SysDir}, radio)
+	left := todo
+	err = d.radio(func(radio devicepower.Radio) error {
+		inv, err := devicepower.Survey(devicepower.Sysfs{Root: d.cfg.SysDir}, radio)
 		if err != nil {
 			return err
 		}
-		applied, err := devicepower.Apply(devicepower.Plan(inv, source, rivals, d.Cfg.Devices), radio)
+		plan := slices.DeleteFunc(devicepower.Plan(inv, source, rivals, d.cfg.Devices), func(d devicepower.Decision) bool { return !todo.has(knobOf(d)) })
+		applied, err := devicepower.Apply(plan, radio)
+		left = only(applied.Failed, knobOf)
 		if len(applied.Written) > 0 {
-			d.Log.Info("device power", "source", source, "set", describe(applied.Written))
+			d.log.Info("device power", "source", source, "set", describe(applied.Written))
 		}
 		for _, refused := range applied.Refused {
-			d.Log.Info("device power: the kernel keeps its value", "err", refused)
+			d.log.Info("device power: the kernel keeps its value", "err", refused)
 		}
 		if err != nil {
 			return fmt.Errorf("applying device power for %s: %w", source, err)
 		}
 		return nil
 	})
+	return left, err
 }
 
+// remaining is what a change of power source still has to set: everything,
+// or the parts that failed; its zero is nothing.
+type remaining[K comparable] struct {
+	all   bool
+	parts map[K]bool
+}
+
+func everything[K comparable]() remaining[K] { return remaining[K]{all: true} }
+
+func only[T any, K comparable](failed []T, key func(T) K) remaining[K] {
+	parts := make(map[K]bool, len(failed))
+	for _, f := range failed {
+		parts[key(f)] = true
+	}
+	return remaining[K]{parts: parts}
+}
+
+func (r remaining[K]) has(k K) bool { return r.all || r.parts[k] }
+
+func (r remaining[K]) any() bool { return r.all || len(r.parts) > 0 }
+
 // deviceFollower applies the device power and USB wake policies when the
-// source changes. at is the source they were last applied for, none before
-// the first.
+// source changes, and what of them failed again each time it follows. at is
+// the source they were last applied for, none before the first.
 type deviceFollower struct {
-	power DevicePower
-	wake  USBWake
-	at    supply.Source
+	power     DevicePower
+	wake      USBWake
+	at        supply.Source
+	powerLeft remaining[deviceKnob]
+	wakeLeft  remaining[string]
+}
+
+func (f *deviceFollower) follow(ctx context.Context, source supply.Source) (retry bool) {
+	if source != f.at {
+		f.at, f.powerLeft, f.wakeLeft = source, everything[deviceKnob](), everything[string]()
+	}
+	log := f.power.log
+	var err error
+	if f.powerLeft.any() {
+		if f.powerLeft, err = f.power.apply(ctx, source, f.powerLeft); err != nil {
+			log.Error("device power", "err", err)
+		}
+	}
+	if f.wakeLeft.any() {
+		var written []wakesource.Change
+		written, f.wakeLeft, err = f.wake.apply(source, f.wakeLeft)
+		for _, c := range written {
+			log.Info("USB wake", "device", c.Device.Name, "product", c.Device.Product, "wakeup", c.Want)
+		}
+		if err != nil {
+			log.Error("USB wake", "err", err)
+		}
+	}
+	return f.powerLeft.any() || f.wakeLeft.any()
 }
 
 // USBWake keeps removable USB devices from waking the machine on battery,
@@ -98,50 +174,34 @@ type USBWake struct {
 	taken map[string]bool
 }
 
-// NewUSBWake follows cfg's USB wake policy.
-func NewUSBWake(cfg config.Config) USBWake {
+// newUSBWake follows cfg's USB wake policy.
+func newUSBWake(cfg config.Config) USBWake {
 	return USBWake{mode: cfg.USBWake, sys: wakesource.Sysfs{Root: cfg.SysDir, Proc: cfg.ProcDir}, taken: map[string]bool{}}
 }
 
-// Follow applies the policy for source and returns what it changed.
-func (w USBWake) Follow(source supply.Source) ([]wakesource.Change, error) {
+// apply sets the devices of todo, by sysfs path, and returns what it wrote
+// and those to try again.
+func (w USBWake) apply(source supply.Source, todo remaining[string]) ([]wakesource.Change, remaining[string], error) {
 	if w.mode == wakesource.ModeKeep {
-		return nil, nil
+		return nil, remaining[string]{}, nil
 	}
 	usb, err := w.sys.USB()
 	if err != nil {
-		return nil, fmt.Errorf("listing the USB wake sources: %w", err)
+		return nil, todo, fmt.Errorf("listing the USB wake sources: %w", err)
 	}
 	changes := wakesource.Restore(usb, w.taken)
 	if source == supply.OnBattery {
 		changes = wakesource.Plan(usb, w.mode, source)
 	}
-	err = wakesource.Apply(changes)
-	for _, c := range changes {
+	written, failed, err := wakesource.Apply(slices.DeleteFunc(changes, func(c wakesource.Change) bool { return !todo.has(c.Device.Path) }))
+	for _, c := range written {
 		if source == supply.OnBattery {
 			w.taken[c.Device.Path] = true
 		} else {
 			delete(w.taken, c.Device.Path)
 		}
 	}
-	return changes, err
-}
-
-func (f *deviceFollower) follow(ctx context.Context, source supply.Source) {
-	if source == f.at {
-		return
-	}
-	f.at = source
-	if err := f.power.Apply(ctx, source); err != nil {
-		f.power.Log.Error("device power", "err", err)
-	}
-	changes, err := f.wake.Follow(source)
-	for _, c := range changes {
-		f.power.Log.Info("USB wake", "device", c.Device.Name, "product", c.Device.Product, "wakeup", c.Want)
-	}
-	if err != nil {
-		f.power.Log.Error("USB wake", "err", err)
-	}
+	return written, only(failed, func(c wakesource.Change) string { return c.Device.Path }), err
 }
 
 func describe(ds []devicepower.Decision) string {

@@ -29,6 +29,7 @@ func Survey(sys Sysfs, radio Radio) (Inventory, error) {
 type Applied struct {
 	Decisions []Decision
 	Written   []Decision
+	Failed    []Decision
 	Refused   []error
 }
 
@@ -44,6 +45,7 @@ func Apply(decisions []Decision, radio Radio) (Applied, error) {
 		case errors.Is(err, sysfs.ErrRefused):
 			applied.Refused = append(applied.Refused, err)
 		case err != nil:
+			applied.Failed = append(applied.Failed, d)
 			errs = append(errs, err)
 		default:
 			applied.Written = append(applied.Written, d)

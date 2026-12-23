@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -162,8 +163,8 @@ func TestSysfsReadsTheWakeSourcesAndApplyWritesThem(t *testing.T) {
 	if !reflect.DeepEqual(usb, want) {
 		t.Fatalf("USB = %+v, want %+v", usb, want)
 	}
-	if err := Apply(Plan(usb, ModeBattery, supply.OnBattery)); err != nil {
-		t.Fatal(err)
+	if written, failed, err := Apply(Plan(usb, ModeBattery, supply.OnBattery)); err != nil || len(written) != 1 || failed != nil {
+		t.Fatalf("Apply wrote %+v and failed %+v, %v; want the receiver written", written, failed, err)
 	}
 	if raw, err := os.ReadFile(want[0].Path); err != nil || string(raw) != "disabled" {
 		t.Errorf("the receiver's wakeup reads %q, %v", raw, err)
@@ -172,8 +173,13 @@ func TestSysfsReadsTheWakeSourcesAndApplyWritesThem(t *testing.T) {
 		t.Errorf("the hub's wakeup reads %q, %v", raw, err)
 	}
 	missing := Change{Device: USBDevice{Name: "9-9", Path: filepath.Join(sys, "gone/power/wakeup")}, Want: "disabled"}
-	if err := Apply([]Change{missing}); err == nil || !strings.Contains(err.Error(), "9-9") {
+	there := Change{Device: want[0], Want: "enabled"}
+	written, failed, err := Apply([]Change{missing, there})
+	if err == nil || !strings.Contains(err.Error(), "9-9") {
 		t.Errorf("a failed write = %v, want an error naming the device", err)
+	}
+	if !slices.Equal(failed, []Change{missing}) || !slices.Equal(written, []Change{there}) {
+		t.Errorf("wrote %+v and failed %+v, want the missing device failed and the other written", written, failed)
 	}
 }
 
@@ -194,7 +200,7 @@ func TestApplyToAnUnpluggedDeviceCreatesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	gone := Change{Device: USBDevice{Name: "3-2", Path: filepath.Join(dir, "wakeup")}, Want: "disabled"}
-	if err := Apply([]Change{gone}); !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "3-2") {
+	if _, _, err := Apply([]Change{gone}); !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "3-2") {
 		t.Errorf("Apply to a missing attribute = %v, want ErrNotExist naming the device", err)
 	}
 	if _, err := os.Lstat(gone.Device.Path); !errors.Is(err, fs.ErrNotExist) {

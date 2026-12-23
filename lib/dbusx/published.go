@@ -57,6 +57,20 @@ func (p *Published[T, W]) Set(v T) {
 	})
 }
 
+// Announce announces the value it has, to those who found none before it
+// was exported.
+func (p *Published[T, W]) Announce() {
+	p.mu.Lock()
+	at := p.at
+	p.mu.Unlock()
+	if at == nil {
+		return
+	}
+	at.changes.Announce(at.path, at.iface, func() map[string]any {
+		return at.paced(map[string]any{p.property.name(): p.Wire()})
+	})
+}
+
 // unannounced replaces the value of a property that is not exported, and
 // gives what announces the change of one that is.
 func (p *Published[T, W]) unannounced(wire W) *announcer {

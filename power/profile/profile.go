@@ -100,6 +100,10 @@ func (s *Server) service(conn *dbus.Conn, h Handler) dbusx.Service {
 // Publish replaces the active profile and announces it when it changed.
 func (s *Server) Publish(p Profile) { s.active.Set(p) }
 
+// Announce announces the active profile to those who followed lys-power
+// before the interface was there.
+func (s *Server) Announce() { s.active.Announce() }
+
 type methods struct {
 	conn *dbus.Conn
 	h    Handler

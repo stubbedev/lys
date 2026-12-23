@@ -37,7 +37,9 @@ every cpufreq policy alike; a knob already at its value is not written. A
 driver that offers none of the list, or a write the kernel refuses, fails the
 switch with the knob's path, and the profile in force stays the last one set.
 A cpufreq policy whose CPUs are all offline is skipped, and gets the profile at
-the next check after they are back.
+the next check after they are back. A machine that has no knob yet, as while
+`amd_pstate` is passive, gets its profile at the next power event, resume or
+five-minute check after the first one appears.
 The profile is kept in `/var/lib/lys-power/profile` and set again at start.
 
 The active profile is the `Active` property of `dev.stubbe.lys.Profile1` on
@@ -196,7 +198,8 @@ cannot rule them out, so it does nothing then too.
 
 Every knob is written only when it is not already at its value, with one
 write each, and a failed write is logged with its sysfs path while the other
-knobs are still set. A value you set by hand stays until the next plug or
+knobs are still set. What failed, and nothing else, is tried again every minute
+and on every power change until it is set. A value you set by hand stays until the next plug or
 unplug. `lys-power status` lists every knob, its value, the value it is moving
 to, and why a knob is or is not managed.
 
