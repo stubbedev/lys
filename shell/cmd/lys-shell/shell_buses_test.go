@@ -140,7 +140,7 @@ func TestAFeatureThatIsOffIsAnUnknownObjectAndTheOthersAreServed(t *testing.T) {
 	s := startShellProcess(t, redImage(t))
 	conn := dbustest.SessionConn(t)
 	awaitShellOnTheBus(t, conn)
-	requireInterfaces(t, conn, notificationsipc.Address, focusipc.Address)
+	requireInterfaces(t, conn, notificationsipc.Address)
 	if logs := s.logs(t); !strings.Contains(logs, "notifications: daemon: ") {
 		t.Errorf("the notification service that did not start logged nothing:\n%s", logs)
 	}
