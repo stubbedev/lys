@@ -303,7 +303,7 @@ func TestTheRepositorysJobsRestOnTheirRunnersRoots(t *testing.T) {
 		"go-lib-gates-files-x86-64":                                         "go-desktop-gates-x86-64",
 		"go-secrets-settings-gates-x86-64":                                  "go-desktop-gates-x86-64",
 		"go-wm-aarch64":                                                     "go-ui-aarch64",
-		"go-lib-polkit-splash-mcp-aarch64":                                  "go-ui-aarch64",
+		"go-lib-polkit-splash-mcp-ctl-aarch64":                              "go-ui-aarch64",
 		"go-settings-login-secrets-power-desktop-viewer-files-mail-aarch64": "go-ui-aarch64",
 		"go-shell-aarch64":                                                  "go-ui-aarch64",
 	} {

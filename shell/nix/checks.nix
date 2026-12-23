@@ -451,7 +451,7 @@
                 pkgs.runCommand "lys-lock-completions" { nativeBuildInputs = [ pkgs.installShellFiles ]; } ''
                   mkdir -p $out/bin
                   ln -s ${pkg}/bin/lys-lock $out/bin/lys-lock
-                  ${lysGo.installCompletions [ "lys-lock" ]}
+                  ${lysGo.installCompletions { lys-lock = "completions"; }}
                 ''
               );
             in

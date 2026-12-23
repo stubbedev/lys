@@ -1,7 +1,7 @@
 {lib, ...}: let
   root = ../.;
   inRoot = rel: root + "/${rel}";
-  components = ["lib" "ui" "desktop" "wm" "shell" "login" "settings" "viewer" "files" "polkit" "power" "secrets" "mail" "splash" "mcp"];
+  components = ["lib" "ui" "desktop" "wm" "shell" "login" "settings" "viewer" "files" "polkit" "power" "secrets" "mail" "splash" "mcp" "ctl"];
   tracked = lib.fileset.gitTracked root;
   docsReadByTests = map inRoot (
     lib.filter (lib.hasPrefix "docs/") (
@@ -304,10 +304,10 @@ in {
       inherit layered configure seeded requireImported lysPackage;
     };
     sharedCaches = buildCaches goEnv.env;
-    installCompletions = lib.concatMapStrings (bin: ''
+    installCompletions = lib.concatMapAttrsStringSep "" (bin: command: ''
       completions="$(mktemp -d)"
       for shell in bash zsh fish; do
-        "$out/bin/${bin}" completions "$shell" > "$completions/$shell"
+        "$out/bin/${bin}" ${command} "$shell" > "$completions/$shell"
       done
       installShellCompletion \
         --bash --name ${bin} "$completions/bash" \
@@ -374,7 +374,7 @@ in {
         inherit src componentsImporting;
         inherit installCompletions;
         build = args: let
-          completions = lib.optionals (pkgs.stdenv.buildPlatform.canExecute pkgs.stdenv.hostPlatform) (args.completions or []);
+          completions = lib.optionalAttrs (pkgs.stdenv.buildPlatform.canExecute pkgs.stdenv.hostPlatform) (args.completions or {});
         in
           if args ? postConfigure
           then throw "lysGo: ${args.pname} sets postConfigure, which lysGo.build uses to seed the Go build cache"
@@ -399,7 +399,7 @@ in {
                 resources = [];
               }
               // lib.removeAttrs args ["completions"]
-              // lib.optionalAttrs (completions != []) {
+              // lib.optionalAttrs (completions != {}) {
                 nativeBuildInputs = (args.nativeBuildInputs or []) ++ [pkgs.installShellFiles];
                 postInstall = (args.postInstall or "") + installCompletions completions;
               }

@@ -88,6 +88,9 @@
         ./mcp/nix/package.nix
         ./mcp/nix/shell.nix
         ./mcp/nix/modules.nix
+        ./ctl/nix/package.nix
+        ./ctl/nix/shell.nix
+        ./ctl/nix/modules.nix
         ./splash/nix/package.nix
         ./splash/nix/shell.nix
         ./splash/nix/module.nix

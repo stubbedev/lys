@@ -1,0 +1,18 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@
+
+override_dh_auto_build:
+
+override_dh_dwz:
+
+override_dh_strip:
+	dh_strip --no-automatic-dbgsym
+
+override_dh_auto_install:
+	install -D -m 0755 lysctl debian/lys-ctl/usr/bin/lysctl
+	install -D -m 0644 share/lysctl.bash debian/lys-ctl/usr/share/bash-completion/completions/lysctl
+	install -D -m 0644 share/_lysctl debian/lys-ctl/usr/share/zsh/vendor-completions/_lysctl
+	install -D -m 0644 share/lysctl.fish debian/lys-ctl/usr/share/fish/vendor_completions.d/lysctl.fish
+	install -D -m 0644 share/lysctl.1 debian/lys-ctl/usr/share/man/man1/lysctl.1

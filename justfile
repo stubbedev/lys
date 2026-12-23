@@ -18,6 +18,7 @@ mod power
 mod secrets
 mod mail
 mod splash
+mod ctl
 mod packaging
 
 # List the recipes, the components' included.

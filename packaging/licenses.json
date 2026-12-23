@@ -45,6 +45,8 @@
     "github.com/pkg/sftp": {"spdx": "BSD-2-Clause", "texts": ["LICENSE"]},
     "github.com/remyoudompheng/bigfft": {"spdx": "BSD-3-Clause", "texts": ["LICENSE"]},
     "github.com/rivo/uniseg": {"spdx": "MIT", "texts": ["LICENSE.txt"]},
+    "github.com/spf13/cobra": {"spdx": "Apache-2.0", "texts": ["LICENSE.txt"], "copyright": "2013-2023 The Cobra Authors"},
+    "github.com/spf13/pflag": {"spdx": "BSD-3-Clause", "texts": ["LICENSE"]},
     "github.com/stubbedev/fsd": {"spdx": "MIT", "texts": ["LICENSE"]},
     "github.com/stubbedev/memory-go": {"spdx": "MIT", "texts": ["LICENSE"]},
     "github.com/ulikunitz/xz": {"spdx": "BSD-3-Clause", "texts": ["LICENSE"]},

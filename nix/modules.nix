@@ -21,6 +21,7 @@ in {
         lys-secrets
         lys-mail
         lys-splash
+        lys-ctl
       ];
 
       options.programs.lys.enable = enable lib;
@@ -40,6 +41,7 @@ in {
         services.lys-secrets.enable = lib.mkDefault true;
         services.lys-mail.enable = lib.mkDefault true;
         boot.lys-splash.enable = lib.mkDefault true;
+        programs.lys-ctl.enable = lib.mkDefault true;
       };
     };
   };
@@ -57,6 +59,7 @@ in {
         lys-files
         lys-viewer
         lys-mail
+        lys-ctl
       ];
 
       options.programs.lys.enable = enable lib;
@@ -66,6 +69,7 @@ in {
         programs.lys-shell.enable = lib.mkDefault true;
         services.lys-polkit.enable = lib.mkDefault true;
         services.lys-mail.enable = lib.mkDefault true;
+        programs.lys-ctl.enable = lib.mkDefault true;
         programs.lys-files = {
           enable = lib.mkDefault true;
           defaultApplication = lib.mkDefault true;

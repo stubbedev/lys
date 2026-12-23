@@ -102,6 +102,7 @@ body:
               - "Picture, video and document viewer (lys-viewer)"
               - "File manager (lys-files)"
               - "Mail service and mail client (lys-mail)"
+              - "Command line (lysctl)"
               - "MCP server (lys-mcp)"
               - "Polkit agent (lys-polkit)"
               - "Battery and power profiles (lys-power)"

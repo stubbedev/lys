@@ -1,0 +1,21 @@
+Source: lys-ctl
+Section: utils
+Priority: optional
+Maintainer: @MAINTAINER@
+Build-Depends:
+ debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/stubbedev/lys/tree/main/ctl
+Vcs-Git: https://github.com/stubbedev/lys.git
+Vcs-Browser: https://github.com/stubbedev/lys/tree/main/ctl
+
+Package: lys-ctl
+Architecture: amd64 arm64
+Depends:
+ ${misc:Depends}
+Description: command line of the lys desktop
+ lysctl controls the lys desktop from a terminal and from scripts, over the
+ services the desktop runs: a noun and a verb, tables on a terminal, plain
+ lines in a pipe and JSON on request, with completions for bash, zsh and
+ fish.

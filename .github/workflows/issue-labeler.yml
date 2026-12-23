@@ -46,6 +46,7 @@ jobs:
                       const map = {
                           "Battery and power profiles (lys-power)": "component:power",
                           "Boot splash (lys-splash)": "component:splash",
+                          "Command line (lysctl)": "component:ctl",
                           "Compositor (lys-wm)": "component:wm",
                           "Config, theming and translations the apps share (lys-desktop)": "component:desktop",
                           "Documentation": "component:docs",

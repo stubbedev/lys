@@ -21,7 +21,7 @@
           "runners": ["x86_64"],
           "run": "nix develop .#lib -c go run ./ci/licenses -check",
           "shells": ["lib"],
-          "covers": ["desktop", "files", "lib", "login", "mail", "mcp", "polkit", "power", "secrets", "settings", "shell", "splash", "ui", "viewer", "wm"]
+          "covers": ["ctl", "desktop", "files", "lib", "login", "mail", "mcp", "polkit", "power", "secrets", "settings", "shell", "splash", "ui", "viewer", "wm"]
         }
       ]
     },
@@ -979,6 +979,12 @@
       "gates": ["vet", "lint", "no-fused", "test", "build"],
       "race": true
     },
+    "ctl": {
+      "depends": ["packaging"],
+      "package": true,
+      "gates": ["vet", "lint", "no-fused", "test", "build"],
+      "race": true
+    },
     "mcp": {
       "depends": ["mail", "desktop", "shell", "power", "lib", "packaging"],
       "paths": ["docs/mcp/"],
@@ -1033,7 +1039,7 @@
       ["settings/2:race"],
       ["wm:gates"],
       ["settings/4:race", "settings/5:race"],
-      ["mcp", "splash", "polkit"],
+      ["mcp", "splash", "polkit", "ctl"],
       ["secrets", "settings:gates"],
       ["settings/1:race"],
       ["shell/2:race"],
@@ -1051,7 +1057,7 @@
     ],
     "aarch64": [
       ["wm"],
-      ["lib", "polkit", "splash", "mcp"],
+      ["lib", "polkit", "splash", "mcp", "ctl"],
       ["ui"],
       ["settings", "login", "secrets", "power", "desktop", "viewer", "files", "mail"],
       ["shell"]
@@ -1069,6 +1075,7 @@
     {"title": "Picture, video and document viewer (lys-viewer)", "label": "component:viewer", "components": ["viewer"]},
     {"title": "File manager (lys-files)", "label": "component:files", "components": ["files"]},
     {"title": "Mail service and mail client (lys-mail)", "label": "component:mail", "components": ["mail"]},
+    {"title": "Command line (lysctl)", "label": "component:ctl", "components": ["ctl"]},
     {"title": "MCP server (lys-mcp)", "label": "component:mcp", "components": ["mcp"]},
     {"title": "Polkit agent (lys-polkit)", "label": "component:polkit", "components": ["polkit"]},
     {"title": "Battery and power profiles (lys-power)", "label": "component:power", "components": ["power"]},

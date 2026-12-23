@@ -1,0 +1,41 @@
+%global debug_package %{nil}
+%global _build_id_links none
+
+Name:           lys-ctl
+Version:        @VERSION@
+Release:        1%{?dist}
+Summary:        Command line of the lys desktop
+License:        @LICENSE@
+URL:            https://github.com/stubbedev/lys/tree/main/ctl
+Source0:        https://github.com/stubbedev/lys/releases/download/v%{version}/lys-ctl-%{version}-%{_arch}-linux.tar.gz
+ExclusiveArch:  x86_64 aarch64
+
+%description
+lysctl controls the lys desktop from a terminal and from scripts, over the
+services the desktop runs: a noun and a verb, tables on a terminal, plain
+lines in a pipe and JSON on request, with completions for bash, zsh and
+fish.
+
+%prep
+%setup -q -n lys-ctl-%{version}-%{_arch}-linux
+
+%build
+
+%install
+install -D -m 0755 lysctl %{buildroot}%{_bindir}/lysctl
+install -D -m 0644 share/lysctl.bash %{buildroot}%{_datadir}/bash-completion/completions/lysctl
+install -D -m 0644 share/_lysctl %{buildroot}%{_datadir}/zsh/site-functions/_lysctl
+install -D -m 0644 share/lysctl.fish %{buildroot}%{_datadir}/fish/vendor_completions.d/lysctl.fish
+install -D -m 0644 share/lysctl.1 %{buildroot}%{_mandir}/man1/lysctl.1
+
+%files
+%license LICENSE
+%{_bindir}/lysctl
+%{_datadir}/bash-completion/completions/lysctl
+%{_datadir}/zsh/site-functions/_lysctl
+%{_datadir}/fish/vendor_completions.d/lysctl.fish
+%{_mandir}/man1/lysctl.1*
+
+%changelog
+* @DATE@ @MAINTAINER@ - @VERSION@-1
+- Packaged upstream binary release
