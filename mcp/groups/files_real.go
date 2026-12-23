@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/udisks"
+	"github.com/stubbedev/lys/shell/service/udisks/volumename"
 )
 
 type fileObserver struct{}
@@ -273,7 +274,7 @@ func (r *RealFiles) udisks() *udisks.Client {
 	if r.system == nil {
 		return nil
 	}
-	return udisks.New(r.system)
+	return udisks.New(r.system, volumename.Localized)
 }
 
 func (r *RealFiles) Drives(ctx context.Context) ([]Drive, error) {

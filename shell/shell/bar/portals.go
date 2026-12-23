@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/shell/internal/ipp"
 	"github.com/stubbedev/lys/shell/service/dnssd"
 	"github.com/stubbedev/lys/shell/service/udisks"
+	"github.com/stubbedev/lys/shell/service/udisks/volumename"
 	"github.com/stubbedev/lys/shell/shell/dialogqueue"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
@@ -120,7 +121,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, saves *saveDialog, focused fu
 			WatchLocations: mounttable.Watch,
 			Drives: func() *udisks.Client {
 				if conn := system(); conn != nil {
-					return udisks.New(conn)
+					return udisks.New(conn, volumename.Localized)
 				}
 				return nil
 			},

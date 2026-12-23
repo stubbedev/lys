@@ -1,4 +1,4 @@
-package udisks
+package volumename
 
 import (
 	"strings"
@@ -6,8 +6,13 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/shell/service/udisks"
 )
+
+func TestMain(m *testing.M) { testhome.Run(m) }
+
+func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
 
 func loaderFor(t *testing.T, locale string) *i18n.Loader {
 	t.Helper()
@@ -19,8 +24,8 @@ func loaderFor(t *testing.T, locale string) *i18n.Loader {
 }
 
 func TestAnUnlabelledVolumeIsNamedBySizeInTheLocalesLanguageAndUnits(t *testing.T) {
-	plain := Volume{Size: 16_000_000_000}
-	locked := Volume{Size: 500_107_862_016, Locked: true}
+	plain := udisks.Volume{Size: 16_000_000_000}
+	locked := udisks.Volume{Size: 500_107_862_016, Locked: true}
 	for _, c := range []struct {
 		locale        string
 		plain, locked string
@@ -31,10 +36,10 @@ func TestAnUnlabelledVolumeIsNamedBySizeInTheLocalesLanguageAndUnits(t *testing.
 		{"nl", "Volume van 16,0 GB", "Versleuteld volume van 500,1 GB"},
 	} {
 		l := loaderFor(t, c.locale)
-		if got := i18n.Unisolated(sizeLabel(l, plain)); got != c.plain {
+		if got := i18n.Unisolated(in(l, plain)); got != c.plain {
 			t.Errorf("%s plain = %q, want %q", c.locale, got, c.plain)
 		}
-		if got := i18n.Unisolated(sizeLabel(l, locked)); got != c.locked {
+		if got := i18n.Unisolated(in(l, locked)); got != c.locked {
 			t.Errorf("%s locked = %q, want %q", c.locale, got, c.locked)
 		}
 	}
@@ -46,31 +51,18 @@ func TestAVolumeOfUnknownSizeIsNamedWithoutOne(t *testing.T) {
 		"de":    {"Datenträger", "Verschlüsselter Datenträger"},
 	} {
 		l := loaderFor(t, locale)
-		if got := sizeLabel(l, Volume{}); got != want[0] {
+		if got := in(l, udisks.Volume{}); got != want[0] {
 			t.Errorf("%s plain = %q, want %q", locale, got, want[0])
 		}
-		if got := sizeLabel(l, Volume{Locked: true}); got != want[1] {
+		if got := in(l, udisks.Volume{Locked: true}); got != want[1] {
 			t.Errorf("%s locked = %q, want %q", locale, got, want[1])
 		}
 	}
 }
 
 func TestAVolumeIsSizedInDecimalNotBinaryUnits(t *testing.T) {
-	got := i18n.Unisolated(sizeLabel(loaderFor(t, "en-US"), Volume{Size: 1_000_000_000}))
+	got := i18n.Unisolated(in(loaderFor(t, "en-US"), udisks.Volume{Size: 1_000_000_000}))
 	if got != "1.0 GB Volume" || strings.Contains(got, "GiB") {
 		t.Errorf("a billion bytes = %q, want 1.0 GB, never GiB", got)
-	}
-}
-
-func TestALabelledVolumeKeepsItsOwnName(t *testing.T) {
-	objs := objects{
-		"/org/freedesktop/UDisks2/block_devices/sdb1": {
-			BlockIface:      {"IdLabel": dbus.MakeVariant("STICK"), "Size": dbus.MakeVariant(uint64(16_000_000_000))},
-			FilesystemIface: {},
-		},
-	}
-	vols := volumesOf(loaderFor(t, "de"), objs)
-	if len(vols) != 1 || vols[0].Label != "STICK" {
-		t.Errorf("volumes = %+v, want the stick under its own label in any language", vols)
 	}
 }

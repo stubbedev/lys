@@ -18,6 +18,7 @@ import (
 	mtpservice "github.com/stubbedev/lys/shell/service/mtp"
 	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/service/udisks/udiskstest"
+	"github.com/stubbedev/lys/shell/service/udisks/volumename"
 )
 
 const (
@@ -39,7 +40,7 @@ func drivesOver(t *testing.T, proc string) (*udiskstest.UDisks, launcherDrives) 
 	u.AddVolume(t, stickVolume, udiskstest.Volume{Label: "STICK", Size: 16_000_000_000, Drive: stickDrive})
 	u.AddVolume(t, vaultVolume, udiskstest.Volume{Size: 1_000_000, Drive: stickDrive, Encrypted: true})
 	u.AddVolume(t, homeVolume, udiskstest.Volume{Label: "data", Drive: fixedDrive})
-	return u, launcherDrives{client: udisks.New(u.Client(t)), proc: proc}
+	return u, launcherDrives{client: udisks.New(u.Client(t), volumename.Localized), proc: proc}
 }
 
 func TestTheDrivesSourceListsTheRemovableVolumesItCanMount(t *testing.T) {
@@ -156,7 +157,7 @@ func TestTheDrivesSourceFollowsUDisks2IntoTheNextSession(t *testing.T) {
 		t.Fatalf("a shell without UDisks2 or a trash offers %+v %+v", none.Drives, none.Trash)
 	}
 	u := udiskstest.Start(t)
-	ctx.Drives = udisks.New(u.Client(t))
+	ctx.Drives = udisks.New(u.Client(t), volumename.Localized)
 	if deps().Drives == nil {
 		t.Error("UDisks2 started, the session offers no drives")
 	}

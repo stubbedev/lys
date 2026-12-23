@@ -37,6 +37,7 @@ import (
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/shell/service/mtp"
 	"github.com/stubbedev/lys/shell/service/udisks"
+	"github.com/stubbedev/lys/shell/service/udisks/volumename"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
 	"github.com/stubbedev/lys/ui/app"
@@ -159,7 +160,7 @@ func Run(paths []string, mode Mode) error {
 				if system == nil {
 					return nil
 				}
-				return udisks.New(system)
+				return udisks.New(system, volumename.Localized)
 			},
 			ViewFile:      stateFile("view"),
 			BookmarksFile: filebrowser.BookmarksFile(xdg.OS),

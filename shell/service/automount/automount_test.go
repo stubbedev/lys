@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/automount"
 	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/service/udisks/udiskstest"
+	"github.com/stubbedev/lys/shell/service/udisks/volumename"
 )
 
 const (
@@ -80,7 +81,7 @@ type harness struct {
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	u := udiskstest.Start(t)
-	h := &harness{u: u, client: udisks.New(u.Client(t)), notes: newNotifier(), decided: make(chan struct{}, 16), opened: make(chan string, 4)}
+	h := &harness{u: u, client: udisks.New(u.Client(t), volumename.Localized), notes: newNotifier(), decided: make(chan struct{}, 16), opened: make(chan string, 4)}
 	h.enabled.Store(true)
 	u.AddDrive(t, stick, udiskstest.Drive{Removable: true, CanPowerOff: true})
 	u.AddDrive(t, card, udiskstest.Drive{Removable: true, Ejectable: true})
@@ -91,7 +92,7 @@ func newHarness(t *testing.T) *harness {
 func (h *harness) start(t *testing.T) {
 	t.Helper()
 	stop, err := automount.Start(automount.Deps{
-		Drives:   udisks.New(h.u.Client(t)),
+		Drives:   udisks.New(h.u.Client(t), volumename.Localized),
 		Notifier: h.notes,
 		Enabled: func() bool {
 			on := h.enabled.Load()

@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/service/udisks/udiskstest"
+	"github.com/stubbedev/lys/shell/service/udisks/volumename"
 )
 
 const (
@@ -40,7 +41,7 @@ func fixture(t *testing.T) (*udiskstest.UDisks, *udisks.Client) {
 	u.AddVolume(t, vault, udiskstest.Volume{Size: 500_000_000_000, Drive: stick, Encrypted: true})
 	u.AddVolume(t, root, udiskstest.Volume{Label: "root", Drive: disk, HintSystem: true})
 	u.AddVolume(t, hidden, udiskstest.Volume{Label: "swap", Drive: disk, HintIgnore: true})
-	return u, udisks.New(u.Client(t))
+	return u, udisks.New(u.Client(t), volumename.Localized)
 }
 
 func volumes(t *testing.T, c *udisks.Client) []udisks.Volume {
@@ -200,7 +201,7 @@ func TestWatchIgnoresAnotherConnection(t *testing.T) {
 		}
 	}
 	var changes atomic.Int32
-	stop, err := udisks.New(conn).Watch(func() { changes.Add(1) })
+	stop, err := udisks.New(conn, volumename.Localized).Watch(func() { changes.Add(1) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +230,7 @@ func TestWatchIgnoresAnotherConnection(t *testing.T) {
 func TestWatchClosesTheDescriptorsOfTheSignalsItReads(t *testing.T) {
 	u := udiskstest.Start(t)
 	conn := u.Client(t)
-	c := udisks.New(conn)
+	c := udisks.New(conn, volumename.Localized)
 	entered, release := make(chan struct{}, 1), make(chan struct{})
 	stop, err := c.Watch(func() {
 		select {
@@ -287,7 +288,7 @@ func TestEncryptedNamesTheContainerAndWhatItUnlocks(t *testing.T) {
 // drive, a locked container or a removal, until stopped.
 func TestWatchFilesystemsReportsEachFilesystemAdded(t *testing.T) {
 	u := udiskstest.Start(t)
-	c := udisks.New(u.Client(t))
+	c := udisks.New(u.Client(t), volumename.Localized)
 	added := make(chan dbus.ObjectPath, 16)
 	stop, err := c.WatchFilesystems(func(p dbus.ObjectPath) { added <- p })
 	if err != nil {

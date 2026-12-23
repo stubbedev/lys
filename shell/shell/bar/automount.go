@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/service/automount"
 	"github.com/stubbedev/lys/shell/service/udisks"
+	"github.com/stubbedev/lys/shell/service/udisks/volumename"
 )
 
 // startAutomount mounts removable drives as they are plugged in, and
@@ -15,7 +16,7 @@ import (
 // is on; with no file manager window open as with one.
 func (s *shellStart) startAutomount(system, session *dbus.Conn) func() {
 	stop, err := automount.Start(automount.Deps{
-		Drives:   udisks.New(system),
+		Drives:   udisks.New(system, volumename.Localized),
 		Notifier: desktopnotify.NewSender(session),
 		Enabled:  func() bool { return s.current.Load().Drives.Automount },
 		Open:     s.openVolume,

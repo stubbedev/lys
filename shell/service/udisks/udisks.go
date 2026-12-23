@@ -13,7 +13,6 @@ import (
 	"slices"
 	"unsafe"
 
-	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -70,11 +69,14 @@ func (v Volume) Encrypted() bool { return v.Locked || v.container != noObject }
 // Client is a UDisks2 client on a system bus connection the caller
 // owns.
 type Client struct {
-	conn *dbus.Conn
+	conn    *dbus.Conn
+	unnamed func(Volume) string
 }
 
-// New is a client on conn.
-func New(conn *dbus.Conn) *Client { return &Client{conn: conn} }
+// New is a client on conn. unnamed is the label of a volume that has none.
+func New(conn *dbus.Conn, unnamed func(Volume) string) *Client {
+	return &Client{conn: conn, unnamed: unnamed}
+}
 
 // objects is GetManagedObjects' answer.
 type objects = map[dbus.ObjectPath]map[string]map[string]dbus.Variant
@@ -85,14 +87,14 @@ func (c *Client) Volumes(ctx context.Context) ([]Volume, error) {
 	if err := c.conn.Object(BusName, ManagerPath).CallWithContext(ctx, dbusx.ObjectManagerInterface+".GetManagedObjects", 0).Store(&objs); err != nil {
 		return nil, fmt.Errorf("udisks: listing objects: %w", err)
 	}
-	return volumesOf(i18n.Shell(), objs), nil
+	return volumesOf(objs, c.unnamed), nil
 }
 
 // volumesOf picks the volumes a user sees from UDisks2's objects:
 // block devices with a filesystem or a locked encrypted container,
-// neither marked to ignore nor a system device. One without a label
-// is named in l's language.
-func volumesOf(l *i18n.Loader, objs objects) []Volume {
+// neither marked to ignore nor a system device. unnamed labels one
+// without a label.
+func volumesOf(objs objects, unnamed func(Volume) string) []Volume {
 	var vols []Volume
 	for path, ifaces := range objs {
 		block, ok := ifaces[BlockIface]
@@ -122,7 +124,9 @@ func volumesOf(l *i18n.Loader, objs objects) []Volume {
 			v.powerOff = boolOf(drive, "CanPowerOff")
 			v.Removable = boolOf(drive, "Removable") && (v.powerOff || boolOf(drive, "Ejectable"))
 		}
-		v.Label = cmp.Or(stringOf(block, "IdLabel"), stringOf(block, "HintName"), sizeLabel(l, v))
+		if v.Label = cmp.Or(stringOf(block, "IdLabel"), stringOf(block, "HintName")); v.Label == "" {
+			v.Label = unnamed(v)
+		}
 		v.Icon = cmp.Or(stringOf(block, "HintSymbolicIconName"), stringOf(block, "HintIconName"))
 		vols = append(vols, v)
 	}
@@ -143,19 +147,6 @@ func unlocked(objs objects, path dbus.ObjectPath, ifaces map[string]map[string]d
 		}
 	}
 	return false
-}
-
-// sizeLabel names a volume without a label by its size, in the
-// decimal units drives are sold in, as GVfs does, in l's language.
-func sizeLabel(l *i18n.Loader, v Volume) string {
-	unsized, sized := "volume-unnamed", "volume-unnamed-sized"
-	if v.Locked {
-		unsized, sized = "volume-encrypted", "volume-encrypted-sized"
-	}
-	if v.Size == 0 {
-		return l.Get(unsized)
-	}
-	return l.Get(sized, i18n.Str("size", l.DecimalByteSize(v.Size)))
 }
 
 // Watch calls changed, from one goroutine, whenever UDisks2's objects

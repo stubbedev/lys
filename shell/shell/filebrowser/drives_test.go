@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/service/udisks/udiskstest"
+	"github.com/stubbedev/lys/shell/service/udisks/volumename"
 )
 
 const (
@@ -35,7 +36,7 @@ func drivesHarness(t *testing.T) (*harness, *udiskstest.UDisks) {
 	u.AddVolume(t, vaultFS, udiskstest.Volume{Label: "Vault", Drive: stickDrive, Encrypted: true})
 	u.AddVolume(t, rootFS, udiskstest.Volume{Label: "root", Drive: diskDrive, HintSystem: true})
 	u.AddVolume(t, swapFS, udiskstest.Volume{Label: "swap", Drive: diskDrive, HintIgnore: true})
-	client := udisks.New(u.Client(t))
+	client := udisks.New(u.Client(t), volumename.Localized)
 	hs.c.d.Drives = func() *udisks.Client { return client }
 	return hs, u
 }
