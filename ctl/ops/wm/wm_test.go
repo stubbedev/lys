@@ -27,6 +27,14 @@ type fakeCompositor struct {
 	watched  []wmipc.EventKind
 }
 
+func (f *fakeCompositor) Perform(ctx context.Context, actions []string) error {
+	return f.Dispatch(ctx, actions...)
+}
+
+func (f *fakeCompositor) Windows(context.Context) ([]wmipc.Window, error) {
+	return []wmipc.Window{{ID: 3, AppID: "foot"}, {ID: 7, AppID: "editor"}}, f.Failure
+}
+
 func (f *fakeCompositor) Version(context.Context) (int, error) { return wmipc.Version, f.Failure }
 
 func (f *fakeCompositor) Binary(context.Context) (string, error) { return "/bin/lys-wm", f.Failure }

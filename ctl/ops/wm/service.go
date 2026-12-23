@@ -14,7 +14,11 @@ import (
 
 // compositor is what the operations need of lys-wm.
 type compositor interface {
+	// Dispatch runs actions that name no window.
 	action.Runner
+	action.WindowLister
+	// Perform runs actions as somebody wrote them, on any window.
+	Perform(ctx context.Context, actions []string) error
 	Version(context.Context) (int, error)
 	Binary(context.Context) (string, error)
 	ConfigProblems(context.Context) (wmipc.ConfigProblems, error)
@@ -38,6 +42,10 @@ func onSocket() op.Service[compositor] {
 
 // service is lys-wm over its socket.
 type service struct{ *wmclient.Client }
+
+func (s service) Perform(ctx context.Context, actions []string) error {
+	return s.Dispatch(ctx, actions...)
+}
 
 func (s service) Changes(ctx context.Context, kinds []wmipc.EventKind) iter.Seq2[wmipc.Event, error] {
 	return events(func() (*wmclient.Stream, error) { return s.Watch(ctx, kinds...) })

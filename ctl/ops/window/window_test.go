@@ -2,6 +2,7 @@ package window
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -27,8 +28,16 @@ func newFake() *fakeWindows {
 	}}
 }
 
+func (f *fakeWindows) DispatchTo(ctx context.Context, _ wmipc.WindowID, action string) error {
+	return f.Dispatch(ctx, action)
+}
+
+func (f *fakeWindows) DispatchAnywhere(ctx context.Context, action string) error {
+	return f.Dispatch(ctx, action)
+}
+
 func (f *fakeWindows) WindowDetails(context.Context) ([]wmipc.WindowDetails, error) {
-	return f.windows, f.Failure
+	return slices.Clone(f.windows), f.Failure
 }
 
 func (f *fakeWindows) Windows(context.Context) ([]wmipc.Window, error) {

@@ -1,6 +1,7 @@
 package window
 
 import (
+	"context"
 	"strconv"
 	"strings"
 
@@ -191,7 +192,7 @@ type tabParams struct {
 }
 
 func tab(on op.Service[windows]) op.Operation {
-	return action.New(on, action.Spec[tabParams]{
+	return action.Through(on, action.Spec[tabParams]{
 		Verb:    "tab",
 		Summary: "Show a tab of " + nearestTabs,
 		Params: func(p *tabParams) []op.Param {
@@ -201,7 +202,7 @@ func tab(on op.Service[windows]) op.Operation {
 			}
 		},
 		Action: func(p tabParams) string { return action.With("focustab", p.Tab, action.If(p.Wrap, "wrap")) },
-	})
+	}, anywhere)
 }
 
 type lockParams struct{ State op.Switch }
@@ -323,7 +324,7 @@ type setParams struct {
 }
 
 func set(on op.Service[windows]) op.Operation {
-	return action.New(on, action.Spec[setParams]{
+	return action.Through(on, action.Spec[setParams]{
 		Verb:    "set",
 		Summary: "Give a window a rule of its own until it closes",
 		Help:    "KEY and VALUE are those of a window rule in lys-wm's config, and win over every rule there.",
@@ -341,15 +342,17 @@ func set(on op.Service[windows]) op.Operation {
 		Action: func(p setParams) string {
 			return action.With("setprop", action.Window(&p.Window), p.Key, p.Value)
 		},
+	}, func(ctx context.Context, s windows, p setParams, action string) error {
+		return s.DispatchTo(ctx, p.Window, action)
 	})
 }
 
 func cast(on op.Service[windows]) op.Operation {
-	return action.New(on, action.Spec[windowParams]{
+	return action.Through(on, action.Spec[windowParams]{
 		Verb:    "cast",
 		Summary: "Show a window in the dynamic screencasts",
 		Help:    "A dynamic screencast goes on without a stop when it is pointed at something else.",
 		Params:  func(p *windowParams) []op.Param { return []op.Param{windowArg(on, &p.Window)} },
 		Action:  func(p windowParams) string { return action.With("casttarget window", action.Window(p.Window)) },
-	})
+	}, toWindow)
 }

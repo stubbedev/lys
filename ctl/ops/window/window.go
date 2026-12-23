@@ -18,7 +18,12 @@ import (
 
 // windows is what the operations need of lys-wm.
 type windows interface {
+	// Dispatch runs actions on the focused window.
 	action.Runner
+	// DispatchTo runs an action on the window it names.
+	DispatchTo(ctx context.Context, window wmipc.WindowID, action string) error
+	// DispatchAnywhere runs an action on a window that lys-wm picks.
+	DispatchAnywhere(ctx context.Context, action string) error
 	action.WindowLister
 	action.WorkspaceLister
 	action.OutputLister
@@ -31,7 +36,18 @@ type windows interface {
 
 // Noun is `lysctl window`.
 func Noun() op.Noun {
-	return noun(dial.Compositor(func(c *wmclient.Client) windows { return c }))
+	return noun(dial.Compositor(func(c *wmclient.Client) windows { return service{c} }))
+}
+
+// service is lys-wm over its socket.
+type service struct{ *wmclient.Client }
+
+func (s service) DispatchTo(ctx context.Context, _ wmipc.WindowID, action string) error {
+	return s.Dispatch(ctx, action)
+}
+
+func (s service) DispatchAnywhere(ctx context.Context, action string) error {
+	return s.Dispatch(ctx, action)
 }
 
 func noun(on op.Service[windows]) op.Noun {

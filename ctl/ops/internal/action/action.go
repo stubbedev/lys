@@ -32,11 +32,16 @@ type Spec[P any] struct {
 
 // New declares the command on a service that runs actions.
 func New[S Runner, P any](on op.Service[S], spec Spec[P]) op.Operation {
+	return Through(on, spec, func(ctx context.Context, s S, _ P, action string) error { return s.Dispatch(ctx, action) })
+}
+
+// Through declares the command on a service that run makes run the action.
+func Through[S, P any](on op.Service[S], spec Spec[P], run func(ctx context.Context, s S, p P, action string) error) op.Operation {
 	return op.New(on, op.Spec[S, P, op.None]{
 		Verb: spec.Verb, Effect: cmp.Or(spec.Effect, op.Write),
 		Summary: spec.Summary, Help: spec.Help, Examples: spec.Examples, Params: spec.Params,
 		Run: func(ctx context.Context, s S, p P) (op.None, error) {
-			return op.None{}, s.Dispatch(ctx, spec.Action(p))
+			return op.None{}, run(ctx, s, p, spec.Action(p))
 		},
 		View: op.Done,
 	})

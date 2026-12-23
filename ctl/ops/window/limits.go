@@ -5,19 +5,19 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/ctl/ops/internal/action"
 	"github.com/stubbedev/lys/lib/wmipc"
 )
 
-// limited tells only of the windows of the apps within the limits. What is
-// done to the focused window is done to it whichever it is.
+// limited is the windows of the apps within the limits. Nothing is done to
+// the focused window while it is not one of them.
 type limited struct {
 	windows windows
 	limits  op.Limits
 }
 
 func (l limited) Windows(ctx context.Context) ([]wmipc.Window, error) {
-	all, err := l.windows.Windows(ctx)
-	return slices.DeleteFunc(all, func(w wmipc.Window) bool { return !l.limits(op.App, w.AppID) }), err
+	return action.WindowsWithin(ctx, l.windows, l.limits)
 }
 
 func (l limited) WindowDetails(ctx context.Context) ([]wmipc.WindowDetails, error) {
@@ -53,7 +53,24 @@ func (l limited) Icon(ctx context.Context, window wmipc.WindowID, size int) (wmi
 }
 
 func (l limited) Dispatch(ctx context.Context, actions ...string) error {
+	if _, err := l.ActiveWindowDetails(ctx); err != nil {
+		return err
+	}
 	return l.windows.Dispatch(ctx, actions...)
+}
+
+func (l limited) DispatchTo(ctx context.Context, window wmipc.WindowID, action string) error {
+	if _, err := find(ctx, l, &window); err != nil {
+		return err
+	}
+	return l.windows.DispatchTo(ctx, window, action)
+}
+
+func (l limited) DispatchAnywhere(ctx context.Context, do string) error {
+	if err := action.RequireAllWithin(ctx, l.windows, l.limits); err != nil {
+		return err
+	}
+	return l.windows.DispatchAnywhere(ctx, do)
 }
 
 func (l limited) Workspaces(ctx context.Context) ([]wmipc.Workspace, error) {

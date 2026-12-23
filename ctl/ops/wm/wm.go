@@ -19,6 +19,7 @@ import (
 func Noun() op.Noun { return noun(onSocket()) }
 
 func noun(on op.Service[compositor]) op.Noun {
+	on = op.Within(on, func(c compositor, limits op.Limits) compositor { return limited{compositor: c, limits: limits} })
 	return op.Noun{
 		Name:    "wm",
 		Area:    op.Compositor,
@@ -159,7 +160,7 @@ func dispatch(on op.Service[compositor]) op.Operation {
 			return []op.Param{op.Arg("action", &p.Actions, "The name of an action, then its arguments")}
 		},
 		Run: func(ctx context.Context, s compositor, p dispatchParams) (op.None, error) {
-			return op.None{}, s.Dispatch(ctx, p.Actions...)
+			return op.None{}, s.Perform(ctx, p.Actions)
 		},
 		View: op.Done,
 	})
