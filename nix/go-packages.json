@@ -390,6 +390,7 @@
       "ctl/ops/config",
       "ctl/ops/file",
       "ctl/ops/icon",
+      "ctl/ops/mail",
       "ctl/ops/network",
       "ctl/ops/secret",
       "ctl/ops/system",
@@ -750,6 +751,40 @@
     ],
     "external": [
       "context"
+    ]
+  },
+  "ctl/ops/mail": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/named",
+      "lib/third_party/godbus",
+      "mail/mailapi",
+      "mail/mailto",
+      "mail/shelf"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "io",
+      "os",
+      "path/filepath",
+      "slices",
+      "strconv",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "lib/dbustest",
+      "lib/dbusx",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "ctl/ops/network": {

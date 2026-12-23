@@ -1,0 +1,14 @@
+[2mFrom[0m     Bo <bo@example.org>
+[2mTo[0m       ann@work.example, "Cy, Jr" <cy@example.org>
+[2mDate[0m     2026-03-04 11:30
+[2mFolder[0m   [2mwork/INBOX[0m
+[2mSubject[0m  The report
+
+Here it is.
+
+]0;ownedBo
+
+[1mPart[0m  [1mAttachment[0m  [1mSize[0m
+2     report.pdf   8 B
+3     report.pdf   7 B
+4     profile      6 B

@@ -587,3 +587,7 @@ lys-mail-client [--service] [MAILTO]
 `lys-mail-client --service` is how D-Bus activation starts the client: it
 serves `dev.stubbe.lys.MailClient1` and opens its window once asked to show a
 message. A second `lys-mail-client` raises the one running.
+
+`lysctl mail` reads, files and sends mail from a terminal or a script, over the
+same two services: `lysctl mail list --unread`, `lysctl mail show 4711`,
+`lysctl mail --help`.

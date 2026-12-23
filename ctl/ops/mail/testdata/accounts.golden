@@ -1,0 +1,3 @@
+[1mAccount[0m  [1mAddress[0m           [1mState[0m   [1mId[0m    [1mError[0m
+Work     ann@work.example  [32monline[0m  [2mwork[0m
+Home     ann@home.example  [31mfailed[0m  [2mhome[0m  [31mwrong password[0m
