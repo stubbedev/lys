@@ -5,6 +5,8 @@
     config."context.properties"."module.x11.bell" = false;
   };
 
+  otherVersion = 5;
+
   upgrade = {
     lib,
     pkgs,
@@ -15,7 +17,13 @@
     refused = 4;
     clients = lib.optional (cfg.clients != {}) "${pkgs.writeShellScript "lys-wm-restart-clients" ''
       set -euo pipefail
-      running=$(${lib.getExe' cfg.package "lys-wmctl"} binary | ${lib.getExe pkgs.jq} -r .)
+      code=0
+      running=$(${lib.getExe' cfg.package "lys-wmctl"} binary) || code=$?
+      case $code in
+        0) running=$(${lib.getExe pkgs.jq} -r . <<< "$running") ;;
+        ${toString otherVersion}) exit 0 ;;
+        *) exit "$code" ;;
+      esac
       [[ $running -ef ${lib.escapeShellArg (lib.getExe cfg.package)} ]] || exit 0
       for unit in "$@"; do
         pid=$(${pkgs.systemd}/bin/systemctl --user show -P MainPID "$unit")
@@ -145,13 +153,11 @@
         case $code in
           0) running=$(${lib.getExe pkgs.jq} -r . <<< "$running") ;;
           3) continue ;;
+          ${toString otherVersion}) running= ;;
           *)
-            if [[ $running != *'unknown request "binary"'* ]]; then
-              say "$socket" "$running"
-              status=1
-              continue
-            fi
-            running=
+            say "$socket" "$running"
+            status=1
+            continue
             ;;
         esac
         if [[ -z $running || ! $running -ef ${lib.escapeShellArg (lib.getExe cfg.package)} ]]; then

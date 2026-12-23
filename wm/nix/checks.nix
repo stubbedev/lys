@@ -185,6 +185,7 @@
         };
         unmanaged = home {};
         withBash = homeWith {programs.bash.enable = true;} {};
+        withClients = homeWith {programs.lys-wm.clients."lys-shell.service" = pkgs.hello;} {};
         disabled = homeWith {programs.lys-wm.enable = lib.mkForce false;} {};
         sessionVars = "${unmanaged.home.sessionVariablesPackage}/etc/profile.d/hm-session-vars.sh";
         refused = pkgs.testers.testBuildFailure (configOf (home {bogus_key = 1;})).source;
@@ -300,6 +301,10 @@
             if reloaded "$other"; then
               echo 'the switch reloaded a session that runs another lys-wm' >&2; exit 1
             fi
+            LYS_WM_SOCKET=$older ${toString withClients.systemd.user.services.lys-wm-upgrade.Service.ExecStartPost} 2> clients.log || {
+              echo 'an upgrade an older lys-wm refused failed the unit that restarts its clients' >&2; cat clients.log >&2; exit 1
+            }
+            grep -q 'speaks IPC version 1' clients.log
             if grep -q '"dispatch"' older.log; then
               echo 'the switch reloaded a session of an older lys-wm' >&2; exit 1
             fi

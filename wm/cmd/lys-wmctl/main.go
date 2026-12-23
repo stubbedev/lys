@@ -71,19 +71,23 @@ const usage = `usage: lys-wmctl [--socket <path>] <command>
 
 The socket is --socket, else $LYS_WM_SOCKET, else the only socket in
 $XDG_RUNTIME_DIR/lys-wm. The exit status is 3 when no lys-wm answers there,
-4 when an upgrade is refused and the session stays as it was, and 1 for any
-other failure.
+4 when an upgrade is refused and the session stays as it was, 5 when the lys-wm
+there speaks another version of the protocol, and 1 for any other failure.
 `
 
 const (
 	exitFailed         = 1
 	exitNotRunning     = 3
 	exitUpgradeRefused = 4
+	exitOtherVersion   = 5
 )
 
 var errUpgradeRefused = errors.New("lys-wm")
 
 func exitCode(err error) int {
+	if _, other := errors.AsType[*wmclient.VersionError](err); other {
+		return exitOtherVersion
+	}
 	switch {
 	case errors.Is(err, wmclient.ErrNotRunning):
 		return exitNotRunning

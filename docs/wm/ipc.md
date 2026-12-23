@@ -23,7 +23,8 @@ then the only socket in `$XDG_RUNTIME_DIR/lys-wm`.
 | `set_workspace_layout <json>` | Build one [workspace layout](#workspace-layouts), given as one JSON argument |
 
 Exit status: 0 on success, 3 when no lys-wm answers on the socket, 4 when an
-`upgrade` is refused, 1 for any other failure (the error goes to stderr).
+`upgrade` is refused, 5 when the lys-wm there speaks another version of the
+protocol, 1 for any other failure (the error goes to stderr).
 
 ## Protocol
 

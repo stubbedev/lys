@@ -144,7 +144,7 @@ func TestEveryCommandIsInTheUsage(t *testing.T) {
 func TestAnotherProtocolVersionIsNamedBesideThisOne(t *testing.T) {
 	wm := answering(t, `{"version":1,"error":"ipc: bad request: unknown request \"active_window\""}`)
 	_, err := ctl(t, wm.path, "active_window")
-	if err == nil || !strings.Contains(err.Error(), "speaks IPC version 1, this program version 2") || exitCode(err) != exitFailed {
+	if err == nil || !strings.Contains(err.Error(), "speaks IPC version 1, this program version 2") || exitCode(err) != exitOtherVersion {
 		t.Fatalf("an lys-wm of version 1: %v", err)
 	}
 }
