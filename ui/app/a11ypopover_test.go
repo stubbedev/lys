@@ -111,10 +111,13 @@ type atItem struct {
 
 const (
 	atRoleCheckMenuItem = 8
+	atRoleComboBox      = 11
+	atRoleListItem      = 32
 	atRoleMenu          = 33
 	atRoleMenuItem      = 35
 	atRolePushButton    = 43
 	atStateChecked      = 4
+	atStateExpandable   = 9
 	atStateExpanded     = 10
 	atStateFocused      = 12
 )
@@ -346,4 +349,112 @@ func TestOpenPopoversCostNothingWhileNothingIsRead(t *testing.T) {
 	if got := testing.AllocsPerRun(20, func() { roots = s.a.AppendRoots(roots[:0]); s.a.Focused() }); got != 0 {
 		t.Errorf("listing the roots and the focus allocates %.0f times, want none", got)
 	}
+}
+
+// A popover the compositor moves, as one that opens upward and grows, is
+// read where it is now, with what is nested in it; one that stays marks
+// nothing.
+func TestAMovedPopoverIsReadWhereItIs(t *testing.T) {
+	s := newPopoverStage(t)
+	label := func(text string) widget.Widget {
+		return widget.NewLabel(widget.TextFace{Font: testFace(t), Px: 14}, text, 0)
+	}
+	outer, inner := label("outer"), label("inner")
+	parent, _ := s.open(nil, s.button, outer, func() {})
+	if _, err := s.open(parent, s.button, inner, func() {}); err != nil {
+		t.Fatal(err)
+	}
+	s.pass(t)
+	origins := func() [2]widget.Point {
+		roots := s.a.AppendRoots(nil)
+		if len(roots) != 3 {
+			t.Fatalf("%d roots are read, want the window and two popovers", len(roots))
+		}
+		return [2]widget.Point{roots[1].Origin, roots[2].Origin}
+	}
+	if got, want := origins(), [2]widget.Point{{X: 30, Y: 40}, {X: 60, Y: 80}}; got != want {
+		t.Fatalf("the popovers are read at %v, want %v", got, want)
+	}
+	changed, stop := widget.WatchA11y()
+	defer stop()
+	s.pass(t)
+	if len(changed) != 0 {
+		t.Error("a pass in which nothing moved marked a change")
+	}
+	s.a.openPopovers[0].pop.(*fakePopSurface).y = 10
+	s.pass(t)
+	if got, want := origins(), [2]widget.Point{{X: 30, Y: 10}, {X: 60, Y: 50}}; got != want {
+		t.Errorf("after the compositor moved the first the popovers are read at %v, want %v", got, want)
+	}
+	if at, ok := s.a.surfaceOrigin(outer); !ok || at != (widget.Point{X: 30, Y: 10}) {
+		t.Errorf("a morph finds the moved popover at %v (placed %t)", at, ok)
+	}
+	if len(changed) != 1 {
+		t.Error("the move marked no change for an assistive technology")
+	}
+}
+
+// A dropdown is opened by the action of the combo box it is served as, and
+// its list says which option it holds.
+func TestADropdownIsOpenedThroughTheBridge(t *testing.T) {
+	s := newPopoverStage(t)
+	dropdown := widget.NewDropdown(widget.TextFace{Font: testFace(t), Px: 14}, []string{"Light", "Dark"}, 1)
+	root := widget.NewBox(widget.Column, 0, 0).Append(dropdown, false)
+	widget.SetSurfaceHost(root, stageHost{s})
+	widget.SizeWithin(root, widget.Size{W: 400, H: 300})
+	root.Arrange(render.Rect{W: 400, H: 300})
+	s.win.router = &widget.Router{Root: root}
+	at := s.read(t)
+	var box atItem
+	find := func(expanded bool) func() bool {
+		return func() bool {
+			items := at.items()
+			i := slices.IndexFunc(items, func(it atItem) bool { return it.Role == atRoleComboBox })
+			if i < 0 {
+				return false
+			}
+			box = items[i]
+			return box.has(atStateExpandable) && box.has(atStateExpanded) == expanded
+		}
+	}
+	pumpUntil(t, s.a, find(false))
+	click := func() {
+		t.Helper()
+		if !slices.Contains(box.Interfaces, "org.a11y.atspi.Action") {
+			t.Fatalf("the combo box serves %v, no action", box.Interfaces)
+		}
+		call := at.conn.Object(at.name, box.Path.Path).Go("org.a11y.atspi.Action.DoAction", 0, make(chan *dbus.Call, 1), int32(0))
+		pumpUntil(t, s.a, func() bool { return len(call.Done) == 1 })
+		var clicked bool
+		if err := (<-call.Done).Store(&clicked); err != nil || !clicked {
+			t.Fatalf("DoAction answered %t, %v", clicked, err)
+		}
+	}
+	click()
+	pumpUntil(t, s.a, func() bool { return len(s.a.openPopovers) == 1 })
+	s.pass(t)
+	pumpUntil(t, s.a, find(true))
+	checked := map[string]bool{}
+	for _, it := range at.items() {
+		if it.Role == atRoleListItem {
+			checked[it.Name] = it.has(atStateChecked)
+		}
+	}
+	if len(checked) != 2 || checked["Light"] || !checked["Dark"] {
+		t.Errorf("the options read as checked %v, want Dark alone", checked)
+	}
+	click()
+	pumpUntil(t, s.a, find(false))
+}
+
+// stageHost opens a tree's popovers on the stage.
+type stageHost struct{ s *popoverStage }
+
+func (stageHost) OpenMenu(widget.Boundser, widget.TextFace, []widget.MenuItem, widget.MenuOptions) {}
+
+func (stageHost) Focus(widget.Widget) error { return nil }
+
+func (h stageHost) OpenPopover(anchor widget.Boundser, content widget.Widget, opts widget.PopoverOptions) func() {
+	p, _ := h.s.open(nil, anchor, content, opts.OnClosed)
+	return p.Close
 }

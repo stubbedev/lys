@@ -36,11 +36,12 @@ const comboboxSearch = "Search..."
 // under it where the group first appears and each run of unheaded ones
 // left in place, a check trailing each option the combobox holds.
 type comboboxList struct {
+	openList
 	face   render.Font
 	sizePx float64
 	search string
-	checks []*Box
-	close  func()
+	// options is the option each row of the list shows.
+	options []int
 }
 
 // openComboboxList shows options under anchor, its card starting at
@@ -48,32 +49,26 @@ type comboboxList struct {
 // wider only where an option needs it, picking through pick and
 // checking the options checked holds, by option index.
 func openComboboxList[T comparable](l *comboboxList, from Widget, anchor Boundser, width int, options []ComboboxOption[T], checked func(i int) bool, pick func(T)) {
-	l.checks = l.checks[:0]
 	var groups []CommandGroup
+	var grouped [][]int
 	for i, o := range options {
-		check := newCommandCheck(checked(i))
-		l.checks = append(l.checks, check)
-		item := CommandItem{Label: o.Label, Trailing: check, OnSelect: func() { pick(o.Value) }}
+		item := CommandItem{Label: o.Label, Check: CommandCheckOf(checked(i)), OnSelect: func() { pick(o.Value) }}
 		if o.Detail != "" {
 			detail := NewLabel(TextFace{Font: l.face, Px: l.sizePx}, o.Detail, 0)
 			detail.AddClass("detail")
-			trailing := NewBox(Row, atScale(8), 0)
-			trailing.AppendAligned(detail, false, AlignCenter)
-			trailing.AppendAligned(check, false, AlignCenter)
-			item.Trailing, item.Keywords = trailing, []string{o.Detail}
+			item.Trailing, item.Keywords = detail, []string{o.Detail}
 		}
 		at := comboboxGroup(groups, o.Group)
 		if at < 0 {
 			at = len(groups)
-			groups = append(groups, CommandGroup{Heading: o.Group})
+			groups, grouped = append(groups, CommandGroup{Heading: o.Group}), append(grouped, nil)
 		}
 		groups[at].Items = append(groups[at].Items, item)
+		grouped[at] = append(grouped[at], i)
 	}
+	l.options = slices.Concat(grouped...)
 	list := NewCommand(TextFace{Font: l.face, Px: l.sizePx}, l.search, groups...)
-	l.close = OpenPopover(from, anchor, list, PopoverOptions{
-		Focus: list.FocusTarget(), Gap: PopoverGap(), Align: PopoverHang, MinWidth: max(atScale(comboboxWidth), width),
-		OnClosed: func() { l.close = nil },
-	})
+	l.open(from, anchor, list, PopoverOptions{Focus: list.FocusTarget(), Gap: PopoverGap(), Align: PopoverHang, MinWidth: max(atScale(comboboxWidth), width)})
 }
 
 // comboboxGroup is the index of the group an option of heading joins:
@@ -89,18 +84,13 @@ func comboboxGroup(groups []CommandGroup, heading string) int {
 	return -1
 }
 
-// check shows on the check of each option checked holds, by index.
+// check shows each option of an open list as checked holds it, by index.
 func (l *comboboxList) check(checked func(i int) bool) {
-	for i, c := range l.checks {
-		setCommandCheck(c, checked(i))
+	if !l.opened() {
+		return
 	}
-}
-
-// dismiss closes the list if it is open.
-func (l *comboboxList) dismiss() {
-	if done := l.close; done != nil {
-		l.close = nil
-		done()
+	for r, i := range l.options {
+		l.list.rows[r].setCheck(CommandCheckOf(checked(i)))
 	}
 }
 
@@ -139,7 +129,9 @@ func NewCombobox[T comparable](face render.Font, placeholder string, options ...
 	c.trigger = NewButton(row, 0, 0)
 	c.trigger.AddClass(css.Outline)
 	c.trigger.SetSizeRequest(th.Px(comboboxWidth), 0)
-	c.trigger.OnClick = c.open
+	c.trigger.OnClick = c.toggle
+	c.list.changed = c.listChanged
+	c.listChanged()
 	c.initComposite(c, c.trigger)
 	c.boxed = true
 	c.sync()
@@ -199,8 +191,18 @@ func (c *Combobox[T]) sync() {
 	c.list.check(c.isSelected)
 }
 
-// open shows the options in a Command in a popover under the trigger.
-func (c *Combobox[T]) open() {
+// listChanged tells assistive technology whether the list shows.
+func (c *Combobox[T]) listChanged() {
+	c.trigger.SetAccessibleExpansion(ExpansionOf(c.list.opened()))
+}
+
+// toggle shows the options in a Command in a popover under the trigger,
+// or closes it.
+func (c *Combobox[T]) toggle() {
+	if c.list.opened() {
+		c.list.dismiss()
+		return
+	}
 	openComboboxList(&c.list, c, c.trigger, c.trigger.Bounds().W, c.options, c.isSelected, c.pick)
 }
 
@@ -252,7 +254,8 @@ func NewComboboxEntry(tf TextFace, options ...ComboboxOption[string]) *ComboboxE
 	face = requireFace("widget.NewComboboxEntry", face)
 	c := &ComboboxEntry{options: slices.Clone(options), list: comboboxList{face: face, sizePx: sizePx, search: comboboxSearch}}
 	c.entry = NewEntry(TextFace{Font: face, Px: sizePx}, 0)
-	c.entry.setSlots(c.entry.leading, c.entry.leadingClick, newDropdownArrow(), func(Point) { c.Open() })
+	c.entry.setSlots(c.entry.leading, c.entry.leadingClick, newDropdownArrow(), func(Point) { c.AccessibleActivate() })
+	c.list.changed = MarkA11yChanged
 	c.entry.keys = func(a KeyAction, _ Mods) bool {
 		if a != KeyDown {
 			return false
@@ -274,6 +277,21 @@ func (c *ComboboxEntry) Entry() *Entry { return c.entry }
 
 // Role implements Roleer.
 func (c *ComboboxEntry) Role() Role { return RoleComboBox }
+
+func (c *ComboboxEntry) a11yContent(st A11yState) A11yState {
+	st.Expansion = ExpansionOf(c.Opened())
+	return st
+}
+
+// AccessibleActivate implements AccessibleActivator as a press on the
+// chevron: it opens the list, or closes it.
+func (c *ComboboxEntry) AccessibleActivate() {
+	if c.Opened() {
+		c.list.dismiss()
+		return
+	}
+	c.Open()
+}
 
 // SetOptions replaces the options the list offers.
 func (c *ComboboxEntry) SetOptions(options ...ComboboxOption[string]) {
@@ -329,7 +347,7 @@ func (c *ComboboxEntry) Open() {
 }
 
 // Opened reports whether the list is showing.
-func (c *ComboboxEntry) Opened() bool { return c.list.close != nil }
+func (c *ComboboxEntry) Opened() bool { return c.list.opened() }
 
 // pick shows the user's choice of v in the entry, closes the list and
 // reports it.

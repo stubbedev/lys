@@ -55,11 +55,9 @@ type Dropdown struct {
 	// applies its labels once per build.
 	labelSets int
 
-	// list is the open popover's item list and closeList what closes
-	// it; both are nil while the list is closed.
-	list      *Command
-	closeList func()
-	hovered   bool
+	// popover is the item list while it shows.
+	popover openList
+	hovered bool
 
 	// typeAhead is the closed face's type-ahead chain.
 	typeAhead typeAhead
@@ -134,6 +132,7 @@ func buildDropdown(ctor string, tf TextFace, entries []DropdownRow, selected int
 	face, sizePx := tf.Font, tf.Px
 	d := &Dropdown{face: requireFace(ctor, face), sizePx: sizePx, entries: entries, selected: -1}
 	d.typeAhead.bind(d)
+	d.popover.changed = d.listChanged
 	d.faceBtn.SetElement("button")
 	d.faceArrow.SetElement("arrow")
 	setParents(d, &d.faceBtn)
@@ -274,7 +273,7 @@ func (d *Dropdown) selectIndex(i int) {
 }
 
 // Opened reports whether the item list is showing.
-func (d *Dropdown) Opened() bool { return d.list != nil }
+func (d *Dropdown) Opened() bool { return d.popover.opened() }
 
 // SetEnabled turns the dropdown on or off, following the toolkit-wide
 // node.SetEnabled convention (the flag lives on the embedded node;
@@ -303,7 +302,7 @@ func (d *Dropdown) newList() *Command {
 		if len(groups) == 0 {
 			groups = append(groups, CommandGroup{})
 		}
-		it := CommandItem{Label: e.Label, Trailing: newCommandCheck(i == d.selected), OnSelect: func() { d.pick(i) }}
+		it := CommandItem{Label: e.Label, Check: CommandCheckOf(i == d.selected), OnSelect: func() { d.pick(i) }}
 		switch {
 		case e.Leading.Set():
 			it.Icon = e.Leading.build()
@@ -328,38 +327,18 @@ func (d *Dropdown) newList() *Command {
 // focus in the list. A disabled dropdown and one with nothing to
 // select stay closed.
 func (d *Dropdown) Open() {
-	if d.list != nil || !IsEnabled(d) || d.selected < 0 {
+	if d.Opened() || !IsEnabled(d) || d.selected < 0 {
 		return
 	}
 	list := d.newList()
-	d.list = list
-	d.resettleInk()
-	d.closeList = OpenPopover(d, d, list, PopoverOptions{
-		Focus: list, Gap: PopoverGap(), Align: PopoverHang, MinWidth: d.bounds.W,
-		OnClosed: func() { d.listClosed(list) },
-	})
-	d.Invalidate()
+	d.popover.open(d, d, list, PopoverOptions{Focus: list, Gap: PopoverGap(), Align: PopoverHang, MinWidth: d.bounds.W})
 }
 
 // Close closes the item list's popover; a closed dropdown ignores it.
-func (d *Dropdown) Close() {
-	if d.closeList == nil {
-		return
-	}
-	closeList := d.closeList
-	d.list, d.closeList = nil, nil
-	d.resettleInk()
-	d.Invalidate()
-	closeList()
-}
+func (d *Dropdown) Close() { d.popover.dismiss() }
 
-// listClosed is list's popover going away, however it closed: the face
-// stops showing it open unless a newer list replaced it.
-func (d *Dropdown) listClosed(list *Command) {
-	if d.list != list {
-		return
-	}
-	d.list, d.closeList = nil, nil
+// listChanged shows the face with its list open, or closed.
+func (d *Dropdown) listChanged() {
 	d.resettleInk()
 	d.Invalidate()
 }
@@ -447,7 +426,7 @@ func (d *Dropdown) Paint(cv *render.Canvas) {
 	t := Current()
 	bg := t.Surface
 	switch {
-	case d.list != nil:
+	case d.Opened():
 		bg = t.SurfacePressed
 	case d.hovered && IsEnabled(d):
 		bg = t.SurfaceHover
@@ -527,6 +506,11 @@ func (d *Dropdown) faceLayout() (ic Widget, lx, end int, label string) {
 // Role implements Roleer.
 func (d *Dropdown) Role() Role { return RoleComboBox }
 
+func (d *Dropdown) a11yContent(st A11yState) A11yState {
+	st.Expansion = ExpansionOf(d.Opened())
+	return st
+}
+
 // HitTest returns the dropdown inside its face.
 func (d *Dropdown) HitTest(p Point) Widget { return d.HitLeaf(d, p) }
 
@@ -536,7 +520,7 @@ func (d *Dropdown) ClickAt(Point) {
 	if !IsEnabled(d) {
 		return
 	}
-	if d.list != nil {
+	if d.Opened() {
 		d.Close()
 		return
 	}

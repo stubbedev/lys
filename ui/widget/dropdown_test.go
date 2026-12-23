@@ -92,14 +92,10 @@ func TestDropdownListMarksTheSelection(t *testing.T) {
 		t.Errorf("the list opened highlighting %q, want the selection", got)
 	}
 	for i, r := range list.rows {
-		check, ok := r.item.Trailing.(*Box)
-		if !ok {
-			t.Fatalf("row %d trails %T, want its check slot", i, r.item.Trailing)
+		if got, want := commandChecked(t, list, r.item.Label), i == 1; got != want {
+			t.Errorf("row %d is checked %t, want %t", i, got, want)
 		}
-		if got, want := len(check.Children()), map[bool]int{true: 1, false: 0}[i == 1]; got != want {
-			t.Errorf("row %d's check slot holds %d widgets, want %d", i, got, want)
-		}
-		if row := r.Children(); row[len(row)-1] != Widget(check) {
+		if row := r.Children(); row[len(row)-1] != Widget(r.check) {
 			t.Errorf("row %d ends with %T, want its check", i, row[len(row)-1])
 		}
 	}

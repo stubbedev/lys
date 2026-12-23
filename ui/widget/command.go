@@ -18,10 +18,31 @@ type CommandItem struct {
 	Icon Widget
 	// Trailing ends the row, after the shortcut; nil shows none.
 	Trailing Widget
+	// Check is whether the item shows as chosen, at the row's very end.
+	Check CommandCheck
 	// OnSelect runs when the item is picked.
 	OnSelect func()
 	// Disabled shows the item without letting it be picked.
 	Disabled bool
+}
+
+// CommandCheck is whether an item is one of the chosen ones of its list:
+// CommandNoCheck for an item of a list that chooses none.
+type CommandCheck uint8
+
+// The checks. An unchecked item keeps the room of the check.
+const (
+	CommandNoCheck CommandCheck = iota
+	CommandUnchecked
+	CommandChecked
+)
+
+// CommandCheckOf is the check of an item of a pick list, chosen or not.
+func CommandCheckOf(chosen bool) CommandCheck {
+	if chosen {
+		return CommandChecked
+	}
+	return CommandUnchecked
 }
 
 // CommandGroup is a headed run of items; an empty heading shows none.
@@ -38,6 +59,25 @@ type commandRow struct {
 	item  CommandItem
 	group int
 	score int
+	// check is the slot of item.Check, nil without one.
+	check *Box
+}
+
+// setCheck shows check, which an item that has one can change to the
+// other.
+func (r *commandRow) setCheck(check CommandCheck) {
+	if r.item.Check == check {
+		return
+	}
+	r.item.Check = check
+	r.syncCheck()
+}
+
+func (r *commandRow) syncCheck() {
+	r.check.Clear()
+	if r.item.Check == CommandChecked {
+		r.check.Append(NewSymbol(SymbolCheck, atScale(commandCheckSize)), true)
+	}
 }
 
 // HitTest takes every press inside the row.
@@ -65,15 +105,17 @@ func (r *commandRow) a11yName() string { return r.item.Label }
 
 func (r *commandRow) a11yContent(st A11yState) A11yState {
 	st.Selected = r.HasState(StateSelected)
+	st.Checked = r.item.Check == CommandChecked
 	return st
 }
 
 // commandListHeight caps the list, cmdk's max-h-[300px];
-// commandSmallPx is a group heading's and a shortcut's text size; both
-// at scale 1.
+// commandSmallPx is a group heading's and a shortcut's text size;
+// commandCheckSize is a check's side; all at scale 1.
 const (
 	commandListHeight = 300
 	commandSmallPx    = 12
+	commandCheckSize  = 16
 )
 
 // Command is a searchable list of actions: a search entry over grouped
@@ -199,6 +241,12 @@ func (c *Command) newRow(g int, it CommandItem) *commandRow {
 	}
 	if it.Trailing != nil {
 		r.AppendAligned(it.Trailing, false, AlignCenter)
+	}
+	if it.Check != CommandNoCheck {
+		r.check = NewBox(Column, 0, 0)
+		r.check.SetSizeRequest(th.Px(commandCheckSize), th.Px(commandCheckSize))
+		r.syncCheck()
+		r.AppendAligned(r.check, false, AlignCenter)
 	}
 	r.SetEnabled(!it.Disabled)
 	return r
@@ -475,20 +523,41 @@ func (c *Command) AccessibleFocus() Widget {
 // row takes the focus; with one, the entry holds it.
 func (c *Command) focusable() bool { return c.input == nil }
 
-// newCommandCheck returns an item's trailing check slot, 16px square at
-// scale 1, holding a check when on.
-func newCommandCheck(on bool) *Box {
-	slot := NewBox(Column, 0, 0)
-	side := atScale(16)
-	slot.SetSizeRequest(side, side)
-	setCommandCheck(slot, on)
-	return slot
+// openList is the pick list a dropdown or a combobox shows in a popover,
+// from its opening until it closed, however it did.
+type openList struct {
+	// changed runs as the list shows and as it goes.
+	changed func()
+	list    *Command
+	close   func()
 }
 
-// setCommandCheck shows or clears the check in slot.
-func setCommandCheck(slot *Box, on bool) {
-	slot.Clear()
-	if on {
-		slot.Append(NewSymbol(SymbolCheck, lengths().Px(16)), true)
+func (o *openList) opened() bool { return o.list != nil }
+
+// open shows list beside anchor, in place of the one that shows.
+func (o *openList) open(from Widget, anchor Boundser, list *Command, opts PopoverOptions) {
+	o.set(list)
+	opts.OnClosed = func() {
+		if o.list == list {
+			o.set(nil)
+		}
 	}
+	if done := OpenPopover(from, anchor, list, opts); o.list == list {
+		o.close = done
+	}
+}
+
+// dismiss closes the list if one shows.
+func (o *openList) dismiss() {
+	done := o.close
+	if done == nil {
+		return
+	}
+	o.set(nil)
+	done()
+}
+
+func (o *openList) set(list *Command) {
+	o.list, o.close = list, nil
+	o.changed()
 }

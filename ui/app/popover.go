@@ -1004,7 +1004,7 @@ type openPopover struct {
 	frac       uint32
 	pointer    func() widget.Point
 	// origin is where the popup's surface sits in its toplevel's
-	// coordinates, placed once the compositor placed it and its parent
+	// coordinates (placePopovers), placed once the compositor placed it and its parent
 	// is placed too (shared-element morphs cross surfaces through it).
 	origin     widget.Point
 	placed     bool
@@ -1021,6 +1021,9 @@ func (a *Application) popoverAt(root widget.Widget) *openPopover {
 	}
 	return nil
 }
+
+// popoverOf is the open popover whose tree holds w, nil when none does.
+func (a *Application) popoverOf(w widget.Widget) *openPopover { return a.popoverAt(widget.RootOf(w)) }
 
 // openPopoverOf is what the loop drives of p, nil once p is gone.
 func (a *Application) openPopoverOf(p *Popover) *openPopover {
@@ -1104,16 +1107,11 @@ func (op *openPopover) hostForFirstFrame(clock *anim.Clock) {
 	op.unhost = widget.Host(op.keyRoot.content, clock)
 }
 
-// drivePopovers runs one loop pass over the open popovers: a destroyed
-// one (its exit tween landed) releases its painter and input and fires
-// its close; a live one refits and repaints when its content drained
-// damage, as a window draws only what changed, and paints at most one
-// frame.
+// placePopovers keeps each origin where the compositor has the popover: a
+// resize can move one that opens upward. A parent stands before what nests
+// in it, so a nested one follows it in the same pass.
 func (a *Application) placePopovers() {
 	for _, op := range a.openPopovers {
-		if op.placed {
-			continue
-		}
 		x, y, ok := op.pop.Position()
 		if !ok {
 			continue
@@ -1122,13 +1120,20 @@ func (a *Application) placePopovers() {
 		if op.popover != nil && op.popover.parent != nil {
 			base, basePlaced = a.originOf(op.popover.parent)
 		}
-		if basePlaced {
-			op.origin, op.placed = widget.Point{X: base.X + x, Y: base.Y + y}, true
-			widget.MarkA11yChanged()
+		at := widget.Point{X: base.X + x, Y: base.Y + y}
+		if !basePlaced || op.placed && op.origin == at {
+			continue
 		}
+		op.origin, op.placed = at, true
+		widget.MarkA11yChanged()
 	}
 }
 
+// drivePopovers runs one loop pass over the open popovers: a destroyed
+// one (its exit tween landed) releases its painter and input and fires
+// its close; a live one refits and repaints when its content drained
+// damage, as a window draws only what changed, and paints at most one
+// frame.
 func (a *Application) drivePopovers(now time.Time) error {
 	a.placePopovers()
 	// Newest first: a nested popover destroyed in the same pass as its

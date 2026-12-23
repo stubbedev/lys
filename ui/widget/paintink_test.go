@@ -425,7 +425,7 @@ func TestAKitWidgetPaintingBeyondItsFaceStaysUnbounded(t *testing.T) {
 	face := entryFace(t)
 	drop := NewDropdown(TextFace{Font: face, Px: 14}, []string{"one", "two"}, 0)
 	farColumn(t, drop)
-	drop.list = NewCommand(TextFace{Font: face, Px: 14}, "")
+	drop.popover.list = NewCommand(TextFace{Font: face, Px: 14}, "")
 	drop.resettleInk()
 	if nodeOf(drop).inkClosed {
 		t.Error("a dropdown whose list is open is bounded by its face")

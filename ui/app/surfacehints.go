@@ -159,13 +159,19 @@ func (a *Application) Bell(host Host) error {
 	return a.sess.Bell(host.HostSurface())
 }
 
-// ringFor is the widget error bell: it rings the window holding w.
+// ringFor is the widget error bell: it rings the window holding w, or the
+// one the popover holding w opened over, since it is a window that a
+// compositor marks.
 func (a *Application) ringFor(w widget.Widget) {
-	if hw := a.windowOf(w); hw != nil {
-		_ = a.sess.Bell(hw.host.HostSurface())
+	if op := a.popoverOf(w); op != nil {
+		_ = a.Bell(op.host)
 		return
 	}
-	_ = a.sess.Bell(nil)
+	if hw := a.windowOf(w); hw != nil {
+		_ = a.Bell(hw.host)
+		return
+	}
+	_ = a.Bell(nil)
 }
 
 func (a *Application) fadeSurface(root widget.Widget, alpha float64) bool {

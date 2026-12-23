@@ -120,7 +120,7 @@ const symbolInkPad = 2
 // open one stays unbounded while its list shows.
 func (d *Dropdown) ownInk() (Widget, render.Insets, bool) {
 	reach := inkOf(d.faceBtn.lastStyle()).Union(render.UniformInsets(int(math.Ceil(d.sizePx))))
-	return d, reach, d.list == nil
+	return d, reach, !d.Opened()
 }
 
 // ownInk of an entry is its field, which clips its text, selection and

@@ -277,6 +277,13 @@ func AppendAccessibleChildren(w Widget, buf []Widget) []Widget {
 	return appendKids(w, buf)
 }
 
+// AccessibleActivator is a widget that assistive technology activates,
+// although a click on the widget itself does nothing: a combobox around an
+// entry, which opens from the chevron inside it.
+type AccessibleActivator interface {
+	AccessibleActivate()
+}
+
 // AccessibleFocuser is a widget that keeps the keyboard for its entries
 // and shows which of them its keys act on: a menu's highlighted row, a
 // pick list's.
@@ -335,7 +342,8 @@ type A11yState struct {
 	// reports whether one is active.
 	SelStart, SelEnd int
 	HasSelection     bool
-	// Checked is the Switch, CheckButton and radio state.
+	// Checked is the Switch, CheckButton and radio state, and whether an
+	// option is one its dropdown or combobox holds.
 	Checked bool
 	// Pressed is a ToggleButton's active state.
 	Pressed bool

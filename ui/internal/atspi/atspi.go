@@ -738,7 +738,7 @@ func ifacesForRole(role widget.Role) ifaceSet {
 	case widget.RoleLabel, widget.RoleEntry, widget.RolePasswordText, widget.RoleTextArea, widget.RoleHeading, widget.RoleParagraph:
 		return ifText
 	case widget.RoleButton, widget.RoleToggleButton, widget.RoleSwitch, widget.RoleCheckBox, widget.RoleRadio,
-		widget.RoleMenuItem, widget.RoleCheckMenuItem, widget.RoleRadioMenuItem, widget.RoleOption:
+		widget.RoleMenuItem, widget.RoleCheckMenuItem, widget.RoleRadioMenuItem, widget.RoleOption, widget.RoleComboBox:
 		return ifAction
 	case widget.RoleSlider, widget.RoleProgressBar:
 		return ifValue

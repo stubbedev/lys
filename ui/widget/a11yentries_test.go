@@ -206,3 +206,59 @@ func TestReadingAMenusRowsAllocatesNothing(t *testing.T) {
 		t.Errorf("%.0f allocations a read, want none", got)
 	}
 }
+
+// Every trigger of a pick list reads as collapsed or expanded, and its
+// action, as the bridge performs it, opens the list and closes it. A list
+// that closes by itself, or that a newer one replaced, says so too.
+func TestAPickListsTriggerReadsWhetherItsListShows(t *testing.T) {
+	face := TextFace{Font: testFace(t), Px: 14}
+	dropdown := NewDropdown(face, []string{"Light", "Dark"}, 0)
+	combobox := NewCombobox(face.Font, "Pick", ComboboxOption[string]{Value: "a", Label: "A"})
+	entry := NewComboboxEntry(face, ComboboxOption[string]{Value: "a", Label: "A"})
+	for _, tc := range []struct {
+		name    string
+		root    Widget
+		trigger Widget
+		click   func()
+		reopen  func()
+	}{
+		{"dropdown", dropdown, dropdown, func() { dropdown.ClickAt(Point{}) }, nil},
+		{"combobox", combobox, combobox.trigger, func() { combobox.trigger.ClickAt(Point{}) }, nil},
+		{"combobox entry", entry, entry, entry.AccessibleActivate, entry.Open},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			host := &fakeSurfaceHost{}
+			SetSurfaceHost(tc.root, host)
+			arrangeTree(t, tc.root, 300, 40)
+			marked := a11yMarks(t)
+			reads := func(when string, want Expansion) {
+				t.Helper()
+				if got := Describe(tc.trigger).Expansion; got != want {
+					t.Errorf("%s the trigger reads %v, want %v", when, got, want)
+				}
+				if !marked() {
+					t.Errorf("nothing marked the change %s", when)
+				}
+			}
+			if got := Describe(tc.trigger).Expansion; got != ExpansionCollapsed {
+				t.Fatalf("before a click the trigger reads %v, want collapsed", got)
+			}
+			tc.click()
+			reads("after a click", ExpansionExpanded)
+			tc.click()
+			reads("after a second click", ExpansionCollapsed)
+			if len(host.popovers) != 1 || host.closed != 1 {
+				t.Errorf("two clicks opened %d lists and closed %d, want one", len(host.popovers), host.closed)
+			}
+			tc.click()
+			reads("after a third click", ExpansionExpanded)
+			if tc.reopen != nil {
+				tc.reopen()
+				host.opts[len(host.opts)-2].OnClosed()
+				reads("once a newer list replaced the first", ExpansionExpanded)
+			}
+			host.opts[len(host.opts)-1].OnClosed()
+			reads("once the list closed by itself", ExpansionCollapsed)
+		})
+	}
+}

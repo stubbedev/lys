@@ -227,7 +227,7 @@ func (a *Application) Focused() widget.Widget {
 // window whose tree holds it, through that surface's router (the path a
 // click takes), and the surface repaints.
 func (a *Application) SetFocus(w widget.Widget) error {
-	if op := a.popoverAt(widget.RootOf(w)); op != nil {
+	if op := a.popoverOf(w); op != nil {
 		return op.popover.SetFocus(w)
 	}
 	hw := a.windowOf(w)

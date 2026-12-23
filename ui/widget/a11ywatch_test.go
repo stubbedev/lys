@@ -72,7 +72,7 @@ func newA11yStage(t *testing.T) *a11yStage {
 	nothing := func() {}
 	s.menu = NewMenu(face, MenuItem{Label: "Open", OnClick: nothing}, MenuItem{Label: "Wrap", Kind: ItemCheck, OnClick: nothing},
 		MenuItem{Label: "Recent", Items: []MenuItem{{Label: "a.txt", OnClick: nothing}}})
-	s.list = NewCommandList(face, CommandGroup{Items: []CommandItem{{Label: "One"}, {Label: "Two"}}})
+	s.list = NewCommandList(face, CommandGroup{Items: []CommandItem{{Label: "One", Check: CommandUnchecked}, {Label: "Two"}}})
 	s.root = NewBox(Column, 0, 0)
 	for _, w := range []Widget{s.menu, s.list, s.label, s.button, s.entry, s.check, s.toggle, s.slider, s.progress, s.revealer, s.scroll} {
 		s.root.Append(w, false)
@@ -128,6 +128,7 @@ func TestWhateverIsReadDifferentlyIsMarked(t *testing.T) {
 		{name: "submenu opened", change: func(s *a11yStage) { s.menu.SubmenuOpened(2) }},
 		{name: "submenu closed", before: func(s *a11yStage) { s.menu.SubmenuOpened(2) }, change: func(s *a11yStage) { s.menu.SubmenuClosed() }},
 		{name: "option highlighted", change: func(s *a11yStage) { s.list.KeyAction(KeyDown, 0) }},
+		{name: "option chosen", change: func(s *a11yStage) { s.list.rows[0].setCheck(CommandChecked) }},
 		{name: "progress value", change: func(s *a11yStage) { s.progress.SetValue(0.75) }},
 		{name: "expansion", change: func(s *a11yStage) { s.button.SetAccessibleExpansion(ExpansionExpanded) }},
 		{name: "name", change: func(s *a11yStage) { s.button.SetAccessibleName("Remove") }},

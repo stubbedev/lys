@@ -28,11 +28,13 @@ func newTestCombobox(t *testing.T) (*Combobox[framework], *fakeSurfaceHost) {
 	return c, host
 }
 
-// pickLabel opens the combobox and picks the option labeled label
+// pickLabel opens the combobox, unless it shows its list, and picks the option labeled label
 // through its command.
 func pickLabel(t *testing.T, c *Combobox[framework], host *fakeSurfaceHost, label string) {
 	t.Helper()
-	c.trigger.OnClick()
+	if !c.list.opened() {
+		c.trigger.OnClick()
+	}
 	cmd := host.popovers[len(host.popovers)-1].(*Box).Children()[0].(*Command)
 	cmd.SetQuery(label)
 	it, ok := cmd.Highlighted()
@@ -68,8 +70,14 @@ func TestComboboxMultiple(t *testing.T) {
 	c.SetMultiple(true)
 	pickLabel(t, c, host, "Nuxt.js")
 	pickLabel(t, c, host, "Next.js")
-	if !slices.Equal(c.Selected(), []framework{next, nuxt}) || c.text.Text() != "Next.js, Nuxt.js" || host.closed != 0 {
-		t.Errorf("selected %v reading %q, %d closes", c.Selected(), c.text.Text(), host.closed)
+	if !slices.Equal(c.Selected(), []framework{next, nuxt}) || c.text.Text() != "Next.js, Nuxt.js" || len(host.popovers) != 1 || host.closed != 0 {
+		t.Errorf("selected %v reading %q, %d lists, %d closes", c.Selected(), c.text.Text(), len(host.popovers), host.closed)
+	}
+	cmd := openedCommand(host)
+	for label, want := range map[string]bool{"Next.js": true, "SvelteKit": false, "Nuxt.js": true} {
+		if got := commandChecked(t, cmd, label); got != want {
+			t.Errorf("in the open list %s is checked %t, want %t", label, got, want)
+		}
 	}
 }
 
@@ -116,7 +124,7 @@ func TestComboboxCheckTrailsTheOption(t *testing.T) {
 	arrangeTree(t, content, 300, 300)
 	cmd := content.(*Box).Children()[0].(*Command)
 	row := cmd.rows[0].Children()
-	if row[len(row)-1] != Widget(c.list.checks[0]) {
+	if row[len(row)-1] != Widget(cmd.rows[0].check) {
 		t.Errorf("the first option's row ends with %T, want its check", row[len(row)-1])
 	}
 	if _, ok := row[0].(*Label); !ok {
@@ -198,14 +206,17 @@ func commandChecked(t *testing.T, cmd *Command, label string) bool {
 		if r.item.Label != label {
 			continue
 		}
-		on := false
-		walkWidgets(r.item.Trailing, func(w Widget) bool {
+		shown := false
+		walkWidgets(r.check, func(w Widget) bool {
 			if s, ok := w.(*Symbol); ok && s.kind == SymbolCheck {
-				on = true
+				shown = true
 			}
 			return true
 		})
-		return on
+		if read := Describe(r).Checked; read != shown {
+			t.Errorf("%q shows its check %t and reads as checked %t", label, shown, read)
+		}
+		return shown
 	}
 	t.Fatalf("no row %q", label)
 	return false
