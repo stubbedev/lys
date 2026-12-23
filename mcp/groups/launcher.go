@@ -16,13 +16,12 @@ import (
 )
 
 // launcherSources are the launcher's sources a client gets every row of.
-// The rows of SearchSystem and the apps of SearchApps follow the rules of
-// another tool. The other sources list what a group of its own serves under
+// The rows of SearchSystem and SearchScripts and the apps of SearchApps
+// follow the rules of another tool. The other sources list what a group of its own serves under
 // its own rules (mail, files, windows, the vault), which a client must not
 // get around here.
 var launcherSources = []config.LauncherSearchProvider{
-	config.SearchApps, config.SearchCharacters, config.SearchEmoji, config.SearchLinks, config.SearchScripts,
-	config.SearchSettings,
+	config.SearchApps, config.SearchCharacters, config.SearchEmoji, config.SearchLinks, config.SearchSettings,
 }
 
 // systemRoutes are the power tools that do what the rows of SearchSystem
@@ -45,6 +44,13 @@ func appOf(id rowid.ID) (string, bool) {
 	return desktopentry.AppIDOf(desktopID), ok && source == config.SearchApps
 }
 
+// scriptOf is the user's script that the row id names runs, false for a row
+// that runs none.
+func scriptOf(id rowid.ID) (string, bool) {
+	source, entry, _ := id.Split()
+	return entry, source == config.SearchScripts
+}
+
 // systemRouteOf is the route of the row of SearchSystem that id names, nil
 // for another row.
 func systemRouteOf(id rowid.ID) *mcp.Route {
@@ -60,6 +66,9 @@ func offered(p mcp.Policy, id rowid.ID) bool {
 	if app, ok := appOf(id); ok {
 		return p.Settings.ToolAllowed(launchTool) && p.AppAllowed(app)
 	}
+	if _, ok := scriptOf(id); ok {
+		return p.Settings.ToolAllowed(runTool)
+	}
 	if route := systemRouteOf(id); route != nil {
 		return p.Settings.ToolAllowed(route.Tool)
 	}
@@ -74,15 +83,22 @@ func runRoute(raw json.RawMessage) (*mcp.Route, error) {
 	if err != nil {
 		return nil, err
 	}
-	app, ok := appOf(id)
-	if !ok {
-		return systemRouteOf(id), nil
+	if app, ok := appOf(id); ok {
+		return lending(launchTool, launchArgs{App: app})
 	}
-	args, err := json.Marshal(launchArgs{App: app})
+	if script, ok := scriptOf(id); ok {
+		return lending(runTool, commandArgs{Command: script})
+	}
+	return systemRouteOf(id), nil
+}
+
+// lending is the route whose tool only lends its rules for args.
+func lending(tool string, args any) (*mcp.Route, error) {
+	raw, err := json.Marshal(args)
 	if err != nil {
-		return nil, fmt.Errorf("launcher row %s: %w", id, err)
+		return nil, fmt.Errorf("route to %s: %w", tool, err)
 	}
-	return &mcp.Route{Tool: launchTool, Args: args}, nil
+	return &mcp.Route{Tool: tool, Args: raw}, nil
 }
 
 type runArgs struct {
@@ -136,7 +152,7 @@ func (g *LauncherGroup) Tools() []mcp.Tool {
 			},
 		},
 		{
-			Name: "launcher.run", Description: "Run the default action of a launcher row by its source/row id. An app follows the rules of apps.launch, a system command those of the power tools.",
+			Name: "launcher.run", Description: "Run the default action of a launcher row by its source/row id. An app follows the rules of apps.launch, a script those of apps.run, a system command those of the power tools.",
 			Effect:      mcp.EffectDestructive,
 			InputSchema: mcp.Schema(map[string]any{"row": mcp.Str("Row id as <source>/<row> or a lys-launcher:// link")}, "row"),
 			Route:       runRoute,

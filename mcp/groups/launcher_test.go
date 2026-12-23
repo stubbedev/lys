@@ -194,6 +194,8 @@ func TestARowRunsUnderTheRulesOfTheToolThatDoesTheSame(t *testing.T) {
 	noReboot := denied(func(s *mcp.Settings) { s.Deny.Tools = []string{"power.reboot"} })
 	noApps := denied(func(s *mcp.Settings) { s.Deny.Groups = []string{"apps"} })
 	noSlack := denied(func(s *mcp.Settings) { s.Apps.Deny = []string{"slack"} })
+	noRun := denied(func(s *mcp.Settings) { s.Deny.Tools = []string{"apps.run"} })
+	askRun := denied(func(s *mcp.Settings) { s.Confirm = &[]string{"apps.run"} })
 	askApps := denied(func(s *mcp.Settings) { s.Confirm = &[]string{"apps.launch"} })
 	defaults := mcp.DefaultSettings()
 	for name, tc := range map[string]struct {
@@ -227,6 +229,11 @@ func TestARowRunsUnderTheRulesOfTheToolThatDoesTheSame(t *testing.T) {
 		"an app that is refused":          {row: "apps/app:foot.desktop", settings: askApps, refuse: true, asked: 1},
 		"a web link runs":                 {row: "apps/link:wiki.desktop", settings: noApps, shell: true},
 		"a script runs":                   {row: "scripts/script:x", settings: noPower, shell: true},
+		"a script without apps.run":       {row: "scripts/script:x", settings: noRun},
+		"a script without apps":           {row: "scripts/script:x", settings: noApps},
+		"a script that is asked for":      {row: "scripts/script:x", settings: askRun, asked: 1, shell: true},
+		"a script that is refused":        {row: "scripts/script:x", settings: askRun, refuse: true, asked: 1},
+		"an app without apps.run":         {row: "apps/app:foot.desktop", settings: noRun, shell: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fl, power, conf := &fakeLauncher{}, &fakePower{}, &recordingConfirmer{allow: !tc.refuse}
@@ -249,12 +256,13 @@ func TestARowRunsUnderTheRulesOfTheToolThatDoesTheSame(t *testing.T) {
 
 func TestASearchHidesTheRowsThatMayNotRun(t *testing.T) {
 	settings := mcp.DefaultSettings()
-	settings.Deny.Tools = []string{"power.shutdown"}
+	settings.Deny.Tools = []string{"power.shutdown", "apps.run"}
 	settings.Apps.Deny = []string{"Firefox"}
 	fl := &fakeLauncher{rows: []launcherbus.Row{
 		{ID: "apps/app:firefox.desktop"},
 		{ID: "apps/app:foot.desktop"},
 		{ID: "apps/link:wiki.desktop"},
+		{ID: "scripts/script:x"},
 		{ID: "system/system:shutdown"},
 		{ID: "system/system:reboot"},
 		{ID: "system/system:halt"},

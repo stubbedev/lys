@@ -85,13 +85,11 @@ func (g *AppsGroup) Tools() []mcp.Tool {
 			},
 		},
 		{
-			Name: "apps.run", Description: "Run a command through the user's shell, detached.",
+			Name: runTool, Description: "Run a command through the user's shell, detached.",
 			Effect:      mcp.EffectDestructive,
 			InputSchema: mcp.Schema(map[string]any{"command": mcp.Str("Shell command")}, "command"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				var a struct {
-					Command string `json:"command"`
-				}
+				var a commandArgs
 				if err := decodeInto(raw, &a); err != nil {
 					return mcp.Result{}, err
 				}
@@ -111,6 +109,13 @@ type launchArgs struct {
 	App     string   `json:"app"`
 	Targets []string `json:"targets,omitempty"`
 	Action  string   `json:"action,omitempty"`
+}
+
+// runTool is the tool that runs a command.
+const runTool = "apps.run"
+
+type commandArgs struct {
+	Command string `json:"command"`
 }
 
 type RealApps struct {
