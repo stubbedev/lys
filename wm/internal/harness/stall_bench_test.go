@@ -34,20 +34,21 @@ func BenchmarkStallDragPublish(b *testing.B) {
 			samples := make([]time.Duration, 0, 1024)
 			lines := 0
 			h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
-				last := comp.Snapshot()
+				watched := ipc.NewFollower(comp)
+				watched.CatchUp()
+				var events []wmipc.Event
 				var line []byte
 				var err error
 				b.ReportAllocs()
 				for b.Loop() {
 					at := time.Now()
-					next := comp.Snapshot()
-					for _, e := range ipc.Diff(last, next) {
+					events = watched.AppendChanges(events[:0])
+					for _, e := range events {
 						if line, err = wmipc.AppendEvent(line[:0], e); err != nil {
 							return err
 						}
 						lines++
 					}
-					last = next
 					samples = append(samples, time.Since(at))
 				}
 				return nil

@@ -91,7 +91,11 @@ func (k *Keymap) Size() uint32 {
 }
 
 func (k *Keymap) Layouts() []string {
-	return slices.Clone(k.layouts)
+	return k.AppendLayouts(nil)
+}
+
+func (k *Keymap) AppendLayouts(dst []string) []string {
+	return append(dst, k.layouts...)
 }
 
 func (k *Keymap) Text() string {

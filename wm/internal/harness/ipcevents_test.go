@@ -10,11 +10,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
+	"github.com/stubbedev/lys/wm/internal/ipc"
 	csb "github.com/stubbedev/lys/wm/internal/protocol/client/systembell"
 	cwlr "github.com/stubbedev/lys/wm/internal/protocol/client/wlrlayershell"
 	"github.com/stubbedev/lys/wm/internal/testclient"
@@ -378,5 +380,42 @@ func TestOnlyALayerCommitThatChangesTheLayerAnnouncesAStateChange(t *testing.T) 
 		shown := bar.Frames
 		c.DispatchUntil("the bar to map again, as it was", func() bool { return bar.Frames > shown })
 		awaitStreamed(t, lines, "the bar opening again", opened)
+	}
+}
+
+func TestReadingWhatWatchersSeeAllocatesNothingHoweverManyWindows(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	h := Start(t, desktop)
+	c := testclient.Connect(t, h.Socket())
+	bar := c.Layer(topBar(cwlr.ZwlrLayerSurfaceV1KeyboardInteractivityNone), testclient.Fill(0, 0, 0xff))
+	bar.AwaitMapped("the bar to map")
+	bar.Stop()
+	for n := 1; n <= 20; n++ {
+		w := c.Window(fmt.Sprintf("window %d", n), quadrants)
+		w.Stop()
+		w.AwaitMapped("the window to map")
+		if n%5 == 0 {
+			h.dispatch("togglefloating")
+		}
+		if n != 1 && n != 20 {
+			continue
+		}
+		h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
+			watched := ipc.NewFollower(comp)
+			watched.CatchUp()
+			read := func() {
+				if events := watched.AppendChanges(nil); len(events) != 0 {
+					t.Errorf("reading an unchanged compositor again gave %#v", events)
+				}
+			}
+			got := testbuild.AllocatedAfter(func() {
+				read()
+				read()
+			}, read)
+			if got.Mallocs != 0 {
+				t.Errorf("reading the state of %d windows allocated %d objects and %d bytes, want none", n, got.Mallocs, got.Bytes)
+			}
+			return nil
+		})
 	}
 }

@@ -275,7 +275,8 @@ func (b *Backend) Outputs() []*Output {
 
 func (b *Backend) AddOutput() (_ *Output, err error) {
 	b.next++
-	o := &Output{backend: b, name: fmt.Sprintf("NESTED-%d", b.next)}
+	name := fmt.Sprintf("NESTED-%d", b.next)
+	o := &Output{backend: b, name: name, description: "Nested output " + name}
 	if o.clock, o.latch, err = backend.NewLatchedFrameClock(b.loop, o.frameReady, o.runFrame, o.latchWait); err != nil {
 		return nil, err
 	}
@@ -332,6 +333,7 @@ type swapchain interface {
 type Output struct {
 	backend         *Backend
 	name            string
+	description     string
 	surface         *cw.WlSurface
 	xdgSurface      *xdg.XdgSurface
 	toplevel        *xdg.XdgToplevel
@@ -362,7 +364,7 @@ func (o *Output) Name() string {
 }
 
 func (o *Output) Description() string {
-	return "Nested output " + o.name
+	return o.description
 }
 
 func (*Output) Identity() edid.Info {

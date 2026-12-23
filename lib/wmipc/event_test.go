@@ -152,6 +152,8 @@ func TestHandEncodedEventsMatchEncodingJSON(t *testing.T) {
 		for _, e := range []Event{
 			LayerEvent{Change: LayerOpened, ID: 7, Namespace: n, Output: n, Layer: LayerTop},
 			ModeEvent{Window: 3, Floating: true, Maximized: len(n)%2 == 0},
+			TitleEvent{Window: 3, Title: n},
+			RectEvent{Window: 3, Output: n, Rect: Rect{X: -len(n), Y: 1 << 40, Width: len(n)}},
 		} {
 			if _, hand := e.(fieldAppender); !hand {
 				t.Fatalf("%T is not encoded by hand", e)
@@ -181,9 +183,9 @@ func TestEncodingAnEventAllocatesNoMoreThanItsJSON(t *testing.T) {
 	}{
 		{ModeEvent{Window: 9, Floating: true, Fullscreen: true}, 0},
 		{LayerEvent{Change: LayerClosed, ID: 2, Namespace: "waybar", Output: "DP-1", Layer: LayerTop}, 0},
-		{TitleEvent{Window: 7, Title: "a title"}, 2},
+		{TitleEvent{Window: 7, Title: "a title"}, 0},
 		{FocusEvent{Window: &id}, 2},
-		{RectEvent{Window: 7, Output: "DP-1", Rect: Rect{Width: 4, Height: 5}}, 2},
+		{RectEvent{Window: 7, Output: "DP-1", Rect: Rect{Width: 4, Height: 5}}, 0},
 	} {
 		if n := testing.AllocsPerRun(100, func() {
 			var err error

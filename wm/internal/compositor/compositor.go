@@ -322,6 +322,7 @@ type Compositor struct {
 	armed              armedBind
 	bindFired          []bindFire
 	ipcBinds           []wmipc.BindDetails
+	stackOrder         map[wm.WindowID]int
 	modRelease         *modRelease
 	repeat             repeat
 	slow               slowKeys
@@ -626,6 +627,7 @@ func New(l *loop.Loop, display *server.Display, b backend.Backend, cfg Config) (
 		scratchSlideOf: map[*output.Output]*workspaceSwitch{},
 		peeks:          map[*output.Output]*peek{},
 		shownEmpty:     map[wm.WorkspaceID]bool{},
+		stackOrder:     map[wm.WindowID]int{},
 		shownScratch:   map[string]wm.WorkspaceID{},
 		shaders:        map[string]*screenShader{},
 		scenes:         map[*output.Output]*scene{},

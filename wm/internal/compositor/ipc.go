@@ -38,24 +38,45 @@ func (c *Compositor) flips(o *output.Output) uint64 {
 }
 
 func (c *Compositor) Snapshot() ipc.Snapshot {
+	var snap ipc.Snapshot
+	c.FillWatchState(&snap.WatchState)
+	for _, o := range c.outputs {
+		snap.Flips = append(snap.Flips, wmipc.OutputFlips{Output: o.Backend().Name(), Flips: c.flips(o)})
+	}
+	focusedOutput := c.wm.FocusedOutput()
+	for _, w := range c.wm.Workspaces() {
+		visible := c.wm.Shown(w)
+		snap.Workspaces = append(snap.Workspaces, wmipc.Workspace{
+			ID:      int(w.ID),
+			Name:    c.wm.WorkspaceName(w.ID),
+			Output:  w.Output,
+			Windows: w.Len(),
+			Visible: visible,
+			Focused: visible && w.Output == focusedOutput,
+		})
+	}
+	snap.Devices = c.ipcDevices(snap.KeyboardLayouts.Layout())
+	return snap
+}
+
+func (c *Compositor) FillWatchState(state *ipc.WatchState) {
 	s := c.wm
 	focusedOutput := s.FocusedOutput()
 	locks := c.seat.Locks()
-	snap := ipc.Snapshot{
-		Submap:          c.submap,
-		Overview:        c.overviewHolds(),
-		KeyboardLayouts: c.keyboardLayouts(),
-		Locks:           wmipc.Locks{Caps: locks.Caps, Num: locks.Num, Scroll: locks.Scroll},
-		ReducedMotion:   c.animations.Reduced(),
-		ConfigProblems:  wmipc.ConfigProblems(c.configProblems),
-	}
+	state.Submap = c.submap
+	state.Overview = c.overviewHolds()
+	state.KeyboardLayouts.Names = c.seat.Keymap().AppendLayouts(state.KeyboardLayouts.Names)
+	state.KeyboardLayouts.Active = c.seat.Layout()
+	state.Locks = wmipc.Locks{Caps: locks.Caps, Num: locks.Num, Scroll: locks.Scroll}
+	state.ReducedMotion = c.animations.Reduced()
+	state.ConfigProblems = wmipc.ConfigProblems(c.configProblems)
 	primary := c.primary()
 	for _, o := range c.outputs {
 		b := o.Backend()
 		mode := b.State().Mode
 		active, _ := s.ActiveOn(b.Name())
 		shader, shaderError := c.shaderReport(o)
-		snap.Outputs = append(snap.Outputs, wmipc.Output{
+		state.Outputs = append(state.Outputs, wmipc.Output{
 			Name:         b.Name(),
 			Description:  b.Description(),
 			Rect:         ipc.RectOf(o.Logical()),
@@ -72,11 +93,10 @@ func (c *Compositor) Snapshot() ipc.Snapshot {
 			Capabilities: c.capabilities[b],
 			Primary:      o == primary,
 		})
-		snap.Flips = append(snap.Flips, wmipc.OutputFlips{Output: b.Name(), Flips: c.flips(o)})
 	}
 	for _, m := range c.mirrors {
 		mode := m.out.State().Mode
-		snap.Outputs = append(snap.Outputs, wmipc.Output{
+		state.Outputs = append(state.Outputs, wmipc.Output{
 			Name:         m.out.Name(),
 			Description:  m.out.Description(),
 			Scale:        1,
@@ -87,32 +107,21 @@ func (c *Compositor) Snapshot() ipc.Snapshot {
 			Capabilities: c.capabilities[m.out],
 		})
 	}
-	for _, w := range s.Workspaces() {
-		visible := s.Shown(w)
-		snap.Workspaces = append(snap.Workspaces, wmipc.Workspace{
-			ID:      int(w.ID),
-			Name:    s.WorkspaceName(w.ID),
-			Output:  w.Output,
-			Windows: len(w.Tree.Windows()) + len(w.Floating) + len(w.Minimized),
-			Visible: visible,
-			Focused: visible && w.Output == focusedOutput,
-		})
-	}
 	for _, o := range c.outputs {
 		if c.peeking(o) {
-			snap.ShowDesktop = append(snap.ShowDesktop, o.Backend().Name())
+			state.ShowDesktop = append(state.ShowDesktop, o.Backend().Name())
 		}
 	}
 	for _, w := range s.Scratchpads() {
-		snap.Scratchpads = append(snap.Scratchpads, wmipc.Scratchpad{
+		state.Scratchpads = append(state.Scratchpads, wmipc.Scratchpad{
 			Name:    string(w.Scratch.Name),
 			Output:  w.Output,
 			Shown:   s.Shown(w),
-			Windows: len(w.Tree.Windows()) + len(w.Floating) + len(w.Minimized),
+			Windows: w.Len(),
 		})
 	}
 	focused, hasFocus := s.Focused()
-	stack := c.stacking()
+	order := c.stacking()
 	for _, w := range c.windows {
 		id, ok := s.WorkspaceOf(w.id)
 		if !ok {
@@ -123,7 +132,15 @@ func (c *Compositor) Snapshot() ipc.Snapshot {
 			id = 0
 		}
 		contentType, contentSource := c.contentOf(w.top.Surface())
-		snap.Windows = append(snap.Windows, wmipc.WindowDetails{
+		var stack *int
+		if at, shown := order[w.id]; shown {
+			stack = &at
+		}
+		var group *wmipc.Group
+		if g, grouped := ipcGroup(ws, w.id); grouped {
+			group = &g
+		}
+		state.AddWindow(wmipc.WindowDetails{
 			ID:                w.id,
 			AppID:             w.top.AppID(),
 			Title:             w.top.Title(),
@@ -145,32 +162,28 @@ func (c *Compositor) Snapshot() ipc.Snapshot {
 			InhibitsShortcuts: c.inhibiting != nil && c.inhibiting.surface == w.top.Surface(),
 			ContentType:       contentType,
 			ContentSource:     contentSource,
-			Icon:              ipcIcon(w.top.Icon()),
-			Stack:             stackOf(stack, w.id),
+			Icon:              w.wireIcon(),
 			SwallowedBy:       swallowedBy(s, w.id),
 			FocusTimestamp:    c.mru.stamp(w.id),
-			Group:             ipcGroup(ws, w.id),
-		})
+		}, stack, group)
 	}
-	snap.Layers = c.ipcLayers()
-	snap.CastTarget = c.ipcCastTarget()
-	snap.Devices = c.ipcDevices()
-	snap.Binds = c.ipcBinds
-	snap.MRU = slices.Clone(c.mru.order)
-	snap.Switcher = c.ipcSwitcher()
-	return snap
+	state.Layers = c.appendIPCLayers(state.Layers)
+	state.CastTarget = c.ipcCastTarget()
+	state.Binds = c.ipcBinds
+	state.MRU = append(state.MRU, c.mru.order...)
+	state.Switcher = c.ipcSwitcher()
 }
 
 func (c *Compositor) WorkspaceLayouts() []wm.WorkspaceLayout {
 	return c.wm.WorkspaceLayouts()
 }
 
-func ipcGroup(ws wm.Workspace, id wm.WindowID) *wmipc.Group {
+func ipcGroup(ws wm.Workspace, id wm.WindowID) (wmipc.Group, bool) {
 	m, ok := ws.Tree.MembershipOf(id)
 	if !ok {
-		return nil
+		return wmipc.Group{}, false
 	}
-	return &wmipc.Group{ID: uint64(uint32(ws.ID))<<32 | uint64(m.Group), Layout: wmipc.GroupLayout(m.Layout.String()), Index: m.Index} //nolint:gosec // workspace IDs fit in 32 bits, and scratchpads' negative ones wrap to distinct values
+	return wmipc.Group{ID: uint64(uint32(ws.ID))<<32 | uint64(m.Group), Layout: wmipc.GroupLayout(m.Layout.String()), Index: m.Index}, true //nolint:gosec // workspace IDs fit in 32 bits, and scratchpads' negative ones wrap to distinct values
 }
 
 var (
@@ -187,8 +200,7 @@ var (
 	}
 )
 
-func (c *Compositor) ipcLayers() []wmipc.Layer {
-	var out []wmipc.Layer
+func (c *Compositor) appendIPCLayers(out []wmipc.Layer) []wmipc.Layer {
 	for _, e := range c.layers {
 		if !e.shown() {
 			continue
@@ -219,9 +231,8 @@ func ipcDeviceClass(d backend.Device) wmipc.DeviceClass {
 	return wmipc.ClassNone
 }
 
-func (c *Compositor) ipcDevices() []wmipc.DeviceDetails {
+func (c *Compositor) ipcDevices(layout wmipc.Layout) []wmipc.DeviceDetails {
 	out := make([]wmipc.DeviceDetails, 0, len(c.devices))
-	layout := c.keyboardLayouts().Layout()
 	for _, d := range c.devices {
 		dev := wmipc.DeviceDetails{Name: d.Name(), Capabilities: []wmipc.Capability{}, Class: ipcDeviceClass(d)}
 		caps := d.Capabilities()
@@ -267,10 +278,18 @@ func (c *Compositor) shaderReport(o *output.Output) (path, problem string) {
 	return s.path, ""
 }
 
-func ipcIcon(i *shell.Icon) *wmipc.Icon {
-	if i == nil {
-		return nil
+func (w *window) wireIcon() *wmipc.Icon {
+	i := w.top.Icon()
+	switch {
+	case i == nil:
+		w.iconTold = nil
+	case w.iconTold == nil || w.iconTold.Serial != i.Serial:
+		w.iconTold = ipcIcon(i)
 	}
+	return w.iconTold
+}
+
+func ipcIcon(i *shell.Icon) *wmipc.Icon {
 	out := &wmipc.Icon{Serial: i.Serial, Name: i.Name}
 	for _, img := range i.Images {
 		out.Sizes = append(out.Sizes, img.Pixels())
@@ -290,10 +309,6 @@ func (c *Compositor) Icon(id wm.WindowID, size int) (*image.RGBA, int, error) {
 	return img.Image, img.Scale, nil
 }
 
-func (c *Compositor) keyboardLayouts() wmipc.KeyboardLayouts {
-	return wmipc.KeyboardLayouts{Names: c.seat.Keymap().Layouts(), Active: c.seat.Layout()}
-}
-
 func (c *Compositor) OnStateChange(f func()) {
 	c.changed = f
 }
@@ -311,7 +326,8 @@ func (c *Compositor) KeyboardStateChanged() {
 var stackLayers = [...]wm.PlacementLayer{wm.LayerFullscreen, wm.LayerMaximized, wm.LayerFloating, wm.LayerTiled}
 
 func (c *Compositor) stacking() map[wm.WindowID]int {
-	order := map[wm.WindowID]int{}
+	order := c.stackOrder
+	clear(order)
 	for _, o := range c.outputs {
 		n := 0
 		for _, scratch := range [...]bool{true, false} {
@@ -326,13 +342,6 @@ func (c *Compositor) stacking() map[wm.WindowID]int {
 		}
 	}
 	return order
-}
-
-func stackOf(order map[wm.WindowID]int, id wm.WindowID) *int {
-	if n, ok := order[id]; ok {
-		return &n
-	}
-	return nil
 }
 
 func (c *Compositor) showWindowMenu(w *window, t *shell.Toplevel, r shell.ShowWindowMenu) error {

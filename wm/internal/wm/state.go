@@ -50,6 +50,10 @@ func (w *Workspace) contains(id WindowID) bool {
 	return w.floatingIndex(id) >= 0 || w.minimizedIndex(id) >= 0 || w.Tree.Contains(id)
 }
 
+func (w *Workspace) Len() int {
+	return w.Tree.Len() + len(w.Floating) + len(w.Minimized)
+}
+
 func (w *Workspace) empty() bool {
 	return w.Tree.Empty() && len(w.Floating) == 0 && len(w.Minimized) == 0
 }

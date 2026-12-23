@@ -148,12 +148,26 @@ type Membership struct {
 }
 
 func (t Tree) MembershipOf(id WindowID) (Membership, bool) {
-	groups, idx, ok := t.path(id)
-	if !ok {
+	if t.root == nil {
 		return Membership{}, false
 	}
-	g := groups[len(groups)-1]
-	return Membership{Group: g.id, Layout: g.Layout, Index: idx[len(idx)-1]}, true
+	return t.root.membershipOf(id)
+}
+
+func (g *Group) membershipOf(id WindowID) (Membership, bool) {
+	for i, c := range g.Children {
+		switch n := c.Node.(type) {
+		case Window:
+			if n.ID == id {
+				return Membership{Group: g.id, Layout: g.Layout, Index: i}, true
+			}
+		case *Group:
+			if m, ok := n.membershipOf(id); ok {
+				return m, true
+			}
+		}
+	}
+	return Membership{}, false
 }
 
 var ErrUnknownWindow = errors.New("wm: unknown window")
@@ -180,6 +194,10 @@ func (t Tree) Windows() []WindowID {
 		return nil
 	}
 	return appendWindows(nil, t.root)
+}
+
+func (t Tree) Len() int {
+	return countWindows(t.root)
 }
 
 func (t Tree) Contains(id WindowID) bool {

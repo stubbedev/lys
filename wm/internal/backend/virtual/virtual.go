@@ -26,25 +26,26 @@ type Handler interface {
 }
 
 type Output struct {
-	name     string
-	mode     backend.Mode
-	state    backend.OutputState
-	renderer render.Renderer
-	handler  Handler
-	target   render.ReadTarget
-	drawn    bool
-	clock    *backend.FrameClock
-	vblanks  *backend.VblankTimer
-	latch    *loop.Timer
-	now      func() time.Duration
-	budget   backend.RenderBudget
-	started  time.Duration
-	aimedAt  time.Duration
-	pending  bool
-	inFrame  bool
-	closed   bool
-	empties  int
-	frames   uint64
+	name        string
+	description string
+	mode        backend.Mode
+	state       backend.OutputState
+	renderer    render.Renderer
+	handler     Handler
+	target      render.ReadTarget
+	drawn       bool
+	clock       *backend.FrameClock
+	vblanks     *backend.VblankTimer
+	latch       *loop.Timer
+	now         func() time.Duration
+	budget      backend.RenderBudget
+	started     time.Duration
+	aimedAt     time.Duration
+	pending     bool
+	inFrame     bool
+	closed      bool
+	empties     int
+	frames      uint64
 }
 
 var (
@@ -67,7 +68,7 @@ func New(l *loop.Loop, r render.Renderer, h Handler, name string, m backend.Mode
 		return nil, fmt.Errorf("virtual: %s: %w", name, err)
 	}
 	m.Preferred = true
-	o := &Output{name: name, mode: m, state: backend.OutputState{Mode: m}, renderer: r, handler: h, now: l.Now}
+	o := &Output{name: name, description: "Virtual output " + name, mode: m, state: backend.OutputState{Mode: m}, renderer: r, handler: h, now: l.Now}
 	var err error
 	if o.clock, o.latch, err = backend.NewLatchedFrameClock(l, o.frameReady, o.runFrame, o.latchWait); err != nil {
 		return nil, fmt.Errorf("virtual: %s: %w", name, err)
@@ -111,7 +112,7 @@ func (o *Output) Name() string {
 }
 
 func (o *Output) Description() string {
-	return "Virtual output " + o.name
+	return o.description
 }
 
 func (*Output) Identity() edid.Info {

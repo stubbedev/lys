@@ -33,7 +33,7 @@ type fake struct {
 	dispatched []wm.Action
 	icons      map[wm.WindowID]*image.RGBA
 	server     *Server
-	snapshots  int
+	fills      int
 	created    []OutputSpec
 	removed    []string
 	captures   []*fakeCapture
@@ -67,10 +67,22 @@ func (f *fake) Icon(id wm.WindowID, _ int) (*image.RGBA, int, error) {
 }
 
 func (f *fake) Snapshot() Snapshot {
-	f.snapshots++
 	snap := f.snap
 	snap.Windows = append([]wmipc.WindowDetails(nil), f.snap.Windows...)
 	return snap
+}
+
+func (f *fake) FillWatchState(empty *WatchState) {
+	f.fills++
+	filled := f.snap.WatchState
+	filled.Outputs = append(empty.Outputs, f.snap.Outputs...)
+	filled.Layers = append(empty.Layers, f.snap.Layers...)
+	filled.MRU = append(empty.MRU, f.snap.MRU...)
+	filled.Windows, filled.stacks, filled.groups = empty.Windows, empty.stacks, empty.groups
+	*empty = filled
+	for _, w := range f.snap.Windows {
+		empty.AddWindow(w, w.Stack, w.Group)
+	}
 }
 
 func (f *fake) PickWindow(answer func(*wm.WindowID, error)) (func(), error) {
@@ -122,6 +134,7 @@ func startReading(t *testing.T, readTimeout time.Duration) *rig {
 		t.Fatal(err)
 	}
 	r.fake.server = r.server
+	r.server.OnWatch(r.fake)
 	done := make(chan error, 1)
 	go func() { done <- l.Run() }()
 	t.Cleanup(func() {
@@ -271,12 +284,7 @@ func TestAnsweringARequestAllocatesNoMoreThanProtocol1Did(t *testing.T) {
 	r := start(t)
 	r.do(func(f *fake) {
 		f.snap.Workspaces = []wmipc.Workspace{{ID: 1}, {ID: 2}}
-		for i := range 20 {
-			f.snap.Windows = append(f.snap.Windows, wmipc.WindowDetails{
-				ID: wmipc.WindowID(i + 1), AppID: "foot", Title: fmt.Sprint("title", i), Focused: i == 3,
-				Icon: &wmipc.Icon{Serial: 4, Name: "foot", Sizes: []int{16, 32}}, Group: &wmipc.Group{ID: 3, Layout: "h"},
-			})
-		}
+		f.snap.Windows = twentyWindows()
 	})
 	reply := make([]byte, 64<<10)
 	for _, c := range []struct {
@@ -528,14 +536,14 @@ func TestADispatchThatStopsLysWMIsAnswered(t *testing.T) {
 	}
 }
 
-func TestAWakeupWithoutAChangeBuildsNoSnapshot(t *testing.T) {
+func TestAWakeupWithoutAChangeReadsNoState(t *testing.T) {
 	r := start(t)
 	_, stop := r.watch()
 	defer stop()
 	count := func() int {
 		n := make(chan int, 1)
 		if err := r.loop.Post(func() error {
-			n <- r.fake.snapshots
+			n <- r.fake.fills
 			return nil
 		}); err != nil {
 			t.Fatal(err)
@@ -547,13 +555,148 @@ func TestAWakeupWithoutAChangeBuildsNoSnapshot(t *testing.T) {
 		count()
 	}
 	if got := count() - before; got != 0 {
-		t.Fatalf("%d snapshots across wakeups that changed nothing", got)
+		t.Fatalf("the state was read %d times across wakeups that changed nothing", got)
 	}
 	r.do(func(*fake) {})
 	count()
 	if got := count() - before; got != 1 {
-		t.Fatalf("%d snapshots after one change, want 1", got)
+		t.Fatalf("the state was read %d times after one change, want once", got)
 	}
+}
+
+func twentyWindows() []wmipc.WindowDetails {
+	windows := make([]wmipc.WindowDetails, 20)
+	for i := range windows {
+		windows[i] = wmipc.WindowDetails{
+			ID: wmipc.WindowID(i + 1), AppID: "foot", Title: fmt.Sprint("title", i), Focused: i == 3,
+			Icon: &wmipc.Icon{Serial: 4, Name: "foot", Sizes: []int{16, 32}}, Group: &wmipc.Group{ID: 3, Layout: "h"},
+		}
+	}
+	return windows
+}
+
+func stacked(windows []wmipc.WindowDetails) []wmipc.WindowDetails {
+	for i := range windows {
+		windows[i].Stack = &i
+	}
+	return windows
+}
+
+func TestAPublishAllocatesTheEventAndItsLineHoweverManyWindows(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	for _, windows := range []int{1, 20} {
+		r := start(t)
+		r.do(func(f *fake) {
+			f.snap.Outputs = []wmipc.Output{{Name: "DP-1", Workspace: 1, Focused: true}}
+			f.snap.Windows = stacked(twentyWindows()[:windows])
+			f.snap.MRU = []wm.WindowID{1}
+		})
+		lines, stop := r.watch()
+		publishing := func(what string, most uint64, change func(w *wmipc.WindowDetails)) {
+			t.Helper()
+			publish := func() {
+				change(&r.fake.snap.Windows[0])
+				r.server.Changed()
+				if err := r.server.publish(); err != nil {
+					t.Error(err)
+				}
+			}
+			var got testbuild.Allocation
+			r.do(func(*fake) {
+				got = testbuild.AllocatedAfter(func() {
+					for range 4 {
+						publish()
+					}
+				}, publish)
+			})
+			if got.Mallocs > most || got.Bytes > 128*most {
+				t.Errorf("publishing %s among %d windows allocated %d objects and %d bytes, want at most %d objects", what, windows, got.Mallocs, got.Bytes, most)
+			}
+		}
+		titles := [2]string{"one title", "another title"}
+		publishing("nothing", 0, func(*wmipc.WindowDetails) {})
+		publishing("a title", 2, func(w *wmipc.WindowDetails) {
+			titles[0], titles[1] = titles[1], titles[0]
+			w.Title = titles[0]
+		})
+		publishing("a rect", 2, func(w *wmipc.WindowDetails) { w.Rect.X++ })
+		for range 5 {
+			if got := next(t, lines); !strings.HasPrefix(got, `{"event":"title","window":1,"title":"`) {
+				t.Fatalf("event %s, want a title of window 1", got)
+			}
+		}
+		for x := range 5 {
+			if got, want := next(t, lines), fmt.Sprintf(`{"event":"rect","window":1,"output":"","rect":{"x":%d,"y":0,"width":0,"height":0}}`, x+1); got != want {
+				t.Fatalf("event %s, want %s", got, want)
+			}
+		}
+		stop()
+	}
+}
+
+func TestAWatcherSeesEveryChangeThoughTheStatesAreReused(t *testing.T) {
+	r := start(t)
+	r.do(func(f *fake) {
+		f.snap.Outputs = []wmipc.Output{{Name: "DP-1", Workspace: 1, Focused: true}}
+		f.snap.Windows = stacked(twentyWindows())
+	})
+	lines, stop := r.watch()
+	defer stop()
+	at := func(n int) *int { return &n }
+	stack := func(id int, to string) string { return fmt.Sprintf(`{"event":"stack","window":%d,"stack":%s}`, id, to) }
+	group := func(id int, to string) string { return fmt.Sprintf(`{"event":"group","window":%d,"group":%s}`, id, to) }
+	for _, step := range []struct {
+		what   string
+		change func(*fake)
+		want   []string
+	}{
+		{"a window behind another and back out of its group", func(f *fake) {
+			f.snap.Windows[4].Stack, f.snap.Windows[5].Stack, f.snap.Windows[6].Group = at(5), at(4), nil
+		}, []string{stack(5, "5"), stack(6, "4"), group(7, "null")}},
+		{"the same again", func(f *fake) {
+			f.snap.Windows[4].Stack, f.snap.Windows[5].Stack, f.snap.Windows[6].Group = at(4), at(5), &wmipc.Group{ID: 3, Layout: "tab", Index: 6}
+		}, []string{stack(5, "4"), stack(6, "5"), group(7, `{"id":3,"layout":"tab","index":6}`)}},
+		{"a hidden window", func(f *fake) { f.snap.Windows[4].Stack = nil }, []string{stack(5, "null")}},
+		{"a window closing before the others", func(f *fake) { f.snap.Windows = f.snap.Windows[1:] }, []string{`{"event":"close","window":1}`}},
+		{"the last window closing while the first changes", func(f *fake) {
+			f.snap.Windows = f.snap.Windows[:18]
+			f.snap.Windows[0].Title = "first"
+		}, []string{`{"event":"close","window":20}`, `{"event":"title","window":2,"title":"first"}`}},
+		{"the windows in another order", func(f *fake) { slices.Reverse(f.snap.Windows) }, nil},
+		{"the focus leaving every window", func(f *fake) { f.snap.Windows[15].Focused = false }, []string{`{"event":"focus","window":null}`}},
+		{"the switcher opening", func(f *fake) { f.snap.Switcher = Switcher{Selected: 9, Title: "nine"} }, []string{`{"event":"switcher","open":true,"selected":9,"title":"nine"}`}},
+		{"the switcher closing", func(f *fake) { f.snap.Switcher = Switcher{} }, []string{`{"event":"switcher","open":false,"selected":null,"title":""}`}},
+		{"windows focused in turn", func(f *fake) { f.snap.MRU = []wm.WindowID{9, 8} }, []string{`{"event":"mru","windows":[9,8]}`}},
+		{"the order of focus changed in place", func(f *fake) { f.snap.MRU[0], f.snap.MRU[1] = 8, 9 }, []string{`{"event":"mru","windows":[8,9]}`}},
+		{"an output and its layer appearing", func(f *fake) {
+			f.snap.Outputs, f.snap.Layers = append(f.snap.Outputs, wmipc.Output{Name: "DP-2", Workspace: 2}), []wmipc.Layer{{ID: 4, Namespace: "bar", Layer: wmipc.LayerTop, Output: "DP-2"}}
+		}, []string{
+			`{"event":"output","change":"added","output":{"name":"DP-2","description":"","rect":{"x":0,"y":0,"width":0,"height":0},"scale":0,"mode":{"width":0,"height":0,"refresh_mhz":0},"workspace":2,"focused":false,"powered":false,"capabilities":{"hdr":false,"vrr":false,"max_bitdepth":0,"oled":false}}}`,
+			`{"event":"workspace","output":"DP-2","workspace":2}`,
+			`{"event":"layer","change":"open","id":4,"namespace":"bar","output":"DP-2","layer":"top"}`,
+		}},
+	} {
+		r.do(step.change)
+		r.do(func(f *fake) { f.snap.Submap += "." })
+		for i := 0; ; i++ {
+			got := next(t, lines)
+			if strings.HasPrefix(got, `{"event":"submap"`) {
+				if i != len(step.want) {
+					t.Fatalf("%s sent %d events, want %q", step.what, i, step.want)
+				}
+				break
+			}
+			if i >= len(step.want) || got != step.want[i] {
+				t.Fatalf("%s sent %s as event %d, want %q", step.what, got, i, step.want)
+			}
+		}
+	}
+}
+
+func TestAWatchOfAServerWithoutAStateIsRefused(t *testing.T) {
+	r := start(t)
+	r.do(func(*fake) { r.server.follower = nil })
+	r.refuses(`{"request":"watch"}`, wmipc.CodeRefused, "no state to watch")
 }
 
 func TestOutputsAreCreatedAndRemovedOnTheLoop(t *testing.T) {

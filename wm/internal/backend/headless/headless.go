@@ -177,6 +177,7 @@ func (b *Backend) AddNamedOutput(name string, modes ...backend.Mode) (*Output, e
 	o := &Output{
 		backend:     b,
 		name:        name,
+		description: "Headless output " + name,
 		modes:       slices.Clone(modes),
 		state:       backend.OutputState{Power: backend.PoweredOn, Mode: current},
 		ctm:         backend.Identity,
@@ -237,6 +238,7 @@ var (
 type Output struct {
 	backend        *Backend
 	name           string
+	description    string
 	modes          []backend.Mode
 	state          backend.OutputState
 	slots          []slot
@@ -419,7 +421,7 @@ func (o *Output) Name() string {
 }
 
 func (o *Output) Description() string {
-	return "Headless output " + o.name
+	return o.description
 }
 
 func (*Output) Identity() edid.Info {

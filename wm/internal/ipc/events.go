@@ -12,56 +12,38 @@ func sameOutput(a, b wmipc.Output) bool {
 	return a == b
 }
 
-func focusedOutput(s Snapshot) string {
-	if i := slices.IndexFunc(s.Outputs, func(o wmipc.Output) bool { return o.Focused }); i >= 0 {
-		return s.Outputs[i].Name
-	}
-	return ""
-}
-
-func Diff(prev, next Snapshot) []wmipc.Event {
-	var out []wmipc.Event
-	prevOutputs := make(map[string]wmipc.Output, len(prev.Outputs))
-	for _, o := range prev.Outputs {
-		prevOutputs[o.Name] = o
-	}
-	for _, o := range prev.Outputs {
-		if !slices.ContainsFunc(next.Outputs, func(n wmipc.Output) bool { return n.Name == o.Name }) {
-			out = append(out, wmipc.OutputEvent{Change: wmipc.OutputRemoved, Output: o})
+func appendDiff(out []wmipc.Event, prev, next *WatchState) []wmipc.Event {
+	for i := range prev.Outputs {
+		if o := &prev.Outputs[i]; next.output(o.Name) == nil {
+			out = append(out, wmipc.OutputEvent{Change: wmipc.OutputRemoved, Output: *o})
 		}
 	}
-	for _, o := range next.Outputs {
-		p, ok := prevOutputs[o.Name]
+	for i := range next.Outputs {
+		o := &next.Outputs[i]
+		p := prev.output(o.Name)
 		switch {
-		case !ok:
-			out = append(out, wmipc.OutputEvent{Change: wmipc.OutputAdded, Output: o})
-		case !sameOutput(p, o):
-			out = append(out, wmipc.OutputEvent{Change: wmipc.OutputChanged, Output: o})
+		case p == nil:
+			out = append(out, wmipc.OutputEvent{Change: wmipc.OutputAdded, Output: *o})
+		case !sameOutput(*p, *o):
+			out = append(out, wmipc.OutputEvent{Change: wmipc.OutputChanged, Output: *o})
 		}
-		if !ok || p.Workspace != o.Workspace {
+		if p == nil || p.Workspace != o.Workspace {
 			out = append(out, wmipc.WorkspaceEvent{Output: o.Name, Workspace: o.Workspace})
 		}
 	}
-	if f := focusedOutput(next); f != "" && f != focusedOutput(prev) {
+	if f := next.focusedOutput(); f != "" && f != prev.focusedOutput() {
 		out = append(out, wmipc.FocusedOutputEvent{Output: f})
 	}
-	prevWindows := make(map[wm.WindowID]wmipc.WindowDetails, len(prev.Windows))
-	for _, w := range prev.Windows {
-		prevWindows[w.ID] = w
-	}
-	nextWindows := make(map[wm.WindowID]bool, len(next.Windows))
-	for _, w := range next.Windows {
-		nextWindows[w.ID] = true
-	}
-	for _, w := range prev.Windows {
-		if !nextWindows[w.ID] {
-			out = append(out, wmipc.CloseEvent{Window: w.ID})
+	for i := range prev.Windows {
+		if id := prev.Windows[i].ID; next.window(id, i) == nil {
+			out = append(out, wmipc.CloseEvent{Window: id})
 		}
 	}
-	for _, w := range next.Windows {
-		p, ok := prevWindows[w.ID]
-		if !ok {
-			out = append(out, wmipc.OpenEvent{Window: w})
+	for i := range next.Windows {
+		w := &next.Windows[i]
+		p := prev.window(w.ID, i)
+		if p == nil {
+			out = append(out, wmipc.OpenEvent{Window: *w})
 			continue
 		}
 		if p.Workspace != w.Workspace {
@@ -107,14 +89,8 @@ func Diff(prev, next Snapshot) []wmipc.Event {
 			out = append(out, wmipc.GroupEvent{Window: w.ID, Group: w.Group})
 		}
 	}
-	was, hadFocus := prev.active()
-	is, hasFocus := next.active()
-	if hadFocus != hasFocus || was.ID != is.ID {
-		e := wmipc.FocusEvent{}
-		if hasFocus {
-			e.Window = &is.ID
-		}
-		out = append(out, e)
+	if was, is := focusedID(prev), focusedID(next); !samePointee(was, is) {
+		out = append(out, wmipc.FocusEvent{Window: is})
 	}
 	out = appendScratchpadEvents(out, prev.Scratchpads, next.Scratchpads)
 	out = appendLayerEvents(out, prev.Layers, next.Layers)
@@ -131,8 +107,8 @@ func Diff(prev, next Snapshot) []wmipc.Event {
 	if !slices.Equal(prev.MRU, next.MRU) {
 		out = append(out, wmipc.MRUEvent{Windows: nonNil(next.MRU)})
 	}
-	if !samePointee(prev.Switcher, next.Switcher) {
-		out = append(out, switcherEvent(next.Switcher))
+	if prev.Switcher != next.Switcher {
+		out = append(out, switcherEvent(&next.Switcher))
 	}
 	if !sameBinds(prev.Binds, next.Binds) {
 		out = append(out, wmipc.BindsEvent{Binds: nonNil(next.Binds)})
@@ -159,6 +135,13 @@ func Diff(prev, next Snapshot) []wmipc.Event {
 		out = append(out, wmipc.ConfigProblemsEvent{ConfigProblems: listed(next.ConfigProblems)})
 	}
 	return out
+}
+
+func focusedID(s *WatchState) *wm.WindowID {
+	if w := s.active(); w != nil {
+		return &w.ID
+	}
+	return nil
 }
 
 func samePointee[T comparable](a, b *T) bool {
@@ -198,7 +181,7 @@ func layerEvent(change wmipc.LayerChange, l wmipc.Layer) wmipc.LayerEvent {
 }
 
 func switcherEvent(s *Switcher) wmipc.SwitcherEvent {
-	if s == nil {
+	if !s.open() {
 		return wmipc.SwitcherEvent{}
 	}
 	return wmipc.SwitcherEvent{Open: true, Selected: &s.Selected, Title: s.Title}

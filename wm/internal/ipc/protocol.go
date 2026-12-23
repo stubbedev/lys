@@ -145,8 +145,8 @@ func invalid(kind wmipc.Kind, err error) error {
 }
 
 func activeWindow(s Snapshot) (any, error) {
-	if w, ok := s.active(); ok {
-		return w, nil
+	if w := s.active(); w != nil {
+		return *w, nil
 	}
 	return nil, wmipc.NotFound("no window has the focus")
 }
@@ -225,32 +225,10 @@ func iconSerial(i *wmipc.Icon) uint64 {
 }
 
 type Snapshot struct {
-	Outputs         []wmipc.Output
-	Workspaces      []wmipc.Workspace
-	Scratchpads     []wmipc.Scratchpad
-	ShowDesktop     []string
-	Windows         []wmipc.WindowDetails
-	Layers          []wmipc.Layer
-	CastTarget      wmipc.CastTarget
-	Devices         []wmipc.DeviceDetails
-	Binds           []wmipc.BindDetails
-	Flips           []wmipc.OutputFlips
-	MRU             []wm.WindowID
-	Switcher        *Switcher
-	Submap          string
-	KeyboardLayouts wmipc.KeyboardLayouts
-	Locks           wmipc.Locks
-	ReducedMotion   bool
-	Overview        bool
-	ConfigProblems  wmipc.ConfigProblems
-}
-
-func (s Snapshot) active() (wmipc.WindowDetails, bool) {
-	i := slices.IndexFunc(s.Windows, func(w wmipc.WindowDetails) bool { return w.Focused })
-	if i < 0 {
-		return wmipc.WindowDetails{}, false
-	}
-	return s.Windows[i], true
+	WatchState
+	Workspaces []wmipc.Workspace
+	Devices    []wmipc.DeviceDetails
+	Flips      []wmipc.OutputFlips
 }
 
 func listed(p wmipc.ConfigProblems) wmipc.ConfigProblems {
@@ -282,9 +260,4 @@ func sameBinds(a, b []wmipc.BindDetails) bool {
 	return slices.EqualFunc(a, b, func(x, y wmipc.BindDetails) bool {
 		return x.Bind == y.Bind && x.LongPressMS == y.LongPressMS && x.CooldownMS == y.CooldownMS && slices.Equal(x.Flags, y.Flags)
 	})
-}
-
-type Switcher struct {
-	Selected wm.WindowID
-	Title    string
 }

@@ -179,7 +179,7 @@ func (s *State) lookFor(w *Workspace) WorkspaceLook {
 		case SelectAny:
 			applies = true
 		case SelectSingleTiled:
-			applies = w.Cover.ID == 0 && len(w.Floating) == 0 && countWindows(w.Tree.root) == 1
+			applies = w.Cover.ID == 0 && len(w.Floating) == 0 && w.Tree.Len() == 1
 		case SelectFullscreen:
 			applies = w.Cover.Mode == ModeFullscreen
 		}

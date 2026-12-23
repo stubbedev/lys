@@ -20,6 +20,7 @@ import (
 	kdrm "github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/gpu"
 	"github.com/stubbedev/lys/wm/internal/loop"
@@ -1389,6 +1390,29 @@ func TestAnUnreadableEDIDStillLightsTheOutput(t *testing.T) {
 	}
 	if len(r.reports) != 1 || !strings.Contains(r.reports[0].Error(), "EDID") {
 		t.Fatalf("reports %v, want the unreadable EDID", r.reports)
+	}
+}
+
+func TestNamingAnOutputAllocatesNothing(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	for what, sink := range map[string][]byte{"no EDID": nil, "an EDID": hdrEDID(true, true, 124)} {
+		r := boot(t, func(d *fakeDevice) allocator {
+			d.sinkEDID = sink
+			return &fakeAlloc{soft: soft.New()}
+		})
+		o := r.b.Outputs()[0]
+		want := o.Identity().Description()
+		if sink == nil {
+			want = "DP-1"
+		}
+		var name, description string
+		read := func() { name, description = o.Name(), o.Description() }
+		if got := testbuild.AllocatedAfter(read, read); got.Mallocs != 0 {
+			t.Errorf("naming an output with %s allocated %d objects, want none", what, got.Mallocs)
+		}
+		if name != "DP-1" || description != want || want == "" {
+			t.Errorf("an output with %s is %q, %q, want DP-1, %q", what, name, description, want)
+		}
 	}
 }
 

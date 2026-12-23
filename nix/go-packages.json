@@ -21166,6 +21166,7 @@
     ],
     "testImports": [
       "lib/fdtest",
+      "lib/testbuild",
       "lib/testhome",
       "wm/internal/looptest",
       "wm/internal/render/soft",

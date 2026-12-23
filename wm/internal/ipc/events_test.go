@@ -13,22 +13,22 @@ func TestLayersGroupsAndFloatingAreEvents(t *testing.T) {
 	wall := wmipc.Layer{ID: 2, Namespace: "wallpaper", Layer: wmipc.LayerBackground, Output: "DP-1"}
 	tabs := &wmipc.Group{ID: 5, Layout: "tab", Index: 0}
 	a := wmipc.WindowDetails{ID: 1, Group: &wmipc.Group{ID: 4, Layout: "h"}}
-	prev := Snapshot{Layers: []wmipc.Layer{bar}, Windows: []wmipc.WindowDetails{a}}
+	prev := WatchState{Layers: []wmipc.Layer{bar}, Windows: []wmipc.WindowDetails{a}}
 	a2 := a
 	a2.Group, a2.Floating = tabs, true
-	next := Snapshot{Layers: []wmipc.Layer{wall}, Windows: []wmipc.WindowDetails{a2}}
+	next := WatchState{Layers: []wmipc.Layer{wall}, Windows: []wmipc.WindowDetails{a2}}
 	want := []string{
 		`{"event":"mode","window":1,"floating":true,"fullscreen":false,"maximized":false,"client_fullscreen":false}`,
 		`{"event":"group","window":1,"group":{"id":5,"layout":"tab","index":0}}`,
 		`{"event":"layer","change":"close","id":1,"namespace":"bar","output":"DP-1","layer":"top"}`,
 		`{"event":"layer","change":"open","id":2,"namespace":"wallpaper","output":"DP-1","layer":"background"}`,
 	}
-	if got := names(Diff(prev, next)); !slices.Equal(got, want) {
+	if got := names(diff(prev, next)); !slices.Equal(got, want) {
 		t.Fatalf("diff\n got %s\nwant %s", strings.Join(got, "\n     "), strings.Join(want, "\n     "))
 	}
 	a3 := a2
 	a3.Group = nil
-	if got := names(Diff(next, Snapshot{Layers: []wmipc.Layer{wall}, Windows: []wmipc.WindowDetails{a3}})); !slices.Equal(got, []string{`{"event":"group","window":1,"group":null}`}) {
+	if got := names(diff(next, WatchState{Layers: []wmipc.Layer{wall}, Windows: []wmipc.WindowDetails{a3}})); !slices.Equal(got, []string{`{"event":"group","window":1,"group":null}`}) {
 		t.Fatalf("leaving the group: %v", got)
 	}
 }
@@ -45,7 +45,7 @@ func TestFallingAsleepAndWakingAreEvents(t *testing.T) {
 		{sleeping, awake, []string{`{"event":"asleep","window":4,"asleep":false}`}},
 		{sleeping, sleeping, nil},
 	} {
-		if got := names(Diff(Snapshot{Windows: []wmipc.WindowDetails{c.from}}, Snapshot{Windows: []wmipc.WindowDetails{c.to}})); !slices.Equal(got, c.want) {
+		if got := names(diff(WatchState{Windows: []wmipc.WindowDetails{c.from}}, WatchState{Windows: []wmipc.WindowDetails{c.to}})); !slices.Equal(got, c.want) {
 			t.Fatalf("asleep %v to %v: %v, want %v", c.from.Asleep, c.to.Asleep, got, c.want)
 		}
 	}

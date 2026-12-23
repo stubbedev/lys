@@ -87,18 +87,22 @@ func names(events []wmipc.Event) []string {
 	return out
 }
 
+func diff(prev, next WatchState) []wmipc.Event {
+	return appendDiff(nil, &prev, &next)
+}
+
 func TestDiff(t *testing.T) {
 	dp1 := wmipc.Output{Name: "DP-1", Rect: wmipc.Rect{Width: 100, Height: 50}, Scale: 1, Workspace: 1, Focused: true}
 	hdmi := wmipc.Output{Name: "HDMI-A-1", Rect: wmipc.Rect{X: 100, Width: 100, Height: 50}, Scale: 1, Workspace: 2}
 	a := wmipc.WindowDetails{ID: 1, AppID: "foot", Title: "a", Workspace: 1, Output: "DP-1", Focused: true}
 	b := wmipc.WindowDetails{ID: 2, AppID: "foot", Title: "b", Workspace: 2, Output: "HDMI-A-1"}
-	prev := Snapshot{Outputs: []wmipc.Output{dp1, hdmi}, Windows: []wmipc.WindowDetails{a, b}, KeyboardLayouts: wmipc.KeyboardLayouts{Names: []string{"English (US)", "Danish"}}}
-	if got := Diff(prev, prev); len(got) != 0 {
-		t.Fatalf("an unchanged snapshot gave %v", names(got))
+	prev := WatchState{Outputs: []wmipc.Output{dp1, hdmi}, Windows: []wmipc.WindowDetails{a, b}, KeyboardLayouts: wmipc.KeyboardLayouts{Names: []string{"English (US)", "Danish"}}}
+	if got := diff(prev, prev); len(got) != 0 {
+		t.Fatalf("an unchanged state gave %v", names(got))
 	}
 	added := prev
 	added.KeyboardLayouts.Names = append(slices.Clone(prev.KeyboardLayouts.Names), "German")
-	if got := Diff(prev, added); len(got) != 0 {
+	if got := diff(prev, added); len(got) != 0 {
 		t.Fatalf("a layout added beside the active one gave %v", names(got))
 	}
 
@@ -138,11 +142,11 @@ func TestDiff(t *testing.T) {
 		`{"event":"reduced_motion","reduced_motion":true}`,
 		`{"event":"overview","open":true}`,
 	}
-	if got := names(Diff(prev, next)); !slices.Equal(got, want) {
+	if got := names(diff(prev, next)); !slices.Equal(got, want) {
 		t.Fatalf("diff\n got %s\nwant %s", strings.Join(got, "\n     "), strings.Join(want, "\n     "))
 	}
 
-	gone := Snapshot{Outputs: []wmipc.Output{dp1}}
+	gone := WatchState{Outputs: []wmipc.Output{dp1}}
 	want = []string{
 		`{"event":"output","change":"removed","output":{"name":"HDMI-A-1","description":"","rect":{"x":100,"y":0,"width":100,"height":50},"scale":1,"mode":{"width":0,"height":0,"refresh_mhz":0},"workspace":2,"focused":false,"powered":false,"capabilities":{"hdr":false,"vrr":false,"max_bitdepth":0,"oled":false}}}`,
 		`{"event":"close","window":1}`,
@@ -150,7 +154,7 @@ func TestDiff(t *testing.T) {
 		`{"event":"focus","window":null}`,
 		`{"event":"layout","layout":{"index":0,"name":""}}`,
 	}
-	if got := names(Diff(prev, gone)); !slices.Equal(got, want) {
+	if got := names(diff(prev, gone)); !slices.Equal(got, want) {
 		t.Fatalf("diff\n got %s\nwant %s", strings.Join(got, "\n     "), strings.Join(want, "\n     "))
 	}
 }
@@ -183,16 +187,16 @@ func TestAWindowsStackChangeIsAnEvent(t *testing.T) {
 	a := wmipc.WindowDetails{ID: 1, Stack: &top}
 	b := wmipc.WindowDetails{ID: 2, Stack: &below}
 	c := wmipc.WindowDetails{ID: 3, Stack: &below}
-	prev := Snapshot{Windows: []wmipc.WindowDetails{a, b, c}}
+	prev := WatchState{Windows: []wmipc.WindowDetails{a, b, c}}
 	b2, c2 := b, c
 	b2.Stack = &top
 	c2.Stack = nil
 	a2 := a
 	same := 0
 	a2.Stack = &same
-	next := Snapshot{Windows: []wmipc.WindowDetails{a2, b2, c2}}
+	next := WatchState{Windows: []wmipc.WindowDetails{a2, b2, c2}}
 	want := []string{`{"event":"stack","window":2,"stack":0}`, `{"event":"stack","window":3,"stack":null}`}
-	if got := names(Diff(prev, next)); !slices.Equal(got, want) {
+	if got := names(diff(prev, next)); !slices.Equal(got, want) {
 		t.Fatalf("diff\n got %s\nwant %s", strings.Join(got, "\n     "), strings.Join(want, "\n     "))
 	}
 }
@@ -202,12 +206,12 @@ func TestAWindowChangingOutputAloneSendsItsRect(t *testing.T) {
 	moved := w
 	moved.Output = "HDMI-A-1"
 	want := []string{`{"event":"rect","window":4,"output":"HDMI-A-1","rect":{"x":10,"y":10,"width":20,"height":20}}`}
-	if got := names(Diff(Snapshot{Windows: []wmipc.WindowDetails{w}}, Snapshot{Windows: []wmipc.WindowDetails{moved}})); !slices.Equal(got, want) {
+	if got := names(diff(WatchState{Windows: []wmipc.WindowDetails{w}}, WatchState{Windows: []wmipc.WindowDetails{moved}})); !slices.Equal(got, want) {
 		t.Fatalf("diff\n got %s\nwant %s", strings.Join(got, "\n     "), strings.Join(want, "\n     "))
 	}
 	focused := w
 	focused.Focused = true
-	for _, e := range Diff(Snapshot{Windows: []wmipc.WindowDetails{w}}, Snapshot{Windows: []wmipc.WindowDetails{focused}}) {
+	for _, e := range diff(WatchState{Windows: []wmipc.WindowDetails{w}}, WatchState{Windows: []wmipc.WindowDetails{focused}}) {
 		if wmipc.KindOf(e) == wmipc.EventRect || wmipc.KindOf(e) == wmipc.EventAppID {
 			t.Errorf("a focus change sent %s", wmipc.KindOf(e))
 		}

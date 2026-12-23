@@ -329,6 +329,7 @@ func (r *startup) serveIPC() error {
 		return err
 	}
 	r.held(func() error { return r.srv.Close() })
+	r.srv.OnWatch(r.s.comp)
 	r.s.comp.OnIPCEvents(r.srv)
 	r.s.comp.OnStateChange(r.srv.Changed)
 	if r.b.onPower != nil {

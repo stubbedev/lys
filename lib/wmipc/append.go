@@ -59,6 +59,25 @@ func (e LayerEvent) appendFields(dst []byte) []byte {
 	return appendStringField(dst, "layer", string(e.Layer))
 }
 
+func (e TitleEvent) appendFields(dst []byte) []byte {
+	dst = appendUintField(dst, "window", uint64(e.Window))
+	return appendStringField(dst, "title", e.Title)
+}
+
+func (e RectEvent) appendFields(dst []byte) []byte {
+	dst = appendUintField(dst, "window", uint64(e.Window))
+	dst = appendStringField(dst, "output", e.Output)
+	return e.Rect.append(appendKey(dst, "rect"))
+}
+
+func (r Rect) append(dst []byte) []byte {
+	dst = strconv.AppendInt(append(dst, `{"x":`...), int64(r.X), 10)
+	dst = strconv.AppendInt(appendKey(dst, "y"), int64(r.Y), 10)
+	dst = strconv.AppendInt(appendKey(dst, "width"), int64(r.Width), 10)
+	dst = strconv.AppendInt(appendKey(dst, "height"), int64(r.Height), 10)
+	return append(dst, '}')
+}
+
 func appendKey(dst []byte, key string) []byte {
 	dst = append(dst, ',', '"')
 	dst = append(dst, key...)

@@ -57,6 +57,7 @@ type window struct {
 	jelly         jelly
 	minimized     bool
 	icon          iconHint
+	iconTold      *wmipc.Icon
 	genie         *genie
 	initialAppID  string
 	initialTitle  string

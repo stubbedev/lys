@@ -73,9 +73,10 @@ type Server struct {
 
 	upgrade  Upgrader
 	resume   chan struct{}
+	follower *Follower
 	watchers []*watcher
-	last     Snapshot
 	pending  []wmipc.Event
+	scratch  []byte
 	changed  bool
 }
 
@@ -204,6 +205,10 @@ func (s *Server) waitResume() {
 
 func (s *Server) OnUpgrade(u Upgrader) {
 	s.upgrade = u
+}
+
+func (s *Server) OnWatch(source Watched) {
+	s.follower = NewFollower(source)
 }
 
 func (s *Server) runUpgrade(conn *net.UnixConn, params wmipc.UpgradeParams) {
@@ -506,14 +511,18 @@ func (s *Server) watch(conn *net.UnixConn, snapshot bool, opened func()) {
 	}()
 	w := &watcher{lines: make(chan []byte, watchBacklog)}
 	state, err := onLoop(s, func() ([]byte, error) {
+		if s.follower == nil {
+			return nil, errors.New("this lys-wm has no state to watch")
+		}
 		if len(s.watchers) == 0 {
-			s.last, s.pending, s.changed = s.handler.Snapshot(), nil, false
+			s.follower.CatchUp()
+			s.pending, s.changed = emptied(s.pending), false
 		}
 		s.watchers = append(s.watchers, w)
 		if !snapshot {
 			return nil, nil
 		}
-		return s.encode(nil, Diff(Snapshot{}, s.last), nil), nil
+		return s.encode(nil, s.follower.State()), nil
 	})
 	if err != nil {
 		s.reply(conn, nil, err)
@@ -564,33 +573,35 @@ func (s *Server) publish() error {
 		return nil
 	}
 	s.changed = false
-	next := s.handler.Snapshot()
-	events := append(s.pending, Diff(s.last, next)...)
-	s.last, s.pending = next, nil
-	s.encode(nil, events, func(line []byte) {
-		s.watchers = slices.DeleteFunc(s.watchers, func(w *watcher) bool {
-			select {
-			case w.lines <- line:
-				return false
-			default:
-				close(w.lines)
-				return true
-			}
-		})
-	})
+	s.pending = s.follower.AppendChanges(s.pending)
+	s.scratch = s.encode(s.scratch[:0], s.pending)
+	s.pending = emptied(s.pending)
+	if len(s.scratch) == 0 {
+		return nil
+	}
+	for line := range bytes.Lines(bytes.Clone(s.scratch)) {
+		s.send(line)
+	}
 	return nil
 }
 
-func (s *Server) encode(buf []byte, events []wmipc.Event, each func(line []byte)) []byte {
+func (s *Server) send(line []byte) {
+	s.watchers = slices.DeleteFunc(s.watchers, func(w *watcher) bool {
+		select {
+		case w.lines <- line:
+			return false
+		default:
+			close(w.lines)
+			return true
+		}
+	})
+}
+
+func (s *Server) encode(buf []byte, events []wmipc.Event) []byte {
 	for _, e := range events {
-		start := len(buf)
 		var err error
 		if buf, err = wmipc.AppendEvent(buf, e); err != nil {
 			s.report(err)
-			continue
-		}
-		if each != nil {
-			each(buf[start:len(buf):len(buf)])
 		}
 	}
 	return buf

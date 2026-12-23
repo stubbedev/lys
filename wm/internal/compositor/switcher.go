@@ -305,13 +305,13 @@ func (c *Compositor) switcherKey(keysym uint32) (bool, error) {
 	return true, c.closeSwitcher()
 }
 
-func (c *Compositor) ipcSwitcher() *ipc.Switcher {
+func (c *Compositor) ipcSwitcher() ipc.Switcher {
 	sw := c.switcher
 	if sw == nil {
-		return nil
+		return ipc.Switcher{}
 	}
 	w := sw.selected()
-	return &ipc.Switcher{Selected: w.id, Title: w.top.Title()}
+	return ipc.Switcher{Selected: w.id, Title: w.top.Title()}
 }
 
 func (c *Compositor) SwitcherFrames() uint64 {

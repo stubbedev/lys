@@ -897,7 +897,7 @@ func (b *Backend) light(c kdrm.Connector, t *tiling) error {
 	if err != nil {
 		return err
 	}
-	o := &Output{b: b, conn: c, connector: kmsObject{c.ID, props}, panel: panelTransform(orientation), renderFence: backend.NoFence, lateFence: backend.NoFence, tested: map[planeKey]bool{}}
+	o := &Output{b: b, name: c.Name(), conn: c, connector: kmsObject{c.ID, props}, panel: panelTransform(orientation), renderFence: backend.NoFence, lateFence: backend.NoFence, tested: map[planeKey]bool{}}
 	if t != nil {
 		o.tiles, o.tileMode, t.tiles = t.tiles, t.mode, nil
 	}
@@ -963,9 +963,10 @@ func (o *Output) readEDID(props map[string]kdrm.Property) error {
 		return err
 	}
 	if info, err := edid.Parse(data); err != nil {
-		o.b.report(fmt.Errorf("drm: %s has an EDID lys-wm cannot read, so only its connector names it: %w", o.conn.Name(), err))
+		o.b.report(fmt.Errorf("drm: %s has an EDID lys-wm cannot read, so only its connector names it: %w", o.name, err))
 	} else {
 		o.identity, o.vrrHold, o.oled = info, o.b.vrrHold(o.conn, data), o.b.oled(o.conn, data)
+		o.description = info.Description()
 	}
 	o.colorEDID, o.colorErr = edid.ParseHDR(data)
 	return nil
@@ -1166,7 +1167,9 @@ type Output struct {
 	damageRects   render.Region
 	damageBytes   []byte
 	b             *Backend
+	name          string
 	identity      edid.Info
+	description   string
 	conn          kdrm.Connector
 	connector     kmsObject
 	crtc          *crtc
@@ -1275,14 +1278,14 @@ func (o *Output) Internal() bool {
 }
 
 func (o *Output) Name() string {
-	return o.conn.Name()
+	return o.name
 }
 
 func (o *Output) Description() string {
-	if d := o.identity.Description(); d != "" {
-		return d
+	if o.description != "" {
+		return o.description
 	}
-	return o.Name()
+	return o.name
 }
 
 func (o *Output) Identity() edid.Info {

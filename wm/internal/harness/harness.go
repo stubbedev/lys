@@ -294,6 +294,7 @@ func start(t testing.TB, s setup, modes ...backend.Mode) *Harness {
 	if h.ipc, err = ipc.Listen(h.loop, socket, h.compositor, cfg.Report); err != nil {
 		t.Fatalf("harness: %v", err)
 	}
+	h.ipc.OnWatch(h.compositor)
 	h.compositor.OnIPCEvents(h.ipc)
 	h.auditIPC()
 	if s.xwayland != nil {
@@ -821,13 +822,13 @@ func (h *Harness) auditIPC() {
 		h.announced++
 		h.ipc.Changed()
 	})
-	last := h.compositor.Snapshot()
+	seen := ipc.NewFollower(h.compositor)
+	seen.CatchUp()
 	h.loop.BeforeWait(func() error {
-		next := h.compositor.Snapshot()
-		if events := ipc.Diff(last, next); len(events) > 0 && !said {
+		if events := seen.AppendChanges(nil); len(events) > 0 && !said {
 			h.t.Errorf("harness: the compositor changed what IPC watchers see without saying so: %#v", events)
 		}
-		last, said = next, false
+		said = false
 		return nil
 	})
 }
