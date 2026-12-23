@@ -5,9 +5,12 @@ def tray_list():
     return machine.succeed(as_alice("lys-shell systray list"))
 
 
+def watcher(property):
+    return as_alice(f"{params['busctl']} --user --json=short get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher {property}")
+
+
 def item_names():
-    reply = machine.succeed(as_alice(f"{params['busctl']} --user --json=short get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems"))
-    return json.loads(reply)["data"]
+    return json.loads(machine.succeed(watcher("RegisteredStatusNotifierItems")))["data"]
 
 
 def probe_item():
@@ -40,7 +43,7 @@ def dump():
 
 
 try:
-    machine.wait_until_succeeds(f"{as_alice('lys-shell systray status')} | grep -qx 'StatusNotifierWatcher: active'", timeout=120)
+    machine.wait_until_succeeds(f"{watcher('IsStatusNotifierHostRegistered')} | grep -q '\"data\":true'", timeout=120)
     assert PROBE not in tray_list(), f"the tray lists {PROBE} before it started: {tray_list()}"
     machine.succeed(as_alice(f'lysctl wm dispatch "exec {params["probe"]}"'))
 
