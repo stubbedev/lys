@@ -396,6 +396,35 @@ func TestATunnelThatDroppedWhileTheNetworkWasGoneIsRestored(t *testing.T) {
 	}
 }
 
+func TestATunnelTurnedOffWhileTheNetworkIsGoneIsDisconnectedAtOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		turnOff func(t *testing.T, fx *serviceFixture, up dbus.ObjectPath)
+	}{
+		{"from its row", func(t *testing.T, fx *serviceFixture, _ dbus.ObjectPath) {
+			must(t, fx.svc.VPN.Disconnect(t.Context(), "work"))
+		}},
+		{"from another NetworkManager client", func(_ *testing.T, fx *serviceFixture, up dbus.ObjectPath) {
+			fx.nm.setActiveState(up, ActiveDeactivated, ReasonUserDisconnected)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := startService(t, withProfiles(gpConnection("work")))
+			up := stallWork(t, fx)
+			tc.turnOff(t, fx, up)
+			off := func(r VPN) bool { return r.State == VPNDisconnected && r.Detail == "" }
+			fx.waitRow(t, "work", "disconnected while the network is gone", off)
+			time.Sleep(quietWindow)
+			if row := fx.row(t, "work"); !off(row) {
+				t.Errorf("row %+v, want it to stay disconnected while the network is gone", row)
+			}
+			if fx.svc.VPN.anyUpOrStalled() {
+				t.Error("a tunnel turned off still counts as riding the network")
+			}
+		})
+	}
+}
+
 func TestATunnelTurnedOffWhileTheNetworkWasGoneStaysOff(t *testing.T) {
 	fx := startService(t, withProfiles(gpConnection("work")))
 	stallWork(t, fx)

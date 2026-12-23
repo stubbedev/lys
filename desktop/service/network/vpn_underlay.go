@@ -34,8 +34,8 @@ import (
 // the tunnels that were up show as reconnecting, with the reason. When
 // the address is back, a tunnel NM still runs shows connected again
 // (openconnect reconnects on its own within its window), and one that
-// dropped meanwhile is restored the way a suspend restores it, unless
-// someone turned it off.
+// dropped meanwhile is restored the way a suspend restores it. One
+// turned off meanwhile shows disconnected at once and stays off.
 
 // waitingDetail is a stalled tunnel's caption.
 const waitingDetail = "Waiting for the network"
@@ -213,11 +213,19 @@ func (s *VPNService) anyUpOrStalled() bool {
 // stall shows every tunnel that is up as reconnecting. Said again
 // whenever a row changes while the network stays gone: NM's own
 // transitions may have set a tunnel connected since, from a state that
-// is no longer true.
+// is no longer true. A tunnel turned off waits for nothing: it shows
+// disconnected.
 func (s *VPNService) stall() {
 	changed := false
 	s.mu.Lock()
 	for _, e := range s.entries {
+		if e.turnedOff {
+			if e.stalled {
+				e.settle(VPNDisconnected)
+				changed = true
+			}
+			continue
+		}
 		shown := e.stalled && e.state == VPNConnecting && e.detail == waitingDetail
 		if shown || !e.state.IsConnected() && !e.stalled {
 			continue
@@ -230,6 +238,9 @@ func (s *VPNService) stall() {
 		feed.Notify(&s.changes)
 	}
 }
+
+// settle ends e's stall at state.
+func (e *vpnEntry) settle(state VPNState) { e.stalled, e.state, e.detail = false, state, "" }
 
 // recover settles every stalled tunnel once the network is back:
 // connected again when NM still runs it, restored when it dropped, left
@@ -247,16 +258,15 @@ func (s *VPNService) recover(ctx context.Context) {
 		if !e.stalled {
 			continue
 		}
-		e.stalled, e.detail = false, ""
 		state, ok := running[e.uuid]
 		switch settleStall(state, ok, e.turnedOff) {
 		case stallUp:
-			e.state = vpnStateOf(state)
+			e.settle(vpnStateOf(state))
 		case stallRestore:
-			e.state = VPNDisconnected
+			e.settle(VPNDisconnected)
 			owed = append(owed, e.uuid)
 		case stallStayDown:
-			e.state = VPNDisconnected
+			e.settle(VPNDisconnected)
 		}
 	}
 	s.mu.Unlock()
