@@ -3,6 +3,7 @@ package fileindex
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -18,9 +19,26 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
+// watched are watches that only note which directories they cover.
+type watched map[string]struct{}
+
+func (w watched) add(dir string) error {
+	w[dir] = struct{}{}
+	return nil
+}
+
+func (w watched) remove(dirs []string) error {
+	for _, dir := range dirs {
+		delete(w, dir)
+	}
+	return nil
+}
+
+func (w watched) dirs() []string { return slices.Sorted(maps.Keys(w)) }
+
 // treeOver is the tree over roots, read through d.
 func treeOver(d disk, roots ...string) *tree {
-	return &tree{cfg: Config{Roots: roots, Max: DefaultMax}, dirs: map[string]*node{}, watch: func(string) error { return nil }, disk: d}
+	return &tree{cfg: Config{Roots: roots, Max: DefaultMax}, dirs: map[string]*node{}, watches: watched{}, disk: d}
 }
 
 // onDisk is every path below root a walk of it reads now.
@@ -396,4 +414,113 @@ func TestASnapshotIsReadWhileTheIndexMovesOn(t *testing.T) {
 	if got, broken := <-bad; broken {
 		t.Errorf("the earlier snapshot came to read %s", got)
 	}
+}
+
+func TestDirectoriesThatLeftTheIndexAreNoLongerWatched(t *testing.T) {
+	for _, rescan := range []bool{false, true} {
+		t.Run(fmt.Sprintf("rescan %v", rescan), func(t *testing.T) {
+			root := t.TempDir()
+			touch(t, root, "stays/one.txt")
+			tr := treeOver(diskOf(Rules{}), root)
+			w := watched{}
+			tr.watches = w
+			tr.update(context.Background(), changeBatch{})
+			want := []string{root, root + "/stays"}
+			if got := w.dirs(); !slices.Equal(got, want) {
+				t.Fatalf("after the first walk %q are watched, want %q", got, want)
+			}
+			b := changeBatch{Dirs: []string{root}, Rescan: rescan}
+			for round := range 3 {
+				built := fmt.Sprintf("built%d", round)
+				touch(t, root, built+"/deep/er/out.o")
+				tr.update(context.Background(), b)
+				if got, want := w.dirs(), []string{root, root + "/" + built, root + "/" + built + "/deep", root + "/" + built + "/deep/er", root + "/stays"}; !slices.Equal(got, want) {
+					t.Fatalf("round %d: %q are watched once made, want %q", round, got, want)
+				}
+				if err := os.RemoveAll(filepath.Join(root, built)); err != nil {
+					t.Fatal(err)
+				}
+				tr.update(context.Background(), b)
+				if got := w.dirs(); !slices.Equal(got, want) {
+					t.Fatalf("round %d: %q are watched once deleted, want %q", round, got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestADirectoryReplacedStaysWatched(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "a/one.txt", "b/two.txt")
+	tr := treeOver(diskOf(Rules{}), root)
+	w := watched{}
+	tr.watches = w
+	tr.update(context.Background(), changeBatch{})
+	swap(t, root, "a", "b")
+	tr.update(context.Background(), changeBatch{Dirs: []string{root}})
+	if got, want := w.dirs(), []string{root, root + "/a", root + "/b"}; !slices.Equal(got, want) {
+		t.Errorf("%q are watched after two directories swapped places, want %q", got, want)
+	}
+}
+
+func TestWhatWaitsForANameKeepsItsWatch(t *testing.T) {
+	dir := t.TempDir()
+	root, recent := filepath.Join(dir, "root"), filepath.Join(dir, "data")
+	touch(t, dir, "root/sub/one.txt", "data/")
+	tr := treeOver(diskOf(Rules{}), root)
+	tr.cfg.RecentPath = filepath.Join(recent, "recently-used.xbel")
+	w := watched{}
+	tr.watches = w
+	tr.update(context.Background(), changeBatch{})
+	if err := os.RemoveAll(root); err != nil {
+		t.Fatal(err)
+	}
+	tr.update(context.Background(), changeBatch{Dirs: []string{root}})
+	if got, want := w.dirs(), []string{recent, root}; !slices.Equal(got, want) {
+		t.Errorf("%q are watched once the root is gone, want %q", got, want)
+	}
+	touch(t, dir, "root/back.txt")
+	tr.update(context.Background(), changeBatch{Dirs: []string{root}})
+	if got, want := paths(tr.snapshot()), []string{root + "/back.txt"}; !slices.Equal(got, want) {
+		t.Errorf("the root back holds %q, want %q", got, want)
+	}
+}
+
+func TestADirectoryThatCouldNotBeListedIsNotWatched(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "ok/one.txt", "bad/two.txt")
+	d := diskOf(Rules{})
+	list := d.list
+	d.list = func(dir string) (Listing, error) {
+		if dir == root+"/bad" {
+			return Listing{}, unix.EACCES
+		}
+		return list(dir)
+	}
+	tr := treeOver(d, root)
+	w := watched{}
+	tr.watches = w
+	tr.update(context.Background(), changeBatch{})
+	if got, want := w.dirs(), []string{root, root + "/ok"}; !slices.Equal(got, want) {
+		t.Errorf("%q are watched, want %q", got, want)
+	}
+}
+
+func TestAnIndexFollowsADirectoryMadeAgainAndAgain(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "stays/one.txt")
+	ix := openIndex(t, Config{Roots: []string{root}})
+	for round := range 3 {
+		touch(t, root, "built/deep/out.o")
+		waittest.Until(t, func() bool { return holds(ix, root+"/built/deep/out.o") }, "the directory made")
+		late := fmt.Sprintf("built/deep/late%d", round)
+		touch(t, root, late)
+		waittest.Until(t, func() bool { return holds(ix, root+"/"+late) }, "a file made in it later")
+		if err := os.RemoveAll(filepath.Join(root, "built")); err != nil {
+			t.Fatal(err)
+		}
+		waittest.Until(t, func() bool { return !holds(ix, root+"/built") }, "the directory deleted")
+	}
+	touch(t, root, "stays/two.txt")
+	waittest.Until(t, func() bool { return holds(ix, root+"/stays/two.txt") }, "a file made in the directory that stayed")
 }

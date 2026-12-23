@@ -81,6 +81,10 @@ func (c Config) checked() (Config, error) {
 	return c, nil
 }
 
+// recentDir is the directory of the recent files' list, where a new one
+// replaces it.
+func (c Config) recentDir() string { return filepath.Dir(c.RecentPath) }
+
 // touched tells Touched, when set, of what an update read.
 func (c Config) touched(t Touched) {
 	if c.Touched != nil {
@@ -165,7 +169,7 @@ func Read(ctx context.Context, cfg Config) (*Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	t := &tree{cfg: cfg, dirs: map[string]*node{}, watch: func(string) error { return nil }, disk: disk{list: cfg.Rules.List, mtime: dirMtime}}
+	t := &tree{cfg: cfg, dirs: map[string]*node{}, watches: unwatched{}, disk: diskOf(cfg.Rules)}
 	t.update(ctx, changeBatch{})
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("fileindex: walk %v: %w", cfg.Roots, err)
@@ -199,6 +203,42 @@ func dirMtime(p string) (int64, error) {
 	return st.Mtim.Nano(), nil
 }
 
+// watches are the directories whose names an index hears change.
+type watches interface {
+	add(dir string) error
+	// remove ends the watches of dirs; one that has none is left at that.
+	remove(dirs []string) error
+}
+
+// namesIn watches the names in directories through a watcher.
+type namesIn struct{ watcher *fsd.Watcher }
+
+func (n namesIn) pattern(dir string) string { return fsd.Literal(dir) + "/*" }
+
+func (n namesIn) add(dir string) error {
+	if err := n.watcher.Add(n.pattern(dir)); err != nil {
+		return fmt.Errorf("watch %s: %w", dir, err)
+	}
+	return nil
+}
+
+func (n namesIn) remove(dirs []string) error {
+	patterns := make([]string, len(dirs))
+	for i, dir := range dirs {
+		patterns[i] = n.pattern(dir)
+	}
+	if err := n.watcher.Remove(patterns...); err != nil {
+		return fmt.Errorf("stop watching %d directories, %s first: %w", len(dirs), dirs[0], err)
+	}
+	return nil
+}
+
+// unwatched are the watches of a single read, which hears no change.
+type unwatched struct{}
+
+func (unwatched) add(string) error      { return nil }
+func (unwatched) remove([]string) error { return nil }
+
 // open is Open reading its directories through d.
 func open(cfg Config, d disk) (*Index, error) {
 	cfg, err := cfg.checked()
@@ -212,7 +252,7 @@ func open(cfg Config, d disk) (*Index, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	ix := &Index{changes: feed.NewTick(), watcher: w, cancel: cancel, done: make(chan struct{})}
 	ix.snap.Store(&Snapshot{})
-	t := &tree{cfg: cfg, dirs: map[string]*node{}, watch: func(dir string) error { return w.Add(fsd.Literal(dir) + "/*") }, disk: d}
+	t := &tree{cfg: cfg, dirs: map[string]*node{}, watches: namesIn{w}, disk: d}
 	go ix.run(ctx, t, w.Events(), w.Errors())
 	return ix, nil
 }
@@ -315,16 +355,20 @@ type node struct {
 
 // tree is the index's own state, touched only by its goroutine.
 type tree struct {
-	cfg   Config
-	dirs  map[string]*node
-	count int
-	watch func(string) error
-	disk  disk
-	// watchFailed has logged that a directory could not be watched.
-	watchFailed bool
-	loggedFull  bool
-	recentMtime int64
-	recent      []string
+	cfg     Config
+	dirs    map[string]*node
+	count   int
+	watches watches
+	disk    disk
+	// unsettled are the directories watched or dropped since the last
+	// update settled which watches to keep.
+	unsettled []string
+	// watchFailed has logged that a directory could not be watched, and
+	// unwatchFailed that watches could not be removed.
+	watchFailed, unwatchFailed bool
+	loggedFull                 bool
+	recentMtime                int64
+	recent                     []string
 	// round numbers the snapshots, path is where a child's path is put
 	// together to look it up, and kept a folder's names listed again.
 	round uint64
@@ -350,6 +394,7 @@ func (t *tree) update(ctx context.Context, b changeBatch) bool {
 	if ctx.Err() != nil {
 		return changed
 	}
+	t.unwatchGone()
 	if changed || t.recentReported(b) {
 		return t.rereadRecent() || changed
 	}
@@ -359,7 +404,7 @@ func (t *tree) update(ctx context.Context, b changeBatch) bool {
 // recentReported reports whether b names the recent list's directory,
 // or asks for everything to be read again.
 func (t *tree) recentReported(b changeBatch) bool {
-	return t.cfg.RecentPath != "" && (b.Rescan || slices.Contains(b.Dirs, filepath.Dir(t.cfg.RecentPath)))
+	return t.cfg.RecentPath != "" && (b.Rescan || slices.Contains(b.Dirs, t.cfg.recentDir()))
 }
 
 // updateTree walks the roots not indexed yet and lists again the
@@ -457,7 +502,7 @@ func (t *tree) recentListMtime() (mtime int64, followed bool) {
 
 func (t *tree) readRecent(mtime int64) bool {
 	if t.recent == nil {
-		t.watchDir(filepath.Dir(t.cfg.RecentPath))
+		t.watchDir(t.cfg.recentDir())
 	}
 	t.recentMtime = mtime
 	recent, err := ReadRecent(t.cfg.RecentPath, RecentMax)
@@ -489,6 +534,7 @@ func (t *tree) walkFrom(ctx context.Context, starts []start) bool {
 	added := false
 	watched := func(dir string) (Listing, error) {
 		t.watchDir(dir)
+		t.unsettled = append(t.unsettled, dir)
 		return t.disk.list(dir)
 	}
 	end := walker{list: watched, limit: left, visit: func(d Dir) {
@@ -609,6 +655,7 @@ func (t *tree) drop(p string) {
 	if n.folder == nil {
 		return
 	}
+	t.unsettled = append(t.unsettled, p)
 	t.count -= n.folder.Len()
 	for _, c := range n.folder.All() {
 		if c.Dir {
@@ -618,10 +665,35 @@ func (t *tree) drop(p string) {
 }
 
 func (t *tree) watchDir(p string) {
-	if err := t.watch(p); err != nil && !t.watchFailed {
+	if err := t.watches.add(p); err != nil && !t.watchFailed {
 		t.watchFailed = true
 		log.Printf("fileindex: %v; changes there and in other directories that fail the same way stay unseen", err)
 	}
+}
+
+// unwatchGone removes the watches of the directories that left the index,
+// or that the walk watched and could not take into it. What waits for a
+// name to appear keeps its watch: a root that is gone, and the recent
+// list's directory.
+func (t *tree) unwatchGone() {
+	gone := slices.DeleteFunc(t.unsettled, t.needsWatch)
+	t.unsettled = nil
+	if len(gone) == 0 {
+		return
+	}
+	if err := t.watches.remove(gone); err != nil {
+		t.unsettled = gone
+		if !t.unwatchFailed {
+			t.unwatchFailed = true
+			log.Printf("fileindex: %v; trying again with each update", err)
+		}
+	}
+}
+
+func (t *tree) needsWatch(dir string) bool {
+	n, ok := t.dirs[dir]
+	return ok && n.folder != nil || slices.Contains(t.cfg.Roots, dir) ||
+		t.cfg.RecentPath != "" && dir == t.cfg.recentDir()
 }
 
 func (t *tree) noteFull() {
