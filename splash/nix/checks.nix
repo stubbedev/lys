@@ -164,10 +164,12 @@
         boot.initrd.kernelModules = ["virtio_gpu"];
         virtualisation.qemu.options = ["-vga none" "-device virtio-gpu-pci" "-action shutdown=pause"];
         programs.lys-login.autologin.user = "alice";
-        # Nothing writes on a VT here, so the framebuffer console's takeover
-        # stays deferred up to the reboot, as on a quiet boot into a session. The
+        # The kernel starts without a VGA console, which a BIOS would give it, and
+        # nothing writes on a VT, so the framebuffer console's takeover stays
+        # deferred up to the reboot, as on a quiet boot into a session. The
         # reboot splash logs to the serial port, which the kernel's log level
         # leaves alone.
+        virtualisation.useEFIBoot = true;
         boot.consoleLogLevel = lib.mkForce 0;
         virtualisation.qemu.consoles = ["ttyS0,115200n8"];
         systemd.services.lys-splash-reboot.serviceConfig.StandardError = "file:/dev/ttyS0";

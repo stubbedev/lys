@@ -29,10 +29,12 @@
         ./late-udmabuf-grant.nix
       ]
       ++ map (s: s.module) scenarios;
-    # The test driver's kernel logs to tty0, where the first line has the
-    # framebuffer console take over. With nothing written there the takeover
-    # stays deferred up to the first login, as in a quiet boot: the handover
-    # scenario looks for when it came.
+    # The takeover of the framebuffer console stays deferred up to the first
+    # login, as in a laptop's quiet boot: the handover scenario looks for when it
+    # came. The kernel defers it only when it starts without a VGA console, which
+    # a BIOS gives it even with no VGA card, and the first line on a VT ends it,
+    # where the test driver has the kernel log.
+    virtualisation.useEFIBoot = true;
     boot.consoleLogLevel = lib.mkForce 0;
     virtualisation.qemu.consoles = ["ttyS0,115200n8"];
     programs.lys-wm.enable = true;

@@ -114,13 +114,14 @@ in {
     # The first login of this boot had the console's takeover deferred. The
     # kernel stamps its lines when it writes them, the journal the daemon's when
     # it reads them, so a takeover before the daemon's line came before it.
-    boot = [json.loads(line) for line in machine.succeed("journalctl -b -o json --no-pager -t kernel -t lys-login").splitlines()]
-    def when(entry):
-        return int(entry.get("_SOURCE_MONOTONIC_TIMESTAMP", entry["__MONOTONIC_TIMESTAMP"]))
+    # The lines are picked in the machine: of an answer of the whole boot's, now
+    # and then a piece is lost on the way to the test driver.
+    DEFERRED, TAKEN, READY, STOPS = "fbcon: Deferring console take-over", "fbcon: Taking over console", "greeter: ready", "dm: stop the greeter: "
+    picked = " ".join(f"-e {shlex.quote(text)}" for text in (DEFERRED, TAKEN, READY, STOPS))
+    boot = [json.loads(line) for line in machine.succeed(f"journalctl -b -o json --no-pager -t kernel -t lys-login | grep -F {picked}").splitlines()]
     def times(text):
-        return [when(e) for e in boot if isinstance(e["MESSAGE"], str) and text in e["MESSAGE"]]
-    deferred, ready, stops = times("fbcon: Deferring console take-over"), times("greeter: ready"), times("logged in")
-    takeovers = times("fbcon: Taking over console")
+        return [int(e.get("_SOURCE_MONOTONIC_TIMESTAMP", e["__MONOTONIC_TIMESTAMP"])) for e in boot if text in e["MESSAGE"]]
+    deferred, takeovers, ready, stops = map(times, (DEFERRED, TAKEN, READY, STOPS))
     if not deferred or not ready or not stops:
         raise Exception(f"the boot has no deferred takeover ({deferred}), no greeter ({ready}) or no login ({stops})")
     if len(takeovers) != 1 or not min(ready) < takeovers[0] < min(stops):
