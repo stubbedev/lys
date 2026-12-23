@@ -51,6 +51,15 @@ func Parse(s string) (ID, error) {
 	return New(source, entry), nil
 }
 
+// ParseTarget reads what a user or a program names a row to run by: an ID
+// or a link to run one.
+func ParseTarget(s string) (ID, error) {
+	if strings.HasPrefix(s, Scheme+":") {
+		return ParseURL(s)
+	}
+	return Parse(s)
+}
+
 // Ref is id as one word: its source, the separator and its entry's ID
 // escaped, so it holds no space and no second separator. A global
 // shortcut is registered by it and a link carries it.

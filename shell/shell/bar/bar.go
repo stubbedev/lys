@@ -64,6 +64,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/focusipc"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/launcherbus"
 	"github.com/stubbedev/lys/shell/service/lyrics"
 	"github.com/stubbedev/lys/shell/service/nightlight"
 	"github.com/stubbedev/lys/shell/service/notifications"
@@ -1080,6 +1081,9 @@ func (s *shellStart) mount() {
 	}
 	launcherHost := startLauncher(ui, func() ModuleContext { return rt.ctx }, launcherShell{wallpapers: walls, focused: focused, session: s.session})
 	s.down.add(launcherHost.stop)
+	if conn := s.session; conn != nil {
+		s.down.export(conn, "launcher", func(conn *dbus.Conn) (func(), error) { return launcherbus.Export(conn, launcherHost.served) })
+	}
 	if sess.GlobalShortcutsManager() != nil {
 		s.down.add(registerShellShortcuts(application.RegisterGlobalShortcut, shellShortcuts(launcherHost.open, func() {
 			s.ctx.Go(func() {

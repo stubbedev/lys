@@ -4,31 +4,33 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/mcp"
+	"github.com/stubbedev/lys/shell/service/launcherbus"
 )
 
 type fakeLauncher struct {
-	rows        []LauncherRow
+	rows        []launcherbus.Row
 	err         error
 	searchQuery string
-	searchLimit int
+	searchLimit uint32
 	runRow      string
-	runResult   LauncherRunResult
+	runResult   launcherbus.Result
 	historyMode string
 	history     []string
 	cleared     int
 }
 
-func (f *fakeLauncher) Search(_ context.Context, query string, limit int) ([]LauncherRow, error) {
+func (f *fakeLauncher) Search(_ context.Context, query string, limit uint32) ([]launcherbus.Row, error) {
 	f.searchQuery, f.searchLimit = query, limit
 	return f.rows, f.err
 }
 
-func (f *fakeLauncher) Run(_ context.Context, row string) (LauncherRunResult, error) {
+func (f *fakeLauncher) Run(_ context.Context, row string) (launcherbus.Result, error) {
 	if f.err != nil {
-		return LauncherRunResult{}, f.err
+		return launcherbus.Result{}, f.err
 	}
 	f.runRow = row
 	return f.runResult, nil
@@ -50,12 +52,15 @@ func launcherFixture() *fakeLauncher {
 		history[i] = fmt.Sprintf("item-%d", i)
 	}
 	return &fakeLauncher{
-		rows: []LauncherRow{
+		rows: []launcherbus.Row{
 			{ID: "apps/app:firefox", Title: "Firefox", Section: "Applications"},
 			{ID: "apps/app:foot", Title: "Foot", Section: "Applications"},
-			{ID: "calc/1+1", Title: "2", Section: "Answers"},
+			{ID: "mail/thread:1", Title: "Salary", Section: "Mail"},
+			{ID: "files//home/me/taxes.pdf", Title: "taxes.pdf", Section: "Files"},
+			{Title: "2", Section: "Answers"},
+			{ID: "links/quicklink:Fireworks", Title: "Fireworks", Section: "Links"},
 		},
-		runResult: LauncherRunResult{Action: "closed"},
+		runResult: launcherbus.Result{Did: launcherbus.Closed},
 		history:   history,
 	}
 }
@@ -67,15 +72,15 @@ func TestLauncherSearchRunHistoryAndClear(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows := res.Data.([]LauncherRow)
-	if len(rows) != 3 || fl.searchQuery != "fire" || fl.searchLimit != 100 {
+	rows := res.Data.([]launcherbus.Row)
+	if len(rows) != 3 || fl.searchQuery != "fire" || fl.searchLimit != launcherbus.All {
 		t.Fatalf("rows=%+v query=%q limit=%d", rows, fl.searchQuery, fl.searchLimit)
 	}
 	res, err = callTool(t, g, mcp.DefaultSettings(), nil, "launcher.run", `{"row":"apps/app:firefox"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result := res.Data.(LauncherRunResult); result.Action != "closed" || fl.runRow != "apps/app:firefox" {
+	if result := res.Data.(launcherbus.Result); result.Did != launcherbus.Closed || fl.runRow != "apps/app:firefox" {
 		t.Fatalf("run = %+v row=%q", result, fl.runRow)
 	}
 	res, err = callTool(t, g, mcp.DefaultSettings(), nil, "launcher.history", `{"mode":"run","limit":1000}`)
@@ -120,5 +125,35 @@ func TestLauncherRefusesBadRowsAndServiceErrors(t *testing.T) {
 		if _, err := callTool(t, g, mcp.DefaultSettings(), nil, tc.tool, tc.args); !errors.Is(err, sentinel) {
 			t.Errorf("%s error = %v, want %v", tc.tool, err, sentinel)
 		}
+	}
+}
+
+func TestLauncherKeepsToTheSourcesNoOtherGroupServes(t *testing.T) {
+	fl := launcherFixture()
+	g := NewLauncherGroup(fl)
+	for limit, want := range map[string][]string{
+		"100": {"apps/app:firefox", "apps/app:foot", "links/quicklink:Fireworks"},
+		"2":   {"apps/app:firefox", "apps/app:foot"},
+	} {
+		fl.rows = launcherFixture().rows
+		res, err := callTool(t, g, mcp.DefaultSettings(), nil, "launcher.search", `{"query":"fire","limit":`+limit+`}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, row := range res.Data.([]launcherbus.Row) {
+			got = append(got, row.ID)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("limit %s: rows %q, want %q", limit, got, want)
+		}
+	}
+	for _, row := range []string{"mail/thread:1", "lys-launcher://run/clipboard/clipboard:3", "nosuch/x", "apps"} {
+		if _, err := callTool(t, g, mcp.DefaultSettings(), nil, "launcher.run", `{"row":"`+row+`"}`); err == nil || fl.runRow != "" {
+			t.Errorf("run %s = %v, asked the shell for %q", row, err, fl.runRow)
+		}
+	}
+	if _, err := callTool(t, g, mcp.DefaultSettings(), nil, "launcher.run", `{"row":"lys-launcher://run/apps/app:foot"}`); err != nil || fl.runRow != "apps/app:foot" {
+		t.Errorf("a link ran %q: %v", fl.runRow, err)
 	}
 }

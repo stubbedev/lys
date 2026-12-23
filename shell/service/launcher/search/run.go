@@ -25,6 +25,29 @@ var (
 // it as what it lists changes.
 type Live interface{ Live() }
 
+// follow runs l's Load to its end, publishing each change of a Live one.
+func follow(ctx context.Context, l Loader, publish func([]Entry)) { l.Load(ctx, publish) }
+
+// list runs l's Load until it has listed everything it has: a Live one
+// until its first publish.
+func list(ctx context.Context, l Loader, publish func([]Entry)) {
+	if _, live := providerAs[Live](l); !live {
+		l.Load(ctx, publish)
+		return
+	}
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	listed := false
+	l.Load(ctx, func(entries []Entry) {
+		if listed {
+			return
+		}
+		listed = true
+		publish(entries)
+		stop()
+	})
+}
+
 // RunRow runs the default action of the row id names at root, asking
 // only the providers of its source, not searching: the Outcome is what
 // the panel does after, nil for an action that gave up once ctx ended.
@@ -81,27 +104,17 @@ func FindRow(ctx context.Context, root *Level, id rowid.ID) (Row, error) {
 		if !ok {
 			continue
 		}
-		_, live := providerAs[Live](p)
-		pctx, stop := context.WithCancel(loading)
 		loads.Go(func() {
-			defer stop()
-			first := true
-			l.Load(pctx, func(entries []Entry) {
-				if !first && live {
+			list(loading, l, func(entries []Entry) {
+				e := entryOf(p, entries, entry)
+				if e == nil {
 					return
 				}
-				first = false
-				if e := entryOf(p, entries, entry); e != nil {
-					mu.Lock()
-					if !hit {
-						found, hit = Row{Entry: e, prov: p}, true
-						cancel()
-					}
-					mu.Unlock()
-					return
-				}
-				if live {
-					stop()
+				mu.Lock()
+				defer mu.Unlock()
+				if !hit {
+					found, hit = Row{Entry: e, prov: p}, true
+					cancel()
 				}
 			})
 		})

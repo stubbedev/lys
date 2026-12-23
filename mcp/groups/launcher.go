@@ -4,34 +4,34 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/mcp"
+	"github.com/stubbedev/lys/shell/service/launcher/rowid"
+	"github.com/stubbedev/lys/shell/service/launcherbus"
 )
 
-type LauncherRow struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Subtitle string `json:"subtitle,omitempty"`
-	Section  string `json:"section,omitempty"`
+// launcherSources are the launcher's sources a client gets rows of. The
+// others list what a group of its own serves under its own rules (mail,
+// files, windows, the vault), which a client must not get around here.
+var launcherSources = []config.LauncherSearchProvider{
+	config.SearchApps, config.SearchCharacters, config.SearchEmoji, config.SearchLinks, config.SearchScripts,
+	config.SearchSettings, config.SearchSystem,
 }
 
-type LauncherRunResult struct {
-	Action  string `json:"action"`
-	Message string `json:"message,omitempty"`
-}
-
-type LauncherService interface {
-	Search(context.Context, string, int) ([]LauncherRow, error)
-	Run(context.Context, string) (LauncherRunResult, error)
-	History(context.Context, string) ([]string, error)
-	ClearHistory(context.Context) error
+// offered reports whether id names a row of launcherSources.
+func offered(id rowid.ID) bool {
+	source, _, ok := id.Split()
+	return ok && slices.Contains(launcherSources, source)
 }
 
 type LauncherGroup struct {
-	svc LauncherService
+	svc launcherbus.Launcher
 }
 
-func NewLauncherGroup(svc LauncherService) *LauncherGroup { return &LauncherGroup{svc: svc} }
+func NewLauncherGroup(svc launcherbus.Launcher) *LauncherGroup { return &LauncherGroup{svc: svc} }
 
 func (g *LauncherGroup) Name() string              { return "launcher" }
 func (g *LauncherGroup) Resources() []mcp.Resource { return nil }
@@ -39,7 +39,7 @@ func (g *LauncherGroup) Resources() []mcp.Resource { return nil }
 func (g *LauncherGroup) Tools() []mcp.Tool {
 	return []mcp.Tool{
 		{
-			Name: "launcher.search", Description: "Search the launcher's configured sources and return rows with their runnable ids.",
+			Name: "launcher.search", Description: "Search the launcher's apps, commands, scripts, links, settings pages and characters and return rows with their runnable ids.",
 			Effect: mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{
 				"query": mcp.Str("Search text"), "limit": mcp.Int("Count"),
@@ -52,15 +52,12 @@ func (g *LauncherGroup) Tools() []mcp.Tool {
 				if err := decodeInto(raw, &a); err != nil {
 					return mcp.Result{}, err
 				}
-				limit := capped(a.Limit, 20, 100)
-				rows, err := g.svc.Search(ctx, a.Query, int(limit))
+				rows, err := g.svc.Search(ctx, a.Query, launcherbus.All)
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				if len(rows) > int(limit) {
-					rows = rows[:limit]
-				}
-				return mcp.Result{Data: rows}, nil
+				rows = slices.DeleteFunc(rows, func(r launcherbus.Row) bool { return !offered(rowid.ID(r.ID)) })
+				return mcp.Result{Data: rows[:min(len(rows), int(capped(a.Limit, 20, 100)))]}, nil
 			},
 		},
 		{
@@ -84,7 +81,14 @@ func (g *LauncherGroup) Tools() []mcp.Tool {
 				if a.Row == "" {
 					return mcp.Result{}, errors.New("row is required")
 				}
-				result, err := g.svc.Run(ctx, a.Row)
+				id, err := rowid.ParseTarget(a.Row)
+				if err != nil {
+					return mcp.Result{}, err
+				}
+				if !offered(id) {
+					return mcp.Result{}, fmt.Errorf("launcher row %s is unknown", id)
+				}
+				result, err := g.svc.Run(ctx, string(id))
 				if err != nil {
 					return mcp.Result{}, err
 				}

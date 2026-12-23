@@ -266,10 +266,7 @@ func parseRunTarget(args []string) (rowid.ID, error) {
 	if len(args) != 1 {
 		return "", errors.New("run takes one row: <source>/<row> or " + rowid.Scheme + "://run/<source>/<row>")
 	}
-	if strings.HasPrefix(args[0], rowid.Scheme+":") {
-		return rowid.ParseURL(args[0])
-	}
-	return rowid.Parse(args[0])
+	return rowid.ParseTarget(args[0])
 }
 
 // noRowMessages say why a row did not run, by the shell's reason.

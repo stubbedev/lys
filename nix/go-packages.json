@@ -12282,6 +12282,7 @@
       "mcp",
       "mcp/groups",
       "shell/service/clipboardipc",
+      "shell/service/launcherbus",
       "shell/service/trayipc"
     ],
     "external": [
@@ -12293,7 +12294,11 @@
       "sync",
       "time"
     ],
+    "testImports": [
+      "lib/testbuild"
+    ],
     "testExternal": [
+      "slices",
       "testing"
     ]
   },
@@ -12312,7 +12317,6 @@
       "desktop/service/network",
       "desktop/service/outputs",
       "desktop/service/pulse",
-      "desktop/settingspage",
       "desktop/spawn",
       "desktop/terminal",
       "lib/dbusx",
@@ -12334,11 +12338,8 @@
       "shell/service/calendar",
       "shell/service/clipboardipc",
       "shell/service/fileindex",
-      "shell/service/launcher",
-      "shell/service/launcher/modes",
       "shell/service/launcher/rowid",
-      "shell/service/launcher/search",
-      "shell/service/launcher/typetext",
+      "shell/service/launcherbus",
       "shell/service/lyrics",
       "shell/service/notificationsipc",
       "shell/service/recorderipc",
@@ -14924,6 +14925,7 @@
       "power/powerbus",
       "shell/internal/notifytest",
       "shell/service/calendaripc",
+      "shell/service/launcherbus",
       "shell/service/mango",
       "shell/service/mtp",
       "shell/service/nightlight",
@@ -16907,6 +16909,31 @@
       "testing"
     ]
   },
+  "shell/service/launcherbus": {
+    "imports": [
+      "lib/dbusx",
+      "lib/shellbus",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "math"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/shellbus/shellbustest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "reflect",
+      "strings",
+      "sync",
+      "testing"
+    ]
+  },
   "shell/service/layouts": {
     "imports": [
       "desktop/desktopentry",
@@ -18180,6 +18207,7 @@
       "shell/service/launcher/rowid",
       "shell/service/launcher/search",
       "shell/service/launcher/typetext",
+      "shell/service/launcherbus",
       "shell/service/layouts",
       "shell/service/lyrics",
       "shell/service/mail",
@@ -18664,6 +18692,7 @@
       "desktop/spawn",
       "desktop/styling",
       "desktop/thumbnail",
+      "lib/dbusx",
       "lib/i18n",
       "lib/render",
       "lib/xdg",
@@ -18675,6 +18704,7 @@
       "shell/service/launcher/modes",
       "shell/service/launcher/rowid",
       "shell/service/launcher/search",
+      "shell/service/launcherbus",
       "shell/shell/quicklook",
       "ui/anim",
       "ui/app",

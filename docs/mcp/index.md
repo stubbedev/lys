@@ -89,8 +89,10 @@ with the tool, chat, decision and outcome; arguments pass through
 and controls NetworkManager; `secrets` reads the Secret Service keyring and the
 Bitwarden vault, with `secrets.read` and `secrets.vault_field` confirmed;
 `settings` reads and writes lys-shell's runtime config overrides; `system`
-reads the kernel counters; and `launcher` searches the configured launcher
-sources and runs rows by `<source>/<row>` id.
+reads the kernel counters; and `launcher` searches the running shell's
+launcher and runs rows by `<source>/<row>` id. It offers apps, system commands,
+links, scripts, settings pages, emoji and characters; what another group serves
+(mail, files, windows, secrets, the clipboard) is not found or run through it.
 
 ## Resources
 

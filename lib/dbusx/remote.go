@@ -50,6 +50,12 @@ func (busless) CallWithContext(context.Context, string, dbus.Flags, ...any) *dbu
 // it was called for: the D-Bus default for a caller to wait.
 const AnswerTimeout = 25 * time.Second
 
+// Answering is what a method of an interface works under: it ends once
+// AnswerTimeout has passed.
+func Answering() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), AnswerTimeout)
+}
+
 // Call calls method and stores what it returned in out, one pointer for
 // each value; a nil out drops them. The error satisfies errors.Is with
 // the NamedError the service failed with, with ErrNotRunning when there

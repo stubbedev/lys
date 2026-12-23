@@ -224,9 +224,7 @@ func (g *emojiGrid) copyGlyph(glyph string) {
 	if !g.close() {
 		return
 	}
-	if g.s.d.Copy != nil {
-		g.s.d.Copy(glyph)
-	}
+	g.s.copyPick(glyph)
 	g.teardown()
 	g.sess.Reply(chosenFrame(glyph))
 }

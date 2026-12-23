@@ -24,6 +24,7 @@ const (
 	FileChooserPath   = root + "FileChooser"
 	FocusPath         = root + "Focus"
 	IdleInhibitPath   = root + "IdleInhibit"
+	LauncherPath      = root + "Launcher"
 	MediaPath         = root + "Media"
 	MTPPath           = root + "MTP"
 	NightlightPath    = root + "Nightlight"

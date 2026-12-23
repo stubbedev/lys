@@ -74,20 +74,16 @@ func Export(conn *dbus.Conn, tray Tray) (func(), error) {
 
 type methods struct{ tray Tray }
 
-func answering() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
-}
-
 // Activate does what a click on the item does.
 func (m methods) Activate(id string) *dbus.Error {
-	ctx, cancel := answering()
+	ctx, cancel := dbusx.Answering()
 	defer cancel()
 	return dbusx.Refuse(m.tray.Activate(ctx, id))
 }
 
 // Menu is the entries that the item's menu shows.
 func (m methods) Menu(id string) ([]Entry, *dbus.Error) {
-	ctx, cancel := answering()
+	ctx, cancel := dbusx.Answering()
 	defer cancel()
 	entries, err := m.tray.Menu(ctx, id)
 	return entries, dbusx.Refuse(err)
@@ -95,7 +91,7 @@ func (m methods) Menu(id string) ([]Entry, *dbus.Error) {
 
 // Invoke chooses an entry of the item's menu.
 func (m methods) Invoke(id string, entry int32) *dbus.Error {
-	ctx, cancel := answering()
+	ctx, cancel := dbusx.Answering()
 	defer cancel()
 	return dbusx.Refuse(m.tray.Invoke(ctx, id, entry))
 }

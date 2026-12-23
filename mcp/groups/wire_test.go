@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/shell/service/clipboardipc"
+	"github.com/stubbedev/lys/shell/service/launcherbus"
 	"github.com/stubbedev/lys/shell/service/trayipc"
 )
 
@@ -61,6 +62,8 @@ func TestToolOutputTypesUseSnakeCaseKeys(t *testing.T) {
 		audioStatus{},
 		chargeRow{},
 		clipboardipc.Entry{},
+		launcherbus.Row{},
+		launcherbus.Result{},
 		trayipc.Item{},
 		trayipc.Entry{},
 	} {

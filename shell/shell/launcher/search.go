@@ -168,13 +168,18 @@ func (s *Surface) showPanel(sess *launcheripc.Session, cfg *config.Config, root 
 		p.dismiss()
 		return
 	}
-	var openFrecency func() (*search.Frecency, error)
-	if cfg.Launcher.History.Enable && s.d.OpenFrecency != nil {
-		openFrecency = s.openFrecency
-	}
 	p.v.Entry.SetPlaceholder(root.Placeholder)
-	p.eng = search.Start(search.EngineDeps{Spawn: s.work.Go, Root: root, Then: then, OpenFrecency: openFrecency, Sink: panelSink{p}, Deliver: s.d.Invoke})
+	p.eng = search.Start(search.EngineDeps{Spawn: s.work.Go, Root: root, Then: then, OpenFrecency: s.learns(cfg), Sink: panelSink{p}, Deliver: s.d.Invoke})
 	p.v.motion.open(cfg.Animations)
+}
+
+// learns opens what the search learned from the picks, nil when cfg has the
+// launcher keep no history.
+func (s *Surface) learns(cfg *config.Config) func() (*search.Frecency, error) {
+	if !cfg.Launcher.History.Enable || s.d.OpenFrecency == nil {
+		return nil
+	}
+	return s.openFrecency
 }
 
 // readsFileIndex reports a source that reads the shell's file index:
@@ -754,9 +759,7 @@ func (e *panelEnding) CloseThen(run func()) {
 
 // Copy implements search.Ender.
 func (e *panelEnding) Copy(text string) {
-	if e.s.d.Copy != nil {
-		e.s.d.Copy(text)
-	}
+	e.s.copyPick(text)
 	e.selected(text)
 }
 

@@ -93,8 +93,8 @@ type Deps struct {
 	Clipboard modes.ClipboardHistory
 	// Vault builds the vault mode for a session (nil: no vault mode).
 	Vault func() engine.Mode
-	// Copy puts calc's result on the clipboard.
-	Copy func(text string)
+	// Copy puts a pick on the clipboard, on the UI loop.
+	Copy func(text string) error
 	// Type enters text in the focused window (typetext.Type).
 	Type func(text string, caretBack int) error
 	// Paste pastes the clipboard into the focused window
@@ -589,9 +589,7 @@ func (s *Surface) onAction(act engine.Action) {
 	case engine.ActionSetInput:
 		s.cur.views.Entry.SetText(v.Text)
 	case engine.ActionCopy:
-		if s.d.Copy != nil {
-			s.d.Copy(v.Text)
-		}
+		s.copyPick(v.Text)
 		s.end(launcheripc.Result(0, []launcheripc.Selected{{Index: 0, Text: v.Text}}, filter))
 	}
 }
@@ -1082,6 +1080,17 @@ func (s *Surface) endWith(answer func(*launcheripc.Session)) {
 	s.sel = -1
 }
 
+// copyPick puts what was picked on the clipboard. The session it was
+// picked in ends whatever comes of it, so a failure is logged.
+func (s *Surface) copyPick(text string) {
+	if s.d.Copy == nil {
+		return
+	}
+	if err := s.d.Copy(text); err != nil {
+		log.Printf("launcher: copy: %v", err)
+	}
+}
+
 // typeOnceClosed enters text in the window the closed surface leaves
 // focused, the caret left caretBack characters before its end. A failure
 // copies it instead, so the pick is not lost.
@@ -1096,11 +1105,7 @@ func (s *Surface) typeOnceClosed(text string, caretBack int) {
 				return
 			}
 			log.Printf("launcher: cannot enter the pick, copying it instead: %v", err)
-			s.d.Invoke(func() {
-				if s.d.Copy != nil {
-					s.d.Copy(text)
-				}
-			})
+			s.d.Invoke(func() { s.copyPick(text) })
 		})
 	})
 }

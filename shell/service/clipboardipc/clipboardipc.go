@@ -200,7 +200,7 @@ func (w patientWriter) Write(content []byte) (written int, err error) {
 // or, for a text, every type of text.
 func (m methods) CopyEntry(id string) *dbus.Error {
 	return m.remembered(func(h History) error {
-		ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
+		ctx, cancel := dbusx.Answering()
 		defer cancel()
 		return h.Copy(ctx, id)
 	})

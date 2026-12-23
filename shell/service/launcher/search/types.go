@@ -391,6 +391,11 @@ type Whole interface{ Whole() }
 // never narrowed by it (a chat's answer row stays beside the input).
 type Unfiltered interface{ Unfiltered() }
 
+// Concealed marks a provider whose rows show what only the user is to
+// see: a password just made, what the clipboard holds. The panel lists
+// them; Once, which answers other programs, does not.
+type Concealed interface{ Concealed() }
+
 // Staged marks a provider whose Load publishes in stages, the last its
 // whole list: LoadStaged is that Load, reporting whether the session's
 // end cut it short. One that was not cut published its whole list even

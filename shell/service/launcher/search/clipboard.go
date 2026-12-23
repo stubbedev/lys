@@ -38,6 +38,9 @@ func (c *Clipboard) Spec() Spec {
 	return Spec{Section: SectionClipboard, MinQuery: 3, Weight: -16}
 }
 
+// Concealed implements Concealed.
+func (*Clipboard) Concealed() {}
+
 // Load implements Provider.
 func (c *Clipboard) Load(_ context.Context, publish func([]Entry)) {
 	if c.history == nil {

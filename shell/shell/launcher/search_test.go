@@ -1135,7 +1135,7 @@ func emojiPanel(t *testing.T) (*panelHarness, *panel, <-chan launcheripc.ServerF
 		h.s.d.Invoke(func() { typed = append(typed, text) })
 		return nil
 	}
-	h.s.d.Copy = func(text string) { copied = append(copied, text) }
+	h.s.d.Copy = func(text string) error { copied = append(copied, text); return nil }
 	p, reply := h.openPanel()
 	h.typed(p, "rocket")
 	h.until("the emoji", func() bool { return p.selectedTitle() == "rocket" })

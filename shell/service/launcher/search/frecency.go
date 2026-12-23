@@ -173,6 +173,14 @@ func (f *Frecency) Forget(key string) error {
 	return f.save()
 }
 
+// Clear forgets every use and saves.
+func (f *Frecency) Clear() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	clear(f.entries)
+	return f.save()
+}
+
 func (f *Frecency) save() error {
 	data, err := json.Marshal(frecencyFile{Version: frecencyFileVersion, Entries: f.entries})
 	if err != nil {

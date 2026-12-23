@@ -87,6 +87,10 @@ func NewTextTransforms(clipboard ClipboardText) *TextTransforms {
 // Spec implements Provider.
 func (*TextTransforms) Spec() Spec { return Spec{Section: SectionAnswer} }
 
+// Concealed implements Concealed: a transform of nothing
+// typed shows the clipboard.
+func (*TextTransforms) Concealed() {}
+
 func (*TextTransforms) prefixes() []string {
 	return []string{"upper", "lower", "title", "snake", "kebab", "camel", "json", "minify", "trim", "sort"}
 }

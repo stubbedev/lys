@@ -130,6 +130,24 @@ func (st *levelState) narrow(sc *Scope) {
 	}
 }
 
+// setQuery has st search for text, narrowed to the scope text names when
+// it searches every source. It reports whether that took the scope's name
+// off the query, so that the field no longer holds it.
+func (st *levelState) setQuery(text string) (shortened bool) {
+	if st.scope == nil {
+		if sc, rest, ok := typedScope(st.level.Scopes, text); ok {
+			st.narrow(sc)
+			st.query = rest
+			return true
+		}
+		if sc := st.prefixScope(text); sc != nil {
+			st.narrow(sc)
+		}
+	}
+	st.query = text
+	return false
+}
+
 // scopeTitle is the chip naming st's scope, "" for none.
 func (st *levelState) scopeTitle() string {
 	if st.scope == nil {

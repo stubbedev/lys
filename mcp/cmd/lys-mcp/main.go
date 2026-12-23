@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/mcp/groups"
 	"github.com/stubbedev/lys/shell/service/clipboardipc"
+	"github.com/stubbedev/lys/shell/service/launcherbus"
 	"github.com/stubbedev/lys/shell/service/trayipc"
 )
 
@@ -108,6 +109,6 @@ func desktopGroups(session, system *dbus.Conn) []mcp.Group {
 		groups.NewSecretsGroup(secrets, secrets),
 		groups.NewSettingsGroup(groups.NewRealSettings()),
 		groups.NewSystemGroup(groups.NewRealSystem()),
-		groups.NewLauncherGroup(groups.NewRealLauncher(session)),
+		groups.NewLauncherGroup(launcherbus.NewClient(session)),
 	}
 }

@@ -219,7 +219,7 @@ func newHarness(t *testing.T) *harness {
 			return face.(*render.Typeface)
 		},
 		MonitorWidth: func() int { return 2000 },
-		Copy:         func(text string) { h.copied = append(h.copied, text) },
+		Copy:         func(text string) error { h.copied = append(h.copied, text); return nil },
 		FireHook: func(command string, ctx engine.HookContext) {
 			if command != "" {
 				h.hooks = append(h.hooks, command+":"+ctx.Entry)

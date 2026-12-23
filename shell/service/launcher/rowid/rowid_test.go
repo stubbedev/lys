@@ -86,3 +86,17 @@ func TestParseURLRefusesEveryOtherLink(t *testing.T) {
 		}
 	}
 }
+
+func TestATargetIsAnIDOrALink(t *testing.T) {
+	id := New(config.SearchFiles, "/home/me/a b.txt")
+	for _, target := range []string{string(id), id.URL()} {
+		if got, err := ParseTarget(target); err != nil || got != id {
+			t.Errorf("ParseTarget(%q) = %q, %v; want %q", target, got, err, id)
+		}
+	}
+	for _, bad := range []string{"", "apps", "lys-launcher://open/apps/x", "https://run/apps/x"} {
+		if got, err := ParseTarget(bad); err == nil {
+			t.Errorf("ParseTarget(%q) = %q, want an error", bad, got)
+		}
+	}
+}

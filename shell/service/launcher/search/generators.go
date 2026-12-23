@@ -41,6 +41,9 @@ func NewGenerators(random io.Reader) *Generators { return &Generators{random: ra
 // Spec implements Provider.
 func (*Generators) Spec() Spec { return Spec{Section: SectionAnswer} }
 
+// Concealed implements Concealed.
+func (*Generators) Concealed() {}
+
 func (*Generators) prefixes() []string { return []string{"uuid", "password"} }
 
 // Answer implements Answerer.

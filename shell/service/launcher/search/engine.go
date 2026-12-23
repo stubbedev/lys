@@ -60,6 +60,9 @@ func (r Row) Marks(mark Mark) bool {
 	return r.Entry != nil && r.prov == mark.prov && r.Entry.ID == mark.entry.ID
 }
 
+// Section is the title of the section the row's provider fills.
+func (r Row) Section() string { return r.prov.Spec().Section.Title() }
+
 // Actions lists the row's actions, the default first.
 func (r Row) Actions() []Action {
 	if r.prov == nil {
@@ -232,6 +235,9 @@ type Engine struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 
+	// load runs a Loader: follow, or list for a search asked once.
+	load func(ctx context.Context, l Loader, publish func([]Entry))
+
 	stack []*levelState
 	rows  []Row
 	// seq is the last edit of the search field answered.
@@ -282,7 +288,7 @@ func Start(d EngineDeps) *Engine {
 }
 
 func newEngine() *Engine {
-	return &Engine{wake: make(chan struct{}, 1), done: make(chan struct{}), boosts: map[string]int{}, hints: map[string]string{}}
+	return &Engine{load: follow, wake: make(chan struct{}, 1), done: make(chan struct{}), boosts: map[string]int{}, hints: map[string]string{}}
 }
 
 // learn reads what f learned; nil learned nothing.
@@ -411,19 +417,9 @@ var cmdKinds = [...]cmdKindOf{
 		run: func(e *Engine, _ context.Context, c *engineCmd, loads *sync.WaitGroup) {
 			e.seq = c.seq
 			st := e.top()
-			if sc, rest, ok := typedScope(st.level.Scopes, c.text); ok && st.scope == nil {
-				st.narrow(sc)
-				st.query = rest
-				e.ask(st, loads)
-				e.frame(frameOpts{setField: true})
-				return
-			}
-			if sc := st.prefixScope(c.text); sc != nil && st.scope == nil {
-				st.narrow(sc)
-			}
-			st.query = c.text
+			shortened := st.setQuery(c.text)
 			e.ask(st, loads)
-			e.frame(frameOpts{})
+			e.frame(frameOpts{setField: shortened})
 		},
 		// Only an adjacent query: anything between (an accept) must see
 		// the text it was typed after.
@@ -543,13 +539,18 @@ func (e *Engine) push(ctx context.Context, l *Level, loads *sync.WaitGroup) {
 
 func (e *Engine) enter(ctx context.Context, l *Level, loads *sync.WaitGroup) *levelState {
 	levelCtx, cancel := context.WithCancel(ctx)
-	st := &levelState{level: l, query: l.Query, cancel: cancel, corpora: make([]*corpus, len(l.Providers))}
-	for i, p := range l.Providers {
-		st.corpora[i] = newCorpus(p)
-	}
+	st := &levelState{level: l, query: l.Query, cancel: cancel, corpora: corporaOf(l.Providers)}
 	st.start(levelCtx, e, loads)
 	e.ask(st, loads)
 	return st
+}
+
+func corporaOf(providers []Provider) []*corpus {
+	corpora := make([]*corpus, len(providers))
+	for i, p := range providers {
+		corpora[i] = newCorpus(p)
+	}
+	return corpora
 }
 
 func (st *levelState) start(ctx context.Context, e *Engine, loads *sync.WaitGroup) {
@@ -577,7 +578,7 @@ func (st *levelState) start(ctx context.Context, e *Engine, loads *sync.WaitGrou
 			}
 		}
 		loads.Go(func() {
-			l.Load(ctx, func(entries []Entry) {
+			e.load(ctx, l, func(entries []Entry) {
 				e.send(engineCmd{kind: cmdPublish, state: st, load: load, corpus: c, entries: entries})
 			})
 		})

@@ -35,6 +35,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/launcher/typetext"
+	"github.com/stubbedev/lys/shell/service/launcherbus"
 	"github.com/stubbedev/lys/shell/service/layouts"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/shell/service/timers"
@@ -60,10 +61,12 @@ type launcherShell struct {
 
 // launcherHost is the launcher started in process: stop closes the
 // socket, open toggles the search panel, as a bare `lys-shell launcher`
-// does, and run runs a row, as `lys-shell launcher run` does.
+// does, run runs a row, as `lys-shell launcher run` does, and served is
+// the launcher for the bus.
 type launcherHost struct {
 	stop, open func()
 	run        func(rowid.ID)
+	served     launcherbus.Launcher
 }
 
 // startLauncher serves the launcher socket from the shell: `lys-shell
@@ -112,11 +115,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 			}
 			return 0
 		},
-		Copy: func(text string) {
-			if err := application.Clipboard().WriteText(text); err != nil {
-				log.Printf("launcher: copy: %v", err)
-			}
-		},
+		Copy:          func(text string) error { return application.Clipboard().WriteText(text) },
 		Type:          typetext.Type,
 		Paste:         typetext.Paste,
 		OpenFile:      quicklook.Opener(application),
@@ -176,9 +175,10 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 	deps.Search = panelDeps(current, live, extras)
 	surface = launcher.New(deps)
 	host := launcherHost{
-		stop: extras.close,
-		open: func() { surface.Open(sessions.open(launcher.SearchMode)) },
-		run:  func(id rowid.ID) { surface.Open(launcher.RunSession(sessions.next(), id)) },
+		stop:   extras.close,
+		open:   func() { surface.Open(sessions.open(launcher.SearchMode)) },
+		run:    func(id rowid.ID) { surface.Open(launcher.RunSession(sessions.next(), id)) },
+		served: surface.Served(),
 	}
 	stopSocket, err := launcheripc.NewServer(surface).Listen()
 	if err != nil {

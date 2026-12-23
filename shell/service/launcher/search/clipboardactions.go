@@ -130,6 +130,9 @@ var clipKinds = []*clipKind{
 	},
 }
 
+// Concealed implements Concealed.
+func (*ClipboardActions) Concealed() {}
+
 // Load implements Loader: the newest entry's row, none for an entry that
 // is no text, too long, or of no kind.
 func (c *ClipboardActions) Load(_ context.Context, publish func([]Entry)) {

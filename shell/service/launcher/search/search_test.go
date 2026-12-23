@@ -260,6 +260,29 @@ func TestFrecencyCorruptFileIsAnErrorAndAnEmptyStore(t *testing.T) {
 	}
 }
 
+func TestClearedFrecencyLearnedNothingAndStaysSo(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "f.json")
+	f, err := OpenFrecency(path, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(f.Record("app:a", "secret plan"), f.Clear()); err != nil {
+		t.Fatal(err)
+	}
+	reread, err := OpenFrecency(path, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, store := range map[string]*Frecency{"the open store": f, "the file": reread} {
+		if len(store.Boosts()) != 0 || len(store.QuickKeys()) != 0 {
+			t.Errorf("%s still ranks by %v and %v", name, store.Boosts(), store.QuickKeys())
+		}
+	}
+	if err := f.Record("app:b", ""); err != nil || len(f.Boosts()) != 1 {
+		t.Errorf("learning again: %v, %v", f.Boosts(), err)
+	}
+}
+
 func TestFrecencyIsBounded(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0).UTC()
 	f := tempFrecency(t, func() time.Time { return now })
