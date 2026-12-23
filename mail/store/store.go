@@ -53,22 +53,23 @@ const (
 	threadMessagesSQL = `UPDATE messages SET thread = ? WHERE thread = ?`
 	threadMergeRefSQL = `UPDATE thread_refs SET thread = ? WHERE thread = ?`
 	threadDropSQL     = `DELETE FROM threads WHERE id = ?`
-	threadRefAddSQL   = `INSERT INTO thread_refs (account, message_id, thread) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`
+	threadRefsAddSQL  = `INSERT INTO thread_refs (account, message_id, thread)
+		SELECT ?1, value, ?2 FROM json_each(?3) WHERE true ON CONFLICT DO NOTHING`
 
-	messageByUIDSQL = `SELECT id FROM messages WHERE folder = ? AND uid = ?`
-	idsByUIDSQL     = `SELECT uid, id FROM messages WHERE folder = ? AND uid IN (SELECT value FROM json_each(?))`
-	messageAddSQL   = `INSERT INTO messages (folder, uid, thread, message_id, in_reply_to, date, sender_name, sender_addr,
+	idsByUIDSQL   = `SELECT uid, id FROM messages WHERE folder = ? AND uid IN (SELECT value FROM json_each(?))`
+	messageAddSQL = `INSERT INTO messages (folder, uid, thread, message_id, in_reply_to, date, sender_name, sender_addr,
 		subject, recipients, snippet, size, flags, attachments) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
-	messageTextSQL  = `INSERT INTO message_text (rowid, sender, subject, body) VALUES (?, ?, ?, ?)`
-	messageFlagsSQL = `UPDATE messages SET flags = (?1 & ~pending) | (flags & pending) WHERE folder = ?2 AND uid = ?3`
-	flagsChangeSQL  = `UPDATE messages SET flags = (flags & ~?1) | ?2, pending = pending | ?1
+	messageTextSQL = `INSERT INTO message_text (rowid, sender, subject, body) VALUES (?, ?, ?, ?)`
+	flagsChangeSQL = `UPDATE messages SET flags = (flags & ~?1) | ?2, pending = pending | ?1
 		WHERE id IN (SELECT value FROM json_each(?3))`
 	flagsSetSQL = `UPDATE messages SET flags = (u.value ->> 'Flags' & ~pending) | (flags & pending) FROM json_each(?2) u
 		WHERE messages.id = (SELECT m.id FROM messages m WHERE m.folder = ?1 AND m.uid = u.value ->> 'UID')
 		AND flags & ~pending != u.value ->> 'Flags' & ~pending`
-	flagsPushedSQL = `UPDATE messages SET pending = pending & ~(?1 & ~((flags | ?2) & ~(flags & ?2))) WHERE id = ?3`
-	messageDropSQL = `DELETE FROM messages WHERE folder = ? AND uid = ?`
-	uidsWithinSQL  = `SELECT m.uid FROM json_each(?2) s CROSS JOIN messages m
+	flagsPushedSQL = `UPDATE messages SET pending = pending
+		& ~(p.value ->> 'Changed' & ~((flags | p.value ->> 'Flags') & ~(flags & p.value ->> 'Flags')))
+		FROM json_each(?) p WHERE messages.id = p.value ->> 'ID'`
+	messagesDropSQL = `DELETE FROM messages WHERE folder = ? AND uid IN (SELECT value FROM json_each(?))`
+	uidsWithinSQL   = `SELECT m.uid FROM json_each(?2) s CROSS JOIN messages m
 		ON m.folder = ?1 AND m.uid BETWEEN s.value ->> 'Low' AND s.value ->> 'High'`
 	uidMinSQL = `SELECT uid FROM messages WHERE folder = ? ORDER BY uid LIMIT 1`
 	uidMaxSQL = `SELECT uid FROM messages WHERE folder = ? ORDER BY uid DESC LIMIT 1`
@@ -397,7 +398,7 @@ func threadKeys(e envelope.Envelope) []string {
 	return keys
 }
 
-func threadFor(ctx context.Context, tx *sql.Tx, account AccountID, keys []string) (ThreadID, error) {
+func threadFor(ctx context.Context, tx *statements, account AccountID, keys []string) (ThreadID, error) {
 	list, err := jsonList(keys)
 	if err != nil {
 		return 0, err
@@ -420,7 +421,7 @@ func threadFor(ctx context.Context, tx *sql.Tx, account AccountID, keys []string
 	}
 	var thread ThreadID
 	if len(found) == 0 {
-		if err := tx.QueryRowContext(ctx, threadNewSQL, account).Scan(&thread); err != nil {
+		if err := tx.id(ctx, &thread, threadNewSQL, account); err != nil {
 			return 0, fmt.Errorf("start a thread: %w", err)
 		}
 	} else {
@@ -438,10 +439,8 @@ func threadFor(ctx context.Context, tx *sql.Tx, account AccountID, keys []string
 			}
 		}
 	}
-	for _, k := range keys {
-		if _, err := tx.ExecContext(ctx, threadRefAddSQL, account, k, thread); err != nil {
-			return 0, fmt.Errorf("record %q in thread %d: %w", k, thread, err)
-		}
+	if _, err := tx.ExecContext(ctx, threadRefsAddSQL, account, thread, list); err != nil {
+		return 0, fmt.Errorf("record %q in thread %d: %w", keys, thread, err)
 	}
 	return thread, nil
 }
@@ -451,27 +450,36 @@ func (s *Store) AddMessages(ctx context.Context, folder FolderID, msgs []NewMess
 	if err != nil {
 		return nil, err
 	}
-	ids := make([]MessageID, 0, len(msgs))
-	err = s.inTx(ctx, fmt.Sprintf("store %d messages in folder %q", len(msgs), f.Name), func(tx *sql.Tx) error {
-		for _, m := range msgs {
-			var existing MessageID
-			switch err := tx.QueryRowContext(ctx, messageByUIDSQL, folder, uint32(m.UID)).Scan(&existing); {
-			case err == nil:
-				if _, err := tx.ExecContext(ctx, messageFlagsSQL, uint8(m.Flags&flagsMask), folder, uint32(m.UID)); err != nil {
+	uids := make([]UID, len(msgs))
+	for i, m := range msgs {
+		uids[i] = m.UID
+	}
+	ids := make([]MessageID, len(msgs))
+	err = s.inTx(ctx, fmt.Sprintf("store %d messages in folder %q", len(msgs), f.Name), func(sqlTx *sql.Tx) error {
+		tx := newStatements(sqlTx)
+		stored, err := idsByUID(ctx, tx, folder, uids)
+		if err != nil {
+			return err
+		}
+		var known []FlagUpdate
+		var seen []sighting
+		for i, m := range msgs {
+			id, ok := stored[m.UID]
+			if ok {
+				known = append(known, FlagUpdate{UID: m.UID, Flags: m.Flags})
+			} else {
+				if id, err = addMessage(ctx, tx, f, m); err != nil {
 					return fmt.Errorf("uid %d: %w", m.UID, err)
 				}
-				ids = append(ids, existing)
-				continue
-			case !errors.Is(err, sql.ErrNoRows):
-				return fmt.Errorf("uid %d: %w", m.UID, err)
+				stored[m.UID] = id
+				seen = append(seen, sightings(f.Account, messageKey(id, m.Envelope.MessageID), f.Role, m.Envelope.From, m.Envelope.Recipients)...)
 			}
-			id, err := addMessage(ctx, tx, f, m)
-			if err != nil {
-				return fmt.Errorf("uid %d: %w", m.UID, err)
-			}
-			ids = append(ids, id)
+			ids[i] = id
 		}
-		return nil
+		if err := setFlags(ctx, tx, folder, known); err != nil {
+			return err
+		}
+		return recordAddresses(ctx, tx, seen)
 	})
 	if err != nil {
 		return nil, err
@@ -479,7 +487,7 @@ func (s *Store) AddMessages(ctx context.Context, folder FolderID, msgs []NewMess
 	return ids, nil
 }
 
-func addMessage(ctx context.Context, tx *sql.Tx, f Folder, m NewMessage) (MessageID, error) {
+func addMessage(ctx context.Context, tx *statements, f Folder, m NewMessage) (MessageID, error) {
 	e := m.Envelope
 	thread, err := threadFor(ctx, tx, f.Account, threadKeys(e))
 	if err != nil {
@@ -490,17 +498,14 @@ func addMessage(ctx context.Context, tx *sql.Tx, f Folder, m NewMessage) (Messag
 		return 0, err
 	}
 	var id MessageID
-	if err := tx.QueryRowContext(ctx, messageAddSQL, f.ID, uint32(m.UID), thread, e.MessageID, e.InReplyTo,
+	if err := tx.id(ctx, &id, messageAddSQL, f.ID, uint32(m.UID), thread, e.MessageID, e.InReplyTo,
 		e.Date.Unix(), e.From.Name, e.From.Addr, e.Subject, string(recipients), m.Snippet, m.Size,
-		uint8(m.Flags&flagsMask), m.Attachments).Scan(&id); err != nil {
+		uint8(m.Flags&flagsMask), m.Attachments); err != nil {
 		return 0, err
 	}
 	sender := strings.TrimSpace(e.From.Name + " " + e.From.Addr)
 	if _, err := tx.ExecContext(ctx, messageTextSQL, id, sender, e.Subject, m.Text); err != nil {
 		return 0, fmt.Errorf("index the text: %w", err)
-	}
-	if err := recordAddresses(ctx, tx, f.Account, messageKey(id, e.MessageID), sightings(f.Role, e.From, e.Recipients)); err != nil {
-		return 0, err
 	}
 	return id, nil
 }
@@ -519,13 +524,17 @@ func latestFlags(updates []FlagUpdate) []FlagUpdate {
 }
 
 func (s *Store) SetFlags(ctx context.Context, folder FolderID, updates []FlagUpdate) error {
+	return setFlags(ctx, s.write, folder, updates)
+}
+
+func setFlags(ctx context.Context, db execer, folder FolderID, updates []FlagUpdate) error {
 	for chunk := range slices.Chunk(latestFlags(updates), writeBatch) {
 		what := fmt.Sprintf("store the flags of %d messages in folder %d from uid %d on", len(chunk), folder, chunk[0].UID)
 		list, err := jsonList(chunk)
 		if err != nil {
 			return fmt.Errorf("%s: %w", what, err)
 		}
-		if _, err := s.write.ExecContext(ctx, flagsSetSQL, folder, list); err != nil {
+		if _, err := db.ExecContext(ctx, flagsSetSQL, folder, list); err != nil {
 			return fmt.Errorf("%s: %w", what, err)
 		}
 	}
@@ -568,28 +577,26 @@ func (s *Store) Pending(ctx context.Context, account AccountID) ([]Pending, erro
 }
 
 func (s *Store) Pushed(ctx context.Context, done []Pending) error {
-	return s.inTx(ctx, fmt.Sprintf("record %d flag changes the server has", len(done)), func(tx *sql.Tx) error {
-		for _, p := range done {
-			if _, err := tx.ExecContext(ctx, flagsPushedSQL, uint8(p.Changed), uint8(p.Flags), p.ID); err != nil {
-				return fmt.Errorf("message %d: %w", p.ID, err)
-			}
-		}
-		return nil
-	})
+	what := fmt.Sprintf("record %d flag changes the server has", len(done))
+	list, err := jsonList(done)
+	if err != nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	if _, err := s.write.ExecContext(ctx, flagsPushedSQL, list); err != nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	return nil
 }
 
 func (s *Store) RemoveUIDs(ctx context.Context, folder FolderID, uids []UID) error {
 	for chunk := range slices.Chunk(uids, writeBatch) {
-		err := s.inTx(ctx, fmt.Sprintf("remove %d messages from folder %d", len(chunk), folder), func(tx *sql.Tx) error {
-			for _, uid := range chunk {
-				if _, err := tx.ExecContext(ctx, messageDropSQL, folder, uint32(uid)); err != nil {
-					return fmt.Errorf("uid %d: %w", uid, err)
-				}
-			}
-			return nil
-		})
+		what := fmt.Sprintf("remove %d messages from folder %d from uid %d on", len(chunk), folder, chunk[0])
+		list, err := jsonList(chunk)
 		if err != nil {
-			return err
+			return fmt.Errorf("%s: %w", what, err)
+		}
+		if _, err := s.write.ExecContext(ctx, messagesDropSQL, folder, list); err != nil {
+			return fmt.Errorf("%s: %w", what, err)
 		}
 	}
 	return nil
@@ -873,12 +880,16 @@ func (s *Store) Merged(ctx context.Context, folders []FolderID, f Filter, after 
 }
 
 func (s *Store) IDsByUID(ctx context.Context, folder FolderID, uids []UID) (map[UID]MessageID, error) {
+	return idsByUID(ctx, s.read, folder, uids)
+}
+
+func idsByUID(ctx context.Context, db queryer, folder FolderID, uids []UID) (map[UID]MessageID, error) {
 	what := fmt.Sprintf("the messages of %d uids in folder %d", len(uids), folder)
 	list, err := jsonList(uids)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}
-	rows, err := s.read.QueryContext(ctx, idsByUIDSQL, folder, list)
+	rows, err := db.QueryContext(ctx, idsByUIDSQL, folder, list)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}

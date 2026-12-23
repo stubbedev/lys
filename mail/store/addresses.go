@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -32,14 +31,15 @@ const (
 	prefixRunes      = 3
 	maxRecorded      = 100
 	fillPage         = 500
-	addressUpsertSQL = `INSERT INTO addresses (addr, name) VALUES (?, ?)
-		ON CONFLICT (addr) DO UPDATE SET name = excluded.name WHERE addresses.name = '' AND excluded.name != '' RETURNING id`
-	addressByAddrSQL   = `SELECT id FROM addresses WHERE addr = ?`
-	addressKeysDropSQL = `DELETE FROM address_keys WHERE address = ?`
+	addressUpsertSQL = `INSERT INTO addresses (addr, name) SELECT value ->> 'addr', coalesce(value ->> 'name', '') FROM json_each(?) WHERE true
+		ON CONFLICT (addr) DO UPDATE SET name = excluded.name WHERE addresses.name = '' AND excluded.name != '' RETURNING id, addr, name`
+	addressKeysDropSQL = `DELETE FROM address_keys WHERE address IN (SELECT value FROM json_each(?))`
 	addressKeysAddSQL  = `INSERT INTO address_keys (address, word, prefix, sent, received)
-		SELECT a.id, k.value ->> 0, k.value ->> 1, a.sent, a.received FROM addresses a, json_each(?) k WHERE a.id = ?
-		ON CONFLICT DO NOTHING`
-	addressUseSQL  = `INSERT INTO address_uses (address, message, account, use) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`
+		SELECT a.id, k.value ->> 'Word', k.value ->> 'Prefix', a.sent, a.received
+		FROM json_each(?) k CROSS JOIN addresses a ON a.id = k.value ->> 'Address' WHERE true ON CONFLICT DO NOTHING`
+	addressUseSQL = `INSERT INTO address_uses (address, message, account, use)
+		SELECT a.id, u.value ->> 'Message', u.value ->> 'Account', u.value ->> 'Use'
+		FROM json_each(?) u CROSS JOIN addresses a ON a.addr = u.value ->> 'addr' WHERE true ON CONFLICT DO NOTHING`
 	addressTopSQL  = `SELECT id, name, addr FROM addresses ORDER BY sent DESC, received DESC, id LIMIT ?`
 	addressFindSQL = `SELECT a.id, a.name, a.addr FROM address_keys k JOIN addresses a ON a.id = k.address
 		WHERE k.prefix = ? AND k.word >= ? AND k.word < ? ORDER BY k.sent DESC, k.received DESC, k.address LIMIT ?`
@@ -47,27 +47,35 @@ const (
 		FROM messages m JOIN folders f ON f.id = m.folder WHERE m.id > ? ORDER BY m.id LIMIT ?`
 )
 
-type addressSighting struct {
-	address envelope.Address
-	use     addressUse
+type sighting struct {
+	envelope.Address
+	Message string
+	Account AccountID
+	Use     addressUse
 }
 
-func sightings(role mailapi.Role, from envelope.Address, r envelope.Recipients) []addressSighting {
-	switch role {
-	case mailapi.RoleDrafts, mailapi.RoleJunk:
+func sightings(account AccountID, message string, role mailapi.Role, from envelope.Address, r envelope.Recipients) []sighting {
+	if role == mailapi.RoleDrafts || role == mailapi.RoleJunk {
 		return nil
-	case mailapi.RoleSent:
-		out := make([]addressSighting, 0, len(r.To)+len(r.Cc))
-		for _, a := range slices.Concat(r.To, r.Cc) {
-			out = append(out, addressSighting{address: a, use: useSent})
+	}
+	out := make([]sighting, 0, 1+len(r.To)+len(r.Cc))
+	left := maxRecorded
+	see := func(use addressUse, addresses ...envelope.Address) {
+		addresses = addresses[:min(len(addresses), left)]
+		left -= len(addresses)
+		for _, a := range addresses {
+			if a, ok := normalAddress(a); ok {
+				out = append(out, sighting{Address: a, Message: message, Account: account, Use: use})
+			}
 		}
-		return out
 	}
-	out := make([]addressSighting, 0, 1+len(r.To)+len(r.Cc))
-	out = append(out, addressSighting{address: from, use: useReceived})
-	for _, a := range slices.Concat(r.To, r.Cc) {
-		out = append(out, addressSighting{address: a, use: useSeen})
+	written := useSent
+	if role != mailapi.RoleSent {
+		see(useReceived, from)
+		written = useSeen
 	}
+	see(written, r.To...)
+	see(written, r.Cc...)
 	return out
 }
 
@@ -116,12 +124,17 @@ func runePrefix(s string, n int) string {
 	return s
 }
 
-func addressKeys(a envelope.Address) [][2]string {
+type addressKey struct {
+	Address      int64
+	Word, Prefix string
+}
+
+func addressKeys(id int64, a envelope.Address) []addressKey {
 	words := addressWords(a)
-	out := make([][2]string, 0, len(words)*prefixRunes)
+	out := make([]addressKey, 0, len(words)*prefixRunes)
 	for _, w := range words {
 		for n := 1; n <= min(prefixRunes, utf8.RuneCountInString(w)); n++ {
-			out = append(out, [2]string{w, runePrefix(w, n)})
+			out = append(out, addressKey{Address: id, Word: w, Prefix: runePrefix(w, n)})
 		}
 	}
 	return out
@@ -134,43 +147,81 @@ func messageKey(id MessageID, messageID string) string {
 	return "#" + strconv.FormatInt(int64(id), 10)
 }
 
-func recordAddresses(ctx context.Context, tx *sql.Tx, account AccountID, message string, seen []addressSighting) error {
-	for _, s := range seen[:min(len(seen), maxRecorded)] {
-		a, ok := normalAddress(s.address)
-		if !ok {
-			continue
+func distinctAddresses(seen []sighting) []envelope.Address {
+	out := make([]envelope.Address, 0, len(seen))
+	at := make(map[string]int, len(seen))
+	for _, s := range seen {
+		i, ok := at[s.Addr]
+		switch {
+		case !ok:
+			at[s.Addr] = len(out)
+			out = append(out, s.Address)
+		case out[i].Name == "":
+			out[i].Name = s.Name
 		}
-		id, err := storeAddress(ctx, tx, a)
-		if err != nil {
-			return fmt.Errorf("record address %s: %w", a.Addr, err)
-		}
-		if _, err := tx.ExecContext(ctx, addressUseSQL, id, message, account, uint8(s.use)); err != nil {
-			return fmt.Errorf("record address %s: %w", a.Addr, err)
-		}
+	}
+	return out
+}
+
+func recordAddresses(ctx context.Context, tx *statements, seen []sighting) error {
+	if len(seen) == 0 {
+		return nil
+	}
+	uses, err := jsonList(seen)
+	if err != nil {
+		return fmt.Errorf("record the addresses of the messages: %w", err)
+	}
+	if err := storeAddresses(ctx, tx, distinctAddresses(seen)); err != nil {
+		return fmt.Errorf("record the addresses of the messages: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, addressUseSQL, uses); err != nil {
+		return fmt.Errorf("record the uses of the messages' addresses: %w", err)
 	}
 	return nil
 }
 
-func storeAddress(ctx context.Context, tx *sql.Tx, a envelope.Address) (int64, error) {
-	var id int64
-	switch err := tx.QueryRowContext(ctx, addressUpsertSQL, a.Addr, a.Name).Scan(&id); {
-	case errors.Is(err, sql.ErrNoRows):
-		err := tx.QueryRowContext(ctx, addressByAddrSQL, a.Addr).Scan(&id)
-		return id, err
-	case err != nil:
-		return 0, err
-	}
-	keys, err := json.Marshal(addressKeys(a))
+func storeAddresses(ctx context.Context, tx *statements, addresses []envelope.Address) error {
+	list, err := jsonList(addresses)
 	if err != nil {
-		return 0, err
+		return err
 	}
-	if _, err := tx.ExecContext(ctx, addressKeysDropSQL, id); err != nil {
-		return 0, err
+	named, keys, err := upsertAddresses(ctx, tx, list)
+	if err != nil || len(named) == 0 {
+		return err
 	}
-	if _, err := tx.ExecContext(ctx, addressKeysAddSQL, string(keys), id); err != nil {
-		return 0, err
+	ids, err := jsonList(named)
+	if err != nil {
+		return err
 	}
-	return id, nil
+	words, err := jsonList(keys)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, addressKeysDropSQL, ids); err != nil {
+		return fmt.Errorf("drop the old keys: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, addressKeysAddSQL, words); err != nil {
+		return fmt.Errorf("add the keys: %w", err)
+	}
+	return nil
+}
+
+func upsertAddresses(ctx context.Context, tx *statements, list string) (named []int64, keys []addressKey, err error) {
+	rows, err := tx.QueryContext(ctx, addressUpsertSQL, list)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id int64
+		var a envelope.Address
+		if err := rows.Scan(&id, &a.Addr, &a.Name); err != nil {
+			return nil, nil, err
+		}
+		named = append(named, id)
+		keys = append(keys, addressKeys(id, a)...)
+	}
+	return named, keys, rows.Err()
 }
 
 type filled struct {
@@ -182,7 +233,7 @@ type filled struct {
 	role       string
 }
 
-func fillPageOf(ctx context.Context, tx *sql.Tx, after MessageID) ([]filled, error) {
+func fillPageOf(ctx context.Context, tx *statements, after MessageID) ([]filled, error) {
 	rows, err := tx.QueryContext(ctx, fillPageSQL, after, fillPage)
 	if err != nil {
 		return nil, err
@@ -199,13 +250,15 @@ func fillPageOf(ctx context.Context, tx *sql.Tx, after MessageID) ([]filled, err
 	return out, rows.Err()
 }
 
-func fillAddresses(ctx context.Context, tx *sql.Tx) error {
+func fillAddresses(ctx context.Context, sqlTx *sql.Tx) error {
+	tx := newStatements(sqlTx)
 	var after MessageID
 	for {
 		page, err := fillPageOf(ctx, tx, after)
 		if err != nil {
 			return fmt.Errorf("read the messages after %d: %w", after, err)
 		}
+		var seen []sighting
 		for _, f := range page {
 			var r envelope.Recipients
 			if err := json.Unmarshal([]byte(f.recipients), &r); err != nil {
@@ -215,9 +268,10 @@ func fillAddresses(ctx context.Context, tx *sql.Tx) error {
 			if err != nil {
 				return fmt.Errorf("message %d: %w", f.id, err)
 			}
-			if err := recordAddresses(ctx, tx, f.account, messageKey(f.id, f.messageID), sightings(role, f.from, r)); err != nil {
-				return fmt.Errorf("message %d: %w", f.id, err)
-			}
+			seen = append(seen, sightings(f.account, messageKey(f.id, f.messageID), role, f.from, r)...)
+		}
+		if err := recordAddresses(ctx, tx, seen); err != nil {
+			return fmt.Errorf("the messages after %d: %w", after, err)
 		}
 		if len(page) < fillPage {
 			return nil
