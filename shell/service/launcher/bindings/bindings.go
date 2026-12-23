@@ -1,4 +1,6 @@
-package launcher
+// Package bindings is the launcher's keys and mouse buttons: the defaults
+// with what the config and a session set over them.
+package bindings
 
 import (
 	"maps"
@@ -6,15 +8,15 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 )
 
-// EffectiveKeybindings is config.LauncherDefaultKeybindings with per-action overrides
+// Keys is config.LauncherDefaultKeybindings with per-action overrides
 // applied ([launcher.keybindings], then per-session -kb-*).
-func EffectiveKeybindings(overrides map[string]string) []config.LauncherBinding {
+func Keys(overrides map[string]string) []config.LauncherBinding {
 	return withOverrides(config.LauncherDefaultKeybindings, overrides)
 }
 
-// EffectiveMouseBindings is config.LauncherDefaultMouseBindings with per-action
+// Mouse is config.LauncherDefaultMouseBindings with per-action
 // overrides applied ([launcher.mouse-bindings], then -me-*/-ml-*).
-func EffectiveMouseBindings(overrides map[string]string) []config.LauncherBinding {
+func Mouse(overrides map[string]string) []config.LauncherBinding {
 	return withOverrides(config.LauncherDefaultMouseBindings, overrides)
 }
 
@@ -31,9 +33,9 @@ func withOverrides(defaults []config.LauncherBinding, overrides map[string]strin
 	return out
 }
 
-// MergeOverrides layers later maps over earlier ones: config first,
+// Merge layers later maps over earlier ones: config first,
 // then the session's flags.
-func MergeOverrides(layers ...map[string]string) map[string]string {
+func Merge(layers ...map[string]string) map[string]string {
 	out := map[string]string{}
 	for _, layer := range layers {
 		maps.Copy(out, layer)

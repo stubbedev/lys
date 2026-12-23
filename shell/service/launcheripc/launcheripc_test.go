@@ -1,6 +1,7 @@
 package launcheripc
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/ipcsock/ipcsocktest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -322,6 +324,67 @@ func TestASessionWaitsPastTheDeadlineOnceTheShellAnswered(t *testing.T) {
 			t.Fatalf("frame %q, %v, want %q", f.Type, err, want)
 		}
 	}
+}
+
+func TestRunRowSaysHowItEnded(t *testing.T) {
+	const row = "apps/app:foot.desktop"
+	for _, tc := range []struct {
+		reply ServerFrame
+		want  error
+		text  string
+	}{
+		{reply: Result(0, nil, "")},
+		{Cancelled(), dbusx.ErrCancelled, ""},
+		{Busy(), dbusx.ErrBusy, "another launcher session"},
+		{NoRow(NoRowMalformed), dbusx.ErrInvalidArgs, "read no row"},
+		{NoRow(NoRowSourceOff), dbusx.ErrNotFound, "launcher.search.providers"},
+		{NoRow(NoRowGone), dbusx.ErrNotFound, "row " + row + ": its source no longer lists it"},
+		{NoRow(NoRowNothingToRun), dbusx.ErrUnavailable, "nothing to run"},
+	} {
+		h := serve(t)
+		go func() {
+			s := <-h.opened
+			if s.Options.Run == nil || *s.Options.Run != row {
+				s.Reply(Cancelled())
+				return
+			}
+			s.Reply(tc.reply)
+		}()
+		err := RunRow(t.Context(), row)
+		if tc.want == nil && err != nil || !errors.Is(err, tc.want) || err != nil && !strings.Contains(err.Error(), tc.text) {
+			t.Errorf("%+v: %v, want %v", tc.reply, err, tc.want)
+		}
+	}
+	for _, reply := range []ServerFrame{NoRow("tired"), Dump(nil)} {
+		h := serve(t)
+		go func() { (<-h.opened).Reply(reply) }()
+		if err := RunRow(t.Context(), row); err == nil || !strings.Contains(err.Error(), "protocol error") {
+			t.Errorf("%+v: %v, want a protocol error", reply, err)
+		}
+	}
+}
+
+func TestRunRowWithoutAShell(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", sockdir.Dir(t))
+	if err := RunRow(t.Context(), "apps/a"); !errors.Is(err, dbusx.ErrNotRunning) || !strings.Contains(err.Error(), "launcher socket") {
+		t.Errorf("without a socket: %v", err)
+	}
+}
+
+func TestTheEndOfARunCancelsItsSession(t *testing.T) {
+	h := serve(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	ended := make(chan error, 1)
+	go func() { ended <- RunRow(ctx, "apps/a") }()
+	s := <-h.opened
+	cancel()
+	if err := waittest.For(t, ended, "the run to end"); !errors.Is(err, context.Canceled) {
+		t.Errorf("a cancelled run: %v", err)
+	}
+	if id := waittest.For(t, h.gone, "the session to be reported gone"); id != s.ID {
+		t.Errorf("gone id = %d, want %d", id, s.ID)
+	}
+	s.Release()
 }
 
 func silentShell(t *testing.T) {

@@ -16,8 +16,8 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
-	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/launcheripc"
 	"github.com/stubbedev/lys/ui/widget"
 )
 

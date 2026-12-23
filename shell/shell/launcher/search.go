@@ -13,10 +13,11 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/lib/xkb"
-	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/launcher/bindings"
 	"github.com/stubbedev/lys/shell/service/launcher/charnames"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
+	"github.com/stubbedev/lys/shell/service/launcheripc"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -131,7 +132,7 @@ func (s *Surface) showPanel(sess *launcheripc.Session, cfg *config.Config, root 
 	p := &panel{
 		s: s, sess: sess, ctx: ctx, cancel: cancel, sel: -1,
 		preview:   newPreviewLoader(s.d, s.work.Go, s.previewSources()),
-		quickLook: accelsFor(compileKeys(engine.EffectiveKeybindings(engine.MergeOverrides(cfg.Launcher.Keybindings, sess.Options.KbOverrides))), keyQuickLook),
+		quickLook: accelsFor(compileKeys(bindings.Keys(bindings.Merge(cfg.Launcher.Keybindings, sess.Options.KbOverrides))), keyQuickLook),
 	}
 	s.panel = p
 	p.v = s.panelViewsFor(p, cfg)

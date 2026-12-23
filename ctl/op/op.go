@@ -61,6 +61,9 @@ type Noun struct {
 	// Declare makes the noun's operations. It runs only for a noun that is
 	// used, so a command pays for the operations of its own noun alone.
 	Declare func() []Operation
+	// Compat is the program whose command line the noun takes too, nil for
+	// none.
+	Compat *Compat
 }
 
 // Operations is the noun's operations, each knowing its noun.

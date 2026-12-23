@@ -6,8 +6,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
+	"github.com/stubbedev/lys/shell/service/launcheripc"
 )
 
 // pastes counts the pastes the surface sends, on the loop.

@@ -1,6 +1,6 @@
-// Package launcheripc is the launcher socket: the protocol between `lys-shell launcher` (the rofi
-// shim) and the launcher surface in the shell, with both halves - the
-// CLI's client and the shell's server.
+// Package launcheripc is the launcher socket: the protocol between a
+// command line (`lysctl launcher`, the rofi link) and the launcher surface
+// in the shell, with both halves - the CLI's client and the shell's server.
 //
 // One persistent connection per session carries newline-delimited JSON
 // frames, and the connection doubles as the session's lifetime: when
@@ -14,11 +14,13 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"path/filepath"
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/shell/internal/runtimesock"
 )
 
 // RowChunk is the number of rows per rows frame when streaming stdin.
@@ -26,7 +28,18 @@ const RowChunk = 2000
 
 // SocketPath is $XDG_RUNTIME_DIR/lys-shell/launcher.sock; an error
 // naming XDG_RUNTIME_DIR when the process has no absolute one.
-func SocketPath() (string, error) { return runtimesock.Path(xdg.OS, "launcher") }
+func SocketPath() (string, error) { return socketPath(xdg.OS) }
+
+// socketPath refuses an environment without an absolute XDG_RUNTIME_DIR: the
+// spec defines no fallback, and a socket in a shared directory such as /tmp
+// is any local user's to squat or connect to.
+func socketPath(env xdg.Env) (string, error) {
+	dir, ok := env.RuntimeDir(identity.Name)
+	if !ok {
+		return "", fmt.Errorf("launcher socket: XDG_RUNTIME_DIR is %q, not an absolute path", env("XDG_RUNTIME_DIR"))
+	}
+	return filepath.Join(dir, "launcher.sock"), nil
+}
 
 // WidthUnit is the unit of a rofi -width value.
 type WidthUnit uint8
@@ -247,6 +260,19 @@ const (
 	// NoRowNothingToRun is a row with no action.
 	NoRowNothingToRun NoRowReason = "nothing-to-run"
 )
+
+var notRun = map[NoRowReason]struct {
+	refusal *dbusx.NamedError
+	text    string
+}{
+	NoRowMalformed:    {dbusx.ErrInvalidArgs, "the shell read no row"},
+	NoRowSourceOff:    {dbusx.ErrNotFound, "its source is not in launcher.search.providers"},
+	NoRowGone:         {dbusx.ErrNotFound, "its source no longer lists it"},
+	NoRowNothingToRun: {dbusx.ErrUnavailable, "it has nothing to run"},
+}
+
+// Refusal is the error that names the reason, nil for none of the reasons.
+func (r NoRowReason) Refusal() *dbusx.NamedError { return notRun[r].refusal }
 
 // ClientFrame is a CLI -> shell frame: open (Options, Replace), rows
 // (Items), or rows-done.

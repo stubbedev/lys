@@ -2,16 +2,20 @@ package launcheripc
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/ipcsock"
+	"github.com/stubbedev/lys/lib/dbusx"
 )
 
 // ErrDisconnected is the shell closing the connection without a
@@ -30,7 +34,8 @@ type Client struct {
 	mu       sync.Mutex
 }
 
-// Open connects the launcher socket and sends the open frame.
+// Open connects the launcher socket and sends the open frame. Its error is
+// dbusx.ErrNotRunning while no shell listens on the socket.
 func Open(options SessionOptions, replace bool) (*Client, error) {
 	return open(ipcsock.Standard, options, replace)
 }
@@ -42,7 +47,11 @@ func open(timeout ipcsock.Timeout, options SessionOptions, replace bool) (*Clien
 	}
 	conn, err := ipcsock.Dial(path)
 	if err != nil {
-		return nil, fmt.Errorf("cannot connect to lys-shell launcher socket at %s: %w", path, err)
+		err = fmt.Errorf("cannot connect to lys-shell launcher socket at %s: %w", path, err)
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) {
+			err = dbusx.ErrNotRunning.Errorf("%v", err)
+		}
+		return nil, err
 	}
 	if err := timeout.ArmRead(conn); err != nil {
 		_ = conn.Close()
@@ -101,6 +110,52 @@ func (c *Client) NextFrame() (ServerFrame, error) {
 		}
 	}
 	return f, nil
+}
+
+// Outcome is the frame that ends the session: the first that is not opened.
+// The end of ctx closes the connection, which cancels the session.
+func (c *Client) Outcome(ctx context.Context) (ServerFrame, error) {
+	defer context.AfterFunc(ctx, func() { _ = c.Close() })()
+	for {
+		f, err := c.NextFrame()
+		if ctx.Err() != nil {
+			return ServerFrame{}, ctx.Err()
+		}
+		if err != nil || f.Type != FrameOpened {
+			return f, err
+		}
+	}
+}
+
+// RunRow has the shell run the default action of the row called id, a
+// rowid.ID, and returns once it is done. A row that asks for more opens the
+// panel on it. Its error is ErrNotFound for a row that is not there,
+// ErrUnavailable for one with nothing to run, ErrCancelled for one the user
+// called off, ErrBusy while another session is open and ErrNotRunning
+// without a shell, all of dbusx.
+func RunRow(ctx context.Context, id string) error {
+	client, err := Open(SessionOptions{Run: &id}, false)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = client.Close() }()
+	f, err := client.Outcome(ctx)
+	if err != nil {
+		return err
+	}
+	switch f.Type {
+	case FrameResult:
+		return nil
+	case FrameCancelled:
+		return dbusx.ErrCancelled
+	case FrameBusy:
+		return dbusx.ErrBusy.Errorf("another launcher session is open")
+	case FrameNoRow:
+		if why, ok := notRun[f.Reason]; ok {
+			return why.refusal.Errorf("row %s: %s", id, why.text)
+		}
+	}
+	return fmt.Errorf("launcher socket protocol error: frame %q %s to a session that runs a row", f.Type, f.Reason)
 }
 
 // Close closes the connection: the one EOF the shell should see.

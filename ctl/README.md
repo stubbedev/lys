@@ -71,6 +71,10 @@ toggles a state, `latest` makes a watch of what a client follows, `distinct`
 leaves the repetitions out of one, `changed` makes one of the single things of a
 list, and `launch` opens files and links with their apps.
 
+A noun can take the command line of a program it stands in for as well: its
+`Compat` runs `lysctl NOUN -option`, one dash and as that program reads it, and
+a link to `lysctl` with that program's name. `launcher` does so for rofi.
+
 What the declaration decides:
 
 - **Effect.** `op.Read` changes nothing, `op.Write` changes what can be

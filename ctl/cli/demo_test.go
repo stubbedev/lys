@@ -3,6 +3,8 @@ package cli_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"iter"
 	"testing"
 
@@ -70,10 +72,22 @@ type paintParams struct {
 	Shade  string
 }
 
+// squeezer tells what it was called with, and drinks its input.
+var squeezer = &op.Compat{
+	Program: "juicer",
+	Help:    "It takes the options of juicer too, each with one dash.",
+	Run: func(_ context.Context, called op.Invocation) int {
+		drunk, _ := io.ReadAll(called.In)
+		fmt.Fprintf(called.Out, "%s %q %s", called.Name, called.Args, drunk)
+		fmt.Fprint(called.Err, "squeezed")
+		return 17
+	},
+}
+
 func demo(b *basket) op.Noun { return demoOn(clitest.Service(b)) }
 
 func demoOn(on op.Service[*basket]) op.Noun {
-	return op.Noun{Name: "fruit", Summary: "A noun with every kind of operation", Area: op.Apps, Declare: func() []op.Operation {
+	return op.Noun{Name: "fruit", Summary: "A noun with every kind of operation", Area: op.Apps, Compat: squeezer, Declare: func() []op.Operation {
 		return []op.Operation{
 			op.New(on, op.Spec[*basket, op.None, []fruit]{
 				Verb: "list", Summary: "List the fruit", Effect: op.Read,

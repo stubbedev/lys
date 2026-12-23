@@ -1,4 +1,4 @@
-package main
+package rofi
 
 import (
 	"errors"
@@ -8,26 +8,25 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stubbedev/lys/shell/internal/launcheripc"
-	"github.com/stubbedev/lys/shell/service/launcher/modes"
+	"github.com/stubbedev/lys/shell/service/launcher/rowranges"
+	"github.com/stubbedev/lys/shell/service/launcheripc"
 )
 
-// launcherLocal is a command resolved entirely in the CLI.
-type launcherLocal uint8
+// local is a command resolved entirely in the CLI.
+type local uint8
 
 // Local commands.
 const (
-	localNone launcherLocal = iota
+	localNone local = iota
 	localHelp
 	localVersion
 	localDumpConfig
 	localDumpTheme
 	localListKeybindings
-	localClearHistory
 )
 
-// launcherInvocation is a parsed `lys-shell launcher` command line.
-type launcherInvocation struct {
+// invocation is a parsed command line.
+type invocation struct {
 	options launcheripc.SessionOptions
 	// replace is -replace: displace a live session.
 	replace bool
@@ -37,7 +36,7 @@ type launcherInvocation struct {
 	inputFile *string
 	// rowSeparator is -sep, rows split CLI-side.
 	rowSeparator *string
-	local        launcherLocal
+	local        local
 }
 
 // ignoredWithValue are value flags accepted and ignored (X11-only, rasi
@@ -60,15 +59,15 @@ var ignoredBare = []string{
 // for.
 var errPreviewCmd = errors.New("-preview-cmd was removed: lys renders previews and thumbnails itself and runs no thumbnail command; drop the flag")
 
-// parseLauncherArgs maps rofi's single-dash long flags.
+// parse maps rofi's single-dash long flags.
 // Session options travel to the shell, unsupported flags warn on
 // stderr and are skipped (friendlier than rofi's hard error for a
 // shim), and a few are handled locally. A value flag missing its value
 // is a usage error, as is a -width that is not a number and
 // -preview-cmd (errPreviewCmd), whose value is read so it is never
 // taken for the next flag.
-func parseLauncherArgs(args []string, stderr io.Writer) (launcherInvocation, error) {
-	inv := launcherInvocation{format: "s"}
+func (c Command) parse(args []string, stderr io.Writer) (invocation, error) {
+	inv := invocation{format: "s"}
 	opts := &inv.options
 	for i := 0; i < len(args); i++ {
 		flag := strings.TrimLeft(args[i], "-")
@@ -109,8 +108,6 @@ func parseLauncherArgs(args []string, stderr io.Writer) (launcherInvocation, err
 			inv.local = localDumpTheme
 		case "list-keybindings":
 			inv.local = localListKeybindings
-		case "clear-history":
-			inv.local = localClearHistory
 		case "replace":
 			inv.replace = true
 		case "format":
@@ -208,12 +205,12 @@ func parseLauncherArgs(args []string, stderr io.Writer) (launcherInvocation, err
 		case "u":
 			var v string
 			if v, err = value("u"); err == nil {
-				opts.Urgent = nonNil(modes.ParseRanges(v))
+				opts.Urgent = nonNil(rowranges.Parse(v))
 			}
 		case "a":
 			var v string
 			if v, err = value("a"); err == nil {
-				opts.Active = nonNil(modes.ParseRanges(v))
+				opts.Active = nonNil(rowranges.Parse(v))
 			}
 		case "ballot-selected-str":
 			err = str("ballot-selected-str", &opts.BallotSelected)
@@ -322,7 +319,7 @@ func parseLauncherArgs(args []string, stderr io.Writer) (launcherInvocation, err
 			// The launcher takes no screenshots: say so, but consume the
 			// value or it would be read as the next flag.
 			_, _ = value(flag)
-			fmt.Fprintf(stderr, "lys-shell launcher: -%s is ignored — the launcher takes no screenshots\n", flag)
+			c.warn(stderr, "-%s is ignored — the launcher takes no screenshots", flag)
 
 		// ---- session: appearance ----
 		case "font":
@@ -341,10 +338,10 @@ func parseLauncherArgs(args []string, stderr io.Writer) (launcherInvocation, err
 			if flag == "plugin-path" {
 				_, _ = value(flag)
 			}
-			fmt.Fprintf(stderr, "lys-shell launcher: -%s is ignored — lys-shell has no plugin ABI; use a script mode (-modes 'name:/path/to/script' or [launcher.scripts])\n", flag)
+			c.warn(stderr, "-%s is ignored — lys-shell has no plugin ABI; use a script mode (-modes 'name:/path/to/script' or [launcher.scripts])", flag)
 		case "theme", "theme-str":
 			_, _ = value(flag)
-			fmt.Fprintf(stderr, "lys-shell launcher: -%s is ignored — lys-shell has no rasi themes; style the launcher with the styling section of config.yaml\n", flag)
+			c.warn(stderr, "-%s is ignored — lys-shell has no rasi themes; style the launcher with the styling section of config.yaml", flag)
 
 		default:
 			switch {
@@ -376,18 +373,18 @@ func parseLauncherArgs(args []string, stderr io.Writer) (launcherInvocation, err
 				}
 			case slices.Contains(ignoredWithValue, flag):
 				_, _ = value(flag)
-				fmt.Fprintf(stderr, "lys-shell launcher: -%s is not supported by lys-shell and was ignored\n", flag)
+				c.warn(stderr, "-%s is not supported by lys-shell and was ignored", flag)
 			case slices.Contains(ignoredBare, flag):
-				fmt.Fprintf(stderr, "lys-shell launcher: -%s is not supported by lys-shell and was ignored\n", flag)
+				c.warn(stderr, "-%s is not supported by lys-shell and was ignored", flag)
 			default:
-				fmt.Fprintf(stderr, "lys-shell launcher: unknown option -%s (skipped)\n", flag)
+				c.warn(stderr, "unknown option -%s (skipped)", flag)
 			}
 		}
 		if err != nil {
 			return inv, err
 		}
 	}
-	warnCenteredOffsets(&inv.options, stderr)
+	c.warnCenteredOffsets(&inv.options, stderr)
 	return inv, nil
 }
 
@@ -428,12 +425,12 @@ func nonNil(v []uint32) []uint32 {
 // edge, and a centered axis has none - the layer-shell protocol ignores
 // the margin. Only an explicit -location 0 is diagnosed; an absent one
 // means the configured location, which the CLI cannot see.
-func warnCenteredOffsets(opts *launcheripc.SessionOptions, stderr io.Writer) {
+func (c Command) warnCenteredOffsets(opts *launcheripc.SessionOptions, stderr io.Writer) {
 	if opts.Location == nil || *opts.Location != 0 {
 		return
 	}
 	if opts.XOffset != nil || opts.YOffset != nil {
-		fmt.Fprintln(stderr, "lys-shell launcher: -xoffset/-yoffset have no effect with -location 0 (centered); pick an edge location (1-8) to offset from")
+		c.warn(stderr, "-xoffset/-yoffset have no effect with -location 0 (centered); pick an edge location (1-8) to offset from")
 	}
 }
 
@@ -448,6 +445,3 @@ func splitList(raw string) []string {
 	}
 	return out
 }
-
-// errNothingToShow is a session request with no mode, dmenu, or -e.
-var errNothingToShow = errors.New("nothing to show: pass -show <mode>, -dmenu, or -e <message>")

@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
+	"github.com/stubbedev/lys/shell/service/launcheripc"
 )
 
 // runRowHarness is a panel harness with a link that asks for a query

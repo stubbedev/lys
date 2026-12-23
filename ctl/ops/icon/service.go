@@ -46,11 +46,11 @@ func onDirectory() op.Service[library] {
 type directory struct{ *icons.Manager }
 
 func (d directory) Wanted() ([]icons.MissingIcon, error) {
-	dir, err := config.Dir(os.Getenv)
+	user, err := config.LoadUser(os.Getenv, config.StderrDiagnostics)
 	if err != nil {
 		return nil, err
 	}
-	return d.Missing(icons.Referenced(config.Load(dir, config.StderrDiagnostics).Value()))
+	return d.Missing(icons.Referenced(user.Value()))
 }
 
 func (d directory) InstallMissing(ctx context.Context, wanted []icons.MissingIcon) icons.SyncSummary {

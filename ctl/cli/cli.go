@@ -33,8 +33,12 @@ const (
 )
 
 // Run runs the command args names and returns its exit status: 0 when it
-// is done, else the op.Kind of what went wrong.
+// is done, else the op.Kind of what went wrong. After a noun with a Compat,
+// options of the other program return its status.
 func Run(ctx context.Context, p Program, streams Streams, args []string) int {
+	if other := p.borrowed(args); other != nil {
+		return other.Run(ctx, invocation(p.Name+" "+args[0], streams, args[1:]))
+	}
 	s := &session{Program: p, Streams: streams, completing: completes(args)}
 	root := s.tree(args)
 	root.SetArgs(shieldNumbers(args))

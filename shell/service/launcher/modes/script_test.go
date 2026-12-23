@@ -51,18 +51,6 @@ func TestIconValues(t *testing.T) {
 	}
 }
 
-func TestRangesExpand(t *testing.T) {
-	if got := ParseRanges("0,2-4"); !reflect.DeepEqual(got, []uint32{0, 2, 3, 4}) {
-		t.Errorf("got %v", got)
-	}
-	if got := ParseRanges("1,3-5,8"); !reflect.DeepEqual(got, []uint32{1, 3, 4, 5, 8}) {
-		t.Errorf("got %v", got)
-	}
-	if got := ParseRanges("x,5-3, 7"); !reflect.DeepEqual(got, []uint32{7}) {
-		t.Errorf("junk and reversed ranges are skipped: %v", got)
-	}
-}
-
 func TestDataAndSwitchModeHeaders(t *testing.T) {
 	p := parseOutput("\x00data\x1fstate123\n\x00switch-mode\x1fdrun\nrow\n")
 	if p.data == nil || *p.data != "state123" || p.switchMode == nil || *p.switchMode != "drun" {
@@ -141,14 +129,5 @@ func TestAMissingScriptIsAnEmptyList(t *testing.T) {
 	st := m.Load(context.Background())
 	if len(st.Items) != 0 || st.Prompt != "gone" {
 		t.Errorf("state = %+v", st)
-	}
-}
-
-func TestParseRangesEndsARangeAtTheLargestIndex(t *testing.T) {
-	if got := ParseRanges("4294967293-4294967295"); !reflect.DeepEqual(got, []uint32{4294967293, 4294967294, 4294967295}) {
-		t.Errorf("range to u32::MAX: %v", got)
-	}
-	if got := ParseRanges("4294967295-4294967296"); got != nil {
-		t.Errorf("range past u32::MAX: %v", got)
 	}
 }

@@ -104,7 +104,7 @@ func (l served) Run(ctx context.Context, row string) (launcherbus.Result, error)
 	outcome, err := search.RunRow(ctx, root, id)
 	if err != nil {
 		if r, ok := noRowReason(err); ok {
-			err = r.refusal.Errorf("%v", err)
+			err = r.Refusal().Errorf("%v", err)
 		}
 		return launcherbus.Result{}, err
 	}
@@ -211,18 +211,6 @@ func (l served) History(_ context.Context, mode string) (entries []string, err e
 }
 
 // ClearHistory implements launcherbus.Launcher.
-func (l served) ClearHistory(context.Context) (err error) {
-	h, err := l.s.d.OpenHistory()
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, h.Close()) }()
-	if err := h.Clear(); err != nil {
-		return err
-	}
-	learned, err := l.s.openFrecency()
-	if learned == nil {
-		return err
-	}
-	return learned.Clear()
+func (l served) ClearHistory(context.Context) error {
+	return search.ForgetLaunches(l.s.d.OpenHistory, l.s.openFrecency)
 }

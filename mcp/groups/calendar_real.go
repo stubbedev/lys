@@ -27,11 +27,11 @@ type RealCalendar struct{}
 func NewRealCalendar() *RealCalendar { return &RealCalendar{} }
 
 func (r *RealCalendar) sources() ([]calendar.Source, error) {
-	dir, err := config.Dir(os.Getenv)
+	user, err := config.LoadUser(os.Getenv, config.DiscardDiagnostics)
 	if err != nil {
 		return nil, fmt.Errorf("calendar: %w", err)
 	}
-	cfg := config.Load(dir, config.DiscardDiagnostics).Config()
+	cfg := user.Config()
 	home, _ := xdg.OS.Home()
 	out := make([]calendar.Source, len(cfg.Clock.Calendars))
 	for i, c := range cfg.Clock.Calendars {

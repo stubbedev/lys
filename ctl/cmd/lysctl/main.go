@@ -18,8 +18,8 @@ func main() { os.Exit(run()) }
 
 func run() int {
 	connections := dial.New()
-	status := cli.Run(context.Background(), program(ops.Nouns(connections)),
-		cli.Standard(os.Stdin, os.Stdout, os.Stderr, os.Getenv), os.Args[1:])
+	status := cli.RunAs(context.Background(), program(ops.Nouns(connections)),
+		cli.Standard(os.Stdin, os.Stdout, os.Stderr, os.Getenv), os.Args)
 	if err := connections.Close(); err != nil {
 		fmt.Fprintln(os.Stderr, "lysctl: close the connection to the bus:", err)
 	}

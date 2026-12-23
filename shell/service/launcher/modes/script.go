@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/launcher/rowranges"
 )
 
 // Script is a custom script mode speaking the rofi-script(5) protocol:
@@ -290,9 +291,9 @@ func applyHeader(header string, p *parsedOutput) {
 	case "switch-mode":
 		p.switchMode = &value
 	case "urgent":
-		p.urgent = ParseRanges(value)
+		p.urgent = rowranges.Parse(value)
 	case "active":
-		p.active = ParseRanges(value)
+		p.active = rowranges.Parse(value)
 	case "delim":
 		// handled up front
 	case "theme":
@@ -358,32 +359,6 @@ func applyRowOption(item *launcher.Item, text, key, value string) {
 			item.Flags |= launcher.FlagActive
 		}
 	}
-}
-
-// ParseRanges reads a dmenu-style index list, "1,3-5,8"; parts that do
-// not parse are skipped.
-func ParseRanges(raw string) []uint32 {
-	var out []uint32
-	for part := range strings.SplitSeq(raw, ",") {
-		part = strings.TrimSpace(part)
-		if start, end, isRange := strings.Cut(part, "-"); isRange {
-			a, errA := strconv.ParseUint(strings.TrimSpace(start), 10, 32)
-			b, errB := strconv.ParseUint(strings.TrimSpace(end), 10, 32)
-			if errA == nil && errB == nil && a <= b {
-				for v := uint32(a); ; v++ {
-					out = append(out, v)
-					if v == uint32(b) {
-						break
-					}
-				}
-			}
-			continue
-		}
-		if v, err := strconv.ParseUint(part, 10, 32); err == nil {
-			out = append(out, uint32(v))
-		}
-	}
-	return out
 }
 
 func unescapeDelim(v string) (string, bool) {

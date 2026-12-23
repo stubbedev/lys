@@ -6,10 +6,9 @@ import (
 	"log"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
+	"github.com/stubbedev/lys/shell/service/launcheripc"
 )
 
 // RunSession is a session that runs the row id names, as a hotkey or a
@@ -55,7 +54,7 @@ func (s *Surface) ranRow(sess *launcheripc.Session, cfg *config.Config, o search
 			log.Panicf("launcher: run: %v is none of RunRow's errors", err)
 		}
 		log.Printf("launcher: run: %v", err)
-		sess.Reply(launcheripc.NoRow(r.reason))
+		sess.Reply(launcheripc.NoRow(r))
 		return
 	}
 	switch o := o.(type) {
@@ -74,29 +73,18 @@ func (s *Surface) ranRow(sess *launcheripc.Session, cfg *config.Config, o search
 	}
 }
 
-// notRun is why a row does not run: RunRow's error, and what the launcher
-// socket and the bus answer with.
-type notRun struct {
-	err     error
-	reason  launcheripc.NoRowReason
-	refusal *dbusx.NamedError
-}
-
-var noRowReasons = []notRun{
-	{search.ErrSourceOff, launcheripc.NoRowSourceOff, dbusx.ErrNotFound},
-	{search.ErrRowGone, launcheripc.NoRowGone, dbusx.ErrNotFound},
-	{search.ErrNothingToRun, launcheripc.NoRowNothingToRun, dbusx.ErrUnavailable},
-}
-
-// noRowReason is why err says a row did not run, false for an error of
-// another kind: a run cut short.
-func noRowReason(err error) (notRun, bool) {
-	for _, r := range noRowReasons {
-		if errors.Is(err, r.err) {
-			return r, true
-		}
+// noRowReason is why err, of RunRow, says a row did not run, false for an
+// error of another kind: a run cut short.
+func noRowReason(err error) (launcheripc.NoRowReason, bool) {
+	switch {
+	case errors.Is(err, search.ErrSourceOff):
+		return launcheripc.NoRowSourceOff, true
+	case errors.Is(err, search.ErrRowGone):
+		return launcheripc.NoRowGone, true
+	case errors.Is(err, search.ErrNothingToRun):
+		return launcheripc.NoRowNothingToRun, true
 	}
-	return notRun{}, false
+	return "", false
 }
 
 // clearScreen ends every session showing, cancelled.

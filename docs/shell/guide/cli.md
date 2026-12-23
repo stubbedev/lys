@@ -166,7 +166,7 @@ lys-shell toast "Volume" --icon audio-volume-high-symbolic --percentage 65
 
 ## launcher
 
-`lys-shell launcher` opens the search panel; with rofi flags it is a rofi-compatible launcher and dmenu. See [Launcher](/shell/guide/launcher).
+`lys-shell launcher` opens the search panel; with rofi flags it is a rofi-compatible launcher and dmenu. `lysctl launcher` takes the same flags, and searches, runs a row and clears the history. See [Launcher](/shell/guide/launcher).
 
 ## lock, logout
 

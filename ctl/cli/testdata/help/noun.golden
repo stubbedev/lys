@@ -2,6 +2,8 @@ A noun with every kind of operation
 
 Usage: lysctl fruit VERB [ARGUMENT]... [OPTION]...
 
+It takes the options of juicer too, each with one dash.
+
 Commands
   list                 List the fruit
   show                 Show the first fruit

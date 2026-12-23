@@ -267,6 +267,7 @@
       "io",
       "os",
       "os/signal",
+      "path/filepath",
       "slices",
       "strconv",
       "strings",
@@ -380,6 +381,7 @@
       "encoding/json/v2",
       "errors",
       "fmt",
+      "io",
       "iter",
       "maps",
       "math",
@@ -412,6 +414,7 @@
       "ctl/ops/icon",
       "ctl/ops/idle",
       "ctl/ops/input",
+      "ctl/ops/launcher",
       "ctl/ops/mail",
       "ctl/ops/media",
       "ctl/ops/network",
@@ -925,6 +928,39 @@
     ],
     "external": [
       "context"
+    ]
+  },
+  "ctl/ops/launcher": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "lib/third_party/godbus",
+      "shell/service/launcher/rofi",
+      "shell/service/launcher/rowid",
+      "shell/service/launcherbus",
+      "shell/service/launcheripc"
+    ],
+    "external": [
+      "context",
+      "os",
+      "os/signal",
+      "syscall"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "lib/dbustest",
+      "lib/dbusx",
+      "lib/shellbus/shellbustest",
+      "lib/sockdir",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "fmt",
+      "slices",
+      "strings",
+      "testing"
     ]
   },
   "ctl/ops/mail": {
@@ -15159,7 +15195,6 @@
       "desktop/service/pulse",
       "desktop/service/wallpaper/wallpapermode",
       "desktop/settingspage",
-      "desktop/shlex",
       "desktop/spawn",
       "lib/buildinfo",
       "lib/capture",
@@ -15176,7 +15211,6 @@
       "shell/internal/cli",
       "shell/internal/configdocs",
       "shell/internal/dbuscli",
-      "shell/internal/launcheripc",
       "shell/internal/lockcli",
       "shell/portal",
       "shell/schema",
@@ -15185,8 +15219,11 @@
       "shell/service/focusipc",
       "shell/service/idleinhibitipc",
       "shell/service/launcher",
-      "shell/service/launcher/modes",
+      "shell/service/launcher/rofi",
       "shell/service/launcher/rowid",
+      "shell/service/launcher/search",
+      "shell/service/launcherbus",
+      "shell/service/launcheripc",
       "shell/service/notificationsipc",
       "shell/service/recorderipc",
       "shell/service/sessionctl",
@@ -15258,7 +15295,6 @@
       "shell/service/brightnessipc",
       "shell/service/calendaripc",
       "shell/service/idleinhibit",
-      "shell/service/launcherbus",
       "shell/service/mango",
       "shell/service/mtp",
       "shell/service/nightlightipc",
@@ -15653,40 +15689,6 @@
       "testing"
     ]
   },
-  "shell/internal/launcheripc": {
-    "imports": [
-      "desktop/ipcsock",
-      "lib/xdg",
-      "shell/internal/runtimesock"
-    ],
-    "external": [
-      "bufio",
-      "encoding/json",
-      "errors",
-      "fmt",
-      "io",
-      "log",
-      "math",
-      "net",
-      "os",
-      "path/filepath",
-      "strconv",
-      "strings",
-      "sync",
-      "sync/atomic",
-      "time"
-    ],
-    "testImports": [
-      "desktop/ipcsock/ipcsocktest",
-      "lib/sockdir",
-      "lib/testhome",
-      "lib/waittest"
-    ],
-    "testExternal": [
-      "reflect",
-      "testing"
-    ]
-  },
   "shell/internal/lockcli": {
     "imports": [
       "lib/dbusx",
@@ -15760,20 +15762,6 @@
     "testExternal": [
       "path/filepath",
       "slices",
-      "testing"
-    ]
-  },
-  "shell/internal/runtimesock": {
-    "imports": [
-      "desktop/identity",
-      "lib/xdg"
-    ],
-    "external": [
-      "fmt",
-      "path/filepath"
-    ],
-    "testExternal": [
-      "strings",
       "testing"
     ]
   },
@@ -16875,7 +16863,6 @@
   },
   "shell/service/launcher": {
     "imports": [
-      "desktop/config",
       "desktop/desktopentry",
       "desktop/filemanager",
       "desktop/identity",
@@ -16897,7 +16884,6 @@
       "fmt",
       "image",
       "log",
-      "maps",
       "modernc.org/sqlite",
       "os",
       "os/exec",
@@ -16954,6 +16940,17 @@
     ],
     "testExternal": [
       "net/http/httptest",
+      "testing"
+    ]
+  },
+  "shell/service/launcher/bindings": {
+    "imports": [
+      "desktop/config"
+    ],
+    "external": [
+      "maps"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -17022,6 +17019,7 @@
       "shell/internal/gvariant",
       "shell/service/fileindex",
       "shell/service/launcher",
+      "shell/service/launcher/rowranges",
       "shell/service/mango",
       "shell/service/sharepreview"
     ],
@@ -17078,6 +17076,34 @@
       "testing"
     ]
   },
+  "shell/service/launcher/rofi": {
+    "imports": [
+      "desktop/config",
+      "desktop/shlex",
+      "lib/buildinfo",
+      "shell/service/launcher/bindings",
+      "shell/service/launcher/rowranges",
+      "shell/service/launcheripc"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "io",
+      "os",
+      "slices",
+      "strconv",
+      "strings"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "bytes",
+      "reflect",
+      "testing"
+    ]
+  },
   "shell/service/launcher/rowid": {
     "imports": [
       "desktop/config"
@@ -17089,6 +17115,16 @@
       "strings"
     ],
     "testExternal": [
+      "testing"
+    ]
+  },
+  "shell/service/launcher/rowranges": {
+    "external": [
+      "strconv",
+      "strings"
+    ],
+    "testExternal": [
+      "slices",
       "testing"
     ]
   },
@@ -17277,6 +17313,44 @@
       "reflect",
       "strings",
       "sync",
+      "testing"
+    ]
+  },
+  "shell/service/launcheripc": {
+    "imports": [
+      "desktop/identity",
+      "desktop/ipcsock",
+      "lib/dbusx",
+      "lib/xdg"
+    ],
+    "external": [
+      "bufio",
+      "context",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io",
+      "io/fs",
+      "log",
+      "math",
+      "net",
+      "os",
+      "path/filepath",
+      "strconv",
+      "strings",
+      "sync",
+      "sync/atomic",
+      "syscall",
+      "time"
+    ],
+    "testImports": [
+      "desktop/ipcsock/ipcsocktest",
+      "lib/sockdir",
+      "lib/testhome",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "reflect",
       "testing"
     ]
   },
@@ -18545,7 +18619,6 @@
       "shell/internal/clock",
       "shell/internal/clockwatch",
       "shell/internal/ipp",
-      "shell/internal/launcheripc",
       "shell/internal/portal",
       "shell/internal/walltimer",
       "shell/service/appenergy",
@@ -18579,6 +18652,7 @@
       "shell/service/launcher/search",
       "shell/service/launcher/typetext",
       "shell/service/launcherbus",
+      "shell/service/launcheripc",
       "shell/service/layouts",
       "shell/service/lyrics",
       "shell/service/mail",
@@ -19070,14 +19144,15 @@
       "lib/render",
       "lib/xdg",
       "lib/xkb",
-      "shell/internal/launcheripc",
       "shell/service/fileindex",
       "shell/service/launcher",
+      "shell/service/launcher/bindings",
       "shell/service/launcher/charnames",
       "shell/service/launcher/modes",
       "shell/service/launcher/rowid",
       "shell/service/launcher/search",
       "shell/service/launcherbus",
+      "shell/service/launcheripc",
       "shell/shell/quicklook",
       "ui/anim",
       "ui/app",

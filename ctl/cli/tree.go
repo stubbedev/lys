@@ -90,7 +90,7 @@ func (s *session) noun(noun op.Noun, used bool) *cobra.Command {
 		}
 	}
 	command.AddCommand(commands...)
-	s.helped(command, func(c *cobra.Command) page { return nounPage(c, commands) })
+	s.helped(command, func(c *cobra.Command) page { return nounPage(c, noun, commands) })
 	return command
 }
 

@@ -10,7 +10,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
-	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 )
 
@@ -25,14 +24,6 @@ func TestParseRunTargetTakesARowOrItsLink(t *testing.T) {
 	for _, bad := range [][]string{nil, {"apps/a", "apps/b"}, {"apps"}, {"nosuch/x"}, {"lys-launcher://open/apps/a"}, {"lys-launcher://run/apps/a?x"}} {
 		if got, err := parseRunTarget(bad); err == nil {
 			t.Errorf("parseRunTarget(%q) = %q, want an error", bad, got)
-		}
-	}
-}
-
-func TestEveryNoRowReasonIsSaid(t *testing.T) {
-	for _, r := range []launcheripc.NoRowReason{launcheripc.NoRowMalformed, launcheripc.NoRowSourceOff, launcheripc.NoRowGone, launcheripc.NoRowNothingToRun} {
-		if noRowMessages[r] == "" {
-			t.Errorf("no message for %q", r)
 		}
 	}
 }
@@ -109,7 +100,7 @@ func TestLauncherRunRefusesAnUnknownReason(t *testing.T) {
 func TestLauncherRunWithoutARowNeverReachesTheShell(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	var stderr strings.Builder
-	if code := runLauncher([]string{"run", "nosuch/x"}, nil, io.Discard, &stderr); code != 1 || !strings.HasPrefix(stderr.String(), "Error: row \"nosuch/x\": unknown search source") {
+	if code := runLauncher(t.Context(), []string{"run", "nosuch/x"}, nil, io.Discard, &stderr); code != 1 || !strings.HasPrefix(stderr.String(), "Error: row \"nosuch/x\": unknown search source") {
 		t.Errorf("code %d stderr %q", code, stderr.String())
 	}
 }

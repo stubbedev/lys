@@ -19,6 +19,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
+	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
 const (
@@ -179,6 +181,33 @@ func (f *Frecency) Clear() error {
 	defer f.mu.Unlock()
 	clear(f.entries)
 	return f.save()
+}
+
+// OpenLearned opens what the search has learned under env's state directory.
+func OpenLearned(env xdg.Env, now func() time.Time) (*Frecency, error) {
+	path, ok := FrecencyPath(env)
+	if !ok {
+		return nil, errors.New("launcher: no state directory: uses will not be remembered")
+	}
+	return OpenFrecency(path, now)
+}
+
+// ForgetLaunches clears the history of every mode and what the search
+// learned from it. What was learned is cleared too when it cannot be read.
+func ForgetLaunches(openHistory func() (*launcher.History, error), openLearned func() (*Frecency, error)) (err error) {
+	history, err := openHistory()
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, history.Close()) }()
+	if err := history.Clear(); err != nil {
+		return err
+	}
+	learned, err := openLearned()
+	if learned == nil {
+		return err
+	}
+	return learned.Clear()
 }
 
 func (f *Frecency) save() error {

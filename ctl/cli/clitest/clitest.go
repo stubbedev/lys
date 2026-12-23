@@ -46,6 +46,11 @@ type Outcome struct {
 
 // Run runs `lysctl args...` on the console.
 func (c Console) Run(noun op.Noun, args ...string) Outcome {
+	return c.RunAs(noun, append([]string{"lysctl"}, args...)...)
+}
+
+// RunAs runs the command line argv, lysctl called by its first word.
+func (c Console) RunAs(noun op.Noun, argv ...string) Outcome {
 	var out, errs bytes.Buffer
 	screen := cli.Screen{Terminal: c.Width > 0, Color: c.Color, Width: c.Width}
 	streams := cli.Streams{In: strings.NewReader(c.Input), Interactive: c.Interactive, Out: screen, Err: screen}
@@ -54,7 +59,7 @@ func (c Console) Run(noun op.Noun, args ...string) Outcome {
 		streams.HideTyping = func() (func(), error) { return func() {}, nil }
 	}
 	program := cli.Program{Name: "lysctl", Summary: "Control the lys desktop", Version: "1.2.3", Nouns: []op.Noun{noun}}
-	status := cli.Run(context.Background(), program, streams, args)
+	status := cli.RunAs(context.Background(), program, streams, argv)
 	return Outcome{Status: status, Out: out.String(), Err: errs.String()}
 }
 

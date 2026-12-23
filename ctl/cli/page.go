@@ -92,12 +92,22 @@ func (s *session) isNoun(name string) bool {
 	return false
 }
 
-func nounPage(c *cobra.Command, commands []*cobra.Command) page {
+func nounPage(c *cobra.Command, noun op.Noun, commands []*cobra.Command) page {
 	verbs := section{title: "Commands"}
 	for _, command := range commands {
 		verbs.entries = append(verbs.entries, entry{command.Use, command.Short})
 	}
-	return page{summary: c.Short, usage: c.CommandPath() + " VERB [ARGUMENT]... [OPTION]...", sections: []section{verbs, options(c)}}
+	return page{
+		summary: c.Short, usage: c.CommandPath() + " VERB [ARGUMENT]... [OPTION]...",
+		text: compatHelp(noun), sections: []section{verbs, options(c)},
+	}
+}
+
+func compatHelp(noun op.Noun) string {
+	if noun.Compat == nil {
+		return ""
+	}
+	return noun.Compat.Help
 }
 
 func plainPage(c *cobra.Command) page {
@@ -235,6 +245,10 @@ func (s *session) manual(root *cobra.Command) []byte {
 		root.AddCommand(command)
 		line("SH", strings.ToUpper(noun.Name))
 		out.WriteString(roff(noun.Summary) + "\n")
+		if help := compatHelp(noun); help != "" {
+			line("PP")
+			out.WriteString(roff(help) + "\n")
+		}
 		for _, operation := range noun.Operations() {
 			c := s.operation(operation)
 			command.AddCommand(c)

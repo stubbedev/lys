@@ -12,11 +12,7 @@ type RealSettings struct{}
 func NewRealSettings() *RealSettings { return &RealSettings{} }
 
 func (r *RealSettings) open() (*config.Service, error) {
-	dir, err := config.Dir(os.Getenv)
-	if err != nil {
-		return nil, err
-	}
-	return config.Load(dir, config.DiscardDiagnostics), nil
+	return config.LoadUser(os.Getenv, config.DiscardDiagnostics)
 }
 
 func (r *RealSettings) Sections(context.Context) ([]string, error) {

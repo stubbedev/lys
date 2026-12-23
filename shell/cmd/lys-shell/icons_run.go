@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/icons/iconsearch"
 	"github.com/stubbedev/lys/desktop/mime"
@@ -324,9 +325,9 @@ func (open iconManager) sync(m *cli.Matches) error {
 // referencedIcons is the icon names the effective config mentions:
 // every string leaf of the serialized config.
 func referencedIcons() (map[string]bool, error) {
-	svc, err := loadUserConfig()
+	svc, err := config.LoadUser(os.Getenv, config.StderrDiagnostics)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to load config: %w", err)
 	}
 	return icons.Referenced(svc.Value()), nil
 }

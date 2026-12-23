@@ -5,6 +5,8 @@ lysctl \- Control the lys desktop
 lysctl NOUN VERB [ARGUMENT]... [OPTION]...
 .SH "FRUIT"
 A noun with every kind of operation
+.PP
+It takes the options of juicer too, each with one dash.
 .SS "lysctl fruit list [OPTION]..."
 List the fruit.
 .SS "lysctl fruit show [OPTION]..."

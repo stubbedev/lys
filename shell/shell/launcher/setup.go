@@ -18,10 +18,11 @@ import (
 	"github.com/stubbedev/lys/desktop/spawn"
 	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/launcher/bindings"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
+	"github.com/stubbedev/lys/shell/service/launcheripc"
 )
 
 // uiSettings are one session's resolved UI knobs.
@@ -108,13 +109,13 @@ func buildSession(opts launcheripc.SessionOptions, cfg *config.Config, rows <-ch
 	if l.History.Enable && deps.openHistory != nil {
 		history = engine.DeferHistory(deps.openHistory, deps.now)
 	}
-	bindings := engine.EffectiveKeybindings(engine.MergeOverrides(l.Keybindings, opts.KbOverrides))
+	keys := bindings.Keys(bindings.Merge(l.Keybindings, opts.KbOverrides))
 
 	var ms []engine.Mode
 	if opts.Dmenu {
 		ms = append(ms, modes.NewDmenu(dmenuConfig(opts), rows))
 	} else {
-		builder := modeBuilder{opts: opts, cfg: cfg, history: history, bindings: bindings, deps: deps}
+		builder := modeBuilder{opts: opts, cfg: cfg, history: history, bindings: keys, deps: deps}
 		for _, name := range requestedModes(opts, l) {
 			if m := builder.build(name); m != nil {
 				ms = append(ms, m)
@@ -159,9 +160,9 @@ func buildSession(opts launcheripc.SessionOptions, cfg *config.Config, rows <-ch
 			errorMessage:     opts.ErrorMessage,
 			filter:           opts.Filter,
 			prompt:           opts.Prompt,
-			displayNames:     engine.MergeOverrides(l.DisplayNames, opts.DisplayNames),
-			keybindings:      bindings,
-			mouseBindings:    engine.EffectiveMouseBindings(engine.MergeOverrides(l.MouseBindings, opts.MouseOverrides)),
+			displayNames:     bindings.Merge(l.DisplayNames, opts.DisplayNames),
+			keybindings:      keys,
+			mouseBindings:    bindings.Mouse(bindings.Merge(l.MouseBindings, opts.MouseOverrides)),
 			hooks:            hooksOf(opts),
 			completer:        deref(opts.CompleterMode, ""),
 			cycle:            deref(opts.Cycle, l.Cycle),

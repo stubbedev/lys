@@ -104,11 +104,11 @@ func main() {
 // configuredTerminal is the terminal the desktop config's launcher
 // names, found as every lys component finds it.
 func configuredTerminal() (string, error) {
-	dir, err := config.Dir(os.Getenv)
+	svc, err := config.LoadUser(os.Getenv, config.StderrDiagnostics)
 	if err != nil {
 		return "", err
 	}
-	return terminal.Detect(config.Load(dir, config.StderrDiagnostics).Config().Launcher.Terminal, os.Getenv)
+	return terminal.Detect(svc.Config().Launcher.Terminal, os.Getenv)
 }
 
 // run is xdg-open with args, having said on stderr what went wrong.

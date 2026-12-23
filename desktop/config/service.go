@@ -70,6 +70,15 @@ func Open(getenv func(string) string) (*Service, error) {
 	return s, nil
 }
 
+// LoadUser is Load over the directory that Dir finds for getenv.
+func LoadUser(getenv func(string) string, sink DiagnosticSink) (*Service, error) {
+	dir, err := Dir(getenv)
+	if err != nil {
+		return nil, err
+	}
+	return Load(dir, sink), nil
+}
+
 // Load builds a service over dir without watching it (the CLI's
 // one-shot load).
 func Load(dir string, sink DiagnosticSink) *Service {

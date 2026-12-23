@@ -3,7 +3,6 @@ package bar
 import (
 	"context"
 	"crypto/rand"
-	"errors"
 	"log"
 	"net/http"
 	"os/exec"
@@ -27,7 +26,6 @@ import (
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/secrets/client"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
-	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/answer"
@@ -36,6 +34,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/launcher/typetext"
 	"github.com/stubbedev/lys/shell/service/launcherbus"
+	"github.com/stubbedev/lys/shell/service/launcheripc"
 	"github.com/stubbedev/lys/shell/service/layouts"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/shell/service/timers"
@@ -129,11 +128,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 		OpenFileIndex: fileindex.Open,
 		ShowItem:      engine.ShowItem,
 		OpenFrecency: func() (*search.Frecency, error) {
-			path, ok := search.FrecencyPath(xdg.Env(ctx.Getenv))
-			if !ok {
-				return nil, errors.New("launcher: no state directory: uses will not be remembered")
-			}
-			return search.OpenFrecency(path, ui.clock.Now)
+			return search.OpenLearned(xdg.Env(ctx.Getenv), ui.clock.Now)
 		},
 	}
 	var surface *launcher.Surface

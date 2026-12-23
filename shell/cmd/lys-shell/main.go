@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/shell/internal/cli"
+	"github.com/stubbedev/lys/shell/service/launcher/rofi"
 )
 
 // rootCommand is the CLI: the subcommands in the order help and
@@ -58,7 +59,7 @@ func main() {
 // or hardlink), the whole argument vector is rofi-style launcher flags.
 func run(argv []string, out cli.Output, root *cli.Command) int {
 	args := argv[1:]
-	if len(argv) > 0 && filepath.Base(argv[0]) == "rofi" {
+	if len(argv) > 0 && filepath.Base(argv[0]) == rofi.Program {
 		args = append([]string{"launcher"}, args...)
 	}
 	return cli.Run(withCLIMode(root), args, out)
