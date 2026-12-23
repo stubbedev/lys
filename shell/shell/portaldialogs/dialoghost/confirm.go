@@ -2,14 +2,16 @@ package dialoghost
 
 import (
 	"cmp"
+	"context"
 
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
 // Decide asks whether a tool may be used: this once, for the rest of the
-// chat when r names one, or not. A dismissed dialog denies.
-func (h *Dialogs) Decide(r dialogqueueipc.Request) dialogqueueipc.Decision {
+// chat when r names one, or not. A dismissed dialog denies, and so does ctx
+// ending, which takes it down.
+func (h *Dialogs) Decide(ctx context.Context, c portaldialogs.Caller, r dialogqueueipc.Request) dialogqueueipc.Decision {
 	access := portaldialogs.AccessRequest{
 		Title:      r.Title,
 		Body:       r.Body,
@@ -27,7 +29,7 @@ func (h *Dialogs) Decide(r dialogqueueipc.Request) dialogqueueipc.Decision {
 			Initial: string(dialogqueueipc.AllowOnce),
 		}}
 	}
-	granted, picked := h.Access(portaldialogs.Caller{}, access)
+	granted, picked := h.access(ctx, c, access)
 	switch {
 	case !granted:
 		return dialogqueueipc.Deny

@@ -8,6 +8,7 @@ import (
 	"log"
 	"sync"
 
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
@@ -56,7 +57,7 @@ func (p *AIChatToolPolicy) mcpPolicy() mcp.Policy {
 	if p == nil {
 		return mcp.Policy{}
 	}
-	return mcp.Policy{Settings: p.Settings, Chat: p.Chat, Audit: p.Audit}
+	return mcp.Policy{Client: identity.Name, Settings: p.Settings, Chat: p.Chat, Audit: p.Audit}
 }
 
 // Authorize allows tool with args, asks for confirmation when the settings

@@ -52,9 +52,10 @@ request may name its chat (`chat`); a running `lys-mcp` keeps one
 dialog. A confirmation answers `allow-once`, `allow-chat` or `deny`; Allow for
 this chat is remembered by `ChatPermissions`, while Allow once is not. The
 shell's dialog, `DialogQueue1.Decide`, offers all three, and without a chat
-Allow and Deny. A shell that does not answer denies the call with an error.
-The global deny lists in `Settings` remain
-a hard floor: neither Allow once nor Allow for this chat can grant a globally
+Allow and Deny. It names the MCP client as the one that asks, by the
+`clientInfo.name` of its `initialize`. A shell that does not answer denies the
+call with an error, and the dialog of a call that was cancelled or waited two
+minutes goes away. The global deny lists in `Settings` remain a hard floor: neither Allow once nor Allow for this chat can grant a globally
 denied tool or group, and `GrantForChat`/`RecordDecision` refuse it with
 `ErrPolicyDenied`; a live reload that adds a deny also removes a previously
 chat-granted tool. Every decision is appended to the audit log and logged

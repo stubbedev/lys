@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -269,8 +270,8 @@ func TestAIChatToolPolicyAppliesDenialsAndConfirmation(t *testing.T) {
 	if err := policy.Authorize(context.Background(), "mail.send", json.RawMessage(`{"body":"secret"}`)); err != nil {
 		t.Errorf("confirmed tool refused: %v", err)
 	}
-	if confirm.calls != 1 || confirm.tool != "mail.send" || !strings.HasPrefix(confirm.action, "mail.send ") {
-		t.Errorf("confirmation = %+v, want one for mail.send with the action", confirm)
+	if confirm.calls != 1 || confirm.tool != "mail.send" || !strings.HasPrefix(confirm.action, "mail.send ") || confirm.client != identity.Name {
+		t.Errorf("confirmation = %+v, want one for mail.send with the action, asked by the shell", confirm)
 	}
 
 	withoutConfirmer := &AIChatToolPolicy{Settings: settings}
@@ -309,11 +310,12 @@ type fakePolicyConfirmer struct {
 	calls    int
 	tool     string
 	action   string
+	client   string
 }
 
-func (f *fakePolicyConfirmer) Confirm(_ context.Context, tool, action string) (dialogqueueipc.Decision, error) {
+func (f *fakePolicyConfirmer) Confirm(ctx context.Context, tool, action string) (dialogqueueipc.Decision, error) {
 	f.calls++
-	f.tool, f.action = tool, action
+	f.tool, f.action, f.client = tool, action, mcp.PolicyOf(ctx).Client
 	if f.err != nil {
 		return dialogqueueipc.Deny, f.err
 	}

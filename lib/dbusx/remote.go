@@ -74,6 +74,12 @@ func (r Remote) CallInteractively(ctx context.Context, method string, out []any,
 	return r.call(ctx, dbus.FlagAllowInteractiveAuthorization, method, out, args)
 }
 
+// Tell calls method without waiting for it to be done: the error is only
+// that the call was not sent.
+func (r Remote) Tell(ctx context.Context, method string, args ...any) error {
+	return r.call(ctx, dbus.FlagNoReplyExpected, method, nil, args)
+}
+
 func (r Remote) call(ctx context.Context, flags dbus.Flags, method string, out, args []any) error {
 	if !r.address.Activatable {
 		flags |= dbus.FlagNoAutoStart

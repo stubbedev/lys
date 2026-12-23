@@ -1,15 +1,19 @@
 package dialoghost
 
 import (
+	"context"
 	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
+
+var toolAsker = portaldialogs.Caller{Handle: ":1.7/question", AppID: "claude-code"}
 
 const mailBody = "To: a@b\nSubject: Hi\n\nHello\n\nAttachment: /tmp/a\n---\n- old\n+ new"
 
@@ -18,7 +22,7 @@ const mailBody = "To: a@b\nSubject: Hi\n\nHello\n\nAttachment: /tmp/a\n---\n- ol
 func (hs *harness) decide(t *testing.T, r dialogqueueipc.Request, answer func(c app.LayerConfig)) dialogqueueipc.Decision {
 	t.Helper()
 	got := make(chan dialogqueueipc.Decision, 1)
-	go func() { got <- hs.h.Decide(r) }()
+	go func() { got <- hs.h.Decide(t.Context(), toolAsker, r) }()
 	c := hs.open(t)
 	hs.advance(consentArming)
 	hs.do(func() { answer(c) })
@@ -45,7 +49,7 @@ func TestAToolOutsideAChatIsAllowedOnceOrDenied(t *testing.T) {
 		}
 		got := hs.decide(t, request, func(c app.LayerConfig) {
 			labels := treetest.Labels(c.Root)
-			for _, want := range append([]string{"Allow mail.send?", mailBody, "An application"}, tc.wantedLabels...) {
+			for _, want := range append([]string{"Allow mail.send?", mailBody, "App claude-code"}, tc.wantedLabels...) {
 				if !slices.Contains(labels, want) {
 					t.Errorf("%s: the dialog says %q, not %q", tc.name, labels, want)
 				}
@@ -102,5 +106,41 @@ func TestADismissedQuestionIsDenied(t *testing.T) {
 		if got != dialogqueueipc.Deny {
 			t.Errorf("in chat %q: %q, want it denied", chat, got)
 		}
+	}
+}
+
+func TestAQuestionTakenBackLeavesTheScreenToTheNext(t *testing.T) {
+	hs := newHarness(t, nil)
+	ask := func(ctx context.Context, handle, title string) <-chan dialogqueueipc.Decision {
+		got := make(chan dialogqueueipc.Decision, 1)
+		go func() {
+			got <- hs.h.Decide(ctx, portaldialogs.Caller{Handle: handle}, dialogqueueipc.Request{Title: title})
+		}()
+		return got
+	}
+	ctx, takeBack := context.WithCancel(t.Context())
+	first := ask(ctx, ":1.7/a", "First?")
+	hs.open(t)
+	second := ask(t.Context(), ":1.7/b", "Second?")
+	takeBack()
+	if got := <-first; got != dialogqueueipc.Deny {
+		t.Errorf("a question taken back = %q, want it denied", got)
+	}
+	c := hs.open(t)
+	if labels := treetest.Labels(c.Root); !slices.Contains(labels, "Second?") {
+		t.Errorf("the dialog after it says %q, want the second question", labels)
+	}
+	if got := <-ask(ctx, ":1.7/c", "Third?"); got != dialogqueueipc.Deny {
+		t.Errorf("a question taken back before it shows = %q, want it denied", got)
+	}
+	hs.advance(consentArming)
+	hs.do(func() { treetest.Button(t, c.Root, "Allow").OnClick() })
+	if got := <-second; got != dialogqueueipc.AllowOnce {
+		t.Errorf("the second question = %q, want its own answer", got)
+	}
+	hs.mu.Lock()
+	defer hs.mu.Unlock()
+	if len(hs.windows) != 2 || !hs.windows[0].closed || !hs.windows[1].closed {
+		t.Errorf("%d dialogs were mapped, want two, both closed", len(hs.windows))
 	}
 }

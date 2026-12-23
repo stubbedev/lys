@@ -65,6 +65,7 @@ type Server struct {
 	mu          sync.Mutex
 	out         io.Writer
 	initialized bool
+	client      string
 	inflight    map[string]context.CancelFunc
 	writeErr    error
 }
@@ -185,6 +186,15 @@ func (s *Server) handleLine(ctx context.Context, wg *sync.WaitGroup, line []byte
 	})
 }
 
+// policyFor is the policy for the chat with the client's name on it.
+func (s *Server) policyFor(chatID string) Policy {
+	p := s.policy(chatID)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p.Client = s.client
+	return p
+}
+
 func (s *Server) handleNotification(req *rpcRequest) {
 	switch req.Method {
 	case "notifications/initialized":
@@ -213,10 +223,16 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 	case "initialize":
 		var p struct {
 			ProtocolVersion string `json:"protocolVersion"`
+			ClientInfo      struct {
+				Name string `json:"name"`
+			} `json:"clientInfo"`
 		}
 		if err := json.Unmarshal(req.Params, &p); err != nil {
 			return nil, &rpcError{Code: codeInvalidParams, Message: "invalid initialize params: " + err.Error()}
 		}
+		s.mu.Lock()
+		s.client = p.ClientInfo.Name
+		s.mu.Unlock()
 		return map[string]any{
 			"protocolVersion": negotiateProtocolVersion(p.ProtocolVersion),
 			"capabilities": map[string]any{
@@ -254,7 +270,7 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 		if len(p.Arguments) == 0 {
 			p.Arguments = json.RawMessage("{}")
 		}
-		callCtx := WithPolicy(ctx, s.policy(p.Chat))
+		callCtx := WithPolicy(ctx, s.policyFor(p.Chat))
 		res, outcome, err := s.reg.Call(callCtx, p.Name, p.Arguments)
 		if errors.Is(err, ErrUnknownTool) {
 			return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
@@ -268,7 +284,7 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 		}
 		return out, nil
 	case "resources/list":
-		resources := s.reg.Resources(ctx, s.policy(""))
+		resources := s.reg.Resources(ctx, s.policyFor(""))
 		list := make([]map[string]any, 0, len(resources))
 		for _, r := range resources {
 			item := map[string]any{"uri": r.URI, "name": r.Name}
@@ -285,7 +301,7 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 		if err := json.Unmarshal(req.Params, &p); err != nil || p.URI == "" {
 			return nil, &rpcError{Code: codeInvalidParams, Message: "resources/read needs a uri"}
 		}
-		callCtx := WithPolicy(ctx, s.policy(""))
+		callCtx := WithPolicy(ctx, s.policyFor(""))
 		res, _, err := s.reg.ReadResource(callCtx, p.URI)
 		if err != nil {
 			return nil, resourceError(err)

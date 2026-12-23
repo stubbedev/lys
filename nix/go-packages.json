@@ -12834,6 +12834,7 @@
     "testImports": [
       "lib/dbustest",
       "lib/dbusx",
+      "lib/portaldialogs",
       "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/waittest"
@@ -16754,22 +16755,29 @@
   "shell/service/dialogqueueipc": {
     "imports": [
       "lib/dbusx",
+      "lib/portaldialogs",
       "lib/shellbus",
       "lib/third_party/godbus"
     ],
     "external": [
       "context",
-      "fmt"
+      "crypto/rand",
+      "errors",
+      "fmt",
+      "log",
+      "sync",
+      "time"
     ],
     "testImports": [
       "lib/dbustest",
       "lib/shellbus/shellbustest",
-      "lib/testhome"
+      "lib/testhome",
+      "lib/waittest"
     ],
     "testExternal": [
-      "errors",
       "strings",
-      "testing"
+      "testing",
+      "testing/synctest"
     ]
   },
   "shell/service/dictionary": {
@@ -19759,6 +19767,7 @@
     ],
     "external": [
       "cmp",
+      "context",
       "fmt",
       "log",
       "slices",

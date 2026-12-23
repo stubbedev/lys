@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -97,6 +98,23 @@ func TestServerNegotiatesTheProtocolVersion(t *testing.T) {
 		if got != want {
 			t.Errorf("requested %q: protocolVersion = %v, want %q", requested, got, want)
 		}
+	}
+}
+
+func TestAToolIsCalledInTheNameOfTheClient(t *testing.T) {
+	settings := DefaultSettings()
+	var clients []string
+	tool := Tool{Name: "mail.list", Call: func(ctx context.Context, _ json.RawMessage) (Result, error) {
+		clients = append(clients, PolicyOf(ctx).Client)
+		return Result{}, nil
+	}}
+	srv := NewServer(NewRegistry([]Group{testGroupWith("mail", tool)}, settings, nil, nil), func(string) Policy { return Policy{Settings: settings} })
+	const call = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mail.list","arguments":{}}}`
+	serveOne(t, srv, call)
+	serveOne(t, srv, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"","clientInfo":{"name":"claude-code","version":"2"}}}`)
+	serveOne(t, srv, call)
+	if want := []string{"", "claude-code"}; !slices.Equal(clients, want) {
+		t.Errorf("the tool was called for %q, want %q", clients, want)
 	}
 }
 

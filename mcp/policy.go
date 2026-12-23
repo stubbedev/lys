@@ -161,6 +161,9 @@ func (s *ChatScopes) For(chatID string) *ChatPermissions {
 type Policy struct {
 	Settings Settings
 	Home     string
+	// Client is the program whose calls the policy judges, by the name it
+	// gave itself; "" when it gave none.
+	Client string
 	// Chat scopes per-chat grants; nil outside a chat.
 	Chat *ChatPermissions
 	// Audit, when set, records every permission decision.

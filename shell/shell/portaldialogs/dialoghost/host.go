@@ -2,6 +2,7 @@ package dialoghost
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"log"
 	"slices"
@@ -155,6 +156,12 @@ func New(d Deps) *Dialogs {
 
 // ask shows a dialog for c on the loop and waits for its answer.
 func (h *Dialogs) ask(c portaldialogs.Caller, build func(answer func(bool, string)) *widget.Card) (bool, string) {
+	return h.askUntil(context.Background(), c, build)
+}
+
+// askUntil is ask for a request that ctx ending dismisses, even one that
+// has not come to the loop yet.
+func (h *Dialogs) askUntil(ctx context.Context, c portaldialogs.Caller, build func(answer func(bool, string)) *widget.Card) (bool, string) {
 	type result struct {
 		ok     bool
 		choice string
@@ -162,6 +169,10 @@ func (h *Dialogs) ask(c portaldialogs.Caller, build func(answer func(bool, strin
 	ch := make(chan result, 1)
 	who := h.describe(c)
 	h.d.Invoke(func() {
+		if ctx.Err() != nil {
+			ch <- result{}
+			return
+		}
 		h.queue.Enqueue(c.Handle, func() {
 			h.answer = func(ok bool, choice string) { ch <- result{ok, choice} }
 			h.app, h.appIcon = who.name, who.icon
@@ -169,6 +180,7 @@ func (h *Dialogs) ask(c portaldialogs.Caller, build func(answer func(bool, strin
 			h.show(c, build(h.finish))
 		}, func() { ch <- result{} })
 	})
+	defer context.AfterFunc(ctx, func() { h.Dismiss(c.Handle) })()
 	r := <-ch
 	return r.ok, r.choice
 }
@@ -203,8 +215,12 @@ func (h *Dialogs) finish(ok bool, choice string) {
 // Access is the grant/deny prompt: the permission's icon above the
 // title, the subtitle and body below it.
 func (h *Dialogs) Access(c portaldialogs.Caller, r portaldialogs.AccessRequest) (bool, []portaldialogs.Selection) {
+	return h.access(context.Background(), c, r)
+}
+
+func (h *Dialogs) access(ctx context.Context, c portaldialogs.Caller, r portaldialogs.AccessRequest) (bool, []portaldialogs.Selection) {
 	var picked []portaldialogs.Selection
-	ok, _ := h.ask(c, func(answer func(bool, string)) *widget.Card {
+	ok, _ := h.askUntil(ctx, c, func(answer func(bool, string)) *widget.Card {
 		detail := strings.Join(nonEmpty(r.Subtitle, r.Body), "\n")
 		rows, collect := widgets.ChoiceRows(h.d.Font, r.Choices, "portal-dialog-choice")
 		grant := func(ok bool, s string) {

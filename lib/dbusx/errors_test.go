@@ -281,6 +281,31 @@ func TestACallIsOneMessage(t *testing.T) {
 	}
 }
 
+func TestWhatIsToldIsNotWaitedFor(t *testing.T) {
+	bus := dbustest.Start(t)
+	begun, hold := make(chan struct{}), make(chan struct{})
+	release, err := dbusx.Serve(bus.Conn(t), dbusx.Service{Name: name, Path: path, Interface: iface, Methods: holding{begun, hold}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	defer close(hold)
+	if err := dbusx.NewRemote(bus.Conn(t), testAddress).Tell(t.Context(), "Hold"); err != nil {
+		t.Fatalf("Tell = %v", err)
+	}
+	waittest.For(t, begun, "the service to be told")
+	requireOnly(t, dbusx.NewRemote(nil, testAddress).Tell(t.Context(), "Hold"), dbusx.ErrNotRunning)
+}
+
+// holding does not answer Hold until hold closes.
+type holding struct{ begun, hold chan struct{} }
+
+func (h holding) Hold() *dbus.Error {
+	close(h.begun)
+	<-h.hold
+	return nil
+}
+
 func TestOnlyAnInteractiveCallLetsTheServiceAskTheUser(t *testing.T) {
 	bus := dbustest.Start(t)
 	answer := serveFailing(t, bus)
