@@ -6,10 +6,10 @@ import (
 	"sort"
 )
 
-// The config reference pages (`lys-shell config docs`) document every
+// The config reference pages (docs/shell/config) document every
 // registered schema: a section's own schema, the groups its fields are
 // laid out in, and its defaults. This file is that registry; the pages
-// themselves are rendered by internal/configdocs.
+// themselves are rendered by shell/internal/configdocs.
 
 // DocGroupRule is how a docs group claims fields (GroupRule).
 type DocGroupRule uint8

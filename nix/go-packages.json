@@ -15951,7 +15951,6 @@
       "power/profile",
       "shell/internal/audiolevel",
       "shell/internal/cli",
-      "shell/internal/configdocs",
       "shell/internal/dbuscli",
       "shell/internal/lockcli",
       "shell/portal",
@@ -16545,6 +16544,24 @@
       "os",
       "path/filepath",
       "sync",
+      "testing"
+    ]
+  },
+  "shell/internal/tools/configref": {
+    "imports": [
+      "desktop/config",
+      "desktop/i18n",
+      "lib/atomicfile",
+      "lib/srcroot",
+      "shell/internal/configdocs",
+      "shell/schema"
+    ],
+    "external": [
+      "fmt",
+      "os",
+      "path/filepath"
+    ],
+    "testExternal": [
       "testing"
     ]
   },

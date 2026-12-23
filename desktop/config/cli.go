@@ -80,9 +80,6 @@ func DefaultYAML() (string, error) {
 	return out, nil
 }
 
-// ExamplePath is config.yaml.example in dir.
-func ExamplePath(dir string) string { return filepath.Join(dir, "config.yaml.example") }
-
 // SchemaPath is schema.json in dir, which the config stub's
 // yaml-language-server modeline points editors at.
 func SchemaPath(dir string) string { return filepath.Join(dir, "schema.json") }

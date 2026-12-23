@@ -21,13 +21,13 @@ func TestCommittedPagesAreCurrent(t *testing.T) {
 		n++
 		rel, _ := filepath.Rel(dir, path)
 		got, _ := os.ReadFile(path)
-		want, err := os.ReadFile(filepath.Join("../../../docs/shell/config", rel))
+		want, err := os.ReadFile(filepath.Join("../../..", Dir, rel))
 		if err != nil {
-			t.Errorf("%s: not in docs/shell/config", rel)
+			t.Errorf("%s: not in %s: run `just shell::config-reference`", rel, Dir)
 			return nil
 		}
 		if string(got) != string(want) {
-			t.Errorf("%s differs from docs/shell/config:\n%s", rel, firstDiff(string(want), string(got)))
+			t.Errorf("%s in %s is out of date: run `just shell::config-reference`\n%s", rel, Dir, firstDiff(string(want), string(got)))
 		}
 		return nil
 	})

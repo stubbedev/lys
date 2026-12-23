@@ -24,7 +24,7 @@ dist:
     {{ go }} tool install-icons {{ dist }}/icons/hicolor/scalable/actions
     {{ go }} run ./internal/tools/distcheck {{ dist }}/lys-shell {{ dist }}/lys-lock {{ dist }}/lys-docthumb
 
-# Run the lys-shell binary. Extra args pass through: `just run config get bar.location`.
+# Run the lys-shell binary. Extra args pass through: `just run shell`.
 run *args:
     {{ go }} run ./cmd/lys-shell {{ args }}
 
@@ -144,10 +144,11 @@ recorder-check:
 
 # ─────────────────────────── Generated files ───────────────────────────
 
-# Regenerate the committed config JSON schema, which lys-shell embeds;
-# shell/schema's test fails while it differs from the generated one.
-schema:
-    {{ go }} run ./cmd/lys-shell config schema --stdout > schema/lys-shell-config.schema.json
+# Regenerate what the config types say of the config: the reference pages in
+# docs/shell/config and the JSON schema lys-shell embeds. The tests of
+# internal/configdocs and schema fail while one differs from what is generated.
+config-reference:
+    {{ go }} run ./internal/tools/configref
 
 # Regenerate the launcher's Unicode character name table from the Unicode
 # Character Database of the pinned nixpkgs.

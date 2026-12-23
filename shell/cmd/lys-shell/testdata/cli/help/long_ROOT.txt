@@ -4,7 +4,6 @@ Usage: lys-shell <COMMAND>
 
 Commands:
   audio        Audio control commands
-  config       Configuration management commands
   icons        Icon management commands
   media        Media player control commands
   notify       Notification control commands

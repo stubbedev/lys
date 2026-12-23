@@ -9,7 +9,7 @@ drifts from the generated output.
 Regenerate it after changing any config type:
 
 ```sh
-just schema
+just config-reference
 ```
 
 ## Editor hints

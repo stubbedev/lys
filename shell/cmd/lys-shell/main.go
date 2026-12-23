@@ -24,7 +24,6 @@ func rootCommand(icons iconManager) *cli.Command {
 		Version: buildinfo.Version(),
 		Subcommands: []*cli.Command{
 			audioCommand(),
-			configCommand(),
 			iconsCommand(icons),
 			mediaCommand(),
 			notifyCommand(),

@@ -12,6 +12,9 @@ import (
 
 const base = "/shell/config/"
 
+// Dir is where the pages are in the source tree.
+const Dir = "docs" + base
+
 // Generate writes every page under dir: one per section (bar modules
 // in modules/), types.md, and index.md.
 func Generate(dir string) error {
@@ -26,17 +29,6 @@ func Generate(dir string) error {
 		return err
 	}
 	return writePage(filepath.Join(dir, "index.md"), indexPage(sections))
-}
-
-// GenerateOne writes the named section's page only.
-func GenerateOne(dir, name string) error {
-	sections := config.DocSections(i18n.EnglishSetting)
-	for _, sec := range sections {
-		if sec.Name == name {
-			return writeSection(dir, sec, knownTypes(sections))
-		}
-	}
-	return fmt.Errorf("module `%s` not registered", name)
 }
 
 func knownTypes(sections []config.DocSection) map[string]bool {
