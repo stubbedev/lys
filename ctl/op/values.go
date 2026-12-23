@@ -1,6 +1,7 @@
 package op
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -36,5 +37,28 @@ func (l *Level) UnmarshalText(text []byte) error {
 		return fmt.Errorf("%q is neither a level from 0 to 100 nor a step such as +5 or -10", s)
 	}
 	*l = Level{Percent: percent, Relative: s[0] == '+' || s[0] == '-'}
+	return nil
+}
+
+// Secret is a value nobody else may read, such as a passphrase. A command
+// line never holds it: it is typed unseen or read from standard input. As
+// text it is empty, so that no message, log or result repeats it; the
+// service that needs it takes string(secret).
+type Secret string
+
+func (Secret) String() string { return "" }
+
+// GoString keeps %#v from showing the secret.
+func (Secret) GoString() string { return "op.Secret" }
+
+// MarshalText writes nothing.
+func (Secret) MarshalText() ([]byte, error) { return nil, nil }
+
+// UnmarshalText takes the secret as it is.
+func (s *Secret) UnmarshalText(text []byte) error {
+	if len(text) == 0 {
+		return errors.New("it is empty")
+	}
+	*s = Secret(text)
 	return nil
 }

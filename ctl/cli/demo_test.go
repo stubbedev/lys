@@ -39,6 +39,7 @@ type basket struct {
 	failure error
 	removed []string
 	added   string
+	sealed  string
 }
 
 func fullBasket() *basket {
@@ -60,6 +61,8 @@ type removeParams struct{ Names []string }
 type colour string
 
 func (colour) Values() []string { return []string{"red", "green"} }
+
+type sealParams struct{ Passphrase op.Secret }
 
 type paintParams struct {
 	Colour colour
@@ -128,6 +131,23 @@ func demoOn(on op.Service[*basket]) op.Noun {
 					return []byte("\x00" + p.Colour), b.failure
 				},
 				View: func(content []byte) op.Document { return op.Document{op.Raw(content)} },
+			}),
+			op.New(on, op.Spec[*basket, sealParams, op.Secret]{
+				Verb: "seal", Summary: "Seal the basket", Effect: op.Write,
+				Params: func(p *sealParams) []op.Param {
+					return []op.Param{op.Flag("passphrase", &p.Passphrase, "What opens it again")}
+				},
+				Confirm: func(p sealParams) string {
+					if p.Passphrase == "" {
+						return "Seal it without a passphrase?"
+					}
+					return ""
+				},
+				Run: func(_ context.Context, b *basket, p sealParams) (op.Secret, error) {
+					b.sealed = string(p.Passphrase)
+					return p.Passphrase, b.failure
+				},
+				View: func(s op.Secret) op.Document { return op.Answer(op.Text("sealed"), op.Text(s.String())) },
 			}),
 			op.Watch(on, op.WatchSpec[*basket, op.None, fruit]{
 				Verb: "watch", Summary: "Follow the fruit",

@@ -50,6 +50,9 @@ func (c Console) Run(noun op.Noun, args ...string) Outcome {
 	screen := cli.Screen{Terminal: c.Width > 0, Color: c.Color, Width: c.Width}
 	streams := cli.Streams{In: strings.NewReader(c.Input), Interactive: c.Interactive, Out: screen, Err: screen}
 	streams.Out.Writer, streams.Err.Writer = &out, &errs
+	if c.Interactive {
+		streams.HideTyping = func() (func(), error) { return func() {}, nil }
+	}
 	program := cli.Program{Name: "lysctl", Summary: "Control the lys desktop", Version: "1.2.3", Nouns: []op.Noun{noun}}
 	status := cli.Run(context.Background(), program, streams, args)
 	return Outcome{Status: status, Out: out.String(), Err: errs.String()}

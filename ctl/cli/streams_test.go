@@ -1,10 +1,14 @@
 package cli_test
 
 import (
+	"bufio"
+	"errors"
 	"os"
+	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -41,6 +45,81 @@ func terminal(t *testing.T, size unix.Winsize) (person, program *os.File) {
 	return person, program
 }
 
+func echoes(t *testing.T, terminal *os.File) bool {
+	t.Helper()
+	settings, err := unix.IoctlGetTermios(int(terminal.Fd()), unix.TCGETS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return settings.Lflag&unix.ECHO != 0
+}
+
+func noEnv(string) string { return "" }
+
+func TestTypingIsHiddenUntilItIsShownAgain(t *testing.T) {
+	_, program := terminal(t, unix.Winsize{Col: 80, Row: 24})
+	show, err := cli.Standard(program, program, program, noEnv).HideTyping()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if echoes(t, program) {
+		t.Error("the terminal shows what is typed")
+	}
+	show()
+	if !echoes(t, program) {
+		t.Error("the terminal still hides what is typed")
+	}
+	file, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = file.Close() })
+	if cli.Standard(file, program, program, noEnv).HideTyping != nil {
+		t.Error("typing can be hidden where nobody types")
+	}
+}
+
+const hidesAndWaits = "LYSCTL_TEST_HIDES_AND_WAITS"
+
+func TestASignalShowsTypingAgainBeforeItEndsTheProgram(t *testing.T) {
+	if os.Getenv(hidesAndWaits) != "" {
+		if _, err := cli.Standard(os.Stdin, os.Stdout, os.Stderr, noEnv).HideTyping(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stdout.WriteString("hidden\n"); err != nil {
+			t.Fatal(err)
+		}
+		select {}
+	}
+	_, program := terminal(t, unix.Winsize{Col: 80, Row: 24})
+	child := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+t.Name()+"$")
+	child.Env = append(os.Environ(), hidesAndWaits+"=1")
+	child.Stdin, child.Stderr = program, os.Stderr
+	out, err := child.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if line, err := bufio.NewReader(out).ReadString('\n'); line != "hidden\n" {
+		t.Fatalf("the child said %q, %v", line, err)
+	}
+	if echoes(t, program) {
+		t.Error("the terminal shows what is typed")
+	}
+	if err := child.Process.Signal(syscall.SIGINT); err != nil {
+		t.Fatal(err)
+	}
+	exit, _ := errors.AsType[*exec.ExitError](child.Wait())
+	if status, ok := exit.Sys().(syscall.WaitStatus); !ok || status.Signal() != syscall.SIGINT {
+		t.Errorf("the child ended with %v, want the signal", exit)
+	}
+	if !echoes(t, program) {
+		t.Error("the terminal still hides what is typed")
+	}
+}
+
 func TestWhatAnOutputCanShow(t *testing.T) {
 	_, wide := terminal(t, unix.Winsize{Col: 132, Row: 40})
 	_, unsized := terminal(t, unix.Winsize{})
@@ -69,7 +148,6 @@ func TestWhatAnOutputCanShow(t *testing.T) {
 			}
 		})
 	}
-	noEnv := func(string) string { return "" }
 	if !cli.Standard(wide, file, wide, noEnv).Interactive {
 		t.Error("a person at a terminal cannot be asked")
 	}
@@ -85,7 +163,7 @@ func TestATerminalIsAskedNothing(t *testing.T) {
 	if _, err := person.WriteString("typed ahead\n"); err != nil {
 		t.Fatal(err)
 	}
-	streams := cli.Standard(program, program, program, func(string) string { return "" })
+	streams := cli.Standard(program, program, program, noEnv)
 	noun := demo(fullBasket())
 	for _, args := range []string{"--help", "fruit list", "fruit lost"} {
 		cli.Run(t.Context(), cli.Program{Name: "lysctl", Nouns: []op.Noun{noun}}, streams, strings.Fields(args))

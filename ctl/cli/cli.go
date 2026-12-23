@@ -24,7 +24,12 @@ type Program struct {
 	Nouns   []op.Noun
 }
 
-const done = 0
+const (
+	done = 0
+
+	// standardInput is the value that leaves a parameter to standard input.
+	standardInput = "-"
+)
 
 // Run runs the command args names and returns its exit status: 0 when it
 // is done, else the op.Kind of what went wrong.
@@ -56,6 +61,15 @@ type session struct {
 	// completing is a run that a shell asked for completions, which reads
 	// no value from standard input.
 	completing bool
+	// typed is In once something read of it, nil before.
+	typed *bufio.Reader
+}
+
+func (s *session) input() *bufio.Reader {
+	if s.typed == nil {
+		s.typed = bufio.NewReader(s.In)
+	}
+	return s.typed
 }
 
 // report tells of err on the error stream.
@@ -135,7 +149,7 @@ func (s *session) confirm(call *op.Call) error {
 		return call.Misuse(fmt.Errorf("%s There is nobody to ask; %s says yes", question, yesFlag))
 	}
 	fmt.Fprintf(s.Err, "%s %s ", s.Err.paint(heading, clean(question)), s.Err.paint(muted, "[y/N]"))
-	reply, err := bufio.NewReader(s.In).ReadString('\n')
+	reply, err := s.input().ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
 		return fmt.Errorf("read the answer: %w", err)
 	}
@@ -149,12 +163,44 @@ func (s *session) confirm(call *op.Call) error {
 
 func (s *session) set(p *op.Param, text string) error {
 	text = unshield(text)
-	if !p.Stdin || text != "-" || s.completing {
+	switch {
+	case p.Secret && text != standardInput:
+		return fmt.Errorf("%s: a command line is no place for a secret; give %s to be asked for it, or to read it from standard input", p.Label(), standardInput)
+	case !p.Stdin || text != standardInput || s.completing:
 		return p.Set(text)
+	case p.Secret:
+		return s.setSecret(p)
 	}
-	content, err := io.ReadAll(s.In)
+	content, err := io.ReadAll(s.input())
 	if err != nil {
 		return fmt.Errorf("%s: read standard input: %w", p.Label(), err)
 	}
 	return p.Set(string(content))
+}
+
+// setSecret asks a person for the parameter without showing what they
+// type, and takes a script's from standard input. The line's end is not
+// part of it.
+func (s *session) setSecret(p *op.Param) error {
+	read := io.ReadAll
+	if s.HideTyping != nil {
+		show, err := s.HideTyping()
+		if err != nil {
+			return fmt.Errorf("%s: %w", p.Label(), err)
+		}
+		defer show()
+		fmt.Fprint(s.Err, s.Err.paint(heading, "Enter the "+strings.ReplaceAll(p.Name, "-", " ")+":")+" ")
+		read = func(io.Reader) ([]byte, error) {
+			line, err := s.input().ReadBytes('\n')
+			if errors.Is(err, io.EOF) {
+				err = nil
+			}
+			return line, err
+		}
+	}
+	secret, err := read(s.input())
+	if err != nil {
+		return fmt.Errorf("%s: read standard input: %w", p.Label(), err)
+	}
+	return p.Set(strings.TrimSuffix(strings.TrimSuffix(string(secret), "\n"), "\r"))
 }

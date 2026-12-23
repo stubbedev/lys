@@ -8,6 +8,7 @@ Commands
   add NOTE             Add fruit
   remove [NAMES...]    Throw fruit away
   paint COLOUR [FILE]  Paint a picture
+  seal                 Seal the basket
   watch                Follow the fruit
 
 Options

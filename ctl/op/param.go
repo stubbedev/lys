@@ -57,6 +57,9 @@ type Param struct {
 	// Stdin marks a parameter that a command line may leave to standard
 	// input, by giving it as "-".
 	Stdin bool
+	// Secret marks a value that is never shown, which a command line takes
+	// only as "-".
+	Secret bool
 	// Files marks the path of a file.
 	Files bool
 	// Complete lists what the parameter could be, given the parameters
@@ -68,8 +71,8 @@ type Param struct {
 }
 
 // Arg is a required argument. T is a string, boolean, number, duration,
-// File, encoding.TextUnmarshaler or Enumerated string type, a slice of
-// one, which takes every argument that is left, or a pointer to one,
+// File, Secret, encoding.TextUnmarshaler or Enumerated string type, a slice
+// of one, which takes every argument that is left, or a pointer to one,
 // which stays nil when the argument is not given.
 func Arg[T any](name string, into *T, help string) Param {
 	p := param(name, into, help)
@@ -155,6 +158,8 @@ func param(name string, into any, help string) Param {
 		p.Values = enumerated.Values()
 	}
 	_, p.Files = zero.(*File)
+	_, p.Secret = zero.(*Secret)
+	p.Stdin = p.Secret
 	if !p.Repeats && !p.into.IsZero() {
 		p.Default = fmt.Sprint(reflect.Indirect(p.into).Interface())
 	}
@@ -263,7 +268,7 @@ func (p *Param) decode(raw jsontext.Value) error {
 	}
 	var items []jsontext.Value
 	if err := json.Unmarshal(raw, &items); err != nil {
-		return fmt.Errorf("%s: %s is not an array", p.Property(), raw)
+		return fmt.Errorf("%s: %s is not an array", p.Property(), p.quote(raw))
 	}
 	for _, item := range items {
 		if err := p.decodeOne(item); err != nil {
@@ -274,7 +279,7 @@ func (p *Param) decode(raw jsontext.Value) error {
 }
 
 func (p *Param) decodeOne(raw jsontext.Value) error {
-	wrong := func() error { return fmt.Errorf("%s: %s is not a JSON %s", p.Property(), raw, p.Type) }
+	wrong := func() error { return fmt.Errorf("%s: %s is not a JSON %s", p.Property(), p.quote(raw), p.Type) }
 	text := string(raw)
 	switch raw.Kind() {
 	case jsontext.KindString:
@@ -296,6 +301,14 @@ func (p *Param) decodeOne(raw jsontext.Value) error {
 		return wrong()
 	}
 	return p.Set(text)
+}
+
+// quote is raw as an error may repeat it.
+func (p *Param) quote(raw jsontext.Value) string {
+	if p.Secret {
+		return "the value"
+	}
+	return string(raw)
 }
 
 // File is the path of a file. A relative path becomes absolute, since the

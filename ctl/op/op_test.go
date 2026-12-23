@@ -5,10 +5,12 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"iter"
 	"math"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -309,6 +311,52 @@ func TestValues(t *testing.T) {
 	} {
 		if got.Text != want {
 			t.Errorf("got %q, want %q", got.Text, want)
+		}
+	}
+}
+
+func TestASecretIsRepeatedNowhere(t *testing.T) {
+	type unlock struct{ Pass op.Secret }
+	operation := onlyOperation(op.New(service(reached), op.Spec[string, unlock, unlock]{
+		Verb: "unlock",
+		Params: func(p *unlock) []op.Param {
+			p.Pass = "default"
+			return []op.Param{op.Arg("pass", &p.Pass, "The passphrase")}
+		},
+		Run: func(_ context.Context, _ string, p unlock) (unlock, error) { return p, nil },
+	}))
+	call := operation.Call()
+	if err := call.Decode(jsontext.Value(`{"pass":"hunter2\n"}`)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := call.Run(t.Context())
+	if err != nil || string(got.Data.(unlock).Pass) != "hunter2\n" {
+		t.Fatalf("got %+v, %v", got.Data, err)
+	}
+	written, err := json.Marshal(got.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema, err := json.Marshal(call.Schema(), json.Deterministic(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const property = `"pass":{"description":"The passphrase","type":"string","writeOnly":true}`
+	if !strings.Contains(string(schema), property) {
+		t.Errorf("the schema is %s, want %s in it", schema, property)
+	}
+	shown := []string{string(written), fmt.Sprintf("%v %+v %#v %s %q %x", got.Data, got.Data, got.Data, got.Data, got.Data, got.Data)}
+	for _, in := range []string{`{"pass":7707}`, `{"pass":["7707"]}`, `{"pass":""}`} {
+		err := operation.Call().Decode(jsontext.Value(in))
+		if op.KindOf(err) != op.Misused {
+			t.Errorf("%s: got %v, want a misuse", in, err)
+			continue
+		}
+		shown = append(shown, err.Error())
+	}
+	for _, text := range shown {
+		if strings.Contains(text, "hunter2") || strings.Contains(text, "7707") || strings.Contains(text, "68756e74657232") {
+			t.Errorf("%q repeats the secret", text)
 		}
 	}
 }

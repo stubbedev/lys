@@ -26,6 +26,9 @@ func (p *Param) schema() map[string]any {
 	if p.Values != nil {
 		value["enum"] = p.Values
 	}
+	if p.Secret {
+		value["writeOnly"] = true
+	}
 	if p.Repeats {
 		value = map[string]any{"type": "array", "items": value}
 	}

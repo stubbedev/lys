@@ -40,6 +40,14 @@ The colour (red, green)
 .TP
 .B "FILE"
 Where to
+.SS "lysctl fruit seal [OPTION]..."
+Seal the basket.
+.TP
+.B "\-\-passphrase \-"
+What opens it again (\- asks for it, or reads standard input)
+.TP
+.B "\-y, \-\-yes"
+Do it without asking
 .SS "lysctl fruit watch [OPTION]..."
 Follow the fruit.
 .SH "OPTIONS"

@@ -76,7 +76,9 @@ What the declaration decides:
   type with `UnmarshalText`; a string type with `Values() []string` is an
   enum. A slice takes many, a pointer stays nil when it is not given, and a
   value that `Params` sets is the default. `.Completing` completes from the
-  service and `.OrStdin` takes `-`.
+  service and `.OrStdin` takes `-`. A passphrase is an `op.Secret`: the
+  command line takes it only as `-`, which asks a person without showing
+  what they type, and it prints as nothing.
 - **Results** carry numbers in the unit their name says (`seconds`): a
   `time.Duration` field has no JSON form and fails. A nil slice is `[]`.
 - **Errors** are returned as the client gives them, wrapped with what was

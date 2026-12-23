@@ -129,7 +129,10 @@ func paramHelp(p *op.Param) string {
 	if p.Default != "" {
 		help += " (" + p.Default + " when left out)"
 	}
-	if p.Stdin {
+	switch {
+	case p.Secret:
+		help += " (- asks for it, or reads standard input)"
+	case p.Stdin:
 		help += " (- reads standard input)"
 	}
 	return help
@@ -145,7 +148,10 @@ func options(c *cobra.Command) section {
 		}
 		if value, ok := f.Value.(flagValue); ok {
 			help = paramHelp(value.param)
-			if value.param.Type != op.Boolean {
+			switch {
+			case value.param.Secret:
+				name += " " + standardInput
+			case value.param.Type != op.Boolean:
 				name += " " + strings.ToUpper(string(value.param.Type))
 			}
 		}

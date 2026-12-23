@@ -31,6 +31,7 @@ func TestOutputMatchesItsGoldens(t *testing.T) {
 		{"help/noun", clitest.Console{}, "fruit"},
 		{"help/operation", clitest.Terminal, "fruit add --help"},
 		{"help/narrow", narrow, "help fruit add"},
+		{"help/secret", clitest.Console{}, "fruit seal --help"},
 		{"help/confirmed", clitest.Console{}, "fruit remove -h"},
 		{"help/completion", clitest.Console{}, "completion --help"},
 		{"man", clitest.Console{}, "man"},
@@ -232,5 +233,38 @@ func TestTheCompletionScriptsAskTheProgram(t *testing.T) {
 		if got.Status != 0 || !strings.Contains(got.Out, "lysctl") || !strings.Contains(got.Out, "__complete") {
 			t.Errorf("%s: status %d, script %.200q", shell, got.Status, got.Out)
 		}
+	}
+}
+
+func TestASecretComesFromAPersonOrAPipeAndIsShownNowhere(t *testing.T) {
+	const asked = "Enter the passphrase: "
+	const place = "lysctl fruit seal: --passphrase: a command line is no place for a secret; give - to be asked for it, or to read it from standard input\nRun 'lysctl fruit seal --help' for how to use it.\n"
+	person := func(input string) clitest.Console {
+		return clitest.Console{Input: input, Interactive: true, Width: 80}
+	}
+	for _, tc := range []struct {
+		name    string
+		console clitest.Console
+		args    string
+		want    clitest.Outcome
+		sealed  string
+	}{
+		{"piped", clitest.Console{Input: "a b\n"}, "--passphrase -", clitest.Outcome{Out: "sealed\n"}, "a b"},
+		{"piped without a line's end", clitest.Console{Input: "a b "}, "--passphrase -", clitest.Outcome{Out: "sealed\n"}, "a b "},
+		{"piped with lines", clitest.Console{Input: "a\nb\r\n"}, "--passphrase=-", clitest.Outcome{Out: "sealed\n"}, "a\nb"},
+		{"typed", person("a b\nleft\n"), "--passphrase -", clitest.Outcome{Out: "sealed\n", Err: asked}, "a b"},
+		{"as JSON", clitest.Console{Input: "a b\n"}, "--passphrase - --json", clitest.Outcome{Out: "\"\"\n"}, "a b"},
+		{"an answer after none", person("y\n"), "", clitest.Outcome{Out: "sealed\n", Err: "Seal it without a passphrase? [y/N] "}, ""},
+		{"on the command line", clitest.Console{}, "--passphrase hunter2", clitest.Outcome{Status: 2, Err: place}, ""},
+		{"nothing piped", clitest.Console{Input: "\n"}, "--passphrase -", clitest.Outcome{Status: 2, Err: "lysctl fruit seal: --passphrase: it is empty\nRun 'lysctl fruit seal --help' for how to use it.\n"}, ""},
+		{"nothing typed", person(""), "--passphrase -", clitest.Outcome{Status: 2, Err: asked + "lysctl fruit seal: --passphrase: it is empty\nRun 'lysctl fruit seal --help' for how to use it.\n"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := fullBasket()
+			got := tc.console.Run(demo(b), append([]string{"fruit", "seal"}, strings.Fields(tc.args)...)...)
+			if got != tc.want || b.sealed != tc.sealed {
+				t.Errorf("got %+v and sealed with %q, want %+v and %q", got, b.sealed, tc.want, tc.sealed)
+			}
+		})
 	}
 }
