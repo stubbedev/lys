@@ -415,7 +415,8 @@
       "ctl/ops/secret",
       "ctl/ops/system",
       "ctl/ops/vault",
-      "ctl/ops/wifi"
+      "ctl/ops/wifi",
+      "ctl/ops/window"
     ],
     "testImports": [
       "lib/testbuild"
@@ -1016,6 +1017,34 @@
       "ctl/ops/opstest",
       "desktop/service/network/networktest",
       "lib/dbustest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "ctl/ops/window": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/action",
+      "ctl/ops/internal/named",
+      "ctl/ops/internal/switched",
+      "lib/wmipc",
+      "lib/wmipc/wmclient"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "slices",
+      "strconv",
+      "strings"
+    ],
+    "testImports": [
+      "ctl/cli/actiontest",
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
       "lib/testbuild",
       "lib/testhome"
     ],
