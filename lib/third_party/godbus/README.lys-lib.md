@@ -170,6 +170,11 @@ Drop the copy once upstream carries every fix below.
   buffer, and holds a header to its declared length as the unix transport
   did. Pinned by `lys_frames_test.go`, with `FuzzReceive` over any bytes in
   reads that end anywhere, with descriptors among them.
+- `object.go`, `createCall`: a call may carry
+  `FlagAllowInteractiveAuthorization`. Upstream documents the flag and then
+  drops it from every call made through an `Object`, so no service was ever told
+  that it may ask the user. Pinned by `dbusx`'s
+  `TestOnlyAnInteractiveCallLetsTheServiceAskTheUser`.
 - `sig.go`, `wireFields`: the fields of a struct that go on the wire are
   found once for each type, for its signature, its encoding and `Store`
   alike.

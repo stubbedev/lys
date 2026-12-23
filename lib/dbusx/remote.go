@@ -63,9 +63,20 @@ func Answering() (context.Context, context.CancelFunc) {
 // the interface. It reads as the service worded it: what was being
 // attempted is the caller's to say.
 func (r Remote) Call(ctx context.Context, method string, out []any, args ...any) error {
-	var flags dbus.Flags
+	return r.call(ctx, 0, method, out, args)
+}
+
+// CallInteractively is Call where the service may have polkit ask the user
+// for a password: the call waits for the answer as long as ctx allows. Any
+// other call says that the user is not to be asked, and is refused where
+// that would be needed.
+func (r Remote) CallInteractively(ctx context.Context, method string, out []any, args ...any) error {
+	return r.call(ctx, dbus.FlagAllowInteractiveAuthorization, method, out, args)
+}
+
+func (r Remote) call(ctx context.Context, flags dbus.Flags, method string, out, args []any) error {
 	if !r.address.Activatable {
-		flags = dbus.FlagNoAutoStart
+		flags |= dbus.FlagNoAutoStart
 	}
 	call := r.obj.CallWithContext(ctx, r.address.Interface+"."+method, flags, args...)
 	if call.Err != nil {

@@ -147,7 +147,7 @@ func main() {
 | Computed and writable properties | `Getters`, `Setters` |
 | A property declared once for its server and its clients | `Property`, or `Plain` when its value crosses the bus as it is |
 | A property that holds its value and is announced when it changes | `NewPublished`, listed in `Published`; `Set`, and `Announce` for one exported after its clients looked |
-| Calling a service's interface | `NewRemote` with an `Address`, `Remote.Call`; `Ask` for a method that returns one value |
+| Calling a service's interface | `NewRemote` with an `Address`, `Remote.Call`; `Ask` for a method that returns one value; `Remote.CallInteractively` where polkit may ask the user |
 | A property read once, or followed | `Read`, `Follow`; `ReadAll`, `FollowAll` for several of one interface |
 | Failing so that the client can tell why | `Refuse` with an error wrapping `ErrNotFound`, `ErrRefused`, `ErrCancelled`, `ErrUnavailable`, `ErrBusy`, `ErrInvalidArgs` or a `NewNamedError` |
 | A signal declared once | `NewSignal`; `Signal[T]` declares, emits and decodes it |

@@ -65,14 +65,14 @@ func Change(ctx context.Context, conn *dbus.Conn, r Request) error {
 	if err != nil {
 		return err
 	}
-	call := conn.Object(Address.Name, Address.Path).CallWithContext(ctx, Interface+"."+ChangeMethod, dbus.FlagAllowInteractiveAuthorization, body)
-	if call.Err == nil {
+	err = dbusx.NewRemote(conn, Address).CallInteractively(ctx, ChangeMethod, nil, body)
+	if err == nil {
 		return nil
 	}
-	if reply, ok := errors.AsType[dbus.Error](call.Err); ok {
+	if reply, ok := errors.AsType[dbus.Error](err); ok {
 		if e, ok := fromBusError(reply); ok {
 			return e
 		}
 	}
-	return fmt.Errorf("accounts: ask %s to make the %s request: %w", Address.Name, r.op(), call.Err)
+	return fmt.Errorf("accounts: ask %s to make the %s request: %w", Address.Name, r.op(), err)
 }

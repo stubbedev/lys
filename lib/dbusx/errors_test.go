@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -277,6 +278,35 @@ func TestACallIsOneMessage(t *testing.T) {
 		if m.Type != dbus.TypeMethodCall || m.Flags != dbus.FlagNoAutoStart {
 			t.Errorf("a call went out as %v with flags %v", m.Type, m.Flags)
 		}
+	}
+}
+
+func TestOnlyAnInteractiveCallLetsTheServiceAskTheUser(t *testing.T) {
+	bus := dbustest.Start(t)
+	answer := serveFailing(t, bus)
+	answer.Store(dbusx.Refuse(dbusx.ErrRefused))
+	var sent []*dbus.Message
+	conn, err := dbus.Connect(bus.Address, dbus.WithOutgoingInterceptor(func(m *dbus.Message) { sent = append(sent, m) }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	sent = nil
+	remote := dbusx.NewRemote(conn, testAddress)
+	requireOnly(t, remote.Call(t.Context(), "Fail", nil), dbusx.ErrRefused)
+	requireOnly(t, remote.CallInteractively(t.Context(), "Fail", nil), dbusx.ErrRefused)
+	var a string
+	var b uint32
+	if err := remote.CallInteractively(t.Context(), "Pair", []any{&a, &b}); err != nil || a != "a" || b != 2 {
+		t.Errorf("Pair = %q, %d, %v", a, b, err)
+	}
+	want := []dbus.Flags{dbus.FlagNoAutoStart, dbus.FlagNoAutoStart | dbus.FlagAllowInteractiveAuthorization, dbus.FlagNoAutoStart | dbus.FlagAllowInteractiveAuthorization}
+	got := make([]dbus.Flags, len(sent))
+	for i, m := range sent {
+		got[i] = m.Flags
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the calls went out with flags %v, want %v", got, want)
 	}
 }
 
