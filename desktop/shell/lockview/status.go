@@ -28,7 +28,8 @@ func MediaIcons() []string { return []string{playIcon, pauseIcon, nextIcon} }
 // local cover image, empty for none.
 type Track struct {
 	Title, Artist, ArtPath string
-	Playing, CanNext       bool
+	Playing                bool
+	CanPlayPause, CanNext  bool
 }
 
 // MediaRow is the lock screen's row under the clock: the cover, the
@@ -107,6 +108,7 @@ func (m *MediaRow) Set(t Track, playing bool) {
 	}
 	m.playIcon.SetThemeName(icon)
 	nameControl(m.Play, name)
+	m.Play.SetVisible(t.CanPlayPause)
 	m.Next.SetVisible(t.CanNext)
 }
 

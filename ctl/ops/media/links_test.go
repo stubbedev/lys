@@ -11,6 +11,7 @@ func TestLinksOnlyItsClient(t *testing.T) {
 		"desktop/feed",
 		"desktop/glob",
 		"desktop/service/mpris",
+		"lib/mpris2",
 		"lib/shellbus",
 	)
 }

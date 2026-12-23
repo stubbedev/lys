@@ -7,14 +7,14 @@ import (
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/lib/dbustest"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/mpris2"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
 func TestStoreReportsTrackChangesOfTheActivePlayer(t *testing.T) {
 	clock := fakeclock.New()
-	vlc := Player{BusName: BusNamePrefix + "vlc", Title: "One", TrackID: "/t/1"}
-	mpv := Player{BusName: BusNamePrefix + "mpv", Title: "Other", TrackID: "/t/1"}
+	vlc := Player{BusName: mpris2.BusNamePrefix + "vlc", Title: "One", TrackID: "/t/1"}
+	mpv := Player{BusName: mpris2.BusNamePrefix + "mpv", Title: "Other", TrackID: "/t/1"}
 	active, inactive := &tracked{Player: vlc}, &tracked{Player: mpv}
 	s := &Service{players: []*tracked{active, inactive}, active: vlc.BusName, now: clock.Now}
 	run := s.requested(func(_ context.Context, _ string) error { return nil })
@@ -68,7 +68,7 @@ func TestStoreReportsTrackChangesOfTheActivePlayer(t *testing.T) {
 
 func TestRequestedCallThatFailsMarksNothing(t *testing.T) {
 	clock := fakeclock.New()
-	vlc := Player{BusName: BusNamePrefix + "vlc", Title: "One"}
+	vlc := Player{BusName: mpris2.BusNamePrefix + "vlc", Title: "One"}
 	followed := &tracked{Player: vlc}
 	s := &Service{players: []*tracked{followed}, active: vlc.BusName, now: clock.Now}
 	failing := s.requested(func(_ context.Context, _ string) error { return ErrNoPlayer })
@@ -84,7 +84,7 @@ func TestRequestedCallThatFailsMarksNothing(t *testing.T) {
 
 func TestDaemonNextFlagsTheTrackChangeItCauses(t *testing.T) {
 	bus := dbustest.Start(t)
-	name := BusNamePrefix + "vlc"
+	name := mpris2.BusNamePrefix + "vlc"
 	player := startFakePlayer(t, bus, name, "First", "Playing")
 	svc, err := New(bus.Conn(t), nil, nil)
 	if err != nil {
@@ -94,12 +94,6 @@ func TestDaemonNextFlagsTheTrackChangeItCauses(t *testing.T) {
 	changes, stop := svc.TrackChanges()
 	defer stop()
 
-	setTrack := func(title, id string) {
-		player.props.SetMust(PlayerIface, "Metadata", map[string]dbus.Variant{
-			"xesam:title":   dbus.MakeVariant(title),
-			"mpris:trackid": dbus.MakeVariant(dbus.ObjectPath(id)),
-		})
-	}
 	next := func() TrackChange {
 		t.Helper()
 		return waittest.For(t, changes, "a track change")
@@ -109,18 +103,18 @@ func TestDaemonNextFlagsTheTrackChangeItCauses(t *testing.T) {
 	if derr := d.Next(""); derr != nil {
 		t.Fatal(derr)
 	}
-	setTrack("Second", "/t/2")
+	setTrack(player, "Second", "/t/2")
 	if c := next(); !c.Requested || c.Player.Title != "Second" {
 		t.Errorf("after the daemon's Next: %+v, want Second, requested", c)
 	}
-	setTrack("Third", "/t/3")
+	setTrack(player, "Third", "/t/3")
 	if c := next(); c.Requested || c.Player.Title != "Third" {
 		t.Errorf("a playlist advance: %+v, want Third, not requested", c)
 	}
 	if derr := d.Previous(""); derr != nil {
 		t.Fatal(derr)
 	}
-	setTrack("Second", "/t/2")
+	setTrack(player, "Second", "/t/2")
 	if c := next(); !c.Requested {
 		t.Errorf("after the daemon's Previous: %+v, want requested", c)
 	}

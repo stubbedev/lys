@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/cli/clitest"
 	"github.com/stubbedev/lys/desktop/service/mpris"
+	"github.com/stubbedev/lys/lib/mpris2"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
 )
@@ -22,10 +23,10 @@ func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSessio
 func TestImportingCostsNothing(t *testing.T) { testbuild.RequireNoInit(t) }
 
 const (
-	vlcID     = mpris.BusNamePrefix + "vlc"
-	spotifyID = mpris.BusNamePrefix + "spotify"
-	tab1ID    = mpris.BusNamePrefix + "chromium.instance1"
-	tab2ID    = mpris.BusNamePrefix + "chromium.instance2"
+	vlcID     = mpris2.BusNamePrefix + "vlc"
+	spotifyID = mpris2.BusNamePrefix + "spotify"
+	tab1ID    = mpris2.BusNamePrefix + "chromium.instance1"
+	tab2ID    = mpris2.BusNamePrefix + "chromium.instance2"
 )
 
 // fakeMedia is a paused VLC, a playing and active Spotify and two players

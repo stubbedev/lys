@@ -11,67 +11,18 @@ import (
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
+	"github.com/stubbedev/lys/lib/mpris2"
+	"github.com/stubbedev/lys/lib/mpris2/mpristest"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/lib/third_party/godbus/prop"
 )
 
-// player is an MPRIS player on the bus that does what it is told.
-type player struct {
-	props *prop.Properties
-	calls dbustest.Var[[]string]
-}
-
-func (p *player) did(call, status string) *dbus.Error {
-	p.calls.Store(append(p.calls.Load(), call))
-	if status != "" {
-		p.props.SetMust(mpris.PlayerIface, "PlaybackStatus", status)
-	}
-	return nil
-}
-
-func (p *player) Play() *dbus.Error      { return p.did("Play", "Playing") }
-func (p *player) Pause() *dbus.Error     { return p.did("Pause", "Paused") }
-func (p *player) PlayPause() *dbus.Error { return p.did("PlayPause", "Paused") }
-func (p *player) Stop() *dbus.Error      { return p.did("Stop", "Stopped") }
-func (p *player) Next() *dbus.Error      { return p.did("Next", "") }
-func (p *player) Previous() *dbus.Error  { return p.did("Previous", "") }
-
-func (p *player) SetPosition(_ dbus.ObjectPath, micros int64) *dbus.Error {
-	p.props.SetMust(mpris.PlayerIface, "Position", micros)
-	return nil
-}
-
-func startPlayer(t *testing.T, id, identity, status string) *player {
+func startPlayer(t *testing.T, id, identity, status string) *mpristest.Player {
 	t.Helper()
-	conn := dbustest.SessionConn(t)
-	p := &player{}
-	var err error
-	if p.props, err = prop.Export(conn, mpris.ObjectPath, prop.Map{
-		mpris.RootIface: {"Identity": {Value: identity, Emit: prop.EmitTrue}},
-		mpris.PlayerIface: {
-			"PlaybackStatus": {Value: status, Emit: prop.EmitTrue},
-			"LoopStatus":     {Value: "None", Writable: true, Emit: prop.EmitTrue},
-			"Shuffle":        {Value: false, Writable: true, Emit: prop.EmitTrue},
-			"Position":       {Value: int64(5_000_000), Emit: prop.EmitFalse},
-			"Volume":         {Value: 0.5, Emit: prop.EmitTrue},
-			"CanSeek":        {Value: true, Emit: prop.EmitTrue},
-			"CanGoNext":      {Value: true, Emit: prop.EmitTrue},
-			"CanGoPrevious":  {Value: false, Emit: prop.EmitTrue},
-			"Metadata": {Emit: prop.EmitTrue, Value: map[string]dbus.Variant{
-				"xesam:title":  dbus.MakeVariant("Song"),
-				"mpris:length": dbus.MakeVariant(int64(60_000_000)),
-			}},
-		},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := conn.Export(p, mpris.ObjectPath, mpris.PlayerIface); err != nil {
-		t.Fatal(err)
-	}
-	dbusxtest.Own(t, conn, id)
-	return p
+	return mpristest.Start(t, dbustest.SessionConn(t), id, mpristest.Properties{
+		"Identity": identity, "PlaybackStatus": status, "Position": int64(5_000_000), "CanGoPrevious": false,
+		"Metadata": mpristest.Metadata(map[string]any{"xesam:title": "Song", "mpris:length": int64(60_000_000)}),
+	})
 }
 
 // serve is the shell with the media service, by its connection.
@@ -131,10 +82,14 @@ func TestTheServiceOverMedia1(t *testing.T) {
 			t.Errorf("%s: got %+v, want %+v", tc.args, got, tc.want)
 		}
 	}
-	if got, want := spotify.calls.Load(), []string{"Pause", "Play", "PlayPause", "Next", "Stop"}; !slices.Equal(got, want) {
+	if got, want := spotify.Calls(), []string{
+		"Pause", "Play", "PlayPause", "Next", "Stop",
+		"SetPosition " + string(mpris2.NoTrack) + " 15s", "SetPosition " + string(mpris2.NoTrack) + " 40s", "SetPosition " + string(mpris2.NoTrack) + " 1m0s",
+		"Set Shuffle true", "Set Shuffle false", "Set LoopStatus Track",
+	}; !slices.Equal(got, want) {
 		t.Errorf("Spotify was asked %q, want %q", got, want)
 	}
-	if got, want := vlc.calls.Load(), []string{"Play"}; !slices.Equal(got, want) {
+	if got, want := vlc.Calls(), []string{"Play"}; !slices.Equal(got, want) {
 		t.Errorf("VLC was asked %q, want %q", got, want)
 	}
 }
@@ -157,7 +112,7 @@ func TestAWatchFollowsThePlayersUntilTheShellLeaves(t *testing.T) {
 		}
 		states = append(states, now.Player.State)
 		if len(states) == 1 {
-			spotify.props.SetMust(mpris.PlayerIface, "PlaybackStatus", "Paused")
+			spotify.Set("PlaybackStatus", "Paused")
 			continue
 		}
 		_ = shell.Close()

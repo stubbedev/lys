@@ -19,20 +19,8 @@ import (
 	"github.com/stubbedev/lys/desktop/glob"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/mpris2"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-)
-
-// D-Bus names of the MPRIS2 surface.
-const (
-	BusNamePrefix = playerNames + "."
-	ObjectPath    = dbus.ObjectPath("/org/mpris/MediaPlayer2")
-	RootIface     = "org.mpris.MediaPlayer2"
-	PlayerIface   = "org.mpris.MediaPlayer2.Player"
-	// noTrack is the MPRIS "no track" object path SetPosition takes when
-	// the player publishes no mpris:trackid.
-	noTrack = dbus.ObjectPath("/org/mpris/MediaPlayer2/TrackList/NoTrack")
-
-	playerNames = "org.mpris.MediaPlayer2"
 )
 
 // ErrNoPlayer reports a control aimed at a bus name the service does
@@ -213,7 +201,7 @@ func New(conn *dbus.Conn, ignored, priority []string) (*Service, error) {
 	}
 	s.membership.Lock()
 	names, err := dbusx.WatchSignals(ctx, conn, dbusx.FromBus(), logFailure,
-		dbusx.OnNameOwnerChanged(s.ownerChanged).WithArg0Namespace(playerNames))
+		dbusx.OnNameOwnerChanged(s.ownerChanged).WithArg0Namespace(mpris2.RootInterface))
 	if err != nil {
 		s.membership.Unlock()
 		cancel()
@@ -237,7 +225,7 @@ func (s *Service) discover() error {
 		return fmt.Errorf("mpris: list names: %w", err)
 	}
 	for _, name := range listed {
-		if strings.HasPrefix(name, BusNamePrefix) && !Ignored(name, s.ignored) {
+		if strings.HasPrefix(name, mpris2.BusNamePrefix) && !Ignored(name, s.ignored) {
 			if err := s.add(name); err != nil {
 				log.Printf("mpris: %v", err)
 			}
@@ -270,7 +258,7 @@ func (s *Service) Close() error {
 // ownerChanged adds, removes, or replaces a player as its bus name
 // changes owner.
 func (s *Service) ownerChanged(change dbusx.OwnerChange, _ dbus.Sequence) error {
-	if !strings.HasPrefix(change.Name, BusNamePrefix) {
+	if !strings.HasPrefix(change.Name, mpris2.BusNamePrefix) {
 		return nil
 	}
 	s.membership.Lock()
@@ -284,7 +272,7 @@ func (s *Service) ownerChanged(change dbusx.OwnerChange, _ dbus.Sequence) error 
 // playerRoutes take over what t announces, once ready is closed.
 func (s *Service) playerRoutes(t *tracked, ready <-chan struct{}) []dbusx.Route {
 	follow := func(of facet) dbusx.Route {
-		return dbusx.On(dbusx.PropertiesChanged, ObjectPath, func(change dbusx.ChangedProperties, sent dbus.Sequence) error {
+		return dbusx.On(dbusx.PropertiesChanged, mpris2.Path, func(change dbusx.ChangedProperties, sent dbus.Sequence) error {
 			<-ready
 			return s.changed(t, of, change, sent)
 		}).WithArg0(of.iface)
@@ -495,7 +483,7 @@ type facet struct {
 }
 
 var root = facet{
-	iface: RootIface,
+	iface: mpris2.RootInterface,
 	properties: []property{
 		{"Identity", func(p *Player, v dbus.Variant) { p.Identity = variantString(v) }},
 		{"DesktopEntry", func(p *Player, v dbus.Variant) { p.DesktopEntry = variantString(v) }},
@@ -504,7 +492,7 @@ var root = facet{
 }
 
 var playback = facet{
-	iface: PlayerIface,
+	iface: mpris2.PlayerInterface,
 	properties: []property{
 		{"PlaybackStatus", func(p *Player, v dbus.Variant) { p.State = StateFromString(variantString(v)) }},
 		{"LoopStatus", func(p *Player, v dbus.Variant) { p.Loop = ParseLoopMode(variantString(v)) }},
@@ -557,7 +545,7 @@ func (p *Player) setTrack(v dbus.Variant) {
 func (s *Service) read(t *tracked, p *Player, of facet) error {
 	ctx, cancel := context.WithTimeout(s.ctx, playerCallTimeout)
 	defer cancel()
-	props, answered, err := dbusx.GetAllAsOf(ctx, s.conn.Object(p.BusName, ObjectPath), of.iface)
+	props, answered, err := dbusx.GetAllAsOf(ctx, s.conn.Object(p.BusName, mpris2.Path), of.iface)
 	if err != nil {
 		return err
 	}
@@ -660,7 +648,7 @@ func (p controlled) cannot(what string) error {
 // call runs one Player-interface method on a player that accepts
 // control.
 func (s *Service) call(ctx context.Context, p controlled, method string, args ...any) error {
-	if err := s.conn.Object(p.BusName, ObjectPath).CallWithContext(ctx, PlayerIface+"."+method, 0, args...).Err; err != nil {
+	if err := s.conn.Object(p.BusName, mpris2.Path).CallWithContext(ctx, mpris2.PlayerInterface+"."+method, 0, args...).Err; err != nil {
 		return fmt.Errorf("%s of %s: %w", method, p.BusName, err)
 	}
 	return nil
@@ -669,7 +657,7 @@ func (s *Service) call(ctx context.Context, p controlled, method string, args ..
 // setProp writes one Player-interface property on a player that
 // accepts control.
 func (s *Service) setProp(ctx context.Context, p controlled, prop string, value any) error {
-	if err := s.conn.Object(p.BusName, ObjectPath).CallWithContext(ctx, dbusx.PropertiesInterface+".Set", 0, PlayerIface, prop, dbus.MakeVariant(value)).Err; err != nil {
+	if err := s.conn.Object(p.BusName, mpris2.Path).CallWithContext(ctx, dbusx.PropertiesInterface+".Set", 0, mpris2.PlayerInterface, prop, dbus.MakeVariant(value)).Err; err != nil {
 		return fmt.Errorf("set %s of %s: %w", prop, p.BusName, err)
 	}
 	return nil
@@ -744,7 +732,7 @@ func (s *Service) SetPosition(ctx context.Context, busName string, pos time.Dura
 	if p.Length > 0 && pos > p.Length {
 		return dbusx.ErrInvalidArgs.Errorf("%v is past the end of the track, which is %v long", pos, p.Length)
 	}
-	track := noTrack
+	track := mpris2.NoTrack
 	if p.TrackID != "" && dbus.ObjectPath(p.TrackID).IsValid() {
 		track = dbus.ObjectPath(p.TrackID)
 	}
@@ -811,7 +799,7 @@ func (s *Service) Position(ctx context.Context, busName string) (time.Duration, 
 	if _, err := s.lookup(busName); err != nil {
 		return 0, err
 	}
-	v, err := dbusx.Get[dbus.Variant](ctx, s.conn.Object(busName, ObjectPath), PlayerIface, "Position")
+	v, err := dbusx.Get[dbus.Variant](ctx, s.conn.Object(busName, mpris2.Path), mpris2.PlayerInterface, "Position")
 	if _, answered := errors.AsType[dbus.Error](err); answered && !dbusx.Gone(err) {
 		return 0, dbusx.ErrUnavailable.Errorf("%s does not tell its position: %v", busName, err)
 	}

@@ -2,86 +2,31 @@ package main
 
 import (
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/mpris2"
+	"github.com/stubbedev/lys/lib/mpris2/mpristest"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/lib/third_party/godbus/prop"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
-// fakePlayer is one MPRIS player on the private bus.
-type fakePlayer struct {
-	mu    sync.Mutex
-	calls []string
-	props *prop.Properties
-}
+var withoutShuffle = mpristest.Properties{"Shuffle": nil}
 
-func (f *fakePlayer) record(call string) *dbus.Error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.calls = append(f.calls, call)
-	return nil
-}
-
-func (f *fakePlayer) PlayPause() *dbus.Error { return f.record("PlayPause") }
-func (f *fakePlayer) Next() *dbus.Error      { return f.record("Next") }
-func (f *fakePlayer) Previous() *dbus.Error  { return f.record("Previous") }
-
-func (f *fakePlayer) Stop() *dbus.Error {
-	f.props.SetMust("org.mpris.MediaPlayer2.Player", "PlaybackStatus", "Stopped")
-	return f.record("Stop")
-}
-
-func (f *fakePlayer) Calls() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]string(nil), f.calls...)
-}
-
-// startPlayer claims org.mpris.MediaPlayer2.<suffix> with the given
-// Player properties; withShuffle adds a writable Shuffle.
-func startPlayer(t *testing.T, suffix, identity, status string, withShuffle bool) *fakePlayer {
+// startPlayer has a player of the name org.mpris.MediaPlayer2.<suffix>
+// that cannot go back.
+func startPlayer(t *testing.T, suffix, identity, status string, but ...mpristest.Properties) *mpristest.Player {
 	t.Helper()
-	conn := dbustest.SessionConn(t)
-	f := &fakePlayer{}
-	path := dbus.ObjectPath("/org/mpris/MediaPlayer2")
-	if err := conn.Export(f, path, "org.mpris.MediaPlayer2.Player"); err != nil {
-		t.Fatal(err)
-	}
-	player := map[string]*prop.Prop{
-		"PlaybackStatus": {Value: status, Emit: prop.EmitTrue},
-		"CanControl":     {Value: true, Emit: prop.EmitTrue},
-		"LoopStatus":     {Value: "None", Writable: true, Emit: prop.EmitTrue},
-		"Volume":         {Value: 0.5, Emit: prop.EmitFalse},
-		"CanGoNext":      {Value: true, Emit: prop.EmitFalse},
-		"CanGoPrevious":  {Value: false, Emit: prop.EmitFalse},
-		"CanSeek":        {Value: true, Emit: prop.EmitFalse},
-		"Metadata": {Value: map[string]dbus.Variant{
-			"xesam:title":  dbus.MakeVariant("Song"),
-			"xesam:artist": dbus.MakeVariant([]string{"A", "B"}),
-			"xesam:album":  dbus.MakeVariant("Record"),
-			"mpris:length": dbus.MakeVariant(int64(185_000_000)),
-		}, Emit: prop.EmitFalse},
-	}
-	if withShuffle {
-		player["Shuffle"] = &prop.Prop{Value: false, Writable: true, Emit: prop.EmitTrue}
-	}
-	props, err := prop.Export(conn, path, prop.Map{
-		"org.mpris.MediaPlayer2":        {"Identity": {Value: identity, Emit: prop.EmitFalse}},
-		"org.mpris.MediaPlayer2.Player": player,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.props = props
-	if reply, err := conn.RequestName("org.mpris.MediaPlayer2."+suffix, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
-		t.Fatalf("claim player: %v %v", reply, err)
-	}
-	return f
+	return mpristest.Start(t, dbustest.SessionConn(t), mpris2.BusNamePrefix+suffix, append([]mpristest.Properties{{
+		"Identity": identity, "PlaybackStatus": status, "CanGoPrevious": false,
+		"Metadata": mpristest.Metadata(map[string]any{
+			"xesam:title":  "Song",
+			"xesam:artist": []string{"A", "B"},
+			"xesam:album":  "Record",
+			"mpris:length": int64(185_000_000),
+		}),
+	}}, but...)...)
 }
 
 func serveMedia(t *testing.T, priority []string) *mpris.Service {
@@ -100,10 +45,10 @@ func TestMediaCommands(t *testing.T) {
 	dbustest.Session(t)
 	// vlc is discovered at start; spotify (and the ignored player)
 	// appear later, so the list order is deterministic.
-	vlc := startPlayer(t, "vlc", "VLC media player", "Paused", false)
+	vlc := startPlayer(t, "vlc", "VLC media player", "Paused", withoutShuffle)
 	c := serveMedia(t, nil)
-	spotify := startPlayer(t, "spotify", "Spotify", "Playing", true)
-	startPlayer(t, "ignored.instance1", "Hidden", "Playing", false)
+	spotify := startPlayer(t, "spotify", "Spotify", "Playing")
+	startPlayer(t, "ignored.instance1", "Hidden", "Playing", withoutShuffle)
 	waittest.Until(t, func() bool { return len(c.Players()) == 2 && activeName(c) == "org.mpris.MediaPlayer2.spotify" }, "both players listed with spotify active")
 
 	steps := []struct {
@@ -136,28 +81,28 @@ func TestMediaCommands(t *testing.T) {
 	if got := strings.Join(vlc.Calls(), ","); got != "Next" {
 		t.Errorf("vlc calls = %s", got)
 	}
-	if got := strings.Join(spotify.Calls(), ","); got != "PlayPause" {
+	if got := strings.Join(spotify.Calls(), ","); got != "PlayPause,Set LoopStatus Track,Set Shuffle false,Set Shuffle true,Set Shuffle true" {
 		t.Errorf("spotify calls = %s", got)
 	}
 }
 
 func TestMediaPriorityAndHotplug(t *testing.T) {
 	dbustest.Session(t)
-	startPlayer(t, "vlc", "VLC", "Playing", false)
+	startPlayer(t, "vlc", "VLC", "Playing", withoutShuffle)
 	c := serveMedia(t, []string{"*firefox*"})
 	if got := activeName(c); got != "org.mpris.MediaPlayer2.vlc" {
 		t.Fatalf("active = %q", got)
 	}
 	// A player matching the priority glob takes over when it appears.
-	startPlayer(t, "firefox.instance_1_2", "Firefox", "Paused", false)
+	startPlayer(t, "firefox.instance_1_2", "Firefox", "Paused", withoutShuffle)
 	waittest.Until(t, func() bool { return activeName(c) == "org.mpris.MediaPlayer2.firefox.instance_1_2" }, "the priority player to take over")
 }
 
 func TestMediaStop(t *testing.T) {
 	dbustest.Session(t)
-	vlc := startPlayer(t, "vlc", "VLC", "Playing", false)
+	vlc := startPlayer(t, "vlc", "VLC", "Playing", withoutShuffle)
 	c := serveMedia(t, nil)
-	spotify := startPlayer(t, "spotify", "Spotify", "Paused", false)
+	spotify := startPlayer(t, "spotify", "Spotify", "Paused", withoutShuffle)
 	waittest.Until(t, func() bool { return len(c.Players()) == 2 && activeName(c) == "org.mpris.MediaPlayer2.vlc" }, "both players listed with vlc active")
 
 	if stdout, stderr, code := runCaptured(t, false, "media", "stop"); code != 0 || stdout != "" || stderr != "" {
@@ -179,7 +124,7 @@ func TestMediaStop(t *testing.T) {
 		t.Errorf("media stop mpv: code %d stderr %q, want the unknown player named", code, stderr)
 	}
 
-	spotify.props.SetMust("org.mpris.MediaPlayer2.Player", "CanControl", false)
+	spotify.Set("CanControl", false)
 	waittest.Until(t, func() bool {
 		for _, p := range c.Players() {
 			if p.BusName == "org.mpris.MediaPlayer2.spotify" {
@@ -230,7 +175,7 @@ func TestMediaErrors(t *testing.T) {
 		t.Errorf("no active: %q", stdout)
 	}
 
-	startPlayer(t, "vlc", "VLC", "Paused", false)
+	startPlayer(t, "vlc", "VLC", "Paused", withoutShuffle)
 	waittest.Until(t, func() bool { return len(c.Players()) == 1 }, "the one player to be listed")
 	cases = []struct {
 		args []string

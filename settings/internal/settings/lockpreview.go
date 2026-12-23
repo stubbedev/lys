@@ -145,7 +145,7 @@ func lockPreviewAccounts() []string {
 
 func lockPreviewTrack() lockview.Track {
 	t := locale.T()
-	return lockview.Track{Title: t.Get("settings-lock-preview-track"), Artist: t.Get("settings-lock-preview-artist"), Playing: true, CanNext: true}
+	return lockview.Track{Title: t.Get("settings-lock-preview-track"), Artist: t.Get("settings-lock-preview-artist"), Playing: true, CanPlayPause: true, CanNext: true}
 }
 
 type lockBackdropKey struct {

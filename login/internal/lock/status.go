@@ -18,7 +18,7 @@ func nowPlayingOf(p mpris.Player, ok bool) (nowPlaying, bool) {
 	if !ok || p.Title == "" {
 		return nowPlaying{}, false
 	}
-	np := nowPlaying{bus: p.BusName, Title: p.Title, Artist: p.Artist, Playing: p.State == mpris.StatePlaying, CanNext: p.CanGoNext}
+	np := nowPlaying{bus: p.BusName, Title: p.Title, Artist: p.Artist, Playing: p.State == mpris.StatePlaying, CanPlayPause: p.CanPlayPause(), CanNext: p.CanGoNext}
 	if path, ok := fileuri.Path(p.ArtURL); ok {
 		np.ArtPath = path
 	}

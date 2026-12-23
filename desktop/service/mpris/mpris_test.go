@@ -3,16 +3,15 @@ package mpris
 import (
 	"context"
 	"errors"
-	"fmt"
 	"math"
 	"slices"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/mpris2"
+	"github.com/stubbedev/lys/lib/mpris2/mpristest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/lib/third_party/godbus/prop"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -56,9 +55,9 @@ func TestLoopModeParseAndCycle(t *testing.T) {
 }
 
 func TestSelectBest(t *testing.T) {
-	vlc := Player{BusName: BusNamePrefix + "vlc"}
-	spotify := Player{BusName: BusNamePrefix + "spotify", State: StatePlaying}
-	mpv := Player{BusName: BusNamePrefix + "mpv"}
+	vlc := Player{BusName: mpris2.BusNamePrefix + "vlc"}
+	spotify := Player{BusName: mpris2.BusNamePrefix + "spotify", State: StatePlaying}
+	mpv := Player{BusName: mpris2.BusNamePrefix + "mpv"}
 	players := []Player{vlc, spotify, mpv}
 
 	if got, _ := SelectBest(players, []string{"*mpv*", "*vlc*"}); got.BusName != mpv.BusName {
@@ -114,7 +113,7 @@ func TestParsePlayer(t *testing.T) {
 		"LoopStatus":     dbus.MakeVariant("Track"),
 		"CanGoNext":      dbus.MakeVariant(true),
 	}
-	p := Player{BusName: BusNamePrefix + "vlc"}
+	p := Player{BusName: mpris2.BusNamePrefix + "vlc"}
 	root.replace(&p, identity)
 	playback.replace(&p, player)
 	if p.Identity != "VLC" || p.DesktopEntry != "vlc" || p.Title != "Song" || p.Artist != "One, Two" || p.Album != "Album" {
@@ -137,7 +136,7 @@ func TestParsePlayer(t *testing.T) {
 		t.Errorf("a changed player = %+v, want it to refuse control, shuffle, at 25%%", p)
 	}
 	playback.replace(&p, nil)
-	if want := (Player{BusName: BusNamePrefix + "vlc", Identity: "VLC", DesktopEntry: "vlc"}); p != want {
+	if want := (Player{BusName: mpris2.BusNamePrefix + "vlc", Identity: "VLC", DesktopEntry: "vlc"}); p != want {
 		t.Errorf("a player that tells nothing any more = %+v, want %+v", p, want)
 	}
 }
@@ -150,101 +149,23 @@ func TestAVolumeThatIsNoShareIsNone(t *testing.T) {
 	}
 }
 
-// fakePlayer is an MPRIS player on the private bus, recording the
-// transport calls it receives.
-type fakePlayer struct {
-	mu    sync.Mutex
-	calls []string
-	fails *dbus.Error
-	props *prop.Properties
-	conn  *dbus.Conn
-}
-
-func (f *fakePlayer) record(call string) *dbus.Error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.calls = append(f.calls, call)
-	return f.fails
-}
-
-func (f *fakePlayer) failWith(failure *dbus.Error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.fails = failure
-}
-
-func (f *fakePlayer) PlayPause() *dbus.Error { return f.record("PlayPause") }
-func (f *fakePlayer) Play() *dbus.Error      { return f.record("Play") }
-func (f *fakePlayer) Pause() *dbus.Error     { return f.record("Pause") }
-func (f *fakePlayer) Next() *dbus.Error      { return f.record("Next") }
-func (f *fakePlayer) Previous() *dbus.Error  { return f.record("Previous") }
-
-func (f *fakePlayer) Stop() *dbus.Error {
-	f.props.SetMust(PlayerIface, "PlaybackStatus", "Stopped")
-	return f.record("Stop")
-}
-
-func (f *fakePlayer) SetPosition(track dbus.ObjectPath, pos int64) *dbus.Error {
-	return f.record("SetPosition " + string(track) + " " + time.Duration(pos*1000).String())
-}
-
-func (f *fakePlayer) Calls() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]string(nil), f.calls...)
-}
-
-func startFakePlayer(t *testing.T, bus *dbustest.Bus, name, title string, status string, but ...func(player map[string]*prop.Prop)) *fakePlayer {
+func startFakePlayer(t *testing.T, bus *dbustest.Bus, name, title, status string, but ...mpristest.Properties) *mpristest.Player {
 	t.Helper()
-	conn := bus.Conn(t)
-	f := &fakePlayer{conn: conn}
-	recordSet := func(c *prop.Change) *dbus.Error { return f.record(fmt.Sprintf("Set %s %v", c.Name, c.Value)) }
-	if err := conn.Export(f, ObjectPath, PlayerIface); err != nil {
-		t.Fatal(err)
-	}
-	player := map[string]*prop.Prop{
-		"PlaybackStatus": {Value: status, Emit: prop.EmitTrue},
-		"LoopStatus":     {Value: "None", Writable: true, Emit: prop.EmitTrue, Callback: recordSet},
-		"Shuffle":        {Value: false, Writable: true, Emit: prop.EmitTrue, Callback: recordSet},
-		"Position":       {Value: int64(42_000_000), Emit: prop.EmitFalse},
-		"Volume":         {Value: 0.5, Emit: prop.EmitTrue},
-		"CanControl":     {Value: true, Emit: prop.EmitTrue},
-		"CanPlay":        {Value: true, Emit: prop.EmitTrue},
-		"CanPause":       {Value: true, Emit: prop.EmitTrue},
-		"CanGoNext":      {Value: true, Emit: prop.EmitTrue},
-		"CanGoPrevious":  {Value: true, Emit: prop.EmitTrue},
-		"CanSeek":        {Value: true, Emit: prop.EmitTrue},
-		"Metadata": {Value: map[string]dbus.Variant{
-			"xesam:title":   dbus.MakeVariant(title),
-			"mpris:trackid": dbus.MakeVariant(dbus.ObjectPath("/t/1")),
-			"mpris:length":  dbus.MakeVariant(int64(120_000_000)),
-		}, Emit: prop.EmitTrue},
-	}
-	for _, change := range but {
-		change(player)
-	}
-	props, err := prop.Export(conn, ObjectPath, prop.Map{
-		RootIface: {
-			"Identity":     {Value: title + " player", Emit: prop.EmitTrue},
-			"DesktopEntry": {Value: "fake", Emit: prop.EmitConst},
-		},
-		PlayerIface: player,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.props = props
-	if reply, err := conn.RequestName(name, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
-		t.Fatalf("request %s: %v %v", name, reply, err)
-	}
-	return f
+	return mpristest.Start(t, bus.Conn(t), name, append([]mpristest.Properties{{
+		"Identity": title + " player", "PlaybackStatus": status, "Position": int64(42_000_000),
+		"Metadata": mpristest.Metadata(map[string]any{
+			"xesam:title":   title,
+			"mpris:trackid": dbus.ObjectPath("/t/1"),
+			"mpris:length":  int64(120_000_000),
+		}),
+	}}, but...)...)
 }
 
 func TestServiceFollowsPlayersOnABus(t *testing.T) {
 	bus := dbustest.Start(t)
-	vlcName := BusNamePrefix + "vlc"
+	vlcName := mpris2.BusNamePrefix + "vlc"
 	vlc := startFakePlayer(t, bus, vlcName, "First", "Paused")
-	startFakePlayer(t, bus, BusNamePrefix+"ignored.instance1", "Hidden", "Playing")
+	startFakePlayer(t, bus, mpris2.BusNamePrefix+"ignored.instance1", "Hidden", "Playing")
 
 	svc, err := New(bus.Conn(t), []string{"*ignored*"}, nil)
 	if err != nil {
@@ -262,7 +183,7 @@ func TestServiceFollowsPlayersOnABus(t *testing.T) {
 	}
 
 	// A PropertiesChanged re-reads the snapshot and ticks.
-	vlc.props.SetMust(PlayerIface, "PlaybackStatus", "Playing")
+	vlc.Set("PlaybackStatus", "Playing")
 	waittest.Until(t, func() bool {
 		p, _ := svc.Active()
 		return p.State == StatePlaying
@@ -270,7 +191,7 @@ func TestServiceFollowsPlayersOnABus(t *testing.T) {
 	waittest.For(t, feed, "a tick for the property change")
 
 	// A second player arriving re-selects: the playing one wins.
-	mpvName := BusNamePrefix + "mpv"
+	mpvName := mpris2.BusNamePrefix + "mpv"
 	mpv := startFakePlayer(t, bus, mpvName, "Second", "Paused")
 	waittest.Until(t, func() bool { return len(svc.Players()) == 2 }, "the second player to arrive")
 	if p, _ := svc.Active(); p.BusName != vlcName {
@@ -283,7 +204,7 @@ func TestServiceFollowsPlayersOnABus(t *testing.T) {
 	if p, _ := svc.Active(); p.BusName != mpvName {
 		t.Errorf("active after SetActive = %q", p.BusName)
 	}
-	if err := svc.SetActive(BusNamePrefix + "ghost"); err == nil {
+	if err := svc.SetActive(mpris2.BusNamePrefix + "ghost"); err == nil {
 		t.Error("SetActive on an unknown player succeeded")
 	}
 
@@ -320,15 +241,15 @@ func TestServiceFollowsPlayersOnABus(t *testing.T) {
 		}
 		return false
 	}, "loop and shuffle")
-	if pos, err := svc.Position(ctx, mpvName); err != nil || pos != 42*time.Second {
-		t.Errorf("position = %v, %v; want 42s", pos, err)
+	if pos, err := svc.Position(ctx, mpvName); err != nil || pos != 30*time.Second {
+		t.Errorf("position = %v, %v; want 30s", pos, err)
 	}
-	if err := svc.PlayPause(ctx, BusNamePrefix+"ghost"); err == nil {
+	if err := svc.PlayPause(ctx, mpris2.BusNamePrefix+"ghost"); err == nil {
 		t.Error("a control on an unknown player succeeded")
 	}
 
 	// The active player leaving re-selects among the rest.
-	if _, err := mpv.conn.ReleaseName(mpvName); err != nil {
+	if _, err := mpv.Conn.ReleaseName(mpvName); err != nil {
 		t.Fatal(err)
 	}
 	waittest.Until(t, func() bool { return len(svc.Players()) == 1 }, "mpv to leave")
@@ -339,7 +260,7 @@ func TestServiceFollowsPlayersOnABus(t *testing.T) {
 
 func TestServiceStop(t *testing.T) {
 	bus := dbustest.Start(t)
-	name := BusNamePrefix + "vlc"
+	name := mpris2.BusNamePrefix + "vlc"
 	vlc := startFakePlayer(t, bus, name, "First", "Playing")
 	svc, err := New(bus.Conn(t), nil, nil)
 	if err != nil {
@@ -358,11 +279,11 @@ func TestServiceStop(t *testing.T) {
 		t.Errorf("calls = %v, want [Stop]", got)
 	}
 
-	if err := svc.Stop(ctx, BusNamePrefix+"ghost"); !errors.Is(err, ErrNoPlayer) {
+	if err := svc.Stop(ctx, mpris2.BusNamePrefix+"ghost"); !errors.Is(err, ErrNoPlayer) {
 		t.Errorf("Stop on an unknown player = %v, want ErrNoPlayer", err)
 	}
 
-	vlc.props.SetMust(PlayerIface, "CanControl", false)
+	vlc.Set("CanControl", false)
 	waittest.Until(t, func() bool {
 		p, _ := svc.Active()
 		return p.RefusesControl
@@ -388,9 +309,9 @@ func TestServiceStop(t *testing.T) {
 
 func TestPropertyWritesRefuseAPlayerThatRefusesControl(t *testing.T) {
 	bus := dbustest.Start(t)
-	lockedName, vlcName := BusNamePrefix+"locked", BusNamePrefix+"vlc"
+	lockedName, vlcName := mpris2.BusNamePrefix+"locked", mpris2.BusNamePrefix+"vlc"
 	locked := startFakePlayer(t, bus, lockedName, "Locked", "Playing")
-	locked.props.SetMust(PlayerIface, "CanControl", false)
+	locked.Set("CanControl", false)
 	vlc := startFakePlayer(t, bus, vlcName, "First", "Playing")
 	svc, err := New(bus.Conn(t), nil, nil)
 	if err != nil {
@@ -430,7 +351,7 @@ func TestPropertyWritesRefuseAPlayerThatRefusesControl(t *testing.T) {
 }
 
 func TestStoreReportsOnlyARealChange(t *testing.T) {
-	p := Player{BusName: BusNamePrefix + ".x", Title: "a"}
+	p := Player{BusName: mpris2.BusNamePrefix + ".x", Title: "a"}
 	followed := &tracked{Player: p}
 	s := &Service{players: []*tracked{followed}}
 	if changed, _, _ := s.store(followed, p); changed {

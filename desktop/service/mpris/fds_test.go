@@ -6,6 +6,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
+	"github.com/stubbedev/lys/lib/mpris2"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -16,14 +17,14 @@ func changedWith(iface string, fd dbus.UnixFD) dbusx.ChangedProperties {
 
 func emitChanged(t *testing.T, conn *dbus.Conn, c dbusx.ChangedProperties) {
 	t.Helper()
-	if err := dbusxtest.EmitPropertiesChanged(conn, ObjectPath, c); err != nil {
+	if err := dbusxtest.EmitPropertiesChanged(conn, mpris2.Path, c); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestTheDescriptorsOfEverySignalTheServiceReadsAreClosed(t *testing.T) {
 	bus := dbustest.Start(t)
-	vlc := startFakePlayer(t, bus, BusNamePrefix+"vlc", "First", "Paused")
+	vlc := startFakePlayer(t, bus, mpris2.BusNamePrefix+"vlc", "First", "Paused")
 	svc, err := New(bus.Conn(t), nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -32,13 +33,13 @@ func TestTheDescriptorsOfEverySignalTheServiceReadsAreClosed(t *testing.T) {
 	pipe := dbustest.NewPipe(t)
 
 	stranger := bus.Conn(t)
-	emitChanged(t, stranger, changedWith(PlayerIface, pipe.Write))
+	emitChanged(t, stranger, changedWith(mpris2.PlayerInterface, pipe.Write))
 	if err := stranger.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
 		t.Fatal(err)
 	}
-	emitChanged(t, vlc.conn, changedWith("org.example.Other", pipe.Write))
-	emitChanged(t, vlc.conn, changedWith(PlayerIface, pipe.Write))
-	vlc.props.SetMust(PlayerIface, "PlaybackStatus", "Playing")
+	emitChanged(t, vlc.Conn, changedWith("org.example.Other", pipe.Write))
+	emitChanged(t, vlc.Conn, changedWith(mpris2.PlayerInterface, pipe.Write))
+	vlc.Set("PlaybackStatus", "Playing")
 	waittest.Until(t, func() bool {
 		p, _ := svc.Active()
 		return p.State == StatePlaying
@@ -71,11 +72,11 @@ func TestCloseClosesTheDescriptorsOfTheSignalsItNeverRead(t *testing.T) {
 	}
 	stalled := stalledPlayer{entered: make(chan struct{}, 1), release: make(chan struct{})}
 	slow := bus.Conn(t)
-	if err := slow.Export(stalled, ObjectPath, dbusx.PropertiesInterface); err != nil {
+	if err := slow.Export(stalled, mpris2.Path, dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { close(stalled.release) })
-	if reply, err := slow.RequestName(BusNamePrefix+"stalled", dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+	if reply, err := slow.RequestName(mpris2.BusNamePrefix+"stalled", dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
 		t.Fatalf("request the stalled player's name: %v %v", reply, err)
 	}
 	waittest.For(t, stalled.entered, "the service to read the stalled player")
@@ -95,7 +96,7 @@ func TestCloseClosesTheDescriptorsOfTheSignalsItNeverRead(t *testing.T) {
 	}
 	pipe := dbustest.NewPipe(t)
 	for range 8 {
-		emitChanged(t, slow, changedWith(PlayerIface, pipe.Write))
+		emitChanged(t, slow, changedWith(mpris2.PlayerInterface, pipe.Write))
 	}
 	if err := markerTick.Emit(slow, "/", struct{}{}); err != nil {
 		t.Fatal(err)

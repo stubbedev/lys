@@ -933,11 +933,11 @@
       "ctl/ops/opstest",
       "lib/dbustest",
       "lib/dbusx",
-      "lib/dbusx/dbusxtest",
+      "lib/mpris2",
+      "lib/mpris2/mpristest",
       "lib/shellbus/shellbustest",
       "lib/testbuild",
-      "lib/testhome",
-      "lib/third_party/godbus/prop"
+      "lib/testhome"
     ],
     "testExternal": [
       "errors",
@@ -3205,6 +3205,7 @@
       "desktop/glob",
       "lib/dbusx",
       "lib/intconv",
+      "lib/mpris2",
       "lib/shellbus",
       "lib/third_party/godbus"
     ],
@@ -3224,9 +3225,9 @@
       "desktop/fakeclock",
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
+      "lib/mpris2/mpristest",
       "lib/shellbus/shellbustest",
       "lib/testhome",
-      "lib/third_party/godbus/prop",
       "lib/waittest"
     ],
     "testExternal": [
@@ -7344,6 +7345,27 @@
       "testing"
     ]
   },
+  "lib/mpris2": {
+    "imports": [
+      "lib/third_party/godbus"
+    ]
+  },
+  "lib/mpris2/mpristest": {
+    "imports": [
+      "lib/dbusx/dbusxtest",
+      "lib/mpris2",
+      "lib/third_party/godbus",
+      "lib/third_party/godbus/prop"
+    ],
+    "external": [
+      "fmt",
+      "maps",
+      "slices",
+      "sync",
+      "testing",
+      "time"
+    ]
+  },
   "lib/networkmanager": {
     "imports": [
       "lib/dbusx",
@@ -10979,10 +11001,11 @@
       "lib/dbustest",
       "lib/exif",
       "lib/logtest",
+      "lib/mpris2",
+      "lib/mpris2/mpristest",
       "lib/sockdir",
       "lib/testbuild",
       "lib/testhome",
-      "lib/third_party/godbus/prop",
       "lib/upower",
       "lib/upower/upowertest",
       "lib/waittest"
@@ -14147,7 +14170,6 @@
       "desktop/service/bluetooth",
       "desktop/service/clipboard",
       "desktop/service/idle/idlepolicy",
-      "desktop/service/mpris",
       "desktop/service/network",
       "desktop/service/network/eaptext",
       "desktop/service/network/vpntext",
@@ -14191,6 +14213,7 @@
       "lib/intconv",
       "lib/logind",
       "lib/logutil",
+      "lib/mpris2",
       "lib/pam",
       "lib/pulse/native",
       "lib/render",
@@ -14636,6 +14659,8 @@
       "lib/fdtest",
       "lib/fileuri",
       "lib/logind/logindtest",
+      "lib/mpris2",
+      "lib/mpris2/mpristest",
       "lib/pulse/native",
       "lib/pulse/pulsetest",
       "lib/shellbus",
@@ -14643,7 +14668,6 @@
       "lib/sockdir",
       "lib/testbuild",
       "lib/testhome",
-      "lib/third_party/godbus/prop",
       "lib/waittest",
       "lib/wmipc",
       "power/autobrightness",

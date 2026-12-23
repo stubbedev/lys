@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
+	"github.com/stubbedev/lys/lib/mpris2"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -31,7 +32,7 @@ func (p *heldPlayer) setStatus(status string) {
 }
 
 func (p *heldPlayer) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error) {
-	if iface != PlayerIface {
+	if iface != mpris2.PlayerInterface {
 		return map[string]dbus.Variant{"Identity": dbus.MakeVariant("Held player")}, nil
 	}
 	p.mu.Lock()
@@ -50,7 +51,7 @@ func (p *heldPlayer) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error)
 }
 
 func TestAChangeSentWhileAPlayerIsReadIsNotOvertakenByTheRead(t *testing.T) {
-	const player = BusNamePrefix + "held"
+	const player = mpris2.BusNamePrefix + "held"
 	t.Run("as it appears", func(t *testing.T) {
 		requireChangeOutlastsRead(t, 1, func(*Service) {})
 	})
@@ -76,7 +77,7 @@ func requireChangeOutlastsRead(t *testing.T, read int, begin func(*Service)) {
 
 	held := &heldPlayer{held: read, status: "Paused", entered: make(chan struct{}), again: make(chan struct{}), release: make(chan struct{})}
 	player := bus.Conn(t)
-	if err := player.Export(held, ObjectPath, dbusx.PropertiesInterface); err != nil {
+	if err := player.Export(held, mpris2.Path, dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
 	}
 	released := false
@@ -88,7 +89,7 @@ func requireChangeOutlastsRead(t *testing.T, read int, begin func(*Service)) {
 	}
 	t.Cleanup(release)
 	const markerName = "org.example.Marker"
-	for _, name := range []string{BusNamePrefix + "held", markerName} {
+	for _, name := range []string{mpris2.BusNamePrefix + "held", markerName} {
 		if reply, err := player.RequestName(name, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
 			t.Fatalf("request %s: %v %v", name, reply, err)
 		}
@@ -107,8 +108,8 @@ func requireChangeOutlastsRead(t *testing.T, read int, begin func(*Service)) {
 	}
 	t.Cleanup(func() { _ = marker.Stop() })
 	held.setStatus("Playing")
-	change := dbusx.ChangedProperties{Interface: PlayerIface, Changed: map[string]dbus.Variant{"PlaybackStatus": dbus.MakeVariant("Playing")}, Invalidated: []string{}}
-	if err := dbusxtest.EmitPropertiesChanged(player, ObjectPath, change); err != nil {
+	change := dbusx.ChangedProperties{Interface: mpris2.PlayerInterface, Changed: map[string]dbus.Variant{"PlaybackStatus": dbus.MakeVariant("Playing")}, Invalidated: []string{}}
+	if err := dbusxtest.EmitPropertiesChanged(player, mpris2.Path, change); err != nil {
 		t.Fatal(err)
 	}
 	if err := markerTick.Emit(player, "/", struct{}{}); err != nil {

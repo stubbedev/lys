@@ -6,16 +6,15 @@ import (
 	"net"
 	"path/filepath"
 	"slices"
-	"sync"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/mpris2"
+	"github.com/stubbedev/lys/lib/mpris2/mpristest"
 	"github.com/stubbedev/lys/lib/sockdir"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/lib/third_party/godbus/prop"
 	"github.com/stubbedev/lys/lib/upower"
 	"github.com/stubbedev/lys/lib/upower/upowertest"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -31,61 +30,21 @@ func (q loopQueue) next(t *testing.T, what string) {
 	waittest.For(t, q, what)()
 }
 
-type fakePlayer struct {
-	mu    sync.Mutex
-	calls []string
-	props *prop.Properties
-}
-
-func (f *fakePlayer) record(call string) *dbus.Error {
-	f.mu.Lock()
-	f.calls = append(f.calls, call)
-	f.mu.Unlock()
-	return nil
-}
-
-func (f *fakePlayer) PlayPause() *dbus.Error { return f.record("PlayPause") }
-func (f *fakePlayer) Next() *dbus.Error      { return f.record("Next") }
-
-func (f *fakePlayer) recorded() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return slices.Clone(f.calls)
-}
-
-func startPlayer(t *testing.T, bus *dbustest.Bus, name, title, status string) *fakePlayer {
+func startPlayer(t *testing.T, bus *dbustest.Bus, name, title, status string) *mpristest.Player {
 	t.Helper()
-	conn := bus.Conn(t)
-	f := &fakePlayer{}
-	if err := conn.Export(f, mpris.ObjectPath, mpris.PlayerIface); err != nil {
-		t.Fatal(err)
-	}
-	props, err := prop.Export(conn, mpris.ObjectPath, prop.Map{
-		mpris.RootIface: {"Identity": {Value: "Fake", Emit: prop.EmitConst}},
-		mpris.PlayerIface: {
-			"PlaybackStatus": {Value: status, Emit: prop.EmitTrue},
-			"Position":       {Value: int64(0), Emit: prop.EmitFalse},
-			"CanGoNext":      {Value: true, Emit: prop.EmitTrue},
-			"Metadata": {Value: map[string]dbus.Variant{
-				"xesam:title":  dbus.MakeVariant(title),
-				"xesam:artist": dbus.MakeVariant([]string{"Miles Davis"}),
-				"mpris:artUrl": dbus.MakeVariant("file:///covers/kind%20of%20blue.png"),
-			}, Emit: prop.EmitTrue},
-		},
+	return mpristest.Start(t, bus.Conn(t), name, mpristest.Properties{
+		"PlaybackStatus": status,
+		"Metadata": mpristest.Metadata(map[string]any{
+			"xesam:title":  title,
+			"xesam:artist": []string{"Miles Davis"},
+			"mpris:artUrl": "file:///covers/kind%20of%20blue.png",
+		}),
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.props = props
-	if reply, err := conn.RequestName(name, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
-		t.Fatalf("own %s: %v %v", name, reply, err)
-	}
-	return f
 }
 
-func awaitCalls(t *testing.T, p *fakePlayer, want []string) {
+func awaitCalls(t *testing.T, p *mpristest.Player, want []string) {
 	t.Helper()
-	waittest.Until(t, func() bool { return slices.Equal(p.recorded(), want) }, fmt.Sprintf("the player calls %v", want))
+	waittest.Until(t, func() bool { return slices.Equal(p.Calls(), want) }, fmt.Sprintf("the player calls %v", want))
 }
 
 type mediaSeen struct {
@@ -107,20 +66,22 @@ func awaitMedia(t *testing.T, loop loopQueue, seen chan mediaSeen, what string, 
 
 func TestTheSessionsPlayerReachesTheLockAndItsButtons(t *testing.T) {
 	bus := dbustest.Session(t)
-	name := mpris.BusNamePrefix + "fake"
+	name := mpris2.BusNamePrefix + "fake"
 	player := startPlayer(t, bus, name, "Blue in Green", "Playing")
 	loop := make(loopQueue, 8)
 	watches := &busWatches{invoke: loop.Invoke}
 	media := newSessionMedia(watches, config.Defaults().Media)
 	seen := make(chan mediaSeen, 8)
 	stop := media.Watch(func(np nowPlaying, ok bool) { seen <- mediaSeen{np, ok} })
-	want := nowPlaying{bus: name, Title: "Blue in Green", Artist: "Miles Davis", ArtPath: "/covers/kind of blue.png", Playing: true, CanNext: true}
+	want := nowPlaying{bus: name, Title: "Blue in Green", Artist: "Miles Davis", ArtPath: "/covers/kind of blue.png", Playing: true, CanPlayPause: true, CanNext: true}
 	awaitMedia(t, loop, seen, "the playing track", func(s mediaSeen) bool { return s.ok && s.np == want })
 	media.PlayPause(name)
 	media.Next(name)
 	awaitCalls(t, player, []string{"PlayPause", "Next"})
-	player.props.SetMust(mpris.PlayerIface, "PlaybackStatus", "Paused")
+	player.Set("PlaybackStatus", "Paused")
 	awaitMedia(t, loop, seen, "the paused track", func(s mediaSeen) bool { return s.ok && !s.np.Playing })
+	player.Set("CanPlay", false)
+	awaitMedia(t, loop, seen, "a track that cannot be resumed", func(s mediaSeen) bool { return s.ok && !s.np.CanPlayPause })
 	stop()
 	watches.wait()
 }
@@ -142,7 +103,7 @@ func TestNoPlayerShowsNoMediaRow(t *testing.T) {
 
 func TestAStoppedWatchPostsNothing(t *testing.T) {
 	bus := dbustest.Session(t)
-	startPlayer(t, bus, mpris.BusNamePrefix+"fake", "Blue in Green", "Playing")
+	startPlayer(t, bus, mpris2.BusNamePrefix+"fake", "Blue in Green", "Playing")
 	loop := make(loopQueue, 8)
 	watches := &busWatches{invoke: loop.Invoke}
 	media := newSessionMedia(watches, config.Defaults().Media)

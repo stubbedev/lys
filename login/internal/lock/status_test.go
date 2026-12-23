@@ -105,7 +105,7 @@ func newStatusRigWith(t *testing.T, edit func(*config.LoginConfig), more func(*D
 	return r
 }
 
-var track = nowPlaying{bus: "org.mpris.MediaPlayer2.fake", Title: "Blue in Green", Artist: "Miles Davis", Playing: true, CanNext: true}
+var track = nowPlaying{bus: "org.mpris.MediaPlayer2.fake", Title: "Blue in Green", Artist: "Miles Davis", Playing: true, CanPlayPause: true, CanNext: true}
 
 func TestTheLockShowsTheTrackAndDrivesThePlayer(t *testing.T) {
 	r := newStatusRig(t, nil)

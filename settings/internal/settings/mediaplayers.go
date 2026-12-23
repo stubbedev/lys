@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/mpris2"
 )
 
 const (
@@ -17,7 +17,7 @@ const (
 )
 
 func playerPattern(busName string) (pattern, name string, ok bool) {
-	rest, ok := strings.CutPrefix(busName, mpris.BusNamePrefix)
+	rest, ok := strings.CutPrefix(busName, mpris2.BusNamePrefix)
 	if !ok || rest == "" {
 		return "", "", false
 	}

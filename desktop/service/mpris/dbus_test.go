@@ -12,16 +12,17 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
+	"github.com/stubbedev/lys/lib/mpris2"
+	"github.com/stubbedev/lys/lib/mpris2/mpristest"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/lib/third_party/godbus/prop"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
 const (
-	vlcID     = BusNamePrefix + "vlc"
-	spotifyID = BusNamePrefix + "spotify"
-	ghostID   = BusNamePrefix + "ghost"
+	vlcID     = mpris2.BusNamePrefix + "vlc"
+	spotifyID = mpris2.BusNamePrefix + "spotify"
+	ghostID   = mpris2.BusNamePrefix + "ghost"
 )
 
 func startService(t *testing.T, bus *dbustest.Bus) *Service {
@@ -57,17 +58,15 @@ func playerNamed(t *testing.T, c *Client, id string) PlayerState {
 	return p
 }
 
-func without(names ...string) func(map[string]*prop.Prop) {
-	return func(player map[string]*prop.Prop) {
-		for _, name := range names {
-			delete(player, name)
-		}
+func without(names ...string) mpristest.Properties {
+	missing := make(mpristest.Properties, len(names))
+	for _, name := range names {
+		missing[name] = nil
 	}
+	return missing
 }
 
-func with(name string, value any) func(map[string]*prop.Prop) {
-	return func(player map[string]*prop.Prop) { player[name].Value = value }
-}
+func with(name string, value any) mpristest.Properties { return mpristest.Properties{name: value} }
 
 func TestTheDaemonTellsEachPlayerAndTheActiveOne(t *testing.T) {
 	bus := dbustest.Start(t)
@@ -135,7 +134,7 @@ func TestAControlReachesThePlayerItNames(t *testing.T) {
 	}
 	for _, target := range []struct {
 		player string
-		fake   *fakePlayer
+		fake   *mpristest.Player
 	}{{"", vlc}, {spotifyID, spotify}} {
 		for _, control := range controlsOf(c) {
 			if err := control.run(t.Context(), target.player); err != nil {
@@ -189,7 +188,7 @@ func TestThePositionIsReadWhenAsked(t *testing.T) {
 	if at, err := c.Position(t.Context(), ""); err != nil || at != 1234*time.Millisecond {
 		t.Errorf("position = %v, %v; want 1.234s", at, err)
 	}
-	vlc.props.SetMust(PlayerIface, "Position", int64(9_000_000))
+	vlc.Set("Position", int64(9_000_000))
 	if at, err := c.Position(t.Context(), vlcID); err != nil || at != 9*time.Second {
 		t.Errorf("the position later = %v, %v; want 9s", at, err)
 	}
@@ -247,7 +246,7 @@ func TestAPlayerThatIsNotThereIsNotFound(t *testing.T) {
 // requireRefused runs the controls of those names, every one for nil, and
 // fails unless the refused ones, and no other, are Unavailable without the
 // player being asked.
-func requireRefused(t *testing.T, c *Client, player *fakePlayer, names, refused []string) {
+func requireRefused(t *testing.T, c *Client, player *mpristest.Player, names, refused []string) {
 	t.Helper()
 	for _, control := range controlsOf(c) {
 		if names != nil && !slices.Contains(names, control.name) {
@@ -265,7 +264,7 @@ func requireRefused(t *testing.T, c *Client, player *fakePlayer, names, refused 
 func TestAPlayerThatCannotIsUnavailableAndNotAsked(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
-		player  func(map[string]*prop.Prop)
+		player  mpristest.Properties
 		refused []string
 	}{
 		{"no control", with("CanControl", false), []string{"Play", "Pause", "PlayPause", "Stop", "Next", "Previous", "SetPosition", "SetShuffle", "ToggleShuffle", "SetLoop"}},
@@ -303,7 +302,7 @@ func TestTheFailureOfAPlayerIsAFailure(t *testing.T) {
 	bus := dbustest.Start(t)
 	vlc := startFakePlayer(t, bus, vlcID, "First", "Playing")
 	c, _ := serveMedia1(t, bus, startService(t, bus), announcePace)
-	vlc.failWith(dbusx.InvalidArgs("the tape is torn"))
+	vlc.FailWith(dbusx.InvalidArgs("the tape is torn"))
 	for _, control := range controlsOf(c) {
 		if err := control.run(t.Context(), ""); dbusxtest.ErrorName(err) != dbusx.NameFailed || !strings.Contains(err.Error(), "the tape is torn") {
 			t.Errorf("%s = %v, want Failed with what the player said", control.name, err)
@@ -331,15 +330,15 @@ func TestAClientFollowsThePlayersAndTheActiveOneTogether(t *testing.T) {
 	if got := next("a new player"); len(got.All) != 1 || got.Active != vlcID {
 		t.Errorf("a player arriving is told as %+v", got)
 	}
-	vlc.props.SetMust(PlayerIface, "PlaybackStatus", "Paused")
+	vlc.Set("PlaybackStatus", "Paused")
 	if got := next("the pause"); got.All[0].State != StatePaused {
 		t.Errorf("the pause is told as %+v", got)
 	}
-	vlc.props.SetMust(RootIface, "Identity", "Renamed")
+	vlc.Set("Identity", "Renamed")
 	if got := next("the new name"); got.All[0].Identity != "Renamed" || got.All[0].Title != "First" {
 		t.Errorf("the new name is told as %+v", got)
 	}
-	if _, err := vlc.conn.ReleaseName(vlcID); err != nil {
+	if _, err := vlc.Conn.ReleaseName(vlcID); err != nil {
 		t.Fatal(err)
 	}
 	if got := next("the player leaving"); len(got.All) != 0 || got.Active != "" {
@@ -347,11 +346,8 @@ func TestAClientFollowsThePlayersAndTheActiveOneTogether(t *testing.T) {
 	}
 }
 
-func setTrack(p *fakePlayer, title, id string) {
-	p.props.SetMust(PlayerIface, "Metadata", map[string]dbus.Variant{
-		"xesam:title":   dbus.MakeVariant(title),
-		"mpris:trackid": dbus.MakeVariant(dbus.ObjectPath(id)),
-	})
+func setTrack(p *mpristest.Player, title, id string) {
+	p.Set("Metadata", mpristest.Metadata(map[string]any{"xesam:title": title, "mpris:trackid": dbus.ObjectPath(id)}))
 }
 
 func TestOnlyWhatARowTellsIsAnnounced(t *testing.T) {
@@ -365,7 +361,7 @@ func TestOnlyWhatARowTellsIsAnnounced(t *testing.T) {
 		t.Errorf("a new track announced %v, want only the players", changed)
 	}
 	for i := range 30 {
-		vlc.props.SetMust(PlayerIface, "Position", int64(i)*1_000_000)
+		vlc.Set("Position", int64(i)*1_000_000)
 		setTrack(vlc, "Second", "/t/3")
 		setTrack(vlc, "Second", "/t/2")
 	}
@@ -389,7 +385,7 @@ func TestADragOfAPlayersVolumeIsNotASignalForEachFrame(t *testing.T) {
 	vlc := startFakePlayer(t, bus, vlcID, "First", "Playing")
 	c, signals := serveMedia1(t, bus, startService(t, bus), time.Hour)
 	for i := 1; i <= 60; i++ {
-		vlc.props.SetMust(PlayerIface, "Volume", float64(i)/64)
+		vlc.Set("Volume", float64(i)/64)
 	}
 	waittest.For(t, signals, "the start of the drag announced")
 	waittest.Until(t, func() bool { return playerNamed(t, c, "").Volume == 100*60/64.0 }, "the end of the drag to be read")
@@ -472,10 +468,10 @@ type scriptedPlayer struct {
 func startScriptedPlayer(t *testing.T, bus *dbustest.Bus, title string, answering func(p *scriptedPlayer, read int)) *scriptedPlayer {
 	t.Helper()
 	p := &scriptedPlayer{conn: bus.Conn(t), reads: map[string]int{}, props: map[string]map[string]dbus.Variant{
-		RootIface: {"Identity": dbus.MakeVariant("One")}, PlayerIface: titled(title),
+		mpris2.RootInterface: {"Identity": dbus.MakeVariant("One")}, mpris2.PlayerInterface: titled(title),
 	}}
 	p.answering = func(read int) { answering(p, read) }
-	if err := p.conn.Export(p, ObjectPath, dbusx.PropertiesInterface); err != nil {
+	if err := p.conn.Export(p, mpris2.Path, dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
 	}
 	dbusxtest.Own(t, p.conn, vlcID)
@@ -493,7 +489,7 @@ func (p *scriptedPlayer) GetAll(iface string) (map[string]dbus.Variant, *dbus.Er
 	p.reads[iface]++
 	read, props := p.reads[iface], p.props[iface]
 	p.mu.Unlock()
-	if iface == PlayerIface {
+	if iface == mpris2.PlayerInterface {
 		p.answering(read)
 	}
 	return props, nil
@@ -509,7 +505,7 @@ func (p *scriptedPlayer) requireReads(t *testing.T, root, playback int) {
 	t.Helper()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.reads[RootIface] != root || p.reads[PlayerIface] != playback {
+	if p.reads[mpris2.RootInterface] != root || p.reads[mpris2.PlayerInterface] != playback {
 		t.Errorf("the player was read %v, want its root %d and its playback %d times", p.reads, root, playback)
 	}
 }
@@ -529,11 +525,11 @@ func TestAChangeIsTakenFromItsSignalWithoutARead(t *testing.T) {
 	player := startScriptedPlayer(t, bus, "A", silently)
 	svc := startService(t, bus)
 	for _, title := range []string{"B", "C", "D"} {
-		player.announce(t, PlayerIface, titled(title))
+		player.announce(t, mpris2.PlayerInterface, titled(title))
 	}
-	player.announce(t, PlayerIface, map[string]dbus.Variant{"PlaybackStatus": dbus.MakeVariant("Playing")})
-	player.announce(t, PlayerIface, map[string]dbus.Variant{"Shuffle": dbus.MakeVariant(true)}, "Rate", "Position")
-	player.announce(t, RootIface, map[string]dbus.Variant{"Identity": dbus.MakeVariant("Two")})
+	player.announce(t, mpris2.PlayerInterface, map[string]dbus.Variant{"PlaybackStatus": dbus.MakeVariant("Playing")})
+	player.announce(t, mpris2.PlayerInterface, map[string]dbus.Variant{"Shuffle": dbus.MakeVariant(true)}, "Rate", "Position")
+	player.announce(t, mpris2.RootInterface, map[string]dbus.Variant{"Identity": dbus.MakeVariant("Two")})
 	want := Player{BusName: vlcID, Identity: "Two", Title: "D", State: StatePlaying, Shuffle: ShuffleOn}
 	untilActive(t, svc, "every change", func(p Player) bool { return p == want })
 	player.requireReads(t, 1, 1)
@@ -543,8 +539,8 @@ func TestAPropertyThatChangedWithoutItsValueIsRead(t *testing.T) {
 	bus := dbustest.Start(t)
 	player := startScriptedPlayer(t, bus, "A", silently)
 	svc := startService(t, bus)
-	player.set(PlayerIface, titled("B"))
-	player.announce(t, PlayerIface, map[string]dbus.Variant{}, "Metadata")
+	player.set(mpris2.PlayerInterface, titled("B"))
+	player.announce(t, mpris2.PlayerInterface, map[string]dbus.Variant{}, "Metadata")
 	untilActive(t, svc, "the new title", func(p Player) bool { return p.Title == "B" })
 	player.requireReads(t, 1, 2)
 }
@@ -553,11 +549,11 @@ func TestAChangeOlderThanAReadDoesNotUndoIt(t *testing.T) {
 	bus := dbustest.Start(t)
 	player := startScriptedPlayer(t, bus, "new", func(p *scriptedPlayer, read int) {
 		if read == 1 {
-			p.announce(t, PlayerIface, titled("old"))
+			p.announce(t, mpris2.PlayerInterface, titled("old"))
 		}
 	})
 	svc := startService(t, bus)
-	player.announce(t, RootIface, map[string]dbus.Variant{"Identity": dbus.MakeVariant("Two")})
+	player.announce(t, mpris2.RootInterface, map[string]dbus.Variant{"Identity": dbus.MakeVariant("Two")})
 	untilActive(t, svc, "the change behind the old one", func(p Player) bool { return p.Identity == "Two" })
 	if p, _ := svc.Active(); p.Title != "new" {
 		t.Errorf("a change sent before the player answered left the title %q, want what it answered", p.Title)
@@ -569,13 +565,13 @@ func TestAControlWhoseChangeIsAlreadyReadCostsOneRead(t *testing.T) {
 	bus := dbustest.Start(t)
 	player := startScriptedPlayer(t, bus, "A", func(p *scriptedPlayer, read int) {
 		if read == 2 {
-			p.announce(t, PlayerIface, titled("B"))
+			p.announce(t, mpris2.PlayerInterface, titled("B"))
 		}
 	})
 	svc := startService(t, bus)
-	player.set(PlayerIface, titled("B"))
+	player.set(mpris2.PlayerInterface, titled("B"))
 	svc.reread(vlcID)
-	player.announce(t, RootIface, map[string]dbus.Variant{"Identity": dbus.MakeVariant("Two")})
+	player.announce(t, mpris2.RootInterface, map[string]dbus.Variant{"Identity": dbus.MakeVariant("Two")})
 	untilActive(t, svc, "the change behind it", func(p Player) bool { return p.Identity == "Two" && p.Title == "B" })
 	player.requireReads(t, 1, 2)
 }
@@ -584,7 +580,7 @@ func TestTheDescriptorsAPlayerAnswersWithAreClosed(t *testing.T) {
 	bus := dbustest.Start(t)
 	pipe := dbustest.NewPipe(t)
 	player := startScriptedPlayer(t, bus, "A", silently)
-	player.set(PlayerIface, map[string]dbus.Variant{"Handle": dbus.MakeVariant(pipe.Write)})
+	player.set(mpris2.PlayerInterface, map[string]dbus.Variant{"Handle": dbus.MakeVariant(pipe.Write)})
 	svc := startService(t, bus)
 	if len(svc.Players()) != 1 {
 		t.Fatal("the player is not tracked")

@@ -13,9 +13,9 @@ func TestTheMediaRowShowsATrackAndHidesWithoutOne(t *testing.T) {
 	if m.Root.Visible() {
 		t.Fatal("a new media row shows before a track")
 	}
-	m.Set(Track{Title: "Blue in Green", Artist: "Miles Davis", Playing: true, CanNext: true}, true)
-	if !m.Root.Visible() || m.Title.Text() != "Blue in Green" || m.Artist.Text() != "Miles Davis" || !m.Next.Visible() {
-		t.Errorf("a playing track shows %v, reading %q by %q, next %v", m.Root.Visible(), m.Title.Text(), m.Artist.Text(), m.Next.Visible())
+	m.Set(Track{Title: "Blue in Green", Artist: "Miles Davis", Playing: true, CanPlayPause: true, CanNext: true}, true)
+	if !m.Root.Visible() || m.Title.Text() != "Blue in Green" || m.Artist.Text() != "Miles Davis" || !m.Play.Visible() || !m.Next.Visible() {
+		t.Errorf("a playing track shows %v, reading %q by %q, play %v, next %v", m.Root.Visible(), m.Title.Text(), m.Artist.Text(), m.Play.Visible(), m.Next.Visible())
 	}
 	if m.Play.AccessibleName() != i18n.T("lock-media-pause") || m.Play.TooltipText() != i18n.T("lock-media-pause") {
 		t.Errorf("a playing track's button is named %q, tipped %q", m.Play.AccessibleName(), m.Play.TooltipText())
@@ -30,8 +30,8 @@ func TestTheMediaRowShowsATrackAndHidesWithoutOne(t *testing.T) {
 		t.Errorf("the next button is tipped %q", m.Next.TooltipText())
 	}
 	m.Set(Track{Title: "So What"}, true)
-	if m.Artist.Visible() || m.Next.Visible() || m.Play.AccessibleName() != i18n.T("lock-media-play") {
-		t.Errorf("a paused track without artist or next shows artist %v, next %v, button %q", m.Artist.Visible(), m.Next.Visible(), m.Play.AccessibleName())
+	if m.Artist.Visible() || m.Play.Visible() || m.Next.Visible() || m.Play.AccessibleName() != i18n.T("lock-media-play") {
+		t.Errorf("a paused track without artist, play or next shows artist %v, play %v, next %v, button %q", m.Artist.Visible(), m.Play.Visible(), m.Next.Visible(), m.Play.AccessibleName())
 	}
 	if got := m.playIcon.Name(); got != "ld-circle-play-symbolic" {
 		t.Errorf("a paused track's button draws %s, want the circled play beside the circled pause", got)

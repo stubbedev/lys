@@ -4,11 +4,12 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/mpris2"
 )
 
 func TestCloseHandsASharedConnectionBack(t *testing.T) {
 	bus := dbustest.Start(t)
-	startFakePlayer(t, bus, BusNamePrefix+"vlc", "First", "Paused")
+	startFakePlayer(t, bus, mpris2.BusNamePrefix+"vlc", "First", "Paused")
 	conn := bus.Conn(t)
 	svc, err := New(conn, nil, nil)
 	if err != nil {
