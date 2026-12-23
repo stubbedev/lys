@@ -6,6 +6,7 @@ import (
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/audio"
+	"github.com/stubbedev/lys/ctl/ops/auth"
 	"github.com/stubbedev/lys/ctl/ops/system"
 )
 
@@ -13,6 +14,7 @@ import (
 func Nouns(c *dial.Connections) []op.Noun {
 	return []op.Noun{
 		audio.Noun(c),
+		auth.Noun(c),
 		system.Noun(),
 	}
 }

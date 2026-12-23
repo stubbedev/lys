@@ -383,6 +383,7 @@
       "ctl/dial",
       "ctl/op",
       "ctl/ops/audio",
+      "ctl/ops/auth",
       "ctl/ops/system"
     ],
     "testImports": [
@@ -424,6 +425,31 @@
       "errors",
       "reflect",
       "slices",
+      "testing"
+    ]
+  },
+  "ctl/ops/auth": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "lib/third_party/godbus",
+      "polkit/retained"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "slices",
+      "time"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "lib/dbustest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
       "testing"
     ]
   },
