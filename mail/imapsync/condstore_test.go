@@ -1,7 +1,6 @@
 package imapsync
 
 import (
-	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -146,8 +145,8 @@ func TestAQResyncResyncTakesExpungesAndFlagsFromTheSelectAlone(t *testing.T) {
 	since := len(srv.Commands())
 	f.engine.Kick()
 	waittest.Until(t, func() bool {
-		flags, err := f.store.FlagsByUID(context.Background(), stored.ID)
-		return err == nil && len(flags) == 2 && flags[1].Flags.Seen()
+		locs := byUID(t, f, polled)
+		return len(locs) == 2 && locs[1].Flags.Seen()
 	}, "the expunge and the read flag made elsewhere to arrive")
 	r := resync{f: f, commands: srv.Commands()[since:]}
 	want := fmt.Sprintf("SELECT %q (QRESYNC (%d %d))", polled, stored.State.UIDValidity, stored.State.HighestModSeq)

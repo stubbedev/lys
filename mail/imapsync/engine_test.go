@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/mail/rawcache"
 	"github.com/stubbedev/lys/mail/security"
 	"github.com/stubbedev/lys/mail/store"
+	"github.com/stubbedev/lys/mail/store/sqlcount"
 	"github.com/stubbedev/lys/mail/third_party/goimap"
 	"github.com/stubbedev/lys/mail/third_party/goimap/imapclient"
 )
@@ -79,6 +80,7 @@ func (excerpter) Excerpts(_ context.Context, raws [][]byte) ([]string, error) {
 type fixture struct {
 	srv    *imaptest.Server
 	store  *store.Store
+	sql    *sqlcount.Counter
 	cache  *rawcache.Cache
 	events *recorder
 	engine *Engine
@@ -101,12 +103,13 @@ func password(secret string) Credentials {
 
 func newFixture(t testing.TB, srv *imaptest.Server, a account.Account, creds Credentials, backoff Backoff) *fixture {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "mail.db"))
+	driver, counter := sqlcount.Register()
+	st, err := store.OpenDriver(driver, filepath.Join(t.TempDir(), "mail.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	f := &fixture{srv: srv, store: st, cache: newCache(t), events: newRecorder()}
+	f := &fixture{srv: srv, store: st, sql: counter, cache: newCache(t), events: newRecorder()}
 	f.engine, err = New(context.Background(), Config{
 		Account: a, Dial: srv.Dial, Store: st, Excerpts: excerpter{}, Cache: f.cache, Events: f.events,
 		Credentials: creds,

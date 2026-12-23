@@ -187,13 +187,9 @@ func (c *conn) retake(ctx context.Context, folder store.FolderID, name string, p
 	for _, p := range pending {
 		uids.AddNum(imap.UID(p.UID))
 	}
-	bufs, err := c.c.Fetch(uids, &imap.FetchOptions{UID: true, Flags: true}).Collect()
+	updates, err := c.fetchFlags(name, uids, &imap.FetchOptions{UID: true, Flags: true}, "fetch the flags the server kept")
 	if err != nil {
-		return e.fail(name, "fetch the flags the server kept", err)
-	}
-	updates := make([]store.FlagUpdate, len(bufs))
-	for i, b := range bufs {
-		updates[i] = store.FlagUpdate{UID: store.UID(b.UID), Flags: flagsOf(b.Flags)}
+		return err
 	}
 	if err := e.cfg.Store.SetFlags(ctx, folder, updates); err != nil {
 		return e.fail(name, "store the flags the server kept", err)

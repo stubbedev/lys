@@ -21,9 +21,9 @@ import (
 )
 
 const (
-	deleteBatch = 1000
-	maxRefs     = 64
-	maxReaders  = 4
+	writeBatch = 1000
+	maxRefs    = 64
+	maxReaders = 4
 )
 
 var (
@@ -63,11 +63,15 @@ const (
 	messageFlagsSQL = `UPDATE messages SET flags = (?1 & ~pending) | (flags & pending) WHERE folder = ?2 AND uid = ?3`
 	flagsChangeSQL  = `UPDATE messages SET flags = (flags & ~?1) | ?2, pending = pending | ?1
 		WHERE id IN (SELECT value FROM json_each(?3))`
+	flagsSetSQL = `UPDATE messages SET flags = (u.value ->> 'Flags' & ~pending) | (flags & pending) FROM json_each(?2) u
+		WHERE messages.id = (SELECT m.id FROM messages m WHERE m.folder = ?1 AND m.uid = u.value ->> 'UID')
+		AND flags & ~pending != u.value ->> 'Flags' & ~pending`
 	flagsPushedSQL = `UPDATE messages SET pending = pending & ~(?1 & ~((flags | ?2) & ~(flags & ?2))) WHERE id = ?3`
 	messageDropSQL = `DELETE FROM messages WHERE folder = ? AND uid = ?`
-	uidFlagsSQL    = `SELECT uid, flags FROM messages WHERE folder = ? ORDER BY uid`
-	uidMinSQL      = `SELECT uid FROM messages WHERE folder = ? ORDER BY uid LIMIT 1`
-	uidMaxSQL      = `SELECT uid FROM messages WHERE folder = ? ORDER BY uid DESC LIMIT 1`
+	uidsWithinSQL  = `SELECT m.uid FROM json_each(?2) s CROSS JOIN messages m
+		ON m.folder = ?1 AND m.uid BETWEEN s.value ->> 'Low' AND s.value ->> 'High'`
+	uidMinSQL = `SELECT uid FROM messages WHERE folder = ? ORDER BY uid LIMIT 1`
+	uidMaxSQL = `SELECT uid FROM messages WHERE folder = ? ORDER BY uid DESC LIMIT 1`
 
 	summaryColumns = `m.id, m.thread, m.date, a.name, m.sender_name, m.sender_addr, m.subject, m.snippet, m.flags, m.attachments`
 	summaryAccount = ` JOIN folders f ON f.id = m.folder JOIN accounts a ON a.id = f.account`
@@ -93,6 +97,8 @@ const (
 		WHERE m.message_id = ? AND f.account = ? ORDER BY m.id LIMIT ?`
 )
 
+const Driver = "sqlite"
+
 type Store struct {
 	write, read *sql.DB
 	path        string
@@ -112,11 +118,13 @@ func writerDSN(path string) string { return dsn(path, "_txlock", "immediate") }
 
 func readerDSN(path string) string { return dsn(path, "_query_only", "1") }
 
-func Open(path string) (*Store, error) {
+func Open(path string) (*Store, error) { return OpenDriver(Driver, path) }
+
+func OpenDriver(driver, path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("mail store %s: create its directory: %w", path, err)
 	}
-	write, err := sql.Open("sqlite", writerDSN(path))
+	write, err := sql.Open(driver, writerDSN(path))
 	if err != nil {
 		return nil, fmt.Errorf("mail store %s: open: %w", path, err)
 	}
@@ -125,7 +133,7 @@ func Open(path string) (*Store, error) {
 		_ = write.Close()
 		return nil, fmt.Errorf("mail store %s: %w", path, err)
 	}
-	read, err := sql.Open("sqlite", readerDSN(path))
+	read, err := sql.Open(driver, readerDSN(path))
 	if err != nil {
 		_ = write.Close()
 		return nil, fmt.Errorf("mail store %s: open for reading: %w", path, err)
@@ -329,7 +337,7 @@ func (s *Store) clearFolder(ctx context.Context, id FolderID) error {
 	for {
 		var n int64
 		err := s.inTx(ctx, fmt.Sprintf("clear folder %d", id), func(tx *sql.Tx) error {
-			res, err := tx.ExecContext(ctx, folderMessagesSQL, id, deleteBatch)
+			res, err := tx.ExecContext(ctx, folderMessagesSQL, id, writeBatch)
 			if err != nil {
 				return err
 			}
@@ -339,7 +347,7 @@ func (s *Store) clearFolder(ctx context.Context, id FolderID) error {
 		if err != nil {
 			return err
 		}
-		if n < deleteBatch {
+		if n < writeBatch {
 			return nil
 		}
 	}
@@ -497,15 +505,31 @@ func addMessage(ctx context.Context, tx *sql.Tx, f Folder, m NewMessage) (Messag
 	return id, nil
 }
 
-func (s *Store) SetFlags(ctx context.Context, folder FolderID, updates []FlagUpdate) error {
-	return s.inTx(ctx, fmt.Sprintf("store the flags of %d messages in folder %d", len(updates), folder), func(tx *sql.Tx) error {
-		for _, u := range updates {
-			if _, err := tx.ExecContext(ctx, messageFlagsSQL, uint8(u.Flags&flagsMask), folder, uint32(u.UID)); err != nil {
-				return fmt.Errorf("uid %d: %w", u.UID, err)
-			}
+func latestFlags(updates []FlagUpdate) []FlagUpdate {
+	sorted := slices.Clone(updates)
+	slices.SortStableFunc(sorted, func(a, b FlagUpdate) int { return cmp.Compare(a.UID, b.UID) })
+	latest := sorted[:0]
+	for i, u := range sorted {
+		if i+1 < len(sorted) && sorted[i+1].UID == u.UID {
+			continue
 		}
-		return nil
-	})
+		latest = append(latest, FlagUpdate{UID: u.UID, Flags: u.Flags & flagsMask})
+	}
+	return latest
+}
+
+func (s *Store) SetFlags(ctx context.Context, folder FolderID, updates []FlagUpdate) error {
+	for chunk := range slices.Chunk(latestFlags(updates), writeBatch) {
+		what := fmt.Sprintf("store the flags of %d messages in folder %d from uid %d on", len(chunk), folder, chunk[0].UID)
+		list, err := jsonList(chunk)
+		if err != nil {
+			return fmt.Errorf("%s: %w", what, err)
+		}
+		if _, err := s.write.ExecContext(ctx, flagsSetSQL, folder, list); err != nil {
+			return fmt.Errorf("%s: %w", what, err)
+		}
+	}
+	return nil
 }
 
 func (s *Store) ChangeFlags(ctx context.Context, ids []MessageID, flag Flags, set bool) error {
@@ -555,7 +579,7 @@ func (s *Store) Pushed(ctx context.Context, done []Pending) error {
 }
 
 func (s *Store) RemoveUIDs(ctx context.Context, folder FolderID, uids []UID) error {
-	for chunk := range slices.Chunk(uids, deleteBatch) {
+	for chunk := range slices.Chunk(uids, writeBatch) {
 		err := s.inTx(ctx, fmt.Sprintf("remove %d messages from folder %d", len(chunk), folder), func(tx *sql.Tx) error {
 			for _, uid := range chunk {
 				if _, err := tx.ExecContext(ctx, messageDropSQL, folder, uint32(uid)); err != nil {
@@ -571,23 +595,30 @@ func (s *Store) RemoveUIDs(ctx context.Context, folder FolderID, uids []UID) err
 	return nil
 }
 
-func (s *Store) FlagsByUID(ctx context.Context, folder FolderID) ([]FlagUpdate, error) {
-	rows, err := s.read.QueryContext(ctx, uidFlagsSQL, folder)
+func (s *Store) UIDsWithin(ctx context.Context, folder FolderID, spans []UIDSpan) ([]UID, error) {
+	if len(spans) == 0 {
+		return nil, nil
+	}
+	what := fmt.Sprintf("the messages of folder %d within %d spans of uids", folder, len(spans))
+	list, err := jsonList(spans)
 	if err != nil {
-		return nil, fmt.Errorf("list the flags of folder %d: %w", folder, err)
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	rows, err := s.read.QueryContext(ctx, uidsWithinSQL, folder, list)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
 	}
 	defer func() { _ = rows.Close() }()
-	var out []FlagUpdate
+	var out []UID
 	for rows.Next() {
 		var uid uint32
-		var flags uint8
-		if err := rows.Scan(&uid, &flags); err != nil {
-			return nil, fmt.Errorf("list the flags of folder %d: %w", folder, err)
+		if err := rows.Scan(&uid); err != nil {
+			return nil, fmt.Errorf("%s: %w", what, err)
 		}
-		out = append(out, FlagUpdate{UID: UID(uid), Flags: Flags(flags)})
+		out = append(out, UID(uid))
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list the flags of folder %d: %w", folder, err)
+		return nil, fmt.Errorf("%s: %w", what, err)
 	}
 	return out, nil
 }

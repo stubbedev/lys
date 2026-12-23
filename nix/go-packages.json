@@ -10087,7 +10087,8 @@
       "lib/waittest",
       "mail/imapsync/imaptest",
       "mail/oauth/oauthtest",
-      "mail/security"
+      "mail/security",
+      "mail/store/sqlcount"
     ],
     "testExternal": [
       "bufio",
@@ -10545,6 +10546,19 @@
     ],
     "testExternal": [
       "testing"
+    ]
+  },
+  "mail/store/sqlcount": {
+    "external": [
+      "context",
+      "database/sql",
+      "database/sql/driver",
+      "fmt",
+      "modernc.org/sqlite",
+      "slices",
+      "strings",
+      "sync",
+      "sync/atomic"
     ]
   },
   "mail/submit": {

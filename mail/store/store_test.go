@@ -358,7 +358,7 @@ func TestResetFolderEmptiesItAndRecordsTheNewState(t *testing.T) {
 	ctx := context.Background()
 	f := folderOf(t, s, "work", "INBOX")
 	var msgs []NewMessage
-	for uid := UID(1); uid <= deleteBatch+10; uid++ {
+	for uid := UID(1); uid <= writeBatch+10; uid++ {
 		msgs = append(msgs, message(uid, 0, ""))
 	}
 	add(t, s, f, msgs...)
@@ -579,7 +579,7 @@ func TestEveryQueryUsesItsIndexAtMailboxSize(t *testing.T) {
 		{"folder by id", folderByIDSQL, []any{1}, []string{"SEARCH folders USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"folder state", folderStateSQL, []any{1, 1, 1, 1}, []string{"SEARCH folders USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"folder drop", folderDropSQL, []any{1}, []string{"SEARCH folders USING INTEGER PRIMARY KEY (rowid=?)"}},
-		{"folder messages", folderMessagesSQL, []any{1, deleteBatch}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)", "SEARCH messages USING COVERING INDEX messages_by_uid (folder=?)"}},
+		{"folder messages", folderMessagesSQL, []any{1, writeBatch}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)", "SEARCH messages USING COVERING INDEX messages_by_uid (folder=?)"}},
 		{"thread refs", threadRefsSQL, []any{1, refs}, []string{"SEARCH thread_refs USING PRIMARY KEY (account=? AND message_id=?)"}},
 		{"thread new", threadNewSQL, []any{1}, nil},
 		{"thread messages", threadMessagesSQL, []any{1, 2}, []string{"SEARCH messages USING COVERING INDEX messages_by_thread (thread=?)"}},
@@ -593,7 +593,8 @@ func TestEveryQueryUsesItsIndexAtMailboxSize(t *testing.T) {
 		{"flags pushed", flagsPushedSQL, []any{1, 1, 1}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"pending", pendingSQL, []any{1}, []string{"SEARCH f USING COVERING INDEX folders_by_name (account=?)", "SEARCH m USING INDEX messages_pending (folder=?)"}},
 		{"message drop", messageDropSQL, []any{1, 5}, []string{"SEARCH messages USING INDEX messages_by_uid (folder=? AND uid=?)"}},
-		{"flags by uid", uidFlagsSQL, []any{1}, []string{"SEARCH messages USING COVERING INDEX messages_flags (folder=?)"}},
+		{"flags set", flagsSetSQL, []any{1, `[{"UID":5,"Flags":1}]`}, []string{"SCAN u VIRTUAL TABLE INDEX", "SEARCH m USING COVERING INDEX messages_by_uid (folder=? AND uid=?)", "SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"uids within", uidsWithinSQL, []any{1, `[{"Low":5,"High":6}]`}, []string{"SCAN s VIRTUAL TABLE INDEX", "SEARCH m USING COVERING INDEX messages_by_uid (folder=? AND uid>? AND uid<?)"}},
 		{"lowest uid", uidMinSQL, []any{1}, []string{"SEARCH messages USING COVERING INDEX messages_by_uid (folder=?)"}},
 		{"highest uid", uidMaxSQL, []any{1}, []string{"SEARCH messages USING COVERING INDEX messages_by_uid (folder=?)"}},
 		{"thread", threadSQL, []any{1, 50}, []string{"SEARCH m USING INDEX messages_by_thread (thread=?)", "SEARCH a USING INTEGER PRIMARY KEY (rowid=?)"}},
@@ -677,16 +678,45 @@ func TestARemovedMessagesIDIsNeverGivenAgain(t *testing.T) {
 	}
 }
 
-func TestFlagsByUIDListsEveryMessageInUIDOrder(t *testing.T) {
+func TestUIDsWithinListsTheStoredMessagesOfTheSpansAlone(t *testing.T) {
 	s := openStore(t)
+	ctx := context.Background()
 	f := folderOf(t, s, "work", "INBOX")
-	add(t, s, f, message(9, FlagFlagged, ""), message(3, FlagSeen, ""))
-	got, err := s.FlagsByUID(context.Background(), f.ID)
-	if err != nil {
+	other := folderOf(t, s, "work", "Archive")
+	add(t, s, f, message(9, 0, ""), message(3, 0, ""), message(4, 0, ""), message(12, 0, ""))
+	add(t, s, other, message(5, 0, ""), message(10, 0, ""))
+	for _, tc := range []struct {
+		spans []UIDSpan
+		want  []UID
+	}{
+		{nil, nil},
+		{[]UIDSpan{{Low: 1, High: 2}, {Low: 5, High: 8}, {Low: 13, High: 1<<32 - 1}}, nil},
+		{[]UIDSpan{{Low: 4, High: 4}, {Low: 9, High: 11}}, []UID{4, 9}},
+		{[]UIDSpan{{Low: 1, High: 1<<32 - 1}}, []UID{3, 4, 9, 12}},
+	} {
+		if got, err := s.UIDsWithin(ctx, f.ID, tc.spans); err != nil || !slices.Equal(got, tc.want) {
+			t.Errorf("within %+v: %v %v, want %v", tc.spans, got, err, tc.want)
+		}
+	}
+}
+
+func TestSetFlagsTakesTheLastOfAMessagesFlagsAndTouchesNoOther(t *testing.T) {
+	s := openStore(t)
+	ctx := context.Background()
+	f := folderOf(t, s, "work", "INBOX")
+	other := folderOf(t, s, "work", "Archive")
+	ids := add(t, s, f, message(1, 0, "a"), message(2, FlagSeen, "b"), message(3, FlagAnswered, "c"))
+	ids = append(ids, add(t, s, other, message(1, 0, "d"))...)
+	if err := s.SetFlags(ctx, f.ID, []FlagUpdate{{UID: 2, Flags: FlagFlagged}, {UID: 1, Flags: FlagSeen}, {UID: 2, Flags: FlagDraft}, {UID: 99, Flags: FlagSeen}}); err != nil {
 		t.Fatal(err)
 	}
-	if want := []FlagUpdate{{UID: 3, Flags: FlagSeen}, {UID: 9, Flags: FlagFlagged}}; !slices.Equal(got, want) {
-		t.Fatalf("flags %+v, want %+v", got, want)
+	for i, want := range []Flags{FlagSeen, FlagDraft, FlagAnswered, 0} {
+		if m, err := s.Message(ctx, ids[i]); err != nil || m.Flags != want {
+			t.Errorf("message %d has the flags %b (%v), want %b", ids[i], m.Flags, err, want)
+		}
+	}
+	if err := s.SetFlags(ctx, f.ID, nil); err != nil {
+		t.Fatal(err)
 	}
 }
 

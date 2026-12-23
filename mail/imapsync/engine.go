@@ -142,6 +142,8 @@ type Engine struct {
 	dirty    chan struct{}
 	stopped  chan struct{}
 	status   atomic.Pointer[Status]
+	pulling  sync.Mutex
+	pulls    map[store.FolderID]*pulled
 }
 
 func New(ctx context.Context, cfg Config) (*Engine, error) {
@@ -165,7 +167,7 @@ func New(ctx context.Context, cfg Config) (*Engine, error) {
 		return nil, &Error{Account: cfg.Account.ID, Op: "open the store", Err: err}
 	}
 	cfg.Events = shown{Events: cfg.Events, account: cfg.Account}
-	e := &Engine{cfg: cfg, id: id, requests: make(chan request), kick: make(chan struct{}, 1), dirty: make(chan struct{}, 1), stopped: make(chan struct{})}
+	e := &Engine{cfg: cfg, id: id, requests: make(chan request), kick: make(chan struct{}, 1), dirty: make(chan struct{}, 1), stopped: make(chan struct{}), pulls: map[store.FolderID]*pulled{}}
 	e.status.Store(&Status{State: mailapi.StateOffline})
 	return e, nil
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/mail/body"
@@ -65,6 +66,34 @@ func flagsOf(list []imap.Flag) store.Flags {
 	return f
 }
 
+type mailbox struct {
+	validity uint32
+	next     imap.UID
+	messages uint32
+}
+
+func mailboxOf(sel *imap.SelectData) mailbox {
+	return mailbox{validity: sel.UIDValidity, next: sel.UIDNext, messages: sel.NumMessages}
+}
+
+func (m mailbox) holdsWhat(last mailbox) bool { return m.next != 0 && m == last }
+
+type pulled struct {
+	busy sync.Mutex
+	last mailbox
+}
+
+func (e *Engine) pulledFolder(id store.FolderID) *pulled {
+	e.pulling.Lock()
+	defer e.pulling.Unlock()
+	p := e.pulls[id]
+	if p == nil {
+		p = &pulled{}
+		e.pulls[id] = p
+	}
+	return p
+}
+
 func (c *conn) selectFolder(name string) (*imap.SelectData, error) {
 	return c.enter(name, imap.SelectOptions{})
 }
@@ -108,6 +137,9 @@ func (c *conn) sync(ctx context.Context, id store.FolderID) error {
 
 func (c *conn) pull(ctx context.Context, id store.FolderID) (store.Folder, []store.Summary, error) {
 	e := c.e
+	p := e.pulledFolder(id)
+	p.busy.Lock()
+	defer p.busy.Unlock()
 	f, err := e.cfg.Store.Folder(ctx, id)
 	if err != nil {
 		return store.Folder{}, nil, e.fail("", "read the folder", err)
@@ -127,10 +159,12 @@ func (c *conn) pull(ctx context.Context, id store.FolderID) (store.Folder, []sto
 		}
 	}
 	var added []store.Summary
+	var reconciled mailbox
 	if initial {
 		err = c.initialFetch(ctx, f, sel)
 	} else {
-		added, err = c.incremental(ctx, f, sel)
+		added, err = c.incremental(ctx, f, sel, p.last)
+		reconciled = mailboxOf(sel)
 	}
 	if err != nil {
 		return store.Folder{}, nil, err
@@ -146,9 +180,12 @@ func (c *conn) pull(ctx context.Context, id store.FolderID) (store.Folder, []sto
 			state.UIDNext = span.High + 1
 		}
 	}
-	if err := e.cfg.Store.SetFolderState(ctx, f.ID, state); err != nil {
-		return store.Folder{}, nil, e.fail(f.Name, "store the folder state", err)
+	if state != f.State {
+		if err := e.cfg.Store.SetFolderState(ctx, f.ID, state); err != nil {
+			return store.Folder{}, nil, e.fail(f.Name, "store the folder state", err)
+		}
 	}
+	p.last = reconciled
 	after, err := e.cfg.Store.Folder(ctx, f.ID)
 	if err != nil {
 		return store.Folder{}, nil, e.fail(f.Name, "read the folder", err)
@@ -164,10 +201,18 @@ func newestFirst(uids []imap.UID, limit int) []imap.UID {
 	return uids[:min(len(uids), limit)]
 }
 
-func (c *conn) searchUIDs(f store.Folder, criteria *imap.SearchCriteria) ([]imap.UID, error) {
+func (c *conn) search(f store.Folder, criteria *imap.SearchCriteria) (*imap.SearchData, error) {
 	data, err := c.c.UIDSearch(criteria, nil).Wait()
 	if err != nil {
 		return nil, c.e.fail(f.Name, "search", err)
+	}
+	return data, nil
+}
+
+func (c *conn) searchUIDs(f store.Folder, criteria *imap.SearchCriteria) ([]imap.UID, error) {
+	data, err := c.search(f, criteria)
+	if err != nil {
+		return nil, err
 	}
 	return data.AllUIDs(), nil
 }
@@ -212,7 +257,7 @@ func (c *conn) initialFetch(ctx context.Context, f store.Folder, sel *imap.Selec
 	return err
 }
 
-func (c *conn) incremental(ctx context.Context, f store.Folder, sel *imap.SelectData) ([]store.Summary, error) {
+func (c *conn) incremental(ctx context.Context, f store.Folder, sel *imap.SelectData, last mailbox) ([]store.Summary, error) {
 	e := c.e
 	span, ok, err := e.cfg.Store.UIDBounds(ctx, f.ID)
 	if err != nil {
@@ -261,61 +306,39 @@ func (c *conn) incremental(ctx context.Context, f store.Folder, sel *imap.Select
 	if !ok {
 		return added, nil
 	}
-	if err := c.reconcile(ctx, f, sel, span); err != nil {
+	if err := c.reconcile(ctx, f, sel, span, last); err != nil {
 		return nil, err
 	}
 	return added, nil
 }
 
-func (c *conn) reconcile(ctx context.Context, f store.Folder, sel *imap.SelectData, span store.UIDSpan) error {
+func (c *conn) reconcile(ctx context.Context, f store.Folder, sel *imap.SelectData, span store.UIDSpan, last mailbox) error {
 	e := c.e
-	local, err := e.cfg.Store.FlagsByUID(ctx, f.ID)
-	if err != nil {
-		return e.fail(f.Name, "read the stored flags", err)
-	}
-	var seen []imapFlagsOf
-	var expunged func(uid imap.UID) bool
-	if c.resumes(f) {
-		for _, ch := range sel.Changed {
-			seen = append(seen, imapFlagsOf{uid: ch.UID, flags: ch.Flags})
-		}
-		expunged = sel.Vanished.Contains
-	} else {
-		if seen, err = c.changedFlags(f, sel, span); err != nil {
-			return err
-		}
-		var uids imap.UIDSet
-		uids.AddRange(imap.UID(span.Low), imap.UID(span.High))
-		present, err := c.searchUIDs(f, &imap.SearchCriteria{UID: []imap.UIDSet{uids}})
-		if err != nil {
-			return err
-		}
-		slices.Sort(present)
-		expunged = func(uid imap.UID) bool {
-			_, found := slices.BinarySearch(present, uid)
-			return !found
-		}
-	}
 	var changed []store.FlagUpdate
-	for _, s := range seen {
-		i, found := slices.BinarySearchFunc(local, store.UID(s.uid), func(u store.FlagUpdate, uid store.UID) int { return cmp.Compare(u.UID, uid) })
-		if !found {
-			continue
+	var absent []store.UIDSpan
+	var err error
+	if c.resumes(f) {
+		changed = make([]store.FlagUpdate, len(sel.Changed))
+		for i, ch := range sel.Changed {
+			changed[i] = store.FlagUpdate{UID: store.UID(ch.UID), Flags: flagsOf(ch.Flags)}
 		}
-		if flags := flagsOf(s.flags); flags != local[i].Flags {
-			changed = append(changed, store.FlagUpdate{UID: local[i].UID, Flags: flags})
+		absent = within(sel.Vanished, span)
+	} else {
+		if changed, err = c.changedFlags(f, sel, span); err != nil {
+			return err
+		}
+		if !mailboxOf(sel).holdsWhat(last) {
+			if absent, err = c.absent(f, span); err != nil {
+				return err
+			}
 		}
 	}
-	if len(changed) > 0 {
-		if err := e.cfg.Store.SetFlags(ctx, f.ID, changed); err != nil {
-			return e.fail(f.Name, "store the flags", err)
-		}
+	if err := e.cfg.Store.SetFlags(ctx, f.ID, changed); err != nil {
+		return e.fail(f.Name, "store the flags", err)
 	}
-	var gone []store.UID
-	for _, l := range local {
-		if span.Holds(l.UID) && expunged(imap.UID(l.UID)) {
-			gone = append(gone, l.UID)
-		}
+	gone, err := e.cfg.Store.UIDsWithin(ctx, f.ID, absent)
+	if err != nil {
+		return e.fail(f.Name, "find the messages the server expunged", err)
 	}
 	if len(gone) > 0 {
 		if err := e.removeUIDs(ctx, f.ID, f.Name, gone); err != nil {
@@ -323,6 +346,46 @@ func (c *conn) reconcile(ctx context.Context, f store.Folder, sel *imap.SelectDa
 		}
 	}
 	return nil
+}
+
+func within(uids imap.UIDSet, span store.UIDSpan) []store.UIDSpan {
+	out := make([]store.UIDSpan, 0, len(uids))
+	for _, r := range uids {
+		s := store.UIDSpan{Low: max(store.UID(r.Start), span.Low), High: min(store.UID(r.Stop), span.High)}
+		if s.Low <= s.High {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func gaps(present []store.UIDSpan, span store.UIDSpan) []store.UIDSpan {
+	out := make([]store.UIDSpan, 0, len(present)+1)
+	next := span.Low
+	for _, p := range present {
+		if p.Low > next {
+			out = append(out, store.UIDSpan{Low: next, High: p.Low - 1})
+		}
+		if p.High == span.High {
+			return out
+		}
+		next = p.High + 1
+	}
+	return append(out, store.UIDSpan{Low: next, High: span.High})
+}
+
+func (c *conn) absent(f store.Folder, span store.UIDSpan) ([]store.UIDSpan, error) {
+	var uids imap.UIDSet
+	uids.AddRange(imap.UID(span.Low), imap.UID(span.High))
+	data, err := c.search(f, &imap.SearchCriteria{UID: []imap.UIDSet{uids}})
+	if err != nil {
+		return nil, err
+	}
+	present, ok := data.All.(imap.UIDSet)
+	if !ok && data.All != nil {
+		return nil, c.e.fail(f.Name, "search", fmt.Errorf("the server answered with %s, not a set of uids", data.All))
+	}
+	return gaps(within(present, span), span), nil
 }
 
 func carriesFiles(bs imap.BodyStructure) bool {
@@ -342,12 +405,19 @@ func isFile(p *imap.BodyStructureSinglePart) bool {
 	return !strings.EqualFold(p.Type, "text") && p.ID == ""
 }
 
-type imapFlagsOf struct {
-	uid   imap.UID
-	flags []imap.Flag
+func (c *conn) fetchFlags(name string, uids imap.UIDSet, opts *imap.FetchOptions, what string) ([]store.FlagUpdate, error) {
+	bufs, err := c.c.Fetch(uids, opts).Collect()
+	if err != nil {
+		return nil, c.e.fail(name, what, err)
+	}
+	out := make([]store.FlagUpdate, len(bufs))
+	for i, b := range bufs {
+		out[i] = store.FlagUpdate{UID: store.UID(b.UID), Flags: flagsOf(b.Flags)}
+	}
+	return out, nil
 }
 
-func (c *conn) changedFlags(f store.Folder, sel *imap.SelectData, span store.UIDSpan) ([]imapFlagsOf, error) {
+func (c *conn) changedFlags(f store.Folder, sel *imap.SelectData, span store.UIDSpan) ([]store.FlagUpdate, error) {
 	condstore := c.caps().Has(imap.CapCondStore) && f.State.HighestModSeq > 0 && sel.HighestModSeq > 0
 	if condstore && sel.HighestModSeq == f.State.HighestModSeq {
 		return nil, nil
@@ -358,15 +428,7 @@ func (c *conn) changedFlags(f store.Folder, sel *imap.SelectData, span store.UID
 	}
 	var uids imap.UIDSet
 	uids.AddRange(imap.UID(span.Low), imap.UID(span.High))
-	bufs, err := c.c.Fetch(uids, opts).Collect()
-	if err != nil {
-		return nil, c.e.fail(f.Name, "fetch the flags", err)
-	}
-	out := make([]imapFlagsOf, len(bufs))
-	for i, b := range bufs {
-		out[i] = imapFlagsOf{uid: b.UID, flags: b.Flags}
-	}
-	return out, nil
+	return c.fetchFlags(f.Name, uids, opts, "fetch the flags")
 }
 
 func excerptInput(head, text []byte) []byte {
