@@ -5,11 +5,12 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func TestACurrentSchemaIsComparedWithoutRewriting(t *testing.T) {
-	current := GenerateSchema()
+	current := GenerateSchema(i18n.EnglishSetting)
 	dir := t.TempDir()
 	if err := EnsureSchemaCurrent(dir, current); err != nil {
 		t.Fatal(err)
@@ -40,7 +41,7 @@ func TestACurrentSchemaIsComparedWithoutRewriting(t *testing.T) {
 }
 
 func TestAStaleOrMissingSchemaIsWrittenOnce(t *testing.T) {
-	current := GenerateSchema()
+	current := GenerateSchema(i18n.EnglishSetting)
 	for name, stale := range map[string]*string{
 		"missing":                     nil,
 		"a prefix of it":              new(current[:len(current)/2]),
@@ -85,7 +86,7 @@ func TestEnsureSchemaCurrentNamesTheFileItCannotWrite(t *testing.T) {
 	if err := os.WriteFile(blocked, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := EnsureSchemaCurrent(blocked, GenerateSchema()); err == nil {
+	if err := EnsureSchemaCurrent(blocked, GenerateSchema(i18n.EnglishSetting)); err == nil {
 		t.Fatal("a config dir that is a file gave no error")
 	}
 }

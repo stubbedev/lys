@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/secrets/client"
 )
 
@@ -122,7 +123,7 @@ func TestAIProviderRegistryRoundTripsThroughTheConfig(t *testing.T) {
 
 func TestAIProviderConfigSchemaDocumentsTheRegistry(t *testing.T) {
 	var doc map[string]any
-	if err := json.Unmarshal([]byte(GenerateSchema()), &doc); err != nil {
+	if err := json.Unmarshal([]byte(GenerateSchema(i18n.EnglishSetting)), &doc); err != nil {
 		t.Fatal(err)
 	}
 	defs := doc["$defs"].(map[string]any)

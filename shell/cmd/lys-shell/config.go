@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/shell/internal/cli"
 	"github.com/stubbedev/lys/shell/internal/configdocs"
 	"github.com/stubbedev/lys/shell/schema"
@@ -157,7 +158,7 @@ func configReset(dir, path string, stdout io.Writer) error {
 
 func configSchema(dir string, toStdout bool, stdout io.Writer) error {
 	if toStdout {
-		_, err := fmt.Fprint(stdout, config.GenerateSchema())
+		_, err := fmt.Fprint(stdout, config.GenerateSchema(i18n.EnglishSetting))
 		return err
 	}
 	if err := config.EnsureSchemaCurrent(dir, schema.JSON()); err != nil {

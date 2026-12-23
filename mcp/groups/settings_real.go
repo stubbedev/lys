@@ -20,12 +20,7 @@ func (r *RealSettings) open() (*config.Service, error) {
 }
 
 func (r *RealSettings) Sections(context.Context) ([]string, error) {
-	sections := config.DocSections()
-	out := make([]string, len(sections))
-	for i, sec := range sections {
-		out[i] = sec.Name
-	}
-	return out, nil
+	return config.DocSectionNames(), nil
 }
 
 func (r *RealSettings) Get(ctx context.Context, path string) (any, error) {

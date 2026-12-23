@@ -511,6 +511,13 @@ func (s *State) showError(summary string) {
 	}
 }
 
+func cursorMode(shown bool) capture.CursorMode {
+	if shown {
+		return capture.CursorPainted
+	}
+	return capture.CursorHidden
+}
+
 // BuildOptions is the recording's options from the config, the output
 // named for now; a config without an output directory is
 // ErrNoOutputDirectory.
@@ -523,7 +530,7 @@ func BuildOptions(cfg config.RecorderConfig, now time.Time) (Options, error) {
 		OutputPath:       path,
 		Format:           cfg.OutputFormat,
 		Framerate:        cfg.Framerate,
-		Cursor:           cfg.Cursor.Mode(),
+		Cursor:           cursorMode(cfg.ShowCursor),
 		Microphone:       cfg.Microphone,
 		MicrophoneDevice: cfg.MicrophoneDevice,
 		SystemAudio:      cfg.SystemAudio,

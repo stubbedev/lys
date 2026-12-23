@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/portalsettings"
+	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/userdb/userdbtest"
@@ -522,6 +523,18 @@ func TestTheSuspendActionIsServedAndFollowsTheConfig(t *testing.T) {
 	}
 	if got := r.changed(t); len(got) != 0 {
 		t.Errorf("another idle key emitted %v", got)
+	}
+}
+
+func TestEveryIconWeightIsOneTheRendererDraws(t *testing.T) {
+	weight, ok := config.Field("styling.icon-weight")
+	if !ok || len(weight.Variants) != len(render.StrokeWeights()) {
+		t.Fatalf("styling.icon-weight takes %q, want a name for each of %v", weight.Variants, render.StrokeWeights())
+	}
+	for _, name := range weight.Variants {
+		if _, ok := render.ParseStrokeWeight(name); !ok {
+			t.Errorf("the renderer has no weight %q", name)
+		}
 	}
 }
 

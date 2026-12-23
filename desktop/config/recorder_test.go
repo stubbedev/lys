@@ -3,8 +3,6 @@ package config
 import (
 	"errors"
 	"testing"
-
-	"github.com/stubbedev/lys/lib/capture"
 )
 
 // output-format takes mp4 or mkv. WebM is gone with the VP9 encoder:
@@ -28,16 +26,11 @@ func TestRecorderOutputFormatLoadsMP4AndMKVOnly(t *testing.T) {
 	}
 }
 
-// show-cursor is the switch the user sets; the recorder reads the
-// capture's cursor mode it stands for.
-func TestShowCursorIsTheCapturesCursorMode(t *testing.T) {
-	if got := Defaults().Recorder.Cursor.Mode(); got != capture.CursorPainted {
-		t.Errorf("the default cursor mode is %v, want the pointer painted", got)
-	}
-	for raw, want := range map[string]capture.CursorMode{"true": capture.CursorPainted, "false": capture.CursorHidden} {
+func TestShowCursorIsASwitch(t *testing.T) {
+	for raw, want := range map[string]bool{"true": true, "false": false} {
 		cfg, err := LoadFile(writeFile(t, t.TempDir(), "config.yaml", "modules:\n  recorder:\n    show-cursor: "+raw+"\n"))
-		if err != nil || cfg.Recorder.Cursor.Mode() != want {
-			t.Errorf("show-cursor %s: %v, %v; want %v", raw, cfg.Recorder.Cursor.Mode(), err, want)
+		if err != nil || cfg.Recorder.ShowCursor != want {
+			t.Errorf("show-cursor %s: %v, %v; want %v", raw, cfg.Recorder.ShowCursor, err, want)
 		}
 	}
 	_, err := LoadFile(writeFile(t, t.TempDir(), "config.yaml", "modules:\n  recorder:\n    show-cursor: sometimes\n"))

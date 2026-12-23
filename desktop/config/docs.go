@@ -195,8 +195,19 @@ func docSpecs() []docSpec {
 	}
 }
 
+// DocSectionNames is the name of every documented schema, sorted.
+func DocSectionNames() []string {
+	specs := docSpecs()
+	names := make([]string, len(specs))
+	for i, sp := range specs {
+		names[i] = sp.name
+	}
+	slices.Sort(names)
+	return names
+}
+
 // DocSections is every documented schema, sorted by name.
-func DocSections() []DocSection {
+func DocSections(describe Describe) []DocSection {
 	cfg := Defaults()
 	specs := docSpecs()
 	out := make([]DocSection, 0, len(specs))
@@ -206,7 +217,7 @@ func DocSections() []DocSection {
 		if !sp.array && isContainer(v.Type()) {
 			collectContainerDefaults(v, defaults)
 		}
-		schema := sectionSchema(v, defaults)
+		schema := sectionSchema(v, defaults, describe)
 		sec := DocSection{Name: sp.name, LayoutID: sp.layout, ArrayEntry: sp.array, Groups: sp.groups, Schema: schema}
 		props, _ := schema["properties"].(Schema)
 		for _, f := range fieldsOf(v.Type()) {
@@ -228,11 +239,12 @@ func DocSections() []DocSection {
 // mail account) is no config container and is given none: it sits in a
 // slice, so its fields keep their own required-ness, as in the
 // whole-config schema.
-func sectionSchema(v reflect.Value, defaults map[reflect.Type]reflect.Value) Schema {
+func sectionSchema(v reflect.Value, defaults map[reflect.Type]reflect.Value, describe Describe) Schema {
 	g := &schemaGen{
 		defs:     map[string]Schema{},
 		ids:      map[string]string{},
 		names:    map[string]bool{},
+		describe: describe,
 		defaults: defaults,
 	}
 	schema := g.structSchema(v.Type())

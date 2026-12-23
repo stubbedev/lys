@@ -71,6 +71,24 @@ func Shell() *Loader { return shellDomain() }
 // Settings returns the settings-domain loader.
 func Settings() *Loader { return settingsDomain() }
 
+var englishSettings = sync.OnceValue(func() *Loader {
+	l, err := Select(settingsAssets, []LangID{Fallback})
+	if err != nil {
+		panic("i18n: the embedded en-US settings do not load: " + err.Error())
+	}
+	return l
+})
+
+// EnglishSetting is the settings message key in English whatever the
+// user's language, for the config's schema and its reference pages.
+func EnglishSetting(key string) string {
+	l := englishSettings()
+	if !l.Has(key) {
+		panic("i18n: the en-US settings have no message " + key)
+	}
+	return l.Get(key)
+}
+
 // ConfigAssets is the config's field labels and common messages, for
 // a program that edits the config and adds messages of its own.
 func ConfigAssets() Assets { return settingsAssets }

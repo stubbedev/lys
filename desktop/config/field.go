@@ -254,9 +254,12 @@ func pascalToKebab(s string) string {
 }
 
 // newSchemaGen is a generator for one type's schema outside the whole
-// document.
+// document, which reads no description.
 func newSchemaGen() *schemaGen {
-	return &schemaGen{defs: map[string]Schema{}, ids: map[string]string{}, names: map[string]bool{}, defaults: map[reflect.Type]reflect.Value{}}
+	return &schemaGen{
+		defs: map[string]Schema{}, ids: map[string]string{}, names: map[string]bool{}, defaults: map[reflect.Type]reflect.Value{},
+		describe: func(string) string { return "" },
+	}
 }
 
 // isValueStruct reports whether t is a struct decoded as one value

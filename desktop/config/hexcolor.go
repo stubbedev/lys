@@ -3,7 +3,7 @@ package config
 import (
 	"fmt"
 
-	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/hexcolor"
 )
 
 // HexColor is a validated GTK4 CSS hex color: #rgb, #rgba, #rrggbb, or
@@ -13,11 +13,11 @@ type HexColor struct {
 	s string
 }
 
-// ParseHexColor validates a hex color string as render.ParseHex reads
+// ParseHexColor validates a hex color string as hexcolor.Parse reads
 // one: a missing '#', a digit count other than 3, 4, 6, or 8, or a
 // non-hex character is an error.
 func ParseHexColor(s string) (HexColor, error) {
-	if _, ok := render.ParseHex(s); !ok {
+	if _, ok := hexcolor.Parse(s); !ok {
 		return HexColor{}, fmt.Errorf("hex color must be #rgb, #rgba, #rrggbb or #rrggbbaa, got %q", s)
 	}
 	return HexColor{s: s}, nil
@@ -43,32 +43,8 @@ func (c HexColor) RGBA() (r, g, b, a uint8) {
 	if c.s == "" {
 		return 0, 0, 0, 0xFF
 	}
-	d := c.s[1:]
-	if len(d) == 3 || len(d) == 4 {
-		long := make([]byte, 0, 8)
-		for i := range len(d) {
-			long = append(long, d[i], d[i])
-		}
-		d = string(long)
-	}
-	byteAt := func(i int) uint8 { return hexNibble(d[i])<<4 | hexNibble(d[i+1]) }
-	r, g, b, a = byteAt(0), byteAt(2), byteAt(4), 0xFF
-	if len(d) == 8 {
-		a = byteAt(6)
-	}
-	return r, g, b, a
-}
-
-// hexNibble decodes one validated hex digit.
-func hexNibble(c byte) uint8 {
-	switch {
-	case c >= '0' && c <= '9':
-		return c - '0'
-	case c >= 'a' && c <= 'f':
-		return c - 'a' + 10
-	default:
-		return c - 'A' + 10
-	}
+	color, _ := hexcolor.Parse(c.s)
+	return color[0], color[1], color[2], color[3]
 }
 
 // UnmarshalConfig implements Unmarshaler.

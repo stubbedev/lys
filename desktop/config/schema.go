@@ -121,6 +121,8 @@ type schemaGen struct {
 	defs  map[string]Schema
 	ids   map[string]string
 	names map[string]bool
+	// describe gives the placeholders their descriptions.
+	describe Describe
 	// defaults maps each container type to its default instance, from
 	// the walk of Defaults().
 	defaults map[reflect.Type]reflect.Value
@@ -130,20 +132,21 @@ type schemaGen struct {
 // by two spaces with sorted keys and ending in a newline (the
 // `lys-shell config schema --stdout` output and the committed
 // shell/schema/lys-shell-config.schema.json, which lys-shell embeds).
-func GenerateSchema() string {
+func GenerateSchema(describe Describe) string {
 	var b bytes.Buffer
-	if err := json.Indent(&b, []byte(marshalJSON(generateSchemaTree())), "", "  "); err != nil {
+	if err := json.Indent(&b, []byte(marshalJSON(generateSchemaTree(describe))), "", "  "); err != nil {
 		panic(fmt.Sprintf("config: the generated schema is not JSON: %v", err))
 	}
 	b.WriteByte('\n')
 	return b.String()
 }
 
-func generateSchemaTree() Schema {
+func generateSchemaTree(describe Describe) Schema {
 	g := &schemaGen{
 		defs:     map[string]Schema{},
 		ids:      map[string]string{},
 		names:    map[string]bool{},
+		describe: describe,
 		defaults: map[reflect.Type]reflect.Value{},
 	}
 	root := reflect.ValueOf(Defaults()).Elem()
@@ -327,8 +330,8 @@ func (g *schemaGen) structSchema(t reflect.Type) Schema {
 		}
 		if ps := placeholdersOf(t, f); ps != nil {
 			doc, _ := prop["description"].(string)
-			prop["description"] = withPlaceholderDocs(doc, ps)
-			prop["x-placeholders"] = placeholderSchema(ps)
+			prop["description"] = withPlaceholderDocs(doc, ps, g.describe)
+			prop["x-placeholders"] = placeholderSchema(ps, g.describe)
 		}
 		if !container && !structDefault && f.required {
 			required = append(required, f.key)

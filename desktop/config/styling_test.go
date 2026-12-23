@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/tokens"
-	"github.com/stubbedev/lys/lib/render"
 )
 
 func TestLoadFileAppliesStylingSection(t *testing.T) {
@@ -122,14 +121,7 @@ func TestActivePaletteSwapsToTheForcedVariant(t *testing.T) {
 	}
 }
 
-// Every icon weight the config takes is the renderer's weight of the
-// same name, and the shell draws regular icons unless told otherwise.
-func TestEveryIconWeightIsTheRenderersWeightOfItsName(t *testing.T) {
-	for w, want := range map[IconWeight]render.StrokeWeight{IconWeightRegular: render.StrokeRegular, IconWeightBold: render.StrokeBold} {
-		if got := w.StrokeWeight(); got != want || got.String() != string(w) {
-			t.Errorf("%q draws at %v, want %v", w, got, want)
-		}
-	}
+func TestIconsAreRegularUntilToldOtherwise(t *testing.T) {
 	if got := Defaults().Styling.IconWeight; got != IconWeightRegular {
 		t.Errorf("the default icon weight is %q, want regular", got)
 	}

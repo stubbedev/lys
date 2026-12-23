@@ -718,7 +718,6 @@
       "desktop/daytime",
       "desktop/geo",
       "desktop/glob",
-      "desktop/i18n",
       "desktop/identity",
       "desktop/service/bitwarden/generator",
       "desktop/service/clipboard/historybudget",
@@ -730,10 +729,9 @@
       "desktop/strftime",
       "desktop/tokens",
       "lib/atomicfile",
-      "lib/capture",
+      "lib/hexcolor",
       "lib/intconv",
       "lib/logind",
-      "lib/render",
       "lib/vaultserver",
       "lib/xdg",
       "mail/mailapi",
@@ -769,9 +767,11 @@
     ],
     "testImports": [
       "desktop/config/internal/schemadoc",
+      "desktop/i18n",
       "desktop/icons",
       "desktop/resources",
       "lib/logtest",
+      "lib/render",
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
@@ -5257,6 +5257,15 @@
       "lib/xdg"
     ]
   },
+  "lib/hexcolor": {
+    "external": [
+      "encoding/hex",
+      "strings"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/hibernate": {
     "external": [
       "bufio",
@@ -6977,6 +6986,7 @@
   },
   "lib/render": {
     "imports": [
+      "lib/hexcolor",
       "lib/intconv",
       "lib/lazy",
       "lib/lru",
@@ -13871,7 +13881,8 @@
   },
   "shell/internal/configdocs": {
     "imports": [
-      "desktop/config"
+      "desktop/config",
+      "desktop/i18n"
     ],
     "external": [
       "fmt",
@@ -14528,7 +14539,8 @@
       "shell/schema/lys-shell-config.schema.json"
     ],
     "testImports": [
-      "desktop/config"
+      "desktop/config",
+      "desktop/i18n"
     ],
     "testExternal": [
       "testing"

@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 var semanticPaths = map[string]string{
@@ -79,7 +81,7 @@ func TestTheSchemaNamesTheTypedStrings(t *testing.T) {
 			}
 		} `json:"$defs"`
 	}
-	if err := json.Unmarshal([]byte(GenerateSchema()), &schema); err != nil {
+	if err := json.Unmarshal([]byte(GenerateSchema(i18n.EnglishSetting)), &schema); err != nil {
 		t.Fatal(err)
 	}
 	if ref := schema.Defs["LauncherConfig"].Properties["icon-theme"].Ref; ref != "#/$defs/IconTheme" {

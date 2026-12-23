@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 const base = "/shell/config/"
@@ -14,7 +15,7 @@ const base = "/shell/config/"
 // Generate writes every page under dir: one per section (bar modules
 // in modules/), types.md, and index.md.
 func Generate(dir string) error {
-	sections := config.DocSections()
+	sections := config.DocSections(i18n.EnglishSetting)
 	known := knownTypes(sections)
 	for _, sec := range sections {
 		if err := writeSection(dir, sec, known); err != nil {
@@ -29,7 +30,7 @@ func Generate(dir string) error {
 
 // GenerateOne writes the named section's page only.
 func GenerateOne(dir, name string) error {
-	sections := config.DocSections()
+	sections := config.DocSections(i18n.EnglishSetting)
 	for _, sec := range sections {
 		if sec.Name == name {
 			return writeSection(dir, sec, knownTypes(sections))

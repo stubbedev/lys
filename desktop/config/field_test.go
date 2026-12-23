@@ -175,3 +175,11 @@ func TestMetaOfDescribesAType(t *testing.T) {
 		t.Errorf("MetaOf[*uint32] = %+v, want an optional int", m)
 	}
 }
+
+func TestEverySettingIsDescribed(t *testing.T) {
+	for _, path := range LeafPaths() {
+		if m, ok := Field(path); !ok || m.Type == "" {
+			t.Errorf("%s is described as %+v, %v", path, m, ok)
+		}
+	}
+}

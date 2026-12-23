@@ -4,9 +4,6 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
-	"sync"
-
-	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 // Placeholder is one value a format field's template substitutes.
@@ -196,27 +193,23 @@ func placeholdersOf(holder reflect.Type, f fieldInfo) []Placeholder {
 	return out
 }
 
-var englishSettings = sync.OnceValue(func() *i18n.Loader {
-	l, err := i18n.Select(i18n.ConfigAssets(), []i18n.LangID{i18n.MustLangID("en-US")})
-	if err != nil {
-		panic("config: the embedded en-US settings do not load: " + err.Error())
-	}
-	return l
-})
+// Describe is the English text of a settings message, which describes
+// a placeholder in the schema.
+type Describe func(key string) string
 
-func placeholderSchema(ps []Placeholder) []any {
+func placeholderSchema(ps []Placeholder, describe Describe) []any {
 	out := make([]any, len(ps))
 	for i, p := range ps {
-		out[i] = Schema{"name": p.Name, "token": p.Token, "sample": p.Sample, "description": englishSettings().Get(p.Key)}
+		out[i] = Schema{"name": p.Name, "token": p.Token, "sample": p.Sample, "description": describe(p.Key)}
 	}
 	return out
 }
 
-func withPlaceholderDocs(doc string, ps []Placeholder) string {
+func withPlaceholderDocs(doc string, ps []Placeholder, describe Describe) string {
 	var b strings.Builder
 	b.WriteString("## Placeholders\n\n")
 	for _, p := range ps {
-		b.WriteString("- `" + p.Token + "` - " + englishSettings().Get(p.Key) + "\n")
+		b.WriteString("- `" + p.Token + "` - " + describe(p.Key) + "\n")
 	}
 	section := strings.TrimSuffix(b.String(), "\n")
 	if before, after, ok := strings.Cut(doc, "\n\n## Examples"); ok {

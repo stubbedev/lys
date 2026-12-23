@@ -41,8 +41,8 @@ func TestEveryFormatFieldDeclaresItsPlaceholders(t *testing.T) {
 				t.Errorf("%s: placeholder %+v is unnamed, misspelt or repeated", path, p)
 			}
 			tokens[p.Token] = true
-			if !i18n.Settings().Has(p.Key) || !englishSettings().Has(p.Key) {
-				t.Errorf("%s: %s is not in the settings FTL", path, p.Key)
+			if i18n.EnglishSetting(p.Key) == "" {
+				t.Errorf("%s: %s is empty in the settings FTL", path, p.Key)
 			}
 		}
 	})
@@ -152,7 +152,7 @@ func TestTheSchemaCarriesThePlaceholdersAndTypes(t *testing.T) {
 			}
 		} `json:"$defs"`
 	}
-	if err := json.Unmarshal([]byte(GenerateSchema()), &schema); err != nil {
+	if err := json.Unmarshal([]byte(GenerateSchema(i18n.EnglishSetting)), &schema); err != nil {
 		t.Fatal(err)
 	}
 	battery := schema.Defs["BatteryConfig"].Properties["format"]

@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-
-	"github.com/stubbedev/lys/lib/render"
 )
 
 // Location is the bar's screen edge.
@@ -82,15 +80,6 @@ const (
 )
 
 var _ = registerEnum(IconWeightRegular, IconWeightBold)
-
-// StrokeWeight is the weight the renderer draws w at.
-func (w IconWeight) StrokeWeight() render.StrokeWeight {
-	weight, ok := render.ParseStrokeWeight(string(w))
-	if !ok {
-		panic(fmt.Sprintf("config: icon weight %q names no stroke weight", w))
-	}
-	return weight
-}
 
 // BorderLocation is the placement of a border: one edge, all edges,
 // or none.
