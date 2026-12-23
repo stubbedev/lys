@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/ui/transfer"
 )
 
 // session is one shell run over the stores in dir: a fresh history and
@@ -538,5 +539,110 @@ func TestASecretReachesNoFile(t *testing.T) {
 	c2.Close()
 	if index, err = os.ReadFile(filepath.Join(dir, historyDir, storeIndex)); err != nil || len(index) != 0 {
 		t.Errorf("a forgotten entry stays in the index: %q, %v", index, err)
+	}
+}
+
+const retractedCopy = "\x89PNG secret"
+
+// putCopy puts retractedCopy on the clipboard as an app does, and returns
+// what takes it back.
+func putCopy(t *testing.T, c *Clipboard) (retract func()) {
+	t.Helper()
+	retract, err := c.Put(transfer.Bytes("image/png", []byte(retractedCopy)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return retract
+}
+
+// wantOnlySaved lets the saver finish what it was woken for and stops it,
+// with none of the saving Close does, then wants data alone on disk.
+func wantOnlySaved(t *testing.T, dir string, c *Clipboard, data string) {
+	t.Helper()
+	c.stopSaver()
+	want := DigestOf([]byte(data)).String()
+	if got := dirNames(t, filepath.Join(dir, historyDir)); !slices.Equal(got, []string{want, storeIndex}) {
+		t.Errorf("files = %v, want the bytes of %q and the index", got, data)
+	}
+	var stored []string
+	for _, r := range mustStore(t, filepath.Join(dir, historyDir)).Records() {
+		stored = append(stored, r.Digest.String())
+	}
+	if !slices.Equal(stored, []string{want}) {
+		t.Errorf("records = %v, want only %q", stored, data)
+	}
+}
+
+func TestARetractedCopyLeavesTheSavedHistory(t *testing.T) {
+	dir := t.TempDir()
+	c, dev := session(t, dir, true)
+	copyIn(dev, textMime, "kept")
+	retract := putCopy(t, c)
+	waitSaved(t, c.saver.store, 2)
+	retract()
+	wantOnlySaved(t, dir, c, "kept")
+}
+
+func TestACopyRetractedWhileASaveHoldsItLeavesTheSavedHistory(t *testing.T) {
+	dir := t.TempDir()
+	c, dev := session(t, dir, true)
+	copyIn(dev, textMime, "kept")
+	waitSaved(t, c.saver.store, 1)
+	func() {
+		c.saver.store.mu.Lock()
+		defer c.saver.store.mu.Unlock()
+		retract := putCopy(t, c)
+		waittest.Until(t, func() bool {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			return c.history.entries[0].p.refs.Load() > 1
+		}, "a save to hold the copy")
+		retract()
+	}()
+	wantOnlySaved(t, dir, c, "kept")
+}
+
+func TestACopyRetractedBeforeItIsRecordedIsNeverSaved(t *testing.T) {
+	dir := t.TempDir()
+	c, dev := session(t, dir, true)
+	slow := &fakeOffer{mimes: []string{textMime}}
+	dev.announce(slow)
+	putCopy(t, c)()
+	slow.finish("kept")
+	wantOnlySaved(t, dir, c, "kept")
+}
+
+func TestARetractedCopyLeavesThePinnedStore(t *testing.T) {
+	dir := t.TempDir()
+	c, _ := session(t, dir, false)
+	retract := putCopy(t, c)
+	if err := c.Pin(idOf(t, c, retractedCopy)); err != nil {
+		t.Fatal(err)
+	}
+	retract()
+	if got := dirNames(t, filepath.Join(dir, pinnedDir)); !slices.Equal(got, []string{storeIndex}) {
+		t.Errorf("files = %v, want only an empty index", got)
+	}
+	if got := mustStore(t, filepath.Join(dir, pinnedDir)).Records(); len(got) != 0 {
+		t.Errorf("records = %+v", got)
+	}
+}
+
+// Taking a copy back wakes the saver once; again, when there is nothing
+// left to take, not at all.
+func TestRetractingACopyAlreadyGoneSavesNothing(t *testing.T) {
+	c, _ := newTestClipboard(t, nil)
+	retract := putCopy(t, c)
+	idle := &saver{dirty: make(chan struct{}, 1)}
+	c.saver = idle
+	t.Cleanup(func() { c.saver = nil })
+	for i, want := range []int{1, 0} {
+		retract()
+		if got := len(idle.dirty); got != want {
+			t.Errorf("retract %d woke the saver %d times, want %d", i+1, got, want)
+		}
+		for len(idle.dirty) > 0 {
+			<-idle.dirty
+		}
 	}
 }

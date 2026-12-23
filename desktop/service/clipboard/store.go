@@ -119,7 +119,9 @@ func (s *Store) Read(r Record, w io.Writer) error {
 // Sync makes the store hold exactly items, in their order: payloads it
 // lacks are written first, then the index naming them, and only then
 // are the payloads no record names any more removed. An item without
-// data must already be in the store.
+// data must already be in the store. A payload that cannot be written is
+// left out and told in the error: the rest is still stored, and what
+// items no longer name still goes.
 func (s *Store) Sync(items []storeItem) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -127,28 +129,28 @@ func (s *Store) Sync(items []storeItem) error {
 	for _, r := range s.records {
 		held[r.Digest] = true
 	}
-	records := make([]Record, len(items))
+	records := make([]Record, 0, len(items))
 	wanted := make(map[Digest]bool, len(items))
-	for i, it := range items {
-		records[i] = it.rec
+	var errs []error
+	for _, it := range items {
+		if !held[it.rec.Digest] {
+			if it.data == nil {
+				return errors.Join(append(errs, fmt.Errorf("clipboard: the %s entry %s is neither in memory nor stored", it.rec.Mime, it.rec.Digest))...)
+			}
+			if err := atomicfile.WriteFile(filepath.Join(s.dir, it.rec.Digest.String()), it.data, storePerm); err != nil {
+				errs = append(errs, fmt.Errorf("clipboard: store the %s entry: %w", it.rec.Mime, err))
+				continue
+			}
+			held[it.rec.Digest] = true
+		}
+		records = append(records, it.rec)
 		wanted[it.rec.Digest] = true
-		if held[it.rec.Digest] {
-			continue
-		}
-		if it.data == nil {
-			return fmt.Errorf("clipboard: the %s entry %s is neither in memory nor stored", it.rec.Mime, it.rec.Digest)
-		}
-		if err := atomicfile.WriteFile(filepath.Join(s.dir, it.rec.Digest.String()), it.data, storePerm); err != nil {
-			return fmt.Errorf("clipboard: store the %s entry: %w", it.rec.Mime, err)
-		}
-		held[it.rec.Digest] = true
 	}
 	if err := atomicfile.Write(filepath.Join(s.dir, storeIndex), storePerm, func(w io.Writer) error { return writeIndex(w, records) }); err != nil {
-		return fmt.Errorf("clipboard: store the index: %w", err)
+		return errors.Join(append(errs, fmt.Errorf("clipboard: store the index: %w", err))...)
 	}
 	old := s.records
 	s.records = records
-	var errs []error
 	for _, r := range old {
 		if wanted[r.Digest] {
 			continue

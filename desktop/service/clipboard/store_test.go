@@ -201,6 +201,36 @@ func TestOpeningAStoreRemovesWhatAnInterruptedWriteLeft(t *testing.T) {
 	}
 }
 
+// One payload the disk refuses keeps neither the others out of the store
+// nor what was dropped in it.
+func TestAPayloadThatCannotBeWrittenHoldsNothingElseBack(t *testing.T) {
+	dir := t.TempDir()
+	s := mustStore(t, dir)
+	dropped, refused, stored := item(textMime, "dropped"), item(textMime, "refused"), item(textMime, "stored")
+	if err := s.Sync([]storeItem{dropped}); err != nil {
+		t.Fatal(err)
+	}
+	blocker := filepath.Join(dir, refused.rec.Digest.String())
+	if err := os.Mkdir(blocker, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Sync([]storeItem{refused, stored}); err == nil {
+		t.Error("a payload that could not be written went unsaid")
+	}
+	if err := os.Remove(blocker); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := dirNames(t, dir), []string{stored.rec.Digest.String(), storeIndex}; !slices.Equal(got, want) {
+		t.Errorf("files = %v, want %v", got, want)
+	}
+	if err := s.Sync([]storeItem{refused, stored}); err != nil {
+		t.Fatal(err)
+	}
+	if got := mustStore(t, dir).Records(); !slices.Equal(got, []Record{refused.rec, stored.rec}) {
+		t.Errorf("once writable, records = %+v", got)
+	}
+}
+
 const interruptEnv = "LYS_CLIPBOARD_INTERRUPT_STORE"
 
 // TestHelperInterruptedSync runs in a child whose files may not grow

@@ -194,7 +194,9 @@ func (c *Clipboard) Forget(id uint64) bool {
 	c.mu.Lock()
 	pinned := c.history.pinned(id)
 	ok := c.history.Remove(id)
-	c.changedLocked()
+	if ok {
+		c.changedLocked()
+	}
 	c.mu.Unlock()
 	if pinned {
 		if err := c.store(c.pins, pinnedShelf); err != nil {
@@ -339,11 +341,9 @@ func (c *Clipboard) retract(s *serving, read *pendingRead) {
 	if read == nil {
 		return
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	read.retracted = true
 	if read.id != 0 {
-		c.history.Remove(read.id)
+		c.Forget(read.id)
 	}
 }
 
