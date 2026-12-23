@@ -96,7 +96,9 @@ fails too, or the disk does not answer within two seconds, the lock shows the co
 
 | Signal | Meaning |
 | --- | --- |
-| `locked` on stdout | The compositor confirmed the lock. |
+| `locked` on stdout | The compositor confirmed the lock. It comes again when a lock asked for during `unlocking` kept it. |
+| `unlocking` on stdout | The user unlocked, and the prompts hide. The session is still locked. |
+| `unlocked` on stdout | The compositor has unlocked the session, and another lock can be started; the process ends once it has cleaned up. |
 | Exit 0 | Unlocked. |
 | Exit 1 | Other failure. |
 | Exit 2 | Given an argument. |

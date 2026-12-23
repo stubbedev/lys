@@ -86,9 +86,10 @@ type Deps struct {
 	// Forget drops the renderer's copy of a raster that is no longer
 	// drawn, before its pixels are freed.
 	Forget func(render.ImageID)
-	// OnLocked tells whoever waits that the compositor confirmed a lock; it is
-	// called on the loop, so it must not wait. nil for nothing.
-	OnLocked func(struct{})
+	// Tell reports the lock's state to whoever started it, as a line of the
+	// lockclient contract; it is called on the loop, so it must not wait. nil
+	// for nothing.
+	Tell func(line string)
 	// OnCapsLock calls fn with Caps Lock's state on registering and on
 	// each change, on the loop, until the stop it returns; nil for no warning.
 	OnCapsLock func(fn func(on bool)) (stop func())
@@ -479,9 +480,7 @@ func (s *Screen) dropFace(f *face) {
 func (s *Screen) onLocked() {
 	s.confirmed = true
 	s.setLockedHint(true)
-	if s.d.OnLocked != nil {
-		s.d.OnLocked(struct{}{})
-	}
+	s.tell(lockclient.LockedLine)
 	log.Printf("lock: session locked (%d monitors)", len(s.faces))
 }
 
@@ -663,6 +662,7 @@ func (s *Screen) release() {
 		return
 	}
 	s.leaving = true
+	s.tell(lockclient.UnlockingLine)
 	s.exitGen++
 	gen := s.exitGen
 	s.stopTimers()
@@ -698,6 +698,9 @@ func (s *Screen) dropExit() {
 // prompts come back and the watches run again.
 func (s *Screen) cancelExit() {
 	s.dropExit()
+	if s.confirmed {
+		s.tell(lockclient.LockedLine)
+	}
 	s.lockedAt = s.d.Now()
 	for _, f := range s.faces {
 		reveal.Show(f.prompt.Reveal, s.anims, config.AnimLock)
@@ -728,6 +731,20 @@ func (s *Screen) finishRelease() {
 func (s *Screen) setLockedHint(locked bool) {
 	if s.d.SetLockedHint != nil {
 		s.d.SetLockedHint(locked)
+	}
+}
+
+// LockedHintCleared sets the hint again while the session is locked: a
+// lys-login that unlocked it before this lock may get to clear its own late.
+func (s *Screen) LockedHintCleared() {
+	if s.confirmed {
+		s.setLockedHint(true)
+	}
+}
+
+func (s *Screen) tell(line string) {
+	if s.d.Tell != nil {
+		s.d.Tell(line)
 	}
 }
 

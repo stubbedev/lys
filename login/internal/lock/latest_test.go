@@ -105,7 +105,7 @@ func TestAStdoutNobodyReadsLeavesTheLoopTicking(t *testing.T) {
 	loop := testbuild.GoroutineID()
 	var onLoop atomic.Int32
 	writing := make(chan struct{}, 1)
-	line := newLatest("the locked line's reader", func(struct{}) {
+	line := newLatest("the reader of the lock's state", func(line string) {
 		if testbuild.GoroutineID() == loop {
 			onLoop.Add(1)
 		}
@@ -113,10 +113,10 @@ func TestAStdoutNobodyReadsLeavesTheLoopTicking(t *testing.T) {
 		case writing <- struct{}{}:
 		default:
 		}
-		_, _ = fmt.Fprintln(w, "locked")
+		_, _ = fmt.Fprintln(w, line)
 	})
 	h := newHarness(t, func(l *config.LoginConfig) { l.Lock.BlankTimeoutMS = 30000 })
-	h.s.d.OnLocked = line.set
+	h.s.d.Tell = line.set
 	h.lock(t)
 	waittest.For(t, writing, "the locked line to be written")
 	ticks := 0

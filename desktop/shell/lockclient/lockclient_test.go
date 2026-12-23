@@ -31,11 +31,11 @@ import (
 
 const quietWindow = 50 * time.Millisecond
 
-// What a "told" lock process does on a line of its stdin; the end of its
-// stdin unlocks it.
+// A "told" lock process says what a line of its stdin has it say, but ends as
+// refused or dies on these; the end of its stdin ends it with exit 0.
 const (
-	tellLock   = "confirm"
 	tellRefuse = "refuse"
+	tellDie    = "die"
 )
 
 // TestMain lets the test binary play `lys-login lock`: FAKE_LOCK names
@@ -55,10 +55,12 @@ func TestMain(m *testing.M) {
 		sc := bufio.NewScanner(os.Stdin)
 		for sc.Scan() {
 			switch sc.Text() {
-			case tellLock:
-				fmt.Println(LockedLine)
 			case tellRefuse:
 				os.Exit(ExitRefused)
+			case tellDie:
+				os.Exit(2)
+			default:
+				fmt.Println(sc.Text())
 			}
 		}
 		os.Exit(0)
@@ -94,7 +96,8 @@ type rig struct {
 	mu       sync.Mutex
 	plan     []string
 	hint     bool
-	stdin    io.WriteCloser
+	// told is the stdin of each "told" lock process, in the order they started.
+	told []io.WriteCloser
 }
 
 // newRig plays the lock processes plan names, one per start.
@@ -132,7 +135,7 @@ func (r *rig) start(cmd *exec.Cmd) (io.Reader, error) {
 			return nil, err
 		}
 		r.mu.Lock()
-		r.stdin = in
+		r.told = append(r.told, in)
 		r.mu.Unlock()
 	}
 	out, err := cmd.StdoutPipe()
@@ -167,21 +170,22 @@ func answered(t *testing.T, a *attempt, want error) {
 	}
 }
 
-// tell sends the "told" lock process line.
+// tell sends the "told" lock process that started last a line.
 func (r *rig) tell(t *testing.T, line string) {
 	t.Helper()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, err := io.WriteString(r.stdin, line+"\n"); err != nil {
+	if _, err := io.WriteString(r.told[len(r.told)-1], line+"\n"); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func (r *rig) unlock(t *testing.T) {
+// end ends the nth "told" lock process, if it still runs.
+func (r *rig) end(t *testing.T, nth int) {
 	t.Helper()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if err := r.stdin.Close(); err != nil {
+	if err := r.told[nth].Close(); err != nil && !errors.Is(err, os.ErrClosed) {
 		t.Fatal(err)
 	}
 }
@@ -202,10 +206,10 @@ func (r *rig) lock(t *testing.T) {
 func TestLockRunsTheLockProcessOnce(t *testing.T) {
 	r := newRig(t, true, "told")
 	first := r.begin(t)
-	r.tell(t, tellLock)
+	r.tell(t, LockedLine)
 	answered(t, first, nil)
 	r.lock(t)
-	r.unlock(t)
+	r.end(t, 0)
 	r.settle(t)
 	if n := r.starts.Load(); n != 1 {
 		t.Errorf("%d lock processes for two requests while one ran", n)
@@ -222,7 +226,7 @@ func TestALockIsAnsweredOnceForEveryoneWhenItsOutcomeIsKnown(t *testing.T) {
 		tell string
 		want error
 	}{
-		{tellLock, nil},
+		{LockedLine, nil},
 		{tellRefuse, ErrNotTaken},
 	} {
 		t.Run(tc.tell, func(t *testing.T) {
@@ -240,7 +244,7 @@ func TestALockIsAnsweredOnceForEveryoneWhenItsOutcomeIsKnown(t *testing.T) {
 				t.Errorf("%d lock processes for two requests", n)
 			}
 			if tc.want == nil {
-				r.unlock(t)
+				r.end(t, 0)
 			}
 			r.settle(t)
 		})
@@ -280,12 +284,132 @@ func TestALockThatNeverTookFailsWithWhy(t *testing.T) {
 	}
 }
 
+func (r *rig) pending(t *testing.T, a *attempt) {
+	t.Helper()
+	select {
+	case <-a.known:
+		t.Errorf("a lock nobody has confirmed was answered with %v", a.err)
+	default:
+	}
+}
+
+// startLeaving locks and has the lock process say it is being unlocked.
+func (r *rig) startLeaving(t *testing.T) {
+	t.Helper()
+	held := r.begin(t)
+	r.tell(t, LockedLine)
+	answered(t, held, nil)
+	r.tell(t, UnlockingLine)
+	waittest.Until(t, func() bool {
+		r.c.mu.Lock()
+		defer r.c.mu.Unlock()
+		return r.c.lock.leaving
+	}, "the client to hear of the unlock")
+}
+
+// The lock is over with the unlocked line, not with its process: a lock asked
+// for while the process still cleans up is a new one with an answer of its
+// own, which the end of the old process does not touch.
+func TestALockAskedForWhileTheUnlockedProcessCleansUpIsANewOne(t *testing.T) {
+	r := newRig(t, true, "told", "told")
+	var unlocks atomic.Int32
+	r.c.onUnlocked = func() { unlocks.Add(1) }
+	r.startLeaving(t)
+	r.tell(t, UnlockedLine)
+	r.settle(t)
+	if n := unlocks.Load(); n != 1 {
+		t.Fatalf("onUnlocked ran %d times at the unlocked line, want once", n)
+	}
+	second := r.begin(t)
+	if n := r.starts.Load(); n != 2 {
+		t.Fatalf("%d lock processes, want one for the new lock", n)
+	}
+	r.pending(t, second)
+	r.end(t, 0)
+	r.tell(t, LockedLine)
+	answered(t, second, nil)
+	time.Sleep(quietWindow)
+	if !r.running() || unlocks.Load() != 1 || r.starts.Load() != 2 {
+		t.Errorf("after the old process ended: locked %v, %d unlocks, %d lock processes; want the new lock untouched", r.running(), unlocks.Load(), r.starts.Load())
+	}
+	r.end(t, 1)
+	r.settle(t)
+}
+
+// A lock asked for while the prompts of the last one hide waits for the
+// session to be free, unless the lock turns out to stay.
+func TestALockAskedForDuringTheUnlock(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		plan    []string
+		then    []string
+		starts  int32
+		settled string
+	}{
+		{"starts once the session is unlocked", []string{"told", "told"}, []string{UnlockedLine, LockedLine}, 2, ""},
+		{"is refused by the compositor", []string{"told", "told"}, []string{UnlockedLine, tellRefuse}, 2, ErrNotTaken.Error()},
+		{"cannot start", []string{"told"}, []string{UnlockedLine}, 1, "no more planned lock processes"},
+		{"is the lock that stays", []string{"told"}, []string{LockedLine}, 1, ""},
+		{"is the one that replaces a process that died", []string{"told", "told"}, []string{tellDie, LockedLine}, 2, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t, true, tc.plan...)
+			r.startLeaving(t)
+			next, same := r.begin(t), r.begin(t)
+			if next != same {
+				t.Error("two requests during one unlock are two locks")
+			}
+			r.pending(t, next)
+			if n := r.starts.Load(); n != 1 {
+				t.Fatalf("%d lock processes before the session was unlocked", n)
+			}
+			r.tell(t, tc.then[0])
+			waittest.Until(t, func() bool { return r.starts.Load() == tc.starts }, "the lock processes to be started")
+			if len(tc.then) > 1 {
+				r.pending(t, next)
+				waittest.Until(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return len(r.told) == 2 }, "the new lock process to listen")
+				r.tell(t, tc.then[1])
+			}
+			waittest.For(t, next.known, "the lock to be answered")
+			if tc.settled == "" && next.err != nil || tc.settled != "" && (next.err == nil || !strings.Contains(next.err.Error(), tc.settled)) {
+				t.Errorf("the lock was answered with %v, want %q", next.err, tc.settled)
+			}
+			for i := range r.told {
+				r.end(t, i)
+			}
+			r.settle(t)
+			if n := r.starts.Load(); n != tc.starts {
+				t.Errorf("%d lock processes, want %d", n, tc.starts)
+			}
+		})
+	}
+}
+
+// A process that unlocks before the compositor ever confirmed the lock did not
+// lock.
+func TestALockUnlockedBeforeItWasConfirmedFails(t *testing.T) {
+	r := newRig(t, true, "told")
+	a := r.begin(t)
+	r.tell(t, UnlockedLine)
+	answered(t, a, errNeverLocked)
+	r.end(t, 0)
+}
+
+func TestAStoppedClientAnswersTheLockAskedForDuringAnUnlock(t *testing.T) {
+	r := newRig(t, true, "told")
+	r.startLeaving(t)
+	next := r.begin(t)
+	r.c.cool()
+	answered(t, next, errStopped)
+	r.end(t, 0)
+}
+
 func TestAStoppedClientAnswersTheLockItStillWaitsFor(t *testing.T) {
 	r := newRig(t, true, "told")
 	pending := r.begin(t)
 	r.c.cool()
 	answered(t, pending, errStopped)
-	r.unlock(t)
+	r.end(t, 0)
 	r.settle(t)
 }
 

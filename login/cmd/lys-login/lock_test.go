@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -41,6 +42,8 @@ type lockProcess struct {
 	cmd    *exec.Cmd
 	stdin  io.WriteCloser
 	stdout *bufio.Reader
+	// hangUp closes the end of its stdout that the shell reads.
+	hangUp func() error
 	stderr syncBuffer
 }
 
@@ -73,7 +76,7 @@ func startLock(t *testing.T, args ...string) *lockProcess {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.stdout = bufio.NewReader(out)
+	p.stdout, p.hangUp = bufio.NewReader(out), out.Close
 	if p.stdin, err = cmd.StdinPipe(); err != nil {
 		t.Fatal(err)
 	}
@@ -111,13 +114,19 @@ func (p *lockProcess) exit(t *testing.T) int {
 // confirms the lock.
 func (p *lockProcess) lockedLine(t *testing.T) {
 	t.Helper()
+	p.says(t, lockclient.LockedLine)
+}
+
+// says waits for the next line lys-login prints, which has to be want.
+func (p *lockProcess) says(t *testing.T, want string) {
+	t.Helper()
 	lines := make(chan string, 1)
 	go func() {
 		line, _ := p.stdout.ReadString('\n')
 		lines <- line
 	}()
-	if line := waittest.ForSlow(t, lines, "lys-login lock to report the lock"); strings.TrimSpace(line) != lockclient.LockedLine {
-		t.Fatalf("stdout = %q, want %q", line, lockclient.LockedLine)
+	if line := waittest.ForSlow(t, lines, "lys-login lock to say "+want); strings.TrimSpace(line) != want {
+		t.Fatalf("stdout = %q, want %q", line, want)
 	}
 }
 
@@ -165,6 +174,56 @@ func TestLockReportsTheLockHoldsTheSessionAndExitsOnUnlock(t *testing.T) {
 	defer unlockUntil(t, fake)()
 	if code := first.exit(t); code != 0 {
 		t.Errorf("after logind's Unlock = exit %d, want 0", code)
+	}
+}
+
+// The unlocked line is when the session is free: a lock started on it is
+// granted, however far the process that wrote it has come with its end, and
+// its LockedHint stands even when it is cleared late.
+func TestALockStartedOnTheUnlockedLineLocks(t *testing.T) {
+	swaytest.Start(t)
+	fake := logindtest.StartUnit(t, logindtest.Config{Display: displaySession})
+	first := startLock(t)
+	first.lockedLine(t)
+	stop := unlockUntil(t, fake)
+	first.says(t, lockclient.UnlockingLine)
+	stop()
+	first.says(t, lockclient.UnlockedLine)
+
+	second := startLock(t)
+	second.lockedLine(t)
+	if code := first.exit(t); code != 0 {
+		t.Errorf("the first lock = exit %d, want 0", code)
+	}
+	hint := func() []bool {
+		var set []bool
+		for _, c := range fake.CallsTo("Session.SetLockedHint") {
+			set = append(set, c.Args[0].(bool))
+		}
+		return set
+	}
+	waittest.Until(t, func() bool { return slices.Equal(hint(), []bool{true, false, true}) }, "the second lock to set LockedHint")
+	fake.SetLockedHint(t, displaySession, false)
+	waittest.Until(t, func() bool { return slices.Equal(hint(), []bool{true, false, true, true}) }, "the second lock to set LockedHint again")
+	defer unlockUntil(t, fake)()
+	if code := second.exit(t); code != 0 {
+		t.Errorf("the second lock = exit %d, want 0", code)
+	}
+}
+
+// A shell that restarted under the lock reads no line of it any more, and the
+// lock still unlocks.
+func TestALockWhoseShellIsGoneStillUnlocks(t *testing.T) {
+	swaytest.Start(t)
+	fake := logindtest.StartUnit(t, logindtest.Config{Display: displaySession})
+	p := startLock(t)
+	p.lockedLine(t)
+	if err := p.hangUp(); err != nil {
+		t.Fatal(err)
+	}
+	defer unlockUntil(t, fake)()
+	if code := p.exit(t); code != 0 || !strings.Contains(p.stderr.String(), "lock: session unlocked") {
+		t.Errorf("exit = %d, want 0 with the session unlocked", code)
 	}
 }
 

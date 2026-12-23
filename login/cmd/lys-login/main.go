@@ -56,6 +56,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"syscall"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/gcpolicy"
@@ -215,6 +216,10 @@ func lockSession(args []string) int {
 		fmt.Fprintf(os.Stderr, "lys-login lock: unexpected argument %q\n", args[0])
 		return 2
 	}
+	// The shell that reads stdout may restart while the session is locked. A
+	// caught SIGPIPE makes the write fail, where the default ends the process
+	// and leaves the session locked with nobody to unlock it.
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	gcpolicy.Apply(gcpolicy.Resident)
 	svc, err := config.Open(os.Getenv)
 	if err != nil {

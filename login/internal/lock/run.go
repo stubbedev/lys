@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/stubbedev/memory-go"
@@ -49,9 +48,8 @@ var (
 
 // Run is `lys-login lock`: it locks the session with the login screen in
 // its lock mode and returns once it unlocks, by password or by logind's
-// Unlock. It writes lockclient.LockedLine to stdout when the compositor confirms
-// the lock. One lys-login per session holds the lock: a second Run
-// returns ErrHeld.
+// Unlock. It writes the lines of the lockclient contract to stdout. One
+// lys-login per session holds the lock: a second Run returns ErrHeld.
 //
 // With standby, `lys-login lock --standby`, it makes everything a lock
 // needs first, its connection, fonts, theme and background, and locks only
@@ -110,13 +108,14 @@ func Run(cfg *config.Config, stdout io.Writer, standby io.Reader, vaultHelper []
 			log.Printf("lock: close the clock: %v", err)
 		}
 	}()
-	lockedLine := newLatest("the locked line's reader", func(struct{}) {
-		if _, err := fmt.Fprintln(stdout, lockclient.LockedLine); err != nil {
-			log.Printf("lock: tell the shell the session is locked: %v", err)
+	lines := newLatest("the reader of the lock's state", func(line string) {
+		if _, err := fmt.Fprintln(stdout, line); err != nil {
+			log.Printf("lock: tell the shell the session is %s: %v", line, err)
 		}
 	})
-	defer func() { lockedLine.drain(time.After(drainWait)) }()
-	ld := connectLogind()
+	defer func() { lines.drain(time.After(drainWait)) }()
+	var s *Screen
+	ld := connectLogind(func(e logind.Event) { a.Invoke(func() { s.onLogind(e) }) })
 	defer ld.close()
 	hints := newLatest("logind", func(locked bool) {
 		session := ld.wait()
@@ -147,7 +146,7 @@ func Run(cfg *config.Config, stdout io.Writer, standby io.Reader, vaultHelper []
 		Prepared:  prepared,
 		Outputs:   func() []image.Point { return outputsize.Devices(sess.Outputs()) },
 		Forget:    a.ForgetImage,
-		OnLocked:  lockedLine.set,
+		Tell:      lines.set,
 		OnEnded:   a.Quit,
 		OnCapsLock: func(fn func(on bool)) func() {
 			return a.OnLocks(func(l app.Locks) { fn(l.Caps) })
@@ -166,7 +165,7 @@ func Run(cfg *config.Config, stdout io.Writer, standby io.Reader, vaultHelper []
 	if err != nil {
 		log.Printf("lock: user styles disabled: %v", err)
 	}
-	s := New(cfg, account.RealName, app.FontFallback(base), apptheme.NewWithUserStyles(cfg, styles).Sheet, deps)
+	s = New(cfg, account.RealName, app.FontFallback(base), apptheme.NewWithUserStyles(cfg, styles).Sheet, deps)
 	defer s.stopWatches()
 	scale := lockview.MaxScale(sess.Outputs())
 	go func() {
@@ -174,15 +173,6 @@ func Run(cfg *config.Config, stdout io.Writer, standby io.Reader, vaultHelper []
 			a.Invoke(func() { s.SetPicture(img) })
 		}
 	}()
-	ld.follow(func(e logind.Event) {
-		if _, ok := e.(logind.Unlocked); ok {
-			a.Invoke(func() {
-				if s.Locked() {
-					s.ForceUnlock()
-				}
-			})
-		}
-	})
 	lock := func() error {
 		if err := s.Lock(); err != nil {
 			return fmt.Errorf("%w: %w", ErrRefused, err)
@@ -230,7 +220,31 @@ func Run(cfg *config.Config, stdout io.Writer, standby io.Reader, vaultHelper []
 	if !s.unlocked {
 		return ErrRefused
 	}
+	// The end of the loop settled the unlock with the compositor. The next
+	// lock starts on this line, so the session has to be free by then.
+	release()
+	lines.set(lockclient.UnlockedLine)
 	return nil
+}
+
+// onLogind follows what logind sends about the session: an Unlock, a Lock
+// that comes while an unlock is under way, and a LockedHint cleared behind
+// the lock's back.
+func (s *Screen) onLogind(e logind.Event) {
+	switch e := e.(type) {
+	case logind.Unlocked:
+		if s.Locked() {
+			s.ForceUnlock()
+		}
+	case logind.Locked:
+		if s.leaving {
+			s.cancelExit()
+		}
+	case logind.LockedHintChanged:
+		if !e.Locked {
+			s.LockedHintCleared()
+		}
+	}
 }
 
 // awaitStandbyLock reads standby until the line that asks for the lock,
@@ -261,17 +275,21 @@ func sessionAccount() useraccount.Account {
 // pendingLogind is the user's logind session being resolved off the way of
 // the lock: a system bus that does not answer must not hold the session
 // unlocked, so the lock goes ahead and what needs logind waits for it, each
-// step bounded by logind.CallTimeout. Its calls and watches end with close.
+// step bounded by logind.CallTimeout. Its calls and its watch end with close.
 type pendingLogind struct {
-	life      context.Context
-	end       context.CancelFunc
-	done      chan struct{}
-	followers sync.WaitGroup
-	conn      *dbus.Conn
-	session   *logind.Session
+	life    context.Context
+	end     context.CancelFunc
+	done    chan struct{}
+	conn    *dbus.Conn
+	session *logind.Session
+	watch   *logind.Watch
 }
 
-func connectLogind() *pendingLogind {
+// connectLogind resolves the session and runs handle, on a watch goroutine,
+// for every signal logind sends about it until close. The session counts as
+// resolved once the watch is up, so handle hears of every change made after
+// what this process tells logind.
+func connectLogind(handle func(logind.Event)) *pendingLogind {
 	life, end := context.WithCancel(context.Background())
 	p := &pendingLogind{life: life, end: end, done: make(chan struct{})}
 	go func() {
@@ -288,6 +306,16 @@ func connectLogind() *pendingLogind {
 			return
 		}
 		p.conn, p.session = conn, &session
+		p.watch, err = session.Watch(life, func(e logind.Event, err error) {
+			if err != nil {
+				log.Printf("lock: %v", err)
+				return
+			}
+			handle(e)
+		})
+		if err != nil {
+			log.Printf("lock: logind Unlock unavailable: %v", err)
+		}
 	}()
 	return p
 }
@@ -298,37 +326,15 @@ func (p *pendingLogind) wait() *logind.Session {
 	return p.session
 }
 
-// follow runs handle, on a watch goroutine, for every signal logind sends
-// about the session until close.
-func (p *pendingLogind) follow(handle func(logind.Event)) {
-	p.followers.Go(func() {
-		session := p.wait()
-		if session == nil {
-			return
-		}
-		w, err := session.Watch(p.life, func(e logind.Event, err error) {
-			if err != nil {
-				log.Printf("lock: %v", err)
-				return
-			}
-			handle(e)
-		})
-		if err != nil {
-			log.Printf("lock: logind Unlock unavailable: %v", err)
-			return
-		}
-		<-w.Done()
-		if err := w.Stop(); err != nil {
-			log.Printf("lock: logind Unlock no longer followed: %v", err)
-		}
-	})
-}
-
 // close ends every call and watch and drops the connection.
 func (p *pendingLogind) close() {
 	p.end()
-	p.followers.Wait()
 	<-p.done
+	if p.watch != nil {
+		if err := p.watch.Stop(); err != nil {
+			log.Printf("lock: logind Unlock no longer followed: %v", err)
+		}
+	}
 	if p.conn != nil {
 		_ = p.conn.Close()
 	}

@@ -10771,7 +10771,8 @@
       "os/signal",
       "path/filepath",
       "runtime",
-      "slices"
+      "slices",
+      "syscall"
     ],
     "testImports": [
       "desktop/swaytest",

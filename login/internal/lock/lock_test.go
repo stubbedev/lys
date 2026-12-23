@@ -22,9 +22,11 @@ import (
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 	"github.com/stubbedev/lys/desktop/rastercache"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
+	"github.com/stubbedev/lys/desktop/shell/lockclient"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/exif"
+	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/login/internal/auth"
 	loginscreen "github.com/stubbedev/lys/login/internal/screen"
@@ -143,7 +145,7 @@ type harness struct {
 	loop   *fakeLoop
 	convs  []*fakeAuth
 	hints  []bool
-	locked int
+	told   []string
 	now    time.Time
 	wall   *fakeWall
 	blank  *blankTimer
@@ -228,9 +230,9 @@ func newHarnessWith(t *testing.T, edit func(*config.LoginConfig), deps func(*Dep
 		Backdrops: lockview.Backdrops{Decode: func(*memory.Shared, string) (imagedecode.Decoded, error) {
 			return imagedecode.Decoded{Image: image.NewRGBA(image.Rect(0, 0, 4, 4))}, nil
 		}},
-		Outputs:  func() []image.Point { return []image.Point{{1920, 1080}, {1080, 1920}} },
-		Forget:   func(id render.ImageID) { h.forgotten = append(h.forgotten, id) },
-		OnLocked: func(struct{}) { h.locked++ },
+		Outputs: func() []image.Point { return []image.Point{{1920, 1080}, {1080, 1920}} },
+		Forget:  func(id render.ImageID) { h.forgotten = append(h.forgotten, id) },
+		Tell:    func(line string) { h.told = append(h.told, line) },
 	}
 	if deps != nil {
 		deps(&d)
@@ -332,8 +334,8 @@ func TestLockCoversOutputsAndReportsTheHint(t *testing.T) {
 	if len(h.hints) != 1 || !h.hints[0] {
 		t.Errorf("LockedHint calls = %v, want [true] once locked", h.hints)
 	}
-	if h.locked != 1 {
-		t.Errorf("what locks with the session ran %d times, want once", h.locked)
+	if !slices.Equal(h.told, []string{lockclient.LockedLine}) {
+		t.Errorf("whoever started the lock was told %q, want it locked once", h.told)
 	}
 	if want := h.now.Add(time.Minute); h.wall.fn == nil || !h.wall.at.Equal(want) {
 		t.Fatalf("the clock is armed for %v, want the next minute %v", h.wall.at, want)
@@ -612,8 +614,8 @@ func TestDeniedLock(t *testing.T) {
 	if len(h.hints) != 0 {
 		t.Errorf("a denied lock touched LockedHint: %v", h.hints)
 	}
-	if h.locked != 0 {
-		t.Errorf("a denied lock locked what locks with the session %d times", h.locked)
+	if len(h.told) != 0 {
+		t.Errorf("whoever started a denied lock was told %q", h.told)
 	}
 }
 
@@ -1060,6 +1062,49 @@ func TestARelockDuringTheUnlockKeepsTheLock(t *testing.T) {
 	h.finishExit()
 	if h.locker.releases != 1 || ends != 1 {
 		t.Errorf("the next unlock: %d releases, %d ends, want one each", h.locker.releases, ends)
+	}
+}
+
+// logind's Lock during the exit keeps the lock and says so again; outside of
+// one it changes nothing.
+func TestLogindsLockDuringTheUnlockKeepsTheLock(t *testing.T) {
+	h := newHarness(t, nil)
+	h.s.onLogind(logind.Locked{})
+	if h.locker.active {
+		t.Fatal("a standby locked on logind's Lock: the shell tells it to")
+	}
+	h.lock(t)
+	h.finishExit()
+	h.s.onLogind(logind.Locked{})
+	h.s.onLogind(logind.Unlocked{})
+	h.s.onLogind(logind.Locked{})
+	h.finishExit()
+	if !h.locker.active || h.locker.releases != 0 {
+		t.Errorf("the lock was released %d times, active %v", h.locker.releases, h.locker.active)
+	}
+	h.s.onLogind(logind.Unlocked{})
+	h.finishExit()
+	if h.locker.releases != 1 {
+		t.Errorf("%d releases after the next unlock, want one", h.locker.releases)
+	}
+	if want := []string{lockclient.LockedLine, lockclient.UnlockingLine, lockclient.LockedLine, lockclient.UnlockingLine}; !slices.Equal(h.told, want) {
+		t.Errorf("whoever started the lock was told %q, want %q", h.told, want)
+	}
+}
+
+// An earlier lys-login may clear the hint late: the lock sets it again while
+// it holds, and leaves it alone once it is over.
+func TestAHintClearedBehindTheLockIsSetAgain(t *testing.T) {
+	h := newHarness(t, nil)
+	h.s.onLogind(logind.LockedHintChanged{Locked: false})
+	h.lock(t)
+	h.s.onLogind(logind.LockedHintChanged{Locked: true})
+	h.s.onLogind(logind.LockedHintChanged{Locked: false})
+	h.s.onLogind(logind.Unlocked{})
+	h.finishExit()
+	h.s.onLogind(logind.LockedHintChanged{Locked: false})
+	if want := []bool{true, true, false}; !slices.Equal(h.hints, want) {
+		t.Errorf("LockedHint was set to %v, want %v", h.hints, want)
 	}
 }
 

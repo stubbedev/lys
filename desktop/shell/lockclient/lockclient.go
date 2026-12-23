@@ -35,11 +35,17 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
-// The `lys-login lock` contract: the line it prints on stdout once the
-// compositor confirms the lock, and its exit codes beyond 0 (unlocked)
-// and 1 (failed).
+// The `lys-login lock` contract: the lines it prints on stdout, and its
+// exit codes beyond 0 (unlocked) and 1 (failed).
 const (
+	// LockedLine: the compositor confirmed the lock, or a lock asked for
+	// while it was being taken down kept it.
 	LockedLine = "locked"
+	// UnlockingLine: the lock is being taken down, and still holds.
+	UnlockingLine = "unlocking"
+	// UnlockedLine: the compositor has unlocked the session and another
+	// lys-login can lock it; what is left of the process is cleaning up.
+	UnlockedLine = "unlocked"
 	// ExitHeld: another lys-login already holds the session locked.
 	ExitHeld = 3
 	// ExitRefused: the lock never took (disabled, or the compositor
@@ -96,8 +102,11 @@ type Client struct {
 	stamp func() any
 
 	mu sync.Mutex
-	// lock is the lock whose process runs; nil when none does.
+	// lock is the lock under way or held; nil when there is none.
 	lock *attempt
+	// next is a lock asked for while lock was being taken down, started once
+	// the session is unlocked.
+	next *attempt
 	// warm: Warm was asked for, so a standby is kept waiting from then on.
 	warm bool
 	// cooled: the client stopped, and Warm starts nothing any more.
@@ -106,9 +115,12 @@ type Client struct {
 	respawns []time.Time
 }
 
-// attempt is one lock, from its request until its process is gone for good;
-// the processes started in place of one that died belong to it.
+// attempt is one lock, from its request until the session is unlocked or its
+// process is gone for good; the processes started in place of one that died
+// belong to it.
 type attempt struct {
+	// leaving: the lock is being taken down.
+	leaving bool
 	// known closes once it is known whether the session got locked, and err
 	// is why it did not.
 	known chan struct{}
@@ -185,26 +197,36 @@ func (c *Client) Lock(ctx context.Context) error {
 	return a.wait(ctx)
 }
 
-// begin locks through the standby that waits for it, or starts a lock
-// process when none waits or the config changed since it was made. While a
-// lock process this client started runs it starts nothing and returns that
-// lock.
+// begin starts a lock, or returns the one under way or held. A lock that is
+// being taken down does not count: the one that follows it is returned.
 func (c *Client) begin() (*attempt, error) {
 	if !c.enabled() {
 		return nil, ErrDisabled
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.lock != nil {
+	switch {
+	case c.lock == nil:
+		a := newAttempt()
+		return a, c.startLocked(a)
+	case !c.lock.leaving:
 		return c.lock, nil
+	case c.next == nil:
+		c.next = newAttempt()
 	}
+	return c.next, nil
+}
+
+// startLocked locks for a through the standby that waits for it, or starts a
+// lock process when none waits or the config changed since it was made.
+func (c *Client) startLocked(a *attempt) error {
 	if !c.askStandbyLocked() {
 		if err := c.spawnLocked(); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	c.lock = newAttempt()
-	return c.lock, nil
+	c.lock = a
+	return nil
 }
 
 // lockFor locks for a trigger nobody waits on an answer from, without
@@ -288,8 +310,10 @@ func (c *Client) cool() {
 		c.waiting = nil
 		_ = sb.in.Close()
 	}
-	if c.lock != nil {
-		c.lock.settle(errStopped)
+	for _, a := range []*attempt{c.lock, c.next} {
+		if a != nil {
+			a.settle(errStopped)
+		}
 	}
 }
 
@@ -303,24 +327,45 @@ func (c *Client) spawnLocked() error {
 	return nil
 }
 
+// errNeverLocked is a lock process that was done without the locked line.
+var errNeverLocked = errors.New("lys-login ended without locking the session")
+
 // follow reads the lock process's stdout until it exits, then decides on
 // a respawn. sb is the standby the process started as, nil for one that
-// locked at once.
+// locked at once. After its unlocked line the process is no lock any more,
+// and its end decides nothing.
 func (c *Client) follow(cmd *exec.Cmd, out io.Reader, sb *standby) {
+	unlocked := false
 	sc := bufio.NewScanner(out)
 	for sc.Scan() {
-		if sc.Text() == LockedLine {
+		if c.waits(sb) {
+			log.Printf("lock: a standby said %q before it was told to lock", sc.Text())
+			continue
+		}
+		switch sc.Text() {
+		case LockedLine:
 			c.confirmed()
+		case UnlockingLine:
+			c.leaving()
+		case UnlockedLine:
+			unlocked = true
+			c.ended(errNeverLocked)
 		}
 	}
 	err := cmd.Wait()
+	if unlocked {
+		if err != nil {
+			log.Printf("lock: lys-login lock failed after it unlocked the session: %v", err)
+		}
+		return
+	}
 	if sb != nil && c.standbyEnded(sb, err) {
 		return
 	}
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
-		c.ended(errors.New("lys-login ended without locking the session"))
+		c.ended(errNeverLocked)
 		return
 	case errors.As(err, &exit) && exit.ExitCode() == ExitHeld:
 		log.Printf("lock: another lys-login already holds the session locked")
@@ -345,23 +390,46 @@ func (c *Client) follow(cmd *exec.Cmd, out io.Reader, sb *standby) {
 		return
 	}
 	log.Printf("lock: the session is still locked; re-acquiring")
+	c.stayLocked()
 	if err := c.spawnLocked(); err != nil {
 		log.Printf("lock: not re-acquired: %v", err)
 		c.overLocked(err)
 	}
 }
 
+// leaving marks the lock as being taken down.
+func (c *Client) leaving() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.lock.leaving = true
+}
+
+// stayLocked has the lock go on that was being taken down, for whoever asked
+// for the one after it as well.
+func (c *Client) stayLocked() {
+	if c.next != nil {
+		c.lock, c.next = c.next, nil
+	}
+	c.lock.leaving = false
+}
+
 // confirmed answers whoever waits for the lock before it runs onLocked,
 // which may take its time.
 func (c *Client) confirmed() {
 	c.mu.Lock()
-	if c.lock != nil {
-		c.lock.settle(nil)
-	}
+	c.stayLocked()
+	c.lock.settle(nil)
 	c.mu.Unlock()
 	if c.onLocked != nil {
 		c.onLocked()
 	}
+}
+
+// waits reports whether sb is a standby that was not told to lock.
+func (c *Client) waits(sb *standby) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return sb != nil && !sb.asked
 }
 
 // standbyEnded handles the exit of a standby that was never told to lock
@@ -384,8 +452,8 @@ func (c *Client) standbyEnded(sb *standby, err error) bool {
 	return true
 }
 
-// ended closes the lock whose process is gone for good, with err as why the
-// session was not locked if it never was.
+// ended closes the lock that is over, with err as why the session was not
+// locked if it never was, and starts the one asked for meanwhile.
 func (c *Client) ended(err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -398,6 +466,15 @@ func (c *Client) overLocked(err error) {
 	c.lock = nil
 	if c.onUnlocked != nil {
 		c.onUnlocked()
+	}
+	next := c.next
+	if next == nil {
+		return
+	}
+	c.next = nil
+	if err := c.startLocked(next); err != nil {
+		log.Printf("lock: the lock asked for during the unlock: %v", err)
+		next.settle(err)
 	}
 }
 
