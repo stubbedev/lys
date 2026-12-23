@@ -207,7 +207,7 @@ func (s *Service) reloadChanges(c changes) error {
 	case main:
 		return s.reloadMain()
 	case runtimeOnly:
-		s.reloadRuntime()
+		return s.reloadRuntime()
 	}
 	return nil
 }

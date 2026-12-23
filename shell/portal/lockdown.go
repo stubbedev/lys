@@ -1,8 +1,6 @@
 package portal
 
 import (
-	"sync"
-
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/dbusx"
 )
@@ -32,9 +30,6 @@ var lockdownProps = []struct {
 type lockdown struct {
 	cfg   *config.Service
 	props []*dbusx.Published[bool, bool]
-	// publishing keeps an older reading of the config from replacing a
-	// newer one.
-	publishing sync.Mutex
 }
 
 func newLockdown(cfg *config.Service) *lockdown {
@@ -57,15 +52,11 @@ func (l *lockdown) iface() dbusx.Interface {
 // watch publishes the properties with each config change, so the
 // frontend's cached proxy follows. The returned func stops.
 func (l *lockdown) watch() (stop func()) {
-	stop = l.cfg.Subscribe(func(_, _ *config.Config) { l.publish() })
-	l.publish()
-	return stop
+	return l.cfg.Subscribe(nil, l.publish)
 }
 
-func (l *lockdown) publish() {
-	l.publishing.Lock()
-	defer l.publishing.Unlock()
-	now := l.cfg.Config().Portal.Lockdown
+func (l *lockdown) publish(cfg *config.Config) {
+	now := cfg.Portal.Lockdown
 	values := make([]dbusx.Assignment, len(l.props))
 	for i, p := range lockdownProps {
 		values[i] = l.props[i].To(p.read(now))

@@ -16,18 +16,22 @@ import (
 const applyBudget = 400
 
 func TestAConfigChangeAppliesABundleCompiledOffTheLoop(t *testing.T) {
-	theme := apptheme.New(config.Defaults())
+	started := config.Defaults()
+	theme := apptheme.New(started)
 	t.Cleanup(func() { widget.SetTheme(nil) })
-	var deliver func(old, next *config.Config)
+	var deliver func(*config.Config)
 	var onLoop []func()
 	stopped := false
-	stop := theme.Follow(func(fn func(old, next *config.Config)) func() {
+	stop := theme.Follow(func(seen *config.Config, fn func(*config.Config)) func() {
+		if seen != started {
+			t.Error("the follow does not start from the config the theme was made with")
+		}
 		deliver = fn
 		return func() { stopped = true }
 	}, func(fn func()) { onLoop = append(onLoop, fn) })
 	next := config.Defaults()
 	next.Styling.Palette.Primary, _ = config.ParseHexColor("#ff8800")
-	deliver(config.Defaults(), next)
+	deliver(next)
 	if len(onLoop) != 1 {
 		t.Fatalf("a config change queued %d functions on the loop, want 1", len(onLoop))
 	}

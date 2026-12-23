@@ -73,7 +73,9 @@ func (p *placementRow) place() {
 	if !ok {
 		return
 	}
-	err := p.k.store.set(barLayoutPath, config.Encode(withModuleAdded(p.k.store.svc.Config().Bar.Layout, m)))
+	err := p.k.store.update(barLayoutPath, func() any {
+		return config.Encode(withModuleAdded(p.k.store.svc.Config().Bar.Layout, m))
+	})
 	p.problem.Result(locale.T().Get("settings-bar-placement-failed"), err)
 	if err == nil {
 		p.refresh()

@@ -398,11 +398,12 @@ func (s *settings) Read(namespace, key string) (dbus.Variant, *dbus.Error) {
 // keys that kept theirs. The returned func stops.
 func (s *settings) watch(conn *dbus.Conn) (stop func()) {
 	var mu sync.Mutex
-	last := s.desktop(s.cfg.Config())
-	update := func(cfg *config.Config) {
+	started := s.cfg.Config()
+	last := s.desktop(started)
+	update := func() {
 		mu.Lock()
 		defer mu.Unlock()
-		next := s.desktop(cfg)
+		next := s.desktop(s.cfg.Config())
 		for _, st := range servedSettings {
 			was, wasOK := st.read(last)
 			now, ok := st.read(next)
@@ -413,15 +414,15 @@ func (s *settings) watch(conn *dbus.Conn) (stop func()) {
 		}
 		last = next
 	}
-	unsubscribe := s.cfg.Subscribe(func(_, cfg *config.Config) { update(cfg) })
-	stopExtracted, err := watchColorsExtracted(conn, func() { update(s.cfg.Config()) })
+	unsubscribe := s.cfg.Subscribe(started, func(*config.Config) { update() })
+	stopExtracted, err := watchColorsExtracted(conn, update)
 	if err != nil {
 		warnf("settings: the accent color will not follow the wallpaper: %v", err)
 		stopExtracted = func() {}
 	}
 	stopHost, err := watchFiles(gtksettings.Paths(s.env), func() {
 		s.setHostGTK(loadGTKSettings(s.env))
-		update(s.cfg.Config())
+		update()
 	})
 	if err != nil {
 		warnf("settings: GTK settings.ini edits will not reach apps until the portal restarts: %v", err)

@@ -45,7 +45,7 @@ func TestTheOwningCompositorDecidesAndTheKeySaysItHasNoEffect(t *testing.T) {
 	var warnings []Diagnostic
 	s := Load(t.TempDir(), func(d Diagnostic) { warnings = append(warnings, d) })
 	var heard int
-	s.Subscribe(func(_, next *Config) {
+	s.Subscribe(s.Config(), func(next *Config) {
 		if next.Animations.Reduced() {
 			heard++
 		}

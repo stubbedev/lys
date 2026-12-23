@@ -82,14 +82,22 @@ func withSub(v any, sub string, field any) map[string]any {
 // set writes a runtime override; a value the field rejects is logged
 // and changes nothing.
 func (s store) set(path string, v any) error {
+	return s.update(path, func() any { return v })
+}
+
+// update is set to what next makes of the config that is current, which
+// next may read but not change.
+func (s store) update(path string, next func() any) error {
 	leaf, sub, ok := config.LeafPath(path)
 	if !ok {
 		return fmt.Errorf("settings: %s names no config field", path)
 	}
-	if sub != "" {
-		v = withSub(s.value(leaf), sub, v)
-	}
-	if err := s.svc.SetByPath(leaf, v); err != nil {
+	if err := s.svc.UpdateByPath(leaf, func() (any, bool) {
+		if sub == "" {
+			return next(), true
+		}
+		return withSub(s.value(leaf), sub, next()), true
+	}); err != nil {
 		log.Printf("settings: set %s: %v", path, err)
 		return err
 	}
@@ -147,21 +155,30 @@ func (s store) dropOverride(path string) {
 		s.save()
 		return
 	}
-	baseline, inConfig := s.svc.ConfigValue(leaf)
-	if !inConfig {
-		d, _ := config.DefaultValue(leaf)
-		baseline = config.Plain(d)
-	}
-	current, inRuntime := s.svc.RuntimeValue(leaf)
-	if !inRuntime {
-		return // the field already shows the baseline
-	}
-	field, _ := subValue(baseline, sub)
-	if err := s.svc.SetByPath(leaf, withSub(current, sub, field)); err != nil {
+	var inRuntime bool
+	if err := s.svc.UpdateByPath(leaf, func() (any, bool) {
+		var current any
+		if current, inRuntime = s.svc.RuntimeValue(leaf); !inRuntime {
+			return nil, false // the field already shows the baseline
+		}
+		field, _ := subValue(s.baseline(leaf), sub)
+		return withSub(current, sub, field), true
+	}); err != nil {
 		log.Printf("settings: reset %s: %v", path, err)
 		return
 	}
-	s.save()
+	if inRuntime {
+		s.save()
+	}
+}
+
+// baseline is what the config file sets at leaf, else the default.
+func (s store) baseline(leaf string) any {
+	if v, inConfig := s.svc.ConfigValue(leaf); inConfig {
+		return v
+	}
+	d, _ := config.DefaultValue(leaf)
+	return config.Plain(d)
 }
 
 // unset clears an optional field (a None). A leaf's runtime override

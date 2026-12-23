@@ -141,7 +141,7 @@ func followMotion(application *app.Application, cfg *config.Config, svc *config.
 	if svc == nil {
 		return restore
 	}
-	offConfig := svc.Subscribe(func(_, next *config.Config) {
+	offConfig := svc.Subscribe(cfg, func(next *config.Config) {
 		application.Invoke(func() { apply(next) })
 	})
 	stopFollow, err := lyswm.FollowReducedMotion(context.Background(), wm, svc.SetSessionReducedMotion, svc.ClearSessionReducedMotion)
@@ -959,7 +959,7 @@ func (s *shellStart) mount() {
 		// rebuilds the bars, and hands the OSD and popups their new
 		// sections. Snapshots published faster than the loop applies
 		// them apply once, as the latest.
-		reloads := newReloadQueue(application.Invoke, func(old, next *config.Config) {
+		reloads := newReloadQueue(cfg, application.Invoke, func(old, next *config.Config) {
 			current.Store(next)
 			select {
 			case s.napReloads <- struct{}{}:
@@ -1004,10 +1004,10 @@ func (s *shellStart) mount() {
 				reconfigureClipboard(baseCtx.Clipboard, next.Clipboard)
 			}
 		})
-		s.down.add(svc.Subscribe(func(old, next *config.Config) {
+		s.down.add(svc.Subscribe(cfg, func(next *config.Config) {
 			apptheme.ReportMissingIcons(next, config.StderrDiagnostics)
 			theme.Precompile(next)
-			reloads.push(old, next)
+			reloads.push(next)
 		}))
 		// A secrets reload re-resolves the weather API keys
 		// (spawn_secrets_reload_watcher).
@@ -1053,13 +1053,14 @@ func (s *shellStart) mount() {
 		}
 		osdSrv.Watch(osdCtx, osd.Sources{Audio: baseCtx.Pulse, Brightness: baseCtx.Brightness, Layouts: layouts, Tracks: tracks, LockKeys: lockKeySource(baseCtx.Compositor, baseCtx.WM)})
 	})
-	widgetDaemon := widgetipc.NewDaemon(widgetControl{updates: s.customUpd, osd: osdSrv, config: current.Load}, customIDs(current.Load()))
+	announced := current.Load()
+	widgetDaemon := widgetipc.NewDaemon(widgetControl{updates: s.customUpd, osd: osdSrv, config: current.Load}, customIDs(announced))
 	var focusDaemon *focusipc.Daemon
 	if baseCtx.Focus != nil {
-		focusDaemon = focusipc.NewDaemon(focusControl{sessions: baseCtx.Focus, config: current.Load}, focusProfileNames(current.Load()))
+		focusDaemon = focusipc.NewDaemon(focusControl{sessions: baseCtx.Focus, config: current.Load}, focusProfileNames(announced))
 	}
 	if svc != nil {
-		s.down.add(svc.Subscribe(func(_, next *config.Config) {
+		s.down.add(svc.Subscribe(announced, func(next *config.Config) {
 			widgetDaemon.SetWidgets(customIDs(next))
 			if focusDaemon != nil {
 				focusDaemon.SetProfiles(focusProfileNames(next))
@@ -1094,10 +1095,11 @@ func (s *shellStart) mount() {
 			})
 		}, bars)))
 		hotkeys := newLauncherHotkeys(application.RegisterGlobalShortcut, launcherHost.run)
-		hotkeys.configure(current.Load().Launcher.Search.Hotkeys)
+		bound := current.Load()
+		hotkeys.configure(bound.Launcher.Search.Hotkeys)
 		s.down.add(hotkeys.stop)
 		if svc != nil {
-			s.down.add(svc.Subscribe(func(_, next *config.Config) {
+			s.down.add(svc.Subscribe(bound, func(next *config.Config) {
 				application.Invoke(func() { hotkeys.configure(next.Launcher.Search.Hotkeys) })
 			}))
 		}

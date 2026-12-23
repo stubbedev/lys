@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
 )
@@ -21,16 +22,21 @@ import (
 // layer, and the runtime override layer (runtime.yaml, written by
 // `lys-shell config set` and the settings GUI), resolved into immutable
 // *Config snapshots that subscribers receive on every effective change.
-// Snapshots are never mutated; a reload publishes a new one.
+// Snapshots are never mutated; a change is a function of the current one
+// and publishes a new one.
 type Service struct {
 	dir         string
 	runtimePath string
 	sink        DiagnosticSink
 
+	disk sync.Mutex
+	cur  atomic.Pointer[layers]
+
 	mu           sync.Mutex
-	cur          layers
-	subs         map[int]func(old, new *Config)
-	nextSub      int
+	subs         []*subscription
+	undelivered  []delivery
+	delivering   bool
+	unsaved      unsaved
 	session      sessionMotion
 	motionWarned *bool
 
@@ -87,7 +93,6 @@ func Load(dir string, sink DiagnosticSink) *Service {
 		dir:         dir,
 		runtimePath: runtimePath,
 		sink:        sink,
-		subs:        map[int]func(old, new *Config){},
 		secretsSubs: map[int]func(){},
 		themeSubs:   map[int]func(){},
 	}
@@ -105,7 +110,7 @@ func Load(dir string, sink DiagnosticSink) *Service {
 	if rerr != nil {
 		log.Printf("config: invalid runtime.yaml value:\n%v", rerr)
 	}
-	s.cur = cur
+	s.cur.Store(&cur)
 	return s
 }
 
@@ -119,62 +124,7 @@ func (s *Service) RuntimePath() string { return s.runtimePath }
 func (s *Service) Dir() string { return s.dir }
 
 // Config returns the current snapshot. Callers must not mutate it.
-func (s *Service) Config() *Config {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.cur.cfg
-}
-
-// Subscribe registers fn for every change of the effective config; fn
-// runs on the reloading goroutine with the previous and new snapshots
-// (UI callers hop to their loop). The returned func unsubscribes.
-func (s *Service) Subscribe(fn func(old, new *Config)) (cancel func()) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	id := s.nextSub
-	s.nextSub++
-	s.subs[id] = fn
-	return func() {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		delete(s.subs, id)
-	}
-}
-
-// Watch calls fn with the selected value whenever it changes, for one
-// field or section.
-func Watch[T any](s *Service, selector func(*Config) T, fn func(T)) (cancel func()) {
-	return s.Subscribe(func(old, new *Config) {
-		next := selector(new)
-		if reflect.DeepEqual(selector(old), next) {
-			return
-		}
-		fn(next)
-	})
-}
-
-// publish swaps in new layers and notifies the subscribers when the
-// effective config changed. Only the session and the leaves the
-// touched tables name can differ from the current snapshot.
-func (s *Service) publish(next layers, touched ...*table) {
-	cfg := next.cfg
-	s.mu.Lock()
-	cfg.Animations.session = s.session
-	old := s.cur.cfg
-	s.cur = next
-	var subs []func(old, new *Config)
-	if old.Animations.session != cfg.Animations.session || leavesDiffer(old, cfg, touched) {
-		subs = slices.Collect(maps.Values(s.subs))
-	}
-	warn := s.shadowedMotionKey()
-	s.mu.Unlock()
-	if warn != nil {
-		s.sink(*warn)
-	}
-	for _, fn := range subs {
-		fn(old, cfg)
-	}
-}
+func (s *Service) Config() *Config { return s.cur.Load().cfg }
 
 func leavesDiffer(old, cfg *Config, touched []*table) bool {
 	for _, t := range touched {
@@ -240,15 +190,14 @@ func withStaged(base, src *table, t reflect.Type) *table {
 const reducedMotionKey = "animations.reduced-motion"
 
 // shadowedMotionKey is the warning due when the compositor owns reduced
-// motion and the key is set, once for each value it is set to. The lock
-// is held.
-func (s *Service) shadowedMotionKey() *Diagnostic {
-	set := stagedAt(s.cur.staged, reducedMotionKey) || stagedAt(s.cur.configSet, reducedMotionKey)
-	if !s.cur.cfg.Animations.CompositorOwnsMotion() || !set {
+// motion and the key is set, once for each value it is set to. mu is held.
+func (s *Service) shadowedMotionKey(now layers) *Diagnostic {
+	set := stagedAt(now.staged, reducedMotionKey) || stagedAt(now.configSet, reducedMotionKey)
+	if !now.cfg.Animations.CompositorOwnsMotion() || !set {
 		s.motionWarned = nil
 		return nil
 	}
-	value := s.cur.cfg.Animations.ReducedMotion
+	value := now.cfg.Animations.ReducedMotion
 	if s.motionWarned != nil && *s.motionWarned == value {
 		return nil
 	}
@@ -278,17 +227,17 @@ func (s *Service) ClearSessionReducedMotion() {
 }
 
 func (s *Service) setSessionMotion(say sessionMotion) {
-	s.mu.Lock()
-	if s.session == say {
-		s.mu.Unlock()
-		return
-	}
-	s.session = say
-	next := s.cur
-	cfg := *next.cfg
-	next.cfg = &cfg
-	s.mu.Unlock()
-	s.publish(next)
+	_ = s.change(func(report DiagnosticSink) error {
+		return s.swap(report, func(cur layers) (*revision, error) {
+			if s.session == say {
+				return nil, nil
+			}
+			s.session = say
+			cfg := *cur.cfg
+			cur.cfg = &cfg
+			return &revision{layers: cur}, nil
+		})
+	})
 }
 
 // build applies the config tree then the runtime tree onto the
@@ -348,25 +297,38 @@ func (s *Service) GetByPath(path string) (any, error) { return widenedAt(s.Confi
 // rejects is a *RuntimeValueError; a path, or a table under it, that
 // names no config field is an error naming the path, and applies nothing.
 func (s *Service) SetByPath(path string, value any) error {
-	root := map[string]any{}
-	if err := InsertPath(root, path, value); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	next := s.cur
-	s.mu.Unlock()
-	cfg := *next.cfg
-	touched := newTable()
-	ra := &layerApply{kind: runtimeLayer, sink: s.sink, staged: touched}
-	if err := ra.applyContainer(valueOf(&cfg), root, ""); err != nil {
-		return err
-	}
-	if touched.len() == 0 {
-		return fmt.Errorf("config: %s names no config field", path)
-	}
-	next.cfg, next.staged = &cfg, withStaged(next.staged, touched, typeOf[Config]())
-	s.publish(next, touched)
-	return nil
+	return s.UpdateByPath(path, func() (any, bool) { return value, true })
+}
+
+// UpdateByPath sets the runtime override at a dot path as SetByPath does,
+// to what next makes of the config that is current: no other change is
+// published before next's own, so next may read s but not change it. False
+// changes nothing.
+func (s *Service) UpdateByPath(path string, next func() (value any, set bool)) error {
+	return s.change(func(report DiagnosticSink) error {
+		return s.swap(report, func(cur layers) (*revision, error) {
+			value, set := next()
+			if !set {
+				return nil, nil
+			}
+			root := map[string]any{}
+			if err := InsertPath(root, path, value); err != nil {
+				return nil, err
+			}
+			cfg := *cur.cfg
+			touched := newTable()
+			ra := &layerApply{kind: runtimeLayer, sink: report, staged: touched}
+			if err := ra.applyContainer(valueOf(&cfg), root, ""); err != nil {
+				return nil, err
+			}
+			if touched.len() == 0 {
+				return nil, fmt.Errorf("config: %s names no config field", path)
+			}
+			s.unsaved.add(stagedPaths(touched, typeOf[Config]())...)
+			cur.cfg, cur.staged = &cfg, withStaged(cur.staged, touched, typeOf[Config]())
+			return &revision{layers: cur, touched: []*table{touched}}, nil
+		})
+	})
 }
 
 // ResetByPath drops the runtime override at a dot path; cleared reports
@@ -376,25 +338,24 @@ func (s *Service) ResetByPath(path string) (cleared bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	s.mu.Lock()
-	next := s.cur
-	s.mu.Unlock()
-	cleared = stagedAt(next.staged, canonical)
-	cfg := *next.cfg
-	if cleared {
-		base, err := layeredBelowRuntime(next.configSet, canonical)
-		if err != nil {
-			return false, err
-		}
-		fieldAt(valueOf(&cfg), canonical).Set(base)
-	}
-	staged := cloneTable(next.staged)
-	deleteStaged(staged, strings.Split(canonical, "."))
-	next.cfg, next.staged = &cfg, schemaOrdered(staged, typeOf[Config]())
-	touched := newTable()
-	setStaged(touched, canonical, nil)
-	s.publish(next, touched)
-	return cleared, nil
+	err = s.change(func(report DiagnosticSink) error {
+		return s.swap(report, func(cur layers) (*revision, error) {
+			if cleared = stagedAt(cur.staged, canonical); !cleared {
+				return nil, nil
+			}
+			cfg := *cur.cfg
+			cur.cfg, cur.staged = &cfg, cloneTable(cur.staged)
+			if err := cur.dropOverride(canonical); err != nil {
+				return nil, err
+			}
+			s.unsaved.add(canonical)
+			cur.staged = schemaOrdered(cur.staged, typeOf[Config]())
+			touched := newTable()
+			setStaged(touched, canonical, nil)
+			return &revision{layers: cur, touched: []*table{touched}}, nil
+		})
+	})
+	return cleared && err == nil, err
 }
 
 func layeredBelowRuntime(configSet *table, canonical string) (reflect.Value, error) {
@@ -435,16 +396,31 @@ func schemaOrdered(staged *table, t reflect.Type) *table {
 // ResetAllRuntime drops every runtime override and removes
 // runtime.yaml; a missing file is not an error.
 func (s *Service) ResetAllRuntime() error {
-	s.mu.Lock()
-	tree, previous := s.cur.tree, s.cur.staged
-	s.mu.Unlock()
-	next, _ := build(tree, nil, nil, DiscardDiagnostics)
-	s.publish(next, previous)
-	err := os.Remove(s.RuntimePath())
-	if errors.Is(err, fs.ErrNotExist) {
+	return s.change(func(report DiagnosticSink) error {
+		s.disk.Lock()
+		defer s.disk.Unlock()
+		var reset uint64
+		err := s.swap(report, func(cur layers) (*revision, error) {
+			next, _ := build(cur.tree, nil, nil, DiscardDiagnostics)
+			s.unsaved.add(stagedPaths(cur.staged, typeOf[Config]())...)
+			reset = s.unsaved.changes
+			return &revision{layers: next, touched: []*table{cur.staged}}, nil
+		})
+		if err != nil {
+			return err
+		}
+		if err := os.Remove(s.RuntimePath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		s.saved(reset)
 		return nil
-	}
-	return err
+	})
+}
+
+func (s *Service) saved(upTo uint64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.unsaved.saved(upTo)
 }
 
 // Override sets a runtime override as SetByPath does and saves it.
@@ -467,59 +443,84 @@ func (s *Service) DropOverride(path string) (cleared bool, err error) {
 
 // RuntimeYAML renders the runtime overrides as runtime.yaml content.
 func (s *Service) RuntimeYAML() (string, error) {
-	out, err := s.runtimeDocument()
+	out, err := runtimeDocument(s.cur.Load().staged)
 	return string(out), err
 }
 
-func (s *Service) runtimeDocument() ([]byte, error) {
-	s.mu.Lock()
-	staged := s.cur.staged
-	s.mu.Unlock()
-	return yamlDocumentBytes(widenFloats(staged))
-}
+func runtimeDocument(staged *table) ([]byte, error) { return yamlDocumentBytes(widenFloats(staged)) }
 
 // Save persists the runtime overrides to runtime.yaml atomically
 // (atomicfile).
 func (s *Service) Save() error {
-	content, err := s.runtimeDocument()
+	s.disk.Lock()
+	defer s.disk.Unlock()
+	s.mu.Lock()
+	staged, upTo := s.cur.Load().staged, s.unsaved.changes
+	s.mu.Unlock()
+	content, err := runtimeDocument(staged)
 	if err != nil {
 		return &LoadError{msg: "cannot render the runtime overrides", err: err}
 	}
 	if err := atomicfile.WriteFile(s.runtimePath, content, 0o644); err != nil {
 		return &LoadError{msg: fmt.Sprintf("cannot persist config to '%s'", s.runtimePath), err: err}
 	}
+	s.saved(upTo)
 	return nil
 }
 
 // reloadMain re-reads the main config and runtime.yaml after a file
 // change. A broken main file leaves everything as it was; an
-// unreadable runtime.yaml drops the runtime layer.
+// unreadable runtime.yaml drops the runtime layer, but for what is not
+// saved yet.
 func (s *Service) reloadMain() error {
-	tree, err := loadTree(s.MainPath())
-	if err != nil {
-		return err
-	}
-	s.mu.Lock()
-	previous := s.cur
-	s.mu.Unlock()
-	runtimeTree, _ := readRuntime(s.RuntimePath())
-	next, _ := build(tree, runtimeTree, previous.staged, s.sink)
-	s.publish(next, previous.staged, next.staged, previous.configSet, next.configSet)
-	return nil
+	return s.reload(func() (func(cur layers, report DiagnosticSink) layers, error) {
+		tree, err := loadTree(s.MainPath())
+		if err != nil {
+			return nil, err
+		}
+		runtimeTree, _ := readRuntime(s.RuntimePath())
+		return func(cur layers, report DiagnosticSink) layers {
+			next, _ := build(tree, runtimeTree, cur.staged, report)
+			return next
+		}, nil
+	})
 }
 
 // reloadRuntime re-reads only runtime.yaml; an unreadable file keeps
 // the current overrides.
-func (s *Service) reloadRuntime() {
-	runtimeTree, err := readRuntime(s.RuntimePath())
-	if err != nil {
-		return
-	}
-	s.mu.Lock()
-	previous := s.cur
-	s.mu.Unlock()
-	next, _ := build(previous.tree, runtimeTree, nil, s.sink)
-	s.publish(next, previous.staged, next.staged)
+func (s *Service) reloadRuntime() error {
+	return s.reload(func() (func(cur layers, report DiagnosticSink) layers, error) {
+		runtimeTree, err := readRuntime(s.RuntimePath())
+		if err != nil {
+			return nil, err
+		}
+		return func(cur layers, report DiagnosticSink) layers {
+			next, _ := build(cur.tree, runtimeTree, nil, report)
+			return next
+		}, nil
+	})
+}
+
+// reload publishes the layers made of what read finds in the files, with
+// the overrides that are not saved yet. Whoever reads or writes the files
+// holds disk, taken before mu: no reload publishes what it read before a
+// save or before another reload.
+func (s *Service) reload(read func() (func(cur layers, report DiagnosticSink) layers, error)) error {
+	return s.change(func(report DiagnosticSink) error {
+		s.disk.Lock()
+		defer s.disk.Unlock()
+		layered, err := read()
+		if err != nil {
+			return err
+		}
+		return s.swap(report, func(cur layers) (*revision, error) {
+			next, err := s.unsaved.keep(cur, layered(cur, report))
+			if err != nil {
+				return nil, err
+			}
+			return &revision{layers: next, touched: []*table{cur.staged, next.staged, cur.configSet, next.configSet}}, nil
+		})
+	})
 }
 
 // SubscribeSecrets registers fn for every reload of the .env files.

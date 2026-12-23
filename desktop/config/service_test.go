@@ -121,7 +121,7 @@ func TestSetRejectsAPathThatNamesNoField(t *testing.T) {
 			t.Errorf("%s: err = %v, want %q", path, err, want)
 		}
 	}
-	if doc, err := svc.runtimeDocument(); err != nil || len(bytes.TrimSpace(doc)) != 0 {
+	if doc, err := runtimeDocument(svc.cur.Load().staged); err != nil || len(bytes.TrimSpace(doc)) != 0 {
 		t.Errorf("refused paths left runtime overrides %q, %v", doc, err)
 	}
 	for path, v := range map[string]any{
@@ -150,7 +150,7 @@ func TestSetRejectsAnUnknownKeyInAValueStruct(t *testing.T) {
 	if d := diags(); len(d) != 1 || d[0].Field("Field") != "animations.osd.entr" {
 		t.Errorf("diagnostics = %+v, want one naming animations.osd.entr", d)
 	}
-	if doc, err := svc.runtimeDocument(); err != nil || len(bytes.TrimSpace(doc)) != 0 {
+	if doc, err := runtimeDocument(svc.cur.Load().staged); err != nil || len(bytes.TrimSpace(doc)) != 0 {
 		t.Errorf("a refused table left runtime overrides %q, %v", doc, err)
 	}
 	if err := svc.SetByPath("animations.osd", map[string]any{"enter": "fade"}); err != nil {
@@ -209,30 +209,6 @@ func TestRuntimeStopsAtTheFirstBadValue(t *testing.T) {
 	}
 	if cfg.Bar.BG != mustColor("bg-surface") {
 		t.Error("the leaf after the bad one must not apply (the derive's `?`)")
-	}
-}
-
-func TestSubscribersSeeChangesOnly(t *testing.T) {
-	svc := Load(t.TempDir(), DiscardDiagnostics)
-	var calls int
-	var gotLocation Location
-	cancel := Watch(svc, func(c *Config) Location { return c.Bar.Location }, func(l Location) {
-		calls++
-		gotLocation = l
-	})
-	defer cancel()
-	_ = svc.SetByPath("bar.exclusive", false)
-	if calls != 0 {
-		t.Errorf("an unrelated change fired the location watch")
-	}
-	_ = svc.SetByPath("bar.location", "bottom")
-	if calls != 1 || gotLocation != LocationBottom {
-		t.Errorf("calls %d location %q", calls, gotLocation)
-	}
-	cancel()
-	_ = svc.SetByPath("bar.location", "left")
-	if calls != 1 {
-		t.Error("a cancelled watch fired")
 	}
 }
 
@@ -333,7 +309,7 @@ func testWatcherReloads(t *testing.T, dir string) {
 	}
 	defer svc.Close()
 	changed := make(chan Location, 4)
-	Watch(svc, func(c *Config) Location { return c.Bar.Location }, func(l Location) { changed <- l })
+	svc.Subscribe(svc.Config(), func(c *Config) { changed <- c.Bar.Location })
 	writeFile(t, dir, "config.yaml", "bar:\n  location: left\n")
 	if l := waittest.For(t, changed, "a reload after a config write"); l != LocationLeft {
 		t.Errorf("reloaded location = %q", l)
@@ -356,7 +332,7 @@ func TestWatcherFollowsNewDirectoriesAndReloadsAllOnLostEvents(t *testing.T) {
 	}
 	defer svc.Close()
 	changed := make(chan Location, 4)
-	Watch(svc, func(c *Config) Location { return c.Bar.Location }, func(l Location) { changed <- l })
+	svc.Subscribe(svc.Config(), func(c *Config) { changed <- c.Bar.Location })
 	if err := os.Mkdir(filepath.Join(dir, "nested"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -412,7 +388,7 @@ func TestWatcherReloadsAllAfterEitherWatchLosesEvents(t *testing.T) {
 		}
 
 		changed := make(chan Location, 1)
-		Watch(svc, func(c *Config) Location { return c.Bar.Location }, func(l Location) { changed <- l })
+		svc.Subscribe(svc.Config(), func(c *Config) { changed <- c.Bar.Location })
 		w = &watcher{svc: svc, done: make(chan struct{})}
 		w.wg.Add(1)
 		go w.debounce(nil, treeErrs, nil, parentErrs)
@@ -503,14 +479,18 @@ func TestMissingRuntimeYAMLIsNoOverrides(t *testing.T) {
 	}
 
 	runtime := writeFile(t, dir, "runtime.yaml", "bar:\n  location: left\n")
-	svc.reloadRuntime()
+	if err := svc.reloadRuntime(); err != nil {
+		t.Fatal(err)
+	}
 	if svc.Config().Bar.Location != LocationLeft {
 		t.Fatalf("bar.location = %v after the override", svc.Config().Bar.Location)
 	}
 	if err := os.Remove(runtime); err != nil {
 		t.Fatal(err)
 	}
-	svc.reloadRuntime()
+	if err := svc.reloadRuntime(); err != nil {
+		t.Fatal(err)
+	}
 	if svc.Config().Bar.Location != LocationTop {
 		t.Errorf("bar.location = %v after runtime.yaml was deleted", svc.Config().Bar.Location)
 	}
@@ -657,9 +637,7 @@ func TestAWriteLeavesTheSnapshotAFullRebuildGives(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	svc.mu.Lock()
-	cur := svc.cur
-	svc.mu.Unlock()
+	cur := svc.cur.Load()
 	rebuilt, err := build(cur.tree, toPlain(cur.staged), nil, DiscardDiagnostics)
 	if err != nil {
 		t.Fatal(err)
@@ -712,7 +690,7 @@ func TestAWriteCostsTheSameWhateverElseTheConfigHolds(t *testing.T) {
 func TestSubscribersHearOnlyEffectiveChanges(t *testing.T) {
 	svc := costService(t)
 	var calls int
-	cancel := svc.Subscribe(func(_, _ *Config) { calls++ })
+	cancel := svc.Subscribe(svc.Config(), func(*Config) { calls++ })
 	defer cancel()
 	steps := []struct {
 		name string
@@ -754,7 +732,7 @@ func TestSubscribersHearOnlyEffectiveChanges(t *testing.T) {
 func TestSaveDoesNoWorkBeyondRenderingTheDocument(t *testing.T) {
 	svc := costService(t)
 	render := testing.AllocsPerRun(3, func() {
-		if _, err := yamlDocumentBytes(widenFloats(svc.cur.staged)); err != nil {
+		if _, err := yamlDocumentBytes(widenFloats(svc.cur.Load().staged)); err != nil {
 			t.Fatal(err)
 		}
 	})

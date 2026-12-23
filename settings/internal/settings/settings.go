@@ -212,10 +212,9 @@ func openSettingsWindow(application *app.Application, outputs func() []*app.Outp
 	}
 	k.copyText = func(text string) error { return application.Clipboard().WriteText(text) }
 	w.onResetAll = func() { confirmResetAll(application, win, k) }
-	stop = k.store.svc.Subscribe(func(_, next *config.Config) {
-		theme.Precompile(next)
+	stop = theme.Follow(k.store.svc.Subscribe, func(apply func()) {
 		application.Invoke(func() {
-			theme.SetConfig(next)
+			apply()
 			w.refresh()
 		})
 	})

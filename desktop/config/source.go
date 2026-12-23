@@ -45,12 +45,11 @@ func (s *Service) Source(path string) ValueSource {
 	if !ok {
 		return SourceDefault
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	cur := s.cur.Load()
 	switch {
-	case stagedAt(s.cur.staged, canonical):
+	case stagedAt(cur.staged, canonical):
 		return SourceRuntime
-	case stagedAt(s.cur.configSet, canonical):
+	case stagedAt(cur.configSet, canonical):
 		return SourceConfig
 	}
 	return SourceDefault
@@ -63,9 +62,7 @@ func (s *Service) ConfigValue(path string) (any, bool) {
 	if !ok {
 		return nil, false
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return stagedValue(s.cur.configSet, canonical)
+	return stagedValue(s.cur.Load().configSet, canonical)
 }
 
 // RuntimeValue is the runtime override at a dot path, false for none.
@@ -74,9 +71,7 @@ func (s *Service) RuntimeValue(path string) (any, bool) {
 	if !ok {
 		return nil, false
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return stagedValue(s.cur.staged, canonical)
+	return stagedValue(s.cur.Load().staged, canonical)
 }
 
 var defaultConfig = sync.OnceValue(Defaults)
