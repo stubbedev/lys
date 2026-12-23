@@ -81,7 +81,7 @@ func (s *Attribution) Run(ctx context.Context, sources <-chan supply.Source) err
 		var wake <-chan time.Time
 		switch {
 		case !sampling:
-			s.prev = nil
+			s.forget()
 		case s.prev == nil:
 			s.sample()
 			timer.Reset(interval)
@@ -125,6 +125,17 @@ func (s *Attribution) sample() {
 		}
 	}
 	s.prev = &cur
+}
+
+// forget drops what was measured, so that nobody takes the last report for
+// one of now while nothing is measured.
+func (s *Attribution) forget() {
+	s.prev = nil
+	if len(s.intervals) == 0 {
+		return
+	}
+	s.intervals = nil
+	s.publish()
 }
 
 func (s *Attribution) publish() {

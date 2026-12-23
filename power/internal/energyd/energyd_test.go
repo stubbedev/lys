@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -110,5 +111,44 @@ func TestAWatchStartsSamplingAndOnMainsNothingSamplesBefore(t *testing.T) {
 	}
 	if sampler.calls < 2 {
 		t.Errorf("a measured report after %d samples, want two at least", sampler.calls)
+	}
+}
+
+func TestTheReportIsTakenBackOnceNothingIsMeasured(t *testing.T) {
+	bus := dbustest.Start(t)
+	sources := make(chan supply.Source, 1)
+	sources <- supply.OnAC
+	var ahead atomic.Int64
+	conn := bus.Conn(t)
+	attribution, err := energyd.Export(conn, energyd.Config{
+		Sampler: &fakeSampler{watched: true},
+		Now:     func() time.Time { return time.Now().Add(time.Duration(ahead.Load())) },
+		Log:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dbusxtest.Own(t, conn, powerbus.Name)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- attribution.Run(ctx, sources) }()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
+
+	client := energy.NewClient(bus.Conn(t))
+	reports := dbusxtest.Following(t, client.Follow)
+	if err := client.Watch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for !waittest.For(t, reports, "a measured report").Measured() {
+		continue
+	}
+	ahead.Store(int64(2 * energy.WatchLease))
+	for waittest.For(t, reports, "the report to be taken back").Measured() {
+		continue
 	}
 }
