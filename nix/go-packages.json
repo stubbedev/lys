@@ -419,6 +419,7 @@
       "ctl/ops/vault",
       "ctl/ops/wifi",
       "ctl/ops/window",
+      "ctl/ops/wm",
       "ctl/ops/workspace"
     ],
     "testImports": [
@@ -1109,6 +1110,37 @@
       "lib/testhome"
     ],
     "testExternal": [
+      "testing"
+    ]
+  },
+  "ctl/ops/wm": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/action",
+      "ctl/ops/internal/switched",
+      "lib/wmipc",
+      "lib/wmipc/wmclient"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "encoding/json/v2",
+      "errors",
+      "iter",
+      "strconv",
+      "strings"
+    ],
+    "testImports": [
+      "ctl/cli/actiontest",
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "desktop/service/lyswm/lyswmtest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "slices",
       "testing"
     ]
   },
@@ -22209,6 +22241,10 @@
       "time"
     ],
     "testImports": [
+      "ctl/cli",
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops",
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest",

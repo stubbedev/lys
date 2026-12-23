@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/vault"
 	"github.com/stubbedev/lys/ctl/ops/wifi"
 	"github.com/stubbedev/lys/ctl/ops/window"
+	"github.com/stubbedev/lys/ctl/ops/wm"
 	"github.com/stubbedev/lys/ctl/ops/workspace"
 )
 
@@ -47,6 +48,7 @@ func Nouns(c *dial.Connections) []op.Noun {
 		vault.Noun(c),
 		wifi.Noun(c),
 		window.Noun(),
+		wm.Noun(),
 		workspace.Noun(),
 	}
 }
