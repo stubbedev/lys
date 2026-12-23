@@ -101,8 +101,8 @@ no tools are in `mcp/leftout.go` with the reason for each.
 | wm | `wm_status`, `wm_reload`, `wm_problems`, `wm_dismiss_notice`, `wm_dispatch`, `wm_binds`, `wm_submap`, `wm_layers`, `wm_overview`, `wm_show_desktop`, `wm_cast`, `wm_stop_cast` |
 | audio | `audio_status`, `audio_volume`, `audio_mute`, `audio_list`, `audio_use`, `audio_apps`, `audio_move`, `audio_cards`, `audio_profile` |
 | media | `media_list`, `media_status`, `media_play`, `media_pause`, `media_toggle`, `media_stop`, `media_next`, `media_previous`, `media_position`, `media_shuffle`, `media_loop`, `media_use`, `media_lyrics` |
-| notifications | `notifications.history`, `notifications.search`, `notifications.status`, `notifications.post`, `notifications.dismiss`, `notifications.clear`, `notifications.dnd`, `notifications.dnd_until` |
-| clipboard | `clipboard.history`, `clipboard.read`, `clipboard.copy_text`, `clipboard.copy_entry` |
+| notification | `notification_list`, `notification_show`, `notification_status`, `notification_create`, `notification_ask`, `notification_invoke`, `notification_dismiss`, `notification_clear`, `notification_dnd` |
+| clipboard | `clipboard_list`, `clipboard_status`, `clipboard_get`, `clipboard_copy`, `clipboard_restore`, `clipboard_pin`, `clipboard_unpin`, `clipboard_remove`, `clipboard_clear` |
 | files | `files.search`, `files.read`, `files.write`, `files.list`, `files.move`, `files.copy`, `files.trash`, `files.trash_list`, `files.restore`, `files.empty_trash`, `files.reveal`, `files.open`, `files.drives`, `files.mount`, `files.unmount`, `files.eject` |
 | apps | `apps.list`, `apps.launch`, `apps.run` |
 | power | `power_status`, `power_profile`, `power_limit`, `power_full`, `power_energy`, `power_paused`, `power_resume`, `power_sleeps`, `power_devices`, `power_wakers` |

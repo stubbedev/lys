@@ -20,6 +20,14 @@ func JSON(data any, options ...json.Options) (jsontext.Value, error) {
 	return escape(text), nil
 }
 
+// Pictured is a result that has a picture in it, or is about one, for a
+// frontend that can show it.
+type Pictured interface {
+	// Picture is the image file, nil for none, and what to tell beside it.
+	// It is read here, so that a frontend that shows none does not pay for it.
+	Picture() (image []byte, beside any, err error)
+}
+
 // Clean is text without what would act on a terminal, or on the text around
 // it, rather than show: a window title or a mail's subject is somebody else's.
 func Clean(text string) string {

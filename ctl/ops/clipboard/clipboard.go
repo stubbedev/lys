@@ -94,6 +94,11 @@ type Content struct {
 	Data []byte `json:"data,omitzero"`
 }
 
+// Picture is an image that was copied.
+func (c Content) Picture() (image []byte, beside any, err error) {
+	return c.Data, Content{ID: c.ID}, nil
+}
+
 func (c Content) view() op.Document {
 	if c.Data != nil {
 		return op.Document{op.Raw(c.Data)}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"reflect"
 	"strconv"
 	"strings"
@@ -135,11 +136,21 @@ func (c *operationCall) run(ctx context.Context) (Result, error) {
 		return Result{}, err
 	}
 	data := result.Data
+	var shown Result
+	if pictured, ok := data.(op.Pictured); ok {
+		image, beside, err := pictured.Picture()
+		if err != nil {
+			return Result{}, err
+		}
+		if kind := http.DetectContentType(image); strings.HasPrefix(kind, "image/") {
+			shown.Blob, shown.MimeType, data = image, kind, beside
+		}
+	}
 	if isList(reflect.TypeOf(data)) {
 		data = c.page(reflect.ValueOf(data))
 	}
-	text, err := op.JSON(data)
-	return Result{Data: text}, err
+	shown.Data, err = op.JSON(data)
+	return shown, err
 }
 
 func (c *operationCall) page(list reflect.Value) Page[any] {

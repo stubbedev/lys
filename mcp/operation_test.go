@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"reflect"
 	"regexp"
 	"slices"
@@ -463,6 +464,54 @@ func TestAResultReachesTheClientAsLysctlPrintsIt(t *testing.T) {
 	}
 	if got := out["content"].([]any)[0].(map[string]any)["text"]; got != "{\n  \"name\": \"<a&b>\"\n}" {
 		t.Errorf("text: %s", got)
+	}
+}
+
+type slide struct {
+	Name  string `json:"name"`
+	image string
+	err   error
+}
+
+func (s slide) Picture() ([]byte, any, error) {
+	return []byte(s.image), slide{Name: s.Name}, s.err
+}
+
+func TestAPictureIsShownBesideTheRestOfItsResult(t *testing.T) {
+	for _, tc := range []struct {
+		shown     slide
+		data, err string
+		pictured  bool
+	}{
+		{slide{Name: "png", image: "\x89PNG\r\n\x1a\n"}, `{"name":"png"}`, "", true},
+		{slide{Name: "none"}, `{"name":"none"}`, "", false},
+		{slide{Name: "archive", image: "PK\x03\x04"}, `{"name":"archive"}`, "", false},
+		{slide{Name: "gone", err: os.ErrNotExist}, "", os.ErrNotExist.Error(), false},
+	} {
+		noun := op.Noun{Name: "deck", Declare: func() []op.Operation {
+			return []op.Operation{op.New(op.Service[int]{Dial: func(context.Context) (int, error) { return 0, nil }}, op.Spec[int, op.None, slide]{
+				Verb: "show", Effect: op.Read, Summary: "Show",
+				Run:  func(context.Context, int, op.None) (slide, error) { return tc.shown, nil },
+				View: func(slide) op.Document { return nil },
+			})}
+		}}
+		result, _, err := NewRegistry(NounGroups([]op.Noun{noun}), confirming(), nil, nil).Call(t.Context(), "deck_show", nil)
+		if tc.err != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.err) {
+				t.Errorf("%s: %v, want %s", tc.shown.Name, err, tc.err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		var image string
+		if tc.pictured {
+			image = tc.shown.image
+		}
+		if string(result.Data.(json.RawMessage)) != tc.data || strings.HasPrefix(result.MimeType, "image/") != tc.pictured || string(result.Blob) != image {
+			t.Errorf("%s: %s with %q of type %q", tc.shown.Name, result.Data, result.Blob, result.MimeType)
+		}
 	}
 }
 

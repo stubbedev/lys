@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -286,5 +287,20 @@ func TestOnATerminal(t *testing.T) {
 	for _, args := range [][]string{{"list"}, {"status"}, {"get", "12"}} {
 		got := newFakeClipboard().on(clitest.Terminal, args...)
 		clitest.Golden(t, args[0]+".golden", got.Out)
+	}
+}
+
+func TestOnlyDataIsAPicture(t *testing.T) {
+	for _, tc := range []struct {
+		held   Content
+		image  string
+		beside any
+	}{
+		{Content{ID: "9", Data: []byte("\x89PNG")}, "\x89PNG", Content{ID: "9"}},
+		{Content{ID: "12", Text: private}, "", Content{ID: "12"}},
+	} {
+		if image, beside, err := tc.held.Picture(); err != nil || string(image) != tc.image || !reflect.DeepEqual(beside, tc.beside) {
+			t.Errorf("%s: %q beside %+v, %v", tc.held.ID, image, beside, err)
+		}
 	}
 }

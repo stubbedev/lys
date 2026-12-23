@@ -13,8 +13,10 @@ import (
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/audio"
 	"github.com/stubbedev/lys/ctl/ops/calendar"
+	"github.com/stubbedev/lys/ctl/ops/clipboard"
 	"github.com/stubbedev/lys/ctl/ops/media"
 	"github.com/stubbedev/lys/ctl/ops/network"
+	"github.com/stubbedev/lys/ctl/ops/notification"
 	"github.com/stubbedev/lys/ctl/ops/output"
 	"github.com/stubbedev/lys/ctl/ops/power"
 	"github.com/stubbedev/lys/ctl/ops/session"
@@ -29,7 +31,6 @@ import (
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/mcp/groups"
-	"github.com/stubbedev/lys/shell/service/clipboardipc"
 	"github.com/stubbedev/lys/shell/service/launcherbus"
 	"github.com/stubbedev/lys/shell/service/recorderipc"
 	"github.com/stubbedev/lys/shell/service/screenshotipc"
@@ -101,14 +102,12 @@ func main() {
 func desktopGroups(connections *dial.Connections, sessionBus, systemBus *dbus.Conn) []mcp.Group {
 	secrets := groups.NewRealSecrets(sessionBus)
 	operations := mcp.NounGroups([]op.Noun{
-		audio.Noun(connections), calendar.Noun(connections), media.Noun(connections), network.Noun(connections),
-		output.Noun(connections), power.Noun(connections), session.Noun(connections), system.Noun(), tray.Noun(connections),
+		audio.Noun(connections), calendar.Noun(connections), clipboard.Noun(connections), media.Noun(connections),
+		network.Noun(connections), notification.Noun(connections), output.Noun(connections), power.Noun(connections), session.Noun(connections), system.Noun(), tray.Noun(connections),
 		vpn.Noun(connections), wifi.Noun(connections), window.Noun(), wm.Noun(), workspace.Noun(),
 	})
 	return append(operations,
 		groups.NewMailGroup(groups.NewRealMail(sessionBus)),
-		groups.NewNotificationsGroup(groups.NewRealNotifications(sessionBus)),
-		groups.NewClipboardGroup(clipboardipc.NewClient(sessionBus)),
 		groups.NewFilesGroup(groups.NewRealFiles(sessionBus, systemBus)),
 		groups.NewAppsGroup(groups.NewRealApps()),
 		groups.NewCaptureGroup(screenshotipc.NewClient(sessionBus), recorderipc.NewClient(sessionBus)),
