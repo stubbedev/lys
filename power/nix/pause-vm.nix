@@ -71,6 +71,10 @@ in {
         as_user("busctl --system get-property ${pause} State"),
         as_user("busctl --system get-property ${power "Energy"} dev.stubbe.lys.Energy1 Report"),
         as_user("busctl --system get-property ${power "Sleep"} dev.stubbe.lys.Sleep1 Sleeps"),
+        as_user("busctl --system get-property ${charge} NextUnplug"),
+        as_user("busctl --system get-property ${charge} Health"),
+        as_user("busctl --system call ${power "Device"} dev.stubbe.lys.Device1 ListKnobs"),
+        as_user("busctl --system call ${power "Device"} dev.stubbe.lys.Device1 ListWakeSources"),
         as_user("busctl --system call ${power "Nap"} ${introspect}"),
         as_user("busctl --system call ${power "Energy"} dev.stubbe.lys.Energy1 Watch"),
     )

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,7 +28,7 @@ func TestImportingCostsNothing(t *testing.T) { testbuild.RequireNoInit(t) }
 func TestLinksOnlyItsClients(t *testing.T) {
 	opstest.RequireLinks(t,
 		"lib/busauth", "lib/logind", "lib/polkit",
-		"power/charge", "power/energy", "power/pause", "power/powerbus", "power/profile", "power/sleep",
+		"power/charge", "power/device", "power/energy", "power/pause", "power/powerbus", "power/profile", "power/sleep",
 	)
 }
 
@@ -37,6 +38,9 @@ type fakePower struct {
 	energy  Energy
 	units   []Unit
 	slept   []Sleep
+	health  Health
+	devices Devices
+	wakers  Wakers
 	failing map[string]error
 	asked   []string
 }
@@ -82,14 +86,37 @@ func (f *fakePower) Resume(context.Context) error {
 
 func (f *fakePower) Sleeps(context.Context) ([]Sleep, error) { return f.slept, f.failing[partSleep] }
 
+func (f *fakePower) Health(context.Context) (Health, error) {
+	return f.health, f.failing[partHealth]
+}
+
+const partDevices = "devices"
+
+func (f *fakePower) Devices(context.Context) (Devices, error) {
+	return f.devices, f.failing[partDevices]
+}
+
+func (f *fakePower) Wakers(context.Context) (Wakers, error) { return f.wakers, f.failing[partDevices] }
+
 func laptop() *fakePower {
 	at := func(hour int) time.Time { return time.Date(2026, 12, 23, hour, 0, 0, 0, time.UTC) }
 	return &fakePower{
 		profile: "balanced",
-		charge:  Charge{LimitPercent: 80, ResumePercent: 75, Reason: "unplug", FullBy: at(16), Dock: "docked"},
+		charge:  Charge{LimitPercent: 80, ResumePercent: 75, Reason: "unplug", FullBy: at(16), Dock: "docked", NextUnplug: at(17)},
 		energy: Energy{CoveredSeconds: 10, MeasuredBy: "battery", Watts: new(12.5), Panels: []Panel{}, Apps: []App{
 			{Command: "firefox", Unit: "firefox.scope", PIDs: []uint32{7}, Watts: new(4.25), CPUPercent: 41, GPUPercent: 9.5, WakeupsPerSecond: 300.4, ImpactPercent: 56},
 			{Command: "foot", Unit: "foot.scope", PIDs: []uint32{8}, Watts: new(0.1), CPUPercent: 0.4, ImpactPercent: 0.4},
+		}},
+		health: Health{Percent: 85.39, Full: 48.67, Design: 57, Unit: "Wh", Cycles: 104},
+		devices: Devices{Policy: "battery", Rivals: []string{}, Knobs: []Knob{
+			{Kind: "runtime-pm", Device: "0000:00:14.3 iwlwifi", Current: "on", Want: "auto", Reason: "managed", Explanation: "managed"},
+			{Kind: "usb-autosuspend", Device: "1-1 046d:c31c", Current: "on", Reason: "input", Explanation: "input device, never autosuspended"},
+			{Kind: "audio-power-save", Device: "snd_hda_intel", Current: "1", Want: "1", Reason: "managed", Explanation: "managed"},
+			{Kind: "nvme-apst", Device: "nvme0", Reason: "apst-on", Explanation: "enabled"},
+		}},
+		wakers: Wakers{USBPolicy: "keep", Devices: []Waker{
+			{Kind: "acpi", Name: "XHC", WakesFrom: "S3", StandsFor: []string{"pci:0000:00:14.0"}},
+			{Kind: "usb-removable", Name: "3-2", Product: "USB Receiver"},
 		}},
 		units: []Unit{
 			{Name: "docker.service", Scope: "system", Status: "paused"},
@@ -108,7 +135,7 @@ func run(c clitest.Console, p *fakePower, args ...string) clitest.Outcome {
 }
 
 const (
-	charging = "Limit\t80%\nResumes under\t75%\nCharge\tunplug\nFull by\t2026-12-23 17:00\nDock\tdocked\n"
+	charging = "Limit\t80%\nResumes under\t75%\nCharge\tunplug\nFull by\t2026-12-23 17:00\nDock\tdocked\nNext unplug\t2026-12-23 18:00\n"
 	units    = "docker.service\tsystem\tpaused\t\nsync.service\tuser\tpause-failed\tno such unit\nbackup.timer\tuser\tpicked\t\n"
 )
 
@@ -118,17 +145,21 @@ func TestCommands(t *testing.T) {
 		want  clitest.Outcome
 		asked []string
 	}{
-		{args: []string{"status"}, want: clitest.Outcome{Out: "Profile\tbalanced\nCharge\t80%, unplug, full by 2026-12-23 17:00\nEnergy\t12.5 W\nPaused\tdocker.service, sync.service\nLast sleep\t6h0m0s, deep\n"}},
+		{args: []string{"status"}, want: clitest.Outcome{Out: "Profile\tbalanced\nCharge\t80%, unplug, full by 2026-12-23 17:00\nNext unplug\t2026-12-23 18:00\nBattery health\t85%, 48.67 of 57.00 Wh, 104 cycles\nEnergy\t12.5 W\nPaused\tdocker.service, sync.service\nLast sleep\t6h0m0s, deep\n"}},
 		{args: []string{"profile"}, want: clitest.Outcome{Out: "balanced\n"}},
 		{args: []string{"profile", "power-saver", "--json"}, want: clitest.Outcome{Out: `{"profile":"power-saver"}` + "\n"}, asked: []string{"profile power-saver"}},
 		{args: []string{"profile", "next"}, want: clitest.Outcome{Out: "performance\n"}, asked: []string{"profile performance"}},
 		{args: []string{"limit"}, want: clitest.Outcome{Out: charging}},
-		{args: []string{"limit", "95", "--json"}, want: clitest.Outcome{Out: `{"limit_percent":95,"resume_percent":75,"reason":"unplug","full_by":"2026-12-23T16:00:00Z","dock":"docked"}` + "\n"}, asked: []string{"limit 95"}},
-		{args: []string{"full", "--json"}, want: clitest.Outcome{Out: `{"limit_percent":80,"resume_percent":75,"reason":"requested","full_by":"2026-12-23T16:00:00Z","dock":"docked"}` + "\n"}, asked: []string{"full"}},
+		{args: []string{"limit", "95", "--json"}, want: clitest.Outcome{Out: `{"limit_percent":95,"resume_percent":75,"reason":"unplug","full_by":"2026-12-23T16:00:00Z","dock":"docked","next_unplug":"2026-12-23T17:00:00Z"}` + "\n"}, asked: []string{"limit 95"}},
+		{args: []string{"full", "--json"}, want: clitest.Outcome{Out: `{"limit_percent":80,"resume_percent":75,"reason":"requested","full_by":"2026-12-23T16:00:00Z","dock":"docked","next_unplug":"2026-12-23T17:00:00Z"}` + "\n"}, asked: []string{"full"}},
 		{args: []string{"energy"}, want: clitest.Outcome{Out: "firefox\t4.2 W\t41.0%\t9.5%\t300.4\t56.0%\tfirefox.scope\nfoot\t0.1 W\t0.4%\t0.0%\t0.0\t0.4%\tfoot.scope\n"}, asked: []string{"measure 10s"}},
 		{args: []string{"energy", "--for", "5s"}, want: clitest.Outcome{Out: "firefox\t4.2 W\t41.0%\t9.5%\t300.4\t56.0%\tfirefox.scope\nfoot\t0.1 W\t0.4%\t0.0%\t0.0\t0.4%\tfoot.scope\n"}, asked: []string{"measure 5s"}},
 		{args: []string{"paused"}, want: clitest.Outcome{Out: units}},
 		{args: []string{"resume"}, want: clitest.Outcome{Out: units}, asked: []string{"resume"}},
+		{args: []string{"devices"}, want: clitest.Outcome{Out: "Policy\tbattery\nLeft to\t\n" +
+			"runtime-pm\t0000:00:14.3 iwlwifi\ton -> auto\tmanaged\nusb-autosuspend\t1-1 046d:c31c\ton\tinput device, never autosuspended\n" +
+			"audio-power-save\tsnd_hda_intel\t1\tmanaged\nnvme-apst\tnvme0\t\tenabled\n"}},
+		{args: []string{"wakers"}, want: clitest.Outcome{Out: "USB policy\tkeep\nacpi\tXHC\t\tS3\tpci:0000:00:14.0\nusb-removable\t3-2\tUSB Receiver\t\t\n"}},
 		{args: []string{"sleeps"}, want: clitest.Outcome{Out: "2026-12-23 02:00\t6h0m0s\tdeep\t98%\t\tPNP0C0D:00\t\t\n2026-12-23 01:00\t1h0m0s\tnever deep\t0%\t900 mW\tunaccounted\tUSB, NVMe\t1m0s\n"}},
 	} {
 		fake := laptop()
@@ -140,7 +171,7 @@ func TestCommands(t *testing.T) {
 
 func TestAnUnmeasuredMachineShowsNoFigures(t *testing.T) {
 	fake := &fakePower{profile: "balanced", charge: Charge{LimitPercent: 80, Reason: "unmanaged"}}
-	want := clitest.Outcome{Out: "Profile\tbalanced\nCharge\t80%, unmanaged\nEnergy\t\nPaused\t\nLast sleep\t\n"}
+	want := clitest.Outcome{Out: "Profile\tbalanced\nCharge\t80%, unmanaged\nNext unplug\t\nBattery health\t\nEnergy\t\nPaused\t\nLast sleep\t\n"}
 	if got := run(clitest.Console{}, fake, "status"); got != want {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
@@ -151,14 +182,42 @@ func TestAnUnmeasuredMachineShowsNoFigures(t *testing.T) {
 	}
 }
 
+func TestABatteryShowsWhatItReports(t *testing.T) {
+	for want, battery := range map[string]Health{
+		"84%, 4.20 of 5.00 Ah": {Percent: 84, Full: 4.2, Design: 5, Unit: "Ah"},
+		"7 cycles":             {Cycles: 7},
+		"":                     {},
+	} {
+		if got := run(clitest.Console{}, &fakePower{health: battery}, "status").Out; !strings.Contains(got, "\nBattery health\t"+want+"\n") {
+			t.Errorf("%+v: got %q, want the health %q", battery, got, want)
+		}
+	}
+	if got := run(clitest.Console{}, &fakePower{}, "status", "--json").Out; strings.Contains(got, "health") {
+		t.Errorf("a battery that reports nothing: got %q, want none", got)
+	}
+}
+
+func TestKnobsLeftToARivalNameIt(t *testing.T) {
+	fake := &fakePower{devices: Devices{Policy: "battery", Rivals: []string{"tlp", "tuned"}}}
+	want := clitest.Outcome{Out: "Policy\tbattery\nLeft to\ttlp, tuned\n", Err: "No device has a power setting.\n"}
+	if got := run(clitest.Console{}, fake, "devices"); got != want {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+	want = clitest.Outcome{Out: "USB policy\tbattery\n", Err: "No device may wake the machine.\n"}
+	if got := run(clitest.Console{}, &fakePower{wakers: Wakers{USBPolicy: "battery"}}, "wakers"); got != want {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
 func TestStatusShowsEachPartThatIsOff(t *testing.T) {
 	off := fmt.Errorf("it runs without that: %w", dbusx.ErrUnavailable)
 	for part, want := range map[string]string{
-		partProfile: "Profile\toff\nCharge\t80%, unplug, full by 2026-12-23 17:00\nEnergy\t12.5 W\nPaused\tdocker.service, sync.service\nLast sleep\t6h0m0s, deep\n",
-		partCharge:  "Profile\tbalanced\nCharge\toff\nEnergy\t12.5 W\nPaused\tdocker.service, sync.service\nLast sleep\t6h0m0s, deep\n",
-		partEnergy:  "Profile\tbalanced\nCharge\t80%, unplug, full by 2026-12-23 17:00\nEnergy\toff\nPaused\tdocker.service, sync.service\nLast sleep\t6h0m0s, deep\n",
-		partPaused:  "Profile\tbalanced\nCharge\t80%, unplug, full by 2026-12-23 17:00\nEnergy\t12.5 W\nPaused\toff\nLast sleep\t6h0m0s, deep\n",
-		partSleep:   "Profile\tbalanced\nCharge\t80%, unplug, full by 2026-12-23 17:00\nEnergy\t12.5 W\nPaused\tdocker.service, sync.service\nLast sleep\toff\n",
+		partProfile: "Profile\toff\nCharge\t80%, unplug, full by 2026-12-23 17:00\nNext unplug\t2026-12-23 18:00\nBattery health\t85%, 48.67 of 57.00 Wh, 104 cycles\nEnergy\t12.5 W\nPaused\tdocker.service, sync.service\nLast sleep\t6h0m0s, deep\n",
+		partCharge:  "Profile\tbalanced\nCharge\toff\nNext unplug\toff\nBattery health\t85%, 48.67 of 57.00 Wh, 104 cycles\nEnergy\t12.5 W\nPaused\tdocker.service, sync.service\nLast sleep\t6h0m0s, deep\n",
+		partHealth:  "Profile\tbalanced\nCharge\t80%, unplug, full by 2026-12-23 17:00\nNext unplug\t2026-12-23 18:00\nBattery health\toff\nEnergy\t12.5 W\nPaused\tdocker.service, sync.service\nLast sleep\t6h0m0s, deep\n",
+		partEnergy:  "Profile\tbalanced\nCharge\t80%, unplug, full by 2026-12-23 17:00\nNext unplug\t2026-12-23 18:00\nBattery health\t85%, 48.67 of 57.00 Wh, 104 cycles\nEnergy\toff\nPaused\tdocker.service, sync.service\nLast sleep\t6h0m0s, deep\n",
+		partPaused:  "Profile\tbalanced\nCharge\t80%, unplug, full by 2026-12-23 17:00\nNext unplug\t2026-12-23 18:00\nBattery health\t85%, 48.67 of 57.00 Wh, 104 cycles\nEnergy\t12.5 W\nPaused\toff\nLast sleep\t6h0m0s, deep\n",
+		partSleep:   "Profile\tbalanced\nCharge\t80%, unplug, full by 2026-12-23 17:00\nNext unplug\t2026-12-23 18:00\nBattery health\t85%, 48.67 of 57.00 Wh, 104 cycles\nEnergy\t12.5 W\nPaused\tdocker.service, sync.service\nLast sleep\toff\n",
 	} {
 		fake := laptop()
 		fake.failing = map[string]error{part: off}
@@ -166,8 +225,8 @@ func TestStatusShowsEachPartThatIsOff(t *testing.T) {
 			t.Errorf("without %s: got %+v, want %q", part, got, want)
 		}
 	}
-	fake := &fakePower{failing: map[string]error{partProfile: off, partCharge: off, partEnergy: off, partPaused: off, partSleep: off}}
-	want := clitest.Outcome{Out: `{"paused":[],"off":["profile","charge","energy","paused","sleep"]}` + "\n"}
+	fake := &fakePower{failing: map[string]error{partProfile: off, partCharge: off, partHealth: off, partEnergy: off, partPaused: off, partSleep: off}}
+	want := clitest.Outcome{Out: `{"paused":[],"off":["profile","charge","health","energy","paused","sleep"]}` + "\n"}
 	if got := run(clitest.Console{}, fake, "status", "--json"); got != want {
 		t.Errorf("without any: got %+v, want %+v", got, want)
 	}
@@ -183,6 +242,8 @@ func TestEveryCommandReportsAFailure(t *testing.T) {
 		{"paused", partPaused},
 		{"resume", partPaused},
 		{"sleeps", partSleep},
+		{"devices", partDevices},
+		{"wakers", partDevices},
 	} {
 		fake := laptop()
 		fake.failing = map[string]error{tc.part: errors.New("broken pipe")}
@@ -208,7 +269,7 @@ func TestOnATerminal(t *testing.T) {
 	off := laptop()
 	off.failing = map[string]error{partCharge: dbusx.ErrUnavailable}
 	clitest.Golden(t, "status.golden", run(c, off, "status").Out)
-	for _, verb := range []string{"limit", "energy", "paused", "sleeps"} {
+	for _, verb := range []string{"limit", "energy", "paused", "sleeps", "devices", "wakers"} {
 		clitest.Golden(t, verb+".golden", run(c, laptop(), verb).Out)
 	}
 }

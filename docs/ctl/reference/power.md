@@ -7,17 +7,17 @@ outline: 2
 
 # lysctl power
 
-The power profile, the battery's charge, energy use and sleep.
+The power profile, the battery, energy use, sleep and device power.
 
 ## status
 
-Show the profile, the charge, the power drawn, what is paused and the last sleep. It changes nothing.
+Show the profile, the battery, the power drawn, what is paused and the last sleep. It changes nothing.
 
 ```sh
 lysctl power status [OPTION]...
 ```
 
-A part that lys-power runs without, as on a machine without the hardware, is off.
+A part that lys-power runs without, as on a machine without the hardware, is off. The next unplug is what the unplugs recorded at this time of the week predict for today.
 
 With `--json` it prints an object:
 
@@ -30,6 +30,13 @@ With `--json` it prints an object:
 | `charge.reason` | string |
 | `charge.full_by` | string, left out when empty |
 | `charge.dock` | string |
+| `charge.next_unplug` | string, left out when empty |
+| `health` | object or null, left out when empty |
+| `health.percent` | number, left out when empty |
+| `health.full` | number, left out when empty |
+| `health.design` | number, left out when empty |
+| `health.unit` | string, left out when empty |
+| `health.cycles` | integer, left out when empty |
 | `energy` | object or null, left out when empty |
 | `energy.covered_seconds` | number |
 | `energy.measured_by` | string |
@@ -113,6 +120,7 @@ With `--json` it prints an object:
 | `reason` | string |
 | `full_by` | string, left out when empty |
 | `dock` | string |
+| `next_unplug` | string, left out when empty |
 
 ## full
 
@@ -131,6 +139,7 @@ With `--json` it prints an object:
 | `reason` | string |
 | `full_by` | string, left out when empty |
 | `dock` | string |
+| `next_unplug` | string, left out when empty |
 
 ## energy
 
@@ -225,5 +234,51 @@ With `--json` it prints an array of objects:
 | `[].wake` | string |
 | `[].woken_by` | array of strings |
 | `[].hibernated_seconds` | number |
+
+## devices
+
+Show the setting that powers each idle device down, and why it is managed or left alone. It changes nothing.
+
+```sh
+lysctl power devices [OPTION]...
+```
+
+A value that lys-power has yet to set is shown with the one it is moving to. While another power manager runs, every setting is left to it.
+
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `policy` | string |
+| `rivals` | array of strings |
+| `knobs` | array of objects |
+| `knobs[].kind` | string |
+| `knobs[].device` | string |
+| `knobs[].current` | string, left out when empty |
+| `knobs[].want` | string, left out when empty |
+| `knobs[].reason` | string |
+| `knobs[].explanation` | string |
+
+## wakers
+
+List the devices that may wake the machine. It changes nothing.
+
+```sh
+lysctl power wakers [OPTION]...
+```
+
+Under the USB policy battery, removable USB devices lose that while on battery; under keep every device keeps it.
+
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `usb_policy` | string |
+| `devices` | array of objects |
+| `devices[].kind` | string |
+| `devices[].name` | string |
+| `devices[].product` | string, left out when empty |
+| `devices[].wakes_from` | string, left out when empty |
+| `devices[].stands_for` | array of strings |
 
 </div>

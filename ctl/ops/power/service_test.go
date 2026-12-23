@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/charge"
+	"github.com/stubbedev/lys/power/device"
 	"github.com/stubbedev/lys/power/energy"
 	"github.com/stubbedev/lys/power/pause"
 	"github.com/stubbedev/lys/power/powerbus"
@@ -56,6 +57,18 @@ func (d *daemon) ChargeFull(context.Context, charge.Caller) error {
 func (p *pauses) Resume(context.Context, pause.Caller) error {
 	p.resumed.Add(1)
 	return nil
+}
+
+type machine struct{}
+
+func (machine) Knobs(context.Context) (device.Knobs, error) {
+	return device.Knobs{Mode: device.ModeAlways, Rivals: []device.Rival{device.TLP}, Knobs: []device.Knob{
+		{Kind: device.NVMeAPST, Subject: "nvme0", Current: "a", Want: "b", Reason: device.APSTOn},
+	}}, nil
+}
+
+func (machine) WakeSources(context.Context) (device.WakeSources, error) {
+	return device.WakeSources{USB: device.WakeBattery, Sources: []device.WakeSource{{Kind: device.WakeACPI, Name: "XHC", Deepest: "S3", Nodes: []string{"pci:0"}}}}, nil
 }
 
 func exported[S any](t *testing.T) func(S, func(), error) S {
@@ -109,6 +122,11 @@ func TestTheServiceOverPower1(t *testing.T) {
 		{Slept: slept, Woke: woke, Depth: sleep.Unmeasured()},
 		{Slept: slept.Add(time.Hour), Woke: woke.Add(time.Hour), Depth: sleep.Measured(0.5), Drain: sleep.Drew(700), Blockers: []string{"USB"}, Wake: sleep.Woken("lid"), Hibernated: time.Minute},
 	}))
+	unexport, err := device.Export(conn, machine{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(unexport)
 	dbusxtest.Own(t, conn, powerbus.Name)
 	on, p := reach(t, bus)
 
@@ -143,6 +161,29 @@ func TestTheServiceOverPower1(t *testing.T) {
 	}
 	if got, err := p.Charge(t.Context()); err != nil || got.Reason != "requested" {
 		t.Errorf("charge after asking for full: got %+v, %v", got, err)
+	}
+	if got, err := p.Health(t.Context()); err != nil || got != (Health{}) {
+		t.Errorf("a battery that reports nothing: got %+v, %v", got, err)
+	}
+	served.server.PublishHealth(charge.Health{Capacity: charge.Capacity{Full: 4_200_000, Design: 5_000_000, Unit: charge.UnitCharge}, Cycles: 7})
+	if got, err := p.Health(t.Context()); err != nil || got != (Health{Percent: 84, Full: 4.2, Design: 5, Unit: "Ah", Cycles: 7}) {
+		t.Errorf("a battery that counts charge: got %+v, %v", got, err)
+	}
+	served.server.PublishHealth(charge.Health{Capacity: charge.Capacity{Full: 30_000_000, Design: 40_000_000, Unit: charge.UnitEnergy}})
+	if got, err := p.Health(t.Context()); err != nil || got != (Health{Percent: 75, Full: 30, Design: 40, Unit: "Wh"}) {
+		t.Errorf("a battery that counts energy: got %+v, %v", got, err)
+	}
+	served.server.PublishNextUnplug(time.Unix(6000, 0))
+	if got, err := p.Charge(t.Context()); err != nil || !got.NextUnplug.Equal(time.Unix(6000, 0)) {
+		t.Errorf("the next unplug: got %+v, %v", got, err)
+	}
+	knobs := Devices{Policy: "always", Rivals: []string{"tlp"}, Knobs: []Knob{{Kind: "nvme-apst", Device: "nvme0", Current: "a", Want: "b", Reason: "apst-on", Explanation: "enabled"}}}
+	if got, err := p.Devices(t.Context()); err != nil || !reflect.DeepEqual(got, knobs) {
+		t.Errorf("devices: got %+v, %v; want %+v", got, err, knobs)
+	}
+	wakers := Wakers{USBPolicy: "battery", Devices: []Waker{{Kind: "acpi", Name: "XHC", WakesFrom: "S3", StandsFor: []string{"pci:0"}}}}
+	if got, err := p.Wakers(t.Context()); err != nil || !reflect.DeepEqual(got, wakers) {
+		t.Errorf("wakers: got %+v, %v; want %+v", got, err, wakers)
 	}
 	units := []Unit{{Name: "docker.service", Scope: "system", Status: "paused"}, {Name: "sync.service", Scope: "user", Status: "picked"}}
 	if got, err := p.Units(t.Context()); err != nil || !reflect.DeepEqual(got, units) {

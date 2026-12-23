@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/charge"
+	"github.com/stubbedev/lys/power/device"
 	"github.com/stubbedev/lys/power/energy"
 	"github.com/stubbedev/lys/power/pause"
 	"github.com/stubbedev/lys/power/profile"
@@ -26,6 +27,8 @@ type power interface {
 	Charge(context.Context) (Charge, error)
 	SetLimit(ctx context.Context, percent uint64) error
 	ChargeFull(context.Context) error
+	// Health is zero for a battery that reports nothing of its health.
+	Health(context.Context) (Health, error)
 	// Energy is what is measured already.
 	Energy(context.Context) (Energy, error)
 	// Measure has the energy measured until it covers at least over.
@@ -34,6 +37,8 @@ type power interface {
 	Resume(context.Context) error
 	// Sleeps is the newest first.
 	Sleeps(context.Context) ([]Sleep, error)
+	Devices(context.Context) (Devices, error)
+	Wakers(context.Context) (Wakers, error)
 }
 
 func onPower1(c *dial.Connections) op.Service[power] {
@@ -44,6 +49,7 @@ func onPower1(c *dial.Connections) op.Service[power] {
 			energy:  energy.NewClient(conn),
 			pause:   pause.NewClient(conn),
 			sleep:   sleep.NewClient(conn),
+			device:  device.NewClient(conn),
 		}
 	})
 }
@@ -54,6 +60,7 @@ type service struct {
 	energy  *energy.Client
 	pause   *pause.Client
 	sleep   *sleep.Client
+	device  *device.Client
 }
 
 func without(part string, err error) error {
@@ -68,6 +75,8 @@ func withoutProfiles(err error) error { return without("power profiles", err) }
 func withoutCharge(err error) error { return without("a charge limit", err) }
 
 func withoutEnergy(err error) error { return without("the energy meter", err) }
+
+func withoutDevices(err error) error { return without("device power", err) }
 
 func withoutPauses(err error) error { return without("pausing units", err) }
 
@@ -89,10 +98,32 @@ func (s service) Charge(ctx context.Context) (Charge, error) {
 	if err != nil {
 		return Charge{}, withoutCharge(err)
 	}
+	unplug, err := s.charge.NextUnplug(ctx)
+	if err != nil {
+		return Charge{}, withoutCharge(err)
+	}
 	return Charge{
 		LimitPercent: st.Limit.Percent(), ResumePercent: st.Limit.Resume(),
-		Reason: st.Reason.String(), FullBy: st.FullBy, Dock: st.Dock.String(),
+		Reason: st.Reason.String(), FullBy: st.FullBy, Dock: st.Dock.String(), NextUnplug: unplug,
 	}, nil
+}
+
+func (s service) Health(ctx context.Context) (Health, error) {
+	h, err := s.charge.Health(ctx)
+	if err != nil {
+		return Health{}, withoutCharge(err)
+	}
+	b := Health{Cycles: h.Cycles}
+	if !h.Capacity.Reported() {
+		return b, nil
+	}
+	const micro = 1e6
+	b.Percent, b.Full, b.Design = h.Capacity.Percent(), float64(h.Capacity.Full)/micro, float64(h.Capacity.Design)/micro
+	b.Unit = "Wh"
+	if h.Capacity.Unit == charge.UnitCharge {
+		b.Unit = "Ah"
+	}
+	return b, nil
 }
 
 func (s service) SetLimit(ctx context.Context, percent uint64) error {
@@ -217,4 +248,34 @@ func sleepOf(r sleep.Report) Sleep {
 		s.DrainMilliwatts = &mw
 	}
 	return s
+}
+
+func (s service) Devices(ctx context.Context) (Devices, error) {
+	k, err := s.device.Knobs(ctx)
+	if err != nil {
+		return Devices{}, withoutDevices(err)
+	}
+	d := Devices{Policy: k.Mode.String(), Rivals: make([]string, len(k.Rivals)), Knobs: make([]Knob, len(k.Knobs))}
+	for i, r := range k.Rivals {
+		d.Rivals[i] = r.String()
+	}
+	for i, knob := range k.Knobs {
+		d.Knobs[i] = Knob{
+			Kind: knob.Kind.String(), Device: knob.Subject, Current: knob.Current, Want: knob.Want,
+			Reason: knob.Reason.String(), Explanation: knob.Reason.Explanation(),
+		}
+	}
+	return d, nil
+}
+
+func (s service) Wakers(ctx context.Context) (Wakers, error) {
+	sources, err := s.device.WakeSources(ctx)
+	if err != nil {
+		return Wakers{}, withoutDevices(err)
+	}
+	w := Wakers{USBPolicy: sources.USB.String(), Devices: make([]Waker, len(sources.Sources))}
+	for i, src := range sources.Sources {
+		w.Devices[i] = Waker{Kind: src.Kind.String(), Name: src.Name, Product: src.Product, WakesFrom: src.Deepest, StandsFor: src.Nodes}
+	}
+	return w, nil
 }

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/power/device"
 	"github.com/stubbedev/lys/power/internal/supply"
 )
 
@@ -82,16 +83,16 @@ var (
 
 func TestOnBatteryOnlyRemovableDevicesLoseWakeAndOnlyWhenOptedIn(t *testing.T) {
 	all := []USBDevice{mouse, keyboard, unplaced, hub, quiet}
-	if got := Plan(all, ModeBattery, supply.OnBattery); !reflect.DeepEqual(got, []Change{{Device: mouse, Want: "disabled"}}) {
+	if got := Plan(all, device.WakeBattery, supply.OnBattery); !reflect.DeepEqual(got, []Change{{Device: mouse, Want: "disabled"}}) {
 		t.Errorf("Plan on battery = %+v, want only the mouse disabled", got)
 	}
-	if got := Plan(all, ModeBattery, supply.OnAC); got != nil {
+	if got := Plan(all, device.WakeBattery, supply.OnAC); got != nil {
 		t.Errorf("Plan on AC = %+v", got)
 	}
-	if got := Plan(all, ModeBattery, supply.NoBattery); got != nil {
+	if got := Plan(all, device.WakeBattery, supply.NoBattery); got != nil {
 		t.Errorf("Plan without a battery = %+v", got)
 	}
-	if got := Plan(all, ModeKeep, supply.OnBattery); got != nil {
+	if got := Plan(all, device.WakeKeep, supply.OnBattery); got != nil {
 		t.Errorf("Plan without opting in = %+v", got)
 	}
 }
@@ -108,14 +109,24 @@ func TestRestoreGivesWakeBackOnlyToWhatWasTaken(t *testing.T) {
 	}
 }
 
-func TestParseMode(t *testing.T) {
-	for s, want := range map[string]Mode{"keep": ModeKeep, "battery": ModeBattery} {
-		if got, err := ParseMode(s); err != nil || got != want {
-			t.Errorf("ParseMode(%q) = %v, %v", s, got, err)
-		}
+func TestOnlyTheDevicesThatMayWakeTheMachineAreListed(t *testing.T) {
+	acpi := []ACPIDevice{
+		{Name: "XHC", State: "S3", Enabled: true, Nodes: []string{"pci:0000:00:14.0"}},
+		{Name: "GLAN", State: "S4"},
 	}
-	if _, err := ParseMode("always"); err == nil || !strings.Contains(err.Error(), "keep, battery") {
-		t.Errorf("ParseMode(always) = %v", err)
+	got := Enabled(acpi, []USBDevice{mouse, keyboard, unplaced, hub, quiet})
+	want := []device.WakeSource{
+		{Kind: device.WakeACPI, Name: "XHC", Deepest: "S3", Nodes: []string{"pci:0000:00:14.0"}},
+		{Kind: device.WakeUSBRemovable, Name: "3-2", Product: "USB Receiver"},
+		{Kind: device.WakeUSBFixed, Name: "3-8", Product: "Internal Keyboard"},
+		{Kind: device.WakeUSBUnplaced, Name: "3-9", Product: "Touchpad"},
+		{Kind: device.WakeUSBHub, Name: "usb3"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+	if got := Enabled(acpi[1:], []USBDevice{quiet}); got != nil {
+		t.Errorf("a machine nothing wakes lists %+v", got)
 	}
 }
 
@@ -163,7 +174,7 @@ func TestSysfsReadsTheWakeSourcesAndApplyWritesThem(t *testing.T) {
 	if !reflect.DeepEqual(usb, want) {
 		t.Fatalf("USB = %+v, want %+v", usb, want)
 	}
-	if written, failed, err := Apply(Plan(usb, ModeBattery, supply.OnBattery)); err != nil || len(written) != 1 || failed != nil {
+	if written, failed, err := Apply(Plan(usb, device.WakeBattery, supply.OnBattery)); err != nil || len(written) != 1 || failed != nil {
 		t.Fatalf("Apply wrote %+v and failed %+v, %v; want the receiver written", written, failed, err)
 	}
 	if raw, err := os.ReadFile(want[0].Path); err != nil || string(raw) != "disabled" {

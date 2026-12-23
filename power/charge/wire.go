@@ -54,9 +54,33 @@ func unixTime(seconds int64) time.Time {
 	return time.Unix(seconds, 0)
 }
 
+type wireHealth struct {
+	Full, Design uint64
+	Unit         string
+	Cycles       uint64
+}
+
+func healthToWire(h Health) wireHealth {
+	return wireHealth{Full: h.Capacity.Full, Design: h.Capacity.Design, Unit: h.Capacity.Unit.String(), Cycles: h.Cycles}
+}
+
+func healthFromWire(w wireHealth) (Health, error) {
+	unit, err := ParseCapacityUnit(w.Unit)
+	if err != nil {
+		return Health{}, err
+	}
+	capacity := Capacity{Full: w.Full, Design: w.Design, Unit: unit}
+	if capacity.Reported() && capacity.Design == 0 {
+		return Health{}, fmt.Errorf("a battery holds %d of a design of 0", w.Full)
+	}
+	return Health{Capacity: capacity, Cycles: w.Cycles}, nil
+}
+
 var (
 	address = dbusx.Address{Name: powerbus.Name, Path: ServicePath, Interface: Interface}
 	state   = dbusx.Property[State, wireState]{Name: Property, Encode: toWire, Decode: fromWire}
+	unplug  = dbusx.Moment(NextUnplugProperty)
+	health  = dbusx.Property[Health, wireHealth]{Name: HealthProperty, Encode: healthToWire, Decode: healthFromWire}
 )
 
 // Handler carries out the methods for an authenticated caller.
@@ -68,12 +92,15 @@ type Handler interface {
 	SetDeparture(ctx context.Context, caller Caller, at time.Time) error
 }
 
-// Server publishes the State property.
+// Server publishes the properties.
 type Server struct {
-	state *dbusx.Published[State, wireState]
+	state  *dbusx.Published[State, wireState]
+	unplug *dbusx.Published[time.Time, int64]
+	health *dbusx.Published[Health, wireHealth]
 }
 
-// Export puts the interface on conn, answering methods through h.
+// Export puts the interface on conn, answering methods through h. No
+// unplug is predicted and no health is known until they are published.
 func Export(conn *dbus.Conn, h Handler, initial State) (*Server, func(), error) {
 	s := newServer(initial)
 	unexport, err := s.service(conn, h).Export(conn)
@@ -84,7 +111,11 @@ func Export(conn *dbus.Conn, h Handler, initial State) (*Server, func(), error) 
 }
 
 func newServer(initial State) *Server {
-	return &Server{state: dbusx.NewPublished(state, initial)}
+	return &Server{
+		state:  dbusx.NewPublished(state, initial),
+		unplug: dbusx.NewPublished(unplug, time.Time{}),
+		health: dbusx.NewPublished(health, Health{}),
+	}
 }
 
 func (s *Server) service(conn *dbus.Conn, h Handler) dbusx.Service {
@@ -93,12 +124,20 @@ func (s *Server) service(conn *dbus.Conn, h Handler) dbusx.Service {
 		Path:      ServicePath,
 		Interface: Interface,
 		Methods:   methods{conn: conn, h: h},
-		Published: []dbusx.PublishedProperty{s.state},
+		Published: []dbusx.PublishedProperty{s.state, s.unplug, s.health},
 	}
 }
 
 // Publish replaces the State and announces it when it changed.
 func (s *Server) Publish(st State) { s.state.Set(st) }
+
+// PublishNextUnplug replaces when the machine is predicted to be unplugged
+// next, the zero time for no prediction, and announces it when it changed.
+func (s *Server) PublishNextUnplug(at time.Time) { s.unplug.Set(at) }
+
+// PublishHealth replaces the battery's health and announces it when it
+// changed.
+func (s *Server) PublishHealth(h Health) { s.health.Set(h) }
 
 type methods struct {
 	conn *dbus.Conn
@@ -138,6 +177,17 @@ func NewClient(conn *dbus.Conn) *Client {
 
 // State reads the State property.
 func (c *Client) State(ctx context.Context) (State, error) { return dbusx.Read(ctx, c.remote, state) }
+
+// NextUnplug is when the unplugs recorded predict the next one today, the
+// zero time when they predict none.
+func (c *Client) NextUnplug(ctx context.Context) (time.Time, error) {
+	return dbusx.Read(ctx, c.remote, unplug)
+}
+
+// Health is how worn the battery is.
+func (c *Client) Health(ctx context.Context) (Health, error) {
+	return dbusx.Read(ctx, c.remote, health)
+}
 
 // Follow has handle take the State now and each new one, and failed
 // told as dbusx.Follow says.

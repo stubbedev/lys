@@ -16,33 +16,10 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/power/device"
 	"github.com/stubbedev/lys/power/internal/supply"
 	"github.com/stubbedev/lys/power/internal/sysfs"
 )
-
-// Mode is whether removable USB devices may wake the machine on battery.
-type Mode uint8
-
-// The modes. ModeKeep, the default, leaves every device's wakeup alone;
-// ModeBattery disables wakeup on removable USB devices on battery and gives
-// it back on AC.
-const (
-	ModeKeep Mode = iota
-	ModeBattery
-)
-
-var modeNames = [...]string{ModeKeep: "keep", ModeBattery: "battery"}
-
-func (m Mode) String() string { return modeNames[m] }
-
-// ParseMode reads a mode as String names it.
-func ParseMode(s string) (Mode, error) {
-	i := slices.Index(modeNames[:], s)
-	if i < 0 {
-		return 0, fmt.Errorf("USB wake policy %q is none of %s", s, strings.Join(modeNames[:], ", "))
-	}
-	return intconv.Must[Mode](i), nil
-}
 
 // ACPIDevice is one row of /proc/acpi/wakeup: the device's ACPI name,
 // the deepest sleep state it can wake from, whether it may, and the
@@ -123,6 +100,35 @@ type USBDevice struct {
 // Enabled reports whether the device may wake the machine.
 func (d USBDevice) Enabled() bool { return d.Wakeup == wakeEnabled }
 
+func (d USBDevice) kind() device.WakeKind {
+	switch {
+	case d.Hub:
+		return device.WakeUSBHub
+	case d.Removable == RemovableYes:
+		return device.WakeUSBRemovable
+	case d.Removable == RemovableFixed:
+		return device.WakeUSBFixed
+	default:
+		return device.WakeUSBUnplaced
+	}
+}
+
+// Enabled is the devices of acpi and usb that may wake the machine.
+func Enabled(acpi []ACPIDevice, usb []USBDevice) []device.WakeSource {
+	var out []device.WakeSource
+	for _, d := range acpi {
+		if d.Enabled {
+			out = append(out, device.WakeSource{Kind: device.WakeACPI, Name: d.Name, Deepest: d.State, Nodes: d.Nodes})
+		}
+	}
+	for _, d := range usb {
+		if d.Enabled() {
+			out = append(out, device.WakeSource{Kind: d.kind(), Name: d.Name, Product: d.Product})
+		}
+	}
+	return out
+}
+
 const (
 	wakeEnabled  = "enabled"
 	wakeDisabled = "disabled"
@@ -135,12 +141,12 @@ type Change struct {
 }
 
 // Plan is the changes from source under mode: on battery under
-// ModeBattery, wakeup disabled on every removable USB device that has it,
+// WakeBattery, wakeup disabled on every removable USB device that has it,
 // never on a hub, whose wakeup carries that of the built-in devices behind
 // it, nor on a device the firmware places as fixed or does not place at
 // all.
-func Plan(devices []USBDevice, mode Mode, source supply.Source) []Change {
-	if mode != ModeBattery || source != supply.OnBattery {
+func Plan(devices []USBDevice, mode device.WakeMode, source supply.Source) []Change {
+	if mode != device.WakeBattery || source != supply.OnBattery {
 		return nil
 	}
 	var out []Change

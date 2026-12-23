@@ -1,0 +1,5 @@
+[2mUSB policy[0m  keep
+
+[1mKind[0m           [1mName[0m  [1mProduct[0m       [1mWakes from[0m  [1mStands for[0m
+acpi           XHC                 S3          [2mpci:0000:00:14.0[0m
+usb-removable  3-2   USB Receiver

@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stubbedev/lys/lib/third_party/godbus"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/upower"
+	"github.com/stubbedev/lys/power/device"
 	"github.com/stubbedev/lys/power/internal/devicepower"
 	"github.com/stubbedev/lys/power/internal/meter"
 	"github.com/stubbedev/lys/power/internal/supply"
-	"github.com/stubbedev/lys/power/internal/wakesource"
 )
 
 const (
@@ -154,7 +154,7 @@ type Config struct {
 	Devices devicepower.Overrides
 	// USBWake is whether removable USB devices may wake the machine on
 	// battery.
-	USBWake wakesource.Mode
+	USBWake device.WakeMode
 }
 
 // Getenv is the value of an environment variable, "" when unset, as
@@ -188,7 +188,7 @@ func Load(paths Paths, getenv Getenv) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	usbWake, err := wakesource.ParseMode(getenv.or("LYS_POWER_USB_WAKE", wakesource.ModeKeep.String()))
+	usbWake, err := device.ParseWakeMode(getenv.or("LYS_POWER_USB_WAKE", device.WakeKeep.String()))
 	if err != nil {
 		return Config{}, fmt.Errorf("reading LYS_POWER_USB_WAKE: %w", err)
 	}
@@ -196,7 +196,7 @@ func Load(paths Paths, getenv Getenv) (Config, error) {
 }
 
 func loadDevices(getenv Getenv) (devicepower.Overrides, error) {
-	mode, err := devicepower.ParseMode(getenv.or("LYS_POWER_DEVICE_POLICY", devicepower.ModeBattery.String()))
+	mode, err := device.ParseMode(getenv.or("LYS_POWER_DEVICE_POLICY", device.ModeBattery.String()))
 	if err != nil {
 		return devicepower.Overrides{}, fmt.Errorf("reading LYS_POWER_DEVICE_POLICY: %w", err)
 	}

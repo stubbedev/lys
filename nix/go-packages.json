@@ -1464,6 +1464,7 @@
       "lib/intconv",
       "lib/third_party/godbus",
       "power/charge",
+      "power/device",
       "power/energy",
       "power/pause",
       "power/profile",
@@ -13625,6 +13626,7 @@
     "imports": [
       "lib/busauth",
       "lib/dbusx",
+      "lib/intconv",
       "lib/third_party/godbus",
       "power/powerbus"
     ],
@@ -13637,7 +13639,6 @@
     "testImports": [
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
-      "lib/intconv",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -13655,13 +13656,13 @@
       "lib/sdnotify",
       "lib/third_party/godbus",
       "power/charge",
+      "power/device",
       "power/energy",
       "power/internal/attend",
       "power/internal/autobright",
       "power/internal/chargepolicy",
       "power/internal/config",
       "power/internal/daemon",
-      "power/internal/devicepower",
       "power/internal/energyd",
       "power/internal/history",
       "power/internal/meter",
@@ -13690,6 +13691,9 @@
       "text/tabwriter",
       "time"
     ],
+    "testImports": [
+      "power/internal/devicepower"
+    ],
     "testExternal": [
       "bufio",
       "bytes",
@@ -13714,6 +13718,31 @@
     "testExternal": [
       "errors",
       "io/fs",
+      "testing"
+    ]
+  },
+  "power/device": {
+    "imports": [
+      "lib/dbusx",
+      "lib/intconv",
+      "lib/third_party/godbus",
+      "power/powerbus"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "slices",
+      "strings"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/dbusx/dbusxtest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "reflect",
       "testing"
     ]
   },
@@ -13885,10 +13914,10 @@
     "imports": [
       "lib/third_party/godbus",
       "lib/upower",
+      "power/device",
       "power/internal/devicepower",
       "power/internal/meter",
-      "power/internal/supply",
-      "power/internal/wakesource"
+      "power/internal/supply"
     ],
     "external": [
       "fmt",
@@ -13910,6 +13939,7 @@
       "lib/timerfd",
       "lib/udevmonitor",
       "power/charge",
+      "power/device",
       "power/internal/chargepolicy",
       "power/internal/config",
       "power/internal/devicepower",
@@ -13967,6 +13997,7 @@
       "io",
       "maps",
       "path/filepath",
+      "reflect",
       "testing"
     ]
   },
@@ -13975,6 +14006,7 @@
       "lib/intconv",
       "lib/systemd1",
       "lib/third_party/godbus",
+      "power/device",
       "power/internal/supply",
       "power/internal/sysfs"
     ],
@@ -14367,6 +14399,7 @@
     "imports": [
       "lib/intconv",
       "lib/upower",
+      "power/charge",
       "power/internal/sysfs"
     ],
     "external": [
@@ -14407,6 +14440,7 @@
   "power/internal/wakesource": {
     "imports": [
       "lib/intconv",
+      "power/device",
       "power/internal/supply",
       "power/internal/sysfs"
     ],

@@ -22,12 +22,12 @@ import (
 	"github.com/stubbedev/lys/lib/sdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/charge"
+	"github.com/stubbedev/lys/power/device"
 	"github.com/stubbedev/lys/power/internal/attend"
 	"github.com/stubbedev/lys/power/internal/autobright"
 	"github.com/stubbedev/lys/power/internal/chargepolicy"
 	"github.com/stubbedev/lys/power/internal/config"
 	"github.com/stubbedev/lys/power/internal/daemon"
-	"github.com/stubbedev/lys/power/internal/devicepower"
 	"github.com/stubbedev/lys/power/internal/history"
 	"github.com/stubbedev/lys/power/internal/predict"
 	"github.com/stubbedev/lys/power/internal/sleepcheck"
@@ -276,7 +276,7 @@ func status(cfg config.Config, now time.Time, conn *dbus.Conn) (string, error) {
 		out = fmt.Appendf(out, "prediction:  none yet, holding the base thresholds\n")
 	}
 
-	devices, err := daemon.PlanDevices(context.Background(), cfg, conn, supplies.Source())
+	devices, err := daemon.NewDevicePower(cfg, conn, slog.New(slog.DiscardHandler)).Plan(context.Background(), supplies.Source())
 	out = appendDevices(out, cfg.Devices.Mode, devices, err)
 	sleeps, err := sleepcheck.Load(cfg.SleepsPath())
 	out = appendSleeps(out, sleeps, err, now.Location())
@@ -309,9 +309,9 @@ func appendHealth(out []byte, battery supply.Battery) ([]byte, error) {
 	return out, nil
 }
 
-func healthText(c supply.Capacity) string {
+func healthText(c charge.Capacity) string {
 	unit := "Wh"
-	if c.Unit == supply.UnitCharge {
+	if c.Unit == charge.UnitCharge {
 		unit = "Ah"
 	}
 	return fmt.Sprintf("%.0f%% (%.2f of %.2f %s designed)", c.Percent(), float64(c.Full)/1e6, float64(c.Design)/1e6, unit)
@@ -331,7 +331,7 @@ func appendCharge(out []byte, in chargepolicy.Input, st charge.State) []byte {
 	return fmt.Appendf(out, "charge:      %s, full by %s\n", st.Reason, st.FullBy.Format("Mon 15:04"))
 }
 
-func appendDevices(out []byte, mode devicepower.Mode, state daemon.DeviceState, err error) []byte {
+func appendDevices(out []byte, mode device.Mode, state daemon.DeviceState, err error) []byte {
 	out = fmt.Appendf(out, "devices:     policy %s, power source %s\n", mode, state.Source)
 	if err != nil {
 		return fmt.Appendf(out, "             %v\n", err)
@@ -344,7 +344,7 @@ func appendDevices(out []byte, mode devicepower.Mode, state daemon.DeviceState, 
 		if d.Pending() {
 			value += " -> " + string(d.Want)
 		}
-		out = fmt.Appendf(out, "  %-17s %-28s %-24s %s\n", d.Kind, d.Subject, value, d.Reason)
+		out = fmt.Appendf(out, "  %-17s %-28s %-24s %s\n", d.Kind, d.Subject, value, d.Reason.Explanation())
 	}
 	return out
 }

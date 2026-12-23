@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/power/device"
 )
 
 const (
@@ -18,21 +19,21 @@ const (
 
 var rivalUnits = []string{tlpUnit, autoCpufreqUnit, tunedUnit, tunedPPDUnit}
 
-func RivalsAmong(active []string) []Rival {
-	var rivals []Rival
+func RivalsAmong(active []string) []device.Rival {
+	var rivals []device.Rival
 	if slices.Contains(active, tlpUnit) {
-		rivals = append(rivals, TLP)
+		rivals = append(rivals, device.TLP)
 	}
 	if slices.Contains(active, autoCpufreqUnit) {
-		rivals = append(rivals, AutoCpufreq)
+		rivals = append(rivals, device.AutoCpufreq)
 	}
 	if slices.Contains(active, tunedUnit) && !slices.Contains(active, tunedPPDUnit) {
-		rivals = append(rivals, Tuned)
+		rivals = append(rivals, device.Tuned)
 	}
 	return rivals
 }
 
-func ActiveRivals(ctx context.Context, conn *dbus.Conn) ([]Rival, error) {
+func ActiveRivals(ctx context.Context, conn *dbus.Conn) ([]device.Rival, error) {
 	var units []systemd1.ListedUnit
 	if err := systemd1.Manager(conn).CallWithContext(ctx, systemd1.ManagerInterface+".ListUnitsByNames", 0, rivalUnits).Store(&units); err != nil {
 		return nil, fmt.Errorf("asking systemd whether %v are active: %w", rivalUnits, err)

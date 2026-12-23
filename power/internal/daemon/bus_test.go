@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/godbus/introspect"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/power/charge"
+	"github.com/stubbedev/lys/power/device"
 	"github.com/stubbedev/lys/power/energy"
 	"github.com/stubbedev/lys/power/internal/daemon"
 	"github.com/stubbedev/lys/power/internal/pauser"
@@ -33,6 +34,7 @@ import (
 
 var objects = map[string]dbus.ObjectPath{
 	charge.Interface:  charge.ServicePath,
+	device.Interface:  device.ServicePath,
 	energy.Interface:  energy.ServicePath,
 	nap.Interface:     nap.ServicePath,
 	pause.Interface:   pause.ServicePath,
@@ -47,7 +49,6 @@ func everyPolicy(t *testing.T) (*fixture, *dbustest.Bus) {
 	f := newFixture(t)
 	f.platformProfile(t, "balanced", "low-power balanced performance")
 	f.cfg.CgroupDir = filepath.Join(f.root, "cgroup")
-	f.cfg.ProcDir = filepath.Join(f.root, "proc")
 	return f, logindtest.Start(t, logindtest.Config{}).Bus
 }
 
@@ -68,17 +69,18 @@ func runReady(t *testing.T, f *fixture, bus *dbustest.Bus) (stop func()) {
 	}
 }
 
-// reads asks each interface that has a state for it.
+// reads asks each interface that answers a question.
 func reads(t *testing.T, conn *dbus.Conn) map[string]error {
 	t.Helper()
 	ctx := t.Context()
 	_, chargeErr := charge.NewClient(conn).State(ctx)
+	_, deviceErr := device.NewClient(conn).WakeSources(ctx)
 	_, energyErr := energy.NewClient(conn).Report(ctx)
 	_, pauseErr := pause.NewClient(conn).State(ctx)
 	_, profileErr := profile.NewClient(conn).Active(ctx)
 	_, sleepErr := sleep.NewClient(conn).Sleeps(ctx)
 	return map[string]error{
-		charge.Interface: chargeErr, energy.Interface: energyErr, pause.Interface: pauseErr,
+		charge.Interface: chargeErr, device.Interface: deviceErr, energy.Interface: energyErr, pause.Interface: pauseErr,
 		profile.Interface: profileErr, sleep.Interface: sleepErr,
 	}
 }

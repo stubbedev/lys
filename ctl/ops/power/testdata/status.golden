@@ -1,5 +1,7 @@
-[2mProfile[0m     balanced
-[2mCharge[0m      [2moff[0m
-[2mEnergy[0m      12.5 W
-[2mPaused[0m      docker.service, sync.service
-[2mLast sleep[0m  [32m6h0m0s, deep[0m
+[2mProfile[0m         balanced
+[2mCharge[0m          [2moff[0m
+[2mNext unplug[0m     [2moff[0m
+[2mBattery health[0m  85%, 48.67 of 57.00 Wh, 104 cycles
+[2mEnergy[0m          12.5 W
+[2mPaused[0m          docker.service, sync.service
+[2mLast sleep[0m      [32m6h0m0s, deep[0m

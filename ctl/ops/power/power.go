@@ -1,11 +1,13 @@
 // Package power is the operations on lys-power: the profile, how far the
-// battery charges, what uses the energy, what is paused on battery and
-// how the machine slept.
+// battery charges and how worn it is, what uses the energy, what is paused
+// on battery, how the machine slept, which devices power down and which may
+// wake it.
 package power
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,9 +28,9 @@ func noun(on op.Service[power]) op.Noun {
 	return op.Noun{
 		Name:    "power",
 		Area:    op.System,
-		Summary: "The power profile, the battery's charge, energy use and sleep",
+		Summary: "The power profile, the battery, energy use, sleep and device power",
 		Declare: func() []op.Operation {
-			return []op.Operation{status(on), switchProfile(on), limit(on), full(on), use(on), paused(on), resume(on), sleeps(on)}
+			return []op.Operation{status(on), switchProfile(on), limit(on), full(on), use(on), paused(on), resume(on), sleeps(on), devices(on), wakers(on)}
 		},
 	}
 }
@@ -38,6 +40,7 @@ func noun(on op.Service[power]) op.Noun {
 type Status struct {
 	Profile   Profile  `json:"profile,omitempty"`
 	Charge    *Charge  `json:"charge,omitempty"`
+	Health    *Health  `json:"health,omitempty"`
 	Energy    *Energy  `json:"energy,omitempty"`
 	Paused    []Unit   `json:"paused"`
 	LastSleep *Sleep   `json:"last_sleep,omitempty"`
@@ -47,6 +50,7 @@ type Status struct {
 const (
 	partProfile = "profile"
 	partCharge  = "charge"
+	partHealth  = "health"
 	partEnergy  = "energy"
 	partPaused  = "paused"
 	partSleep   = "sleep"
@@ -64,6 +68,13 @@ var parts = [...]struct {
 		c, err := p.Charge(ctx)
 		if err == nil {
 			s.Charge = &c
+		}
+		return err
+	}},
+	{partHealth, func(ctx context.Context, p power, s *Status) error {
+		h, err := p.Health(ctx)
+		if err == nil && h != (Health{}) {
+			s.Health = &h
 		}
 		return err
 	}},
@@ -120,6 +131,8 @@ func (s Status) pausedNames() string {
 var statusFields = op.Fields[Status]{
 	{Label: "Profile", Value: func(s Status) op.Value { return s.of(partProfile, op.Text(s.Profile)) }},
 	{Label: "Charge", Value: func(s Status) op.Value { return s.of(partCharge, s.Charge.summary()) }},
+	{Label: "Next unplug", Value: func(s Status) op.Value { return s.of(partCharge, s.Charge.nextUnplug()) }},
+	{Label: "Battery health", Value: func(s Status) op.Value { return s.of(partHealth, s.Health.summary()) }},
 	{Label: "Energy", Value: func(s Status) op.Value { return s.of(partEnergy, s.Energy.total()) }},
 	{Label: "Paused", Value: func(s Status) op.Value { return s.of(partPaused, op.Text(s.pausedNames())) }},
 	{Label: "Last sleep", Value: func(s Status) op.Value { return s.of(partSleep, s.LastSleep.summary()) }},
@@ -128,8 +141,8 @@ var statusFields = op.Fields[Status]{
 func status(on op.Service[power]) op.Operation {
 	return op.New(on, op.Spec[power, op.None, Status]{
 		Verb: "status", Effect: op.Read,
-		Summary: "Show the profile, the charge, the power drawn, what is paused and the last sleep",
-		Help:    "A part that lys-power runs without, as on a machine without the hardware, is off.",
+		Summary: "Show the profile, the battery, the power drawn, what is paused and the last sleep",
+		Help:    "A part that lys-power runs without, as on a machine without the hardware, is off. The next unplug is what the unplugs recorded at this time of the week predict for today.",
 		Run:     glance,
 		View:    statusFields.Record,
 	})
@@ -189,6 +202,15 @@ type Charge struct {
 	Reason        string    `json:"reason"`
 	FullBy        time.Time `json:"full_by,omitzero"`
 	Dock          string    `json:"dock"`
+	// NextUnplug is zero when the unplugs recorded predict none today.
+	NextUnplug time.Time `json:"next_unplug,omitzero"`
+}
+
+func (c *Charge) nextUnplug() op.Value {
+	if c == nil || c.NextUnplug.IsZero() {
+		return op.Value{}
+	}
+	return op.Time(c.NextUnplug.Local())
 }
 
 func (c *Charge) summary() op.Value {
@@ -208,6 +230,31 @@ var chargeFields = op.Fields[Charge]{
 	{Label: "Charge", Value: func(c Charge) op.Value { return op.Text(c.Reason) }},
 	{Label: "Full by", Value: func(c Charge) op.Value { return op.If(!c.FullBy.IsZero(), op.Time(c.FullBy.Local())) }},
 	{Label: "Dock", Value: func(c Charge) op.Value { return op.Text(c.Dock) }},
+	{Label: "Next unplug", Value: func(c Charge) op.Value { return c.nextUnplug() }},
+}
+
+// Health is how worn the battery is. A figure it does not report is
+// absent.
+type Health struct {
+	Percent float64 `json:"percent,omitzero"`
+	Full    float64 `json:"full,omitzero"`
+	Design  float64 `json:"design,omitzero"`
+	Unit    string  `json:"unit,omitzero"`
+	Cycles  uint64  `json:"cycles,omitzero"`
+}
+
+func (h *Health) summary() op.Value {
+	if h == nil {
+		return op.Value{}
+	}
+	var said []string
+	if h.Unit != "" {
+		said = append(said, fmt.Sprintf("%s, %.2f of %.2f %s", op.Percent(h.Percent).Text, h.Full, h.Design, h.Unit))
+	}
+	if h.Cycles != 0 {
+		said = append(said, strconv.FormatUint(h.Cycles, 10)+" cycles")
+	}
+	return op.Text(strings.Join(said, ", "))
 }
 
 type limitChoice string
@@ -467,5 +514,100 @@ func sleeps(on op.Service[power]) op.Operation {
 		Help:    "Each with how deep it was, what it drew from the battery, what kept it shallow and what woke it.",
 		Run:     func(ctx context.Context, p power, _ op.None) ([]Sleep, error) { return p.Sleeps(ctx) },
 		View:    sleepFields.Table("No sleep has been measured yet.", nil),
+	})
+}
+
+// Devices is what powers each idle device down: under which policy, and the
+// other power managers that run, to which lys-power then leaves them all.
+type Devices struct {
+	Policy string   `json:"policy"`
+	Rivals []string `json:"rivals"`
+	Knobs  []Knob   `json:"knobs"`
+}
+
+// Knob is one setting that powers a device down. Current is empty where
+// there is nothing to set, and Want where lys-power leaves it alone, for the
+// reason that Explanation words for a person.
+type Knob struct {
+	Kind        string `json:"kind"`
+	Device      string `json:"device"`
+	Current     string `json:"current,omitempty"`
+	Want        string `json:"want,omitempty"`
+	Reason      string `json:"reason"`
+	Explanation string `json:"explanation"`
+}
+
+func (k Knob) value() op.Value {
+	if k.Want == "" || k.Want == k.Current {
+		return op.Text(k.Current)
+	}
+	return op.Text(k.Current + " -> " + k.Want).In(op.Warn)
+}
+
+var (
+	devicesFields = op.Fields[Devices]{
+		{Label: "Policy", Value: func(d Devices) op.Value { return op.Text(d.Policy) }},
+		{Label: "Left to", Value: func(d Devices) op.Value { return op.Text(strings.Join(d.Rivals, ", ")).In(op.Warn) }},
+	}
+	knobFields = op.Fields[Knob]{
+		{Label: "Setting", Value: func(k Knob) op.Value { return op.Text(k.Kind) }},
+		{Label: "Device", Value: func(k Knob) op.Value { return op.Text(k.Device) }},
+		{Label: "Value", Value: Knob.value},
+		{Label: "Why", Value: func(k Knob) op.Value { return op.Text(k.Explanation).In(op.Muted) }},
+	}
+)
+
+func devices(on op.Service[power]) op.Operation {
+	return op.New(on, op.Spec[power, op.None, Devices]{
+		Verb: "devices", Effect: op.Read,
+		Summary: "Show the setting that powers each idle device down, and why it is managed or left alone",
+		Help:    "A value that lys-power has yet to set is shown with the one it is moving to. While another power manager runs, every setting is left to it.",
+		Run:     func(ctx context.Context, p power, _ op.None) (Devices, error) { return p.Devices(ctx) },
+		View: func(d Devices) op.Document {
+			return append(devicesFields.Record(d), knobFields.Table("No device has a power setting.", nil)(d.Knobs)...)
+		},
+	})
+}
+
+// Wakers is the devices that may wake the machine, and whether removable
+// USB devices keep that on battery.
+type Wakers struct {
+	USBPolicy string  `json:"usb_policy"`
+	Devices   []Waker `json:"devices"`
+}
+
+// Waker is one device that may wake the machine. An ACPI device has the
+// deepest sleep state it wakes from and the devices it stands for, a USB
+// device the product it calls itself.
+type Waker struct {
+	Kind      string   `json:"kind"`
+	Name      string   `json:"name"`
+	Product   string   `json:"product,omitempty"`
+	WakesFrom string   `json:"wakes_from,omitempty"`
+	StandsFor []string `json:"stands_for"`
+}
+
+var (
+	wakersFields = op.Fields[Wakers]{
+		{Label: "USB policy", Value: func(w Wakers) op.Value { return op.Text(w.USBPolicy) }},
+	}
+	wakerFields = op.Fields[Waker]{
+		{Label: "Kind", Value: func(w Waker) op.Value { return op.Text(w.Kind) }},
+		{Label: "Name", Value: func(w Waker) op.Value { return op.Text(w.Name) }},
+		{Label: "Product", Value: func(w Waker) op.Value { return op.Text(w.Product) }},
+		{Label: "Wakes from", Value: func(w Waker) op.Value { return op.Text(w.WakesFrom) }},
+		{Label: "Stands for", Value: func(w Waker) op.Value { return op.Text(strings.Join(w.StandsFor, ", ")).In(op.Muted) }},
+	}
+)
+
+func wakers(on op.Service[power]) op.Operation {
+	return op.New(on, op.Spec[power, op.None, Wakers]{
+		Verb: "wakers", Effect: op.Read,
+		Summary: "List the devices that may wake the machine",
+		Help:    "Under the USB policy battery, removable USB devices lose that while on battery; under keep every device keeps it.",
+		Run:     func(ctx context.Context, p power, _ op.None) (Wakers, error) { return p.Wakers(ctx) },
+		View: func(w Wakers) op.Document {
+			return append(wakersFields.Record(w), wakerFields.Table("No device may wake the machine.", nil)(w.Devices)...)
+		},
 	})
 }

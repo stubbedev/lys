@@ -67,6 +67,7 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cfg.ProcDir = filepath.Join(root, "proc")
 	f := &fixture{
 		root:     root,
 		profiles: &fakeProfiles{},

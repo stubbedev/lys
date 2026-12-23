@@ -1,0 +1,7 @@
+[2mPolicy[0m  battery
+
+[1mSetting[0m           [1mDevice[0m                [1mValue[0m       [1mWhy[0m
+runtime-pm        0000:00:14.3 iwlwifi  [33mon -> auto[0m  [2mmanaged[0m
+usb-autosuspend   1-1 046d:c31c         on          [2minput device, never autosuspended[0m
+audio-power-save  snd_hda_intel         1           [2mmanaged[0m
+nvme-apst         nvme0                             [2menabled[0m

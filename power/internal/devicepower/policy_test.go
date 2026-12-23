@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/power/device"
 	"github.com/stubbedev/lys/power/internal/supply"
 )
 
@@ -43,21 +44,21 @@ func TestTheTableGivesEveryKnobItsBatteryAndACValue(t *testing.T) {
 		SATA:     []SATAHost{{Name: "host0", Policy: Attr{Path: "lpm", Value: LinkMaxPerformance}}},
 		Audio:    []Attr{{Path: "power_save", Value: AudioIdleAC}},
 	}
-	wantBattery := map[Kind]Value{
-		RuntimePM: ControlAuto, USBAutosuspend: ControlAuto, WiFiPowerSave: PowerSaveOn,
-		ASPMPolicy: ASPMPowersave, SATALinkPower: LinkMedPowerDIPM, AudioPowerSave: AudioIdleBattery,
+	wantBattery := map[device.Kind]Value{
+		device.RuntimePM: ControlAuto, device.USBAutosuspend: ControlAuto, device.WiFiPowerSave: PowerSaveOn,
+		device.ASPMPolicy: ASPMPowersave, device.SATALinkPower: LinkMedPowerDIPM, device.AudioPowerSave: AudioIdleBattery,
 	}
-	wantAC := map[Kind]Value{
-		RuntimePM: ControlOn, USBAutosuspend: ControlOn, WiFiPowerSave: PowerSaveOff,
-		ASPMPolicy: ASPMDefault, SATALinkPower: LinkMaxPerformance, AudioPowerSave: AudioIdleAC,
+	wantAC := map[device.Kind]Value{
+		device.RuntimePM: ControlOn, device.USBAutosuspend: ControlOn, device.WiFiPowerSave: PowerSaveOff,
+		device.ASPMPolicy: ASPMDefault, device.SATALinkPower: LinkMaxPerformance, device.AudioPowerSave: AudioIdleAC,
 	}
-	for source, want := range map[supply.Source]map[Kind]Value{supply.OnBattery: wantBattery, supply.OnAC: wantAC} {
+	for source, want := range map[supply.Source]map[device.Kind]Value{supply.OnBattery: wantBattery, supply.OnAC: wantAC} {
 		ds := Plan(inv, source, nil, Overrides{})
 		if len(ds) != len(want) {
 			t.Fatalf("on %s: %d decisions for %d knobs", source, len(ds), len(want))
 		}
 		for _, d := range ds {
-			if d.Reason != Managed || d.Want != want[d.Kind] {
+			if d.Reason != device.Managed || d.Want != want[d.Kind] {
 				t.Errorf("on %s: %s of %s wants %q (%s), want %q", source, d.Kind, d.Subject, d.Want, d.Reason, want[d.Kind])
 			}
 		}
@@ -70,9 +71,9 @@ func TestAlwaysKeepsDevicesAsleepOnAC(t *testing.T) {
 		USB:   []USBDevice{usbDevice("1-3", 0x0001, 0x08)},
 		Audio: []Attr{{Path: "power_save", Value: AudioIdleBattery}},
 	}
-	for _, d := range Plan(inv, supply.OnAC, nil, Overrides{Mode: ModeAlways}) {
+	for _, d := range Plan(inv, supply.OnAC, nil, Overrides{Mode: device.ModeAlways}) {
 		want := ControlAuto
-		if d.Kind == AudioPowerSave {
+		if d.Kind == device.AudioPowerSave {
 			want = AudioIdleAC
 		}
 		if d.Want != want {
@@ -85,17 +86,17 @@ func TestInputAudioAndExcludedUSBDevicesAreNeverAutosuspended(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		device USBDevice
-		want   Reason
+		want   device.Reason
 	}{
-		{"keyboard", usbDevice("1-1", 0xc31c, 0x03), InputDevice},
-		{"receiver with a vendor interface", usbDevice("1-2", 0xc52b, 0xff, 0x03), InputDevice},
-		{"headset with a HID interface", usbDevice("1-4", 0x0a8f, 0x01, 0x01, 0x03), InputDevice},
-		{"sound card", usbDevice("1-5", 0x0a44, 0x01, 0x01), AudioDevice},
-		{"bluetooth", usbDevice("1-6", 0x0001, 0xe0, 0xe0), ExcludedClass},
-		{"modem", usbDevice("1-7", 0x0002, 0x02, 0x0a), ExcludedClass},
-		{"printer", usbDevice("1-8", 0x0003, 0x07), ExcludedClass},
-		{"unconfigured", usbDevice("1-9", 0x0004), Unconfigured},
-		{"hub", USBDevice{Name: "usb1", Class: usbClassHub, Interfaces: []uint8{0x09}}, Hub},
+		{"keyboard", usbDevice("1-1", 0xc31c, 0x03), device.InputDevice},
+		{"receiver with a vendor interface", usbDevice("1-2", 0xc52b, 0xff, 0x03), device.InputDevice},
+		{"headset with a HID interface", usbDevice("1-4", 0x0a8f, 0x01, 0x01, 0x03), device.InputDevice},
+		{"sound card", usbDevice("1-5", 0x0a44, 0x01, 0x01), device.AudioDevice},
+		{"bluetooth", usbDevice("1-6", 0x0001, 0xe0, 0xe0), device.ExcludedClass},
+		{"modem", usbDevice("1-7", 0x0002, 0x02, 0x0a), device.ExcludedClass},
+		{"printer", usbDevice("1-8", 0x0003, 0x07), device.ExcludedClass},
+		{"unconfigured", usbDevice("1-9", 0x0004), device.Unconfigured},
+		{"hub", USBDevice{Name: "usb1", Class: usbClassHub, Interfaces: []uint8{0x09}}, device.Hub},
 	} {
 		d := only(t, Plan(Inventory{USB: []USBDevice{tc.device}}, supply.OnBattery, nil, Overrides{}))
 		if d.Reason != tc.want || d.Pending() {
@@ -114,12 +115,12 @@ func TestRuntimePMOnlyForAllowlistedDrivers(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		device PCIDevice
-		want   Reason
+		want   device.Reason
 	}{
-		{"wifi", wifiCard(), Managed},
-		{"unbound", unbound, Unbound},
-		{"mei", mei, NotAllowlisted},
-		{"allowlisted driver in another class", wrongClass, NotAllowlisted},
+		{"wifi", wifiCard(), device.Managed},
+		{"unbound", unbound, device.Unbound},
+		{"mei", mei, device.NotAllowlisted},
+		{"allowlisted driver in another class", wrongClass, device.NotAllowlisted},
 	} {
 		d := only(t, Plan(Inventory{PCI: []PCIDevice{tc.device}}, supply.OnBattery, nil, Overrides{}))
 		if d.Reason != tc.want {
@@ -135,7 +136,7 @@ func TestDenylistedDevicesAreUntouched(t *testing.T) {
 		{Bus: BusUSB, ID: DeviceID{Vendor: 0x046d, Product: 0x0001}},
 	}}
 	for _, d := range Plan(inv, supply.OnBattery, nil, ov) {
-		if d.Reason != Denylisted || d.Pending() {
+		if d.Reason != device.Denylisted || d.Pending() {
 			t.Errorf("%s: reason %q pending %v, want denylisted and untouched", d.Subject, d.Reason, d.Pending())
 		}
 	}
@@ -143,7 +144,7 @@ func TestDenylistedDevicesAreUntouched(t *testing.T) {
 
 func TestADenyEntryNamesItsBus(t *testing.T) {
 	ov := Overrides{Deny: []Denied{{Bus: BusUSB, ID: DeviceID{Vendor: 0x8086, Product: 0xa840}}}}
-	if d := only(t, Plan(Inventory{PCI: []PCIDevice{wifiCard()}}, supply.OnBattery, nil, ov)); d.Reason != Managed {
+	if d := only(t, Plan(Inventory{PCI: []PCIDevice{wifiCard()}}, supply.OnBattery, nil, ov)); d.Reason != device.Managed {
 		t.Errorf("a USB deny entry stopped a PCI device with the same ID: %q", d.Reason)
 	}
 }
@@ -157,13 +158,13 @@ func TestGlobalConditionsStopEveryWrite(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		source supply.Source
-		rivals []Rival
+		rivals []device.Rival
 		ov     Overrides
-		want   Reason
+		want   device.Reason
 	}{
-		{"off", supply.OnBattery, nil, Overrides{Mode: ModeOff}, Disabled},
-		{"TLP", supply.OnBattery, []Rival{TLP}, Overrides{}, RivalActive},
-		{"no battery", supply.NoBattery, nil, Overrides{}, WithoutBattery},
+		{"off", supply.OnBattery, nil, Overrides{Mode: device.ModeOff}, device.Disabled},
+		{"TLP", supply.OnBattery, []device.Rival{device.TLP}, Overrides{}, device.RivalActive},
+		{"no battery", supply.NoBattery, nil, Overrides{}, device.WithoutBattery},
 	} {
 		for _, d := range Plan(inv, tc.source, tc.rivals, tc.ov) {
 			if d.Reason != tc.want || d.Pending() {
@@ -176,7 +177,7 @@ func TestGlobalConditionsStopEveryWrite(t *testing.T) {
 func TestNVMeAPSTIsReportedNeverWritten(t *testing.T) {
 	inv := Inventory{NVMe: []NVMeController{{"nvme0", APSTEnabled}, {"nvme1", APSTDisabled}, {"nvme2", APSTUnsupported}}}
 	got := Plan(inv, supply.OnBattery, nil, Overrides{})
-	want := []Reason{APSTOn, APSTOff, APSTAbsent}
+	want := []device.Reason{device.APSTOn, device.APSTOff, device.APSTAbsent}
 	for i, d := range got {
 		if d.Reason != want[i] || d.Pending() {
 			t.Errorf("%s: reason %q pending %v, want %q", d.Subject, d.Reason, d.Pending(), want[i])
@@ -204,25 +205,14 @@ func TestParseDenied(t *testing.T) {
 	}
 }
 
-func TestParseMode(t *testing.T) {
-	for _, m := range []Mode{ModeBattery, ModeAlways, ModeOff} {
-		if got, err := ParseMode(m.String()); err != nil || got != m {
-			t.Errorf("%s parsed to %v, %v", m, got, err)
-		}
-	}
-	if _, err := ParseMode("sometimes"); err == nil {
-		t.Error("an unknown mode parsed")
-	}
-}
-
 func TestRivalsAmongActiveUnits(t *testing.T) {
 	for _, tc := range []struct {
 		active []string
-		want   []Rival
+		want   []device.Rival
 	}{
 		{nil, nil},
-		{[]string{"tlp.service"}, []Rival{TLP}},
-		{[]string{"auto-cpufreq.service", "tuned.service"}, []Rival{AutoCpufreq, Tuned}},
+		{[]string{"tlp.service"}, []device.Rival{device.TLP}},
+		{[]string{"auto-cpufreq.service", "tuned.service"}, []device.Rival{device.AutoCpufreq, device.Tuned}},
 		{[]string{"tuned.service", "tuned-ppd.service"}, nil},
 	} {
 		if got := RivalsAmong(tc.active); !slices.Equal(got, tc.want) {

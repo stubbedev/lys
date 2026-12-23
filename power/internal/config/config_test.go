@@ -3,6 +3,7 @@ package config
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/power/device"
 	"github.com/stubbedev/lys/power/internal/devicepower"
 )
 
@@ -17,7 +18,7 @@ func TestDevicePolicyDefaultsToBatteryWithNothingDenied(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Devices.Mode != devicepower.ModeBattery || len(cfg.Devices.Deny) != 0 {
+	if cfg.Devices.Mode != device.ModeBattery || len(cfg.Devices.Deny) != 0 {
 		t.Errorf("defaults %+v", cfg.Devices)
 	}
 }
@@ -35,7 +36,7 @@ func TestDevicePolicyReadsTheModeAndDenylist(t *testing.T) {
 		{Bus: devicepower.BusPCI, ID: devicepower.DeviceID{Vendor: 0x8086, Product: 0xa840}},
 		{Bus: devicepower.BusUSB, ID: devicepower.DeviceID{Vendor: 0x046d, Product: 0xc52b}},
 	}
-	if cfg.Devices.Mode != devicepower.ModeAlways || len(cfg.Devices.Deny) != 2 || cfg.Devices.Deny[0] != want[0] || cfg.Devices.Deny[1] != want[1] {
+	if cfg.Devices.Mode != device.ModeAlways || len(cfg.Devices.Deny) != 2 || cfg.Devices.Deny[0] != want[0] || cfg.Devices.Deny[1] != want[1] {
 		t.Errorf("read %+v", cfg.Devices)
 	}
 }

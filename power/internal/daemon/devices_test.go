@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/stubbedev/lys/power/device"
 	"github.com/stubbedev/lys/power/internal/daemon"
-	"github.com/stubbedev/lys/power/internal/devicepower"
 	"github.com/stubbedev/lys/power/internal/supply"
 )
 
@@ -41,7 +41,7 @@ func TestDevicePowerNeedsNothingWithoutABatteryOrWhenOff(t *testing.T) {
 	if err := daemon.NewDevicePower(f.cfg, nil, f.log).Apply(context.Background(), supply.NoBattery); err != nil {
 		t.Errorf("without a battery: %v", err)
 	}
-	f.cfg.Devices.Mode = devicepower.ModeOff
+	f.cfg.Devices.Mode = device.ModeOff
 	if err := daemon.NewDevicePower(f.cfg, nil, f.log).Apply(context.Background(), supply.OnBattery); err != nil {
 		t.Errorf("turned off: %v", err)
 	}

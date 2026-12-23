@@ -67,11 +67,8 @@ func Decide(in Input) Decision {
 		return decide(charge.ReasonRequested, time.Time{}, time.Time{})
 	}
 
-	year, month, day := in.Now.Date()
-	today := func(minute int) time.Time {
-		return time.Date(year, month, day, minute/60, minute%60, 0, 0, in.Now.Location())
-	}
-	recheck := time.Date(year, month, day+1, 0, 0, 0, 0, in.Now.Location())
+	const midnight = 24 * 60
+	recheck := in.today(midnight)
 
 	event := in.Departure.After(in.Now)
 	if event {
@@ -81,18 +78,11 @@ func Decide(in Input) Decision {
 		}
 		recheck = earliest(recheck, opens)
 	}
-	pool := in.History
-	if in.Dock == charge.DockDocked {
-		pool = docked(in.History)
-	}
-	at := history.At(in.Now)
+	pool, at := in.unplugs(), history.At(in.Now)
 	if minute, ok := predict.NextChange(pool, at, config.MinSamples, config.TopupWindowMin); ok {
-		recheck = earliest(recheck, today(minute))
+		recheck = earliest(recheck, in.today(minute))
 	}
-	var fullBy time.Time
-	if predicted, ok := predict.Next(pool, at, config.MinSamples); ok {
-		fullBy = today(predicted)
-	}
+	fullBy := NextUnplug(in)
 	if predict.TopUp(pool, at, config.MinSamples, config.TopupWindowMin) {
 		return decide(charge.ReasonUnplug, fullBy, recheck)
 	}
@@ -100,6 +90,28 @@ func Decide(in Input) Decision {
 		fullBy = in.Departure
 	}
 	return decide(charge.ReasonHolding, fullBy, recheck)
+}
+
+// NextUnplug is when the unplugs recorded predict the next one today,
+// zero when they predict none. Docked, only unplugs from the dock count.
+func NextUnplug(in Input) time.Time {
+	minute, ok := predict.Next(in.unplugs(), history.At(in.Now), config.MinSamples)
+	if !ok {
+		return time.Time{}
+	}
+	return in.today(minute)
+}
+
+func (in Input) unplugs() []history.Entry {
+	if in.Dock == charge.DockDocked {
+		return docked(in.History)
+	}
+	return in.History
+}
+
+func (in Input) today(minute int) time.Time {
+	year, month, day := in.Now.Date()
+	return time.Date(year, month, day, 0, minute, 0, 0, in.Now.Location())
 }
 
 func docked(entries []history.Entry) []history.Entry {

@@ -12,28 +12,9 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/power/device"
 	"github.com/stubbedev/lys/power/internal/supply"
 )
-
-type Mode uint8
-
-const (
-	ModeBattery Mode = iota
-	ModeAlways
-	ModeOff
-)
-
-var modeNames = [...]string{ModeBattery: "battery", ModeAlways: "always", ModeOff: "off"}
-
-func (m Mode) String() string { return modeNames[m] }
-
-func ParseMode(s string) (Mode, error) {
-	i := slices.Index(modeNames[:], s)
-	if i < 0 {
-		return 0, fmt.Errorf("device power policy %q is none of %s", s, strings.Join(modeNames[:], ", "))
-	}
-	return intconv.Must[Mode](i), nil
-}
 
 type Bus uint8
 
@@ -81,37 +62,13 @@ func ParseDenied(s string) (Denied, error) {
 }
 
 type Overrides struct {
-	Mode Mode
+	Mode device.Mode
 	Deny []Denied
 }
 
 func (o Overrides) denies(bus Bus, id DeviceID) bool {
 	return slices.Contains(o.Deny, Denied{Bus: bus, ID: id})
 }
-
-type Kind uint8
-
-const (
-	RuntimePM Kind = iota
-	USBAutosuspend
-	WiFiPowerSave
-	ASPMPolicy
-	SATALinkPower
-	AudioPowerSave
-	NVMeAPST
-)
-
-var kindNames = [...]string{
-	RuntimePM:      "runtime PM",
-	USBAutosuspend: "USB autosuspend",
-	WiFiPowerSave:  "Wi-Fi power save",
-	ASPMPolicy:     "PCIe ASPM",
-	SATALinkPower:  "SATA link power",
-	AudioPowerSave: "audio power save",
-	NVMeAPST:       "NVMe APST",
-}
-
-func (k Kind) String() string { return kindNames[k] }
 
 type Value string
 
@@ -134,17 +91,17 @@ type tunable struct {
 }
 
 var tunables = [...]tunable{
-	RuntimePM:      {ac: ControlOn, battery: ControlAuto, sleepsOnAC: true},
-	USBAutosuspend: {ac: ControlOn, battery: ControlAuto, sleepsOnAC: true},
-	WiFiPowerSave:  {ac: PowerSaveOff, battery: PowerSaveOn},
-	ASPMPolicy:     {ac: ASPMDefault, battery: ASPMPowersave},
-	SATALinkPower:  {ac: LinkMaxPerformance, battery: LinkMedPowerDIPM},
-	AudioPowerSave: {ac: AudioIdleAC, battery: AudioIdleBattery},
+	device.RuntimePM:      {ac: ControlOn, battery: ControlAuto, sleepsOnAC: true},
+	device.USBAutosuspend: {ac: ControlOn, battery: ControlAuto, sleepsOnAC: true},
+	device.WiFiPowerSave:  {ac: PowerSaveOff, battery: PowerSaveOn},
+	device.ASPMPolicy:     {ac: ASPMDefault, battery: ASPMPowersave},
+	device.SATALinkPower:  {ac: LinkMaxPerformance, battery: LinkMedPowerDIPM},
+	device.AudioPowerSave: {ac: AudioIdleAC, battery: AudioIdleBattery},
 }
 
-func want(kind Kind, source supply.Source, mode Mode) Value {
+func want(kind device.Kind, source supply.Source, mode device.Mode) Value {
 	t := tunables[kind]
-	if source == supply.OnBattery || (mode == ModeAlways && t.sleepsOnAC) {
+	if source == supply.OnBattery || (mode == device.ModeAlways && t.sleepsOnAC) {
 		return t.battery
 	}
 	return t.ac
@@ -231,58 +188,6 @@ type Inventory struct {
 	NVMe     []NVMeController
 }
 
-type Rival uint8
-
-const (
-	TLP Rival = iota
-	AutoCpufreq
-	Tuned
-)
-
-var rivalNames = [...]string{TLP: "TLP", AutoCpufreq: "auto-cpufreq", Tuned: "tuned"}
-
-func (r Rival) String() string { return rivalNames[r] }
-
-type Reason uint8
-
-const (
-	Managed Reason = iota
-	Disabled
-	RivalActive
-	WithoutBattery
-	Unbound
-	NotAllowlisted
-	Denylisted
-	InputDevice
-	AudioDevice
-	ExcludedClass
-	Hub
-	Unconfigured
-	APSTOn
-	APSTOff
-	APSTAbsent
-)
-
-var reasonNames = [...]string{
-	Managed:        "managed",
-	Disabled:       "device power policy is off",
-	RivalActive:    "another power manager is active",
-	WithoutBattery: "no battery",
-	Unbound:        "no driver bound",
-	NotAllowlisted: "driver not on the runtime PM allowlist",
-	Denylisted:     "denylisted",
-	InputDevice:    "input device, never autosuspended",
-	AudioDevice:    "audio device, never autosuspended",
-	ExcludedClass:  "printer, Bluetooth, modem or serial device, never autosuspended",
-	Hub:            "hub, autosuspended by the kernel",
-	Unconfigured:   "no active configuration",
-	APSTOn:         "enabled",
-	APSTOff:        "disabled (nvme_core.default_ps_max_latency_us=0)",
-	APSTAbsent:     "not supported by the controller",
-}
-
-func (r Reason) String() string { return reasonNames[r] }
-
 type Target interface {
 	fmt.Stringer
 	set(want Value, radio Radio) error
@@ -295,28 +200,28 @@ func (f File) String() string { return string(f) }
 func (s Station) String() string { return s.Name }
 
 type Decision struct {
-	Kind    Kind
+	Kind    device.Kind
 	Subject string
 	Target  Target
 	Current Value
 	Want    Value
-	Reason  Reason
+	Reason  device.Reason
 }
 
-func (d Decision) Pending() bool { return d.Reason == Managed && d.Current != d.Want }
+func (d Decision) Pending() bool { return d.Reason == device.Managed && d.Current != d.Want }
 
-func Plan(inv Inventory, source supply.Source, rivals []Rival, ov Overrides) []Decision {
+func Plan(inv Inventory, source supply.Source, rivals []device.Rival, ov Overrides) []Decision {
 	var out []Decision
-	add := func(kind Kind, subject string, target Target, current Value, reason Reason) {
+	add := func(kind device.Kind, subject string, target Target, current Value, reason device.Reason) {
 		d := Decision{Kind: kind, Subject: subject, Target: target, Current: current, Reason: reason}
-		if reason == Managed {
+		if reason == device.Managed {
 			switch {
-			case ov.Mode == ModeOff:
-				d.Reason = Disabled
+			case ov.Mode == device.ModeOff:
+				d.Reason = device.Disabled
 			case len(rivals) > 0:
-				d.Reason = RivalActive
+				d.Reason = device.RivalActive
 			case source == supply.NoBattery:
-				d.Reason = WithoutBattery
+				d.Reason = device.WithoutBattery
 			default:
 				d.Want = want(kind, source, ov.Mode)
 			}
@@ -324,61 +229,61 @@ func Plan(inv Inventory, source supply.Source, rivals []Rival, ov Overrides) []D
 		out = append(out, d)
 	}
 	for _, d := range inv.PCI {
-		add(RuntimePM, d.Address+" "+d.Driver, File(d.Control.Path), d.Control.Value, pciReason(d, ov))
+		add(device.RuntimePM, d.Address+" "+d.Driver, File(d.Control.Path), d.Control.Value, pciReason(d, ov))
 	}
 	for _, d := range inv.USB {
-		add(USBAutosuspend, d.Name+" "+d.ID.String(), File(d.Control.Path), d.Control.Value, usbReason(d, ov))
+		add(device.USBAutosuspend, d.Name+" "+d.ID.String(), File(d.Control.Path), d.Control.Value, usbReason(d, ov))
 	}
 	for _, s := range inv.Stations {
-		add(WiFiPowerSave, s.Name, s, s.PowerSave, Managed)
+		add(device.WiFiPowerSave, s.Name, s, s.PowerSave, device.Managed)
 	}
 	for _, a := range inv.ASPM {
-		add(ASPMPolicy, "pcie_aspm", File(a.Path), a.Value, Managed)
+		add(device.ASPMPolicy, "pcie_aspm", File(a.Path), a.Value, device.Managed)
 	}
 	for _, h := range inv.SATA {
-		add(SATALinkPower, h.Name, File(h.Policy.Path), h.Policy.Value, Managed)
+		add(device.SATALinkPower, h.Name, File(h.Policy.Path), h.Policy.Value, device.Managed)
 	}
 	for _, a := range inv.Audio {
-		add(AudioPowerSave, "snd_hda_intel", File(a.Path), a.Value, Managed)
+		add(device.AudioPowerSave, "snd_hda_intel", File(a.Path), a.Value, device.Managed)
 	}
 	for _, c := range inv.NVMe {
-		out = append(out, Decision{Kind: NVMeAPST, Subject: c.Name, Reason: apstReasons[c.APST]})
+		out = append(out, Decision{Kind: device.NVMeAPST, Subject: c.Name, Reason: apstReasons[c.APST]})
 	}
 	return out
 }
 
-var apstReasons = [...]Reason{APSTEnabled: APSTOn, APSTDisabled: APSTOff, APSTUnsupported: APSTAbsent}
+var apstReasons = [...]device.Reason{APSTEnabled: device.APSTOn, APSTDisabled: device.APSTOff, APSTUnsupported: device.APSTAbsent}
 
-func pciReason(d PCIDevice, ov Overrides) Reason {
+func pciReason(d PCIDevice, ov Overrides) device.Reason {
 	switch {
 	case ov.denies(BusPCI, d.ID):
-		return Denylisted
+		return device.Denylisted
 	case d.Driver == "":
-		return Unbound
+		return device.Unbound
 	case !slices.Contains(runtimePMDrivers[:], pciDriver{class: d.Class >> 8, driver: d.Driver}):
-		return NotAllowlisted
+		return device.NotAllowlisted
 	default:
-		return Managed
+		return device.Managed
 	}
 }
 
-func usbReason(d USBDevice, ov Overrides) Reason {
+func usbReason(d USBDevice, ov Overrides) device.Reason {
 	classes := append([]uint8{d.Class}, d.Interfaces...)
 	switch {
 	case ov.denies(BusUSB, d.ID):
-		return Denylisted
+		return device.Denylisted
 	case slices.Contains(classes, usbClassHID):
-		return InputDevice
+		return device.InputDevice
 	case slices.Contains(classes, usbClassAudio):
-		return AudioDevice
+		return device.AudioDevice
 	case d.Class == usbClassHub:
-		return Hub
+		return device.Hub
 	case slices.ContainsFunc(classes, excludedUSBClass):
-		return ExcludedClass
+		return device.ExcludedClass
 	case len(d.Interfaces) == 0:
-		return Unconfigured
+		return device.Unconfigured
 	default:
-		return Managed
+		return device.Managed
 	}
 }
 

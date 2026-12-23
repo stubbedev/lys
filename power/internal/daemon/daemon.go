@@ -20,6 +20,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/timerfd"
 	"github.com/stubbedev/lys/power/charge"
+	"github.com/stubbedev/lys/power/device"
 	"github.com/stubbedev/lys/power/internal/chargepolicy"
 	"github.com/stubbedev/lys/power/internal/config"
 	"github.com/stubbedev/lys/power/internal/energyd"
@@ -52,6 +53,9 @@ type Result struct {
 	Applied *supply.Thresholds
 	// Charge is the charge policy as decided.
 	Charge charge.State
+	// NextUnplug is when the next unplug is predicted, zero for no
+	// prediction.
+	NextUnplug time.Time
 	// Recheck is when the outcome next changes with the passage of time
 	// alone; zero means only an event can change it.
 	Recheck time.Time
@@ -125,6 +129,7 @@ func (p Policy) Eval(now time.Time, supplies supply.Snapshot) (Result, error) {
 		return result, fmt.Errorf("checking the docked mark: %w", err)
 	}
 	result.Charge = charge.State{Limit: in.Limit, Reason: charge.ReasonUnmanaged, Dock: in.Dock}
+	result.NextUnplug = chargepolicy.NextUnplug(in)
 
 	if prev != mains {
 		if err := writeLastAC(cfg.LastACPath(), mains); err != nil {
@@ -317,6 +322,12 @@ func Run(ctx context.Context, cfg config.Config, host Host) error {
 		} else {
 			defer unexportNap()
 		}
+		unexportDevices, err := device.Export(conn, &survey{cfg: cfg, power: NewDevicePower(cfg, conn, log)})
+		if err != nil {
+			log.Error("the devices are not on the bus", "err", err)
+		} else {
+			defer unexportDevices()
+		}
 		eval.charges = newCharges(cfg, conn, busauth.Polkit(conn, ChargeAction), host)
 		defer eval.charges.close()
 		limits = eval.charges.wakes
@@ -408,6 +419,8 @@ type evaluator struct {
 	unexportProfile func()
 	devices         deviceFollower
 	charges         *charges
+	health          charge.Health
+	healthAt        supply.Source
 	sources         chan supply.Source
 	pauser          *pauser.Pauser
 }
@@ -448,7 +461,8 @@ func (e *evaluator) evaluate(ctx context.Context, now time.Time) time.Time {
 		next = earliest(next, now.Add(config.Tick))
 	}
 	if err == nil && e.charges != nil {
-		e.charges.publish(result.Charge)
+		e.followHealth(source, supplies.Battery)
+		e.charges.publish(result.Charge, result.NextUnplug, e.health)
 	}
 	if e.sources != nil {
 		latest(e.sources, source)
@@ -457,6 +471,24 @@ func (e *evaluator) evaluate(ctx context.Context, now time.Time) time.Time {
 		next = earliest(next, now.Add(config.Tick))
 	}
 	return next
+}
+
+// followHealth reads how worn battery is when the power source is another
+// than it was last read for: wear shows over weeks, and each read
+// may ask the embedded controller.
+func (e *evaluator) followHealth(source supply.Source, battery *supply.Battery) {
+	if source == e.healthAt {
+		return
+	}
+	var health charge.Health
+	if battery != nil {
+		var err error
+		if health, err = battery.Health(); err != nil {
+			e.policy.Log.Error("reading the battery's health", "battery", battery.Name, "err", err)
+			return
+		}
+	}
+	e.health, e.healthAt = health, source
 }
 
 func applyPause(ctx context.Context, pz *pauser.Pauser, source supply.Source, log *slog.Logger) (retry bool) {

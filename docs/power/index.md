@@ -89,6 +89,12 @@ the same knobs, so lys-power refuses to start while either owns
   system bus, which lys-shell's battery dropdown shows. Its `SetLimit`,
   `ChargeFull` and `SetDeparture` methods need the polkit action
   `dev.stubbe.lys.power.charge`, which an active local session holds.
+- The same interface publishes the predicted unplug as `NextUnplug`, in Unix
+  seconds and 0 for none, and the wear of the battery as `Health`: what it
+  holds when full and by design, in µWh for the unit `energy`, in µAh for
+  `charge` and not reported for `none`, and its charge cycles, 0 for a battery
+  that counts none. lys-power reads the wear when the power source changes.
+  `lysctl power status` shows both.
 
 The service wakes only when something can change the result:
 
@@ -112,6 +118,7 @@ policy under it:
 | Interface | Object path | |
 | --- | --- | --- |
 | `dev.stubbe.lys.Charge1` | `/dev/stubbe/lys/Charge` | [the charge policy](#the-charge-policy) |
+| `dev.stubbe.lys.Device1` | `/dev/stubbe/lys/Device` | [device power](#device-power) and [wake sources](#wake-sources) |
 | `dev.stubbe.lys.Energy1` | `/dev/stubbe/lys/Energy` | [energy per app](#energy-per-app) |
 | `dev.stubbe.lys.Nap1` | `/dev/stubbe/lys/Nap` | [timer slack](#timer-slack-for-napping-apps) |
 | `dev.stubbe.lys.Pause1` | `/dev/stubbe/lys/Pause` | [paused services](#pausing-services-on-battery) |
@@ -143,7 +150,8 @@ lys-power version   Print the version
 
 `lysctl power` is the command for the desktop: `full` charges to 100% until the
 next unplug, `energy` shows what each app uses, `sleeps` how the last sleeps
-went, and `limit` and `profile` print or set what lys-power holds.
+went, `devices` each knob of the device power policy, `wakers` what may wake the
+machine, and `limit` and `profile` print or set what lys-power holds.
 
 `lysctl power full` writes a flag file into `/run/battery-charge`, which members of the
 `users` group may write to; the service picks it up at once. `once` suits a
@@ -192,18 +200,18 @@ PCIe ASPM stays at `powersave`, never `powersupersave`, whose L1 substates hang
 some machines. Where the firmware does not let the kernel change the ASPM
 policy, the kernel refuses it and lys-power logs that it kept the firmware's.
 NVMe drives save power through APST on their own; lys-power only checks that
-APST is enabled and shows it in `lys-power status`.
+APST is enabled and shows it in `lysctl power devices`.
 
 On a machine without a battery the policy does nothing. While TLP,
 `auto-cpufreq` or `tuned` (without `tuned-ppd`) runs, it does nothing either,
-and says so in the log and in `lys-power status`. Without the system bus it
+and says so in the log and in `lysctl power devices`. Without the system bus it
 cannot rule them out, so it does nothing then too.
 
 Every knob is written only when it is not already at its value, with one
 write each, and a failed write is logged with its sysfs path while the other
 knobs are still set. What failed, and nothing else, is tried again every minute
 and on every power change until it is set. A value you set by hand stays until the next plug or
-unplug. `lys-power status` lists every knob, its value, the value it is moving
+unplug. `lysctl power devices` lists every knob, its value, the value it is moving
 to, and why a knob is or is not managed.
 
 `LYS_POWER_DEVICE_POLICY` chooses the policy: `battery` (the default) powers
@@ -410,7 +418,7 @@ accounted source; a good sleep raises nothing.
 
 ## Wake sources
 
-`lys-power status` lists what may wake the machine: the ACPI devices
+`lysctl power wakers` lists what may wake the machine: the ACPI devices
 enabled in `/proc/acpi/wakeup` and the USB devices whose `power/wakeup` is
 enabled. With `LYS_POWER_USB_WAKE=battery` lys-power disables wakeup on
 every USB device the firmware places on a removable port while on battery,

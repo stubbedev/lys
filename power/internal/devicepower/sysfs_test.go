@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/stubbedev/lys/power/device"
 	"github.com/stubbedev/lys/power/internal/supply"
 )
 
@@ -115,7 +116,7 @@ func (tr tree) kernelASPM() {
 	tr.file("module/pcie_aspm/parameters/policy", strings.Join(policies, " "))
 }
 
-func (tr tree) enforce(radio Radio, source supply.Source, rivals []Rival, ov Overrides) Applied {
+func (tr tree) enforce(radio Radio, source supply.Source, rivals []device.Rival, ov Overrides) Applied {
 	tr.t.Helper()
 	inv, err := Survey(Sysfs{Root: tr.root}, radio)
 	if err != nil {
@@ -207,7 +208,7 @@ func TestDenylistedDevicesKeepTheirSysfsValues(t *testing.T) {
 func TestAnActiveTLPLeavesEveryAttributeAlone(t *testing.T) {
 	tr := newTree(t)
 	radio := &fakeRadio{stations: []Station{{Name: "wlan0", Index: 3, PowerSave: PowerSaveOff}}}
-	applied := tr.enforce(radio, supply.OnBattery, []Rival{TLP}, Overrides{})
+	applied := tr.enforce(radio, supply.OnBattery, []device.Rival{device.TLP}, Overrides{})
 	if len(applied.Written) != 0 {
 		t.Errorf("wrote %+v with TLP active", applied.Written)
 	}
@@ -277,21 +278,21 @@ func TestAWriteFailureIsReportedWithItsPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	ds := []Decision{
-		{Kind: USBAutosuspend, Target: File(control), Current: ControlOn, Want: ControlAuto},
-		{Kind: AudioPowerSave, Target: File(filepath.Join(tr.root, "module/snd_hda_intel/parameters/power_save")), Current: AudioIdleAC, Want: AudioIdleBattery},
+		{Kind: device.USBAutosuspend, Target: File(control), Current: ControlOn, Want: ControlAuto},
+		{Kind: device.AudioPowerSave, Target: File(filepath.Join(tr.root, "module/snd_hda_intel/parameters/power_save")), Current: AudioIdleAC, Want: AudioIdleBattery},
 	}
 	applied, err := Apply(ds, nil)
 	if err == nil || !strings.Contains(err.Error(), control) {
 		t.Errorf("writing into a directory: %v, want an error naming %s", err, control)
 	}
-	if len(applied.Written) != 1 || applied.Written[0].Kind != AudioPowerSave {
+	if len(applied.Written) != 1 || applied.Written[0].Kind != device.AudioPowerSave {
 		t.Errorf("one failure stopped the other writes: %+v", applied.Written)
 	}
 }
 
 func TestAWiFiFailureNamesTheInterface(t *testing.T) {
 	radio := &fakeRadio{stations: []Station{{Name: "wlan0", Index: 3}}, fail: syscall.EOPNOTSUPP}
-	_, err := Apply([]Decision{{Kind: WiFiPowerSave, Target: radio.stations[0], Current: PowerSaveOff, Want: PowerSaveOn}}, radio)
+	_, err := Apply([]Decision{{Kind: device.WiFiPowerSave, Target: radio.stations[0], Current: PowerSaveOff, Want: PowerSaveOn}}, radio)
 	if !errors.Is(err, syscall.EOPNOTSUPP) || !strings.Contains(err.Error(), "wlan0") {
 		t.Errorf("a refused power save: %v, want EOPNOTSUPP naming wlan0", err)
 	}

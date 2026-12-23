@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/power/device"
 	"github.com/stubbedev/lys/power/internal/config"
 	"github.com/stubbedev/lys/power/internal/devicepower"
 	"github.com/stubbedev/lys/power/internal/supply"
@@ -19,26 +20,8 @@ var ErrNoBus = errors.New("without the system bus, TLP, auto-cpufreq and tuned c
 
 type DeviceState struct {
 	Source    supply.Source
-	Rivals    []devicepower.Rival
+	Rivals    []device.Rival
 	Decisions []devicepower.Decision
-}
-
-// PlanDevices is what the device power policy of cfg wants for source.
-func PlanDevices(ctx context.Context, cfg config.Config, conn *dbus.Conn, source supply.Source) (DeviceState, error) {
-	rivals, err := rivalsOn(ctx, conn)
-	if err != nil {
-		return DeviceState{Source: source}, err
-	}
-	state := DeviceState{Source: source, Rivals: rivals}
-	err = withRadio(func(radio devicepower.Radio) error {
-		inv, err := devicepower.Survey(devicepower.Sysfs{Root: cfg.SysDir}, radio)
-		if err != nil {
-			return err
-		}
-		state.Decisions = devicepower.Plan(inv, source, rivals, cfg.Devices)
-		return nil
-	})
-	return state, err
 }
 
 // DevicePower applies a device power policy.
@@ -55,6 +38,24 @@ func NewDevicePower(cfg config.Config, conn *dbus.Conn, log *slog.Logger) Device
 	return DevicePower{cfg: cfg, conn: conn, log: log, radio: withRadio}
 }
 
+// Plan is what the policy wants for source.
+func (d DevicePower) Plan(ctx context.Context, source supply.Source) (DeviceState, error) {
+	rivals, err := rivalsOn(ctx, d.conn)
+	if err != nil {
+		return DeviceState{Source: source}, err
+	}
+	state := DeviceState{Source: source, Rivals: rivals}
+	err = d.radio(func(radio devicepower.Radio) error {
+		inv, err := devicepower.Survey(devicepower.Sysfs{Root: d.cfg.SysDir}, radio)
+		if err != nil {
+			return err
+		}
+		state.Decisions = devicepower.Plan(inv, source, rivals, d.cfg.Devices)
+		return nil
+	})
+	return state, err
+}
+
 // Apply applies the policy for source.
 func (d DevicePower) Apply(ctx context.Context, source supply.Source) error {
 	_, err := d.apply(ctx, source, everything[deviceKnob]())
@@ -62,7 +63,7 @@ func (d DevicePower) Apply(ctx context.Context, source supply.Source) error {
 }
 
 type deviceKnob struct {
-	kind    devicepower.Kind
+	kind    device.Kind
 	subject string
 }
 
@@ -72,7 +73,7 @@ func knobOf(d devicepower.Decision) deviceKnob { return deviceKnob{kind: d.Kind,
 // tried again without the bus, which is dialled once.
 func (d DevicePower) apply(ctx context.Context, source supply.Source, todo remaining[deviceKnob]) (remaining[deviceKnob], error) {
 	var none remaining[deviceKnob]
-	if d.cfg.Devices.Mode == devicepower.ModeOff || source == supply.NoBattery {
+	if d.cfg.Devices.Mode == device.ModeOff || source == supply.NoBattery {
 		return none, nil
 	}
 	rivals, err := rivalsOn(ctx, d.conn)
@@ -169,7 +170,7 @@ func (f *deviceFollower) follow(ctx context.Context, source supply.Source) (retr
 // when the user opted in, and gives wakeup back on AC to the devices it
 // took it from.
 type USBWake struct {
-	mode  wakesource.Mode
+	mode  device.WakeMode
 	sys   wakesource.Sysfs
 	taken map[string]bool
 }
@@ -182,7 +183,7 @@ func newUSBWake(cfg config.Config) USBWake {
 // apply sets the devices of todo, by sysfs path, and returns what it wrote
 // and those to try again.
 func (w USBWake) apply(source supply.Source, todo remaining[string]) ([]wakesource.Change, remaining[string], error) {
-	if w.mode == wakesource.ModeKeep {
+	if w.mode == device.WakeKeep {
 		return nil, remaining[string]{}, nil
 	}
 	usb, err := w.sys.USB()
@@ -212,7 +213,7 @@ func describe(ds []devicepower.Decision) string {
 	return strings.Join(parts, "; ")
 }
 
-func rivalsOn(ctx context.Context, conn *dbus.Conn) ([]devicepower.Rival, error) {
+func rivalsOn(ctx context.Context, conn *dbus.Conn) ([]device.Rival, error) {
 	if conn == nil {
 		return nil, ErrNoBus
 	}

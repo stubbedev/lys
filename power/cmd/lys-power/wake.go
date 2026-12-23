@@ -4,13 +4,14 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/stubbedev/lys/power/device"
 	"github.com/stubbedev/lys/power/internal/wakesource"
 )
 
-func appendWake(out []byte, mode wakesource.Mode, acpi []wakesource.ACPIDevice, usb []wakesource.USBDevice, err error) []byte {
+func appendWake(out []byte, mode device.WakeMode, acpi []wakesource.ACPIDevice, usb []wakesource.USBDevice, err error) []byte {
 	out = fmt.Appendf(out, "wake:        USB wake policy %s", mode)
-	if mode == wakesource.ModeKeep {
-		out = fmt.Appendf(out, " (LYS_POWER_USB_WAKE=%s keeps removable USB devices from waking the machine on battery)", wakesource.ModeBattery)
+	if mode == device.WakeKeep {
+		out = fmt.Appendf(out, " (LYS_POWER_USB_WAKE=%s keeps removable USB devices from waking the machine on battery)", device.WakeBattery)
 	}
 	out = append(out, '\n')
 	if err != nil {

@@ -179,6 +179,47 @@ func TestTheStateCrossesTheBusAndChangesAreAnnounced(t *testing.T) {
 	}
 }
 
+func TestTheHealthAndTheNextUnplugAreReadOncePublished(t *testing.T) {
+	bus, server := serve(t, &handler{}, charge.State{Limit: charge.DefaultLimit, Reason: charge.ReasonUnmanaged, Dock: charge.DockUnknown})
+	client, ctx := charge.NewClient(bus.Conn(t)), t.Context()
+	if at, err := client.NextUnplug(ctx); err != nil || !at.IsZero() {
+		t.Errorf("the next unplug before one is predicted = %s, %v; want none", at, err)
+	}
+	if h, err := client.Health(ctx); err != nil || h != (charge.Health{}) {
+		t.Errorf("the health before it is known = %+v, %v; want none", h, err)
+	}
+	unplug := time.Unix(1797760800, 0)
+	server.PublishNextUnplug(unplug)
+	if at, err := client.NextUnplug(ctx); err != nil || !at.Equal(unplug) {
+		t.Errorf("the next unplug = %s, %v; want %s", at, err, unplug)
+	}
+	for _, want := range []charge.Health{
+		{Capacity: charge.Capacity{Full: 48670000, Design: 57000000, Unit: charge.UnitEnergy}, Cycles: 104},
+		{Capacity: charge.Capacity{Full: 4200000, Design: 5000000, Unit: charge.UnitCharge}},
+		{Cycles: 7},
+	} {
+		server.PublishHealth(want)
+		if h, err := client.Health(ctx); err != nil || h != want {
+			t.Errorf("the health = %+v, %v; want %+v", h, err, want)
+		}
+	}
+	server.PublishHealth(charge.Health{Capacity: charge.Capacity{Full: 1, Unit: charge.UnitEnergy}})
+	if h, err := client.Health(ctx); err == nil {
+		t.Errorf("a design of 0 is read as %+v, want an error", h)
+	}
+}
+
+func TestOnlyTheUnitsOfACapacityParse(t *testing.T) {
+	for _, u := range []charge.CapacityUnit{charge.UnitNone, charge.UnitEnergy, charge.UnitCharge} {
+		if got, err := charge.ParseCapacityUnit(u.String()); err != nil || got != u {
+			t.Errorf("%s parsed to %v, %v", u, got, err)
+		}
+	}
+	if u, err := charge.ParseCapacityUnit("volts"); err == nil {
+		t.Errorf("volts parsed to %s, want an error", u)
+	}
+}
+
 func TestLimits(t *testing.T) {
 	for _, l := range charge.Limits() {
 		got, err := charge.ParseLimit(uint64(l))

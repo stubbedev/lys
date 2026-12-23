@@ -20,10 +20,10 @@ import (
 	"github.com/stubbedev/lys/lib/inotify"
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/power/device"
 	"github.com/stubbedev/lys/power/internal/config"
 	"github.com/stubbedev/lys/power/internal/devicepower"
 	"github.com/stubbedev/lys/power/internal/supply"
-	"github.com/stubbedev/lys/power/internal/wakesource"
 	"github.com/stubbedev/lys/power/profile"
 )
 
@@ -65,7 +65,7 @@ func newLaptop(t *testing.T) laptop {
 	cfg := config.Config{
 		SupplyDir: filepath.Join(l.root, "ps"), SysDir: filepath.Join(l.root, "sys"),
 		StateDir: filepath.Join(l.root, "state"), RuntimeDir: filepath.Join(l.root, "run"),
-		USBWake: wakesource.ModeBattery,
+		USBWake: device.WakeBattery,
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	knobs, err := LoadProfile(cfg, supply.Plugged)

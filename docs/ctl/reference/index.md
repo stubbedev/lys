@@ -57,7 +57,7 @@ lysctl NOUN VERB [ARGUMENT]... [OPTION]...
 | [`login`](/ctl/reference/login) | The login screen, and switching to another user |
 | [`network`](/ctl/reference/network) | How the computer is connected, and the saved connections |
 | [`portal`](/ctl/reference/portal) | What apps were granted through the desktop portal, and its dialogs |
-| [`power`](/ctl/reference/power) | The power profile, the battery's charge, energy use and sleep |
+| [`power`](/ctl/reference/power) | The power profile, the battery, energy use, sleep and device power |
 | [`secret`](/ctl/reference/secret) | The passwords and keys in the keyring |
 | [`session`](/ctl/reference/session) | Locking the session, logging out, and suspending or turning off the machine |
 | [`system`](/ctl/reference/system) | The processor, the memory, the disks and the uptime |

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/stubbedev/lys/power/device"
 	"github.com/stubbedev/lys/power/internal/wakesource"
 )
 
@@ -23,11 +24,11 @@ func TestStatusListsWhatMayWakeTheMachine(t *testing.T) {
 		"  acpi LID      S4  platform:PNP0C0D:00\n" +
 		"  usb  3-2      removable USB Receiver\n" +
 		"  usb  usb3     hub       \n"
-	if got := string(appendWake(nil, wakesource.ModeKeep, acpi, usb, nil)); got != want {
+	if got := string(appendWake(nil, device.WakeKeep, acpi, usb, nil)); got != want {
 		t.Errorf("status prints\n%q\nwant\n%q", got, want)
 	}
 	want = "wake:        USB wake policy battery\n             reading /proc/acpi/wakeup: permission denied\n"
-	if got := string(appendWake(nil, wakesource.ModeBattery, nil, nil, errors.New("reading /proc/acpi/wakeup: permission denied"))); got != want {
+	if got := string(appendWake(nil, device.WakeBattery, nil, nil, errors.New("reading /proc/acpi/wakeup: permission denied"))); got != want {
 		t.Errorf("status prints %q, want %q", got, want)
 	}
 }

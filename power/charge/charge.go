@@ -1,8 +1,10 @@
 // Package charge is lys-power's charge policy as others see it: the charge
-// limits a user may choose, why the battery holds or charges to full, and
-// the system-bus contract that publishes it as the State property of
-// dev.stubbe.lys.Charge1, with the methods that choose the limit, ask for
-// a full charge and pass the next departure from the calendar.
+// limits a user may choose, why the battery holds or charges to full, when
+// the machine is next unplugged and how worn the battery is, and the
+// system-bus contract that publishes them as the State, NextUnplug and
+// Health properties of dev.stubbe.lys.Charge1, with the methods that
+// choose the limit, ask for a full charge and pass the next departure from
+// the calendar.
 package charge
 
 import (
@@ -10,6 +12,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -17,6 +20,8 @@ const (
 	ServicePath        = dbus.ObjectPath("/dev/stubbe/lys/Charge")
 	Interface          = "dev.stubbe.lys.Charge1"
 	Property           = "State"
+	NextUnplugProperty = "NextUnplug"
+	HealthProperty     = "Health"
 	SetLimitMethod     = "SetLimit"
 	ChargeFullMethod   = "ChargeFull"
 	SetDepartureMethod = "SetDeparture"
@@ -155,4 +160,52 @@ type State struct {
 	Reason Reason
 	FullBy time.Time
 	Dock   Dock
+}
+
+// CapacityUnit is what a Capacity counts.
+type CapacityUnit uint8
+
+const (
+	// UnitNone: the battery does not report its capacity.
+	UnitNone CapacityUnit = iota
+	// UnitEnergy: microwatt-hours.
+	UnitEnergy
+	// UnitCharge: microampere-hours.
+	UnitCharge
+)
+
+var capacityUnits = [...]string{UnitNone: "none", UnitEnergy: "energy", UnitCharge: "charge"}
+
+func (u CapacityUnit) String() string { return capacityUnits[u] }
+
+// ParseCapacityUnit reads a unit's wire name.
+func ParseCapacityUnit(wire string) (CapacityUnit, error) {
+	i := slices.Index(capacityUnits[:], wire)
+	if i < 0 {
+		return 0, fmt.Errorf("unknown unit %q for a battery's capacity", wire)
+	}
+	return intconv.Must[CapacityUnit](i), nil
+}
+
+// Capacity is what a battery holds when full, now and as designed, in one
+// unit. The zero Capacity is that of a battery that does not report it.
+type Capacity struct {
+	Full, Design uint64
+	Unit         CapacityUnit
+}
+
+// Reported reports whether the battery says what it holds.
+func (c Capacity) Reported() bool { return c.Unit != UnitNone }
+
+// Percent is the capacity now against the design of a battery that
+// reports them.
+func (c Capacity) Percent() float64 {
+	return float64(c.Full) * 100 / float64(c.Design)
+}
+
+// Health is how worn the battery is. Cycles is 0 when the battery does not
+// count them.
+type Health struct {
+	Capacity Capacity
+	Cycles   uint64
 }

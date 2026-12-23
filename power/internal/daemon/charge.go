@@ -156,10 +156,11 @@ func newCharges(cfg config.Config, conn *dbus.Conn, authorize busauth.Authorizer
 	return &charges{cfg: cfg, conn: conn, authorize: authorize, log: host.Log, now: host.Now, wakes: make(chan struct{}, 1)}
 }
 
-// publish serves the state, exporting the interface with the first. That
+// publish serves the state, when the next unplug is predicted and how worn
+// the battery is, exporting the interface with the first state. That
 // one is announced too: when the evaluations before it failed, clients
 // already follow lys-power, and found no charge policy to read.
-func (c *charges) publish(st charge.State) {
+func (c *charges) publish(st charge.State, unplug time.Time, health charge.Health) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.server == nil {
@@ -171,6 +172,8 @@ func (c *charges) publish(st charge.State) {
 		c.server, c.unexport = server, unexport
 	}
 	c.server.Publish(st)
+	c.server.PublishNextUnplug(unplug)
+	c.server.PublishHealth(health)
 }
 
 func (c *charges) close() {

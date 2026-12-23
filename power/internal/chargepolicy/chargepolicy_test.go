@@ -202,3 +202,27 @@ func TestWithNothingAheadItHoldsUntilMidnight(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+func TestTheNextUnplugIsTheOneTheUnplugsAheadPredict(t *testing.T) {
+	mixed := append(unplugs(10*60, false), unplugs(15*60+30, true)...)
+	for _, tc := range []struct {
+		name  string
+		now   time.Time
+		dock  charge.Dock
+		mains supply.Mains
+		past  []history.Entry
+		want  time.Time
+	}{
+		{"every unplug counts on a bare charger", at(8, 0), charge.DockUndocked, supply.Plugged, mixed, at(10, 0)},
+		{"only those from the dock count docked", at(8, 0), charge.DockDocked, supply.Plugged, mixed, at(15, 30)},
+		{"on battery too", at(8, 0), charge.DockUndocked, supply.Unplugged, mixed, at(10, 0)},
+		{"passed for today", at(16, 0), charge.DockUndocked, supply.Plugged, mixed, time.Time{}},
+		{"too few", at(8, 0), charge.DockUndocked, supply.Plugged, mixed[:2], time.Time{}},
+		{"none", at(8, 0), charge.DockUnknown, supply.Plugged, nil, time.Time{}},
+	} {
+		in := Input{Now: tc.now, Limit: charge.DefaultLimit, Mains: tc.mains, Dock: tc.dock, History: tc.past}
+		if got := NextUnplug(in); !got.Equal(tc.want) {
+			t.Errorf("%s: got %s, want %s", tc.name, got, tc.want)
+		}
+	}
+}

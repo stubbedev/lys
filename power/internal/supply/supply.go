@@ -14,6 +14,7 @@ import (
 	"strconv"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/power/charge"
 	"github.com/stubbedev/lys/power/internal/sysfs"
 )
 
@@ -100,58 +101,37 @@ func Order(curEnd, end int) [2]string {
 	return [2]string{startAttr, endAttr}
 }
 
-// CapacityUnit is what a Capacity counts: microwatt-hours from the
-// energy_* attributes or microampere-hours from the charge_* ones.
-type CapacityUnit uint8
-
-const (
-	UnitEnergy CapacityUnit = iota + 1
-	UnitCharge
-)
-
-// Capacity is what a battery holds when full, now and as designed, in
-// one unit.
-type Capacity struct {
-	Full, Design uint64
-	Unit         CapacityUnit
-}
-
-// Percent is the capacity now against the design.
-func (c Capacity) Percent() float64 {
-	return float64(c.Full) * 100 / float64(c.Design)
-}
-
 var capacityAttrs = [...]struct {
 	full, design string
-	unit         CapacityUnit
+	unit         charge.CapacityUnit
 }{
-	{"energy_full", "energy_full_design", UnitEnergy},
-	{"charge_full", "charge_full_design", UnitCharge},
+	{"energy_full", "energy_full_design", charge.UnitEnergy},
+	{"charge_full", "charge_full_design", charge.UnitCharge},
 }
 
 // Capacity reads the battery's full and design capacity, from the
 // energy_* pair or else the charge_* pair, never one of each. It is
 // false when neither pair is complete or the design reads 0, so health
 // is hidden instead of computed from a wrong number.
-func (b Battery) Capacity() (Capacity, bool, error) {
+func (b Battery) Capacity() (charge.Capacity, bool, error) {
 	for _, attrs := range capacityAttrs {
 		full, ok, err := sysfs.Optional(b.counter(attrs.full))
 		if err != nil {
-			return Capacity{}, false, err
+			return charge.Capacity{}, false, err
 		}
 		if !ok {
 			continue
 		}
 		design, ok, err := sysfs.Optional(b.counter(attrs.design))
 		if err != nil {
-			return Capacity{}, false, err
+			return charge.Capacity{}, false, err
 		}
 		if !ok || design == 0 {
 			continue
 		}
-		return Capacity{Full: full, Design: design, Unit: attrs.unit}, true, nil
+		return charge.Capacity{Full: full, Design: design, Unit: attrs.unit}, true, nil
 	}
-	return Capacity{}, false, nil
+	return charge.Capacity{}, false, nil
 }
 
 // Cycles reads the battery's charge cycle count. It is false when the
@@ -163,6 +143,19 @@ func (b Battery) Cycles() (uint64, bool, error) {
 		return 0, false, err
 	}
 	return cycles, cycles > 0, nil
+}
+
+// Health reads how worn the battery is, by what it reports.
+func (b Battery) Health() (charge.Health, error) {
+	capacity, _, err := b.Capacity()
+	if err != nil {
+		return charge.Health{}, err
+	}
+	cycles, _, err := b.Cycles()
+	if err != nil {
+		return charge.Health{}, err
+	}
+	return charge.Health{Capacity: capacity, Cycles: cycles}, nil
 }
 
 // EnergyMicrowattHours is the energy left in the battery: energy_now, or
