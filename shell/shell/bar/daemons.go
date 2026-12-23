@@ -27,9 +27,7 @@ func serveCLIDaemons(conn *dbus.Conn, ctx ModuleContext, media *mpris.Service, t
 		down.export(conn, "media", func(conn *dbus.Conn) (func(), error) { return mpris.ServeDaemon(conn, media) })
 	}
 	if tray != nil {
-		down.export(conn, "systray", func(conn *dbus.Conn) (func(), error) {
-			return sni.ServeDaemon(conn, ctx.SNI, tray.Actions(), tray.IsWatcher())
-		})
+		down.export(conn, "tray", func(conn *dbus.Conn) (func(), error) { return sni.ServeDaemon(conn, ctx.SNI, tray.Actions()) })
 	}
 	return down.run
 }

@@ -32,6 +32,6 @@ const (
 	ScreenshotPath    = root + "Screenshot"
 	SharePickerPath   = root + "SharePicker"
 	ShellPath         = root + "Shell"
-	SystemTrayPath    = root + "SystemTray"
+	TrayPath          = root + "Tray"
 	WallpaperPath     = root + "Wallpaper"
 )

@@ -56,6 +56,28 @@ func TestAPublishedValueIsAnnouncedOnlyWhenItChanges(t *testing.T) {
 	wire.Require(t, `signal ["b", "c"]`, `signal @as []`, `signal ["again"]`)
 }
 
+func TestATrackedPropertyFollowsItsTicksUntilTheyEnd(t *testing.T) {
+	bus := dbustest.Start(t)
+	conn := bus.Conn(t)
+	now := dbustest.Var[string]{}
+	now.Store("a")
+	ticks := make(chan struct{})
+	name := dbusx.NewPublished(dbusx.Plain[string]("Name"), "")
+	wait := name.Track(ticks, now.Load)
+	if _, err := dbusx.Serve(conn, dbusx.Service{Name: "dev.stubbe.lys.Test1", Path: path, Interface: iface, Published: []dbusx.PublishedProperty{name}}); err != nil {
+		t.Fatal(err)
+	}
+	if name.Wire() != "a" {
+		t.Errorf("before a tick it is %v, want the value then", name.Wire())
+	}
+	wire := dbusxtest.DialWire(t, bus, conn.Names()[0], path, "Name")
+	now.Store("b")
+	ticks <- struct{}{}
+	wire.Require(t, `signal "b"`)
+	close(ticks)
+	wait()
+}
+
 func TestAPublishedPropertyIsExportedOnceAndUnderOneName(t *testing.T) {
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)

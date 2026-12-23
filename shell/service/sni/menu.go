@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/shell/service/trayipc"
 )
 
 // MenuIface is the DBusMenu interface tray items publish their menus
@@ -78,6 +79,23 @@ type MenuItem struct {
 // Text is the row's label as it reads, the mnemonic underscores that
 // lead it dropped.
 func (m MenuItem) Text() string { return strings.TrimLeft(m.Label, "_") }
+
+// Shown lists the entries that the menu under root m shows, each before
+// those of its submenu: a hidden entry is left out with everything under
+// it.
+func (m MenuItem) Shown() []trayipc.Entry { return m.appendShown(nil, trayipc.Root, true) }
+
+func (m MenuItem) appendShown(to []trayipc.Entry, parent int32, enabled bool) []trayipc.Entry {
+	for _, child := range m.Children {
+		if !child.Visible {
+			continue
+		}
+		usable := enabled && child.Enabled
+		to = append(to, trayipc.Entry{ID: child.ID, Parent: parent, Label: child.Text(), Enabled: usable, Separator: child.Separator})
+		to = child.appendShown(to, child.ID, usable)
+	}
+	return to
+}
 
 // parseMenuNode converts one (ia{sv}av) layout node, as godbus decodes
 // a struct inside a variant: []any{int32, map[string]Variant,

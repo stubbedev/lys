@@ -4,32 +4,14 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/stubbedev/lys/lib/dbusx"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/mcp"
-	"github.com/stubbedev/lys/shell/service/sni"
+	"github.com/stubbedev/lys/shell/service/trayipc"
 )
 
-type TrayItem struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Status   string `json:"status"`
-	Icon     string `json:"icon,omitempty"`
-	MenuPath string `json:"menu_path,omitempty"`
-}
-
-type TrayMenu struct {
-	ID        int32      `json:"id"`
-	Label     string     `json:"label"`
-	Enabled   bool       `json:"enabled"`
-	Separator bool       `json:"separator,omitempty"`
-	Children  []TrayMenu `json:"children,omitempty"`
-}
-
 type TrayService interface {
-	Items(context.Context) ([]TrayItem, error)
+	Items(context.Context) ([]trayipc.Item, error)
 	Activate(context.Context, string) error
-	Menu(context.Context, string) (TrayMenu, error)
+	Menu(context.Context, string) ([]trayipc.Entry, error)
 	Invoke(context.Context, string, int32) error
 }
 
@@ -74,7 +56,7 @@ func (g *TrayGroup) Tools() []mcp.Tool {
 			},
 		},
 		{
-			Name: "tray.menus", Description: "Read a tray item's menu.",
+			Name: "tray.menus", Description: "Read a tray item's menu: its entries, each before those whose parent it is.",
 			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{"id": mcp.Str("Tray item id")}, "id"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
@@ -110,82 +92,4 @@ func (g *TrayGroup) Tools() []mcp.Tool {
 			},
 		},
 	}
-}
-
-type RealTray struct {
-	conn *dbus.Conn
-}
-
-func NewRealTray(conn *dbus.Conn) *RealTray { return &RealTray{conn: conn} }
-
-func (r *RealTray) find(ctx context.Context, id string) (sni.Item, error) {
-	items, err := sni.Registered(ctx, r.conn)
-	if err != nil && len(items) == 0 {
-		return sni.Item{}, err
-	}
-	for _, it := range items {
-		if it.ID == id || it.Key() == id {
-			return it, nil
-		}
-	}
-	return sni.Item{}, mcp.Unknown("tray item", id)
-}
-
-func (r *RealTray) Items(ctx context.Context) ([]TrayItem, error) {
-	items, err := sni.Registered(ctx, r.conn)
-	if err != nil && len(items) == 0 {
-		return nil, err
-	}
-	out := make([]TrayItem, len(items))
-	for i, it := range items {
-		icon := it.IconName
-		if icon == "" {
-			icon = it.Tooltip.IconName
-		}
-		out[i] = TrayItem{ID: it.ID, Title: it.Title, Status: string(it.Status), Icon: icon, MenuPath: it.MenuPath}
-	}
-	return out, nil
-}
-
-func (r *RealTray) Activate(ctx context.Context, id string) error {
-	it, err := r.find(ctx, id)
-	if err != nil {
-		return err
-	}
-	return (&sni.Actions{}).Activate(ctx, it, 0, 0)
-}
-
-func convertMenu(m sni.MenuItem) TrayMenu {
-	out := TrayMenu{ID: m.ID, Label: m.Text(), Enabled: m.Enabled, Separator: m.Separator}
-	for _, c := range m.Children {
-		out.Children = append(out.Children, convertMenu(c))
-	}
-	return out
-}
-
-func (r *RealTray) Menu(ctx context.Context, id string) (TrayMenu, error) {
-	it, err := r.find(ctx, id)
-	if err != nil {
-		return TrayMenu{}, err
-	}
-	a := &sni.Actions{}
-	_ = dbusx.PropertiesInterface
-	menu, err := actionsMenu(ctx, a, r.conn, it)
-	if err != nil {
-		return TrayMenu{}, err
-	}
-	return convertMenu(menu), nil
-}
-
-func actionsMenu(ctx context.Context, a *sni.Actions, conn *dbus.Conn, it sni.Item) (sni.MenuItem, error) {
-	_ = conn
-	return a.MenuLayout(ctx, it)
-}
-
-func (r *RealTray) Invoke(ctx context.Context, id string, entry int32) error {
-	it, err := r.find(ctx, id)
-	if err != nil {
-		return err
-	}
-	return (&sni.Actions{}).MenuClicked(ctx, it, entry)
 }

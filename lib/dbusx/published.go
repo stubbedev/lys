@@ -121,6 +121,20 @@ func (p *Published[T, W]) replace(wire W) (changed bool) {
 	return true
 }
 
+// Track sets the value to what current returns, now and after every tick,
+// until ticks closes; wait returns once it no longer does.
+func (p *Published[T, W]) Track(ticks <-chan struct{}, current func() T) (wait func()) {
+	p.Set(current())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range ticks {
+			p.Set(current())
+		}
+	}()
+	return func() { <-done }
+}
+
 // Name is the property's name.
 func (p *Published[T, W]) Name() string { return p.property.name() }
 

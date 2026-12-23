@@ -3,11 +3,13 @@ package search
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/sni"
+	"github.com/stubbedev/lys/shell/service/trayipc"
 )
 
 // TrayMenus is the tray items and their menus (dbusmenu) as the launcher
@@ -231,7 +233,7 @@ func (t *Tray) click(ctx context.Context, title string, d trayEntryRow) Outcome 
 	if err != nil {
 		return failed(title, err)
 	}
-	if !offers(root.Children, d.id) {
+	if !slices.ContainsFunc(root.Shown(), func(shown trayipc.Entry) bool { return shown.ID == d.id && shown.Enabled }) {
 		return Failed{Summary: i18n.T("launcher-tray-entry-gone", i18n.Str("entry", title)), Err: errTrayEntryGone}
 	}
 	if err := t.tray.MenuClicked(ctx, it, d.id); err != nil {
@@ -241,18 +243,4 @@ func (t *Tray) click(ctx context.Context, title string, d trayEntryRow) Outcome 
 		return Stay{}
 	}
 	return Close{}
-}
-
-// offers reports whether the entry id is under nodes, visible and
-// enabled with every submenu above it.
-func offers(nodes []sni.MenuItem, id int32) bool {
-	for _, n := range nodes {
-		if !n.Visible || !n.Enabled {
-			continue
-		}
-		if n.ID == id || offers(n.Children, id) {
-			return true
-		}
-	}
-	return false
 }

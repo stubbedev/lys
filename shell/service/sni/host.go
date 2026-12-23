@@ -1097,6 +1097,3 @@ func (a *Actions) ContextMenu(ctx context.Context, it Item, x, y int32) error {
 func (a *Actions) Scroll(ctx context.Context, it Item, delta int32, orientation ScrollOrientation) error {
 	return a.conn.Object(it.Bus, dbus.ObjectPath(it.Path)).CallWithContext(ctx, ItemIface+".Scroll", 0, delta, string(orientation)).Err
 }
-
-// IsWatcher reports whether this process serves the watcher role.
-func (h *Host) IsWatcher() bool { return h.watcher != nil }

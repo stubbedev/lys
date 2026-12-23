@@ -11925,7 +11925,8 @@
       "lib/third_party/godbus",
       "lib/wmipc/wmclient",
       "mcp",
-      "mcp/groups"
+      "mcp/groups",
+      "shell/service/trayipc"
     ],
     "external": [
       "context",
@@ -11986,8 +11987,8 @@
       "shell/service/notifications",
       "shell/service/recorder",
       "shell/service/sessionctl",
-      "shell/service/sni",
       "shell/service/sysinfo",
+      "shell/service/trayipc",
       "shell/service/udisks",
       "shell/service/udisks/volumename",
       "shell/shell/screenshot"
@@ -14433,7 +14434,7 @@
       "shell/service/recorder",
       "shell/service/sessionctl",
       "shell/service/shellipc",
-      "shell/service/sni",
+      "shell/service/trayipc",
       "shell/service/wallpaper",
       "shell/shell/bar",
       "shell/shell/filechooser",
@@ -14500,6 +14501,7 @@
       "shell/service/nightlight",
       "shell/service/recorder/recordertest",
       "shell/service/sharepreview",
+      "shell/service/sni",
       "shell/shell/colorpicker",
       "shell/shell/dialogqueue",
       "shell/shell/osd",
@@ -16308,6 +16310,7 @@
       "shell/service/sysinfo",
       "shell/service/timers",
       "shell/service/translate",
+      "shell/service/trayipc",
       "shell/service/userunits"
     ],
     "external": [
@@ -17016,15 +17019,17 @@
       "lib/dbusx",
       "lib/intconv",
       "lib/logutil",
-      "lib/shellbus",
       "lib/third_party/godbus",
-      "lib/third_party/godbus/prop"
+      "lib/third_party/godbus/prop",
+      "shell/service/trayipc"
     ],
     "external": [
       "bytes",
+      "cmp",
       "context",
       "errors",
       "fmt",
+      "iter",
       "math",
       "slices",
       "strings",
@@ -17033,6 +17038,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -17194,6 +17200,24 @@
     "testExternal": [
       "net/http/httptest",
       "strings",
+      "testing"
+    ]
+  },
+  "shell/service/trayipc": {
+    "imports": [
+      "lib/dbusx",
+      "lib/shellbus",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "time"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
       "testing"
     ]
   },

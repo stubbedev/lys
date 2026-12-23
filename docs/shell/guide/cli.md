@@ -89,7 +89,7 @@ Sessions are started from the launcher (see [Focus](/shell/guide/launcher#focus)
 | `notify list` / `status` | List notifications, print state |
 | `notify dismiss ID` / `dismiss-all` | Dismiss |
 | `notify dnd [--until TIME]` | Toggle Do Not Disturb; `--until` turns it on until `HH:MM` or for `30m`, `1h` |
-| `systray list` / `status` | List tray items, print state |
+| `systray list` / `status` | List tray items, print how many there are |
 | `systray activate ID` | Activate a tray item |
 
 ## wallpaper
@@ -218,7 +218,7 @@ The shell serves its interfaces under the one name `dev.stubbe.lys.Shell1`, whic
 | `/dev/stubbe/lys/Screenshot` | `dev.stubbe.lys.Screenshot1` |
 | `/dev/stubbe/lys/SharePicker` | `dev.stubbe.lys.SharePicker1` |
 | `/dev/stubbe/lys/Shell` | `dev.stubbe.lys.Shell1`: `BarHide`, `BarShow`, `BarToggle`, `BarReveal`, `BarFocus`, `DashboardToggle` (each takes a monitor name, `""` for all or focused), `Lock`, `VpnSsoCallback`; properties `Connectors`, `BarHidden`, and `Started`, true once every bar has shown its first frame, the dropdowns they open are built and the tray has read the items already on the bus |
-| `/dev/stubbe/lys/SystemTray` | `dev.stubbe.lys.SystemTray1` |
+| `/dev/stubbe/lys/Tray` | `dev.stubbe.lys.Tray1`: `Activate`, `Menu` and `Invoke`, each of an item's id; property `Items` |
 | `/dev/stubbe/lys/Wallpaper` | `dev.stubbe.lys.Wallpaper1` |
 
 D-Bus starts the shell for a call to that name. Pass `--auto-start=no` to `busctl` (`G_DBUS_CALL_FLAGS_NO_AUTO_START` in GDBus) to ask a shell that may not be running.

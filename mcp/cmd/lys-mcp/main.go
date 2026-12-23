@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/mcp/groups"
+	"github.com/stubbedev/lys/shell/service/trayipc"
 )
 
 type logger struct{ l *log.Logger }
@@ -98,7 +99,7 @@ func desktopGroups(session, system *dbus.Conn) []mcp.Group {
 		groups.NewAppsGroup(groups.NewRealApps()),
 		groups.NewPowerGroup(groups.NewRealPower(system, wm)),
 		groups.NewCaptureGroup(groups.NewRealCapture(session)),
-		groups.NewTrayGroup(groups.NewRealTray(session)),
+		groups.NewTrayGroup(trayipc.NewClient(session)),
 		groups.NewCalendarGroup(groups.NewRealCalendar()),
 		groups.NewDisplaysGroup(groups.NewRealDisplays(wm)),
 		groups.NewNetworkGroup(groups.NewRealNetwork(system)),

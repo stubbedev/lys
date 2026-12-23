@@ -2,56 +2,63 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/service/sni"
+	"github.com/stubbedev/lys/shell/service/trayipc"
 )
 
-type fakeActivator struct {
-	got dbustest.Var[[]string]
-	err error
+type fakeTray struct {
+	trayipc.Tray
+	items     []trayipc.Item
+	activated dbustest.Var[[]string]
 }
 
-func (f *fakeActivator) Activate(_ context.Context, it sni.Item, x, y int32) error {
-	if x != 0 || y != 0 {
-		panic("activation must be at (0, 0)")
+func (f *fakeTray) Items() []trayipc.Item { return f.items }
+
+func (*fakeTray) Changes() (<-chan struct{}, func()) {
+	ticks := make(chan struct{})
+	return ticks, func() { close(ticks) }
+}
+
+func (f *fakeTray) Activate(_ context.Context, id string) error {
+	if !slices.ContainsFunc(f.items, func(it trayipc.Item) bool { return it.ID == id }) {
+		return fmt.Errorf("tray item %q: %w", id, dbusx.ErrNotFound)
 	}
-	f.got.Update(func(ids []string) []string { return append(ids, it.ID) })
-	return f.err
+	f.activated.Update(func(ids []string) []string { return append(ids, id) })
+	return nil
 }
 
-func serveTray(t *testing.T, act *fakeActivator, items ...*sni.Item) {
+func serveTray(t *testing.T, items ...trayipc.Item) *fakeTray {
 	t.Helper()
-	store := sni.NewStore()
-	for _, it := range items {
-		store.Put(it)
-	}
-	shellbustest.Serve(t, dbustest.SessionConn(t), func(conn *dbus.Conn) (func(), error) { return sni.ServeDaemon(conn, store, act, true) })
+	tray := &fakeTray{items: items}
+	shellbustest.Serve(t, dbustest.SessionConn(t), func(conn *dbus.Conn) (func(), error) { return trayipc.Export(conn, tray) })
+	return tray
 }
 
 func TestSystrayCommands(t *testing.T) {
 	dbustest.Session(t)
-	act := &fakeActivator{}
-	serveTray(t, act,
-		&sni.Item{Bus: ":1.2", Path: "/a", ID: "nm-applet", Title: "Network", IconName: "nm-signal-75", Status: sni.StatusActive},
-		&sni.Item{Bus: ":1.3", Path: "/b", ID: "steam", Title: "steam", Status: sni.StatusPassive},
+	tray := serveTray(t,
+		trayipc.Item{ID: "nm-applet", Title: "Network", Icon: "nm-signal-75", Status: trayipc.Active},
+		trayipc.Item{ID: "steam", Title: "steam", Status: trayipc.Passive},
 	)
 	stdout, stderr, code := runCaptured(t, false, "systray", "list")
-	want := "System tray items:\n  nm-applet \"Network\" (nm-signal-75) [Active]\n  steam [Passive]\n"
+	want := "System tray items:\n  nm-applet \"Network\" (nm-signal-75) [active]\n  steam [passive]\n"
 	if code != 0 || stdout != want {
 		t.Errorf("list: code %d %q %q", code, stdout, stderr)
 	}
 	stdout, _, _ = runCaptured(t, false, "systray", "status")
-	if stdout != "Tray items: 2\nStatusNotifierWatcher: active\n" {
+	if stdout != "Tray items: 2\n" {
 		t.Errorf("status: %q", stdout)
 	}
 	stdout, _, code = runCaptured(t, false, "systray", "activate", "steam")
-	if code != 0 || stdout != "Activated: steam\n" || !slices.Equal(act.got.Load(), []string{"steam"}) {
-		t.Errorf("activate: code %d %q %v", code, stdout, act.got.Load())
+	if code != 0 || stdout != "Activated: steam\n" || !slices.Equal(tray.activated.Load(), []string{"steam"}) {
+		t.Errorf("activate: code %d %q %v", code, stdout, tray.activated.Load())
 	}
 }
 
@@ -60,24 +67,11 @@ func TestSystrayErrors(t *testing.T) {
 	if _, stderr, code := runCaptured(t, false, "systray", "list"); code != 1 || stderr != "Error: System tray service not running. Start lys-shell shell first.\n" {
 		t.Errorf("not running: code %d %q", code, stderr)
 	}
-	act := &fakeActivator{err: dbus.Error{Name: "org.freedesktop.DBus.Error.UnknownMethod"}}
-	serveTray(t, act, &sni.Item{Bus: ":1.2", Path: "/a", ID: "menu-only"})
-
-	if stdout, _, _ := runCaptured(t, false, "systray", "list"); stdout != "System tray items:\n  menu-only [Passive]\n" {
-		t.Errorf("empty status/title: %q", stdout)
-	}
-	if _, stderr, code := runCaptured(t, false, "systray", "activate", "ghost"); code != 1 || stderr != "Error: Failed to activate tray item: Tray item not found: ghost\n" {
-		t.Errorf("unknown id: code %d %q", code, stderr)
-	}
-	if _, stderr, _ := runCaptured(t, false, "systray", "activate", "menu-only"); stderr != "Error: Failed to activate tray item: tray item does not support 'activate', use its menu instead\n" {
-		t.Errorf("menu-only item: %q", stderr)
-	}
-}
-
-func TestSystrayEmpty(t *testing.T) {
-	dbustest.Session(t)
-	serveTray(t, &fakeActivator{})
+	serveTray(t)
 	if stdout, _, code := runCaptured(t, false, "systray", "list"); code != 0 || stdout != "No system tray items\n" {
 		t.Errorf("empty: code %d %q", code, stdout)
+	}
+	if _, stderr, code := runCaptured(t, false, "systray", "activate", "ghost"); code != 1 || stderr != "Error: Failed to activate tray item: tray item \"ghost\": not found\n" {
+		t.Errorf("unknown id: code %d %q", code, stderr)
 	}
 }

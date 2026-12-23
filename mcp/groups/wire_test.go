@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mcp"
+	"github.com/stubbedev/lys/shell/service/trayipc"
 )
 
 var snakeCase = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
@@ -58,6 +59,8 @@ func TestToolOutputTypesUseSnakeCaseKeys(t *testing.T) {
 		pulse.DeviceState{},
 		audioStatus{},
 		chargeRow{},
+		trayipc.Item{},
+		trayipc.Entry{},
 	} {
 		checkWireKeys(t, reflect.TypeOf(v), seen)
 	}

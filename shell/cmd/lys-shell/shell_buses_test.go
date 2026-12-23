@@ -33,6 +33,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/recorder"
 	"github.com/stubbedev/lys/shell/service/shellipc"
 	"github.com/stubbedev/lys/shell/service/sni"
+	"github.com/stubbedev/lys/shell/service/trayipc"
 	"github.com/stubbedev/lys/shell/service/wallpaper"
 	"github.com/stubbedev/lys/shell/shell/dialogqueue"
 	"github.com/stubbedev/lys/shell/shell/filechooser"
@@ -49,7 +50,7 @@ var shellInterfaces = []dbusx.Address{
 	pulse.Address, brightness.Address, calendaripc.Address, clipboardipc.Address, dialogqueue.ConfirmAddress, filechooser.Address,
 	idleinhibit.Address, mpris.DaemonAddress, mtp.Address, nightlight.Address, notifications.LysShellAddress,
 	portaldialogs.Address, printdialog.Address, recorder.Address, screenshot.Address,
-	sharepicker.Address, shellipc.Address, sni.DaemonAddress, wallpaper.Address,
+	sharepicker.Address, shellipc.Address, trayipc.Address, wallpaper.Address,
 }
 
 func reach(t *testing.T, conn *dbus.Conn, at dbusx.Address) error {

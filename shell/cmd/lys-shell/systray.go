@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/shell/internal/cli"
-	"github.com/stubbedev/lys/shell/service/sni"
+	"github.com/stubbedev/lys/shell/service/trayipc"
 )
 
 func systrayCommand() *cli.Command {
@@ -27,12 +27,17 @@ func systrayCommand() *cli.Command {
 }
 
 func withSystray(run func(*cli.Matches, *daemonProxy) error) func(*cli.Matches) error {
-	return withDaemon(daemon{label: "System tray", address: sni.DaemonAddress}, run)
+	return withDaemon(daemon{label: "System tray", address: trayipc.Address}, run)
+}
+
+func trayItems(p *daemonProxy) (items []trayipc.Item, err error) {
+	err = p.prop("list tray items", "Items", &items)
+	return items, err
 }
 
 func systrayList(m *cli.Matches, p *daemonProxy) error {
-	var items []sni.ListRow
-	if err := p.call("list tray items", "List", []any{&items}); err != nil {
+	items, err := trayItems(p)
+	if err != nil {
 		return err
 	}
 	if len(items) == 0 {
@@ -46,8 +51,8 @@ func systrayList(m *cli.Matches, p *daemonProxy) error {
 			title = " \"" + it.Title + "\""
 		}
 		icon := ""
-		if it.IconName != "" {
-			icon = " (" + it.IconName + ")"
+		if it.Icon != "" {
+			icon = " (" + it.Icon + ")"
 		}
 		fmt.Fprintf(m.Stdout(), "  %s%s%s [%s]\n", it.ID, title, icon, it.Status)
 	}
@@ -64,19 +69,10 @@ func systrayActivate(m *cli.Matches, p *daemonProxy) error {
 }
 
 func systrayStatus(m *cli.Matches, p *daemonProxy) error {
-	var count uint32
-	var watcher bool
-	if err := p.prop("get item count", "Count", &count); err != nil {
+	items, err := trayItems(p)
+	if err != nil {
 		return err
 	}
-	if err := p.prop("get watcher status", "IsWatcher", &watcher); err != nil {
-		return err
-	}
-	status := "inactive"
-	if watcher {
-		status = "active"
-	}
-	fmt.Fprintf(m.Stdout(), "Tray items: %d\n", count)
-	fmt.Fprintf(m.Stdout(), "StatusNotifierWatcher: %s\n", status)
+	fmt.Fprintf(m.Stdout(), "Tray items: %d\n", len(items))
 	return nil
 }
