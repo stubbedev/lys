@@ -28,6 +28,7 @@ import (
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/localcopy"
 	"github.com/stubbedev/lys/desktop/vfs/mtpfs"
+	"github.com/stubbedev/lys/desktop/vfs/passwords"
 	"github.com/stubbedev/lys/files/internal/filemanager1"
 	"github.com/stubbedev/lys/files/internal/locale"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -322,7 +323,7 @@ func userPlaces(home string) []filebrowser.Place {
 // the keyring over session (none without a bus) and the servers
 // connected to in the state directory.
 func newNetwork(home string, session *dbus.Conn) *filebrowser.Network {
-	var keyring filebrowser.Keyring
+	var keyring passwords.Keyring
 	if session != nil {
 		keyring = client.NewKeychain(session)
 	}

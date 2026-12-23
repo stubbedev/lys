@@ -3,11 +3,9 @@ package filebrowser
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"log"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -15,15 +13,9 @@ import (
 
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/netfs"
+	"github.com/stubbedev/lys/desktop/vfs/passwords"
 	"github.com/stubbedev/lys/shell/internal/statefile"
 )
-
-// Keyring keeps passwords in the user's keyring through the Secret
-// Service (secrets/client.Keychain).
-type Keyring interface {
-	Lookup(ctx context.Context, attrs map[string]string) (value []byte, found bool, err error)
-	Store(ctx context.Context, label string, attrs map[string]string, value []byte) error
-}
 
 // Remember is how long a password typed to connect is kept.
 type Remember uint8
@@ -49,7 +41,7 @@ type Dialer func(ctx context.Context, loc vfs.Location, cred vfs.Credentials, tr
 type Network struct {
 	dial    Dialer
 	trust   *vfs.Trust
-	keyring Keyring
+	keyring passwords.Keyring
 	recent  *statefile.File
 	mu      sync.Mutex
 	session map[vfs.Server]vfs.Credentials
@@ -61,7 +53,7 @@ const maxRecentServers = 10
 // NewNetwork connects through dial trusting trust, keeps passwords in
 // keyring (nil offers no keyring) and the servers connected to in
 // recentFile ("" keeps them in memory alone).
-func NewNetwork(dial Dialer, trust *vfs.Trust, keyring Keyring, recentFile string) *Network {
+func NewNetwork(dial Dialer, trust *vfs.Trust, keyring passwords.Keyring, recentFile string) *Network {
 	return &Network{dial: dial, trust: trust, keyring: keyring, recent: &statefile.File{Path: recentFile}, session: map[vfs.Server]vfs.Credentials{}}
 }
 
@@ -70,24 +62,11 @@ func NewNetwork(dial Dialer, trust *vfs.Trust, keyring Keyring, recentFile strin
 // hosts in home's ~/.ssh/known_hosts, keeping passwords in keyring (nil
 // offers none) and the servers connected to in recentFile ("" keeps
 // them in memory alone).
-func NewSystemNetwork(home, agentSocket string, keyring Keyring, recentFile string) *Network {
+func NewSystemNetwork(home, agentSocket string, keyring passwords.Keyring, recentFile string) *Network {
 	dial := func(ctx context.Context, loc vfs.Location, cred vfs.Credentials, trust *vfs.Trust) (vfs.Conn, error) {
 		return netfs.Connect(ctx, loc, vfs.Access{Credentials: cred, Trust: trust}, netfs.Options{AgentSocket: agentSocket})
 	}
-	return NewNetwork(dial, &vfs.Trust{KnownHosts: filepath.Join(home, ".ssh", "known_hosts")}, keyring, recentFile)
-}
-
-// keyringAttrs are the attributes a server's password is stored under.
-func keyringAttrs(srv vfs.Server, cred vfs.Credentials) map[string]string {
-	srv.User, srv.Domain = cmpOr(cred.User, srv.User), cmpOr(cred.Domain, srv.Domain)
-	return map[string]string{"xdg:schema": "dev.stubbe.lys.NetworkPassword", "server": srv.String()}
-}
-
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
+	return NewNetwork(dial, netfs.SystemTrust(home), keyring, recentFile)
 }
 
 // keyringTimeout bounds a keyring lookup or store, which may wait on
@@ -104,16 +83,16 @@ func (n *Network) remembered(srv vfs.Server) (vfs.Credentials, bool) {
 	if ok {
 		return cred, true
 	}
-	if n.keyring == nil || srv.User == "" {
+	if n.keyring == nil {
 		return vfs.Credentials{}, false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), keyringTimeout)
 	defer cancel()
-	pw, found, err := n.keyring.Lookup(ctx, keyringAttrs(srv, vfs.Credentials{}))
-	if err != nil || !found {
-		return vfs.Credentials{}, false
+	cred, found, err := passwords.Lookup(ctx, n.keyring, srv)
+	if err != nil {
+		log.Printf("file browser: %v", err)
 	}
-	return vfs.Credentials{User: srv.User, Domain: srv.Domain, Password: string(pw)}, true
+	return cred, found
 }
 
 // remember keeps cred for srv as how says; safe off the loop.
@@ -129,10 +108,7 @@ func (n *Network) remember(srv vfs.Server, cred vfs.Credentials, how Remember) e
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), keyringTimeout)
 		defer cancel()
-		label := "Network password for " + srv.String()
-		if err := n.keyring.Store(ctx, label, keyringAttrs(srv, cred), []byte(cred.Password)); err != nil {
-			return fmt.Errorf("remember the password for %s: %w", srv, err)
-		}
+		return passwords.Store(ctx, n.keyring, srv, cred)
 	}
 	return nil
 }

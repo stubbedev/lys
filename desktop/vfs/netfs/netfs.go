@@ -5,6 +5,7 @@ package netfs
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/davfs"
@@ -34,6 +35,11 @@ func Connect(ctx context.Context, loc vfs.Location, a vfs.Access, o Options) (vf
 		return smbfs.Dial(ctx, srv, a.Credentials)
 	}
 	return nil, fmt.Errorf("connect to %s: no client for %q: %w", srv, srv.Scheme, vfs.ErrUnsupported)
+}
+
+// SystemTrust is the trust of the user with home: the hosts ssh knows.
+func SystemTrust(home string) *vfs.Trust {
+	return &vfs.Trust{KnownHosts: filepath.Join(home, ".ssh", "known_hosts")}
 }
 
 // NeedsDomain reports a scheme whose login names a domain too.

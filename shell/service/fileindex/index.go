@@ -70,6 +70,17 @@ func (c Config) kinds() []fsd.EventKind {
 	return []fsd.EventKind{fsd.Create, fsd.Modify, fsd.Delete}
 }
 
+// checked is c with its defaults, an error when it covers nothing.
+func (c Config) checked() (Config, error) {
+	if len(c.Roots) == 0 {
+		return Config{}, errors.New("fileindex: no roots to index")
+	}
+	if c.Max <= 0 {
+		c.Max = DefaultMax
+	}
+	return c, nil
+}
+
 // touched tells Touched, when set, of what an update read.
 func (c Config) touched(t Touched) {
 	if c.Touched != nil {
@@ -147,6 +158,21 @@ func Open(cfg Config) (*Index, error) {
 	return open(cfg, diskOf(cfg.Rules))
 }
 
+// Read walks what cfg covers once and follows nothing, for a single
+// search.
+func Read(ctx context.Context, cfg Config) (*Snapshot, error) {
+	cfg, err := cfg.checked()
+	if err != nil {
+		return nil, err
+	}
+	t := &tree{cfg: cfg, dirs: map[string]*node{}, watch: func(string) error { return nil }, disk: disk{list: cfg.Rules.List, mtime: dirMtime}}
+	t.update(ctx, changeBatch{})
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("fileindex: walk %v: %w", cfg.Roots, err)
+	}
+	return t.snapshot(), nil
+}
+
 // disk is how an index reads its directories.
 type disk struct {
 	list  func(string) (Listing, error)
@@ -175,11 +201,9 @@ func dirMtime(p string) (int64, error) {
 
 // open is Open reading its directories through d.
 func open(cfg Config, d disk) (*Index, error) {
-	if len(cfg.Roots) == 0 {
-		return nil, errors.New("fileindex: no roots to index")
-	}
-	if cfg.Max <= 0 {
-		cfg.Max = DefaultMax
+	cfg, err := cfg.checked()
+	if err != nil {
+		return nil, err
 	}
 	w, err := fsd.New(fsd.WithKinds(cfg.kinds()...))
 	if err != nil {

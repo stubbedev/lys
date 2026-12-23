@@ -1,6 +1,7 @@
 package filebrowser
 
 import (
+	"cmp"
 	"context"
 	"crypto/x509"
 	"errors"
@@ -228,8 +229,8 @@ func (c *Browser) connectTyped(text string) {
 func (c *Browser) showLogin(cred vfs.Credentials, wrong bool) {
 	p := c.ui.connect
 	srv := p.loc.Server
-	p.user.SetText(cmpOr(cred.User, srv.User))
-	p.domain.SetText(cmpOr(cred.Domain, srv.Domain))
+	p.user.SetText(cmp.Or(cred.User, srv.User))
+	p.domain.SetText(cmp.Or(cred.Domain, srv.Domain))
 	p.password.SetText("")
 	fields := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
 	fields.Append(p.user, true)

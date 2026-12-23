@@ -443,6 +443,35 @@ func TestOpenRefusesNoRoots(t *testing.T) {
 	}
 }
 
+func TestReadWalksOnceWithTheRecentFiles(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "a.txt", "sub/b.txt", "skipped/c.txt", ".hidden")
+	recent := filepath.Join(t.TempDir(), "recently-used.xbel")
+	writeXbel(t, recent, filepath.Join(root, "a.txt"))
+	snap, err := Read(t.Context(), Config{Roots: []string{root}, Rules: Rules{Exclude: []string{"skipped"}}, RecentPath: recent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{filepath.Join(root, "a.txt"), filepath.Join(root, "sub"), filepath.Join(root, "sub", "b.txt")}
+	if got := sortedCopy(paths(snap)); !snap.Ready || !slices.Equal(got, want) {
+		t.Errorf("ready %v, files %q, want %q", snap.Ready, got, want)
+	}
+	if !slices.Equal(snap.Recent, want[:1]) {
+		t.Errorf("recent %q", snap.Recent)
+	}
+}
+
+func TestReadFailsWithoutRootsOrTime(t *testing.T) {
+	if _, err := Read(t.Context(), Config{}); err == nil {
+		t.Error("read no roots")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := Read(ctx, Config{Roots: []string{t.TempDir()}}); !errors.Is(err, context.Canceled) {
+		t.Errorf("cancelled: %v", err)
+	}
+}
+
 func snapshotOf(names ...string) *Snapshot {
 	s := &Snapshot{Ready: true}
 	for _, n := range names {
