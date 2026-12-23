@@ -154,7 +154,7 @@ func TestAMicrophoneSwitchesWhileItIsThereAndSaysWhenItIsGone(t *testing.T) {
 	a := NewAudio(m)
 	row := entryTitled(t, loaded(t, a), i18n.T("launcher-audio-input", i18n.Str("device", "Built-in Mic")))
 	use := actionTitled(t, a.Actions(row), i18n.T("launcher-action-use-microphone"))
-	if o := use.Run(context.Background()); o != (Close{}) || !slices.Equal(m.done(), []string{"default Input"}) {
+	if o := use.Run(context.Background()); o != (Close{}) || !slices.Equal(m.done(), []string{"default input"}) {
 		t.Errorf("outcome %#v, did %q", o, m.done())
 	}
 	m.inputs = nil
