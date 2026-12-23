@@ -79,8 +79,12 @@ type Example struct {
 	Does string
 }
 
-// None is the parameters of an operation that takes none.
+// None is the parameters of an operation that takes none, and the result of
+// one that has nothing to answer.
 type None struct{}
+
+// Done is the view of None.
+func Done(None) Document { return nil }
 
 // Spec declares an operation that runs once: S is the service it uses, P
 // its parameters and R its result, which --json and an MCP client get as

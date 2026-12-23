@@ -411,6 +411,7 @@
       "ctl/ops/icon",
       "ctl/ops/input",
       "ctl/ops/mail",
+      "ctl/ops/media",
       "ctl/ops/network",
       "ctl/ops/output",
       "ctl/ops/power",
@@ -763,6 +764,23 @@
       "testing"
     ]
   },
+  "ctl/ops/internal/latest": {
+    "imports": [
+      "lib/dbusx"
+    ],
+    "external": [
+      "context",
+      "iter"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/third_party/godbus"
+    ],
+    "testExternal": [
+      "errors",
+      "testing"
+    ]
+  },
   "ctl/ops/internal/launch": {
     "imports": [
       "ctl/ops/internal/named",
@@ -852,6 +870,41 @@
       "lib/testhome"
     ],
     "testExternal": [
+      "testing"
+    ]
+  },
+  "ctl/ops/media": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/distinct",
+      "ctl/ops/internal/latest",
+      "ctl/ops/internal/named",
+      "ctl/ops/internal/switched",
+      "desktop/service/mpris",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "iter",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "lib/dbustest",
+      "lib/dbusx",
+      "lib/dbusx/dbusxtest",
+      "lib/shellbus/shellbustest",
+      "lib/testbuild",
+      "lib/testhome",
+      "lib/third_party/godbus/prop"
+    ],
+    "testExternal": [
+      "errors",
       "testing"
     ]
   },

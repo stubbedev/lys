@@ -183,7 +183,7 @@ func setLayout(on op.Service[workspaces]) op.Operation {
 			}
 			return op.None{}, err
 		},
-		View: action.Done,
+		View: op.Done,
 	})
 }
 

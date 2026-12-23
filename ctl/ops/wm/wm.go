@@ -164,7 +164,7 @@ func dispatch(on op.Service[compositor]) op.Operation {
 		Run: func(ctx context.Context, s compositor, p dispatchParams) (op.None, error) {
 			return op.None{}, s.Dispatch(ctx, p.Actions...)
 		},
-		View: action.Done,
+		View: op.Done,
 	})
 }
 
@@ -399,6 +399,6 @@ func exit(on op.Service[compositor]) op.Operation {
 		Run: func(ctx context.Context, s compositor, _ op.None) (op.None, error) {
 			return op.None{}, s.Dispatch(ctx, "exit")
 		},
-		View: action.Done,
+		View: op.Done,
 	})
 }

@@ -38,12 +38,9 @@ func New[S Runner, P any](on op.Service[S], spec Spec[P]) op.Operation {
 		Run: func(ctx context.Context, s S, p P) (op.None, error) {
 			return op.None{}, s.Dispatch(ctx, spec.Action(p))
 		},
-		View: Done,
+		View: op.Done,
 	})
 }
-
-// Done is the view of an operation that has nothing to answer.
-func Done(op.None) op.Document { return nil }
 
 // With is the action name with its arguments, leaving out the empty ones.
 func With(name string, arguments ...string) string {

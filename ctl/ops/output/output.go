@@ -313,7 +313,7 @@ func remove(on op.Service[outputs]) op.Operation {
 		Run: func(ctx context.Context, s outputs, p nameParams) (op.None, error) {
 			return op.None{}, s.RemoveOutput(ctx, p.Output)
 		},
-		View: action.Done,
+		View: op.Done,
 	})
 }
 

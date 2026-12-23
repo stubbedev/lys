@@ -36,15 +36,21 @@ func (t terms[E]) called(mpris string) E {
 }
 
 func (t terms[E]) parse(word string) (E, error) {
-	words := make([]string, len(t))
-	for i, known := range t {
+	for _, known := range t {
 		if known.word == word {
 			return known.value, nil
 		}
-		words[i] = known.word
 	}
 	var none E
-	return none, fmt.Errorf("%q is not one of %s", word, strings.Join(words, ", "))
+	return none, fmt.Errorf("%q is not one of %s", word, strings.Join(t.words(), ", "))
+}
+
+func (t terms[E]) words() []string {
+	words := make([]string, len(t))
+	for i, known := range t {
+		words[i] = known.word
+	}
+	return words
 }
 
 // PlaybackState is the player's transport state.
@@ -96,6 +102,9 @@ func (m LoopMode) String() string { return loopModes.of(m).word }
 
 // MarshalText is the word for m, "" for LoopUnsupported.
 func (m LoopMode) MarshalText() ([]byte, error) { return []byte(m.String()), nil }
+
+// Values is the word for each mode a player can be set to.
+func (LoopMode) Values() []string { return loopModes.words() }
 
 // UnmarshalText reads the word for a mode a player can be set to.
 func (m *LoopMode) UnmarshalText(text []byte) error {

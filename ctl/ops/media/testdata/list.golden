@@ -1,0 +1,5 @@
+  [1mPlayer[0m            [1mState[0m    [1mTitle[0m  [1mArtist[0m  [1mID[0m
+  VLC media player  [2mpaused[0m   Film           [2morg.mpris.MediaPlayer2.vlc[0m
+[35m●[0m [35mSpotify[0m           [32mplaying[0m  [35mSong[0m   [35mBand[0m    [2morg.mpris.MediaPlayer2.spotify[0m
+  Chromium          [2mstopped[0m                 [2morg.mpris.MediaPlayer2.chromium.ins…[0m
+  Chromium          [2mstopped[0m                 [2morg.mpris.MediaPlayer2.chromium.ins…[0m
