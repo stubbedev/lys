@@ -332,7 +332,7 @@ func use(on op.Service[power]) op.Operation {
 	return op.New(on, op.Spec[power, energyParams, Energy]{
 		Verb: "energy", Effect: op.Read,
 		Summary: "Show the energy each app uses, the hungriest first",
-		Help:    "On battery lys-power measures all the time and answers at once. Otherwise it starts to, and the answer waits until it has covered --for.",
+		Help:    "On battery lys-power measures all the time and answers at once. Otherwise it starts to, and the answer waits until it has covered the time asked for.",
 		Params: func(p *energyParams) []op.Param {
 			p.For = defaultMeasure
 			return []op.Param{op.Flag("for", &p.For, "The least time to measure over, up to "+longestMeasure.String())}

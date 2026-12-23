@@ -329,7 +329,7 @@ func display(on op.Service[mailbox]) op.Operation {
 	return op.New(on, op.Spec[mailbox, displayParams, Displayed]{
 		Verb: "display", Effect: op.Read,
 		Summary: "Print a message as the mail client shows it, headers and all",
-		Help:    "Scripts are taken out of it. The pictures it shows from the web are left out unless --remote fetches them, which tells the sender that the message was read.",
+		Help:    "Scripts are taken out of it. The pictures it shows from the web are left out unless they are asked for, which tells the sender that the message was read.",
 		Params: func(p *displayParams) []op.Param {
 			return []op.Param{
 				messageParam(on, op.Arg("message", &p.Message, messageHelp)),

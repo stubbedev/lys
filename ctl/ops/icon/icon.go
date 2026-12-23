@@ -158,7 +158,7 @@ func install(on op.Service[library]) op.Operation {
 	return op.New(on, op.Spec[library, installParams, Installed]{
 		Verb: "install", Effect: op.Write, WaitsForUser: true,
 		Summary:  "Fetch icons of a set",
-		Help:     "lysctl icon sets lists the sets, with the sites that show their icons.",
+		Help:     "icon sets lists the sets, with the sites that show their icons.",
 		Examples: []op.Example{{Args: "tabler home settings", Does: "install tb-home-symbolic and tb-settings-symbolic"}},
 		Params: func(p *installParams) []op.Param {
 			return []op.Param{
@@ -277,7 +277,7 @@ func export(on op.Service[library]) op.Operation {
 	return op.New(on, op.Spec[library, exportParams, Copied]{
 		Verb: "export", Effect: op.Write,
 		Summary: "Copy every installed icon to a directory",
-		Help:    "On another machine, lysctl icon import takes them from it.",
+		Help:    "On another machine, icon import takes them from it.",
 		Params: func(p *exportParams) []op.Param {
 			return []op.Param{op.Arg("directory", &p.Directory, "Where to copy them, made when it is not there")}
 		},

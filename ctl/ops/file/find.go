@@ -95,7 +95,7 @@ func open(on op.Service[files]) op.Operation {
 	return op.New(on, op.Spec[files, openParams, []Opened]{
 		Verb: "open", Effect: op.Write,
 		Summary:  "Open files or links with the app for them",
-		Help:     "lysctl app default says which app that is, and lysctl app openers which others there are.",
+		Help:     "app default tells which app that is, and app openers which others there are.",
 		Examples: []op.Example{{Args: "photo.png --app gimp", Does: "open a picture with another app"}},
 		Params: func(p *openParams) []op.Param {
 			targets := op.Arg("target", &p.Targets, "A file or a link")

@@ -147,7 +147,7 @@ func layouts(on op.Service[workspaces]) op.Operation {
 	return op.New(on, op.Spec[workspaces, op.None, []wmipc.WorkspaceLayout]{
 		Verb: "layouts", Effect: op.Read,
 		Summary: "List how the windows of each workspace are laid out",
-		Help:    "With --json each layout is one that set-layout takes.",
+		Help:    "As JSON each layout is one that set-layout takes.",
 		Run: func(ctx context.Context, s workspaces, _ op.None) ([]wmipc.WorkspaceLayout, error) {
 			return s.WorkspaceLayouts(ctx)
 		},
@@ -174,7 +174,7 @@ func setLayout(on op.Service[workspaces]) op.Operation {
 		Summary: "Build the layout of a workspace",
 		Help:    "The windows the layout names move to its workspace, its tree is built anew and its floating windows take their places.",
 		Params: func(p *setLayoutParams) []op.Param {
-			return []op.Param{op.Arg("layout", &p.Layout, "The JSON of one layout, as layouts --json prints it").OrStdin()}
+			return []op.Param{op.Arg("layout", &p.Layout, "The JSON of one layout, as in that of layouts").OrStdin()}
 		},
 		Run: func(ctx context.Context, s workspaces, p setLayoutParams) (op.None, error) {
 			err := s.SetWorkspaceLayout(ctx, wmipc.WorkspaceLayout(p.Layout))

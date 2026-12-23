@@ -63,7 +63,7 @@ type writing struct {
 func (w *writing) params() []op.Param {
 	return []op.Param{
 		op.Flag("text", &w.Text, "What to write").Short('t').OrStdin(),
-		op.Flag("html", &w.HTML, "The same as a web page, for those who read mail as one; it needs --text").OrStdin(),
+		op.Flag("html", &w.HTML, "The same as a web page, for those who read mail as one; it needs the plain text too").OrStdin(),
 		attachParam(&w.Attach),
 	}
 }

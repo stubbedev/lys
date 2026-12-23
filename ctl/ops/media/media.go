@@ -280,7 +280,7 @@ func use(on op.Service[media]) op.Operation {
 	return op.New(on, op.Spec[media, useParams, Player]{
 		Verb: "use", Effect: op.Write, Public: true,
 		Summary:  "Choose the active player",
-		Help:     "The active player is the one that the media keys and every operation without --player are on.",
+		Help:     "The active player is the one that the media keys and every operation that names no player are on.",
 		Examples: []op.Example{{Args: "Spotify", Does: "make Spotify the active player"}},
 		Params: func(p *useParams) []op.Param {
 			return []op.Param{op.Arg("player", &p.Player, "The ID or the name of a player, as list shows them").Completing(completing(on))}

@@ -56,7 +56,7 @@ func update(on op.Service[widgets]) op.Operation {
 				op.Arg("widget", &p.Widget, "The ID of the widget, as list shows it").Completing(named.Completing(on,
 					func(ctx context.Context, w widgets) ([]string, error) { return w.Widgets(ctx) },
 					func(id string) op.Candidate { return op.Candidate{Value: id} })),
-				op.Arg("text", &p.Text, "What to show, or - to read it from standard input").OrStdin(),
+				op.Arg("text", &p.Text, "What to show").OrStdin(),
 			}
 		},
 		Run: func(ctx context.Context, w widgets, p updateParams) (op.None, error) {
@@ -133,7 +133,7 @@ func toast(on op.Service[widgets]) op.Operation {
 		},
 		Params: func(p *toastParams) []op.Param {
 			return []op.Param{
-				op.OptionalArg("label", &p.Label, "What it says; needed without --preset"),
+				op.OptionalArg("label", &p.Label, "What it says; needed without a preset"),
 				op.Flag("preset", &p.Preset, "The ID of the preset to start from, as list-presets shows it").Short('p').Completing(named.Completing(on, presets,
 					func(p widgetipc.Preset) op.Candidate { return op.Candidate{Value: p.ID, Help: p.Label} })),
 				op.Flag("icon", &p.Icon, "The name of an icon").Short('i'),

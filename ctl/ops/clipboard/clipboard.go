@@ -134,7 +134,7 @@ func copyText(on op.Service[clipboard]) op.Operation {
 			{Args: "- < notes.txt", Does: "copy what a file holds"},
 		},
 		Params: func(p *copyParams) []op.Param {
-			return []op.Param{op.Arg("text", &p.Text, "The text, or - to read it from standard input").OrStdin()}
+			return []op.Param{op.Arg("text", &p.Text, "The text").OrStdin()}
 		},
 		Run: func(ctx context.Context, c clipboard, p copyParams) (op.None, error) {
 			return op.None{}, c.Copy(ctx, p.Text)

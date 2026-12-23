@@ -135,6 +135,30 @@ func TestEveryToolIsOneAClientTakes(t *testing.T) {
 	}
 }
 
+// TestNoDescriptionIsOfTheCommandLine reads every text a model gets of a tool.
+func TestNoDescriptionIsOfTheCommandLine(t *testing.T) {
+	commandLine := regexp.MustCompile(`(^|[\s(])--?[a-z]|lysctl|command line|standard (input|output)`)
+	for _, tool := range toolsOf(NounGroups(ops.Nouns(dial.New()))) {
+		texts := []string{tool.Description}
+		for name, schema := range tool.InputSchema["properties"].(map[string]any) {
+			text, err := json.Marshal(schema)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var p struct{ Description string }
+			if err := json.Unmarshal(text, &p); err != nil || p.Description == "" {
+				t.Errorf("%s: %s has no description: %v", tool.Name, name, err)
+			}
+			texts = append(texts, name+": "+p.Description)
+		}
+		for _, text := range texts {
+			if found := commandLine.FindString(text); found != "" {
+				t.Errorf("%s speaks of the command line, %q in %q", tool.Name, found, text)
+			}
+		}
+	}
+}
+
 func TestNoOperationTakesACursorOfItsOwn(t *testing.T) {
 	for _, noun := range ops.Nouns(dial.New()) {
 		for _, operation := range noun.Operations() {
@@ -190,7 +214,7 @@ func TestEveryOperationGoesThroughThePolicy(t *testing.T) {
 		{"by default", confirming(), func(t Tool) bool { return t.Effect == op.Destructive }},
 		{"when all are to ask", confirming("*"), func(Tool) bool { return true }},
 		{"with a rule for a tool that is gone", confirming("tray.invoke_menu"), func(Tool) bool { return true }},
-		{"with rules that cannot be read", unread(errors.New("broken")), func(Tool) bool { return true }},
+		{"with rules that cannot be read", Settings{Confirm: &[]string{}, Unread: errors.New("broken")}, func(Tool) bool { return true }},
 	} {
 		for _, allow := range []bool{true, false} {
 			conf := &fakeConfirmer{allow: allow}

@@ -36,7 +36,7 @@ func noun(on op.Service[manager]) op.Noun {
 			saved := connections{On: on, Word: "connection"}
 			return []op.Operation{
 				status(on), airplane(on),
-				saved.List(), saved.Show(), saved.Connect("A new Wi-Fi network is joined with lysctl wifi connect."), saved.Disconnect(),
+				saved.List(), saved.Show(), saved.Connect("A new Wi-Fi network is joined with wifi connect."), saved.Disconnect(),
 				autoconnect(saved), proxy(saved), forget(saved),
 				watch(on),
 			}

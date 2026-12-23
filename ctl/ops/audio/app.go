@@ -45,7 +45,7 @@ func streams(ctx context.Context, s sound, kind pulse.DeviceType) ([]pulse.Strea
 func apps(on op.Service[sound]) op.Operation {
 	return op.New(on, op.Spec[sound, side, []App]{
 		Verb: "apps", Effect: op.Read, Public: true,
-		Summary: "List the apps that play, or with --input those that record",
+		Summary: "List the apps that play or record",
 		Params:  func(p *side) []op.Param { return []op.Param{p.param()} },
 		Run: func(ctx context.Context, s sound, p side) ([]App, error) {
 			found, err := streams(ctx, s, p.kind())

@@ -127,7 +127,7 @@ func set(on op.Service[wallpapers]) op.Operation {
 	return op.New(on, op.Spec[wallpapers, setParams, op.None]{
 		Verb: "set", Effect: op.Write,
 		Summary: "Show an image as the wallpaper",
-		Help:    "It lasts until the shell ends or the configuration changes; lysctl config set wallpaper.wallpaper keeps it.",
+		Help:    "It lasts until the shell ends or the configuration changes; the setting wallpaper.wallpaper keeps one.",
 		Examples: []op.Example{
 			{Args: "beach.jpg", Does: "show beach.jpg on every output"},
 			{Args: "beach.jpg --output DP-1 --fit center", Does: "show it on DP-1, at its own size"},

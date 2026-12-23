@@ -222,10 +222,10 @@ func transfer(on op.Service[files], verb, summary, help string, do func(files, c
 
 func copyTo(on op.Service[files]) op.Operation {
 	return transfer(on, "copy", "Copy files to or from a server, a phone or a drive",
-		"cp does the same between two folders of this computer. Nothing that is there is written over unless --existing says replace.", files.Copy)
+		"cp does the same between two folders of this computer. Nothing that is there is written over unless what exists is to be replaced.", files.Copy)
 }
 
 func moveTo(on op.Service[files]) op.Operation {
 	return transfer(on, "move", "Move files to or from a server, a phone or a drive",
-		"mv does the same between two folders of this computer. What cannot be renamed is copied whole before the original is removed. Nothing that is there is written over unless --existing says replace.", files.Move)
+		"mv does the same between two folders of this computer. What cannot be renamed is copied whole before the original is removed. Nothing that is there is written over unless what exists is to be replaced.", files.Move)
 }
