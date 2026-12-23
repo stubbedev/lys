@@ -1,5 +1,0 @@
-args: launcher run
-code: 1
---- stdout
---- stderr
-Error: run takes one row: <source>/<row> or lys-launcher://run/<source>/<row>

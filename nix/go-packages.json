@@ -15942,12 +15942,6 @@
       "shell/portal",
       "shell/schema",
       "shell/service/baripc",
-      "shell/service/launcher",
-      "shell/service/launcher/rofi",
-      "shell/service/launcher/rowid",
-      "shell/service/launcher/search",
-      "shell/service/launcherbus",
-      "shell/service/launcheripc",
       "shell/service/sharepickeripc",
       "shell/service/shellipc",
       "shell/service/trayipc",
@@ -15964,8 +15958,6 @@
       "os",
       "os/exec",
       "os/signal",
-      "path/filepath",
-      "slices",
       "syscall",
       "time"
     ],
@@ -15997,6 +15989,7 @@
       "shell/service/focusipc",
       "shell/service/idleinhibit",
       "shell/service/idleinhibitipc",
+      "shell/service/launcherbus",
       "shell/service/mango",
       "shell/service/mtp",
       "shell/service/nightlightipc",
@@ -16010,7 +16003,6 @@
       "shell/service/wallpaperipc"
     ],
     "testExternal": [
-      "bufio",
       "bytes",
       "encoding/json",
       "image",
@@ -16018,11 +16010,12 @@
       "image/jpeg",
       "maps",
       "net",
+      "path/filepath",
       "reflect",
+      "slices",
       "strconv",
       "strings",
       "sync",
-      "sync/atomic",
       "testing"
     ]
   },
@@ -17881,12 +17874,14 @@
       "strings"
     ],
     "testImports": [
-      "lib/testhome"
+      "lib/testhome",
+      "lib/waittest"
     ],
     "testExternal": [
       "bytes",
       "reflect",
-      "testing"
+      "testing",
+      "time"
     ]
   },
   "shell/service/launcher/rowid": {

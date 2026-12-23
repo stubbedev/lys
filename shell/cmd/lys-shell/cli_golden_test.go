@@ -15,9 +15,9 @@ import (
 func runCaptured(t *testing.T, color bool, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	code = run(append([]string{"lys-shell"}, args...), cli.Output{
+	code = run(args, cli.Output{
 		Stdout: &out, Stderr: &errOut, StdoutColor: color, StderrColor: color,
-	}, rootCommand())
+	})
 	return out.String(), errOut.String(), code
 }
 
@@ -119,21 +119,5 @@ func TestColoredOutputMatchesGoldens(t *testing.T) {
 				t.Errorf("--- got\n%q\n--- want\n%q", got, want)
 			}
 		})
-	}
-}
-
-// The binary invoked as `rofi` hands its whole argv to the launcher,
-// flags included; under its own name the same flags are lys-shell's.
-func TestRofiInvocationRoutesToLauncher(t *testing.T) {
-	var out, errOut bytes.Buffer
-	code := run([]string{"/usr/bin/rofi", "-show", "drun"}, cli.Output{Stdout: &out, Stderr: &errOut}, rootCommand())
-	if code != 1 || !strings.Contains(errOut.String(), "cannot connect to lys-shell launcher socket") {
-		t.Fatalf("rofi: code %d stderr %q", code, errOut.String())
-	}
-	out.Reset()
-	errOut.Reset()
-	code = run([]string{"lys-shell", "-show", "drun"}, cli.Output{Stdout: &out, Stderr: &errOut}, rootCommand())
-	if code != 2 || !strings.Contains(errOut.String(), "unexpected argument '-s' found") {
-		t.Fatalf("lys-shell: code %d stderr %q", code, errOut.String())
 	}
 }

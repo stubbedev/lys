@@ -1,5 +1,0 @@
-args: launcher run lys-launcher://run/apps/foot.desktop?x=1
-code: 1
---- stdout
---- stderr
-Error: "lys-launcher://run/apps/foot.desktop?x=1": not a lys-launcher://run/<source>/<row> link
