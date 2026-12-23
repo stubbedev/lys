@@ -1,10 +1,15 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
+	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/shell/internal/cli"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
 )
@@ -25,8 +30,8 @@ func idleCommand() *cli.Command {
 				Run: withIdle(idleOn),
 			},
 			{Name: "off", About: "Disable idle inhibition", Run: withIdle(idleOff)},
-			{Name: "duration", About: "Adjust timer duration (upper limit)", AllowHyphenValues: true, Args: adjust, Run: withIdle(idleAdjuster{"duration", "Duration"}.run)},
-			{Name: "remaining", About: "Adjust remaining time on active timer", AllowHyphenValues: true, Args: adjust, Run: withIdle(idleAdjuster{"remaining", "Remaining"}.run)},
+			{Name: "duration", About: "Adjust timer duration (upper limit)", AllowHyphenValues: true, Args: adjust, Run: withIdle(idleDuration)},
+			{Name: "remaining", About: "Adjust remaining time on active timer", AllowHyphenValues: true, Args: adjust, Run: withIdle(idleRemaining)},
 			{Name: "status", About: "Show current idle inhibit status", Run: withIdle(idleStatus)},
 			{
 				Name:  "toggle",
@@ -40,118 +45,231 @@ func idleCommand() *cli.Command {
 	}
 }
 
-func withIdle(run func(*cli.Matches, *daemonProxy) error) func(*cli.Matches) error {
-	return withDaemon(daemon{label: "IdleInhibit", address: idleinhibit.Address}, run)
+// idleDaemon is the shell's idle inhibition with the CLI's error mapping.
+type idleDaemon struct {
+	*daemonProxy
+	client *idleinhibit.Client
 }
 
-// idleEnable enables idle inhibit and reports it; the duration read is
-// best-effort, zero when it fails.
-func idleEnable(m *cli.Matches, p *daemonProxy, indefinite bool) error {
-	if err := p.call("enable idle inhibit", "Enable", nil, indefinite); err != nil {
+func withIdle(run func(*cli.Matches, idleDaemon) error) func(*cli.Matches) error {
+	return withDaemon(daemon{label: "IdleInhibit", address: idleinhibit.Address}, func(m *cli.Matches, p *daemonProxy) error {
+		return run(m, idleDaemon{daemonProxy: p, client: idleinhibit.NewClient(p.conn)})
+	})
+}
+
+func (d idleDaemon) status() (idleinhibit.Status, error) {
+	return ask(d.daemonProxy, "get the idle inhibit state", d.client.Status)
+}
+
+func (d idleDaemon) enable(m *cli.Matches, length inhibitduration.Duration) error {
+	if err := d.do("enable idle inhibit", func(ctx context.Context) error { return d.client.Enable(ctx, length) }); err != nil {
 		return err
 	}
-	var duration uint32
-	_ = p.prop("get duration", "Duration", &duration)
-	if indefinite || duration == 0 {
+	if length.Indefinite() {
 		fmt.Fprintln(m.Stdout(), "Enabled (indefinite)")
 	} else {
-		fmt.Fprintf(m.Stdout(), "Enabled for %d minutes\n", duration)
+		fmt.Fprintf(m.Stdout(), "Enabled for %d minutes\n", length.Minutes())
 	}
 	return nil
 }
 
-func idleOn(m *cli.Matches, p *daemonProxy) error {
-	if minutes, ok := cli.Value[uint32](m, "minutes"); ok {
-		if err := p.call("set duration", "SetDuration", nil, minutes); err != nil {
-			return err
-		}
+func (d idleDaemon) setDuration(op string, minutes int64) (inhibitduration.Duration, error) {
+	length, err := inhibitduration.OfMinutes(minutes)
+	if err != nil {
+		return length, d.failed(op, err)
 	}
-	return idleEnable(m, p, m.Flag("indefinite"))
+	return length, d.do(op, func(ctx context.Context) error { return d.client.SetDuration(ctx, length) })
 }
 
-func idleOff(m *cli.Matches, p *daemonProxy) error {
-	if err := p.call("disable idle inhibit", "Disable", nil); err != nil {
+func idleOn(m *cli.Matches, d idleDaemon) error {
+	minutes, given := cli.Value[uint32](m, "minutes")
+	var length inhibitduration.Duration
+	if given {
+		set, err := d.setDuration("set duration", int64(minutes))
+		if err != nil {
+			return err
+		}
+		length = set
+	}
+	switch {
+	case m.Flag("indefinite"):
+		length = inhibitduration.Duration{}
+	case !given:
+		status, err := d.status()
+		if err != nil {
+			return err
+		}
+		length = status.Duration
+	}
+	return d.enable(m, length)
+}
+
+func idleOff(m *cli.Matches, d idleDaemon) error {
+	if err := d.do("disable idle inhibit", d.client.Disable); err != nil {
 		return err
 	}
 	fmt.Fprintln(m.Stdout(), "Disabled")
 	return nil
 }
 
-func idleToggle(m *cli.Matches, p *daemonProxy) error {
-	var active bool
-	if err := p.prop("get active state", "Active", &active); err != nil {
+func idleToggle(m *cli.Matches, d idleDaemon) error {
+	status, err := d.status()
+	switch {
+	case err != nil:
 		return err
+	case status.Active:
+		return idleOff(m, d)
+	case m.Flag("indefinite"):
+		return d.enable(m, inhibitduration.Duration{})
 	}
-	if active {
-		return idleOff(m, p)
-	}
-	return idleEnable(m, p, m.Flag("indefinite"))
+	return d.enable(m, status.Duration)
 }
 
-// idleAdjuster edits the duration or the remaining time: "+N" adds,
-// "-N" subtracts, a bare N sets.
-type idleAdjuster struct {
-	noun   string // "duration" / "remaining"
-	member string // "Duration" / "Remaining"
+// minuteChange is what `idle duration` and `idle remaining` take: N sets,
+// +N adds, -N subtracts.
+type minuteChange struct {
+	noun     string
+	relative bool
+	minutes  int64
 }
 
-func (a idleAdjuster) run(m *cli.Matches, p *daemonProxy) error {
+func parseMinuteChange(m *cli.Matches, noun string) (minuteChange, error) {
 	raw, _ := cli.Value[string](m, "value")
 	value := strings.TrimSpace(raw)
-	switch {
-	case strings.HasPrefix(value, "+") || strings.HasPrefix(value, "-"):
-		parsed, err := strconv.ParseInt(value, 10, 32)
+	if strings.HasPrefix(value, "+") || strings.HasPrefix(value, "-") {
+		delta, err := strconv.ParseInt(value, 10, 32)
 		if err != nil {
-			return fmt.Errorf("parse %s delta %q: %w", a.noun, value, err)
+			return minuteChange{}, fmt.Errorf("parse %s delta %q: %w", noun, value, err)
 		}
-		delta := int32(parsed)
-		if err := p.call("adjust "+a.noun, "Adjust"+a.member, nil, delta); err != nil {
-			return err
-		}
-		if value[0] == '+' {
-			fmt.Fprintf(m.Stdout(), "Added %d minutes to %s\n", parsed, a.noun)
-		} else {
-			fmt.Fprintf(m.Stdout(), "Subtracted %d minutes from %s\n", -parsed, a.noun)
-		}
-	default:
-		parsed, err := strconv.ParseUint(value, 10, 32)
-		if err != nil {
-			return fmt.Errorf("parse %s minutes %q: %w", a.noun, value, err)
-		}
-		minutes := uint32(parsed)
-		if err := p.call("set "+a.noun, "Set"+a.member, nil, minutes); err != nil {
-			return err
-		}
-		fmt.Fprintf(m.Stdout(), "Set %s to %d minutes\n", a.noun, minutes)
+		return minuteChange{noun: noun, relative: true, minutes: delta}, nil
 	}
+	minutes, err := strconv.ParseUint(value, 10, 32)
+	if err != nil {
+		return minuteChange{}, fmt.Errorf("parse %s minutes %q: %w", noun, value, err)
+	}
+	return minuteChange{noun: noun, minutes: int64(minutes)}, nil
+}
+
+func (c minuteChange) verb() string {
+	if c.relative {
+		return "adjust"
+	}
+	return "set"
+}
+
+func (c minuteChange) op() string { return c.verb() + " " + c.noun }
+
+// done says what the change did.
+func (c minuteChange) done() string {
+	switch {
+	case !c.relative:
+		return fmt.Sprintf("Set %s to %d minutes", c.noun, c.minutes)
+	case c.minutes < 0:
+		return fmt.Sprintf("Subtracted %d minutes from %s", -c.minutes, c.noun)
+	}
+	return fmt.Sprintf("Added %d minutes to %s", c.minutes, c.noun)
+}
+
+func idleDuration(m *cli.Matches, d idleDaemon) error {
+	change, err := parseMinuteChange(m, "duration")
+	if err != nil {
+		return err
+	}
+	minutes := change.minutes
+	if change.relative {
+		status, err := d.status()
+		if err != nil {
+			return err
+		}
+		minutes = max(minutes+int64(status.Duration.Minutes()), 0)
+	}
+	if _, err := d.setDuration(change.op(), minutes); err != nil {
+		return err
+	}
+	fmt.Fprintln(m.Stdout(), change.done())
 	return nil
 }
 
-func idleStatus(m *cli.Matches, p *daemonProxy) error {
-	var active bool
-	var duration uint32
-	if err := p.prop("get active state", "Active", &active); err != nil {
+func idleRemaining(m *cli.Matches, d idleDaemon) error {
+	change, err := parseMinuteChange(m, "remaining")
+	if err != nil {
 		return err
 	}
-	if err := p.prop("get duration", "Duration", &duration); err != nil {
+	status, err := d.status()
+	if err != nil {
 		return err
 	}
-	if !active {
-		label := "indefinite"
-		if duration != 0 {
-			label = fmt.Sprintf("%d min", duration)
-		}
-		fmt.Fprintf(m.Stdout(), "Inactive (duration: %s)\n", label)
+	next, err := change.remaining(status, time.Now())
+	if err != nil {
+		return d.failed(change.op(), err)
+	}
+	if next.over {
+		return idleOff(m, d)
+	}
+	if err := d.do(change.op(), func(ctx context.Context) error { return d.client.Enable(ctx, next.length) }); err != nil {
+		return err
+	}
+	if next.capped {
+		fmt.Fprintf(m.Stdout(), "Set remaining to the duration, %d minutes\n", next.length.Minutes())
 		return nil
 	}
-	if duration == 0 {
-		fmt.Fprintln(m.Stdout(), "Active (indefinite)")
-		return nil
-	}
-	var remaining uint32
-	if err := p.prop("get remaining", "Remaining", &remaining); err != nil {
-		return err
-	}
-	fmt.Fprintf(m.Stdout(), "Active (%d:%02d remaining, %d min duration)\n", remaining/60, remaining%60, duration)
+	fmt.Fprintln(m.Stdout(), change.done())
 	return nil
+}
+
+// remainingTime is what a change leaves of a timed inhibition: nothing once
+// it is over, or length, which capped says the duration bounds.
+type remainingTime struct {
+	over   bool
+	length inhibitduration.Duration
+	capped bool
+}
+
+// remaining is what c leaves of the inhibition in status at now. The
+// duration bounds one that is within it; one started for longer has no
+// bound.
+func (c minuteChange) remaining(status idleinhibit.Status, now time.Time) (remainingTime, error) {
+	switch {
+	case !status.Active:
+		return remainingTime{}, errors.New("idle inhibit is not active")
+	case status.Indefinite():
+		return remainingTime{}, fmt.Errorf("cannot %s timer in indefinite mode", c.verb())
+	}
+	left := int64(status.Remaining(now) / time.Second)
+	next := c.minutes * 60
+	if c.relative {
+		next += left
+	}
+	if next <= 0 {
+		return remainingTime{over: true}, nil
+	}
+	if bound := int64(status.Duration.Seconds()); bound > 0 && left <= bound && next > bound {
+		return remainingTime{length: status.Duration, capped: true}, nil
+	}
+	length, err := inhibitduration.OfSeconds(intconv.Clamp[uint32](next))
+	return remainingTime{length: length}, err
+}
+
+func idleStatus(m *cli.Matches, d idleDaemon) error {
+	status, err := d.status()
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(m.Stdout(), idleStatusLine(status, time.Now()))
+	return nil
+}
+
+func idleStatusLine(status idleinhibit.Status, now time.Time) string {
+	duration := "indefinite"
+	if !status.Duration.Indefinite() {
+		duration = fmt.Sprintf("%d min", status.Duration.Minutes())
+	}
+	switch {
+	case !status.Active:
+		return "Inactive (duration: " + duration + ")"
+	case status.Indefinite():
+		return "Active (indefinite)"
+	}
+	left := int64(status.Remaining(now) / time.Second)
+	return fmt.Sprintf("Active (%d:%02d remaining, %s duration)", left/60, left%60, duration)
 }

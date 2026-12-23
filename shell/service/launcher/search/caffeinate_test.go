@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
@@ -22,18 +23,16 @@ func fixedNow() time.Time {
 // fakeInhibitor is an inhibitor whose state stands still, recording
 // the runs it was asked for.
 type fakeInhibitor struct {
-	status idleinhibit.Snapshot
+	status idleinhibit.Status
 	runs   []time.Duration
 }
 
-func (f *fakeInhibitor) Status() idleinhibit.Snapshot { return f.status }
-func (f *fakeInhibitor) Enable(bool)                  { f.status.Active = true }
-func (f *fakeInhibitor) Disable()                     { f.status = idleinhibit.Snapshot{} }
+func (f *fakeInhibitor) Status() idleinhibit.Status { return f.status }
+func (f *fakeInhibitor) Disable()                   { f.status = idleinhibit.Status{} }
 
-func (f *fakeInhibitor) EnableFor(d time.Duration) error {
-	f.runs = append(f.runs, d)
+func (f *fakeInhibitor) Enable(length inhibitduration.Duration) {
+	f.runs = append(f.runs, length.Length())
 	f.status.Active = true
-	return nil
 }
 
 // fakeDND records the ends do-not-disturb was turned on until.
@@ -51,11 +50,11 @@ func (f *fakeDND) SetDNDUntil(until time.Time) error {
 }
 
 func TestCaffeinateOffersKeepingAwakeThenStopping(t *testing.T) {
-	state := idleinhibit.NewState(inhibitduration.Duration{})
-	c := NewCaffeinate(state)
+	state := idleinhibit.NewState(fakeclock.New(), inhibitduration.Duration{})
+	c := NewCaffeinate(state, fixedNow)
 	on := entryTitled(t, loaded(t, c), i18n.T("launcher-caffeinate-on"))
-	if o := c.Actions(on)[0].Run(context.Background()); o != (Close{}) || !state.Indefinite() {
-		t.Fatalf("outcome %#v, indefinite %v", o, state.Indefinite())
+	if o := c.Actions(on)[0].Run(context.Background()); o != (Close{}) || !state.Status().Indefinite() {
+		t.Fatalf("outcome %#v, indefinite %v", o, state.Status().Indefinite())
 	}
 	off := entryTitled(t, loaded(t, c), i18n.T("launcher-caffeinate-off"))
 	if off.Subtitle != i18n.T("launcher-caffeinate-indefinite") {
@@ -67,9 +66,9 @@ func TestCaffeinateOffersKeepingAwakeThenStopping(t *testing.T) {
 }
 
 func TestATimedRunSaysWhatIsLeft(t *testing.T) {
-	f := &fakeInhibitor{status: idleinhibit.Snapshot{Active: true, RemainingS: 5400}}
-	off := entryTitled(t, loaded(t, NewCaffeinate(f)), i18n.T("launcher-caffeinate-off"))
-	if want := i18n.T("launcher-caffeinate-remaining", i18n.Str("time", idleinhibit.FormatDuration(5400))); off.Subtitle != want {
+	f := &fakeInhibitor{status: idleinhibit.Status{Active: true, Ends: fixedNow().Add(5400 * time.Second)}}
+	off := entryTitled(t, loaded(t, NewCaffeinate(f, fixedNow)), i18n.T("launcher-caffeinate-off"))
+	if want := i18n.T("launcher-caffeinate-remaining", i18n.Str("time", "1:30:00")); off.Subtitle != want {
 		t.Errorf("subtitle %q, want %q", off.Subtitle, want)
 	}
 }

@@ -67,8 +67,8 @@ lys-shell brightness auto
 | `idle on [MINUTES] [-i]` | Inhibit idle for `MINUTES`, the default duration, or indefinitely with `--indefinite` |
 | `idle off` | Stop inhibiting |
 | `idle toggle [-i]` | Toggle |
-| `idle duration VALUE` | Adjust the timer's upper limit: `N`, `+N`, `-N` |
-| `idle remaining VALUE` | Adjust the running timer: `N`, `+N`, `-N` |
+| `idle duration VALUE` | Adjust the default duration, in minutes: `N`, `+N`, `-N`; `0` is indefinite. A running inhibition starts over with it |
+| `idle remaining VALUE` | Adjust the running timer, in minutes, up to the default duration: `N`, `+N`, `-N`; none left turns it off. Fails without a running timer |
 | `idle status` | Print the state |
 
 ## focus

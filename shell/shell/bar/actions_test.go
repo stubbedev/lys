@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -53,7 +54,7 @@ func servicedContext(t *testing.T, cfg *config.Config) ModuleContext {
 	ctx.Screenshot = func(config.ScreenshotMode, string) {}
 	ctx.Brightness = &fakeBrightnessSource{ticks: make(chan struct{})}
 	ctx.Pulse = &fakePulseSource{err: errors.New("no sink"), ticks: make(chan struct{})}
-	ctx.IdleInhibit = idleinhibit.NewState(inhibitduration.Duration{})
+	ctx.IdleInhibit = idleinhibit.NewState(fakeclock.New(), inhibitduration.Duration{})
 	ctx.Notifications = notifytest.NewService(t)
 	ctx.Focus = focus.New(focus.Deps{Clock: ctx.Clock, DND: heldNothing{}, Blocker: heldNothing{}})
 	ctx.Recorder = recorder.NewState(&recordertest.Engine{}, func() config.RecorderConfig { return cfg.Recorder }, recorder.Hooks{}, time.Now)
@@ -195,14 +196,24 @@ func TestARefusedBuiltinIsToasted(t *testing.T) {
 
 func TestTheIdleBuiltinsToggleTheInhibitor(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
-	ctx.IdleInhibit = idleinhibit.NewState(inhibitduration.Duration{})
+	ctx.IdleInhibit = idleinhibit.NewState(fakeclock.New(), inhibitduration.Duration{})
 	runBuiltin(ctx, config.ShellBuiltinIdleToggleIndefinite)
-	if !ctx.IdleInhibit.Active() || !ctx.IdleInhibit.Indefinite() {
-		t.Fatalf("indefinite toggle: active %v indefinite %v", ctx.IdleInhibit.Active(), ctx.IdleInhibit.Indefinite())
+	if !ctx.IdleInhibit.Status().Indefinite() {
+		t.Fatalf("indefinite toggle: %+v", ctx.IdleInhibit.Status())
 	}
 	runBuiltin(ctx, config.ShellBuiltinIdleToggle)
 	if ctx.IdleInhibit.Active() {
 		t.Fatal("a second toggle left the inhibitor on")
+	}
+}
+
+func TestTheIdleBuiltinRunsForTheStoredDuration(t *testing.T) {
+	ctx := newTestContext(t, config.Defaults())
+	clock := fakeclock.New()
+	ctx.IdleInhibit = idleinhibit.NewState(clock, inhibitMinutes(t, 30))
+	runBuiltin(ctx, config.ShellBuiltinIdleToggle)
+	if got, want := ctx.IdleInhibit.Status().Remaining(clock.Now()), 30*time.Minute; got != want {
+		t.Fatalf("a timed toggle runs for %v, want %v", got, want)
 	}
 }
 

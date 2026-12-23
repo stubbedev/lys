@@ -5,17 +5,18 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
+	"github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
 // Inhibitor is the idle-inhibit module's inhibitor (idleinhibit.State):
-// whether it keeps the session awake, and turning it on, for a time, or
+// whether it keeps the session awake, and turning it on for a length, or
 // off.
 type Inhibitor interface {
-	Status() idleinhibit.Snapshot
-	Enable(indefinite bool)
-	EnableFor(d time.Duration) error
+	Status() idleinhibit.Status
+	Enable(length inhibitduration.Duration)
 	Disable()
 }
 
@@ -27,10 +28,15 @@ const (
 
 // Caffeinate offers keeping the session awake until turned off, or
 // stopping a run that keeps it awake.
-type Caffeinate struct{ inhibitor Inhibitor }
+type Caffeinate struct {
+	inhibitor Inhibitor
+	now       func() time.Time
+}
 
-// NewCaffeinate drives inhibitor.
-func NewCaffeinate(inhibitor Inhibitor) *Caffeinate { return &Caffeinate{inhibitor: inhibitor} }
+// NewCaffeinate drives inhibitor, timing what its run has left by now.
+func NewCaffeinate(inhibitor Inhibitor, now func() time.Time) *Caffeinate {
+	return &Caffeinate{inhibitor: inhibitor, now: now}
+}
 
 // Spec implements Provider.
 func (*Caffeinate) Spec() Spec { return Spec{Section: SectionCommands, MinQuery: 2} }
@@ -59,8 +65,8 @@ func (c *Caffeinate) Load(_ context.Context, publish func([]Entry)) {
 		return
 	}
 	subtitle := i18n.T("launcher-caffeinate-indefinite")
-	if st.RemainingS > 0 {
-		subtitle = i18n.T("launcher-caffeinate-remaining", i18n.Str("time", idleinhibit.FormatDuration(st.RemainingS)))
+	if !st.Indefinite() {
+		subtitle = i18n.T("launcher-caffeinate-remaining", i18n.Str("time", clock.FormatDuration(st.Remaining(c.now()))))
 	}
 	publish([]Entry{{
 		ID: key, Learn: key, Title: i18n.T("launcher-caffeinate-off"), Subtitle: subtitle, Keywords: caffeinateKeywords,
@@ -73,7 +79,7 @@ func (c *Caffeinate) Actions(e Entry) []Action {
 	switch e.Data.(type) {
 	case keepAwake:
 		return []Action{{Title: e.Title, Icon: iconAwake, Run: func(context.Context) Outcome {
-			c.inhibitor.Enable(true)
+			c.inhibitor.Enable(inhibitduration.Duration{})
 			return Close{}
 		}}}
 	case stopAwake:
@@ -146,9 +152,11 @@ func (c *CaffeinateAnswer) Actions(e Entry) []Action {
 	}
 	return []Action{{Title: e.Title, Icon: iconAwake, Run: func(context.Context) Outcome {
 		now := c.now()
-		if err := c.inhibitor.EnableFor(d.span.End(now).Sub(now)); err != nil {
+		length, err := inhibitduration.Lasting(d.span.End(now).Sub(now))
+		if err != nil {
 			return failed(e.Title, err)
 		}
+		c.inhibitor.Enable(length)
 		return Close{}
 	}}}
 }

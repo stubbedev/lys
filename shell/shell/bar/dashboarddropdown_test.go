@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
@@ -220,7 +221,7 @@ func TestDashboardQuickActionsDriveTheServices(t *testing.T) {
 	ctx := newTestContext(t, cfg)
 	ctx.Notifications = notifytest.NewService(t)
 	ctx.Notifications.SetDND(false)
-	ctx.IdleInhibit = idleinhibit.NewState(inhibitduration.Duration{})
+	ctx.IdleInhibit = idleinhibit.NewState(fakeclock.New(), inhibitduration.Duration{})
 	ctx.Media = newFakeMedia(mpris.Player{BusName: "org.mpris.MediaPlayer2.x", Title: "Song", Artist: "Band", State: mpris.StatePlaying, CanGoNext: true})
 	v := openView(t, ctx, noRadiosDashboard).(*dashboardView)
 	if len(v.refreshers) == 0 {

@@ -527,7 +527,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	}
 	// The idle-inhibit service owns its state here and serves it on the
 	// session bus for the `lys-shell idle` CLI.
-	s.inhibitState = idleinhibit.NewState(s.cfg.IdleInhibit.StartupDuration.Duration())
+	s.inhibitState = idleinhibit.NewState(s.ctx.Clock, s.cfg.IdleInhibit.StartupDuration.Duration())
 	s.ctx.IdleInhibit = s.inhibitState
 	s.ctx.Treeman = treeman.New("treeman", xdg.OS)
 	s.weatherSvc = weather.New(weatherSettings(s.cfg.Weather), s.forecasts)

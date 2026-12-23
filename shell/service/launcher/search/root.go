@@ -340,7 +340,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		r.add(config.SearchKeyboardLayouts, NewKeyboardLayouts(d.Compositor.Layouts))
 	}
 	if has(config.SearchCaffeinate) && d.Inhibitor != nil {
-		r.add(config.SearchCaffeinate, NewCaffeinate(d.Inhibitor), NewCaffeinateAnswer(d.Inhibitor, d.Now))
+		r.add(config.SearchCaffeinate, NewCaffeinate(d.Inhibitor, d.Now), NewCaffeinateAnswer(d.Inhibitor, d.Now))
 	}
 	if has(config.SearchToggles) && d.DND != nil {
 		r.add(config.SearchToggles, NewDNDAnswer(d.DND, d.Now))

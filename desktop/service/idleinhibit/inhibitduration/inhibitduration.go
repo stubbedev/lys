@@ -4,34 +4,65 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"time"
 )
 
-// MaxMinutes is the longest duration: its seconds, which the timer
-// counts and the Remaining property reports, still fit a uint32.
-const MaxMinutes = math.MaxUint32 / 60
+// The longest duration: whole minutes whose seconds still fit the uint32
+// they cross the bus as.
+const (
+	MaxMinutes = math.MaxUint32 / secondsPerMinute
+	MaxSeconds = MaxMinutes * secondsPerMinute
 
-// ErrDurationRange is a duration outside 0-MaxMinutes.
+	secondsPerMinute = 60
+)
+
+// ErrDurationRange is a duration that is negative or above the longest.
 var ErrDurationRange = errors.New("idle inhibit duration out of range")
 
-// Duration is a timed inhibition's length in whole minutes, 0 for
-// indefinite. NewDuration is the only way to a non-zero one, so it
-// never exceeds MaxMinutes.
-type Duration struct{ minutes uint32 }
+// Duration is an inhibition's length in whole seconds, 0 for one without an
+// end. Only its constructors make one that has an end, so none exceeds
+// MaxSeconds.
+type Duration struct{ seconds uint32 }
 
-// NewDuration validates minutes, refusing a negative count or one above
-// MaxMinutes with ErrDurationRange.
-func NewDuration(minutes int64) (Duration, error) {
+// OfMinutes is a duration of minutes, 0 for one without an end.
+func OfMinutes(minutes int64) (Duration, error) {
 	if minutes < 0 || minutes > MaxMinutes {
 		return Duration{}, fmt.Errorf("%w: %d minutes, valid 0-%d", ErrDurationRange, minutes, MaxMinutes)
 	}
-	return Duration{minutes: uint32(minutes)}, nil
+	return Duration{seconds: uint32(minutes * secondsPerMinute)}, nil
 }
 
-// Minutes is the length in minutes, 0 for indefinite.
-func (d Duration) Minutes() uint32 { return d.minutes }
+// OfSeconds is a duration of seconds, 0 for one without an end.
+func OfSeconds(seconds uint32) (Duration, error) {
+	if seconds > MaxSeconds {
+		return Duration{}, fmt.Errorf("%w: %d seconds, valid 0-%d", ErrDurationRange, seconds, MaxSeconds)
+	}
+	return Duration{seconds: seconds}, nil
+}
 
-// Seconds is the length in seconds, 0 for indefinite.
-func (d Duration) Seconds() uint32 { return d.minutes * 60 }
+// Lasting is a duration with an end, length from its start, rounded up to
+// whole seconds. A length not above zero is ErrDurationRange.
+func Lasting(length time.Duration) (Duration, error) {
+	if length <= 0 || length > MaxSeconds*time.Second {
+		return Duration{}, fmt.Errorf("%w: %v, valid above 0 up to %v", ErrDurationRange, length, MaxSeconds*time.Second)
+	}
+	return Duration{seconds: uint32((length + time.Second - 1) / time.Second)}, nil
+}
 
-// Indefinite reports the zero duration, which has no timer.
-func (d Duration) Indefinite() bool { return d.minutes == 0 }
+// Seconds is the length in seconds, 0 for one without an end.
+func (d Duration) Seconds() uint32 { return d.seconds }
+
+// Minutes is the length in minutes, rounded up, 0 for one without an end.
+func (d Duration) Minutes() uint32 {
+	minutes := d.seconds / secondsPerMinute
+	if d.seconds%secondsPerMinute > 0 {
+		minutes++
+	}
+	return minutes
+}
+
+// Length is the length as a time.Duration, 0 for one without an end.
+func (d Duration) Length() time.Duration { return time.Duration(d.seconds) * time.Second }
+
+// Indefinite reports the zero duration, which has no end.
+func (d Duration) Indefinite() bool { return d.seconds == 0 }

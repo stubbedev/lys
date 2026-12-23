@@ -3043,7 +3043,8 @@
     "external": [
       "errors",
       "fmt",
-      "math"
+      "math",
+      "time"
     ],
     "testExternal": [
       "testing"
@@ -14441,6 +14442,7 @@
       "desktop/mime",
       "desktop/opener",
       "desktop/portal/permissions",
+      "desktop/service/idleinhibit/inhibitduration",
       "desktop/service/lyswm",
       "desktop/service/mpris",
       "desktop/service/notifications/notifypolicy",
@@ -14451,6 +14453,7 @@
       "lib/buildinfo",
       "lib/capture",
       "lib/dbusx",
+      "lib/intconv",
       "lib/logind",
       "lib/portaldialogs",
       "lib/third_party/godbus",
@@ -14511,11 +14514,11 @@
     "testImports": [
       "desktop/colorformat",
       "desktop/desktopentry",
+      "desktop/fakeclock",
       "desktop/icons/icontest",
       "desktop/opener/openertest",
       "desktop/portal/permissions/permstoretest",
       "desktop/resources",
-      "desktop/service/idleinhibit/inhibitduration",
       "desktop/service/lyswm/lyswmtest",
       "desktop/service/niri",
       "desktop/service/wallpaper/extract",
@@ -15338,6 +15341,7 @@
       "desktop/opener/openertest",
       "desktop/portal/permissions/permstoretest",
       "desktop/resources",
+      "desktop/service/idleinhibit/inhibitduration",
       "desktop/service/lyswm/lyswmtest",
       "desktop/service/wallpaper/extract",
       "desktop/shell/treetest",
@@ -16046,27 +16050,32 @@
       "lib/intconv",
       "lib/logutil",
       "lib/shellbus",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "shell/internal/clock"
     ],
     "external": [
+      "cmp",
       "context",
       "errors",
       "fmt",
       "log",
       "maps",
-      "math",
-      "strconv",
+      "slices",
       "sync",
       "time"
     ],
     "testImports": [
+      "desktop/fakeclock",
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
+      "math",
       "os",
+      "reflect",
       "testing"
     ]
   },
@@ -16346,6 +16355,7 @@
       "desktop/pango",
       "desktop/service/bitwarden/generator",
       "desktop/service/clipboard",
+      "desktop/service/idleinhibit/inhibitduration",
       "desktop/service/notifications/notifymodel",
       "desktop/service/outputs",
       "desktop/service/pulse",
@@ -16368,6 +16378,7 @@
       "power/charge",
       "secrets/client",
       "secrets/vault",
+      "shell/internal/clock",
       "shell/service/brightness",
       "shell/service/calendar",
       "shell/service/contacts",
@@ -16451,7 +16462,6 @@
       "desktop/fakeclock",
       "desktop/i18n/locales/shell",
       "desktop/service/clipboard/historybudget",
-      "desktop/service/idleinhibit/inhibitduration",
       "desktop/shell/treetest",
       "desktop/terminal",
       "lib/fdtest",
@@ -17280,7 +17290,7 @@
       "desktop/feed",
       "desktop/i18n",
       "lib/atomicfile",
-      "shell/service/idleinhibit"
+      "shell/internal/clock"
     ],
     "external": [
       "cmp",

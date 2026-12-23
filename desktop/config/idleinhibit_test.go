@@ -14,8 +14,8 @@ func TestIdleInhibitStartupDurationTakesTheLongestTimer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the longest duration was refused: %v", err)
 	}
-	if got := cfg.IdleInhibit.StartupDuration.Duration(); got.Minutes() != inhibitduration.MaxMinutes || got.Seconds() != inhibitduration.MaxMinutes*60 {
-		t.Errorf("duration = %d min, %d s; want %d min, %d s", got.Minutes(), got.Seconds(), inhibitduration.MaxMinutes, inhibitduration.MaxMinutes*60)
+	if got := cfg.IdleInhibit.StartupDuration.Duration(); got.Minutes() != inhibitduration.MaxMinutes || got.Seconds() != inhibitduration.MaxSeconds {
+		t.Errorf("duration = %d min, %d s; want %d min, %d s", got.Minutes(), got.Seconds(), inhibitduration.MaxMinutes, inhibitduration.MaxSeconds)
 	}
 }
 

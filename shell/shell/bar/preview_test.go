@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/desktop/service/mpris"
@@ -157,7 +158,7 @@ func dropdownFixtures() []dropdownFixture {
 		}},
 		{"dashboard", "dashboard", func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			ctx.Notifications = notifytest.NewService(t)
-			ctx.IdleInhibit = idleinhibit.NewState(inhibitduration.Duration{})
+			ctx.IdleInhibit = idleinhibit.NewState(fakeclock.New(), inhibitduration.Duration{})
 			ctx.Media = newFakeMedia(mpris.Player{BusName: "org.mpris.MediaPlayer2.x", Title: "Song", Artist: "Band", State: mpris.StatePlaying, Length: time.Minute, CanGoNext: true, CanSeek: true})
 			ctx.PowerMenu = powermenu.New(powermenu.Deps{Config: func() *config.Config { return ctx.Config }, Font: ctx.Font})
 			return openView(t, *ctx, dashboardDropdown)

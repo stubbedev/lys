@@ -145,13 +145,7 @@ func (p *livePanel) dndSwitch() *panelSwitch {
 func (p *livePanel) idleSwitch() *panelSwitch {
 	s := &panelSwitch{labelID: "dropdown-dashboard-idle-inhibit", offIcon: "ld-eye-symbolic", onIcon: "ld-eye-symbolic", has: true}
 	s.can = func() bool { return p.ctx.IdleInhibit != nil }
-	s.toggle = func() {
-		if inhibit := p.ctx.IdleInhibit; inhibit.Active() {
-			inhibit.Disable()
-		} else {
-			inhibit.Enable(false)
-		}
-	}
+	s.toggle = func() { p.ctx.IdleInhibit.Toggle(p.ctx.IdleInhibit.Duration()) }
 	s.observe = func(panelReadings) {
 		if p.ctx.IdleInhibit != nil {
 			s.on = p.ctx.IdleInhibit.Active()

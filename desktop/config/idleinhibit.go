@@ -95,7 +95,7 @@ type IdleInhibitDuration struct{ duration inhibitduration.Duration }
 
 // parseIdleInhibitDuration validates minutes as a duration.
 func parseIdleInhibitDuration(minutes int64) (IdleInhibitDuration, error) {
-	d, err := inhibitduration.NewDuration(minutes)
+	d, err := inhibitduration.OfMinutes(minutes)
 	if err != nil {
 		return IdleInhibitDuration{}, err
 	}

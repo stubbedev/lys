@@ -3,8 +3,10 @@ package bar
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/lib/render"
@@ -14,7 +16,7 @@ import (
 
 func inhibitMinutes(t *testing.T, minutes int64) inhibitduration.Duration {
 	t.Helper()
-	d, err := inhibitduration.NewDuration(minutes)
+	d, err := inhibitduration.OfMinutes(minutes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,20 +24,80 @@ func inhibitMinutes(t *testing.T, minutes int64) inhibitduration.Duration {
 }
 
 func TestIdleInhibitLabel(t *testing.T) {
-	// Off: dashes for remaining, the stored duration still shows.
-	if got := idleInhibitLabel("{{ state }} {{ remaining }} {{ duration }}", false, inhibitMinutes(t, 60), 0); got != i18n.T("bar-idle-inhibit-off")+" - 60" {
-		t.Errorf("= %q", got)
+	now := time.Unix(1_800_000_000, 0)
+	const format = "{{ state }} {{ remaining }} {{ duration }}"
+	off, on := i18n.T("bar-idle-inhibit-off"), i18n.T("bar-idle-inhibit-on")
+	hour := inhibitMinutes(t, 60)
+	for want, status := range map[string]idleinhibit.Status{
+		off + " - 60":      {Duration: hour},
+		off + " - ∞":       {},
+		on + " 1:01:01 60": {Active: true, Ends: now.Add(3661 * time.Second), Duration: hour},
+		on + " 1:35 60":    {Active: true, Ends: now.Add(94500 * time.Millisecond), Duration: hour},
+		on + " ∞ 60":       {Active: true, Duration: hour},
+		on + " 1:00 ∞":     {Active: true, Ends: now.Add(time.Minute)},
+	} {
+		if got := idleInhibitLabel(format, status, now); got != want {
+			t.Errorf("%+v reads %q, want %q", status, got, want)
+		}
 	}
-	// On, timed: H:MM:SS above the hour, M:SS within it.
-	if got := idleInhibitLabel("{{ state }} {{ remaining }}", true, inhibitMinutes(t, 60), 3661); got != i18n.T("bar-idle-inhibit-on")+" 1:01:01" {
-		t.Errorf("= %q", got)
+}
+
+// countingFixture is an idle-inhibit module of format on a fake clock.
+func countingFixture(t *testing.T, format string) (*idleInhibitModule, fakeWall) {
+	t.Helper()
+	cfg := config.Defaults()
+	cfg.IdleInhibit.Format = format
+	ctx := newTestContext(t, cfg)
+	clock := fakeWallAt(time.Unix(1_800_000_000, 0))
+	ctx.Clock = clock
+	ctx.IdleInhibit = idleinhibit.NewState(clock, inhibitMinutes(t, 60))
+	module, err := createOnHeadlessLoop("idle-inhibit", ctx)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := idleInhibitLabel("{{ state }} {{ remaining }}", true, inhibitMinutes(t, 60), 95); got != i18n.T("bar-idle-inhibit-on")+" 1:35" {
-		t.Errorf("= %q", got)
+	return module.(*idleInhibitModule), clock
+}
+
+func TestALabelOfTheTimeLeftCountsDownEachSecond(t *testing.T) {
+	m, clock := countingFixture(t, "{{ remaining }}")
+	shows := func(what, want string, armed int) {
+		t.Helper()
+		waitForText(t, m.ctx.loop, m.btn.Label(), want)
+		if n := clock.Armed(); n != armed {
+			t.Errorf("%s: %d timers armed, want %d", what, n, armed)
+		}
 	}
-	// On, indefinite: the infinity sign for both.
-	if got := idleInhibitLabel("{{ state }} {{ remaining }} {{ duration }}", true, inhibitduration.Duration{}, 0); got != i18n.T("bar-idle-inhibit-on")+" ∞ ∞" {
-		t.Errorf("= %q", got)
+	shows("off", "-", 0)
+	m.state.Enable(inhibitMinutes(t, 1))
+	shows("a minute", "1:00", 2)
+	clock.Advance(time.Second)
+	shows("a second later", "0:59", 2)
+	clock.Advance(500 * time.Millisecond)
+	shows("half a second later", "0:59", 2)
+	clock.Advance(500 * time.Millisecond)
+	shows("the next second", "0:58", 2)
+	m.state.Enable(inhibitduration.Duration{})
+	shows("without an end", "∞", 0)
+	m.state.Enable(inhibitMinutes(t, 1))
+	shows("timed again", "1:00", 2)
+	retireAndWait(t, m.ctx.loop, m.ctx.gen)
+	if n := clock.Armed(); n != 1 {
+		t.Errorf("%d timers armed after the module retired, want the state's end alone", n)
+	}
+	m.state.Disable()
+}
+
+func TestALabelWithoutTheTimeLeftWakesForTheEndAlone(t *testing.T) {
+	m, clock := countingFixture(t, "{{ state }}")
+	m.state.Enable(inhibitMinutes(t, 1))
+	waitForText(t, m.ctx.loop, m.btn.Label(), i18n.T("bar-idle-inhibit-on"))
+	if n := clock.Armed(); n != 1 {
+		t.Errorf("%d timers armed, want the end alone", n)
+	}
+	clock.Advance(time.Minute)
+	waitForText(t, m.ctx.loop, m.btn.Label(), i18n.T("bar-idle-inhibit-off"))
+	if n := clock.Armed(); n != 0 {
+		t.Errorf("%d timers armed once ended, want none", n)
 	}
 }
 
@@ -87,7 +149,7 @@ func TestIdleInhibitIconIsPutInTheInhibitorsState(t *testing.T) {
 func TestIdleInhibitModuleFollowsState(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
-	state := idleinhibit.NewState(inhibitMinutes(t, 60))
+	state := idleinhibit.NewState(fakeclock.New(), inhibitMinutes(t, 60))
 	ctx.IdleInhibit = state
 
 	module, err := createOnHeadlessLoop("idle-inhibit", ctx)
@@ -105,7 +167,7 @@ func TestIdleInhibitModuleFollowsState(t *testing.T) {
 
 	// Enabling the shared state flips the label (the module's follower
 	// goroutine consumes the change ticks; poll the label).
-	state.Enable(true)
+	state.Enable(inhibitduration.Duration{})
 	waitForText(t, ctx.loop, label, i18n.T("bar-idle-inhibit-on"))
 	state.Disable()
 	waitForText(t, ctx.loop, label, i18n.T("bar-idle-inhibit-off"))
@@ -133,7 +195,7 @@ func TestIdleInhibitKeepsTheStylesheetInk(t *testing.T) {
 	}
 	cfg.IdleInhibit.LabelColor = red
 	ctx := newTestContext(t, cfg)
-	state := idleinhibit.NewState(inhibitMinutes(t, 60))
+	state := idleinhibit.NewState(fakeclock.New(), inhibitMinutes(t, 60))
 	ctx.IdleInhibit = state
 	module, err := createOnHeadlessLoop("idle-inhibit", ctx)
 	if err != nil {
@@ -142,7 +204,7 @@ func TestIdleInhibitKeepsTheStylesheetInk(t *testing.T) {
 	m := module.(*idleInhibitModule)
 	for _, on := range []bool{false, true} {
 		if on {
-			state.Enable(true)
+			state.Enable(inhibitduration.Duration{})
 			waitForText(t, m.ctx.loop, m.btn.Label(), i18n.T("bar-idle-inhibit-on"))
 		}
 		if ink, tint := onHeadlessLoop(m.ctx.loop, func() render.Color { return m.btn.Label().Color() }), onHeadlessLoop(m.ctx.loop, func() render.Color { return m.icon.Tint() }); ink != 0 || tint != 0 {
@@ -162,7 +224,7 @@ type namedHost struct {
 // toggle or an app's hold, moves it when its bar closes, and drops it
 // when nothing asks any more.
 func TestIdleHolderFollowsTheStateAcrossBars(t *testing.T) {
-	state := idleinhibit.NewState(inhibitduration.Duration{})
+	state := idleinhibit.NewState(fakeclock.New(), inhibitduration.Duration{})
 	var bound []app.Host
 	live := 0
 	h := &idleHolder{state: state, inhibit: func(host app.Host) (func(), error) {
@@ -190,7 +252,7 @@ func TestIdleHolderFollowsTheStateAcrossBars(t *testing.T) {
 		t.Errorf("closing the holding bar: %d live, last bound %v", live, bound[len(bound)-1])
 	}
 	state.ReleaseHold(id)
-	state.Enable(true)
+	state.Enable(inhibitduration.Duration{})
 	h.sync()
 	if live != 1 {
 		t.Errorf("the user's toggle: %d live", live)
@@ -201,7 +263,7 @@ func TestIdleHolderFollowsTheStateAcrossBars(t *testing.T) {
 		t.Errorf("nothing asks: %d live inhibitors", live)
 	}
 	h.remove(second)
-	state.Enable(true)
+	state.Enable(inhibitduration.Duration{})
 	h.sync()
 	if live != 0 {
 		t.Error("an inhibitor bound with no bar open")

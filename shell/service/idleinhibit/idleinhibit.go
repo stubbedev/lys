@@ -1,117 +1,237 @@
-// Package idleinhibit is the shared idle-inhibit service: reactive
-// state (active, duration, remaining), the session-bus daemon the
-// `lys-shell idle` CLI drives, and the client half of that interface.
+// Package idleinhibit keeps the session from going idle, for the user and
+// for the apps that ask: its state in the shell, and
+// dev.stubbe.lys.IdleInhibit1, which serves that state to other processes.
 package idleinhibit
 
 import (
-	"errors"
-	"fmt"
+	"cmp"
 	"maps"
-	"math"
-	"strconv"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
-	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/shell/internal/clock"
 )
 
-// State is the reactive state: whether the user's inhibition runs,
-// the stored duration in minutes (0 = indefinite), the seconds left on
-// the timer when one is running, and the holds apps (through the
-// desktop portal) keep alongside it.
+// State is the user's inhibition, which runs until turned off or until its
+// end, and the holds apps keep alongside it.
 type State struct {
-	mu            sync.Mutex
-	active        bool
-	duration      inhibitduration.Duration
-	remainingSecs uint32
-	// runSecs is how long the current run was started for, 0 for one
-	// without a timer: what its seconds left never pass.
-	runSecs   uint32
-	timerStop chan struct{}
-	holds     map[uint32]Hold
-	nextHold  uint32
-	changes   feed.Tick
+	clock clock.Clock
+
+	mu       sync.Mutex
+	run      *run
+	duration inhibitduration.Duration
+	holds    map[uint32]Hold
+	nextHold uint32
+	changes  feed.Tick
 }
 
-// Hold is one app's inhibition: who asked (an owner the daemon
-// releases together when it leaves the bus), from which process (0 when
-// the bus does not know it), for which app, and why.
+// run is the user's inhibition while it is on.
+type run struct {
+	// ends is the zero time for one without an end.
+	ends   time.Time
+	disarm func() bool
+}
+
+// Hold is one app's inhibition as the shell keeps it: who asked (an owner
+// whose holds go together when it leaves the bus), from which process (0
+// when the bus does not know it), for which app, and why.
 type Hold struct {
 	Owner       string
 	PID         int32
 	App, Reason string
 }
 
-// NewState starts with the given duration and inhibition off.
-func NewState(duration inhibitduration.Duration) *State {
-	return &State{duration: duration}
+// AppHold is one app's inhibition as the interface lists it.
+type AppHold struct {
+	ID          uint32
+	App, Reason string
 }
 
-// Active reports whether inhibition is on.
+// Status is the inhibition at one instant. It changes when something does,
+// not with the time that passes.
+type Status struct {
+	// Active is whether the user's inhibition is on, and Ends when it
+	// ends, the zero time for one without an end or while it is off.
+	Active bool
+	Ends   time.Time
+	// Duration is how long the user's inhibition runs unless told.
+	Duration inhibitduration.Duration
+	// Holds are the apps', by id.
+	Holds []AppHold
+}
+
+// Indefinite reports a user's inhibition that is on and has no end.
+func (s Status) Indefinite() bool { return s.Active && s.Ends.IsZero() }
+
+// Remaining is how long the user's inhibition has left at now, rounded up
+// to the second: 0 while it is off or has no end.
+func (s Status) Remaining(now time.Time) time.Duration {
+	if s.Ends.IsZero() {
+		return 0
+	}
+	return clock.Left(s.Ends, now, time.Second)
+}
+
+// NewState starts with the user's inhibition off, timing it by clk.
+func NewState(clk clock.Clock, duration inhibitduration.Duration) *State {
+	return &State{clock: clk, duration: duration, holds: map[uint32]Hold{}}
+}
+
+// Status is the inhibition now.
+func (s *State) Status() Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := Status{Active: s.run != nil, Duration: s.duration, Holds: make([]AppHold, 0, len(s.holds))}
+	if s.run != nil {
+		now.Ends = s.run.ends
+	}
+	for id, h := range s.holds {
+		now.Holds = append(now.Holds, AppHold{ID: id, App: h.App, Reason: h.Reason})
+	}
+	slices.SortFunc(now.Holds, func(a, b AppHold) int { return cmp.Compare(a.ID, b.ID) })
+	return now
+}
+
+// Active reports whether the user's inhibition is on.
 func (s *State) Active() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.active
+	return s.run != nil
 }
 
-// Duration returns the stored duration.
+// Duration is how long the user's inhibition runs unless told.
 func (s *State) Duration() inhibitduration.Duration {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.duration
 }
 
-// Inhibiting reports whether idle must be inhibited: the user's
-// inhibition is on, or an app holds one.
+// Inhibiting reports whether idle must be inhibited: the user's inhibition
+// is on, or an app holds one.
 func (s *State) Inhibiting() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.active || len(s.holds) > 0
+	return s.run != nil || len(s.holds) > 0
+}
+
+// Changes ticks after every change of the status, until stop. Time passing
+// is none.
+func (s *State) Changes() (ticks <-chan struct{}, stop func()) { return s.changes.Subscribe() }
+
+// Enable turns the user's inhibition on for length from now. One that is
+// on already gets the new end.
+func (s *State) Enable(length inhibitduration.Duration) {
+	s.mu.Lock()
+	s.enableLocked(length)
+	s.mu.Unlock()
+	feed.Notify(&s.changes)
+}
+
+// Disable turns the user's inhibition off.
+func (s *State) Disable() {
+	s.mu.Lock()
+	s.stopLocked()
+	s.mu.Unlock()
+	feed.Notify(&s.changes)
+}
+
+// Toggle turns the user's inhibition off, or on for length when it is off.
+func (s *State) Toggle(length inhibitduration.Duration) {
+	s.mu.Lock()
+	if s.run != nil {
+		s.stopLocked()
+	} else {
+		s.enableLocked(length)
+	}
+	s.mu.Unlock()
+	feed.Notify(&s.changes)
+}
+
+// SetDuration sets how long the user's inhibition runs unless told; one
+// that is on starts over with it.
+func (s *State) SetDuration(duration inhibitduration.Duration) {
+	s.mu.Lock()
+	s.duration = duration
+	if s.run != nil {
+		s.enableLocked(duration)
+	}
+	s.mu.Unlock()
+	feed.Notify(&s.changes)
+}
+
+// enableLocked keeps the end as wall time only: against a monotonic reading
+// the clock would not count a suspend.
+func (s *State) enableLocked(length inhibitduration.Duration) {
+	s.stopLocked()
+	r := &run{}
+	s.run = r
+	if length.Indefinite() {
+		return
+	}
+	r.ends = s.clock.Now().Add(length.Length()).Round(0)
+	r.disarm = s.clock.At(r.ends, func() { s.expire(r) })
+}
+
+func (s *State) stopLocked() {
+	if s.run != nil && s.run.disarm != nil {
+		s.run.disarm()
+	}
+	s.run = nil
+}
+
+func (s *State) expire(r *run) {
+	s.mu.Lock()
+	ended := s.run == r
+	if ended {
+		s.run = nil
+	}
+	s.mu.Unlock()
+	if ended {
+		feed.Notify(&s.changes)
+	}
 }
 
 // AddHold registers an app's inhibition, leaving the user's untouched,
 // until the returned id is released.
 func (s *State) AddHold(h Hold) uint32 {
 	s.mu.Lock()
-	if s.holds == nil {
-		s.holds = map[uint32]Hold{}
-	}
 	s.nextHold++
 	id := s.nextHold
 	s.holds[id] = h
 	s.mu.Unlock()
-	s.notify()
+	feed.Notify(&s.changes)
 	return id
 }
 
 // ReleaseHold drops one hold; false when id names none.
 func (s *State) ReleaseHold(id uint32) bool {
-	s.mu.Lock()
-	_, ok := s.holds[id]
-	delete(s.holds, id)
-	s.mu.Unlock()
-	if ok {
-		s.notify()
-	}
-	return ok
+	return s.release(func(held uint32, _ Hold) bool { return held == id })
+}
+
+// ReleaseOwnHold drops one hold owner took; false when id names none of
+// its.
+func (s *State) ReleaseOwnHold(owner string, id uint32) bool {
+	return s.release(func(held uint32, h Hold) bool { return held == id && h.Owner == owner })
 }
 
 // ReleaseOwner drops every hold owner took.
 func (s *State) ReleaseOwner(owner string) {
+	s.release(func(_ uint32, h Hold) bool { return h.Owner == owner })
+}
+
+func (s *State) release(dropped func(id uint32, h Hold) bool) bool {
 	s.mu.Lock()
-	n := len(s.holds)
-	for id, h := range s.holds {
-		if h.Owner == owner {
-			delete(s.holds, id)
-		}
-	}
-	dropped := len(s.holds) != n
+	before := len(s.holds)
+	maps.DeleteFunc(s.holds, dropped)
+	released := len(s.holds) != before
 	s.mu.Unlock()
-	if dropped {
-		s.notify()
+	if released {
+		feed.Notify(&s.changes)
 	}
+	return released
 }
 
 // Holds lists the apps' holds, by id.
@@ -119,230 +239,4 @@ func (s *State) Holds() map[uint32]Hold {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return maps.Clone(s.holds)
-}
-
-// Remaining returns the seconds left, 0 when inactive or indefinite.
-func (s *State) Remaining() uint32 {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.remainingSecs
-}
-
-// Indefinite reports the indefinite mode: active with no timer.
-func (s *State) Indefinite() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.active && s.runSecs == 0
-}
-
-// Changes ticks after every state flip or timer second; every
-// subscriber (the module on each output, the daemon) sees each one.
-// stop ends the feed.
-func (s *State) Changes() (<-chan struct{}, func()) { return s.changes.Subscribe() }
-
-// notify ticks every subscriber, coalescing when one is pending.
-func (s *State) notify() { feed.Notify(&s.changes) }
-
-// Enable turns inhibition on. With indefinite the run has no timer;
-// otherwise the stored duration (if any) counts down and auto-disables.
-func (s *State) Enable(indefinite bool) {
-	secs := s.Duration().Seconds()
-	if indefinite {
-		secs = 0
-	}
-	s.run(secs)
-}
-
-// EnableFor turns inhibition on for d, rounded up to whole seconds,
-// leaving the stored duration as it is: the run ends on its own once d
-// has passed. A d not above zero, or past what the timer counts, is
-// ErrRunRange and changes nothing.
-func (s *State) EnableFor(d time.Duration) error {
-	secs := (d + time.Second - 1) / time.Second
-	if d <= 0 || secs > math.MaxUint32 {
-		return fmt.Errorf("%w: %v", ErrRunRange, d)
-	}
-	s.run(uint32(secs))
-	return nil
-}
-
-// ErrRunRange is a timed run not above zero, or longer than the timer
-// counts.
-var ErrRunRange = errors.New("idle inhibit run out of range")
-
-// run starts a run of secs, 0 for one without a timer.
-func (s *State) run(secs uint32) {
-	s.mu.Lock()
-	s.stopTimerLocked()
-	s.runSecs, s.remainingSecs = secs, secs
-	if secs > 0 {
-		s.startTimerLocked()
-	}
-	s.active = true
-	s.mu.Unlock()
-	s.notify()
-}
-
-// Disable turns inhibition off and clears the timer.
-func (s *State) Disable() {
-	s.mu.Lock()
-	s.stopTimerLocked()
-	s.active = false
-	s.remainingSecs, s.runSecs = 0, 0
-	s.mu.Unlock()
-	s.notify()
-}
-
-// SetDuration stores the duration; an active run restarts on it.
-func (s *State) SetDuration(duration inhibitduration.Duration) {
-	s.mu.Lock()
-	s.setDurationLocked(duration)
-	s.mu.Unlock()
-	s.notify()
-}
-
-// setDurationLocked stores the duration and restarts an active run on
-// it. The caller holds mu.
-func (s *State) setDurationLocked(duration inhibitduration.Duration) {
-	s.duration = duration
-	if !s.active {
-		return
-	}
-	s.stopTimerLocked()
-	s.remainingSecs, s.runSecs = duration.Seconds(), duration.Seconds()
-	if !duration.Indefinite() {
-		s.startTimerLocked()
-	}
-}
-
-// AdjustDuration shifts the stored duration: below zero it saturates at
-// zero (indefinite), above MaxMinutes it is refused with
-// ErrDurationRange and the duration stays.
-func (s *State) AdjustDuration(deltaMinutes int32) error {
-	s.mu.Lock()
-	next, err := inhibitduration.NewDuration(max(int64(s.duration.Minutes())+int64(deltaMinutes), 0))
-	if err != nil {
-		s.mu.Unlock()
-		return err
-	}
-	s.setDurationLocked(next)
-	s.mu.Unlock()
-	s.notify()
-	return nil
-}
-
-// AdjustRemaining shifts the seconds left by minutes: a positive
-// delta caps at the run's length, a negative one saturates at
-// zero, and zero remaining disables the run. Inactive or indefinite
-// runs ignore the call.
-func (s *State) AdjustRemaining(deltaMinutes int32) {
-	s.retime(func() uint32 {
-		return min(intconv.Clamp[uint32](int64(s.remainingSecs)+int64(deltaMinutes)*60), s.runSecs)
-	})
-}
-
-// SetRemaining replaces the seconds left, capped at the run's length;
-// zero disables the run. Inactive or indefinite runs ignore the call.
-func (s *State) SetRemaining(minutes uint32) {
-	s.retime(func() uint32 {
-		return min(intconv.Clamp[uint32](uint64(minutes)*60), s.runSecs)
-	})
-}
-
-// retime sets a timed run's seconds left to next, which runs under mu
-// and stays within the run's length; zero disables the run.
-// Inactive or indefinite runs are left alone.
-func (s *State) retime(next func() uint32) {
-	s.mu.Lock()
-	if !s.active || s.runSecs == 0 {
-		s.mu.Unlock()
-		return
-	}
-	s.remainingSecs = next()
-	if s.remainingSecs == 0 {
-		s.stopTimerLocked()
-		s.active, s.runSecs = false, 0
-	}
-	s.mu.Unlock()
-	s.notify()
-}
-
-// startTimerLocked runs the one-second countdown that auto-disables
-// at zero. The caller holds mu.
-func (s *State) startTimerLocked() {
-	if s.timerStop != nil {
-		return
-	}
-	stop := make(chan struct{})
-	s.timerStop = stop
-	go func() {
-		ticker := time.NewTicker(time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-stop:
-				return
-			case <-ticker.C:
-				s.mu.Lock()
-				if s.timerStop != stop || !s.active || s.remainingSecs == 0 {
-					s.mu.Unlock()
-					return
-				}
-				s.remainingSecs--
-				done := s.remainingSecs == 0
-				if done {
-					s.active = false
-					s.remainingSecs, s.runSecs = 0, 0
-					s.timerStop = nil
-				}
-				s.mu.Unlock()
-				if done {
-					s.notify()
-					return
-				}
-				s.notify()
-			}
-		}
-	}()
-}
-
-// stopTimerLocked cancels the countdown goroutine. The caller holds mu.
-func (s *State) stopTimerLocked() {
-	if s.timerStop != nil {
-		close(s.timerStop)
-		s.timerStop = nil
-	}
-}
-
-// FormatDuration renders seconds as H:MM:SS above the hour and M:SS
-// within it.
-func FormatDuration(totalSecs uint32) string {
-	hours := totalSecs / 3600
-	minutes := (totalSecs % 3600) / 60
-	seconds := totalSecs % 60
-	if hours > 0 {
-		return strconv.FormatUint(uint64(hours), 10) + ":" + pad2(minutes) + ":" + pad2(seconds)
-	}
-	return strconv.FormatUint(uint64(minutes), 10) + ":" + pad2(seconds)
-}
-
-func pad2(v uint32) string {
-	if v < 10 {
-		return "0" + strconv.FormatUint(uint64(v), 10)
-	}
-	return strconv.FormatUint(uint64(v), 10)
-}
-
-// Snapshot is the status view the CLI prints.
-type Snapshot struct {
-	Active     bool
-	Duration   inhibitduration.Duration
-	RemainingS uint32
-}
-
-// Status reads the current state as a snapshot.
-func (s *State) Status() Snapshot {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return Snapshot{Active: s.active, Duration: s.duration, RemainingS: s.remainingSecs}
 }

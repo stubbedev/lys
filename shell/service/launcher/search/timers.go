@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/timers"
 )
@@ -238,11 +239,11 @@ func (r *RunningTimers) Load(_ context.Context, publish func([]Entry)) {
 		var subtitle string
 		switch run.Kind {
 		case timers.KindStopwatch:
-			subtitle = i18n.T("launcher-timer-running-for", i18n.Str("time", timers.FormatDuration(timers.Elapsed(run, now))))
+			subtitle = i18n.T("launcher-timer-running-for", i18n.Str("time", clock.FormatDuration(timers.Elapsed(run, now))))
 		case timers.KindReminder:
 			subtitle = i18n.T("launcher-timer-reminds-at", i18n.Str("time", reminderTime(run.Ends.In(now.Location()), now)))
 		case timers.KindTimer:
-			subtitle = i18n.T("launcher-timer-left", i18n.Str("time", timers.FormatDuration(timers.Left(run, now))))
+			subtitle = i18n.T("launcher-timer-left", i18n.Str("time", clock.FormatDuration(timers.Left(run, now))))
 		}
 		out = append(out, Entry{
 			ID: "timer:" + strconv.FormatUint(uint64(run.ID), 10), Title: title, Subtitle: subtitle,

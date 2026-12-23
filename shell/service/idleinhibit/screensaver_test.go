@@ -3,6 +3,7 @@ package idleinhibit
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -11,7 +12,7 @@ import (
 
 func TestScreenSaverInhibitHoldsUntilUnInhibitOrTheCallerLeaves(t *testing.T) {
 	bus := dbustest.Start(t)
-	state := NewState(minutes(t, 0))
+	state := NewState(fakeclock.New(), noEnd)
 	release, err := NewDaemon(state).Export(bus.Conn(t))
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +53,7 @@ func TestAScreenSaverOwnedElsewhereLeavesTheDaemonServing(t *testing.T) {
 	if reply, err := owner.RequestName(ScreenSaverName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
 		t.Fatalf("claim %s: %v %v", ScreenSaverName, reply, err)
 	}
-	state := NewState(minutes(t, 0))
+	state := NewState(fakeclock.New(), noEnd)
 	shellbustest.Serve(t, bus.Conn(t), NewDaemon(state).Export)
 	var id uint32
 	if err := bus.Conn(t).Object(Address.Name, Address.Path).Call(Interface+".Hold", 0, "org.app", "x").Store(&id); err != nil {

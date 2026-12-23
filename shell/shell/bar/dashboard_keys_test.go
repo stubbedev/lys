@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/service/network"
@@ -407,7 +408,7 @@ func lookContext(t *testing.T) ModuleContext {
 	ctx := fixtureContext(t)
 	ctx.Notifications = notifytest.NewService(t)
 	ctx.Notifications.SetDND(true)
-	ctx.IdleInhibit = idleinhibit.NewState(inhibitduration.Duration{})
+	ctx.IdleInhibit = idleinhibit.NewState(fakeclock.New(), inhibitduration.Duration{})
 	ctx.Media = newFakeMedia(mpris.Player{BusName: "org.mpris.MediaPlayer2.x", Title: "Song", Artist: "Band", State: mpris.StatePlaying, CanGoNext: true, CanGoPrevious: true})
 	ctx.Battery = newFakeBattery(powersupply.Device{Percentage: 64, IsPresent: true, State: powersupply.StateDischarging, TimeToEmpty: 3 * time.Hour})
 	ctx.Network = &fakeNetworkSource{snap: network.Snapshot{HasWifi: true, WifiEnabled: true, WifiSSID: "lan", Primary: network.ConnectionWifi}, ticks: make(chan struct{}, 2)}

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
 )
@@ -11,7 +12,7 @@ import (
 func TestTheSearchPanelDrawsOnTheSoundServerAndTheInhibitor(t *testing.T) {
 	cfg := config.Defaults()
 	audio := &fakeOutputs{}
-	inhibit := idleinhibit.NewState(inhibitduration.Duration{})
+	inhibit := idleinhibit.NewState(fakeclock.New(), inhibitduration.Duration{})
 	ctx := ModuleContext{Pulse: audio, IdleInhibit: inhibit}
 	d := panelDeps(func() *config.Config { return cfg }, func() ModuleContext { return ctx }, panelExtras{})()
 	if d.Audio != audio || d.Inhibitor != inhibit {

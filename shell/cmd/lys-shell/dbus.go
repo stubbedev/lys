@@ -84,27 +84,34 @@ func (s service) run(op string, timeout time.Duration, do func(context.Context, 
 	return nil
 }
 
-// call invokes a method, storing the reply into out; op names the
-// operation in the error text ("Failed to <op>: ...").
-func (p *daemonProxy) call(op, method string, out []any, args ...any) error {
+// failed is err as the CLI tells it; op names the operation in the error
+// text ("Failed to <op>: ...").
+func (p *daemonProxy) failed(op string, err error) error {
+	return dbuscli.FormatError(p.label, op, err)
+}
+
+// do is call, a client's method, its error told as failed's.
+func (p *daemonProxy) do(op string, call func(context.Context) error) error {
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	if err := p.remote.Call(ctx, method, out, args...); err != nil {
-		return dbuscli.FormatError(p.label, op, err)
+	if err := call(ctx); err != nil {
+		return p.failed(op, err)
 	}
 	return nil
 }
 
-// ask is what call, a client's method, returns, its error worded as call's
-// is.
-func ask[T any](p *daemonProxy, op string, call func(context.Context) (T, error)) (T, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
-	defer cancel()
-	answer, err := call(ctx)
-	if err != nil {
-		return answer, dbuscli.FormatError(p.label, op, err)
-	}
-	return answer, nil
+// call invokes a method, storing the reply into out, as do does.
+func (p *daemonProxy) call(op, method string, out []any, args ...any) error {
+	return p.do(op, func(ctx context.Context) error { return p.remote.Call(ctx, method, out, args...) })
+}
+
+// ask is what call, a client's method, returns, as do does it.
+func ask[T any](p *daemonProxy, op string, call func(context.Context) (T, error)) (answer T, err error) {
+	err = p.do(op, func(ctx context.Context) (err error) {
+		answer, err = call(ctx)
+		return err
+	})
+	return answer, err
 }
 
 // prop reads a property into out.

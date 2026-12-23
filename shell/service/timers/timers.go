@@ -14,7 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/shell/service/idleinhibit"
+	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 )
 
 // Kind is what a run is.
@@ -262,29 +262,18 @@ func (s *Service) Changes() (ticks <-chan struct{}, stop func()) { return s.chan
 func Elapsed(r Run, now time.Time) time.Duration { return now.Sub(r.Started).Truncate(time.Second) }
 
 // Left is how long r has to run at now, to the second, rounded up.
-func Left(r Run, now time.Time) time.Duration {
-	left := r.Ends.Sub(now)
-	if left <= 0 {
-		return 0
-	}
-	return (left + time.Second - 1).Truncate(time.Second)
-}
-
-// FormatDuration is d as M:SS, or H:MM:SS from an hour.
-func FormatDuration(d time.Duration) string {
-	return idleinhibit.FormatDuration(uint32(min(max(d/time.Second, 0), 1<<32-1)))
-}
+func Left(r Run, now time.Time) time.Duration { return timeclock.Left(r.Ends, now, time.Second) }
 
 // endedText is the notification r ends in at now.
 func endedText(r Run, now time.Time) (summary, body string) {
 	label := r.Label
 	switch r.Kind {
 	case KindStopwatch:
-		return i18n.T("timers-stopwatch-stopped"), labelled(label, i18n.T("timers-ran-for", i18n.Str("time", FormatDuration(Elapsed(r, now)))))
+		return i18n.T("timers-stopwatch-stopped"), labelled(label, i18n.T("timers-ran-for", i18n.Str("time", timeclock.FormatDuration(Elapsed(r, now)))))
 	case KindReminder:
 		return i18n.T("timers-reminder"), cmp.Or(label, i18n.T("timers-reminder-unlabelled"))
 	}
-	return i18n.T("timers-timer-done"), labelled(label, i18n.T("timers-timer-length", i18n.Str("time", FormatDuration(r.Ends.Sub(r.Started)))))
+	return i18n.T("timers-timer-done"), labelled(label, i18n.T("timers-timer-length", i18n.Str("time", timeclock.FormatDuration(r.Ends.Sub(r.Started)))))
 }
 
 // labelled is text under label, when there is one.

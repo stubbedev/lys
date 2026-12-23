@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
@@ -49,7 +50,7 @@ type inhibitRig struct {
 func startInhibitRig(t *testing.T) *inhibitRig {
 	t.Helper()
 	a := apptest.Run(t)
-	state := idleinhibit.NewState(inhibitduration.Duration{})
+	state := idleinhibit.NewState(fakeclock.New(), inhibitduration.Duration{})
 	holder := &idleHolder{state: state, inhibit: a.InhibitIdle}
 	var anchor *widget.Box
 	if err := apptest.On(a, func() error {
@@ -115,7 +116,7 @@ func TestEveryInhibitorHoldsTheIdleStagesAndReleasingReArmsThem(t *testing.T) {
 		hold func(t *testing.T, s *idleinhibit.State) (release func())
 	}{
 		{"caffeine", func(_ *testing.T, s *idleinhibit.State) func() {
-			s.Enable(true)
+			s.Enable(inhibitduration.Duration{})
 			return s.Disable
 		}},
 		{"portal", func(_ *testing.T, s *idleinhibit.State) func() {
@@ -163,8 +164,8 @@ func (w *fixedWatcher) Watch(_ time.Duration, idle, _ func()) (func(), error) {
 }
 
 func TestIdleTooltipNamesTheNextStageAndWhoHoldsIdle(t *testing.T) {
-	state := idleinhibit.NewState(inhibitduration.Duration{})
-	if got := idleTooltip(nil, state); got != i18n.T("bar-idle-policy-off") {
+	state := idleinhibit.NewState(fakeclock.New(), inhibitduration.Duration{})
+	if got := idleTooltip(nil, state.Status()); got != i18n.T("bar-idle-policy-off") {
 		t.Errorf("no policy: %q", got)
 	}
 	w := &fixedWatcher{}
@@ -173,22 +174,22 @@ func TestIdleTooltipNamesTheNextStageAndWhoHoldsIdle(t *testing.T) {
 	if err := svc.Configure(p, false, idlepolicy.AC); err != nil {
 		t.Fatal(err)
 	}
-	if got := idleTooltip(svc, state); got != i18n.T("bar-idle-policy-off") {
+	if got := idleTooltip(svc, state.Status()); got != i18n.T("bar-idle-policy-off") {
 		t.Errorf("disabled policy: %q", got)
 	}
 	if err := svc.Configure(p, true, idlepolicy.AC); err != nil {
 		t.Fatal(err)
 	}
-	if got := idleTooltip(svc, state); got != i18n.T("bar-idle-next", i18n.Str("stage", "dim"), i18n.Str("after", "4m")) {
+	if got := idleTooltip(svc, state.Status()); got != i18n.T("bar-idle-next", i18n.Str("stage", "dim"), i18n.Str("after", "4m")) {
 		t.Errorf("armed: %q", got)
 	}
 	w.idle[0]()
-	if got := idleTooltip(svc, state); got != i18n.T("bar-idle-next", i18n.Str("stage", "lock"), i18n.Str("after", "5m")) {
+	if got := idleTooltip(svc, state.Status()); got != i18n.T("bar-idle-next", i18n.Str("stage", "lock"), i18n.Str("after", "5m")) {
 		t.Errorf("dimmed: %q", got)
 	}
-	state.Enable(true)
+	state.Enable(inhibitduration.Duration{})
 	state.AddHold(idleinhibit.Hold{Owner: ":1.7", App: "chromium"})
-	if got := idleTooltip(svc, state); got != i18n.T("bar-idle-held-by", i18n.Str("holders", "you, chromium")) {
+	if got := idleTooltip(svc, state.Status()); got != i18n.T("bar-idle-held-by", i18n.Str("holders", "you, chromium")) {
 		t.Errorf("held: %q", got)
 	}
 }

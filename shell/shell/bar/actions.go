@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/shell/internal/audiolevel"
 	"github.com/stubbedev/lys/shell/service/brightness"
@@ -55,11 +56,11 @@ func runBuiltin(ctx ModuleContext, b config.ShellBuiltin) {
 			log.Printf("click: %s: no idle inhibitor", b)
 			return
 		}
-		if ctx.IdleInhibit.Active() {
-			ctx.IdleInhibit.Disable()
-			return
+		length := ctx.IdleInhibit.Duration()
+		if b == config.ShellBuiltinIdleToggleIndefinite {
+			length = inhibitduration.Duration{}
 		}
-		ctx.IdleInhibit.Enable(b == config.ShellBuiltinIdleToggleIndefinite)
+		ctx.IdleInhibit.Toggle(length)
 	case config.ShellBuiltinDndToggle:
 		if ctx.Notifications == nil {
 			log.Printf("click: %s: no notification service", b)
