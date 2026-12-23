@@ -48,6 +48,18 @@ func NewNamedError(name, text string) *NamedError { return &NamedError{name: nam
 
 func (e *NamedError) Error() string { return e.text }
 
+// Saying is e for one case of it, which text describes.
+func (e *NamedError) Saying(text string) error { return described{text: text, of: e} }
+
+type described struct {
+	text string
+	of   *NamedError
+}
+
+func (d described) Error() string { return d.text }
+
+func (d described) Unwrap() error { return d.of }
+
 func (e *NamedError) carriedBy(name string) bool {
 	return name == e.name || slices.Contains(e.means, name)
 }

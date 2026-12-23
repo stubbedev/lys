@@ -190,7 +190,7 @@ func (c *Client) Changes(ctx context.Context) (<-chan struct{}, func() error, er
 	})
 }
 
-func (s *Status) followed() []dbusx.Followed {
+var state = dbusx.Record[Status](func(s *Status) []dbusx.Followed {
 	return []dbusx.Followed{
 		dbusx.OnProperty(Count, func(n uint32) { s.Count = n }),
 		dbusx.OnProperty(PopupCount, func(n uint32) { s.Popups = n }),
@@ -198,12 +198,12 @@ func (s *Status) followed() []dbusx.Followed {
 		dbusx.OnProperty(DndReason, func(reason FocusReason) { s.Focus.Reason = reason }),
 		dbusx.OnProperty(DndUntil, func(until time.Time) { s.Focus.Until = until }),
 	}
-}
+})
 
 // Status is the state now.
 func (c *Client) Status(ctx context.Context) (Status, error) {
-	var status Status
-	if err := dbusx.ReadAll(ctx, c.remote, status.followed()...); err != nil {
+	status, err := state.Read(ctx, c.remote)
+	if err != nil {
 		return Status{}, fmt.Errorf("read the state of the notifications: %w", err)
 	}
 	return status, nil
@@ -212,8 +212,7 @@ func (c *Client) Status(ctx context.Context) (Status, error) {
 // Follow has handle take the state now and after each change, as
 // dbusx.Follow does.
 func (c *Client) Follow(ctx context.Context, handle func(Status), failed func(error)) (*dbusx.Watch, error) {
-	status := new(Status)
-	return dbusx.FollowAll(ctx, c.remote, failed, append(status.followed(), dbusx.Settled(func() { handle(*status) }))...)
+	return state.Follow(ctx, c.remote, handle, failed)
 }
 
 // Dismiss closes one notification: its popup, and its entry in the

@@ -2,8 +2,12 @@ package dbusx
 
 import (
 	"context"
+	"fmt"
+	"math"
 	"reflect"
+	"slices"
 	"strings"
+	"time"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -42,6 +46,50 @@ func (p Plain[T]) name() string { return string(p) }
 func (p Plain[T]) encode(v T) T { return v }
 
 func (p Plain[T]) decode(wire T) (T, error) { return wire, nil }
+
+// Moment declares, by its name, a property that is a point in time, in
+// Unix seconds and 0 for none, which is the zero Time.
+func Moment(name string) Property[time.Time, int64] {
+	return Property[time.Time, int64]{
+		Name: name,
+		Encode: func(at time.Time) int64 {
+			if at.IsZero() {
+				return 0
+			}
+			return at.Unix()
+		},
+		Decode: func(unix int64) (time.Time, error) {
+			if unix == 0 {
+				return time.Time{}, nil
+			}
+			return time.Unix(unix, 0), nil
+		},
+	}
+}
+
+// Seconds declares, by its name, a property that is a length of time in
+// whole seconds.
+func Seconds(name string) Property[time.Duration, uint32] {
+	return Property[time.Duration, uint32]{
+		Name:   name,
+		Encode: func(d time.Duration) uint32 { return uint32(min(max(d/time.Second, 0), math.MaxUint32)) },
+		Decode: func(seconds uint32) (time.Duration, error) { return time.Duration(seconds) * time.Second, nil },
+	}
+}
+
+// Word declares, by its name, a property that is one of words.
+func Word[T ~string](name string, words ...T) Property[T, string] {
+	return Property[T, string]{
+		Name:   name,
+		Encode: func(word T) string { return string(word) },
+		Decode: func(wire string) (T, error) {
+			if !slices.Contains(words, T(wire)) {
+				return "", fmt.Errorf("%q is none of %q", wire, words)
+			}
+			return T(wire), nil
+		},
+	}
+}
 
 // Read reads p from the service r addresses. It never starts the
 // service: one that is not running is ErrNotRunning, whether or not a

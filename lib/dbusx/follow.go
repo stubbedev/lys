@@ -8,24 +8,10 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// Followed is a property of an interface and what takes its values, or a
-// Settled.
+// Followed is a property of an interface and what takes its values.
 type Followed struct {
 	name    string
 	deliver func(dbus.Variant) error
-	settled func()
-}
-
-// Settled has handle run after the handlers of each set of values that
-// came together, for a caller that makes one thing of several properties.
-func Settled(handle func()) Followed { return Followed{settled: handle} }
-
-func settle(properties []Followed) {
-	for _, p := range properties {
-		if p.settled != nil {
-			p.settled()
-		}
-	}
 }
 
 // OnProperty has handle take the values of p. A descriptor in a value is
@@ -56,8 +42,33 @@ func Follow[T, W any](ctx context.Context, r Remote, p Declaration[T, W], handle
 // FollowAll is Follow for several properties of one interface, at the
 // cost of following one: they share the watch and are read at once.
 func FollowAll(ctx context.Context, r Remote, failed func(error), properties ...Followed) (*Watch, error) {
+	return followAll(ctx, r, failed, func() {}, properties)
+}
+
+// Record is a value that several properties of one interface make up: it
+// lists them, each with a handler that keeps its value in the R given.
+type Record[R any] func(*R) []Followed
+
+// Read reads the properties at once, as ReadAll does.
+func (record Record[R]) Read(ctx context.Context, r Remote) (R, error) {
+	var value, none R
+	if err := ReadAll(ctx, r, record(&value)...); err != nil {
+		return none, err
+	}
+	return value, nil
+}
+
+// Follow is FollowAll for the value the properties make up. handle takes
+// it once for all that were announced together, and not while one of them
+// could not be understood.
+func (record Record[R]) Follow(ctx context.Context, r Remote, handle func(R), failed func(error)) (*Watch, error) {
+	value := new(R)
+	return followAll(ctx, r, failed, func() { handle(*value) }, record(value))
+}
+
+func followAll(ctx context.Context, r Remote, failed func(error), settled func(), properties []Followed) (*Watch, error) {
 	following, cancel := context.WithCancel(ctx)
-	f := &follower{remote: r, properties: properties, failed: failed}
+	f := &follower{remote: r, properties: properties, failed: failed, settled: settled}
 	watch, err := startWatch(following, r.conn, FromOwner(r.address.Name), failed,
 		func() { f.report(f.read(following)) },
 		[]Route{
@@ -98,7 +109,9 @@ type follower struct {
 	remote     Remote
 	properties []Followed
 	failed     func(error)
-	service    presence
+	// settled runs once every property that arrived together was handled.
+	settled func()
+	service presence
 	// asOf is the reply the values were last read from: what was
 	// announced before it is already in them.
 	asOf dbus.Sequence
@@ -130,16 +143,20 @@ func (f *follower) announced(sig *dbus.Signal) error {
 	}
 	f.service = present
 	var errs []error
+	arrived := false
 	for _, p := range f.properties {
 		value, ok := values[p.name]
 		if !ok {
 			continue
 		}
+		arrived = true
 		if err := p.deliver(value); err != nil {
 			errs = append(errs, fmt.Errorf("%s from %s at %s: %s.%s: %w", sig.Name, sig.Sender, sig.Path, f.remote.address.Interface, p.name, err))
 		}
 	}
-	settle(f.properties)
+	if arrived && len(errs) == 0 {
+		f.settled()
+	}
 	return errors.Join(errs...)
 }
 
@@ -175,16 +192,17 @@ func (f *follower) read(ctx context.Context) error {
 		return err
 	}
 	f.service, f.asOf = present, answered
-	return f.remote.deliver(values, f.properties)
+	if err := f.remote.deliver(values, f.properties); err != nil {
+		return err
+	}
+	f.settled()
+	return nil
 }
 
 // deliver hands each of properties its value among those read from r.
 func (r Remote) deliver(values map[string]dbus.Variant, properties []Followed) error {
 	var errs []error
 	for _, p := range properties {
-		if p.settled != nil {
-			continue
-		}
 		value, ok := values[p.name]
 		if !ok {
 			errs = append(errs, unread(r.obj, r.address.Interface, p.name, errNoProperty))
@@ -194,7 +212,6 @@ func (r Remote) deliver(values map[string]dbus.Variant, properties []Followed) e
 			errs = append(errs, unread(r.obj, r.address.Interface, p.name, err))
 		}
 	}
-	settle(properties)
 	return errors.Join(append(errs, dbus.CloseFDs([]any{values}))...)
 }
 
