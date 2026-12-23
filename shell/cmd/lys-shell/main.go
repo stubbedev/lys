@@ -5,34 +5,25 @@
 package main
 
 import (
-	"net/http"
 	"os"
 	"path/filepath"
 
-	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/shell/internal/cli"
 	"github.com/stubbedev/lys/shell/service/launcher/rofi"
 )
 
-// rootCommand is the CLI: the subcommands in the order help
-// lists them, the icons commands working through icons.
-func rootCommand(icons iconManager) *cli.Command {
+// rootCommand is the CLI: the subcommands in the order help lists them.
+func rootCommand() *cli.Command {
 	return &cli.Command{
 		Name:    "lys-shell",
 		About:   "Wayland services CLI",
 		Version: buildinfo.Version(),
 		Subcommands: []*cli.Command{
-			iconsCommand(icons),
-			notifyCommand(),
 			panelCommand(),
 			systrayCommand(),
-			wallpaperCommand(),
 			launcherCommand(),
 			lockCommand(),
-			recorderCommand(),
-			screenshotCommand(),
-			colorpickerCommand(),
 			widgetCommand(),
 			toastCommand(),
 			portalCommand(),
@@ -42,7 +33,7 @@ func rootCommand(icons iconManager) *cli.Command {
 }
 
 func main() {
-	os.Exit(run(os.Args, cli.StdOutput(), rootCommand(cdnIcons(&http.Client{Timeout: icons.FetchTimeout}))))
+	os.Exit(run(os.Args, cli.StdOutput(), rootCommand()))
 }
 
 // run is main without the process exit. Invoked as `rofi` (a symlink

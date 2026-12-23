@@ -145,9 +145,6 @@ func TestAFeatureThatIsOffIsAnUnknownObjectAndTheOthersAreServed(t *testing.T) {
 	if logs := s.logs(t); !strings.Contains(logs, "notifications: daemon: ") {
 		t.Errorf("the notification service that did not start logged nothing:\n%s", logs)
 	}
-	if _, stderr, code := runCaptured(t, false, "notify", "status"); code != 1 || stderr != "Error: Notification service not available: the running lys-shell does not serve it.\n" {
-		t.Errorf("notify status = %d %q, want it told apart from a stopped shell", code, stderr)
-	}
 }
 
 func TestATakenShellNameIsReported(t *testing.T) {

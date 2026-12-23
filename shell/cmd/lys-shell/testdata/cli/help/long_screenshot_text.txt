@@ -1,6 +1,0 @@
-Copy the text in a dragged region to the clipboard
-
-Usage: lys-shell screenshot text
-
-Options:
-  -h, --help  Print help

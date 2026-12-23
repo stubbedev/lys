@@ -102,15 +102,6 @@ func (p *daemonProxy) call(op, method string, out []any, args ...any) error {
 	return p.do(op, func(ctx context.Context) error { return p.remote.Call(ctx, method, out, args...) })
 }
 
-// ask is what call, a client's method, returns, as do does it.
-func ask[T any](p *daemonProxy, op string, call func(context.Context) (T, error)) (answer T, err error) {
-	err = p.do(op, func(ctx context.Context) (err error) {
-		answer, err = call(ctx)
-		return err
-	})
-	return answer, err
-}
-
 // prop reads a property into out.
 func (p *daemonProxy) prop(op, name string, out any) error {
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)

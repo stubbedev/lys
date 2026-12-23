@@ -1,21 +1,8 @@
 package main
 
 import (
-	"fmt"
-	"strconv"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
-	"github.com/stubbedev/lys/lib/dbustest"
-	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
-	"github.com/stubbedev/lys/shell/internal/notifytest"
-	"github.com/stubbedev/lys/shell/service/notifications"
-	"github.com/stubbedev/lys/shell/service/notificationsipc"
-	"github.com/stubbedev/lys/shell/service/recorder"
-	"github.com/stubbedev/lys/shell/service/recorder/recordertest"
 )
 
 type step struct {
@@ -36,105 +23,5 @@ func runSteps(t *testing.T, steps []step) {
 		if code != wantCode || got != s.want {
 			t.Errorf("%v: code %d stdout %q stderr %q\nwant %q", s.args, code, stdout, stderr, s.want)
 		}
-	}
-}
-
-func TestNotifyCommands(t *testing.T) {
-	dbustest.Session(t)
-	runSteps(t, []step{{[]string{"notify", "list"}, "Error: Notification service not running. Start lys-shell shell first.\n"}})
-	svc := notifytest.NewService(t)
-	serveNotifications(t, svc)
-	runSteps(t, []step{{[]string{"notify", "list"}, "No notifications\n"}})
-	id := svc.Receive(notifications.Request{AppName: "mail", Summary: "New message", Body: "Hello there", ExpireTimeout: -1})
-	svc.Receive(notifications.Request{AppName: "chat", Summary: "Ping", ExpireTimeout: -1})
-	runSteps(t, []step{
-		{[]string{"notify", "list"}, "Notifications:\n  [2] chat: Ping\n  [1] mail: New message\n      Hello there\n"},
-		{[]string{"notify", "status"}, "Notifications: 2\nActive popups: 2\nDo Not Disturb: disabled\n"},
-		{[]string{"notify", "dnd"}, "Do Not Disturb: enabled\n"},
-		{[]string{"notify", "dismiss", "1"}, "Dismissed notification 1\n"},
-		{[]string{"notify", "dismiss", "1"}, "Error: Failed to dismiss notification: no notification 1 is shown or in the history\n"},
-		{[]string{"notify", "dismiss-all"}, "Dismissed all notifications\n"},
-		{[]string{"notify", "status"}, "Notifications: 0\nActive popups: 0\nDo Not Disturb: enabled\n"},
-	})
-	if id != 1 {
-		t.Errorf("first id = %d", id)
-	}
-}
-
-func serveNotifications(t *testing.T, svc *notifications.Service) {
-	t.Helper()
-	conn := dbustest.SessionConn(t)
-	server, err := notifications.Serve(conn, svc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = server.Release() })
-	shellbustest.Own(t, conn)
-}
-
-// TestNotifyListPagesTheWholeHistory pins `notify list` past one D-Bus
-// page: every notification once, newest first.
-func TestNotifyListPagesTheWholeHistory(t *testing.T) {
-	dbustest.Session(t)
-	svc := notifytest.NewService(t)
-	memory, err := notifypolicy.NewMemoryLimit(notifypolicy.MaxHistoryMemory)
-	if err != nil {
-		t.Fatal(err)
-	}
-	svc.SetHistoryLimits(memory, notifypolicy.DefaultStoredLimit())
-	serveNotifications(t, svc)
-	const sent = 2 * notificationsipc.MaxPage
-	for i := 1; i <= sent; i++ {
-		svc.Receive(notifications.Request{AppName: "app", Summary: "s" + strconv.Itoa(i)})
-	}
-	var want strings.Builder
-	want.WriteString("Notifications:\n")
-	for i := sent; i >= 1; i-- {
-		fmt.Fprintf(&want, "  [%d] app: s%d\n", i, i)
-	}
-	runSteps(t, []step{{[]string{"notify", "list"}, want.String()}})
-}
-
-func TestRecorderCommands(t *testing.T) {
-	dbustest.Session(t)
-	runSteps(t, []step{{[]string{"recorder", "status"}, "Error: Recorder service not running. Start lys-shell shell first.\n"}})
-	cfg := config.Defaults().Recorder
-	cfg.OutputDirectory, cfg.StartDelayMs = t.TempDir(), 0
-	state := recorder.NewState(&recordertest.Engine{WriteOutput: true}, func() config.RecorderConfig { return cfg }, recorder.Hooks{}, time.Now)
-	shellbustest.Serve(t, dbustest.SessionConn(t), recorder.NewDaemon(state).Export)
-	runSteps(t, []step{
-		{[]string{"recorder", "status"}, "Idle\n"},
-		{[]string{"recorder", "stop"}, "Error: Failed to stop recording: recorder: nothing is recording\n"},
-		{[]string{"recorder", "start"}, "Recording started\n"},
-		{[]string{"recorder", "start"}, "Error: Failed to start recording: recorder: a recording is already running\n"},
-	})
-	stdout, _, _ := runCaptured(t, false, "recorder", "status")
-	if !strings.HasPrefix(stdout, "Recording (0:0") || !strings.Contains(stdout, " -> ") {
-		t.Errorf("status while recording: %q", stdout)
-	}
-	runSteps(t, []step{{[]string{"recorder", "pause"}, "Paused\n"}})
-	if stdout, _, _ := runCaptured(t, false, "recorder", "status"); !strings.HasPrefix(stdout, "Paused (") {
-		t.Errorf("status while paused: %q", stdout)
-	}
-	runSteps(t, []step{
-		{[]string{"recorder", "resume"}, "Resumed\n"},
-		{[]string{"recorder", "toggle"}, "Recording stopped\n"},
-		{[]string{"recorder", "status"}, "Idle\n"},
-		{[]string{"recorder", "toggle"}, "Recording started\n"},
-		{[]string{"recorder", "stop"}, "Recording stopped\n"},
-		{[]string{"recorder", "replay", "save"}, "Error: Failed to save the instant replay: recorder: the instant replay is not armed\n"},
-	})
-}
-
-func TestNotifyDndUntil(t *testing.T) {
-	dbustest.Session(t)
-	svc := notifytest.NewService(t)
-	serveNotifications(t, svc)
-	runSteps(t, []step{
-		{[]string{"notify", "dnd", "--until", "soon"}, "Error: until \"soon\": want a time of day as HH:MM or a duration such as 30m or 1h\n"},
-		{[]string{"notify", "dnd", "--until", "23:59"}, "Do Not Disturb: enabled until 23:59\n"},
-	})
-	if f := svc.Focus(); !f.On || f.Reason != notificationsipc.FocusUntil || f.Until.Format("15:04") != "23:59" {
-		t.Errorf("focus after --until = %+v", f)
 	}
 }

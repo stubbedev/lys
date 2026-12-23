@@ -1,9 +1,0 @@
-Dismiss a notification by ID
-
-Usage: lys-shell notify dismiss <ID>
-
-Arguments:
-  <ID>  Notification ID to dismiss
-
-Options:
-  -h, --help  Print help
