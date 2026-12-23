@@ -415,6 +415,7 @@
       "ctl/ops/mail",
       "ctl/ops/media",
       "ctl/ops/network",
+      "ctl/ops/notification",
       "ctl/ops/output",
       "ctl/ops/power",
       "ctl/ops/secret",
@@ -1028,6 +1029,50 @@
     "testExternal": [
       "os",
       "path/filepath",
+      "testing"
+    ]
+  },
+  "ctl/ops/notification": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/distinct",
+      "ctl/ops/internal/latest",
+      "ctl/ops/internal/named",
+      "ctl/ops/internal/switched",
+      "desktop/service/notifications/notifymodel",
+      "desktop/service/notifications/notifypolicy",
+      "lib/desktopnotify",
+      "lib/fdnotify",
+      "lib/third_party/godbus",
+      "shell/service/notificationsipc"
+    ],
+    "external": [
+      "bytes",
+      "cmp",
+      "context",
+      "errors",
+      "fmt",
+      "iter",
+      "slices",
+      "strconv",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "desktop/feed",
+      "lib/dbustest",
+      "lib/dbusx",
+      "lib/fdnotify/fdnotifytest",
+      "lib/shellbus/shellbustest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "path/filepath",
+      "sync",
       "testing"
     ]
   },
