@@ -33,8 +33,7 @@ var (
 		20, 21, 22, 23, 25, 26, 27, 28, 21, 22, 23, 24, 26, 27, 28, 30,
 		22, 23, 24, 26, 27, 28, 30, 31, 23, 24, 25, 27, 28, 30, 31, 33,
 	}
-	scanOrders   = [3]*[64]uint8{&scanZigzag, &scanAltH, &scanAltV}
-	inverseScans = makeInverseScans()
+	scanOrders = [3]*[64]uint8{&scanZigzag, &scanAltH, &scanAltV}
 )
 
 const (

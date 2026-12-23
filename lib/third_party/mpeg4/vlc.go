@@ -103,18 +103,7 @@ func newTcoefLUT(bits int, codes []tcoefCode) []uint32 {
 	return t
 }
 
-var (
-	lutMCBPCI    = newLUT(9, mcbpcI)
-	lutMCBPCP    = newLUT(9, mcbpcP)
-	lutCBPY      = newLUT(6, cbpyCodes)
-	lutDCLuma    = newLUT(11, dcSizeLuma)
-	lutDCChroma  = newLUT(12, dcSizeChroma)
-	lutTcoef     = [2][]uint32{newTcoefLUT(tcoefLUTBits, tcoefIntra[:]), newTcoefLUT(tcoefLUTBits, tcoefInter[:])}
-	lutRVLC      = [2][]uint32{newTcoefLUT(rvlcLUTBits, rvlcIntra[:]), newTcoefLUT(rvlcLUTBits, rvlcInter[:])}
-	lmaxTable    = [2][2][64]int8{makeLmax(tcoefIntra[:]), makeLmax(tcoefInter[:])}
-	rmaxTable    = [2][2][64]int8{makeRmax(tcoefIntra[:]), makeRmax(tcoefInter[:])}
-	dquantDeltas = [4]int{-1, -2, 1, 2}
-)
+var dquantDeltas = [4]int{-1, -2, 1, 2}
 
 func makeLmax(codes []tcoefCode) (t [2][64]int8) {
 	for _, c := range codes {

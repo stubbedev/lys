@@ -33,15 +33,20 @@ type Video struct {
 	from    time.Duration
 }
 
-var msmpeg4 = map[string]bool{
-	"DIV3": true, "MP43": true, "MPG3": true, "DIV4": true, "DIV5": true, "DIV6": true, "DVX3": true,
-	"AP41": true, "COL1": true, "COL0": true, "MP42": true, "DIV2": true, "MPG4": true, "MP41": true,
-	"3IVD": true, "3IV1": true,
+func isMSMPEG4(fourcc string) bool {
+	switch strings.ToUpper(fourcc) {
+	case "DIV3", "MP43", "MPG3", "DIV4", "DIV5", "DIV6", "DVX3",
+		"AP41", "COL1", "COL0", "MP42", "DIV2", "MPG4", "MP41",
+		"3IVD", "3IV1":
+		return true
+	}
+
+	return false
 }
 
 // NewVideo prepares s for decoding; fourcc is the container's codec tag, or empty.
 func NewVideo(s Samples, fourcc string) (*Video, error) {
-	if msmpeg4[strings.ToUpper(fourcc)] {
+	if isMSMPEG4(fourcc) {
 		return nil, ErrUnsupported
 	}
 

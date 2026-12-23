@@ -23,6 +23,8 @@ type Decoder struct {
 
 // NewDecoder returns a decoder; fourcc is the container's codec tag, or empty.
 func NewDecoder(fourcc string) *Decoder {
+	tablesOnce.Do(computeTables)
+
 	return &Decoder{hs: newHeaderState(fourcc)}
 }
 

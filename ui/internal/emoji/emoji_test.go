@@ -2,6 +2,7 @@ package emoji
 
 import (
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -11,7 +12,7 @@ import (
 func TestTableIntegrity(t *testing.T) {
 	seen := map[string]bool{}
 	total := 0
-	for _, c := range Categories {
+	for _, c := range Categories() {
 		if c.Name == "" {
 			t.Error("a category has no name")
 		}
@@ -61,10 +62,24 @@ func TestMatches(t *testing.T) {
 func TestAllMatchesEverythingOnce(t *testing.T) {
 	all := All()
 	total := 0
-	for _, c := range Categories {
+	for _, c := range Categories() {
 		total += len(c.Items)
 	}
 	if len(all) != total || total == 0 {
 		t.Errorf("All = %d, table = %d", len(all), total)
+	}
+}
+
+func TestReadersOfTheTableShareOneParse(t *testing.T) {
+	firsts := make([]*Category, 8)
+	var wg sync.WaitGroup
+	for i := range firsts {
+		wg.Go(func() { firsts[i] = &Categories()[0] })
+	}
+	wg.Wait()
+	for i, first := range firsts {
+		if first != firsts[0] {
+			t.Errorf("reader %d got a table of its own", i)
+		}
 	}
 }

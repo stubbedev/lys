@@ -8008,7 +8008,14 @@
       "math/bits",
       "strconv",
       "strings",
+      "sync",
       "time"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "lib/third_party/oksvg": {
@@ -18874,7 +18881,11 @@
   },
   "ui/internal/emoji": {
     "external": [
-      "strings"
+      "strings",
+      "sync"
+    ],
+    "testImports": [
+      "lib/testbuild"
     ],
     "testExternal": [
       "testing"

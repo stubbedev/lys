@@ -99,7 +99,6 @@ var xvidWeights = [4][9]int32{
 var (
 	xvidWeightSet = [8]int{0, 1, 2, 3, 0, 3, 2, 1}
 	xvidRounding  = [8]int32{65536, 3597, 2260, 1203, 0, 120, 512, 512}
-	xvidBasis     = makeXvidBasis()
 )
 
 func makeXvidBasis() (b [4][8][8]int32) {

@@ -4,5 +4,3 @@ const (
 	mcVector  = false
 	avgVector = false
 )
-
-func dspInit() {}

@@ -7,6 +7,7 @@ package emoji
 
 import (
 	"strings"
+	"sync"
 )
 
 // Emoji is one table entry: the emoji itself, its name, and search
@@ -416,13 +417,22 @@ const table = `
 🕐 one oclock | time clock
 `
 
-// Categories is the parsed table, in order.
-var Categories = parse(table)
+var parsed struct {
+	once       sync.Once
+	categories []Category
+}
+
+// Categories is the table, in order, parsed for its first reader. Its
+// callers share it and do not change it.
+func Categories() []Category {
+	parsed.once.Do(func() { parsed.categories = parse(table) })
+	return parsed.categories
+}
 
 // All flattens the table.
 func All() []Emoji {
 	var out []Emoji
-	for _, c := range Categories {
+	for _, c := range Categories() {
 		out = append(out, c.Items...)
 	}
 	return out

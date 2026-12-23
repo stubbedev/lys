@@ -72,7 +72,7 @@ func (a *Application) EmojiChooser(host Host, onPick func(emoji string)) (*Popov
 			add(emoji.Matches(query, 200))
 			return
 		}
-		for _, cat := range emoji.Categories {
+		for _, cat := range emoji.Categories() {
 			if len(cat.Items) == 0 {
 				continue
 			}

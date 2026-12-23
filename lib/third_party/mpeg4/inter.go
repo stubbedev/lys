@@ -4,8 +4,6 @@ import "encoding/binary"
 
 type mv struct{ x, y int32 }
 
-var lutMVD = newLUT(13, mvdCodes[:])
-
 type mvCell struct {
 	v   mv
 	gen uint32
