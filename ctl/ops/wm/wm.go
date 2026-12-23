@@ -138,7 +138,7 @@ func problems(on op.Service[compositor]) op.Operation {
 
 func dismissNotice(on op.Service[compositor]) op.Operation {
 	return action.New(on, action.Spec[op.None]{
-		Verb:    "dismiss-notice",
+		Verb: "dismiss-notice", Public: true,
 		Summary: "Hide the notice on screen about the config or a failed upgrade",
 		Action:  func(op.None) string { return "dismissconfignotice" },
 	})
@@ -204,7 +204,7 @@ type submapParams struct{ Submap *string }
 
 func submap(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, submapParams, Submap]{
-		Verb: "submap", Effect: op.Write,
+		Verb: "submap", Effect: op.Write, Public: true,
 		Summary: "Print or choose the submap whose binds are in force",
 		Examples: []op.Example{
 			{Args: "resize", Does: "switch to the binds of the submap resize"},
@@ -237,7 +237,7 @@ var layerFields = op.Fields[wmipc.Layer]{
 
 func layers(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, op.None, []wmipc.Layer]{
-		Verb: "layers", Effect: op.Read,
+		Verb: "layers", Effect: op.Read, Public: true,
 		Summary: "List the bars, panels and wallpapers",
 		Run:     func(ctx context.Context, s compositor, _ op.None) ([]wmipc.Layer, error) { return s.Layers(ctx) },
 		View:    layerFields.Table("There are no layer surfaces.", nil),
@@ -261,7 +261,7 @@ type Overview struct {
 
 func overview(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, overviewParams, Overview]{
-		Verb: "overview", Effect: op.Write,
+		Verb: "overview", Effect: op.Write, Public: true,
 		Summary: "Print whether the overview is open, or open and close it",
 		Examples: []op.Example{
 			{Args: "toggle", Does: "open the overview, or close it"},
@@ -294,7 +294,7 @@ type showDesktopParams struct {
 
 func showDesktop(on op.Service[compositor]) op.Operation {
 	return action.New(on, action.Spec[showDesktopParams]{
-		Verb:    "show-desktop",
+		Verb: "show-desktop", Public: true,
 		Summary: "Slide the windows aside to reach the desktop, or back",
 		Params: func(p *showDesktopParams) []op.Param {
 			return []op.Param{
@@ -321,7 +321,7 @@ func castValue(t wmipc.CastTarget) op.Value {
 
 func cast(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, op.None, wmipc.CastTarget]{
-		Verb: "cast", Effect: op.Read,
+		Verb: "cast", Effect: op.Read, Public: true,
 		Summary: "Print what the dynamic screencasts show",
 		Help:    "The cast commands of window and output point them at one.",
 		Run: func(ctx context.Context, s compositor, _ op.None) (wmipc.CastTarget, error) {
@@ -333,7 +333,7 @@ func cast(on op.Service[compositor]) op.Operation {
 
 func stopCast(on op.Service[compositor]) op.Operation {
 	return action.New(on, action.Spec[op.None]{
-		Verb:    "stop-cast",
+		Verb: "stop-cast", Public: true,
 		Summary: "Show nothing in the dynamic screencasts",
 		Action:  func(op.None) string { return "casttarget clear" },
 	})

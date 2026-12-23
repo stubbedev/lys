@@ -2,14 +2,12 @@ package groups
 
 import (
 	"context"
-	"errors"
 	"os"
 	"slices"
 	"sync"
 
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/service/outputs"
-	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 
@@ -107,40 +105,6 @@ func (r *RealDisplays) Edit(ctx context.Context, name string, edit outputs.Edit)
 	}
 	_, err = r.control(ctx).Edit(v, name, edit)
 	return err
-}
-
-func (r *RealDisplays) Mirror(ctx context.Context, output, source string) error {
-	v, err := r.View(ctx)
-	if err != nil {
-		return err
-	}
-	_, err = r.control(ctx).Mirror(v, output, source)
-	return err
-}
-
-func (r *RealDisplays) Unmirror(ctx context.Context, output string) error {
-	v, err := r.View(ctx)
-	if err != nil {
-		return err
-	}
-	_, err = r.control(ctx).Unmirror(v, output)
-	return err
-}
-
-func (r *RealDisplays) MakePrimary(ctx context.Context, output string) error {
-	v, err := r.View(ctx)
-	if err != nil {
-		return err
-	}
-	_, err = r.control(ctx).MakePrimary(v, output)
-	return err
-}
-
-func (r *RealDisplays) ClearPrimary(ctx context.Context) error {
-	if r.kind != compositor.LysWM {
-		return errors.New("displays: clearing the primary output needs lys-wm")
-	}
-	return r.wm.Dispatch(ctx, wmipc.ActionClearPrimaryOutput)
 }
 
 type realLayout struct {

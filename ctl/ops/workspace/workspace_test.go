@@ -24,6 +24,12 @@ func (f *fakeWorkspaces) Workspaces(context.Context) ([]wmipc.Workspace, error) 
 	}, f.Failure
 }
 
+func (f *fakeWorkspaces) Windows(context.Context) ([]wmipc.Window, error) {
+	return []wmipc.Window{
+		{ID: 3, AppID: "foot"}, {ID: 4, AppID: "editor"}, {ID: 5, AppID: "foot"}, {ID: 6, AppID: "chat"},
+	}, f.Failure
+}
+
 func (f *fakeWorkspaces) Outputs(context.Context) ([]wmipc.Output, error) {
 	return []wmipc.Output{{Name: "DP-1", Description: "LG"}}, f.Failure
 }

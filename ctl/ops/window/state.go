@@ -47,7 +47,7 @@ func onOff(on bool) string {
 
 func float(on op.Service[windows]) op.Operation {
 	return op.New(on, op.Spec[windows, stateParams, State]{
-		Verb: "float", Effect: op.Write,
+		Verb: "float", Effect: op.Write, Public: true,
 		Summary: "Print or set whether the focused window floats",
 		Help:    stateHelp,
 		Params:  func(p *stateParams) []op.Param { return []op.Param{p.param()} },
@@ -76,7 +76,7 @@ type fullscreenParams struct {
 
 func fullscreen(on op.Service[windows]) op.Operation {
 	return op.New(on, op.Spec[windows, fullscreenParams, State]{
-		Verb: "fullscreen", Effect: op.Write,
+		Verb: "fullscreen", Effect: op.Write, Public: true,
 		Summary: "Print or set whether the focused window covers its output",
 		Help:    stateHelp,
 		Examples: []op.Example{
@@ -101,7 +101,7 @@ func fullscreen(on op.Service[windows]) op.Operation {
 
 func maximize(on op.Service[windows]) op.Operation {
 	return op.New(on, op.Spec[windows, stateParams, State]{
-		Verb: "maximize", Effect: op.Write,
+		Verb: "maximize", Effect: op.Write, Public: true,
 		Summary: "Print or set whether the focused window fills the usable area",
 		Help:    stateHelp + " A maximized window leaves the bars in sight.",
 		Params:  func(p *stateParams) []op.Param { return []op.Param{p.param()} },
@@ -115,7 +115,7 @@ func maximize(on op.Service[windows]) op.Operation {
 
 func pin(on op.Service[windows]) op.Operation {
 	return op.New(on, op.Spec[windows, stateParams, State]{
-		Verb: "pin", Effect: op.Write,
+		Verb: "pin", Effect: op.Write, Public: true,
 		Summary: "Print or set whether the focused window stays on every workspace",
 		Help:    stateHelp + " A tiled window floats first.",
 		Params:  func(p *stateParams) []op.Param { return []op.Param{p.param()} },
@@ -129,7 +129,7 @@ func pin(on op.Service[windows]) op.Operation {
 
 func swallow(on op.Service[windows]) op.Operation {
 	return op.New(on, op.Spec[windows, stateParams, State]{
-		Verb: "swallow", Effect: op.Write,
+		Verb: "swallow", Effect: op.Write, Public: true,
 		Summary: "Print or set whether the focused window hides its terminal",
 		Help:    stateHelp + " It is on for a window shown in place of the terminal it was started from.",
 		Params:  func(p *stateParams) []op.Param { return []op.Param{p.param()} },

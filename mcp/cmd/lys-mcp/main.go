@@ -15,12 +15,16 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/calendar"
 	"github.com/stubbedev/lys/ctl/ops/media"
 	"github.com/stubbedev/lys/ctl/ops/network"
+	"github.com/stubbedev/lys/ctl/ops/output"
 	"github.com/stubbedev/lys/ctl/ops/power"
 	"github.com/stubbedev/lys/ctl/ops/session"
 	"github.com/stubbedev/lys/ctl/ops/system"
 	"github.com/stubbedev/lys/ctl/ops/tray"
 	"github.com/stubbedev/lys/ctl/ops/vpn"
 	"github.com/stubbedev/lys/ctl/ops/wifi"
+	"github.com/stubbedev/lys/ctl/ops/window"
+	"github.com/stubbedev/lys/ctl/ops/wm"
+	"github.com/stubbedev/lys/ctl/ops/workspace"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/mcp"
@@ -96,21 +100,19 @@ func main() {
 
 func desktopGroups(connections *dial.Connections, sessionBus, systemBus *dbus.Conn) []mcp.Group {
 	secrets := groups.NewRealSecrets(sessionBus)
-	wm := wmclient.Session(os.Getenv)
 	operations := mcp.NounGroups([]op.Noun{
 		audio.Noun(connections), calendar.Noun(connections), media.Noun(connections), network.Noun(connections),
-		power.Noun(connections), session.Noun(connections), system.Noun(), tray.Noun(connections), vpn.Noun(connections),
-		wifi.Noun(connections),
+		output.Noun(connections), power.Noun(connections), session.Noun(connections), system.Noun(), tray.Noun(connections),
+		vpn.Noun(connections), wifi.Noun(connections), window.Noun(), wm.Noun(), workspace.Noun(),
 	})
 	return append(operations,
 		groups.NewMailGroup(groups.NewRealMail(sessionBus)),
-		groups.NewWindowsGroup(wm),
 		groups.NewNotificationsGroup(groups.NewRealNotifications(sessionBus)),
 		groups.NewClipboardGroup(clipboardipc.NewClient(sessionBus)),
 		groups.NewFilesGroup(groups.NewRealFiles(sessionBus, systemBus)),
 		groups.NewAppsGroup(groups.NewRealApps()),
 		groups.NewCaptureGroup(screenshotipc.NewClient(sessionBus), recorderipc.NewClient(sessionBus)),
-		groups.NewDisplaysGroup(groups.NewRealDisplays(wm)),
+		groups.NewDisplaysGroup(groups.NewRealDisplays(wmclient.Session(os.Getenv))),
 		groups.NewSecretsGroup(secrets, secrets),
 		groups.NewSettingsGroup(groups.NewRealSettings()),
 		groups.NewLauncherGroup(launcherbus.NewClient(sessionBus)),

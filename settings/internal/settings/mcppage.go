@@ -31,7 +31,10 @@ const (
 // them read-only and offers them to the deny and confirm pickers.
 var mcpKnownTools = map[string][]string{
 	"mail":          {"mail.accounts", "mail.folders", "mail.list", "mail.inboxes", "mail.unread", "mail.search", "mail.thread", "mail.envelope", "mail.body", "mail.attachment", "mail.mark_read", "mail.mark_unread", "mail.flag", "mail.archive", "mail.move", "mail.trash", "mail.delete", "mail.sync", "mail.identities", "mail.send", "mail.save_draft", "mail.draft", "mail.resume_draft", "mail.open", "mail.reply", "mail.reply_all", "mail.forward", "mail.compose", "mail.drafts"},
-	"windows":       {"windows.list", "windows.workspaces", "windows.active", "windows.focus", "windows.close", "windows.move", "windows.float", "windows.fullscreen", "windows.minimize", "windows.restore", "windows.switch_workspace", "windows.overview", "windows.zoom", "windows.dispatch", "windows.keybindings"},
+	"output":        {"output_list", "output_show", "output_focus", "output_power", "output_primary", "output_clear_primary", "output_mirror", "output_unmirror", "output_create", "output_remove", "output_zoom", "output_cast", "output_brightness", "output_resume_auto_brightness", "output_night_light", "output_preview_night_light"},
+	"window":        {"window_list", "window_show", "window_icon", "window_focus", "window_close", "window_minimize", "window_restore", "window_summon", "window_float", "window_fullscreen", "window_maximize", "window_pin", "window_swallow", "window_move", "window_swap", "window_resize", "window_place", "window_move_to_workspace", "window_move_to_output", "window_move_to_scratchpad", "window_group", "window_regroup", "window_tab", "window_lock_tabs", "window_equalize", "window_consume", "window_expel", "window_center", "window_column_width", "window_column_layout", "window_set", "window_cast"},
+	"workspace":     {"workspace_list", "workspace_focus", "workspace_move_to_output", "workspace_swap", "workspace_arrange", "workspace_layouts", "workspace_set_layout", "workspace_scratchpads", "workspace_scratchpad", "workspace_hide_scratchpad"},
+	"wm":            {"wm_status", "wm_reload", "wm_problems", "wm_dismiss_notice", "wm_dispatch", "wm_binds", "wm_submap", "wm_layers", "wm_overview", "wm_show_desktop", "wm_cast", "wm_stop_cast"},
 	"audio":         {"audio_status", "audio_volume", "audio_mute", "audio_list", "audio_use", "audio_apps", "audio_move", "audio_cards", "audio_profile"},
 	"media":         {"media_list", "media_status", "media_play", "media_pause", "media_toggle", "media_stop", "media_next", "media_previous", "media_position", "media_shuffle", "media_loop", "media_use", "media_lyrics"},
 	"notifications": {"notifications.history", "notifications.search", "notifications.status", "notifications.post", "notifications.dismiss", "notifications.clear", "notifications.dnd", "notifications.dnd_until"},
@@ -43,7 +46,7 @@ var mcpKnownTools = map[string][]string{
 	"capture":       {"capture.output", "capture.region", "capture.window", "capture.ocr", "capture.qr", "capture.pick_color", "capture.record_start", "capture.record_stop", "capture.record_pause", "capture.record_resume", "capture.replay_start", "capture.replay_stop", "capture.replay_save"},
 	"tray":          {"tray_list", "tray_activate", "tray_menu", "tray_choose"},
 	"calendar":      {"calendar_list", "calendar_events", "calendar_show", "calendar_next", "calendar_join"},
-	"displays":      {"displays.list", "displays.set_mode", "displays.set_scale", "displays.set_rotation", "displays.set_enabled", "displays.mirror", "displays.unmirror", "displays.set_primary"},
+	"displays":      {"displays.list", "displays.set_mode", "displays.set_scale", "displays.set_rotation", "displays.set_enabled"},
 	"network":       {"network_status", "network_airplane", "network_list", "network_show", "network_connect", "network_disconnect", "network_autoconnect", "network_proxy", "network_forget"},
 	"wifi":          {"wifi_status", "wifi_power", "wifi_list", "wifi_scan", "wifi_connect", "wifi_disconnect", "wifi_forget"},
 	"vpn":           {"vpn_status", "vpn_list", "vpn_show", "vpn_connect", "vpn_disconnect"},

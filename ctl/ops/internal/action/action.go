@@ -26,22 +26,25 @@ type Spec[P any] struct {
 	Examples []op.Example
 	// Effect is op.Write unless it is given.
 	Effect op.Effect
+	// Public is that of the operation.
+	Public bool
 	Params func(*P) []op.Param
 	Action func(P) string
 }
 
 // New declares the command on a service that runs actions.
 func New[S Runner, P any](on op.Service[S], spec Spec[P]) op.Operation {
-	return Through(on, spec, func(ctx context.Context, s S, _ P, action string) error { return s.Dispatch(ctx, action) })
+	return Through(on, spec, func(ctx context.Context, s S, p P, act func(P) string) error { return s.Dispatch(ctx, act(p)) })
 }
 
-// Through declares the command on a service that run makes run the action.
-func Through[S, P any](on op.Service[S], spec Spec[P], run func(ctx context.Context, s S, p P, action string) error) op.Operation {
+// Through declares the command on a service that run makes run the action,
+// which act makes of the parameters.
+func Through[S, P any](on op.Service[S], spec Spec[P], run func(ctx context.Context, s S, p P, act func(P) string) error) op.Operation {
 	return op.New(on, op.Spec[S, P, op.None]{
-		Verb: spec.Verb, Effect: cmp.Or(spec.Effect, op.Write),
+		Verb: spec.Verb, Effect: cmp.Or(spec.Effect, op.Write), Public: spec.Public,
 		Summary: spec.Summary, Help: spec.Help, Examples: spec.Examples, Params: spec.Params,
 		Run: func(ctx context.Context, s S, p P) (op.None, error) {
-			return op.None{}, run(ctx, s, p, spec.Action(p))
+			return op.None{}, run(ctx, s, p, spec.Action)
 		},
 		View: op.Done,
 	})

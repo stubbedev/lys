@@ -11,14 +11,10 @@ import (
 )
 
 type fakeDisplays struct {
-	view     outputs.View
-	viewErr  error
-	editErr  error
-	edits    []string
-	mirrors  []string
-	unmirror []string
-	primary  []string
-	clear    int
+	view    outputs.View
+	viewErr error
+	editErr error
+	edits   []string
 }
 
 func (f *fakeDisplays) View(context.Context) (outputs.View, error) { return f.view, f.viewErr }
@@ -42,26 +38,6 @@ func (f *fakeDisplays) Edit(_ context.Context, name string, edit outputs.Edit) e
 	f.view.Heads[i].Scale = settings[i].Scale
 	f.view.Heads[i].Transform = settings[i].Transform
 	f.edits = append(f.edits, name)
-	return nil
-}
-
-func (f *fakeDisplays) Mirror(_ context.Context, output, source string) error {
-	f.mirrors = append(f.mirrors, output+">"+source)
-	return nil
-}
-
-func (f *fakeDisplays) Unmirror(_ context.Context, output string) error {
-	f.unmirror = append(f.unmirror, output)
-	return nil
-}
-
-func (f *fakeDisplays) MakePrimary(_ context.Context, output string) error {
-	f.primary = append(f.primary, output)
-	return nil
-}
-
-func (f *fakeDisplays) ClearPrimary(context.Context) error {
-	f.clear++
 	return nil
 }
 
@@ -120,21 +96,6 @@ func TestDisplaysListAndEdits(t *testing.T) {
 	if fd.view.Heads[0].Enabled {
 		t.Fatal("DP-1 still enabled")
 	}
-	if _, err := callTool(t, g, mcp.DefaultSettings(), nil, "displays.mirror", `{"output":"HDMI-A-1","source":"DP-1"}`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := callTool(t, g, mcp.DefaultSettings(), nil, "displays.unmirror", `{"output":"DP-2"}`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := callTool(t, g, mcp.DefaultSettings(), nil, "displays.set_primary", `{"output":"HDMI-A-1"}`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := callTool(t, g, mcp.DefaultSettings(), nil, "displays.set_primary", `{}`); err != nil {
-		t.Fatal(err)
-	}
-	if len(fd.mirrors) != 1 || len(fd.unmirror) != 1 || len(fd.primary) != 1 || fd.clear != 1 {
-		t.Fatalf("roles mirror=%v unmirror=%v primary=%v clear=%d", fd.mirrors, fd.unmirror, fd.primary, fd.clear)
-	}
 }
 
 func TestDisplaysRefusesBadValuesAndServiceErrors(t *testing.T) {
@@ -144,8 +105,6 @@ func TestDisplaysRefusesBadValuesAndServiceErrors(t *testing.T) {
 		{"displays.set_mode", `{"output":"NOPE","width":1920,"height":1080}`},
 		{"displays.set_scale", `{"output":"DP-1","scale":0}`},
 		{"displays.set_rotation", `{"output":"DP-1","rotation":"sideways"}`},
-		{"displays.mirror", `{"output":"DP-1"}`},
-		{"displays.unmirror", `{}`},
 	} {
 		if _, err := callTool(t, g, mcp.DefaultSettings(), nil, tc.tool, tc.args); err == nil {
 			t.Errorf("%s %s: no error", tc.tool, tc.args)

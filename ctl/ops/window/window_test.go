@@ -28,8 +28,8 @@ func newFake() *fakeWindows {
 	}}
 }
 
-func (f *fakeWindows) DispatchTo(ctx context.Context, _ wmipc.WindowID, action string) error {
-	return f.Dispatch(ctx, action)
+func (f *fakeWindows) DispatchTo(ctx context.Context, window *wmipc.WindowID, act func(*wmipc.WindowID) string) error {
+	return f.Dispatch(ctx, act(window))
 }
 
 func (f *fakeWindows) DispatchAnywhere(ctx context.Context, action string) error {

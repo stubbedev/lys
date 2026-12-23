@@ -63,7 +63,7 @@ type brightnessParams struct {
 
 func setBrightness(on op.Service[backlights], from op.Service[outputs]) op.Operation {
 	return op.New(on, op.Spec[backlights, brightnessParams, Brightness]{
-		Verb: "brightness", Effect: op.Write,
+		Verb: "brightness", Effect: op.Write, Public: true,
 		Summary: "Print or set how bright an output is",
 		Help:    "Without LEVEL the brightness is printed. A change stops at the lowest level that the config of lys-shell allows, and the level it reached is printed.",
 		Examples: []op.Example{
@@ -153,7 +153,7 @@ func nameOfFocused(ctx context.Context, compositor outputs) (string, error) {
 
 func resumeAutoBrightness(on op.Service[autoBrightness]) op.Operation {
 	return op.New(on, op.Spec[autoBrightness, op.None, op.None]{
-		Verb: "resume-auto-brightness", Effect: op.Write,
+		Verb: "resume-auto-brightness", Effect: op.Write, Public: true,
 		Summary: "Let the light in the room set the brightness again",
 		Help:    "Automatic brightness pauses when the brightness is changed by hand.",
 		Run: func(ctx context.Context, a autoBrightness, _ op.None) (op.None, error) {
@@ -179,7 +179,7 @@ type nightLightParams struct{ State *op.Switch }
 
 func setNightLight(on op.Service[nightLight]) op.Operation {
 	return op.New(on, op.Spec[nightLight, nightLightParams, NightLight]{
-		Verb: "night-light", Effect: op.Write,
+		Verb: "night-light", Effect: op.Write, Public: true,
 		Summary:  "Print or set whether the outputs show warmer colours for the night",
 		Help:     "Without STATE it is printed, with the colour temperature while it is on. A schedule turns it on or off again at its next change.",
 		Examples: []op.Example{{Args: "toggle", Does: "turn it on, or off when it is on"}},
@@ -208,7 +208,7 @@ type previewParams struct{ Kelvin uint32 }
 
 func previewNightLight(on op.Service[nightLight]) op.Operation {
 	return op.New(on, op.Spec[nightLight, previewParams, op.None]{
-		Verb: "preview-night-light", Effect: op.Write,
+		Verb: "preview-night-light", Effect: op.Write, Public: true,
 		Summary:  fmt.Sprintf("Show a colour temperature for %d seconds", nightlightipc.PreviewLength/time.Second),
 		Help:     "Afterwards the outputs show what they did before, the night light when it is on.",
 		Examples: []op.Example{{Args: "3000", Does: "see how warm 3000 kelvin is"}},

@@ -41,10 +41,6 @@ type DisplayRow struct {
 type DisplaysService interface {
 	View(context.Context) (outputs.View, error)
 	Edit(context.Context, string, outputs.Edit) error
-	Mirror(context.Context, string, string) error
-	Unmirror(context.Context, string) error
-	MakePrimary(context.Context, string) error
-	ClearPrimary(context.Context) error
 }
 
 type DisplaysGroup struct {
@@ -278,70 +274,6 @@ func (g *DisplaysGroup) Tools() []mcp.Tool {
 			}
 			return a.Output, outputs.TurnOff(), nil
 		}),
-		{
-			Name: "displays.mirror", Description: "Make one output mirror another on lys-wm.",
-			Effect:      op.Write,
-			InputSchema: mcp.Schema(map[string]any{"output": mcp.Str("Mirror output"), "source": mcp.Str("Source output")}, "output", "source"),
-			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				var a struct {
-					Output string `json:"output"`
-					Source string `json:"source"`
-				}
-				if err := decodeInto(raw, &a); err != nil {
-					return mcp.Result{}, err
-				}
-				if a.Output == "" || a.Source == "" {
-					return mcp.Result{}, errors.New("output and source are required")
-				}
-				if err := g.svc.Mirror(ctx, a.Output, a.Source); err != nil {
-					return mcp.Result{}, err
-				}
-				return mcp.Result{Data: map[string]any{"output": a.Output, "mirror_of": a.Source}}, nil
-			},
-		},
-		{
-			Name: "displays.unmirror", Description: "Stop an output mirroring another on lys-wm.",
-			Effect:      op.Write,
-			InputSchema: mcp.Schema(map[string]any{"output": mcp.Str("Output")}, "output"),
-			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				var a struct {
-					Output string `json:"output"`
-				}
-				if err := decodeInto(raw, &a); err != nil {
-					return mcp.Result{}, err
-				}
-				if a.Output == "" {
-					return mcp.Result{}, errors.New("output is required")
-				}
-				if err := g.svc.Unmirror(ctx, a.Output); err != nil {
-					return mcp.Result{}, err
-				}
-				return mcp.Result{Data: map[string]any{"output": a.Output, "unmirrored": true}}, nil
-			},
-		},
-		{
-			Name: "displays.set_primary", Description: "Make an output primary on lys-wm, or clear the primary output when empty.",
-			Effect:      op.Write,
-			InputSchema: mcp.Schema(map[string]any{"output": mcp.Str("Output; empty clears primary")}),
-			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				var a struct {
-					Output string `json:"output"`
-				}
-				if err := decodeInto(raw, &a); err != nil {
-					return mcp.Result{}, err
-				}
-				if a.Output == "" {
-					if err := g.svc.ClearPrimary(ctx); err != nil {
-						return mcp.Result{}, err
-					}
-					return mcp.Result{Data: map[string]any{"primary": ""}}, nil
-				}
-				if err := g.svc.MakePrimary(ctx, a.Output); err != nil {
-					return mcp.Result{}, err
-				}
-				return mcp.Result{Data: map[string]any{"primary": a.Output}}, nil
-			},
-		},
 	}
 }
 

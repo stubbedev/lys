@@ -20,8 +20,9 @@ import (
 type windows interface {
 	// Dispatch runs actions on the focused window.
 	action.Runner
-	// DispatchTo runs an action on the window it names.
-	DispatchTo(ctx context.Context, window wmipc.WindowID, action string) error
+	// DispatchTo runs the action that act makes for a window, nil for the
+	// focused one.
+	DispatchTo(ctx context.Context, window *wmipc.WindowID, act func(*wmipc.WindowID) string) error
 	// DispatchAnywhere runs an action on a window that lys-wm picks.
 	DispatchAnywhere(ctx context.Context, action string) error
 	action.WindowLister
@@ -42,8 +43,8 @@ func Noun() op.Noun {
 // service is lys-wm over its socket.
 type service struct{ *wmclient.Client }
 
-func (s service) DispatchTo(ctx context.Context, _ wmipc.WindowID, action string) error {
-	return s.Dispatch(ctx, action)
+func (s service) DispatchTo(ctx context.Context, window *wmipc.WindowID, act func(*wmipc.WindowID) string) error {
+	return s.Dispatch(ctx, act(window))
 }
 
 func (s service) DispatchAnywhere(ctx context.Context, action string) error {

@@ -59,11 +59,14 @@ func (l limited) Dispatch(ctx context.Context, actions ...string) error {
 	return l.windows.Dispatch(ctx, actions...)
 }
 
-func (l limited) DispatchTo(ctx context.Context, window wmipc.WindowID, action string) error {
-	if _, err := find(ctx, l, &window); err != nil {
+// DispatchTo names the focused window too, so that the action is not done to
+// another one that gets the focus meanwhile.
+func (l limited) DispatchTo(ctx context.Context, window *wmipc.WindowID, act func(*wmipc.WindowID) string) error {
+	w, err := find(ctx, l, window)
+	if err != nil {
 		return err
 	}
-	return l.windows.DispatchTo(ctx, window, action)
+	return l.windows.DispatchTo(ctx, &w.ID, act)
 }
 
 func (l limited) DispatchAnywhere(ctx context.Context, do string) error {

@@ -50,25 +50,19 @@ func (t *target) UnmarshalText(text []byte) error {
 
 type focusParams struct{ Window target }
 
-// to runs an action on the window with that ID, or on one that lys-wm picks.
-func to(ctx context.Context, s windows, window *wmipc.WindowID, action string) error {
-	if window == nil {
-		return s.DispatchAnywhere(ctx, action)
-	}
-	return s.DispatchTo(ctx, *window, action)
+// to runs an action on the window it names, or on the focused one.
+func to(ctx context.Context, s windows, p windowParams, act func(windowParams) string) error {
+	return s.DispatchTo(ctx, p.Window, func(window *wmipc.WindowID) string { return act(windowParams{window}) })
 }
 
-// toWindow runs an action on the window it names, or on the focused one.
-func toWindow(ctx context.Context, s windows, p windowParams, action string) error {
-	if p.Window == nil {
-		return s.Dispatch(ctx, action)
-	}
-	return s.DispatchTo(ctx, *p.Window, action)
+// anywhere runs an action on a window that lys-wm picks.
+func anywhere[P any](ctx context.Context, s windows, p P, act func(P) string) error {
+	return s.DispatchAnywhere(ctx, act(p))
 }
 
 func focus(on op.Service[windows]) op.Operation {
 	return action.Through(on, action.Spec[focusParams]{
-		Verb:    "focus",
+		Verb: "focus", Public: true,
 		Summary: "Focus a window",
 		Help:    "A window on another workspace is shown there, and a minimized one comes back. Besides an ID, WINDOW is left, right, up or down, last for the window focused before, urgent for one that asks for attention, floating or tiled for the windows of that kind on the workspace, or parent and child for the group around the focused window and back.",
 		Examples: []op.Example{
@@ -91,14 +85,17 @@ func focus(on op.Service[windows]) op.Operation {
 				})}
 		},
 		Action: func(p focusParams) string { return p.Window.action },
-	}, func(ctx context.Context, s windows, p focusParams, action string) error {
-		return to(ctx, s, p.Window.window, action)
+	}, func(ctx context.Context, s windows, p focusParams, act func(focusParams) string) error {
+		if p.Window.window == nil {
+			return anywhere(ctx, s, p, act)
+		}
+		return s.DispatchTo(ctx, p.Window.window, func(*wmipc.WindowID) string { return act(p) })
 	})
 }
 
 func closeWindow(on op.Service[windows]) op.Operation {
 	return action.Through(on, action.Spec[windowParams]{
-		Verb:    "close",
+		Verb: "close", Public: true,
 		Summary: "Ask a window to close",
 		Params:  func(p *windowParams) []op.Param { return []op.Param{windowArg(on, &p.Window)} },
 		Action: func(p windowParams) string {
@@ -107,28 +104,31 @@ func closeWindow(on op.Service[windows]) op.Operation {
 			}
 			return action.With("closewindow", action.Window(p.Window))
 		},
-	}, toWindow)
+	}, to)
 }
 
 func minimize(on op.Service[windows]) op.Operation {
 	return action.Through(on, action.Spec[windowParams]{
-		Verb:    "minimize",
+		Verb: "minimize", Public: true,
 		Summary: "Hide a window with its dialogs",
 		Params:  func(p *windowParams) []op.Param { return []op.Param{windowArg(on, &p.Window)} },
 		Action:  func(p windowParams) string { return action.With("minimize", action.Window(p.Window)) },
-	}, toWindow)
+	}, to)
 }
 
 func restore(on op.Service[windows]) op.Operation {
 	return action.Through(on, action.Spec[windowParams]{
-		Verb:    "restore",
+		Verb: "restore", Public: true,
 		Summary: "Bring a minimized window back and focus it",
 		Params: func(p *windowParams) []op.Param {
 			return []op.Param{op.OptionalArg("window", &p.Window, "The ID of the window, the one minimized last when left out").Completing(minimized(on))}
 		},
 		Action: func(p windowParams) string { return action.With("restore", action.Window(p.Window)) },
-	}, func(ctx context.Context, s windows, p windowParams, action string) error {
-		return to(ctx, s, p.Window, action)
+	}, func(ctx context.Context, s windows, p windowParams, act func(windowParams) string) error {
+		if p.Window == nil {
+			return anywhere(ctx, s, p, act)
+		}
+		return to(ctx, s, p, act)
 	})
 }
 
@@ -137,10 +137,6 @@ func minimized(on op.Service[windows]) func(context.Context) ([]op.Candidate, er
 		all, err := s.Windows(ctx)
 		return slices.DeleteFunc(all, func(w wmipc.Window) bool { return !w.Minimized }), err
 	}, action.WindowCandidate)
-}
-
-func anywhere[P any](ctx context.Context, s windows, _ P, action string) error {
-	return s.DispatchAnywhere(ctx, action)
 }
 
 type summonParams struct{ App, Command string }
@@ -167,7 +163,7 @@ type workspaceParams struct {
 
 func moveToWorkspace(on op.Service[windows]) op.Operation {
 	return action.New(on, action.Spec[workspaceParams]{
-		Verb:    "move-to-workspace",
+		Verb: "move-to-workspace", Public: true,
 		Summary: "Move the focused window to a workspace",
 		Help:    action.WorkspaceHelp,
 		Examples: []op.Example{
@@ -190,7 +186,7 @@ type outputParams struct{ Output string }
 
 func moveToOutput(on op.Service[windows]) op.Operation {
 	return action.New(on, action.Spec[outputParams]{
-		Verb:    "move-to-output",
+		Verb: "move-to-output", Public: true,
 		Summary: "Move the focused window to an output and focus it there",
 		Params: func(p *outputParams) []op.Param {
 			return []op.Param{action.TowardOutput(on, "output", &p.Output, "The output")}
@@ -203,7 +199,7 @@ type scratchpadParams struct{ Scratchpad string }
 
 func moveToScratchpad(on op.Service[windows]) op.Operation {
 	return action.New(on, action.Spec[scratchpadParams]{
-		Verb:    "move-to-scratchpad",
+		Verb: "move-to-scratchpad", Public: true,
 		Summary: "Move the focused window into a scratchpad",
 		Params: func(p *scratchpadParams) []op.Param {
 			return []op.Param{op.Arg("scratchpad", &p.Scratchpad, "The name of the scratchpad").Completing(action.Scratchpads(on))}

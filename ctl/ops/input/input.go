@@ -185,7 +185,7 @@ type stickyParams struct{ State onOff }
 
 func stickyKeys(on op.Service[inputs]) op.Operation {
 	return action.New(on, action.Spec[stickyParams]{
-		Verb:    "sticky-keys",
+		Verb: "sticky-keys", Public: true,
 		Summary: "Let a modifier pressed alone hold for the next key",
 		Help:    "Pressed twice, the modifier stays on until it is pressed again.",
 		Params: func(p *stickyParams) []op.Param {
@@ -218,7 +218,7 @@ type slowParams struct{ Delay delay }
 
 func slowKeys(on op.Service[inputs]) op.Operation {
 	return action.New(on, action.Spec[slowParams]{
-		Verb:     "slow-keys",
+		Verb: "slow-keys", Public: true,
 		Summary:  "Take a key only once it was held for a time",
 		Examples: []op.Example{{Args: "300ms", Does: "ignore keys that are only brushed"}, {Args: "off", Does: "take every key at once"}},
 		Params: func(p *slowParams) []op.Param {

@@ -47,6 +47,8 @@ func TestWhatAskedBeforeItWasAnOperationStillAsks(t *testing.T) {
 		{"power.logout", "session_logout", "{}"},
 		{"power.reboot", "session_reboot", "{}"},
 		{"power.shutdown", "session_shutdown", "{}"},
+		{"windows.close", "window_close", `{"window":7}`},
+		{"windows.dispatch", "wm_dispatch", `{"action":["closewindow 7"]}`},
 	} {
 		if _, outcome, _ := reg.Call(t.Context(), tool.now, json.RawMessage(tool.args)); outcome != mcp.OutcomeDenied || asked.asked != i+1 {
 			t.Errorf("%s, which was %s, ended with %s and %d questions, want it refused", tool.now, tool.before, outcome, asked.asked)

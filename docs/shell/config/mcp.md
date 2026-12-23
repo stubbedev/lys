@@ -46,6 +46,7 @@ mcp:
     - session_suspend
     - secrets.read
     - secrets.vault_field
+    - window_close
 ```
 
 

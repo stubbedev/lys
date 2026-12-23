@@ -6409,7 +6409,8 @@
             "network_proxy",
             "session_suspend",
             "secrets.read",
-            "secrets.vault_field"
+            "secrets.vault_field",
+            "window_close"
           ],
           "description": "Tool patterns that require confirmation in a shell dialog."
         },
@@ -13200,7 +13201,8 @@
           "network_proxy",
           "session_suspend",
           "secrets.read",
-          "secrets.vault_field"
+          "secrets.vault_field",
+          "window_close"
         ],
         "deny": {
           "groups": [],

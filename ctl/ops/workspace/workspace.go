@@ -18,6 +18,7 @@ import (
 // workspaces is what the operations need of lys-wm.
 type workspaces interface {
 	action.Runner
+	action.WindowLister
 	action.WorkspaceLister
 	action.OutputLister
 	action.ScratchpadLister
@@ -31,6 +32,7 @@ func Noun() op.Noun {
 }
 
 func noun(on op.Service[workspaces]) op.Noun {
+	on = op.Within(on, func(w workspaces, limits op.Limits) workspaces { return limited{workspaces: w, limits: limits} })
 	return op.Noun{
 		Name:    "workspace",
 		Area:    op.Compositor,
@@ -55,7 +57,7 @@ var workspaceFields = op.Fields[wmipc.Workspace]{
 
 func list(on op.Service[workspaces]) op.Operation {
 	return op.New(on, op.Spec[workspaces, op.None, []wmipc.Workspace]{
-		Verb: "list", Effect: op.Read,
+		Verb: "list", Effect: op.Read, Public: true,
 		Summary: "List the open workspaces and mark the focused one",
 		Run: func(ctx context.Context, s workspaces, _ op.None) ([]wmipc.Workspace, error) {
 			return s.Workspaces(ctx)
@@ -68,7 +70,7 @@ type focusParams struct{ Workspace string }
 
 func focus(on op.Service[workspaces]) op.Operation {
 	return action.New(on, action.Spec[focusParams]{
-		Verb:    "focus",
+		Verb: "focus", Public: true,
 		Summary: "Show a workspace and focus it",
 		Help:    action.WorkspaceHelp,
 		Examples: []op.Example{
@@ -86,7 +88,7 @@ type outputParams struct{ Output string }
 
 func moveToOutput(on op.Service[workspaces]) op.Operation {
 	return action.New(on, action.Spec[outputParams]{
-		Verb:    "move-to-output",
+		Verb: "move-to-output", Public: true,
 		Summary: "Move the focused workspace with its windows to an output",
 		Params: func(p *outputParams) []op.Param {
 			return []op.Param{action.TowardOutput(on, "output", &p.Output, "The output")}
@@ -99,7 +101,7 @@ type swapParams struct{ First, Second string }
 
 func swap(on op.Service[workspaces]) op.Operation {
 	return action.New(on, action.Spec[swapParams]{
-		Verb:    "swap",
+		Verb: "swap", Public: true,
 		Summary: "Swap the workspaces two outputs show",
 		Params: func(p *swapParams) []op.Param {
 			return []op.Param{
@@ -120,7 +122,7 @@ type arrangeParams struct{ As arrangement }
 
 func arrange(on op.Service[workspaces]) op.Operation {
 	return action.New(on, action.Spec[arrangeParams]{
-		Verb:    "arrange",
+		Verb: "arrange", Public: true,
 		Summary: "Lay out the focused workspace as a tree or a strip of columns",
 		Help:    "A tree is of splits and tab groups. A strip scrolls sideways, and each window that is not nested becomes a column of it.",
 		Params: func(p *arrangeParams) []op.Param {
@@ -195,7 +197,7 @@ var scratchpadFields = op.Fields[wmipc.Scratchpad]{
 
 func scratchpads(on op.Service[workspaces]) op.Operation {
 	return op.New(on, op.Spec[workspaces, op.None, []wmipc.Scratchpad]{
-		Verb: "scratchpads", Effect: op.Read,
+		Verb: "scratchpads", Effect: op.Read, Public: true,
 		Summary: "List the scratchpads and mark those that show",
 		Run: func(ctx context.Context, s workspaces, _ op.None) ([]wmipc.Scratchpad, error) {
 			return s.Scratchpads(ctx)
@@ -208,7 +210,7 @@ type scratchpadParams struct{ Scratchpad string }
 
 func scratchpad(on op.Service[workspaces]) op.Operation {
 	return action.New(on, action.Spec[scratchpadParams]{
-		Verb:    "scratchpad",
+		Verb: "scratchpad", Public: true,
 		Summary: "Show a scratchpad over the focused output, or hide it there",
 		Params: func(p *scratchpadParams) []op.Param {
 			return []op.Param{op.Arg("scratchpad", &p.Scratchpad, "The name of the scratchpad").Completing(action.Scratchpads(on))}
@@ -219,7 +221,7 @@ func scratchpad(on op.Service[workspaces]) op.Operation {
 
 func hideScratchpad(on op.Service[workspaces]) op.Operation {
 	return action.New(on, action.Spec[op.None]{
-		Verb:    "hide-scratchpad",
+		Verb: "hide-scratchpad", Public: true,
 		Summary: "Hide the scratchpad over the focused output",
 		Action:  func(op.None) string { return "scratchpad hide" },
 	})

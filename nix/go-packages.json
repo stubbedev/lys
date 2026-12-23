@@ -1879,7 +1879,8 @@
       "context",
       "encoding/json/v2",
       "errors",
-      "fmt"
+      "fmt",
+      "slices"
     ],
     "testImports": [
       "ctl/cli/actiontest",
@@ -13341,12 +13342,16 @@
       "ctl/ops/calendar",
       "ctl/ops/media",
       "ctl/ops/network",
+      "ctl/ops/output",
       "ctl/ops/power",
       "ctl/ops/session",
       "ctl/ops/system",
       "ctl/ops/tray",
       "ctl/ops/vpn",
       "ctl/ops/wifi",
+      "ctl/ops/window",
+      "ctl/ops/wm",
+      "ctl/ops/workspace",
       "lib/third_party/godbus",
       "lib/wmipc/wmclient",
       "mcp",
@@ -13393,7 +13398,6 @@
       "lib/desktopnotify",
       "lib/portaldialogs",
       "lib/third_party/godbus",
-      "lib/wmipc",
       "lib/wmipc/wmclient",
       "lib/xdg",
       "mail/mailapi",
@@ -13438,6 +13442,7 @@
       "lib/fdnotify",
       "lib/fdnotify/fdnotifytest",
       "lib/waittest",
+      "lib/wmipc",
       "shell/service/dialogqueueipc"
     ],
     "testExternal": [

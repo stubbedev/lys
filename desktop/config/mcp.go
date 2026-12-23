@@ -129,8 +129,8 @@ func ValidateMCPPattern(kind, entry string) error {
 }
 
 // DefaultsMCP returns the schema defaults: nothing denied, and the
-// tools confirmed that tell a secret, send something, suspend the machine or
-// lead its traffic elsewhere.
+// tools confirmed that tell a secret, send something, close a window, suspend
+// the machine or lead its traffic elsewhere.
 func DefaultsMCP() MCPConfig {
 	return MCPConfig{
 		Deny: MCPDenyConfig{Groups: []string{}, Tools: []string{}},
@@ -147,6 +147,7 @@ func DefaultsMCP() MCPConfig {
 			"session_suspend",
 			"secrets.read",
 			"secrets.vault_field",
+			"window_close",
 		},
 	}
 }

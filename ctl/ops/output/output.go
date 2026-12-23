@@ -119,7 +119,7 @@ func able(on, possible bool) op.Value {
 
 func list(on op.Service[outputs]) op.Operation {
 	return op.New(on, op.Spec[outputs, op.None, []wmipc.Output]{
-		Verb: "list", Effect: op.Read,
+		Verb: "list", Effect: op.Read, Public: true,
 		Summary: "List the outputs and mark the focused one",
 		Run:     func(ctx context.Context, s outputs, _ op.None) ([]wmipc.Output, error) { return s.Outputs(ctx) },
 		View:    listFields.Table("There are no outputs.", focused),
@@ -143,7 +143,7 @@ const orFocused = "The name of the output, the focused one when left out"
 
 func show(on op.Service[outputs]) op.Operation {
 	return op.New(on, op.Spec[outputs, optionalParams, wmipc.Output]{
-		Verb: "show", Effect: op.Read,
+		Verb: "show", Effect: op.Read, Public: true,
 		Summary: "Show an output",
 		Params:  func(p *optionalParams) []op.Param { return []op.Param{p.param(on, orFocused)} },
 		Run: func(ctx context.Context, s outputs, p optionalParams) (wmipc.Output, error) {
@@ -178,7 +178,7 @@ func (p *nameParams) param(on op.Service[outputs]) op.Param {
 
 func focus(on op.Service[outputs]) op.Operation {
 	return action.New(on, action.Spec[nameParams]{
-		Verb:    "focus",
+		Verb: "focus", Public: true,
 		Summary: "Focus an output and the window focused there",
 		Params: func(p *nameParams) []op.Param {
 			return []op.Param{action.TowardOutput(on, "output", &p.Output, "The output")}
@@ -195,7 +195,7 @@ type powerParams struct {
 
 func power(on op.Service[outputs]) op.Operation {
 	return action.New(on, action.Spec[powerParams]{
-		Verb:    "power",
+		Verb: "power", Public: true,
 		Summary: "Turn the outputs on or off",
 		Help:    "An output that is off keeps its windows, and only this turns it on again.",
 		Examples: []op.Example{
@@ -216,7 +216,7 @@ const untilReload = "This lasts until lys-wm reads its config again."
 
 func primary(on op.Service[outputs]) op.Operation {
 	return action.New(on, action.Spec[nameParams]{
-		Verb:    "primary",
+		Verb: "primary", Public: true,
 		Summary: "Make an output the primary one",
 		Help:    untilReload,
 		Params:  func(p *nameParams) []op.Param { return []op.Param{p.param(on)} },
@@ -226,7 +226,7 @@ func primary(on op.Service[outputs]) op.Operation {
 
 func clearPrimary(on op.Service[outputs]) op.Operation {
 	return action.New(on, action.Spec[op.None]{
-		Verb:    "clear-primary",
+		Verb: "clear-primary", Public: true,
 		Summary: "Leave no output the primary one",
 		Help:    untilReload,
 		Action:  func(op.None) string { return wmipc.ActionClearPrimaryOutput },
@@ -241,7 +241,7 @@ type mirrorParams struct {
 
 func mirror(on op.Service[outputs]) op.Operation {
 	return action.New(on, action.Spec[mirrorParams]{
-		Verb:     "mirror",
+		Verb: "mirror", Public: true,
 		Summary:  "Make an output show what another one does",
 		Help:     untilReload,
 		Examples: []op.Example{{Args: "HDMI-A-1 eDP-1", Does: "show the laptop's screen on the projector"}},
@@ -257,7 +257,7 @@ func mirror(on op.Service[outputs]) op.Operation {
 
 func unmirror(on op.Service[outputs]) op.Operation {
 	return action.New(on, action.Spec[nameParams]{
-		Verb:    "unmirror",
+		Verb: "unmirror", Public: true,
 		Summary: "Give an output that mirrors another its own workspaces again",
 		Help:    untilReload,
 		Params:  func(p *nameParams) []op.Param { return []op.Param{p.param(on)} },
@@ -300,7 +300,7 @@ type createParams struct {
 
 func create(on op.Service[outputs]) op.Operation {
 	return op.New(on, op.Spec[outputs, createParams, wmipc.CreatedOutput]{
-		Verb: "create", Effect: op.Write,
+		Verb: "create", Effect: op.Write, Public: true,
 		Summary: "Add a virtual output and print its name",
 		Examples: []op.Example{
 			{Args: "1920x1080", Does: "add an output to share or to stream"},
@@ -323,7 +323,7 @@ func create(on op.Service[outputs]) op.Operation {
 
 func remove(on op.Service[outputs]) op.Operation {
 	return op.New(on, op.Spec[outputs, nameParams, op.None]{
-		Verb: "remove", Effect: op.Write,
+		Verb: "remove", Effect: op.Write, Public: true,
 		Summary: "Remove a virtual output",
 		Help:    "Its workspaces move to another output, as when a cable is pulled.",
 		Params:  func(p *nameParams) []op.Param { return []op.Param{p.param(on)} },
@@ -357,7 +357,7 @@ type zoomParams struct{ To zoomTo }
 
 func zoom(on op.Service[outputs]) op.Operation {
 	return action.New(on, action.Spec[zoomParams]{
-		Verb:    "zoom",
+		Verb: "zoom", Public: true,
 		Summary: "Magnify the output under the pointer",
 		Examples: []op.Example{
 			{Args: "in", Does: "magnify half as much again, around the pointer"},
@@ -380,7 +380,7 @@ func zoom(on op.Service[outputs]) op.Operation {
 
 func cast(on op.Service[outputs]) op.Operation {
 	return action.New(on, action.Spec[optionalParams]{
-		Verb:    "cast",
+		Verb: "cast", Public: true,
 		Summary: "Show an output in the dynamic screencasts",
 		Help:    "A dynamic screencast goes on without a stop when it is pointed at something else.",
 		Params:  func(p *optionalParams) []op.Param { return []op.Param{p.param(on, orFocused)} },
