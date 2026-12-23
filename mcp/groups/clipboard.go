@@ -3,24 +3,21 @@ package groups
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"unicode/utf8"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/mcp"
+	"github.com/stubbedev/lys/shell/service/clipboardipc"
 )
 
-type ClipboardEntry struct {
-	ID     string   `json:"id"`
-	Mime   string   `json:"mime"`
-	Pinned bool     `json:"pinned"`
-	Kind   string   `json:"kind"`
-	Size   int      `json:"size"`
-	Text   string   `json:"text,omitempty"`
-	Paths  []string `json:"paths,omitempty"`
-}
-
 type ClipboardService interface {
-	History(context.Context) ([]ClipboardEntry, error)
-	CopyText(context.Context, string) error
-	CopyEntry(context.Context, string) error
+	Copy(ctx context.Context, text string) error
+	List(ctx context.Context, limit uint32) ([]clipboardipc.Entry, error)
+	Read(ctx context.Context, id string) ([]byte, error)
+	CopyEntry(ctx context.Context, id string) error
 }
 
 type ClipboardGroup struct {
@@ -34,36 +31,80 @@ func NewClipboardGroup(svc ClipboardService) *ClipboardGroup {
 func (g *ClipboardGroup) Name() string              { return "clipboard" }
 func (g *ClipboardGroup) Resources() []mcp.Resource { return nil }
 
+func (g *ClipboardGroup) history(ctx context.Context, kind clipboardipc.Kind, limit uint32) ([]clipboardipc.Entry, error) {
+	if kind == "" {
+		return g.svc.List(ctx, limit)
+	}
+	entries, err := g.svc.List(ctx, clipboardipc.All)
+	if err != nil {
+		return nil, err
+	}
+	entries = slices.DeleteFunc(entries, func(e clipboardipc.Entry) bool { return e.Kind != kind })
+	return entries[:min(len(entries), int(limit))], nil
+}
+
+func (g *ClipboardGroup) read(ctx context.Context, id string) (mcp.Result, error) {
+	entries, err := g.svc.List(ctx, clipboardipc.All)
+	if err != nil {
+		return mcp.Result{}, err
+	}
+	i := slices.IndexFunc(entries, func(e clipboardipc.Entry) bool { return e.ID == id })
+	if i < 0 {
+		return mcp.Result{}, fmt.Errorf("clipboard entry %q: %w", id, dbusx.ErrNotFound)
+	}
+	entry := entries[i]
+	if entry.Kind == clipboardipc.Other {
+		return mcp.Result{}, fmt.Errorf("clipboard entry %s is %s, which is neither text nor an image", id, entry.Mime)
+	}
+	data, err := g.svc.Read(ctx, id)
+	switch {
+	case err != nil:
+		return mcp.Result{}, err
+	case entry.Kind == clipboardipc.Image:
+		return mcp.Result{Blob: data, MimeType: entry.Mime}, nil
+	case !utf8.Valid(data):
+		return mcp.Result{}, fmt.Errorf("clipboard entry %s is %s that is not UTF-8", id, entry.Mime)
+	}
+	return mcp.Result{Text: string(data), MimeType: entry.Mime}, nil
+}
+
 func (g *ClipboardGroup) Tools() []mcp.Tool {
+	entryID := mcp.Schema(map[string]any{"id": mcp.Str("Entry id")}, "id")
 	return []mcp.Tool{
 		{
-			Name: "clipboard.history", Description: "List remembered clipboard entries, pinned first, text, images and files.",
-			Effect:      mcp.EffectRead,
-			InputSchema: mcp.Schema(map[string]any{"limit": mcp.Int("Count"), "kind": mcp.Str("text, image, files or other")}),
+			Name: "clipboard.history", Description: "List remembered clipboard entries, newest first, each with a one-line preview.",
+			Effect: mcp.EffectRead,
+			InputSchema: mcp.Schema(map[string]any{
+				"limit": mcp.Int("Count"),
+				"kind":  mcp.Str(strings.Join([]string{string(clipboardipc.Text), string(clipboardipc.Image), string(clipboardipc.Files)}, ", ") + " or " + string(clipboardipc.Other)),
+			}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
-					Limit uint32 `json:"limit"`
-					Kind  string `json:"kind"`
+					Limit uint32            `json:"limit"`
+					Kind  clipboardipc.Kind `json:"kind"`
 				}
 				if err := decodeInto(raw, &a); err != nil {
 					return mcp.Result{}, err
 				}
-				limit := capped(a.Limit, 50, 200)
-				entries, err := g.svc.History(ctx)
+				entries, err := g.history(ctx, a.Kind, capped(a.Limit, 50, 200))
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				var out []ClipboardEntry
-				for _, e := range entries {
-					if a.Kind != "" && e.Kind != a.Kind {
-						continue
-					}
-					out = append(out, e)
-					if len(out) >= int(limit) {
-						break
-					}
+				return mcp.Result{Data: entries}, nil
+			},
+		},
+		{
+			Name: "clipboard.read", Description: "Read a remembered text, list of files or image whole.",
+			Effect:      mcp.EffectRead,
+			InputSchema: entryID,
+			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
+				var a struct {
+					ID string `json:"id"`
 				}
-				return mcp.Result{Data: out}, nil
+				if err := decodeInto(raw, &a); err != nil {
+					return mcp.Result{}, err
+				}
+				return g.read(ctx, a.ID)
 			},
 		},
 		{
@@ -77,16 +118,16 @@ func (g *ClipboardGroup) Tools() []mcp.Tool {
 				if err := decodeInto(raw, &a); err != nil {
 					return mcp.Result{}, err
 				}
-				if err := g.svc.CopyText(ctx, a.Text); err != nil {
+				if err := g.svc.Copy(ctx, a.Text); err != nil {
 					return mcp.Result{}, err
 				}
 				return mcp.Result{Data: map[string]any{"copied_bytes": len(a.Text)}}, nil
 			},
 		},
 		{
-			Name: "clipboard.copy_entry", Description: "Put a remembered text entry back on the clipboard.",
+			Name: "clipboard.copy_entry", Description: "Put a remembered entry of any kind back on the clipboard.",
 			Effect:      mcp.EffectWrite,
-			InputSchema: mcp.Schema(map[string]any{"id": mcp.Str("Entry id")}, "id"),
+			InputSchema: entryID,
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
 					ID string `json:"id"`

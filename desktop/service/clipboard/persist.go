@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/offheap"
 )
 
@@ -33,7 +34,7 @@ func (c *Clipboard) Pin(id uint64) error {
 	}
 	if err := c.store(c.pins, pinnedShelf); err != nil {
 		c.mu.Lock()
-		c.history.Unpin(id)
+		err = errors.Join(err, c.history.Unpin(id))
 		c.mu.Unlock()
 		return fmt.Errorf("clipboard: pin entry %d: %w", id, err)
 	}
@@ -54,9 +55,13 @@ func (c *Clipboard) Unpin(id uint64) error {
 		c.mu.Unlock()
 		return fmt.Errorf("clipboard: unpin entry %d: %w", id, errNotInMemory)
 	}
-	ok := c.history.Unpin(id)
+	pinned := c.history.pinned(id)
+	err := c.history.Unpin(id)
 	c.mu.Unlock()
-	if !ok {
+	if err != nil {
+		return fmt.Errorf("clipboard: unpin entry %d: %w", id, err)
+	}
+	if !pinned {
 		return nil
 	}
 	c.changed()
@@ -189,7 +194,7 @@ func (c *Clipboard) store(s *Store, on shelf) error {
 // next, so nothing queues up behind a slow disk.
 type saver struct {
 	store *Store
-	dirty chan struct{}
+	stop  func()
 	done  chan struct{}
 }
 
@@ -211,6 +216,7 @@ func (c *Clipboard) SetPersist(store *Store) error {
 		c.history.dropUnloaded()
 		c.mu.Unlock()
 		if sv := c.stopSaver(); sv != nil {
+			c.changed()
 			return sv.store.Sync(nil)
 		}
 	}
@@ -218,13 +224,14 @@ func (c *Clipboard) SetPersist(store *Store) error {
 }
 
 func (c *Clipboard) startSaver(store *Store) {
-	sv := &saver{store: store, dirty: make(chan struct{}, 1), done: make(chan struct{})}
+	ticks, stop := c.changes.Subscribe()
+	sv := &saver{store: store, stop: stop, done: make(chan struct{})}
 	c.mu.Lock()
 	c.saver = sv
 	c.mu.Unlock()
 	go func() {
 		defer close(sv.done)
-		for range sv.dirty {
+		for range ticks {
 			if err := c.store(sv.store, historyShelf); err != nil {
 				log.Printf("clipboard: saving the history: %v", err)
 			}
@@ -238,33 +245,17 @@ func (c *Clipboard) stopSaver() *saver {
 	c.mu.Lock()
 	sv := c.saver
 	c.saver = nil
-	if sv != nil {
-		close(sv.dirty)
-	}
 	c.mu.Unlock()
 	if sv != nil {
+		sv.stop()
 		<-sv.done
 	}
 	return sv
 }
 
-func (c *Clipboard) changed() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.changedLocked()
-}
-
-// changedLocked wakes the saver, if any; a wake already pending covers
-// this change too. c.mu held.
-func (c *Clipboard) changedLocked() {
-	if c.saver == nil {
-		return
-	}
-	select {
-	case c.saver.dirty <- struct{}{}:
-	default:
-	}
-}
+// changed tells the saver, if one runs, and everyone following Changes; a
+// tick still pending covers this change too.
+func (c *Clipboard) changed() { feed.Notify(&c.changes) }
 
 // The stores' directories under the shell's data directory.
 const (

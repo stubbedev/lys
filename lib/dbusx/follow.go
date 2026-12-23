@@ -67,6 +67,9 @@ func (record Record[R]) Follow(ctx context.Context, r Remote, handle func(R), fa
 }
 
 func followAll(ctx context.Context, r Remote, failed func(error), settled func(), properties []Followed) (*Watch, error) {
+	if r.conn == nil {
+		return nil, fmt.Errorf("follow %s: %w", r.address.Interface, errNoBus())
+	}
 	following, cancel := context.WithCancel(ctx)
 	f := &follower{remote: r, properties: properties, failed: failed, settled: settled}
 	watch, err := startWatch(following, r.conn, FromOwner(r.address.Name), failed,
@@ -205,7 +208,7 @@ func (r Remote) deliver(values map[string]dbus.Variant, properties []Followed) e
 	for _, p := range properties {
 		value, ok := values[p.name]
 		if !ok {
-			errs = append(errs, unread(r.obj, r.address.Interface, p.name, errNoProperty))
+			errs = append(errs, unread(r.obj, r.address.Interface, p.name, ErrUnavailable.Errorf("the service has no such property")))
 			continue
 		}
 		if err := p.deliver(value); err != nil {
@@ -214,5 +217,3 @@ func (r Remote) deliver(values map[string]dbus.Variant, properties []Followed) e
 	}
 	return errors.Join(append(errs, dbus.CloseFDs([]any{values}))...)
 }
-
-var errNoProperty = errors.New("the service has no such property")

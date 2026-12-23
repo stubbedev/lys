@@ -1,6 +1,7 @@
 package clipboard
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -155,19 +156,17 @@ func TestAnAgedOutOrRemovedIDResolvesToNothing(t *testing.T) {
 	old, _ := push(t, h, textMime, []byte("one"))
 	current, _ := push(t, h, textMime, []byte("two"))
 
-	if _, _, ok := h.hold(old); ok {
-		t.Error("an aged-out id resolved")
+	if _, _, err := h.hold(old); !errors.Is(err, ErrEntryGone) {
+		t.Errorf("an aged-out id: %v, want ErrEntryGone", err)
 	}
-	if _, _, ok := h.hold(^uint64(0)); ok {
-		t.Error("an unknown id resolved")
+	if _, _, err := h.hold(^uint64(0)); !errors.Is(err, ErrEntryGone) {
+		t.Errorf("an unknown id: %v, want ErrEntryGone", err)
 	}
-	mime, p, ok := h.hold(current)
-	if !ok || mime != textMime || string(p.bytes()) != "two" {
-		t.Errorf("current id = %q, %v", mime, ok)
+	mime, p, err := h.hold(current)
+	if err != nil || mime != textMime || string(p.bytes()) != "two" {
+		t.Fatalf("current id = %q, %v", mime, err)
 	}
-	if ok {
-		p.release()
-	}
+	p.release()
 	if !h.Remove(current) || h.Remove(current) {
 		t.Error("Remove did not report presence exactly once")
 	}

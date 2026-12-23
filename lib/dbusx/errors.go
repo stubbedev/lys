@@ -78,8 +78,8 @@ var (
 	ErrCancelled = &NamedError{name: NameCancelled, text: "cancelled"}
 	// ErrUnavailable: there is no hardware, backend or feature to do it
 	// with. A client also gets it from a service that does not serve the
-	// object or the interface it called.
-	ErrUnavailable = &NamedError{name: NameUnavailable, means: []string{NameUnknownObject, NameUnknownInterface}, text: "unavailable"}
+	// object, the interface or the property it asked for.
+	ErrUnavailable = &NamedError{name: NameUnavailable, means: []string{NameUnknownObject, NameUnknownInterface, NameUnknownProperty}, text: "unavailable"}
 	// ErrBusy: the same thing is already running.
 	ErrBusy = &NamedError{name: NameBusy, text: "already running"}
 	// ErrInvalidArgs: an argument is malformed.

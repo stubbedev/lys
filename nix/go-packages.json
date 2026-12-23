@@ -2998,6 +2998,7 @@
   "desktop/service/bluetooth/internal/bluez": {},
   "desktop/service/clipboard": {
     "imports": [
+      "desktop/feed",
       "desktop/offheap",
       "desktop/service/clipboard/historybudget",
       "lib/atomicfile",
@@ -3008,6 +3009,7 @@
     "external": [
       "bufio",
       "bytes",
+      "context",
       "crypto/sha256",
       "encoding/hex",
       "errors",
@@ -12002,6 +12004,7 @@
       "lib/wmipc/wmclient",
       "mcp",
       "mcp/groups",
+      "shell/service/clipboardipc",
       "shell/service/trayipc"
     ],
     "external": [
@@ -12028,7 +12031,6 @@
       "desktop/mime",
       "desktop/mounttable",
       "desktop/opener",
-      "desktop/service/clipboard",
       "desktop/service/mpris",
       "desktop/service/network",
       "desktop/service/outputs",
@@ -15791,15 +15793,27 @@
       "lib/third_party/godbus"
     ],
     "external": [
-      "context"
+      "context",
+      "errors",
+      "fmt",
+      "golang.org/x/sys/unix",
+      "io",
+      "log",
+      "math",
+      "os",
+      "syscall",
+      "time"
     ],
     "testImports": [
+      "desktop/feed",
       "lib/dbustest",
+      "lib/intconv",
       "lib/shellbus/shellbustest",
-      "lib/testhome"
+      "lib/testbuild",
+      "lib/testhome",
+      "lib/waittest"
     ],
     "testExternal": [
-      "errors",
       "slices",
       "strings",
       "sync",
@@ -17403,8 +17417,7 @@
     ],
     "external": [
       "context",
-      "fmt",
-      "time"
+      "fmt"
     ],
     "testImports": [
       "lib/testhome"

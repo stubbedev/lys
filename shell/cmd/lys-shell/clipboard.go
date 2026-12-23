@@ -10,5 +10,5 @@ func copyToClipboard(text string) error {
 		return err
 	}
 	defer p.Close()
-	return p.call("copy to the clipboard", "CopyText", nil, text)
+	return p.call("copy to the clipboard", "Copy", nil, text)
 }

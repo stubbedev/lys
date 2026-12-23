@@ -3,6 +3,7 @@ package dbusx
 import (
 	"context"
 	"fmt"
+	"time"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -26,10 +27,28 @@ type Remote struct {
 }
 
 // NewRemote addresses the interface over conn, which stays the
-// caller's. Nothing is sent until the first call.
+// caller's. Nothing is sent until the first call. Without a bus, a nil
+// conn, everything asked of it is ErrNotRunning.
 func NewRemote(conn *dbus.Conn, address Address) Remote {
-	return Remote{conn: conn, obj: conn.Object(address.Name, address.Path), address: address}
+	obj := conn.Object(address.Name, address.Path)
+	if conn == nil {
+		obj = busless{obj}
+	}
+	return Remote{conn: conn, obj: obj, address: address}
 }
+
+// busless is an object of a process that reaches no bus.
+type busless struct{ dbus.BusObject }
+
+func errNoBus() error { return ErrNotRunning.Errorf("there is no bus to reach it on") }
+
+func (busless) CallWithContext(context.Context, string, dbus.Flags, ...any) *dbus.Call {
+	return &dbus.Call{Err: errNoBus()}
+}
+
+// AnswerTimeout is how long a method of an interface may take to do what
+// it was called for: the D-Bus default for a caller to wait.
+const AnswerTimeout = 25 * time.Second
 
 // Call calls method and stores what it returned in out, one pointer for
 // each value; a nil out drops them. The error satisfies errors.Is with

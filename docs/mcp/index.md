@@ -70,7 +70,7 @@ with the tool, chat, decision and outcome; arguments pass through
 | audio | `audio.status`, `audio.outputs`, `audio.inputs`, `audio.default_output`, `audio.default_input`, `audio.set_volume`, `audio.adjust_volume`, `audio.set_mute`, `audio.toggle_mute`, `audio.choose_output`, `audio.choose_input` |
 | media | `media.players`, `media.active`, `media.now_playing`, `media.play_pause`, `media.play`, `media.pause`, `media.stop`, `media.next`, `media.previous`, `media.seek`, `media.shuffle`, `media.loop`, `media.lyrics` |
 | notifications | `notifications.history`, `notifications.search`, `notifications.status`, `notifications.post`, `notifications.dismiss`, `notifications.clear`, `notifications.dnd`, `notifications.dnd_until` |
-| clipboard | `clipboard.history`, `clipboard.copy_text`, `clipboard.copy_entry` |
+| clipboard | `clipboard.history`, `clipboard.read`, `clipboard.copy_text`, `clipboard.copy_entry` |
 | files | `files.search`, `files.read`, `files.write`, `files.list`, `files.move`, `files.copy`, `files.trash`, `files.trash_list`, `files.restore`, `files.empty_trash`, `files.reveal`, `files.open`, `files.drives`, `files.mount`, `files.unmount`, `files.eject` |
 | apps | `apps.list`, `apps.launch`, `apps.run` |
 | power | `power.status`, `power.set_profile`, `power.charge`, `power.set_charge_limit`, `power.charge_full`, `power.sleep_report`, `power.lock`, `power.suspend`, `power.logout`, `power.reboot`, `power.shutdown` |

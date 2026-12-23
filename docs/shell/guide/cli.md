@@ -205,7 +205,7 @@ The shell serves its interfaces under the one name `dev.stubbe.lys.Shell1`, whic
 | `/dev/stubbe/lys/Bar` | `dev.stubbe.lys.Bar1`: `Show`, `Hide`, `Toggle`, `Reveal`, `Focus`, `ToggleDashboard`, each on an output, `""` for every one or, for the last two, the focused one; property `Outputs`, each output that has a bar and whether that is hidden |
 | `/dev/stubbe/lys/Brightness` | `dev.stubbe.lys.Brightness1` |
 | `/dev/stubbe/lys/Calendar` | `dev.stubbe.lys.Calendar1` |
-| `/dev/stubbe/lys/Clipboard` | `dev.stubbe.lys.Clipboard1` |
+| `/dev/stubbe/lys/Clipboard` | `dev.stubbe.lys.Clipboard1`: `Copy` puts a text on the clipboard; `List` with a limit lists what it remembers, newest first, each with an id, MIME type, kind (`text`, `files`, `image` or `other`), whether it is pinned, size in bytes and a one-line preview; `Read`, `CopyEntry`, `Pin`, `Unpin` and `Remove` take an entry's id, `Clear` forgets all that is not pinned; property `Count`. `Read` returns a pipe with the content. `CopyEntry` answers once the entry is on the clipboard, in the one type the history keeps of it, a text as every type of text. A selection marked secret is not listed. Without a history only `Copy` is available |
 | `/dev/stubbe/lys/DialogQueue` | `dev.stubbe.lys.DialogQueue1` |
 | `/dev/stubbe/lys/FileChooser` | `dev.stubbe.lys.FileChooser1` |
 | `/dev/stubbe/lys/Focus` | `dev.stubbe.lys.Focus1`: `Start` with a profile, `""` for the first, and an end in Unix seconds, `End`; properties `Session` (running, profile, start, end) and `Profiles` |

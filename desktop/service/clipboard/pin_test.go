@@ -80,8 +80,13 @@ func TestAPinPastThePinnedBudgetIsRefused(t *testing.T) {
 	if err := h.Pin(99); !errors.Is(err, ErrEntryGone) {
 		t.Errorf("pin of a missing entry: %v", err)
 	}
-	if !h.Unpin(a) || h.Unpin(a) {
-		t.Error("Unpin did not report the pin exactly once")
+	for _, what := range []string{"a pin", "an entry that is not pinned"} {
+		if err := h.Unpin(a); err != nil || h.pinned(a) {
+			t.Errorf("unpinning %s: %v", what, err)
+		}
+	}
+	if err := h.Unpin(99); !errors.Is(err, ErrEntryGone) {
+		t.Errorf("unpin of a missing entry: %v", err)
 	}
 	mustPin(t, h, c)
 }
@@ -91,7 +96,9 @@ func TestUnpinningReturnsTheEntryToTheBudget(t *testing.T) {
 	a, _ := push(t, h, textMime, []byte("a"))
 	mustPin(t, h, a)
 	push(t, h, textMime, []byte("b"))
-	h.Unpin(a)
+	if err := h.Unpin(a); err != nil {
+		t.Fatal(err)
+	}
 	if got := pinnedTexts(h); !slices.Equal(got, []string{"b"}) {
 		t.Fatalf("entries = %v, want the unpinned, older entry evicted", got)
 	}

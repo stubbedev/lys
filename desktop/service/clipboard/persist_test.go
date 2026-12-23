@@ -635,21 +635,21 @@ func TestARetractedCopyLeavesThePinnedStore(t *testing.T) {
 	}
 }
 
-// Forgetting an entry wakes the saver once; one already gone, not at all.
+// Forgetting an entry ticks once, which is what wakes the saver; one
+// already gone, not at all.
 func TestForgettingWhatIsGoneSavesNothing(t *testing.T) {
 	c, _ := newTestClipboard(t, nil)
 	putCopy(t, c)
 	id := idOf(t, c, retractedCopy)
-	idle := &saver{dirty: make(chan struct{}, 1)}
-	c.saver = idle
-	t.Cleanup(func() { c.saver = nil })
+	ticks, stop := c.Changes()
+	defer stop()
 	for i, want := range []int{1, 0} {
 		c.Forget(id)
-		if got := len(idle.dirty); got != want {
-			t.Errorf("forgetting it %d times woke the saver %d times, want %d", i+1, got, want)
+		if got := len(ticks); got != want {
+			t.Errorf("forgetting it %d times ticked %d times, want %d", i+1, got, want)
 		}
-		for len(idle.dirty) > 0 {
-			<-idle.dirty
+		for len(ticks) > 0 {
+			<-ticks
 		}
 	}
 }

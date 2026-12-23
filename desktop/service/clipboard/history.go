@@ -79,21 +79,6 @@ const (
 	KindOther
 )
 
-// String names the kind.
-func (k Kind) String() string {
-	switch k {
-	case KindText:
-		return "text"
-	case KindFiles:
-		return "files"
-	case KindImage:
-		return "image"
-	case KindOther:
-		return "other"
-	}
-	return fmt.Sprintf("Kind(%d)", uint8(k))
-}
-
 // payload is one entry's bytes, off the Go heap and shared by
 // reference count: freed, with its pages handed back, when the last
 // holder releases it. Only a holder may hold it again.
@@ -204,6 +189,18 @@ func (e Entry) Paths() []string { return e.content().paths() }
 // characters and never more than LineMax; false for any other kind, which
 // a caller labels from its Kind, Mime, Size and Paths in its own language.
 func (e Entry) Line(maxChars int) (string, bool) { return e.content().line(min(maxChars, LineMax)) }
+
+// Preview is what the entry holds on one line, at most maxChars characters
+// and never more than LineMax: a text folded, or the paths of files. It is
+// empty for any other kind.
+func (e Entry) Preview(maxChars int) string {
+	maxChars = min(maxChars, LineMax)
+	if e.Kind() == KindFiles {
+		return foldLine([]byte(strings.Join(e.Paths(), ", ")), maxChars)
+	}
+	line, _ := e.Line(maxChars)
+	return line
+}
 
 // Text is a text entry as it was copied, false for any other kind and for
 // a text past HeadBytes, which only Read has whole.
@@ -643,35 +640,57 @@ func (h *History) Entries() *Snapshot {
 	s := &Snapshot{entries: make([]Entry, 0, len(h.entries))}
 	for _, on := range shelves {
 		for i := range h.entries {
-			e := &h.entries[i]
-			if e.shelf() != on || !e.listable() {
-				continue
+			if e := &h.entries[i]; e.shelf() == on && e.listable() {
+				s.add(e)
 			}
-			if e.p != nil {
-				e.p.hold()
-			}
-			e.seen = true
-			s.entries = append(s.entries, Entry{ID: e.id, Mime: e.mime, Pinned: e.pinned, size: e.size, p: e.p, head: e.head, snap: s})
 		}
 	}
 	return s
+}
+
+// Newest is Entries most recent first, the pinned among the others, and at
+// most limit of them. How old an entry restored from disk is against one
+// of the other store is not known: the pinned come first of those.
+func (h *History) Newest(limit int) *Snapshot {
+	s := &Snapshot{entries: make([]Entry, 0, min(limit, len(h.entries)))}
+	for i := range h.entries {
+		if len(s.entries) == limit {
+			break
+		}
+		if e := &h.entries[i]; e.listable() {
+			s.add(e)
+		}
+	}
+	return s
+}
+
+// add lists e, holding its bytes when they are in memory.
+func (s *Snapshot) add(e *stored) {
+	if e.p != nil {
+		e.p.hold()
+	}
+	e.seen = true
+	s.entries = append(s.entries, Entry{ID: e.id, Mime: e.mime, Pinned: e.pinned, size: e.size, p: e.p, head: e.head, snap: s})
 }
 
 func (h *History) index(id uint64) int {
 	return slices.IndexFunc(h.entries, func(e stored) bool { return e.id == id })
 }
 
-// hold returns the entry with this id, held for the caller to release;
-// false once it aged out or was removed, or while its bytes are only
-// on disk.
-func (h *History) hold(id uint64) (string, *payload, bool) {
+// hold returns the entry with this id, held for the caller to release:
+// ErrEntryGone once it aged out or was removed, errNotInMemory while its
+// bytes are only on disk.
+func (h *History) hold(id uint64) (string, *payload, error) {
 	i := h.index(id)
-	if i < 0 || h.entries[i].p == nil {
-		return "", nil, false
+	switch {
+	case i < 0:
+		return "", nil, ErrEntryGone
+	case h.entries[i].p == nil:
+		return "", nil, errNotInMemory
 	}
 	e := h.entries[i]
 	e.p.hold()
-	return e.mime, e.p, true
+	return e.mime, e.p, nil
 }
 
 // Remove forgets one entry, pinned or not, reporting whether it was
@@ -768,18 +787,21 @@ func (h *History) Pin(id uint64) error {
 }
 
 // Unpin returns the entry with this id to the rest of the history,
-// where the budget may evict it; false when it was not pinned.
-func (h *History) Unpin(id uint64) bool {
+// where the budget may evict it. One that is not pinned stays as it is.
+func (h *History) Unpin(id uint64) error {
 	i := h.index(id)
-	if i < 0 || !h.entries[i].pinned {
-		return false
+	if i < 0 {
+		return ErrEntryGone
+	}
+	if !h.entries[i].pinned {
+		return nil
 	}
 	e := &h.entries[i]
 	h.account(*e, -1)
 	e.pinned = false
 	h.account(*e, 1)
 	h.evict()
-	return true
+	return nil
 }
 
 // shelf is where an entry stands: in the history, or with the pinned
@@ -901,15 +923,12 @@ var ErrEntryGone = errors.New("clipboard: the entry is no longer in the history"
 
 // Read copies out the bytes of the entry with this id.
 func (h *History) Read(id uint64) ([]byte, error) {
-	_, p, ok := h.hold(id)
-	switch {
-	case ok:
-		defer p.release()
-		return slices.Clone(p.bytes()), nil
-	case h.index(id) >= 0:
-		return nil, errNotInMemory
+	_, p, err := h.hold(id)
+	if err != nil {
+		return nil, err
 	}
-	return nil, ErrEntryGone
+	defer p.release()
+	return slices.Clone(p.bytes()), nil
 }
 
 // dropUnloaded forgets the unpinned entries whose bytes are still only

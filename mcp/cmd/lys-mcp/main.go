@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/mcp/groups"
+	"github.com/stubbedev/lys/shell/service/clipboardipc"
 	"github.com/stubbedev/lys/shell/service/trayipc"
 )
 
@@ -95,7 +96,7 @@ func desktopGroups(session, system *dbus.Conn) []mcp.Group {
 		groups.NewAudioGroup(pulse.NewClient(session)),
 		groups.NewMediaGroup(mpris.NewClient(session), groups.NewRealLyrics()),
 		groups.NewNotificationsGroup(groups.NewRealNotifications(session)),
-		groups.NewClipboardGroup(groups.NewRealClipboard(session)),
+		groups.NewClipboardGroup(clipboardipc.NewClient(session)),
 		groups.NewFilesGroup(groups.NewRealFiles(session, system)),
 		groups.NewAppsGroup(groups.NewRealApps()),
 		groups.NewPowerGroup(groups.NewRealPower(system, wm)),

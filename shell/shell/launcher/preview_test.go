@@ -227,8 +227,7 @@ func (c *launcherClipboard) ClearUnpinned()                 { c.history.ClearUnp
 func (*launcherClipboard) CanPin() bool                     { return true }
 func (c *launcherClipboard) Pin(id uint64) error            { return c.history.Pin(id) }
 func (c *launcherClipboard) Unpin(id uint64) error {
-	c.history.Unpin(id)
-	return nil
+	return c.history.Unpin(id)
 }
 
 func (c *launcherClipboard) Copy(id uint64) bool {

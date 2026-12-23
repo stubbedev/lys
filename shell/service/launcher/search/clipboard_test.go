@@ -51,8 +51,7 @@ func (f *fakeHistory) ClearUnpinned()                 { f.history.ClearUnpinned(
 func (*fakeHistory) CanPin() bool                     { return true }
 func (f *fakeHistory) Pin(id uint64) error            { return f.history.Pin(id) }
 func (f *fakeHistory) Unpin(id uint64) error {
-	f.history.Unpin(id)
-	return nil
+	return f.history.Unpin(id)
 }
 
 func (f *fakeHistory) Copy(id uint64) bool {

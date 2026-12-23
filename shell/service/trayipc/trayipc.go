@@ -5,7 +5,6 @@ package trayipc
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/shellbus"
@@ -56,10 +55,6 @@ const Root int32 = 0
 
 var items = dbusx.Plain[[]Item]("Items")
 
-// answerTimeout is how long an app has to answer for its item: the D-Bus
-// default.
-const answerTimeout = 25 * time.Second
-
 // Tray is the tray that is served. Its errors are ErrNotFound for an item
 // or an entry that is gone, and ErrUnavailable for what an item does not
 // offer.
@@ -74,28 +69,13 @@ type Tray interface {
 
 // Export serves tray on conn until the returned func runs.
 func Export(conn *dbus.Conn, tray Tray) (func(), error) {
-	published := dbusx.NewPublished(items, nil)
-	ticks, stop := tray.Changes()
-	wait := published.Track(ticks, tray.Items)
-	unexport, err := dbusx.Export(conn, Address.Path, dbusx.Interface{
-		Name: Address.Interface, Methods: methods{tray}, Published: []dbusx.PublishedProperty{published},
-	})
-	if err != nil {
-		stop()
-		wait()
-		return nil, err
-	}
-	return func() {
-		stop()
-		wait()
-		unexport()
-	}, nil
+	return dbusx.ExportTracking(conn, Address, methods{tray}, items, tray.Changes, tray.Items)
 }
 
 type methods struct{ tray Tray }
 
 func answering() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.Background(), answerTimeout)
+	return context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
 }
 
 // Activate does what a click on the item does.

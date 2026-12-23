@@ -29,6 +29,7 @@ var namedErrors = map[string]error{
 	"org.freedesktop.DBus.Error.NoReply":          dbusx.ErrNotRunning,
 	"org.freedesktop.DBus.Error.UnknownObject":    dbusx.ErrUnavailable,
 	"org.freedesktop.DBus.Error.UnknownInterface": dbusx.ErrUnavailable,
+	"org.freedesktop.DBus.Error.UnknownProperty":  dbusx.ErrUnavailable,
 	"org.freedesktop.DBus.Error.Failed":           nil,
 	"org.freedesktop.DBus.Error.UnknownMethod":    nil,
 	"dev.stubbe.lys.Other1.Error.Particular":      nil,
@@ -136,26 +137,39 @@ func TestAnotherServicesErrorIsRefusedUnderItsSharedName(t *testing.T) {
 	}
 }
 
+func TestWithoutABusNothingIsRunning(t *testing.T) {
+	remote := dbusx.NewRemote(nil, testAddress)
+	count := dbusx.Plain[uint32]("Count")
+	unexpected := func(uint32) { t.Error("a value arrived") }
+	requireOnly(t, remote.Call(t.Context(), "Fail", nil), dbusx.ErrNotRunning)
+	_, err := dbusx.Read(t.Context(), remote, count)
+	requireOnly(t, err, dbusx.ErrNotRunning)
+	requireOnly(t, dbusx.ReadAll(t.Context(), remote, dbusx.OnProperty(count, unexpected)), dbusx.ErrNotRunning)
+	_, err = dbusx.Follow(t.Context(), remote, count, unexpected, func(err error) { t.Errorf("reported %v", err) })
+	requireOnly(t, err, dbusx.ErrNotRunning)
+}
+
 func TestAServiceThatIsNotThereIsNotRunningAndAMissingObjectUnavailable(t *testing.T) {
 	bus := dbustest.Start(t)
 	serveFailing(t, bus)
 	conn := bus.Conn(t)
 	count := dbusx.Plain[uint32]("Count")
 	for what, tc := range map[string]struct {
-		address dbusx.Address
-		want    error
+		address    dbusx.Address
+		call, read error
 	}{
-		"no owner":            {dbusx.Address{Name: "dev.stubbe.lys.Nobody1", Path: path, Interface: iface}, dbusx.ErrNotRunning},
-		"nothing to activate": {dbusx.Address{Name: "dev.stubbe.lys.Nobody1", Path: path, Interface: iface, Activatable: true}, dbusx.ErrNotRunning},
-		"no object":           {dbusx.Address{Name: name, Path: "/dev/stubbe/lys/Missing", Interface: iface}, dbusx.ErrUnavailable},
-		"another interface":   {dbusx.Address{Name: name, Path: path, Interface: "dev.stubbe.lys.Missing1"}, dbusx.ErrUnavailable},
-		"a missing method":    {testAddress, nil},
+		"no owner":            {dbusx.Address{Name: "dev.stubbe.lys.Nobody1", Path: path, Interface: iface}, dbusx.ErrNotRunning, dbusx.ErrNotRunning},
+		"nothing to activate": {dbusx.Address{Name: "dev.stubbe.lys.Nobody1", Path: path, Interface: iface, Activatable: true}, dbusx.ErrNotRunning, dbusx.ErrNotRunning},
+		"no object":           {dbusx.Address{Name: name, Path: "/dev/stubbe/lys/Missing", Interface: iface}, dbusx.ErrUnavailable, dbusx.ErrUnavailable},
+		"another interface":   {dbusx.Address{Name: name, Path: path, Interface: "dev.stubbe.lys.Missing1"}, dbusx.ErrUnavailable, dbusx.ErrUnavailable},
+		"a missing member":    {testAddress, nil, dbusx.ErrUnavailable},
 	} {
 		t.Run(what, func(t *testing.T) {
 			remote := dbusx.NewRemote(conn, tc.address)
-			requireOnly(t, remote.Call(t.Context(), "Missing", nil), tc.want)
+			requireOnly(t, remote.Call(t.Context(), "Missing", nil), tc.call)
 			_, err := dbusx.Read(t.Context(), remote, count)
-			requireOnly(t, err, tc.want)
+			requireOnly(t, err, tc.read)
+			requireOnly(t, dbusx.ReadAll(t.Context(), remote, dbusx.OnProperty(count, func(uint32) { t.Error("a value arrived") })), tc.read)
 		})
 	}
 }

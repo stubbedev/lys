@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mcp"
+	"github.com/stubbedev/lys/shell/service/clipboardipc"
 	"github.com/stubbedev/lys/shell/service/trayipc"
 )
 
@@ -59,6 +60,7 @@ func TestToolOutputTypesUseSnakeCaseKeys(t *testing.T) {
 		pulse.DeviceState{},
 		audioStatus{},
 		chargeRow{},
+		clipboardipc.Entry{},
 		trayipc.Item{},
 		trayipc.Entry{},
 	} {

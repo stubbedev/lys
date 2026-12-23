@@ -866,8 +866,7 @@ func (f *fakeClipboard) Pin(id uint64) error {
 }
 
 func (f *fakeClipboard) Unpin(id uint64) error {
-	f.history.Unpin(id)
-	return nil
+	return f.history.Unpin(id)
 }
 
 func (f *fakeClipboard) Copy(id uint64) bool { return f.restore(&f.copied, id) }

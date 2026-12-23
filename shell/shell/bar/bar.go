@@ -804,7 +804,7 @@ func (s *shellStart) mount() {
 	captureSvc := newCaptureServices(ui, screenshot.CompositorFocus{Hyprland: baseCtx.Hyprland, WM: baseCtx.WM}, baseCtx.Clipboard, baseCtx.Toast)
 	s.down.add(captureSvc.close)
 	s.down.add(captureSvc.serve(s.session))
-	s.down.add(serveClipboardCopy(s.session, copyTextOffLoop(application, baseCtx.Clipboard)))
+	s.down.add(serveClipboard(s.session, copyTextOffLoop(application, baseCtx.Clipboard), baseCtx.Clipboard))
 	focused := screenshot.CompositorFocus{Hyprland: baseCtx.Hyprland, WM: baseCtx.WM}.FocusedOutput
 	portalHostsUp := s.down.addAsync(func() func() {
 		return servePortalHosts(s.session, ui, saves, focused, s.systemUp.Load)
