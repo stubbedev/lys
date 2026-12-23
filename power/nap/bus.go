@@ -8,16 +8,16 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/power/powerbus"
 )
 
 const (
-	ServiceName       = "dev.stubbe.lys.Nap1"
 	ServicePath       = dbus.ObjectPath("/dev/stubbe/lys/Nap")
 	Interface         = "dev.stubbe.lys.Nap1"
 	SetTimerSlackName = "SetTimerSlack"
 )
 
-var address = dbusx.Address{Name: ServiceName, Path: ServicePath, Interface: Interface}
+var address = dbusx.Address{Name: powerbus.Name, Path: ServicePath, Interface: Interface}
 
 type Unit string
 
@@ -32,17 +32,13 @@ type Slacker interface {
 	SetTimerSlack(uid uint32, unit Unit, slack Slack) error
 }
 
-func Serve(conn *dbus.Conn, s Slacker) (func(), error) {
-	release, err := dbusx.Serve(conn, dbusx.Service{
-		Name:      ServiceName,
+func Export(conn *dbus.Conn, s Slacker) (func(), error) {
+	return dbusx.Service{
+		Name:      powerbus.Name,
 		Path:      ServicePath,
 		Interface: Interface,
 		Methods:   methods{conn: conn, slacker: s},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("serve %s: %w", ServiceName, err)
-	}
-	return release, nil
+	}.Export(conn)
 }
 
 type methods struct {
@@ -81,7 +77,7 @@ func (c *Client) SetTimerSlack(ctx context.Context, unit Unit, slack Slack) erro
 		return fmt.Errorf("timer slack %v on %s: %w", slack, unit, err)
 	}
 	if err := c.remote.Call(ctx, SetTimerSlackName, nil, string(unit), ns); err != nil {
-		return fmt.Errorf("ask %s for timer slack %v on %s: %w", ServiceName, slack, unit, err)
+		return fmt.Errorf("ask %s for timer slack %v on %s: %w", Interface, slack, unit, err)
 	}
 	return nil
 }

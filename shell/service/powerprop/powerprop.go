@@ -1,5 +1,6 @@
 // Package powerprop holds the last value of one property lys-power
-// publishes on the system bus, and none while lys-power is not there.
+// publishes on the system bus, and none while lys-power is not there or
+// runs without the policy the property is of.
 package powerprop
 
 import (
@@ -10,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/power/powerbus"
 )
 
 // Stream follows a property as dbusx.Follow does, which the Follow of
@@ -31,7 +33,7 @@ func (s Stream[T]) Told(arrived, changed func(T)) Stream[T] {
 			running = true
 			handle(v)
 		}, func(err error) {
-			if errors.Is(err, dbusx.ErrNotRunning) {
+			if powerbus.Absent(err) {
 				running = false
 			}
 			failed(err)
@@ -61,7 +63,7 @@ func Follow[T any](s Stream[T], failed func(error)) *Follower[T] {
 	go func() {
 		defer close(f.started)
 		watch, err := s(ctx, func(v T) { f.set(v, true) }, func(err error) {
-			if errors.Is(err, dbusx.ErrNotRunning) {
+			if powerbus.Absent(err) {
 				var none T
 				f.set(none, false)
 				return

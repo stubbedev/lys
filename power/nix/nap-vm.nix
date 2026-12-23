@@ -3,7 +3,7 @@ self: let
   uid = 1601;
   unit = "app-nap-1.scope";
   env = "XDG_RUNTIME_DIR=/run/user/${toString uid}";
-  nap = "dev.stubbe.lys.Nap1 /dev/stubbe/lys/Nap dev.stubbe.lys.Nap1 SetTimerSlack st ${unit}";
+  nap = "dev.stubbe.lys.Power1 /dev/stubbe/lys/Nap dev.stubbe.lys.Nap1 SetTimerSlack st ${unit}";
 in {
   name = "lys-power writes a woken unit's default timer slack to threads born while it napped";
   module = {
@@ -30,7 +30,7 @@ in {
 
     machine.succeed("systemctl start lys-power.service")
     machine.wait_for_unit("lys-power.service")
-    machine.wait_until_succeeds("busctl --system status dev.stubbe.lys.Nap1", timeout=30)
+    machine.succeed("busctl --system status dev.stubbe.lys.Power1")
     machine.succeed("systemctl start user@${toString uid}.service")
     machine.wait_for_unit("user@${toString uid}.service")
 

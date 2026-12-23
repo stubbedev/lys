@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/power/nap"
+	"github.com/stubbedev/lys/power/powerbus"
 )
 
 type call struct {
@@ -42,11 +43,13 @@ func (r *recorder) taken() []call {
 func TestTheCallersUserAsksForItsUnitsSlack(t *testing.T) {
 	bus := dbustest.Start(t)
 	r := &recorder{}
-	release, err := nap.Serve(bus.Conn(t), r)
+	conn := bus.Conn(t)
+	unexport, err := nap.Export(conn, r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(release)
+	t.Cleanup(unexport)
+	dbusxtest.Own(t, conn, powerbus.Name)
 	client := nap.NewClient(bus.Conn(t))
 	ctx := context.Background()
 	if err := client.SetTimerSlack(ctx, "app-chrome-10.scope", nap.NappingSlack); err != nil {
@@ -56,7 +59,7 @@ func TestTheCallersUserAsksForItsUnitsSlack(t *testing.T) {
 	if got := r.taken(); len(got) != 1 || got[0] != want {
 		t.Fatalf("calls %+v, want %+v", got, want)
 	}
-	obj := bus.Conn(t).Object(nap.ServiceName, nap.ServicePath)
+	obj := bus.Conn(t).Object(powerbus.Name, nap.ServicePath)
 	for _, bad := range []struct {
 		unit string
 		ns   uint64

@@ -7,8 +7,11 @@ import (
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/testhome"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/charge"
+	"github.com/stubbedev/lys/power/powerbus"
 	"github.com/stubbedev/lys/shell/service/chargestate"
 )
 
@@ -52,13 +55,21 @@ func next(t *testing.T, h *handler) time.Time {
 	}
 }
 
-func TestDeparturesArePassedOnceEachAndAgainWhenLysPowerReturns(t *testing.T) {
-	bus := dbustest.Start(t)
-	h := &handler{departures: make(chan time.Time, 8), full: make(chan struct{}, 1)}
-	server, release, err := charge.Serve(bus.Conn(t), h, held)
+// serve is lys-power on conn, off the bus again at release.
+func serve(t *testing.T, conn *dbus.Conn, h charge.Handler) (server *charge.Server, release func()) {
+	t.Helper()
+	server, unexport, err := charge.Export(conn, h, held)
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(unexport)
+	return server, dbusxtest.Own(t, conn, powerbus.Name)
+}
+
+func TestDeparturesArePassedOnceEachAndAgainWhenLysPowerReturns(t *testing.T) {
+	bus := dbustest.Start(t)
+	h := &handler{departures: make(chan time.Time, 8), full: make(chan struct{}, 1)}
+	server, release := serve(t, bus.Conn(t), h)
 	m := chargestate.Follow(bus.Conn(t), func(err error) { t.Errorf("following: %v", err) })
 	t.Cleanup(func() { _ = m.Close() })
 
@@ -99,10 +110,8 @@ func TestDeparturesArePassedOnceEachAndAgainWhenLysPowerReturns(t *testing.T) {
 	}
 
 	release()
-	if _, release, err = charge.Serve(bus.Conn(t), h, held); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { stop(); release() })
+	serve(t, bus.Conn(t), h)
+	t.Cleanup(stop)
 	if got := next(t, h); !got.Equal(flight) {
 		t.Fatalf("passed %v when lys-power came back, want the flight %v", got, flight)
 	}
@@ -121,11 +130,7 @@ func TestDeparturesArePassedOnceEachAndAgainWhenLysPowerReturns(t *testing.T) {
 func TestSetLimitAsksLysPowerForTheLimit(t *testing.T) {
 	bus := dbustest.Start(t)
 	h := &handler{departures: make(chan time.Time, 1), full: make(chan struct{}, 1), limits: make(chan charge.Limit, 1)}
-	_, release, err := charge.Serve(bus.Conn(t), h, held)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	serve(t, bus.Conn(t), h)
 	m := chargestate.Follow(bus.Conn(t), func(error) {})
 	t.Cleanup(func() { _ = m.Close() })
 	if err := m.SetLimit(context.Background(), charge.Limit90); err != nil {

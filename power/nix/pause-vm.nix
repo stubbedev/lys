@@ -4,7 +4,10 @@ self: let
   hog = "battery-hog.service";
   essential = "dbus.service";
   env = "XDG_RUNTIME_DIR=/run/user/${toString uid}";
-  pause = "dev.stubbe.lys.Pause1 /dev/stubbe/lys/Pause dev.stubbe.lys.Pause1";
+  power = object: "dev.stubbe.lys.Power1 /dev/stubbe/lys/${object}";
+  pause = "${power "Pause"} dev.stubbe.lys.Pause1";
+  charge = "${power "Charge"} dev.stubbe.lys.Charge1";
+  introspect = "org.freedesktop.DBus.Introspectable Introspect";
 in {
   name = "lys-power freezes a user's picked unit on battery and thaws it on AC";
   module = {pkgs, ...}: {
@@ -55,13 +58,35 @@ in {
     machine.succeed("systemctl start lys-power.service")
     machine.wait_for_unit("lys-power.service")
     machine.fail("systemctl is-active power-profiles-daemon.service")
-    machine.wait_until_succeeds("busctl --system status dev.stubbe.lys.Pause1", timeout=30)
+    machine.succeed("busctl --system status dev.stubbe.lys.Power1")
 
     machine.succeed("systemctl start user@${toString uid}.service")
     machine.wait_for_unit("user@${toString uid}.service")
     machine.succeed(as_user("systemctl --user start ${hog} ${essential}"))
     assert freezer("${hog}") == "running", freezer("${hog}")
     assert freezer("${essential}") == "running", freezer("${essential}")
+
+    machine.succeed(
+        as_user("busctl --system get-property ${charge} State"),
+        as_user("busctl --system get-property ${pause} State"),
+        as_user("busctl --system get-property ${power "Energy"} dev.stubbe.lys.Energy1 Report"),
+        as_user("busctl --system get-property ${power "Sleep"} dev.stubbe.lys.Sleep1 Sleeps"),
+        as_user("busctl --system call ${power "Nap"} ${introspect}"),
+        as_user("busctl --system call ${power "Energy"} dev.stubbe.lys.Energy1 Watch"),
+    )
+    machine.fail(as_user("busctl --system get-property ${power "Profile"} dev.stubbe.lys.Profile1 Active"))
+    for call, action in {
+        "${charge} SetLimit y 90": "charge",
+        "${charge} ChargeFull": "charge",
+        "${charge} SetDeparture x 4102444800": "charge",
+        "${pause} PickSystem as 1 ${hog}": "pause-system-units",
+    }.items():
+        refusal = machine.fail(as_user(f"busctl --system call {call} 2>&1"))
+        assert f"dev.stubbe.lys.power.{action} needs authentication" in refusal, f"{call}: {refusal}"
+    for call in ["${charge} Publish", "${power "Pause"} org.freedesktop.DBus.Properties Set ssv dev.stubbe.lys.Pause1 State b true", "${power "Pause"} org.freedesktop.DBus.Peer Ping"]:
+        refusal = machine.fail(as_user(f"busctl --system call {call} 2>&1"))
+        assert "Access denied" in refusal, f"the bus policy let {call} through: {refusal}"
+    assert state()[0] == [], f"a refused pick changed the picks: {state()}"
 
     refusal = machine.fail(as_user("busctl --system call ${pause} PickUser as 2 ${hog} ${essential} 2>&1"))
     assert "the session or the system needs it running" in refusal, refusal

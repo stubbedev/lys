@@ -18,6 +18,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/power/pause"
+	"github.com/stubbedev/lys/power/powerbus"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }
@@ -69,11 +70,13 @@ func (h *handler) seen() handler {
 func TestPicksArriveAsUnitsOfTheirCallerAndBadOnesAreRefusedBeforeTheHandler(t *testing.T) {
 	bus := dbustest.Start(t)
 	h := &handler{}
-	_, release, err := pause.Serve(bus.Conn(t), h, pause.State{})
+	served := bus.Conn(t)
+	_, unexport, err := pause.Export(served, h, pause.State{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(release)
+	t.Cleanup(unexport)
+	dbusxtest.Own(t, served, powerbus.Name)
 	client := pause.NewClient(bus.Conn(t))
 	ctx := context.Background()
 	uid := intconv.Must[uint32](os.Getuid())
@@ -128,11 +131,13 @@ func TestPicksArriveAsUnitsOfTheirCallerAndBadOnesAreRefusedBeforeTheHandler(t *
 
 func TestTheStateIsReadAndEveryNewOneAnnounced(t *testing.T) {
 	bus := dbustest.Start(t)
-	s, release, err := pause.Serve(bus.Conn(t), &handler{}, pause.State{})
+	served := bus.Conn(t)
+	s, unexport, err := pause.Export(served, &handler{}, pause.State{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(release)
+	t.Cleanup(unexport)
+	dbusxtest.Own(t, served, powerbus.Name)
 	conn := bus.Conn(t)
 	client := pause.NewClient(conn)
 	ctx := context.Background()
@@ -167,7 +172,7 @@ func TestTheStateIsReadAndEveryNewOneAnnounced(t *testing.T) {
 func TestAClientReadingAsSoonAsTheNameAppearsReadsTheInitialState(t *testing.T) {
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)
-	if err := conn.AddMatchSignal(dbus.WithMatchSender("org.freedesktop.DBus"), dbus.WithMatchMember("NameOwnerChanged"), dbus.WithMatchArg(0, pause.ServiceName)); err != nil {
+	if err := conn.AddMatchSignal(dbus.WithMatchSender("org.freedesktop.DBus"), dbus.WithMatchMember("NameOwnerChanged"), dbus.WithMatchArg(0, powerbus.Name)); err != nil {
 		t.Fatal(err)
 	}
 	signals := make(chan *dbus.Signal, 4)
@@ -189,11 +194,13 @@ func TestAClientReadingAsSoonAsTheNameAppearsReadsTheInitialState(t *testing.T) 
 		}
 	}()
 
-	_, release, err := pause.Serve(bus.Conn(t), &handler{}, initial)
+	served := bus.Conn(t)
+	_, unexport, err := pause.Export(served, &handler{}, initial)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(release)
+	t.Cleanup(unexport)
+	dbusxtest.Own(t, served, powerbus.Name)
 	select {
 	case got := <-read:
 		if !reflect.DeepEqual(got, initial) {

@@ -32,40 +32,45 @@ func Cadence(now, lease time.Time, source supply.Source) (time.Duration, bool) {
 	return 0, false
 }
 
-type state struct {
+// Attribution is the energy attribution on the bus.
+type Attribution struct {
 	sampler   Sampler
 	server    *energy.Server
+	unexport  func()
+	watches   chan struct{}
 	log       *slog.Logger
 	now       func() time.Time
 	prev      *energy.Sample
 	intervals []energy.Interval
 }
 
-// Config is what Run samples with: the sampler, the wall clock, and the
-// log of failed samples.
+// Config is what an Attribution samples with: the sampler, the wall
+// clock, and the log of failed samples.
 type Config struct {
 	Sampler Sampler
 	Now     func() time.Time
 	Log     *slog.Logger
 }
 
-func Run(ctx context.Context, conn *dbus.Conn, sources <-chan supply.Source, cfg Config) error {
+// Export puts the report on conn, unmeasured until Run samples.
+func Export(conn *dbus.Conn, cfg Config) (*Attribution, error) {
 	watches := make(chan struct{}, 1)
-	server, release, err := energy.Serve(conn, func() {
+	server, unexport, err := energy.Export(conn, func() {
 		select {
 		case watches <- struct{}{}:
 		default:
 		}
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer release()
-	s := &state{sampler: cfg.Sampler, server: server, log: cfg.Log, now: cfg.Now}
-	return s.run(ctx, watches, sources)
+	return &Attribution{sampler: cfg.Sampler, server: server, unexport: unexport, watches: watches, log: cfg.Log, now: cfg.Now}, nil
 }
 
-func (s *state) run(ctx context.Context, watches <-chan struct{}, sources <-chan supply.Source) error {
+// Run samples as sources and the watch leases ask until ctx ends, then
+// takes the report off the bus.
+func (s *Attribution) Run(ctx context.Context, sources <-chan supply.Source) error {
+	defer s.unexport()
 	var lease time.Time
 	source := supply.NoBattery
 	timer := time.NewTimer(0)
@@ -88,7 +93,7 @@ func (s *state) run(ctx context.Context, watches <-chan struct{}, sources <-chan
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-watches:
+		case <-s.watches:
 			lease = s.now().Add(energy.WatchLease)
 			s.publish()
 		case next, ok := <-sources:
@@ -104,7 +109,7 @@ func (s *state) run(ctx context.Context, watches <-chan struct{}, sources <-chan
 	}
 }
 
-func (s *state) sample() {
+func (s *Attribution) sample() {
 	cur, _, err := s.sampler.Sample(s.now)
 	if err != nil {
 		s.log.Error("sampling energy counters", "err", err)
@@ -122,7 +127,7 @@ func (s *state) sample() {
 	s.prev = &cur
 }
 
-func (s *state) publish() {
+func (s *Attribution) publish() {
 	s.intervals = energy.Trim(s.intervals, s.now(), energy.Span)
 	if err := s.server.Publish(energy.Attribute(s.intervals)); err != nil {
 		s.log.Error("publishing the energy report", "err", err)

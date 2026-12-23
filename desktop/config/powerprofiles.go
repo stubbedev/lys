@@ -6,7 +6,8 @@ package config
 //
 // Shows the active profile with a per-profile icon and color, and cycles
 // through the profiles on click. Backed by the power profile lys-power
-// sets and publishes as `dev.stubbe.lys.Profile1` on the system bus.
+// sets and publishes as `dev.stubbe.lys.Profile1` of
+// `dev.stubbe.lys.Power1` on the system bus.
 type PowerProfilesConfig struct {
 	// Format string for the label.
 	//

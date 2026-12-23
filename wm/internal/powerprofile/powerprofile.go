@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/power/powerbus"
 	"github.com/stubbedev/lys/power/profile"
 	"github.com/stubbedev/lys/wm/internal/loop"
 )
@@ -47,7 +48,8 @@ func Watch(l *loop.Loop, address string, changed func(saver bool) error, report 
 
 // Read reports whether lys-power's profile is power-saver now, asked
 // once on the system bus at address: what lys-wm lights its outputs for
-// before Watch follows the profile. No lys-power is no power saver.
+// before Watch follows the profile. No lys-power, or one that sets no
+// profile, is no power saver.
 func Read(address string) (bool, error) {
 	conn, err := dbus.Connect(address)
 	if err != nil {
@@ -57,7 +59,7 @@ func Read(address string) (bool, error) {
 	defer cancel()
 	active, err := profile.NewClient(conn).Active(ctx)
 	switch {
-	case errors.Is(err, dbusx.ErrNotRunning):
+	case powerbus.Absent(err):
 		err = nil
 	case err != nil:
 		err = fmt.Errorf("powerprofile: %w", err)
@@ -67,7 +69,7 @@ func Read(address string) (bool, error) {
 
 func (w *Watcher) post(saver bool) {
 	if err := w.loop.Post(func() error { return w.apply(saver) }); err != nil {
-		w.lose(fmt.Errorf("powerprofile: hand %s's profile to the loop: %w", profile.ServiceName, err))
+		w.lose(fmt.Errorf("powerprofile: hand %s to the loop: %w", profile.Interface, err))
 	}
 }
 
@@ -80,7 +82,7 @@ func (w *Watcher) apply(saver bool) error {
 }
 
 func (w *Watcher) failed(err error) {
-	if errors.Is(err, dbusx.ErrNotRunning) {
+	if powerbus.Absent(err) {
 		w.post(false)
 		return
 	}

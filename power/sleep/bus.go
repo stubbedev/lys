@@ -2,14 +2,14 @@ package sleep
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/power/powerbus"
 )
 
 var (
-	address = dbusx.Address{Name: ServiceName, Path: ServicePath, Interface: Interface}
+	address = dbusx.Address{Name: powerbus.Name, Path: ServicePath, Interface: Interface}
 	sleeps  = dbusx.Property[[]Report, []Wire]{Name: Property, Encode: toWires, Decode: fromWires}
 )
 
@@ -18,15 +18,14 @@ type Server struct {
 	sleeps *dbusx.Published[[]Report, []Wire]
 }
 
-// Serve takes ServiceName on conn and serves reports, oldest first, until
-// release.
-func Serve(conn *dbus.Conn, reports []Report) (*Server, func(), error) {
+// Export puts the interface on conn, serving reports, oldest first.
+func Export(conn *dbus.Conn, reports []Report) (*Server, func(), error) {
 	s := newServer(reports)
-	release, err := dbusx.Serve(conn, s.service())
+	unexport, err := s.service().Export(conn)
 	if err != nil {
-		return nil, nil, fmt.Errorf("serve %s: %w", ServiceName, err)
+		return nil, nil, err
 	}
-	return s, release, nil
+	return s, unexport, nil
 }
 
 func newServer(reports []Report) *Server {
@@ -35,7 +34,7 @@ func newServer(reports []Report) *Server {
 
 func (s *Server) service() dbusx.Service {
 	return dbusx.Service{
-		Name:      ServiceName,
+		Name:      powerbus.Name,
 		Path:      ServicePath,
 		Interface: Interface,
 		Published: []dbusx.PublishedProperty{s.sleeps},

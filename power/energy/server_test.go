@@ -12,15 +12,18 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/power/energy"
+	"github.com/stubbedev/lys/power/powerbus"
 )
 
 func serve(t *testing.T, bus *dbustest.Bus, watch func()) *energy.Server {
 	t.Helper()
-	s, release, err := energy.Serve(bus.Conn(t), watch)
+	conn := bus.Conn(t)
+	s, unexport, err := energy.Export(conn, watch)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(release)
+	t.Cleanup(unexport)
+	dbusxtest.Own(t, conn, powerbus.Name)
 	return s
 }
 
@@ -104,17 +107,9 @@ func TestWatchReachesTheService(t *testing.T) {
 	waittest.For(t, watched, "the watch")
 }
 
-func TestASecondServiceFindsTheNameTaken(t *testing.T) {
-	bus := dbustest.Start(t)
-	serve(t, bus, func() {})
-	if _, _, err := energy.Serve(bus.Conn(t), func() {}); !errors.Is(err, dbusx.ErrNameTaken) {
-		t.Errorf("a second service: %v, want ErrNameTaken", err)
-	}
-}
-
 func TestWithoutTheServiceReadingFails(t *testing.T) {
 	bus := dbustest.Start(t)
-	if _, err := energy.NewClient(bus.Conn(t)).Report(context.Background()); err == nil {
-		t.Error("a report read with nobody serving it")
+	if _, err := energy.NewClient(bus.Conn(t)).Report(context.Background()); !errors.Is(err, dbusx.ErrNotRunning) {
+		t.Errorf("a report read with nobody serving it: %v, want ErrNotRunning", err)
 	}
 }

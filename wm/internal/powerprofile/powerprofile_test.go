@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/power/powerbus"
 	lysprofile "github.com/stubbedev/lys/power/profile"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/looptest"
@@ -32,7 +33,7 @@ func runDaemon(t *testing.T, address string, profile string) *daemon {
 	t.Cleanup(func() { _ = conn.Close() })
 	d := &daemon{t: t, conn: conn}
 	d.profile.Store(profile)
-	if d.stop, err = dbusx.Serve(conn, dbusx.Service{Name: lysprofile.ServiceName, Path: lysprofile.ServicePath, Interface: lysprofile.Interface, Methods: struct{}{}, Properties: dbusx.Getters{lysprofile.Property: func() any { return d.profile.Load().(string) }}}); err != nil {
+	if d.stop, err = dbusx.Serve(conn, dbusx.Service{Name: powerbus.Name, Path: lysprofile.ServicePath, Interface: lysprofile.Interface, Methods: struct{}{}, Properties: dbusx.Getters{lysprofile.Property: func() any { return d.profile.Load().(string) }}}); err != nil {
 		t.Fatal(err)
 	}
 	return d
@@ -135,7 +136,7 @@ func TestNoDaemonIsNoPowerSaver(t *testing.T) {
 		t.Fatal(err)
 	}
 	active := dbusx.NewPublished(dbusx.Plain[string](lysprofile.Property), "balanced")
-	_, held := dbusxtest.ServeHolding(t, bus, bus.Conn(t), dbusx.Service{Name: lysprofile.ServiceName, Path: lysprofile.ServicePath, Interface: lysprofile.Interface, Published: []dbusx.PublishedProperty{active}}, lysprofile.Property, dbusx.Serve)
+	_, held := dbusxtest.ServeHolding(t, bus, bus.Conn(t), dbusx.Service{Name: powerbus.Name, Path: lysprofile.ServicePath, Interface: lysprofile.Interface, Published: []dbusx.PublishedProperty{active}}, lysprofile.Property, dbusx.Serve)
 	held.AwaitRead(t)
 	held.Release()
 	active.Set("power-saver")
@@ -194,6 +195,25 @@ func TestTheDescriptorsOfAPropertiesChangedAreClosed(t *testing.T) {
 	}
 	if !slices.Equal(r.saver, []bool{true, false}) || len(r.errors) != 0 {
 		t.Fatalf("changes %v and errors %v, want power-saver and then balanced", r.saver, r.errors)
+	}
+}
+
+func TestALysPowerThatSetsNoProfileIsNoPowerSaver(t *testing.T) {
+	bus := dbustest.Start(t)
+	d := runDaemon(t, bus.Address, "power-saver")
+	r := watch(t, bus.Address)
+	r.until("lys-power's power-saver", r.changes(1))
+	d.stop()
+	r.until("lys-power gone", r.changes(2))
+	stop := dbusxtest.Own(t, bus.Conn(t), powerbus.Name)
+	if saver, err := Read(bus.Address); err != nil || saver {
+		t.Errorf("with no profile set Read = %v, %v; want false and no error", saver, err)
+	}
+	stop()
+	runDaemon(t, bus.Address, "power-saver")
+	r.until("a lys-power that sets the profile", r.changes(3))
+	if want := []bool{true, false, true}; !slices.Equal(r.saver, want) || len(r.errors) != 0 {
+		t.Errorf("changes %v and errors %v, want %v and none", r.saver, r.errors, want)
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/power/internal/energyd"
 	"github.com/stubbedev/lys/power/internal/meter"
 	"github.com/stubbedev/lys/power/internal/supply"
+	"github.com/stubbedev/lys/power/powerbus"
 )
 
 func TestCadence(t *testing.T) {
@@ -68,9 +69,13 @@ func TestAWatchStartsSamplingAndOnMainsNothingSamplesBefore(t *testing.T) {
 	sources <- supply.OnAC
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() {
-		done <- energyd.Run(ctx, bus.Conn(t), sources, energyd.Config{Sampler: sampler, Now: time.Now, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
-	}()
+	conn := bus.Conn(t)
+	attribution, err := energyd.Export(conn, energyd.Config{Sampler: sampler, Now: time.Now, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dbusxtest.Own(t, conn, powerbus.Name)
+	go func() { done <- attribution.Run(ctx, sources) }()
 	t.Cleanup(func() {
 		cancel()
 		if err := <-done; err != nil {

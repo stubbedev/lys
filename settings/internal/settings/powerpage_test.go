@@ -12,10 +12,12 @@ import (
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/upower"
 	"github.com/stubbedev/lys/lib/upower/upowertest"
 	"github.com/stubbedev/lys/power/charge"
+	"github.com/stubbedev/lys/power/powerbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -285,6 +287,12 @@ func TestTheSystemControlReadsUPowersBattery(t *testing.T) {
 	if err != nil || !st.upower || !st.hasBattery() || st.battery.Percentage != 64 || st.profiles.Available || st.lysPower {
 		t.Fatalf("with no service on the bus: %+v, %v", st, err)
 	}
+	stopPower := dbusxtest.Own(t, bus.Conn(t), powerbus.Name)
+	st, err = callWithin(powerCallWait, ctl.read)
+	if err != nil || !st.hasBattery() || st.profiles.Available || st.lysPower {
+		t.Fatalf("with a lys-power that runs neither policy: %+v, %v", st, err)
+	}
+	stopPower()
 	ctx, stop := context.WithCancel(t.Context())
 	ticks, err := ctl.changes(ctx)
 	if err != nil {

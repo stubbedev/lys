@@ -5,12 +5,12 @@ package powerprofiles
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/power/powerbus"
 	"github.com/stubbedev/lys/power/profile"
 )
 
@@ -57,9 +57,6 @@ type Snapshot struct {
 	Profiles  []string
 }
 
-// BusName is lys-power's power profile service on the system bus.
-const BusName = profile.ServiceName
-
 // Source is the module's seam.
 type Source interface {
 	// Read collects the snapshot.
@@ -85,7 +82,7 @@ func NewOn(conn *dbus.Conn) *System { return &System{conn: conn, client: profile
 // as unavailable with balanced active.
 func (s *System) Read(ctx context.Context) (Snapshot, error) {
 	active, err := s.client.Active(ctx)
-	if errors.Is(err, dbusx.ErrNotRunning) {
+	if powerbus.Absent(err) {
 		return Snapshot{Active: ProfileBalanced}, nil
 	}
 	if err != nil {
@@ -113,7 +110,7 @@ func (s *System) SetActive(ctx context.Context, name string) error {
 
 // Subscribe ticks on lys-power's PropertiesChanged.
 func (s *System) Subscribe(ctx context.Context) (<-chan struct{}, func() error, error) {
-	ticks, stop, err := dbusx.Ticks(ctx, s.conn, dbusx.FromOwner(BusName), "powerprofiles", routes)
+	ticks, stop, err := dbusx.Ticks(ctx, s.conn, dbusx.FromOwner(powerbus.Name), "powerprofiles", routes)
 	if err != nil {
 		return nil, nil, fmt.Errorf("powerprofiles: %w", err)
 	}

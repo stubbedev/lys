@@ -13,11 +13,11 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
-	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/upower"
 	"github.com/stubbedev/lys/power/charge"
+	"github.com/stubbedev/lys/power/powerbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/shell/service/batterysource"
 	"github.com/stubbedev/lys/shell/service/chargestate"
@@ -58,7 +58,7 @@ type powerState struct {
 	upower   bool
 	profiles powerprofiles.Snapshot
 	// charge is lys-power's charge policy; lysPower is false while
-	// lys-power is not on the bus.
+	// lys-power is not on the bus or runs without one.
 	charge   charge.State
 	lysPower bool
 }
@@ -109,7 +109,7 @@ func (c *systemPower) read(ctx context.Context) (powerState, error) {
 	}
 	st.charge, err = c.charge.State(ctx)
 	switch {
-	case errors.Is(err, dbusx.ErrNotRunning):
+	case powerbus.Absent(err):
 	case err != nil:
 		return powerState{}, err
 	default:

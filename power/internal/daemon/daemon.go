@@ -31,6 +31,7 @@ import (
 	"github.com/stubbedev/lys/power/internal/statefile"
 	"github.com/stubbedev/lys/power/internal/supply"
 	"github.com/stubbedev/lys/power/nap"
+	"github.com/stubbedev/lys/power/powerbus"
 	"github.com/stubbedev/lys/power/profile"
 )
 
@@ -230,6 +231,10 @@ func keepProfile(log *slog.Logger, pc ProfileSetter) ([]string, error) {
 // On battery it pauses the units chosen for it and on AC resumes them,
 // retrying every Tick while any of that fails. Without udev's events it
 // falls back to checking the power source every Tick.
+//
+// Each policy the machine has is exported on the system bus as it starts,
+// and powerbus.Name is taken once all of them are, after the first
+// evaluation: a client that finds the name finds every interface there is.
 func Run(ctx context.Context, cfg config.Config, host Host) error {
 	log := host.Log
 	if cfg.StateDir == config.DefaultStateDir {
@@ -249,11 +254,11 @@ func Run(ctx context.Context, cfg config.Config, host Host) error {
 	} else {
 		defer closeLogged(log, "system bus", conn)
 	}
-	pc, releaseProfile, err := startProfile(ctx, cfg, log, conn)
+	pc, unexportProfile, err := startProfile(ctx, cfg, log, conn)
 	if err != nil {
 		return err
 	}
-	defer releaseProfile()
+	defer unexportProfile()
 	if conn != nil && pc != nil {
 		resumes = make(chan struct{}, 1)
 		watch, err := logind.NewManager(conn).FollowResumes(ctx, func(err error) { log.Warn("reading a logind signal", "err", err) }, func() {
@@ -273,61 +278,48 @@ func Run(ctx context.Context, cfg config.Config, host Host) error {
 		}
 	}
 	if conn != nil {
-		sources = make(chan supply.Source, 1)
-		energyDone := make(chan struct{})
-		energyCtx, stopEnergy := context.WithCancel(ctx)
-		go func() {
-			defer close(energyDone)
-			if err := energyd.Run(energyCtx, conn, sources, energyd.Config{Sampler: cfg.Meter(conn), Log: log, Now: host.Now}); err != nil {
-				log.Error("energy attribution stopped", "err", err)
-			}
-		}()
-		defer func() {
-			stopEnergy()
-			<-energyDone
-		}()
-		sleepDone := make(chan struct{})
-		sleepCtx, stopSleep := context.WithCancel(ctx)
-		go func() {
-			defer close(sleepDone)
-			probe := sleepcheck.Probe{Sys: cfg.SysDir, Kmsg: cfg.KmsgPath(), Supply: supply.Supply{Dir: cfg.SupplyDir}}
-			if err := probe.LogS0ixFailures(); err != nil {
-				log.Warn("sleep reports name no S0ix blockers the kernel logs", "err", err)
-			}
-			if err := sleepd.Run(sleepCtx, conn, sleepd.Config{Probe: probe, Files: sleepd.Files{Reports: cfg.SleepsPath(), Hibernating: cfg.HibernatingPath()}, Log: log, Now: host.Now}); err != nil {
-				log.Error("sleep reports stopped", "err", err)
-			}
-		}()
-		defer func() {
-			stopSleep()
-			<-sleepDone
-		}()
-		nmDone := make(chan struct{})
-		nmCtx, stopNM := context.WithCancel(ctx)
-		go func() {
-			defer close(nmDone)
-			if err := nmwake.Run(nmCtx, conn, log); err != nil {
+		if attribution, err := energyd.Export(conn, energyd.Config{Sampler: cfg.Meter(conn), Log: log, Now: host.Now}); err != nil {
+			log.Error("no energy attribution", "err", err)
+		} else {
+			sources = make(chan supply.Source, 1)
+			defer background(ctx, func(ctx context.Context) {
+				if err := attribution.Run(ctx, sources); err != nil {
+					log.Error("energy attribution stopped", "err", err)
+				}
+			})()
+		}
+		probe := sleepcheck.Probe{Sys: cfg.SysDir, Kmsg: cfg.KmsgPath(), Supply: supply.Supply{Dir: cfg.SupplyDir}}
+		if err := probe.LogS0ixFailures(); err != nil {
+			log.Warn("sleep reports name no S0ix blockers the kernel logs", "err", err)
+		}
+		if reporter, err := sleepd.Export(ctx, conn, config.BusTimeout, sleepd.Config{Probe: probe, Files: sleepd.Files{Reports: cfg.SleepsPath(), Hibernating: cfg.HibernatingPath()}, Log: log, Now: host.Now}); err != nil {
+			log.Error("no sleep reports", "err", err)
+		} else {
+			defer background(ctx, func(ctx context.Context) {
+				if err := reporter.Run(ctx); err != nil {
+					log.Error("sleep reports stopped", "err", err)
+				}
+			})()
+		}
+		defer background(ctx, func(ctx context.Context) {
+			if err := nmwake.Run(ctx, conn, log); err != nil {
 				log.Error("NetworkManager is no longer checked after a resume", "err", err)
 			}
-		}()
-		defer func() {
-			stopNM()
-			<-nmDone
-		}()
+		})()
 		if pz, err = pauser.Load(cfg.PausePath(), pauser.Bus{SystemConn: conn, UserRuntimeDir: cfg.UserRunDir}, pauser.Polkit(conn), log); err != nil {
 			return err
 		}
-		release, err := pz.Serve(conn)
+		unexportPause, err := pz.Export(conn)
 		if err != nil {
 			return err
 		}
-		defer release()
+		defer unexportPause()
 		pauses = pz.Wakes()
-		releaseNap, err := nap.Serve(conn, slack.Tree{Cgroup: cfg.CgroupDir, Proc: cfg.ProcDir})
+		unexportNap, err := nap.Export(conn, slack.Tree{Cgroup: cfg.CgroupDir, Proc: cfg.ProcDir})
 		if err != nil {
 			log.Error("apps hidden from the user keep their timer slack", "err", err)
 		} else {
-			defer releaseNap()
+			defer unexportNap()
 		}
 		chargeChanges = newCharges(cfg, conn, busauth.Polkit(conn, ChargeAction), host)
 		defer chargeChanges.close()
@@ -370,6 +362,8 @@ func Run(ctx context.Context, cfg config.Config, host Host) error {
 
 	devices := deviceFollower{power: DevicePower{Cfg: cfg, Conn: conn, Log: log}, wake: NewUSBWake(cfg)}
 	announced := false
+	dropName := func() {}
+	defer func() { dropName() }()
 	for {
 		now := host.Now()
 		result, err := Eval(cfg, log, now, pc)
@@ -401,6 +395,13 @@ func Run(ctx context.Context, cfg config.Config, host Host) error {
 			return err
 		}
 		if !announced {
+			if conn != nil {
+				release, err := dbusx.Own(conn, powerbus.Name)
+				if err != nil {
+					return err
+				}
+				dropName = release
+			}
 			if err := host.Ready(); err != nil {
 				return fmt.Errorf("report ready: %w", err)
 			}
@@ -430,6 +431,21 @@ func applyPause(ctx context.Context, pz *pauser.Pauser, source supply.Source, lo
 		log.Error("pausing units on battery", "err", err)
 	}
 	return failing || err != nil
+}
+
+// background runs work beside the caller until stop, which returns once
+// work did.
+func background(ctx context.Context, work func(context.Context)) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		work(ctx)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
 }
 
 func latest[T any](ch chan T, v T) {

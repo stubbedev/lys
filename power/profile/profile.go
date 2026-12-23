@@ -12,10 +12,10 @@ import (
 	"github.com/stubbedev/lys/lib/busauth"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/power/powerbus"
 )
 
 const (
-	ServiceName     = "dev.stubbe.lys.Profile1"
 	ServicePath     = dbus.ObjectPath("/dev/stubbe/lys/Profile")
 	Interface       = "dev.stubbe.lys.Profile1"
 	Property        = "Active"
@@ -46,7 +46,7 @@ func Parse(name string) (Profile, error) {
 }
 
 var (
-	address = dbusx.Address{Name: ServiceName, Path: ServicePath, Interface: Interface}
+	address = dbusx.Address{Name: powerbus.Name, Path: ServicePath, Interface: Interface}
 	active  = dbusx.Property[Profile, string]{Name: Property, Encode: toWire, Decode: Parse}
 )
 
@@ -67,14 +67,14 @@ type Server struct {
 	active *dbusx.Published[Profile, string]
 }
 
-// Serve claims the service name on conn, answering SetActive through h.
-func Serve(conn *dbus.Conn, h Handler, initial Profile) (*Server, func(), error) {
+// Export puts the interface on conn, answering SetActive through h.
+func Export(conn *dbus.Conn, h Handler, initial Profile) (*Server, func(), error) {
 	s := newServer(initial)
-	release, err := dbusx.Serve(conn, s.service(conn, h))
+	unexport, err := s.service(conn, h).Export(conn)
 	if err != nil {
-		return nil, nil, fmt.Errorf("serve %s: %w", ServiceName, err)
+		return nil, nil, err
 	}
-	return s, release, nil
+	return s, unexport, nil
 }
 
 func newServer(initial Profile) *Server {
@@ -83,7 +83,7 @@ func newServer(initial Profile) *Server {
 
 func (s *Server) service(conn *dbus.Conn, h Handler) dbusx.Service {
 	return dbusx.Service{
-		Name:      ServiceName,
+		Name:      powerbus.Name,
 		Path:      ServicePath,
 		Interface: Interface,
 		Methods:   methods{conn: conn, h: h},

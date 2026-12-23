@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/power/powerbus"
 	"github.com/stubbedev/lys/power/sleep"
 )
 
@@ -27,11 +28,13 @@ func shallow() sleep.Report {
 func TestTheSleepsAreReadAndEveryNewListAnnounced(t *testing.T) {
 	bus := dbustest.Start(t)
 	first := sleep.Report{Slept: slept.Add(-24 * time.Hour), Woke: slept.Add(-20 * time.Hour), Depth: sleep.Unmeasured()}
-	s, release, err := sleep.Serve(bus.Conn(t), []sleep.Report{first})
+	conn := bus.Conn(t)
+	s, unexport, err := sleep.Export(conn, []sleep.Report{first})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(release)
+	t.Cleanup(unexport)
+	dbusxtest.Own(t, conn, powerbus.Name)
 	client := sleep.NewClient(bus.Conn(t))
 	got, err := client.Sleeps(context.Background())
 	if err != nil || !reflect.DeepEqual(got, []sleep.Report{first}) {

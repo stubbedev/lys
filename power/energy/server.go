@@ -5,10 +5,11 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/power/powerbus"
 )
 
 var (
-	address = dbusx.Address{Name: ServiceName, Path: ServicePath, Interface: Interface}
+	address = dbusx.Address{Name: powerbus.Name, Path: ServicePath, Interface: Interface}
 	report  = dbusx.Property[Report, wireReport]{Name: Property, Encode: toWire, Decode: fromWire}
 )
 
@@ -16,13 +17,13 @@ type Server struct {
 	report *dbusx.Published[Report, wireReport]
 }
 
-func Serve(conn *dbus.Conn, watch func()) (*Server, func(), error) {
+func Export(conn *dbus.Conn, watch func()) (*Server, func(), error) {
 	s := newServer()
-	release, err := dbusx.Serve(conn, s.service(watch))
+	unexport, err := s.service(watch).Export(conn)
 	if err != nil {
-		return nil, nil, fmt.Errorf("serve %s: %w", ServiceName, err)
+		return nil, nil, err
 	}
-	return s, release, nil
+	return s, unexport, nil
 }
 
 func newServer() *Server {
@@ -31,7 +32,7 @@ func newServer() *Server {
 
 func (s *Server) service(watch func()) dbusx.Service {
 	return dbusx.Service{
-		Name:      ServiceName,
+		Name:      powerbus.Name,
 		Path:      ServicePath,
 		Interface: Interface,
 		Methods:   methods{watch},

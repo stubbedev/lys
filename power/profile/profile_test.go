@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/power/powerbus"
 	"github.com/stubbedev/lys/power/profile"
 )
 
@@ -52,11 +53,13 @@ func (h *handler) heard() ([]profile.Profile, []profile.Caller) {
 func serve(t *testing.T, h profile.Handler, initial profile.Profile) (*dbustest.Bus, *profile.Server) {
 	t.Helper()
 	bus := dbustest.Start(t)
-	server, release, err := profile.Serve(bus.Conn(t), h, initial)
+	conn := bus.Conn(t)
+	server, unexport, err := profile.Export(conn, h, initial)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(release)
+	t.Cleanup(unexport)
+	dbusxtest.Own(t, conn, powerbus.Name)
 	return bus, server
 }
 
@@ -93,7 +96,7 @@ func TestSetActiveReachesTheHandlerWithItsCaller(t *testing.T) {
 func TestAnUnknownProfileIsRefusedBeforeTheHandler(t *testing.T) {
 	h := &handler{}
 	bus, _ := serve(t, h, profile.Balanced)
-	err := bus.Conn(t).Object(profile.ServiceName, profile.ServicePath).Call(profile.Interface+"."+profile.SetActiveMethod, 0, "turbo").Err
+	err := bus.Conn(t).Object(powerbus.Name, profile.ServicePath).Call(profile.Interface+"."+profile.SetActiveMethod, 0, "turbo").Err
 	if dbusxtest.ErrorName(err) != dbusx.NameInvalidArgs {
 		t.Errorf("turbo: %v", err)
 	}

@@ -32,19 +32,25 @@ type Files struct {
 	Hibernating string
 }
 
-type state struct {
-	manager logind.Manager
-	probe   sleepcheck.Prober
-	files   Files
-	server  *sleep.Server
-	log     *slog.Logger
-	now     func() time.Time
-	reports []sleep.Report
-	before  *sleepcheck.Snapshot
-	held    *os.File
+// Reporter is the sleep report on the bus, holding the next sleep until
+// it is measured.
+type Reporter struct {
+	manager  logind.Manager
+	probe    sleepcheck.Prober
+	files    Files
+	server   *sleep.Server
+	unexport func()
+	sleeps   <-chan bool
+	watch    *dbusx.Watch
+	log      *slog.Logger
+	now      func() time.Time
+	reports  []sleep.Report
+	before   *sleepcheck.Snapshot
+	held     *os.File
 }
 
-// Config is what Run measures with and where it keeps what it measured.
+// Config is what a Reporter measures with and where it keeps what it
+// measured.
 type Config struct {
 	Probe sleepcheck.Prober
 	Files Files
@@ -53,17 +59,15 @@ type Config struct {
 	Now func() time.Time
 }
 
-// Run reports every sleep until ctx ends.
-func Run(ctx context.Context, conn *dbus.Conn, cfg Config) error {
+// Export puts the kept reports on conn once logind tells of the next
+// sleep and holds it, which it is given within to do; without logind
+// there is nothing to report and nothing is exported. Run ends what it
+// started.
+func Export(ctx context.Context, conn *dbus.Conn, within time.Duration, cfg Config) (*Reporter, error) {
 	reports, err := sleepcheck.Load(cfg.Files.Reports)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	server, release, err := sleep.Serve(conn, reports)
-	if err != nil {
-		return err
-	}
-	defer release()
 	sleeps := make(chan bool, 4)
 	watch, err := dbusx.WatchSignals(ctx, conn, dbusx.FromOwner(logind.BusName), func(err error) { cfg.Log.Warn("reading a logind signal", "err", err) },
 		dbusx.On(logind.PrepareForSleep, logind.ManagerPath, func(s logind.Sleep, _ dbus.Sequence) error {
@@ -74,29 +78,36 @@ func Run(ctx context.Context, conn *dbus.Conn, cfg Config) error {
 			return nil
 		}))
 	if err != nil {
-		if ctx.Err() != nil {
-			return nil
-		}
-		return fmt.Errorf("watching logind for sleep: %w", err)
+		return nil, fmt.Errorf("watching logind for sleep: %w", err)
 	}
-	s := &state{manager: logind.NewManager(conn), probe: cfg.Probe, files: cfg.Files, server: server, log: cfg.Log, now: cfg.Now, reports: reports}
-	if err := s.hold(ctx); err != nil {
-		if ctx.Err() != nil {
-			err = nil
-		}
-		return errors.Join(err, ignoreDisconnect(watch.Stop()))
+	s := &Reporter{manager: logind.NewManager(conn), probe: cfg.Probe, files: cfg.Files, sleeps: sleeps, watch: watch, log: cfg.Log, now: cfg.Now, reports: reports}
+	holding, cancel := context.WithTimeout(ctx, within)
+	defer cancel()
+	if err := s.hold(holding); err != nil {
+		return nil, errors.Join(err, ignoreDisconnect(watch.Stop()))
 	}
+	if s.server, s.unexport, err = sleep.Export(conn, reports); err != nil {
+		s.release()
+		return nil, errors.Join(err, ignoreDisconnect(watch.Stop()))
+	}
+	return s, nil
+}
+
+// Run reports every sleep until ctx or the one it was exported under
+// ends, then takes the reports off the bus.
+func (s *Reporter) Run(ctx context.Context) error {
+	defer s.unexport()
 	defer s.release()
 	for {
 		select {
 		case <-ctx.Done():
-			return ignoreDisconnect(watch.Stop())
-		case <-watch.Done():
-			if ctx.Err() != nil {
-				return nil
+			return ignoreDisconnect(s.watch.Stop())
+		case <-s.watch.Done():
+			if err := s.watch.Stop(); err != nil && ctx.Err() == nil {
+				return fmt.Errorf("watching logind for sleep: %w", err)
 			}
-			return fmt.Errorf("watching logind for sleep: %w", watch.Stop())
-		case start := <-sleeps:
+			return nil
+		case start := <-s.sleeps:
 			if start {
 				s.sleeping()
 			} else {
@@ -106,7 +117,7 @@ func Run(ctx context.Context, conn *dbus.Conn, cfg Config) error {
 	}
 }
 
-func (s *state) hold(ctx context.Context) error {
+func (s *Reporter) hold(ctx context.Context) error {
 	f, err := s.manager.Inhibit(ctx, logind.InhibitSleep, who, why, logind.InhibitDelay)
 	if err != nil {
 		return fmt.Errorf("holding sleep until it is measured: %w", err)
@@ -115,7 +126,7 @@ func (s *state) hold(ctx context.Context) error {
 	return nil
 }
 
-func (s *state) release() {
+func (s *Reporter) release() {
 	if s.held == nil {
 		return
 	}
@@ -125,7 +136,7 @@ func (s *state) release() {
 	s.held = nil
 }
 
-func (s *state) sleeping() {
+func (s *Reporter) sleeping() {
 	defer s.release()
 	before, err := s.probe.Snapshot(s.now())
 	if err != nil {
@@ -136,7 +147,7 @@ func (s *state) sleeping() {
 	s.before = &before
 }
 
-func (s *state) woke(ctx context.Context) {
+func (s *Reporter) woke(ctx context.Context) {
 	defer func() {
 		if s.held != nil {
 			return

@@ -7,7 +7,7 @@ lysGo.build {
 
   subPackages = ["power/cmd/lys-power" "power/cmd/lys-power-sleep-hook"];
 
-  resources = ["power/dist/lys-power.service" "power/dist/lys-power-brightness.service" "power/dist/lys-power-attention.service" "power/dist/dev.stubbe.lys.Attention1.service" "power/dist/lys-power.tmpfiles" "power/dist/dev.stubbe.lys.Energy1.conf" "power/dist/dev.stubbe.lys.Pause1.conf" "power/dist/dev.stubbe.lys.Charge1.conf" "power/dist/dev.stubbe.lys.Profile1.conf" "power/dist/dev.stubbe.lys.power.policy" "power/dist/dev.stubbe.lys.Nap1.conf" "power/dist/dev.stubbe.lys.Sleep1.conf"];
+  resources = ["power/dist/lys-power.service" "power/dist/lys-power-brightness.service" "power/dist/lys-power-attention.service" "power/dist/dev.stubbe.lys.Attention1.service" "power/dist/lys-power.tmpfiles" "power/dist/dev.stubbe.lys.Power1.conf" "power/dist/dev.stubbe.lys.power.policy"];
 
   ldflags = [
     "-s"
@@ -28,13 +28,8 @@ lysGo.build {
     substitute power/dist/dev.stubbe.lys.Attention1.service $out/share/dbus-1/services/dev.stubbe.lys.Attention1.service \
       --replace-fail /usr/bin/lys-power "$out/bin/lys-power"
     install -m644 power/dist/lys-power.tmpfiles $out/lib/tmpfiles.d/lys-power.conf
-    install -Dm644 power/dist/dev.stubbe.lys.Energy1.conf $out/share/dbus-1/system.d/dev.stubbe.lys.Energy1.conf
-    install -Dm644 power/dist/dev.stubbe.lys.Pause1.conf $out/share/dbus-1/system.d/dev.stubbe.lys.Pause1.conf
-    install -Dm644 power/dist/dev.stubbe.lys.Charge1.conf $out/share/dbus-1/system.d/dev.stubbe.lys.Charge1.conf
-    install -Dm644 power/dist/dev.stubbe.lys.Profile1.conf $out/share/dbus-1/system.d/dev.stubbe.lys.Profile1.conf
+    install -Dm644 power/dist/dev.stubbe.lys.Power1.conf $out/share/dbus-1/system.d/dev.stubbe.lys.Power1.conf
     install -Dm644 power/dist/dev.stubbe.lys.power.policy $out/share/polkit-1/actions/dev.stubbe.lys.power.policy
-    install -Dm644 power/dist/dev.stubbe.lys.Nap1.conf $out/share/dbus-1/system.d/dev.stubbe.lys.Nap1.conf
-    install -Dm644 power/dist/dev.stubbe.lys.Sleep1.conf $out/share/dbus-1/system.d/dev.stubbe.lys.Sleep1.conf
   '';
 
   doInstallCheck = true;
@@ -49,15 +44,10 @@ lysGo.build {
     grep -qxF "Exec=$out/bin/lys-power attention" $out/share/dbus-1/services/dev.stubbe.lys.Attention1.service
     grep -qxF "SystemdService=lys-power-attention.service" $out/share/dbus-1/services/dev.stubbe.lys.Attention1.service
     grep -qxF "d /run/battery-charge 0775 root users -" $out/lib/tmpfiles.d/lys-power.conf
-    grep -qF '<allow own="dev.stubbe.lys.Energy1"/>' $out/share/dbus-1/system.d/dev.stubbe.lys.Energy1.conf
-    grep -qF '<allow own="dev.stubbe.lys.Pause1"/>' $out/share/dbus-1/system.d/dev.stubbe.lys.Pause1.conf
+    grep -qF '<allow own="dev.stubbe.lys.Power1"/>' $out/share/dbus-1/system.d/dev.stubbe.lys.Power1.conf
     grep -qF 'dev.stubbe.lys.power.pause-system-units' $out/share/polkit-1/actions/dev.stubbe.lys.power.policy
-    grep -qF '<allow own="dev.stubbe.lys.Charge1"/>' $out/share/dbus-1/system.d/dev.stubbe.lys.Charge1.conf
     grep -qF 'dev.stubbe.lys.power.charge' $out/share/polkit-1/actions/dev.stubbe.lys.power.policy
-    grep -qF '<allow own="dev.stubbe.lys.Profile1"/>' $out/share/dbus-1/system.d/dev.stubbe.lys.Profile1.conf
     grep -qF 'dev.stubbe.lys.power.profile' $out/share/polkit-1/actions/dev.stubbe.lys.power.policy
-    grep -qF '<allow own="dev.stubbe.lys.Nap1"/>' $out/share/dbus-1/system.d/dev.stubbe.lys.Nap1.conf
-    grep -qF '<allow own="dev.stubbe.lys.Sleep1"/>' $out/share/dbus-1/system.d/dev.stubbe.lys.Sleep1.conf
     runHook postInstallCheck
   '';
 

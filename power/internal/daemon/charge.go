@@ -143,27 +143,32 @@ type charges struct {
 	now       func() time.Time
 	wakes     chan struct{}
 
-	mu      sync.Mutex
-	server  *charge.Server
-	release func()
+	mu       sync.Mutex
+	server   *charge.Server
+	unexport func()
 }
+
+// undecided is the policy before its first evaluation: nothing is
+// managed.
+var undecided = charge.State{Limit: charge.DefaultLimit, Reason: charge.ReasonUnmanaged, Dock: charge.DockUnknown}
 
 func newCharges(cfg config.Config, conn *dbus.Conn, authorize busauth.Authorizer, host Host) *charges {
 	return &charges{cfg: cfg, conn: conn, authorize: authorize, log: host.Log, now: host.Now, wakes: make(chan struct{}, 1)}
 }
 
-// publish serves the state, claiming the name with the first.
+// publish serves the state, exporting the interface with the first. That
+// one is announced too: when the evaluations before it failed, clients
+// already follow lys-power, and found no charge policy to read.
 func (c *charges) publish(st charge.State) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.server == nil {
-		server, release, err := charge.Serve(c.conn, c, st)
+		server, unexport, err := charge.Export(c.conn, c, undecided)
 		if err != nil {
 			c.log.Error("the charge policy is not on the bus", "err", err)
 			return
 		}
-		c.server, c.release = server, release
-		return
+		c.server, c.unexport = server, unexport
 	}
 	c.server.Publish(st)
 }
@@ -171,8 +176,8 @@ func (c *charges) publish(st charge.State) {
 func (c *charges) close() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.release != nil {
-		c.release()
+	if c.unexport != nil {
+		c.unexport()
 	}
 }
 

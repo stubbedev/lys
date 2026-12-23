@@ -100,6 +100,25 @@ On battery it sets no timer. Without a system bus it checks the power source
 once a minute instead. It writes state only when the state changes, and
 atomically.
 
+## On the system bus
+
+lys-power owns one name, `dev.stubbe.lys.Power1`, and serves an interface per
+policy under it:
+
+| Interface | Object path | |
+| --- | --- | --- |
+| `dev.stubbe.lys.Charge1` | `/dev/stubbe/lys/Charge` | [the charge policy](#the-charge-policy) |
+| `dev.stubbe.lys.Energy1` | `/dev/stubbe/lys/Energy` | [energy per app](#energy-per-app) |
+| `dev.stubbe.lys.Nap1` | `/dev/stubbe/lys/Nap` | [timer slack](#timer-slack-for-napping-apps) |
+| `dev.stubbe.lys.Pause1` | `/dev/stubbe/lys/Pause` | [paused services](#pausing-services-on-battery) |
+| `dev.stubbe.lys.Profile1` | `/dev/stubbe/lys/Profile` | [the power profile](#the-power-profile) |
+| `dev.stubbe.lys.Sleep1` | `/dev/stubbe/lys/Sleep` | [sleep reports](#sleep-reports) |
+
+All of them are there once the name is. A machine that lacks what a policy
+needs, such as a profile knob for `Profile1`, does not have its object: a call
+to it answers `org.freedesktop.DBus.Error.UnknownObject`. `Charge1` joins the
+others later when the charge policy fails to run at start.
+
 ## Command line
 
 ```
@@ -614,12 +633,9 @@ The `.deb` and `.rpm` on the
 `/usr/bin/lys-power`, the systemd-sleep hook
 `/usr/lib/systemd/system-sleep/lys-power`, the unit `lys-power.service`, the user units
 `lys-power-brightness.service` and `lys-power-attention.service` with its
-session bus activation file `dev.stubbe.lys.Attention1.service`, the tmpfiles rule `lys-power.conf`, the
-system bus policies `dev.stubbe.lys.Energy1.conf` and
-`dev.stubbe.lys.Pause1.conf`, and the polkit action
-`dev.stubbe.lys.power.policy`. They enable nothing:
-`lys-power-brightness.service`, the tmpfiles rule `lys-power.conf` and the
-`dev.stubbe.lys.Nap1.conf` and `dev.stubbe.lys.Sleep1.conf`. They enable nothing:
+session bus activation file `dev.stubbe.lys.Attention1.service`, the tmpfiles
+rule `lys-power.conf`, the system bus policy `dev.stubbe.lys.Power1.conf` and
+the polkit actions of `dev.stubbe.lys.power.policy`. They enable nothing:
 
 ```sh
 sudo systemctl enable --now lys-power
@@ -631,11 +647,9 @@ Install the binary as `/usr/bin/lys-power`, `lys-power-sleep-hook` as
 `/usr/lib/systemd/system-sleep/lys-power`, the unit under
 `/usr/lib/systemd/system/`, `lys-power-brightness.service` under
 `/usr/lib/systemd/user/`, `lys-power.tmpfiles` as
-`/usr/lib/tmpfiles.d/lys-power.conf`, `dev.stubbe.lys.Energy1.conf`,
-`dev.stubbe.lys.Pause1.conf`, `dev.stubbe.lys.Charge1.conf`,
-`dev.stubbe.lys.Profile1.conf`, `dev.stubbe.lys.Nap1.conf` and
-`dev.stubbe.lys.Sleep1.conf` under `/usr/share/dbus-1/system.d/` and
-`dev.stubbe.lys.power.policy` under `/usr/share/polkit-1/actions/`, then run
+`/usr/lib/tmpfiles.d/lys-power.conf`, `dev.stubbe.lys.Power1.conf` under
+`/usr/share/dbus-1/system.d/` and `dev.stubbe.lys.power.policy` under
+`/usr/share/polkit-1/actions/`, then run
 `sudo systemd-tmpfiles --create lys-power.conf` and enable the unit.
 
 lys-power needs a battery that exposes `charge_control_*_threshold` (ThinkPad,

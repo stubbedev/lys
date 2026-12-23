@@ -34,7 +34,7 @@ type ProfileSetter interface {
 
 // PowerProfile is the active power profile: applied to the knobs, kept
 // in the state directory for the next start, and published on the bus
-// once served.
+// once exported.
 type PowerProfile struct {
 	knobs profiles.Knobs
 	path  string
@@ -104,7 +104,7 @@ func OpenProfile(ctx context.Context, cfg config.Config, log *slog.Logger, conn 
 	return pp, nil
 }
 
-// startProfile is OpenProfile, published on conn when there is a bus.
+// startProfile is OpenProfile, exported on conn when there is a bus.
 func startProfile(ctx context.Context, cfg config.Config, log *slog.Logger, conn *dbus.Conn) (ProfileSetter, func(), error) {
 	pp, err := OpenProfile(ctx, cfg, log, conn)
 	if err != nil {
@@ -116,11 +116,11 @@ func startProfile(ctx context.Context, cfg config.Config, log *slog.Logger, conn
 	if conn == nil {
 		return pp, func() {}, nil
 	}
-	release, err := pp.Serve(conn, busauth.Polkit(conn, ProfileAction))
+	unexport, err := pp.Export(conn, busauth.Polkit(conn, ProfileAction))
 	if err != nil {
 		return nil, nil, err
 	}
-	return pp, release, nil
+	return pp, unexport, nil
 }
 
 // Active is the profile last set.
@@ -171,16 +171,16 @@ func (pp *PowerProfile) SetActive(ctx context.Context, caller profile.Caller, p 
 	return pp.Set(p)
 }
 
-// Serve publishes the profile on conn, switched for callers authorize
+// Export publishes the profile on conn, switched for callers authorize
 // allows.
-func (pp *PowerProfile) Serve(conn *dbus.Conn, authorize busauth.Authorizer) (func(), error) {
+func (pp *PowerProfile) Export(conn *dbus.Conn, authorize busauth.Authorizer) (func(), error) {
 	pp.mu.Lock()
 	defer pp.mu.Unlock()
 	pp.authorize = authorize
-	server, release, err := profile.Serve(conn, pp, pp.active)
+	server, unexport, err := profile.Export(conn, pp, pp.active)
 	if err != nil {
 		return nil, err
 	}
 	pp.server = server
-	return release, nil
+	return unexport, nil
 }

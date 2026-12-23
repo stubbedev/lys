@@ -15,7 +15,6 @@ import (
 )
 
 const (
-	ServiceName = "dev.stubbe.lys.Sleep1"
 	ServicePath = dbus.ObjectPath("/dev/stubbe/lys/Sleep")
 	Interface   = "dev.stubbe.lys.Sleep1"
 	Property    = "Sleeps"

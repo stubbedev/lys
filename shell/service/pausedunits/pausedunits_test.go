@@ -9,10 +9,12 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/power/pause"
+	"github.com/stubbedev/lys/power/powerbus"
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/service/pausedunits"
 )
@@ -126,12 +128,13 @@ func (r *rig) announce(t *testing.T) {
 
 func (r *rig) serve(t *testing.T, st pause.State) {
 	t.Helper()
-	s, release, err := pause.Serve(r.bus.Conn(t), r.h, st)
+	conn := r.bus.Conn(t)
+	s, unexport, err := pause.Export(conn, r.h, st)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.server, r.release = s, release
-	t.Cleanup(release)
+	t.Cleanup(unexport)
+	r.server, r.release = s, dbusxtest.Own(t, conn, powerbus.Name)
 }
 
 func (r *rig) until(t *testing.T, what string, ok func(pause.State, bool) bool) {

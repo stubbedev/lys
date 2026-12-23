@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/polkit"
 	"github.com/stubbedev/lys/lib/polkit/polkittest"
@@ -25,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/power/internal/pauser"
 	"github.com/stubbedev/lys/power/internal/supply"
 	"github.com/stubbedev/lys/power/pause"
+	"github.com/stubbedev/lys/power/powerbus"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }
@@ -241,11 +243,13 @@ func expectCalls(t *testing.T, f *fakeSystemd, want ...string) {
 func served(t *testing.T, p *pauser.Pauser) *pause.Client {
 	t.Helper()
 	bus := dbustest.Start(t)
-	release, err := p.Serve(bus.Conn(t))
+	conn := bus.Conn(t)
+	unexport, err := p.Export(conn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(release)
+	t.Cleanup(unexport)
+	dbusxtest.Own(t, conn, powerbus.Name)
 	return pause.NewClient(bus.Conn(t))
 }
 

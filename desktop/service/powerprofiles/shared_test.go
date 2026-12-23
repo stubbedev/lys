@@ -7,8 +7,10 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/power/powerbus"
 	"github.com/stubbedev/lys/power/profile"
 )
 
@@ -50,12 +52,19 @@ func TestTheProfileFeedTicksAndLeavesTheSharedConnectionAsItWas(t *testing.T) {
 	if snap, err := sys.Read(t.Context()); err != nil || snap.Available || snap.Active != ProfileBalanced {
 		t.Fatalf("without lys-power Read = %+v, %v; want unavailable at balanced", snap, err)
 	}
-	server, release, err := profile.Serve(bus.Conn(t), allow{}, profile.Balanced)
+	stop := dbusxtest.Own(t, bus.Conn(t), powerbus.Name)
+	if snap, err := sys.Read(t.Context()); err != nil || snap.Available || snap.Active != ProfileBalanced {
+		t.Fatalf("with a lys-power that sets no profile Read = %+v, %v; want unavailable at balanced", snap, err)
+	}
+	stop()
+	served := bus.Conn(t)
+	server, unexport, err := profile.Export(served, allow{}, profile.Balanced)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(release)
-	ticks, stop, err := sys.Subscribe(t.Context())
+	t.Cleanup(unexport)
+	dbusxtest.Own(t, served, powerbus.Name)
+	ticks, unsubscribe, err := sys.Subscribe(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +93,9 @@ func TestTheProfileFeedTicksAndLeavesTheSharedConnectionAsItWas(t *testing.T) {
 	if err := sys.SetActive(t.Context(), "turbo"); err == nil {
 		t.Error("SetActive took turbo")
 	}
-	stop()
+	if err := unsubscribe(); err != nil {
+		t.Error(err)
+	}
 	for range ticks {
 	}
 	if rules := dbustest.MatchRules(t, conn); len(rules) != 0 {

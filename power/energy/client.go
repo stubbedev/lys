@@ -24,7 +24,7 @@ func (c *Client) Follow(ctx context.Context, handle func(Report), failed func(er
 
 func (c *Client) Watch(ctx context.Context) error {
 	if err := c.remote.Call(ctx, WatchMethod, nil); err != nil {
-		return fmt.Errorf("ask %s to watch: %w", ServiceName, err)
+		return fmt.Errorf("ask %s to watch: %w", Interface, err)
 	}
 	return nil
 }

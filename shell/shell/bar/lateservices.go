@@ -6,10 +6,10 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
-	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/power/powerbus"
 )
 
 // lateServiceNames are the system services whose modules the bars
@@ -17,7 +17,7 @@ import (
 // starts NetworkManager without D-Bus activation, so a shell started
 // while it restarts finds it absent, and a switch can bring any of
 // them up later.
-var lateServiceNames = []string{networkmanager.BusName, bluetooth.BusName, powerprofiles.BusName}
+var lateServiceNames = []string{networkmanager.BusName, bluetooth.BusName, powerbus.Name}
 
 // lateStart brings up a client the bars attach once it lands: apply
 // hands it to the module context on the UI loop, stop ends it with the

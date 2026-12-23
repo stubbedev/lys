@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/power/charge"
+	"github.com/stubbedev/lys/power/powerbus"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }
@@ -77,11 +78,13 @@ func (h *handler) snapshot() handler {
 func serve(t *testing.T, h charge.Handler, initial charge.State) (*dbustest.Bus, *charge.Server) {
 	t.Helper()
 	bus := dbustest.Start(t)
-	server, release, err := charge.Serve(bus.Conn(t), h, initial)
+	conn := bus.Conn(t)
+	server, unexport, err := charge.Export(conn, h, initial)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(release)
+	t.Cleanup(unexport)
+	dbusxtest.Own(t, conn, powerbus.Name)
 	return bus, server
 }
 
@@ -123,7 +126,7 @@ func TestMethodsReachTheHandlerWithTheirCaller(t *testing.T) {
 func TestBadArgumentsAreRefusedBeforeTheHandler(t *testing.T) {
 	h := &handler{}
 	bus, _ := serve(t, h, charge.State{Limit: charge.DefaultLimit, Reason: charge.ReasonUnmanaged, Dock: charge.DockUnknown})
-	obj := bus.Conn(t).Object(charge.ServiceName, charge.ServicePath)
+	obj := bus.Conn(t).Object(powerbus.Name, charge.ServicePath)
 	if err := obj.Call(charge.Interface+"."+charge.SetLimitMethod, 0, byte(87)).Err; dbusxtest.ErrorName(err) != dbusx.NameInvalidArgs {
 		t.Errorf("a limit of 87: %v", err)
 	}

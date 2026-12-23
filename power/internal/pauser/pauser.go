@@ -66,15 +66,15 @@ func Load(path string, managers Managers, authorize Authorizer, log *slog.Logger
 	return p, nil
 }
 
-func (p *Pauser) Serve(conn *dbus.Conn) (func(), error) {
+func (p *Pauser) Export(conn *dbus.Conn) (func(), error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	server, release, err := pause.Serve(conn, p, p.state())
+	server, unexport, err := pause.Export(conn, p, p.state())
 	if err != nil {
 		return nil, err
 	}
 	p.server = server
-	return release, nil
+	return unexport, nil
 }
 
 func (p *Pauser) Wakes() <-chan struct{} { return p.wakes }

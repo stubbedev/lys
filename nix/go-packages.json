@@ -2570,6 +2570,7 @@
       "lib/dbusx",
       "lib/intconv",
       "lib/third_party/godbus",
+      "power/powerbus",
       "power/profile"
     ],
     "external": [
@@ -2581,6 +2582,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -11098,7 +11100,10 @@
       "unicode/utf8"
     ],
     "testImports": [
-      "lib/waittest"
+      "lib/dbustest",
+      "lib/dbusx/dbusxtest",
+      "lib/waittest",
+      "power/powerbus"
     ],
     "testExternal": [
       "bytes",
@@ -11411,7 +11416,8 @@
     "imports": [
       "lib/busauth",
       "lib/dbusx",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "power/powerbus"
     ],
     "external": [
       "context",
@@ -11505,7 +11511,8 @@
     "imports": [
       "lib/dbusx",
       "lib/intconv",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "power/powerbus"
     ],
     "external": [
       "cmp",
@@ -11706,6 +11713,7 @@
       "power/internal/sysfs",
       "power/internal/wakesource",
       "power/nap",
+      "power/powerbus",
       "power/profile"
     ],
     "external": [
@@ -11726,11 +11734,18 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/logind/logindtest",
+      "lib/polkit/polkittest",
       "lib/testhome",
-      "lib/waittest"
+      "lib/third_party/godbus/introspect",
+      "lib/waittest",
+      "power/energy",
+      "power/pause",
+      "power/sleep"
     ],
     "testExternal": [
+      "encoding/xml",
       "io",
       "path/filepath",
       "slices",
@@ -11798,7 +11813,8 @@
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
       "lib/testhome",
-      "lib/waittest"
+      "lib/waittest",
+      "power/powerbus"
     ],
     "testExternal": [
       "io",
@@ -11952,9 +11968,11 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/intconv",
       "lib/polkit/polkittest",
-      "lib/testhome"
+      "lib/testhome",
+      "power/powerbus"
     ],
     "testExternal": [
       "io",
@@ -12086,8 +12104,12 @@
       "time"
     ],
     "testImports": [
+      "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/logind/logindtest",
-      "lib/waittest"
+      "lib/testhome",
+      "lib/waittest",
+      "power/powerbus"
     ],
     "testExternal": [
       "io",
@@ -12173,7 +12195,8 @@
     "imports": [
       "lib/dbusx",
       "lib/intconv",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "power/powerbus"
     ],
     "external": [
       "context",
@@ -12198,7 +12221,8 @@
     "imports": [
       "lib/busauth",
       "lib/dbusx",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "power/powerbus"
     ],
     "external": [
       "cmp",
@@ -12224,11 +12248,24 @@
       "testing"
     ]
   },
+  "power/powerbus": {
+    "imports": [
+      "lib/dbusx"
+    ],
+    "external": [
+      "errors"
+    ],
+    "testExternal": [
+      "fmt",
+      "testing"
+    ]
+  },
   "power/profile": {
     "imports": [
       "lib/busauth",
       "lib/dbusx",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "power/powerbus"
     ],
     "external": [
       "context",
@@ -12252,7 +12289,8 @@
   "power/sleep": {
     "imports": [
       "lib/dbusx",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "power/powerbus"
     ],
     "external": [
       "context",
@@ -13109,6 +13147,7 @@
       "mail/security",
       "power/charge",
       "power/pause",
+      "power/powerbus",
       "secrets/client",
       "secrets/control",
       "secrets/vault",
@@ -14380,11 +14419,11 @@
   },
   "shell/service/appenergy": {
     "imports": [
-      "lib/dbusx",
       "lib/procstat",
       "lib/systemd1",
       "lib/third_party/godbus",
       "power/energy",
+      "power/powerbus",
       "shell/service/powerprop"
     ],
     "external": [
@@ -14398,6 +14437,8 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/dbusx",
+      "lib/dbusx/dbusxtest",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -14645,7 +14686,9 @@
     "testImports": [
       "desktop/fakeclock",
       "lib/dbustest",
-      "lib/testhome"
+      "lib/dbusx/dbusxtest",
+      "lib/testhome",
+      "power/powerbus"
     ],
     "testExternal": [
       "testing"
@@ -15715,9 +15758,11 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/intconv",
       "lib/testhome",
-      "lib/waittest"
+      "lib/waittest",
+      "power/powerbus"
     ],
     "testExternal": [
       "os",
@@ -15727,13 +15772,25 @@
   "shell/service/powerprop": {
     "imports": [
       "desktop/feed",
-      "lib/dbusx"
+      "lib/dbusx",
+      "power/powerbus"
     ],
     "external": [
       "context",
       "errors",
       "fmt",
       "sync"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/dbusx/dbusxtest",
+      "lib/testhome",
+      "lib/third_party/godbus",
+      "lib/waittest",
+      "power/charge"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "shell/service/privacy": {
@@ -15961,8 +16018,10 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/dbusx/dbusxtest",
       "lib/testhome",
-      "lib/waittest"
+      "lib/waittest",
+      "power/powerbus"
     ],
     "testExternal": [
       "testing"
@@ -16433,6 +16492,7 @@
       "power/energy",
       "power/nap",
       "power/pause",
+      "power/powerbus",
       "power/profile",
       "power/sleep",
       "secrets/client",
@@ -21285,6 +21345,7 @@
     "imports": [
       "lib/dbusx",
       "lib/third_party/godbus",
+      "power/powerbus",
       "power/profile",
       "wm/internal/loop"
     ],

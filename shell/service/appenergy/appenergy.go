@@ -13,11 +13,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/procstat"
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/energy"
+	"github.com/stubbedev/lys/power/powerbus"
 	"github.com/stubbedev/lys/shell/service/powerprop"
 )
 
@@ -51,7 +51,7 @@ func (m *Monitor) Watch(life context.Context, failed func(error)) {
 		ctx, cancel := context.WithTimeout(life, callTimeout)
 		err := m.client.Watch(ctx)
 		cancel()
-		if err != nil && life.Err() == nil && !errors.Is(err, dbusx.ErrNotRunning) {
+		if err != nil && life.Err() == nil && !powerbus.Absent(err) {
 			failed(err)
 		}
 		select {

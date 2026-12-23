@@ -13,11 +13,13 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/procstat"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/power/energy"
+	"github.com/stubbedev/lys/power/powerbus"
 	"github.com/stubbedev/lys/shell/service/appenergy"
 )
 
@@ -53,10 +55,12 @@ func TestTheReportFollowsTheServiceThroughRestarts(t *testing.T) {
 	}
 
 	serverConn := bus.Conn(t)
-	s, release, err := energy.Serve(serverConn, func() {})
+	s, unexport, err := energy.Export(serverConn, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(unexport)
+	release := dbusxtest.Own(t, serverConn, powerbus.Name)
 	until(t, m, "lys-power on the bus", func(r energy.Report, running bool) bool { return running && !r.Measured() })
 
 	want := energy.Report{Covered: time.Minute, Source: energy.SourceBattery, Watts: 9, Apps: []energy.App{{Cgroup: "app.slice/a.scope", Command: "a", PIDs: []uint32{3}, Impact: 1, Watts: 9}}}
@@ -72,11 +76,13 @@ func TestTheReportFollowsTheServiceThroughRestarts(t *testing.T) {
 func TestAnOpenViewerKeepsTheLeaseUntilItCloses(t *testing.T) {
 	bus := dbustest.Start(t)
 	watched := make(chan struct{}, 4)
-	_, release, err := energy.Serve(bus.Conn(t), func() { watched <- struct{}{} })
+	conn := bus.Conn(t)
+	_, unexport, err := energy.Export(conn, func() { watched <- struct{}{} })
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(release)
+	t.Cleanup(unexport)
+	dbusxtest.Own(t, conn, powerbus.Name)
 	m := follow(t, bus.Conn(t))
 	life, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -242,5 +248,30 @@ func TestAJobThatHasExitedIsQuitAlready(t *testing.T) {
 	_ = cmd.Wait()
 	if err := quitJob(t, job); err != nil {
 		t.Errorf("quitting a job that has exited: %v", err)
+	}
+}
+
+func TestAViewerIsNoFailureWithoutLysPowerOrItsEnergyReport(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		running bool
+	}{{"lys-power not running", false}, {"lys-power without the energy report", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			bus := dbustest.Start(t)
+			if tc.running {
+				dbusxtest.Own(t, bus.Conn(t), powerbus.Name)
+			}
+			conn := bus.Conn(t)
+			if err := energy.NewClient(conn).Watch(t.Context()); !powerbus.Absent(err) {
+				t.Fatalf("Watch = %v, want the report absent", err)
+			}
+			m := follow(t, conn)
+			asked, life := context.WithTimeout(t.Context(), 200*time.Millisecond)
+			defer life()
+			m.Watch(asked, func(err error) { t.Error(err) })
+			if r, running := m.Report(); running {
+				t.Errorf("a report %+v with nobody serving one", r)
+			}
+		})
 	}
 }

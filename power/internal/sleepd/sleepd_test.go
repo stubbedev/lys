@@ -12,9 +12,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/power/internal/sleepcheck"
+	"github.com/stubbedev/lys/power/powerbus"
 	"github.com/stubbedev/lys/power/sleep"
 )
 
@@ -73,17 +78,61 @@ func start(t *testing.T, probe sleepcheck.Prober) *daemon {
 	ctx, cancel := context.WithCancel(context.Background())
 	d.cancel = cancel
 	conn := fake.Bus.Conn(t)
-	go func() {
-		d.done <- Run(ctx, conn, Config{Probe: probe, Files: d.files, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: d.clock.now})
-	}()
+	reporter := export(t, conn, Config{Probe: probe, Files: d.files, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: d.clock.now})
+	go func() { d.done <- reporter.Run(ctx) }()
 	t.Cleanup(func() {
 		cancel()
 		if err := waittest.For(t, d.done, "sleepd to end"); err != nil {
 			t.Errorf("sleepd ended with %v", err)
 		}
 	})
-	waittest.Until(t, func() bool { return fake.Inhibitors.Load() == 1 }, "sleepd's delay inhibitor")
+	if held := fake.Inhibitors.Load(); held != 1 {
+		t.Fatalf("%d inhibitors once the reports are exported, want sleepd's delay", held)
+	}
 	return d
+}
+
+// export exports the reports on conn as lys-power does, name and all.
+func export(t *testing.T, conn *dbus.Conn, cfg Config) *Reporter {
+	t.Helper()
+	reporter, err := Export(t.Context(), conn, time.Minute, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dbusxtest.Own(t, conn, powerbus.Name)
+	return reporter
+}
+
+func TestWithoutLogindNoReportsAreExported(t *testing.T) {
+	bus := dbustest.Start(t)
+	conn := bus.Conn(t)
+	dir := t.TempDir()
+	if _, err := Export(t.Context(), conn, time.Minute, Config{Probe: &script{}, Files: Files{Reports: filepath.Join(dir, "sleeps"), Hibernating: filepath.Join(dir, "hibernating")}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: time.Now}); err == nil {
+		t.Fatal("the reports were exported with no logind to tell of a sleep")
+	}
+	dbusxtest.Own(t, conn, powerbus.Name)
+	if got, err := sleep.NewClient(bus.Conn(t)).Sleeps(t.Context()); !errors.Is(err, dbusx.ErrUnavailable) {
+		t.Errorf("Sleeps = %v, %v; want ErrUnavailable", got, err)
+	}
+	if rules := dbustest.MatchRules(t, conn); len(rules) != 0 {
+		t.Errorf("the refused export left the match rules %q", rules)
+	}
+}
+
+func TestTheReporterEndsWithTheContextItWasExportedUnder(t *testing.T) {
+	fake := logindtest.Start(t, logindtest.Config{})
+	ctx, cancel := context.WithCancel(t.Context())
+	dir := t.TempDir()
+	reporter, err := Export(ctx, fake.Bus.Conn(t), time.Minute, Config{Probe: &script{}, Files: Files{Reports: filepath.Join(dir, "sleeps"), Hibernating: filepath.Join(dir, "hibernating")}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: time.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- reporter.Run(t.Context()) }()
+	cancel()
+	if err := waittest.For(t, done, "sleepd to end"); err != nil {
+		t.Errorf("sleepd ended with %v", err)
+	}
 }
 
 func (d *daemon) sleeps(t *testing.T, n int) []sleep.Report {
@@ -134,14 +183,11 @@ func TestTheKeptSleepsAreServedFromTheStart(t *testing.T) {
 	fake := logindtest.Start(t, logindtest.Config{})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() {
-		done <- Run(ctx, fake.Bus.Conn(t), Config{Probe: &script{}, Files: Files{Reports: path, Hibernating: filepath.Join(t.TempDir(), "hibernating")}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: time.Now})
-	}()
-	client := sleep.NewClient(fake.Bus.Conn(t))
-	waittest.Until(t, func() bool {
-		got, err := client.Sleeps(context.Background())
-		return err == nil && len(got) == 1
-	}, "the kept sleep")
+	reporter := export(t, fake.Bus.Conn(t), Config{Probe: &script{}, Files: Files{Reports: path, Hibernating: filepath.Join(t.TempDir(), "hibernating")}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: time.Now})
+	go func() { done <- reporter.Run(ctx) }()
+	if got, err := sleep.NewClient(fake.Bus.Conn(t)).Sleeps(t.Context()); err != nil || len(got) != 1 {
+		t.Errorf("Sleeps = %+v, %v; want the kept sleep", got, err)
+	}
 	cancel()
 	if err := waittest.For(t, done, "sleepd to end"); err != nil {
 		t.Errorf("sleepd ended with %v", err)

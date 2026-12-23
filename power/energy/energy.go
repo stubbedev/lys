@@ -21,7 +21,6 @@ import (
 )
 
 const (
-	ServiceName = "dev.stubbe.lys.Energy1"
 	ServicePath = dbus.ObjectPath("/dev/stubbe/lys/Energy")
 	Interface   = "dev.stubbe.lys.Energy1"
 	Property    = "Report"

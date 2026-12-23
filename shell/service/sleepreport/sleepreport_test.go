@@ -8,8 +8,10 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/power/powerbus"
 	"github.com/stubbedev/lys/power/sleep"
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/service/sleepreport"
@@ -45,12 +47,13 @@ type rig struct {
 
 func (r *rig) serve(t *testing.T, reports []sleep.Report) {
 	t.Helper()
-	s, release, err := sleep.Serve(r.bus.Conn(t), reports)
+	conn := r.bus.Conn(t)
+	s, unexport, err := sleep.Export(conn, reports)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.server, r.release = s, release
-	t.Cleanup(func() { r.release() })
+	t.Cleanup(unexport)
+	r.server, r.release = s, dbusxtest.Own(t, conn, powerbus.Name)
 }
 
 func (r *rig) publish(t *testing.T, reports []sleep.Report) {

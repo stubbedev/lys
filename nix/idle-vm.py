@@ -204,9 +204,9 @@ except OverBudget as caught:
 else:
     raise AssertionError("a shell ticking every second passed the idle gate")
 
-machine.succeed("busctl --system call dev.stubbe.lys.Energy1 /dev/stubbe/lys/Energy dev.stubbe.lys.Energy1 Watch")
+machine.succeed("busctl --system call dev.stubbe.lys.Power1 /dev/stubbe/lys/Energy dev.stubbe.lys.Energy1 Watch")
 machine.wait_until_succeeds(
-    "busctl --system --json=short get-property dev.stubbe.lys.Energy1 /dev/stubbe/lys/Energy dev.stubbe.lys.Energy1 Report"
+    "busctl --system --json=short get-property dev.stubbe.lys.Power1 /dev/stubbe/lys/Energy dev.stubbe.lys.Energy1 Report"
     " | jq -e '.data[0] > 0 and any(.data[3][]; .[0] | endswith(\"/lys-shell.service\"))'",
     timeout=30,
 )
