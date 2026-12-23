@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
+	"github.com/stubbedev/lys/shell/service/idleinhibitipc"
 	"github.com/stubbedev/lys/ui/app"
 )
 
@@ -28,7 +29,7 @@ func TestIdleInhibitLabel(t *testing.T) {
 	const format = "{{ state }} {{ remaining }} {{ duration }}"
 	off, on := i18n.T("bar-idle-inhibit-off"), i18n.T("bar-idle-inhibit-on")
 	hour := inhibitMinutes(t, 60)
-	for want, status := range map[string]idleinhibit.Status{
+	for want, status := range map[string]idleinhibitipc.Status{
 		off + " - 60":      {Duration: hour},
 		off + " - ∞":       {},
 		on + " 1:01:01 60": {Active: true, Ends: now.Add(3661 * time.Second), Duration: hour},

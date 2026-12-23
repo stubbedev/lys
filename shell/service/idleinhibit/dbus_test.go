@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/shell/service/idleinhibitipc"
 )
 
 // served is a state on a bus of its own.
@@ -33,7 +34,7 @@ func serve(t *testing.T, duration inhibitduration.Duration) served {
 	return s
 }
 
-func awaitStatus(t *testing.T, what string, followed <-chan Status, want Status) {
+func awaitStatus(t *testing.T, what string, followed <-chan idleinhibitipc.Status, want idleinhibitipc.Status) {
 	t.Helper()
 	got := waittest.For(t, followed, what)
 	if len(got.Holds) == 0 {
@@ -50,15 +51,15 @@ func awaitStatus(t *testing.T, what string, followed <-chan Status, want Status)
 
 func TestAFollowerSeesEachChangeOnceAndNoneWhileTimePasses(t *testing.T) {
 	s := serve(t, minutes(t, 60))
-	client := NewClient(s.bus.Conn(t))
+	client := idleinhibitipc.NewClient(s.bus.Conn(t))
 	followed := dbusxtest.Following(t, client.Follow)
 	hour := minutes(t, 60)
-	awaitStatus(t, "the status at first", followed, Status{Duration: hour})
+	awaitStatus(t, "the status at first", followed, idleinhibitipc.Status{Duration: hour})
 
 	if err := client.Enable(t.Context(), minutes(t, 2)); err != nil {
 		t.Fatal(err)
 	}
-	on := Status{Active: true, Ends: s.clock.Now().Add(2 * time.Minute), Duration: hour}
+	on := idleinhibitipc.Status{Active: true, Ends: s.clock.Now().Add(2 * time.Minute), Duration: hour}
 	awaitStatus(t, "enabled", followed, on)
 	now, err := client.Status(t.Context())
 	if err != nil || !now.Active || !now.Ends.Equal(on.Ends) {
@@ -70,34 +71,34 @@ func TestAFollowerSeesEachChangeOnceAndNoneWhileTimePasses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	on.Holds = []AppHold{{ID: id, App: "org.app", Reason: "playing"}}
+	on.Holds = []idleinhibitipc.AppHold{{ID: id, App: "org.app", Reason: "playing"}}
 	awaitStatus(t, "held, with nothing told in the minute before", followed, on)
 
 	s.clock.Advance(time.Minute)
-	awaitStatus(t, "at the end", followed, Status{Duration: hour, Holds: on.Holds})
+	awaitStatus(t, "at the end", followed, idleinhibitipc.Status{Duration: hour, Holds: on.Holds})
 
 	if err := client.Release(t.Context(), id); err != nil {
 		t.Fatal(err)
 	}
-	awaitStatus(t, "released", followed, Status{Duration: hour})
+	awaitStatus(t, "released", followed, idleinhibitipc.Status{Duration: hour})
 
 	if err := client.SetDuration(t.Context(), noEnd); err != nil {
 		t.Fatal(err)
 	}
-	awaitStatus(t, "another duration", followed, Status{})
+	awaitStatus(t, "another duration", followed, idleinhibitipc.Status{})
 	if err := client.Enable(t.Context(), noEnd); err != nil {
 		t.Fatal(err)
 	}
-	awaitStatus(t, "enabled without an end", followed, Status{Active: true})
+	awaitStatus(t, "enabled without an end", followed, idleinhibitipc.Status{Active: true})
 	if err := client.Disable(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	awaitStatus(t, "disabled", followed, Status{})
+	awaitStatus(t, "disabled", followed, idleinhibitipc.Status{})
 }
 
 func TestTheStatusIsReadBackAsSoonAsACallAnswered(t *testing.T) {
 	s := serve(t, noEnd)
-	client := NewClient(s.bus.Conn(t))
+	client := idleinhibitipc.NewClient(s.bus.Conn(t))
 	for _, on := range []bool{true, false, true} {
 		act := client.Disable
 		if on {
@@ -115,9 +116,9 @@ func TestTheStatusIsReadBackAsSoonAsACallAnswered(t *testing.T) {
 func TestThePropertiesCrossTheBusInTheirOwnTypes(t *testing.T) {
 	s := serve(t, minutes(t, 1))
 	s.state.AddHold(Hold{Owner: ":1.99", App: "org.app"})
-	obj := s.bus.Conn(t).Object(Address.Name, Address.Path)
+	obj := s.bus.Conn(t).Object(idleinhibitipc.Address.Name, idleinhibitipc.Address.Path)
 	for name, want := range map[string]string{"Active": "b", "Ends": "x", "Duration": "u", "Holds": "a(uss)"} {
-		value, err := obj.GetProperty(Interface + "." + name)
+		value, err := obj.GetProperty(idleinhibitipc.Interface + "." + name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -126,12 +127,12 @@ func TestThePropertiesCrossTheBusInTheirOwnTypes(t *testing.T) {
 		}
 	}
 	for _, gone := range []string{"Remaining", "Indefinite"} {
-		if _, err := obj.GetProperty(Interface + "." + gone); dbusxtest.ErrorName(err) != dbusx.NameUnknownProperty {
+		if _, err := obj.GetProperty(idleinhibitipc.Interface + "." + gone); dbusxtest.ErrorName(err) != dbusx.NameUnknownProperty {
 			t.Errorf("%s: %v, want it unknown", gone, err)
 		}
 	}
 	for _, gone := range []string{"AdjustDuration", "AdjustRemaining", "SetRemaining"} {
-		if err := obj.Call(Interface+"."+gone, 0, uint32(1)).Err; dbusxtest.ErrorName(err) != dbusx.NameUnknownMethod {
+		if err := obj.Call(idleinhibitipc.Interface+"."+gone, 0, uint32(1)).Err; dbusxtest.ErrorName(err) != dbusx.NameUnknownMethod {
 			t.Errorf("%s: %v, want it unknown", gone, err)
 		}
 	}
@@ -142,11 +143,14 @@ func TestThePropertiesCrossTheBusInTheirOwnTypes(t *testing.T) {
 func TestHoldsFollowTheirCaller(t *testing.T) {
 	s := serve(t, noEnd)
 	conn := s.bus.Conn(t)
-	app, other := NewClient(conn), NewClient(s.bus.Conn(t))
+	app, other := idleinhibitipc.NewClient(conn), idleinhibitipc.NewClient(s.bus.Conn(t))
+	followed := dbusxtest.Following(t, other.Follow)
+	awaitStatus(t, "no hold", followed, idleinhibitipc.Status{})
 	id, err := app.Hold(t.Context(), "org.app", "playing")
 	if err != nil || id == 0 {
 		t.Fatalf("Hold = %d, %v", id, err)
 	}
+	awaitStatus(t, "the hold", followed, idleinhibitipc.Status{Holds: []idleinhibitipc.AppHold{{ID: id, App: "org.app", Reason: "playing"}}})
 	if h := s.state.Holds()[id]; h.App != "org.app" || h.Reason != "playing" || h.Owner != conn.Names()[0] || int(h.PID) != os.Getpid() {
 		t.Errorf("hold = %+v", h)
 	}
@@ -156,35 +160,34 @@ func TestHoldsFollowTheirCaller(t *testing.T) {
 	if err := app.Release(t.Context(), id); err != nil || s.state.Inhibiting() {
 		t.Errorf("Release = %v, inhibiting %v", err, s.state.Inhibiting())
 	}
+	awaitStatus(t, "the release", followed, idleinhibitipc.Status{})
 	if err := app.Release(t.Context(), id); !errors.Is(err, dbusx.ErrNotFound) {
 		t.Errorf("a second release = %v, want ErrNotFound", err)
 	}
-	if _, err := app.Hold(t.Context(), "org.app", "again"); err != nil {
+	again, err := app.Hold(t.Context(), "org.app", "again")
+	if err != nil {
 		t.Fatal(err)
 	}
-	followed := dbusxtest.Following(t, other.Follow)
-	if held := waittest.For(t, followed, "the hold"); len(held.Holds) != 1 {
-		t.Fatalf("holds = %+v, want the app's", held.Holds)
-	}
+	awaitStatus(t, "the next hold", followed, idleinhibitipc.Status{Holds: []idleinhibitipc.AppHold{{ID: again, App: "org.app", Reason: "again"}}})
 	_ = conn.Close()
-	awaitStatus(t, "a departed caller's hold to end", followed, Status{})
+	awaitStatus(t, "a departed caller's hold to end", followed, idleinhibitipc.Status{})
 }
 
 // Past the longest duration a call is refused and leaves the inhibition.
 func TestSecondsPastTheLongestAreRefused(t *testing.T) {
 	s := serve(t, noEnd)
 	s.state.Enable(noEnd)
-	obj := s.bus.Conn(t).Object(Address.Name, Address.Path)
+	obj := s.bus.Conn(t).Object(idleinhibitipc.Address.Name, idleinhibitipc.Address.Path)
 	for _, method := range []string{"Enable", "SetDuration"} {
 		for _, seconds := range []uint32{inhibitduration.MaxSeconds + 1, math.MaxUint32} {
-			if err := obj.Call(Interface+"."+method, 0, seconds).Err; dbusxtest.ErrorName(err) != dbusx.NameInvalidArgs {
+			if err := obj.Call(idleinhibitipc.Interface+"."+method, 0, seconds).Err; dbusxtest.ErrorName(err) != dbusx.NameInvalidArgs {
 				t.Errorf("%s(%d) = %v, want InvalidArgs", method, seconds, err)
 			}
 		}
-		requireStatus(t, method+" refused", s.state, Status{Active: true})
+		requireStatus(t, method+" refused", s.state, idleinhibitipc.Status{Active: true})
 	}
 	longest := minutes(t, inhibitduration.MaxMinutes)
-	client := NewClient(s.bus.Conn(t))
+	client := idleinhibitipc.NewClient(s.bus.Conn(t))
 	if err := client.SetDuration(t.Context(), longest); err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +197,7 @@ func TestSecondsPastTheLongestAreRefused(t *testing.T) {
 }
 
 func TestAStoppedShellIsNotRunning(t *testing.T) {
-	client := NewClient(dbustest.Start(t).Conn(t))
+	client := idleinhibitipc.NewClient(dbustest.Start(t).Conn(t))
 	if err := client.Enable(t.Context(), noEnd); !errors.Is(err, dbusx.ErrNotRunning) {
 		t.Errorf("enable = %v, want ErrNotRunning", err)
 	}

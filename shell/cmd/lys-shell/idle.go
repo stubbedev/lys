@@ -11,7 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/shell/internal/cli"
-	"github.com/stubbedev/lys/shell/service/idleinhibit"
+	"github.com/stubbedev/lys/shell/service/idleinhibitipc"
 )
 
 func idleCommand() *cli.Command {
@@ -48,16 +48,16 @@ func idleCommand() *cli.Command {
 // idleDaemon is the shell's idle inhibition with the CLI's error mapping.
 type idleDaemon struct {
 	*daemonProxy
-	client *idleinhibit.Client
+	client *idleinhibitipc.Client
 }
 
 func withIdle(run func(*cli.Matches, idleDaemon) error) func(*cli.Matches) error {
-	return withDaemon(daemon{label: "IdleInhibit", address: idleinhibit.Address}, func(m *cli.Matches, p *daemonProxy) error {
-		return run(m, idleDaemon{daemonProxy: p, client: idleinhibit.NewClient(p.conn)})
+	return withDaemon(daemon{label: "IdleInhibit", address: idleinhibitipc.Address}, func(m *cli.Matches, p *daemonProxy) error {
+		return run(m, idleDaemon{daemonProxy: p, client: idleinhibitipc.NewClient(p.conn)})
 	})
 }
 
-func (d idleDaemon) status() (idleinhibit.Status, error) {
+func (d idleDaemon) status() (idleinhibitipc.Status, error) {
 	return ask(d.daemonProxy, "get the idle inhibit state", d.client.Status)
 }
 
@@ -228,7 +228,7 @@ type remainingTime struct {
 // remaining is what c leaves of the inhibition in status at now. The
 // duration bounds one that is within it; one started for longer has no
 // bound.
-func (c minuteChange) remaining(status idleinhibit.Status, now time.Time) (remainingTime, error) {
+func (c minuteChange) remaining(status idleinhibitipc.Status, now time.Time) (remainingTime, error) {
 	switch {
 	case !status.Active:
 		return remainingTime{}, errors.New("idle inhibit is not active")
@@ -259,7 +259,7 @@ func idleStatus(m *cli.Matches, d idleDaemon) error {
 	return nil
 }
 
-func idleStatusLine(status idleinhibit.Status, now time.Time) string {
+func idleStatusLine(status idleinhibitipc.Status, now time.Time) string {
 	duration := "indefinite"
 	if !status.Duration.Indefinite() {
 		duration = fmt.Sprintf("%d min", status.Duration.Minutes())

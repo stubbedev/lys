@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/shell/service/idleinhibitipc"
 )
 
 func TestScreenSaverInhibitHoldsUntilUnInhibitOrTheCallerLeaves(t *testing.T) {
@@ -56,7 +57,7 @@ func TestAScreenSaverOwnedElsewhereLeavesTheDaemonServing(t *testing.T) {
 	state := NewState(fakeclock.New(), noEnd)
 	shellbustest.Serve(t, bus.Conn(t), NewDaemon(state).Export)
 	var id uint32
-	if err := bus.Conn(t).Object(Address.Name, Address.Path).Call(Interface+".Hold", 0, "org.app", "x").Store(&id); err != nil {
+	if err := bus.Conn(t).Object(idleinhibitipc.Address.Name, idleinhibitipc.Address.Path).Call(idleinhibitipc.Interface+".Hold", 0, "org.app", "x").Store(&id); err != nil {
 		t.Fatal(err)
 	}
 }

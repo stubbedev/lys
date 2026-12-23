@@ -410,6 +410,7 @@
       "ctl/ops/config",
       "ctl/ops/file",
       "ctl/ops/icon",
+      "ctl/ops/idle",
       "ctl/ops/input",
       "ctl/ops/mail",
       "ctl/ops/media",
@@ -744,6 +745,40 @@
     ],
     "testExternal": [
       "path/filepath",
+      "testing"
+    ]
+  },
+  "ctl/ops/idle": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/latest",
+      "ctl/ops/internal/switched",
+      "desktop/service/idleinhibit/inhibitduration",
+      "lib/third_party/godbus",
+      "shell/service/idleinhibitipc"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "iter",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "desktop/fakeclock",
+      "lib/dbustest",
+      "lib/dbusx",
+      "lib/shellbus/shellbustest",
+      "lib/testbuild",
+      "lib/testhome",
+      "shell/service/idleinhibit"
+    ],
+    "testExternal": [
+      "errors",
       "testing"
     ]
   },
@@ -14834,12 +14869,12 @@
       "lib/logind",
       "lib/portaldialogs",
       "lib/third_party/godbus",
+      "lib/wallclock",
       "lib/wmipc/wmclient",
       "lib/xdg",
       "power/profile",
       "shell/internal/audiolevel",
       "shell/internal/cli",
-      "shell/internal/clock",
       "shell/internal/configdocs",
       "shell/internal/dbuscli",
       "shell/internal/launcheripc",
@@ -14850,7 +14885,7 @@
       "shell/service/brightness",
       "shell/service/clipboardipc",
       "shell/service/focusipc",
-      "shell/service/idleinhibit",
+      "shell/service/idleinhibitipc",
       "shell/service/launcher",
       "shell/service/launcher/modes",
       "shell/service/launcher/rowid",
@@ -14925,6 +14960,7 @@
       "power/powerbus",
       "shell/internal/notifytest",
       "shell/service/calendaripc",
+      "shell/service/idleinhibit",
       "shell/service/launcherbus",
       "shell/service/mango",
       "shell/service/mtp",
@@ -15678,7 +15714,7 @@
       "secrets/client",
       "secrets/vault",
       "shell/internal/toplevels",
-      "shell/service/idleinhibit",
+      "shell/service/idleinhibitipc",
       "shell/service/notifications",
       "shell/service/screenshare",
       "shell/service/wallpaperipc",
@@ -15753,6 +15789,7 @@
       "shell/internal/ipp/ipptest",
       "shell/internal/notifytest",
       "shell/internal/portal",
+      "shell/service/idleinhibit",
       "shell/service/wallpaper",
       "shell/shell/dialogsurface",
       "ui/widget"
@@ -16355,6 +16392,7 @@
       "desktop/glob",
       "desktop/i18n",
       "lib/atomicfile",
+      "lib/wallclock",
       "shell/internal/clock",
       "shell/service/notifications"
     ],
@@ -16452,9 +16490,9 @@
       "lib/dbusx",
       "lib/intconv",
       "lib/logutil",
-      "lib/shellbus",
       "lib/third_party/godbus",
-      "shell/internal/clock"
+      "shell/internal/clock",
+      "shell/service/idleinhibitipc"
     ],
     "external": [
       "cmp",
@@ -16479,6 +16517,26 @@
       "math",
       "os",
       "reflect",
+      "testing"
+    ]
+  },
+  "shell/service/idleinhibitipc": {
+    "imports": [
+      "desktop/service/idleinhibit/inhibitduration",
+      "lib/dbusx",
+      "lib/shellbus",
+      "lib/third_party/godbus",
+      "lib/wallclock"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "time"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -16793,7 +16851,7 @@
       "shell/service/endpoint",
       "shell/service/fileindex",
       "shell/service/focus",
-      "shell/service/idleinhibit",
+      "shell/service/idleinhibitipc",
       "shell/service/kbdlight",
       "shell/service/launcher",
       "shell/service/launcher/answer",
@@ -16875,6 +16933,7 @@
       "lib/testbuild",
       "lib/waittest",
       "shell/service/fileindex/fileindextest",
+      "shell/service/idleinhibit",
       "shell/service/launcher/launchertest"
     ],
     "testExternal": [
@@ -17722,6 +17781,7 @@
       "desktop/feed",
       "desktop/i18n",
       "lib/atomicfile",
+      "lib/wallclock",
       "shell/internal/clock"
     ],
     "external": [
@@ -18199,6 +18259,7 @@
       "shell/service/focusipc",
       "shell/service/idle",
       "shell/service/idleinhibit",
+      "shell/service/idleinhibitipc",
       "shell/service/kbdlight",
       "shell/service/keytoggles",
       "shell/service/launcher",

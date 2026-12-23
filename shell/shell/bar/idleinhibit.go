@@ -15,6 +15,7 @@ import (
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/idle"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
+	"github.com/stubbedev/lys/shell/service/idleinhibitipc"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -27,11 +28,11 @@ const (
 // idleInhibitLabel renders format over the On/Off state, the time status
 // has left at now (H:MM:SS or M:SS, "∞" without an end, "-" when off), and
 // the minutes of its duration ("∞" without an end).
-func idleInhibitLabel(format string, status idleinhibit.Status, now time.Time) string {
+func idleInhibitLabel(format string, status idleinhibitipc.Status, now time.Time) string {
 	return jinja.RenderOr(format, idleInhibitVars(status, now))
 }
 
-func idleInhibitVars(status idleinhibit.Status, now time.Time) map[string]any {
+func idleInhibitVars(status idleinhibitipc.Status, now time.Time) map[string]any {
 	state, remaining := i18n.T("bar-idle-inhibit-off"), "-"
 	if status.Active {
 		state, remaining = i18n.T("bar-idle-inhibit-on"), noEnd
@@ -174,7 +175,7 @@ func (h *idleHolder) drop() {
 	h.host, h.release = nil, nil
 }
 
-func idleTooltip(policy *idle.Service, inhibited idleinhibit.Status) string {
+func idleTooltip(policy *idle.Service, inhibited idleinhibitipc.Status) string {
 	if policy == nil {
 		return i18n.T("bar-idle-policy-off")
 	}
@@ -192,7 +193,7 @@ func idleTooltip(policy *idle.Service, inhibited idleinhibit.Status) string {
 	return i18n.T("bar-idle-next", i18n.Str("stage", i18n.T("bar-idle-stage-"+next.Stage.String())), i18n.Str("after", idlepolicy.FormatDuration(next.After)))
 }
 
-func idleHolders(status idleinhibit.Status) []string {
+func idleHolders(status idleinhibitipc.Status) []string {
 	names := make([]string, 0, len(status.Holds)+1)
 	if status.Active {
 		names = append(names, i18n.T("bar-idle-held-by-you"))

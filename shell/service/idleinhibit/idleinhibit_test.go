@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
+	"github.com/stubbedev/lys/shell/service/idleinhibitipc"
 )
 
 func minutes(t *testing.T, n int64) inhibitduration.Duration {
@@ -30,10 +31,10 @@ func pending(changes <-chan struct{}) bool {
 	}
 }
 
-func requireStatus(t *testing.T, what string, s *State, want Status) {
+func requireStatus(t *testing.T, what string, s *State, want idleinhibitipc.Status) {
 	t.Helper()
 	if want.Holds == nil {
-		want.Holds = []AppHold{}
+		want.Holds = []idleinhibitipc.AppHold{}
 	}
 	if got := s.Status(); !reflect.DeepEqual(got, want) {
 		t.Errorf("%s: %+v, want %+v", what, got, want)
@@ -43,11 +44,11 @@ func requireStatus(t *testing.T, what string, s *State, want Status) {
 func TestATimedInhibitionEndsAtItsEndAndTellsNothingBefore(t *testing.T) {
 	clock := fakeclock.New()
 	s := NewState(clock, minutes(t, 60))
-	requireStatus(t, "a fresh state", s, Status{Duration: minutes(t, 60)})
+	requireStatus(t, "a fresh state", s, idleinhibitipc.Status{Duration: minutes(t, 60)})
 	changes, stop := s.Changes()
 	defer stop()
 	s.Enable(minutes(t, 2))
-	requireStatus(t, "enabled", s, Status{Active: true, Ends: clock.Now().Add(2 * time.Minute), Duration: minutes(t, 60)})
+	requireStatus(t, "enabled", s, idleinhibitipc.Status{Active: true, Ends: clock.Now().Add(2 * time.Minute), Duration: minutes(t, 60)})
 	if !pending(changes) || !s.Inhibiting() {
 		t.Errorf("enabling told no change, or does not inhibit (%v)", s.Inhibiting())
 	}
@@ -59,7 +60,7 @@ func TestATimedInhibitionEndsAtItsEndAndTellsNothingBefore(t *testing.T) {
 		t.Errorf("before its end the inhibition told a change, or is over (active %v)", s.Active())
 	}
 	clock.Advance(time.Nanosecond)
-	requireStatus(t, "at its end", s, Status{Duration: minutes(t, 60)})
+	requireStatus(t, "at its end", s, idleinhibitipc.Status{Duration: minutes(t, 60)})
 	if !pending(changes) || s.Inhibiting() {
 		t.Errorf("the end told no change, or still inhibits (%v)", s.Inhibiting())
 	}
@@ -78,7 +79,7 @@ func TestAnInhibitionWithoutAnEndRunsUntilTurnedOff(t *testing.T) {
 		t.Errorf("without an end: %+v", now)
 	}
 	s.Disable()
-	requireStatus(t, "turned off", s, Status{Duration: minutes(t, 5)})
+	requireStatus(t, "turned off", s, idleinhibitipc.Status{Duration: minutes(t, 5)})
 }
 
 func TestEnablingARunningInhibitionSetsItsNewEnd(t *testing.T) {
@@ -88,7 +89,7 @@ func TestEnablingARunningInhibitionSetsItsNewEnd(t *testing.T) {
 	s.Enable(minutes(t, 1))
 	clock.Advance(30 * time.Second)
 	s.Enable(minutes(t, 10))
-	requireStatus(t, "a later end", s, Status{Active: true, Ends: start.Add(10*time.Minute + 30*time.Second), Duration: minutes(t, 5)})
+	requireStatus(t, "a later end", s, idleinhibitipc.Status{Active: true, Ends: start.Add(10*time.Minute + 30*time.Second), Duration: minutes(t, 5)})
 	clock.Advance(time.Minute)
 	if !s.Active() {
 		t.Error("the inhibition ended at the end it had before")
@@ -128,20 +129,20 @@ func TestToggleTurnsTheInhibitionOnForItsLengthAndOff(t *testing.T) {
 	clock := fakeclock.New()
 	s := NewState(clock, noEnd)
 	s.Toggle(minutes(t, 3))
-	requireStatus(t, "toggled on", s, Status{Active: true, Ends: clock.Now().Add(3 * time.Minute)})
+	requireStatus(t, "toggled on", s, idleinhibitipc.Status{Active: true, Ends: clock.Now().Add(3 * time.Minute)})
 	s.Toggle(minutes(t, 3))
-	requireStatus(t, "toggled off", s, Status{})
+	requireStatus(t, "toggled off", s, idleinhibitipc.Status{})
 }
 
 func TestTheDurationIsKeptAndRestartsARunningInhibition(t *testing.T) {
 	clock := fakeclock.New()
 	s := NewState(clock, minutes(t, 60))
 	s.SetDuration(minutes(t, 30))
-	requireStatus(t, "while off", s, Status{Duration: minutes(t, 30)})
+	requireStatus(t, "while off", s, idleinhibitipc.Status{Duration: minutes(t, 30)})
 	s.Enable(s.Duration())
 	clock.Advance(20 * time.Minute)
 	s.SetDuration(minutes(t, 15))
-	requireStatus(t, "while on", s, Status{Active: true, Ends: clock.Now().Add(15 * time.Minute), Duration: minutes(t, 15)})
+	requireStatus(t, "while on", s, idleinhibitipc.Status{Active: true, Ends: clock.Now().Add(15 * time.Minute), Duration: minutes(t, 15)})
 	s.SetDuration(noEnd)
 	if !s.Status().Indefinite() || clock.Armed() != 0 {
 		t.Errorf("a duration without an end left %+v and %d timers", s.Status(), clock.Armed())
@@ -174,13 +175,13 @@ func TestHoldsInhibitAlongsideTheUsersInhibition(t *testing.T) {
 	if s.Inhibiting() {
 		t.Fatal("a fresh state inhibits")
 	}
-	var want []AppHold
+	var want []idleinhibitipc.AppHold
 	for _, app := range []string{"org.c", "org.a", "org.b"} {
 		id := s.AddHold(Hold{Owner: ":1.5", App: app, Reason: "playing"})
-		want = append(want, AppHold{ID: id, App: app, Reason: "playing"})
+		want = append(want, idleinhibitipc.AppHold{ID: id, App: app, Reason: "playing"})
 	}
 	other := s.AddHold(Hold{Owner: ":1.6", App: "org.other"})
-	requireStatus(t, "held", s, Status{Holds: append(want, AppHold{ID: other, App: "org.other"})})
+	requireStatus(t, "held", s, idleinhibitipc.Status{Holds: append(want, idleinhibitipc.AppHold{ID: other, App: "org.other"})})
 	s.Enable(noEnd)
 	s.Disable()
 	if !s.Inhibiting() {
@@ -193,7 +194,7 @@ func TestHoldsInhibitAlongsideTheUsersInhibition(t *testing.T) {
 		t.Error("a hold was released twice, or not at all")
 	}
 	s.ReleaseOwner(":1.5")
-	requireStatus(t, "after releasing everything", s, Status{})
+	requireStatus(t, "after releasing everything", s, idleinhibitipc.Status{})
 	if s.Inhibiting() {
 		t.Error("nothing holds, and idle is inhibited")
 	}

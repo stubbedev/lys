@@ -12,7 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/secrets/vault"
-	"github.com/stubbedev/lys/shell/service/idleinhibit"
+	"github.com/stubbedev/lys/shell/service/idleinhibitipc"
 	"github.com/stubbedev/lys/shell/service/recorder"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/shell/service/treeman"
@@ -48,7 +48,7 @@ func TestEveryModuleRendersExactlyItsDeclaredPlaceholders(t *testing.T) {
 		"modules.ram.format":            renderedNames(ramContext(sysinfo.Memory{})),
 		"modules.storage.format":        renderedNames(storageContext(sysinfo.Storage{})),
 		"modules.focus.format":          renderedNames(barview.FocusVars("", 0)),
-		"modules.idle-inhibit.format":   renderedNames(idleInhibitVars(idleinhibit.Status{}, time.Time{})),
+		"modules.idle-inhibit.format":   renderedNames(idleInhibitVars(idleinhibitipc.Status{}, time.Time{})),
 		"modules.keybind-mode.format":   renderedNames(barview.KeybindModeVars("")),
 		"modules.keyboard-input.format": renderedNames(barview.KeyboardLayoutVars("us", nil)),
 		"modules.mail.format":           renderedNames(mailVars(3)),

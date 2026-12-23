@@ -1,6 +1,6 @@
 // Package idleinhibit keeps the session from going idle, for the user and
-// for the apps that ask: its state in the shell, and
-// dev.stubbe.lys.IdleInhibit1, which serves that state to other processes.
+// for the apps that ask: its state in the shell, and the daemon that serves
+// that state to other processes as dev.stubbe.lys.IdleInhibit1.
 package idleinhibit
 
 import (
@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/shell/internal/clock"
+	"github.com/stubbedev/lys/shell/service/idleinhibitipc"
 )
 
 // State is the user's inhibition, which runs until turned off or until its
@@ -44,54 +45,23 @@ type Hold struct {
 	App, Reason string
 }
 
-// AppHold is one app's inhibition as the interface lists it.
-type AppHold struct {
-	ID          uint32
-	App, Reason string
-}
-
-// Status is the inhibition at one instant. It changes when something does,
-// not with the time that passes.
-type Status struct {
-	// Active is whether the user's inhibition is on, and Ends when it
-	// ends, the zero time for one without an end or while it is off.
-	Active bool
-	Ends   time.Time
-	// Duration is how long the user's inhibition runs unless told.
-	Duration inhibitduration.Duration
-	// Holds are the apps', by id.
-	Holds []AppHold
-}
-
-// Indefinite reports a user's inhibition that is on and has no end.
-func (s Status) Indefinite() bool { return s.Active && s.Ends.IsZero() }
-
-// Remaining is how long the user's inhibition has left at now, rounded up
-// to the second: 0 while it is off or has no end.
-func (s Status) Remaining(now time.Time) time.Duration {
-	if s.Ends.IsZero() {
-		return 0
-	}
-	return clock.Left(s.Ends, now, time.Second)
-}
-
 // NewState starts with the user's inhibition off, timing it by clk.
 func NewState(clk clock.Clock, duration inhibitduration.Duration) *State {
 	return &State{clock: clk, duration: duration, holds: map[uint32]Hold{}}
 }
 
 // Status is the inhibition now.
-func (s *State) Status() Status {
+func (s *State) Status() idleinhibitipc.Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := Status{Active: s.run != nil, Duration: s.duration, Holds: make([]AppHold, 0, len(s.holds))}
+	now := idleinhibitipc.Status{Active: s.run != nil, Duration: s.duration, Holds: make([]idleinhibitipc.AppHold, 0, len(s.holds))}
 	if s.run != nil {
 		now.Ends = s.run.ends
 	}
 	for id, h := range s.holds {
-		now.Holds = append(now.Holds, AppHold{ID: id, App: h.App, Reason: h.Reason})
+		now.Holds = append(now.Holds, idleinhibitipc.AppHold{ID: id, App: h.App, Reason: h.Reason})
 	}
-	slices.SortFunc(now.Holds, func(a, b AppHold) int { return cmp.Compare(a.ID, b.ID) })
+	slices.SortFunc(now.Holds, func(a, b idleinhibitipc.AppHold) int { return cmp.Compare(a.ID, b.ID) })
 	return now
 }
 

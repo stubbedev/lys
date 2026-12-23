@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/glob"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/wallclock"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/notifications"
 )
@@ -92,7 +93,7 @@ type Session struct {
 
 // Left is how long s has to run at now, rounded up to the minute.
 func (s Session) Left(now time.Time) time.Duration {
-	return timeclock.Left(s.Ends, now, time.Minute)
+	return wallclock.Left(s.Ends, now, time.Minute)
 }
 
 // MinutesLeft is Left in minutes.

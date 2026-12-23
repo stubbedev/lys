@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
+	"github.com/stubbedev/lys/shell/service/idleinhibitipc"
 )
 
 // fixedNow is the tests' clock: 16:00 on a Monday, two hours east of UTC.
@@ -23,12 +24,12 @@ func fixedNow() time.Time {
 // fakeInhibitor is an inhibitor whose state stands still, recording
 // the runs it was asked for.
 type fakeInhibitor struct {
-	status idleinhibit.Status
+	status idleinhibitipc.Status
 	runs   []time.Duration
 }
 
-func (f *fakeInhibitor) Status() idleinhibit.Status { return f.status }
-func (f *fakeInhibitor) Disable()                   { f.status = idleinhibit.Status{} }
+func (f *fakeInhibitor) Status() idleinhibitipc.Status { return f.status }
+func (f *fakeInhibitor) Disable()                      { f.status = idleinhibitipc.Status{} }
 
 func (f *fakeInhibitor) Enable(length inhibitduration.Duration) {
 	f.runs = append(f.runs, length.Length())
@@ -66,7 +67,7 @@ func TestCaffeinateOffersKeepingAwakeThenStopping(t *testing.T) {
 }
 
 func TestATimedRunSaysWhatIsLeft(t *testing.T) {
-	f := &fakeInhibitor{status: idleinhibit.Status{Active: true, Ends: fixedNow().Add(5400 * time.Second)}}
+	f := &fakeInhibitor{status: idleinhibitipc.Status{Active: true, Ends: fixedNow().Add(5400 * time.Second)}}
 	off := entryTitled(t, loaded(t, NewCaffeinate(f, fixedNow)), i18n.T("launcher-caffeinate-off"))
 	if want := i18n.T("launcher-caffeinate-remaining", i18n.Str("time", "1:30:00")); off.Subtitle != want {
 		t.Errorf("subtitle %q, want %q", off.Subtitle, want)

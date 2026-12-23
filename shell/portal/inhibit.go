@@ -11,7 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	login1 "github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/service/idleinhibit"
+	"github.com/stubbedev/lys/shell/service/idleinhibitipc"
 )
 
 // InhibitIface is org.freedesktop.impl.portal.Inhibit.
@@ -80,7 +80,7 @@ func (i *inhibitor) iface() dbusx.Interface {
 // which releases the hold by itself should the portal leave the bus.
 func shellIdleHold(conn *dbus.Conn) func(app, reason string) (func(), error) {
 	return func(app, reason string) (func(), error) {
-		shell := idleinhibit.NewClient(conn)
+		shell := idleinhibitipc.NewClient(conn)
 		ctx, cancel := context.WithTimeout(context.Background(), shellCallTimeout)
 		defer cancel()
 		id, err := shell.Hold(ctx, app, reason)

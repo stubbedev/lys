@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/shell/internal/notifytest"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
+	"github.com/stubbedev/lys/shell/service/idleinhibitipc"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/service/notificationsipc"
 	"github.com/stubbedev/lys/shell/service/recorder"
@@ -121,7 +122,7 @@ func TestIdleDurationLimit(t *testing.T) {
 func TestIdleStatusLineSaysWhatIsLeft(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	ends := now.Add(10 * time.Minute)
-	for want, status := range map[string]idleinhibit.Status{
+	for want, status := range map[string]idleinhibitipc.Status{
 		"Inactive (duration: 45 min)":                           {Duration: idleMinutes(t, 45)},
 		"Active (indefinite)":                                   {Active: true, Duration: idleMinutes(t, 45)},
 		"Active (10:00 remaining, 45 min duration)":             {Active: true, Ends: ends, Duration: idleMinutes(t, 45)},
@@ -152,12 +153,12 @@ func TestRemainingIsReckonedFromTheEndAndBoundByTheDuration(t *testing.T) {
 		"add to one started for longer": {change: minuteChange{relative: true, minutes: 5}, left: time.Hour, duration: 30, want: 65 * 60},
 		"no duration to bound it":       {change: minuteChange{minutes: 90}, left: time.Minute, want: 90 * 60},
 	} {
-		got, err := tc.change.remaining(idleinhibit.Status{Active: true, Ends: now.Add(tc.left), Duration: idleMinutes(t, tc.duration)}, now)
+		got, err := tc.change.remaining(idleinhibitipc.Status{Active: true, Ends: now.Add(tc.left), Duration: idleMinutes(t, tc.duration)}, now)
 		if err != nil || int64(got.length.Seconds()) != tc.want || got.capped != tc.capped || got.over != tc.over {
 			t.Errorf("%s: %+v, %v; want %d s, capped %v, over %v", name, got, err, tc.want, tc.capped, tc.over)
 		}
 	}
-	endless := idleinhibit.Status{Active: true, Ends: now.Add(time.Minute)}
+	endless := idleinhibitipc.Status{Active: true, Ends: now.Add(time.Minute)}
 	if _, err := (minuteChange{minutes: 1<<32 - 1}).remaining(endless, now); !errors.Is(err, inhibitduration.ErrDurationRange) {
 		t.Errorf("past the longest: %v, want %v", err, inhibitduration.ErrDurationRange)
 	}

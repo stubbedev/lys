@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/wallclock"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 )
 
@@ -262,7 +263,7 @@ func (s *Service) Changes() (ticks <-chan struct{}, stop func()) { return s.chan
 func Elapsed(r Run, now time.Time) time.Duration { return now.Sub(r.Started).Truncate(time.Second) }
 
 // Left is how long r has to run at now, to the second, rounded up.
-func Left(r Run, now time.Time) time.Duration { return timeclock.Left(r.Ends, now, time.Second) }
+func Left(r Run, now time.Time) time.Duration { return wallclock.Left(r.Ends, now, time.Second) }
 
 // endedText is the notification r ends in at now.
 func endedText(r Run, now time.Time) (summary, body string) {

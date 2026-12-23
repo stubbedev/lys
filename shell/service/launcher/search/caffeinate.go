@@ -7,7 +7,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/shell/internal/clock"
-	"github.com/stubbedev/lys/shell/service/idleinhibit"
+	"github.com/stubbedev/lys/shell/service/idleinhibitipc"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -15,7 +15,7 @@ import (
 // whether it keeps the session awake, and turning it on for a length, or
 // off.
 type Inhibitor interface {
-	Status() idleinhibit.Status
+	Status() idleinhibitipc.Status
 	Enable(length inhibitduration.Duration)
 	Disable()
 }
