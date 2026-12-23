@@ -34,14 +34,14 @@ func Cadence(now, lease time.Time, source supply.Source) (time.Duration, bool) {
 
 // Attribution is the energy attribution on the bus.
 type Attribution struct {
-	sampler   Sampler
-	server    *energy.Server
-	unexport  func()
-	watches   chan struct{}
-	log       *slog.Logger
-	now       func() time.Time
-	prev      *energy.Sample
-	intervals []energy.Interval
+	sampler  Sampler
+	server   *energy.Server
+	unexport func()
+	watches  chan struct{}
+	log      *slog.Logger
+	now      func() time.Time
+	prev     *energy.Sample
+	window   *energy.Window
 }
 
 // Config is what an Attribution samples with: the sampler, the wall
@@ -64,7 +64,7 @@ func Export(conn *dbus.Conn, cfg Config) (*Attribution, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Attribution{sampler: cfg.Sampler, server: server, unexport: unexport, watches: watches, log: cfg.Log, now: cfg.Now}, nil
+	return &Attribution{sampler: cfg.Sampler, server: server, unexport: unexport, watches: watches, log: cfg.Log, now: cfg.Now, window: energy.NewWindow(energy.Span)}, nil
 }
 
 // Run samples as sources and the watch leases ask until ctx ends, then
@@ -121,7 +121,7 @@ func (s *Attribution) sample() {
 		if err != nil {
 			s.log.Error("measuring energy", "err", err)
 		} else {
-			s.intervals = append(s.intervals, iv)
+			s.window.Add(iv)
 		}
 	}
 	s.prev = &cur
@@ -131,16 +131,16 @@ func (s *Attribution) sample() {
 // one of now while nothing is measured.
 func (s *Attribution) forget() {
 	s.prev = nil
-	if len(s.intervals) == 0 {
+	if s.window.Empty() {
 		return
 	}
-	s.intervals = nil
+	s.window = energy.NewWindow(energy.Span)
 	s.publish()
 }
 
 func (s *Attribution) publish() {
-	s.intervals = energy.Trim(s.intervals, s.now(), energy.Span)
-	if err := s.server.Publish(energy.Attribute(s.intervals)); err != nil {
+	s.window.Trim(s.now())
+	if err := s.server.Publish(s.window.Report()); err != nil {
 		s.log.Error("publishing the energy report", "err", err)
 	}
 }

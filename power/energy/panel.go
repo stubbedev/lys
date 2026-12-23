@@ -67,30 +67,46 @@ type Panel struct {
 	Residency float64
 }
 
-func panels(intervals []Interval) []Panel {
-	type tally struct {
-		mode                SelfRefresh
-		readings, refreshed uint32
-	}
-	tallies := map[string]*tally{}
-	for _, iv := range intervals {
-		for _, p := range iv.Panels {
-			t, ok := tallies[p.Device]
-			if !ok {
-				t = &tally{}
-				tallies[p.Device] = t
-			}
-			t.mode = p.Mode
-			t.readings++
-			if p.Refreshing {
-				t.refreshed++
-			}
+type panelTotal struct {
+	mode                SelfRefresh
+	readings, refreshed uint32
+}
+
+type panelTotals map[string]*panelTotal
+
+func (t panelTotals) add(readings []PanelState) {
+	for _, p := range readings {
+		total, ok := t[p.Device]
+		if !ok {
+			total = &panelTotal{}
+			t[p.Device] = total
+		}
+		total.mode = p.Mode
+		total.readings++
+		if p.Refreshing {
+			total.refreshed++
 		}
 	}
+}
+
+func (t panelTotals) remove(readings []PanelState) {
+	for _, p := range readings {
+		total := t[p.Device]
+		total.readings--
+		if p.Refreshing {
+			total.refreshed--
+		}
+		if total.readings == 0 {
+			delete(t, p.Device)
+		}
+	}
+}
+
+func (t panelTotals) report() []Panel {
 	var out []Panel
-	for _, device := range slices.Sorted(maps.Keys(tallies)) {
-		t := tallies[device]
-		out = append(out, Panel{Device: device, Mode: t.mode, Readings: t.readings, Residency: float64(t.refreshed) / float64(t.readings)})
+	for _, device := range slices.Sorted(maps.Keys(t)) {
+		total := t[device]
+		out = append(out, Panel{Device: device, Mode: total.mode, Readings: total.readings, Residency: float64(total.refreshed) / float64(total.readings)})
 	}
 	return out
 }

@@ -139,7 +139,7 @@ func (s *sampler) energy() ([]energy.Counter, error) {
 		if err != nil {
 			return nil, err
 		}
-		counters = append(counters, energy.Counter{Microjoules: uj, Range: limit})
+		counters = append(counters, energy.Counter{Reading: energy.Microjoules(uj), Range: energy.Microjoules(limit)})
 	}
 	return counters, nil
 }

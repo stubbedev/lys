@@ -12526,12 +12526,16 @@
     "testImports": [
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
+      "math/rand/v2",
       "reflect",
-      "testing"
+      "runtime",
+      "testing",
+      "weak"
     ]
   },
   "power/internal/ambient": {
@@ -12816,6 +12820,7 @@
     ],
     "testExternal": [
       "io",
+      "runtime",
       "sync",
       "sync/atomic",
       "testing"

@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -44,6 +45,7 @@ func TestCadence(t *testing.T) {
 }
 
 type fakeSampler struct {
+	threads int
 	mu      sync.Mutex
 	calls   int
 	watched bool
@@ -57,10 +59,21 @@ func (f *fakeSampler) Sample(func() time.Time) (energy.Sample, meter.Gaps, error
 		f.early = true
 	}
 	f.calls++
+	threads := make([]energy.Thread, f.threads)
+	for i := range threads {
+		threads[i] = energy.Thread{TID: uint32(i + 1), Name: "t", Switches: uint64(f.calls)}
+	}
 	return energy.Sample{
 		At:     time.Now(),
-		Groups: []energy.Group{{Cgroup: "app.slice/a.scope", CPU: time.Duration(f.calls) * time.Second, Processes: []energy.Process{{ID: energy.ProcessID{PID: 1}, Command: "a"}}}},
+		Groups: []energy.Group{{Cgroup: "app.slice/a.scope", CPU: time.Duration(f.calls) * time.Second, Processes: []energy.Process{{ID: energy.ProcessID{PID: 1}, Command: "a", Threads: threads}}}},
 	}, meter.Gaps{}, nil
+}
+
+func liveHeap() int64 {
+	runtime.GC()
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return int64(m.HeapAlloc)
 }
 
 func TestAWatchStartsSamplingAndOnMainsNothingSamplesBefore(t *testing.T) {
@@ -114,14 +127,14 @@ func TestAWatchStartsSamplingAndOnMainsNothingSamplesBefore(t *testing.T) {
 	}
 }
 
-func TestTheReportIsTakenBackOnceNothingIsMeasured(t *testing.T) {
+func TestTheReportAndItsMemoryAreGivenBackOnceNothingIsMeasured(t *testing.T) {
 	bus := dbustest.Start(t)
 	sources := make(chan supply.Source, 1)
 	sources <- supply.OnAC
 	var ahead atomic.Int64
 	conn := bus.Conn(t)
 	attribution, err := energyd.Export(conn, energyd.Config{
-		Sampler: &fakeSampler{watched: true},
+		Sampler: &fakeSampler{watched: true, threads: 50_000},
 		Now:     func() time.Time { return time.Now().Add(time.Duration(ahead.Load())) },
 		Log:     slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
@@ -141,14 +154,23 @@ func TestTheReportIsTakenBackOnceNothingIsMeasured(t *testing.T) {
 
 	client := energy.NewClient(bus.Conn(t))
 	reports := dbusxtest.Following(t, client.Follow)
+	waittest.For(t, reports, "the service on the bus")
+	before := liveHeap()
 	if err := client.Watch(ctx); err != nil {
 		t.Fatal(err)
 	}
 	for !waittest.For(t, reports, "a measured report").Measured() {
 		continue
 	}
+	const slack = 1 << 20
+	if held := liveHeap() - before; held < 2*slack {
+		t.Fatalf("a measured report holds %d bytes: too few to tell whether they are given back", held)
+	}
 	ahead.Store(int64(2 * energy.WatchLease))
 	for waittest.For(t, reports, "the report to be taken back").Measured() {
 		continue
+	}
+	if held := liveHeap() - before; held > slack {
+		t.Errorf("%d bytes more than before the watch are live once it lapsed, want at most %d", held, slack)
 	}
 }

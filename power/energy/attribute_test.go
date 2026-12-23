@@ -292,11 +292,11 @@ func TestEnergyCounterWraps(t *testing.T) {
 	const top = 262143328850
 	prev := sample(0, group(firefox, 0))
 	cur := sample(2*time.Second, group(firefox, time.Second))
-	prev.Energy = []energy.Counter{{Microjoules: top - 4_000_000, Range: top}}
-	cur.Energy = []energy.Counter{{Microjoules: 6_000_000, Range: top}}
+	prev.Energy = []energy.Counter{{Reading: top - 4_000_000, Range: top}}
+	cur.Energy = []energy.Counter{{Reading: 6_000_000, Range: top}}
 	iv := measure(t, prev, cur)
-	if iv.Source != energy.SourcePackage || !near(iv.Joules, 10) {
-		t.Errorf("interval = %v J from %v, want 10 J from the package across the wrap", iv.Joules, iv.Source)
+	if iv.Source != energy.SourcePackage || iv.Energy != 10e6 {
+		t.Errorf("interval = %d µJ from %v, want 10 J from the package across the wrap", iv.Energy, iv.Source)
 	}
 	r := energy.Attribute([]energy.Interval{iv})
 	if !near(r.Watts, 5) {
@@ -307,22 +307,22 @@ func TestEnergyCounterWraps(t *testing.T) {
 func TestEnergyCountersSumAcrossPackages(t *testing.T) {
 	prev := sample(0)
 	cur := sample(time.Second)
-	prev.Energy = []energy.Counter{{Microjoules: 0, Range: 1e9}, {Microjoules: 0, Range: 1e9}}
-	cur.Energy = []energy.Counter{{Microjoules: 1e6, Range: 1e9}, {Microjoules: 2e6, Range: 1e9}}
-	if iv := measure(t, prev, cur); !near(iv.Joules, 3) {
-		t.Errorf("joules = %v, want 3", iv.Joules)
+	prev.Energy = []energy.Counter{{Reading: 0, Range: 1e9}, {Reading: 0, Range: 1e9}}
+	cur.Energy = []energy.Counter{{Reading: 1e6, Range: 1e9}, {Reading: 2e6, Range: 1e9}}
+	if iv := measure(t, prev, cur); iv.Energy != 3e6 {
+		t.Errorf("energy = %d µJ, want 3 J", iv.Energy)
 	}
 }
 
 func TestAnInconsistentEnergyCounterIsAnError(t *testing.T) {
 	prev := sample(0)
 	cur := sample(time.Second)
-	prev.Energy = []energy.Counter{{Microjoules: 5, Range: 10}}
-	cur.Energy = []energy.Counter{{Microjoules: 11, Range: 10}}
+	prev.Energy = []energy.Counter{{Reading: 5, Range: 10}}
+	cur.Energy = []energy.Counter{{Reading: 11, Range: 10}}
 	if _, err := energy.Measure(prev, cur); err == nil {
 		t.Error("a counter past its range measured")
 	}
-	cur.Energy = []energy.Counter{{Microjoules: 5, Range: 0}}
+	cur.Energy = []energy.Counter{{Reading: 5, Range: 0}}
 	if _, err := energy.Measure(prev, cur); err == nil {
 		t.Error("a counter without a range measured")
 	}
@@ -343,20 +343,20 @@ func TestBatteryPowerIsTheMeanOfBothEnds(t *testing.T) {
 	prev, cur := sample(0), sample(4*time.Second)
 	prev.Battery, cur.Battery = &low, &high
 	iv := measure(t, prev, cur)
-	if iv.Source != energy.SourceBattery || !near(iv.Joules, 60) {
-		t.Errorf("interval = %v J from %v, want 60 J from the battery", iv.Joules, iv.Source)
+	if iv.Source != energy.SourceBattery || iv.Energy != 60e6 {
+		t.Errorf("interval = %d µJ from %v, want 60 J from the battery", iv.Energy, iv.Source)
 	}
 	cur.Battery = nil
-	if iv := measure(t, prev, cur); iv.Source != energy.SourceNone || iv.Joules != 0 {
-		t.Errorf("with the charger plugged in mid-sample: %v J from %v, want none", iv.Joules, iv.Source)
+	if iv := measure(t, prev, cur); iv.Source != energy.SourceNone || iv.Energy != 0 {
+		t.Errorf("with the charger plugged in mid-sample: %d µJ from %v, want none", iv.Energy, iv.Source)
 	}
 }
 
 func TestPowerIsSharedByImpactWithTheKernelKeepingItsPart(t *testing.T) {
 	prev := sample(0, group(firefox, 0), group(tmux, 0))
 	cur := sample(time.Second, group(firefox, 250*time.Millisecond), group(tmux, 500*time.Millisecond))
-	prev.Energy = []energy.Counter{{Microjoules: 0, Range: 1e12}}
-	cur.Energy = []energy.Counter{{Microjoules: 10e6, Range: 1e12}}
+	prev.Energy = []energy.Counter{{Reading: 0, Range: 1e12}}
+	cur.Energy = []energy.Counter{{Reading: 10e6, Range: 1e12}}
 	cur.TotalCPU = time.Second
 	r := energy.Attribute([]energy.Interval{measure(t, prev, cur)})
 	if !near(app(t, r, firefox).Watts, 2.5) || !near(app(t, r, tmux).Watts, 5) {
@@ -428,16 +428,6 @@ func TestSignificantAppsAndTheEmptyList(t *testing.T) {
 	empty := energy.Attribute(nil)
 	if empty.Measured() || len(empty.Significant(5)) != 0 || empty.Source != energy.SourceNone {
 		t.Errorf("a report of nothing = %+v, want unmeasured and empty", empty)
-	}
-}
-
-func TestTrimKeepsTheLastSpan(t *testing.T) {
-	ivs := []energy.Interval{{End: origin.Add(time.Minute)}, {End: origin.Add(5 * time.Minute)}, {End: origin.Add(7 * time.Minute)}}
-	if got := energy.Trim(ivs, origin.Add(7*time.Minute), energy.Span); len(got) != 2 || !got[0].End.Equal(origin.Add(5*time.Minute)) {
-		t.Errorf("trimmed to %+v, want the last two", got)
-	}
-	if got := energy.Trim(ivs, origin.Add(time.Hour), energy.Span); len(got) != 0 {
-		t.Errorf("an hour later %d intervals remain, want none", len(got))
 	}
 }
 

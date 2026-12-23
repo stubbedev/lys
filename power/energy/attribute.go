@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"time"
+
+	"github.com/stubbedev/lys/lib/intconv"
 )
 
 type Thread struct {
@@ -58,9 +61,20 @@ type Group struct {
 	Processes []Process
 }
 
+type Microjoules uint64
+
+func (m Microjoules) joules() float64 { return float64(m) / 1e6 }
+
+func (m Microjoules) share(part, whole time.Duration) Microjoules {
+	if whole == 0 {
+		return 0
+	}
+	return Microjoules(float64(m) * float64(part) / float64(whole))
+}
+
 type Counter struct {
-	Microjoules uint64
-	Range       uint64
+	Reading Microjoules
+	Range   Microjoules
 }
 
 type Sample struct {
@@ -73,13 +87,12 @@ type Sample struct {
 }
 
 type Interval struct {
-	End      time.Time
-	Span     time.Duration
-	Source   Source
-	Joules   float64
-	OtherCPU time.Duration
-	Apps     []AppInterval
-	Panels   []PanelState
+	End    time.Time
+	Span   time.Duration
+	Source Source
+	Energy Microjoules
+	Apps   []AppInterval
+	Panels []PanelState
 }
 
 type Usage struct {
@@ -89,11 +102,15 @@ type Usage struct {
 }
 
 func (u Usage) busy() time.Duration {
-	return u.CPU + time.Duration(float64(u.Switches)*float64(WakeupCost)) + u.GPU
+	return u.CPU + intconv.Duration(u.Switches, WakeupCost) + u.GPU
 }
 
 func (u Usage) plus(o Usage) Usage {
 	return Usage{CPU: u.CPU + o.CPU, Switches: u.Switches + o.Switches, GPU: u.GPU + o.GPU}
+}
+
+func (u Usage) minus(o Usage) Usage {
+	return Usage{CPU: u.CPU - o.CPU, Switches: u.Switches - o.Switches, GPU: u.GPU - o.GPU}
 }
 
 type ProcessInterval struct {
@@ -104,17 +121,9 @@ type ProcessInterval struct {
 
 type AppInterval struct {
 	Cgroup    string
-	CPU       time.Duration
+	Usage     Usage
+	Energy    Microjoules
 	Processes []ProcessInterval
-}
-
-func (a AppInterval) usage() Usage {
-	u := Usage{CPU: a.CPU}
-	for _, p := range a.Processes {
-		u.Switches += p.Usage.Switches
-		u.GPU += p.Usage.GPU
-	}
-	return u
 }
 
 var ErrNotLater = errors.New("the sample is not later than the one before")
@@ -124,28 +133,25 @@ func Measure(prev, cur Sample) (Interval, error) {
 	if span <= 0 {
 		return Interval{}, fmt.Errorf("measure from %s to %s: %w", prev.At, cur.At, ErrNotLater)
 	}
-	source, joules, err := measuredEnergy(prev, cur, span)
+	source, energy, err := measuredEnergy(prev, cur, span)
 	if err != nil {
 		return Interval{}, err
 	}
 	before := index(prev)
 	apps := make([]AppInterval, 0, len(cur.Groups))
-	var appCPU time.Duration
+	var appCPU, appBusy time.Duration
 	for _, g := range cur.Groups {
 		a := before.since(g, span)
-		appCPU += a.CPU
+		appCPU += a.Usage.CPU
+		appBusy += a.Usage.busy()
 		apps = append(apps, a)
 	}
+	busy := appBusy + max(counterDelta(prev.TotalCPU, cur.TotalCPU)-appCPU, 0)
+	for i := range apps {
+		apps[i].Energy = energy.share(apps[i].Usage.busy(), busy)
+	}
 	slices.SortFunc(apps, func(a, b AppInterval) int { return cmp.Compare(a.Cgroup, b.Cgroup) })
-	return Interval{
-		End:      cur.At,
-		Span:     span,
-		Source:   source,
-		Joules:   joules,
-		OtherCPU: max(counterDelta(prev.TotalCPU, cur.TotalCPU)-appCPU, 0),
-		Apps:     apps,
-		Panels:   cur.Panels,
-	}, nil
+	return Interval{End: cur.At, Span: span, Source: source, Energy: energy, Apps: apps, Panels: cur.Panels}, nil
 }
 
 type previous struct {
@@ -176,17 +182,23 @@ func index(s Sample) previous {
 }
 
 func (p previous) since(g Group, span time.Duration) AppInterval {
-	a := AppInterval{Cgroup: g.Cgroup, CPU: counterDelta(p.cpu[g.Cgroup], g.CPU), Processes: make([]ProcessInterval, 0, len(g.Processes))}
+	a := AppInterval{Cgroup: g.Cgroup, Usage: Usage{CPU: counterDelta(p.cpu[g.Cgroup], g.CPU)}, Processes: make([]ProcessInterval, 0, len(g.Processes))}
 	for _, proc := range g.Processes {
-		a.Processes = append(a.Processes, p.process(proc, span))
+		pi := p.process(proc, span)
+		a.Usage.Switches += pi.Usage.Switches
+		a.Usage.GPU += pi.Usage.GPU
+		a.Processes = append(a.Processes, pi)
 	}
 	return a
 }
 
 func (p previous) process(proc Process, span time.Duration) ProcessInterval {
-	pi := ProcessInterval{ProcessInfo: proc.ProcessInfo, Usage: Usage{CPU: counterDelta(p.processes[proc.ID], proc.CPU)}, Threads: make([]Thread, 0, len(proc.Threads))}
+	pi := ProcessInterval{ProcessInfo: proc.ProcessInfo, Usage: Usage{CPU: counterDelta(p.processes[proc.ID], proc.CPU)}}
 	for _, t := range proc.Threads {
 		t.Switches = counterDelta(p.threads[t.TID], t.Switches)
+		if t.Switches == 0 {
+			continue
+		}
 		pi.Usage.Switches += t.Switches
 		pi.Threads = append(pi.Threads, t)
 	}
@@ -224,201 +236,31 @@ func engineBusy(prev, cur Engine, span time.Duration) time.Duration {
 	return 0
 }
 
-func measuredEnergy(prev, cur Sample, span time.Duration) (Source, float64, error) {
+func measuredEnergy(prev, cur Sample, span time.Duration) (Source, Microjoules, error) {
 	if len(prev.Energy) > 0 && len(prev.Energy) == len(cur.Energy) {
-		var microjoules uint64
+		var total Microjoules
 		for i, c := range cur.Energy {
 			d, err := wrapped(prev.Energy[i], c)
 			if err != nil {
 				return 0, 0, err
 			}
-			microjoules += d
+			total += d
 		}
-		return SourcePackage, float64(microjoules) / 1e6, nil
+		return SourcePackage, total, nil
 	}
 	if prev.Battery != nil && cur.Battery != nil {
 		microwatts := (float64(*prev.Battery) + float64(*cur.Battery)) / 2
-		return SourceBattery, microwatts / 1e6 * span.Seconds(), nil
+		return SourceBattery, Microjoules(math.Round(microwatts * span.Seconds())), nil
 	}
 	return SourceNone, 0, nil
 }
 
-func wrapped(prev, cur Counter) (uint64, error) {
-	if cur.Range == 0 || prev.Range != cur.Range || prev.Microjoules > cur.Range || cur.Microjoules > cur.Range {
-		return 0, fmt.Errorf("energy counter %d then %d µJ in a range of %d then %d µJ: inconsistent", prev.Microjoules, cur.Microjoules, prev.Range, cur.Range)
+func wrapped(prev, cur Counter) (Microjoules, error) {
+	if cur.Range == 0 || prev.Range != cur.Range || prev.Reading > cur.Range || cur.Reading > cur.Range {
+		return 0, fmt.Errorf("energy counter %d then %d µJ in a range of %d then %d µJ: inconsistent", prev.Reading, cur.Reading, prev.Range, cur.Range)
 	}
-	if cur.Microjoules >= prev.Microjoules {
-		return cur.Microjoules - prev.Microjoules, nil
+	if cur.Reading >= prev.Reading {
+		return cur.Reading - prev.Reading, nil
 	}
-	return cur.Range - prev.Microjoules + cur.Microjoules, nil
-}
-
-type processTotal struct {
-	command string
-	usage   Usage
-	threads map[uint32]Thread
-}
-
-type appTotal struct {
-	usage     Usage
-	latest    []ProcessInterval
-	processes map[ProcessID]*processTotal
-	joules    float64
-}
-
-func (t *appTotal) add(a AppInterval, u Usage) {
-	t.usage = t.usage.plus(u)
-	t.latest = a.Processes
-	for _, pi := range a.Processes {
-		pt, ok := t.processes[pi.ID]
-		if !ok {
-			pt = &processTotal{threads: map[uint32]Thread{}}
-			t.processes[pi.ID] = pt
-		}
-		pt.command = pi.Command
-		pt.usage = pt.usage.plus(pi.Usage)
-		for _, th := range pi.Threads {
-			th.Switches += pt.threads[th.TID].Switches
-			pt.threads[th.TID] = th
-		}
-	}
-}
-
-func (t *appTotal) busiest() (ProcessID, bool) {
-	if len(t.processes) == 0 {
-		return ProcessID{}, false
-	}
-	return slices.MinFunc(slices.Collect(maps.Keys(t.processes)), func(a, b ProcessID) int {
-		return cmp.Or(
-			cmp.Compare(t.processes[b].usage.busy(), t.processes[a].usage.busy()),
-			cmp.Compare(a.PID, b.PID),
-			cmp.Compare(a.Start, b.Start),
-		)
-	}), true
-}
-
-func (t *appTotal) pids() []uint32 {
-	out := make([]uint32, len(t.latest))
-	for i, p := range t.latest {
-		out[i] = p.ID.PID
-	}
-	return out
-}
-
-func (t *appTotal) job(busiest ProcessID) *ProcessID {
-	if len(t.latest) == 0 {
-		return nil
-	}
-	byPID := make(map[uint32]ProcessInfo, len(t.latest))
-	for _, p := range t.latest {
-		byPID[p.ID.PID] = p.ProcessInfo
-	}
-	leader := slices.MinFunc(t.latest, func(a, b ProcessInterval) int {
-		return cmp.Or(cmp.Compare(a.ID.Start, b.ID.Start), cmp.Compare(a.ID.PID, b.ID.PID))
-	}).ProcessInfo
-	cur, ok := byPID[busiest.PID]
-	if !ok || cur.ID != busiest || cur.Exe == "" {
-		return nil
-	}
-	for range len(t.latest) {
-		parent, ok := byPID[cur.Parent]
-		if cur.ID == leader.ID || !ok || parent.Exe != cur.Exe {
-			break
-		}
-		cur = parent
-	}
-	if cur.ID == leader.ID {
-		return nil
-	}
-	return &cur.ID
-}
-
-func Attribute(intervals []Interval) Report {
-	r := Report{Source: SourceNone}
-	if len(intervals) == 0 {
-		return r
-	}
-	r.Panels = panels(intervals)
-	totals := map[string]*appTotal{}
-	source := intervals[0].Source
-	var joules float64
-	for _, iv := range intervals {
-		r.Covered += iv.Span
-		joules += iv.Joules
-		if iv.Source != source {
-			source = SourceNone
-		}
-		usages := make([]Usage, len(iv.Apps))
-		busy := iv.OtherCPU
-		for i, a := range iv.Apps {
-			usages[i] = a.usage()
-			busy += usages[i].busy()
-		}
-		for i, a := range iv.Apps {
-			t, ok := totals[a.Cgroup]
-			if !ok {
-				t = &appTotal{processes: map[ProcessID]*processTotal{}}
-				totals[a.Cgroup] = t
-			}
-			t.add(a, usages[i])
-			if busy > 0 {
-				t.joules += iv.Joules * float64(usages[i].busy()) / float64(busy)
-			}
-		}
-	}
-	r.Source = source
-	seconds := r.Covered.Seconds()
-	if source != SourceNone {
-		r.Watts = joules / seconds
-	}
-	for _, unit := range slices.Sorted(maps.Keys(totals)) {
-		t := totals[unit]
-		app := App{
-			Cgroup:  unit,
-			PIDs:    t.pids(),
-			CPU:     t.usage.CPU.Seconds() / seconds,
-			Wakeups: float64(t.usage.Switches) / seconds,
-			GPU:     t.usage.GPU.Seconds() / seconds,
-			Impact:  t.usage.busy().Seconds() / seconds,
-			Threads: threadRates(t.processes, seconds),
-		}
-		if app.Impact == 0 {
-			continue
-		}
-		if busiest, ok := t.busiest(); ok {
-			app.Command = t.processes[busiest].command
-			app.Job = t.job(busiest)
-		}
-		if source != SourceNone {
-			app.Watts = t.joules / seconds
-		}
-		r.Apps = append(r.Apps, app)
-	}
-	slices.SortStableFunc(r.Apps, func(a, b App) int { return cmp.Compare(b.Impact, a.Impact) })
-	return r
-}
-
-func threadRates(processes map[ProcessID]*processTotal, seconds float64) []ThreadRate {
-	out := []ThreadRate{}
-	for id, p := range processes {
-		for _, t := range p.threads {
-			if t.Switches == 0 {
-				continue
-			}
-			out = append(out, ThreadRate{PID: id.PID, TID: t.TID, Process: p.command, Name: t.Name, Wakeups: float64(t.Switches) / seconds})
-		}
-	}
-	slices.SortFunc(out, func(a, b ThreadRate) int {
-		return cmp.Or(cmp.Compare(b.Wakeups, a.Wakeups), cmp.Compare(a.TID, b.TID))
-	})
-	return out
-}
-
-func Trim(intervals []Interval, now time.Time, span time.Duration) []Interval {
-	from := now.Add(-span)
-	i := slices.IndexFunc(intervals, func(iv Interval) bool { return iv.End.After(from) })
-	if i < 0 {
-		return intervals[:0]
-	}
-	return intervals[i:]
+	return cur.Range - prev.Reading + cur.Reading, nil
 }

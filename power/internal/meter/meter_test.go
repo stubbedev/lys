@@ -460,13 +460,13 @@ func TestEnergyCountersPreferThePlatformZone(t *testing.T) {
 	zone("intel-rapl:0:0", "core", "50")
 	zone("intel-rapl:1", "package-1", "200")
 	s, _ := mc.sample(t)
-	want := []energy.Counter{{Microjoules: 100, Range: 262143328850}, {Microjoules: 200, Range: 262143328850}}
+	want := []energy.Counter{{Reading: 100, Range: 262143328850}, {Reading: 200, Range: 262143328850}}
 	if !reflect.DeepEqual(s.Energy, want) {
 		t.Errorf("packages = %+v, want %+v", s.Energy, want)
 	}
 	zone("intel-rapl:2", "psys", "300")
 	s, _ = mc.sample(t)
-	if want := []energy.Counter{{Microjoules: 300, Range: 262143328850}}; !reflect.DeepEqual(s.Energy, want) {
+	if want := []energy.Counter{{Reading: 300, Range: 262143328850}}; !reflect.DeepEqual(s.Energy, want) {
 		t.Errorf("with psys = %+v, want %+v", s.Energy, want)
 	}
 }
