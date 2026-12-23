@@ -38,7 +38,7 @@ func (b *Bridge) onLoop(fn func()) bool {
 }
 
 // GrabFocus moves keyboard focus to a focusable widget through its
-// window's router, the same path a click takes, and reports whether
+// surface's router, the same path a click takes, and reports whether
 // the router took it.
 func (o *componentIface) GrabFocus() bool {
 	n := o.b.node(o.id)
@@ -103,14 +103,15 @@ func (o *textIface) RemoveSelection(num int32) bool {
 	return true
 }
 
-// geometry is the node's widget as TextGeometry.
-func (o *textIface) geometry() widget.TextGeometry {
+// geometry is the node's widget as TextGeometry, nil when it has none,
+// and where its surface sits in the window's coordinates.
+func (o *textIface) geometry() (g widget.TextGeometry, origin widget.Point) {
 	n := o.b.node(o.id)
 	if n == nil {
-		return nil
+		return nil, widget.Point{}
 	}
-	g, _ := n.w.(widget.TextGeometry)
-	return g
+	g, _ = n.w.(widget.TextGeometry)
+	return g, n.origin
 }
 
 // GetCharacterExtents is the character's box, window-relative like
@@ -128,7 +129,7 @@ func (o *textIface) GetRangeExtents(start, end int32, coordType uint32) (int32, 
 
 // rangeExtents unions the boxes of start..end on the loop.
 func (o *textIface) rangeExtents(start, end int32) render.Rect {
-	g := o.geometry()
+	g, origin := o.geometry()
 	if g == nil || end <= start {
 		return render.Rect{}
 	}
@@ -136,7 +137,7 @@ func (o *textIface) rangeExtents(start, end int32) render.Rect {
 	if !o.b.onLoop(func() {
 		for i := start; i < end; i++ {
 			if r, ok := g.CharExtents(int(i)); ok {
-				out = unionRect(out, r)
+				out = unionRect(out, r.Shifted(origin.X, origin.Y))
 			}
 		}
 	}) {
@@ -147,12 +148,12 @@ func (o *textIface) rangeExtents(start, end int32) render.Rect {
 
 // GetOffsetAtPoint is the character under a window-relative point.
 func (o *textIface) GetOffsetAtPoint(x, y int32, coordType uint32) int32 {
-	g := o.geometry()
+	g, origin := o.geometry()
 	if g == nil {
 		return -1
 	}
 	off := -1
-	if !o.b.onLoop(func() { off = g.OffsetAt(widget.Point{X: int(x), Y: int(y)}) }) {
+	if !o.b.onLoop(func() { off = g.OffsetAt(widget.Point{X: int(x) - origin.X, Y: int(y) - origin.Y}) }) {
 		return -1
 	}
 	return int32(off)

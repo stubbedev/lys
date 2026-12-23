@@ -156,6 +156,12 @@ func (b *Bridge) statesOf(tr *tree, id int32) []uint32 {
 	if n.st.Pressed {
 		states = append(states, statePressed)
 	}
+	if n.st.Role == widget.RoleOption {
+		states = append(states, stateSelectable)
+	}
+	if n.st.Selected {
+		states = append(states, stateSelected)
+	}
 	if expandable(n.st) {
 		states = append(states, stateExpandable)
 	}
@@ -258,16 +264,25 @@ func (b *Bridge) accessibleAtPoint(id int32, x, y int) objRef {
 	return objRef{Name: b.name, Path: pathOf(deepest)}
 }
 
-// deepestAt walks n's subtree in tr for the deepest containing node.
+// deepestAt walks n's subtree in tr for the deepest containing node. A
+// popover over a surface may contain the point outside the surface.
 func deepestAt(tr *tree, n *anode, x, y int) *anode {
-	if !n.st.Bounds.Contains(x, y) {
+	inside := n.extents().Contains(x, y)
+	if !inside && !n.heads {
 		return nil
 	}
 	// Later children paint on top, so they get the first claim.
 	for _, v := range slices.Backward(n.children) {
-		if hit := deepestAt(tr, tr.nodes[v], x, y); hit != nil {
+		kid := tr.nodes[v]
+		if !inside && !kid.heads {
+			continue
+		}
+		if hit := deepestAt(tr, kid, x, y); hit != nil {
 			return hit
 		}
+	}
+	if !inside {
+		return nil
 	}
 	return n
 }

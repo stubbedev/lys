@@ -291,6 +291,7 @@ func (p *Popover) settle() bool {
 	if !p.markClosed() {
 		return false
 	}
+	widget.MarkA11yChanged()
 	p.closeChildren()
 	if p.parent != nil {
 		p.parent.dropChild(p)
@@ -905,6 +906,7 @@ func (p *Popover) exitThrough(exit func(done func()), surf exitingSurface, resto
 			return
 		}
 		p.exiting = true
+		widget.MarkA11yChanged()
 		p.dropCatchers()
 		restoreKeys()
 		surf.SealInput()
@@ -1020,13 +1022,21 @@ func (a *Application) popoverAt(root widget.Widget) *openPopover {
 	return nil
 }
 
+// openPopoverOf is what the loop drives of p, nil once p is gone.
+func (a *Application) openPopoverOf(p *Popover) *openPopover {
+	for _, op := range a.openPopovers {
+		if op.popover == p {
+			return op
+		}
+	}
+	return nil
+}
+
 // originOf is where the open popover p's surface sits in its
 // toplevel's coordinates, false while it is not placed.
 func (a *Application) originOf(p *Popover) (widget.Point, bool) {
-	for _, op := range a.openPopovers {
-		if op.popover == p {
-			return op.origin, op.placed
-		}
+	if op := a.openPopoverOf(p); op != nil {
+		return op.origin, op.placed
 	}
 	return widget.Point{}, false
 }
@@ -1114,6 +1124,7 @@ func (a *Application) placePopovers() {
 		}
 		if basePlaced {
 			op.origin, op.placed = widget.Point{X: base.X + x, Y: base.Y + y}, true
+			widget.MarkA11yChanged()
 		}
 	}
 }
@@ -1213,16 +1224,22 @@ func (op *openPopover) contentSize(outputs []*wlsession.Output) widget.Size {
 	return widget.SizeWithin(op.keyRoot, popoverCeiling(outputs, op.keyRoot.maxW, op.keyRoot.maxH))
 }
 
+// taking reports whether the popover still takes input: open, and not on
+// its way out.
+func (op *openPopover) taking() bool {
+	return !op.pop.Dismissed() && op.popover.taking()
+}
+
 // keyPopover is the popover holding the keyboard: the newest one still
 // taking input that has it. A grabbing popover has it whatever the
 // seat says; one without the grab only while the compositor focuses it,
 // so a window of this client keeps its keys beside an open dropdown.
 func (a *Application) keyPopover() *openPopover {
 	for _, op := range slices.Backward(a.openPopovers) {
-		if op.pop.Dismissed() || (op.popover != nil && op.popover.exiting) {
+		if !op.taking() {
 			continue
 		}
-		if op.popover == nil || !op.popover.noGrab || op.popover.holdsFocus(a.keyboardFocus()) {
+		if !op.popover.noGrab || op.popover.holdsFocus(a.keyboardFocus()) {
 			return op
 		}
 	}

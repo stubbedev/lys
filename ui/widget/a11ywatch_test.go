@@ -45,6 +45,8 @@ type a11yStage struct {
 	progress *ProgressBar
 	revealer *Revealer
 	scroll   *Scroll
+	menu     *Menu
+	list     *Command
 }
 
 func newA11yStage(t *testing.T) *a11yStage {
@@ -67,8 +69,12 @@ func newA11yStage(t *testing.T) *a11yStage {
 	}
 	s.scroll = NewScroll(rows)
 	s.scroll.SetSizeRequest(100, 60)
+	nothing := func() {}
+	s.menu = NewMenu(face, MenuItem{Label: "Open", OnClick: nothing}, MenuItem{Label: "Wrap", Kind: ItemCheck, OnClick: nothing},
+		MenuItem{Label: "Recent", Items: []MenuItem{{Label: "a.txt", OnClick: nothing}}})
+	s.list = NewCommandList(face, CommandGroup{Items: []CommandItem{{Label: "One"}, {Label: "Two"}}})
 	s.root = NewBox(Column, 0, 0)
-	for _, w := range []Widget{s.label, s.button, s.entry, s.check, s.toggle, s.slider, s.progress, s.revealer, s.scroll} {
+	for _, w := range []Widget{s.menu, s.list, s.label, s.button, s.entry, s.check, s.toggle, s.slider, s.progress, s.revealer, s.scroll} {
 		s.root.Append(w, false)
 	}
 	s.router = &Router{Root: s.root}
@@ -84,7 +90,7 @@ func (s *a11yStage) frame() {
 }
 
 func (s *a11yStage) read() (tree []readNode, focus Widget) {
-	return readTree(s.root), s.router.Focused()
+	return readTree(s.root), AccessibleFocusOf(s.router.Focused())
 }
 
 // Whatever an assistive technology reads differently after a step was
@@ -116,6 +122,12 @@ func TestWhateverIsReadDifferentlyIsMarked(t *testing.T) {
 		{name: "checked", change: func(s *a11yStage) { s.check.SetChecked(true) }},
 		{name: "pressed", change: func(s *a11yStage) { s.toggle.SetActive(true) }},
 		{name: "slider value", change: func(s *a11yStage) { s.slider.SetValue(60) }},
+		{name: "menu row highlighted", before: func(s *a11yStage) { _ = s.router.SetFocus(s.menu) }, change: func(s *a11yStage) { s.router.KeyAction(KeyDown, 0) }},
+		{name: "menu row checked", change: func(s *a11yStage) { s.menu.activate(1) }},
+		{name: "menu rows replaced", change: func(s *a11yStage) { s.menu.SetItems(MenuItem{Label: "Close"}) }},
+		{name: "submenu opened", change: func(s *a11yStage) { s.menu.SubmenuOpened(2) }},
+		{name: "submenu closed", before: func(s *a11yStage) { s.menu.SubmenuOpened(2) }, change: func(s *a11yStage) { s.menu.SubmenuClosed() }},
+		{name: "option highlighted", change: func(s *a11yStage) { s.list.KeyAction(KeyDown, 0) }},
 		{name: "progress value", change: func(s *a11yStage) { s.progress.SetValue(0.75) }},
 		{name: "expansion", change: func(s *a11yStage) { s.button.SetAccessibleExpansion(ExpansionExpanded) }},
 		{name: "name", change: func(s *a11yStage) { s.button.SetAccessibleName("Remove") }},

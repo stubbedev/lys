@@ -15,11 +15,10 @@
 // shares every node that stands as it was with the tree before it. It
 // publishes the tree and turns the nodes it added, replaced and dropped into
 // the AT-SPI events it sends: focus (and state-changed focused), state-changed
-// (checked, expandable, expanded, enabled, sensitive, editable),
-// text-changed,
-// text-selection-changed, text-caret-moved, property-change (name,
-// value), bounds-changed, children-changed for tree updates, and the
-// Cache's add/remove. Handlers answer D-Bus method calls from the published
+// (checked, pressed, selected, expandable, expanded, enabled, sensitive,
+// editable), text-changed, text-selection-changed, text-caret-moved,
+// property-change (name, value), bounds-changed, children-changed for
+// tree updates, and the Cache's add/remove. Handlers answer D-Bus method calls from the published
 // snapshot only, never touching widgets off the loop goroutine.
 package atspi
 
@@ -35,6 +34,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/internal/atspi/proto"
 	"github.com/stubbedev/lys/ui/widget"
@@ -48,6 +48,7 @@ const (
 	roleApplication  uint32 = 75
 	roleCalendar     uint32 = 5
 	roleCheckBox     uint32 = 7
+	roleCheckItem    uint32 = 8
 	roleColorChooser uint32 = 9
 	roleComboBox     uint32 = 11
 	roleEntry        uint32 = 79
@@ -62,13 +63,16 @@ const (
 	roleHeading      uint32 = 83
 	roleDocumentText uint32 = 94
 	roleMenu         uint32 = 33
+	roleMenuItem     uint32 = 35
 	roleNotification uint32 = 101
 	roleChart        uint32 = 80
 	roleProgressBar  uint32 = 42
 	rolePushButton   uint32 = 43
 	roleRadioButton  uint32 = 44
+	roleRadioItem    uint32 = 45
 	roleScrollBar    uint32 = 48
 	roleScrollPane   uint32 = 49
+	roleSeparator    uint32 = 50
 	roleSlider       uint32 = 51
 	roleSplitPane    uint32 = 53
 	rolePageTabList  uint32 = 38
@@ -89,6 +93,8 @@ const (
 	stateFocused    uint32 = 12
 	stateMultiLine  uint32 = 17
 	statePressed    uint32 = 20
+	stateSelectable uint32 = 22
+	stateSelected   uint32 = 23
 	stateSensitive  uint32 = 24
 	stateShowing    uint32 = 25
 	stateSingleLine uint32 = 26
@@ -105,34 +111,39 @@ type atspiRoleInfo struct {
 // atspiRoles maps each semantic role to its AT-SPI role, so the enum
 // value and the name never disagree; RoleNone's zero entry is FILLER.
 var atspiRoles = [...]atspiRoleInfo{
-	widget.RoleButton:       {rolePushButton, "push button"},
-	widget.RoleLabel:        {roleLabel, "label"},
-	widget.RoleEntry:        {roleEntry, "entry"},
-	widget.RoleTextArea:     {roleTextArea, "text frame"},
-	widget.RoleSlider:       {roleSlider, "slider"},
-	widget.RoleSwitch:       {roleSwitch, "switch"},
-	widget.RoleCheckBox:     {roleCheckBox, "check box"},
-	widget.RoleProgressBar:  {roleProgressBar, "progress bar"},
-	widget.RoleLevelBar:     {roleLevelBar, "level bar"},
-	widget.RoleScrollArea:   {roleScrollPane, "scroll pane"},
-	widget.RoleList:         {roleList, "list"},
-	widget.RoleMenu:         {roleMenu, "menu"},
-	widget.RoleTabList:      {rolePageTabList, "page tab list"},
-	widget.RoleComboBox:     {roleComboBox, "combo box"},
-	widget.RoleSplitter:     {roleSplitPane, "split pane"},
-	widget.RoleCalendar:     {roleCalendar, "calendar"},
-	widget.RoleColorChooser: {roleColorChooser, "color chooser"},
-	widget.RoleScrollBar:    {roleScrollBar, "scroll bar"},
-	widget.RoleToggleButton: {roleToggleButton, "toggle button"},
-	widget.RoleAlert:        {roleNotification, "notification"},
-	widget.RoleChart:        {roleChart, "chart"},
-	widget.RoleRadio:        {roleRadioButton, "radio button"},
-	widget.RoleImage:        {roleImage, "image"},
-	widget.RoleDocument:     {roleDocumentText, "document text"},
-	widget.RoleHeading:      {roleHeading, "heading"},
-	widget.RoleParagraph:    {roleParagraph, "paragraph"},
-	widget.RoleListItem:     {roleListItem, "list item"},
-	widget.RolePasswordText: {rolePasswordText, "password text"},
+	widget.RoleButton:        {rolePushButton, "push button"},
+	widget.RoleLabel:         {roleLabel, "label"},
+	widget.RoleEntry:         {roleEntry, "entry"},
+	widget.RoleTextArea:      {roleTextArea, "text frame"},
+	widget.RoleSlider:        {roleSlider, "slider"},
+	widget.RoleSwitch:        {roleSwitch, "switch"},
+	widget.RoleCheckBox:      {roleCheckBox, "check box"},
+	widget.RoleProgressBar:   {roleProgressBar, "progress bar"},
+	widget.RoleLevelBar:      {roleLevelBar, "level bar"},
+	widget.RoleScrollArea:    {roleScrollPane, "scroll pane"},
+	widget.RoleList:          {roleList, "list"},
+	widget.RoleMenu:          {roleMenu, "menu"},
+	widget.RoleTabList:       {rolePageTabList, "page tab list"},
+	widget.RoleComboBox:      {roleComboBox, "combo box"},
+	widget.RoleSplitter:      {roleSplitPane, "split pane"},
+	widget.RoleCalendar:      {roleCalendar, "calendar"},
+	widget.RoleColorChooser:  {roleColorChooser, "color chooser"},
+	widget.RoleScrollBar:     {roleScrollBar, "scroll bar"},
+	widget.RoleToggleButton:  {roleToggleButton, "toggle button"},
+	widget.RoleAlert:         {roleNotification, "notification"},
+	widget.RoleChart:         {roleChart, "chart"},
+	widget.RoleRadio:         {roleRadioButton, "radio button"},
+	widget.RoleImage:         {roleImage, "image"},
+	widget.RoleDocument:      {roleDocumentText, "document text"},
+	widget.RoleHeading:       {roleHeading, "heading"},
+	widget.RoleParagraph:     {roleParagraph, "paragraph"},
+	widget.RoleListItem:      {roleListItem, "list item"},
+	widget.RoleOption:        {roleListItem, "list item"},
+	widget.RoleMenuItem:      {roleMenuItem, "menu item"},
+	widget.RoleCheckMenuItem: {roleCheckItem, "check menu item"},
+	widget.RoleRadioMenuItem: {roleRadioItem, "radio menu item"},
+	widget.RoleSeparator:     {roleSeparator, "separator"},
+	widget.RolePasswordText:  {rolePasswordText, "password text"},
 }
 
 // atspiRoleOf is r's AT-SPI role: its table entry, FILLER for RoleNone.
@@ -149,17 +160,29 @@ func atspiRole(r widget.Role) uint32 { return atspiRoleOf(r).id }
 // atspiRoleName is the role's D-Bus name (GetRoleName).
 func atspiRoleName(r widget.Role) string { return atspiRoleOf(r).name }
 
-// Scene is what the bridge serves: the accessible roots (one per
-// window, in window order) and their focus, plus the loop bridge.
-// app.Application implements it (app/atspi.go); Roots and Focused are
-// only ever called inside Invoke — on the loop goroutine, where the
+// Root is the widget tree of one surface of a scene.
+type Root struct {
+	Widget widget.Widget
+	// Parent is the root this one opened over: a popover's window, or
+	// the popover it is nested in. Nil for a window, which the bridge's
+	// synthetic application node parents. A root whose Parent is not
+	// among the scene's is not served.
+	Parent widget.Widget
+	// Origin is where the surface sits in its window's coordinates.
+	Origin widget.Point
+}
+
+// Scene is what the bridge serves: the accessible roots (one per window
+// and open popover) and their focus, plus the loop bridge.
+// app.Application implements it (app/atspi.go); AppendRoots and Focused
+// are only ever called inside Invoke — on the loop goroutine, where the
 // widget tree and its routers are consistent.
 type Scene interface {
-	// Roots returns the window roots in window order; the bridge's
-	// synthetic application node parents them.
-	Roots() []widget.Widget
-	// Focused returns the focused widget of the topmost window, nil
-	// when nothing holds focus.
+	// AppendRoots appends the roots to buf, windows in window order and
+	// the popovers over a root oldest first.
+	AppendRoots(buf []Root) []Root
+	// Focused returns the widget the keyboard acts on, nil when nothing
+	// holds focus.
 	Focused() widget.Widget
 	// Invoke runs fn on the application's loop goroutine, asynchronously.
 	Invoke(fn func())
@@ -167,7 +190,7 @@ type Scene interface {
 	// scene serves may have changed since it was last received from,
 	// until stop (widget.WatchA11y).
 	WatchA11y() (changed <-chan struct{}, stop func())
-	// SetFocus moves keyboard focus to w through its window's router
+	// SetFocus moves keyboard focus to w through its surface's router
 	// (AT-driven focus), failing as widget.Router.SetFocus does; called
 	// on the loop goroutine.
 	SetFocus(w widget.Widget) error
@@ -221,9 +244,11 @@ type Bridge struct {
 	cur    *tree
 
 	// last is the tree the loop's last pass built, which the next pass
-	// reuses every unchanged node of; kids and kidIDs are that pass's
-	// walk stacks. All three belong to the loop.
+	// reuses every unchanged node of; roots are the scene's while a pass
+	// walks them, kids and kidIDs its walk stacks. All four belong to the
+	// loop.
 	last   *tree
+	roots  []Root
 	kids   []widget.Widget
 	kidIDs []int32
 
@@ -277,17 +302,29 @@ type tree struct {
 	announce []event
 }
 
-// anode is one accessible object: the stable id (its object path),
-// where it sits (its parent's id, noParent for the application root,
-// and its index there), the snapshot it serves, the interfaces it
-// carries, and its children's ids. Nodes refer to each other by id so
-// that a tree can share every node a pass left unchanged.
-type anode struct {
-	id     int32
+// spot is where a node sits: its parent's id (noParent for the
+// application root) and its index there, and where its surface sits in
+// the window's coordinates.
+type spot struct {
 	parent int32
 	index  int
-	st     widget.A11yState
-	w      widget.Widget
+	origin widget.Point
+	// heads marks the root of a surface, which may reach outside its
+	// parent's bounds.
+	heads bool
+}
+
+// anode is one accessible object: the stable id (its object path),
+// where it sits, the snapshot it serves, the interfaces it carries, and
+// its children's ids. Nodes refer to each other by id so that a tree
+// can share every node a pass left unchanged.
+type anode struct {
+	spot
+	id int32
+	// st is the widget's own reading, its Bounds in its surface's
+	// coordinates (extents has the window's).
+	st widget.A11yState
+	w  widget.Widget
 	// ifaces are the AT-SPI subinterfaces the node serves beyond
 	// Accessible (Component is always served — every arranged widget
 	// has bounds).
@@ -295,8 +332,14 @@ type anode struct {
 	children []int32
 }
 
+// extents is the node's rect in its window's coordinates.
+func (n *anode) extents() render.Rect { return n.st.Bounds.Shifted(n.origin.X, n.origin.Y) }
+
 // noParent is the application root's parent.
 const noParent int32 = -1
+
+// rootSpot is where the application root sits.
+var rootSpot = spot{parent: noParent, index: -1}
 
 // Serve connects to the accessibility bus, exports the scene, embeds
 // with the registry, and starts sampling. It waits on the bus, so call
@@ -371,7 +414,7 @@ func newBridge(scene Scene, opts Options) *Bridge {
 		scene:    scene,
 		interval: opts.Interval,
 		ids:      make(map[widget.Widget]int32),
-		cur:      &tree{root: &anode{id: 0, parent: noParent, index: -1}, nodes: map[int32]*anode{}},
+		cur:      &tree{root: &anode{spot: rootSpot}, nodes: map[int32]*anode{}},
 		desktop:  desktopRef,
 		stop:     make(chan struct{}),
 		calls:    make(chan func()),
@@ -600,10 +643,11 @@ func (b *Bridge) build() *tree {
 	}
 	tr.focus = -1
 	mark := len(b.kidIDs)
-	for i, w := range b.scene.Roots() {
-		b.kidIDs = append(b.kidIDs, b.buildFrom(w, 0, i, tr))
-	}
-	tr.root = b.place(tr, nil, 0, noParent, -1, widget.A11yState{}, mark)
+	b.roots = b.scene.AppendRoots(b.roots)
+	b.buildOver(nil, spot{}, tr)
+	clear(b.roots)
+	b.roots = b.roots[:0]
+	tr.root = b.place(tr, nil, 0, rootSpot, widget.A11yState{}, mark)
 	if f := b.scene.Focused(); f != nil {
 		if id, ok := b.ids[f]; ok {
 			tr.focus = id
@@ -624,9 +668,24 @@ func (b *Bridge) build() *tree {
 	return tr
 }
 
-// buildFrom snapshots one widget and its descendants in paint order
-// under the node parent, at index there, and returns its id.
-func (b *Bridge) buildFrom(w widget.Widget, parent int32, index int, tr *tree) int32 {
+// buildOver snapshots the roots opened over over, the windows' for nil,
+// from the spot next on, stacking their ids.
+func (b *Bridge) buildOver(over widget.Widget, next spot, tr *tree) {
+	next.heads = true
+	for _, r := range b.roots {
+		if r.Parent != over {
+			continue
+		}
+		next.origin = r.Origin
+		b.kidIDs = append(b.kidIDs, b.buildFrom(r.Widget, next, tr))
+		next.index++
+	}
+}
+
+// buildFrom snapshots one widget at its spot, its descendants in paint
+// order and, for a surface's root, the popovers over it, and returns its
+// id.
+func (b *Bridge) buildFrom(w widget.Widget, at spot, tr *tree) int32 {
 	id, seen := b.ids[w]
 	if !seen {
 		b.nextID++
@@ -638,22 +697,25 @@ func (b *Bridge) buildFrom(w widget.Widget, parent int32, index int, tr *tree) i
 	b.kids = widget.AppendAccessibleChildren(w, b.kids)
 	end := len(b.kids)
 	for i := start; i < end; i++ {
-		b.kidIDs = append(b.kidIDs, b.buildFrom(b.kids[i], id, i-start, tr))
+		b.kidIDs = append(b.kidIDs, b.buildFrom(b.kids[i], spot{parent: id, index: i - start, origin: at.origin}, tr))
 	}
 	clear(b.kids[start:end])
 	b.kids = b.kids[:start]
-	b.place(tr, w, id, parent, index, st, mark)
+	if at.heads {
+		b.buildOver(w, spot{parent: id, index: end - start}, tr)
+	}
+	b.place(tr, w, id, at, st, mark)
 	return id
 }
 
 // place puts the node id into tr with the children whose ids the walk
 // stacked from mark on, popping them: the last tree's node when nothing
 // of it changed, else a node built anew and listed as fresh or changed.
-func (b *Bridge) place(tr *tree, w widget.Widget, id, parent int32, index int, st widget.A11yState, mark int) *anode {
+func (b *Bridge) place(tr *tree, w widget.Widget, id int32, at spot, st widget.A11yState, mark int) *anode {
 	kids := b.kidIDs[mark:]
 	defer func() { b.kidIDs = b.kidIDs[:mark] }()
 	old := b.last.nodes[id]
-	if old != nil && old.parent == parent && old.index == index && old.st == st && slices.Equal(old.children, kids) {
+	if old != nil && old.spot == at && old.st == st && slices.Equal(old.children, kids) {
 		tr.nodes[id] = old
 		return old
 	}
@@ -663,7 +725,7 @@ func (b *Bridge) place(tr *tree, w widget.Widget, id, parent int32, index int, s
 		tr.changed = append(tr.changed, id)
 	}
 	n := tr.newNode()
-	n.id, n.parent, n.index, n.st, n.w = id, parent, index, st, w
+	n.id, n.spot, n.st, n.w = id, at, st, w
 	n.ifaces = ifacesForRole(st.Role)
 	n.children = append(n.children, kids...)
 	tr.nodes[id] = n
@@ -675,7 +737,8 @@ func ifacesForRole(role widget.Role) ifaceSet {
 	switch role {
 	case widget.RoleLabel, widget.RoleEntry, widget.RolePasswordText, widget.RoleTextArea, widget.RoleHeading, widget.RoleParagraph:
 		return ifText
-	case widget.RoleButton, widget.RoleToggleButton, widget.RoleSwitch, widget.RoleCheckBox, widget.RoleRadio:
+	case widget.RoleButton, widget.RoleToggleButton, widget.RoleSwitch, widget.RoleCheckBox, widget.RoleRadio,
+		widget.RoleMenuItem, widget.RoleCheckMenuItem, widget.RoleRadioMenuItem, widget.RoleOption:
 		return ifAction
 	case widget.RoleSlider, widget.RoleProgressBar:
 		return ifValue
@@ -758,6 +821,9 @@ func diff(old, cur *tree, busName string) []event {
 		if now.st.Pressed != before.st.Pressed {
 			out = append(out, stateEvent(now, "pressed", now.st.Pressed))
 		}
+		if now.st.Selected != before.st.Selected {
+			out = append(out, stateEvent(now, "selected", now.st.Selected))
+		}
 		if expandable(now.st) != expandable(before.st) {
 			out = append(out, stateEvent(now, "expandable", expandable(now.st)))
 		}
@@ -795,8 +861,7 @@ func diff(old, cur *tree, busName string) []event {
 				args: []any{"", intconv.Clamp[int32](now.st.Caret), int32(0), dbus.MakeVariant(int32(0)), map[string]dbus.Variant{}},
 			})
 		}
-		if now.st.Bounds != before.st.Bounds {
-			r := now.st.Bounds
+		if r := now.extents(); r != before.extents() {
 			out = append(out, event{
 				path: pathOf(now), name: eventObject("BoundsChanged"),
 				args: []any{

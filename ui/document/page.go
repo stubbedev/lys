@@ -905,8 +905,10 @@ type a11yGroup struct {
 // Role implements widget.Roleer.
 func (g *a11yGroup) Role() widget.Role { return g.role }
 
-// AccessibleChildren implements widget.AccessibleParent.
-func (g *a11yGroup) AccessibleChildren() []widget.Widget { return g.kids }
+// AppendAccessibleChildren implements widget.AccessibleParent.
+func (g *a11yGroup) AppendAccessibleChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, g.kids...)
+}
 
 // Bounds are the bounds of the rows in the group.
 func (g *a11yGroup) Bounds() render.Rect { return g.bounds }
@@ -922,10 +924,10 @@ func (g *a11yGroup) Arrange(render.Rect) {}
 
 func (g *a11yGroup) Paint(*render.Canvas) {}
 
-// AccessibleChildren implements widget.AccessibleParent: the headings,
+// AppendAccessibleChildren implements widget.AccessibleParent: the headings,
 // paragraphs, code and table cells of the rows placed, in the lists and
 // items they stand in. List markers and the probes read as nothing.
-func (p *page) AccessibleChildren() []widget.Widget {
+func (p *page) AppendAccessibleChildren(buf []widget.Widget) []widget.Widget {
 	if p.groups == nil {
 		p.groups = map[groupKey]*a11yGroup{}
 	}
@@ -958,7 +960,7 @@ func (p *page) AccessibleChildren() []widget.Widget {
 			p.adopt(open, w)
 		}
 	}
-	return p.top
+	return append(buf, p.top...)
 }
 
 // group is the list or item k names, made on first asking.

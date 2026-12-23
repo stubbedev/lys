@@ -147,7 +147,7 @@ func (d *SegmentDrop) place() {
 	x0, x1 := d.span(dropLeft, dropRight)
 	y0, y1 := d.span(dropTop, dropBottom)
 	r := render.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}.Intersect(render.Rect{W: at.W, H: at.H})
-	d.bounds = shifted(r, at.X, at.Y)
+	d.bounds = r.Shifted(at.X, at.Y)
 	if r == d.shown {
 		return
 	}

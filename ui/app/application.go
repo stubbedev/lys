@@ -1593,6 +1593,7 @@ func (a *Application) focused() *hostWindow {
 
 func (a *Application) keyboardFocusMoved() {
 	a.rep.stop()
+	widget.MarkA11yChanged()
 	focus := a.sess.KeyboardFocus()
 	if focus == nil {
 		return

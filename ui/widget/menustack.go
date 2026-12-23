@@ -73,6 +73,7 @@ func (s *MenuStack) level(items []MenuItem, parent string) *Menu {
 	}
 	m := NewMenu(TextFace{Font: s.face, Px: s.sizePx}, rows...)
 	m.OnDismiss = func() { s.dismissed = true }
+	m.dispatch = func(activate func()) { s.dispatch(func(*Menu) { activate() }) }
 	m.OnSubmenu = func(index int, sub []MenuItem) {
 		if open := m.items[index].OnOpen; open != nil {
 			open()
@@ -148,6 +149,10 @@ func (s *MenuStack) AppendChildren(buf []Widget) []Widget { return append(buf, s
 
 // Role implements Roleer.
 func (s *MenuStack) Role() Role { return RoleMenu }
+
+// AccessibleFocus implements AccessibleFocuser through the visible
+// level.
+func (s *MenuStack) AccessibleFocus() Widget { return s.Top().AccessibleFocus() }
 
 // HitTest returns the stack itself inside its box: it is the input
 // leaf and forwards to the visible level.

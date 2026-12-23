@@ -32,6 +32,13 @@ func (r Rect) Contains(x, y int) bool {
 	return x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H
 }
 
+// Shifted returns r moved by (dx, dy).
+func (r Rect) Shifted(dx, dy int) Rect {
+	r.X += dx
+	r.Y += dy
+	return r
+}
+
 // Intersect returns the overlap of r and o. Disjoint or empty inputs yield
 // an empty Rect.
 func (r Rect) Intersect(o Rect) Rect {

@@ -130,7 +130,7 @@ func TestWindowTreesComingAndGoingAreMarked(t *testing.T) {
 			t.Errorf("%s: nothing marked it", c.name)
 		}
 	}
-	if len(a.Roots()) != 0 {
-		t.Errorf("%d roots with no window left", len(a.Roots()))
+	if roots := a.AppendRoots(nil); len(roots) != 0 {
+		t.Errorf("%d roots with no window left", len(roots))
 	}
 }

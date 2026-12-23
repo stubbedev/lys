@@ -29,7 +29,7 @@ func onScreen(w Widget) bool {
 		if an != nil && an.culled {
 			return false
 		}
-		if kid != nil && !passesOn(a, kid, shifted(ink, lag.dx, lag.dy)) {
+		if kid != nil && !passesOn(a, kid, ink.Shifted(lag.dx, lag.dy)) {
 			return false
 		}
 		if an != nil {

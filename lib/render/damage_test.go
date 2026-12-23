@@ -27,6 +27,13 @@ func TestEmpty(t *testing.T) {
 	})
 }
 
+func TestShifted(t *testing.T) {
+	r := Rect{X: 1, Y: 2, W: 3, H: 4}
+	if got, want := r.Shifted(10, -20), (Rect{X: 11, Y: -18, W: 3, H: 4}); got != want {
+		t.Errorf("%v shifted by (10, -20) is %v, want %v", r, got, want)
+	}
+}
+
 func TestContains(t *testing.T) {
 	r := Rect{X: 10, Y: 10, W: 5, H: 5}
 

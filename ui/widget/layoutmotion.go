@@ -83,12 +83,12 @@ func (n *node) motionOrigin() (x, y int) {
 // toOrigin r back in the tree's.
 func (n *node) fromOrigin(r render.Rect) render.Rect {
 	x, y := n.motionOrigin()
-	return shifted(r, -x, -y)
+	return r.Shifted(-x, -y)
 }
 
 func (n *node) toOrigin(r render.Rect) render.Rect {
 	x, y := n.motionOrigin()
-	return shifted(r, x, y)
+	return r.Shifted(x, y)
 }
 
 // motionSpring maps a motion to its spring.

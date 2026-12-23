@@ -169,6 +169,11 @@ type Menu struct {
 	// per-item nodes under it.
 	contents stylePart
 	rows     []menuRow
+	// openRow is the row whose submenu is open, -1 for none.
+	openRow int
+	// dispatch runs an activation that reaches a row directly as its
+	// host runs one the menu takes itself; nil runs it as it is.
+	dispatch func(activate func())
 
 	// mnemonics maps each row's lowercased Alt-letter to its row index;
 	// mnemRunes holds the letter's rune index in the row's label (-1
@@ -235,10 +240,62 @@ func (m *Menu) SetMnemonicsVisible(on bool) {
 
 // menuRow is one row node of a menu: a `modelbutton` (or a
 // `separator`), hovered by the menu's model, never laid out on its
-// own.
+// own. Assistive technology reads it as the menu's entry i.
 type menuRow struct {
 	stylePart
+	menu    *Menu
+	i       int
+	kind    ItemKind
 	hovered bool
+}
+
+func (r *menuRow) item() *MenuItem { return &r.menu.items[r.i] }
+
+// Role implements Roleer.
+func (r *menuRow) Role() Role {
+	switch r.kind {
+	case ItemCheck:
+		return RoleCheckMenuItem
+	case ItemRadio:
+		return RoleRadioMenuItem
+	case ItemSeparator:
+		return RoleSeparator
+	case ItemHeader:
+		return RoleLabel
+	}
+	return RoleMenuItem
+}
+
+func (r *menuRow) a11yName() string { return r.item().Label }
+
+func (r *menuRow) a11yContent(st A11yState) A11yState {
+	it := r.item()
+	switch r.kind {
+	case ItemSeparator, ItemHeader:
+		st.Text, st.Enabled = it.Label, IsEnabled(r.menu)
+		return st
+	case ItemCheck, ItemRadio:
+		st.Checked = it.IsChecked()
+	}
+	if len(it.Items) > 0 {
+		st.Expansion = ExpansionOf(r.menu.openRow == r.i)
+	}
+	return st
+}
+
+// ClickAt implements Clicker for assistive technology: the router never
+// hits a row, whose clicks are the menu's.
+func (r *menuRow) ClickAt(Point) {
+	click := func() {
+		if IsEnabled(r.menu) && r.menu.selectable(r.i) {
+			r.menu.clickRow(r.i)
+		}
+	}
+	if r.menu.dispatch != nil {
+		r.menu.dispatch(click)
+		return
+	}
+	click()
 }
 
 // NewMenu returns a menu showing items, painted with tf.
@@ -253,6 +310,7 @@ func NewMenu(tf TextFace, items ...MenuItem) *Menu {
 		sizePx:    sizePx,
 		items:     items,
 		hovered:   -1,
+		openRow:   -1,
 		itemH:     face.Shape("lg", sizePx).LineHeight() + atScale(menuRowLead),
 		mnemonics: rows,
 		mnemRunes: runes,
@@ -286,11 +344,17 @@ func (m *Menu) accelText(it MenuItem) string {
 }
 
 // buildRows creates the row nodes over the current items and links
-// them below the contents.
+// them below the contents. A live update keeps the nodes that fit, so a
+// row stays the same object to assistive technology.
 func (m *Menu) buildRows() {
-	m.rows = make([]menuRow, len(m.items))
+	if m.rowsFit() {
+		m.rows = m.rows[:len(m.items)]
+	} else {
+		m.rows = make([]menuRow, len(m.items))
+	}
 	kids := make([]Widget, len(m.items))
 	for i := range m.items {
+		m.rows[i].menu, m.rows[i].i, m.rows[i].kind = m, i, m.items[i].Kind
 		if m.items[i].Kind == ItemSeparator {
 			m.rows[i].SetElement("separator")
 		} else {
@@ -302,6 +366,21 @@ func (m *Menu) buildRows() {
 	setParents(&m.contents, kids...)
 	m.syncRowStates()
 	m.syncHovered()
+}
+
+// rowsFit reports whether the row nodes there are can stand for the
+// items: one for each, of its kind, since an accessible object keeps its
+// role and interfaces for life.
+func (m *Menu) rowsFit() bool {
+	if len(m.items) > len(m.rows) {
+		return false
+	}
+	for i := range m.items {
+		if m.items[i].Kind != m.rows[i].kind {
+			return false
+		}
+	}
+	return true
 }
 
 // syncRowStates mirrors the items into the row nodes: inert rows are
@@ -631,6 +710,40 @@ func (m *Menu) accelShape(acc string) *render.ShapedText {
 // Role implements Roleer.
 func (m *Menu) Role() Role { return RoleMenu }
 
+// AppendAccessibleChildren implements AccessibleParent: the rows, which
+// the menu paints itself.
+func (m *Menu) AppendAccessibleChildren(buf []Widget) []Widget {
+	for i := range m.rows {
+		buf = append(buf, &m.rows[i])
+	}
+	return buf
+}
+
+// AccessibleFocus implements AccessibleFocuser: the highlighted row.
+func (m *Menu) AccessibleFocus() Widget {
+	if m.selectable(m.hovered) {
+		return &m.rows[m.hovered]
+	}
+	return m
+}
+
+// OpenRow is the row whose submenu is open, -1 for none.
+func (m *Menu) OpenRow() int { return m.openRow }
+
+// SubmenuOpened records that the host opened row's submenu, which the
+// row reads as until SubmenuClosed.
+func (m *Menu) SubmenuOpened(row int) { m.markOpenRow(row) }
+
+// SubmenuClosed records that no submenu is open any more.
+func (m *Menu) SubmenuClosed() { m.markOpenRow(-1) }
+
+func (m *Menu) markOpenRow(row int) {
+	if m.openRow != row {
+		m.openRow = row
+		MarkA11yChanged()
+	}
+}
+
 // HitTest returns the menu when p is inside its bounds.
 func (m *Menu) HitTest(p Point) Widget { return m.HitLeaf(m, p) }
 
@@ -735,6 +848,10 @@ func (m *Menu) ClickAt(p Point) {
 		m.dismiss()
 		return
 	}
+	m.clickRow(i)
+}
+
+func (m *Menu) clickRow(i int) {
 	m.moveHover(i)
 	m.activate(i)
 }

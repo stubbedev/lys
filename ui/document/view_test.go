@@ -268,7 +268,7 @@ func TestAnEmptyDocumentScrollsNowhere(t *testing.T) {
 	s := show(t, sections(3))
 	s.v.SetDocument(nil)
 	s.settle()
-	if s.v.Laid() != 0 || len(s.p.AccessibleChildren()) != 0 {
+	if s.v.Laid() != 0 || len(s.p.AppendAccessibleChildren(nil)) != 0 {
 		t.Errorf("a view whose document went lays out %d rows", s.v.Laid())
 	}
 }
@@ -342,7 +342,7 @@ func TestTheDocumentReadsAsADocument(t *testing.T) {
 		}
 		if p, ok := w.(widget.AccessibleParent); ok {
 			var kids []string
-			for _, k := range p.AccessibleChildren() {
+			for _, k := range p.AppendAccessibleChildren(nil) {
 				kids = append(kids, walk(k))
 			}
 			out += "[" + strings.Join(kids, " ") + "]"
@@ -353,8 +353,8 @@ func TestTheDocumentReadsAsADocument(t *testing.T) {
 	if got := walk(s.p); got != want {
 		t.Errorf("the document reads as\n%s\nwant\n%s", got, want)
 	}
-	first := s.p.AccessibleChildren()[2]
-	if again := s.p.AccessibleChildren()[2]; again != first || first.(*a11yGroup).Bounds().Empty() {
+	first := s.p.AppendAccessibleChildren(nil)[2]
+	if again := s.p.AppendAccessibleChildren(nil)[2]; again != first || first.(*a11yGroup).Bounds().Empty() {
 		t.Error("the list is a new object on each read, or has no bounds")
 	}
 }

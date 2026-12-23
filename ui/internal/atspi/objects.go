@@ -157,7 +157,7 @@ type componentIface struct {
 
 func (o *componentIface) Contains(x, y int32, coordType uint32) bool {
 	n := o.b.node(o.id)
-	return n != nil && n.st.Bounds.Contains(int(x), int(y))
+	return n != nil && n.extents().Contains(int(x), int(y))
 }
 
 func (o *componentIface) GetAccessibleAtPoint(x, y int32, coordType uint32) objRef {
@@ -166,14 +166,15 @@ func (o *componentIface) GetAccessibleAtPoint(x, y int32, coordType uint32) objR
 
 func (o *componentIface) GetExtents(coordType uint32) atspiRect {
 	if n := o.b.node(o.id); n != nil {
-		return rectOf(n.st.Bounds)
+		return rectOf(n.extents())
 	}
 	return atspiRect{}
 }
 
 func (o *componentIface) GetPosition(coordType uint32) (int32, int32) {
 	if n := o.b.node(o.id); n != nil {
-		return intconv.Clamp[int32](n.st.Bounds.X), intconv.Clamp[int32](n.st.Bounds.Y)
+		r := n.extents()
+		return intconv.Clamp[int32](r.X), intconv.Clamp[int32](r.Y)
 	}
 	return 0, 0
 }

@@ -52,15 +52,20 @@ type testScene struct {
 	mu    sync.Mutex
 	loop  sync.Mutex
 	roots []widget.Widget
-	focus widget.Widget
+	// popovers are the roots over them.
+	popovers []Root
+	focus    widget.Widget
 	// refuse, when set, is what SetFocus fails with.
 	refuse error
 }
 
-func (s *testScene) Roots() []widget.Widget {
+func (s *testScene) AppendRoots(buf []Root) []Root {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]widget.Widget(nil), s.roots...)
+	for _, w := range s.roots {
+		buf = append(buf, Root{Widget: w})
+	}
+	return append(buf, s.popovers...)
 }
 
 func (s *testScene) Focused() widget.Widget {
@@ -1303,7 +1308,7 @@ func TestTheApplicationOffersNoPeerToPeerBus(t *testing.T) {
 func TestASpinningSceneBuildsNothing(t *testing.T) {
 	scene := newCountingScene()
 	br, lbl := serveLabel(t, scene, nil)
-	root := scene.Roots()[0].(*widget.Box)
+	root := scene.roots[0].(*widget.Box)
 	sp := widget.NewSpinner(16)
 	root.Append(sp, false)
 	clock := anim.NewClock(time.Now)

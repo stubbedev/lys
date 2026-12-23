@@ -64,6 +64,16 @@ const (
 	RoleParagraph
 	// RoleListItem is an item of a RoleList.
 	RoleListItem
+	// RoleOption is a choice of a pick list (a Dropdown's, a Combobox's);
+	// A11yState.Selected is whether the list's keys act on it.
+	RoleOption
+	// RoleMenuItem, RoleCheckMenuItem and RoleRadioMenuItem are the
+	// entries of a RoleMenu.
+	RoleMenuItem
+	RoleCheckMenuItem
+	RoleRadioMenuItem
+	// RoleSeparator is a rule between groups of entries or content.
+	RoleSeparator
 	// RolePasswordText is a masked Entry as assistive technology reads
 	// it: a password field whose text is the mask. The entry's own Role
 	// stays RoleEntry; only its accessible state carries this one.
@@ -127,6 +137,16 @@ func (r Role) String() string {
 		return "paragraph"
 	case RoleListItem:
 		return "list-item"
+	case RoleOption:
+		return "option"
+	case RoleMenuItem:
+		return "menu-item"
+	case RoleCheckMenuItem:
+		return "check-menu-item"
+	case RoleRadioMenuItem:
+		return "radio-menu-item"
+	case RoleSeparator:
+		return "separator"
 	case RolePasswordText:
 		return "password-text"
 	default:
@@ -240,9 +260,10 @@ type AccessibleLeveler interface {
 // AccessibleParent is a widget whose children, as assistive technology
 // reads them, are not the children of its tree: a view that paints its
 // content itself and stands up the structure it shows (a document's
-// lists and items) for assistive technology alone.
+// lists and items) for assistive technology alone, a menu its rows.
 type AccessibleParent interface {
-	AccessibleChildren() []Widget
+	// AppendAccessibleChildren appends those children to buf.
+	AppendAccessibleChildren(buf []Widget) []Widget
 }
 
 // AppendAccessibleChildren appends w's children as assistive technology
@@ -251,9 +272,27 @@ type AccessibleParent interface {
 // itself.
 func AppendAccessibleChildren(w Widget, buf []Widget) []Widget {
 	if p, ok := w.(AccessibleParent); ok {
-		return append(buf, p.AccessibleChildren()...)
+		return p.AppendAccessibleChildren(buf)
 	}
 	return appendKids(w, buf)
+}
+
+// AccessibleFocuser is a widget that keeps the keyboard for its entries
+// and shows which of them its keys act on: a menu's highlighted row, a
+// pick list's.
+type AccessibleFocuser interface {
+	// AccessibleFocus is that entry, or the widget itself while its keys
+	// act on none.
+	AccessibleFocus() Widget
+}
+
+// AccessibleFocusOf is what assistive technology reads as focused while
+// w holds the keyboard: the entry w shows its keys act on, else w.
+func AccessibleFocusOf(w Widget) Widget {
+	if f, ok := w.(AccessibleFocuser); ok {
+		return f.AccessibleFocus()
+	}
+	return w
 }
 
 // Expansion is what a disclosure trigger reports of the content it
@@ -300,6 +339,8 @@ type A11yState struct {
 	Checked bool
 	// Pressed is a ToggleButton's active state.
 	Pressed bool
+	// Selected is whether a pick list's keys act on the option.
+	Selected bool
 	// Expansion is a disclosure trigger's state.
 	Expansion Expansion
 	// Level is a heading's level, 1 to 6; 0 for anything else.

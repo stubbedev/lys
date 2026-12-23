@@ -72,12 +72,10 @@ type MenuPopover struct {
 // submenu nested under its parent (parent nil for the root).
 type menuOpener func(parent *Popover, anchor widget.Boundser, content widget.Widget, onClosed func()) (*Popover, error)
 
-// menuLevel is one open menu and its popover; openRow is the row whose
-// submenu is open beside it, -1 for none.
+// menuLevel is one open menu and its popover.
 type menuLevel struct {
-	menu    *widget.Menu
-	pop     *Popover
-	openRow int
+	menu *widget.Menu
+	pop  *Popover
 }
 
 // OpenMenuPopover opens the root level over host.
@@ -145,7 +143,7 @@ func (m *MenuPopover) rows(items []widget.MenuItem) []widget.MenuItem {
 // newLevel builds the menu for one level; depth is its index in the
 // chain.
 func (m *MenuPopover) newLevel(depth int, items []widget.MenuItem) *menuLevel {
-	lvl := &menuLevel{menu: widget.NewMenu(widget.TextFace{Font: m.cfg.Face, Px: m.cfg.SizePx}, m.rows(items)...), openRow: -1}
+	lvl := &menuLevel{menu: widget.NewMenu(widget.TextFace{Font: m.cfg.Face, Px: m.cfg.SizePx}, m.rows(items)...)}
 	lvl.menu.AccelLabel = m.cfg.AccelLabel
 	lvl.menu.OnDismiss = func() {
 		if lvl.pop != nil {
@@ -175,7 +173,7 @@ func (m *MenuPopover) openSubmenu(depth, row int, items []widget.MenuItem) {
 		return
 	}
 	parent := m.levels[depth]
-	if parent.openRow == row && depth+1 < len(m.levels) {
+	if parent.menu.OpenRow() == row && depth+1 < len(m.levels) {
 		return
 	}
 	m.closeBelow(depth)
@@ -188,14 +186,14 @@ func (m *MenuPopover) openSubmenu(depth, row int, items []widget.MenuItem) {
 		// ends above it.
 		if depth+1 < len(m.levels) && m.levels[depth+1] == lvl {
 			m.levels = m.levels[:depth+1]
-			parent.openRow = -1
+			parent.menu.SubmenuClosed()
 		}
 	})
 	if err != nil {
 		return
 	}
 	lvl.pop = pop
-	parent.openRow = row
+	parent.menu.SubmenuOpened(row)
 	m.levels = append(m.levels, lvl)
 }
 
@@ -208,7 +206,7 @@ func (m *MenuPopover) closeBelow(depth int) {
 	if len(m.levels) > depth+1 {
 		m.levels = m.levels[:depth+1]
 	}
-	m.levels[depth].openRow = -1
+	m.levels[depth].menu.SubmenuClosed()
 }
 
 // SetItems updates the tree while it is open, in place - the shape a
@@ -224,10 +222,10 @@ func (m *MenuPopover) SetItems(items ...widget.MenuItem) {
 	level := items
 	for depth, lvl := range m.levels {
 		lvl.menu.SetItems(m.rows(level)...)
-		if lvl.openRow < 0 || depth+1 >= len(m.levels) {
+		r := lvl.menu.OpenRow()
+		if r < 0 || depth+1 >= len(m.levels) {
 			return
 		}
-		r := lvl.openRow
 		if r >= len(level) || len(level[r].Items) == 0 || !level[r].Enabled() {
 			m.closeBelow(depth)
 			return
@@ -271,6 +269,15 @@ func (f *menuFrame) KeyAction(a widget.KeyAction, mods widget.Mods) {
 	if root := f.m.Level(0); root != nil {
 		root.KeyAction(a, mods)
 	}
+}
+
+// AccessibleFocus implements widget.AccessibleFocuser: the keys the frame
+// hands on act on the root menu.
+func (f *menuFrame) AccessibleFocus() widget.Widget {
+	if root := f.m.Level(0); root != nil {
+		return root.AccessibleFocus()
+	}
+	return f
 }
 
 func (a *Application) withAccels(items []widget.MenuItem) []widget.MenuItem {

@@ -1,8 +1,9 @@
 // The application side of the AT-SPI bridge (#65, #114): the
-// application is the bridge's Scene - window roots, the focused widget
-// of the topmost window, AT-driven focus, and the loop queue - and Run
-// starts serving the semantic model on the accessibility bus when the
-// desktop asks for assistive technologies (A11yAuto, the default).
+// application is the bridge's Scene - the roots of its windows and open
+// popovers, the widget the keys act on, AT-driven focus, and the loop
+// queue - and Run starts serving the semantic model on the accessibility
+// bus when the desktop asks for assistive technologies (A11yAuto, the
+// default).
 package app
 
 import (
@@ -165,33 +166,70 @@ func (a *Application) ServeAccessibility(opts A11YOptions, done func(error)) {
 // WatchA11y implements atspi.Scene.
 func (a *Application) WatchA11y() (changed <-chan struct{}, stop func()) { return widget.WatchA11y() }
 
-// Roots implements atspi.Scene: the window roots in window order.
-// Only ever called on the loop goroutine (from inside Invoke), where
-// the window list and the routers are consistent.
-func (a *Application) Roots() []widget.Widget {
-	out := make([]widget.Widget, 0, len(a.windows))
+// AppendRoots implements atspi.Scene: the window roots in window order,
+// then each open popover over its window or the popover it is nested in,
+// from when the compositor placed it until it starts to go. Only ever
+// called on the loop goroutine (from inside Invoke), where the window
+// list and the routers are consistent.
+func (a *Application) AppendRoots(buf []atspi.Root) []atspi.Root {
 	for _, w := range a.windows {
-		out = append(out, w.router.Root)
+		buf = append(buf, atspi.Root{Widget: w.router.Root})
 	}
-	return out
+	for _, op := range a.openPopovers {
+		if !op.placed || !op.taking() {
+			continue
+		}
+		if under := a.rootUnder(op); under != nil {
+			buf = append(buf, atspi.Root{Widget: op.keyRoot.content, Parent: under, Origin: op.origin})
+		}
+	}
+	return buf
 }
 
-// Focused implements atspi.Scene: the focused widget of the topmost
-// window (the most recently created one holds input focus), nil when
-// nothing does.
+// rootUnder is the root of the surface op opened over, nil once that is
+// gone.
+func (a *Application) rootUnder(op *openPopover) widget.Widget {
+	if op.popover.parent != nil {
+		if parent := a.openPopoverOf(op.popover.parent); parent != nil {
+			return parent.keyRoot.content
+		}
+		return nil
+	}
+	if hw := a.hostWindowOf(op.host); hw != nil {
+		return hw.router.Root
+	}
+	return nil
+}
+
+// Focused implements atspi.Scene: what the keys act on in the popover
+// holding the keyboard, nil when that is nothing; without such a
+// popover, in the topmost window with a focused widget (the most
+// recently created one holds input focus).
 func (a *Application) Focused() widget.Widget {
+	if op := a.keyPopover(); op != nil {
+		if f := op.router.Focused(); f != nil {
+			return widget.AccessibleFocusOf(f)
+		}
+		if f, ok := op.keyRoot.content.(widget.AccessibleFocuser); ok {
+			return f.AccessibleFocus()
+		}
+		return nil
+	}
 	for _, v := range slices.Backward(a.windows) {
 		if f := v.router.Focused(); f != nil {
-			return f
+			return widget.AccessibleFocusOf(f)
 		}
 	}
 	return nil
 }
 
-// SetFocus implements atspi.Scene: focus moves to w in the window
-// whose tree holds it, through that window's router (the path a click
-// takes), and the window repaints.
+// SetFocus implements atspi.Scene: focus moves to w in the popover or
+// window whose tree holds it, through that surface's router (the path a
+// click takes), and the surface repaints.
 func (a *Application) SetFocus(w widget.Widget) error {
+	if op := a.popoverAt(widget.RootOf(w)); op != nil {
+		return op.popover.SetFocus(w)
+	}
 	hw := a.windowOf(w)
 	if hw == nil {
 		return fmt.Errorf("app: focus %T: %w", w, widget.ErrNotInTree)

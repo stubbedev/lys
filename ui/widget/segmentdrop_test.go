@@ -524,7 +524,7 @@ func TestDropRidesAScrollStep(t *testing.T) {
 			t.Errorf("the step owes %v, the whole row %v", r, row)
 		}
 	}
-	if got, want := drop.Bounds(), shifted(before, 0, -20); got != want {
+	if got, want := drop.Bounds(), before.Shifted(0, -20); got != want {
 		t.Errorf("the drop stands at %v after the step, want %v", got, want)
 	}
 }

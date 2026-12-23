@@ -58,6 +58,16 @@ func (r *commandRow) ClickAt(Point) {
 	}
 }
 
+// Role implements Roleer.
+func (r *commandRow) Role() Role { return RoleOption }
+
+func (r *commandRow) a11yName() string { return r.item.Label }
+
+func (r *commandRow) a11yContent(st A11yState) A11yState {
+	st.Selected = r.HasState(StateSelected)
+	return st
+}
+
 // commandListHeight caps the list, cmdk's max-h-[300px];
 // commandSmallPx is a group heading's and a shortcut's text size; both
 // at scale 1.
@@ -432,6 +442,33 @@ func (c *Command) InsertRune(r rune) {
 	if ok {
 		c.moveHighlight(next)
 	}
+}
+
+// Role implements Roleer: a list, unless a search row makes the command
+// the frame of an entry and its matches.
+func (c *Command) Role() Role {
+	if c.input == nil {
+		return RoleList
+	}
+	return RoleNone
+}
+
+// AppendAccessibleChildren implements AccessibleParent: the search
+// entry and what the list shows, without the boxes that lay them out.
+func (c *Command) AppendAccessibleChildren(buf []Widget) []Widget {
+	if c.input != nil {
+		buf = append(buf, c.input)
+	}
+	return c.list.AppendChildren(buf)
+}
+
+// AccessibleFocus implements AccessibleFocuser: the highlighted item of
+// a command without a search row, which holds the focus itself.
+func (c *Command) AccessibleFocus() Widget {
+	if c.input == nil && c.highlight >= 0 {
+		return c.shown[c.highlight]
+	}
+	return c
 }
 
 // focusable implements focusOptOut: only a command without a search

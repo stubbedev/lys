@@ -16,7 +16,9 @@ type standUp struct {
 	kids []widget.Widget
 }
 
-func (s *standUp) AccessibleChildren() []widget.Widget { return s.kids }
+func (s *standUp) AppendAccessibleChildren(buf []widget.Widget) []widget.Widget {
+	return append(buf, s.kids...)
+}
 
 // A document reads as AT-SPI's document text, its headings as headings
 // with their level among their attributes, its paragraphs and list items
@@ -49,7 +51,7 @@ func TestADocumentReadsAsADocument(t *testing.T) {
 
 	b := &Bridge{ids: map[widget.Widget]int32{}, last: &tree{nodes: map[int32]*anode{}}}
 	tr := &tree{nodes: map[int32]*anode{}}
-	n := tr.nodes[b.buildFrom(doc, 0, 0, tr)]
+	n := tr.nodes[b.buildFrom(doc, spot{}, tr)]
 	b.cur = tr
 	if len(n.children) != 2 || tr.nodes[n.children[0]].w != widget.Widget(heading) || tr.nodes[n.children[1]].w != widget.Widget(body) {
 		t.Fatalf("the document reads as %d children, want its heading and paragraph", len(n.children))

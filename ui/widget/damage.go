@@ -372,7 +372,7 @@ func (c *DamageCollector) drainGone(w Widget) render.Rect {
 // too.
 func (c *DamageCollector) emit(r render.Rect, clip, whole bool) render.Rect {
 	box := render.Rect{}
-	for _, d := range [2]render.Rect{r, shifted(r, c.shift.dx, c.shift.dy)} {
+	for _, d := range [2]render.Rect{r, r.Shifted(c.shift.dx, c.shift.dy)} {
 		if clip {
 			d = d.Intersect(c.clip)
 		}

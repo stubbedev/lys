@@ -19561,6 +19561,7 @@
       "lib/vinput",
       "lib/waittest",
       "lib/wltest",
+      "ui/internal/atspi/proto",
       "ui/internal/headlesstest",
       "ui/internal/headlesstest/inproc"
     ],

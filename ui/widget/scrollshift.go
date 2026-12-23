@@ -79,7 +79,7 @@ func (b *Box) endLag() {
 // trueSlot is where the child n of b stands: its slot moved by its lag.
 func (b *Box) trueSlot(n *node) render.Rect {
 	d := b.lag.minus(n.shiftSeen)
-	return shifted(n.slot, d.dx, d.dy)
+	return n.slot.Shifted(d.dx, d.dy)
 }
 
 // lagHost is a container whose children may lag behind its moves: a
@@ -111,7 +111,7 @@ func (n *node) settleLag() bool {
 	if !d.moved() {
 		return false
 	}
-	n.slot = shifted(n.slot, d.dx, d.dy)
+	n.slot = n.slot.Shifted(d.dx, d.dy)
 	n.shiftSeen = b.lag
 	n.cullBy(d.dx, d.dy)
 	return true
@@ -164,16 +164,10 @@ func (t *treeState) endShift(st shiftState) (broken bool) {
 	return broken
 }
 
-func shifted(r render.Rect, dx, dy int) render.Rect {
-	r.X += dx
-	r.Y += dy
-	return r
-}
-
 func (n *node) cullBy(dx, dy int) {
-	n.bounds = shifted(n.bounds, dx, dy)
-	n.inkBox = shifted(n.inkBox, dx, dy)
-	n.solidBox = shifted(n.solidBox, dx, dy)
+	n.bounds = n.bounds.Shifted(dx, dy)
+	n.inkBox = n.inkBox.Shifted(dx, dy)
+	n.solidBox = n.solidBox.Shifted(dx, dy)
 	if !n.culled {
 		n.culled = true
 		n.scratch().culled++
@@ -298,8 +292,8 @@ func (b *Box) shiftTo(t *treeState, r render.Rect) {
 			restick(c.w, n, d.dx, d.dy)
 			continue
 		}
-		n.slot = shifted(n.slot, d.dx, d.dy)
-		if t.shift.culling && n.inkClosed && shifted(n.inkBox, d.dx, d.dy).Intersect(t.shift.cull).Empty() {
+		n.slot = n.slot.Shifted(d.dx, d.dy)
+		if t.shift.culling && n.inkClosed && n.inkBox.Shifted(d.dx, d.dy).Intersect(t.shift.cull).Empty() {
 			n.cullBy(d.dx, d.dy)
 			n.bubbleInk()
 			continue
@@ -327,8 +321,8 @@ func (b *Box) keepInk(ink, solid render.Rect, closed bool, dx, dy int) {
 	if !closed {
 		b.inkClosed = false
 	} else if b.inkClosed && !b.inkClips() {
-		b.inkBox = b.inkBox.Union(shifted(ink, dx, dy))
-		b.solidBox = b.solidBox.Union(shifted(solid, dx, dy))
+		b.inkBox = b.inkBox.Union(ink.Shifted(dx, dy))
+		b.solidBox = b.solidBox.Union(solid.Shifted(dx, dy))
 	}
 	b.bubbleInk()
 }
@@ -340,8 +334,8 @@ func (b *Box) keepInk(ink, solid render.Rect, closed bool, dx, dy int) {
 func restick(w Widget, n *node, dx, dy int) {
 	before := n.bounds
 	n.scratch().stickiness++
-	arrangeAt(w, n.style(w), shifted(n.rare.stickyFlow, dx, dy))
-	if n.bounds == shifted(before, dx, dy) {
+	arrangeAt(w, n.style(w), n.rare.stickyFlow.Shifted(dx, dy))
+	if n.bounds == before.Shifted(dx, dy) {
 		return
 	}
 	n.InvalidateRect(before)
@@ -392,7 +386,7 @@ func (n *node) takeShift(c *DamageCollector, sh *viewShift, view, area render.Re
 	st := n.rareState()
 	for _, cover := range c.carriedRects {
 		st.extras = append(st.extras, cover)
-		if to := shifted(cover, moved.dx, moved.dy).Intersect(area); !to.Empty() {
+		if to := cover.Shifted(moved.dx, moved.dy).Intersect(area); !to.Empty() {
 			st.extras = append(st.extras, to)
 		}
 	}

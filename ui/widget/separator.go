@@ -61,4 +61,7 @@ func (s *Separator) Paint(cv *render.Canvas) {
 // HitTest returns the separator when p is inside its bounds.
 func (s *Separator) HitTest(p Point) Widget { return s.HitLeaf(s, p) }
 
+// Role implements Roleer.
+func (s *Separator) Role() Role { return RoleSeparator }
+
 func (s *Separator) elementName() (Widget, string) { return s, "separator" }
