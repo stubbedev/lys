@@ -29,6 +29,8 @@ const (
 	FromCDN
 )
 
+func (p Provenance) String() string { return [...]string{"import", "bundle", "cdn"}[p] }
+
 // MissingIcon is a referenced icon not on disk.
 type MissingIcon struct {
 	Name string
@@ -143,6 +145,27 @@ func Bundled(name string) bool {
 }
 
 func bundledPath(name string) string { return path.Join(resources.IconsDir, name+".svg") }
+
+// Referenced is the icon names a config value mentions, in the shape
+// ScanValue takes.
+func Referenced(config any) map[string]bool {
+	names := map[string]bool{}
+	ScanValue(config, names)
+	return names
+}
+
+// Missing is the referenced icons that are not installed, in name order.
+func (m *Manager) Missing(referenced map[string]bool) ([]MissingIcon, error) {
+	files, err := filesIn(m.roots())
+	if err != nil {
+		return nil, err
+	}
+	installed := make(map[string]bool, len(files))
+	for name := range files {
+		installed[name] = true
+	}
+	return FindMissing(referenced, installed), nil
+}
 
 // FindMissing is find_missing: the referenced names not installed that
 // classify, in name order.

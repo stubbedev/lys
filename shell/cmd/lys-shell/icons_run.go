@@ -3,22 +3,18 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/http"
 	"os"
-	"path"
-	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/icons"
-	"github.com/stubbedev/lys/desktop/launchermatch"
+	"github.com/stubbedev/lys/desktop/icons/iconsearch"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
-	"github.com/stubbedev/lys/desktop/resources"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/cli"
@@ -27,9 +23,6 @@ import (
 
 // iconManager opens the icon manager the icons commands work through.
 type iconManager func() (*icons.Manager, error)
-
-// iconFetchTimeout bounds one icon's CDN fetch, its body included.
-const iconFetchTimeout = 30 * time.Second
 
 // cdnIcons opens the icon manager over the default registry, fetching
 // through client.
@@ -42,38 +35,24 @@ type cliError string
 
 func (e cliError) Error() string { return string(e) }
 
-// iconsSetup copies the icons embedded in the binary into the icons
+// setup copies the icons embedded in the binary into the icons
 // directory.
-func iconsSetup(m *cli.Matches) error {
-	registry, err := icons.NewRegistry()
+func (open iconManager) setup(m *cli.Matches) error {
+	manager, err := open()
 	if err != nil {
 		return err
 	}
-	dest := registry.IconsDir()
-	if err := os.MkdirAll(dest, 0o777); err != nil { //nolint:gosec // create_dir_all's mode, trimmed by the umask
+	names, err := manager.InstallBundle()
+	for _, n := range names {
+		fmt.Fprintf(m.Stdout(), "Installed: %s\n", n)
+	}
+	if _, ok := errors.AsType[*icons.DirectoryError](err); ok {
 		return cliError("Failed to create icons directory: " + err.Error())
 	}
-	entries, err := fs.ReadDir(resources.Icons, resources.IconsDir)
 	if err != nil {
-		return cliError("Failed to read resources directory: " + err.Error())
+		return err
 	}
-	count := 0
-	for _, e := range entries {
-		if path.Ext(e.Name()) != ".svg" {
-			continue
-		}
-		src := path.Join(resources.IconsDir, e.Name())
-		data, err := resources.Icons.ReadFile(src)
-		if err == nil {
-			err = os.WriteFile(filepath.Join(dest, e.Name()), data, 0o666) //nolint:gosec // world-readable icons, trimmed by the umask
-		}
-		if err != nil {
-			return cliError(fmt.Sprintf("Failed to copy resources/%s: %s", src, err.Error()))
-		}
-		fmt.Fprintf(m.Stdout(), "Installed: %s\n", strings.TrimSuffix(e.Name(), ".svg"))
-		count++
-	}
-	fmt.Fprintf(m.Stdout(), "\n%d icons installed to %s\n", count, dest)
+	fmt.Fprintf(m.Stdout(), "\n%d icons installed to %s\n", len(names), manager.Registry().IconsDir())
 	return nil
 }
 
@@ -206,32 +185,11 @@ func (open iconManager) list(m *cli.Matches) error {
 // iconPickLimit is how many of the best matches the picker lists.
 const iconPickLimit = 20
 
-// iconMatcher ranks icon names the way the launcher's fuzzy mode does,
-// best match first, case-sensitive only for a query with a capital.
-func iconMatcher(names []string) *launchermatch.Engine {
-	opts := launchermatch.DefaultOptions()
-	opts.Method, opts.Case, opts.Sort = launchermatch.MatchFuzzy, launchermatch.CaseModeSmart, true
-	e := launchermatch.NewEngine(opts)
-	e.SetTexts(names, nil)
-	return e
-}
-
-// rankIcons is the names query matches, best first.
-func rankIcons(e *launchermatch.Engine, names []string, query string) []string {
-	e.SetQuery(query)
-	matched := e.Matched()
-	out := make([]string, len(matched))
-	for i, idx := range matched {
-		out[i] = names[idx]
-	}
-	return out
-}
-
 // pickIcon asks on in for a search, lists the best matches on out by
 // number and hands the one picked by its number to pick. Any other line
 // searches again; an empty line or the end of in picks nothing.
 func pickIcon(in io.Reader, out io.Writer, names []string, pick func(string) error) error {
-	e := iconMatcher(names)
+	index := iconsearch.New(names)
 	lines := bufio.NewScanner(in)
 	var shown []string
 	for {
@@ -254,7 +212,7 @@ func pickIcon(in io.Reader, out io.Writer, names []string, pick func(string) err
 		if n, err := strconv.Atoi(line); err == nil && n >= 1 && n <= len(shown) {
 			return pick(shown[n-1])
 		}
-		ranked := rankIcons(e, names, line)
+		ranked := index.Search(line)
 		if len(ranked) == 0 {
 			fmt.Fprintf(out, "No icons match '%s'\n", line)
 			shown = nil
@@ -299,15 +257,13 @@ func iconsOpen(m *cli.Matches) error {
 	return nil
 }
 
-// export lists system icons too but copies from the user
-// directory, so those report a failed copy.
 func (open iconManager) export(m *cli.Matches) error {
 	dest, _ := cli.Value[string](m, "destination")
 	manager, err := open()
 	if err != nil {
 		return err
 	}
-	names, err := manager.List()
+	names, err := manager.Export(dest)
 	if err != nil {
 		return err
 	}
@@ -315,46 +271,8 @@ func (open iconManager) export(m *cli.Matches) error {
 		fmt.Fprintln(m.Stdout(), "No icons installed")
 		return nil
 	}
-	if err := os.MkdirAll(dest, 0o777); err != nil { //nolint:gosec // create_dir_all's mode, trimmed by the umask
-		return cliError(fmt.Sprintf("cannot create %s: %s", dest, err.Error()))
-	}
-	src := manager.Registry().IconsDir()
-	copied := 0
-	for _, n := range names {
-		if err := copyFile(filepath.Join(src, n+".svg"), filepath.Join(dest, n+".svg")); err != nil {
-			fmt.Fprintf(m.Stderr(), "Failed to copy %s: %s\n", n, err.Error())
-			continue
-		}
-		copied++
-	}
-	fmt.Fprintf(m.Stdout(), "Exported %d icons to %s\n", copied, dest)
+	fmt.Fprintf(m.Stdout(), "Exported %d icons to %s\n", len(names), dest)
 	return nil
-}
-
-// copyFile copies contents and permission bits.
-func copyFile(from, to string) error {
-	in, err := os.Open(from) //nolint:gosec // inside the icons directory
-	if err != nil {
-		return err
-	}
-	defer func() { _ = in.Close() }()
-	st, err := in.Stat()
-	if err != nil {
-		return err
-	}
-	out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, st.Mode().Perm()) //nolint:gosec // the user's export destination
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		_ = out.Close()
-		return err
-	}
-	if err := out.Chmod(st.Mode().Perm()); err != nil {
-		_ = out.Close()
-		return err
-	}
-	return out.Close()
 }
 
 func (open iconManager) sync(m *cli.Matches) error {
@@ -366,15 +284,10 @@ func (open iconManager) sync(m *cli.Matches) error {
 	if err != nil {
 		return err
 	}
-	names, err := manager.List()
+	missing, err := manager.Missing(referenced)
 	if err != nil {
 		return err
 	}
-	installed := map[string]bool{}
-	for _, n := range names {
-		installed[n] = true
-	}
-	missing := icons.FindMissing(referenced, installed)
 	out := m.Stdout()
 	if len(missing) == 0 {
 		fmt.Fprintf(out, "All %d referenced icons already installed.\n", len(referenced))
@@ -415,7 +328,5 @@ func referencedIcons() (map[string]bool, error) {
 	if err != nil {
 		return nil, err
 	}
-	referenced := map[string]bool{}
-	icons.ScanValue(svc.Value(), referenced)
-	return referenced, nil
+	return icons.Referenced(svc.Value()), nil
 }

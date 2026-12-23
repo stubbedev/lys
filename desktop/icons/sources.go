@@ -1,6 +1,9 @@
 package icons
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // CustomPrefix marks user-imported icons.
 const CustomPrefix = "cm"
@@ -94,6 +97,33 @@ func SourceByCLIName(name string) (Source, error) {
 		names[i] = s.CLIName
 	}
 	return Source{}, &InvalidSourceError{Name: name, Available: strings.Join(names, ", ")}
+}
+
+// The origins of icons that no source has.
+const (
+	OwnOrigin    = "lys"
+	CustomOrigin = "imported"
+)
+
+// Origins are what Origin says: the CLI names of the sources, then lys
+// itself and the user's imports.
+func Origins() []string {
+	names := make([]string, 0, len(Sources)+2)
+	for _, s := range Sources {
+		names = append(names, s.CLIName)
+	}
+	return append(names, OwnOrigin, CustomOrigin)
+}
+
+// Origin is where the prefix of an icon's name says it is from, empty
+// for a name without a known one.
+func Origin(name string) string {
+	prefix, _, _ := strings.Cut(name, "-")
+	at := slices.Index(AllPrefixes(), prefix)
+	if at < 0 {
+		return ""
+	}
+	return Origins()[at]
 }
 
 // AllPrefixes are the source prefixes, then lys's own and the custom one.

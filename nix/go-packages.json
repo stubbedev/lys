@@ -1352,6 +1352,7 @@
       "lib/xdg"
     ],
     "external": [
+      "bytes",
       "context",
       "errors",
       "fmt",
@@ -1365,10 +1366,10 @@
       "path",
       "path/filepath",
       "slices",
-      "sort",
       "strconv",
       "strings",
       "sync",
+      "time",
       "unicode/utf8"
     ],
     "testImports": [
@@ -1377,12 +1378,10 @@
       "lib/waittest"
     ],
     "testExternal": [
-      "bytes",
       "sync/atomic",
       "syscall",
       "testing",
-      "testing/iotest",
-      "time"
+      "testing/iotest"
     ]
   },
   "desktop/icons/animated": {
@@ -1430,6 +1429,15 @@
       "math",
       "testing",
       "testing/fstest"
+    ]
+  },
+  "desktop/icons/iconsearch": {
+    "imports": [
+      "desktop/launchermatch"
+    ],
+    "testExternal": [
+      "slices",
+      "testing"
     ]
   },
   "desktop/icons/icontest": {
@@ -13636,13 +13644,12 @@
       "desktop/i18n",
       "desktop/i18n/locales/shell",
       "desktop/icons",
+      "desktop/icons/iconsearch",
       "desktop/identity",
-      "desktop/launchermatch",
       "desktop/logging",
       "desktop/mime",
       "desktop/opener",
       "desktop/portal/permissions",
-      "desktop/resources",
       "desktop/service/lyswm",
       "desktop/service/mpris",
       "desktop/service/notifications/notifypolicy",
@@ -13699,7 +13706,6 @@
       "os",
       "os/exec",
       "os/signal",
-      "path",
       "path/filepath",
       "slices",
       "strconv",
@@ -13714,6 +13720,7 @@
       "desktop/icons/icontest",
       "desktop/opener/openertest",
       "desktop/portal/permissions/permstoretest",
+      "desktop/resources",
       "desktop/service/idleinhibit/inhibitduration",
       "desktop/service/lyswm/lyswmtest",
       "desktop/service/niri",

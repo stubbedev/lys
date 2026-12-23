@@ -30,7 +30,7 @@ type ReadError struct {
 	Err  error
 }
 
-func (e *ReadError) Error() string { return fmt.Sprintf("cannot read file '%s'", e.Path) }
+func (e *ReadError) Error() string { return fmt.Sprintf("cannot read file '%s': %v", e.Path, e.Err) }
 func (e *ReadError) Unwrap() error { return e.Err }
 
 // WriteError is an icon that could not be written.
@@ -39,7 +39,9 @@ type WriteError struct {
 	Err  error
 }
 
-func (e *WriteError) Error() string { return fmt.Sprintf("cannot write icon to '%s'", e.Path) }
+func (e *WriteError) Error() string {
+	return fmt.Sprintf("cannot write icon to '%s': %v", e.Path, e.Err)
+}
 func (e *WriteError) Unwrap() error { return e.Err }
 
 // DeleteError is an icon that could not be removed.
@@ -48,7 +50,9 @@ type DeleteError struct {
 	Err  error
 }
 
-func (e *DeleteError) Error() string { return fmt.Sprintf("cannot delete icon '%s'", e.Name) }
+func (e *DeleteError) Error() string {
+	return fmt.Sprintf("cannot delete icon '%s': %v", e.Name, e.Err)
+}
 func (e *DeleteError) Unwrap() error { return e.Err }
 
 // NotFoundError is a missing icon or path.
@@ -94,7 +98,7 @@ type DirectoryError struct {
 }
 
 func (e *DirectoryError) Error() string {
-	return fmt.Sprintf("cannot create icon directory '%s'", e.Path)
+	return fmt.Sprintf("cannot create icon directory '%s': %v", e.Path, e.Err)
 }
 func (e *DirectoryError) Unwrap() error { return e.Err }
 

@@ -1,18 +1,20 @@
 package icons
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/icons/usvg"
@@ -28,6 +30,9 @@ const (
 	dirPerm  os.FileMode = 0o777
 	filePerm os.FileMode = 0o666
 )
+
+// FetchTimeout bounds one icon's fetch, its body included.
+const FetchTimeout = 30 * time.Second
 
 // InstallFailure is one icon that did not install.
 type InstallFailure struct {
@@ -138,11 +143,43 @@ func (m *Manager) InstallBundled(name string) error {
 	if err := os.MkdirAll(dir, dirPerm); err != nil {
 		return &DirectoryError{Path: dir, Err: err}
 	}
+	return installBundled(name, dir)
+}
+
+// InstallBundle copies every bundled icon into the icons directory and
+// returns their names. One that is there already is not written again.
+func (m *Manager) InstallBundle() ([]string, error) {
+	dir := m.registry.IconsDir()
+	if err := os.MkdirAll(dir, dirPerm); err != nil {
+		return nil, &DirectoryError{Path: dir, Err: err}
+	}
+	entries, err := fs.ReadDir(resources.Icons, resources.IconsDir)
+	if err != nil {
+		return nil, fmt.Errorf("read the bundled icons: %w", err)
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		name, ok := svgStem(e.Name())
+		if !ok {
+			continue
+		}
+		if err := installBundled(name, dir); err != nil {
+			return names, err
+		}
+		names = append(names, name)
+	}
+	return names, nil
+}
+
+func installBundled(name, dir string) error {
 	data, err := fs.ReadFile(resources.Icons, bundledPath(name))
 	if err != nil {
 		return fmt.Errorf("read the bundled icon %s: %w", name, err)
 	}
 	target := filepath.Join(dir, name+".svg")
+	if held, err := os.ReadFile(target); err == nil && bytes.Equal(held, data) { //nolint:gosec // a bundled icon's name inside the icons directory
+		return nil
+	}
 	if err := atomicfile.WriteFile(target, data, filePerm); err != nil {
 		return &WriteError{Path: target, Err: err}
 	}
@@ -151,6 +188,9 @@ func (m *Manager) InstallBundled(name string) error {
 
 // Remove deletes <name>.svg from the icons directory.
 func (m *Manager) Remove(name string) error {
+	if err := validateIconName(name); err != nil {
+		return err
+	}
 	path := filepath.Join(m.registry.IconsDir(), name+".svg")
 	if !exists(path) {
 		return &NotFoundError{Name: name}
@@ -163,8 +203,10 @@ func (m *Manager) Remove(name string) error {
 
 // List is every installed icon name, the user's and the system's
 // lys-shell roots', sorted (List over those roots).
-func (m *Manager) List() ([]string, error) {
-	return List(append([]string{m.registry.BasePath()}, SystemIconPaths()...))
+func (m *Manager) List() ([]string, error) { return List(m.roots()) }
+
+func (m *Manager) roots() []string {
+	return append([]string{m.registry.BasePath()}, SystemIconPaths()...)
 }
 
 // List is every icon name the theme roots offer under
@@ -174,10 +216,17 @@ func (m *Manager) List() ([]string, error) {
 // cannot be read is an error naming it, returned alongside the names
 // the other roots offer.
 func List(roots []string) ([]string, error) {
-	seen := map[string]bool{}
+	files, err := filesIn(roots)
+	return slices.Sorted(maps.Keys(files)), err
+}
+
+// filesIn is the file of every icon the theme roots offer by its name,
+// that of the first root which has it.
+func filesIn(roots []string) (map[string]string, error) {
+	files := map[string]string{}
 	var errs []error
 	for _, root := range roots {
-		dir := filepath.Join(root, "hicolor", "scalable", "actions")
+		dir := filepath.Join(root, IconsSubdir)
 		entries, err := os.ReadDir(dir)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
@@ -187,17 +236,47 @@ func List(roots []string) ([]string, error) {
 			continue
 		}
 		for _, e := range entries {
-			if stem, ok := svgStem(e.Name()); ok {
-				seen[stem] = true
+			name, ok := svgStem(e.Name())
+			if _, known := files[name]; ok && !known {
+				files[name] = filepath.Join(dir, e.Name())
 			}
 		}
 	}
-	out := make([]string, 0, len(seen))
-	for name := range seen {
-		out = append(out, name)
+	return files, errors.Join(errs...)
+}
+
+// Export copies every installed icon to dir, which it makes, and
+// returns the names of those it copied: a failure to copy one stops
+// none of the others.
+func (m *Manager) Export(dir string) ([]string, error) {
+	files, err := filesIn(m.roots())
+	if err != nil || len(files) == 0 {
+		return nil, err
 	}
-	sort.Strings(out)
-	return out, errors.Join(errs...)
+	if err := os.MkdirAll(dir, dirPerm); err != nil {
+		return nil, &DirectoryError{Path: dir, Err: err}
+	}
+	exported := make([]string, 0, len(files))
+	var errs []error
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		if err := copyIcon(files[name], filepath.Join(dir, name+".svg")); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		exported = append(exported, name)
+	}
+	return exported, errors.Join(errs...)
+}
+
+func copyIcon(from, to string) error {
+	data, err := os.ReadFile(from) //nolint:gosec // a file of an icon directory
+	if err != nil {
+		return &ReadError{Path: from, Err: err}
+	}
+	if err := atomicfile.WriteFile(to, data, filePerm); err != nil {
+		return &WriteError{Path: to, Err: err}
+	}
+	return nil
 }
 
 // svgStem is name without its extension, for a file whose extension is
@@ -232,6 +311,25 @@ type invalidDataError struct{}
 func (invalidDataError) Error() string { return "stream did not contain valid UTF-8" }
 
 var errInvalidUTF8 error = invalidDataError{}
+
+// ErrNameRequired is an import of one file without a name for it.
+var ErrNameRequired = errors.New("name required when importing a single file")
+
+// Import imports the SVG at path as name, or every one in it when it is
+// a directory, whose icons are named after their files.
+func (m *Manager) Import(path, name string) (InstallResult, error) {
+	if st, err := os.Stat(path); err == nil && st.IsDir() {
+		return m.ImportDir(path)
+	}
+	if name == "" {
+		return InstallResult{}, ErrNameRequired
+	}
+	imported, err := m.ImportLocal(path, name)
+	if err != nil {
+		return InstallResult{}, err
+	}
+	return InstallResult{Installed: []string{imported}}, nil
+}
 
 // ImportLocal imports one SVG as cm-<name>-symbolic.
 func (m *Manager) ImportLocal(path, name string) (string, error) {

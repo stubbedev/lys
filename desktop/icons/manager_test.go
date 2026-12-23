@@ -217,7 +217,7 @@ func TestManagerImportLocal(t *testing.T) {
 		{src, "a/b", "icon name 'a/b' must not contain '/', '\\', or '..'"},
 		{src, "", "icon name '' must not contain '/', '\\', or '..'"},
 		{"/nonexistent.svg", "x", "icon '/nonexistent.svg' not found"},
-		{bad, "x", "cannot read file '" + bad + "'"},
+		{bad, "x", "cannot read file '" + bad + "': stream did not contain valid UTF-8"},
 	} {
 		if _, err := m.ImportLocal(tc.path, tc.name); err == nil || err.Error() != tc.want {
 			t.Errorf("ImportLocal(%s, %q) = %v, want %q", filepath.Base(tc.path), tc.name, err, tc.want)

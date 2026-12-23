@@ -211,8 +211,8 @@ func TestErrorTexts(t *testing.T) {
 		{&FetchError{Slug: "x", Source: "cdn", Status: 404}, "cannot fetch icon 'x' from cdn: HTTP 404 Not Found"},
 		{&FetchError{Slug: "x", Source: "cdn", Status: 413}, "cannot fetch icon 'x' from cdn: HTTP 413 Payload Too Large"},
 		{&FetchError{Slug: "x", Source: "cdn", Status: 599}, "cannot fetch icon 'x' from cdn: HTTP 599 <unknown status code>"},
-		{&WriteError{Path: "/p", Err: syscall.EACCES}, "cannot write icon to '/p'"},
-		{&DeleteError{Name: "n", Err: syscall.EACCES}, "cannot delete icon 'n'"},
+		{&WriteError{Path: "/p", Err: syscall.EACCES}, "cannot write icon to '/p': permission denied"},
+		{&DeleteError{Name: "n", Err: syscall.EACCES}, "cannot delete icon 'n': permission denied"},
 		{&InvalidSourceError{Name: "nope", Available: "a, b"}, "unknown icon source 'nope', expected one of: a, b"},
 	} {
 		if got := tc.err.Error(); got != tc.want {

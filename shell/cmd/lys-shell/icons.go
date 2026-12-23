@@ -40,7 +40,7 @@ func iconsCommand(open iconManager) *cli.Command {
 		Name:  "icons",
 		About: "Icon management commands",
 		Subcommands: []*cli.Command{
-			{Name: "setup", About: "Install bundled icons required by lys-shell components", Run: iconsSetup},
+			{Name: "setup", About: "Install bundled icons required by lys-shell components", Run: open.setup},
 			{
 				Name:          "install",
 				About:         "Install icons from a CDN source",
