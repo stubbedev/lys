@@ -11984,7 +11984,7 @@
       "shell/service/launcher/search",
       "shell/service/launcher/typetext",
       "shell/service/lyrics",
-      "shell/service/notifications",
+      "shell/service/notificationsipc",
       "shell/service/recorder",
       "shell/service/sessionctl",
       "shell/service/sysinfo",
@@ -12000,6 +12000,7 @@
       "errors",
       "fmt",
       "io",
+      "iter",
       "maps",
       "math",
       "net/mail",
@@ -14091,7 +14092,7 @@
       "shell/service/launcher",
       "shell/service/launcher/rowid",
       "shell/service/nightlight",
-      "shell/service/notifications",
+      "shell/service/notificationsipc",
       "shell/service/privacy",
       "shell/service/screenshare",
       "shell/service/shellipc",
@@ -14182,6 +14183,7 @@
       "secrets/secretstest",
       "settings/internal/wmstate/wmstatetest",
       "settings/internal/wmtest",
+      "shell/service/notifications",
       "ui/transfer"
     ],
     "testExternal": [
@@ -14430,7 +14432,7 @@
       "shell/service/launcher",
       "shell/service/launcher/modes",
       "shell/service/launcher/rowid",
-      "shell/service/notifications",
+      "shell/service/notificationsipc",
       "shell/service/recorder",
       "shell/service/sessionctl",
       "shell/service/shellipc",
@@ -14499,6 +14501,7 @@
       "shell/service/mango",
       "shell/service/mtp",
       "shell/service/nightlight",
+      "shell/service/notifications",
       "shell/service/recorder/recordertest",
       "shell/service/sharepreview",
       "shell/service/sni",
@@ -14958,7 +14961,8 @@
       "lib/fdnotify",
       "lib/third_party/godbus",
       "shell/internal/clock/clocktest",
-      "shell/service/notifications"
+      "shell/service/notifications",
+      "shell/service/notificationsipc"
     ],
     "external": [
       "path/filepath",
@@ -16672,16 +16676,14 @@
       "lib/fdnotify",
       "lib/fileuri",
       "lib/intconv",
-      "lib/logutil",
-      "lib/shellbus",
       "lib/third_party/godbus",
       "lib/xdg",
-      "shell/internal/clock"
+      "shell/internal/clock",
+      "shell/service/notificationsipc"
     ],
     "external": [
       "bufio",
       "bytes",
-      "cmp",
       "context",
       "database/sql",
       "encoding/json",
@@ -16698,7 +16700,6 @@
       "strconv",
       "strings",
       "sync",
-      "sync/atomic",
       "time"
     ],
     "testImports": [
@@ -16719,6 +16720,35 @@
       "testing",
       "testing/synctest",
       "time/tzdata"
+    ]
+  },
+  "shell/service/notificationsipc": {
+    "imports": [
+      "lib/dbusx",
+      "lib/fdnotify",
+      "lib/intconv",
+      "lib/logutil",
+      "lib/shellbus",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "errors",
+      "fmt",
+      "iter",
+      "log",
+      "maps",
+      "time"
+    ],
+    "testImports": [
+      "desktop/feed",
+      "lib/dbustest",
+      "lib/dbusx/dbusxtest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "shell/service/pausedunits": {
@@ -17573,6 +17603,7 @@
       "shell/service/nightlight",
       "shell/service/notes",
       "shell/service/notifications",
+      "shell/service/notificationsipc",
       "shell/service/pausedunits",
       "shell/service/privacy",
       "shell/service/recorder",

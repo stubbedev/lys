@@ -8,10 +8,24 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// Followed is a property of an interface and what takes its values.
+// Followed is a property of an interface and what takes its values, or a
+// Settled.
 type Followed struct {
 	name    string
 	deliver func(dbus.Variant) error
+	settled func()
+}
+
+// Settled has handle run after the handlers of each set of values that
+// came together, for a caller that makes one thing of several properties.
+func Settled(handle func()) Followed { return Followed{settled: handle} }
+
+func settle(properties []Followed) {
+	for _, p := range properties {
+		if p.settled != nil {
+			p.settled()
+		}
+	}
 }
 
 // OnProperty has handle take the values of p. A descriptor in a value is
@@ -125,6 +139,7 @@ func (f *follower) announced(sig *dbus.Signal) error {
 			errs = append(errs, fmt.Errorf("%s from %s at %s: %s.%s: %w", sig.Name, sig.Sender, sig.Path, f.remote.address.Interface, p.name, err))
 		}
 	}
+	settle(f.properties)
 	return errors.Join(errs...)
 }
 
@@ -167,6 +182,9 @@ func (f *follower) read(ctx context.Context) error {
 func (r Remote) deliver(values map[string]dbus.Variant, properties []Followed) error {
 	var errs []error
 	for _, p := range properties {
+		if p.settled != nil {
+			continue
+		}
 		value, ok := values[p.name]
 		if !ok {
 			errs = append(errs, unread(r.obj, r.address.Interface, p.name, errNoProperty))
@@ -176,6 +194,7 @@ func (r Remote) deliver(values map[string]dbus.Variant, properties []Followed) e
 			errs = append(errs, unread(r.obj, r.address.Interface, p.name, err))
 		}
 	}
+	settle(properties)
 	return errors.Join(append(errs, dbus.CloseFDs([]any{values}))...)
 }
 

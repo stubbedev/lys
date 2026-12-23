@@ -1,13 +1,12 @@
 package notifications
 
 import (
-	"errors"
-	"fmt"
 	"slices"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
+	"github.com/stubbedev/lys/shell/service/notificationsipc"
 )
 
 // allows reports whether n pops up through do-not-disturb at now: the
@@ -41,28 +40,6 @@ func allowsApp(patterns []string, n *Notification) bool {
 type FocusSession struct {
 	Until                  time.Time
 	AllowApps, AllowPeople []string
-}
-
-// FocusReason is why do-not-disturb is on or off.
-type FocusReason uint8
-
-// The reasons.
-const (
-	FocusOff FocusReason = iota
-	FocusManual
-	FocusUntil
-	FocusOverride
-	FocusScheduled
-	FocusSharing
-	FocusFullscreen
-)
-
-// Focus is the do-not-disturb state as the shell shows it: on or off, why,
-// and until when (zero when it lasts until something else changes).
-type Focus struct {
-	On     bool
-	Reason FocusReason
-	Until  time.Time
 }
 
 type focusOverride struct {
@@ -101,29 +78,29 @@ func (in focusInputs) overrideAt(now time.Time) (focusOverride, bool) {
 }
 
 // evaluate is the do-not-disturb state at now.
-func (in focusInputs) evaluate(now time.Time) Focus {
+func (in focusInputs) evaluate(now time.Time) notificationsipc.Focus {
 	if o, ok := in.overrideAt(now); ok {
-		reason := FocusOverride
+		reason := notificationsipc.FocusOverride
 		if o.on {
-			reason = FocusUntil
+			reason = notificationsipc.FocusUntil
 		}
-		return Focus{On: o.on, Reason: reason, Until: o.until}
+		return notificationsipc.Focus{On: o.on, Reason: reason, Until: o.until}
 	}
 	if sess, ok := in.sessionAt(now); ok {
-		return Focus{On: true, Reason: FocusUntil, Until: sess.Until}
+		return notificationsipc.Focus{On: true, Reason: notificationsipc.FocusUntil, Until: sess.Until}
 	}
 	switch {
 	case in.rules.WhileSharing && in.sharing:
-		return Focus{On: true, Reason: FocusSharing}
+		return notificationsipc.Focus{On: true, Reason: notificationsipc.FocusSharing}
 	case in.rules.WhileFullscreen && in.fullscreen:
-		return Focus{On: true, Reason: FocusFullscreen}
+		return notificationsipc.Focus{On: true, Reason: notificationsipc.FocusFullscreen}
 	case in.rules.Scheduled(now):
 		until, _ := in.rules.NextBoundary(now)
-		return Focus{On: true, Reason: FocusScheduled, Until: until}
+		return notificationsipc.Focus{On: true, Reason: notificationsipc.FocusScheduled, Until: until}
 	case in.manual:
-		return Focus{On: true, Reason: FocusManual}
+		return notificationsipc.Focus{On: true, Reason: notificationsipc.FocusManual}
 	}
-	return Focus{}
+	return notificationsipc.Focus{}
 }
 
 // wake is when the state must be evaluated again: the next schedule
@@ -143,21 +120,4 @@ func (in focusInputs) wake(now time.Time) (time.Time, bool) {
 		sooner(sess.Until)
 	}
 	return next, ok
-}
-
-var focusReasonNames = [...]string{"off", "manual", "until", "override", "scheduled", "sharing", "fullscreen"}
-
-func (r FocusReason) String() string { return focusReasonNames[r] }
-
-// ErrFocusReason is a name no do-not-disturb reason has.
-var ErrFocusReason = errors.New("not a do-not-disturb reason")
-
-// ParseFocusReason reads a reason by its name, as DndReason carries it.
-func ParseFocusReason(name string) (FocusReason, error) {
-	for r := range FocusReason(len(focusReasonNames)) {
-		if r.String() == name {
-			return r, nil
-		}
-	}
-	return FocusOff, fmt.Errorf("%q: %w", name, ErrFocusReason)
 }

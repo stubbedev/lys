@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/notifications"
+	"github.com/stubbedev/lys/shell/service/notificationsipc"
 	"github.com/stubbedev/lys/shell/shell/notifyui"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -73,7 +74,7 @@ type notificationView struct {
 
 	*openFollow
 	// pageOf reads the history; reads are v.reading's alone, off the loop.
-	pageOf  func(before *notifications.Key, limit int) ([]*notifications.Notification, error)
+	pageOf  func(before *notificationsipc.Key, limit int) ([]*notifications.Notification, error)
 	reading uint64
 	loading bool
 }
@@ -178,7 +179,7 @@ func (v *notificationView) itemRows() []widget.Widget {
 // syncDND follows the do-not-disturb state: the switch (without
 // writing back) and the bell icons.
 func (v *notificationView) syncDND() {
-	var focus notifications.Focus
+	var focus notificationsipc.Focus
 	if v.svc != nil {
 		focus = v.svc.Focus()
 	}
@@ -247,15 +248,15 @@ func (v *notificationView) readInto(kept []*notifications.Notification, n int) {
 // readNotifPages appends up to n notifications older than the last of notifs, a
 // page at a time, reporting whether more may follow, or the error that
 // stopped the read with what it read before.
-func readNotifPages(pageOf func(*notifications.Key, int) ([]*notifications.Notification, error), notifs *[]*notifications.Notification, n int) (bool, error) {
+func readNotifPages(pageOf func(*notificationsipc.Key, int) ([]*notifications.Notification, error), notifs *[]*notifications.Notification, n int) (bool, error) {
 	more := false
 	for n > 0 {
-		var before *notifications.Key
+		var before *notificationsipc.Key
 		if len(*notifs) > 0 {
 			k := (*notifs)[len(*notifs)-1].Key()
 			before = &k
 		}
-		limit := min(n, notifications.MaxPage)
+		limit := min(n, notificationsipc.MaxPage)
 		page, err := pageOf(before, limit)
 		if err != nil {
 			err = fmt.Errorf("notification dropdown: reading the history: %w", err)
@@ -463,7 +464,7 @@ func (g *notifGroup) update(notifs []*notifications.Notification) {
 	}
 	visible := notifs[:min(len(notifs), limit)]
 	g.overflow = len(notifs) - len(visible)
-	shown := make(map[notifications.Key]*notifItem, len(g.items))
+	shown := make(map[notificationsipc.Key]*notifItem, len(g.items))
 	for _, it := range g.items {
 		shown[it.n.Key()] = it
 	}

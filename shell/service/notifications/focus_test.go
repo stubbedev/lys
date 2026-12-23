@@ -12,21 +12,8 @@ import (
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/shell/service/notificationsipc"
 )
-
-func TestAFocusReasonReadsBackFromItsName(t *testing.T) {
-	for r := FocusOff; r <= FocusFullscreen; r++ {
-		got, err := ParseFocusReason(r.String())
-		if err != nil || got != r {
-			t.Errorf("%s reads back as %v (%v)", r, got, err)
-		}
-	}
-	for _, name := range []string{"", "Manual", "schedule"} {
-		if _, err := ParseFocusReason(name); !errors.Is(err, ErrFocusReason) {
-			t.Errorf("%q reads as a reason (%v)", name, err)
-		}
-	}
-}
 
 func critical() map[string]dbus.Variant {
 	return map[string]dbus.Variant{"urgency": dbus.MakeVariant(byte(2))}
@@ -190,7 +177,7 @@ func TestAScheduleCrossesMidnightAndADaylightSavingChange(t *testing.T) {
 	}
 	on := time.Date(2026, 3, 28, 22, 0, 0, 0, berlin)
 	step(on, true)
-	if f := s.Focus(); f.Reason != FocusScheduled || !f.Until.Equal(time.Date(2026, 3, 29, 7, 0, 0, 0, berlin)) {
+	if f := s.Focus(); f.Reason != notificationsipc.FocusScheduled || !f.Until.Equal(time.Date(2026, 3, 29, 7, 0, 0, 0, berlin)) {
 		t.Fatalf("scheduled focus = %+v", f)
 	}
 	off := time.Date(2026, 3, 29, 7, 0, 0, 0, berlin)
@@ -212,7 +199,7 @@ func TestAChangeOfTimeZoneMovesTheSchedule(t *testing.T) {
 	}
 	clock.setZone(time.FixedZone("CET", 3600))
 	s.ClockJumped()
-	if f := s.Focus(); !f.On || f.Reason != FocusScheduled {
+	if f := s.Focus(); !f.On || f.Reason != notificationsipc.FocusScheduled {
 		t.Fatalf("at 22:30 in the new zone focus = %+v, want scheduled on", f)
 	}
 	clock.setZone(time.FixedZone("GMT-1", -3600))
@@ -261,7 +248,7 @@ func TestSharingTurnsDoNotDisturbOnAndKeepsTheManualState(t *testing.T) {
 		s.SetFocusRules(notifypolicy.FocusRules{WhileSharing: true})
 		s.SetDND(manual)
 		s.SetSharing(true)
-		if f := s.Focus(); !f.On || f.Reason != FocusSharing {
+		if f := s.Focus(); !f.On || f.Reason != notificationsipc.FocusSharing {
 			t.Fatalf("manual %v: sharing focus = %+v", manual, f)
 		}
 		s.SetSharing(false)
@@ -283,7 +270,7 @@ func TestTheManualToggleOverridesARuleUntilItsNextBoundary(t *testing.T) {
 		t.Fatal("not on inside the window")
 	}
 	s.SetDND(false)
-	if f := s.Focus(); f.On || f.Reason != FocusOverride {
+	if f := s.Focus(); f.On || f.Reason != notificationsipc.FocusOverride {
 		t.Fatalf("overridden focus = %+v", f)
 	}
 	clock.Advance(8 * time.Hour)
@@ -306,7 +293,7 @@ func TestDoNotDisturbUntilATime(t *testing.T) {
 	if err := s.SetDNDUntil(until); err != nil {
 		t.Fatal(err)
 	}
-	if f := s.Focus(); !f.On || f.Reason != FocusUntil || !f.Until.Equal(until) {
+	if f := s.Focus(); !f.On || f.Reason != notificationsipc.FocusUntil || !f.Until.Equal(until) {
 		t.Fatalf("until focus = %+v", f)
 	}
 	advance(s, time.Hour)
@@ -346,7 +333,7 @@ func TestAFocusSessionHoldsDoNotDisturbUntilItEnds(t *testing.T) {
 	if err := s.HoldFocus(FocusSession{Until: until}); err != nil {
 		t.Fatal(err)
 	}
-	if f := s.Focus(); !f.On || f.Reason != FocusUntil || !f.Until.Equal(until) {
+	if f := s.Focus(); !f.On || f.Reason != notificationsipc.FocusUntil || !f.Until.Equal(until) {
 		t.Fatalf("session focus = %+v, want on until its end", f)
 	}
 	advance(s, 45*time.Minute)
@@ -366,7 +353,7 @@ func TestReleasingAFocusSessionEndsItsHoldAndAChoiceMadeDuringIt(t *testing.T) {
 		t.Fatal("turning do-not-disturb off by hand during a session left it on")
 	}
 	s.ReleaseFocus()
-	if f := s.Focus(); f.On || f.Reason != FocusOff {
+	if f := s.Focus(); f.On || f.Reason != notificationsipc.FocusOff {
 		t.Fatalf("after the session focus = %+v, want off with nothing holding it", f)
 	}
 	s.ReleaseFocus()

@@ -4,19 +4,15 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"sync/atomic"
-	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdnotify"
-	"github.com/stubbedev/lys/lib/intconv"
-	"github.com/stubbedev/lys/lib/logutil"
-	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/shell/service/notificationsipc"
 )
 
 // Server serves org.freedesktop.Notifications on the session bus and
-// lys-shell's dev.stubbe.lys.Notifications1 extension beside it.
+// dev.stubbe.lys.Notifications1 beside it.
 type Server struct {
 	svc     *Service
 	release func()
@@ -43,13 +39,13 @@ func Serve(conn *dbus.Conn, svc *Service) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("notifications: serve %s: %w", fdnotify.Interface, err)
 	}
-	releaseExts, err := ServeLysShell(conn, svc)
+	releaseDaemon, err := ServeDaemon(conn, svc)
 	if err != nil {
 		release()
 		return nil, err
 	}
 	server.release = func() {
-		releaseExts()
+		releaseDaemon()
 		release()
 	}
 	return server, nil
@@ -91,177 +87,93 @@ func (s *Server) GetServerInformation() (string, string, string, string, *dbus.E
 	return ServerName, ServerVendor, ServerVersion, SpecVersion, nil
 }
 
-// LysShellInterface is lys-shell's control extension, which `lys-shell
-// notify` drives.
-const LysShellInterface = "dev.stubbe.lys.Notifications1"
-
-// LysShellAddress is where the shell serves LysShellInterface.
-var LysShellAddress = dbusx.Address{Name: shellbus.Name, Path: shellbus.NotificationsPath, Interface: LysShellInterface}
-
-// The properties of LysShellInterface.
-const (
-	Count         = dbusx.Plain[uint32]("Count")
-	PopupCount    = dbusx.Plain[uint32]("PopupCount")
-	PopupDuration = dbusx.Plain[uint32]("PopupDuration")
-	Dnd           = dbusx.Plain[bool]("Dnd")
-)
-
-// Why do-not-disturb is as it is, and until when: the zero time for no
-// end.
-var (
-	DndReason = dbusx.Property[FocusReason, string]{Name: "DndReason", Encode: FocusReason.String, Decode: ParseFocusReason}
-	DndUntil  = dbusx.Property[time.Time, int64]{Name: "DndUntil", Encode: unixOrZero, Decode: timeOrZero}
-)
-
-// defaultPopupDuration is how long a popup shows, in milliseconds, until configured.
-const defaultPopupDuration = 5000
-
-// lysShellDaemon is the dev.stubbe.lys.Notifications1 object (LysShellDaemon).
-type lysShellDaemon struct {
-	svc           *Service
-	popupDuration atomic.Uint32
+// ServeDaemon serves svc to other processes as
+// dev.stubbe.lys.Notifications1 until release.
+func ServeDaemon(conn *dbus.Conn, svc *Service) (release func(), err error) {
+	return notificationsipc.NewDaemon(served{svc}).Export(conn)
 }
 
-// DismissAll empties the history.
-func (d *lysShellDaemon) DismissAll() *dbus.Error {
-	d.svc.DismissAll()
-	return nil
-}
+// served is a Service as other processes are shown it.
+type served struct{ *Service }
 
-// Dismiss removes one notification as dismissed by the user.
-func (d *lysShellDaemon) Dismiss(id uint32) *dbus.Error {
-	d.svc.Close(id, Dismissed)
-	return nil
-}
-
-// SetDnd sets do-not-disturb.
-func (d *lysShellDaemon) SetDnd(enabled bool) *dbus.Error {
-	d.svc.SetDND(enabled)
-	return nil
-}
-
-// SetDndUntil turns do-not-disturb on until a Unix time in seconds.
-func (d *lysShellDaemon) SetDndUntil(until int64) *dbus.Error {
-	if err := d.svc.SetDNDUntil(time.Unix(until, 0)); err != nil {
-		return dbusx.InvalidArgs(err.Error())
+func (s served) List(before notificationsipc.Key, limit int) ([]notificationsipc.Entry, error) {
+	var older *notificationsipc.Key
+	if before != (notificationsipc.Key{}) {
+		older = &before
 	}
-	return nil
-}
-
-// ToggleDnd flips do-not-disturb.
-func (d *lysShellDaemon) ToggleDnd() *dbus.Error {
-	d.svc.ToggleDND()
-	return nil
-}
-
-// SetPopupDuration stores the popup duration the property reports.
-func (d *lysShellDaemon) SetPopupDuration(ms uint32) *dbus.Error {
-	d.popupDuration.Store(ms)
-	return nil
-}
-
-// ListRow is one List row: (id, arrival in Unix milliseconds, app,
-// summary, body). The last row's (Stamp, ID) is the next page's cursor.
-type ListRow struct {
-	ID      uint32
-	Stamp   int64
-	App     string
-	Summary string
-	Body    string
-}
-
-// List is the history's first page, newest first: up to limit rows,
-// fewer at the end of the history.
-func (d *lysShellDaemon) List(limit uint32) ([]ListRow, *dbus.Error) {
-	return d.page(nil, limit)
-}
-
-// ListBefore is the page after the row (stamp, id): up to limit rows
-// strictly older, newest first.
-func (d *lysShellDaemon) ListBefore(stamp int64, id, limit uint32) ([]ListRow, *dbus.Error) {
-	return d.page(&Key{Stamp: stamp, ID: id}, limit)
-}
-
-func (d *lysShellDaemon) page(before *Key, limit uint32) ([]ListRow, *dbus.Error) {
-	notifs, err := d.svc.Page(before, intconv.Clamp[int](limit))
+	page, err := s.Page(older, limit)
 	if err != nil {
-		return nil, dbus.MakeFailedError(err)
-	}
-	rows := make([]ListRow, 0, len(notifs))
-	for _, n := range notifs {
-		rows = append(rows, ListRow{n.ID, n.Key().Stamp, n.AppName, n.Summary, n.Body})
-	}
-	return rows, nil
-}
-
-// ServeLysShell exports dev.stubbe.lys.Notifications1 over svc, and
-// announces Dnd, DndReason and DndUntil in a PropertiesChanged whenever
-// do-not-disturb changes, until the returned release.
-func ServeLysShell(conn *dbus.Conn, svc *Service) (func(), error) {
-	return serveLysShell(conn, svc, lysShellInterface(svc))
-}
-
-func focusProperties(f Focus) map[string]any {
-	return map[string]any{
-		string(Dnd):    f.On,
-		DndReason.Name: DndReason.Encode(f.Reason),
-		DndUntil.Name:  DndUntil.Encode(f.Until),
-	}
-}
-
-func lysShellInterface(svc *Service) dbusx.Interface {
-	d := &lysShellDaemon{svc: svc}
-	d.popupDuration.Store(defaultPopupDuration)
-	properties := dbusx.Getters{
-		string(PopupDuration): func() any { return d.popupDuration.Load() },
-		string(Count):         func() any { return intconv.Clamp[uint32](svc.Count()) },
-		string(PopupCount):    func() any { return intconv.Clamp[uint32](len(svc.Popups())) },
-	}
-	for name := range focusProperties(Focus{}) {
-		properties[name] = func() any { return focusProperties(svc.Focus())[name] }
-	}
-	return dbusx.Interface{
-		Name:       LysShellAddress.Interface,
-		Methods:    d,
-		Properties: properties,
-	}
-}
-
-func serveLysShell(conn *dbus.Conn, svc *Service, iface dbusx.Interface) (func(), error) {
-	changes := dbusx.OrderPropertyChanges(conn, logutil.Logged("notifications"))
-	events, stop := svc.Subscribe()
-	unexport, err := dbusx.Export(conn, LysShellAddress.Path, iface)
-	if err != nil {
-		stop()
 		return nil, err
 	}
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		for ev := range events {
-			if ev.Kind != EventDnd {
-				continue
-			}
-			changes.Announce(LysShellAddress.Path, LysShellAddress.Interface, func() map[string]any { return focusProperties(svc.Focus()) })
+	entries := make([]notificationsipc.Entry, len(page))
+	for i, n := range page {
+		actions := make([]fdnotify.Action, len(n.Actions))
+		for j, a := range n.Actions {
+			actions[j] = fdnotify.Action{Key: a.ID, Label: a.Label}
 		}
-	}()
-	return func() {
-		stop()
-		<-done
-		unexport()
-	}, nil
+		entries[i] = notificationsipc.Entry{ID: n.ID, Arrived: n.Added, App: n.AppName, Summary: n.Summary, Body: n.Body, Actions: actions}
+	}
+	return entries, nil
 }
 
-func unixOrZero(t time.Time) int64 {
-	if t.IsZero() {
-		return 0
+func (s served) Dismiss(id uint32) error {
+	if _, err := s.find(id); err != nil {
+		return err
 	}
-	return t.Unix()
+	s.Close(id, Dismissed)
+	return nil
 }
 
-func timeOrZero(seconds int64) (time.Time, error) {
-	if seconds == 0 {
-		return time.Time{}, nil
+func (s served) Clear() { s.DismissAll() }
+
+func (s served) Invoke(ctx context.Context, id uint32, action string) error {
+	n, err := s.find(id)
+	if err != nil {
+		return err
 	}
-	return time.Unix(seconds, 0), nil
+	if _, ok := n.action(action); !ok {
+		return &NoActionError{ID: id, Action: action}
+	}
+	reach, err := s.Reach(ctx, id)
+	if err != nil {
+		return err
+	}
+	if reach != ReachSender {
+		return &SenderGoneError{ID: id, App: n.AppName}
+	}
+	s.InvokeAction(id, action, "")
+	return nil
 }
+
+// NotFoundError is an id of no notification.
+type NotFoundError struct{ ID uint32 }
+
+func (e *NotFoundError) Error() string {
+	return fmt.Sprintf("no notification %d is shown or in the history", e.ID)
+}
+
+func (e *NotFoundError) Unwrap() error { return dbusx.ErrNotFound }
+
+// NoActionError is an action a notification does not offer.
+type NoActionError struct {
+	ID     uint32
+	Action string
+}
+
+func (e *NoActionError) Error() string {
+	return fmt.Sprintf("notification %d offers no action %q", e.ID, e.Action)
+}
+
+func (e *NoActionError) Unwrap() error { return dbusx.ErrNotFound }
+
+// SenderGoneError is a notification whose actions reach nobody any more.
+type SenderGoneError struct {
+	ID  uint32
+	App string
+}
+
+func (e *SenderGoneError) Error() string {
+	return fmt.Sprintf("the actions of notification %d no longer reach %s", e.ID, e.App)
+}
+
+func (e *SenderGoneError) Unwrap() error { return dbusx.ErrUnavailable }

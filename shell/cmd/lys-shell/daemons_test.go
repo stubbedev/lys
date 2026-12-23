@@ -11,12 +11,12 @@ import (
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
 	"github.com/stubbedev/lys/lib/dbustest"
-	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/notifytest"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
 	"github.com/stubbedev/lys/shell/service/notifications"
+	"github.com/stubbedev/lys/shell/service/notificationsipc"
 	"github.com/stubbedev/lys/shell/service/recorder"
 	"github.com/stubbedev/lys/shell/service/recorder/recordertest"
 )
@@ -103,11 +103,12 @@ func TestNotifyCommands(t *testing.T) {
 	svc.Receive(notifications.Request{AppName: "chat", Summary: "Ping", ExpireTimeout: -1})
 	runSteps(t, []step{
 		{[]string{"notify", "list"}, "Notifications:\n  [2] chat: Ping\n  [1] mail: New message\n      Hello there\n"},
-		{[]string{"notify", "status"}, "Notifications: 2\nActive popups: 2\nDo Not Disturb: disabled\nPopup duration: 5000ms\n"},
+		{[]string{"notify", "status"}, "Notifications: 2\nActive popups: 2\nDo Not Disturb: disabled\n"},
 		{[]string{"notify", "dnd"}, "Do Not Disturb: enabled\n"},
 		{[]string{"notify", "dismiss", "1"}, "Dismissed notification 1\n"},
+		{[]string{"notify", "dismiss", "1"}, "Error: Failed to dismiss notification: no notification 1 is shown or in the history\n"},
 		{[]string{"notify", "dismiss-all"}, "Dismissed all notifications\n"},
-		{[]string{"notify", "status"}, "Notifications: 0\nActive popups: 0\nDo Not Disturb: enabled\nPopup duration: 5000ms\n"},
+		{[]string{"notify", "status"}, "Notifications: 0\nActive popups: 0\nDo Not Disturb: enabled\n"},
 	})
 	if id != 1 {
 		t.Errorf("first id = %d", id)
@@ -126,8 +127,7 @@ func serveNotifications(t *testing.T, svc *notifications.Service) {
 }
 
 // TestNotifyListPagesTheWholeHistory pins `notify list` past one D-Bus
-// page: every notification once, newest first, and a page size the
-// daemon does not serve is an error rather than a silent clamp.
+// page: every notification once, newest first.
 func TestNotifyListPagesTheWholeHistory(t *testing.T) {
 	dbustest.Session(t)
 	svc := notifytest.NewService(t)
@@ -137,7 +137,7 @@ func TestNotifyListPagesTheWholeHistory(t *testing.T) {
 	}
 	svc.SetHistoryLimits(memory, notifypolicy.DefaultStoredLimit())
 	serveNotifications(t, svc)
-	const sent = 2 * notifications.MaxPage
+	const sent = 2 * notificationsipc.MaxPage
 	for i := 1; i <= sent; i++ {
 		svc.Receive(notifications.Request{AppName: "app", Summary: "s" + strconv.Itoa(i)})
 	}
@@ -147,13 +147,6 @@ func TestNotifyListPagesTheWholeHistory(t *testing.T) {
 		fmt.Fprintf(&want, "  [%d] app: s%d\n", i, i)
 	}
 	runSteps(t, []step{{[]string{"notify", "list"}, want.String()}})
-
-	shell := dbusx.NewRemote(dbustest.SessionConn(t), notifications.LysShellAddress)
-	for _, limit := range []uint32{0, notifications.MaxPage + 1} {
-		if rows, err := dbusx.Ask[[]notifications.ListRow](t.Context(), shell, "List", limit); err == nil {
-			t.Errorf("List(%d) served %d rows", limit, len(rows))
-		}
-	}
 }
 
 func TestRecorderCommands(t *testing.T) {
@@ -192,7 +185,7 @@ func TestNotifyDndUntil(t *testing.T) {
 		{[]string{"notify", "dnd", "--until", "soon"}, "Error: until \"soon\": want a time of day as HH:MM or a duration such as 30m or 1h\n"},
 		{[]string{"notify", "dnd", "--until", "23:59"}, "Do Not Disturb: enabled until 23:59\n"},
 	})
-	if f := svc.Focus(); !f.On || f.Reason != notifications.FocusUntil || f.Until.Format("15:04") != "23:59" {
+	if f := svc.Focus(); !f.On || f.Reason != notificationsipc.FocusUntil || f.Until.Format("15:04") != "23:59" {
 		t.Errorf("focus after --until = %+v", f)
 	}
 }

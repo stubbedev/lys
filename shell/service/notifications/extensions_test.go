@@ -8,10 +8,8 @@ import (
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/dbustest"
-	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/fdnotify"
-	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -140,34 +138,5 @@ func TestAReplyIsSentAsNotificationRepliedToARealClient(t *testing.T) {
 	}
 	if !slices.Equal(got, []string{"replied", "closed"}) {
 		t.Errorf("signals = %v, want the reply then the close", got)
-	}
-}
-
-func TestTheDoNotDisturbStateIsAnnouncedWhenItChanges(t *testing.T) {
-	bus := dbustest.Start(t)
-	svc := newTestService(t)
-	shellbustest.Serve(t, bus.Conn(t), func(conn *dbus.Conn) (func(), error) { return ServeLysShell(conn, svc) })
-	watcher := bus.Conn(t)
-	signals, stop := dbusxtest.Signals(t, watcher, 4, dbus.WithMatchObjectPath(LysShellAddress.Path), dbus.WithMatchInterface(dbusx.PropertiesInterface))
-	defer stop()
-	svc.SetDND(true)
-	changed, err := dbusx.PropertiesChanged.Decode(waittest.For(t, signals, "the do-not-disturb change"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if changed.Interface != LysShellInterface || changed.Changed["Dnd"].Value() != true || changed.Changed["DndReason"].Value() != "manual" || changed.Changed["DndUntil"].Value() != int64(0) {
-		t.Fatalf("turning do-not-disturb on announced %+v", changed)
-	}
-	if on, err := dbusx.Read(t.Context(), dbusx.NewRemote(watcher, LysShellAddress), Dnd); err != nil || !on {
-		t.Fatalf("Dnd reads %v (%v) after it was announced on", on, err)
-	}
-	svc.Receive(Request{AppName: "app", Summary: "ping"})
-	svc.SetDND(false)
-	changed, err = dbusx.PropertiesChanged.Decode(waittest.For(t, signals, "the do-not-disturb change"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if changed.Changed["Dnd"].Value() != false || changed.Changed["DndReason"].Value() != "off" {
-		t.Fatalf("turning do-not-disturb off announced %+v; a notification is not a do-not-disturb change", changed)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
+	"github.com/stubbedev/lys/shell/service/notificationsipc"
 )
 
 // Verdict is what do-not-disturb lets a notification do.
@@ -32,13 +33,13 @@ func (s *Service) verdictLocked(n *Notification) Verdict {
 	return HistoryOnly
 }
 
-func (s *Service) focusLocked() Focus { return s.focus.evaluate(s.clock.Now()) }
+func (s *Service) focusLocked() notificationsipc.Focus { return s.focus.evaluate(s.clock.Now()) }
 
 // DND reports whether do-not-disturb is on, by hand or by a rule.
 func (s *Service) DND() bool { return s.Focus().On }
 
 // Focus is the do-not-disturb state with why it is on and until when.
-func (s *Service) Focus() Focus {
+func (s *Service) Focus() notificationsipc.Focus {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.focusLocked()

@@ -7,7 +7,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/notifytest"
-	"github.com/stubbedev/lys/shell/service/notifications"
+	"github.com/stubbedev/lys/shell/service/notificationsipc"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -38,7 +38,7 @@ func TestAFullscreenWindowTurnsDoNotDisturbOnWhileItIs(t *testing.T) {
 	a.Invoke(window.Fullscreen)
 	apptest.Until(t, a, "do-not-disturb for the fullscreen window", func() bool {
 		f := svc.Focus()
-		return f.On && f.Reason == notifications.FocusFullscreen
+		return f.On && f.Reason == notificationsipc.FocusFullscreen
 	})
 	a.Invoke(window.Unfullscreen)
 	apptest.Until(t, a, "do-not-disturb off again", func() bool { return !svc.DND() })
@@ -59,7 +59,7 @@ func TestAPortalShareTurnsDoNotDisturbOnAndItsEndRestoresIt(t *testing.T) {
 	f.set(chromeShare)
 	apptest.Until(t, a, "do-not-disturb for the share", func() bool {
 		f := svc.Focus()
-		return f.On && f.Reason == notifications.FocusSharing
+		return f.On && f.Reason == notificationsipc.FocusSharing
 	})
 	f.set()
 	apptest.Until(t, a, "do-not-disturb off after the share", func() bool { return !svc.DND() })

@@ -23,10 +23,13 @@ import (
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/buildinfo"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdnotify"
+	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/clock"
+	"github.com/stubbedev/lys/shell/service/notificationsipc"
 )
 
 // D-Bus identity and server information.
@@ -145,8 +148,8 @@ type Event struct {
 	Notif *Notification
 	ID    uint32
 	// IDs names what one EventRemove took out of the history, in the
-	// order it was asked to. Entries a clear-all found only on disk are
-	// not named, so it can be empty.
+	// order it was asked to. Entries a clear-all found only on disk and
+	// those a lowered limit dropped are not named, so it can be empty.
 	IDs    []uint32
 	Reason ClosedReason
 	// Replaced is an EventAdd that took the place of a notification the
@@ -207,12 +210,13 @@ type Service struct {
 	timers        map[uint32]*popupTimer
 	popupDuration time.Duration
 	focus         focusInputs
-	focusShown    Focus
+	focusShown    notificationsipc.Focus
 	focusStop     func() bool
 	removeExpired bool
 	block         []string
 	events        *feed.Feed[Event]
 	history       *feed.Tick
+	status        *feed.Tick
 	owners        map[uint32]string
 	emit          func(signal string, args ...any)
 	answerRef     RefAnswer
@@ -272,6 +276,7 @@ func NewService(c Clock) *Service {
 		cacheImage:    cacheImage,
 		events:        feed.New[Event](32),
 		history:       feed.NewTick(),
+		status:        feed.NewTick(),
 		clock:         c,
 	}
 }
@@ -329,17 +334,17 @@ const (
 // Reach says how far the actions of notification id reach now: asking
 // the bus whether its sender is still there, once.
 func (s *Service) Reach(ctx context.Context, id uint32) (Reach, error) {
+	n, err := s.find(id)
+	if errors.Is(err, dbusx.ErrNotFound) {
+		return ReachGone, nil
+	}
+	if err != nil {
+		return ReachGone, err
+	}
 	s.mu.Lock()
-	_, ok := s.owners[id]
-	n := s.findLocked(id)
 	answered, present := s.answerRef != nil, s.present
 	s.mu.Unlock()
-	if !ok {
-		n, ok = s.storedOnly(id)
-	}
 	switch {
-	case !ok || n == nil:
-		return ReachGone, nil
 	case n.Ref != "" && answered:
 		return ReachSender, nil
 	case n.Sender == "" || present == nil:
@@ -368,12 +373,26 @@ func (s *Service) Subscribe() (<-chan Event, func()) { return s.events.Subscribe
 // on a tick has seen the last change. stop ends the feed.
 func (s *Service) HistoryChanges() (<-chan struct{}, func()) { return s.history.Subscribe() }
 
+// StatusChanges ticks after each change that Status may show, as
+// HistoryChanges does.
+func (s *Service) StatusChanges() (<-chan struct{}, func()) { return s.status.Subscribe() }
+
+// Status is how many notifications there are and do-not-disturb.
+func (s *Service) Status() notificationsipc.Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return notificationsipc.Status{
+		Count: intconv.Clamp[uint32](s.total), Popups: intconv.Clamp[uint32](len(s.popups)), Focus: s.focusLocked(),
+	}
+}
+
 // notify fans an event out to every subscriber, dropping it for the
 // ones whose buffer is full.
 func (s *Service) notify(ev Event) {
 	if ev.Kind == EventAdd || ev.Kind == EventRemove {
 		feed.Notify(s.history)
 	}
+	feed.Notify(s.status)
 	s.events.Publish(ev)
 }
 
@@ -381,14 +400,14 @@ func (s *Service) notify(ev Event) {
 // (nil: from the newest), newest first: from memory, then, past the
 // in-memory window, from the store by its (timestamp, id) index. A
 // short page is the end of the history.
-func (s *Service) Page(before *Key, limit int) ([]*Notification, error) {
-	if err := checkPageLimit(limit); err != nil {
+func (s *Service) Page(before *notificationsipc.Key, limit int) ([]*Notification, error) {
+	if err := notificationsipc.CheckPage(limit); err != nil {
 		return nil, err
 	}
 	s.mu.Lock()
 	end := len(s.recent)
 	if before != nil {
-		end, _ = slices.BinarySearchFunc(s.recent, *before, func(n *Notification, k Key) int { return n.Key().Compare(k) })
+		end, _ = slices.BinarySearchFunc(s.recent, *before, func(n *Notification, k notificationsipc.Key) int { return n.Key().Compare(k) })
 	}
 	out := make([]*Notification, 0, limit)
 	for i := end - 1; i >= 0 && len(out) < limit; i-- {
@@ -423,13 +442,18 @@ func (s *Service) Count() int {
 // memory, stored on disk. Lowering either applies at once.
 func (s *Service) SetHistoryLimits(memory notifypolicy.MemoryLimit, stored notifypolicy.StoredLimit) {
 	s.mu.Lock()
+	kept := s.total
 	s.memory, s.stored = memory, stored
 	s.evictLocked()
 	prune := s.pruneLocked()
+	dropped := s.total < kept
 	s.persistUnlock(func(st *Store) {
 		_, err := st.Prune(prune)
 		storeErr("prune", err)
 	})
+	if dropped {
+		s.notify(Event{Kind: EventRemove, Reason: Expired})
+	}
 }
 
 // pruneLocked is how many of the oldest stored entries the stored
@@ -464,7 +488,7 @@ func (s *Service) evictLocked() {
 // live only on disk stays only on disk, so the window remains the
 // newest part of the history. The caller holds mu.
 func (s *Service) insertLocked(n *Notification) {
-	i, _ := slices.BinarySearchFunc(s.recent, n.Key(), func(m *Notification, k Key) int { return m.Key().Compare(k) })
+	i, _ := slices.BinarySearchFunc(s.recent, n.Key(), func(m *Notification, k notificationsipc.Key) int { return m.Key().Compare(k) })
 	if i == 0 && len(s.recent) > 0 && s.total > len(s.recent)+1 {
 		return
 	}
@@ -630,33 +654,48 @@ func (s *Service) stampLocked() time.Time {
 // storedOwner is the app owning id in the store, for a replaces_id past
 // the in-memory window.
 func (s *Service) storedOwner(id uint32) (string, bool) {
-	n, ok := s.storedOnly(id)
-	if !ok {
+	n, err := s.storedOnly(id)
+	if err != nil {
+		log.Printf("notifications: %v", err)
+	}
+	if n == nil {
 		return "", false
 	}
 	return n.AppName, true
 }
 
+// find is the notification id shown or in the history, a NotFoundError
+// when it is in neither.
+func (s *Service) find(id uint32) (*Notification, error) {
+	s.mu.Lock()
+	n := s.findLocked(id)
+	s.mu.Unlock()
+	if n != nil {
+		return n, nil
+	}
+	n, err := s.storedOnly(id)
+	if err == nil && n == nil {
+		err = &NotFoundError{ID: id}
+	}
+	return n, err
+}
+
 // storedOnly reads a history entry the in-memory window and the popups
-// do not hold from the store.
-func (s *Service) storedOnly(id uint32) (*Notification, bool) {
+// do not hold from the store, nil when it holds none with id either.
+func (s *Service) storedOnly(id uint32) (*Notification, error) {
 	if id == 0 {
-		return nil, false
+		return nil, nil
 	}
 	s.mu.Lock()
 	_, known := s.owners[id]
 	st, tail := s.store, s.storeTail
 	s.mu.Unlock()
 	if known || st == nil {
-		return nil, false
+		return nil, nil
 	}
 	<-tail
-	n, ok, err := st.Find(id)
-	if err != nil {
-		log.Printf("notifications: %v", err)
-		return nil, false
-	}
-	return n, ok
+	n, _, err := st.Find(id)
+	return n, err
 }
 
 // addPopupLocked shows n as a popup: unless do-not-disturb holds it
@@ -842,10 +881,14 @@ func (s *Service) InvokeAction(id uint32, key, token string) {
 	emit, answer := s.emit, s.answerRef
 	s.mu.Unlock()
 	if !ok {
-		n, ok = s.storedOnly(id)
-	}
-	if !ok {
-		return
+		stored, err := s.storedOnly(id)
+		if err != nil {
+			log.Printf("notifications: %v", err)
+		}
+		if stored == nil {
+			return
+		}
+		n = stored
 	}
 	resident := n != nil && n.Resident
 	if n != nil && n.Ref != "" && answer != nil {

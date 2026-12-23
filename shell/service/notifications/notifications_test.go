@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/shell/service/notificationsipc"
 )
 
 // quietWindow is how long a test watches for an event that must not come.
@@ -261,7 +262,7 @@ func TestDNDIsSavedWhereTheServiceReadIt(t *testing.T) {
 // history is the first page of s's history, newest first.
 func history(t *testing.T, s *Service) []*Notification {
 	t.Helper()
-	got, err := s.Page(nil, MaxPage)
+	got, err := s.Page(nil, notificationsipc.MaxPage)
 	if err != nil {
 		t.Fatal(err)
 	}

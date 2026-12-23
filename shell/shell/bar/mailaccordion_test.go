@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/shell/service/mail"
 	"github.com/stubbedev/lys/shell/service/notifications"
+	"github.com/stubbedev/lys/shell/service/notificationsipc"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -307,7 +308,7 @@ func peekNotice(svc *notifications.Service, id int64) uint32 {
 }
 
 func noticePresent(svc *notifications.Service, id uint32) bool {
-	page, err := svc.Page(nil, notifications.MaxPage)
+	page, err := svc.Page(nil, notificationsipc.MaxPage)
 	if err != nil {
 		return false
 	}

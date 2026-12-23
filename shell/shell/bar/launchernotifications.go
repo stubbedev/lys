@@ -9,6 +9,7 @@ import (
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/notifications"
+	"github.com/stubbedev/lys/shell/service/notificationsipc"
 	"github.com/stubbedev/lys/shell/service/sni"
 	"github.com/stubbedev/lys/shell/shell/notifyui"
 )
@@ -23,7 +24,7 @@ type launcherNotifications struct {
 }
 
 func (n *launcherNotifications) History(context.Context) ([]search.HistoryNotification, error) {
-	page, err := n.svc.Page(nil, notifications.MaxPage)
+	page, err := n.svc.Page(nil, notificationsipc.MaxPage)
 	if err != nil {
 		return nil, err
 	}

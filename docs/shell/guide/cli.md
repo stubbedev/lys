@@ -87,7 +87,7 @@ Sessions are started from the launcher (see [Focus](/shell/guide/launcher#focus)
 | `power status` / `list` / `cycle` | Current profile, available profiles, next profile |
 | `power set PROFILE` | `power-saver`, `balanced` or `performance` |
 | `notify list` / `status` | List notifications, print state |
-| `notify dismiss ID` / `dismiss-all` | Dismiss |
+| `notify dismiss ID` / `dismiss-all` | Dismiss one notification, or empty the history |
 | `notify dnd [--until TIME]` | Toggle Do Not Disturb; `--until` turns it on until `HH:MM` or for `30m`, `1h` |
 | `systray list` / `status` | List tray items, print how many there are |
 | `systray activate ID` | Activate a tray item |
@@ -211,7 +211,7 @@ The shell serves its interfaces under the one name `dev.stubbe.lys.Shell1`, whic
 | `/dev/stubbe/lys/Media` | `dev.stubbe.lys.Media1` |
 | `/dev/stubbe/lys/MTP` | `dev.stubbe.lys.MTP1` |
 | `/dev/stubbe/lys/Nightlight` | `dev.stubbe.lys.Nightlight1` |
-| `/dev/stubbe/lys/Notifications` | `dev.stubbe.lys.Notifications1` |
+| `/dev/stubbe/lys/Notifications` | `dev.stubbe.lys.Notifications1`: `List`, `Dismiss`, `Clear`, `Invoke`, `SetDnd`, `ToggleDnd`, `SetDndUntil`; properties `Count`, `PopupCount`, `Dnd`, `DndReason`, `DndUntil`; signal `Changed` when the history changed |
 | `/dev/stubbe/lys/PortalDialogs` | `dev.stubbe.lys.PortalDialogs1` |
 | `/dev/stubbe/lys/Print` | `dev.stubbe.lys.Print1` |
 | `/dev/stubbe/lys/Recorder` | `dev.stubbe.lys.Recorder1` |

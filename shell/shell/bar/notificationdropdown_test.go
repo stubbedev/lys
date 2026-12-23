@@ -29,6 +29,7 @@ import (
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/notifytest"
 	"github.com/stubbedev/lys/shell/service/notifications"
+	"github.com/stubbedev/lys/shell/service/notificationsipc"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -817,7 +818,7 @@ func TestNotificationDropdownReadsTheHistoryOffTheLoop(t *testing.T) {
 	v := openView(t, ctx, notificationDropdown).(*notificationView)
 	apptest.Until(t, a, "the first page shows", func() bool { return len(v.notifs) == 1 })
 	apptest.On(a, func() bool {
-		v.pageOf = func(before *notifications.Key, limit int) ([]*notifications.Notification, error) {
+		v.pageOf = func(before *notificationsipc.Key, limit int) ([]*notifications.Notification, error) {
 			reads.Add(1)
 			select {
 			case loopGoroutine <- struct{}{}:
@@ -841,7 +842,7 @@ func TestNotificationDropdownReadsTheHistoryOffTheLoop(t *testing.T) {
 func TestReadNotifPagesReportsTheFailure(t *testing.T) {
 	broken := errors.New("store unreadable")
 	calls := 0
-	pageOf := func(_ *notifications.Key, limit int) ([]*notifications.Notification, error) {
+	pageOf := func(_ *notificationsipc.Key, limit int) ([]*notifications.Notification, error) {
 		calls++
 		if calls > 1 {
 			return nil, broken
@@ -853,12 +854,12 @@ func TestReadNotifPagesReportsTheFailure(t *testing.T) {
 		return page, nil
 	}
 	var read []*notifications.Notification
-	more, err := readNotifPages(pageOf, &read, notifications.MaxPage+1)
+	more, err := readNotifPages(pageOf, &read, notificationsipc.MaxPage+1)
 	if !errors.Is(err, broken) || more {
 		t.Errorf("more %v err %v, want the store's error and no more", more, err)
 	}
-	if len(read) != notifications.MaxPage {
-		t.Errorf("read %d, want the %d before the failure kept", len(read), notifications.MaxPage)
+	if len(read) != notificationsipc.MaxPage {
+		t.Errorf("read %d, want the %d before the failure kept", len(read), notificationsipc.MaxPage)
 	}
 	read = nil
 	calls = 0
@@ -879,7 +880,7 @@ func TestNotificationDropdownShowsAFailedRead(t *testing.T) {
 
 	broken := errors.New("store unreadable")
 	onHeadlessLoop(v.ctx.loop, func() bool {
-		v.pageOf = func(*notifications.Key, int) ([]*notifications.Notification, error) { return nil, broken }
+		v.pageOf = func(*notificationsipc.Key, int) ([]*notifications.Notification, error) { return nil, broken }
 		v.rebuild()
 		return true
 	})
@@ -907,7 +908,7 @@ func TestNotificationDropdownKeepsWhatItReadOverAFailedPage(t *testing.T) {
 	v := openView(t, ctx, notificationDropdown).(*notificationView)
 	broken := errors.New("store unreadable")
 	onHeadlessLoop(v.ctx.loop, func() bool {
-		v.pageOf = func(before *notifications.Key, limit int) ([]*notifications.Notification, error) {
+		v.pageOf = func(before *notificationsipc.Key, limit int) ([]*notifications.Notification, error) {
 			if before != nil {
 				return nil, broken
 			}

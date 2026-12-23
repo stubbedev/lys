@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/shell/internal/clock/clocktest"
 	"github.com/stubbedev/lys/shell/service/notifications"
+	"github.com/stubbedev/lys/shell/service/notificationsipc"
 )
 
 // settleTimeout bounds the wait for the service's queued store writes.
@@ -58,7 +59,7 @@ func AttachStore(t *testing.T, svc *notifications.Service) Store {
 func (s Store) Stored(t *testing.T) []*notifications.Notification {
 	t.Helper()
 	s.svc.FlushWrites(settleTimeout)
-	got, err := s.st.Page(nil, notifications.MaxPage)
+	got, err := s.st.Page(nil, notificationsipc.MaxPage)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +69,7 @@ func (s Store) Stored(t *testing.T) []*notifications.Notification {
 // History is the first page of svc's history, newest first.
 func History(t *testing.T, svc *notifications.Service) []*notifications.Notification {
 	t.Helper()
-	got, err := svc.Page(nil, notifications.MaxPage)
+	got, err := svc.Page(nil, notificationsipc.MaxPage)
 	if err != nil {
 		t.Fatal(err)
 	}

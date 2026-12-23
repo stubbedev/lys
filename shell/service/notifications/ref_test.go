@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/shell/service/notificationsipc"
 )
 
 type answered struct{ ref, key, token string }
@@ -41,7 +42,7 @@ func TestDismissRefClosesOnlyNotificationsAboutThatReference(t *testing.T) {
 
 func notifyIDs(t *testing.T, s *Service) map[uint32]bool {
 	t.Helper()
-	page, err := s.Page(nil, MaxPage)
+	page, err := s.Page(nil, notificationsipc.MaxPage)
 	if err != nil {
 		t.Fatal(err)
 	}

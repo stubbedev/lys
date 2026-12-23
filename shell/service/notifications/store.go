@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/shell/service/notificationsipc"
 )
 
 // deleteBatch is the most rows one retention or expiry DELETE removes,
@@ -229,7 +230,7 @@ func (st *Store) deleteBatched(what string, want int, del func(limit int) (sql.R
 
 // Page reads up to limit notifications strictly older than before
 // (nil: from the newest), newest first.
-func (st *Store) Page(before *Key, limit int) ([]*Notification, error) {
+func (st *Store) Page(before *notificationsipc.Key, limit int) ([]*Notification, error) {
 	var (
 		rows *sql.Rows
 		err  error

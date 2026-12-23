@@ -19,6 +19,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/clock/clocktest"
+	"github.com/stubbedev/lys/shell/service/notificationsipc"
 )
 
 func openTestStore(t *testing.T) (*Store, string) {
@@ -60,7 +61,7 @@ func TestStoreRoundTrip(t *testing.T) {
 	}, ExpireTimeout: 5000})
 	settle(svc)
 
-	got, err := st.Page(nil, MaxPage)
+	got, err := st.Page(nil, notificationsipc.MaxPage)
 	if err != nil || len(got) != 1 {
 		t.Fatalf("load = %v, %v", got, err)
 	}
@@ -92,12 +93,12 @@ func TestStoreRoundTrip(t *testing.T) {
 
 	// The row stays until its timeout runs out, then leaves the disk.
 	advance(svc, 5*time.Second-time.Millisecond)
-	if got, err := st.Page(nil, MaxPage); err != nil || len(got) != 1 {
+	if got, err := st.Page(nil, notificationsipc.MaxPage); err != nil || len(got) != 1 {
 		t.Fatalf("store before the expiry = %v, %v", got, err)
 	}
 	advance(svc, time.Millisecond)
 	settle(svc)
-	if got, err := st.Page(nil, MaxPage); err != nil || len(got) != 0 {
+	if got, err := st.Page(nil, notificationsipc.MaxPage); err != nil || len(got) != 0 {
 		t.Errorf("store after the expiry = %v, %v", got, err)
 	}
 }
@@ -129,7 +130,7 @@ func TestStoreFollowsAnExpiryRacingTheArrival(t *testing.T) {
 		}
 		wg.Wait()
 		settle(svc)
-		if got, err := st.Page(nil, MaxPage); err != nil || len(got) != 0 {
+		if got, err := st.Page(nil, notificationsipc.MaxPage); err != nil || len(got) != 0 {
 			t.Fatalf("store after the history expired = %v, %v", got, err)
 		}
 	}
@@ -145,7 +146,7 @@ func TestStoreReadsSignedHintsNullColumnsAndTheImagePath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := st.Page(nil, MaxPage)
+	got, err := st.Page(nil, notificationsipc.MaxPage)
 	if err != nil || len(got) != 1 {
 		t.Fatalf("load = %v, %v", got, err)
 	}
@@ -167,7 +168,7 @@ func TestStoreReadsSignedHintsNullColumnsAndTheImagePath(t *testing.T) {
 	if _, err := st.db.Exec(`UPDATE notifications SET hints = 'not json' WHERE id = 572`); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := st.Page(nil, MaxPage); err != nil || len(got) != 1 || got[0].Urgency != notifymodel.UrgencyNormal {
+	if got, err := st.Page(nil, notificationsipc.MaxPage); err != nil || len(got) != 1 || got[0].Urgency != notifymodel.UrgencyNormal {
 		t.Errorf("broken hints: %v, %v", got, err)
 	}
 }
@@ -176,14 +177,14 @@ func TestStoreReadsSignedHintsNullColumnsAndTheImagePath(t *testing.T) {
 func stored(t *testing.T, st *Store) []*Notification {
 	t.Helper()
 	var out []*Notification
-	var before *Key
+	var before *notificationsipc.Key
 	for {
-		page, err := st.Page(before, MaxPage)
+		page, err := st.Page(before, notificationsipc.MaxPage)
 		if err != nil {
 			t.Fatal(err)
 		}
 		out = append(out, page...)
-		if len(page) < MaxPage {
+		if len(page) < notificationsipc.MaxPage {
 			return out
 		}
 		k := page[len(page)-1].Key()
@@ -254,7 +255,7 @@ func seedRows(t *testing.T, db *sql.DB, n, ties int, base time.Time) {
 func pageAll(t *testing.T, svc *Service, size int) []*Notification {
 	t.Helper()
 	var out []*Notification
-	var before *Key
+	var before *notificationsipc.Key
 	for range 1000 {
 		page, err := svc.Page(before, size)
 		if err != nil {
@@ -311,7 +312,7 @@ func TestMemoryIsBoundedAndOlderEntriesPageIn(t *testing.T) {
 	if inMemory != notifypolicy.MinHistoryMemory || svc.Count() != sent {
 		t.Fatalf("in memory %d of count %d, want %d of %d", inMemory, svc.Count(), notifypolicy.MinHistoryMemory, sent)
 	}
-	for _, size := range []int{1, 4, notifypolicy.MinHistoryMemory, 11, MaxPage} {
+	for _, size := range []int{1, 4, notifypolicy.MinHistoryMemory, 11, notificationsipc.MaxPage} {
 		got := pageAll(t, svc, size)
 		checkNewestFirst(t, got, sent)
 		if got[0].ID != sent || got[sent-1].ID != 1 {
@@ -368,19 +369,19 @@ func TestPagesStoredEntriesWithTiesAcrossTheBoundary(t *testing.T) {
 	if svc.Count() != rows {
 		t.Fatalf("count = %d", svc.Count())
 	}
-	for _, size := range []int{7, 13, MaxPage} {
+	for _, size := range []int{7, 13, notificationsipc.MaxPage} {
 		checkNewestFirst(t, pageAll(t, svc, size), rows)
 	}
 }
 
 func TestPageRefusesABadSize(t *testing.T) {
 	svc := newTestService(t)
-	for _, size := range []int{0, -1, MaxPage + 1} {
+	for _, size := range []int{0, -1, notificationsipc.MaxPage + 1} {
 		if _, err := svc.Page(nil, size); err == nil {
 			t.Errorf("page of %d was served", size)
 		}
 	}
-	if _, err := svc.Page(nil, MaxPage); err != nil {
+	if _, err := svc.Page(nil, notificationsipc.MaxPage); err != nil {
 		t.Errorf("a full page was refused: %v", err)
 	}
 }
@@ -668,7 +669,7 @@ func TestServiceKeepsTheStoreInStep(t *testing.T) {
 	settle(svc)
 	svc.Close(a, Dismissed)
 	settle(svc)
-	got, _ := st.Page(nil, MaxPage)
+	got, _ := st.Page(nil, notificationsipc.MaxPage)
 	if len(got) != 1 || got[0].ID != b {
 		t.Fatalf("store = %v, want only B (A closed, the transient never stored)", got)
 	}
@@ -676,7 +677,7 @@ func TestServiceKeepsTheStoreInStep(t *testing.T) {
 	// A transient replacement takes the stored one off the disk too.
 	svc.Receive(Request{AppName: "chat", ReplacesID: b, Summary: "B again", Hints: map[string]dbus.Variant{"transient": dbus.MakeVariant(true)}})
 	settle(svc)
-	if got, _ := st.Page(nil, MaxPage); len(got) != 0 {
+	if got, _ := st.Page(nil, notificationsipc.MaxPage); len(got) != 0 {
 		t.Errorf("store after a transient replacement = %v", got)
 	}
 
@@ -707,7 +708,7 @@ func TestServiceKeepsTheStoreInStep(t *testing.T) {
 	}
 	svc2.DismissAll()
 	settle(svc2)
-	if got, _ := st2.Page(nil, MaxPage); len(got) != 0 {
+	if got, _ := st2.Page(nil, notificationsipc.MaxPage); len(got) != 0 {
 		t.Errorf("store after dismiss all = %v", got)
 	}
 }
@@ -851,7 +852,7 @@ func TestRestoredExpiryStillFires(t *testing.T) {
 	if svc.Count() != 0 {
 		t.Error("a restored notification never expired")
 	}
-	if got, _ := st.Page(nil, MaxPage); len(got) != 0 {
+	if got, _ := st.Page(nil, notificationsipc.MaxPage); len(got) != 0 {
 		t.Errorf("the expired one stayed on disk: %v", got)
 	}
 }
@@ -1014,11 +1015,11 @@ func TestEveryNotificationHasItsOwnKey(t *testing.T) {
 	if replaced != first {
 		t.Fatalf("the replacement took id %d, want %d", replaced, first)
 	}
-	history, err := svc.Page(nil, MaxPage)
+	history, err := svc.Page(nil, notificationsipc.MaxPage)
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys := map[Key]bool{}
+	keys := map[notificationsipc.Key]bool{}
 	for i, n := range history {
 		if keys[n.Key()] {
 			t.Errorf("%q has the key %v of another notification", n.Summary, n.Key())

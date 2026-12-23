@@ -9,15 +9,11 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
-	"github.com/stubbedev/lys/shell/service/notifications"
+	"github.com/stubbedev/lys/shell/service/notificationsipc"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-type dndState struct {
-	on     bool
-	reason notifications.FocusReason
-	until  time.Time
-}
+type dndState notificationsipc.Focus
 
 type dndStatus string
 
@@ -35,43 +31,46 @@ const (
 )
 
 func (s dndState) status() dndStatus {
-	switch s.reason {
-	case notifications.FocusOff:
+	switch s.Reason {
+	case notificationsipc.FocusOff:
 		return dndOff
-	case notifications.FocusManual:
+	case notificationsipc.FocusManual:
 		return dndManual
-	case notifications.FocusUntil:
+	case notificationsipc.FocusUntil:
 		return dndUntil
-	case notifications.FocusScheduled:
+	case notificationsipc.FocusScheduled:
 		return dndScheduled
-	case notifications.FocusSharing:
+	case notificationsipc.FocusSharing:
 		return dndSharing
-	case notifications.FocusFullscreen:
+	case notificationsipc.FocusFullscreen:
 		return dndFullscreen
-	case notifications.FocusOverride:
+	case notificationsipc.FocusOverride:
 		switch {
-		case s.on && s.until.IsZero():
+		case s.On && s.Until.IsZero():
 			return dndHeldOnOpen
-		case s.on:
+		case s.On:
 			return dndHeldOn
-		case s.until.IsZero():
+		case s.Until.IsZero():
 			return dndHeldOffOpen
 		}
 		return dndHeldOff
 	}
-	panic(fmt.Sprintf("settings: do-not-disturb reason %s", s.reason))
+	panic(fmt.Sprintf("settings: do-not-disturb reason %s", s.Reason))
 }
 
 type dndControl = switchControl[dndState]
 
-type shellDND struct{ shellService }
+type shellDND struct {
+	shellService
+	client *notificationsipc.Client
+}
 
 func openDND(dial func() (*dbus.Conn, error)) (dndControl, error) {
-	svc, err := openShellService(dial, notifications.LysShellAddress)
+	svc, err := openShellService(dial, notificationsipc.Address)
 	if err != nil {
 		return nil, err
 	}
-	return &shellDND{svc}, nil
+	return &shellDND{shellService: svc, client: notificationsipc.NewClient(svc.announced.conn)}, nil
 }
 
 func dialSessionBus() (*dbus.Conn, error) {
@@ -79,15 +78,8 @@ func dialSessionBus() (*dbus.Conn, error) {
 }
 
 func (c *shellDND) read(ctx context.Context) (dndState, error) {
-	var st dndState
-	if err := dbusx.ReadAll(ctx, c.Remote,
-		dbusx.OnProperty(notifications.Dnd, func(on bool) { st.on = on }),
-		dbusx.OnProperty(notifications.DndReason, func(reason notifications.FocusReason) { st.reason = reason }),
-		dbusx.OnProperty(notifications.DndUntil, func(until time.Time) { st.until = until }),
-	); err != nil {
-		return dndState{}, fmt.Errorf("read do-not-disturb from lys-shell: %w", err)
-	}
-	return st, nil
+	status, err := c.client.Status(ctx)
+	return dndState(status.Focus), err
 }
 
 func (c *shellDND) changes(ctx context.Context) (<-chan struct{}, error) {
@@ -95,12 +87,12 @@ func (c *shellDND) changes(ctx context.Context) (<-chan struct{}, error) {
 }
 
 func (c *shellDND) set(ctx context.Context, on bool) error {
-	return c.Call(ctx, "SetDnd", nil, on)
+	return c.client.SetDnd(ctx, on)
 }
 
 var dndSwitch = switchSpec[dndState]{
 	open:        func(k *kit) (switchControl[dndState], error) { return k.dnd() },
-	on:          func(s dndState) bool { return s.on },
+	on:          func(s dndState) bool { return s.On },
 	words:       func(k *kit, s dndState) (string, error) { return dndStatusText(k, s, k.clock.Now()) },
 	label:       "settings-dnd-now",
 	loading:     "settings-shell-asking",
@@ -123,8 +115,8 @@ func notificationsLead(k *kit) widget.Widget {
 func dndStatusText(k *kit, st dndState, now time.Time) (string, error) {
 	var at string
 	var err error
-	if !st.until.IsZero() {
-		at, err = shownTimeOfDay(k.host.timeLocale(), k.store, st.until, now)
+	if !st.Until.IsZero() {
+		at, err = shownTimeOfDay(k.host.timeLocale(), k.store, st.Until, now)
 	}
 	return locale.T().Get("settings-dnd-status", i18n.Str("status", string(st.status())), i18n.Str("time", at)), err
 }

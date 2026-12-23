@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"iter"
 	"math"
 	"strings"
 	"time"
@@ -12,25 +13,30 @@ import (
 	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/mcp"
-	"github.com/stubbedev/lys/shell/service/notifications"
+	"github.com/stubbedev/lys/shell/service/notificationsipc"
 )
 
-type NotificationKey struct {
-	Stamp int64
-	ID    uint32
-}
-
 type NotificationRow struct {
-	ID      uint32 `json:"id"`
-	Stamp   int64  `json:"stamp"`
-	App     string `json:"app"`
-	Summary string `json:"summary"`
-	Body    string `json:"body"`
+	ID      uint32               `json:"id"`
+	Stamp   int64                `json:"stamp"`
+	App     string               `json:"app"`
+	Summary string               `json:"summary"`
+	Body    string               `json:"body"`
+	Actions []NotificationAction `json:"actions,omitempty"`
 }
 
 type NotificationAction struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
+}
+
+func notificationRow(e notificationsipc.Entry) NotificationRow {
+	key := e.Key()
+	actions := make([]NotificationAction, len(e.Actions))
+	for i, a := range e.Actions {
+		actions[i] = NotificationAction(a)
+	}
+	return NotificationRow{ID: key.ID, Stamp: key.Stamp, App: e.App, Summary: e.Summary, Body: e.Body, Actions: actions}
 }
 
 type NotificationPost struct {
@@ -43,17 +49,22 @@ type NotificationPost struct {
 }
 
 type NotificationService interface {
-	List(context.Context, *NotificationKey, uint32) ([]NotificationRow, error)
-	Count(context.Context) (uint32, error)
-	PopupCount(context.Context) (uint32, error)
-	Dnd(context.Context) (bool, error)
-	PopupDuration(context.Context) (uint32, error)
+	List(ctx context.Context, before notificationsipc.Key, limit int) ([]notificationsipc.Entry, error)
+	History(ctx context.Context, page int) iter.Seq2[notificationsipc.Entry, error]
+	Status(context.Context) (notificationsipc.Status, error)
 	Dismiss(context.Context, uint32) error
-	DismissAll(context.Context) error
+	Clear(context.Context) error
 	SetDnd(context.Context, bool) error
-	SetDndUntil(context.Context, int64) error
+	ToggleDnd(context.Context) (bool, error)
+	SetDndUntil(context.Context, time.Time) error
 	Post(context.Context, NotificationPost, bool, time.Duration) (uint32, string, bool, error)
 }
+
+// How far back a search looks, and how much of it at once.
+const (
+	notificationSearchDepth = 1000
+	notificationSearchPage  = 100
+)
 
 type NotificationsGroup struct {
 	svc NotificationService
@@ -87,12 +98,13 @@ func (g *NotificationsGroup) Tools() []mcp.Tool {
 					return mcp.Result{}, err
 				}
 				limit := capped(a.Limit, 50, 200)
-				rows, err := g.svc.List(ctx, before, limit)
+				entries, err := g.svc.List(ctx, before, int(limit))
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				if len(rows) > int(limit) {
-					rows = rows[:limit]
+				rows := make([]NotificationRow, len(entries))
+				for i, e := range entries {
+					rows[i] = notificationRow(e)
 				}
 				return mcp.Result{Data: mcp.Page[NotificationRow]{
 					Items:      rows,
@@ -112,55 +124,35 @@ func (g *NotificationsGroup) Tools() []mcp.Tool {
 				if err := decodeInto(raw, &a); err != nil {
 					return mcp.Result{}, err
 				}
-				limit := capped(a.Limit, 50, 200)
+				limit := int(capped(a.Limit, 50, 200))
 				needle := strings.ToLower(a.Query)
 				var out []NotificationRow
-				var before *NotificationKey
-				for page := 0; page < 10 && len(out) < int(limit); page++ {
-					rows, err := g.svc.List(ctx, before, 100)
+				searched := 0
+				for e, err := range g.svc.History(ctx, notificationSearchPage) {
 					if err != nil {
 						return mcp.Result{}, err
 					}
-					for _, row := range rows {
-						hay := strings.ToLower(row.App + "\n" + row.Summary + "\n" + row.Body)
-						if strings.Contains(hay, needle) {
-							out = append(out, row)
-							if len(out) >= int(limit) {
-								break
-							}
-						}
+					if strings.Contains(strings.ToLower(e.App+"\n"+e.Summary+"\n"+e.Body), needle) {
+						out = append(out, notificationRow(e))
 					}
-					if len(rows) < 100 {
+					searched++
+					if len(out) == limit || searched == notificationSearchDepth {
 						break
 					}
-					last := rows[len(rows)-1]
-					before = &NotificationKey{Stamp: last.Stamp, ID: last.ID}
 				}
 				return mcp.Result{Data: out}, nil
 			},
 		},
 		{
-			Name: "notifications.status", Description: "Read notification counts, do-not-disturb and popup duration.",
+			Name: "notifications.status", Description: "Read notification counts and do-not-disturb.",
 			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
-				count, err := g.svc.Count(ctx)
+				status, err := g.svc.Status(ctx)
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				popups, err := g.svc.PopupCount(ctx)
-				if err != nil {
-					return mcp.Result{}, err
-				}
-				dnd, err := g.svc.Dnd(ctx)
-				if err != nil {
-					return mcp.Result{}, err
-				}
-				duration, err := g.svc.PopupDuration(ctx)
-				if err != nil {
-					return mcp.Result{}, err
-				}
-				return mcp.Result{Data: map[string]any{"count": count, "popups": popups, "dnd": dnd, "popup_duration_ms": duration}}, nil
+				return mcp.Result{Data: map[string]any{"count": status.Count, "popups": status.Popups, "dnd": status.Focus.On}}, nil
 			},
 		},
 		{
@@ -219,7 +211,7 @@ func (g *NotificationsGroup) Tools() []mcp.Tool {
 			Effect:      mcp.EffectDestructive,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
-				if err := g.svc.DismissAll(ctx); err != nil {
+				if err := g.svc.Clear(ctx); err != nil {
 					return mcp.Result{}, err
 				}
 				return mcp.Result{Data: map[string]any{"cleared": true}}, nil
@@ -236,18 +228,11 @@ func (g *NotificationsGroup) Tools() []mcp.Tool {
 				if err := decodeInto(raw, &a); err != nil {
 					return mcp.Result{}, err
 				}
-				cur, err := g.svc.Dnd(ctx)
+				on, err := g.setDnd(ctx, a.Enabled)
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				next := !cur
-				if a.Enabled != nil {
-					next = *a.Enabled
-				}
-				if err := g.svc.SetDnd(ctx, next); err != nil {
-					return mcp.Result{}, err
-				}
-				return mcp.Result{Data: map[string]any{"dnd": next}}, nil
+				return mcp.Result{Data: map[string]any{"dnd": on}}, nil
 			},
 		},
 		{
@@ -261,7 +246,7 @@ func (g *NotificationsGroup) Tools() []mcp.Tool {
 				if err := decodeInto(raw, &a); err != nil {
 					return mcp.Result{}, err
 				}
-				if err := g.svc.SetDndUntil(ctx, a.Until); err != nil {
+				if err := g.svc.SetDndUntil(ctx, time.Unix(a.Until, 0)); err != nil {
 					return mcp.Result{}, err
 				}
 				return mcp.Result{Data: map[string]any{"dnd_until": a.Until}}, nil
@@ -270,69 +255,20 @@ func (g *NotificationsGroup) Tools() []mcp.Tool {
 	}
 }
 
+func (g *NotificationsGroup) setDnd(ctx context.Context, to *bool) (bool, error) {
+	if to == nil {
+		return g.svc.ToggleDnd(ctx)
+	}
+	return *to, g.svc.SetDnd(ctx, *to)
+}
+
 type RealNotifications struct {
-	conn   *dbus.Conn
-	remote dbusx.Remote
+	*notificationsipc.Client
+	conn *dbus.Conn
 }
 
 func NewRealNotifications(conn *dbus.Conn) *RealNotifications {
-	return &RealNotifications{conn: conn, remote: dbusx.NewRemote(conn, notifications.LysShellAddress)}
-}
-
-func (r *RealNotifications) List(ctx context.Context, before *NotificationKey, limit uint32) ([]NotificationRow, error) {
-	var rows []struct {
-		ID      uint32
-		Stamp   int64
-		App     string
-		Summary string
-		Body    string
-	}
-	var err error
-	if before == nil {
-		err = r.remote.Call(ctx, "List", []any{&rows}, limit)
-	} else {
-		err = r.remote.Call(ctx, "ListBefore", []any{&rows}, before.Stamp, before.ID, limit)
-	}
-	if err != nil {
-		return nil, err
-	}
-	out := make([]NotificationRow, len(rows))
-	for i, row := range rows {
-		out[i] = NotificationRow{ID: row.ID, Stamp: row.Stamp, App: row.App, Summary: row.Summary, Body: row.Body}
-	}
-	return out, nil
-}
-
-func (r *RealNotifications) Count(ctx context.Context) (uint32, error) {
-	return dbusx.Read(ctx, r.remote, notifications.Count)
-}
-
-func (r *RealNotifications) PopupCount(ctx context.Context) (uint32, error) {
-	return dbusx.Read(ctx, r.remote, notifications.PopupCount)
-}
-
-func (r *RealNotifications) Dnd(ctx context.Context) (bool, error) {
-	return dbusx.Read(ctx, r.remote, notifications.Dnd)
-}
-
-func (r *RealNotifications) PopupDuration(ctx context.Context) (uint32, error) {
-	return dbusx.Read(ctx, r.remote, notifications.PopupDuration)
-}
-
-func (r *RealNotifications) Dismiss(ctx context.Context, id uint32) error {
-	return r.remote.Call(ctx, "Dismiss", nil, id)
-}
-
-func (r *RealNotifications) DismissAll(ctx context.Context) error {
-	return r.remote.Call(ctx, "DismissAll", nil)
-}
-
-func (r *RealNotifications) SetDnd(ctx context.Context, enabled bool) error {
-	return r.remote.Call(ctx, "SetDnd", nil, enabled)
-}
-
-func (r *RealNotifications) SetDndUntil(ctx context.Context, until int64) error {
-	return r.remote.Call(ctx, "SetDndUntil", nil, until)
+	return &RealNotifications{Client: notificationsipc.NewClient(conn), conn: conn}
 }
 
 func (r *RealNotifications) Post(ctx context.Context, post NotificationPost, wait bool, timeout time.Duration) (uint32, string, bool, error) {
@@ -340,7 +276,7 @@ func (r *RealNotifications) Post(ctx context.Context, post NotificationPost, wai
 		AppName: post.AppName, AppIcon: post.Icon, Summary: post.Summary, Body: post.Body, Timeout: post.Timeout,
 	}
 	for _, a := range post.Actions {
-		msg.Actions = append(msg.Actions, fdnotify.Action{Key: a.Key, Label: a.Label})
+		msg.Actions = append(msg.Actions, fdnotify.Action(a))
 	}
 	if !wait {
 		posted, err := fdnotify.Notify(ctx, r.conn, msg)
@@ -395,16 +331,16 @@ func notificationKey(row NotificationRow) keyset {
 	return keyset{Major: row.Stamp, Minor: int64(row.ID)}
 }
 
-func notificationBefore(cursor string) (*NotificationKey, error) {
+func notificationBefore(cursor string) (notificationsipc.Key, error) {
 	if cursor == "" {
-		return nil, nil
+		return notificationsipc.Key{}, nil
 	}
 	k, err := parseKeyset(cursor)
 	if err != nil {
-		return nil, err
+		return notificationsipc.Key{}, err
 	}
 	if k.Minor < 0 || k.Minor > math.MaxUint32 {
-		return nil, fmt.Errorf("invalid cursor: %q", cursor)
+		return notificationsipc.Key{}, fmt.Errorf("invalid cursor: %q", cursor)
 	}
-	return &NotificationKey{Stamp: k.Major, ID: uint32(k.Minor)}, nil
+	return notificationsipc.Key{Stamp: k.Major, ID: uint32(k.Minor)}, nil
 }

@@ -2,29 +2,29 @@ package bar
 
 import (
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/shell/service/notifications"
+	"github.com/stubbedev/lys/shell/service/notificationsipc"
 )
 
-func focusText(f notifications.Focus) string {
+func focusText(f notificationsipc.Focus) string {
 	at := func(id string) string { return i18n.T(id, i18n.Str("time", i18n.Shell().Time(f.Until))) }
 	switch f.Reason {
-	case notifications.FocusManual:
+	case notificationsipc.FocusManual:
 		return i18n.T("notification-dnd-reason-manual")
-	case notifications.FocusUntil:
+	case notificationsipc.FocusUntil:
 		return at("notification-dnd-reason-until")
-	case notifications.FocusOverride:
+	case notificationsipc.FocusOverride:
 		if f.Until.IsZero() {
 			return i18n.T("notification-dnd-reason-override-open")
 		}
 		return at("notification-dnd-reason-override")
-	case notifications.FocusScheduled:
+	case notificationsipc.FocusScheduled:
 		if f.Until.IsZero() {
 			return i18n.T("notification-dnd-reason-scheduled-open")
 		}
 		return at("notification-dnd-reason-scheduled")
-	case notifications.FocusSharing:
+	case notificationsipc.FocusSharing:
 		return i18n.T("notification-dnd-reason-sharing")
-	case notifications.FocusFullscreen:
+	case notificationsipc.FocusFullscreen:
 		return i18n.T("notification-dnd-reason-fullscreen")
 	}
 	return ""

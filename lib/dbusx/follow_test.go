@@ -327,6 +327,32 @@ func TestTheDescriptorsOfAnAnnouncementAreClosed(t *testing.T) {
 	pipe.RequireEveryCopyClosed(t)
 }
 
+func TestSettledRunsOnceForTheValuesThatCameTogether(t *testing.T) {
+	bus := dbustest.Start(t)
+	conn := bus.Conn(t)
+	serveLevels(t, conn, at(20))
+	f := told{t: t, events: make(chan string, 16)}
+	settled := dbusx.Settled(func() { f.events <- "settled" })
+	properties := []dbusx.Followed{settled, dbusx.OnProperty(levelProperty, f.level), dbusx.OnProperty(dbusx.Plain[bool]("On"), f.on)}
+	r := dbusx.NewRemote(bus.Conn(t), testAddress)
+	if err := dbusx.ReadAll(t.Context(), r, properties...); err != nil {
+		t.Fatal(err)
+	}
+	f.require("level 20 until 60", "on false", "settled")
+	watch, err := dbusx.FollowAll(t.Context(), r, f.failed, properties...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = watch.Stop() }()
+	f.require("level 20 until 60", "on false", "settled")
+	if err := dbusxtest.EmitPropertiesChanged(conn, path, dbusx.ChangedProperties{Interface: iface, Changed: map[string]dbus.Variant{
+		"Level": dbus.MakeVariant(wireLevel{30, 60}), "On": dbus.MakeVariant(true),
+	}, Invalidated: []string{}}); err != nil {
+		t.Fatal(err)
+	}
+	f.require("level 30 until 60", "on true", "settled")
+}
+
 // A follower replaces a watch of the service's PropertiesChanged and of
 // its name's owner on one goroutine: two match rules, and nothing sent
 // or run while nothing changes.

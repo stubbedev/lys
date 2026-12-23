@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/shell/service/notifications"
+	"github.com/stubbedev/lys/shell/service/notificationsipc"
 )
 
 type fakeDND struct {
@@ -34,9 +35,9 @@ func (f *fakeDND) set(_ context.Context, on bool) error {
 	if f.setErr != nil {
 		return f.setErr
 	}
-	f.state = dndState{on: on, reason: notifications.FocusOff}
+	f.state = dndState{On: on, Reason: notificationsipc.FocusOff}
 	if on {
-		f.state.reason = notifications.FocusManual
+		f.state.Reason = notificationsipc.FocusManual
 	}
 	return nil
 }
@@ -60,7 +61,7 @@ func dndStatusOf(status dndStatus, at string) string {
 }
 
 func TestTheDoNotDisturbSwitchShowsAndSetsTheShellsState(t *testing.T) {
-	f := &fakeDND{state: dndState{reason: notifications.FocusOff}}
+	f := &fakeDND{state: dndState{Reason: notificationsipc.FocusOff}}
 	p := dndPanelOf(t, f)
 	if p.toggle.On() || !p.toggle.Enabled() || p.Description() != dndStatusOf(dndOff, "") {
 		t.Fatalf("off reads on %v enabled %v %q", p.toggle.On(), p.toggle.Enabled(), p.Description())
@@ -70,7 +71,7 @@ func TestTheDoNotDisturbSwitchShowsAndSetsTheShellsState(t *testing.T) {
 		t.Fatalf("switching on asked lys-shell for %v", f.sets)
 	}
 	if !p.toggle.On() || p.Description() != dndStatusOf(dndManual, "") || p.status.Visible() {
-		t.Fatalf("after switching on: on %v %q, problem %q", p.toggle.On(), p.Description(), p.status.Text())
+		t.Fatalf("after switching On: on %v %q, problem %q", p.toggle.On(), p.Description(), p.status.Text())
 	}
 	p.close()
 	if !f.closed {
@@ -79,7 +80,7 @@ func TestTheDoNotDisturbSwitchShowsAndSetsTheShellsState(t *testing.T) {
 }
 
 func TestARefusedDoNotDisturbSwitchSaysSoAndKeepsTheState(t *testing.T) {
-	f := &fakeDND{state: dndState{reason: notifications.FocusOff}, setErr: errors.New("access denied")}
+	f := &fakeDND{state: dndState{Reason: notificationsipc.FocusOff}, setErr: errors.New("access denied")}
 	p := dndPanelOf(t, f)
 	p.toggle.SetOn(true)
 	if p.status.kind != stateError || p.status.Text() != locale.T().Get("settings-dnd-refused") || p.toggle.On() {
@@ -105,16 +106,16 @@ func TestTheDoNotDisturbStatusSaysWhyAndUntilWhen(t *testing.T) {
 		state dndState
 		want  string
 	}{
-		"off":                   {dndState{reason: notifications.FocusOff}, dndStatusOf(dndOff, "")},
-		"by hand":               {dndState{on: true, reason: notifications.FocusManual}, dndStatusOf(dndManual, "")},
-		"until tonight":         {dndState{on: true, reason: notifications.FocusUntil, until: tonight}, dndStatusOf(dndUntil, "22:00")},
-		"scheduled to tomorrow": {dndState{on: true, reason: notifications.FocusScheduled, until: tomorrow}, dndStatusOf(dndScheduled, "Fri 07:00")},
-		"sharing":               {dndState{on: true, reason: notifications.FocusSharing}, dndStatusOf(dndSharing, "")},
-		"fullscreen":            {dndState{on: true, reason: notifications.FocusFullscreen}, dndStatusOf(dndFullscreen, "")},
-		"held on":               {dndState{on: true, reason: notifications.FocusOverride, until: tonight}, dndStatusOf(dndHeldOn, "22:00")},
-		"held on, open":         {dndState{on: true, reason: notifications.FocusOverride}, dndStatusOf(dndHeldOnOpen, "")},
-		"held off":              {dndState{reason: notifications.FocusOverride, until: tonight}, dndStatusOf(dndHeldOff, "22:00")},
-		"held off, open":        {dndState{reason: notifications.FocusOverride}, dndStatusOf(dndHeldOffOpen, "")},
+		"off":                   {dndState{Reason: notificationsipc.FocusOff}, dndStatusOf(dndOff, "")},
+		"by hand":               {dndState{On: true, Reason: notificationsipc.FocusManual}, dndStatusOf(dndManual, "")},
+		"until tonight":         {dndState{On: true, Reason: notificationsipc.FocusUntil, Until: tonight}, dndStatusOf(dndUntil, "22:00")},
+		"scheduled to tomorrow": {dndState{On: true, Reason: notificationsipc.FocusScheduled, Until: tomorrow}, dndStatusOf(dndScheduled, "Fri 07:00")},
+		"sharing":               {dndState{On: true, Reason: notificationsipc.FocusSharing}, dndStatusOf(dndSharing, "")},
+		"fullscreen":            {dndState{On: true, Reason: notificationsipc.FocusFullscreen}, dndStatusOf(dndFullscreen, "")},
+		"held on":               {dndState{On: true, Reason: notificationsipc.FocusOverride, Until: tonight}, dndStatusOf(dndHeldOn, "22:00")},
+		"held on, open":         {dndState{On: true, Reason: notificationsipc.FocusOverride}, dndStatusOf(dndHeldOnOpen, "")},
+		"held off":              {dndState{Reason: notificationsipc.FocusOverride, Until: tonight}, dndStatusOf(dndHeldOff, "22:00")},
+		"held off, open":        {dndState{Reason: notificationsipc.FocusOverride}, dndStatusOf(dndHeldOffOpen, "")},
 	} {
 		if got, err := dndStatusText(k, c.state, now); err != nil || got != c.want {
 			t.Errorf("%s reads %q, %v, want %q", name, got, err, c.want)
@@ -130,7 +131,7 @@ func TestTheDoNotDisturbStatusSaysWhyAndUntilWhen(t *testing.T) {
 // description; once the time shows again, the status clears.
 func TestASwitchWhoseTimeCannotBeShownSaysWhy(t *testing.T) {
 	k := testKit(t, "")
-	k.dnd = func() (dndControl, error) { return &fakeDND{state: dndState{reason: notifications.FocusOff}}, nil }
+	k.dnd = func() (dndControl, error) { return &fakeDND{state: dndState{Reason: notificationsipc.FocusOff}}, nil }
 	unclocked := errors.New("read the clock format \"%Q\": unknown directive")
 	spec := dndSwitch
 	spec.words = func(*kit, dndState) (string, error) { return "Off until 22:00", unclocked }
@@ -152,14 +153,14 @@ func TestTheDoNotDisturbClientFollowsLysShellOnItsBus(t *testing.T) {
 	bus := dbustest.Start(t)
 	svc := notifications.NewService(fakeclock.New())
 	t.Cleanup(func() { svc.FlushWrites(10 * time.Second) })
-	shellbustest.Serve(t, bus.Conn(t), func(conn *dbus.Conn) (func(), error) { return notifications.ServeLysShell(conn, svc) })
+	shellbustest.Serve(t, bus.Conn(t), func(conn *dbus.Conn) (func(), error) { return notifications.ServeDaemon(conn, svc) })
 	ctl, err := openDND(func() (*dbus.Conn, error) { return bus.Conn(t), nil })
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = ctl.close() })
 	ctx := t.Context()
-	if st, err := ctl.read(ctx); err != nil || st.on || st.reason != notifications.FocusOff {
+	if st, err := ctl.read(ctx); err != nil || st.On || st.Reason != notificationsipc.FocusOff {
 		t.Fatalf("at the start do-not-disturb reads %+v (%v)", st, err)
 	}
 	ticks, err := ctl.changes(ctx)
@@ -170,12 +171,12 @@ func TestTheDoNotDisturbClientFollowsLysShellOnItsBus(t *testing.T) {
 		t.Fatal(err)
 	}
 	waittest.For(t, ticks, "the change settings made")
-	if st, err := ctl.read(ctx); err != nil || !st.on || st.reason != notifications.FocusManual || !svc.DND() {
+	if st, err := ctl.read(ctx); err != nil || !st.On || st.Reason != notificationsipc.FocusManual || !svc.DND() {
 		t.Fatalf("after switching on do-not-disturb reads %+v (%v), the shell has it %v", st, err, svc.DND())
 	}
 	svc.SetDND(false)
 	waittest.For(t, ticks, "the change the bar made")
-	if st, err := ctl.read(ctx); err != nil || st.on {
+	if st, err := ctl.read(ctx); err != nil || st.On {
 		t.Fatalf("after the shell switched it off do-not-disturb reads %+v (%v)", st, err)
 	}
 }
