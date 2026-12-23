@@ -142,6 +142,7 @@ func main() {
 | --- | --- |
 | One interface under a well-known name | `Serve` with a `Service` |
 | Several interfaces at one path, all or nothing | `Export` with `Interface`s |
+| Several services under one well-known name | `Service.Export` for each, then `Own` once |
 | A well-known name alone | `Own`; `ErrNameTaken` if owned |
 | Computed and writable properties | `Getters`, `Setters` |
 | A property declared once for its server and its clients | `Property`, or `Plain` when its value crosses the bus as it is |

@@ -28,3 +28,15 @@ func RequireTakenNameRefused(t testing.TB, bus *dbustest.Bus, name string, path 
 		t.Fatalf("the refused service left %s exported at %s:\n%s", iface, path, xml)
 	}
 }
+
+// Own takes name on conn, once the test has exported what it serves
+// under it, until release or the end of the test.
+func Own(t testing.TB, conn *dbus.Conn, name string) (release func()) {
+	t.Helper()
+	release, err := dbusx.Own(conn, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
+	return release
+}

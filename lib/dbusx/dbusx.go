@@ -229,12 +229,18 @@ func unexportAll(conn *dbus.Conn, path dbus.ObjectPath, objects []exported) {
 	}
 }
 
+// Export puts s on conn without taking its name, for a name several
+// objects are served under: Own takes it once all of them are exported.
+func (s Service) Export(conn *dbus.Conn) (unexport func(), err error) {
+	return Export(conn, s.Path, Interface{Name: s.Interface, Methods: s.Methods, Properties: s.Properties, Published: s.Published, Signals: s.Signals})
+}
+
 // Serve exports s on conn and takes its well-known name; the returned
 // release drops the name and unexports s. A name already owned is
 // ErrNameTaken (the request does not queue), and leaves nothing
 // exported.
 func Serve(conn *dbus.Conn, s Service) (func(), error) {
-	unexport, err := Export(conn, s.Path, Interface{Name: s.Interface, Methods: s.Methods, Properties: s.Properties, Published: s.Published, Signals: s.Signals})
+	unexport, err := s.Export(conn)
 	if err != nil {
 		return nil, err
 	}

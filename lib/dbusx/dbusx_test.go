@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -101,6 +102,41 @@ func TestServeRefusesAnOwnedName(t *testing.T) {
 	}
 	if err := client.Object(second.Names()[0], path).Call(iface+".Echo", 0, "hi").Err; !isDBusError(err, dbusx.NameUnknownObject) {
 		t.Errorf("Echo on the refused server = %v, want UnknownObject", err)
+	}
+}
+
+func TestServicesExportedUnderOneNameAreAllThereOnceItIsOwned(t *testing.T) {
+	bus := dbustest.Start(t)
+	server, client := bus.Conn(t), bus.Conn(t)
+	const absent = path + "/Absent"
+	paths := []dbus.ObjectPath{path + "/A", path + "/B"}
+	for _, p := range paths {
+		unexport, err := dbusx.Service{Name: name, Path: p, Interface: iface, Methods: echo{}}.Export(server)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(unexport)
+	}
+	echoed := func(p dbus.ObjectPath) error {
+		return dbusx.NewRemote(client, dbusx.Address{Name: name, Path: p, Interface: iface}).Call(t.Context(), "Echo", nil, "hi")
+	}
+	for _, p := range paths {
+		if err := echoed(p); !errors.Is(err, dbusx.ErrNotRunning) {
+			t.Errorf("Echo at %s before the name is owned = %v, want ErrNotRunning", p, err)
+		}
+	}
+	release := dbusxtest.Own(t, server, name)
+	for _, p := range paths {
+		if err := echoed(p); err != nil {
+			t.Errorf("Echo at %s: %v", p, err)
+		}
+	}
+	if err := echoed(absent); !errors.Is(err, dbusx.ErrUnavailable) {
+		t.Errorf("Echo at an object that is not exported = %v, want ErrUnavailable", err)
+	}
+	release()
+	if err := echoed(paths[0]); !errors.Is(err, dbusx.ErrNotRunning) {
+		t.Errorf("Echo after the name is released = %v, want ErrNotRunning", err)
 	}
 }
 
