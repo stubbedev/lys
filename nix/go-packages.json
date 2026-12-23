@@ -16281,6 +16281,7 @@
       "lib/third_party/wayland/wlclient",
       "lib/wlr",
       "power/attention",
+      "shell/internal/clock",
       "shell/service/brightness",
       "shell/service/kbdlight"
     ],
@@ -16295,6 +16296,7 @@
       "time"
     ],
     "testImports": [
+      "desktop/fakeclock",
       "desktop/swaytest",
       "lib/dbusx",
       "lib/logind/logindtest",

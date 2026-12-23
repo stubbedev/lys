@@ -58,7 +58,9 @@ type IdleConfig struct {
 	SuspendAction SleepAction `cfg:"suspend-action"`
 	// Lock the session before the system sleeps (a lid close, a suspend
 	// from any program), and hold the sleep until the lock screen is up, so
-	// the machine always wakes locked.
+	// the machine always wakes locked. With `login.lock.enabled` off the
+	// lock is still asked for, but the sleep is held only for an external
+	// locker that `login.lock.external-confirms` says answers.
 	LockBeforeSleep bool `cfg:"lock-before-sleep"`
 }
 
@@ -88,8 +90,9 @@ func DefaultsIdle() IdleConfig {
 	}
 }
 
-// Policy is the section as the idle service runs it.
-func (c IdleConfig) Policy() idlepolicy.Policy {
+// Policy is the section as the idle service runs it beside the locking that
+// lock configures.
+func (c IdleConfig) Policy(lock LoginLockConfig) idlepolicy.Policy {
 	var p idlepolicy.Policy
 	p.Timeouts[idlepolicy.KeyboardBacklight] = c.KeyboardBacklight.timeouts()
 	p.Timeouts[idlepolicy.Dim] = c.Dim.timeouts()
@@ -98,9 +101,20 @@ func (c IdleConfig) Policy() idlepolicy.Policy {
 	p.Timeouts[idlepolicy.Suspend] = c.Suspend.timeouts()
 	p.Sleep = c.SuspendAction.PowerAction()
 	p.DimPercent = c.DimPercent.share
-	p.LockBeforeSleep = c.LockBeforeSleep
+	p.SleepLock = c.sleepLock(lock)
 	p.Attention = c.Attention.attention()
 	return p
+}
+
+func (c IdleConfig) sleepLock(lock LoginLockConfig) idlepolicy.SleepLock {
+	switch {
+	case !c.LockBeforeSleep:
+		return idlepolicy.SleepAsIs
+	case lock.Enabled, lock.ExternalConfirms:
+		return idlepolicy.SleepAwaitsLock
+	default:
+		return idlepolicy.SleepAsksForLock
+	}
 }
 
 func (t IdleTimeouts) timeouts() idlepolicy.Timeouts {

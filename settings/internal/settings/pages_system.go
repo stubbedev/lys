@@ -56,7 +56,8 @@ func lockPage(*config.Config) pageSpec {
 		header: "settings-page-lock", lead: lockPreview,
 		sections: []sectionSpec{
 			{title: "settings-section-general", rows: []rowSpec{
-				field("login.lock.enabled"), field("login.lock.fingerprint", fingerprintRow),
+				field("login.lock.enabled"), field("login.lock.external-confirms", shownWhen("login.lock.enabled", switchedOff)),
+				field("login.lock.fingerprint", fingerprintRow),
 				field("login.lock.show-media"), field("login.lock.show-battery"), field("login.lock.show-switch-user"),
 			}},
 			{title: "settings-section-background", rows: []rowSpec{

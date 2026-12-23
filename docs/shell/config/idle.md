@@ -32,7 +32,7 @@ swayidle or hypridle instead.
 | `screen-off` | [`IdleTimeouts`](/shell/config/types#idle-timeouts) | `{...}` | Idle time before the outputs power off. Input powers them back on. |
 | `suspend` | [`IdleTimeouts`](/shell/config/types#idle-timeouts) | `{...}` | Idle time before the system sleeps. |
 | `suspend-action` | [`SleepAction`](/shell/config/types#sleep-action) | `"auto"` | How the session sleeps, through logind: the suspend stage, the power menu's Suspend and lys-wm's lid close, which follows a change at once unless lys-wm's `lid_action` names another sleep. |
-| `lock-before-sleep` | bool | `true` | Lock the session before the system sleeps (a lid close, a suspend from any program), and hold the sleep until the lock screen is up, so the machine always wakes locked. |
+| `lock-before-sleep` | bool | `true` | Lock the session before the system sleeps (a lid close, a suspend from any program), and hold the sleep until the lock screen is up, so the machine always wakes locked. With `login.lock.enabled` off the lock is still asked for, but the sleep is held only for an external locker that `login.lock.external-confirms` says answers. |
 
 ## Default configuration
 

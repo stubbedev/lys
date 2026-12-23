@@ -44,6 +44,7 @@ login:
   show-failed-attempts: true
   lock:
     enabled: true
+    external-confirms: false
     lock-on-start: false
     grace-period-ms: 0
     blank-timeout-ms: 0

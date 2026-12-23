@@ -77,6 +77,19 @@ func previewedBackdrop(t *testing.T, k *kit, preview *livePreview) render.ImageI
 	return held.Image.ID
 }
 
+// Who confirms a lock is only a question while another locker takes it.
+func TestAnotherLockerIsAskedAboutOnlyWhileLockingIsOff(t *testing.T) {
+	p := layoutPage(t, testKit(t, ""), "lock")
+	confirms := rowOf(t, p, "login.lock.external-confirms")
+	if confirms.Visible() {
+		t.Error("with lys-shell locking, the page asks about another locker")
+	}
+	setRow(t, p, "login.lock.enabled", false)
+	if !confirms.Visible() {
+		t.Error("with lys-shell's locking off, the page does not ask about another locker")
+	}
+}
+
 func TestTheLockPagePreviewsTheLockScreenItsDraftDraws(t *testing.T) {
 	k := testKit(t, "")
 	p := buildPage(k, lockPage(nil))

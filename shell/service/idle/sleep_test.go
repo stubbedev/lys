@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
@@ -39,17 +40,18 @@ func loginOn(t *testing.T, conn *dbus.Conn) Login {
 	return Login{Manager: m, Session: session}
 }
 
-func startSleepLock(t *testing.T, lockWait time.Duration) *logindtest.Logind {
+func startSleepLock(t *testing.T, lock idlepolicy.SleepLock) (*logindtest.Logind, *fakeclock.Clock) {
 	t.Helper()
 	fake, login := startLogin(t)
-	holdSleepLock(t, fake, login, lockWait)
-	return fake
+	return fake, holdSleepLock(t, fake, login, lock)
 }
 
-// holdSleepLock starts the lock before sleep on login until the test ends.
-func holdSleepLock(t *testing.T, fake *logindtest.Logind, login Login, lockWait time.Duration) {
+// holdSleepLock starts the lock before sleep on login until the test ends,
+// waiting on the clock it returns.
+func holdSleepLock(t *testing.T, fake *logindtest.Logind, login Login, lock idlepolicy.SleepLock) *fakeclock.Clock {
 	t.Helper()
-	stop, err := LockBeforeSleep(login, lockWait)
+	clk := fakeclock.New()
+	stop, err := LockBeforeSleep(login, lock, clk)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,6 +59,7 @@ func holdSleepLock(t *testing.T, fake *logindtest.Logind, login Login, lockWait 
 	if n := fake.Inhibitors.Load(); n != 1 {
 		t.Fatalf("%d sleep inhibitors held after start, want 1", n)
 	}
+	return clk
 }
 
 // readsLockedHint is whether msg asks logind for a session's LockedHint.
@@ -90,7 +93,7 @@ func TestSleepWaitsForTheLockScreenBeforeLettingGo(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	holdSleepLock(t, fake, loginOn(t, conn), 5*time.Second)
+	holdSleepLock(t, fake, loginOn(t, conn), idlepolicy.SleepAwaitsLock)
 	fake.PrepareForSleep(t, true)
 	waittest.For(t, waiting, "the lock before sleep to wait for the lock screen")
 	fake.SetLockedHint(t, display, true)
@@ -109,17 +112,48 @@ func TestSleepWaitsForTheLockScreenBeforeLettingGo(t *testing.T) {
 }
 
 func TestALockScreenThatNeverConfirmsDoesNotHoldSleepForever(t *testing.T) {
-	fake := startSleepLock(t, 300*time.Millisecond)
+	fake, clk := startSleepLock(t, idlepolicy.SleepAwaitsLock)
 	fake.PrepareForSleep(t, true)
+	waittest.Until(t, func() bool { return clk.Armed() == 1 }, "the sleep to be held for the lock screen")
+	clk.Advance(sleepLockWait - time.Nanosecond)
+	if n := fake.Inhibitors.Load(); n != 1 {
+		t.Errorf("%d inhibitors held before the wait is over, want 1", n)
+	}
+	clk.Advance(time.Nanosecond)
 	awaitEvents(t, fake, []logindtest.Event{logindtest.EventInhibit, logindtest.EventLock, logindtest.EventInhibitorReleased})
 	if slices.Contains(fake.Events.Load(), logindtest.EventLockedHint) {
 		t.Error("LockedHint set without a lock screen")
 	}
 }
 
+// With nobody known to confirm the lock, the clock never moves and the sleep
+// is let through all the same.
+func TestASleepNobodyConfirmsTheLockOfIsLetThroughAtOnce(t *testing.T) {
+	fake, clk := startSleepLock(t, idlepolicy.SleepAsksForLock)
+	fake.PrepareForSleep(t, true)
+	awaitEvents(t, fake, []logindtest.Event{logindtest.EventInhibit, logindtest.EventLock, logindtest.EventInhibitorReleased})
+	if n := clk.Armed(); n != 0 {
+		t.Errorf("%d waits armed for a lock nobody confirms", n)
+	}
+	fake.PrepareForSleep(t, false)
+	awaitEvents(t, fake, []logindtest.Event{logindtest.EventInhibit, logindtest.EventLock, logindtest.EventInhibitorReleased, logindtest.EventInhibit})
+}
+
+func TestASleepLeftAsItIsHoldsNothing(t *testing.T) {
+	fake, login := startLogin(t)
+	stop, err := LockBeforeSleep(login, idlepolicy.SleepAsIs, fakeclock.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	if got := fake.Events.Load(); len(got) != 0 {
+		t.Errorf("logind saw %v, want nothing", got)
+	}
+}
+
 func TestStopLetsGoOfTheInhibitor(t *testing.T) {
 	fake, login := startLogin(t)
-	stop, err := LockBeforeSleep(login, time.Second)
+	stop, err := LockBeforeSleep(login, idlepolicy.SleepAwaitsLock, fakeclock.New())
 	if err != nil {
 		t.Fatal(err)
 	}

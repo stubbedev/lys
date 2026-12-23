@@ -480,7 +480,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	}
 	s.backlights = backlights
 	s.down.add(func() { _ = backlights.Close() })
-	idlePolicy, stopIdle := startIdlePolicy(s.system, s.session, backlights, s.cfg.Idle)
+	idlePolicy, stopIdle := startIdlePolicy(s.system, s.session, backlights, s.ctx.Clock, s.cfg)
 	s.idle = idlePolicy
 	s.down.add(stopIdle)
 	if idlePolicy != nil {
@@ -981,7 +981,7 @@ func (s *shellStart) mount() {
 			osdSrv.SetConfig(next)
 			s.backlights.SetExternal(next.Brightness.EnableExternal)
 			if s.idle != nil {
-				s.idle.configure(next.Idle)
+				s.idle.configure(next.Idle, next.Login.Lock)
 			}
 			applyNotificationConfig(s.notifSvc, next.Notification)
 			if s.sounds != nil {

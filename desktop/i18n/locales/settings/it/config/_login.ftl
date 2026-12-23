@@ -32,6 +32,9 @@ settings-login-show-failed-attempts = Mostra i tentativi falliti
 settings-login-lock-enabled = Attivato
     .description = Consente a lys-shell di bloccare la sessione (risponde a loginctl lock-session e a lys-shell lock)
 
+settings-login-lock-external-confirms = Un altro blocco schermo conferma il blocco
+    .description = Il blocco schermo usato al suo posto avvisa logind quando ha bloccato, e la sospensione lo attende, cinque secondi al massimo. Lascia disattivato se non avvisa, altrimenti ogni sospensione attende quel tempo
+
 settings-login-lock-lock-on-start = Blocca all'avvio
     .description = Blocca la sessione appena si avvia la shell, per le configurazioni con accesso automatico in cui la schermata di blocco fa da controllo d'accesso
 

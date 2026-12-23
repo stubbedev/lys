@@ -53,7 +53,7 @@ func TestIdleTimeoutRefusesWhatItCannotCount(t *testing.T) {
 }
 
 func TestIdleDefaultsArmPerPowerSource(t *testing.T) {
-	p := DefaultsIdle().Policy()
+	p := DefaultsIdle().Policy(DefaultsLogin().Lock)
 	ac, battery := p.Arms(idlepolicy.AC), p.Arms(idlepolicy.Battery)
 	if len(ac) != 3 || len(battery) != 5 {
 		t.Fatalf("defaults arm %v on AC and %v on battery", ac, battery)
@@ -67,13 +67,35 @@ func TestIdleDefaultsArmPerPowerSource(t *testing.T) {
 	if battery[4].Stage != idlepolicy.Suspend || battery[4].After != 15*time.Minute {
 		t.Errorf("battery suspend = %+v", battery[4])
 	}
-	if !p.LockBeforeSleep || p.DimPercent.Percent() != 30 {
+	if p.SleepLock != idlepolicy.SleepAwaitsLock || p.DimPercent.Percent() != 30 {
 		t.Errorf("defaults = %+v", p)
 	}
 }
 
+// A sleep is held only for a lock that someone is known to confirm: the
+// shell's own, or an external locker the config says sets the hint.
+func TestASleepIsHeldOnlyForALockThatIsConfirmed(t *testing.T) {
+	for _, tc := range []struct {
+		before, enabled, external bool
+		want                      idlepolicy.SleepLock
+	}{
+		{true, true, false, idlepolicy.SleepAwaitsLock},
+		{true, true, true, idlepolicy.SleepAwaitsLock},
+		{true, false, true, idlepolicy.SleepAwaitsLock},
+		{true, false, false, idlepolicy.SleepAsksForLock},
+		{false, true, true, idlepolicy.SleepAsIs},
+		{false, false, false, idlepolicy.SleepAsIs},
+	} {
+		idle, lock := DefaultsIdle(), DefaultsLogin().Lock
+		idle.LockBeforeSleep, lock.Enabled, lock.ExternalConfirms = tc.before, tc.enabled, tc.external
+		if got := idle.Policy(lock).SleepLock; got != tc.want {
+			t.Errorf("lock-before-sleep %v, enabled %v, external-confirms %v: %v, want %v", tc.before, tc.enabled, tc.external, got, tc.want)
+		}
+	}
+}
+
 func TestTheSuspendActionNamesTheLogindSleepItRuns(t *testing.T) {
-	if got := DefaultsIdle().Policy().Sleep; got != logind.AutoSleep {
+	if got := DefaultsIdle().Policy(DefaultsLogin().Lock).Sleep; got != logind.AutoSleep {
 		t.Errorf("default suspend-action sleeps through %s, want auto", got)
 	}
 	variants := enumVariants(typeOf[SleepAction]())
@@ -89,14 +111,14 @@ func TestTheSuspendActionNamesTheLogindSleepItRuns(t *testing.T) {
 		if err != nil {
 			t.Fatalf("suspend-action %s: %v", raw, err)
 		}
-		if got := cfg.Idle.Policy().Sleep; got.String() != raw {
+		if got := cfg.Idle.Policy(cfg.Login.Lock).Sleep; got.String() != raw {
 			t.Errorf("suspend-action %s sleeps through %s", raw, got)
 		}
 	}
 }
 
 func TestAttentionIsOffByDefaultAndEachVariantReachesThePolicy(t *testing.T) {
-	if got := DefaultsIdle().Policy().Attention; got != idlepolicy.AttentionOff {
+	if got := DefaultsIdle().Policy(DefaultsLogin().Lock).Attention; got != idlepolicy.AttentionOff {
 		t.Errorf("default attention %v, want off: the camera stays unused until chosen", got)
 	}
 	want := map[string]idlepolicy.Attention{
@@ -113,8 +135,8 @@ func TestAttentionIsOffByDefaultAndEachVariantReachesThePolicy(t *testing.T) {
 		if err != nil {
 			t.Fatalf("attention %s: %v", raw, err)
 		}
-		if got, ok := want[raw]; !ok || cfg.Idle.Policy().Attention != got {
-			t.Errorf("attention %s runs %v, want %v", raw, cfg.Idle.Policy().Attention, got)
+		if got, ok := want[raw]; !ok || cfg.Idle.Policy(cfg.Login.Lock).Attention != got {
+			t.Errorf("attention %s runs %v, want %v", raw, cfg.Idle.Policy(cfg.Login.Lock).Attention, got)
 		}
 	}
 	cfg, err := LoadFile(writeFile(t, t.TempDir(), "config.yaml", "idle:\n  attention: always\n"))

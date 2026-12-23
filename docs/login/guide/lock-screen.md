@@ -57,6 +57,7 @@ from a pipe.
 | Key | Type | Default | Effect |
 | --- | --- | --- | --- |
 | `login.lock.enabled` | bool | `true` | Off makes `lys-login lock` exit 4 without locking, and `lys-shell lock` and `lys-lock` fail. The other triggers start no lock screen and leave them to another locker. |
+| `login.lock.external-confirms` | bool | `false` | With `enabled` off: the other locker sets logind's `LockedHint` once it has locked, and lys-shell holds a sleep until it has, five seconds at most. Without it a sleep is not held for a lock. |
 | `login.lock.lock-on-start` | bool | `false` | lys-shell locks as the session starts. |
 | `login.lock.grace-period-ms` | uint | `0` | Pressing Enter within this time after locking unlocks without a password. |
 | `login.lock.blank-timeout-ms` | uint | `0` | Blank the lock screen after this idle time; any key restores it. `0` never blanks. |
@@ -72,10 +73,10 @@ from a pipe.
 
 `lys-login lock` locks at once. lys-desktop's `shell/lockclient` is the other
 side; `cmd/lys-login/lock_test.go` tests the contract against the binary.
-
 `lys-shell lock` and `lys-lock` answer once `locked` came or another lys-login
 turns out to hold the session (exit 3), and fail when the process ends before
 that line.
+
 A lock that has to start its process first shows nothing for as long as that
 takes, so lys-shell keeps one waiting: `lys-login lock --standby` connects to
 the compositor, loads its fonts and theme and makes its background, logs

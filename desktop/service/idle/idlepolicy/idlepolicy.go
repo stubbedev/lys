@@ -109,13 +109,27 @@ func (d DimPercent) Percent() uint8 { return d.percent }
 // Of is level dimmed to this share.
 func (d DimPercent) Of(level float64) float64 { return level * float64(d.percent) / 100 }
 
+// SleepLock is what is done about the session's lock before the system
+// sleeps.
+type SleepLock uint8
+
+const (
+	// SleepAsIs leaves the session as it is.
+	SleepAsIs SleepLock = iota
+	// SleepAsksForLock asks for the lock and lets the system sleep: no
+	// locker is known to say when it has locked.
+	SleepAsksForLock
+	// SleepAwaitsLock asks for the lock and holds the sleep until it is up.
+	SleepAwaitsLock
+)
+
 // Policy is the whole configuration of the idle service.
 type Policy struct {
-	Timeouts        [stageCount]Timeouts
-	DimPercent      DimPercent
-	Sleep           logind.PowerAction
-	LockBeforeSleep bool
-	Attention       Attention
+	Timeouts   [stageCount]Timeouts
+	DimPercent DimPercent
+	Sleep      logind.PowerAction
+	SleepLock  SleepLock
+	Attention  Attention
 }
 
 // Arm is one stage armed on a power source: it runs after After of idle.

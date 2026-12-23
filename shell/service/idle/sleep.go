@@ -9,7 +9,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
 	"github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/shell/internal/clock"
 )
 
 // sleepWho is the inhibitor's owner as `systemd-inhibit --list` shows it.
@@ -17,15 +19,25 @@ const sleepWho = "lys-shell"
 
 const sleepWhy = "Lock the screen before sleep"
 
+// sleepLockWait is how long a sleep is held for the lock screen, counted on
+// the clock LockBeforeSleep is given; logind's own InhibitDelayMaxSec bounds
+// the whole delay.
+const sleepLockWait = 5 * time.Second
+
+var errLockUnconfirmed = fmt.Errorf("no LockedHint within %v", sleepLockWait)
+
 // LockBeforeSleep holds a logind delay inhibitor on sleep, and when the
-// system is about to sleep locks the session and lets go of the inhibitor
-// once the lock screen has set LockedHint, so the machine wakes locked. On
-// wake it takes the inhibitor again. lockWait bounds how long it waits for
-// the lock screen; logind's own InhibitDelayMaxSec bounds the whole delay.
-// It returns once the signal is watched and the inhibitor held; stop ends
-// it and lets go of the inhibitor.
-func LockBeforeSleep(login Login, lockWait time.Duration) (stop func(), err error) {
-	l := &sleepLock{login: login, lockWait: lockWait}
+// system is about to sleep has the session locked and lets go of the
+// inhibitor, under idlepolicy.SleepAwaitsLock once the lock screen has set
+// LockedHint, so the machine wakes locked, or sleepLockWait has passed. On
+// wake it takes the inhibitor again. It returns once the signal is watched
+// and the inhibitor held; stop ends it and lets go of the inhibitor. Under
+// idlepolicy.SleepAsIs it does nothing.
+func LockBeforeSleep(login Login, lock idlepolicy.SleepLock, clk clock.Clock) (stop func(), err error) {
+	if lock == idlepolicy.SleepAsIs {
+		return func() {}, nil
+	}
+	l := &sleepLock{login: login, lock: lock, clock: clk}
 	life, end := context.WithCancel(context.Background())
 	w, err := login.Session.Watch(life, func(e logind.Event, err error) {
 		if err != nil {
@@ -56,8 +68,9 @@ func LockBeforeSleep(login Login, lockWait time.Duration) (stop func(), err erro
 }
 
 type sleepLock struct {
-	login    Login
-	lockWait time.Duration
+	login Login
+	lock  idlepolicy.SleepLock
+	clock clock.Clock
 
 	mu        sync.Mutex
 	inhibitor *os.File
@@ -96,13 +109,21 @@ func (l *sleepLock) follow(ctx context.Context, s logind.Sleep) {
 }
 
 func (l *sleepLock) lockForSleep(ctx context.Context) {
-	locking, cancel := context.WithTimeout(ctx, l.lockWait)
-	defer cancel()
-	if err := l.login.Session.Lock(locking); err != nil {
+	if err := l.login.Session.Lock(ctx); err != nil {
 		log.Printf("idle: lock before sleep: %v", err)
 		return
 	}
-	if err := l.login.Session.WaitLocked(locking); err != nil {
+	if l.lock != idlepolicy.SleepAwaitsLock {
+		return
+	}
+	waiting, giveUp := context.WithCancelCause(ctx)
+	defer giveUp(nil)
+	disarm := l.clock.AfterFunc(sleepLockWait, func() { giveUp(errLockUnconfirmed) })
+	defer disarm()
+	if err := l.login.Session.WaitLocked(waiting); err != nil {
+		if cause := context.Cause(waiting); cause != nil {
+			err = cause
+		}
 		log.Printf("idle: lock before sleep: the lock screen never confirmed: %v", err)
 	}
 }

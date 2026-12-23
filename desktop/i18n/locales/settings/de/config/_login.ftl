@@ -32,6 +32,9 @@ settings-login-show-failed-attempts = Fehlversuche anzeigen
 settings-login-lock-enabled = Aktiviert
     .description = lys-shell die Sitzung sperren lassen (reagiert auf loginctl lock-session und lys-shell lock)
 
+settings-login-lock-external-confirms = Anderer Sperrbildschirm bestätigt die Sperre
+    .description = Der stattdessen verwendete Sperrbildschirm meldet logind, sobald er gesperrt hat, und die Bereitschaft wartet darauf, höchstens fünf Sekunden. Für einen, der das nicht tut, ausgeschaltet lassen, sonst wartet jede Bereitschaft so lange
+
 settings-login-lock-lock-on-start = Beim Start sperren
     .description = Die Sitzung sperren, sobald die Shell startet, für automatische Anmeldungen, bei denen der Sperrbildschirm die Zugangskontrolle ist
 

@@ -56,6 +56,11 @@ type LoginLockConfig struct {
 	// (e.g. hyprlock) is responsible: `lys-shell lock` is refused, and logind's
 	// `Lock` signal and `lock-on-start` start no lock screen.
 	Enabled bool `cfg:"enabled"`
+	// With `enabled` off: the external locker sets logind's `LockedHint` once
+	// it has locked. `idle.lock-before-sleep` then holds a sleep until it has,
+	// five seconds at most. With a locker that does not set the hint, leave
+	// this off, or every sleep waits those five seconds.
+	ExternalConfirms bool `cfg:"external-confirms"`
 	// Lock the session as soon as the shell starts. For autologin setups
 	// (e.g. greetd with no password at boot) where the lock screen is the
 	// access gate: the session comes up locked and requires the password

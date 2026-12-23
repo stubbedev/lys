@@ -4,20 +4,16 @@ import (
 	"context"
 	"log"
 	"sync"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/attention"
+	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/idle"
 	"github.com/stubbedev/lys/shell/service/kbdlight"
 )
-
-// sleepLockWait is how long lock-before-sleep waits for the lock
-// screen.
-const sleepLockWait = 5 * time.Second
 
 type idlePolicy struct {
 	svc      *idle.Service
@@ -25,20 +21,20 @@ type idlePolicy struct {
 	system   *dbus.Conn
 	login    *idle.Login
 	keyboard *kbdlight.Light
+	clock    timeclock.Clock
 
 	mu        sync.Mutex
-	cfg       config.IdleConfig
 	source    idlepolicy.PowerSource
 	stopSleep func()
 }
 
-func startIdlePolicy(system, session *dbus.Conn, backlights idle.Backlights, cfg config.IdleConfig) (*idlePolicy, func()) {
+func startIdlePolicy(system, session *dbus.Conn, backlights idle.Backlights, clk timeclock.Clock, cfg *config.Config) (*idlePolicy, func()) {
 	comp, err := idle.Connect()
 	if err != nil {
 		log.Printf("idle: the built-in idle policy will not run: %v", err)
 		return nil, func() {}
 	}
-	p := &idlePolicy{comp: comp, system: system, login: idleLogin(system)}
+	p := &idlePolicy{comp: comp, system: system, login: idleLogin(system), clock: clk}
 	if p.login != nil {
 		p.keyboard = kbdlight.New(kbdlight.System{Dir: kbdlight.SysfsDir, Session: p.login.Session})
 	}
@@ -49,7 +45,7 @@ func startIdlePolicy(system, session *dbus.Conn, backlights idle.Backlights, cfg
 	p.svc = idle.New(comp, actions)
 	life, stopPower := context.WithCancel(context.Background())
 	powerDone := p.followPowerSource(life)
-	p.configure(cfg)
+	p.configure(cfg.Idle, cfg.Login.Lock)
 	return p, func() {
 		stopPower()
 		<-powerDone
@@ -85,22 +81,22 @@ func idleLogin(system *dbus.Conn) *idle.Login {
 	return &idle.Login{Manager: m, Session: session}
 }
 
-func (p *idlePolicy) configure(cfg config.IdleConfig) {
+func (p *idlePolicy) configure(cfg config.IdleConfig, lock config.LoginLockConfig) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.cfg = cfg
-	if err := p.svc.Configure(cfg.Policy(), cfg.Enable, p.source); err != nil {
+	policy := cfg.Policy(lock)
+	if err := p.svc.Configure(policy, cfg.Enable, p.source); err != nil {
 		log.Printf("idle: %v", err)
 	}
 	p.stopSleepLocked()
-	if !cfg.Enable || !cfg.LockBeforeSleep {
+	if !cfg.Enable || policy.SleepLock == idlepolicy.SleepAsIs {
 		return
 	}
 	if p.login == nil {
 		log.Print("idle: lock-before-sleep needs logind, which is not connected")
 		return
 	}
-	stop, err := idle.LockBeforeSleep(*p.login, sleepLockWait)
+	stop, err := idle.LockBeforeSleep(*p.login, policy.SleepLock, p.clock)
 	if err != nil {
 		log.Printf("idle: %v", err)
 		return

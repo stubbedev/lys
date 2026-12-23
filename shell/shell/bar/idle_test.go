@@ -3,6 +3,7 @@ package bar
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/lib/logind/logindtest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/lib/upower/upowertest"
@@ -170,7 +172,7 @@ func TestIdleTooltipNamesTheNextStageAndWhoHoldsIdle(t *testing.T) {
 	}
 	w := &fixedWatcher{}
 	svc := idle.New(w, &countingDim{})
-	p := config.DefaultsIdle().Policy()
+	p := config.DefaultsIdle().Policy(config.DefaultsLogin().Lock)
 	if err := svc.Configure(p, false, idlepolicy.AC); err != nil {
 		t.Fatal(err)
 	}
@@ -191,6 +193,40 @@ func TestIdleTooltipNamesTheNextStageAndWhoHoldsIdle(t *testing.T) {
 	state.AddHold(idleinhibit.Hold{Owner: ":1.7", App: "chromium"})
 	if got := idleTooltip(svc, state.Status()); got != i18n.T("bar-idle-held-by", i18n.Str("holders", "you, chromium")) {
 		t.Errorf("held: %q", got)
+	}
+}
+
+// A sleep waits for a lock only while the config says who confirms one: with
+// lys-shell's locking off and no other locker named, it goes ahead with the
+// clock standing still.
+func TestASleepIsNotHeldForALockNobodyTakes(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		external bool
+		waits    int
+	}{
+		{"no locker", false, 0},
+		{"an external locker that confirms", true, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const session logind.SessionID = "2"
+			fake := logindtest.Start(t, logindtest.Config{Display: session})
+			cfg := config.Defaults()
+			cfg.Login.Lock.Enabled, cfg.Login.Lock.ExternalConfirms = false, tc.external
+			clk := fakeclock.New()
+			p := &idlePolicy{svc: idle.New(&fixedWatcher{}, &countingDim{}), login: idleLogin(fake.Bus.Conn(t)), clock: clk}
+			p.configure(cfg.Idle, cfg.Login.Lock)
+			t.Cleanup(p.stopSleepLocked)
+			fake.PrepareForSleep(t, true)
+			if tc.waits > 0 {
+				waittest.Until(t, func() bool { return clk.Armed() == tc.waits }, "the sleep to be held for the locker")
+				fake.SetLockedHint(t, session, true)
+			}
+			waittest.Until(t, func() bool { return slices.Contains(fake.Events.Load(), logindtest.EventInhibitorReleased) }, "the sleep to be let through")
+			if n := clk.Armed(); n != 0 {
+				t.Errorf("%d waits still armed once the sleep is let through", n)
+			}
+		})
 	}
 }
 
