@@ -83,6 +83,9 @@ func (s Screen) document(d op.Document) answer {
 			s.line(&out, b)
 		case op.Raw:
 			out.Write(b)
+			if s.Terminal && !bytes.HasSuffix(b, []byte{'\n'}) {
+				out.WriteByte('\n')
+			}
 		}
 	}
 	a.text = out.Bytes()

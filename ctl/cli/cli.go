@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -179,8 +180,8 @@ func (s *session) set(p *op.Param, text string) error {
 }
 
 // setSecret asks a person for the parameter without showing what they
-// type, and takes a script's from standard input. The line's end is not
-// part of it.
+// type, and takes a script's from standard input. The end of a single
+// line is not part of it; that of several is, as a key needs.
 func (s *session) setSecret(p *op.Param) error {
 	read := io.ReadAll
 	if s.HideTyping != nil {
@@ -202,5 +203,13 @@ func (s *session) setSecret(p *op.Param) error {
 	if err != nil {
 		return fmt.Errorf("%s: read standard input: %w", p.Label(), err)
 	}
-	return p.Set(strings.TrimSuffix(strings.TrimSuffix(string(secret), "\n"), "\r"))
+	return p.Set(string(withoutLineEnd(secret)))
+}
+
+func withoutLineEnd(text []byte) []byte {
+	line, ended := bytes.CutSuffix(text, []byte{'\n'})
+	if !ended || bytes.Contains(line, []byte{'\n'}) {
+		return text
+	}
+	return bytes.TrimSuffix(line, []byte{'\r'})
 }

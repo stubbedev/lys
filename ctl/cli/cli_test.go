@@ -227,6 +227,20 @@ func TestCompletions(t *testing.T) {
 	}
 }
 
+func TestATerminalGetsItsPromptOnALineOfItsOwn(t *testing.T) {
+	for _, tc := range []struct {
+		console clitest.Console
+		want    string
+	}{
+		{clitest.Terminal, "\x00red\n"},
+		{clitest.Console{}, "\x00red"},
+	} {
+		if got := tc.console.Run(demo(fullBasket()), "fruit", "paint", "red"); got.Out != tc.want {
+			t.Errorf("got %q, want %q", got.Out, tc.want)
+		}
+	}
+}
+
 func TestTheCompletionScriptsAskTheProgram(t *testing.T) {
 	for _, shell := range []string{"bash", "fish", "zsh"} {
 		got := clitest.Run(demo(fullBasket()), "completion", shell)
@@ -251,7 +265,8 @@ func TestASecretComesFromAPersonOrAPipeAndIsShownNowhere(t *testing.T) {
 	}{
 		{"piped", clitest.Console{Input: "a b\n"}, "--passphrase -", clitest.Outcome{Out: "sealed\n"}, "a b"},
 		{"piped without a line's end", clitest.Console{Input: "a b "}, "--passphrase -", clitest.Outcome{Out: "sealed\n"}, "a b "},
-		{"piped with lines", clitest.Console{Input: "a\nb\r\n"}, "--passphrase=-", clitest.Outcome{Out: "sealed\n"}, "a\nb"},
+		{"piped with lines", clitest.Console{Input: "a\nb\r\n"}, "--passphrase=-", clitest.Outcome{Out: "sealed\n"}, "a\nb\r\n"},
+		{"piped from Windows", clitest.Console{Input: "a b\r\n"}, "--passphrase -", clitest.Outcome{Out: "sealed\n"}, "a b"},
 		{"typed", person("a b\nleft\n"), "--passphrase -", clitest.Outcome{Out: "sealed\n", Err: asked}, "a b"},
 		{"as JSON", clitest.Console{Input: "a b\n"}, "--passphrase - --json", clitest.Outcome{Out: "\"\"\n"}, "a b"},
 		{"an answer after none", person("y\n"), "", clitest.Outcome{Out: "sealed\n", Err: "Seal it without a passphrase? [y/N] "}, ""},

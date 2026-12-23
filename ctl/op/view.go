@@ -126,7 +126,8 @@ type Record struct {
 // left out.
 type Line []Value
 
-// Raw is content to pass on exactly as it is, such as the clipboard's.
+// Raw is content to pass on exactly as it is, such as the clipboard's; a
+// terminal gets the end of its last line too.
 type Raw []byte
 
 func (Table) block()  {}
