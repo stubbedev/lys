@@ -42,6 +42,7 @@ func TestAudioRowsContextMenus(t *testing.T) {
 	waitHeadless(t, ctx.loop, "the output muted", func() bool { s, _ := srv.Sink(1); return s.Mute })
 	doOnLoopOf(ctx, func() { menutest.Choose(t, app, mute) })
 	waitHeadless(t, ctx.loop, "the app muted", func() bool { s, _ := srv.SinkInput(40); return s.Mute })
+	waitHeadless(t, ctx.loop, "the output shown muted", func() bool { return v.output.device.muted })
 	var muted []widget.MenuItem
 	doOnLoopOf(ctx, func() { muted = menutest.RightClick(t, v, v.output.item, audioDropdownSize) })
 	menutest.Entry(t, muted, i18n.T("dropdown-audio-unmute"))
