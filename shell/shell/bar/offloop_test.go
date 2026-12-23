@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/desktop/service/network"
@@ -207,13 +208,18 @@ func (s heldPower) SetActive(ctx context.Context, profile string) error {
 }
 
 type heldBrightness struct {
-	*fakeBrightnessSource
-	h *heldRead
+	*backlighttest.Source
+	h     *heldRead
+	ticks chan struct{}
 }
 
 func (s heldBrightness) Devices(ctx context.Context) ([]brightness.Device, error) {
 	s.h.wait()
-	return s.fakeBrightnessSource.Devices(ctx)
+	return s.Source.Devices(ctx)
+}
+
+func (s heldBrightness) Subscribe(context.Context) (<-chan struct{}, func(), error) {
+	return s.ticks, func() {}, nil
 }
 
 type heldBattery struct {
@@ -254,7 +260,7 @@ func TestHeadlessLoopRunsWhileAReadIsBlocked(t *testing.T) {
 			return ctx.create("power-profiles")
 		}},
 		{name: "brightness", create: func(ctx ModuleContext, h *heldRead, ticks chan struct{}) (Module, error) {
-			ctx.Brightness = heldBrightness{&fakeBrightnessSource{ticks: ticks}, h}
+			ctx.Brightness = heldBrightness{backlighttest.NewSource(), h, ticks}
 			return ctx.create("brightness")
 		}},
 		{name: "battery", create: func(ctx ModuleContext, h *heldRead, ticks chan struct{}) (Module, error) {

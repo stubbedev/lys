@@ -17,7 +17,13 @@ type Source struct {
 	mu      sync.Mutex
 	devices []backlight.Device
 	refusal error
-	writes  int
+	writes  []Write
+}
+
+// Write is one level that was set.
+type Write struct {
+	Device  string
+	Percent float64
 }
 
 // NewSource is a source of devices.
@@ -48,7 +54,7 @@ func (s *Source) Set(_ context.Context, name string, percent float64) error {
 	for i, d := range s.devices {
 		if d.Name == name {
 			s.devices[i].Brightness = backlight.RawLevel(percent, d.Max)
-			s.writes++
+			s.writes = append(s.writes, Write{Device: name, Percent: percent})
 			return nil
 		}
 	}
@@ -81,9 +87,9 @@ func (s *Source) Raw() map[string]uint32 {
 	return levels
 }
 
-// Writes is how many levels were set.
-func (s *Source) Writes() int {
+// Writes is every level that was set, in order.
+func (s *Source) Writes() []Write {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.writes
+	return slices.Clone(s.writes)
 }

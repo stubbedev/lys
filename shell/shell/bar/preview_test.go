@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/fakeclock"
+	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/desktop/service/mpris"
@@ -137,10 +138,10 @@ func dropdownFixtures() []dropdownFixture {
 			return newBtDropdown(*ctx, newFakeBluetooth(btOff)).root
 		}},
 		{"brightness", "brightness", func(t *testing.T, ctx *ModuleContext) widget.Widget {
-			ctx.Brightness = &fakeBrightnessSource{devices: []brightness.Device{
-				{Name: "intel_backlight", Type: brightness.TypeFirmware, Brightness: 50, Max: 100},
-				{Name: "ddcci5", Type: brightness.TypeDDC, Brightness: 10, Max: 100},
-			}}
+			ctx.Brightness = backlighttest.NewSource(
+				brightness.Device{Name: "intel_backlight", Type: brightness.TypeFirmware, Brightness: 50, Max: 100},
+				brightness.Device{Name: "ddcci5", Type: brightness.TypeDDC, Brightness: 10, Max: 100},
+			)
 			return openView(t, *ctx, brightnessDropdown)
 		}},
 		{"calendar", "calendar", func(t *testing.T, ctx *ModuleContext) widget.Widget { return openView(t, *ctx, calendarDropdown) }},

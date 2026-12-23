@@ -9,11 +9,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -29,69 +29,6 @@ func TestBrightnessLabel(t *testing.T) {
 	}
 }
 
-// fakeBrightnessSource is a scripted brightness.Source, safe across
-// the follow goroutine and the test.
-type fakeBrightnessSource struct {
-	mu      sync.Mutex
-	devices []brightness.Device
-	ticks   chan struct{}
-	sets    []brightnessSet
-	// deadlines is each Set's time left when it began, zero for none.
-	deadlines []time.Duration
-	// gate, when set, holds each Set until it receives: a slow display.
-	gate chan struct{}
-}
-
-// brightnessSet is one recorded Set call.
-type brightnessSet struct {
-	name    string
-	percent float64
-}
-
-func (f *fakeBrightnessSource) Devices(context.Context) ([]brightness.Device, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return slices.Clone(f.devices), nil
-}
-
-func (f *fakeBrightnessSource) setDevices(devices []brightness.Device) {
-	f.mu.Lock()
-	f.devices = devices
-	f.mu.Unlock()
-}
-
-func (f *fakeBrightnessSource) Subscribe(context.Context) (<-chan struct{}, func(), error) {
-	return f.ticks, func() {}, nil
-}
-
-func (f *fakeBrightnessSource) Set(ctx context.Context, name string, percent float64) error {
-	f.mu.Lock()
-	f.sets = append(f.sets, brightnessSet{name, percent})
-	var left time.Duration
-	if d, ok := ctx.Deadline(); ok {
-		left = time.Until(d)
-	}
-	f.deadlines = append(f.deadlines, left)
-	gate := f.gate
-	f.mu.Unlock()
-	if gate != nil {
-		<-gate
-	}
-	return nil
-}
-
-func (f *fakeBrightnessSource) recordedDeadlines() []time.Duration {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return slices.Clone(f.deadlines)
-}
-
-func (f *fakeBrightnessSource) recorded() []brightnessSet {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return slices.Clone(f.sets)
-}
-
 func TestBrightnessModuleShowsAverageAndRestyles(t *testing.T) {
 	cfg := config.Defaults()
 	cv, err := config.ParseColorValue("status-warning")
@@ -101,13 +38,10 @@ func TestBrightnessModuleShowsAverageAndRestyles(t *testing.T) {
 	above := config.ThresholdEntry{Above: ptrF(80), LabelColor: &cv}
 	cfg.Brightness.Thresholds = []config.ThresholdEntry{above}
 
-	source := &fakeBrightnessSource{
-		devices: []brightness.Device{
-			{Brightness: 4000, Max: 10000},
-			{Brightness: 6000, Max: 10000},
-		},
-		ticks: make(chan struct{}, 2),
-	}
+	source := backlighttest.NewSource(
+		brightness.Device{Brightness: 4000, Max: 10000},
+		brightness.Device{Brightness: 6000, Max: 10000},
+	)
 	style := computeStyle(cfg, styling.Default())
 	m := &brightnessModule{
 		ctx:    headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style}),
@@ -124,7 +58,7 @@ func TestBrightnessModuleShowsAverageAndRestyles(t *testing.T) {
 		t.Errorf("the threshold colored the button at 50%%: %q", m.btn.InlineStyle())
 	}
 
-	source.setDevices([]brightness.Device{{Brightness: 9000, Max: 10000}})
+	source.Replug(brightness.Device{Brightness: 9000, Max: 10000})
 	if err := readAndApply(m.source.Devices, m.apply); err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +72,7 @@ func TestBrightnessModuleShowsAverageAndRestyles(t *testing.T) {
 
 func TestBrightnessNoDevicesShowsDashes(t *testing.T) {
 	cfg := config.Defaults()
-	source := &fakeBrightnessSource{ticks: make(chan struct{}, 1)}
+	source := backlighttest.NewSource()
 	style := computeStyle(cfg, styling.Default())
 	m := &brightnessModule{
 		ctx:    headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style}),
@@ -197,7 +131,7 @@ func TestBrightnessModuleIconFollowsTheLevel(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Brightness.LevelIcons = []string{"low", "high"}
 	ctx := newTestContext(t, cfg)
-	source := &fakeBrightnessSource{devices: []brightness.Device{{Brightness: 9000, Max: 10000}}}
+	source := backlighttest.NewSource(brightness.Device{Brightness: 9000, Max: 10000})
 	ctx.Brightness = source
 	module, err := createOnHeadlessLoop("brightness", ctx)
 	if err != nil {
@@ -207,7 +141,7 @@ func TestBrightnessModuleIconFollowsTheLevel(t *testing.T) {
 	if m.icon == nil || m.icon.Name() != "high" {
 		t.Fatalf("icon at 90%% = %v, want high", m.icon)
 	}
-	source.setDevices(nil)
+	source.Replug()
 	if err := readAndApply(m.source.Devices, m.apply); err != nil {
 		t.Fatal(err)
 	}
@@ -222,24 +156,24 @@ func TestBrightnessStepActionHoldsTheConfiguredFloor(t *testing.T) {
 		t.Fatalf("default min-brightness = %d, want 5", cfg.Brightness.MinBrightness)
 	}
 	ctx := newTestContext(t, cfg)
-	source := &fakeBrightnessSource{devices: []brightness.Device{
-		{Name: "panel", Brightness: 80, Max: 1000},
-		{Name: "monitor", Brightness: 50, Max: 100},
-	}}
+	source := backlighttest.NewSource(
+		brightness.Device{Name: "panel", Brightness: 80, Max: 1000},
+		brightness.Device{Name: "monitor", Brightness: 50, Max: 100},
+	)
 	ctx.Brightness = source
 	runClickAction(ctx, config.ParseClickAction("brightness:-10"))
-	waitForSets := func(n int) []brightnessSet {
+	waitForSets := func(n int) []backlighttest.Write {
 		t.Helper()
-		waittest.Until(t, func() bool { return len(source.recorded()) >= n }, fmt.Sprintf("%d brightness writes", n))
-		return source.recorded()
+		waittest.Until(t, func() bool { return len(source.Writes()) >= n }, fmt.Sprintf("%d brightness writes", n))
+		return source.Writes()
 	}
-	want := []brightnessSet{{"panel", 5}, {"monitor", 40}}
+	want := []backlighttest.Write{{Device: "panel", Percent: 5}, {Device: "monitor", Percent: 40}}
 	if got := waitForSets(2); !slices.Equal(got, want) {
 		t.Errorf("-10 wrote %v, want %v", got, want)
 	}
 	runClickAction(ctx, config.ParseClickAction("brightness:5"))
-	if got := waitForSets(4)[2:]; !slices.Equal(got, []brightnessSet{{"panel", 13}, {"monitor", 55}}) {
-		t.Errorf("+5 wrote %v, want steps from each rounded level", got)
+	if got := waitForSets(4)[2:]; !slices.Equal(got, []backlighttest.Write{{Device: "panel", Percent: 10}, {Device: "monitor", Percent: 45}}) {
+		t.Errorf("+5 wrote %v, want a step from the level each took", got)
 	}
 }
 
@@ -288,7 +222,7 @@ func TestBrightnessModuleShowsWhoSetsTheBacklight(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Brightness.LevelIcons = []string{"low", "high"}
 	ctx := newTestContext(t, cfg)
-	ctx.Brightness = &fakeBrightnessSource{devices: []brightness.Device{{Brightness: 9000, Max: 10000}}}
+	ctx.Brightness = backlighttest.NewSource(brightness.Device{Brightness: 9000, Max: 10000})
 	auto := &fakeAutoBrightness{}
 	ctx.AutoBrightness = auto
 	module, err := createOnHeadlessLoop("brightness", ctx)
@@ -335,7 +269,7 @@ func TestBrightnessModuleWithoutAutomaticBrightness(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Brightness.LevelIcons = []string{"low", "high"}
 	ctx := newTestContext(t, cfg)
-	ctx.Brightness = &fakeBrightnessSource{devices: []brightness.Device{{Brightness: 2000, Max: 10000}}}
+	ctx.Brightness = backlighttest.NewSource(brightness.Device{Brightness: 2000, Max: 10000})
 	module, err := createOnHeadlessLoop("brightness", ctx)
 	if err != nil {
 		t.Fatal(err)

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
@@ -58,7 +59,7 @@ var sliderDropdowns = []struct {
 		return treetest.WithClass(f.view, "dashboard-slider")[0].(sliderKnob)
 	}, 40},
 	{"brightness", brightnessDropdown, func(_ *testing.T, ctx *ModuleContext) {
-		ctx.Brightness = &fakeBrightnessSource{devices: []brightness.Device{{Name: "intel_backlight", Type: brightness.TypeFirmware, Brightness: 4000, Max: 10000}}, ticks: make(chan struct{})}
+		ctx.Brightness = backlighttest.NewSource(brightness.Device{Name: "intel_backlight", Type: brightness.TypeFirmware, Brightness: 4000, Max: 10000})
 	}, func(f *frameDropdown) sliderKnob {
 		return f.view.(*brightnessView).slider.Knob
 	}, 40},

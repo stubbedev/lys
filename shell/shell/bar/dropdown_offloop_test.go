@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
@@ -75,7 +76,7 @@ func (f *stuckProfiles) Subscribe(context.Context) (<-chan struct{}, func() erro
 }
 
 type stuckBrightness struct {
-	fakeBrightnessSource
+	*backlighttest.Source
 	*stuckCalls
 }
 

@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
@@ -52,7 +53,7 @@ func servicedContext(t *testing.T, cfg *config.Config) ModuleContext {
 	t.Helper()
 	ctx := newTestContext(t, cfg)
 	ctx.Screenshot = func(config.ScreenshotMode, string) {}
-	ctx.Brightness = &fakeBrightnessSource{ticks: make(chan struct{})}
+	ctx.Brightness = backlighttest.NewSource()
 	ctx.Pulse = &fakePulseSource{err: errors.New("no sink"), ticks: make(chan struct{})}
 	ctx.IdleInhibit = idleinhibit.NewState(fakeclock.New(), inhibitduration.Duration{})
 	ctx.Notifications = notifytest.NewService(t)

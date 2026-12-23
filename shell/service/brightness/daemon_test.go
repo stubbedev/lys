@@ -73,7 +73,7 @@ func TestTheDaemonRefusesUnderTheSharedNames(t *testing.T) {
 			t.Errorf("%s(%q, %v) = %v, want %s", c.method, c.output, c.percent, err, c.name)
 		}
 	}
-	if n := src.Writes(); n != 0 {
+	if n := len(src.Writes()); n != 0 {
 		t.Errorf("refused calls wrote %d levels", n)
 	}
 	if _, err := client.Set(t.Context(), "", Relative(5)); err != nil {

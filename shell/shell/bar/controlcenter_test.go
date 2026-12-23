@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/service/network"
@@ -61,7 +62,7 @@ func controlCenterContext(t *testing.T, cfg *config.Config) ModuleContext {
 	ctx.Notifications = notifytest.NewService(t)
 	ctx.Notifications.SetDND(false)
 	ctx.Pulse = listedPulse{&fakePulseSource{dev: pulse.Device{Description: "Speakers", Volume: pct(40)}, ticks: make(chan struct{}, 2)}}
-	ctx.Brightness = &fakeBrightnessSource{devices: []brightness.Device{{Name: "intel_backlight", Type: brightness.TypeRaw, Brightness: 50, Max: 100}}, ticks: make(chan struct{}, 2)}
+	ctx.Brightness = backlighttest.NewSource(brightness.Device{Name: "intel_backlight", Type: brightness.TypeRaw, Brightness: 50, Max: 100})
 	ctx.Media = newFakeMedia(mpris.Player{BusName: "org.mpris.MediaPlayer2.x", Title: "Song", Artist: "Band", State: mpris.StatePlaying})
 	return ctx
 }
@@ -175,7 +176,7 @@ func TestControlCenterHidesWhatHasNoDevice(t *testing.T) {
 
 	ctx = controlCenterContext(t, cfg)
 	ctx.Bluetooth = newFakeBluetooth(bluetooth.State{Available: false})
-	ctx.Brightness = &fakeBrightnessSource{ticks: make(chan struct{}, 2)}
+	ctx.Brightness = backlighttest.NewSource()
 	v = openControlCenter(t, ctx, laptopRadios())
 	if controlTileTitled(v, i18n.T("dropdown-dashboard-bluetooth")) != nil {
 		t.Error("the Bluetooth tile shows while BlueZ has no adapter")

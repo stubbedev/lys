@@ -105,7 +105,7 @@ func TestSetAndLevelRefuseWhatTheyCannotReach(t *testing.T) {
 	if _, err := laptop(src).Set(t.Context(), "eDP-1", Relative(10)); err == nil || err.Error() != "brightness: set intel_backlight on eDP-1: logind: access denied" {
 		t.Errorf("a failed write: %v", err)
 	}
-	if n := src.Writes(); n != 0 {
+	if n := len(src.Writes()); n != 0 {
 		t.Errorf("%d levels written", n)
 	}
 }

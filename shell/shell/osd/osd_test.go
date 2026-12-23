@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/osdview"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
@@ -309,25 +310,17 @@ func TestAudioEventsDedupe(t *testing.T) {
 	}
 }
 
-// fakeLight scripts the backlights.
-type fakeLight struct {
-	brightness.Source
-	devices []brightness.Device
-}
-
-func (f *fakeLight) Devices(context.Context) ([]brightness.Device, error) { return f.devices, nil }
-
 func TestBrightnessEventsShowTheDevicesThatMoved(t *testing.T) {
 	panel := func(pct uint32) brightness.Device { return brightness.Device{Name: "panel", Brightness: pct, Max: 100} }
 	monitor := func(pct uint32) brightness.Device {
 		return brightness.Device{Name: "monitor", Brightness: pct, Max: 100}
 	}
-	src := &fakeLight{devices: []brightness.Device{panel(20), monitor(60)}}
+	src := backlighttest.NewSource(panel(20), monitor(60))
 	var b brightnessEvents
 	if ev, ok := b.next(context.Background(), src); ok {
 		t.Fatalf("the seeding read flashed %+v", ev)
 	}
-	src.devices = []brightness.Device{panel(20), monitor(80)}
+	src.Replug(panel(20), monitor(80))
 	ev, ok := b.next(context.Background(), src)
 	if !ok || ev != osdview.Slider("Brightness", osdview.BrightnessIcon, 80, false) {
 		t.Fatalf("one monitor moved: %+v %v, want its 80%%, not the 50%% average", ev, ok)
@@ -335,15 +328,15 @@ func TestBrightnessEventsShowTheDevicesThatMoved(t *testing.T) {
 	if ev, ok := b.next(context.Background(), src); ok {
 		t.Errorf("unchanged levels flashed %+v", ev)
 	}
-	src.devices = []brightness.Device{panel(30), monitor(90)}
+	src.Replug(panel(30), monitor(90))
 	if ev, ok := b.next(context.Background(), src); !ok || ev != osdview.Slider("Brightness", osdview.BrightnessIcon, 60, false) {
 		t.Errorf("both moved: %+v %v, want their 60%% average", ev, ok)
 	}
-	src.devices = append(src.devices, brightness.Device{Name: "hotplugged", Brightness: 10, Max: 100})
+	src.Replug(panel(30), monitor(90), brightness.Device{Name: "hotplugged", Brightness: 10, Max: 100})
 	if ev, ok := b.next(context.Background(), src); ok {
 		t.Errorf("a device appearing flashed %+v", ev)
 	}
-	src.devices = nil
+	src.Replug()
 	if ev, ok := b.next(context.Background(), src); ok {
 		t.Errorf("no backlights flashed %+v", ev)
 	}

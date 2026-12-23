@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/shell/service/nightlight"
@@ -29,7 +30,7 @@ type nightlightDropdown struct {
 func newNightlightDropdown(t *testing.T, cfg *config.Config, env sunsetEnv) nightlightDropdown {
 	t.Helper()
 	ctx := newTestContext(t, cfg)
-	ctx.Brightness = &fakeBrightnessSource{}
+	ctx.Brightness = backlighttest.NewSource()
 	writes := &[]configWrite{}
 	saveFail := new(error)
 	ctx.SetConfig = func(path string, value any, done func(error)) {
@@ -277,7 +278,7 @@ func withTemperature(cfg *config.Config, kelvin uint32) *config.Config {
 
 func TestBrightnessDropdownWithoutANightLight(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
-	ctx.Brightness = &fakeBrightnessSource{}
+	ctx.Brightness = backlighttest.NewSource()
 	v := openView(t, ctx, brightnessDropdown).(*brightnessView)
 	if v.night != nil || len(treetest.WithClass(v, "brightness-nightlight")) != 0 {
 		t.Error("a night light card without a night light")
