@@ -14,18 +14,16 @@ import (
 //
 //   - keys are matched canonical first, then aliases, then deprecated
 //     aliases (which log a deprecation warning);
-//   - a config file key no field of its section reads is a warning
-//     diagnostic at its path, and a section given a non-table value is
-//     ignored, but an unknown key inside a leaf's value struct fails
-//     that leaf's decode; a key the shell no longer reads (removedKeys)
-//     is an error diagnostic naming where its setting went;
+//   - a key no field of its section reads is a warning diagnostic at its
+//     path, but an unknown key inside a leaf's value struct fails that
+//     leaf's decode; a key the shell no longer reads (removedKeys) is an
+//     error diagnostic naming where its setting went;
 //   - a command line that names a command lys no longer has is a
 //     diagnostic with what took over, which it is read as where lys itself
 //     wrote the line (formercommand);
-//   - a leaf that fails to decode is a diagnostic and keeps its lower
-//     layer's value. On the config layer the rest still applies; on the
-//     runtime layer the first failure stops the walk and is returned,
-//     like the derive's `?`.
+//   - a leaf that fails to decode, and a section given a value that is no
+//     table, is a diagnostic and keeps its lower layer's value. The rest
+//     still applies.
 //
 // Effective values follow runtime > config > default because layers
 // apply in that order and each leaf replaces its value wholesale.
@@ -35,18 +33,35 @@ type layerKind int
 const (
 	configLayer layerKind = iota
 	runtimeLayer
+	// runtimeChange is one change of the runtime layer: whoever makes it
+	// is told of an unknown key by the error that refuses it.
+	runtimeChange
 )
 
 type layerApply struct {
 	kind layerKind
 	sink DiagnosticSink
-	// staged collects the runtime leaves that applied, at their
-	// canonical paths, as encoded values — what ExtractRuntimeValues
-	// persists.
+	// staged collects the leaves that applied, at their canonical paths,
+	// as encoded values; nil collects none.
 	staged *table
+	// refused collects what did not apply.
+	refused []refusal
 	// overridden reports whether a runtime override is active at a
 	// path; the config layer warns that its value is shadowed.
 	overridden func(path string) bool
+}
+
+// refusal is a value of a parsed tree that the config did not take.
+type refusal struct {
+	// path is the canonical path of the field it is for, or where a key is
+	// that names no field.
+	path string
+	// section is the canonical path of the section it was written in, and
+	// key the key it was written under.
+	section, key string
+	value        any
+	// err is why the field refused it, nil for a key that names none.
+	err *RuntimeValueError
 }
 
 // RuntimeValueError is a runtime-layer value that failed to decode:
@@ -69,15 +84,11 @@ func joinPath(parent, key string) string {
 	return parent + "." + key
 }
 
-// applyContainer applies tree v onto the container struct dst.
-func (a *layerApply) applyContainer(dst reflect.Value, v any, path string) error {
-	if !isTable(v) {
-		return nil
-	}
+// applyContainer applies tree v, a table or none, onto the container
+// struct dst.
+func (a *layerApply) applyContainer(dst reflect.Value, v any, path string) {
 	a.reportRemoved(v, path)
-	if a.kind == configLayer {
-		a.reportUnknown(dst.Type(), v, path)
-	}
+	a.refuseUnknown(dst.Type(), v, path)
 	for _, f := range fieldsOf(dst.Type()) {
 		if f.nolayer {
 			continue
@@ -93,73 +104,76 @@ func (a *layerApply) applyContainer(dst reflect.Value, v any, path string) error
 			}
 			field := dst.FieldByIndex(f.index)
 			var err error
-			if isContainer(f.typ) {
-				err = a.applyContainer(field, val, child)
-			} else {
+			switch {
+			case !isContainer(f.typ):
 				err = a.applyLeaf(field, val, child, f.semantic)
+			case isTable(val):
+				a.applyContainer(field, val, child)
+			default:
+				err = invalidType(val, "a section")
 			}
 			if err != nil {
-				return err
+				a.refuse(refusal{path: child, section: path, key: key, value: val}, err)
 			}
 			break
 		}
 	}
-	return nil
 }
 
-// reportUnknown sinks a warning for each key of the section tree at
-// path that no field of the container t reads and that is not a
-// removed key, which reportRemoved already names.
-func (a *layerApply) reportUnknown(t reflect.Type, tree any, path string) {
+// refuseUnknown refuses each key of the section tree at path that no
+// field of the container t reads, with a warning unless it is a removed
+// key, which reportRemoved already names.
+func (a *layerApply) refuseUnknown(t reflect.Type, tree any, path string) {
 	fields := fieldsOf(t)
-	keys, _, _ := tableEntries(tree)
+	keys, get, _ := tableEntries(tree)
 	for _, key := range keys {
-		if readsKey(fields, key) || slices.ContainsFunc(removedKeys.Get()[path], func(r removedKey) bool { return r.key == key }) {
+		if readsKey(fields, key) {
+			continue
+		}
+		at := joinPath(path, key)
+		a.refused = append(a.refused, refusal{path: at, section: path, key: key, value: get(key)})
+		if a.kind == runtimeChange || slices.ContainsFunc(removedKeys.Get()[path], func(r removedKey) bool { return r.key == key }) {
 			continue
 		}
 		a.sink(Diagnostic{Kind: DiagnosticWarning, Title: "unknown config key"}.
-			field("Field", joinPath(path, key)).
+			field("Field", at).
 			field("Error", unknownFieldError(fields).Error()))
 	}
 }
 
+// refuse reports r, which its field refuses with err.
+func (a *layerApply) refuse(r refusal, err error) {
+	title := "invalid runtime value"
+	if a.kind == configLayer {
+		title = "invalid config value"
+	}
+	at, cause := failedPath(r.path, err)
+	a.sink(Diagnostic{Kind: DiagnosticError, Title: title}.
+		field("Field", at).
+		field("Error", strings.TrimSpace(cause.Error())).
+		field("Value", formatDiagnosticValue(r.value)))
+	r.err = &RuntimeValueError{Path: at, Err: cause}
+	a.refused = append(a.refused, r)
+}
+
 func (a *layerApply) applyLeaf(dst reflect.Value, v any, path, semantic string) error {
 	decoded, err := decodeLeaf(dst.Type(), v)
-	if err == nil {
-		err = a.replaceFormerCommands(decoded, path, semantic)
-	}
 	if err != nil {
-		title := "invalid config value"
-		if a.kind == runtimeLayer {
-			title = "invalid runtime value"
-		}
-		at, cause := failedPath(path, err)
-		a.sink(Diagnostic{Kind: DiagnosticError, Title: title}.
-			field("Field", at).
-			field("Error", strings.TrimSpace(cause.Error())).
-			field("Value", formatDiagnosticValue(v)))
-		if a.kind == runtimeLayer {
-			return &RuntimeValueError{Path: at, Err: cause}
-		}
-		return nil
+		return err
+	}
+	if err := a.replaceFormerCommands(decoded, path, semantic); err != nil {
+		return err
 	}
 	dst.Set(decoded)
-	switch a.kind {
-	case runtimeLayer:
-		if a.staged != nil {
-			setStaged(a.staged, path, encodeValue(dst))
-		}
-	case configLayer:
-		if a.staged != nil {
-			setStaged(a.staged, path, encodeValue(dst))
-		}
-		if a.overridden != nil && a.overridden(path) {
-			d := Diagnostic{Kind: DiagnosticWarning, Title: "config file change ignored"}.
-				field("Field", path).
-				field("Reason", "runtime override active")
-			d.Hint = "lysctl config reset " + path
-			a.sink(d)
-		}
+	if a.staged != nil {
+		setStaged(a.staged, path, encodeValue(dst))
+	}
+	if a.overridden != nil && a.overridden(path) {
+		d := Diagnostic{Kind: DiagnosticWarning, Title: "config file change ignored"}.
+			field("Field", path).
+			field("Reason", "runtime override active")
+		d.Hint = "lysctl config reset " + path
+		a.sink(d)
 	}
 	return nil
 }
@@ -175,17 +189,27 @@ func formatDiagnosticValue(v any) string {
 
 // setStaged stores an encoded leaf at a dot path, creating tables.
 func setStaged(root *table, path string, v any) {
-	segments := strings.Split(path, ".")
-	current := root
-	for _, seg := range segments[:len(segments)-1] {
-		next, ok := current.vals[seg].(*table)
-		if !ok {
-			next = newTable()
-			current.set(seg, next)
-		}
-		current = next
+	section, key, nested := strings.CutLast(path, ".")
+	if !nested {
+		section, key = "", path
 	}
-	current.set(segments[len(segments)-1], v)
+	setStagedKey(root, section, key, v)
+}
+
+// setStagedKey stores v under key in the section at a dot path, the root
+// for none, creating tables.
+func setStagedKey(root *table, section, key string, v any) {
+	if section != "" {
+		for seg := range strings.SplitSeq(section, ".") {
+			next, ok := root.vals[seg].(*table)
+			if !ok {
+				next = newTable()
+				root.set(seg, next)
+			}
+			root = next
+		}
+	}
+	root.set(key, v)
 }
 
 // stagedAt reports whether a leaf is staged at path.

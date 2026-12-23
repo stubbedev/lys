@@ -1,6 +1,8 @@
 package config
 
 import (
+	"cmp"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -141,24 +143,101 @@ func (s *Service) nextDelivery() (delivery, bool) {
 	return delivery{}, false
 }
 
-// unsaved are the runtime overrides that were set or dropped since they
-// were last saved, by canonical path, each with the number of its change.
-// A reload keeps them, and a save applies them to what the file holds.
+// edit is a change of the runtime layer that can be made again of layers
+// read since.
+type edit struct {
+	// path is what it changes: a leaf, a field of a value struct, or a
+	// refused value.
+	path string
+	// make makes it in layers whose config and staged table are their own.
+	// False is that nothing was there to drop.
+	make func(l *layers) (made bool, err error)
+}
+
+// setLeaf sets the override of a leaf to v, which encodes as encoded.
+func setLeaf(leaf string, encoded any, v reflect.Value) func(*layers) (bool, error) {
+	return func(l *layers) (bool, error) {
+		l.setOverride(leaf, encoded, v)
+		return true, nil
+	}
+}
+
+// setField sets one field of the value struct at leaf, nil for unset, and
+// overrides the struct with the rest of it as it is in effect.
+func setField(leaf, sub string, field any) func(*layers) (bool, error) {
+	return func(l *layers) (bool, error) {
+		at := fieldAt(valueOf(l.cfg), leaf)
+		v, err := decodeLeaf(at.Type(), withField(plainAt(l.cfg, leaf), sub, field))
+		if err != nil {
+			return false, fmt.Errorf("config: change %s in %s: %w", sub, leaf, err)
+		}
+		l.setOverride(leaf, encodeValue(v), v)
+		return true, nil
+	}
+}
+
+// resetField gives one field of an overridden value struct what the layers
+// below have.
+func resetField(leaf, sub string) func(*layers) (bool, error) {
+	return func(l *layers) (bool, error) {
+		if !stagedAt(l.staged, leaf) {
+			return false, nil
+		}
+		base, err := layeredBelowRuntime(l.configSet, leaf)
+		if err != nil {
+			return false, err
+		}
+		field, _ := PathValue(toPlain(encodeValue(base)), sub)
+		return setField(leaf, sub, field)(l)
+	}
+}
+
+// plainAt is the value of the leaf at a canonical path as SetByPath takes
+// it, nil for an optional one that is unset.
+func plainAt(cfg *Config, leaf string) any {
+	return toPlain(encodeValue(fieldAt(valueOf(cfg), leaf)))
+}
+
+// withField is v, a plain value struct or none, with the field at sub set,
+// or removed for a nil value: a copy.
+func withField(v any, sub string, field any) map[string]any {
+	out := plainCopy(v)
+	head, rest, nested := strings.Cut(sub, ".")
+	switch {
+	case nested:
+		out[head] = withField(out[head], rest, field)
+	case field == nil:
+		delete(out, head)
+	default:
+		out[head] = field
+	}
+	return out
+}
+
+// unsaved are the edits made since the last save, by what they change,
+// each with the number of its change. A reload keeps them, and a save makes
+// them of what the file holds.
 type unsaved struct {
 	changes uint64
-	at      map[string]uint64
+	at      map[string]numberedEdit
 	// all is the change that dropped every override, 0 for none: nothing
 	// the file holds is in effect.
 	all uint64
 }
 
-func (u *unsaved) add(paths ...string) {
+type numberedEdit struct {
+	edit
+
+	change uint64
+}
+
+func (u *unsaved) add(edits ...edit) {
 	if u.at == nil {
-		u.at = map[string]uint64{}
+		u.at = map[string]numberedEdit{}
 	}
 	u.changes++
-	for _, path := range paths {
-		u.at[path] = u.changes
+	for _, e := range edits {
+		u.at[e.path] = numberedEdit{e, u.changes}
 	}
 }
 
@@ -174,44 +253,94 @@ func (u *unsaved) saved(upTo uint64) {
 	if u.all <= upTo {
 		u.all = 0
 	}
-	maps.DeleteFunc(u.at, func(_ string, change uint64) bool { return change <= upTo })
+	maps.DeleteFunc(u.at, func(_ string, e numberedEdit) bool { return e.change <= upTo })
+}
+
+// inOrder are the edits in the order they were made: one of a leaf and one
+// of a field of it give what the later leaves.
+func (u *unsaved) inOrder() []numberedEdit {
+	return slices.SortedFunc(maps.Values(u.at), func(a, b numberedEdit) int {
+		return cmp.Or(cmp.Compare(a.change, b.change), cmp.Compare(a.path, b.path))
+	})
 }
 
 // over is the layers of the config file tree and the overrides that were
-// read, with the unsaved ones as cur has them. warn is build's.
-func (u *unsaved) over(cur layers, tree, overrides any, warn *table, report DiagnosticSink) (layers, error) {
+// read, with the unsaved edits made of them. warn is build's.
+func (u *unsaved) over(tree, overrides any, warn *table, report DiagnosticSink) (layers, error) {
 	if u.all != 0 {
 		overrides = nil
 	}
-	next, _ := build(tree, overrides, warn, report)
+	next := build(tree, overrides, warn, report)
 	if len(u.at) == 0 {
 		return next, nil
 	}
-	for path := range u.at {
-		value, set := stagedLeaf(cur.staged, path)
-		if !set {
-			if err := next.dropOverride(path); err != nil {
-				return layers{}, err
-			}
-			continue
+	for _, e := range u.inOrder() {
+		if _, err := e.make(&next); err != nil {
+			return layers{}, err
 		}
-		setStaged(next.staged, path, value)
-		fieldAt(valueOf(next.cfg), path).Set(fieldAt(valueOf(cur.cfg), path))
 	}
 	next.staged = schemaOrdered(next.staged, typeOf[Config]())
 	return next, nil
 }
 
+// setOverride overrides the leaf at a canonical path with v, which encodes
+// as encoded. The config and the staged table of l are its own.
+func (l *layers) setOverride(leaf string, encoded any, v reflect.Value) {
+	l.replaceRefused(leaf)
+	setStaged(l.staged, leaf, encoded)
+	fieldAt(valueOf(l.cfg), leaf).Set(v)
+}
+
 // dropOverride takes the runtime override at a canonical path out of l,
-// whose config and staged table are its own.
-func (l layers) dropOverride(path string) error {
-	base, err := layeredBelowRuntime(l.configSet, path)
-	if err != nil {
-		return err
+// whose config and staged table are its own, or what was refused there.
+func (l *layers) dropOverride(leaf string) (dropped bool, err error) {
+	if !stagedAt(l.staged, leaf) {
+		return l.dropRefused(leaf), nil
 	}
-	fieldAt(valueOf(l.cfg), path).Set(base)
-	deleteStaged(l.staged, strings.Split(path, "."))
-	return nil
+	base, err := layeredBelowRuntime(l.configSet, leaf)
+	if err != nil {
+		return false, err
+	}
+	fieldAt(valueOf(l.cfg), leaf).Set(base)
+	deleteStaged(l.staged, strings.Split(leaf, "."))
+	return true, nil
+}
+
+// replaceRefused drops what was refused at leaf, or as a section above it,
+// for an override of leaf.
+func (l *layers) replaceRefused(leaf string) {
+	l.refused = without(l.refused, func(r refusal) bool {
+		return r.path == leaf || strings.HasPrefix(leaf, r.path+".")
+	})
+}
+
+// dropRefused drops what was refused at path, false for nothing.
+func (l *layers) dropRefused(path string) bool {
+	before := len(l.refused)
+	l.refused = without(l.refused, func(r refusal) bool { return r.path == path })
+	return len(l.refused) < before
+}
+
+// without is refused but for what drop takes, a copy when it takes some:
+// published layers share the slice.
+func without(refused []refusal, drop func(refusal) bool) []refusal {
+	if !slices.ContainsFunc(refused, drop) {
+		return refused
+	}
+	return slices.DeleteFunc(slices.Clone(refused), drop)
+}
+
+// overrides is what runtime.yaml is to hold: the runtime leaves in effect,
+// and what was refused as it was written.
+func (l layers) overrides() *table {
+	if len(l.refused) == 0 {
+		return l.staged
+	}
+	out := cloneTable(l.staged)
+	for _, r := range l.refused {
+		setStagedKey(out, r.section, r.key, r.value)
+	}
+	return out
 }
 
 // stagedPaths is the canonical path of each leaf in staged, a table of t.

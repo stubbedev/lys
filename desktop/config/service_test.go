@@ -199,19 +199,6 @@ func TestResetByPathErrors(t *testing.T) {
 	}
 }
 
-func TestRuntimeStopsAtTheFirstBadValue(t *testing.T) {
-	dir := t.TempDir()
-	writeFile(t, dir, "runtime.yaml", "bar:\n  location: left\n  layer: nope\n  bg: red\n")
-	svc := Load(dir, DiscardDiagnostics)
-	cfg := svc.Config()
-	if cfg.Bar.Location != LocationLeft {
-		t.Error("the leaf before the bad one applies")
-	}
-	if cfg.Bar.BG != mustColor("bg-surface") {
-		t.Error("the leaf after the bad one must not apply (the derive's `?`)")
-	}
-}
-
 func TestReloadWarnsWhenRuntimeShadowsConfig(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "config.yaml", "bar:\n  location: bottom\n")
@@ -639,10 +626,7 @@ func TestAWriteLeavesTheSnapshotAFullRebuildGives(t *testing.T) {
 		}
 	}
 	cur := svc.cur.Load()
-	rebuilt, err := build(cur.tree, toPlain(cur.staged), nil, DiscardDiagnostics)
-	if err != nil {
-		t.Fatal(err)
-	}
+	rebuilt := build(cur.tree, toPlain(cur.staged), nil, DiscardDiagnostics)
 	if !reflect.DeepEqual(cur.cfg, rebuilt.cfg) {
 		t.Error("the snapshot after incremental writes differs from a rebuild of its layers")
 	}

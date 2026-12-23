@@ -2114,6 +2114,7 @@
     "external": [
       "bufio",
       "bytes",
+      "cmp",
       "context",
       "encoding/json",
       "errors",
@@ -2152,7 +2153,6 @@
       "lib/waittest"
     ],
     "testExternal": [
-      "cmp",
       "path",
       "regexp",
       "testing"

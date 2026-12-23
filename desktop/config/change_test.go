@@ -127,10 +127,7 @@ func TestAReloadKeepsWhatIsNotSavedAndTakesTheRestFromTheFile(t *testing.T) {
 				if got, _ := svc.RuntimeValue("bar.layer"); got != "overlay" {
 					t.Errorf("layer %v, want the one in the file", got)
 				}
-				current, err := build(svc.cur.Load().tree, toPlain(svc.cur.Load().staged), nil, DiscardDiagnostics)
-				if err != nil {
-					t.Fatal(err)
-				}
+				current := build(svc.cur.Load().tree, toPlain(svc.cur.Load().staged), nil, DiscardDiagnostics)
 				got, _ := svc.RuntimeYAML()
 				if want, _ := yamlDocument(current.staged); got != want {
 					t.Errorf("the overrides are\n%s\na rebuild gives\n%s", got, want)

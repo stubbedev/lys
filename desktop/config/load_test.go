@@ -173,19 +173,23 @@ func TestDropdownHeightTakesPixelsOnly(t *testing.T) {
 	}
 }
 
-func TestUnknownKeysWarnAndNonTableSectionsAreIgnored(t *testing.T) {
+func TestUnknownKeysWarnAndNonTableSectionsAreRefused(t *testing.T) {
 	path := writeFile(t, t.TempDir(), "config.yaml", "osd: 5\nbar:\n  not-in-the-schema: 3\nmodules:\n  clock:\n    also-unknown: 1\n")
 	_, err := LoadFile(path)
-	var fields []string
-	for _, e := range unwrapJoined(err) {
-		d, ok := errors.AsType[Diagnostic](e)
-		if !ok || d.Kind != DiagnosticWarning || d.Title != "unknown config key" {
-			t.Fatalf("diagnostic %v, want only unknown-key warnings", e)
+	for title, want := range map[string][]string{
+		"unknown config key":   {"bar.not-in-the-schema", "modules.clock.also-unknown"},
+		"invalid config value": {"osd"},
+	} {
+		var fields []string
+		for _, d := range diagnosticsTitled(err, title) {
+			fields = append(fields, d.Field("Field"))
 		}
-		fields = append(fields, d.Field("Field"))
+		if !slices.Equal(fields, want) {
+			t.Errorf("%s: at %v, want %v", title, fields, want)
+		}
 	}
-	if want := []string{"bar.not-in-the-schema", "modules.clock.also-unknown"}; !slices.Equal(fields, want) {
-		t.Errorf("unknown-key warnings at %v, want %v and nothing for the non-table osd", fields, want)
+	if got := len(unwrapJoined(err)); got != 3 {
+		t.Errorf("%d diagnostics from %v, want 3", got, err)
 	}
 }
 

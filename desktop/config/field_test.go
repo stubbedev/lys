@@ -141,6 +141,7 @@ func TestLeafPathSplitsAtTheValueStruct(t *testing.T) {
 		"animations.osd":                        {"animations.osd", ""},
 		"animations.osd.enter":                  {"animations.osd", "enter"},
 		"animations.share-picker.exit-duration": {"animations.share-picker", "exit-duration"},
+		"modules.notification.icon-name":        {"modules.notifications.icon-name", ""},
 	} {
 		leaf, sub, ok := LeafPath(path)
 		if !ok || leaf != want[0] || sub != want[1] {

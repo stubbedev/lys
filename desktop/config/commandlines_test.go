@@ -17,7 +17,8 @@ func formerCommands(diags []Diagnostic) []Diagnostic {
 }
 
 // Every line lys wrote reads as what took over, and does in the shell what
-// it did there; the runtime file, which lys writes, is left with the new line.
+// it did there; the runtime file, which lys writes, has the new line from its
+// next change on.
 func TestACommandLysWroteIsReadAsWhatTookOver(t *testing.T) {
 	for _, c := range formercommand.Commands {
 		for _, arguments := range c.Rewritten {
@@ -29,7 +30,7 @@ func TestACommandLysWroteIsReadAsWhatTookOver(t *testing.T) {
 			if got := svc.Config().Audio.LeftClick.String(); got != c.With(arguments) || len(diags) != 0 {
 				t.Errorf("%q is read as %q with %+v, want %q", former, got, diags, c.With(arguments))
 			}
-			if err := svc.Save(); err != nil {
+			if err := svc.Override("bar.location", "left"); err != nil {
 				t.Fatal(err)
 			}
 			if saved, err := os.ReadFile(filepath.Join(dir, "runtime.yaml")); err != nil || !strings.Contains(string(saved), "left-click: "+c.With(arguments)+"\n") {

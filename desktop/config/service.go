@@ -59,6 +59,9 @@ type layers struct {
 	tree any
 	// staged is the runtime leaves in effect, canonical paths.
 	staged *table
+	// refused is what runtime.yaml holds that is not in effect. None is at
+	// a path that staged has a leaf at or under.
+	refused []refusal
 	// configSet is the leaves the config file set, canonical paths.
 	configSet *table
 }
@@ -113,10 +116,7 @@ func Load(dir string, sink DiagnosticSink) *Service {
 	} else {
 		s.taken = &overrides
 	}
-	cur, rerr := build(tree, overrides.tree, nil, sink)
-	if rerr != nil {
-		log.Printf("config: invalid runtime.yaml value:\n%v", rerr)
-	}
+	cur := build(tree, overrides.tree, nil, sink)
 	s.cur.Store(&cur)
 	return s
 }
@@ -251,22 +251,17 @@ func (s *Service) setSessionMotion(say sessionMotion) {
 // defaults. warn, when set, holds the runtime overrides active before
 // a reload: config leaves they shadow get the "change ignored"
 // warning.
-func build(configTree, runtimeTree any, warn *table, sink DiagnosticSink) (layers, error) {
+func build(configTree, runtimeTree any, warn *table, sink DiagnosticSink) layers {
 	migrated, runtimeTree := migrate(configTree), migrate(runtimeTree)
 	cfg := Defaults()
 	ca := &layerApply{kind: configLayer, sink: sink, staged: newTable()}
 	if warn != nil {
 		ca.overridden = func(path string) bool { return stagedAt(warn, path) }
 	}
-	if migrated != nil {
-		_ = ca.applyContainer(valueOf(cfg), migrated, "")
-	}
+	ca.applyContainer(valueOf(cfg), migrated, "")
 	ra := &layerApply{kind: runtimeLayer, sink: sink, staged: newTable()}
-	var err error
-	if runtimeTree != nil {
-		err = ra.applyContainer(valueOf(cfg), runtimeTree, "")
-	}
-	return layers{cfg: cfg, tree: configTree, staged: ra.staged, configSet: ca.staged}, err
+	ra.applyContainer(valueOf(cfg), runtimeTree, "")
+	return layers{cfg: cfg, tree: configTree, staged: ra.staged, refused: ra.refused, configSet: ca.staged}
 }
 
 // overlay is runtime.yaml: its content, and what that parses to, nil for
@@ -315,9 +310,11 @@ func (s *Service) Value() any {
 // serializes (canonical keys; f32 values widened to f64).
 func (s *Service) GetByPath(path string) (any, error) { return widenedAt(s.Config(), path) }
 
-// SetByPath sets a runtime override at a dot path. A value the field
-// rejects is a *RuntimeValueError; a path, or a table under it, that
-// names no config field is an error naming the path, and applies nothing.
+// SetByPath sets a runtime override at a dot path. At a field of a value
+// struct it changes that field of the struct in effect, and a nil value
+// unsets it. A value the field rejects is a *RuntimeValueError; a path, or
+// a table under it, that names no config field is an error naming the path,
+// and applies nothing.
 func (s *Service) SetByPath(path string, value any) error { return s.Update(Set(path, value)) }
 
 // Update makes c, refusing it as SetByPath does. It is not saved.
@@ -331,55 +328,103 @@ func (s *Service) set(c Change, report DiagnosticSink) error {
 		if !set {
 			return nil, nil
 		}
+		path := c.Path
+		leaf, sub, _ := LeafPath(path)
+		if sub != "" {
+			path, value = leaf, withField(plainAt(cur.cfg, leaf), sub, value)
+		}
 		root := map[string]any{}
-		if err := InsertPath(root, c.Path, value); err != nil {
+		if err := InsertPath(root, path, value); err != nil {
 			return nil, err
 		}
 		cfg := *cur.cfg
 		touched := newTable()
-		ra := &layerApply{kind: runtimeLayer, sink: report, staged: touched}
-		if err := ra.applyContainer(valueOf(&cfg), root, ""); err != nil {
+		ra := &layerApply{kind: runtimeChange, sink: report, staged: touched}
+		ra.applyContainer(valueOf(&cfg), root, "")
+		if err := ra.changeError(c.Path); err != nil {
 			return nil, err
 		}
-		if touched.len() == 0 {
-			return nil, fmt.Errorf("config: %s names no config field", c.Path)
-		}
-		s.unsaved.add(stagedPaths(touched, typeOf[Config]())...)
 		cur.cfg, cur.staged = &cfg, withStaged(cur.staged, touched, typeOf[Config]())
+		paths := stagedPaths(touched, typeOf[Config]())
+		for _, at := range paths {
+			cur.replaceRefused(at)
+		}
+		if sub != "" {
+			field, _ := PathValue(plainAt(&cfg, leaf), sub)
+			s.unsaved.add(edit{joinPath(leaf, sub), setField(leaf, sub, field)})
+		} else {
+			edits := make([]edit, len(paths))
+			for i, at := range paths {
+				encoded, _ := stagedLeaf(touched, at)
+				edits[i] = edit{at, setLeaf(at, encoded, fieldAt(valueOf(&cfg), at))}
+			}
+			s.unsaved.add(edits...)
+		}
 		return &revision{layers: cur, touched: []*table{touched}}, nil
 	})
 }
 
+// changeError is why the change at path that a applied is refused, nil for
+// one that is not.
+func (a *layerApply) changeError(path string) error {
+	for _, r := range a.refused {
+		if r.err != nil {
+			return r.err
+		}
+	}
+	if a.staged.len() == 0 {
+		return fmt.Errorf("config: %s names no config field", path)
+	}
+	return nil
+}
+
 // ResetByPath drops the runtime override at a dot path; cleared reports
-// whether one existed. The path must name one leaf.
+// whether one existed. The path must name one leaf, or a value of
+// runtime.yaml that was refused. At a field of a value struct the override
+// of the struct takes the field that the config file sets, or else the
+// default.
 func (s *Service) ResetByPath(path string) (cleared bool, err error) {
 	return s.reset(path, s.change)
 }
 
 // reset drops the override at path as a change that within makes.
 func (s *Service) reset(path string, within func(work func(report DiagnosticSink) error) error) (cleared bool, err error) {
-	canonical, err := clearRuntimePath(typeOf[Config](), path)
-	if err != nil {
-		return false, err
-	}
+	drop, leaf, unknown := dropAt(path)
 	err = within(func(report DiagnosticSink) error {
 		return s.swap(report, func(cur layers) (*revision, error) {
-			if cleared = stagedAt(cur.staged, canonical); !cleared {
-				return nil, nil
-			}
 			cfg := *cur.cfg
 			cur.cfg, cur.staged = &cfg, cloneTable(cur.staged)
-			if err := cur.dropOverride(canonical); err != nil {
+			var err error
+			if cleared, err = drop.make(&cur); err != nil {
 				return nil, err
 			}
-			s.unsaved.add(canonical)
+			if !cleared {
+				return nil, unknown
+			}
+			s.unsaved.add(drop)
 			cur.staged = schemaOrdered(cur.staged, typeOf[Config]())
 			touched := newTable()
-			setStaged(touched, canonical, nil)
+			if leaf != "" {
+				setStaged(touched, leaf, nil)
+			}
 			return &revision{layers: cur, touched: []*table{touched}}, nil
 		})
 	})
 	return cleared, err
+}
+
+// dropAt is the edit that ResetByPath makes at path, and the leaf it
+// changes. A path that names none has unknown say why, and can only be that
+// of a refused value.
+func dropAt(path string) (drop edit, leaf string, unknown error) {
+	if leaf, sub, ok := LeafPath(path); ok && sub != "" {
+		return edit{joinPath(leaf, sub), resetField(leaf, sub)}, leaf, nil
+	}
+	leaf, err := clearRuntimePath(typeOf[Config](), path)
+	if err != nil {
+		return edit{path, func(l *layers) (bool, error) { return l.dropRefused(path), nil }}, "", err
+	}
+	return edit{leaf, func(l *layers) (bool, error) { return l.dropOverride(leaf) }}, leaf, nil
 }
 
 func layeredBelowRuntime(configSet *table, canonical string) (reflect.Value, error) {
@@ -422,12 +467,8 @@ func schemaOrdered(staged *table, t reflect.Type) *table {
 func (s *Service) ResetAll() error {
 	return s.change(func(report DiagnosticSink) error {
 		return s.swap(report, func(cur layers) (*revision, error) {
-			next, err := build(cur.tree, nil, nil, DiscardDiagnostics)
-			if err != nil {
-				return nil, err
-			}
 			s.unsaved.dropAll()
-			return &revision{layers: next, touched: []*table{cur.staged}}, nil
+			return &revision{layers: build(cur.tree, nil, nil, DiscardDiagnostics), touched: []*table{cur.staged}}, nil
 		})
 	})
 }
@@ -525,7 +566,7 @@ func (s *Service) take(overrides overlay, report DiagnosticSink) error {
 		return nil
 	}
 	if err := s.publish(report, func(cur layers) (layers, error) {
-		return s.unsaved.over(cur, cur.tree, overrides.tree, nil, report)
+		return s.unsaved.over(cur.tree, overrides.tree, nil, report)
 	}); err != nil {
 		return err
 	}
@@ -533,23 +574,24 @@ func (s *Service) take(overrides overlay, report DiagnosticSink) error {
 	return nil
 }
 
-// write has runtime.yaml hold the overrides, when some are unsaved: none
-// are no file. disk and the file's lock are held.
+// write has runtime.yaml hold the overrides and what it held that was
+// refused, when some change is unsaved: nothing to hold is no file. disk and
+// the file's lock are held.
 func (s *Service) write() error {
 	s.mu.Lock()
-	staged, dirty, upTo := s.cur.Load().staged, s.unsaved.any(), s.unsaved.changes
+	overrides, dirty, upTo := s.cur.Load().overrides(), s.unsaved.any(), s.unsaved.changes
 	s.mu.Unlock()
 	if !dirty {
 		return nil
 	}
 	var content []byte
-	if staged.len() == 0 {
+	if overrides.len() == 0 {
 		if err := os.Remove(s.runtimePath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	} else {
 		var err error
-		if content, err = runtimeDocument(staged); err != nil {
+		if content, err = runtimeDocument(overrides); err != nil {
 			return fmt.Errorf("render the runtime overrides: %w", err)
 		}
 		if err := atomicfile.WriteFile(s.runtimePath, content, 0o644); err != nil {
@@ -565,11 +607,13 @@ func (s *Service) write() error {
 
 // RuntimeYAML renders the runtime overrides as runtime.yaml content.
 func (s *Service) RuntimeYAML() (string, error) {
-	out, err := runtimeDocument(s.cur.Load().staged)
+	out, err := runtimeDocument(s.cur.Load().overrides())
 	return string(out), err
 }
 
-func runtimeDocument(staged *table) ([]byte, error) { return yamlDocumentBytes(widenFloats(staged)) }
+func runtimeDocument(overrides *table) ([]byte, error) {
+	return yamlDocumentBytes(widenFloats(overrides))
+}
 
 // reloadMain re-reads the main config and runtime.yaml after a file
 // change. A broken main file leaves everything as it was; an
@@ -585,9 +629,9 @@ func (s *Service) reloadMain() error {
 		overrides, unread := readRuntime(s.runtimePath)
 		if err := s.publish(report, func(cur layers) (layers, error) {
 			if unread != nil {
-				overrides.tree = toPlain(cur.staged)
+				overrides.tree = toPlain(cur.overrides())
 			}
-			return s.unsaved.over(cur, tree, overrides.tree, cur.staged, report)
+			return s.unsaved.over(tree, overrides.tree, cur.staged, report)
 		}); err != nil {
 			return err
 		}

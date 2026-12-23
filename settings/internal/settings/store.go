@@ -8,11 +8,8 @@
 package settings
 
 import (
-	"fmt"
 	"log"
-	"maps"
 	"reflect"
-	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -20,9 +17,7 @@ import (
 
 // store is the config the window edits. Every write is a runtime
 // override in effect at once and saved off the UI loop. A path inside a
-// value struct (animations.osd.enter) edits that field of its leaf: the
-// leaf is what the layers hold, so the write is the whole leaf with the
-// field changed.
+// value struct (animations.osd.enter) edits that field of its leaf.
 type store struct {
 	svc    *config.Service
 	writer *config.Writer
@@ -48,41 +43,9 @@ func (s store) value(path string) any {
 	}
 	v = config.Plain(v)
 	if sub != "" {
-		v, _ = subValue(v, sub)
+		v, _ = config.PathValue(v, sub)
 	}
 	return v
-}
-
-// subValue is the field at sub inside a plain value struct.
-func subValue(v any, sub string) (any, bool) {
-	for seg := range strings.SplitSeq(sub, ".") {
-		m, ok := v.(map[string]any)
-		if !ok {
-			return nil, false
-		}
-		if v, ok = m[seg]; !ok {
-			return nil, false
-		}
-	}
-	return v, true
-}
-
-// withSub is v (a plain value struct, or none) with the field at sub
-// set, or removed for a nil value, copied, never shared.
-func withSub(v any, sub string, field any) map[string]any {
-	src, _ := v.(map[string]any)
-	out := make(map[string]any, len(src)+1)
-	maps.Copy(out, src)
-	head, rest, nested := strings.Cut(sub, ".")
-	switch {
-	case nested:
-		out[head] = withSub(out[head], rest, field)
-	case field == nil:
-		delete(out, head)
-	default:
-		out[head] = field
-	}
-	return out
 }
 
 // set writes a runtime override; a value the field rejects is logged
@@ -94,16 +57,7 @@ func (s store) set(path string, v any) error {
 // update is set to what next makes of the config that is current, which
 // next may read but not change.
 func (s store) update(path string, next func() any) error {
-	leaf, sub, ok := config.LeafPath(path)
-	if !ok {
-		return fmt.Errorf("settings: %s names no config field", path)
-	}
-	if err := s.svc.Update(config.Change{Path: leaf, To: func(*config.Config) (any, bool) {
-		if sub == "" {
-			return next(), true
-		}
-		return withSub(s.value(leaf), sub, next()), true
-	}}); err != nil {
+	if err := s.svc.Update(config.Change{Path: path, To: func(*config.Config) (any, bool) { return next(), true }}); err != nil {
 		log.Printf("settings: set %s: %v", path, err)
 		return err
 	}
@@ -134,7 +88,7 @@ func (s store) defaultValue(path string) any {
 	}
 	v := config.Plain(d)
 	if sub != "" {
-		v, _ = subValue(v, sub)
+		v, _ = config.PathValue(v, sub)
 	}
 	return v
 }
@@ -144,47 +98,15 @@ func (s store) isDefault(path string) bool {
 	return reflect.DeepEqual(s.value(path), s.defaultValue(path))
 }
 
-// dropOverride drops the runtime override at path. For a field of a value
-// struct it is with_field_reset: the runtime value takes the
-// baseline's field, the baseline being the config's value, else the
-// default; without a runtime value there is nothing to drop.
+// dropOverride drops the runtime override at path. A field of a value
+// struct takes what the config file sets, or else the default; without an
+// override of the struct there is nothing to drop.
 func (s store) dropOverride(path string) {
-	leaf, sub, ok := config.LeafPath(path)
-	if !ok {
-		return
-	}
-	if sub == "" {
-		if _, err := s.svc.ResetByPath(path); err != nil {
-			log.Printf("settings: reset %s: %v", path, err)
-			return
-		}
-		s.save()
-		return
-	}
-	var inRuntime bool
-	if err := s.svc.Update(config.Change{Path: leaf, To: func(*config.Config) (any, bool) {
-		var current any
-		if current, inRuntime = s.svc.RuntimeValue(leaf); !inRuntime {
-			return nil, false // the field already shows the baseline
-		}
-		field, _ := subValue(s.baseline(leaf), sub)
-		return withSub(current, sub, field), true
-	}}); err != nil {
+	if _, err := s.svc.ResetByPath(path); err != nil {
 		log.Printf("settings: reset %s: %v", path, err)
 		return
 	}
-	if inRuntime {
-		s.save()
-	}
-}
-
-// baseline is what the config file sets at leaf, else the default.
-func (s store) baseline(leaf string) any {
-	if v, inConfig := s.svc.ConfigValue(leaf); inConfig {
-		return v
-	}
-	d, _ := config.DefaultValue(leaf)
-	return config.Plain(d)
+	s.save()
 }
 
 // unset clears an optional field (a None). A leaf's runtime override
@@ -237,7 +159,7 @@ func sourceOf(s store, path string) sourceInfo {
 	if sub != "" {
 		// with_field_source: an unset field is the default's; a set one
 		// badges as its struct does.
-		if _, set := subValue(s.value(leaf), sub); !set {
+		if _, set := config.PathValue(s.value(leaf), sub); !set {
 			return sourceInfo{}
 		}
 		path = leaf

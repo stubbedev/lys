@@ -77,7 +77,7 @@ func Field(path string) (FieldMeta, bool) {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
-	if f, ok = valueFieldAt(t, strings.Split(sub, ".")); !ok {
+	if f, _, ok = valueFieldAt(t, strings.Split(sub, ".")); !ok {
 		return FieldMeta{}, false
 	}
 	return describeField(f), true
@@ -271,16 +271,18 @@ func isValueStruct(t reflect.Type) bool {
 
 // LeafPath splits a dot path at the config leaf it lies in: leaf is
 // the field the layers set and reset, sub the path inside that leaf's
-// value struct ("" when the path names the leaf). ok is false for a
-// path naming no field.
+// value struct ("" when the path names the leaf), both in canonical keys.
+// ok is false for a path naming no field.
 func LeafPath(path string) (leaf, sub string, ok bool) {
 	t := typeOf[Config]()
 	segs := strings.Split(path, ".")
+	keys := make([]string, 0, len(segs))
 	for i, seg := range segs {
 		_, f, found := fieldAtPath(t, seg)
 		if !found {
 			return "", "", false
 		}
+		keys = append(keys, f.key)
 		t = f.typ
 		for t.Kind() == reflect.Pointer {
 			t = t.Elem()
@@ -289,28 +291,30 @@ func LeafPath(path string) (leaf, sub string, ok bool) {
 			continue
 		}
 		if i == len(segs)-1 {
-			return path, "", true
+			return strings.Join(keys, "."), "", true
 		}
 		if !isValueStruct(t) {
 			return "", "", false
 		}
-		if _, ok := valueFieldAt(t, segs[i+1:]); !ok {
+		_, below, ok := valueFieldAt(t, segs[i+1:])
+		if !ok {
 			return "", "", false
 		}
-		return strings.Join(segs[:i+1], "."), strings.Join(segs[i+1:], "."), true
+		return strings.Join(keys, "."), strings.Join(below, "."), true
 	}
 	return "", "", false
 }
 
-// valueFieldAt finds the field a path names inside a value struct.
-func valueFieldAt(t reflect.Type, segs []string) (fieldInfo, bool) {
-	var f fieldInfo
+// valueFieldAt finds the field a path names inside a value struct, and the
+// path's canonical keys.
+func valueFieldAt(t reflect.Type, segs []string) (f fieldInfo, keys []string, ok bool) {
+	keys = make([]string, 0, len(segs))
 	for _, seg := range segs {
 		for t.Kind() == reflect.Pointer {
 			t = t.Elem()
 		}
 		if !isValueStruct(t) {
-			return fieldInfo{}, false
+			return fieldInfo{}, nil, false
 		}
 		found := false
 		for _, cand := range fieldsOf(t) {
@@ -320,11 +324,12 @@ func valueFieldAt(t reflect.Type, segs []string) (fieldInfo, bool) {
 			}
 		}
 		if !found {
-			return fieldInfo{}, false
+			return fieldInfo{}, nil, false
 		}
+		keys = append(keys, f.key)
 		t = f.typ
 	}
-	return f, true
+	return f, keys, true
 }
 
 // LeafPaths is the dot path of every leaf field of the config, in

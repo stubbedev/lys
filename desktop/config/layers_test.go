@@ -39,13 +39,18 @@ func TestKnownAliasedRemovedAndUnappliedKeysAreNotUnknown(t *testing.T) {
 	}
 }
 
-func TestARuntimeOverrideAtAnUnknownPathIsNoUnknownKeyWarning(t *testing.T) {
-	var diags []Diagnostic
-	apply := &layerApply{kind: runtimeLayer, sink: func(d Diagnostic) { diags = append(diags, d) }, staged: newTable()}
-	if err := apply.applyContainer(valueOf(Defaults()), map[string]any{"bar": map[string]any{"locaton": "top"}}, ""); err != nil {
-		t.Fatal(err)
+func TestAnUnknownKeyOfTheRuntimeFileIsAWarningAndOfAChangeItsError(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "runtime.yaml", "bar:\n  locaton: top\n")
+	sink, diags := collectDiags()
+	svc := Load(dir, sink)
+	if d := diags(); len(d) != 1 || d[0].Kind != DiagnosticWarning || d[0].Title != "unknown config key" || d[0].Field("Field") != "bar.locaton" {
+		t.Errorf("loading runtime.yaml reported %+v, want a warning at bar.locaton", d)
 	}
-	if len(diags) != 0 {
-		t.Errorf("diagnostics %+v, want SetByPath's own error to name the path instead", diags)
+	if err := svc.SetByPath("bar.locaton", "top"); err == nil || !strings.Contains(err.Error(), "bar.locaton names no config field") {
+		t.Errorf("the change says %v, want its path named", err)
+	}
+	if d := diags(); len(d) != 1 {
+		t.Errorf("the change reported %+v beside its error", d[1:])
 	}
 }

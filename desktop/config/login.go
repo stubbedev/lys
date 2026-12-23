@@ -178,12 +178,7 @@ func LoadGreeter(configPath, runtimePath string, sink DiagnosticSink) (*Config, 
 		errs = append(errs, err)
 	}
 	configTree, runtimeTree := migrate(configTree), migrate(overrides.tree)
-	built, err := build(configTree, runtimeTree, nil, sink)
-	cfg := built.cfg
-	if err != nil {
-		errs = append(errs, err)
-	}
-	return cfg, errors.Join(errs...)
+	return build(configTree, runtimeTree, nil, sink).cfg, errors.Join(errs...)
 }
 
 func unmovedGreeterRuntime(configPath, runtimePath string) error {

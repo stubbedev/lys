@@ -253,17 +253,7 @@ func runtimeValue(t *testing.T, k *kit, path string) (any, bool) {
 	if err != nil {
 		t.Fatalf("runtime.yaml: %v", err)
 	}
-	var v any = doc
-	for seg := range strings.SplitSeq(path, ".") {
-		m, ok := v.(map[string]any)
-		if !ok {
-			return nil, false
-		}
-		if v, ok = m[seg]; !ok {
-			return nil, false
-		}
-	}
-	return v, true
+	return config.PathValue(doc, path)
 }
 
 func TestSourceBadges(t *testing.T) {
@@ -677,6 +667,33 @@ func TestValueStructFields(t *testing.T) {
 	}
 	if _, ok := runtimeValue(t, k, "animations.osd"); !ok {
 		t.Errorf("runtime.yaml = %q, want the struct saved", runtimeFile(t, k))
+	}
+}
+
+func TestAFieldOfAValueStructKeepsWhatAnotherProgramMadeOfTheStruct(t *testing.T) {
+	for name, tc := range map[string]struct {
+		edit func(store)
+		want map[string]any
+	}{
+		"set":   {func(s store) { _ = s.set("animations.osd.enter", "fade") }, map[string]any{"enter": "fade", "exit": "slide-up"}},
+		"unset": {func(s store) { s.unset("animations.osd.enter") }, map[string]any{"exit": "slide-up"}},
+		"reset": {func(s store) { s.dropOverride("animations.osd.enter") }, map[string]any{"enter": "zoom", "exit": "slide-up"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			k := testKit(t, "animations:\n  osd:\n    enter: zoom\n")
+			if err := k.store.set("animations.osd.exit", "fade"); err != nil {
+				t.Fatal(err)
+			}
+			k.store.writer.Flush(config.FlushTimeout)
+			other := config.Load(k.store.svc.Dir(), config.DiscardDiagnostics)
+			if err := other.Override("animations.osd.exit", "slide-up"); err != nil {
+				t.Fatal(err)
+			}
+			tc.edit(k.store)
+			if got, _ := runtimeValue(t, k, "animations.osd"); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("runtime.yaml holds %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

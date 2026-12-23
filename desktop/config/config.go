@@ -141,6 +141,6 @@ func LoadFile(path string) (*Config, error) {
 	cfg := Defaults()
 	var diags []error
 	apply := &layerApply{kind: configLayer, sink: func(d Diagnostic) { diags = append(diags, d) }}
-	_ = apply.applyContainer(valueOf(cfg), tree, "")
+	apply.applyContainer(valueOf(cfg), tree, "")
 	return cfg, errors.Join(diags...)
 }
