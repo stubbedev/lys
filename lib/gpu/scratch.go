@@ -209,10 +209,12 @@ func (d *Device) dropScratches() error {
 // scratch canvases, freed off the Go heap and unmapped, the layer
 // surfaces no layer holds, the sprite page and filter surfaces, the
 // readback, a staging ring past its smallest, the buffers of finished
-// segments, and the image textures and atlas pages not drawn from since
-// the last Trim. A device that draws again allocates what its frames then
-// need. Call it when the device has been idle a while, between frames, on
-// the device's goroutine: it waits for whatever the GPU still runs.
+// segments, the atlas pages, whose rasters upload again as frames draw
+// them, and the image textures not drawn from since the last Trim: a large
+// one drawn again is left out of a frame while it uploads. A device that
+// draws again allocates what its frames then need. Call it when the device
+// has been idle a while, between frames, on the device's goroutine: it
+// waits for whatever the GPU still runs.
 func (d *Device) Trim() error {
 	if err := d.dropScratches(); err != nil {
 		return err
@@ -238,8 +240,7 @@ func (d *Device) Trim() error {
 	}
 	d.trimUpload()
 	d.sweepImages()
-	d.masks.sweep(d)
-	d.stills.sweep(d)
+	d.dropAtlases()
 	return nil
 }
 

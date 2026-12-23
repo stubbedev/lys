@@ -79,9 +79,12 @@ type frame struct {
 	scale  render.DeviceScale
 	prims  []prim
 	// words are the primitives' variable-length data: gradient stops.
-	words       []uint32
-	steps       []step
-	uploads     []upload
+	words   []uint32
+	steps   []step
+	uploads []upload
+	// moves are the copies of what outgrown atlas pages held onto the
+	// pages in their place, ahead of the segment's uploads there.
+	moves       []step
 	carries     []Carry
 	filterSteps []render.FilterStep
 	fencing     fencing
@@ -186,11 +189,15 @@ func (d *Device) render(l *render.List, t *Target, fence fencing, carry []Carry)
 	defer d.endFraming()
 	l.Play(f)
 	if f.err != nil {
+		d.dropAtlases()
 		return f.err
 	}
 	f.stats.prims += len(f.prims)
 	f.drawHeldMasks()
 	err := f.flushFinal()
+	if err != nil {
+		d.dropAtlases()
+	}
 	f.stats.memoryAllocations = int(d.memoryAllocations.Load() - allocated)
 	if debug.Enabled {
 		debug.Log("gpu", "frame %dx%d: %d prims, %d drawn, %d segments, %d readbacks, %d texture uploads, sprite pixels %v, %d bytes of device memory held", t.s.w, t.s.h, f.stats.prims, f.stats.drawn, f.stats.segments, f.stats.readbacks, f.stats.textureUploads, f.stats.sprites, d.MemoryBytes())
@@ -531,8 +538,8 @@ func (f *frame) growPage(w, h int) bool {
 	return true
 }
 
-// repoint moves the segment's uploads into old, and the draws sampling
-// them, to grown, which holds them at the same place.
+// repoint moves the segment's uploads and copies into old, and the draws
+// sampling it, to grown, which holds the same at the same place.
 func (f *frame) repoint(old, grown *surface) {
 	if old == nil {
 		return
@@ -540,6 +547,11 @@ func (f *frame) repoint(old, grown *surface) {
 	for i := range f.uploads {
 		if u := &f.uploads[i]; u.dst == old {
 			u.dst = grown
+		}
+	}
+	for i := range f.moves {
+		if m := &f.moves[i]; m.dst == old {
+			m.dst = grown
 		}
 	}
 	for i := range f.steps {
@@ -732,12 +744,12 @@ func (f *frame) roomFor(prims, words int) bool {
 // clear empties the recorded segment, keeping its slices' capacity.
 func (f *frame) clear() {
 	f.prims, f.words = nil, nil
-	f.steps, f.uploads, f.staged = f.steps[:0], f.uploads[:0], 0
+	f.steps, f.uploads, f.moves, f.staged = f.steps[:0], f.uploads[:0], f.moves[:0], 0
 	f.px, f.py, f.shelf, f.downloads = 0, 0, 0, 0
 }
 
-// record records the segment: its uploads, then its steps, draws
-// sharing a surface in one render pass.
+// record records the segment: its moves, its uploads, then its steps,
+// draws sharing a surface in one render pass.
 func (f *frame) record(cb vk.CommandBuffer) {
 	d := f.d
 	f.target.acquire(cb, dmabuf.Write)
@@ -748,6 +760,11 @@ func (f *frame) record(cb vk.CommandBuffer) {
 	f.stats.carryBarriers += d.carrier.barriers
 	clear(f.carries)
 	f.carries = f.carries[:0]
+	for i := range f.moves {
+		f.recordCopy(cb, &f.moves[i])
+		page := f.moves[i].dst
+		fullBarrier(d, cb, page.image, page.layout, page.layout, vk.QueueFamilyIgnored, vk.QueueFamilyIgnored)
+	}
 	for _, u := range f.uploads {
 		u.dst.upload(cb, u.region.Sub(u.at), d.current.staging, u.offset, u.rowLength)
 	}
@@ -769,14 +786,7 @@ func (f *frame) record(cb vk.CommandBuffer) {
 		switch st.kind {
 		case stepCopy:
 			end()
-			st.src.to(cb, vk.ImageLayoutTransferSrcOptimal)
-			st.dst.to(cb, vk.ImageLayoutTransferDstOptimal)
-			layers := vk.ImageSubresourceLayers{AspectMask: vk.ImageAspectFlags(vk.ImageAspectColorBit), LayerCount: 1}
-			d.args.copy = vk.ImageCopy{
-				SrcSubresource: layers, SrcOffset: offset3D(st.region.Min.Sub(st.srcAt)), DstSubresource: layers, DstOffset: offset3D(st.region.Min.Sub(st.at)),
-				Extent: extent3D(st.region.Dx(), st.region.Dy()),
-			}
-			d.cmds.CmdCopyImage(cb, st.src.image, vk.ImageLayoutTransferSrcOptimal, st.dst.image, vk.ImageLayoutTransferDstOptimal, 1, &d.args.copy)
+			f.recordCopy(cb, st)
 		case stepDownload:
 			end()
 			st.dst.download(cb, st.region.Sub(st.at), d.readback, st.offset, 0)
@@ -826,6 +836,19 @@ func (f *frame) record(cb vk.CommandBuffer) {
 		}
 	}
 	end()
+}
+
+// recordCopy records the stepCopy st.
+func (f *frame) recordCopy(cb vk.CommandBuffer, st *step) {
+	d := f.d
+	st.src.to(cb, vk.ImageLayoutTransferSrcOptimal)
+	st.dst.to(cb, vk.ImageLayoutTransferDstOptimal)
+	layers := vk.ImageSubresourceLayers{AspectMask: vk.ImageAspectFlags(vk.ImageAspectColorBit), LayerCount: 1}
+	d.args.copy = vk.ImageCopy{
+		SrcSubresource: layers, SrcOffset: offset3D(st.region.Min.Sub(st.srcAt)), DstSubresource: layers, DstOffset: offset3D(st.region.Min.Sub(st.at)),
+		Extent: extent3D(st.region.Dx(), st.region.Dy()),
+	}
+	d.cmds.CmdCopyImage(cb, st.src.image, vk.ImageLayoutTransferSrcOptimal, st.dst.image, vk.ImageLayoutTransferDstOptimal, 1, &d.args.copy)
 }
 
 // schedule joins steps into one surface that other steps split apart,

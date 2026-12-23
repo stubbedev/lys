@@ -194,7 +194,7 @@ func TestAVisibleImageOutsideTheDamageKeepsItsTexture(t *testing.T) {
 	}
 }
 
-func TestTrimFreesTheImagesNotDrawnSinceTheLastTrim(t *testing.T) {
+func TestTrimFreesTheAtlasAndTheImagesNotDrawnSinceTheLastTrim(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 16, 16)
 	rec := render.NewRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
@@ -205,14 +205,17 @@ func TestTrimFreesTheImagesNotDrawnSinceTheLastTrim(t *testing.T) {
 	if err := d.Trim(); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(d.images.byImage); n != 1 || d.stills.page == nil {
-		t.Fatalf("Trim freed an image drawn since the last one: %d textures left, atlas page kept %v", n, d.stills.page != nil)
+	if n := len(d.images.byImage); n != 1 {
+		t.Fatalf("Trim freed an image drawn since the last one: %d textures left", n)
+	}
+	if d.stills.page != nil || len(d.stills.slots) != 0 {
+		t.Errorf("atlas page kept %v with %d slots after a Trim", d.stills.page != nil, len(d.stills.slots))
 	}
 	if err := d.Trim(); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(d.images.byImage); n != 0 || d.stills.page != nil || len(d.stills.slots) != 0 {
-		t.Errorf("%d textures, atlas page kept %v with %d slots after a Trim with no draw since the last", n, d.stills.page != nil, len(d.stills.slots))
+	if n := len(d.images.byImage); n != 0 {
+		t.Errorf("%d textures after a Trim with no draw since the last", n)
 	}
 	rec.ResetRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
 	drawImage(rec, render.NewStillImage(rasterIn(make([]byte, 8*8*4), blue)))
@@ -386,7 +389,7 @@ func (m testMask) Size() (int, int)   { return m.w, m.h }
 
 func TestAFullAtlasGivesUpItsLeastRecentlyDrawnShelf(t *testing.T) {
 	d := openDevice(t)
-	d.masks.size = 64
+	d.masks.limit = 64
 	tg := newTarget(t, d, 64, 64)
 	if err := d.readyBlank(); err != nil {
 		t.Fatal(err)

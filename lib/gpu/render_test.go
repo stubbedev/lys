@@ -198,7 +198,7 @@ func TestRenderFallbacksAndLayers(t *testing.T) {
 // refills: text needing more than a page still matches the CPU.
 func TestRenderGlyphAtlasRefills(t *testing.T) {
 	d := openDevice(t)
-	d.masks.size = 48
+	d.masks.limit = 48
 	face, err := render.NewFixtureTypeface()
 	if err != nil {
 		t.Fatal(err)

@@ -59,10 +59,10 @@ func (d *Device) newSurfaceIn(w, h int, vf vk.Format) (*surface, error) {
 	return d.allocSurface(w, h, vf, vk.ImageUsageTransferDstBit|vk.ImageUsageTransferSrcBit|vk.ImageUsageColorAttachmentBit|vk.ImageUsageSampledBit)
 }
 
-// newSampledSurface allocates a surface in vf that uploads fill and draws
-// sample, never drawn into.
+// newSampledSurface allocates a surface in vf that uploads and copies fill
+// and draws and copies read, never drawn into.
 func (d *Device) newSampledSurface(w, h int, vf vk.Format) (*surface, error) {
-	s, err := d.allocSurface(w, h, vf, vk.ImageUsageTransferDstBit|vk.ImageUsageSampledBit)
+	s, err := d.allocSurface(w, h, vf, vk.ImageUsageTransferDstBit|vk.ImageUsageTransferSrcBit|vk.ImageUsageSampledBit)
 	if err != nil {
 		return nil, err
 	}

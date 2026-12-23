@@ -1,14 +1,19 @@
 package gpu
 
 import (
+	"fmt"
 	"image"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/vk"
 )
 
-// atlasSize is an atlas page's width and height.
-const atlasSize = 2048
+// atlasStart is the width and height an atlas page starts at, and
+// atlasLimit the most it doubles to.
+const (
+	atlasStart = 512
+	atlasLimit = 2048
+)
 
 // atlasStillMax is the widest and tallest still image the still atlas
 // holds; a bigger one gets a texture of its own.
@@ -45,26 +50,62 @@ var (
 	stillTexels = texelFormat{vk.FormatR8g8b8a8Unorm, 4}
 )
 
-// atlas is a page of small rasters the device keeps across frames:
-// each is uploaded once and drawn from where it was placed, keyed by its
-// identity and rect, so draws of many of them share one texture and
-// batch into one draw. A full page gives up its least recently drawn
-// shelf, not everything on it. The device keeps one of coverage masks
-// and one of still images.
+// atlas is a square page of small rasters the device keeps across
+// frames: each is uploaded once and drawn from where it was placed, keyed
+// by its identity and rect, so draws of many of them share one texture and
+// batch into one draw. A full page doubles, its rasters copied to the same
+// place on the bigger one, and at its limit gives up its least recently
+// drawn shelf, not everything on it. Trim drops the page. The device keeps
+// one of coverage masks and one of still images.
 type atlas struct {
 	texels texelFormat
-	// size is the page's width and height, atlasSize unless a test
-	// shrinks it before the first raster.
-	size    int
+	// limit is the most the page's side doubles to, atlasLimit unless a
+	// test lowers it before the first raster.
+	limit   int
 	page    *surface
 	slots   map[imageKey]atlasSlot
 	shelves []shelf
 	bottom  int
-	// segment numbers the segments recorded, for shelves' use, drawn
-	// the last segment that drew from the page and swept the segment of
-	// the last Trim; evictions and resets count what gave way.
-	segment, drawn, swept uint64
-	evictions, resets     int
+	// segment numbers the segments recorded, for shelves' use; evictions
+	// and resets count what gave way.
+	segment           uint64
+	evictions, resets int
+}
+
+// newAtlas is an atlas of rasters in texels, with no page yet.
+func newAtlas(texels texelFormat) atlas {
+	return atlas{texels: texels, limit: atlasLimit, slots: map[imageKey]atlasSlot{}}
+}
+
+// shelfHeight is the height of the shelf a raster h high goes on.
+func shelfHeight(h int) int { return (h + shelfStep - 1) / shelfStep * shelfStep }
+
+// room is the shelf with room for a w x h raster on a page of side size,
+// len(a.shelves) for a new one; false when it has none.
+func (a *atlas) room(size, w, h int) (int, bool) {
+	sh := shelfHeight(h)
+	for i := range a.shelves {
+		if s := &a.shelves[i]; s.h == sh && s.x+w <= size {
+			return i, true
+		}
+	}
+	return len(a.shelves), w <= size && a.bottom+sh <= size
+}
+
+// sideFor is the side the page takes for a w x h raster: its own while it
+// has room, else doubled until it does, at most to limit.
+func (a *atlas) sideFor(w, h int) int {
+	side := min(atlasStart, a.limit)
+	if a.page != nil {
+		side = a.page.w
+	}
+	for side < a.limit {
+		if _, ok := a.room(side, w, h); ok {
+			break
+		}
+		side = min(2*side, a.limit)
+	}
+	return side
 }
 
 // place packs a w x h raster, in a shelf of its height with room, a new
@@ -73,17 +114,13 @@ type atlas struct {
 // recording, which must go first when the shelf it empties was drawn
 // from by it.
 func (a *atlas) place(key imageKey, w, h int, flush func() bool) (image.Point, bool) {
-	sh := (h + shelfStep - 1) / shelfStep * shelfStep
-	for i := range a.shelves {
-		s := &a.shelves[i]
-		if s.h == sh && s.x+w <= a.size {
-			return a.put(i, key, w), true
+	sh := shelfHeight(h)
+	if i, ok := a.room(a.page.w, w, h); ok {
+		if i == len(a.shelves) {
+			a.shelves = append(a.shelves, shelf{y: a.bottom, h: sh})
+			a.bottom += sh
 		}
-	}
-	if a.bottom+sh <= a.size {
-		a.shelves = append(a.shelves, shelf{y: a.bottom, h: sh})
-		a.bottom += sh
-		return a.put(len(a.shelves)-1, key, w), true
+		return a.put(i, key, w), true
 	}
 	victim := -1
 	for i := range a.shelves {
@@ -120,11 +157,18 @@ func (a *atlas) put(i int, key imageKey, w int) image.Point {
 // reset empties the page; nothing drawn from it may still be pending.
 func (a *atlas) reset() {
 	a.resets++
+	a.clear()
+}
+
+func (a *atlas) clear() {
 	clear(a.slots)
 	a.shelves, a.bottom = a.shelves[:0], 0
 }
 
-// forget drops the slots of the rasters whose identity gone holds.
+// forget drops the slots of the rasters whose identity gone holds, and
+// takes back a shelf left with none, so rasters that come and go do not
+// grow the page. It runs between frames: a segment still recording may
+// draw from what it takes back.
 func (a *atlas) forget(gone map[render.ImageID]struct{}) {
 	for key, slot := range a.slots {
 		if _, ok := gone[key.id]; !ok {
@@ -139,18 +183,27 @@ func (a *atlas) forget(gone map[render.ImageID]struct{}) {
 				break
 			}
 		}
+		if len(s.keys) == 0 {
+			s.x = 0
+		}
 	}
 }
 
-// sweep frees the page when no frame drew from it since the last sweep,
-// once nothing pending reads it.
-func (a *atlas) sweep(d *Device) {
-	if a.page != nil && a.drawn < a.swept {
-		d.retire(a.page)
-		a.page = nil
-		a.reset()
+// drop frees the page, once nothing pending reads it, and all it held:
+// the next raster drawn starts a new one.
+func (a *atlas) drop(d *Device) {
+	if a.page == nil {
+		return
 	}
-	a.swept = a.segment
+	d.retire(a.page)
+	a.page = nil
+	a.clear()
+}
+
+// dropAtlases drops both atlases.
+func (d *Device) dropAtlases() {
+	d.masks.drop(d)
+	d.stills.drop(d)
 }
 
 func (a *atlas) close() {
@@ -160,33 +213,47 @@ func (a *atlas) close() {
 	}
 }
 
+// fitAtlas gives a a page of the side a w x h raster takes: its own, or a
+// new one, the rasters of a smaller one before it moved there. The
+// segment's uploads go to the new page and its draws sample it, so a page
+// that grows splits no draw, and one no submission wrote yet has nothing
+// to copy; false after an error.
+func (f *frame) fitAtlas(a *atlas, w, h int) bool {
+	side, old := a.sideFor(w, h), a.page
+	if old != nil && old.w == side {
+		return true
+	}
+	page, err := f.d.newSampledSurface(side, side, a.texels.format)
+	if err != nil {
+		f.fail(fmt.Errorf("gpu: a %d-pixel atlas page: %w", side, err))
+		return false
+	}
+	if err := page.ready(); err != nil {
+		page.close()
+		f.fail(fmt.Errorf("gpu: a %d-pixel atlas page: %w", side, err))
+		return false
+	}
+	a.page = page
+	if old == nil {
+		return true
+	}
+	f.repoint(old, page)
+	if old.layout != vk.ImageLayoutUndefined {
+		f.moves = append(f.moves, step{kind: stepCopy, src: old, dst: page, region: image.Rect(0, 0, old.w, a.bottom)})
+	}
+	f.d.retire(old)
+	return true
+}
+
 // slot is where the w x h raster of key sits on a's page, uploading it
 // first, through fill writing its bytes, if it is new; false for a
 // raster no page holds or after an error.
 func (f *frame) slot(a *atlas, key imageKey, w, h int, fill func(out []byte)) (image.Point, bool) {
-	if a.page == nil {
-		if a.size == 0 {
-			a.size = atlasSize
-		}
-		s, err := f.d.newSampledSurface(a.size, a.size, a.texels.format)
-		if err == nil {
-			err = s.ready()
-		}
-		if err != nil {
-			f.fail(err)
-			return image.Point{}, false
-		}
-		a.page = s
-		if a.slots == nil {
-			a.slots = map[imageKey]atlasSlot{}
-		}
-	}
 	if slot, ok := a.slots[key]; ok {
-		a.drawn = a.segment
 		a.shelves[slot.shelf].used = a.segment
 		return slot.at, true
 	}
-	if w > a.size || h > a.size {
+	if w > a.limit || h > a.limit || !f.fitAtlas(a, w, h) {
 		return image.Point{}, false
 	}
 	flush := func() bool {
@@ -203,7 +270,6 @@ func (f *frame) slot(a *atlas, key imageKey, w, h int, fill func(out []byte)) (i
 			return image.Point{}, false
 		}
 	}
-	a.drawn = a.segment
 	f.stats.textureUploads++
 	out, off := f.stage(w * h * a.texels.bytes)
 	if out == nil {

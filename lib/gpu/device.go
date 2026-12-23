@@ -280,8 +280,7 @@ func open(env xdg.Env, sel selection) (*Device, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &Device{cmds: cmds, instance: instance, targets: map[*Target]struct{}{}, buffers: map[*Buffer]struct{}{}, textures: map[*Texture]struct{}{}, linears: map[*Linear]struct{}{}, readbacks: map[*Readback]struct{}{}, decoders: map[*VideoDecoder]struct{}{}, hosts: map[*HostBuffer]struct{}{}}
-	d.masks.texels, d.stills.texels = maskTexels, stillTexels
+	d := &Device{cmds: cmds, instance: instance, masks: newAtlas(maskTexels), stills: newAtlas(stillTexels), targets: map[*Target]struct{}{}, buffers: map[*Buffer]struct{}{}, textures: map[*Texture]struct{}{}, linears: map[*Linear]struct{}{}, readbacks: map[*Readback]struct{}{}, decoders: map[*VideoDecoder]struct{}{}, hosts: map[*HostBuffer]struct{}{}}
 	d.waitLimit = fenceTimeout
 	if dir, ok := env.CacheDir("lys-lib"); ok {
 		d.prep.dir = dir

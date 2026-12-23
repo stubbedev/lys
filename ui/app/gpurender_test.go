@@ -353,6 +353,49 @@ func TestGPUTrimWaitsForAnIdleDevice(t *testing.T) {
 	}
 }
 
+func TestAnApplicationThatDrewOnceAndWentIdleHoldsOnlyItsBuffersOnTheGPU(t *testing.T) {
+	if _, err := gputest.SetupTest(t); err != nil {
+		t.Fatal(err)
+	}
+	dev, err := gpu.Open(xdg.OS)
+	if err != nil {
+		if gputest.Enabled() {
+			t.Fatal(err)
+		}
+		t.Skipf("no GPU: %v", err)
+	}
+	t.Cleanup(dev.Close)
+	tg, err := dev.NewOffscreen(400, 300)
+	if err != nil {
+		t.Fatal(err)
+	}
+	face, err := render.NewFixtureTypeface()
+	if err != nil {
+		t.Fatal(err)
+	}
+	icon := render.NewStillImage(image.NewRGBA(image.Rect(0, 0, 24, 24)))
+	r := deviceRenderer(dev)
+	b := &buffer.Buffer{Width: 400, Height: 300, Scale: 1, Target: tg}
+	buffers := dev.MemoryBytes()
+	const small, atlases = 128 << 10, 512 * 512 * 5
+	for range 2 {
+		if ok, err := r.Frame(b, 120, nil, func(cv *render.Canvas) {
+			cv.Clear(cv.Rect(), render.RGB(1, 2, 3))
+			cv.DrawImage(icon, 4, 4)
+			face.Shape("hello", 14).Draw(cv, 40, 20, render.RGB(250, 250, 250))
+		}); ok != buffer.FrameDrawn || err != nil {
+			t.Fatalf("frame: %v, %v", ok, err)
+		}
+		if r.trimIdle(); dev.MemoryBytes()-buffers < atlases {
+			t.Error("a device that just drew gave its atlases back")
+		}
+		r.trimIdle()
+		if held := dev.MemoryBytes() - buffers; r.failed != nil || held > small {
+			t.Errorf("an idle application holds %d bytes past its buffers (%v), want at most %d", held, r.failed, small)
+		}
+	}
+}
+
 func TestAFrameTheGPURefusedStaysOwedAndWakesTheLoop(t *testing.T) {
 	first, second := widget.NewProgressBar(0), widget.NewProgressBar(0)
 	root := widget.NewBox(widget.Column, 0, 0)
