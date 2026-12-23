@@ -1,0 +1,3 @@
+[1mApp[0m      [1mPower[0m    [1mCPU[0m   [1mGPU[0m  [1mWakeups/s[0m  [1mImpact[0m  [1mUnit[0m
+firefox  4.2 W  41.0%  9.5%      300.4   56.0%  [2mfirefox.scope[0m
+foot     0.1 W   0.4%  0.0%        0.0    0.4%  [2mfoot.scope[0m

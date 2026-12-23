@@ -392,6 +392,7 @@
       "ctl/ops/icon",
       "ctl/ops/mail",
       "ctl/ops/network",
+      "ctl/ops/power",
       "ctl/ops/secret",
       "ctl/ops/system",
       "ctl/ops/vault",
@@ -830,6 +831,44 @@
       "os/exec",
       "slices",
       "strings",
+      "testing"
+    ]
+  },
+  "ctl/ops/power": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "lib/dbusx",
+      "lib/intconv",
+      "lib/third_party/godbus",
+      "power/charge",
+      "power/energy",
+      "power/pause",
+      "power/profile",
+      "power/sleep"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "os",
+      "slices",
+      "strconv",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "lib/dbustest",
+      "lib/dbusx/dbusxtest",
+      "lib/testbuild",
+      "lib/testhome",
+      "power/powerbus"
+    ],
+    "testExternal": [
+      "reflect",
+      "sync/atomic",
       "testing"
     ]
   },

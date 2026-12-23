@@ -1,0 +1,4 @@
+[1mUnit[0m            [1mScope[0m   [1mStatus[0m        [1mError[0m
+docker.service  system  [33mpaused[0m
+sync.service    user    [31mpause-failed[0m  no such unit
+backup.timer    user    picked
