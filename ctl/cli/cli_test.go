@@ -211,6 +211,8 @@ func TestCompletions(t *testing.T) {
 		{"fruit paint red ", files},
 		{"fruit paint red x ", noFiles},
 		{"fruit paint blue ", failed},
+		{"fruit paint red --shade ", "dark red\n" + noFiles},
+		{"fruit paint blue --shade ", failed},
 		{"fruit remove ", "apple\tDenmark\n" + noFiles},
 		{"fruit remove apple ", "apple\tDenmark\n" + noFiles},
 		{"fruit add - ", noFiles},

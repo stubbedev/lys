@@ -67,6 +67,7 @@ type sealParams struct{ Passphrase op.Secret }
 type paintParams struct {
 	Colour colour
 	File   op.File
+	Shade  string
 }
 
 func demo(b *basket) op.Noun { return demoOn(clitest.Service(b)) }
@@ -125,7 +126,13 @@ func demoOn(on op.Service[*basket]) op.Noun {
 			op.New(on, op.Spec[*basket, paintParams, []byte]{
 				Verb: "paint", Summary: "Paint a picture", Effect: op.Read,
 				Params: func(p *paintParams) []op.Param {
-					return []op.Param{op.Arg("colour", &p.Colour, "The colour"), op.OptionalArg("file", &p.File, "Where to")}
+					shades := func(context.Context) ([]op.Candidate, error) {
+						return []op.Candidate{{Value: "dark " + string(p.Colour)}}, nil
+					}
+					return []op.Param{
+						op.Arg("colour", &p.Colour, "The colour"), op.OptionalArg("file", &p.File, "Where to"),
+						op.Flag("shade", &p.Shade, "How dark").Completing(shades),
+					}
 				},
 				Run: func(_ context.Context, b *basket, p paintParams) ([]byte, error) {
 					return []byte("\x00" + p.Colour), b.failure

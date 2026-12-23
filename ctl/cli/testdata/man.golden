@@ -40,6 +40,9 @@ The colour (red, green)
 .TP
 .B "FILE"
 Where to
+.TP
+.B "\-\-shade STRING"
+How dark
 .SS "lysctl fruit seal [OPTION]..."
 Seal the basket.
 .TP

@@ -112,7 +112,7 @@ func (s *session) operation(operation op.Operation) *cobra.Command {
 	}
 	for i := range call.Params {
 		if p := &call.Params[i]; !p.Positional {
-			s.flag(command, p)
+			s.flag(command, call, p)
 		}
 	}
 	if operation.Confirms {
@@ -184,7 +184,7 @@ func (f flagValue) Type() string {
 	return string(f.param.Type)
 }
 
-func (s *session) flag(command *cobra.Command, p *op.Param) {
+func (s *session) flag(command *cobra.Command, call *op.Call, p *op.Param) {
 	flag := command.Flags().VarPF(flagValue{session: s, param: p}, p.Name, p.Shorthand, p.Help)
 	if p.Type == op.Boolean {
 		flag.NoOptDefVal = "true"
@@ -192,7 +192,10 @@ func (s *session) flag(command *cobra.Command, p *op.Param) {
 	if !s.completing {
 		return
 	}
-	if err := command.RegisterFlagCompletionFunc(p.Name, func(c *cobra.Command, _ []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
+	if err := command.RegisterFlagCompletionFunc(p.Name, func(c *cobra.Command, args []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
+		if err := s.arguments(call, args); err != nil {
+			return failedCompletion(err)
+		}
 		return complete(c.Context(), p)
 	}); err != nil {
 		panic(fmt.Sprintf("cli: complete --%s: %v", p.Name, err))
