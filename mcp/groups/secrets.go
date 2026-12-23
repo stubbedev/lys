@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -83,80 +82,29 @@ func NewSecretsGroup(svc SecretsService, vault VaultService) *SecretsGroup {
 func (g *SecretsGroup) Name() string              { return "secrets" }
 func (g *SecretsGroup) Resources() []mcp.Resource { return nil }
 
-func vaultStateName(s vault.State) string {
-	switch s {
-	case vault.StateLocked:
-		return "locked"
-	case vault.StateUnlocked:
-		return "unlocked"
-	}
-	return "logged_out"
-}
-
-func vaultItemTypeName(t vault.ItemType) string {
-	switch t {
-	case vault.ItemLogin:
-		return "login"
-	case vault.ItemSecureNote:
-		return "secure_note"
-	case vault.ItemCard:
-		return "card"
-	case vault.ItemIdentity:
-		return "identity"
-	case vault.ItemSSHKey:
-		return "ssh_key"
-	}
-	return fmt.Sprintf("type_%d", t)
-}
-
-func vaultFieldName(f vault.Field) string {
-	switch f {
-	case vault.FieldUsername:
-		return "username"
-	case vault.FieldPassword:
-		return "password"
-	case vault.FieldTOTP:
-		return "totp"
-	case vault.FieldCardNumber:
-		return "card_number"
-	case vault.FieldCardCode:
-		return "card_code"
-	case vault.FieldEmail:
-		return "email"
-	case vault.FieldNotes:
-		return "notes"
-	}
-	return fmt.Sprintf("field_%d", f)
-}
-
 func parseVaultField(raw string) (vault.Field, error) {
-	switch strings.ReplaceAll(strings.ToLower(strings.TrimSpace(raw)), "-", "_") {
-	case "username", "user":
+	name := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(raw)), "_", "-")
+	switch name {
+	case "user":
 		return vault.FieldUsername, nil
-	case "password", "passwd":
+	case "passwd":
 		return vault.FieldPassword, nil
-	case "totp", "code", "verification_code":
+	case "code", "verification-code":
 		return vault.FieldTOTP, nil
-	case "card_number":
-		return vault.FieldCardNumber, nil
-	case "card_code":
-		return vault.FieldCardCode, nil
-	case "email":
-		return vault.FieldEmail, nil
-	case "notes", "note":
+	case "note":
 		return vault.FieldNotes, nil
 	}
-	return 0, fmt.Errorf("unknown vault field %q", raw)
+	return vault.ParseField(name)
 }
 
 func vaultItemRow(it vault.Item) VaultItem {
 	row := VaultItem{
-		ID: it.ID, Type: vaultItemTypeName(it.Type), Name: it.Name, Folder: it.Folder,
+		ID: it.ID, Type: it.Type.String(), Name: it.Name, Folder: it.Folder,
 		Organization: it.Organization, Favorite: it.Favorite, Reprompt: it.Reprompt,
 		Undecryptable: it.Undecryptable, Username: it.Username, URIs: it.URIs, CardBrand: it.CardBrand,
 	}
 	for _, f := range it.Fields {
-		row.Fields = append(row.Fields, vaultFieldName(f))
+		row.Fields = append(row.Fields, f.String())
 	}
 	return row
 }
@@ -311,7 +259,7 @@ func (g *SecretsGroup) Tools() []mcp.Tool {
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				row := VaultStatus{State: vaultStateName(st.State), Email: st.Email, Syncing: st.Syncing, LastSync: st.LastSync, Items: st.Items}
+				row := VaultStatus{State: st.State.String(), Email: st.Email, Syncing: st.Syncing, LastSync: st.LastSync, Items: st.Items}
 				if st.Err != nil {
 					row.Error = st.Err.Error()
 				}
@@ -356,7 +304,7 @@ func (g *SecretsGroup) Tools() []mcp.Tool {
 			Name: "secrets.vault_field", Description: "Read one field of a Bitwarden vault item by id.",
 			Effect: mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{
-				"id": mcp.Str("Vault item id"), "field": mcp.Str("username, password, totp, card_number, card_code, email or notes"),
+				"id": mcp.Str("Vault item id"), "field": mcp.Str(strings.Join(vault.FieldNames(), ", ")),
 				"password": mcp.Str("Master password for an item behind reprompt"),
 			}, "id", "field"),
 			Summary: func(raw json.RawMessage) string {
@@ -387,7 +335,7 @@ func (g *SecretsGroup) Tools() []mcp.Tool {
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				out := map[string]any{"id": a.ID, "field": vaultFieldName(field), "value": value.Text}
+				out := map[string]any{"id": a.ID, "field": field.String(), "value": value.Text}
 				if !value.Expires.IsZero() {
 					out["expires"] = value.Expires
 				}

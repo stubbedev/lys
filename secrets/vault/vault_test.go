@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"runtime"
 	"slices"
@@ -713,5 +714,34 @@ func TestWatchRefusesAWatcherMissingACallback(t *testing.T) {
 	}
 	if err := c.Watch(ctx(t), full); err != nil {
 		t.Errorf("Watch with every callback = %v", err)
+	}
+}
+
+func TestEveryValueHasItsName(t *testing.T) {
+	names := map[string]bool{}
+	for s := StateLoggedOut; s.valid(); s++ {
+		names[s.String()] = true
+	}
+	for kind := ItemLogin; kind.valid(); kind++ {
+		names[kind.String()] = true
+	}
+	for f := FieldUsername; f.valid(); f++ {
+		names[f.String()] = true
+		if got, err := ParseField(f.String()); err != nil || got != f {
+			t.Errorf("parse %s: got %v, %v", f, got, err)
+		}
+	}
+	want := []string{
+		"card", "card-code", "card-number", "email", "identity", "locked", "logged-out", "login", "notes",
+		"password", "secure-note", "ssh-key", "totp", "unlocked", "username",
+	}
+	if got := slices.Sorted(maps.Keys(names)); !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := ItemType(0).String(); got != "vault.ItemType(0)" {
+		t.Errorf("a type there is not: got %q", got)
+	}
+	if _, err := ParseField("pin"); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("a field there is not: got %v", err)
 	}
 }

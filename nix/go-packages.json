@@ -12921,6 +12921,7 @@
       "lib/waittest"
     ],
     "testExternal": [
+      "maps",
       "os",
       "runtime",
       "slices",

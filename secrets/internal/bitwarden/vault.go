@@ -373,7 +373,7 @@ func (it Item) value(f vault.Field, now time.Time) (vault.Value, error) {
 		text = itemFields[it.Type][i].text(it)
 	}
 	if text == "" {
-		return vault.Value{}, fmt.Errorf("%w: item %s, field %d", vault.ErrNoSuchField, it.ID, f)
+		return vault.Value{}, fmt.Errorf("%w: item %s, field %s", vault.ErrNoSuchField, it.ID, f)
 	}
 	if f != vault.FieldTOTP {
 		return vault.Value{Text: text}, nil

@@ -45,6 +45,17 @@ const (
 
 func (s State) valid() bool { return s <= StateUnlocked }
 
+func (s State) String() string {
+	return nameIn([]string{StateLoggedOut: "logged-out", StateLocked: "locked", StateUnlocked: "unlocked"}, s)
+}
+
+func nameIn[T ~uint32](names []string, v T) string {
+	if int(v) < len(names) && names[v] != "" {
+		return names[v]
+	}
+	return fmt.Sprintf("%T(%d)", v, uint32(v))
+}
+
 // Status is the vault at a glance: the state, the account, whether a
 // sync runs, when the last one landed (zero for none), how many items
 // the open vault holds, and the last operation's error (nil once one
@@ -72,6 +83,10 @@ const (
 
 func (t ItemType) valid() bool { return t >= ItemLogin && t <= ItemSSHKey }
 
+func (t ItemType) String() string {
+	return nameIn([]string{ItemLogin: "login", ItemSecureNote: "secure-note", ItemCard: "card", ItemIdentity: "identity", ItemSSHKey: "ssh-key"}, t)
+}
+
 // Field is one value an item gives out: a login's or identity's
 // username, a login's password and verification code, a card's number
 // and code, an identity's email, a secure note's text.
@@ -89,6 +104,24 @@ const (
 )
 
 func (f Field) valid() bool { return f <= FieldNotes }
+
+func FieldNames() []string {
+	return []string{
+		FieldUsername: "username", FieldPassword: "password", FieldTOTP: "totp",
+		FieldCardNumber: "card-number", FieldCardCode: "card-code", FieldEmail: "email", FieldNotes: "notes",
+	}
+}
+
+func (f Field) String() string { return nameIn(FieldNames(), f) }
+
+func ParseField(name string) (Field, error) {
+	for i, known := range FieldNames() {
+		if name == known {
+			return Field(i), nil
+		}
+	}
+	return 0, fmt.Errorf("%w: %q is no field; there are %s", ErrInvalidInput, name, strings.Join(FieldNames(), ", "))
+}
 
 // Secret reports whether the field is a secret: behind the item's
 // master password reprompt, and for a client to mark as such where it
