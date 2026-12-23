@@ -21,6 +21,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/stubbedev/lys/desktop/formercommand"
 	"github.com/stubbedev/lys/lib/icontheme"
 	gtext "github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -1227,7 +1228,7 @@ func (p *parser) scratchpads(raw map[string]At[rawScratchpad]) map[wm.Scratchpad
 		r, key := raw[name].V, "scratchpads."+name
 		spec := wm.ScratchpadSpec{Stays: r.HideOnWorkspaceSwitch != nil && !*r.HideOnWorkspaceSwitch}
 		if r.Exec != nil {
-			spec.Exec = r.Exec.V
+			spec.Exec = p.command(*r.Exec, key+".exec")
 		}
 		if r.Size != nil {
 			size, ok := parseExtent(r.Size.V)
@@ -1665,10 +1666,7 @@ func (p *parser) bind(submap string, i int, at At[rawBind], submaps map[string][
 		p.fail(at.Line, key+".action", "is missing")
 		return b
 	}
-	a, err := wm.ParseAction(r.Action.V)
-	if err != nil {
-		p.fail(r.Action.Line, key+".action", "%v", err)
-	}
+	a := p.action(*r.Action, key+".action")
 	if sm, ok := a.(wm.SubmapAction); ok && sm.Name != "" {
 		if _, defined := submaps[sm.Name]; !defined {
 			p.fail(r.Action.Line, key+".action", "submap %q is not defined under submaps", sm.Name)
@@ -2088,8 +2086,8 @@ func ParseLayers(accent render.Straight, host Host, layers ...Layer) (Config, er
 	cfg.Binds = p.binds(raw.Binds, raw.Submaps)
 	cfg.Rules = p.rules(raw.Rules)
 	cfg.Env = p.env(raw.Env)
-	for _, a := range raw.Autostart {
-		cfg.Autostart = append(cfg.Autostart, a.V)
+	for i, a := range raw.Autostart {
+		cfg.Autostart = append(cfg.Autostart, p.command(a, fmt.Sprintf("autostart[%d]", i)))
 	}
 	if len(p.errs) != 0 {
 		return Config{}, errors.Join(slices.Concat(p.errs, p.warnings)...)
@@ -2589,10 +2587,41 @@ func (p *parser) modifiers(a *At[string], key string) binds.ModifierSet {
 	return set
 }
 
-func (p *parser) nonDragAction(a At[string], key string) wm.Action {
+func (p *parser) action(a At[string], key string) wm.Action {
 	action, err := wm.ParseAction(a.V)
 	if err != nil {
 		p.fail(a.Line, key, "%v", err)
+		return nil
+	}
+	switch action := action.(type) {
+	case wm.ExecAction:
+		action.Command = p.command(At[string]{V: action.Command, Line: a.Line}, key)
+		return action
+	case wm.SummonAction:
+		action.Command = p.command(At[string]{V: action.Command, Line: a.Line}, key)
+		return action
+	}
+	return action
+}
+
+// command is the command line at a. One that lys-settings wrote into the
+// runtime overrides and that lys no longer has is read as the one that took
+// over; a person's own is left as it is and warned of.
+func (p *parser) command(a At[string], key string) string {
+	if p.source(a.Line) == SourceRuntime {
+		if current, ok := formercommand.Rewrite(a.V); ok {
+			return current
+		}
+	}
+	if former, ok := formercommand.Find(a.V); ok {
+		p.warn(a.Line, key, "%s", former)
+	}
+	return a.V
+}
+
+func (p *parser) nonDragAction(a At[string], key string) wm.Action {
+	action := p.action(a, key)
+	if action == nil {
 		return nil
 	}
 	if _, drag := action.(wm.DragAction); drag {

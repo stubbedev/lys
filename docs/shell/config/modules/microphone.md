@@ -75,16 +75,15 @@ bar:
 |---|---|---|---|
 | `left-click` | [`ClickAction`](/shell/config/types#click-action) | `"dropdown:audio"` | Action on left click. Default opens the audio dropdown. |
 | `right-click` | [`ClickAction`](/shell/config/types#click-action) | `""` | Action on right click. |
-| `middle-click` | [`ClickAction`](/shell/config/types#click-action) | `"lys-shell audio input-mute"` | Action on middle click. Default toggles the microphone's mute. |
-| `scroll-up` | [`ClickAction`](/shell/config/types#click-action) | `"lys-shell audio input-volume +5"` | Action on scroll up. Default raises the microphone volume by 5. |
-| `scroll-down` | [`ClickAction`](/shell/config/types#click-action) | `"lys-shell audio input-volume -5"` | Action on scroll down. Default lowers the microphone volume by 5. |
+| `middle-click` | [`ClickAction`](/shell/config/types#click-action) | `"lysctl audio mute toggle --input"` | Action on middle click. Default toggles the microphone's mute. |
+| `scroll-up` | [`ClickAction`](/shell/config/types#click-action) | `"lysctl audio volume --input +5"` | Action on scroll up. Default raises the microphone volume by 5. |
+| `scroll-down` | [`ClickAction`](/shell/config/types#click-action) | `"lysctl audio volume --input -5"` | Action on scroll down. Default lowers the microphone volume by 5. |
 
 ::: details More about `left-click`
 
-The `lys-shell audio` commands name their device: `input-mute` and
-`input-volume <level>` act on the microphone, `output-mute` and
-`output-volume <level>` on the speaker. A level is 0-100, or `+N`
-and `-N` to move it.
+`lysctl audio mute toggle --input` and `lysctl audio volume <level>
+--input` act on the microphone, and without `--input` on the speaker.
+A level is 0-100, or `+N` and `-N` to move it.
 
 :::
 
@@ -112,9 +111,9 @@ modules:
     button-bg-color: bg-surface-elevated
     left-click: dropdown:audio
     right-click: ""
-    middle-click: lys-shell audio input-mute
-    scroll-up: lys-shell audio input-volume +5
-    scroll-down: lys-shell audio input-volume -5
+    middle-click: lysctl audio mute toggle --input
+    scroll-up: lysctl audio volume --input +5
+    scroll-down: lysctl audio volume --input -5
 ```
 
 

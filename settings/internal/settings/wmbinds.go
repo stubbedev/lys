@@ -17,7 +17,7 @@ import (
 const (
 	actionKey      = "action"
 	descriptionKey = "description"
-	execAction     = "exec"
+	execAction     = wmconfig.ExecAction
 	// emptyIsolate is what an empty argument reads as in a message.
 	emptyIsolate = "\u2068\u2069"
 	// argOmitted stands for the arguments an action is given without: the

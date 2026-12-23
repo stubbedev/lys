@@ -312,6 +312,25 @@
       "testing"
     ]
   },
+  "ctl/cli/linetest": {
+    "imports": [
+      "ctl/cli",
+      "ctl/dial",
+      "ctl/ops"
+    ],
+    "external": [
+      "fmt",
+      "strings",
+      "testing"
+    ],
+    "testImports": [
+      "desktop/config",
+      "desktop/formercommand"
+    ],
+    "testExternal": [
+      "slices"
+    ]
+  },
   "ctl/cmd/lysctl": {
     "imports": [
       "ctl/cli",
@@ -1958,6 +1977,7 @@
     "imports": [
       "desktop/compositor",
       "desktop/daytime",
+      "desktop/formercommand",
       "desktop/geo",
       "desktop/glob",
       "desktop/identity",
@@ -1994,6 +2014,7 @@
       "go.yaml.in/yaml/v3",
       "io",
       "io/fs",
+      "iter",
       "log",
       "maps",
       "math",
@@ -2023,6 +2044,7 @@
       "lib/waittest"
     ],
     "testExternal": [
+      "cmp",
       "path",
       "regexp",
       "testing"
@@ -2377,6 +2399,20 @@
     "testExternal": [
       "golang.org/x/crypto/ssh/knownhosts",
       "sync",
+      "testing"
+    ]
+  },
+  "desktop/formercommand": {
+    "external": [
+      "fmt",
+      "path",
+      "slices",
+      "strings"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -15320,8 +15356,10 @@
       "settings/internal/settings/avatars"
     ],
     "testImports": [
+      "ctl/cli/linetest",
       "desktop/fakeclock",
       "desktop/feed",
+      "desktop/formercommand",
       "desktop/gcpolicy",
       "desktop/icons",
       "desktop/resources",
@@ -15429,6 +15467,7 @@
   },
   "settings/internal/wmconfig": {
     "imports": [
+      "desktop/formercommand",
       "lib/atomicfile",
       "lib/wmipc",
       "lib/wmipc/wmclient",
@@ -23328,6 +23367,7 @@
   },
   "wm/internal/config": {
     "imports": [
+      "desktop/formercommand",
       "lib/icontheme",
       "lib/render",
       "lib/wmipc",

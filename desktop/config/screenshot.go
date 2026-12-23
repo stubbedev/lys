@@ -11,7 +11,7 @@ import (
 // Screenshot capture button.
 //
 // Click the bar button to capture a region, output, or window. Controllable
-// from the CLI / RPC socket: `lys-shell screenshot region|output|window`.
+// from the CLI: `lysctl capture region|output|window`.
 //
 // After a capture a thumbnail floats in a screen corner: click it to mark
 // the image up (crop, arrow, rectangle, ellipse, freehand, text,
@@ -19,9 +19,9 @@ import (
 // saves over the file and copies it, Ctrl+S saves a copy elsewhere), drag
 // it into an app, or delete the capture with its close button.
 //
-// `lys-shell screenshot text` copies the text in a dragged region (Latin
+// `lysctl capture text` copies the text in a dragged region (Latin
 // script, drawn in the UI's fonts or the installed default ones) and
-// `lys-shell screenshot qr` decodes the QR code in one; neither saves a
+// `lysctl capture qr` decodes the QR code in one; neither saves a
 // file.
 type ScreenshotConfig struct {
 	// Bar button icon.
@@ -115,9 +115,9 @@ func DefaultsScreenshot() ScreenshotConfig {
 		LabelColor:        mustColor("fg-default"),
 		LabelMaxLength:    0,
 		ButtonBgColor:     mustColor("bg-surface-elevated"),
-		LeftClick:         ParseClickAction("lys-shell screenshot region"),
-		RightClick:        ParseClickAction("lys-shell screenshot output"),
-		MiddleClick:       ParseClickAction("lys-shell screenshot window"),
+		LeftClick:         ParseClickAction(ScreenshotRegion.Command()),
+		RightClick:        ParseClickAction(ScreenshotOutput.Command()),
+		MiddleClick:       ParseClickAction(ScreenshotWindow.Command()),
 		ScrollUp:          ClickAction{},
 		ScrollDown:        ClickAction{},
 	}

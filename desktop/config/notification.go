@@ -171,7 +171,7 @@ func DefaultsNotification() NotificationConfig {
 		LabelMaxLength:     0,
 		ButtonBgColor:      mustColor("bg-surface-elevated"),
 		LeftClick:          ParseClickAction("dropdown:notification"),
-		RightClick:         ParseClickAction("lys-shell notify dnd"),
+		RightClick:         ParseClickAction(ShellBuiltinDndToggle.String()),
 		MiddleClick:        ClickAction{},
 		ScrollUp:           ClickAction{},
 		ScrollDown:         ClickAction{},

@@ -9,7 +9,7 @@ const FocusIcon = "ld-shield-check-symbolic"
 // The Focus session running: the minutes it has left beside its icon,
 // hidden while none runs. A click ends the session.
 //
-// Controllable from the CLI: `lys-shell focus end|status`.
+// Controllable from the CLI: `lysctl focus start|stop|status`.
 type FocusConfig struct {
 	// Format string for the label.
 	//

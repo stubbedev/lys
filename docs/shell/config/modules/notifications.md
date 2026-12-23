@@ -130,7 +130,7 @@ modules:
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `left-click` | [`ClickAction`](/shell/config/types#click-action) | `"dropdown:notification"` | Action on left click. |
-| `right-click` | [`ClickAction`](/shell/config/types#click-action) | `"lys-shell notify dnd"` | Action on right click. Default toggles Do Not Disturb. |
+| `right-click` | [`ClickAction`](/shell/config/types#click-action) | `"lysctl notification dnd toggle"` | Action on right click. Default toggles Do Not Disturb. |
 | `middle-click` | [`ClickAction`](/shell/config/types#click-action) | `""` | Action on middle click. |
 | `scroll-up` | [`ClickAction`](/shell/config/types#click-action) | `""` | Action on scroll up. |
 | `scroll-down` | [`ClickAction`](/shell/config/types#click-action) | `""` | Action on scroll down. |
@@ -155,7 +155,7 @@ modules:
     label-max-length: 0
     button-bg-color: bg-surface-elevated
     left-click: dropdown:notification
-    right-click: lys-shell notify dnd
+    right-click: lysctl notification dnd toggle
     middle-click: ""
     scroll-up: ""
     scroll-down: ""

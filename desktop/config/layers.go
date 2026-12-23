@@ -19,6 +19,9 @@ import (
 //     ignored, but an unknown key inside a leaf's value struct fails
 //     that leaf's decode; a key the shell no longer reads (removedKeys)
 //     is an error diagnostic naming where its setting went;
+//   - a command line that names a command lys no longer has is a
+//     diagnostic with what took over, which it is read as where lys itself
+//     wrote the line (formercommand);
 //   - a leaf that fails to decode is a diagnostic and keeps its lower
 //     layer's value. On the config layer the rest still applies; on the
 //     runtime layer the first failure stops the walk and is returned,
@@ -93,7 +96,7 @@ func (a *layerApply) applyContainer(dst reflect.Value, v any, path string) error
 			if isContainer(f.typ) {
 				err = a.applyContainer(field, val, child)
 			} else {
-				err = a.applyLeaf(field, val, child)
+				err = a.applyLeaf(field, val, child, f.semantic)
 			}
 			if err != nil {
 				return err
@@ -120,8 +123,11 @@ func (a *layerApply) reportUnknown(t reflect.Type, tree any, path string) {
 	}
 }
 
-func (a *layerApply) applyLeaf(dst reflect.Value, v any, path string) error {
+func (a *layerApply) applyLeaf(dst reflect.Value, v any, path, semantic string) error {
 	decoded, err := decodeLeaf(dst.Type(), v)
+	if err == nil {
+		err = a.replaceFormerCommands(decoded, path, semantic)
+	}
 	if err != nil {
 		title := "invalid config value"
 		if a.kind == runtimeLayer {

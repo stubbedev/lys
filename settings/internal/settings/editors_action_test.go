@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/ctl/cli/linetest"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/formercommand"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -45,18 +47,16 @@ func TestKeybindModeOffersToLeaveTheMode(t *testing.T) {
 }
 
 func TestTheAudioAndMicrophoneOfferTheirOwnDevicesActions(t *testing.T) {
-	for module, own := range map[config.BarModule]string{"audio": "lys-shell audio output-", "microphone": "lys-shell audio input-"} {
-		choices := actionChoices(module)
-		if !slices.ContainsFunc(choices, func(ch actionChoice) bool { return ch.command == "dropdown:audio" }) {
-			t.Errorf("%s does not offer the audio dropdown", module)
+	for module, own := range map[config.BarModule][]string{
+		"audio":      {config.SpeakerMuteCommand, config.SpeakerVolumeUpCommand, config.SpeakerVolumeDownCommand, "dropdown:audio"},
+		"microphone": {config.MicMuteCommand, config.MicVolumeUpCommand, config.MicVolumeDownCommand, "dropdown:audio"},
+	} {
+		var offered []string
+		for _, ch := range actionChoices(module) {
+			offered = append(offered, ch.command)
 		}
-		for _, ch := range choices {
-			if strings.HasPrefix(ch.command, "lys-shell audio ") && !strings.HasPrefix(ch.command, own) {
-				t.Errorf("%s offers %q, another device's action", module, ch.command)
-			}
-		}
-		if n := len(slices.DeleteFunc(slices.Clone(choices), func(ch actionChoice) bool { return !strings.HasPrefix(ch.command, own) })); n != 3 {
-			t.Errorf("%s offers %d of its own device's actions, want mute, up and down", module, n)
+		if !slices.Equal(offered, own) {
+			t.Errorf("%s offers %q, want %q", module, offered, own)
 		}
 	}
 }
@@ -286,4 +286,17 @@ func TestTheSessionCommandsShareTheControlColumn(t *testing.T) {
 			t.Errorf("%s's menu spans %d..%d, %s's %d..%d", powerMenuActions[i], b.X, b.X+b.W, powerMenuActions[0], first.X, first.X+first.W)
 		}
 	}
+}
+
+func TestLysctlTakesEveryActionOffered(t *testing.T) {
+	var lines []string
+	for _, module := range config.BuiltinModules {
+		for _, choice := range actionChoices(module) {
+			lines = append(lines, choice.command)
+			if former, ok := formercommand.Find(choice.command); ok {
+				t.Errorf("%s offers %q: %s", module, choice.command, former)
+			}
+		}
+	}
+	linetest.Require(t, lines)
 }

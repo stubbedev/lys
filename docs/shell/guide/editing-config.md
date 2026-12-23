@@ -88,3 +88,7 @@ lys-shell config schema --stdout    # the JSON Schema
 - `reset` removes the override from `runtime.yaml`.
 - `default` and `schema` without `--stdout` write `config.yaml.example` and `schema.json` into the config directory.
 - `config.yaml` is never written by the CLI or lys-settings.
+
+## Commands that lysctl took over
+
+A click action or another command that names one of the older commands, such as `lys-shell screenshot region`, is handled by who wrote it. A line that lys itself writes, as a default or from lys-settings, runs as its `lysctl` form, here `lysctl capture region`; `runtime.yaml` gets that form at its next change, and a line in `config.yaml` is reported as a warning. Any other line stays as you wrote it and is reported with the command to use instead.

@@ -95,6 +95,24 @@
               ${lib.optionalString (has (home false)) "echo 'home-manager: disabled, and installed' >&2; exit 1"}
               touch $out
             '';
+          # The modules bring lysctl, which the bar's default clicks run,
+          # unless its own option turns it off.
+          lys-shell-ctl =
+            let
+              ctl = self.packages.${pkgs.stdenv.hostPlatform.system}.lys-ctl;
+              off = {
+                programs.lys-ctl.enable = false;
+              };
+              nixos = modules: lib.elem ctl (nixosWithModules modules).environment.systemPackages;
+              home = modules: lib.elem ctl (homeWithModules modules).home.packages;
+            in
+            pkgs.runCommand "lys-shell-ctl" { } ''
+              ${lib.optionalString (!nixos [ ]) "echo 'NixOS: lysctl is not installed' >&2; exit 1"}
+              ${lib.optionalString (nixos [ off ]) "echo 'NixOS: turned off, and lysctl installed' >&2; exit 1"}
+              ${lib.optionalString (!home [ ]) "echo 'home-manager: lysctl is not installed' >&2; exit 1"}
+              ${lib.optionalString (home [ off ]) "echo 'home-manager: turned off, and lysctl installed' >&2; exit 1"}
+              touch $out
+            '';
           # A declared VPN profile is the keyfile the network dropdown would
           # write, under a UUID the attribute name alone fixes; a protocol
           # lys-shell cannot sign in to, a profile without NetworkManager or a

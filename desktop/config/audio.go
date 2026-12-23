@@ -68,10 +68,9 @@ type AudioConfig struct {
 	ButtonBgColor ColorValue `cfg:"button-bg-color"`
 	// Action on left click. Default opens the audio dropdown.
 	//
-	// The `lys-shell audio` commands name their device: `output-mute`
-	// and `output-volume <level>` act on the speaker, `input-mute` and
-	// `input-volume <level>` on the microphone. A level is 0-100, or
-	// `+N` and `-N` to move it.
+	// `lysctl audio mute toggle` and `lysctl audio volume <level>` act on
+	// the speaker, and with `--input` on the microphone. A level is 0-100,
+	// or `+N` and `-N` to move it.
 	LeftClick ClickAction `cfg:"left-click"`
 	// Action on right click.
 	RightClick ClickAction `cfg:"right-click"`
@@ -122,9 +121,9 @@ func DefaultsAudio() AudioConfig {
 		ButtonBgColor:    mustColor("bg-surface-elevated"),
 		LeftClick:        ParseClickAction("dropdown:audio"),
 		RightClick:       ClickAction{},
-		MiddleClick:      ParseClickAction("lys-shell audio output-mute"),
-		ScrollUp:         ParseClickAction("lys-shell audio output-volume +5"),
-		ScrollDown:       ParseClickAction("lys-shell audio output-volume -5"),
+		MiddleClick:      ParseClickAction(SpeakerMuteCommand),
+		ScrollUp:         ParseClickAction(SpeakerVolumeUpCommand),
+		ScrollDown:       ParseClickAction(SpeakerVolumeDownCommand),
 		DropdownAppIcons: AppIconSourceMapped,
 		Thresholds:       []ThresholdEntry{},
 	}

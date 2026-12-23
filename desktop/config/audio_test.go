@@ -25,7 +25,7 @@ func TestAudioSectionLoads(t *testing.T) {
     speaker-icons: [a, b]
     speaker-icon-muted: s-off
     format: "Vol {{ percent }}"
-    scroll-up: lys-shell audio output-volume +2
+    scroll-up: lysctl audio volume +2
     dropdown-app-icons: native
 `))
 	if err != nil {
@@ -36,7 +36,7 @@ func TestAudioSectionLoads(t *testing.T) {
 		a.DropdownAppIcons != AppIconSourceNative {
 		t.Errorf("audio = %+v", a)
 	}
-	if a.ScrollUp.Kind != ClickShell || a.ScrollUp.Command != "lys-shell audio output-volume +2" {
+	if a.ScrollUp.Kind != ClickShell || a.ScrollUp.Command != "lysctl audio volume +2" {
 		t.Errorf("scroll-up = %+v, want the output-volume command", a.ScrollUp)
 	}
 	if a.ScrollDown != DefaultsAudio().ScrollDown {
@@ -57,7 +57,7 @@ func TestMicrophoneSectionLoads(t *testing.T) {
     capture-screen-icon: scr
     capture-color: status-error
     format: "Mic {{ percent }}"
-    scroll-up: lys-shell audio input-volume +2
+    scroll-up: lysctl audio volume --input +2
 `))
 	if err != nil {
 		t.Fatalf("a valid microphone section: %v", err)
@@ -67,7 +67,7 @@ func TestMicrophoneSectionLoads(t *testing.T) {
 		m.CaptureColor != mustColor("status-error") || m.Format != "Mic {{ percent }}" {
 		t.Errorf("microphone = %+v", m)
 	}
-	if m.ScrollUp.Kind != ClickShell || m.ScrollUp.Command != "lys-shell audio input-volume +2" {
+	if m.ScrollUp.Kind != ClickShell || m.ScrollUp.Command != "lysctl audio volume --input +2" {
 		t.Errorf("scroll-up = %+v, want the input-volume command", m.ScrollUp)
 	}
 	if m.ScrollDown != DefaultsMicrophone().ScrollDown {
@@ -82,14 +82,14 @@ func TestAudioDefaultsTargetTheSpeakerAndMicrophoneDefaultsTheMicrophone(t *test
 		want string
 	}{
 		"audio left-click":        {a.LeftClick, "dropdown:audio"},
-		"audio middle-click":      {a.MiddleClick, "lys-shell audio output-mute"},
-		"audio scroll-up":         {a.ScrollUp, "lys-shell audio output-volume +5"},
-		"audio scroll-down":       {a.ScrollDown, "lys-shell audio output-volume -5"},
+		"audio middle-click":      {a.MiddleClick, "lysctl audio mute toggle"},
+		"audio scroll-up":         {a.ScrollUp, "lysctl audio volume +5"},
+		"audio scroll-down":       {a.ScrollDown, "lysctl audio volume -5"},
 		"audio right-click":       {a.RightClick, ""},
 		"microphone left-click":   {m.LeftClick, "dropdown:audio"},
-		"microphone middle-click": {m.MiddleClick, "lys-shell audio input-mute"},
-		"microphone scroll-up":    {m.ScrollUp, "lys-shell audio input-volume +5"},
-		"microphone scroll-down":  {m.ScrollDown, "lys-shell audio input-volume -5"},
+		"microphone middle-click": {m.MiddleClick, "lysctl audio mute toggle --input"},
+		"microphone scroll-up":    {m.ScrollUp, "lysctl audio volume --input +5"},
+		"microphone scroll-down":  {m.ScrollDown, "lysctl audio volume --input -5"},
 		"microphone right-click":  {m.RightClick, ""},
 	} {
 		if tc.got.String() != tc.want {

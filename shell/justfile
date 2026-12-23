@@ -223,7 +223,7 @@ smoke-test package:
         /usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.lys.service; do
         [[ -f ${file} ]] || fail "${file} is missing"
     done
-    for program in lys-shell lys-lock; do
+    for program in lys-shell lys-lock lysctl; do
         [[ -x /usr/bin/${program} ]] || fail "/usr/bin/${program} is missing or not executable"
     done
 

@@ -14,7 +14,7 @@ import (
 
 func screenshotChord(t *testing.T, s *bindRecorders, sub string) *actionChord {
 	t.Helper()
-	i := slices.IndexFunc(screenshotCaptures, func(c screenshotCapture) bool { return c.sub == sub })
+	i := slices.IndexFunc(screenshotCaptures, func(c screenshotCapture) bool { return c.command == "lysctl capture "+sub })
 	if i < 0 {
 		t.Fatalf("no capture %q", sub)
 	}
@@ -22,7 +22,7 @@ func screenshotChord(t *testing.T, s *bindRecorders, sub string) *actionChord {
 }
 
 func TestTheScreenshotPageRecordsTheChordOfEachCapture(t *testing.T) {
-	k, w, _, files := wmKit(t, "binds:\n  - {chord: SUPER + Print, action: exec lys-shell screenshot region}\n  - {chord: SUPER + Q, action: kill}\n")
+	k, w, _, files := wmKit(t, "binds:\n  - {chord: SUPER + Print, action: exec lysctl capture region}\n  - {chord: SUPER + Q, action: kill}\n")
 	s := fieldControl(k, w, screenshotShortcutsRow()).(*bindRecorders)
 	if len(s.chords) != len(screenshotCaptures) {
 		t.Fatalf("%d recorders for %d captures", len(s.chords), len(screenshotCaptures))
@@ -34,7 +34,7 @@ func TestTheScreenshotPageRecordsTheChordOfEachCapture(t *testing.T) {
 	window.recorder.StartRecording()
 	window.recorder.RecordPress(xkb.Keysym('W'), widget.ModSuper)
 	got := fileText(t, files.runtime)
-	if !strings.Contains(got, "exec lys-shell screenshot window") || !strings.Contains(got, "SUPER + W") || !strings.Contains(got, "exec lys-shell screenshot region") {
+	if !strings.Contains(got, "exec lysctl capture window") || !strings.Contains(got, "SUPER + W") || !strings.Contains(got, "exec lysctl capture region") {
 		t.Fatalf("binding the window capture wrote %q", got)
 	}
 	text.recorder.StartRecording()
@@ -45,7 +45,7 @@ func TestTheScreenshotPageRecordsTheChordOfEachCapture(t *testing.T) {
 	}
 	region.recorder.StartRecording()
 	region.recorder.RecordPress(xkb.KeyBackSpace, 0)
-	if got := fileText(t, files.runtime); strings.Contains(got, "screenshot region") || !strings.Contains(got, "kill") || !strings.Contains(got, "screenshot window") {
+	if got := fileText(t, files.runtime); strings.Contains(got, "capture region") || !strings.Contains(got, "kill") || !strings.Contains(got, "capture window") {
 		t.Fatalf("unbinding the region capture wrote %q", got)
 	}
 }
@@ -95,7 +95,7 @@ func TestTheScreenshotButtonOffersEveryCapture(t *testing.T) {
 	for _, c := range actionChoices("screenshot") {
 		got = append(got, c.command)
 	}
-	want := []string{"lys-shell screenshot region", "lys-shell screenshot output", "lys-shell screenshot window", "lys-shell screenshot text", "lys-shell screenshot qr"}
+	want := []string{"lysctl capture region", "lysctl capture output", "lysctl capture window", "lysctl capture text", "lysctl capture qr"}
 	if !slices.Equal(got, want) {
 		t.Errorf("the screenshot button offers %q, want %q", got, want)
 	}

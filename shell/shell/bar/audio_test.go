@@ -366,7 +366,7 @@ func TestAudioActionsTargetTheirDevice(t *testing.T) {
 	if volumeOf(sink()) != speakerNow {
 		t.Errorf("the microphone's actions moved the speaker: %+v", sink())
 	}
-	runShellBuiltin(ctx, "lys-shell audio output-volume 100")
+	runCommandLine(ctx, "lysctl audio volume 100")
 	await("the speaker at 100", func() bool { return volumeOf(sink()) == native.VolumeNorm })
 	if !sink().Mute || speakerNow == native.VolumeNorm {
 		t.Errorf("the microphone's actions moved the speaker: %+v", sink())
@@ -374,30 +374,38 @@ func TestAudioActionsTargetTheirDevice(t *testing.T) {
 }
 
 func TestAudioBuiltinsParse(t *testing.T) {
-	for verb, want := range map[string]audioBuiltin{
-		"audio output-mute":      {target: audioSpeaker},
-		"audio input-mute":       {target: audioMic},
-		"audio output-volume +5": {target: audioSpeaker},
-		"audio input-volume 30":  {target: audioMic},
+	for line, target := range map[string]audioTarget{
+		config.SpeakerMuteCommand:        audioSpeaker,
+		config.SpeakerVolumeUpCommand:    audioSpeaker,
+		config.SpeakerVolumeDownCommand:  audioSpeaker,
+		config.MicMuteCommand:            audioMic,
+		config.MicVolumeUpCommand:        audioMic,
+		config.MicVolumeDownCommand:      audioMic,
+		"lysctl audio volume 30 --input": audioMic,
+		"lysctl  audio -i mute toggle":   audioMic,
 	} {
-		got, ok, err := parseAudioBuiltin(verb)
-		if !ok || err != nil || got.target != want.target || (got.level == nil) != strings.HasSuffix(verb, "mute") {
-			t.Errorf("%q = %+v %v %v", verb, got, ok, err)
+		got, ok, err := parseAudioBuiltin(line)
+		if !ok || err != nil || got.target != target || (got.level == nil) != strings.Contains(line, "mute") {
+			t.Errorf("%q = %+v %v %v", line, got, ok, err)
 		}
 	}
-	for _, verb := range []string{"", "audio", "audio output-volume", "audio sinks", "audio status", "audio output-mute now", "media play-pause", "screenshot region"} {
-		if _, ok, _ := parseAudioBuiltin(verb); ok {
-			t.Errorf("%q read as an in-process audio builtin", verb)
+	for _, line := range []string{
+		"", "lysctl", "lysctl audio", "lysctl audio volume", "lysctl audio volume --input", "lysctl audio volume --help", "lysctl audio list", "lysctl audio status",
+		"lysctl audio mute", "lysctl audio mute on", "lysctl audio mute toggle now", "lysctl audio volume 30 --device Dock", "lysctl media toggle", "audio volume 30",
+	} {
+		if _, ok, err := parseAudioBuiltin(line); ok || err != nil {
+			t.Errorf("%q read as an in-process audio builtin: %v", line, err)
 		}
 	}
-	if _, ok, err := parseAudioBuiltin("audio output-volume loud"); !ok || err == nil || !strings.Contains(err.Error(), `parse volume level "loud"`) {
-		t.Errorf("a bad level: %v %v, want its parse error", ok, err)
+	if _, _, err := parseAudioBuiltin("lysctl audio volume loud"); err == nil || !strings.Contains(err.Error(), `parse volume level "loud"`) {
+		t.Errorf("a bad level: %v, want its parse error", err)
 	}
 	buf := logtest.Capture(t)
 	ctx := newTestContext(t, config.Defaults())
-	runShellBuiltin(ctx, "lys-shell audio input-volume +x")
-	if got := buf.String(); !strings.Contains(got, `click: lys-shell audio input-volume +x: parse volume delta "+x"`) || strings.Contains(got, "shelling out") {
-		t.Errorf("log = %q, want the parse error and no subprocess", got)
+	spawned := spawns(&ctx.RunShell)
+	runCommandLine(ctx, "lysctl audio volume --input +x")
+	if got := buf.String(); !strings.Contains(got, `click: lysctl audio volume --input +x: parse volume delta "+x"`) || len(spawned()) != 0 {
+		t.Errorf("log = %q and spawned %q, want the parse error and no subprocess", got, spawned())
 	}
 }
 

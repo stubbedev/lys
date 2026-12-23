@@ -29,8 +29,8 @@ var shortcutPageBinds = []struct{ chord, action string }{
 	{"SUPER + CTRL + mouse_down", "workspace 3"},
 	{"SUPER + mouse_up", "workspace 4"},
 	{"SUPER + Page_Up", "workspace 5"},
-	{"SUPER + KP_Enter", "exec lys-shell screenshot region"},
-	{"CTRL + bracketleft", "exec lys-shell screenshot window"},
+	{"SUPER + KP_Enter", "exec lysctl capture region"},
+	{"CTRL + bracketleft", "exec lysctl capture window"},
 	{"CTRL + bracketleft", "kill"},
 	{"SUPER + grave", "global dev.stubbe.lys.shell:launcher"},
 }

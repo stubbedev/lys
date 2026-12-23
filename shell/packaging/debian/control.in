@@ -15,7 +15,8 @@ Package: lys-shell
 Architecture: amd64 arm64
 Depends:
  ${misc:Depends},
- hicolor-icon-theme
+ hicolor-icon-theme,
+ lys-ctl (= @VERSION@)
 Recommends:
  libvulkan1,
  mesa-vulkan-drivers,

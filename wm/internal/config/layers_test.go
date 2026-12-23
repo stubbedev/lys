@@ -3,10 +3,12 @@ package config
 import (
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/wm/internal/compositor"
+	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
 var noFiles = Host{ReadFile: func(path string) ([]byte, error) { return nil, fmt.Errorf("open %s: %w", path, fs.ErrNotExist) }}
@@ -181,5 +183,84 @@ func TestAListItemErrorNamesTheFileAndLineOfItsItem(t *testing.T) {
 				t.Errorf("%s in %s: %v; want %s%s", c.name, file, err, file, c.want)
 			}
 		}
+	}
+}
+
+const formerCommands = `autostart: [lys-shell logout]
+binds:
+  - {chord: SUPER + Print, action: exec lys-shell screenshot region}
+  - {chord: SUPER + M, action: exec lys-shell media next spotify}
+  - {chord: SUPER + F, action: "summon ^foot$ lys-shell idle toggle"}
+submaps:
+  shots: [{chord: O, action: exec lys-shell screenshot output}]
+gestures:
+  hold: [{fingers: 3, action: exec lys-shell recorder toggle}]
+scratchpads:
+  color: {exec: lys-shell colorpicker}
+`
+
+func commandsOf(cfg Config) []string {
+	commands := append(cfg.Autostart, cfg.WM.Scratchpads["color"].Exec)
+	for _, b := range cfg.Binds {
+		commands = append(commands, b.Action.String())
+	}
+	for _, g := range cfg.Gestures.Binds {
+		if action, ok := g.Action.(wm.ExecAction); ok {
+			commands = append(commands, action.String())
+		}
+	}
+	return commands
+}
+
+func warnings(cfg Config) []string {
+	out := make([]string, len(cfg.Warnings))
+	for i, w := range cfg.Warnings {
+		out[i] = w.Error()
+	}
+	return out
+}
+
+func TestACommandLysSettingsWroteRunsWhatTookOver(t *testing.T) {
+	cfg, err := ParseLayers(compositor.DefaultAccent, noFiles, layers("", formerCommands)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"lysctl session logout --yes", "lysctl capture color --copy", "exec lysctl capture region", "exec lys-shell media next spotify",
+		"summon ^foot$ lysctl idle toggle", "exec lysctl capture output", "exec lysctl capture toggle",
+	}
+	if got := commandsOf(cfg); !slices.Equal(got, want) {
+		t.Errorf("runs %q, want %q", got, want)
+	}
+	if got, want := warnings(cfg), []string{"runtime.yaml:4: binds[1].action: `lys-shell media next` is now `lysctl media next`"}; !slices.Equal(got, want) {
+		t.Errorf("warned %q, want %q", got, want)
+	}
+}
+
+func TestAPersonsFormerCommandIsWarnedOfAndLeftAlone(t *testing.T) {
+	cfg, err := ParseLayers(compositor.DefaultAccent, noFiles, layers(formerCommands, "")...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"lys-shell logout", "lys-shell colorpicker", "exec lys-shell screenshot region", "exec lys-shell media next spotify",
+		"summon ^foot$ lys-shell idle toggle", "exec lys-shell screenshot output", "exec lys-shell recorder toggle",
+	}
+	if got := commandsOf(cfg); !slices.Equal(got, want) {
+		t.Errorf("runs %q, want %q", got, want)
+	}
+	got := warnings(cfg)
+	slices.Sort(got)
+	wantWarnings := []string{
+		"config.yaml:11: scratchpads.color.exec: `lys-shell colorpicker` is now `lysctl capture color --copy`",
+		"config.yaml:1: autostart[0]: `lys-shell logout` is now `lysctl session logout --yes`",
+		"config.yaml:3: binds[0].action: `lys-shell screenshot region` is now `lysctl capture region`",
+		"config.yaml:4: binds[1].action: `lys-shell media next` is now `lysctl media next`",
+		"config.yaml:5: binds[2].action: `lys-shell idle toggle` is now `lysctl idle toggle`",
+		"config.yaml:7: submaps.shots[0].action: `lys-shell screenshot output` is now `lysctl capture output`",
+		"config.yaml:9: gestures.hold[0].action: `lys-shell recorder toggle` is now `lysctl capture toggle`",
+	}
+	if !slices.Equal(got, wantWarnings) {
+		t.Errorf("warned %q, want %q", got, wantWarnings)
 	}
 }

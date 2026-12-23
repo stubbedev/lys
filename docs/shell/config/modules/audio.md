@@ -104,16 +104,15 @@ declares them, and an icon without states ignores them.
 |---|---|---|---|
 | `left-click` | [`ClickAction`](/shell/config/types#click-action) | `"dropdown:audio"` | Action on left click. Default opens the audio dropdown. |
 | `right-click` | [`ClickAction`](/shell/config/types#click-action) | `""` | Action on right click. |
-| `middle-click` | [`ClickAction`](/shell/config/types#click-action) | `"lys-shell audio output-mute"` | Action on middle click. Default toggles the speaker's mute. |
-| `scroll-up` | [`ClickAction`](/shell/config/types#click-action) | `"lys-shell audio output-volume +5"` | Action on scroll up. Default raises the speaker volume by 5. |
-| `scroll-down` | [`ClickAction`](/shell/config/types#click-action) | `"lys-shell audio output-volume -5"` | Action on scroll down. Default lowers the speaker volume by 5. |
+| `middle-click` | [`ClickAction`](/shell/config/types#click-action) | `"lysctl audio mute toggle"` | Action on middle click. Default toggles the speaker's mute. |
+| `scroll-up` | [`ClickAction`](/shell/config/types#click-action) | `"lysctl audio volume +5"` | Action on scroll up. Default raises the speaker volume by 5. |
+| `scroll-down` | [`ClickAction`](/shell/config/types#click-action) | `"lysctl audio volume -5"` | Action on scroll down. Default lowers the speaker volume by 5. |
 
 ::: details More about `left-click`
 
-The `lys-shell audio` commands name their device: `output-mute`
-and `output-volume <level>` act on the speaker, `input-mute` and
-`input-volume <level>` on the microphone. A level is 0-100, or
-`+N` and `-N` to move it.
+`lysctl audio mute toggle` and `lysctl audio volume <level>` act on
+the speaker, and with `--input` on the microphone. A level is 0-100,
+or `+N` and `-N` to move it.
 
 :::
 
@@ -144,9 +143,9 @@ modules:
     button-bg-color: bg-surface-elevated
     left-click: dropdown:audio
     right-click: ""
-    middle-click: lys-shell audio output-mute
-    scroll-up: lys-shell audio output-volume +5
-    scroll-down: lys-shell audio output-volume -5
+    middle-click: lysctl audio mute toggle
+    scroll-up: lysctl audio volume +5
+    scroll-down: lysctl audio volume -5
     dropdown-app-icons: mapped
     thresholds: []
 ```

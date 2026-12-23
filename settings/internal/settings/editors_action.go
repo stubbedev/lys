@@ -170,14 +170,14 @@ func actionChoices(module config.BarModule) []actionChoice {
 	switch module {
 	case "recorder":
 		return []actionChoice{
-			shell("settings-action-recording-toggle", "lys-shell recorder toggle"), shell("settings-action-recording-start", "lys-shell recorder start"),
-			shell("settings-action-recording-stop", "lys-shell recorder stop"), shell("settings-action-recording-pause", "lys-shell recorder pause"),
-			shell("settings-action-recording-resume", "lys-shell recorder resume"), dropdown("settings-action-open-recorder", "recorder"),
+			shell("settings-action-recording-toggle", config.ShellBuiltinRecorderToggle.String()), shell("settings-action-recording-start", config.ShellBuiltinRecorderStart.String()),
+			shell("settings-action-recording-stop", config.ShellBuiltinRecorderStop.String()), shell("settings-action-recording-pause", config.ShellBuiltinRecorderPause.String()),
+			shell("settings-action-recording-resume", config.ShellBuiltinRecorderResume.String()), dropdown("settings-action-open-recorder", "recorder"),
 		}
 	case "screenshot":
 		out := make([]actionChoice, len(screenshotCaptures))
 		for i, c := range screenshotCaptures {
-			out[i] = shell(c.key, c.command())
+			out[i] = shell(c.key, c.command)
 		}
 		return out
 	case "background-apps":
@@ -199,11 +199,11 @@ func actionChoices(module config.BarModule) []actionChoice {
 		return []actionChoice{dropdown("settings-action-open-network", "network")}
 	case "media":
 		return []actionChoice{
-			shell("settings-action-media-play-pause", "lys-shell media play-pause"), shell("settings-action-media-next", "lys-shell media next"),
-			shell("settings-action-media-previous", "lys-shell media previous"), dropdown("settings-action-open-media", "media"),
+			shell("settings-action-media-play-pause", "lysctl media toggle"), shell("settings-action-media-next", "lysctl media next"),
+			shell("settings-action-media-previous", "lysctl media previous"), dropdown("settings-action-open-media", "media"),
 		}
 	case "notifications":
-		return []actionChoice{shell("settings-action-dnd-toggle", "lys-shell notify dnd"), dropdown("settings-action-open-notifications", "notification")}
+		return []actionChoice{shell("settings-action-dnd-toggle", config.ShellBuiltinDndToggle.String()), dropdown("settings-action-open-notifications", "notification")}
 	case "mail":
 		return []actionChoice{dropdown("settings-action-open-mail", "mail")}
 	case "weather":
@@ -235,18 +235,18 @@ func actionChoices(module config.BarModule) []actionChoice {
 		return []actionChoice{shell("settings-action-focus-end", config.ShellBuiltinFocusEnd.String())}
 	case "idle-inhibit":
 		return []actionChoice{
-			shell("settings-action-keep-awake-toggle", "lys-shell idle toggle"),
-			shell("settings-action-keep-awake-toggle-indefinite", "lys-shell idle toggle --indefinite"),
+			shell("settings-action-keep-awake-toggle", config.ShellBuiltinIdleToggle.String()),
+			shell("settings-action-keep-awake-toggle-indefinite", config.ShellBuiltinIdleToggleIndefinite.String()),
 		}
 	case "audio":
 		return []actionChoice{
-			shell("settings-action-speaker-mute", "lys-shell audio output-mute"), shell("settings-action-speaker-up", "lys-shell audio output-volume +5"),
-			shell("settings-action-speaker-down", "lys-shell audio output-volume -5"), dropdown("settings-action-open-audio", "audio"),
+			shell("settings-action-speaker-mute", config.SpeakerMuteCommand), shell("settings-action-speaker-up", config.SpeakerVolumeUpCommand),
+			shell("settings-action-speaker-down", config.SpeakerVolumeDownCommand), dropdown("settings-action-open-audio", "audio"),
 		}
 	case "microphone":
 		return []actionChoice{
-			shell("settings-action-mic-mute", "lys-shell audio input-mute"), shell("settings-action-mic-up", "lys-shell audio input-volume +5"),
-			shell("settings-action-mic-down", "lys-shell audio input-volume -5"), dropdown("settings-action-open-audio", "audio"),
+			shell("settings-action-mic-mute", config.MicMuteCommand), shell("settings-action-mic-up", config.MicVolumeUpCommand),
+			shell("settings-action-mic-down", config.MicVolumeDownCommand), dropdown("settings-action-open-audio", "audio"),
 		}
 	case "cava":
 		return []actionChoice{dropdown("settings-action-open-audio", "audio")}

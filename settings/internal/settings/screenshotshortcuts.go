@@ -4,19 +4,17 @@ import "github.com/stubbedev/lys/desktop/config"
 
 const screenshotShortcutsKey = "settings-screenshot-shortcuts"
 
-type screenshotCapture struct{ sub, key string }
+type screenshotCapture struct{ command, key string }
 
 var screenshotCaptures = []screenshotCapture{
-	{"region", "settings-action-capture-region"},
-	{"output", "settings-action-capture-output"},
-	{"window", "settings-action-capture-window"},
-	{"text", "settings-action-capture-text"},
-	{"qr", "settings-action-capture-qr"},
+	{config.ScreenshotRegion.Command(), "settings-action-capture-region"},
+	{config.ScreenshotOutput.Command(), "settings-action-capture-output"},
+	{config.ScreenshotWindow.Command(), "settings-action-capture-window"},
+	{config.ScreenReadText.Command(), "settings-action-capture-text"},
+	{config.ScreenReadQR.Command(), "settings-action-capture-qr"},
 }
 
-func (c screenshotCapture) command() string { return "lys-shell screenshot " + c.sub }
-
-func (c screenshotCapture) bind() string { return execAction + " " + c.command() }
+func (c screenshotCapture) bind() string { return execAction + " " + c.command }
 
 func screenshotShortcutsRow() rowSpec {
 	return wmField(bindsKey, withKey(screenshotShortcutsKey), func(r *rowSpec) {

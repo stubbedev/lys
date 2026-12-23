@@ -57,10 +57,9 @@ type MicrophoneConfig struct {
 	ButtonBgColor ColorValue `cfg:"button-bg-color"`
 	// Action on left click. Default opens the audio dropdown.
 	//
-	// The `lys-shell audio` commands name their device: `input-mute` and
-	// `input-volume <level>` act on the microphone, `output-mute` and
-	// `output-volume <level>` on the speaker. A level is 0-100, or `+N`
-	// and `-N` to move it.
+	// `lysctl audio mute toggle --input` and `lysctl audio volume <level>
+	// --input` act on the microphone, and without `--input` on the speaker.
+	// A level is 0-100, or `+N` and `-N` to move it.
 	LeftClick ClickAction `cfg:"left-click"`
 	// Action on right click.
 	RightClick ClickAction `cfg:"right-click"`
@@ -94,9 +93,9 @@ func DefaultsMicrophone() MicrophoneConfig {
 		ButtonBgColor:     mustColor("bg-surface-elevated"),
 		LeftClick:         ParseClickAction("dropdown:audio"),
 		RightClick:        ClickAction{},
-		MiddleClick:       ParseClickAction("lys-shell audio input-mute"),
-		ScrollUp:          ParseClickAction("lys-shell audio input-volume +5"),
-		ScrollDown:        ParseClickAction("lys-shell audio input-volume -5"),
+		MiddleClick:       ParseClickAction(MicMuteCommand),
+		ScrollUp:          ParseClickAction(MicVolumeUpCommand),
+		ScrollDown:        ParseClickAction(MicVolumeDownCommand),
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -27,7 +28,7 @@ func runClickAction(ctx ModuleContext, action config.ClickAction) {
 	case config.ClickDropdown:
 		log.Printf("click: dropdown %q not available yet", action.Dropdown)
 	case config.ClickShell:
-		runShellBuiltin(ctx, action.Command)
+		runCommandLine(ctx, action.Command)
 	case config.ClickBrightness:
 		stepBrightness(ctx, action.Brightness)
 	case config.ClickBrightnessToggle:
@@ -156,32 +157,21 @@ func (r powerRunner) builtin(ctx context.Context, b config.PowerBuiltin) error {
 	return fmt.Errorf("unknown power built-in %d", uint8(b))
 }
 
-// runShellBuiltin handles the `lys-shell` audio verbs in-process, and
-// runs any other command line through the shell.
-func runShellBuiltin(ctx ModuleContext, cmd string) {
-	verb, _ := splitBuiltin(cmd)
-	if b, ok, err := parseAudioBuiltin(verb); ok {
-		if err != nil {
-			log.Printf("click: %s: %v", cmd, err)
-			return
-		}
-		runAudioBuiltin(ctx, cmd, b)
-		return
+// runCommandLine runs the `lysctl audio` lines the shell can run itself
+// in-process, and any other command line through the shell.
+func runCommandLine(ctx ModuleContext, line string) {
+	b, ok, err := parseAudioBuiltin(line)
+	switch {
+	case err != nil:
+		log.Printf("click: %s: %v", line, err)
+	case ok:
+		runAudioBuiltin(ctx, line, b)
+	default:
+		ctx.RunShell(line)
 	}
-	ctx.RunShell(cmd)
 }
 
-// splitBuiltin reports the verb of a `lys-shell <area> <verb> …` command,
-// empty when the command is not one.
-func splitBuiltin(cmd string) (string, string) {
-	const prefix = "lys-shell "
-	if len(cmd) < len(prefix) || cmd[:len(prefix)] != prefix {
-		return "", cmd
-	}
-	return cmd[len(prefix):], ""
-}
-
-// audioTarget is the device a `lys-shell audio` builtin acts on.
+// audioTarget is the device a `lysctl audio` line acts on.
 type audioTarget int
 
 const (
@@ -199,48 +189,38 @@ func (t audioTarget) device(ctx context.Context, src pulse.Source) (pulse.Device
 	return dev.Device, err
 }
 
-// audioBuiltin is a `lys-shell audio` verb the bar runs in-process: a
-// mute toggle, or a volume level, on the speaker or the microphone.
+// audioBuiltin is a `lysctl audio` line the bar runs in-process: a mute
+// toggle, or a volume level, on the speaker or the microphone.
 type audioBuiltin struct {
 	target audioTarget
 	// level is the volume to reach; nil toggles the mute.
 	level *audiolevel.Level
 }
 
-// audioBuiltinVerbs are the in-process verbs by their name after
-// `audio`: the target, and whether the verb takes a level.
-var audioBuiltinVerbs = map[string]struct {
-	target audioTarget
-	level  bool
-}{
-	"output-mute":   {audioSpeaker, false},
-	"output-volume": {audioSpeaker, true},
-	"input-mute":    {audioMic, false},
-	"input-volume":  {audioMic, true},
-}
-
-// parseAudioBuiltin reads a verb ("audio output-volume +5"); ok is
-// false for one the bar does not run in-process (a level read, any
-// other area), and err names a level that does not parse.
-func parseAudioBuiltin(verb string) (audioBuiltin, bool, error) {
-	parts := strings.Fields(verb)
-	if len(parts) < 2 || parts[0] != "audio" {
+// parseAudioBuiltin reads a command line; ok is false for one the bar does
+// not run in-process (one that prints, sets a mute or names a device, and
+// any other command), and err names a level that does not parse.
+func parseAudioBuiltin(line string) (b audioBuiltin, ok bool, err error) {
+	args := strings.Fields(line)
+	if len(args) < 2 || args[0] != "lysctl" || args[1] != "audio" {
 		return audioBuiltin{}, false, nil
 	}
-	spec, ok := audioBuiltinVerbs[parts[1]]
-	if !ok {
+	args = slices.DeleteFunc(args[2:], func(arg string) bool {
+		input := arg == "--input" || arg == "-i"
+		if input {
+			b.target = audioMic
+		}
+		return input
+	})
+	if slices.Equal(args, []string{"mute", "toggle"}) {
+		return b, true, nil
+	}
+	if len(args) != 2 || args[0] != "volume" || strings.HasPrefix(args[1], "--") {
 		return audioBuiltin{}, false, nil
 	}
-	b := audioBuiltin{target: spec.target}
-	if !spec.level {
-		return b, len(parts) == 2, nil
-	}
-	if len(parts) != 3 {
-		return audioBuiltin{}, false, nil
-	}
-	level, err := audiolevel.Parse(parts[2])
+	level, err := audiolevel.Parse(args[1])
 	if err != nil {
-		return audioBuiltin{}, true, err
+		return audioBuiltin{}, false, err
 	}
 	b.level = &level
 	return b, true, nil

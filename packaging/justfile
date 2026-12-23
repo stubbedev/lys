@@ -207,17 +207,64 @@ build component archive version format="":
     *) echo "unknown package format: {{ format }}" >&2; exit 1 ;;
     esac
 
-# Install a .deb or .rpm with the system's package manager (as root), the first
-# step of every component's smoke test.
+# The other components whose packages component's cannot be installed without,
+# one a line, as the Depends of its packaging/debian/control.in names them.
+dependencies component:
+    @sed -n '/^Depends:/,/^[^ ]/s/^ lys-\([a-z]*\).*/\1/p' "../{{ component }}/packaging/debian/control.in"
+
+# Build the archives of the components component's packages depend on, in
+# component's dev shell.
+[script("bash")]
+dependency-archives component version:
+    set -euo pipefail
+    dependencies="$(just --justfile "{{ source_file() }}" dependencies "{{ component }}")"
+    cd ..
+    for dependency in ${dependencies}; do
+        nix develop ".#{{ component }}" -c just --justfile "${dependency}/justfile" dist archive "{{ version }}"
+    done
+
+# Build the .deb or .rpm of the components component's packages depend on from
+# the archives of dependency-archives, for install to find.
+[script("bash")]
+dependency-packages component version format:
+    set -euo pipefail
+    dependencies="$(just --justfile "{{ source_file() }}" dependencies "{{ component }}")"
+    for dependency in ${dependencies}; do
+        archive="${PWD}/../${dependency}/lys-${dependency}-{{ version }}-{{ arch() }}-linux.tar.gz"
+        just --justfile "{{ source_file() }}" build "${dependency}" "${archive}" "{{ version }}" "{{ format }}"
+    done
+
+# Install a .deb or .rpm that build made with the system's package manager (as
+# root), the first step of every component's smoke test, and with it the
+# packages of other components it depends on, which dependency-packages made.
 [script("bash")]
 install package:
     set -euo pipefail
     package="$(readlink -f "{{ package }}")"
+    file="${package##*/}"
     case "${package}" in
-    *.deb) apt-get install -y --no-install-recommends "${package}" ;;
-    *.rpm) dnf -y --setopt=install_weak_deps=False install "${package}" ;;
+    *.deb)
+        requires="$(dpkg-deb -f "${package}" Depends)"
+        name="${file%%_*}"
+        installer=(apt-get install -y --no-install-recommends)
+        ;;
+    *.rpm)
+        requires="$(rpm -qp --requires "${package}")"
+        name="$(rpm -qp --qf '%{NAME}' "${package}")"
+        installer=(dnf -y --setopt=install_weak_deps=False install)
+        ;;
     *) echo "not a .deb or .rpm: ${package}" >&2; exit 1 ;;
     esac
+    packages=("${package}")
+    built_in="${package#"$(readlink -f "../${name#lys-}")"/}"
+    while [[ ${requires} =~ (^|[[:space:],])lys-([a-z]+)(.*)$ ]]; do
+        component="${BASH_REMATCH[2]}"
+        requires="${BASH_REMATCH[3]}"
+        built="$(readlink -f "../${component}")/${built_in%/*}/lys-${component}${file#"${name}"}"
+        [[ -f ${built} ]] || { echo "${file} depends on lys-${component}, which is not at ${built}: build it with packaging::dependency-packages" >&2; exit 1; }
+        packages+=("${built}")
+    done
+    "${installer[@]}" "${packages[@]}"
 
 # Check that the installed lys-docthumb at helper starts and draws: the
 # first page of a one-page PDF as a PNG, the smoke test of every package

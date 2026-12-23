@@ -4,14 +4,15 @@ Download the `.rpm` of each app you want from the
 [latest release](https://github.com/stubbedev/lys/releases/latest). On
 x86_64 they end in `.x86_64.rpm`, on aarch64 in `.aarch64.rpm`. The RPMs are
 built for the current `fedora:latest`. Install them in one command, so dnf
-resolves their dependencies together:
+resolves their dependencies together. lys-shell needs lys-ctl, the package of
+`lysctl`:
 
 ```sh
 sudo dnf install ./lys-wm-<version>-*.x86_64.rpm ./lys-shell-<version>-*.x86_64.rpm \
   ./lys-login-<version>-*.x86_64.rpm ./lys-settings-<version>-*.x86_64.rpm \
   ./lys-viewer-<version>-*.x86_64.rpm ./lys-files-<version>-*.x86_64.rpm \
   ./lys-power-<version>-*.x86_64.rpm ./lys-secrets-<version>-*.x86_64.rpm \
-  ./lys-mail-<version>-*.x86_64.rpm
+  ./lys-mail-<version>-*.x86_64.rpm ./lys-ctl-<version>-*.x86_64.rpm
 ```
 
 lys-polkit has no `.deb` or `.rpm`: install it with

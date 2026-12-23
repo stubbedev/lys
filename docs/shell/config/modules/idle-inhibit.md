@@ -9,7 +9,7 @@ outline: [2, 3]
 
 Toggle that prevents screen dim, lock, and suspend while active.
 
-Controllable from the CLI: `lys-shell idle on|off|duration|remaining|status`.
+Controllable from the CLI: `lysctl idle on|off|toggle|duration|status`.
 
 Add it to your layout with `idle-inhibit`:
 
@@ -64,8 +64,8 @@ bar:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `left-click` | [`ClickAction`](/shell/config/types#click-action) | `"lys-shell idle toggle --indefinite"` | Action on left click. Default toggles indefinite idle inhibit. |
-| `right-click` | [`ClickAction`](/shell/config/types#click-action) | `"lys-shell idle toggle"` | Action on right click. Default toggles timed idle inhibit. |
+| `left-click` | [`ClickAction`](/shell/config/types#click-action) | `"lysctl idle toggle forever"` | Action on left click. Default toggles indefinite idle inhibit. |
+| `right-click` | [`ClickAction`](/shell/config/types#click-action) | `"lysctl idle toggle"` | Action on right click. Default toggles timed idle inhibit. |
 | `middle-click` | [`ClickAction`](/shell/config/types#click-action) | `""` | Action on middle click. |
 | `scroll-up` | [`ClickAction`](/shell/config/types#click-action) | `""` | Action on scroll up. |
 | `scroll-down` | [`ClickAction`](/shell/config/types#click-action) | `""` | Action on scroll down. |
@@ -89,8 +89,8 @@ modules:
     label-color: fg-default
     label-max-length: 0
     button-bg-color: bg-surface-elevated
-    left-click: lys-shell idle toggle --indefinite
-    right-click: lys-shell idle toggle
+    left-click: lysctl idle toggle forever
+    right-click: lysctl idle toggle
     middle-click: ""
     scroll-up: ""
     scroll-down: ""

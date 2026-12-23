@@ -1529,7 +1529,7 @@ Track changes of the active media player that show the now-playing OSD.
 
 | Value | Meaning |
 |---|---|
-| `"requested"` | Only changes the user asked for: a media key or `lys-shell media next\|previous`. |
+| `"requested"` | Only changes the user asked for: a media key or `lysctl media next\|previous`. |
 | `"always"` | Every track change, the player advancing through a playlist included. |
 | `"never"` | Never show the now-playing OSD. |
 
@@ -1689,10 +1689,11 @@ Container format / codec preset for recordings.
 
 The instant replay: while armed it captures an output and keeps the
 last `seconds` of encoded video and audio in memory, cut on keyframes,
-so `lys-shell recorder replay save` writes what just happened to a file
+so `lysctl capture save-replay` writes what just happened to a file
 in the output directory without stopping. Memory grows with the
 encoded bitrate times `seconds`, and the recorder dropdown shows it.
-Controllable from the CLI: `lys-shell recorder replay start|stop|save`.
+Controllable from the CLI: `lysctl capture replay on|off` and
+`lysctl capture save-replay`.
 
 | Field | Description |
 |---|---|

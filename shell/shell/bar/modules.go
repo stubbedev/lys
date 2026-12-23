@@ -243,7 +243,7 @@ type ModuleContext struct {
 	// back while the session is idle or locked; nil samples alone, unpaused.
 	Polls *pollHub
 	// Screenshot starts a capture on the in-process screenshot host
-	// (the `lys-shell screenshot ...` builtin); nil before the host is up.
+	// (the `lysctl capture ...` builtin); nil before the host is up.
 	Screenshot func(mode config.ScreenshotMode, target string)
 	// ReadScreen reads a dragged region's text or QR code (the `lys-shell
 	// screenshot text|qr` builtin); nil before the host is up.

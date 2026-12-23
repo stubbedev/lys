@@ -22,6 +22,7 @@ lys-shell comes from the lys flake as `nixosModules.lys-shell`, `homeModules.lys
 | `programs.lys-shell.package` | the flake's package | Package to install. |
 | `programs.lys-shell.settingsApp.enable` | `true` | Also install lys-settings. Without it, `panel settings`, the dashboard and the launcher have no settings app to open. |
 | `programs.lys-shell.settingsApp.package` | the flake's lys-settings | Package to install. |
+| `programs.lys-ctl.enable` | `true` with lys-shell | Install `lysctl`, which the bar's default clicks and the actions lys-settings offers run. |
 | `programs.lys-shell.systemd.enable` | `false` | Run `lys-shell shell` as a systemd user service, which a notification sent before the shell is up starts. |
 | `programs.lys-shell.systemd.target` | `"graphical-session.target"` | Target the service binds to. |
 | `programs.lys-shell.portal.enable` | `true` | Make lys-shell the xdg-desktop-portal backend for every interface (through `xdg.portal`, with `mkDefault` routing). |

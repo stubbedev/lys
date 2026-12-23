@@ -217,12 +217,19 @@ func stampOf(path string) (fileStamp, error) {
 	return fileStamp{exists: true, sum: maphash.Bytes(stampSeed, data)}, nil
 }
 
+// Overrides is the override file's keys, none when there is no file. A
+// command this program wrote and that lys no longer has is read as the one
+// that took over, which the next Apply writes.
 func (f *File) Overrides() (map[string]any, error) {
 	tree, exists, err := readTree(f.runtime)
-	if !exists && err == nil {
-		tree = map[string]any{}
+	if err != nil {
+		return nil, err
 	}
-	return tree, err
+	if !exists {
+		return map[string]any{}, nil
+	}
+	tree, _ = withoutFormerCommands(tree)
+	return tree, nil
 }
 
 func readTree(path string) (map[string]any, bool, error) {
@@ -358,7 +365,26 @@ func (f *File) Check(edits []Edit) error {
 	return f.check(t, next)
 }
 
+// applyEdits is src with the edits made and no command that lys no longer
+// has in an action this program wrote.
 func applyEdits(src []byte, edits []Edit) ([]byte, error) {
+	src, err := applyEach(src, edits)
+	if err != nil {
+		return nil, err
+	}
+	tree, err := decodeTree(src)
+	if err != nil {
+		return nil, err
+	}
+	tree, changed := withoutFormerCommands(tree)
+	current := make([]Edit, len(changed))
+	for i, key := range changed {
+		current[i] = Edit{Path: []string{key}, Value: tree[key]}
+	}
+	return applyEach(src, current)
+}
+
+func applyEach(src []byte, edits []Edit) ([]byte, error) {
 	var err error
 	for _, e := range edits {
 		if src, err = ApplyEdit(src, e); err != nil {

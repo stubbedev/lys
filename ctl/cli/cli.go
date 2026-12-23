@@ -40,17 +40,33 @@ func Run(ctx context.Context, p Program, streams Streams, args []string) int {
 		return other.Run(ctx, invocation(p.Name+" "+args[0], streams, args[1:]))
 	}
 	s := &session{Program: p, Streams: streams, completing: completes(args)}
-	root := s.tree(args)
-	root.SetArgs(shieldNumbers(args))
-	root.SetIn(streams.In)
-	root.SetOut(streams.Out)
-	root.SetErr(streams.Err)
-	err := root.ExecuteContext(ctx)
+	err := s.execute(ctx, args)
 	if err == nil {
 		return done
 	}
 	s.report(err)
 	return int(op.KindOf(err))
+}
+
+// Check is the error in the command args names, nil for one that Run would
+// carry out, without carrying it out. What follows a noun with a Compat is
+// the other program's to judge.
+func Check(p Program, args []string) error {
+	if p.borrowed(args) != nil {
+		return nil
+	}
+	nowhere := Screen{Writer: io.Discard}
+	s := &session{Program: p, In: strings.NewReader(""), Out: nowhere, Err: nowhere, checking: true}
+	return s.execute(context.Background(), args)
+}
+
+func (s *session) execute(ctx context.Context, args []string) error {
+	root := s.tree(args)
+	root.SetArgs(shieldNumbers(args))
+	root.SetIn(s.In)
+	root.SetOut(s.Out)
+	root.SetErr(s.Err)
+	return root.ExecuteContext(ctx)
 }
 
 func completes(args []string) bool {
@@ -66,6 +82,8 @@ type session struct {
 	// completing is a run that a shell asked for completions, which reads
 	// no value from standard input.
 	completing bool
+	// checking is a run that ends where the operation would begin.
+	checking bool
 	// typed is In once something read of it, nil before.
 	typed *bufio.Reader
 }
@@ -97,7 +115,7 @@ func (s *session) report(err error) {
 }
 
 func (s *session) run(ctx context.Context, operation op.Operation, call *op.Call, confirmed bool) error {
-	if err := call.Check(); err != nil {
+	if err := call.Check(); err != nil || s.checking {
 		return err
 	}
 	if !confirmed {

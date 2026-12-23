@@ -1,0 +1,212 @@
+// Package formercommand is what became of the commands that lys's programs
+// had before lysctl.
+package formercommand
+
+import (
+	"fmt"
+	"path"
+	"slices"
+	"strings"
+)
+
+// Command is a command that is gone and the one that does its work.
+type Command struct {
+	// Former is the program and the words that named the command.
+	Former string
+	// Current is the command that took over. It need not take the arguments
+	// of Former.
+	Current string
+	// Rewritten is the arguments, "" for none, with which lys itself wrote the
+	// command into a config, or with which it can only mean Current with the
+	// same arguments. Any other line is a person's, to report and leave alone.
+	Rewritten []string
+}
+
+var alone = []string{""}
+
+// Commands is every command that is gone and has a replacement.
+var Commands = []Command{
+	{Former: "lys-shell audio output-volume", Current: "lysctl audio volume", Rewritten: []string{"+5", "-5"}},
+	{Former: "lys-shell audio output-mute", Current: "lysctl audio mute toggle", Rewritten: alone},
+	{Former: "lys-shell audio input-volume", Current: "lysctl audio volume --input", Rewritten: []string{"+5", "-5"}},
+	{Former: "lys-shell audio input-mute", Current: "lysctl audio mute toggle --input", Rewritten: alone},
+	{Former: "lys-shell audio sinks", Current: "lysctl audio list"},
+	{Former: "lys-shell audio sources", Current: "lysctl audio list --input"},
+	{Former: "lys-shell audio status", Current: "lysctl audio status"},
+
+	{Former: "lys-shell media list", Current: "lysctl media list"},
+	{Former: "lys-shell media play-pause", Current: "lysctl media toggle", Rewritten: alone},
+	{Former: "lys-shell media stop", Current: "lysctl media stop"},
+	{Former: "lys-shell media next", Current: "lysctl media next", Rewritten: alone},
+	{Former: "lys-shell media previous", Current: "lysctl media previous", Rewritten: alone},
+	{Former: "lys-shell media shuffle", Current: "lysctl media shuffle"},
+	{Former: "lys-shell media loop", Current: "lysctl media loop"},
+	{Former: "lys-shell media active", Current: "lysctl media use"},
+	{Former: "lys-shell media info", Current: "lysctl media status"},
+
+	{Former: "lys-shell idle on", Current: "lysctl idle on"},
+	{Former: "lys-shell idle off", Current: "lysctl idle off"},
+	{Former: "lys-shell idle toggle", Current: "lysctl idle toggle", Rewritten: alone},
+	{Former: "lys-shell idle toggle --indefinite", Current: "lysctl idle toggle forever", Rewritten: alone},
+	{Former: "lys-shell idle toggle -i", Current: "lysctl idle toggle forever"},
+	{Former: "lys-shell idle duration", Current: "lysctl idle duration"},
+	{Former: "lys-shell idle remaining", Current: "lysctl idle status"},
+	{Former: "lys-shell idle status", Current: "lysctl idle status"},
+
+	{Former: "lys-shell focus end", Current: "lysctl focus stop", Rewritten: alone},
+	{Former: "lys-shell focus status", Current: "lysctl focus status"},
+
+	{Former: "lys-shell power status", Current: "lysctl power profile"},
+	{Former: "lys-shell power list", Current: "lysctl power profile"},
+	{Former: "lys-shell power set", Current: "lysctl power profile"},
+	{Former: "lys-shell power cycle", Current: "lysctl power profile next"},
+
+	{Former: "lys-shell notify list", Current: "lysctl notification list"},
+	{Former: "lys-shell notify status", Current: "lysctl notification status"},
+	{Former: "lys-shell notify dismiss", Current: "lysctl notification dismiss"},
+	{Former: "lys-shell notify dismiss-all", Current: "lysctl notification clear"},
+	{Former: "lys-shell notify dnd", Current: "lysctl notification dnd toggle", Rewritten: alone},
+	{Former: "lys-shell notify dnd --until", Current: "lysctl notification dnd --until"},
+	{Former: "lys-shell notify dnd -u", Current: "lysctl notification dnd --until"},
+
+	{Former: "lys-shell systray list", Current: "lysctl tray list"},
+	{Former: "lys-shell systray status", Current: "lysctl tray list"},
+	{Former: "lys-shell systray activate", Current: "lysctl tray activate"},
+
+	{Former: "lys-shell wallpaper set", Current: "lysctl wallpaper set"},
+	{Former: "lys-shell wallpaper cycle", Current: "lysctl wallpaper cycle"},
+	{Former: "lys-shell wallpaper next", Current: "lysctl wallpaper next"},
+	{Former: "lys-shell wallpaper previous", Current: "lysctl wallpaper previous"},
+	{Former: "lys-shell wallpaper stop", Current: "lysctl wallpaper stop"},
+	{Former: "lys-shell wallpaper info", Current: "lysctl wallpaper status"},
+	{Former: "lys-shell wallpaper theming-monitor", Current: "lysctl wallpaper theming"},
+
+	{Former: "lys-shell recorder start", Current: "lysctl capture start", Rewritten: alone},
+	{Former: "lys-shell recorder stop", Current: "lysctl capture stop", Rewritten: alone},
+	{Former: "lys-shell recorder toggle", Current: "lysctl capture toggle", Rewritten: alone},
+	{Former: "lys-shell recorder pause", Current: "lysctl capture pause", Rewritten: alone},
+	{Former: "lys-shell recorder resume", Current: "lysctl capture resume", Rewritten: alone},
+	{Former: "lys-shell recorder status", Current: "lysctl capture status"},
+	{Former: "lys-shell recorder replay start", Current: "lysctl capture replay on"},
+	{Former: "lys-shell recorder replay stop", Current: "lysctl capture replay off"},
+	{Former: "lys-shell recorder replay save", Current: "lysctl capture save-replay"},
+
+	{Former: "lys-shell screenshot", Current: "lysctl capture region", Rewritten: alone},
+	{Former: "lys-shell screenshot region", Current: "lysctl capture region", Rewritten: alone},
+	{Former: "lys-shell screenshot output", Current: "lysctl capture output", Rewritten: alone},
+	{Former: "lys-shell screenshot screen", Current: "lysctl capture screen", Rewritten: alone},
+	{Former: "lys-shell screenshot window", Current: "lysctl capture window", Rewritten: alone},
+	{Former: "lys-shell screenshot text", Current: "lysctl capture text", Rewritten: alone},
+	{Former: "lys-shell screenshot qr", Current: "lysctl capture qr", Rewritten: alone},
+	{Former: "lys-shell colorpicker", Current: "lysctl capture color --copy", Rewritten: alone},
+	{Former: "lys-shell colorpicker --no-copy", Current: "lysctl capture color"},
+
+	{Former: "lys-shell config get", Current: "lysctl config get"},
+	{Former: "lys-shell config set", Current: "lysctl config set"},
+	{Former: "lys-shell config reset", Current: "lysctl config reset"},
+	{Former: "lys-shell config schema", Current: "lysctl config schema"},
+	{Former: "lys-shell config default", Current: "lysctl config default"},
+
+	{Former: "lys-shell icons setup", Current: "lysctl icon setup"},
+	{Former: "lys-shell icons install", Current: "lysctl icon install"},
+	{Former: "lys-shell icons import", Current: "lysctl icon import"},
+	{Former: "lys-shell icons remove", Current: "lysctl icon remove"},
+	{Former: "lys-shell icons sources", Current: "lysctl icon sets"},
+	{Former: "lys-shell icons list", Current: "lysctl icon list"},
+	{Former: "lys-shell icons open", Current: "lysctl icon open"},
+	{Former: "lys-shell icons export", Current: "lysctl icon export"},
+	{Former: "lys-shell icons sync", Current: "lysctl icon sync"},
+	{Former: "lys-shell icons sync --dry-run", Current: "lysctl icon missing"},
+
+	{Former: "lys-shell lock", Current: "lysctl session lock"},
+	{Former: "lys-shell logout", Current: "lysctl session logout --yes", Rewritten: alone},
+
+	{Former: "lys-shell launcher", Current: "lysctl launcher -show search"},
+	{Former: "lys-shell launcher -show", Current: "lysctl launcher -show"},
+	{Former: "lys-shell launcher -dmenu", Current: "lysctl launcher -dmenu"},
+	{Former: "lys-shell launcher -clear-history", Current: "lysctl launcher clear"},
+	{Former: "lys-shell launcher run", Current: "lysctl launcher run"},
+
+	{Former: "lys-power status", Current: "lysctl power status"},
+	{Former: "lys-power predict", Current: "lysctl power status"},
+	{Former: "lys-power full", Current: "lysctl power full"},
+	{Former: "lys-power energy", Current: "lysctl power energy"},
+
+	{Former: "lys-polkit revoke", Current: "lysctl auth revoke"},
+
+	{Former: "lys-wmctl dispatch submap reset", Current: "lysctl wm submap reset", Rewritten: alone},
+	{Former: "lys-wmctl dispatch", Current: "lysctl wm dispatch"},
+	{Former: "lys-wmctl batch", Current: "lysctl wm dispatch"},
+	{Former: "lys-wmctl reload", Current: "lysctl wm reload"},
+	{Former: "lys-wmctl upgrade", Current: "lysctl wm upgrade"},
+	{Former: "lys-wmctl outputs", Current: "lysctl output list"},
+	{Former: "lys-wmctl output create", Current: "lysctl output create"},
+	{Former: "lys-wmctl output remove", Current: "lysctl output remove"},
+	{Former: "lys-wmctl workspaces", Current: "lysctl workspace list"},
+	{Former: "lys-wmctl layout", Current: "lysctl workspace layouts"},
+	{Former: "lys-wmctl workspace_layouts", Current: "lysctl workspace layouts"},
+	{Former: "lys-wmctl set_workspace_layout", Current: "lysctl workspace set-layout"},
+	{Former: "lys-wmctl scratchpads", Current: "lysctl workspace scratchpads"},
+	{Former: "lys-wmctl windows", Current: "lysctl window list"},
+	{Former: "lys-wmctl active_window", Current: "lysctl window show"},
+	{Former: "lys-wmctl pick_window", Current: "lysctl window pick"},
+	{Former: "lys-wmctl icon", Current: "lysctl window icon"},
+	{Former: "lys-wmctl submap", Current: "lysctl wm submap"},
+	{Former: "lys-wmctl keyboard_layouts", Current: "lysctl input layouts"},
+	{Former: "lys-wmctl locks", Current: "lysctl input locks"},
+	{Former: "lys-wmctl devices", Current: "lysctl input list"},
+	{Former: "lys-wmctl reduced_motion", Current: "lysctl wm status"},
+	{Former: "lys-wmctl version", Current: "lysctl wm status"},
+	{Former: "lys-wmctl overview", Current: "lysctl wm overview"},
+	{Former: "lys-wmctl config_problems", Current: "lysctl wm problems"},
+	{Former: "lys-wmctl layers", Current: "lysctl wm layers"},
+	{Former: "lys-wmctl binds", Current: "lysctl wm binds"},
+	{Former: "lys-wmctl cast_target", Current: "lysctl wm cast"},
+	{Former: "lys-wmctl flips", Current: "lysctl output frames"},
+	{Former: "lys-wmctl binary", Current: "lysctl wm binary"},
+	{Former: "lys-wmctl watch", Current: "lysctl wm watch"},
+}
+
+// With is the current command with the arguments of the former one.
+func (c Command) With(arguments string) string {
+	return strings.TrimSuffix(c.Current+" "+arguments, " ")
+}
+
+func (c Command) String() string { return fmt.Sprintf("`%s` is now `%s`", c.Former, c.Current) }
+
+// Rewrite is line with the command that took over, false when line is not
+// one of the lines Rewritten holds.
+func Rewrite(line string) (string, bool) {
+	words := strings.Fields(line)
+	for _, c := range Commands {
+		former := strings.Fields(c.Former)
+		if len(words) < len(former) || !slices.Equal(words[:len(former)], former) {
+			continue
+		}
+		if arguments := strings.Join(words[len(former):], " "); slices.Contains(c.Rewritten, arguments) {
+			return c.With(arguments), true
+		}
+	}
+	return "", false
+}
+
+// Find is the first command in a person's shell line that is gone.
+func Find(line string) (Command, bool) {
+	words := strings.FieldsFunc(line, func(r rune) bool { return strings.ContainsRune(" \t\n\"'`;&|()", r) })
+	for i := range words {
+		var found Command
+		for _, c := range Commands {
+			if len(c.Former) > len(found.Former) && starts(words[i:], strings.Fields(c.Former)) {
+				found = c
+			}
+		}
+		if found.Former != "" {
+			return found, true
+		}
+	}
+	return Command{}, false
+}
+
+func starts(words, former []string) bool {
+	return len(words) >= len(former) && path.Base(words[0]) == former[0] && slices.Equal(words[1:len(former)], former[1:])
+}

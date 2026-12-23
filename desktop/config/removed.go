@@ -91,7 +91,7 @@ var removedKeys = lazy.Value[map[string][]removedKey]{Make: func() map[string][]
 			{"border-color", cavaDrawsNoContainer, "delete modules.cava.border-color"},
 			{"button-bg-color", cavaDrawsNoContainer, "delete modules.cava.button-bg-color"},
 		},
-		"modules.screenshot": {{"ocr-languages", textReadingIsLys, "delete modules.screenshot.ocr-languages: `lys-shell screenshot text` reads Latin script in the UI's fonts and the installed sans-serif, serif and monospace ones"}},
+		"modules.screenshot": {{"ocr-languages", textReadingIsLys, "delete modules.screenshot.ocr-languages: `lysctl capture text` reads Latin script in the UI's fonts and the installed sans-serif, serif and monospace ones"}},
 	}
 }}
 

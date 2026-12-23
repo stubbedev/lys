@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/ctl/cli"
 	"github.com/stubbedev/lys/ctl/cli/clitest"
 	"github.com/stubbedev/lys/ctl/op"
 )
@@ -346,5 +347,29 @@ func TestASecretComesFromAPersonOrAPipeAndIsShownNowhere(t *testing.T) {
 				t.Errorf("got %+v and sealed with %q, want %+v and %q", got, b.sealed, tc.want, tc.sealed)
 			}
 		})
+	}
+}
+
+func TestACheckRunsNothing(t *testing.T) {
+	service := clitest.Service(fullBasket())
+	service.Dial = func(context.Context) (*basket, error) {
+		t.Error("the service was dialled")
+		return nil, errRotten
+	}
+	program := cli.Program{Name: "lysctl", Nouns: []op.Noun{demoOn(service)}}
+	for args, want := range map[string]string{
+		"fruit list":              "",
+		"fruit add fig --count 3": "",
+		"fruit remove fig":        "",
+		"fruit -press hard":       "",
+		"fruit add":               "NOTE is missing",
+		"fruit add fig --count x": "--count",
+		"fruit peel":              "peel",
+		"nut list":                "nut",
+	} {
+		err := cli.Check(program, strings.Fields(args))
+		if (want == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want an error that says %q", args, err, want)
+		}
 	}
 }

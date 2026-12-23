@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"strings"
 	"testing"
 )
@@ -12,7 +13,7 @@ func TestTheShellsBuiltinBindingsParseAtLoad(t *testing.T) {
 			t.Errorf("%q = %+v", b, a)
 		}
 	}
-	for _, s := range []string{"lys-shell idle toggle -i", "lys-shell notify dnd --until 10", "lys-shell recorder"} {
+	for _, s := range []string{"lysctl idle toggle 30m", "lysctl notification dnd --until 10m", "lysctl capture replay toggle", "lysctl capture"} {
 		if a := ParseClickAction(s); a.Kind != ClickShell || a.Command != s {
 			t.Errorf("%q = %+v, want a shell command", s, a)
 		}
@@ -92,30 +93,21 @@ func TestScreenshotBindingsParseAtLoad(t *testing.T) {
 		line, canonical string
 		want            ClickAction
 	}{
-		{"lys-shell screenshot", "lys-shell screenshot region", ClickAction{Kind: ClickScreenshot, Screenshot: ScreenshotBinding{Mode: ScreenshotRegion}}},
-		{"lys-shell screenshot region", "", ClickAction{Kind: ClickScreenshot, Screenshot: ScreenshotBinding{Mode: ScreenshotRegion}}},
-		{"lys-shell screenshot output", "", ClickAction{Kind: ClickScreenshot, Screenshot: ScreenshotBinding{Mode: ScreenshotOutput}}},
-		{"lys-shell  screenshot output DP-1 ", "lys-shell screenshot output DP-1", ClickAction{Kind: ClickScreenshot, Screenshot: ScreenshotBinding{Mode: ScreenshotOutput, Output: "DP-1"}}},
-		{"lys-shell screenshot screen", "", ClickAction{Kind: ClickScreenshot, Screenshot: ScreenshotBinding{Mode: ScreenshotScreen}}},
-		{"lys-shell screenshot window", "", ClickAction{Kind: ClickScreenshot, Screenshot: ScreenshotBinding{Mode: ScreenshotWindow}}},
-		{"lys-shell screenshot text", "", ClickAction{Kind: ClickScreenRead, Reading: ScreenReadText}},
-		{"lys-shell screenshot qr", "", ClickAction{Kind: ClickScreenRead, Reading: ScreenReadQR}},
+		{"lysctl capture region", "", ClickAction{Kind: ClickScreenshot, Screenshot: ScreenshotBinding{Mode: ScreenshotRegion}}},
+		{"lysctl capture output", "", ClickAction{Kind: ClickScreenshot, Screenshot: ScreenshotBinding{Mode: ScreenshotOutput}}},
+		{"lysctl  capture output DP-1 ", "lysctl capture output DP-1", ClickAction{Kind: ClickScreenshot, Screenshot: ScreenshotBinding{Mode: ScreenshotOutput, Output: "DP-1"}}},
+		{"lysctl capture screen", "", ClickAction{Kind: ClickScreenshot, Screenshot: ScreenshotBinding{Mode: ScreenshotScreen}}},
+		{"lysctl capture window", "", ClickAction{Kind: ClickScreenshot, Screenshot: ScreenshotBinding{Mode: ScreenshotWindow}}},
+		{"lysctl capture text", "", ClickAction{Kind: ClickScreenRead, Reading: ScreenReadText}},
+		{"lysctl capture qr", "", ClickAction{Kind: ClickScreenRead, Reading: ScreenReadQR}},
 	} {
 		a := ParseClickAction(c.line)
 		if a != c.want {
 			t.Errorf("%q = %+v, want %+v", c.line, a, c.want)
 		}
-		canonical := c.canonical
-		if canonical == "" {
-			canonical = c.line
-		}
+		canonical := cmp.Or(c.canonical, c.line)
 		if a.String() != canonical {
 			t.Errorf("%q writes back as %q, want %q", c.line, a.String(), canonical)
-		}
-	}
-	for _, line := range []string{"lys-shell screenshots region", "lys-shell recorder screenshot", "screenshot region"} {
-		if a := ParseClickAction(line); a.Kind != ClickShell || a.Command != line {
-			t.Errorf("%q = %+v, want a shell command", line, a)
 		}
 	}
 	d := DefaultsScreenshot()
@@ -124,21 +116,15 @@ func TestScreenshotBindingsParseAtLoad(t *testing.T) {
 	}
 }
 
-// A `lys-shell screenshot` binding the shell cannot run is a load error
-// naming the key, never a capture that fails at the click.
-func TestAMalformedScreenshotBindingIsALoadError(t *testing.T) {
-	for _, c := range []struct{ line, want string }{
-		{"lys-shell screenshot regoin", "unknown screenshot mode \"regoin\""},
-		{"lys-shell screenshot window 0x1", "window takes no further argument"},
-		{"lys-shell screenshot region DP-1", "region takes no further argument"},
-		{"lys-shell screenshot output DP-1 DP-2", "output takes no further argument"},
-		{"lys-shell screenshot qr now", "qr takes no argument"},
+// What the shell does not capture itself is lysctl's to run or to refuse,
+// whole: no argument of such a line is dropped.
+func TestACaptureTheShellDoesNotRunItselfIsAShellCommand(t *testing.T) {
+	for _, line := range []string{
+		"lysctl capture window 12", "lysctl capture region --json", "lysctl capture output --help", "lysctl capture output DP-1 DP-2",
+		"lysctl capture output DP-1; beep", "lysctl capture text | wl-copy", "lysctl capture color --copy", "lysctl capture regoin", "screenshot region",
 	} {
-		yaml := "modules:\n  screenshot:\n    left-click: " + c.line + "\n"
-		_, err := LoadFile(writeFile(t, t.TempDir(), "config.yaml", yaml))
-		if err == nil || !strings.Contains(err.Error(), "modules.screenshot.left-click") || !strings.Contains(err.Error(), c.want) ||
-			!strings.Contains(err.Error(), screenshotBindingUsage) {
-			t.Errorf("%q loaded with %v, want an error at modules.screenshot.left-click saying %s", c.line, err, c.want)
+		if a := ParseClickAction(line); a.Kind != ClickShell || a.Command != line {
+			t.Errorf("%q = %+v, want a shell command", line, a)
 		}
 	}
 }

@@ -10,10 +10,9 @@ import (
 // ClickAction strings: "dropdown:<name>", "brightness:<delta>" or
 // "brightness:toggle", a running shell's own action by its CLI
 // spelling (ShellBuiltin) or a screenshot or screen reading by its
-// `lys-shell screenshot` command line, an empty string for no action,
-// and anything else runs as a shell command. A brightness delta that is
-// not an int32, a dropdown with no name, and a `lys-shell screenshot`
-// line the shell cannot run do not parse.
+// `lysctl capture` command line, an empty string for no action, and
+// anything else runs as a shell command. A brightness delta that is not
+// an int32 and a dropdown with no name do not parse.
 type ClickAction struct {
 	Kind       ClickKind
 	Dropdown   string
@@ -40,7 +39,7 @@ const (
 )
 
 // ShellBuiltin is an action of the running shell's own state a binding
-// names by the `lys-shell` command line that does the same from outside.
+// names by the `lysctl` command line that does the same from outside.
 type ShellBuiltin uint8
 
 // The shell's built-in binding actions.
@@ -57,15 +56,15 @@ const (
 )
 
 var shellBuiltinCommands = [...]string{
-	ShellBuiltinIdleToggle:           "lys-shell idle toggle",
-	ShellBuiltinIdleToggleIndefinite: "lys-shell idle toggle --indefinite",
-	ShellBuiltinDndToggle:            "lys-shell notify dnd",
-	ShellBuiltinRecorderToggle:       "lys-shell recorder toggle",
-	ShellBuiltinRecorderStart:        "lys-shell recorder start",
-	ShellBuiltinRecorderStop:         "lys-shell recorder stop",
-	ShellBuiltinRecorderPause:        "lys-shell recorder pause",
-	ShellBuiltinRecorderResume:       "lys-shell recorder resume",
-	ShellBuiltinFocusEnd:             "lys-shell focus end",
+	ShellBuiltinIdleToggle:           "lysctl idle toggle",
+	ShellBuiltinIdleToggleIndefinite: "lysctl idle toggle forever",
+	ShellBuiltinDndToggle:            "lysctl notification dnd toggle",
+	ShellBuiltinRecorderToggle:       "lysctl capture toggle",
+	ShellBuiltinRecorderStart:        "lysctl capture start",
+	ShellBuiltinRecorderStop:         "lysctl capture stop",
+	ShellBuiltinRecorderPause:        "lysctl capture pause",
+	ShellBuiltinRecorderResume:       "lysctl capture resume",
+	ShellBuiltinFocusEnd:             "lysctl focus stop",
 }
 
 // ShellBuiltins are every ShellBuiltin.
@@ -77,13 +76,23 @@ func ShellBuiltins() []ShellBuiltin {
 	return out
 }
 
-// String is the builtin's `lys-shell` command line.
+// String is the builtin's `lysctl` command line.
 func (b ShellBuiltin) String() string {
 	if b < ShellBuiltinIdleToggle || int(b) >= len(shellBuiltinCommands) {
 		return fmt.Sprintf("ShellBuiltin(%d)", uint8(b))
 	}
 	return shellBuiltinCommands[b]
 }
+
+// The command lines of the bar's volume bindings.
+const (
+	SpeakerMuteCommand       = "lysctl audio mute toggle"
+	SpeakerVolumeUpCommand   = "lysctl audio volume +5"
+	SpeakerVolumeDownCommand = "lysctl audio volume -5"
+	MicMuteCommand           = "lysctl audio mute toggle --input"
+	MicVolumeUpCommand       = "lysctl audio volume --input +5"
+	MicVolumeDownCommand     = "lysctl audio volume --input -5"
+)
 
 // ParseClickAction parses a built-in default's action. It panics on a
 // string that does not parse, which only a mistaken default can be:
@@ -116,8 +125,8 @@ func parseClickAction(s string) (ClickAction, error) {
 		}
 		return ClickAction{Kind: ClickDropdown, Dropdown: name}, nil
 	}
-	if a, ok, err := parseScreenshotClick(s); ok {
-		return a, err
+	if a, ok := parseScreenshotClick(s); ok {
+		return a, nil
 	}
 	for _, b := range ShellBuiltins() {
 		if b.String() == s {
@@ -143,7 +152,7 @@ func (a ClickAction) String() string {
 	case ClickScreenshot:
 		return a.Screenshot.String()
 	case ClickScreenRead:
-		return screenshotCommand + " " + string(a.Reading)
+		return a.Reading.Command()
 	}
 	return ""
 }

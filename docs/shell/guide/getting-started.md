@@ -21,15 +21,18 @@ The build needs Go. The binaries use no cgo. `go.mod` names the Go version; any 
 ```sh
 git clone https://github.com/stubbedev/lys
 cd lys
-CGO_ENABLED=0 go build -o dist/ ./shell/cmd/...
+CGO_ENABLED=0 go build -o dist/ ./shell/cmd/... ./ctl/cmd/lysctl
 CGO_ENABLED=0 GOEXPERIMENT=nogreenteagc go build -o dist/ ./desktop/cmd/lys-docthumb
-sudo install -Dm755 dist/lys-shell dist/lys-lock -t /usr/local/bin
+sudo install -Dm755 dist/lys-shell dist/lys-lock dist/lysctl -t /usr/local/bin
 sudo install -Dm755 dist/lys-docthumb -t /usr/local/libexec/lys-shell
 lys-shell icons setup
 ```
 
 lys-shell finds `lys-docthumb`, which draws documents' thumbnails, next to its
 binary or in `<prefix>/libexec/lys-shell/`; without it documents keep their icon.
+
+The bar's default clicks run `lysctl`, the command line of the desktop, from the
+`PATH`. The Debian and Fedora packages require its package, lys-ctl.
 
 `lys-shell icons setup` copies the bundled icons into `~/.local/share/lys-shell/icons`. The packages install them system-wide instead.
 

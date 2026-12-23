@@ -34,6 +34,11 @@ warnings show as a red notice on every output until fixed or dismissed
 (`dismissconfignotice`). `lysctl wm reload` prints what it did not apply and
 exits 4 on a rejected file; `lysctl wm problems` lists them.
 
+A command that `lysctl` took over, such as `lys-shell screenshot region` in an
+`exec` action, is a warning that names the command to use instead, and runs as
+it is written. One that lys-settings wrote into `runtime.yaml` runs as its
+`lysctl` form, which lys-settings writes at its next change.
+
 Schema `format`s for string keys:
 
 | Format | Keys | Value | Empty |

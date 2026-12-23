@@ -14,8 +14,8 @@ through Vulkan Video or the GPU's VA-API driver, with Opus audio; a
 GPU without a video encoder cannot record.
 
 Click the bar button to start/stop; the dropdown exposes the recording
-options below. Controllable from the CLI / RPC socket:
-`lys-shell recorder start|stop|toggle|pause|status`.
+options below. Controllable from the CLI:
+`lysctl capture start|stop|toggle|pause|resume|status`.
 
 Add it to your layout with `recorder`:
 
@@ -78,7 +78,7 @@ bar:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `left-click` | [`ClickAction`](/shell/config/types#click-action) | `"lys-shell recorder toggle"` | Action on left click. Default toggles recording. |
+| `left-click` | [`ClickAction`](/shell/config/types#click-action) | `"lysctl capture toggle"` | Action on left click. Default toggles recording. |
 | `right-click` | [`ClickAction`](/shell/config/types#click-action) | `"dropdown:recorder"` | Action on right click. Default opens the recorder dropdown. |
 | `middle-click` | [`ClickAction`](/shell/config/types#click-action) | `""` | Action on middle click. |
 | `scroll-up` | [`ClickAction`](/shell/config/types#click-action) | `""` | Action on scroll up. |
@@ -121,7 +121,7 @@ modules:
     label-color: fg-default
     label-max-length: 0
     button-bg-color: bg-surface-elevated
-    left-click: lys-shell recorder toggle
+    left-click: lysctl capture toggle
     right-click: dropdown:recorder
     middle-click: ""
     scroll-up: ""

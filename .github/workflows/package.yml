@@ -64,10 +64,13 @@ jobs:
           substitute-only: ${{ inputs.substitute-only }}
       - name: Build the binaries and the archive
         run: just in "${COMPONENT}" dist archive "${VERSION}"
+      - name: Build the archives of the components its packages depend on
+        run: just packaging::dependency-archives "${COMPONENT}" "${VERSION}"
       - name: Build the Debian package
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential debhelper desktop-file-utils dpkg-dev
+          just packaging::dependency-packages "${COMPONENT}" "${VERSION}" deb
           just packaging::build "${COMPONENT}" "${PWD}/${COMPONENT}/lys-${COMPONENT}-${VERSION}-$(uname -m)-linux.tar.gz" "${VERSION}" deb
       - name: No file of the archive or the Debian package names a /nix/store path
         run: |
@@ -81,6 +84,15 @@ jobs:
           name: ${{ inputs.component }}-archive-${{ matrix.arch }}
           path: ${{ inputs.component }}/lys-${{ inputs.component }}-${{ inputs.version }}-${{ matrix.arch }}-linux.tar.gz
           if-no-files-found: error
+      - name: Hand the RPM job the archives its packages depend on, each in its component's directory, which keeps them out of the release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.component }}-dependencies-${{ matrix.arch }}
+          path: |
+            */lys-*-${{ inputs.version }}-${{ matrix.arch }}-linux.tar.gz
+            !${{ inputs.component }}/**
+          if-no-files-found: ignore
+          retention-days: 1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ inputs.component }}-deb-${{ matrix.arch }}
@@ -120,9 +132,14 @@ jobs:
         with:
           name: ${{ inputs.component }}-archive-${{ matrix.arch }}
           path: ${{ inputs.component }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ${{ inputs.component }}-dependencies-${{ matrix.arch }}
+          merge-multiple: true
       - name: Build the RPM package
         run: |
           dnf -y --setopt=install_weak_deps=False install just rpm-build systemd-rpm-macros desktop-file-utils
+          just --justfile packaging/justfile dependency-packages "${COMPONENT}" "${VERSION}" rpm
           just --justfile packaging/justfile build "${COMPONENT}" "${PWD}/${COMPONENT}/lys-${COMPONENT}-${VERSION}-${ARCH}-linux.tar.gz" "${VERSION}" rpm
       - name: No file of the RPM package names a /nix/store path
         run: just --justfile packaging/justfile store-check "${PWD}/${COMPONENT}/rpmbuild/RPMS/${ARCH}/"*.rpm

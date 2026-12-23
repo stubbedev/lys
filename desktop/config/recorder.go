@@ -13,8 +13,8 @@ import (
 // GPU without a video encoder cannot record.
 //
 // Click the bar button to start/stop; the dropdown exposes the recording
-// options below. Controllable from the CLI / RPC socket:
-// `lys-shell recorder start|stop|toggle|pause|status`.
+// options below. Controllable from the CLI:
+// `lysctl capture start|stop|toggle|pause|resume|status`.
 type RecorderConfig struct {
 	// Icon when idle (not recording).
 	IconIdle string `cfg:"icon-idle"`
@@ -125,7 +125,7 @@ func DefaultsRecorder() RecorderConfig {
 		LabelColor:       mustColor("fg-default"),
 		LabelMaxLength:   0,
 		ButtonBgColor:    mustColor("bg-surface-elevated"),
-		LeftClick:        ParseClickAction("lys-shell recorder toggle"),
+		LeftClick:        ParseClickAction(ShellBuiltinRecorderToggle.String()),
 		RightClick:       ParseClickAction("dropdown:recorder"),
 		MiddleClick:      ClickAction{},
 		ScrollUp:         ClickAction{},
@@ -166,10 +166,11 @@ const ReplayOutputFocused = "focused"
 //
 // The instant replay: while armed it captures an output and keeps the
 // last `seconds` of encoded video and audio in memory, cut on keyframes,
-// so `lys-shell recorder replay save` writes what just happened to a file
+// so `lysctl capture save-replay` writes what just happened to a file
 // in the output directory without stopping. Memory grows with the
 // encoded bitrate times `seconds`, and the recorder dropdown shows it.
-// Controllable from the CLI: `lys-shell recorder replay start|stop|save`.
+// Controllable from the CLI: `lysctl capture replay on|off` and
+// `lysctl capture save-replay`.
 type RecorderReplayConfig struct {
 	// Arm the instant replay at start and whenever this is switched on.
 	Enable bool `cfg:"enable"`

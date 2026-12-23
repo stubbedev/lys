@@ -10,7 +10,7 @@ outline: [2, 3]
 Screenshot capture button.
 
 Click the bar button to capture a region, output, or window. Controllable
-from the CLI / RPC socket: `lys-shell screenshot region|output|window`.
+from the CLI: `lysctl capture region|output|window`.
 
 After a capture a thumbnail floats in a screen corner: click it to mark
 the image up (crop, arrow, rectangle, ellipse, freehand, text,
@@ -18,9 +18,9 @@ highlighter, numbered markers and pixelation, with undo and redo; Enter
 saves over the file and copies it, Ctrl+S saves a copy elsewhere), drag
 it into an app, or delete the capture with its close button.
 
-`lys-shell screenshot text` copies the text in a dragged region (Latin
+`lysctl capture text` copies the text in a dragged region (Latin
 script, drawn in the UI's fonts or the installed default ones) and
-`lys-shell screenshot qr` decodes the QR code in one; neither saves a
+`lysctl capture qr` decodes the QR code in one; neither saves a
 file.
 
 Add it to your layout with `screenshot`:
@@ -64,9 +64,9 @@ bar:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `left-click` | [`ClickAction`](/shell/config/types#click-action) | `"lys-shell screenshot region"` | Action on left click. Default captures a region. |
-| `right-click` | [`ClickAction`](/shell/config/types#click-action) | `"lys-shell screenshot output"` | Action on right click. Default captures the focused output. |
-| `middle-click` | [`ClickAction`](/shell/config/types#click-action) | `"lys-shell screenshot window"` | Action on middle click. Default captures the active window. |
+| `left-click` | [`ClickAction`](/shell/config/types#click-action) | `"lysctl capture region"` | Action on left click. Default captures a region. |
+| `right-click` | [`ClickAction`](/shell/config/types#click-action) | `"lysctl capture output"` | Action on right click. Default captures the focused output. |
+| `middle-click` | [`ClickAction`](/shell/config/types#click-action) | `"lysctl capture window"` | Action on middle click. Default captures the active window. |
 | `scroll-up` | [`ClickAction`](/shell/config/types#click-action) | `""` | Action on scroll up. |
 | `scroll-down` | [`ClickAction`](/shell/config/types#click-action) | `""` | Action on scroll down. |
 
@@ -93,9 +93,9 @@ modules:
     label-color: fg-default
     label-max-length: 0
     button-bg-color: bg-surface-elevated
-    left-click: lys-shell screenshot region
-    right-click: lys-shell screenshot output
-    middle-click: lys-shell screenshot window
+    left-click: lysctl capture region
+    right-click: lysctl capture output
+    middle-click: lysctl capture window
     scroll-up: ""
     scroll-down: ""
 ```

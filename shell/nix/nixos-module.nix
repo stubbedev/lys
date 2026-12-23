@@ -51,6 +51,7 @@ let
 in
 {
   imports = [
+    self.nixosModules.lys-ctl
     self.nixosModules.lys-settings
     ../../nix/persistence.nix
   ]
@@ -221,6 +222,7 @@ in
     lib.mkMerge [
       {
         environment.systemPackages = [ cfg.package ];
+        programs.lys-ctl.enable = lib.mkDefault true;
         programs.lys-settings = lib.mkIf cfg.settingsApp.enable {
           enable = true;
           inherit (cfg.settingsApp) package;

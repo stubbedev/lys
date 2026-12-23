@@ -114,7 +114,7 @@ func (s *captureServices) serve(conn *dbus.Conn) (stop func()) {
 	return down.run
 }
 
-// trigger is the `lys-shell screenshot ...` builtin: a fire-and-forget
+// trigger is the `lysctl capture ...` builtin: a fire-and-forget
 // capture whose reply nobody awaits. A press refused during an open overlay is only logged.
 func (s *captureServices) trigger(mode config.ScreenshotMode, target string) {
 	go func() {

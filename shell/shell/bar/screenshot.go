@@ -8,7 +8,7 @@ import (
 )
 
 // screenshotModule is the screenshot capture button: an icon and an optional
-// static label whose bindings run `lys-shell screenshot region|output|window`
+// static label whose bindings run `lysctl capture region|output|window`
 // (in-process through the builtin) by default.
 type screenshotModule struct {
 	btn *barButton

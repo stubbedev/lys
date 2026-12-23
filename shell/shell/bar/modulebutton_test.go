@@ -30,7 +30,7 @@ func TestParseClickActionForms(t *testing.T) {
 	if action := config.ParseClickAction("brightness:toggle"); action.Kind != config.ClickBrightnessToggle {
 		t.Errorf("toggle = %+v", action)
 	}
-	if action := config.ParseClickAction("lys-shell audio output-mute"); action.Kind != config.ClickShell || action.Command != "lys-shell audio output-mute" {
+	if action := config.ParseClickAction("lysctl audio mute toggle"); action.Kind != config.ClickShell || action.Command != "lysctl audio mute toggle" {
 		t.Errorf("shell = %+v", action)
 	}
 	// Round trip.
@@ -56,10 +56,10 @@ func TestModuleClickDefaultsMatchSchema(t *testing.T) {
 	if got := cfg.Brightness.Clicks().ScrollDown.String(); got != "brightness:-5" {
 		t.Errorf("brightness scroll-down = %q", got)
 	}
-	if got := cfg.Audio.Clicks().MiddleClick.String(); got != "lys-shell audio output-mute" {
+	if got := cfg.Audio.Clicks().MiddleClick.String(); got != "lysctl audio mute toggle" {
 		t.Errorf("audio middle-click = %q", got)
 	}
-	if got := cfg.Audio.Clicks().ScrollUp.String(); got != "lys-shell audio output-volume +5" {
+	if got := cfg.Audio.Clicks().ScrollUp.String(); got != "lysctl audio volume +5" {
 		t.Errorf("audio scroll-up = %q", got)
 	}
 	if got := cfg.Clock.Clicks().RightClick.String(); got != "dropdown:weather" {

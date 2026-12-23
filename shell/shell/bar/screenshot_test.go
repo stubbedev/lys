@@ -19,18 +19,18 @@ func TestScreenshotBindingRunsInProcess(t *testing.T) {
 	ctx.ReadScreen = func(kind config.ScreenReading) { reads = append(reads, kind) }
 	spawned := spawns(&ctx.RunShell)
 	runClickAction(ctx, ctx.Config.Screenshot.Clicks().RightClick)
-	for _, line := range []string{"lys-shell screenshot output HDMI-A-1", "lys-shell screenshot", "lys-shell screenshot screen", "lys-shell screenshot text", "lys-shell screenshot qr"} {
+	for _, line := range []string{"lysctl capture output HDMI-A-1", "lysctl capture region", "lysctl capture screen", "lysctl capture text", "lysctl capture qr"} {
 		runClickAction(ctx, config.ParseClickAction(line))
 	}
 	if !slices.Equal(shots, []string{"output|", "output|HDMI-A-1", "region|", "screen|"}) || !slices.Equal(reads, config.ScreenReadings) {
 		t.Fatalf("captured %v, read %v", shots, reads)
 	}
-	runClickAction(ctx, config.ParseClickAction("lys-shell audio output-mute"))
-	runClickAction(ctx, config.ParseClickAction("lys-shell screenshots region"))
+	runClickAction(ctx, config.ParseClickAction(config.SpeakerMuteCommand))
+	runClickAction(ctx, config.ParseClickAction("lysctl capture color"))
 	if len(shots) != 4 || len(reads) != 2 {
 		t.Fatalf("a foreign binding reached the screenshot host: %v %v", shots, reads)
 	}
-	if got := spawned(); !slices.Equal(got, []string{"lys-shell screenshots region"}) {
+	if got := spawned(); !slices.Equal(got, []string{"lysctl capture color"}) {
 		t.Fatalf("spawned %q, want only the foreign command", got)
 	}
 }
@@ -39,9 +39,9 @@ func TestAScreenshotBindingWithoutTheHostIsLogged(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	logs := logtest.Capture(t)
 	spawned := spawns(&ctx.RunShell)
-	runClickAction(ctx, config.ParseClickAction("lys-shell screenshot window"))
-	runClickAction(ctx, config.ParseClickAction("lys-shell screenshot qr"))
-	for _, want := range []string{"click: lys-shell screenshot window: no screenshot host", "click: lys-shell screenshot qr: no screenshot host"} {
+	runClickAction(ctx, config.ParseClickAction("lysctl capture window"))
+	runClickAction(ctx, config.ParseClickAction("lysctl capture qr"))
+	for _, want := range []string{"click: lysctl capture window: no screenshot host", "click: lysctl capture qr: no screenshot host"} {
 		if !strings.Contains(logs.String(), want) {
 			t.Errorf("log %q lacks %q", logs.String(), want)
 		}

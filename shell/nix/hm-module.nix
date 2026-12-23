@@ -57,7 +57,10 @@ let
     ++ lib.optionals (themeProvider == "pywal") (pkgIfPresent "pywal");
 in
 {
-  imports = import ./removed-options.nix lib "homeModules" ": import it beside homeModules.lys-shell";
+  imports = [
+    self.homeModules.lys-ctl
+  ]
+  ++ import ./removed-options.nix lib "homeModules" ": import it beside homeModules.lys-shell";
 
   options.programs.lys-shell = {
     enable = lib.mkEnableOption "the lys-shell desktop shell";
@@ -163,8 +166,13 @@ in
   };
 
   config = lib.mkIf cfg.enable (
-    lib.optionalAttrs (options.programs ? lys-wm) {
-      programs.lys-wm.clients = lib.mkIf config.programs.lys-wm.enable units;
+    {
+      programs = {
+        lys-ctl.enable = lib.mkDefault true;
+      }
+      // lib.optionalAttrs (options.programs ? lys-wm) {
+        lys-wm.clients = lib.mkIf config.programs.lys-wm.enable units;
+      };
     }
     // lib.optionalAttrs (lib.hasAttrByPath ["services" "lys-mail"] options) {
       services.lys-mail.enable = lib.mkIf usesMail (lib.mkDefault true);

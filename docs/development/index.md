@@ -675,6 +675,11 @@ first runners. The jobs on the builds:
      same `.deb` and then spent 35 to 88 seconds of each job in
      `dpkg-genbuildinfo` over the runner's thousands of installed packages,
      for a `.buildinfo` and `.changes` nothing uploads.
+     A component whose package depends on another component's (lys-shell's
+     on lys-ctl), as the `Depends` of its `control.in` says, has that one
+     built in the same job, by `packaging::dependency-archives` and
+     `packaging::dependency-packages`, and `packaging::install` installs
+     both, since no apt or dnf repository has either.
 
 A pull request from a fork gets no repository secret, so it has no
 `XILO_TOKEN`, and builds without pushing. Whether a run pushes is decided once,

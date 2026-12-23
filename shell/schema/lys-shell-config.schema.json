@@ -633,11 +633,11 @@
         "left-click": {
           "$ref": "#/$defs/ClickAction",
           "default": "dropdown:audio",
-          "description": "Action on left click. Default opens the audio dropdown.\n\nThe `lys-shell audio` commands name their device: `output-mute`\nand `output-volume <level>` act on the speaker, `input-mute` and\n`input-volume <level>` on the microphone. A level is 0-100, or\n`+N` and `-N` to move it."
+          "description": "Action on left click. Default opens the audio dropdown.\n\n`lysctl audio mute toggle` and `lysctl audio volume <level>` act on\nthe speaker, and with `--input` on the microphone. A level is 0-100,\nor `+N` and `-N` to move it."
         },
         "middle-click": {
           "$ref": "#/$defs/ClickAction",
-          "default": "lys-shell audio output-mute",
+          "default": "lysctl audio mute toggle",
           "description": "Action on middle click. Default toggles the speaker's mute."
         },
         "right-click": {
@@ -647,12 +647,12 @@
         },
         "scroll-down": {
           "$ref": "#/$defs/ClickAction",
-          "default": "lys-shell audio output-volume -5",
+          "default": "lysctl audio volume -5",
           "description": "Action on scroll down. Default lowers the speaker volume by 5."
         },
         "scroll-up": {
           "$ref": "#/$defs/ClickAction",
-          "default": "lys-shell audio output-volume +5",
+          "default": "lysctl audio volume +5",
           "description": "Action on scroll up. Default raises the speaker volume by 5."
         },
         "speaker-icon-muted": {
@@ -3429,7 +3429,7 @@
       ]
     },
     "FocusConfig": {
-      "description": "The Focus session running: the minutes it has left beside its icon,\nhidden while none runs. A click ends the session.\n\nControllable from the CLI: `lys-shell focus end|status`.",
+      "description": "The Focus session running: the minutes it has left beside its icon,\nhidden while none runs. A click ends the session.\n\nControllable from the CLI: `lysctl focus start|stop|status`.",
       "properties": {
         "border-color": {
           "$ref": "#/$defs/ColorValue",
@@ -3502,7 +3502,7 @@
         },
         "left-click": {
           "$ref": "#/$defs/ClickAction",
-          "default": "lys-shell focus end",
+          "default": "lysctl focus stop",
           "description": "Action on left click. Default ends the Focus session."
         },
         "middle-click": {
@@ -3752,7 +3752,7 @@
       "type": "integer"
     },
     "IdleInhibitConfig": {
-      "description": "Toggle that prevents screen dim, lock, and suspend while active.\n\nControllable from the CLI: `lys-shell idle on|off|duration|remaining|status`.",
+      "description": "Toggle that prevents screen dim, lock, and suspend while active.\n\nControllable from the CLI: `lysctl idle on|off|toggle|duration|status`.",
       "properties": {
         "border-color": {
           "$ref": "#/$defs/ColorValue",
@@ -3836,7 +3836,7 @@
         },
         "left-click": {
           "$ref": "#/$defs/ClickAction",
-          "default": "lys-shell idle toggle --indefinite",
+          "default": "lysctl idle toggle forever",
           "description": "Action on left click. Default toggles indefinite idle inhibit."
         },
         "middle-click": {
@@ -3846,7 +3846,7 @@
         },
         "right-click": {
           "$ref": "#/$defs/ClickAction",
-          "default": "lys-shell idle toggle",
+          "default": "lysctl idle toggle",
           "description": "Action on right click. Default toggles timed idle inhibit."
         },
         "scroll-down": {
@@ -7098,11 +7098,11 @@
         "left-click": {
           "$ref": "#/$defs/ClickAction",
           "default": "dropdown:audio",
-          "description": "Action on left click. Default opens the audio dropdown.\n\nThe `lys-shell audio` commands name their device: `input-mute` and\n`input-volume <level>` act on the microphone, `output-mute` and\n`output-volume <level>` on the speaker. A level is 0-100, or `+N`\nand `-N` to move it."
+          "description": "Action on left click. Default opens the audio dropdown.\n\n`lysctl audio mute toggle --input` and `lysctl audio volume <level>\n--input` act on the microphone, and without `--input` on the speaker.\nA level is 0-100, or `+N` and `-N` to move it."
         },
         "middle-click": {
           "$ref": "#/$defs/ClickAction",
-          "default": "lys-shell audio input-mute",
+          "default": "lysctl audio mute toggle --input",
           "description": "Action on middle click. Default toggles the microphone's mute."
         },
         "right-click": {
@@ -7112,12 +7112,12 @@
         },
         "scroll-down": {
           "$ref": "#/$defs/ClickAction",
-          "default": "lys-shell audio input-volume -5",
+          "default": "lysctl audio volume --input -5",
           "description": "Action on scroll down. Default lowers the microphone volume by 5."
         },
         "scroll-up": {
           "$ref": "#/$defs/ClickAction",
-          "default": "lys-shell audio input-volume +5",
+          "default": "lysctl audio volume --input +5",
           "description": "Action on scroll up. Default raises the microphone volume by 5."
         },
         "tooltip": {
@@ -7185,10 +7185,10 @@
             "label-color": "fg-default",
             "label-max-length": 0,
             "left-click": "dropdown:audio",
-            "middle-click": "lys-shell audio output-mute",
+            "middle-click": "lysctl audio mute toggle",
             "right-click": "",
-            "scroll-down": "lys-shell audio output-volume -5",
-            "scroll-up": "lys-shell audio output-volume +5",
+            "scroll-down": "lysctl audio volume -5",
+            "scroll-up": "lysctl audio volume +5",
             "speaker-icon-muted": "ld-volume-animated-symbolic",
             "speaker-icons": [
               "ld-volume-animated-symbolic"
@@ -7503,7 +7503,7 @@
             "label-color": "fg-default",
             "label-max-length": 0,
             "label-show": true,
-            "left-click": "lys-shell focus end",
+            "left-click": "lysctl focus stop",
             "middle-click": "",
             "right-click": "",
             "scroll-down": "",
@@ -7527,9 +7527,9 @@
             "label-color": "fg-default",
             "label-max-length": 0,
             "label-show": true,
-            "left-click": "lys-shell idle toggle --indefinite",
+            "left-click": "lysctl idle toggle forever",
             "middle-click": "",
-            "right-click": "lys-shell idle toggle",
+            "right-click": "lysctl idle toggle",
             "scroll-down": "",
             "scroll-up": "",
             "startup-duration": 60,
@@ -7663,10 +7663,10 @@
             "label-color": "fg-default",
             "label-max-length": 0,
             "left-click": "dropdown:audio",
-            "middle-click": "lys-shell audio input-mute",
+            "middle-click": "lysctl audio mute toggle --input",
             "right-click": "",
-            "scroll-down": "lys-shell audio input-volume -5",
-            "scroll-up": "lys-shell audio input-volume +5",
+            "scroll-down": "lysctl audio volume --input -5",
+            "scroll-up": "lysctl audio volume --input +5",
             "tooltip": true
           },
           "description": "Microphone module: the microphone and the capture indicator."
@@ -7818,7 +7818,7 @@
             "popup-stack": "per-app",
             "popup-stacking-order": "newest-first",
             "popup-urgency-bar": "critical",
-            "right-click": "lys-shell notify dnd",
+            "right-click": "lysctl notification dnd toggle",
             "scroll-down": "",
             "scroll-up": "",
             "sound-default": "message-new-instant",
@@ -7927,7 +7927,7 @@
             "label-color": "fg-default",
             "label-max-length": 0,
             "label-show": true,
-            "left-click": "lys-shell recorder toggle",
+            "left-click": "lysctl capture toggle",
             "microphone": false,
             "microphone-device": "",
             "middle-click": "",
@@ -7969,11 +7969,11 @@
             "label-color": "fg-default",
             "label-max-length": 0,
             "label-show": false,
-            "left-click": "lys-shell screenshot region",
-            "middle-click": "lys-shell screenshot window",
+            "left-click": "lysctl capture region",
+            "middle-click": "lysctl capture window",
             "notify": true,
             "output-directory": "",
-            "right-click": "lys-shell screenshot output",
+            "right-click": "lysctl capture output",
             "scroll-down": "",
             "scroll-up": "",
             "thumbnail-ms": 5000,
@@ -8936,7 +8936,7 @@
         },
         "right-click": {
           "$ref": "#/$defs/ClickAction",
-          "default": "lys-shell notify dnd",
+          "default": "lysctl notification dnd toggle",
           "description": "Action on right click. Default toggles Do Not Disturb."
         },
         "scroll-down": {
@@ -9163,7 +9163,7 @@
       "oneOf": [
         {
           "const": "requested",
-          "description": "Only changes the user asked for: a media key or `lys-shell media next|previous`.",
+          "description": "Only changes the user asked for: a media key or `lysctl media next|previous`.",
           "type": "string"
         },
         {
@@ -9839,7 +9839,7 @@
       "type": "object"
     },
     "RecorderConfig": {
-      "description": "Native screen recorder encoding on the GPU's video encoder.\n\nAn output is captured into GPU memory and encoded to H.264 there,\nthrough Vulkan Video or the GPU's VA-API driver, with Opus audio; a\nGPU without a video encoder cannot record.\n\nClick the bar button to start/stop; the dropdown exposes the recording\noptions below. Controllable from the CLI / RPC socket:\n`lys-shell recorder start|stop|toggle|pause|status`.",
+      "description": "Native screen recorder encoding on the GPU's video encoder.\n\nAn output is captured into GPU memory and encoded to H.264 there,\nthrough Vulkan Video or the GPU's VA-API driver, with Opus audio; a\nGPU without a video encoder cannot record.\n\nClick the bar button to start/stop; the dropdown exposes the recording\noptions below. Controllable from the CLI:\n`lysctl capture start|stop|toggle|pause|resume|status`.",
       "properties": {
         "border-color": {
           "$ref": "#/$defs/ColorValue",
@@ -9932,7 +9932,7 @@
         },
         "left-click": {
           "$ref": "#/$defs/ClickAction",
-          "default": "lys-shell recorder toggle",
+          "default": "lysctl capture toggle",
           "description": "Action on left click. Default toggles recording."
         },
         "microphone": {
@@ -10048,7 +10048,7 @@
       ]
     },
     "RecorderReplayConfig": {
-      "description": "The instant replay: while armed it captures an output and keeps the\nlast `seconds` of encoded video and audio in memory, cut on keyframes,\nso `lys-shell recorder replay save` writes what just happened to a file\nin the output directory without stopping. Memory grows with the\nencoded bitrate times `seconds`, and the recorder dropdown shows it.\nControllable from the CLI: `lys-shell recorder replay start|stop|save`.",
+      "description": "The instant replay: while armed it captures an output and keeps the\nlast `seconds` of encoded video and audio in memory, cut on keyframes,\nso `lysctl capture save-replay` writes what just happened to a file\nin the output directory without stopping. Memory grows with the\nencoded bitrate times `seconds`, and the recorder dropdown shows it.\nControllable from the CLI: `lysctl capture replay on|off` and\n`lysctl capture save-replay`.",
       "properties": {
         "enable": {
           "$ref": "#/$defs/boolean",
@@ -10196,7 +10196,7 @@
       ]
     },
     "ScreenshotConfig": {
-      "description": "Screenshot capture button.\n\nClick the bar button to capture a region, output, or window. Controllable\nfrom the CLI / RPC socket: `lys-shell screenshot region|output|window`.\n\nAfter a capture a thumbnail floats in a screen corner: click it to mark\nthe image up (crop, arrow, rectangle, ellipse, freehand, text,\nhighlighter, numbered markers and pixelation, with undo and redo; Enter\nsaves over the file and copies it, Ctrl+S saves a copy elsewhere), drag\nit into an app, or delete the capture with its close button.\n\n`lys-shell screenshot text` copies the text in a dragged region (Latin\nscript, drawn in the UI's fonts or the installed default ones) and\n`lys-shell screenshot qr` decodes the QR code in one; neither saves a\nfile.",
+      "description": "Screenshot capture button.\n\nClick the bar button to capture a region, output, or window. Controllable\nfrom the CLI: `lysctl capture region|output|window`.\n\nAfter a capture a thumbnail floats in a screen corner: click it to mark\nthe image up (crop, arrow, rectangle, ellipse, freehand, text,\nhighlighter, numbered markers and pixelation, with undo and redo; Enter\nsaves over the file and copies it, Ctrl+S saves a copy elsewhere), drag\nit into an app, or delete the capture with its close button.\n\n`lysctl capture text` copies the text in a dragged region (Latin\nscript, drawn in the UI's fonts or the installed default ones) and\n`lysctl capture qr` decodes the QR code in one; neither saves a\nfile.",
       "properties": {
         "border-color": {
           "$ref": "#/$defs/ColorValue",
@@ -10265,12 +10265,12 @@
         },
         "left-click": {
           "$ref": "#/$defs/ClickAction",
-          "default": "lys-shell screenshot region",
+          "default": "lysctl capture region",
           "description": "Action on left click. Default captures a region."
         },
         "middle-click": {
           "$ref": "#/$defs/ClickAction",
-          "default": "lys-shell screenshot window",
+          "default": "lysctl capture window",
           "description": "Action on middle click. Default captures the active window."
         },
         "notify": {
@@ -10285,7 +10285,7 @@
         },
         "right-click": {
           "$ref": "#/$defs/ClickAction",
-          "default": "lys-shell screenshot output",
+          "default": "lysctl capture output",
           "description": "Action on right click. Default captures the focused output."
         },
         "scroll-down": {
@@ -13242,10 +13242,10 @@
           "label-color": "fg-default",
           "label-max-length": 0,
           "left-click": "dropdown:audio",
-          "middle-click": "lys-shell audio output-mute",
+          "middle-click": "lysctl audio mute toggle",
           "right-click": "",
-          "scroll-down": "lys-shell audio output-volume -5",
-          "scroll-up": "lys-shell audio output-volume +5",
+          "scroll-down": "lysctl audio volume -5",
+          "scroll-up": "lysctl audio volume +5",
           "speaker-icon-muted": "ld-volume-animated-symbolic",
           "speaker-icons": [
             "ld-volume-animated-symbolic"
@@ -13512,7 +13512,7 @@
           "label-color": "fg-default",
           "label-max-length": 0,
           "label-show": true,
-          "left-click": "lys-shell focus end",
+          "left-click": "lysctl focus stop",
           "middle-click": "",
           "right-click": "",
           "scroll-down": "",
@@ -13532,9 +13532,9 @@
           "label-color": "fg-default",
           "label-max-length": 0,
           "label-show": true,
-          "left-click": "lys-shell idle toggle --indefinite",
+          "left-click": "lysctl idle toggle forever",
           "middle-click": "",
-          "right-click": "lys-shell idle toggle",
+          "right-click": "lysctl idle toggle",
           "scroll-down": "",
           "scroll-up": "",
           "startup-duration": 60,
@@ -13648,10 +13648,10 @@
           "label-color": "fg-default",
           "label-max-length": 0,
           "left-click": "dropdown:audio",
-          "middle-click": "lys-shell audio input-mute",
+          "middle-click": "lysctl audio mute toggle --input",
           "right-click": "",
-          "scroll-down": "lys-shell audio input-volume -5",
-          "scroll-up": "lys-shell audio input-volume +5",
+          "scroll-down": "lysctl audio volume --input -5",
+          "scroll-up": "lysctl audio volume --input +5",
           "tooltip": true
         },
         "minimized-windows": {
@@ -13783,7 +13783,7 @@
           "popup-stack": "per-app",
           "popup-stacking-order": "newest-first",
           "popup-urgency-bar": "critical",
-          "right-click": "lys-shell notify dnd",
+          "right-click": "lysctl notification dnd toggle",
           "scroll-down": "",
           "scroll-up": "",
           "sound-default": "message-new-instant",
@@ -13876,7 +13876,7 @@
           "label-color": "fg-default",
           "label-max-length": 0,
           "label-show": true,
-          "left-click": "lys-shell recorder toggle",
+          "left-click": "lysctl capture toggle",
           "microphone": false,
           "microphone-device": "",
           "middle-click": "",
@@ -13914,11 +13914,11 @@
           "label-color": "fg-default",
           "label-max-length": 0,
           "label-show": false,
-          "left-click": "lys-shell screenshot region",
-          "middle-click": "lys-shell screenshot window",
+          "left-click": "lysctl capture region",
+          "middle-click": "lysctl capture window",
           "notify": true,
           "output-directory": "",
-          "right-click": "lys-shell screenshot output",
+          "right-click": "lysctl capture output",
           "scroll-down": "",
           "scroll-up": "",
           "thumbnail-ms": 5000,

@@ -8,7 +8,7 @@ import (
 //
 // Toggle that prevents screen dim, lock, and suspend while active.
 //
-// Controllable from the CLI: `lys-shell idle on|off|duration|remaining|status`.
+// Controllable from the CLI: `lysctl idle on|off|toggle|duration|status`.
 type IdleInhibitConfig struct {
 	// Duration in minutes when service starts. 0 means indefinite.
 	StartupDuration IdleInhibitDuration `cfg:"startup-duration"`
@@ -73,8 +73,8 @@ func DefaultsIdleInhibit() IdleInhibitConfig {
 		LabelColor:      mustColor("fg-default"),
 		LabelMaxLength:  0,
 		ButtonBgColor:   mustColor("bg-surface-elevated"),
-		LeftClick:       ParseClickAction("lys-shell idle toggle --indefinite"),
-		RightClick:      ParseClickAction("lys-shell idle toggle"),
+		LeftClick:       ParseClickAction(ShellBuiltinIdleToggleIndefinite.String()),
+		RightClick:      ParseClickAction(ShellBuiltinIdleToggle.String()),
 		MiddleClick:     ClickAction{},
 		ScrollUp:        ClickAction{},
 		ScrollDown:      ClickAction{},

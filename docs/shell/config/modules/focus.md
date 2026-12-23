@@ -10,7 +10,7 @@ outline: [2, 3]
 The Focus session running: the minutes it has left beside its icon,
 hidden while none runs. A click ends the session.
 
-Controllable from the CLI: `lys-shell focus end|status`.
+Controllable from the CLI: `lysctl focus start|stop|status`.
 
 Add it to your layout with `focus`:
 
@@ -61,7 +61,7 @@ bar:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `left-click` | [`ClickAction`](/shell/config/types#click-action) | `"lys-shell focus end"` | Action on left click. Default ends the Focus session. |
+| `left-click` | [`ClickAction`](/shell/config/types#click-action) | `"lysctl focus stop"` | Action on left click. Default ends the Focus session. |
 | `right-click` | [`ClickAction`](/shell/config/types#click-action) | `""` | Action on right click. |
 | `middle-click` | [`ClickAction`](/shell/config/types#click-action) | `""` | Action on middle click. |
 | `scroll-up` | [`ClickAction`](/shell/config/types#click-action) | `""` | Action on scroll up. |
@@ -84,7 +84,7 @@ modules:
     label-color: fg-default
     label-max-length: 0
     button-bg-color: bg-surface-elevated
-    left-click: lys-shell focus end
+    left-click: lysctl focus stop
     right-click: ""
     middle-click: ""
     scroll-up: ""

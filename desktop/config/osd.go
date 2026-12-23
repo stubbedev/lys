@@ -114,7 +114,7 @@ type OsdMedia string
 
 // OSD media modes.
 const (
-	// Only changes the user asked for: a media key or `lys-shell media next|previous`.
+	// Only changes the user asked for: a media key or `lysctl media next|previous`.
 	OsdMediaRequested OsdMedia = "requested"
 	// Every track change, the player advancing through a playlist included.
 	OsdMediaAlways OsdMedia = "always"

@@ -809,7 +809,7 @@
       ]
     },
     "shell": {
-      "depends": ["wm", "login", "secrets", "settings", "packaging"],
+      "depends": ["wm", "ctl", "login", "secrets", "settings", "packaging"],
       "paths": ["docs/shell/config/"],
       "package": true,
       "gates": ["vet", "lint", "no-fused", "test", "dist"],
