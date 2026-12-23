@@ -470,7 +470,7 @@ func TestAnAdoptedWatcherHearsOfAChangeRightAfterItsAdoption(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer watcher.Close()
-	if err := watcher.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+	if err := watcher.SetReadDeadline(time.Now().Add(testenv.HangLimit)); err != nil {
 		t.Fatal(err)
 	}
 	if line, err := bufio.NewReader(watcher).ReadString('\n'); err != nil || line != `{"event":"submap","submap":"resize"}`+"\n" {
