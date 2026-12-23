@@ -16776,6 +16776,7 @@
     ],
     "testImports": [
       "desktop/fakeclock",
+      "desktop/service/backlight/backlighttest",
       "desktop/swaytest",
       "lib/dbusx",
       "lib/logind/logindtest",

@@ -1,6 +1,7 @@
 package idle
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
+	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
@@ -166,19 +168,29 @@ func TestStopLetsGoOfTheInhibitor(t *testing.T) {
 	}
 }
 
+// observedBacklights runs onSet ahead of each level that is set.
+type observedBacklights struct {
+	Backlights
+	onSet func()
+}
+
+func (b observedBacklights) Set(ctx context.Context, name string, percent float64) error {
+	b.onSet()
+	return b.Backlights.Set(ctx, name, percent)
+}
+
 func TestDimIsAnnouncedAsTheSessionIdleUntilItsRestore(t *testing.T) {
 	fake, login := startLogin(t)
 	var hints []bool
-	b := &fakeBacklights{devices: map[string]brightness.Device{
-		"intel_backlight": {Name: "intel_backlight", Brightness: 400, Max: 1000},
-		"ddcci7":          {Name: "ddcci7", Brightness: 37, Max: 100},
-	}}
-	b.onSet = func() {
-		idle, err := login.Session.IdleHint(t.Context())
-		if err != nil {
-			t.Errorf("read IdleHint: %v", err)
-		}
-		hints = append(hints, idle)
+	b := observedBacklights{
+		Backlights: backlighttest.NewSource(brightness.Device{Name: "intel_backlight", Brightness: 400, Max: 1000}, brightness.Device{Name: "ddcci7", Brightness: 37, Max: 100}),
+		onSet: func() {
+			idle, err := login.Session.IdleHint(t.Context())
+			if err != nil {
+				t.Errorf("read IdleHint: %v", err)
+			}
+			hints = append(hints, idle)
+		},
 	}
 	share, err := idlepolicy.NewDimPercent(30)
 	if err != nil {
@@ -205,9 +217,7 @@ func TestDimIsAnnouncedAsTheSessionIdleUntilItsRestore(t *testing.T) {
 func TestADimLogindRefusesToAnnounceStillDimsAndSaysSo(t *testing.T) {
 	fake, login := startLogin(t)
 	fake.Refuse("Session.SetIdleHint", dbus.NewError("org.freedesktop.DBus.Error.AccessDenied", []any{"not allowed"}))
-	b := &fakeBacklights{devices: map[string]brightness.Device{
-		"intel_backlight": {Name: "intel_backlight", Brightness: 400, Max: 1000},
-	}}
+	b := backlighttest.NewSource(brightness.Device{Name: "intel_backlight", Brightness: 400, Max: 1000})
 	share, err := idlepolicy.NewDimPercent(30)
 	if err != nil {
 		t.Fatal(err)
@@ -216,7 +226,7 @@ func TestADimLogindRefusesToAnnounceStillDimsAndSaysSo(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "IdleHint to true") {
 		t.Errorf("Dim = %v, want logind's refusal of the hint", err)
 	}
-	if got := b.devices["intel_backlight"].Brightness; got != 120 {
+	if got := b.Raw()["intel_backlight"]; got != 120 {
 		t.Errorf("dimmed to %d, want 120", got)
 	}
 	if restore == nil {
@@ -225,7 +235,7 @@ func TestADimLogindRefusesToAnnounceStillDimsAndSaysSo(t *testing.T) {
 	if err := restore(); err == nil || !strings.Contains(err.Error(), "IdleHint to false") {
 		t.Errorf("restore = %v, want logind's refusal of the hint", err)
 	}
-	if got := b.devices["intel_backlight"].Brightness; got != 400 {
+	if got := b.Raw()["intel_backlight"]; got != 400 {
 		t.Errorf("restored to %d, want 400", got)
 	}
 }

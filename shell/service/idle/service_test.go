@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/shell/service/brightness"
@@ -275,39 +276,9 @@ func TestAWatchThatCannotBeMadeIsTheError(t *testing.T) {
 	}
 }
 
-type fakeBacklights struct {
-	devices map[string]brightness.Device
-	sets    int
-	onSet   func()
-}
-
-func (f *fakeBacklights) Devices(context.Context) ([]brightness.Device, error) {
-	out := make([]brightness.Device, 0, len(f.devices))
-	for _, name := range []string{"intel_backlight", "ddcci7"} {
-		if d, ok := f.devices[name]; ok {
-			out = append(out, d)
-		}
-	}
-	return out, nil
-}
-
-func (f *fakeBacklights) Set(_ context.Context, name string, percent float64) error {
-	f.sets++
-	if f.onSet != nil {
-		f.onSet()
-	}
-	d := f.devices[name]
-	d.Brightness = uint32(min(max(percent, 0), 100)/100*float64(d.Max) + 0.5)
-	f.devices[name] = d
-	return nil
-}
-
 func TestDimRestoresTheExactPreviousLevel(t *testing.T) {
-	levels := map[string]brightness.Device{
-		"intel_backlight": {Name: "intel_backlight", Brightness: 19393, Max: 96000},
-		"ddcci7":          {Name: "ddcci7", Brightness: 37, Max: 100},
-	}
-	b := &fakeBacklights{devices: maps.Clone(levels)}
+	b := backlighttest.NewSource(brightness.Device{Name: "intel_backlight", Brightness: 19393, Max: 96000}, brightness.Device{Name: "ddcci7", Brightness: 37, Max: 100})
+	levels := b.Raw()
 	share, err := idlepolicy.NewDimPercent(30)
 	if err != nil {
 		t.Fatal(err)
@@ -316,18 +287,17 @@ func TestDimRestoresTheExactPreviousLevel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	dimmed := b.Raw()
 	for name, before := range levels {
-		if got := b.devices[name].Brightness; got >= before.Brightness || got == 0 {
-			t.Errorf("%s dimmed to %d from %d", name, got, before.Brightness)
+		if got := dimmed[name]; got >= before || got == 0 {
+			t.Errorf("%s dimmed to %d from %d", name, got, before)
 		}
 	}
 	if err := restore(); err != nil {
 		t.Fatal(err)
 	}
-	for name, before := range levels {
-		if got := b.devices[name].Brightness; got != before.Brightness {
-			t.Errorf("%s restored to %d, want exactly %d", name, got, before.Brightness)
-		}
+	if got := b.Raw(); !maps.Equal(got, levels) {
+		t.Errorf("restored to %v, want exactly %v", got, levels)
 	}
 }
 
