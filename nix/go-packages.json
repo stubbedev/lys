@@ -424,6 +424,7 @@
       "ctl/ops/output",
       "ctl/ops/power",
       "ctl/ops/secret",
+      "ctl/ops/session",
       "ctl/ops/system",
       "ctl/ops/tray",
       "ctl/ops/vault",
@@ -1309,6 +1310,40 @@
       "secrets/secretstest"
     ],
     "testExternal": [
+      "testing"
+    ]
+  },
+  "ctl/ops/session": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "lib/logind",
+      "lib/third_party/godbus",
+      "lib/wmipc/wmclient",
+      "shell/service/sessionctl",
+      "shell/service/shellipc"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "os"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "desktop/service/lyswm/lyswmtest",
+      "lib/dbustest",
+      "lib/dbusx",
+      "lib/logind/logindtest",
+      "lib/shellbus/shellbustest",
+      "lib/testbuild",
+      "lib/testhome",
+      "lib/wmipc"
+    ],
+    "testExternal": [
+      "slices",
+      "strings",
       "testing"
     ]
   },
@@ -12794,6 +12829,7 @@
       "shell/service/notificationsipc",
       "shell/service/screenshotipc",
       "shell/service/sessionctl",
+      "shell/service/shellipc",
       "shell/service/sysinfo",
       "shell/service/trayipc",
       "shell/service/udisks",
@@ -12826,6 +12862,8 @@
       "lib/dbusx/dbusxtest",
       "lib/fdnotify",
       "lib/fdnotify/fdnotifytest",
+      "lib/logind/logindtest",
+      "lib/shellbus/shellbustest",
       "lib/waittest",
       "power/powerbus"
     ],
@@ -18044,7 +18082,6 @@
   },
   "shell/service/sessionctl": {
     "imports": [
-      "desktop/config",
       "lib/logind",
       "lib/third_party/godbus",
       "lib/wmipc/wmclient"

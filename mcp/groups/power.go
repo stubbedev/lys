@@ -18,7 +18,12 @@ type PowerService interface {
 	SetChargeLimit(context.Context, uint8) error
 	ChargeFull(context.Context) error
 	SleepReports(context.Context) ([]sleep.Report, error)
-	PowerAction(context.Context, string) error
+	// Lock returns once the session is locked, or with why it is not.
+	Lock(context.Context) error
+	Suspend(context.Context) error
+	Logout(context.Context) error
+	Reboot(context.Context) error
+	Shutdown(context.Context) error
 }
 
 type PowerGroup struct {
@@ -31,7 +36,7 @@ func (g *PowerGroup) Name() string              { return "power" }
 func (g *PowerGroup) Resources() []mcp.Resource { return nil }
 
 func (g *PowerGroup) Tools() []mcp.Tool {
-	actionTool := func(name, action, desc string, effect mcp.Effect) mcp.Tool {
+	actionTool := func(name, action, desc string, effect mcp.Effect, run func(context.Context) error) mcp.Tool {
 		return mcp.Tool{
 			Name: name, Description: desc, Effect: effect,
 			InputSchema: mcp.Schema(map[string]any{}),
@@ -39,15 +44,13 @@ func (g *PowerGroup) Tools() []mcp.Tool {
 				return "power action: " + action
 			},
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
-				if err := g.svc.PowerAction(ctx, action); err != nil {
+				if err := run(ctx); err != nil {
 					return mcp.Result{}, err
 				}
 				return mcp.Result{Data: map[string]any{"action": action}}, nil
 			},
 		}
 	}
-	s := g.svc
-	_ = s
 	return []mcp.Tool{
 		{
 			Name: "power.status", Description: "Read power profile and charge policy.",
@@ -163,11 +166,11 @@ func (g *PowerGroup) Tools() []mcp.Tool {
 				return mcp.Result{Data: out}, nil
 			},
 		},
-		actionTool("power.lock", "lock", "Lock the session.", mcp.EffectWrite),
-		actionTool("power.suspend", "suspend", "Suspend the system.", mcp.EffectDestructive),
-		actionTool("power.logout", "logout", "Log out of the session.", mcp.EffectDestructive),
-		actionTool("power.reboot", "reboot", "Reboot the system.", mcp.EffectDestructive),
-		actionTool("power.shutdown", "shutdown", "Shut the system down.", mcp.EffectDestructive),
+		actionTool("power.lock", "lock", "Lock the session through lys-shell. It answers once the session is locked, or with why it is not.", mcp.EffectWrite, g.svc.Lock),
+		actionTool("power.suspend", "suspend", "Suspend the system.", mcp.EffectDestructive, g.svc.Suspend),
+		actionTool("power.logout", "logout", "Log out of the session.", mcp.EffectDestructive, g.svc.Logout),
+		actionTool("power.reboot", "reboot", "Reboot the system.", mcp.EffectDestructive, g.svc.Reboot),
+		actionTool("power.shutdown", "shutdown", "Shut the system down.", mcp.EffectDestructive, g.svc.Shutdown),
 	}
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
@@ -12,18 +11,19 @@ import (
 	"github.com/stubbedev/lys/power/profile"
 	"github.com/stubbedev/lys/power/sleep"
 	"github.com/stubbedev/lys/shell/service/sessionctl"
+	"github.com/stubbedev/lys/shell/service/shellipc"
 )
 
 type RealPower struct {
-	system  *dbus.Conn
-	wm      *wmclient.Client
+	shell   *shellipc.Client
+	session sessionctl.Session
 	profile *profile.Client
 	charge  *charge.Client
 	sleep   *sleep.Client
 }
 
-func NewRealPower(system *dbus.Conn, wm *wmclient.Client) *RealPower {
-	r := &RealPower{system: system, wm: wm}
+func NewRealPower(session, system *dbus.Conn, wm *wmclient.Client) *RealPower {
+	r := &RealPower{shell: shellipc.NewClient(session), session: sessionctl.Session{System: sessionctl.On(system), WM: wm}}
 	if system != nil {
 		r.profile = profile.NewClient(system)
 		r.charge = charge.NewClient(system)
@@ -74,21 +74,22 @@ func (r *RealPower) SleepReports(ctx context.Context) ([]sleep.Report, error) {
 	return r.sleep.Sleeps(ctx)
 }
 
-func (r *RealPower) PowerAction(ctx context.Context, action string) error {
-	session := sessionctl.Session{System: sessionctl.On(r.system), WM: r.wm}
-	switch action {
-	case "lock":
-		return session.Run(ctx, config.PowerBuiltinLock, config.SleepActionAuto)
-	case "suspend":
-		return session.Run(ctx, config.PowerBuiltinSuspend, config.SleepActionAuto)
-	case "logout":
-		return session.Logout(ctx)
-	case "reboot":
-		return session.Run(ctx, config.PowerBuiltinReboot, config.SleepActionAuto)
-	case "shutdown":
-		return session.Run(ctx, config.PowerBuiltinPowerOff, config.SleepActionAuto)
+// Lock has the running shell lock the session, and returns once it is
+// locked or with why it is not. Without a shell it fails: logind's Lock
+// reaches whatever locker there is, but nobody could say that it locked.
+func (r *RealPower) Lock(ctx context.Context) error {
+	if err := r.shell.Lock(ctx); err != nil {
+		return fmt.Errorf("the session is not locked: %w", err)
 	}
-	return fmt.Errorf("unknown power action %q", action)
+	return nil
 }
 
-var _ = logind.PowerOff
+func (r *RealPower) Suspend(ctx context.Context) error {
+	return r.session.Suspend(ctx, logind.AutoSleep)
+}
+
+func (r *RealPower) Logout(ctx context.Context) error { return r.session.Logout(ctx) }
+
+func (r *RealPower) Reboot(ctx context.Context) error { return r.session.Reboot(ctx) }
+
+func (r *RealPower) Shutdown(ctx context.Context) error { return r.session.PowerOff(ctx) }

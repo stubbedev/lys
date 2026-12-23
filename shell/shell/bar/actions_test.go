@@ -148,6 +148,15 @@ func TestNoDefaultPowerCommandStartsAProcess(t *testing.T) {
 	}
 }
 
+func TestEveryPowerBuiltinIsRun(t *testing.T) {
+	r := powerRunner{session: sessionctl.Session{System: sessionctl.On(nil), WM: wmclient.New("")}, sleep: func() config.SleepAction { return config.SleepActionAuto }}
+	for _, b := range config.PowerBuiltins() {
+		if err := r.builtin(t.Context(), b); !errors.Is(err, sessionctl.ErrNoSystemBus) {
+			t.Errorf("%s without a system bus: %v, want %v", b, err, sessionctl.ErrNoSystemBus)
+		}
+	}
+}
+
 func TestThePowerMenusSuspendSleepsTheWayTheLiveIdleConfigSays(t *testing.T) {
 	t.Setenv(wmipc.SocketEnv, "")
 	fake := logindtest.Start(t, logindtest.Config{Display: "2"})

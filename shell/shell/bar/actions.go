@@ -2,6 +2,7 @@ package bar
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"strings"
 
@@ -140,7 +141,19 @@ func (r powerRunner) run(a powermenu.Action, cmd config.PowerCommand) {
 }
 
 func (r powerRunner) builtin(ctx context.Context, b config.PowerBuiltin) error {
-	return r.session.Run(ctx, b, r.sleep())
+	switch b {
+	case config.PowerBuiltinLock:
+		return r.session.SignalLock(ctx)
+	case config.PowerBuiltinLogout:
+		return r.session.Logout(ctx)
+	case config.PowerBuiltinSuspend:
+		return r.session.Suspend(ctx, r.sleep().PowerAction())
+	case config.PowerBuiltinReboot:
+		return r.session.Reboot(ctx)
+	case config.PowerBuiltinPowerOff:
+		return r.session.PowerOff(ctx)
+	}
+	return fmt.Errorf("unknown power built-in %d", uint8(b))
 }
 
 // runShellBuiltin handles the `lys-shell` audio verbs in-process, and

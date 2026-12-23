@@ -31,6 +31,15 @@ func New() *Connections {
 // Close closes what was connected.
 func (c *Connections) Close() error { return errors.Join(c.session.close(), c.system.close()) }
 
+// SystemBus is the system bus, for a client that needs it only at times.
+func (c *Connections) SystemBus(ctx context.Context) (*dbus.Conn, error) {
+	conn, err := c.system.connect(ctx)
+	if err != nil {
+		return nil, &op.Error{Kind: op.NotRunning, Err: err}
+	}
+	return conn, nil
+}
+
 // Identity is how errors call a service: its name, and the program that
 // runs it.
 type Identity struct {
@@ -105,6 +114,14 @@ var busErrors = [...]meaning{
 	{dbusx.Gone, op.NotRunning},
 	{refused, op.Refused},
 	{malformed, op.Misused},
+}
+
+// KindOf is what an error of a service means that uses a bus and lys-wm.
+func KindOf(err error) op.Kind {
+	if kind := compositorKindOf(err); kind != op.Failed {
+		return kind
+	}
+	return kindOf(err)
 }
 
 func kindOf(err error) op.Kind { return kindAmong(busErrors[:], err) }

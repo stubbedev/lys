@@ -56,10 +56,16 @@ type fakePower struct {
 	actions []string
 }
 
-func (f *fakePower) PowerAction(_ context.Context, action string) error {
+func (f *fakePower) did(action string) error {
 	f.actions = append(f.actions, action)
 	return nil
 }
+
+func (f *fakePower) Lock(context.Context) error     { return f.did("lock") }
+func (f *fakePower) Suspend(context.Context) error  { return f.did("suspend") }
+func (f *fakePower) Logout(context.Context) error   { return f.did("logout") }
+func (f *fakePower) Reboot(context.Context) error   { return f.did("reboot") }
+func (f *fakePower) Shutdown(context.Context) error { return f.did("shutdown") }
 
 // callLauncher calls a tool of the launcher beside the groups whose rules
 // its rows follow.

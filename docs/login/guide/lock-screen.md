@@ -10,7 +10,7 @@ locked. lys-shell runs `lys-login` from the PATH; the unlock needs a
 lys-shell starts the lock for:
 
 - logind's Lock signal (`loginctl lock-session`, idle daemons);
-- `lys-shell lock`;
+- `lys-shell lock` and `lysctl session lock`;
 - `login.lock.lock-on-start`;
 - a lock already held when the shell starts.
 
@@ -73,7 +73,7 @@ from a pipe.
 
 `lys-login lock` locks at once. lys-desktop's `shell/lockclient` is the other
 side; `cmd/lys-login/lock_test.go` tests the contract against the binary.
-`lys-shell lock` and `lys-lock` answer once `locked` came or another lys-login
+`lys-shell lock`, `lys-lock`, `lysctl session lock` and lys-mcp's `power.lock` answer once `locked` came or another lys-login
 turns out to hold the session (exit 3), and fail when the process ends before
 that line.
 

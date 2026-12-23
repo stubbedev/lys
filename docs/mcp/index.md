@@ -98,6 +98,10 @@ those of `apps.run`, a system command those of its `power` tool: what is denied
 there is neither found nor run, and what is confirmed there is confirmed here. Switch User follows
 `power.lock`. App rules match in any case.
 
+`power.lock` locks through the running lys-shell and answers once the session is
+locked. It fails with the reason when the lock is refused, and when no lys-shell
+runs: logind's Lock signal could not tell whether anything locked.
+
 ## Resources
 
 Mail exposes `mail://account/{account}`, `mail://folder/{account}/{folder}`,

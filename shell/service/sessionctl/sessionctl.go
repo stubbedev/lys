@@ -1,6 +1,6 @@
-// Package sessionctl runs the power menu's built-in session actions in
-// process: lock, suspend, reboot and power off through logind, and log
-// out through lys-wm while it runs, else logind.
+// Package sessionctl ends, suspends and signals the user's session: suspend,
+// reboot, power off and the lock signal through logind, and log out through
+// lys-wm while it runs, else logind.
 package sessionctl
 
 import (
@@ -8,23 +8,22 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 
-// ErrNoSystemBus is a built-in that needs logind asked of a shell with
+// ErrNoSystemBus is an action that needs logind asked of a process with
 // no system bus.
 var ErrNoSystemBus = errors.New("no system bus to reach logind on")
 
 // SystemBus hands the connection logind is reached over, asked only
 // when the action needs logind.
-type SystemBus func() (*dbus.Conn, error)
+type SystemBus func(context.Context) (*dbus.Conn, error)
 
 // On is the SystemBus of an open connection; nil is ErrNoSystemBus.
 func On(conn *dbus.Conn) SystemBus {
-	return func() (*dbus.Conn, error) {
+	return func(context.Context) (*dbus.Conn, error) {
 		if conn == nil {
 			return nil, ErrNoSystemBus
 		}
@@ -39,35 +38,42 @@ type Session struct {
 	WM     *wmclient.Client
 }
 
-// Run runs b: Lock has logind lock the session "auto" resolves to, whose
-// Lock signal the lock screen answers; Suspend sleeps the way sleep
-// names, as the idle policy's suspend does, and Reboot and PowerOff are
-// logind's, each asked of logind interactively, so where polkit needs
-// authentication the session's agent prompts and the action waits for
-// the answer, as long as ctx allows; Logout is Logout.
-func (s Session) Run(ctx context.Context, b config.PowerBuiltin, sleep config.SleepAction) error {
-	if b == config.PowerBuiltinLogout {
-		return s.Logout(ctx)
+// SignalLock has logind send the session "auto" resolves to its Lock
+// signal, which the shell's lock screen or another locker answers. It says
+// nothing of whether one does: shellipc.Client.Lock locks and says so.
+func (s Session) SignalLock(ctx context.Context) error {
+	return s.logind(ctx, "lock", func(m logind.Manager) error { return m.LockSession(ctx, logind.AutoSession) })
+}
+
+// Suspend puts the system to sleep the way how, one of
+// logind.SleepActions, names. As with Reboot and PowerOff the session's
+// polkit agent prompts where polkit needs authentication, and the action
+// waits for the answer as long as ctx allows.
+func (s Session) Suspend(ctx context.Context, how logind.PowerAction) error {
+	return s.power(ctx, logind.Suspend.String(), how)
+}
+
+// Reboot restarts the machine.
+func (s Session) Reboot(ctx context.Context) error {
+	return s.power(ctx, logind.Reboot.String(), logind.Reboot)
+}
+
+// PowerOff turns the machine off.
+func (s Session) PowerOff(ctx context.Context) error {
+	return s.power(ctx, logind.PowerOff.String(), logind.PowerOff)
+}
+
+func (s Session) power(ctx context.Context, what string, action logind.PowerAction) error {
+	return s.logind(ctx, what, func(m logind.Manager) error { return m.PowerInteractively(ctx, action) })
+}
+
+func (s Session) logind(ctx context.Context, what string, ask func(logind.Manager) error) error {
+	conn, err := s.System(ctx)
+	if err == nil {
+		err = ask(logind.NewManager(conn))
 	}
-	conn, err := s.System()
 	if err != nil {
-		return fmt.Errorf("%s: %w", b, err)
-	}
-	m := logind.NewManager(conn)
-	switch b {
-	case config.PowerBuiltinLock:
-		err = m.LockSession(ctx, logind.AutoSession)
-	case config.PowerBuiltinSuspend:
-		err = m.PowerInteractively(ctx, sleep.PowerAction())
-	case config.PowerBuiltinReboot:
-		err = m.PowerInteractively(ctx, logind.Reboot)
-	case config.PowerBuiltinPowerOff:
-		err = m.PowerInteractively(ctx, logind.PowerOff)
-	default:
-		err = fmt.Errorf("unknown built-in %d", uint8(b))
-	}
-	if err != nil {
-		return fmt.Errorf("%s: %w", b, err)
+		return fmt.Errorf("%s: %w", what, err)
 	}
 	return nil
 }
@@ -85,7 +91,7 @@ func (s Session) logout(ctx context.Context) error {
 	if s.WM.Found() {
 		return s.WM.Dispatch(ctx, "exit")
 	}
-	conn, err := s.System()
+	conn, err := s.System(ctx)
 	if err != nil {
 		return err
 	}

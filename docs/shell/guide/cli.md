@@ -175,6 +175,16 @@ lys-shell toast "Volume" --icon audio-volume-high-symbolic --percentage 65
 | `lock` | Lock the session through the shell, and return once the compositor has locked it. `lys-lock` does the same as a single executable, for configs that take one word. Both fail, with status 1, when `login.lock.enabled` is off, the lock screen cannot be started or ends early, or the compositor refuses the lock |
 | `logout` | End the session through lys-wm when running, otherwise logind |
 
+[`lysctl session`](/wm/ipc) does both, and suspends, reboots and shuts down:
+
+```sh
+lysctl session lock
+lysctl session suspend suspend-then-hibernate
+lysctl session logout --yes
+```
+
+`lock` exits 3 without a running lys-shell and 4 when the lock is refused. `logout`, `reboot` and `shutdown` ask first; `--yes` answers. `suspend` without a way to sleep picks what logind allows (`auto`); it does not read [`idle.suspend-action`](/shell/config/idle).
+
 ## portal
 
 | Command | Does |

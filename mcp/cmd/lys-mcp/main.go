@@ -102,7 +102,7 @@ func desktopGroups(session, system *dbus.Conn) []mcp.Group {
 		groups.NewClipboardGroup(clipboardipc.NewClient(session)),
 		groups.NewFilesGroup(groups.NewRealFiles(session, system)),
 		groups.NewAppsGroup(groups.NewRealApps()),
-		groups.NewPowerGroup(groups.NewRealPower(system, wm)),
+		groups.NewPowerGroup(groups.NewRealPower(session, system, wm)),
 		groups.NewCaptureGroup(screenshotipc.NewClient(session), recorderipc.NewClient(session)),
 		groups.NewTrayGroup(trayipc.NewClient(session)),
 		groups.NewCalendarGroup(groups.NewRealCalendar()),

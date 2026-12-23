@@ -25,7 +25,7 @@ func logoutCommand() *cli.Command {
 					_ = conn.Close()
 				}
 			}()
-			session := sessionctl.Session{WM: wmclient.Session(os.Getenv), System: func() (*dbus.Conn, error) {
+			session := sessionctl.Session{WM: wmclient.Session(os.Getenv), System: func(ctx context.Context) (*dbus.Conn, error) {
 				c, err := logind.Dial(ctx)
 				conn = c
 				return c, err
