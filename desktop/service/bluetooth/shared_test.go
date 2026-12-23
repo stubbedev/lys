@@ -4,7 +4,7 @@ import "testing"
 
 func TestCloseHandsASharedConnectionBack(t *testing.T) {
 	f := populated(t)
-	conn := f.bus.Conn(t)
+	conn := f.Bus.Conn(t)
 	s, err := New(t.Context(), conn, DefaultAgent)
 	if err != nil {
 		t.Fatal(err)
@@ -12,7 +12,7 @@ func TestCloseHandsASharedConnectionBack(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
-	if at, _, isDefault := f.registration(); at != "" || isDefault {
+	if at, _, isDefault := f.Registration(); at != "" || isDefault {
 		t.Errorf("after Close the agent is still registered at %q (default %v)", at, isDefault)
 	}
 	if err := conn.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {

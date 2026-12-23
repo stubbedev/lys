@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/feed"
+	"github.com/stubbedev/lys/desktop/service/bluetooth/internal/bluez"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -166,14 +167,14 @@ type disconnected struct {
 	Message string `dbus:"message"`
 }
 
-var disconnectedSignal = dbusx.NewSignal[disconnected](deviceIface, "Disconnected")
+var disconnectedSignal = dbusx.NewSignal[disconnected](bluez.Device, "Disconnected")
 
 // routes fold BlueZ's signals into the model once loaded is closed:
 // objects coming and going under /org/bluez, their properties
 // changing, and a device's disconnections.
 func (s *Service) routes(loaded <-chan struct{}) []dbusx.Route {
 	return []dbusx.Route{
-		dbusx.On(dbusx.InterfacesAdded, objectManagerAt, func(added dbusx.AddedInterfaces, _ dbus.Sequence) error {
+		dbusx.On(dbusx.InterfacesAdded, bluez.ObjectManager, func(added dbusx.AddedInterfaces, _ dbus.Sequence) error {
 			<-loaded
 			if underBlueZ(added.Object) {
 				s.mu.Lock()
@@ -185,7 +186,7 @@ func (s *Service) routes(loaded <-chan struct{}) []dbusx.Route {
 			}
 			return nil
 		}),
-		dbusx.On(dbusx.InterfacesRemoved, objectManagerAt, func(removed dbusx.RemovedInterfaces, _ dbus.Sequence) error {
+		dbusx.On(dbusx.InterfacesRemoved, bluez.ObjectManager, func(removed dbusx.RemovedInterfaces, _ dbus.Sequence) error {
 			<-loaded
 			if !underBlueZ(removed.Object) {
 				return nil
@@ -196,7 +197,7 @@ func (s *Service) routes(loaded <-chan struct{}) []dbusx.Route {
 			s.changed()
 			return nil
 		}),
-		dbusx.OnUnder(dbusx.PropertiesChanged, bluezRoot, func(path dbus.ObjectPath, props dbusx.ChangedProperties, _ dbus.Sequence) error {
+		dbusx.OnUnder(dbusx.PropertiesChanged, bluez.Root, func(path dbus.ObjectPath, props dbusx.ChangedProperties, _ dbus.Sequence) error {
 			<-loaded
 			s.mu.Lock()
 			s.applyPropertiesLocked(path, props.Interface, props.Changed, props.Invalidated)
@@ -204,7 +205,7 @@ func (s *Service) routes(loaded <-chan struct{}) []dbusx.Route {
 			s.changed()
 			return nil
 		}),
-		dbusx.OnUnder(disconnectedSignal, bluezRoot, func(path dbus.ObjectPath, d disconnected, _ dbus.Sequence) error {
+		dbusx.OnUnder(disconnectedSignal, bluez.Root, func(path dbus.ObjectPath, d disconnected, _ dbus.Sequence) error {
 			<-loaded
 			s.fanDisconnected(path, DisconnectedEvent{Reason: ParseDisconnectReason(d.Reason), Message: d.Message})
 			return nil
@@ -241,8 +242,8 @@ type managedObjects map[dbus.ObjectPath]map[string]map[string]dbus.Variant
 // the first adapter is stable.
 func (s *Service) discover(ctx context.Context) error {
 	var objects managedObjects
-	obj := s.conn.Object(BusName, objectManagerAt)
-	if err := obj.CallWithContext(ctx, objectManager+".GetManagedObjects", 0).Store(&objects); err != nil {
+	obj := s.conn.Object(BusName, bluez.ObjectManager)
+	if err := obj.CallWithContext(ctx, dbusx.ObjectManagerInterface+".GetManagedObjects", 0).Store(&objects); err != nil {
 		return fmt.Errorf("bluetooth: cannot discover bluetooth objects: %w", err)
 	}
 	paths := make([]dbus.ObjectPath, 0, len(objects))
@@ -264,18 +265,18 @@ func (s *Service) discover(ctx context.Context) error {
 // objects are left alone.
 func (s *Service) addInterfacesLocked(path dbus.ObjectPath, ifaces map[string]map[string]dbus.Variant) bool {
 	added := false
-	if props, ok := ifaces[adapterIface]; ok && s.adapterLocked(path) == nil {
+	if props, ok := ifaces[bluez.Adapter]; ok && s.adapterLocked(path) == nil {
 		a := &Adapter{Path: path}
 		applyAdapter(a, props, nil)
 		s.adapters = append(s.adapters, a)
 		added = true
 	}
-	if props, ok := ifaces[deviceIface]; ok && s.deviceLocked(path) == nil {
+	if props, ok := ifaces[bluez.Device]; ok && s.deviceLocked(path) == nil {
 		d := &Device{Path: path}
 		applyDevice(d, props, nil)
 		s.devices = append(s.devices, d)
 	}
-	if props, ok := ifaces[batteryIface]; ok {
+	if props, ok := ifaces[bluez.Battery]; ok {
 		if d := s.deviceLocked(path); d != nil {
 			applyBattery(d, props, nil)
 		}
@@ -287,14 +288,14 @@ func (s *Service) addInterfacesLocked(path dbus.ObjectPath, ifaces map[string]ma
 // a device's battery when only Battery1 went.
 func (s *Service) removeInterfacesLocked(path dbus.ObjectPath, ifaces []string) {
 	switch {
-	case slices.Contains(ifaces, deviceIface):
+	case slices.Contains(ifaces, bluez.Device):
 		s.devices = slices.DeleteFunc(s.devices, func(d *Device) bool { return d.Path == path })
-	case slices.Contains(ifaces, batteryIface):
+	case slices.Contains(ifaces, bluez.Battery):
 		if d := s.deviceLocked(path); d != nil {
 			d.BatteryPercentage = nil
 		}
 	}
-	if slices.Contains(ifaces, adapterIface) {
+	if slices.Contains(ifaces, bluez.Adapter) {
 		s.adapters = slices.DeleteFunc(s.adapters, func(a *Adapter) bool { return a.Path == path })
 		s.primary = selectPrimary(s.primary, s.adapters)
 	}
@@ -302,15 +303,15 @@ func (s *Service) removeInterfacesLocked(path dbus.ObjectPath, ifaces []string) 
 
 func (s *Service) applyPropertiesLocked(path dbus.ObjectPath, iface string, changed map[string]dbus.Variant, invalidated []string) {
 	switch iface {
-	case adapterIface:
+	case bluez.Adapter:
 		if a := s.adapterLocked(path); a != nil {
 			applyAdapter(a, changed, invalidated)
 		}
-	case deviceIface:
+	case bluez.Device:
 		if d := s.deviceLocked(path); d != nil {
 			applyDevice(d, changed, invalidated)
 		}
-	case batteryIface:
+	case bluez.Battery:
 		if d := s.deviceLocked(path); d != nil {
 			applyBattery(d, changed, invalidated)
 		}
@@ -511,7 +512,7 @@ func (s *Service) SetTrusted(ctx context.Context, device dbus.ObjectPath, truste
 // unpaired device is left alone (a stray trust would linger). It reads
 // Paired and Trusted live, since the model may not have folded the pairing's signals in yet.
 func (s *Service) TrustPaired(ctx context.Context, device dbus.ObjectPath) error {
-	props, err := dbusx.GetAll(ctx, s.conn.Object(BusName, device), deviceIface)
+	props, err := dbusx.GetAll(ctx, s.conn.Object(BusName, device), bluez.Device)
 	if err != nil {
 		return &OperationError{Operation: "read device", Err: err}
 	}
@@ -557,5 +558,5 @@ func (s *Service) fanDisconnected(path dbus.ObjectPath, ev DisconnectedEvent) {
 }
 
 func underBlueZ(path dbus.ObjectPath) bool {
-	return path == bluezRoot || strings.HasPrefix(string(path), bluezRoot+"/")
+	return path == bluez.Root || strings.HasPrefix(string(path), bluez.Root+"/")
 }

@@ -3,23 +3,12 @@ package bluetooth
 import (
 	"strings"
 
-	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/desktop/service/bluetooth/internal/bluez"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// BlueZ names.
-const (
-	// BusName is BlueZ's well-known name on the system bus.
-	BusName         = "org.bluez"
-	bluezRoot       = "/org/bluez"
-	objectManagerAt = "/"
-	adapterIface    = "org.bluez.Adapter1"
-	deviceIface     = "org.bluez.Device1"
-	batteryIface    = "org.bluez.Battery1"
-	agentIface      = "org.bluez.Agent1"
-	agentManager    = "org.bluez.AgentManager1"
-	objectManager   = dbusx.ObjectManagerInterface
-)
+// BusName is BlueZ's well-known name on the system bus.
+const BusName = bluez.BusName
 
 // AddressType is the Bluetooth address type. BlueZ reports it; unknown
 // values read as public.

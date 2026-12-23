@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/desktop/service/bluetooth/internal/bluez"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -24,12 +25,6 @@ const agentCapability = CapabilityDisplayYesNo
 var (
 	ErrPinLength    = errors.New("a PIN is 1-16 characters")
 	ErrPasskeyRange = errors.New("a passkey is 0-999999")
-)
-
-// The errors BlueZ's agent API defines for a refused request.
-const (
-	errRejected = "org.bluez.Error.Rejected"
-	errCanceled = "org.bluez.Error.Canceled"
 )
 
 // PairingRequest is one agent prompt awaiting the user. The concrete types are the seven variants; the
@@ -121,11 +116,11 @@ type agentAnswer struct {
 }
 
 func rejected() agentAnswer {
-	return agentAnswer{err: dbus.NewError(errRejected, []any{"User rejected"})}
+	return agentAnswer{err: dbus.NewError(bluez.ErrRejected, []any{"User rejected"})}
 }
 
 func canceled() agentAnswer {
-	return agentAnswer{err: dbus.NewError(errCanceled, []any{"User cancelled"})}
+	return agentAnswer{err: dbus.NewError(bluez.ErrCanceled, []any{"User cancelled"})}
 }
 
 // pending is the request on screen. answer is nil for the display
@@ -204,17 +199,17 @@ const (
 )
 
 func (s *Service) registerAgent(ctx context.Context, role AgentRole) error {
-	if err := s.conn.Export(&agent{s: s}, agentPath, agentIface); err != nil {
+	if err := s.conn.Export(&agent{s: s}, agentPath, bluez.Agent); err != nil {
 		return fmt.Errorf("bluetooth: cannot register bluetooth agent: export: %w", err)
 	}
-	manager := s.conn.Object(BusName, bluezRoot)
-	if err := manager.CallWithContext(ctx, agentManager+".RegisterAgent", 0, agentPath, agentCapability.String()).Err; err != nil {
+	manager := s.conn.Object(BusName, bluez.Root)
+	if err := manager.CallWithContext(ctx, bluez.AgentManager+".RegisterAgent", 0, agentPath, agentCapability.String()).Err; err != nil {
 		return fmt.Errorf("bluetooth: cannot register bluetooth agent: %w", err)
 	}
 	if role == OwnAgent {
 		return nil
 	}
-	if err := manager.CallWithContext(ctx, agentManager+".RequestDefaultAgent", 0, agentPath).Err; err != nil {
+	if err := manager.CallWithContext(ctx, bluez.AgentManager+".RequestDefaultAgent", 0, agentPath).Err; err != nil {
 		log.Printf("bluetooth: default agent: %v", err)
 	}
 	return nil
@@ -347,10 +342,10 @@ func (s *Service) unregisterAgent() error {
 	ctx, cancel := context.WithTimeout(context.Background(), agentUnregisterTimeout)
 	defer cancel()
 	var errs []error
-	if err := s.conn.Object(BusName, bluezRoot).CallWithContext(ctx, agentManager+".UnregisterAgent", 0, agentPath).Err; err != nil {
+	if err := s.conn.Object(BusName, bluez.Root).CallWithContext(ctx, bluez.AgentManager+".UnregisterAgent", 0, agentPath).Err; err != nil {
 		errs = append(errs, fmt.Errorf("bluetooth: unregister agent: %w", err))
 	}
-	if err := s.conn.Export(nil, agentPath, agentIface); err != nil {
+	if err := s.conn.Export(nil, agentPath, bluez.Agent); err != nil {
 		errs = append(errs, fmt.Errorf("bluetooth: unexport agent: %w", err))
 	}
 	return errors.Join(errs...)

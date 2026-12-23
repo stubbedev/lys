@@ -3,6 +3,7 @@ package bluetooth
 import (
 	"context"
 
+	"github.com/stubbedev/lys/desktop/service/bluetooth/internal/bluez"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -22,7 +23,7 @@ func (s *Service) Adapter(path dbus.ObjectPath) AdapterRef {
 
 // object is the adapter as a BlueZ Adapter1 object.
 func (a AdapterRef) object() bluezObject {
-	return bluezObject{conn: a.conn, path: a.Path, iface: adapterIface}
+	return bluezObject{conn: a.conn, path: a.Path, iface: bluez.Adapter}
 }
 
 // call runs one Adapter1 method, wrapping a failure as operation.
@@ -134,7 +135,7 @@ func (s *Service) Device(path dbus.ObjectPath) DeviceRef {
 
 // object is the device as a BlueZ Device1 object.
 func (d DeviceRef) object() bluezObject {
-	return bluezObject{conn: d.conn, path: d.Path, iface: deviceIface}
+	return bluezObject{conn: d.conn, path: d.Path, iface: bluez.Device}
 }
 
 func (d DeviceRef) call(ctx context.Context, operation, method string, args ...any) *dbus.Call {
@@ -218,7 +219,7 @@ func (d DeviceRef) SetPreferredBearer(ctx context.Context, bearer PreferredBeare
 // Forget removes the device through its adapter (RemoveDevice), reading
 // the Adapter property live.
 func (d DeviceRef) Forget(ctx context.Context) error {
-	adapter, err := dbusx.Get[dbus.ObjectPath](ctx, d.conn.Object(BusName, d.Path), deviceIface, "Adapter")
+	adapter, err := dbusx.Get[dbus.ObjectPath](ctx, d.conn.Object(BusName, d.Path), bluez.Device, "Adapter")
 	if err != nil {
 		return &OperationError{Operation: "forget", Err: err}
 	}

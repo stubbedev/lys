@@ -1,4 +1,5 @@
-package bluetooth
+// Package bluetoothtest runs a BlueZ of its own on a private bus.
+package bluetoothtest
 
 import (
 	"errors"
@@ -8,21 +9,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/service/bluetooth/internal/bluez"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-const quietWindow = 100 * time.Millisecond
-
-// fakeBlueZ is org.bluez on a private bus: the ObjectManager at /, the
+// BlueZ is org.bluez on a private bus: the ObjectManager at /, the
 // AgentManager1 at /org/bluez, and Adapter1/Device1/Battery1 objects
 // with Properties, enough of bluetoothd's behavior for the service and
 // its agent to be tested end to end.
-type fakeBlueZ struct {
-	t    *testing.T
-	bus  *dbustest.Bus
-	conn *dbus.Conn
+type BlueZ struct {
+	t *testing.T
+	// Bus is the private bus, and Conn the connection BlueZ is on.
+	Bus  *dbustest.Bus
+	Conn *dbus.Conn
 
 	mu      sync.Mutex
 	objects map[dbus.ObjectPath]map[string]map[string]dbus.Variant
@@ -45,55 +46,54 @@ type fakeBlueZ struct {
 	filter       map[string]dbus.Variant
 }
 
+// The adapters and the devices of the first one that a test may add.
 const (
-	hci0 = dbus.ObjectPath("/org/bluez/hci0")
-	hci1 = dbus.ObjectPath("/org/bluez/hci1")
-	dev1 = dbus.ObjectPath("/org/bluez/hci0/dev_AA_BB_CC_DD_EE_01")
-	dev2 = dbus.ObjectPath("/org/bluez/hci0/dev_AA_BB_CC_DD_EE_02")
+	HCI0 = dbus.ObjectPath("/org/bluez/hci0")
+	HCI1 = dbus.ObjectPath("/org/bluez/hci1")
+	Dev1 = dbus.ObjectPath("/org/bluez/hci0/dev_AA_BB_CC_DD_EE_01")
+	Dev2 = dbus.ObjectPath("/org/bluez/hci0/dev_AA_BB_CC_DD_EE_02")
 )
 
 // writable is bluetoothd's read-write property set.
 var writable = map[string][]string{
-	adapterIface: {"Alias", "Powered", "Discoverable", "DiscoverableTimeout", "Pairable", "PairableTimeout", "Connectable"},
-	deviceIface:  {"Alias", "Trusted", "Blocked", "WakeAllowed", "PreferredBearer"},
+	bluez.Adapter: {"Alias", "Powered", "Discoverable", "DiscoverableTimeout", "Pairable", "PairableTimeout", "Connectable"},
+	bluez.Device:  {"Alias", "Trusted", "Blocked", "WakeAllowed", "PreferredBearer"},
 }
 
-func startFakeBlueZ(t *testing.T) *fakeBlueZ {
+// Start is a BlueZ without an adapter.
+func Start(t *testing.T) *BlueZ {
 	t.Helper()
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)
-	if reply, err := conn.RequestName(BusName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+	if reply, err := conn.RequestName(bluez.BusName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
 		t.Fatalf("own org.bluez: %v %v", reply, err)
 	}
-	f := &fakeBlueZ{
+	f := &BlueZ{
 		t:        t,
-		bus:      bus,
-		conn:     conn,
+		Bus:      bus,
+		Conn:     conn,
 		objects:  make(map[dbus.ObjectPath]map[string]map[string]dbus.Variant),
 		fail:     make(map[string]*dbus.Error),
 		pairMode: make(map[dbus.ObjectPath]string),
 	}
-	if err := conn.Export(fakeObjectManager{f}, objectManagerAt, objectManager); err != nil {
+	if err := conn.Export(fakeObjectManager{f}, bluez.ObjectManager, dbusx.ObjectManagerInterface); err != nil {
 		t.Fatal(err)
 	}
-	if err := conn.Export(fakeAgentManager{f}, bluezRoot, agentManager); err != nil {
+	if err := conn.Export(fakeAgentManager{f}, bluez.Root, bluez.AgentManager); err != nil {
 		t.Fatal(err)
 	}
 	return f
 }
 
-// service starts the Service under test on its own connection.
-func (f *fakeBlueZ) service() *Service {
-	f.t.Helper()
-	s, err := New(f.t.Context(), f.bus.Conn(f.t), DefaultAgent)
-	if err != nil {
-		f.t.Fatalf("New: %v", err)
-	}
-	f.t.Cleanup(func() { _ = s.Close() })
-	return s
+// RejectRegister makes BlueZ refuse the agent that registers next.
+func (f *BlueZ) RejectRegister() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rejectRegister = true
 }
 
-func adapterProps(address string, powered bool) map[string]dbus.Variant {
+// AdapterProps is what a computer's adapter says of itself.
+func AdapterProps(address string, powered bool) map[string]dbus.Variant {
 	return map[string]dbus.Variant{
 		"Address":             dbus.MakeVariant(address),
 		"AddressType":         dbus.MakeVariant("public"),
@@ -116,7 +116,8 @@ func adapterProps(address string, powered bool) map[string]dbus.Variant {
 	}
 }
 
-func deviceProps(address, alias string, adapter dbus.ObjectPath) map[string]dbus.Variant {
+// DeviceProps is what an unpaired headset in reach says of itself.
+func DeviceProps(address, alias string, adapter dbus.ObjectPath) map[string]dbus.Variant {
 	return map[string]dbus.Variant{
 		"Address":          dbus.MakeVariant(address),
 		"AddressType":      dbus.MakeVariant("public"),
@@ -140,10 +141,10 @@ func deviceProps(address, alias string, adapter dbus.ObjectPath) map[string]dbus
 	}
 }
 
-// add creates (or extends) an object and exports its interfaces; with
+// Add creates (or extends) an object and exports its interfaces; with
 // announce it also emits InterfacesAdded, as bluetoothd does for
 // objects that appear at runtime.
-func (f *fakeBlueZ) add(path dbus.ObjectPath, iface string, props map[string]dbus.Variant, announce bool) {
+func (f *BlueZ) Add(path dbus.ObjectPath, iface string, props map[string]dbus.Variant, announce bool) {
 	f.t.Helper()
 	f.mu.Lock()
 	if f.objects[path] == nil {
@@ -151,26 +152,26 @@ func (f *fakeBlueZ) add(path dbus.ObjectPath, iface string, props map[string]dbu
 	}
 	f.objects[path][iface] = props
 	f.mu.Unlock()
-	if err := f.conn.Export(fakeProperties{f, path}, path, dbusx.PropertiesInterface); err != nil {
+	if err := f.Conn.Export(fakeProperties{f, path}, path, dbusx.PropertiesInterface); err != nil {
 		f.t.Fatal(err)
 	}
 	switch iface {
-	case adapterIface:
-		if err := f.conn.Export(fakeAdapter{f, path}, path, adapterIface); err != nil {
+	case bluez.Adapter:
+		if err := f.Conn.Export(fakeAdapter{f, path}, path, bluez.Adapter); err != nil {
 			f.t.Fatal(err)
 		}
-	case deviceIface:
-		if err := f.conn.Export(fakeDevice{f, path}, path, deviceIface); err != nil {
+	case bluez.Device:
+		if err := f.Conn.Export(fakeDevice{f, path}, path, bluez.Device); err != nil {
 			f.t.Fatal(err)
 		}
 	}
 	if announce {
-		f.emit(objectManagerAt, objectManager+".InterfacesAdded", path, map[string]map[string]dbus.Variant{iface: props})
+		f.Emit(bluez.ObjectManager, dbusx.ObjectManagerInterface+".InterfacesAdded", path, map[string]map[string]dbus.Variant{iface: props})
 	}
 }
 
-// remove drops interfaces from an object, emitting InterfacesRemoved.
-func (f *fakeBlueZ) remove(path dbus.ObjectPath, ifaces ...string) {
+// Remove drops interfaces from an object, emitting InterfacesRemoved.
+func (f *BlueZ) Remove(path dbus.ObjectPath, ifaces ...string) {
 	f.mu.Lock()
 	for _, iface := range ifaces {
 		delete(f.objects[path], iface)
@@ -180,13 +181,13 @@ func (f *fakeBlueZ) remove(path dbus.ObjectPath, ifaces ...string) {
 	}
 	f.mu.Unlock()
 	for _, iface := range ifaces {
-		_ = f.conn.Export(nil, path, iface)
+		_ = f.Conn.Export(nil, path, iface)
 	}
-	f.emit(objectManagerAt, objectManager+".InterfacesRemoved", path, ifaces)
+	f.Emit(bluez.ObjectManager, dbusx.ObjectManagerInterface+".InterfacesRemoved", path, ifaces)
 }
 
-// update changes properties and emits PropertiesChanged.
-func (f *fakeBlueZ) update(path dbus.ObjectPath, iface string, changed map[string]dbus.Variant, invalidated ...string) {
+// Update changes properties and emits PropertiesChanged.
+func (f *BlueZ) Update(path dbus.ObjectPath, iface string, changed map[string]dbus.Variant, invalidated ...string) {
 	f.mu.Lock()
 	if props := f.objects[path][iface]; props != nil {
 		maps.Copy(props, changed)
@@ -198,16 +199,18 @@ func (f *fakeBlueZ) update(path dbus.ObjectPath, iface string, changed map[strin
 	if invalidated == nil {
 		invalidated = []string{}
 	}
-	f.emit(path, dbusx.PropertiesChanged.Name(), iface, changed, invalidated)
+	f.Emit(path, dbusx.PropertiesChanged.Name(), iface, changed, invalidated)
 }
 
-func (f *fakeBlueZ) emit(path dbus.ObjectPath, name string, args ...any) {
-	if err := f.conn.Emit(path, name, args...); err != nil {
+// Emit sends a signal of the object at path.
+func (f *BlueZ) Emit(path dbus.ObjectPath, name string, args ...any) {
+	if err := f.Conn.Emit(path, name, args...); err != nil {
 		f.t.Errorf("emit %s: %v", name, err)
 	}
 }
 
-func (f *fakeBlueZ) prop(path dbus.ObjectPath, iface, name string) any {
+// Prop is the value of a property now, nil for none.
+func (f *BlueZ) Prop(path dbus.ObjectPath, iface, name string) any {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	v, ok := f.objects[path][iface][name]
@@ -217,36 +220,38 @@ func (f *fakeBlueZ) prop(path dbus.ObjectPath, iface, name string) any {
 	return v.Value()
 }
 
-func (f *fakeBlueZ) record(call string) *dbus.Error {
+func (f *BlueZ) record(call string) *dbus.Error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, call)
 	return f.fail[call]
 }
 
-func (f *fakeBlueZ) called(call string) bool {
+// Called reports whether a call was made: the method, then its object.
+func (f *BlueZ) Called(call string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Contains(f.calls, call)
 }
 
-func (f *fakeBlueZ) replies() []any {
+// Replies is how the agent answered, call by call.
+func (f *BlueZ) Replies() []any {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.agentReplies)
 }
 
-// callAgent drives the registered agent as bluetoothd would, recording
+// CallAgent drives the registered agent as bluetoothd would, recording
 // the reply; it returns the D-Bus error name, empty on success.
-func (f *fakeBlueZ) callAgent(method string, out any, args ...any) string {
+func (f *BlueZ) CallAgent(method string, out any, args ...any) string {
 	f.mu.Lock()
 	owner, at := f.agentOwner, f.agentAt
 	f.mu.Unlock()
-	call := f.conn.Object(owner, at).Call(agentIface+"."+method, 0, args...)
+	call := f.Conn.Object(owner, at).Call(bluez.Agent+"."+method, 0, args...)
 	var reply any
 	name := ""
 	if call.Err != nil {
-		name = errorName(call.Err)
+		name = ErrorName(call.Err)
 		reply = name
 	} else if out != nil {
 		if err := call.Store(out); err != nil {
@@ -260,7 +265,7 @@ func (f *fakeBlueZ) callAgent(method string, out any, args ...any) string {
 	return name
 }
 
-type fakeObjectManager struct{ f *fakeBlueZ }
+type fakeObjectManager struct{ f *BlueZ }
 
 func (m fakeObjectManager) GetManagedObjects() (map[dbus.ObjectPath]map[string]map[string]dbus.Variant, *dbus.Error) {
 	m.f.mu.Lock()
@@ -276,7 +281,7 @@ func (m fakeObjectManager) GetManagedObjects() (map[dbus.ObjectPath]map[string]m
 	return out, nil
 }
 
-type fakeAgentManager struct{ f *fakeBlueZ }
+type fakeAgentManager struct{ f *BlueZ }
 
 func (m fakeAgentManager) RegisterAgent(sender dbus.Sender, path dbus.ObjectPath, capability string) *dbus.Error {
 	m.f.mu.Lock()
@@ -309,7 +314,7 @@ func (m fakeAgentManager) UnregisterAgent(sender dbus.Sender, path dbus.ObjectPa
 }
 
 type fakeProperties struct {
-	f    *fakeBlueZ
+	f    *BlueZ
 	path dbus.ObjectPath
 }
 
@@ -336,12 +341,12 @@ func (p fakeProperties) Set(iface, name string, value dbus.Variant) *dbus.Error 
 	if err := p.f.record(iface + ".Set." + name + " " + string(p.path)); err != nil {
 		return err
 	}
-	p.f.update(p.path, iface, map[string]dbus.Variant{name: value})
+	p.f.Update(p.path, iface, map[string]dbus.Variant{name: value})
 	return nil
 }
 
 type fakeAdapter struct {
-	f    *fakeBlueZ
+	f    *BlueZ
 	path dbus.ObjectPath
 }
 
@@ -349,7 +354,7 @@ func (a fakeAdapter) StartDiscovery() *dbus.Error {
 	if err := a.f.record("StartDiscovery " + string(a.path)); err != nil {
 		return err
 	}
-	a.f.update(a.path, adapterIface, map[string]dbus.Variant{"Discovering": dbus.MakeVariant(true)})
+	a.f.Update(a.path, bluez.Adapter, map[string]dbus.Variant{"Discovering": dbus.MakeVariant(true)})
 	return nil
 }
 
@@ -357,10 +362,10 @@ func (a fakeAdapter) StopDiscovery() *dbus.Error {
 	if err := a.f.record("StopDiscovery " + string(a.path)); err != nil {
 		return err
 	}
-	if on, _ := a.f.prop(a.path, adapterIface, "Discovering").(bool); !on {
+	if on, _ := a.f.Prop(a.path, bluez.Adapter, "Discovering").(bool); !on {
 		return dbus.NewError("org.bluez.Error.Failed", []any{"No discovery started"})
 	}
-	a.f.update(a.path, adapterIface, map[string]dbus.Variant{"Discovering": dbus.MakeVariant(false)})
+	a.f.Update(a.path, bluez.Adapter, map[string]dbus.Variant{"Discovering": dbus.MakeVariant(false)})
 	return nil
 }
 
@@ -383,12 +388,12 @@ func (a fakeAdapter) RemoveDevice(device dbus.ObjectPath) *dbus.Error {
 		return err
 	}
 	a.f.mu.Lock()
-	_, ok := a.f.objects[device][deviceIface]
+	_, ok := a.f.objects[device][bluez.Device]
 	a.f.mu.Unlock()
 	if !ok {
 		return dbus.NewError("org.bluez.Error.DoesNotExist", []any{"Does Not Exist"})
 	}
-	a.f.remove(device, deviceIface)
+	a.f.Remove(device, bluez.Device)
 	return nil
 }
 
@@ -396,11 +401,11 @@ func (a fakeAdapter) ConnectDevice(props map[string]dbus.Variant) (dbus.ObjectPa
 	if err := a.f.record("ConnectDevice " + string(a.path)); err != nil {
 		return "", err
 	}
-	return dev1, nil
+	return Dev1, nil
 }
 
 type fakeDevice struct {
-	f    *fakeBlueZ
+	f    *BlueZ
 	path dbus.ObjectPath
 }
 
@@ -408,7 +413,7 @@ func (d fakeDevice) Connect() *dbus.Error {
 	if err := d.f.record("Connect " + string(d.path)); err != nil {
 		return err
 	}
-	d.f.update(d.path, deviceIface, map[string]dbus.Variant{"Connected": dbus.MakeVariant(true)})
+	d.f.Update(d.path, bluez.Device, map[string]dbus.Variant{"Connected": dbus.MakeVariant(true)})
 	return nil
 }
 
@@ -416,8 +421,8 @@ func (d fakeDevice) Disconnect() *dbus.Error {
 	if err := d.f.record("Disconnect " + string(d.path)); err != nil {
 		return err
 	}
-	d.f.update(d.path, deviceIface, map[string]dbus.Variant{"Connected": dbus.MakeVariant(false)})
-	d.f.emit(d.path, deviceIface+".Disconnected", "org.bluez.Reason.Local", "Connection terminated by local host")
+	d.f.Update(d.path, bluez.Device, map[string]dbus.Variant{"Connected": dbus.MakeVariant(false)})
+	d.f.Emit(d.path, bluez.Device+".Disconnected", "org.bluez.Reason.Local", "Connection terminated by local host")
 	return nil
 }
 
@@ -449,68 +454,68 @@ func (d fakeDevice) Pair() *dbus.Error {
 	var refused string
 	switch mode {
 	case "confirm":
-		refused = d.f.callAgent("RequestConfirmation", nil, d.path, uint32(123456))
+		refused = d.f.CallAgent("RequestConfirmation", nil, d.path, uint32(123456))
 	case "authorize":
-		refused = d.f.callAgent("RequestAuthorization", nil, d.path)
+		refused = d.f.CallAgent("RequestAuthorization", nil, d.path)
 	case "pin":
 		var pin string
-		refused = d.f.callAgent("RequestPinCode", &pin, d.path)
+		refused = d.f.CallAgent("RequestPinCode", &pin, d.path)
 	case "passkey":
 		var passkey uint32
-		refused = d.f.callAgent("RequestPasskey", &passkey, d.path)
+		refused = d.f.CallAgent("RequestPasskey", &passkey, d.path)
 	case "display-passkey":
-		refused = d.f.callAgent("DisplayPasskey", nil, d.path, uint32(4321), uint16(0))
+		refused = d.f.CallAgent("DisplayPasskey", nil, d.path, uint32(4321), uint16(0))
 		// The remote finishes typing; bluetoothd withdraws the prompt.
 		time.Sleep(20 * time.Millisecond)
-		d.f.callAgent("Cancel", nil)
+		d.f.CallAgent("Cancel", nil)
 	}
 	switch refused {
 	case "":
-	case errCanceled:
+	case bluez.ErrCanceled:
 		return dbus.NewError("org.bluez.Error.AuthenticationCanceled", []any{"Authentication Canceled"})
 	default:
 		return dbus.NewError("org.bluez.Error.AuthenticationRejected", []any{"Authentication Rejected"})
 	}
-	d.f.update(d.path, deviceIface, map[string]dbus.Variant{
+	d.f.Update(d.path, bluez.Device, map[string]dbus.Variant{
 		"Paired": dbus.MakeVariant(true),
 		"Bonded": dbus.MakeVariant(true),
 	})
 	return nil
 }
 
-// errorName is a D-Bus error reply's name, empty for nil or a non-D-Bus
+// ErrorName is a D-Bus error reply's name, empty for nil or a non-D-Bus
 // error.
-func errorName(err error) string {
+func ErrorName(err error) string {
 	if dbusErr, ok := errors.AsType[dbus.Error](err); ok {
 		return dbusErr.Name
 	}
 	return ""
 }
 
-// failOn makes the named call return err.
-func (f *fakeBlueZ) failOn(call string, err *dbus.Error) {
+// FailOn makes the named call return err.
+func (f *BlueZ) FailOn(call string, err *dbus.Error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.fail[call] = err
 }
 
-// setPairMode picks the agent method Pair drives for device.
-func (f *fakeBlueZ) setPairMode(device dbus.ObjectPath, mode string) {
+// SetPairMode picks the agent method Pair drives for device.
+func (f *BlueZ) SetPairMode(device dbus.ObjectPath, mode string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.pairMode[device] = mode
 }
 
-// lastFilter is the last SetDiscoveryFilter dictionary.
-func (f *fakeBlueZ) lastFilter() map[string]dbus.Variant {
+// LastFilter is the last SetDiscoveryFilter dictionary.
+func (f *BlueZ) LastFilter() map[string]dbus.Variant {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.filter
 }
 
-// registration is the registered agent's path and capability, and
+// Registration is the registered agent's path and capability, and
 // whether it asked to be the default.
-func (f *fakeBlueZ) registration() (dbus.ObjectPath, string, bool) {
+func (f *BlueZ) Registration() (dbus.ObjectPath, string, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.agentAt, f.capability, f.defaultAgent
