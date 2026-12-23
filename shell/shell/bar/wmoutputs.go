@@ -1,10 +1,12 @@
 package bar
 
 import (
+	"context"
 	"log"
 	"sync/atomic"
 
 	"github.com/stubbedev/lys/desktop/service/lyswm"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/shell/layering"
 	"github.com/stubbedev/lys/ui/app"
 )
@@ -14,13 +16,14 @@ import (
 // then, without lys-wm, or while lys-wm marks none, it names no primary
 // output and "primary" stays the first output listed.
 type wmOutputs struct {
+	wm      *wmclient.Client
 	watcher atomic.Pointer[lyswm.OutputsWatcher]
 }
 
 // follow opens the watch and passes oled the OLED outputs now and after
 // every output event; it blocks on lys-wm, so it runs off the UI loop.
 func (p *wmOutputs) follow(oled func([]string)) (stop func()) {
-	w, err := lyswm.WatchOutputs()
+	w, err := lyswm.WatchOutputs(context.Background(), p.wm)
 	if err != nil {
 		log.Printf("lys-shell: lys-wm outputs: %v; \"primary\" is the first output and no wallpaper dims for OLED", err)
 		return func() {}

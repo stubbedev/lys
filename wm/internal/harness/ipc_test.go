@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,10 +13,10 @@ import (
 
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/config"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	chgs "github.com/stubbedev/lys/wm/internal/protocol/client/hyprlandglobalshortcuts"
 	cxdg "github.com/stubbedev/lys/wm/internal/protocol/client/xdgshell"
 	"github.com/stubbedev/lys/wm/internal/testclient"
@@ -24,31 +25,33 @@ import (
 	"github.com/stubbedev/lys/wm/internal/xkb"
 )
 
-func query[T any](h *Harness, kind wmipc.Kind) T {
+func (h *Harness) lysWM() *wmclient.Client { return wmclient.New(h.IPCSocket()) }
+
+func query[T any](h *Harness, ask func(*wmclient.Client, context.Context) (T, error)) T {
 	h.t.Helper()
-	raw, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: kind})
+	v, err := ask(h.lysWM(), h.t.Context())
 	if err != nil {
 		h.t.Fatal(err)
-	}
-	var v T
-	if err := json.Unmarshal(raw, &v); err != nil {
-		h.t.Fatalf("decode %s %s: %v", kind, raw, err)
 	}
 	return v
 }
 
 func (h *Harness) watch() <-chan string {
 	h.t.Helper()
-	stream, err := ipc.Subscribe(h.IPCSocket(), false)
+	stream, err := h.lysWM().Watch(context.Background())
 	if err != nil {
 		h.t.Fatal(err)
 	}
+	return h.linesOf(stream)
+}
+
+func (h *Harness) linesOf(stream *wmclient.Stream) <-chan string {
 	h.t.Cleanup(func() { _ = stream.Close() })
 	lines := make(chan string, 4096)
 	go func() {
 		defer close(lines)
 		for {
-			line, err := stream.Next()
+			line, err := stream.NextLine()
 			if err != nil {
 				return
 			}
@@ -125,23 +128,23 @@ func TestEveryActionThroughIPC(t *testing.T) {
 		}
 	}
 	for _, a := range nothingSelected {
-		if _, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: a}); err == nil || !strings.Contains(err.Error(), compositor.ErrNoPrimarySelection.Error()) {
+		if err := h.lysWM().Dispatch(t.Context(), a); err == nil || !strings.Contains(err.Error(), compositor.ErrNoPrimarySelection.Error()) {
 			t.Fatalf("%s through IPC with nothing selected: %v", a, err)
 		}
 	}
 	for _, a := range noOtherOutput {
-		if _, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: a}); err == nil || !strings.Contains(err.Error(), `no output "DP-9"`) {
+		if err := h.lysWM().Dispatch(t.Context(), a); err == nil || !strings.Contains(err.Error(), `no output "DP-9"`) {
 			t.Fatalf("%s through IPC with one output: %v", a, err)
 		}
 	}
 	for _, a := range mouseOnly {
-		if _, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: a}); err == nil || !strings.Contains(err.Error(), compositor.ErrNotFromMouseBind.Error()) {
+		if err := h.lysWM().Dispatch(t.Context(), a); err == nil || !strings.Contains(err.Error(), compositor.ErrNotFromMouseBind.Error()) {
 			t.Fatalf("%s through IPC: %v", a, err)
 		}
 	}
 	dispatch := func(a string) {
 		t.Helper()
-		if _, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: a}); err != nil {
+		if err := h.lysWM().Dispatch(t.Context(), a); err != nil {
 			t.Fatalf("%s: %v", a, err)
 		}
 		expectEvent(t, lines, `{"event":"dispatch","action":"`+a+`"}`)
@@ -150,7 +153,7 @@ func TestEveryActionThroughIPC(t *testing.T) {
 		dispatch(a)
 		if a == "workspace 3" {
 			expectEvent(t, lines, `{"event":"workspace","output":"HEADLESS-1","workspace":3}`)
-			if w := query[ipc.Window](h, wmipc.KindActiveWindow); w.Workspace != 3 || !w.Focused {
+			if w := query(h, (*wmclient.Client).ActiveWindowDetails); w.Workspace != 3 || !w.Focused {
 				t.Fatalf("the window moved to workspace 3 is not active: %+v", w)
 			}
 		}
@@ -159,15 +162,15 @@ func TestEveryActionThroughIPC(t *testing.T) {
 	if reloads != 1 || exits != 1 {
 		t.Fatalf("reload ran %d times and exit %d", reloads, exits)
 	}
-	all := query[[]ipc.Window](h, wmipc.KindWindows)
-	other := slices.IndexFunc(all, func(w ipc.Window) bool { return w.Workspace == 1 && !w.Focused })
+	all := query(h, (*wmclient.Client).WindowDetails)
+	other := slices.IndexFunc(all, func(w wmipc.WindowDetails) bool { return w.Workspace == 1 && !w.Focused })
 	if other < 0 {
 		t.Fatalf("no unfocused window on workspace 1 among %+v", all)
 	}
 	for _, name := range byID {
 		dispatch(fmt.Sprintf("%s %d", name, all[other].ID))
 	}
-	if w := query[ipc.Window](h, wmipc.KindActiveWindow); w.ID != all[other].ID {
+	if w := query(h, (*wmclient.Client).ActiveWindowDetails); w.ID != all[other].ID {
 		t.Fatalf("focuswindow %d left window %d active", all[other].ID, w.ID)
 	}
 	c.DispatchUntil("kill and closewindow to close two windows", func() bool {
@@ -179,12 +182,12 @@ func TestEveryActionThroughIPC(t *testing.T) {
 		}
 		return closed == 2
 	})
-	outputs := query[[]ipc.Output](h, wmipc.KindOutputs)
+	outputs := query(h, (*wmclient.Client).Outputs)
 	if len(outputs) != 1 || outputs[0].Workspace != 1 || !outputs[0].Focused || outputs[0].Rect != (wmipc.Rect{Width: 1280, Height: 800}) {
 		t.Fatalf("outputs %+v", outputs)
 	}
-	got := query[[]ipc.Workspace](h, wmipc.KindWorkspaces)
-	want := []ipc.Workspace{{ID: 1, Output: "HEADLESS-1", Windows: 2, Visible: true, Focused: true}, {ID: 3, Output: "HEADLESS-1", Windows: 1}}
+	got := query(h, (*wmclient.Client).Workspaces)
+	want := []wmipc.Workspace{{ID: 1, Output: "HEADLESS-1", Windows: 2, Visible: true, Focused: true}, {ID: 3, Output: "HEADLESS-1", Windows: 1}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("workspaces\n got %+v\nwant %+v", got, want)
 	}
@@ -206,21 +209,21 @@ func TestSubmapAndLayoutAreQueriedWithoutWaitingForAChange(t *testing.T) {
 		comp = c
 		return nil
 	})
-	if got := query[string](h, wmipc.KindSubmap); got != "" {
+	if got := query(h, (*wmclient.Client).Submap); got != "" {
 		t.Fatalf("a fresh lys-wm is in submap %q", got)
 	}
-	if got := query[wmipc.Layout](h, wmipc.KindLayout); got.Index != 0 || got.Name == "" {
+	if got := query(h, (*wmclient.Client).Layout); got.Index != 0 || got.Name == "" {
 		t.Fatalf("a fresh lys-wm has layout %+v", got)
 	}
 	for _, a := range []string{"reload", "submap resize"} {
-		if _, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: a}); err != nil {
+		if err := h.lysWM().Dispatch(t.Context(), a); err != nil {
 			t.Fatalf("%s: %v", a, err)
 		}
 	}
-	if got := query[string](h, wmipc.KindSubmap); got != "resize" {
+	if got := query(h, (*wmclient.Client).Submap); got != "resize" {
 		t.Fatalf("after submap resize the submap is %q", got)
 	}
-	if got := query[wmipc.Layout](h, wmipc.KindLayout); got != (wmipc.Layout{Name: "Danish"}) {
+	if got := query(h, (*wmclient.Client).Layout); got != (wmipc.Layout{Name: "Danish"}) {
 		t.Fatalf("after reloading a Danish keymap the layout is %+v", got)
 	}
 }
@@ -242,15 +245,14 @@ func TestKeyboardLayoutsAreListedAndSwitchedThroughIPC(t *testing.T) {
 		return nil
 	})
 	dispatch := func(a string) error {
-		_, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: a})
-		return err
+		return h.lysWM().Dispatch(t.Context(), a)
 	}
 	expect := func(when string, want wmipc.KeyboardLayouts) {
 		t.Helper()
-		if got := query[wmipc.KeyboardLayouts](h, wmipc.KindKeyboardLayouts); !slices.Equal(got.Names, want.Names) || got.Active != want.Active {
+		if got := query(h, (*wmclient.Client).KeyboardLayouts); !slices.Equal(got.Names, want.Names) || got.Active != want.Active {
 			t.Fatalf("%s the keyboard layouts are %+v, want %+v", when, got, want)
 		}
-		if got := query[wmipc.Layout](h, wmipc.KindLayout); got != want.Layout() {
+		if got := query(h, (*wmclient.Client).Layout); got != want.Layout() {
 			t.Fatalf("%s the layout is %+v, want %+v", when, got, want.Layout())
 		}
 	}
@@ -308,8 +310,7 @@ func TestFocusAndCloseAWindowByIDThroughIPC(t *testing.T) {
 	a := c.Window("a", quadrants)
 	a.AwaitMapped("a to map")
 	dispatch := func(action string) error {
-		_, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: action})
-		return err
+		return h.lysWM().Dispatch(t.Context(), action)
 	}
 	if err := dispatch("workspace 2"); err != nil {
 		t.Fatal(err)
@@ -317,16 +318,16 @@ func TestFocusAndCloseAWindowByIDThroughIPC(t *testing.T) {
 	b := c.Window("b", quadrants)
 	b.AwaitMapped("b to map")
 	ids := map[string]wm.WindowID{}
-	for _, w := range query[[]ipc.Window](h, wmipc.KindWindows) {
+	for _, w := range query(h, (*wmclient.Client).WindowDetails) {
 		ids[w.Title] = w.ID
 	}
 	if err := dispatch(fmt.Sprintf("focuswindow %d", ids["a"])); err != nil {
 		t.Fatal(err)
 	}
-	if w := query[ipc.Window](h, wmipc.KindActiveWindow); w.ID != ids["a"] || w.Workspace != 1 {
+	if w := query(h, (*wmclient.Client).ActiveWindowDetails); w.ID != ids["a"] || w.Workspace != 1 {
 		t.Fatalf("after focuswindow %d the active window is %+v", ids["a"], w)
 	}
-	if o := query[[]ipc.Output](h, wmipc.KindOutputs); o[0].Workspace != 1 {
+	if o := query(h, (*wmclient.Client).Outputs); o[0].Workspace != 1 {
 		t.Fatalf("after focuswindow %d the output shows workspace %d", ids["a"], o[0].Workspace)
 	}
 	c.DispatchUntil("a to be activated", func() bool { return slices.Contains(a.States, cxdg.XdgToplevelStateActivated) })
@@ -350,13 +351,13 @@ func TestWorkspacePreviousThroughIPC(t *testing.T) {
 	lines := h.watch()
 	for _, step := range []struct {
 		action string
-		shows  wm.WorkspaceID
+		shows  int
 	}{{"workspace 3", 3}, {"workspace previous", 1}, {"workspace previous", 3}} {
-		if _, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: step.action}); err != nil {
+		if err := h.lysWM().Dispatch(t.Context(), step.action); err != nil {
 			t.Fatalf("%s: %v", step.action, err)
 		}
 		expectEvent(t, lines, fmt.Sprintf(`{"event":"workspace","output":"HEADLESS-1","workspace":%d}`, step.shows))
-		if o := query[[]ipc.Output](h, wmipc.KindOutputs); o[0].Workspace != step.shows {
+		if o := query(h, (*wmclient.Client).Outputs); o[0].Workspace != step.shows {
 			t.Fatalf("after %s the output shows workspace %d, want %d", step.action, o[0].Workspace, step.shows)
 		}
 	}
@@ -365,18 +366,15 @@ func TestWorkspacePreviousThroughIPC(t *testing.T) {
 func (h *Harness) expectActive(c *Client) {
 	h.t.Helper()
 	waittest.Until(h.t, func() bool {
-		raw, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindActiveWindow})
+		w, err := h.lysWM().ActiveWindowDetails(h.t.Context())
+		if errors.Is(err, wmipc.ErrNotFound) {
+			return false
+		}
 		if err != nil {
 			h.t.Fatal(err)
 		}
-		var w ipc.Window
-		if raw != nil {
-			if err := json.Unmarshal(raw, &w); err != nil {
-				h.t.Fatal(err)
-			}
-		}
-		if raw != nil && int(w.PID) == c.cmd.Process.Pid && w.Focused {
-			if windows := query[[]ipc.Window](h, wmipc.KindWindows); !slices.ContainsFunc(windows, func(x ipc.Window) bool { return x.ID == w.ID }) {
+		if int(w.PID) == c.cmd.Process.Pid && w.Focused {
+			if windows := query(h, (*wmclient.Client).WindowDetails); !slices.ContainsFunc(windows, func(x wmipc.WindowDetails) bool { return x.ID == w.ID }) {
 				h.t.Fatalf("the active window %d is not among the windows %+v", w.ID, windows)
 			}
 			return true
@@ -394,15 +392,15 @@ func TestCapsLockShowsInTheLocksQuery(t *testing.T) {
 			return errors.Join(b.Keyboard().Key(capsLock, true), b.Keyboard().Key(capsLock, false))
 		})
 	}
-	if got := query[wmipc.Locks](h, wmipc.KindLocks); got != (wmipc.Locks{}) {
+	if got := query(h, (*wmclient.Client).Locks); got != (wmipc.Locks{}) {
 		t.Fatalf("a fresh lys-wm has locks %+v", got)
 	}
 	tap()
-	if got := query[wmipc.Locks](h, wmipc.KindLocks); got != (wmipc.Locks{Caps: true}) {
+	if got := query(h, (*wmclient.Client).Locks); got != (wmipc.Locks{Caps: true}) {
 		t.Fatalf("after Caps Lock the locks are %+v", got)
 	}
 	tap()
-	if got := query[wmipc.Locks](h, wmipc.KindLocks); got != (wmipc.Locks{}) {
+	if got := query(h, (*wmclient.Client).Locks); got != (wmipc.Locks{}) {
 		t.Fatalf("after a second Caps Lock the locks are %+v", got)
 	}
 }
@@ -417,7 +415,7 @@ func TestWindowsReportTheirStackingOrder(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	dispatch := func(action string) {
 		t.Helper()
-		if _, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: action}); err != nil {
+		if err := h.lysWM().Dispatch(t.Context(), action); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -431,7 +429,7 @@ func TestWindowsReportTheirStackingOrder(t *testing.T) {
 	dispatch("workspace 1")
 	stacks := func() (map[string]*int, map[string]wm.WindowID) {
 		s, ids := map[string]*int{}, map[string]wm.WindowID{}
-		for _, w := range query[[]ipc.Window](h, wmipc.KindWindows) {
+		for _, w := range query(h, (*wmclient.Client).WindowDetails) {
 			s[w.Title], ids[w.Title] = w.Stack, w.ID
 		}
 		return s, ids
@@ -465,21 +463,21 @@ func TestAnAppIDChangeAndARetileAreEvents(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	a := c.Window("a", quadrants)
 	a.AwaitMapped("a to map")
-	id := query[[]ipc.Window](h, wmipc.KindWindows)[0].ID
+	id := query(h, (*wmclient.Client).WindowDetails)[0].ID
 	lines := h.watch()
 	if err := errors.Join(a.Toplevel.SetAppID("org.example.Renamed"), c.Display.Roundtrip()); err != nil {
 		t.Fatal(err)
 	}
-	expectEvent(t, lines, fmt.Sprintf(`{"event":"appid","window":%d,"app_id":"org.example.Renamed"}`, id))
+	expectEvent(t, lines, fmt.Sprintf(`{"event":"app_id","window":%d,"app_id":"org.example.Renamed"}`, id))
 	b := c.Window("b", quadrants)
 	b.AwaitMapped("b to map")
-	var halved ipc.Window
-	for _, w := range query[[]ipc.Window](h, wmipc.KindWindows) {
+	var halved wmipc.WindowDetails
+	for _, w := range query(h, (*wmclient.Client).WindowDetails) {
 		if w.ID == id {
 			halved = w
 		}
 	}
-	line, err := ipc.Encode(ipc.RectEvent{Window: id, Output: halved.Output, Rect: halved.Rect})
+	line, err := wmipc.AppendEvent(nil, wmipc.RectEvent{Window: id, Output: halved.Output, Rect: halved.Rect})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -498,11 +496,8 @@ func TestOutputsReportWhatEachCanDoWhateverTheConfigAsks(t *testing.T) {
 		return err
 	})
 	caps := map[string]wmipc.OutputCapabilities{}
-	for _, o := range query[[]wmipc.Output](h, wmipc.KindOutputs) {
-		if o.Capabilities == nil {
-			t.Fatalf("output %s reports no capabilities", o.Name)
-		}
-		caps[o.Name] = *o.Capabilities
+	for _, o := range query(h, (*wmclient.Client).Outputs) {
+		caps[o.Name] = o.Capabilities
 	}
 	if got, want := caps["HEADLESS-1"], (wmipc.OutputCapabilities{HDR: true, MaxBitDepth: wmipc.Depth10}); got != want {
 		t.Errorf("the output with HDR and 10-bit frames but no adaptive sync, not OLED, reports %+v, want %+v", got, want)
@@ -517,7 +512,7 @@ func TestOutputsReportWhatEachCanDoWhateverTheConfigAsks(t *testing.T) {
 
 func primaries(h *Harness) []string {
 	var out []string
-	for _, o := range query[[]wmipc.Output](h, wmipc.KindOutputs) {
+	for _, o := range query(h, (*wmclient.Client).Outputs) {
 		if o.Primary {
 			out = append(out, o.Name)
 		}

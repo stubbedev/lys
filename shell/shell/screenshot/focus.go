@@ -2,6 +2,7 @@ package screenshot
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"image"
 	"slices"
@@ -10,10 +11,10 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/service/hyprland"
-	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/niri"
 	"github.com/stubbedev/lys/desktop/service/sway"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/service/mango"
 )
 
@@ -33,6 +34,7 @@ type Focus interface {
 // focused output also comes from sway's and niri's focused workspace.
 type CompositorFocus struct {
 	Hyprland *hyprland.Connection
+	WM       *wmclient.Client
 }
 
 // mangoWait bounds the wait for mango's first watch frames.
@@ -49,8 +51,8 @@ func (f CompositorFocus) FocusedOutput() (string, bool) {
 			}
 		}
 	}
-	if lyswm.IsRunning() {
-		if outs, err := lyswm.Outputs(); err == nil {
+	if f.WM.Found() {
+		if outs, err := f.WM.Outputs(context.Background()); err == nil {
 			for _, o := range outs {
 				if o.Focused {
 					return o.Name, true
@@ -130,8 +132,8 @@ func (f CompositorFocus) ActiveWindow() windowTarget {
 			}
 		}
 	}
-	if lyswm.IsRunning() {
-		if w, ok, err := lyswm.ActiveWindow(); err == nil && ok {
+	if f.WM.Found() {
+		if w, err := f.WM.ActiveWindow(context.Background()); err == nil {
 			return windowTarget{appID: w.AppID, hasAppID: true, title: w.Title, hasTitle: true}
 		}
 	}
@@ -175,12 +177,12 @@ func (f CompositorFocus) Windows() []image.Rectangle {
 		}
 		return hyprlandWindows(mons, clients)
 	}
-	if lyswm.IsRunning() {
-		workspaces, err := lyswm.Workspaces()
+	if f.WM.Found() {
+		workspaces, err := f.WM.Workspaces(context.Background())
 		if err != nil {
 			return nil
 		}
-		wins, err := lyswm.Windows()
+		wins, err := f.WM.Windows(context.Background())
 		if err != nil {
 			return nil
 		}

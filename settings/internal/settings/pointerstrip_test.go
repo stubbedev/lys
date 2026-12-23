@@ -7,7 +7,10 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/settings/internal/wmstate"
+	"github.com/stubbedev/lys/settings/internal/wmstate/wmstatetest"
 )
 
 func pointerTestPage() pageSpec {
@@ -42,8 +45,8 @@ func TestTheMouseAndTouchpadPageGatesEachSectionOnItsDevice(t *testing.T) {
 }
 
 func TestASectionShowsOnlyWhileItsDeviceIsConnected(t *testing.T) {
-	k, _, fake, _ := wmKit(t, "")
-	fake.running = map[string]string{"devices": `[
+	k, _, _, _ := wmKit(t, "")
+	k.lysWM = wmstatetest.Results{"devices": `[
 		{"name":"AT keyboard","capabilities":["keyboard"],"class":"none"},
 		{"name":"Synaptics TM3276","capabilities":["pointer"],"class":"touchpad"}]`}
 	p := buildPage(k, pointerTestPage())
@@ -59,8 +62,8 @@ func TestASectionShowsOnlyWhileItsDeviceIsConnected(t *testing.T) {
 }
 
 func TestNoPointingDeviceHidesEverySectionForOne(t *testing.T) {
-	k, _, fake, _ := wmKit(t, "")
-	fake.running = map[string]string{"devices": `[{"name":"AT keyboard","capabilities":["keyboard"],"class":"none"}]`}
+	k, _, _, _ := wmKit(t, "")
+	k.lysWM = wmstatetest.Results{"devices": `[{"name":"AT keyboard","capabilities":["keyboard"],"class":"none"}]`}
 	p := buildPage(k, pointerTestPage())
 	if got, want := shownSections(p), map[string]bool{"pointer": false, "touchpad": false}; !maps.Equal(got, want) {
 		t.Errorf("with no pointing device, the sections show %v, want %v", got, want)
@@ -71,8 +74,8 @@ func TestNoPointingDeviceHidesEverySectionForOne(t *testing.T) {
 }
 
 func TestASettingLinkKeepsItsSectionShownWhenTheDevicesArriveAfterIt(t *testing.T) {
-	k, _, fake, _ := wmKit(t, "")
-	fake.running = map[string]string{"devices": `[]`}
+	k, _, _, _ := wmKit(t, "")
+	k.lysWM = wmstatetest.Results{"devices": `[]`}
 	var later []func()
 	k.background = func(f func()) { later = append(later, f) }
 	k.invoke = func(f func()) { f() }
@@ -95,16 +98,16 @@ func TestASettingLinkKeepsItsSectionShownWhenTheDevicesArriveAfterIt(t *testing.
 
 func TestEverySectionShowsWhenLysWMCannotSayWhichDevicesAreConnected(t *testing.T) {
 	for _, c := range []struct {
-		name    string
-		running map[string]string
-		want    string
+		name  string
+		lysWM wmstate.LysWM
+		want  string
 	}{
-		{"no lys-wm", nil, locale.T().Get("wm-pointers-not-running")},
-		{"an older lys-wm", map[string]string{"devices": `[{"name":"Synaptics TM3276","capabilities":["pointer"]}]`}, locale.T().Get("wm-pointers-outdated")},
-		{"an answer that is no list", map[string]string{"devices": `{}`}, locale.T().Get("wm-pointers-unreadable")},
+		{"no lys-wm", wmstatetest.Results{}, locale.T().Get("wm-pointers-not-running")},
+		{"an older lys-wm", wmstatetest.Failing{Err: &wmclient.VersionError{Server: wmipc.Version - 1}}, locale.T().Get("wm-pointers-outdated")},
+		{"an answer that is no list", wmstatetest.Results{"devices": `{}`}, locale.T().Get("wm-pointers-unreadable")},
 	} {
-		k, _, fake, _ := wmKit(t, "")
-		fake.running = c.running
+		k, _, _, _ := wmKit(t, "")
+		k.lysWM = c.lysWM
 		p := buildPage(k, pointerTestPage())
 		if got, want := shownSections(p), map[string]bool{"pointer": true, "touchpad": true}; !maps.Equal(got, want) {
 			t.Errorf("%s: the sections show %v, want %v", c.name, got, want)
@@ -113,8 +116,8 @@ func TestEverySectionShowsWhenLysWMCannotSayWhichDevicesAreConnected(t *testing.
 			t.Errorf("%s: the strip says %q, want %q", c.name, text, c.want)
 		}
 	}
-	k, _, fake, _ := wmKit(t, "")
-	fake.running = map[string]string{"devices": `{}`}
+	k, _, _, _ := wmKit(t, "")
+	k.lysWM = wmstatetest.Results{"devices": `{}`}
 	p := buildPage(k, pointerTestPage())
 	wantClosedFailure(t, "the strip over an unreadable answer", p.pointers.stateParts, p.pointers.Text(), locale.T().Get("wm-pointers-unreadable"), "json")
 }

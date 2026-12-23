@@ -343,7 +343,7 @@ func TestAClientWindowMenuRequestIsAnnounced(t *testing.T) {
 		var got []string
 		for {
 			switch line := nextEvent(t, lines, "the barrier"); {
-			case strings.Contains(line, `"windowmenu"`):
+			case strings.Contains(line, `"window_menu"`):
 				got = append(got, line)
 			case line == `{"event":"dispatch","action":"submap menu-barrier"}`:
 				h.dispatch("submap reset")
@@ -356,7 +356,7 @@ func TestAClientWindowMenuRequestIsAnnounced(t *testing.T) {
 	}
 	serial := pressOn(h, c, in, image.Pt(80, 50))
 	h.button(false)
-	want := fmt.Sprintf(`{"event":"windowmenu","window":%d,"x":50,"y":30}`, id)
+	want := fmt.Sprintf(`{"event":"window_menu","window":%d,"x":50,"y":30}`, id)
 	if got := menus(func() error { return w.Toplevel.ShowWindowMenu(seat, serial, 10, 5) }); len(got) != 1 || got[0] != want {
 		t.Fatalf("menu events %q, want one %s", got, want)
 	}

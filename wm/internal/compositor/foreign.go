@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"image"
 	"slices"
 
@@ -124,7 +123,7 @@ func (c *Compositor) syncExtList(l *extList) error {
 			}
 			h = &extHandle{resource: res}
 			l.handles[w] = h
-			errs = append(errs, res.SendIdentifier(fmt.Sprintf("lys-wm-%d", w.id)))
+			errs = append(errs, res.SendIdentifier(w.id.ToplevelIdentifier()))
 		} else if h.sent.title == now.title && h.sent.appID == now.appID {
 			continue
 		}

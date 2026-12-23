@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/internal/appicons"
 	"github.com/stubbedev/lys/shell/service/mango"
 )
@@ -359,7 +360,7 @@ func newLysWMWorkspaces(ctx ModuleContext) (Module, error) {
 	if cwsFollowsTitles(cfg) {
 		titles = &lysWMTitles{}
 	}
-	return newCwsModule(ctx, cwsSpec{kind: compositor.LysWM, flavor: barview.FlavorWorkspaces, cfg: cfg}, lysWMBackend{titles: titles}), nil
+	return newCwsModule(ctx, cwsSpec{kind: compositor.LysWM, flavor: barview.FlavorWorkspaces, cfg: cfg}, lysWMBackend{wm: ctx.WM, titles: titles}), nil
 }
 
 var lysWMWorkspaceEvents = []wmipc.EventKind{
@@ -369,13 +370,16 @@ var lysWMWorkspaceEvents = []wmipc.EventKind{
 
 var errNoPreviousWorkspace = errors.New("lys-wm has no action that returns to the previous workspace")
 
-type lysWMBackend struct{ titles *lysWMTitles }
-
-type lysWMTitles struct {
-	hidden atomic.Pointer[map[uint64]bool]
+type lysWMBackend struct {
+	wm     *wmclient.Client
+	titles *lysWMTitles
 }
 
-func (t *lysWMTitles) hides(window uint64) bool {
+type lysWMTitles struct {
+	hidden atomic.Pointer[map[wmipc.WindowID]bool]
+}
+
+func (t *lysWMTitles) hides(window wmipc.WindowID) bool {
 	hidden := t.hidden.Load()
 	return hidden != nil && (*hidden)[window]
 }
@@ -384,19 +388,19 @@ func (b lysWMBackend) hideTitles(shown []barview.WorkspaceButton, windows []cwsW
 	if b.titles == nil {
 		return
 	}
-	hidden := make(map[uint64]bool, len(windows))
+	hidden := make(map[wmipc.WindowID]bool, len(windows))
 	for _, w := range windows {
-		hidden[w.id] = !w.hasWorkspace || !slices.ContainsFunc(shown, func(m barview.WorkspaceButton) bool { return m.WS.ID == w.workspace })
+		hidden[wmipc.WindowID(w.id)] = !w.hasWorkspace || !slices.ContainsFunc(shown, func(m barview.WorkspaceButton) bool { return m.WS.ID == w.workspace })
 	}
 	b.titles.hidden.Store(&hidden)
 }
 
-func (lysWMBackend) snapshot() ([]barview.Workspace, []cwsWindow, error) {
-	replies, err := lyswm.Workspaces()
+func (b lysWMBackend) snapshot() ([]barview.Workspace, []cwsWindow, error) {
+	replies, err := b.wm.Workspaces(context.Background())
 	if err != nil {
 		return nil, nil, err
 	}
-	all, err := lyswm.Windows()
+	all, err := b.wm.Windows(context.Background())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -410,7 +414,7 @@ func lysWMModels(replies []wmipc.Workspace, all []wmipc.Window) ([]barview.Works
 	for _, w := range all {
 		urgent[w.Workspace] = urgent[w.Workspace] || w.Urgent
 		windows = append(windows, cwsWindow{
-			id: w.ID, workspace: uint64(w.Workspace), hasWorkspace: true, urgent: w.Urgent,
+			id: uint64(w.ID), workspace: uint64(w.Workspace), hasWorkspace: true, urgent: w.Urgent,
 			app: appicons.Window{AppID: w.AppID, HasAppID: w.AppID != "", Title: w.Title, HasTitle: w.Title != ""},
 		})
 	}
@@ -426,25 +430,29 @@ func lysWMModels(replies []wmipc.Workspace, all []wmipc.Window) ([]barview.Works
 	return workspaces, windows
 }
 
-func (lysWMBackend) focus(_ context.Context, ws barview.Workspace) error {
-	return lyswm.Dispatch("workspace " + strconv.Itoa(ws.Num))
+func (b lysWMBackend) focus(ctx context.Context, ws barview.Workspace) error {
+	return b.wm.Dispatch(ctx, "workspace "+strconv.Itoa(ws.Num))
 }
 
-func (lysWMBackend) focusNext(context.Context) error { return lyswm.Dispatch("workspace e+1") }
+func (b lysWMBackend) focusNext(ctx context.Context) error {
+	return b.wm.Dispatch(ctx, "workspace e+1")
+}
 
-func (lysWMBackend) focusPrevious(context.Context) error { return lyswm.Dispatch("workspace e-1") }
+func (b lysWMBackend) focusPrevious(ctx context.Context) error {
+	return b.wm.Dispatch(ctx, "workspace e-1")
+}
 
 func (lysWMBackend) focusLast(context.Context) error { return errNoPreviousWorkspace }
 
 func (b lysWMBackend) subscribe() (<-chan struct{}, func(), error) {
 	if b.titles == nil {
-		w, err := lyswm.Watch(lysWMWorkspaceEvents...)
+		w, err := lyswm.Watch(context.Background(), b.wm, lysWMWorkspaceEvents...)
 		if err != nil {
 			return nil, nil, err
 		}
 		return w.Ticks(), w.Close, nil
 	}
-	w, err := lyswm.WatchTitles(b.titles.hides, func() { b.titles.hidden.Store(nil) }, lysWMWorkspaceEvents...)
+	w, err := lyswm.WatchTitles(context.Background(), b.wm, b.titles.hides, func() { b.titles.hidden.Store(nil) }, lysWMWorkspaceEvents...)
 	if err != nil {
 		return nil, nil, err
 	}

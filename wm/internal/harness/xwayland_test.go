@@ -173,7 +173,7 @@ func rectOfGeometry(g *xproto.GetGeometryReply) image.Rectangle {
 	return image.Rect(int(g.X), int(g.Y), int(g.X)+int(g.Width), int(g.Y)+int(g.Height))
 }
 
-func windowsOf(c *compositor.Compositor) []ipc.Window {
+func windowsOf(c *compositor.Compositor) []wmipc.WindowDetails {
 	return c.Snapshot().Windows
 }
 
@@ -896,14 +896,14 @@ func TestAFloatingXWindowWhoseMinimumArrivesAfterItsMapStaysCentred(t *testing.T
 
 func TestAnXTransientThatGrowsAfterItsMapIsCentredOverItsParent(t *testing.T) {
 	t.Parallel()
-	byApp := func(ws []ipc.Window, app string) (ipc.Window, bool) {
-		i := slices.IndexFunc(ws, func(w ipc.Window) bool { return w.AppID == app })
+	byApp := func(ws []wmipc.WindowDetails, app string) (wmipc.WindowDetails, bool) {
+		i := slices.IndexFunc(ws, func(w wmipc.WindowDetails) bool { return w.AppID == app })
 		if i < 0 {
-			return ipc.Window{}, false
+			return wmipc.WindowDetails{}, false
 		}
 		return ws[i], true
 	}
-	knownToX := func(xc *xclient, win xproto.Window, w ipc.Window) bool {
+	knownToX := func(xc *xclient, win xproto.Window, w wmipc.WindowDetails) bool {
 		return xc.geometry(win) == ipc.RectangleOf(w.Rect)
 	}
 	open := func(t *testing.T) (*Harness, *xclient, xproto.Window, wmipc.Rect) {

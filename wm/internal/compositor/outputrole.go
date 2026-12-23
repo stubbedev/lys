@@ -115,5 +115,5 @@ func (c *Compositor) makePrimary(a wm.PrimaryOutputAction) error {
 }
 
 func errNoOutput(name string) error {
-	return fmt.Errorf("no output %q", name)
+	return wmipc.NotFound("no output %q", name)
 }

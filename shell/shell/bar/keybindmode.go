@@ -81,7 +81,7 @@ func submapSource(ctx ModuleContext) (<-chan string, func(), error) {
 		}()
 		return submaps, nil, nil
 	case ctx.Compositor == compositor.LysWM:
-		w, err := lyswm.WatchState(lyswm.SubmapState)
+		w, err := lyswm.WatchState(life, ctx.WM, lyswm.SubmapState)
 		if err != nil {
 			return nil, nil, err
 		}

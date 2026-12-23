@@ -27,6 +27,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wallclock"
 	"github.com/stubbedev/lys/lib/wlr"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/login/internal/auth"
 	"github.com/stubbedev/lys/login/internal/layouts"
 	"github.com/stubbedev/lys/ui/app"
@@ -97,6 +98,7 @@ func Run(init Init) error {
 	var win *app.Window
 	var held widget.Widget
 	home := homeOutput(sess.Outputs())
+	wm := wmclient.Session(os.Getenv)
 	sheet := Stylesheet(init.Config)
 	s := newScreen(init, font, sheet, deps{
 		connect: func(start auth.Start) (auth.Conversation, error) {
@@ -140,7 +142,7 @@ func Run(init Init) error {
 		outputScale:     func() int { return lockview.MaxScale(sess.Outputs()) },
 		frameOutputs:    func() []splashframe.Output { return handOverOutputs(sess.Outputs()) },
 		saveFrame:       splashframe.SaveGreeterFrame,
-		nextLayout:      layouts.Switcher("greeter"),
+		nextLayout:      layouts.Switcher("greeter", wm),
 		labelLayouts:    layouts.LabeledOnSystem,
 		splash:          loadSplashFrame,
 		windowOutput:    func() string { return windowOutput(win, home) },
@@ -149,7 +151,7 @@ func Run(init Init) error {
 			startReader:  screenReaders.start(a, readerPath),
 			textScale:    scaleText,
 			highContrast: widget.SetMediaContrast,
-			dispatch:     wmDispatch(),
+			dispatch:     wmDispatch(wm),
 			popover:      openPopover,
 		},
 	})

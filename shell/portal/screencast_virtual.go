@@ -4,10 +4,9 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
-	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
 
@@ -35,11 +34,6 @@ var virtualConsent = portaldialogs.AccessRequest{
 	Title:      "Add a virtual display?",
 	Body:       "It wants to add a virtual display: your desktop extends onto a new screen that only it shows, and windows can be moved there.",
 	GrantLabel: "Add Display", DenyLabel: "Deny", Icon: virtualDisplayIcon,
-}
-
-// createLysWMOutput makes a lys-wm virtual output of the size.
-func createLysWMOutput(size virtualSize) (string, error) {
-	return lyswm.CreateOutput(wmipc.Mode{Width: int(size.width), Height: int(size.height), RefreshMHz: virtualRefreshMHz}, virtualScale)
 }
 
 // availableSources is what the session can share: monitors and windows,
@@ -70,7 +64,7 @@ func (c *screenCast) followVirtual(changes *dbusx.PropertyChanges) (stop func())
 
 func (c *screenCast) learnVirtual(changes *dbusx.PropertyChanges, quit <-chan struct{}) {
 	ticks, unwatch, err := c.watchLysWM()
-	if errors.Is(err, lyswm.ErrNotRunning) {
+	if errors.Is(err, wmclient.ErrNotRunning) {
 		return
 	}
 	if err != nil {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,9 +16,9 @@ import (
 	"github.com/stubbedev/lys/lib/inter"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/config"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/systemd"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 )
@@ -229,13 +230,9 @@ func TestSessionVarsLetTheConfigEnvWin(t *testing.T) {
 
 func outputScale(t *testing.T, socket string) float64 {
 	t.Helper()
-	raw, err := ipc.Do(socket, ipc.Request{Request: wmipc.KindOutputs})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var outputs []ipc.Output
-	if err := json.Unmarshal(raw, &outputs); err != nil || len(outputs) != 1 {
-		t.Fatalf("outputs %s: %v", raw, err)
+	outputs, err := wmclient.New(socket).Outputs(t.Context())
+	if err != nil || len(outputs) != 1 {
+		t.Fatalf("outputs %+v: %v", outputs, err)
 	}
 	return outputs[0].Scale
 }
@@ -281,7 +278,7 @@ func startSessionOnBus(t *testing.T, config, bus string) (string, string, <-chan
 }
 
 func answeringSocket(runtime string) (string, bool) {
-	socket, err := ipc.FindSocket(func(k string) string {
+	socket, err := wmclient.Find(func(k string) string {
 		if k == "XDG_RUNTIME_DIR" {
 			return runtime
 		}
@@ -290,8 +287,9 @@ func answeringSocket(runtime string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	_, err = ipc.Do(socket, ipc.Request{Request: wmipc.KindVersion})
-	return socket, err == nil
+	_, err = wmclient.New(socket).Version(context.Background())
+	_, otherVersion := errors.AsType[*wmclient.VersionError](err)
+	return socket, err == nil || otherVersion
 }
 
 func expectCleanExit(t *testing.T, socket string, done <-chan error, how string) {
@@ -315,28 +313,28 @@ func TestConfiguredSessionOverIPC(t *testing.T) {
 	if got := outputScale(t, socket); got != 2 {
 		t.Fatalf("scale %g from the config, want 2", got)
 	}
-	stream, err := ipc.Subscribe(socket, false)
+	stream, err := wmclient.New(socket).Watch(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer stream.Close()
 
 	write("outputs:\n  - {match: HEADLESS-1, scale: 1.5}\n")
-	if _, err := ipc.Do(socket, ipc.Request{Request: wmipc.KindDispatch, Action: "reload"}); err != nil {
+	if err := wmclient.New(socket).Dispatch(t.Context(), "reload"); err != nil {
 		t.Fatal(err)
 	}
 	if got := outputScale(t, socket); got != 1.5 {
 		t.Fatalf("scale %g after the reload, want 1.5", got)
 	}
 	for _, want := range []string{`{"event":"dispatch","action":"reload"}`, `{"event":"output","change":"changed"`} {
-		line, err := stream.Next()
+		line, err := stream.NextLine()
 		if err != nil || !strings.HasPrefix(string(line), want) {
 			t.Fatalf("event %s, %v; want %s", line, err, want)
 		}
 	}
 
 	write("outputs:\n  - {match: HEADLESS-1, scale: 1.5}\nbinds:\n  - {chord: SUPER + Q, action: teleport}\n")
-	if _, err := ipc.Do(socket, ipc.Request{Request: wmipc.KindDispatch, Action: "reload"}); err == nil || !strings.Contains(err.Error(), path+":6: binds[0].action") {
+	if err := wmclient.New(socket).Dispatch(t.Context(), "reload"); err == nil || !strings.Contains(err.Error(), path+":6: binds[0].action") {
 		t.Fatalf("a bad config reloaded: %v", err)
 	}
 	if got := outputScale(t, socket); got != 1.5 {
@@ -347,7 +345,7 @@ func TestConfiguredSessionOverIPC(t *testing.T) {
 	}
 
 	write("outputs:\n  - {match: HEADLESS-1, scale: 1.25}\nfrom_a_newer_lys_wm: true\n")
-	if _, err := ipc.Do(socket, ipc.Request{Request: wmipc.KindDispatch, Action: "reload"}); err != nil {
+	if err := wmclient.New(socket).Dispatch(t.Context(), "reload"); err != nil {
 		t.Fatalf("a file with one unknown key did not reload: %v", err)
 	}
 	if got := outputScale(t, socket); got != 1.25 {
@@ -358,7 +356,7 @@ func TestConfiguredSessionOverIPC(t *testing.T) {
 	}
 
 	write("outputs:\n  - {match: HEADLESS-1, scale: 1.25}\n")
-	if _, err := ipc.Do(socket, ipc.Request{Request: wmipc.KindDispatch, Action: "reload"}); err != nil {
+	if err := wmclient.New(socket).Dispatch(t.Context(), "reload"); err != nil {
 		t.Fatal(err)
 	}
 	if got := configProblems(t, socket); got.Rejected || len(got.Messages) != 0 {
@@ -381,8 +379,7 @@ func TestReloadPicksUpTheRuntimeOverridesAndRefusesABadOne(t *testing.T) {
 		}
 	}
 	reload := func() error {
-		_, err := ipc.Do(socket, ipc.Request{Request: wmipc.KindDispatch, Action: "reload"})
-		return err
+		return wmclient.New(socket).Dispatch(t.Context(), "reload")
 	}
 	write("outputs:\n  - {match: HEADLESS-1, scale: 1.5}\n")
 	if err := reload(); err != nil {
@@ -420,14 +417,10 @@ func TestReloadPicksUpTheRuntimeOverridesAndRefusesABadOne(t *testing.T) {
 	expectCleanExit(t, socket, done, "SIGTERM")
 }
 
-func configProblems(t *testing.T, socket string) ipc.ConfigProblems {
+func configProblems(t *testing.T, socket string) wmipc.ConfigProblems {
 	t.Helper()
-	result, err := ipc.Do(socket, ipc.Request{Request: wmipc.KindConfigProblems})
+	p, err := wmclient.New(socket).ConfigProblems(t.Context())
 	if err != nil {
-		t.Fatal(err)
-	}
-	var p ipc.ConfigProblems
-	if err := json.Unmarshal(result, &p); err != nil {
 		t.Fatal(err)
 	}
 	return p
@@ -446,7 +439,7 @@ func TestAConfigWithAnUnknownKeyStartsAndSaysSo(t *testing.T) {
 
 func TestTheExitActionEndsTheSession(t *testing.T) {
 	socket, _, done := startSession(t, "binds:\n  - {chord: SUPER + Delete, action: exit}\n")
-	if _, err := ipc.Do(socket, ipc.Request{Request: wmipc.KindDispatch, Action: "exit"}); err != nil {
+	if err := wmclient.New(socket).Dispatch(t.Context(), "exit"); err != nil {
 		t.Fatal(err)
 	}
 	expectCleanExit(t, socket, done, "exit")

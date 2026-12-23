@@ -228,7 +228,7 @@ func (m *cwsModule) closeIPC() {
 // workspaceWindows is what a workspace preview shows: the workspace's
 // windows, placed where lys-wm's geometry says on lys-wm.
 func (m *cwsModule) workspaceWindows(ws barview.Workspace) []previewWindow {
-	rects := map[uint64]wmipc.Rect{}
+	rects := map[wmipc.WindowID]wmipc.Rect{}
 	if m.kind == compositor.LysWM && m.ctx.Tasks != nil {
 		if windows, ok := m.ctx.Tasks.geometry(); ok {
 			for _, w := range windows {
@@ -241,7 +241,7 @@ func (m *cwsModule) workspaceWindows(ws barview.Workspace) []previewWindow {
 		if !w.hasWorkspace || w.workspace != ws.ID {
 			continue
 		}
-		rect, placed := rects[w.id]
+		rect, placed := rects[wmipc.WindowID(w.id)]
 		out = append(out, previewWindow{id: strconv.FormatUint(w.id, 10), title: w.app.Title, appID: w.app.AppID, rect: rect, hasRect: placed})
 	}
 	return out

@@ -3,10 +3,10 @@ package compositor
 import (
 	"time"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/output"
 	"github.com/stubbedev/lys/wm/internal/surface"
-	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
 var videoRates = [...]int{24, 25, 30, 48, 50, 60}
@@ -22,7 +22,7 @@ func videoRate(interval time.Duration) int {
 }
 
 func (c *Compositor) contentCap(b backend.Output, lone *surface.Surface) int {
-	if lone == nil || c.contentType(lone) != wm.ContentVideo {
+	if lone == nil || c.contentType(lone) != wmipc.ContentVideo {
 		return 0
 	}
 	hz := videoRate(c.timing.Interval(lone))

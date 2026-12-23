@@ -100,10 +100,10 @@ var recorderBuiltins = map[config.ShellBuiltin]func(*recorder.State){
 // the live config's idle.suspend-action says; a user's command through
 // the shell.
 type powerRunner struct {
-	system sessionctl.SystemBus
-	sleep  func() config.SleepAction
-	invoke func(func())
-	toast  func(label, icon string)
+	session sessionctl.Session
+	sleep   func() config.SleepAction
+	invoke  func(func())
+	toast   func(label, icon string)
 	// runShell runs a user's command line (ModuleContext.RunShell).
 	runShell func(line string)
 }
@@ -130,7 +130,7 @@ func (r powerRunner) run(a powermenu.Action, cmd config.PowerCommand) {
 }
 
 func (r powerRunner) builtin(ctx context.Context, b config.PowerBuiltin) error {
-	return sessionctl.Run(ctx, r.system, b, r.sleep())
+	return r.session.Run(ctx, b, r.sleep())
 }
 
 // runShellBuiltin handles the `lys-shell` audio verbs in-process, and

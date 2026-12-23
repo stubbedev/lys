@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/service/keytoggles"
 )
 
@@ -39,21 +40,25 @@ func TestLockChangesReportsEachChangedKeyWithItsNewState(t *testing.T) {
 }
 
 func TestLockKeySourceIsLysWMsOnLysWM(t *testing.T) {
-	if got := reflect.ValueOf(lockKeySource(compositor.LysWM)).Pointer(); got != reflect.ValueOf(lysWMLockKeys).Pointer() {
-		t.Error("on lys-wm the lock keys do not come from lys-wm")
+	f := newFakeLysWM(t)
+	stop, err := lockKeySource(compositor.LysWM, f.Client())(func(keytoggles.Event) {})
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer stop()
+	f.AwaitWatch(t)
 }
 
 func TestLockKeySourceIsEvdevElsewhere(t *testing.T) {
-	if got := reflect.ValueOf(lockKeySource(compositor.Sway)).Pointer(); got != reflect.ValueOf(evdevLockKeys).Pointer() {
+	if got := reflect.ValueOf(lockKeySource(compositor.Sway, wmclient.New(""))).Pointer(); got != reflect.ValueOf(evdevLockKeys).Pointer() {
 		t.Error("off lys-wm the lock keys do not come from evdev")
 	}
 }
 
-func startLysWMLockKeys(t *testing.T) <-chan keytoggles.Event {
+func startLysWMLockKeys(t *testing.T, wm *wmclient.Client) <-chan keytoggles.Event {
 	t.Helper()
 	events := make(chan keytoggles.Event, 8)
-	stop, err := lysWMLockKeys(func(e keytoggles.Event) { events <- e })
+	stop, err := lysWMLockKeys(wm, func(e keytoggles.Event) { events <- e })
 	if err != nil {
 		t.Fatalf("lysWMLockKeys: %v", err)
 	}
@@ -77,8 +82,8 @@ func expectLockEvents(t *testing.T, events <-chan keytoggles.Event, want ...keyt
 
 func TestLysWMLockKeysShowChangesNotTheSeed(t *testing.T) {
 	f := newFakeLysWM(t)
-	f.Result("locks", `{"caps":false,"num":true,"scroll":false}`)
-	events := startLysWMLockKeys(t)
+	f.Result(wmipc.KindLocks, `{"caps":false,"num":true,"scroll":false}`)
+	events := startLysWMLockKeys(t, f.Client())
 	f.AwaitWatch(t)
 	expectLockEvents(t, events)
 	f.Events <- `{"event":"locks","locks":{"caps":true,"num":true,"scroll":false}}`
@@ -94,7 +99,7 @@ func TestLysWMLockKeysShowChangesNotTheSeed(t *testing.T) {
 
 func TestLysWMLockKeysIgnoreOtherEvents(t *testing.T) {
 	f := newFakeLysWM(t)
-	events := startLysWMLockKeys(t)
+	events := startLysWMLockKeys(t, f.Client())
 	f.AwaitWatch(t)
 	f.Events <- `{"event":"layout","layout":{"index":1,"name":"German"}}`
 	f.Events <- `{"event":"locks","locks":{"caps":false,"num":false,"scroll":false}}`
@@ -103,13 +108,13 @@ func TestLysWMLockKeysIgnoreOtherEvents(t *testing.T) {
 
 func TestLysWMLockKeysFailWithoutALocksSeed(t *testing.T) {
 	for _, c := range []struct{ name, answer, want string }{
-		{"refused", `{"version":1,"error":"unknown request"}`, "seed the locks: lys-wm rejected locks: unknown request"},
-		{"empty", `{"version":1}`, "seed the locks: lys-wm: locks answered no result"},
+		{"refused", `{"version":2,"error":{"code":"unknown_request","message":"unknown request"}}`, "lys-wm: locks: unknown request"},
+		{"empty", `{"version":2}`, "lys-wm: locks: the answer holds no result"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFakeLysWM(t)
-			f.Answer("locks", c.answer)
-			stop, err := lysWMLockKeys(func(keytoggles.Event) { t.Error("a failed source reported a lock key") })
+			f.Answer(wmipc.KindLocks, c.answer)
+			stop, err := lysWMLockKeys(f.Client(), func(keytoggles.Event) { t.Error("a failed source reported a lock key") })
 			if err == nil {
 				stop()
 				t.Fatal("lysWMLockKeys succeeded without a locks seed")

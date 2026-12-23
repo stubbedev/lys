@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/loop"
@@ -18,7 +19,7 @@ import (
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
 )
 
-func contentRule(appID, title string, t wm.ContentType) wm.Rule {
+func contentRule(appID, title string, t wmipc.ContentType) wm.Rule {
 	r := wm.Rule{Match: wm.Match{AppID: regexp.MustCompile(appID)}, Content: &t}
 	if title != "" {
 		r.Match.Title = regexp.MustCompile(title)
@@ -26,10 +27,10 @@ func contentRule(appID, title string, t wm.ContentType) wm.Rule {
 	return r
 }
 
-func gameHints(on bool, shown, window wm.ContentType) func(*headless.Backend, *compositor.Compositor) bool {
+func gameHints(on bool, shown, window wmipc.ContentType) func(*headless.Backend, *compositor.Compositor) bool {
 	return func(b *headless.Backend, c *compositor.Compositor) bool {
 		o, ws := b.Outputs()[0], windowsOf(c)
-		return o.AdaptiveSync() == on && o.ContentType() == shown && len(ws) == 1 && ws[0].ContentType == window && ws[0].ContentSource == wm.ContentFromRule
+		return o.AdaptiveSync() == on && o.ContentType() == shown && len(ws) == 1 && ws[0].ContentType == window && ws[0].ContentSource == wmipc.ContentFromRule
 	}
 }
 
@@ -49,13 +50,13 @@ func TestAContentRuleMakesAnUntaggedXGameAGame(t *testing.T) {
 	h := start(t, setup{open: open, traced: true, xwayland: xReport(t), xIdle: defaultXIdleGrace, configure: func(cfg *compositor.Config) {
 		cfg.Decor.BorderWidth = 2
 		cfg.Outputs.Fallback.VRR = compositor.VRRFullscreen
-		cfg.Rules = []wm.Rule{contentRule(`^XGame$`, "", wm.ContentGame), contentRule(`^XGame$`, `^menu$`, wm.ContentNone)}
+		cfg.Rules = []wm.Rule{contentRule(`^XGame$`, "", wmipc.ContentGame), contentRule(`^XGame$`, `^menu$`, wmipc.ContentNone)}
 	}}, small)
 	xc := xDial(t, h)
 	win := xc.window(image.Rect(0, 0, 160, 100), 0xff0000, false, map[string][]byte{"WM_CLASS": []byte("xgame\x00XGame\x00"), "_NET_WM_NAME": []byte("level 1")})
 	h.Eventually("the X window a game by the rule", func(_ *headless.Backend, c *compositor.Compositor) bool {
 		ws := windowsOf(c)
-		return len(ws) == 1 && ws[0].ContentType == wm.ContentGame && ws[0].ContentSource == wm.ContentFromRule
+		return len(ws) == 1 && ws[0].ContentType == wmipc.ContentGame && ws[0].ContentSource == wmipc.ContentFromRule
 	})
 	state := func(add uint32) {
 		t.Helper()
@@ -80,7 +81,7 @@ func TestAContentRuleMakesAnUntaggedXGameAGame(t *testing.T) {
 		}
 	}
 	state(1)
-	h.Eventually("the fullscreen X game under VRR as a game", gameHints(true, wm.ContentGame, wm.ContentGame))
+	h.Eventually("the fullscreen X game under VRR as a game", gameHints(true, wmipc.ContentGame, wmipc.ContentGame))
 	before := xQuiesce(t, h, xc)
 	for i := range 100 {
 		rename(fmt.Sprintf("level %d", i+2))
@@ -93,11 +94,11 @@ func TestAContentRuleMakesAnUntaggedXGameAGame(t *testing.T) {
 		return nil
 	})
 	rename("menu")
-	h.Eventually("a title the none rule matches turning VRR and the game off", gameHints(false, wm.ContentNone, wm.ContentNone))
+	h.Eventually("a title the none rule matches turning VRR and the game off", gameHints(false, wmipc.ContentNone, wmipc.ContentNone))
 	rename("level 102")
-	h.Eventually("the game back", gameHints(true, wm.ContentGame, wm.ContentGame))
+	h.Eventually("the game back", gameHints(true, wmipc.ContentGame, wmipc.ContentGame))
 	state(0)
-	h.Eventually("leaving fullscreen clearing VRR and the content type", gameHints(false, wm.ContentNone, wm.ContentGame))
+	h.Eventually("leaving fullscreen clearing VRR and the content type", gameHints(false, wmipc.ContentNone, wmipc.ContentGame))
 }
 
 func xQuiesce(t *testing.T, h *Harness, xc *xclient) uint64 {
@@ -127,7 +128,7 @@ func TestAContentRuleOverridesAClientsGameTag(t *testing.T) {
 	s := fullscreenScanout(t, startAdaptive, func(cfg *compositor.Config) {
 		cfg.Outputs.Fallback.VRR = compositor.VRRFullscreen
 		cfg.Tearing = true
-		cfg.Rules = []wm.Rule{contentRule(`^lys-wm\.testclient$`, "", wm.ContentNone)}
+		cfg.Rules = []wm.Rule{contentRule(`^lys-wm\.testclient$`, "", wmipc.ContentNone)}
 	})
 	ct, err := contentTypeManager(t, s.c).GetSurfaceContentType(s.w.Surface)
 	if err != nil {
@@ -144,10 +145,10 @@ func TestAContentRuleOverridesAClientsGameTag(t *testing.T) {
 	s.h.Eventually("the game's frame", func(b *headless.Backend, _ *compositor.Compositor) bool { return commits(b) > before })
 	s.h.Do(func(b *headless.Backend, c *compositor.Compositor) error {
 		o, ws := b.Outputs()[0], windowsOf(c)
-		if o.AdaptiveSync() || o.ContentType() != wm.ContentNone || o.TearsFrames() {
+		if o.AdaptiveSync() || o.ContentType() != wmipc.ContentNone || o.TearsFrames() {
 			t.Errorf("a client tagged game under a content: none rule got VRR %v, content type %v, tearing %v, want none of them", o.AdaptiveSync(), o.ContentType(), o.TearsFrames())
 		}
-		if len(ws) != 1 || ws[0].ContentType != wm.ContentNone || ws[0].ContentSource != wm.ContentFromRule {
+		if len(ws) != 1 || ws[0].ContentType != wmipc.ContentNone || ws[0].ContentSource != wmipc.ContentFromRule {
 			t.Errorf("IPC reports %+v, want content none from the rule", ws)
 		}
 		return nil

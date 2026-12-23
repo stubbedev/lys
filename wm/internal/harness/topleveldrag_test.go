@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/ipc"
@@ -46,8 +47,8 @@ func startTabDrag(t *testing.T, h *Harness, a *party, at image.Point, attach fun
 	return d
 }
 
-func windowRect(h *Harness, id wm.WindowID) (ipc.Window, bool) {
-	var got ipc.Window
+func windowRect(h *Harness, id wm.WindowID) (wmipc.WindowDetails, bool) {
+	var got wmipc.WindowDetails
 	found := false
 	h.Do(func(_ *headless.Backend, c *compositor.Compositor) error {
 		for _, w := range windowsOf(c) {
@@ -66,7 +67,7 @@ func TestADraggedToplevelFollowsThePointerWithoutConfigures(t *testing.T) {
 	a := join(t, h, "a")
 	tab := a.c.Window("tab", quadrants)
 	tab.AwaitMapped("the tab window to map")
-	windows := query[[]ipc.Window](h, wmipc.KindWindows)
+	windows := query(h, (*wmclient.Client).WindowDetails)
 	idTab := windows[1].ID
 	offset := image.Pt(12, 7)
 	start := image.Pt(windows[0].Rect.X+40, windows[0].Rect.Y+40)
@@ -185,7 +186,7 @@ func TestADropTargetIsTheWindowUnderTheDraggedToplevel(t *testing.T) {
 	a := join(t, h, "a")
 	tab := a.c.Window("tab", quadrants)
 	tab.AwaitMapped("the tab window to map")
-	windows := query[[]ipc.Window](h, wmipc.KindWindows)
+	windows := query(h, (*wmclient.Client).WindowDetails)
 	under, origin := windows[0].Rect, windows[1].Rect
 	pressOn(h, a.c, a.in, image.Pt(origin.X+20, origin.Y+20))
 	m, err := cxtd.NewXdgToplevelDragManagerV1(a.c.Display, 1)

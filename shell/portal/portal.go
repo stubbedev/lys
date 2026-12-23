@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/toplevels"
 	"github.com/stubbedev/lys/shell/service/screenshare"
@@ -89,6 +90,8 @@ type Deps struct {
 	// Resolve is the installed apps the portal opens files and mail
 	// with, from the process's one app index (opener.Index.Wait).
 	Resolve func() opener.Resolver
+	// WM asks the session's lys-wm (wmclient.Session).
+	WM *wmclient.Client
 }
 
 // New builds the backend over d.
@@ -116,15 +119,16 @@ func newBackend(d Deps, shellBound time.Duration) *Backend {
 	// One Wayland connection serves every interface that needs the
 	// compositor, started by the first of them.
 	loop := &waylandLoop{}
+	wm := lysWM{d.WM}
 	sr := sessionRequests{requests: r, sessions: b.sessions}
-	b.screenCast = newScreenCast(sr, b.castReminder(), screenStreams{openDevice: openVulkanAllocator, now: d.Now}.start, loop.outputs)
+	b.screenCast = newScreenCast(sr, b.castReminder(), screenStreams{openDevice: openVulkanAllocator, now: d.Now}.start, loop.outputs, wm)
 	b.remote = newRemoteDesktop(sr, b.screenCast, compositorSeat(d.Getenv))
-	b.shares = newShares(conn, b.sessions)
+	b.shares = newShares(conn, b.sessions, wm.windowTitles)
 	b.clipboard = newClipboardBridge(conn, b.sessions, waylandClipboardStarter(loop))
 	b.shortcuts = newGlobalShortcuts(sr, permissions.ShortcutsPath(), waylandShortcutsStarter(loop), d.Now)
 	loop.onEnd(b.clipboard.loopEnded)
 	loop.onEnd(b.shortcuts.loopEnded)
-	b.input = offeredInputCapture(sr, loop)
+	b.input = offeredInputCapture(sr, loop, wm)
 	return b
 }
 

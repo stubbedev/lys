@@ -9,9 +9,9 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 
 // ErrNoSystemBus is a built-in that needs logind asked of a shell with
@@ -32,17 +32,24 @@ func On(conn *dbus.Conn) SystemBus {
 	}
 }
 
+// Session is the session its actions are asked of: logind over System,
+// and WM, its compositor, when that is lys-wm.
+type Session struct {
+	System SystemBus
+	WM     *wmclient.Client
+}
+
 // Run runs b: Lock has logind lock the session "auto" resolves to, whose
 // Lock signal the lock screen answers; Suspend sleeps the way sleep
 // names, as the idle policy's suspend does, and Reboot and PowerOff are
 // logind's, each asked of logind interactively, so where polkit needs
 // authentication the session's agent prompts and the action waits for
 // the answer, as long as ctx allows; Logout is Logout.
-func Run(ctx context.Context, system SystemBus, b config.PowerBuiltin, sleep config.SleepAction) error {
+func (s Session) Run(ctx context.Context, b config.PowerBuiltin, sleep config.SleepAction) error {
 	if b == config.PowerBuiltinLogout {
-		return Logout(ctx, system)
+		return s.Logout(ctx)
 	}
-	conn, err := system()
+	conn, err := s.System()
 	if err != nil {
 		return fmt.Errorf("%s: %w", b, err)
 	}
@@ -67,18 +74,18 @@ func Run(ctx context.Context, system SystemBus, b config.PowerBuiltin, sleep con
 
 // Logout ends the user's session: lys-wm's exit action while lys-wm
 // runs, else logind's Terminate of the session "auto" resolves to.
-func Logout(ctx context.Context, system SystemBus) error {
-	if err := logout(ctx, system); err != nil {
+func (s Session) Logout(ctx context.Context) error {
+	if err := s.logout(ctx); err != nil {
 		return fmt.Errorf("log out: %w", err)
 	}
 	return nil
 }
 
-func logout(ctx context.Context, system SystemBus) error {
-	if lyswm.IsRunning() {
-		return lyswm.Dispatch("exit")
+func (s Session) logout(ctx context.Context) error {
+	if s.WM.Found() {
+		return s.WM.Dispatch(ctx, "exit")
 	}
-	conn, err := system()
+	conn, err := s.System()
 	if err != nil {
 		return err
 	}

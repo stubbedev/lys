@@ -44,14 +44,14 @@ type Handler interface {
 	DispatchPrepared(a wm.Action, loaded func() error) error
 	PrepareDispatch(a wm.Action) func() error
 	Icon(w wm.WindowID, size int) (*image.RGBA, int, error)
-	CreateOutput(spec OutputSpec) (CreatedOutput, error)
+	CreateOutput(spec OutputSpec) (wmipc.CreatedOutput, error)
 	RemoveOutput(name string) error
-	Capture(send func(Event)) (CaptureSession, error)
+	Capture(send func(wmipc.CaptureEvent)) (CaptureSession, error)
 	PickWindow(answer func(*wm.WindowID, error)) (cancel func(), err error)
 	WorkspaceLayouts() []wm.WorkspaceLayout
 }
 
-type Upgrader func(req UpgradeRequest, conn *os.File, done func(UpgradeResult, error))
+type Upgrader func(params wmipc.UpgradeParams, conn *os.File, done func(wmipc.UpgradeResult, error))
 
 type watcher struct {
 	lines chan []byte
@@ -75,7 +75,7 @@ type Server struct {
 	resume   chan struct{}
 	watchers []*watcher
 	last     Snapshot
-	pending  []Event
+	pending  []wmipc.Event
 	changed  bool
 }
 
@@ -206,7 +206,7 @@ func (s *Server) OnUpgrade(u Upgrader) {
 	s.upgrade = u
 }
 
-func (s *Server) runUpgrade(conn *net.UnixConn, req UpgradeRequest) {
+func (s *Server) runUpgrade(conn *net.UnixConn, params wmipc.UpgradeParams) {
 	file, err := conn.File()
 	if err != nil {
 		s.reply(conn, nil, fmt.Errorf("ipc: keep the upgrade's connection: %w", err))
@@ -214,7 +214,7 @@ func (s *Server) runUpgrade(conn *net.UnixConn, req UpgradeRequest) {
 	}
 	defer file.Close()
 	type outcome struct {
-		result UpgradeResult
+		result wmipc.UpgradeResult
 		err    error
 	}
 	ch := make(chan outcome, 1)
@@ -222,7 +222,7 @@ func (s *Server) runUpgrade(conn *net.UnixConn, req UpgradeRequest) {
 		if s.upgrade == nil {
 			return struct{}{}, errors.New("this lys-wm cannot upgrade")
 		}
-		s.upgrade(req, file, func(r UpgradeResult, err error) { ch <- outcome{r, err} })
+		s.upgrade(params, file, func(r wmipc.UpgradeResult, err error) { ch <- outcome{r, err} })
 		return struct{}{}, nil
 	}); err != nil {
 		s.reply(conn, nil, err)
@@ -235,16 +235,12 @@ func (s *Server) runUpgrade(conn *net.UnixConn, req UpgradeRequest) {
 	}
 }
 
-func ReplyUpgrade(file *os.File, result UpgradeResult) error {
-	body, err := json.Marshal(result)
+func ReplyUpgrade(file *os.File, version int, result wmipc.UpgradeResult) error {
+	line, err := answerLine(version, result, nil)
 	if err != nil {
-		return fmt.Errorf("ipc: encode the upgrade's result: %w", err)
+		return err
 	}
-	line, err := json.Marshal(wmipc.Response{Version: wmipc.Version, Result: body})
-	if err != nil {
-		return fmt.Errorf("ipc: encode the upgrade's response: %w", err)
-	}
-	_, err = file.Write(append(line, '\n'))
+	_, err = file.Write(line)
 	return err
 }
 
@@ -295,7 +291,7 @@ func readLine(r *bufio.Reader) ([]byte, error) {
 	for {
 		frag, err := r.ReadSlice('\n')
 		if len(line)+len(frag) > maxRequest {
-			return nil, fmt.Errorf("%w: longer than %d bytes", ErrBadRequest, maxRequest)
+			return nil, fmt.Errorf("%w: longer than %d bytes", wmipc.ErrInvalid, maxRequest)
 		}
 		if !errors.Is(err, bufio.ErrBufferFull) {
 			if line == nil {
@@ -315,23 +311,28 @@ func write(conn *net.UnixConn, line []byte) error {
 	return err
 }
 
-func (s *Server) reply(conn *net.UnixConn, result any, failure error) {
-	resp := wmipc.Response{Version: wmipc.Version}
+func answerLine(version int, result any, failure error) ([]byte, error) {
+	resp := wmipc.Response[any]{Version: version}
 	if failure != nil {
-		resp.Error = failure.Error()
+		resp.Error = wmipc.Refusal(failure)
 	} else if result != nil {
-		body, err := json.Marshal(result)
-		if err != nil {
-			resp.Error = fmt.Sprintf("ipc: encode the result: %v", err)
-		}
-		resp.Result = body
+		resp.Result = &result
 	}
 	line, err := json.Marshal(resp)
 	if err != nil {
-		s.post(func() { s.report(fmt.Errorf("ipc: encode a response: %w", err)) })
+		return nil, fmt.Errorf("ipc: encode the answer: %w", err)
+	}
+	return append(line, '\n'), nil
+}
+
+func (s *Server) reply(conn *net.UnixConn, result any, failure error) {
+	line, err := answerLine(wmipc.Version, result, failure)
+	if err != nil {
+		s.post(func() { s.report(err) })
+		s.reply(conn, nil, err)
 		return
 	}
-	_ = write(conn, append(line, '\n'))
+	_ = write(conn, line)
 }
 
 func onLoop[T any](s *Server, f func() (T, error)) (T, error) {
@@ -384,12 +385,12 @@ func (s *Server) serve(conn *net.UnixConn) {
 }
 
 func (q queryRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
-	result, err := onLoop(s, func() (any, error) { return q.answer(s.handler.Snapshot()), nil })
+	result, err := onLoop(s, func() (any, error) { return q.answer(s.handler.Snapshot()) })
 	s.reply(conn, result, err)
 }
 
 func (w watchRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
-	s.watch(conn, w.snapshot, func() { s.reply(conn, nil, nil) })
+	s.watch(conn, w.Snapshot, func() { s.reply(conn, nil, nil) })
 }
 
 func (pickRequest) serve(s *Server, conn *net.UnixConn, r *bufio.Reader) {
@@ -402,7 +403,7 @@ func (i iconRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
 }
 
 func (u upgradeRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
-	s.runUpgrade(conn, UpgradeRequest(u))
+	s.runUpgrade(conn, wmipc.UpgradeParams(u))
 }
 
 func (captureRequest) serve(s *Server, conn *net.UnixConn, r *bufio.Reader) {
@@ -424,12 +425,12 @@ func (d dispatchRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
 }
 
 func (c createOutputRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
-	result, err := onLoop(s, func() (CreatedOutput, error) { return s.handler.CreateOutput(c.spec) })
+	result, err := onLoop(s, func() (wmipc.CreatedOutput, error) { return s.handler.CreateOutput(c.spec) })
 	s.reply(conn, result, err)
 }
 
 func (o removeOutputRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
-	_, err := onLoop(s, func() (any, error) { return nil, s.handler.RemoveOutput(o.name) })
+	_, err := onLoop(s, func() (any, error) { return nil, s.handler.RemoveOutput(o.Name) })
 	s.reply(conn, nil, err)
 }
 
@@ -448,7 +449,7 @@ type iconPixels struct {
 
 func (s *Server) icon(req iconRequest) (any, error) {
 	px, err := onLoop(s, func() (iconPixels, error) {
-		img, scale, err := s.handler.Icon(req.window, req.size)
+		img, scale, err := s.handler.Icon(req.Window, req.Size)
 		return iconPixels{img, scale}, err
 	})
 	if err != nil {
@@ -456,9 +457,9 @@ func (s *Server) icon(req iconRequest) (any, error) {
 	}
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, px.img); err != nil {
-		return nil, fmt.Errorf("ipc: encode the icon of window %d: %w", req.window, err)
+		return nil, fmt.Errorf("ipc: encode the icon of window %d: %w", req.Window, err)
 	}
-	return IconImage{Size: px.img.Bounds().Dx(), Scale: px.scale, PNG: buf.Bytes()}, nil
+	return wmipc.IconImage{Size: px.img.Bounds().Dx(), Scale: px.scale, PNG: buf.Bytes()}, nil
 }
 
 func (s *Server) WatcherFiles() ([]*os.File, error) {
@@ -544,11 +545,11 @@ func (s *Server) drop(w *watcher) {
 
 func (s *Server) Dispatched(a wm.Action) {
 	if len(s.watchers) > 0 {
-		s.Announce(DispatchEvent{Action: a.String()})
+		s.Announce(wmipc.DispatchEvent{Action: a.String()})
 	}
 }
 
-func (s *Server) Announce(e Event) {
+func (s *Server) Announce(e wmipc.Event) {
 	if len(s.watchers) > 0 {
 		s.pending = append(s.pending, e)
 	}
@@ -580,11 +581,11 @@ func (s *Server) publish() error {
 	return nil
 }
 
-func (s *Server) encode(buf []byte, events []Event, each func(line []byte)) []byte {
+func (s *Server) encode(buf []byte, events []wmipc.Event, each func(line []byte)) []byte {
 	for _, e := range events {
 		start := len(buf)
 		var err error
-		if buf, err = AppendEvent(buf, e); err != nil {
+		if buf, err = wmipc.AppendEvent(buf, e); err != nil {
 			s.report(err)
 			continue
 		}
@@ -626,11 +627,14 @@ func (s *Server) pickWindow(conn *net.UnixConn, r *bufio.Reader) {
 	}()
 	select {
 	case o := <-picked:
-		if o.id == nil {
+		switch {
+		case o.err != nil:
 			s.reply(conn, nil, o.err)
-			return
+		case o.id == nil:
+			s.reply(conn, nil, wmipc.NotFound("no window is under the click"))
+		default:
+			s.reply(conn, *o.id, nil)
 		}
-		s.reply(conn, *o.id, o.err)
 	case <-gone:
 		s.post(cancel)
 	case <-s.done:

@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/render/soft"
 	"github.com/stubbedev/lys/wm/internal/testclient"
@@ -23,20 +23,20 @@ func transformed(t render.Transform) func(*compositor.Config) {
 	return func(cfg *compositor.Config) { cfg.Outputs.Fallback.Transform = &t }
 }
 
-func twoWindows(t *testing.T, h *Harness) (*soft.Buffer, []ipc.Window) {
+func twoWindows(t *testing.T, h *Harness) (*soft.Buffer, []wmipc.WindowDetails) {
 	t.Helper()
 	c := testclient.Connect(t, h.Socket())
 	a := c.Window("a", quadrants)
 	a.AwaitMapped("a to map")
 	b := c.Window("b", testclient.Fill(0, 0x80, 0xff))
 	b.AwaitMapped("b to map")
-	for _, w := range query[[]ipc.Window](h, wmipc.KindWindows) {
+	for _, w := range query(h, (*wmclient.Client).WindowDetails) {
 		drawn := map[string]*testclient.Window{"a": a, "b": b}[w.Title]
 		c.DispatchUntil(w.Title+" drawn at its tile", func() bool { return drawn.Logical == image.Pt(w.Rect.Width, w.Rect.Height) })
 	}
 	a.Stop()
 	quiesce(t, h, c, b)
-	return h.Rendered(0), query[[]ipc.Window](h, wmipc.KindWindows)
+	return h.Rendered(0), query(h, (*wmclient.Client).WindowDetails)
 }
 
 func upright(t *testing.T, buf *soft.Buffer, tr render.Transform) *soft.Buffer {
@@ -60,7 +60,7 @@ func upright(t *testing.T, buf *soft.Buffer, tr render.Transform) *soft.Buffer {
 	return out
 }
 
-func rects(ws []ipc.Window) []wmipc.Rect {
+func rects(ws []wmipc.WindowDetails) []wmipc.Rect {
 	out := make([]wmipc.Rect, len(ws))
 	for i, w := range ws {
 		out[i] = w.Rect
@@ -110,7 +110,7 @@ func TestTheWorldIsToldTheTransformAndPointersFollowIt(t *testing.T) {
 	t.Parallel()
 	h := StartWith(t, transformed(render.Rotate90), small)
 	c := testclient.Connect(t, h.Socket())
-	outputs := query[[]ipc.Output](h, wmipc.KindOutputs)
+	outputs := query(h, (*wmclient.Client).Outputs)
 	if len(outputs) != 1 || outputs[0].Transform != "90" || outputs[0].Rect != (wmipc.Rect{Width: small.Size.Y, Height: small.Size.X}) {
 		t.Fatalf("outputs %+v", outputs)
 	}
@@ -143,7 +143,7 @@ func TestRotatingAtRuntimeRetilesOnce(t *testing.T) {
 	rotated := render.Rotate90
 	cfg.Outputs.Fallback.Transform = &rotated
 	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error { return comp.Reconfigure(cfg) })
-	if _, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: "submap done"}); err != nil {
+	if err := h.lysWM().Dispatch(t.Context(), "submap done"); err != nil {
 		t.Fatal(err)
 	}
 	var got []streamed
@@ -160,7 +160,7 @@ func TestRotatingAtRuntimeRetilesOnce(t *testing.T) {
 	if len(moved) != 2 || moved[1]+moved[2] != 2 {
 		t.Fatalf("rotating moved windows %v, want each once: %s", moved, raws(got))
 	}
-	windows := query[[]ipc.Window](h, wmipc.KindWindows)
+	windows := query(h, (*wmclient.Client).WindowDetails)
 	for _, w := range windows {
 		if w.Rect.Height != desktop.Size.X || w.Rect.Width != desktop.Size.Y/2 {
 			t.Fatalf("on the portrait output window %d tiles at %+v", w.ID, w.Rect)
@@ -176,7 +176,7 @@ func TestReservedAreasKeepWindowsOut(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("kept", quadrants)
 	w.AwaitMapped("the window to map")
-	if got := query[ipc.Window](h, wmipc.KindActiveWindow).Rect; got != (wmipc.Rect{X: 20, Y: 10, Width: small.Size.X - 20, Height: small.Size.Y - 15}) {
+	if got := query(h, (*wmclient.Client).ActiveWindowDetails).Rect; got != (wmipc.Rect{X: 20, Y: 10, Width: small.Size.X - 20, Height: small.Size.Y - 15}) {
 		t.Fatalf("the window tiles at %+v", got)
 	}
 }
@@ -190,11 +190,11 @@ func TestAMirrorShowsItsSourceWithOneDrawAndNoWorkspaces(t *testing.T) {
 	w := c.Window("shown", quadrants)
 	w.AwaitMapped("the window to map")
 	quiesce(t, h, c, w)
-	outputs := query[[]ipc.Output](h, wmipc.KindOutputs)
+	outputs := query(h, (*wmclient.Client).Outputs)
 	if len(outputs) != 2 || outputs[1].Name != "HEADLESS-2" || outputs[1].MirrorOf != "HEADLESS-1" || outputs[0].MirrorOf != "" {
 		t.Fatalf("outputs %+v", outputs)
 	}
-	for _, ws := range query[[]ipc.Workspace](h, wmipc.KindWorkspaces) {
+	for _, ws := range query(h, (*wmclient.Client).Workspaces) {
 		if ws.Output != "HEADLESS-1" {
 			t.Fatalf("workspace %+v is on the mirror", ws)
 		}

@@ -25,10 +25,10 @@ type OutputMove struct {
 // still waiting for one, by app in document order.
 type restoration struct {
 	layouts []wmipc.WorkspaceLayout
-	home    map[uint64]int
-	placed  map[uint64]uint64
-	taken   map[uint64]bool
-	pending map[string][]uint64
+	home    map[wmipc.WindowID]int
+	placed  map[wmipc.WindowID]wmipc.WindowID
+	taken   map[wmipc.WindowID]bool
+	pending map[string][]wmipc.WindowID
 	order   []string
 	moves   []OutputMove
 }
@@ -39,8 +39,8 @@ func newRestoration(l Layout, outputs []wmipc.Output, running []wmipc.Window) (*
 		return nil, err
 	}
 	r := &restoration{
-		home: map[uint64]int{}, placed: map[uint64]uint64{}, taken: map[uint64]bool{},
-		pending: map[string][]uint64{}, moves: moves,
+		home: map[wmipc.WindowID]int{}, placed: map[wmipc.WindowID]wmipc.WindowID{}, taken: map[wmipc.WindowID]bool{},
+		pending: map[string][]wmipc.WindowID{}, moves: moves,
 	}
 	for i, w := range l.doc.Workspaces {
 		target := targets[w.Output]
@@ -137,7 +137,7 @@ func (r *restoration) match(recorded []RecordedWindow, running []wmipc.Window) {
 	}
 }
 
-func (r *restoration) rename(id uint64) (uint64, bool) {
+func (r *restoration) rename(id wmipc.WindowID) (wmipc.WindowID, bool) {
 	now, ok := r.placed[id]
 	return now, ok
 }

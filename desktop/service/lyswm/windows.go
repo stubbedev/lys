@@ -1,12 +1,13 @@
 package lyswm
 
 import (
-	"encoding/json"
+	"context"
 	"fmt"
 	"slices"
 	"sync"
 
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 
 // windowEvents are the events that change a window the windows result
@@ -27,17 +28,17 @@ type WindowsWatcher struct {
 }
 
 // WatchWindows opens the event stream and follows the windows.
-func WatchWindows() (*WindowsWatcher, error) {
+func WatchWindows(ctx context.Context, wm *wmclient.Client) (*WindowsWatcher, error) {
 	ww := &WindowsWatcher{}
 	seed := func() error {
-		windows, err := Windows()
+		windows, err := wm.Windows(ctx)
 		if err != nil {
 			return fmt.Errorf("seed the windows: %w", err)
 		}
 		ww.windows = windows
 		return nil
 	}
-	w, err := watch(windowEvents, watchHooks{seed: seed, onEvent: ww.apply})
+	w, err := watch(ctx, wm, windowEvents, follower{seed: seed, ticks: applied(ww.apply)})
 	if err != nil {
 		return nil, err
 	}
@@ -60,83 +61,47 @@ func (w *WindowsWatcher) Windows() []wmipc.Window {
 	return out
 }
 
-func (w *WindowsWatcher) apply(e event) {
-	if !slices.Contains(windowEvents, e.Event) {
-		return
-	}
+func (w *WindowsWatcher) apply(e wmipc.Event) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	switch e.Event {
-	case wmipc.EventOpen:
-		var opened wmipc.Window
-		if json.Unmarshal(e.Window, &opened) != nil {
+	switch e := e.(type) {
+	case wmipc.OpenEvent:
+		if i := w.index(e.Window.ID); i >= 0 {
+			w.windows[i] = e.Window.Window
 			return
 		}
-		if i := w.index(opened.ID); i >= 0 {
-			w.windows[i] = opened
-			return
-		}
-		w.windows = append(w.windows, opened)
-	case wmipc.EventFocus:
-		var focused *uint64
-		if json.Unmarshal(e.Window, &focused) != nil {
-			return
-		}
+		w.windows = append(w.windows, e.Window.Window)
+	case wmipc.CloseEvent:
+		w.windows = slices.DeleteFunc(w.windows, func(win wmipc.Window) bool { return win.ID == e.Window })
+	case wmipc.FocusEvent:
 		for i := range w.windows {
-			w.windows[i].Focused = focused != nil && w.windows[i].ID == *focused
+			w.windows[i].Focused = e.Window != nil && w.windows[i].ID == *e.Window
 		}
-	default:
-		var id uint64
-		if json.Unmarshal(e.Window, &id) != nil {
-			return
-		}
-		i := w.index(id)
-		if i < 0 {
-			return
-		}
-		if e.Event == wmipc.EventClose {
-			w.windows = slices.Delete(w.windows, i, i+1)
-			return
-		}
-		e.update(&w.windows[i])
+	case wmipc.MoveEvent:
+		w.update(e.Window, func(win *wmipc.Window) { win.Workspace = e.Workspace })
+	case wmipc.TitleEvent:
+		w.update(e.Window, func(win *wmipc.Window) { win.Title = e.Title })
+	case wmipc.AppIDEvent:
+		w.update(e.Window, func(win *wmipc.Window) { win.AppID = e.AppID })
+	case wmipc.RectEvent:
+		w.update(e.Window, func(win *wmipc.Window) { win.Output, win.Rect = e.Output, e.Rect })
+	case wmipc.UrgentEvent:
+		w.update(e.Window, func(win *wmipc.Window) { win.Urgent = e.Urgent })
+	case wmipc.MinimizedEvent:
+		w.update(e.Window, func(win *wmipc.Window) { win.Minimized = e.Minimized })
+	case wmipc.AsleepEvent:
+		w.update(e.Window, func(win *wmipc.Window) { win.Asleep = e.Asleep })
+	case wmipc.StackEvent:
+		w.update(e.Window, func(win *wmipc.Window) { win.Stack = e.Stack })
 	}
 }
 
-func (w *WindowsWatcher) index(id uint64) int {
+func (w *WindowsWatcher) index(id wmipc.WindowID) int {
 	return slices.IndexFunc(w.windows, func(win wmipc.Window) bool { return win.ID == id })
 }
 
-// update sets the field a per-window event reports.
-func (e event) update(win *wmipc.Window) {
-	switch e.Event {
-	case wmipc.EventMove:
-		setFrom(&win.Workspace, e.Workspace)
-	case wmipc.EventTitle:
-		setFrom(&win.Title, e.Title)
-	case wmipc.EventAppID:
-		setFrom(&win.AppID, e.AppID)
-	case wmipc.EventRect:
-		var output string
-		if json.Unmarshal(e.Output, &output) == nil {
-			win.Output = output
-		}
-		setFrom(&win.Rect, e.Rect)
-	case wmipc.EventUrgent:
-		setFrom(&win.Urgent, e.Urgent)
-	case wmipc.EventMinimized:
-		setFrom(&win.Minimized, e.Minimized)
-	case wmipc.EventAsleep:
-		setFrom(&win.Asleep, e.Asleep)
-	case wmipc.EventStack:
-		var stack *int
-		if json.Unmarshal(e.Stack, &stack) == nil {
-			win.Stack = stack
-		}
-	}
-}
-
-func setFrom[T any](field *T, value *T) {
-	if value != nil {
-		*field = *value
+func (w *WindowsWatcher) update(id wmipc.WindowID, set func(*wmipc.Window)) {
+	if i := w.index(id); i >= 0 {
+		set(&w.windows[i])
 	}
 }

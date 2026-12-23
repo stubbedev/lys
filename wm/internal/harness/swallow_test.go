@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 )
 
@@ -60,13 +60,13 @@ func (c swallowChild) stop() {
 	_ = c.cmd.Wait()
 }
 
-func windowTitled(h *Harness, title string) (ipc.Window, bool) {
-	for _, w := range query[[]ipc.Window](h, wmipc.KindWindows) {
+func windowTitled(h *Harness, title string) (wmipc.WindowDetails, bool) {
+	for _, w := range query(h, (*wmclient.Client).WindowDetails) {
 		if w.Title == title {
 			return w, true
 		}
 	}
-	return ipc.Window{}, false
+	return wmipc.WindowDetails{}, false
 }
 
 func TestATerminalIsSwallowedByTheWindowStartedFromIt(t *testing.T) {
@@ -87,7 +87,7 @@ func TestATerminalIsSwallowedByTheWindowStartedFromIt(t *testing.T) {
 			other.AwaitMapped("other to map")
 			term := c.Window("term", fillBlue)
 			term.AwaitMapped("the terminal to map")
-			h.settled(c, "both tiled", func(ipc.Window) bool { return true }, "term")
+			h.settled(c, "both tiled", func(wmipc.WindowDetails) bool { return true }, "term")
 			tile, _ := windowTitled(h, "term")
 
 			child := startSwallowChild(t, h)
@@ -112,9 +112,9 @@ func TestATerminalIsSwallowedByTheWindowStartedFromIt(t *testing.T) {
 			}
 
 			h.ctl("swallow off")
-			h.settled(c, "both shown", func(w ipc.Window) bool { return w.SwallowedBy == 0 }, "term")
+			h.settled(c, "both shown", func(w wmipc.WindowDetails) bool { return w.SwallowedBy == 0 }, "term")
 			h.ctl("swallow on")
-			h.settled(c, "hidden again", func(w ipc.Window) bool { return w.SwallowedBy != 0 }, "term")
+			h.settled(c, "hidden again", func(w wmipc.WindowDetails) bool { return w.SwallowedBy != 0 }, "term")
 
 			child.stop()
 			h.Eventually("the viewer to close", func(_ *headless.Backend, comp *compositor.Compositor) bool {

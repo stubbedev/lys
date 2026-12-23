@@ -29,6 +29,7 @@ import (
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wallclock"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/login/internal/auth"
@@ -156,7 +157,7 @@ func Run(cfg *config.Config, stdout io.Writer, standby io.Reader, vaultHelper []
 		Battery:          watches.battery(dialSystemBus),
 		Fingerprint:      watches.fingerprint(auth.CurrentUsername()),
 		OnKeyboardLayout: a.OnKeyboardLayout,
-		NextLayout:       layouts.Switcher("lock"),
+		NextLayout:       layouts.Switcher("lock", wmclient.Session(os.Getenv)),
 		LabelLayouts:     layouts.LabeledOnSystem,
 		SwitchUser:       switchUser(cfg.Login.Lock.ShowSwitchUser),
 	}

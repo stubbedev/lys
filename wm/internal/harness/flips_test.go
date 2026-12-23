@@ -4,16 +4,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 )
 
 func flips(t *testing.T, h *Harness) uint64 {
 	t.Helper()
-	counts := query[[]ipc.OutputFlips](h, wmipc.KindFlips)
+	counts := query(h, (*wmclient.Client).Flips)
 	if len(counts) != 1 || counts[0].Output != "HEADLESS-1" {
 		t.Fatalf("flips %+v, want HEADLESS-1's alone", counts)
 	}

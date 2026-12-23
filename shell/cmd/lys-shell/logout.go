@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"os"
 
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/internal/cli"
 	"github.com/stubbedev/lys/shell/service/sessionctl"
 )
@@ -23,11 +25,12 @@ func logoutCommand() *cli.Command {
 					_ = conn.Close()
 				}
 			}()
-			return sessionctl.Logout(ctx, func() (*dbus.Conn, error) {
+			session := sessionctl.Session{WM: wmclient.Session(os.Getenv), System: func() (*dbus.Conn, error) {
 				c, err := logind.Dial(ctx)
 				conn = c
 				return c, err
-			})
+			}}
+			return session.Logout(ctx)
 		},
 	}
 }

@@ -10,7 +10,6 @@ import (
 	"strconv"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -163,9 +162,9 @@ func (s *energySection) row(r energy.Report, a energy.App, windows []wmipc.Windo
 	row.AddClass("battery-energy-app")
 	var buttons []*widget.Button
 	if shown {
-		id := strconv.FormatUint(w.ID, 10)
+		id := strconv.FormatUint(uint64(w.ID), 10)
 		show := dropdownButton(widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, i18n.T("dropdown-battery-energy-show"), 0), func() {
-			serviceWrite(s.ctx, func(context.Context) error { return lyswm.Dispatch("focuswindow " + id) }, func(err error) {
+			serviceWrite(s.ctx, func(ctx context.Context) error { return s.ctx.WM.Dispatch(ctx, "focuswindow "+id) }, func(err error) {
 				if err != nil {
 					toastFailure(s.ctx.Toast, "energy", i18n.T("dropdown-battery-energy-show-failed", i18n.Str("app", name)), err)
 				}

@@ -1,20 +1,21 @@
 package portal
 
 import (
+	"context"
 	"slices"
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/lib/pipewire/pwtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 
-// lysWMGeometry is the outputs' logical geometry as lys-wm reports it.
-func lysWMGeometry() ([]outputGeometry, error) {
-	outputs, err := lyswm.Outputs()
+// geometry is the outputs' logical geometry as lys-wm reports it.
+func (l lysWM) geometry() ([]outputGeometry, error) {
+	outputs, err := l.client.Outputs(context.Background())
 	geometry := make([]outputGeometry, 0, len(outputs))
 	for _, o := range outputs {
 		geometry = append(geometry, outputGeometry{name: o.Name, x: int32(o.Rect.X), y: int32(o.Rect.Y), width: int32(o.Rect.Width), height: int32(o.Rect.Height)})
@@ -22,9 +23,9 @@ func lysWMGeometry() ([]outputGeometry, error) {
 	return geometry, err
 }
 
-func lysWMOutput(t *testing.T, name string) (wmipc.Output, bool) {
+func lysWMOutput(t *testing.T, wm *wmclient.Client, name string) (wmipc.Output, bool) {
 	t.Helper()
-	outputs, err := lyswm.Outputs()
+	outputs, err := wm.Outputs(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,9 +39,10 @@ func lysWMOutput(t *testing.T, name string) (wmipc.Output, bool) {
 // On a real lys-wm, a virtual source adds an output lys-wm lists, the
 // stream is that output's size, and closing the session removes it.
 func TestScreenCastVirtualOnLysWM(t *testing.T) {
+	var wm *wmclient.Client
 	r := newRig(t, func(b *Backend) {
-		lyswmtest.Headless(t)
-		b.screenCast = newScreenCast(sessionRequestsOf(b), b.castReminder(), screenStreams{openDevice: openVulkanAllocator, now: time.Now}.start, lysWMGeometry)
+		wm = lyswmtest.Headless(t)
+		b.screenCast = newScreenCast(sessionRequestsOf(b), b.castReminder(), screenStreams{openDevice: openVulkanAllocator, now: time.Now}.start, lysWM{wm}.geometry, lysWM{wm})
 	})
 	pwtest.Start(t)
 	serveDialogs(t, r, true)
@@ -55,7 +57,7 @@ func TestScreenCastVirtualOnLysWM(t *testing.T) {
 	if code != ResponseSuccess {
 		t.Fatalf("Start = %d", code)
 	}
-	out, ok := lysWMOutput(t, "VIRT-1")
+	out, ok := lysWMOutput(t, wm, "VIRT-1")
 	if !ok || out.Mode != (wmipc.Mode{Width: 1920, Height: 1080, RefreshMHz: virtualRefreshMHz}) || out.Scale != virtualScale {
 		t.Fatalf("lys-wm lists the virtual output as %+v (%v)", out, ok)
 	}
@@ -77,7 +79,7 @@ func TestScreenCastVirtualOnLysWM(t *testing.T) {
 	if err := r.client.Object(BusName, sessA).Call(SessionIface+".Close", 0).Err; err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := lysWMOutput(t, "VIRT-1"); ok {
+	if _, ok := lysWMOutput(t, wm, "VIRT-1"); ok {
 		t.Fatal("the virtual output outlived its session")
 	}
 }

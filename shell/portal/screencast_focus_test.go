@@ -4,17 +4,16 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/wmipc"
 )
 
 const twoOutputsDP2Focused = `[{"name":"DP-1","rect":{"x":0,"y":0,"width":1280,"height":720},"focused":false},` +
 	`{"name":"DP-2","rect":{"x":1280,"y":0,"width":1920,"height":1080},"focused":true}]`
 
 func TestAMonitorRequestOnLysWMSharesTheFocusedOutputWithoutThePicker(t *testing.T) {
-	r, f := castRig(t)
-	wm := lyswmtest.Start(t)
-	wm.Result("outputs", twoOutputsDP2Focused)
+	r, f, wm := lysWMCastRig(t)
+	wm.Result(wmipc.KindOutputs, twoOutputsDP2Focused)
 	p := serveSharePicker(t, r, "/screen:DP-1")
 	r.castSession(t, Vardict{"persist_mode": dbus.MakeVariant(uint32(2))})
 	code, res := r.castStart(t)
@@ -70,9 +69,8 @@ func TestSeveralSourcesOrNoShownWindowStillAskThePickerOnLysWM(t *testing.T) {
 		"several monitors": {"multiple": dbus.MakeVariant(true)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r, _ := castRig(t)
-			wm := lyswmtest.Start(t)
-			wm.Result("outputs", twoOutputsDP2Focused)
+			r, _, wm := lysWMCastRig(t)
+			wm.Result(wmipc.KindOutputs, twoOutputsDP2Focused)
 			p := serveSharePicker(t, r, "")
 			r.castSession(t, options)
 			if code, _ := r.castStart(t); code != ResponseCancelled {
@@ -86,9 +84,8 @@ func TestSeveralSourcesOrNoShownWindowStillAskThePickerOnLysWM(t *testing.T) {
 }
 
 func TestAFocusedOutputLysWMDoesNotListAsksThePicker(t *testing.T) {
-	r, f := castRig(t)
-	wm := lyswmtest.Start(t)
-	wm.Result("outputs", `[{"name":"HDMI-A-1","focused":true}]`)
+	r, f, wm := lysWMCastRig(t)
+	wm.Result(wmipc.KindOutputs, `[{"name":"HDMI-A-1","focused":true}]`)
 	p := serveSharePicker(t, r, "/screen:DP-1")
 	r.castSession(t, Vardict{})
 	if code, _ := r.castStart(t); code != ResponseSuccess {

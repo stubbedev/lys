@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 	"github.com/stubbedev/lys/ui/app"
@@ -780,10 +781,9 @@ const stackedWindows = `[{"id":9,"output":"DP-1","rect":{"x":40,"y":40,"width":1
 // DP-2 focused, and the share picker replying grid.
 func windowRig(t *testing.T, grid string) (*rig, *fakeStarts, *fakeSharePicker) {
 	t.Helper()
-	r, f := castRig(t)
-	wm := lyswmtest.Start(t)
-	wm.Result("outputs", twoOutputsDP2Focused)
-	wm.Result("windows", stackedWindows)
+	r, f, wm := lysWMCastRig(t)
+	wm.Result(wmipc.KindOutputs, twoOutputsDP2Focused)
+	wm.Result(wmipc.KindWindows, stackedWindows)
 	return r, f, serveSharePicker(t, r, grid)
 }
 
@@ -935,12 +935,14 @@ func TestWindowRequestsTheClickToPickCannotServeAskThePicker(t *testing.T) {
 		"for a monitor only": {lysWM: true, windows: stackedWindows, options: Vardict{"multiple": dbus.MakeVariant(true)}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r, _ := castRig(t)
+			f := failingStarts()
 			if tc.lysWM {
 				wm := lyswmtest.Start(t)
-				wm.Result("outputs", twoOutputsDP2Focused)
-				wm.Result("windows", tc.windows)
+				f.wm = wm.Client()
+				wm.Result(wmipc.KindOutputs, twoOutputsDP2Focused)
+				wm.Result(wmipc.KindWindows, tc.windows)
 			}
+			r := castRigOf(t, f)
 			p := serveSharePicker(t, r, "/window:lys-wm-3")
 			p.click.Store(&windowClick{output: "DP-1", at: image.Pt(200, 200)})
 			r.castSession(t, tc.options)

@@ -4,6 +4,7 @@ import (
 	"log"
 
 	"github.com/stubbedev/lys/desktop/compositor"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/lib/xdg"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
@@ -35,6 +36,6 @@ func newLauncherLayouts(k compositor.Kind, env xdg.Env, clock timeclock.Clock) *
 
 // keeper is the layouts service over the running lys-wm, launching the
 // apps a restore misses with launch.
-func (l *launcherLayouts) keeper(launch layouts.DesktopLauncher) search.LayoutKeeper {
-	return layouts.New(layouts.LysWM{}, layouts.NewFileStore(l.path), launch, l.clock, layouts.DefaultWait)
+func (l *launcherLayouts) keeper(wm *wmclient.Client, launch layouts.DesktopLauncher) search.LayoutKeeper {
+	return layouts.New(layouts.LysWM{Client: wm}, layouts.NewFileStore(l.path), launch, l.clock, layouts.DefaultWait)
 }

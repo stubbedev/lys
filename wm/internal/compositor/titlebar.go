@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/stubbedev/lys/wm/internal/ipc"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/output"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/surface"
@@ -223,7 +223,7 @@ func (c *Compositor) pressTitlebar(button uint32) (bool, error) {
 		c.consumed = append(c.consumed, button)
 		if c.ipcEvents != nil {
 			at := c.cursor.pixel()
-			c.ipcEvents.Announce(ipc.WindowMenuEvent{Window: w.id, X: at.X, Y: at.Y})
+			c.ipcEvents.Announce(wmipc.WindowMenuEvent{Window: w.id, X: at.X, Y: at.Y})
 		}
 		return true, nil
 	case btnLeft:

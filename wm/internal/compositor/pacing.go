@@ -4,6 +4,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/committiming"
 	"github.com/stubbedev/lys/wm/internal/contenttype"
 	"github.com/stubbedev/lys/wm/internal/fifo"
@@ -49,7 +50,7 @@ func (c *Compositor) tears(s *surface.Surface) bool {
 	case tearingcontrol.Vsync:
 		return false
 	}
-	return c.contentType(s) == wm.ContentGame
+	return c.contentType(s) == wmipc.ContentGame
 }
 
 func (c *Compositor) nextFlip(s *surface.Surface) (time.Duration, bool) {

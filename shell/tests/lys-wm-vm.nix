@@ -106,7 +106,7 @@ let
         return any(l["namespace"] == "lys-shell-launcher" for l in json.loads(clip_run("lys-wmctl layers")))
 
     def active_app():
-        return (json.loads(clip_run("lys-wmctl activewindow")) or {}).get("app_id")
+        return next((w["app_id"] for w in json.loads(clip_run("lys-wmctl windows")) if w["focused"]), None)
 
     try:
         with subtest("a copy outlives the client that made it"):
@@ -335,6 +335,9 @@ in
         def wmctl(args):
             return json.loads(run(f"lys-wmctl {args}"))
 
+        def focused(field):
+            return next((w[field] for w in wmctl("windows") if w["focused"]), None)
+
         def dispatch(action):
             run(f"lys-wmctl dispatch {action}")
 
@@ -468,7 +471,7 @@ in
         out = next(o for o in outputs() if o["name"] == foot["output"])
         if foot["rect"]["y"] - out["rect"]["y"] < 20:
             raise Exception(f"the window starts at {foot['rect']} on {out}: the bar reserves no space")
-        wait("foot focused", lambda: wmctl("activewindow") is not None and wmctl("activewindow")["app_id"] == "foot")
+        wait("foot focused", lambda: focused("app_id") == "foot")
         if "/app.slice/" not in cgroup("foot"):
             raise Exception(f"foot runs in {cgroup('foot')}, want a scope under app.slice")
         time.sleep(2)
@@ -488,7 +491,7 @@ in
         titled = region(*title_strip(out))
         machine.send_chars("PS1='$ '\n")
         machine.send_chars("printf '\\033]2;renamed-by-test\\007'\n")
-        wait("the new title", lambda: (wmctl("activewindow") or {}).get("title") == "renamed-by-test")
+        wait("the new title", lambda: focused("title") == "renamed-by-test")
         wait("the bar to show the new title", lambda: region(*title_strip(out)) != titled, tries=20)
         shot("03-title-renamed")
 
@@ -549,7 +552,7 @@ in
         typed_reaches_foot("key-beside-dropdown")
         if region(*below_clock) != opened:
             raise Exception("a key typed beside the open dropdown closed or changed it")
-        if (wmctl("activewindow") or {}).get("app_id") != "foot":
+        if focused("app_id") != "foot":
             raise Exception("the open dropdown took the focus from foot")
 
         click(*away)
@@ -562,7 +565,7 @@ in
         reopened = settled(below_clock)
         machine.send_key("esc")
         wait("Esc beside the dropdown to close it", lambda: region(*below_clock) != reopened, tries=20)
-        if (wmctl("activewindow") or {}).get("app_id") != "foot":
+        if focused("app_id") != "foot":
             raise Exception("Esc beside the dropdown took the focus from foot")
         typed_reaches_foot("esc-beside")
 
@@ -597,7 +600,7 @@ in
         shot("08-cli-toast")
 
         dispatch("workspace " + str(foot["workspace"]))
-        wait("foot focused again", lambda: (wmctl("activewindow") or {}).get("app_id") == "foot")
+        wait("foot focused again", lambda: focused("app_id") == "foot")
         saved = run(f"lys-shell screenshot output {out['name']}").strip()
         print(saved)
         path = saved.removeprefix("Screenshot saved to ")

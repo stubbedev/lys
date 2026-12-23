@@ -288,7 +288,7 @@ var Actions = []ActionSpec{
 	},
 	{
 		Name:    "dismissconfignotice",
-		Summary: "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl configproblems` still lists the config problems, and the next reload shows what it finds.",
+		Summary: "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl config_problems` still lists the config problems, and the next reload shows what it finds.",
 		parse:   bare(DismissConfigNoticeAction{}),
 	},
 	{
@@ -303,7 +303,7 @@ var Actions = []ActionSpec{
 	},
 	{
 		Name: "switchlayout", Args: "<n>",
-		Summary: "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing.",
+		Summary: "Switch the keyboard to its layout n, counting from 0 in the order the `keyboard_layouts` query lists them; an n past the last layout is refused and changes nothing.",
 		parse: func(spec ActionSpec, args []string, _ string) (Action, error) {
 			if err := exactly(spec, args, 1); err != nil {
 				return nil, err

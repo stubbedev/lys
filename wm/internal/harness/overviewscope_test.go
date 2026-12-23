@@ -83,7 +83,7 @@ func TestTheAppScopeListsOneAppAcrossWorkspacesAndOutputs(t *testing.T) {
 	h.clickAt(h.tileCentre(fire2))
 	h.expectOverview(false)
 	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
-		if got := comp.Snapshot().Outputs[0].Workspace; got != away {
+		if got := comp.Snapshot().Outputs[0].Workspace; got != int(away) {
 			t.Errorf("clicking fire2 shows workspace %d, want its %d", got, away)
 		}
 		if focused, _ := comp.WM().Focused(); focused != fire2 {

@@ -6,43 +6,43 @@ package contenttype
 import (
 	"fmt"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	sct "github.com/stubbedev/lys/wm/internal/protocol/server/contenttype"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/internal/surface"
 	"github.com/stubbedev/lys/wm/internal/wire"
-	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
 const version = 1
 
-func parse(v sct.WpContentTypeV1Type) (wm.ContentType, error) {
+func parse(v sct.WpContentTypeV1Type) (wmipc.ContentType, error) {
 	switch v {
 	case sct.WpContentTypeV1TypeNone:
-		return wm.ContentNone, nil
+		return wmipc.ContentNone, nil
 	case sct.WpContentTypeV1TypePhoto:
-		return wm.ContentPhoto, nil
+		return wmipc.ContentPhoto, nil
 	case sct.WpContentTypeV1TypeVideo:
-		return wm.ContentVideo, nil
+		return wmipc.ContentVideo, nil
 	case sct.WpContentTypeV1TypeGame:
-		return wm.ContentGame, nil
+		return wmipc.ContentGame, nil
 	}
-	return wm.ContentNone, fmt.Errorf("contenttype: content type %d is none of none, photo, video and game", v)
+	return wmipc.ContentNone, fmt.Errorf("contenttype: content type %d is none of none, photo, video and game", v)
 }
 
 type Manager struct {
-	types *surface.Latched[wm.ContentType]
+	types *surface.Latched[wmipc.ContentType]
 }
 
 func New(d *server.Display) (*Manager, error) {
-	m := &Manager{types: surface.NewLatched(wm.ContentNone)}
+	m := &Manager{types: surface.NewLatched(wmipc.ContentNone)}
 	if _, err := d.AddGlobal(sct.WpContentTypeManagerV1Interface, version, m.bind); err != nil {
 		return nil, err
 	}
 	return m, nil
 }
 
-func (m *Manager) Of(s *surface.Surface) wm.ContentType {
+func (m *Manager) Of(s *surface.Surface) wmipc.ContentType {
 	return m.types.Get(s)
 }
 
@@ -69,7 +69,7 @@ func (r requests) GetSurfaceContentType(obj *sct.WpContentTypeManagerV1, res *sc
 }
 
 type hint struct {
-	v *surface.LatchedValue[wm.ContentType]
+	v *surface.LatchedValue[wmipc.ContentType]
 }
 
 func (hint) Destroy(*sct.WpContentTypeV1) error { return nil }

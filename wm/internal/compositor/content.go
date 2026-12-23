@@ -4,20 +4,20 @@ import (
 	"errors"
 	"image"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/surface"
-	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
-func (c *Compositor) contentOf(s *surface.Surface) (wm.ContentType, wm.ContentSource) {
+func (c *Compositor) contentOf(s *surface.Surface) (wmipc.ContentType, wmipc.ContentSource) {
 	if w := c.windowWithSurface(s); w != nil {
 		if t := c.decision(w).Content; t != nil {
-			return *t, wm.ContentFromRule
+			return *t, wmipc.ContentFromRule
 		}
 	}
-	return c.contentTypes.Of(s), wm.ContentFromClient
+	return c.contentTypes.Of(s), wmipc.ContentFromClient
 }
 
-func (c *Compositor) contentType(s *surface.Surface) wm.ContentType {
+func (c *Compositor) contentType(s *surface.Surface) wmipc.ContentType {
 	t, _ := c.contentOf(s)
 	return t
 }

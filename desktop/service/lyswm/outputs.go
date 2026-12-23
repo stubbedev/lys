@@ -1,13 +1,14 @@
 package lyswm
 
 import (
-	"encoding/json"
+	"context"
 	"fmt"
 	"maps"
 	"slices"
 	"sync"
 
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 
 // OutputsWatcher follows lys-wm's outputs: seeded from the outputs
@@ -21,10 +22,10 @@ type OutputsWatcher struct {
 }
 
 // WatchOutputs opens the event stream and follows the outputs.
-func WatchOutputs() (*OutputsWatcher, error) {
+func WatchOutputs(ctx context.Context, wm *wmclient.Client) (*OutputsWatcher, error) {
 	ow := &OutputsWatcher{outputs: map[string]wmipc.Output{}}
 	seed := func() error {
-		outputs, err := Outputs()
+		outputs, err := wm.Outputs(ctx)
 		if err != nil {
 			return fmt.Errorf("seed the outputs: %w", err)
 		}
@@ -36,7 +37,7 @@ func WatchOutputs() (*OutputsWatcher, error) {
 		}
 		return nil
 	}
-	w, err := watch([]wmipc.EventKind{wmipc.EventOutput}, watchHooks{seed: seed, onEvent: ow.apply})
+	w, err := watch(ctx, wm, []wmipc.EventKind{wmipc.EventOutput}, follower{seed: seed, ticks: applied(ow.apply)})
 	if err != nil {
 		return nil, err
 	}
@@ -59,30 +60,24 @@ func (w *OutputsWatcher) OLED() []string {
 	defer w.mu.Unlock()
 	var names []string
 	for _, name := range slices.Sorted(maps.Keys(w.outputs)) {
-		if c := w.outputs[name].Capabilities; c != nil && c.OLED {
+		if w.outputs[name].Capabilities.OLED {
 			names = append(names, name)
 		}
 	}
 	return names
 }
 
-func (w *OutputsWatcher) apply(e event) {
-	if e.Event != wmipc.EventOutput {
-		return
-	}
-	var o wmipc.Output
-	if json.Unmarshal(e.Output, &o) != nil {
-		return
-	}
+func (w *OutputsWatcher) apply(changed wmipc.OutputEvent) {
+	o, removed := changed.Output, changed.Change == wmipc.OutputRemoved
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if e.Change == wmipc.OutputRemoved {
+	if removed {
 		delete(w.outputs, o.Name)
 	} else {
 		w.outputs[o.Name] = o
 	}
 	switch {
-	case o.Primary && e.Change != wmipc.OutputRemoved:
+	case o.Primary && !removed:
 		w.primary = o.Name
 	case w.primary == o.Name:
 		w.primary = ""

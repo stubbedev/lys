@@ -1,14 +1,15 @@
 package settings
 
 import (
-	"context"
-	"errors"
 	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/settings/internal/locale"
-	"github.com/stubbedev/lys/settings/internal/wmconfig"
+	"github.com/stubbedev/lys/settings/internal/wmstate"
+	"github.com/stubbedev/lys/settings/internal/wmstate/wmstatetest"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -30,15 +31,7 @@ const deviceConfig = `input:
 func deviceKit(t *testing.T, configYAML, devices string) *kit {
 	t.Helper()
 	k := lysWMKit(t, configYAML)
-	k.wm.run = func(ctx context.Context, argv ...string) ([]byte, error) {
-		if argv[0] != wmconfig.Control || argv[1] != "devices" {
-			return wmconfig.Exec(ctx, argv...)
-		}
-		if devices == "" {
-			return nil, &wmconfig.ToolError{Argv: argv, Exit: 3, Stderr: "lys-wmctl: ipc: no lys-wm socket", Err: errors.New("exit status 3")}
-		}
-		return []byte(devices), nil
-	}
+	k.lysWM = wmstatetest.Results{wmipc.KindDevices: devices}
 	return k
 }
 
@@ -191,19 +184,12 @@ func TestADeviceCardsOwnCurveLeavesTheClassProfile(t *testing.T) {
 }
 
 func TestLookingAgainListsADeviceConnectedSince(t *testing.T) {
-	devices := `[]`
-	k := lysWMKit(t, "")
-	k.wm.run = func(ctx context.Context, argv ...string) ([]byte, error) {
-		if argv[0] == wmconfig.Control && argv[1] == "devices" {
-			return []byte(devices), nil
-		}
-		return wmconfig.Exec(ctx, argv...)
-	}
+	k := deviceKit(t, "", `[]`)
 	c := devicesOf(t, k, wmPointerPage())
 	if len(c.cards) != 0 {
 		t.Fatalf("with nothing connected the list holds %v", cardNames(c))
 	}
-	devices = `[{"name":"G305","capabilities":["pointer"],"class":"pointer"}]`
+	k.lysWM = wmstatetest.Results{wmipc.KindDevices: `[{"name":"G305","capabilities":["pointer"],"class":"pointer"}]`}
 	c.refresh()
 	if len(c.cards) != 0 {
 		t.Errorf("a config change listed a device before looking again: %v", cardNames(c))
@@ -217,13 +203,16 @@ func TestLookingAgainListsADeviceConnectedSince(t *testing.T) {
 func TestTheDeviceListSaysWhyItListsOnlyConfiguredDevices(t *testing.T) {
 	tr := locale.T()
 	for _, c := range []struct {
-		name, devices, want string
+		name string
+		wm   wmstate.LysWM
+		want string
 	}{
-		{"no lys-wm", "", tr.Get("wm-devices-not-running")},
-		{"an older lys-wm", `[{"name":"G305","capabilities":["pointer"]}]`, tr.Get("wm-devices-outdated")},
-		{"nothing connected", `[]`, ""},
+		{"no lys-wm", wmstatetest.Results{}, tr.Get("wm-devices-not-running")},
+		{"an older lys-wm", wmstatetest.Failing{Err: &wmclient.VersionError{Server: wmipc.Version - 1}}, tr.Get("wm-devices-outdated")},
+		{"nothing connected", wmstatetest.Results{wmipc.KindDevices: `[]`}, ""},
 	} {
-		k := deviceKit(t, deviceConfig, c.devices)
+		k := lysWMKit(t, deviceConfig)
+		k.lysWM = c.wm
 		d := devicesOf(t, k, wmPointerPage())
 		if got := d.state.Title(); d.state.Visible() != (c.want != "") || c.want != "" && got != c.want {
 			t.Errorf("%s: the state says %q (shown %v), want %q", c.name, got, d.state.Visible(), c.want)

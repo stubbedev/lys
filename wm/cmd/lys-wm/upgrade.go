@@ -17,6 +17,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/handover"
 	"github.com/stubbedev/lys/wm/internal/ipc"
@@ -57,10 +58,17 @@ type handoverState struct {
 	Format     int
 	Compositor *compositor.HandoverState
 	IPC        int
+	IPCVersion int
 	Reply      int
 	X          *xwayland.HandoverState
 	Watchers   []int
 	Stderr     int
+}
+
+// ipcVersion is the version of the IPC protocol the old lys-wm and the
+// clients it hands over speak; one that does not say speaks version 1.
+func (st *handoverState) ipcVersion() int {
+	return max(st.IPCVersion, 1)
 }
 
 type upgrader struct {
@@ -161,37 +169,37 @@ func (u *upgrader) skipClient(c *server.Client) bool {
 	return u.xw != nil && u.xw.LeftBehind(c)
 }
 
-func (u *upgrader) start(req ipc.UpgradeRequest, conn *os.File, done func(ipc.UpgradeResult, error)) {
-	binary := req.Binary
+func (u *upgrader) start(params wmipc.UpgradeParams, conn *os.File, done func(wmipc.UpgradeResult, error)) {
+	binary := params.Binary
 	done = refusedAsResult(done)
-	if req.Notice {
+	if params.Notice {
 		done = u.noticed(binary, done)
 	}
 	if !filepath.IsAbs(binary) {
-		done(ipc.UpgradeResult{}, fmt.Errorf("the binary %q is not an absolute path", binary))
+		done(wmipc.UpgradeResult{}, fmt.Errorf("the binary %q is not an absolute path", binary))
 		return
 	}
 	same, err := runsBinary(binary)
 	if err != nil {
-		done(ipc.UpgradeResult{}, err)
+		done(wmipc.UpgradeResult{}, err)
 		return
 	}
 	if same {
-		done(ipc.UpgradeResult{PID: os.Getpid(), Binary: binary, Clients: len(u.display.Clients()), Windows: len(u.comp.Snapshot().Windows), Unchanged: true}, nil)
+		done(wmipc.UpgradeResult{PID: os.Getpid(), Binary: binary, Clients: len(u.display.Clients()), Windows: len(u.comp.Snapshot().Windows), Unchanged: true}, nil)
 		return
 	}
 	if u.holder == nil {
-		done(ipc.UpgradeResult{}, errNoHolder)
+		done(wmipc.UpgradeResult{}, errNoHolder)
 		return
 	}
 	if u.running {
-		done(ipc.UpgradeResult{}, errors.New("an upgrade is already running"))
+		done(wmipc.UpgradeResult{}, errors.New("an upgrade is already running"))
 		return
 	}
 	u.running = true
 	finish := func(err error) {
 		u.running = false
-		done(ipc.UpgradeResult{}, errors.Join(err, u.releaseX11()))
+		done(wmipc.UpgradeResult{}, errors.Join(err, u.releaseX11()))
 	}
 	go func() {
 		info, err := preflight(u.spawner, binary, u.path, u.runtime)
@@ -217,18 +225,18 @@ func (u *upgrader) start(req ipc.UpgradeRequest, conn *os.File, done func(ipc.Up
 
 // refusedAsResult answers an upgrade refused with nothing changed as a
 // result that says why, so that only an upgrade that failed is an error.
-func refusedAsResult(done func(ipc.UpgradeResult, error)) func(ipc.UpgradeResult, error) {
-	return func(result ipc.UpgradeResult, err error) {
+func refusedAsResult(done func(wmipc.UpgradeResult, error)) func(wmipc.UpgradeResult, error) {
+	return func(result wmipc.UpgradeResult, err error) {
 		if errors.Is(err, errRefused) {
-			done(ipc.UpgradeResult{Refused: err.Error()}, nil)
+			done(wmipc.UpgradeResult{Refused: err.Error()}, nil)
 			return
 		}
 		done(result, err)
 	}
 }
 
-func (u *upgrader) noticed(binary string, done func(ipc.UpgradeResult, error)) func(ipc.UpgradeResult, error) {
-	return func(result ipc.UpgradeResult, err error) {
+func (u *upgrader) noticed(binary string, done func(wmipc.UpgradeResult, error)) func(wmipc.UpgradeResult, error) {
+	return func(result wmipc.UpgradeResult, err error) {
 		failure := compositor.UpgradeFailure{}
 		if err != nil {
 			failure = compositor.UpgradeFailure{Binary: binary, Reason: err.Error()}
@@ -387,7 +395,7 @@ func (u *upgrader) state(conn *os.File, t *handover.FDs) (*handoverState, error)
 		return nil, fmt.Errorf("the IPC listener: %w", err)
 	}
 	u.held = append(u.held, ln)
-	st := &handoverState{Format: handover.Format, Compositor: cs}
+	st := &handoverState{Format: handover.Format, Compositor: cs, IPCVersion: wmipc.Version}
 	if st.IPC, err = passOn(t, "the IPC listener", ln); err != nil {
 		return nil, err
 	}
@@ -818,6 +826,12 @@ func (a *adopted) commit() error {
 		if err != nil {
 			return err
 		}
+		if a.a.state.ipcVersion() != wmipc.Version {
+			if err := f.Close(); err != nil {
+				return fmt.Errorf("end an IPC watcher of another protocol version: %w", err)
+			}
+			continue
+		}
 		if err := a.srv.AdoptWatcher(f); err != nil {
 			return err
 		}
@@ -859,6 +873,6 @@ func awaitGate(path string) error {
 
 func (a *adopted) replyUpgrade() error {
 	snap := a.comp.Snapshot()
-	err := ipc.ReplyUpgrade(a.reply, ipc.UpgradeResult{PID: os.Getpid(), Binary: a.binary, Clients: len(a.a.state.Compositor.Display.Clients), Windows: len(snap.Windows)})
+	err := ipc.ReplyUpgrade(a.reply, a.a.state.ipcVersion(), wmipc.UpgradeResult{PID: os.Getpid(), Binary: a.binary, Clients: len(a.a.state.Compositor.Display.Clients), Windows: len(snap.Windows)})
 	return errors.Join(err, a.reply.Close(), unix.Close(a.a.fd))
 }

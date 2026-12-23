@@ -6,10 +6,10 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	cxd "github.com/stubbedev/lys/wm/internal/protocol/client/xdgdecoration"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 )
@@ -65,7 +65,7 @@ func floatingBar(t *testing.T, start gpuStarter) *barScene {
 	w := ssdWindow(c, "Editor", testclient.Fill(0x20, 0x40, 0x60))
 	w.AwaitMapped("the window to map")
 	h.dispatch("togglefloating")
-	win := query[ipc.Window](h, wmipc.KindActiveWindow)
+	win := query(h, (*wmclient.Client).ActiveWindowDetails)
 	c.DispatchUntil("the floating size", func() bool { return w.Logical == image.Pt(win.Rect.Width, win.Rect.Height) })
 	quiesce(t, h, c, w)
 	return &barScene{h: h, c: c, w: w}
@@ -79,8 +79,8 @@ func (s *barScene) floatAgain() {
 	settle(s.h.t, s.h)
 }
 
-func (s *barScene) window() ipc.Window {
-	return query[ipc.Window](s.h, wmipc.KindActiveWindow)
+func (s *barScene) window() wmipc.WindowDetails {
+	return query(s.h, (*wmclient.Client).ActiveWindowDetails)
 }
 
 func (s *barScene) bar() image.Rectangle {
@@ -122,7 +122,7 @@ func TestAFloatingServerDecoratedWindowHasATitlebarAndAClientDecoratedOneNone(t 
 	csd := s.c.Window("Shell", testclient.Fill(0x60, 0x40, 0x20))
 	csd.AwaitMapped("the CSD window to map")
 	s.h.dispatch("togglefloating")
-	plain := query[ipc.Window](s.h, wmipc.KindActiveWindow)
+	plain := query(s.h, (*wmclient.Client).ActiveWindowDetails)
 	s.c.DispatchUntil("the CSD floating size", func() bool { return csd.Logical == image.Pt(plain.Rect.Width, plain.Rect.Height) })
 	quiesce(t, s.h, s.c, csd)
 	if got := pixel(s.h.Rendered(0), plain.Rect.X+2, plain.Rect.Y+2); got != [3]byte{0x60, 0x40, 0x20} {
@@ -161,7 +161,7 @@ func TestTheTitlebarMovesClosesMinimizesAndMaximizes(t *testing.T) {
 		return err == nil && pixel(snap, menuAt.X, menuAt.Y) == surfaceColor
 	})
 	s.click(menuAt, btnRight)
-	awaitStreamed(t, lines, "the window menu", func(e streamed) bool { return e.Event == "windowmenu" })
+	awaitStreamed(t, lines, "the window menu", func(e streamed) bool { return e.Event == "window_menu" })
 
 	s.click(s.button(minimizeButton), btnLeft)
 	s.h.Eventually("minimized", func(_ *headless.Backend, c *compositor.Compositor) bool { return windowsOf(c)[0].Minimized })
@@ -183,7 +183,7 @@ func TestTheButtonsFollowTheConfiguredSide(t *testing.T) {
 	w := ssdWindow(c, "Editor", testclient.Fill(0x20, 0x40, 0x60))
 	w.AwaitMapped("the window to map")
 	h.dispatch("togglefloating")
-	win := query[ipc.Window](h, wmipc.KindActiveWindow)
+	win := query(h, (*wmclient.Client).ActiveWindowDetails)
 	c.DispatchUntil("the floating size", func() bool { return w.Logical == image.Pt(win.Rect.Width, win.Rect.Height) })
 	quiesce(t, h, c, w)
 	right := win.Rect.X + win.Rect.Width
@@ -225,7 +225,7 @@ func TestASteadyTitlebarRastersNothingAgain(t *testing.T) {
 	w := ssdWindow(c, "Busy", quadrants)
 	w.AwaitMapped("the window to map")
 	h.dispatch("togglefloating")
-	win := query[ipc.Window](h, wmipc.KindActiveWindow)
+	win := query(h, (*wmclient.Client).ActiveWindowDetails)
 	c.DispatchUntil("the floating size", func() bool { return w.Logical == image.Pt(win.Rect.Width, win.Rect.Height) })
 	settle(t, h)
 	var landed uint64

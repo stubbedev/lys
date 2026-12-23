@@ -42,7 +42,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/hyprlandsurface"
 	"github.com/stubbedev/lys/wm/internal/idle"
 	"github.com/stubbedev/lys/wm/internal/inputmethod"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/output"
 	"github.com/stubbedev/lys/wm/internal/outputmanagement"
@@ -322,7 +321,7 @@ type Compositor struct {
 	held               []uint32
 	armed              armedBind
 	bindFired          []bindFire
-	ipcBinds           []ipc.Bind
+	ipcBinds           []wmipc.BindDetails
 	modRelease         *modRelease
 	repeat             repeat
 	slow               slowKeys

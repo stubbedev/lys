@@ -1,11 +1,45 @@
-package ipc
+package wmipc
 
 import (
+	"encoding/json"
+	"fmt"
 	"strconv"
 	"unicode/utf8"
 )
 
-type lineAppender interface {
+const eventPrefix = `{"event":"`
+
+// AppendEvent appends e's line to dst. The kind is always the line's
+// first field, which EventKindOf reads.
+func AppendEvent(dst []byte, e Event) ([]byte, error) {
+	return appendLine(dst, string(e.kind()), e)
+}
+
+// AppendCaptureEvent appends e's line to dst.
+func AppendCaptureEvent(dst []byte, e CaptureEvent) ([]byte, error) {
+	return appendLine(dst, string(e.kind()), e)
+}
+
+func appendLine(dst []byte, kind string, fields any) ([]byte, error) {
+	start := len(dst)
+	dst = append(dst, eventPrefix...)
+	dst = append(dst, kind...)
+	dst = append(dst, '"')
+	if a, ok := fields.(fieldAppender); ok {
+		return append(a.appendFields(dst), '}', '\n'), nil
+	}
+	body, err := json.Marshal(fields)
+	if err != nil {
+		return dst[:start], fmt.Errorf("wmipc: encode the %s event: %w", kind, err)
+	}
+	if len(body) > len("{}") {
+		dst = append(dst, ',')
+	}
+	dst = append(dst, body[1:]...)
+	return append(dst, '\n'), nil
+}
+
+type fieldAppender interface {
 	appendFields(dst []byte) []byte
 }
 

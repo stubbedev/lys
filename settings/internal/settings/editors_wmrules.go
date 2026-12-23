@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/shell/layers"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/settings/internal/wmstate"
@@ -161,8 +162,8 @@ func layerChoices() []choice {
 // app ID exactly.
 func ruleAppChoices(k *kit) []choice {
 	ix := k.installedApps().get(desktopentry.ApplicationDirs(k.env))
-	running, err := wmstate.RunningApps(k.wm.run)
-	if err != nil && !errors.Is(err, wmstate.ErrNotRunning) {
+	running, err := wmstate.RunningApps(k.lysWM)
+	if err != nil && !errors.Is(err, wmclient.ErrNotRunning) {
 		log.Printf("settings: the running apps for the rule editor: %v", err)
 	}
 	out := make([]choice, 0, len(ix.shown)+len(running))

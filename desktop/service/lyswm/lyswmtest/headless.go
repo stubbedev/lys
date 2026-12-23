@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 
 const headlessConfig = "xwayland:\n  enabled: false\nanimations:\n  enabled: false\n"
@@ -23,12 +23,15 @@ const headlessConfig = "xwayland:\n  enabled: false\nanimations:\n  enabled: fal
 // renderer in a private runtime directory, without Xwayland or a session
 // bus, and points WAYLAND_DISPLAY, XDG_RUNTIME_DIR and the lys-wm socket
 // at it for the test. Its log is shown when the test fails. lys-wm is
-// the one Binaries builds.
-func Headless(t *testing.T) { HeadlessWith(t, "") }
+// the one Binaries builds. The returned client asks it.
+func Headless(t *testing.T) *wmclient.Client {
+	t.Helper()
+	return HeadlessWith(t, "")
+}
 
 // HeadlessWith is Headless with config, more top-level keys of lys-wm's
 // configuration, after its own.
-func HeadlessWith(t *testing.T, config string) {
+func HeadlessWith(t *testing.T, config string) *wmclient.Client {
 	t.Helper()
 	wm := filepath.Join(Binaries(t), "lys-wm")
 	dir := sockdir.Dir(t)
@@ -71,6 +74,7 @@ func HeadlessWith(t *testing.T, config string) {
 			mu.Unlock()
 		}
 	})
+	var client *wmclient.Client
 	waittest.UntilSlow(t, func() bool {
 		select {
 		case <-exited:
@@ -84,9 +88,11 @@ func HeadlessWith(t *testing.T, config string) {
 		t.Setenv("XDG_RUNTIME_DIR", dir)
 		t.Setenv(wmipc.SocketEnv, sockets[0])
 		t.Setenv("WAYLAND_DISPLAY", strings.TrimSuffix(filepath.Base(sockets[0]), ".sock"))
-		_, err := lyswm.Outputs()
+		client = wmclient.New(sockets[0])
+		_, err := client.Outputs(t.Context())
 		return err == nil
 	}, "lys-wm to answer on its socket")
+	return client
 }
 
 type writerFunc func([]byte) (int, error)

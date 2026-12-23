@@ -25,7 +25,7 @@ func awaitWindows(t *testing.T, w *lyswm.WindowsWatcher, want func([]wmipc.Windo
 func TestWatchWindowsFollowsEveryWindowEvent(t *testing.T) {
 	f := lyswmtest.Start(t)
 	f.Result("windows", `[{"id":1,"app_id":"foot","title":"~","workspace":1,"output":"DP-1","rect":{"x":0,"y":0,"width":100,"height":100},"stack":0}]`)
-	w, err := lyswm.WatchWindows()
+	w, err := lyswm.WatchWindows(t.Context(), f.Client())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestWatchWindowsFollowsEveryWindowEvent(t *testing.T) {
 		`{"event":"output","change":"changed","output":{"name":"DP-1","workspace":1}}`,
 		`{"event":"open","window":{"id":2,"app_id":"mpv","title":"","workspace":1,"output":"DP-1","rect":{"x":0,"y":0,"width":10,"height":10}}}`,
 		`{"event":"title","window":2,"title":"film"}`,
-		`{"event":"appid","window":2,"app_id":"io.mpv.Mpv"}`,
+		`{"event":"app_id","window":2,"app_id":"io.mpv.Mpv"}`,
 		`{"event":"rect","window":2,"output":"HDMI-A-1","rect":{"x":5,"y":6,"width":7,"height":8}}`,
 		`{"event":"minimized","window":1,"minimized":true}`,
 		`{"event":"asleep","window":1,"asleep":true}`,
@@ -70,7 +70,7 @@ func TestWatchWindowsFollowsEveryWindowEvent(t *testing.T) {
 func TestWatchWindowsOpenOfASeededWindowReplacesIt(t *testing.T) {
 	f := lyswmtest.Start(t)
 	f.Result("windows", `[{"id":3,"app_id":"foot","title":"old"}]`)
-	w, err := lyswm.WatchWindows()
+	w, err := lyswm.WatchWindows(t.Context(), f.Client())
 	if err != nil {
 		t.Fatal(err)
 	}

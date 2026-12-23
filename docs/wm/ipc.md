@@ -14,16 +14,16 @@ then the only socket in `$XDG_RUNTIME_DIR/lys-wm`.
 | `batch <action>...` | Run each argument as an action, in order, as one [batch](#batches) |
 | `reload` | Same as `dispatch reload`; prints what the config did not apply as warnings |
 | `upgrade [--notice] <path>` | Move the session to another lys-wm binary; see [Upgrading in place](./guide/upgrade) |
-| `outputs`, `workspaces`, `windows`, `activewindow`, `submap`, `layout`, `keyboardlayouts`, `locks`, `reducedmotion`, `overview`, `scratchpads`, `configproblems`, `layers`, `devices`, `binds`, `casttarget`, `flips`, `binary`, `workspacelayouts`, `version` | Print that [query](#results) as JSON |
-| `pickwindow` | Wait for a click and print the window's ID, or `null`; Escape cancels |
+| `outputs`, `workspaces`, `windows`, `active_window`, `submap`, `layout`, `keyboard_layouts`, `locks`, `reduced_motion`, `overview`, `scratchpads`, `config_problems`, `layers`, `devices`, `binds`, `cast_target`, `flips`, `binary`, `workspace_layouts`, `version` | Print that [query](#results) as JSON |
+| `pick_window` | Wait for a click and print the ID of the window under it; fails when none is, and Escape cancels |
 | `watch [--snapshot]` | Print [events](#events) as JSON lines until lys-wm exits |
 | `icon <window> <size>` | Print the window's icon buffer closest to `size` pixels |
 | `output create [--name <name>] [--scale <s>] <w>x<h>[@<hz>]` | Add a [virtual output](#virtual-outputs), 60 Hz by default; prints `{"name":...}` |
 | `output remove <name>` | Remove a virtual output |
-| `setworkspacelayout <json>` | Build one [workspace layout](#workspace-layouts), given as one JSON argument |
+| `set_workspace_layout <json>` | Build one [workspace layout](#workspace-layouts), given as one JSON argument |
 
-Exit status: 0 on success, 3 when no lys-wm answers on the socket, 1 for any
-other failure (the error goes to stderr).
+Exit status: 0 on success, 3 when no lys-wm answers on the socket, 4 when an
+`upgrade` is refused, 1 for any other failure (the error goes to stderr).
 
 ## Protocol
 
@@ -32,26 +32,49 @@ response line, and the server closes the connection (except `watch` and
 `capture`). Requests must arrive within 5 seconds and be under 64 KiB.
 
 ```json
-{"request":"dispatch","action":"movetoworkspace 3"}
-{"version":1}
+{"request":"dispatch","params":{"actions":["movetoworkspace 3"]}}
+{"version":2}
 ```
 
-| `request` | Fields |
+| `request` | `params` |
 | --- | --- |
-| `dispatch` | `action` (a string) or `actions` (a list), exactly one |
+| `dispatch` | `actions`, a list of at least one [action](./actions); see [Batches](#batches) |
 | `icon` | `window` (ID), `size` (pixels, above 0) |
 | `upgrade` | `binary` (absolute path), optional `notice` |
-| `createoutput` | `mode` (`width`, `height`, `refresh_mhz`), optional `name`, `scale` |
-| `removeoutput` | `name` |
-| `setworkspacelayout` | `workspace_layout`; see [Workspace layouts](#workspace-layouts) |
+| `create_output` | `mode` (`width`, `height`, `refresh_mhz`), optional `name`, `scale` |
+| `remove_output` | `name` |
+| `set_workspace_layout` | The [workspace layout](#workspace-layouts) |
 | `watch` | optional `snapshot` |
 | `capture` | none; see [Input capture](#input-capture) |
 | every query | none |
 
-Unknown requests and unknown or misplaced fields are errors. The response
-always has `version` (1 until the protocol changes incompatibly), then either
-`error` or, where there is one, `result`. A client should refuse a version it
-does not know.
+A field a request does not have is an error. The response always has
+`version`, then either `error` or, where there is one, `result`:
+
+```json
+{"version":2,"error":{"code":"not_found","message":"no window has the focus"}}
+```
+
+| `code` | Meaning |
+| --- | --- |
+| `invalid` | Not a request lys-wm can read: not JSON, too long, an unknown field, wrong `params` or an unknown action |
+| `unknown_request` | This lys-wm has no such `request` |
+| `not_found` | The window, output or icon asked for is not there |
+| `refused` | It failed for the reason `message` gives |
+| `no_output_lit` | The change would leave no output showing the desktop |
+| `layout_stale`, `layout_impossible` | A [workspace layout](#workspace-layouts) names something that is gone, or cannot be built |
+
+`message` is for people; match on `code`.
+
+`version` changes when the protocol does incompatibly. A client refuses any
+version but its own, naming both, as `lys-wmctl` does. It meets another one
+when an [upgrade](./guide/upgrade) has moved the session to another lys-wm and
+the client has not been restarted, or the other way round. `upgrade` is the
+one request `lys-wmctl` also makes of a lys-wm of version 1, so that a session
+can leave it.
+
+Go programs of this repository use `lib/wmipc`, which declares every request,
+result and event, and its client `lib/wmipc/wmclient`.
 
 ### Results
 
@@ -90,8 +113,8 @@ are shown; `output` is where each shows or last showed.
 {"name":"term","output":"DP-1","shown":true,"windows":1}
 ```
 
-**`windows`**: mapped windows, oldest first. **`activewindow`**: the focused
-one, or `null`.
+**`windows`**: mapped windows, oldest first. **`active_window`**: the focused
+one, or the error `not_found`.
 
 ```json
 {"id":7,"app_id":"foot","title":"~","pid":4242,"workspace":1,"output":"DP-1",
@@ -150,7 +173,7 @@ written; `flags` lists any of `locked`, `repeating`, `release`, `pass`,
 {"submap":"","chord":"SUPER","action":"global shell:launcher","description":"Open the launcher","flags":["release"],"cooldown_ms":150}
 ```
 
-**`keyboardlayouts`**: the keyboard's layouts in keymap order, named as
+**`keyboard_layouts`**: the keyboard's layouts in keymap order, named as
 the `layout` query names them, and the index of the active one:
 `{"names":["English (US)","Danish"],"active":1}`. The
 [`switchlayout <n>`](./actions) action switches to one by that index,
@@ -166,8 +189,8 @@ changing nothing. No event reports a change of the list itself; the
 | `layout` | `{"index":0,"name":"English (US)"}`: layout group index and keymap description |
 | `locks` | `{"caps":true,"num":false,"scroll":false}`, from the keymap's LEDs |
 | `overview` | Whether the [overview](./config#overview) has input |
-| `reducedmotion` | Whether `animations.reduced_motion` is in force |
-| `configproblems` | `{"rejected":false,"messages":[]}`: `rejected` when the whole file was refused and the previous config runs; `messages` lists what was not applied |
+| `reduced_motion` | Whether `animations.reduced_motion` is in force |
+| `config_problems` | `{"rejected":false,"messages":[]}`: `rejected` when the whole file was refused and the previous config runs; `messages` lists what was not applied |
 
 **`flips`**: how many frames each output has flipped onto the screen since it
 came up, `[{"output":"eDP-1","flips":48210}]`; mirrors are left out. Every
@@ -175,7 +198,7 @@ flip takes a laptop panel out of self refresh, so on a still desktop the
 counts stand still. No event announces a flip: sample the query twice and
 take the difference.
 
-**`casttarget`**: what the dynamic screencast source shows:
+**`cast_target`**: what the dynamic screencast source shows:
 `{"kind":"window","window":7}`, `{"kind":"output","output":"DP-1"}` or
 `{"kind":"none"}`. The `casttarget` action sets it. A capture client creates
 the source with `lys_dynamic_capture_source_manager_v1.create_source`
@@ -187,13 +210,13 @@ follows its window anywhere; when the window closes or the output goes, the
 target clears and frames are black at the last size.
 
 **`icon`**: the window's icon buffer with the smallest edge at or above
-`size`, else the largest: `{"size":64,"scale":1,"png":"<base64>"}`. An error
-when the window has no icon buffer; resolve a named icon through the icon
+`size`, else the largest: `{"size":64,"scale":1,"png":"<base64>"}`. The error
+`not_found` when the window is gone or has no icon buffer; resolve a named icon through the icon
 theme yourself.
 
-**`pickwindow`**: waits for the next click and answers the window ID under it,
-or `null`. The cursor is a crosshair and no client sees the pointer or click.
-Escape cancels with an error; so does closing the connection. One pick at a
+**`pick_window`**: waits for the next click and answers the window ID under it,
+or the error `not_found`. The cursor is a crosshair and no client sees the pointer or click.
+Escape cancels with the error `refused`; so does closing the connection. One pick at a
 time; the client waits up to 2 minutes.
 
 **`upgrade`**: `{"pid":...,"binary":...,"clients":...,"windows":...}` for the
@@ -206,38 +229,37 @@ every output until it is dismissed, and an unchanged answer clears it.
 symlinks resolved, `"/nix/store/…-lys-wm/bin/lys-wm"`; after an
 [upgrade](./guide/upgrade) the new process's. Compare files, not
 strings: `[[ $path -ef /run/current-system/sw/bin/lys-wm ]]` follows symlinks
-and matches what `upgrade` treats as the same binary. A lys-wm older than this
-query answers `unknown request "binary"`.
+and matches what `upgrade` treats as the same binary.
 
-**`workspacelayouts`**: every numbered workspace that holds a tiled or
-floating window, in ID order, as `setworkspacelayout` takes it; see
+**`workspace_layouts`**: every numbered workspace that holds a tiled or
+floating window, in ID order, as `set_workspace_layout` takes it; see
 [Workspace layouts](#workspace-layouts).
 
-**`version`**: `1`.
+**`version`**: `2`.
 
 ### Batches
 
-`dispatch` with `actions` runs them in order in one pass of the event loop, so
-they land as one transaction: watchers see one burst, each window's `rect`
+`dispatch` runs its `actions` in order in one pass of the event loop, so they
+land as one transaction: watchers see one burst, each window's `rect`
 once. It stops at the first failure with `action <index> (<text>): ...`
 (index from 0); earlier actions stay applied.
 
 ```json
-{"request":"dispatch","actions":["workspace 2","exec foot","togglefloating"]}
+{"request":"dispatch","params":{"actions":["workspace 2","exec foot","togglefloating"]}}
 ```
 
 ### Workspace layouts
 
-`workspacelayouts` reads where each workspace's windows are, and
-`setworkspacelayout` builds one workspace that way, to save a desktop's
+`workspace_layouts` reads where each workspace's windows are, and
+`set_workspace_layout` builds one workspace that way, to save a desktop's
 layout and restore it:
 
 ```json
-{"request":"setworkspacelayout","workspace_layout":{"workspace":2,"output":"DP-1",
+{"request":"set_workspace_layout","params":{"workspace":2,"output":"DP-1",
  "tiled":{"layout":"h","children":[{"ratio":1,"window":7},
   {"ratio":1,"group":{"layout":"tab","children":[{"ratio":1,"window":8},{"ratio":1,"window":9}]}}]},
  "floating":[{"window":12,"rect":{"x":100,"y":80,"width":640,"height":480}}]}}
-{"version":1}
+{"version":2}
 ```
 
 | Field | Meaning |
@@ -254,10 +276,9 @@ windows the tree does not name stay, after the tree's children in its root;
 its other floating windows stay as they are. The focused window keeps the
 focus. Nothing else moves: the workspace shown and the focused output stay.
 
-The request is refused, changing nothing, with an error that contains
-`the layout names a window or an output that is gone` when a window ID is
-not mapped or the output is not connected, and with one that contains
-`the layout cannot be built` when the workspace is below 1, nothing is named,
+The request is refused, changing nothing, with the error `layout_stale` when a
+window ID is not mapped or the output is not connected, and with
+`layout_impossible` when the workspace is below 1, nothing is named,
 a window is named twice or is swallowed, a group is empty or of an unknown
 layout, a ratio is not above 0, `fixed` is set outside a scrolling root, the
 root is `scroll` on a tree workspace or not on a scrolling one, a scrolling
@@ -266,12 +287,12 @@ off its output.
 
 ### Virtual outputs
 
-`createoutput` adds an output that exists only in memory, e.g. to stream to
+`create_output` adds an output that exists only in memory, e.g. to stream to
 another device:
 
 ```json
-{"request":"createoutput","mode":{"width":1920,"height":1080,"refresh_mhz":60000},"scale":1.5,"name":"tablet"}
-{"version":1,"result":{"name":"tablet"}}
+{"request":"create_output","params":{"mode":{"width":1920,"height":1080,"refresh_mhz":60000},"scale":1.5,"name":"tablet"}}
+{"version":2,"result":{"name":"tablet"}}
 ```
 
 - `mode` is required and is the only mode: every field above 0, edges up to
@@ -286,7 +307,7 @@ another device:
   on it. Otherwise its windows get frame callbacks at
   [`hidden_frame_rate`](./config#hidden_frame_rate).
 
-`removeoutput` removes a virtual output by `name`: its workspaces and windows
+`remove_output` removes a virtual output by `name`: its workspaces and windows
 move as when a monitor is unplugged, and its captures stop. Virtual outputs
 last until removed or until lys-wm exits, and block an
 [upgrade](./guide/upgrade). For permanent ones, use
@@ -350,30 +371,30 @@ The trace format is described in [Frame pacing](./frame-pacing#the-trace).
 
 ## Events
 
-`watch` answers `{"version":1}`, then writes one JSON object per line, each
-with an `event` field. With `"snapshot":true` it first writes the current
+`watch` answers `{"version":2}`, then writes one JSON object per line, each
+with an `event` field. With the param `"snapshot":true` it first writes the current
 state as the events that would build it from nothing (outputs, workspaces,
 windows, focus, scratchpads, layers, binds, submap, layout, locks, ...). The
 snapshot and the live stream are cut in one loop pass, so nothing falls
 between them.
 
 Events from one loop pass arrive in this order: `dispatch`; per output
-`output` and `workspace`; `focusedoutput`; per window `close`, `open`, then
-its changes; `focus`; `showdesktop`; `mru`; `switcher`; `binds`; `submap`;
-`layout`; `locks`; `reducedmotion`; `overview`; `casttarget`;
-`configproblems`; `scratchpad`; `layer`.
+`output` and `workspace`; `focused_output`; per window `close`, `open`, then
+its changes; `focus`; `show_desktop`; `mru`; `switcher`; `binds`; `submap`;
+`layout`; `locks`; `reduced_motion`; `overview`; `cast_target`;
+`config_problems`; `scratchpad`; `layer`.
 
 | `event` | Fields | When |
 | --- | --- | --- |
 | `dispatch` | `action` | An action ran, from a bind or IPC |
 | `output` | `change` (`added`, `removed`, `changed`), `output` | An output appeared, went, or changed geometry, scale, mode, description or power |
 | `workspace` | `output`, `workspace` | An output shows another workspace |
-| `focusedoutput` | `output` | Focus moved to another output |
+| `focused_output` | `output` | Focus moved to another output |
 | `open` | `window` (full object) | A window mapped |
 | `close` | `window` (ID) | A window unmapped |
 | `move` | `window`, `workspace` | A window moved to another workspace |
 | `title` | `window`, `title` | Title changed |
-| `appid` | `window`, `app_id` | App ID changed |
+| `app_id` | `window`, `app_id` | App ID changed |
 | `rect` | `window`, `output`, `rect` | Moved, resized or changed output |
 | `icon` | `window`, `icon` | Icon set or cleared |
 | `urgent` | `window`, `urgent` | Asked for attention, or got it |
@@ -386,21 +407,21 @@ its changes; `focus`; `showdesktop`; `mru`; `switcher`; `binds`; `submap`;
 | `stack` | `window`, `stack` (index or `null`) | Front-to-back index changed, or shown/hidden |
 | `group` | `window`, `group` (or `null`) | Entered, left or moved within a container |
 | `focus` | `window` (ID or `null`) | Keyboard focus moved |
-| `showdesktop` | `output`, `on` | `showdesktop` slid an output's windows aside, or back |
+| `show_desktop` | `output`, `on` | `showdesktop` slid an output's windows aside, or back |
 | `mru` | `windows` (IDs, most recent first) | MRU order changed |
 | `switcher` | `open`, `selected` (ID or `null`), `title` | Switcher opened, changed selection or closed; `title` is for screen readers |
 | `binds` | `binds` (as the `binds` query) | A reload changed the binds |
 | `submap` | `submap` | Submap changed |
 | `layout` | `layout` (`index`, `name`) | Keyboard layout group changed |
 | `locks` | `locks` (`caps`, `num`, `scroll`) | A lock key toggled |
-| `reducedmotion` | `reduced_motion` | A reload toggled `animations.reduced_motion` |
+| `reduced_motion` | `reduced_motion` | A reload toggled `animations.reduced_motion` |
 | `overview` | `open` | Overview opened (true as soon as it takes input) or started closing |
-| `casttarget` | `target` | Dynamic screencast target changed |
-| `configproblems` | `rejected`, `messages` | A config load left something out, was refused, or a later one fixed it |
+| `cast_target` | `target` | Dynamic screencast target changed |
+| `config_problems` | `rejected`, `messages` | A config load left something out, was refused, or a later one fixed it |
 | `scratchpad` | `name`, `output`, `shown`, `windows` | A scratchpad appeared, showed, hid, moved or changed count; only `name` when it went away |
 | `layer` | `change` (`open`, `close`), `id`, `namespace`, `output`, `layer` | Layer surface mapped or went |
 | `bell` | `window` (ID or `null`) | `xdg_system_bell_v1` rang |
-| `windowmenu` | `window`, `x`, `y` | `xdg_toplevel.show_window_menu`; the point is in layout coordinates |
+| `window_menu` | `window`, `x`, `y` | `xdg_toplevel.show_window_menu`; the point is in layout coordinates |
 
 A watcher 256 events behind is disconnected; reconnect and re-query.
 
@@ -408,7 +429,7 @@ A watcher 256 events behind is disconnected; reconnect and re-query.
 
 `capture` lets a software KVM (Deskflow, Input Leap, lan-mouse, via
 lys-shell's InputCapture portal) take the local pointer and keyboard when the
-pointer crosses a screen edge. It answers `{"version":1}` and stays open both
+pointer crosses a screen edge. It answers `{"version":2}` and stays open both
 ways: the client writes commands, lys-wm writes events, as JSON lines. The
 first event is `keymap`. Closing the connection ends the capture.
 

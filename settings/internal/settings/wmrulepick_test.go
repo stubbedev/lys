@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmstate"
+	"github.com/stubbedev/lys/settings/internal/wmstate/wmstatetest"
 )
 
 func TestAPickedWindowBecomesARuleMatchingExactlyIt(t *testing.T) {
@@ -36,8 +37,8 @@ func TestAPickedWindowBecomesARuleMatchingExactlyIt(t *testing.T) {
 }
 
 func TestPickingAWindowAddsItsRule(t *testing.T) {
-	k, w, fake, files := wmKit(t, "rules:\n  - {app_id: foot}\n")
-	fake.running = map[string]string{"pickwindow": "7", "windows": `[{"id":3,"app_id":"foot"},{"id":7,"app_id":"org.mozilla.firefox","title":"Mozilla Firefox"}]`}
+	k, w, _, files := wmKit(t, "rules:\n  - {app_id: foot}\n")
+	k.lysWM = wmstatetest.Results{wmipc.KindPickWindow: "7", "windows": `[{"id":3,"app_id":"foot"},{"id":7,"app_id":"org.mozilla.firefox","title":"Mozilla Firefox"}]`}
 	c := cardListFor(t, k, w, wmRules(windowRules))
 	treetest.Button(t, c, locale.T().Get("wm-rules-pick")).OnClick()
 	if len(c.local) != 2 || c.local[1][appIDKey] != `^org\.mozilla\.firefox$` {
@@ -54,16 +55,16 @@ func TestPickingAWindowAddsItsRule(t *testing.T) {
 func TestAPickThatFindsNoWindowAddsNoRuleAndSaysWhy(t *testing.T) {
 	for _, c := range []struct {
 		name    string
-		running map[string]string
+		running wmstatetest.Results
 		want    string
 	}{
 		{"no lys-wm", nil, locale.T().Get("wm-rules-pick-not-running")},
-		{"a click on no window", map[string]string{"pickwindow": "null"}, locale.T().Get("wm-rules-pick-none")},
-		{"a window that closed", map[string]string{"pickwindow": "7", "windows": `[{"id":3,"app_id":"foot"}]`}, locale.T().Get("wm-rules-pick-gone")},
-		{"a window with no name", map[string]string{"pickwindow": "7", "windows": `[{"id":7}]`}, locale.T().Get("wm-rules-pick-unnamed")},
+		{"a click on no window", wmstatetest.Results{wmipc.KindWindows: "[]"}, locale.T().Get("wm-rules-pick-none")},
+		{"a window that closed", wmstatetest.Results{wmipc.KindPickWindow: "7", "windows": `[{"id":3,"app_id":"foot"}]`}, locale.T().Get("wm-rules-pick-gone")},
+		{"a window with no name", wmstatetest.Results{wmipc.KindPickWindow: "7", "windows": `[{"id":7}]`}, locale.T().Get("wm-rules-pick-unnamed")},
 	} {
-		k, w, fake, _ := wmKit(t, "rules:\n  - {app_id: foot}\n")
-		fake.running = c.running
+		k, w, _, _ := wmKit(t, "rules:\n  - {app_id: foot}\n")
+		k.lysWM = c.running
 		l := cardListFor(t, k, w, wmRules(windowRules))
 		treetest.Button(t, l, locale.T().Get("wm-rules-pick")).OnClick()
 		if len(l.local) != 1 {
@@ -73,7 +74,7 @@ func TestAPickThatFindsNoWindowAddsNoRuleAndSaysWhy(t *testing.T) {
 			t.Errorf("%s says %q, want %q", c.name, l.picking.Text(), c.want)
 		}
 	}
-	reason := fmt.Errorf("wmstate: ask lys-wm for pickwindow: %w", errors.New("lys-wm: compositor: the window pick was cancelled"))
+	reason := fmt.Errorf("wmstate: lys-wm: pick_window: %w", errors.New("lys-wm: compositor: the window pick was cancelled"))
 	if got := rulePickRefusal(reason); got != locale.T().Get("wm-rules-pick-failed") {
 		t.Errorf("a cancelled pick says %q, want the app's summary", got)
 	}

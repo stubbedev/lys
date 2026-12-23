@@ -13,16 +13,16 @@ import (
 // instead.
 type compositorBackend struct {
 	workspaces     Factory
-	keyboardLayout func() (layoutSource, error)
-	windowTitle    func() (focusSource, error)
+	keyboardLayout func(ModuleContext) (layoutSource, error)
+	windowTitle    func(ModuleContext) (focusSource, error)
 }
 
 // compositorBackends is every compositor the bar has modules for.
 var compositorBackends = map[compositor.Kind]compositorBackend{
 	compositor.LysWM: {
 		workspaces:     newLysWMWorkspaces,
-		keyboardLayout: lysWMLayoutSource,
-		windowTitle:    func() (focusSource, error) { return lysWMFocusSource(), nil },
+		keyboardLayout: func(ctx ModuleContext) (layoutSource, error) { return lysWMLayoutSource(ctx.WM) },
+		windowTitle:    func(ctx ModuleContext) (focusSource, error) { return lysWMFocusSource(ctx.WM), nil },
 	},
 	compositor.Hyprland: {workspaces: newHyprlandWorkspaces},
 	compositor.Niri:     {workspaces: newNiriWorkspaces, keyboardLayout: niriLayoutSource, windowTitle: niriFocusSource},

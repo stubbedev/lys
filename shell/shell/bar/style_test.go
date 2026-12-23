@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -69,7 +70,7 @@ func newTestContext(t *testing.T, cfg *config.Config) ModuleContext {
 	face := treetest.Font(t)
 	spawner := spawn.New()
 	t.Cleanup(spawner.Settle)
-	ctx := headless(t, ModuleContext{Config: cfg, Font: face, Style: &style, Clock: testWall(t), Spawner: spawner, Kernel: sysinfo.Linux(), Account: useraccount.Current, distro: detectDistro, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(nil), factories: builtinFactories(), Getenv: os.Getenv, btShown: newBtShown(), Compositor: compositor.Detect(os.Getenv)})
+	ctx := headless(t, ModuleContext{Config: cfg, Font: face, Style: &style, Clock: testWall(t), Spawner: spawner, Kernel: sysinfo.Linux(), Account: useraccount.Current, distro: detectDistro, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(nil), factories: builtinFactories(), Getenv: os.Getenv, btShown: newBtShown(), Compositor: compositor.Detect(os.Getenv), WM: wmclient.Session(os.Getenv)})
 	ctx.FileIcons = widgets.NewFileIcons(ctx.Invoke)
 	return ctx
 }

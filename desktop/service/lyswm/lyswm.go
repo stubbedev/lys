@@ -1,131 +1,22 @@
-// Package lyswm is the lys-wm IPC client: one JSON request line per
-// connection on $LYS_WM_SOCKET, answered by one response line, and the
-// watch stream of event lines (docs/wm/ipc.md).
+// Package lyswm follows the state of the running lys-wm over the watch
+// stream of its IPC (docs/wm/ipc.md): each watcher is seeded from a
+// request once its stream is open, kept by the events and ticks after
+// each.
 package lyswm
 
 import (
-	"bufio"
-	"encoding/json"
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
-	"os"
 	"slices"
-	"strconv"
-	"strings"
 	"sync"
 
-	"github.com/stubbedev/lys/desktop/ipcsock"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
-
-// ErrNotRunning is a request made while no lys-wm socket is advertised.
-var ErrNotRunning = errors.New("lys-wm: " + wmipc.SocketEnv + " is not set")
-
-// SocketPath reads the advertised socket; empty when lys-wm is not
-// running.
-func SocketPath() string { return os.Getenv(wmipc.SocketEnv) }
-
-// IsRunning reports whether a lys-wm socket is advertised.
-func IsRunning() bool { return SocketPath() != "" }
-
-// RejectedError is a request lys-wm answered with an error.
-type RejectedError struct {
-	Request string
-	Message string
-}
-
-func (e *RejectedError) Error() string {
-	return fmt.Sprintf("lys-wm rejected %s: %s", e.Request, e.Message)
-}
-
-type request struct {
-	Request string      `json:"request"`
-	Action  string      `json:"action,omitempty"`
-	Actions []string    `json:"actions,omitempty"`
-	Name    string      `json:"name,omitempty"`
-	Mode    *wmipc.Mode `json:"mode,omitempty"`
-	Scale   float64     `json:"scale,omitempty"`
-
-	WorkspaceLayout *wmipc.WorkspaceLayout `json:"workspace_layout,omitempty"`
-}
-
-func open(req request) (net.Conn, *bufio.Reader, error) {
-	path := SocketPath()
-	if path == "" {
-		return nil, nil, ErrNotRunning
-	}
-	conn, err := ipcsock.Standard.Open(path)
-	if err != nil {
-		return nil, nil, fmt.Errorf("lys-wm: %s: %w", req.Request, err)
-	}
-	line, err := json.Marshal(req)
-	if err != nil {
-		_ = conn.Close()
-		return nil, nil, fmt.Errorf("lys-wm: encode %s: %w", req.Request, err)
-	}
-	if _, err := conn.Write(append(line, '\n')); err != nil {
-		_ = conn.Close()
-		return nil, nil, fmt.Errorf("lys-wm: send %s: %w", req.Request, err)
-	}
-	return conn, bufio.NewReader(conn), nil
-}
-
-func readResponse(reader *bufio.Reader, req request) (wmipc.Response, error) {
-	line, err := reader.ReadBytes('\n')
-	if err != nil {
-		return wmipc.Response{}, fmt.Errorf("lys-wm: read the %s answer: %w", req.Request, err)
-	}
-	var resp wmipc.Response
-	if err := json.Unmarshal(line, &resp); err != nil {
-		return wmipc.Response{}, fmt.Errorf("lys-wm: parse the %s answer %q: %w", req.Request, line, err)
-	}
-	if resp.Version != wmipc.Version {
-		return wmipc.Response{}, fmt.Errorf("lys-wm: %s answered IPC version %d, this client speaks %d", req.Request, resp.Version, wmipc.Version)
-	}
-	if resp.Error != "" {
-		return wmipc.Response{}, &RejectedError{Request: req.Request, Message: resp.Error}
-	}
-	return resp, nil
-}
-
-func call(req request, out any) error {
-	conn, reader, err := open(req)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = conn.Close() }()
-	resp, err := readResponse(reader, req)
-	if err != nil {
-		return err
-	}
-	if out == nil || len(resp.Result) == 0 {
-		return nil
-	}
-	if err := json.Unmarshal(resp.Result, out); err != nil {
-		return fmt.Errorf("lys-wm: parse the %s result: %w", req.Request, err)
-	}
-	return nil
-}
-
-// Outputs lists the outputs.
-func Outputs() ([]wmipc.Output, error) {
-	var out []wmipc.Output
-	return out, call(request{Request: "outputs"}, &out)
-}
-
-// Workspaces lists the open workspaces in ID order.
-func Workspaces() ([]wmipc.Workspace, error) {
-	var out []wmipc.Workspace
-	return out, call(request{Request: "workspaces"}, &out)
-}
-
-// Windows lists the mapped windows, oldest first.
-func Windows() ([]wmipc.Window, error) {
-	var out []wmipc.Window
-	return out, call(request{Request: "windows"}, &out)
-}
 
 // Stacked is the windows an output shows, front to back on each: those
 // with a stack index, by it.
@@ -135,171 +26,79 @@ func Stacked(windows []wmipc.Window) []wmipc.Window {
 	return shown
 }
 
-// ToplevelIdentifier is the ext-foreign-toplevel-list identifier lys-wm
-// gives the window with IPC id id.
-func ToplevelIdentifier(id uint64) string { return "lys-wm-" + strconv.FormatUint(id, 10) }
-
-// ActiveWindow is the focused window; false when none has focus.
-func ActiveWindow() (wmipc.Window, bool, error) {
-	var out *wmipc.Window
-	if err := call(request{Request: "activewindow"}, &out); err != nil {
-		return wmipc.Window{}, false, err
-	}
-	if out == nil {
-		return wmipc.Window{}, false, nil
-	}
-	return *out, true, nil
-}
-
-func result[T any](name string) (T, error) {
-	var out *T
-	if err := call(request{Request: name}, &out); err != nil {
-		var zero T
-		return zero, err
-	}
-	if out == nil {
-		var zero T
-		return zero, fmt.Errorf("lys-wm: %s answered no result", name)
-	}
-	return *out, nil
-}
-
-// Dispatch runs one action, as a bind would.
-func Dispatch(action string) error {
-	return call(request{Request: "dispatch", Action: action}, nil)
-}
-
-// DispatchBatch runs the actions in order in one pass of lys-wm's event
-// loop, as one transaction; it stops at the first that fails, the ones
-// before it applied.
-func DispatchBatch(actions ...string) error {
-	if len(actions) == 0 {
-		return errors.New("lys-wm: a dispatch batch without actions")
-	}
-	return call(request{Request: string(wmipc.KindDispatch), Actions: actions}, nil)
-}
-
-// KeyboardLayouts are the keyboard's layouts in keymap order and the
-// index of the active one.
-func KeyboardLayouts() (wmipc.KeyboardLayouts, error) {
-	return result[wmipc.KeyboardLayouts](string(wmipc.KindKeyboardLayouts))
-}
-
-// SwitchLayout switches the keyboard to its layout at index, as
-// KeyboardLayouts orders them; lys-wm rejects an index past the last.
-func SwitchLayout(index uint32) error {
-	return Dispatch("switchlayout " + strconv.FormatUint(uint64(index), 10))
-}
-
-// Binds lists every bind of the loaded config, in config order.
-func Binds() ([]wmipc.Bind, error) {
-	var out []wmipc.Bind
-	return out, call(request{Request: string(wmipc.KindBinds)}, &out)
-}
-
-type event struct {
-	Event     wmipc.EventKind    `json:"event"`
-	Submap    *string            `json:"submap"`
-	Layout    *wmipc.Layout      `json:"layout"`
-	Locks     *wmipc.Locks       `json:"locks"`
-	Motion    *bool              `json:"reduced_motion"`
-	Window    json.RawMessage    `json:"window"`
-	Workspace *int               `json:"workspace"`
-	Title     *string            `json:"title"`
-	AppID     *string            `json:"app_id"`
-	Output    json.RawMessage    `json:"output"`
-	Change    wmipc.OutputChange `json:"change"`
-	Rect      *wmipc.Rect        `json:"rect"`
-	Urgent    *bool              `json:"urgent"`
-	Minimized *bool              `json:"minimized"`
-	Asleep    *bool              `json:"asleep"`
-	Stack     json.RawMessage    `json:"stack"`
-}
-
 // Watcher follows the watch stream and ticks after each event of the
 // kinds it was asked for.
 type Watcher struct {
-	conn       net.Conn
-	kinds      []wmipc.EventKind
-	onEvent    func(event)
-	hidesTitle func(window uint64) bool
-	beforeTick func()
-	ticks      chan struct{}
-	once       sync.Once
+	stream *wmclient.Stream
+	ticks  chan struct{}
 }
 
 // Watch opens the event stream. It ticks on the given kinds, or on
 // every event when none is given; Ticks closes when the stream ends.
-func Watch(kinds ...wmipc.EventKind) (*Watcher, error) {
-	return watch(kinds, watchHooks{})
+func Watch(ctx context.Context, wm *wmclient.Client, kinds ...wmipc.EventKind) (*Watcher, error) {
+	return watch(ctx, wm, kinds, follower{})
 }
 
 // WatchTitles is Watch on the given kinds and the title events, but for those
 // of the windows hidden reports; before runs ahead of every tick, while the
 // event that caused it has not been read back yet.
-func WatchTitles(hidden func(window uint64) bool, before func(), kinds ...wmipc.EventKind) (*Watcher, error) {
-	return watch(append(slices.Clone(kinds), wmipc.EventTitle), watchHooks{hidesTitle: hidden, beforeTick: before})
+func WatchTitles(ctx context.Context, wm *wmclient.Client, hidden func(wmipc.WindowID) bool, before func(), kinds ...wmipc.EventKind) (*Watcher, error) {
+	return watch(ctx, wm, append(slices.Clone(kinds), wmipc.EventTitle), follower{ticks: func(e wmipc.Event) bool {
+		if title, ok := e.(wmipc.TitleEvent); ok && hidden(title.Window) {
+			return false
+		}
+		before()
+		return true
+	}})
 }
 
-// watchHooks are what a watch runs beside its ticks, each optional: seed
-// once the stream is open, onEvent on every event, hidesTitle to drop a
-// window's title events, beforeTick before each tick.
-type watchHooks struct {
-	seed       func() error
-	onEvent    func(event)
-	hidesTitle func(window uint64) bool
-	beforeTick func()
+// follower is what a watch does with its stream, each optional: seed
+// runs once the stream is open, and ticks takes every followed event and
+// reports whether the watcher ticks for it. Without ticks every event
+// does, and none is decoded.
+type follower struct {
+	seed  func() error
+	ticks func(wmipc.Event) bool
 }
 
-func watch(kinds []wmipc.EventKind, h watchHooks) (*Watcher, error) {
-	req := request{Request: "watch"}
-	conn, reader, err := open(req)
+func applied[E wmipc.Event](apply func(E)) func(wmipc.Event) bool {
+	return func(e wmipc.Event) bool {
+		followed, ok := e.(E)
+		if ok {
+			apply(followed)
+		}
+		return ok
+	}
+}
+
+func watch(ctx context.Context, wm *wmclient.Client, kinds []wmipc.EventKind, f follower) (*Watcher, error) {
+	stream, err := wm.Watch(ctx, kinds...)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := readResponse(reader, req); err != nil {
-		_ = conn.Close()
-		return nil, err
-	}
-	if err := ipcsock.Disarm(conn); err != nil {
-		_ = conn.Close()
-		return nil, fmt.Errorf("lys-wm: watch: %w", err)
-	}
-	if h.seed != nil {
-		if err := h.seed(); err != nil {
-			_ = conn.Close()
-			return nil, fmt.Errorf("lys-wm: watch: %w", err)
+	if f.seed != nil {
+		if err := f.seed(); err != nil {
+			return nil, errors.Join(fmt.Errorf("lys-wm: watch: %w", err), stream.Close())
 		}
 	}
-	w := &Watcher{conn: conn, kinds: kinds, onEvent: h.onEvent, hidesTitle: h.hidesTitle, beforeTick: h.beforeTick, ticks: make(chan struct{}, 1)}
-	go w.pump(reader)
+	w := &Watcher{stream: stream, ticks: make(chan struct{}, 1)}
+	go w.pump(f.ticks)
 	return w, nil
 }
 
-func (w *Watcher) pump(reader *bufio.Reader) {
+func (w *Watcher) pump(ticks func(wmipc.Event) bool) {
 	defer close(w.ticks)
 	defer w.Close()
 	for {
-		line, err := reader.ReadBytes('\n')
+		tick, err := w.next(ticks)
 		if err != nil {
+			if !ended(err) {
+				log.Print(err)
+			}
 			return
 		}
-		var e event
-		if err := json.Unmarshal(line, &e); err != nil || e.Event == "" {
-			log.Printf("lys-wm: event stream ended on a line it cannot read (%v): %.200q", err, line) //nolint:gosec // %q escapes the line
-			return
-		}
-		if w.onEvent != nil {
-			w.onEvent(e)
-		}
-		if len(w.kinds) > 0 && !slices.Contains(w.kinds, e.Event) {
+		if !tick {
 			continue
-		}
-		if w.dropsTitle(e) {
-			continue
-		}
-		if w.beforeTick != nil {
-			w.beforeTick()
 		}
 		select {
 		case w.ticks <- struct{}{}:
@@ -308,50 +107,57 @@ func (w *Watcher) pump(reader *bufio.Reader) {
 	}
 }
 
-func (w *Watcher) dropsTitle(e event) bool {
-	if w.hidesTitle == nil || e.Event != wmipc.EventTitle {
-		return false
+func (w *Watcher) next(ticks func(wmipc.Event) bool) (bool, error) {
+	if ticks == nil {
+		_, err := w.stream.NextLine()
+		return err == nil, err
 	}
-	var window uint64
-	return json.Unmarshal(e.Window, &window) == nil && w.hidesTitle(window)
+	e, err := w.stream.Next()
+	return err == nil && ticks(e), err
+}
+
+func ended(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) || errors.Is(err, context.Canceled)
+}
+
+// Ticks fires after each followed event; it closes when the stream
+// ends.
+func (w *Watcher) Ticks() <-chan struct{} { return w.ticks }
+
+// Close ends the stream.
+func (w *Watcher) Close() {
+	if err := w.stream.Close(); err != nil {
+		log.Printf("lys-wm: end a watch: %v", err)
+	}
 }
 
 // State is one piece of lys-wm state a client can follow: the request
 // that answers it and the event that reports its changes.
 type State[T any] struct {
-	kind    wmipc.EventKind
-	payload func(event) *T
+	kind wmipc.EventKind
+	ask  func(*wmclient.Client, context.Context) (T, error)
+	of   func(wmipc.Event) (T, bool)
+}
+
+func stateOf[E wmipc.Event, T any](ask func(*wmclient.Client, context.Context) (T, error), of func(E) T) State[T] {
+	var none E
+	return State[T]{kind: wmipc.KindOf(wmipc.Event(none)), ask: ask, of: func(e wmipc.Event) (value T, ok bool) {
+		reported, ok := e.(E)
+		if ok {
+			value = of(reported)
+		}
+		return value, ok
+	}}
 }
 
 // The followable states.
 var (
-	SubmapState = State[string]{wmipc.EventSubmap, func(e event) *string { return e.Submap }}
-	LayoutState = State[wmipc.Layout]{wmipc.EventLayout, func(e event) *wmipc.Layout { return e.Layout }}
-	LocksState  = State[wmipc.Locks]{wmipc.EventLocks, func(e event) *wmipc.Locks { return e.Locks }}
+	SubmapState = stateOf((*wmclient.Client).Submap, func(e wmipc.SubmapEvent) string { return e.Submap })
+	LayoutState = stateOf((*wmclient.Client).Layout, func(e wmipc.LayoutEvent) wmipc.Layout { return e.Layout })
+	LocksState  = stateOf((*wmclient.Client).Locks, func(e wmipc.LocksEvent) wmipc.Locks { return e.Locks })
 	// ReducedMotionState is whether animations.reduced_motion is in force.
-	ReducedMotionState = State[bool]{wmipc.EventReducedMotion, func(e event) *bool { return e.Motion }}
+	ReducedMotionState = stateOf((*wmclient.Client).ReducedMotion, func(e wmipc.ReducedMotionEvent) bool { return e.ReducedMotion })
 )
-
-// FollowReducedMotion calls set with lys-wm's reduced motion now and at
-// every change, and gone when the stream ends, by the returned stop or
-// because lys-wm went away. It does nothing without a lys-wm session.
-func FollowReducedMotion(set func(bool), gone func()) (stop func(), err error) {
-	if !IsRunning() {
-		return func() {}, nil
-	}
-	w, err := WatchState(ReducedMotionState)
-	if err != nil {
-		return nil, err
-	}
-	set(w.Value())
-	go func() {
-		for range w.Ticks() {
-			set(w.Value())
-		}
-		gone()
-	}()
-	return w.Close, nil
-}
 
 // StateWatcher follows one State: seeded from its request once the
 // stream is open, so an event sent in between wins, then updated by its
@@ -363,27 +169,23 @@ type StateWatcher[T any] struct {
 }
 
 // WatchState opens the event stream for one State.
-func WatchState[T any](s State[T]) (*StateWatcher[T], error) {
+func WatchState[T any](ctx context.Context, wm *wmclient.Client, s State[T]) (*StateWatcher[T], error) {
 	sw := &StateWatcher[T]{}
-	seed := func() error {
-		v, err := result[T](string(s.kind))
-		if err != nil {
-			return fmt.Errorf("seed the %s: %w", s.kind, err)
-		}
-		sw.value = v
-		return nil
-	}
-	onEvent := func(e event) {
-		if e.Event != s.kind {
-			return
-		}
-		if v := s.payload(e); v != nil {
-			sw.mu.Lock()
-			sw.value = *v
-			sw.mu.Unlock()
-		}
-	}
-	w, err := watch([]wmipc.EventKind{s.kind}, watchHooks{seed: seed, onEvent: onEvent})
+	w, err := watch(ctx, wm, []wmipc.EventKind{s.kind}, follower{
+		seed: func() (err error) {
+			sw.value, err = s.ask(wm, ctx)
+			return err
+		},
+		ticks: func(e wmipc.Event) bool {
+			value, ok := s.of(e)
+			if ok {
+				sw.mu.Lock()
+				defer sw.mu.Unlock()
+				sw.value = value
+			}
+			return ok
+		},
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -398,96 +200,23 @@ func (s *StateWatcher[T]) Value() T {
 	return s.value
 }
 
-// Ticks fires after each followed event; it closes when the stream
-// ends.
-func (w *Watcher) Ticks() <-chan struct{} { return w.ticks }
-
-// Close ends the stream.
-func (w *Watcher) Close() {
-	w.once.Do(func() { _ = w.conn.Close() })
-}
-
-// createOutput is the request that adds a virtual output.
-const createOutput = "createoutput"
-
-// CreateOutput adds a virtual output of the mode, at the scale (0 leaves
-// it to lys-wm's output rules), and returns its name.
-func CreateOutput(mode wmipc.Mode, scale float64) (string, error) {
-	var out struct {
-		Name string `json:"name"`
+// FollowReducedMotion calls set with lys-wm's reduced motion now and at
+// every change, and gone when the stream ends, by the returned stop or
+// because lys-wm went away. It does nothing without a lys-wm session.
+func FollowReducedMotion(ctx context.Context, wm *wmclient.Client, set func(bool), gone func()) (stop func(), err error) {
+	if !wm.Found() {
+		return func() {}, nil
 	}
-	if err := call(request{Request: createOutput, Mode: &mode, Scale: scale}, &out); err != nil {
-		return "", err
+	w, err := WatchState(ctx, wm, ReducedMotionState)
+	if err != nil {
+		return nil, err
 	}
-	if out.Name == "" {
-		return "", fmt.Errorf("lys-wm: %s answered no output name", createOutput)
-	}
-	return out.Name, nil
-}
-
-// RemoveOutput removes the virtual output name; its workspaces move as
-// on an unplug.
-func RemoveOutput(name string) error {
-	return call(request{Request: "removeoutput", Name: name}, nil)
-}
-
-// OffersVirtualOutputs reports whether the running lys-wm makes virtual
-// outputs: it asks for one without a mode, which a lys-wm that knows the
-// request refuses for the mode and an older one refuses as unknown.
-func OffersVirtualOutputs() (bool, error) {
-	err := call(request{Request: createOutput}, nil)
-	var rejected *RejectedError
-	switch {
-	case err == nil:
-		return false, fmt.Errorf("lys-wm: %s without a mode succeeded", createOutput)
-	case !errors.As(err, &rejected):
-		return false, err
-	}
-	return !strings.Contains(rejected.Message, "unknown request"), nil
-}
-
-// dispatchOutputChange runs an action that changes the outputs, telling
-// a refusal for leaving no output lit apart as wmipc.ErrNoOutputLit.
-func dispatchOutputChange(action string) error {
-	return refusedFor(Dispatch(action), wmipc.ErrNoOutputLit)
-}
-
-// refusedFor tells a refusal apart as the first of reasons whose text
-// lys-wm's answer carries, wrapping err; any other err is returned as it
-// is.
-func refusedFor(err error, reasons ...error) error {
-	rejected, ok := errors.AsType[*RejectedError](err)
-	if !ok {
-		return err
-	}
-	for _, reason := range reasons {
-		if strings.Contains(rejected.Message, reason.Error()) {
-			return fmt.Errorf("%w: %w", reason, err)
+	set(w.Value())
+	go func() {
+		for range w.Ticks() {
+			set(w.Value())
 		}
-	}
-	return err
-}
-
-// Mirror makes output show source until lys-wm's next reload; lys-wm
-// refuses it with wmipc.ErrNoOutputLit when no output would show the
-// desktop.
-func Mirror(output, source string) error {
-	return dispatchOutputChange(wmipc.ActionMirror + " " + output + " " + source)
-}
-
-// Unmirror gives output its own workspaces again until lys-wm's next
-// reload; an output that mirrors nothing stays as it is.
-func Unmirror(output string) error {
-	return dispatchOutputChange(wmipc.ActionUnmirror + " " + output)
-}
-
-// SetPrimaryOutput makes output the primary one until lys-wm's next
-// reload; lys-wm refuses an output that is off or a mirror.
-func SetPrimaryOutput(output string) error {
-	return dispatchOutputChange(wmipc.ActionPrimaryOutput + " " + output)
-}
-
-// ClearPrimaryOutput leaves no output primary until lys-wm's next reload.
-func ClearPrimaryOutput() error {
-	return dispatchOutputChange(wmipc.ActionClearPrimaryOutput)
+		gone()
+	}()
+	return w.Close, nil
 }

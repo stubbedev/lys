@@ -71,7 +71,7 @@ type launcherHost struct {
 func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) launcherHost {
 	application, outputs, current, font := ui.app, ui.outputs, ui.config, ui.font
 	ctx := live()
-	compositor := modes.CompositorOn(ctx.Compositor)
+	compositor := modes.CompositorOn(ctx.Compositor, ctx.WM)
 	deps := launcher.Deps{
 		Home:          ui.home,
 		Windows:       compositor.Windows,
@@ -155,7 +155,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 		languages:   newLanguageShelves(xdg.Env(ctx.Getenv), ui.home, ui.clock), translation: &http.Client{},
 		switchUser: switchUser(exec.LookPath),
 		machine:    &search.Machine{Kernel: ctx.Kernel, Disk: ui.home, Sample: waitOn(ui.clock, cpuSampleSpan)},
-		outputs:    &launcherOutputs{compositor: ctx.Compositor}, displayChanges: search.NewDisplayChanges(ui.clock),
+		outputs:    &launcherOutputs{compositor: ctx.Compositor, wm: ctx.WM}, displayChanges: search.NewDisplayChanges(ui.clock),
 		content: &launcherContent{}, home: ui.home,
 		layouts: newLauncherLayouts(ctx.Compositor, xdg.Env(ctx.Getenv), ui.clock),
 		aiTools: launcherAITools{}, aiChats: newLauncherAIChats(xdg.Env(ctx.Getenv), ui.clock.Now),
@@ -280,7 +280,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 			d.Notes, d.NoteWindows = extras.notes.store, extras.notes.windows
 		}
 		if extras.layouts != nil {
-			d.LayoutKeeper = extras.layouts.keeper(layouts.DesktopLauncher{
+			d.LayoutKeeper = extras.layouts.keeper(ctx.WM, layouts.DesktopLauncher{
 				Dirs: d.ApplicationDirs, Locales: libi18n.LocalesOf(libi18n.Languages(ctx.Getenv)), Context: engine.AppContext(ctx.Spawner, terminal, ""),
 			})
 		}

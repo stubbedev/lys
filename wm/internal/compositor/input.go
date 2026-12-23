@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/third_party/gomath"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/binds"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/output"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 	"github.com/stubbedev/lys/wm/internal/render"
@@ -215,7 +215,7 @@ func (c *Compositor) input(d backend.Device, e backend.Event) error {
 	case *backend.PointerMotion:
 		c.shaken(e.Time, e.DX)
 		if c.capturing != nil {
-			c.capturing.pointer(ipc.CaptureMotionEvent{DX: e.DX, DY: e.DY})
+			c.capturing.pointer(wmipc.CaptureMotionEvent{DX: e.DX, DY: e.DY})
 			return nil
 		}
 		if crossed, err := c.crossBarrier(e.DX, e.DY); crossed || err != nil {
@@ -359,7 +359,7 @@ func (c *Compositor) inputAbsolute(d backend.Device, e backend.PointerMotionAbso
 
 func (c *Compositor) inputButton(e backend.PointerButton) error {
 	if c.capturing != nil {
-		c.capturing.pointer(ipc.CaptureButtonEvent{Button: e.Button, Pressed: e.Pressed})
+		c.capturing.pointer(wmipc.CaptureButtonEvent{Button: e.Button, Pressed: e.Pressed})
 		return nil
 	}
 	if e.Pressed {

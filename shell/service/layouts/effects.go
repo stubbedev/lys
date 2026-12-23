@@ -1,31 +1,22 @@
 package layouts
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/service/lyswm"
-	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 
-// LysWM is the running lys-wm, over its IPC socket.
-type LysWM struct{}
-
-// Outputs implements Recorder and Placer.
-func (LysWM) Outputs() ([]wmipc.Output, error) { return lyswm.Outputs() }
-
-// Windows implements Recorder and Placer.
-func (LysWM) Windows() ([]wmipc.Window, error) { return lyswm.Windows() }
-
-// WorkspaceLayouts implements Recorder.
-func (LysWM) WorkspaceLayouts() ([]wmipc.WorkspaceLayout, error) { return lyswm.WorkspaceLayouts() }
-
-// SetWorkspaceLayout implements Placer.
-func (LysWM) SetWorkspaceLayout(l wmipc.WorkspaceLayout) error { return lyswm.SetWorkspaceLayout(l) }
+// LysWM is the lys-wm WM asks, following the windows it opens.
+type LysWM struct{ *wmclient.Client }
 
 // WatchOpened implements Placer.
-func (LysWM) WatchOpened() (Opened, error) { return lyswm.WatchOpened() }
+func (l LysWM) WatchOpened(ctx context.Context) (Opened, error) {
+	return lyswm.WatchOpened(ctx, l.Client)
+}
 
 // ErrNoDesktopEntry is an app id no installed desktop entry has.
 var ErrNoDesktopEntry = errors.New("no installed desktop entry")

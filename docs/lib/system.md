@@ -395,10 +395,22 @@ transport and lys-settings' test notification all take the contract from here.
 
 ## wmipc
 
-`wmipc` is the wire contract of lys-wm's IPC socket: the socket variable, request
-and event names, and the small types both sides share. `Output`, `Workspace` and
-`Window` are the views clients decode, a subset of what the compositor sends.
-lys-wm's tests hold those views to its own JSON.
+`wmipc` is the wire contract of [lys-wm's IPC socket](/wm/ipc): the socket
+variable, every request kind with its params and result, every event, the error
+codes and the protocol version, each declared once for lys-wm and its clients.
+An `*Error` matches `ErrNotFound`, `ErrRefused` and the others by its code with
+`errors.Is`. `Window`, `Device` and `Bind` are the part of `WindowDetails`,
+`DeviceDetails` and `BindDetails` most clients decode.
+
+`wmipc/wmclient` is the client. `Find` names the session's socket and `New`
+takes one; each request is a method with a context and typed values.
+
+- `Watch` streams the event kinds it is given and skips the rest undecoded;
+  `WatchSnapshot` starts with the current state.
+- `Capture` opens an input capture.
+- `ErrNotRunning` is a request nothing listens for. A lys-wm of another
+  protocol version is a `*VersionError` naming both, from every method but
+  `Upgrade`, which also speaks version 1.
 
 ## pam
 

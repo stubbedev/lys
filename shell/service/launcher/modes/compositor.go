@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/stubbedev/lys/desktop/compositor"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 
 // WorkspaceInfo is one workspace, compositor-agnostic.
@@ -146,9 +147,10 @@ type Compositor struct {
 	Positions   WindowPlacer
 }
 
-// CompositorOn is what the launcher asks of the compositor k.
-func CompositorOn(k compositor.Kind) Compositor {
-	w := WindowsOn(k)
+// CompositorOn is what the launcher asks of the compositor k, lys-wm
+// through wm.
+func CompositorOn(k compositor.Kind, wm *wmclient.Client) Compositor {
+	w := WindowsOn(k, wm)
 	c := Compositor{Windows: w}
 	c.Workspaces, _ = w.(WorkspaceBackend)
 	c.Keybindings, _ = w.(KeybindingBackend)

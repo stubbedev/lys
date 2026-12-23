@@ -1,6 +1,7 @@
 package bar
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -77,8 +79,8 @@ func onLiveLoop[T any](a *app.Application, fn func() T) T {
 }
 
 // lysWMWindow is the lys-wm window with appID.
-func lysWMWindow(appID string) (wmipc.Window, error) {
-	windows, err := lyswm.Windows()
+func lysWMWindow(wm *wmclient.Client, appID string) (wmipc.Window, error) {
+	windows, err := wm.Windows(context.Background())
 	if err != nil {
 		return wmipc.Window{}, err
 	}
@@ -96,7 +98,7 @@ func lysWMWindow(appID string) (wmipc.Window, error) {
 // again closes it. The rectangles sent stay a handful however many
 // layouts run.
 func TestTheMinimizedWindowsModuleOnLysWM(t *testing.T) {
-	lyswmtest.Headless(t)
+	wm := lyswmtest.Headless(t)
 	cfg := config.Defaults()
 	rects := 0
 	var (
@@ -123,13 +125,13 @@ func TestTheMinimizedWindowsModuleOnLysWM(t *testing.T) {
 	})
 	const probeID = "org.example.Probe"
 	probe := startProbeProcess(t, probeID, "probe title")
-	var id uint64
+	var id wmipc.WindowID
 	untilNil(t, "the probe on lys-wm", func() error {
-		w, err := lysWMWindow(probeID)
+		w, err := lysWMWindow(wm, probeID)
 		id = w.ID
 		return err
 	})
-	if err := lyswm.Dispatch("minimize " + strconv.FormatUint(id, 10)); err != nil {
+	if err := wm.Dispatch(t.Context(), "minimize "+strconv.FormatUint(uint64(id), 10)); err != nil {
 		t.Fatal(err)
 	}
 	untilNil(t, "the minimized probe in the module, named its entry", func() error {
@@ -150,7 +152,7 @@ func TestTheMinimizedWindowsModuleOnLysWM(t *testing.T) {
 	})
 	shell.Invoke(func() { m.entries[m.shown[0]].ClickAt(widget.Point{}) })
 	untilNil(t, "the probe back and focused", func() error {
-		w, err := lysWMWindow(probeID)
+		w, err := lysWMWindow(wm, probeID)
 		if err == nil && (w.Minimized || !w.Focused) {
 			err = fmt.Errorf("window %+v", w)
 		}
@@ -164,7 +166,7 @@ func TestTheMinimizedWindowsModuleOnLysWM(t *testing.T) {
 			return nil
 		})
 	})
-	if err := lyswm.Dispatch("minimize " + strconv.FormatUint(id, 10)); err != nil {
+	if err := wm.Dispatch(t.Context(), "minimize "+strconv.FormatUint(uint64(id), 10)); err != nil {
 		t.Fatal(err)
 	}
 	untilNil(t, "the probe minimized again", func() error {
@@ -185,7 +187,7 @@ func TestTheMinimizedWindowsModuleOnLysWM(t *testing.T) {
 		r.Move(p)
 		r.Press(widget.BTNMiddle, p, 0, widget.NoInputTime)
 	})
-	waitProbeExit(t, probe, probeID)
+	waitProbeExit(t, wm, probe, probeID)
 	if sent := onLiveLoop(shell, func() int { return rects }); sent > 8 {
 		t.Errorf("%d rectangles sent over two minimizes, want a handful", sent)
 	}
@@ -253,13 +255,13 @@ func startProbeProcess(t *testing.T, appID, title string) *probeProcess {
 // closed window makes it do, and names what it saw when it does not: the
 // process is the event, and the slow limit only stops a hang, since the
 // probe is another process on a machine running a whole gate.
-func waitProbeExit(t testing.TB, probe *probeProcess, appID string) {
+func waitProbeExit(t testing.TB, wm *wmclient.Client, probe *probeProcess, appID string) {
 	t.Helper()
 	waittest.UntilShowingSlow(t, probe.exited, "the probe to exit once its window closed", func() string {
 		var b strings.Builder
 		b.WriteString(probe.seen())
 		b.WriteByte('\n')
-		if w, err := lysWMWindow(appID); err == nil {
+		if w, err := lysWMWindow(wm, appID); err == nil {
 			fmt.Fprintf(&b, "lys-wm still lists %s: %+v\n", appID, w)
 		} else {
 			fmt.Fprintf(&b, "lys-wm: %v\n", err)
@@ -295,7 +297,7 @@ func TestProbeWindow(t *testing.T) {
 // focused, which covers and hides the dock again: two hides and one
 // reveal, with the probe's rectangle on its dock entry.
 func TestTheDockOnLysWM(t *testing.T) {
-	lyswmtest.Headless(t)
+	wm := lyswmtest.Headless(t)
 	cfg := config.DefaultsDock()
 	cfg.AutoHide = true
 	const probeID = "org.example.DockProbe"
@@ -303,7 +305,7 @@ func TestTheDockOnLysWM(t *testing.T) {
 		d   *dock
 		hub *taskHub
 	)
-	geometry, err := lyswm.WatchWindows()
+	geometry, err := lyswm.WatchWindows(t.Context(), wm)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,11 +346,11 @@ func TestTheDockOnLysWM(t *testing.T) {
 		}
 		return nil
 	})
-	w, err := lysWMWindow(probeID)
+	w, err := lysWMWindow(wm, probeID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := lyswm.Dispatch("minimize " + strconv.FormatUint(w.ID, 10)); err != nil {
+	if err := wm.Dispatch(t.Context(), "minimize "+strconv.FormatUint(uint64(w.ID), 10)); err != nil {
 		t.Fatal(err)
 	}
 	untilNil(t, "the dock revealed with the probe marked minimized", func() error {
@@ -370,7 +372,7 @@ func TestTheDockOnLysWM(t *testing.T) {
 	})
 	shell.Invoke(func() { d.entries[probeID].ClickAt(widget.Point{}) })
 	untilNil(t, "the probe back and focused", func() error {
-		w, err := lysWMWindow(probeID)
+		w, err := lysWMWindow(wm, probeID)
 		if err == nil && (w.Minimized || !w.Focused) {
 			err = fmt.Errorf("window %+v", w)
 		}
@@ -389,7 +391,7 @@ func TestTheDockOnLysWM(t *testing.T) {
 // the same surface, it reserves nothing and the window takes the whole
 // output again.
 func TestTheDockSurfaceReservesItsEdgeUnlessItAutoHides(t *testing.T) {
-	lyswmtest.Headless(t)
+	wm := lyswmtest.Headless(t)
 	cfg := config.DefaultsDock()
 	cfg.Enabled = true
 	var (
@@ -408,7 +410,7 @@ func TestTheDockSurfaceReservesItsEdgeUnlessItAutoHides(t *testing.T) {
 	const probeID = "org.example.TiledProbe"
 	startProbeProcess(t, probeID, "tiled")
 	height := func() (int, error) {
-		w, err := lysWMWindow(probeID)
+		w, err := lysWMWindow(wm, probeID)
 		return w.Rect.Y + w.Rect.Height, err
 	}
 	full := int(onLiveLoop(shell, func() int32 { return output.LogicalH }))

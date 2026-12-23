@@ -8,10 +8,12 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
+	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
 
@@ -99,6 +101,8 @@ type fakeStarts struct {
 	virtual fakeVirtual
 	// dynamic is whether the compositor offers its cast target.
 	dynamic dbustest.Var[bool]
+	// wm is the lys-wm the session runs on, noLysWM when nil.
+	wm *wmclient.Client
 	// clock is the reminders' clock.
 	clock *fakeclock.Clock
 }
@@ -109,7 +113,11 @@ func (f *fakeStarts) screenCast(b *Backend) *screenCast {
 	f.clock = fakeclock.New()
 	reminder := b.castReminder()
 	reminder.now = f.clock.Now
-	c := newScreenCast(sessionRequestsOf(b), reminder, f.start, f.outputs)
+	wm := noLysWM
+	if f.wm != nil {
+		wm = lysWM{client: f.wm}
+	}
+	c := newScreenCast(sessionRequestsOf(b), reminder, f.start, f.outputs, wm)
 	c.toplevels = func() ([]capture.Toplevel, error) { return f.toplevels.Load(), nil }
 	c.displays = func() (map[string]displayID, error) { return f.displays.Load(), nil }
 	c.watchLysWM, c.probeVirtual, c.createVirtual, c.removeVirtual = f.virtual.watch, f.virtual.probe, f.virtual.create, f.virtual.remove
@@ -150,6 +158,15 @@ func (f *fakeStarts) start(t sharepicker.Target, cursor cursorMode, fps uint32) 
 func castRig(t *testing.T, fail ...string) (*rig, *fakeStarts) {
 	f := failingStarts(fail...)
 	return castRigOf(t, f), f
+}
+
+// lysWMCastRig is castRig on a fake lys-wm.
+func lysWMCastRig(t *testing.T) (*rig, *fakeStarts, *lyswmtest.WM) {
+	t.Helper()
+	wm := lyswmtest.Start(t)
+	f := failingStarts()
+	f.wm = wm.Client()
+	return castRigOf(t, f), f, wm
 }
 
 // failingStarts are fake streams whose starts of the payloads fail.

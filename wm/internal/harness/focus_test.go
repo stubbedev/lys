@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -39,8 +40,8 @@ func (r *focusRig) window(title string) *testclient.Window {
 	return w
 }
 
-func (r *focusRig) windows() map[string]ipc.Window {
-	out := map[string]ipc.Window{}
+func (r *focusRig) windows() map[string]wmipc.WindowDetails {
+	out := map[string]wmipc.WindowDetails{}
 	r.h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
 		for _, w := range comp.Snapshot().Windows {
 			out[w.Title] = w

@@ -2,12 +2,12 @@ package lyswmtest
 
 import (
 	"bufio"
-	"encoding/json"
 	"net"
 	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wmipc"
 )
 
 type captureFake struct {
@@ -29,7 +29,7 @@ func (w *WM) ServeCapture(keymap string) {
 		keymap: keymap, commands: make(chan string, 64), events: make(chan string, 64),
 		opened: make(chan struct{}, 16), closed: make(chan struct{}, 16),
 	}
-	w.answers["capture"] = ack
+	w.answers[wmipc.KindCapture] = ack
 }
 
 func (w *WM) captureFake(t *testing.T) *captureFake {
@@ -46,12 +46,12 @@ func (w *WM) serveCapture(conn net.Conn, reader *bufio.Reader, done <-chan struc
 	w.mu.Lock()
 	c := w.capture
 	w.mu.Unlock()
-	keymap, err := json.Marshal(map[string]string{"event": "keymap", "keymap": c.keymap})
+	keymap, err := wmipc.AppendCaptureEvent(nil, wmipc.CaptureKeymapEvent{Keymap: c.keymap})
 	if err != nil {
 		return
 	}
 	writes := make(chan string, 64)
-	writes <- string(keymap)
+	writes <- strings.TrimSpace(string(keymap))
 	ended := make(chan struct{})
 	go func() {
 		defer close(ended)

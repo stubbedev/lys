@@ -17,13 +17,13 @@ import (
 	"github.com/stubbedev/lys/lib/edid"
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/udmabuf"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/gpu"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/render/soft"
 	"github.com/stubbedev/lys/wm/internal/render/vulkan"
-	"github.com/stubbedev/lys/wm/internal/wm"
 	"github.com/stubbedev/lys/wm/internal/xkb"
 )
 
@@ -281,7 +281,7 @@ type Output struct {
 	overlayLatched bool
 	overlayFlips   uint64
 	hardwareClock  bool
-	contentType    wm.ContentType
+	contentType    wmipc.ContentType
 	failPresents   error
 	failCommits    error
 	takePresents   int
@@ -793,11 +793,11 @@ func (o *Output) pacing() backend.Pacing {
 	return backend.Pacing{Vblank: o.vblanks.Last(), Shown: o.lastShown, Refresh: o.state.Mode.Interval(), Paced: o.paceInterval(), Variable: o.vrr}
 }
 
-func (o *Output) SetContentType(t wm.ContentType) {
+func (o *Output) SetContentType(t wmipc.ContentType) {
 	o.contentType = t
 }
 
-func (o *Output) ContentType() wm.ContentType {
+func (o *Output) ContentType() wmipc.ContentType {
 	return o.contentType
 }
 

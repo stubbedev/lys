@@ -110,13 +110,12 @@ func runningWorkspaces(k *kit, on compositor.Kind) func() offeredNames {
 }
 
 func lysWMWorkspaces(k *kit) func() offeredNames {
-	w, err := k.wmBackend()
-	if err != nil {
+	if _, err := k.wmBackend(); err != nil {
 		return func() offeredNames { return offeredNames{err: err} }
 	}
-	run := w.run
+	wm := k.lysWM
 	return func() offeredNames {
-		ids, err := wmstate.Workspaces(run)
+		ids, err := wmstate.Workspaces(wm)
 		names := make([]string, len(ids))
 		for i, id := range ids {
 			names[i] = strconv.Itoa(id)

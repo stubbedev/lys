@@ -38,8 +38,8 @@ type RecordedOutput struct {
 // RecordedWindow is a window of the recorded workspaces: the id the
 // layouts name it by, lys-wm's when it was saved, and its app.
 type RecordedWindow struct {
-	Window uint64 `json:"window"`
-	AppID  string `json:"app_id"`
+	Window wmipc.WindowID `json:"window"`
+	AppID  string         `json:"app_id"`
 }
 
 type document struct {
@@ -109,14 +109,14 @@ func (d document) validate() error {
 		}
 		outputs = append(outputs, o.Name)
 	}
-	apps := make(map[uint64]string, len(d.Windows))
+	apps := make(map[wmipc.WindowID]string, len(d.Windows))
 	for _, w := range d.Windows {
 		if _, twice := apps[w.Window]; w.Window == 0 || twice || w.AppID == "" {
 			return fmt.Errorf("window %d is recorded twice, as 0 or without an app", w.Window)
 		}
 		apps[w.Window] = w.AppID
 	}
-	named := make(map[uint64]bool, len(d.Windows))
+	named := make(map[wmipc.WindowID]bool, len(d.Windows))
 	numbers := make([]int, 0, len(d.Workspaces))
 	for _, w := range d.Workspaces {
 		if err := validateWorkspace(w, outputs, numbers); err != nil {
@@ -179,7 +179,7 @@ func validateGroup(g wmipc.TreeGroup) error {
 
 // mapTree is g with each window renamed by rename, those it drops left
 // out with the groups they empty; nil when none is left.
-func mapTree(g *wmipc.TreeGroup, rename func(uint64) (uint64, bool)) *wmipc.TreeGroup {
+func mapTree(g *wmipc.TreeGroup, rename func(wmipc.WindowID) (wmipc.WindowID, bool)) *wmipc.TreeGroup {
 	if g == nil {
 		return nil
 	}
@@ -203,7 +203,7 @@ func mapTree(g *wmipc.TreeGroup, rename func(uint64) (uint64, bool)) *wmipc.Tree
 
 // mapLayout is l with its windows renamed by rename, as mapTree does;
 // false when none is left.
-func mapLayout(l wmipc.WorkspaceLayout, rename func(uint64) (uint64, bool)) (wmipc.WorkspaceLayout, bool) {
+func mapLayout(l wmipc.WorkspaceLayout, rename func(wmipc.WindowID) (wmipc.WindowID, bool)) (wmipc.WorkspaceLayout, bool) {
 	out := wmipc.WorkspaceLayout{Workspace: l.Workspace, Output: l.Output, Tiled: mapTree(l.Tiled, rename)}
 	for _, f := range l.Floating {
 		if id, ok := rename(f.Window); ok {

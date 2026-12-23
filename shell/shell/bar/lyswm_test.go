@@ -73,8 +73,8 @@ func newTestLysWM(t *testing.T, cfg *config.Config, connector string) *cwsModule
 
 func TestLysWMWorkspacesShowTheBarOutputsNumbers(t *testing.T) {
 	f := newFakeLysWM(t)
-	f.Result("workspaces", lysWMTwoOutputs)
-	f.Result("windows", lysWMWindows)
+	f.Result(wmipc.KindWorkspaces, lysWMTwoOutputs)
+	f.Result(wmipc.KindWindows, lysWMWindows)
 	m := newTestLysWM(t, config.Defaults(), "DP-1")
 	labels := make([]string, 0, len(m.models))
 	for _, model := range m.models {
@@ -93,7 +93,7 @@ func TestLysWMWorkspacesShowTheBarOutputsNumbers(t *testing.T) {
 
 func TestLysWMWorkspacesClicksDispatch(t *testing.T) {
 	f := newFakeLysWM(t)
-	f.Result("workspaces", lysWMTwoOutputs)
+	f.Result(wmipc.KindWorkspaces, lysWMTwoOutputs)
 	cfg := config.Defaults()
 	cfg.Workspaces.MiddleClick = config.ParseWorkspaceClickAction("focus:last")
 	m := newTestLysWM(t, cfg, "DP-1")
@@ -115,7 +115,7 @@ func TestLysWMWorkspacesClicksDispatch(t *testing.T) {
 
 func TestLysWMWorkspacesFollowTheEventStream(t *testing.T) {
 	f := newFakeLysWM(t)
-	ticks, stop, err := lysWMBackend{}.subscribe()
+	ticks, stop, err := lysWMBackend{wm: f.Client()}.subscribe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestLysWMWorkspacesFollowTheEventStream(t *testing.T) {
 
 func TestWindowTitleFollowsLysWMFocus(t *testing.T) {
 	f := newFakeLysWM(t)
-	f.Result("activewindow", `{"id":4,"app_id":"foot","title":"~"}`)
+	f.Result(wmipc.KindActiveWindow, `{"id":4,"app_id":"foot","title":"~"}`)
 	cfg := config.Defaults()
 	cfg.WindowTitle.Format = "{{ app }}: {{ title }}"
 	ctx := newTestContext(t, cfg)
@@ -144,10 +144,10 @@ func TestWindowTitleFollowsLysWMFocus(t *testing.T) {
 	label := findLabel(module.Root())
 	waitForText(t, ctx.loop, label, "foot: ~")
 	f.AwaitWatch(t)
-	f.Result("activewindow", `{"id":5,"app_id":"firefox","title":"Docs"}`)
+	f.Result(wmipc.KindActiveWindow, `{"id":5,"app_id":"firefox","title":"Docs"}`)
 	f.Events <- `{"event":"focus","window":5}`
 	waitForText(t, ctx.loop, label, "firefox: Docs")
-	f.Result("activewindow", `null`)
+	f.Reject(wmipc.KindActiveWindow, wmipc.NotFound("no window has the focus"))
 	f.Events <- `{"event":"focus","window":null}`
 	waitForText(t, ctx.loop, label, windowTitleLabel(cfg.WindowTitle.Format, "", ""))
 }
@@ -165,7 +165,7 @@ func TestKeyboardLayoutReadsLysWMsLayoutBeforeAnyEvent(t *testing.T) {
 
 func TestKeyboardLayoutLysWMUnnamedLayoutIsAnError(t *testing.T) {
 	f := newFakeLysWM(t)
-	f.Result("layout", `{"index":2,"name":""}`)
+	f.Result(wmipc.KindLayout, `{"index":2,"name":""}`)
 	source, err := keyboardLayoutSource(newTestContext(t, config.Defaults()))
 	if err != nil {
 		t.Fatal(err)
@@ -183,9 +183,9 @@ func TestKeyboardLayoutLysWMUnnamedLayoutIsAnError(t *testing.T) {
 
 func TestKeyboardLayoutLysWMWithoutALayoutAnswerFails(t *testing.T) {
 	f := newFakeLysWM(t)
-	f.Result("layout", `null`)
+	f.Result(wmipc.KindLayout, `null`)
 	ctx := newTestContext(t, config.Defaults())
-	if _, err := keyboardLayoutSource(ctx); err == nil || !strings.Contains(err.Error(), "seed the layout") {
+	if _, err := keyboardLayoutSource(ctx); err == nil || !strings.Contains(err.Error(), "watch: lys-wm: layout") {
 		t.Errorf("the source = %v, want the seed error", err)
 	}
 	m, err := createOnHeadlessLoop("keyboard-input", ctx)
@@ -199,7 +199,7 @@ func TestKeyboardLayoutLysWMWithoutALayoutAnswerFails(t *testing.T) {
 
 func TestKeybindModeShowsLysWMsSubmapBeforeAnyEvent(t *testing.T) {
 	f := newFakeLysWM(t)
-	f.Result("submap", `"resize"`)
+	f.Result(wmipc.KindSubmap, `"resize"`)
 	ctx := newTestContext(t, config.Defaults())
 	module, err := createOnHeadlessLoop("keybind-mode", ctx)
 	if err != nil {

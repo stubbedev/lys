@@ -25,7 +25,6 @@ const (
 type wmBackend struct {
 	k         *kit
 	file      *wmconfig.File
-	run       wmconfig.Runner
 	schema    *wmconfig.Schema
 	builtIn   map[string]any
 	tree      map[string]any
@@ -146,7 +145,7 @@ func openWM(k *kit, run wmconfig.Runner) (*wmBackend, error) {
 	if err != nil {
 		return nil, fmt.Errorf("lys-wm's built-in config: %w", err)
 	}
-	w := &wmBackend{k: k, file: file, run: run, schema: schema, builtIn: builtIn, normals: map[string]any{}, baseNormals: map[string]any{}, defaults: map[string]any{}}
+	w := &wmBackend{k: k, file: file, schema: schema, builtIn: builtIn, normals: map[string]any{}, baseNormals: map[string]any{}, defaults: map[string]any{}}
 	for _, keys := range schema.Leaves() {
 		w.normalDefault(keys)
 	}

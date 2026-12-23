@@ -1,6 +1,7 @@
 package greeter
 
 import (
+	"context"
 	"errors"
 	"log"
 	"os"
@@ -9,7 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/service/lyswm"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -79,13 +80,13 @@ func (r *readers) start(a *app.Application, path string) func() (stop func()) {
 	}
 }
 
-func wmDispatch() func(action string) {
-	if lyswm.SocketPath() == "" {
+func wmDispatch(wm *wmclient.Client) func(action string) {
+	if !wm.Found() {
 		return nil
 	}
 	return func(action string) {
 		go func() {
-			if err := lyswm.Dispatch(action); err != nil {
+			if err := wm.Dispatch(context.Background(), action); err != nil {
 				log.Printf("greeter: accessibility: lys-wm %s: %v", action, err)
 			}
 		}()

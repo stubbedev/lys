@@ -5,9 +5,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	cfg "github.com/stubbedev/lys/wm/internal/protocol/client/hyprlandfocusgrab"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 )
@@ -22,7 +22,7 @@ func (g *grabEvents) Cleared(*cfg.HyprlandFocusGrabV1) error {
 func clickTitled(t *testing.T, h *Harness, title string) {
 	t.Helper()
 	h.Do(func(b *headless.Backend, c *compositor.Compositor) error {
-		i := slices.IndexFunc(windowsOf(c), func(w ipc.Window) bool { return w.Title == title })
+		i := slices.IndexFunc(windowsOf(c), func(w wmipc.WindowDetails) bool { return w.Title == title })
 		if i < 0 {
 			t.Fatalf("no window %q", title)
 		}

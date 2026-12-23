@@ -4,10 +4,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/lib/pipewire/pwtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
 
@@ -19,21 +19,22 @@ const framesUntil = 300
 // PipeWire stream follows casttarget from one output to another of
 // another size and back, without ending or being replaced.
 func TestScreenCastDynamicOnLysWM(t *testing.T) {
+	var wm *wmclient.Client
 	r := newRig(t, func(b *Backend) {
-		b.screenCast = newScreenCast(sessionRequestsOf(b), b.castReminder(), screenStreams{openDevice: openVulkanAllocator, now: time.Now}.start, lysWMGeometry)
+		wm = lyswmtest.Headless(t)
+		b.screenCast = newScreenCast(sessionRequestsOf(b), b.castReminder(), screenStreams{openDevice: openVulkanAllocator, now: time.Now}.start, lysWM{wm}.geometry, lysWM{wm})
 	})
-	lyswmtest.Headless(t)
 	pwtest.Start(t)
-	outputs, err := lyswm.Outputs()
+	outputs, err := wm.Outputs(t.Context())
 	if err != nil || len(outputs) != 1 {
 		t.Fatalf("lys-wm's outputs %+v, %v", outputs, err)
 	}
 	first := outputs[0]
-	second, err := createLysWMOutput(virtualSize{640, 360})
+	second, err := lysWM{wm}.createOutput(virtualSize{640, 360})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := lyswm.Dispatch("casttarget output " + first.Name); err != nil {
+	if err := wm.Dispatch(t.Context(), "casttarget output "+first.Name); err != nil {
 		t.Fatal(err)
 	}
 	p := serveSharePicker(t, r, "/dynamic")
@@ -61,7 +62,7 @@ func TestScreenCastDynamicOnLysWM(t *testing.T) {
 	consumer := pwtest.Consume(t, screencastNode)
 	follows := func(target string, width, height int) {
 		t.Helper()
-		if err := lyswm.Dispatch("casttarget output " + target); err != nil {
+		if err := wm.Dispatch(t.Context(), "casttarget output "+target); err != nil {
 			t.Fatal(err)
 		}
 		want := uint32(width * height * 4)

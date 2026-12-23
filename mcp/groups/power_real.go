@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/power/charge"
 	"github.com/stubbedev/lys/power/profile"
 	"github.com/stubbedev/lys/power/sleep"
@@ -15,13 +16,14 @@ import (
 
 type RealPower struct {
 	system  *dbus.Conn
+	wm      *wmclient.Client
 	profile *profile.Client
 	charge  *charge.Client
 	sleep   *sleep.Client
 }
 
-func NewRealPower(system *dbus.Conn) *RealPower {
-	r := &RealPower{system: system}
+func NewRealPower(system *dbus.Conn, wm *wmclient.Client) *RealPower {
+	r := &RealPower{system: system, wm: wm}
 	if system != nil {
 		r.profile = profile.NewClient(system)
 		r.charge = charge.NewClient(system)
@@ -73,18 +75,18 @@ func (r *RealPower) SleepReports(ctx context.Context) ([]sleep.Report, error) {
 }
 
 func (r *RealPower) PowerAction(ctx context.Context, action string) error {
-	system := sessionctl.On(r.system)
+	session := sessionctl.Session{System: sessionctl.On(r.system), WM: r.wm}
 	switch action {
 	case "lock":
-		return sessionctl.Run(ctx, system, config.PowerBuiltinLock, config.SleepActionAuto)
+		return session.Run(ctx, config.PowerBuiltinLock, config.SleepActionAuto)
 	case "suspend":
-		return sessionctl.Run(ctx, system, config.PowerBuiltinSuspend, config.SleepActionAuto)
+		return session.Run(ctx, config.PowerBuiltinSuspend, config.SleepActionAuto)
 	case "logout":
-		return sessionctl.Logout(ctx, system)
+		return session.Logout(ctx)
 	case "reboot":
-		return sessionctl.Run(ctx, system, config.PowerBuiltinReboot, config.SleepActionAuto)
+		return session.Run(ctx, config.PowerBuiltinReboot, config.SleepActionAuto)
 	case "shutdown":
-		return sessionctl.Run(ctx, system, config.PowerBuiltinPowerOff, config.SleepActionAuto)
+		return session.Run(ctx, config.PowerBuiltinPowerOff, config.SleepActionAuto)
 	}
 	return fmt.Errorf("unknown power action %q", action)
 }

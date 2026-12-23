@@ -9,11 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/surface"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/wm"
@@ -47,7 +46,7 @@ func holding(_ *headless.Backend, c *compositor.Compositor) bool {
 func (h *Harness) stalls(title string) int {
 	h.t.Helper()
 	var id wm.WindowID
-	for _, w := range query[[]ipc.Window](h, wmipc.KindWindows) {
+	for _, w := range query(h, (*wmclient.Client).WindowDetails) {
 		if w.Title == title {
 			id = w.ID
 		}

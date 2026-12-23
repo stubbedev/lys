@@ -1,7 +1,7 @@
 package compositor
 
 import (
-	"github.com/stubbedev/lys/wm/internal/ipc"
+	"github.com/stubbedev/lys/lib/wmipc"
 	ssb "github.com/stubbedev/lys/wm/internal/protocol/server/systembell"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 	"github.com/stubbedev/lys/wm/internal/server"
@@ -41,7 +41,7 @@ func (c *Compositor) announceBell(w *window) {
 	if c.ipcEvents == nil {
 		return
 	}
-	e := ipc.BellEvent{}
+	e := wmipc.BellEvent{}
 	if w != nil {
 		id := w.id
 		e.Window = &id

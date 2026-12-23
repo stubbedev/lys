@@ -12,7 +12,6 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
-	"github.com/stubbedev/lys/desktop/service/hyprland"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -43,7 +42,7 @@ type captureServices struct {
 // newCaptureServices builds the overlays and the host on the application;
 // serve puts the host and the share picker on the session bus, and a bus
 // failure leaves the in-process builtin working.
-func newCaptureServices(ui shellUI, hypr *hyprland.Connection, clip *clipboard.Clipboard, toast func(label, icon string)) *captureServices {
+func newCaptureServices(ui shellUI, focus screenshot.CompositorFocus, clip *clipboard.Clipboard, toast func(label, icon string)) *captureServices {
 	application, outputs, current := ui.app, ui.outputs, ui.config
 	cfg := current()
 	var mono render.Font
@@ -52,7 +51,6 @@ func newCaptureServices(ui shellUI, hypr *hyprland.Connection, clip *clipboard.C
 	} else {
 		log.Printf("screenshot: overlay font %q: %v", cfg.General.FontMono, err)
 	}
-	focus := screenshot.CompositorFocus{Hyprland: hypr}
 	gate := &regionoverlay.Gate{}
 	overlays := regionoverlay.Deps{App: application, Gate: gate, Outputs: outputs, Font: mono, Sheet: ui.sheet}
 	region := regionoverlay.New(overlays, focus.Windows)

@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/keytest"
@@ -83,7 +84,7 @@ func startHeadlessPreview(t *testing.T) *headlessPreview {
 		Emoji:     modes.EmojiTable(os.Getenv),
 		Now:       time.Now,
 		Home:      home,
-		Windows:   modes.WindowsOn(compositor.Detect(os.Getenv)),
+		Windows:   modes.WindowsOn(compositor.Detect(os.Getenv), wmclient.Session(os.Getenv)),
 		Invoke:    a.Invoke,
 		FileIcons: widgets.NewFileIcons(a.Invoke),
 		After: func(d time.Duration, fn func()) func() {

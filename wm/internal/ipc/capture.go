@@ -2,8 +2,6 @@ package ipc
 
 import (
 	"bufio"
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,33 +15,19 @@ import (
 
 const captureBacklog = 4096
 
-type BarrierID uint32
-
-type Barrier struct {
-	ID BarrierID `json:"id"`
-	X1 int       `json:"x1"`
-	Y1 int       `json:"y1"`
-	X2 int       `json:"x2"`
-	Y2 int       `json:"y2"`
-}
-
-func (b Barrier) Vertical() bool {
-	return b.X1 == b.X2
-}
-
-func (b Barrier) check() error {
+func checkBarrier(b wmipc.Barrier) error {
 	switch {
 	case b.ID == 0:
-		return fmt.Errorf("%w: barrier %+v has id 0", ErrBadRequest, b)
+		return fmt.Errorf("%w: barrier %+v has id 0", wmipc.ErrInvalid, b)
 	case b.X1 == b.X2 && b.Y1 == b.Y2:
-		return fmt.Errorf("%w: barrier %d is a single point, neither horizontal nor vertical", ErrBadRequest, b.ID)
+		return fmt.Errorf("%w: barrier %d is a single point, neither horizontal nor vertical", wmipc.ErrInvalid, b.ID)
 	case b.X1 != b.X2 && b.Y1 != b.Y2:
-		return fmt.Errorf("%w: barrier %d from %d,%d to %d,%d is diagonal", ErrBadRequest, b.ID, b.X1, b.Y1, b.X2, b.Y2)
+		return fmt.Errorf("%w: barrier %d from %d,%d to %d,%d is diagonal", wmipc.ErrInvalid, b.ID, b.X1, b.Y1, b.X2, b.Y2)
 	}
 	return nil
 }
 
-func (b Barrier) ordered() Barrier {
+func ordered(b wmipc.Barrier) wmipc.Barrier {
 	b.X1, b.X2 = min(b.X1, b.X2), max(b.X1, b.X2)
 	b.Y1, b.Y2 = min(b.Y1, b.Y2), max(b.Y1, b.Y2)
 	return b
@@ -54,7 +38,7 @@ type CaptureCommand interface {
 }
 
 type (
-	SetBarriers    struct{ Barriers []Barrier }
+	SetBarriers    struct{ Barriers []wmipc.Barrier }
 	EnableCapture  struct{}
 	DisableCapture struct{}
 	ReleaseCapture struct{ At *wmipc.CapturePoint }
@@ -65,157 +49,50 @@ func (EnableCapture) captureCommand()  {}
 func (DisableCapture) captureCommand() {}
 func (ReleaseCapture) captureCommand() {}
 
-type captureLine struct {
-	Command  string              `json:"command"`
-	Barriers *[]Barrier          `json:"barriers,omitempty"`
-	At       *wmipc.CapturePoint `json:"at,omitempty"`
-}
-
-const (
-	commandBarriers = "barriers"
-	commandEnable   = "enable"
-	commandDisable  = "disable"
-	commandRelease  = "release"
-)
-
-func EncodeCaptureCommand(cmd CaptureCommand) ([]byte, error) {
-	var l captureLine
-	switch c := cmd.(type) {
-	case SetBarriers:
-		barriers := nonNil(c.Barriers)
-		l = captureLine{Command: commandBarriers, Barriers: &barriers}
-	case EnableCapture:
-		l = captureLine{Command: commandEnable}
-	case DisableCapture:
-		l = captureLine{Command: commandDisable}
-	case ReleaseCapture:
-		l = captureLine{Command: commandRelease, At: c.At}
-	default:
-		return nil, fmt.Errorf("%w: unknown capture command %T", ErrBadRequest, cmd)
-	}
-	line, err := json.Marshal(l)
-	if err != nil {
-		return nil, fmt.Errorf("ipc: encode the %s capture command: %w", l.Command, err)
-	}
-	return append(line, '\n'), nil
-}
-
 func parseCaptureCommand(line []byte) (CaptureCommand, error) {
-	var raw struct {
-		Command  string              `json:"command"`
-		Barriers *[]Barrier          `json:"barriers"`
-		At       *wmipc.CapturePoint `json:"at"`
+	var raw wmipc.CaptureCommand
+	if err := decodeStrictly(line, &raw); err != nil {
+		return nil, fmt.Errorf("%w: %w", wmipc.ErrInvalid, err)
 	}
-	dec := json.NewDecoder(bytes.NewReader(line))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&raw); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrBadRequest, err)
+	if (raw.Command == wmipc.CommandBarriers) != (raw.Barriers != nil) {
+		return nil, fmt.Errorf("%w: only the barriers command takes barriers, and it needs them", wmipc.ErrInvalid)
 	}
-	if (raw.Command == commandBarriers) != (raw.Barriers != nil) {
-		return nil, fmt.Errorf("%w: only the barriers command takes barriers, and it needs them", ErrBadRequest)
-	}
-	if raw.Command != commandRelease && raw.At != nil {
-		return nil, fmt.Errorf("%w: only the release command takes a point", ErrBadRequest)
+	if raw.Command != wmipc.CommandRelease && raw.At != nil {
+		return nil, fmt.Errorf("%w: only the release command takes a point", wmipc.ErrInvalid)
 	}
 	switch raw.Command {
-	case commandBarriers:
+	case wmipc.CommandBarriers:
 		return parseBarriers(*raw.Barriers)
-	case commandEnable:
+	case wmipc.CommandEnable:
 		return EnableCapture{}, nil
-	case commandDisable:
+	case wmipc.CommandDisable:
 		return DisableCapture{}, nil
-	case commandRelease:
+	case wmipc.CommandRelease:
 		if raw.At != nil && !finite(*raw.At) {
-			return nil, fmt.Errorf("%w: release at %v, not a finite point", ErrBadRequest, *raw.At)
+			return nil, fmt.Errorf("%w: release at %v, not a finite point", wmipc.ErrInvalid, *raw.At)
 		}
 		return ReleaseCapture{At: raw.At}, nil
 	}
-	return nil, fmt.Errorf("%w: unknown capture command %q (known: %s, %s, %s, %s)", ErrBadRequest, raw.Command, commandBarriers, commandEnable, commandDisable, commandRelease)
+	return nil, fmt.Errorf("%w: unknown capture command %q (known: %s, %s, %s, %s)", wmipc.ErrInvalid, raw.Command, wmipc.CommandBarriers, wmipc.CommandEnable, wmipc.CommandDisable, wmipc.CommandRelease)
 }
 
 func finite(p wmipc.CapturePoint) bool {
 	return !math.IsNaN(p.X) && !math.IsInf(p.X, 0) && !math.IsNaN(p.Y) && !math.IsInf(p.Y, 0)
 }
 
-func parseBarriers(in []Barrier) (SetBarriers, error) {
-	out := make([]Barrier, 0, len(in))
+func parseBarriers(in []wmipc.Barrier) (SetBarriers, error) {
+	out := make([]wmipc.Barrier, 0, len(in))
 	for _, b := range in {
-		if err := b.check(); err != nil {
+		if err := checkBarrier(b); err != nil {
 			return SetBarriers{}, err
 		}
-		if slices.ContainsFunc(out, func(o Barrier) bool { return o.ID == b.ID }) {
-			return SetBarriers{}, fmt.Errorf("%w: barrier id %d given twice", ErrBadRequest, b.ID)
+		if slices.ContainsFunc(out, func(o wmipc.Barrier) bool { return o.ID == b.ID }) {
+			return SetBarriers{}, fmt.Errorf("%w: barrier id %d given twice", wmipc.ErrInvalid, b.ID)
 		}
-		out = append(out, b.ordered())
+		out = append(out, ordered(b))
 	}
 	return SetBarriers{Barriers: out}, nil
 }
-
-type (
-	CaptureKeymapEvent struct {
-		Keymap string `json:"keymap"`
-	}
-	CaptureActivatedEvent struct {
-		Activation uint32             `json:"activation"`
-		At         wmipc.CapturePoint `json:"at"`
-		Barrier    BarrierID          `json:"barrier"`
-	}
-	CaptureDeactivatedEvent struct {
-		Activation uint32             `json:"activation"`
-		At         wmipc.CapturePoint `json:"at"`
-	}
-	CaptureDisabledEvent struct{}
-	CaptureMotionEvent   struct {
-		DX float64 `json:"dx"`
-		DY float64 `json:"dy"`
-	}
-	CaptureButtonEvent struct {
-		Button  uint32 `json:"button"`
-		Pressed bool   `json:"pressed"`
-	}
-	CaptureScrollEvent struct {
-		DX float64 `json:"dx"`
-		DY float64 `json:"dy"`
-	}
-	CaptureScrollDiscreteEvent struct {
-		DX int32 `json:"dx"`
-		DY int32 `json:"dy"`
-	}
-	CaptureScrollStopEvent struct {
-		X bool `json:"x"`
-		Y bool `json:"y"`
-	}
-	CaptureFrameEvent struct{}
-	CaptureKeyEvent   struct {
-		Key     uint32 `json:"key"`
-		Pressed bool   `json:"pressed"`
-	}
-	CaptureModifiersEvent struct {
-		Depressed uint32 `json:"depressed"`
-		Latched   uint32 `json:"latched"`
-		Locked    uint32 `json:"locked"`
-		Group     uint32 `json:"group"`
-	}
-	CaptureAppliedEvent struct{}
-	CaptureErrorEvent   struct {
-		Error string `json:"error"`
-	}
-)
-
-func (CaptureKeymapEvent) Name() string         { return string(wmipc.CaptureKeymap) }
-func (CaptureActivatedEvent) Name() string      { return string(wmipc.CaptureActivated) }
-func (CaptureDeactivatedEvent) Name() string    { return string(wmipc.CaptureDeactivated) }
-func (CaptureDisabledEvent) Name() string       { return string(wmipc.CaptureDisabled) }
-func (CaptureMotionEvent) Name() string         { return string(wmipc.CaptureMotion) }
-func (CaptureButtonEvent) Name() string         { return string(wmipc.CaptureButton) }
-func (CaptureScrollEvent) Name() string         { return string(wmipc.CaptureScroll) }
-func (CaptureScrollDiscreteEvent) Name() string { return string(wmipc.CaptureScrollDiscrete) }
-func (CaptureScrollStopEvent) Name() string     { return string(wmipc.CaptureScrollStop) }
-func (CaptureFrameEvent) Name() string          { return string(wmipc.CaptureFrame) }
-func (CaptureKeyEvent) Name() string            { return string(wmipc.CaptureKey) }
-func (CaptureModifiersEvent) Name() string      { return string(wmipc.CaptureModifiers) }
-func (CaptureErrorEvent) Name() string          { return string(wmipc.CaptureError) }
-func (CaptureAppliedEvent) Name() string        { return string(wmipc.CaptureApplied) }
 
 type CaptureSession interface {
 	Apply(cmd CaptureCommand) error
@@ -227,11 +104,11 @@ type captureStream struct {
 	full  bool
 }
 
-func (s *captureStream) send(report func(error), e Event) {
+func (s *captureStream) send(report func(error), e wmipc.CaptureEvent) {
 	if s.full {
 		return
 	}
-	line, err := Encode(e)
+	line, err := wmipc.AppendCaptureEvent(nil, e)
 	if err != nil {
 		report(err)
 		return
@@ -247,7 +124,7 @@ func (s *captureStream) send(report func(error), e Event) {
 func (s *Server) capture(conn *net.UnixConn, r *bufio.Reader) {
 	stream := &captureStream{lines: make(chan []byte, captureBacklog)}
 	session, err := onLoop(s, func() (CaptureSession, error) {
-		return s.handler.Capture(func(e Event) { stream.send(s.report, e) })
+		return s.handler.Capture(func(e wmipc.CaptureEvent) { stream.send(s.report, e) })
 	})
 	if err != nil {
 		s.reply(conn, nil, err)
@@ -270,7 +147,7 @@ func (s *Server) capture(conn *net.UnixConn, r *bufio.Reader) {
 		}
 	}()
 	if err := s.readCapture(r, stream, session); err != nil {
-		s.post(func() { stream.send(s.report, CaptureErrorEvent{Error: err.Error()}) })
+		s.post(func() { stream.send(s.report, wmipc.CaptureErrorEvent{Error: err.Error()}) })
 	}
 	s.endCapture(stream, session)
 	select {
@@ -283,7 +160,7 @@ func (s *Server) readCapture(r *bufio.Reader, stream *captureStream, session Cap
 	for {
 		line, err := readLine(r)
 		switch {
-		case errors.Is(err, ErrBadRequest):
+		case errors.Is(err, wmipc.ErrInvalid):
 			return fmt.Errorf("a capture command: %w", err)
 		case errors.Is(err, io.EOF), errors.Is(err, net.ErrClosed):
 			return nil
@@ -319,6 +196,6 @@ func (s *Server) applyCapture(stream *captureStream, session CaptureSession, cmd
 	if err := session.Apply(cmd); err != nil {
 		return err
 	}
-	stream.send(s.report, CaptureAppliedEvent{})
+	stream.send(s.report, wmipc.CaptureAppliedEvent{})
 	return nil
 }

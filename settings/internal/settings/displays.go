@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/outputs"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/settings/internal/displays"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
@@ -656,13 +657,12 @@ func (p *displaysPanel) revertLayout() {
 }
 
 func (p *displaysPanel) readCapabilities() {
-	w, err := p.k.wmBackend()
-	if err != nil {
+	if _, err := p.k.wmBackend(); err != nil {
 		return
 	}
-	run := w.run
+	wm := p.k.lysWM
 	async(p.k, func() outputCapabilities {
-		byName, err := wmstate.Capabilities(run)
+		byName, err := wmstate.Capabilities(wm)
 		return outputCapabilities{read: true, byName: byName, err: err}
 	}, func(c outputCapabilities) {
 		if p.closed {
@@ -732,7 +732,7 @@ func (c outputCapabilities) note(name string, hidden bool) (string, error) {
 	switch {
 	case !c.read:
 		return "", nil
-	case errors.Is(c.err, wmstate.ErrNotRunning):
+	case errors.Is(c.err, wmclient.ErrNotRunning):
 		return t.Get("settings-displays-caps-not-running"), nil
 	case errors.Is(c.err, wmstate.ErrOutdated):
 		return t.Get("settings-displays-caps-outdated"), nil

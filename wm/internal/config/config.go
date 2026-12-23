@@ -31,7 +31,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/binds"
 	"github.com/stubbedev/lys/wm/internal/colorspace"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/output"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/seat"
@@ -1262,7 +1261,7 @@ func (p *parser) mode(a *At[string], key string) compositor.ModePolicy {
 	case "highres":
 		return compositor.HighResMode{}
 	}
-	m, err := ipc.ParseMode(a.V)
+	m, err := wmipc.ParseMode(a.V)
 	if err != nil {
 		p.fail(a.Line, key, "%q is not preferred, highres or <width>x<height>[@<hz>]", a.V)
 		return nil
@@ -1415,7 +1414,7 @@ var (
 	followsMouse     = map[string]wm.FollowsMouse{"always": wm.FollowsMouseAlways, "loose": wm.FollowsMouseLoose, "off": wm.FollowsMouseOff}
 	pointerWarps     = map[string]wm.WarpPointer{"off": wm.WarpOff, "on_keyboard_focus": wm.WarpOnKeyboardFocus, "on_workspace_switch": wm.WarpOnWorkspaceSwitch}
 	closeFocuses     = map[string]wm.CloseFocus{"next": wm.CloseFocusesNext, "under_pointer": wm.CloseFocusesUnderPointer}
-	contentTypes     = byName(wm.ContentGame)
+	contentTypes     = byName(wmipc.ContentGame)
 	coverPolicies    = map[string]wm.CoverPolicy{"behind": wm.CoverBehind, "take_over": wm.CoverTakeOver, "exit": wm.CoverExit}
 	lidActions       = byString(session.LidActions())
 )
@@ -2666,7 +2665,7 @@ func (p *parser) virtualOutputs(raw []At[rawVirtualOutput]) []compositor.Virtual
 			p.fail(v.Name.Line, key+".name", "%q names an earlier virtual output too", v.Name.V)
 			continue
 		}
-		m, err := ipc.ParseMode(v.Mode.V)
+		m, err := wmipc.ParseMode(v.Mode.V)
 		if err != nil {
 			p.fail(v.Mode.Line, key+".mode", "%q is not <width>x<height>[@<hz>]", v.Mode.V)
 			continue

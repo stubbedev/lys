@@ -44,6 +44,7 @@ import (
 	"github.com/stubbedev/lys/settings/internal/accounts"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
+	"github.com/stubbedev/lys/settings/internal/wmstate/wmstatetest"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -76,6 +77,7 @@ func testKit(t *testing.T, configYAML string) *kit {
 		invoke:            func(fn func()) { fn() },
 		fileIcons:         widgets.NewFileIcons(func(fn func()) { fn() }),
 		wmRun:             wmconfig.Exec,
+		lysWM:             wmstatetest.Results{},
 		systemBus:         func() (*dbus.Conn, error) { return nil, errors.New("no system bus in the tests") },
 		network:           func() (netControl, error) { return nil, errors.New("no NetworkManager in the tests") },
 		power:             func() (powerControl, error) { return nil, errors.New("no UPower in the tests") },

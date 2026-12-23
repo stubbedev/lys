@@ -2,7 +2,6 @@ package harness
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -16,9 +15,9 @@ import (
 	"github.com/stubbedev/lys/lib/icontheme"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
 	cxti "github.com/stubbedev/lys/wm/internal/protocol/client/xdgtoplevelicon"
 	"github.com/stubbedev/lys/wm/internal/shell"
@@ -74,11 +73,11 @@ func setIcon(t *testing.T, c *testclient.Client, m *cxti.XdgToplevelIconManagerV
 	}
 }
 
-func eventuallyIcon(t *testing.T, h *Harness, title string, ok func(*ipc.Icon) bool) *ipc.Icon {
+func eventuallyIcon(t *testing.T, h *Harness, title string, ok func(*wmipc.Icon) bool) *wmipc.Icon {
 	t.Helper()
-	var icon *ipc.Icon
+	var icon *wmipc.Icon
 	waittest.Until(t, func() bool {
-		for _, w := range query[[]ipc.Window](h, wmipc.KindWindows) {
+		for _, w := range query(h, (*wmclient.Client).WindowDetails) {
 			if w.Title == title && ok(w.Icon) {
 				icon = w.Icon
 				return true
@@ -89,14 +88,10 @@ func eventuallyIcon(t *testing.T, h *Harness, title string, ok func(*ipc.Icon) b
 	return icon
 }
 
-func iconImage(t *testing.T, h *Harness, size int) (ipc.IconImage, image.Image) {
+func iconImage(t *testing.T, h *Harness, size int) (wmipc.IconImage, image.Image) {
 	t.Helper()
-	raw, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindIcon, Window: query[[]ipc.Window](h, wmipc.KindWindows)[0].ID, Size: size})
+	img, err := h.lysWM().Icon(t.Context(), query(h, (*wmclient.Client).WindowDetails)[0].ID, size)
 	if err != nil {
-		t.Fatal(err)
-	}
-	var img ipc.IconImage
-	if err := json.Unmarshal(raw, &img); err != nil {
 		t.Fatal(err)
 	}
 	decoded, err := png.Decode(bytes.NewReader(img.PNG))
@@ -127,7 +122,7 @@ func TestIconBuffersInRGBOrderKeepTheirColours(t *testing.T) {
 			if err := errors.Join(icon.AddBuffer(red, 1), m.SetIcon(w.Toplevel, icon), icon.Destroy(), w.Surface.Commit(), c.Display.Flush()); err != nil {
 				t.Fatal(err)
 			}
-			eventuallyIcon(t, h, "iconic", func(i *ipc.Icon) bool { return i != nil })
+			eventuallyIcon(t, h, "iconic", func(i *wmipc.Icon) bool { return i != nil })
 			if _, decoded := iconImage(t, h, 16); color.RGBAModel.Convert(decoded.At(5, 5)) != (color.RGBA{R: 0xff, A: 0xff}) {
 				t.Fatalf("the icon pixel is %v, want opaque red", decoded.At(5, 5))
 			}
@@ -148,7 +143,7 @@ func TestToplevelIconsReachIPCAndTheTab(t *testing.T) {
 	h.Eventually("the tab strip", showing(1, 1, tabActive))
 
 	setIcon(t, c, m, w, "lys-wm-test", 16, 32)
-	first := eventuallyIcon(t, h, "iconic", func(i *ipc.Icon) bool { return i != nil })
+	first := eventuallyIcon(t, h, "iconic", func(i *wmipc.Icon) bool { return i != nil })
 	if first.Name != "lys-wm-test" || !slices.Equal(first.Sizes, []int{16, 32}) || first.Serial == 0 {
 		t.Fatalf("icon %+v, want lys-wm-test with 16 and 32 pixel buffers", first)
 	}
@@ -160,7 +155,7 @@ func TestToplevelIconsReachIPCAndTheTab(t *testing.T) {
 	h.Eventually("the icon in the tab", showing(7, 7, green))
 
 	setIcon(t, c, m, w, "other")
-	second := eventuallyIcon(t, h, "iconic", func(i *ipc.Icon) bool { return i != nil && i.Serial != first.Serial })
+	second := eventuallyIcon(t, h, "iconic", func(i *wmipc.Icon) bool { return i != nil && i.Serial != first.Serial })
 	if second.Name != "other" || len(second.Sizes) != 0 {
 		t.Fatalf("the replaced icon is %+v, want only the name other", second)
 	}
@@ -171,7 +166,7 @@ func TestToplevelIconsReachIPCAndTheTab(t *testing.T) {
 	if err := errors.Join(m.SetIcon(w.Toplevel, nil), w.Surface.Commit(), c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}
-	eventuallyIcon(t, h, "iconic", func(i *ipc.Icon) bool { return i == nil })
+	eventuallyIcon(t, h, "iconic", func(i *wmipc.Icon) bool { return i == nil })
 }
 
 func iconTheme(t *testing.T, icons map[string]string) *icontheme.Theme {
@@ -220,12 +215,12 @@ func TestIconsKeepNoBufferLargerThanAnythingDrawsThem(t *testing.T) {
 	w := c.Window("iconic", quadrants)
 	w.AwaitMapped("the window to map")
 	setIcon(t, c, m, w, "", 16, 256, 512)
-	first := eventuallyIcon(t, h, "iconic", func(i *ipc.Icon) bool { return i != nil })
+	first := eventuallyIcon(t, h, "iconic", func(i *wmipc.Icon) bool { return i != nil })
 	if !slices.Equal(first.Sizes, []int{16, 256}) {
 		t.Fatalf("kept sizes %v, want 16 and 256 without the 512 px buffer", first.Sizes)
 	}
 	setIcon(t, c, m, w, "", 1024, 512)
-	only := eventuallyIcon(t, h, "iconic", func(i *ipc.Icon) bool { return i != nil && i.Serial != first.Serial })
+	only := eventuallyIcon(t, h, "iconic", func(i *wmipc.Icon) bool { return i != nil && i.Serial != first.Serial })
 	if !slices.Equal(only.Sizes, []int{512}) {
 		t.Fatalf("kept sizes %v, want the smallest buffer when all are large", only.Sizes)
 	}
@@ -239,9 +234,9 @@ func TestAnEmptyIconResetsTheIcon(t *testing.T) {
 	w := c.Window("iconic", quadrants)
 	w.AwaitMapped("the window to map")
 	setIcon(t, c, m, w, "named")
-	eventuallyIcon(t, h, "iconic", func(i *ipc.Icon) bool { return i != nil })
+	eventuallyIcon(t, h, "iconic", func(i *wmipc.Icon) bool { return i != nil })
 	setIcon(t, c, m, w, "")
-	eventuallyIcon(t, h, "iconic", func(i *ipc.Icon) bool { return i == nil })
+	eventuallyIcon(t, h, "iconic", func(i *wmipc.Icon) bool { return i == nil })
 }
 
 func TestToplevelIconErrors(t *testing.T) {
@@ -322,7 +317,7 @@ func TestDestroyingABufferAfterItsIconIsFine(t *testing.T) {
 	if err := errors.Join(icon.AddBuffer(buf, 1), m.SetIcon(w.Toplevel, icon), icon.Destroy(), buf.Destroy(), w.Surface.Commit(), c.Display.Roundtrip()); err != nil {
 		t.Fatalf("destroying the buffer after its icon: %v", err)
 	}
-	eventuallyIcon(t, h, "iconic", func(i *ipc.Icon) bool { return i != nil && slices.Equal(i.Sizes, []int{16}) })
+	eventuallyIcon(t, h, "iconic", func(i *wmipc.Icon) bool { return i != nil && slices.Equal(i.Sizes, []int{16}) })
 }
 
 func TestLeavingWithABufferStillInAnIconDoesNotStopTheCompositor(t *testing.T) {

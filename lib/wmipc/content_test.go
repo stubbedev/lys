@@ -1,4 +1,4 @@
-package wm
+package wmipc
 
 import (
 	"encoding/json"

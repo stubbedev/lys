@@ -3,10 +3,10 @@ package harness
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
@@ -44,7 +44,7 @@ func expectFullscreenOn(t *testing.T, h *Harness, name, when string) {
 	c := testclient.Connect(t, h.Socket())
 	w := c.WindowWith("greeter", fillGreen, func(w *testclient.Window) error { return w.Toplevel.SetFullscreen(nil) })
 	w.AwaitMapped(when + ": the fullscreen window to map")
-	h.settled(c, when+": the fullscreen window focused on "+name, func(x ipc.Window) bool { return x.Fullscreen && x.Focused && x.Output == name }, "greeter")
+	h.settled(c, when+": the fullscreen window focused on "+name, func(x wmipc.WindowDetails) bool { return x.Fullscreen && x.Focused && x.Output == name }, "greeter")
 	h.Eventually(when+": "+name+" showing the fullscreen window", showingOn(outputIndex(t, h, name), 5, 5, greenColor))
 }
 

@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/niri"
 	"github.com/stubbedev/lys/desktop/service/sway"
 	"github.com/stubbedev/lys/desktop/shell/barview"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/service/mango"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -57,11 +58,11 @@ func keyboardLayoutSource(ctx ModuleContext) (layoutSource, error) {
 	if open == nil {
 		return layoutSource{}, errors.New("keyboard-input: unsupported compositor")
 	}
-	return open()
+	return open(ctx)
 }
 
-func lysWMLayoutSource() (layoutSource, error) {
-	w, err := lyswm.WatchState(lyswm.LayoutState)
+func lysWMLayoutSource(wm *wmclient.Client) (layoutSource, error) {
+	w, err := lyswm.WatchState(context.Background(), wm, lyswm.LayoutState)
 	if err != nil {
 		return layoutSource{}, err
 	}
@@ -75,11 +76,11 @@ func lysWMLayoutSource() (layoutSource, error) {
 		},
 		subscribe: func(context.Context) (<-chan struct{}, func(), error) { return w.Ticks(), nil, nil },
 		close:     w.Close,
-		next:      func(context.Context) error { return lyswm.Dispatch("nextlayout") },
+		next:      func(ctx context.Context) error { return wm.Dispatch(ctx, "nextlayout") },
 	}, nil
 }
 
-func niriLayoutSource() (layoutSource, error) {
+func niriLayoutSource(ModuleContext) (layoutSource, error) {
 	conn, err := niri.Connect()
 	if err != nil {
 		return layoutSource{}, err
@@ -101,7 +102,7 @@ func niriLayoutSource() (layoutSource, error) {
 	}, nil
 }
 
-func mangoLayoutSource() (layoutSource, error) {
+func mangoLayoutSource(ModuleContext) (layoutSource, error) {
 	w, err := mango.Watch()
 	if err != nil {
 		return layoutSource{}, err
@@ -117,7 +118,7 @@ func mangoLayoutSource() (layoutSource, error) {
 	}, nil
 }
 
-func swayLayoutSource() (layoutSource, error) {
+func swayLayoutSource(ModuleContext) (layoutSource, error) {
 	conn, err := sway.Connect()
 	if err != nil {
 		return layoutSource{}, err

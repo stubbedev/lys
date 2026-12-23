@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/lib/userdb/userdbtest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/wallpaper"
 	"github.com/stubbedev/lys/ui/gtksettings"
@@ -51,6 +52,9 @@ var processConfigHome = os.Getenv("XDG_CONFIG_HOME")
 func sessionRequestsOf(b *Backend) sessionRequests {
 	return sessionRequests{requests: b.requests, sessions: b.sessions}
 }
+
+// noLysWM is another compositor's session.
+var noLysWM = lysWM{client: wmclient.New("")}
 
 // noEnv is an empty environment.
 func noEnv(string) string { return "" }
@@ -94,7 +98,7 @@ func newRigBounded(t *testing.T, bus *dbustest.Bus, bound time.Duration, edit fu
 	cfg := config.Load(t.TempDir(), config.DiscardDiagnostics)
 	client := bus.Conn(t)
 	signals, _ := dbusxtest.Signals(t, client, 64, dbus.WithMatchObjectPath(ObjectPath))
-	b := newBackend(Deps{Conn: bus.Conn(t), Config: cfg, Spawner: spawn.New(), Now: time.Now, Getenv: noEnv, Resolve: noApps}, bound)
+	b := newBackend(Deps{Conn: bus.Conn(t), Config: cfg, Spawner: spawn.New(), Now: time.Now, Getenv: noEnv, Resolve: noApps, WM: noLysWM.client}, bound)
 	b.account = userdbAccount(t, testUser(t))
 	if edit != nil {
 		edit(b)
@@ -598,7 +602,7 @@ func TestServeRefusesAnOwnedName(t *testing.T) {
 	if _, err := other.RequestName(BusName, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := New(Deps{Conn: bus.Conn(t), Config: config.Load(t.TempDir(), config.DiscardDiagnostics), Spawner: spawn.New(), Now: time.Now, Getenv: noEnv, Resolve: noApps}).Serve(); err == nil {
+	if _, err := New(Deps{Conn: bus.Conn(t), Config: config.Load(t.TempDir(), config.DiscardDiagnostics), Spawner: spawn.New(), Now: time.Now, Getenv: noEnv, Resolve: noApps, WM: noLysWM.client}).Serve(); err == nil {
 		t.Error("a second backend took an owned name")
 	}
 }
@@ -771,7 +775,7 @@ func TestAStoppedBackendLeavesItsConnectionWithoutMatchRules(t *testing.T) {
 	t.Setenv(wmipc.SocketEnv, "")
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)
-	stop, err := New(Deps{Conn: conn, Config: config.Load(t.TempDir(), config.DiscardDiagnostics), Spawner: spawn.New(), Now: time.Now, Getenv: noEnv, Resolve: noApps}).Serve()
+	stop, err := New(Deps{Conn: conn, Config: config.Load(t.TempDir(), config.DiscardDiagnostics), Spawner: spawn.New(), Now: time.Now, Getenv: noEnv, Resolve: noApps, WM: noLysWM.client}).Serve()
 	if err != nil {
 		t.Fatal(err)
 	}

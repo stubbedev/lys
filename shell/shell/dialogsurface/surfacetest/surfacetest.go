@@ -16,11 +16,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/toplevels"
 	"github.com/stubbedev/lys/ui/app"
@@ -41,6 +41,7 @@ type Rig struct {
 	// Parent is the owner window's parent_window, "wayland:<handle>".
 	Parent string
 	probe  string
+	wm     *wmclient.Client
 	owner  *window
 	list   *toplevels.Watcher
 }
@@ -49,8 +50,7 @@ type Rig struct {
 // own, and runs the shell's application, for the rest of the test.
 func Start(t *testing.T) *Rig {
 	t.Helper()
-	lyswmtest.Headless(t)
-	r := &Rig{probe: buildProbe(t)}
+	r := &Rig{wm: lyswmtest.Headless(t), probe: buildProbe(t)}
 	r.owner = r.mapWindow(t, OwnerAppID)
 	until(t, "the owner window exported", func() error {
 		if r.owner.state().handle == "" {
@@ -139,9 +139,9 @@ func (r *Rig) mapWindow(t *testing.T, appID string) *window {
 	return w
 }
 
-// lysWMWindow is lys-wm's window of appID.
-func lysWMWindow(appID string) (wmipc.Window, error) {
-	windows, err := lyswm.Windows()
+// wmWindow is lys-wm's window of appID.
+func (r *Rig) wmWindow(t *testing.T, appID string) (wmipc.Window, error) {
+	windows, err := r.wm.Windows(t.Context())
 	if err != nil {
 		return wmipc.Window{}, err
 	}
@@ -181,11 +181,11 @@ func (r *Rig) AwaitParented(t *testing.T, appID string) {
 		if parent := listed[i].Parent; parent != OwnerAppID {
 			return fmt.Errorf("%s is transient for %q", appID, parent)
 		}
-		dialog, err := lysWMWindow(appID)
+		dialog, err := r.wmWindow(t, appID)
 		if err != nil {
 			return err
 		}
-		owner, err := lysWMWindow(OwnerAppID)
+		owner, err := r.wmWindow(t, OwnerAppID)
 		if err != nil {
 			return err
 		}
@@ -201,7 +201,7 @@ func (r *Rig) AwaitParented(t *testing.T, appID string) {
 func (r *Rig) AssertNoToplevel(t *testing.T, appID string) {
 	t.Helper()
 	apptest.Dispatched(t, r.Shell)
-	if _, err := lysWMWindow(appID); err == nil {
+	if _, err := r.wmWindow(t, appID); err == nil {
 		t.Errorf("lys-wm shows a %s toplevel, want the overlay", appID)
 	}
 }
@@ -211,7 +211,7 @@ func (r *Rig) AssertNoToplevel(t *testing.T, appID string) {
 func (r *Rig) AwaitNoToplevel(t *testing.T, appID string) {
 	t.Helper()
 	until(t, "no "+appID+" toplevel", func() error {
-		if _, err := lysWMWindow(appID); err == nil {
+		if _, err := r.wmWindow(t, appID); err == nil {
 			return fmt.Errorf("lys-wm still shows a %s toplevel", appID)
 		}
 		return nil
@@ -229,12 +229,12 @@ func (r *Rig) CloseOwner(t *testing.T) {
 // user would: focused, then grown or shrunk by its keyboard binding.
 func (r *Rig) ResizeBy(t *testing.T, appID string, dx, dy int) {
 	t.Helper()
-	w, err := lysWMWindow(appID)
+	w, err := r.wmWindow(t, appID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, cmd := range []string{"focuswindow " + strconv.FormatUint(w.ID, 10), fmt.Sprintf("resizeactive %d %d", dx, dy)} {
-		if err := lyswm.Dispatch(cmd); err != nil {
+	for _, cmd := range []string{"focuswindow " + strconv.FormatUint(uint64(w.ID), 10), fmt.Sprintf("resizeactive %d %d", dx, dy)} {
+		if err := r.wm.Dispatch(t.Context(), cmd); err != nil {
 			t.Fatalf("lys-wm %q: %v", cmd, err)
 		}
 	}
@@ -246,13 +246,13 @@ func (r *Rig) ResizeBy(t *testing.T, appID string, dx, dy int) {
 func (r *Rig) MapOther(t *testing.T) (focused func() bool) {
 	t.Helper()
 	other := r.mapWindow(t, otherAppID)
-	var id uint64
+	var id wmipc.WindowID
 	until(t, "the other window on lys-wm", func() error {
-		w, err := lysWMWindow(otherAppID)
+		w, err := r.wmWindow(t, otherAppID)
 		id = w.ID
 		return err
 	})
-	if err := lyswm.Dispatch("focuswindow " + strconv.FormatUint(id, 10)); err != nil {
+	if err := r.wm.Dispatch(t.Context(), "focuswindow "+strconv.FormatUint(uint64(id), 10)); err != nil {
 		t.Fatal(err)
 	}
 	return func() bool { return other.state().keyboard }

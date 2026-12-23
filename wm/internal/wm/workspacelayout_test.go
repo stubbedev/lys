@@ -188,7 +188,7 @@ func TestTheSetLayoutActionAppliesThroughDispatch(t *testing.T) {
 	if got := treeOf(t, next, 1); got != "v[2 *1]" && got != "v[*2 1]" {
 		t.Fatalf("the tree is %s", got)
 	}
-	if a.String() != "setworkspacelayout 1" {
+	if a.String() != "set_workspace_layout 1" {
 		t.Fatalf("the action reads %q", a.String())
 	}
 }

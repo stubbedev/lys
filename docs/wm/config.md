@@ -32,7 +32,7 @@ or font do not load, is rejected whole and the running config stays.
 An unknown key is a warning: it is skipped and the rest applies. Errors and
 warnings show as a red notice on every output until fixed or dismissed
 (`dismissconfignotice`). `lys-wmctl reload` prints warnings and exits 1 on a
-rejected file; `lys-wmctl configproblems` lists them.
+rejected file; `lys-wmctl config_problems` lists them.
 
 Schema `format`s for string keys:
 
@@ -467,7 +467,7 @@ animations:
 | Key | Value | Default |
 | --- | --- | --- |
 | `enabled` | Bool | `true` |
-| `reduced_motion` | Bool: events marked **still** below happen at once; **fade** and **cross-fade** become plain `ease_out` fades. Reported by `lys-wmctl reducedmotion` and IPC; lys-shell follows it and publishes it to apps through the portal | `false` |
+| `reduced_motion` | Bool: events marked **still** below happen at once; **fade** and **cross-fade** become plain `ease_out` fades. Reported by `lys-wmctl reduced_motion` and IPC; lys-shell follows it and publishes it to apps through the portal | `false` |
 | `curves` | Named curves: `bezier: [x1, y1, x2, y2]` (x in 0 to 1) or `spring: {stiffness, damping, mass}` (all above 0, `mass` default 1) | |
 | `events` | Per event: `enabled`, `curve`, `duration` (milliseconds, above 0; bézier only), `style` | |
 
@@ -716,7 +716,7 @@ window's dots take the `inactive` text colour.
 | `lights.close`, `lights.minimize`, `lights.maximize` | Colour of that button's dot | `#e46870`, `#e0b870`, `#68c898` |
 
 Dragging the bar moves the window. Middle click minimizes; right click sends
-the `windowmenu` [IPC event](./ipc#events).
+the `window_menu` [IPC event](./ipc#events).
 
 ## layout and scroll
 

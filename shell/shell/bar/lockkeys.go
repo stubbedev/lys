@@ -1,16 +1,19 @@
 package bar
 
 import (
+	"context"
+
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/service/keytoggles"
 	"github.com/stubbedev/lys/shell/shell/osd"
 )
 
-func lockKeySource(kind compositor.Kind) osd.LockKeys {
+func lockKeySource(kind compositor.Kind, wm *wmclient.Client) osd.LockKeys {
 	if kind == compositor.LysWM {
-		return lysWMLockKeys
+		return func(fn func(keytoggles.Event)) (func(), error) { return lysWMLockKeys(wm, fn) }
 	}
 	return evdevLockKeys
 }
@@ -19,8 +22,8 @@ func evdevLockKeys(fn func(keytoggles.Event)) (func(), error) {
 	return keytoggles.Watch(fn), nil
 }
 
-func lysWMLockKeys(fn func(keytoggles.Event)) (func(), error) {
-	w, err := lyswm.WatchState(lyswm.LocksState)
+func lysWMLockKeys(wm *wmclient.Client, fn func(keytoggles.Event)) (func(), error) {
+	w, err := lyswm.WatchState(context.Background(), wm, lyswm.LocksState)
 	if err != nil {
 		return nil, err
 	}

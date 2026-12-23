@@ -6,11 +6,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/desktop/service/outputs"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 
 type live struct {
@@ -18,18 +18,19 @@ type live struct {
 	mu      sync.Mutex
 	heads   []outputs.Head
 	control outputs.Control
+	wm      *wmclient.Client
 	first   string
 	second  string
 }
 
 func startLive(t *testing.T) *live {
 	t.Helper()
-	lyswmtest.Headless(t)
-	second, err := lyswm.CreateOutput(wmipc.Mode{Width: 640, Height: 480, RefreshMHz: 60000}, 1)
+	wm := lyswmtest.Headless(t)
+	second, err := wm.CreateOutput(t.Context(), wmipc.CreateOutputParams{Mode: wmipc.Mode{Width: 640, Height: 480, RefreshMHz: 60000}, Scale: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := &live{t: t, second: second}
+	l := &live{t: t, wm: wm, second: second}
 	m, err := outputs.Connect(func(heads []outputs.Head) {
 		l.mu.Lock()
 		defer l.mu.Unlock()
@@ -39,7 +40,7 @@ func startLive(t *testing.T) *live {
 		t.Fatal(err)
 	}
 	t.Cleanup(m.Close)
-	l.control = outputs.NewControl(m, outputs.LysWM{})
+	l.control = outputs.NewControl(m, outputs.LysWM{WM: wm})
 	l.until("both outputs as heads", func(v outputs.View) bool { return len(v.Heads) == 2 })
 	l.first = slices.DeleteFunc(slices.Clone(l.view().Heads), func(h outputs.Head) bool { return h.Name == second })[0].Name
 	return l
@@ -47,7 +48,7 @@ func startLive(t *testing.T) *live {
 
 func (l *live) view() outputs.View {
 	l.t.Helper()
-	o, err := lyswm.Outputs()
+	o, err := l.wm.Outputs(l.t.Context())
 	if err != nil {
 		l.t.Fatal(err)
 	}

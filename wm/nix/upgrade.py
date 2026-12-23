@@ -80,7 +80,7 @@ try:
     machine.succeed(as_alice(f"lys-wmctl dispatch exec {params['idle']}"))
     machine.wait_until_succeeds(wmctl("windows") + " | jq -e 'length == 2'", timeout=60)
     machine.succeed(wmctl("dispatch workspace 1"))
-    machine.wait_until_succeeds(wmctl("activewindow") + " | jq -e '.app_id == \"typed\"'", timeout=60)
+    machine.wait_until_succeeds(wmctl("active_window") + " | jq -e '.app_id == \"typed\"'", timeout=60)
     type_into_focused("beforeupgrade")
     typed_contains("beforeupgrade")
 

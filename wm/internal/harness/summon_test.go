@@ -24,7 +24,7 @@ func onWorkspace(t *testing.T, h *Harness, title string, ws wm.WorkspaceID, focu
 	t.Helper()
 	waittest.Until(t, func() bool {
 		w, ok := windowTitled(h, title)
-		return ok && w.Workspace == ws && w.Focused == focused
+		return ok && w.Workspace == int(ws) && w.Focused == focused
 	}, fmt.Sprintf("%s on workspace %d, focused %t", title, ws, focused))
 }
 

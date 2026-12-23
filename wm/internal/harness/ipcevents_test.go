@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,10 +11,10 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	csb "github.com/stubbedev/lys/wm/internal/protocol/client/systembell"
 	cwlr "github.com/stubbedev/lys/wm/internal/protocol/client/wlrlayershell"
 	"github.com/stubbedev/lys/wm/internal/testclient"
@@ -30,15 +31,15 @@ func (classedDevice) Capabilities() backend.Capability     { return backend.Poin
 func (d classedDevice) Class() (backend.DeviceClass, bool) { return d.class, true }
 
 type streamed struct {
-	Event     string       `json:"event"`
-	Window    *wm.WindowID `json:"window"`
-	Change    string       `json:"change"`
-	Namespace string       `json:"namespace"`
-	Floating  bool         `json:"floating"`
-	Group     *ipc.Group   `json:"group"`
-	Action    string       `json:"action"`
-	Opened    *ipc.Window  `json:"-"`
-	Raw       string       `json:"-"`
+	Event     string               `json:"event"`
+	Window    *wm.WindowID         `json:"window"`
+	Change    string               `json:"change"`
+	Namespace string               `json:"namespace"`
+	Floating  bool                 `json:"floating"`
+	Group     *wmipc.Group         `json:"group"`
+	Action    string               `json:"action"`
+	Opened    *wmipc.WindowDetails `json:"-"`
+	Raw       string               `json:"-"`
 }
 
 func parseStreamed(t *testing.T, line string) streamed {
@@ -51,7 +52,7 @@ func parseStreamed(t *testing.T, line string) streamed {
 		t.Fatalf("event %s: %v", line, err)
 	}
 	if strings.HasPrefix(line, `{"event":"open"`) {
-		var w ipc.Window
+		var w wmipc.WindowDetails
 		if err := json.Unmarshal(opened.Window, &w); err != nil {
 			t.Fatalf("open event %s: %v", line, err)
 		}
@@ -84,7 +85,7 @@ func awaitStreamed(t *testing.T, lines <-chan string, what string, match func(st
 
 func windowIDTitled(t *testing.T, h *Harness, title string) wm.WindowID {
 	t.Helper()
-	for _, w := range query[[]ipc.Window](h, wmipc.KindWindows) {
+	for _, w := range query(h, (*wmclient.Client).WindowDetails) {
 		if w.Title == title {
 			return w.ID
 		}
@@ -108,7 +109,7 @@ func TestModeGroupLayerAndBellEventsAndTheLayerAndDeviceQueries(t *testing.T) {
 	awaitStreamed(t, lines, "b's floating mode", func(e streamed) bool {
 		return e.Event == "mode" && *e.Window == idb && e.Floating
 	})
-	if w := query[ipc.Window](h, wmipc.KindActiveWindow); w.Group != nil {
+	if w := query(h, (*wmclient.Client).ActiveWindowDetails); w.Group != nil {
 		t.Fatalf("the floating window reports group %+v", *w.Group)
 	}
 	h.dispatch("togglefloating")
@@ -119,7 +120,7 @@ func TestModeGroupLayerAndBellEventsAndTheLayerAndDeviceQueries(t *testing.T) {
 	tabs := awaitStreamed(t, lines, "b entering a tab group", func(e streamed) bool {
 		return e.Event == "group" && *e.Window == idb && e.Group != nil && e.Group.Layout == "tab"
 	})
-	for _, w := range query[[]ipc.Window](h, wmipc.KindWindows) {
+	for _, w := range query(h, (*wmclient.Client).WindowDetails) {
 		if w.ID == idb && (w.Group == nil || *w.Group != *tabs.Group) {
 			t.Fatalf("b reports group %+v, its event %+v", w.Group, *tabs.Group)
 		}
@@ -134,8 +135,8 @@ func TestModeGroupLayerAndBellEventsAndTheLayerAndDeviceQueries(t *testing.T) {
 	if opened.Namespace != "bar" || !strings.Contains(opened.Raw, `"output":"HEADLESS-1","layer":"top"`) {
 		t.Fatalf("layer event %s", opened.Raw)
 	}
-	layers := query[[]ipc.Layer](h, wmipc.KindLayers)
-	if len(layers) != 1 || layers[0].Namespace != "bar" || layers[0].Rect != (wmipc.Rect{Width: desktop.Size.X, Height: 30}) || layers[0].Keyboard != ipc.KeyboardOnDemand {
+	layers := query(h, (*wmclient.Client).Layers)
+	if len(layers) != 1 || layers[0].Namespace != "bar" || layers[0].Rect != (wmipc.Rect{Width: desktop.Size.X, Height: 30}) || layers[0].Keyboard != wmipc.KeyboardOnDemand {
 		t.Fatalf("layers %+v", layers)
 	}
 	if err := errors.Join(bar.Destroy(), c.Display.Roundtrip()); err != nil {
@@ -143,9 +144,9 @@ func TestModeGroupLayerAndBellEventsAndTheLayerAndDeviceQueries(t *testing.T) {
 	}
 	awaitStreamed(t, lines, "the bar closing", func(e streamed) bool { return e.Event == "layer" && e.Change == "close" && e.Namespace == "bar" })
 
-	devices := query[[]ipc.Device](h, wmipc.KindDevices)
-	keyboard := slices.IndexFunc(devices, func(d ipc.Device) bool { return slices.Contains(d.Capabilities, wmipc.CapKeyboard) })
-	pointer := slices.IndexFunc(devices, func(d ipc.Device) bool { return slices.Contains(d.Capabilities, wmipc.CapPointer) })
+	devices := query(h, (*wmclient.Client).DeviceDetails)
+	keyboard := slices.IndexFunc(devices, func(d wmipc.DeviceDetails) bool { return slices.Contains(d.Capabilities, wmipc.CapKeyboard) })
+	pointer := slices.IndexFunc(devices, func(d wmipc.DeviceDetails) bool { return slices.Contains(d.Capabilities, wmipc.CapPointer) })
 	if keyboard < 0 || pointer < 0 || devices[keyboard].Layout == nil || devices[keyboard].Name == "" {
 		t.Fatalf("devices %+v", devices)
 	}
@@ -160,9 +161,9 @@ func TestModeGroupLayerAndBellEventsAndTheLayerAndDeviceQueries(t *testing.T) {
 		}
 		return errors.Join(errs...)
 	})
-	devices = query[[]ipc.Device](h, wmipc.KindDevices)
+	devices = query(h, (*wmclient.Client).DeviceDetails)
 	for want, name := range map[wmipc.DeviceClass]string{wmipc.ClassTouchpad: classed[0].name, wmipc.ClassTrackpoint: classed[1].name, wmipc.ClassPointer: classed[2].name} {
-		at := slices.IndexFunc(devices, func(d ipc.Device) bool { return d.Name == name })
+		at := slices.IndexFunc(devices, func(d wmipc.DeviceDetails) bool { return d.Name == name })
 		if at < 0 || devices[at].Class != want || !slices.Contains(devices[at].Capabilities, wmipc.CapPointer) {
 			t.Fatalf("%s is not a %s pointer: %+v", name, want, devices)
 		}
@@ -188,25 +189,13 @@ func TestAWatchWithASnapshotMissesNoWindowMappedMeanwhile(t *testing.T) {
 	for r := range rounds {
 		subscribed := make(chan (<-chan string), 1)
 		go func() {
-			stream, err := ipc.Subscribe(h.IPCSocket(), true)
+			stream, err := h.lysWM().WatchSnapshot(context.Background())
 			if err != nil {
 				t.Error(err)
 				subscribed <- nil
 				return
 			}
-			t.Cleanup(func() { _ = stream.Close() })
-			lines := make(chan string, 4096)
-			go func() {
-				defer close(lines)
-				for {
-					line, err := stream.Next()
-					if err != nil {
-						return
-					}
-					lines <- strings.TrimSpace(string(line))
-				}
-			}()
-			subscribed <- lines
+			subscribed <- h.linesOf(stream)
 		}()
 		for i := range perRound {
 			w := c.Window(fmt.Sprintf("w%d-%d", r, i), quadrants)
@@ -218,7 +207,7 @@ func TestAWatchWithASnapshotMissesNoWindowMappedMeanwhile(t *testing.T) {
 		}
 		streams = append(streams, lines)
 	}
-	for _, w := range query[[]ipc.Window](h, wmipc.KindWindows) {
+	for _, w := range query(h, (*wmclient.Client).WindowDetails) {
 		for i, lines := range streams {
 			awaitStreamed(t, lines, fmt.Sprintf("window %s opening on stream %d", w.Title, i), func(e streamed) bool {
 				return e.Event == "open" && e.Opened.ID == w.ID
@@ -237,10 +226,10 @@ func TestABatchOfDispatchesLandsAsOneBurst(t *testing.T) {
 	}
 	lines := h.watch()
 	batch := []string{"move left", "move left", "focus right"}
-	if _, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Actions: batch}); err != nil {
+	if err := h.lysWM().Dispatch(t.Context(), batch...); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: "submap done"}); err != nil {
+	if err := h.lysWM().Dispatch(t.Context(), "submap done"); err != nil {
 		t.Fatal(err)
 	}
 	var got []streamed
@@ -293,12 +282,12 @@ func TestPickWindowAnswersTheClickedWindowAndEscapeCancels(t *testing.T) {
 	pick := func() <-chan string {
 		answer := make(chan string, 1)
 		go func() {
-			got, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindPickWindow})
+			got, err := h.lysWM().PickWindow(t.Context())
 			if err != nil {
 				answer <- "error: " + err.Error()
 				return
 			}
-			answer <- string(got)
+			answer <- fmt.Sprint(got)
 		}()
 		h.Eventually("the crosshair", func(_ *headless.Backend, comp *compositor.Compositor) bool { return comp.CursorShape() == "crosshair" })
 		return answer

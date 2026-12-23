@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
@@ -94,11 +95,11 @@ type startedStream struct {
 	stopped chan struct{}
 }
 
-func newScreenCast(sr sessionRequests, reminder castReminder, start func(sharepicker.Target, cursorMode, uint32) (screenStream, error), outputs func() ([]outputGeometry, error)) *screenCast {
+func newScreenCast(sr sessionRequests, reminder castReminder, start func(sharepicker.Target, cursorMode, uint32) (screenStream, error), outputs func() ([]outputGeometry, error), wm lysWM) *screenCast {
 	return &screenCast{
-		sessionRequests: sr, reminder: reminder, start: start, outputs: outputs, focused: lysWMFocusedOutput, windows: lyswm.Windows,
+		sessionRequests: sr, reminder: reminder, start: start, outputs: outputs, focused: wm.focusedOutput, windows: wm.windows,
 		toplevels: listToplevels, displays: func() (map[string]displayID, error) { return readDisplays(drmconn.Dir) },
-		watchLysWM: watchLysWMOutputs, probeVirtual: lyswm.OffersVirtualOutputs, createVirtual: createLysWMOutput, removeVirtual: lyswm.RemoveOutput,
+		watchLysWM: wm.watchOutputs, probeVirtual: wm.offersVirtualOutputs, createVirtual: wm.createOutput, removeVirtual: wm.removeOutput,
 		dynamicOffered: dynamicCaptureOffered,
 	}
 }
@@ -144,20 +145,6 @@ func (c *screenCast) resolveRestore(kept []restoreTarget) ([]sharepicker.Target,
 	return resolve(kept, now)
 }
 
-// lysWMFocusedOutput is the output lys-wm says is focused.
-func lysWMFocusedOutput() (string, error) {
-	outs, err := lyswm.Outputs()
-	if err != nil {
-		return "", err
-	}
-	for _, o := range outs {
-		if o.Focused {
-			return o.Name, nil
-		}
-	}
-	return "", errors.New("lys-wm focuses no output")
-}
-
 // choose is the session's sources: the one output a request for a
 // single monitor can only mean, the window a click picks, or else what
 // the share picker replies.
@@ -183,7 +170,7 @@ func (c *screenCast) clickWindow(call *call, cfg castState) ([]sharepicker.Targe
 	}
 	all, err := c.windows()
 	if err != nil {
-		if !errors.Is(err, lyswm.ErrNotRunning) {
+		if !errors.Is(err, wmclient.ErrNotRunning) {
 			warnf("screencast: no lys-wm windows, so the picker asks: %v", err)
 		}
 		return nil, 0, false
@@ -191,7 +178,7 @@ func (c *screenCast) clickWindow(call *call, cfg castState) ([]sharepicker.Targe
 	var req sharepicker.WindowRequest
 	for _, w := range lyswm.Stacked(all) {
 		req.Windows = append(req.Windows, regionoverlay.Window{
-			ID: lyswm.ToplevelIdentifier(w.ID), Output: w.Output,
+			ID: w.ID.ToplevelIdentifier(), Output: w.Output,
 			X: intconv.Clamp[int32](w.Rect.X), Y: intconv.Clamp[int32](w.Rect.Y),
 			Width: intconv.Clamp[int32](w.Rect.Width), Height: intconv.Clamp[int32](w.Rect.Height),
 		})
@@ -248,7 +235,7 @@ func (c *screenCast) onlyMonitor(cfg castState) (sharepicker.Target, bool) {
 	name := outputs[0].name
 	if len(outputs) > 1 {
 		if name, err = c.focused(); err != nil {
-			if !errors.Is(err, lyswm.ErrNotRunning) {
+			if !errors.Is(err, wmclient.ErrNotRunning) {
 				warnf("screencast: no focused output, so the picker asks: %v", err)
 			}
 			return sharepicker.Target{}, false

@@ -81,7 +81,7 @@ Test helpers load `libpipewire-0.3.so.0` (`pipewire/pwtest`) and `libei.so.1`
 | [`busauth`](/lib/system#busauth) | Who calls a system-bus service, by the pidfd the bus gives, and polkit's decision about them |
 | [`portaldialogs`](/lib/system#portaldialogs) | The `dev.stubbe.lys.PortalDialogs1` contract |
 | [`fdnotify`](/lib/system#fdnotify) | The `org.freedesktop.Notifications` client contract: name, path, methods, signals, `Notify`, `Close`, `Capabilities` |
-| [`wmipc`](/lib/system#wmipc) | The wire contract of lys-wm's IPC socket |
+| [`wmipc`](/lib/system#wmipc) | The wire contract of lys-wm's IPC socket, and its client |
 | [`pam`](/lib/system#pam) | libpam transactions |
 | [`userdb`](/lib/system#userdb) | systemd's user database over Varlink: users, groups and memberships from every source systemd-userdbd knows |
 | [`shacrypt`](/lib/system#shacrypt) | SHA-512 crypt(3) password hashes |

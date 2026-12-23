@@ -1,7 +1,6 @@
 package portal
 
 import (
-	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/screenshare"
@@ -18,28 +17,10 @@ type shares struct {
 	titles func() map[string]string
 }
 
-func newShares(conn *dbus.Conn, s *sessions) *shares {
-	sh := &shares{conn: conn, sessions: s, titles: lysWMWindowTitles}
+func newShares(conn *dbus.Conn, s *sessions, titles func() map[string]string) *shares {
+	sh := &shares{conn: conn, sessions: s, titles: titles}
 	s.sharesChanged = sh.changed
 	return sh
-}
-
-// lysWMWindowTitles are lys-wm's windows' titles by the identifiers a
-// window share names them by; none where lys-wm does not run.
-func lysWMWindowTitles() map[string]string {
-	if !lyswm.IsRunning() {
-		return nil
-	}
-	windows, err := lyswm.Windows()
-	if err != nil {
-		warnf("screen shares: no window titles: %v", err)
-		return nil
-	}
-	titles := make(map[string]string, len(windows))
-	for _, w := range windows {
-		titles[lyswm.ToplevelIdentifier(w.ID)] = w.Title
-	}
-	return titles
 }
 
 func (sh *shares) iface() dbusx.Interface {

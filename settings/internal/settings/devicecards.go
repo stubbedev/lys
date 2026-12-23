@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/settings/internal/wmstate"
@@ -111,9 +112,9 @@ func newDeviceCards(k *kit, kind deviceKind) *deviceCards {
 // load asks lys-wm which devices are connected and lists them.
 func (c *deviceCards) load() {
 	c.reload.SetEnabled(false)
-	run := c.k.wm.run
+	wm := c.k.lysWM
 	async(c.k, func() devicesRead {
-		devices, err := wmstate.Devices(run)
+		devices, err := wmstate.Devices(wm)
 		return devicesRead{devices, err}
 	}, func(r devicesRead) {
 		c.read, c.connected, c.err = true, slices.DeleteFunc(r.devices, func(d wmipc.Device) bool { return !c.kind.lists(d) }), r.err
@@ -172,7 +173,7 @@ func (c *deviceCards) showState() {
 	switch {
 	case !c.read:
 		c.state.Loading(t.Get("wm-devices-reading"))
-	case errors.Is(c.err, wmstate.ErrNotRunning):
+	case errors.Is(c.err, wmclient.ErrNotRunning):
 		c.state.Unavailable(c.kind.icon, t.Get("wm-devices-not-running"), nil)
 	case errors.Is(c.err, wmstate.ErrOutdated):
 		c.state.Unavailable(c.kind.icon, t.Get("wm-devices-outdated"), nil)

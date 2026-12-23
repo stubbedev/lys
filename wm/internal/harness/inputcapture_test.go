@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -9,69 +10,78 @@ import (
 
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 )
 
-const rightEdge ipc.BarrierID = 7
+const rightEdge wmipc.BarrierID = 7
 
 type inputCaptureRig struct {
 	*inputRig
-	conn   *ipc.CaptureConn
-	events <-chan string
+	capture *wmclient.Capture
 }
 
 func startInputCapture(t *testing.T) *inputCaptureRig {
 	t.Helper()
 	r := &inputCaptureRig{inputRig: inputOn(t, Start(t, small, small))}
 	r.focused()
-	conn, err := ipc.OpenCapture(r.h.IPCSocket())
+	capture, err := r.h.lysWM().Capture(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = conn.Close() })
-	events := make(chan string, 256)
-	go func() {
-		defer close(events)
-		for {
-			line, err := conn.Next()
-			if err != nil {
-				return
-			}
-			events <- strings.TrimSpace(string(line))
-		}
-	}()
-	r.conn, r.events = conn, events
+	t.Cleanup(func() { _ = capture.Close() })
+	r.capture = capture
 	if e := r.next(); !strings.HasPrefix(e, `{"event":"keymap","keymap":"xkb_keymap`) {
 		t.Fatalf("the capture opened with %.80s, want the keymap", e)
 	}
-	r.send(ipc.SetBarriers{Barriers: []ipc.Barrier{{ID: rightEdge, X1: 320, Y1: 0, X2: 320, Y2: 99}}}, ipc.EnableCapture{})
+	r.arm(wmipc.Barrier{ID: rightEdge, X1: 320, Y1: 0, X2: 320, Y2: 99})
+	r.enable()
 	return r
 }
 
-func (r *inputCaptureRig) send(cmds ...ipc.CaptureCommand) []string {
+func (r *inputCaptureRig) arm(barriers ...wmipc.Barrier) []string {
 	r.t.Helper()
+	return r.applied(r.capture.SetBarriers(r.t.Context(), barriers))
+}
+
+func (r *inputCaptureRig) enable() []string {
+	r.t.Helper()
+	return r.applied(r.capture.Enable(r.t.Context()))
+}
+
+func (r *inputCaptureRig) applied(err error) []string {
+	r.t.Helper()
+	if err != nil {
+		r.t.Fatal(err)
+	}
 	var before []string
-	for _, cmd := range cmds {
-		if err := r.conn.Send(cmd); err != nil {
-			r.t.Fatal(err)
-		}
-		for e := r.next(); e != `{"event":"applied"}`; e = r.next() {
-			before = append(before, e)
+	for {
+		select {
+		case e := <-r.capture.Events():
+			before = append(before, r.line(e))
+		default:
+			return before
 		}
 	}
-	return before
 }
 
 func (r *inputCaptureRig) next() string {
 	r.t.Helper()
-	e := waittest.For(r.t, r.events, "a capture event")
-	if e == "" {
-		r.t.Fatal("the capture stream ended")
+	return r.line(waittest.For(r.t, r.capture.Events(), "a capture event"))
+}
+
+func (r *inputCaptureRig) line(e wmipc.CaptureEvent) string {
+	r.t.Helper()
+	if e == nil {
+		r.t.Fatalf("the capture ended: %v", r.capture.Err())
 	}
-	return e
+	line, err := wmipc.AppendCaptureEvent(nil, e)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return strings.TrimSpace(string(line))
 }
 
 func (r *inputCaptureRig) expectEvents(want ...string) {
@@ -89,8 +99,8 @@ func (r *inputCaptureRig) quiet() {
 	r.t.Helper()
 	r.h.Do(func(*headless.Backend, *compositor.Compositor) error { return nil })
 	select {
-	case e := <-r.events:
-		r.t.Fatalf("an unexpected capture event %s", e)
+	case e := <-r.capture.Events():
+		r.t.Fatalf("an unexpected capture event %s", r.line(e))
 	default:
 	}
 }
@@ -128,7 +138,7 @@ func TestAPushThroughABarrierCapturesTheKeyboardAndPointer(t *testing.T) {
 		t.Fatalf("the focused window saw %q while captured", tail)
 	}
 
-	if got := r.send(ipc.ReleaseCapture{At: &wmipc.CapturePoint{X: 80, Y: 50}}); !slices.Equal(got, []string{`{"event":"deactivated","activation":1,"at":{"x":80,"y":50}}`}) {
+	if got := r.applied(r.capture.Release(t.Context(), &wmipc.CapturePoint{X: 80, Y: 50})); !slices.Equal(got, []string{`{"event":"deactivated","activation":1,"at":{"x":80,"y":50}}`}) {
 		t.Errorf("the release answered %q", got)
 	}
 	r.expect("kb_enter win", "enter win 80,50", "frame")
@@ -141,13 +151,14 @@ func TestAPushThroughABarrierCapturesTheKeyboardAndPointer(t *testing.T) {
 func TestABarrierNeedsEnablingAndIsInertOffItsLine(t *testing.T) {
 	t.Parallel()
 	r := startInputCapture(t)
-	r.send(ipc.DisableCapture{})
+	r.applied(r.capture.Disable(t.Context()))
 	r.moveOn(1, 159, 50)
 	r.expect("leave win", "frame")
 	r.nudge(5, 0)
 	r.quiet()
 
-	r.send(ipc.SetBarriers{Barriers: []ipc.Barrier{{ID: rightEdge, X1: 320, Y1: 60, X2: 320, Y2: 99}}}, ipc.EnableCapture{})
+	r.arm(wmipc.Barrier{ID: rightEdge, X1: 320, Y1: 60, X2: 320, Y2: 99})
+	r.enable()
 	r.nudge(5, 0)
 	r.quiet()
 	r.h.tap(keyA)
@@ -181,7 +192,7 @@ func TestSuperEscapeAlwaysReleasesTheCapture(t *testing.T) {
 
 	r.nudge(5, 0)
 	r.quiet()
-	r.send(ipc.EnableCapture{})
+	r.enable()
 	r.nudge(5, 0)
 	r.expectEvents(`{"event":"activated","activation":2,"at":{"x":324,"y":50},"barrier":7}`, `{"event":"modifiers","depressed":0,"latched":0,"locked":0,"group":0}`)
 }
@@ -190,7 +201,7 @@ func TestClosingTheCaptureConnectionReleases(t *testing.T) {
 	t.Parallel()
 	r := startInputCapture(t)
 	r.pushThroughTheRightEdge()
-	if err := r.conn.Close(); err != nil {
+	if err := r.capture.Close(); err != nil {
 		t.Fatal(err)
 	}
 	r.expect("kb_enter win")
@@ -201,18 +212,18 @@ func TestNewBarriersEndTheActivationAndWaitForEnable(t *testing.T) {
 	t.Parallel()
 	r := startInputCapture(t)
 	r.pushThroughTheRightEdge()
-	if got := r.send(ipc.SetBarriers{Barriers: []ipc.Barrier{{ID: 9, X1: 0, Y1: 0, X2: 0, Y2: 99}}}); !slices.Equal(got, []string{`{"event":"deactivated","activation":1,"at":{"x":319,"y":50}}`}) {
+	if got := r.arm(wmipc.Barrier{ID: 9, X1: 0, Y1: 0, X2: 0, Y2: 99}); !slices.Equal(got, []string{`{"event":"deactivated","activation":1,"at":{"x":319,"y":50}}`}) {
 		t.Errorf("the new barriers answered %q", got)
 	}
 	r.expect("kb_enter win")
 	r.moveOn(0, 0, 50)
 	r.nudge(-4, 0)
 	r.quiet()
-	r.send(ipc.EnableCapture{})
+	r.enable()
 	r.nudge(-4, 0)
 	var activated struct {
 		Event   string
-		Barrier ipc.BarrierID
+		Barrier wmipc.BarrierID
 	}
 	if err := json.Unmarshal([]byte(r.next()), &activated); err != nil || activated.Event != "activated" || activated.Barrier != 9 {
 		t.Fatalf("activated %+v (%v), want the left edge's barrier 9", activated, err)

@@ -2,6 +2,7 @@ package ipc
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"net"
 
@@ -23,7 +24,7 @@ func WorkspaceLayoutsOf(layouts []wm.WorkspaceLayout) []wmipc.WorkspaceLayout {
 	for i, l := range layouts {
 		out[i] = wmipc.WorkspaceLayout{Workspace: int(l.Workspace), Output: l.Output, Tiled: treeGroupOf(l.Tiled)}
 		for _, f := range l.Floating {
-			out[i].Floating = append(out[i].Floating, wmipc.FloatingWindow{Window: uint64(f.ID), Rect: RectOf(f.Rect)})
+			out[i].Floating = append(out[i].Floating, wmipc.FloatingWindow{Window: f.ID, Rect: RectOf(f.Rect)})
 		}
 	}
 	return out
@@ -38,7 +39,7 @@ func treeGroupOf(g *wm.Group) *wmipc.TreeGroup {
 		child := wmipc.TreeChild{Ratio: c.Ratio, Fixed: c.Fixed}
 		switch n := c.Node.(type) {
 		case wm.Window:
-			child.Window = uint64(n.ID)
+			child.Window = n.ID
 		case *wm.Group:
 			child.Group = treeGroupOf(n)
 		}
@@ -48,11 +49,13 @@ func treeGroupOf(g *wm.Group) *wmipc.TreeGroup {
 }
 
 func badLayout(format string, args ...any) error {
-	return fmt.Errorf("%w: %w: %s", ErrBadRequest, wmipc.ErrLayoutImpossible, fmt.Sprintf(format, args...))
+	return fmt.Errorf("%w: %s", wmipc.ErrLayoutImpossible, fmt.Sprintf(format, args...))
 }
 
-func parseSetWorkspaceLayout(raw Request) (request, error) {
-	l := raw.WorkspaceLayout
+func parseSetWorkspaceLayout(l wmipc.WorkspaceLayout) (request, error) {
+	if l.Workspace == 0 {
+		return nil, errors.New("needs a workspace")
+	}
 	out := wm.WorkspaceLayout{Workspace: wm.WorkspaceID(l.Workspace), Output: l.Output}
 	if l.Tiled != nil {
 		tiled, err := groupOf(*l.Tiled)
@@ -62,7 +65,7 @@ func parseSetWorkspaceLayout(raw Request) (request, error) {
 		out.Tiled = tiled
 	}
 	for _, f := range l.Floating {
-		out.Floating = append(out.Floating, wm.Floating{ID: wm.WindowID(f.Window), Rect: RectangleOf(f.Rect)})
+		out.Floating = append(out.Floating, wm.Floating{ID: f.Window, Rect: RectangleOf(f.Rect)})
 	}
 	return dispatchRequest{actions: []wm.Action{wm.SetWorkspaceLayoutAction{Layout: out}}}, nil
 }
@@ -85,7 +88,7 @@ func groupOf(g wmipc.TreeGroup) (*wm.Group, error) {
 			}
 			out.Children[i].Node = sub
 		default:
-			out.Children[i].Node = wm.Window{ID: wm.WindowID(c.Window)}
+			out.Children[i].Node = wm.Window{ID: c.Window}
 		}
 	}
 	return out, nil

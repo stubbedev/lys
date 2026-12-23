@@ -7,23 +7,22 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 )
 
 func setWorkspaceLayout(h *Harness, l wmipc.WorkspaceLayout) error {
 	h.t.Helper()
-	_, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindSetWorkspaceLayout, WorkspaceLayout: &l})
-	return err
+	return h.lysWM().SetWorkspaceLayout(h.t.Context(), l)
 }
 
-func windowIDs(h *Harness) map[string]uint64 {
+func windowIDs(h *Harness) map[string]wmipc.WindowID {
 	h.t.Helper()
-	out := map[string]uint64{}
-	for _, w := range query[[]ipc.Window](h, wmipc.KindWindows) {
-		out[w.Title] = uint64(w.ID)
+	out := map[string]wmipc.WindowID{}
+	for _, w := range query(h, (*wmclient.Client).WindowDetails) {
+		out[w.Title] = w.ID
 	}
 	return out
 }
@@ -36,9 +35,9 @@ func TestAWorkspaceLayoutReadsBackAndRebuildsAcrossOutputs(t *testing.T) {
 		c.Window(name, quadrants).AwaitMapped(name + " to map")
 	}
 	ids := windowIDs(h)
-	read := query[[]wmipc.WorkspaceLayout](h, wmipc.KindWorkspaceLayouts)
-	if len(read) != 1 || read[0].Workspace != 1 || read[0].Output != "HEADLESS-1" || !slices.Equal(read[0].Windows(), []uint64{ids["a"], ids["b"], ids["c"]}) {
-		t.Fatalf("workspacelayouts read %+v", read)
+	read := query(h, (*wmclient.Client).WorkspaceLayouts)
+	if len(read) != 1 || read[0].Workspace != 1 || read[0].Output != "HEADLESS-1" || !slices.Equal(read[0].Windows(), []wmipc.WindowID{ids["a"], ids["b"], ids["c"]}) {
+		t.Fatalf("workspace_layouts read %+v", read)
 	}
 
 	floating := wmipc.Rect{X: 170, Y: 10, Width: 60, Height: 40}
@@ -54,7 +53,7 @@ func TestAWorkspaceLayoutReadsBackAndRebuildsAcrossOutputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.Eventually("the layout built on workspace 4 of the second output", func(_ *headless.Backend, comp *compositor.Compositor) bool {
-		byTitle := map[string]ipc.Window{}
+		byTitle := map[string]wmipc.WindowDetails{}
 		for _, w := range comp.Snapshot().Windows {
 			byTitle[w.Title] = w
 		}
@@ -63,9 +62,9 @@ func TestAWorkspaceLayoutReadsBackAndRebuildsAcrossOutputs(t *testing.T) {
 			a.Output == "HEADLESS-2" && b.Floating && b.Rect == floating && !a.Floating &&
 			cw.Rect.Y < a.Rect.Y && cw.Rect.X >= 160
 	})
-	got := query[[]wmipc.WorkspaceLayout](h, wmipc.KindWorkspaceLayouts)
-	if len(got) != 1 || got[0].Workspace != 4 || got[0].Output != "HEADLESS-2" || !slices.Equal(got[0].Windows(), []uint64{ids["c"], ids["a"], ids["b"]}) {
-		t.Fatalf("after the set, workspacelayouts read %+v", got)
+	got := query(h, (*wmclient.Client).WorkspaceLayouts)
+	if len(got) != 1 || got[0].Workspace != 4 || got[0].Output != "HEADLESS-2" || !slices.Equal(got[0].Windows(), []wmipc.WindowID{ids["c"], ids["a"], ids["b"]}) {
+		t.Fatalf("after the set, workspace_layouts reads %+v", got)
 	}
 	if line, err := json.Marshal(got[0].Tiled); err != nil || !strings.Contains(string(line), `"layout":"v"`) {
 		t.Fatalf("the tree reads back as %s, %v", line, err)
@@ -89,7 +88,7 @@ func TestAStaleOrImpossibleWorkspaceLayoutIsRefusedWithItsReason(t *testing.T) {
 			t.Errorf("%+v: %v, want %q", *l, err, want)
 		}
 	}
-	if w := query[ipc.Window](h, wmipc.KindActiveWindow); w.Workspace != 1 || w.Floating {
+	if w := query(h, (*wmclient.Client).ActiveWindowDetails); w.Workspace != 1 || w.Floating {
 		t.Fatalf("refused layouts moved the window: %+v", w)
 	}
 }

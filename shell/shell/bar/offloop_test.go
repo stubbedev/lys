@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/shell/internal/appicons"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/service/brightness"
@@ -297,12 +298,17 @@ func TestHeadlessLoopRunsWhileAReadIsBlocked(t *testing.T) {
 func TestHeadlessLoopRunsWhileLysWMIsBlocked(t *testing.T) {
 	ctx, a := loopContext(t)
 	ctx.Compositor = compositor.LysWM
-	for _, tc := range []struct{ module, request, event string }{
-		{"workspaces", "workspaces", `{"event":"workspace","output":"DP-1","workspace":3}`},
-		{"window-title", "activewindow", `{"event":"focus","window":5}`},
+	for _, tc := range []struct {
+		module  string
+		request wmipc.Kind
+		event   string
+	}{
+		{"workspaces", wmipc.KindWorkspaces, `{"event":"workspace","output":"DP-1","workspace":3}`},
+		{"window-title", wmipc.KindActiveWindow, `{"event":"focus","window":5}`},
 	} {
 		t.Run(tc.module, func(t *testing.T) {
 			f := newFakeLysWM(t)
+			ctx.WM = f.Client()
 			if r := apptest.On(a, func() moduleResult { return createResult(tc.module, ctx) }); r.err != nil {
 				t.Fatal(r.err)
 			}
@@ -332,10 +338,10 @@ func createResult(name string, ctx ModuleContext) moduleResult {
 
 func (r moduleResult) unpack() (Module, error) { return r.module, r.err }
 
-func countRequests(f *lyswmtest.WM, request string) int {
+func countRequests(f *lyswmtest.WM, request wmipc.Kind) int {
 	n := 0
 	for _, line := range f.Requests() {
-		if strings.Contains(line, `"request":"`+request+`"`) {
+		if strings.Contains(line, `"request":"`+string(request)+`"`) {
 			n++
 		}
 	}
@@ -350,8 +356,9 @@ func lysWMTitleBar(t *testing.T, edit func(*config.Config)) *lyswmtest.WM {
 	ctx.Connector = "DP-1"
 	ctx.Compositor = compositor.LysWM
 	f := newFakeLysWM(t)
-	f.Result("workspaces", lysWMTwoOutputs)
-	f.Result("windows", lysWMWindows)
+	ctx.WM = f.Client()
+	f.Result(wmipc.KindWorkspaces, lysWMTwoOutputs)
+	f.Result(wmipc.KindWindows, lysWMWindows)
 	r := apptest.On(a, func() moduleResult { return createResult("workspaces", ctx) })
 	if r.err != nil {
 		t.Fatal(r.err)
@@ -362,9 +369,9 @@ func lysWMTitleBar(t *testing.T, edit func(*config.Config)) *lyswmtest.WM {
 	return f
 }
 
-func awaitRequest(t *testing.T, f *lyswmtest.WM, request string, before int) {
+func awaitRequest(t *testing.T, f *lyswmtest.WM, request wmipc.Kind, before int) {
 	t.Helper()
-	waittest.Until(t, func() bool { return countRequests(f, request) != before }, "lys-wm to hear another "+request+" request")
+	waittest.Until(t, func() bool { return countRequests(f, request) != before }, "lys-wm to hear another "+string(request)+" request")
 }
 
 func neverRequests(t *testing.T, f *lyswmtest.WM, what string) {
@@ -380,9 +387,9 @@ func TestHeadlessLysWMTitleWithoutAppIconsMakesNoRequest(t *testing.T) {
 	f := lysWMTitleBar(t, func(*config.Config) {})
 	f.Events <- `{"event":"title","window":4,"title":"elsewhere"}`
 	neverRequests(t, f, "a request for a title change")
-	before := countRequests(f, "workspaces")
+	before := countRequests(f, wmipc.KindWorkspaces)
 	f.Events <- `{"event":"workspace","output":"DP-1","workspace":2}`
-	awaitRequest(t, f, "workspaces", before)
+	awaitRequest(t, f, wmipc.KindWorkspaces, before)
 }
 
 func TestHeadlessLysWMTitleWithPlainAppIconsMakesNoRequest(t *testing.T) {
@@ -398,9 +405,9 @@ func TestHeadlessLysWMTitleOnlyOfAShownWindowReads(t *testing.T) {
 	})
 	f.Events <- `{"event":"title","window":9,"title":"on the other output"}`
 	neverRequests(t, f, "a request for the title of a window the bar does not show")
-	before := countRequests(f, "windows")
+	before := countRequests(f, wmipc.KindWindows)
 	f.Events <- `{"event":"title","window":4,"title":"secret"}`
-	awaitRequest(t, f, "windows", before)
+	awaitRequest(t, f, wmipc.KindWindows, before)
 }
 
 func TestTrayLookComparesPixmapBytes(t *testing.T) {
@@ -509,8 +516,9 @@ func TestHeadlessRetiringAGenerationStopsTheWorkspacesBlink(t *testing.T) {
 	ctx.Compositor = compositor.LysWM
 	ctx.gen = newMountGen()
 	f := newFakeLysWM(t)
-	f.Result("workspaces", lysWMTwoOutputs)
-	f.Result("windows", lysWMWindows)
+	ctx.WM = f.Client()
+	f.Result(wmipc.KindWorkspaces, lysWMTwoOutputs)
+	f.Result(wmipc.KindWindows, lysWMWindows)
 	r := apptest.On(a, func() moduleResult { return createResult("workspaces", ctx) })
 	if r.err != nil {
 		t.Fatal(r.err)

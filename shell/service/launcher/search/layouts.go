@@ -14,7 +14,7 @@ import (
 // LayoutKeeper saves the layout of lys-wm's workspaces and restores it
 // (*layouts.Service).
 type LayoutKeeper interface {
-	Save() (layouts.Saved, error)
+	Save(ctx context.Context) (layouts.Saved, error)
 	Stored() (bool, error)
 	Restore(ctx context.Context) (layouts.Report, error)
 }
@@ -92,8 +92,8 @@ func (w *WorkspaceLayouts) Actions(e Entry) []Action {
 	return []Action{{Title: e.Title, Icon: row.icon, Run: func(ctx context.Context) Outcome { return row.run(w, ctx, e.Title) }}}
 }
 
-func (w *WorkspaceLayouts) save(_ context.Context, title string) Outcome {
-	saved, err := w.keeper.Save()
+func (w *WorkspaceLayouts) save(ctx context.Context, title string) Outcome {
+	saved, err := w.keeper.Save(ctx)
 	if errors.Is(err, layouts.ErrNothingToSave) {
 		return Failed{Summary: i18n.T("launcher-layout-nothing-to-save"), Err: err}
 	}

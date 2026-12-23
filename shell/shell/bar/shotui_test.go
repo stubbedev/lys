@@ -43,7 +43,7 @@ func TestEditorSaveWritesAndCopiesWithoutStallingTheLoop(t *testing.T) {
 	}
 	t.Cleanup(func() { apptest.On(a, func() bool { clip.Close(); return true }) })
 	svc := apptest.On(a, func() *captureServices {
-		return newCaptureServices(testShellUI(a, a.Session().Outputs, cfg, ctx), nil, clip, nil)
+		return newCaptureServices(testShellUI(a, a.Session().Outputs, cfg, ctx), screenshot.CompositorFocus{WM: ctx.WM}, clip, nil)
 	})
 	t.Cleanup(func() { apptest.On(a, func() bool { svc.close(); return true }) })
 

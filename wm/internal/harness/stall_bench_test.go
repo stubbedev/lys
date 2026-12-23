@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/ipc"
@@ -34,12 +35,14 @@ func BenchmarkStallDragPublish(b *testing.B) {
 			lines := 0
 			h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
 				last := comp.Snapshot()
+				var line []byte
+				var err error
 				b.ReportAllocs()
 				for b.Loop() {
 					at := time.Now()
 					next := comp.Snapshot()
 					for _, e := range ipc.Diff(last, next) {
-						if _, err := ipc.Encode(e); err != nil {
+						if line, err = wmipc.AppendEvent(line[:0], e); err != nil {
 							return err
 						}
 						lines++

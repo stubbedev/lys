@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/sway"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/service/mango"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -91,10 +92,10 @@ func windowTitleSource(ctx ModuleContext) (focusSource, error) {
 	if open == nil {
 		return focusSource{}, errors.New("window-title: unsupported compositor")
 	}
-	return open()
+	return open(ctx)
 }
 
-func niriFocusSource() (focusSource, error) {
+func niriFocusSource(ModuleContext) (focusSource, error) {
 	conn, err := niri.Connect()
 	if err != nil {
 		return focusSource{}, err
@@ -125,7 +126,7 @@ func niriFocusSource() (focusSource, error) {
 	}, nil
 }
 
-func mangoFocusSource() (focusSource, error) {
+func mangoFocusSource(ModuleContext) (focusSource, error) {
 	w, err := mango.Watch()
 	if err != nil {
 		return focusSource{}, err
@@ -145,7 +146,7 @@ func mangoFocusSource() (focusSource, error) {
 	}, nil
 }
 
-func swayFocusSource() (focusSource, error) {
+func swayFocusSource(ModuleContext) (focusSource, error) {
 	conn, err := sway.Connect()
 	if err != nil {
 		return focusSource{}, err
@@ -200,14 +201,17 @@ func hyprlandFocusSource(conn *hyprland.Connection) focusSource {
 	}
 }
 
-func lysWMFocusSource() focusSource {
+func lysWMFocusSource(wm *wmclient.Client) focusSource {
 	return focusSource{
 		read: func() (focusedWindow, bool, error) {
-			w, ok, err := lyswm.ActiveWindow()
-			return focusedWindow{title: w.Title, appID: w.AppID}, ok, err
+			w, err := wm.ActiveWindow(context.Background())
+			if errors.Is(err, wmipc.ErrNotFound) {
+				return focusedWindow{}, false, nil
+			}
+			return focusedWindow{title: w.Title, appID: w.AppID}, err == nil, err
 		},
-		subscribe: func(ModuleContext) (<-chan struct{}, func(), error) {
-			w, err := lyswm.Watch(wmipc.EventFocus, wmipc.EventTitle, wmipc.EventClose)
+		subscribe: func(ctx ModuleContext) (<-chan struct{}, func(), error) {
+			w, err := lyswm.Watch(ctx.Life(), wm, wmipc.EventFocus, wmipc.EventTitle, wmipc.EventClose)
 			if err != nil {
 				return nil, nil, err
 			}

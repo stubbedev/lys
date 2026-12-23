@@ -17,8 +17,8 @@ const captureReleaseChord = "SUPER+Escape"
 
 type inputCapture struct {
 	c        *Compositor
-	send     func(ipc.Event)
-	barriers []ipc.Barrier
+	send     func(wmipc.CaptureEvent)
+	barriers []wmipc.Barrier
 	enabled  bool
 	keymap   string
 }
@@ -29,7 +29,7 @@ type activeCapture struct {
 	unframed   bool
 }
 
-func (a *activeCapture) pointer(e ipc.Event) {
+func (a *activeCapture) pointer(e wmipc.CaptureEvent) {
 	a.unframed = true
 	a.by.send(e)
 }
@@ -39,10 +39,10 @@ func (a *activeCapture) frame() {
 		return
 	}
 	a.unframed = false
-	a.by.send(ipc.CaptureFrameEvent{})
+	a.by.send(wmipc.CaptureFrameEvent{})
 }
 
-func (c *Compositor) Capture(send func(ipc.Event)) (ipc.CaptureSession, error) {
+func (c *Compositor) Capture(send func(wmipc.CaptureEvent)) (ipc.CaptureSession, error) {
 	ic := &inputCapture{c: c, send: send}
 	c.inputCaptures = append(c.inputCaptures, ic)
 	ic.sendKeymap()
@@ -55,7 +55,7 @@ func (ic *inputCapture) sendKeymap() {
 		return
 	}
 	ic.keymap = text
-	ic.send(ipc.CaptureKeymapEvent{Keymap: text})
+	ic.send(wmipc.CaptureKeymapEvent{Keymap: text})
 }
 
 func (c *Compositor) captureKeymapChanged() {
@@ -92,7 +92,7 @@ func (ic *inputCapture) Apply(cmd ipc.CaptureCommand) error {
 		if cmd.At != nil {
 			err = errors.Join(err, c.moveCursor(c.clock(), c.clampToOutputs(point{cmd.At.X, cmd.At.Y})), c.seat.PointerFrame())
 		}
-		ic.send(ipc.CaptureDeactivatedEvent{Activation: activation, At: capturePoint(c.cursor)})
+		ic.send(wmipc.CaptureDeactivatedEvent{Activation: activation, At: capturePoint(c.cursor)})
 		return err
 	default:
 		return fmt.Errorf("compositor: unknown capture command %T", cmd)
@@ -113,8 +113,8 @@ func capturePoint(p point) wmipc.CapturePoint {
 	return wmipc.CapturePoint{X: p.X, Y: p.Y}
 }
 
-func captureModifiers(m xkb.Modifiers) ipc.CaptureModifiersEvent {
-	return ipc.CaptureModifiersEvent{Depressed: m.Depressed, Latched: m.Latched, Locked: m.Locked, Group: m.Group}
+func captureModifiers(m xkb.Modifiers) wmipc.CaptureModifiersEvent {
+	return wmipc.CaptureModifiersEvent{Depressed: m.Depressed, Latched: m.Latched, Locked: m.Locked, Group: m.Group}
 }
 
 func (c *Compositor) crossBarrier(dx, dy float64) (bool, error) {
@@ -136,7 +136,7 @@ func (c *Compositor) crossBarrier(dx, dy float64) (bool, error) {
 	return false, nil
 }
 
-func crosses(b ipc.Barrier, from, to point) bool {
+func crosses(b wmipc.Barrier, from, to point) bool {
 	if b.Vertical() {
 		return crossesLine(float64(b.X1), from.X, to.X, from.Y, to.Y, b.Y1, b.Y2)
 	}
@@ -152,12 +152,12 @@ func crossesLine(line, a0, a1, b0, b1 float64, lo, hi int) bool {
 	return along >= lo && along <= hi
 }
 
-func (c *Compositor) activateCapture(ic *inputCapture, barrier ipc.BarrierID, at point) error {
+func (c *Compositor) activateCapture(ic *inputCapture, barrier wmipc.BarrierID, at point) error {
 	c.activations++
 	c.capturing = &activeCapture{by: ic, activation: c.activations}
 	c.interruptTap()
 	err := errors.Join(c.repeat.stop(), c.seat.SuspendKeyboard(), c.seat.SetPointerFocus(nil, 0, 0), c.seat.PointerFrame())
-	ic.send(ipc.CaptureActivatedEvent{Activation: c.activations, At: capturePoint(at), Barrier: barrier})
+	ic.send(wmipc.CaptureActivatedEvent{Activation: c.activations, At: capturePoint(at), Barrier: barrier})
 	ic.send(captureModifiers(c.seat.Modifiers()))
 	return err
 }
@@ -173,7 +173,7 @@ func (c *Compositor) deactivateCapture() error {
 		return nil
 	}
 	err := c.endCapture()
-	a.by.send(ipc.CaptureDeactivatedEvent{Activation: a.activation, At: capturePoint(c.cursor)})
+	a.by.send(wmipc.CaptureDeactivatedEvent{Activation: a.activation, At: capturePoint(c.cursor)})
 	return err
 }
 
@@ -184,7 +184,7 @@ func (c *Compositor) disableCapture() error {
 	}
 	a.by.enabled = false
 	err := c.deactivateCapture()
-	a.by.send(ipc.CaptureDisabledEvent{})
+	a.by.send(wmipc.CaptureDisabledEvent{})
 	return err
 }
 
@@ -218,7 +218,7 @@ func (c *Compositor) captureKey(e backend.Key) error {
 		return err
 	}
 	c.syncLEDs()
-	a.by.send(ipc.CaptureKeyEvent{Key: e.Code, Pressed: e.Pressed})
+	a.by.send(wmipc.CaptureKeyEvent{Key: e.Code, Pressed: e.Pressed})
 	if m := c.seat.Modifiers(); m != before {
 		a.by.send(captureModifiers(m))
 	}
@@ -234,10 +234,10 @@ func (c *Compositor) captureAxis(e backend.PointerAxis) {
 	}
 	switch {
 	case e.Value120 != 0:
-		send(ipc.CaptureScrollDiscreteEvent{DX: dx120, DY: dy120})
+		send(wmipc.CaptureScrollDiscreteEvent{DX: dx120, DY: dy120})
 	case e.Value == 0:
-		send(ipc.CaptureScrollStopEvent{X: e.Orientation == backend.Horizontal, Y: e.Orientation == backend.Vertical})
+		send(wmipc.CaptureScrollStopEvent{X: e.Orientation == backend.Horizontal, Y: e.Orientation == backend.Vertical})
 	default:
-		send(ipc.CaptureScrollEvent{DX: dx, DY: dy})
+		send(wmipc.CaptureScrollEvent{DX: dx, DY: dy})
 	}
 }

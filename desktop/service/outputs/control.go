@@ -1,12 +1,14 @@
 package outputs
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
-	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 
 // ErrOff is a change that needs the output on, asked of one that is off.
@@ -28,19 +30,28 @@ type Roles interface {
 }
 
 // LysWM is Roles over lys-wm's IPC.
-type LysWM struct{}
+type LysWM struct{ WM *wmclient.Client }
 
-// Mirror makes output show source.
-func (LysWM) Mirror(output, source string) error { return lyswm.Mirror(output, source) }
+func (l LysWM) dispatch(action ...string) error {
+	return l.WM.Dispatch(context.Background(), strings.Join(action, " "))
+}
+
+// Mirror makes output show source. lys-wm refuses a change of its roles
+// with wmipc.ErrNoOutputLit when no output would show the desktop.
+func (l LysWM) Mirror(output, source string) error {
+	return l.dispatch(wmipc.ActionMirror, output, source)
+}
 
 // Unmirror gives output its own workspaces again.
-func (LysWM) Unmirror(output string) error { return lyswm.Unmirror(output) }
+func (l LysWM) Unmirror(output string) error { return l.dispatch(wmipc.ActionUnmirror, output) }
 
 // SetPrimaryOutput makes output the primary one.
-func (LysWM) SetPrimaryOutput(output string) error { return lyswm.SetPrimaryOutput(output) }
+func (l LysWM) SetPrimaryOutput(output string) error {
+	return l.dispatch(wmipc.ActionPrimaryOutput, output)
+}
 
 // ClearPrimaryOutput leaves no output primary.
-func (LysWM) ClearPrimaryOutput() error { return lyswm.ClearPrimaryOutput() }
+func (l LysWM) ClearPrimaryOutput() error { return l.dispatch(wmipc.ActionClearPrimaryOutput) }
 
 // View is the outputs as a change finds them: the heads output management
 // reports, and the outputs lys-wm reports with their mirrors and the

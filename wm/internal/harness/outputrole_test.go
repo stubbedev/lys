@@ -7,20 +7,19 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
 func dispatchAction(h *Harness, action string) error {
-	_, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: action})
-	return err
+	return h.lysWM().Dispatch(h.t.Context(), action)
 }
 
 func mirrorsOf(h *Harness) map[string]string {
 	out := map[string]string{}
-	for _, o := range query[[]wmipc.Output](h, wmipc.KindOutputs) {
+	for _, o := range query(h, (*wmclient.Client).Outputs) {
 		out[o.Name] = o.MirrorOf
 	}
 	return out
@@ -28,7 +27,7 @@ func mirrorsOf(h *Harness) map[string]string {
 
 func workspaceOutputs(h *Harness) []string {
 	var out []string
-	for _, ws := range query[[]wmipc.Workspace](h, wmipc.KindWorkspaces) {
+	for _, ws := range query(h, (*wmclient.Client).Workspaces) {
 		if !slices.Contains(out, ws.Output) {
 			out = append(out, ws.Output)
 		}

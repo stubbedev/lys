@@ -107,7 +107,7 @@ func TestAWindowHeldAtTheEdgeOfTheOnlyOutputMovesToTheNextWorkspace(t *testing.T
 		if c.DragHoldLooks() == looks {
 			t.Error("the drag never looked for an edge")
 		}
-		if ws, _ := c.WM().WorkspaceOf(id); ws != c.Snapshot().Outputs[0].Workspace {
+		if ws, _ := c.WM().WorkspaceOf(id); int(ws) != c.Snapshot().Outputs[0].Workspace {
 			t.Errorf("the dragged window is on workspace %d, the output shows %d", ws, c.Snapshot().Outputs[0].Workspace)
 		}
 		return nil

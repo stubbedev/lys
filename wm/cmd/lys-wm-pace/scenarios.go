@@ -1,7 +1,7 @@
 package main
 
 import (
-	"encoding/json"
+	"context"
 	"fmt"
 	"io"
 	"slices"
@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/wmipc"
-	"github.com/stubbedev/lys/wm/internal/ipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 )
 
@@ -93,7 +93,7 @@ type mark struct {
 
 type session struct {
 	client   *testclient.Client
-	ipc      string
+	wm       *wmclient.Client
 	now      func() time.Duration
 	swipes   io.Writer
 	rss      func() int64
@@ -106,7 +106,7 @@ type session struct {
 }
 
 func (s *session) dispatch(action string) {
-	if _, err := ipc.Do(s.ipc, ipc.Request{Request: wmipc.KindDispatch, Action: action}); err != nil {
+	if err := s.wm.Dispatch(context.Background(), action); err != nil {
 		panic(fatal{fmt.Errorf("dispatch %q: %w", action, err)})
 	}
 }
@@ -132,15 +132,11 @@ func (s *session) mapped(title string, w *testclient.Window) *testclient.Window 
 }
 
 func (s *session) placed(title string) bool {
-	data, err := ipc.Do(s.ipc, ipc.Request{Request: wmipc.KindWindows})
+	windows, err := s.wm.Windows(context.Background())
 	if err != nil {
 		panic(fatal{fmt.Errorf("list the windows: %w", err)})
 	}
-	var windows []ipc.Window
-	if err := json.Unmarshal(data, &windows); err != nil {
-		panic(fatal{fmt.Errorf("read the windows %s: %w", data, err)})
-	}
-	return slices.ContainsFunc(windows, func(w ipc.Window) bool { return w.Title == title })
+	return slices.ContainsFunc(windows, func(w wmipc.Window) bool { return w.Title == title })
 }
 
 func (s *session) still(title string, b, g, r byte) {
@@ -244,13 +240,9 @@ func lifted(s *session) {
 
 func showsWindow(title string) func(*session) {
 	return func(s *session) {
-		data, err := ipc.Do(s.ipc, ipc.Request{Request: wmipc.KindActiveWindow})
+		w, err := s.wm.ActiveWindow(context.Background())
 		if err != nil {
 			panic(fatal{fmt.Errorf("ask for the active window: %w", err)})
-		}
-		var w ipc.Window
-		if err := json.Unmarshal(data, &w); err != nil {
-			panic(fatal{fmt.Errorf("read the active window %s: %w", data, err)})
 		}
 		if w.Title != title {
 			panic(fatal{fmt.Errorf("the swipe left window %q active, want %q", w.Title, title)})
@@ -260,13 +252,9 @@ func showsWindow(title string) func(*session) {
 
 func overviewIs(open bool) func(*session) {
 	return func(s *session) {
-		data, err := ipc.Do(s.ipc, ipc.Request{Request: wmipc.KindOverview})
+		got, err := s.wm.Overview(context.Background())
 		if err != nil {
 			panic(fatal{fmt.Errorf("ask whether the overview is open: %w", err)})
-		}
-		var got bool
-		if err := json.Unmarshal(data, &got); err != nil {
-			panic(fatal{fmt.Errorf("read whether the overview is open from %s: %w", data, err)})
 		}
 		if got != open {
 			panic(fatal{fmt.Errorf("the overview is open: %v, want %v", got, open)})

@@ -4,17 +4,17 @@ import (
 	"fmt"
 
 	kdrm "github.com/stubbedev/lys/lib/drm"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend"
-	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
 var _ backend.ContentTyped = (*Output)(nil)
 
 const propContentType = "content type"
 
-var contentTypeEnums = [...]string{wm.ContentNone: "No Data", wm.ContentPhoto: "Photo", wm.ContentVideo: "Cinema", wm.ContentGame: "Game"}
+var contentTypeEnums = [...]string{wmipc.ContentNone: "No Data", wmipc.ContentPhoto: "Photo", wmipc.ContentVideo: "Cinema", wmipc.ContentGame: "Game"}
 
-func (o *Output) SetContentType(t wm.ContentType) {
+func (o *Output) SetContentType(t wmipc.ContentType) {
 	if _, ok := o.connector.props[propContentType]; !ok || t == o.contentType || int(t) >= len(contentTypeEnums) {
 		return
 	}

@@ -27,13 +27,13 @@ var (
 	dp2 = wmipc.Output{Name: "DP-2", Rect: wmipc.Rect{X: 1920, Width: 1280, Height: 1024}}
 )
 
-func tile(id uint64) wmipc.TreeChild { return wmipc.TreeChild{Ratio: 1, Window: id} }
+func tile(id wmipc.WindowID) wmipc.TreeChild { return wmipc.TreeChild{Ratio: 1, Window: id} }
 
 func split(layout wmipc.GroupLayout, children ...wmipc.TreeChild) *wmipc.TreeGroup {
 	return &wmipc.TreeGroup{Layout: layout, Children: children}
 }
 
-func win(id uint64, app string, workspace int) wmipc.Window {
+func win(id wmipc.WindowID, app string, workspace int) wmipc.Window {
 	return wmipc.Window{ID: id, AppID: app, Workspace: workspace}
 }
 
@@ -80,14 +80,14 @@ func newFakeWM(outputs []wmipc.Output, windows ...wmipc.Window) *fakeWM {
 	return &fakeWM{outputs: outputs, windows: windows, refuse: map[int]error{}, watch: &fakeOpened{opened: make(chan wmipc.Window), closed: make(chan struct{})}}
 }
 
-func (f *fakeWM) Outputs() ([]wmipc.Output, error) { return f.outputs, nil }
-func (f *fakeWM) Windows() ([]wmipc.Window, error) { return f.windows, nil }
-func (f *fakeWM) WorkspaceLayouts() ([]wmipc.WorkspaceLayout, error) {
+func (f *fakeWM) Outputs(context.Context) ([]wmipc.Output, error) { return f.outputs, nil }
+func (f *fakeWM) Windows(context.Context) ([]wmipc.Window, error) { return f.windows, nil }
+func (f *fakeWM) WorkspaceLayouts(context.Context) ([]wmipc.WorkspaceLayout, error) {
 	return f.layouts, nil
 }
-func (f *fakeWM) WatchOpened() (Opened, error) { return f.watch, nil }
+func (f *fakeWM) WatchOpened(context.Context) (Opened, error) { return f.watch, nil }
 
-func (f *fakeWM) SetWorkspaceLayout(l wmipc.WorkspaceLayout) error {
+func (f *fakeWM) SetWorkspaceLayout(_ context.Context, l wmipc.WorkspaceLayout) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.refuse[l.Workspace]; err != nil {
@@ -193,7 +193,7 @@ func TestARunningWindowOnItsRecordedWorkspaceIsPreferred(t *testing.T) {
 	if got := waittest.For(t, r.restore(context.Background()), "the restore"); got.err != nil || !got.report.Complete() {
 		t.Fatalf("restore: %+v, %v", got.report, got.err)
 	}
-	if first := wm.sets()[0].Windows(); !slices.Equal(first, []uint64{13, 12, 11}) {
+	if first := wm.sets()[0].Windows(); !slices.Equal(first, []wmipc.WindowID{13, 12, 11}) {
 		t.Fatalf("workspace 1 got %v, want foot 13, already there, in the first foot's place", first)
 	}
 }
@@ -208,7 +208,7 @@ func TestAMissingAppIsLaunchedAndItsWindowPlacedWhenItOpens(t *testing.T) {
 	if armed := waittest.For(t, r.timers.armed, "the wait for firefox"); armed.d != wait {
 		t.Fatalf("waits %v for firefox, want %v", armed.d, wait)
 	}
-	if sets := wm.sets(); len(sets) != 2 || !slices.Equal(sets[0].Windows(), []uint64{11, 13}) {
+	if sets := wm.sets(); len(sets) != 2 || !slices.Equal(sets[0].Windows(), []wmipc.WindowID{11, 13}) {
 		t.Fatalf("before firefox opened, laid out %+v", sets)
 	}
 	wm.watch.opened <- win(20, "mpv", 1)
@@ -240,7 +240,7 @@ func TestTwoMissingWindowsOfAnAppLaunchItTwice(t *testing.T) {
 	if got := waittest.For(t, done, "the restore"); got.err != nil || !got.report.Complete() || got.report.Placed != 4 {
 		t.Fatalf("restore: %+v, %v", got.report, got.err)
 	}
-	if last := wm.sets()[len(wm.sets())-1]; !slices.Equal(last.Windows(), []uint64{30, 12, 31}) {
+	if last := wm.sets()[len(wm.sets())-1]; !slices.Equal(last.Windows(), []wmipc.WindowID{30, 12, 31}) {
 		t.Fatalf("workspace 1 ends as %v", last.Windows())
 	}
 }
@@ -357,7 +357,7 @@ func TestSaveRecordsTheLayoutInTheStore(t *testing.T) {
 	if ok, err := s.Stored(); ok || err != nil {
 		t.Fatalf("before a save, stored %v, %v", ok, err)
 	}
-	saved, err := s.Save()
+	saved, err := s.Save(t.Context())
 	if err != nil || saved != (Saved{Workspaces: 2, Windows: 4, Unnamed: 1}) {
 		t.Fatalf("save: %+v, %v", saved, err)
 	}
@@ -373,7 +373,7 @@ func TestNothingToSaveIsRefused(t *testing.T) {
 	wm := newFakeWM([]wmipc.Output{dp1}, win(5, "", 1))
 	wm.layouts = []wmipc.WorkspaceLayout{{Workspace: 1, Output: "DP-1", Tiled: split("h", tile(5))}}
 	store := &memoryStore{err: ErrNoLayout}
-	if _, err := New(wm, store, newFakeLauncher(), &fakeTimers{}, wait).Save(); !errors.Is(err, ErrNothingToSave) || !errors.Is(store.err, ErrNoLayout) {
+	if _, err := New(wm, store, newFakeLauncher(), &fakeTimers{}, wait).Save(t.Context()); !errors.Is(err, ErrNothingToSave) || !errors.Is(store.err, ErrNoLayout) {
 		t.Fatalf("save: %v, stored %v", err, store.err)
 	}
 }

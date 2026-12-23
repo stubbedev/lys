@@ -11,6 +11,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/data"
 	"github.com/stubbedev/lys/wm/internal/handover"
@@ -227,7 +228,7 @@ func TestAnUpgradeKeepsAnXdgOutputOfAnOutputThatWentAway(t *testing.T) {
 	}, func(_ *loop.Loop, s *spyRenderer) backend.Backend { return fakeBackend{s} }, func(*Config) {})
 	old.on(func() { old.comp.display.KeepHandoverJournal() })
 	old.connect()
-	var created ipc.CreatedOutput
+	var created wmipc.CreatedOutput
 	var err error
 	old.on(func() {
 		created, err = old.comp.CreateOutput(ipc.OutputSpec{Size: image.Pt(640, 480), RefreshMHz: 60000})

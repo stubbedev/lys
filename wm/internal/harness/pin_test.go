@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
@@ -42,7 +42,7 @@ func runPinnedSwitch(t *testing.T, withPip bool) pinRun {
 		p := c.Window("pip", testclient.Fill(0, 0xff, 0))
 		p.AwaitMapped("pip to map")
 		h.dispatch("pin")
-		h.settled(c, "pip pinned", func(w ipc.Window) bool { return w.Pinned }, "pip")
+		h.settled(c, "pip pinned", func(w wmipc.WindowDetails) bool { return w.Pinned }, "pip")
 	}
 	h.dispatch("focuswindow 1")
 	drawn := []func(*headless.Backend, *compositor.Compositor) bool{showing(10, 10, [3]byte{0xff, 0, 0})}
@@ -125,7 +125,7 @@ func TestAPinnedWindowShowsOnEveryOverviewThumbnailOfItsOutput(t *testing.T) {
 	p := c.Window("pip", testclient.Fill(0, 0xff, 0))
 	p.AwaitMapped("pip to map")
 	h.dispatch("pin")
-	h.settled(c, "pip pinned", func(w ipc.Window) bool { return w.Pinned }, "pip")
+	h.settled(c, "pip pinned", func(w wmipc.WindowDetails) bool { return w.Pinned }, "pip")
 	h.dispatch("workspace 2")
 	b := c.Window("blue", testclient.Fill(0xff, 0, 0))
 	b.AwaitMapped("blue to map")

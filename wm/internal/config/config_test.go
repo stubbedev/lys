@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/binds"
@@ -1094,10 +1095,10 @@ func TestContentRules(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		appID, title string
-		want         *wm.ContentType
+		want         *wmipc.ContentType
 	}{
-		{"steam_app_570", "Dota 2", new(wm.ContentGame)},
-		{"steam_app_570", "Launcher", new(wm.ContentNone)},
+		{"steam_app_570", "Dota 2", new(wmipc.ContentGame)},
+		{"steam_app_570", "Launcher", new(wmipc.ContentNone)},
 		{"foot", "", nil},
 	} {
 		got := wm.Decide(c.Rules, wm.Subject{AppID: tc.appID, Title: tc.title}).Content

@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmstate"
 )
@@ -32,9 +33,9 @@ func newPointerStrip(k *kit, w *wmBackend) *pointerStrip {
 }
 
 func (s *pointerStrip) load(then func()) {
-	run := s.w.run
+	wm := s.k.lysWM
 	async(s.k, func() pointersRead {
-		devices, err := wmstate.Pointers(run)
+		devices, err := wmstate.Pointers(wm)
 		return pointersRead{devices, err}
 	}, func(r pointersRead) {
 		s.known, s.devices, s.err = true, r.devices, r.err
@@ -55,7 +56,7 @@ func (s *pointerStrip) allows(class wmipc.DeviceClass) bool {
 func (s *pointerStrip) text() (string, error) {
 	t := locale.T()
 	switch {
-	case errors.Is(s.err, wmstate.ErrNotRunning):
+	case errors.Is(s.err, wmclient.ErrNotRunning):
 		return t.Get("wm-pointers-not-running"), nil
 	case errors.Is(s.err, wmstate.ErrOutdated):
 		return t.Get("wm-pointers-outdated"), nil

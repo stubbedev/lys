@@ -30,7 +30,7 @@ func TestAWorkspaceLayoutNamesItsTreeDepthFirstThenItsFloatingWindows(t *testing
 		}},
 		Floating: []FloatingWindow{{Window: 9}},
 	}
-	if got := l.Windows(); !slices.Equal(got, []uint64{3, 1, 2, 9}) {
+	if got := l.Windows(); !slices.Equal(got, []WindowID{3, 1, 2, 9}) {
 		t.Fatalf("Windows = %v", got)
 	}
 	if got := (WorkspaceLayout{}).Windows(); len(got) != 0 {

@@ -3,15 +3,15 @@ package harness
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
-func scratchpadsOf(c *compositor.Compositor) []ipc.Scratchpad {
+func scratchpadsOf(c *compositor.Compositor) []wmipc.Scratchpad {
 	return c.Snapshot().Scratchpads
 }
 
@@ -104,7 +104,7 @@ func TestAHiddenScratchpadCostsNoFrames(t *testing.T) {
 	a.Stop()
 	b.Stop()
 	h.dispatch("movetoscratchpad notes")
-	h.settled(c, "b hidden", func(w ipc.Window) bool { return w.Stack == nil }, "b")
+	h.settled(c, "b hidden", func(w wmipc.WindowDetails) bool { return w.Stack == nil }, "b")
 	var frames uint64
 	h.Eventually("the output idle", func(be *headless.Backend, comp *compositor.Compositor) bool {
 		frames = be.Outputs()[0].Frames()

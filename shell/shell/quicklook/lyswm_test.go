@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/preview"
@@ -23,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
@@ -39,6 +39,7 @@ const (
 // liveLook is Quick Look on a real headless lys-wm: the application it
 // runs in, the window configs it asked for, and what its host heard.
 type liveLook struct {
+	wm      *wmclient.Client
 	t       *testing.T
 	a       *app.Application
 	q       *QuickLook
@@ -72,7 +73,7 @@ func (w sizedWindow) SetSize(width, height int) {
 // shows through load, or the way it does by itself when load is nil.
 func startLiveLook(t *testing.T, load func(context.Context, preview.Request) preview.Content) *liveLook {
 	t.Helper()
-	lyswmtest.Headless(t)
+	wm := lyswmtest.Headless(t)
 	sess, err := app.Connect()
 	if err != nil {
 		t.Fatalf("connect to lys-wm: %v", err)
@@ -82,7 +83,7 @@ func startLiveLook(t *testing.T, load func(context.Context, preview.Request) pre
 	widget.SetFaceResolver(apptheme.FontResolver)
 	t.Cleanup(func() { widget.SetFaceResolver(nil) })
 	a := app.NewApplication(sess)
-	l := &liveLook{t: t, a: a, shots: os.Getenv("LYS_SHELL_QUICKLOOK_SHOTS")}
+	l := &liveLook{t: t, a: a, wm: wm, shots: os.Getenv("LYS_SHELL_QUICKLOOK_SHOTS")}
 	font, err := app.Font("sans", 14)
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +140,7 @@ func (l *liveLook) window(what string, cond func(wmipc.Window) bool) wmipc.Windo
 	l.t.Helper()
 	var got wmipc.Window
 	waittest.UntilShowing(l.t, func() bool {
-		windows, err := lyswm.Windows()
+		windows, err := l.wm.Windows(l.t.Context())
 		if err != nil {
 			return false
 		}
@@ -157,7 +158,7 @@ func (l *liveLook) window(what string, cond func(wmipc.Window) bool) wmipc.Windo
 func (l *liveLook) gone(what string) {
 	l.t.Helper()
 	waittest.Until(l.t, func() bool {
-		windows, err := lyswm.Windows()
+		windows, err := l.wm.Windows(l.t.Context())
 		return err == nil && !slices.ContainsFunc(windows, func(w wmipc.Window) bool { return w.AppID == wmipc.QuickLookAppID })
 	}, what)
 }
@@ -235,7 +236,7 @@ func near(a, b image.Point, slack int) bool {
 func TestQuickLookOnLysWM(t *testing.T) {
 	release := make(chan struct{})
 	l := startLiveLook(t, heldLoad(browsertest.MIME(t), release))
-	outs, err := lyswm.Outputs()
+	outs, err := l.wm.Outputs(l.t.Context())
 	if err != nil || len(outs) == 0 {
 		t.Fatalf("lys-wm's outputs %v: %v", outs, err)
 	}
@@ -330,7 +331,7 @@ func TestQuickLookOnLysWM(t *testing.T) {
 	l.window("Quick Look moved by its title strip at the size it opened at", func(w wmipc.Window) bool {
 		return near(rectOf(w.Rect).Min, moved.Min, 2) && rectOf(w.Rect).Size() == opened.Size()
 	})
-	if err := lyswm.Dispatch("resizeactive 160 90"); err != nil {
+	if err := l.wm.Dispatch(l.t.Context(), "resizeactive 160 90"); err != nil {
 		t.Fatal(err)
 	}
 	left := image.Rectangle{Min: moved.Min, Max: moved.Max.Add(image.Pt(160, 90))}
@@ -375,7 +376,7 @@ func TestQuickLookOnLysWM(t *testing.T) {
 // closes it itself.
 func TestQuickLookShowsOverTheLauncherOnLysWM(t *testing.T) {
 	l := startLiveLook(t, nil)
-	outs, err := lyswm.Outputs()
+	outs, err := l.wm.Outputs(l.t.Context())
 	if err != nil || len(outs) == 0 {
 		t.Fatalf("lys-wm's outputs %v: %v", outs, err)
 	}
@@ -422,7 +423,7 @@ func TestQuickLookShowsOverTheLauncherOnLysWM(t *testing.T) {
 	}
 	l.key(evSpace)
 	waittest.For(t, keys, "Space at the launcher")
-	if windows, err := lyswm.Windows(); err != nil || !slices.ContainsFunc(windows, func(w wmipc.Window) bool { return w.AppID == wmipc.QuickLookAppID }) {
+	if windows, err := l.wm.Windows(l.t.Context()); err != nil || !slices.ContainsFunc(windows, func(w wmipc.Window) bool { return w.AppID == wmipc.QuickLookAppID }) {
 		t.Errorf("Space with the launcher holding the keyboard closed Quick Look: %v %v", windows, err)
 	}
 }
@@ -432,7 +433,7 @@ func TestQuickLookShowsOverTheLauncherOnLysWM(t *testing.T) {
 // its output.
 func TestQuickLookFramesEachItemItStepsToOnLysWM(t *testing.T) {
 	l := startLiveLook(t, nil)
-	outs, err := lyswm.Outputs()
+	outs, err := l.wm.Outputs(l.t.Context())
 	if err != nil || len(outs) == 0 {
 		t.Fatalf("lys-wm's outputs %v: %v", outs, err)
 	}

@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
@@ -23,8 +23,8 @@ func workspaceRule(id wm.WorkspaceID, r wm.WorkspaceRule, bind string) composito
 	return rule
 }
 
-func ipcWorkspaces(h *Harness) []ipc.Workspace {
-	return query[[]ipc.Workspace](h, wmipc.KindWorkspaces)
+func ipcWorkspaces(h *Harness) []wmipc.Workspace {
+	return query(h, (*wmclient.Client).Workspaces)
 }
 
 func TestWorkspaceRulesBindNameAndKeepWorkspaces(t *testing.T) {
@@ -109,14 +109,14 @@ func TestASingleTiledRuleDropsGapsAndBorderForALoneWindow(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	a := c.Window("a", fillGreen)
 	a.AwaitMapped("a to map")
-	h.settled(c, "a alone", func(w ipc.Window) bool { return true }, "a")
+	h.settled(c, "a alone", func(w wmipc.WindowDetails) bool { return true }, "a")
 	if a.Size != desktop.Size {
 		t.Fatalf("a lone window configured %v, want the whole output", a.Size)
 	}
 	before := a.Configures
 	b := c.Window("b", fillGreen)
 	b.AwaitMapped("b to map")
-	h.settled(c, "both", func(w ipc.Window) bool { return true }, "b")
+	h.settled(c, "both", func(w wmipc.WindowDetails) bool { return true }, "b")
 	if want := (desktop.Size.X-10-4)/2 - 6; a.Size.X != want {
 		t.Fatalf("with b, a is %v wide, want %d with gaps and border back", a.Size, want)
 	}

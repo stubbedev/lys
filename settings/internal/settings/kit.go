@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/settings/internal/accounts"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
+	"github.com/stubbedev/lys/settings/internal/wmstate"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -68,10 +69,12 @@ type kit struct {
 	// programs. onWMOpened builds again the pages built while it was
 	// opening; onWMChange refreshes the window when a change to it
 	// settled.
-	wm         *wmBackend
-	wmErr      error
-	wmOpening  bool
-	wmRun      wmconfig.Runner
+	wm        *wmBackend
+	wmErr     error
+	wmOpening bool
+	wmRun     wmconfig.Runner
+	// lysWM answers what the pages ask of the running lys-wm.
+	lysWM      wmstate.LysWM
 	onWMOpened func()
 	installed  *installedCache
 	listed     *listedLocales

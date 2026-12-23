@@ -266,8 +266,8 @@ func press(root widget.Widget, b *widget.Box, button uint32) {
 // On a real lys-wm a preview's thumbnail click focuses that window, and
 // each window captures through the compositor.
 func TestWindowPreviewFocusesAndCapturesOnLysWM(t *testing.T) {
-	lyswmtest.Headless(t)
-	backend := modes.WindowsOn(compositor.Detect(os.Getenv))
+	wm := lyswmtest.Headless(t)
+	backend := modes.WindowsOn(compositor.Detect(os.Getenv), wm)
 	if backend == nil {
 		t.Fatal("lys-wm is not detected")
 	}
@@ -276,10 +276,10 @@ func TestWindowPreviewFocusesAndCapturesOnLysWM(t *testing.T) {
 	var first, second wmipc.Window
 	untilNil(t, "both probes on lys-wm", func() error {
 		var err error
-		if first, err = lysWMWindow("org.example.First"); err != nil {
+		if first, err = lysWMWindow(wm, "org.example.First"); err != nil {
 			return err
 		}
-		second, err = lysWMWindow("org.example.Second")
+		second, err = lysWMWindow(wm, "org.example.Second")
 		return err
 	})
 	target := first
@@ -287,7 +287,7 @@ func TestWindowPreviewFocusesAndCapturesOnLysWM(t *testing.T) {
 		target = second
 	}
 	actions := &compositorActions{backend: backend}
-	w := previewWindow{id: strconv.FormatUint(target.ID, 10), title: target.Title, appID: target.AppID}
+	w := previewWindow{id: strconv.FormatUint(uint64(target.ID), 10), title: target.Title, appID: target.AppID}
 	img, err := actions.capture(context.Background(), w)
 	if err != nil {
 		t.Fatalf("capture through lys-wm: %v", err)
@@ -297,7 +297,7 @@ func TestWindowPreviewFocusesAndCapturesOnLysWM(t *testing.T) {
 	}
 	actions.focus(w)
 	untilNil(t, "the clicked window focused", func() error {
-		got, err := lysWMWindow(target.AppID)
+		got, err := lysWMWindow(wm, target.AppID)
 		if err == nil && !got.Focused {
 			err = errors.New("not focused")
 		}

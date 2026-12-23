@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmstate"
 )
@@ -54,7 +55,7 @@ func TestTheDisplayNoteSaysWhyEveryOptionShows(t *testing.T) {
 		wantErr error
 	}{
 		{"not read yet", outputCapabilities{}, "DP-1", false, "", nil},
-		{"no lys-wm", outputCapabilities{read: true, err: wmstate.ErrNotRunning}, "DP-1", false, tr.Get("settings-displays-caps-not-running"), nil},
+		{"no lys-wm", outputCapabilities{read: true, err: wmclient.ErrNotRunning}, "DP-1", false, tr.Get("settings-displays-caps-not-running"), nil},
 		{"an older lys-wm", outputCapabilities{read: true, err: fmt.Errorf("%w: output DP-1", wmstate.ErrOutdated)}, "DP-1", false, tr.Get("settings-displays-caps-outdated"), nil},
 		{"a display that is off", outputCapabilities{read: true, byName: known}, "HDMI-A-1", false, tr.Get("settings-displays-caps-off"), nil},
 		{"a display with hidden options", outputCapabilities{read: true, byName: known}, "DP-1", true, tr.Get("settings-displays-caps-hidden"), nil},

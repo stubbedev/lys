@@ -6,8 +6,8 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/desktop/compositor"
-	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/outputs"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 
 // launcherOutputs is the compositor's outputs as the launcher's Displays
@@ -17,6 +17,7 @@ import (
 // closed, and on lys-wm its outputs with their mirrors and the primary.
 type launcherOutputs struct {
 	compositor compositor.Kind
+	wm         *wmclient.Client
 
 	mu      sync.Mutex
 	manager *outputs.Manager
@@ -43,7 +44,7 @@ func (o *launcherOutputs) connected() (*outputs.Manager, []outputs.Head, error) 
 }
 
 // View implements search.DisplayOutputs.
-func (o *launcherOutputs) View(context.Context) (outputs.View, error) {
+func (o *launcherOutputs) View(ctx context.Context) (outputs.View, error) {
 	_, heads, err := o.connected()
 	if err != nil {
 		return outputs.View{}, err
@@ -52,14 +53,14 @@ func (o *launcherOutputs) View(context.Context) (outputs.View, error) {
 	if o.compositor != compositor.LysWM {
 		return v, nil
 	}
-	v.Outputs, err = lyswm.Outputs()
+	v.Outputs, err = o.wm.Outputs(ctx)
 	return v, err
 }
 
 // Control implements search.DisplayOutputs: heads through the kept
 // connection, roles through lys-wm.
 func (o *launcherOutputs) Control() outputs.Control {
-	return outputs.NewControl(launcherLayout{o}, outputs.LysWM{})
+	return outputs.NewControl(launcherLayout{o}, outputs.LysWM{WM: o.wm})
 }
 
 // launcherLayout applies layouts through the kept connection.

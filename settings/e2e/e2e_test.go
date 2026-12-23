@@ -52,7 +52,7 @@ func start(t *testing.T) *session {
 
 func (s *session) reducedMotion() string {
 	s.t.Helper()
-	out, err := s.Ctl("reducedmotion")
+	out, err := s.Ctl("reduced_motion")
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -488,13 +488,13 @@ type activeWindow struct {
 }
 
 func (s *session) active() activeWindow {
-	out, err := s.Ctl("activewindow")
+	out, err := s.Ctl("active_window")
 	if err != nil {
 		return activeWindow{Err: err}
 	}
 	var w activeWindow
 	if err := json.Unmarshal([]byte(out), &w); err != nil {
-		return activeWindow{Err: fmt.Errorf("lys-wmctl activewindow answered %q: %w", out, err)}
+		return activeWindow{Err: fmt.Errorf("lys-wmctl active_window answered %q: %w", out, err)}
 	}
 	return w
 }
@@ -555,7 +555,7 @@ func TestTheShortcutRecorderHoldsLysWMsBindsOffAndWritesTheChord(t *testing.T) {
 		return strings.Contains(s.overrides(), "chord: SUPER + SHIFT + J")
 	}, "the recorded chord in lys-wm's syntax, taken by lys-wm")
 	waittest.UntilSlow(t, func() bool { return !s.inhibiting() }, "the inhibitor dropped once the chord was recorded")
-	if problems, err := s.Ctl("configproblems"); err != nil || strings.Contains(problems, "binds") {
+	if problems, err := s.Ctl("config_problems"); err != nil || strings.Contains(problems, "binds") {
 		t.Fatalf("lys-wm reports %q, %v", problems, err)
 	}
 }

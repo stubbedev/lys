@@ -4,10 +4,10 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/output"
 	"github.com/stubbedev/lys/wm/internal/surface"
-	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
 type VRRPolicy uint8
@@ -27,7 +27,7 @@ func (c *Compositor) wantsVRR(policy VRRPolicy, lone *surface.Surface) bool {
 			return false
 		}
 		t := c.contentType(lone)
-		return t == wm.ContentGame || t == wm.ContentVideo
+		return t == wmipc.ContentGame || t == wmipc.ContentVideo
 	}
 	return false
 }

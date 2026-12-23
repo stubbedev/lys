@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/ui/anim"
 )
@@ -15,7 +16,7 @@ func TestHeadlessStoppedMotionLeavesNoReducedMotionBehind(t *testing.T) {
 	}
 	reduced := config.Defaults()
 	reduced.Animations.ReducedMotion = true
-	stop := apptest.On(a, func() func() { return followMotion(a, reduced, nil) })
+	stop := apptest.On(a, func() func() { return followMotion(a, reduced, nil, wmclient.New("")) })
 	if !apptest.On(a, func() bool { return a.Motion() == anim.MotionReduced }) {
 		t.Error("a reduced-motion config leaves the toolkit's motion full while the bar follows it")
 	}

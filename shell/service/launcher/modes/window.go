@@ -14,11 +14,11 @@ import (
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
-	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/niri"
 	"github.com/stubbedev/lys/desktop/service/sway"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/mango"
 	"github.com/stubbedev/lys/shell/service/sharepreview"
@@ -135,10 +135,10 @@ type WindowBackend interface {
 
 // WindowsOn is the window IPC of the compositor k, nil for one it
 // cannot talk to.
-func WindowsOn(k compositor.Kind) WindowBackend {
+func WindowsOn(k compositor.Kind, wm *wmclient.Client) WindowBackend {
 	switch k {
 	case compositor.LysWM:
-		return lysWMBackend{}
+		return lysWMBackend{wm: wm}
 	case compositor.Hyprland:
 		return hyprlandBackend{}
 	case compositor.Niri:
@@ -589,10 +589,10 @@ func (b swayBackend) Close(ctx context.Context, id string) error {
 	return b.command(ctx, swayOn(id, "kill"))
 }
 
-type lysWMBackend struct{}
+type lysWMBackend struct{ wm *wmclient.Client }
 
-func (lysWMBackend) List(context.Context) ([]WindowInfo, error) {
-	windows, err := lyswm.Windows()
+func (b lysWMBackend) List(ctx context.Context) ([]WindowInfo, error) {
+	windows, err := b.wm.Windows(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -612,20 +612,20 @@ func lysWMWindows(windows []wmipc.Window) []WindowInfo {
 	out := make([]WindowInfo, len(windows))
 	for i, w := range windows {
 		out[i] = WindowInfo{
-			ID: strconv.FormatUint(w.ID, 10), Title: w.Title, Class: w.AppID, Workspace: strconv.Itoa(w.Workspace),
+			ID: strconv.FormatUint(uint64(w.ID), 10), Title: w.Title, Class: w.AppID, Workspace: strconv.Itoa(w.Workspace),
 			Focused: w.Focused, Minimized: w.Minimized, FocusOrder: int64(len(windows) - i), OnCurrentWorkspace: found && w.Workspace == focusedWS,
-			ToplevelIdentifier: lyswm.ToplevelIdentifier(w.ID),
+			ToplevelIdentifier: w.ID.ToplevelIdentifier(),
 		}
 	}
 	return out
 }
 
-func (lysWMBackend) Focus(_ context.Context, id string) error {
-	return lyswm.Dispatch("focuswindow " + id)
+func (b lysWMBackend) Focus(ctx context.Context, id string) error {
+	return b.wm.Dispatch(ctx, "focuswindow "+id)
 }
 
-func (lysWMBackend) Close(_ context.Context, id string) error {
-	return lyswm.Dispatch("closewindow " + id)
+func (b lysWMBackend) Close(ctx context.Context, id string) error {
+	return b.wm.Dispatch(ctx, "closewindow "+id)
 }
 
 // mangoStateWait bounds waiting for mango's first full-state frames.

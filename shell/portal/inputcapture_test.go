@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/dbustest"
@@ -15,7 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/eis/eistest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 
 const captureKeymap = "xkb_keymap { xkb_keycodes { include \"evdev\" }; };"
@@ -57,7 +56,7 @@ func newCaptureRig(t *testing.T) *captureRig {
 	r := newRig(t, func(b *Backend) {
 		wm = lyswmtest.Start(t)
 		wm.ServeCapture(captureKeymap)
-		b.input = newInputCapture(sessionRequestsOf(b), lyswm.OpenCapture, outputs.read, outputs.watch)
+		b.input = newInputCapture(sessionRequestsOf(b), lysWM{wm.Client()}.capture, outputs.read, outputs.watch)
 	})
 	return &captureRig{rig: r, wm: wm, outputs: outputs}
 }
@@ -334,23 +333,21 @@ func TestTheCaptureEndingClosesTheSession(t *testing.T) {
 	}
 }
 
-func mountsInputCapture(t *testing.T) bool {
+func mountsInputCapture(t *testing.T, wm *wmclient.Client) bool {
 	t.Helper()
-	return slices.ContainsFunc(New(Deps{Config: config.Load(t.TempDir(), config.DiscardDiagnostics), Spawner: spawn.New(), Now: time.Now, Getenv: noEnv, Resolve: noApps}).interfaces(), func(i dbusx.Interface) bool {
+	return slices.ContainsFunc(New(Deps{Config: config.Load(t.TempDir(), config.DiscardDiagnostics), Spawner: spawn.New(), Now: time.Now, Getenv: noEnv, Resolve: noApps, WM: wm}).interfaces(), func(i dbusx.Interface) bool {
 		return i.Name == InputCaptureIface
 	})
 }
 
 func TestInputCaptureIsNotMountedWithoutLysWM(t *testing.T) {
-	t.Setenv(wmipc.SocketEnv, "")
-	if mountsInputCapture(t) {
+	if mountsInputCapture(t, noLysWM.client) {
 		t.Error("InputCapture mounted without lys-wm")
 	}
 }
 
 func TestInputCaptureIsNotMountedOnALysWMWithoutTheCaptureIPC(t *testing.T) {
-	lyswmtest.Start(t)
-	if mountsInputCapture(t) {
+	if mountsInputCapture(t, lyswmtest.Start(t).Client()) {
 		t.Error("InputCapture mounted on a lys-wm without the capture IPC")
 	}
 }
@@ -358,7 +355,7 @@ func TestInputCaptureIsNotMountedOnALysWMWithoutTheCaptureIPC(t *testing.T) {
 func TestInputCaptureIsMountedOnALysWMThatCaptures(t *testing.T) {
 	wm := lyswmtest.Start(t)
 	wm.ServeCapture(captureKeymap)
-	if !mountsInputCapture(t) {
+	if !mountsInputCapture(t, wm.Client()) {
 		t.Error("InputCapture not mounted on a lys-wm that captures")
 	}
 	wm.AwaitCapture(t)

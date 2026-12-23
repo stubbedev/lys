@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"image"
 
-	"github.com/stubbedev/lys/wm/internal/ipc"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/output"
 	seis "github.com/stubbedev/lys/wm/internal/protocol/server/extimagecapturesource"
 	sldc "github.com/stubbedev/lys/wm/internal/protocol/server/lysdynamiccapture"
@@ -97,7 +97,7 @@ func (c *Compositor) castTargetAction(a wm.CastTargetAction) error {
 			o = c.outputMatching(wm.OutputMatch{Name: a.Output})
 		}
 		if o == nil {
-			return fmt.Errorf("compositor: cast target: no output %q", a.Output)
+			return wmipc.NotFound("compositor: cast target: no output %q", a.Output)
 		}
 		return c.setCastTarget(castTarget{output: o})
 	case wm.CastWindow:
@@ -106,7 +106,7 @@ func (c *Compositor) castTargetAction(a wm.CastTargetAction) error {
 			w = c.windowByID(a.Window)
 		}
 		if w == nil {
-			return fmt.Errorf("compositor: cast target: no window %d", a.Window)
+			return wmipc.NotFound("compositor: cast target: no window %d", a.Window)
 		}
 		return c.setCastTarget(castTarget{window: w})
 	}
@@ -145,15 +145,15 @@ func (c *Compositor) castGone(w *window, o *output.Output) error {
 	return nil
 }
 
-func (c *Compositor) ipcCastTarget() ipc.CastTarget {
+func (c *Compositor) ipcCastTarget() wmipc.CastTarget {
 	src := c.castSource()
 	if w := src.capturedWindow(); w != nil {
-		return ipc.CastTarget{Kind: ipc.CastWindow, Window: w.id}
+		return wmipc.CastTarget{Kind: wmipc.CastWindow, Window: w.id}
 	}
 	if o := src.capturedOutput(); o != nil {
-		return ipc.CastTarget{Kind: ipc.CastOutput, Output: o.Backend().Name()}
+		return wmipc.CastTarget{Kind: wmipc.CastOutput, Output: o.Backend().Name()}
 	}
-	return ipc.CastTarget{Kind: ipc.CastNone}
+	return wmipc.CastTarget{Kind: wmipc.CastNone}
 }
 
 func (c *Compositor) CopiedBytes() uint64 {

@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/shell/screenshot"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -203,7 +204,7 @@ func TestHeadlessScreenshotCopyFailureReachesTheNotification(t *testing.T) {
 }
 
 func startCapture(ui shellUI, hypr *hyprland.Connection, clip *clipboard.Clipboard) *captureServices {
-	s := newCaptureServices(ui, hypr, clip, nil)
+	s := newCaptureServices(ui, screenshot.CompositorFocus{Hyprland: hypr, WM: wmclient.New("")}, clip, nil)
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
 		panic(err)

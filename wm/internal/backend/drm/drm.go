@@ -21,11 +21,11 @@ import (
 	kdrm "github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/edid"
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/gpu"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/render"
-	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
 var deepFormats = []fourcc.Format{fourcc.XRGB2101010, fourcc.XBGR2101010}
@@ -1225,7 +1225,7 @@ type Output struct {
 	tiles         []*tile
 	tileMode      kdrm.Mode
 	restatedFlips int
-	contentType   wm.ContentType
+	contentType   wmipc.ContentType
 	contentDirty  bool
 	vrr           bool
 	vrrSent       bool

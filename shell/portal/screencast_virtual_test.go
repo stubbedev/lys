@@ -190,7 +190,7 @@ func TestAStalledLysWMHoldsUpNoPropertyRead(t *testing.T) {
 // A lys-wm that cannot say whether it makes virtual outputs offers none,
 // and nothing is announced.
 func TestAFailedProbeOffersNoVirtualOutputs(t *testing.T) {
-	f := &fakeStarts{fail: map[string]bool{}, virtual: fakeVirtual{failure: errors.New("lys-wm: read the createoutput answer: EOF")}}
+	f := &fakeStarts{fail: map[string]bool{}, virtual: fakeVirtual{failure: errors.New("lys-wm: create_output: EOF")}}
 	f.virtual.offered.Store(true)
 	r := castRigOf(t, f)
 	waittest.Until(t, func() bool { return f.virtual.probes.Load() == 1 }, "lys-wm to be asked")

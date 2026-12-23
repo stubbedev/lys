@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/binds"
 	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/loop"
@@ -96,7 +97,7 @@ func (c *Compositor) adoptBinds(m binds.Map) {
 	c.binds, c.armed = m, armedBind{}
 	c.bindFired = make([]bindFire, m.Len())
 	all := m.All()
-	c.ipcBinds = make([]ipc.Bind, len(all))
+	c.ipcBinds = make([]wmipc.BindDetails, len(all))
 	for i, b := range all {
 		c.ipcBinds[i] = ipc.BindOf(b)
 	}

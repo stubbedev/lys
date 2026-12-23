@@ -28,7 +28,7 @@ type fakeKeeper struct {
 	restores   int
 }
 
-func (f *fakeKeeper) Save() (layouts.Saved, error) { return f.saved, f.saveErr }
+func (f *fakeKeeper) Save(context.Context) (layouts.Saved, error) { return f.saved, f.saveErr }
 
 func (f *fakeKeeper) Stored() (bool, error) { return f.stored, f.storedErr }
 

@@ -12,7 +12,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	cwlr "github.com/stubbedev/lys/wm/internal/protocol/client/wlrlayershell"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/wm"
@@ -207,13 +206,13 @@ func TestQuickLookOpensOnThePointersOutputThenOnTheOutputItWasLeftOn(t *testing.
 	look.AwaitMapped("Quick Look to map")
 	second := image.Rect(160, 0, 320, 100)
 	h.Eventually("Quick Look centred on the second output", floatingAt("look", wm.Centered(second, image.Pt(64, 64))))
-	h.settled(c, "Quick Look on the second output's workspace", func(w ipc.Window) bool { return w.Output == "HEADLESS-2" }, "look")
+	h.settled(c, "Quick Look on the second output's workspace", func(w wmipc.WindowDetails) bool { return w.Output == "HEADLESS-2" }, "look")
 	h.Eventually("Quick Look drawn on the second output", showingOn(1, 80, 30, quickLookColor))
 	shut(t, c, look)
 	h.pointerOnOutput(0)
 	again := quickLook(c, "again")
 	again.AwaitMapped("the next Quick Look to map")
 	h.Eventually("the next Quick Look on the second output, where the last one was", floatingAt("again", wm.Centered(second, image.Pt(64, 64))))
-	h.settled(c, "the next Quick Look on the second output's workspace", func(w ipc.Window) bool { return w.Output == "HEADLESS-2" }, "again")
+	h.settled(c, "the next Quick Look on the second output's workspace", func(w wmipc.WindowDetails) bool { return w.Output == "HEADLESS-2" }, "again")
 	h.Eventually("the next Quick Look drawn on the second output", showingOn(1, 80, 30, quickLookColor))
 }

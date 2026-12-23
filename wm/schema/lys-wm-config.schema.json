@@ -405,7 +405,7 @@
               },
               {
                 "name": "dismissconfignotice",
-                "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl configproblems` still lists the config problems, and the next reload shows what it finds."
+                "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl config_problems` still lists the config problems, and the next reload shows what it finds."
               },
               {
                 "name": "exit",
@@ -418,7 +418,7 @@
               {
                 "name": "switchlayout",
                 "args": "<n>",
-                "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
+                "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboard_layouts` query lists them; an n past the last layout is refused and changes nothing."
               },
               {
                 "name": "stickykeys",
@@ -1225,7 +1225,7 @@
                   },
                   {
                     "name": "dismissconfignotice",
-                    "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl configproblems` still lists the config problems, and the next reload shows what it finds."
+                    "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl config_problems` still lists the config problems, and the next reload shows what it finds."
                   },
                   {
                     "name": "exit",
@@ -1238,7 +1238,7 @@
                   {
                     "name": "switchlayout",
                     "args": "<n>",
-                    "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
+                    "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboard_layouts` query lists them; an n past the last layout is refused and changes nothing."
                   },
                   {
                     "name": "stickykeys",
@@ -1573,7 +1573,7 @@
                   },
                   {
                     "name": "dismissconfignotice",
-                    "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl configproblems` still lists the config problems, and the next reload shows what it finds."
+                    "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl config_problems` still lists the config problems, and the next reload shows what it finds."
                   },
                   {
                     "name": "exit",
@@ -1586,7 +1586,7 @@
                   {
                     "name": "switchlayout",
                     "args": "<n>",
-                    "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
+                    "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboard_layouts` query lists them; an n past the last layout is refused and changes nothing."
                   },
                   {
                     "name": "stickykeys",
@@ -1921,7 +1921,7 @@
                   },
                   {
                     "name": "dismissconfignotice",
-                    "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl configproblems` still lists the config problems, and the next reload shows what it finds."
+                    "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl config_problems` still lists the config problems, and the next reload shows what it finds."
                   },
                   {
                     "name": "exit",
@@ -1934,7 +1934,7 @@
                   {
                     "name": "switchlayout",
                     "args": "<n>",
-                    "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
+                    "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboard_layouts` query lists them; an n past the last layout is refused and changes nothing."
                   },
                   {
                     "name": "stickykeys",
@@ -2274,7 +2274,7 @@
                   },
                   {
                     "name": "dismissconfignotice",
-                    "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl configproblems` still lists the config problems, and the next reload shows what it finds."
+                    "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl config_problems` still lists the config problems, and the next reload shows what it finds."
                   },
                   {
                     "name": "exit",
@@ -2287,7 +2287,7 @@
                   {
                     "name": "switchlayout",
                     "args": "<n>",
-                    "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
+                    "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboard_layouts` query lists them; an n past the last layout is refused and changes nothing."
                   },
                   {
                     "name": "stickykeys",
@@ -2669,7 +2669,7 @@
                     },
                     {
                       "name": "dismissconfignotice",
-                      "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl configproblems` still lists the config problems, and the next reload shows what it finds."
+                      "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl config_problems` still lists the config problems, and the next reload shows what it finds."
                     },
                     {
                       "name": "exit",
@@ -2682,7 +2682,7 @@
                     {
                       "name": "switchlayout",
                       "args": "<n>",
-                      "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
+                      "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboard_layouts` query lists them; an n past the last layout is refused and changes nothing."
                     },
                     {
                       "name": "stickykeys",
@@ -3013,7 +3013,7 @@
                     },
                     {
                       "name": "dismissconfignotice",
-                      "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl configproblems` still lists the config problems, and the next reload shows what it finds."
+                      "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl config_problems` still lists the config problems, and the next reload shows what it finds."
                     },
                     {
                       "name": "exit",
@@ -3026,7 +3026,7 @@
                     {
                       "name": "switchlayout",
                       "args": "<n>",
-                      "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
+                      "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboard_layouts` query lists them; an n past the last layout is refused and changes nothing."
                     },
                     {
                       "name": "stickykeys",
@@ -3366,7 +3366,7 @@
                     },
                     {
                       "name": "dismissconfignotice",
-                      "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl configproblems` still lists the config problems, and the next reload shows what it finds."
+                      "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl config_problems` still lists the config problems, and the next reload shows what it finds."
                     },
                     {
                       "name": "exit",
@@ -3379,7 +3379,7 @@
                     {
                       "name": "switchlayout",
                       "args": "<n>",
-                      "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
+                      "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboard_layouts` query lists them; an n past the last layout is refused and changes nothing."
                     },
                     {
                       "name": "stickykeys",
@@ -3710,7 +3710,7 @@
                     },
                     {
                       "name": "dismissconfignotice",
-                      "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl configproblems` still lists the config problems, and the next reload shows what it finds."
+                      "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl config_problems` still lists the config problems, and the next reload shows what it finds."
                     },
                     {
                       "name": "exit",
@@ -3723,7 +3723,7 @@
                     {
                       "name": "switchlayout",
                       "args": "<n>",
-                      "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
+                      "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboard_layouts` query lists them; an n past the last layout is refused and changes nothing."
                     },
                     {
                       "name": "stickykeys",
@@ -4734,7 +4734,7 @@
                               },
                               {
                                 "name": "dismissconfignotice",
-                                "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl configproblems` still lists the config problems, and the next reload shows what it finds."
+                                "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl config_problems` still lists the config problems, and the next reload shows what it finds."
                               },
                               {
                                 "name": "exit",
@@ -4747,7 +4747,7 @@
                               {
                                 "name": "switchlayout",
                                 "args": "<n>",
-                                "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
+                                "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboard_layouts` query lists them; an n past the last layout is refused and changes nothing."
                               },
                               {
                                 "name": "stickykeys",
@@ -5077,7 +5077,7 @@
                               },
                               {
                                 "name": "dismissconfignotice",
-                                "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl configproblems` still lists the config problems, and the next reload shows what it finds."
+                                "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl config_problems` still lists the config problems, and the next reload shows what it finds."
                               },
                               {
                                 "name": "exit",
@@ -5090,7 +5090,7 @@
                               {
                                 "name": "switchlayout",
                                 "args": "<n>",
-                                "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
+                                "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboard_layouts` query lists them; an n past the last layout is refused and changes nothing."
                               },
                               {
                                 "name": "stickykeys",
@@ -5420,7 +5420,7 @@
                               },
                               {
                                 "name": "dismissconfignotice",
-                                "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl configproblems` still lists the config problems, and the next reload shows what it finds."
+                                "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl config_problems` still lists the config problems, and the next reload shows what it finds."
                               },
                               {
                                 "name": "exit",
@@ -5433,7 +5433,7 @@
                               {
                                 "name": "switchlayout",
                                 "args": "<n>",
-                                "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
+                                "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboard_layouts` query lists them; an n past the last layout is refused and changes nothing."
                               },
                               {
                                 "name": "stickykeys",
@@ -5763,7 +5763,7 @@
                               },
                               {
                                 "name": "dismissconfignotice",
-                                "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl configproblems` still lists the config problems, and the next reload shows what it finds."
+                                "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl config_problems` still lists the config problems, and the next reload shows what it finds."
                               },
                               {
                                 "name": "exit",
@@ -5776,7 +5776,7 @@
                               {
                                 "name": "switchlayout",
                                 "args": "<n>",
-                                "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
+                                "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboard_layouts` query lists them; an n past the last layout is refused and changes nothing."
                               },
                               {
                                 "name": "stickykeys",
@@ -6610,7 +6610,7 @@
                 },
                 {
                   "name": "dismissconfignotice",
-                  "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl configproblems` still lists the config problems, and the next reload shows what it finds."
+                  "summary": "Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl config_problems` still lists the config problems, and the next reload shows what it finds."
                 },
                 {
                   "name": "exit",
@@ -6623,7 +6623,7 @@
                 {
                   "name": "switchlayout",
                   "args": "<n>",
-                  "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
+                  "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboard_layouts` query lists them; an n past the last layout is refused and changes nothing."
                 },
                 {
                   "name": "stickykeys",

@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/vinput"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -58,7 +59,7 @@ func TestHeadlessAMenuShowsInTheFrameOfTheClick(t *testing.T) {
 		t.Helper()
 		stop := apptest.On(a, func() func() {
 			opened, openErr = nil, nil
-			return followMotion(a, cfg, nil)
+			return followMotion(a, cfg, nil, wmclient.New(""))
 		})
 		defer apptest.On(a, func() bool { stop(); return true })
 		for _, pressed := range []bool{true, false} {

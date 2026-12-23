@@ -51,6 +51,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wallclock"
 	"github.com/stubbedev/lys/lib/wlr"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mail/mailapi"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
@@ -121,7 +122,7 @@ func Run(session *dbus.Conn) error {
 // application follows the desktop itself, and the config's key is its
 // own request (SetReducedMotion). Under lys-wm the compositor's setting
 // replaces the key's here. Stopping withdraws the request.
-func followMotion(application *app.Application, cfg *config.Config, svc *config.Service) (stop func()) {
+func followMotion(application *app.Application, cfg *config.Config, svc *config.Service, wm *wmclient.Client) (stop func()) {
 	restore := func() { application.SetReducedMotion(false) }
 	application.SetSurfaceMotion(false)
 	apply := func(c *config.Config) {
@@ -135,7 +136,7 @@ func followMotion(application *app.Application, cfg *config.Config, svc *config.
 	offConfig := svc.Subscribe(func(_, next *config.Config) {
 		application.Invoke(func() { apply(next) })
 	})
-	stopFollow, err := lyswm.FollowReducedMotion(svc.SetSessionReducedMotion, svc.ClearSessionReducedMotion)
+	stopFollow, err := lyswm.FollowReducedMotion(context.Background(), wm, svc.SetSessionReducedMotion, svc.ClearSessionReducedMotion)
 	if err != nil {
 		log.Printf("lys-shell: lys-wm reduced motion: %v", err)
 		stopFollow = func() {}
@@ -208,7 +209,8 @@ func run(cfg *config.Config, svc *config.Service, session *dbus.Conn) error {
 	// lys-ui's Run serves the tree on the accessibility bus while the
 	// desktop asks for assistive technologies (LYS_UI_A11Y=atspi forces it,
 	// as GTK_A11Y does for the Rust shell).
-	defer followMotion(application, cfg, svc)()
+	wm := wmclient.Session(os.Getenv)
+	defer followMotion(application, cfg, svc, wm)()
 	application.Hold()
 	defer logOutputWait(sess)()
 	home, err := os.UserHomeDir()
@@ -224,7 +226,7 @@ func run(cfg *config.Config, svc *config.Service, session *dbus.Conn) error {
 			log.Printf("bar: %v", err)
 		}
 	}()
-	s := newShellStart(application, sess, cfg, svc, session, clk, launches{spawner: spawner, apps: apps, mime: db})
+	s := newShellStart(application, sess, cfg, svc, session, clk, wm, launches{spawner: spawner, apps: apps, mime: db})
 	s.home = home
 	defer s.down.run()
 	wall, stopWallpaper := wallpapershell.Launch(application, sess.Outputs(), cfg, session, sess)
@@ -365,7 +367,7 @@ func (l launches) openTarget(target, token string) error {
 	return l.apps.Wait().Open(target, engine.AppContext(l.spawner, engine.FindTerminal("", os.Getenv), token))
 }
 
-func newShellStart(application *app.Application, sess shellSession, cfg *config.Config, svc *config.Service, session *dbus.Conn, clk *timeclock.Wall, l launches) *shellStart {
+func newShellStart(application *app.Application, sess shellSession, cfg *config.Config, svc *config.Service, session *dbus.Conn, clk *timeclock.Wall, wm *wmclient.Client, l launches) *shellStart {
 	shown := newBtShown()
 	s := &shellStart{
 		application: application, sess: sess, cfg: cfg, svc: svc, session: session,
@@ -373,7 +375,7 @@ func newShellStart(application *app.Application, sess shellSession, cfg *config.
 		osdRef:     &atomic.Pointer[osd.Osd]{},
 		napReloads: make(chan struct{}, 1),
 		ctx: ModuleContext{
-			Config: cfg, App: application, loop: application, Clock: clk, Region: sessionRegion(), Compositor: compositor.Detect(os.Getenv), gen: newMountGen(), factories: builtinFactories(), Getenv: os.Getenv,
+			Config: cfg, App: application, loop: application, Clock: clk, Region: sessionRegion(), Compositor: compositor.Detect(os.Getenv), WM: wm, gen: newMountGen(), factories: builtinFactories(), Getenv: os.Getenv,
 			Kernel: sysinfo.Linux(), Account: useraccount.Current, distro: detectDistro, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(libi18n.LocalesOf(libi18n.Languages(os.Getenv))), FileIcons: widgets.NewFileIcons(application.Invoke),
 			Spawner: l.spawner, RunShell: l.spawner.Quiet, OpenTarget: l.openTarget, Apps: l.apps, MIME: l.mime, btShown: shown,
 		},
@@ -457,7 +459,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 		s.ctx.Idle = idlePolicy.svc
 	}
 	s.ctx.Brightness = backlights
-	s.ctx.BrightnessDaemon = brightness.NewDaemon(backlights, screenshot.CompositorFocus{Hyprland: s.ctx.Hyprland}.FocusedOutput,
+	s.ctx.BrightnessDaemon = brightness.NewDaemon(backlights, screenshot.CompositorFocus{Hyprland: s.ctx.Hyprland, WM: s.ctx.WM}.FocusedOutput,
 		func() float64 { return float64(s.current.Load().Brightness.MinBrightness) })
 	s.ctx.KeyboardLight = idlePolicy.keyboardLight()
 	s.down.add(func() { _ = audio.Close() })
@@ -555,7 +557,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 		if !ok {
 			log.Print("recorder: no state directory: neither XDG_STATE_HOME nor HOME is an absolute path; a picked source is not remembered")
 		}
-		focus := screenshot.CompositorFocus{Hyprland: s.ctx.Hyprland}
+		focus := screenshot.CompositorFocus{Hyprland: s.ctx.Hyprland, WM: s.ctx.WM}
 		videos, err := recorder.VideosDir(s.ctx.Getenv)
 		if err != nil {
 			log.Printf("%v; a recording without one fails", err)
@@ -601,7 +603,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	}
 	s.down.add(startCharge(&s.ctx, s.system))
 	s.down.add(startSleepReports(&s.ctx, s.system, s.session))
-	s.down.add(startAppNap(appNapDeps{session: s.session, system: s.system, audio: audio, inhibit: s.inhibitState, config: s.current.Load, reloads: s.napReloads, compositor: s.ctx.Compositor}))
+	s.down.add(startAppNap(appNapDeps{session: s.session, system: s.system, audio: audio, inhibit: s.inhibitState, config: s.current.Load, reloads: s.napReloads, compositor: s.ctx.Compositor, wm: s.ctx.WM}))
 	sniHost, err := startTrayHost(s.session, sniStore)
 	if err == nil {
 		s.down.add(func() { _ = sniHost.Close() })
@@ -712,7 +714,7 @@ func (s *shellStart) mount() {
 			o.ShowToast(widgetipc.ToastRequest{Label: &label, Icon: &icon})
 		}
 	}
-	power := powerRunner{system: sessionctl.On(s.system), sleep: func() config.SleepAction { return current.Load().Idle.SuspendAction }, invoke: application.Invoke, toast: baseCtx.Toast, runShell: baseCtx.RunShell}
+	power := powerRunner{session: sessionctl.Session{System: sessionctl.On(s.system), WM: baseCtx.WM}, sleep: func() config.SleepAction { return current.Load().Idle.SuspendAction }, invoke: application.Invoke, toast: baseCtx.Toast, runShell: baseCtx.RunShell}
 	baseCtx.RunPower = power.builtin
 	baseCtx.PowerMenu = powermenu.New(powermenu.Deps{
 		Config: current.Load,
@@ -762,7 +764,7 @@ func (s *shellStart) mount() {
 			}
 		})
 	}
-	outputs := &wmOutputs{}
+	outputs := &wmOutputs{wm: s.ctx.WM}
 	if s.ctx.Compositor == compositor.LysWM {
 		s.down.addAsync(func() func() { return outputs.follow(s.tellWallpaperOLED) })
 	}
@@ -788,11 +790,11 @@ func (s *shellStart) mount() {
 		fonts:  htmlview.DesktopFonts(func() config.GeneralConfig { return current.Load().General }, log.Default()),
 		images: dochelper.OCROpener(""),
 	}
-	captureSvc := newCaptureServices(ui, baseCtx.Hyprland, baseCtx.Clipboard, baseCtx.Toast)
+	captureSvc := newCaptureServices(ui, screenshot.CompositorFocus{Hyprland: baseCtx.Hyprland, WM: baseCtx.WM}, baseCtx.Clipboard, baseCtx.Toast)
 	s.down.add(captureSvc.close)
 	s.down.addAsync(func() func() { return captureSvc.serve(s.session) })
 	s.down.addAsync(func() func() { return serveClipboardCopy(s.session, copyTextOffLoop(application, baseCtx.Clipboard)) })
-	focused := screenshot.CompositorFocus{Hyprland: baseCtx.Hyprland}.FocusedOutput
+	focused := screenshot.CompositorFocus{Hyprland: baseCtx.Hyprland, WM: baseCtx.WM}.FocusedOutput
 	s.down.addAsync(func() func() {
 		return servePortalHosts(s.session, ui, saves, focused, s.systemUp.Load)
 	})
@@ -811,7 +813,7 @@ func (s *shellStart) mount() {
 		baseCtx.Tasks = tasks
 		if s.ctx.Compositor == compositor.LysWM {
 			s.down.addAsync(func() func() {
-				geometry, err := lyswm.WatchWindows()
+				geometry, err := lyswm.WatchWindows(context.Background(), s.ctx.WM)
 				if err != nil {
 					log.Printf("dock: lys-wm window geometry: %v; an auto-hiding dock hides whenever the pointer leaves it", err)
 					return func() {}
@@ -1045,7 +1047,7 @@ func (s *shellStart) mount() {
 		if s.media != nil {
 			tracks = s.media
 		}
-		osdSrv.Watch(osdCtx, osd.Sources{Audio: baseCtx.Pulse, Brightness: baseCtx.Brightness, Layouts: layouts, Tracks: tracks, LockKeys: lockKeySource(baseCtx.Compositor)})
+		osdSrv.Watch(osdCtx, osd.Sources{Audio: baseCtx.Pulse, Brightness: baseCtx.Brightness, Layouts: layouts, Tracks: tracks, LockKeys: lockKeySource(baseCtx.Compositor, baseCtx.WM)})
 	})
 	s.down.addAsync(func() func() {
 		return serveShellIPC(s.session, application, visibility, shellipc.Hooks{

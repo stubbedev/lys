@@ -11,9 +11,9 @@ import (
 
 	"github.com/stubbedev/lys/lib/edid"
 	lgpu "github.com/stubbedev/lys/lib/gpu"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/gpu"
 	"github.com/stubbedev/lys/wm/internal/render"
-	"github.com/stubbedev/lys/wm/internal/wm"
 	"github.com/stubbedev/lys/wm/internal/xkb"
 )
 
@@ -333,7 +333,7 @@ type Panel interface {
 }
 
 type ContentTyped interface {
-	SetContentType(t wm.ContentType)
+	SetContentType(t wmipc.ContentType)
 }
 
 type FrameTearing interface {

@@ -13,7 +13,10 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
+
+func on(conn *dbus.Conn) Session { return Session{System: On(conn), WM: wmclient.New("")} }
 
 const display logind.SessionID = "2"
 
@@ -45,7 +48,7 @@ func TestABuiltinAsksLogind(t *testing.T) {
 		t.Run(c.builtin.String(), func(t *testing.T) {
 			t.Setenv(wmipc.SocketEnv, "")
 			fake := logindtest.Start(t, logindtest.Config{Display: display})
-			if err := Run(t.Context(), On(fake.Bus.Conn(t)), c.builtin, config.SleepActionSuspend); err != nil {
+			if err := on(fake.Bus.Conn(t)).Run(t.Context(), c.builtin, config.SleepActionSuspend); err != nil {
 				t.Fatalf("%s: %v", c.builtin, err)
 			}
 			if got := fake.CallsTo(c.method); len(got) != 1 {
@@ -70,7 +73,7 @@ func TestALogindRefusalIsTheBuiltinsError(t *testing.T) {
 			t.Setenv(wmipc.SocketEnv, "")
 			fake := logindtest.Start(t, logindtest.Config{Display: display})
 			fake.Refuse(c.method, dbus.NewError("org.freedesktop.DBus.Error.AccessDenied", []any{"access denied"}))
-			err := Run(t.Context(), On(fake.Bus.Conn(t)), c.builtin, config.SleepActionSuspend)
+			err := on(fake.Bus.Conn(t)).Run(t.Context(), c.builtin, config.SleepActionSuspend)
 			if err == nil || err.Error() != c.refusal {
 				t.Fatalf("%s: err %v, want %q", c.builtin, err, c.refusal)
 			}
@@ -97,7 +100,7 @@ func TestSuspendSleepsTheWayTheSleepActionSays(t *testing.T) {
 	} {
 		t.Run(string(c.sleep)+"/"+c.can, func(t *testing.T) {
 			fake := logindtest.Start(t, logindtest.Config{Display: display, Can: map[string]string{"CanSuspendThenHibernate": c.can}})
-			if err := Run(t.Context(), On(fake.Bus.Conn(t)), config.PowerBuiltinSuspend, c.sleep); err != nil {
+			if err := on(fake.Bus.Conn(t)).Run(t.Context(), config.PowerBuiltinSuspend, c.sleep); err != nil {
 				t.Fatalf("suspend as %s: %v", c.sleep, err)
 			}
 			if got := fake.Events.Load(); !slices.Equal(got, []logindtest.Event{c.event}) {
@@ -118,7 +121,7 @@ func TestOnlySuspendFollowsTheSleepAction(t *testing.T) {
 		t.Run(c.builtin.String(), func(t *testing.T) {
 			t.Setenv(wmipc.SocketEnv, "")
 			fake := logindtest.Start(t, logindtest.Config{Display: display})
-			if err := Run(t.Context(), On(fake.Bus.Conn(t)), c.builtin, config.SleepActionHibernate); err != nil {
+			if err := on(fake.Bus.Conn(t)).Run(t.Context(), c.builtin, config.SleepActionHibernate); err != nil {
 				t.Fatalf("%s: %v", c.builtin, err)
 			}
 			if got := fake.CallsTo("Manager.Hibernate"); len(got) != 0 {
@@ -144,7 +147,7 @@ var powerCases = []struct {
 
 func runAsync(ctx context.Context, conn *dbus.Conn, b config.PowerBuiltin) <-chan error {
 	done := make(chan error, 1)
-	go func() { done <- Run(ctx, On(conn), b, config.SleepActionSuspend) }()
+	go func() { done <- on(conn).Run(ctx, b, config.SleepActionSuspend) }()
 	return done
 }
 
@@ -205,7 +208,7 @@ func TestAPowerBuiltinStopsWaitingWhenItsContextEnds(t *testing.T) {
 func TestABuiltinWithoutASystemBusFails(t *testing.T) {
 	t.Setenv(wmipc.SocketEnv, "")
 	for _, b := range config.PowerBuiltins() {
-		if err := Run(t.Context(), On(nil), b, config.SleepActionSuspend); !errors.Is(err, ErrNoSystemBus) {
+		if err := on(nil).Run(t.Context(), b, config.SleepActionSuspend); !errors.Is(err, ErrNoSystemBus) {
 			t.Errorf("%s with no system bus: %v, want ErrNoSystemBus", b, err)
 		}
 	}
@@ -213,7 +216,7 @@ func TestABuiltinWithoutASystemBusFails(t *testing.T) {
 
 func TestLogoutExitsLysWMWithoutLogind(t *testing.T) {
 	wm := lyswmtest.Start(t)
-	if err := Run(t.Context(), On(nil), config.PowerBuiltinLogout, config.SleepActionSuspend); err != nil {
+	if err := (Session{System: On(nil), WM: wm.Client()}).Run(t.Context(), config.PowerBuiltinLogout, config.SleepActionSuspend); err != nil {
 		t.Fatalf("logout under lys-wm: %v", err)
 	}
 	wm.ExpectDispatch(t, "exit")
@@ -221,9 +224,9 @@ func TestLogoutExitsLysWMWithoutLogind(t *testing.T) {
 
 func TestLogoutLysWMRejectionIsTheError(t *testing.T) {
 	wm := lyswmtest.Start(t)
-	wm.Answer("dispatch", `{"version":1,"error":"exit refused"}`)
-	err := Run(t.Context(), On(nil), config.PowerBuiltinLogout, config.SleepActionSuspend)
-	if want := "log out: lys-wm rejected dispatch: exit refused"; err == nil || err.Error() != want {
+	wm.Reject(wmipc.KindDispatch, errors.New("exit refused"))
+	err := Session{System: On(nil), WM: wm.Client()}.Run(t.Context(), config.PowerBuiltinLogout, config.SleepActionSuspend)
+	if want := "log out: lys-wm: dispatch: exit refused"; err == nil || err.Error() != want {
 		t.Fatalf("err %v, want %q", err, want)
 	}
 }

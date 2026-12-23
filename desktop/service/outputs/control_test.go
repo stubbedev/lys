@@ -147,7 +147,7 @@ func TestRoleChangesThatCannotBeMadeAreRefused(t *testing.T) {
 
 func TestLysWMChangesRolesOverItsIPC(t *testing.T) {
 	f := lyswmtest.Start(t)
-	var roles outputs.LysWM
+	roles := outputs.LysWM{WM: f.Client()}
 	for _, tc := range []struct {
 		call func() error
 		want string
@@ -162,7 +162,7 @@ func TestLysWMChangesRolesOverItsIPC(t *testing.T) {
 		}
 		f.ExpectDispatch(t, tc.want)
 	}
-	f.Reject(t, "dispatch", wmipc.ErrNoOutputLit)
+	f.Reject(wmipc.KindDispatch, wmipc.ErrNoOutputLit)
 	if err := roles.Mirror("eDP-1", "HDMI-A-1"); !errors.Is(err, wmipc.ErrNoOutputLit) {
 		t.Fatalf("a refused mirror: %v, want wmipc.ErrNoOutputLit", err)
 	}

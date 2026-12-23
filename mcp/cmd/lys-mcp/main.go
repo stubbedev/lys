@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/mcp/groups"
 )
@@ -85,20 +86,21 @@ func main() {
 
 func desktopGroups(session, system *dbus.Conn) []mcp.Group {
 	secrets := groups.NewRealSecrets(session)
+	wm := wmclient.Session(os.Getenv)
 	return []mcp.Group{
 		groups.NewMailGroup(groups.NewRealMail(session)),
-		groups.NewWindowsGroup(groups.RealWMImpl{}),
+		groups.NewWindowsGroup(wm),
 		groups.NewAudioGroup(pulse.NewClient(session)),
 		groups.NewMediaGroup(groups.NewRealMedia(session), groups.NewRealLyrics()),
 		groups.NewNotificationsGroup(groups.NewRealNotifications(session)),
 		groups.NewClipboardGroup(groups.NewRealClipboard(session)),
 		groups.NewFilesGroup(groups.NewRealFiles(session, system)),
 		groups.NewAppsGroup(groups.NewRealApps()),
-		groups.NewPowerGroup(groups.NewRealPower(system)),
+		groups.NewPowerGroup(groups.NewRealPower(system, wm)),
 		groups.NewCaptureGroup(groups.NewRealCapture(session)),
 		groups.NewTrayGroup(groups.NewRealTray(session)),
 		groups.NewCalendarGroup(groups.NewRealCalendar()),
-		groups.NewDisplaysGroup(groups.NewRealDisplays()),
+		groups.NewDisplaysGroup(groups.NewRealDisplays(wm)),
 		groups.NewNetworkGroup(groups.NewRealNetwork(system)),
 		groups.NewSecretsGroup(secrets, secrets),
 		groups.NewSettingsGroup(groups.NewRealSettings()),

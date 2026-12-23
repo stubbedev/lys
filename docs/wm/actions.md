@@ -26,10 +26,10 @@ Every keybind, every `gestures` entry with an `action` and `lys-wmctl dispatch` 
 | `primaryoutput` | `<output>` | Make the output the primary one in place of what `primary_output` names, until the next reload. Refused for an output that is off or mirrors another. |
 | `clearprimaryoutput` |  | Leave no output primary, whatever `primary_output` names, until the next reload. |
 | `reload` |  | Read the config file again; a bad file keeps the running config and reports the error. |
-| `dismissconfignotice` |  | Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl configproblems` still lists the config problems, and the next reload shows what it finds. |
+| `dismissconfignotice` |  | Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl config_problems` still lists the config problems, and the next reload shows what it finds. |
 | `exit` |  | End the session: lys-wm closes its clients, Xwayland and IPC socket and exits, as on SIGTERM. |
 | `nextlayout` |  | Switch the keyboard to its next layout, wrapping after the last. With one layout it does nothing. |
-| `switchlayout` | `<n>` | Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing. |
+| `switchlayout` | `<n>` | Switch the keyboard to its layout n, counting from 0 in the order the `keyboard_layouts` query lists them; an n past the last layout is refused and changes nothing. |
 | `stickykeys` | `<on\|off>` | Turn sticky keys on or off: a modifier pressed and released alone applies to the next key, pressed twice it stays on until pressed again. |
 | `slowkeys` | `<ms>` | Accept a key only once it was held this many milliseconds; 0 turns slow keys off. |
 | `global` | `<app_id>:<id>` | Press the global shortcut an application registered, and release it with the bind. |

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/render"
 )
@@ -163,7 +164,7 @@ type Decision struct {
 	Look       LookOverride
 	Mica       *bool
 	OnActivate *ActivatePolicy
-	Content    *ContentType
+	Content    *wmipc.ContentType
 	Workspace  *WorkspacePlacement
 	Output     *OutputMatch
 	Focus      *bool

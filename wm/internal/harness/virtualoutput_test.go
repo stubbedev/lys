@@ -1,7 +1,6 @@
 package harness
 
 import (
-	"encoding/json"
 	"errors"
 	"image"
 	"slices"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/backend/virtual"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -21,28 +21,22 @@ import (
 
 var virtualMode = wmipc.Mode{Width: 200, Height: 120, RefreshMHz: 60000}
 
-func (h *Harness) createOutput(req ipc.Request) string {
+func (h *Harness) createOutput(o wmipc.CreateOutputParams) string {
 	h.t.Helper()
-	req.Request = wmipc.KindCreateOutput
-	raw, err := ipc.Do(h.IPCSocket(), req)
+	name, err := h.lysWM().CreateOutput(h.t.Context(), o)
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	var created ipc.CreatedOutput
-	if err := json.Unmarshal(raw, &created); err != nil {
-		h.t.Fatalf("decode createoutput %s: %v", raw, err)
-	}
-	return created.Name
+	return name
 }
 
 func (h *Harness) removeOutput(name string) error {
-	_, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindRemoveOutput, Name: name})
-	return err
+	return h.lysWM().RemoveOutput(h.t.Context(), name)
 }
 
-func outputNamed(t *testing.T, outputs []ipc.Output, name string) ipc.Output {
+func outputNamed(t *testing.T, outputs []wmipc.Output, name string) wmipc.Output {
 	t.Helper()
-	i := slices.IndexFunc(outputs, func(o ipc.Output) bool { return o.Name == name })
+	i := slices.IndexFunc(outputs, func(o wmipc.Output) bool { return o.Name == name })
 	if i < 0 {
 		t.Fatalf("no output %s among %+v", name, outputs)
 	}
@@ -66,7 +60,7 @@ func virtualFrames(h *Harness, name string) uint64 {
 
 func windowOutput(h *Harness) string {
 	h.t.Helper()
-	windows := query[[]ipc.Window](h, wmipc.KindWindows)
+	windows := query(h, (*wmclient.Client).WindowDetails)
 	if len(windows) != 1 {
 		h.t.Fatalf("windows %+v, want one", windows)
 	}
@@ -85,11 +79,11 @@ func TestAVirtualOutputComesAndGoesLikeAMonitor(t *testing.T) {
 	w := c.Window("moved", quadrants)
 	w.AwaitMapped("the window to map")
 
-	name := h.createOutput(ipc.Request{Mode: &virtualMode})
+	name := h.createOutput(wmipc.CreateOutputParams{Mode: virtualMode})
 	if name != "VIRT-1" {
 		t.Fatalf("the first virtual output is %q, want VIRT-1", name)
 	}
-	outputs := query[[]ipc.Output](h, wmipc.KindOutputs)
+	outputs := query(h, (*wmclient.Client).Outputs)
 	got := outputNamed(t, outputs, name)
 	if len(outputs) != 2 || got.Rect != (wmipc.Rect{X: 160, Width: 200, Height: 120}) || got.Mode != virtualMode || got.Scale != 1 || got.Description != "Virtual output VIRT-1" || !got.Powered {
 		t.Fatalf("outputs %+v", outputs)
@@ -106,14 +100,14 @@ func TestAVirtualOutputComesAndGoesLikeAMonitor(t *testing.T) {
 	if err := h.removeOutput(name); err != nil {
 		t.Fatal(err)
 	}
-	outputs = query[[]ipc.Output](h, wmipc.KindOutputs)
+	outputs = query(h, (*wmclient.Client).Outputs)
 	if len(outputs) != 1 || outputs[0].Name != "HEADLESS-1" {
 		t.Fatalf("outputs after the removal %+v", outputs)
 	}
 	if on := windowOutput(h); on != "HEADLESS-1" {
 		t.Fatalf("the window stayed on %q after its output went", on)
 	}
-	for _, ws := range query[[]ipc.Workspace](h, wmipc.KindWorkspaces) {
+	for _, ws := range query(h, (*wmclient.Client).Workspaces) {
 		if ws.Output != "HEADLESS-1" {
 			t.Fatalf("workspace %+v outlived its output", ws)
 		}
@@ -121,10 +115,10 @@ func TestAVirtualOutputComesAndGoesLikeAMonitor(t *testing.T) {
 	if late := testclient.Connect(t, h.Socket()); len(late.Outputs) != 1 {
 		t.Fatalf("a client connecting after the removal sees %d wl_outputs", len(late.Outputs))
 	}
-	if again := h.createOutput(ipc.Request{Mode: &virtualMode}); again != "VIRT-1" {
+	if again := h.createOutput(wmipc.CreateOutputParams{Mode: virtualMode}); again != "VIRT-1" {
 		t.Fatalf("the freed name was not reused: %q", again)
 	}
-	if next := h.createOutput(ipc.Request{Mode: &virtualMode}); next != "VIRT-2" {
+	if next := h.createOutput(wmipc.CreateOutputParams{Mode: virtualMode}); next != "VIRT-2" {
 		t.Fatalf("the second virtual output is %q, want VIRT-2", next)
 	}
 }
@@ -133,19 +127,18 @@ func TestOnlyVirtualOutputsAreRemovedAndNamesStayUnique(t *testing.T) {
 	t.Parallel()
 	h := Start(t, small)
 	for _, c := range []struct {
-		req  ipc.Request
-		want string
+		asked wmipc.CreateOutputParams
+		want  string
 	}{
-		{ipc.Request{Name: "HEADLESS-1", Mode: &virtualMode}, "an output of that name exists"},
-		{ipc.Request{Mode: &virtualMode, Scale: 40}, "scale 40 is outside"},
-		{ipc.Request{Mode: &wmipc.Mode{Width: 1 << 20, Height: 1 << 20, RefreshMHz: 60000}}, "is beyond 16384x16384"},
+		{wmipc.CreateOutputParams{Name: "HEADLESS-1", Mode: virtualMode}, "an output of that name exists"},
+		{wmipc.CreateOutputParams{Mode: virtualMode, Scale: 40}, "scale 40 is outside"},
+		{wmipc.CreateOutputParams{Mode: wmipc.Mode{Width: 1 << 20, Height: 1 << 20, RefreshMHz: 60000}}, "is beyond 16384x16384"},
 	} {
-		c.req.Request = wmipc.KindCreateOutput
-		if _, err := ipc.Do(h.IPCSocket(), c.req); err == nil || !strings.Contains(err.Error(), c.want) {
-			t.Errorf("createoutput %+v: %v, want %q", c.req, err, c.want)
+		if _, err := h.lysWM().CreateOutput(t.Context(), c.asked); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("create_output %+v: %v, want %q", c.asked, err, c.want)
 		}
 	}
-	if outputs := query[[]ipc.Output](h, wmipc.KindOutputs); len(outputs) != 1 {
+	if outputs := query(h, (*wmclient.Client).Outputs); len(outputs) != 1 {
 		t.Fatalf("refused requests left outputs %+v", outputs)
 	}
 	for name, want := range map[string]string{
@@ -153,11 +146,11 @@ func TestOnlyVirtualOutputsAreRemovedAndNamesStayUnique(t *testing.T) {
 		"VIRT-9":     "no output of that name",
 	} {
 		if err := h.removeOutput(name); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("removeoutput %s: %v, want %q", name, err, want)
+			t.Errorf("remove_output %s: %v, want %q", name, err, want)
 		}
 	}
-	h.createOutput(ipc.Request{Name: "tablet", Mode: &virtualMode})
-	if _, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindCreateOutput, Name: "tablet", Mode: &virtualMode}); err == nil {
+	h.createOutput(wmipc.CreateOutputParams{Name: "tablet", Mode: virtualMode})
+	if _, err := h.lysWM().CreateOutput(t.Context(), wmipc.CreateOutputParams{Name: "tablet", Mode: virtualMode}); err == nil {
 		t.Fatal("a second output took the name tablet")
 	}
 	h.Do(func(_ *headless.Backend, c *compositor.Compositor) error {
@@ -177,10 +170,10 @@ func TestOutputRulesApplyToAVirtualOutput(t *testing.T) {
 	h := StartWith(t, func(cfg *compositor.Config) {
 		cfg.Outputs.Named = []compositor.OutputRule{{Match: wm.OutputMatch{Name: "VIRT-1"}, Scale: 2 * output.Unit, Position: &at}}
 	}, small)
-	h.createOutput(ipc.Request{Mode: &virtualMode})
-	h.createOutput(ipc.Request{Mode: &virtualMode, Scale: 1.25})
-	h.createOutput(ipc.Request{Name: "VIRT-3", Mode: &virtualMode})
-	outputs := query[[]ipc.Output](h, wmipc.KindOutputs)
+	h.createOutput(wmipc.CreateOutputParams{Mode: virtualMode})
+	h.createOutput(wmipc.CreateOutputParams{Mode: virtualMode, Scale: 1.25})
+	h.createOutput(wmipc.CreateOutputParams{Name: "VIRT-3", Mode: virtualMode})
+	outputs := query(h, (*wmclient.Client).Outputs)
 	if got := outputNamed(t, outputs, "VIRT-1"); got.Scale != 2 || got.Rect != (wmipc.Rect{X: 500, Y: 40, Width: 100, Height: 60}) {
 		t.Fatalf("the ruled output is %+v", got)
 	}
@@ -198,7 +191,7 @@ func TestAVirtualOutputRendersOnlyWhileCaptured(t *testing.T) {
 		throttled(cfg)
 		cfg.Rules = nil
 	}, small)
-	name := h.createOutput(ipc.Request{Mode: &virtualMode})
+	name := h.createOutput(wmipc.CreateOutputParams{Mode: virtualMode})
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("streamed", quadrants)
 	w.AwaitMapped("the window to map")
@@ -244,7 +237,7 @@ func TestAVirtualOutputStreamsIntoDMABUFs(t *testing.T) {
 	t.Parallel()
 	onEachDMABUFRenderer(t, func(t *testing.T, start gpuStarter) {
 		h := start(t, func(*compositor.Config) {}, small)
-		name := h.createOutput(ipc.Request{Mode: &virtualMode})
+		name := h.createOutput(wmipc.CreateOutputParams{Mode: virtualMode})
 		c := testclient.Connect(t, h.Socket())
 		w := c.Window("streamed", quadrants)
 		w.AwaitMapped("the window to map")
@@ -311,7 +304,7 @@ func TestTheConfigKeepsVirtualOutputsAcrossReloads(t *testing.T) {
 		c.Report = func(err error) { reported = append(reported, err) }
 		cfg = *c
 	}, small)
-	outputs := query[[]ipc.Output](h, wmipc.KindOutputs)
+	outputs := query(h, (*wmclient.Client).Outputs)
 	if len(outputs) != 2 || outputs[0].Name != "HEADLESS-1" {
 		t.Fatalf("outputs at start %+v, want the monitor first", outputs)
 	}
@@ -321,10 +314,10 @@ func TestTheConfigKeepsVirtualOutputsAcrossReloads(t *testing.T) {
 	if err := h.removeOutput("tablet"); err == nil || !strings.Contains(err.Error(), "virtual_outputs keeps it") {
 		t.Fatalf("removing a configured virtual output: %v", err)
 	}
-	h.createOutput(ipc.Request{Name: "extra", Mode: &virtualMode})
+	h.createOutput(wmipc.CreateOutputParams{Name: "extra", Mode: virtualMode})
 	h.Do(func(_ *headless.Backend, c *compositor.Compositor) error {
 		if _, _, err := c.HandoverState(nil, nil); err == nil || !strings.Contains(err.Error(), "virtual output extra cannot move") {
-			t.Errorf("an upgrade with a virtual output made by createoutput: %v", err)
+			t.Errorf("an upgrade with a virtual output made by create_output: %v", err)
 		}
 		return nil
 	})
@@ -343,14 +336,14 @@ func TestTheConfigKeepsVirtualOutputsAcrossReloads(t *testing.T) {
 		reported = nil
 		return nil
 	})
-	outputs = query[[]ipc.Output](h, wmipc.KindOutputs)
+	outputs = query(h, (*wmclient.Client).Outputs)
 	if got := outputNamed(t, outputs, "tablet"); len(outputs) != 2 || got.Mode.Width != 300 || got.Mode.Height != 200 {
 		t.Fatalf("after the reload resized it: %+v", outputs)
 	}
 
 	cfg.VirtualOutputs = nil
 	h.Do(func(_ *headless.Backend, c *compositor.Compositor) error { return c.Reconfigure(cfg) })
-	if outputs := query[[]ipc.Output](h, wmipc.KindOutputs); len(outputs) != 1 {
+	if outputs := query(h, (*wmclient.Client).Outputs); len(outputs) != 1 {
 		t.Fatalf("after the reload dropped it: %+v", outputs)
 	}
 	h.Do(func(*headless.Backend, *compositor.Compositor) error {

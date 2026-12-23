@@ -3,6 +3,7 @@ package ipc
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 	"github.com/stubbedev/lys/wm/internal/wm"
@@ -38,13 +40,14 @@ type fake struct {
 	pick       func(*wm.WindowID, error)
 	cancelled  int
 	layouts    []wm.WorkspaceLayout
+	refusal    error
 }
 
 func (f *fake) WorkspaceLayouts() []wm.WorkspaceLayout { return f.layouts }
 
-func (f *fake) CreateOutput(spec OutputSpec) (CreatedOutput, error) {
+func (f *fake) CreateOutput(spec OutputSpec) (wmipc.CreatedOutput, error) {
 	f.created = append(f.created, spec)
-	return CreatedOutput{Name: spec.Name}, nil
+	return wmipc.CreatedOutput{Name: spec.Name}, nil
 }
 
 func (f *fake) RemoveOutput(name string) error {
@@ -66,7 +69,7 @@ func (f *fake) Icon(id wm.WindowID, _ int) (*image.RGBA, int, error) {
 func (f *fake) Snapshot() Snapshot {
 	f.snapshots++
 	snap := f.snap
-	snap.Windows = append([]Window(nil), f.snap.Windows...)
+	snap.Windows = append([]wmipc.WindowDetails(nil), f.snap.Windows...)
 	return snap
 }
 
@@ -85,6 +88,9 @@ func (f *fake) DispatchPrepared(a wm.Action, _ func() error) error { return f.Di
 func (f *fake) Dispatch(a wm.Action) error {
 	if _, ok := a.(wm.KillAction); ok {
 		return errors.New("nothing to kill")
+	}
+	if f.refusal != nil {
+		return f.refusal
 	}
 	f.dispatched = append(f.dispatched, a)
 	f.server.Dispatched(a)
@@ -166,7 +172,13 @@ func (r *rig) until(what string, cond func(*fake) bool) {
 	}, what)
 }
 
-func (r *rig) raw(line string) wmipc.Response {
+type answer struct {
+	Version int
+	Error   *wmipc.Error
+	Result  json.RawMessage
+}
+
+func (r *rig) raw(line string) answer {
 	r.t.Helper()
 	c, err := net.Dial("unix", r.path)
 	if err != nil {
@@ -179,49 +191,66 @@ func (r *rig) raw(line string) wmipc.Response {
 	if err := c.(*net.UnixConn).CloseWrite(); err != nil {
 		r.t.Fatal(err)
 	}
-	var resp wmipc.Response
+	var resp answer
 	if err := json.NewDecoder(c).Decode(&resp); err != nil {
 		r.t.Fatal(err)
+	}
+	if resp.Version != wmipc.Version {
+		r.t.Fatalf("%.80s was answered with version %d, want %d", line, resp.Version, wmipc.Version)
 	}
 	return resp
 }
 
+func (r *rig) answers(kind wmipc.Kind, want string) {
+	r.t.Helper()
+	if resp := r.raw(`{"request":"` + string(kind) + `"}`); resp.Error != nil || string(resp.Result) != want {
+		r.t.Errorf("%s answered %s, %v; want %s", kind, resp.Result, resp.Error, want)
+	}
+}
+
+func (r *rig) refuses(line string, code wmipc.ErrorCode, message string) {
+	r.t.Helper()
+	if resp := r.raw(line); resp.Error == nil || resp.Error.Code != code || !strings.Contains(resp.Error.Message, message) || resp.Result != nil {
+		r.t.Errorf("%.80s answered %s, %+v; want %s: %s", line, resp.Result, resp.Error, code, message)
+	}
+}
+
+func (r *rig) client() *wmclient.Client { return wmclient.New(r.path) }
+
 func TestQueriesAndDispatch(t *testing.T) {
 	r := start(t)
-	if got, err := Do(r.path, Request{Request: wmipc.KindVersion}); err != nil || string(got) != "1" {
-		t.Fatalf("version %s, %v", got, err)
+	r.answers(wmipc.KindVersion, "2")
+	r.answers(wmipc.KindWindows, "[]")
+	r.refuses(`{"request":"active_window"}`, wmipc.CodeNotFound, "no window has the focus")
+	r.do(func(f *fake) { f.snap.Windows = []wmipc.WindowDetails{{ID: 7, Title: "seven", Focused: true}} })
+	if w, err := r.client().ActiveWindow(t.Context()); err != nil || w.ID != 7 || w.Title != "seven" {
+		t.Fatalf("active window %+v, %v", w, err)
 	}
-	if got, err := Do(r.path, Request{Request: wmipc.KindWindows}); err != nil || string(got) != "[]" {
-		t.Fatalf("no windows gave %s, %v", got, err)
+	if resp := r.raw(`{"request":"dispatch","params":{"actions":["workspace 2"]}}`); resp.Error != nil || resp.Result != nil {
+		t.Fatalf("a dispatch answered %+v", resp)
 	}
-	if got, err := Do(r.path, Request{Request: wmipc.KindActiveWindow}); err != nil || got != nil {
-		t.Fatalf("no active window gave %s, %v", got, err)
-	}
-	r.do(func(f *fake) { f.snap.Windows = []Window{{ID: 7, Title: "seven", Focused: true}} })
-	got, err := Do(r.path, Request{Request: wmipc.KindActiveWindow})
-	var w Window
-	if err != nil || json.Unmarshal(got, &w) != nil || w.ID != 7 || w.Title != "seven" {
-		t.Fatalf("active window %s, %v", got, err)
-	}
-	if _, err := Do(r.path, Request{Request: wmipc.KindDispatch, Action: "workspace 2"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Do(r.path, Request{Request: wmipc.KindDispatch, Action: "kill"}); err == nil || err.Error() != "lys-wm: nothing to kill" {
-		t.Fatalf("a failing dispatch: %v", err)
-	}
+	r.refuses(`{"request":"dispatch","params":{"actions":["kill"]}}`, wmipc.CodeRefused, "nothing to kill")
 	r.do(func(f *fake) {
 		if len(f.dispatched) != 1 || f.dispatched[0] != (wm.WorkspaceAction{Target: wm.WorkspaceID(2)}) {
 			t.Errorf("dispatched %v", f.dispatched)
 		}
 	})
-	if _, err := Do(r.path, Request{Request: "teleport"}); err == nil || !strings.Contains(err.Error(), `unknown request "teleport"`) {
-		t.Fatalf("an unknown request: %v", err)
-	}
-	if resp := r.raw(strings.Repeat("x", maxRequest+10)); !strings.Contains(resp.Error, "longer than") || resp.Version != wmipc.Version {
-		t.Fatalf("an oversized request: %+v", resp)
-	}
-	if resp := r.raw(`{"request":"version"}`); resp.Error != "" || string(resp.Result) != "1" {
-		t.Fatalf("a request without a newline: %+v", resp)
+	r.refuses(`{"request":"teleport"}`, wmipc.CodeUnknownRequest, `unknown request "teleport"`)
+	r.refuses(`{"request":"dispatch","action":"workspace 2"}`, wmipc.CodeInvalid, `unknown field "action"`)
+	r.refuses(strings.Repeat("x", maxRequest+10), wmipc.CodeInvalid, "longer than")
+}
+
+func TestAFailureKeepsTheCodeItsErrorCarries(t *testing.T) {
+	r := start(t)
+	for err, want := range map[error]wmipc.ErrorCode{
+		errors.New("no reason given"):                               wmipc.CodeRefused,
+		fmt.Errorf("closewindow 9: %w", wmipc.NotFound("window 9")): wmipc.CodeNotFound,
+		fmt.Errorf("mirror DP-1 DP-2: %w", wmipc.ErrNoOutputLit):    wmipc.CodeNoOutputLit,
+		wmipc.ErrLayoutStale:                                        wmipc.CodeLayoutStale,
+		wmipc.ErrLayoutImpossible:                                   wmipc.CodeLayoutImpossible,
+	} {
+		r.do(func(f *fake) { f.refusal = err })
+		r.refuses(`{"request":"dispatch","params":{"actions":["workspace 2"]}}`, want, err.Error())
 	}
 }
 
@@ -230,54 +259,69 @@ func TestARequestIsCappedAtItsLengthNotByItsBuffer(t *testing.T) {
 	version := `{"request":"version"}`
 	padded := func(n int) string { return strings.Repeat(" ", n-len(version)-1) + version + "\n" }
 	for _, n := range []int{requestBuffer + 1, 3 * requestBuffer, maxRequest} {
-		if resp := r.raw(padded(n)); resp.Error != "" || string(resp.Result) != "1" {
+		if resp := r.raw(padded(n)); resp.Error != nil || string(resp.Result) != "2" {
 			t.Errorf("a request of %d bytes: %+v", n, resp)
 		}
 	}
-	if resp := r.raw(padded(maxRequest + 1)); resp.Error != "ipc: bad request: longer than 65536 bytes" {
-		t.Errorf("a request of %d bytes: %+v", maxRequest+1, resp)
-	}
+	r.refuses(padded(maxRequest+1), wmipc.CodeInvalid, "bad request: longer than 65536 bytes")
 }
 
-func TestAnsweringARequestAllocatesNoBufferTheSizeOfTheCap(t *testing.T) {
+func TestAnsweringARequestAllocatesNoMoreThanProtocol1Did(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	r := start(t)
-	r.do(func(f *fake) { f.snap.Workspaces = []Workspace{{ID: 1}, {ID: 2}} })
-	request := []byte(`{"request":"workspaces"}` + "\n")
-	reply := make([]byte, 4096)
-	ask := func() {
-		c, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: r.path, Net: "unix"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer c.Close()
-		if _, err := c.Write(request); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := c.Read(reply); err != nil {
-			t.Fatal(err)
-		}
-	}
-	const asks = 50
-	allocated := testbuild.AllocatedAfter(ask, func() {
-		for range asks {
-			ask()
+	r.do(func(f *fake) {
+		f.snap.Workspaces = []wmipc.Workspace{{ID: 1}, {ID: 2}}
+		for i := range 20 {
+			f.snap.Windows = append(f.snap.Windows, wmipc.WindowDetails{
+				ID: wmipc.WindowID(i + 1), AppID: "foot", Title: fmt.Sprint("title", i), Focused: i == 3,
+				Icon: &wmipc.Icon{Serial: 4, Name: "foot", Sizes: []int{16, 32}}, Group: &wmipc.Group{ID: 3, Layout: "h"},
+			})
 		}
 	})
-	if per := allocated.Bytes / asks; per >= 8<<10 {
-		t.Errorf("answering a workspaces request allocated %d bytes, want under 8 KiB", per)
+	reply := make([]byte, 64<<10)
+	for _, c := range []struct {
+		request        string
+		objects, bytes uint64
+	}{
+		{`{"request":"version"}`, 39, 7168},
+		{`{"request":"workspaces"}`, 39, 7432},
+		{`{"request":"windows"}`, 79, 26912},
+		{`{"request":"active_window"}`, 41, 8480},
+		{`{"request":"dispatch","params":{"actions":["workspace 2"]}}`, 40, 3136},
+		{`{"request":"teleport"}`, 36, 4400},
+		{`{"request":"watch"}`, 41, 10592},
+	} {
+		request := []byte(c.request + "\n")
+		ask := func() {
+			conn, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: r.path, Net: "unix"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			if _, err := conn.Write(request); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := conn.Read(reply); err != nil {
+				t.Fatal(err)
+			}
+		}
+		const asks = 200
+		allocated := testbuild.AllocatedAfter(ask, func() {
+			for range asks {
+				ask()
+			}
+		})
+		if objects, bytes := allocated.Mallocs/asks, allocated.Bytes/asks; objects > c.objects || bytes > c.bytes {
+			t.Errorf("answering %s allocated %d objects and %d bytes, want at most %d and %d", c.request, objects, bytes, c.objects, c.bytes)
+		}
 	}
 }
 
 func TestBinaryAnswersTheFileThisProcessRuns(t *testing.T) {
 	r := start(t)
-	got, err := Do(r.path, Request{Request: wmipc.KindBinary})
+	path, err := r.client().Binary(t.Context())
 	if err != nil {
 		t.Fatal(err)
-	}
-	var path string
-	if err := json.Unmarshal(got, &path); err != nil {
-		t.Fatalf("binary answered %s: %v", got, err)
 	}
 	answered, err := os.Stat(path)
 	if err != nil {
@@ -290,17 +334,12 @@ func TestBinaryAnswersTheFileThisProcessRuns(t *testing.T) {
 	if !filepath.IsAbs(path) || !os.SameFile(answered, self) {
 		t.Fatalf("binary answered %q, not the file this process runs", path)
 	}
-	if resp := r.raw(`{"request":"binary","binary":"/run/lys-wm"}` + "\n"); !strings.Contains(resp.Error, "only upgrade takes a binary") || resp.Result != nil {
-		t.Fatalf("binary with a binary field: %+v", resp)
-	}
 }
 
 func TestSubmapLayoutsAndLocksAreQueries(t *testing.T) {
 	r := start(t)
 	for kind, want := range map[wmipc.Kind]string{wmipc.KindSubmap: `""`, wmipc.KindLayout: `{"index":0,"name":""}`, wmipc.KindKeyboardLayouts: `{"names":[],"active":0}`, wmipc.KindLocks: `{"caps":false,"num":false,"scroll":false}`, wmipc.KindReducedMotion: `false`, wmipc.KindOverview: `false`} {
-		if got, err := Do(r.path, Request{Request: kind}); err != nil || string(got) != want {
-			t.Fatalf("%s before any change: %s, %v; want %s", kind, got, err, want)
-		}
+		r.answers(kind, want)
 	}
 	r.do(func(f *fake) {
 		f.snap.Submap = "resize"
@@ -310,37 +349,41 @@ func TestSubmapLayoutsAndLocksAreQueries(t *testing.T) {
 		f.snap.Overview = true
 	})
 	for kind, want := range map[wmipc.Kind]string{wmipc.KindSubmap: `"resize"`, wmipc.KindLayout: `{"index":1,"name":"Danish"}`, wmipc.KindKeyboardLayouts: `{"names":["English (US)","Danish"],"active":1}`, wmipc.KindLocks: `{"caps":false,"num":true,"scroll":false}`, wmipc.KindReducedMotion: `true`, wmipc.KindOverview: `true`} {
-		if got, err := Do(r.path, Request{Request: kind}); err != nil || string(got) != want {
-			t.Fatalf("%s: %s, %v; want %s", kind, got, err, want)
-		}
+		r.answers(kind, want)
 	}
 }
 
-func watch(t *testing.T, path string) (<-chan string, func()) {
-	t.Helper()
-	lines := make(chan string, 1024)
-	c, err := net.Dial("unix", path)
+func (r *rig) follow(kind wmipc.Kind) (net.Conn, <-chan string) {
+	r.t.Helper()
+	c, err := net.Dial("unix", r.path)
 	if err != nil {
-		t.Fatal(err)
+		r.t.Fatal(err)
 	}
-	if _, err := c.Write([]byte(`{"request":"watch"}` + "\n")); err != nil {
-		t.Fatal(err)
+	if _, err := c.Write([]byte(`{"request":"` + string(kind) + `"}` + "\n")); err != nil {
+		r.t.Fatal(err)
 	}
-	r := bufio.NewReader(c)
-	first, err := r.ReadString('\n')
-	if err != nil || first != `{"version":1}`+"\n" {
-		t.Fatalf("watch answered %q, %v", first, err)
+	in := bufio.NewReader(c)
+	first, err := in.ReadString('\n')
+	if err != nil || first != `{"version":2}`+"\n" {
+		r.t.Fatalf("%s answered %q, %v", kind, first, err)
 	}
+	lines := make(chan string, 1024)
 	go func() {
 		defer close(lines)
 		for {
-			line, err := r.ReadString('\n')
+			line, err := in.ReadString('\n')
 			if err != nil {
 				return
 			}
 			lines <- strings.TrimSpace(line)
 		}
 	}()
+	return c, lines
+}
+
+func (r *rig) watch() (<-chan string, func()) {
+	r.t.Helper()
+	c, lines := r.follow(wmipc.KindWatch)
 	return lines, func() { _ = c.Close() }
 }
 
@@ -358,10 +401,9 @@ func TestIconsArePNGs(t *testing.T) {
 	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
 	img.Set(1, 0, color.RGBA{R: 0x80, A: 0x80})
 	r.do(func(f *fake) { f.icons = map[wm.WindowID]*image.RGBA{7: img} })
-	got, err := Do(r.path, Request{Request: wmipc.KindIcon, Window: 7, Size: 64})
-	var icon IconImage
-	if err != nil || json.Unmarshal(got, &icon) != nil {
-		t.Fatalf("icon %s, %v", got, err)
+	icon, err := r.client().Icon(t.Context(), 7, 64)
+	if err != nil {
+		t.Fatal(err)
 	}
 	decoded, err := png.Decode(bytes.NewReader(icon.PNG))
 	if err != nil {
@@ -373,26 +415,24 @@ func TestIconsArePNGs(t *testing.T) {
 	if r, _, _, a := decoded.At(1, 0).RGBA(); r != 0x8080 || a != 0x8080 {
 		t.Fatalf("the half-transparent red pixel came back as %v", decoded.At(1, 0))
 	}
-	if _, err := Do(r.path, Request{Request: wmipc.KindIcon, Window: 8, Size: 64}); err == nil || err.Error() != "lys-wm: no icon for window 8" {
-		t.Fatalf("a window without an icon: %v", err)
-	}
+	r.refuses(`{"request":"icon","params":{"window":8,"size":64}}`, wmipc.CodeRefused, "no icon for window 8")
 }
 
 func TestWatchStreamsDiffsAndDispatches(t *testing.T) {
 	r := start(t)
 	r.do(func(f *fake) { f.snap.Submap = "resize" })
-	lines, stop := watch(t, r.path)
+	lines, stop := r.watch()
 	defer stop()
-	if _, err := Do(r.path, Request{Request: wmipc.KindDispatch, Action: "submap reset"}); err != nil {
+	if err := r.client().Dispatch(t.Context(), "submap reset"); err != nil {
 		t.Fatal(err)
 	}
 	r.do(func(f *fake) {
 		f.snap.Submap = ""
-		f.snap.Windows = []Window{{ID: 1, Title: "one"}}
+		f.snap.Windows = []wmipc.WindowDetails{{ID: 1, Title: "one"}}
 	})
 	for _, want := range []string{
 		`{"event":"dispatch","action":"submap reset"}`,
-		`{"event":"open","window":{"id":1,"app_id":"","title":"one","pid":0,"workspace":0,"output":"","rect":{"x":0,"y":0,"width":0,"height":0},"floating":false,"fullscreen":false,"maximized":false,"client_fullscreen":false,"pinned":false,"minimized":false,"asleep":false,"urgent":false,"unresponsive":false,"focused":false,"inhibits_shortcuts":false,"content_type":"none","content_source":"client","icon":null,"focus_timestamp":0,"group":null}}`,
+		`{"event":"open","window":{"id":1,"app_id":"","title":"one","pid":0,"workspace":0,"output":"","rect":{"x":0,"y":0,"width":0,"height":0},"floating":false,"fullscreen":false,"minimized":false,"asleep":false,"urgent":false,"focused":false,"maximized":false,"client_fullscreen":false,"pinned":false,"unresponsive":false,"inhibits_shortcuts":false,"content_type":"none","content_source":"client","icon":null,"focus_timestamp":0,"group":null}}`,
 		`{"event":"submap","submap":""}`,
 	} {
 		if got := next(t, lines); got != want {
@@ -411,7 +451,7 @@ func TestSlowWatchersAreDropped(t *testing.T) {
 	if _, err := c.Write([]byte(`{"request":"watch"}` + "\n")); err != nil {
 		t.Fatal(err)
 	}
-	fast, stop := watch(t, r.path)
+	fast, stop := r.watch()
 	defer stop()
 	for i := range watchBacklog * 4 {
 		r.do(func(f *fake) { f.snap.Submap = strings.Repeat("s", i%2+1) + strings.Repeat("x", 4096) })
@@ -426,7 +466,7 @@ func TestSlowWatchersAreDropped(t *testing.T) {
 
 func TestCloseWithClientsConnected(t *testing.T) {
 	r := startReading(t, 2*testenv.HangLimit)
-	lines, stop := watch(t, r.path)
+	lines, stop := r.watch()
 	defer stop()
 	before := r.server.connected()
 	idle, err := net.Dial("unix", r.path)
@@ -449,24 +489,6 @@ func (s *Server) connected() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.conns)
-}
-
-func TestFindSocket(t *testing.T) {
-	dir := t.TempDir()
-	env := map[string]string{"XDG_RUNTIME_DIR": dir}
-	getenv := func(k string) string { return env[k] }
-	if _, err := FindSocket(getenv); !errors.Is(err, ErrNoSocket) {
-		t.Fatalf("no sockets: %v", err)
-	}
-	r := start(t)
-	env["XDG_RUNTIME_DIR"] = filepath.Dir(filepath.Dir(r.path))
-	if got, err := FindSocket(getenv); err != nil || got != r.path {
-		t.Fatalf("one socket: %q, %v", got, err)
-	}
-	env[wmipc.SocketEnv] = "/elsewhere.sock"
-	if got, err := FindSocket(getenv); err != nil || got != "/elsewhere.sock" {
-		t.Fatalf("LYS_WM_SOCKET: %q, %v", got, err)
-	}
 }
 
 type stopping struct {
@@ -495,8 +517,7 @@ func TestADispatchThatStopsLysWMIsAnswered(t *testing.T) {
 		}
 		answered := make(chan error, 1)
 		go func() {
-			_, err := Do(path, Request{Request: wmipc.KindDispatch, Action: "exit"})
-			answered <- err
+			answered <- wmclient.New(path).Dispatch(context.Background(), "exit")
 		}()
 		if err := errors.Join(l.Run(), s.Close(), l.Close()); err != nil {
 			t.Fatal(err)
@@ -509,7 +530,7 @@ func TestADispatchThatStopsLysWMIsAnswered(t *testing.T) {
 
 func TestAWakeupWithoutAChangeBuildsNoSnapshot(t *testing.T) {
 	r := start(t)
-	_, stop := watch(t, r.path)
+	_, stop := r.watch()
 	defer stop()
 	count := func() int {
 		n := make(chan int, 1)
@@ -537,17 +558,14 @@ func TestAWakeupWithoutAChangeBuildsNoSnapshot(t *testing.T) {
 
 func TestOutputsAreCreatedAndRemovedOnTheLoop(t *testing.T) {
 	r := start(t)
-	got, err := Do(r.path, Request{Request: wmipc.KindCreateOutput, Name: "VIRT-1", Mode: &wmipc.Mode{Width: 1920, Height: 1080, RefreshMHz: 60000}, Scale: 1.5})
-	var o CreatedOutput
-	if err != nil || json.Unmarshal(got, &o) != nil || o.Name != "VIRT-1" {
-		t.Fatalf("createoutput gave %s, %v", got, err)
+	name, err := r.client().CreateOutput(t.Context(), wmipc.CreateOutputParams{Name: "VIRT-1", Mode: wmipc.Mode{Width: 1920, Height: 1080, RefreshMHz: 60000}, Scale: 1.5})
+	if err != nil || name != "VIRT-1" {
+		t.Fatalf("create_output gave %q, %v", name, err)
 	}
-	if got, err := Do(r.path, Request{Request: wmipc.KindRemoveOutput, Name: "VIRT-1"}); err != nil || got != nil {
-		t.Fatalf("removeoutput gave %s, %v", got, err)
+	if err := r.client().RemoveOutput(t.Context(), "VIRT-1"); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := Do(r.path, Request{Request: wmipc.KindRemoveOutput, Name: "DP-1"}); err == nil || err.Error() != "lys-wm: no virtual output DP-1" {
-		t.Fatalf("removing an output that is not virtual: %v", err)
-	}
+	r.refuses(`{"request":"remove_output","params":{"name":"DP-1"}}`, wmipc.CodeRefused, "no virtual output DP-1")
 	r.do(func(f *fake) {
 		want := OutputSpec{Name: "VIRT-1", Size: image.Pt(1920, 1080), RefreshMHz: 60000, Scale: 1.5}
 		if len(f.created) != 1 || f.created[0] != want || len(f.removed) != 1 {
@@ -558,14 +576,14 @@ func TestOutputsAreCreatedAndRemovedOnTheLoop(t *testing.T) {
 
 func TestABatchRunsInOrderAndStopsAtTheFirstFailure(t *testing.T) {
 	r := start(t)
-	if _, err := Do(r.path, Request{Request: wmipc.KindDispatch, Actions: []string{"submap a", "submap b"}}); err != nil {
+	if err := r.client().Dispatch(t.Context(), "submap a", "submap b"); err != nil {
 		t.Fatal(err)
 	}
-	_, err := Do(r.path, Request{Request: wmipc.KindDispatch, Actions: []string{"submap c", "kill", "submap d"}})
+	err := r.client().Dispatch(t.Context(), "submap c", "kill", "submap d")
 	if err == nil || !strings.Contains(err.Error(), "action 1 (kill): nothing to kill") {
 		t.Fatalf("a batch failing at its second action: %v", err)
 	}
-	_, err = Do(r.path, Request{Request: wmipc.KindDispatch, Actions: []string{"submap e", "fly up"}})
+	err = r.client().Dispatch(t.Context(), "submap e", "fly up")
 	if err == nil || !strings.Contains(err.Error(), `action 1 (fly up)`) {
 		t.Fatalf("a batch with an unknown action: %v", err)
 	}
@@ -578,57 +596,46 @@ func TestABatchRunsInOrderAndStopsAtTheFirstFailure(t *testing.T) {
 			t.Errorf("dispatched %v, want %v", got, want)
 		}
 	})
-	if _, err := Do(r.path, Request{Request: wmipc.KindDispatch, Action: "submap a", Actions: []string{"submap b"}}); err == nil {
-		t.Fatal("a dispatch with both an action and actions was accepted")
-	}
 }
 
 func TestAWatchWithASnapshotStartsWithTheState(t *testing.T) {
 	r := start(t)
 	r.do(func(f *fake) {
-		f.snap.Outputs = []Output{{Name: "DP-1", Workspace: 1, Focused: true}}
-		f.snap.Windows = []Window{{ID: 1, Title: "one", Focused: true}}
-		f.snap.Layers = []Layer{{ID: 4, Namespace: "bar", Layer: LayerTop, Output: "DP-1"}}
+		f.snap.Outputs = []wmipc.Output{{Name: "DP-1", Workspace: 1, Focused: true}}
+		f.snap.Windows = []wmipc.WindowDetails{{ID: 1, Title: "one", Focused: true}}
+		f.snap.Layers = []wmipc.Layer{{ID: 4, Namespace: "bar", Layer: wmipc.LayerTop, Output: "DP-1"}}
 	})
-	stream, err := Subscribe(r.path, true)
+	stream, err := r.client().WatchSnapshot(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer stream.Close()
-	r.do(func(f *fake) { f.snap.Windows = append(f.snap.Windows, Window{ID: 2, Title: "two"}) })
-	var got []string
+	r.do(func(f *fake) { f.snap.Windows = append(f.snap.Windows, wmipc.WindowDetails{ID: 2, Title: "two"}) })
+	var got []wmipc.EventKind
 	for len(got) < 7 {
-		line, err := stream.Next()
+		e, err := stream.Next()
 		if err != nil {
 			t.Fatal(err)
 		}
-		var e struct{ Event string }
-		if err := json.Unmarshal(line, &e); err != nil {
-			t.Fatal(err)
-		}
-		got = append(got, e.Event)
+		got = append(got, wmipc.KindOf(e))
 	}
-	if want := []string{"output", "workspace", "focusedoutput", "open", "focus", "layer", "open"}; !slices.Equal(got, want) {
+	if want := []wmipc.EventKind{wmipc.EventOutput, wmipc.EventWorkspace, wmipc.EventFocusedOutput, wmipc.EventOpen, wmipc.EventFocus, wmipc.EventLayer, wmipc.EventOpen}; !slices.Equal(got, want) {
 		t.Fatalf("events %v, want %v", got, want)
 	}
-	if _, err := Do(r.path, Request{Request: wmipc.KindWindows, Snapshot: true}); err == nil {
-		t.Fatal("a query took a snapshot flag")
-	}
+	r.refuses(`{"request":"windows","params":{"snapshot":true}}`, wmipc.CodeInvalid, `unknown field "snapshot"`)
 }
 
 func TestLayersAndDevicesAreQueries(t *testing.T) {
 	r := start(t)
 	r.do(func(f *fake) {
-		f.snap.Layers = []Layer{{ID: 4, Namespace: "bar", Layer: LayerTop, Output: "DP-1", Rect: wmipc.Rect{Width: 100, Height: 30}, Keyboard: KeyboardOnDemand}}
-		f.snap.Devices = []Device{{Name: "kbd", Capabilities: []wmipc.Capability{wmipc.CapKeyboard}, Class: wmipc.ClassNone, Layout: &wmipc.Layout{Name: "Danish"}}}
+		f.snap.Layers = []wmipc.Layer{{ID: 4, Namespace: "bar", Layer: wmipc.LayerTop, Output: "DP-1", Rect: wmipc.Rect{Width: 100, Height: 30}, Keyboard: wmipc.KeyboardOnDemand}}
+		f.snap.Devices = []wmipc.DeviceDetails{{Name: "kbd", Capabilities: []wmipc.Capability{wmipc.CapKeyboard}, Class: wmipc.ClassNone, Layout: &wmipc.Layout{Name: "Danish"}}}
 	})
 	for kind, want := range map[wmipc.Kind]string{
 		wmipc.KindLayers:  `[{"id":4,"namespace":"bar","layer":"top","output":"DP-1","rect":{"x":0,"y":0,"width":100,"height":30},"keyboard_interactivity":"on_demand"}]`,
 		wmipc.KindDevices: `[{"name":"kbd","capabilities":["keyboard"],"class":"none","layout":{"index":0,"name":"Danish"}}]`,
 	} {
-		if got, err := Do(r.path, Request{Request: kind}); err != nil || string(got) != want {
-			t.Errorf("%s: %s, %v; want %s", kind, got, err, want)
-		}
+		r.answers(kind, want)
 	}
 }
 
@@ -640,26 +647,23 @@ func TestPickWindowAnswersWithThePickAndCancelsWhenTheClientLeaves(t *testing.T)
 	}
 	answered := make(chan string, 1)
 	go func() {
-		got, err := Do(r.path, Request{Request: wmipc.KindPickWindow})
-		answered <- fmt.Sprint(string(got), err)
+		answered <- fmt.Sprint(r.client().PickWindow(context.Background()))
 	}()
 	awaitPick()
-	if _, err := Do(r.path, Request{Request: wmipc.KindPickWindow}); err == nil || !strings.Contains(err.Error(), "a pick is running") {
-		t.Fatalf("a second pick: %v", err)
-	}
+	r.refuses(`{"request":"pick_window"}`, wmipc.CodeRefused, "a pick is running")
 	r.do(func(f *fake) {
 		id := wm.WindowID(6)
 		f.pick(&id, nil)
 		f.pick = nil
 	})
-	if got := <-answered; got != "6<nil>" {
+	if got := <-answered; got != "6 <nil>" {
 		t.Fatalf("pick answered %s", got)
 	}
 	c, err := net.Dial("unix", r.path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Write([]byte(`{"request":"pickwindow"}` + "\n")); err != nil {
+	if _, err := c.Write([]byte(`{"request":"pick_window"}` + "\n")); err != nil {
 		t.Fatal(err)
 	}
 	awaitPick()

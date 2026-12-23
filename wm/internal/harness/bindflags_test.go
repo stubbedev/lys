@@ -9,11 +9,11 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/binds"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	chgs "github.com/stubbedev/lys/wm/internal/protocol/client/hyprlandglobalshortcuts"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 )
@@ -215,18 +215,18 @@ func TestBindsAreQueriedAndAnnouncedOnReload(t *testing.T) {
 		comp = c
 		return nil
 	})
-	got := query[[]ipc.Bind](h, wmipc.KindBinds)
-	want := []ipc.Bind{
+	got := query(h, (*wmclient.Client).BindDetails)
+	want := []wmipc.BindDetails{
 		{Chord: "SUPER", Action: "exec launcher", Description: "Open the launcher", Flags: []string{"release"}},
 		{Chord: "SUPER + Q", Action: "kill", Flags: []string{"release", "inhibit_proof"}, CooldownMS: 250},
 	}
-	if !slices.EqualFunc(got, want, func(a, b ipc.Bind) bool { return fmt.Sprint(a) == fmt.Sprint(b) }) {
+	if !slices.EqualFunc(got, want, func(a, b wmipc.BindDetails) bool { return fmt.Sprint(a) == fmt.Sprint(b) }) {
 		t.Fatalf("binds %+v, want %+v", got, want)
 	}
 	lines := h.watch()
 	h.Do(func(*headless.Backend, *compositor.Compositor) error { return comp.Reconfigure(next) })
 	expectEvent(t, lines, `{"event":"binds","binds":[{"submap":"","chord":"SUPER + R","action":"reload","description":"Reload the config","flags":[]}]}`)
-	if got := query[[]ipc.Bind](h, wmipc.KindBinds); len(got) != 1 || !strings.Contains(got[0].Description, "Reload") {
+	if got := query(h, (*wmclient.Client).BindDetails); len(got) != 1 || !strings.Contains(got[0].Description, "Reload") {
 		t.Fatalf("binds after the reload: %+v", got)
 	}
 }

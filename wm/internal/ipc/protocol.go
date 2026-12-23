@@ -1,18 +1,16 @@
 // Package ipc serves lys-wm's state, actions and events over a Unix socket as
-// JSON lines, for lys-wmctl, bars and scripts.
+// JSON lines: the server side of lib/wmipc.
 package ipc
 
 import (
 	"bufio"
-	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"image"
-	"math"
 	"net"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -22,52 +20,11 @@ import (
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
-type Request struct {
-	Request  wmipc.Kind  `json:"request"`
-	Action   string      `json:"action,omitempty"`
-	Actions  []string    `json:"actions,omitempty"`
-	Snapshot bool        `json:"snapshot,omitempty"`
-	Window   wm.WindowID `json:"window,omitempty"`
-	Size     int         `json:"size,omitempty"`
-	Binary   string      `json:"binary,omitempty"`
-	Notice   bool        `json:"notice,omitempty"`
-	Name     string      `json:"name,omitempty"`
-	Mode     *wmipc.Mode `json:"mode,omitempty"`
-	Scale    float64     `json:"scale,omitempty"`
-
-	WorkspaceLayout *wmipc.WorkspaceLayout `json:"workspace_layout,omitempty"`
-}
-
 type OutputSpec struct {
 	Name       string
 	Size       image.Point
 	RefreshMHz int32
 	Scale      float64
-}
-
-type CreatedOutput struct {
-	Name string `json:"name"`
-}
-
-type UpgradeRequest struct {
-	Binary string
-	Notice bool
-}
-
-type UpgradeResult struct {
-	PID       int    `json:"pid"`
-	Binary    string `json:"binary"`
-	Clients   int    `json:"clients"`
-	Windows   int    `json:"windows"`
-	Unchanged bool   `json:"unchanged,omitempty"`
-	Refused   string `json:"refused,omitempty"`
-}
-
-var ErrBadRequest = errors.New("ipc: bad request")
-
-type iconRequest struct {
-	window wm.WindowID
-	size   int
 }
 
 type request interface {
@@ -76,14 +33,16 @@ type request interface {
 
 type queryRequest struct {
 	kind   wmipc.Kind
-	answer func(Snapshot) any
+	answer func(Snapshot) (any, error)
 }
 
-type watchRequest struct{ snapshot bool }
+type watchRequest wmipc.WatchParams
+
+type iconRequest wmipc.IconParams
 
 type pickRequest struct{}
 
-type upgradeRequest UpgradeRequest
+type upgradeRequest wmipc.UpgradeParams
 
 type captureRequest struct{}
 
@@ -93,19 +52,31 @@ type dispatchRequest struct{ actions []wm.Action }
 
 type createOutputRequest struct{ spec OutputSpec }
 
-type removeOutputRequest struct{ name string }
+type removeOutputRequest wmipc.RemoveOutputParams
 
 type requestKind struct {
 	kind  wmipc.Kind
-	parse func(Request) (request, error)
+	parse func(params jsontext.Value) (request, error)
 }
 
-func query(k wmipc.Kind, answer func(Snapshot) any) requestKind {
-	return requestKind{k, func(Request) (request, error) { return queryRequest{kind: k, answer: answer}, nil }}
+func with[P any](k wmipc.Kind, parse func(P) (request, error)) requestKind {
+	return requestKind{k, func(raw jsontext.Value) (request, error) {
+		var params P
+		if len(raw) > 0 {
+			if err := decodeStrictly(raw, &params); err != nil {
+				return nil, fmt.Errorf("the params: %w", err)
+			}
+		}
+		return parse(params)
+	}}
 }
 
 func plain(k wmipc.Kind, r request) requestKind {
-	return requestKind{k, func(Request) (request, error) { return r, nil }}
+	return with(k, func(wmipc.None) (request, error) { return r, nil })
+}
+
+func query(k wmipc.Kind, answer func(Snapshot) any) requestKind {
+	return plain(k, queryRequest{kind: k, answer: func(s Snapshot) (any, error) { return answer(s), nil }})
 }
 
 var requestKinds = []requestKind{
@@ -113,12 +84,7 @@ var requestKinds = []requestKind{
 	query(wmipc.KindOutputs, func(s Snapshot) any { return nonNil(s.Outputs) }),
 	query(wmipc.KindWorkspaces, func(s Snapshot) any { return nonNil(s.Workspaces) }),
 	query(wmipc.KindWindows, func(s Snapshot) any { return nonNil(s.Windows) }),
-	query(wmipc.KindActiveWindow, func(s Snapshot) any {
-		if w, ok := s.active(); ok {
-			return w
-		}
-		return nil
-	}),
+	plain(wmipc.KindActiveWindow, queryRequest{kind: wmipc.KindActiveWindow, answer: activeWindow}),
 	query(wmipc.KindSubmap, func(s Snapshot) any { return s.Submap }),
 	query(wmipc.KindLayout, func(s Snapshot) any { return s.KeyboardLayouts.Layout() }),
 	query(wmipc.KindKeyboardLayouts, func(s Snapshot) any {
@@ -126,19 +92,15 @@ var requestKinds = []requestKind{
 	}),
 	query(wmipc.KindLocks, func(s Snapshot) any { return s.Locks }),
 	query(wmipc.KindReducedMotion, func(s Snapshot) any { return s.ReducedMotion }),
-	{wmipc.KindDispatch, parseDispatch},
-	{wmipc.KindWatch, func(raw Request) (request, error) { return watchRequest{snapshot: raw.Snapshot}, nil }},
-	{wmipc.KindIcon, func(raw Request) (request, error) { return iconRequest{window: raw.Window, size: raw.Size}, nil }},
+	with(wmipc.KindDispatch, parseDispatch),
+	with(wmipc.KindWatch, func(p wmipc.WatchParams) (request, error) { return watchRequest(p), nil }),
+	with(wmipc.KindIcon, parseIcon),
 	query(wmipc.KindOverview, func(s Snapshot) any { return s.Overview }),
 	query(wmipc.KindScratchpads, func(s Snapshot) any { return nonNil(s.Scratchpads) }),
-	query(wmipc.KindConfigProblems, func(s Snapshot) any {
-		return ConfigProblems{Rejected: s.ConfigProblems.Rejected, Messages: nonNil(s.ConfigProblems.Messages)}
-	}),
-	{wmipc.KindUpgrade, func(raw Request) (request, error) {
-		return upgradeRequest{Binary: raw.Binary, Notice: raw.Notice}, nil
-	}},
-	{wmipc.KindCreateOutput, parseCreateOutput},
-	{wmipc.KindRemoveOutput, parseRemoveOutput},
+	query(wmipc.KindConfigProblems, func(s Snapshot) any { return listed(s.ConfigProblems) }),
+	with(wmipc.KindUpgrade, parseUpgrade),
+	with(wmipc.KindCreateOutput, parseCreateOutput),
+	with(wmipc.KindRemoveOutput, parseRemoveOutput),
 	plain(wmipc.KindCapture, captureRequest{}),
 	query(wmipc.KindLayers, func(s Snapshot) any { return nonNil(s.Layers) }),
 	query(wmipc.KindDevices, func(s Snapshot) any { return nonNil(s.Devices) }),
@@ -148,99 +110,95 @@ var requestKinds = []requestKind{
 	query(wmipc.KindFlips, func(s Snapshot) any { return nonNil(s.Flips) }),
 	plain(wmipc.KindBinary, binaryRequest{}),
 	plain(wmipc.KindWorkspaceLayouts, workspaceLayoutsRequest{}),
-	{wmipc.KindSetWorkspaceLayout, parseSetWorkspaceLayout},
+	with(wmipc.KindSetWorkspaceLayout, parseSetWorkspaceLayout),
+}
+
+func decodeStrictly(line []byte, into any) error {
+	err := json.Unmarshal(line, into, json.RejectUnknownMembers(true))
+	if at, unknown := errors.AsType[*json.SemanticError](err); unknown && errors.Is(at.Err, json.ErrUnknownName) {
+		return fmt.Errorf("unknown field %q", at.JSONPointer.LastToken())
+	}
+	return err
 }
 
 func parseRequest(line []byte) (request, error) {
-	var raw Request
-	dec := json.NewDecoder(bytes.NewReader(line))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&raw); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrBadRequest, err)
+	var raw wmipc.Request[jsontext.Value]
+	if err := decodeStrictly(line, &raw); err != nil {
+		return nil, fmt.Errorf("%w: %w", wmipc.ErrInvalid, err)
 	}
 	i := slices.IndexFunc(requestKinds, func(k requestKind) bool { return k.kind == raw.Request })
 	if i < 0 {
-		return nil, fmt.Errorf("%w: unknown request %q (known: %s)", ErrBadRequest, raw.Request, kindList())
+		return nil, fmt.Errorf("%w %q (known: %s)", wmipc.ErrUnknownRequest, raw.Request, kindList())
 	}
-	if (raw.Request == wmipc.KindDispatch) != ((raw.Action != "") != (len(raw.Actions) > 0)) {
-		return nil, fmt.Errorf("%w: only dispatch takes an action or a list of actions, and it needs exactly one of them", ErrBadRequest)
+	req, err := requestKinds[i].parse(raw.Params)
+	if err != nil {
+		return nil, invalid(raw.Request, err)
 	}
-	if raw.Snapshot && raw.Request != wmipc.KindWatch {
-		return nil, fmt.Errorf("%w: only watch takes a snapshot", ErrBadRequest)
-	}
-	icon := raw.Window != 0 && raw.Size > 0
-	if raw.Request == wmipc.KindIcon && !icon || raw.Request != wmipc.KindIcon && (raw.Window != 0 || raw.Size != 0) {
-		return nil, fmt.Errorf("%w: only icon takes a window and a size, and it needs both, the size above 0", ErrBadRequest)
-	}
-	if (raw.Request == wmipc.KindUpgrade) != (raw.Binary != "") {
-		return nil, fmt.Errorf("%w: only upgrade takes a binary, and it needs one", ErrBadRequest)
-	}
-	if raw.Request != wmipc.KindUpgrade && raw.Notice {
-		return nil, fmt.Errorf("%w: only upgrade takes notice", ErrBadRequest)
-	}
-	if raw.Request != wmipc.KindCreateOutput && raw.Request != wmipc.KindRemoveOutput && (raw.Name != "" || raw.Mode != nil || raw.Scale != 0) {
-		return nil, fmt.Errorf("%w: only createoutput and removeoutput take a name, and only createoutput a mode and a scale", ErrBadRequest)
-	}
-	if (raw.Request == wmipc.KindSetWorkspaceLayout) != (raw.WorkspaceLayout != nil) {
-		return nil, fmt.Errorf("%w: only setworkspacelayout takes a workspace_layout, and it needs one", ErrBadRequest)
-	}
-	return requestKinds[i].parse(raw)
+	return req, nil
 }
 
-func parseDispatch(raw Request) (request, error) {
-	if raw.Action != "" {
-		raw.Actions = []string{raw.Action}
+func invalid(kind wmipc.Kind, err error) error {
+	if _, coded := errors.AsType[*wmipc.Error](err); coded {
+		return fmt.Errorf("%s: %w", kind, err)
 	}
-	actions := make([]wm.Action, len(raw.Actions))
-	for i, text := range raw.Actions {
+	return fmt.Errorf("%w: %s: %w", wmipc.ErrInvalid, kind, err)
+}
+
+func activeWindow(s Snapshot) (any, error) {
+	if w, ok := s.active(); ok {
+		return w, nil
+	}
+	return nil, wmipc.NotFound("no window has the focus")
+}
+
+func parseDispatch(p wmipc.DispatchParams) (request, error) {
+	if len(p.Actions) == 0 {
+		return nil, errors.New("needs at least one action")
+	}
+	actions := make([]wm.Action, len(p.Actions))
+	for i, text := range p.Actions {
 		a, err := wm.ParseAction(text)
 		if err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrBadRequest, batchError(len(raw.Actions), i, text, err))
+			return nil, batchError(len(p.Actions), i, text, err)
 		}
 		actions[i] = a
 	}
 	return dispatchRequest{actions: actions}, nil
 }
 
-func parseCreateOutput(raw Request) (request, error) {
-	m := raw.Mode
-	if m == nil || m.Width <= 0 || m.Height <= 0 || m.RefreshMHz <= 0 {
-		return nil, fmt.Errorf("%w: createoutput needs a mode with a width, a height and a refresh_mhz above 0", ErrBadRequest)
+func parseIcon(p wmipc.IconParams) (request, error) {
+	if p.Window == 0 || p.Size <= 0 {
+		return nil, errors.New("needs a window and a size above 0")
+	}
+	return iconRequest(p), nil
+}
+
+func parseUpgrade(p wmipc.UpgradeParams) (request, error) {
+	if p.Binary == "" {
+		return nil, errors.New("needs a binary")
+	}
+	return upgradeRequest(p), nil
+}
+
+func parseCreateOutput(p wmipc.CreateOutputParams) (request, error) {
+	m := p.Mode
+	if m.Width <= 0 || m.Height <= 0 || m.RefreshMHz <= 0 {
+		return nil, errors.New("needs a mode with a width, a height and a refresh_mhz above 0")
 	}
 	if err := virtual.Fits(backend.Mode{Size: image.Pt(m.Width, m.Height), RefreshMHz: m.RefreshMHz}); err != nil {
-		return nil, fmt.Errorf("%w: createoutput: %w", ErrBadRequest, err)
+		return nil, err
 	}
-	if raw.Scale < 0 {
-		return nil, fmt.Errorf("%w: createoutput's scale %g is negative", ErrBadRequest, raw.Scale)
+	if p.Scale < 0 {
+		return nil, fmt.Errorf("scale %g is negative", p.Scale)
 	}
-	return createOutputRequest{spec: OutputSpec{Name: raw.Name, Size: image.Pt(m.Width, m.Height), RefreshMHz: m.RefreshMHz, Scale: raw.Scale}}, nil
+	return createOutputRequest{spec: OutputSpec{Name: p.Name, Size: image.Pt(m.Width, m.Height), RefreshMHz: m.RefreshMHz, Scale: p.Scale}}, nil
 }
 
-func parseRemoveOutput(raw Request) (request, error) {
-	if raw.Name == "" || raw.Mode != nil || raw.Scale != 0 {
-		return nil, fmt.Errorf("%w: removeoutput takes the name of the output and nothing else", ErrBadRequest)
+func parseRemoveOutput(p wmipc.RemoveOutputParams) (request, error) {
+	if p.Name == "" {
+		return nil, errors.New("needs the name of the output")
 	}
-	return removeOutputRequest{name: raw.Name}, nil
-}
-
-func ParseMode(s string) (wmipc.Mode, error) {
-	size, rate, hasRate := strings.Cut(s, "@")
-	w, h, ok := strings.Cut(size, "x")
-	width, errW := strconv.Atoi(w)
-	height, errH := strconv.Atoi(h)
-	if !ok || errW != nil || errH != nil || width <= 0 || height <= 0 {
-		return wmipc.Mode{}, fmt.Errorf("ipc: mode %q is not <width>x<height>[@<hz>]", s)
-	}
-	m := wmipc.Mode{Width: width, Height: height}
-	if !hasRate {
-		return m, nil
-	}
-	hz, err := strconv.ParseFloat(rate, 64)
-	if err != nil || !(hz > 0 && hz*1000 <= math.MaxInt32) {
-		return wmipc.Mode{}, fmt.Errorf("ipc: mode %q has no refresh rate in hertz above 0 after the @", s)
-	}
-	m.RefreshMHz = int32(math.Round(hz * 1000))
-	return m, nil
+	return removeOutputRequest(p), nil
 }
 
 func kindList() string {
@@ -259,153 +217,24 @@ func RectangleOf(r wmipc.Rect) image.Rectangle {
 	return image.Rect(r.X, r.Y, r.X+r.Width, r.Y+r.Height)
 }
 
-type Output struct {
-	Name         string                   `json:"name"`
-	Description  string                   `json:"description"`
-	Rect         wmipc.Rect               `json:"rect"`
-	Scale        float64                  `json:"scale"`
-	Mode         wmipc.Mode               `json:"mode"`
-	Workspace    wm.WorkspaceID           `json:"workspace"`
-	Focused      bool                     `json:"focused"`
-	Powered      bool                     `json:"powered"`
-	Shader       string                   `json:"shader,omitempty"`
-	ShaderError  string                   `json:"shader_error,omitempty"`
-	HDR          bool                     `json:"hdr,omitempty"`
-	Zoom         float64                  `json:"zoom,omitempty"`
-	Transform    string                   `json:"transform,omitempty"`
-	MirrorOf     string                   `json:"mirror_of,omitempty"`
-	Capabilities wmipc.OutputCapabilities `json:"capabilities"`
-	Primary      bool                     `json:"primary,omitempty"`
-}
-
-type Workspace struct {
-	ID      wm.WorkspaceID `json:"id"`
-	Name    string         `json:"name,omitempty"`
-	Output  string         `json:"output"`
-	Windows int            `json:"windows"`
-	Visible bool           `json:"visible"`
-	Focused bool           `json:"focused"`
-}
-
-type Scratchpad struct {
-	Name    wm.ScratchpadName `json:"name"`
-	Output  string            `json:"output"`
-	Shown   bool              `json:"shown"`
-	Windows int               `json:"windows"`
-}
-
-type Window struct {
-	ID             wm.WindowID       `json:"id"`
-	AppID          string            `json:"app_id"`
-	Title          string            `json:"title"`
-	PID            int32             `json:"pid"`
-	Workspace      wm.WorkspaceID    `json:"workspace"`
-	Scratchpad     wm.ScratchpadName `json:"scratchpad,omitempty"`
-	Output         string            `json:"output"`
-	Rect           wmipc.Rect        `json:"rect"`
-	Floating       bool              `json:"floating"`
-	Fullscreen     bool              `json:"fullscreen"`
-	Maximized      bool              `json:"maximized"`
-	ClientFull     bool              `json:"client_fullscreen"`
-	Pinned         bool              `json:"pinned"`
-	Minimized      bool              `json:"minimized"`
-	Asleep         bool              `json:"asleep"`
-	Urgent         bool              `json:"urgent"`
-	Unresponsive   bool              `json:"unresponsive"`
-	Focused        bool              `json:"focused"`
-	InhibitsKeys   bool              `json:"inhibits_shortcuts"`
-	ContentType    wm.ContentType    `json:"content_type"`
-	ContentSource  wm.ContentSource  `json:"content_source"`
-	Icon           *Icon             `json:"icon"`
-	Stack          *int              `json:"stack,omitempty"`
-	SwallowedBy    wm.WindowID       `json:"swallowed_by,omitempty"`
-	FocusTimestamp uint64            `json:"focus_timestamp"`
-	Group          *Group            `json:"group"`
-}
-
-type Group struct {
-	ID     uint64 `json:"id"`
-	Layout string `json:"layout"`
-	Index  int    `json:"index"`
-}
-
-type LayerLevel string
-
-const (
-	LayerBackground LayerLevel = "background"
-	LayerBottom     LayerLevel = "bottom"
-	LayerTop        LayerLevel = "top"
-	LayerOverlay    LayerLevel = "overlay"
-)
-
-type KeyboardInteractivity string
-
-const (
-	KeyboardNone      KeyboardInteractivity = "none"
-	KeyboardExclusive KeyboardInteractivity = "exclusive"
-	KeyboardOnDemand  KeyboardInteractivity = "on_demand"
-)
-
-type Layer struct {
-	ID        uint64                `json:"id"`
-	Namespace string                `json:"namespace"`
-	Layer     LayerLevel            `json:"layer"`
-	Output    string                `json:"output"`
-	Rect      wmipc.Rect            `json:"rect"`
-	Keyboard  KeyboardInteractivity `json:"keyboard_interactivity"`
-}
-
-type CastKind string
-
-const (
-	CastNone   CastKind = "none"
-	CastWindow CastKind = "window"
-	CastOutput CastKind = "output"
-)
-
-type CastTarget struct {
-	Kind   CastKind    `json:"kind"`
-	Window wm.WindowID `json:"window,omitempty"`
-	Output string      `json:"output,omitempty"`
-}
-
-type Device struct {
-	Name         string             `json:"name"`
-	Capabilities []wmipc.Capability `json:"capabilities"`
-	Class        wmipc.DeviceClass  `json:"class"`
-	Layout       *wmipc.Layout      `json:"layout,omitempty"`
-}
-
-type Icon struct {
-	Serial uint64 `json:"serial"`
-	Name   string `json:"name,omitempty"`
-	Sizes  []int  `json:"sizes,omitempty"`
-}
-
-func (i *Icon) serial() uint64 {
+func iconSerial(i *wmipc.Icon) uint64 {
 	if i == nil {
 		return 0
 	}
 	return i.Serial
 }
 
-type IconImage struct {
-	Size  int    `json:"size"`
-	Scale int    `json:"scale"`
-	PNG   []byte `json:"png"`
-}
-
 type Snapshot struct {
-	Outputs         []Output
-	Workspaces      []Workspace
-	Scratchpads     []Scratchpad
+	Outputs         []wmipc.Output
+	Workspaces      []wmipc.Workspace
+	Scratchpads     []wmipc.Scratchpad
 	ShowDesktop     []string
-	Windows         []Window
-	Layers          []Layer
-	CastTarget      CastTarget
-	Devices         []Device
-	Binds           []Bind
-	Flips           []OutputFlips
+	Windows         []wmipc.WindowDetails
+	Layers          []wmipc.Layer
+	CastTarget      wmipc.CastTarget
+	Devices         []wmipc.DeviceDetails
+	Binds           []wmipc.BindDetails
+	Flips           []wmipc.OutputFlips
 	MRU             []wm.WindowID
 	Switcher        *Switcher
 	Submap          string
@@ -413,25 +242,19 @@ type Snapshot struct {
 	Locks           wmipc.Locks
 	ReducedMotion   bool
 	Overview        bool
-	ConfigProblems  ConfigProblems
+	ConfigProblems  wmipc.ConfigProblems
 }
 
-type OutputFlips struct {
-	Output string `json:"output"`
-	Flips  uint64 `json:"flips"`
-}
-
-type ConfigProblems struct {
-	Rejected bool     `json:"rejected"`
-	Messages []string `json:"messages"`
-}
-
-func (s Snapshot) active() (Window, bool) {
-	i := slices.IndexFunc(s.Windows, func(w Window) bool { return w.Focused })
+func (s Snapshot) active() (wmipc.WindowDetails, bool) {
+	i := slices.IndexFunc(s.Windows, func(w wmipc.WindowDetails) bool { return w.Focused })
 	if i < 0 {
-		return Window{}, false
+		return wmipc.WindowDetails{}, false
 	}
 	return s.Windows[i], true
+}
+
+func listed(p wmipc.ConfigProblems) wmipc.ConfigProblems {
+	return wmipc.ConfigProblems{Rejected: p.Rejected, Messages: nonNil(p.Messages)}
 }
 
 func nonNil[T any](s []T) []T {
@@ -448,31 +271,20 @@ func batchError(n, i int, action string, err error) error {
 	return fmt.Errorf("action %d (%s): %w", i, action, err)
 }
 
-type Bind struct {
-	Submap      string   `json:"submap"`
-	Chord       string   `json:"chord"`
-	Action      string   `json:"action"`
-	Description string   `json:"description"`
-	Flags       []string `json:"flags"`
-	LongPressMS int64    `json:"long_press_ms,omitempty"`
-	CooldownMS  int64    `json:"cooldown_ms,omitempty"`
-}
-
-func BindOf(b binds.Bind) Bind {
-	return Bind{
+func BindOf(b binds.Bind) wmipc.BindDetails {
+	return wmipc.BindDetails{
 		Submap: b.Submap, Chord: b.Text, Action: b.Action.String(), Description: b.Description, Flags: b.Flags.Names(),
 		LongPressMS: b.Flags.LongPress.Milliseconds(), CooldownMS: b.Flags.Cooldown.Milliseconds(),
 	}
 }
 
-func sameBinds(a, b []Bind) bool {
-	return slices.EqualFunc(a, b, func(x, y Bind) bool {
-		return x.Submap == y.Submap && x.Chord == y.Chord && x.Action == y.Action && x.Description == y.Description &&
-			x.LongPressMS == y.LongPressMS && x.CooldownMS == y.CooldownMS && slices.Equal(x.Flags, y.Flags)
+func sameBinds(a, b []wmipc.BindDetails) bool {
+	return slices.EqualFunc(a, b, func(x, y wmipc.BindDetails) bool {
+		return x.Bind == y.Bind && x.LongPressMS == y.LongPressMS && x.CooldownMS == y.CooldownMS && slices.Equal(x.Flags, y.Flags)
 	})
 }
 
 type Switcher struct {
-	Selected wm.WindowID `json:"selected"`
-	Title    string      `json:"title"`
+	Selected wm.WindowID
+	Title    string
 }

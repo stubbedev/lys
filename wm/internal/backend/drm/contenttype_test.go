@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/render/soft"
-	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
 func contentTypeOf(c commit) (uint64, bool) {
@@ -38,15 +38,15 @@ func TestTheContentTypeReachesTheConnectorOnlyWhenItChanges(t *testing.T) {
 	if _, ok := contentTypeOf(r.nextFrame(o)); ok {
 		t.Fatal("a flip restated an unchanged content type")
 	}
-	o.SetContentType(wm.ContentGame)
-	o.SetContentType(wm.ContentGame)
+	o.SetContentType(wmipc.ContentGame)
+	o.SetContentType(wmipc.ContentGame)
 	if v, ok := contentTypeOf(r.nextFrame(o)); !ok || v != 4 {
 		t.Fatalf("a game filling the output set content type %d (%v), want Game", v, ok)
 	}
 	if _, ok := contentTypeOf(r.nextFrame(o)); ok {
 		t.Fatal("the game's next frame set the content type again")
 	}
-	o.SetContentType(wm.ContentNone)
+	o.SetContentType(wmipc.ContentNone)
 	r.dev.commits = nil
 	k := clientBuffer(7, fourcc.Linear)
 	if !r.scanout(o, k, false) {
@@ -63,7 +63,7 @@ func TestAConnectorWithoutAContentTypeNeverCarriesOne(t *testing.T) {
 		return &fakeAlloc{soft: soft.New()}
 	})
 	o := r.lit()
-	o.SetContentType(wm.ContentGame)
+	o.SetContentType(wmipc.ContentGame)
 	if o.contentDirty {
 		t.Fatal("a content type is pending on a connector without the property")
 	}
@@ -81,9 +81,9 @@ func TestAGameGoingFullscreenSetsVRRAndItsContentTypeInOneCommit(t *testing.T) {
 	r.nextFrame(o)
 	for _, tc := range []struct {
 		on      bool
-		content wm.ContentType
+		content wmipc.ContentType
 		want    uint64
-	}{{true, wm.ContentGame, 1}, {false, wm.ContentNone, 0}} {
+	}{{true, wmipc.ContentGame, 1}, {false, wmipc.ContentNone, 0}} {
 		o.SetContentType(tc.content)
 		if err := o.SetAdaptiveSync(tc.on); err != nil {
 			t.Fatal(err)

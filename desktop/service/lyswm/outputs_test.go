@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
+	"github.com/stubbedev/lys/lib/wmipc"
 )
 
 func outputEvent(change, name string, primary bool) string {
@@ -32,7 +33,7 @@ func expectOLED(t *testing.T, w *lyswm.OutputsWatcher, want ...string) {
 func TestOLEDOutputsAreSeededFromTheOutputs(t *testing.T) {
 	f := lyswmtest.Start(t)
 	f.Result("outputs", `[{"name":"eDP-1","capabilities":{"oled":true}},{"name":"DP-1","capabilities":{"oled":false}},{"name":"HDMI-A-1"}]`)
-	w, err := lyswm.WatchOutputs()
+	w, err := lyswm.WatchOutputs(t.Context(), f.Client())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +44,7 @@ func TestOLEDOutputsAreSeededFromTheOutputs(t *testing.T) {
 func TestOLEDOutputsFollowTheOutputEvents(t *testing.T) {
 	f := lyswmtest.Start(t)
 	f.Result("outputs", `[{"name":"eDP-1","capabilities":{"oled":true}}]`)
-	w, err := lyswm.WatchOutputs()
+	w, err := lyswm.WatchOutputs(t.Context(), f.Client())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +74,7 @@ func expectPrimary(t *testing.T, w *lyswm.OutputsWatcher, want string) {
 func TestPrimaryIsSeededFromTheOutputs(t *testing.T) {
 	f := lyswmtest.Start(t)
 	f.Result("outputs", `[{"name":"DP-1"},{"name":"HDMI-A-1","primary":true}]`)
-	w, err := lyswm.WatchOutputs()
+	w, err := lyswm.WatchOutputs(t.Context(), f.Client())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +85,7 @@ func TestPrimaryIsSeededFromTheOutputs(t *testing.T) {
 func TestNoOutputMarkedPrimaryIsNoPrimary(t *testing.T) {
 	f := lyswmtest.Start(t)
 	f.Result("outputs", `[{"name":"DP-1"},{"name":"HDMI-A-1"}]`)
-	w, err := lyswm.WatchOutputs()
+	w, err := lyswm.WatchOutputs(t.Context(), f.Client())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,8 +95,8 @@ func TestNoOutputMarkedPrimaryIsNoPrimary(t *testing.T) {
 
 func TestPrimaryFailsWhenTheSeedFails(t *testing.T) {
 	f := lyswmtest.Start(t)
-	f.Answer("outputs", `{"version":1,"error":"unknown request"}`)
-	if w, err := lyswm.WatchOutputs(); err == nil {
+	f.Reject(wmipc.KindOutputs, wmipc.ErrUnknownRequest)
+	if w, err := lyswm.WatchOutputs(t.Context(), f.Client()); err == nil {
 		w.Close()
 		t.Fatal("WatchOutputs succeeded without a seed")
 	}
@@ -104,7 +105,7 @@ func TestPrimaryFailsWhenTheSeedFails(t *testing.T) {
 func TestPrimaryFollowsTheOutputEvents(t *testing.T) {
 	f := lyswmtest.Start(t)
 	f.Result("outputs", `[{"name":"DP-1","primary":true},{"name":"HDMI-A-1"}]`)
-	w, err := lyswm.WatchOutputs()
+	w, err := lyswm.WatchOutputs(t.Context(), f.Client())
 	if err != nil {
 		t.Fatal(err)
 	}

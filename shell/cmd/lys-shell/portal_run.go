@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/cli"
 	"github.com/stubbedev/lys/shell/internal/dbuscli"
@@ -46,14 +47,15 @@ func runPortal(m *cli.Matches) error {
 	defer func() { _ = conn.Close() }()
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	if stopFollow, err := lyswm.FollowReducedMotion(cfg.SetSessionReducedMotion, cfg.ClearSessionReducedMotion); err != nil {
+	wm := wmclient.Session(os.Getenv)
+	if stopFollow, err := lyswm.FollowReducedMotion(ctx, wm, cfg.SetSessionReducedMotion, cfg.ClearSessionReducedMotion); err != nil {
 		_, _ = fmt.Fprintf(m.Stderr(), "portal: lys-wm reduced motion unavailable: %v\n", err)
 	} else {
 		defer stopFollow()
 	}
 	apps := opener.NewIndex(xdg.OS, mime.Load(xdg.OS.DataSearchPath()))
 	defer apps.Close()
-	stop, err := portal.New(portal.Deps{Conn: conn, Config: cfg, Spawner: spawn.New(), Now: time.Now, Getenv: os.Getenv, Resolve: apps.Wait}).Serve()
+	stop, err := portal.New(portal.Deps{Conn: conn, Config: cfg, Spawner: spawn.New(), Now: time.Now, Getenv: os.Getenv, Resolve: apps.Wait, WM: wm}).Serve()
 	if err != nil {
 		return fail(err)
 	}

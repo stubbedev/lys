@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/colorspace"
 	"github.com/stubbedev/lys/wm/internal/dmabuf"
@@ -15,7 +16,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/internal/surface"
-	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
 type scannedOut struct {
@@ -96,7 +96,7 @@ func (c *Compositor) showContentType(o *output.Output, lone *surface.Surface) {
 	if !ok {
 		return
 	}
-	t := wm.ContentNone
+	t := wmipc.ContentNone
 	if lone != nil {
 		t = c.contentType(lone)
 	}

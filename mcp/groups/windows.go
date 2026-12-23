@@ -11,12 +11,11 @@ import (
 )
 
 type WMSource interface {
-	Outputs() ([]wmipc.Output, error)
-	Workspaces() ([]wmipc.Workspace, error)
-	Windows() ([]wmipc.Window, error)
-	ActiveWindow() (wmipc.Window, bool, error)
-	Dispatch(string) error
-	Binds() ([]wmipc.Bind, error)
+	Workspaces(ctx context.Context) ([]wmipc.Workspace, error)
+	Windows(ctx context.Context) ([]wmipc.Window, error)
+	ActiveWindow(ctx context.Context) (wmipc.Window, error)
+	Dispatch(ctx context.Context, actions ...string) error
+	Binds(ctx context.Context) ([]wmipc.Bind, error)
 }
 
 type WindowsGroup struct {
@@ -42,7 +41,7 @@ func (g *WindowsGroup) Tools() []mcp.Tool {
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				if err := g.wm.Dispatch(action); err != nil {
+				if err := g.wm.Dispatch(ctx, action); err != nil {
 					return mcp.Result{}, err
 				}
 				return mcp.Result{Data: map[string]any{"dispatched": action}}, nil
@@ -66,7 +65,7 @@ func (g *WindowsGroup) Tools() []mcp.Tool {
 			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
-				ws, err := g.wm.Windows()
+				ws, err := g.wm.Windows(ctx)
 				if err != nil {
 					return mcp.Result{}, err
 				}
@@ -78,7 +77,7 @@ func (g *WindowsGroup) Tools() []mcp.Tool {
 			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
-				ws, err := g.wm.Workspaces()
+				ws, err := g.wm.Workspaces(ctx)
 				if err != nil {
 					return mcp.Result{}, err
 				}
@@ -90,12 +89,12 @@ func (g *WindowsGroup) Tools() []mcp.Tool {
 			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
-				w, ok, err := g.wm.ActiveWindow()
+				w, err := g.wm.ActiveWindow(ctx)
+				if errors.Is(err, wmipc.ErrNotFound) {
+					return mcp.Result{Data: nil}, nil
+				}
 				if err != nil {
 					return mcp.Result{}, err
-				}
-				if !ok {
-					return mcp.Result{Data: nil}, nil
 				}
 				return mcp.Result{Data: w}, nil
 			},
@@ -190,7 +189,7 @@ func (g *WindowsGroup) Tools() []mcp.Tool {
 			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
-				binds, err := g.wm.Binds()
+				binds, err := g.wm.Binds(ctx)
 				if err != nil {
 					return mcp.Result{}, err
 				}

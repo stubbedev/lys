@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/ui/app"
 )
 
@@ -16,9 +18,9 @@ func followOLED(p *wmOutputs) (<-chan []string, func()) {
 
 func TestPrimaryFirstFollowsLysWMsPrimaryOutput(t *testing.T) {
 	f := newFakeLysWM(t)
-	f.Result("outputs", `[{"name":"DP-1"},{"name":"HDMI-A-1","primary":true}]`)
+	f.Result(wmipc.KindOutputs, `[{"name":"DP-1"},{"name":"HDMI-A-1","primary":true}]`)
 	dp, hdmi := &app.Output{Name: "DP-1"}, &app.Output{Name: "HDMI-A-1"}
-	var p wmOutputs
+	p := wmOutputs{wm: f.Client()}
 	oled, stop := followOLED(&p)
 	defer stop()
 	waittest.For(t, oled, "the seeded outputs")
@@ -35,8 +37,8 @@ func TestPrimaryFirstFollowsLysWMsPrimaryOutput(t *testing.T) {
 
 func TestTheWallpaperLearnsLysWMsOLEDOutputs(t *testing.T) {
 	f := newFakeLysWM(t)
-	f.Result("outputs", `[{"name":"eDP-1","capabilities":{"oled":true}},{"name":"DP-1","capabilities":{"oled":false}}]`)
-	var p wmOutputs
+	f.Result(wmipc.KindOutputs, `[{"name":"eDP-1","capabilities":{"oled":true}},{"name":"DP-1","capabilities":{"oled":false}}]`)
+	p := wmOutputs{wm: f.Client()}
 	oled, stop := followOLED(&p)
 	defer stop()
 	if got := waittest.For(t, oled, "the seeded outputs"); !slices.Equal(got, []string{"eDP-1"}) {
@@ -51,7 +53,7 @@ func TestTheWallpaperLearnsLysWMsOLEDOutputs(t *testing.T) {
 func TestPrimaryFirstKeepsTheOrderWithoutLysWM(t *testing.T) {
 	clearCompositorEnv(t)
 	dp, hdmi := &app.Output{Name: "DP-1"}, &app.Output{Name: "HDMI-A-1"}
-	var p wmOutputs
+	p := wmOutputs{wm: wmclient.New("")}
 	oled, stop := followOLED(&p)
 	stop()
 	if len(oled) != 0 {

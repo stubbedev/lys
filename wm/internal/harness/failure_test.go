@@ -10,10 +10,10 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
@@ -197,8 +197,8 @@ func TestAMirrorDroppedWhileItRefusesCommitsStaysAnOutput(t *testing.T) {
 	if errs := got.take(); len(errs) != 1 || !errors.Is(errs[0], unix.EBUSY) || !strings.Contains(errs[0].Error(), "HEADLESS-2") {
 		t.Fatalf("reported %v, want one report of the refused commit", errs)
 	}
-	outputs := query[[]ipc.Output](h, wmipc.KindOutputs)
-	if i := slices.IndexFunc(outputs, func(o ipc.Output) bool { return o.Name == "HEADLESS-2" }); i < 0 || outputs[i].MirrorOf != "" {
+	outputs := query(h, (*wmclient.Client).Outputs)
+	if i := slices.IndexFunc(outputs, func(o wmipc.Output) bool { return o.Name == "HEADLESS-2" }); i < 0 || outputs[i].MirrorOf != "" {
 		t.Fatalf("outputs %+v, want HEADLESS-2 still lit and no longer a mirror", outputs)
 	}
 }

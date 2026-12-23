@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/virtual"
 	"github.com/stubbedev/lys/wm/internal/ipc"
@@ -27,12 +28,12 @@ type VirtualOutput struct {
 	RefreshMHz int32
 }
 
-func (c *Compositor) CreateOutput(spec ipc.OutputSpec) (ipc.CreatedOutput, error) {
+func (c *Compositor) CreateOutput(spec ipc.OutputSpec) (wmipc.CreatedOutput, error) {
 	var scale output.Scale
 	if spec.Scale != 0 {
 		s, err := output.ParseScale(spec.Scale)
 		if err != nil {
-			return ipc.CreatedOutput{}, fmt.Errorf("compositor: create an output: %w", err)
+			return wmipc.CreatedOutput{}, fmt.Errorf("compositor: create an output: %w", err)
 		}
 		scale = s
 	}
@@ -41,12 +42,12 @@ func (c *Compositor) CreateOutput(spec ipc.OutputSpec) (ipc.CreatedOutput, error
 	case name == "":
 		name = c.freeVirtualName()
 	case c.nameTaken(name):
-		return ipc.CreatedOutput{}, fmt.Errorf("compositor: create output %s: an output of that name exists", name)
+		return wmipc.CreatedOutput{}, fmt.Errorf("compositor: create output %s: an output of that name exists", name)
 	}
 	if err := c.addVirtual(VirtualOutput{Name: name, Size: spec.Size, RefreshMHz: spec.RefreshMHz}, scale, false); err != nil {
-		return ipc.CreatedOutput{}, err
+		return wmipc.CreatedOutput{}, err
 	}
-	return ipc.CreatedOutput{Name: name}, nil
+	return wmipc.CreatedOutput{Name: name}, nil
 }
 
 func (c *Compositor) addVirtual(v VirtualOutput, scale output.Scale, configured bool) error {
@@ -67,7 +68,7 @@ func (c *Compositor) RemoveOutput(name string) error {
 		if c.nameTaken(name) {
 			return fmt.Errorf("compositor: remove output %s: only virtual outputs can be removed", name)
 		}
-		return fmt.Errorf("compositor: remove output %s: no output of that name", name)
+		return wmipc.NotFound("compositor: remove output %s: no output of that name", name)
 	}
 	if c.virtualOutputs[i].configured {
 		return fmt.Errorf("compositor: remove output %s: the config's virtual_outputs keeps it; remove it there", name)

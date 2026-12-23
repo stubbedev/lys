@@ -2235,23 +2235,19 @@
   },
   "desktop/service/lyswm": {
     "imports": [
-      "desktop/ipcsock",
-      "lib/wmipc"
+      "lib/wmipc",
+      "lib/wmipc/wmclient"
     ],
     "external": [
-      "bufio",
-      "encoding/json",
+      "context",
       "errors",
       "fmt",
+      "io",
       "log",
       "maps",
       "net",
-      "os",
       "slices",
-      "strconv",
-      "strings",
-      "sync",
-      "time"
+      "sync"
     ],
     "testImports": [
       "desktop/service/lyswm/lyswmtest",
@@ -2260,18 +2256,20 @@
       "lib/waittest"
     ],
     "testExternal": [
-      "reflect",
-      "testing"
+      "strconv",
+      "strings",
+      "testing",
+      "time"
     ]
   },
   "desktop/service/lyswm/lyswmtest": {
     "imports": [
-      "desktop/service/lyswm",
       "lib/buildtest",
       "lib/sockdir",
       "lib/testhome",
       "lib/waittest",
-      "lib/wmipc"
+      "lib/wmipc",
+      "lib/wmipc/wmclient"
     ],
     "external": [
       "bufio",
@@ -2540,18 +2538,20 @@
   },
   "desktop/service/outputs": {
     "imports": [
-      "desktop/service/lyswm",
       "lib/intconv",
       "lib/third_party/wayland/wl",
       "lib/third_party/wayland/wlclient",
       "lib/wlr",
-      "lib/wmipc"
+      "lib/wmipc",
+      "lib/wmipc/wmclient"
     ],
     "external": [
       "cmp",
+      "context",
       "errors",
       "fmt",
       "slices",
+      "strings",
       "sync",
       "time"
     ],
@@ -2562,7 +2562,6 @@
       "lib/waittest"
     ],
     "testExternal": [
-      "strings",
       "testing"
     ]
   },
@@ -9187,11 +9186,57 @@
   },
   "lib/wmipc": {
     "external": [
+      "bytes",
       "encoding/json",
-      "errors"
+      "errors",
+      "fmt",
+      "math",
+      "slices",
+      "strconv",
+      "strings",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/testbuild"
     ],
     "testExternal": [
+      "math/rand/v2",
+      "os",
+      "reflect",
+      "testing"
+    ]
+  },
+  "lib/wmipc/wmclient": {
+    "imports": [
+      "lib/peercred",
+      "lib/procstat",
+      "lib/wmipc"
+    ],
+    "external": [
+      "bufio",
+      "context",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "net",
+      "os",
+      "path/filepath",
       "slices",
+      "sync",
+      "syscall",
+      "time"
+    ],
+    "testImports": [
+      "lib/sockdir",
+      "lib/testbuild",
+      "lib/testhome",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "io",
+      "os/exec",
+      "reflect",
+      "strings",
       "testing"
     ]
   },
@@ -9677,7 +9722,6 @@
       "desktop/logging",
       "desktop/outputsize",
       "desktop/resources",
-      "desktop/service/lyswm",
       "desktop/shell/apptheme",
       "desktop/shell/lockview",
       "desktop/shell/reveal",
@@ -9694,6 +9738,7 @@
       "lib/third_party/gomath",
       "lib/wallclock",
       "lib/wlr",
+      "lib/wmipc/wmclient",
       "lib/xdg",
       "lib/xkb",
       "login/internal/auth",
@@ -9823,11 +9868,12 @@
   },
   "login/internal/layouts": {
     "imports": [
-      "desktop/service/lyswm",
+      "lib/wmipc/wmclient",
       "lib/xkb"
     ],
     "external": [
       "bufio",
+      "context",
       "errors",
       "fmt",
       "io/fs",
@@ -9862,6 +9908,7 @@
       "lib/render",
       "lib/third_party/godbus",
       "lib/wallclock",
+      "lib/wmipc/wmclient",
       "lib/xdg",
       "login/dmsocket",
       "login/internal/auth",
@@ -10962,6 +11009,7 @@
       "desktop/service/pulse",
       "lib/logind",
       "lib/third_party/godbus",
+      "lib/wmipc/wmclient",
       "mcp",
       "mcp/groups"
     ],
@@ -10988,7 +11036,6 @@
       "desktop/mime",
       "desktop/opener",
       "desktop/service/clipboard",
-      "desktop/service/lyswm",
       "desktop/service/network",
       "desktop/service/outputs",
       "desktop/service/pulse",
@@ -11002,6 +11049,7 @@
       "lib/portaldialogs",
       "lib/third_party/godbus",
       "lib/wmipc",
+      "lib/wmipc/wmclient",
       "lib/xdg",
       "mail/mailapi",
       "mcp",
@@ -13047,6 +13095,7 @@
       "lib/third_party/godbus",
       "lib/upower",
       "lib/wmipc",
+      "lib/wmipc/wmclient",
       "lib/xcursor",
       "lib/xdg",
       "lib/xkb",
@@ -13166,6 +13215,7 @@
       "lib/vinput",
       "lib/waittest",
       "secrets/secretstest",
+      "settings/internal/wmstate/wmstatetest",
       "settings/internal/wmtest",
       "ui/transfer"
     ],
@@ -13270,24 +13320,35 @@
   "settings/internal/wmstate": {
     "imports": [
       "lib/wmipc",
-      "settings/internal/wmconfig"
+      "lib/wmipc/wmclient"
     ],
     "external": [
       "context",
-      "encoding/json",
       "errors",
       "fmt",
-      "slices",
-      "strings",
-      "time"
+      "slices"
     ],
     "testImports": [
       "lib/testhome",
+      "settings/internal/wmstate/wmstatetest",
       "settings/internal/wmtest"
     ],
     "testExternal": [
       "maps",
+      "os",
+      "strings",
       "testing"
+    ]
+  },
+  "settings/internal/wmstate/wmstatetest": {
+    "imports": [
+      "lib/wmipc",
+      "lib/wmipc/wmclient"
+    ],
+    "external": [
+      "context",
+      "encoding/json",
+      "fmt"
     ]
   },
   "settings/internal/wmtest": {
@@ -13388,6 +13449,7 @@
       "lib/logind",
       "lib/portaldialogs",
       "lib/third_party/godbus",
+      "lib/wmipc/wmclient",
       "lib/xdg",
       "shell/internal/audiolevel",
       "shell/internal/cli",
@@ -14207,6 +14269,7 @@
       "lib/third_party/godbus",
       "lib/vinput",
       "lib/wmipc",
+      "lib/wmipc/wmclient",
       "lib/xdg",
       "lib/xkb",
       "secrets/client",
@@ -15086,7 +15149,6 @@
       "desktop/pango",
       "desktop/service/clipboard",
       "desktop/service/hyprland",
-      "desktop/service/lyswm",
       "desktop/service/niri",
       "desktop/service/sway",
       "desktop/shlex",
@@ -15096,6 +15158,7 @@
       "lib/intconv",
       "lib/third_party/gomath",
       "lib/wmipc",
+      "lib/wmipc/wmclient",
       "lib/xdg",
       "shell/internal/gvariant",
       "shell/service/fileindex",
@@ -15335,6 +15398,7 @@
       "desktop/service/lyswm",
       "lib/atomicfile",
       "lib/wmipc",
+      "lib/wmipc/wmclient",
       "lib/xdg"
     ],
     "external": [
@@ -15811,9 +15875,9 @@
   "shell/service/sessionctl": {
     "imports": [
       "desktop/config",
-      "desktop/service/lyswm",
       "lib/logind",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "lib/wmipc/wmclient"
     ],
     "external": [
       "context",
@@ -16358,6 +16422,7 @@
       "lib/wallclock",
       "lib/wlr",
       "lib/wmipc",
+      "lib/wmipc/wmclient",
       "lib/xdg",
       "mail/mailapi",
       "mail/shelf",
@@ -16645,11 +16710,11 @@
   },
   "shell/shell/dialogsurface/surfacetest": {
     "imports": [
-      "desktop/service/lyswm",
       "desktop/service/lyswm/lyswmtest",
       "lib/render",
       "lib/waittest",
       "lib/wmipc",
+      "lib/wmipc/wmclient",
       "shell/internal/apptest",
       "shell/internal/toplevels",
       "ui/app",
@@ -16936,6 +17001,7 @@
       "lib/testhome",
       "lib/waittest",
       "lib/wmipc",
+      "lib/wmipc/wmclient",
       "mail/mailapi",
       "shell/internal/apptest",
       "shell/internal/keytest",
@@ -17355,7 +17421,6 @@
     "testImports": [
       "desktop/config",
       "desktop/dochelper/dochelpertest",
-      "desktop/service/lyswm",
       "desktop/service/lyswm/lyswmtest",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
@@ -17365,6 +17430,7 @@
       "lib/testhome",
       "lib/vinput",
       "lib/waittest",
+      "lib/wmipc/wmclient",
       "lib/xdg",
       "mail/body/bodytest",
       "mail/shelf",
@@ -17426,7 +17492,6 @@
       "desktop/identity",
       "desktop/offheap",
       "desktop/service/hyprland",
-      "desktop/service/lyswm",
       "desktop/service/niri",
       "desktop/service/notifications/notifymodel",
       "desktop/service/sway",
@@ -17437,6 +17502,7 @@
       "lib/render",
       "lib/third_party/godbus",
       "lib/wmipc",
+      "lib/wmipc/wmclient",
       "lib/xdg",
       "shell/internal/desktopnotify",
       "shell/service/mango",
@@ -20000,6 +20066,7 @@
       "lib/testhome",
       "lib/threadprio/threadpriotest",
       "lib/waittest",
+      "lib/wmipc/wmclient",
       "wm/internal/looptest",
       "wm/internal/protocol/client/colormanagement",
       "wm/internal/protocol/client/extforeigntoplevellist",
@@ -20016,6 +20083,7 @@
       "wm/third_party/xgb/xproto"
     ],
     "testExternal": [
+      "bufio",
       "encoding/binary",
       "maps",
       "math",
@@ -20028,6 +20096,7 @@
     "imports": [
       "lib/atomicfile",
       "lib/wmipc",
+      "lib/wmipc/wmclient",
       "wm/internal/frametrace",
       "wm/internal/ipc",
       "wm/internal/loop",
@@ -20035,6 +20104,7 @@
       "wm/internal/testclient"
     ],
     "external": [
+      "context",
       "embed",
       "encoding/json",
       "errors",
@@ -20071,12 +20141,12 @@
   "wm/cmd/lys-wmctl": {
     "imports": [
       "lib/wmipc",
+      "lib/wmipc/wmclient",
       "wm/internal/backend",
-      "wm/internal/ipc",
       "wm/internal/wm"
     ],
     "external": [
-      "bytes",
+      "context",
       "encoding/json",
       "errors",
       "flag",
@@ -20085,20 +20155,22 @@
       "os",
       "os/exec",
       "path/filepath",
-      "slices",
       "strconv",
-      "strings",
-      "syscall"
+      "strings"
     ],
     "testImports": [
       "lib/testhome",
+      "wm/internal/ipc",
       "wm/internal/loop",
       "wm/internal/testenv"
     ],
     "testExternal": [
+      "bufio",
+      "bytes",
       "image",
       "net",
-      "reflect",
+      "slices",
+      "sync",
       "testing"
     ]
   },
@@ -20141,10 +20213,10 @@
     "imports": [
       "lib/edid",
       "lib/gpu",
+      "lib/wmipc",
       "wm/internal/gpu",
       "wm/internal/loop",
       "wm/internal/render",
-      "wm/internal/wm",
       "wm/internal/xkb"
     ],
     "external": [
@@ -20170,12 +20242,12 @@
       "lib/edid",
       "lib/fourcc",
       "lib/gpu",
+      "lib/wmipc",
       "wm/internal/backend",
       "wm/internal/gpu",
       "wm/internal/loop",
       "wm/internal/render",
-      "wm/internal/render/vulkan",
-      "wm/internal/wm"
+      "wm/internal/render/vulkan"
     ],
     "external": [
       "bytes",
@@ -20217,13 +20289,13 @@
       "lib/edid",
       "lib/fourcc",
       "lib/udmabuf",
+      "lib/wmipc",
       "wm/internal/backend",
       "wm/internal/gpu",
       "wm/internal/loop",
       "wm/internal/render",
       "wm/internal/render/soft",
       "wm/internal/render/vulkan",
-      "wm/internal/wm",
       "wm/internal/xkb"
     ],
     "external": [
@@ -20591,7 +20663,6 @@
       "wm/internal/binds",
       "wm/internal/colorspace",
       "wm/internal/compositor",
-      "wm/internal/ipc",
       "wm/internal/output",
       "wm/internal/render",
       "wm/internal/seat",
@@ -20635,12 +20706,12 @@
   },
   "wm/internal/contenttype": {
     "imports": [
+      "lib/wmipc",
       "wm/internal/protocol/server/contenttype",
       "wm/internal/protocol/server/wayland",
       "wm/internal/server",
       "wm/internal/surface",
-      "wm/internal/wire",
-      "wm/internal/wm"
+      "wm/internal/wire"
     ],
     "external": [
       "fmt"
@@ -20900,6 +20971,7 @@
       "lib/third_party/godbus",
       "lib/udmabuf",
       "lib/vinput",
+      "lib/wmipc/wmclient",
       "lib/xcursor",
       "wm/internal/anim",
       "wm/internal/backend/nested",
@@ -21062,8 +21134,6 @@
   },
   "wm/internal/ipc": {
     "imports": [
-      "lib/peercred",
-      "lib/procstat",
       "lib/wmipc",
       "wm/internal/backend",
       "wm/internal/backend/virtual",
@@ -21075,6 +21145,8 @@
       "bufio",
       "bytes",
       "encoding/json",
+      "encoding/json/jsontext",
+      "encoding/json/v2",
       "errors",
       "fmt",
       "image",
@@ -21086,21 +21158,20 @@
       "os",
       "path/filepath",
       "slices",
-      "strconv",
       "strings",
       "sync",
-      "time",
-      "unicode/utf8"
+      "time"
     ],
     "testImports": [
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
+      "lib/wmipc/wmclient",
       "wm/internal/testenv"
     ],
     "testExternal": [
+      "context",
       "image/color",
-      "math/rand/v2",
       "reflect",
       "runtime",
       "testing"

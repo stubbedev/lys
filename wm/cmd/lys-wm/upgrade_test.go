@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -22,8 +21,8 @@ import (
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/handover"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/looptest"
 	cel "github.com/stubbedev/lys/wm/internal/protocol/client/extforeigntoplevellist"
@@ -43,11 +42,16 @@ import (
 func buildLysWM(t *testing.T) string {
 	t.Helper()
 	out := filepath.Join(t.TempDir(), "lys-wm")
-	cmd := exec.Command("go", "build", "-o", out, ".")
+	goBuild(t, "-o", out, ".")
+	return out
+}
+
+func goBuild(t *testing.T, args ...string) {
+	t.Helper()
+	cmd := exec.Command("go", append([]string{"build"}, args...)...)
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build lys-wm: %v\n%s", err, b)
 	}
-	return out
 }
 
 type running struct {
@@ -245,21 +249,19 @@ func (s *running) waylandSocket() string {
 	return ""
 }
 
-func (s *running) windows() []ipc.Window {
+func (s *running) client() *wmclient.Client { return wmclient.New(s.socket) }
+
+func (s *running) windows() []wmipc.WindowDetails {
 	s.t.Helper()
-	raw, err := ipc.Do(s.socket, ipc.Request{Request: wmipc.KindWindows})
+	windows, err := s.client().WindowDetails(s.t.Context())
 	if err != nil {
 		s.t.Fatalf("query the windows: %v\n%s", err, s.log())
 	}
-	var out []ipc.Window
-	if err := json.Unmarshal(raw, &out); err != nil {
-		s.t.Fatal(err)
-	}
-	return out
+	return windows
 }
 
-func stable(ws []ipc.Window) []ipc.Window {
-	out := make([]ipc.Window, len(ws))
+func stable(ws []wmipc.WindowDetails) []wmipc.WindowDetails {
+	out := make([]wmipc.WindowDetails, len(ws))
 	for i, w := range ws {
 		w.Icon = nil
 		out[i] = w
@@ -277,7 +279,7 @@ func TestUpgradeKeepsClientsWindowsAndLayout(t *testing.T) {
 	b := c.Window("second", testclient.Fill(0, 0xff, 0))
 	c.DispatchUntil("the second window on screen", b.Shown)
 	c.Sync()
-	if _, err := ipc.Do(s.socket, ipc.Request{Request: wmipc.KindDispatch, Action: "workspace 3"}); err != nil {
+	if err := s.client().Dispatch(t.Context(), "workspace 3"); err != nil {
 		t.Fatal(err)
 	}
 	third := c.Window("third", testclient.Fill(0, 0, 0xff))
@@ -289,13 +291,9 @@ func TestUpgradeKeepsClientsWindowsAndLayout(t *testing.T) {
 	}
 
 	next := buildCopy(t, binary)
-	raw, err := ipc.Do(s.socket, ipc.Request{Request: wmipc.KindUpgrade, Binary: next})
+	result, err := s.upgrade(next)
 	if err != nil {
 		t.Fatalf("upgrade: %v\n%s", err, s.log())
-	}
-	var result ipc.UpgradeResult
-	if err := json.Unmarshal(raw, &result); err != nil {
-		t.Fatal(err)
 	}
 	if result.Binary != next || result.PID == s.cmd.Process.Pid || result.Windows != 3 || result.Clients != 1 {
 		t.Fatalf("upgrade result %+v", result)
@@ -339,13 +337,8 @@ func filepathProcExe(pid int) string {
 	return "/proc/" + strconv.Itoa(pid) + "/exe"
 }
 
-func (s *running) upgrade(binary string) (ipc.UpgradeResult, error) {
-	raw, err := ipc.Do(s.socket, ipc.Request{Request: wmipc.KindUpgrade, Binary: binary})
-	if err != nil {
-		return ipc.UpgradeResult{}, err
-	}
-	var result ipc.UpgradeResult
-	return result, json.Unmarshal(raw, &result)
+func (s *running) upgrade(binary string) (wmipc.UpgradeResult, error) {
+	return s.client().Upgrade(s.t.Context(), wmipc.UpgradeParams{Binary: binary})
 }
 
 func script(t *testing.T, body string) string {
@@ -419,7 +412,7 @@ func TestUpgradeTwiceThenTheSessionEndsCleanly(t *testing.T) {
 	c.DispatchUntil("the window on screen", w.Shown)
 	c.Sync()
 	before := stable(s.windows())
-	var last ipc.UpgradeResult
+	var last wmipc.UpgradeResult
 	for i := range 2 {
 		next := buildCopy(t, binary)
 		result, err := s.upgrade(next)
@@ -540,7 +533,7 @@ func TestUpgradeKeepsEveryRoleAClientHolds(t *testing.T) {
 	watcher.Bind(manager)
 	watcher.DispatchUntil("the watcher to see the window", func() bool { return list.titles()["main"] == 1 })
 	before := stable(s.windows())
-	stream, err := ipc.Subscribe(s.socket, false)
+	stream, err := s.client().Watch(t.Context(), wmipc.EventOpen)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -579,7 +572,7 @@ func TestUpgradeKeepsEveryRoleAClientHolds(t *testing.T) {
 	if clipboard.Device == nil || in == nil {
 		t.Fatal("the seat objects went away")
 	}
-	if _, err := ipc.Do(s.socket, ipc.Request{Request: wmipc.KindDispatch, Action: "workspace 2"}); err != nil {
+	if err := s.client().Dispatch(t.Context(), "workspace 2"); err != nil {
 		t.Fatal(err)
 	}
 	opened := c.Window("after", testclient.Fill(0, 0xff, 0))
@@ -588,14 +581,8 @@ func TestUpgradeKeepsEveryRoleAClientHolds(t *testing.T) {
 	if ws := stable(s.windows()); len(ws) != 2 {
 		t.Fatalf("after a new window: %+v", ws)
 	}
-	for {
-		line, err := stream.Next()
-		if err != nil {
-			t.Fatalf("the watch stream across the upgrade: %v", err)
-		}
-		if strings.Contains(string(line), `"event":"open"`) {
-			break
-		}
+	if _, err := stream.Next(); err != nil {
+		t.Fatalf("the watch stream across the upgrade: %v", err)
 	}
 }
 
@@ -978,7 +965,7 @@ func TestAFailedUpgradeNeverClosesTheNextConnection(t *testing.T) {
 			t.Fatal("a binary that exits at once took over")
 		}
 		for range 20 {
-			if _, err := ipc.Do(s.socket, ipc.Request{Request: wmipc.KindWindows}); err != nil {
+			if _, err := s.client().Windows(t.Context()); err != nil {
 				t.Fatalf("round %d: the session did not answer right after the failed upgrade: %v\n%s", i, err, s.log())
 			}
 		}
@@ -991,7 +978,7 @@ func TestASessionEndsCleanlyAfterAFailedUpgrade(t *testing.T) {
 	if _, err := s.upgrade(script(t, answersHandoverInfo()+"exit 3\n")); err == nil {
 		t.Fatal("a binary that exits at once took over")
 	}
-	if _, err := ipc.Do(s.socket, ipc.Request{Request: wmipc.KindWindows}); err != nil {
+	if _, err := s.client().Windows(t.Context()); err != nil {
 		t.Fatalf("the session did not answer after the failed upgrade: %v\n%s", err, s.log())
 	}
 	s.end()
@@ -1284,13 +1271,8 @@ func TestUpgradeToTheFileTheSessionRunsChangesNothing(t *testing.T) {
 	}
 }
 
-func (s *running) noticeUpgrade(binary string) (ipc.UpgradeResult, error) {
-	raw, err := ipc.Do(s.socket, ipc.Request{Request: wmipc.KindUpgrade, Binary: binary, Notice: true})
-	if err != nil {
-		return ipc.UpgradeResult{}, err
-	}
-	var result ipc.UpgradeResult
-	return result, json.Unmarshal(raw, &result)
+func (s *running) noticeUpgrade(binary string) (wmipc.UpgradeResult, error) {
+	return s.client().Upgrade(s.t.Context(), wmipc.UpgradeParams{Binary: binary, Notice: true})
 }
 
 func TestAFailedUpgradeShowsOnScreenOnlyWhenAskedUntilTheSessionRunsTheBinary(t *testing.T) {

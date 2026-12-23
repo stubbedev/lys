@@ -5,8 +5,10 @@ package lyswmtest
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"net"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -14,24 +16,35 @@ import (
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 
 const (
-	ack         = `{"version":1}`
-	unknown     = `{"version":1,"error":"unknown request"}`
 	stopGrace   = 2 * time.Second
 	quietWindow = 200 * time.Millisecond
 )
+
+var ack = answer(wmipc.Response[wmipc.None]{})
+
+func answer[R any](r wmipc.Response[R]) string {
+	r.Version = wmipc.Version
+	line, err := json.Marshal(r)
+	if err != nil {
+		panic(fmt.Sprintf("lyswmtest: encode the answer %+v: %v", r, err))
+	}
+	return string(line)
+}
 
 // WM is the fake. It answers each request by its name, records every
 // request line, reports dispatched actions (a batch's one by one, in
 // order), and streams Events to the
 // watch connections.
 type WM struct {
+	path     string
 	mu       sync.Mutex
-	answers  map[string]string
+	answers  map[wmipc.Kind]string
 	requests []string
-	holds    map[string]chan struct{}
+	holds    map[wmipc.Kind]chan struct{}
 
 	dispatched chan string
 	layouts    chan wmipc.WorkspaceLayout
@@ -52,31 +65,31 @@ func Start(t *testing.T) *WM {
 	}
 	t.Cleanup(func() { _ = ln.Close() })
 	w := &WM{
-		answers:    map[string]string{},
-		holds:      map[string]chan struct{}{},
+		path:       path,
+		answers:    map[wmipc.Kind]string{},
+		holds:      map[wmipc.Kind]chan struct{}{},
 		dispatched: make(chan string, 16),
 		layouts:    make(chan wmipc.WorkspaceLayout, 16),
 		watching:   make(chan struct{}, 16),
 		Events:     make(chan string, 16),
 	}
-	for request, result := range map[string]string{
-		"workspaces":    `[]`,
-		"windows":       `[]`,
-		"outputs":       `[]`,
-		"activewindow":  `null`,
-		"submap":        `""`,
-		"locks":         `{"caps":false,"num":false,"scroll":false}`,
-		"reducedmotion": `false`,
-		"binds":         `[]`,
-
-		string(wmipc.KindWorkspaceLayouts): `[]`,
+	for kind, result := range map[wmipc.Kind]string{
+		wmipc.KindWorkspaces:       `[]`,
+		wmipc.KindWindows:          `[]`,
+		wmipc.KindOutputs:          `[]`,
+		wmipc.KindSubmap:           `""`,
+		wmipc.KindLocks:            `{"caps":false,"num":false,"scroll":false}`,
+		wmipc.KindReducedMotion:    `false`,
+		wmipc.KindBinds:            `[]`,
+		wmipc.KindWorkspaceLayouts: `[]`,
 	} {
-		w.Result(request, result)
+		w.Result(kind, result)
 	}
+	w.Reject(wmipc.KindActiveWindow, wmipc.NotFound("no window has the focus"))
 	w.KeyboardLayouts(t, wmipc.KeyboardLayouts{Names: []string{"English (US)"}})
-	w.Answer("dispatch", ack)
-	w.Answer(string(wmipc.KindSetWorkspaceLayout), ack)
-	w.Answer("watch", ack)
+	for _, kind := range []wmipc.Kind{wmipc.KindDispatch, wmipc.KindSetWorkspaceLayout, wmipc.KindWatch} {
+		w.Accept(kind)
+	}
 	done := make(chan struct{})
 	t.Cleanup(func() { close(done) })
 	go func() {
@@ -92,14 +105,20 @@ func Start(t *testing.T) *WM {
 	return w
 }
 
+// Client asks the fake.
+func (w *WM) Client() *wmclient.Client { return wmclient.New(w.path) }
+
 // Answer sets the whole response line to a request.
-func (w *WM) Answer(request, response string) {
+func (w *WM) Answer(kind wmipc.Kind, response string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.answers[request] = response
+	w.answers[kind] = response
 }
 
-// KeyboardLayouts answers the keyboardlayouts query with layouts and the
+// Accept answers a request that has no result.
+func (w *WM) Accept(kind wmipc.Kind) { w.Answer(kind, ack) }
+
+// KeyboardLayouts answers the keyboard_layouts query with layouts and the
 // layout query with the active one.
 func (w *WM) KeyboardLayouts(t *testing.T, layouts wmipc.KeyboardLayouts) {
 	t.Helper()
@@ -108,7 +127,7 @@ func (w *WM) KeyboardLayouts(t *testing.T, layouts wmipc.KeyboardLayouts) {
 		if err != nil {
 			t.Fatalf("lyswmtest: encode the %s result %+v: %v", kind, result, err)
 		}
-		w.Result(string(kind), string(line))
+		w.Result(kind, string(line))
 	}
 }
 
@@ -119,65 +138,57 @@ func (w *WM) Outputs(t *testing.T, outputs []wmipc.Output) {
 	if err != nil {
 		t.Fatalf("lyswmtest: encode the outputs %+v: %v", outputs, err)
 	}
-	w.Result(string(wmipc.KindOutputs), string(line))
+	w.Result(wmipc.KindOutputs, string(line))
 }
 
-// WorkspaceLayouts answers the workspacelayouts query with layouts.
+// WorkspaceLayouts answers the workspace_layouts query with layouts.
 func (w *WM) WorkspaceLayouts(t *testing.T, layouts []wmipc.WorkspaceLayout) {
 	t.Helper()
 	line, err := json.Marshal(layouts)
 	if err != nil {
 		t.Fatalf("lyswmtest: encode the workspace layouts %+v: %v", layouts, err)
 	}
-	w.Result(string(wmipc.KindWorkspaceLayouts), string(line))
+	w.Result(wmipc.KindWorkspaceLayouts, string(line))
 }
 
-// ExpectWorkspaceLayout waits for the next setworkspacelayout request
+// ExpectWorkspaceLayout waits for the next set_workspace_layout request
 // and returns the layout it sent.
 func (w *WM) ExpectWorkspaceLayout(t *testing.T) wmipc.WorkspaceLayout {
 	t.Helper()
-	return waittest.For(t, w.layouts, "a setworkspacelayout request")
+	return waittest.For(t, w.layouts, "a set_workspace_layout request")
 }
 
 // Open streams the open event of win to a watch connection.
 func (w *WM) Open(t *testing.T, win wmipc.Window) {
 	t.Helper()
-	line, err := json.Marshal(struct {
-		Event  wmipc.EventKind `json:"event"`
-		Window wmipc.Window    `json:"window"`
-	}{wmipc.EventOpen, win})
+	line, err := wmipc.AppendEvent(nil, wmipc.OpenEvent{Window: wmipc.WindowDetails{Window: win}})
 	if err != nil {
 		t.Fatalf("lyswmtest: encode the open event of %+v: %v", win, err)
 	}
-	w.Events <- string(line)
+	w.Events <- strings.TrimSpace(string(line))
 }
 
 // Reject answers a request with err, as lys-wm refusing it does.
-func (w *WM) Reject(t *testing.T, request string, err error) {
-	t.Helper()
-	line, merr := json.Marshal(wmipc.Response{Version: wmipc.Version, Error: err.Error()})
-	if merr != nil {
-		t.Fatalf("lyswmtest: encode the refusal %v: %v", err, merr)
-	}
-	w.Answer(request, string(line))
+func (w *WM) Reject(kind wmipc.Kind, err error) {
+	w.Answer(kind, answer(wmipc.Response[wmipc.None]{Error: wmipc.Refusal(err)}))
 }
 
 // Result answers a request with the given JSON result.
-func (w *WM) Result(request, result string) {
-	w.Answer(request, `{"version":1,"result":`+result+`}`)
+func (w *WM) Result(kind wmipc.Kind, result string) {
+	w.Answer(kind, answer(wmipc.Response[json.RawMessage]{Result: new(json.RawMessage(result))}))
 }
 
 // Hold keeps the answers to a request back until the returned free, which may
 // run more than once, as a lys-wm too busy to answer does.
-func (w *WM) Hold(request string) (free func()) {
+func (w *WM) Hold(kind wmipc.Kind) (free func()) {
 	held := make(chan struct{})
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.holds[request] = held
+	w.holds[kind] = held
 	return sync.OnceFunc(func() {
 		w.mu.Lock()
 		defer w.mu.Unlock()
-		delete(w.holds, request)
+		delete(w.holds, kind)
 		close(held)
 	})
 }
@@ -196,18 +207,13 @@ func (w *WM) serve(conn net.Conn, done <-chan struct{}) {
 	if err != nil {
 		return
 	}
-	var req struct {
-		Request         string                 `json:"request"`
-		Action          string                 `json:"action"`
-		Actions         []string               `json:"actions"`
-		WorkspaceLayout *wmipc.WorkspaceLayout `json:"workspace_layout"`
-	}
+	var req wmipc.Request[json.RawMessage]
 	if err := json.Unmarshal(line, &req); err != nil {
 		return
 	}
 	w.mu.Lock()
 	w.requests = append(w.requests, string(line[:len(line)-1]))
-	answer, ok := w.answers[req.Request]
+	response, ok := w.answers[req.Request]
 	held := w.holds[req.Request]
 	w.mu.Unlock()
 	if held != nil {
@@ -218,26 +224,19 @@ func (w *WM) serve(conn net.Conn, done <-chan struct{}) {
 		}
 	}
 	if !ok {
-		answer = unknown
+		response = answer(wmipc.Response[wmipc.None]{Error: wmipc.Refusal(wmipc.ErrUnknownRequest)})
 	}
-	if req.Request == "dispatch" {
-		for _, action := range append([]string{req.Action}, req.Actions...) {
-			if action != "" {
-				w.dispatched <- action
-			}
-		}
-	}
-	if req.WorkspaceLayout != nil {
-		w.layouts <- *req.WorkspaceLayout
-	}
-	if _, err := conn.Write([]byte(answer + "\n")); err != nil {
+	if !w.record(req) {
 		return
 	}
-	if req.Request == "capture" && answer == ack {
+	if _, err := conn.Write([]byte(response + "\n")); err != nil {
+		return
+	}
+	if req.Request == wmipc.KindCapture && response == ack {
 		w.serveCapture(conn, reader, done)
 		return
 	}
-	if req.Request != "watch" {
+	if req.Request != wmipc.KindWatch {
 		return
 	}
 	w.watching <- struct{}{}
@@ -251,6 +250,26 @@ func (w *WM) serve(conn net.Conn, done <-chan struct{}) {
 			return
 		}
 	}
+}
+
+func (w *WM) record(req wmipc.Request[json.RawMessage]) bool {
+	switch req.Request {
+	case wmipc.KindDispatch:
+		var p wmipc.DispatchParams
+		if json.Unmarshal(req.Params, &p) != nil {
+			return false
+		}
+		for _, action := range p.Actions {
+			w.dispatched <- action
+		}
+	case wmipc.KindSetWorkspaceLayout:
+		var l wmipc.WorkspaceLayout
+		if json.Unmarshal(req.Params, &l) != nil {
+			return false
+		}
+		w.layouts <- l
+	}
+	return true
 }
 
 // AwaitWatch waits for a watch connection.

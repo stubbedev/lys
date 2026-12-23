@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"image"
 	"slices"
+
+	"github.com/stubbedev/lys/lib/wmipc"
 )
 
-type WindowID uint64
+type WindowID = wmipc.WindowID
 
 type Layout uint8
 

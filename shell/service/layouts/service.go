@@ -1,6 +1,7 @@
 package layouts
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -23,9 +24,9 @@ var ErrWMGone = errors.New("lys-wm's event stream ended during the restore")
 
 // Recorder reads what a snapshot records from lys-wm.
 type Recorder interface {
-	Outputs() ([]wmipc.Output, error)
-	Windows() ([]wmipc.Window, error)
-	WorkspaceLayouts() ([]wmipc.WorkspaceLayout, error)
+	Outputs(ctx context.Context) ([]wmipc.Output, error)
+	Windows(ctx context.Context) ([]wmipc.Window, error)
+	WorkspaceLayouts(ctx context.Context) ([]wmipc.WorkspaceLayout, error)
 }
 
 // Opened follows the windows that open, until Close.
@@ -36,10 +37,10 @@ type Opened interface {
 
 // Placer is lys-wm as a restore uses it.
 type Placer interface {
-	Outputs() ([]wmipc.Output, error)
-	Windows() ([]wmipc.Window, error)
-	SetWorkspaceLayout(l wmipc.WorkspaceLayout) error
-	WatchOpened() (Opened, error)
+	Outputs(ctx context.Context) ([]wmipc.Output, error)
+	Windows(ctx context.Context) ([]wmipc.Window, error)
+	SetWorkspaceLayout(ctx context.Context, l wmipc.WorkspaceLayout) error
+	WatchOpened(ctx context.Context) (Opened, error)
 }
 
 // WM is lys-wm as the service uses it.
@@ -123,16 +124,16 @@ func New(wm WM, store Store, launch Launcher, timers Timers, wait time.Duration)
 
 // Save records the workspaces as lys-wm lays them out now and keeps
 // them in the store, replacing the layout saved before.
-func (s *Service) Save() (Saved, error) {
-	layouts, err := s.wm.WorkspaceLayouts()
+func (s *Service) Save(ctx context.Context) (Saved, error) {
+	layouts, err := s.wm.WorkspaceLayouts(ctx)
 	if err != nil {
 		return Saved{}, fmt.Errorf("save the layout: %w", err)
 	}
-	windows, err := s.wm.Windows()
+	windows, err := s.wm.Windows(ctx)
 	if err != nil {
 		return Saved{}, fmt.Errorf("save the layout: %w", err)
 	}
-	outputs, err := s.wm.Outputs()
+	outputs, err := s.wm.Outputs(ctx)
 	if err != nil {
 		return Saved{}, fmt.Errorf("save the layout: %w", err)
 	}
@@ -174,16 +175,16 @@ func (s *Service) Restore(ctx context.Context) (Report, error) {
 type timeout struct{ app string }
 
 func (s *Service) restore(ctx context.Context, l Layout) (Report, error) {
-	watch, err := s.wm.WatchOpened()
+	watch, err := s.wm.WatchOpened(ctx)
 	if err != nil {
 		return Report{}, fmt.Errorf("restore the layout: %w", err)
 	}
 	defer watch.Close()
-	outputs, err := s.wm.Outputs()
+	outputs, err := s.wm.Outputs(ctx)
 	if err != nil {
 		return Report{}, fmt.Errorf("restore the layout: %w", err)
 	}
-	running, err := s.wm.Windows()
+	running, err := s.wm.Windows(ctx)
 	if err != nil {
 		return Report{}, fmt.Errorf("restore the layout: %w", err)
 	}
@@ -193,7 +194,7 @@ func (s *Service) restore(ctx context.Context, l Layout) (Report, error) {
 	}
 	run := &restoreRun{service: s, r: r, report: Report{Moves: r.moves}, refused: map[int]*WorkspaceError{}}
 	for i := range r.layouts {
-		run.place(i)
+		run.place(ctx, i)
 	}
 	timeouts := make(chan timeout)
 	done := make(chan struct{})
@@ -221,10 +222,10 @@ func (s *Service) restore(ctx context.Context, l Layout) (Report, error) {
 		select {
 		case w, ok := <-watch.Opened():
 			if !ok {
-				return run.abort(ErrWMGone)
+				return run.abort(cmp.Or(ctx.Err(), ErrWMGone))
 			}
 			if i, ok := r.opened(w); ok {
-				run.place(i)
+				run.place(ctx, i)
 			}
 		case t := <-timeouts:
 			run.leaveOut(t.app, ErrAppNeverOpened)
@@ -251,12 +252,12 @@ type restoreRun struct {
 	refused map[int]*WorkspaceError
 }
 
-func (run *restoreRun) place(i int) {
+func (run *restoreRun) place(ctx context.Context, i int) {
 	l, ok := run.r.layout(i)
 	if !ok {
 		return
 	}
-	if err := run.service.wm.SetWorkspaceLayout(l); err != nil {
+	if err := run.service.wm.SetWorkspaceLayout(ctx, l); err != nil {
 		run.refused[i] = &WorkspaceError{Workspace: l.Workspace, Err: err}
 		return
 	}

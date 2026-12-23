@@ -117,7 +117,7 @@ func TestFocusLastTogglesBetweenWindowsOnTwoWorkspaces(t *testing.T) {
 	r.h.dispatch("workspace 2")
 	r.open("b")
 	r.wantOrder("after opening", "b", "a")
-	active := func() wm.WorkspaceID {
+	active := func() int {
 		return r.snapshot().Outputs[0].Workspace
 	}
 	r.h.dispatch("focuslast")

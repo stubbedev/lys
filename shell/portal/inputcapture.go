@@ -2,6 +2,7 @@ package portal
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -10,12 +11,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/eis"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/ui/app"
 )
 
@@ -39,7 +40,7 @@ type zoneSet struct {
 type captureSession struct {
 	s           *session
 	caps        uint32
-	link        *lyswm.Capture
+	link        *wmclient.Capture
 	keymap      string
 	keymapReady chan struct{}
 	recv        *eis.Receiver
@@ -49,7 +50,7 @@ type captureSession struct {
 
 type inputCapture struct {
 	sessionRequests
-	dial         func() (*lyswm.Capture, error)
+	dial         func() (*wmclient.Capture, error)
 	outputs      func() ([]outputGeometry, error)
 	watchOutputs func() (ticks <-chan struct{}, stop func(), err error)
 
@@ -59,16 +60,8 @@ type inputCapture struct {
 	stopWatch func()
 }
 
-func newInputCapture(sr sessionRequests, dial func() (*lyswm.Capture, error), outputs func() ([]outputGeometry, error), watchOutputs func() (<-chan struct{}, func(), error)) *inputCapture {
+func newInputCapture(sr sessionRequests, dial func() (*wmclient.Capture, error), outputs func() ([]outputGeometry, error), watchOutputs func() (<-chan struct{}, func(), error)) *inputCapture {
 	return &inputCapture{sessionRequests: sr, dial: dial, outputs: outputs, watchOutputs: watchOutputs, live: map[dbus.ObjectPath]*captureSession{}}
-}
-
-func watchLysWMOutputs() (<-chan struct{}, func(), error) {
-	w, err := lyswm.Watch(wmipc.EventOutput)
-	if err != nil {
-		return nil, nil, err
-	}
-	return w.Ticks(), w.Close, nil
 }
 
 func (w *waylandLoop) syncedOutputs() ([]outputGeometry, error) {
@@ -174,7 +167,7 @@ func (ic *inputCapture) drop(s *session) {
 		return
 	}
 	if cs.link != nil {
-		cs.link.Close()
+		closeCapture(cs.link)
 	}
 	if cs.recv != nil {
 		if err := cs.recv.Close(); err != nil {
@@ -196,7 +189,7 @@ func (ic *inputCapture) lookup(path dbus.ObjectPath, appID string) (*captureSess
 	return cs, nil
 }
 
-func (ic *inputCapture) started(path dbus.ObjectPath, appID string) (*captureSession, *lyswm.Capture, error) {
+func (ic *inputCapture) started(path dbus.ObjectPath, appID string) (*captureSession, *wmclient.Capture, error) {
 	cs, err := ic.lookup(path, appID)
 	if err != nil {
 		return nil, nil, err
@@ -209,7 +202,13 @@ func (ic *inputCapture) started(path dbus.ObjectPath, appID string) (*captureSes
 	return cs, cs.link, nil
 }
 
-func (ic *inputCapture) pump(cs *captureSession, link *lyswm.Capture) {
+func closeCapture(link *wmclient.Capture) {
+	if err := link.Close(); err != nil {
+		warnf("inputcapture: end the capture on lys-wm: %v", err)
+	}
+}
+
+func (ic *inputCapture) pump(cs *captureSession, link *wmclient.Capture) {
 	for e := range link.Events() {
 		ic.handle(cs, e)
 	}
@@ -219,20 +218,17 @@ func (ic *inputCapture) pump(cs *captureSession, link *lyswm.Capture) {
 	}
 }
 
-func capturePosition(p *wmipc.CapturePoint) dbus.Variant {
-	if p == nil {
-		return dbus.MakeVariant(struct{ X, Y float64 }{})
-	}
+func capturePosition(p wmipc.CapturePoint) dbus.Variant {
 	return dbus.MakeVariant(struct{ X, Y float64 }{p.X, p.Y})
 }
 
-func (ic *inputCapture) handle(cs *captureSession, e lyswm.CaptureEvent) {
+func (ic *inputCapture) handle(cs *captureSession, e wmipc.CaptureEvent) {
 	ic.mu.Lock()
 	recv, caps := cs.recv, cs.caps
 	ic.mu.Unlock()
 	var err error
-	switch e.Event {
-	case "keymap":
+	switch e := e.(type) {
+	case wmipc.CaptureKeymapEvent:
 		ic.mu.Lock()
 		first := cs.keymap == ""
 		cs.keymap, recv = e.Keymap, cs.recv
@@ -243,7 +239,7 @@ func (ic *inputCapture) handle(cs *captureSession, e lyswm.CaptureEvent) {
 		if recv != nil {
 			err = recv.SetKeymap(e.Keymap)
 		}
-	case "activated":
+	case wmipc.CaptureActivatedEvent:
 		ic.mu.Lock()
 		cs.active, cs.activation = true, e.Activation
 		ic.mu.Unlock()
@@ -251,18 +247,18 @@ func (ic *inputCapture) handle(cs *captureSession, e lyswm.CaptureEvent) {
 			err = recv.Start(e.Activation)
 		}
 		ic.emit(cs.s, "Activated", Vardict{
-			"activation_id": dbus.MakeVariant(e.Activation), "cursor_position": capturePosition(e.At), "barrier_id": dbus.MakeVariant(e.Barrier),
+			"activation_id": dbus.MakeVariant(e.Activation), "cursor_position": capturePosition(e.At), "barrier_id": dbus.MakeVariant(uint32(e.Barrier)),
 		})
-	case "deactivated":
+	case wmipc.CaptureDeactivatedEvent:
 		err = ic.stopEmulating(cs)
 		ic.emit(cs.s, "Deactivated", Vardict{"activation_id": dbus.MakeVariant(e.Activation), "cursor_position": capturePosition(e.At)})
-	case "disabled":
+	case wmipc.CaptureDisabledEvent:
 		ic.emit(cs.s, "Disabled", Vardict{})
 	default:
 		err = forwardCaptured(recv, caps, e)
 	}
 	if err != nil {
-		warnf("inputcapture: %s on %s: %v", e.Event, cs.s.path, err)
+		warnf("inputcapture: %s on %s: %v", wmipc.KindOf(e), cs.s.path, err)
 	}
 }
 
@@ -277,31 +273,38 @@ func (ic *inputCapture) stopEmulating(cs *captureSession) error {
 	return recv.Stop()
 }
 
-func forwardCaptured(recv *eis.Receiver, caps uint32, e lyswm.CaptureEvent) error {
+func forwardCaptured(recv *eis.Receiver, caps uint32, e wmipc.CaptureEvent) error {
 	if recv == nil {
 		return nil
 	}
 	pointer, keyboard := caps&capturePointer != 0, caps&captureKeyboard != 0
-	switch {
-	case e.Event == "key" && keyboard:
-		return recv.Key(e.Key, e.Pressed)
-	case e.Event == "modifiers" && keyboard:
-		return recv.Modifiers(e.Depressed, e.Latched, e.Locked, e.Group)
-	case !pointer:
+	switch e := e.(type) {
+	case wmipc.CaptureKeyEvent:
+		if keyboard {
+			return recv.Key(e.Key, e.Pressed)
+		}
+		return nil
+	case wmipc.CaptureModifiersEvent:
+		if keyboard {
+			return recv.Modifiers(e.Depressed, e.Latched, e.Locked, e.Group)
+		}
 		return nil
 	}
-	switch e.Event {
-	case "motion":
+	if !pointer {
+		return nil
+	}
+	switch e := e.(type) {
+	case wmipc.CaptureMotionEvent:
 		return recv.Motion(e.DX, e.DY)
-	case "button":
+	case wmipc.CaptureButtonEvent:
 		return recv.Button(e.Button, e.Pressed)
-	case "scroll":
+	case wmipc.CaptureScrollEvent:
 		return recv.Scroll(e.DX, e.DY)
-	case "scroll_discrete":
-		return recv.ScrollDiscrete(int32(e.DX), int32(e.DY))
-	case "scroll_stop":
+	case wmipc.CaptureScrollDiscreteEvent:
+		return recv.ScrollDiscrete(e.DX, e.DY)
+	case wmipc.CaptureScrollStopEvent:
 		return recv.ScrollStop(e.X, e.Y)
-	case "frame":
+	case wmipc.CaptureFrameEvent:
 		return recv.PointerFrame()
 	}
 	return nil
@@ -367,7 +370,7 @@ func (o inputCaptureObject) Start(handle, session dbus.ObjectPath, appID, parent
 	ic.mu.Lock()
 	if cs.s.closed() || cs.link != nil {
 		ic.mu.Unlock()
-		link.Close()
+		closeCapture(link)
 		return ResponseCancelled, Vardict{}, nil
 	}
 	cs.link, cs.caps = link, granted
@@ -404,9 +407,9 @@ func zoneRect(z outputGeometry) image.Rectangle {
 	return image.Rect(int(z.x), int(z.y), int(z.x)+int(z.width), int(z.y)+int(z.height))
 }
 
-func onZoneEdge(b lyswm.Barrier, zones []outputGeometry) bool {
-	x1, x2 := int(min(b.X1, b.X2)), int(max(b.X1, b.X2))
-	y1, y2 := int(min(b.Y1, b.Y2)), int(max(b.Y1, b.Y2))
+func onZoneEdge(b wmipc.Barrier, zones []outputGeometry) bool {
+	x1, x2 := min(b.X1, b.X2), max(b.X1, b.X2)
+	y1, y2 := min(b.Y1, b.Y2), max(b.Y1, b.Y2)
 	outside := func(strip image.Rectangle) bool {
 		return !slices.ContainsFunc(zones, func(z outputGeometry) bool { return strip.Overlaps(zoneRect(z)) })
 	}
@@ -425,24 +428,24 @@ func onZoneEdge(b lyswm.Barrier, zones []outputGeometry) bool {
 	return false
 }
 
-func parseBarrier(d Vardict) (lyswm.Barrier, uint32, bool) {
+func parseBarrier(d Vardict) (wmipc.Barrier, uint32, bool) {
 	id, ok := optU32(d, "barrier_id")
 	if !ok || id == 0 {
-		return lyswm.Barrier{}, id, false
+		return wmipc.Barrier{}, id, false
 	}
 	pos, ok := d["position"].Value().([]any)
 	if !ok || len(pos) != 4 {
-		return lyswm.Barrier{}, id, false
+		return wmipc.Barrier{}, id, false
 	}
-	var c [4]int32
+	var c [4]int
 	for i, v := range pos {
 		n, ok := v.(int32)
 		if !ok {
-			return lyswm.Barrier{}, id, false
+			return wmipc.Barrier{}, id, false
 		}
-		c[i] = n
+		c[i] = int(n)
 	}
-	return lyswm.Barrier{ID: id, X1: c[0], Y1: c[1], X2: c[2], Y2: c[3]}, id, true
+	return wmipc.Barrier{ID: wmipc.BarrierID(id), X1: c[0], Y1: c[1], X2: c[2], Y2: c[3]}, id, true
 }
 
 // SetPointerBarriers replaces the session's barriers with those of
@@ -464,16 +467,16 @@ func (o inputCaptureObject) SetPointerBarriers(_, session dbus.ObjectPath, appID
 		return ResponseOther, Vardict{}, nil
 	}
 	failed := []uint32{}
-	var valid []lyswm.Barrier
+	var valid []wmipc.Barrier
 	for _, d := range barriers {
 		b, id, ok := parseBarrier(d)
-		if !ok || !onZoneEdge(b, set.zones) || slices.ContainsFunc(valid, func(v lyswm.Barrier) bool { return v.ID == id }) {
+		if !ok || !onZoneEdge(b, set.zones) || slices.ContainsFunc(valid, func(v wmipc.Barrier) bool { return v.ID == wmipc.BarrierID(id) }) {
 			failed = append(failed, id)
 			continue
 		}
 		valid = append(valid, b)
 	}
-	if err := link.SetBarriers(valid); err != nil {
+	if err := link.SetBarriers(context.Background(), valid); err != nil {
 		warnf("inputcapture: SetPointerBarriers: %v", err)
 		return ResponseOther, Vardict{}, nil
 	}
@@ -491,7 +494,7 @@ func (o inputCaptureObject) Enable(session dbus.ObjectPath, appID string, _ Vard
 		o.ic.mu.Unlock()
 	}
 	if err == nil {
-		err = link.Enable()
+		err = link.Enable(context.Background())
 	}
 	if err != nil {
 		warnf("inputcapture: Enable: %v", err)
@@ -505,7 +508,7 @@ func (o inputCaptureObject) Enable(session dbus.ObjectPath, appID string, _ Vard
 func (o inputCaptureObject) Disable(session dbus.ObjectPath, appID string, _ Vardict) (uint32, Vardict, *dbus.Error) {
 	cs, link, err := o.ic.started(session, appID)
 	if err == nil {
-		err = errors.Join(link.Disable(), o.ic.stopEmulating(cs))
+		err = errors.Join(link.Disable(context.Background()), o.ic.stopEmulating(cs))
 	}
 	if err != nil {
 		warnf("inputcapture: Disable: %v", err)
@@ -549,7 +552,7 @@ func (o inputCaptureObject) Release(session dbus.ObjectPath, appID string, optio
 	if !current {
 		return ResponseSuccess, Vardict{}, nil
 	}
-	if err := link.Release(at); err != nil {
+	if err := link.Release(context.Background(), at); err != nil {
 		warnf("inputcapture: Release: %v", err)
 		return ResponseOther, Vardict{}, nil
 	}
@@ -582,13 +585,13 @@ func (o inputCaptureObject) ConnectToEIS(session dbus.ObjectPath, appID string, 
 	return client, nil
 }
 
-func offeredInputCapture(sr sessionRequests, loop *waylandLoop) *inputCapture {
-	offered, err := lyswm.OffersCapture()
+func offeredInputCapture(sr sessionRequests, loop *waylandLoop, wm lysWM) *inputCapture {
+	offered, err := wm.offersCapture()
 	if err != nil {
 		warnf("inputcapture: ask lys-wm whether it captures input: %v", err)
 	}
 	if !offered {
 		return nil
 	}
-	return newInputCapture(sr, lyswm.OpenCapture, loop.syncedOutputs, watchLysWMOutputs)
+	return newInputCapture(sr, wm.capture, loop.syncedOutputs, wm.watchOutputs)
 }

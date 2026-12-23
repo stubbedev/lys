@@ -47,6 +47,6 @@ func TestShortcutInhibitorPassesKeysButKeepsLockedBinds(t *testing.T) {
 func inhibiting(want bool) func(*headless.Backend, *compositor.Compositor) bool {
 	return func(_ *headless.Backend, c *compositor.Compositor) bool {
 		ws := c.Snapshot().Windows
-		return len(ws) == 1 && ws[0].InhibitsKeys == want
+		return len(ws) == 1 && ws[0].InhibitsShortcuts == want
 	}
 }

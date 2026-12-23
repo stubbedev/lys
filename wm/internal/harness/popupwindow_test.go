@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/ipc"
@@ -65,18 +66,18 @@ func decoratedWindow(c *testclient.Client, title string, setups ...func(*testcli
 
 func (h *Harness) tiles(c *testclient.Client, title string) {
 	h.t.Helper()
-	h.settled(c, title+" tiled", func(w ipc.Window) bool { return !w.Floating }, title)
+	h.settled(c, title+" tiled", func(w wmipc.WindowDetails) bool { return !w.Floating }, title)
 }
 
 func (h *Harness) floatsAt(c *testclient.Client, title string, at image.Rectangle) {
 	h.t.Helper()
-	var last ipc.Window
+	var last wmipc.WindowDetails
 	h.t.Cleanup(func() {
 		if h.t.Failed() {
 			h.t.Logf("%s last seen floating %v at %v", title, last.Floating, ipc.RectangleOf(last.Rect))
 		}
 	})
-	h.settled(c, title+" floating at "+at.String(), func(w ipc.Window) bool {
+	h.settled(c, title+" floating at "+at.String(), func(w wmipc.WindowDetails) bool {
 		last = w
 		return w.Floating && ipc.RectangleOf(w.Rect) == at
 	}, title)
@@ -89,7 +90,7 @@ func TestABrowserPopupOpensFloatingCentredOverItsOpenerAtTheSizeItChooses(t *tes
 	c := testclient.Connect(t, h.Socket())
 	decoratedWindow(editor, "editor", askingDecoration(editor, serverSide))
 	decoratedWindow(c, "browser", askingDecoration(c, clientSide))
-	h.settled(c, "the browser tiled beside the editor", func(w ipc.Window) bool {
+	h.settled(c, "the browser tiled beside the editor", func(w wmipc.WindowDetails) bool {
 		return !w.Floating && ipc.RectangleOf(w.Rect) == image.Rect(160, 0, 320, 200)
 	}, "browser")
 	popup := decoratedWindow(c, "popup", askingDecoration(c, serverSide), chromiumPopupGeometry)

@@ -10,9 +10,9 @@ import (
 
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	cct "github.com/stubbedev/lys/wm/internal/protocol/client/contenttype"
 	ctc "github.com/stubbedev/lys/wm/internal/protocol/client/tearingcontrol"
 	"github.com/stubbedev/lys/wm/internal/testclient"
@@ -30,11 +30,11 @@ func contentTypeManager(t *testing.T, c *testclient.Client) *cct.WpContentTypeMa
 	return m
 }
 
-func expectContentTypes(t *testing.T, h *Harness, want map[string]wm.ContentType) {
+func expectContentTypes(t *testing.T, h *Harness, want map[string]wmipc.ContentType) {
 	t.Helper()
 	waittest.Until(t, func() bool {
-		got := map[string]wm.ContentType{}
-		for _, w := range query[[]ipc.Window](h, wmipc.KindWindows) {
+		got := map[string]wmipc.ContentType{}
+		for _, w := range query(h, (*wmclient.Client).WindowDetails) {
 			got[w.Title] = w.ContentType
 		}
 		return maps.Equal(got, want)
@@ -62,17 +62,17 @@ func TestIPCReportsEachWindowsContentType(t *testing.T) {
 	game, gameType := tagged("game", cct.WpContentTypeV1TypeGame)
 	plain := c.Window("plain", quadrants)
 	plain.AwaitMapped("plain to map")
-	expectContentTypes(t, h, map[string]wm.ContentType{"video": wm.ContentVideo, "game": wm.ContentGame, "plain": wm.ContentNone})
+	expectContentTypes(t, h, map[string]wmipc.ContentType{"video": wmipc.ContentVideo, "game": wmipc.ContentGame, "plain": wmipc.ContentNone})
 
 	if err := errors.Join(gameType.SetContentType(cct.WpContentTypeV1TypePhoto), game.Surface.Commit(), c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}
-	expectContentTypes(t, h, map[string]wm.ContentType{"video": wm.ContentVideo, "game": wm.ContentPhoto, "plain": wm.ContentNone})
+	expectContentTypes(t, h, map[string]wmipc.ContentType{"video": wmipc.ContentVideo, "game": wmipc.ContentPhoto, "plain": wmipc.ContentNone})
 
 	if err := errors.Join(gameType.Destroy(), game.Surface.Commit(), c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}
-	expectContentTypes(t, h, map[string]wm.ContentType{"video": wm.ContentVideo, "game": wm.ContentNone, "plain": wm.ContentNone})
+	expectContentTypes(t, h, map[string]wmipc.ContentType{"video": wmipc.ContentVideo, "game": wmipc.ContentNone, "plain": wmipc.ContentNone})
 }
 
 func TestOneContentTypePerSurfaceUntilItIsGone(t *testing.T) {
@@ -156,7 +156,7 @@ func TestAFullscreenGameTearsLikeARuleWouldMakeIt(t *testing.T) {
 	}
 }
 
-func frameHints(tear, filled bool, content wm.ContentType) func(*headless.Backend, *compositor.Compositor) bool {
+func frameHints(tear, filled bool, content wmipc.ContentType) func(*headless.Backend, *compositor.Compositor) bool {
 	return func(b *headless.Backend, _ *compositor.Compositor) bool {
 		o := b.Outputs()[0]
 		return o.TearsFrames() == tear && o.FillsFrame() == filled && o.ContentType() == content
@@ -185,7 +185,7 @@ func TestACompositedFullscreenGameStatesItsFrameHints(t *testing.T) {
 	if err := errors.Join(s.w.Redraw(), s.c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}
-	s.h.Eventually("the composited game tearing as a game", frameHints(true, true, wm.ContentGame))
+	s.h.Eventually("the composited game tearing as a game", frameHints(true, true, wmipc.ContentGame))
 }
 
 func TestZoomOverATearingGameResetsTheFrameHints(t *testing.T) {
@@ -193,10 +193,10 @@ func TestZoomOverATearingGameResetsTheFrameHints(t *testing.T) {
 	testenv.VulkanDMABUFs(t)
 	s := tearingGame(t)
 	s.show(t, "the game", s.c.DMABUF(image.Pt(160, 100), testclient.Fill(0xff, 0, 0)))
-	s.h.Eventually("the game tearing as a game", frameHints(true, true, wm.ContentGame))
+	s.h.Eventually("the game tearing as a game", frameHints(true, true, wmipc.ContentGame))
 	movePointer(s.h, 80, 50)
 	s.h.dispatch("zoom set 2")
-	s.h.Eventually("the zoomed frame neither tearing nor a game", frameHints(false, false, wm.ContentNone))
+	s.h.Eventually("the zoomed frame neither tearing nor a game", frameHints(false, false, wmipc.ContentNone))
 	s.h.dispatch("zoom reset")
-	s.h.Eventually("the game tearing as a game again", frameHints(true, true, wm.ContentGame))
+	s.h.Eventually("the game tearing as a game again", frameHints(true, true, wmipc.ContentGame))
 }

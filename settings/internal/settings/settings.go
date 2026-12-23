@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -21,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/lib/hibernate"
 	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/settings/internal/accounts"
@@ -89,6 +91,7 @@ func Run(page, setting string) error {
 		store: store{svc}, invoke: application.Invoke, fileIcons: widgets.NewFileIcons(application.Invoke), parts: installed,
 		background:        func(fn func()) { go fn() },
 		wmRun:             wmconfig.Exec,
+		lysWM:             runningLysWM(os.Getenv),
 		systemBus:         dialSystemBus,
 		network:           func() (netControl, error) { return openNetwork(dialSystemBus) },
 		statuses:          tileStatuses,
@@ -391,4 +394,14 @@ func (o outputOverlays) open(name string, content widget.Widget, at overlayPlace
 			layer.Close()
 		}
 	}, nil
+}
+
+// runningLysWM asks the lys-wm whose socket getenv finds; without one,
+// every request answers wmclient.ErrNotRunning.
+func runningLysWM(getenv func(string) string) *wmclient.Client {
+	path, err := wmclient.Find(getenv)
+	if err != nil && !errors.Is(err, wmclient.ErrNotRunning) {
+		log.Printf("settings: %v", err)
+	}
+	return wmclient.New(path)
 }

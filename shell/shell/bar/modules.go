@@ -29,6 +29,7 @@ import (
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/brightness"
 	"github.com/stubbedev/lys/shell/service/calendar"
@@ -69,6 +70,8 @@ type ModuleContext struct {
 	// Compositor is the session's compositor as its environment
 	// advertises it.
 	Compositor compositor.Kind
+	// WM asks the session's lys-wm.
+	WM         *wmclient.Client
 	Battery    powersupply.Source
 	Brightness brightness.Source
 	// BrightnessDaemon sets the outputs' brightness as `lys-shell

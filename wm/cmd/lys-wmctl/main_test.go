@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"image"
@@ -8,9 +9,10 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"reflect"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -20,63 +22,130 @@ import (
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
-func TestParseArgs(t *testing.T) {
-	for args, want := range map[string]ipc.Request{
-		"dispatch movetoworkspace 3": {Request: wmipc.KindDispatch, Action: "movetoworkspace 3"},
-		"dispatch exec foot -e htop": {Request: wmipc.KindDispatch, Action: "exec foot -e htop"},
-		"reload":                     {Request: wmipc.KindDispatch, Action: "reload"},
-		"windows":                    {Request: wmipc.KindWindows},
-		"activewindow":               {Request: wmipc.KindActiveWindow},
-		"submap":                     {Request: wmipc.KindSubmap},
-		"layout":                     {Request: wmipc.KindLayout},
-		"keyboardlayouts":            {Request: wmipc.KindKeyboardLayouts},
-		"dispatch switchlayout 1":    {Request: wmipc.KindDispatch, Action: "switchlayout 1"},
-		"locks":                      {Request: wmipc.KindLocks},
-		"reducedmotion":              {Request: wmipc.KindReducedMotion},
-		"configproblems":             {Request: wmipc.KindConfigProblems},
-		"watch":                      {Request: wmipc.KindWatch},
-		"watch --snapshot":           {Request: wmipc.KindWatch, Snapshot: true},
-		`batch submap\x20a kill`:     {Request: wmipc.KindDispatch, Actions: []string{"submap a", "kill"}},
-		"layers":                     {Request: wmipc.KindLayers},
-		"devices":                    {Request: wmipc.KindDevices},
-		"pickwindow":                 {Request: wmipc.KindPickWindow},
-		"binds":                      {Request: wmipc.KindBinds},
-		"binary":                     {Request: wmipc.KindBinary},
-		"icon 7 64":                  {Request: wmipc.KindIcon, Window: 7, Size: 64},
-		"workspacelayouts":           {Request: wmipc.KindWorkspaceLayouts},
-		`setworkspacelayout {"workspace":2,"output":"DP-1","floating":[{"window":3,"rect":{"x":1,"y":2,"width":30,"height":40}}]}`: {
-			Request:         wmipc.KindSetWorkspaceLayout,
-			WorkspaceLayout: &wmipc.WorkspaceLayout{Workspace: 2, Output: "DP-1", Floating: []wmipc.FloatingWindow{{Window: 3, Rect: wmipc.Rect{X: 1, Y: 2, Width: 30, Height: 40}}}},
-		},
+const answer = `{"version":2}`
+
+type recorder struct {
+	path  string
+	mu    sync.Mutex
+	lines []string
+}
+
+func (r *recorder) sent() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.lines)
+}
+
+func answering(t *testing.T, line string) *recorder {
+	t.Helper()
+	r := &recorder{path: filepath.Join(testenv.SocketDir(t), "answering.sock")}
+	ln, err := net.Listen("unix", r.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	served := make(chan struct{})
+	go func() {
+		defer close(served)
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			request, err := bufio.NewReader(conn).ReadString('\n')
+			if err == nil {
+				r.mu.Lock()
+				r.lines = append(r.lines, strings.TrimSpace(request))
+				r.mu.Unlock()
+				_, _ = io.WriteString(conn, line+"\n")
+			}
+			_ = conn.Close()
+		}
+	}()
+	t.Cleanup(func() {
+		if err := ln.Close(); err != nil {
+			t.Error(err)
+		}
+		<-served
+	})
+	return r
+}
+
+func noenv(string) string { return "" }
+
+func ctl(t *testing.T, path string, args ...string) (string, error) {
+	t.Helper()
+	var out bytes.Buffer
+	err := run(t.Context(), append([]string{"--socket", path}, args...), noenv, output{results: &out, warnings: io.Discard})
+	return out.String(), err
+}
+
+func TestACommandSendsItsRequest(t *testing.T) {
+	binary := filepath.Join(t.TempDir(), "lys-wm")
+	if err := os.WriteFile(binary, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for args, want := range map[string]string{
+		"dispatch movetoworkspace 3": `{"request":"dispatch","params":{"actions":["movetoworkspace 3"]}}`,
+		"dispatch exec foot -e htop": `{"request":"dispatch","params":{"actions":["exec foot -e htop"]}}`,
+		"dispatch switchlayout 1":    `{"request":"dispatch","params":{"actions":["switchlayout 1"]}}`,
+		`batch submap\x20a kill`:     `{"request":"dispatch","params":{"actions":["submap a","kill"]}}`,
+		"reload":                     `{"request":"dispatch","params":{"actions":["reload"]}}`,
+		"watch":                      `{"request":"watch"}`,
+		"watch --snapshot":           `{"request":"watch","params":{"snapshot":true}}`,
+		"icon 7 64":                  `{"request":"icon","params":{"window":7,"size":64}}`,
+		`set_workspace_layout {"workspace":2,"output":"DP-1","floating":[{"window":3,"rect":{"x":1,"y":2,"width":30,"height":40}}]}`: `{"request":"set_workspace_layout","params":{"workspace":2,"output":"DP-1","floating":[{"window":3,"rect":{"x":1,"y":2,"width":30,"height":40}}]}}`,
+		"upgrade " + binary:                                   `{"request":"upgrade","params":{"binary":"` + binary + `"}}`,
+		"upgrade --notice " + binary:                          `{"request":"upgrade","params":{"binary":"` + binary + `","notice":true}}`,
+		"output create 1920x1080":                             `{"request":"create_output","params":{"mode":{"width":1920,"height":1080,"refresh_mhz":60000}}}`,
+		"output create --name tablet --scale 2 2560x1600@120": `{"request":"create_output","params":{"name":"tablet","mode":{"width":2560,"height":1600,"refresh_mhz":120000},"scale":2}}`,
+		"output remove VIRT-1":                                `{"request":"remove_output","params":{"name":"VIRT-1"}}`,
 	} {
-		if got, err := parseArgs(splitArgs(args)); err != nil || !reflect.DeepEqual(got, want) {
-			t.Errorf("%q: %+v, %v; want %+v", args, got, err, want)
+		wm := answering(t, answer)
+		_, _ = ctl(t, wm.path, splitArgs(args)...)
+		if got := wm.sent(); len(got) == 0 || got[0] != want {
+			t.Errorf("%q sent %q, want %s first", args, got, want)
 		}
 	}
-	for _, args := range []string{"", "dispatch", "windows 2", "submap resize", "layout 1", "keyboardlayouts 1", "reload now", "teleport", "icon", "icon 7", "icon 0 64", "icon 7 0", "icon x 64", "icon 7 64 1", "batch", "watch --all", "pickwindow 3", "binary /run/lys-wm", "setworkspacelayout", `setworkspacelayout {"window":1}`, "setworkspacelayout {} {}", "workspacelayouts 1"} {
+	for kind := range plainCommands {
+		if kind == "reload" {
+			continue
+		}
+		wm := answering(t, answer)
+		_, _ = ctl(t, wm.path, string(kind))
+		if got, want := wm.sent(), []string{`{"request":"` + string(kind) + `"}`}; !slices.Equal(got, want) {
+			t.Errorf("%s sent %q, want %q", kind, got, want)
+		}
+	}
+}
+
+func TestBadArgumentsAreAUsageError(t *testing.T) {
+	for _, args := range []string{
+		"", "dispatch", "windows 2", "submap resize", "layout 1", "keyboard_layouts 1", "reload now", "teleport", "activewindow", "capture",
+		"icon", "icon 7", "icon 0 64", "icon 7 0", "icon x 64", "icon 7 64 1", "batch", "watch --all", "pick_window 3", "binary /run/lys-wm",
+		"set_workspace_layout", `set_workspace_layout {"window":1}`, "set_workspace_layout {} {}", "workspace_layouts 1",
+		"upgrade", "upgrade --notice", "upgrade --quietly /bin/sh", "upgrade /bin/sh /bin/sh",
+		"output", "output list", "output create", "output create 1920", "output create 1920x1080@0", "output create --scale 0 800x600", "output create --scale -1 800x600",
+		"output create 800x600 600x800", "output create --frobnicate 800x600", "output remove", "output remove VIRT-1 VIRT-2",
+	} {
 		if _, err := parseArgs(strings.Fields(args)); !errors.Is(err, errUsage) {
 			t.Errorf("%q: %v", args, err)
 		}
 	}
 }
 
-func TestUpgradeArgs(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "lys-wm")
-	if err := os.WriteFile(binary, []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for args, want := range map[string]ipc.Request{
-		"upgrade ":          {Request: wmipc.KindUpgrade, Binary: binary},
-		"upgrade --notice ": {Request: wmipc.KindUpgrade, Binary: binary, Notice: true},
-	} {
-		if got, err := parseArgs(strings.Fields(args + binary)); err != nil || !reflect.DeepEqual(got, want) {
-			t.Errorf("%q: %+v, %v; want %+v", args, got, err, want)
+func TestEveryCommandIsInTheUsage(t *testing.T) {
+	for kind := range plainCommands {
+		if !strings.Contains(usage, "\n  "+string(kind)+" ") {
+			t.Errorf("the usage does not name %s", kind)
 		}
 	}
-	for _, args := range []string{"upgrade", "upgrade --notice", "upgrade --quietly " + binary, "upgrade " + binary + " " + binary} {
-		if _, err := parseArgs(strings.Fields(args)); !errors.Is(err, errUsage) {
-			t.Errorf("%q: %v", args, err)
-		}
+}
+
+func TestAnotherProtocolVersionIsNamedBesideThisOne(t *testing.T) {
+	wm := answering(t, `{"version":1,"error":"ipc: bad request: unknown request \"active_window\""}`)
+	_, err := ctl(t, wm.path, "active_window")
+	if err == nil || !strings.Contains(err.Error(), "speaks IPC version 1, this program version 2") || exitCode(err) != exitFailed {
+		t.Fatalf("an lys-wm of version 1: %v", err)
 	}
 }
 
@@ -87,7 +156,7 @@ type handler struct {
 }
 
 func (h *handler) Snapshot() ipc.Snapshot {
-	return ipc.Snapshot{Windows: []ipc.Window{{ID: 3, AppID: "foot", Focused: true}}, Submap: "resize", Binds: []ipc.Bind{{Chord: "SUPER", Action: "exec launcher", Description: "Open the launcher", Flags: []string{"release"}}}, ConfigProblems: ipc.ConfigProblems{Messages: []string{"c.yaml:3: colour: unknown key"}}}
+	return ipc.Snapshot{Windows: []wmipc.WindowDetails{{ID: 3, AppID: "foot", Focused: true}}, Submap: "resize", Binds: []wmipc.BindDetails{{Chord: "SUPER", Action: "exec launcher", Description: "Open the launcher", Flags: []string{"release"}}}, ConfigProblems: wmipc.ConfigProblems{Messages: []string{"c.yaml:3: colour: unknown key"}}}
 }
 
 func (h *handler) PrepareDispatch(wm.Action) func() error { return nil }
@@ -107,9 +176,9 @@ func (h *handler) Icon(wm.WindowID, int) (*image.RGBA, int, error) {
 	return nil, 0, errors.New("no icons")
 }
 
-func (h *handler) CreateOutput(spec ipc.OutputSpec) (ipc.CreatedOutput, error) {
+func (h *handler) CreateOutput(spec ipc.OutputSpec) (wmipc.CreatedOutput, error) {
 	h.created = append(h.created, spec)
-	return ipc.CreatedOutput{Name: "VIRT-1"}, nil
+	return wmipc.CreatedOutput{Name: "VIRT-1"}, nil
 }
 
 func (h *handler) RemoveOutput(name string) error {
@@ -117,20 +186,21 @@ func (h *handler) RemoveOutput(name string) error {
 	return nil
 }
 
-func TestRunAgainstASocket(t *testing.T) {
+func serving(t *testing.T, h *handler, prepare func(*ipc.Server)) (string, *loop.Loop) {
+	t.Helper()
 	l, err := loop.New()
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &handler{}
 	path := filepath.Join(testenv.SocketDir(t), "lys-wm", "wayland-1.sock")
 	s, err := ipc.Listen(l, path, h, func(err error) { t.Error(err) })
 	if err != nil {
 		t.Fatal(err)
 	}
+	prepare(s)
 	done := make(chan error, 1)
 	go func() { done <- l.Run() }()
-	defer func() {
+	t.Cleanup(func() {
 		if err := l.Post(func() error {
 			l.Stop()
 			return nil
@@ -140,47 +210,48 @@ func TestRunAgainstASocket(t *testing.T) {
 		if err := errors.Join(<-done, s.Close(), l.Close()); err != nil {
 			t.Error(err)
 		}
-	}()
+	})
+	return path, l
+}
+
+func TestRunAgainstASocket(t *testing.T) {
+	h := &handler{}
+	path, l := serving(t, h, func(*ipc.Server) {})
 	getenv := func(k string) string {
 		if k == wmipc.SocketEnv {
 			return path
 		}
 		return ""
 	}
-	var out bytes.Buffer
-	if err := run([]string{"activewindow"}, getenv, &out, io.Discard); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(out.String(), "{\n  \"id\": 3,\n  \"app_id\": \"foot\",") {
-		t.Fatalf("activewindow printed %q", out.String())
-	}
-	out.Reset()
-	if err := run([]string{"submap"}, getenv, &out, io.Discard); err != nil || out.String() != "\"resize\"\n" {
-		t.Fatalf("submap printed %q, %v", out.String(), err)
-	}
-	out.Reset()
-	if err := run([]string{"binds"}, getenv, &out, io.Discard); err != nil || !strings.Contains(out.String(), `"description": "Open the launcher"`) {
-		t.Fatalf("binds printed %q, %v", out.String(), err)
-	}
-	out.Reset()
-	if err := run([]string{"workspacelayouts"}, getenv, &out, io.Discard); err != nil || !strings.Contains(out.String(), `"layout": "h"`) || !strings.Contains(out.String(), `"window": 3`) {
-		t.Fatalf("workspacelayouts printed %q, %v", out.String(), err)
-	}
-	out.Reset()
-	if err := run([]string{"setworkspacelayout", `{"workspace":1,"output":"DP-1","tiled":{"layout":"v","children":[{"ratio":1,"window":3}]}}`}, getenv, &out, io.Discard); err != nil || out.Len() != 0 {
-		t.Fatalf("setworkspacelayout: %q, %v", out.String(), err)
-	}
-	out.Reset()
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"binary"}, getenv, &out, io.Discard); err != nil || out.String() != strconv.Quote(self)+"\n" {
-		t.Fatalf("binary printed %q, %v; want %q", out.String(), err, self)
+	for _, c := range []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"active_window"}, []string{"{\n  \"id\": 3,\n  \"app_id\": \"foot\",", `"unresponsive": false`}},
+		{[]string{"submap"}, []string{"\"resize\"\n"}},
+		{[]string{"binds"}, []string{`"description": "Open the launcher"`, `"release"`}},
+		{[]string{"workspace_layouts"}, []string{`"layout": "h"`, `"window": 3`}},
+		{[]string{"binary"}, []string{strconv.Quote(self) + "\n"}},
+	} {
+		var out bytes.Buffer
+		if err := run(t.Context(), c.args, getenv, output{results: &out, warnings: io.Discard}); err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range c.want {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("%v printed %q, want %q in it", c.args, out.String(), want)
+			}
+		}
 	}
-	out.Reset()
-	var warnings bytes.Buffer
-	if err := run([]string{"--socket", path, "reload"}, func(string) string { return "" }, &out, &warnings); err != nil || out.Len() != 0 {
+	if out, err := ctl(t, path, "set_workspace_layout", `{"workspace":1,"output":"DP-1","tiled":{"layout":"v","children":[{"ratio":1,"window":3}]}}`); err != nil || out != "" {
+		t.Fatalf("set_workspace_layout: %q, %v", out, err)
+	}
+	var out, warnings bytes.Buffer
+	if err := run(t.Context(), []string{"--socket", path, "reload"}, noenv, output{results: &out, warnings: &warnings}); err != nil || out.Len() != 0 {
 		t.Fatalf("reload: %q, %v", out.String(), err)
 	}
 	if want := "lys-wmctl: warning: c.yaml:3: colour: unknown key\n"; warnings.String() != want {
@@ -197,18 +268,18 @@ func TestRunAgainstASocket(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"--socket", filepath.Join(testenv.SocketDir(t), "none.sock"), "windows"}, getenv, &out, io.Discard); err == nil {
+	if _, err := ctl(t, filepath.Join(testenv.SocketDir(t), "none.sock"), "windows"); err == nil {
 		t.Fatal("a missing socket succeeded")
 	}
 }
 
 func TestNoRunningCompositorHasItsOwnExitStatus(t *testing.T) {
 	missing := filepath.Join(testenv.SocketDir(t), "no-such.sock")
-	err := run([]string{"--socket", missing, "reload"}, func(string) string { return "" }, io.Discard, io.Discard)
+	_, err := ctl(t, missing, "reload")
 	if code := exitCode(err); code != exitNotRunning {
 		t.Fatalf("a socket that is not there: %v, status %d", err, code)
 	}
-	err = run([]string{"reload"}, func(string) string { return "" }, io.Discard, io.Discard)
+	err = run(t.Context(), []string{"reload"}, noenv, output{results: io.Discard, warnings: io.Discard})
 	if code := exitCode(err); code != exitNotRunning {
 		t.Fatalf("no socket to find: %v, status %d", err, code)
 	}
@@ -225,7 +296,7 @@ func TestNoRunningCompositorHasItsOwnExitStatus(t *testing.T) {
 	if err := l.Close(); err != nil {
 		t.Fatal(err)
 	}
-	err = run([]string{"--socket", stale, "reload"}, func(string) string { return "" }, io.Discard, io.Discard)
+	_, err = ctl(t, stale, "reload")
 	if code := exitCode(err); code != exitNotRunning {
 		t.Fatalf("a stale socket: %v, status %d", err, code)
 	}
@@ -242,52 +313,13 @@ func TestAnyOtherFailureIsNotReportedAsNotRunning(t *testing.T) {
 }
 
 func TestOutputCreateAndRemove(t *testing.T) {
-	for args, want := range map[string]ipc.Request{
-		"output create 1920x1080":                             {Request: wmipc.KindCreateOutput, Mode: &wmipc.Mode{Width: 1920, Height: 1080, RefreshMHz: 60000}},
-		"output create --name tablet --scale 2 2560x1600@120": {Request: wmipc.KindCreateOutput, Name: "tablet", Scale: 2, Mode: &wmipc.Mode{Width: 2560, Height: 1600, RefreshMHz: 120000}},
-		"output remove VIRT-1":                                {Request: wmipc.KindRemoveOutput, Name: "VIRT-1"},
-	} {
-		got, err := parseArgs(strings.Fields(args))
-		if err != nil || got.Request != want.Request || got.Name != want.Name || got.Scale != want.Scale || (got.Mode == nil) != (want.Mode == nil) || got.Mode != nil && *got.Mode != *want.Mode {
-			t.Errorf("%q: %+v (mode %v), %v; want %+v (mode %v)", args, got, got.Mode, err, want, want.Mode)
-		}
-	}
-	for _, args := range []string{"output", "output list", "output create", "output create 1920", "output create 1920x1080@0", "output create --scale 0 800x600", "output create --scale -1 800x600", "output create 800x600 600x800", "output create --frobnicate 800x600", "output remove", "output remove VIRT-1 VIRT-2"} {
-		if _, err := parseArgs(strings.Fields(args)); !errors.Is(err, errUsage) {
-			t.Errorf("%q: %v", args, err)
-		}
-	}
-
-	l, err := loop.New()
-	if err != nil {
-		t.Fatal(err)
-	}
 	h := &handler{}
-	path := filepath.Join(testenv.SocketDir(t), "lys-wm", "wayland-1.sock")
-	s, err := ipc.Listen(l, path, h, func(err error) { t.Error(err) })
-	if err != nil {
-		t.Fatal(err)
+	path, l := serving(t, h, func(*ipc.Server) {})
+	if out, err := ctl(t, path, "output", "create", "800x600@30"); err != nil || out != "{\n  \"name\": \"VIRT-1\"\n}\n" {
+		t.Fatalf("output create printed %q, %v", out, err)
 	}
-	done := make(chan error, 1)
-	go func() { done <- l.Run() }()
-	defer func() {
-		if err := l.Post(func() error {
-			l.Stop()
-			return nil
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if err := errors.Join(<-done, s.Close(), l.Close()); err != nil {
-			t.Error(err)
-		}
-	}()
-	var out bytes.Buffer
-	if err := run([]string{"--socket", path, "output", "create", "800x600@30"}, nil, &out, io.Discard); err != nil || out.String() != "{\n  \"name\": \"VIRT-1\"\n}\n" {
-		t.Fatalf("output create printed %q, %v", out.String(), err)
-	}
-	out.Reset()
-	if err := run([]string{"--socket", path, "output", "remove", "VIRT-1"}, nil, &out, io.Discard); err != nil || out.Len() != 0 {
-		t.Fatalf("output remove printed %q, %v", out.String(), err)
+	if out, err := ctl(t, path, "output", "remove", "VIRT-1"); err != nil || out != "" {
+		t.Fatalf("output remove printed %q, %v", out, err)
 	}
 	if err := l.Post(func() error {
 		want := ipc.OutputSpec{Size: image.Pt(800, 600), RefreshMHz: 30000}
@@ -300,7 +332,7 @@ func TestOutputCreateAndRemove(t *testing.T) {
 	}
 }
 
-func (h *handler) Capture(func(ipc.Event)) (ipc.CaptureSession, error) {
+func (h *handler) Capture(func(wmipc.CaptureEvent)) (ipc.CaptureSession, error) {
 	return nil, errors.New("lys-wmctl starts no input capture")
 }
 
@@ -317,21 +349,12 @@ func splitArgs(args string) []string {
 }
 
 func TestARefusedUpgradeHasItsOwnExitStatus(t *testing.T) {
-	l, err := loop.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(testenv.SocketDir(t), "lys-wm", "wayland-1.sock")
-	s, err := ipc.Listen(l, path, &handler{}, func(err error) { t.Error(err) })
-	if err != nil {
-		t.Fatal(err)
-	}
 	outcomes := map[string]struct {
-		result ipc.UpgradeResult
+		result wmipc.UpgradeResult
 		err    error
 	}{
-		"refused": {result: ipc.UpgradeResult{Refused: "refused, nothing changed: the session is locked"}},
-		"done":    {result: ipc.UpgradeResult{PID: 7, Binary: "done"}},
+		"refused": {result: wmipc.UpgradeResult{Refused: "refused, nothing changed: the session is locked"}},
+		"done":    {result: wmipc.UpgradeResult{PID: 7, Binary: "done"}},
 		"failed":  {err: errors.New("the new lys-wm did not take over")},
 	}
 	dir := t.TempDir()
@@ -340,25 +363,14 @@ func TestARefusedUpgradeHasItsOwnExitStatus(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s.OnUpgrade(func(req ipc.UpgradeRequest, _ *os.File, done func(ipc.UpgradeResult, error)) {
-		o := outcomes[filepath.Base(req.Binary)]
-		done(o.result, o.err)
+	path, _ := serving(t, &handler{}, func(s *ipc.Server) {
+		s.OnUpgrade(func(params wmipc.UpgradeParams, _ *os.File, done func(wmipc.UpgradeResult, error)) {
+			o := outcomes[filepath.Base(params.Binary)]
+			done(o.result, o.err)
+		})
 	})
-	finished := make(chan error, 1)
-	go func() { finished <- l.Run() }()
-	defer func() {
-		if err := l.Post(func() error {
-			l.Stop()
-			return nil
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if err := errors.Join(<-finished, s.Close(), l.Close()); err != nil {
-			t.Error(err)
-		}
-	}()
 	upgrade := func(binary string) (int, error) {
-		err := run([]string{"--socket", path, "upgrade", filepath.Join(dir, binary)}, func(string) string { return "" }, io.Discard, io.Discard)
+		_, err := ctl(t, path, "upgrade", filepath.Join(dir, binary))
 		if err == nil {
 			return 0, nil
 		}

@@ -26,7 +26,7 @@ type Saved struct {
 // outputs. A window without an app id is left out and counted in
 // Saved.Unnamed, as is one windows does not list.
 func Snapshot(layouts []wmipc.WorkspaceLayout, windows []wmipc.Window, outputs []wmipc.Output) (Layout, Saved, error) {
-	apps := make(map[uint64]string, len(windows))
+	apps := make(map[wmipc.WindowID]string, len(windows))
 	for _, w := range windows {
 		if w.AppID != "" {
 			apps[w.ID] = w.AppID
@@ -34,7 +34,7 @@ func Snapshot(layouts []wmipc.WorkspaceLayout, windows []wmipc.Window, outputs [
 	}
 	var doc document
 	saved := Saved{}
-	keep := func(id uint64) (uint64, bool) {
+	keep := func(id wmipc.WindowID) (wmipc.WindowID, bool) {
 		_, ok := apps[id]
 		return id, ok
 	}

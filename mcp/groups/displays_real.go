@@ -8,8 +8,9 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/desktop/compositor"
-	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/outputs"
+	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 
 // connectOutputs connects to the compositor's output management, calling
@@ -20,6 +21,7 @@ type connectOutputs func(onHeads func([]outputs.Head)) (*outputs.Manager, error)
 type RealDisplays struct {
 	kind    compositor.Kind
 	connect connectOutputs
+	wm      *wmclient.Client
 
 	mu      sync.Mutex
 	manager *outputs.Manager
@@ -30,8 +32,8 @@ type RealDisplays struct {
 	dialErr error
 }
 
-func NewRealDisplays() *RealDisplays {
-	return &RealDisplays{kind: compositor.Detect(os.Getenv), connect: outputs.Connect}
+func NewRealDisplays(wm *wmclient.Client) *RealDisplays {
+	return &RealDisplays{kind: compositor.Detect(os.Getenv), connect: outputs.Connect, wm: wm}
 }
 
 // connected is the output manager and the heads it last announced,
@@ -89,13 +91,13 @@ func (r *RealDisplays) View(ctx context.Context) (outputs.View, error) {
 	}
 	v := outputs.View{Heads: heads}
 	if r.kind == compositor.LysWM {
-		v.Outputs, err = lyswm.Outputs()
+		v.Outputs, err = r.wm.Outputs(ctx)
 	}
 	return v, err
 }
 
 func (r *RealDisplays) control(ctx context.Context) outputs.Control {
-	return outputs.NewControl(realLayout{d: r, ctx: ctx}, outputs.LysWM{})
+	return outputs.NewControl(realLayout{d: r, ctx: ctx}, outputs.LysWM{WM: r.wm})
 }
 
 func (r *RealDisplays) Edit(ctx context.Context, name string, edit outputs.Edit) error {
@@ -138,7 +140,7 @@ func (r *RealDisplays) ClearPrimary(ctx context.Context) error {
 	if r.kind != compositor.LysWM {
 		return errors.New("displays: clearing the primary output needs lys-wm")
 	}
-	return outputs.LysWM{}.ClearPrimaryOutput()
+	return r.wm.Dispatch(ctx, wmipc.ActionClearPrimaryOutput)
 }
 
 type realLayout struct {

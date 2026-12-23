@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/dbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/portal"
 	"github.com/stubbedev/lys/shell/shell/colorpicker"
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
@@ -39,7 +40,7 @@ func TestPortalAnswersARefusedRequestAsFailed(t *testing.T) {
 	if _, err := screenshot.NewDaemon(host).Export(bus.Conn(t)); err != nil {
 		t.Fatal(err)
 	}
-	stop, err := portal.New(portal.Deps{Conn: bus.Conn(t), Config: config.Load(t.TempDir(), config.DiscardDiagnostics), Spawner: spawn.New(), Now: time.Now, Getenv: os.Getenv, Resolve: func() opener.Resolver { return opener.Resolver{} }}).Serve()
+	stop, err := portal.New(portal.Deps{Conn: bus.Conn(t), Config: config.Load(t.TempDir(), config.DiscardDiagnostics), Spawner: spawn.New(), Now: time.Now, Getenv: os.Getenv, Resolve: func() opener.Resolver { return opener.Resolver{} }, WM: wmclient.New("")}).Serve()
 	if err != nil {
 		t.Fatal(err)
 	}

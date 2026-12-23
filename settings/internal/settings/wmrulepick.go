@@ -5,6 +5,7 @@ import (
 	"regexp"
 
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmstate"
 )
@@ -29,11 +30,11 @@ func ruleFromWindow(w wmipc.Window) (map[string]any, error) {
 }
 
 func rulePick(w *wmBackend) *cardPick {
-	run := w.run
+	wm := w.k.lysWM
 	return &cardPick{
 		key: "wm-rules-pick", waiting: "wm-rules-picking",
 		item: func() (map[string]any, error) {
-			win, err := wmstate.PickWindow(run)
+			win, err := wmstate.PickWindow(wm)
 			if err != nil {
 				return nil, err
 			}
@@ -46,7 +47,7 @@ func rulePick(w *wmBackend) *cardPick {
 func rulePickRefusal(err error) string {
 	t := locale.T()
 	switch {
-	case errors.Is(err, wmstate.ErrNotRunning):
+	case errors.Is(err, wmclient.ErrNotRunning):
 		return t.Get("wm-rules-pick-not-running")
 	case errors.Is(err, wmstate.ErrNoWindow):
 		return t.Get("wm-rules-pick-none")

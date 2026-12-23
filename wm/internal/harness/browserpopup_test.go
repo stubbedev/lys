@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/ipc"
@@ -23,13 +24,13 @@ func popupOpener(t *testing.T) string {
 	return "file://" + page
 }
 
-func browserWindow(c *compositor.Compositor, title string) (ipc.Window, bool) {
+func browserWindow(c *compositor.Compositor, title string) (wmipc.WindowDetails, bool) {
 	for _, w := range windowsOf(c) {
 		if strings.HasPrefix(w.Title, title) {
 			return w, true
 		}
 	}
-	return ipc.Window{}, false
+	return wmipc.WindowDetails{}, false
 }
 
 func centreOf(r image.Rectangle) image.Point {
@@ -38,7 +39,7 @@ func centreOf(r image.Rectangle) image.Point {
 
 func (h *Harness) browserPopupFloatsOverItsOpener(browser string, c *Client) {
 	h.t.Helper()
-	var opener, popup ipc.Window
+	var opener, popup wmipc.WindowDetails
 	h.t.Cleanup(func() {
 		if h.t.Failed() {
 			h.t.Logf("%s: opener %q floating %v at %v, popup %q floating %v at %v\n%s", browser, opener.Title, opener.Floating, ipc.RectangleOf(opener.Rect), popup.Title, popup.Floating, ipc.RectangleOf(popup.Rect), c.Output())

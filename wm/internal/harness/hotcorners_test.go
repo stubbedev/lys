@@ -55,7 +55,7 @@ func (h *Harness) push(dx, dy float64, times int) {
 func (h *Harness) activeWorkspace() wm.WorkspaceID {
 	var id wm.WorkspaceID
 	h.Do(func(_ *headless.Backend, c *compositor.Compositor) error {
-		id = c.Snapshot().Outputs[0].Workspace
+		id = wm.WorkspaceID(c.Snapshot().Outputs[0].Workspace)
 		return nil
 	})
 	return id

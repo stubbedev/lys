@@ -6,10 +6,10 @@ import (
 
 	"github.com/stubbedev/lys/lib/udmabuf"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/testclient"
@@ -49,9 +49,9 @@ func startMountedInheritedVulkan(t *testing.T, panel render.Transform, configure
 	return start(t, setup{open: mounted(vulkanBackend, panel, true), configure: configure, traced: true}, small)
 }
 
-func shownOutput(t *testing.T, h *Harness) ipc.Output {
+func shownOutput(t *testing.T, h *Harness) wmipc.Output {
 	t.Helper()
-	outputs := query[[]ipc.Output](h, wmipc.KindOutputs)
+	outputs := query(h, (*wmclient.Client).Outputs)
 	if len(outputs) != 1 {
 		t.Fatalf("outputs %+v, want one", outputs)
 	}

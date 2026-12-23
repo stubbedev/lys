@@ -11,10 +11,9 @@ import (
 
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	cxdg "github.com/stubbedev/lys/wm/internal/protocol/client/xdgshell"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/testenv"
@@ -312,10 +311,10 @@ func TestAClientLeavingWithAnOlderWindowFocusedDoesNotStopTheCompositor(t *testi
 		w := gone.Window(name, quadrants)
 		w.AwaitMapped(name + " to map")
 	}
-	if _, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: "focus left"}); err != nil {
+	if err := h.lysWM().Dispatch(t.Context(), "focus left"); err != nil {
 		t.Fatal(err)
 	}
-	if w := query[ipc.Window](h, wmipc.KindActiveWindow); w.Title != "older" {
+	if w := query(h, (*wmclient.Client).ActiveWindowDetails); w.Title != "older" {
 		t.Fatalf("focus left made %q active", w.Title)
 	}
 	for range 2 {

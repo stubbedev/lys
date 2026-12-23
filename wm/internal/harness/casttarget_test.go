@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	ceic "github.com/stubbedev/lys/wm/internal/protocol/client/extimagecopycapture"
 	cldc "github.com/stubbedev/lys/wm/internal/protocol/client/lysdynamiccapture"
 	"github.com/stubbedev/lys/wm/internal/testclient"
@@ -92,7 +92,7 @@ func TestADynamicCaptureFollowsItsTargetWithoutStopping(t *testing.T) {
 	b.AwaitMapped("b to map")
 	a.Stop()
 	quiesce(t, h, c, b)
-	windows := query[[]ipc.Window](h, wmipc.KindWindows)
+	windows := query(h, (*wmclient.Client).WindowDetails)
 	idA, idB := windows[0].ID, windows[1].ID
 	half := image.Pt(windows[0].Rect.Width, windows[0].Rect.Height)
 	if half != image.Pt(windows[1].Rect.Width, windows[1].Rect.Height) {
@@ -146,20 +146,20 @@ func TestADynamicTargetClearsWhenItsWindowCloses(t *testing.T) {
 	r := newDynamicRig(t, h, c)
 	h.dispatch("casttarget window")
 	r.frame()
-	if got := query[ipc.CastTarget](h, wmipc.KindCastTarget); got.Kind != ipc.CastWindow || got.Window == 0 {
+	if got := query(h, (*wmclient.Client).CastTarget); got.Kind != wmipc.CastWindow || got.Window == 0 {
 		t.Fatalf("the cast target is %+v", got)
 	}
 	lines := h.watch()
 	if err := errors.Join(a.Destroy(), c.Display.Roundtrip()); err != nil {
 		t.Fatal(err)
 	}
-	awaitStreamed(t, lines, "the target clearing", func(e streamed) bool { return e.Event == "casttarget" })
-	if _, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: "submap done"}); err != nil {
+	awaitStreamed(t, lines, "the target clearing", func(e streamed) bool { return e.Event == "cast_target" })
+	if err := h.lysWM().Dispatch(t.Context(), "submap done"); err != nil {
 		t.Fatal(err)
 	}
 	cleared := 0
 	awaitStreamed(t, lines, "the end of the burst", func(e streamed) bool {
-		if e.Event == "casttarget" {
+		if e.Event == "cast_target" {
 			cleared++
 		}
 		return e.Event == "submap"
@@ -167,7 +167,7 @@ func TestADynamicTargetClearsWhenItsWindowCloses(t *testing.T) {
 	if cleared != 0 {
 		t.Fatalf("closing the target window sent %d more casttarget events", cleared)
 	}
-	if got := query[ipc.CastTarget](h, wmipc.KindCastTarget); got != (ipc.CastTarget{Kind: ipc.CastNone}) {
+	if got := query(h, (*wmclient.Client).CastTarget); got != (wmipc.CastTarget{Kind: wmipc.CastNone}) {
 		t.Fatalf("the cast target is %+v after its window closed", got)
 	}
 	h.Do(func(*headless.Backend, *compositor.Compositor) error { return nil })

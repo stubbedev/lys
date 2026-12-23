@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -56,9 +57,9 @@ func TestLogoutExitsLysWM(t *testing.T) {
 func TestLogoutLysWMRejectionIsAnError(t *testing.T) {
 	fake := logindtest.StartUnit(t, logindtest.Config{Display: "2"})
 	wm := lyswmtest.Start(t)
-	wm.Answer("dispatch", `{"version":1,"error":"exit refused"}`)
+	wm.Reject(wmipc.KindDispatch, errors.New("exit refused"))
 	stdout, stderr, code := runCaptured(t, false, "logout")
-	want := "Error: log out: lys-wm rejected dispatch: exit refused\n"
+	want := "Error: log out: lys-wm: dispatch: exit refused\n"
 	if code != 1 || stdout != "" || stderr != want {
 		t.Errorf("logout: code %d stdout %q stderr %q, want code 1 stderr %q", code, stdout, stderr, want)
 	}

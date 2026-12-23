@@ -17,7 +17,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 	"github.com/stubbedev/lys/wm/internal/wm"
 	"github.com/stubbedev/lys/wm/third_party/xgb"
@@ -333,13 +332,13 @@ func TestAnUpgradeKeepsAnXClientWithAWindowInPlace(t *testing.T) {
 	pid := s.xwaylandPid(display)
 	win := x.send("XTerm", "kept across the upgrade", true)
 	s.windowTitled("kept across the upgrade")
-	if _, err := ipc.Do(s.socket, ipc.Request{Request: wmipc.KindDispatch, Action: "movetoworkspace 2 follow"}); err != nil {
+	if err := s.client().Dispatch(t.Context(), "movetoworkspace 2 follow"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ipc.Do(s.socket, ipc.Request{Request: wmipc.KindDispatch, Action: "togglefloating"}); err != nil {
+	if err := s.client().Dispatch(t.Context(), "togglefloating"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ipc.Do(s.socket, ipc.Request{Request: wmipc.KindDispatch, Action: "fullscreen on"}); err != nil {
+	if err := s.client().Dispatch(t.Context(), "fullscreen on"); err != nil {
 		t.Fatal(err)
 	}
 	waittest.Until(t, func() bool {
@@ -412,7 +411,7 @@ func TestAnUpgradeKeepsSeveralXWindowsAndTheirStacking(t *testing.T) {
 	x.awaitActive(dialog)
 	menu := x.override("Menu", "override menu")
 	x.roundtrip()
-	if _, err := ipc.Do(s.socket, ipc.Request{Request: wmipc.KindDispatch, Action: wm.FocusWindowAction{ID: mainID}.String()}); err != nil {
+	if err := s.client().Dispatch(t.Context(), wm.FocusWindowAction{ID: mainID}.String()); err != nil {
 		t.Fatalf("focus the main window: %v", err)
 	}
 	x.awaitActive(main)
@@ -474,7 +473,7 @@ func TestXWindowsMadeOrRaisedWhileTheTakeoverWaitsStayAboveTheCarriedOnes(t *tes
 	}
 	next := buildCopy(t, binary)
 	type upgraded struct {
-		result ipc.UpgradeResult
+		result wmipc.UpgradeResult
 		err    error
 	}
 	done := make(chan upgraded, 1)

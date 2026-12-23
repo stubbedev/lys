@@ -18,6 +18,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/internal/notifytest"
 	"github.com/stubbedev/lys/shell/service/focus"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
@@ -124,7 +125,7 @@ func TestNoDefaultBindingStartsAProcess(t *testing.T) {
 func TestNoDefaultPowerCommandStartsAProcess(t *testing.T) {
 	t.Setenv(wmipc.SocketEnv, "")
 	fake := logindtest.Start(t, logindtest.Config{Display: "2"})
-	r := powerRunner{system: sessionctl.On(fake.Bus.Conn(t)), sleep: func() config.SleepAction { return config.SleepActionSuspend }, invoke: func(fn func()) { fn() }}
+	r := powerRunner{session: sessionctl.Session{System: sessionctl.On(fake.Bus.Conn(t)), WM: wmclient.New("")}, sleep: func() config.SleepAction { return config.SleepActionSuspend }, invoke: func(fn func()) { fn() }}
 	spawned := spawns(&r.runShell)
 	p := config.DefaultsPower()
 	for _, a := range []powermenu.Action{powermenu.Lock, powermenu.LogOut, powermenu.Suspend, powermenu.Reboot, powermenu.ShutDown} {
@@ -150,7 +151,7 @@ func TestThePowerMenusSuspendSleepsTheWayTheLiveIdleConfigSays(t *testing.T) {
 	fake := logindtest.Start(t, logindtest.Config{Display: "2"})
 	cfg := config.Defaults()
 	cfg.Idle.SuspendAction = config.SleepActionSuspendThenHibernate
-	r := powerRunner{system: sessionctl.On(fake.Bus.Conn(t)), sleep: func() config.SleepAction { return cfg.Idle.SuspendAction }, invoke: func(fn func()) { fn() }}
+	r := powerRunner{session: sessionctl.Session{System: sessionctl.On(fake.Bus.Conn(t)), WM: wmclient.New("")}, sleep: func() config.SleepAction { return cfg.Idle.SuspendAction }, invoke: func(fn func()) { fn() }}
 	b, _ := powermenu.Suspend.Command(cfg.Power).Builtin()
 	if err := r.builtin(t.Context(), b); err != nil {
 		t.Fatalf("suspend as suspend-then-hibernate: %v", err)
@@ -166,7 +167,7 @@ func TestThePowerMenusSuspendSleepsTheWayTheLiveIdleConfigSays(t *testing.T) {
 }
 
 func TestAUserPowerCommandRunsThroughTheShell(t *testing.T) {
-	r := powerRunner{system: sessionctl.On(nil), invoke: func(fn func()) { fn() }}
+	r := powerRunner{session: sessionctl.Session{System: sessionctl.On(nil), WM: wmclient.New("")}, invoke: func(fn func()) { fn() }}
 	spawned := spawns(&r.runShell)
 	r.run(powermenu.Lock, config.ShellPowerCommand("swaylock -f"))
 	r.run(powermenu.Lock, config.PowerCommand{})
@@ -181,7 +182,7 @@ func TestARefusedBuiltinIsToasted(t *testing.T) {
 	fake := logindtest.Start(t, logindtest.Config{Display: "2"})
 	fake.Refuse("Manager.Reboot", dbus.NewError("org.freedesktop.DBus.Error.AccessDenied", []any{"access denied"}))
 	toasts := make(chan [2]string, 1)
-	r := powerRunner{system: sessionctl.On(fake.Bus.Conn(t)), sleep: func() config.SleepAction { return config.SleepActionSuspend }, invoke: func(fn func()) { fn() }, toast: func(label, icon string) { toasts <- [2]string{label, icon} }}
+	r := powerRunner{session: sessionctl.Session{System: sessionctl.On(fake.Bus.Conn(t)), WM: wmclient.New("")}, sleep: func() config.SleepAction { return config.SleepActionSuspend }, invoke: func(fn func()) { fn() }, toast: func(label, icon string) { toasts <- [2]string{label, icon} }}
 	r.run(powermenu.Reboot, config.BuiltinPowerCommand(config.PowerBuiltinReboot))
 	got := waittest.For(t, toasts, "the refused reboot's toast")
 	if want := [2]string{i18n.T("launcher-failed", i18n.Str("what", powermenu.Reboot.Label())), powermenu.Reboot.Icon()}; got != want {

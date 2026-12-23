@@ -7,19 +7,20 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/lib/eis/eistest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 
 func TestInputCaptureOnLysWM(t *testing.T) {
 	r := &captureRig{}
+	var wm *wmclient.Client
 	r.rig = newRig(t, func(b *Backend) {
-		lyswmtest.Headless(t)
-		b.input = offeredInputCapture(sessionRequestsOf(b), &waylandLoop{})
+		wm = lyswmtest.Headless(t)
+		b.input = offeredInputCapture(sessionRequestsOf(b), &waylandLoop{}, lysWM{wm})
 		if b.input == nil {
 			t.Fatal("lys-wm offers no input capture")
 		}
@@ -43,7 +44,7 @@ func TestInputCaptureOnLysWM(t *testing.T) {
 	if len(zones) != 1 {
 		t.Fatalf("zones %v, want the headless output", zones)
 	}
-	if _, err := lyswm.CreateOutput(wmipc.Mode{Width: 800, Height: 600, RefreshMHz: 60000}, 1); err != nil {
+	if _, err := wm.CreateOutput(t.Context(), wmipc.CreateOutputParams{Mode: wmipc.Mode{Width: 800, Height: 600, RefreshMHz: 60000}, Scale: 1}); err != nil {
 		t.Fatal(err)
 	}
 	if got := signalOptions(r.signal(t, "ZonesChanged"))["zone_set"].Value(); got != set {

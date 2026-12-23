@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/upower"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/power/nap"
 	"github.com/stubbedev/lys/shell/service/appnap"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
@@ -33,6 +34,7 @@ type appNapDeps struct {
 	config          func() *config.Config
 	reloads         <-chan struct{}
 	compositor      compositor.Kind
+	wm              *wmclient.Client
 }
 
 func startAppNap(d appNapDeps) func() {
@@ -58,7 +60,7 @@ func startAppNap(d appNapDeps) func() {
 }
 
 func runAppNap(ctx context.Context, d appNapDeps) error {
-	windows, err := lyswm.WatchWindows()
+	windows, err := lyswm.WatchWindows(ctx, d.wm)
 	if err != nil {
 		return fmt.Errorf("follow lys-wm's windows: %w", err)
 	}

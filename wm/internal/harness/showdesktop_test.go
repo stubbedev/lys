@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	cwlr "github.com/stubbedev/lys/wm/internal/protocol/client/wlrlayershell"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/wm"
@@ -39,7 +39,7 @@ func TestShowDesktopSlidesWindowsAsideWithoutConfiguringThem(t *testing.T) {
 	})
 	c.Sync()
 	configures := a.Configures + b.Configures
-	var before []ipc.Window
+	var before []wmipc.WindowDetails
 	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
 		before = windowsOf(comp)
 		return nil
@@ -54,7 +54,7 @@ func TestShowDesktopSlidesWindowsAsideWithoutConfiguringThem(t *testing.T) {
 		t.Fatalf("show desktop sent %d configures, want none", n)
 	}
 	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
-		if after := windowsOf(comp); !slices.EqualFunc(before, after, func(x, y ipc.Window) bool { return x.Rect == y.Rect && x.Workspace == y.Workspace }) {
+		if after := windowsOf(comp); !slices.EqualFunc(before, after, func(x, y wmipc.WindowDetails) bool { return x.Rect == y.Rect && x.Workspace == y.Workspace }) {
 			t.Errorf("the layout changed: %+v, was %+v", after, before)
 		}
 		if comp.Seat().Focus() != nil {

@@ -1,0 +1,77 @@
+package wmipc
+
+// Request is one request line. The wire form of a request without
+// params leaves them out.
+type Request[P any] struct {
+	Request Kind `json:"request"`
+	Params  P    `json:"params,omitzero"`
+}
+
+// Response is one answer line: Error when lys-wm refused the request,
+// otherwise Result, nil where the request has none.
+type Response[R any] struct {
+	Version int    `json:"version"`
+	Error   *Error `json:"error,omitempty"`
+	Result  *R     `json:"result,omitempty"`
+}
+
+// None is the params of a request without any and the result of one that
+// is only acknowledged.
+type None struct{}
+
+// DispatchParams are the actions of KindDispatch, run in order in one
+// pass until one fails.
+type DispatchParams struct {
+	Actions []string `json:"actions"`
+}
+
+// WatchParams are the params of KindWatch: Snapshot starts the stream
+// with the events that build the current state.
+type WatchParams struct {
+	Snapshot bool `json:"snapshot,omitempty"`
+}
+
+// IconParams are the params of KindIcon: the window and the edge in
+// pixels its icon is wanted at.
+type IconParams struct {
+	Window WindowID `json:"window"`
+	Size   int      `json:"size"`
+}
+
+// CreateOutputParams are the params of KindCreateOutput. Name "" leaves
+// the name to lys-wm and Scale 0 the scale to its output rules.
+type CreateOutputParams struct {
+	Name  string  `json:"name,omitempty"`
+	Mode  Mode    `json:"mode"`
+	Scale float64 `json:"scale,omitempty"`
+}
+
+// CreatedOutput is the result of KindCreateOutput.
+type CreatedOutput struct {
+	Name string `json:"name"`
+}
+
+// RemoveOutputParams name the virtual output KindRemoveOutput removes.
+type RemoveOutputParams struct {
+	Name string `json:"name"`
+}
+
+// UpgradeParams are the params of KindUpgrade: the path of the lys-wm to
+// hand the session to, and whether the new one shows that it took over.
+type UpgradeParams struct {
+	Binary string `json:"binary"`
+	Notice bool   `json:"notice,omitempty"`
+}
+
+// UpgradeResult is the result of KindUpgrade: the process that runs the
+// session, the binary it runs, and how many clients and windows it took
+// over. Unchanged is an upgrade to the binary that already runs, Refused
+// why the session was not handed over, "" when it was.
+type UpgradeResult struct {
+	PID       int    `json:"pid"`
+	Binary    string `json:"binary"`
+	Clients   int    `json:"clients"`
+	Windows   int    `json:"windows"`
+	Unchanged bool   `json:"unchanged,omitempty"`
+	Refused   string `json:"refused,omitempty"`
+}

@@ -11,7 +11,9 @@ import (
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/service/workspaces/workspacestest"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/settings/internal/wmstate/wmstatetest"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -128,8 +130,8 @@ func workspaceIgnoreChips(t *testing.T, k *kit, on compositor.Kind) *nameChips {
 }
 
 func TestUnderLysWMEachWorkspaceItKeepsIsAChipThatHidesIt(t *testing.T) {
-	k, _, fake, _ := wmKit(t, "")
-	fake.running = map[string]string{"workspaces": `[{"id":2,"output":"DP-1"},{"id":1,"output":"DP-1"},{"id":5,"output":"HDMI-A-1"}]`}
+	k, _, _, _ := wmKit(t, "")
+	k.lysWM = wmstatetest.Results{"workspaces": `[{"id":2,"output":"DP-1"},{"id":1,"output":"DP-1"},{"id":5,"output":"HDMI-A-1"}]`}
 	if err := k.store.set(workspaceIgnorePath, []any{"scratch*"}); err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +151,7 @@ func TestUnderLysWMEachWorkspaceItKeepsIsAChipThatHidesIt(t *testing.T) {
 func TestWithoutARunningLysWMTheWorkspaceChipsSayWhy(t *testing.T) {
 	k, _, _, _ := wmKit(t, "")
 	c := workspaceIgnoreChips(t, k, compositor.LysWM)
-	wantClosedFailure(t, "the workspace chips without lys-wm", c.unread.stateParts, c.unread.Text(), locale.T().Get("settings-names-unread"), "no lys-wm is running")
+	wantClosedFailure(t, "the workspace chips without lys-wm", c.unread.stateParts, c.unread.Text(), locale.T().Get("settings-names-unread"), wmclient.ErrNotRunning.Error())
 	if len(c.labels) != 0 {
 		t.Fatalf("chips %q", c.labels)
 	}

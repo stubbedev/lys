@@ -10,11 +10,11 @@ import (
 
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
-	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/desktop/service/niri"
 	"github.com/stubbedev/lys/desktop/service/sway"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 
 func TestEachCompositorOffersWhatItsIPCCanDo(t *testing.T) {
@@ -31,7 +31,7 @@ func TestEachCompositorOffersWhatItsIPCCanDo(t *testing.T) {
 		{compositor.Mango, true, false, false, false, false, false, false, false, false},
 		{compositor.Unknown, false, false, false, false, false, false, false, false, false},
 	} {
-		c := CompositorOn(tc.kind)
+		c := CompositorOn(tc.kind, wmclient.New(""))
 		_, moves := c.Windows.(WindowWorkspaceMover)
 		_, outputs := c.Windows.(WindowOutputMover)
 		_, floats := c.Windows.(WindowFloatToggler)
@@ -65,8 +65,8 @@ func TestWorkspaceLabelsAndIdentity(t *testing.T) {
 
 func TestLysWMMovesAWindowAndGivesTheFocusBack(t *testing.T) {
 	f := lyswmtest.Start(t)
-	f.Result("activewindow", `{"id":2,"app_id":"foot","title":"~","workspace":1,"focused":true}`)
-	b := lysWMBackend{}
+	f.Result(wmipc.KindActiveWindow, `{"id":2,"app_id":"foot","title":"~","workspace":1,"focused":true}`)
+	b := lysWMBackend{wm: f.Client()}
 	ctx := context.Background()
 	if err := b.MoveToWorkspace(ctx, "7", WorkspaceInfo{Number: 3}); err != nil {
 		t.Fatal(err)
@@ -80,7 +80,7 @@ func TestLysWMMovesAWindowAndGivesTheFocusBack(t *testing.T) {
 	for _, want := range []string{"focuswindow 7", "movetooutput HDMI-A-1", "focuswindow 2"} {
 		f.ExpectDispatch(t, want)
 	}
-	f.Result("activewindow", `null`)
+	f.Reject(wmipc.KindActiveWindow, wmipc.NotFound("no window has the focus"))
 	if err := b.MoveToWorkspace(ctx, "7", WorkspaceInfo{Name: "web"}); err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestKeptFocusLeavesTheMovedWindowFocusedWhenItHadTheFocus(t *testing.T) {
 
 func TestLysWMWindowActionsAndCommands(t *testing.T) {
 	f := lyswmtest.Start(t)
-	b := lysWMBackend{}
+	b := lysWMBackend{wm: f.Client()}
 	ctx := context.Background()
 	for _, tc := range []struct {
 		run  func() error
@@ -131,7 +131,7 @@ func TestLysWMWindowActionsAndCommands(t *testing.T) {
 
 func TestLysWMPlacesAFloatingWindowAndMovesATiledOneInItsLayout(t *testing.T) {
 	f := lyswmtest.Start(t)
-	b := lysWMBackend{}
+	b := lysWMBackend{wm: f.Client()}
 	ctx := context.Background()
 	for _, tc := range []struct {
 		floating bool
@@ -148,7 +148,7 @@ func TestLysWMPlacesAFloatingWindowAndMovesATiledOneInItsLayout(t *testing.T) {
 		{true, PositionNextDisplay, "movetooutput next"},
 		{false, PositionRestore, "place restore"},
 	} {
-		f.Result("activewindow", fmt.Sprintf(`{"id":2,"app_id":"foot","floating":%t,"focused":true}`, tc.floating))
+		f.Result(wmipc.KindActiveWindow, fmt.Sprintf(`{"id":2,"app_id":"foot","floating":%t,"focused":true}`, tc.floating))
 		if err := b.PlaceFocused(ctx, tc.position); err != nil {
 			t.Fatal(err)
 		}
@@ -161,9 +161,9 @@ func TestLysWMPlacesAFloatingWindowAndMovesATiledOneInItsLayout(t *testing.T) {
 
 func TestLysWMPlacesNothingWithoutAFocusedWindowOrAKnownPosition(t *testing.T) {
 	f := lyswmtest.Start(t)
-	b := lysWMBackend{}
+	b := lysWMBackend{wm: f.Client()}
 	ctx := context.Background()
-	f.Result("activewindow", `null`)
+	f.Reject(wmipc.KindActiveWindow, wmipc.NotFound("no window has the focus"))
 	if err := b.PlaceFocused(ctx, PositionLeftHalf); !errors.Is(err, ErrNoFocusedWindow) {
 		t.Errorf("placing with no window focused: %v, want ErrNoFocusedWindow", err)
 	}
@@ -178,7 +178,7 @@ func TestLysWMListsWorkspacesBindsAndMinimizedWindows(t *testing.T) {
 	f.Result("workspaces", `[{"id":1,"output":"DP-1","windows":2,"visible":true,"focused":true},{"id":2,"name":"web","output":"DP-1","windows":0}]`)
 	f.Result("binds", `[{"submap":"resize","chord":"Escape","action":"submap reset","description":"Leave","flags":[]}]`)
 	f.Result("windows", `[{"id":3,"app_id":"mpv","title":"film","workspace":2,"minimized":true}]`)
-	b := lysWMBackend{}
+	b := lysWMBackend{wm: f.Client()}
 	ctx := context.Background()
 	ws, err := b.Workspaces(ctx)
 	if err != nil {
@@ -200,11 +200,11 @@ func TestLysWMListsWorkspacesBindsAndMinimizedWindows(t *testing.T) {
 
 func TestLysWMNotRunningIsAnError(t *testing.T) {
 	t.Setenv(wmipc.SocketEnv, "")
-	b := lysWMBackend{}
-	if _, err := b.Keybindings(context.Background()); !errors.Is(err, lyswm.ErrNotRunning) {
+	b := lysWMBackend{wm: wmclient.New("")}
+	if _, err := b.Keybindings(context.Background()); !errors.Is(err, wmclient.ErrNotRunning) {
 		t.Errorf("binds without lys-wm: %v", err)
 	}
-	if _, err := b.Workspaces(context.Background()); !errors.Is(err, lyswm.ErrNotRunning) {
+	if _, err := b.Workspaces(context.Background()); !errors.Is(err, wmclient.ErrNotRunning) {
 		t.Errorf("workspaces without lys-wm: %v", err)
 	}
 }
@@ -313,7 +313,7 @@ func firstKey(m map[string]any) string {
 func TestLysWMListsItsKeyboardLayoutsAndSwitchesToOneByIndex(t *testing.T) {
 	f := lyswmtest.Start(t)
 	f.KeyboardLayouts(t, wmipc.KeyboardLayouts{Names: []string{"English (US)", "German"}, Active: 1})
-	b := lysWMBackend{}
+	b := lysWMBackend{wm: f.Client()}
 	ctx := context.Background()
 	got, err := b.KeyboardLayouts(ctx)
 	if err != nil || !reflect.DeepEqual(got, KeyboardLayouts{Names: []string{"English (US)", "German"}, Current: 1}) {
@@ -327,19 +327,18 @@ func TestLysWMListsItsKeyboardLayoutsAndSwitchesToOneByIndex(t *testing.T) {
 
 func TestLysWMSwitchesToNoLayoutOutsideItsIndexes(t *testing.T) {
 	f := lyswmtest.Start(t)
-	b := lysWMBackend{}
+	b := lysWMBackend{wm: f.Client()}
 	ctx := context.Background()
 	if err := b.SwitchKeyboardLayout(ctx, -1); err == nil {
 		t.Error("a negative layout index was switched to")
 	}
 	f.ExpectNoDispatch(t)
-	f.Answer("dispatch", `{"version":1,"error":"compositor: switchlayout 2: xkb: no layout 2: the keymap has 2"}`)
-	var rejected *lyswm.RejectedError
-	if err := b.SwitchKeyboardLayout(ctx, 2); !errors.As(err, &rejected) {
+	f.Reject(wmipc.KindDispatch, errors.New("compositor: switchlayout 2: xkb: no layout 2: the keymap has 2"))
+	if err := b.SwitchKeyboardLayout(ctx, 2); !errors.Is(err, wmipc.ErrRefused) {
 		t.Errorf("a layout past the last: %v, want lys-wm's rejection", err)
 	}
-	f.Answer("keyboardlayouts", `{"version":1,"error":"unknown request"}`)
-	if _, err := b.KeyboardLayouts(ctx); !errors.As(err, &rejected) {
+	f.Reject(wmipc.KindKeyboardLayouts, wmipc.ErrUnknownRequest)
+	if _, err := b.KeyboardLayouts(ctx); !errors.Is(err, wmipc.ErrUnknownRequest) {
 		t.Errorf("layouts from a lys-wm without the query: %v, want the rejection", err)
 	}
 }

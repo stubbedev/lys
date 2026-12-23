@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
@@ -52,13 +52,13 @@ func planOf(h *Harness, outputIndex int) overviewPlan {
 		out := snap.Outputs[outputIndex]
 		for _, w := range snap.Workspaces {
 			if w.Output == out.Name {
-				plan.spaces = append(plan.spaces, w.ID)
+				plan.spaces = append(plan.spaces, wm.WorkspaceID(w.ID))
 			}
 		}
 		state := c.WM()
 		var shown, hidden []wm.WindowID
 		var shownRects, hiddenRects []image.Rectangle
-		for _, p := range state.WorkspacePlacements(out.Workspace, wm.Spacing{TabBar: 20}) {
+		for _, p := range state.WorkspacePlacements(wm.WorkspaceID(out.Workspace), wm.Spacing{TabBar: 20}) {
 			if p.Minimized {
 				hidden, hiddenRects = append(hidden, p.ID), append(hiddenRects, p.Rect)
 			} else {
@@ -468,15 +468,7 @@ func TestTheThumbnailsSwitchAndThePlusCreates(t *testing.T) {
 	plan := planOf(h, 0)
 	h.clickAt(centre(plan.Plus))
 	h.expectOverview(true)
-	active := func() wm.WorkspaceID {
-		var id wm.WorkspaceID
-		h.Do(func(_ *headless.Backend, c *compositor.Compositor) error {
-			id = c.Snapshot().Outputs[0].Workspace
-			return nil
-		})
-		return id
-	}
-	if got := active(); got != 2 {
+	if got := h.activeWorkspace(); got != 2 {
 		t.Fatalf("the plus went to workspace %d", got)
 	}
 	plan = planOf(h, 0)
@@ -484,7 +476,7 @@ func TestTheThumbnailsSwitchAndThePlusCreates(t *testing.T) {
 		t.Fatalf("spaces %v", plan.spaces)
 	}
 	h.clickAt(centre(plan.Strip[0]))
-	if got := active(); got != 1 {
+	if got := h.activeWorkspace(); got != 1 {
 		t.Fatalf("the thumbnail went to workspace %d", got)
 	}
 	h.expectOverview(true)
@@ -684,20 +676,13 @@ func TestTheOverviewIsAnEventAndAQuery(t *testing.T) {
 	t.Parallel()
 	h := Start(t, overviewMode)
 	lines := h.watch()
-	query := func() string {
-		got, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindOverview})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(got)
-	}
-	if got := query(); got != "false" {
-		t.Fatalf("closed answers %s", got)
+	if query(h, (*wmclient.Client).Overview) {
+		t.Fatal("closed answers true")
 	}
 	h.dispatch("overview")
 	expectEvent(t, lines, `{"event":"overview","open":true}`)
-	if got := query(); got != "true" {
-		t.Fatalf("open answers %s", got)
+	if !query(h, (*wmclient.Client).Overview) {
+		t.Fatal("open answers false")
 	}
 	h.dispatch("overview toggle")
 	expectEvent(t, lines, `{"event":"overview","open":false}`)

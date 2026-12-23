@@ -4,10 +4,10 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	cxdg "github.com/stubbedev/lys/wm/internal/protocol/client/xdgshell"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 )
@@ -40,7 +40,7 @@ func TestAFullscreenWindowStaysShownAndFocusedWhenItsOutputGoes(t *testing.T) {
 			request(t, c, func() error { return w.Toplevel.SetFullscreen(nil) })
 			shownOn := func(when, output string) {
 				t.Helper()
-				h.settled(c, "the form fullscreen and focused on "+output+" "+when, func(x ipc.Window) bool {
+				h.settled(c, "the form fullscreen and focused on "+output+" "+when, func(x wmipc.WindowDetails) bool {
 					return x.Fullscreen && x.Focused && x.Output == output
 				}, "form")
 				h.Eventually("the form drawn on "+output+" "+when, showingOn(outputIndex(t, h, output), 5, 5, green))

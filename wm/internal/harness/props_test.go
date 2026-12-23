@@ -11,7 +11,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/config"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/wm"
@@ -25,7 +24,7 @@ func TestAnIdleInhibitRuleHoldsOffIdleWhileTheWindowShows(t *testing.T) {
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	c.Window("mpv", fillGreen).AwaitMapped("mpv to map")
-	h.settled(c, "mpv fullscreen", func(w ipc.Window) bool { return w.Fullscreen && w.Stack != nil }, "mpv")
+	h.settled(c, "mpv fullscreen", func(w wmipc.WindowDetails) bool { return w.Fullscreen && w.Stack != nil }, "mpv")
 	i := newIdler(t, h)
 	held := i.watch(heldTimeout, false)
 	i.stillHeldOnceInputIdles(held)
@@ -76,7 +75,7 @@ func TestPerWindowLookRulesApply(t *testing.T) {
 	plain := c.Window("plain", testclient.Fill(0, 0, 0xff))
 	plain.AwaitMapped("plain to map")
 	c.Window("other", testclient.Fill(0, 0, 0xff)).AwaitMapped("other to map")
-	h.settled(c, "both laid", func(ipc.Window) bool { return true }, "other")
+	h.settled(c, "both laid", func(wmipc.WindowDetails) bool { return true }, "other")
 	green, red := [3]byte{0, 0xff, 0}, [3]byte{0xff, 0, 0}
 	h.Eventually("plain's 6 px square border, other's rounded 1 px one", func(b *headless.Backend, comp *compositor.Compositor) bool {
 		s := snapshot(b.Outputs()[0])
@@ -120,14 +119,14 @@ func TestFocusChangesReevaluateOnlyStateRules(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	c.Window("a", fillGreen).AwaitMapped("a to map")
 	c.Window("b", fillGreen).AwaitMapped("b to map")
-	h.settled(c, "b focused", func(w ipc.Window) bool { return w.Focused }, "b")
+	h.settled(c, "b focused", func(w wmipc.WindowDetails) bool { return w.Focused }, "b")
 	var before int
 	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
 		before = comp.RuleEvaluations()
 		return nil
 	})
 	h.Do(func(b *headless.Backend, comp *compositor.Compositor) error { return b.Outputs()[0].ScheduleFrame() })
-	h.settled(c, "a steady frame", func(ipc.Window) bool { return true }, "b")
+	h.settled(c, "a steady frame", func(wmipc.WindowDetails) bool { return true }, "b")
 	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
 		if n := comp.RuleEvaluations() - before; n != 0 {
 			t.Errorf("a steady frame evaluated %d rules", n)
@@ -136,7 +135,7 @@ func TestFocusChangesReevaluateOnlyStateRules(t *testing.T) {
 		return nil
 	})
 	h.dispatch("focus left")
-	h.settled(c, "a focused", func(w ipc.Window) bool { return w.Focused }, "a")
+	h.settled(c, "a focused", func(w wmipc.WindowDetails) bool { return w.Focused }, "a")
 	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
 		if n := comp.RuleEvaluations() - before; n != 2*2 {
 			t.Errorf("a focus change evaluated %d rules, want 2 state rules for each of the 2 windows it touched", n)
@@ -155,13 +154,13 @@ func TestSetpropAppliesAtOnceAndGoesWithTheWindow(t *testing.T) {
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("w", testclient.Fill(0, 0, 0xff))
 	w.AwaitMapped("w to map")
-	h.settled(c, "w laid", func(ipc.Window) bool { return true }, "w")
-	if _, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: "setprop 1 border {width: 10, active: \"#00ff00\"}"}); err != nil {
+	h.settled(c, "w laid", func(wmipc.WindowDetails) bool { return true }, "w")
+	if err := h.lysWM().Dispatch(t.Context(), "setprop 1 border {width: 10, active: \"#00ff00\"}"); err != nil {
 		t.Fatal(err)
 	}
 	h.Eventually("a 10 px green border", showing(9, 50, [3]byte{0, 0xff, 0}))
 	c.DispatchUntil("w reconfigured inside it", func() bool { return w.Size.X == 160-20 })
-	if _, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: "setprop 1 border {width: nine}"}); err == nil {
+	if err := h.lysWM().Dispatch(t.Context(), "setprop 1 border {width: nine}"); err == nil {
 		t.Fatal("a bad value was taken")
 	}
 	if err := errors.Join(w.Destroy(), c.Display.Flush()); err != nil {
