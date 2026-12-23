@@ -242,6 +242,5 @@ func (s *surface) close() {
 		d.cmds.DestroyImage(d.device, s.image, nil)
 		s.image = 0
 	}
-	d.cmds.FreeMemory(d.device, s.memory, nil)
-	s.memory = 0
+	d.free(&s.memory)
 }

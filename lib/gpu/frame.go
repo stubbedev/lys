@@ -193,7 +193,7 @@ func (d *Device) render(l *render.List, t *Target, fence fencing, carry []Carry)
 	err := f.flushFinal()
 	f.stats.memoryAllocations = int(d.memoryAllocations.Load() - allocated)
 	if debug.Enabled {
-		debug.Log("gpu", "frame %dx%d: %d prims, %d drawn, %d segments, %d readbacks, %d texture uploads, sprite pixels %v", t.s.w, t.s.h, f.stats.prims, f.stats.drawn, f.stats.segments, f.stats.readbacks, f.stats.textureUploads, f.stats.sprites)
+		debug.Log("gpu", "frame %dx%d: %d prims, %d drawn, %d segments, %d readbacks, %d texture uploads, sprite pixels %v, %d bytes of device memory held", t.s.w, t.s.h, f.stats.prims, f.stats.drawn, f.stats.segments, f.stats.readbacks, f.stats.textureUploads, f.stats.sprites, d.MemoryBytes())
 	}
 	return err
 }

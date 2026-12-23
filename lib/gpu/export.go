@@ -305,10 +305,7 @@ func (e *exported) close(d *Device) {
 		d.cmds.DestroyImage(d.device, e.image, nil)
 		e.image = 0
 	}
-	if e.memory != 0 {
-		d.cmds.FreeMemory(d.device, e.memory, nil)
-		e.memory = 0
-	}
+	d.free(&e.memory)
 }
 
 // Buffer is an image whose memory is a dmabuf this device allocates

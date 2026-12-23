@@ -122,10 +122,7 @@ func (l *Linear) release() {
 		d.cmds.DestroyBuffer(d.device, l.buf, nil)
 		l.buf = 0
 	}
-	if l.memory != 0 {
-		d.cmds.FreeMemory(d.device, l.memory, nil)
-		l.memory = 0
-	}
+	d.free(&l.memory)
 }
 
 // CopyToLinear copies rects of src, clipped to it, into the same rects

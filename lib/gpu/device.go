@@ -74,6 +74,7 @@ type Device struct {
 	// memoryAllocations counts the device memory allocations made, so
 	// a frame reports how many it made (FrameStats).
 	memoryAllocations atomic.Int64
+	memory            memoryLedger
 	// readBack counts the bytes read back to the host.
 	readBack int
 	cmds     *vk.Commands
@@ -637,15 +638,8 @@ func (d *Device) allocateIn(req vk.MemoryRequirements, want vk.MemoryPropertyFla
 	if r := d.cmds.AllocateMemory(d.device, &mai, nil, &mem); r != vk.Success {
 		return 0, 0, fmt.Errorf("gpu: vkAllocateMemory %d bytes: %w", req.Size, resultError(r))
 	}
+	d.memory.add(mem, req.Size)
 	return mem, mt, nil
-}
-
-func (d *Device) freeMemory(mems []vk.DeviceMemory) {
-	for _, m := range mems {
-		if m != 0 {
-			d.cmds.FreeMemory(d.device, m, nil)
-		}
-	}
 }
 
 // submit records one command buffer with record, runs it and waits for

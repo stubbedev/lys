@@ -122,10 +122,7 @@ func (b *buffer) close() {
 		d.cmds.DestroyBuffer(d.device, b.buf, nil)
 		b.buf = 0
 	}
-	if b.memory != 0 {
-		d.cmds.FreeMemory(d.device, b.memory, nil)
-		b.memory = 0
-	}
+	d.free(&b.memory)
 }
 
 // deviceBuffer is device-local memory the CPU never maps: what one
@@ -168,10 +165,7 @@ func (b *deviceBuffer) close() {
 		d.cmds.DestroyBuffer(d.device, b.buf, nil)
 		b.buf = 0
 	}
-	if b.memory != 0 {
-		d.cmds.FreeMemory(d.device, b.memory, nil)
-		b.memory = 0
-	}
+	d.free(&b.memory)
 }
 
 // deviceSize is a buffer's size in bytes as Vulkan takes it, or an

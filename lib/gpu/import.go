@@ -368,6 +368,7 @@ func (d *Device) importMemory(fd int, req vk.MemoryRequirements, ded *vk.MemoryD
 		_ = unix.Close(dup)
 		return 0, fmt.Errorf("gpu: vkAllocateMemory importing dmabuf %d: %w", fd, resultError(r))
 	}
+	d.memory.add(mem, mai.AllocationSize)
 	return mem, nil
 }
 

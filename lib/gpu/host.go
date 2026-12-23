@@ -186,10 +186,7 @@ func (h *HostBuffer) release() {
 		d.cmds.DestroyBuffer(d.device, h.buf, nil)
 		h.buf = 0
 	}
-	if h.memory != 0 {
-		d.cmds.FreeMemory(d.device, h.memory, nil)
-		h.memory = 0
-	}
+	d.free(&h.memory)
 }
 
 // UpdateFromHost copies r of the texture from h, its first row at offset

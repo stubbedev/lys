@@ -538,10 +538,7 @@ func (vi *videoImage) close(d *Device) {
 		d.cmds.DestroyImage(d.device, vi.image, nil)
 		vi.image = 0
 	}
-	if vi.memory != 0 {
-		d.cmds.FreeMemory(d.device, vi.memory, nil)
-		vi.memory = 0
-	}
+	d.free(&vi.memory)
 }
 
 // codingUsage are the usages of a picture the coding commands name.
