@@ -97,7 +97,7 @@ func TestEveryBasicTypeKeysADict(t *testing.T) {
 		if _, err := ParseSignature(sig); err == nil {
 			t.Errorf("%q, a dict keyed by a container, parsed", sig)
 		}
-		dec := newDecoder(bytes.NewReader(make([]byte, 16)), binary.LittleEndian, nil)
+		dec := newDecoder(make([]byte, 16), binary.LittleEndian, nil)
 		if vs, err := dec.Decode(Signature{sig}); err == nil {
 			t.Errorf("%q, a dict keyed by a container, decoded as %#v", sig, vs)
 		}
@@ -133,7 +133,7 @@ func TestADescriptorNamedTwiceIsDecodedAsTwoDescriptors(t *testing.T) {
 	defer w.Close()
 	before := openDescriptors(t)
 	body := []byte{8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
-	dec := newDecoder(bytes.NewReader(body), binary.LittleEndian, []int{int(w.Fd())})
+	dec := newDecoder(body, binary.LittleEndian, []int{int(w.Fd())})
 	vs, err := dec.Decode(Signature{"ah"})
 	if err != nil {
 		t.Fatal(err)
@@ -153,7 +153,7 @@ func TestADescriptorNamedTwiceIsDecodedAsTwoDescriptors(t *testing.T) {
 	}
 
 	failing := append([]byte{12, 0, 0, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0)
-	dec = newDecoder(bytes.NewReader(failing), binary.LittleEndian, []int{int(w.Fd())})
+	dec = newDecoder(failing, binary.LittleEndian, []int{int(w.Fd())})
 	if vs, err := dec.Decode(Signature{"ah"}); err == nil {
 		t.Errorf("an index past the descriptors decoded as %#v", vs)
 	}
@@ -162,9 +162,17 @@ func TestADescriptorNamedTwiceIsDecodedAsTwoDescriptors(t *testing.T) {
 	}
 }
 
-type panickingReader struct{ value any }
+// panickingOrder is a byte order that ends a decoding with value.
+type panickingOrder struct {
+	binary.ByteOrder
+	value any
+}
 
-func (r panickingReader) Read([]byte) (int, error) { panic(r.value) }
+func (o panickingOrder) Uint32([]byte) uint32 { panic(o.value) }
+
+func decodeWithPanic(value any) ([]any, error) {
+	return newDecoder(make([]byte, 8), panickingOrder{value: value}, nil).Decode(Signature{"s"})
+}
 
 // No panic leaves Decode: one that is not the decoder's own error costs
 // the message, where upstream re-panicked it through the read loop.
@@ -176,24 +184,21 @@ func TestAPanicWhileDecodingIsThatMessagesError(t *testing.T) {
 		"a runtime error":  func() (v any) { defer func() { v = recover() }(); return outOfRange[3] }(),
 		"an unknown value": 7,
 	} {
-		dec := newDecoder(panickingReader{value}, binary.LittleEndian, nil)
-		vs, err := dec.Decode(Signature{"s"})
+		vs, err := decodeWithPanic(value)
 		if _, invalid := err.(InvalidMessageError); !invalid || vs != nil {
 			t.Errorf("%s: Decode = %#v, %#v; want an InvalidMessageError, which drops the message and keeps the connection", name, vs, err)
 		}
 	}
 	for name, value := range map[string]error{
 		"a format error":    FormatError("x"),
-		"a reader's error":  os.ErrDeadlineExceeded,
+		"any other error":   os.ErrDeadlineExceeded,
 		"a signature error": SignatureError{Sig: "x"},
 	} {
-		dec := newDecoder(panickingReader{value}, binary.LittleEndian, nil)
-		if _, err := dec.Decode(Signature{"s"}); err != value {
+		if _, err := decodeWithPanic(value); err != value {
 			t.Errorf("%s: Decode = %#v, want it as it is", name, err)
 		}
 	}
-	dec := newDecoder(panickingReader{io.EOF}, binary.LittleEndian, nil)
-	if _, err := dec.Decode(Signature{"s"}); err != FormatError("unexpected EOF") {
+	if _, err := newDecoder(nil, binary.LittleEndian, nil).Decode(Signature{"s"}); err != FormatError("unexpected EOF") {
 		t.Errorf("end of input: Decode = %#v", err)
 	}
 }
@@ -221,7 +226,7 @@ func TestAnEmptyStructIsNoSignature(t *testing.T) {
 		t.Error(err)
 	}
 	body := []byte{0, 0, 0, 4, 0, 0, 0, 0}
-	dec := newDecoder(bytes.NewReader(body), binary.BigEndian, nil)
+	dec := newDecoder(body, binary.BigEndian, nil)
 	if vs, err := dec.Decode(Signature{"a()"}); err == nil {
 		t.Errorf("an array of empty structs decoded as %#v", vs)
 	}

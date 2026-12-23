@@ -1,7 +1,6 @@
 package dbus
 
 import (
-	"bytes"
 	"encoding/binary"
 	"reflect"
 	"testing"
@@ -24,7 +23,7 @@ func TestSigAlignmentMatchesTheTypes(t *testing.T) {
 // an array of them decodes element by element.
 func TestBoolsRoundTripAtTheirWireAlignment(t *testing.T) {
 	for _, v := range []any{true, []bool{true, false, true}} {
-		dec := newDecoder(bytes.NewReader(encodedBody(t, binary.LittleEndian, byte(1), v)), binary.LittleEndian, nil)
+		dec := newDecoder(encodedBody(t, binary.LittleEndian, byte(1), v), binary.LittleEndian, nil)
 		got, err := dec.Decode(SignatureOf(byte(1), v))
 		if err != nil {
 			t.Fatal(err)

@@ -1,7 +1,6 @@
 package dbus
 
 import (
-	"bytes"
 	"encoding/binary"
 	"testing"
 
@@ -94,7 +93,7 @@ func FuzzDecodeBodyWithDescriptors(f *testing.F) {
 				t.Fatal(err)
 			}
 		}
-		dec := newDecoder(bytes.NewReader(body), order, fds)
+		dec := newDecoder(body, order, fds)
 		vs, err := dec.Decode(sig)
 		if err != nil {
 			if vs != nil {

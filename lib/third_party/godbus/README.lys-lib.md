@@ -41,9 +41,8 @@ Drop the copy once upstream carries every fix below.
   `TestADescriptorNamedTwiceIsDecodedAsTwoDescriptors`,
   `TestDescriptorsStayIndicesWithoutTheMessagesDescriptors` and
   `TestADictOfDescriptorsArrives`.
-- `lys_received_fds_unix.go` (with `transport_unix.go`'s `readMessage`,
-  `conn.go`'s read loop and call tracker, `export.go`'s `handleCall`):
-  every descriptor that comes with a message is the decoded body's or is
+- `lys_received_fds_unix.go` (with `lys_frames.go`, `conn.go`'s read loop
+  and call tracker, `export.go`'s `handleCall`): every descriptor that comes with a message is the decoded body's or is
   closed. Upstream closed none: those a body did not name, those of a
   message that failed to decode or was invalid, those attached to a
   message declaring none, those of a reply nobody waits for, of a message
@@ -58,13 +57,12 @@ Drop the copy once upstream carries every fix below.
   `TestTheDescriptorsOfAReadMessageAreTheBodysOrClosed` and
   `TestTheDescriptorsOfACallNoMethodRunsForAreClosed`.
 - `decoder.go`, `Decode`, and `lys_received_fds.go`'s `decodeFailure`: no
-  panic leaves `Decode`. One that is not the decoder's own error or its
-  reader's (a reflect panic, a runtime error) is an InvalidMessageError,
+  panic leaves `Decode`. One that is not the decoder's own error (a
+  reflect panic, a runtime error) is an InvalidMessageError,
   for which the read loop drops the message and keeps the connection;
   upstream re-panicked it, so a decoder defect met on a message a peer
   chose took the process down. A header that does not decode is never an
-  InvalidMessageError (`headerError`): its body is unread, and reading on
-  would take the body for the next message. Pinned by
+  InvalidMessageError (`headerError`): it ends the connection. Pinned by
   `TestAPanicWhileDecodingIsThatMessagesError`,
   `TestAnUndecodableHeaderIsNotASkippedMessage` and
   `FuzzDecodeBodyWithDescriptors`, which decodes bodies with descriptors
@@ -77,9 +75,9 @@ Drop the copy once upstream carries every fix below.
   (`SignatureOf` panicked on the decoded value); and it refused boolean
   and signature keys, so a peer's `a{bs}` ended the connection. Pinned by
   `TestAnEmptyStructIsNoSignature` and `TestEveryBasicTypeKeysADict`.
-- `transport_unix.go` and `message.go`: the header and body lengths are
-  summed in 64 bits. A header length near 2^32 wrapped below the 128 MiB
-  message limit, and the unix transport then read up to 4 GiB of header
+- `message.go`, `parseHead`: the header and body lengths are summed in 64
+  bits. A header length near 2^32 wrapped below the 128 MiB message limit,
+  and the unix transport then read up to 4 GiB of header
   into memory. Pinned by `TestTheTransportRefusesLengthsNearTheWrap` and
   `TestLengthsNearTheWrapAreTooLong`.
 - `conn.go`, `handleSignal`: a `NameLost` or `NameAcquired` without its
@@ -143,6 +141,35 @@ Drop the copy once upstream carries every fix below.
   piece is finished, where upstream returned `io.ErrShortWrite` with half
   of it sent. An array above 64 MiB is refused for dicts too. Pinned by
   `lys_encode_test.go`.
+- `lys_frames.go`, `lys_names.go`, `decoder.go`, `message.go`'s
+  `parseHead`, `decodeHeader` and `decodeBody`: a unix connection reads as
+  much as a 4 KiB buffer takes and cuts messages from it. Upstream read the
+  fixed fields, the header and the body of each on their own, three
+  `recvmsg` calls a message. The descriptors of a read belong to the
+  message holding its last byte: the kernel ends a stream read after the
+  write that carried descriptors, but glues earlier writes without any in
+  front of it. dbus-broker reads by the same rule, and it is exact for a
+  peer that writes a message with descriptors on its own, as libdbus,
+  dbus-daemon, dbus-broker, sd-bus and GDBus do. A peer that writes several at once with descriptors
+  for another than the last has them refused as InvalidMessageError, never
+  handed another's descriptor. A message larger than the buffer is read
+  into one of its own that grows as the message arrives and is given back
+  after it. An error other than InvalidMessageError is the connection's
+  last, and closes the descriptors of what is still buffered, as closing
+  the connection does; after a message that is too long or of no byte
+  order, where upstream read on from the middle of it, the next read fails.
+  The decoder decodes from that buffer and copies what a message keeps.
+  Upstream decoded the header by reflection into `[][]any`, a slice and a
+  map: receiving a player's `PropertiesChanged` took 96 allocations and a
+  boolean reply 49, where they take 18 and 4. Strings are allocated on
+  their own, where upstream cut them from chunks of 4 KiB that each of them
+  kept alive, but for the names a connection meets again (peers, paths,
+  interfaces, members, properties, signatures), of which it remembers 128
+  of up to 128 bytes. An array longer than the message it is in is refused
+  before its elements are decoded. `DecodeMessage` shares all but the
+  buffer, and holds a header to its declared length as the unix transport
+  did. Pinned by `lys_frames_test.go`, with `FuzzReceive` over any bytes in
+  reads that end anywhere, with descriptors among them.
 - `sig.go`, `wireFields`: the fields of a struct that go on the wire are
   found once for each type, for its signature, its encoding and `Store`
   alike.

@@ -76,8 +76,8 @@ func (dec *decoder) closeUnreferencedFDs() {
 }
 
 // decodeFailure is the error Decode returns for v, the panic that
-// ended it on a value of signature sig. The decoder's own errors and
-// those of its reader pass as they are. Anything else is a defect of
+// ended it on a value of signature sig. The decoder's own errors
+// pass as they are. Anything else is a defect of
 // the decoder met on a message a peer chose: an InvalidMessageError,
 // for which the read loop drops the message and keeps the connection,
 // where upstream let the panic take the process down.
@@ -98,7 +98,8 @@ func decodeFailure(sig Signature, v any) error {
 
 // headerError is err, the failure to decode a message's header, as one
 // the read loop ends the connection on rather than skips the message
-// for: the body is unread, so the message boundary is lost.
+// for: without a header that makes sense, nor does where it says the next
+// message starts.
 func headerError(err error) error {
 	if invalid, ok := err.(InvalidMessageError); ok {
 		return FormatError("header: " + string(invalid))

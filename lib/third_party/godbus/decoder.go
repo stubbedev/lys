@@ -3,13 +3,18 @@ package dbus
 import (
 	"encoding/binary"
 	"io"
+	"math"
 	"reflect"
 	"strings"
 	"unsafe"
 )
 
+// A decoder decodes values in the D-Bus wire format from in (lys-lib
+// patch: from a message already received, where upstream read each value
+// from an io.Reader). in is a buffer that is used again, so whatever a
+// decoded value holds of it is a copy.
 type decoder struct {
-	in    io.Reader
+	in    []byte
 	order binary.ByteOrder
 	pos   int
 	fds   []int
@@ -20,50 +25,40 @@ type decoder struct {
 	taken []bool
 	dups  []UnixFD
 
-	// The following fields are used to reduce memory allocs.
-	conv *stringConverter
-	buf  []byte
-	d    float64
-	y    [1]byte
+	names *nameCache
 }
 
-// newDecoder returns a new decoder that reads values from in. The input is
-// expected to be in the given byte order.
-func newDecoder(in io.Reader, order binary.ByteOrder, fds []int) *decoder {
+// newDecoder returns a new decoder of in, which is in the given byte order
+// and starts aligned.
+func newDecoder(in []byte, order binary.ByteOrder, fds []int) *decoder {
 	dec := new(decoder)
-	dec.in = in
-	dec.order = order
-	dec.setFDs(fds)
-	dec.conv = newStringConverter(stringConverterBufferSize)
+	dec.Reset(in, order, fds)
 	return dec
 }
 
-// Reset resets the decoder to be reading from in.
-func (dec *decoder) Reset(in io.Reader, order binary.ByteOrder, fds []int) {
+// Reset resets the decoder to the start of in.
+func (dec *decoder) Reset(in []byte, order binary.ByteOrder, fds []int) {
 	dec.in = in
 	dec.order = order
 	dec.pos = 0
 	dec.setFDs(fds)
-
-	if dec.conv == nil {
-		dec.conv = newStringConverter(stringConverterBufferSize)
-	}
 }
 
-// align aligns the input to the given boundary and panics on error.
+// next is the next n bytes of the input, valid until the input is used
+// again. It panics when there are fewer.
+func (dec *decoder) next(n int) []byte {
+	if n > len(dec.in)-dec.pos {
+		panic(io.ErrUnexpectedEOF)
+	}
+	b := dec.in[dec.pos : dec.pos+n]
+	dec.pos += n
+	return b
+}
+
+// align aligns the input to the given boundary and panics when it ends
+// before.
 func (dec *decoder) align(n int) {
-	if dec.pos%n != 0 {
-		newpos := (dec.pos + n - 1) & ^(n - 1)
-		dec.read2buf(newpos - dec.pos)
-		dec.pos = newpos
-	}
-}
-
-// Calls binary.Read(dec.in, dec.order, v) and panics on read errors.
-func (dec *decoder) binread(v any) {
-	if err := binary.Read(dec.in, dec.order, v); err != nil {
-		panic(err)
-	}
+	dec.next(padding(dec.pos, n))
 }
 
 func (dec *decoder) Decode(sig Signature) (vs []any, err error) {
@@ -77,96 +72,89 @@ func (dec *decoder) Decode(sig Signature) (vs []any, err error) {
 		dec.closeDups()
 		vs, err = nil, decodeFailure(sig, v)
 	}()
-	vs = make([]any, 0)
-	s := sig.str
-	for s != "" {
-		err, rem := validSingle(s, depthCounter{})
-		if err != nil {
-			return nil, err
-		}
-		v := dec.decode(s[:len(s)-len(rem)], 0)
-		vs = append(vs, v)
-		s = rem
-	}
-	return vs, nil
+	return dec.decodeAll(sig.str, 0), nil
 }
 
-// read2buf reads exactly n bytes from the reader dec.in into the buffer dec.buf
-// to reduce memory allocs.
-// The buffer grows automatically.
-func (dec *decoder) read2buf(n int) {
-	var err error
-	dec.buf, err = readFull(dec.in, dec.buf, n)
-	if err != nil {
-		panic(err)
+// decodeAll decodes the consecutive values of sig.
+func (dec *decoder) decodeAll(sig string, depth int) []any {
+	n := 0
+	for s := sig; s != ""; n++ {
+		err, rem := validSingle(s, depthCounter{})
+		if err != nil {
+			panic(err)
+		}
+		s = rem
 	}
+	vs := make([]any, n)
+	for i := range vs {
+		_, rem := validSingle(sig, depthCounter{})
+		vs[i] = dec.decode(sig[:len(sig)-len(rem)], depth)
+		sig = rem
+	}
+	return vs
 }
 
 // maxArrayLen is the maximum array length in bytes, as defined by the D-Bus spec.
 const maxArrayLen = 1 << 26
 
-// readChunk is the size of the chunks readFull reads large inputs in.
-const readChunk = 64 << 10
-
-// readFull is like io.ReadFull, but it reads exactly n bytes from r into
-// buf (reusing its capacity), and returns the resulting slice. If n is large
-// and buf has insufficient capacity, buf is grown gradually as data arrives,
-// so a bogus length coming from the input can't cause a huge allocation.
-func readFull(r io.Reader, buf []byte, n int) ([]byte, error) {
-	if n <= cap(buf) || n <= readChunk {
-		if n > cap(buf) {
-			buf = make([]byte, n)
-		}
-		buf = buf[:n]
-		_, err := io.ReadFull(r, buf)
-		return buf, err
-	}
-	buf = buf[:0]
-	for len(buf) < n {
-		// Read at most as much as we already have (but at least
-		// readChunk), so the buffer grows geometrically.
-		m := n - len(buf)
-		if m > len(buf) && m > readChunk {
-			m = len(buf)
-			if m < readChunk {
-				m = readChunk
-			}
-		}
-		if cap(buf)-len(buf) < m {
-			nb := make([]byte, len(buf), len(buf)+m)
-			copy(nb, buf)
-			buf = nb
-		}
-		k, err := io.ReadFull(r, buf[len(buf):len(buf)+m])
-		buf = buf[:len(buf)+k]
-		if err != nil {
-			if err == io.EOF && len(buf) > 0 {
-				err = io.ErrUnexpectedEOF
-			}
-			return buf, err
-		}
-	}
-	return buf, nil
-}
-
-// decodeU decodes uint32 obtained from the reader dec.in.
-// The goal is to reduce memory allocs.
 func (dec *decoder) decodeU() uint32 {
 	dec.align(4)
-	dec.read2buf(4)
-	dec.pos += 4
-	return dec.order.Uint32(dec.buf)
+	return dec.order.Uint32(dec.next(4))
+}
+
+// stringBytes is the next string or object path, as part of the input.
+func (dec *decoder) stringBytes() []byte {
+	n := int(dec.decodeU())
+	return dec.next(n + 1)[:n]
+}
+
+func (dec *decoder) decodeString() string {
+	return string(dec.stringBytes())
+}
+
+func (dec *decoder) decodeSignature() any {
+	n := int(dec.next(1)[0])
+	return dec.names.signature(dec.next(n + 1)[:n])
+}
+
+// variantSignature is the signature a variant starts with, of a single
+// complete type.
+func (dec *decoder) variantSignature() Signature {
+	sig := dec.decodeSignature().(Signature)
+	if len(sig.str) == 0 {
+		panic(FormatError("variant signature is empty"))
+	}
+	err, rem := validSingle(sig.str, depthCounter{})
+	if err != nil {
+		panic(err)
+	}
+	if rem != "" {
+		panic(FormatError("variant signature has multiple types"))
+	}
+	return sig
+}
+
+func (dec *decoder) decodeVariant(depth int) Variant {
+	if depth >= 64 {
+		panic(FormatError("input exceeds container depth limit"))
+	}
+	sig := dec.variantSignature()
+	return Variant{sig: sig, value: dec.decode(sig.str, depth+1)}
+}
+
+func (dec *decoder) decodeStruct(s string, depth int) []any {
+	if depth >= 64 {
+		panic(FormatError("input exceeds container depth limit"))
+	}
+	dec.align(8)
+	return dec.decodeAll(s[1:len(s)-1], depth+1)
 }
 
 func (dec *decoder) decode(s string, depth int) any {
 	dec.align(sigAlignment(s))
 	switch s[0] {
 	case 'y':
-		if _, err := dec.in.Read(dec.y[:]); err != nil {
-			panic(err)
-		}
-		dec.pos++
-		return dec.y[0]
+		return dec.next(1)[0]
 	case 'b':
 		switch dec.decodeU() {
 		case 0:
@@ -177,70 +165,27 @@ func (dec *decoder) decode(s string, depth int) any {
 			panic(FormatError("invalid value for boolean"))
 		}
 	case 'n':
-		dec.read2buf(2)
-		dec.pos += 2
-		return int16(dec.order.Uint16(dec.buf))
+		return int16(dec.order.Uint16(dec.next(2)))
 	case 'i':
-		dec.read2buf(4)
-		dec.pos += 4
-		return int32(dec.order.Uint32(dec.buf))
+		return int32(dec.decodeU())
 	case 'x':
-		dec.read2buf(8)
-		dec.pos += 8
-		return int64(dec.order.Uint64(dec.buf))
+		return int64(dec.order.Uint64(dec.next(8)))
 	case 'q':
-		dec.read2buf(2)
-		dec.pos += 2
-		return dec.order.Uint16(dec.buf)
+		return dec.order.Uint16(dec.next(2))
 	case 'u':
 		return dec.decodeU()
 	case 't':
-		dec.read2buf(8)
-		dec.pos += 8
-		return dec.order.Uint64(dec.buf)
+		return dec.order.Uint64(dec.next(8))
 	case 'd':
-		dec.binread(&dec.d)
-		dec.pos += 8
-		return dec.d
+		return math.Float64frombits(dec.order.Uint64(dec.next(8)))
 	case 's':
-		length := dec.decodeU()
-		p := int(length) + 1
-		dec.read2buf(p)
-		dec.pos += p
-		return dec.conv.String(dec.buf[:len(dec.buf)-1])
+		return dec.decodeString()
 	case 'o':
-		return ObjectPath(dec.decode("s", depth).(string))
+		return ObjectPath(dec.decodeString())
 	case 'g':
-		length := dec.decode("y", depth).(byte)
-		p := int(length) + 1
-		dec.read2buf(p)
-		dec.pos += p
-		sig, err := ParseSignature(
-			dec.conv.String(dec.buf[:len(dec.buf)-1]),
-		)
-		if err != nil {
-			panic(err)
-		}
-		return sig
+		return dec.decodeSignature()
 	case 'v':
-		if depth >= 64 {
-			panic(FormatError("input exceeds container depth limit"))
-		}
-		var variant Variant
-		sig := dec.decode("g", depth).(Signature)
-		if len(sig.str) == 0 {
-			panic(FormatError("variant signature is empty"))
-		}
-		err, rem := validSingle(sig.str, depthCounter{})
-		if err != nil {
-			panic(err)
-		}
-		if rem != "" {
-			panic(FormatError("variant signature has multiple types"))
-		}
-		variant.sig = sig
-		variant.value = dec.decode(sig.str, depth+1)
-		return variant
+		return dec.decodeVariant(depth)
 	case 'h':
 		idx := dec.decodeU()
 		// lys-lib patch (lys_received_fds.go): with descriptors at hand
@@ -250,90 +195,119 @@ func (dec *decoder) decode(s string, depth int) any {
 		}
 		return dec.takeFD(idx)
 	case 'a':
-		if len(s) > 1 && s[1] == '{' {
-			ksig := s[2:3]
-			vsig := s[3 : len(s)-1]
-			// lys-lib patch: the types follow what 'h' decodes to, and
-			// a key is any basic type (sig.go, dbus.go's isKeyType),
-			// where upstream refused booleans and signatures here.
-			v := reflect.MakeMap(dec.typeFor(s))
-			if depth >= 63 {
-				panic(FormatError("input exceeds container depth limit"))
-			}
-			length := dec.decodeU()
-			if length > maxArrayLen {
-				panic(FormatError("input exceeds array size limitation"))
-			}
-			// Even for empty maps, the correct padding must be included
-			dec.align(8)
-			spos := dec.pos
-			for dec.pos < spos+int(length) {
-				dec.align(8)
-				kv := dec.decode(ksig, depth+2)
-				vv := dec.decode(vsig, depth+2)
-				v.SetMapIndex(reflect.ValueOf(kv), reflect.ValueOf(vv))
-			}
-			return v.Interface()
+		if s[1] == '{' {
+			return dec.decodeDict(s, depth)
 		}
-		if depth >= 64 {
-			panic(FormatError("input exceeds container depth limit"))
-		}
-		sig := s[1:]
-		length := dec.decodeU()
-		if length > maxArrayLen {
-			panic(FormatError("input exceeds array size limitation"))
-		}
-		if len(sig) == 1 && strings.IndexByte(bulkElements, sig[0]) >= 0 {
-			dec.align(sigAlignment(sig))
-			return dec.decodeBulk(s, int(length))
-		}
-		// capacity can be determined only for fixed-size element types
-		var capacity int
-		if s := sigByteSize(sig); s != 0 {
-			// Do not trust the length too much, as the input
-			// might be shorter; append will grow the slice.
-			capacity = int(length)
-			if capacity > readChunk {
-				capacity = readChunk
-			}
-			capacity /= s
-		}
-		// lys-lib patch: the element type follows what 'h' decodes to.
-		v := reflect.MakeSlice(dec.typeFor(s), 0, capacity)
-		// Even for empty arrays, the correct padding must be included
-		align := sigAlignment(s[1:])
-		if len(s) > 1 && s[1] == '(' {
-			// Special case for arrays of structs
-			// structs decode as a slice of interface{} values
-			// but the dbus alignment does not match this
-			align = 8
-		}
-		dec.align(align)
-		spos := dec.pos
-		for dec.pos < spos+int(length) {
-			v = reflect.Append(v, reflect.ValueOf(dec.decode(s[1:], depth+1)))
-		}
-		return v.Interface()
+		return dec.decodeArray(s, depth)
 	case '(':
-		if depth >= 64 {
-			panic(FormatError("input exceeds container depth limit"))
-		}
-		dec.align(8)
-		v := make([]any, 0)
-		s = s[1 : len(s)-1]
-		for s != "" {
-			err, rem := validSingle(s, depthCounter{})
-			if err != nil {
-				panic(err)
-			}
-			ev := dec.decode(s[:len(s)-len(rem)], depth+1)
-			v = append(v, ev)
-			s = rem
-		}
-		return v
+		return dec.decodeStruct(s, depth)
 	default:
 		panic(SignatureError{Sig: s})
 	}
+}
+
+// arrayEnd is where the array ends whose length comes next and whose
+// elements align to elemAlign: past the limits and past the input there is
+// none. An empty array is padded to its first element too.
+func (dec *decoder) arrayEnd(elemAlign int) int {
+	length := dec.decodeU()
+	if length > maxArrayLen {
+		panic(FormatError("input exceeds array size limitation"))
+	}
+	dec.align(elemAlign)
+	if int(length) > len(dec.in)-dec.pos {
+		panic(io.ErrUnexpectedEOF)
+	}
+	return dec.pos + int(length)
+}
+
+// maxElementBytes is how much of an array's length is trusted for the
+// capacity it is decoded with: an element can take more memory than wire.
+const maxElementBytes = 64 << 10
+
+func (dec *decoder) decodeArray(s string, depth int) any {
+	if depth >= 64 {
+		panic(FormatError("input exceeds container depth limit"))
+	}
+	elem := s[1:]
+	end := dec.arrayEnd(sigAlignment(elem))
+	if len(elem) == 1 && strings.IndexByte(bulkElements, elem[0]) >= 0 {
+		return dec.decodeBulk(s, end-dec.pos)
+	}
+	// capacity can be determined only for fixed-size element types
+	var capacity int
+	if size := sigByteSize(elem); size != 0 {
+		capacity = min(end-dec.pos, maxElementBytes) / size
+	}
+	switch elem[0] {
+	case 's':
+		return decodeElements(dec, end, capacity, dec.decodeString)
+	case 'v':
+		return decodeElements(dec, end, capacity, func() Variant { return dec.decodeVariant(depth + 1) })
+	case '(':
+		return decodeElements(dec, end, capacity, func() []any { return dec.decodeStruct(elem, depth+1) })
+	}
+	// lys-lib patch: the element type follows what 'h' decodes to.
+	t := dec.typeFor(s)
+	v := reflect.New(t).Elem()
+	v.Set(reflect.MakeSlice(t, 0, capacity))
+	for dec.pos < end {
+		n := v.Len()
+		v.Grow(1)
+		v.SetLen(n + 1)
+		dec.decodeInto(v.Index(n), elem, depth+1)
+	}
+	return v.Interface()
+}
+
+func decodeElements[T any](dec *decoder, end, capacity int, element func() T) []T {
+	v := make([]T, 0, capacity)
+	for dec.pos < end {
+		v = append(v, element())
+	}
+	return v
+}
+
+// decodeInto decodes a value of signature s into v, which has its type.
+func (dec *decoder) decodeInto(v reflect.Value, s string, depth int) {
+	if v.Kind() == reflect.String {
+		v.SetString(dec.decodeString())
+		return
+	}
+	v.Set(reflect.ValueOf(dec.decode(s, depth)))
+}
+
+func (dec *decoder) decodeDict(s string, depth int) any {
+	if depth >= 63 {
+		panic(FormatError("input exceeds container depth limit"))
+	}
+	end := dec.arrayEnd(8)
+	if s == "a{sv}" {
+		v := make(map[string]Variant)
+		for dec.pos < end {
+			dec.align(8)
+			name := dec.decodeName()
+			v[name] = dec.decodeVariant(depth + 2)
+		}
+		return v
+	}
+	// lys-lib patch: the types follow what 'h' decodes to, and a key is
+	// any basic type (sig.go, dbus.go's isKeyType), where upstream refused
+	// booleans and signatures here.
+	t := dec.typeFor(s)
+	v := reflect.MakeMap(t)
+	key, value := reflect.New(t.Key()).Elem(), reflect.New(t.Elem()).Elem()
+	for dec.pos < end {
+		dec.align(8)
+		if s[2] == 's' {
+			key.SetString(dec.decodeName())
+		} else {
+			dec.decodeInto(key, s[2:3], depth+2)
+		}
+		dec.decodeInto(value, s[3:len(s)-1], depth+2)
+		v.SetMapIndex(key, value)
+	}
+	return v.Interface()
 }
 
 const bulkElements = "ynqixtud"
@@ -343,23 +317,22 @@ func (dec *decoder) decodeBulk(s string, length int) any {
 	if length%size != 0 {
 		panic(FormatError("array length is not a multiple of its element size"))
 	}
+	b := dec.next(length)
 	if size == 1 {
-		b := dec.readFresh(length)
-		dec.pos += length
-		return b
+		v := make([]byte, length)
+		copy(v, b)
+		return v
 	}
-	dec.read2buf(length)
-	dec.pos += length
 	n := length / size
 	v := reflect.MakeSlice(dec.typeFor(s), n, n)
 	p := v.UnsafePointer()
 	switch size {
 	case 2:
-		fill(unsafe.Slice((*uint16)(p), n), dec.buf, dec.order.Uint16)
+		fill(unsafe.Slice((*uint16)(p), n), b, dec.order.Uint16)
 	case 4:
-		fill(unsafe.Slice((*uint32)(p), n), dec.buf, dec.order.Uint32)
+		fill(unsafe.Slice((*uint32)(p), n), b, dec.order.Uint32)
 	case 8:
-		fill(unsafe.Slice((*uint64)(p), n), dec.buf, dec.order.Uint64)
+		fill(unsafe.Slice((*uint64)(p), n), b, dec.order.Uint64)
 	}
 	return v.Interface()
 }
@@ -369,24 +342,6 @@ func fill[T uint16 | uint32 | uint64](dst []T, src []byte, get func([]byte) T) {
 	for i := range dst {
 		dst[i] = get(src[i*size:])
 	}
-}
-
-func (dec *decoder) readFresh(n int) []byte {
-	if r, ok := dec.in.(interface{ Len() int }); ok {
-		if r.Len() < n {
-			panic(io.ErrUnexpectedEOF)
-		}
-		b := make([]byte, n)
-		if _, err := io.ReadFull(dec.in, b); err != nil {
-			panic(err)
-		}
-		return b
-	}
-	b, err := readFull(dec.in, nil, n)
-	if err != nil {
-		panic(err)
-	}
-	return b
 }
 
 // sigByteSize tries to calculates size of the given signature in bytes.
@@ -440,60 +395,4 @@ type FormatError string
 
 func (e FormatError) Error() string {
 	return "dbus: wire format error: " + string(e)
-}
-
-// stringConverterBufferSize defines the recommended buffer size of 4KB.
-// It showed good results in a benchmark when decoding 35KB message,
-// see https://github.com/marselester/systemd#testing.
-const stringConverterBufferSize = 4096
-
-func newStringConverter(capacity int) *stringConverter {
-	return &stringConverter{
-		buf:    make([]byte, 0, capacity),
-		offset: 0,
-	}
-}
-
-// stringConverter converts bytes to strings with less allocs.
-// The idea is to accumulate bytes in a buffer with specified capacity
-// and create strings with unsafe package using bytes from a buffer.
-// For example, 10 "fizz" strings written to a 40-byte buffer
-// will result in 1 alloc instead of 10.
-//
-// Once a buffer is filled, a new one is created with the same capacity.
-// Old buffers will be eventually GC-ed
-// with no side effects to the returned strings.
-type stringConverter struct {
-	// buf is a temporary buffer where decoded strings are batched.
-	buf []byte
-	// offset is a buffer position where the last string was written.
-	offset int
-}
-
-// String converts bytes to a string.
-func (c *stringConverter) String(b []byte) string {
-	n := len(b)
-	if n == 0 {
-		return ""
-	}
-	// Must allocate because a string doesn't fit into the buffer.
-	if n > cap(c.buf) {
-		return string(b)
-	}
-
-	if len(c.buf)+n > cap(c.buf) {
-		c.buf = make([]byte, 0, cap(c.buf))
-		c.offset = 0
-	}
-	c.buf = append(c.buf, b...)
-
-	b = c.buf[c.offset:]
-	s := toString(b)
-	c.offset += n
-	return s
-}
-
-// toString converts a byte slice to a string without allocating.
-func toString(b []byte) string {
-	return unsafe.String(&b[0], len(b))
 }

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
-	"io"
 	"math"
 	"reflect"
 	"testing"
@@ -18,11 +17,9 @@ type pixmap struct {
 func decodeAllocs(t *testing.T, sig string, body []byte) float64 {
 	t.Helper()
 	parsed := ParseSignatureMust(sig)
-	rd := bytes.NewReader(body)
-	dec := newDecoder(rd, binary.LittleEndian, nil)
+	dec := newDecoder(body, binary.LittleEndian, nil)
 	return testing.AllocsPerRun(20, func() {
-		rd.Reset(body)
-		dec.Reset(rd, binary.LittleEndian, nil)
+		dec.Reset(body, binary.LittleEndian, nil)
 		if _, err := dec.Decode(parsed); err != nil {
 			t.Fatal(err)
 		}
@@ -35,7 +32,7 @@ func TestByteArraysDecodeInOneAllocation(t *testing.T) {
 		data[i] = byte(i * 7)
 	}
 	body := encodedBody(t, binary.LittleEndian, data)
-	vs, err := newDecoder(bytes.NewReader(body), binary.LittleEndian, nil).Decode(ParseSignatureMust("ay"))
+	vs, err := newDecoder(body, binary.LittleEndian, nil).Decode(ParseSignatureMust("ay"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +47,7 @@ func TestByteArraysDecodeInOneAllocation(t *testing.T) {
 func TestATrayPixmapDecodesWithoutAnAllocationPerByte(t *testing.T) {
 	px := []pixmap{{W: 256, H: 256, Data: make([]byte, 256*256*4)}}
 	body := encodedBody(t, binary.LittleEndian, MakeVariant(px))
-	vs, err := newDecoder(bytes.NewReader(body), binary.LittleEndian, nil).Decode(ParseSignatureMust("v"))
+	vs, err := newDecoder(body, binary.LittleEndian, nil).Decode(ParseSignatureMust("v"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +79,7 @@ func TestFixedSizeArraysRoundTripInBothByteOrders(t *testing.T) {
 		for _, want := range values {
 			body := encodedBody(t, order, uint8(1), want, uint8(2))
 			sig := SignatureOf(uint8(1), want, uint8(2))
-			vs, err := newDecoder(bytes.NewReader(body), order, nil).Decode(sig)
+			vs, err := newDecoder(body, order, nil).Decode(sig)
 			if err != nil {
 				t.Fatalf("%v %T: %v", order, want, err)
 			}
@@ -96,12 +93,10 @@ func TestFixedSizeArraysRoundTripInBothByteOrders(t *testing.T) {
 func TestATruncatedByteArrayIsAFormatError(t *testing.T) {
 	body := encodedBody(t, binary.LittleEndian, make([]byte, 64))
 	for _, cut := range []int{len(body) - 1, 5} {
-		for _, rd := range []io.Reader{bytes.NewReader(body[:cut]), io.MultiReader(bytes.NewReader(body[:cut]))} {
-			_, err := newDecoder(rd, binary.LittleEndian, nil).Decode(ParseSignatureMust("ay"))
-			var format FormatError
-			if !errors.As(err, &format) {
-				t.Errorf("an ay cut to %d bytes from a %T decoded with %v, want a FormatError", cut, rd, err)
-			}
+		_, err := newDecoder(body[:cut], binary.LittleEndian, nil).Decode(ParseSignatureMust("ay"))
+		var format FormatError
+		if !errors.As(err, &format) {
+			t.Errorf("an ay cut to %d bytes decoded with %v, want a FormatError", cut, err)
 		}
 	}
 }
@@ -109,7 +104,7 @@ func TestATruncatedByteArrayIsAFormatError(t *testing.T) {
 func TestAnArrayAboveTheLimitIsRefused(t *testing.T) {
 	for _, sig := range []string{"ay", "ai", "ad"} {
 		body := binary.LittleEndian.AppendUint32(nil, maxArrayLen+8)
-		_, err := newDecoder(bytes.NewReader(body), binary.LittleEndian, nil).Decode(ParseSignatureMust(sig))
+		_, err := newDecoder(body, binary.LittleEndian, nil).Decode(ParseSignatureMust(sig))
 		if err != FormatError("input exceeds array size limitation") {
 			t.Errorf("%s of %d bytes decoded with %v, want the size limitation", sig, maxArrayLen+8, err)
 		}
@@ -119,7 +114,7 @@ func TestAnArrayAboveTheLimitIsRefused(t *testing.T) {
 func TestAnArrayLengthBetweenElementsIsAFormatError(t *testing.T) {
 	body := binary.LittleEndian.AppendUint32(nil, 6)
 	body = append(body, make([]byte, 8)...)
-	_, err := newDecoder(bytes.NewReader(body), binary.LittleEndian, nil).Decode(ParseSignatureMust("ai"))
+	_, err := newDecoder(body, binary.LittleEndian, nil).Decode(ParseSignatureMust("ai"))
 	if err != FormatError("array length is not a multiple of its element size") {
 		t.Errorf("an ai of 6 bytes decoded with %v", err)
 	}

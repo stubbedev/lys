@@ -7834,6 +7834,7 @@
       "strconv",
       "strings",
       "sync",
+      "sync/atomic",
       "syscall",
       "unicode",
       "unicode/utf8",

@@ -49,7 +49,7 @@ func TestFdArraysDecode(t *testing.T) {
 // TestFdArrayIndexPastTheFds is a malformed message, rejected rather
 // than decoded empty.
 func TestFdArrayIndexPastTheFds(t *testing.T) {
-	dec := newDecoder(bytes.NewReader([]byte{4, 0, 0, 0, 9, 0, 0, 0}), binary.LittleEndian, []int{3})
+	dec := newDecoder([]byte{4, 0, 0, 0, 9, 0, 0, 0}, binary.LittleEndian, []int{3})
 	if _, err := dec.Decode(Signature{"ah"}); err == nil {
 		t.Error("an out-of-range fd index decoded")
 	}

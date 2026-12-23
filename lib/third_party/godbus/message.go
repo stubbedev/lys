@@ -1,7 +1,6 @@
 package dbus
 
 import (
-	"bytes"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -129,103 +128,153 @@ type Message struct {
 	serial uint32
 }
 
-type header struct {
-	Field byte
-	Variant
+// messageHead is what the fixed fields of a message say.
+type messageHead struct {
+	order  byteOrder
+	kind   Type
+	flags  Flags
+	serial uint32
+	// headerLen is the length of all that comes before the body, with its
+	// padding, and bodyLen that of the body.
+	headerLen, bodyLen int
 }
 
-func DecodeMessageWithFDs(rd io.Reader, fds []int) (msg *Message, err error) {
-	var order binary.ByteOrder
-	var hlength, length uint32
-	var typ, flags, proto byte
-	var headers []header
+func (h messageHead) size() int { return h.headerLen + h.bodyLen }
 
-	b := make([]byte, 1)
-	_, err = rd.Read(b)
+// parseHead parses the first fixedHeaderLen bytes of a message, and refuses
+// lengths past the protocol's before any memory is reserved for them.
+func parseHead(b []byte) (messageHead, error) {
+	order, err := markedOrder(b[0])
 	if err != nil {
-		return
+		return messageHead{}, err
 	}
-	switch b[0] {
-	case 'l':
-		order = binary.LittleEndian
-	case 'B':
-		order = binary.BigEndian
-	default:
-		return nil, InvalidMessageError("invalid byte order")
+	bodyLen, fieldsLen := order.Uint32(b[bodyLenOffset:]), order.Uint32(b[fieldsLenOffset:])
+	// lys-lib patch: in 64 bits, as a length near 2^32 wrapped past the
+	// limit below and had 4 GiB read into memory.
+	headerLen := fixedHeaderLen + uint64(fieldsLen)
+	headerLen += uint64(padding(int(headerLen), 8))
+	if headerLen+uint64(bodyLen) > maxMessageLen {
+		return messageHead{}, InvalidMessageError("message is too long")
 	}
+	if fieldsLen > maxArrayLen {
+		return messageHead{}, FormatError("input exceeds array size limitation")
+	}
+	return messageHead{
+		order:     order,
+		kind:      Type(b[1]),
+		flags:     Flags(b[2]),
+		serial:    order.Uint32(b[serialOffset:]),
+		headerLen: int(headerLen),
+		bodyLen:   int(bodyLen),
+	}, nil
+}
 
-	dec := newDecoder(rd, order, nil)
-	dec.pos = 1
-
-	msg = new(Message)
-	vs, err := dec.Decode(Signature{"yyyuu"})
-	if err != nil {
-		return nil, err
-	}
-	if err = Store(vs, &typ, &flags, &proto, &length, &msg.serial); err != nil {
-		return nil, err
-	}
-	msg.Type = Type(typ)
-	msg.Flags = Flags(flags)
-
-	// get the header length separately because we need it later
-	b = make([]byte, 4)
-	_, err = io.ReadFull(rd, b)
-	if err != nil {
-		return nil, err
-	}
-	if err := binary.Read(bytes.NewBuffer(b), order, &hlength); err != nil {
-		return nil, err
-	}
-	// lys-lib patch: in 64 bits, as lengths near 2^32 wrapped past the
-	// limit.
-	if uint64(hlength)+uint64(length)+16 > 1<<27 {
-		return nil, InvalidMessageError("message is too long")
-	}
-	// lys-lib patch: the header holds no descriptor, so it is decoded
-	// without the message's, which the body alone takes.
-	dec = newDecoder(io.MultiReader(bytes.NewBuffer(b), rd), order, nil)
-	dec.pos = 12
-	vs, err = dec.Decode(Signature{"a(yv)"})
-	if err != nil {
-		return nil, headerError(err)
-	}
-	if err = Store(vs, &headers); err != nil {
-		return nil, err
-	}
-
-	msg.Headers = make(map[HeaderField]Variant)
-	for _, v := range headers {
-		msg.Headers[HeaderField(v.Field)] = v.Variant
-	}
-
-	// Skip padding to 8-byte boundary before the body.
-	// Not using dec.align here as it panics on read errors.
-	if pad := (8 - dec.pos%8) % 8; pad > 0 {
-		if _, err := io.CopyN(io.Discard, rd, int64(pad)); err != nil {
-			return nil, err
+// decodeHeader is the message whose bytes are frame, still without its
+// body. The header holds no descriptor, so it is decoded without the
+// message's, which the body alone takes.
+func (dec *decoder) decodeHeader(head messageHead, frame []byte) (msg *Message, err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			msg, err = nil, headerError(decodeFailure(Signature{"a(yv)"}, v))
 		}
+	}()
+	dec.Reset(frame[:head.headerLen], head.order, nil)
+	dec.pos = fieldsLenOffset
+	msg = &Message{Type: head.kind, Flags: head.flags, serial: head.serial, Headers: make(map[HeaderField]Variant)}
+	for end := dec.arrayEnd(8); dec.pos < end; {
+		dec.align(8)
+		field := HeaderField(dec.next(1)[0])
+		sig := dec.variantSignature()
+		msg.Headers[field] = Variant{sig: sig, value: dec.decodeHeaderValue(sig.str)}
 	}
-	body, err := readFull(rd, nil, int(length))
-	if err != nil {
-		return nil, err
-	}
+	return msg, nil
+}
 
-	if err = msg.validateHeader(); err != nil {
-		return nil, err
+// decodeHeaderValue decodes the value of a header field: a name is likely
+// one the connection has met.
+func (dec *decoder) decodeHeaderValue(sig string) any {
+	switch sig {
+	case "s":
+		return cachedName[string](dec.names, dec.stringBytes())
+	case "o":
+		return cachedName[ObjectPath](dec.names, dec.stringBytes())
+	}
+	return dec.decode(sig, headerValueDepth)
+}
+
+// headerValueDepth is the depth of a header field's value: in a variant, in
+// a struct, in the array of fields.
+const headerValueDepth = 3
+
+// decodeBody decodes the body of msg, which decodeHeader made of frame,
+// with the descriptors that came with it.
+func (dec *decoder) decodeBody(msg *Message, head messageHead, frame []byte, fds []int) error {
+	dec.Reset(frame[head.headerLen:], head.order, fds)
+	if err := msg.validateHeader(); err != nil {
+		return err
 	}
 	sig, _ := msg.Headers[FieldSignature].value.(Signature)
-	if sig.str != "" {
-		buf := bytes.NewBuffer(body)
-		dec = newDecoder(buf, order, fds)
-		vs, err := dec.Decode(sig)
-		if err != nil {
-			return nil, err
-		}
-		msg.Body = vs
+	if sig.str == "" {
+		return nil
 	}
+	var err error
+	msg.Body, err = dec.Decode(sig)
+	return err
+}
 
-	return
+// readChunk is the least a buffer for a message larger than it grows to.
+const readChunk = 64 << 10
+
+// frameCapacity is the capacity of a buffer for a message of size bytes of
+// which have are here: it doubles as they arrive, so that a length alone
+// reserves no more than readChunk.
+func frameCapacity(have, size int) int {
+	return min(size, max(readChunk, 2*have))
+}
+
+// readTo reads from r until buf, which it grows, holds n bytes.
+func readTo(r io.Reader, buf []byte, n int) ([]byte, error) {
+	for len(buf) < n {
+		if len(buf) == cap(buf) {
+			grown := make([]byte, len(buf), frameCapacity(len(buf), n))
+			copy(grown, buf)
+			buf = grown
+		}
+		k, err := io.ReadFull(r, buf[len(buf):min(cap(buf), n)])
+		buf = buf[:len(buf)+k]
+		if err == io.EOF && len(buf) > 0 {
+			err = io.ErrUnexpectedEOF
+		}
+		if err != nil {
+			return buf, err
+		}
+	}
+	return buf, nil
+}
+
+// DecodeMessageWithFDs is DecodeMessage for a message that came with the
+// descriptors fds, which its body names by their index. It reads no byte
+// past the message.
+func DecodeMessageWithFDs(rd io.Reader, fds []int) (msg *Message, err error) {
+	frame, err := readTo(rd, make([]byte, 0, fixedHeaderLen), fixedHeaderLen)
+	if err != nil {
+		return nil, err
+	}
+	head, err := parseHead(frame)
+	if err != nil {
+		return nil, err
+	}
+	if frame, err = readTo(rd, frame, head.size()); err != nil {
+		return nil, err
+	}
+	dec := new(decoder)
+	if msg, err = dec.decodeHeader(head, frame); err != nil {
+		return nil, err
+	}
+	if err := dec.decodeBody(msg, head, frame, fds); err != nil {
+		return nil, err
+	}
+	return msg, nil
 }
 
 // DecodeMessage tries to decode a single message in the D-Bus wire format
@@ -271,8 +320,11 @@ const (
 	// fixedHeaderLen is the length of what every message starts with: the
 	// fixed fields and the length of the array of the others.
 	fixedHeaderLen = 16
-	// bodyLenOffset is where in it the length of the body is.
-	bodyLenOffset = 4
+	// Where in it the length of the body, the serial and the length of
+	// the array are.
+	bodyLenOffset   = 4
+	serialOffset    = 8
+	fieldsLenOffset = 12
 )
 
 // encode makes msg the contents of enc, in one pass (lys-lib patch:
