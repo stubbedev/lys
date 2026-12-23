@@ -1,0 +1,4 @@
+[1mID[0m  [1mApp[0m      [1mVolume[0m  [1mMuted[0m  [1mDevice[0m
+ 8  Firefox     60%  [2mno[0m     [2malsa.speakers[0m
+10  mpv         97%  yes    [2malsa.speakers[0m
+12  mpv         50%  [2mno[0m     [2malsa.hdmi[0m

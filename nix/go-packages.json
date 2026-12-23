@@ -483,22 +483,26 @@
     "imports": [
       "ctl/dial",
       "ctl/op",
+      "ctl/ops/internal/distinct",
+      "ctl/ops/internal/latest",
       "ctl/ops/internal/named",
       "desktop/service/pulse",
+      "lib/dbusx",
       "lib/third_party/godbus"
     ],
     "external": [
       "context",
       "fmt",
+      "iter",
       "math",
       "slices",
+      "strconv",
       "strings"
     ],
     "testImports": [
       "ctl/cli/clitest",
       "ctl/ops/opstest",
       "lib/dbustest",
-      "lib/dbusx",
       "lib/pulse/native",
       "lib/pulse/pulsetest",
       "lib/shellbus/shellbustest",

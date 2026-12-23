@@ -2,26 +2,35 @@ package audio
 
 import (
 	"context"
-	"fmt"
-	"math"
-	"slices"
+	"iter"
 
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/ctl/ops/internal/latest"
 	"github.com/stubbedev/lys/desktop/service/pulse"
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// sound is what the operations need of the audio service. Everything but
-// Devices is about the device in use.
+// sound is what the operations need of the audio service. A device goes by
+// its name, and "" is the one in use.
 type sound interface {
-	Devices(context.Context, direction) ([]Device, error)
-	Current(context.Context, direction) (Status, error)
-	SetVolume(ctx context.Context, d direction, percent float64) (float64, error)
-	AdjustVolume(ctx context.Context, d direction, by float64) (float64, error)
-	SetMuted(ctx context.Context, d direction, muted bool) error
-	ToggleMuted(context.Context, direction) (bool, error)
-	Use(ctx context.Context, d direction, name string) error
+	Devices(context.Context, pulse.DeviceType) ([]pulse.DeviceState, error)
+	// Follow is the devices now and after each change, until ctx ends.
+	Follow(context.Context, pulse.DeviceType) iter.Seq2[[]pulse.DeviceState, error]
+	SetVolume(ctx context.Context, kind pulse.DeviceType, device string, percent float64) (float64, error)
+	AdjustVolume(ctx context.Context, kind pulse.DeviceType, device string, by float64) (float64, error)
+	SetMuted(ctx context.Context, kind pulse.DeviceType, device string, muted bool) error
+	ToggleMuted(ctx context.Context, kind pulse.DeviceType, device string) (bool, error)
+	SetDefault(ctx context.Context, kind pulse.DeviceType, device string) error
+
+	Streams(context.Context) ([]pulse.StreamState, error)
+	SetStreamVolume(ctx context.Context, id uint32, percent float64) (float64, error)
+	SetStreamMuted(ctx context.Context, id uint32, muted bool) error
+	MoveStream(ctx context.Context, id uint32, device string) error
+
+	Cards(context.Context) ([]pulse.CardEntry, error)
+	SetCardProfile(ctx context.Context, card uint32, profile string) error
 }
 
 func onAudio1(c *dial.Connections) op.Service[sound] {
@@ -30,59 +39,10 @@ func onAudio1(c *dial.Connections) op.Service[sound] {
 }
 
 // service is the audio service over Audio1.
-type service struct{ audio *pulse.Client }
+type service struct{ *pulse.Client }
 
-func (d direction) devices() pulse.DeviceType {
-	if d == input {
-		return pulse.DeviceInput
-	}
-	return pulse.DeviceOutput
-}
-
-func (s service) Devices(ctx context.Context, d direction) ([]Device, error) {
-	listed, err := s.audio.Devices(ctx, d.devices())
-	if err != nil {
-		return nil, err
-	}
-	devices := make([]Device, len(listed))
-	for i, device := range listed {
-		devices[i] = Device{Name: device.Name, Description: device.Description, Default: device.Default}
-	}
-	return devices, nil
-}
-
-func (s service) Current(ctx context.Context, d direction) (Status, error) {
-	listed, err := s.audio.Devices(ctx, d.devices())
-	if err != nil {
-		return Status{}, err
-	}
-	i := slices.IndexFunc(listed, pulse.DeviceState.IsDefault)
-	if i < 0 {
-		return Status{}, fmt.Errorf("there is no default %s", d)
-	}
-	device := listed[i]
-	return Status{
-		Name: device.Name, Description: device.Description, State: string(device.State), Port: device.Port,
-		Volume: Volume{Volume: int(math.Round(device.Volume)), Muted: device.Muted},
-	}, nil
-}
-
-func (s service) SetVolume(ctx context.Context, d direction, percent float64) (float64, error) {
-	return s.audio.SetVolume(ctx, d.devices(), "", percent)
-}
-
-func (s service) AdjustVolume(ctx context.Context, d direction, by float64) (float64, error) {
-	return s.audio.AdjustVolume(ctx, d.devices(), "", by)
-}
-
-func (s service) SetMuted(ctx context.Context, d direction, muted bool) error {
-	return s.audio.SetMuted(ctx, d.devices(), "", muted)
-}
-
-func (s service) ToggleMuted(ctx context.Context, d direction) (bool, error) {
-	return s.audio.ToggleMuted(ctx, d.devices(), "")
-}
-
-func (s service) Use(ctx context.Context, d direction, name string) error {
-	return s.audio.SetDefault(ctx, d.devices(), name)
+func (s service) Follow(ctx context.Context, kind pulse.DeviceType) iter.Seq2[[]pulse.DeviceState, error] {
+	return latest.Of(ctx, func(ctx context.Context, handle func([]pulse.DeviceState), failed func(error)) (*dbusx.Watch, error) {
+		return s.FollowDevices(ctx, kind, handle, failed)
+	})
 }

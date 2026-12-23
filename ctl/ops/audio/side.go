@@ -1,28 +1,21 @@
 package audio
 
-import "github.com/stubbedev/lys/ctl/op"
-
-// direction is where sound goes: out of the machine or into it.
-type direction uint8
-
-const (
-	output direction = iota
-	input
+import (
+	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/desktop/service/pulse"
 )
 
-func (d direction) String() string { return [...]string{output: "output", input: "input"}[d] }
-
 // side is which devices an operation is about: the outputs, or with
-// --input the inputs.
+// --input the inputs. An app is on one of them too.
 type side struct{ Input bool }
 
 func (s *side) param() op.Param {
 	return op.Flag("input", &s.Input, "The input (microphone) instead of the output (speakers)").Short('i')
 }
 
-func (s side) direction() direction {
+func (s side) kind() pulse.DeviceType {
 	if s.Input {
-		return input
+		return pulse.DeviceInput
 	}
-	return output
+	return pulse.DeviceOutput
 }
