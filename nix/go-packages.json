@@ -408,6 +408,7 @@
       "ctl/ops/auth",
       "ctl/ops/bluetooth",
       "ctl/ops/calendar",
+      "ctl/ops/capture",
       "ctl/ops/clipboard",
       "ctl/ops/config",
       "ctl/ops/file",
@@ -601,6 +602,46 @@
     ],
     "testExternal": [
       "errors",
+      "testing"
+    ]
+  },
+  "ctl/ops/capture": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/action",
+      "ctl/ops/internal/distinct",
+      "ctl/ops/internal/latest",
+      "ctl/ops/internal/switched",
+      "desktop/config",
+      "lib/dbusx",
+      "lib/portaldialogs",
+      "lib/third_party/godbus",
+      "lib/wmipc",
+      "lib/wmipc/wmclient",
+      "shell/service/recorderipc",
+      "shell/service/screenshotipc"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "iter",
+      "math",
+      "time"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "desktop/feed",
+      "lib/dbustest",
+      "lib/shellbus/shellbustest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "fmt",
+      "slices",
+      "strings",
       "testing"
     ]
   },
