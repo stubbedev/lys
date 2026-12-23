@@ -354,27 +354,52 @@ type signalChannelData struct {
 	wg   sync.WaitGroup
 	ch   chan<- *Signal
 	done chan struct{}
+
+	// lys-lib patch: signals the channel had no room for wait here, in
+	// arrival order, for the one goroutine that runs while there are any.
+	mu      sync.Mutex
+	late    []*Signal
+	sending bool
 }
 
 func (scd *signalChannelData) deliver(signal *Signal) {
+	scd.mu.Lock()
+	defer scd.mu.Unlock()
+	if scd.sending {
+		scd.late = append(scd.late, signal)
+		return
+	}
 	select {
 	case scd.ch <- signal:
 	case <-scd.done:
 		_ = signal.CloseFDs() // lys-lib patch
-		return
 	default:
-		scd.wg.Add(1)
-		go scd.deferredDeliver(signal)
+		scd.late = append(scd.late, signal)
+		scd.sending = true
+		scd.wg.Go(scd.sendLate)
 	}
 }
 
-func (scd *signalChannelData) deferredDeliver(signal *Signal) {
-	select {
-	case scd.ch <- signal:
-	case <-scd.done:
-		_ = signal.CloseFDs() // lys-lib patch
+func (scd *signalChannelData) sendLate() {
+	for signals := scd.takeLate(); len(signals) > 0; signals = scd.takeLate() {
+		for _, signal := range signals {
+			select {
+			case scd.ch <- signal:
+			case <-scd.done:
+				_ = signal.CloseFDs() // lys-lib patch
+			}
+		}
 	}
-	scd.wg.Done()
+}
+
+// takeLate is every signal that waits; with none, sending is over.
+func (scd *signalChannelData) takeLate() []*Signal {
+	scd.mu.Lock()
+	defer scd.mu.Unlock()
+	signals := scd.late
+	scd.late = nil
+	scd.sending = len(signals) > 0
+	return signals
 }
 
 func (scd *signalChannelData) close() {

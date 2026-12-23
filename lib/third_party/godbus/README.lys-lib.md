@@ -228,6 +228,12 @@ Drop the copy once upstream carries every fix below.
   `TestEachSignalChannelOwnsItsDescriptors`,
   `TestDescriptorsOfASignalNoChannelTakesAreClosed` and
   `TestMapFDsReachesEveryDescriptorOfADecodedBody`.
+- `default_handler.go`, `signalChannelData`: a channel gets its signals in
+  the order they arrived. Upstream started a goroutine for each signal a full
+  channel had no room for, and those raced each other and the signals behind
+  them, so whoever takes a value from a signal could end on an older one. Now
+  they wait in one queue, sent by one goroutine that runs only while there are
+  any. Pinned by `TestSignalsAFullChannelMissedArriveInOrder`.
 - `conn_session.go`, `getRuntimeDirectory`: with `DBUS_SESSION_BUS_ADDRESS`
   unset the session bus is looked for at `$XDG_RUNTIME_DIR/bus`, as libdbus
   and sd-bus do. Upstream looks in `/run/user/<uid>` whatever
