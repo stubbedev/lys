@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/auth"
 	"github.com/stubbedev/lys/ctl/ops/secret"
 	"github.com/stubbedev/lys/ctl/ops/system"
+	"github.com/stubbedev/lys/ctl/ops/vault"
 )
 
 // Nouns is every noun, on the services c reaches.
@@ -18,5 +19,6 @@ func Nouns(c *dial.Connections) []op.Noun {
 		auth.Noun(c),
 		secret.Noun(c),
 		system.Noun(),
+		vault.Noun(c),
 	}
 }

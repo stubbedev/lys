@@ -1,0 +1,5 @@
+[1mName[0m    [1mType[0m     [1mUsername[0m  [1mFolder[0m  [1mFields[0m                  [1mID[0m
+GitHub  login    ada       Work    password username totp  [2mid-1[0m
+Bank    card                       card-number card-code   [2mid-2[0m
+Bank    login                      password                [2mid-3[0m
+Laptop  ssh-key                                            [2mid-4[0m

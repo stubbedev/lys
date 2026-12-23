@@ -385,7 +385,8 @@
       "ctl/ops/audio",
       "ctl/ops/auth",
       "ctl/ops/secret",
-      "ctl/ops/system"
+      "ctl/ops/system",
+      "ctl/ops/vault"
     ],
     "testImports": [
       "lib/testbuild"
@@ -520,6 +521,34 @@
       "reflect",
       "testing",
       "testing/synctest"
+    ]
+  },
+  "ctl/ops/vault": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "lib/third_party/godbus",
+      "secrets/vault"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "lib/dbustest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "os",
+      "reflect",
+      "testing"
     ]
   },
   "desktop/appcli": {
