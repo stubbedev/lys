@@ -433,6 +433,7 @@
       "ctl/ops/system",
       "ctl/ops/tray",
       "ctl/ops/vault",
+      "ctl/ops/vpn",
       "ctl/ops/wallpaper",
       "ctl/ops/widget",
       "ctl/ops/wifi",
@@ -1019,14 +1020,19 @@
     "imports": [
       "ctl/dial",
       "ctl/op",
+      "ctl/ops/internal/named",
       "desktop/service/network",
       "lib/dbusx",
       "lib/networkmanager",
       "lib/third_party/godbus"
     ],
     "external": [
+      "cmp",
       "context",
-      "iter"
+      "fmt",
+      "iter",
+      "slices",
+      "strings"
     ],
     "testImports": [
       "desktop/service/network/networktest",
@@ -1184,7 +1190,6 @@
       "ctl/dial",
       "ctl/op",
       "ctl/ops/internal/distinct",
-      "ctl/ops/internal/named",
       "ctl/ops/internal/nm",
       "ctl/ops/internal/switched",
       "desktop/service/network",
@@ -1197,7 +1202,6 @@
       "errors",
       "fmt",
       "iter",
-      "slices",
       "strconv",
       "strings"
     ],
@@ -1212,6 +1216,7 @@
     "testExternal": [
       "os",
       "path/filepath",
+      "slices",
       "testing"
     ]
   },
@@ -1565,6 +1570,36 @@
       "os",
       "reflect",
       "sync/atomic",
+      "testing"
+    ]
+  },
+  "ctl/ops/vpn": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/distinct",
+      "ctl/ops/internal/nm",
+      "desktop/service/network",
+      "lib/third_party/godbus",
+      "shell/service/vpnipc"
+    ],
+    "external": [
+      "context",
+      "iter",
+      "slices",
+      "strings"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "desktop/service/network/networktest",
+      "lib/dbustest",
+      "lib/shellbus/shellbustest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
       "testing"
     ]
   },

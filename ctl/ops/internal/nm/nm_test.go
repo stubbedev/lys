@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/networktest"
 	"github.com/stubbedev/lys/lib/testhome"
 )
@@ -20,7 +21,7 @@ func TestFollowReadsAgainAfterEachChange(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	reads := 0
-	next, stop := iter.Pull2(Follow(ctx, manager.Bus.Conn(t), func(context.Context) (int, error) {
+	next, stop := iter.Pull2(Follow(ctx, manager.Bus.Conn(t), (*network.System).Subscribe, func(context.Context) (int, error) {
 		reads++
 		return reads, nil
 	}))
@@ -46,7 +47,7 @@ func TestFollowEndsWithTheFirstFailure(t *testing.T) {
 	manager := networktest.Start(t)
 	lost := errors.New("lost")
 	reads := 0
-	for _, err := range Follow(t.Context(), manager.Bus.Conn(t), func(context.Context) (int, error) {
+	for _, err := range Follow(t.Context(), manager.Bus.Conn(t), (*network.System).Subscribe, func(context.Context) (int, error) {
 		reads++
 		return 0, lost
 	}) {

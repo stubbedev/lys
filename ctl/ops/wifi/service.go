@@ -109,7 +109,7 @@ func networkOf(n network.WifiNetwork) Network {
 }
 
 func (s service) Follow(ctx context.Context) iter.Seq2[State, error] {
-	return nm.Follow(ctx, s.conn, s.State)
+	return nm.Follow(ctx, s.conn, (*network.System).Subscribe, s.State)
 }
 
 func (s service) SetEnabled(ctx context.Context, on bool) error {

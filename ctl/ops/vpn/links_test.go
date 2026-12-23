@@ -1,0 +1,36 @@
+package vpn
+
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/ctl/ops/opstest"
+)
+
+func TestLinksOnlyItsClient(t *testing.T) {
+	opstest.RequireLinks(t,
+		"desktop/desktopentry",
+		"desktop/feed",
+		"desktop/identity",
+		"desktop/mime",
+		"desktop/opener",
+		"desktop/portal/permissions",
+		"desktop/service/network",
+		"desktop/service/network/internal/nmbus",
+		"desktop/service/network/openconnect",
+		"desktop/service/network/secrets",
+		"desktop/shlex",
+		"desktop/spawn",
+		"lib/atomicfile",
+		"lib/fileuri",
+		"lib/i18n",
+		"lib/inotify",
+		"lib/isolation",
+		"lib/logind",
+		"lib/networkmanager",
+		"lib/systemd1",
+		"lib/shellbus",
+		"lib/userdb",
+		"lib/xdg",
+		"shell/service/vpnipc",
+	)
+}

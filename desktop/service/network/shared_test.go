@@ -98,3 +98,36 @@ func TestTheManagersFeedTicksAndLeavesTheSharedConnectionAsItWas(t *testing.T) {
 		t.Fatalf("the stopped feed left the match rules %q", rules)
 	}
 }
+
+// An active connection moving to another state leaves the manager's own
+// properties as they were: only SubscribeActive ticks for it.
+func TestTheActiveFeedTicksForAConnectionMovingToAnotherState(t *testing.T) {
+	f := startFakeNM(t)
+	f.addProfile(wgConnection("tunnel", "Tunnel"))
+	path := f.startActive("tunnel", ActiveActivating)
+	conn := f.client()
+	manager, stopManager, err := NewOn(conn).Subscribe(t.Context())
+	must(t, err)
+	active, stopActive, err := NewOn(conn).SubscribeActive(t.Context())
+	must(t, err)
+	f.setActiveState(path, ActiveActivated, ReasonNone)
+	waittest.For(t, active, "a tick for the connection coming up")
+	select {
+	case <-manager:
+		t.Error("the manager's feed ticked for a change that is not the manager's")
+	default:
+	}
+	must(t, stopManager())
+	must(t, stopActive())
+	if rules := dbustest.MatchRules(t, conn); len(rules) != 0 {
+		t.Errorf("the stopped feeds left the match rules %q", rules)
+	}
+}
+
+func TestTheVPNProfilesAreThePluginsAndWireGuards(t *testing.T) {
+	for kind, want := range map[string]bool{"vpn": true, WireGuard: true, "802-11-wireless": false, "802-3-ethernet": false, "loopback": false, "": false} {
+		if got := (Profile{Type: kind}).IsVPN(); got != want {
+			t.Errorf("%q: got %v, want %v", kind, got, want)
+		}
+	}
+}

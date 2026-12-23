@@ -25,16 +25,20 @@ func Running(ctx context.Context, conn *dbus.Conn) error {
 	return err
 }
 
-// Follow is what read reads now and after each change NetworkManager
-// announces, until ctx ends or a read fails.
-func Follow[T any](ctx context.Context, conn *dbus.Conn, read func(context.Context) (T, error)) iter.Seq2[T, error] {
+// Changes ticks on what a watch reads again for: (*network.System).Subscribe
+// or (*network.System).SubscribeActive.
+type Changes func(*network.System, context.Context) (<-chan struct{}, func() error, error)
+
+// Follow is what read reads now and after each of changes, until ctx ends or
+// a read fails.
+func Follow[T any](ctx context.Context, conn *dbus.Conn, changes Changes, read func(context.Context) (T, error)) iter.Seq2[T, error] {
 	return func(yield func(T, error) bool) {
 		var none T
 		if err := Running(ctx, conn); err != nil {
 			yield(none, err)
 			return
 		}
-		changes, stop, err := network.NewOn(conn).Subscribe(ctx)
+		ticks, stop, err := changes(network.NewOn(conn), ctx)
 		if err != nil {
 			yield(none, err)
 			return
@@ -45,7 +49,7 @@ func Follow[T any](ctx context.Context, conn *dbus.Conn, read func(context.Conte
 			if ctx.Err() != nil || !yield(now, err) || err != nil {
 				return
 			}
-			if _, more := <-changes; !more {
+			if _, more := <-ticks; !more {
 				return
 			}
 		}

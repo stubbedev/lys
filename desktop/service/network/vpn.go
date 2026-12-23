@@ -516,14 +516,11 @@ func (s *VPNService) DeliverSSOCallback(uri string) bool {
 // rebuild derives the rows from the saved profiles, reusing the entry
 // of any profile already listed.
 func (s *VPNService) rebuild() {
-	profiles := s.settings.Profiles()
+	profiles := s.settings.VPNs()
 	s.mu.Lock()
 	previous := s.entries
 	next := make([]*vpnEntry, 0, len(profiles))
 	for _, p := range profiles {
-		if p.Type != "vpn" && p.Type != WireGuard {
-			continue
-		}
 		i := slices.IndexFunc(previous, func(e *vpnEntry) bool { return e.uuid == p.UUID })
 		e := &vpnEntry{uuid: p.UUID}
 		if i >= 0 {

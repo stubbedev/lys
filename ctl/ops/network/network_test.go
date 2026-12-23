@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/ctl/cli/clitest"
+	"github.com/stubbedev/lys/ctl/ops/internal/nm"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
@@ -24,7 +25,7 @@ func TestImportingCostsNothing(t *testing.T) { testbuild.RequireNoInit(t) }
 // keeping what was asked of it.
 type fakeManager struct {
 	status      Status
-	connections []Connection
+	connections []nm.Connection
 	airplane    bool
 	proxy       network.Proxy
 	did         []string
@@ -41,7 +42,7 @@ func newFakeManager() *fakeManager {
 				IPv6: "2001:db8::10", Gateway: "192.0.2.1", DNS: []string{"192.0.2.53", "192.0.2.54"}, HardwareAddress: "AA:01",
 			},
 		},
-		connections: []Connection{
+		connections: []nm.Connection{
 			{Name: "work", UUID: "u3", Kind: "wireguard", State: "disconnected"},
 			{Name: "home", UUID: "u1", Kind: "wifi", Network: "home", State: "connected", Autoconnect: true},
 			{Name: "cable", UUID: "u4", Kind: "wired", State: "disconnected", Autoconnect: true},
@@ -78,7 +79,7 @@ func (f *fakeManager) SetAirplane(_ context.Context, on bool) error {
 	return f.do("airplane", onOff(on))
 }
 
-func (f *fakeManager) Connections(context.Context) ([]Connection, error) {
+func (f *fakeManager) Connections(context.Context) ([]nm.Connection, error) {
 	return slices.Clone(f.connections), f.failure
 }
 

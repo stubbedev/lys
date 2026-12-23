@@ -55,6 +55,8 @@ lys-shell is NetworkManager's secret agent for OpenConnect VPNs: it signs in to 
 
 Each profile is a system NetworkManager keyfile, `/etc/NetworkManager/system-connections/lys-shell-vpn-<attribute>.nmconnection`, root-owned and mode 0600: NetworkManager's openconnect plugin brings up system profiles only, so this is a NixOS option, not a home-manager one. The module adds the openconnect plugin to `networking.networkmanager.plugins`. The keyfile carries what the dropdown's own form writes: the secret flags that make NetworkManager ask lys-shell on every connect, a persistent tunnel that survives a change of network, and no autoconnect.
 
+`lysctl vpn` lists the VPNs, brings one up or down and follows them from a terminal or a script: `lysctl vpn connect NAME`, `lysctl vpn status`, `lysctl vpn watch`.
+
 The attribute name alone fixes the profile's UUID, which keys lys-shell's sign-in cache, so renaming the profile or moving its gateway keeps the cache. The `lys-shell-vpn-profiles` service writes a profile when it is missing or still exactly what it last wrote, and loads it into NetworkManager. A profile edited since, in the dropdown or with `nmcli`, is kept as edited; delete it to have the declaration written again. Removing a declaration removes its profile unless it was edited.
 
 #### Values from files

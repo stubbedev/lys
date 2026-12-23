@@ -64,6 +64,12 @@ func (s ActiveState) String() string {
 // Kind is what the profile connects over.
 func (p Profile) Kind() ConnectionType { return connectionTypeOf(p.Type) }
 
+// IsVPN reports whether the profile is a VPN: a plugin's or WireGuard.
+func (p Profile) IsVPN() bool {
+	kind := p.Kind()
+	return kind == ConnectionVPN || kind == ConnectionWireGuard
+}
+
 // NetworkName is the SSID of a wifi profile as text, "" for any other.
 func (p Profile) NetworkName() string { return networkName(p.SSID) }
 

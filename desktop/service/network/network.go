@@ -220,7 +220,23 @@ func (s *System) Read(ctx context.Context) (Snapshot, error) {
 // Subscribe ticks on NM's StateChanged and on property changes of the
 // manager object.
 func (s *System) Subscribe(ctx context.Context) (<-chan struct{}, func() error, error) {
-	ticks, stop, err := dbusx.Ticks(ctx, s.conn, dbusx.FromOwner(networkmanager.BusName), "network", managerRoutes)
+	return s.ticks(ctx, managerRoutes)
+}
+
+// SubscribeActive ticks as Subscribe does, and on each active connection
+// moving to another state, which the manager's properties do not show.
+func (s *System) SubscribeActive(ctx context.Context) (<-chan struct{}, func() error, error) {
+	return s.ticks(ctx, func(changed func()) []dbusx.Route {
+		return append(managerRoutes(changed),
+			dbusx.OnUnder(activeStateChanged, activeConnectionsPath, func(dbus.ObjectPath, activeStateChange, dbus.Sequence) error {
+				changed()
+				return nil
+			}))
+	})
+}
+
+func (s *System) ticks(ctx context.Context, routes func(changed func()) []dbusx.Route) (<-chan struct{}, func() error, error) {
+	ticks, stop, err := dbusx.Ticks(ctx, s.conn, dbusx.FromOwner(networkmanager.BusName), "network", routes)
 	if err != nil {
 		return nil, nil, fmt.Errorf("network: %w", err)
 	}

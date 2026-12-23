@@ -240,6 +240,11 @@ func (s *Settings) Profiles() []Profile {
 	return slices.Clone(s.profiles)
 }
 
+// VPNs is the saved profiles that are VPNs.
+func (s *Settings) VPNs() []Profile {
+	return slices.DeleteFunc(s.Profiles(), func(p Profile) bool { return !p.IsVPN() })
+}
+
 // Changes ticks whenever a profile is added, removed, or rewritten.
 func (s *Settings) Changes(ctx context.Context) <-chan struct{} {
 	return s.changes.SubscribeContext(ctx)
