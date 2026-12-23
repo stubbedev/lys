@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -102,7 +103,7 @@ func sectionKeys(section map[string]dbus.Variant) []string {
 
 func TestAPEAPJoinWithACABuildsTheExpectedProfile(t *testing.T) {
 	fx, w := wifiFixture(t, nil)
-	ap := fx.nm.wifi.addAP(fakeAP{ssid: "eduroam", strength: 70, flags: apFlagPrivacy, rsn: secKeyMgmt8021X})
+	ap := fx.nm.wifi.addAP(fakeAP{ssid: "eduroam", strength: 70, flags: nmbus.APPrivacy, rsn: nmbus.KeyMgmt8021X})
 	if _, err := w.ConnectEnterprise(t.Context(), ap, eapSettings(t, peapInput())); err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +141,7 @@ func TestAPEAPJoinWithACABuildsTheExpectedProfile(t *testing.T) {
 
 func TestATLSJoinCarriesItsCertificateAndKey(t *testing.T) {
 	fx, w := wifiFixture(t, nil)
-	ap := fx.nm.wifi.addAP(fakeAP{ssid: "corp", strength: 70, flags: apFlagPrivacy, rsn: secKeyMgmt8021X})
+	ap := fx.nm.wifi.addAP(fakeAP{ssid: "corp", strength: 70, flags: nmbus.APPrivacy, rsn: nmbus.KeyMgmt8021X})
 	if _, err := w.ConnectEnterprise(t.Context(), ap, eapSettings(t, tlsInput())); err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +163,7 @@ func TestATLSJoinCarriesItsCertificateAndKey(t *testing.T) {
 
 func TestAnEnterpriseJoinGivesASavedProfileTheNewSignIn(t *testing.T) {
 	fx, w := wifiFixture(t, withProfiles(wifiConnection("edu-uuid", "eduroam", []byte("eduroam"))))
-	ap := fx.nm.wifi.addAP(fakeAP{ssid: "eduroam", strength: 70, flags: apFlagPrivacy, rsn: secKeyMgmt8021X})
+	ap := fx.nm.wifi.addAP(fakeAP{ssid: "eduroam", strength: 70, flags: nmbus.APPrivacy, rsn: nmbus.KeyMgmt8021X})
 	if _, err := w.ConnectEnterprise(t.Context(), ap, eapSettings(t, peapInput())); err != nil {
 		t.Fatal(err)
 	}
@@ -180,11 +181,11 @@ func TestAnEnterpriseJoinGivesASavedProfileTheNewSignIn(t *testing.T) {
 
 func TestAnEnterpriseSignInGoesToEnterpriseNetworksOnly(t *testing.T) {
 	fx, w := wifiFixture(t, nil)
-	home := fx.nm.wifi.addAP(fakeAP{ssid: "home", strength: 70, rsn: secKeyMgmtPSK})
+	home := fx.nm.wifi.addAP(fakeAP{ssid: "home", strength: 70, rsn: nmbus.KeyMgmtPSK})
 	if _, err := w.ConnectEnterprise(t.Context(), home, eapSettings(t, peapInput())); !errors.Is(err, ErrNotEnterprise) {
 		t.Errorf("an EAP sign-in to a WPA2 network = %v, want %v", err, ErrNotEnterprise)
 	}
-	corp := fx.nm.wifi.addAP(fakeAP{ssid: "corp", strength: 70, flags: apFlagPrivacy, rsn: secKeyMgmt8021X})
+	corp := fx.nm.wifi.addAP(fakeAP{ssid: "corp", strength: 70, flags: nmbus.APPrivacy, rsn: nmbus.KeyMgmt8021X})
 	if _, err := w.Connect(t.Context(), corp, "a password"); !errors.Is(err, ErrEnterprisePassword) {
 		t.Errorf("a password alone for an enterprise network = %v, want %v", err, ErrEnterprisePassword)
 	}

@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/networkmanager"
@@ -81,9 +82,9 @@ func TestTheServiceClosesTheDescriptorsOfTheSignalsItReads(t *testing.T) {
 	fx := startService(t, nil)
 	pipe := dbustest.NewPipe(t)
 	for _, sender := range []*dbus.Conn{fx.nm.conn, fx.nm.client()} {
-		must(t, sender.Emit(settingPath(1), connectionIface+".Updated", pipe.Write))
-		must(t, sender.Emit(fakePrimaryPath, activeIface+".StateChanged", uint32(ActiveActivated), uint32(0), pipe.Write))
-		must(t, sender.Emit(fakePrimaryPath, activeIface+".StateChanged", pipe.Write, uint32(0)))
+		must(t, sender.Emit(settingPath(1), nmbus.Connection+".Updated", pipe.Write))
+		must(t, sender.Emit(fakePrimaryPath, nmbus.Active+".StateChanged", uint32(ActiveActivated), uint32(0), pipe.Write))
+		must(t, sender.Emit(fakePrimaryPath, nmbus.Active+".StateChanged", pipe.Write, uint32(0)))
 		must(t, sender.Emit(networkmanager.Path, dbusx.PropertiesInterface+".PropertiesChanged", networkmanager.Interface, map[string]dbus.Variant{"Handed": dbus.MakeVariant(pipe.Write)}, []string{}))
 	}
 	pipe.RequireEveryCopyClosed(t)

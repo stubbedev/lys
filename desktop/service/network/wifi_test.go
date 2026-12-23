@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -32,13 +33,13 @@ func TestSecurityIsTheStrongestTheAPOffers(t *testing.T) {
 		want            SecurityType
 	}{
 		{0, 0, 0, SecurityNone},
-		{apFlagPrivacy, 0, 0, SecurityWEP},
-		{0, secPairWEP40, 0, SecurityWEP},
-		{apFlagPrivacy, secKeyMgmtPSK, 0, SecurityWPA},
-		{apFlagPrivacy, secKeyMgmtPSK, secKeyMgmtPSK, SecurityWPA2},
-		{apFlagPrivacy, 0, secKeyMgmtSAE | secKeyMgmtPSK, SecurityWPA3},
-		{apFlagPrivacy, 0, secKeyMgmt8021X, SecurityEnterprise},
-		{apFlagPrivacy, secKeyMgmtEAPSuiteB, secKeyMgmtSAE, SecurityEnterprise},
+		{nmbus.APPrivacy, 0, 0, SecurityWEP},
+		{0, nmbus.PairWEP40, 0, SecurityWEP},
+		{nmbus.APPrivacy, nmbus.KeyMgmtPSK, 0, SecurityWPA},
+		{nmbus.APPrivacy, nmbus.KeyMgmtPSK, nmbus.KeyMgmtPSK, SecurityWPA2},
+		{nmbus.APPrivacy, 0, nmbus.KeyMgmtSAE | nmbus.KeyMgmtPSK, SecurityWPA3},
+		{nmbus.APPrivacy, 0, nmbus.KeyMgmt8021X, SecurityEnterprise},
+		{nmbus.APPrivacy, nmbus.KeyMgmtEAPSuiteB, nmbus.KeyMgmtSAE, SecurityEnterprise},
 	} {
 		if got := securityFromFlags(tc.flags, tc.wpa, tc.rsn); got != tc.want {
 			t.Errorf("flags %#x wpa %#x rsn %#x = %v, want %v", tc.flags, tc.wpa, tc.rsn, got, tc.want)
@@ -56,7 +57,7 @@ func TestSecurityIsTheStrongestTheAPOffers(t *testing.T) {
 
 func TestANewNetworkGetsAProfileWithItsKey(t *testing.T) {
 	fx, w := wifiFixture(t, nil)
-	ap := fx.nm.wifi.addAP(fakeAP{ssid: "cafe", strength: 70, flags: apFlagPrivacy, rsn: secKeyMgmtPSK, bssid: "AA:BB:CC:DD:EE:FF"})
+	ap := fx.nm.wifi.addAP(fakeAP{ssid: "cafe", strength: 70, flags: nmbus.APPrivacy, rsn: nmbus.KeyMgmtPSK, bssid: "AA:BB:CC:DD:EE:FF"})
 	if _, err := w.Connect(t.Context(), ap, "correct horse"); err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +95,7 @@ func TestAManufacturerDefaultSSIDIsLockedToItsRouter(t *testing.T) {
 
 func TestASavedNetworkReusesItsProfileAndTakesANewPassword(t *testing.T) {
 	fx, w := wifiFixture(t, withProfiles(wifiConnection("home-uuid", "Home", []byte("home"))))
-	ap := fx.nm.wifi.addAP(fakeAP{ssid: "home", strength: 70, flags: apFlagPrivacy, rsn: secKeyMgmtSAE})
+	ap := fx.nm.wifi.addAP(fakeAP{ssid: "home", strength: 70, flags: nmbus.APPrivacy, rsn: nmbus.KeyMgmtSAE})
 	if _, err := w.Connect(t.Context(), ap, "new-pass"); err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +326,7 @@ func TestJoinHiddenAndWaitFollowsTheDeviceUp(t *testing.T) {
 
 func TestASavedEnterpriseNetworkConnectsByItsProfile(t *testing.T) {
 	fx, w := wifiFixture(t, withProfiles(wifiConnection("edu-uuid", "eduroam", []byte("eduroam"))))
-	ap := fx.nm.wifi.addAP(fakeAP{ssid: "eduroam", strength: 70, flags: apFlagPrivacy, rsn: secKeyMgmt8021X})
+	ap := fx.nm.wifi.addAP(fakeAP{ssid: "eduroam", strength: 70, flags: nmbus.APPrivacy, rsn: nmbus.KeyMgmt8021X})
 	if _, err := w.Connect(t.Context(), ap, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -364,7 +365,7 @@ func TestConnectAndWaitReportsStepsUntilActivated(t *testing.T) {
 
 func TestConnectAndWaitNamesAWrongPassword(t *testing.T) {
 	fx, w := wifiFixture(t, nil)
-	ap := fx.nm.wifi.addAP(fakeAP{ssid: "cafe", strength: 50, rsn: secKeyMgmtPSK})
+	ap := fx.nm.wifi.addAP(fakeAP{ssid: "cafe", strength: 50, rsn: nmbus.KeyMgmtPSK})
 	done := make(chan error, 1)
 	go func() { done <- w.ConnectAndWait(t.Context(), ap, "wrong", nil) }()
 	fx.nm.addedAndActivated(t)
@@ -381,13 +382,13 @@ func TestConnectAndWaitNamesAWrongPassword(t *testing.T) {
 // connect's watch leaves the service's connection as it found it.
 func TestConnectAndWaitFollowsNetworkManagerOnly(t *testing.T) {
 	fx, w := wifiFixture(t, nil)
-	ap := fx.nm.wifi.addAP(fakeAP{ssid: "cafe", strength: 50, rsn: secKeyMgmtPSK})
+	ap := fx.nm.wifi.addAP(fakeAP{ssid: "cafe", strength: 50, rsn: nmbus.KeyMgmtPSK})
 	before := dbustest.MatchRules(t, w.nm.conn)
 	done := make(chan error, 1)
 	go func() { done <- w.ConnectAndWait(t.Context(), ap, "wrong", nil) }()
 	fx.nm.addedAndActivated(t)
 	impostor := fx.nm.client()
-	must(t, impostor.Emit(fakeWifiPath, deviceIface+".StateChanged", uint32(DeviceActivated), uint32(DeviceIPConfig), uint32(DeviceReasonNone)))
+	must(t, impostor.Emit(fakeWifiPath, nmbus.Device+".StateChanged", uint32(DeviceActivated), uint32(DeviceIPConfig), uint32(DeviceReasonNone)))
 	must(t, impostor.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err)
 	fx.nm.wifi.deviceState(DeviceFailed, DeviceReasonNoSecrets)
 	err := waittest.For(t, done, "the connect to finish")

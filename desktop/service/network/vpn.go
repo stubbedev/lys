@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/feed"
+	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
@@ -201,7 +202,7 @@ type activeStateChange struct {
 	Reason uint32 `dbus:"reason"`
 }
 
-var activeStateChanged = dbusx.NewSignal[activeStateChange](activeIface, "StateChanged")
+var activeStateChanged = dbusx.NewSignal[activeStateChange](nmbus.Active, "StateChanged")
 
 // activeConnectionsPath is the namespace of NM's active connections.
 const activeConnectionsPath = networkmanager.Path + "/ActiveConnection"

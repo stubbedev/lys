@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -157,7 +158,7 @@ func (s *Settings) PrimaryProfile(ctx context.Context) (Profile, bool, error) {
 		return Profile{}, false, nil
 	}
 	var path dbus.ObjectPath
-	if err := s.nm.prop(ctx, active, activeIface, "Connection", &path); err != nil {
+	if err := s.nm.prop(ctx, active, nmbus.Active, "Connection", &path); err != nil {
 		return Profile{}, false, fmt.Errorf("read the profile of the primary connection %s: %w", active, err)
 	}
 	p, err := s.read(ctx, path)

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -116,40 +117,25 @@ func (s SecurityType) secretKey() string {
 	return "psk"
 }
 
-// NM80211ApFlags / NM80211ApSecurityFlags bits the classification reads.
-const (
-	apFlagPrivacy       = 0x1
-	secPairWEP40        = 0x1
-	secPairWEP104       = 0x2
-	secGroupWEP40       = 0x10
-	secGroupWEP104      = 0x20
-	secKeyMgmtPSK       = 0x100
-	secKeyMgmt8021X     = 0x200
-	secKeyMgmtSAE       = 0x400
-	secKeyMgmtOWE       = 0x800
-	secKeyMgmtOWETM     = 0x1000
-	secKeyMgmtEAPSuiteB = 0x2000
-)
-
 // securityFromFlags derives the strongest security an AP supports.
 func securityFromFlags(flags, wpa, rsn uint32) SecurityType {
 	const (
-		enterprise = secKeyMgmt8021X | secKeyMgmtEAPSuiteB
-		wpa3       = secKeyMgmtSAE | secKeyMgmtOWE | secKeyMgmtOWETM
-		wep        = secPairWEP40 | secPairWEP104 | secGroupWEP40 | secGroupWEP104
+		enterprise = nmbus.KeyMgmt8021X | nmbus.KeyMgmtEAPSuiteB
+		wpa3       = nmbus.KeyMgmtSAE | nmbus.KeyMgmtOWE | nmbus.KeyMgmtOWETM
+		wep        = nmbus.PairWEP40 | nmbus.PairWEP104 | nmbus.GroupWEP40 | nmbus.GroupWEP104
 	)
 	switch {
 	case rsn&enterprise != 0 || wpa&enterprise != 0:
 		return SecurityEnterprise
 	case rsn&wpa3 != 0:
 		return SecurityWPA3
-	case rsn&secKeyMgmtPSK != 0:
+	case rsn&nmbus.KeyMgmtPSK != 0:
 		return SecurityWPA2
-	case wpa&secKeyMgmtPSK != 0:
+	case wpa&nmbus.KeyMgmtPSK != 0:
 		return SecurityWPA
 	case wpa&wep != 0 || rsn&wep != 0:
 		return SecurityWEP
-	case flags&apFlagPrivacy != 0 && wpa == 0 && rsn == 0:
+	case flags&nmbus.APPrivacy != 0 && wpa == 0 && rsn == 0:
 		return SecurityWEP
 	}
 	return SecurityNone
@@ -203,7 +189,7 @@ func findWifiDevice(ctx context.Context, n nm) (dbus.ObjectPath, bool) {
 	}
 	for _, path := range devices {
 		var deviceType uint32
-		if err := n.prop(ctx, path, deviceIface, "DeviceType", &deviceType); err == nil && deviceType == deviceWifi && n.managed(ctx, path) {
+		if err := n.prop(ctx, path, nmbus.Device, "DeviceType", &deviceType); err == nil && deviceType == nmbus.DeviceWifi && n.managed(ctx, path) {
 			return path, true
 		}
 	}
@@ -230,7 +216,7 @@ func (w *Wifi) SetEnabled(ctx context.Context, on bool) error {
 // Scan asks NM for a fresh scan. A refusal is usually NM saying one is
 // already running, which still ends with a LastScan bump.
 func (w *Wifi) Scan(ctx context.Context) error {
-	err := w.nm.object(w.Device).CallWithContext(ctx, wirelessIface+".RequestScan", 0, map[string]dbus.Variant{}).Err
+	err := w.nm.object(w.Device).CallWithContext(ctx, nmbus.Wireless+".RequestScan", 0, map[string]dbus.Variant{}).Err
 	if err != nil {
 		return fmt.Errorf("cannot request wifi scan: %w", err)
 	}
@@ -266,14 +252,14 @@ func (w *Wifi) scanRoutes(done func()) []dbusx.Route {
 				done()
 			}
 			return nil
-		}).WithArg0(wirelessIface),
+		}).WithArg0(nmbus.Wireless),
 	}
 }
 
 // AccessPoints reads every visible access point.
 func (w *Wifi) AccessPoints(ctx context.Context) ([]AccessPoint, error) {
 	var paths []dbus.ObjectPath
-	if err := w.nm.object(w.Device).CallWithContext(ctx, wirelessIface+".GetAllAccessPoints", 0).Store(&paths); err != nil {
+	if err := w.nm.object(w.Device).CallWithContext(ctx, nmbus.Wireless+".GetAllAccessPoints", 0).Store(&paths); err != nil {
 		return nil, fmt.Errorf("cannot get all access points: %w", err)
 	}
 	aps := make([]AccessPoint, 0, len(paths))
@@ -287,7 +273,7 @@ func (w *Wifi) AccessPoints(ctx context.Context) ([]AccessPoint, error) {
 
 func (w *Wifi) accessPoint(ctx context.Context, path dbus.ObjectPath) (AccessPoint, error) {
 	var props map[string]dbus.Variant
-	if err := w.nm.object(path).CallWithContext(ctx, dbusx.PropertiesInterface+".GetAll", 0, apIface).Store(&props); err != nil {
+	if err := w.nm.object(path).CallWithContext(ctx, dbusx.PropertiesInterface+".GetAll", 0, nmbus.AccessPoint).Store(&props); err != nil {
 		return AccessPoint{}, err
 	}
 	u32 := func(key string) uint32 { v, _ := props[key].Value().(uint32); return v }
@@ -308,7 +294,7 @@ func (w *Wifi) accessPoint(ctx context.Context, path dbus.ObjectPath) (AccessPoi
 // it is on none.
 func (w *Wifi) ActiveSSID(ctx context.Context) string {
 	var ap dbus.ObjectPath
-	if err := w.nm.prop(ctx, w.Device, wirelessIface, "ActiveAccessPoint", &ap); err != nil || ap == rootPath || ap == "" {
+	if err := w.nm.prop(ctx, w.Device, nmbus.Wireless, "ActiveAccessPoint", &ap); err != nil || ap == rootPath || ap == "" {
 		return ""
 	}
 	point, err := w.accessPoint(ctx, ap)
@@ -518,7 +504,7 @@ func (w *Wifi) resecure(ctx context.Context, profile dbus.ObjectPath, secure fun
 // Disconnect deactivates the device's connection; none is a no-op.
 func (w *Wifi) Disconnect(ctx context.Context) error {
 	var active dbus.ObjectPath
-	if err := w.nm.prop(ctx, w.Device, deviceIface, "ActiveConnection", &active); err != nil {
+	if err := w.nm.prop(ctx, w.Device, nmbus.Device, "ActiveConnection", &active); err != nil {
 		return fmt.Errorf("cannot get active connection: %w", err)
 	}
 	if active == rootPath || active == "" {
@@ -572,7 +558,7 @@ type deviceTransition struct {
 	Reason uint32 `dbus:"reason"`
 }
 
-var deviceStateChanged = dbusx.NewSignal[deviceTransition](deviceIface, "StateChanged")
+var deviceStateChanged = dbusx.NewSignal[deviceTransition](nmbus.Device, "StateChanged")
 
 // ConnectAndWait connects to an access point and follows the device
 // until it is up, fails, or ConnectTimeout passes (watchJoin).

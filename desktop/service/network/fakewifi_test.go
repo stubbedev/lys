@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/third_party/godbus/prop"
 )
@@ -40,22 +41,22 @@ func (f *fakeNM) exportWifi() {
 		f.wifi = w
 	}
 	props, err := prop.Export(f.conn, fakeWifiPath, prop.Map{
-		deviceIface: {
-			"DeviceType":       {Value: uint32(deviceWifi)},
+		nmbus.Device: {
+			"DeviceType":       {Value: uint32(nmbus.DeviceWifi)},
 			"State":            {Value: uint32(DeviceDisconnected), Emit: prop.EmitTrue},
 			"ActiveConnection": {Value: rootPath, Emit: prop.EmitTrue},
 			"Ip4Config":        {Value: rootPath, Emit: prop.EmitTrue},
 			"HwAddress":        {Value: fakeWifiMAC},
 			"Managed":          {Value: true},
 		},
-		wirelessIface: {
+		nmbus.Wireless: {
 			propLastScan:        {Value: int64(0), Emit: prop.EmitTrue},
 			"ActiveAccessPoint": {Value: rootPath, Emit: prop.EmitTrue},
 		},
 	})
 	must(f.t, err)
 	w.props = props
-	must(f.t, f.conn.Export(fakeWireless{w}, fakeWifiPath, wirelessIface))
+	must(f.t, f.conn.Export(fakeWireless{w}, fakeWifiPath, nmbus.Wireless))
 }
 
 // addAP makes an access point visible.
@@ -65,7 +66,7 @@ func (w *fakeWifi) addAP(ap fakeAP) dbus.ObjectPath {
 	path := dbus.ObjectPath(fmt.Sprintf("/org/freedesktop/NetworkManager/AccessPoint/%d", w.nextAP))
 	w.aps = append(w.aps, path)
 	w.mu.Unlock()
-	_, err := prop.Export(w.f.conn, path, prop.Map{apIface: {
+	_, err := prop.Export(w.f.conn, path, prop.Map{nmbus.AccessPoint: {
 		"Ssid":      {Value: []byte(ap.ssid)},
 		"Strength":  {Value: ap.strength},
 		"Flags":     {Value: ap.flags},
@@ -81,9 +82,9 @@ func (w *fakeWifi) addAP(ap fakeAP) dbus.ObjectPath {
 // deviceState moves the device and signals it, StateChanged(new, old,
 // reason).
 func (w *fakeWifi) deviceState(state DeviceState, reason DeviceReason) {
-	old, _ := w.props.GetMust(deviceIface, "State").(uint32)
-	w.props.SetMust(deviceIface, "State", uint32(state))
-	must(w.f.t, w.f.conn.Emit(fakeWifiPath, deviceIface+".StateChanged", uint32(state), old, uint32(reason)))
+	old, _ := w.props.GetMust(nmbus.Device, "State").(uint32)
+	w.props.SetMust(nmbus.Device, "State", uint32(state))
+	must(w.f.t, w.f.conn.Emit(fakeWifiPath, nmbus.Device+".StateChanged", uint32(state), old, uint32(reason)))
 }
 
 type fakeWireless struct{ w *fakeWifi }
@@ -112,7 +113,7 @@ func (x fakeWireless) RequestScan(map[string]dbus.Variant) *dbus.Error {
 
 // finishScan says the scans asked for are done, as NM does.
 func (w *fakeWifi) finishScan() {
-	w.props.SetMust(wirelessIface, propLastScan, int64(w.scanCount()))
+	w.props.SetMust(nmbus.Wireless, propLastScan, int64(w.scanCount()))
 }
 
 // holdScans leaves the scans asked for from now on running until
@@ -143,8 +144,8 @@ const fakeAccessPointRadio = dbus.ObjectPath("/org/freedesktop/NetworkManager/De
 // exportUnmanagedRadio lists, before the managed one, a wireless device
 // NetworkManager leaves alone, as hostapd's radio is.
 func (f *fakeNM) exportUnmanagedRadio() {
-	_, err := prop.Export(f.conn, fakeAccessPointRadio, prop.Map{deviceIface: {
-		"DeviceType": {Value: uint32(deviceWifi)},
+	_, err := prop.Export(f.conn, fakeAccessPointRadio, prop.Map{nmbus.Device: {
+		"DeviceType": {Value: uint32(nmbus.DeviceWifi)},
 		"State":      {Value: uint32(DeviceUnmanaged)},
 		"Managed":    {Value: false},
 	}})
@@ -156,7 +157,7 @@ func (f *fakeNM) exportUnmanagedRadio() {
 
 // exportIP4 puts an IP4Config object carrying addr on the bus.
 func (f *fakeNM) exportIP4(path dbus.ObjectPath, addr string) {
-	_, err := prop.Export(f.conn, path, prop.Map{ip4ConfigIface: {
+	_, err := prop.Export(f.conn, path, prop.Map{nmbus.IP4Config: {
 		propAddressData: {Value: []map[string]dbus.Variant{
 			{"address": dbus.MakeVariant(addr), "prefix": dbus.MakeVariant(uint32(24))},
 		}},
@@ -171,14 +172,14 @@ func (f *fakeNM) exportWired(speed uint32, addr string) {
 	cfg := dbus.ObjectPath("/org/freedesktop/NetworkManager/IP4Config/2")
 	f.exportIP4(cfg, addr)
 	_, err := prop.Export(f.conn, fakeWiredPath, prop.Map{
-		deviceIface: {
-			"DeviceType": {Value: uint32(deviceEthernet)},
+		nmbus.Device: {
+			"DeviceType": {Value: uint32(nmbus.DeviceEthernet)},
 			"State":      {Value: uint32(DeviceActivated)},
 			"Ip4Config":  {Value: cfg},
 			"HwAddress":  {Value: fakeWiredMAC},
 			"Managed":    {Value: true},
 		},
-		wiredIface: {"Speed": {Value: speed}},
+		nmbus.Wired: {"Speed": {Value: speed}},
 	})
 	must(f.t, err)
 	f.mu.Lock()
@@ -190,7 +191,7 @@ func (f *fakeNM) exportWired(speed uint32, addr string) {
 func (w *fakeWifi) associate(ap dbus.ObjectPath, addr string) {
 	cfg := dbus.ObjectPath("/org/freedesktop/NetworkManager/IP4Config/1")
 	w.f.exportIP4(cfg, addr)
-	w.props.SetMust(wirelessIface, "ActiveAccessPoint", ap)
-	w.props.SetMust(deviceIface, "Ip4Config", cfg)
+	w.props.SetMust(nmbus.Wireless, "ActiveAccessPoint", ap)
+	w.props.SetMust(nmbus.Device, "Ip4Config", cfg)
 	w.deviceState(DeviceActivated, 0)
 }

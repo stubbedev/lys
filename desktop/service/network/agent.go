@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/feed"
+	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
 	"github.com/stubbedev/lys/desktop/service/network/openconnect"
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -688,8 +689,8 @@ func (r *agentRegistration) register(ctx context.Context, appeared dbus.Sequence
 	r.asked.Store(true)
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	call := r.conn.Object(networkmanager.BusName, agentManagerPath).CallWithContext(ctx,
-		agentManagerIface+".RegisterWithCapabilities", 0, AgentID, capabilityVPNHints)
+	call := r.conn.Object(networkmanager.BusName, nmbus.AgentManagerPath).CallWithContext(ctx,
+		nmbus.AgentManager+".RegisterWithCapabilities", 0, AgentID, capabilityVPNHints)
 	r.answered = max(r.answered, call.ResponseSequence)
 	if err := call.Err; err != nil {
 		log.Printf("network: cannot register as secret agent; VPN prompts will not appear: %v", err)
@@ -712,7 +713,7 @@ func (r *agentRegistration) unregister() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	err := r.conn.Object(networkmanager.BusName, agentManagerPath).CallWithContext(ctx, agentManagerIface+".Unregister", 0).Err
+	err := r.conn.Object(networkmanager.BusName, nmbus.AgentManagerPath).CallWithContext(ctx, nmbus.AgentManager+".Unregister", 0).Err
 	if err == nil || errors.Is(err, dbus.ErrClosed) || dbusx.Gone(err) {
 		return nil
 	}

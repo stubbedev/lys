@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/networkmanager"
@@ -133,13 +134,13 @@ func (f *fakeNM) own() {
 	f.conn = f.bus.Conn(f.t)
 	f.t.Cleanup(f.stop)
 	must(f.t, f.conn.Export(fakeManager{f}, networkmanager.Path, networkmanager.Interface))
-	must(f.t, f.conn.Export(fakeSettings{f}, settingsPath, settingsIface))
-	must(f.t, f.conn.Export(fakeAgentManager{f}, agentManagerPath, agentManagerIface))
+	must(f.t, f.conn.Export(fakeSettings{f}, nmbus.SettingsPath, nmbus.Settings))
+	must(f.t, f.conn.Export(fakeAgentManager{f}, nmbus.AgentManagerPath, nmbus.AgentManager))
 	f.mu.Lock()
 	paths := slices.Clone(f.order)
 	f.mu.Unlock()
 	for _, path := range paths {
-		must(f.t, f.conn.Export(fakeConnection{f: f, path: path}, path, connectionIface))
+		must(f.t, f.conn.Export(fakeConnection{f: f, path: path}, path, nmbus.Connection))
 	}
 	props, err := prop.Export(f.conn, networkmanager.Path, prop.Map{networkmanager.Interface: {
 		"ActiveConnections":     {Value: []dbus.ObjectPath{}, Emit: prop.EmitTrue},
@@ -151,7 +152,7 @@ func (f *fakeNM) own() {
 	}})
 	must(f.t, err)
 	f.manager = props
-	f.primary, err = prop.Export(f.conn, fakePrimaryPath, prop.Map{activeIface: {
+	f.primary, err = prop.Export(f.conn, fakePrimaryPath, prop.Map{nmbus.Active: {
 		"Connection":       {Value: rootPath, Emit: prop.EmitTrue},
 		propVPN:            {Value: false, Emit: prop.EmitTrue},
 		"Ip4Config":        {Value: fakeIP4Path, Emit: prop.EmitTrue},
@@ -161,7 +162,7 @@ func (f *fakeNM) own() {
 		propSpecificObject: {Value: rootPath, Emit: prop.EmitTrue},
 	}})
 	must(f.t, err)
-	f.underlay, err = prop.Export(f.conn, fakeIP4Path, prop.Map{ip4ConfigIface: {
+	f.underlay, err = prop.Export(f.conn, fakeIP4Path, prop.Map{nmbus.IP4Config: {
 		propAddressData: {Value: addressData("192.168.1.166"), Emit: prop.EmitTrue},
 	}})
 	must(f.t, err)
@@ -245,20 +246,20 @@ func (f *fakeNM) client(opts ...dbus.ConnOption) *dbus.Conn { return f.bus.Conn(
 func (f *fakeNM) addProfile(dict ConnectionDict) dbus.ObjectPath {
 	f.mu.Lock()
 	f.nextProfile++
-	path := dbus.ObjectPath(fmt.Sprintf("%s/%d", settingsPath, f.nextProfile))
+	path := dbus.ObjectPath(fmt.Sprintf("%s/%d", nmbus.SettingsPath, f.nextProfile))
 	f.profiles[path] = dict
 	f.order = append(f.order, path)
 	f.mu.Unlock()
-	must(f.t, f.conn.Export(fakeConnection{f: f, path: path}, path, connectionIface))
-	must(f.t, f.conn.Emit(settingsPath, settingsIface+".NewConnection", path))
+	must(f.t, f.conn.Export(fakeConnection{f: f, path: path}, path, nmbus.Connection))
+	must(f.t, f.conn.Emit(nmbus.SettingsPath, nmbus.Settings+".NewConnection", path))
 	return path
 }
 
 // removeProfile deletes a connection and announces it.
 func (f *fakeNM) removeProfile(path dbus.ObjectPath) {
 	f.forget(path)
-	_ = f.conn.Export(nil, path, connectionIface)
-	must(f.t, f.conn.Emit(settingsPath, settingsIface+".ConnectionRemoved", path))
+	_ = f.conn.Export(nil, path, nmbus.Connection)
+	must(f.t, f.conn.Emit(nmbus.SettingsPath, nmbus.Settings+".ConnectionRemoved", path))
 }
 
 // forget deletes a profile without a word, as its file going while NM
@@ -289,7 +290,7 @@ func (f *fakeNM) startActive(uuid string, state ActiveState) dbus.ObjectPath {
 	f.nextActive++
 	path := dbus.ObjectPath(fmt.Sprintf("/org/freedesktop/NetworkManager/ActiveConnection/%d", f.nextActive))
 	f.mu.Unlock()
-	props, err := prop.Export(f.conn, path, prop.Map{activeIface: {
+	props, err := prop.Export(f.conn, path, prop.Map{nmbus.Active: {
 		"Uuid":  {Value: uuid, Emit: prop.EmitTrue},
 		"State": {Value: uint32(state), Emit: prop.EmitTrue},
 	}})
@@ -310,8 +311,8 @@ func (f *fakeNM) setActiveState(path dbus.ObjectPath, state ActiveState, reason 
 	if a == nil {
 		f.t.Fatalf("no active connection %s", path)
 	}
-	a.props.SetMust(activeIface, "State", uint32(state))
-	must(f.t, f.conn.Emit(path, activeIface+".StateChanged", uint32(state), uint32(reason)))
+	a.props.SetMust(nmbus.Active, "State", uint32(state))
+	must(f.t, f.conn.Emit(path, nmbus.Active+".StateChanged", uint32(state), uint32(reason)))
 }
 
 // moveActiveUnannounced sets an active connection's State without the
@@ -324,7 +325,7 @@ func (f *fakeNM) moveActiveUnannounced(path dbus.ObjectPath, state ActiveState) 
 	if a == nil {
 		f.t.Fatalf("no active connection %s", path)
 	}
-	a.props.SetMust(activeIface, "State", uint32(state))
+	a.props.SetMust(nmbus.Active, "State", uint32(state))
 	f.publishActive()
 }
 
@@ -339,7 +340,7 @@ func (f *fakeNM) hideActiveState(path dbus.ObjectPath) {
 	if a == nil {
 		f.t.Fatalf("no active connection %s", path)
 	}
-	props, err := prop.Export(f.conn, path, prop.Map{activeIface: {
+	props, err := prop.Export(f.conn, path, prop.Map{nmbus.Active: {
 		"Uuid": {Value: a.uuid, Emit: prop.EmitTrue},
 	}})
 	must(f.t, err)
@@ -380,7 +381,7 @@ func (f *fakeNM) setConnectivity(c Connectivity) {
 // setUnderlay sets the primary connection's IPv4 addresses: none is a
 // network that lost its lease.
 func (f *fakeNM) setUnderlay(addresses ...string) {
-	f.underlay.SetMust(ip4ConfigIface, propAddressData, addressData(addresses...))
+	f.underlay.SetMust(nmbus.IP4Config, propAddressData, addressData(addresses...))
 }
 
 // addressData is NM's AddressData for addresses.
@@ -400,7 +401,7 @@ func (f *fakeNM) setPrimary(nmType string) {
 // setPrimaryProfile makes the saved profile at path the primary
 // connection's, rootPath leaving it without one.
 func (f *fakeNM) setPrimaryProfile(path dbus.ObjectPath) {
-	f.primary.SetMust(activeIface, "Connection", path)
+	f.primary.SetMust(nmbus.Active, "Connection", path)
 }
 
 // setPrimaryConnection moves the traffic to the active connection at
@@ -412,20 +413,20 @@ func (f *fakeNM) setPrimaryConnection(path dbus.ObjectPath) {
 // exportIP6 puts the primary connection's IPv6 config on the bus.
 func (f *fakeNM) exportIP6(addresses ...string) {
 	var err error
-	f.underlay6, err = prop.Export(f.conn, fakeIP6Path, prop.Map{ip6ConfigIface: {
+	f.underlay6, err = prop.Export(f.conn, fakeIP6Path, prop.Map{nmbus.IP6Config: {
 		propAddressData: {Value: addressData(addresses...), Emit: prop.EmitTrue},
 	}})
 	must(f.t, err)
 }
 
 func (f *fakeNM) setUnderlay6(addresses ...string) {
-	f.underlay6.SetMust(ip6ConfigIface, propAddressData, addressData(addresses...))
+	f.underlay6.SetMust(nmbus.IP6Config, propAddressData, addressData(addresses...))
 }
 
 // carryOnVPN makes a VPN over the primary connection carry the traffic.
 func (f *fakeNM) carryOnVPN() {
 	const path = activeConnectionsPath + "/vpn"
-	_, err := prop.Export(f.conn, path, prop.Map{activeIface: {
+	_, err := prop.Export(f.conn, path, prop.Map{nmbus.Active: {
 		propVPN:            {Value: true, Emit: prop.EmitTrue},
 		propSpecificObject: {Value: fakePrimaryPath, Emit: prop.EmitTrue},
 	}})
@@ -623,7 +624,7 @@ func (c fakeConnection) Update(dict ConnectionDict) *dbus.Error {
 	c.f.mu.Lock()
 	c.f.profiles[c.path] = dict
 	c.f.mu.Unlock()
-	if err := c.f.conn.Emit(c.path, connectionIface+".Updated"); err != nil {
+	if err := c.f.conn.Emit(c.path, nmbus.Connection+".Updated"); err != nil {
 		return dbus.MakeFailedError(err)
 	}
 	return nil
@@ -701,7 +702,7 @@ func wifiConnection(uuid, name string, ssid []byte) ConnectionDict {
 }
 
 func settingPath(i int) dbus.ObjectPath {
-	return dbus.ObjectPath(fmt.Sprintf("%s/%d", settingsPath, i))
+	return dbus.ObjectPath(fmt.Sprintf("%s/%d", nmbus.SettingsPath, i))
 }
 
 func TestStoppingNMLetsTheCallsInFlightFinishAndRefusesNewOnes(t *testing.T) {

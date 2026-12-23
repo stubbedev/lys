@@ -4,24 +4,15 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// The NetworkManager D-Bus surface the service uses beyond network.go's
-// status read: settings, active connections, the agent manager, and
-// the wireless device.
 const (
-	settingsPath      = "/org/freedesktop/NetworkManager/Settings"
-	settingsIface     = "org.freedesktop.NetworkManager.Settings"
-	connectionIface   = "org.freedesktop.NetworkManager.Settings.Connection"
-	activeIface       = "org.freedesktop.NetworkManager.Connection.Active"
-	agentManagerPath  = "/org/freedesktop/NetworkManager/AgentManager"
-	agentManagerIface = "org.freedesktop.NetworkManager.AgentManager"
-	wirelessIface     = "org.freedesktop.NetworkManager.Device.Wireless"
-	busPath           = "/org/freedesktop/DBus"
-	rootPath          = dbus.ObjectPath("/")
+	busPath  = "/org/freedesktop/DBus"
+	rootPath = dbus.ObjectPath("/")
 )
 
 // Properties NM is both read and followed for.
@@ -109,7 +100,7 @@ func (n nm) activeByUUID(ctx context.Context) (map[string]dbus.ObjectPath, error
 	active := make(map[string]dbus.ObjectPath, len(paths))
 	for _, path := range paths {
 		var uuid string
-		if err := n.prop(ctx, path, activeIface, "Uuid", &uuid); err != nil {
+		if err := n.prop(ctx, path, nmbus.Active, "Uuid", &uuid); err != nil {
 			continue
 		}
 		active[uuid] = path
@@ -157,7 +148,7 @@ func (n nm) activeStates(ctx context.Context) (map[string]activeConn, error) {
 // activeState reads one active connection's state.
 func (n nm) activeState(ctx context.Context, path dbus.ObjectPath) (ActiveState, error) {
 	var state uint32
-	if err := n.prop(ctx, path, activeIface, "State", &state); err != nil {
+	if err := n.prop(ctx, path, nmbus.Active, "State", &state); err != nil {
 		return ActiveUnknown, fmt.Errorf("read the state of %s: %w", path, err)
 	}
 	return ActiveState(state), nil
@@ -193,7 +184,7 @@ func (n nm) managerState(ctx context.Context) networkmanager.State {
 // scans or connects on.
 func (n nm) managed(ctx context.Context, path dbus.ObjectPath) bool {
 	var on bool
-	return n.prop(ctx, path, deviceIface, "Managed", &on) == nil && on
+	return n.prop(ctx, path, nmbus.Device, "Managed", &on) == nil && on
 }
 
 // activate starts a saved profile on device/specific object ("/" lets
@@ -214,7 +205,7 @@ func (n nm) deactivate(ctx context.Context, active dbus.ObjectPath) error {
 // getSettings reads a saved profile.
 func (n nm) getSettings(ctx context.Context, path dbus.ObjectPath) (ConnectionDict, error) {
 	var dict ConnectionDict
-	if err := n.object(path).CallWithContext(ctx, connectionIface+".GetSettings", 0).Store(&dict); err != nil {
+	if err := n.object(path).CallWithContext(ctx, nmbus.Connection+".GetSettings", 0).Store(&dict); err != nil {
 		return nil, err
 	}
 	return dict, nil

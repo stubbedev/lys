@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
 	"github.com/stubbedev/lys/desktop/service/network/openconnect"
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
@@ -231,7 +232,7 @@ func TestOnlyNetworkManagerMovesARow(t *testing.T) {
 		defer fx.svc.VPN.mu.Unlock()
 		return fx.svc.VPN.watched[active] != nil
 	})
-	must(t, fx.nm.client().Emit(active, activeIface+".StateChanged", uint32(ActiveActivated), uint32(ReasonNone)))
+	must(t, fx.nm.client().Emit(active, nmbus.Active+".StateChanged", uint32(ActiveActivated), uint32(ReasonNone)))
 	time.Sleep(quietWindow)
 	if row := fx.row(t, "work"); row.State != VPNConnecting {
 		t.Fatalf("state = %v after another connection said it activated, want connecting", row.State)

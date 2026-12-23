@@ -8,25 +8,10 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-)
-
-const (
-	deviceIface = "org.freedesktop.NetworkManager.Device"
-	apIface     = "org.freedesktop.NetworkManager.AccessPoint"
-	// wiredIface carries the link speed, the IP config objects the
-	// addresses.
-	wiredIface     = "org.freedesktop.NetworkManager.Device.Wired"
-	ip4ConfigIface = "org.freedesktop.NetworkManager.IP4Config"
-	ip6ConfigIface = "org.freedesktop.NetworkManager.IP6Config"
-)
-
-// Device types (NM_DEVICE_TYPE_*).
-const (
-	deviceEthernet = 1
-	deviceWifi     = 2
 )
 
 // Status is a device's connectivity (NetworkStatus), ordered so the
@@ -187,23 +172,23 @@ func (s *System) Read(ctx context.Context) (Snapshot, error) {
 		}
 		dev := s.conn.Object(networkmanager.BusName, devicePath)
 		var deviceType uint32
-		if err := dev.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, deviceIface, "DeviceType").Store(&deviceType); err != nil {
+		if err := dev.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, nmbus.Device, "DeviceType").Store(&deviceType); err != nil {
 			continue
 		}
 		var state uint32
-		if err := dev.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, deviceIface, "State").Store(&state); err != nil {
+		if err := dev.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, nmbus.Device, "State").Store(&state); err != nil {
 			continue
 		}
 		status := statusOf(DeviceState(state))
 		switch deviceType {
-		case deviceEthernet:
+		case nmbus.DeviceEthernet:
 			snap.HasWired = true
 			if status == StatusConnected && snap.Wired != StatusConnected {
-				_ = dev.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, wiredIface, "Speed").Store(&snap.WiredSpeed)
+				_ = dev.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, nmbus.Wired, "Speed").Store(&snap.WiredSpeed)
 				snap.WiredIP4 = s.ip4(ctx, dev)
 			}
 			snap.Wired = max(snap.Wired, status)
-		case deviceWifi:
+		case nmbus.DeviceWifi:
 			snap.HasWifi = true
 			if status != StatusConnected || snap.Wifi == StatusConnected {
 				snap.Wifi = max(snap.Wifi, status)
@@ -213,17 +198,17 @@ func (s *System) Read(ctx context.Context) (Snapshot, error) {
 			var ap dbus.ObjectPath
 			// ActiveAccessPoint is a Device.Wireless property, not a
 			// Device one.
-			if err := dev.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, wirelessIface, "ActiveAccessPoint").Store(&ap); err != nil || ap == "/" {
+			if err := dev.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, nmbus.Wireless, "ActiveAccessPoint").Store(&ap); err != nil || ap == "/" {
 				continue
 			}
 			apObj := s.conn.Object(networkmanager.BusName, ap)
 			var ssidBytes []byte
 			var strength uint8
-			if err := apObj.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, apIface, "Ssid").Store(&ssidBytes); err != nil {
+			if err := apObj.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, nmbus.AccessPoint, "Ssid").Store(&ssidBytes); err != nil {
 				continue
 			}
-			_ = apObj.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, apIface, "Strength").Store(&strength)
-			_ = apObj.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, apIface, "Frequency").Store(&snap.WifiFrequency)
+			_ = apObj.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, nmbus.AccessPoint, "Strength").Store(&strength)
+			_ = apObj.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, nmbus.AccessPoint, "Frequency").Store(&snap.WifiFrequency)
 			snap.WifiIP4 = s.ip4(ctx, dev)
 			snap.WifiSSID = strings.TrimRight(string(ssidBytes), "\x00")
 			snap.WifiStrength = strength
@@ -273,7 +258,7 @@ const (
 	LinkWifi
 )
 
-var linkDeviceTypes = map[Link]uint32{LinkWired: deviceEthernet, LinkWifi: deviceWifi}
+var linkDeviceTypes = map[Link]uint32{LinkWired: nmbus.DeviceEthernet, LinkWifi: nmbus.DeviceWifi}
 
 // LinkDetails is what a connected device's link carries beyond its
 // status: its hardware address, its IPv4 gateway, the DNS servers it
@@ -295,21 +280,21 @@ func (s *System) Details(ctx context.Context, kind Link) (LinkDetails, bool, err
 	n := nm{s.conn}
 	for _, path := range devices {
 		var deviceType, state uint32
-		if n.prop(ctx, path, deviceIface, "DeviceType", &deviceType) != nil || deviceType != linkDeviceTypes[kind] || !n.managed(ctx, path) {
+		if n.prop(ctx, path, nmbus.Device, "DeviceType", &deviceType) != nil || deviceType != linkDeviceTypes[kind] || !n.managed(ctx, path) {
 			continue
 		}
-		if n.prop(ctx, path, deviceIface, "State", &state) != nil || statusOf(DeviceState(state)) != StatusConnected {
+		if n.prop(ctx, path, nmbus.Device, "State", &state) != nil || statusOf(DeviceState(state)) != StatusConnected {
 			continue
 		}
 		var d LinkDetails
-		if err := n.prop(ctx, path, deviceIface, "HwAddress", &d.HardwareAddress); err != nil {
+		if err := n.prop(ctx, path, nmbus.Device, "HwAddress", &d.HardwareAddress); err != nil {
 			return LinkDetails{}, false, fmt.Errorf("network: the hardware address of %s: %w", path, err)
 		}
 		var ip4, ip6 dbus.ObjectPath
-		if n.prop(ctx, path, deviceIface, "Ip4Config", &ip4) == nil && ip4 != rootPath && ip4 != "" {
-			_ = n.prop(ctx, ip4, ip4ConfigIface, "Gateway", &d.Gateway)
+		if n.prop(ctx, path, nmbus.Device, "Ip4Config", &ip4) == nil && ip4 != rootPath && ip4 != "" {
+			_ = n.prop(ctx, ip4, nmbus.IP4Config, "Gateway", &d.Gateway)
 			var servers []map[string]dbus.Variant
-			if n.prop(ctx, ip4, ip4ConfigIface, "NameserverData", &servers) == nil {
+			if n.prop(ctx, ip4, nmbus.IP4Config, "NameserverData", &servers) == nil {
 				for _, srv := range servers {
 					if addr, ok := srv["address"].Value().(string); ok {
 						d.DNS = append(d.DNS, addr)
@@ -317,8 +302,8 @@ func (s *System) Details(ctx context.Context, kind Link) (LinkDetails, bool, err
 				}
 			}
 		}
-		if n.prop(ctx, path, deviceIface, "Ip6Config", &ip6) == nil && ip6 != rootPath && ip6 != "" {
-			if addrs := n.configAddresses(ctx, ip6, ip6ConfigIface); len(addrs) > 0 {
+		if n.prop(ctx, path, nmbus.Device, "Ip6Config", &ip6) == nil && ip6 != rootPath && ip6 != "" {
+			if addrs := n.configAddresses(ctx, ip6, nmbus.IP6Config); len(addrs) > 0 {
 				d.IP6 = addrs[0]
 			}
 		}
@@ -331,10 +316,10 @@ func (s *System) Details(ctx context.Context, kind Link) (LinkDetails, bool, err
 // when it has none.
 func (s *System) ip4(ctx context.Context, dev dbus.BusObject) string {
 	var cfg dbus.ObjectPath
-	if err := dev.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, deviceIface, "Ip4Config").Store(&cfg); err != nil || cfg == "/" || cfg == "" {
+	if err := dev.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, nmbus.Device, "Ip4Config").Store(&cfg); err != nil || cfg == "/" || cfg == "" {
 		return ""
 	}
-	for _, addr := range (nm{s.conn}).configAddresses(ctx, cfg, ip4ConfigIface) {
+	for _, addr := range (nm{s.conn}).configAddresses(ctx, cfg, nmbus.IP4Config) {
 		if addr != "" {
 			return addr
 		}

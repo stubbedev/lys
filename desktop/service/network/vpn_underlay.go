@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/feed"
+	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -79,8 +80,8 @@ type ipFamily struct {
 // ipFamilies are IPv4, where any address carries a tunnel, and IPv6,
 // where one beyond the link does.
 var ipFamilies = [...]ipFamily{
-	{property: "Ip4Config", iface: ip4ConfigIface, configs: networkmanager.Path + "/IP4Config", routable: func(address string) bool { return address != "" }},
-	{property: "Ip6Config", iface: ip6ConfigIface, configs: networkmanager.Path + "/IP6Config", routable: func(address string) bool {
+	{property: "Ip4Config", iface: nmbus.IP4Config, configs: networkmanager.Path + "/IP4Config", routable: func(address string) bool { return address != "" }},
+	{property: "Ip6Config", iface: nmbus.IP6Config, configs: networkmanager.Path + "/IP6Config", routable: func(address string) bool {
 		return address != "" && !strings.HasPrefix(strings.ToLower(address), "fe80")
 	}},
 }
@@ -288,7 +289,7 @@ func underlayRoutes(tick func()) []dbusx.Route {
 	}
 	primary := onChange(propPrimaryConnection)
 	return append(routes,
-		dbusx.OnUnder(dbusx.PropertiesChanged, activeConnectionsPath, onChange(active...)).WithArg0(activeIface),
+		dbusx.OnUnder(dbusx.PropertiesChanged, activeConnectionsPath, onChange(active...)).WithArg0(nmbus.Active),
 		dbusx.On(dbusx.PropertiesChanged, networkmanager.Path, func(props dbusx.ChangedProperties, sent dbus.Sequence) error {
 			return primary(networkmanager.Path, props, sent)
 		}).WithArg0(networkmanager.Interface),
@@ -313,12 +314,12 @@ func (n nm) networkUsable(ctx context.Context) bool {
 		return false
 	}
 	var vpn bool
-	if err := n.prop(ctx, active, activeIface, propVPN, &vpn); err != nil {
+	if err := n.prop(ctx, active, nmbus.Active, propVPN, &vpn); err != nil {
 		return true
 	}
 	if vpn {
 		var base dbus.ObjectPath
-		if err := n.prop(ctx, active, activeIface, propSpecificObject, &base); err != nil || base == rootPath {
+		if err := n.prop(ctx, active, nmbus.Active, propSpecificObject, &base); err != nil || base == rootPath {
 			return true
 		}
 		active = base
@@ -330,7 +331,7 @@ func (n nm) networkUsable(ctx context.Context) bool {
 // one family holds a routable address.
 func (n nm) configRoutable(ctx context.Context, active dbus.ObjectPath, f ipFamily) bool {
 	var config dbus.ObjectPath
-	if err := n.prop(ctx, active, activeIface, f.property, &config); err != nil || config == rootPath {
+	if err := n.prop(ctx, active, nmbus.Active, f.property, &config); err != nil || config == rootPath {
 		return false
 	}
 	return slices.ContainsFunc(n.configAddresses(ctx, config, f.iface), f.routable)

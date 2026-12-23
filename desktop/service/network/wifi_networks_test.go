@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -31,7 +32,7 @@ func TestNetworksAreThoseInRangeAndThoseSaved(t *testing.T) {
 		wifiConnection("home-uuid", "Home", []byte("home")),
 		wifiConnection("away-uuid", "Away", []byte("away")),
 	))
-	home := fx.nm.wifi.addAP(fakeAP{ssid: "home", strength: 30, flags: apFlagPrivacy, rsn: secKeyMgmtPSK})
+	home := fx.nm.wifi.addAP(fakeAP{ssid: "home", strength: 30, flags: nmbus.APPrivacy, rsn: nmbus.KeyMgmtPSK})
 	fx.nm.wifi.addAP(fakeAP{ssid: "cafe", strength: 70})
 	fx.nm.wifi.associate(home, "192.0.2.10")
 	got, err := w.Networks(t.Context())
@@ -69,8 +70,8 @@ func TestJoinTakesTheStrongestAccessPointOfTheName(t *testing.T) {
 func TestJoinRefusesWhatCannotComeUp(t *testing.T) {
 	fx, w := wifiFixture(t, withProfiles(wifiConnection("away-uuid", "Away", []byte("away"))))
 	fx.nm.wifi.addAP(fakeAP{ssid: "cafe", strength: 50})
-	fx.nm.wifi.addAP(fakeAP{ssid: "locked", strength: 50, flags: apFlagPrivacy, rsn: secKeyMgmtPSK})
-	fx.nm.wifi.addAP(fakeAP{ssid: "corp", strength: 50, flags: apFlagPrivacy, rsn: secKeyMgmt8021X})
+	fx.nm.wifi.addAP(fakeAP{ssid: "locked", strength: 50, flags: nmbus.APPrivacy, rsn: nmbus.KeyMgmtPSK})
+	fx.nm.wifi.addAP(fakeAP{ssid: "corp", strength: 50, flags: nmbus.APPrivacy, rsn: nmbus.KeyMgmt8021X})
 	for _, tc := range []struct {
 		name, password string
 		want           error

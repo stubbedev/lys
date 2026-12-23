@@ -9,6 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
 	"github.com/stubbedev/lys/desktop/service/network/openconnect"
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
 	"github.com/stubbedev/lys/lib/dbustest"
@@ -192,20 +193,20 @@ var underlayMoves = map[string]struct{ lose, back func(f *fakeNM) }{
 		back: func(f *fakeNM) { f.setPrimaryConnection(fakePrimaryPath) },
 	},
 	"the primary connection's config goes": {
-		lose: func(f *fakeNM) { f.primary.SetMust(activeIface, "Ip4Config", rootPath) },
-		back: func(f *fakeNM) { f.primary.SetMust(activeIface, "Ip4Config", fakeIP4Path) },
+		lose: func(f *fakeNM) { f.primary.SetMust(nmbus.Active, "Ip4Config", rootPath) },
+		back: func(f *fakeNM) { f.primary.SetMust(nmbus.Active, "Ip4Config", fakeIP4Path) },
 	},
 	"the primary connection's config goes and an IPv6 one comes": {
-		lose: func(f *fakeNM) { f.primary.SetMust(activeIface, "Ip4Config", rootPath) },
+		lose: func(f *fakeNM) { f.primary.SetMust(nmbus.Active, "Ip4Config", rootPath) },
 		back: func(f *fakeNM) {
 			f.exportIP6("2a02:aa7:4000:1::5")
-			f.primary.SetMust(activeIface, "Ip6Config", fakeIP6Path)
+			f.primary.SetMust(nmbus.Active, "Ip6Config", fakeIP6Path)
 		},
 	},
 	"the IPv6 address goes": {
 		lose: func(f *fakeNM) {
 			f.exportIP6("2a02:aa7:4000:1::5")
-			f.primary.SetMust(activeIface, "Ip6Config", fakeIP6Path)
+			f.primary.SetMust(nmbus.Active, "Ip6Config", fakeIP6Path)
 			f.setUnderlay()
 			f.setUnderlay6("fe80::1")
 		},

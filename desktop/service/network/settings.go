@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/desktop/feed"
+	"github.com/stubbedev/lys/desktop/service/network/internal/nmbus"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/networkmanager"
@@ -58,9 +59,9 @@ type connectionArg struct {
 }
 
 var (
-	newConnection     = dbusx.NewSignal[connectionArg](settingsIface, "NewConnection")
-	connectionRemoved = dbusx.NewSignal[connectionArg](settingsIface, "ConnectionRemoved")
-	connectionUpdated = dbusx.NewSignal[struct{}](connectionIface, "Updated")
+	newConnection     = dbusx.NewSignal[connectionArg](nmbus.Settings, "NewConnection")
+	connectionRemoved = dbusx.NewSignal[connectionArg](nmbus.Settings, "ConnectionRemoved")
+	connectionUpdated = dbusx.NewSignal[struct{}](nmbus.Connection, "Updated")
 )
 
 // newSettings reads every profile and follows NM's announcements until
@@ -91,12 +92,12 @@ func (s *Settings) reload(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	var paths []dbus.ObjectPath
-	if err := s.nm.object(settingsPath).CallWithContext(ctx, settingsIface+".ListConnections", 0).Store(&paths); err != nil {
+	if err := s.nm.object(nmbus.SettingsPath).CallWithContext(ctx, nmbus.Settings+".ListConnections", 0).Store(&paths); err != nil {
 		return fmt.Errorf("network: list connections: %w", err)
 	}
 	calls := make([]*dbus.Call, len(paths))
 	for i, path := range paths {
-		calls[i] = s.nm.object(path).GoWithContext(ctx, connectionIface+".GetSettings", 0, make(chan *dbus.Call, 1))
+		calls[i] = s.nm.object(path).GoWithContext(ctx, nmbus.Connection+".GetSettings", 0, make(chan *dbus.Call, 1))
 	}
 	profiles := make([]Profile, 0, len(paths))
 	for i, call := range calls {
@@ -185,7 +186,7 @@ func (s *Settings) SetAutoconnect(ctx context.Context, path dbus.ObjectPath, on 
 // removed, and one rewritten.
 func (s *Settings) routes(ctx context.Context, loaded <-chan struct{}) []dbusx.Route {
 	return []dbusx.Route{
-		dbusx.On(newConnection, settingsPath, func(added connectionArg, _ dbus.Sequence) error {
+		dbusx.On(newConnection, nmbus.SettingsPath, func(added connectionArg, _ dbus.Sequence) error {
 			<-loaded
 			p, err := s.read(ctx, added.Path)
 			if err != nil {
@@ -198,7 +199,7 @@ func (s *Settings) routes(ctx context.Context, loaded <-chan struct{}) []dbusx.R
 			feed.Notify(&s.changes)
 			return nil
 		}),
-		dbusx.On(connectionRemoved, settingsPath, func(removed connectionArg, _ dbus.Sequence) error {
+		dbusx.On(connectionRemoved, nmbus.SettingsPath, func(removed connectionArg, _ dbus.Sequence) error {
 			<-loaded
 			s.mu.Lock()
 			s.profiles = slices.DeleteFunc(s.profiles, func(q Profile) bool { return q.Path == removed.Path })
@@ -213,7 +214,7 @@ func (s *Settings) routes(ctx context.Context, loaded <-chan struct{}) []dbusx.R
 			}
 			return s.reload(ctx)
 		}),
-		dbusx.OnUnder(connectionUpdated, settingsPath, func(path dbus.ObjectPath, _ struct{}, _ dbus.Sequence) error {
+		dbusx.OnUnder(connectionUpdated, nmbus.SettingsPath, func(path dbus.ObjectPath, _ struct{}, _ dbus.Sequence) error {
 			<-loaded
 			p, err := s.read(ctx, path)
 			if err != nil {
@@ -284,7 +285,7 @@ func (s *Settings) DeleteForSSID(ctx context.Context, ssid []byte) error {
 // Add saves a new profile to disk (AddConnection).
 func (s *Settings) Add(ctx context.Context, dict ConnectionDict) (dbus.ObjectPath, error) {
 	var path dbus.ObjectPath
-	if err := s.nm.object(settingsPath).CallWithContext(ctx, settingsIface+".AddConnection", 0, dict).Store(&path); err != nil {
+	if err := s.nm.object(nmbus.SettingsPath).CallWithContext(ctx, nmbus.Settings+".AddConnection", 0, dict).Store(&path); err != nil {
 		return "", fmt.Errorf("dbus operation failed: %w", err)
 	}
 	return path, nil
@@ -292,7 +293,7 @@ func (s *Settings) Add(ctx context.Context, dict ConnectionDict) (dbus.ObjectPat
 
 // Update rewrites a saved profile in place.
 func (s *Settings) Update(ctx context.Context, path dbus.ObjectPath, dict ConnectionDict) error {
-	if err := s.nm.object(path).CallWithContext(ctx, connectionIface+".Update", 0, dict).Err; err != nil {
+	if err := s.nm.object(path).CallWithContext(ctx, nmbus.Connection+".Update", 0, dict).Err; err != nil {
 		return fmt.Errorf("cannot update connection: %w", err)
 	}
 	return nil
@@ -334,7 +335,7 @@ func (s *Settings) own(kind string, dict ConnectionDict) {
 
 // Delete removes a saved profile.
 func (s *Settings) Delete(ctx context.Context, path dbus.ObjectPath) error {
-	if err := s.nm.object(path).CallWithContext(ctx, connectionIface+".Delete", 0).Err; err != nil {
+	if err := s.nm.object(path).CallWithContext(ctx, nmbus.Connection+".Delete", 0).Err; err != nil {
 		return fmt.Errorf("cannot delete connection: %w", err)
 	}
 	return nil
