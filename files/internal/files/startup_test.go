@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/mounttable"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/vfs/mtpfs"
 	"github.com/stubbedev/lys/lib/render"
@@ -98,7 +99,7 @@ func startupWork(home, icons string) func(t *testing.T) func() {
 				d.MIME = mime.Load(xdg.OS.DataSearchPath())
 				d.Home = home
 				d.Places = func() []filebrowser.Place { return userPlaces(home) }
-				d.Locations = filebrowser.SystemLocations(home, filebrowser.CurrentUser())
+				d.Locations = filebrowser.SystemLocations(home, mounttable.CurrentUser())
 				d.Devices = devices(make(chan struct{}), mtpfs.USB)
 			})
 			frames := treetest.NewFrames(treetest.DrawRaster)

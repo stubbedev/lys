@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/mounttable"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/spawn"
@@ -152,8 +153,8 @@ func Run(paths []string, mode Mode) error {
 			Fonts:          htmlview.DesktopFonts(func() config.GeneralConfig { return svc.Config().General }, log.Default()),
 			Home:           home,
 			Places:         func() []filebrowser.Place { return userPlaces(home) },
-			Locations:      filebrowser.SystemLocations(home, filebrowser.CurrentUser()),
-			WatchLocations: filebrowser.WatchMounts,
+			Locations:      filebrowser.SystemLocations(home, mounttable.CurrentUser()),
+			WatchLocations: mounttable.Watch,
 			Drives: func() *udisks.Client {
 				if system == nil {
 					return nil
@@ -163,7 +164,7 @@ func Run(paths []string, mode Mode) error {
 			ViewFile:      stateFile("view"),
 			BookmarksFile: filebrowser.BookmarksFile(xdg.OS),
 			RecentFile:    filebrowser.RecentFile(),
-			TrashDirs:     filebrowser.SystemTrashDirs(home, filebrowser.CurrentUser()),
+			TrashDirs:     func() []string { return fileops.SystemDirs(home, mounttable.CurrentUser()) },
 			ForgetImage:   application.ForgetImage,
 			QuickLook:     quicklook.Of(application, theme.Sheet, h.output),
 			Documents:     dochelper.Opener(""),

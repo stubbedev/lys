@@ -357,28 +357,13 @@ func TestUserPlacesReportsAnUnreadableBookmarksFile(t *testing.T) {
 	}
 }
 
-func TestOtherLocationsShowsUserVisibleMounts(t *testing.T) {
-	mounts := strings.Join([]string{
-		"/dev/nvme0n1p2 / ext4 rw 0 0",
-		"proc /proc proc rw 0 0",
-		"/dev/sda1 /run/media/u/USB\\040STICK vfat rw 0 0",
-		"/dev/sda2 /run/media/other/THEIRS vfat rw 0 0",
-		"/dev/sdb1 /media/Backup ext4 rw 0 0",
-		"/dev/sdb1 /media/Backup ext4 rw 0 0",
-		"/dev/sdc1 /home/u/Mounts ext4 rw 0 0",
-		"/dev/sdc2 /home/u/.cache/x ext4 rw 0 0",
-		"tmpfs /run/user/1000 tmpfs rw 0 0",
-	}, "\n")
+func TestOtherLocationsAreComputerAndTheMounts(t *testing.T) {
 	var got []string
-	for _, p := range OtherLocations(strings.NewReader(mounts), "/home/u", "u") {
+	for _, p := range OtherLocations([]string{"/run/media/u/USB STICK", "/media/Backup"}) {
 		got = append(got, p.Label+"="+p.Path)
 	}
-	want := []string{"Computer=/", "USB STICK=/run/media/u/USB STICK", "Backup=/media/Backup", "Mounts=/home/u/Mounts"}
-	if !slices.Equal(got, want) {
+	if want := []string{"Computer=/", "USB STICK=/run/media/u/USB STICK", "Backup=/media/Backup"}; !slices.Equal(got, want) {
 		t.Errorf("locations = %v, want %v", got, want)
-	}
-	if got := OtherLocations(nil, "/home/u", "u"); len(got) != 1 {
-		t.Errorf("no mount table = %v, want just Computer", got)
 	}
 }
 

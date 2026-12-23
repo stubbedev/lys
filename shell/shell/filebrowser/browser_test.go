@@ -690,14 +690,6 @@ func TestLocationsFollowTheMounts(t *testing.T) {
 	}
 }
 
-// The real mount watch starts and stops without leaking its reader.
-func TestWatchMountsStops(t *testing.T) {
-	stop := WatchMounts(func() {})
-	done := make(chan struct{})
-	go func() { stop(); close(done) }()
-	waittest.For(t, done, "the mount watch to stop")
-}
-
 // An empty listing says why under an icon, as Nautilus's status page
 // does: an empty folder, or a search that matched nothing; a folder
 // being read says so with no icon (TestListingShowsLoading).

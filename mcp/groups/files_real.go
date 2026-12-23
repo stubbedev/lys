@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/mounttable"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/terminal"
@@ -167,11 +168,11 @@ func (r *RealFiles) Trash(ctx context.Context, paths []string) error {
 }
 
 func (r *RealFiles) trashDirs() ([]string, error) {
-	data, ok := xdg.OS.DataHome()
+	home, ok := xdg.OS.Home()
 	if !ok {
-		return nil, errors.New("files: no XDG data home")
+		return nil, errors.New("files: no home directory")
 	}
-	return []string{filepath.Join(data, "Trash")}, nil
+	return fileops.SystemDirs(home, mounttable.CurrentUser()), nil
 }
 
 func (r *RealFiles) TrashList(ctx context.Context) ([]TrashItem, error) {

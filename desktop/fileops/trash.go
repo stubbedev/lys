@@ -16,6 +16,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/desktop/mounttable"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -108,6 +109,13 @@ func Dirs(dataHome string, mounts []string, uid int) []string {
 		dirs = append(dirs, volumeTrashes(top, sharedTrashUsable(top), uid)...)
 	}
 	return dirs
+}
+
+// SystemDirs are Dirs now: those of the XDG data home and of the mounts
+// that user with home is shown.
+func SystemDirs(home, user string) []string {
+	data, _ := xdg.OS.DataHome()
+	return Dirs(data, mounttable.System(home, user), os.Getuid())
 }
 
 // sharedTrashUsable reports whether top's .Trash may hold users'

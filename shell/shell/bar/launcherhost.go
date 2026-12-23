@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/desktop/mounttable"
 	"github.com/stubbedev/lys/desktop/service/rfkill"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
@@ -39,7 +40,6 @@ import (
 	"github.com/stubbedev/lys/shell/service/timers"
 	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/service/weather"
-	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/shell/shell/launcher"
 	"github.com/stubbedev/lys/shell/shell/notifyui"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
@@ -149,7 +149,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 		browser: newBrowserIndex(ui.home), rates: newCurrencyRates(ui.clock.Now), compositor: compositor,
 		clipboard: deps.Clipboard, vault: deps.Vault, emoji: deps.Emoji, now: ui.clock.Now,
 		radios: rfkill.New(rfkill.DevicePath), public: newPublicAddressLookup(),
-		trash:  launcherTrash{dirs: filebrowser.SystemTrashDirs(ui.home, filebrowser.CurrentUser())},
+		trash:  launcherTrash{dirs: func() []string { return fileops.SystemDirs(ui.home, mounttable.CurrentUser()) }},
 		timers: newLauncherTimers(xdg.Env(ctx.Getenv), ui.clock), calculations: newCalculations(xdg.Env(ctx.Getenv), ui.clock.Now),
 		notes:       newLauncherNotes(xdg.Env(ctx.Getenv), ui.clock.Now, noteWindowDeps{app: application, after: deps.After, font: font}),
 		scriptLines: search.NewScriptLines(),

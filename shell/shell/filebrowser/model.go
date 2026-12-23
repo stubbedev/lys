@@ -21,7 +21,6 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/lib/fileuri"
-	"github.com/stubbedev/lys/lib/procstat"
 	"github.com/stubbedev/lys/lib/recentfiles"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -624,57 +623,13 @@ func ListRecent(mounts *vfs.Mounts, path string, kinds Kinds) ([]Entry, error) {
 	return entries, nil
 }
 
-// OtherLocations is Computer (/) plus the user-visible mounts in a
-// /proc/self/mounts listing: what gio's volume monitor shows for unix
-// mounts, those under /media, /run/media/<user> and the home
-// directory (not hidden ones).
-func OtherLocations(mounts io.Reader, home, user string) []Place {
+// OtherLocations is Computer (/) plus the places mounted at mounts.
+func OtherLocations(mounts []string) []Place {
 	locations := []Place{{Label: i18n.T("file-chooser-place-computer"), Path: "/", Icon: "ld-hard-drive-symbolic"}}
-	for _, path := range VisibleMounts(mounts, home, user) {
+	for _, path := range mounts {
 		locations = append(locations, Place{Label: filepath.Base(path), Path: path, Icon: "ld-usb-symbolic"})
 	}
 	return locations
-}
-
-// VisibleMounts are the user-visible mount points in a
-// /proc/self/mounts listing, each once, in its order; none for a nil
-// listing.
-func VisibleMounts(mounts io.Reader, home, user string) []string {
-	if mounts == nil {
-		return nil
-	}
-	var paths []string
-	seen := map[string]bool{}
-	sc := bufio.NewScanner(mounts)
-	for sc.Scan() {
-		fields := strings.Fields(sc.Text())
-		if len(fields) < 2 {
-			continue
-		}
-		path := procstat.UnescapeMount(fields[1])
-		if seen[path] || !userVisibleMount(path, home, user) {
-			continue
-		}
-		seen[path] = true
-		paths = append(paths, path)
-	}
-	return paths
-}
-
-// userVisibleMount is g_unix_mount_guess_should_display's path rule.
-func userVisibleMount(path, home, user string) bool {
-	under := func(dir string) bool {
-		rest, ok := strings.CutPrefix(path, dir+"/")
-		return ok && rest != "" && !strings.HasPrefix(rest, ".") && !strings.Contains(rest, "/")
-	}
-	if under("/media") || (user != "" && under("/run/media/"+user)) {
-		return true
-	}
-	if home != "" && home != "/" {
-		rest, ok := strings.CutPrefix(path, home+"/")
-		return ok && rest != "" && !strings.HasPrefix(rest, ".")
-	}
-	return false
 }
 
 // Crumb is one breadcrumb button.

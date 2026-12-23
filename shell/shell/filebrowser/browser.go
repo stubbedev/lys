@@ -140,7 +140,7 @@ type Deps struct {
 	// (RecentFile()); "" offers no Recent.
 	RecentFile string
 	// TrashDirs are the trash directories the Trash place lists
-	// (SystemTrashDirs); nil offers no Trash.
+	// (fileops.SystemDirs); nil offers no Trash.
 	TrashDirs func() []string
 	// ForgetImage drops the renderer's copy of a thumbnail nothing
 	// draws any more (app.Application.ForgetImage).

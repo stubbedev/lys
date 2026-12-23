@@ -9,7 +9,9 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/desktop/mounttable"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/desktop/vfs"
@@ -88,7 +90,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, saves *saveDialog, focused fu
 		return func() {}
 	}
 	application, outputs, current, font, sheet := ui.app, ui.outputs, ui.config, ui.font, ui.sheet
-	home, user := ui.home, filebrowser.CurrentUser()
+	home, user := ui.home, mounttable.CurrentUser()
 	viewFile, presetsFile := "", ""
 	var device func(context.Context, string) (ipp.Printer, error)
 	if dir, ok := xdg.OS.StateDir(identity.Name); ok {
@@ -115,7 +117,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, saves *saveDialog, focused fu
 			Home:           home,
 			Places:         func() []filebrowser.Place { return userPlaces(home) },
 			Locations:      filebrowser.SystemLocations(home, user),
-			WatchLocations: filebrowser.WatchMounts,
+			WatchLocations: mounttable.Watch,
 			Drives: func() *udisks.Client {
 				if conn := system(); conn != nil {
 					return udisks.New(conn)
@@ -125,7 +127,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, saves *saveDialog, focused fu
 			ViewFile:      viewFile,
 			BookmarksFile: filebrowser.BookmarksFile(xdg.OS),
 			RecentFile:    filebrowser.RecentFile(),
-			TrashDirs:     filebrowser.SystemTrashDirs(home, user),
+			TrashDirs:     func() []string { return fileops.SystemDirs(home, user) },
 			ForgetImage:   application.ForgetImage,
 			OpenFile:      quicklook.Opener(application),
 			QuickLook:     quicklook.Of(application, sheet, func() *app.Output { return dialogOutput(outputs(), focused) }),
