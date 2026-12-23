@@ -281,3 +281,12 @@ func TestTheSharedNamesAreTheSpecifiedOnes(t *testing.T) {
 		t.Errorf("the shared names are %v, want %v", got, want)
 	}
 }
+
+func TestAWordedErrorIsItsNamedErrorAndReadsAsItSays(t *testing.T) {
+	err := dbusx.ErrNotFound.Errorf("no output %q has a bar", "DP-9")
+	requireOnly(t, err, dbusx.ErrNotFound)
+	const text = `no output "DP-9" has a bar`
+	if refusal := dbusx.Refuse(err); err.Error() != text || refusal.Name != "dev.stubbe.lys.Error.NotFound" || refusal.Error() != text {
+		t.Errorf("%q is refused as %s %q", err, refusal.Name, refusal.Error())
+	}
+}

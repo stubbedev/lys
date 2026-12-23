@@ -38,17 +38,26 @@ func registerShellShortcuts(register shortcutRegistrar, shortcuts []shellShortcu
 }
 
 type barVisibility interface {
-	Hide(monitor string)
-	Show(monitor string)
-	Toggle(monitor string)
+	hide(output string) error
+	show(output string) error
+	toggle(output string) error
+}
+
+// onEveryBar is a press that makes change to every bar.
+func onEveryBar(change func(output string) error) func() {
+	return func() {
+		if err := change(""); err != nil {
+			log.Printf("bar shortcut: %v", err)
+		}
+	}
 }
 
 func shellShortcuts(openLauncher, toggleDashboard func(), bars barVisibility) []shellShortcut {
 	return []shellShortcut{
 		{id: shellipc.ShortcutLauncher, description: i18n.T("shortcut-launcher"), trigger: "SUPER+Space", press: openLauncher},
 		{id: "dashboard", description: i18n.T("shortcut-dashboard"), trigger: "SUPER+A", press: toggleDashboard},
-		{id: "bar-hide", description: i18n.T("shortcut-bar-hide"), press: func() { bars.Hide("") }},
-		{id: "bar-show", description: i18n.T("shortcut-bar-show"), press: func() { bars.Show("") }},
-		{id: "bar-toggle", description: i18n.T("shortcut-bar-toggle"), press: func() { bars.Toggle("") }},
+		{id: "bar-hide", description: i18n.T("shortcut-bar-hide"), press: onEveryBar(bars.hide)},
+		{id: "bar-show", description: i18n.T("shortcut-bar-show"), press: onEveryBar(bars.show)},
+		{id: "bar-toggle", description: i18n.T("shortcut-bar-toggle"), press: onEveryBar(bars.toggle)},
 	}
 }

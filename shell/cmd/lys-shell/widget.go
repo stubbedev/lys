@@ -2,10 +2,10 @@ package main
 
 import (
 	"context"
-	"time"
 
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/internal/cli"
-	"github.com/stubbedev/lys/shell/internal/widgetipc"
+	"github.com/stubbedev/lys/shell/service/widgetipc"
 )
 
 func widgetCommand() *cli.Command {
@@ -27,13 +27,10 @@ func widgetCommand() *cli.Command {
 	}
 }
 
-// socketTimeout bounds one widget-socket exchange.
-const socketTimeout = 5 * time.Second
-
 func runWidgetUpdate(m *cli.Matches) error {
 	id, _ := cli.Value[string](m, "id")
 	output, _ := cli.Value[string](m, "output")
-	ctx, cancel := context.WithTimeout(context.Background(), socketTimeout)
-	defer cancel()
-	return widgetipc.SendWidgetUpdate(ctx, id, output)
+	return shellService.run("update the widget", callTimeout, func(ctx context.Context, conn *dbus.Conn) error {
+		return widgetipc.NewClient(conn).Update(ctx, id, output)
+	})
 }

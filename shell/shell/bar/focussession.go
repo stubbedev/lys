@@ -1,16 +1,19 @@
 package bar
 
 import (
+	"errors"
 	"log"
 	"path/filepath"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/xdg"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/focus"
+	"github.com/stubbedev/lys/shell/service/focusipc"
 	"github.com/stubbedev/lys/shell/service/notifications"
-	"github.com/stubbedev/lys/shell/service/shellipc"
 	"github.com/stubbedev/lys/ui/app"
 )
 
@@ -47,27 +50,41 @@ func newFocus(application *app.Application, notifs *notifications.Service, clock
 	return focus.New(d)
 }
 
-// focusIPC is the Focus sessions as Shell1 answers for them, timed by
-// now.
-type focusIPC struct {
+// focusControl is the Focus sessions for Focus1.
+type focusControl struct {
 	sessions *focus.Service
-	now      func() time.Time
+	config   func() *config.Config
 }
 
-// shellFocus is sessions for Shell1, nil while the shell runs none.
-func shellFocus(sessions *focus.Service, now func() time.Time) shellipc.FocusSessions {
-	if sessions == nil {
-		return nil
+func (c focusControl) Start(profile string, ends time.Time) error {
+	chosen, ok := focus.ProfileNamed(focus.ProfilesOf(c.config().Launcher.Search.FocusProfiles), profile)
+	if !ok {
+		return dbusx.ErrNotFound.Errorf("no Focus profile is called %q", profile)
 	}
-	return focusIPC{sessions: sessions, now: now}
+	_, err := c.sessions.Start(chosen, ends)
+	if errors.Is(err, focus.ErrEndPassed) {
+		return dbusx.ErrInvalidArgs.Errorf("%v", err)
+	}
+	return err
 }
 
-func (f focusIPC) End() bool { return f.sessions.End() }
+func (c focusControl) End() bool { return c.sessions.End() }
 
-func (f focusIPC) Status() (shellipc.FocusStatus, bool) {
-	sess, running := f.sessions.Current()
+func (c focusControl) Current() focusipc.Session {
+	session, running := c.sessions.Current()
 	if !running {
-		return shellipc.FocusStatus{}, false
+		return focusipc.Session{}
 	}
-	return shellipc.FocusStatus{Profile: sess.Profile.Name, Ends: sess.Ends, MinutesLeft: sess.MinutesLeft(f.now())}, true
+	return focusipc.Session{Running: true, Profile: session.Profile.Name, Started: session.Started, Ends: session.Ends}
+}
+
+func (c focusControl) Changes() (<-chan struct{}, func()) { return c.sessions.Changes() }
+
+func focusProfileNames(cfg *config.Config) []string {
+	profiles := cfg.Launcher.Search.FocusProfiles
+	names := make([]string, len(profiles))
+	for i, p := range profiles {
+		names[i] = p.Name
+	}
+	return names
 }

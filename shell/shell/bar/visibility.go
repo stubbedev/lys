@@ -1,30 +1,29 @@
 package bar
 
 import (
-	"errors"
 	"fmt"
 	"log"
 	"slices"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/service/shellipc"
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/shell/service/baripc"
 	"github.com/stubbedev/lys/ui/app"
 )
 
 // surfaceSet tracks each output's surface of one kind, a bar or a dock,
 // built from a per-output layout L, for config reloads and, for the bars,
-// `lys-shell panel hide|show|toggle`. lys-ui cannot unmap a layer surface, so hiding
+// Bar1's Hide, Show and Toggle. lys-ui cannot unmap a layer surface, so hiding
 // closes the layer and showing builds a fresh one with open.
 type surfaceSet[L any] struct {
 	open  func(*app.Output, L) (surfaceLayer[L], error)
 	await awaitFirstFrame
 	order []string
 	bars  map[string]*surfaceEntry[L]
-	// publish hears connectors() after each plug, unplug and reload;
-	// nil until publishTo.
-	publish func(connectors []string)
+	// publish hears outputs() after each plug, unplug, reload and change of
+	// what is hidden; nil until publishTo.
+	publish func([]baripc.Output)
 }
 
 // surfaceLayer is the part of a layer window the set drives.
@@ -40,7 +39,7 @@ type surfaceEntry[L any] struct {
 	output *app.Output
 	layout L
 	// shows is whether the layout gives the output a bar; hidden is
-	// the Shell1 hide state. The layer is open exactly when shows and
+	// whether that bar was hidden. The layer is open exactly when shows and
 	// not hidden, once the output's wallpaper is ready.
 	shows, hidden, ready bool
 	cancelWait           func()
@@ -70,37 +69,86 @@ func (b *surfaceSet[L]) connectors() []string {
 	return out
 }
 
-// publishTo hands publish the connectors now and after every later
-// change of the set. It runs on the loop goroutine, as the changes do.
-func (b *surfaceSet[L]) publishTo(publish func(connectors []string)) {
+// outputs is connectors with whether each one's bar is hidden.
+func (b *surfaceSet[L]) outputs() []baripc.Output {
+	names := b.connectors()
+	out := make([]baripc.Output, len(names))
+	for i, name := range names {
+		out[i] = baripc.Output{Name: name, Hidden: b.bars[name].hidden}
+	}
+	return out
+}
+
+// publishTo hands publish the outputs now and after every later change of
+// them. It runs on the loop goroutine, as the changes do.
+func (b *surfaceSet[L]) publishTo(publish func([]baripc.Output)) {
 	b.publish = publish
 	b.published()
 }
 
 func (b *surfaceSet[L]) published() {
 	if b.publish != nil {
-		b.publish(b.connectors())
+		b.publish(b.outputs())
 	}
 }
 
-// apply closes the bars in hidden and reopens the others. It runs on
-// the loop goroutine.
-func (b *surfaceSet[L]) apply(hidden map[string]bool) {
-	for _, name := range b.order {
+// find fails for an output without a bar; "" is every output.
+func (b *surfaceSet[L]) find(output string) error {
+	if entry, ok := b.bars[output]; output != "" && (!ok || !entry.shows) {
+		return dbusx.ErrNotFound.Errorf("no output %q has a bar", output)
+	}
+	return nil
+}
+
+// setHidden closes the bars that hidden says are to be hidden, and reopens
+// the others, on output or, for "", on every one. It runs on the loop
+// goroutine.
+func (b *surfaceSet[L]) setHidden(output string, hidden func(was bool) bool) error {
+	if err := b.find(output); err != nil {
+		return err
+	}
+	for _, name := range b.connectors() {
+		if output != "" && name != output {
+			continue
+		}
 		entry := b.bars[name]
-		entry.hidden = hidden[name]
+		entry.hidden = hidden(entry.hidden)
 		b.sync(name, entry)
 	}
+	b.published()
+	return nil
+}
+
+func (b *surfaceSet[L]) hide(output string) error {
+	return b.setHidden(output, func(bool) bool { return true })
+}
+
+func (b *surfaceSet[L]) show(output string) error {
+	return b.setHidden(output, func(bool) bool { return false })
+}
+
+// toggle hides output's bar or shows it again. "" shows every bar when one
+// is hidden and hides them all when none is.
+func (b *surfaceSet[L]) toggle(output string) error {
+	if output != "" {
+		return b.setHidden(output, func(was bool) bool { return !was })
+	}
+	if slices.ContainsFunc(b.outputs(), func(o baripc.Output) bool { return o.Hidden }) {
+		return b.show(output)
+	}
+	return b.hide(output)
 }
 
 // reload rebuilds every bar from layoutFor (a config reload): an open
 // bar that stays rebuilds on its own surface, and outputs the new
 // layout shows or hides follow it. A surface that refuses the rebuild
-// is closed and opened afresh. The Shell1 hide state survives.
+// is closed and opened afresh. A hidden bar stays hidden, until its
+// output has none.
 func (b *surfaceSet[L]) reload(layoutFor func(connector string) (L, bool)) {
 	for _, name := range b.order {
 		entry := b.bars[name]
 		entry.layout, entry.shows = layoutFor(name)
+		entry.hidden = entry.hidden && entry.shows
 		if entry.layer != nil && entry.shows && !entry.hidden {
 			if err := entry.layer.Rebuild(entry.layout); err != nil {
 				log.Printf("bar %s: rebuild: %v; reopening it", name, err)
@@ -128,29 +176,6 @@ func (b *surfaceSet[L]) sync(name string, entry *surfaceEntry[L]) {
 		}
 		entry.layer = layer
 	}
-}
-
-// serveShellIPC keeps the application id on conn (its quit action ends
-// the loop) and serves dev.stubbe.lys.Shell1 over state with the shell's
-// hooks. The single-instance check claimed the id before RunWith; a
-// shell without a session bus serves neither.
-func serveShellIPC(conn *dbus.Conn, application *app.Application, state *shellipc.State, hooks shellipc.Hooks) func() {
-	if conn == nil {
-		log.Print("shell ipc: no session bus")
-		return func() {}
-	}
-	var down teardown
-	run := shellipc.Actions{
-		Quit:    func() { application.Invoke(application.Quit) },
-		Inspect: func() { application.Invoke(func() { application.SetInspect(true) }) },
-	}
-	if release, err := shellipc.ServeApplication(conn, run); err == nil {
-		down.add(release)
-	} else {
-		log.Printf("shell ipc: application id: %v", err)
-	}
-	down.export(conn, "shell ipc", func(conn *dbus.Conn) (func(), error) { return shellipc.Serve(conn, state, hooks) })
-	return down.run
 }
 
 // plug registers a hotplugged output once its connector name is known
@@ -268,22 +293,27 @@ func (b *surfaceSet[L]) restyle(cfg *config.Config) {
 	}
 }
 
-// peeker is a surface `lys-shell panel reveal` shows for a while.
+// peeker is a surface that can show itself for a while.
 type peeker interface{ peek(d time.Duration) }
 
-// peek reveals monitor's bar ("" every bar) for d, where it auto-hides.
-func (b *surfaceSet[L]) peek(monitor string, d time.Duration) {
+// peek reveals output's bar ("" every bar) for d, where it auto-hides.
+func (b *surfaceSet[L]) peek(output string, d time.Duration) error {
+	if err := b.find(output); err != nil {
+		return err
+	}
 	for _, name := range b.order {
-		if monitor != "" && name != monitor {
+		if output != "" && name != output {
 			continue
 		}
 		if p, ok := b.bars[name].layer.(peeker); ok {
 			p.peek(d)
 		}
 	}
+	return nil
 }
 
-// loopAnswerTimeout bounds how long a Shell1 call waits for the loop.
+// loopAnswerTimeout bounds how long a call from the bus waits for the
+// loop.
 const loopAnswerTimeout = 2 * time.Second
 
 // answerOnLoop runs fn on the loop and returns its error, failing with
@@ -300,14 +330,16 @@ func answerOnLoop(application *app.Application, what string, fn func() error) er
 	}
 }
 
-// keyboardWalker is a surface `lys-shell panel focus` hands the
-// keyboard.
+// keyboardWalker is a surface that can be handed the keyboard.
 type keyboardWalker interface{ walkKeyboard() error }
 
-// walk hands monitor's bar the keyboard; "" picks the bar on preferred,
+// walk hands output's bar the keyboard; "" picks the bar on preferred,
 // the focused output, or else the first bar.
-func (b *surfaceSet[L]) walk(monitor, preferred string) error {
-	target := monitor
+func (b *surfaceSet[L]) walk(output, preferred string) error {
+	if err := b.find(output); err != nil {
+		return err
+	}
+	target := output
 	if target == "" {
 		target = preferred
 		if e, ok := b.bars[target]; !ok || e.layer == nil {
@@ -316,10 +348,10 @@ func (b *surfaceSet[L]) walk(monitor, preferred string) error {
 	}
 	e, ok := b.bars[target]
 	if !ok || e.layer == nil {
-		if monitor == "" {
-			return errors.New("no bar is open")
+		if output == "" {
+			return dbusx.ErrUnavailable.Errorf("no bar is open")
 		}
-		return fmt.Errorf("no bar is open on %s", monitor)
+		return dbusx.ErrUnavailable.Errorf("no bar is open on %s", output)
 	}
 	w, ok := e.layer.(keyboardWalker)
 	if !ok {

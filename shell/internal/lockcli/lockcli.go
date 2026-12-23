@@ -4,6 +4,8 @@ package lockcli
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"time"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -28,7 +30,20 @@ func Command(name string) *cli.Command {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), lockTimeout)
 			defer cancel()
-			return shellipc.LockCommand(ctx, conn, err, m.Stdout())
+			return lock(ctx, conn, err, m.Stdout())
 		},
 	}
+}
+
+// lock starts the lock screen of the shell on conn and says so on stdout;
+// connErr is why there is no conn.
+func lock(ctx context.Context, conn *dbus.Conn, connErr error, stdout io.Writer) error {
+	if connErr != nil {
+		return fmt.Errorf("D-Bus session unavailable: %w", connErr)
+	}
+	if err := shellipc.NewClient(conn).Lock(ctx); err != nil {
+		return fmt.Errorf("lock failed: %w", err)
+	}
+	_, err := fmt.Fprintln(stdout, "Session locked")
+	return err
 }

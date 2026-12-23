@@ -38,6 +38,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/dockview"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/lockclient"
+	"github.com/stubbedev/lys/desktop/shell/osdview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -57,9 +58,10 @@ import (
 	"github.com/stubbedev/lys/mail/mailapi"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
-	"github.com/stubbedev/lys/shell/internal/widgetipc"
+	"github.com/stubbedev/lys/shell/service/baripc"
 	"github.com/stubbedev/lys/shell/service/batterysource"
 	"github.com/stubbedev/lys/shell/service/brightness"
+	"github.com/stubbedev/lys/shell/service/focusipc"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/lyrics"
@@ -77,7 +79,9 @@ import (
 	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/service/udisks/volumename"
 	"github.com/stubbedev/lys/shell/service/userunits"
+	"github.com/stubbedev/lys/shell/service/vpnipc"
 	"github.com/stubbedev/lys/shell/service/weather"
+	"github.com/stubbedev/lys/shell/service/widgetipc"
 	"github.com/stubbedev/lys/shell/shell/launcher"
 	"github.com/stubbedev/lys/shell/shell/layering"
 	"github.com/stubbedev/lys/shell/shell/osd"
@@ -593,7 +597,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 			func() config.RecorderConfig { return recorder.WithVideosDir(s.current.Load().Recorder, videos) },
 			recorder.Hooks{Toast: func(label, icon string, ms uint32) {
 				if o := s.osdRef.Load(); o != nil {
-					o.ShowToast(widgetipc.ToastRequest{Label: &label, Icon: &icon, DurationMS: &ms})
+					o.Show(osdview.Toast(label, icon).WithDuration(ms))
 				}
 			}, Notify: desktopnotify.Notify, Saved: func(summary, path, icon string) {
 				announceRecording(s.openRecording, summary, path, icon)
@@ -718,7 +722,7 @@ func (s *shellStart) mount() {
 	}
 	baseCtx.Toast = func(label, icon string) {
 		if o := osdRef.Load(); o != nil {
-			o.ShowToast(widgetipc.ToastRequest{Label: &label, Icon: &icon})
+			o.Show(osdview.Toast(label, icon))
 		}
 	}
 	power := powerRunner{session: sessionctl.Session{System: sessionctl.On(s.system), WM: baseCtx.WM}, sleep: func() config.SleepAction { return current.Load().Idle.SuspendAction }, invoke: application.Invoke, toast: baseCtx.Toast, runShell: baseCtx.RunShell}
@@ -883,10 +887,8 @@ func (s *shellStart) mount() {
 		awaitWallpaper = s.wall.AwaitFirstFrame
 	}
 	bars := newSurfaceSet(host.open, awaitWallpaper)
-	visibility := shellipc.NewState(func(hidden map[string]bool) {
-		application.Invoke(func() { bars.apply(hidden) })
-	})
-	bars.publishTo(visibility.SetConnectors)
+	barDaemon := baripc.NewDaemon(barControl{app: application, bars: bars, rt: rt, focused: focused})
+	bars.publishTo(barDaemon.SetOutputs)
 	docks := newSurfaceSet((&dockHost{app: application, rt: rt, after: loopAfter(application)}).open, awaitWallpaper)
 	s.down.add(func() {
 		bars.close()
@@ -920,8 +922,9 @@ func (s *shellStart) mount() {
 		},
 	})
 	s.down.add(stopLock)
+	shellDaemon := shellipc.NewDaemon(shellControl{app: application, locker: locker})
 	s.starting.await(startupParts(bars.connectors(), s.ctx.Tray != nil), func() {
-		visibility.SetStarted()
+		shellDaemon.SetStarted()
 		s.ctx.Go(locker.Warm)
 	})
 	s.down.add(docks.followOutputs(sess, func(connector string) (config.DockConfig, bool) {
@@ -1048,28 +1051,28 @@ func (s *shellStart) mount() {
 		}
 		osdSrv.Watch(osdCtx, osd.Sources{Audio: baseCtx.Pulse, Brightness: baseCtx.Brightness, Layouts: layouts, Tracks: tracks, LockKeys: lockKeySource(baseCtx.Compositor, baseCtx.WM)})
 	})
-	shellIPCUp := s.down.addAsync(func() func() {
-		return serveShellIPC(s.session, application, visibility, shellipc.Hooks{
-			VPNSSOCallback: s.vpnSignIn.DeliverSSOCallback,
-			Lock: func() bool {
-				locker.Lock()
-				return true
-			},
-			DashboardToggle: func(monitor string) error {
-				return toggleDashboardOnLoop(application, rt, monitor, focused)
-			},
-			BarReveal: func(monitor string) {
-				application.Invoke(func() { bars.peek(monitor, peekDuration) })
-			},
-			BarFocus: func(monitor string) error {
-				preferred, _ := focused()
-				return answerOnLoop(application, fmt.Sprintf("focus the bar on %q", monitor), func() error {
-					return bars.walk(monitor, preferred)
-				})
-			},
-			Focus: shellFocus(baseCtx.Focus, baseCtx.Clock.Now),
-		})
-	})
+	widgetDaemon := widgetipc.NewDaemon(widgetControl{updates: s.customUpd, osd: osdSrv, config: current.Load}, customIDs(current.Load()))
+	var focusDaemon *focusipc.Daemon
+	if baseCtx.Focus != nil {
+		focusDaemon = focusipc.NewDaemon(focusControl{sessions: baseCtx.Focus, config: current.Load}, focusProfileNames(current.Load()))
+	}
+	if svc != nil {
+		s.down.add(svc.Subscribe(func(_, next *config.Config) {
+			widgetDaemon.SetWidgets(customIDs(next))
+			if focusDaemon != nil {
+				focusDaemon.SetProfiles(focusProfileNames(next))
+			}
+		}))
+	}
+	if conn := s.session; conn != nil {
+		s.down.export(conn, "shell", shellDaemon.Export)
+		s.down.export(conn, "bars", barDaemon.Export)
+		s.down.export(conn, "widgets", widgetDaemon.Export)
+		s.down.export(conn, "vpn sign-in", vpnipc.NewDaemon(s.vpnSignIn.DeliverSSOCallback).Export)
+		if focusDaemon != nil {
+			s.down.export(conn, "focus", focusDaemon.Export)
+		}
+	}
 	// The launcher surface serves `lys-shell launcher` sessions.
 	var walls launcher.Wallpapers
 	if s.wall != nil && baseCtx.SetConfig != nil {
@@ -1084,7 +1087,7 @@ func (s *shellStart) mount() {
 					log.Printf("dashboard: %v", err)
 				}
 			})
-		}, visibility)))
+		}, bars)))
 		hotkeys := newLauncherHotkeys(application.RegisterGlobalShortcut, launcherHost.run)
 		hotkeys.configure(current.Load().Launcher.Search.Hotkeys)
 		s.down.add(hotkeys.stop)
@@ -1094,38 +1097,9 @@ func (s *shellStart) mount() {
 			}))
 		}
 	}
-	// The widget socket carries out-of-process pushes (`lys-shell toast`).
-	widgetSrv := widgetipc.NewServer()
-	if stop, err := widgetSrv.Listen(); err == nil {
-		s.down.add(stop)
-	} else {
-		log.Printf("widget socket: %v", err)
-	}
-	life := s.ctx.Life()
-	s.ctx.Go(func() {
-		for {
-			select {
-			case <-life.Done():
-				return
-			case req := <-widgetSrv.Toasts():
-				osdSrv.ShowToast(req)
-			}
-		}
-	})
-	s.ctx.Go(func() {
-		for {
-			select {
-			case <-life.Done():
-				return
-			case update := <-widgetSrv.Updates():
-				s.customUpd.dispatch(update.ID, update.Output)
-			}
-		}
-	})
 	if s.session != nil {
 		s.down.addAsync(func() func() {
 			<-portalHostsUp
-			<-shellIPCUp
 			return ownShellName(s.session)
 		})
 	}

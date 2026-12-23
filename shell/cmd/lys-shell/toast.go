@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/internal/cli"
-	"github.com/stubbedev/lys/shell/internal/widgetipc"
+	"github.com/stubbedev/lys/shell/service/widgetipc"
 )
 
 func toastCommand() *cli.Command {
@@ -27,27 +28,19 @@ func toastCommand() *cli.Command {
 // runToast sends one custom toast. Either a
 // label or --preset must be given.
 func runToast(m *cli.Matches) error {
-	req := widgetipc.ToastRequest{
-		Label:      optional[string](m, "label"),
-		Icon:       optional[string](m, "icon"),
-		Percentage: optional[float64](m, "percentage"),
-		DurationMS: optional[uint32](m, "duration"),
-		Preset:     optional[string](m, "preset"),
-		Class:      optional[string](m, "class"),
-	}
-	if req.Label == nil && req.Preset == nil {
+	label, labelled := cli.Value[string](m, "label")
+	preset, based := cli.Value[string](m, "preset")
+	if !labelled && !based {
 		return errors.New("a toast needs a label or --preset")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), socketTimeout)
-	defer cancel()
-	return widgetipc.SendToast(ctx, req)
-}
-
-// optional is an arg's value as a pointer, nil when absent.
-func optional[T any](m *cli.Matches, id string) *T {
-	v, ok := cli.Value[T](m, id)
-	if !ok {
-		return nil
+	toast := widgetipc.Toast{Label: label, Preset: preset}
+	toast.Icon, _ = cli.Value[string](m, "icon")
+	toast.Class, _ = cli.Value[string](m, "class")
+	toast.DurationMS, _ = cli.Value[uint32](m, "duration")
+	if percentage, ok := cli.Value[float64](m, "percentage"); ok {
+		toast.Percentage = &percentage
 	}
-	return &v
+	return shellService.run("show the toast", callTimeout, func(ctx context.Context, conn *dbus.Conn) error {
+		return widgetipc.NewClient(conn).ShowToast(ctx, toast)
+	})
 }

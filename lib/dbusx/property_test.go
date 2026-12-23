@@ -43,7 +43,7 @@ func TestAWordIsOneOfThoseDeclared(t *testing.T) {
 }
 
 func TestANamedErrorIsWordedForItsCase(t *testing.T) {
-	none := dbusx.ErrNotFound.Saying("nothing is recording")
+	none := dbusx.ErrNotFound.Errorf("nothing is recording")
 	if none.Error() != "nothing is recording" || !errors.Is(none, dbusx.ErrNotFound) || errors.Is(none, dbusx.ErrBusy) {
 		t.Errorf("%v is not the failure it describes", none)
 	}

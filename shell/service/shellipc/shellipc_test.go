@@ -1,312 +1,167 @@
 package shellipc
 
 import (
+	"context"
 	"errors"
 	"slices"
-	"strings"
-	"sync"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
+	"github.com/stubbedev/lys/lib/shellbus"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/lib/waittest"
 )
 
-func serveShell(t *testing.T, conn *dbus.Conn, state *State, hooks Hooks) {
-	t.Helper()
-	shellbustest.Serve(t, conn, func(conn *dbus.Conn) (func(), error) { return Serve(conn, state, hooks) })
+// fakeShell records what it is asked, and leaves the bus when it quits.
+type fakeShell struct {
+	conn  *dbus.Conn
+	asked dbustest.Var[[]string]
 }
 
-func TestShell1AnnouncesOnceThatTheShellHasStarted(t *testing.T) {
-	dbustest.Session(t)
-	s := NewState(nil)
-	serveShell(t, dbustest.SessionConn(t), s, Hooks{})
-	listener := dbustest.SessionConn(t)
-	if err := listener.AddMatchSignal(dbus.WithMatchObjectPath(Address.Path), dbus.WithMatchMember("PropertiesChanged")); err != nil {
-		t.Fatal(err)
+func (s *fakeShell) record(what string) {
+	s.asked.Update(func(asked []string) []string { return append(asked, what) })
+}
+
+func (s *fakeShell) Lock() { s.record("lock") }
+
+func (s *fakeShell) Inspect() { s.record("inspect") }
+
+func (s *fakeShell) Quit() {
+	s.record("quit")
+	_ = s.conn.Close()
+}
+
+func claim(t *testing.T, conn *dbus.Conn) {
+	t.Helper()
+	if claimed, err := Claim(conn); err != nil || !claimed {
+		t.Fatalf("claim the application id: %v, %v", claimed, err)
 	}
-	signals := make(chan *dbus.Signal, 8)
-	listener.Signal(signals)
-	obj := listener.Object(Address.Name, Address.Path)
-	started := func() bool {
-		t.Helper()
-		v, err := obj.GetProperty(Interface + ".Started")
-		if err != nil {
-			t.Fatal(err)
+}
+
+func TestTheClientAsksTheRunningShell(t *testing.T) {
+	bus := dbustest.Start(t)
+	conn := bus.Conn(t)
+	client := NewClient(bus.Conn(t))
+	ctx := t.Context()
+	if running, err := client.Running(ctx); err != nil || running {
+		t.Errorf("without a shell: running %v, %v", running, err)
+	}
+	for what, ask := range map[string]func(context.Context) error{"lock": client.Lock, "inspect": client.Inspect, "stop": client.Stop} {
+		if err := ask(ctx); !errors.Is(err, dbusx.ErrNotRunning) {
+			t.Errorf("%s without a shell: %v, want %v", what, err, dbusx.ErrNotRunning)
 		}
-		return v.Value().(bool)
+	}
+
+	shell := &fakeShell{conn: conn}
+	daemon := NewDaemon(shell)
+	claim(t, conn)
+	shellbustest.Serve(t, conn, daemon.Export)
+	if running, err := client.Running(ctx); err != nil || !running {
+		t.Errorf("with a shell: running %v, %v", running, err)
+	}
+	if started, err := client.Started(ctx); err != nil || started {
+		t.Errorf("before the start is done: started %v, %v", started, err)
+	}
+	daemon.SetStarted()
+	if started, err := client.Started(ctx); err != nil || !started {
+		t.Errorf("once the start is done: started %v, %v", started, err)
+	}
+	if err := errors.Join(client.Lock(ctx), client.Inspect(ctx)); err != nil {
+		t.Error(err)
+	}
+	if err := client.Stop(ctx); err != nil {
+		t.Errorf("stop: %v", err)
+	}
+	if running, err := client.Running(ctx); err != nil || running {
+		t.Errorf("once stopped: running %v, %v", running, err)
+	}
+	if got, want := shell.asked.Load(), []string{"lock", "inspect", "quit"}; !slices.Equal(got, want) {
+		t.Errorf("the shell was asked to %q, want %q", got, want)
+	}
+}
+
+func TestStopLeavesNoMatchRule(t *testing.T) {
+	bus := dbustest.Start(t)
+	conn := bus.Conn(t)
+	if err := NewClient(conn).Stop(t.Context()); !errors.Is(err, dbusx.ErrNotRunning) {
+		t.Fatalf("stop: %v", err)
+	}
+	if rules := dbustest.MatchRules(t, conn); len(rules) != 0 {
+		t.Errorf("the match rules %q are left", rules)
+	}
+}
+
+type stubborn struct{ fakeShell }
+
+func (*stubborn) Quit() {}
+
+func TestStoppingAShellThatStaysFails(t *testing.T) {
+	bus := dbustest.Start(t)
+	conn := bus.Conn(t)
+	claim(t, conn)
+	shellbustest.Serve(t, conn, NewDaemon(&stubborn{}).Export)
+	ctx, cancel := context.WithCancel(t.Context())
+	client := bus.Conn(t)
+	done := make(chan error, 1)
+	go func() { done <- NewClient(client).Stop(ctx) }()
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Errorf("stop: %v, want it to end with its context", err)
+	}
+}
+
+func TestOnlyStartStartsTheShell(t *testing.T) {
+	service, started := dbustest.Unstartable(t, shellbus.Name)
+	client := NewClient(dbustest.Start(t, service).Conn(t))
+	for what, ask := range map[string]func(context.Context) error{"lock": client.Lock, "inspect": client.Inspect, "stop": client.Stop} {
+		if err := ask(t.Context()); !errors.Is(err, dbusx.ErrNotRunning) {
+			t.Errorf("%s: %v, want %v", what, err, dbusx.ErrNotRunning)
+		}
 	}
 	if started() {
-		t.Fatal("Started before the shell said so")
+		t.Error("a call started the shell")
 	}
-	s.SetStarted()
-	changed := waittest.For(t, signals, "the announcement of the start").Body[1].(map[string]dbus.Variant)
-	if v, ok := changed["Started"]; !ok || !v.Value().(bool) {
-		t.Errorf("the start announced %v", changed)
+	if err := client.Start(t.Context()); err == nil {
+		t.Error("a shell that does not start was started")
 	}
 	if !started() {
-		t.Error("Started is false after the shell started")
-	}
-	s.SetStarted()
-	s.SetConnectors([]string{"DP-1"})
-	changed = waittest.For(t, signals, "the next announcement").Body[1].(map[string]dbus.Variant)
-	if _, again := changed["Started"]; again {
-		t.Errorf("a second start was announced again: %v", changed)
+		t.Error("start did not start the shell")
 	}
 }
 
-func TestBarVisibilityMatchesBarRS(t *testing.T) {
-	var seen []map[string]bool
-	s := NewState(func(h map[string]bool) { seen = append(seen, h) })
-	s.SetConnectors([]string{"DP-1", "HDMI-A-1"})
-
-	s.Hide("DP-1")
-	if !s.Hidden("DP-1") || s.Hidden("HDMI-A-1") {
-		t.Fatalf("hide one: %v", s.hiddenSorted())
-	}
-	s.Hide("DP-9") // unknown connectors are ignored, without a change
-	if n := len(seen); n != 1 {
-		t.Errorf("an ignored hide notified: %d", n)
-	}
-	s.Toggle("") // something hidden: toggle-all shows everything
-	if len(s.hiddenSorted()) != 0 {
-		t.Errorf("toggle all with one hidden: %v", s.hiddenSorted())
-	}
-	s.Toggle("") // nothing hidden: toggle-all hides everything
-	if !slices.Equal(s.hiddenSorted(), []string{"DP-1", "HDMI-A-1"}) {
-		t.Errorf("toggle all with none hidden: %v", s.hiddenSorted())
-	}
-	s.Show("HDMI-A-1")
-	s.Toggle("DP-1")
-	if len(s.hiddenSorted()) != 0 {
-		t.Errorf("show + toggle: %v", s.hiddenSorted())
-	}
-	s.Hide("")
-	s.SetConnectors([]string{"DP-1"}) // a vanished bar drops out of the hidden set
-	if !slices.Equal(s.hiddenSorted(), []string{"DP-1"}) {
-		t.Errorf("pruned: %v", s.hiddenSorted())
-	}
-	s.Show("")
-	if len(s.hiddenSorted()) != 0 {
-		t.Errorf("show all: %v", s.hiddenSorted())
+func TestStartLeavesARunningShellAsItIs(t *testing.T) {
+	service, started := dbustest.Unstartable(t, shellbus.Name)
+	bus := dbustest.Start(t, service)
+	conn := bus.Conn(t)
+	shell := &fakeShell{conn: conn}
+	shellbustest.Serve(t, conn, NewDaemon(shell).Export)
+	if err := NewClient(bus.Conn(t)).Start(t.Context()); err != nil || started() || len(shell.asked.Load()) != 0 {
+		t.Errorf("start: %v, started another %v, the shell was asked %q", err, started(), shell.asked.Load())
 	}
 }
 
-func TestShell1DaemonProperties(t *testing.T) {
-	dbustest.Session(t)
-	s := NewState(nil)
-	s.SetConnectors([]string{"HDMI-A-1", "DP-1"})
-	serveShell(t, dbustest.SessionConn(t), s, Hooks{})
-	obj := dbustest.SessionConn(t).Object(Address.Name, Address.Path)
-	if err := obj.Call(Interface+".BarHide", 0, "").Err; err != nil {
-		t.Fatal(err)
-	}
-	v, err := obj.GetProperty(Interface + ".BarHidden")
-	if err != nil || !slices.Equal(v.Value().([]string), []string{"DP-1", "HDMI-A-1"}) {
-		t.Errorf("BarHidden = %v, %v (sorted)", v, err)
-	}
-	v, err = obj.GetProperty(Interface + ".Connectors")
-	if err != nil || !slices.Equal(v.Value().([]string), []string{"HDMI-A-1", "DP-1"}) {
-		t.Errorf("Connectors = %v, %v", v, err)
-	}
-
-	for method, want := range map[string]string{
-		"Lock":           "lock screen not ready (shell UI not initialized)",
-		"VpnSsoCallback": "no VPN browser sign-in is waiting for a callback",
-	} {
-		args := []any{}
-		if method == "VpnSsoCallback" {
-			args = append(args, "globalprotectcallback:x")
-		}
-		err := obj.Call(Interface+"."+method, 0, args...).Err
-		de, ok := errors.AsType[dbus.Error](err)
-		if !ok || de.Name != dbusx.NameFailed || de.Body[0] != want {
-			t.Errorf("%s = %v", method, err)
-		}
+func TestASessionHasOneShell(t *testing.T) {
+	bus := dbustest.Start(t)
+	first := bus.Conn(t)
+	claim(t, first)
+	claim(t, first)
+	if claimed, err := Claim(bus.Conn(t)); err != nil || claimed {
+		t.Errorf("a second shell claimed the application id: %v, %v", claimed, err)
 	}
 }
 
-func TestShell1HooksAnswer(t *testing.T) {
-	dbustest.Session(t)
-	var uri dbustest.Var[string]
-	serveShell(t, dbustest.SessionConn(t), NewState(nil), Hooks{
-		Lock:           func() bool { return true },
-		VPNSSOCallback: func(u string) bool { uri.Store(u); return true },
-	})
-	obj := dbustest.SessionConn(t).Object(Address.Name, Address.Path)
-	if err := obj.Call(Interface+".Lock", 0).Err; err != nil {
-		t.Errorf("Lock: %v", err)
+func TestAReadBeforeTheStartIsAnsweredBeforeTheStartIsAnnounced(t *testing.T) {
+	bus := dbustest.Start(t)
+	conn := bus.Conn(t)
+	daemon := NewDaemon(&fakeShell{})
+	export := func(conn *dbus.Conn, iface dbusx.Interface) (func(), error) {
+		return dbusx.Export(conn, Address.Path, iface)
 	}
-	if err := obj.Call(Interface+".VpnSsoCallback", 0, "globalprotectcallback:ok").Err; err != nil || uri.Load() != "globalprotectcallback:ok" {
-		t.Errorf("VpnSsoCallback: %v %q", err, uri.Load())
-	}
-}
-
-func TestShell1DashboardToggle(t *testing.T) {
-	dbustest.Session(t)
-	var monitor dbustest.Var[string]
-	serveShell(t, dbustest.SessionConn(t), NewState(nil), Hooks{
-		DashboardToggle: func(m string) error {
-			monitor.Store(m)
-			if m == "NOPE" {
-				return errors.New("no dashboard module in the bar on NOPE")
-			}
-			return nil
-		},
-	})
-	obj := dbustest.SessionConn(t).Object(Address.Name, Address.Path)
-	if err := obj.Call(Interface+".DashboardToggle", 0, "DP-1").Err; err != nil || monitor.Load() != "DP-1" {
-		t.Errorf("toggle: %v on %q", err, monitor.Load())
-	}
-	if err := obj.Call(Interface+".DashboardToggle", 0, "NOPE").Err; err == nil || !strings.Contains(err.Error(), "no dashboard module") {
-		t.Errorf("a refused toggle answered %v, want its reason", err)
-	}
-}
-
-func TestShell1DashboardToggleBeforeTheUI(t *testing.T) {
-	dbustest.Session(t)
-	serveShell(t, dbustest.SessionConn(t), NewState(nil), Hooks{})
-	err := dbustest.SessionConn(t).Object(Address.Name, Address.Path).Call(Interface+".DashboardToggle", 0, "").Err
-	if err == nil || !strings.Contains(err.Error(), "not ready") {
-		t.Errorf("with no hook = %v, want not ready", err)
-	}
-}
-
-func TestApplicationActions(t *testing.T) {
-	dbustest.Session(t)
-	conn := dbustest.SessionConn(t)
-	if running, err := IsRunning(conn); err != nil || running {
-		t.Fatalf("running before serving: %v %v", running, err)
-	}
-	quit := make(chan struct{}, 1)
-	inspect := make(chan struct{}, 1)
-	release, err := ServeApplication(dbustest.SessionConn(t), Actions{
-		Quit:    func() { quit <- struct{}{} },
-		Inspect: func() { inspect <- struct{}{} },
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
-	if running, _ := IsRunning(conn); !running {
-		t.Fatal("not running after serving")
-	}
-	obj := conn.Object(AppID, AppPath)
-	activate := func(name string) error {
-		return obj.Call(ActionsIface+".Activate", 0, name, []dbus.Variant{}, map[string]dbus.Variant{}).Err
-	}
-	if err := activate(ActionQuit); err != nil {
-		t.Fatal(err)
-	}
-	<-quit
-	select {
-	case <-inspect:
-		t.Error("quit opened the inspector")
-	default:
-	}
-	if err := activate(ActionInspect); err != nil {
-		t.Fatal(err)
-	}
-	<-inspect
-	if err := activate("missing"); err == nil {
-		t.Error("an unknown action activated")
-	}
-	var names []string
-	if err := obj.Call(ActionsIface+".List", 0).Store(&names); err != nil || !slices.Equal(names, []string{"inspector", "quit"}) {
-		t.Errorf("List = %v, %v", names, err)
-	}
-	if _, err := ServeApplication(dbustest.SessionConn(t), Actions{Quit: func() {}, Inspect: func() {}}); err == nil {
-		t.Error("a second shell took the application id")
-	}
-}
-
-func TestTheClaimingConnectionServesTheApplication(t *testing.T) {
-	dbustest.Session(t)
-	conn := dbustest.SessionConn(t)
-	if claimed, err := Claim(conn); err != nil || !claimed {
-		t.Fatalf("claim = %v %v", claimed, err)
-	}
-	release, err := ServeApplication(conn, Actions{Quit: func() {}, Inspect: func() {}})
-	if err != nil {
-		t.Fatalf("the claiming connection could not serve: %v", err)
-	}
-	defer release()
-	if claimed, err := Claim(dbustest.SessionConn(t)); err != nil || claimed {
-		t.Errorf("another connection's claim = %v %v, want refused", claimed, err)
-	}
-}
-
-// fakeFocus is a Focus session that runs until End.
-type fakeFocus struct {
-	mu      sync.Mutex
-	running bool
-	status  FocusStatus
-}
-
-func (f *fakeFocus) End() bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	ran := f.running
-	f.running = false
-	return ran
-}
-
-func (f *fakeFocus) Status() (FocusStatus, bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.status, f.running
-}
-
-func TestShell1EndsAndReportsTheFocusSession(t *testing.T) {
-	dbustest.Session(t)
-	ends := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
-	f := &fakeFocus{running: true, status: FocusStatus{Profile: "Deep Work", Ends: ends, MinutesLeft: 25}}
-	serveShell(t, dbustest.SessionConn(t), NewState(nil), Hooks{Focus: f})
-	obj := dbustest.SessionConn(t).Object(Address.Name, Address.Path)
-	status := func() (bool, string, int64, int64) {
-		t.Helper()
-		var running bool
-		var profile string
-		var at, left int64
-		if err := obj.Call(Interface+".FocusStatus", 0).Store(&running, &profile, &at, &left); err != nil {
-			t.Fatal(err)
-		}
-		return running, profile, at, left
-	}
-	if running, profile, at, left := status(); !running || profile != "Deep Work" || at != ends.Unix() || left != 25 {
-		t.Errorf("FocusStatus = %v %q %d %d, want the session running", running, profile, at, left)
-	}
-	end := func() bool {
-		t.Helper()
-		var ended bool
-		if err := obj.Call(Interface+".FocusEnd", 0).Store(&ended); err != nil {
-			t.Fatal(err)
-		}
-		return ended
-	}
-	if !end() {
-		t.Error("FocusEnd with a session running ended none")
-	}
-	if running, profile, at, left := status(); running || profile != "" || at != 0 || left != 0 {
-		t.Errorf("FocusStatus once ended = %v %q %d %d, want none", running, profile, at, left)
-	}
-	if end() {
-		t.Error("FocusEnd with no session running reported one ended")
-	}
-}
-
-func TestShell1FocusWithoutFocusSessionsFails(t *testing.T) {
-	dbustest.Session(t)
-	serveShell(t, dbustest.SessionConn(t), NewState(nil), Hooks{})
-	obj := dbustest.SessionConn(t).Object(Address.Name, Address.Path)
-	for _, method := range []string{"FocusEnd", "FocusStatus"} {
-		err := obj.Call(Interface+"."+method, 0).Err
-		de, ok := errors.AsType[dbus.Error](err)
-		if !ok || de.Name != dbusx.NameFailed || de.Body[0] != errNoFocus {
-			t.Errorf("%s with no Focus sessions = %v, want %q", method, err, errNoFocus)
-		}
-	}
+	wire, held := dbusxtest.ExportHolding(t, bus, conn, Address.Path, daemon.served(), string(Started), export)
+	wire.RequireReadAnsweredFirst(t, held, Interface,
+		func() error { daemon.SetStarted(); return nil },
+		func() bool { return daemon.started.Wire().(bool) },
+		false, true)
 }

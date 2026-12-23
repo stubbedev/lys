@@ -1,6 +1,6 @@
 // Package osd is the on-screen display (lys-shell osd/): one layer
 // surface on the configured monitor flashing volume, microphone,
-// brightness, and lock-key events and the toasts `lys-shell toast` pushes,
+// brightness, and lock-key events and toasts,
 // styled by the stylesheet's .osd rules and dismissed after
 // osd.duration.
 package osd
@@ -17,7 +17,6 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/shell/internal/widgetipc"
 	"github.com/stubbedev/lys/shell/shell/layering"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -89,11 +88,6 @@ func New(d Deps, cfg *config.Config) *Osd {
 
 // Show flashes ev.
 func (o *Osd) Show(ev osdview.Event) { o.d.Invoke(func() { o.show(ev) }) }
-
-// ShowToast flashes a `lys-shell toast` request.
-func (o *Osd) ShowToast(req widgetipc.ToastRequest) {
-	o.d.Invoke(func() { o.show(toastEvent(req, o.cfg.Osd)) })
-}
 
 // SetConfig takes a reloaded config; a mapped OSD re-anchors to it.
 func (o *Osd) SetConfig(cfg *config.Config) {

@@ -16,7 +16,8 @@ import (
 // the pointer reaches to reveal it.
 const revealPx = 2
 
-// peekDuration is how long `lys-shell panel reveal` shows a hidden bar.
+// peekDuration is how long a bar that hides by itself is revealed on
+// request.
 const peekDuration = 3 * time.Second
 
 // autoHide is the reveal controller the bar and the dock share: it

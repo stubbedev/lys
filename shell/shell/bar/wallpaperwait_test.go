@@ -55,8 +55,8 @@ func TestSurfaceOpensOnlyOnceItsOutputsWallpaperPresented(t *testing.T) {
 	if len(o.layers) != 2 || set.bars["DP-1"].layer == nil {
 		t.Fatalf("both wallpapers presented: opened %d", len(o.layers))
 	}
-	set.apply(map[string]bool{"DP-1": true})
-	set.apply(nil)
+	mustChange(t, set.hide, "DP-1")
+	mustChange(t, set.show, "")
 	if len(walls.pending) != 0 || len(o.layers) != 3 {
 		t.Errorf("hide and show waited again (%d waits) or opened %d surfaces, want 3", len(walls.pending), len(o.layers))
 	}
@@ -69,13 +69,13 @@ func TestSurfaceHiddenOrUnshownWhileWaitingStaysClosed(t *testing.T) {
 	dp1, dp2 := &app.Output{Name: "DP-1"}, &app.Output{Name: "DP-2"}
 	set.plug(dp1, clockLayout, true)
 	set.plug(dp2, config.BarLayout{}, false)
-	set.apply(map[string]bool{"DP-1": true})
+	mustChange(t, set.hide, "DP-1")
 	walls.present(t, dp1)
 	walls.present(t, dp2)
 	if len(o.layers) != 0 {
 		t.Fatalf("%d surfaces opened on a hidden bar and an output without one", len(o.layers))
 	}
-	set.apply(nil)
+	mustChange(t, set.show, "")
 	if len(o.layers) != 1 || set.bars["DP-1"].layer == nil {
 		t.Fatalf("showing the ready bar opened %d surfaces", len(o.layers))
 	}

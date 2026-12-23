@@ -23,9 +23,11 @@ import (
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/shell/service/baripc"
 	"github.com/stubbedev/lys/shell/service/brightness"
 	"github.com/stubbedev/lys/shell/service/calendaripc"
 	"github.com/stubbedev/lys/shell/service/clipboardipc"
+	"github.com/stubbedev/lys/shell/service/focusipc"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
 	"github.com/stubbedev/lys/shell/service/mtp"
 	"github.com/stubbedev/lys/shell/service/nightlight"
@@ -34,7 +36,9 @@ import (
 	"github.com/stubbedev/lys/shell/service/shellipc"
 	"github.com/stubbedev/lys/shell/service/sni"
 	"github.com/stubbedev/lys/shell/service/trayipc"
+	"github.com/stubbedev/lys/shell/service/vpnipc"
 	"github.com/stubbedev/lys/shell/service/wallpaper"
+	"github.com/stubbedev/lys/shell/service/widgetipc"
 	"github.com/stubbedev/lys/shell/shell/dialogqueue"
 	"github.com/stubbedev/lys/shell/shell/filechooser"
 	"github.com/stubbedev/lys/shell/shell/printdialog"
@@ -47,10 +51,10 @@ var shellSessionNames = []string{
 }
 
 var shellInterfaces = []dbusx.Address{
-	pulse.Address, brightness.Address, calendaripc.Address, clipboardipc.Address, dialogqueue.ConfirmAddress, filechooser.Address,
+	pulse.Address, baripc.Address, brightness.Address, calendaripc.Address, clipboardipc.Address, dialogqueue.ConfirmAddress, filechooser.Address, focusipc.Address,
 	idleinhibit.Address, mpris.DaemonAddress, mtp.Address, nightlight.Address, notificationsipc.Address,
 	portaldialogs.Address, printdialog.Address, recorderipc.Address, screenshot.Address,
-	sharepicker.Address, shellipc.Address, trayipc.Address, wallpaper.Address,
+	sharepicker.Address, shellipc.Address, trayipc.Address, vpnipc.Address, wallpaper.Address, widgetipc.Address,
 }
 
 func reach(t *testing.T, conn *dbus.Conn, at dbusx.Address) error {
@@ -136,7 +140,7 @@ func TestAFeatureThatIsOffIsAnUnknownObjectAndTheOthersAreServed(t *testing.T) {
 	s := startShellProcess(t, redImage(t))
 	conn := dbustest.SessionConn(t)
 	awaitShellOnTheBus(t, conn)
-	requireInterfaces(t, conn, notificationsipc.Address)
+	requireInterfaces(t, conn, notificationsipc.Address, focusipc.Address)
 	if logs := s.logs(t); !strings.Contains(logs, "notifications: daemon: ") {
 		t.Errorf("the notification service that did not start logged nothing:\n%s", logs)
 	}
@@ -216,7 +220,7 @@ func TestOnlyDialogsStartAStoppedShell(t *testing.T) {
 		{"audio", "status"}, {"audio", "output-volume"}, {"audio", "sinks"}, {"audio", "output-mute"}, {"brightness", "+5"},
 		{"focus", "status"}, {"idle", "status"}, {"idle", "on"}, {"media", "list"}, {"media", "active"}, {"notify", "status"},
 		{"notify", "list"}, {"notify", "dnd"}, {"panel", "reveal"},
-		{"recorder", "status"}, {"recorder", "start"}, {"systray", "list"}, {"systray", "status"}, {"wallpaper", "info"},
+		{"recorder", "status"}, {"recorder", "start"}, {"systray", "list"}, {"systray", "status"}, {"toast", "x"}, {"wallpaper", "info"}, {"widget", "update", "gpu", "42"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			service, started := dbustest.Unstartable(t, shellbus.Name)

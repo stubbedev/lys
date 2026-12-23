@@ -31,5 +31,5 @@ features:
   - title: Configuration
     details: YAML with imports and live reload, a JSON schema for editor completion, the lys-settings GUI, and the lys-shell config CLI. Every size takes a scale or exact pixels. Themes come from built-in palettes or from Matugen, Pywal and Wallust.
   - title: Scriptable
-    details: Custom bar modules backed by any command, with icon and colour maps keyed on their output; a JSON-RPC socket and lys-shell widget update to push updates to a widget; lys-shell toast for one-off messages.
+    details: Custom bar modules backed by any command, with icon and colour maps keyed on their output; lys-shell widget update, or a D-Bus call, to push updates to a widget; lys-shell toast for one-off messages.
 ---

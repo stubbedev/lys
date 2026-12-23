@@ -14424,11 +14424,12 @@
       "shell/internal/dbuscli",
       "shell/internal/launcheripc",
       "shell/internal/lockcli",
-      "shell/internal/widgetipc",
       "shell/portal",
       "shell/schema",
+      "shell/service/baripc",
       "shell/service/brightness",
       "shell/service/clipboardipc",
+      "shell/service/focusipc",
       "shell/service/idleinhibit",
       "shell/service/launcher",
       "shell/service/launcher/modes",
@@ -14438,7 +14439,9 @@
       "shell/service/sessionctl",
       "shell/service/shellipc",
       "shell/service/trayipc",
+      "shell/service/vpnipc",
       "shell/service/wallpaper",
+      "shell/service/widgetipc",
       "shell/shell/bar",
       "shell/shell/filechooser",
       "shell/shell/printdialog",
@@ -14954,7 +14957,19 @@
     ],
     "external": [
       "context",
+      "fmt",
+      "io",
       "time"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/shellbus/shellbustest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "strings",
+      "testing"
     ]
   },
   "shell/internal/notifytest": {
@@ -15182,33 +15197,6 @@
     ],
     "testExternal": [
       "sync",
-      "testing"
-    ]
-  },
-  "shell/internal/widgetipc": {
-    "imports": [
-      "lib/xdg",
-      "shell/internal/runtimesock"
-    ],
-    "external": [
-      "bufio",
-      "context",
-      "encoding/json",
-      "fmt",
-      "net",
-      "os",
-      "path/filepath",
-      "strings",
-      "sync"
-    ],
-    "testImports": [
-      "lib/sockdir",
-      "lib/testhome",
-      "lib/waittest"
-    ],
-    "testExternal": [
-      "errors",
-      "io/fs",
       "testing"
     ]
   },
@@ -15492,6 +15480,27 @@
     "testExternal": [
       "os/exec",
       "syscall",
+      "testing"
+    ]
+  },
+  "shell/service/baripc": {
+    "imports": [
+      "lib/dbusx",
+      "lib/shellbus",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/shellbus/shellbustest",
+      "lib/testhome",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "errors",
+      "slices",
       "testing"
     ]
   },
@@ -15898,6 +15907,7 @@
       "desktop/i18n",
       "lib/atomicfile",
       "shell/internal/clock",
+      "shell/service/focusipc",
       "shell/service/notifications"
     ],
     "external": [
@@ -15917,6 +15927,29 @@
       "lib/testhome"
     ],
     "testExternal": [
+      "testing"
+    ]
+  },
+  "shell/service/focusipc": {
+    "imports": [
+      "lib/dbusx",
+      "lib/shellbus",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/shellbus/shellbustest",
+      "lib/testhome",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "errors",
+      "slices",
       "testing"
     ]
   },
@@ -17013,30 +17046,22 @@
   "shell/service/shellipc": {
     "imports": [
       "lib/dbusx",
-      "lib/logutil",
       "lib/shellbus",
-      "lib/third_party/godbus",
-      "lib/third_party/godbus/introspect"
+      "lib/third_party/godbus"
     ],
     "external": [
       "context",
       "errors",
-      "fmt",
-      "io",
-      "slices",
-      "sort",
-      "sync",
-      "time"
+      "fmt"
     ],
     "testImports": [
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
       "lib/shellbus/shellbustest",
-      "lib/testhome",
-      "lib/waittest"
+      "lib/testhome"
     ],
     "testExternal": [
-      "strings",
+      "slices",
       "testing"
     ]
   },
@@ -17410,6 +17435,26 @@
       "testing"
     ]
   },
+  "shell/service/vpnipc": {
+    "imports": [
+      "lib/dbusx",
+      "lib/shellbus",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/shellbus/shellbustest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "slices",
+      "testing"
+    ]
+  },
   "shell/service/wallpaper": {
     "imports": [
       "desktop/config",
@@ -17480,6 +17525,28 @@
       "testing"
     ]
   },
+  "shell/service/widgetipc": {
+    "imports": [
+      "lib/dbusx",
+      "lib/shellbus",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/shellbus/shellbustest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "math",
+      "reflect",
+      "slices",
+      "testing"
+    ]
+  },
   "shell/shell/bar": {
     "imports": [
       "desktop/colorformat",
@@ -17535,6 +17602,7 @@
       "desktop/shell/layers",
       "desktop/shell/lockclient",
       "desktop/shell/notifyview",
+      "desktop/shell/osdview",
       "desktop/shell/reveal",
       "desktop/shell/vaultlogin",
       "desktop/shell/widgets",
@@ -17591,11 +17659,11 @@
       "shell/internal/launcheripc",
       "shell/internal/portal",
       "shell/internal/walltimer",
-      "shell/internal/widgetipc",
       "shell/service/appenergy",
       "shell/service/appnap",
       "shell/service/automount",
       "shell/service/backgroundapps",
+      "shell/service/baripc",
       "shell/service/batteryalert",
       "shell/service/batterysource",
       "shell/service/brightness",
@@ -17608,6 +17676,7 @@
       "shell/service/dnssd",
       "shell/service/fileindex",
       "shell/service/focus",
+      "shell/service/focusipc",
       "shell/service/idle",
       "shell/service/idleinhibit",
       "shell/service/kbdlight",
@@ -17645,7 +17714,9 @@
       "shell/service/udisks",
       "shell/service/udisks/volumename",
       "shell/service/userunits",
+      "shell/service/vpnipc",
       "shell/service/weather",
+      "shell/service/widgetipc",
       "shell/shell/colorpicker",
       "shell/shell/dialogqueue",
       "shell/shell/dialogsurface",
@@ -17721,7 +17792,6 @@
       "desktop/swaytest",
       "desktop/vfs/mtpfs/mtpfstest",
       "lib/dbustest",
-      "lib/dbusx/dbusxtest",
       "lib/fdnotify",
       "lib/fdtest",
       "lib/gputest",
@@ -18303,15 +18373,17 @@
       "desktop/shell/reveal",
       "desktop/shell/widgets",
       "desktop/styling",
+      "lib/dbusx",
       "lib/render",
-      "shell/internal/widgetipc",
       "shell/service/brightness",
       "shell/service/keytoggles",
+      "shell/service/widgetipc",
       "shell/shell/layering",
       "ui/app",
       "ui/widget"
     ],
     "external": [
+      "cmp",
       "context",
       "log",
       "math",

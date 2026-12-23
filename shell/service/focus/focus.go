@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/glob"
 	"github.com/stubbedev/lys/desktop/i18n"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
+	"github.com/stubbedev/lys/shell/service/focusipc"
 	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
@@ -40,6 +41,29 @@ func ProfilesOf(cfg []config.LauncherFocusProfile) []Profile {
 		out[i] = Profile{Name: p.Name, BlockApps: slices.Clone(p.BlockApps), AllowApps: slices.Clone(p.AllowApps), AllowPeople: slices.Clone(p.AllowPeople)}
 	}
 	return out
+}
+
+// Startable is the profiles a session is started with: the configured ones,
+// or one blocking nothing for none.
+func Startable(configured []Profile) []Profile {
+	if len(configured) == 0 {
+		return []Profile{{}}
+	}
+	return configured
+}
+
+// ProfileNamed is the profile called name among those a session is started
+// with, the first one for "".
+func ProfileNamed(configured []Profile, name string) (Profile, bool) {
+	profiles := Startable(configured)
+	if name == "" {
+		return profiles[0], true
+	}
+	i := slices.IndexFunc(profiles, func(p Profile) bool { return p.Name == name })
+	if i < 0 {
+		return Profile{}, false
+	}
+	return profiles[i], true
 }
 
 // Blocks reports whether p blocks the app appID names.
@@ -68,13 +92,7 @@ type Session struct {
 }
 
 // Left is how long s has to run at now, rounded up to the minute.
-func (s Session) Left(now time.Time) time.Duration {
-	left := s.Ends.Sub(now)
-	if left <= 0 {
-		return 0
-	}
-	return (left + time.Minute - 1).Truncate(time.Minute)
-}
+func (s Session) Left(now time.Time) time.Duration { return focusipc.Left(s.Ends, now) }
 
 // MinutesLeft is Left in minutes.
 func (s Session) MinutesLeft(now time.Time) int64 { return int64(s.Left(now) / time.Minute) }

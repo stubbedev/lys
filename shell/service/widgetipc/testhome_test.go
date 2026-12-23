@@ -1,4 +1,4 @@
-package widgetipc_test
+package widgetipc
 
 import (
 	"testing"

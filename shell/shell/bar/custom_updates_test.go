@@ -1,9 +1,12 @@
 package bar
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/shell/service/widgetipc"
 )
 
 func TestCustomUpdatesDispatch(t *testing.T) {
@@ -35,12 +38,43 @@ func TestCustomUpdatesDispatch(t *testing.T) {
 	if got := m2.btn.Label().Text(); got != "plain text" {
 		t.Errorf("label = %q", got)
 	}
-	// An unknown id is a quiet no-op.
-	upd.dispatch("ghost", "ignored")
 	// Stop unregisters.
 	m.Stop()
 	upd.dispatch("pushed", `{"text":"after-stop"}`)
 	if got := m.btn.Label().Text(); got != "pushed-payload" {
 		t.Errorf("a stopped module still received pushes: %q", got)
+	}
+}
+
+func TestWidget1UpdatesOnlyConfiguredWidgets(t *testing.T) {
+	cfg := config.Defaults()
+	def := config.CustomModuleDefinition{Id: "gpu", LabelShow: true, Format: "{{ output }}"}
+	cfg.Custom = append(cfg.Custom, def)
+	ctx := newTestContext(t, cfg)
+	ctx.CustomUpdates = newCustomUpdates()
+	control := widgetControl{updates: ctx.CustomUpdates, config: func() *config.Config { return cfg }}
+	if err := control.Update("ghost", "1"); !errors.Is(err, dbusx.ErrNotFound) {
+		t.Errorf("an unknown widget: %v, want %v", err, dbusx.ErrNotFound)
+	}
+	if err := control.Update("gpu", "72"); err != nil {
+		t.Fatal(err)
+	}
+	m := newCustomModule(ctx, def)
+	m.btn = newBarButton(ctx, nil, "")
+	if last, ok := ctx.CustomUpdates.register(m); !ok || last != "72" {
+		t.Errorf("a widget built after its update starts from %q, %v", last, ok)
+	}
+	if err := control.Update("gpu", "80"); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.btn.Label().Text(); got != "80" {
+		t.Errorf("the widget shows %q, want 80", got)
+	}
+}
+
+func TestWidget1RefusesAToastOfAnUnknownPreset(t *testing.T) {
+	control := widgetControl{config: config.Defaults}
+	if err := control.ShowToast(widgetipc.Toast{Preset: "nope", Label: "x"}); !errors.Is(err, dbusx.ErrNotFound) {
+		t.Errorf("an unknown preset: %v, want %v", err, dbusx.ErrNotFound)
 	}
 }

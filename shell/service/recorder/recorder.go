@@ -254,11 +254,11 @@ func (x Extras) on(cfg config.RecorderConfig) config.RecorderConfig {
 
 // The answers to a start or a stop that finds nothing for it to do.
 var (
-	ErrRecording    = dbusx.ErrBusy.Saying("recorder: a recording is already running")
-	ErrStopping     = dbusx.ErrBusy.Saying("recorder: the recording is already stopping")
-	ErrNotRecording = dbusx.ErrNotFound.Saying("recorder: nothing is recording")
+	ErrRecording    = dbusx.ErrBusy.Errorf("recorder: a recording is already running")
+	ErrStopping     = dbusx.ErrBusy.Errorf("recorder: the recording is already stopping")
+	ErrNotRecording = dbusx.ErrNotFound.Errorf("recorder: nothing is recording")
 	// ErrStartStopped is a recording stopped before it began.
-	ErrStartStopped = dbusx.ErrCancelled.Saying("recorder: the recording was stopped before it began")
+	ErrStartStopped = dbusx.ErrCancelled.Errorf("recorder: the recording was stopped before it began")
 )
 
 // outcome is the file a start records to or a stop finished, or why there

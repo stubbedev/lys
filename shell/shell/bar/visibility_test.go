@@ -4,8 +4,11 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/shell/service/baripc"
 	"github.com/stubbedev/lys/ui/app"
 )
 
@@ -47,6 +50,88 @@ var clockLayout = config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module:
 // showClock gives every output the clock layout.
 func showClock(string) (config.BarLayout, bool) { return clockLayout, true }
 
+func mustChange(t *testing.T, change func(output string) error, output string) {
+	t.Helper()
+	if err := change(output); err != nil {
+		t.Fatalf("change the bar on %q: %v", output, err)
+	}
+}
+
+func hiddenBars(set *surfaceSet[config.BarLayout]) []string {
+	var hidden []string
+	for _, o := range set.outputs() {
+		if o.Hidden {
+			hidden = append(hidden, o.Name)
+		}
+	}
+	return hidden
+}
+
+func TestTheBarsHideShowAndToggleOnOneOutputOrOnAll(t *testing.T) {
+	set := newSurfaceSet((&fakeOpener{}).open, noWallpaper)
+	published := 0
+	set.plug(&app.Output{Name: "DP-1"}, clockLayout, true)
+	set.plug(&app.Output{Name: "DP-2"}, clockLayout, true)
+	set.plug(&app.Output{Name: "HDMI-A-1"}, config.BarLayout{}, false)
+	set.publishTo(func([]baripc.Output) { published++ })
+	published = 0
+	steps := []struct {
+		name   string
+		change func(string) error
+		output string
+		hidden []string
+	}{
+		{"hide one", set.hide, "DP-1", []string{"DP-1"}},
+		{"toggle all with one hidden", set.toggle, "", nil},
+		{"toggle all with none hidden", set.toggle, "", []string{"DP-1", "DP-2"}},
+		{"show one", set.show, "DP-2", []string{"DP-1"}},
+		{"toggle a shown one", set.toggle, "DP-2", []string{"DP-1", "DP-2"}},
+		{"toggle a hidden one", set.toggle, "DP-1", []string{"DP-2"}},
+		{"show all", set.show, "", nil},
+		{"hide all", set.hide, "", []string{"DP-1", "DP-2"}},
+	}
+	for _, s := range steps {
+		mustChange(t, s.change, s.output)
+		if got := hiddenBars(set); !slices.Equal(got, s.hidden) {
+			t.Errorf("%s: %q are hidden, want %q", s.name, got, s.hidden)
+		}
+	}
+	if published != len(steps) {
+		t.Errorf("%d changes were published %d times", len(steps), published)
+	}
+	for name, change := range map[string]func(string) error{
+		"hide": set.hide, "show": set.show, "toggle": set.toggle,
+		"reveal": func(output string) error { return set.peek(output, time.Second) },
+		"focus":  func(output string) error { return set.walk(output, "") },
+	} {
+		for _, output := range []string{"DP-9", "HDMI-A-1"} {
+			if err := change(output); !errors.Is(err, dbusx.ErrNotFound) {
+				t.Errorf("%s on %s, which has no bar: %v, want %v", name, output, err, dbusx.ErrNotFound)
+			}
+		}
+	}
+	for _, output := range []string{"", "DP-1"} {
+		if err := set.walk(output, "DP-1"); !errors.Is(err, dbusx.ErrUnavailable) {
+			t.Errorf("focus the hidden bar on %q: %v, want %v", output, err, dbusx.ErrUnavailable)
+		}
+	}
+	if published != len(steps) {
+		t.Error("a refused change was published")
+	}
+}
+
+func TestABarItsLayoutDropsIsNotHiddenWhenItReturns(t *testing.T) {
+	o := &fakeOpener{}
+	set := newSurfaceSet(o.open, noWallpaper)
+	set.plug(&app.Output{Name: "DP-1"}, clockLayout, true)
+	mustChange(t, set.hide, "DP-1")
+	set.reload(func(string) (config.BarLayout, bool) { return config.BarLayout{}, false })
+	set.reload(showClock)
+	if len(hiddenBars(set)) != 0 || set.bars["DP-1"].layer == nil {
+		t.Error("the bar returned hidden")
+	}
+}
+
 // A reload keeps every open bar's layer: nothing closes or opens, and
 // the layer is rebuilt with the new layout.
 func TestBarSetReloadRebuildsInPlace(t *testing.T) {
@@ -65,7 +150,7 @@ func TestBarSetReloadRebuildsInPlace(t *testing.T) {
 
 // A surface that refuses the rebuild is closed and opened afresh; one
 // that then cannot open leaves the output without a bar until the next
-// apply retries it.
+// show retries it.
 func TestBarSetReloadReopensARefusingSurface(t *testing.T) {
 	o := &fakeOpener{}
 	set := newSurfaceSet(o.open, noWallpaper)
@@ -82,7 +167,7 @@ func TestBarSetReloadReopensARefusingSurface(t *testing.T) {
 		t.Fatalf("a failed reopen: old closed %v, layer %v", o.layers[1].closed, set.bars["DP-1"].layer)
 	}
 	o.fail = false
-	set.apply(nil)
+	mustChange(t, set.show, "")
 	if len(o.layers) != 3 || o.layers[2].closed {
 		t.Fatalf("retry: opened %d", len(o.layers))
 	}
@@ -94,7 +179,7 @@ func TestBarSetReloadLeavesHiddenAndDroppedBars(t *testing.T) {
 	set := newSurfaceSet(o.open, noWallpaper)
 	set.plug(&app.Output{Name: "DP-1"}, config.BarLayout{}, true)
 	set.plug(&app.Output{Name: "DP-2"}, config.BarLayout{}, true)
-	set.apply(map[string]bool{"DP-2": true})
+	mustChange(t, set.hide, "DP-2")
 	set.reload(func(name string) (config.BarLayout, bool) { return clockLayout, name != "DP-1" })
 	if !o.layers[0].closed || len(o.layers[0].rebuilt) != 0 {
 		t.Fatalf("the dropped DP-1 bar: closed %v, rebuilt %d", o.layers[0].closed, len(o.layers[0].rebuilt))
@@ -124,22 +209,22 @@ func TestBarSetClosesHiddenAndReopensShown(t *testing.T) {
 		t.Fatalf("connectors = %v", got)
 	}
 
-	set.apply(map[string]bool{"DP-1": true})
+	mustChange(t, set.hide, "DP-1")
 	if !dp1.closed || dp2.closed || len(opened) != 0 {
 		t.Fatalf("hide DP-1: dp1 closed %v, dp2 closed %v, opened %v", dp1.closed, dp2.closed, opened)
 	}
-	set.apply(map[string]bool{"DP-1": true}) // already hidden: nothing happens
-	set.apply(map[string]bool{})
+	mustChange(t, set.hide, "DP-1") // already hidden: nothing happens
+	mustChange(t, set.show, "")
 	if opened["DP-1"] != 1 || opened["DP-2"] != 0 {
 		t.Fatalf("show all: opened %v", opened)
 	}
 
-	// A bar that cannot reopen stays hidden and is retried next time.
-	set.apply(map[string]bool{"DP-2": true})
+	// A bar that cannot reopen is retried next time.
+	mustChange(t, set.hide, "DP-2")
 	failOpen = true
-	set.apply(map[string]bool{})
+	mustChange(t, set.show, "")
 	failOpen = false
-	set.apply(map[string]bool{})
+	mustChange(t, set.show, "")
 	if opened["DP-2"] != 1 {
 		t.Fatalf("retry reopen: opened %v", opened)
 	}

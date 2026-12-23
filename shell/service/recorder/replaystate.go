@@ -24,13 +24,13 @@ const (
 
 var (
 	// ErrReplayOff is a save or a stop with no instant replay armed.
-	ErrReplayOff = dbusx.ErrNotFound.Saying("recorder: the instant replay is not armed")
+	ErrReplayOff = dbusx.ErrNotFound.Errorf("recorder: the instant replay is not armed")
 	// ErrReplayOn is a start of an instant replay that is on.
-	ErrReplayOn = dbusx.ErrBusy.Saying("recorder: the instant replay is already armed")
+	ErrReplayOn = dbusx.ErrBusy.Errorf("recorder: the instant replay is already armed")
 	// ErrReplaySaving is a save while another is still writing.
-	ErrReplaySaving = dbusx.ErrBusy.Saying("recorder: an instant replay save is already writing")
+	ErrReplaySaving = dbusx.ErrBusy.Errorf("recorder: an instant replay save is already writing")
 	// ErrReplayStopped is an instant replay stopped before it was armed.
-	ErrReplayStopped = dbusx.ErrCancelled.Saying("recorder: the instant replay was stopped before it was armed")
+	ErrReplayStopped = dbusx.ErrCancelled.Errorf("recorder: the instant replay was stopped before it was armed")
 )
 
 const replayIcon = "ld-history-symbolic"

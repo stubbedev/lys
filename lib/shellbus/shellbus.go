@@ -16,11 +16,13 @@ const root dbus.ObjectPath = "/dev/stubbe/lys/"
 // The objects, one for each interface.
 const (
 	AudioPath         = root + "Audio"
+	BarPath           = root + "Bar"
 	BrightnessPath    = root + "Brightness"
 	CalendarPath      = root + "Calendar"
 	ClipboardPath     = root + "Clipboard"
 	DialogQueuePath   = root + "DialogQueue"
 	FileChooserPath   = root + "FileChooser"
+	FocusPath         = root + "Focus"
 	IdleInhibitPath   = root + "IdleInhibit"
 	MediaPath         = root + "Media"
 	MTPPath           = root + "MTP"
@@ -33,5 +35,7 @@ const (
 	SharePickerPath   = root + "SharePicker"
 	ShellPath         = root + "Shell"
 	TrayPath          = root + "Tray"
+	VPNPath           = root + "Vpn"
 	WallpaperPath     = root + "Wallpaper"
+	WidgetPath        = root + "Widget"
 )

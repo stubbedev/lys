@@ -202,11 +202,13 @@ The shell serves its interfaces under the one name `dev.stubbe.lys.Shell1`, whic
 | Object | Interface |
 | --- | --- |
 | `/dev/stubbe/lys/Audio` | `dev.stubbe.lys.Audio1`: properties `Outputs`, `Inputs`, `Streams` and `Cards`, announced when they change, at most ten times a second. `SetOutputVolume`, `AdjustOutputVolume`, `SetOutputMuted`, `ToggleOutputMuted` and `SetDefaultOutput` take the name of an output, `""` for the default one, and have twins for inputs; `SetStreamVolume`, `SetStreamMuted` and `MoveStream` take the id of a stream, `SetCardProfile` the index of a card. Volumes are in percent |
+| `/dev/stubbe/lys/Bar` | `dev.stubbe.lys.Bar1`: `Show`, `Hide`, `Toggle`, `Reveal`, `Focus`, `ToggleDashboard`, each on an output, `""` for every one or, for the last two, the focused one; property `Outputs`, each output that has a bar and whether that is hidden |
 | `/dev/stubbe/lys/Brightness` | `dev.stubbe.lys.Brightness1` |
 | `/dev/stubbe/lys/Calendar` | `dev.stubbe.lys.Calendar1` |
 | `/dev/stubbe/lys/Clipboard` | `dev.stubbe.lys.Clipboard1` |
 | `/dev/stubbe/lys/DialogQueue` | `dev.stubbe.lys.DialogQueue1` |
 | `/dev/stubbe/lys/FileChooser` | `dev.stubbe.lys.FileChooser1` |
+| `/dev/stubbe/lys/Focus` | `dev.stubbe.lys.Focus1`: `Start` with a profile, `""` for the first, and an end in Unix seconds, `End`; properties `Session` (running, profile, start, end) and `Profiles` |
 | `/dev/stubbe/lys/IdleInhibit` | `dev.stubbe.lys.IdleInhibit1` |
 | `/dev/stubbe/lys/Media` | `dev.stubbe.lys.Media1` |
 | `/dev/stubbe/lys/MTP` | `dev.stubbe.lys.MTP1` |
@@ -217,22 +219,19 @@ The shell serves its interfaces under the one name `dev.stubbe.lys.Shell1`, whic
 | `/dev/stubbe/lys/Recorder` | `dev.stubbe.lys.Recorder1` |
 | `/dev/stubbe/lys/Screenshot` | `dev.stubbe.lys.Screenshot1` |
 | `/dev/stubbe/lys/SharePicker` | `dev.stubbe.lys.SharePicker1` |
-| `/dev/stubbe/lys/Shell` | `dev.stubbe.lys.Shell1`: `BarHide`, `BarShow`, `BarToggle`, `BarReveal`, `BarFocus`, `DashboardToggle` (each takes a monitor name, `""` for all or focused), `Lock`, `VpnSsoCallback`; properties `Connectors`, `BarHidden`, and `Started`, true once every bar has shown its first frame, the dropdowns they open are built and the tray has read the items already on the bus |
+| `/dev/stubbe/lys/Shell` | `dev.stubbe.lys.Shell1`: `Lock`, `Quit`, `Inspect`; property `Started`, true once every bar has shown its first frame, the dropdowns they open are built and the tray has read the items already on the bus |
 | `/dev/stubbe/lys/Tray` | `dev.stubbe.lys.Tray1`: `Activate`, `Menu` and `Invoke`, each of an item's id; property `Items` |
+| `/dev/stubbe/lys/Vpn` | `dev.stubbe.lys.Vpn1`: `CompleteSignIn` with the address the browser was sent to |
 | `/dev/stubbe/lys/Wallpaper` | `dev.stubbe.lys.Wallpaper1` |
+| `/dev/stubbe/lys/Widget` | `dev.stubbe.lys.Widget1`: `Update` a custom module by id, `ShowToast` with preset, label, icon, class, percentage (`-1` for no bar) and duration in milliseconds (`0` for the configured one), where an empty text takes the preset's; property `Widgets`, the ids |
 
 D-Bus starts the shell for a call to that name. Pass `--auto-start=no` to `busctl` (`G_DBUS_CALL_FLAGS_NO_AUTO_START` in GDBus) to ask a shell that may not be running.
 
-The application id `dev.stubbe.lys.shell` is a name of its own: `/dev/stubbe/lys/shell` serves `org.gtk.Actions` with the actions `quit` and `inspector`.
+An output, profile, widget or preset the shell does not have is refused with `dev.stubbe.lys.Error.NotFound`.
 
-**Widget socket**: `$XDG_RUNTIME_DIR/lys-shell/widget.sock`, newline-delimited JSON-RPC 2.0. Methods:
-
-| Method | Params |
-| --- | --- |
-| `widget.update` | `{"id": "<module id>", "output": "<text or JSON>"}` |
-| `toast.show` | `{"label", "icon", "percentage", "duration_ms", "preset", "class"}`, all optional |
+The application id `dev.stubbe.lys.shell` is a name of its own, held by the one shell of the session from the moment it starts.
 
 ```sh
-printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"widget.update","params":{"id":"gpu","output":"72°C"}}' \
-  | socat - UNIX-CONNECT:"$XDG_RUNTIME_DIR/lys-shell/widget.sock"
+busctl --user --auto-start=no call dev.stubbe.lys.Shell1 /dev/stubbe/lys/Widget \
+  dev.stubbe.lys.Widget1 Update ss gpu '72°C'
 ```

@@ -75,7 +75,9 @@ func TestHeadlessAutoHidingBarRevealsAtTheEdge(t *testing.T) {
 	doOn(h.app, h.rt.ctx.Dropdowns.closeAll)
 	wait("the bar to hide once the dropdown closed", func() bool { return thickness() == revealPx })
 
-	doOn(h.app, func() { h.set.peek("", 200*time.Millisecond) })
+	if err := answerOnLoop(h.app, "reveal the bar", func() error { return h.set.peek("", 200*time.Millisecond) }); err != nil {
+		t.Fatal(err)
+	}
 	wait("panel reveal to show it", func() bool { return thickness() > revealPx })
 	wait("the peek to end", func() bool { return thickness() == revealPx })
 }

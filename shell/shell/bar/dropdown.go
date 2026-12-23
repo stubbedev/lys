@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -295,9 +296,9 @@ func (r *dropdownRegistry) toggleDashboard(connector, preferred string) error {
 	target, anchor, ok := r.anchor("dashboard", connector, preferred)
 	if !ok {
 		if connector != "" {
-			return fmt.Errorf("no dashboard module in the bar on %s", connector)
+			return dbusx.ErrUnavailable.Errorf("no dashboard module in the bar on %s", connector)
 		}
-		return errors.New("no dashboard module in any bar")
+		return dbusx.ErrUnavailable.Errorf("no dashboard module in any bar")
 	}
 	return r.open(target, "dashboard", anchor, openedByKeys)
 }

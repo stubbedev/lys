@@ -250,10 +250,10 @@ func shouldHideCustom(output string, hideIfEmpty bool) bool {
 	return output == "" || output == "0" || strings.EqualFold(output, "false")
 }
 
-// customUpdates routes widget.update pushes to every module with the
-// target id (one per bar) and
-// keeps each id's last output, so a module rebuilt by a reload starts
-// from it.
+// customUpdates routes the outputs pushed through Widget1 to every module
+// with the target id (one per bar) and
+// keeps each id's last output, so a module rebuilt by a reload, or one
+// whose bar was hidden, starts from it.
 type customUpdates struct {
 	mu      sync.Mutex
 	modules map[string][]*customModule
@@ -284,9 +284,10 @@ func (c *customUpdates) remember(id, output string) {
 	c.mu.Unlock()
 }
 
-// dispatch applies one push to every module with the id; an unknown id
-// is a quiet no-op.
+// dispatch applies one push to every module with the id, now and as they
+// are built.
 func (c *customUpdates) dispatch(id, output string) {
+	c.remember(id, output)
 	c.mu.Lock()
 	targets := slices.Clone(c.modules[id])
 	c.mu.Unlock()

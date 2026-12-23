@@ -39,15 +39,6 @@ var focusPresets = []string{"25m", "45m", "1h", "2h"}
 // errFocusOver is End Focus chosen once the session already ended.
 var errFocusOver = errors.New("the Focus session already ended")
 
-// focusProfiles are the profiles a session is started with: the
-// configured ones, or one blocking nothing for none.
-func focusProfiles(configured []focus.Profile) []focus.Profile {
-	if len(configured) == 0 {
-		return []focus.Profile{{}}
-	}
-	return configured
-}
-
 // focusTitleArgs names p in a row's title.
 func focusTitleArgs(p focus.Profile) i18n.Arg { return i18n.Str("profile", p.Title()) }
 
@@ -74,7 +65,7 @@ type FocusAnswer struct {
 // NewFocusAnswer starts sessions of profiles through sessions, timed by
 // now.
 func NewFocusAnswer(sessions FocusSessions, profiles []focus.Profile, now func() time.Time) *FocusAnswer {
-	return &FocusAnswer{sessions: sessions, profiles: focusProfiles(profiles), now: now}
+	return &FocusAnswer{sessions: sessions, profiles: focus.Startable(profiles), now: now}
 }
 
 // Spec implements Provider.
@@ -146,7 +137,7 @@ type FocusRows struct {
 
 // NewFocusRows runs sessions of profiles through sessions, timed by now.
 func NewFocusRows(sessions FocusSessions, profiles []focus.Profile, now func() time.Time) *FocusRows {
-	return &FocusRows{sessions: sessions, profiles: focusProfiles(profiles), now: now}
+	return &FocusRows{sessions: sessions, profiles: focus.Startable(profiles), now: now}
 }
 
 // Spec implements Provider.

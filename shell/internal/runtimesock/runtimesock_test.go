@@ -6,8 +6,8 @@ import (
 )
 
 func TestPathIsInTheRuntimeDir(t *testing.T) {
-	got, err := Path(func(string) string { return "/run/user/1000" }, "widget")
-	if err != nil || got != "/run/user/1000/lys-shell/widget.sock" {
+	got, err := Path(func(string) string { return "/run/user/1000" }, "launcher")
+	if err != nil || got != "/run/user/1000/lys-shell/launcher.sock" {
 		t.Fatalf("Path = %q, %v", got, err)
 	}
 }

@@ -8,7 +8,7 @@ import (
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/internal/cli"
-	"github.com/stubbedev/lys/shell/service/shellipc"
+	"github.com/stubbedev/lys/shell/service/vpnipc"
 )
 
 // vpnCommand takes the browser's answer to a
@@ -48,7 +48,7 @@ func vpnCommand() *cli.Command {
 func ssoCallback(conn *dbus.Conn, uri string, out io.Writer) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := shellipc.VPNSSOCallback(ctx, conn, uri); err != nil {
+	if err := vpnipc.NewClient(conn).CompleteSignIn(ctx, uri); err != nil {
 		return fmt.Errorf("VPN sign-in callback failed: %w", err)
 	}
 	fmt.Fprintln(out, "Sign-in completed; you can close the browser tab.")

@@ -1,59 +1,83 @@
 package main
 
 import (
-	"path/filepath"
+	"reflect"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/sockdir"
-	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/shell/internal/widgetipc"
+	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
+	"github.com/stubbedev/lys/shell/service/widgetipc"
 )
 
+// fakeDesktop has the widget gpu and the preset vol, and keeps what it was
+// last asked for.
+type fakeDesktop struct {
+	output dbustest.Var[string]
+	toast  dbustest.Var[widgetipc.Toast]
+}
+
+func (d *fakeDesktop) Update(id, output string) error {
+	if id != "gpu" {
+		return dbusx.ErrNotFound.Errorf("no custom widget is called %q", id)
+	}
+	d.output.Store(output)
+	return nil
+}
+
+func (d *fakeDesktop) ShowToast(toast widgetipc.Toast) error {
+	if toast.Preset != "" && toast.Preset != "vol" {
+		return dbusx.ErrNotFound.Errorf("no toast preset is called %q", toast.Preset)
+	}
+	d.toast.Store(toast)
+	return nil
+}
+
+func serveDesktop(t *testing.T) *fakeDesktop {
+	t.Helper()
+	dbustest.Session(t)
+	desktop := &fakeDesktop{}
+	shellbustest.Serve(t, dbustest.SessionConn(t), widgetipc.NewDaemon(desktop, []string{"gpu"}).Export)
+	return desktop
+}
+
 func TestWidgetUpdateReachesTheShell(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", sockdir.Dir(t))
-	srv := widgetipc.NewServer()
-	stop, err := srv.Listen()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer stop()
-
-	stdout, stderr, code := runCaptured(t, false, "widget", "update", "gpu", `{"text":"42"}`)
-	if code != 0 || stdout != "" || stderr != "" {
-		t.Fatalf("code %d stdout %q stderr %q", code, stdout, stderr)
-	}
-	if u := waittest.For(t, srv.Updates(), "the update to reach the shell"); u.ID != "gpu" || u.Output != `{"text":"42"}` {
-		t.Errorf("update = %+v", u)
+	desktop := serveDesktop(t)
+	runSteps(t, []step{
+		{[]string{"widget", "update", "gpu", `{"text":"42"}`}, ""},
+		{[]string{"widget", "update", "cpu", "42"}, "Error: Failed to update the widget: no custom widget is called \"cpu\"\n"},
+	})
+	if got := desktop.output.Load(); got != `{"text":"42"}` {
+		t.Errorf("the widget got %q", got)
 	}
 }
 
-func TestWidgetUpdateWithoutShellFails(t *testing.T) {
-	dir := sockdir.Dir(t)
-	t.Setenv("XDG_RUNTIME_DIR", dir)
-	_, stderr, code := runCaptured(t, false, "widget", "update", "gpu", "42")
-	path := filepath.Join(dir, "lys-shell", "widget.sock")
-	want := "Error: cannot connect to lys-shell widget socket at " + path + ": dial unix " + path + ": connect: no such file or directory\n"
-	if code != 1 || stderr != want {
-		t.Errorf("code %d stderr %q, want %q", code, stderr, want)
-	}
+func TestWidgetCommandsWithoutAShellFail(t *testing.T) {
+	dbustest.Session(t)
+	runSteps(t, []step{
+		{[]string{"widget", "update", "gpu", "42"}, "Error: Shell service not running. Start lys-shell shell first.\n"},
+		{[]string{"toast", "x"}, "Error: Shell service not running. Start lys-shell shell first.\n"},
+	})
 }
 
-func TestToastNeedsLabelOrPreset(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", sockdir.Dir(t))
-	srv := widgetipc.NewServer()
-	stop, err := srv.Listen()
-	if err != nil {
-		t.Fatal(err)
+func TestToastReachesTheShell(t *testing.T) {
+	desktop := serveDesktop(t)
+	fifty := 50.0
+	for _, c := range []struct {
+		args []string
+		want widgetipc.Toast
+	}{
+		{[]string{"toast", "Saved"}, widgetipc.Toast{Label: "Saved"}},
+		{[]string{"toast", "--preset", "vol", "--percentage", "50"}, widgetipc.Toast{Preset: "vol", Percentage: &fifty}},
+		{[]string{"toast", "", "--icon", "x", "--class", "c", "--duration", "900"}, widgetipc.Toast{Icon: "x", Class: "c", DurationMS: 900}},
+	} {
+		runSteps(t, []step{{c.args, ""}})
+		if got := desktop.toast.Load(); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%q showed %+v, want %+v", c.args, got, c.want)
+		}
 	}
-	defer stop()
-	if _, stderr, code := runCaptured(t, false, "toast", "--icon", "x"); code != 1 || stderr != "Error: a toast needs a label or --preset\n" {
-		t.Errorf("no label: code %d %q", code, stderr)
-	}
-	if _, stderr, code := runCaptured(t, false, "toast", "--preset", "vol", "--percentage", "50"); code != 0 {
-		t.Fatalf("preset toast: code %d %q", code, stderr)
-	}
-	got := <-srv.Toasts()
-	if got.Preset == nil || *got.Preset != "vol" || got.Percentage == nil || *got.Percentage != 50 || got.Label != nil {
-		t.Errorf("toast = %+v", got)
-	}
+	runSteps(t, []step{
+		{[]string{"toast", "--icon", "x"}, "Error: a toast needs a label or --preset\n"},
+		{[]string{"toast", "--preset", "nope"}, "Error: Failed to show the toast: no toast preset is called \"nope\"\n"},
+	})
 }

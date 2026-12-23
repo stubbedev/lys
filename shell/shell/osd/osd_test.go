@@ -13,12 +13,13 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/osdview"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/shell/internal/widgetipc"
 	"github.com/stubbedev/lys/shell/service/brightness"
 	"github.com/stubbedev/lys/shell/service/keytoggles"
+	"github.com/stubbedev/lys/shell/service/widgetipc"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -141,7 +142,7 @@ func TestDisabledOsdNeverShows(t *testing.T) {
 	cfg.Osd.Enabled = false
 	h := readyHarness(t, cfg)
 	h.osd.Show(osdview.Slider("Speakers", "", 40, false))
-	h.osd.ShowToast(widgetipc.ToastRequest{Label: new("hi")})
+	h.osd.Show(osdview.Toast("hi", ""))
 	if len(h.opened) != 0 {
 		t.Error("a disabled OSD mapped")
 	}
@@ -229,7 +230,7 @@ func TestMarginsInsetOnlyTheAnchoredEdges(t *testing.T) {
 // timer dismisses, and the dismissal unmaps after the exit.
 func TestDismissFollowsTheLatestEvent(t *testing.T) {
 	h := readyHarness(t, quietConfig())
-	h.osd.ShowToast(widgetipc.ToastRequest{Label: new("saved"), DurationMS: new(uint32(900))})
+	h.osd.Show(osdview.Toast("saved", "").WithDuration(900))
 	superseded := h.timers[len(h.timers)-1]
 	h.osd.Show(osdview.Slider("a", "", 1, false))
 	if !superseded.stopped {
@@ -249,22 +250,25 @@ func TestDismissFollowsTheLatestEvent(t *testing.T) {
 	}
 }
 
-// Presets supply the label and icon; request fields override them; an
-// unknown preset still shows the request's fields.
-func TestToastEvent(t *testing.T) {
+func TestAToastTakesWhatItLeavesEmptyFromItsPreset(t *testing.T) {
 	osd := config.DefaultsOsd()
-	osd.Presets = []config.ToastPreset{{ID: "saved", Label: new("Saved"), Icon: new("ld-check-symbolic")}}
-	ev := toastEvent(widgetipc.ToastRequest{Preset: new("saved")}, osd)
-	if ev != osdview.Toast("Saved", "ld-check-symbolic") {
-		t.Errorf("preset toast %+v", ev)
+	osd.Presets = []config.ToastPreset{{ID: "saved", Label: new("Saved"), Icon: new("ld-check-symbolic")}, {ID: "bare"}}
+	for name, c := range map[string]struct {
+		toast widgetipc.Toast
+		want  osdview.Event
+	}{
+		"the preset alone":        {widgetipc.Toast{Preset: "saved"}, osdview.Toast("Saved", "ld-check-symbolic")},
+		"another label and a bar": {widgetipc.Toast{Preset: "saved", Label: "Stored", Percentage: new(30.0)}, osdview.Toast("Stored", "ld-check-symbolic").WithPercent(30)},
+		"an empty bar":            {widgetipc.Toast{Label: "x", Percentage: new(0.0)}, osdview.Toast("x", "").WithPercent(0)},
+		"a preset without fields": {widgetipc.Toast{Preset: "bare", Label: "x"}, osdview.Toast("x", "")},
+		"no preset":               {widgetipc.Toast{Label: "x", Icon: "i", Class: "c", DurationMS: 900}, osdview.Toast("x", "i").WithClass("c").WithDuration(900)},
+	} {
+		if got, err := ToastEvent(c.toast, osd); err != nil || got != c.want {
+			t.Errorf("%s: %+v, %v, want %+v", name, got, err, c.want)
+		}
 	}
-	ev = toastEvent(widgetipc.ToastRequest{Preset: new("saved"), Label: new("Stored"), Percentage: new(30.0)}, osd)
-	if ev != osdview.Toast("Stored", "ld-check-symbolic").WithPercent(30) {
-		t.Errorf("overridden toast %+v", ev)
-	}
-	ev = toastEvent(widgetipc.ToastRequest{Preset: new("nope"), Label: new("x")}, osd)
-	if ev != osdview.Toast("x", "") {
-		t.Errorf("unknown preset toast %+v", ev)
+	if _, err := ToastEvent(widgetipc.Toast{Preset: "nope", Label: "x"}, osd); !errors.Is(err, dbusx.ErrNotFound) {
+		t.Errorf("an unknown preset: %v, want %v", err, dbusx.ErrNotFound)
 	}
 }
 

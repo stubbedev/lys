@@ -7,16 +7,17 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
-	"github.com/stubbedev/lys/shell/service/shellipc"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
+	"github.com/stubbedev/lys/shell/service/vpnipc"
 )
 
 func TestVPNSSOCallbackReportsTheSignInCompleted(t *testing.T) {
 	bus := dbustest.Start(t)
 	var delivered dbustest.Var[string]
-	serveShellControl(t, bus.Conn(t), shellipc.NewState(nil), shellipc.Hooks{VPNSSOCallback: func(uri string) bool {
+	shellbustest.Serve(t, bus.Conn(t), vpnipc.NewDaemon(func(uri string) bool {
 		delivered.Store(uri)
 		return true
-	}})
+	}).Export)
 	bus.UseAsSessionBus(t)
 	var out bytes.Buffer
 	if err := runVPN(t, &out, "sso-callback", "globalprotectcallback:prelogin-cookie=x"); err != nil {
@@ -32,11 +33,11 @@ func TestVPNSSOCallbackReportsTheSignInCompleted(t *testing.T) {
 
 func TestVPNSSOCallbackWithNothingWaitingFailsWithTheShellsReason(t *testing.T) {
 	bus := dbustest.Start(t)
-	serveShellControl(t, bus.Conn(t), shellipc.NewState(nil), shellipc.Hooks{VPNSSOCallback: func(string) bool { return false }})
+	shellbustest.Serve(t, bus.Conn(t), vpnipc.NewDaemon(func(string) bool { return false }).Export)
 	bus.UseAsSessionBus(t)
 	var out bytes.Buffer
 	err := runVPN(t, &out, "sso-callback", "globalprotectcallback:stale")
-	want := "VPN sign-in callback failed: org.freedesktop.DBus.Error.Failed: no VPN browser sign-in is waiting for a callback"
+	want := "VPN sign-in callback failed: no VPN sign-in waits for the browser"
 	if err == nil || err.Error() != want {
 		t.Errorf("err = %v, want %q", err, want)
 	}

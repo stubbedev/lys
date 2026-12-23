@@ -2,6 +2,7 @@ package dbusx
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -48,17 +49,20 @@ func NewNamedError(name, text string) *NamedError { return &NamedError{name: nam
 
 func (e *NamedError) Error() string { return e.text }
 
-// Saying is e for one case of it, which text describes.
-func (e *NamedError) Saying(text string) error { return described{text: text, of: e} }
-
-type described struct {
-	text string
-	of   *NamedError
+// Errorf is an error that is e and reads as format says, for a service that
+// can say which thing was not found or why it refused.
+func (e *NamedError) Errorf(format string, args ...any) error {
+	return wordedError{text: fmt.Sprintf(format, args...), is: e}
 }
 
-func (d described) Error() string { return d.text }
+type wordedError struct {
+	text string
+	is   *NamedError
+}
 
-func (d described) Unwrap() error { return d.of }
+func (e wordedError) Error() string { return e.text }
+
+func (e wordedError) Unwrap() error { return e.is }
 
 func (e *NamedError) carriedBy(name string) bool {
 	return name == e.name || slices.Contains(e.means, name)

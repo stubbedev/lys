@@ -1,14 +1,15 @@
 package osd
 
 import (
-	"log"
+	"cmp"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/shell/osdview"
-	"github.com/stubbedev/lys/shell/internal/widgetipc"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/shell/service/keytoggles"
+	"github.com/stubbedev/lys/shell/service/widgetipc"
 )
 
 // toggleEvent is a lock key's flash: the key's name and glyph.
@@ -28,36 +29,25 @@ const LayoutIcon = "ld-keyboard-symbolic"
 // layoutEvent is the keyboard layout now active, shown by name.
 func layoutEvent(name string) osdview.Event { return osdview.Toast(name, LayoutIcon) }
 
-// toastEvent is a toast's flash: the named preset supplies the label
-// and icon, explicit request fields override them; percentage,
-// duration, and class are per invocation.
-func toastEvent(req widgetipc.ToastRequest, presets config.OsdConfig) osdview.Event {
+// ToastEvent is a toast's flash: its preset supplies the label and icon
+// that it leaves empty. An unknown preset is dbusx.ErrNotFound.
+func ToastEvent(toast widgetipc.Toast, presets config.OsdConfig) (osdview.Event, error) {
 	var preset config.ToastPreset
-	if req.Preset != nil {
-		p, ok := presets.Preset(*req.Preset)
+	if toast.Preset != "" {
+		p, ok := presets.Preset(toast.Preset)
 		if !ok {
-			log.Printf("toast: no preset %q", *req.Preset)
+			return osdview.Event{}, dbusx.ErrNotFound.Errorf("no toast preset is called %q", toast.Preset)
 		}
 		preset = p
 	}
-	label, icon := deref(preset.Label), deref(preset.Icon)
-	if req.Label != nil {
-		label = *req.Label
+	ev := osdview.Toast(cmp.Or(toast.Label, deref(preset.Label)), cmp.Or(toast.Icon, deref(preset.Icon))).WithClass(toast.Class)
+	if toast.Percentage != nil {
+		ev = ev.WithPercent(*toast.Percentage)
 	}
-	if req.Icon != nil {
-		icon = *req.Icon
+	if toast.DurationMS != 0 {
+		ev = ev.WithDuration(toast.DurationMS)
 	}
-	ev := osdview.Toast(label, icon)
-	if req.Percentage != nil {
-		ev = ev.WithPercent(*req.Percentage)
-	}
-	if req.DurationMS != nil {
-		ev = ev.WithDuration(*req.DurationMS)
-	}
-	if req.Class != nil {
-		ev = ev.WithClass(*req.Class)
-	}
-	return ev
+	return ev, nil
 }
 
 func deref(s *string) string {

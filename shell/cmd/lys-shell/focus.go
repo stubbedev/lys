@@ -1,11 +1,15 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"time"
 
+	"github.com/stubbedev/lys/lib/dbusx"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/internal/cli"
-	"github.com/stubbedev/lys/shell/service/shellipc"
+	"github.com/stubbedev/lys/shell/service/focusipc"
 )
 
 func focusCommand() *cli.Command {
@@ -13,21 +17,23 @@ func focusCommand() *cli.Command {
 		Name:  "focus",
 		About: "Focus session commands",
 		Subcommands: []*cli.Command{
-			{Name: "end", About: "End the Focus session running", Run: withShell(focusEnd)},
-			{Name: "status", About: "Show the Focus session running and the minutes it has left", Run: withShell(focusStatus)},
+			{Name: "end", About: "End the Focus session running", Run: focusEnd},
+			{Name: "status", About: "Show the Focus session running and the minutes it has left", Run: focusStatus},
 		},
 	}
 }
 
-var shellDaemon = daemon{label: "Shell", address: shellipc.Address}
-
-func withShell(run func(*cli.Matches, *daemonProxy) error) func(*cli.Matches) error {
-	return withDaemon(shellDaemon, run)
-}
-
-func focusEnd(m *cli.Matches, p *daemonProxy) error {
-	var ended bool
-	if err := p.call("end the Focus session", "FocusEnd", []any{&ended}); err != nil {
+func focusEnd(m *cli.Matches) error {
+	ended := true
+	err := focusService.run("end the Focus session", callTimeout, func(ctx context.Context, conn *dbus.Conn) error {
+		err := focusipc.NewClient(conn).End(ctx)
+		if errors.Is(err, dbusx.ErrNotFound) {
+			ended = false
+			return nil
+		}
+		return err
+	})
+	if err != nil {
 		return err
 	}
 	if !ended {
@@ -38,18 +44,21 @@ func focusEnd(m *cli.Matches, p *daemonProxy) error {
 	return nil
 }
 
-func focusStatus(m *cli.Matches, p *daemonProxy) error {
-	var running bool
-	var profile string
-	var ends, left int64
-	if err := p.call("get the Focus session", "FocusStatus", []any{&running, &profile, &ends, &left}); err != nil {
+func focusStatus(m *cli.Matches) error {
+	var session focusipc.Session
+	err := focusService.run("get the Focus session", callTimeout, func(ctx context.Context, conn *dbus.Conn) (err error) {
+		session, err = focusipc.NewClient(conn).Session(ctx)
+		return err
+	})
+	if err != nil {
 		return err
 	}
-	if !running {
+	if !session.Running {
 		fmt.Fprintln(m.Stdout(), "Inactive")
 		return nil
 	}
-	fmt.Fprintln(m.Stdout(), focusStatusLine(profile, time.Unix(ends, 0).Local(), left))
+	left := int64(focusipc.Left(session.Ends, time.Now()) / time.Minute)
+	fmt.Fprintln(m.Stdout(), focusStatusLine(session.Profile, session.Ends.Local(), left))
 	return nil
 }
 

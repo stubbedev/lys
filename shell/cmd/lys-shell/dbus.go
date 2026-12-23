@@ -60,6 +60,30 @@ func withDaemon(d daemon, run func(*cli.Matches, *daemonProxy) error) func(*cli.
 	}
 }
 
+// service is what the CLI's errors call a part of the shell.
+type service string
+
+const (
+	shellService service = "Shell"
+	focusService service = "Focus"
+)
+
+// run runs do, what op names in the error text, on a connection to the
+// session bus for at most timeout.
+func (s service) run(op string, timeout time.Duration, do func(context.Context, *dbus.Conn) error) error {
+	conn, err := dbus.ConnectSessionBus()
+	if err != nil {
+		return cliMessage("D-Bus session unavailable: " + err.Error())
+	}
+	defer func() { _ = conn.Close() }()
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	if err := do(ctx, conn); err != nil {
+		return dbuscli.FormatError(string(s), op, err)
+	}
+	return nil
+}
+
 // call invokes a method, storing the reply into out; op names the
 // operation in the error text ("Failed to <op>: ...").
 func (p *daemonProxy) call(op, method string, out []any, args ...any) error {

@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/settingspage"
-	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/internal/cli"
+	"github.com/stubbedev/lys/shell/service/baripc"
 	"github.com/stubbedev/lys/shell/service/shellipc"
 )
 
@@ -31,35 +31,22 @@ func panelCommand() *cli.Command {
 			{Name: "status", About: "Check panel status", Run: panelStatus},
 			{Name: "settings", About: "Open panel settings", Run: panelSettings},
 			{Name: "inspect", About: "Open the widget inspector for debugging", Run: panelInspect},
-			{Name: "hide", About: "Hide the bar on a monitor", Args: monitor("hide"), Run: barVisibility("hide bar", "BarHide", "All bars hidden", "Bar hidden on ")},
-			{Name: "show", About: "Show the bar on a monitor", Args: monitor("show"), Run: barVisibility("show bar", "BarShow", "All bars shown", "Bar shown on ")},
-			{Name: "toggle", About: "Toggle bar visibility on a monitor", Args: monitor("toggle"), Run: barVisibility("toggle bar", "BarToggle", "All bars toggled", "Bar toggled on ")},
-			{Name: "reveal", About: "Show an auto-hiding bar on a monitor for a few seconds", Args: monitor("reveal"), Run: barVisibility("reveal bar", "BarReveal", "All bars revealed", "Bar revealed on ")},
-			{Name: "dashboard", About: "Open or close the dashboard dropdown", Args: focusedMonitor, Run: panelOnMonitor("toggle dashboard", "DashboardToggle")},
-			{Name: "focus", About: "Move the keyboard into the bar: arrows walk its modules, Enter opens one, Esc leaves", Args: focusedMonitor, Run: panelOnMonitor("focus bar", "BarFocus")},
+			{Name: "hide", About: "Hide the bar on a monitor", Args: monitor("hide"), Run: barVisibility("hide bar", (*baripc.Client).Hide, "All bars hidden", "Bar hidden on ")},
+			{Name: "show", About: "Show the bar on a monitor", Args: monitor("show"), Run: barVisibility("show bar", (*baripc.Client).Show, "All bars shown", "Bar shown on ")},
+			{Name: "toggle", About: "Toggle bar visibility on a monitor", Args: monitor("toggle"), Run: barVisibility("toggle bar", (*baripc.Client).Toggle, "All bars toggled", "Bar toggled on ")},
+			{Name: "reveal", About: "Show an auto-hiding bar on a monitor for a few seconds", Args: monitor("reveal"), Run: barVisibility("reveal bar", (*baripc.Client).Reveal, "All bars revealed", "Bar revealed on ")},
+			{Name: "dashboard", About: "Open or close the dashboard dropdown", Args: focusedMonitor, Run: onBar("toggle dashboard", (*baripc.Client).ToggleDashboard)},
+			{Name: "focus", About: "Move the keyboard into the bar: arrows walk its modules, Enter opens one, Esc leaves", Args: focusedMonitor, Run: onBar("focus bar", (*baripc.Client).Focus)},
 		},
 	}
 }
 
-func panelConnect() (*dbus.Conn, error) {
-	conn, err := dbus.ConnectSessionBus()
-	if err != nil {
-		return nil, cliMessage("D-Bus session unavailable: " + err.Error())
-	}
-	return conn, nil
-}
-
-func panelRunning() (bool, error) {
-	conn, err := panelConnect()
-	if err != nil {
-		return false, err
-	}
-	defer func() { _ = conn.Close() }()
-	running, err := shellipc.IsRunning(conn)
-	if err != nil {
-		return false, cliMessage("Failed to query D-Bus: " + err.Error())
-	}
-	return running, nil
+func panelRunning() (running bool, err error) {
+	err = shellService.run("query D-Bus", callTimeout, func(ctx context.Context, conn *dbus.Conn) (err error) {
+		running, err = shellipc.NewClient(conn).Running(ctx)
+		return err
+	})
+	return running, err
 }
 
 func panelStart(m *cli.Matches) error {
@@ -90,54 +77,14 @@ func panelStop(m *cli.Matches) error {
 	if running, _ := panelRunning(); !running {
 		return cliMessage("Panel is not running")
 	}
-	conn, err := panelConnect()
+	err := shellService.run("stop panel", shutdownTimeout, func(ctx context.Context, conn *dbus.Conn) error {
+		return shellipc.NewClient(conn).Stop(ctx)
+	})
 	if err != nil {
 		return err
 	}
-	defer func() { _ = conn.Close() }()
-	released, failed := make(chan struct{}, 1), make(chan error, 1)
-	watch, err := watchRelease(conn, released, failed)
-	if err != nil {
-		return cliMessage("Failed to subscribe to name changes: " + err.Error())
-	}
-	defer func() { _ = watch.Stop() }()
-	if err := activateAction(conn, shellipc.ActionQuit); err != nil {
-		return cliMessage("Failed to stop panel: " + err.Error())
-	}
-	select {
-	case <-released:
-	case err := <-failed:
-		return cliMessage("Failed to follow the panel stopping: " + err.Error())
-	case <-time.After(shutdownTimeout):
-		return cliMessage("Timeout waiting for panel to stop")
-	}
 	fmt.Fprintln(m.Stdout(), "Panel stopped")
 	return nil
-}
-
-// watchRelease tells
-// released once the application id has no owner, and failed of an
-// announcement of the bus's it could not read.
-func watchRelease(conn *dbus.Conn, released chan<- struct{}, failed chan<- error) (*dbusx.Watch, error) {
-	return dbusx.WatchSignals(context.Background(), conn, dbusx.FromBus(),
-		func(err error) {
-			select {
-			case failed <- err:
-			default:
-			}
-		},
-		dbusx.OnNameLost(func(string, dbus.Sequence) error {
-			select {
-			case released <- struct{}{}:
-			default:
-			}
-			return nil
-		}).WithArg0(shellipc.AppID))
-}
-
-func activateAction(conn *dbus.Conn, action string) error {
-	return conn.Object(shellipc.AppID, shellipc.AppPath).Call(
-		shellipc.ActionsIface+".Activate", 0, action, []dbus.Variant{}, map[string]dbus.Variant{}).Err
 }
 
 func panelRestart(m *cli.Matches) error {
@@ -183,49 +130,39 @@ func panelInspect(m *cli.Matches) error {
 	if running, _ := panelRunning(); !running {
 		return cliMessage("Panel is not running")
 	}
-	conn, err := panelConnect()
+	err := shellService.run("open inspector", callTimeout, func(ctx context.Context, conn *dbus.Conn) error {
+		return shellipc.NewClient(conn).Inspect(ctx)
+	})
 	if err != nil {
 		return err
-	}
-	defer func() { _ = conn.Close() }()
-	if err := activateAction(conn, shellipc.ActionInspect); err != nil {
-		return cliMessage("Failed to open inspector: " + err.Error())
 	}
 	fmt.Fprintln(m.Stdout(), "Inspector opened")
 	return nil
 }
 
-// panelOnMonitor calls method with the monitor argument, "" for the
-// focused monitor.
-func panelOnMonitor(op, method string) func(*cli.Matches) error {
+// barMethod is a method of Bar1 on one output.
+type barMethod func(c *baripc.Client, ctx context.Context, output string) error
+
+// onBar calls do with the monitor argument, "" when it is not given.
+func onBar(op string, do barMethod) func(*cli.Matches) error {
 	return func(m *cli.Matches) error {
-		conn, err := panelConnect()
-		if err != nil {
-			return err
-		}
-		p := shellDaemon.over(conn)
-		defer p.Close()
 		monitor, _ := cli.Value[string](m, "monitor")
-		return p.call(op, method, nil, monitor)
+		return shellService.run(op, callTimeout, func(ctx context.Context, conn *dbus.Conn) error {
+			return do(baripc.NewClient(conn), ctx, monitor)
+		})
 	}
 }
 
-func barVisibility(op, method, all, one string) func(*cli.Matches) error {
+func barVisibility(op string, do barMethod, all, one string) func(*cli.Matches) error {
+	run := onBar(op, do)
 	return func(m *cli.Matches) error {
-		conn, err := panelConnect()
-		if err != nil {
+		if err := run(m); err != nil {
 			return err
 		}
-		p := shellDaemon.over(conn)
-		defer p.Close()
-		monitor, _ := cli.Value[string](m, "monitor")
-		if err := p.call(op, method, nil, monitor); err != nil {
-			return err
-		}
-		if monitor == "" {
-			fmt.Fprintln(m.Stdout(), all)
-		} else {
+		if monitor, _ := cli.Value[string](m, "monitor"); monitor != "" {
 			fmt.Fprintln(m.Stdout(), one+monitor)
+		} else {
+			fmt.Fprintln(m.Stdout(), all)
 		}
 		return nil
 	}

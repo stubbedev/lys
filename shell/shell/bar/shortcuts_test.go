@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/shell/service/baripc"
 	"github.com/stubbedev/lys/shell/service/shellipc"
 	"github.com/stubbedev/lys/shell/shell/launcher"
 	"github.com/stubbedev/lys/ui/app"
@@ -29,7 +31,7 @@ func (f *fakeShortcuts) register(id, appID, _, trigger string, on func(bool, uin
 func TestAPressedShortcutOpensItsPanelInProcess(t *testing.T) {
 	f := &fakeShortcuts{presses: map[string]func(bool, uint64){}}
 	opened, toggled := 0, 0
-	stop := registerShellShortcuts(f.register, shellShortcuts(func() { opened++ }, func() { toggled++ }, shellipc.NewState(nil)))
+	stop := registerShellShortcuts(f.register, shellShortcuts(func() { opened++ }, func() { toggled++ }, &surfaceSet[config.BarLayout]{}))
 	defer stop()
 	want := []string{
 		shellipc.AppID + ":launcher@SUPER+Space", shellipc.AppID + ":dashboard@SUPER+A",
@@ -55,7 +57,7 @@ func TestAPressedShortcutOpensItsPanelInProcess(t *testing.T) {
 func TestARefusedShortcutLeavesTheOthersBound(t *testing.T) {
 	f := &fakeShortcuts{presses: map[string]func(bool, uint64){}, refuse: "launcher"}
 	toggled := 0
-	stop := registerShellShortcuts(f.register, shellShortcuts(func() { t.Error("a refused shortcut fired") }, func() { toggled++ }, shellipc.NewState(nil)))
+	stop := registerShellShortcuts(f.register, shellShortcuts(func() { t.Error("a refused shortcut fired") }, func() { toggled++ }, &surfaceSet[config.BarLayout]{}))
 	defer stop()
 	if _, ok := f.presses["launcher"]; ok {
 		t.Error("the refused shortcut is live")
@@ -79,38 +81,41 @@ func TestTheShortcutSessionIsTheSearchPanelApartFromCLISessions(t *testing.T) {
 
 func TestTheBarShortcutsHideAndShowEveryBar(t *testing.T) {
 	f := &fakeShortcuts{presses: map[string]func(bool, uint64){}}
-	var applied []map[string]bool
-	state := shellipc.NewState(func(hidden map[string]bool) { applied = append(applied, hidden) })
-	state.SetConnectors([]string{"DP-1", "HDMI-A-1"})
-	applied = nil
-	stop := registerShellShortcuts(f.register, shellShortcuts(func() {}, func() {}, state))
+	set := newSurfaceSet((&fakeOpener{}).open, noWallpaper)
+	set.plug(&app.Output{Name: "DP-1"}, clockLayout, true)
+	set.plug(&app.Output{Name: "HDMI-A-1"}, clockLayout, true)
+	published := 0
+	set.publishTo(func([]baripc.Output) { published++ })
+	published = 0
+	both := []string{"DP-1", "HDMI-A-1"}
+	stop := registerShellShortcuts(f.register, shellShortcuts(func() {}, func() {}, set))
 	defer stop()
 	f.presses["bar-hide"](true, 1)
-	if !state.Hidden("DP-1") || !state.Hidden("HDMI-A-1") {
+	if !slices.Equal(hiddenBars(set), both) {
 		t.Fatal("bar-hide left a bar shown")
 	}
 	f.presses["bar-hide"](false, 1)
 	f.presses["bar-toggle"](true, 2)
-	if state.Hidden("DP-1") || state.Hidden("HDMI-A-1") {
+	if len(hiddenBars(set)) != 0 {
 		t.Fatal("bar-toggle with every bar hidden left one hidden")
 	}
 	f.presses["bar-toggle"](true, 3)
-	if !state.Hidden("DP-1") || !state.Hidden("HDMI-A-1") {
+	if !slices.Equal(hiddenBars(set), both) {
 		t.Fatal("bar-toggle with every bar shown left one shown")
 	}
 	f.presses["bar-show"](true, 4)
-	if state.Hidden("DP-1") || state.Hidden("HDMI-A-1") {
+	if len(hiddenBars(set)) != 0 {
 		t.Fatal("bar-show left a bar hidden")
 	}
-	if len(applied) != 4 {
-		t.Errorf("the bars were applied %d times, want once per press and none per release", len(applied))
+	if published != 4 {
+		t.Errorf("the bars changed %d times, want once per press and none per release", published)
 	}
 }
 
 func TestAShortcutPressReachesItsPanelWithoutAllocating(t *testing.T) {
 	f := &fakeShortcuts{presses: map[string]func(bool, uint64){}}
 	opened := 0
-	stop := registerShellShortcuts(f.register, shellShortcuts(func() { opened++ }, func() {}, shellipc.NewState(nil)))
+	stop := registerShellShortcuts(f.register, shellShortcuts(func() { opened++ }, func() {}, &surfaceSet[config.BarLayout]{}))
 	defer stop()
 	press := f.presses["launcher"]
 	if allocs := testing.AllocsPerRun(100, func() { press(true, 1) }); allocs != 0 {

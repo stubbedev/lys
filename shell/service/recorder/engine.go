@@ -45,7 +45,7 @@ const audioFragment = audioRate / 100
 var errNoFocusedOutput = errors.New("recorder: the compositor reports no focused output")
 
 // ErrPickerCancelled is a start the user dismissed at the picker.
-var ErrPickerCancelled = dbusx.ErrCancelled.Saying("recorder: nothing was picked to record")
+var ErrPickerCancelled = dbusx.ErrCancelled.Errorf("recorder: nothing was picked to record")
 
 // Picker shows the share picker: sharepicker.Client.
 type Picker interface {
