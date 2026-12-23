@@ -59,50 +59,6 @@ func NewNetworkGroup(svc NetworkService) *NetworkGroup { return &NetworkGroup{sv
 func (g *NetworkGroup) Name() string              { return "network" }
 func (g *NetworkGroup) Resources() []mcp.Resource { return nil }
 
-func networkStatusName(s network.Status) string {
-	switch s {
-	case network.StatusConnected:
-		return "connected"
-	case network.StatusConnecting:
-		return "connecting"
-	}
-	return "disconnected"
-}
-
-func networkConnectivityName(c network.Connectivity) string {
-	switch c {
-	case network.ConnectivityNone:
-		return "none"
-	case network.ConnectivityPortal:
-		return "portal"
-	case network.ConnectivityLimited:
-		return "limited"
-	case network.ConnectivityFull:
-		return "full"
-	case network.ConnectivitySite:
-		return "site"
-	}
-	return "unknown"
-}
-
-func networkPrimaryName(c network.ConnectionType) string {
-	switch c {
-	case network.ConnectionWifi:
-		return "wifi"
-	case network.ConnectionWired:
-		return "wired"
-	case network.ConnectionVPN:
-		return "vpn"
-	case network.ConnectionWireGuard:
-		return "wireguard"
-	case network.ConnectionBluetooth:
-		return "bluetooth"
-	case network.ConnectionOther:
-		return "other"
-	}
-	return "none"
-}
-
 func networkLinkDetails(d network.LinkDetails) map[string]any {
 	out := map[string]any{"hardware_address": d.HardwareAddress, "gateway": d.Gateway, "dns": d.DNS, "ip6": d.IP6}
 	return out
@@ -155,12 +111,12 @@ func (g *NetworkGroup) Tools() []mcp.Tool {
 				}
 				out := map[string]any{
 					"wifi_enabled":   st.WifiEnabled,
-					"primary":        networkPrimaryName(st.Primary),
-					"connectivity":   networkConnectivityName(st.Connectivity),
+					"primary":        st.Primary.String(),
+					"connectivity":   st.Connectivity.String(),
 					"has_wifi":       st.HasWifi,
 					"has_wired":      st.HasWired,
-					"wifi":           networkStatusName(st.Wifi),
-					"wired":          networkStatusName(st.Wired),
+					"wifi":           st.Wifi.String(),
+					"wired":          st.Wired.String(),
 					"wifi_ssid":      st.WifiSSID,
 					"wifi_strength":  st.WifiStrength,
 					"wifi_frequency": st.WifiFrequency,

@@ -15,9 +15,9 @@ import (
 )
 
 var hiddenProblems = map[error]string{
-	network.ErrHiddenNameEmpty:      "settings-wifi-hidden-name-empty",
-	network.ErrHiddenNameTooLong:    "settings-wifi-hidden-name-long",
-	network.ErrHiddenPasswordNeeded: "settings-wifi-hidden-password-needed",
+	network.ErrHiddenNameEmpty:   "settings-wifi-hidden-name-empty",
+	network.ErrHiddenNameTooLong: "settings-wifi-hidden-name-long",
+	network.ErrPasswordNeeded:    "settings-wifi-hidden-password-needed",
 }
 
 var hiddenSecurities = []network.SecurityType{network.SecurityNone, network.SecurityWPA2, network.SecurityWPA3, network.SecurityWEP, network.SecurityEnterprise}
@@ -271,7 +271,7 @@ func (p *networkPanel) hiddenForm() widget.Widget {
 		}
 		pass := password.Text()
 		if net.Security().RequiresPassword() && pass == "" {
-			p.fail(network.ErrHiddenPasswordNeeded)
+			p.fail(network.ErrPasswordNeeded)
 			return
 		}
 		p.pending = net.Name()

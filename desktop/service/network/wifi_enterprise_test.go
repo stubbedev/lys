@@ -228,8 +228,8 @@ func TestAHiddenEnterpriseNetworkJoinsBySignInOrSavedProfileOnly(t *testing.T) {
 	if _, err := w.JoinHiddenEnterprise(t.Context(), hiddenNetwork(t, "lab", SecurityWPA2), eapSettings(t, peapInput())); !errors.Is(err, ErrNotEnterprise) {
 		t.Errorf("an EAP sign-in to a hidden WPA2 network = %v, want %v", err, ErrNotEnterprise)
 	}
-	if _, err := w.JoinHidden(t.Context(), hiddenNetwork(t, "other", SecurityEnterprise), ""); !errors.Is(err, ErrHiddenEnterprise) {
-		t.Errorf("an unsaved hidden enterprise network without a sign-in = %v, want %v", err, ErrHiddenEnterprise)
+	if _, err := w.JoinHidden(t.Context(), hiddenNetwork(t, "other", SecurityEnterprise), ""); !errors.Is(err, ErrEnterpriseSignIn) {
+		t.Errorf("an unsaved hidden enterprise network without a sign-in = %v, want %v", err, ErrEnterpriseSignIn)
 	}
 	if _, err := w.JoinHidden(t.Context(), hiddenNetwork(t, "corp", SecurityEnterprise), "a password"); !errors.Is(err, ErrEnterprisePassword) {
 		t.Errorf("a password alone for a hidden enterprise network = %v, want %v", err, ErrEnterprisePassword)

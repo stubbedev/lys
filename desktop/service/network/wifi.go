@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -181,7 +180,9 @@ type AccessPoint struct {
 }
 
 // Name is the SSID as text, invalid UTF-8 replaced.
-func (ap AccessPoint) Name() string { return strings.ToValidUTF8(string(ap.SSID), "�") }
+func (ap AccessPoint) Name() string { return networkName(ap.SSID) }
+
+func networkName(ssid []byte) string { return strings.ToValidUTF8(string(ssid), "�") }
 
 // Wifi is the wireless device and its controls.
 type Wifi struct {
@@ -322,7 +323,7 @@ func (w *Wifi) KnownSSIDs() map[string]bool {
 	known := map[string]bool{}
 	for _, p := range w.settings.Profiles() {
 		if p.SSID != nil {
-			known[strings.ToValidUTF8(string(p.SSID), "�")] = true
+			known[p.NetworkName()] = true
 		}
 	}
 	return known
@@ -355,10 +356,8 @@ const MaxSSIDBytes = 32
 
 // Hidden network refusals.
 var (
-	ErrHiddenNameEmpty      = errors.New("a hidden network needs a name")
-	ErrHiddenNameTooLong    = errors.New("a network name is at most 32 bytes")
-	ErrHiddenEnterprise     = errors.New("an unsaved hidden enterprise network signs in with EAP settings")
-	ErrHiddenPasswordNeeded = errors.New("a secured hidden network needs a password")
+	ErrHiddenNameEmpty   = errors.New("a hidden network needs a name")
+	ErrHiddenNameTooLong = errors.New("a network name is at most 32 bytes")
 )
 
 // HiddenNetwork is a network that does not broadcast its name, as the
@@ -398,9 +397,9 @@ func (w *Wifi) JoinHidden(ctx context.Context, net HiddenNetwork, password strin
 	case net.security == SecurityEnterprise && password != "":
 		return "", fmt.Errorf("%w: %q", ErrEnterprisePassword, net.Name())
 	case net.security == SecurityEnterprise && !saved:
-		return "", fmt.Errorf("%w: %q", ErrHiddenEnterprise, net.Name())
+		return "", fmt.Errorf("%w: %q", ErrEnterpriseSignIn, net.Name())
 	case net.security.RequiresPassword() && password == "" && !saved:
-		return "", fmt.Errorf("%w: %q", ErrHiddenPasswordNeeded, net.Name())
+		return "", fmt.Errorf("%w: %q", ErrPasswordNeeded, net.Name())
 	}
 	return w.join(ctx, wifiTarget{ssid: net.ssid, specific: rootPath, profile: hiddenWifiProfile(net)}, passwordSecurity(net.security, password))
 }
@@ -560,7 +559,7 @@ type ConnectError struct {
 }
 
 func (e *ConnectError) Error() string {
-	return "wifi connection failed (reason " + strconv.FormatUint(uint64(e.Reason), 10) + ")"
+	return fmt.Sprintf("wifi connection failed: %v (reason %d)", e.Failure, e.Reason)
 }
 
 // ConnectTimeout is how long a connect is watched (CONNECTION_TIMEOUT).
@@ -600,43 +599,19 @@ func (w *Wifi) JoinHiddenAndWait(ctx context.Context, net HiddenNetwork, passwor
 func (w *Wifi) watchJoin(ctx context.Context, progress func(DeviceState), join func(context.Context) error) error {
 	ctx, cancel := context.WithTimeout(ctx, ConnectTimeout)
 	defer cancel()
-	transitions := make(chan deviceTransition, 32)
-	watch, err := dbusx.WatchSignals(ctx, w.nm.conn, dbusx.FromOwner(networkmanager.BusName),
-		logutil.Logged("network"),
-		dbusx.On(deviceStateChanged, w.Device, func(change deviceTransition, _ dbus.Sequence) error {
-			select {
-			case transitions <- change:
-			case <-ctx.Done():
-			}
-			return nil
-		}))
-	if err != nil {
-		return fmt.Errorf("cannot watch the device: %w", err)
-	}
-	defer func() {
-		cancel()
-		if err := watch.Stop(); err != nil && !errors.Is(err, dbusx.ErrDisconnected) {
-			log.Printf("network: %v", err)
-		}
-	}()
-	if err := join(ctx); err != nil {
-		return err
-	}
 	j := joinWatch{progress: progress}
-	for {
-		select {
-		case <-ctx.Done():
-			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				return &ConnectError{Failure: FailureTimeout}
-			}
-			return ctx.Err()
-		case change := <-transitions:
-			done, err := j.step(DeviceState(change.New), DeviceReason(change.Reason))
-			if done {
-				return err
-			}
-		}
+	err := follow(ctx, w.nm.conn,
+		func(deliver func(deviceTransition) error) dbusx.Route {
+			return dbusx.On(deviceStateChanged, w.Device, func(change deviceTransition, _ dbus.Sequence) error { return deliver(change) })
+		},
+		join,
+		func(change deviceTransition) (bool, error) {
+			return j.step(DeviceState(change.New), DeviceReason(change.Reason))
+		})
+	if errors.Is(err, context.DeadlineExceeded) {
+		return &ConnectError{Failure: FailureTimeout}
 	}
+	return err
 }
 
 // joinWatch follows the device through one join. Transitions before

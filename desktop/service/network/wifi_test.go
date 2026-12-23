@@ -295,8 +295,8 @@ func TestAnOpenHiddenNetworkGetsNoSecurity(t *testing.T) {
 
 func TestASecuredHiddenNetworkNeedsAPasswordUnlessSaved(t *testing.T) {
 	fx, w := wifiFixture(t, withProfiles(wifiConnection("lab-uuid", "Lab", []byte("lab"))))
-	if _, err := w.JoinHidden(t.Context(), hiddenNetwork(t, "other", SecurityWPA2), ""); !errors.Is(err, ErrHiddenPasswordNeeded) {
-		t.Errorf("an unsaved secured network without a password = %v, want %v", err, ErrHiddenPasswordNeeded)
+	if _, err := w.JoinHidden(t.Context(), hiddenNetwork(t, "other", SecurityWPA2), ""); !errors.Is(err, ErrPasswordNeeded) {
+		t.Errorf("an unsaved secured network without a password = %v, want %v", err, ErrPasswordNeeded)
 	}
 	if _, err := w.JoinHidden(t.Context(), hiddenNetwork(t, "lab", SecurityWPA2), ""); err != nil {
 		t.Fatalf("the saved network: %v", err)

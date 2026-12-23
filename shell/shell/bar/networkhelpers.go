@@ -1,7 +1,6 @@
 package bar
 
 import (
-	"cmp"
 	"slices"
 	"strconv"
 
@@ -74,30 +73,13 @@ func formatWiredSpeed(mbps uint32) string {
 // sortedUniqueAccessPoints is one entry per SSID (the strongest),
 // hidden networks and the connected SSID dropped, strongest first.
 func sortedUniqueAccessPoints(aps []network.AccessPoint, connected string, known map[string]bool) []apSnapshot {
-	best := map[string]apSnapshot{}
-	for _, ap := range aps {
-		ssid := ap.Name()
-		if len(ap.SSID) == 0 {
-			continue
+	strongest := network.Strongest(aps)
+	out := make([]apSnapshot, 0, len(strongest))
+	for _, ap := range strongest {
+		if ssid := ap.Name(); ssid != connected {
+			out = append(out, apSnapshot{ssid: ssid, strength: ap.Strength, security: ap.Security, path: ap.Path, known: known[ssid]})
 		}
-		if ssid == connected && connected != "" {
-			continue
-		}
-		if cur, ok := best[ssid]; ok && ap.Strength <= cur.strength {
-			continue
-		}
-		best[ssid] = apSnapshot{ssid: ssid, strength: ap.Strength, security: ap.Security, path: ap.Path, known: known[ssid]}
 	}
-	out := make([]apSnapshot, 0, len(best))
-	for _, s := range best {
-		out = append(out, s)
-	}
-	slices.SortStableFunc(out, func(a, b apSnapshot) int {
-		if c := cmp.Compare(b.strength, a.strength); c != 0 {
-			return c
-		}
-		return cmp.Compare(a.ssid, b.ssid)
-	})
 	return out
 }
 
