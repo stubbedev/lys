@@ -110,12 +110,12 @@ func TestAnAVIFSequenceIsAnAnimation(t *testing.T) {
 		return err
 	})
 	a, ok := img.(*render.Animation)
-	if !ok || len(a.Frames) != 3 || a.Loops != 3 {
+	if !ok || a.Len() != 3 || a.Loops() != 3 {
 		t.Fatalf("animated.avif decodes as %T %+v", img, img)
 	}
 	for i, want := range []time.Duration{100 * time.Millisecond, 300 * time.Millisecond, 200 * time.Millisecond} {
-		if a.Frames[i].Delay != want || a.Frames[i].Image.Bounds() != image.Rect(0, 0, 32, 24) {
-			t.Errorf("frame %d shows %v for %v", i, a.Frames[i].Image.Bounds(), a.Frames[i].Delay)
+		if a.Delay(i) != want || a.Frames()[i].Bounds() != image.Rect(0, 0, 32, 24) {
+			t.Errorf("frame %d shows %v for %v", i, a.Frames()[i].Bounds(), a.Delay(i))
 		}
 	}
 	if est < got || est > 3*got {

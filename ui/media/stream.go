@@ -216,6 +216,20 @@ func (s *Stream) Frame() render.VersionedImage {
 	return render.VersionedImage{RGBA: s.cur.img, ID: s.cur.id, Version: s.frameSeq}
 }
 
+// Picture identifies the picture Frame shows, the same each time a
+// StillSource or a PictureSource shows it, and zero for a video's: what
+// is made of one, a raster of it at another size, serves whenever it
+// shows again.
+func (s *Stream) Picture() render.ImageID {
+	switch {
+	case s.cur == nil:
+		return 0
+	case s.cur.still:
+		return s.cur.id
+	}
+	return s.cur.picture
+}
+
 // YUV reports the colour of the frames FrameYUV returns, false when
 // the source decodes no YUV and FrameYUV returns nil.
 func (s *Stream) YUV() (YUVColor, bool) {

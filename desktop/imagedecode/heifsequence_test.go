@@ -33,16 +33,16 @@ func TestAHEIFSequenceIsAnAnimation(t *testing.T) {
 		return err
 	})
 	a, ok := img.(*render.Animation)
-	if !ok || len(a.Frames) != 3 || a.Loops != 0 {
+	if !ok || a.Len() != 3 || a.Loops() != 0 {
 		t.Fatalf("the sequence decodes as %T %+v, want an animation of 3 frames played for ever", img, img)
 	}
 	var lumas []uint8
 	for i, want := range []time.Duration{100 * time.Millisecond, 300 * time.Millisecond, animationMinDelay} {
-		f := a.Frames[i]
-		if f.Delay != want || f.Image.Bounds() != image.Rect(0, 0, w, h) {
-			t.Errorf("frame %d shows %v for %v, want %v for %v", i, f.Image.Bounds(), f.Delay, image.Rect(0, 0, w, h), want)
+		f := a.Frames()[i]
+		if a.Delay(i) != want || f.Bounds() != image.Rect(0, 0, w, h) {
+			t.Errorf("frame %d shows %v for %v, want %v for %v", i, f.Bounds(), a.Delay(i), image.Rect(0, 0, w, h), want)
 		}
-		lumas = append(lumas, rgba(f.Image, w/2, h/2).G)
+		lumas = append(lumas, rgba(f, w/2, h/2).G)
 	}
 	if lumas[0] >= lumas[2] || lumas[2] >= lumas[1] {
 		t.Errorf("the frames' centres are %v, want them dark, light and between, in order", lumas)

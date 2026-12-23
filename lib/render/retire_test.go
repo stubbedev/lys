@@ -43,6 +43,21 @@ func TestRetireWaitsForTheListsOpenBeforeIt(t *testing.T) {
 	}
 }
 
+// A free that ran is let go of with all it holds.
+func TestAFreeThatRanIsLetGo(t *testing.T) {
+	var f fence
+	rec := f.newRecorder(4, 4, DeviceScale{Num: 1, Denom: 1})
+	for range 3 {
+		f.retire(func() {})
+	}
+	rec.Recording().End()
+	for i, r := range f.retired[:cap(f.retired)] {
+		if r.free != nil {
+			t.Errorf("the queue still holds free %d", i)
+		}
+	}
+}
+
 // Ending an ended List does nothing, and recording into or playing an
 // ended List panics: the rasters it held may be freed.
 func TestEndedListRefusesUse(t *testing.T) {

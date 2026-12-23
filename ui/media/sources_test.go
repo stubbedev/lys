@@ -20,15 +20,11 @@ func solid(c color.RGBA) *image.RGBA {
 }
 
 func TestAnimationPlaysItsFramesOnTheirDelays(t *testing.T) {
-	a := &render.Animation{Frames: []render.AnimFrame{
-		{Image: render.NewStillImage(solid(color.RGBA{1, 0, 0, 255})), Delay: 100 * time.Millisecond},
-		{Image: render.NewStillImage(solid(color.RGBA{2, 0, 0, 255})), Delay: 50 * time.Millisecond},
-		{Image: render.NewStillImage(solid(color.RGBA{3, 0, 0, 255})), Delay: 200 * time.Millisecond},
-	}}
-	src, err := NewAnimation(a)
-	if err != nil {
-		t.Fatal(err)
-	}
+	src := NewAnimation(animationOf(t,
+		render.AnimFrame{Image: render.NewStillImage(solid(color.RGBA{1, 0, 0, 255})), Delay: 100 * time.Millisecond},
+		render.AnimFrame{Image: render.NewStillImage(solid(color.RGBA{2, 0, 0, 255})), Delay: 50 * time.Millisecond},
+		render.AnimFrame{Image: render.NewStillImage(solid(color.RGBA{3, 0, 0, 255})), Delay: 200 * time.Millisecond},
+	))
 	if i := src.Info(); i.Width != 2 || i.Height != 1 || i.Duration != 350*time.Millisecond {
 		t.Errorf("info %+v", i)
 	}
@@ -50,15 +46,6 @@ func TestAnimationPlaysItsFramesOnTheirDelays(t *testing.T) {
 	}
 	if _, err := framesOf(t, src).ReadFrame(image.NewRGBA(image.Rect(0, 0, 3, 3))); err == nil {
 		t.Error("a wrong-size buffer was filled")
-	}
-	for _, bad := range []*render.Animation{
-		{},
-		{Frames: []render.AnimFrame{a.Frames[0], {Image: a.Frames[1].Image}}},
-		{Frames: []render.AnimFrame{{Image: a.Frames[0].Image, Delay: -time.Millisecond}}},
-	} {
-		if _, err := NewAnimation(bad); err == nil {
-			t.Errorf("animation %+v accepted", bad.Frames)
-		}
 	}
 }
 

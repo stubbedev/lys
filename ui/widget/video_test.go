@@ -39,15 +39,20 @@ func testStream(t *testing.T, frames int) *media.Stream {
 
 func streamOf(t *testing.T, img *image.RGBA, frames int) *media.Stream {
 	t.Helper()
-	a := &render.Animation{}
+	shown := make([]render.AnimFrame, 0, frames)
 	for range frames {
-		a.Frames = append(a.Frames, render.AnimFrame{Image: render.NewStillImage(img), Delay: 100 * time.Millisecond})
+		shown = append(shown, render.AnimFrame{Image: render.NewStillImage(img), Delay: 100 * time.Millisecond})
 	}
-	src, err := media.NewAnimation(a)
+	a, err := render.NewAnimation(shown, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := media.NewStream(pumpClock(t), src, "test")
+	return streamAnimation(t, a)
+}
+
+func streamAnimation(t *testing.T, a *render.Animation) *media.Stream {
+	t.Helper()
+	s := media.NewStream(pumpClock(t), media.NewAnimation(a), "test")
 	t.Cleanup(func() {
 		s.Close()
 		if err := s.Wait(); err != nil {

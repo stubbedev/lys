@@ -1,55 +1,102 @@
 package render
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
-	"image/draw"
-	"image/gif"
-	_ "image/jpeg" // still-image decoders for DecodeImage
+	_ "image/gif"  // still-image decoders for DecodeImage
+	_ "image/jpeg" // (GIF, JPEG, PNG)
 	_ "image/png"
 	"time"
 
-	"github.com/kettek/apng"
 	_ "golang.org/x/image/webp" // still WebP (lossy and lossless)
+
+	"github.com/stubbedev/lys/lib/intconv"
 )
 
-// Animation is a decoded animated image (GIF, APNG): every frame fully
-// composited over the canvas with how long it shows, and how many times
-// the sequence plays (0: forever). It is an image.Image as its first
-// frame, so every still-image path - sizing, a static paint, a cache -
-// takes it unchanged; an animating painter steps through Frames. Each
-// frame is a still image with its own identity, shared by every
-// painter of the animation, so a GPU renderer keeps one texture per
-// frame however many widgets show it.
+// Animation is an animated image (GIF, APNG, or a sequence a caller
+// decoded): its frames as they show, composited over the canvas, how
+// long each shows, and how many times the sequence plays (0: forever).
+// It is an image.Image as its first frame, so every still-image path -
+// sizing, a static paint, a cache - takes it unchanged; a painter
+// steps through the frames with a Player of its own, a reader copying
+// them out with a Decoder.
+//
+// It never changes, and any number of painters share it. A small one
+// holds every frame composited, each a still image with its own
+// identity, so a GPU renderer keeps one texture per frame however many
+// widgets show it. One whose frames would take more than its file and
+// a few canvases holds the file and its first frame,
+// and each Player and Decoder composites the others as they show.
 type Animation struct {
-	Frames []AnimFrame
-	Loops  int
+	loops   int
+	delays  []time.Duration
+	first   StillImage
+	frames  []StillImage
+	encoded *encodedFrames
 }
 
-// AnimFrame is one frame of an [Animation]: its picture and how long
-// it shows.
+// AnimFrame is one decoded frame of an animation: its picture and how
+// long it shows.
 type AnimFrame struct {
 	Image StillImage
 	Delay time.Duration
+}
+
+// NewAnimation is the animation of frames, each composited already and
+// shown for more than no time, played loops times (0: forever).
+func NewAnimation(frames []AnimFrame, loops int) (*Animation, error) {
+	if len(frames) == 0 {
+		return nil, errors.New("render: an animation has no frames")
+	}
+	a := &Animation{loops: loops, first: frames[0].Image, frames: make([]StillImage, len(frames)), delays: make([]time.Duration, len(frames))}
+	for i, f := range frames {
+		if f.Delay <= 0 {
+			return nil, fmt.Errorf("render: animation frame %d has delay %v", i, f.Delay)
+		}
+		a.frames[i], a.delays[i] = f.Image, f.Delay
+	}
+	return a, nil
 }
 
 // ColorModel implements image.Image (the first frame's).
 func (a *Animation) ColorModel() color.Model { return color.RGBAModel }
 
 // Bounds implements image.Image: the canvas.
-func (a *Animation) Bounds() image.Rectangle { return a.Frames[0].Image.Bounds() }
+func (a *Animation) Bounds() image.Rectangle { return a.first.Bounds() }
 
 // At implements image.Image: the first frame.
-func (a *Animation) At(x, y int) color.Color { return a.Frames[0].Image.At(x, y) }
+func (a *Animation) At(x, y int) color.Color { return a.first.At(x, y) }
 
-// PixelBytes is the frames' combined pixel cost, what a byte-budget
-// cache charges for the animation.
+// Len is how many frames the animation has.
+func (a *Animation) Len() int { return len(a.delays) }
+
+// Loops is how many times the animation plays, 0 for ever.
+func (a *Animation) Loops() int { return a.loops }
+
+// Delay is how long frame i shows.
+func (a *Animation) Delay(i int) time.Duration { return a.delays[i] }
+
+// First is the first frame.
+func (a *Animation) First() StillImage { return a.first }
+
+// Frames are the composited frames of an animation that holds them all,
+// nil for one that composites them as they show.
+func (a *Animation) Frames() []StillImage { return a.frames }
+
+// PixelBytes is what the animation holds, its composited frames or its
+// first one and the encoded file: what a byte-budget cache charges for
+// it.
 func (a *Animation) PixelBytes() int {
+	if a.encoded != nil {
+		return len(a.first.Pix) + a.encoded.fileBytes
+	}
 	n := 0
-	for _, f := range a.Frames {
-		n += len(f.Image.Pix)
+	for _, f := range a.frames {
+		n += len(f.Pix)
 	}
 	return n
 }
@@ -63,18 +110,20 @@ const (
 	apngMinDelay = 10 * time.Millisecond
 )
 
+// ErrNotAnimation is a file AnimationBytes finds no animation in.
+var ErrNotAnimation = errors.New("render: not an animation")
+
+// PNGMagic is what every PNG file, an APNG among them, starts with.
+const PNGMagic = "\x89PNG\r\n\x1a\n"
+
 // DecodeImage decodes image bytes: an animated GIF or APNG to an
-// *Animation, anything else (PNG, JPEG, GIF, still WebP) to a still
-// image. Animated WebP is not decoded: golang.org/x/image/webp, the
-// pure-Go decoder, reads still images only.
+// *Animation, which may read data for as long as it lives, anything
+// else (PNG, JPEG, GIF, still WebP) to a still image. Animated WebP is
+// not decoded: golang.org/x/image/webp, the pure-Go decoder, reads
+// still images only.
 func DecodeImage(data []byte) (image.Image, error) {
-	switch {
-	case bytes.HasPrefix(data, []byte("GIF8")):
-		if a, err := decodeGIF(data); err == nil && len(a.Frames) > 1 {
-			return a, nil
-		}
-	case bytes.HasPrefix(data, []byte("\x89PNG")) && bytes.Contains(data[:min(len(data), 4096)], []byte("acTL")):
-		if a, err := decodeAPNG(data); err == nil && len(a.Frames) > 1 {
+	if frames, err := openAnimation(data); err == nil {
+		if a, err := frames.animation(); err == nil {
 			return a, nil
 		}
 	}
@@ -82,96 +131,53 @@ func DecodeImage(data []byte) (image.Image, error) {
 	return img, err
 }
 
-// decodeGIF composites a GIF's frames with their disposal methods.
-func decodeGIF(data []byte) (*Animation, error) {
-	g, err := gif.DecodeAll(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	canvas := image.NewRGBA(image.Rect(0, 0, g.Config.Width, g.Config.Height))
-	a := &Animation{Loops: gifLoops(g.LoopCount)}
-	for i, fr := range g.Image {
-		var restore *image.RGBA
-		disposal := byte(0)
-		if i < len(g.Disposal) {
-			disposal = g.Disposal[i]
-		}
-		if disposal == gif.DisposalPrevious {
-			restore = cloneRGBA(canvas)
-		}
-		draw.Draw(canvas, fr.Bounds(), fr, fr.Bounds().Min, draw.Over)
-		d := gifZeroDelay
-		if i < len(g.Delay) && g.Delay[i] > 0 {
-			d = max(time.Duration(g.Delay[i])*10*time.Millisecond, gifMinDelay)
-		}
-		a.Frames = append(a.Frames, AnimFrame{Image: NewStillImage(cloneRGBA(canvas)), Delay: d})
-		switch disposal {
-		case gif.DisposalBackground:
-			draw.Draw(canvas, fr.Bounds(), image.Transparent, image.Point{}, draw.Src)
-		case gif.DisposalPrevious:
-			canvas = restore
-		}
-	}
-	return a, nil
-}
-
-// gifLoops maps the GIF loop count (0 forever, -1 once, n: n more
-// times) onto Animation.Loops (0 forever, else total plays).
-func gifLoops(n int) int {
+// openAnimation is the frames of the animated GIF or APNG data.
+func openAnimation(data []byte) (*encodedFrames, error) {
 	switch {
-	case n == 0:
-		return 0
-	case n < 0:
-		return 1
+	case bytes.HasPrefix(data, []byte("GIF8")):
+		return openGIF(data)
+	case bytes.HasPrefix(data, []byte("\x89PNG")) && bytes.Contains(data[:min(len(data), 4096)], []byte("acTL")):
+		return openAPNG(data)
 	}
-	return n + 1
+	return nil, ErrNotAnimation
 }
 
-// decodeAPNG composites an APNG's frames with their blend and dispose
-// operations; a default image that is not part of the animation is
-// skipped.
-func decodeAPNG(data []byte) (*Animation, error) {
-	p, err := apng.DecodeAll(bytes.NewReader(data))
+// AnimationBytes is what the animated GIF or APNG r holds from its start
+// takes beside its file, decoded by DecodeImage and playing in one
+// view, read from its blocks or chunks before any pixel is. A file of
+// any other format, of one frame, or whose structure does not follow
+// to its end is ErrNotAnimation.
+func AnimationBytes(r *bufio.Reader) (uint64, error) {
+	magic, err := r.Peek(len(PNGMagic))
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-	if len(p.Frames) == 0 {
-		return nil, errors.New("render: apng without frames")
+	scan := &fileScanner{r: r}
+	var layout animationLayout
+	switch {
+	case bytes.HasPrefix(magic, []byte("GIF8")):
+		var g *gifFile
+		if g, err = scanGIF(scan); err == nil {
+			layout = g.animationLayout
+		}
+	case string(magic) == PNGMagic:
+		var p *apngFile
+		if p, err = scanAPNG(scan); err == nil {
+			layout = p.animationLayout
+		}
+	default:
+		err = ErrNotAnimation
 	}
-	size := p.Frames[0].Image.Bounds()
-	canvas := image.NewRGBA(image.Rect(0, 0, size.Dx(), size.Dy()))
-	a := &Animation{Loops: int(p.LoopCount)}
-	for _, fr := range p.Frames {
-		if fr.IsDefault {
-			continue
-		}
-		r := fr.Image.Bounds().Sub(fr.Image.Bounds().Min).Add(image.Pt(fr.XOffset, fr.YOffset))
-		var restore *image.RGBA
-		if fr.DisposeOp == apng.DISPOSE_OP_PREVIOUS {
-			restore = cloneRGBA(canvas)
-		}
-		op := draw.Over
-		if fr.BlendOp == apng.BLEND_OP_SOURCE {
-			op = draw.Src
-		}
-		draw.Draw(canvas, r, fr.Image, fr.Image.Bounds().Min, op)
-		a.Frames = append(a.Frames, AnimFrame{Image: NewStillImage(cloneRGBA(canvas)), Delay: max(time.Duration(fr.GetDelay()*float64(time.Second)), apngMinDelay)})
-		switch fr.DisposeOp {
-		case apng.DISPOSE_OP_BACKGROUND:
-			draw.Draw(canvas, r, image.Transparent, image.Point{}, draw.Src)
-		case apng.DISPOSE_OP_PREVIOUS:
-			canvas = restore
-		}
+	if err != nil {
+		return 0, err
 	}
-	if len(a.Frames) == 0 {
-		return nil, errors.New("render: apng without animation frames")
+	if len(layout.steps) < 2 {
+		return 0, ErrNotAnimation
 	}
-	return a, nil
-}
-
-// cloneRGBA copies an RGBA image.
-func cloneRGBA(m *image.RGBA) *image.RGBA {
-	c := image.NewRGBA(m.Rect)
-	copy(c.Pix, m.Pix)
-	return c
+	canvas := layout.canvasBytes()
+	held := uint64(playingCanvases)
+	if layout.keepsEveryFrame(scan.at) {
+		held = intconv.Must[uint64](len(layout.steps))
+	}
+	return intconv.AddSat(intconv.MulSat(held+1, canvas), layout.decodeBytes), nil
 }

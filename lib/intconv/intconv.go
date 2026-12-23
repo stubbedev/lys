@@ -1,15 +1,16 @@
 // Package intconv converts between integer types without silent
 // wraparound: Exact refuses a value the target cannot hold, Must
 // panics on one, Clamp saturates it, and Duration scales a count into
-// a time.Duration. Uint32Bits, Uint64Bits, Int32Bits and Int64Bits
-// reinterpret two's-complement bits, where a wire format means exactly
-// that.
+// a time.Duration. MulSat and AddSat saturate a product and a sum.
+// Uint32Bits, Uint64Bits, Int32Bits and Int64Bits reinterpret
+// two's-complement bits, where a wire format means exactly that.
 package intconv
 
 import (
 	"errors"
 	"fmt"
 	"math"
+	"math/bits"
 	"reflect"
 	"time"
 )
@@ -134,4 +135,22 @@ func Int64Bits(v uint64) int64 {
 		x += math.MinInt64
 	}
 	return x
+}
+
+// MulSat is a*b, the largest uint64 when the product does not fit.
+func MulSat(a, b uint64) uint64 {
+	hi, lo := bits.Mul64(a, b)
+	if hi != 0 {
+		return math.MaxUint64
+	}
+	return lo
+}
+
+// AddSat is a+b, the largest uint64 when the sum does not fit.
+func AddSat(a, b uint64) uint64 {
+	sum, carry := bits.Add64(a, b, 0)
+	if carry != 0 {
+		return math.MaxUint64
+	}
+	return sum
 }

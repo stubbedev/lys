@@ -1,7 +1,6 @@
 package media
 
 import (
-	"errors"
 	"fmt"
 	"image"
 	"io"
@@ -11,56 +10,109 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 )
 
-type animationSource struct {
-	frames []render.StillImage
+// animationClock is an animation's frames in time: when each starts,
+// and which is read next.
+type animationClock struct {
+	size   image.Point
 	starts []time.Duration
 	total  time.Duration
 	next   int
 }
 
+func newAnimationClock(a *render.Animation) animationClock {
+	c := animationClock{size: a.Bounds().Size(), starts: make([]time.Duration, a.Len())}
+	for i := range c.starts {
+		c.starts[i] = c.total
+		c.total += a.Delay(i)
+	}
+	return c
+}
+
+// advance is the frame to read and when it starts, io.EOF past the last.
+func (c *animationClock) advance() (int, time.Duration, error) {
+	if c.next >= len(c.starts) {
+		return 0, 0, io.EOF
+	}
+	i := c.next
+	c.next++
+	return i, c.starts[i], nil
+}
+
+func (c *animationClock) Info() Info {
+	return Info{Width: c.size.X, Height: c.size.Y, Duration: c.total}
+}
+
+func (c *animationClock) Seek(t time.Duration) error {
+	c.next = max(sort.Search(len(c.starts), func(i int) bool { return c.starts[i] > t })-1, 0)
+	return nil
+}
+
+func (c *animationClock) Close() error { return nil }
+
 // NewAnimation plays a decoded GIF or APNG (render.DecodeImage) as a
 // seekable source; the image's own loop count is left to the Stream's
 // SetLoop.
-func NewAnimation(a *render.Animation) (Source, error) {
-	if len(a.Frames) == 0 {
-		return nil, errors.New("media: animation has no frames")
+func NewAnimation(a *render.Animation) Source {
+	clock := newAnimationClock(a)
+	if frames := a.Frames(); frames != nil {
+		return Frames(&heldAnimation{animationClock: clock, frames: frames})
 	}
-	s := &animationSource{frames: make([]render.StillImage, len(a.Frames)), starts: make([]time.Duration, len(a.Frames))}
-	for i, f := range a.Frames {
-		if f.Delay <= 0 {
-			return nil, fmt.Errorf("media: animation frame %d has delay %v", i, f.Delay)
-		}
-		s.frames[i] = f.Image
-		s.starts[i] = s.total
-		s.total += f.Delay
+	s := &encodedAnimation{animationClock: clock, frames: a.Decoder(), pictures: make([]render.ImageID, a.Len())}
+	for i := range s.pictures {
+		s.pictures[i] = render.NewImageID()
 	}
-	return Frames(s), nil
+	return Frames(s)
 }
 
-func (s *animationSource) Info() Info {
-	b := s.frames[0].Rect
-	return Info{Width: b.Dx(), Height: b.Dy(), Duration: s.total}
+// heldAnimation is an animation holding every frame: it shows them as
+// they are.
+type heldAnimation struct {
+	animationClock
+	frames []render.StillImage
 }
 
-func (s *animationSource) ReadStill() (render.StillImage, time.Duration, error) {
-	if s.next >= len(s.frames) {
-		return render.StillImage{}, 0, io.EOF
+func (s *heldAnimation) ReadStill() (render.StillImage, time.Duration, error) {
+	i, pts, err := s.advance()
+	if err != nil {
+		return render.StillImage{}, 0, err
 	}
-	frame, pts := s.frames[s.next], s.starts[s.next]
-	s.next++
-	return frame, pts, nil
+	return s.frames[i], pts, nil
 }
 
-func (s *animationSource) ReadFrame(dst *image.RGBA) (time.Duration, error) {
+func (s *heldAnimation) ReadFrame(dst *image.RGBA) (time.Duration, error) {
 	frame, pts, err := s.ReadStill()
 	if err != nil {
 		return 0, err
 	}
-	return pts, copyStill(dst, frame)
+	return pts, copyFrame(dst, frame.RGBA)
 }
 
-// copyStill copies a still frame into a FrameSource's buffer.
-func copyStill(dst *image.RGBA, frame render.StillImage) error {
+// encodedAnimation is an animation compositing its frames as they are
+// read.
+type encodedAnimation struct {
+	animationClock
+	frames   *render.AnimationDecoder
+	pictures []render.ImageID
+	last     render.ImageID
+}
+
+func (s *encodedAnimation) ReadFrame(dst *image.RGBA) (time.Duration, error) {
+	i, pts, err := s.advance()
+	if err != nil {
+		return 0, err
+	}
+	frame, err := s.frames.Frame(i)
+	if err != nil {
+		return 0, fmt.Errorf("media: %w", err)
+	}
+	s.last = s.pictures[i]
+	return pts, copyFrame(dst, frame)
+}
+
+func (s *encodedAnimation) Picture() render.ImageID { return s.last }
+
+// copyFrame copies a frame into a FrameSource's buffer.
+func copyFrame(dst, frame *image.RGBA) error {
 	if dst.Rect.Size() != frame.Rect.Size() {
 		return fmt.Errorf("media: still frame is %v, the buffer %v", frame.Rect.Size(), dst.Rect.Size())
 	}
@@ -69,10 +121,3 @@ func copyStill(dst *image.RGBA, frame render.StillImage) error {
 	}
 	return nil
 }
-
-func (s *animationSource) Seek(t time.Duration) error {
-	s.next = max(sort.Search(len(s.starts), func(i int) bool { return s.starts[i] > t })-1, 0)
-	return nil
-}
-
-func (s *animationSource) Close() error { return nil }

@@ -8,24 +8,30 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 )
 
-func tenFrameAnimation(t *testing.T) *render.Animation {
+// animationOf is the animation of frames, played for ever.
+func animationOf(t *testing.T, frames ...render.AnimFrame) *render.Animation {
 	t.Helper()
-	a := &render.Animation{}
-	for i := range 10 {
-		rgba := image.NewRGBA(image.Rect(0, 0, 2, 2))
-		rgba.Pix[0] = byte(i)
-		a.Frames = append(a.Frames, render.AnimFrame{Image: render.NewStillImage(rgba), Delay: fakeStep})
+	a, err := render.NewAnimation(frames, 0)
+	if err != nil {
+		t.Fatal(err)
 	}
 	return a
 }
 
+func tenFrameAnimation(t *testing.T) *render.Animation {
+	t.Helper()
+	var frames []render.AnimFrame
+	for i := range 10 {
+		rgba := image.NewRGBA(image.Rect(0, 0, 2, 2))
+		rgba.Pix[0] = byte(i)
+		frames = append(frames, render.AnimFrame{Image: render.NewStillImage(rgba), Delay: fakeStep})
+	}
+	return animationOf(t, frames...)
+}
+
 func TestALoopingAnimationShowsItsOwnFramesAndCopiesNone(t *testing.T) {
 	a := tenFrameAnimation(t)
-	src, err := NewAnimation(a)
-	if err != nil {
-		t.Fatal(err)
-	}
-	play(t, src, noAudio, func(h *harness) {
+	play(t, NewAnimation(a), noAudio, func(h *harness) {
 		h.s.SetLoop(true)
 		h.s.Play()
 		h.step(0)
@@ -38,16 +44,16 @@ func TestALoopingAnimationShowsItsOwnFramesAndCopiesNone(t *testing.T) {
 				t.Fatal("no frame")
 			}
 			i := int(frame.Pix[0])
-			if frame.RGBA != a.Frames[i].Image.RGBA || frame.ID != a.Frames[i].Image.ID || frame.Version != 0 {
-				t.Fatalf("frame %d shows raster %p id %v version %d, want the animation's own %p id %v at version 0", i, frame.RGBA, frame.ID, frame.Version, a.Frames[i].Image.RGBA, a.Frames[i].Image.ID)
+			if frame.RGBA != a.Frames()[i].RGBA || frame.ID != a.Frames()[i].ID || h.s.Picture() != frame.ID || frame.Version != 0 {
+				t.Fatalf("frame %d shows raster %p id %v version %d, want the animation's own %p id %v at version 0", i, frame.RGBA, frame.ID, frame.Version, a.Frames()[i].RGBA, a.Frames()[i].ID)
 			}
 			if seq := h.s.FrameSeq(); seq != last {
 				seen[frame.ID]++
 				last = seq
 			}
 		}
-		if len(seen) != len(a.Frames) {
-			t.Errorf("played %d distinct frames over two loops, want all %d", len(seen), len(a.Frames))
+		if len(seen) != a.Len() {
+			t.Errorf("played %d distinct frames over two loops, want all %d", len(seen), a.Len())
 		}
 		for id, n := range seen {
 			if n < 2 {

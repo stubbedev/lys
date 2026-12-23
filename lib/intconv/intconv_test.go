@@ -191,3 +191,22 @@ func TestBitsRoundTrip(t *testing.T) {
 }
 
 func second[T any](_ T, err error) error { return err }
+
+func TestSaturatingArithmetic(t *testing.T) {
+	const top = math.MaxUint64
+	for _, c := range []struct{ a, b, product, sum uint64 }{
+		{0, top, 0, top},
+		{1, top, top, top},
+		{2, top, top, top},
+		{3, 5, 15, 8},
+		{1 << 32, 1 << 32, top, 1 << 33},
+		{1 << 32, 1<<32 - 1, top - (1<<32 - 1), 1<<33 - 1},
+	} {
+		if got := MulSat(c.a, c.b); got != c.product {
+			t.Errorf("MulSat(%d, %d) = %d, want %d", c.a, c.b, got, c.product)
+		}
+		if got := AddSat(c.a, c.b); got != c.sum {
+			t.Errorf("AddSat(%d, %d) = %d, want %d", c.a, c.b, got, c.sum)
+		}
+	}
+}

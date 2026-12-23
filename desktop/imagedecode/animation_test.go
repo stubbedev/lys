@@ -7,6 +7,7 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"runtime"
 	"testing"
 
 	"github.com/kettek/apng"
@@ -52,31 +53,67 @@ func apngOf(t *testing.T, w, h, frames int) []byte {
 	return buf.Bytes()
 }
 
-// An animated GIF or APNG is sized before it decodes, covering what
-// decoding every frame as render.DecodeImage does allocates, up to the
-// decoders' fixed buffers, without overstating it by more than the
-// frames' stored form.
-func TestAnimationBytesCoversDecodingEveryFrame(t *testing.T) {
-	const w, h, frames = 301, 203, 12
-	const slack = 256 << 10
-	for name, data := range map[string][]byte{"gif": gifOf(t, w, h, frames), "apng": apngOf(t, w, h, frames)} {
-		est, animated, err := AnimationBytes(bytes.NewReader(data))
+// An animated GIF or APNG is sized before it decodes, covering what it
+// holds beside its file while it plays, whether it holds every frame or
+// composites them as they show, without overstating it by more than
+// what decoding a frame and restoring one take.
+func TestAnimationBytesCoversPlayingIt(t *testing.T) {
+	const slack = 128 << 10
+	for _, c := range []struct {
+		name         string
+		data         []byte
+		w, h, frames int
+		keeps        bool
+	}{
+		{"long gif", gifOf(t, 501, 403, 12), 501, 403, 12, false},
+		{"long apng", apngOf(t, 501, 403, 12), 501, 403, 12, false},
+		{"short gif", gifOf(t, 501, 403, 3), 501, 403, 3, true},
+		{"short apng", apngOf(t, 501, 403, 3), 501, 403, 3, true},
+	} {
+		est, animated, err := AnimationBytes(bytes.NewReader(c.data))
 		if err != nil || !animated {
-			t.Fatalf("%s: AnimationBytes = %d, %v, %v; want an animation", name, est, animated, err)
+			t.Fatalf("%s: AnimationBytes = %d, %v, %v; want an animation", c.name, est, animated, err)
 		}
-		var img image.Image
-		got := allocated(t, func() error {
-			var err error
-			img, err = render.DecodeImage(data)
-			return err
-		})
-		if a, ok := img.(*render.Animation); !ok || len(a.Frames) != frames {
-			t.Fatalf("%s decodes as %T, want an animation of %d frames", name, img, frames)
-		}
-		if est < got-slack || est > 3*got {
-			t.Errorf("%s: estimated %d bytes, decoding every frame allocated %d", name, est, got)
+		held := playingBytes(t, c.data, c.frames, c.keeps)
+		canvas := int64(4 * c.w * c.h)
+		if est < held-slack || est > held+3*canvas {
+			t.Errorf("%s: estimated %d bytes, playing it holds %d, of %d a canvas", c.name, est, held, canvas)
 		}
 	}
+}
+
+// playingBytes is the heap data's animation holds beside data once it
+// has played through.
+//
+//go:noinline
+func playingBytes(t *testing.T, data []byte, frames int, keeps bool) int64 {
+	t.Helper()
+	live := func() int64 {
+		runtime.GC()
+		runtime.GC()
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		return int64(m.HeapAlloc)
+	}
+	before := live()
+	img, err := render.DecodeImage(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, ok := img.(*render.Animation)
+	if !ok || a.Len() != frames || (a.Frames() != nil) != keeps {
+		t.Fatalf("decodes as %T, want an animation of %d frames held %v", img, frames, keeps)
+	}
+	p := a.Player()
+	for i := range frames {
+		if _, err := p.Frame(i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	held := live() - before
+	runtime.KeepAlive(p)
+	runtime.KeepAlive(data)
+	return held
 }
 
 // A still picture, a GIF or APNG of one frame, a file of another format

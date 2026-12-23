@@ -461,8 +461,8 @@ func (p *videoView) Paint(cv *render.Canvas) {
 		cv.DrawImageDevice(frame.SubImage(srcRect), dx, dy)
 		return
 	}
-	if frame.Version == 0 && frame.ID != 0 {
-		if raster, ok := resampled(imgcache.RasterKey{Image: frame.ID, Src: srcRect, W: dw, H: dh}, frame.RGBA, srcRect, p); ok {
+	if picture := p.stream.Picture(); picture != 0 {
+		if raster, ok := resampled(imgcache.RasterKey{Image: picture, Src: srcRect, W: dw, H: dh}, frame.RGBA, srcRect, p); ok {
 			cv.DrawImageDevice(raster, dx, dy)
 			return
 		}

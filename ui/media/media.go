@@ -87,7 +87,7 @@ type infoCloser interface {
 // decoded on the CPU, made a Source by Frames, or a TextureSource,
 // decoded on the GPU, made one by Textures. Match hands it to the
 // function for its kind; the capabilities it has besides (Seeker,
-// Audible, StillSource, YUVSource) are those of the source Match hands
+// Audible, StillSource, PictureSource, YUVSource) are those of the source Match hands
 // over.
 type Source interface {
 	infoCloser
@@ -170,6 +170,14 @@ type VideoDecoder interface {
 // place of ReadFrame.
 type StillSource interface {
 	ReadStill() (render.StillImage, time.Duration, error)
+}
+
+// PictureSource is a FrameSource that shows the same pictures again as
+// it loops, an animation compositing its frames as they are read:
+// Picture identifies the picture the last ReadFrame filled its buffer
+// with, the same each time, so what is made of one can be kept.
+type PictureSource interface {
+	Picture() render.ImageID
 }
 
 // Seeker is a source that can reposition: after Seek(t) the next frame

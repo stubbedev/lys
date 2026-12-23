@@ -2,6 +2,7 @@ package render
 
 import (
 	"runtime"
+	"slices"
 	"sync"
 )
 
@@ -133,7 +134,7 @@ func (f *fence) ready() []func() {
 	for i, rt := range f.retired[:n] {
 		run[i] = rt.free
 	}
-	f.retired = append(f.retired[:0], f.retired[n:]...)
+	f.retired = slices.Delete(f.retired, 0, n)
 	return run
 }
 

@@ -321,8 +321,7 @@ func (im *Image) Paint(cv *render.Canvas) {
 		}
 		return
 	}
-	pic, frame := im.currentFrame()
-	b := pic.Bounds()
+	b := im.img.Bounds()
 	srcRect, dst := render.PlaceImage(b.Dx(), b.Dy(), box.W, box.H, fit, pos)
 	if dst.Empty() {
 		return
@@ -332,6 +331,14 @@ func (im *Image) Paint(cv *render.Canvas) {
 		// Natural pixels land one-to-one (ImageNone, a fitting
 		// ImageScaleDown, any 1:1 fit); no resample, no cache entry, and
 		// a whole picture draws as itself.
+		pic, err := im.picture()
+		if err != nil {
+			imageWarn(err)
+			return
+		}
+		if a := im.animation(); a != nil {
+			im.play.readAhead(a, func(int) bool { return true })
+		}
 		if srcRect == b {
 			cv.DrawImageDevice(pic, dx, dy)
 			return
@@ -344,13 +351,26 @@ func (im *Image) Paint(cv *render.Canvas) {
 		}
 	}
 	dstDev := render.Rect{X: dx, Y: dy, W: dw, H: dh}
-	if _, versioned := pic.(render.VersionedImage); versioned {
-		drawScaled(cv, pic, srcRect, dstDev)
+	if _, versioned := im.img.(render.VersionedImage); versioned {
+		drawScaled(cv, im.img, srcRect, dstDev)
 		return
 	}
-	raster, ok := resampled(imgcache.RasterKey{Source: im.src.key, Frame: frame, Src: srcRect, W: dw, H: dh}, pic, srcRect, im)
+	key := imgcache.RasterKey{Source: im.src.key, Frame: im.play.frame, Src: srcRect, W: dw, H: dh}
+	raster, ok := imgcache.Default().Peek(key)
 	if !ok {
-		drawScaled(cv, pic, srcRect, dstDev)
+		pic, err := im.picture()
+		if err != nil {
+			imageWarn(err)
+			return
+		}
+		if raster, ok = resampled(key, pic, srcRect, im); !ok {
+			drawScaled(cv, pic, srcRect, dstDev)
+		}
+	}
+	if a := im.animation(); a != nil {
+		im.readAheadScaled(a, key)
+	}
+	if !ok {
 		return
 	}
 	if last, ok := im.drawn.(render.StillImage); !ok || last != raster {
@@ -359,11 +379,23 @@ func (im *Image) Paint(cv *render.Canvas) {
 	cv.DrawImageDevice(im.drawn, dx, dy)
 }
 
-// detach drops the rasters resampled from a source only this widget
-// holds: an in-memory image's key is its own, so nothing could hit
-// them once it leaves the screen. A file, URL or bytes source's are
-// keyed by content, which other widgets share, and stay cached.
+// readAheadScaled composites the frame of a after the one shown ahead,
+// unless its raster, keyed as key is but for the frame, is cached.
+func (im *Image) readAheadScaled(a *render.Animation, key imgcache.RasterKey) {
+	im.play.readAhead(a, func(frame int) bool {
+		key.Frame = frame
+		_, held := imgcache.Default().Peek(key)
+		return !held
+	})
+}
+
+// detach lets go of an animation's composited frames and drops the
+// rasters resampled from a source only this widget holds: an in-memory
+// image's key is its own, so nothing could hit them once it leaves the
+// screen. A file, URL or bytes source's are keyed by content, which
+// other widgets share, and stay cached.
 func (im *Image) detach() {
+	im.play.release()
 	if im.src.kind == imageRaster && im.src.key != "" {
 		imgcache.Default().InvalidateSource(im.src.key)
 	}

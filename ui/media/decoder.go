@@ -31,6 +31,9 @@ type frameBuf struct {
 	id   render.ImageID
 	// still is a StillSource's frame, the source's to keep, never pooled.
 	still bool
+	// picture identifies what a PictureSource's frame shows, zero for any
+	// other's.
+	picture render.ImageID
 }
 
 type decoded struct {
@@ -52,6 +55,8 @@ type decoder struct {
 	pixels memory.Shared
 	src    FrameSource
 	stills StillSource
+	// pictures is src naming its pictures, nil when it names none.
+	pictures PictureSource
 	// yuv is src decoding YUV frames, nil when it decodes none.
 	yuv YUVSource
 	// skipRGBA stops the conversion of YUV frames to RGBA as they are
@@ -83,6 +88,7 @@ func startDecoder(src FrameSource, seeker Seeker, info Info) *decoder {
 	if stills, ok := src.(StillSource); ok {
 		d.stills, d.held = stills, map[render.ImageID]*frameBuf{}
 	}
+	d.pictures, _ = src.(PictureSource)
 	d.yuv = yuvOf(src)
 	go d.run()
 	return d
@@ -172,7 +178,11 @@ func (d *decoder) run() {
 // no YUV, as YUV otherwise, converted to RGBA too unless skipRGBA.
 func (d *decoder) read(f *frameBuf) (time.Duration, error) {
 	if d.yuv == nil {
-		return d.src.ReadFrame(f.img)
+		pts, err := d.src.ReadFrame(f.img)
+		if d.pictures != nil {
+			f.picture = d.pictures.Picture()
+		}
+		return pts, err
 	}
 	f.rgba = false
 	pts, err := d.yuv.ReadFrameYUV(f.yuv)
@@ -223,10 +233,20 @@ func (d *decoder) stillFrame(still render.StillImage) *frameBuf {
 	return f
 }
 
+// recycle takes a frame no longer shown back to decode another into. One
+// showing a known picture may still be read by whoever makes something
+// of the picture to keep, which render.Retire waits for.
 func (d *decoder) recycle(img *frameBuf) {
-	if img == nil || img.still {
-		return
+	switch {
+	case img == nil || img.still:
+	case img.picture != 0:
+		render.Retire(func() { d.release(img) })
+	default:
+		d.release(img)
 	}
+}
+
+func (d *decoder) release(img *frameBuf) {
 	select {
 	case d.free <- img:
 	default:

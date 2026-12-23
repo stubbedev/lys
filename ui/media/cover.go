@@ -61,7 +61,7 @@ func decodeCover(data []byte) (render.StillImage, error) {
 	}
 	switch v := img.(type) {
 	case *render.Animation:
-		return v.Frames[0].Image, nil
+		return v.First(), nil
 	case *image.RGBA:
 		return render.NewStillImage(v), nil
 	}
@@ -85,7 +85,7 @@ func (f *soundFile) ReadFrame(dst *image.RGBA) (time.Duration, error) {
 	if err != nil {
 		return 0, err
 	}
-	return pts, copyStill(dst, picture)
+	return pts, copyFrame(dst, picture.RGBA)
 }
 
 func (f *soundFile) Seek(time.Duration) error {

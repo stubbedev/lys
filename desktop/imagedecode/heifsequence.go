@@ -12,6 +12,7 @@ import (
 	"github.com/gen2brain/h265/heic"
 
 	"github.com/stubbedev/lys/lib/bmff"
+	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/parallel"
 	"github.com/stubbedev/lys/lib/render"
 )
@@ -50,13 +51,13 @@ func heifAnimationBytes(br io.Reader) (uint64, error) {
 	}
 	s, err := probeHEIFSequence(data)
 	if err != nil {
-		return 0, fmt.Errorf("%w: %w", errNotAnimation, err)
+		return 0, fmt.Errorf("%w: %w", render.ErrNotAnimation, err)
 	}
 	if s.frames < 2 || s.frames > heic.DefaultMaxFrames {
-		return 0, errNotAnimation
+		return 0, render.ErrNotAnimation
 	}
-	px := mulSat(s.width, s.height)
-	return addSat(mulSat(mulSat(s.frames, px), heifFrameBytes), mulSat(mulSat(px, heifSequenceWorkBytes), s.tracks)), nil
+	px := intconv.MulSat(s.width, s.height)
+	return intconv.AddSat(intconv.MulSat(intconv.MulSat(s.frames, px), heifFrameBytes), intconv.MulSat(intconv.MulSat(px, heifSequenceWorkBytes), s.tracks)), nil
 }
 
 // probeHEIFSequence reads a HEIF file's moov box: the first picture
@@ -175,12 +176,12 @@ func decodeHEIFAnimation(data []byte) (image.Image, error) {
 	if len(h.Image) == 1 {
 		return h.Image[0], nil
 	}
-	out := &render.Animation{Frames: make([]render.AnimFrame, len(h.Image)), Loops: heifPlays(h.LoopCount)}
+	frames := make([]render.AnimFrame, len(h.Image))
 	for i, img := range h.Image {
 		delay := time.Duration(h.Delay[i] * float64(time.Second))
-		out.Frames[i] = render.AnimFrame{Image: render.NewStillImage(asRGBA(img)), Delay: max(delay, animationMinDelay)}
+		frames[i] = render.AnimFrame{Image: render.NewStillImage(asRGBA(img)), Delay: max(delay, animationMinDelay)}
 	}
-	return out, nil
+	return render.NewAnimation(frames, heifPlays(h.LoopCount))
 }
 
 // heifPlays is how many times a HEIF sequence plays, 0 for ever, from
