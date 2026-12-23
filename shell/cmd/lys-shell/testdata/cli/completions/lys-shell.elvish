@@ -625,7 +625,7 @@ set edit:completion:arg-completer[lys-shell] = {|@words|
             cand --help 'Print help'
         }
         &'lys-shell;wallpaper;info'= {
-            cand --monitor 'Target monitor (e.g., DP-1, HDMI-A-1). If omitted, shows global state'
+            cand --monitor 'Target monitor (e.g., DP-1, HDMI-A-1). If omitted, shows every monitor'
             cand -h 'Print help'
             cand --help 'Print help'
         }

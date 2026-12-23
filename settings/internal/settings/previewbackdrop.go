@@ -4,7 +4,7 @@ import (
 	"image"
 	"log"
 
-	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -46,11 +46,13 @@ func (k *kit) backdropFor(painter invalidator) screenBackdrop {
 
 var themeBackdropSize = image.Point{X: 4, Y: 3}
 
-func (b screenBackdrop) paint(cv *render.Canvas, r render.Rect) { b.paintFit(cv, r, config.FitFill) }
+func (b screenBackdrop) paint(cv *render.Canvas, r render.Rect) {
+	b.paintFit(cv, r, wallpapermode.FitFill)
+}
 
 // paintFit paints the backdrop over screen as lys-shell fits a
 // wallpaper there, the theme's fill standing in for a 4:3 image.
-func (b screenBackdrop) paintFit(cv *render.Canvas, screen render.Rect, fit config.FitMode) {
+func (b screenBackdrop) paintFit(cv *render.Canvas, screen render.Rect, fit wallpapermode.FitMode) {
 	img := b.src.image(b.painter)
 	size := themeBackdropSize
 	if img != nil {
@@ -58,16 +60,16 @@ func (b screenBackdrop) paintFit(cv *render.Canvas, screen render.Rect, fit conf
 	}
 	dst := screen
 	switch fit {
-	case config.FitFill:
+	case wallpapermode.FitFill:
 		if img != nil {
 			cv.DrawImageCover(img, screen, render.Corners{})
 			return
 		}
-	case config.FitFit:
+	case wallpapermode.FitFit:
 		dst = contained(size, screen)
-	case config.FitCenter:
+	case wallpapermode.FitCenter:
 		dst = contained(size, render.Rect{X: screen.X + screen.W/4, Y: screen.Y + screen.H/4, W: screen.W / 2, H: screen.H / 2})
-	case config.FitStretch:
+	case wallpapermode.FitStretch:
 	}
 	if img != nil {
 		cv.DrawImageRect(img, dst)

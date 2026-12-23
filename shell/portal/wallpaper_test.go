@@ -48,8 +48,8 @@ func TestWallpaperKeepsACopy(t *testing.T) {
 	if code := r.setWallpaper(t, uri, Vardict{}); code != ResponseSuccess {
 		t.Fatalf("code = %d", code)
 	}
-	if got := w.set.Load(); !slices.Equal(got, []string{kept, ""}) {
-		t.Errorf("SetWallpaper = %q, want the copy %s on every monitor", got, kept)
+	if got := w.set.Load(); !slices.Equal(got, []string{"", kept}) {
+		t.Errorf("Set = %q, want the copy %s on every output", got, kept)
 	}
 	src, _ := fileuri.Path(uri)
 	if err := os.Remove(src); err != nil {
@@ -100,13 +100,13 @@ func TestWallpaperSetOn(t *testing.T) {
 
 	r2, w2, dir2 := wallpaperRig(t)
 	uri2, kept2 := picture(t, dir2, "both picture")
-	if code := r2.setWallpaper(t, uri2, setOn("both")); code != ResponseSuccess || !slices.Equal(w2.set.Load(), []string{kept2, ""}) || r2.cfg.Config().Login.Background.Image != kept2 {
+	if code := r2.setWallpaper(t, uri2, setOn("both")); code != ResponseSuccess || !slices.Equal(w2.set.Load(), []string{"", kept2}) || r2.cfg.Config().Login.Background.Image != kept2 {
 		t.Errorf("both = %d, desktop %v, lock %+v", code, w2.set.Load(), r2.cfg.Config().Login.Background)
 	}
 	r3, w3, dir3 := wallpaperRig(t)
 	lockBefore := r3.cfg.Config().Login.Background
 	uri3, kept3 := picture(t, dir3, "desktop picture")
-	if code := r3.setWallpaper(t, uri3, Vardict{}); code != ResponseSuccess || !slices.Equal(w3.set.Load(), []string{kept3, ""}) || r3.cfg.Config().Login.Background != lockBefore {
+	if code := r3.setWallpaper(t, uri3, Vardict{}); code != ResponseSuccess || !slices.Equal(w3.set.Load(), []string{"", kept3}) || r3.cfg.Config().Login.Background != lockBefore {
 		t.Errorf("no set-on = %d, desktop %v, lock %+v", code, w3.set.Load(), r3.cfg.Config().Login.Background)
 	}
 }
@@ -131,7 +131,7 @@ func TestWallpaperPreview(t *testing.T) {
 		t.Error("a declined picture was copied")
 	}
 	d.yes.Store(true)
-	if code := r.setWallpaper(t, uri, preview); code != ResponseSuccess || w.set.Load()[0] != kept {
+	if code := r.setWallpaper(t, uri, preview); code != ResponseSuccess || w.set.Load()[1] != kept {
 		t.Errorf("accepted: code %d, set %v", code, w.set.Load())
 	}
 }

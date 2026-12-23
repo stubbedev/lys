@@ -770,7 +770,7 @@ Register-ArgumentCompleter -Native -CommandName 'lys-shell' -ScriptBlock {
             break
         }
         'lys-shell;wallpaper;info' {
-            [CompletionResult]::new('--monitor', '--monitor', [CompletionResultType]::ParameterName, 'Target monitor (e.g., DP-1, HDMI-A-1). If omitted, shows global state')
+            [CompletionResult]::new('--monitor', '--monitor', [CompletionResultType]::ParameterName, 'Target monitor (e.g., DP-1, HDMI-A-1). If omitted, shows every monitor')
             [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
             [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
             break

@@ -36,9 +36,9 @@ func (s *Shell) sampleOnLoop(monitor string, done func([]material.ARGB, error)) 
 		done(nil, fmt.Errorf("monitor %s has no output", monitor))
 		return
 	}
-	st, ok := s.svc.Monitors()[monitor]
+	st, ok := s.svc.Shown()[monitor]
 	if !ok {
-		done(nil, fmt.Errorf("monitor %s is not registered", monitor))
+		done(nil, fmt.Errorf("monitor %s is not known", monitor))
 		return
 	}
 	path, fit := resolve(s.cfg, monitor, st)

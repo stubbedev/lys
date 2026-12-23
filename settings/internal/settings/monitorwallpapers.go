@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -42,7 +43,7 @@ func withMonitorField(v any, name, key string, value any) []any {
 		out = append(out, c)
 	}
 	if !found {
-		out = append(out, map[string]any{"name": name, "fit-mode": string(config.FitFill), "wallpaper": "", key: value})
+		out = append(out, map[string]any{"name": name, "fit-mode": string(wallpapermode.FitFill), "wallpaper": "", key: value})
 	}
 	return out
 }
@@ -166,7 +167,7 @@ func (c *monitorWallpapers) showDetail() {
 		}
 	}
 	path := newFileEditor(c.k, field("wallpaper"))
-	fit := newChoiceCards(c.k, field("fit-mode"), config.MetaOf[config.FitMode](), fitPictures)
+	fit := newChoiceCards(c.k, field("fit-mode"), config.MetaOf[wallpapermode.FitMode](), fitPictures)
 	c.detail.Append(c.k.row(t.Get("settings-wallpaper-path-label"), "").withControl(path))
 	c.detail.Append(c.k.row(t.Get("settings-wallpaper-monitor-fit"), "").withControl(fit))
 }

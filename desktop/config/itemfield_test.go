@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 )
 
 func itemKeys[T any](t *testing.T, loader *i18n.Loader) int {
@@ -84,7 +85,7 @@ func TestItemFieldDescribesAFieldOfAListItem(t *testing.T) {
 			t.Errorf("ItemI18nKey[CustomModuleDefinition](%q) named a key for a field it lacks", key)
 		}
 	}
-	if _, ok := ItemI18nKey[FitMode]("x"); ok {
+	if _, ok := ItemI18nKey[wallpapermode.FitMode]("x"); ok {
 		t.Error("a type without a prefix named a label key")
 	}
 }

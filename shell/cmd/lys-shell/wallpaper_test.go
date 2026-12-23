@@ -11,14 +11,14 @@ import (
 	"github.com/stubbedev/lys/desktop/service/wallpaper/extract"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/wallpaper"
+	"github.com/stubbedev/lys/shell/service/wallpaperipc"
 )
 
 var updateWallpaperGolden = flag.Bool("update-wallpaper-golden", false, "rewrite testdata/wallpaper-cli.golden from the CLI's output")
 
 // wallpaperScenarios run against a fresh daemon each: DP-1 and DP-2
-// registered, @DIR@ holding a.png and b.png, @EMPTY@ holding no image.
+// connected, @DIR@ holding a.png and b.png, @EMPTY@ holding no image.
 // "no-daemon" scenarios run with nothing owning the name.
 var wallpaperScenarios = []struct {
 	name     string
@@ -33,7 +33,7 @@ var wallpaperScenarios = []struct {
 		{"info", "--monitor", "DP-1"},
 		{"info"},
 	}},
-	{name: "set-tile", steps: [][]string{{"set", "@DIR@/a.png", "-f", "tile"}}},
+	{name: "set-unknown-monitor", steps: [][]string{{"set", "@DIR@/a.png", "--monitor", "DP-9"}, {"set", "@DIR@/a.png", "-f", "fit", "--monitor", "DP-9"}, {"info", "--monitor", "DP-9"}, {"info"}}},
 	{name: "set-missing", steps: [][]string{{"set", "/nonexistent/x.png"}, {"set", "/nonexistent/x.png", "--monitor", "DP-1"}}},
 	{name: "cycle", steps: [][]string{
 		{"cycle", "@DIR@"},
@@ -50,7 +50,7 @@ var wallpaperScenarios = []struct {
 	{name: "cycle-missing", steps: [][]string{{"cycle", "/nonexistent/dir"}}},
 	{name: "cycle-empty", steps: [][]string{{"cycle", "@EMPTY@"}}},
 	{name: "next-without-cycle", steps: [][]string{{"next"}, {"previous"}, {"stop"}}},
-	{name: "theming", steps: [][]string{{"theming-monitor", "DP-1"}, {"theming-monitor", ""}}},
+	{name: "theming", steps: [][]string{{"theming-monitor", "DP-1"}, {"theming-monitor", ""}, {"theming-monitor", "DP-9"}}},
 	{name: "not-running", noDaemon: true, steps: [][]string{{"info"}, {"stop"}, {"set", "@DIR@/a.png"}}},
 }
 
@@ -71,9 +71,9 @@ func runScenario(t *testing.T, sc struct {
 	if !sc.noDaemon {
 		conn := dbustest.SessionConn(t)
 		svc := wallpaper.New(wallpaper.Options{Extractor: extract.Config{Tool: extract.None}})
-		svc.RegisterMonitor("DP-1")
-		svc.RegisterMonitor("DP-2")
-		shellbustest.Serve(t, conn, func(conn *dbus.Conn) (func(), error) { return wallpaper.Export(conn, svc) })
+		svc.AddOutput("DP-1")
+		svc.AddOutput("DP-2")
+		shellbustest.Serve(t, conn, wallpaperipc.NewDaemon(svc).Export)
 	}
 	var log strings.Builder
 	for _, step := range sc.steps {
@@ -115,6 +115,30 @@ func TestWallpaperCLIGolden(t *testing.T) {
 	}
 }
 
+func TestWallpaperSetFindsARelativePathFromWhereItRuns(t *testing.T) {
+	dbustest.Session(t)
+	svc := wallpaper.New(wallpaper.Options{Extractor: extract.Config{Tool: extract.None}})
+	svc.AddOutput("DP-1")
+	shellbustest.Serve(t, dbustest.SessionConn(t), wallpaperipc.NewDaemon(svc).Export)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.png"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	if stdout, stderr, code := runCaptured(t, false, "wallpaper", "set", "a.png"); code != 0 || stdout != "Wallpaper set to a.png\n" {
+		t.Fatalf("set a.png = %d, %q, %q", code, stdout, stderr)
+	}
+	if got := svc.State().Outputs[0].Path; got != filepath.Join(dir, "a.png") {
+		t.Errorf("a.png was set as %s, want the one in %s", got, dir)
+	}
+	if stdout, stderr, code := runCaptured(t, false, "wallpaper", "cycle", "."); code != 0 {
+		t.Fatalf("cycle . = %d, %q, %q", code, stdout, stderr)
+	}
+	if got := svc.State().Cycling.Directory; got != dir {
+		t.Errorf(". cycles %s, want %s", got, dir)
+	}
+}
+
 func TestWallpaperCLIRejectsBadArgsBeforeDialing(t *testing.T) {
 	// No bus at all: every case must fail in parsing (exit 2), not
 	// connecting.
@@ -124,6 +148,7 @@ func TestWallpaperCLIRejectsBadArgsBeforeDialing(t *testing.T) {
 		{"bogus"},
 		{"set"},
 		{"set", "a.png", "--fit", "cover"},
+		{"set", "a.png", "--fit", "tile"},
 		{"set", "a.png", "--fit"},
 		{"set", "a.png", "--bogus", "x"},
 		{"cycle", "dir", "--interval", "-5"},

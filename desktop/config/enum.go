@@ -17,6 +17,12 @@ type enumeration interface {
 	variants() []string
 }
 
+// enumerated is an enumeration of another package, which has the words and
+// their descriptions (see schemadoc.enumHomes).
+type enumerated interface {
+	Values() []string
+}
+
 func names[T ~string](values ...T) []string {
 	variants := make([]string, len(values))
 	for i, v := range values {
@@ -39,6 +45,8 @@ func enumVariants(t reflect.Type) []string {
 	var variants []string
 	if e, ok := reflect.TypeAssert[enumeration](zeroOf(t)); ok {
 		variants = e.variants()
+	} else if e, ok := reflect.TypeAssert[enumerated](zeroOf(t)); ok {
+		variants = e.Values()
 	}
 	knownVariants.Store(t, variants)
 	return variants

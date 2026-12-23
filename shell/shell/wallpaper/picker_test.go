@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/wallpaper"
 )
@@ -44,10 +45,10 @@ func TestPickerEscapeAfterAPreviewLeavesWallpaperAndConfig(t *testing.T) {
 	dir := files(t, "a.png", "b.png")
 	cfg := config.Defaults()
 	p, svc, changes := testPicker(t, cfg, "DP-1", "DP-2")
-	if err := svc.SetWallpaper(filepath.Join(dir, "a.png"), ""); err != nil {
+	if err := svc.Set("", filepath.Join(dir, "a.png")); err != nil {
 		t.Fatal(err)
 	}
-	before := svc.Monitors()
+	before := svc.Shown()
 	if err := p.Preview(filepath.Join(dir, "b.png"), "DP-1"); err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +59,7 @@ func TestPickerEscapeAfterAPreviewLeavesWallpaperAndConfig(t *testing.T) {
 		t.Errorf("DP-2 shows %s during DP-1's preview, want a", got)
 	}
 	p.EndPreview()
-	if after := svc.Monitors(); !reflect.DeepEqual(after, before) {
+	if after := svc.Shown(); !reflect.DeepEqual(after, before) {
 		t.Errorf("after the preview %v, want %v", after, before)
 	}
 	if len(*changes) != 0 {
@@ -73,8 +74,8 @@ func TestPickerCommitWritesOnlyTheFocusedMonitorsEntry(t *testing.T) {
 	dir := files(t, "a.png", "b.png")
 	cfg := config.Defaults()
 	cfg.Wallpaper.Monitors = []config.MonitorWallpaperConfig{
-		{Name: "DP-2", FitMode: config.FitFit, Wallpaper: "/keep/dp2.png"},
-		{Name: "DP-1", FitMode: config.FitCenter, Wallpaper: "/old/dp1.png"},
+		{Name: "DP-2", FitMode: wallpapermode.FitFit, Wallpaper: "/keep/dp2.png"},
+		{Name: "DP-1", FitMode: wallpapermode.FitCenter, Wallpaper: "/old/dp1.png"},
 	}
 	p, svc, changes := testPicker(t, cfg, "DP-1", "DP-2")
 	b := filepath.Join(dir, "b.png")
@@ -112,7 +113,7 @@ func TestPickerCommitAddsAnEntryForAnUnlistedMonitor(t *testing.T) {
 func TestPickerCommitEveryMonitorSetsTheGlobalImageInOneChange(t *testing.T) {
 	dir := files(t, "a.png")
 	cfg := config.Defaults()
-	cfg.Wallpaper.Monitors = []config.MonitorWallpaperConfig{{Name: "DP-1", FitMode: config.FitFit, Wallpaper: "/old.png"}}
+	cfg.Wallpaper.Monitors = []config.MonitorWallpaperConfig{{Name: "DP-1", FitMode: wallpapermode.FitFit, Wallpaper: "/old.png"}}
 	p, svc, changes := testPicker(t, cfg, "DP-1", "DP-2")
 	a := filepath.Join(dir, "a.png")
 	if err := p.Commit(a, "", func(error) {}); err != nil {

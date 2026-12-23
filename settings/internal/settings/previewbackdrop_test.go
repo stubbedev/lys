@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 	"github.com/stubbedev/lys/lib/golden"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
@@ -194,19 +194,19 @@ func TestTheFitPicturesPlaceTheWallpaperAsTheirModeDoes(t *testing.T) {
 	setWallpaper(t, k, solidWallpaper(t, "red.png", color.NRGBA{R: 220, A: 255}))
 	red := render.RGB(220, 0, 0)
 	bd := k.backdropFor(&countingPainter{})
-	paint := func(fit config.FitMode) []byte {
+	paint := func(fit wallpapermode.FitMode) []byte {
 		stride := render.Stride(backdropShotW)
 		data := make([]byte, stride*backdropShotH)
 		fitPictures[string(fit)].draw(render.New(data, stride, backdropShotW, backdropShotH), render.Rect{W: backdropShotW, H: backdropShotH}, bd)
 		return data
 	}
 	corner := func(data []byte) render.Color { return shotPixel(data, 6, 6) }
-	for _, fit := range []config.FitMode{config.FitFill, config.FitStretch} {
+	for _, fit := range []wallpapermode.FitMode{wallpapermode.FitFill, wallpapermode.FitStretch} {
 		if got := corner(paint(fit)); got != red {
 			t.Errorf("%s leaves the screen's corner %08x, want the wallpaper", fit, uint32(got))
 		}
 	}
-	for _, fit := range []config.FitMode{config.FitFit, config.FitCenter} {
+	for _, fit := range []wallpapermode.FitMode{wallpapermode.FitFit, wallpapermode.FitCenter} {
 		if got := corner(paint(fit)); got == red {
 			t.Errorf("%s covers the screen's corner with a wallpaper of another shape", fit)
 		}

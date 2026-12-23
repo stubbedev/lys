@@ -1,12 +1,11 @@
-// Package wallpaper is the wallpaper service: per-monitor wallpaper
+// Package wallpaper is the wallpaper service: per-output wallpaper
 // state, fit modes, directory cycling (sequential or shuffled, shared
-// or per monitor, rescanned on directory changes), color extraction
-// for theming, and the dev.stubbe.lys.Wallpaper1 D-Bus interface the
-// `lys-shell wallpaper` CLI drives.
+// or per output, rescanned on directory changes) and color extraction
+// for theming. wallpaperipc serves it on the session bus.
 //
 // The service only tracks state; the shell renders it (shell/wallpaper)
-// by subscribing to Changes and reading Monitors. The shell also feeds
-// it the outputs it sees (RegisterMonitor/UnregisterMonitor).
+// by subscribing to Changes and reading Shown. The shell also feeds
+// it the outputs it sees (AddOutput/RemoveOutput).
 package wallpaper
 
 import (
@@ -24,19 +23,21 @@ import (
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/extract"
+	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 	"github.com/stubbedev/lys/desktop/styling/material"
+	"github.com/stubbedev/lys/shell/service/wallpaperipc"
 )
 
 // Options configure a Service (WallpaperServiceBuilder).
 type Options struct {
 	// Extractor is the color extraction tool and its parameters.
 	Extractor extract.Config
-	// ThemingMonitor drives color extraction; empty falls back to the
-	// lowest-named monitor.
-	ThemingMonitor string
-	// SharedCycle shows the same image on every monitor in shuffle mode.
+	// ThemingOutput drives color extraction; empty falls back to the
+	// lowest-named output.
+	ThemingOutput string
+	// SharedCycle shows the same image on every output in shuffle mode.
 	SharedCycle bool
-	// Sample reads a monitor's decoded wallpaper for the material
+	// Sample reads an output's decoded wallpaper for the material
 	// extraction; the shell holds the rasters.
 	Sample Sampler
 	// Rand seeds shuffles and random starting indices; nil picks a
@@ -44,20 +45,20 @@ type Options struct {
 	Rand *rand.Rand
 }
 
-// Sampler reads the wallpaper a monitor shows, already decoded, as at
+// Sampler reads the wallpaper an output shows, already decoded, as at
 // most extract.SampleSide colors along its longer edge.
-type Sampler func(ctx context.Context, monitor string) ([]material.ARGB, error)
+type Sampler func(ctx context.Context, output string) ([]material.ARGB, error)
 
 // Service is the wallpaper state manager (WallpaperService). All
 // methods are safe for concurrent use; Run drives the cycling timer,
 // the directory watcher, and color extraction.
 type Service struct {
-	mu             sync.Mutex
-	monitors       map[string]MonitorState
-	cycling        *Cycling
-	sharedCycle    bool
-	themingMonitor string
-	// previews are the images monitors show over their set ones.
+	mu            sync.Mutex
+	outputs       map[string]Output
+	cycling       *Cycling
+	sharedCycle   bool
+	themingOutput string
+	// previews are the images outputs show over their set ones.
 	previews  map[string]string
 	extractor extract.Config
 	sample    Sampler
@@ -70,7 +71,7 @@ type Service struct {
 	extractedAny  bool
 	native        extract.Native
 
-	changes   feed.Tick // monitors
+	changes   feed.Tick // outputs, cycling or the theming output
 	extracted feed.Tick // an extraction finished (or had nothing to do)
 	watched   feed.Tick // the cycling directory's watch started or handled a burst
 
@@ -79,27 +80,27 @@ type Service struct {
 	watchDir    func(dir string) *dirWatcher
 }
 
-// New builds a service with no monitors and cycling stopped.
+// New builds a service with no outputs and cycling stopped.
 func New(opts Options) *Service {
 	rng := opts.Rand
 	if rng == nil {
 		rng = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())) //nolint:gosec // wallpaper order, not security
 	}
 	return &Service{
-		monitors:       map[string]MonitorState{},
-		sharedCycle:    opts.SharedCycle,
-		themingMonitor: opts.ThemingMonitor,
-		extractor:      opts.Extractor,
-		sample:         opts.Sample,
-		rng:            rng,
-		cycleKick:      make(chan struct{}, 1),
-		extractKick:    make(chan extraction, 1),
-		watchDir:       watchDirectory,
+		outputs:       map[string]Output{},
+		sharedCycle:   opts.SharedCycle,
+		themingOutput: opts.ThemingOutput,
+		extractor:     opts.Extractor,
+		sample:        opts.Sample,
+		rng:           rng,
+		cycleKick:     make(chan struct{}, 1),
+		extractKick:   make(chan extraction, 1),
+		watchDir:      watchDirectory,
 	}
 }
 
-// Changes ticks whenever the per-monitor state changes; read Monitors
-// for the new value. The returned function unsubscribes.
+// Changes ticks whenever the state changes; read Shown or State for the
+// new value. The returned function unsubscribes.
 func (s *Service) Changes() (<-chan struct{}, func()) { return s.changes.Subscribe() }
 
 // Extracted ticks after every color extraction pass, including passes
@@ -113,18 +114,33 @@ func (s *Service) Extracted() (<-chan struct{}, func()) { return s.extracted.Sub
 // watch is up is in the pool by the tick that handles it.
 func (s *Service) Watched() (<-chan struct{}, func()) { return s.watched.Subscribe() }
 
-// Monitors snapshots the per-monitor state as shown: a monitor
-// previewing an image (SetPreview) shows that image.
-func (s *Service) Monitors() map[string]MonitorState {
+// Shown snapshots the outputs as they are shown: one previewing an image
+// (Preview) shows that image.
+func (s *Service) Shown() map[string]Output {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.shownLocked()
 }
 
-// shownLocked is the monitor state with the previews over it; s.mu is
+// State is the wallpapers that are set, whatever is previewed over them.
+func (s *Service) State() wallpaperipc.State {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	state := wallpaperipc.State{Outputs: make([]wallpaperipc.OutputState, 0, len(s.outputs)), ThemingOutput: s.themingOutput}
+	for _, name := range slices.Sorted(maps.Keys(s.outputs)) {
+		o := s.outputs[name]
+		state.Outputs = append(state.Outputs, wallpaperipc.OutputState{Name: name, Path: o.Wallpaper, Fit: o.FitMode})
+	}
+	if c := s.cycling; c != nil {
+		state.Cycling = &wallpaperipc.Cycling{Directory: c.Directory, Interval: c.Interval, Order: c.Mode}
+	}
+	return state
+}
+
+// shownLocked is the output state with the previews over it; s.mu is
 // held.
-func (s *Service) shownLocked() map[string]MonitorState {
-	shown := maps.Clone(s.monitors)
+func (s *Service) shownLocked() map[string]Output {
+	shown := maps.Clone(s.outputs)
 	for name, path := range s.previews {
 		if st, ok := shown[name]; ok {
 			st.Wallpaper = path
@@ -134,18 +150,23 @@ func (s *Service) shownLocked() map[string]MonitorState {
 	return shown
 }
 
-// SetPreview shows path on one monitor, or every monitor when monitor
-// is empty, without changing what is set: EndPreview puts the set
-// images back. A missing file is an ImageNotFoundError.
-func (s *Service) SetPreview(path, monitor string) error {
+// Preview shows path on an output, on every one for "", without changing
+// what is set: EndPreview puts the set images back. A missing file is an
+// ImageNotFoundError and an unknown output a
+// wallpaperipc.UnknownOutputError.
+func (s *Service) Preview(output, path string) error {
 	if !exists(path) {
 		return &ImageNotFoundError{Path: path}
 	}
 	s.mu.Lock()
+	if _, ok := s.outputs[output]; output != "" && !ok {
+		s.mu.Unlock()
+		return &wallpaperipc.UnknownOutputError{Name: output}
+	}
 	before := s.shownLocked()
 	next := map[string]string{}
-	for name := range s.monitors {
-		if monitor == "" || name == monitor {
+	for name := range s.outputs {
+		if output == "" || name == output {
 			next[name] = path
 		}
 	}
@@ -159,13 +180,13 @@ func (s *Service) SetPreview(path, monitor string) error {
 	return nil
 }
 
-// EndPreview drops the previews: every monitor shows its set image
+// EndPreview drops the previews: every output shows its set image
 // again.
 func (s *Service) EndPreview() {
 	s.mu.Lock()
 	before := s.shownLocked()
 	s.previews = nil
-	changed := !maps.Equal(before, s.monitors)
+	changed := !maps.Equal(before, s.outputs)
 	s.mu.Unlock()
 	if changed {
 		feed.Notify(&s.changes)
@@ -173,32 +194,13 @@ func (s *Service) EndPreview() {
 	}
 }
 
-// MonitorNames lists the registered monitors, sorted.
-func (s *Service) MonitorNames() []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return slices.Sorted(maps.Keys(s.monitors))
-}
-
-// Wallpaper is a monitor's wallpaper; false when the monitor is
+// Wallpaper is an output's wallpaper; false when the output is
 // unknown or has none.
-func (s *Service) Wallpaper(monitor string) (string, bool) {
+func (s *Service) Wallpaper(output string) (string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st, ok := s.shownLocked()[monitor]
+	st, ok := s.shownLocked()[output]
 	return st.Wallpaper, ok && st.Wallpaper != ""
-}
-
-// FitModeOf is a monitor's fit mode; Fill and false when it is
-// unknown.
-func (s *Service) FitModeOf(monitor string) (FitMode, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	st, ok := s.monitors[monitor]
-	if !ok {
-		return FitFill, false
-	}
-	return st.FitMode, true
 }
 
 // CyclingConfig snapshots the active cycling config; nil when stopped.
@@ -208,24 +210,16 @@ func (s *Service) CyclingConfig() *Cycling {
 	return s.cycling.clone()
 }
 
-// ThemingMonitor is the configured theming monitor, empty for the
-// fallback.
-func (s *Service) ThemingMonitor() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.themingMonitor
-}
-
-// updateMonitors applies fn to a copy of the monitor map under s.mu
+// updateOutputs applies fn to a copy of the output map under s.mu
 // (fn may read the other fields and use s.rng, but must not lock) and
 // publishes it when it changed.
-func (s *Service) updateMonitors(fn func(map[string]MonitorState)) {
+func (s *Service) updateOutputs(fn func(map[string]Output)) {
 	s.mu.Lock()
-	next := maps.Clone(s.monitors)
+	next := maps.Clone(s.outputs)
 	fn(next)
-	changed := !maps.Equal(next, s.monitors)
+	changed := !maps.Equal(next, s.outputs)
 	if changed {
-		s.monitors = next
+		s.outputs = next
 	}
 	s.mu.Unlock()
 	if changed {
@@ -263,54 +257,60 @@ func kick(ch chan struct{}) {
 	}
 }
 
-// SetWallpaper sets path on one monitor, or every monitor when monitor
-// is empty. An unknown monitor is ignored; a missing file is an
-// ImageNotFoundError.
-func (s *Service) SetWallpaper(path, monitor string) error {
+// on applies change to an output, to every one for "".
+func (s *Service) on(output string, change func(*Output)) (err error) {
+	s.updateOutputs(func(m map[string]Output) {
+		if output == "" {
+			for name, o := range m {
+				change(&o)
+				m[name] = o
+			}
+			return
+		}
+		o, ok := m[output]
+		if !ok {
+			err = &wallpaperipc.UnknownOutputError{Name: output}
+			return
+		}
+		change(&o)
+		m[output] = o
+	})
+	return err
+}
+
+// Set sets path on an output, on every one for "". A missing file is an
+// ImageNotFoundError and an unknown output a
+// wallpaperipc.UnknownOutputError.
+func (s *Service) Set(output, path string) error {
 	if !exists(path) {
 		return &ImageNotFoundError{Path: path}
 	}
-	s.updateMonitors(func(m map[string]MonitorState) {
-		for name, st := range m {
-			if monitor == "" || name == monitor {
-				st.Wallpaper = path
-				m[name] = st
-			}
-		}
-	})
-	return nil
+	return s.on(output, func(o *Output) { o.Wallpaper = path })
 }
 
-// SetFitMode sets the mode on one monitor, or every monitor when
-// monitor is empty; an unknown monitor is ignored.
-func (s *Service) SetFitMode(mode FitMode, monitor string) {
-	s.updateMonitors(func(m map[string]MonitorState) {
-		for name, st := range m {
-			if monitor == "" || name == monitor {
-				st.FitMode = mode
-				m[name] = st
-			}
-		}
-	})
+// SetFit sets the fit mode of an output, of every one for "". An unknown
+// output is a wallpaperipc.UnknownOutputError.
+func (s *Service) SetFit(output string, fit wallpapermode.FitMode) error {
+	return s.on(output, func(o *Output) { o.FitMode = fit })
 }
 
-// StartCycling scans directory and starts cycling every monitor
-// through it. Sequential starts every monitor at the first image;
+// StartCycling scans directory and starts cycling every output
+// through it. Sequential starts every output at the first image;
 // shuffle gives each its own random start, or one shared start with
 // SharedCycle. The images are applied at once.
-func (s *Service) StartCycling(directory string, interval time.Duration, mode CyclingMode) error {
+func (s *Service) StartCycling(directory string, interval time.Duration, mode wallpapermode.CyclingMode) error {
 	s.mu.Lock()
 	cfg, err := newCycling(directory, mode, interval, s.rng)
 	s.mu.Unlock()
 	if err != nil {
 		return err
 	}
-	s.updateMonitors(func(m map[string]MonitorState) {
+	s.updateOutputs(func(m map[string]Output) {
 		shared := s.rng.IntN(cfg.ImageCount())
 		for _, name := range slices.Sorted(maps.Keys(m)) {
 			st := m[name]
 			switch {
-			case mode == Sequential:
+			case mode == wallpapermode.CyclingSequential:
 				st.CycleIndex = 0
 			case s.sharedCycle:
 				st.CycleIndex = shared
@@ -325,7 +325,7 @@ func (s *Service) StartCycling(directory string, interval time.Duration, mode Cy
 	return nil
 }
 
-// StopCycling stops cycling; the monitors keep their current images.
+// StopCycling stops cycling; the outputs keep their current images.
 func (s *Service) StopCycling() { s.setCycling(nil) }
 
 // SetCyclingInterval changes the interval of an active cycle, which
@@ -351,9 +351,12 @@ func (s *Service) setCycling(cfg *Cycling) {
 
 func (s *Service) storeCycling(cfg *Cycling) (changed bool) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	changed = !s.cycling.equal(cfg)
 	s.cycling = cfg
+	s.mu.Unlock()
+	if changed {
+		feed.Notify(&s.changes)
+	}
 	return changed
 }
 
@@ -366,18 +369,23 @@ func (s *Service) restartCycle(cfg *Cycling) {
 	kick(s.cycleKick)
 }
 
-// renderCycle stores each monitor's current cycle image as its
-// wallpaper.
+// renderCycle stores each output's current cycle image as its wallpaper. A
+// pool that emptied leaves the images as they are.
 func (s *Service) renderCycle() {
-	s.step(func(*MonitorState, int) {})
+	_ = s.step(func(*Output, int) {})
 }
 
-// step moves every monitor through the cycle and renders its image; a
-// no-op without cycling or with an empty pool.
-func (s *Service) step(move func(*MonitorState, int)) {
-	s.updateMonitors(func(m map[string]MonitorState) {
+// step moves every output through the cycle and renders its image. There
+// is none without cycling, or in a pool that emptied.
+func (s *Service) step(move func(*Output, int)) (err error) {
+	s.updateOutputs(func(m map[string]Output) {
 		cfg := s.cycling
-		if cfg == nil || cfg.ImageCount() == 0 {
+		if cfg == nil {
+			err = notCyclingError{}
+			return
+		}
+		if cfg.ImageCount() == 0 {
+			err = &NoImagesFoundError{Path: cfg.Directory}
 			return
 		}
 		// Sorted, so a seeded rng hands out the same indices every run.
@@ -390,18 +398,19 @@ func (s *Service) step(move func(*MonitorState, int)) {
 			m[name] = st
 		}
 	})
+	return err
 }
 
-// Advance moves every monitor to its next cycle image; a no-op without
-// cycling.
-func (s *Service) Advance() { s.step((*MonitorState).advance) }
+// Next moves every output to its next cycle image; with nothing to cycle
+// through it is dbusx.ErrNotFound.
+func (s *Service) Next() error { return s.step((*Output).advance) }
 
-// Rewind moves every monitor to its previous cycle image; a no-op
-// without cycling.
-func (s *Service) Rewind() { s.step((*MonitorState).previous) }
+// Previous moves every output to its previous cycle image; with nothing to
+// cycle through it is dbusx.ErrNotFound.
+func (s *Service) Previous() error { return s.step((*Output).previous) }
 
 // SetSharedCycle toggles shared shuffle cycling. In an active shuffle
-// cycle, turning it on moves every monitor to one index and off gives
+// cycle, turning it on moves every output to one index and off gives
 // each a random one.
 func (s *Service) SetSharedCycle(shared bool) {
 	s.mu.Lock()
@@ -412,10 +421,10 @@ func (s *Service) SetSharedCycle(shared bool) {
 	s.sharedCycle = shared
 	cfg := s.cycling.clone()
 	s.mu.Unlock()
-	if cfg == nil || cfg.Mode != Shuffle || cfg.ImageCount() == 0 {
+	if cfg == nil || cfg.Mode != wallpapermode.CyclingShuffle || cfg.ImageCount() == 0 {
 		return
 	}
-	s.updateMonitors(func(m map[string]MonitorState) {
+	s.updateOutputs(func(m map[string]Output) {
 		names := slices.Sorted(maps.Keys(m))
 		if len(names) == 0 {
 			return
@@ -436,15 +445,16 @@ func (s *Service) SetSharedCycle(shared bool) {
 	})
 }
 
-// SetThemingMonitor picks the monitor whose wallpaper drives color
-// extraction; empty falls back to the lowest-named monitor. A change
+// SetThemingOutput picks the output whose wallpaper drives color
+// extraction; empty falls back to the lowest-named output. A change
 // re-extracts.
-func (s *Service) SetThemingMonitor(monitor string) {
+func (s *Service) SetThemingOutput(output string) {
 	s.mu.Lock()
-	changed := s.themingMonitor != monitor
-	s.themingMonitor = monitor
+	changed := s.themingOutput != output
+	s.themingOutput = output
 	s.mu.Unlock()
 	if changed {
+		feed.Notify(&s.changes)
 		s.kickExtract(extractAgain)
 	}
 }
@@ -461,28 +471,28 @@ func (s *Service) SetExtractor(cfg extract.Config) {
 	}
 }
 
-// RegisterMonitor adds a monitor. While cycling it starts at a
+// AddOutput adds an output. While cycling it starts at a
 // distinct index (0 in sequential mode, the shared index or a random
 // one in shuffle) showing that image; otherwise it starts with no
-// wallpaper. Registering a known monitor is a no-op.
-func (s *Service) RegisterMonitor(monitor string) {
-	s.updateMonitors(func(m map[string]MonitorState) {
-		if _, ok := m[monitor]; ok {
+// wallpaper. Registering a known output is a no-op.
+func (s *Service) AddOutput(output string) {
+	s.updateOutputs(func(m map[string]Output) {
+		if _, ok := m[output]; ok {
 			return
 		}
-		st := MonitorState{FitMode: FitFill, CycleIndex: s.startingIndexLocked(m)}
+		st := Output{FitMode: wallpapermode.FitFill, CycleIndex: s.startingIndexLocked(m)}
 		if s.cycling != nil {
 			st.Wallpaper, _ = s.cycling.ImageAt(st.CycleIndex)
 		}
-		m[monitor] = st
+		m[output] = st
 	})
 }
 
-// startingIndexLocked is a new monitor's starting index; s.mu is held.
-// The shared index is the lowest-named monitor's.
-func (s *Service) startingIndexLocked(m map[string]MonitorState) int {
+// startingIndexLocked is a new output's starting index; s.mu is held.
+// The shared index is the lowest-named output's.
+func (s *Service) startingIndexLocked(m map[string]Output) int {
 	cfg := s.cycling
-	if cfg == nil || cfg.ImageCount() == 0 || cfg.Mode == Sequential {
+	if cfg == nil || cfg.ImageCount() == 0 || cfg.Mode == wallpapermode.CyclingSequential {
 		return 0
 	}
 	if s.sharedCycle {
@@ -495,29 +505,29 @@ func (s *Service) startingIndexLocked(m map[string]MonitorState) int {
 	return s.rng.IntN(cfg.ImageCount())
 }
 
-// UnregisterMonitor drops a monitor; unknown names are ignored.
-func (s *Service) UnregisterMonitor(monitor string) {
-	s.updateMonitors(func(m map[string]MonitorState) { delete(m, monitor) })
+// RemoveOutput drops an output; unknown names are ignored.
+func (s *Service) RemoveOutput(output string) {
+	s.updateOutputs(func(m map[string]Output) { delete(m, output) })
 }
 
-// themingPath resolves the monitor and wallpaper extraction reads: the
-// configured theming monitor's, or the lowest-named monitor's.
-// skip is true while a configured theming monitor is
-// unplugged: theming must not hop to another monitor for the length of a
+// themingPath resolves the output and wallpaper extraction reads: the
+// configured theming output's, or the lowest-named output's.
+// skip is true while a configured theming output is
+// unplugged: theming must not hop to another output for the length of a
 // dock cycle.
-func themingPath(monitors map[string]MonitorState, theming string) (monitor, path string, skip bool) {
+func themingPath(outputs map[string]Output, theming string) (output, path string, skip bool) {
 	if theming != "" {
-		st, ok := monitors[theming]
+		st, ok := outputs[theming]
 		if !ok {
 			return "", "", true
 		}
 		return theming, st.Wallpaper, false
 	}
-	names := slices.Sorted(maps.Keys(monitors))
+	names := slices.Sorted(maps.Keys(outputs))
 	if len(names) == 0 {
 		return "", "", false
 	}
-	return names[0], monitors[names[0]].Wallpaper, false
+	return names[0], outputs[names[0]].Wallpaper, false
 }
 
 // ExtractColors extracts the palette from the theming wallpaper unless
@@ -535,7 +545,7 @@ func (s *Service) extract(ctx context.Context, e extraction) error {
 		s.extractedAny = false
 	}
 	s.mu.Lock()
-	monitor, path, skip := themingPath(s.shownLocked(), s.themingMonitor)
+	output, path, skip := themingPath(s.shownLocked(), s.themingOutput)
 	cfg := s.extractor
 	s.mu.Unlock()
 	if skip || s.extractedAny && path == s.lastExtracted {
@@ -546,22 +556,22 @@ func (s *Service) extract(ctx context.Context, e extraction) error {
 	case cfg.Tool == extract.Material && path == "":
 		return s.native.Clear()
 	case cfg.Tool == extract.Material:
-		return s.extractNative(ctx, cfg, monitor)
+		return s.extractNative(ctx, cfg, output)
 	case path == "":
 		return nil
 	}
 	return extract.Extract(ctx, cfg, path)
 }
 
-// extractNative themes from the monitor's decoded wallpaper; s.extractMu
+// extractNative themes from the output's decoded wallpaper; s.extractMu
 // is held.
-func (s *Service) extractNative(ctx context.Context, cfg extract.Config, monitor string) error {
+func (s *Service) extractNative(ctx context.Context, cfg extract.Config, output string) error {
 	if s.sample == nil {
 		return errors.New("wallpaper: material extraction reads the shell's decoded wallpapers, and this service has none")
 	}
-	sample, err := s.sample(ctx, monitor)
+	sample, err := s.sample(ctx, output)
 	if err != nil {
-		return fmt.Errorf("wallpaper: reading the %s wallpaper for theming: %w", monitor, err)
+		return fmt.Errorf("wallpaper: reading the %s wallpaper for theming: %w", output, err)
 	}
 	return s.native.Extract(cfg, sample)
 }
@@ -670,17 +680,17 @@ func (s *Service) runCycling(ctx context.Context) {
 // empty pool stops the timer until the pool changes.
 func (s *Service) tick() (time.Duration, bool) {
 	cfg := s.CyclingConfig()
-	if cfg == nil || cfg.ImageCount() == 0 {
+	if cfg == nil {
 		return 0, false
 	}
-	s.step(func(st *MonitorState, count int) {
-		if cfg.Mode == Shuffle && !s.sharedCycle {
+	err := s.step(func(st *Output, count int) {
+		if cfg.Mode == wallpapermode.CyclingShuffle && !s.sharedCycle {
 			st.CycleIndex = s.rng.IntN(count)
 		} else {
 			st.advance(count)
 		}
 	})
-	return cfg.Interval, true
+	return cfg.Interval, err == nil
 }
 
 // refreshCycling rescans the watched directory into the active pool.

@@ -26,7 +26,7 @@ import (
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/shell/service/wallpaper"
+	"github.com/stubbedev/lys/shell/service/wallpaperipc"
 	"github.com/stubbedev/lys/ui/gtksettings"
 )
 
@@ -378,7 +378,7 @@ func TestSettingsFollowTheWallpaperPalette(t *testing.T) {
 	if got := r.changed(t); len(got) != 0 {
 		t.Fatalf("a palette file change alone emitted %v; the extraction signal announces it", got)
 	}
-	if err := wallpaper.ColorsExtracted.Emit(r.bus.Conn(t), wallpaper.Address.Path, struct{}{}); err != nil {
+	if err := wallpaperipc.ColorsExtracted.Emit(r.bus.Conn(t), wallpaperipc.Address.Path, struct{}{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.changed(t); len(got) != 0 {
@@ -386,7 +386,7 @@ func TestSettingsFollowTheWallpaperPalette(t *testing.T) {
 	}
 	shell := r.bus.Conn(t)
 	shellbustest.Own(t, shell)
-	if err := wallpaper.ColorsExtracted.Emit(shell, wallpaper.Address.Path, struct{}{}); err != nil {
+	if err := wallpaperipc.ColorsExtracted.Emit(shell, wallpaperipc.Address.Path, struct{}{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.changed(t); !slices.Equal(got, []string{AppearanceNS + " " + keyAccentColor}) {
@@ -395,7 +395,7 @@ func TestSettingsFollowTheWallpaperPalette(t *testing.T) {
 	if v, _ := r.read(AppearanceNS, keyAccentColor); !slices.Equal(v.([]any), []any{1.0, 0x90 / 255.0, 0x40 / 255.0}) {
 		t.Errorf("accent after the extraction = %v, want the new primary", v)
 	}
-	if err := wallpaper.ColorsExtracted.Emit(shell, wallpaper.Address.Path, struct{}{}); err != nil {
+	if err := wallpaperipc.ColorsExtracted.Emit(shell, wallpaperipc.Address.Path, struct{}{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.changed(t); len(got) != 0 {

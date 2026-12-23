@@ -1,6 +1,6 @@
 // Package wallpaper renders the wallpaper service natively: one
 // Background layer
-// surface per output, reconciled against the service's per-monitor
+// surface per output, reconciled against the service's per-output
 // state, each swapping images with the wallpaper transition. lys-shell is
 // the wallpaper provider; no swww or other tool is involved.
 package wallpaper
@@ -14,10 +14,12 @@ import (
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/outputsize"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/extract"
+	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/styling/material"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/wallpaper"
+	"github.com/stubbedev/lys/shell/service/wallpaperipc"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -69,23 +71,19 @@ func newShell(ui loop, svc *wallpaper.Service, cfg *config.Config, d rasterDeps)
 	}
 }
 
-// Start builds the service from config, registers the outputs that have a
-// connector name, exports dev.stubbe.lys.Wallpaper1 on conn, and starts the
-// cycling and extraction loops and the surfaces. The returned stop function
-// ends the loops, unexports the interface, and lets go of the wallpapers
-// once the loop has ended.
+// Start builds the service from config, adds the outputs that have a
+// connector name, exports dev.stubbe.lys.Wallpaper1 on conn once it knows
+// them, and starts the cycling and extraction loops and the surfaces. The
+// returned stop function ends the loops, unexports the interface, and lets
+// go of the wallpapers once the loop has ended.
 func Start(application *app.Application, outputs []*app.Output, cfg *config.Config, conn *dbus.Conn) (*Shell, func(), error) {
 	var s *Shell
 	svc := wallpaper.New(wallpaper.Options{
-		Extractor:      extract.FromConfig(cfg.Styling.ColorExtractor),
-		ThemingMonitor: cfg.Styling.ColorExtractor.ThemingMonitor,
-		SharedCycle:    cfg.Wallpaper.CyclingSameImage,
-		Sample:         func(ctx context.Context, monitor string) ([]material.ARGB, error) { return s.sample(ctx, monitor) },
+		Extractor:     extract.FromConfig(cfg.Styling.ColorExtractor),
+		ThemingOutput: cfg.Styling.ColorExtractor.ThemingMonitor,
+		SharedCycle:   cfg.Wallpaper.CyclingSameImage,
+		Sample:        func(ctx context.Context, output string) ([]material.ARGB, error) { return s.sample(ctx, output) },
 	})
-	unexport, err := wallpaper.Export(conn, svc)
-	if err != nil {
-		return nil, nil, err
-	}
 	s = newShell(appLoop(application), svc, cfg, rasterDeps{
 		decode: imagedecode.OpenOffHeapOriented,
 		spawn:  func(fn func()) { go fn() },
@@ -96,10 +94,15 @@ func Start(application *app.Application, outputs []*app.Output, cfg *config.Conf
 	for _, out := range outputs {
 		if out.Name != "" {
 			s.outputs[out.Name] = out
-			svc.RegisterMonitor(out.Name)
+			svc.AddOutput(out.Name)
 		}
 	}
 	Bootstrap(svc, cfg.Wallpaper)
+	unexport, err := wallpaperipc.NewDaemon(svc).Export(conn)
+	if err != nil {
+		s.shutdown()
+		return nil, nil, err
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	go svc.Run(ctx)
@@ -172,13 +175,13 @@ func Launch(application *app.Application, outputs []*app.Output, cfg *config.Con
 // its Extracted ticks).
 func (s *Shell) Service() *wallpaper.Service { return s.svc }
 
-// Bootstrap applies the config to freshly registered monitors: the
+// Bootstrap applies the config to freshly added outputs: the
 // global fit mode, then cycling when a directory is set (else the
 // single image), then the [[wallpaper.monitors]] entries on top.
-// Seeding the fit mode keeps the service, the D-Bus getters, and the
+// Seeding the fit mode keeps the service, the D-Bus properties, and the
 // pixels in agreement.
 func Bootstrap(svc *wallpaper.Service, cfg config.WallpaperConfig) {
-	svc.SetFitMode(cfg.FitMode, "")
+	setFit(svc, "", cfg.FitMode)
 	cycling := false
 	if cfg.CyclingDirectory != "" {
 		interval := cyclingInterval(cfg)
@@ -189,28 +192,16 @@ func Bootstrap(svc *wallpaper.Service, cfg config.WallpaperConfig) {
 		}
 	}
 	if !cycling && cfg.Wallpaper != "" {
-		if err := svc.SetWallpaper(cfg.Wallpaper, ""); err != nil {
+		if err := svc.Set("", cfg.Wallpaper); err != nil {
 			log.Printf("wallpaper: cannot apply single-file wallpaper from config: %v", err)
 		}
 	}
-	registered := svc.Monitors()
-	for _, m := range cfg.Monitors {
-		if _, ok := registered[m.Name]; m.Name == "" || !ok {
-			continue
-		}
-		svc.SetFitMode(m.FitMode, m.Name)
-		if m.Wallpaper == "" {
-			continue
-		}
-		if err := svc.SetWallpaper(m.Wallpaper, m.Name); err != nil {
-			log.Printf("wallpaper: wallpaper path not found for %s: %s", m.Name, m.Wallpaper)
-		}
-	}
+	applyMonitorEntries(svc, cfg.Monitors)
 }
 
 // hotplugFitMode is the fit mode for a monitor appearing after
 // startup: its own entry, else the global fit-mode.
-func hotplugFitMode(cfg config.WallpaperConfig, name string) wallpaper.FitMode {
+func hotplugFitMode(cfg config.WallpaperConfig, name string) wallpapermode.FitMode {
 	if m, ok := cfg.Monitor(name); ok {
 		return m.FitMode
 	}
@@ -238,12 +229,12 @@ func (s *Shell) AddOutput(out *app.Output) {
 		return
 	}
 	s.outputs[out.Name] = out
-	if _, known := s.svc.Monitors()[out.Name]; !known {
-		s.svc.RegisterMonitor(out.Name)
-		s.svc.SetFitMode(hotplugFitMode(s.cfg, out.Name), out.Name)
+	if _, known := s.svc.Shown()[out.Name]; !known {
+		s.svc.AddOutput(out.Name)
+		setFit(s.svc, out.Name, hotplugFitMode(s.cfg, out.Name))
 		if path, ok := hotplugWallpaper(s.cfg, out.Name, s.svc.CyclingConfig() != nil); ok {
-			if err := s.svc.SetWallpaper(path, out.Name); err != nil {
-				log.Printf("wallpaper: cannot apply wallpaper to new monitor %s: %v", out.Name, err)
+			if err := s.svc.Set(out.Name, path); err != nil {
+				log.Printf("wallpaper: cannot apply wallpaper to new output %s: %v", out.Name, err)
 			}
 		}
 	}
@@ -256,7 +247,7 @@ func (s *Shell) RemoveOutput(out *app.Output) {
 		return
 	}
 	delete(s.outputs, out.Name)
-	s.svc.UnregisterMonitor(out.Name)
+	s.svc.RemoveOutput(out.Name)
 	s.reconcile()
 }
 
@@ -274,7 +265,7 @@ func (s *Shell) UpdateOutput(out *app.Output) {
 // resolve is the image and fit a monitor renders (reconcile): its own
 // state, else its [[wallpaper.monitors]] image, else the global one, else
 // the built-in one.
-func resolve(cfg config.WallpaperConfig, name string, st wallpaper.MonitorState) (string, wallpaper.FitMode) {
+func resolve(cfg config.WallpaperConfig, name string, st wallpaper.Output) (string, wallpapermode.FitMode) {
 	path := st.Wallpaper
 	if path == "" {
 		if m, ok := cfg.Monitor(name); ok {
@@ -291,19 +282,19 @@ func resolve(cfg config.WallpaperConfig, name string, st wallpaper.MonitorState)
 }
 
 // reconcile creates, updates, and removes surfaces to match the
-// service state and the known outputs: both sides must know a monitor
+// service state and the known outputs: both sides must know an output
 // for its surface to live.
 func (s *Shell) reconcile() {
-	monitors := s.svc.Monitors()
+	shown := s.svc.Shown()
 	for name, surf := range s.surfaces {
-		_, registered := monitors[name]
-		if out, ok := s.outputs[name]; !registered || !ok || surf.out != out {
+		_, known := shown[name]
+		if out, ok := s.outputs[name]; !known || !ok || surf.out != out {
 			surf.close()
 			delete(s.surfaces, name)
 			s.release(surf.out)
 		}
 	}
-	for name, st := range monitors {
+	for name, st := range shown {
 		out, ok := s.outputs[name]
 		if !ok {
 			continue
@@ -366,7 +357,7 @@ type surface struct {
 	// path, fit and box are what was last asked for; gen
 	// invalidates a decode that a newer request overtook.
 	path     string
-	fit      wallpaper.FitMode
+	fit      wallpapermode.FitMode
 	box      target
 	gen      uint64
 	stopAnim anim.Cancel
@@ -468,7 +459,7 @@ func outputTarget(out *app.Output) target {
 // size and scale, and swaps it in once it is made. A repeat of the
 // current request on an unchanged output is a no-op; a fit or output
 // change alone re-renders without a transition.
-func (surf *surface) render(path string, fit wallpaper.FitMode) {
+func (surf *surface) render(path string, fit wallpapermode.FitMode) {
 	box := outputTarget(surf.out)
 	if path == surf.path && fit == surf.fit && box == surf.box {
 		return

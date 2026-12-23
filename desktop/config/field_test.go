@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 )
 
 // A settings page asks for its rows' fields with every build: Field
@@ -161,12 +162,12 @@ func TestLeafPathSplitsAtTheValueStruct(t *testing.T) {
 }
 
 func TestMetaOfDescribesAType(t *testing.T) {
-	m := MetaOf[FitMode]()
-	if m.Kind != FieldEnum || m.Type != "FitMode" || len(m.Variants) == 0 || m.Variants[0] != string(FitFill) {
-		t.Errorf("MetaOf[FitMode] = %+v, want the enum and its variants", m)
+	m := MetaOf[wallpapermode.FitMode]()
+	if m.Kind != FieldEnum || m.Type != "FitMode" || len(m.Variants) == 0 || m.Variants[0] != string(wallpapermode.FitFill) {
+		t.Errorf("MetaOf[wallpapermode.FitMode] = %+v, want the enum and its variants", m)
 	}
 	if got, _ := Field("wallpaper.fit-mode"); !reflect.DeepEqual(got, m) {
-		t.Errorf("MetaOf[FitMode] = %+v, Field of a FitMode field = %+v", m, got)
+		t.Errorf("MetaOf[wallpapermode.FitMode] = %+v, Field of a FitMode field = %+v", m, got)
 	}
 	if m := MetaOf[bool](); m.Kind != FieldBool || m.Variants != nil {
 		t.Errorf("MetaOf[bool] = %+v, want a bool without variants", m)

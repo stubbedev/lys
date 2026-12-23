@@ -86,7 +86,7 @@ func TestTheShellDimsOLEDOutputsOnBatteryWhileTheOptionIsOn(t *testing.T) {
 	wantDimmed(t, h, "lys-wm reports no OLED output", map[string]bool{"eDP-1": false, "DP-1": false})
 
 	h.s.SetOLEDOutputs([]string{"eDP-1", "eDP-2"})
-	h.s.svc.RegisterMonitor("eDP-2")
+	h.s.svc.AddOutput("eDP-2")
 	h.plug("eDP-2", 64, 36)
 	h.settle()
 	wantDimmed(t, h, "an OLED output plugged in on battery", map[string]bool{"eDP-1": true, "eDP-2": true, "DP-1": false})

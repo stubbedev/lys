@@ -1434,6 +1434,7 @@
       "desktop/service/nightlight/nightschedule",
       "desktop/service/notifications/notifypolicy",
       "desktop/service/sounds/soundpolicy",
+      "desktop/service/wallpaper/wallpapermode",
       "desktop/strftime",
       "desktop/tokens",
       "lib/atomicfile",
@@ -3696,6 +3697,20 @@
     ],
     "testExternal": [
       "encoding/json",
+      "testing"
+    ]
+  },
+  "desktop/service/wallpaper/wallpapermode": {
+    "external": [
+      "fmt",
+      "slices",
+      "strings"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "encoding",
       "testing"
     ]
   },
@@ -14182,6 +14197,7 @@
       "desktop/service/recorder/webcamframe",
       "desktop/service/rfkill",
       "desktop/service/wallpaper/extract",
+      "desktop/service/wallpaper/wallpapermode",
       "desktop/service/workspaces",
       "desktop/settingspage",
       "desktop/shell/apptheme",
@@ -14574,6 +14590,7 @@
       "desktop/service/mpris",
       "desktop/service/notifications/notifypolicy",
       "desktop/service/pulse",
+      "desktop/service/wallpaper/wallpapermode",
       "desktop/settingspage",
       "desktop/shlex",
       "desktop/spawn",
@@ -14610,7 +14627,7 @@
       "shell/service/shellipc",
       "shell/service/trayipc",
       "shell/service/vpnipc",
-      "shell/service/wallpaper",
+      "shell/service/wallpaperipc",
       "shell/service/widgetipc",
       "shell/shell/bar",
       "shell/shell/filechooser",
@@ -14620,6 +14637,7 @@
     ],
     "external": [
       "bufio",
+      "cmp",
       "context",
       "errors",
       "fmt",
@@ -14682,6 +14700,7 @@
       "shell/service/recorder/recordertest",
       "shell/service/sharepreview",
       "shell/service/sni",
+      "shell/service/wallpaper",
       "shell/shell/colorpicker",
       "shell/shell/dialogqueue",
       "shell/shell/osd",
@@ -15423,7 +15442,7 @@
       "shell/service/idleinhibit",
       "shell/service/notifications",
       "shell/service/screenshare",
-      "shell/service/wallpaper",
+      "shell/service/wallpaperipc",
       "shell/shell/filechooser",
       "shell/shell/printdialog",
       "shell/shell/regionoverlay",
@@ -15495,6 +15514,7 @@
       "shell/internal/ipp/ipptest",
       "shell/internal/notifytest",
       "shell/internal/portal",
+      "shell/service/wallpaper",
       "shell/shell/dialogsurface",
       "ui/widget"
     ],
@@ -17654,15 +17674,14 @@
   },
   "shell/service/wallpaper": {
     "imports": [
-      "desktop/config",
       "desktop/feed",
       "desktop/imagedecode",
       "desktop/service/wallpaper/extract",
+      "desktop/service/wallpaper/wallpapermode",
       "desktop/styling/material",
       "lib/dbusx",
-      "lib/shellbus",
-      "lib/third_party/godbus",
-      "lib/xdg"
+      "lib/xdg",
+      "shell/service/wallpaperipc"
     ],
     "external": [
       "context",
@@ -17681,14 +17700,50 @@
       "time"
     ],
     "testImports": [
-      "lib/dbustest",
-      "lib/dbusx/dbusxtest",
+      "desktop/config",
       "lib/fdtest",
-      "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
+      "reflect",
+      "testing"
+    ]
+  },
+  "shell/service/wallpaperipc": {
+    "imports": [
+      "desktop/service/wallpaper/wallpapermode",
+      "lib/dbusx",
+      "lib/shellbus",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "log",
+      "math",
+      "path/filepath",
+      "slices",
+      "strconv",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "desktop/service/wallpaper/extract",
+      "lib/dbustest",
+      "lib/dbusx/dbusxtest",
+      "lib/shellbus/shellbustest",
+      "lib/testbuild",
+      "lib/testhome",
+      "lib/waittest",
+      "shell/service/wallpaper"
+    ],
+    "testExternal": [
+      "errors",
+      "maps",
+      "os",
+      "reflect",
+      "strings",
       "testing"
     ]
   },
@@ -19083,6 +19138,7 @@
       "desktop/outputsize",
       "desktop/rastercache",
       "desktop/service/wallpaper/extract",
+      "desktop/service/wallpaper/wallpapermode",
       "desktop/shell/layers",
       "desktop/styling/material",
       "desktop/thumbnail",
@@ -19093,6 +19149,7 @@
       "lib/xdg",
       "shell/internal/handoff",
       "shell/service/wallpaper",
+      "shell/service/wallpaperipc",
       "ui/anim",
       "ui/app",
       "ui/widget"

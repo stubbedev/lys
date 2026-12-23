@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/extract"
+	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/shell/service/wallpaper"
 )
@@ -25,10 +26,10 @@ func (s *Shell) SetConfig(cfg *config.Config) {
 }
 
 // applyStyling hands the service the extraction tool and theming
-// monitor; the service re-extracts only when either changed.
+// output; the service re-extracts only when either changed.
 func applyStyling(svc *wallpaper.Service, cfg config.ColorExtractorConfig) {
 	svc.SetExtractor(extract.FromConfig(cfg))
-	svc.SetThemingMonitor(cfg.ThemingMonitor)
+	svc.SetThemingOutput(cfg.ThemingMonitor)
 }
 
 // applyWallpaperChange applies what changed between two [wallpaper]
@@ -40,19 +41,19 @@ func applyStyling(svc *wallpaper.Service, cfg config.ColorExtractorConfig) {
 // every [[wallpaper.monitors]] entry when the list changed.
 func applyWallpaperChange(svc *wallpaper.Service, old, next config.WallpaperConfig) {
 	if next.FitMode != old.FitMode {
-		svc.SetFitMode(next.FitMode, "")
+		setFit(svc, "", next.FitMode)
 	}
 	if next.Wallpaper != old.Wallpaper && next.Wallpaper != "" && next.CyclingDirectory == "" {
-		if err := svc.SetWallpaper(next.Wallpaper, ""); err != nil {
+		if err := svc.Set("", next.Wallpaper); err != nil {
 			log.Printf("wallpaper: cannot apply single-file wallpaper from config change: %v", err)
 		}
 	}
 	if next.CyclingDirectory != old.CyclingDirectory || next.CyclingMode != old.CyclingMode {
 		if next.CyclingDirectory == "" {
 			svc.StopCycling()
-			restoreMonitorWallpapers(svc, next.Monitors)
+			applyMonitorWallpapers(svc, connected(svc, next.Monitors))
 			if next.Wallpaper != "" {
-				if err := svc.SetWallpaper(next.Wallpaper, ""); err != nil {
+				if err := svc.Set("", next.Wallpaper); err != nil {
 					log.Printf("wallpaper: cannot restore single-file wallpaper: %v", err)
 				}
 			}
@@ -67,9 +68,7 @@ func applyWallpaperChange(svc *wallpaper.Service, old, next config.WallpaperConf
 		svc.SetSharedCycle(next.CyclingSameImage)
 	}
 	if !slices.Equal(next.Monitors, old.Monitors) {
-		for _, m := range next.Monitors {
-			applyMonitorEntry(svc, m)
-		}
+		applyMonitorEntries(svc, next.Monitors)
 	}
 }
 
@@ -77,30 +76,39 @@ func cyclingInterval(cfg config.WallpaperConfig) time.Duration {
 	return intconv.Duration(cfg.CyclingIntervalMins, time.Minute)
 }
 
-// applyMonitorEntry applies the entry's fit
-// mode, then its image when it names one.
-func applyMonitorEntry(svc *wallpaper.Service, m config.MonitorWallpaperConfig) {
-	if m.Name == "" {
-		return
-	}
-	svc.SetFitMode(m.FitMode, m.Name)
-	if m.Wallpaper == "" {
-		return
-	}
-	if err := svc.SetWallpaper(m.Wallpaper, m.Name); err != nil {
-		log.Printf("wallpaper: could not apply wallpaper for %s from config change: %v", m.Name, err)
+func setFit(svc *wallpaper.Service, output string, fit wallpapermode.FitMode) {
+	if err := svc.SetFit(output, fit); err != nil {
+		log.Printf("wallpaper: cannot scale the wallpaper: %v", err)
 	}
 }
 
-// restoreMonitorWallpapers puts the per-monitor images back once
-// cycling is cleared.
-func restoreMonitorWallpapers(svc *wallpaper.Service, monitors []config.MonitorWallpaperConfig) {
-	for _, m := range monitors {
-		if m.Name == "" || m.Wallpaper == "" {
+// connected are the entries of the outputs that are there; the others wait
+// for theirs to be plugged in (AddOutput).
+func connected(svc *wallpaper.Service, monitors []config.MonitorWallpaperConfig) []config.MonitorWallpaperConfig {
+	shown := svc.Shown()
+	return slices.DeleteFunc(slices.Clone(monitors), func(m config.MonitorWallpaperConfig) bool {
+		_, ok := shown[m.Name]
+		return !ok
+	})
+}
+
+// applyMonitorEntries applies the fit mode of each entry whose output is
+// there, then its image when it names one.
+func applyMonitorEntries(svc *wallpaper.Service, monitors []config.MonitorWallpaperConfig) {
+	entries := connected(svc, monitors)
+	for _, m := range entries {
+		setFit(svc, m.Name, m.FitMode)
+	}
+	applyMonitorWallpapers(svc, entries)
+}
+
+func applyMonitorWallpapers(svc *wallpaper.Service, entries []config.MonitorWallpaperConfig) {
+	for _, m := range entries {
+		if m.Wallpaper == "" {
 			continue
 		}
-		if err := svc.SetWallpaper(m.Wallpaper, m.Name); err != nil {
-			log.Printf("wallpaper: cannot restore wallpaper for %s: %v", m.Name, err)
+		if err := svc.Set(m.Name, m.Wallpaper); err != nil {
+			log.Printf("wallpaper: cannot apply the wallpaper of %s: %v", m.Name, err)
 		}
 	}
 }

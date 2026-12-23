@@ -21,7 +21,7 @@ import (
 	"github.com/stubbedev/lys/lib/portalsettings"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/shell/service/wallpaper"
+	"github.com/stubbedev/lys/shell/service/wallpaperipc"
 	"github.com/stubbedev/lys/ui/gtksettings"
 )
 
@@ -497,14 +497,14 @@ func followFiles(events <-chan fsd.Event, errs <-chan error, refresh func()) {
 // watchColorsExtracted runs extracted for every ColorsExtracted the
 // shell's wallpaper service emits; the returned func stops.
 func watchColorsExtracted(conn *dbus.Conn, extracted func()) (stop func(), err error) {
-	watch, err := dbusx.WatchSignals(context.Background(), conn, dbusx.FromOwner(wallpaper.Address.Name),
+	watch, err := dbusx.WatchSignals(context.Background(), conn, dbusx.FromOwner(wallpaperipc.Address.Name),
 		func(err error) { warnf("settings: %v", err) },
-		dbusx.On(wallpaper.ColorsExtracted, wallpaper.Address.Path, func(struct{}, dbus.Sequence) error {
+		dbusx.On(wallpaperipc.ColorsExtracted, wallpaperipc.Address.Path, func(struct{}, dbus.Sequence) error {
 			extracted()
 			return nil
 		}))
 	if err != nil {
-		return nil, fmt.Errorf("subscribing to %s: %w", wallpaper.ColorsExtracted.Name(), err)
+		return nil, fmt.Errorf("subscribing to %s: %w", wallpaperipc.ColorsExtracted.Name(), err)
 	}
 	return func() {
 		if err := watch.Stop(); err != nil && !errors.Is(err, dbusx.ErrDisconnected) {

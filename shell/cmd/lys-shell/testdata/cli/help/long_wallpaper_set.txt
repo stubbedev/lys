@@ -14,7 +14,6 @@ Options:
           - fill:    Scale to cover entire display
           - fit:     Scale to fit within display
           - center:  Display at original size, centered
-          - tile:    Tile the image
           - stretch: Stretch to fill
 
       --monitor <MONITOR>

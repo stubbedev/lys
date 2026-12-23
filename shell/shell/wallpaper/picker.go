@@ -50,7 +50,7 @@ func (p *Picker) Shown(monitor string) string {
 }
 
 // Preview shows path on monitor ("" every monitor) without setting it.
-func (p *Picker) Preview(path, monitor string) error { return p.svc.SetPreview(path, monitor) }
+func (p *Picker) Preview(path, monitor string) error { return p.svc.Preview(monitor, path) }
 
 // EndPreview shows the set images again.
 func (p *Picker) EndPreview() { p.svc.EndPreview() }
@@ -61,7 +61,7 @@ func (p *Picker) EndPreview() { p.svc.EndPreview() }
 // A wallpaper that cannot be set is the error returned, and nothing is
 // saved.
 func (p *Picker) Commit(path, monitor string, saved func(error)) error {
-	if err := p.svc.SetWallpaper(path, monitor); err != nil {
+	if err := p.svc.Set(monitor, path); err != nil {
 		return fmt.Errorf("setting the wallpaper: %w", err)
 	}
 	key, value := commitChange(p.config().Wallpaper, path, monitor)

@@ -3,5 +3,5 @@ Display current wallpaper information
 Usage: lys-shell wallpaper info [OPTIONS]
 
 Options:
-      --monitor <MONITOR>  Target monitor (e.g., DP-1, HDMI-A-1). If omitted, shows global state
+      --monitor <MONITOR>  Target monitor (e.g., DP-1, HDMI-A-1). If omitted, shows every monitor
   -h, --help               Print help

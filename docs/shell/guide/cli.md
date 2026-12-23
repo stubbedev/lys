@@ -96,10 +96,10 @@ Sessions are started from the launcher (see [Focus](/shell/guide/launcher#focus)
 
 | Command | Does |
 | --- | --- |
-| `wallpaper set PATH [--fit MODE] [--monitor NAME]` | Set an image; `MODE` is `fill`, `fit`, `center`, `tile` or `stretch`; all monitors when omitted |
+| `wallpaper set PATH [--fit MODE] [--monitor NAME]` | Set an image; `MODE` is `fill`, `fit`, `center` or `stretch`; all monitors when omitted |
 | `wallpaper cycle DIR [-i SECONDS] [-m MODE]` | Cycle a folder every `SECONDS` (default 300), `sequential` (default) or `shuffle` |
 | `wallpaper next` / `previous` / `stop` | Control cycling |
-| `wallpaper info [--monitor NAME]` | Print the current state |
+| `wallpaper info [--monitor NAME]` | Print the wallpaper of every monitor, or of one, and whether they cycle |
 | `wallpaper theming-monitor NAME` | Monitor whose wallpaper drives color extraction; `""` for the default |
 
 `lys-shell launcher -show wallpaper` opens the [wallpaper picker](/shell/guide/launcher#wallpaper-picker). Wallpapers resampled for an output are cached in `$XDG_CACHE_HOME/lys-shell/wallpaper` (up to 256 MiB). An image that fails to decode, or takes over a second, shows the built-in wallpaper meanwhile and is logged.
@@ -222,7 +222,7 @@ The shell serves its interfaces under the one name `dev.stubbe.lys.Shell1`, whic
 | `/dev/stubbe/lys/Shell` | `dev.stubbe.lys.Shell1`: `Lock`, `Quit`, `Inspect`; `Lock` answers `dev.stubbe.lys.Error.Refused` while locking is disabled; property `Started`, true once every bar has shown its first frame, the dropdowns they open are built and the tray has read the items already on the bus |
 | `/dev/stubbe/lys/Tray` | `dev.stubbe.lys.Tray1`: `Activate`, `Menu` and `Invoke`, each of an item's id; property `Items` |
 | `/dev/stubbe/lys/Vpn` | `dev.stubbe.lys.Vpn1`: `CompleteSignIn` with the address the browser was sent to |
-| `/dev/stubbe/lys/Wallpaper` | `dev.stubbe.lys.Wallpaper1` |
+| `/dev/stubbe/lys/Wallpaper` | `dev.stubbe.lys.Wallpaper1`: `Set` with an absolute path and `SetFit` with `fill`, `fit`, `center` or `stretch`, each of an output, `""` for every one; `StartCycling` with an absolute directory, seconds and `sequential` or `shuffle`, `StopCycling`, `Next` and `Previous`, the last two refused with `NotFound` while nothing cycles; `SetThemingOutput`, `""` for the first by name, and `ExtractColors`; properties `Outputs` (output, path, fit), what is set and not what the picker previews, `Cycling` (running, directory, seconds, order) and `ThemingOutput`, announced when they change; signal `ColorsExtracted` |
 | `/dev/stubbe/lys/Widget` | `dev.stubbe.lys.Widget1`: `Update` a custom module by id, `ShowToast` with preset, label, icon, class, percentage (`-1` for no bar) and duration in milliseconds (`0` for the configured one), where an empty text takes the preset's; property `Widgets`, the ids |
 
 D-Bus starts the shell for a call to that name. Pass `--auto-start=no` to `busctl` (`G_DBUS_CALL_FLAGS_NO_AUTO_START` in GDBus) to ask a shell that may not be running.

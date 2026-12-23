@@ -19,10 +19,10 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
+	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/shell/service/wallpaper"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -49,25 +49,25 @@ func TestRasterPixelsMatchTheHeapPipeline(t *testing.T) {
 	src := photo(300, 170)
 	for _, tc := range []struct {
 		box  target
-		fit  wallpaper.FitMode
+		fit  wallpapermode.FitMode
 		want string
 	}{
-		{target{w: 128, h: 72, scale: 1}, wallpaper.FitFill, "a2574480a11dfd5b58be80db66d82bf2d955e0b18f8c9569374aa099bb171e69"},
-		{target{w: 128, h: 72, scale: 1}, wallpaper.FitFit, "aee5510f001996a48919da4b1a61878bcf25ec87c70a5db9869a3ac719014dc6"},
-		{target{w: 128, h: 72, scale: 1}, wallpaper.FitCenter, "aee5510f001996a48919da4b1a61878bcf25ec87c70a5db9869a3ac719014dc6"},
-		{target{w: 128, h: 72, scale: 1}, wallpaper.FitStretch, "aa03c09eda71cf79605a29aaf38fe207ae9c7b4281a19de6f0f12de81e61ad48"},
-		{target{w: 96, h: 120, scale: 1.5}, wallpaper.FitFill, "b44a1df67a8d2c5eefc5c23c3dd9a5b7e0efcf8bc191f39a126746aed3ae27c7"},
-		{target{w: 96, h: 120, scale: 1.5}, wallpaper.FitFit, "0e40ccc8b66f40136cab24df3be885d629c7fe3d4c6abb5a7ae5068e37b2a7e5"},
-		{target{w: 96, h: 120, scale: 1.5}, wallpaper.FitCenter, "0e40ccc8b66f40136cab24df3be885d629c7fe3d4c6abb5a7ae5068e37b2a7e5"},
-		{target{w: 96, h: 120, scale: 1.5}, wallpaper.FitStretch, "cc2b5bcf407f093d81531e40b4dfb3d4d96c9d6b3f09406b16b8700ee19796e2"},
-		{target{w: 640, h: 360, scale: 2}, wallpaper.FitFill, "d0566fbe9390a87840cd2e793af0e773ff87d082727b9ca60ff93ca02965bf5f"},
-		{target{w: 640, h: 360, scale: 2}, wallpaper.FitFit, "e0c2ebd9b559b8075b98cdc7342dff633d41b0a4f2674b0348a6376dd1db972e"},
-		{target{w: 640, h: 360, scale: 2}, wallpaper.FitCenter, "904716d7c34418c1004b0f871a130b790f249cbb7c2154f402fb6937d6d43c9f"},
-		{target{w: 640, h: 360, scale: 2}, wallpaper.FitStretch, "d246f14ef685efb962b6614638269199fa80224bce2d40f3fd25277f2b7d51e2"},
-		{target{w: 640, h: 360, scale: 1}, wallpaper.FitFill, "d0566fbe9390a87840cd2e793af0e773ff87d082727b9ca60ff93ca02965bf5f"},
-		{target{w: 640, h: 360, scale: 1}, wallpaper.FitFit, "e0c2ebd9b559b8075b98cdc7342dff633d41b0a4f2674b0348a6376dd1db972e"},
-		{target{w: 640, h: 360, scale: 1}, wallpaper.FitCenter, "e221d1bde70863dcca61f9ce3e91109303f13ebed15a2a15daa819c7dd025d57"},
-		{target{w: 640, h: 360, scale: 1}, wallpaper.FitStretch, "d246f14ef685efb962b6614638269199fa80224bce2d40f3fd25277f2b7d51e2"},
+		{target{w: 128, h: 72, scale: 1}, wallpapermode.FitFill, "a2574480a11dfd5b58be80db66d82bf2d955e0b18f8c9569374aa099bb171e69"},
+		{target{w: 128, h: 72, scale: 1}, wallpapermode.FitFit, "aee5510f001996a48919da4b1a61878bcf25ec87c70a5db9869a3ac719014dc6"},
+		{target{w: 128, h: 72, scale: 1}, wallpapermode.FitCenter, "aee5510f001996a48919da4b1a61878bcf25ec87c70a5db9869a3ac719014dc6"},
+		{target{w: 128, h: 72, scale: 1}, wallpapermode.FitStretch, "aa03c09eda71cf79605a29aaf38fe207ae9c7b4281a19de6f0f12de81e61ad48"},
+		{target{w: 96, h: 120, scale: 1.5}, wallpapermode.FitFill, "b44a1df67a8d2c5eefc5c23c3dd9a5b7e0efcf8bc191f39a126746aed3ae27c7"},
+		{target{w: 96, h: 120, scale: 1.5}, wallpapermode.FitFit, "0e40ccc8b66f40136cab24df3be885d629c7fe3d4c6abb5a7ae5068e37b2a7e5"},
+		{target{w: 96, h: 120, scale: 1.5}, wallpapermode.FitCenter, "0e40ccc8b66f40136cab24df3be885d629c7fe3d4c6abb5a7ae5068e37b2a7e5"},
+		{target{w: 96, h: 120, scale: 1.5}, wallpapermode.FitStretch, "cc2b5bcf407f093d81531e40b4dfb3d4d96c9d6b3f09406b16b8700ee19796e2"},
+		{target{w: 640, h: 360, scale: 2}, wallpapermode.FitFill, "d0566fbe9390a87840cd2e793af0e773ff87d082727b9ca60ff93ca02965bf5f"},
+		{target{w: 640, h: 360, scale: 2}, wallpapermode.FitFit, "e0c2ebd9b559b8075b98cdc7342dff633d41b0a4f2674b0348a6376dd1db972e"},
+		{target{w: 640, h: 360, scale: 2}, wallpapermode.FitCenter, "904716d7c34418c1004b0f871a130b790f249cbb7c2154f402fb6937d6d43c9f"},
+		{target{w: 640, h: 360, scale: 2}, wallpapermode.FitStretch, "d246f14ef685efb962b6614638269199fa80224bce2d40f3fd25277f2b7d51e2"},
+		{target{w: 640, h: 360, scale: 1}, wallpapermode.FitFill, "d0566fbe9390a87840cd2e793af0e773ff87d082727b9ca60ff93ca02965bf5f"},
+		{target{w: 640, h: 360, scale: 1}, wallpapermode.FitFit, "e0c2ebd9b559b8075b98cdc7342dff633d41b0a4f2674b0348a6376dd1db972e"},
+		{target{w: 640, h: 360, scale: 1}, wallpapermode.FitCenter, "e221d1bde70863dcca61f9ce3e91109303f13ebed15a2a15daa819c7dd025d57"},
+		{target{w: 640, h: 360, scale: 1}, wallpapermode.FitStretch, "d246f14ef685efb962b6614638269199fa80224bce2d40f3fd25277f2b7d51e2"},
 	} {
 		var mem memory.Shared
 		r, err := rasterize(&mem, src, tc.fit, tc.box)
@@ -92,7 +92,7 @@ func TestRasterPixelsMatchTheHeapPipeline(t *testing.T) {
 // the fit's widget policy, still off the heap.
 func TestRasterUnknownOutputKeepsTheSourceSize(t *testing.T) {
 	var mem memory.Shared
-	r, err := rasterize(&mem, photo(30, 20), wallpaper.FitFit, target{})
+	r, err := rasterize(&mem, photo(30, 20), wallpapermode.FitFit, target{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func (h *harness) settle() {
 // show sets path on every monitor and lets it land.
 func (h *harness) show(name string) {
 	h.t.Helper()
-	if err := h.s.svc.SetWallpaper(h.path(name), ""); err != nil {
+	if err := h.s.svc.Set("", h.path(name)); err != nil {
 		h.t.Fatal(err)
 	}
 	h.s.reconcile()
@@ -362,7 +362,7 @@ func TestSwapMidCrossfadeFreesTheImageFadingOut(t *testing.T) {
 func TestOvertakenDecodeIsFreed(t *testing.T) {
 	h := newHarness(t, config.AnimationNone, "DP-1")
 	h.plug("DP-1", 64, 36)
-	if err := h.s.svc.SetWallpaper(h.path("b.png"), ""); err != nil {
+	if err := h.s.svc.Set("", h.path("b.png")); err != nil {
 		t.Fatal(err)
 	}
 	h.s.reconcile()
@@ -679,7 +679,7 @@ func (h *harness) useFile(t *testing.T, image string) {
 	}
 	h.decodable[image] = true
 	h.s.cfg.Wallpaper = image
-	if err := h.s.svc.SetWallpaper(image, ""); err != nil {
+	if err := h.s.svc.Set("", image); err != nil {
 		t.Fatal(err)
 	}
 }

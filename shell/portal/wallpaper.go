@@ -15,11 +15,11 @@ import (
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/service/wallpaper"
+	"github.com/stubbedev/lys/shell/service/wallpaperipc"
 )
 
 // wallpaperPortal maps SetWallpaperURI onto the shell's
-// dev.stubbe.lys.Wallpaper1 (every monitor) and the lock screen's
+// dev.stubbe.lys.Wallpaper1 (every output) and the lock screen's
 // background; only file:// URIs are supported.
 type wallpaperPortal struct {
 	requests
@@ -97,8 +97,8 @@ func (w wallpaperPortal) SetWallpaperURI(handle dbus.ObjectPath, appID, parent, 
 		return ResponseOther, nil
 	}
 	if target.desktop {
-		if err := wallpaper.NewClient(w.conn).SetWallpaper(c.onShell(), kept, ""); err != nil {
-			warnf("wallpaper: set_wallpaper failed: %v", err)
+		if err := wallpaperipc.NewClient(w.conn).Set(c.onShell(), "", kept); err != nil {
+			warnf("wallpaper: set the wallpaper: %v", err)
 			return ResponseOther, nil
 		}
 	}

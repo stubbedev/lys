@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+
+	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 )
 
 // WallpaperConfig is the `wallpaper` section: what each monitor shows
@@ -20,12 +22,12 @@ type WallpaperConfig struct {
 	Wallpaper string `cfg:"wallpaper"`
 	// How the wallpaper is scaled to the screen. Per-monitor entries in
 	// `wallpaper.monitors` override this.
-	FitMode FitMode `cfg:"fit-mode"`
+	FitMode wallpapermode.FitMode `cfg:"fit-mode"`
 	// Directory of images to cycle through. Set it to enable cycling; leave
 	// empty to disable. Takes precedence over the single `wallpaper` image.
 	CyclingDirectory string `cfg:"cycling-directory,type=Directory"`
 	// Wallpaper cycling order.
-	CyclingMode CyclingMode `cfg:"cycling-mode"`
+	CyclingMode wallpapermode.CyclingMode `cfg:"cycling-mode"`
 	// Time between wallpaper changes in minutes.
 	CyclingIntervalMins CyclingInterval `cfg:"cycling-interval-mins"`
 	// Show the same cycling wallpaper on all monitors. Only affects shuffle
@@ -61,8 +63,8 @@ type WallpaperConfig struct {
 // DefaultsWallpaper returns the schema defaults.
 func DefaultsWallpaper() WallpaperConfig {
 	return WallpaperConfig{
-		FitMode:             FitFill,
-		CyclingMode:         CyclingSequential,
+		FitMode:             wallpapermode.FitFill,
+		CyclingMode:         wallpapermode.CyclingSequential,
 		CyclingIntervalMins: CyclingIntervalDefault,
 		PickerDirectories:   []string{},
 		Monitors:            []MonitorWallpaperConfig{},
@@ -103,56 +105,12 @@ type MonitorWallpaperConfig struct {
 	// Monitor name (e.g., "HDMI-1", "DP-1").
 	Name string `cfg:"name,required"`
 	// Image scaling mode for this monitor.
-	FitMode FitMode `cfg:"fit-mode,default"`
+	FitMode wallpapermode.FitMode `cfg:"fit-mode,default"`
 	// Wallpaper image path for this monitor.
 	Wallpaper string `cfg:"wallpaper,default"`
 }
 
 func (MonitorWallpaperConfig) noStructDefault() {}
-
-// FitMode is how an image is scaled to its monitor.
-//
-// Image scaling mode.
-type FitMode string
-
-// Fit modes; Fill is the default.
-const (
-	// Scale to cover entire display, cropping excess.
-	FitFill FitMode = "fill"
-	// Scale to fit within display, letterboxing if needed.
-	FitFit FitMode = "fit"
-	// Display at original size, centered.
-	FitCenter FitMode = "center"
-	// Stretch to exactly fill, ignoring aspect ratio.
-	FitStretch FitMode = "stretch"
-)
-
-func (FitMode) variants() []string {
-	return names(FitFill, FitFit, FitCenter, FitStretch)
-}
-
-// FitModes is every fit mode, in schema order.
-var FitModes = []FitMode{FitFill, FitFit, FitCenter, FitStretch}
-
-// CyclingMode is the order images cycle in.
-//
-// Wallpaper cycling order.
-type CyclingMode string
-
-// Cycling modes; Sequential is the default.
-const (
-	// Alphabetical order.
-	CyclingSequential CyclingMode = "sequential"
-	// Random order.
-	CyclingShuffle CyclingMode = "shuffle"
-)
-
-func (CyclingMode) variants() []string {
-	return names(CyclingSequential, CyclingShuffle)
-}
-
-// CyclingModes is every cycling mode, in schema order.
-var CyclingModes = []CyclingMode{CyclingSequential, CyclingShuffle}
 
 // CyclingInterval is the cycling period in minutes, at least 1.
 //
@@ -188,10 +146,4 @@ func (CyclingInterval) configSchema(*schemaGen) Schema {
 }
 
 // setDefaults is the entry's field defaults: fit-mode is Fill.
-func (m *MonitorWallpaperConfig) setDefaults() { m.FitMode = FitFill }
-
-// String is the config spelling.
-func (m FitMode) String() string { return string(m) }
-
-// String is the config spelling.
-func (m CyclingMode) String() string { return string(m) }
+func (m *MonitorWallpaperConfig) setDefaults() { m.FitMode = wallpapermode.FitFill }

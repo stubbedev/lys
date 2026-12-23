@@ -21,7 +21,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/shell/service/wallpaper"
+	"github.com/stubbedev/lys/shell/service/wallpaperipc"
 )
 
 // notifyCall is one Notify the fake daemon received.
@@ -329,8 +329,8 @@ func TestNotificationDefaultsAndFailures(t *testing.T) {
 // fakeWallpaperd is the shell's dev.stubbe.lys.Wallpaper1.
 type fakeWallpaperd struct{ set dbustest.Var[[]string] }
 
-func (f *fakeWallpaperd) SetWallpaper(path, monitor string) *dbus.Error {
-	f.set.Store([]string{path, monitor})
+func (f *fakeWallpaperd) Set(output, path string) *dbus.Error {
+	f.set.Store([]string{output, path})
 	return nil
 }
 
@@ -491,7 +491,7 @@ func serveWallpaperd(t *testing.T, r *rig) *fakeWallpaperd {
 	t.Helper()
 	f := &fakeWallpaperd{}
 	r.serveShell(t, func(conn *dbus.Conn) (func(), error) {
-		return dbusx.Export(conn, wallpaper.Address.Path, dbusx.Interface{Name: wallpaper.Interface, Methods: f})
+		return dbusx.Export(conn, wallpaperipc.Address.Path, dbusx.Interface{Name: wallpaperipc.Interface, Methods: f})
 	})
 	return f
 }

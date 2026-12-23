@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/service/wallpaper/extract"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/wallpaper"
+	"github.com/stubbedev/lys/shell/service/wallpaperipc"
 	"github.com/stubbedev/lys/ui/gtksettings"
 )
 
@@ -48,12 +48,10 @@ func TestTheAccentFollowsTheShellsOwnWallpaperService(t *testing.T) {
 		t.Fatalf("switching to the wallpaper provider emitted %v, want the accent", got)
 	}
 	writeWallpaperPalette(t, "#ff9040")
-	r.serveShell(t, func(conn *dbus.Conn) (func(), error) {
-		return wallpaper.Export(conn, wallpaper.New(wallpaper.Options{Extractor: extract.Config{Tool: extract.None}}))
-	})
+	r.serveShell(t, wallpaperipc.NewDaemon(wallpaper.New(wallpaper.Options{Extractor: extract.Config{Tool: extract.None}})).Export)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	if err := wallpaper.NewClient(r.bus.Conn(t)).ExtractColors(ctx); err != nil {
+	if err := wallpaperipc.NewClient(r.bus.Conn(t)).ExtractColors(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.changed(t); !slices.Equal(got, []string{AppearanceNS + " " + keyAccentColor}) {

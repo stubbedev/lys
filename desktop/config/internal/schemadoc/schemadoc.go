@@ -26,16 +26,33 @@ import (
 // OutputName is the generated file's name inside the package dir.
 const OutputName = "schemadoc_gen.go"
 
-// Extract reads every non-test Go file of the package in dir and
-// returns the description map: "Type" for types, "Type.Field" for
-// struct fields, "Type=value" for string enum constants.
+// enumHomes are the packages whose enumerations the config package has
+// fields of, seen from its directory.
+var enumHomes = []string{"../service/wallpaper/wallpapermode"}
+
+// Extract reads every non-test Go file of the package in dir, and of the
+// packages its enumerations come from, and returns the description map:
+// "Type" for types, "Type.Field" for struct fields, "Type=value" for
+// string enum constants.
 func Extract(dir string) (map[string]string, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
+	docs := map[string]string{}
+	if err := extractPackage(dir, docs); err != nil {
 		return nil, err
 	}
+	for _, home := range enumHomes {
+		if err := extractPackage(filepath.Join(dir, home), docs); err != nil {
+			return nil, err
+		}
+	}
+	return docs, nil
+}
+
+func extractPackage(dir string, docs map[string]string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
 	fset := token.NewFileSet()
-	docs := map[string]string{}
 	for _, e := range entries {
 		name := e.Name()
 		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || name == OutputName {
@@ -43,7 +60,7 @@ func Extract(dir string) (map[string]string, error) {
 		}
 		file, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, parser.ParseComments)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, decl := range file.Decls {
 			gd, ok := decl.(*ast.GenDecl)
@@ -58,7 +75,7 @@ func Extract(dir string) (map[string]string, error) {
 			}
 		}
 	}
-	return docs, nil
+	return nil
 }
 
 func extractTypes(gd *ast.GenDecl, docs map[string]string) {

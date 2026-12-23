@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/extract"
+	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/wallpaper"
 	"github.com/stubbedev/lys/ui/app"
@@ -30,13 +31,13 @@ func TestPlanFits(t *testing.T) {
 	src := solid(400, 200, color.NRGBA{R: 255, A: 255})
 	box := target{w: 100, h: 100, scale: 1}
 	for _, tt := range []struct {
-		fit          wallpaper.FitMode
+		fit          wallpapermode.FitMode
 		wantW, wantH int
 	}{
-		{wallpaper.FitFill, 100, 100},    // cover: crop to the box
-		{wallpaper.FitFit, 100, 50},      // contain: letterbox
-		{wallpaper.FitStretch, 100, 100}, // ignore the aspect
-		{wallpaper.FitCenter, 100, 50},   // too big: shrink to fit
+		{wallpapermode.FitFill, 100, 100},    // cover: crop to the box
+		{wallpapermode.FitFit, 100, 50},      // contain: letterbox
+		{wallpapermode.FitStretch, 100, 100}, // ignore the aspect
+		{wallpapermode.FitCenter, 100, 50},   // too big: shrink to fit
 	} {
 		_, got := plan(src.Bounds(), tt.fit, box)
 		if got.X != tt.wantW || got.Y != tt.wantH {
@@ -48,25 +49,25 @@ func TestPlanFits(t *testing.T) {
 func TestPlanCenterIsNaturalLogicalSize(t *testing.T) {
 	small := image.Rect(0, 0, 20, 10)
 	// At scale 1 a fitting image is untouched, not enlarged.
-	if src, size := plan(small, wallpaper.FitCenter, target{w: 100, h: 100, scale: 1}); src != small || size != small.Size() {
+	if src, size := plan(small, wallpapermode.FitCenter, target{w: 100, h: 100, scale: 1}); src != small || size != small.Size() {
 		t.Errorf("scale 1 center resampled %v to %v", src, size)
 	}
 	// At scale 2 the natural size is 20x10 logical = 40x20 device, as GTK
 	// measures a texture.
-	if _, size := plan(small, wallpaper.FitCenter, target{w: 100, h: 100, scale: 2}); size != image.Pt(40, 20) {
+	if _, size := plan(small, wallpapermode.FitCenter, target{w: 100, h: 100, scale: 2}); size != image.Pt(40, 20) {
 		t.Errorf("scale 2 center = %v, want 40x20", size)
 	}
 	// An exact 1:1 cover needs no resample either.
 	exact := image.Rect(5, 5, 105, 105)
-	if src, size := plan(exact, wallpaper.FitFill, target{w: 100, h: 100, scale: 1}); src != exact || size != exact.Size() {
+	if src, size := plan(exact, wallpapermode.FitFill, target{w: 100, h: 100, scale: 1}); src != exact || size != exact.Size() {
 		t.Errorf("a 1:1 cover was resampled from %v to %v", src, size)
 	}
 }
 
 func TestWidgetScaleFallback(t *testing.T) {
-	for fit, want := range map[wallpaper.FitMode]widget.ImageScale{
-		wallpaper.FitFill: widget.ImageCover, wallpaper.FitFit: widget.ImageFit,
-		wallpaper.FitStretch: widget.ImageStretch, wallpaper.FitCenter: widget.ImageScaleDown,
+	for fit, want := range map[wallpapermode.FitMode]widget.ImageScale{
+		wallpapermode.FitFill: widget.ImageCover, wallpapermode.FitFit: widget.ImageFit,
+		wallpapermode.FitStretch: widget.ImageStretch, wallpapermode.FitCenter: widget.ImageScaleDown,
 	} {
 		if got := policyOf(fit).shown; got != want {
 			t.Errorf("%v -> %v, want %v", fit, got, want)
@@ -233,7 +234,7 @@ func TestHotplugWallpaper(t *testing.T) {
 	if p, ok := hotplugWallpaper(global, "HDMI-1", false); !ok || p != "global.png" {
 		t.Errorf("global fallback = %q %v", p, ok)
 	}
-	fitOnly := wcfg(config.MonitorWallpaperConfig{Name: "DP-1", FitMode: wallpaper.FitFit})
+	fitOnly := wcfg(config.MonitorWallpaperConfig{Name: "DP-1", FitMode: wallpapermode.FitFit})
 	fitOnly.Wallpaper = "global.png"
 	if p, _ := hotplugWallpaper(fitOnly, "DP-1", false); p != "global.png" {
 		t.Errorf("a fit-only entry = %q, want the global image", p)
@@ -248,12 +249,12 @@ func TestHotplugWallpaper(t *testing.T) {
 }
 
 func TestHotplugFitMode(t *testing.T) {
-	c := wcfg(config.MonitorWallpaperConfig{Name: "DP-1", FitMode: wallpaper.FitCenter})
-	c.FitMode = wallpaper.FitStretch
-	if got := hotplugFitMode(c, "DP-1"); got != wallpaper.FitCenter {
+	c := wcfg(config.MonitorWallpaperConfig{Name: "DP-1", FitMode: wallpapermode.FitCenter})
+	c.FitMode = wallpapermode.FitStretch
+	if got := hotplugFitMode(c, "DP-1"); got != wallpapermode.FitCenter {
 		t.Errorf("entry fit = %v", got)
 	}
-	if got := hotplugFitMode(c, "HDMI-1"); got != wallpaper.FitStretch {
+	if got := hotplugFitMode(c, "HDMI-1"); got != wallpapermode.FitStretch {
 		t.Errorf("global fit = %v", got)
 	}
 }
@@ -261,8 +262,8 @@ func TestHotplugFitMode(t *testing.T) {
 func TestResolve(t *testing.T) {
 	c := wcfg(config.MonitorWallpaperConfig{Name: "DP-1", Wallpaper: "override.png"})
 	c.Wallpaper = "global.png"
-	st := wallpaper.MonitorState{FitMode: wallpaper.FitFit}
-	if p, fit := resolve(c, "DP-1", st); p != "override.png" || fit != wallpaper.FitFit {
+	st := wallpaper.Output{FitMode: wallpapermode.FitFit}
+	if p, fit := resolve(c, "DP-1", st); p != "override.png" || fit != wallpapermode.FitFit {
 		t.Errorf("override = %q %v", p, fit)
 	}
 	if p, _ := resolve(c, "DP-2", st); p != "global.png" {
@@ -272,7 +273,7 @@ func TestResolve(t *testing.T) {
 	if p, _ := resolve(c, "DP-1", st); p != "state.png" {
 		t.Errorf("state wins = %q", p)
 	}
-	if p, _ := resolve(wcfg(), "DP-1", wallpaper.MonitorState{}); p != builtinWallpaper {
+	if p, _ := resolve(wcfg(), "DP-1", wallpaper.Output{}); p != builtinWallpaper {
 		t.Errorf("nothing configured = %q, want the built-in wallpaper", p)
 	}
 }
@@ -291,7 +292,7 @@ func files(t *testing.T, names ...string) string {
 func newSvc(monitors ...string) *wallpaper.Service {
 	s := wallpaper.New(wallpaper.Options{Extractor: extract.Config{Tool: extract.None}})
 	for _, m := range monitors {
-		s.RegisterMonitor(m)
+		s.AddOutput(m)
 	}
 	return s
 }
@@ -299,23 +300,23 @@ func newSvc(monitors ...string) *wallpaper.Service {
 func TestBootstrapSingleFileAndOverrides(t *testing.T) {
 	dir := files(t, "global.png", "primary.png")
 	c := wcfg(
-		config.MonitorWallpaperConfig{Name: "DP-1", FitMode: wallpaper.FitCenter, Wallpaper: filepath.Join(dir, "primary.png")},
-		config.MonitorWallpaperConfig{Name: "DP-2", FitMode: wallpaper.FitFit, Wallpaper: filepath.Join(dir, "missing.png")},
+		config.MonitorWallpaperConfig{Name: "DP-1", FitMode: wallpapermode.FitCenter, Wallpaper: filepath.Join(dir, "primary.png")},
+		config.MonitorWallpaperConfig{Name: "DP-2", FitMode: wallpapermode.FitFit, Wallpaper: filepath.Join(dir, "missing.png")},
 		config.MonitorWallpaperConfig{Name: "HDMI-9", Wallpaper: filepath.Join(dir, "primary.png")},
 	)
 	c.Wallpaper = filepath.Join(dir, "global.png")
-	c.FitMode = wallpaper.FitStretch
+	c.FitMode = wallpapermode.FitStretch
 	svc := newSvc("DP-1", "DP-2", "DP-3")
 	Bootstrap(svc, c)
-	m := svc.Monitors()
-	if m["DP-1"].Wallpaper != filepath.Join(dir, "primary.png") || m["DP-1"].FitMode != wallpaper.FitCenter {
+	m := svc.Shown()
+	if m["DP-1"].Wallpaper != filepath.Join(dir, "primary.png") || m["DP-1"].FitMode != wallpapermode.FitCenter {
 		t.Errorf("DP-1 = %+v", m["DP-1"])
 	}
 	// A missing override keeps the global image but takes the entry's fit.
-	if m["DP-2"].Wallpaper != filepath.Join(dir, "global.png") || m["DP-2"].FitMode != wallpaper.FitFit {
+	if m["DP-2"].Wallpaper != filepath.Join(dir, "global.png") || m["DP-2"].FitMode != wallpapermode.FitFit {
 		t.Errorf("DP-2 = %+v", m["DP-2"])
 	}
-	if m["DP-3"].Wallpaper != filepath.Join(dir, "global.png") || m["DP-3"].FitMode != wallpaper.FitStretch {
+	if m["DP-3"].Wallpaper != filepath.Join(dir, "global.png") || m["DP-3"].FitMode != wallpapermode.FitStretch {
 		t.Errorf("DP-3 = %+v, want the global image and fit", m["DP-3"])
 	}
 	if _, ok := m["HDMI-9"]; ok {
@@ -334,15 +335,15 @@ func TestBootstrapCyclingTakesPrecedence(t *testing.T) {
 	if svc.CyclingConfig() == nil {
 		t.Fatal("cycling did not start")
 	}
-	if got := svc.Monitors()["DP-1"].Wallpaper; got != filepath.Join(dir, "a.png") {
+	if got := svc.Shown()["DP-1"].Wallpaper; got != filepath.Join(dir, "a.png") {
 		t.Errorf("DP-1 = %q, want the first cycle image", got)
 	}
 	// A cycling directory that fails falls back to the single image.
 	c.CyclingDirectory = "/nonexistent/lys-shell"
 	svc = newSvc("DP-1")
 	Bootstrap(svc, c)
-	if svc.CyclingConfig() != nil || svc.Monitors()["DP-1"].Wallpaper != filepath.Join(single, "single.png") {
-		t.Errorf("fallback = %+v", svc.Monitors()["DP-1"])
+	if svc.CyclingConfig() != nil || svc.Shown()["DP-1"].Wallpaper != filepath.Join(single, "single.png") {
+		t.Errorf("fallback = %+v", svc.Shown()["DP-1"])
 	}
 }
 

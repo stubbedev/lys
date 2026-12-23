@@ -10,8 +10,8 @@ import (
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/offheap"
+	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/shell/service/wallpaper"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -39,14 +39,14 @@ type fitPolicy struct {
 // fitPolicies follow GTK's ContentFit: Fill is Cover, Fit is Contain,
 // Stretch is Fill, and Center is ScaleDown with the natural size in
 // logical pixels.
-var fitPolicies = map[wallpaper.FitMode]fitPolicy{
-	wallpaper.FitFill:    {place: render.ImageCover, shown: widget.ImageCover},
-	wallpaper.FitFit:     {place: render.ImageFit, shown: widget.ImageFit},
-	wallpaper.FitStretch: {place: render.ImageStretch, shown: widget.ImageStretch},
-	wallpaper.FitCenter:  {place: render.ImageFit, natural: true, shown: widget.ImageScaleDown},
+var fitPolicies = map[wallpapermode.FitMode]fitPolicy{
+	wallpapermode.FitFill:    {place: render.ImageCover, shown: widget.ImageCover},
+	wallpapermode.FitFit:     {place: render.ImageFit, shown: widget.ImageFit},
+	wallpapermode.FitStretch: {place: render.ImageStretch, shown: widget.ImageStretch},
+	wallpapermode.FitCenter:  {place: render.ImageFit, natural: true, shown: widget.ImageScaleDown},
 }
 
-func policyOf(fit wallpaper.FitMode) fitPolicy {
+func policyOf(fit wallpapermode.FitMode) fitPolicy {
 	p, ok := fitPolicies[fit]
 	if !ok {
 		panic("wallpaper: unknown fit mode " + string(fit))
@@ -59,7 +59,7 @@ func policyOf(fit wallpaper.FitMode) fitPolicy {
 // 1:1 instead of rescaling a multi-megapixel source on the frame path.
 // It is shown with ImageScaleDown, which draws it at its natural size
 // once it fits the box; the fit's policy places it (fitPolicies).
-func plan(b image.Rectangle, fit wallpaper.FitMode, box target) (image.Rectangle, image.Point) {
+func plan(b image.Rectangle, fit wallpapermode.FitMode, box target) (image.Rectangle, image.Point) {
 	sw, sh := b.Dx(), b.Dy()
 	if sw <= 0 || sh <= 0 || !box.reported() {
 		return b, b.Size()
@@ -81,7 +81,7 @@ func plan(b image.Rectangle, fit wallpaper.FitMode, box target) (image.Rectangle
 // size is not reported) in mem: resampled from
 // img's rows straight into it, or converted as it is when no resample
 // is needed, with no image-sized copy on the Go heap.
-func rasterize(mem *memory.Shared, img image.Image, fit wallpaper.FitMode, box target) (*raster, error) {
+func rasterize(mem *memory.Shared, img image.Image, fit wallpapermode.FitMode, box target) (*raster, error) {
 	b := img.Bounds()
 	src, size, scale := b, b.Size(), policyOf(fit).shown
 	if box.reported() {

@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -333,17 +334,17 @@ func backdropScreen(cv *render.Canvas, r render.Rect, bd screenBackdrop, inner f
 	})
 }
 
-func fitPicture(fit config.FitMode) picture {
+func fitPicture(fit wallpapermode.FitMode) picture {
 	return onBackdrop(func(cv *render.Canvas, r render.Rect, bd screenBackdrop) {
 		screenFrame(cv, r, func(cv *render.Canvas, s render.Rect) { bd.paintFit(cv, s, fit) })
 	})
 }
 
 var fitPictures = map[string]picture{
-	string(config.FitFill):    fitPicture(config.FitFill),
-	string(config.FitFit):     fitPicture(config.FitFit),
-	string(config.FitCenter):  fitPicture(config.FitCenter),
-	string(config.FitStretch): fitPicture(config.FitStretch),
+	string(wallpapermode.FitFill):    fitPicture(wallpapermode.FitFill),
+	string(wallpapermode.FitFit):     fitPicture(wallpapermode.FitFit),
+	string(wallpapermode.FitCenter):  fitPicture(wallpapermode.FitCenter),
+	string(wallpapermode.FitStretch): fitPicture(wallpapermode.FitStretch),
 }
 
 var themeProviderPictures = map[string]picture{

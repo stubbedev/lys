@@ -11,82 +11,44 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/imagedecode"
+	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
-// FitMode is how an image is scaled to its monitor:
-// the [wallpaper] schema enum.
-type FitMode = config.FitMode
-
-// Fit modes; Fill is the default.
-const (
-	FitFill    = config.FitFill
-	FitFit     = config.FitFit
-	FitCenter  = config.FitCenter
-	FitStretch = config.FitStretch
-)
-
-// ParseFitMode reads a mode case-insensitively, for the D-Bus
-// interface.
-func ParseFitMode(s string) (FitMode, error) {
-	if i := slices.Index(config.FitModes, FitMode(strings.ToLower(s))); i >= 0 {
-		return config.FitModes[i], nil
-	}
-	return "", fmt.Errorf("Invalid fit mode: %s", s) //nolint:staticcheck // a user-facing CLI message
-}
-
-// CyclingMode is the order images cycle in.
-type CyclingMode = config.CyclingMode
-
-// Cycling modes; Sequential is the default.
-const (
-	Sequential = config.CyclingSequential
-	Shuffle    = config.CyclingShuffle
-)
-
-// ParseCyclingMode reads a mode case-insensitively.
-func ParseCyclingMode(s string) (CyclingMode, error) {
-	if i := slices.Index(config.CyclingModes, CyclingMode(strings.ToLower(s))); i >= 0 {
-		return config.CyclingModes[i], nil
-	}
-	return "", fmt.Errorf("Invalid cycling mode: %s", s) //nolint:staticcheck // a user-facing CLI message
-}
-
-// MonitorState is one monitor's wallpaper, scaling, and cycle position.
+// Output is one output's wallpaper, scaling, and cycle position.
 // An empty Wallpaper means none is set.
-type MonitorState struct {
+type Output struct {
 	Wallpaper  string
-	FitMode    FitMode
+	FitMode    wallpapermode.FitMode
 	CycleIndex int
 }
 
 // advance steps the cycle index forward, wrapping at count.
-func (m *MonitorState) advance(count int) {
+func (o *Output) advance(count int) {
 	if count > 0 {
-		m.CycleIndex = (m.CycleIndex + 1) % count
+		o.CycleIndex = (o.CycleIndex + 1) % count
 	}
 }
 
 // previous steps the cycle index back, wrapping at zero.
-func (m *MonitorState) previous(count int) {
+func (o *Output) previous(count int) {
 	if count > 0 {
-		if m.CycleIndex == 0 {
-			m.CycleIndex = count - 1
+		if o.CycleIndex == 0 {
+			o.CycleIndex = count - 1
 		} else {
-			m.CycleIndex--
+			o.CycleIndex--
 		}
 	}
 }
 
 // Cycling is the shared cycling pool and timing
-// (CyclingConfig). Per-monitor positions live in MonitorState.
+// (CyclingConfig). Per-output positions live in Output.
 type Cycling struct {
 	Directory string
 	Images    []string
-	Mode      CyclingMode
+	Mode      wallpapermode.CyclingMode
 	Interval  time.Duration
 }
 
@@ -138,8 +100,14 @@ func (e *ImageNotFoundError) Error() string { return "image not found: " + e.Pat
 
 func (e *ImageNotFoundError) Unwrap() error { return dbusx.ErrNotFound }
 
+type notCyclingError struct{}
+
+func (notCyclingError) Error() string { return "no wallpapers are cycling" }
+
+func (notCyclingError) Unwrap() error { return dbusx.ErrNotFound }
+
 // newCycling scans directory into a pool ordered by mode.
-func newCycling(directory string, mode CyclingMode, interval time.Duration, rng *rand.Rand) (*Cycling, error) {
+func newCycling(directory string, mode wallpapermode.CyclingMode, interval time.Duration, rng *rand.Rand) (*Cycling, error) {
 	if !exists(directory) {
 		return nil, &DirectoryNotFoundError{Path: directory}
 	}
@@ -167,11 +135,11 @@ func (c *Cycling) refreshed(rng *rand.Rand) (*Cycling, error) {
 	return &out, nil
 }
 
-func orderImages(images []string, mode CyclingMode, rng *rand.Rand) {
+func orderImages(images []string, mode wallpapermode.CyclingMode, rng *rand.Rand) {
 	switch mode {
-	case Sequential:
+	case wallpapermode.CyclingSequential:
 		slices.Sort(images)
-	case Shuffle:
+	case wallpapermode.CyclingShuffle:
 		rng.Shuffle(len(images), func(i, j int) { images[i], images[j] = images[j], images[i] })
 	}
 }

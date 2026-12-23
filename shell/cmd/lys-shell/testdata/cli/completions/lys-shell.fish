@@ -262,7 +262,6 @@ complete -c lys-shell -n "__fish_lys_shell_using_subcommand wallpaper; and not _
 complete -c lys-shell -n "__fish_lys_shell_using_subcommand wallpaper; and __fish_seen_subcommand_from set" -s f -l fit -d 'Image fit mode' -r -f -a "fill\t'Scale to cover entire display'
 fit\t'Scale to fit within display'
 center\t'Display at original size, centered'
-tile\t'Tile the image'
 stretch\t'Stretch to fill'"
 complete -c lys-shell -n "__fish_lys_shell_using_subcommand wallpaper; and __fish_seen_subcommand_from set" -l monitor -d 'Target monitor (e.g., DP-1, HDMI-A-1). If omitted, applies to all monitors' -r
 complete -c lys-shell -n "__fish_lys_shell_using_subcommand wallpaper; and __fish_seen_subcommand_from set" -s h -l help -d 'Print help (see more with \'--help\')'
@@ -273,7 +272,7 @@ complete -c lys-shell -n "__fish_lys_shell_using_subcommand wallpaper; and __fis
 complete -c lys-shell -n "__fish_lys_shell_using_subcommand wallpaper; and __fish_seen_subcommand_from stop" -s h -l help -d 'Print help'
 complete -c lys-shell -n "__fish_lys_shell_using_subcommand wallpaper; and __fish_seen_subcommand_from next" -s h -l help -d 'Print help'
 complete -c lys-shell -n "__fish_lys_shell_using_subcommand wallpaper; and __fish_seen_subcommand_from previous" -s h -l help -d 'Print help'
-complete -c lys-shell -n "__fish_lys_shell_using_subcommand wallpaper; and __fish_seen_subcommand_from info" -l monitor -d 'Target monitor (e.g., DP-1, HDMI-A-1). If omitted, shows global state' -r
+complete -c lys-shell -n "__fish_lys_shell_using_subcommand wallpaper; and __fish_seen_subcommand_from info" -l monitor -d 'Target monitor (e.g., DP-1, HDMI-A-1). If omitted, shows every monitor' -r
 complete -c lys-shell -n "__fish_lys_shell_using_subcommand wallpaper; and __fish_seen_subcommand_from info" -s h -l help -d 'Print help'
 complete -c lys-shell -n "__fish_lys_shell_using_subcommand wallpaper; and __fish_seen_subcommand_from theming-monitor" -s h -l help -d 'Print help'
 complete -c lys-shell -n "__fish_lys_shell_using_subcommand wallpaper; and __fish_seen_subcommand_from help" -f -a "set" -d 'Set wallpaper from an image file'

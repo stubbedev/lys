@@ -37,7 +37,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/sni"
 	"github.com/stubbedev/lys/shell/service/trayipc"
 	"github.com/stubbedev/lys/shell/service/vpnipc"
-	"github.com/stubbedev/lys/shell/service/wallpaper"
+	"github.com/stubbedev/lys/shell/service/wallpaperipc"
 	"github.com/stubbedev/lys/shell/service/widgetipc"
 	"github.com/stubbedev/lys/shell/shell/dialogqueue"
 	"github.com/stubbedev/lys/shell/shell/filechooser"
@@ -54,7 +54,7 @@ var shellInterfaces = []dbusx.Address{
 	pulse.Address, baripc.Address, brightness.Address, calendaripc.Address, clipboardipc.Address, dialogqueue.ConfirmAddress, filechooser.Address, focusipc.Address,
 	idleinhibit.Address, mpris.Address, mtp.Address, nightlight.Address, notificationsipc.Address,
 	portaldialogs.Address, printdialog.Address, recorderipc.Address, screenshot.Address,
-	sharepicker.Address, shellipc.Address, trayipc.Address, vpnipc.Address, wallpaper.Address, widgetipc.Address,
+	sharepicker.Address, shellipc.Address, trayipc.Address, vpnipc.Address, wallpaperipc.Address, widgetipc.Address,
 }
 
 func reach(t *testing.T, conn *dbus.Conn, at dbusx.Address) error {
@@ -200,6 +200,22 @@ func TestADialogCallStartsAStoppedShellAndIsAnswered(t *testing.T) {
 	killWithTheTest(t, conn, ownerOf(t, conn, shellbus.Name))
 }
 
+func TestAWallpaperCallThatStartsTheShellFindsItsOutputs(t *testing.T) {
+	startBareSession(t, activatedShell(t))
+	writeShellConfig(t, shellConfig(redImage(t), nil, false))
+	conn := dbustest.SessionConn(t)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	wallpapers, image := wallpaperipc.NewClient(conn), redImage(t)
+	if err := wallpapers.Set(ctx, "HEADLESS-1", image); err != nil {
+		t.Fatalf("the call that started the shell = %v, want the wallpaper on an output it knows", err)
+	}
+	killWithTheTest(t, conn, ownerOf(t, conn, shellbus.Name))
+	if state, err := wallpapers.State(ctx); err != nil || len(state.Outputs) != 1 || state.Outputs[0].Path != image {
+		t.Errorf("the state after it = %+v, %v; want %s on the one output", state, err, image)
+	}
+}
+
 func TestADialogCallWhileTheShellStartsIsAnswered(t *testing.T) {
 	startBareSession(t, activatedShell(t))
 	conn := dbustest.SessionConn(t)
@@ -275,7 +291,7 @@ func TestOnlyDialogsStartAStoppedShell(t *testing.T) {
 func TestTheInterfacesADialogIsAskedThroughAreTheActivatableOnes(t *testing.T) {
 	want := []dbusx.Address{
 		dialogqueue.ConfirmAddress, filechooser.Address, portaldialogs.Address, printdialog.Address,
-		screenshot.Address, sharepicker.Address, wallpaper.Address,
+		screenshot.Address, sharepicker.Address, wallpaperipc.Address,
 	}
 	paths := map[dbus.ObjectPath]string{}
 	for _, at := range shellInterfaces {

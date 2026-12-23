@@ -956,12 +956,10 @@ _arguments "${_arguments_options[@]}" : \
 '-f+[Image fit mode]:FIT:((fill\:"Scale to cover entire display"
 fit\:"Scale to fit within display"
 center\:"Display at original size, centered"
-tile\:"Tile the image"
 stretch\:"Stretch to fill"))' \
 '--fit=[Image fit mode]:FIT:((fill\:"Scale to cover entire display"
 fit\:"Scale to fit within display"
 center\:"Display at original size, centered"
-tile\:"Tile the image"
 stretch\:"Stretch to fill"))' \
 '--monitor=[Target monitor (e.g., DP-1, HDMI-A-1). If omitted, applies to all monitors]:MONITOR:_default' \
 '-h[Print help (see more with '\''--help'\'')]' \
@@ -1002,7 +1000,7 @@ _arguments "${_arguments_options[@]}" : \
 ;;
 (info)
 _arguments "${_arguments_options[@]}" : \
-'--monitor=[Target monitor (e.g., DP-1, HDMI-A-1). If omitted, shows global state]:MONITOR:_default' \
+'--monitor=[Target monitor (e.g., DP-1, HDMI-A-1). If omitted, shows every monitor]:MONITOR:_default' \
 '-h[Print help]' \
 '--help[Print help]' \
 && ret=0

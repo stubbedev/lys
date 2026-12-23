@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -17,9 +19,12 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/extract"
+	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 	"github.com/stubbedev/lys/desktop/styling/material"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/shell/service/wallpaperipc"
 )
 
 func seeded() *rand.Rand { return rand.New(rand.NewPCG(1, 2)) }
@@ -36,38 +41,21 @@ func imageDir(t *testing.T, names ...string) string {
 	return dir
 }
 
-func newTestService(monitors ...string) *Service {
+func newTestService(outputs ...string) *Service {
 	s := New(Options{Extractor: extract.Config{Tool: extract.None}, Rand: seeded()})
-	for _, m := range monitors {
-		s.RegisterMonitor(m)
+	for _, m := range outputs {
+		s.AddOutput(m)
 	}
 	return s
 }
 
-func wallpaperOf(t *testing.T, s *Service, monitor string) string {
+func wallpaperOf(t *testing.T, s *Service, output string) string {
 	t.Helper()
-	return s.Monitors()[monitor].Wallpaper
+	return s.Shown()[output].Wallpaper
 }
 
-func TestParseModes(t *testing.T) {
-	for in, want := range map[string]FitMode{"FILL": FitFill, "Fit": FitFit, "center": FitCenter, "stretch": FitStretch} {
-		if got, err := ParseFitMode(in); err != nil || got != want {
-			t.Errorf("ParseFitMode(%q) = %v %v", in, got, err)
-		}
-	}
-	if _, err := ParseFitMode("tile"); err == nil || err.Error() != "Invalid fit mode: tile" {
-		t.Errorf("tile err = %v, want \"Invalid fit mode: tile\"", err)
-	}
-	if m, err := ParseCyclingMode("Shuffle"); err != nil || m != Shuffle {
-		t.Errorf("Shuffle = %v %v", m, err)
-	}
-	if _, err := ParseCyclingMode("random"); err == nil || err.Error() != "Invalid cycling mode: random" {
-		t.Errorf("random err = %v", err)
-	}
-}
-
-func TestMonitorStateWraps(t *testing.T) {
-	st := MonitorState{CycleIndex: 4}
+func TestOutputWraps(t *testing.T) {
+	st := Output{CycleIndex: 4}
 	st.advance(5)
 	if st.CycleIndex != 0 {
 		t.Errorf("advance past the end = %d", st.CycleIndex)
@@ -85,7 +73,7 @@ func TestMonitorStateWraps(t *testing.T) {
 
 func TestScanPicksSupportedExtensionsOnly(t *testing.T) {
 	dir := imageDir(t, "b.PNG", "a.jpg", "notes.txt", ".png", "c.webp", "noext", "d.heic", "e.tif", "f.ff", "g.svg", "h.avif", "i.xcf")
-	c, err := newCycling(dir, Sequential, time.Minute, seeded())
+	c, err := newCycling(dir, wallpapermode.CyclingSequential, time.Minute, seeded())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,13 +92,13 @@ func TestScanPicksSupportedExtensionsOnly(t *testing.T) {
 
 func TestNewCyclingErrors(t *testing.T) {
 	var notFound *DirectoryNotFoundError
-	if _, err := newCycling("/nonexistent/lys-shell", Sequential, time.Minute, seeded()); !errors.As(err, &notFound) ||
+	if _, err := newCycling("/nonexistent/lys-shell", wallpapermode.CyclingSequential, time.Minute, seeded()); !errors.As(err, &notFound) ||
 		err.Error() != "directory not found: /nonexistent/lys-shell" {
 		t.Errorf("missing dir err = %v", err)
 	}
 	dir := imageDir(t, "readme.md")
 	var none *NoImagesFoundError
-	if _, err := newCycling(dir, Sequential, time.Minute, seeded()); !errors.As(err, &none) {
+	if _, err := newCycling(dir, wallpapermode.CyclingSequential, time.Minute, seeded()); !errors.As(err, &none) {
 		t.Errorf("imageless dir err = %v", err)
 	}
 }
@@ -118,27 +106,26 @@ func TestNewCyclingErrors(t *testing.T) {
 func TestSetWallpaperTargetsOneOrAll(t *testing.T) {
 	dir := imageDir(t, "a.png", "b.png")
 	s := newTestService("DP-1", "DP-2")
-	if err := s.SetWallpaper(filepath.Join(dir, "a.png"), ""); err != nil {
+	if err := s.Set("", filepath.Join(dir, "a.png")); err != nil {
 		t.Fatal(err)
 	}
 	if wallpaperOf(t, s, "DP-1") != filepath.Join(dir, "a.png") || wallpaperOf(t, s, "DP-2") != filepath.Join(dir, "a.png") {
-		t.Fatalf("all-monitor set = %v", s.Monitors())
+		t.Fatalf("all-output set = %v", s.Shown())
 	}
-	if err := s.SetWallpaper(filepath.Join(dir, "b.png"), "DP-2"); err != nil {
+	if err := s.Set("DP-2", filepath.Join(dir, "b.png")); err != nil {
 		t.Fatal(err)
 	}
 	if wallpaperOf(t, s, "DP-1") != filepath.Join(dir, "a.png") || wallpaperOf(t, s, "DP-2") != filepath.Join(dir, "b.png") {
-		t.Errorf("one-monitor set leaked: %v", s.Monitors())
+		t.Errorf("one-output set leaked: %v", s.Shown())
 	}
-	// An unknown monitor is ignored, not registered.
-	if err := s.SetWallpaper(filepath.Join(dir, "b.png"), "HDMI-1"); err != nil {
-		t.Fatal(err)
+	if err := s.Set("HDMI-1", filepath.Join(dir, "b.png")); !errors.Is(err, dbusx.ErrNotFound) {
+		t.Errorf("a wallpaper for an output that is not there = %v, want ErrNotFound", err)
 	}
-	if _, ok := s.Monitors()["HDMI-1"]; ok {
-		t.Error("setting a wallpaper registered a monitor")
+	if _, ok := s.Shown()["HDMI-1"]; ok {
+		t.Error("setting a wallpaper added an output")
 	}
 	var nf *ImageNotFoundError
-	if err := s.SetWallpaper(filepath.Join(dir, "missing.png"), ""); !errors.As(err, &nf) {
+	if err := s.Set("", filepath.Join(dir, "missing.png")); !errors.As(err, &nf) {
 		t.Errorf("missing image err = %v", err)
 	}
 	if wallpaperOf(t, s, "DP-1") != filepath.Join(dir, "a.png") {
@@ -148,23 +135,24 @@ func TestSetWallpaperTargetsOneOrAll(t *testing.T) {
 
 func TestSetFitMode(t *testing.T) {
 	s := newTestService("DP-1", "DP-2")
-	s.SetFitMode(FitCenter, "DP-1")
-	if m := s.Monitors(); m["DP-1"].FitMode != FitCenter || m["DP-2"].FitMode != FitFill {
-		t.Errorf("per-monitor fit = %v", m)
+	_ = s.SetFit("DP-1", wallpapermode.FitCenter)
+	if m := s.Shown(); m["DP-1"].FitMode != wallpapermode.FitCenter || m["DP-2"].FitMode != wallpapermode.FitFill {
+		t.Errorf("per-output fit = %v", m)
 	}
-	s.SetFitMode(FitStretch, "")
-	if m := s.Monitors(); m["DP-1"].FitMode != FitStretch || m["DP-2"].FitMode != FitStretch {
+	_ = s.SetFit("", wallpapermode.FitStretch)
+	if m := s.Shown(); m["DP-1"].FitMode != wallpapermode.FitStretch || m["DP-2"].FitMode != wallpapermode.FitStretch {
 		t.Errorf("global fit = %v", m)
 	}
-	if _, ok := s.FitModeOf("HDMI-1"); ok {
-		t.Error("an unknown monitor has a fit mode")
+	before := s.Shown()
+	if err := s.SetFit("HDMI-1", wallpapermode.FitCenter); !errors.Is(err, dbusx.ErrNotFound) || !maps.Equal(s.Shown(), before) {
+		t.Errorf("the fit of an output that is not there = %v and left %v, want ErrNotFound and %v", err, s.Shown(), before)
 	}
 }
 
-func TestSequentialCyclingStartsEveryMonitorAtTheFirstImage(t *testing.T) {
+func TestSequentialCyclingStartsEveryOutputAtTheFirstImage(t *testing.T) {
 	dir := imageDir(t, "c.png", "a.png", "b.png")
 	s := newTestService("DP-1", "DP-2")
-	if err := s.StartCycling(dir, time.Hour, Sequential); err != nil {
+	if err := s.StartCycling(dir, time.Hour, wallpapermode.CyclingSequential); err != nil {
 		t.Fatal(err)
 	}
 	for _, m := range []string{"DP-1", "DP-2"} {
@@ -172,12 +160,17 @@ func TestSequentialCyclingStartsEveryMonitorAtTheFirstImage(t *testing.T) {
 			t.Errorf("%s starts at %q", m, got)
 		}
 	}
-	s.Advance()
+	if err := s.Next(); err != nil {
+		t.Fatal(err)
+	}
 	if got := wallpaperOf(t, s, "DP-1"); got != filepath.Join(dir, "b.png") {
 		t.Errorf("next = %q", got)
 	}
-	s.Rewind()
-	s.Rewind()
+	for range 2 {
+		if err := s.Previous(); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if got := wallpaperOf(t, s, "DP-2"); got != filepath.Join(dir, "c.png") {
 		t.Errorf("previous wraps to %q", got)
 	}
@@ -185,25 +178,26 @@ func TestSequentialCyclingStartsEveryMonitorAtTheFirstImage(t *testing.T) {
 	if s.CyclingConfig() != nil {
 		t.Fatal("still cycling")
 	}
-	before := s.Monitors()
-	s.Advance()
-	if got := s.Monitors(); got["DP-1"] != before["DP-1"] {
-		t.Error("next moved a stopped cycle")
+	before := s.Shown()
+	for what, move := range map[string]func() error{"next": s.Next, "previous": s.Previous} {
+		if err := move(); !errors.Is(err, dbusx.ErrNotFound) || !maps.Equal(s.Shown(), before) {
+			t.Errorf("%s of a stopped cycle = %v and left %v, want ErrNotFound and %v", what, err, s.Shown(), before)
+		}
 	}
 }
 
 func TestRestartingTheSameCycleShowsItsFirstImageAgainAndAnEqualIntervalChangesNothing(t *testing.T) {
 	dir := imageDir(t, "a.png", "b.png")
 	s := newTestService("DP-1")
-	if err := s.StartCycling(dir, time.Hour, Sequential); err != nil {
+	if err := s.StartCycling(dir, time.Hour, wallpapermode.CyclingSequential); err != nil {
 		t.Fatal(err)
 	}
-	s.Advance()
+	_ = s.Next()
 	s.SetCyclingInterval(time.Hour)
 	if got := wallpaperOf(t, s, "DP-1"); got != filepath.Join(dir, "b.png") {
 		t.Fatalf("an unchanged interval re-rendered the cycle to %q", got)
 	}
-	if err := s.StartCycling(dir, time.Hour, Sequential); err != nil {
+	if err := s.StartCycling(dir, time.Hour, wallpapermode.CyclingSequential); err != nil {
 		t.Fatal(err)
 	}
 	if got := wallpaperOf(t, s, "DP-1"); got != filepath.Join(dir, "a.png") {
@@ -233,25 +227,25 @@ func TestSharedShuffleShowsOneImage(t *testing.T) {
 	dir := imageDir(t, "1.png", "2.png", "3.png", "4.png", "5.png", "6.png", "7.png", "8.png")
 	s := New(Options{Extractor: extract.Config{Tool: extract.None}, Rand: seeded(), SharedCycle: true})
 	for _, m := range []string{"DP-1", "DP-2", "DP-3"} {
-		s.RegisterMonitor(m)
+		s.AddOutput(m)
 	}
-	if err := s.StartCycling(dir, time.Hour, Shuffle); err != nil {
+	if err := s.StartCycling(dir, time.Hour, wallpapermode.CyclingShuffle); err != nil {
 		t.Fatal(err)
 	}
-	m := s.Monitors()
+	m := s.Shown()
 	if m["DP-1"].CycleIndex != m["DP-2"].CycleIndex || m["DP-2"].CycleIndex != m["DP-3"].CycleIndex {
 		t.Fatalf("shared shuffle split the indices: %v", m)
 	}
-	// A monitor plugged in later joins the shared index.
-	s.RegisterMonitor("HDMI-1")
-	if got := s.Monitors()["HDMI-1"]; got.CycleIndex != m["DP-1"].CycleIndex || got.Wallpaper != m["DP-1"].Wallpaper {
-		t.Errorf("hotplugged monitor = %+v, want the shared %+v", got, m["DP-1"])
+	// A output plugged in later joins the shared index.
+	s.AddOutput("HDMI-1")
+	if got := s.Shown()["HDMI-1"]; got.CycleIndex != m["DP-1"].CycleIndex || got.Wallpaper != m["DP-1"].Wallpaper {
+		t.Errorf("hotplugged output = %+v, want the shared %+v", got, m["DP-1"])
 	}
 	// Turning sharing off hands out independent indices; on again
-	// re-synchronizes on the lowest-named monitor.
+	// re-synchronizes on the lowest-named output.
 	s.SetSharedCycle(false)
 	s.SetSharedCycle(true)
-	m = s.Monitors()
+	m = s.Shown()
 	for _, name := range []string{"DP-2", "DP-3", "HDMI-1"} {
 		if m[name].CycleIndex != m["DP-1"].CycleIndex {
 			t.Errorf("resync left %s at %d, DP-1 at %d", name, m[name].CycleIndex, m["DP-1"].CycleIndex)
@@ -259,55 +253,55 @@ func TestSharedShuffleShowsOneImage(t *testing.T) {
 	}
 }
 
-func TestIndependentShuffleDiffersAcrossMonitors(t *testing.T) {
+func TestIndependentShuffleDiffersAcrossOutputs(t *testing.T) {
 	names := []string{}
 	for i := range 32 {
 		names = append(names, string(rune('a'+i%26))+string(rune('a'+i/26))+".png")
 	}
 	dir := imageDir(t, names...)
 	s := newTestService("DP-1", "DP-2", "DP-3", "DP-4")
-	if err := s.StartCycling(dir, time.Hour, Shuffle); err != nil {
+	if err := s.StartCycling(dir, time.Hour, wallpapermode.CyclingShuffle); err != nil {
 		t.Fatal(err)
 	}
 	seen := map[int]bool{}
-	for _, st := range s.Monitors() {
+	for _, st := range s.Shown() {
 		seen[st.CycleIndex] = true
 	}
 	if len(seen) < 2 {
-		t.Errorf("four monitors share one index in independent shuffle: %v", s.Monitors())
+		t.Errorf("four outputs share one index in independent shuffle: %v", s.Shown())
 	}
 }
 
-func TestHotpluggedMonitorSeededFromTheCycle(t *testing.T) {
+func TestHotpluggedOutputSeededFromTheCycle(t *testing.T) {
 	dir := imageDir(t, "a.png", "b.png")
 	s := newTestService("DP-1")
-	if err := s.StartCycling(dir, time.Hour, Sequential); err != nil {
+	if err := s.StartCycling(dir, time.Hour, wallpapermode.CyclingSequential); err != nil {
 		t.Fatal(err)
 	}
-	s.RegisterMonitor("DP-2")
+	s.AddOutput("DP-2")
 	if got := wallpaperOf(t, s, "DP-2"); got != filepath.Join(dir, "a.png") {
-		t.Errorf("hotplugged monitor = %q", got)
+		t.Errorf("hotplugged output = %q", got)
 	}
 	s.StopCycling()
-	s.RegisterMonitor("DP-3")
+	s.AddOutput("DP-3")
 	if got := wallpaperOf(t, s, "DP-3"); got != "" {
-		t.Errorf("without cycling a new monitor got %q", got)
+		t.Errorf("without cycling a new output got %q", got)
 	}
 	// Registering twice keeps the existing state.
-	_ = s.SetWallpaper(filepath.Join(dir, "b.png"), "DP-3")
-	s.RegisterMonitor("DP-3")
+	_ = s.Set("DP-3", filepath.Join(dir, "b.png"))
+	s.AddOutput("DP-3")
 	if got := wallpaperOf(t, s, "DP-3"); got != filepath.Join(dir, "b.png") {
 		t.Errorf("re-registration reset DP-3 to %q", got)
 	}
-	s.UnregisterMonitor("DP-3")
-	s.UnregisterMonitor("DP-9")
-	if slices.Contains(s.MonitorNames(), "DP-3") {
-		t.Error("DP-3 still registered")
+	s.RemoveOutput("DP-3")
+	s.RemoveOutput("DP-9")
+	if _, ok := s.Shown()["DP-3"]; ok {
+		t.Error("DP-3 is still there")
 	}
 }
 
 func TestThemingPath(t *testing.T) {
-	m := map[string]MonitorState{
+	m := map[string]Output{
 		"DP-3":  {Wallpaper: "third.png"},
 		"DP-1":  {Wallpaper: "first.png"},
 		"eDP-1": {Wallpaper: "laptop.png"},
@@ -318,17 +312,17 @@ func TestThemingPath(t *testing.T) {
 	if _, p, skip := themingPath(m, "eDP-1"); p != "laptop.png" || skip {
 		t.Errorf("configured = %q %v", p, skip)
 	}
-	// An unplugged theming monitor must not hand theming elsewhere.
+	// An unplugged theming output must not hand theming elsewhere.
 	if _, p, skip := themingPath(m, "HDMI-1"); !skip || p != "" {
-		t.Errorf("unplugged theming monitor = %q %v, want a skip", p, skip)
+		t.Errorf("unplugged theming output = %q %v, want a skip", p, skip)
 	}
 	// The lowest name wins even with nothing to show.
-	m["DP-1"] = MonitorState{}
+	m["DP-1"] = Output{}
 	if _, p, _ := themingPath(m, ""); p != "" {
 		t.Errorf("fallback skipped to %q", p)
 	}
-	if _, p, skip := themingPath(map[string]MonitorState{}, ""); p != "" || skip {
-		t.Error("no monitors resolved a path")
+	if _, p, skip := themingPath(map[string]Output{}, ""); p != "" || skip {
+		t.Error("no outputs resolved a path")
 	}
 }
 
@@ -339,14 +333,78 @@ func TestChangesTickOnlyOnChange(t *testing.T) {
 	s := newTestService("DP-1")
 	ch, stop := s.Changes()
 	defer stop()
-	s.SetFitMode(FitFill, "") // already fill
+	_ = s.SetFit("", wallpapermode.FitFill) // already fill
 	select {
 	case <-ch:
 		t.Fatal("an unchanged set ticked")
 	default:
 	}
-	s.SetFitMode(FitFit, "")
+	_ = s.SetFit("", wallpapermode.FitFit)
 	waittest.For(t, ch, "a change tick")
+}
+
+func TestTheStateIsWhatIsSetAndEveryChangeOfItTicks(t *testing.T) {
+	dir := imageDir(t, "a.png", "b.png")
+	a := filepath.Join(dir, "a.png")
+	s := newTestService("DP-2", "DP-1")
+	ticks, stop := s.Changes()
+	defer stop()
+	first := wallpaperipc.OutputState{Name: "DP-1", Fit: wallpapermode.FitFill}
+	second := wallpaperipc.OutputState{Name: "DP-2", Fit: wallpapermode.FitFill}
+	want := wallpaperipc.State{Outputs: []wallpaperipc.OutputState{first, second}}
+	if got := s.State(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("the state at the start = %+v, want %+v", got, want)
+	}
+	shown := func(first, second string) []wallpaperipc.OutputState {
+		return []wallpaperipc.OutputState{{Name: "DP-1", Path: first, Fit: wallpapermode.FitFill}, {Name: "DP-2", Path: second, Fit: wallpapermode.FitFill}}
+	}
+	for _, tc := range []struct {
+		what   string
+		change func() error
+		want   wallpaperipc.State
+	}{
+		{"an image", func() error { return s.Set("DP-2", a) }, wallpaperipc.State{Outputs: shown("", a)}},
+		{"a theming output that is not there", func() error { s.SetThemingOutput("HDMI-1"); return nil }, wallpaperipc.State{Outputs: shown("", a), ThemingOutput: "HDMI-1"}},
+		{"a cycle", func() error { return s.StartCycling(dir, time.Hour, wallpapermode.CyclingSequential) }, wallpaperipc.State{
+			Outputs: shown(a, a), ThemingOutput: "HDMI-1", Cycling: &wallpaperipc.Cycling{Directory: dir, Interval: time.Hour, Order: wallpapermode.CyclingSequential},
+		}},
+		{"an interval", func() error { s.SetCyclingInterval(time.Minute); return nil }, wallpaperipc.State{
+			Outputs: shown(a, a), ThemingOutput: "HDMI-1", Cycling: &wallpaperipc.Cycling{Directory: dir, Interval: time.Minute, Order: wallpapermode.CyclingSequential},
+		}},
+		{"no cycle", func() error { s.StopCycling(); return nil }, wallpaperipc.State{Outputs: shown(a, a), ThemingOutput: "HDMI-1"}},
+	} {
+		if err := tc.change(); err != nil {
+			t.Fatal(err)
+		}
+		waittest.For(t, ticks, "a tick for "+tc.what)
+		if got := s.State(); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("the state after %s = %+v, want %+v", tc.what, got, tc.want)
+		}
+	}
+	s.SetThemingOutput("HDMI-1")
+	s.StopCycling()
+	select {
+	case <-ticks:
+		t.Error("what changed nothing ticked")
+	default:
+	}
+}
+
+func TestACycleWhoseDirectoryEmptiedHasNoNextImage(t *testing.T) {
+	dir := imageDir(t, "a.png")
+	s := newTestService("DP-1")
+	if err := s.StartCycling(dir, time.Hour, wallpapermode.CyclingSequential); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, "a.png")); err != nil {
+		t.Fatal(err)
+	}
+	s.refreshCycling(dir)
+	before := s.Shown()
+	var none *NoImagesFoundError
+	if err := s.Next(); !errors.As(err, &none) || none.Path != dir || !maps.Equal(s.Shown(), before) {
+		t.Errorf("next in an emptied directory = %v and shows %v, want NoImagesFoundError and %v", err, s.Shown(), before)
+	}
 }
 
 func TestTimerAdvancesTheCycle(t *testing.T) {
@@ -354,7 +412,7 @@ func TestTimerAdvancesTheCycle(t *testing.T) {
 	s := newTestService("DP-1")
 	ctx := t.Context()
 	go s.Run(ctx)
-	if err := s.StartCycling(dir, 30*time.Millisecond, Sequential); err != nil {
+	if err := s.StartCycling(dir, 30*time.Millisecond, wallpapermode.CyclingSequential); err != nil {
 		t.Fatal(err)
 	}
 	waittest.Until(t, func() bool { return wallpaperOf(t, s, "DP-1") != filepath.Join(dir, "a.png") }, "the timer to advance the cycle")
@@ -372,7 +430,7 @@ func TestDirectoryChangeRefreshesThePool(t *testing.T) {
 	watched, stop := s.Watched()
 	defer stop()
 	go s.Run(t.Context())
-	if err := s.StartCycling(dir, time.Hour, Sequential); err != nil {
+	if err := s.StartCycling(dir, time.Hour, wallpapermode.CyclingSequential); err != nil {
 		t.Fatal(err)
 	}
 	waittest.For(t, watched, "the watch on the cycling directory")
@@ -400,7 +458,7 @@ func TestLostDirectoryEventsRefreshThePool(t *testing.T) {
 	watched, stop := s.Watched()
 	defer stop()
 	go s.Run(t.Context())
-	if err := s.StartCycling(dir, time.Hour, Sequential); err != nil {
+	if err := s.StartCycling(dir, time.Hour, wallpapermode.CyclingSequential); err != nil {
 		t.Fatal(err)
 	}
 	waittest.For(t, watched, "the watch on the cycling directory")
@@ -462,8 +520,8 @@ func TestExtractColorsDeduplicatesAndFollowsTheming(t *testing.T) {
 	log := fakeExtractor(t)
 	dir := imageDir(t, "a.png", "b.png")
 	s := New(Options{Extractor: extract.Config{Tool: extract.Matugen}, Rand: seeded()})
-	s.RegisterMonitor("DP-2")
-	s.RegisterMonitor("DP-1")
+	s.AddOutput("DP-2")
+	s.AddOutput("DP-1")
 	ctx := context.Background()
 	done, stop := s.Extracted()
 	defer stop()
@@ -476,23 +534,23 @@ func TestExtractColorsDeduplicatesAndFollowsTheming(t *testing.T) {
 	if got := calls(t, log); len(got) != 0 {
 		t.Fatalf("extracted without a wallpaper: %v", got)
 	}
-	_ = s.SetWallpaper(filepath.Join(dir, "a.png"), "DP-1")
-	_ = s.SetWallpaper(filepath.Join(dir, "b.png"), "DP-2")
+	_ = s.Set("DP-1", filepath.Join(dir, "a.png"))
+	_ = s.Set("DP-2", filepath.Join(dir, "b.png"))
 	_ = s.ExtractColors(ctx)
 	_ = s.ExtractColors(ctx) // same wallpaper: deduplicated
 	if got := calls(t, log); !slices.Equal(got, []string{filepath.Join(dir, "a.png")}) {
 		t.Fatalf("calls = %v, want one extraction of DP-1's wallpaper", got)
 	}
-	// A configured theming monitor that is unplugged keeps the palette.
+	// A configured theming output that is unplugged keeps the palette.
 	s.mu.Lock()
-	s.themingMonitor = "HDMI-1"
+	s.themingOutput = "HDMI-1"
 	s.mu.Unlock()
 	_ = s.ExtractColors(ctx)
 	if got := calls(t, log); len(got) != 1 {
-		t.Fatalf("an unplugged theming monitor re-extracted: %v", got)
+		t.Fatalf("an unplugged theming output re-extracted: %v", got)
 	}
 	s.mu.Lock()
-	s.themingMonitor = "DP-2"
+	s.themingOutput = "DP-2"
 	s.mu.Unlock()
 	_ = s.ExtractColors(ctx)
 	if got := calls(t, log); len(got) != 2 || got[1] != filepath.Join(dir, "b.png") {
@@ -504,8 +562,8 @@ func TestRunReExtractsOnExtractorChange(t *testing.T) {
 	log := fakeExtractor(t)
 	dir := imageDir(t, "a.png")
 	s := New(Options{Extractor: extract.Config{Tool: extract.Matugen}, Rand: seeded()})
-	s.RegisterMonitor("DP-1")
-	_ = s.SetWallpaper(filepath.Join(dir, "a.png"), "")
+	s.AddOutput("DP-1")
+	_ = s.Set("", filepath.Join(dir, "a.png"))
 	ctx := t.Context()
 	done, stop := s.Extracted()
 	defer stop()
@@ -528,11 +586,11 @@ func TestRunReExtractsOnExtractorChange(t *testing.T) {
 	// A changed config forgets the last extraction and runs again.
 	s.SetExtractor(extract.Config{Tool: extract.Matugen, MatugenLight: true})
 	waitCalls(2)
-	s.SetThemingMonitor("DP-1")
+	s.SetThemingOutput("DP-1")
 	waitCalls(3)
 }
 
-func TestMaterialExtractionSamplesTheThemingMonitor(t *testing.T) {
+func TestMaterialExtractionSamplesTheThemingOutput(t *testing.T) {
 	cache := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", cache)
 	t.Setenv("PATH", "")
@@ -541,13 +599,13 @@ func TestMaterialExtractionSamplesTheThemingMonitor(t *testing.T) {
 	s := New(Options{
 		Extractor: extract.Config{Tool: extract.Material, MatugenScheme: config.MatugenSchemeTonalSpot},
 		Rand:      seeded(),
-		Sample: func(_ context.Context, monitor string) ([]material.ARGB, error) {
-			sampled = append(sampled, monitor)
+		Sample: func(_ context.Context, output string) ([]material.ARGB, error) {
+			sampled = append(sampled, output)
 			return []material.ARGB{material.RGB(0x20, 0x60, 0xd0)}, nil
 		},
 	})
-	s.RegisterMonitor("DP-2")
-	s.RegisterMonitor("DP-1")
+	s.AddOutput("DP-2")
+	s.AddOutput("DP-1")
 	ctx := context.Background()
 	palette := filepath.Join(cache, "lys-shell", "wallpaper-colors.json")
 	if err := s.ExtractColors(ctx); err != nil {
@@ -556,7 +614,7 @@ func TestMaterialExtractionSamplesTheThemingMonitor(t *testing.T) {
 	if _, err := os.Stat(palette); !errors.Is(err, fs.ErrNotExist) || len(sampled) != 0 {
 		t.Fatalf("without a wallpaper: sampled %v, palette %v; want neither", sampled, err)
 	}
-	if err := s.SetWallpaper(filepath.Join(dir, "a.png"), ""); err != nil {
+	if err := s.Set("", filepath.Join(dir, "a.png")); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
@@ -570,7 +628,7 @@ func TestMaterialExtractionSamplesTheThemingMonitor(t *testing.T) {
 	if _, err := os.Stat(palette); err != nil {
 		t.Fatalf("no palette after extraction: %v", err)
 	}
-	s.updateMonitors(func(m map[string]MonitorState) {
+	s.updateOutputs(func(m map[string]Output) {
 		for name, st := range m {
 			st.Wallpaper = ""
 			m[name] = st
@@ -587,8 +645,8 @@ func TestMaterialExtractionSamplesTheThemingMonitor(t *testing.T) {
 func TestMaterialExtractionFailsLoudlyWithoutRasters(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	s := New(Options{Extractor: extract.Config{Tool: extract.Material}, Rand: seeded()})
-	s.RegisterMonitor("DP-1")
-	if err := s.SetWallpaper(filepath.Join(imageDir(t, "a.png"), "a.png"), ""); err != nil {
+	s.AddOutput("DP-1")
+	if err := s.Set("", filepath.Join(imageDir(t, "a.png"), "a.png")); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.ExtractColors(context.Background()); err == nil {
@@ -598,10 +656,10 @@ func TestMaterialExtractionFailsLoudlyWithoutRasters(t *testing.T) {
 		Extractor: extract.Config{Tool: extract.Material}, Rand: seeded(),
 		Sample: func(context.Context, string) ([]material.ARGB, error) { return nil, errors.New("no raster") },
 	})
-	failing.RegisterMonitor("DP-1")
-	_ = failing.SetWallpaper(filepath.Join(imageDir(t, "b.png"), "b.png"), "")
+	failing.AddOutput("DP-1")
+	_ = failing.Set("", filepath.Join(imageDir(t, "b.png"), "b.png"))
 	if err := failing.ExtractColors(context.Background()); err == nil || !strings.Contains(err.Error(), "DP-1") {
-		t.Errorf("a failed sample = %v, want an error naming the monitor", err)
+		t.Errorf("a failed sample = %v, want an error naming the output", err)
 	}
 }
 
@@ -617,20 +675,24 @@ func TestPreviewShowsOverTheSetImageAndThemesFromIt(t *testing.T) {
 			return []material.ARGB{material.RGB(0x20, 0x60, byte(0x40*sampled))}, nil
 		},
 	})
-	s.RegisterMonitor("DP-1")
-	s.RegisterMonitor("DP-2")
+	s.AddOutput("DP-1")
+	s.AddOutput("DP-2")
 	a, b := filepath.Join(dir, "a.png"), filepath.Join(dir, "b.png")
-	if err := s.SetWallpaper(a, ""); err != nil {
+	if err := s.Set("", a); err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
 	_ = s.ExtractColors(ctx)
 	changes, stop := s.Changes()
 	defer stop()
-	if err := s.SetPreview(b, "DP-1"); err != nil {
+	set, state := s.Shown(), s.State()
+	if err := s.Preview("DP-1", b); err != nil {
 		t.Fatal(err)
 	}
 	waittest.For(t, changes, "a change tick")
+	if got := s.State(); !reflect.DeepEqual(got, state) {
+		t.Errorf("a preview set %+v, want what was set, %+v", got, state)
+	}
 	if got := wallpaperOf(t, s, "DP-1"); got != b {
 		t.Errorf("DP-1 shows %s during its preview, want b", got)
 	}
@@ -639,15 +701,18 @@ func TestPreviewShowsOverTheSetImageAndThemesFromIt(t *testing.T) {
 	}
 	_ = s.ExtractColors(ctx)
 	if sampled != 2 {
-		t.Errorf("the previewed theming monitor was sampled %d times in all, want 2", sampled)
+		t.Errorf("the previewed theming output was sampled %d times in all, want 2", sampled)
 	}
 	s.EndPreview()
 	waittest.For(t, changes, "a change tick")
 	if got := wallpaperOf(t, s, "DP-1"); got != a {
 		t.Errorf("DP-1 shows %s after the preview, want a again", got)
 	}
-	if err := s.SetPreview(filepath.Join(dir, "missing.png"), ""); err == nil {
+	if err := s.Preview("", filepath.Join(dir, "missing.png")); err == nil {
 		t.Error("previewing a missing image succeeded")
+	}
+	if err := s.Preview("HDMI-1", b); !errors.Is(err, dbusx.ErrNotFound) || !maps.Equal(s.Shown(), set) {
+		t.Errorf("a preview on an output that is not there = %v and shows %v, want ErrNotFound and %v", err, s.Shown(), set)
 	}
 }
 

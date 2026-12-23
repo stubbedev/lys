@@ -3,6 +3,8 @@ package config
 import (
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 )
 
 func TestWallpaperSectionLoads(t *testing.T) {
@@ -20,11 +22,11 @@ func TestWallpaperSectionLoads(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := cfg.Wallpaper
-	if w.Wallpaper != "/w/a.png" || w.FitMode != FitCenter || w.CyclingMode != CyclingShuffle || w.CyclingIntervalMins != 30 {
+	if w.Wallpaper != "/w/a.png" || w.FitMode != wallpapermode.FitCenter || w.CyclingMode != wallpapermode.CyclingShuffle || w.CyclingIntervalMins != 30 {
 		t.Errorf("wallpaper = %+v", w)
 	}
 	m, ok := w.Monitor("DP-1")
-	if !ok || m.Wallpaper != "/w/dp.png" || m.FitMode != FitFill {
+	if !ok || m.Wallpaper != "/w/dp.png" || m.FitMode != wallpapermode.FitFill {
 		t.Errorf("monitor = %+v %v, want the entry with the Fill field default", m, ok)
 	}
 	if _, ok := w.Monitor("HDMI-1"); ok {
@@ -55,7 +57,7 @@ func TestWallpaperBadValuesAreFieldDiagnostics(t *testing.T) {
 		t.Fatalf("diagnostics = %v, want the bad fit-mode and the nameless monitor", err)
 	}
 	w := cfg.Wallpaper
-	if w.FitMode != FitFill || len(w.Monitors) != 0 {
+	if w.FitMode != wallpapermode.FitFill || len(w.Monitors) != 0 {
 		t.Errorf("bad fields did not keep their defaults: %+v", w)
 	}
 	if w.Wallpaper != "/w/a.png" {

@@ -11,9 +11,9 @@ import (
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/offheap"
 	"github.com/stubbedev/lys/desktop/rastercache"
+	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/internal/handoff"
-	"github.com/stubbedev/lys/shell/service/wallpaper"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -21,7 +21,7 @@ import (
 // device box. Outputs asking for the same key share one raster.
 type rasterKey struct {
 	path string
-	fit  wallpaper.FitMode
+	fit  wallpapermode.FitMode
 	box  target
 }
 

@@ -7164,11 +7164,11 @@ _lys-shell() {
             fi
             case "${prev}" in
                 --fit)
-                    COMPREPLY=($(compgen -W "fill fit center tile stretch" -- "${cur}"))
+                    COMPREPLY=($(compgen -W "fill fit center stretch" -- "${cur}"))
                     return 0
                     ;;
                 -f)
-                    COMPREPLY=($(compgen -W "fill fit center tile stretch" -- "${cur}"))
+                    COMPREPLY=($(compgen -W "fill fit center stretch" -- "${cur}"))
                     return 0
                     ;;
                 --monitor)
