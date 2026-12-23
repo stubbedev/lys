@@ -5,7 +5,11 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/service/lyswm"
+	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -221,6 +225,36 @@ func TestAHiddenBarOwesNoFrameForItsModules(t *testing.T) {
 		clock.SetText(text)
 		if rects, owed := widget.CollectDamage(b); owed {
 			t.Fatalf("a clock tick on the hidden bar owes a frame: %v", rects)
+		}
+	}
+}
+
+// What hides for a fullscreen window hears of one that goes fullscreen
+// after it opened, and of its leaving.
+func TestAWindowGoingFullscreenIsSeenAndSoIsItsLeaving(t *testing.T) {
+	f := lyswmtest.Start(t)
+	f.Result(wmipc.KindWindows, `[{"id":1,"app_id":"mpv","output":"DP-1","rect":{"x":0,"y":0,"width":100,"height":100},"stack":0}]`)
+	windows, err := lyswm.WatchWindows(t.Context(), f.Client(), geometryChanges...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.Close()
+	f.AwaitWatch(t)
+	hub := &taskHub{geom: windows}
+	for _, c := range []struct {
+		event string
+		want  bool
+	}{
+		{`{"event":"mode","window":1,"floating":false,"fullscreen":true}`, true},
+		{`{"event":"mode","window":1,"floating":false,"fullscreen":false}`, false},
+	} {
+		f.Events <- c.event
+		waittest.For(t, windows.Ticks(), "the windows after "+c.event)
+		if _, full, known := windowsOn(hub, "DP-1", wmipc.Rect{}); full != c.want || !known {
+			t.Errorf("after %s fullscreen is %t, known %t, want %t", c.event, full, known, c.want)
+		}
+		if _, full, _ := windowsOn(hub, "HDMI-A-1", wmipc.Rect{}); full {
+			t.Errorf("after %s the other output reads as filled", c.event)
 		}
 	}
 }

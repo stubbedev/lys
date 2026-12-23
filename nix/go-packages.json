@@ -3132,6 +3132,7 @@
       "lib/waittest"
     ],
     "testExternal": [
+      "reflect",
       "strconv",
       "strings",
       "testing",

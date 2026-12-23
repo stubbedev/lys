@@ -100,8 +100,9 @@ func openTaskMenu(ctx ModuleContext, host app.Host, anchor widget.Boundser, item
 }
 
 // geometryChanges are the events that change what is read of
-// windowGeometry's windows: their app, place, size and whether they show.
-var geometryChanges = []wmipc.EventKind{wmipc.EventAppID, wmipc.EventRect, wmipc.EventMinimized, wmipc.EventStack}
+// windowGeometry's windows: their app, place, size, whether they fill
+// their output and whether they show.
+var geometryChanges = []wmipc.EventKind{wmipc.EventAppID, wmipc.EventRect, wmipc.EventMode, wmipc.EventMinimized, wmipc.EventStack}
 
 // windowGeometry is where lys-wm's windows are: the watcher that keeps
 // them, read on the loop.

@@ -85,6 +85,8 @@ func (w *WindowsWatcher) apply(e wmipc.Event) {
 		w.update(e.Window, func(win *wmipc.Window) { win.AppID = e.AppID })
 	case wmipc.RectEvent:
 		w.update(e.Window, func(win *wmipc.Window) { win.Output, win.Rect = e.Output, e.Rect })
+	case wmipc.ModeEvent:
+		w.update(e.Window, func(win *wmipc.Window) { win.Floating, win.Fullscreen = e.Floating, e.Fullscreen })
 	case wmipc.UrgentEvent:
 		w.update(e.Window, func(win *wmipc.Window) { win.Urgent = e.Urgent })
 	case wmipc.MinimizedEvent:

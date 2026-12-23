@@ -1,6 +1,8 @@
 package lyswm_test
 
 import (
+	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/service/lyswm"
@@ -9,7 +11,7 @@ import (
 )
 
 var windowChanges = []wmipc.EventKind{
-	wmipc.EventMove, wmipc.EventTitle, wmipc.EventAppID, wmipc.EventRect, wmipc.EventUrgent,
+	wmipc.EventMove, wmipc.EventTitle, wmipc.EventAppID, wmipc.EventRect, wmipc.EventMode, wmipc.EventUrgent,
 	wmipc.EventMinimized, wmipc.EventAsleep, wmipc.EventStack, wmipc.EventFocus,
 }
 
@@ -85,5 +87,70 @@ func TestWatchWindowsOpenOfASeededWindowReplacesIt(t *testing.T) {
 	got := awaitWindows(t, w, func(ws []wmipc.Window) bool { return len(ws) > 0 && ws[0].Title == "new" })
 	if len(got) != 1 {
 		t.Fatalf("windows = %+v, want the one window", got)
+	}
+}
+
+// A window that goes fullscreen or floats after it opened reads so, and
+// no longer once it left either.
+func TestWatchWindowsFollowsAWindowInAndOutOfFullscreen(t *testing.T) {
+	f := lyswmtest.Start(t)
+	f.Result(wmipc.KindWindows, `[{"id":1,"app_id":"mpv"},{"id":2,"app_id":"foot"}]`)
+	w, err := lyswm.WatchWindows(t.Context(), f.Client(), windowChanges...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(w.Close)
+	f.AwaitWatch(t)
+	for _, c := range []struct {
+		event                string
+		floating, fullscreen bool
+	}{
+		{`{"event":"mode","window":1,"floating":false,"fullscreen":true,"maximized":false,"client_fullscreen":true}`, false, true},
+		{`{"event":"mode","window":1,"floating":true,"fullscreen":false,"maximized":false,"client_fullscreen":false}`, true, false},
+		{`{"event":"mode","window":1,"floating":false,"fullscreen":false,"maximized":true,"client_fullscreen":false}`, false, false},
+	} {
+		f.Events <- c.event
+		awaitTick(t, w.Watcher)
+		got := w.Windows()
+		if got[0].Floating != c.floating || got[0].Fullscreen != c.fullscreen {
+			t.Errorf("after %s window 1 is %+v", c.event, got[0])
+		}
+		if got[1].Floating || got[1].Fullscreen {
+			t.Errorf("after %s window 2 is %+v, want it untouched", c.event, got[1])
+		}
+	}
+}
+
+// Every field of a window that can change while it is open is kept by an
+// event: one no event reports would read as it was at the seed.
+func TestWatchWindowsKeepsEveryFieldThatCanChange(t *testing.T) {
+	f := lyswmtest.Start(t)
+	f.Result(wmipc.KindWindows, `[{"id":1}]`)
+	w, err := lyswm.WatchWindows(t.Context(), f.Client(), windowChanges...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(w.Close)
+	f.AwaitWatch(t)
+	for _, e := range []string{
+		`{"event":"app_id","window":1,"app_id":"mpv"}`,
+		`{"event":"title","window":1,"title":"film"}`,
+		`{"event":"move","window":1,"workspace":2}`,
+		`{"event":"rect","window":1,"output":"DP-1","rect":{"x":1,"y":2,"width":3,"height":4}}`,
+		`{"event":"mode","window":1,"floating":true,"fullscreen":true}`,
+		`{"event":"minimized","window":1,"minimized":true}`,
+		`{"event":"asleep","window":1,"asleep":true}`,
+		`{"event":"urgent","window":1,"urgent":true}`,
+		`{"event":"focus","window":1}`,
+		`{"event":"stack","window":1,"stack":0}`,
+	} {
+		f.Events <- e
+	}
+	got := awaitWindows(t, w, func(ws []wmipc.Window) bool { return ws[0].Stack != nil })
+	fixed := []string{"ID", "PID"}
+	for field, v := range reflect.ValueOf(got[0]).Fields() {
+		if !slices.Contains(fixed, field.Name) && v.IsZero() {
+			t.Errorf("no event changed %s", field.Name)
+		}
 	}
 }
