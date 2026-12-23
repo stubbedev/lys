@@ -14711,16 +14711,20 @@
   "shell/service/fileindex": {
     "imports": [
       "desktop/feed",
+      "lib/dirent",
+      "lib/intconv",
       "lib/recentfiles"
     ],
     "external": [
       "bufio",
+      "bytes",
       "context",
       "errors",
       "fmt",
       "github.com/stubbedev/fsd",
       "golang.org/x/sys/unix",
       "io",
+      "iter",
       "log",
       "os",
       "path/filepath",
@@ -14728,14 +14732,24 @@
       "strings",
       "sync",
       "sync/atomic",
-      "syscall",
-      "time"
+      "time",
+      "unicode",
+      "unicode/utf8"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/waittest"
     ],
     "testExternal": [
+      "maps",
+      "runtime",
+      "strconv",
       "testing"
+    ]
+  },
+  "shell/service/fileindex/fileindextest": {
+    "imports": [
+      "shell/service/fileindex"
     ]
   },
   "shell/service/focus": {
@@ -15076,6 +15090,7 @@
       "lib/logtest",
       "lib/sockdir",
       "lib/testhome",
+      "shell/service/fileindex/fileindextest",
       "shell/service/launcher/launchertest"
     ],
     "testExternal": [
@@ -15224,6 +15239,7 @@
       "lib/logtest",
       "lib/testbuild",
       "lib/waittest",
+      "shell/service/fileindex/fileindextest",
       "shell/service/launcher/launchertest"
     ],
     "testExternal": [

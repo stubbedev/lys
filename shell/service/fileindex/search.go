@@ -1,6 +1,7 @@
 package fileindex
 
 import (
+	"bytes"
 	"context"
 	"path/filepath"
 	"slices"
@@ -36,7 +37,7 @@ const (
 
 // Query is a search's words, folded, without the ones a negation char
 // leads (the launcher's matcher applies those).
-type Query struct{ words []string }
+type Query struct{ words [][]byte }
 
 // ParseQuery splits text into words; negate is the launcher's negation
 // char, 0 for none.
@@ -46,7 +47,7 @@ func ParseQuery(text string, negate rune) Query {
 		if negate != 0 && strings.HasPrefix(w, string(negate)) {
 			continue
 		}
-		q.words = append(q.words, w)
+		q.words = append(q.words, []byte(w))
 	}
 	return q
 }
@@ -64,18 +65,18 @@ func (q Query) long() bool {
 
 // match is how well fold matches every word, false if one is missing:
 // the first word's place decides, as it is what the person typed first.
-func (q Query) match(fold string) (quality, bool) {
+func (q Query) match(fold []byte) (quality, bool) {
 	for _, w := range q.words[1:] {
-		if !strings.Contains(fold, w) {
+		if !bytes.Contains(fold, w) {
 			return 0, false
 		}
 	}
 	first := q.words[0]
-	at := strings.Index(fold, first)
+	at := bytes.Index(fold, first)
 	switch {
 	case at < 0:
 		return 0, false
-	case len(q.words) == 1 && fold == first:
+	case len(q.words) == 1 && len(fold) == len(first):
 		return exact, true
 	case at == 0:
 		return prefix, true
@@ -88,8 +89,8 @@ func (q Query) match(fold string) (quality, bool) {
 	return inside, true
 }
 
-func nextIndex(s, sub string, after int) int {
-	i := strings.Index(s[after+1:], sub)
+func nextIndex(s, sub []byte, after int) int {
+	i := bytes.Index(s[after+1:], sub)
 	if i < 0 {
 		return -1
 	}
@@ -132,13 +133,15 @@ func Search(ctx context.Context, s *Snapshot, q Query, limit int) ([]Hit, error)
 	}
 	hits := make([]Hit, 0, limit)
 	recent := make(map[string]bool, len(s.Recent))
+	var fold []byte
 	for _, p := range s.Recent {
 		recent[p] = true
 		if len(hits) == limit {
 			continue
 		}
 		name := filepath.Base(p)
-		if _, ok := q.match(strings.ToLower(name)); ok {
+		fold = appendFold(fold[:0], name)
+		if _, ok := q.match(fold); ok {
 			hits = append(hits, Hit{Path: p, Name: name, Recent: true})
 		}
 	}
@@ -147,15 +150,18 @@ func Search(ctx context.Context, s *Snapshot, q Query, limit int) ([]Hit, error)
 	}
 	keep := limit
 	best := make([]ranked, 0, keep+1)
-	for i, f := range s.Files {
-		if i%checkEvery == 0 && ctx.Err() != nil {
+	order := 0
+	for f := range s.Files() {
+		if order%checkEvery == 0 && ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		qual, ok := q.match(f.Fold)
+		order++
+		fold = appendFold(fold[:0], f.Name)
+		qual, ok := q.match(fold)
 		if !ok {
 			continue
 		}
-		c := ranked{file: f, quality: qual, order: i}
+		c := ranked{file: f, quality: qual, order: order}
 		if len(best) == keep && better(c, best[keep-1]) >= 0 {
 			continue
 		}

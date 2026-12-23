@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/shell/service/fileindex"
+	"github.com/stubbedev/lys/shell/service/fileindex/fileindextest"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/launchertest"
 )
@@ -29,13 +30,13 @@ func projectTree(t *testing.T) (home string, snap *fileindex.Snapshot) {
 	if err := os.WriteFile(filepath.Join(code, "lys-wt", ".git"), []byte("gitdir: ../lys/.git/worktrees/wt\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return home, &fileindex.Snapshot{Ready: true, Files: []fileindex.File{
+	return home, &fileindex.Snapshot{Ready: true, Folders: fileindextest.Folders(
 		indexed(home, "code", true),
 		indexed(code, "lys", true),
 		indexed(code, "lys-wt", true),
 		indexed(code, "notes", true),
 		indexed(code, "readme.md", false),
-	}}
+	)}
 }
 
 func noEnv(string) string { return "" }

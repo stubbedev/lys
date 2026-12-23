@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"log"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -88,27 +88,42 @@ type File struct {
 func (f File) Path() string { return join(f.Folder, f.Name) }
 
 // AppendPath appends the file's full path to dst.
-func (f File) AppendPath(dst []byte) []byte {
-	dst = append(dst, f.Folder...)
-	if !strings.HasSuffix(f.Folder, "/") {
-		dst = append(dst, '/')
-	}
-	return append(dst, f.Name...)
+func (f File) AppendPath(dst []byte) []byte { return appendJoin(dst, f.Folder, f.Name) }
+
+// Folder is one indexed directory and the children it kept. It is never
+// written again, and the snapshots of an index share those that did not
+// change between them.
+type Folder struct {
+	Path string
+	Names
 }
 
 // Snapshot is the index at one moment. It is never written again.
 type Snapshot struct {
-	// Files are breadth first from the roots, so a cut index keeps the
+	// Folders are breadth first from the roots, so a cut index keeps the
 	// shallowest.
-	Files []File
+	Folders []*Folder
 	// Recent are the recently used files that exist, newest first.
 	Recent []string
 	// Ready is false until the first walk has finished; until then the
-	// recent files may already be read and Files empty.
+	// recent files may already be read and Folders empty.
 	Ready bool
 	// Full reports that the index holds Max entries and leaves the rest
 	// out until something is deleted.
 	Full bool
+}
+
+// Files are the names of every folder in their order.
+func (s *Snapshot) Files() iter.Seq[File] {
+	return func(yield func(File) bool) {
+		for _, f := range s.Folders {
+			for _, c := range f.All() {
+				if !yield(File{Folder: f.Path, Child: c}) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // Index follows the files under its roots for as long as it is open.
@@ -248,12 +263,16 @@ func (ix *Index) run(ctx context.Context, t *tree, events <-chan fsd.Event, errs
 	}
 }
 
-// node is one indexed directory.
+// node is one indexed directory: the folder snapshots hold, replaced
+// whole when it changes, the inode its parent listed it with, and the
+// last snapshot it is in.
 type node struct {
-	depth    int
-	dev      uint64
-	mtime    int64
-	children []Child
+	folder *Folder
+	depth  int
+	dev    uint64
+	ino    uint64
+	mtime  int64
+	round  uint64
 }
 
 // tree is the index's own state, touched only by its goroutine.
@@ -268,6 +287,17 @@ type tree struct {
 	loggedFull  bool
 	recentMtime int64
 	recent      []string
+	// round numbers the snapshots, path is where a child's path is put
+	// together to look it up, and kept a folder's names listed again.
+	round uint64
+	path  []byte
+	kept  packer
+}
+
+// child is the indexed directory name of dir, nil for none.
+func (t *tree) child(dir, name string) *node {
+	t.path = appendJoin(t.path[:0], dir, name)
+	return t.dirs[string(t.path)]
 }
 
 // update applies what the watch saw to the tree, then reads the recent
@@ -402,7 +432,9 @@ func (t *tree) readRecent(mtime int64) bool {
 	return true
 }
 
-// walkFrom indexes the trees at starts within what the cap leaves.
+// walkFrom indexes the trees at starts within what the cap leaves. Each
+// directory is watched before it is read, so what changes in it meanwhile
+// is either read or reported.
 func (t *tree) walkFrom(ctx context.Context, starts []start) bool {
 	left := t.cfg.Max - t.count
 	if left <= 0 {
@@ -410,10 +442,14 @@ func (t *tree) walkFrom(ctx context.Context, starts []start) bool {
 		return false
 	}
 	added := false
-	end := walker{list: t.disk.list, limit: left, visit: func(d Dir) {
-		t.dirs[d.Path] = &node{depth: d.Depth, dev: d.Dev, mtime: d.Mtime, children: d.Children}
-		t.count += len(d.Children)
-		t.watchDir(d.Path)
+	watched := func(dir string) (Listing, error) {
+		t.watchDir(dir)
+		return t.disk.list(dir)
+	}
+	end := walker{list: watched, limit: left, visit: func(d Dir) {
+		t.drop(d.Path)
+		t.dirs[d.Path] = &node{folder: &Folder{Path: d.Path, Names: d.Names}, depth: d.Depth, dev: d.Dev, ino: d.ino, mtime: d.Mtime}
+		t.count += d.Len()
 		added = true
 	}}.walk(ctx, starts)
 	if end == Full {
@@ -430,17 +466,18 @@ func (t *tree) relist(ctx context.Context, p string, n *node) bool {
 		return true
 	}
 	n.mtime = l.Mtime
-	now := make(map[Child]bool, len(l.Children))
-	for _, c := range l.Children {
-		now[c] = true
+	listed := make(map[string]int, l.Len())
+	for i, c := range l.All() {
+		listed[c.Name] = i
 	}
-	had := make(map[Child]bool, len(n.children))
-	kept := n.children[:0:0]
+	held := make([]bool, l.Len())
+	kept := &t.kept
+	kept.reset()
 	changed := false
-	for _, c := range n.children {
-		had[c] = true
-		if now[c] {
-			kept = append(kept, c)
+	for _, c := range n.folder.All() {
+		if i, ok := listed[c.Name]; ok && l.At(i).Dir == c.Dir && !t.replaced(p, c, l.inos[i]) {
+			held[i] = true
+			kept.add(c.Name, c.Dir)
 			continue
 		}
 		changed = true
@@ -450,26 +487,39 @@ func (t *tree) relist(ctx context.Context, p string, n *node) bool {
 		}
 	}
 	var fresh []start
-	for _, c := range l.Children {
-		if had[c] {
+	for i, c := range l.All() {
+		if held[i] {
 			continue
 		}
 		if t.count >= t.cfg.Max {
 			t.noteFull()
 			break
 		}
-		kept = append(kept, c)
+		kept.add(c.Name, c.Dir)
 		t.count++
 		changed = true
 		if c.Dir && n.depth+1 < MaxDepth {
-			fresh = append(fresh, start{path: join(p, c.Name), depth: n.depth + 1, dev: n.dev})
+			fresh = append(fresh, start{path: join(p, c.Name), depth: n.depth + 1, dev: n.dev, ino: l.inos[i]})
 		}
 	}
-	n.children = kept
+	if changed {
+		n.folder = &Folder{Path: n.folder.Path, Names: kept.names()}
+	}
 	if len(fresh) > 0 {
 		t.walkFrom(ctx, fresh)
 	}
 	return changed
+}
+
+// replaced reports a child of dir indexed as another directory than the
+// one its name now is, with the inode ino: one moved into the place of
+// one moved away.
+func (t *tree) replaced(dir string, c Child, ino uint64) bool {
+	if !c.Dir {
+		return false
+	}
+	n := t.child(dir, c.Name)
+	return n != nil && n.ino != ino
 }
 
 // drop forgets p and everything indexed below it.
@@ -479,8 +529,8 @@ func (t *tree) drop(p string) {
 		return
 	}
 	delete(t.dirs, p)
-	t.count -= len(n.children)
-	for _, c := range n.children {
+	t.count -= n.folder.Len()
+	for _, c := range n.folder.All() {
 		if c.Dir {
 			t.drop(join(p, c.Name))
 		}
@@ -501,26 +551,27 @@ func (t *tree) noteFull() {
 	}
 }
 
-// snapshot lists the tree breadth first from the roots.
+// snapshot is the tree breadth first from the roots, a folder under two
+// of them once.
 func (t *tree) snapshot() *Snapshot {
-	files := make([]File, 0, t.count)
-	queue := make([]string, 0, len(t.dirs))
-	for _, r := range t.cfg.Roots {
-		if _, ok := t.dirs[r]; ok {
-			queue = append(queue, r)
+	t.round++
+	s := &Snapshot{Folders: make([]*Folder, 0, len(t.dirs)), Recent: t.recent, Ready: true, Full: t.count >= t.cfg.Max}
+	take := func(n *node) {
+		if n != nil && n.round != t.round {
+			n.round = t.round
+			s.Folders = append(s.Folders, n.folder)
 		}
 	}
-	for i := 0; i < len(queue); i++ {
-		p := queue[i]
-		n := t.dirs[p]
-		for _, c := range n.children {
-			files = append(files, File{Folder: p, Child: c})
+	for _, r := range t.cfg.Roots {
+		take(t.dirs[r])
+	}
+	for i := 0; i < len(s.Folders); i++ { //nolint:intrange // take adds folders to it
+		f := s.Folders[i]
+		for _, c := range f.All() {
 			if c.Dir {
-				if _, ok := t.dirs[join(p, c.Name)]; ok {
-					queue = append(queue, join(p, c.Name))
-				}
+				take(t.child(f.Path, c.Name))
 			}
 		}
 	}
-	return &Snapshot{Files: files, Recent: t.recent, Ready: true, Full: t.count >= t.cfg.Max}
+	return s
 }

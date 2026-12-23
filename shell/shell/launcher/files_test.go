@@ -125,7 +125,7 @@ func TestThePanelAndCombiShareOneLiveFileIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.untilSlow("the index to see the new file", func() bool {
-		for _, f := range h.s.files.index.Snapshot().Files {
+		for f := range h.s.files.index.Snapshot().Files() {
 			if f.Name == "new-report.txt" {
 				return true
 			}

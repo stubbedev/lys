@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/launchermatch"
 	"github.com/stubbedev/lys/shell/service/fileindex"
+	"github.com/stubbedev/lys/shell/service/fileindex/fileindextest"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -23,12 +24,12 @@ func (f fixedIndex) Snapshot() *fileindex.Snapshot { return f.snap }
 func fileFixture(t *testing.T) (home string, idx fixedIndex) {
 	t.Helper()
 	home = t.TempDir()
-	snap := &fileindex.Snapshot{Ready: true, Recent: []string{home + "/notes/overbudget.md"}}
+	var files []fileindex.File
 	for _, f := range []struct {
 		folder, name string
 		dir          bool
 	}{{home, "budget.ods", false}, {home, "notes", true}, {home + "/notes", "budget-2026.txt", false}, {home + "/notes", "overbudget.md", false}} {
-		snap.Files = append(snap.Files, fileindex.File{Folder: f.folder, Name: f.name, Fold: strings.ToLower(f.name), Dir: f.dir})
+		files = append(files, fileindex.File{Folder: f.folder, Name: f.name, Dir: f.dir})
 		if f.dir {
 			continue
 		}
@@ -39,7 +40,7 @@ func fileFixture(t *testing.T) (home string, idx fixedIndex) {
 			t.Fatal(err)
 		}
 	}
-	return home, fixedIndex{snap: snap}
+	return home, fixedIndex{snap: &fileindex.Snapshot{Ready: true, Recent: []string{home + "/notes/overbudget.md"}, Folders: fileindextest.Folders(files...)}}
 }
 
 func newFilesMode(t *testing.T, home string, idx FileIndex, show func(context.Context, string) error) *Files {

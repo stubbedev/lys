@@ -321,8 +321,8 @@ func (h *harness) state() string {
 		p.v.Entry.Text(), p.querySeq, p.depth, p.sel, p.moved, p.acceptArmed, p.closing, p.notice)
 	if ix := h.s.files.index; ix != nil {
 		snap := ix.Snapshot()
-		fmt.Fprintf(&b, "index: ready %v, %d files\n", snap.Ready, len(snap.Files))
-		for _, f := range snap.Files {
+		fmt.Fprintf(&b, "index: ready %v, %d folders\n", snap.Ready, len(snap.Folders))
+		for f := range snap.Files() {
 			fmt.Fprintf(&b, "  %s\n", f.Path())
 		}
 	}

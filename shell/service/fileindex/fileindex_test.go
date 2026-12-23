@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/fsd"
+	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -21,10 +23,14 @@ func touch(t *testing.T, root string, paths ...string) {
 	t.Helper()
 	for _, p := range paths {
 		full := filepath.Join(root, p)
-		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+		dir := filepath.Dir(full)
+		if strings.HasSuffix(p, "/") {
+			dir = full
+		}
+		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if strings.HasSuffix(p, "/") {
+		if dir == full {
 			continue
 		}
 		if err := os.WriteFile(full, nil, 0o600); err != nil {
@@ -37,7 +43,7 @@ func walked(t *testing.T, ctx context.Context, root string, rules Rules, limit i
 	t.Helper()
 	var got []string
 	end := Walk(ctx, []string{root}, Bound{Rules: rules, Limit: limit}, func(d Dir) {
-		for _, c := range d.Children {
+		for _, c := range d.All() {
 			rel, err := filepath.Rel(root, join(d.Path, c.Name))
 			if err != nil {
 				t.Fatal(err)
@@ -96,19 +102,40 @@ func TestShowHiddenKeepsHiddenNamesOnly(t *testing.T) {
 	}
 }
 
-func TestListFoldsNamesForSearch(t *testing.T) {
+func TestListingKeepsNamesTheirKindAndTheirInode(t *testing.T) {
 	root := t.TempDir()
-	touch(t, root, "Report.PDF", "plain")
+	touch(t, root, "Report.PDF", "plain", "Sub/", "secret", ".dot")
+	if err := os.WriteFile(filepath.Join(root, ".hidden"), []byte("secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	l, err := Rules{}.List(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	slices.SortFunc(l.Children, func(a, b Child) int { return strings.Compare(a.Name, b.Name) })
-	if want := []Child{{Name: "Report.PDF", Fold: "report.pdf"}, {Name: "plain", Fold: "plain"}}; !slices.Equal(l.Children, want) {
-		t.Errorf("children = %+v, want %+v", l.Children, want)
+	children := slices.SortedFunc(maps.Values(maps.Collect(l.All())), func(a, b Child) int { return strings.Compare(a.Name, b.Name) })
+	if want := []Child{{Name: "Report.PDF"}, {Name: "Sub", Dir: true}, {Name: "plain"}}; !slices.Equal(children, want) {
+		t.Errorf("children = %+v, want %+v", children, want)
+	}
+	for i, c := range l.All() {
+		var st unix.Stat_t
+		if err := unix.Lstat(filepath.Join(root, c.Name), &st); err != nil || l.inos[i] != st.Ino {
+			t.Errorf("%s has inode %d, listed %d (%v)", c.Name, st.Ino, l.inos[i], err)
+		}
+		if l.At(i) != c {
+			t.Errorf("child %d is %+v by its place, %+v in turn", i, l.At(i), c)
+		}
 	}
 	if _, err := (Rules{}).List(filepath.Join(root, "missing")); err == nil {
 		t.Error("listing a missing directory succeeded")
+	}
+}
+
+// A name compares as strings.ToLower folds it, whatever is in it.
+func TestNamesFoldAsToLowerDoes(t *testing.T) {
+	for _, name := range []string{"", "plain-1.txt", "Report.PDF", "ÆRØ Ferie", "İstanbul", "ẞ日本", "bad\xffBytes\xc3"} {
+		if got, want := string(appendFold(nil, name)), strings.ToLower(name); got != want {
+			t.Errorf("%q folds to %q, want %q", name, got, want)
+		}
 	}
 }
 
@@ -164,9 +191,9 @@ func openIndex(t *testing.T, cfg Config) *Index {
 }
 
 func paths(s *Snapshot) []string {
-	out := make([]string, len(s.Files))
-	for i, f := range s.Files {
-		out[i] = f.Path()
+	out := []string{}
+	for f := range s.Files() {
+		out = append(out, f.Path())
 	}
 	return out
 }
@@ -218,10 +245,10 @@ func TestAFullIndexKeepsTheShallowestAndTakesMoreOnceRoomFrees(t *testing.T) {
 	touch(t, root, "a", "b", "d/1", "d/2")
 	ix := openIndex(t, Config{Roots: []string{root}, Max: 3})
 	s := ix.Snapshot()
-	if !s.Full || len(s.Files) != 3 {
+	if !s.Full || len(paths(s)) != 3 {
 		t.Fatalf("a capped walk holds %v, full %v; want 3 entries and Full", paths(s), s.Full)
 	}
-	for _, f := range s.Files {
+	for f := range s.Files() {
 		if f.Folder != root {
 			t.Errorf("a capped walk kept %s before the root's own names", f.Path())
 		}
@@ -231,7 +258,7 @@ func TestAFullIndexKeepsTheShallowestAndTakesMoreOnceRoomFrees(t *testing.T) {
 		t.Fatal(err)
 	}
 	waittest.Until(t, func() bool { return !holds(ix, root+"/a") && holds(ix, root+"/c") }, "c to take a's place")
-	if s := ix.Snapshot(); len(s.Files) > 3 || !s.Full {
+	if s := ix.Snapshot(); len(paths(s)) > 3 || !s.Full {
 		t.Errorf("past its cap the index holds %v (full %v)", paths(s), s.Full)
 	}
 }
@@ -315,7 +342,7 @@ func TestAnIndexLooksAgainOnlyAtTheDirectoriesThatChanged(t *testing.T) {
 			t.Errorf("deleting d03 looked again at %s", d)
 		}
 	}
-	if got := len(ix.Snapshot().Files); got != 39 {
+	if got := len(paths(ix.Snapshot())); got != 39 {
 		t.Errorf("after the changes the index holds %d entries, want 39", got)
 	}
 }
@@ -399,7 +426,7 @@ func TestTheRecentFilesComeBeforeTheFirstWalkEnds(t *testing.T) {
 	}
 	t.Cleanup(ix.Close)
 	waittest.Until(t, func() bool { return len(ix.Snapshot().Recent) == 1 }, "the recent files")
-	if s := ix.Snapshot(); s.Ready || len(s.Files) != 0 {
+	if s := ix.Snapshot(); s.Ready || len(paths(s)) != 0 {
 		t.Errorf("before the walk the snapshot is %+v, want the recent files alone and not Ready", s)
 	}
 	close(release)
@@ -422,7 +449,7 @@ func snapshotOf(names ...string) *Snapshot {
 		if sub, base, ok := strings.CutLast(n, "/"); ok {
 			dir, name = "/home/u/"+sub, base
 		}
-		s.Files = append(s.Files, File{Folder: dir, Name: name, Fold: strings.ToLower(name)})
+		s.Folders = append(s.Folders, &Folder{Path: dir, Names: NamesOf(Child{Name: name})})
 	}
 	return s
 }

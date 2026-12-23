@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/fileindex"
+	"github.com/stubbedev/lys/shell/service/fileindex/fileindextest"
 )
 
 // fakeIndex is a file index whose snapshots the test publishes.
@@ -46,7 +47,7 @@ func (f *fakeIndex) publish(s *fileindex.Snapshot) {
 }
 
 func indexed(folder, name string, dir bool) fileindex.File {
-	return fileindex.File{Folder: folder, Name: name, Fold: name, Dir: dir}
+	return fileindex.File{Folder: folder, Name: name, Dir: dir}
 }
 
 func entryTitles(entries []Entry) []string {
@@ -59,12 +60,12 @@ func entryTitles(entries []Entry) []string {
 
 func TestFilesRowsAreTheRecentThenTheIndexedOnce(t *testing.T) {
 	home := "/home/x"
-	snap := &fileindex.Snapshot{Ready: true, Recent: []string{home + "/notes/plan.md"}, Files: []fileindex.File{
+	snap := &fileindex.Snapshot{Ready: true, Recent: []string{home + "/notes/plan.md"}, Folders: fileindextest.Folders(
 		indexed(home+"/notes", "plan.md", false),
 		indexed(home+"/notes", "drafts", true),
 		indexed("/srv", "data.csv", false),
 		indexed("/", "top.txt", false),
-	}}
+	)}
 	files := NewFiles(Env{}, FilesConfig{Index: newFakeIndex(snap), Home: home})
 	rows := foundEntries(files.Search(asking("", flatRowCap)))
 	if got, want := entryTitles(rows), []string{"plan.md", "drafts", "data.csv", "top.txt"}; !slices.Equal(got, want) {
@@ -129,11 +130,11 @@ func notReady() *fileindex.Snapshot {
 }
 
 func readyWith(names ...string) *fileindex.Snapshot {
-	s := &fileindex.Snapshot{Ready: true, Recent: []string{"/home/x/recent.txt"}}
-	for _, n := range names {
-		s.Files = append(s.Files, indexed("/home/x", n, false))
+	files := make([]fileindex.File, len(names))
+	for i, n := range names {
+		files[i] = indexed("/home/x", n, false)
 	}
-	return s
+	return &fileindex.Snapshot{Ready: true, Recent: []string{"/home/x/recent.txt"}, Folders: fileindextest.Folders(files...)}
 }
 
 // Before the index's first walk ends the rows are the recent files, and

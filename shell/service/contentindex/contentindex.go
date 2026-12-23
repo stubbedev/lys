@@ -311,7 +311,7 @@ func (c candidate) path() string { return filepath.Join(c.folder, c.name) }
 func (ix *Index) fileCandidates(ctx context.Context) map[string]candidate {
 	out := map[string]candidate{}
 	fileindex.Walk(ctx, ix.cfg.Roots, fileindex.Bound{Rules: ix.cfg.Rules, Limit: fileindex.DefaultMax}, func(d fileindex.Dir) {
-		ix.addCandidates(out, Files, d.Path, d.Children)
+		ix.addCandidates(out, Files, d.Path, d.Names)
 	})
 	return out
 }
@@ -321,7 +321,7 @@ func (ix *Index) shotCandidates(context.Context) map[string]candidate {
 	out := map[string]candidate{}
 	for _, dir := range ix.cfg.ShotDirs {
 		if l, err := ix.cfg.Rules.List(dir); err == nil {
-			ix.addCandidates(out, Shots, dir, l.Children)
+			ix.addCandidates(out, Shots, dir, l.Names)
 		}
 	}
 	return out
@@ -329,8 +329,8 @@ func (ix *Index) shotCandidates(context.Context) map[string]candidate {
 
 // addCandidates adds the children of folder a document of kind is read
 // from to out.
-func (ix *Index) addCandidates(out map[string]candidate, kind Kind, folder string, children []fileindex.Child) {
-	for _, c := range children {
+func (ix *Index) addCandidates(out map[string]candidate, kind Kind, folder string, children fileindex.Names) {
+	for _, c := range children.All() {
 		if c.Dir {
 			continue
 		}
@@ -411,7 +411,7 @@ func (r *reading) syncDir(ctx context.Context, dir string) error {
 		return r.ix.store.DropTree(ctx, Files, dir)
 	}
 	want := map[string]candidate{}
-	r.ix.addCandidates(want, Files, dir, l.Children)
+	r.ix.addCandidates(want, Files, dir, l.Names)
 	docs, err := r.ix.store.Folder(ctx, Files, dir, fileindex.DefaultMax)
 	if err != nil {
 		return err
@@ -429,7 +429,7 @@ func (r *reading) syncDir(ctx context.Context, dir string) error {
 	if err := r.ix.store.Drop(ctx, gone); err != nil {
 		return err
 	}
-	for _, c := range l.Children {
+	for _, c := range l.All() {
 		if !c.Dir {
 			continue
 		}
@@ -440,7 +440,7 @@ func (r *reading) syncDir(ctx context.Context, dir string) error {
 		}
 		if !held {
 			fileindex.Walk(ctx, []string{sub}, fileindex.Bound{Rules: r.ix.cfg.Rules, Limit: fileindex.DefaultMax}, func(d fileindex.Dir) {
-				r.ix.addCandidates(want, Files, d.Path, d.Children)
+				r.ix.addCandidates(want, Files, d.Path, d.Names)
 			})
 		}
 	}

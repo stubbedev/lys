@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/fileindex"
+	"github.com/stubbedev/lys/shell/service/fileindex/fileindextest"
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 )
 
@@ -196,7 +197,7 @@ func TestAFilesRowIsFoundByItsPath(t *testing.T) {
 	idx := newFakeIndex(notReady())
 	root := NewRoot(config.DefaultsLauncher().Search, config.DefaultsPower(), Deps{Getenv: noEnv, Now: time.Now, Files: idx, Sources: NewSources(nil, time.Now)}, "/home/x")
 	walked := readyWith("a.txt")
-	path := walked.Files[0].Path()
+	path := "/home/x/a.txt"
 	time.AfterFunc(10*time.Millisecond, func() { idx.publish(walked) })
 	if row, err := FindRow(t.Context(), root, rowid.New(config.SearchFiles, path)); err != nil || row.Entry.ID != path {
 		t.Errorf("finding %s gave %+v, %v", path, row.Entry, err)
@@ -223,7 +224,7 @@ func everyFileRow(f *Files, snap *fileindex.Snapshot) []Entry {
 	for _, p := range snap.Recent {
 		add(p, false, recentRank)
 	}
-	for _, file := range snap.Files {
+	for file := range snap.Files() {
 		add(file.Path(), file.Dir, 0)
 	}
 	return out
@@ -235,7 +236,8 @@ func drawnTree(r *rand.Rand) *fileindex.Snapshot {
 	words := []string{"report", "Report", "re", "port", "a", "Ærø", "café", "cafe", "e\u0301t", "日本", "x.y", "x", "20", "İz", "draft"}
 	word := func() string { return words[r.IntN(len(words))] }
 	folders := []string{"/home/x", "/home/xy", "/srv", "/"}
-	snap := &fileindex.Snapshot{Ready: true}
+	var files []fileindex.File
+	var recent []string
 	for i := 0; i < len(folders) && i < 40; i++ {
 		used := map[string]bool{}
 		for range 1 + r.IntN(8) {
@@ -244,18 +246,17 @@ func drawnTree(r *rand.Rand) *fileindex.Snapshot {
 				continue
 			}
 			used[name] = true
-			file := fileindex.File{Folder: folders[i], Name: name, Fold: strings.ToLower(name), Dir: r.IntN(3) == 0}
-			snap.Files = append(snap.Files, file)
+			file := fileindex.File{Folder: folders[i], Name: name, Dir: r.IntN(3) == 0}
+			files = append(files, file)
 			if file.Dir {
 				folders = append(folders, file.Path())
 			}
 			if r.IntN(12) == 0 {
-				snap.Recent = append(snap.Recent, file.Path())
+				recent = append(recent, file.Path())
 			}
 		}
 	}
-	snap.Recent = append(snap.Recent, "/elsewhere/report 20.txt")
-	return snap
+	return &fileindex.Snapshot{Ready: true, Recent: append(recent, "/elsewhere/report 20.txt"), Folders: fileindextest.Folders(files...)}
 }
 
 // drawnQuery is up to three pieces of the names drawnTree draws, their
@@ -337,16 +338,16 @@ func TestSearchingTheIndexRanksAsEveryRowDoes(t *testing.T) {
 }
 
 func bigSnapshot(n int) *fileindex.Snapshot {
-	snap := &fileindex.Snapshot{Ready: true, Files: make([]fileindex.File, n)}
+	files := make([]fileindex.File, n)
 	folder := ""
-	for i := range snap.Files {
+	for i := range files {
 		if i%20 == 0 {
 			folder = fmt.Sprintf("/home/x/git/private/project-%d/internal/pkg-%d", i/400, i/20)
 		}
 		name := fmt.Sprintf("report-%d.txt", i)
-		snap.Files[i] = fileindex.File{Folder: folder, Name: name, Fold: name}
+		files[i] = indexed(folder, name, false)
 	}
-	return snap
+	return &fileindex.Snapshot{Ready: true, Folders: fileindextest.Folders(files...)}
 }
 
 // sessionCost is what a session over root answering queries allocates,

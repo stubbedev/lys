@@ -13,14 +13,22 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"syscall"
+	"sync"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/dirent"
 )
 
 // MaxDepth is how far below a root a walk descends.
 const MaxDepth = 8
 
-// hiddenFileBytes bounds a directory's .hidden file.
-const hiddenFileBytes = 64 << 10
+// hiddenList is the file naming what a directory hides, of which
+// hiddenFileBytes are read.
+const (
+	hiddenList      = ".hidden"
+	hiddenFileBytes = 64 << 10
+)
 
 // skippedDirs are trees full of files nobody searches for by name:
 // dependencies, caches and build outputs.
@@ -39,62 +47,82 @@ type Rules struct {
 	ShowHidden bool
 }
 
-func (r Rules) skipsDir(name string) bool {
-	return skippedDirs[name] || slices.Contains(r.Exclude, name)
-}
-
-// Child is one name a directory listing keeps.
-type Child struct {
-	Name string
-	// Fold is Name lower-cased, what a search compares; it shares Name's
-	// bytes when Name has no upper case.
-	Fold string
-	Dir  bool
+func (r Rules) skipsDir(name []byte) bool {
+	return skippedDirs[string(name)] || slices.ContainsFunc(r.Exclude, func(e string) bool { return e == string(name) })
 }
 
 // Listing is one directory's kept children, its modification time when
 // it was read and the filesystem it is on.
 type Listing struct {
-	Children []Child
-	Mtime    int64
-	Dev      uint64
+	Names
+	Mtime int64
+	Dev   uint64
+	// inos are the children's inodes: a directory whose name stayed and
+	// whose inode did not is another directory.
+	inos []uint64
 }
+
+// lister is what List works in.
+type lister struct {
+	buf  []byte
+	kept packer
+	inos []uint64
+}
+
+var listers = sync.Pool{New: func() any { return &lister{buf: make([]byte, dirent.BufSize)} }}
 
 // List reads dir once and keeps what r does not leave out.
 func (r Rules) List(dir string) (Listing, error) {
-	f, err := os.Open(dir) //nolint:gosec // a directory the walk reached
+	fd, err := dirent.Open(dir)
 	if err != nil {
 		return Listing{}, err
 	}
-	defer func() { _ = f.Close() }()
-	var st syscall.Stat_t
-	if err := syscall.Fstat(int(f.Fd()), &st); err != nil {
+	defer func() { _ = unix.Close(fd) }()
+	var st unix.Stat_t
+	if err := unix.Fstat(fd, &st); err != nil {
 		return Listing{}, fmt.Errorf("stat %s: %w", dir, err)
 	}
-	entries, err := f.ReadDir(-1)
+	s := listers.Get().(*lister) //nolint:forcetypeassert,errcheck // the pool holds nothing else
+	defer listers.Put(s)
+	s.kept.reset()
+	s.inos = s.inos[:0]
+	hides := false
+	_, err = dirent.Each(fd, s.buf, func(e dirent.Entry) bool {
+		if !r.ShowHidden && e.Name[0] == '.' {
+			hides = hides || e.Type == unix.DT_REG && string(e.Name) == hiddenList
+			return true
+		}
+		dir := e.Type == unix.DT_DIR
+		if e.Type == unix.DT_LNK || e.Type == unix.DT_UNKNOWN || dir && r.skipsDir(e.Name) {
+			return true
+		}
+		s.kept.text = append(s.kept.text, e.Name...)
+		s.kept.end(dir)
+		s.inos = append(s.inos, e.Ino)
+		return true
+	})
 	if err != nil {
 		return Listing{}, fmt.Errorf("list %s: %w", dir, err)
 	}
-	var hidden map[string]bool
-	for _, e := range entries {
-		if !r.ShowHidden && e.Name() == ".hidden" && e.Type().IsRegular() {
-			hidden = readHidden(dir + "/.hidden")
-			break
+	l := Listing{Names: s.kept.names(), Mtime: st.Mtim.Nano(), Dev: uint64(st.Dev), inos: slices.Clone(s.inos)} //nolint:unconvert // Dev is uint32 on some architectures
+	if hides {
+		return l.without(readHidden(join(dir, hiddenList))), nil
+	}
+	return l, nil
+}
+
+// without is l less the names hidden.
+func (l Listing) without(hidden map[string]bool) Listing {
+	var kept packer
+	var inos []uint64
+	for i, c := range l.All() {
+		if !hidden[c.Name] {
+			kept.add(c.Name, c.Dir)
+			inos = append(inos, l.inos[i])
 		}
 	}
-	out := Listing{Children: make([]Child, 0, len(entries)), Mtime: st.Mtim.Nano(), Dev: uint64(st.Dev)} //nolint:unconvert // Dev is uint32 on some architectures
-	for _, e := range entries {
-		name := e.Name()
-		if e.Type()&os.ModeSymlink != 0 || !r.ShowHidden && (strings.HasPrefix(name, ".") || hidden[name]) {
-			continue
-		}
-		isDir := e.IsDir()
-		if isDir && r.skipsDir(name) {
-			continue
-		}
-		out.Children = append(out.Children, Child{Name: name, Fold: strings.ToLower(name), Dir: isDir})
-	}
-	return out, nil
+	l.Names, l.inos = kept.names(), inos
+	return l
 }
 
 // readHidden is the names a .hidden file lists, one per line, as file
@@ -133,14 +161,17 @@ type Dir struct {
 	Path  string
 	Depth int
 	Listing
+	ino uint64
 }
 
 // start is where a walk begins: a root at depth 0, or a directory found
-// later at its own depth, on the filesystem dev (0 for a root's own).
+// later at its own depth, on the filesystem dev (0 for a root's own),
+// with the inode its parent lists (0 for a root).
 type start struct {
 	path  string
 	depth int
 	dev   uint64
+	ino   uint64
 }
 
 // Bound is what a walk lists: what its rules show, up to Limit children
@@ -181,16 +212,16 @@ func (w walker) walk(ctx context.Context, queue []start) End {
 		if err != nil || (s.dev != 0 && l.Dev != s.dev) {
 			continue
 		}
-		full := len(l.Children) > left
+		full := l.Len() > left
 		if full {
-			l.Children = l.Children[:left]
+			l.Names = l.first(left)
 		}
-		left -= len(l.Children)
-		w.visit(Dir{Path: s.path, Depth: s.depth, Listing: l})
+		left -= l.Len()
+		w.visit(Dir{Path: s.path, Depth: s.depth, Listing: l, ino: s.ino})
 		if s.depth+1 < MaxDepth {
-			for _, c := range l.Children {
+			for i, c := range l.All() {
 				if c.Dir {
-					queue = append(queue, start{path: join(s.path, c.Name), depth: s.depth + 1, dev: l.Dev})
+					queue = append(queue, start{path: join(s.path, c.Name), depth: s.depth + 1, dev: l.Dev, ino: l.inos[i]})
 				}
 			}
 		}
@@ -208,4 +239,13 @@ func join(dir, name string) string {
 		return dir + name
 	}
 	return dir + "/" + name
+}
+
+// appendJoin appends join(dir, name) to dst.
+func appendJoin(dst []byte, dir, name string) []byte {
+	dst = append(dst, dir...)
+	if !strings.HasSuffix(dir, "/") {
+		dst = append(dst, '/')
+	}
+	return append(dst, name...)
 }

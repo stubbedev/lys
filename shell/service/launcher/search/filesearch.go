@@ -72,9 +72,14 @@ func (f *Files) Find(id string) (Found, bool) {
 	if slices.Contains(snap.Recent, id) {
 		return f.found(fileindex.File{Folder: folder, Name: name}, 0), true
 	}
-	for _, file := range snap.Files {
-		if file.Name == name && file.Folder == folder {
-			return f.found(file, 0), true
+	for _, dir := range snap.Folders {
+		if dir.Path != folder {
+			continue
+		}
+		for _, child := range dir.All() {
+			if child.Name == name {
+				return f.found(fileindex.File{Folder: folder, Child: child}, 0), true
+			}
 		}
 	}
 	return Found{}, false
@@ -107,27 +112,24 @@ func (f *Files) find(ask Ask, judge fileJudge) []Found {
 		c.order++
 	}
 	c.recent = false
-	folder, entered, noted := "", false, false
-	for i := range snap.Files {
-		c.File = snap.Files[i]
-		c.order++
-		if i == 0 || c.Folder != folder {
-			folder = c.Folder
-			entered = judge.enter(folder)
-			_, noted = s.noted[folder]
-		}
-		if !entered {
+	for _, dir := range snap.Folders {
+		if !judge.enter(dir.Path) {
 			continue
 		}
-		c.boost = 0
-		if noted {
-			s.path = c.AppendPath(s.path[:0])
-			if _, dup := s.recent[string(s.path)]; dup {
-				continue
+		c.Folder = dir.Path
+		_, noted := s.noted[dir.Path]
+		for _, c.Child = range dir.All() {
+			c.order++
+			c.boost = 0
+			if noted {
+				s.path = c.AppendPath(s.path[:0])
+				if _, dup := s.recent[string(s.path)]; dup {
+					continue
+				}
+				c.boost = ask.Learned.boost(s.path)
 			}
-			c.boost = ask.Learned.boost(s.path)
+			s.offer(judge, ask.Limit)
 		}
-		s.offer(judge, ask.Limit)
 	}
 	*c = foundFile{}
 	out := make([]Found, len(s.top))

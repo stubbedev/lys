@@ -243,7 +243,7 @@ func (l directoryListing) list(_ context.Context, dir string) []listed {
 func (l recursiveListing) list(ctx context.Context, root string) []listed {
 	var out []listed
 	end := fileindex.Walk(ctx, []string{root}, fileindex.Bound{Rules: l.rules, Limit: maxEntries}, func(d fileindex.Dir) {
-		for _, c := range d.Children {
+		for _, c := range d.All() {
 			if !c.Dir {
 				out = append(out, listed{path: filepath.Join(d.Path, c.Name)})
 			}

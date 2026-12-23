@@ -52,7 +52,7 @@ func (p *Projects) LoadStaged(session context.Context, publish func([]Entry)) bo
 // entries are the folders of snap that hold a repository.
 func (p *Projects) entries(snap *fileindex.Snapshot) []Entry {
 	var out []Entry
-	for _, f := range snap.Files {
+	for f := range snap.Files() {
 		if !f.Dir {
 			continue
 		}
