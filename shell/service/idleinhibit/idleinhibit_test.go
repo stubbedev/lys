@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"testing"
 	"time"
 
@@ -253,7 +254,7 @@ func TestDaemonHoldsFollowTheirCaller(t *testing.T) {
 	if err := call(portal, "Hold", "org.app", "playing").Store(&id); err != nil || id == 0 {
 		t.Fatalf("Hold = %d, %v", id, err)
 	}
-	if h := state.Holds()[id]; h.App != "org.app" || h.Reason != "playing" || h.Owner != portal.Names()[0] {
+	if h := state.Holds()[id]; h.App != "org.app" || h.Reason != "playing" || h.Owner != portal.Names()[0] || int(h.PID) != os.Getpid() {
 		t.Errorf("hold = %+v", h)
 	}
 	if err := call(other, "Release", id).Err; err == nil {

@@ -157,18 +157,18 @@ func TestSourcesReadUnitsFromTheSessionsProcRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	var want int32 = 999999999
-	windows := []wmipc.Window{{ID: 1, AppID: "google-chrome", PID: want, Asleep: true}}
-	src := appnap.Sources{
-		Windows:   func() []wmipc.Window { return windows },
-		Streams:   func() []int32 { return nil },
-		Holds:     func(context.Context) ([]appnap.Hold, error) { return nil, nil },
-		OnBattery: func(context.Context) (bool, error) { return true, nil },
-		Levels:    func() (map[string]nap.Level, error) { return nil, nil },
-		Proc:      "/proc",
-	}
 	t.Setenv("LYS_SHELL_ROOT", root)
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
-	in, err := src.Inputs(context.Background())
+	windows := []wmipc.Window{{ID: 1, AppID: "google-chrome", PID: want, Asleep: true}}
+	src := appnap.Sources{
+		Windows: func() []wmipc.Window { return windows },
+		Streams: func() []int32 { return nil },
+		Holds:   func() []appnap.Hold { return nil },
+		Supply:  func() nap.Supply { return nap.SupplyBattery },
+		Levels:  func() (map[string]nap.Level, error) { return nil, nil },
+		Units:   unitsUnder(t, "/proc"),
+	}
+	in, err := src.Inputs()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,18 +179,18 @@ func TestSourcesReadUnitsFromTheSessionsProcRoot(t *testing.T) {
 
 func TestSourcesInAPrivateRuntimeFindNoHostUnits(t *testing.T) {
 	const pid int32 = 999999998
-	windows := []wmipc.Window{{ID: 1, AppID: "google-chrome", PID: pid, Asleep: true}}
-	src := appnap.Sources{
-		Windows:   func() []wmipc.Window { return windows },
-		Streams:   func() []int32 { return nil },
-		Holds:     func(context.Context) ([]appnap.Hold, error) { return nil, nil },
-		OnBattery: func(context.Context) (bool, error) { return true, nil },
-		Levels:    func() (map[string]nap.Level, error) { return nil, nil },
-		Proc:      "/proc",
-	}
 	t.Setenv("LYS_SHELL_ROOT", "")
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
-	in, err := src.Inputs(context.Background())
+	windows := []wmipc.Window{{ID: 1, AppID: "google-chrome", PID: pid, Asleep: true}}
+	src := appnap.Sources{
+		Windows: func() []wmipc.Window { return windows },
+		Streams: func() []int32 { return nil },
+		Holds:   func() []appnap.Hold { return nil },
+		Supply:  func() nap.Supply { return nap.SupplyBattery },
+		Levels:  func() (map[string]nap.Level, error) { return nil, nil },
+		Units:   unitsUnder(t, "/proc"),
+	}
+	in, err := src.Inputs()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,12 +293,12 @@ func TestTheSessionEndingWakesEveryNappingApp(t *testing.T) {
 		}
 	}
 	src := appnap.Sources{
-		Windows:   func() []wmipc.Window { return hiddenChrome().Windows },
-		Streams:   func() []int32 { return nil },
-		Holds:     func(context.Context) ([]appnap.Hold, error) { return nil, nil },
-		OnBattery: func(context.Context) (bool, error) { return true, nil },
-		Levels:    func() (map[string]nap.Level, error) { return nil, nil },
-		Proc:      proc,
+		Windows: func() []wmipc.Window { return hiddenChrome().Windows },
+		Streams: func() []int32 { return nil },
+		Holds:   func() []appnap.Hold { return nil },
+		Supply:  func() nap.Supply { return nap.SupplyBattery },
+		Levels:  func() (map[string]nap.Level, error) { return nil, nil },
+		Units:   unitsUnder(t, proc),
 	}
 	ticks := make(chan struct{})
 	done := make(chan struct{})

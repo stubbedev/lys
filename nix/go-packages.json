@@ -15150,10 +15150,12 @@
     "testImports": [
       "lib/dbustest",
       "lib/dbusx",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
+      "maps",
       "math",
       "reflect",
       "sync",
@@ -15720,6 +15722,7 @@
       "lib/waittest"
     ],
     "testExternal": [
+      "os",
       "testing"
     ]
   },

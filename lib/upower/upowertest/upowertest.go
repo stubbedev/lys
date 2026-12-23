@@ -80,6 +80,7 @@ type Fake struct {
 
 	mu        sync.Mutex
 	onBattery bool
+	asked     int
 	devices   map[dbus.ObjectPath]map[string]any
 	exports   map[dbus.ObjectPath]func()
 }
@@ -226,9 +227,17 @@ func (f *Fake) property(path dbus.ObjectPath, name string) any {
 	return f.devices[path][name]
 }
 
+// Asked is how often a client has read OnBattery.
+func (f *Fake) Asked() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.asked
+}
+
 func (f *Fake) battery() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.asked++
 	return f.onBattery
 }
 

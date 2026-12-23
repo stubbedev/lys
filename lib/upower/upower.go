@@ -32,6 +32,8 @@ const (
 	DisplayPath = dbus.ObjectPath("/org/freedesktop/UPower/devices/DisplayDevice")
 )
 
+const onBattery = dbusx.Plain[bool]("OnBattery")
+
 // ErrUnavailable is UPower not being on the bus, or no bus at all.
 var ErrUnavailable = errors.New("upower: not on the bus")
 
@@ -192,11 +194,28 @@ func (c *Client) Manager(ctx context.Context) (Manager, error) {
 	if !c.on() {
 		return Manager{}, ErrUnavailable
 	}
-	onBattery, err := dbusx.Get[bool](ctx, c.object(ServicePath), Interface, "OnBattery")
+	on, err := dbusx.Get[bool](ctx, c.object(ServicePath), Interface, string(onBattery))
 	if err != nil {
 		return Manager{}, unavailable(err)
 	}
-	return Manager{OnBattery: onBattery}, nil
+	return Manager{OnBattery: on}, nil
+}
+
+// FollowOnBattery has handle take Manager.OnBattery as it is now, at
+// each change and whenever UPower comes back, without asking for it
+// again. failed is told ErrUnavailable while UPower is not on the bus,
+// and of a value that could not be read. Both run one at a time, on the
+// watch's goroutine.
+func (c *Client) FollowOnBattery(ctx context.Context, handle func(bool), failed func(error)) (*dbusx.Watch, error) {
+	if !c.on() {
+		return nil, ErrUnavailable
+	}
+	manager := dbusx.NewRemote(c.conn, dbusx.Address{Name: ServiceName, Path: ServicePath, Interface: Interface})
+	watch, err := dbusx.Follow(ctx, manager, onBattery, handle, func(err error) { failed(unavailable(err)) })
+	if err != nil {
+		return nil, fmt.Errorf("upower: %w", err)
+	}
+	return watch, nil
 }
 
 // Subscribe ticks per change of any device or of the manager, and per

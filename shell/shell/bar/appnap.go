@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
@@ -76,7 +78,7 @@ func runAppNap(ctx context.Context, d appNapDeps) error {
 	defer stopAudio()
 	inhibits, stopInhibits := d.inhibit.Changes()
 	defer stopInhibits()
-	battery, supply, stopSupply, err := followSupply(ctx, d.system)
+	supply, supplyTicks, stopSupply, err := followSupply(ctx, d.system)
 	if err != nil {
 		return fmt.Errorf("follow the power supply: %w", err)
 	}
@@ -85,34 +87,77 @@ func runAppNap(ctx context.Context, d appNapDeps) error {
 			log.Printf("app nap: %v", err)
 		}
 	}()
+	self, err := intconv.Exact[int32](os.Getpid())
+	if err != nil {
+		return fmt.Errorf("the pid of the shell: %w", err)
+	}
+	units, err := appnap.NewUnits(appnap.ProcCgroup(procDir), self)
+	if err != nil {
+		return err
+	}
 	src := appnap.Sources{
-		Windows:   windows.Windows,
-		Streams:   func() []int32 { return streamPIDs(d.audio) },
-		Holds:     func(ctx context.Context) ([]appnap.Hold, error) { return holds(ctx, d.session, d.inhibit) },
-		OnBattery: battery,
-		Levels:    func() (map[string]nap.Level, error) { return napLevels(d.config().Battery.AppNap) },
-		Proc:      procDir,
+		Windows: windows.Windows,
+		Streams: func() []int32 { return streamPIDs(d.audio) },
+		Holds:   func() []appnap.Hold { return holds(d.inhibit) },
+		Supply:  supply,
+		Levels:  func() (map[string]nap.Level, error) { return napLevels(d.config().Battery.AppNap) },
+		Units:   units,
 	}
 	n := appnap.NewNapper(appnap.NewSystemd(d.session, nap.NewClient(d.system), sysDir))
-	ticks := mergeTicks(ctx, windows.Ticks(), audio, inhibits, supply, d.reloads)
+	ticks := mergeTicks(ctx, windows.Ticks(), audio, inhibits, supplyTicks, d.reloads)
 	appnap.Run(ctx, appnap.Deps{Napper: n, Sources: src, Ticks: ticks, Report: logutil.Logged("app nap")})
 	return nil
 }
 
-// followSupply follows UPower for App Nap: whether the machine runs on
-// its battery, and the ticks its changes come on. A bus without UPower
-// leaves App Nap on mains power rather than without it.
-func followSupply(ctx context.Context, system *dbus.Conn) (onBattery func(context.Context) (bool, error), ticks <-chan struct{}, stop func() error, err error) {
-	battery := newOnBattery(system)
-	ticks, stop, err = battery.subscribe(ctx)
+// followSupply follows UPower for App Nap: what the machine runs on, as
+// UPower last announced it, and a tick after each change of it. While
+// UPower is not on the bus that is mains power.
+func followSupply(ctx context.Context, system *dbus.Conn) (supply func() nap.Supply, ticks <-chan struct{}, stop func() error, err error) {
+	var onBattery atomic.Bool
+	changes := make(chan struct{}, 1)
+	known := make(chan struct{})
+	started := false
+	start := func() {
+		if !started {
+			started = true
+			close(known)
+		}
+	}
+	take := func(on bool) {
+		if onBattery.Swap(on) != on && started {
+			select {
+			case changes <- struct{}{}:
+			default:
+			}
+		}
+		start()
+	}
+	supply = func() nap.Supply {
+		if onBattery.Load() {
+			return nap.SupplyBattery
+		}
+		return nap.SupplyMains
+	}
+	watch, err := upower.New(system).FollowOnBattery(ctx, take, func(err error) {
+		if errors.Is(err, upower.ErrUnavailable) {
+			log.Print("app nap: UPower is not on the bus; hidden apps are napped as on mains power")
+			take(false)
+			return
+		}
+		log.Printf("app nap: the power supply: %v; it stays as last known", err)
+		start()
+	})
 	if errors.Is(err, upower.ErrUnavailable) {
-		log.Print("app nap: UPower is not on the bus; hidden apps are napped as on mains power")
-		return battery.read, nil, func() error { return nil }, nil
+		return supply, nil, func() error { return nil }, nil
 	}
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	return battery.read, ticks, stop, nil
+	select {
+	case <-known:
+	case <-ctx.Done():
+	}
+	return supply, changes, watch.Stop, nil
 }
 
 func mergeTicks(ctx context.Context, sources ...<-chan struct{}) <-chan struct{} {
@@ -154,25 +199,13 @@ func streamPIDs(audio *pulse.Service) []int32 {
 	return pids
 }
 
-func holds(ctx context.Context, session *dbus.Conn, inhibit *idleinhibit.State) ([]appnap.Hold, error) {
+func holds(inhibit *idleinhibit.State) []appnap.Hold {
 	held := inhibit.Holds()
 	out := make([]appnap.Hold, 0, len(held))
-	var errs error
 	for _, h := range held {
-		var pid uint32
-		err := session.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.GetConnectionUnixProcessID", 0, h.Owner).Store(&pid)
-		if err != nil {
-			errs = errors.Join(errs, fmt.Errorf("the process of %s, which holds idle for %q: %w", h.Owner, h.App, err))
-			continue
-		}
-		id, err := intconv.Exact[int32](pid)
-		if err != nil {
-			errs = errors.Join(errs, fmt.Errorf("the process of %s: %w", h.Owner, err))
-			continue
-		}
-		out = append(out, appnap.Hold{PID: id, App: h.App})
+		out = append(out, appnap.Hold{PID: h.PID, App: h.App})
 	}
-	return out, errs
+	return out
 }
 
 func napLevels(levels map[string]config.NapLevel) (map[string]nap.Level, error) {

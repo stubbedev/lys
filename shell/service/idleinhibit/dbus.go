@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -83,12 +84,33 @@ func (d *Daemon) serve(conn *dbus.Conn) (func(), error) {
 // Hold inhibits idle for app until Release with the returned id, or
 // until the caller leaves the bus.
 func (d *Daemon) Hold(app, reason string, sender dbus.Sender) (uint32, *dbus.Error) {
-	id := d.state.AddHold(Hold{Owner: string(sender), App: app, Reason: reason})
+	pid, err := d.processOf(string(sender))
+	if dbusx.Gone(err) {
+		return 0, callerLeft()
+	}
+	if err != nil {
+		log.Printf("idle inhibit: the hold of %q is not tied to its app's process: %v", app, err)
+	}
+	id := d.state.AddHold(Hold{Owner: string(sender), PID: pid, App: app, Reason: reason})
 	var present bool
-	err := d.conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, string(sender)).Store(&present)
+	err = d.conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, string(sender)).Store(&present)
 	if err == nil && !present {
 		d.state.ReleaseHold(id)
-		return 0, dbusx.Failed("the caller left the bus")
+		return 0, callerLeft()
+	}
+	return id, nil
+}
+
+func callerLeft() *dbus.Error { return dbusx.Failed("the caller left the bus") }
+
+func (d *Daemon) processOf(owner string) (int32, error) {
+	var pid uint32
+	if err := d.conn.BusObject().Call("org.freedesktop.DBus.GetConnectionUnixProcessID", 0, owner).Store(&pid); err != nil {
+		return 0, fmt.Errorf("the process of %s: %w", owner, err)
+	}
+	id, err := intconv.Exact[int32](pid)
+	if err != nil {
+		return 0, fmt.Errorf("the process of %s: %w", owner, err)
 	}
 	return id, nil
 }

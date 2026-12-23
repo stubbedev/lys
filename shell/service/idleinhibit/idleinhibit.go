@@ -36,9 +36,12 @@ type State struct {
 }
 
 // Hold is one app's inhibition: who asked (an owner the daemon
-// releases together when it leaves the bus), for which app, and why.
+// releases together when it leaves the bus), from which process (0 when
+// the bus does not know it), for which app, and why.
 type Hold struct {
-	Owner, App, Reason string
+	Owner       string
+	PID         int32
+	App, Reason string
 }
 
 // NewState starts with the given duration and inhibition off.

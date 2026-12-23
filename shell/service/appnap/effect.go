@@ -4,12 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -161,40 +159,4 @@ func CPUMask(list string) ([]byte, error) {
 		return nil, fmt.Errorf("cpu list %q: %w", list, ErrNoEfficiencyCores)
 	}
 	return mask, nil
-}
-
-// UnitOf is the unit of a /proc/<pid>/cgroup in a user's manager.
-func UnitOf(cgroup string) (nap.Unit, bool) {
-	for line := range strings.Lines(cgroup) {
-		path, ok := strings.CutPrefix(strings.TrimSpace(line), "0::")
-		if !ok || !strings.Contains(path, "/user@") {
-			continue
-		}
-		u, err := nap.ParseUnit(filepath.Base(path))
-		return u, err == nil
-	}
-	return "", false
-}
-
-// UnitsOf maps each pid to its unit; a process that is gone has none.
-func UnitsOf(proc string, pids []int32) (map[int32]nap.Unit, error) {
-	out := make(map[int32]nap.Unit, len(pids))
-	var errs error
-	for _, pid := range pids {
-		if _, done := out[pid]; done || pid <= 0 {
-			continue
-		}
-		raw, err := os.ReadFile(filepath.Join(proc, strconv.Itoa(int(pid)), "cgroup")) //nolint:gosec // under /proc
-		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ESRCH) {
-			continue
-		}
-		if err != nil {
-			errs = errors.Join(errs, fmt.Errorf("the unit of process %d: %w", pid, err))
-			continue
-		}
-		if u, ok := UnitOf(string(raw)); ok {
-			out[pid] = u
-		}
-	}
-	return out, errs
 }
