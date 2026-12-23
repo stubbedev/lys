@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
@@ -48,14 +49,14 @@ func (s *swatch) DragContent() *widget.DragContent {
 }
 
 func (s *swatch) DragEnter(mimes []string, _ widget.Point) string {
-	if slices.Contains(mimes, transfer.MimeText) {
-		return transfer.MimeText
+	if slices.Contains(mimes, mediatype.UTF8Text) {
+		return mediatype.UTF8Text
 	}
 	return ""
 }
 
 func (s *swatch) Drop(mime string, data []byte, _ widget.Point) {
-	if mime != transfer.MimeText {
+	if mime != mediatype.UTF8Text {
 		return
 	}
 	if c, ok := render.ParseHex(strings.TrimSpace(string(data))); ok {

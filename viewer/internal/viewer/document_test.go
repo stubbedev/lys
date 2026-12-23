@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/viewer/internal/locale"
@@ -289,7 +290,7 @@ func TestADragSelectsTextAndCtrlCCopiesIt(t *testing.T) {
 	if len(h.copied) != 1 {
 		t.Fatalf("ctrl+c copied %d things", len(h.copied))
 	}
-	text, err := h.copied[0].Bytes("text/plain;charset=utf-8")
+	text, err := h.copied[0].Bytes(mediatype.UTF8Text)
 	if err != nil || string(text) != "Reading test" {
 		t.Errorf("the clipboard holds %q, %v", text, err)
 	}

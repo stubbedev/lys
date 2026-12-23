@@ -10,8 +10,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
-	"github.com/stubbedev/lys/ui/transfer"
 )
 
 // fakeOffer offers data under mimes, or fails a read with err.
@@ -40,8 +40,8 @@ func readPrimary(offer selectionOffer, err error) (search.Selected, error) {
 
 func TestThePrimarySelectionIsItsFilesOrItsText(t *testing.T) {
 	files, err := readPrimary(fakeOffer{
-		mimes: []string{transfer.MimeText, transfer.MimeURIList},
-		data:  map[string]string{transfer.MimeURIList: "# a comment\r\nfile:///home/ada/a%20b.txt\r\nfile:///tmp/c\r\n", transfer.MimeText: "ignored"},
+		mimes: []string{mediatype.UTF8Text, mediatype.URIList},
+		data:  map[string]string{mediatype.URIList: "# a comment\r\nfile:///home/ada/a%20b.txt\r\nfile:///tmp/c\r\n", mediatype.UTF8Text: "ignored"},
 	}, nil)
 	if got, ok := files.(search.SelectedFiles); err != nil || !ok || !slices.Equal(got, search.SelectedFiles{"/home/ada/a b.txt", "/tmp/c"}) {
 		t.Errorf("a uri-list read as %#v, %v", files, err)
@@ -51,15 +51,15 @@ func TestThePrimarySelectionIsItsFilesOrItsText(t *testing.T) {
 		t.Errorf("text read as %#v, %v", text, err)
 	}
 	fallback, err := readPrimary(fakeOffer{
-		mimes: []string{transfer.MimeURIList, transfer.MimeText},
-		data:  map[string]string{transfer.MimeURIList: "https://example.org/\n", transfer.MimeText: "the selected words"},
+		mimes: []string{mediatype.URIList, mediatype.UTF8Text},
+		data:  map[string]string{mediatype.URIList: "https://example.org/\n", mediatype.UTF8Text: "the selected words"},
 	}, nil)
 	if fallback != search.SelectedText("the selected words") || err != nil {
 		t.Errorf("non-local uris with text read as %#v, %v", fallback, err)
 	}
 	mixed, err := readPrimary(fakeOffer{
-		mimes: []string{transfer.MimeURIList, transfer.MimeText},
-		data:  map[string]string{transfer.MimeURIList: "file:///tmp/a\r\nhttps://example.org/\r\n", transfer.MimeText: "mixed text"},
+		mimes: []string{mediatype.URIList, mediatype.UTF8Text},
+		data:  map[string]string{mediatype.URIList: "file:///tmp/a\r\nhttps://example.org/\r\n", mediatype.UTF8Text: "mixed text"},
 	}, nil)
 	if mixed != search.SelectedText("mixed text") || err != nil {
 		t.Errorf("mixed uris with text read as %#v, %v", mixed, err)
@@ -72,18 +72,18 @@ func TestAPrimarySelectionOfNothingToActOnIsNoSelection(t *testing.T) {
 		err   error
 	}{
 		"none":             {err: search.ErrNoSelection},
-		"an image":         {offer: fakeOffer{mimes: []string{"image/png"}}},
-		"blank text":       {offer: fakeOffer{mimes: []string{transfer.MimeText}, data: map[string]string{transfer.MimeText: " \n"}}},
-		"remote uris only": {offer: fakeOffer{mimes: []string{transfer.MimeURIList}, data: map[string]string{transfer.MimeURIList: "https://example.org/\n"}}},
+		"an image":         {offer: fakeOffer{mimes: []string{mediatype.PNG}}},
+		"blank text":       {offer: fakeOffer{mimes: []string{mediatype.UTF8Text}, data: map[string]string{mediatype.UTF8Text: " \n"}}},
+		"remote uris only": {offer: fakeOffer{mimes: []string{mediatype.URIList}, data: map[string]string{mediatype.URIList: "https://example.org/\n"}}},
 	} {
 		if sel, err := readPrimary(c.offer, c.err); !errors.Is(err, search.ErrNoSelection) {
 			t.Errorf("%s: %#v, %v", name, sel, err)
 		}
 	}
-	if _, err := readPrimary(fakeOffer{mimes: []string{transfer.MimeText}, data: map[string]string{transfer.MimeText: "\xff\xfe"}}, nil); err == nil || errors.Is(err, search.ErrNoSelection) {
+	if _, err := readPrimary(fakeOffer{mimes: []string{mediatype.UTF8Text}, data: map[string]string{mediatype.UTF8Text: "\xff\xfe"}}, nil); err == nil || errors.Is(err, search.ErrNoSelection) {
 		t.Errorf("text that is no UTF-8: %v", err)
 	}
-	if _, err := readPrimary(fakeOffer{mimes: []string{transfer.MimeText}, err: errors.New("timed out")}, nil); err == nil {
+	if _, err := readPrimary(fakeOffer{mimes: []string{mediatype.UTF8Text}, err: errors.New("timed out")}, nil); err == nil {
 		t.Error("a read that failed was taken")
 	}
 }

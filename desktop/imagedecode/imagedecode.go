@@ -28,6 +28,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/avif"
 	"github.com/stubbedev/lys/lib/exif"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/parallel"
 	"github.com/stubbedev/lys/lib/third_party/jxl"
 )
@@ -78,9 +79,7 @@ func decodeAVIFConfig(r io.Reader) (image.Config, error) {
 
 // The MIME types of the formats measure knows without a format name.
 const (
-	typeJPEG = "image/jpeg"
-	typeTGA  = "image/x-tga"
-	typeAVIF = "image/avif"
+	typeTGA = "image/x-tga"
 )
 
 // What decoding a HEIF or JPEG XL picture holds besides its pixels: a
@@ -118,14 +117,14 @@ func (f format) overheadBytes() int64 {
 // which libjxl writes for a lossless picture with more than 8 bits or
 // alpha.
 var formats = []format{
-	{names: []string{"png", "apng"}, mimeType: "image/png", exts: []string{"png"}},
-	{names: []string{"jpeg"}, mimeType: typeJPEG, exts: []string{"jpg", "jpeg"}},
-	{names: []string{"gif"}, mimeType: "image/gif", exts: []string{"gif"}},
-	{names: []string{"webp"}, mimeType: "image/webp", exts: []string{"webp"}},
-	{names: []string{"bmp"}, mimeType: "image/bmp", exts: []string{"bmp"}},
-	{names: []string{"tiff"}, mimeType: "image/tiff", exts: []string{"tiff", "tif"}},
+	{names: []string{"png", "apng"}, mimeType: mediatype.PNG, exts: []string{"png"}},
+	{names: []string{"jpeg"}, mimeType: mediatype.JPEG, exts: []string{"jpg", "jpeg"}},
+	{names: []string{"gif"}, mimeType: mediatype.GIF, exts: []string{"gif"}},
+	{names: []string{"webp"}, mimeType: mediatype.WebP, exts: []string{"webp"}},
+	{names: []string{"bmp"}, mimeType: mediatype.BMP, exts: []string{"bmp"}},
+	{names: []string{"tiff"}, mimeType: mediatype.TIFF, exts: []string{"tiff", "tif"}},
 	{mimeType: typeTGA, exts: []string{"tga"}},
-	{names: []string{"pnm"}, mimeType: "image/x-portable-anymap", exts: []string{"pnm", "pbm", "pgm", "ppm"}},
+	{names: []string{"pnm"}, mimeType: mediatype.PNM, exts: []string{"pnm", "pbm", "pgm", "ppm"}},
 	{names: []string{"farbfeld"}, mimeType: "image/x-farbfeld", exts: []string{"ff", "farbfeld"}},
 	{
 		names: []string{"heic"}, mimeType: "image/heif", exts: []string{"heic", "heif", "hif"}, workBytes: 10, fixedBytes: heicFixedBytes,
@@ -135,13 +134,13 @@ var formats = []format{
 		},
 	},
 	{
-		names: []string{"jxl"}, mimeType: "image/jxl", exts: []string{"jxl"}, workBytes: 38, threadBytes: jxlThreadBytes,
+		names: []string{"jxl"}, mimeType: mediatype.JXL, exts: []string{"jxl"}, workBytes: 38, threadBytes: jxlThreadBytes,
 		decode: func(r io.Reader) (image.Image, []byte, error) {
 			img, colour, err := jxl.DecodeColor(r, jxl.Options{Level: 10, Threads: parallel.Background()})
 			return img, colour.ICCP, err
 		},
 	},
-	{names: []string{formatAVIF}, mimeType: typeAVIF, exts: []string{"avif"}},
+	{names: []string{formatAVIF}, mimeType: mediatype.AVIF, exts: []string{"avif"}},
 }
 
 // Types are the MIME types of the formats Open decodes.

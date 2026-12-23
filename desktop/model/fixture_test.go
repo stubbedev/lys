@@ -14,6 +14,8 @@ import (
 	"math"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // cubeTriangles are the cube's faces as triangles, two each.
@@ -205,7 +207,7 @@ func newGLTFQuad(texture []byte) gltfQuad {
 		"buffers":   []any{map[string]any{"byteLength": len(bin)}},
 		"materials": []any{map[string]any{"pbrMetallicRoughness": map[string]any{"baseColorFactor": []float64{1, 1, 1, 1}, "baseColorTexture": map[string]int{"index": 0}}}},
 		"textures":  []any{map[string]any{"source": 0}},
-		"images":    []any{map[string]any{"bufferView": 2, "mimeType": "image/png"}},
+		"images":    []any{map[string]any{"bufferView": 2, "mimeType": mediatype.PNG}},
 	}
 	return gltfQuad{doc: doc, bin: bin, texture: texture}
 }

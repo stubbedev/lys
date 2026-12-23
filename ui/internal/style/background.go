@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -340,7 +341,7 @@ func imageTypeSupported(args []token) bool {
 		return false
 	}
 	switch strings.ToLower(args[0].s) {
-	case "image/png", "image/jpeg", "image/gif", "image/svg+xml":
+	case mediatype.PNG, mediatype.JPEG, mediatype.GIF, mediatype.SVG:
 		return true
 	}
 	return false

@@ -20,10 +20,9 @@ import (
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/thumbnail/thumbnailtest"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 )
-
-const pdfType = "application/pdf"
 
 // writeImage writes img as a PNG at path.
 func writeImage(t *testing.T, path string, img image.Image) {
@@ -371,12 +370,12 @@ func TestThumbnailFromTheCache(t *testing.T) {
 // it from the cache: a helper that now fails changes nothing.
 func TestDocumentThumbnailsAreMadeOnce(t *testing.T) {
 	doc, th := pdfWith(t, thumbnailtest.Page)
-	size, err := square(t, th, doc, pdfType, 64)
+	size, err := square(t, th, doc, mediatype.PDF, 64)
 	if err != nil || size.X != 64 {
 		t.Fatalf("the PDF's thumbnail = %v, %v", size, err)
 	}
 	switchHelper(t, th, thumbnailtest.Fail)
-	if _, err := square(t, th, doc, pdfType, 64); err != nil {
+	if _, err := square(t, th, doc, mediatype.PDF, 64); err != nil {
 		t.Errorf("the PDF's cached thumbnail = %v", err)
 	}
 }
@@ -390,7 +389,7 @@ func TestAFailingHelperIsNotRetried(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			doc, th := pdfWith(t, mode)
 			th.core.runTimeout = 500 * time.Millisecond
-			if _, err := square(t, th, doc, pdfType, 64); err == nil || errors.Is(err, ErrNone) {
+			if _, err := square(t, th, doc, mediatype.PDF, 64); err == nil || errors.Is(err, ErrNone) {
 				t.Fatalf("a helper that does not finish = %v, want its failure", err)
 			}
 			info, err := os.Stat(doc)
@@ -406,14 +405,14 @@ func TestAFailingHelperIsNotRetried(t *testing.T) {
 			}
 			switchHelper(t, th, thumbnailtest.Page)
 			th.core.runTimeout = DefaultRunTimeout
-			if _, err := square(t, th, doc, pdfType, 64); !errors.Is(err, ErrNone) {
+			if _, err := square(t, th, doc, mediatype.PDF, 64); !errors.Is(err, ErrNone) {
 				t.Errorf("a file that failed = %v, want ErrNone without running the helper", err)
 			}
 			later := time.Now().Add(time.Hour)
 			if err := os.Chtimes(doc, later, later); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := square(t, th, doc, pdfType, 64); err != nil {
+			if _, err := square(t, th, doc, mediatype.PDF, 64); err != nil {
 				t.Errorf("a changed file got no second try: %v", err)
 			}
 		})
@@ -428,7 +427,7 @@ func TestNothingToThumbnailWithRecordsNoFailure(t *testing.T) {
 	if _, err := square(t, th, doc, "application/x-nothing", 64); !errors.Is(err, ErrNoDecoder) || !errors.Is(err, ErrNone) {
 		t.Fatalf("a type lys decodes nothing of = %v, want ErrNoDecoder", err)
 	}
-	if _, err := square(t, th, doc, pdfType, 64); err != nil {
+	if _, err := square(t, th, doc, mediatype.PDF, 64); err != nil {
 		t.Errorf("the helper did not run after a look without one: %v", err)
 	}
 }
@@ -445,7 +444,7 @@ func TestHelperOutputWaitsForTheBudget(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := square(t, th, doc, pdfType, 64)
+		_, err := square(t, th, doc, mediatype.PDF, 64)
 		done <- err
 	}()
 	waittest.Until(t, func() bool { return budget.Waiting() == 1 }, "the helper's output to wait for the budget")
@@ -480,7 +479,7 @@ func TestFitKeepsTheAspect(t *testing.T) {
 	if b := small.Image.Bounds(); b.Dx() != 40 || size != image.Pt(40, 30) {
 		t.Errorf("a small photo fitted to %v, want it kept at 40x30", b)
 	}
-	page, size, err := th.Fit(context.Background(), doc, pdfType, image.Pt(400, 400))
+	page, size, err := th.Fit(context.Background(), doc, mediatype.PDF, image.Pt(400, 400))
 	if err != nil {
 		t.Fatal(err)
 	}

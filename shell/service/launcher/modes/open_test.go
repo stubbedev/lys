@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -44,7 +45,7 @@ func TestDrunLinksOpenWithTheConfiguredURLLauncher(t *testing.T) {
 }
 
 func TestFileBrowserOpensFilesWithTheBuiltInOpenerByDefault(t *testing.T) {
-	files := openertest.New(t).Handler(t, "files", "inode/directory")
+	files := openertest.New(t).Handler(t, "files", mediatype.Directory)
 	dir := filepath.Join(t.TempDir(), "a dir")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)

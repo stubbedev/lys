@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -230,7 +231,7 @@ func attachment(t *testing.T, name, data string) mailapi.File {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = f.Close() })
-	return mailapi.File{Name: name, Type: "text/plain", Data: dbus.UnixFD(f.Fd())}
+	return mailapi.File{Name: name, Type: mediatype.Text, Data: dbus.UnixFD(f.Fd())}
 }
 
 func TestComposeTakesTheFilesItIsHandedAsDescriptorsAndRefusesWhatItCannotTake(t *testing.T) {

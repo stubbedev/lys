@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/lib/exif"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // loadPictureFile decodes page req.Page of the picture file at
@@ -61,7 +62,7 @@ func (b pictureBytes) loadPage(ctx context.Context, src Sources, info Info, page
 	if err != nil {
 		return failed(info, Undecodable, fmt.Errorf("preview: page %d of %s: %w", page+1, name, err))
 	}
-	if info.Type == anyPicture {
+	if info.Type == mediatype.AnyImage {
 		info.Type, info.Description = mimeType, src.MIME.Comment(mimeType)
 	}
 	orient := func() exif.Orientation { return p.Orientation(name) }

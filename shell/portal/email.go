@@ -12,8 +12,10 @@ import (
 	"github.com/stubbedev/lys/desktop/terminal"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // email is org.freedesktop.impl.portal.Email: the user's default mail
@@ -58,10 +60,8 @@ func (e email) ComposeEmail(handle dbus.ObjectPath, appID, parent string, option
 	return portalrequest.ResponseSuccess, Vardict{}, nil
 }
 
-const mailtoType = "x-scheme-handler/mailto"
-
 // errNoMailClient is a session with no default app for mailto: URIs.
-var errNoMailClient = errors.New("no application is the default for " + mailtoType)
+var errNoMailClient = errors.New("no application is the default for " + mediatype.MailtoLink)
 
 // composeEmail opens the request's compose window through sp in the
 // default mail client of r, raised by token ("" for none).
@@ -70,7 +70,7 @@ func composeEmail(r opener.Resolver, launch mailLaunch, options Vardict, token s
 	if err != nil {
 		return err
 	}
-	app, ok := r.Default(mailtoType)
+	app, ok := r.Default(mediatype.MailtoLink)
 	if !ok {
 		return errNoMailClient
 	}
@@ -173,7 +173,7 @@ func (m message) textFields() []string {
 // mailtoURI is "mailto:" with the recipients, then the hfields as its
 // query.
 func mailtoURI(to, fields []string) string {
-	uri := "mailto:" + encodeAddresses(to)
+	uri := urischeme.Mailto + encodeAddresses(to)
 	if len(fields) > 0 {
 		uri += "?" + strings.Join(fields, "&")
 	}
@@ -279,7 +279,7 @@ func thunderbirdCompose(m message) (launch, error) {
 	fields = append(fields, m.textFields()...)
 	uris := make([]string, len(m.attachments))
 	for i, path := range m.attachments {
-		uris[i] = "file://" + fileuri.Encode(path, "/")
+		uris[i] = urischeme.File + fileuri.Encode(path, "/")
 	}
 	fields = append(fields, "attachment='"+strings.Join(uris, ",")+"'")
 	return argsLaunch{"-compose", strings.Join(fields, ",")}, nil

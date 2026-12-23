@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/ui/transfer"
 )
 
@@ -31,7 +32,7 @@ func pathOf(arg, cwd string) (string, error) {
 	if arg == "" {
 		return "", errors.New("an empty argument names no file")
 	}
-	if strings.Contains(arg, "://") || strings.HasPrefix(arg, "file:") {
+	if strings.Contains(arg, "://") || strings.HasPrefix(arg, urischeme.AnyFile) {
 		path, ok := transfer.URIPath(arg)
 		if !ok {
 			return "", fmt.Errorf("%q is not a local file", arg)

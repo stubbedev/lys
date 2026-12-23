@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/ui/app"
 )
 
@@ -30,8 +31,8 @@ func onlyClaim(t *testing.T, dev *fakeDevice) *fakeClaim {
 
 func TestAnEmptiedClipboardIsTakenOverWithTheCopy(t *testing.T) {
 	for _, tc := range []struct{ mime, data, asked string }{
-		{textMime, "copied text", "STRING"},
-		{"image/png", "\x89PNG picture", "image/png"},
+		{mediatype.UTF8Text, "copied text", "STRING"},
+		{mediatype.PNG, "\x89PNG picture", mediatype.PNG},
 	} {
 		t.Run(tc.mime, func(t *testing.T) {
 			c, dev := newTestClipboard(t, nil)
@@ -59,7 +60,7 @@ func TestAnEmptiedClipboardIsTakenOverWithTheCopy(t *testing.T) {
 
 func TestACopyStillBeingReadIsTakenOverOnceRecorded(t *testing.T) {
 	_, dev := newTestClipboard(t, nil)
-	offer := &fakeOffer{mimes: []string{textMime}}
+	offer := &fakeOffer{mimes: []string{mediatype.UTF8Text}}
 	dev.announce(offer)
 
 	dev.announce(nil)
@@ -69,21 +70,21 @@ func TestACopyStillBeingReadIsTakenOverOnceRecorded(t *testing.T) {
 	}
 	offer.finish("late")
 
-	if got := onlyClaim(t, dev).paste(t, textMime); got != "late" {
+	if got := onlyClaim(t, dev).paste(t, mediatype.UTF8Text); got != "late" {
 		t.Fatalf("pasted %q", got)
 	}
 }
 
 func TestACopyAlreadyInTheHistoryIsTakenOverAsThatEntry(t *testing.T) {
 	c, dev := newTestClipboard(t, nil)
-	remember(dev, textMime, "again")
-	remember(dev, textMime, "other")
-	remember(dev, textMime, "again")
+	remember(dev, mediatype.UTF8Text, "again")
+	remember(dev, mediatype.UTF8Text, "other")
+	remember(dev, mediatype.UTF8Text, "again")
 
 	dev.announce(nil)
 	dev.sync()
 
-	if got := onlyClaim(t, dev).paste(t, textMime); got != "again" {
+	if got := onlyClaim(t, dev).paste(t, mediatype.UTF8Text); got != "again" {
 		t.Fatalf("pasted %q", got)
 	}
 	if got := texts(c.history); !slices.Equal(got, []string{"again", "other"}) {
@@ -94,32 +95,32 @@ func TestACopyAlreadyInTheHistoryIsTakenOverAsThatEntry(t *testing.T) {
 func TestWhatTheHistoryDidNotKeepStaysGone(t *testing.T) {
 	cases := map[string]func(c *Clipboard, dev *fakeDevice){
 		"a secret": func(_ *Clipboard, dev *fakeDevice) {
-			dev.announce(&fakeOffer{mimes: []string{textMime, "x-kde-passwordManagerHint"}})
+			dev.announce(&fakeOffer{mimes: []string{mediatype.UTF8Text, "x-kde-passwordManagerHint"}})
 		},
 		"a refused read": func(_ *Clipboard, dev *fakeDevice) {
-			o := &fakeOffer{mimes: []string{textMime}}
+			o := &fakeOffer{mimes: []string{mediatype.UTF8Text}}
 			dev.announce(o)
 			o.fail(0, app.ErrTransferTooLarge)
 		},
 		"blank text": func(_ *Clipboard, dev *fakeDevice) {
-			remember(dev, textMime, "  \n")
+			remember(dev, mediatype.UTF8Text, "  \n")
 		},
 		"a forgotten entry": func(c *Clipboard, dev *fakeDevice) {
-			remember(dev, textMime, "forget me")
+			remember(dev, mediatype.UTF8Text, "forget me")
 			c.Forget(ids(c)[0])
 		},
 	}
 	for name, copyIt := range cases {
 		t.Run(name, func(t *testing.T) {
 			c, dev := newTestClipboard(t, nil)
-			remember(dev, textMime, "an older copy")
+			remember(dev, mediatype.UTF8Text, "an older copy")
 			copyIt(c, dev)
 
 			dev.announce(nil)
 			dev.sync()
 
 			if len(dev.claims) != 0 {
-				t.Fatalf("took the clipboard over with %q", dev.claims[0].paste(t, textMime))
+				t.Fatalf("took the clipboard over with %q", dev.claims[0].paste(t, mediatype.UTF8Text))
 			}
 		})
 	}
@@ -129,9 +130,9 @@ func TestWhatTheHistoryDidNotKeepStaysGone(t *testing.T) {
 // it back would undo the clear and answer our own offers forever.
 func TestOurOwnSelectionClearedIsNotTakenBack(t *testing.T) {
 	c, dev := newTestClipboard(t, nil)
-	remember(dev, textMime, "one")
+	remember(dev, mediatype.UTF8Text, "one")
 	c.Copy(ids(c)[0])
-	dev.announce(&fakeOffer{mimes: []string{textMime}, own: true})
+	dev.announce(&fakeOffer{mimes: []string{mediatype.UTF8Text}, own: true})
 
 	dev.claims[0].cancel()
 	dev.announce(nil)
@@ -144,10 +145,10 @@ func TestOurOwnSelectionClearedIsNotTakenBack(t *testing.T) {
 
 func TestAnOrphanedReadYieldsToTheNextCopy(t *testing.T) {
 	_, dev := newTestClipboard(t, nil)
-	gone := &fakeOffer{mimes: []string{textMime}}
+	gone := &fakeOffer{mimes: []string{mediatype.UTF8Text}}
 	dev.announce(gone)
 	dev.announce(nil)
-	next := &fakeOffer{mimes: []string{textMime}}
+	next := &fakeOffer{mimes: []string{mediatype.UTF8Text}}
 	dev.announce(next)
 
 	gone.finish("gone")
@@ -155,14 +156,14 @@ func TestAnOrphanedReadYieldsToTheNextCopy(t *testing.T) {
 	dev.sync()
 
 	if len(dev.claims) != 0 {
-		t.Fatalf("took over the next copy's clipboard with %q", dev.claims[0].paste(t, textMime))
+		t.Fatalf("took over the next copy's clipboard with %q", dev.claims[0].paste(t, mediatype.UTF8Text))
 	}
 }
 
 func TestCopyForPasteClaimsBothSelections(t *testing.T) {
 	c, dev := newTestClipboard(t, nil)
-	remember(dev, "image/png", "\x89PNG")
-	remember(dev, textMime, "newer")
+	remember(dev, mediatype.PNG, "\x89PNG")
+	remember(dev, mediatype.UTF8Text, "newer")
 
 	if !c.CopyForPaste(ids(c)[1]) {
 		t.Fatal("CopyForPaste of a remembered entry reported false")
@@ -170,10 +171,10 @@ func TestCopyForPasteClaimsBothSelections(t *testing.T) {
 
 	for _, sel := range []app.Selection{app.SelectionClipboard, app.SelectionPrimary} {
 		claims := claimsOn(dev, sel)
-		if len(claims) != 1 || !slices.Equal(claims[0].src.Mimes, []string{"image/png"}) {
+		if len(claims) != 1 || !slices.Equal(claims[0].src.Mimes, []string{mediatype.PNG}) {
 			t.Fatalf("%s claims %+v", sel, claims)
 		}
-		if got := claims[0].paste(t, "image/png"); got != "\x89PNG" {
+		if got := claims[0].paste(t, mediatype.PNG); got != "\x89PNG" {
 			t.Fatalf("%s pasted %q", sel, got)
 		}
 	}
@@ -187,7 +188,7 @@ func TestCopyForPasteClaimsBothSelections(t *testing.T) {
 
 func TestCopyLeavesThePrimarySelectionAlone(t *testing.T) {
 	c, dev := newTestClipboard(t, nil)
-	remember(dev, textMime, "one")
+	remember(dev, mediatype.UTF8Text, "one")
 
 	c.Copy(ids(c)[0])
 
@@ -213,16 +214,16 @@ func TestCopyForPasteOfAGoneEntryClaimsNothing(t *testing.T) {
 // the history keeps both.
 func TestACopyReplacedByItsOwnerIsNotTakenBack(t *testing.T) {
 	c, dev := newTestClipboard(t, nil)
-	remember(dev, textMime, "first")
+	remember(dev, mediatype.UTF8Text, "first")
 
 	dev.announce(nil)
-	next := &fakeOffer{mimes: []string{textMime}}
+	next := &fakeOffer{mimes: []string{mediatype.UTF8Text}}
 	dev.announce(next)
 	dev.sync()
 	next.finish("second")
 
 	if len(dev.claims) != 0 {
-		t.Fatalf("took the clipboard over with %q over the owner's next copy", dev.claims[0].paste(t, textMime))
+		t.Fatalf("took the clipboard over with %q over the owner's next copy", dev.claims[0].paste(t, mediatype.UTF8Text))
 	}
 	if got := texts(c.history); !slices.Equal(got, []string{"second", "first"}) {
 		t.Fatalf("entries = %v", got)
@@ -233,13 +234,13 @@ func TestACopyReplacedByItsOwnerIsNotTakenBack(t *testing.T) {
 // than be taken over blind.
 func TestAnEmptiedClipboardStaysEmptyWithoutASync(t *testing.T) {
 	_, dev := newTestClipboard(t, nil)
-	remember(dev, textMime, "copied")
+	remember(dev, mediatype.UTF8Text, "copied")
 	dev.syncErr = app.ErrDataControlFinished
 
 	dev.announce(nil)
 	dev.sync()
 
 	if len(dev.claims) != 0 {
-		t.Fatalf("took the clipboard over with %q without a sync", dev.claims[0].paste(t, textMime))
+		t.Fatalf("took the clipboard over with %q without a sync", dev.claims[0].paste(t, mediatype.UTF8Text))
 	}
 }

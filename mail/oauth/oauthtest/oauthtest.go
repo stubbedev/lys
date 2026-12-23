@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mail/oauth"
 )
 
@@ -129,7 +130,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 }
 
 func refuse(w http.ResponseWriter, code, description string) {
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", mediatype.JSON)
 	w.WriteHeader(http.StatusBadRequest)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": code, "error_description": description})
 }
@@ -175,7 +176,7 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 		refuse(w, "unsupported_grant_type", r.PostForm.Get("grant_type"))
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", mediatype.JSON)
 	_ = json.NewEncoder(w).Encode(answer)
 }
 

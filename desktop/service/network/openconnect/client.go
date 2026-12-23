@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 const (
@@ -33,8 +35,6 @@ const (
 	maxReply = 8 << 20
 	// maxRedirects is reqwest's default redirect limit.
 	maxRedirects = 10
-
-	formContentType = "application/x-www-form-urlencoded"
 )
 
 // client is the HTTPS client the sign-in runs on.
@@ -97,7 +97,7 @@ func (c *client) do(ctx context.Context, r request) (reply, error) {
 	}
 	req.Header.Set("User-Agent", userAgent)
 	if r.method == http.MethodPost {
-		req.Header.Set("Content-Type", formContentType)
+		req.Header.Set("Content-Type", mediatype.Form)
 	}
 	for key, value := range r.header {
 		req.Header.Set(key, value)

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // Picture is a picture a document shows on a line of its own: the
@@ -51,9 +53,7 @@ func (p Picture) Name() string { return p.name }
 func (p Picture) IsZero() bool { return p.id == "" }
 
 // URL is the cid: URL an HTML document names the picture by.
-func (p Picture) URL() string { return cidScheme + p.id }
-
-const cidScheme = "cid:"
+func (p Picture) URL() string { return urischeme.CID + p.id }
 
 // placeholder is the picture in plain text.
 func (p Picture) placeholder() string { return "[picture: " + p.name + "]" }

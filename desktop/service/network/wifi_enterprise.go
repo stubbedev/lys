@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // EAPMethod is the outer 802.1X authentication an enterprise network
@@ -205,7 +206,7 @@ func (e EAPSettings) Method() EAPMethod { return e.in.Method }
 
 // certPath is a certificate or key path in NetworkManager's path
 // scheme.
-func certPath(path string) []byte { return []byte("file://" + path + "\x00") }
+func certPath(path string) []byte { return []byte(urischeme.File + path + "\x00") }
 
 // section is the 802-1x setting.
 func (e EAPSettings) section() map[string]dbus.Variant {

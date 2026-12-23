@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/i18n"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/mtp"
 	"github.com/stubbedev/lys/shell/service/udisks"
@@ -94,7 +95,7 @@ func (l launcherDrives) Phones(ctx context.Context) ([]search.Drive, error) {
 			dr.Icon = "ld-camera-symbolic"
 		}
 		if d.Mounted {
-			dr.MountPoint = "mtp://" + d.Name + "/"
+			dr.MountPoint = urischeme.MTP + d.Name + "/"
 		}
 		out = append(out, dr)
 	}
@@ -116,7 +117,7 @@ func (l launcherDrives) Mount(ctx context.Context, key string) (string, error) {
 		if err := l.mtp.Mount(ctx, name); err != nil {
 			return "", mtpDriveError(err)
 		}
-		return "mtp://" + name + "/", nil
+		return urischeme.MTP + name + "/", nil
 	}
 	v, err := l.volume(ctx, key)
 	if err != nil {

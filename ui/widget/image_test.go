@@ -16,6 +16,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/internal/imgcache"
@@ -520,7 +521,7 @@ func TestImageURLFetch(t *testing.T) {
 			return
 		}
 		hits++
-		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Content-Type", mediatype.PNG)
 		_, _ = w.Write(solidPNG(t, 4, 4, color.NRGBA{R: 0, G: 0xff, A: 0xff}))
 	}))
 	t.Cleanup(srv.Close)
@@ -865,7 +866,7 @@ func TestAPastedImageDrawsItsOwnPixelsWhereAnotherWasScaled(t *testing.T) {
 	resetImageCache(t)
 	im := NewImage(quadImage())
 	paintImage(im, 8, 8, render.DeviceScale{Num: 1, Denom: 1})
-	im.PasteImage(solidPNG(t, 4, 4, color.NRGBA{B: 0xff, A: 0xff}), "image/png")
+	im.PasteImage(solidPNG(t, 4, 4, color.NRGBA{B: 0xff, A: 0xff}), mediatype.PNG)
 	data, dev := paintImage(im, 8, 8, render.DeviceScale{Num: 1, Denom: 1})
 	if got := px(data, dev, 1, 1); got != render.RGB(0, 0, 0xff) {
 		t.Errorf("the pasted image paints %v where it is blue, the raster of the image it replaced", got)

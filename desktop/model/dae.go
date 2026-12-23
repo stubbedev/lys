@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/third_party/gomath"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // The COLLADA document a model is, as far as it is drawn.
@@ -611,7 +612,7 @@ func (r *reader) daeTexture(g *daeModel, e daeEffect, sampler string) int32 {
 	if ref := strings.TrimSpace(img.InitFrom.Ref); ref != "" {
 		file = ref
 	}
-	file = strings.TrimPrefix(file, "file://")
+	file = strings.TrimPrefix(file, urischeme.File)
 	if u, err := url.PathUnescape(file); err == nil {
 		file = u
 	}

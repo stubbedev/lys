@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/desktop/portal/permissions/permstoretest"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -50,7 +51,7 @@ func portalChoices(t *testing.T, conn *dbus.Conn, contentType string) map[string
 func TestADefaultIsTheListsAndThePortalsChoice(t *testing.T) {
 	config, r, store, conn := defaultsRig(t)
 	ctx := context.Background()
-	if err := r.SetDefaults(ctx, store, "org.a.App.desktop", []string{"application/pdf"}, "org.asker.App"); err != nil {
+	if err := r.SetDefaults(ctx, store, "org.a.App.desktop", []string{mediatype.PDF}, "org.asker.App"); err != nil {
 		t.Fatal(err)
 	}
 	list, err := os.ReadFile(filepath.Join(config, "mimeapps.list"))
@@ -61,7 +62,7 @@ func TestADefaultIsTheListsAndThePortalsChoice(t *testing.T) {
 		t.Errorf("mimeapps.list reads %q", list)
 	}
 	want := map[string][]string{"org.asker.App": {"org.a.App", "3", "3"}, permissions.HostApp: {"org.a.App", "3", "3"}}
-	if got := portalChoices(t, conn, "application/pdf"); !reflect.DeepEqual(got, want) {
+	if got := portalChoices(t, conn, mediatype.PDF); !reflect.DeepEqual(got, want) {
 		t.Errorf("the portal remembers %v, want %v", got, want)
 	}
 
@@ -73,18 +74,18 @@ func TestADefaultIsTheListsAndThePortalsChoice(t *testing.T) {
 		t.Errorf("after the change mimeapps.list reads %q", list)
 	}
 	want = map[string][]string{"org.asker.App": {"org.b.App", "3", "3"}, permissions.HostApp: {"org.b.App", "3", "3"}}
-	if got := portalChoices(t, conn, "application/pdf"); !reflect.DeepEqual(got, want) {
+	if got := portalChoices(t, conn, mediatype.PDF); !reflect.DeepEqual(got, want) {
 		t.Errorf("after the change the portal remembers %v, want %v", got, want)
 	}
 
-	if err := r.ResetDefaults(ctx, store, []string{"application/pdf", "application/x-pdf"}); err != nil {
+	if err := r.ResetDefaults(ctx, store, []string{mediatype.PDF, "application/x-pdf"}); err != nil {
 		t.Fatal(err)
 	}
 	list, _ = os.ReadFile(filepath.Join(config, "mimeapps.list"))
 	if strings.Contains(string(list), "pdf") {
 		t.Errorf("after the reset mimeapps.list reads %q", list)
 	}
-	if got := portalChoices(t, conn, "application/pdf"); len(got) != 0 {
+	if got := portalChoices(t, conn, mediatype.PDF); len(got) != 0 {
 		t.Errorf("after the reset the portal remembers %v", got)
 	}
 }
@@ -94,11 +95,11 @@ func TestADefaultTheListRefusesLeavesThePortalAlone(t *testing.T) {
 	_, r, store, conn := defaultsRig(t)
 	t.Setenv("HOME", "")
 	t.Setenv("XDG_CONFIG_HOME", "")
-	err := r.SetDefaults(context.Background(), store, "org.a.App.desktop", []string{"application/pdf"}, permissions.HostApp)
+	err := r.SetDefaults(context.Background(), store, "org.a.App.desktop", []string{mediatype.PDF}, permissions.HostApp)
 	if err == nil || !strings.Contains(err.Error(), "org.a.App.desktop") {
 		t.Errorf("SetDefaults without a config home: %v, want an error naming the app", err)
 	}
-	if got := portalChoices(t, conn, "application/pdf"); got != nil {
+	if got := portalChoices(t, conn, mediatype.PDF); got != nil {
 		t.Errorf("the portal remembers %v for a default never set", got)
 	}
 }

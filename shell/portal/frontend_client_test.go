@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/urischeme"
 	portalclient "github.com/stubbedev/lys/shell/internal/portal"
 )
 
@@ -22,7 +23,7 @@ func TestFrontendAnswersLysShellsOwnPortalClient(t *testing.T) {
 	if err := os.WriteFile(picked, []byte("[Interface]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	chooser := serveChooser(t, r, "file://"+picked)
+	chooser := serveChooser(t, r, urischeme.File+picked)
 	startFrontend(t, r, t.TempDir())
 	conn := r.bus.Conn(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)

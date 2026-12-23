@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -74,36 +75,36 @@ func TestResolverFollowsTheMimeAppsSpec(t *testing.T) {
 		{
 			name:     "without a default the first app declaring the type",
 			files:    pdfApps,
-			mimeType: "application/pdf", want: "a.desktop", apps: []string{"a.desktop", "b.desktop"},
+			mimeType: mediatype.PDF, want: "a.desktop", apps: []string{"a.desktop", "b.desktop"},
 		},
 		{
 			name:     "the user's default over the system's",
 			files:    with(pdfApps, map[string]string{user: "[Default Applications]\napplication/pdf=b.desktop;\n", sysConfig: "[Default Applications]\napplication/pdf=a.desktop;\n"}),
-			mimeType: "application/pdf", want: "b.desktop", apps: []string{"b.desktop", "a.desktop"},
+			mimeType: mediatype.PDF, want: "b.desktop", apps: []string{"b.desktop", "a.desktop"},
 		},
 		{
 			name:     "the current desktop's list before the plain one of its directory",
 			desktop:  "lys-wm",
 			files:    with(pdfApps, map[string]string{userDesktop: "[Default Applications]\napplication/pdf=b.desktop;\n", user: "[Default Applications]\napplication/pdf=a.desktop;\n"}),
-			mimeType: "application/pdf", want: "b.desktop",
+			mimeType: mediatype.PDF, want: "b.desktop",
 		},
 		{
 			name:     "every desktop of the list is tried",
 			desktop:  "other:lys-wm",
 			files:    with(pdfApps, map[string]string{userDesktop: "[Default Applications]\napplication/pdf=b.desktop;\n", user: "[Default Applications]\napplication/pdf=a.desktop;\n"}),
-			mimeType: "application/pdf", want: "b.desktop",
+			mimeType: mediatype.PDF, want: "b.desktop",
 		},
 		{
 			name:     "another desktop's list is not read",
 			desktop:  "Hyprland",
 			files:    with(pdfApps, map[string]string{userDesktop: "[Default Applications]\napplication/pdf=b.desktop;\n", user: "[Default Applications]\napplication/pdf=a.desktop;\n"}),
-			mimeType: "application/pdf", want: "a.desktop",
+			mimeType: mediatype.PDF, want: "a.desktop",
 		},
 		{
 			name:     "a desktop list of a lower directory loses to a plain list above it",
 			desktop:  "lys-wm",
 			files:    with(pdfApps, map[string]string{"sysconfig/lys-wm-mimeapps.list": "[Default Applications]\napplication/pdf=a.desktop;\n", user: "[Default Applications]\napplication/pdf=b.desktop;\n"}),
-			mimeType: "application/pdf", want: "b.desktop",
+			mimeType: mediatype.PDF, want: "b.desktop",
 		},
 		{
 			name:    "a desktop list neither adds nor removes associations",
@@ -112,42 +113,42 @@ func TestResolverFollowsTheMimeAppsSpec(t *testing.T) {
 				userApps + "c.desktop": entry(""),
 				userDesktop:            "[Added Associations]\napplication/pdf=c.desktop;\n[Removed Associations]\napplication/pdf=a.desktop;\n",
 			}),
-			mimeType: "application/pdf", want: "a.desktop", apps: []string{"a.desktop", "b.desktop"},
+			mimeType: mediatype.PDF, want: "a.desktop", apps: []string{"a.desktop", "b.desktop"},
 		},
 		{
 			name:     "an uninstalled default is skipped for the next one listed",
 			files:    with(pdfApps, map[string]string{user: "[Default Applications]\napplication/pdf=gone.desktop;b.desktop;\n"}),
-			mimeType: "application/pdf", want: "b.desktop",
+			mimeType: mediatype.PDF, want: "b.desktop",
 		},
 		{
 			name:     "a Hidden default is not installed",
 			files:    with(pdfApps, map[string]string{userApps + "h.desktop": entry("application/pdf;", "Hidden=true"), user: "[Default Applications]\napplication/pdf=h.desktop;b.desktop;\n"}),
-			mimeType: "application/pdf", want: "b.desktop", apps: []string{"b.desktop", "a.desktop"},
+			mimeType: mediatype.PDF, want: "b.desktop", apps: []string{"b.desktop", "a.desktop"},
 		},
 		{
 			name:     "a NoDisplay default still opens the type",
 			files:    with(pdfApps, map[string]string{userApps + "n.desktop": entry("application/pdf;", "NoDisplay=true"), user: "[Default Applications]\napplication/pdf=n.desktop;\n"}),
-			mimeType: "application/pdf", want: "n.desktop", apps: []string{"n.desktop", "a.desktop", "b.desktop"},
+			mimeType: mediatype.PDF, want: "n.desktop", apps: []string{"n.desktop", "a.desktop", "b.desktop"},
 		},
 		{
 			name:     "a default not associated with the type is skipped",
 			files:    with(pdfApps, map[string]string{userApps + "c.desktop": entry("text/plain;"), user: "[Default Applications]\napplication/pdf=c.desktop;\n"}),
-			mimeType: "application/pdf", want: "a.desktop",
+			mimeType: mediatype.PDF, want: "a.desktop",
 		},
 		{
 			name:     "a default associated by an added association",
 			files:    with(pdfApps, map[string]string{userApps + "c.desktop": entry(""), user: "[Default Applications]\napplication/pdf=c.desktop;\n[Added Associations]\napplication/pdf=c.desktop;\n"}),
-			mimeType: "application/pdf", want: "c.desktop", apps: []string{"c.desktop", "a.desktop", "b.desktop"},
+			mimeType: mediatype.PDF, want: "c.desktop", apps: []string{"c.desktop", "a.desktop", "b.desktop"},
 		},
 		{
 			name:     "a removed default is skipped",
 			files:    with(pdfApps, map[string]string{user: "[Removed Associations]\napplication/pdf=a.desktop;\n", sysConfig: "[Default Applications]\napplication/pdf=a.desktop;\n"}),
-			mimeType: "application/pdf", want: "b.desktop", apps: []string{"b.desktop"},
+			mimeType: mediatype.PDF, want: "b.desktop", apps: []string{"b.desktop"},
 		},
 		{
 			name:     "added associations before the declaring apps, in their order",
 			files:    with(pdfApps, map[string]string{userApps + "c.desktop": entry(""), userApps + "d.desktop": entry(""), user: "[Added Associations]\napplication/pdf=d.desktop;c.desktop;\n"}),
-			mimeType: "application/pdf", want: "d.desktop", apps: []string{"d.desktop", "c.desktop", "a.desktop", "b.desktop"},
+			mimeType: mediatype.PDF, want: "d.desktop", apps: []string{"d.desktop", "c.desktop", "a.desktop", "b.desktop"},
 		},
 		{
 			name: "a removal reaches the apps of its own directory and lower ones only",
@@ -156,7 +157,7 @@ func TestResolverFollowsTheMimeAppsSpec(t *testing.T) {
 				sysApps + "vendor.desktop": entry("application/pdf;"),
 				sysApps + "mimeapps.list":  "[Removed Associations]\napplication/pdf=mine.desktop;vendor.desktop;\n",
 			},
-			mimeType: "application/pdf", want: "mine.desktop", apps: []string{"mine.desktop"},
+			mimeType: mediatype.PDF, want: "mine.desktop", apps: []string{"mine.desktop"},
 		},
 		{
 			name: "an addition below an app's directory does not reach it",
@@ -165,7 +166,7 @@ func TestResolverFollowsTheMimeAppsSpec(t *testing.T) {
 				sysApps + "vendor.desktop": entry(""),
 				sysApps + "mimeapps.list":  "[Added Associations]\napplication/pdf=mine.desktop;vendor.desktop;\n",
 			},
-			mimeType: "application/pdf", want: "vendor.desktop", apps: []string{"vendor.desktop"},
+			mimeType: mediatype.PDF, want: "vendor.desktop", apps: []string{"vendor.desktop"},
 		},
 		{
 			name:     "a subclass falls back to its parent type's default",
@@ -190,7 +191,7 @@ func TestResolverFollowsTheMimeAppsSpec(t *testing.T) {
 		{
 			name:     "an alias in MimeType and in the lists is its canonical type",
 			files:    map[string]string{userApps + "a.desktop": entry("application/pdf;"), userApps + "old.desktop": entry("application/x-pdf;"), user: "[Default Applications]\napplication/x-pdf=old.desktop;\n"},
-			mimeType: "application/pdf", want: "old.desktop", apps: []string{"old.desktop", "a.desktop"},
+			mimeType: mediatype.PDF, want: "old.desktop", apps: []string{"old.desktop", "a.desktop"},
 		},
 		{
 			name:     "a type asked for by its alias",
@@ -205,12 +206,12 @@ func TestResolverFollowsTheMimeAppsSpec(t *testing.T) {
 		{
 			name:     "a type no app is associated with opens with none",
 			files:    with(pdfApps, map[string]string{user: "[Default Applications]\nvideo/mp4=a.desktop;\n"}),
-			mimeType: "video/mp4", apps: []string{},
+			mimeType: mediatype.MP4, apps: []string{},
 		},
 		{
 			name:     "a malformed list is skipped and the others still apply",
 			files:    with(pdfApps, map[string]string{sysConfig: "no group\n", user: "[Default Applications]\napplication/pdf=b.desktop;\n"}),
-			mimeType: "application/pdf", want: "b.desktop",
+			mimeType: mediatype.PDF, want: "b.desktop",
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -271,7 +272,7 @@ func TestAssociatedIsTheTypesOwnAssociations(t *testing.T) {
 	if got := appIDs(r.Associated("text/x-python")); !slices.Equal(got, []string{"added.desktop", "py.desktop"}) {
 		t.Errorf("Associated(text/x-python) = %q, want the added and the declaring app", got)
 	}
-	if got := r.Associated("video/mp4"); len(got) != 0 {
+	if got := r.Associated(mediatype.MP4); len(got) != 0 {
 		t.Errorf("Associated(video/mp4) = %q, want none", appIDs(got))
 	}
 }
@@ -283,16 +284,16 @@ func TestAppsBesidesLeavesOutTheAskingAppAlone(t *testing.T) {
 		userApps + "b.desktop":            entry("application/pdf;"),
 		user:                              "[Default Applications]\napplication/pdf=dev.self.app.desktop;\n",
 	})
-	if got := appIDs(r.Apps("application/pdf")); !slices.Equal(got, []string{"dev.self.app.desktop", "a.desktop", "b.desktop"}) {
+	if got := appIDs(r.Apps(mediatype.PDF)); !slices.Equal(got, []string{"dev.self.app.desktop", "a.desktop", "b.desktop"}) {
 		t.Fatalf("Apps = %v, want the asking app first as the default", got)
 	}
-	if got := appIDs(r.AppsBesides("application/pdf", "dev.self.app")); !slices.Equal(got, []string{"a.desktop", "b.desktop"}) {
+	if got := appIDs(r.AppsBesides(mediatype.PDF, "dev.self.app")); !slices.Equal(got, []string{"a.desktop", "b.desktop"}) {
 		t.Errorf("AppsBesides = %v, want the others in order", got)
 	}
-	if got := appIDs(r.AppsBesides("application/pdf", "dev.other.app")); !slices.Equal(got, []string{"dev.self.app.desktop", "a.desktop", "b.desktop"}) {
+	if got := appIDs(r.AppsBesides(mediatype.PDF, "dev.other.app")); !slices.Equal(got, []string{"dev.self.app.desktop", "a.desktop", "b.desktop"}) {
 		t.Errorf("AppsBesides an app not offered = %v, want every app", got)
 	}
-	if got := r.AppsBesides("image/png", "dev.self.app"); len(got) != 0 {
+	if got := r.AppsBesides(mediatype.PNG, "dev.self.app"); len(got) != 0 {
 		t.Errorf("AppsBesides a type nothing opens = %v", got)
 	}
 }

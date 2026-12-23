@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // The MTP D-Bus interface and its error names.
@@ -216,7 +217,7 @@ func (d *Daemon) lookup(name string) (*session, *dbus.Error) {
 	return s, nil
 }
 
-func serverURI(name string) string { return "mtp://" + name + "/" }
+func serverURI(name string) string { return urischeme.MTP + name + "/" }
 
 func dbusError(name, msg string) *dbus.Error { return dbus.NewError(name, []any{msg}) }
 

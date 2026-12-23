@@ -3,6 +3,8 @@ package archive
 import (
 	"slices"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // archiveType is a shared-mime-info type of an archive lys reads: the kind
@@ -18,8 +20,8 @@ type archiveType struct {
 // typeEntry's binary search. A type is a hint for what a file holds;
 // [Open] tells by the content.
 var archiveTypes = [...]archiveType{
-	{name: "application/epub+zip", kind: Kind{Format: Zip}, ownApp: true},
-	{name: "application/gzip", kind: Kind{Format: Stream, Codec: Gzip}},
+	{name: mediatype.EPUB, kind: Kind{Format: Zip}, ownApp: true},
+	{name: mediatype.Gzip, kind: Kind{Format: Stream, Codec: Gzip}},
 	{name: "application/java-archive", kind: Kind{Format: Zip}, ownApp: true},
 	{name: "application/vnd.android.package-archive", kind: Kind{Format: Zip}, ownApp: true},
 	{name: "application/vnd.comicbook+zip", kind: Kind{Format: Zip}, ownApp: true},
@@ -27,13 +29,13 @@ var archiveTypes = [...]archiveType{
 	{name: "application/vnd.debian.binary-package", kind: Kind{Format: Ar}, ownApp: true},
 	{name: "application/vnd.efi.iso", kind: Kind{Format: ISO}, ownApp: true},
 	{name: "application/vnd.rar", kind: Kind{Format: Rar}},
-	{name: "application/x-7z-compressed", kind: Kind{Format: SevenZip}},
+	{name: mediatype.SevenZip, kind: Kind{Format: SevenZip}},
 	{name: "application/x-archive", kind: Kind{Format: Ar}},
 	{name: "application/x-brotli", kind: Kind{Format: Stream, Codec: Brotli}},
 	{name: "application/x-brotli-compressed-tar", kind: Kind{Format: Tar, Codec: Brotli}},
 	{name: "application/x-bzip", kind: Kind{Format: Stream, Codec: Bzip2}},
 	{name: "application/x-bzip-compressed-tar", kind: Kind{Format: Tar, Codec: Bzip2}},
-	{name: "application/x-bzip2", kind: Kind{Format: Stream, Codec: Bzip2}},
+	{name: mediatype.Bzip2, kind: Kind{Format: Stream, Codec: Bzip2}},
 	{name: "application/x-bzip2-compressed-tar", kind: Kind{Format: Tar, Codec: Bzip2}},
 	{name: "application/x-cd-image", kind: Kind{Format: ISO}, ownApp: true},
 	{name: "application/x-compress", kind: Kind{Format: Stream, Codec: Compress}},
@@ -47,15 +49,15 @@ var archiveTypes = [...]archiveType{
 	{name: "application/x-lzma", kind: Kind{Format: Stream, Codec: Lzma}},
 	{name: "application/x-lzma-compressed-tar", kind: Kind{Format: Tar, Codec: Lzma}},
 	{name: "application/x-rpm", kind: Kind{Format: Rpm}, ownApp: true},
-	{name: "application/x-tar", kind: Kind{Format: Tar}},
+	{name: mediatype.Tar, kind: Kind{Format: Tar}},
 	{name: "application/x-tarz", kind: Kind{Format: Tar, Codec: Compress}},
 	{name: "application/x-wheel+zip", kind: Kind{Format: Zip}, ownApp: true},
 	{name: "application/x-xpinstall", kind: Kind{Format: Zip}, ownApp: true},
-	{name: "application/x-xz", kind: Kind{Format: Stream, Codec: Xz}},
+	{name: mediatype.XZ, kind: Kind{Format: Stream, Codec: Xz}},
 	{name: "application/x-xz-compressed-tar", kind: Kind{Format: Tar, Codec: Xz}},
 	{name: "application/x-zstd-compressed-tar", kind: Kind{Format: Tar, Codec: Zstd}},
-	{name: "application/zip", kind: Kind{Format: Zip}},
-	{name: "application/zstd", kind: Kind{Format: Stream, Codec: Zstd}},
+	{name: mediatype.Zip, kind: Kind{Format: Zip}},
+	{name: mediatype.Zstandard, kind: Kind{Format: Stream, Codec: Zstd}},
 }
 
 // typeEntry is archiveTypes' entry for t, false for a type lys reads no

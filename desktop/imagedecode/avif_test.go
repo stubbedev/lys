@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/memory-go"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -43,11 +44,11 @@ func TestAVIFPicturesDecode(t *testing.T) {
 			t.Errorf("halves.avif decodes %v as %v then %v", img.Bounds(), rgba(img, 4, 24), rgba(img, 59, 24))
 		}
 	}
-	if !slices.Contains(Types(), "image/avif") || !slices.Contains(Extensions(), "avif") {
+	if !slices.Contains(Types(), mediatype.AVIF) || !slices.Contains(Extensions(), "avif") {
 		t.Error("AVIF is not among the formats decoded")
 	}
 	mimeType, need, err := MeasureData(data)
-	if err != nil || mimeType != "image/avif" || need < 64*48*4 {
+	if err != nil || mimeType != mediatype.AVIF || need < 64*48*4 {
 		t.Errorf("halves.avif measures as %s of %d bytes: %v", mimeType, need, err)
 	}
 	cut := data[:len(data)*2/3]
@@ -70,7 +71,7 @@ func TestAGenericBrandedAVIFDecodesAsAVIF(t *testing.T) {
 	if err != nil || img.Bounds() != image.Rect(0, 0, 64, 48) {
 		t.Fatalf("a mif1 AVIF decodes to %v: %v", img, err)
 	}
-	if mimeType, _, err := MeasureData(generic); err != nil || mimeType != "image/avif" {
+	if mimeType, _, err := MeasureData(generic); err != nil || mimeType != mediatype.AVIF {
 		t.Errorf("a mif1 AVIF measures as %q: %v", mimeType, err)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
@@ -197,7 +198,7 @@ func TestAnItemWithNoOwnerBelongsToItsFirstReader(t *testing.T) {
 	var id uint32
 	err := f.svc.change(c, func(kr *keyring.Collection) error {
 		var err error
-		id, err = kr.CreateItem(keyring.NewItem{Label: "Old", Attributes: attrs, Secret: keyring.Secret{Value: []byte("0ld"), ContentType: "text/plain"}}, time.Now())
+		id, err = kr.CreateItem(keyring.NewItem{Label: "Old", Attributes: attrs, Secret: keyring.Secret{Value: []byte("0ld"), ContentType: mediatype.Text}}, time.Now())
 		return err
 	}, nothingToAnnounce)
 	if err != nil {

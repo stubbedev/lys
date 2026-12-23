@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -21,7 +22,7 @@ func popupOpener(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return "file://" + page
+	return urischeme.File + page
 }
 
 func browserWindow(c *compositor.Compositor, title string) (wmipc.WindowDetails, bool) {

@@ -26,7 +26,7 @@ func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSessio
 func TestImportingCostsNothing(t *testing.T) { testbuild.RequireNoInit(t) }
 
 func TestLinksOnlyItsClient(t *testing.T) {
-	opstest.RequireLinks(t, "secrets/client", "secrets/secretbus", "secrets/transport")
+	opstest.RequireLinks(t, "lib/mediatype", "secrets/client", "secrets/secretbus", "secrets/transport")
 }
 
 const (

@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -193,7 +194,7 @@ func TestPickingABrowserWritesItsThreeKeysAtOnceFromOneScan(t *testing.T) {
 	if offered := pickFromTile(t, w, f, "Web browser", "Chromium"); !slices.Equal(offered, []string{"Chromium", "Firefox"}) {
 		t.Fatalf("the web browser picker offered %q", offered)
 	}
-	if len(recorded.writes) != 1 || !slices.Equal(recorded.writes[0], []string{"x-scheme-handler/https", "x-scheme-handler/http", "text/html"}) {
+	if len(recorded.writes) != 1 || !slices.Equal(recorded.writes[0], []string{"x-scheme-handler/https", "x-scheme-handler/http", mediatype.HTML}) {
 		t.Fatalf("writes %v, want the three browser types in one", recorded.writes)
 	}
 	got := fileText(t, filepath.Join(config, "mimeapps.list"))
@@ -201,7 +202,7 @@ func TestPickingABrowserWritesItsThreeKeysAtOnceFromOneScan(t *testing.T) {
 		t.Fatalf("the rest of the file changed: %q", got)
 	}
 	written := opener.Scan(xdg.OS, mime.Load(xdg.OS.DataSearchPath()))
-	for _, mimeType := range []string{"x-scheme-handler/http", "x-scheme-handler/https", "text/html"} {
+	for _, mimeType := range []string{"x-scheme-handler/http", "x-scheme-handler/https", mediatype.HTML} {
 		if a, ok := written.Default(mimeType); !ok || a.ID != "chromium.desktop" {
 			t.Errorf("%s resolves to %q, want chromium.desktop", mimeType, a.ID)
 		}
@@ -223,7 +224,7 @@ func TestPickingABrowserWritesItsThreeKeysAtOnceFromOneScan(t *testing.T) {
 			types = append(types, dd.AccessibleName())
 		}
 	}
-	if !slices.Equal(types, []string{"application/pdf"}) {
+	if !slices.Equal(types, []string{mediatype.PDF}) {
 		t.Fatalf("the pdf filter shows the types %q", types)
 	}
 }
@@ -361,13 +362,13 @@ func TestAPickerOffersTheAppsTheListsAssociate(t *testing.T) {
 	put(t, filepath.Join(config, "mimeapps.list"), "[Added Associations]\napplication/pdf=okular.desktop;\n[Removed Associations]\napplication/pdf=evince.desktop;\n")
 	ix := indexApps(desktopentry.AllApps, xdg.OS, nil, mime.Load(xdg.OS.DataSearchPath()))
 	var got []string
-	for _, a := range ix.candidates([]string{"application/pdf"}) {
+	for _, a := range ix.candidates([]string{mediatype.PDF}) {
 		got = append(got, a.ID)
 	}
 	if !slices.Equal(got, []string{"okular.desktop"}) {
 		t.Errorf("the PDF picker offers %q, want the added okular alone", got)
 	}
-	if got := ix.current("application/pdf"); got != "okular.desktop" {
+	if got := ix.current(mediatype.PDF); got != "okular.desktop" {
 		t.Errorf("PDFs open with %q, want the added association", got)
 	}
 }
@@ -377,10 +378,10 @@ func TestAFileTypeReadsAsItsDescription(t *testing.T) {
 	data := os.Getenv("XDG_DATA_HOME")
 	put(t, filepath.Join(data, "mime", "application", "pdf.xml"), `<mime-type type="application/pdf"><comment>PDF document</comment><comment xml:lang="zz">ZZ</comment></mime-type>`)
 	ix := indexApps(desktopentry.AllApps, xdg.OS, nil, mime.Load(xdg.OS.DataSearchPath()))
-	if got := ix.names["application/pdf"]; got != "PDF document" {
+	if got := ix.names[mediatype.PDF]; got != "PDF document" {
 		t.Fatalf("application/pdf reads %q", got)
 	}
-	if got := ix.names["image/png"]; got != "image/png" {
+	if got := ix.names[mediatype.PNG]; got != mediatype.PNG {
 		t.Errorf("an undescribed type reads %q, want its own name", got)
 	}
 }
@@ -473,7 +474,7 @@ func TestADefaultSetOrResetIsThePortalsChoiceToo(t *testing.T) {
 	_, choices := defaultAppsFixture(t)
 	w, f := defaultAppsWindow(t, "")
 	pickFromTile(t, w, f, "Web browser", "Chromium")
-	browser := []string{"x-scheme-handler/https", "x-scheme-handler/http", "text/html"}
+	browser := []string{"x-scheme-handler/https", "x-scheme-handler/http", mediatype.HTML}
 	for _, mimeType := range browser {
 		want := map[string][]string{permissions.HostApp: {"chromium", "3", "3"}}
 		if got := choices.remembered(mimeType); !maps.EqualFunc(got, want, slices.Equal) {

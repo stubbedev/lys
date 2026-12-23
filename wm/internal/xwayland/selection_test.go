@@ -1,15 +1,19 @@
 package xwayland
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/lib/mediatype"
+)
 
 func TestMimesAndTargetsMapBothWays(t *testing.T) {
 	for _, c := range []struct {
 		atom, mime string
 	}{
-		{"UTF8_STRING", "text/plain;charset=utf-8"},
-		{"TEXT", "text/plain"},
-		{"image/png", "image/png"},
-		{"text/uri-list", "text/uri-list"},
+		{"UTF8_STRING", mediatype.UTF8Text},
+		{"TEXT", mediatype.Text},
+		{mediatype.PNG, mediatype.PNG},
+		{mediatype.URIList, mediatype.URIList},
 	} {
 		if got, ok := mimeOf(c.atom); !ok || got != c.mime {
 			t.Errorf("mimeOf(%s) = %q, %v", c.atom, got, ok)

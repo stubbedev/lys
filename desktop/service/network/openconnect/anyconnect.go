@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // AnyConnect (Cisco) gateway authentication, spoken natively over HTTPS.
@@ -122,7 +123,7 @@ func (a *attempt) acPost(body, dhPubkey string) (form acForm, cookie, gwcert str
 	}
 	r, err := a.client.do(a.ctx, request{
 		method:  http.MethodPost,
-		url:     "https://" + a.profile.Gateway + "/",
+		url:     urischeme.HTTPS + a.profile.Gateway + "/",
 		body:    body,
 		timeout: loginTimeout,
 		header:  header,

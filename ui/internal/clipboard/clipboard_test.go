@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -13,16 +14,16 @@ import (
 func TestPickTextMime(t *testing.T) {
 	t.Run("prefers utf-8 plain text", func(t *testing.T) {
 		got := pickTextMime(func(m string) bool {
-			return m == "text/plain" || m == "text/plain;charset=utf-8"
+			return m == mediatype.Text || m == mediatype.UTF8Text
 		})
-		if got != "text/plain;charset=utf-8" {
+		if got != mediatype.UTF8Text {
 			t.Errorf("mime = %q, want the utf-8 variant", got)
 		}
 	})
 
 	t.Run("falls back to plain text", func(t *testing.T) {
-		got := pickTextMime(func(m string) bool { return m == "text/plain" })
-		if got != "text/plain" {
+		got := pickTextMime(func(m string) bool { return m == mediatype.Text })
+		if got != mediatype.Text {
 			t.Errorf("mime = %q, want text/plain", got)
 		}
 	})
@@ -53,7 +54,7 @@ func TestSelectionSurvivesDragOffers(t *testing.T) {
 	c.sess, c.offers = wlsession.Unconnected(), make(map[*wl.DataOffer]*offerMimes)
 	sel := &wl.DataOffer{} // opaque identity; never driven on the wire here
 	selectionMimes := &offerMimes{mimes: make(map[string]bool)}
-	selectionMimes.HandleDataOfferOffer(wl.DataOfferOfferEvent{MimeType: "text/plain;charset=utf-8"})
+	selectionMimes.HandleDataOfferOffer(wl.DataOfferOfferEvent{MimeType: mediatype.UTF8Text})
 	c.offers[sel] = selectionMimes
 	c.HandleDataDeviceSelection(wl.DataDeviceSelectionEvent{Id: sel})
 
@@ -67,7 +68,7 @@ func TestSelectionSurvivesDragOffers(t *testing.T) {
 	if c.selection != sel {
 		t.Errorf("selection = %v, want the selection offer", c.selection)
 	}
-	if got := pickTextMime(func(m string) bool { return c.selectionMimes[m] }); got != "text/plain;charset=utf-8" {
+	if got := pickTextMime(func(m string) bool { return c.selectionMimes[m] }); got != mediatype.UTF8Text {
 		t.Errorf("selection mime = %q, want the utf-8 text type", got)
 	}
 	if c.selectionMimes["application/x-lys-ui-tile"] {
@@ -89,7 +90,7 @@ func TestSendHandlerWritesAndCloses(t *testing.T) {
 	c.content = transfer.Text("clipboard payload")
 	r, w := fdtest.RawPipe(t)
 	defer r.Close()
-	c.HandleDataSourceSend(wl.DataSourceSendEvent{MimeType: "text/plain;charset=utf-8", Fd: w, FdError: nil})
+	c.HandleDataSourceSend(wl.DataSourceSendEvent{MimeType: mediatype.UTF8Text, Fd: w, FdError: nil})
 
 	buf := make([]byte, 64)
 	n, _ := r.Read(buf)

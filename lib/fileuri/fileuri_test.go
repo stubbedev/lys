@@ -1,6 +1,10 @@
 package fileuri
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/lib/urischeme"
+)
 
 func TestPath(t *testing.T) {
 	for uri, want := range map[string]string{
@@ -19,7 +23,7 @@ func TestPath(t *testing.T) {
 			t.Errorf("Path(%q) = %q, %v; want %q", uri, got, ok, want)
 		}
 	}
-	for _, uri := range []string{"https://x/y", "file://host", "/plain", "file://otherhost/etc/passwd", "file:relative", "file://", "file:///a%00b", "File:///a"} {
+	for _, uri := range []string{"https://x/y", "file://host", "/plain", "file://otherhost/etc/passwd", "file:relative", urischeme.File, "file:///a%00b", "File:///a"} {
 		if _, ok := Path(uri); ok {
 			t.Errorf("%q read as a path", uri)
 		}

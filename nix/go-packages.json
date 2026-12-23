@@ -1940,6 +1940,7 @@
   },
   "desktop/argpaths": {
     "imports": [
+      "lib/urischeme",
       "ui/transfer"
     ],
     "external": [
@@ -2020,6 +2021,7 @@
       "desktop/mime",
       "desktop/thumbnail",
       "lib/buildtest",
+      "lib/mediatype",
       "lib/testhome",
       "lib/xdg",
       "mail/body",
@@ -2230,6 +2232,7 @@
       "lib/dbustest",
       "lib/fdtest",
       "lib/i18n",
+      "lib/mediatype",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -2245,6 +2248,7 @@
       "desktop/mime",
       "desktop/tzdb",
       "lib/intconv",
+      "lib/mediatype",
       "lib/third_party/typesetting/fontscan"
     ],
     "external": [
@@ -2858,6 +2862,7 @@
     "imports": [
       "desktop/icons/skpath",
       "lib/lazy",
+      "lib/mediatype",
       "lib/third_party/gomath"
     ],
     "external": [
@@ -2887,6 +2892,7 @@
       "lib/exif",
       "lib/icc",
       "lib/intconv",
+      "lib/mediatype",
       "lib/parallel",
       "lib/render",
       "lib/third_party/jxl"
@@ -3156,6 +3162,9 @@
     ]
   },
   "desktop/mime": {
+    "imports": [
+      "lib/mediatype"
+    ],
     "external": [
       "bufio",
       "bytes",
@@ -3177,6 +3186,9 @@
       "desktop/mime/mimetest"
     ],
     "testExternal": [
+      "go/ast",
+      "go/parser",
+      "go/token",
       "syscall",
       "testing"
     ]
@@ -3199,7 +3211,8 @@
       "lib/intconv",
       "lib/lz4",
       "lib/parallel",
-      "lib/third_party/gomath"
+      "lib/third_party/gomath",
+      "lib/urischeme"
     ],
     "external": [
       "archive/zip",
@@ -3226,7 +3239,8 @@
       "strings"
     ],
     "testImports": [
-      "lib/golden"
+      "lib/golden",
+      "lib/mediatype"
     ],
     "testExternal": [
       "image/color",
@@ -3440,8 +3454,10 @@
       "desktop/opener/openertest",
       "desktop/portal/permissions/permstoretest",
       "lib/dbustest",
+      "lib/mediatype",
       "lib/testhome",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "lib/urischeme"
     ],
     "testExternal": [
       "maps",
@@ -3512,6 +3528,7 @@
     "testImports": [
       "desktop/portal/permissions/permstoretest",
       "lib/dbustest",
+      "lib/mediatype",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -3738,6 +3755,7 @@
       "desktop/offheap",
       "desktop/service/clipboard/historybudget",
       "lib/atomicfile",
+      "lib/mediatype",
       "lib/text",
       "ui/app",
       "ui/transfer"
@@ -3941,6 +3959,7 @@
       "lib/logutil",
       "lib/networkmanager",
       "lib/third_party/godbus",
+      "lib/urischeme",
       "lib/userdb"
     ],
     "external": [
@@ -4029,7 +4048,9 @@
       "desktop/service/network/secrets",
       "desktop/spawn",
       "lib/fileuri",
+      "lib/mediatype",
       "lib/third_party/godbus",
+      "lib/urischeme",
       "lib/xdg"
     ],
     "external": [
@@ -4806,7 +4827,9 @@
       "lib/icons",
       "lib/intconv",
       "lib/media/demux",
+      "lib/mediatype",
       "lib/render",
+      "lib/urischeme",
       "lib/xkb",
       "mail/bodyview",
       "mail/shelf",
@@ -4992,6 +5015,7 @@
       "lib/fileuri",
       "lib/portaldialogs",
       "lib/render",
+      "lib/urischeme",
       "ui/highlight",
       "ui/widget",
       "ui/widget/css"
@@ -5329,6 +5353,7 @@
       "lib/media/demux/demuxtest",
       "lib/media/prores",
       "lib/media/prores/prorestest",
+      "lib/mediatype",
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
@@ -5416,7 +5441,8 @@
   "desktop/vfs": {
     "imports": [
       "lib/dirent",
-      "lib/fileuri"
+      "lib/fileuri",
+      "lib/urischeme"
     ],
     "external": [
       "context",
@@ -5751,7 +5777,8 @@
       "os"
     ],
     "testImports": [
-      "lib/testhome"
+      "lib/testhome",
+      "lib/urischeme"
     ],
     "testExternal": [
       "bytes",
@@ -5768,6 +5795,7 @@
       "desktop/vfs",
       "lib/dbusx",
       "lib/third_party/godbus",
+      "lib/urischeme",
       "ui/transfer"
     ],
     "external": [
@@ -5810,7 +5838,9 @@
       "lib/archive",
       "lib/dbusx",
       "lib/fileuri",
+      "lib/mediatype",
       "lib/third_party/godbus",
+      "lib/urischeme",
       "lib/xdg",
       "lib/xkb",
       "secrets/client",
@@ -5909,6 +5939,7 @@
   "lib/archive": {
     "imports": [
       "lib/lz4",
+      "lib/mediatype",
       "lib/ppmd",
       "lib/sevenzip"
     ],
@@ -6645,6 +6676,9 @@
     ]
   },
   "lib/fileuri": {
+    "imports": [
+      "lib/urischeme"
+    ],
     "external": [
       "fmt",
       "strings"
@@ -7524,6 +7558,7 @@
       "iter"
     ],
     "testImports": [
+      "lib/mediatype",
       "lib/testbuild"
     ],
     "testExternal": [
@@ -8042,6 +8077,7 @@
       "time"
     ]
   },
+  "lib/mediatype": {},
   "lib/memfd": {
     "external": [
       "errors",
@@ -8061,7 +8097,9 @@
   "lib/metafile": {
     "imports": [
       "lib/intconv",
-      "lib/third_party/gomath"
+      "lib/mediatype",
+      "lib/third_party/gomath",
+      "lib/urischeme"
     ],
     "external": [
       "bytes",
@@ -8421,6 +8459,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/mediatype",
       "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/third_party/godbus/introspect",
@@ -10953,6 +10992,7 @@
       "testing"
     ]
   },
+  "lib/urischeme": {},
   "lib/userdb": {
     "external": [
       "bufio",
@@ -12226,6 +12266,8 @@
       "lib/intconv",
       "lib/mailheader",
       "lib/mailpart",
+      "lib/mediatype",
+      "lib/urischeme",
       "mail/envelope"
     ],
     "external": [
@@ -12293,6 +12335,7 @@
     ],
     "testImports": [
       "desktop/config",
+      "lib/mediatype",
       "mail/body/bodytest",
       "ui/fontfiles"
     ],
@@ -12392,6 +12435,7 @@
   },
   "mail/compose": {
     "imports": [
+      "lib/mediatype",
       "mail/body",
       "mail/envelope",
       "mail/header"
@@ -12566,6 +12610,7 @@
       "lib/atomicfile",
       "lib/dbusx",
       "lib/intconv",
+      "lib/mediatype",
       "lib/render",
       "lib/third_party/godbus",
       "lib/xdg",
@@ -12623,6 +12668,7 @@
       "lib/gputest",
       "lib/logtest",
       "lib/testhome",
+      "lib/urischeme",
       "lib/waittest",
       "mail/body/bodytest",
       "shell/shell/filebrowser/browsertest",
@@ -12658,6 +12704,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/mediatype",
       "lib/testhome"
     ],
     "testExternal": [
@@ -12756,8 +12803,10 @@
       "lib/atomicfile",
       "lib/buildtest",
       "lib/dbustest",
+      "lib/mediatype",
       "lib/testhome",
       "lib/third_party/godbus/introspect",
+      "lib/urischeme",
       "lib/waittest",
       "mail/imapsync/imaptest",
       "mail/oauth/oauthtest",
@@ -12788,6 +12837,9 @@
       "unicode",
       "unicode/utf8"
     ],
+    "testImports": [
+      "lib/urischeme"
+    ],
     "testExternal": [
       "slices",
       "testing"
@@ -12795,6 +12847,8 @@
   },
   "mail/oauth": {
     "imports": [
+      "lib/mediatype",
+      "lib/urischeme",
       "mail/security"
     ],
     "external": [
@@ -12829,6 +12883,7 @@
   },
   "mail/oauth/oauthtest": {
     "imports": [
+      "lib/mediatype",
       "mail/oauth"
     ],
     "external": [
@@ -12880,6 +12935,7 @@
   },
   "mail/remote": {
     "imports": [
+      "lib/mediatype",
       "mail/body"
     ],
     "external": [
@@ -12929,6 +12985,7 @@
   },
   "mail/store": {
     "imports": [
+      "lib/urischeme",
       "mail/envelope",
       "mail/mailapi"
     ],
@@ -14599,6 +14656,7 @@
   "secrets/client": {
     "imports": [
       "lib/dbusx",
+      "lib/mediatype",
       "lib/third_party/godbus",
       "secrets/secretbus",
       "secrets/transport"
@@ -14737,6 +14795,7 @@
     "imports": [
       "lib/atomicfile",
       "lib/intconv",
+      "lib/mediatype",
       "lib/timerfd",
       "lib/vaultserver",
       "secrets/internal/argon2id",
@@ -14848,6 +14907,9 @@
       "slices",
       "time"
     ],
+    "testImports": [
+      "lib/mediatype"
+    ],
     "testExternal": [
       "encoding/base64",
       "os",
@@ -14929,6 +14991,7 @@
       "lib/atomicfile",
       "lib/dbusx",
       "lib/logutil",
+      "lib/mediatype",
       "lib/third_party/godbus",
       "lib/timerfd",
       "secrets/control",
@@ -14964,6 +15027,7 @@
     "testImports": [
       "lib/dbustest",
       "lib/testhome",
+      "lib/urischeme",
       "lib/waittest",
       "secrets/client",
       "secrets/internal/deadline/deadlinetest"
@@ -15430,6 +15494,7 @@
       "lib/locale1",
       "lib/logind",
       "lib/logutil",
+      "lib/mediatype",
       "lib/mpris2",
       "lib/pam",
       "lib/pulse/native",
@@ -15965,6 +16030,7 @@
       "desktop/opener/openertest",
       "lib/dbustest",
       "lib/fileuri",
+      "lib/mediatype",
       "lib/srcroot",
       "lib/systemd1",
       "lib/testhome"
@@ -16231,7 +16297,9 @@
   "shell/internal/ipp": {
     "imports": [
       "lib/atomicfile",
-      "lib/intconv"
+      "lib/intconv",
+      "lib/mediatype",
+      "lib/urischeme"
     ],
     "external": [
       "bytes",
@@ -16276,6 +16344,7 @@
   },
   "shell/internal/ipp/ipptest": {
     "imports": [
+      "lib/mediatype",
       "shell/internal/ipp"
     ],
     "external": [
@@ -16408,6 +16477,7 @@
     ],
     "testImports": [
       "desktop/mime",
+      "lib/mediatype",
       "lib/xdg"
     ],
     "testExternal": [
@@ -16564,6 +16634,7 @@
       "lib/gpu",
       "lib/intconv",
       "lib/logind",
+      "lib/mediatype",
       "lib/pipewire",
       "lib/portaldialogs",
       "lib/portalrequest",
@@ -16571,6 +16642,7 @@
       "lib/render",
       "lib/shellbus",
       "lib/third_party/godbus",
+      "lib/urischeme",
       "lib/vinput",
       "lib/wmipc",
       "lib/wmipc/wmclient",
@@ -16964,6 +17036,7 @@
       "desktop/feed",
       "desktop/i18n",
       "lib/third_party/godbus",
+      "lib/urischeme",
       "shell/internal/clock",
       "shell/internal/contentline",
       "shell/service/calendaripc"
@@ -17063,6 +17136,7 @@
       "desktop/feed",
       "lib/dbustest",
       "lib/intconv",
+      "lib/mediatype",
       "lib/shellbus/shellbustest",
       "lib/testbuild",
       "lib/testhome",
@@ -17076,6 +17150,7 @@
   },
   "shell/service/contacts": {
     "imports": [
+      "lib/urischeme",
       "secrets/client",
       "shell/internal/contentline",
       "shell/service/endpoint"
@@ -17113,6 +17188,8 @@
       "desktop/dochelper",
       "desktop/identity",
       "desktop/mime",
+      "lib/mediatype",
+      "lib/urischeme",
       "lib/xdg",
       "shell/service/fileindex",
       "shell/service/launcher"
@@ -17259,6 +17336,9 @@
       "fmt",
       "net",
       "net/url"
+    ],
+    "testImports": [
+      "lib/urischeme"
     ],
     "testExternal": [
       "testing"
@@ -17721,9 +17801,11 @@
       "lib/fdtest",
       "lib/fileuri",
       "lib/logtest",
+      "lib/mediatype",
       "lib/sockdir",
       "lib/testbuild",
       "lib/testhome",
+      "lib/urischeme",
       "shell/service/fileindex/fileindextest",
       "shell/service/launcher/launchertest"
     ],
@@ -17818,6 +17900,7 @@
       "lib/peercred",
       "lib/recentfiles",
       "lib/third_party/gomath",
+      "lib/urischeme",
       "lib/wallclock",
       "lib/wmipc",
       "lib/xdg",
@@ -17918,6 +18001,7 @@
       "desktop/terminal",
       "lib/fdtest",
       "lib/logtest",
+      "lib/mediatype",
       "lib/statusnotifier",
       "lib/testbuild",
       "lib/waittest",
@@ -17946,6 +18030,7 @@
       "slices"
     ],
     "testImports": [
+      "lib/mediatype",
       "lib/testhome",
       "shell/internal/apptest",
       "shell/internal/keytest",
@@ -18177,7 +18262,8 @@
       "lib/dbusx",
       "lib/logutil",
       "lib/shellbus",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "lib/urischeme"
     ],
     "external": [
       "context",
@@ -18922,6 +19008,7 @@
   },
   "shell/service/translate": {
     "imports": [
+      "lib/mediatype",
       "shell/service/endpoint"
     ],
     "external": [
@@ -19319,6 +19406,7 @@
       "lib/intconv",
       "lib/logind",
       "lib/logutil",
+      "lib/mediatype",
       "lib/networkmanager",
       "lib/portaldialogs",
       "lib/portalrequest",
@@ -19326,6 +19414,7 @@
       "lib/shellbus",
       "lib/third_party/godbus",
       "lib/upower",
+      "lib/urischeme",
       "lib/wallclock",
       "lib/wlr",
       "lib/wmipc",
@@ -19685,6 +19774,7 @@
       "lib/atomicfile",
       "lib/fileuri",
       "lib/intconv",
+      "lib/mediatype",
       "lib/recentfiles",
       "lib/render",
       "lib/text",
@@ -19737,6 +19827,7 @@
       "lib/logtest",
       "lib/testbuild",
       "lib/testhome",
+      "lib/urischeme",
       "lib/waittest",
       "lib/wmipc",
       "shell/service/udisks/udiskstest",
@@ -19792,6 +19883,7 @@
       "desktop/vfs",
       "desktop/vfs/localcopy",
       "lib/fileuri",
+      "lib/mediatype",
       "lib/portaldialogs",
       "lib/render",
       "shell/internal/statefile",
@@ -19826,6 +19918,7 @@
       "desktop/shell/treetest",
       "desktop/vfs/vfstest",
       "lib/testhome",
+      "lib/urischeme",
       "lib/waittest",
       "lib/xkb",
       "shell/internal/apptest",
@@ -19917,6 +20010,7 @@
       "lib/capture",
       "lib/fdtest",
       "lib/logtest",
+      "lib/mediatype",
       "lib/motion",
       "lib/testbuild",
       "lib/testhome",
@@ -20188,6 +20282,7 @@
       "desktop/mime",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
+      "lib/mediatype",
       "lib/testhome",
       "lib/waittest",
       "lib/xdg",
@@ -20247,6 +20342,7 @@
       "lib/atomicfile",
       "lib/fileuri",
       "lib/intconv",
+      "lib/mediatype",
       "lib/portaldialogs",
       "lib/render",
       "lib/xdg",
@@ -20291,6 +20387,7 @@
       "lib/dbustest",
       "lib/logtest",
       "lib/testhome",
+      "lib/urischeme",
       "lib/waittest",
       "lib/xkb",
       "shell/internal/apptest",
@@ -20352,6 +20449,7 @@
       "lib/capture",
       "lib/gputest",
       "lib/logtest",
+      "lib/mediatype",
       "lib/testhome",
       "lib/vinput",
       "lib/waittest",
@@ -20545,6 +20643,7 @@
     "imports": [
       "desktop/config",
       "desktop/shell/layers",
+      "lib/mediatype",
       "lib/render",
       "lib/xkb",
       "shell/internal/clock",
@@ -21126,6 +21225,7 @@
       "lib/fdtest",
       "lib/gputest",
       "lib/media/demux",
+      "lib/mediatype",
       "lib/testbuild",
       "lib/testhome",
       "lib/third_party/typesetting/fontscan",
@@ -21280,6 +21380,7 @@
   },
   "ui/cmd/lys-ui-dnd": {
     "imports": [
+      "lib/mediatype",
       "lib/render",
       "lib/xkb",
       "ui/app",
@@ -21313,6 +21414,7 @@
       "lib/atomicfile",
       "lib/capture",
       "lib/render",
+      "lib/urischeme",
       "lib/vinput",
       "ui/app",
       "ui/component",
@@ -21887,6 +21989,7 @@
   "ui/internal/clipboard": {
     "imports": [
       "lib/debug",
+      "lib/mediatype",
       "lib/third_party/wayland/wl",
       "lib/wlr",
       "ui/internal/wlsession",
@@ -21954,6 +22057,7 @@
     ],
     "testImports": [
       "lib/fdtest",
+      "lib/mediatype",
       "lib/waittest"
     ],
     "testExternal": [
@@ -21979,6 +22083,7 @@
     ],
     "testImports": [
       "lib/fdtest",
+      "lib/mediatype",
       "lib/waittest"
     ],
     "testExternal": [
@@ -22316,6 +22421,7 @@
       "lib/fileuri",
       "lib/intconv",
       "lib/logutil",
+      "lib/mediatype",
       "lib/motion",
       "lib/render",
       "lib/third_party/gomath",
@@ -22481,6 +22587,7 @@
       "lib/third_party/wayland/wl",
       "lib/third_party/wayland/wlclient",
       "lib/third_party/wayland/xdg",
+      "lib/urischeme",
       "lib/wlr",
       "lib/xcursor",
       "lib/xdg",
@@ -22659,7 +22766,8 @@
   },
   "ui/transfer": {
     "imports": [
-      "lib/fileuri"
+      "lib/fileuri",
+      "lib/mediatype"
     ],
     "external": [
       "bytes",
@@ -22723,9 +22831,11 @@
       "lib/intern",
       "lib/logutil",
       "lib/lru",
+      "lib/mediatype",
       "lib/render",
       "lib/text",
       "lib/third_party/gomath",
+      "lib/urischeme",
       "lib/xdg",
       "lib/xkb",
       "ui/anim",
@@ -22805,6 +22915,9 @@
   },
   "ui/widget/css": {},
   "ui/widget/richtext": {
+    "imports": [
+      "lib/urischeme"
+    ],
     "external": [
       "errors",
       "fmt",
@@ -22885,6 +22998,7 @@
       "lib/exif",
       "lib/fileuri",
       "lib/media/demux",
+      "lib/mediatype",
       "lib/render",
       "lib/xdg",
       "shell/shell/filebrowser",
@@ -23005,6 +23119,7 @@
       "lib/dbustest",
       "lib/fdtest",
       "lib/logind/logindtest",
+      "lib/mediatype",
       "lib/portalrequest",
       "lib/statusnotifier",
       "lib/testhome",
@@ -23540,6 +23655,7 @@
       "unsafe"
     ],
     "testImports": [
+      "lib/mediatype",
       "lib/testhome",
       "lib/udmabuf",
       "lib/waittest",
@@ -23879,12 +23995,14 @@
       "lib/gpu",
       "lib/icontheme",
       "lib/logind",
+      "lib/mediatype",
       "lib/render",
       "lib/statusnotifier",
       "lib/testbuild",
       "lib/testhome",
       "lib/third_party/godbus",
       "lib/udmabuf",
+      "lib/urischeme",
       "lib/vinput",
       "lib/wmipc/wmclient",
       "lib/xcursor",
@@ -25245,6 +25363,7 @@
       "strings"
     ],
     "testImports": [
+      "lib/mediatype",
       "lib/testhome",
       "wm/internal/protocol/client/wayland",
       "wm/internal/protocol/server/cursorshape",
@@ -25976,6 +26095,7 @@
   },
   "wm/internal/xwayland": {
     "imports": [
+      "lib/mediatype",
       "wm/internal/data",
       "wm/internal/handover",
       "wm/internal/loop",

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/ipc"
@@ -178,7 +179,7 @@ func dragFromTheFirstOutput(t *testing.T, h *Harness, by dragDriver, icon func(*
 	t.Helper()
 	a := join(t, h, "a")
 	by.press(t, h, a)
-	dragged := a.c.DataSource(map[string]string{"text/plain": "x"})
+	dragged := a.c.DataSource(map[string]string{mediatype.Text: "x"})
 	s := icon(a)
 	if err := errors.Join(dragged.Data.SetActions(cw.WlDataDeviceManagerDndActionCopy), a.cb.Device.StartDrag(dragged.Data, a.w.Surface, s, a.in.Press)); err != nil {
 		t.Fatal(err)

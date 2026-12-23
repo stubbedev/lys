@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/htmlview"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/body/bodytest"
 	"github.com/stubbedev/lys/ui/fontfiles"
@@ -91,7 +92,7 @@ func TestABlockedRemotePictureKeepsItsSizedBox(t *testing.T) {
 }
 
 func TestAMessageFileListsItsAttachmentsAndHandsEachOver(t *testing.T) {
-	eml := bodytest.Attaching("notes.txt", "text/plain", []byte("Attached notes"))
+	eml := bodytest.Attaching("notes.txt", mediatype.Text, []byte("Attached notes"))
 	m, err := File(context.Background(), bytes.NewReader(eml), layout(t))
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +107,7 @@ func TestAMessageFileListsItsAttachmentsAndHandsEachOver(t *testing.T) {
 }
 
 func TestAnAttachmentTheMessageDoesNotHoldIsRefused(t *testing.T) {
-	eml := bodytest.Attaching("notes.txt", "text/plain", []byte("Attached notes"))
+	eml := bodytest.Attaching("notes.txt", mediatype.Text, []byte("Attached notes"))
 	if _, err := Attachment(context.Background(), bytes.NewReader(eml), "9"); !errors.Is(err, body.ErrNoPart) {
 		t.Errorf("a part the message does not hold: %v, want ErrNoPart", err)
 	}

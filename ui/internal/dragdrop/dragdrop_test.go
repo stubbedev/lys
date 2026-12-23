@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
@@ -152,9 +153,9 @@ func newTestController() *Controller {
 func TestOfferMimesCollectInOrder(t *testing.T) {
 	m := &offerMimes{}
 	m.HandleDataOfferOffer(wl.DataOfferOfferEvent{MimeType: "application/x-lys-ui-row"})
-	m.HandleDataOfferOffer(wl.DataOfferOfferEvent{MimeType: "text/plain"})
+	m.HandleDataOfferOffer(wl.DataOfferOfferEvent{MimeType: mediatype.Text})
 	got := m.mimes
-	if len(got) != 2 || got[0] != "application/x-lys-ui-row" || got[1] != "text/plain" {
+	if len(got) != 2 || got[0] != "application/x-lys-ui-row" || got[1] != mediatype.Text {
 		t.Errorf("mimes = %v, want advertised order", got)
 	}
 }
@@ -367,7 +368,7 @@ func TestStartDragHappyPath(t *testing.T) {
 	err := c.StartDrag(StartConfig{
 		Origin: origin, Icon: icon, GrabSerial: 1234,
 		Content: transfer.Drag{
-			Content: transfer.Content{Mimes: []string{"application/x-lys-ui-tile", "text/plain"}, Write: fakeWriter},
+			Content: transfer.Content{Mimes: []string{"application/x-lys-ui-tile", mediatype.Text}, Write: fakeWriter},
 			OnDone:  func(transfer.Action) { done++ },
 		},
 	})
@@ -376,7 +377,7 @@ func TestStartDragHappyPath(t *testing.T) {
 	}
 
 	// The offered mimes, best first.
-	if len(src.offers) != 2 || src.offers[0] != "application/x-lys-ui-tile" || src.offers[1] != "text/plain" {
+	if len(src.offers) != 2 || src.offers[0] != "application/x-lys-ui-tile" || src.offers[1] != mediatype.Text {
 		t.Errorf("offered %v, want the content's mimes in order", src.offers)
 	}
 	// Version 3 declares the copy action on the source.
@@ -637,10 +638,10 @@ func TestBindRoutesThroughSession(t *testing.T) {
 
 func TestSourceSendWritesAndCloses(t *testing.T) {
 	c := newTestController()
-	c.srcData = transfer.Drag{Mimes: []string{"text/plain"}, Write: fakeWriter}
+	c.srcData = transfer.Drag{Mimes: []string{mediatype.Text}, Write: fakeWriter}
 	r, w := fdtest.RawPipe(t)
 	defer r.Close()
-	c.HandleDataSourceSend(wl.DataSourceSendEvent{MimeType: "text/plain", Fd: w})
+	c.HandleDataSourceSend(wl.DataSourceSendEvent{MimeType: mediatype.Text, Fd: w})
 
 	buf := make([]byte, 64)
 	n, _ := r.Read(buf)
@@ -655,7 +656,7 @@ func TestSourceSendWritesAndCloses(t *testing.T) {
 	c2 := newTestController()
 	r2, w2 := fdtest.RawPipe(t)
 	defer r2.Close()
-	c2.HandleDataSourceSend(wl.DataSourceSendEvent{MimeType: "text/plain", Fd: w2})
+	c2.HandleDataSourceSend(wl.DataSourceSendEvent{MimeType: mediatype.Text, Fd: w2})
 	if n, err := r2.Read(buf); n != 0 || !errors.Is(err, io.EOF) {
 		t.Errorf("a send without content read %d bytes, %v; want EOF", n, err)
 	}

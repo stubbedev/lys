@@ -14,6 +14,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // jpegQuality is the offered JPEG's quality: the image editors that
@@ -37,8 +38,8 @@ func Image(img image.Image) (Content, error) {
 	if err := jpeg.Encode(&j, flat, &jpeg.Options{Quality: jpegQuality}); err != nil {
 		return Content{}, fmt.Errorf("transfer: encode jpeg: %w", err)
 	}
-	return Payloads([]string{MimePNG, MimeJPEG}, map[string][]byte{
-		MimePNG: p.Bytes(), MimeJPEG: j.Bytes(),
+	return Payloads([]string{mediatype.PNG, mediatype.JPEG}, map[string][]byte{
+		mediatype.PNG: p.Bytes(), mediatype.JPEG: j.Bytes(),
 	}), nil
 }
 
@@ -50,7 +51,7 @@ func URIs(uris ...string) Content {
 		list.WriteString(u)
 		list.WriteString("\r\n")
 	}
-	return Merge(Bytes(MimeURIList, []byte(list.String())), Text(strings.Join(uris, "\n")))
+	return Merge(Bytes(mediatype.URIList, []byte(list.String())), Text(strings.Join(uris, "\n")))
 }
 
 // Files is local paths as a uri list of file URIs - what a file
@@ -82,7 +83,7 @@ func URIPath(uri string) (string, bool) { return fileuri.Path(uri) }
 
 // HTML is formatted text: html for rich targets, plain for the rest.
 func HTML(html, plain string) Content {
-	return Merge(Bytes(MimeHTML, []byte(html)), Text(plain))
+	return Merge(Bytes(mediatype.HTML, []byte(html)), Text(plain))
 }
 
 // ParseURIList reads a uri list: one uri per line, comment lines

@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/eis"
 	"github.com/stubbedev/lys/lib/eis/eistest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -275,7 +276,7 @@ func TestRemoteDesktopSharesScreensAndClipboard(t *testing.T) {
 		t.Errorf("streams = %+v", streams)
 	}
 	var fd dbus.UnixFD
-	if err := r.obj.Call(ClipboardIface+".SelectionRead", 0, sessA, "text/plain").Store(&fd); err != nil {
+	if err := r.obj.Call(ClipboardIface+".SelectionRead", 0, sessA, mediatype.Text).Store(&fd); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := io.ReadAll(os.NewFile(uintptr(fd), "read"))

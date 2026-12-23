@@ -9,6 +9,7 @@ import (
 	"slices"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -66,14 +67,14 @@ func (p primarySelection) read(ctx context.Context) (search.Selected, error) {
 				send(nil, fmt.Errorf("read the primary selection as %s: %w", mime, err))
 			}
 		}
-		if !has(transfer.MimeURIList) {
+		if !has(mediatype.URIList) {
 			readText()
 			return
 		}
 		var buf bytes.Buffer
-		if err := offer.ReadTo(transfer.MimeURIList, primarySelectionMaxBytes, &buf, func(_ int64, err error) {
+		if err := offer.ReadTo(mediatype.URIList, primarySelectionMaxBytes, &buf, func(_ int64, err error) {
 			if err != nil {
-				send(nil, fmt.Errorf("read the primary selection as %s: %w", transfer.MimeURIList, err))
+				send(nil, fmt.Errorf("read the primary selection as %s: %w", mediatype.URIList, err))
 				return
 			}
 			if sel, ok := parsePrimaryFiles(buf.Bytes()); ok {
@@ -82,7 +83,7 @@ func (p primarySelection) read(ctx context.Context) (search.Selected, error) {
 			}
 			readText()
 		}); err != nil {
-			send(nil, fmt.Errorf("read the primary selection as %s: %w", transfer.MimeURIList, err))
+			send(nil, fmt.Errorf("read the primary selection as %s: %w", mediatype.URIList, err))
 		}
 	})
 	select {

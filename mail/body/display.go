@@ -9,6 +9,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 const (
@@ -23,13 +26,13 @@ const (
 
 var shownFields = []string{"From", "To", "Cc", "Date", "Subject"}
 
-var pictures = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
+var pictures = []string{mediatype.PNG, mediatype.JPEG, mediatype.GIF, mediatype.WebP}
 
 func IsPicture(media string) bool { return slices.Contains(pictures, media) }
 
 func isPictureData(v string) bool {
 	v = strings.ToLower(v)
-	return slices.ContainsFunc(pictures, func(p string) bool { return strings.HasPrefix(v, "data:"+p) })
+	return slices.ContainsFunc(pictures, func(p string) bool { return strings.HasPrefix(v, urischeme.Data+p) })
 }
 
 type Resource struct {
@@ -154,7 +157,7 @@ func Show(raw []byte, resources []Resource) (Display, error) {
 		}
 	}
 	d.field("MIME-Version", "1.0")
-	text := mime.FormatMediaType("text/plain", map[string]string{"charset": "utf-8"})
+	text := mime.FormatMediaType(mediatype.Text, map[string]string{"charset": "utf-8"})
 	if w.html == nil {
 		d.field("Content-Type", text)
 		d.field("Content-Transfer-Encoding", "base64")
@@ -170,9 +173,9 @@ func Show(raw []byte, resources []Resource) (Display, error) {
 	if err != nil {
 		return Display{}, fmt.Errorf("%w: its HTML: %w", ErrDamaged, err)
 	}
-	d.field("Content-Type", mime.FormatMediaType("multipart/related", map[string]string{"boundary": boundary, "type": "text/html"}))
+	d.field("Content-Type", mime.FormatMediaType(mediatype.Related, map[string]string{"boundary": boundary, "type": mediatype.HTML}))
 	d.buf.WriteString("\r\n")
-	d.part(mime.FormatMediaType("text/html", map[string]string{"charset": "utf-8"}), "", s.markup)
+	d.part(mime.FormatMediaType(mediatype.HTML, map[string]string{"charset": "utf-8"}), "", s.markup)
 	drawn := map[string]bool{}
 	for _, in := range w.inline {
 		if s.cids[in.cid] && ValidContentID(in.cid) && IsPicture(in.media) {

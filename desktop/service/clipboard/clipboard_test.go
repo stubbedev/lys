@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/service/clipboard/historybudget"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -207,7 +208,7 @@ func ids(c *Clipboard) []uint64 {
 
 func TestAForeignCopyIsReadUnderItsBestMimeAndRemembered(t *testing.T) {
 	c, dev := newTestClipboard(t, nil)
-	offer := &fakeOffer{mimes: []string{"text/plain", URIListMime}}
+	offer := &fakeOffer{mimes: []string{mediatype.Text, URIListMime}}
 
 	dev.announce(offer)
 	offer.finish("file:///tmp/a\n")
@@ -226,8 +227,8 @@ func TestAForeignCopyIsReadUnderItsBestMimeAndRemembered(t *testing.T) {
 func TestSelectionsThatMustNotBeReadAreNot(t *testing.T) {
 	c, dev := newTestClipboard(t, nil)
 	cases := map[string]*fakeOffer{
-		"own":       {mimes: []string{textMime}, own: true},
-		"sensitive": {mimes: []string{textMime, "x-kde-passwordManagerHint"}},
+		"own":       {mimes: []string{mediatype.UTF8Text}, own: true},
+		"sensitive": {mimes: []string{mediatype.UTF8Text, "x-kde-passwordManagerHint"}},
 		"empty":     {},
 	}
 	for name, offer := range cases {
@@ -244,8 +245,8 @@ func TestSelectionsThatMustNotBeReadAreNot(t *testing.T) {
 
 func TestReadsAreRecordedInSelectionOrder(t *testing.T) {
 	c, dev := newTestClipboard(t, nil)
-	slow := &fakeOffer{mimes: []string{textMime}}
-	quick := &fakeOffer{mimes: []string{textMime}}
+	slow := &fakeOffer{mimes: []string{mediatype.UTF8Text}}
+	quick := &fakeOffer{mimes: []string{mediatype.UTF8Text}}
 
 	dev.announce(slow)
 	dev.announce(quick)
@@ -262,9 +263,9 @@ func TestReadsAreRecordedInSelectionOrder(t *testing.T) {
 
 func TestAFailedReadIsSkippedWithoutBlockingTheNext(t *testing.T) {
 	c, dev := newTestClipboard(t, nil)
-	broken := &fakeOffer{mimes: []string{textMime}}
-	refused := &fakeOffer{mimes: []string{textMime}, readErr: errors.New("gone")}
-	fine := &fakeOffer{mimes: []string{textMime}}
+	broken := &fakeOffer{mimes: []string{mediatype.UTF8Text}}
+	refused := &fakeOffer{mimes: []string{mediatype.UTF8Text}, readErr: errors.New("gone")}
+	fine := &fakeOffer{mimes: []string{mediatype.UTF8Text}}
 
 	dev.announce(broken)
 	dev.announce(refused)
@@ -282,10 +283,10 @@ func TestAFailedReadIsSkippedWithoutBlockingTheNext(t *testing.T) {
 
 func TestCopyPutsAnEntryBackUnderItsOwnMime(t *testing.T) {
 	c, dev := newTestClipboard(t, nil)
-	png := &fakeOffer{mimes: []string{"image/png"}}
+	png := &fakeOffer{mimes: []string{mediatype.PNG}}
 	dev.announce(png)
 	png.finish("\x89PNG")
-	text := &fakeOffer{mimes: []string{textMime}}
+	text := &fakeOffer{mimes: []string{mediatype.UTF8Text}}
 	dev.announce(text)
 	text.finish("hello")
 	before := mimesOf(c.history)
@@ -294,10 +295,10 @@ func TestCopyPutsAnEntryBackUnderItsOwnMime(t *testing.T) {
 		t.Fatal("Copy of a remembered entry reported false")
 	}
 
-	if len(dev.claims) != 1 || !slices.Equal(dev.claims[0].src.Mimes, []string{"image/png"}) {
+	if len(dev.claims) != 1 || !slices.Equal(dev.claims[0].src.Mimes, []string{mediatype.PNG}) {
 		t.Fatalf("claims = %+v", dev.claims)
 	}
-	if got := dev.claims[0].paste(t, "image/png"); got != "\x89PNG" {
+	if got := dev.claims[0].paste(t, mediatype.PNG); got != "\x89PNG" {
 		t.Fatalf("served %q", got)
 	}
 	// A restore is not a new copy: the order is unchanged.
@@ -308,13 +309,13 @@ func TestCopyPutsAnEntryBackUnderItsOwnMime(t *testing.T) {
 
 func TestCopyingTextOffersEveryTextAlias(t *testing.T) {
 	c, dev := newTestClipboard(t, nil)
-	offer := &fakeOffer{mimes: []string{"STRING", textMime}}
+	offer := &fakeOffer{mimes: []string{"STRING", mediatype.UTF8Text}}
 	dev.announce(offer)
 	offer.finish("hi")
 
 	c.Copy(ids(c)[0])
 
-	if got := dev.claims[0].src.Mimes; got[0] != textMime || len(got) != len(transfer.TextMimes()) {
+	if got := dev.claims[0].src.Mimes; got[0] != mediatype.UTF8Text || len(got) != len(transfer.TextMimes()) {
 		t.Fatalf("offered %v", got)
 	}
 	if got := dev.claims[0].paste(t, "STRING"); got != "hi" {
@@ -326,13 +327,13 @@ func TestCopyingTextOffersEveryTextAlias(t *testing.T) {
 // remembered.
 func TestACopyAfterARestoreIsRememberedAgain(t *testing.T) {
 	c, dev := newTestClipboard(t, nil)
-	first := &fakeOffer{mimes: []string{textMime}}
+	first := &fakeOffer{mimes: []string{mediatype.UTF8Text}}
 	dev.announce(first)
 	first.finish("one")
 	c.Copy(ids(c)[0])
-	dev.announce(&fakeOffer{mimes: []string{textMime}, own: true})
+	dev.announce(&fakeOffer{mimes: []string{mediatype.UTF8Text}, own: true})
 
-	next := &fakeOffer{mimes: []string{textMime}}
+	next := &fakeOffer{mimes: []string{mediatype.UTF8Text}}
 	dev.announce(next)
 	next.finish("two")
 
@@ -343,8 +344,8 @@ func TestACopyAfterARestoreIsRememberedAgain(t *testing.T) {
 
 func TestPutClaimsEveryMimeServesEveryReaderAndRemembersTheBest(t *testing.T) {
 	c, dev := newTestClipboard(t, nil)
-	content := transfer.Payloads([]string{"image/png", "image/jpeg"}, map[string][]byte{
-		"image/png": []byte("\x89PNG shot"), "image/jpeg": []byte("\xff\xd8 shot"),
+	content := transfer.Payloads([]string{mediatype.PNG, mediatype.JPEG}, map[string][]byte{
+		mediatype.PNG: []byte("\x89PNG shot"), mediatype.JPEG: []byte("\xff\xd8 shot"),
 	})
 
 	if _, err := c.Put(content); err != nil {
@@ -356,11 +357,11 @@ func TestPutClaimsEveryMimeServesEveryReaderAndRemembersTheBest(t *testing.T) {
 		t.Fatalf("claims = %+v", dev.claims)
 	}
 	for range 3 {
-		if got := dev.claims[0].paste(t, "image/png"); got != "\x89PNG shot" {
+		if got := dev.claims[0].paste(t, mediatype.PNG); got != "\x89PNG shot" {
 			t.Fatalf("a reader of image/png got %q", got)
 		}
 	}
-	if got := dev.claims[0].paste(t, "image/jpeg"); got != "\xff\xd8 shot" {
+	if got := dev.claims[0].paste(t, mediatype.JPEG); got != "\xff\xd8 shot" {
 		t.Fatalf("a reader of image/jpeg got %q", got)
 	}
 	if got := mimesOf(c.history); !slices.Equal(got, []string{"image/png=\x89PNG shot"}) {
@@ -375,7 +376,7 @@ func TestPutReportsAFailedClaimAndRemembersNothing(t *testing.T) {
 	c, dev := newTestClipboard(t, nil)
 	dev.claimErr = app.ErrDataControlFinished
 
-	_, err := c.Put(transfer.Bytes("image/png", []byte("\x89PNG")))
+	_, err := c.Put(transfer.Bytes(mediatype.PNG, []byte("\x89PNG")))
 
 	if !errors.Is(err, app.ErrDataControlFinished) {
 		t.Fatalf("Put = %v, want the claim's error", err)
@@ -395,7 +396,7 @@ func TestPutOfSensitiveContentIsServedButNotRemembered(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := dev.claims[0].paste(t, textMime); got != "hunter2" {
+	if got := dev.claims[0].paste(t, mediatype.UTF8Text); got != "hunter2" {
 		t.Fatalf("served %q", got)
 	}
 	if c.history.Len() != 0 {
@@ -417,7 +418,7 @@ func TestCopyOfAGoneEntryClaimsNothing(t *testing.T) {
 func TestForgetAndClear(t *testing.T) {
 	c, dev := newTestClipboard(t, nil)
 	for _, s := range []string{"a", "b", "c"} {
-		o := &fakeOffer{mimes: []string{textMime}}
+		o := &fakeOffer{mimes: []string{mediatype.UTF8Text}}
 		dev.announce(o)
 		o.finish(s)
 	}
@@ -440,7 +441,7 @@ func TestForgetAndClear(t *testing.T) {
 
 func TestAClaimFailureIsNotFatal(t *testing.T) {
 	c, dev := newTestClipboard(t, nil)
-	offer := &fakeOffer{mimes: []string{textMime}}
+	offer := &fakeOffer{mimes: []string{mediatype.UTF8Text}}
 	dev.announce(offer)
 	offer.finish("x")
 	dev.claimErr = errors.New("finished")
@@ -456,7 +457,7 @@ func TestAClaimFailureIsNotFatal(t *testing.T) {
 func TestAZeroSizeHistoryReadsNothing(t *testing.T) {
 	h := mustHistory(t, 10, 0, 0)
 	_, dev := newTestClipboard(t, h)
-	offer := &fakeOffer{mimes: []string{textMime}}
+	offer := &fakeOffer{mimes: []string{mediatype.UTF8Text}}
 
 	dev.announce(offer)
 
@@ -488,16 +489,16 @@ func (p *blockingPipe) Write(b []byte) (int, error) {
 func TestARestoredEntryStillPastesAfterTheHistoryDropsIt(t *testing.T) {
 	h := mustHistory(t, 1, historybudget.MaxEntryBytes, historybudget.MaxEntryBytes)
 	c, dev := newTestClipboard(t, h)
-	remember(dev, "image/png", "\x89PNG one")
+	remember(dev, mediatype.PNG, "\x89PNG one")
 	c.Copy(ids(c)[0])
 
-	remember(dev, textMime, "newer")
+	remember(dev, mediatype.UTF8Text, "newer")
 	c.ClearUnpinned()
 
 	if n := live(h); n != 1 {
 		t.Fatalf("%d allocations while the claim serves the dropped entry, want 1", n)
 	}
-	if got := dev.claims[0].paste(t, "image/png"); got != "\x89PNG one" {
+	if got := dev.claims[0].paste(t, mediatype.PNG); got != "\x89PNG one" {
 		t.Fatalf("pasted %q after the history dropped the entry", got)
 	}
 	if n := live(h); n != 1 {
@@ -513,10 +514,10 @@ func TestARestoredEntryStillPastesAfterTheHistoryDropsIt(t *testing.T) {
 func TestAPasteInFlightOutlivesItsClaimAndEntry(t *testing.T) {
 	h := mustHistory(t, 1, historybudget.MaxEntryBytes, historybudget.MaxEntryBytes)
 	c, dev := newTestClipboard(t, h)
-	remember(dev, textMime, "in flight")
+	remember(dev, mediatype.UTF8Text, "in flight")
 	c.Copy(ids(c)[0])
 	w := &blockingPipe{closed: make(chan struct{}), started: make(chan struct{}), proceed: make(chan struct{})}
-	dev.claims[0].src.Send(textMime, w)
+	dev.claims[0].src.Send(mediatype.UTF8Text, w)
 	<-w.started
 
 	c.ClearUnpinned()
@@ -538,8 +539,8 @@ func TestAPasteInFlightOutlivesItsClaimAndEntry(t *testing.T) {
 func TestARestoreReplacedByAnotherFreesTheFirst(t *testing.T) {
 	h := mustHistory(t, 2, historybudget.MaxEntryBytes, historybudget.MaxEntryBytes)
 	c, dev := newTestClipboard(t, h)
-	remember(dev, textMime, "one")
-	remember(dev, textMime, "two")
+	remember(dev, mediatype.UTF8Text, "one")
+	remember(dev, mediatype.UTF8Text, "two")
 	first := ids(c)
 	c.Copy(first[1])
 	c.Forget(first[1])
@@ -557,7 +558,7 @@ func TestARestoreReplacedByAnotherFreesTheFirst(t *testing.T) {
 func TestAFailedClaimLetsGoOfTheEntry(t *testing.T) {
 	h := mustHistory(t, 2, historybudget.MaxEntryBytes, historybudget.MaxEntryBytes)
 	c, dev := newTestClipboard(t, h)
-	remember(dev, textMime, "x")
+	remember(dev, mediatype.UTF8Text, "x")
 	dev.claimErr = errors.New("finished")
 
 	c.Copy(ids(c)[0])
@@ -571,10 +572,10 @@ func TestAFailedClaimLetsGoOfTheEntry(t *testing.T) {
 func TestCloseFreesTheHistoryAndTheRestoredEntry(t *testing.T) {
 	h := mustHistory(t, 4, historybudget.MaxEntryBytes, historybudget.MaxEntryBytes)
 	c, dev := newTestClipboard(t, h)
-	remember(dev, textMime, "one")
-	remember(dev, "image/png", "\x89PNG")
+	remember(dev, mediatype.UTF8Text, "one")
+	remember(dev, mediatype.PNG, "\x89PNG")
 	c.Copy(ids(c)[1])
-	pending := &fakeOffer{mimes: []string{textMime}}
+	pending := &fakeOffer{mimes: []string{mediatype.UTF8Text}}
 	dev.announce(pending)
 
 	c.Close()
@@ -586,7 +587,7 @@ func TestCloseFreesTheHistoryAndTheRestoredEntry(t *testing.T) {
 		t.Fatal("Close did not give the selection up")
 	}
 	pending.finish("late")
-	late := &fakeOffer{mimes: []string{textMime}}
+	late := &fakeOffer{mimes: []string{mediatype.UTF8Text}}
 	dev.announce(late)
 	if live(h) != 0 || len(late.asked) != 0 {
 		t.Fatal("the clipboard recorded after Close")
@@ -597,7 +598,7 @@ func TestSetBudgetEvictsOldestFirst(t *testing.T) {
 	h := mustHistory(t, 8, 4, 12)
 	c, dev := newTestClipboard(t, h)
 	for _, s := range []string{"aaaa", "bbbb", "cccc"} {
-		remember(dev, textMime, s)
+		remember(dev, mediatype.UTF8Text, s)
 	}
 	b, err := historybudget.NewBudget(historybudget.MinBudgetMiB)
 	if err != nil {
@@ -640,7 +641,7 @@ func storedBytes(t *testing.T, h *History) (string, []byte) {
 // byte, text (judged for whitespace) and binary alike.
 func TestAReceivedSelectionNeverLandsOnTheGoHeap(t *testing.T) {
 	const size = 4 << 20
-	for _, mime := range []string{textMime, "image/png"} {
+	for _, mime := range []string{mediatype.UTF8Text, mediatype.PNG} {
 		h := defaultHistory(t)
 		_, dev := newTestClipboard(t, h)
 		data := selection(size)
@@ -667,7 +668,7 @@ func TestAReceivedSelectionNeverLandsOnTheGoHeap(t *testing.T) {
 func TestABrokenTransferFreesItsPartialBytes(t *testing.T) {
 	h := defaultHistory(t)
 	c, dev := newTestClipboard(t, h)
-	offer := &fakeOffer{mimes: []string{"image/png"}}
+	offer := &fakeOffer{mimes: []string{mediatype.PNG}}
 	dev.announce(offer)
 	n, err := offer.write(selection(200 << 10))
 	if err != nil || live(h) != 1 {
@@ -686,7 +687,7 @@ func TestAnOverCapSelectionIsFreedAndRefusedWhole(t *testing.T) {
 	const capBytes = 64 << 10
 	h := mustHistory(t, 4, capBytes, capBytes)
 	c, dev := newTestClipboard(t, h)
-	big := &fakeOffer{mimes: []string{"image/png"}}
+	big := &fakeOffer{mimes: []string{mediatype.PNG}}
 	dev.announce(big)
 	n, err := big.write(selection(capBytes + 1))
 	if !errors.Is(err, app.ErrTransferTooLarge) || n != capBytes || live(h) != 1 {
@@ -698,7 +699,7 @@ func TestAnOverCapSelectionIsFreedAndRefusedWhole(t *testing.T) {
 	}
 
 	exact := selection(capBytes)
-	remember(dev, "image/png", string(exact))
+	remember(dev, mediatype.PNG, string(exact))
 	if _, b := storedBytes(t, h); !bytes.Equal(b, exact) || live(h) != 1 {
 		t.Fatalf("a selection of exactly the cap: %d bytes stored, %d allocations", len(b), live(h))
 	}
@@ -709,9 +710,9 @@ func TestAnOverCapSelectionIsFreedAndRefusedWhole(t *testing.T) {
 func TestAReceivedDuplicateIsFreed(t *testing.T) {
 	h := defaultHistory(t)
 	c, dev := newTestClipboard(t, h)
-	remember(dev, textMime, "same")
-	remember(dev, textMime, "other")
-	remember(dev, textMime, "same")
+	remember(dev, mediatype.UTF8Text, "same")
+	remember(dev, mediatype.UTF8Text, "other")
+	remember(dev, mediatype.UTF8Text, "same")
 	if got := texts(c.history); !slices.Equal(got, []string{"same", "other"}) || live(h) != 2 {
 		t.Fatalf("entries = %v, %d allocations", got, live(h))
 	}
@@ -723,7 +724,7 @@ func TestAReceivedDuplicateIsFreed(t *testing.T) {
 func TestCloseFreesAReadStillStreaming(t *testing.T) {
 	h := defaultHistory(t)
 	c, dev := newTestClipboard(t, h)
-	offer := &fakeOffer{mimes: []string{"image/png"}}
+	offer := &fakeOffer{mimes: []string{mediatype.PNG}}
 	dev.announce(offer)
 	if _, err := offer.write(selection(100 << 10)); err != nil || live(h) != 1 {
 		t.Fatalf("mid-transfer: %v, %d allocations", err, live(h))
@@ -745,11 +746,11 @@ func TestCloseFreesAReadStillStreaming(t *testing.T) {
 
 func TestRetractForgetsThePutAndGivesTheSelectionUp(t *testing.T) {
 	c, dev := newTestClipboard(t, nil)
-	keep := &fakeOffer{mimes: []string{textMime}}
+	keep := &fakeOffer{mimes: []string{mediatype.UTF8Text}}
 	dev.announce(keep)
 	keep.finish("kept")
 
-	retract, err := c.Put(transfer.Bytes("image/png", []byte("\x89PNG shot")))
+	retract, err := c.Put(transfer.Bytes(mediatype.PNG, []byte("\x89PNG shot")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -768,11 +769,11 @@ func TestRetractForgetsThePutAndGivesTheSelectionUp(t *testing.T) {
 
 func TestRetractAfterAnotherCopyLeavesTheirSelection(t *testing.T) {
 	c, dev := newTestClipboard(t, nil)
-	retract, err := c.Put(transfer.Bytes("image/png", []byte("\x89PNG shot")))
+	retract, err := c.Put(transfer.Bytes(mediatype.PNG, []byte("\x89PNG shot")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Put(transfer.Bytes("image/png", []byte("\x89PNG later"))); err != nil {
+	if _, err := c.Put(transfer.Bytes(mediatype.PNG, []byte("\x89PNG later"))); err != nil {
 		t.Fatal(err)
 	}
 	later := c.serving[app.SelectionClipboard]

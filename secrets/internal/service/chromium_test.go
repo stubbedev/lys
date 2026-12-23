@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // Chromium keeps its cookie encryption key in the Secret Service: the
@@ -58,7 +59,7 @@ func chromiumKeepsItsKey(t *testing.T, confirm bool) {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, chromium, "--headless=new", "--no-sandbox", "--disable-gpu",
-			"--password-store=gnome-libsecret", "--user-data-dir="+profile, "--dump-dom", "http://"+ln.Addr().String()+path)
+			"--password-store=gnome-libsecret", "--user-data-dir="+profile, "--dump-dom", urischeme.HTTP+ln.Addr().String()+path)
 		cmd.Env = append(os.Environ(), "HOME="+home)
 		out, err := cmd.Output()
 		if err != nil {

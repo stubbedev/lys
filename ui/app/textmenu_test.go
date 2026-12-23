@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
@@ -23,7 +24,7 @@ func (f *fakeTextSource) WriteText(s string) error {
 		return f.writeErr
 	}
 	f.written = append(f.written, s)
-	f.held, f.mimes = s, []string{transfer.MimeText}
+	f.held, f.mimes = s, []string{mediatype.UTF8Text}
 	return nil
 }
 
@@ -73,7 +74,7 @@ func TestEditClipboardCopiesAndPastesText(t *testing.T) {
 		mimes []string
 		want  bool
 	}{
-		{"plain text", []string{transfer.MimeText}, true},
+		{"plain text", []string{mediatype.UTF8Text}, true},
 		{"an image alone", transfer.ImageMimes(), false},
 		{"nothing", nil, false},
 	} {

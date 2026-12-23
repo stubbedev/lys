@@ -11,8 +11,10 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/desktop/spawn"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -24,7 +26,7 @@ func TestMailtoIsAnRFC6068URI(t *testing.T) {
 		m    message
 		want string
 	}{
-		{"empty", message{}, "mailto:"},
+		{"empty", message{}, urischeme.Mailto},
 		{
 			"several recipients",
 			message{to: []string{"x@y.com", "z@w.com"}, cc: []string{"c@d.com", "e@f.com"}, bcc: []string{"g@h.com"}},
@@ -124,9 +126,9 @@ func TestAttachmentsAreRefusedByAClientWithoutAWayToTakeThem(t *testing.T) {
 // the request's token, even when another app also declares mailto.
 func TestEmailOpensTheDefaultMailtoHandler(t *testing.T) {
 	desktop := openertest.New(t)
-	other := desktop.Handler(t, "othermail", mailtoType)
-	mail := desktop.Handler(t, "mail", mailtoType)
-	desktop.Write(t, "config/mimeapps.list", "[Default Applications]\n"+mailtoType+"=mail.desktop;\n")
+	other := desktop.Handler(t, "othermail", mediatype.MailtoLink)
+	mail := desktop.Handler(t, "mail", mediatype.MailtoLink)
+	desktop.Write(t, "config/mimeapps.list", "[Default Applications]\n"+mediatype.MailtoLink+"=mail.desktop;\n")
 	r := emailRig(t)
 	opts := Vardict{
 		"address":          dbus.MakeVariant("a@b.com"),
@@ -148,7 +150,7 @@ func TestEmailOpensTheDefaultMailtoHandler(t *testing.T) {
 // own it attaches nothing.
 func TestEmailIgnoresAttachmentFds(t *testing.T) {
 	desktop := openertest.New(t)
-	mail := desktop.Handler(t, "mail", mailtoType)
+	mail := desktop.Handler(t, "mail", mediatype.MailtoLink)
 	r := emailRig(t)
 	opts := Vardict{
 		"address":        dbus.MakeVariant("a@b.com"),
@@ -164,7 +166,7 @@ func TestEmailIgnoresAttachmentFds(t *testing.T) {
 
 func TestEmailAttachesThroughTheClientsCommandLine(t *testing.T) {
 	desktop := openertest.New(t)
-	thunderbird := desktop.Handler(t, "thunderbird", mailtoType)
+	thunderbird := desktop.Handler(t, "thunderbird", mediatype.MailtoLink)
 	r := emailRig(t)
 	opts := Vardict{
 		"address":          dbus.MakeVariant("a@b.com"),
@@ -181,7 +183,7 @@ func TestEmailAttachesThroughTheClientsCommandLine(t *testing.T) {
 
 func TestEmailFailsForAClientWithoutAttachments(t *testing.T) {
 	desktop := openertest.New(t)
-	mail := desktop.Handler(t, "mail", mailtoType)
+	mail := desktop.Handler(t, "mail", mediatype.MailtoLink)
 	r := emailRig(t)
 	opts := Vardict{
 		"address":     dbus.MakeVariant("a@b.com"),
@@ -223,7 +225,7 @@ func TestEmailRunsATerminalClientInTheBackendsTerminal(t *testing.T) {
 	given := desktop.Tool(t, "giventerm")
 	inherited := desktop.Tool(t, "processterm")
 	desktop.Write(t, "data/applications/tmail.desktop",
-		"[Desktop Entry]\nType=Application\nName=tmail\nExec=tmail %u\nTerminal=true\nMimeType="+mailtoType+";\n")
+		"[Desktop Entry]\nType=Application\nName=tmail\nExec=tmail %u\nTerminal=true\nMimeType="+mediatype.MailtoLink+";\n")
 	t.Setenv("TERMINAL", inherited.Name)
 	r := newRig(t, func(b *Backend) {
 		b.resolve = systemResolver

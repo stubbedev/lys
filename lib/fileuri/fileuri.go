@@ -6,6 +6,8 @@ package fileuri
 import (
 	"fmt"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // Decode resolves %XX escapes to bytes. A % that does not begin a
@@ -49,7 +51,7 @@ func Encode(s, keep string) string {
 // (file://host/p), another scheme, a path that is not absolute and one
 // that decodes to a NUL byte are not local paths.
 func Path(uri string) (string, bool) {
-	rest, ok := strings.CutPrefix(uri, "file:")
+	rest, ok := strings.CutPrefix(uri, urischeme.AnyFile)
 	if !ok {
 		return "", false
 	}
@@ -79,7 +81,7 @@ func Path(uri string) (string, bool) {
 // PathOf is the local path s names: a file URI decodes by [Path], and
 // anything else is s itself, unless empty.
 func PathOf(s string) (string, bool) {
-	if strings.HasPrefix(s, "file:") {
+	if strings.HasPrefix(s, urischeme.AnyFile) {
 		return Path(s)
 	}
 	return s, s != ""
@@ -88,7 +90,7 @@ func PathOf(s string) (string, bool) {
 // FromPath is the file:// URI of an absolute path, as
 // g_filename_to_uri (and so gio and the thumbnail spec) writes it:
 // glib's path-safe sub-delimiters stay literal.
-func FromPath(path string) string { return "file://" + Encode(path, "!$&'()*+,/:=@") }
+func FromPath(path string) string { return urischeme.File + Encode(path, "!$&'()*+,/:=@") }
 
 func isHex(c byte) bool {
 	return '0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'

@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/shell/internal/ipp"
 )
 
@@ -171,7 +172,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	resp := s.answer(req, body[len(req.Encode()):])
-	w.Header().Set("Content-Type", "application/ipp")
+	w.Header().Set("Content-Type", mediatype.IPP)
 	if _, err := w.Write(resp.Encode()); err != nil {
 		return
 	}

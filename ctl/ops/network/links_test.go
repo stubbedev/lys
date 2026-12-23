@@ -27,9 +27,11 @@ func TestLinksOnlyItsClient(t *testing.T) {
 		"lib/inotify",
 		"lib/isolation",
 		"lib/logind",
+		"lib/mediatype",
 		"lib/networkmanager",
 		"lib/portalrequest",
 		"lib/systemd1",
+		"lib/urischeme",
 		"lib/userdb",
 		"lib/xdg",
 	)

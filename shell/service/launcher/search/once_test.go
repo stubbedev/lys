@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -94,7 +95,7 @@ func TestOnceNarrowedLoadsOnlyTheScope(t *testing.T) {
 }
 
 func TestOnceLeavesOutWhatOnlyTheUserIsToSee(t *testing.T) {
-	history := newFakeHistory(t, [2]string{"text/plain", "https://secret.example/"})
+	history := newFakeHistory(t, [2]string{mediatype.Text, "https://secret.example/"})
 	newest := NewestClipboardText(history)
 	for _, c := range []struct {
 		name, query string

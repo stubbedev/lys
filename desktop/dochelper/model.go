@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // ModelFormat is a format of 3D model the helper draws, as a picture
@@ -66,10 +67,6 @@ var modelFormats = []modelKind{
 	{ABC, "Alembic", nil, []string{".abc"}},
 }
 
-// zipType is a zip archive's type, which the MIME database gives a
-// USDZ file where it has no type of its own for one.
-const zipType = "application/zip"
-
 // ModelFormatOf is the model format the file at path is by its name,
 // false for a name no model format's extension ends.
 func ModelFormatOf(path string) (ModelFormat, bool) {
@@ -119,5 +116,5 @@ func ModelFile(db *mime.Database, path, mimeType string) bool {
 	case slices.Contains(generic, mimeType):
 		return true
 	}
-	return m.format == USDZ && db.IsA(mimeType, zipType)
+	return m.format == USDZ && db.IsA(mimeType, mediatype.Zip)
 }

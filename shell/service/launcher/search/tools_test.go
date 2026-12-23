@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/colorformat"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/shell/service/contacts"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -359,11 +360,11 @@ func TestATransformWordAloneTakesTheClipboardsNewestText(t *testing.T) {
 }
 
 func TestTheClipboardsNewestTextIsReadFromTheHistory(t *testing.T) {
-	newest := NewestClipboardText(newFakeHistory(t, [2]string{"text/plain", "older"}, [2]string{"text/plain", "newest"}))
+	newest := NewestClipboardText(newFakeHistory(t, [2]string{mediatype.Text, "older"}, [2]string{mediatype.Text, "newest"}))
 	if got, ok := newest(); !ok || got != "newest" {
 		t.Errorf("newest %q, %t", got, ok)
 	}
-	if _, ok := NewestClipboardText(newFakeHistory(t, [2]string{"image/png", "\x89PNG"}))(); ok {
+	if _, ok := NewestClipboardText(newFakeHistory(t, [2]string{mediatype.PNG, "\x89PNG"}))(); ok {
 		t.Error("an image counted as text")
 	}
 	if _, ok := NewestClipboardText(newFakeHistory(t))(); ok {
@@ -421,7 +422,7 @@ func TestLargeTypeIsTheTextARowStandsFor(t *testing.T) {
 	if phone.LargeType != "+45 12 34 56 78" {
 		t.Errorf("a contact's Large Type %q, want its phone", phone.LargeType)
 	}
-	clip := NewClipboard(newFakeHistory(t, [2]string{"text/plain", "line one\nline two"}, [2]string{"image/png", "\x89PNG"}), false).read()
+	clip := NewClipboard(newFakeHistory(t, [2]string{mediatype.Text, "line one\nline two"}, [2]string{mediatype.PNG, "\x89PNG"}), false).read()
 	if clip[1].LargeType != "line one\nline two" || clip[0].LargeType != "" {
 		t.Errorf("clipboard Large Type %q and %q, want the text's whole and none for the image", clip[1].LargeType, clip[0].LargeType)
 	}

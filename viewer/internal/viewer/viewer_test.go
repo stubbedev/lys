@@ -17,8 +17,8 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/viewer/internal/locale"
 )
@@ -300,11 +300,11 @@ func TestCopyingAPictureOffersItTurnedAsItShows(t *testing.T) {
 	h.open(v, pic)
 	h.press(v, "ctrl+c")
 	h.until("the copy", func() bool { return len(h.toasts) == 1 })
-	if len(h.copied) != 1 || !slices.Contains(h.copied[0].Mimes, transfer.MimePNG) || h.toasts[0].text != locale.T().Get("viewer-copied") {
+	if len(h.copied) != 1 || !slices.Contains(h.copied[0].Mimes, mediatype.PNG) || h.toasts[0].text != locale.T().Get("viewer-copied") {
 		t.Fatalf("copied %v, toasts %v", h.copied, h.toasts)
 	}
 	var png bytes.Buffer
-	if err := h.copied[0].Write(transfer.MimePNG, &png); err != nil || !bytes.HasPrefix(png.Bytes(), []byte("\x89PNG")) {
+	if err := h.copied[0].Write(mediatype.PNG, &png); err != nil || !bytes.HasPrefix(png.Bytes(), []byte("\x89PNG")) {
 		t.Errorf("the copied PNG is %d bytes: %v", png.Len(), err)
 	}
 	h.copyErr = errors.New("no clipboard")
@@ -517,13 +517,13 @@ func TestOpenWithListsEveryOtherAppForTheType(t *testing.T) {
 		}
 		return out
 	}
-	if got := ids("image/png"); !slices.Equal(got, []string{"paint.desktop"}) {
+	if got := ids(mediatype.PNG); !slices.Equal(got, []string{"paint.desktop"}) {
 		t.Errorf("a PNG opens with %v, want paint alone", got)
 	}
-	if got := ids("video/mp4"); !slices.Equal(got, []string{"player.desktop"}) {
+	if got := ids(mediatype.MP4); !slices.Equal(got, []string{"player.desktop"}) {
 		t.Errorf("an MP4 opens with %v, want player alone", got)
 	}
-	if got := ids("application/pdf"); len(got) != 0 {
+	if got := ids(mediatype.PDF); len(got) != 0 {
 		t.Errorf("a PDF opens with %v", got)
 	}
 	if _, ok := desktopentry.FindApp([]string{apps}, AppID+".desktop", nil); !ok {

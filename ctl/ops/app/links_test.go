@@ -21,8 +21,10 @@ func TestLinksOnlyItsClient(t *testing.T) {
 		"lib/i18n",
 		"lib/inotify",
 		"lib/isolation",
+		"lib/mediatype",
 		"lib/portalrequest",
 		"lib/systemd1",
+		"lib/urischeme",
 		"lib/xdg",
 	)
 }

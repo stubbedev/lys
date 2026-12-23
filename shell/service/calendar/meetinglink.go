@@ -3,6 +3,8 @@ package calendar
 import (
 	"net/url"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // meetingService is a video call service whose join links an event's
@@ -59,7 +61,7 @@ const linkEnds = " \t\r\n<>\"'()[]"
 func findMeetingLink(texts ...string) (MeetingLink, bool) {
 	for _, text := range texts {
 		for rest := text; ; {
-			at := strings.Index(rest, "https://")
+			at := strings.Index(rest, urischeme.HTTPS)
 			if at < 0 {
 				break
 			}

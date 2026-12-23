@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/mail/mailapi"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
@@ -42,7 +43,7 @@ func lookedAtHistory(t *testing.T, own func(func())) (string, *launcherClipboard
 		t.Fatal(err)
 	}
 	uri := (&url.URL{Scheme: "file", Path: path}).String()
-	return path, newLauncherClipboard(t, own, [2]string{"image/png", pic.String()}, [2]string{"text/uri-list", uri + "\r\n"})
+	return path, newLauncherClipboard(t, own, [2]string{mediatype.PNG, pic.String()}, [2]string{mediatype.URIList, uri + "\r\n"})
 }
 
 // quickLookPanel is a search panel over that history, and the file.
@@ -372,7 +373,7 @@ func TestARofiModesQuickLookOpensTheFile(t *testing.T) {
 // why as the shared preview says it of a file.
 func TestQuickLookSaysWhyACopiedPictureCannotShow(t *testing.T) {
 	h := newHarness(t)
-	h.s.d.Clipboard = newLauncherClipboard(t, h.own, [2]string{"image/png", "not a picture"})
+	h.s.d.Clipboard = newLauncherClipboard(t, h.own, [2]string{mediatype.PNG, "not a picture"})
 	mode := "clipboard"
 	h.open(launcheripc.SessionOptions{Mode: &mode}, false)
 	h.until("the row", func() bool { return h.s.cur != nil && h.s.model.len() == 1 })

@@ -27,6 +27,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/tzdb"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // Program is the helper's executable, installed next to the programs
@@ -394,40 +395,40 @@ func ParseServing(args []string) (Serving, bool, error) {
 // types are the MIME types the helper reads, as shared-mime-info names
 // them.
 var types = []string{
-	"application/pdf",
-	"application/epub+zip",
+	mediatype.PDF,
+	mediatype.EPUB,
 	"application/x-mobipocket-ebook",
 	"application/vnd.amazon.mobi8-ebook",
 	"application/x-fictionbook+xml",
 	"application/vnd.ms-htmlhelp",
-	"application/msword",
-	"application/rtf",
+	mediatype.DOC,
+	mediatype.RTF,
 	"application/vnd.apple.keynote",
 	"application/vnd.apple.numbers",
 	"application/vnd.apple.pages",
 	"application/vnd.oasis.opendocument.graphics",
 	"application/vnd.oasis.opendocument.graphics-flat-xml",
 	"application/vnd.oasis.opendocument.graphics-template",
-	"application/vnd.oasis.opendocument.presentation",
+	mediatype.ODP,
 	"application/vnd.oasis.opendocument.presentation-flat-xml",
 	"application/vnd.oasis.opendocument.presentation-template",
-	"application/vnd.oasis.opendocument.spreadsheet",
+	mediatype.ODS,
 	"application/vnd.oasis.opendocument.spreadsheet-flat-xml",
 	"application/vnd.oasis.opendocument.spreadsheet-template",
-	"application/vnd.oasis.opendocument.text",
+	mediatype.ODT,
 	"application/vnd.oasis.opendocument.text-flat-xml",
 	"application/vnd.oasis.opendocument.text-template",
-	"application/vnd.ms-excel",
-	"application/vnd.ms-powerpoint",
+	mediatype.XLS,
+	mediatype.PPT,
 	"image/wmf",
 	"image/x-eps",
 	"image/emf",
-	"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+	mediatype.DOCX,
 	"application/vnd.openxmlformats-officedocument.wordprocessingml.template",
-	"application/vnd.openxmlformats-officedocument.presentationml.presentation",
+	mediatype.PPTX,
 	"application/vnd.openxmlformats-officedocument.presentationml.slideshow",
 	"application/vnd.openxmlformats-officedocument.presentationml.template",
-	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	mediatype.XLSX,
 	"application/vnd.openxmlformats-officedocument.spreadsheetml.template",
 }
 
@@ -458,18 +459,13 @@ func bundle(path string) bool {
 	})
 }
 
-// MessageType is an Internet message's type, a .eml file's: the helper
-// thumbnails one, and never serves its pages (ServesFile), for a reader
-// shows a message as lys-mail does, through mail/bodyview.
-const MessageType = "message/rfc822"
-
 // openedElsewhere are the types the helper reads too, for previews and
 // thumbnails, that another application opens rather than a document
 // viewer: web pages and Internet shortcuts a web browser, messages a
 // mail client, calendars a calendar, contacts an address book,
 // certificates and keys a certificate viewer.
 var openedElsewhere = []string{
-	"text/html", "application/xhtml+xml", "application/x-mswinurl", MessageType, "text/calendar", "text/vcard",
+	mediatype.HTML, "application/xhtml+xml", "application/x-mswinurl", mediatype.Mail, mediatype.Calendar, mediatype.VCard,
 	"application/pkix-cert", "application/x-x509-ca-cert", "application/x-pkcs7-certificates", "application/pkcs7-mime",
 	"application/pkcs12", "application/pkcs10", "application/pkcs8", "application/pkcs8-encrypted",
 }
@@ -595,7 +591,7 @@ func fontHeadOf(path string) []byte {
 
 // generic are the types the MIME database gives a file it can say no
 // more of than that it holds bytes, XML or text.
-var generic = []string{mime.Unknown, "application/xml", "text/xml", "text/plain"}
+var generic = []string{mime.Unknown, mediatype.XML, mediatype.TextXML, mediatype.Text}
 
 // desktopType is a desktop entry's type, which the helper reads where it
 // is a link.
@@ -614,7 +610,7 @@ func ReadsFile(db *mime.Database, path, mimeType string) bool {
 	switch {
 	case Reads(db, mimeType):
 		return true
-	case mimeType == mime.Directory:
+	case mimeType == mediatype.Directory:
 		return bundle(path)
 	case db.IsA(mimeType, desktopType):
 		return desktopLink(path)
@@ -626,9 +622,10 @@ func ReadsFile(db *mime.Database, path, mimeType string) bool {
 
 // ServesFile reports whether the helper serves the pages of the file at
 // path of mimeType to a reader: every file it reads (ReadsFile) but a
-// message (MessageType), which it only thumbnails.
+// message, which it only thumbnails: a reader shows one as lys-mail does,
+// through mail/bodyview.
 func ServesFile(db *mime.Database, path, mimeType string) bool {
-	return ReadsFile(db, path, mimeType) && !db.IsA(mimeType, MessageType)
+	return ReadsFile(db, path, mimeType) && !db.IsA(mimeType, mediatype.Mail)
 }
 
 // desktopLink reports whether the file at path is a desktop entry of the

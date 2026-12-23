@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/pipewire"
 	"github.com/stubbedev/lys/lib/pipewire/pwtest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -184,7 +185,7 @@ func TestFrontendHandsEmailAttachmentsOver(t *testing.T) {
 		return code
 	}
 
-	thunderbird := desktop.Handler(t, "thunderbird", mailtoType)
+	thunderbird := desktop.Handler(t, "thunderbird", mediatype.MailtoLink)
 	r := emailRig(t)
 	if code := compose(startFrontend(t, r, t.TempDir())); code != portalrequest.ResponseSuccess {
 		t.Errorf("ComposeEmail = %d", code)
@@ -194,8 +195,8 @@ func TestFrontendHandsEmailAttachmentsOver(t *testing.T) {
 		t.Errorf("thunderbird ran with %q, want %q", got, want)
 	}
 
-	mail := desktop.Handler(t, "mail", mailtoType)
-	desktop.Write(t, "config/mimeapps.list", "[Default Applications]\n"+mailtoType+"=mail.desktop;\n")
+	mail := desktop.Handler(t, "mail", mediatype.MailtoLink)
+	desktop.Write(t, "config/mimeapps.list", "[Default Applications]\n"+mediatype.MailtoLink+"=mail.desktop;\n")
 	r = emailRig(t)
 	if code := compose(startFrontend(t, r, t.TempDir())); code != portalrequest.ResponseOther {
 		t.Errorf("ComposeEmail with a client taking no attachments = %d, want other", code)

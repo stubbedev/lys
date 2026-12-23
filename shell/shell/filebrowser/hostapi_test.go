@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
@@ -289,7 +290,7 @@ func TestFilesContentSaysCutOrCopy(t *testing.T) {
 		if err != nil || string(got) != op+"\nfile:///a%20b\nfile:///c" {
 			t.Errorf("action %v: %q %v", action, got, err)
 		}
-		if list, _ := c.Bytes(transfer.MimeURIList); string(list) != "file:///a%20b\r\nfile:///c\r\n" || c.Mimes[0] != transfer.MimeURIList {
+		if list, _ := c.Bytes(mediatype.URIList); string(list) != "file:///a%20b\r\nfile:///c\r\n" || c.Mimes[0] != mediatype.URIList {
 			t.Errorf("action %v: the uri list %q, mimes %v", action, list, c.Mimes)
 		}
 	}

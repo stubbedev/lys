@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/shell/internal/contentline"
 )
 
@@ -248,16 +249,13 @@ func buildEvent(props []contentline.Property, alarms [][]contentline.Property, l
 	return ev, nil
 }
 
-// mailtoScheme leads the CAL-ADDRESS of an attendee reached by mail.
-const mailtoScheme = "mailto:"
-
 // attendeeOf reads an ATTENDEE whose address is a mailto: URI; any
 // other is no attendee a message reaches.
 func attendeeOf(p contentline.Property) (Attendee, bool) {
-	if len(p.Value) <= len(mailtoScheme) || !strings.EqualFold(p.Value[:len(mailtoScheme)], mailtoScheme) {
+	if len(p.Value) <= len(urischeme.Mailto) || !strings.EqualFold(p.Value[:len(urischeme.Mailto)], urischeme.Mailto) {
 		return Attendee{}, false
 	}
-	return Attendee{Name: p.Param("CN"), Addr: p.Value[len(mailtoScheme):]}, true
+	return Attendee{Name: p.Param("CN"), Addr: p.Value[len(urischeme.Mailto):]}, true
 }
 
 func parseAlarm(props []contentline.Property, local *time.Location) (Alarm, error) {

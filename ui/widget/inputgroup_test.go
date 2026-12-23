@@ -3,6 +3,7 @@ package widget
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
@@ -63,7 +64,7 @@ func TestGoldenInputGroup(t *testing.T) {
 			url := NewEntry(TextFace{Font: face, Px: 14}, 0)
 			url.SetText("example.com")
 			ug := NewInputGroup(url)
-			ug.Prepend(NewLabel(TextFace{Font: face, Px: 14}, "https://", 0))
+			ug.Prepend(NewLabel(TextFace{Font: face, Px: 14}, urischeme.HTTPS, 0))
 			copyBtn := NewButton(NewLabel(TextFace{Font: face, Px: 12}, "Copy", 0), 0, 0)
 			copyBtn.AddClass(css.Ghost, css.Small)
 			ug.Append(copyBtn)

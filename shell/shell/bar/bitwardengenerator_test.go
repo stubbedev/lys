@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/bitwarden/generator"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/secrets/vault"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
@@ -26,7 +27,7 @@ func generatorTestView(t *testing.T, v *fakeVault, cfg *config.Config) (*bitward
 
 func copiedText(t *testing.T, c copied) string {
 	t.Helper()
-	b, err := c.content.Bytes("text/plain")
+	b, err := c.content.Bytes(mediatype.Text)
 	if err != nil {
 		t.Fatal(err)
 	}

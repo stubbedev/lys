@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/desktop/spawn"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -22,7 +23,7 @@ func testLaunches(t *testing.T) launches {
 func TestOpenTargetHandsTheLinkAndTokenToItsSchemesHandler(t *testing.T) {
 	desktop := openertest.New(t)
 	browser := desktop.Handler(t, "browser", "x-scheme-handler/https")
-	mail := desktop.Handler(t, "mail", "x-scheme-handler/mailto")
+	mail := desktop.Handler(t, "mail", mediatype.MailtoLink)
 	l := testLaunches(t)
 	if err := l.openTarget("https://example.com/x", "tok"); err != nil {
 		t.Fatal(err)

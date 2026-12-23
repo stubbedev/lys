@@ -12,6 +12,7 @@ import (
 
 	"github.com/gen2brain/h265/heic"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/third_party/jxl"
 )
 
@@ -79,7 +80,7 @@ func TestHEIFAndJPEGXLPicturesDecode(t *testing.T) {
 	if c := color.NRGBA64Model.Convert(deep.At(5, 5)).(color.NRGBA64); c.R < 58000 || c.A != 32768 {
 		t.Errorf("deep.jxl's corner is %v", c)
 	}
-	for _, mimeType := range []string{"image/heif", "image/jxl"} {
+	for _, mimeType := range []string{"image/heif", mediatype.JXL} {
 		if !slices.Contains(Types(), mimeType) {
 			t.Errorf("%s is not among the types decoded", mimeType)
 		}
@@ -144,7 +145,7 @@ func TestDecodeBytesCoversHEIFAndJPEGXL(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		want := map[string]string{".heic": "image/heif", ".jxl": "image/jxl"}[filepath.Ext(name)]
+		want := map[string]string{".heic": "image/heif", ".jxl": mediatype.JXL}[filepath.Ext(name)]
 		if mimeType != want {
 			t.Errorf("%s measures as %s, want %s", name, mimeType, want)
 		}

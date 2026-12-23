@@ -9,6 +9,8 @@ import (
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 var dropped = map[atom.Atom]bool{
@@ -25,7 +27,7 @@ var fetched = map[string]bool{"src": true, "background": true, "poster": true, "
 
 const transparentPixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
 
-var linkSchemes = []string{"http:", "https:", "mailto:", "tel:", "#"}
+var linkSchemes = []string{"http:", "https:", urischeme.Mailto, urischeme.Tel, "#"}
 
 var (
 	cssImport = regexp.MustCompile(`(?i)@import[^;]*;?`)
@@ -47,7 +49,7 @@ type sanitized struct {
 func remoteURL(v string) (string, bool) {
 	low := strings.ToLower(v)
 	switch {
-	case strings.HasPrefix(low, "http://"), strings.HasPrefix(low, "https://"):
+	case strings.HasPrefix(low, urischeme.HTTP), strings.HasPrefix(low, urischeme.HTTPS):
 		return v, true
 	case strings.HasPrefix(low, "//"):
 		return "https:" + v, true
@@ -72,8 +74,8 @@ func (s *sanitizer) resource(v string) (string, bool) {
 		return "", false
 	}
 	switch {
-	case hasPrefixFold(v, []string{cidScheme}):
-		cid, err := url.PathUnescape(v[len(cidScheme):])
+	case hasPrefixFold(v, []string{urischeme.CID}):
+		cid, err := url.PathUnescape(v[len(urischeme.CID):])
 		if err != nil {
 			return "", false
 		}

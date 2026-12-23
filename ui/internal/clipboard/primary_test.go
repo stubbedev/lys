@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
@@ -21,7 +22,7 @@ func TestPrimaryUnavailableWithoutOffer(t *testing.T) {
 		t.Errorf("ReadPrimary = %v, want ErrUnavailable", err)
 	}
 	// Mimes without an offer read as unavailable.
-	c.primaryMimes = map[string]bool{"text/plain": true}
+	c.primaryMimes = map[string]bool{mediatype.Text: true}
 	if _, err := collectText(t, c.ReadPrimary); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("ReadPrimary without an offer = %v, want ErrUnavailable", err)
 	}
@@ -49,13 +50,13 @@ func TestPrimaryOfferTrackingIsolatesSelections(t *testing.T) {
 	prim := &wlr.ZwpPrimarySelectionOfferV1{}
 	primMimes := &offerMimes{mimes: make(map[string]bool)}
 	c.primaryOffers[prim] = primMimes
-	primMimes.HandleZwpPrimarySelectionOfferV1Offer(wlr.ZwpPrimarySelectionOfferV1OfferEvent{MimeType: "text/plain;charset=utf-8"})
+	primMimes.HandleZwpPrimarySelectionOfferV1Offer(wlr.ZwpPrimarySelectionOfferV1OfferEvent{MimeType: mediatype.UTF8Text})
 	c.HandleZwpPrimarySelectionDeviceV1Selection(wlr.ZwpPrimarySelectionDeviceV1SelectionEvent{Id: prim})
 
 	if c.primary != prim {
 		t.Errorf("primary = %v, want the primary offer", c.primary)
 	}
-	if got := pickTextMime(func(m string) bool { return c.primaryMimes[m] }); got != "text/plain;charset=utf-8" {
+	if got := pickTextMime(func(m string) bool { return c.primaryMimes[m] }); got != mediatype.UTF8Text {
 		t.Errorf("primary mime = %q, want the utf-8 text type", got)
 	}
 
@@ -67,10 +68,10 @@ func TestPrimaryOfferTrackingIsolatesSelections(t *testing.T) {
 	c.offers[sel] = selMimes
 	selMimes.HandleDataOfferOffer(wl.DataOfferOfferEvent{MimeType: "application/x-lys-ui-tile"})
 	c.HandleDataDeviceSelection(wl.DataDeviceSelectionEvent{Id: sel})
-	if len(c.primaryMimes) != 1 || !c.primaryMimes["text/plain;charset=utf-8"] {
+	if len(c.primaryMimes) != 1 || !c.primaryMimes[mediatype.UTF8Text] {
 		t.Errorf("primary mimes = %v, want only the utf-8 text type", c.primaryMimes)
 	}
-	if c.selectionMimes["text/plain;charset=utf-8"] {
+	if c.selectionMimes[mediatype.UTF8Text] {
 		t.Error("the primary offer's mime leaked into the regular selection")
 	}
 
@@ -94,7 +95,7 @@ func TestPrimarySendHandlerWritesAndCloses(t *testing.T) {
 	c.content, c.primaryContent = transfer.Text("clipboard payload"), transfer.Text("primary payload")
 	r, w := fdtest.RawPipe(t)
 	defer r.Close()
-	c.HandleZwpPrimarySelectionSourceV1Send(wlr.ZwpPrimarySelectionSourceV1SendEvent{MimeType: "text/plain;charset=utf-8", Fd: w})
+	c.HandleZwpPrimarySelectionSourceV1Send(wlr.ZwpPrimarySelectionSourceV1SendEvent{MimeType: mediatype.UTF8Text, Fd: w})
 
 	buf := make([]byte, 64)
 	n, _ := r.Read(buf)
@@ -123,10 +124,10 @@ func TestSelectionPayloadsStayIndependent(t *testing.T) {
 	c.content, c.primaryContent = transfer.Text("clipboard payload"), transfer.Text("primary payload")
 
 	cr, cw := fdtest.RawPipe(t)
-	c.HandleDataSourceSend(wl.DataSourceSendEvent{MimeType: transfer.MimeText, Fd: cw})
+	c.HandleDataSourceSend(wl.DataSourceSendEvent{MimeType: mediatype.UTF8Text, Fd: cw})
 
 	pr, pw := fdtest.RawPipe(t)
-	c.HandleZwpPrimarySelectionSourceV1Send(wlr.ZwpPrimarySelectionSourceV1SendEvent{MimeType: transfer.MimeText, Fd: pw})
+	c.HandleZwpPrimarySelectionSourceV1Send(wlr.ZwpPrimarySelectionSourceV1SendEvent{MimeType: mediatype.UTF8Text, Fd: pw})
 
 	want := map[string]string{"clipboard": "clipboard payload", "primary": "primary payload"}
 	for name, rd := range map[string]*os.File{"clipboard": cr, "primary": pr} {

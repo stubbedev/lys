@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/menutest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -155,7 +156,7 @@ func TestADocumentOpensItsMenuOnItsPage(t *testing.T) {
 	if len(h.copied) != 1 {
 		t.Fatalf("Copy copied %d things", len(h.copied))
 	}
-	if text, err := h.copied[0].Bytes("text/plain;charset=utf-8"); err != nil || string(text) != "Reading" {
+	if text, err := h.copied[0].Bytes(mediatype.UTF8Text); err != nil || string(text) != "Reading" {
 		t.Errorf("Copy put %q, %v on the clipboard", text, err)
 	}
 

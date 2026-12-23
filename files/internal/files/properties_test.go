@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/mime/mimetest"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 func TestPropertiesTypeAFontCollectionNamedOtcOrDfontAsOne(t *testing.T) {
@@ -21,8 +22,8 @@ func TestPropertiesTypeAFontCollectionNamedOtcOrDfontAsOne(t *testing.T) {
 			t.Fatal(err)
 		}
 		ft, err := readFacts(db, []string{path})
-		if err != nil || ft.mimeType != mime.FontCollection {
-			t.Errorf("the properties of %s read it as %s (%v), want %s", name, ft.mimeType, err, mime.FontCollection)
+		if err != nil || ft.mimeType != mediatype.FontCollection {
+			t.Errorf("the properties of %s read it as %s (%v), want %s", name, ft.mimeType, err, mediatype.FontCollection)
 		}
 	}
 }

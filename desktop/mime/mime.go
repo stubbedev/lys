@@ -15,10 +15,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // Unknown is what a name no glob claims guesses as.
-const Unknown = "application/octet-stream"
+const Unknown = mediatype.Bytes
 
 // glob is one globs2 line.
 type glob struct {
@@ -269,10 +271,10 @@ func (db *Database) IsA(mimeType, base string) bool {
 			return false
 		}
 		seen[t] = true
-		if base == "text/plain" && strings.HasPrefix(t, "text/") {
+		if base == mediatype.Text && strings.HasPrefix(t, "text/") {
 			return true
 		}
-		if base == "application/octet-stream" && !strings.HasPrefix(t, "inode/") {
+		if base == mediatype.Bytes && !strings.HasPrefix(t, "inode/") {
 			return true
 		}
 		for _, p := range db.parents[t] {
@@ -371,8 +373,8 @@ func (db *Database) Lineage(mimeType string) []string {
 			}
 		}
 	}
-	if !slices.Contains(lineage, PlainText) && slices.ContainsFunc(lineage, func(t string) bool { return strings.HasPrefix(t, "text/") }) {
-		lineage = append(lineage, PlainText)
+	if !slices.Contains(lineage, mediatype.Text) && slices.ContainsFunc(lineage, func(t string) bool { return strings.HasPrefix(t, "text/") }) {
+		lineage = append(lineage, mediatype.Text)
 	}
 	return lineage
 }

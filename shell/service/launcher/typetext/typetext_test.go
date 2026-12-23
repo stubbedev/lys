@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/keytest"
 	"github.com/stubbedev/lys/ui/app"
@@ -124,7 +125,7 @@ func TestPastePastesTheClipboardInTheFocusedWindow(t *testing.T) {
 			return err
 		}
 		_, err = dc.SetSelection(app.SelectionClipboard, app.SelectionSource{
-			Mimes: []string{"text/plain;charset=utf-8"},
+			Mimes: []string{mediatype.UTF8Text},
 			Data:  func(string) []byte { return []byte(want) },
 		})
 		return err

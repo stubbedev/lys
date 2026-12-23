@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
 )
@@ -25,7 +26,7 @@ func newest(c *Clipboard, limit int) []string {
 func TestTheNewestAreListedByAgeWhateverIsPinned(t *testing.T) {
 	c, dev := session(t, t.TempDir(), false)
 	for _, data := range []string{"one", "two", "three"} {
-		copyIn(dev, textMime, data)
+		copyIn(dev, mediatype.UTF8Text, data)
 	}
 	if err := c.Pin(idOf(t, c, "one")); err != nil {
 		t.Fatal(err)
@@ -51,12 +52,12 @@ func TestTheNewestAreListedByAgeWhateverIsPinned(t *testing.T) {
 func TestAPreviewIsOneLine(t *testing.T) {
 	h := defaultHistory(t)
 	for _, tc := range []struct{ mime, data, want string }{
-		{textMime, " two\n\tlines ", "two lines"},
-		{textMime, "0123456789 longer", "012345678…"},
+		{mediatype.UTF8Text, " two\n\tlines ", "two lines"},
+		{mediatype.UTF8Text, "0123456789 longer", "012345678…"},
 		{URIListMime, "file:///a%20b\nfile:///c", "/a b, /c"},
 		{URIListMime, "file:///a%0Ab", "/a b"},
-		{"image/png", "\x89PNG", ""},
-		{"application/pdf", "%PDF", ""},
+		{mediatype.PNG, "\x89PNG", ""},
+		{mediatype.PDF, "%PDF", ""},
 	} {
 		push(t, h, tc.mime, []byte(tc.data))
 		snap := h.Newest(1)
@@ -80,14 +81,14 @@ func TestEveryChangeTicks(t *testing.T) {
 			ticks int
 			left  int
 		}{
-			{"a copy", func() { copyIn(dev, textMime, "one") }, 1, 1},
+			{"a copy", func() { copyIn(dev, mediatype.UTF8Text, "one") }, 1, 1},
 			{"a secret", func() {
 				if _, err := c.Put(SecretContent("hunter2")); err != nil {
 					t.Error(err)
 				}
-				dev.announce(&fakeOffer{mimes: []string{textMime, SensitiveMimes[0]}})
+				dev.announce(&fakeOffer{mimes: []string{mediatype.UTF8Text, SensitiveMimes[0]}})
 			}, 0, 1},
-			{"another copy", func() { copyIn(dev, textMime, "two") }, 1, 2},
+			{"another copy", func() { copyIn(dev, mediatype.UTF8Text, "two") }, 1, 2},
 			{"forgetting one", func() { c.Forget(idOf(t, c, "one")) }, 1, 1},
 			{"clearing", c.ClearUnpinned, 1, 0},
 		} {
@@ -120,7 +121,7 @@ func TestAClaimAnswersOnceTheEntryIsOnTheClipboard(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, dev := session(t, t.TempDir(), false)
-			copyIn(dev, "image/png", "\x89PNG")
+			copyIn(dev, mediatype.PNG, "\x89PNG")
 			id := idOf(t, c, "\x89PNG")
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
@@ -131,7 +132,7 @@ func TestAClaimAnswersOnceTheEntryIsOnTheClipboard(t *testing.T) {
 				t.Fatalf("claim: %v, want %v", err, tc.want)
 			}
 			if tc.want == nil {
-				if got := dev.claims[0].paste(t, "image/png"); got != "\x89PNG" || dev.claims[0].sel != app.SelectionClipboard {
+				if got := dev.claims[0].paste(t, mediatype.PNG); got != "\x89PNG" || dev.claims[0].sel != app.SelectionClipboard {
 					t.Errorf("the claim pastes %q", got)
 				}
 			} else if len(dev.claims) != 0 {
@@ -150,7 +151,7 @@ func TestAClaimAnswersOnceTheEntryIsOnTheClipboard(t *testing.T) {
 func TestAnOpenedEntryIsWrittenWithoutACopy(t *testing.T) {
 	c, _ := newTestClipboard(t, nil)
 	data := strings.Repeat("x", 1<<20)
-	if _, err := c.Put(transfer.Bytes("image/png", []byte(data))); err != nil {
+	if _, err := c.Put(transfer.Bytes(mediatype.PNG, []byte(data))); err != nil {
 		t.Fatal(err)
 	}
 	id := ids(c)[0]

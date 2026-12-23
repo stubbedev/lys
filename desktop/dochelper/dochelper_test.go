@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/tzdb"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // Every error the helper exits after is told again by its status, and a
@@ -202,19 +203,19 @@ func TestTheHelperReadsDocumentsAndTheirSubtypes(t *testing.T) {
 	}
 	db := mime.Load([]string{dir})
 	for _, mimeType := range []string{
-		"application/pdf", "application/epub+zip", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+		mediatype.PDF, mediatype.EPUB, mediatype.DOCX,
 		"application/vnd.ms-word.document.macroEnabled.12", "application/msword-template", "application/vnd.ms-excel.sheet.binary.macroEnabled.12",
 	} {
 		if !Reads(db, mimeType) {
 			t.Errorf("%s is not the helper's", mimeType)
 		}
 	}
-	for _, mimeType := range []string{"image/png", "image/svg+xml", "text/plain", "application/x-not-a-document", "application/zip", ""} {
+	for _, mimeType := range []string{mediatype.PNG, mediatype.SVG, mediatype.Text, "application/x-not-a-document", mediatype.Zip, ""} {
 		if Reads(db, mimeType) {
 			t.Errorf("%s is the helper's", mimeType)
 		}
 	}
-	for _, elsewhere := range []string{"text/html", "application/xhtml+xml", "application/x-mswinurl", MessageType, "text/calendar", "text/vcard", "application/pkix-cert", "application/pkcs12"} {
+	for _, elsewhere := range []string{mediatype.HTML, "application/xhtml+xml", "application/x-mswinurl", mediatype.Mail, mediatype.Calendar, mediatype.VCard, "application/pkix-cert", "application/pkcs12"} {
 		if !Reads(db, elsewhere) {
 			t.Errorf("the web page, message, calendar or contacts type %s is not the helper's", elsewhere)
 		}
@@ -253,20 +254,20 @@ func TestTheHelperReadsFilesByTypeBundleOrName(t *testing.T) {
 		path, mimeType string
 		want           bool
 	}{
-		{"paper.pdf", "application/pdf", true},
-		{rtfd, mime.Directory, true},
-		{dir, mime.Directory, false},
+		{"paper.pdf", mediatype.PDF, true},
+		{rtfd, mediatype.Directory, true},
+		{dir, mediatype.Directory, false},
 		{"page.webarchive", mime.Unknown, true},
 		{"PAGE.WEBARCHIVE", mime.Unknown, true},
 		{"blob.bin", mime.Unknown, false},
-		{"page.webarchive", "image/png", false},
+		{"page.webarchive", mediatype.PNG, false},
 		{"site.webloc", mime.Unknown, true},
-		{"site.webloc", "application/xml", true},
-		{"site.webloc", "image/png", false},
+		{"site.webloc", mediatype.XML, true},
+		{"site.webloc", mediatype.PNG, false},
 		{"Info.plist", mime.Unknown, true},
-		{"Info.plist", "application/xml", true},
-		{"Info.plist", "image/png", false},
-		{"notes.txt", "text/plain", false},
+		{"Info.plist", mediatype.XML, true},
+		{"Info.plist", mediatype.PNG, false},
+		{"notes.txt", mediatype.Text, false},
 		{link, "application/x-desktop", true},
 		{app, "application/x-desktop", false},
 		{filepath.Join(dir, "missing.desktop"), "application/x-desktop", false},
@@ -285,10 +286,10 @@ func TestTheHelperServesThePagesOfWhatItReadsButAMessage(t *testing.T) {
 		path, mimeType string
 		reads, serves  bool
 	}{
-		{"paper.pdf", "application/pdf", true, true},
-		{"page.html", "text/html", true, true},
-		{"note.eml", MessageType, true, false},
-		{"notes.txt", "text/plain", false, false},
+		{"paper.pdf", mediatype.PDF, true, true},
+		{"page.html", mediatype.HTML, true, true},
+		{"note.eml", mediatype.Mail, true, false},
+		{"notes.txt", mediatype.Text, false, false},
 	} {
 		if got := ReadsFile(db, c.path, c.mimeType); got != c.reads {
 			t.Errorf("ReadsFile(%s, %s) = %v, want %v", c.path, c.mimeType, got, c.reads)
@@ -320,7 +321,7 @@ func TestAnUntypedPowerVRTextureIsAPictureTheHelperDecodes(t *testing.T) {
 	}{
 		{texture, mime.Unknown, true},
 		{upper, mime.Unknown, true},
-		{texture, "image/png", false},
+		{texture, mediatype.PNG, false},
 		{write("old.pvr", "PVR!"), mime.Unknown, false},
 		{write("short.pvr", "PV"), mime.Unknown, false},
 		{write("brick.bin", PVRMagic), mime.Unknown, false},

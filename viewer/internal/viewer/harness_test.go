@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime/mimetest"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -47,15 +48,15 @@ func testDB(t *testing.T) *mime.Database {
 
 func TestTheSuiteNamesTypesFromTheRealMIMEDatabase(t *testing.T) {
 	db := testDB(t)
-	for name, want := range map[string]string{"a.webp": "image/webp", "a.png": "image/png", "a.y4m": "video/x-y4m", "a.ppm": "image/x-portable-pixmap"} {
+	for name, want := range map[string]string{"a.webp": mediatype.WebP, "a.png": mediatype.PNG, "a.y4m": "video/x-y4m", "a.ppm": "image/x-portable-pixmap"} {
 		if got := db.TypeByName(name); got != want {
 			t.Errorf("%s is %q, want %q", name, got, want)
 		}
 	}
-	if !db.IsA("image/x-portable-pixmap", "image/x-portable-anymap") {
+	if !db.IsA("image/x-portable-pixmap", mediatype.PNM) {
 		t.Error("a pixmap is not an anymap")
 	}
-	if got := db.TypeByName("a.unknownext"); got != "application/octet-stream" {
+	if got := db.TypeByName("a.unknownext"); got != mediatype.Bytes {
 		t.Errorf("an unknown extension is %q, want application/octet-stream", got)
 	}
 }

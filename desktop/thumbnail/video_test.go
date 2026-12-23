@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/gpu"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/media"
 )
@@ -81,7 +82,7 @@ func TestAGPUVideoIsThumbnailedByItsKeyframe(t *testing.T) {
 	var at time.Duration
 	frames := greenFrames(image.Pt(info.Width, info.Height), &at)
 	th.core.frames = frames
-	img, err := th.Image(context.Background(), clip, "video/mp4", NormalPx)
+	img, err := th.Image(context.Background(), clip, mediatype.MP4, NormalPx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +99,7 @@ func TestAGPUVideoIsThumbnailedByItsKeyframe(t *testing.T) {
 	if held := th.core.budget.Held(); held != 0 {
 		t.Errorf("the frame's readback holds %d bytes of the budget after it", held)
 	}
-	if _, err := square(t, th, clip, "video/mp4", NormalPx); err != nil {
+	if _, err := square(t, th, clip, mediatype.MP4, NormalPx); err != nil {
 		t.Fatal(err)
 	}
 	if n := frames.reads.Load(); n != 1 {
@@ -133,7 +134,7 @@ func TestAGPUVideoWithoutAKeyframeSaysWhy(t *testing.T) {
 			cache := t.TempDir()
 			th := New(configIn(cache).timeout(50 * time.Millisecond))
 			th.core.frames = c.frames
-			_, err := square(t, th, clip, "video/mp4", NormalPx)
+			_, err := square(t, th, clip, mediatype.MP4, NormalPx)
 			for _, want := range c.want {
 				if !errors.Is(err, want) {
 					t.Errorf("the thumbnail = %v, want %v", err, want)

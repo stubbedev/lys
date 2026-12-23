@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 func plain(s string) Span { return Span{Text: s} }
@@ -36,7 +38,7 @@ func TestALinkIsAWebOrMailAddressAndNothingElse(t *testing.T) {
 			t.Errorf("ParseLink(%q) = %q, want %q", in, got, want)
 		}
 	}
-	for _, in := range []string{"", "javascript:alert(1)", "file:///etc/passwd", "data:text/html,x", "word", "http://", "mailto:", "two words.org", "localhost:8080"} {
+	for _, in := range []string{"", "javascript:alert(1)", "file:///etc/passwd", "data:text/html,x", "word", urischeme.HTTP, urischeme.Mailto, "two words.org", "localhost:8080"} {
 		if l, err := ParseLink(in); !errors.Is(err, ErrLink) {
 			t.Errorf("ParseLink(%q) = %q, %v; want ErrLink", in, l, err)
 		}

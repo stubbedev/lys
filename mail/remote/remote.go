@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mail/body"
 )
 
@@ -84,7 +85,7 @@ func (f *Fetcher) one(ctx context.Context, raw string) (body.Resource, error) {
 		return body.Resource{}, fmt.Errorf("fetch %s: %w", raw, err)
 	}
 	req.Header.Set("User-Agent", userAgent)
-	req.Header.Set("Accept", "image/*")
+	req.Header.Set("Accept", mediatype.AnyImage)
 	resp, err := f.client.Do(req)
 	if err != nil {
 		return body.Resource{}, fmt.Errorf("fetch %s: %w", raw, err)

@@ -16,6 +16,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
@@ -112,7 +113,7 @@ func dsn(path, key, value string) string {
 	q.Set("_journal_mode", "WAL")
 	q.Set("_synchronous", "NORMAL")
 	q.Set(key, value)
-	return "file:" + path + "?" + q.Encode()
+	return urischeme.AnyFile + path + "?" + q.Encode()
 }
 
 func writerDSN(path string) string { return dsn(path, "_txlock", "immediate") }

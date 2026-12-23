@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/service/filechooseripc"
@@ -399,7 +400,7 @@ func (hs *harness) pick(t *testing.T, name string) {
 	hs.do(func() { hs.view().Select(hs.index(t, name)) })
 }
 
-func (hs *harness) uri(rel string) string { return "file://" + filepath.Join(hs.root, rel) }
+func (hs *harness) uri(rel string) string { return urischeme.File + filepath.Join(hs.root, rel) }
 
 func TestOpenAnswersTheSelectedFile(t *testing.T) {
 	hs := newHarness(t, "")
@@ -531,7 +532,7 @@ func TestFolderPickAnswersTheFolder(t *testing.T) {
 		t.Errorf("folder pick lists %v", got)
 	}
 	hs.click(t, "Select")
-	if uris := answer(t, got); !slices.Equal(uris, []string{"file://" + hs.root}) {
+	if uris := answer(t, got); !slices.Equal(uris, []string{urischeme.File + hs.root}) {
 		t.Errorf("answered %v", uris)
 	}
 }
@@ -987,7 +988,7 @@ func TestSaveResolvesTheNamedPath(t *testing.T) {
 	hs := newHarness(t, "")
 	elsewhere := t.TempDir()
 	for name, want := range map[string]string{
-		filepath.Join(elsewhere, "abs.txt"): "file://" + filepath.Join(elsewhere, "abs.txt"),
+		filepath.Join(elsewhere, "abs.txt"): urischeme.File + filepath.Join(elsewhere, "abs.txt"),
 		"~/docs/home.txt":                   hs.uri("docs/home.txt"),
 		"docs/sub.txt":                      hs.uri("docs/sub.txt"),
 	} {
@@ -1134,7 +1135,7 @@ func TestTypeAheadAndLocation(t *testing.T) {
 	got = hs.open(t, filechooseripc.OpenRequest{Directory: true})
 	locate("b.txt")
 	pending(t, got)
-	if notice, _ := hs.notice(t); notice != i18n.T("file-chooser-location-missing", i18n.Str("path", hs.uri("b.txt")[len("file://"):])) {
+	if notice, _ := hs.notice(t); notice != i18n.T("file-chooser-location-missing", i18n.Str("path", hs.uri("b.txt")[len(urischeme.File):])) {
 		t.Errorf("a typed file in a folder pick noticed %q", notice)
 	}
 	hs.click(t, "Cancel")

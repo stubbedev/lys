@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -506,7 +507,7 @@ func parseChromiumBookmarks(raw []byte) ([]browserPage, error) {
 // isWebURL keeps what a browser and only a browser opens: not place:
 // queries, javascript: bookmarklets or local files.
 func isWebURL(raw string) bool {
-	return strings.HasPrefix(raw, "https://") || strings.HasPrefix(raw, "http://")
+	return strings.HasPrefix(raw, urischeme.HTTPS) || strings.HasPrefix(raw, urischeme.HTTP)
 }
 
 // mergeProfiles joins profiles' lists into one page per URL: the first
@@ -564,7 +565,7 @@ func mergePages(lists [][]browserPage) []browserPage {
 func displayURL(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
-		return strings.TrimPrefix(strings.TrimPrefix(raw, "https://"), "http://")
+		return strings.TrimPrefix(strings.TrimPrefix(raw, urischeme.HTTPS), urischeme.HTTP)
 	}
 	return strings.TrimSuffix(strings.TrimPrefix(u.Host, "www.")+u.EscapedPath(), "/")
 }

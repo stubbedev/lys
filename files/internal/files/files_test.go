@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/files/internal/locale"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -95,12 +96,12 @@ func TestCopyCutAndCopyPathFillTheClipboard(t *testing.T) {
 		if want := op + "\n" + transfer.FileURI(hs.path("a.png")) + "\n" + transfer.FileURI(hs.path("b.txt")); err != nil || string(gnome) != want {
 			t.Errorf("%s put %q, want %q", label, gnome, want)
 		}
-		if !hs.clip.content.Has(transfer.MimeURIList) {
+		if !hs.clip.content.Has(mediatype.URIList) {
 			t.Errorf("%s offers no uri list", label)
 		}
 	}
 	hs.menu(t, msg("files-copy-path"))
-	if text, _ := hs.clip.content.Bytes(transfer.MimeText); string(text) != hs.path("a.png")+"\n"+hs.path("b.txt") {
+	if text, _ := hs.clip.content.Bytes(mediatype.UTF8Text); string(text) != hs.path("a.png")+"\n"+hs.path("b.txt") {
 		t.Errorf("Copy Path put %q", text)
 	}
 	hs.clip.err = errors.New("no seat")
@@ -123,9 +124,9 @@ func TestParseClipped(t *testing.T) {
 		{filebrowser.GnomeCopiedFiles, "cut\nfile:///a", clipped{paths: []string{"/a"}, action: transfer.ActionMove}, false},
 		{filebrowser.GnomeCopiedFiles, "link\nfile:///a", clipped{}, true},
 		{filebrowser.GnomeCopiedFiles, "copy\nhttps://example.org/a", clipped{}, true},
-		{transfer.MimeURIList, "# c\r\nfile:///a\r\nhttps://e.org/b\r\n", clipped{paths: []string{"/a"}, action: transfer.ActionCopy}, false},
-		{transfer.MimeURIList, "https://e.org/b\r\n", clipped{}, true},
-		{transfer.MimeText, "/a", clipped{}, true},
+		{mediatype.URIList, "# c\r\nfile:///a\r\nhttps://e.org/b\r\n", clipped{paths: []string{"/a"}, action: transfer.ActionCopy}, false},
+		{mediatype.URIList, "https://e.org/b\r\n", clipped{}, true},
+		{mediatype.UTF8Text, "/a", clipped{}, true},
 	} {
 		got, err := parseClipped(tc.mime, []byte(tc.data))
 		if (err != nil) != tc.err || !slices.Equal(got.paths, tc.want.paths) || got.action != tc.want.action {
@@ -616,7 +617,7 @@ func TestProperties(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := ft.rows(db)
-	if rows[0][1] != "b.txt" || rows[2][1] != hs.root || rows[5][1] != "-rw-r----- (0640)" || ft.mimeType != "text/plain" {
+	if rows[0][1] != "b.txt" || rows[2][1] != hs.root || rows[5][1] != "-rw-r----- (0640)" || ft.mimeType != mediatype.Text {
 		t.Errorf("b.txt reads %v as %s", rows, ft.mimeType)
 	}
 	ft, err = readFacts(db, []string{hs.path("docs")})

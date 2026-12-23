@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/xcursor"
 )
 
@@ -304,7 +305,7 @@ func (s *Session) requestCursorLocked(theme *cursorTheme, desired string) {
 
 func (s *Session) requestFileCursorLocked(path string) {
 	c := &s.crs
-	key := fileCursorPrefix + path
+	key := urischeme.AnyFile + path
 	if c.requested[key] {
 		return
 	}

@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/lib/mailheader"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 const alternative = "From: a@x\r\n" +
@@ -47,8 +48,8 @@ func TestParseReadsTextHTMLAndAttachments(t *testing.T) {
 		t.Errorf("html %q", b.HTML)
 	}
 	want := []Attachment{
-		{Part: "2", Type: "application/pdf", Name: "passwd", Size: 9},
-		{Part: "3", Type: "text/plain", Name: "notes.txt", Size: 12},
+		{Part: "2", Type: mediatype.PDF, Name: "passwd", Size: 9},
+		{Part: "3", Type: mediatype.Text, Name: "notes.txt", Size: 12},
 	}
 	if fmt.Sprint(b.Attachments) != fmt.Sprint(want) {
 		t.Errorf("attachments %+v, want %+v", b.Attachments, want)

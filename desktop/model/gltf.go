@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // The glTF document a model is, as far as it is drawn.
@@ -239,7 +241,7 @@ func (r *reader) gltfBuffers(g *gltfModel, bin []byte) error {
 // gltfURI is the data a glTF URI names: a base64 data URI's bytes, or
 // the file beside the model its path names.
 func (r *reader) gltfURI(uri string) ([]byte, error) {
-	if rest, ok := strings.CutPrefix(uri, "data:"); ok {
+	if rest, ok := strings.CutPrefix(uri, urischeme.Data); ok {
 		_, payload, ok := strings.Cut(rest, ";base64,")
 		if !ok {
 			return nil, fmt.Errorf("%w: a data URI that is not base64", ErrUnsupported)

@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -160,10 +161,10 @@ func TestAnXDragDropsIntoAWaylandWindow(t *testing.T) {
 	x := xDragSetup(t)
 	proxy := x.enterZone(image.Pt(20, 50))
 	zone := x.zone
-	if o := zone.cb.Drag; !slices.Equal(o.Mimes, []string{"text/plain;charset=utf-8"}) || o.SourceActions != cw.WlDataDeviceManagerDndActionCopy {
+	if o := zone.cb.Drag; !slices.Equal(o.Mimes, []string{mediatype.UTF8Text}) || o.SourceActions != cw.WlDataDeviceManagerDndActionCopy {
 		t.Fatalf("the zone was offered %v with actions %d", o.Mimes, o.SourceActions)
 	}
-	mime := "text/plain;charset=utf-8"
+	mime := mediatype.UTF8Text
 	if err := errors.Join(zone.cb.Drag.Data.Accept(zone.cb.Serial, &mime), zone.cb.Drag.Data.SetActions(cw.WlDataDeviceManagerDndActionCopy, cw.WlDataDeviceManagerDndActionCopy), zone.c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}

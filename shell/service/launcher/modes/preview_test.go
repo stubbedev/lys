@@ -13,6 +13,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
+	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -79,11 +81,11 @@ func TestClipboardRowsPreviewEachKindInFull(t *testing.T) {
 	}
 	pngData := clipboardPNG(t)
 	f, _ := newFakeClipboard(t,
-		[2]string{"application/pdf", "%PDF-1.7"},
-		[2]string{"text/uri-list", "file:///x/one\nfile:///y/two\n"},
-		[2]string{"text/uri-list", "file://" + file + "\n"},
-		[2]string{"image/png", string(pngData)},
-		[2]string{"text/plain", "line one\nline two"},
+		[2]string{mediatype.PDF, "%PDF-1.7"},
+		[2]string{mediatype.URIList, "file:///x/one\nfile:///y/two\n"},
+		[2]string{mediatype.URIList, urischeme.File + file + "\n"},
+		[2]string{mediatype.PNG, string(pngData)},
+		[2]string{mediatype.Text, "line one\nline two"},
 	)
 	m := NewClipboard(f)
 	m.Load(bg)
@@ -103,7 +105,7 @@ func TestClipboardRowsPreviewEachKindInFull(t *testing.T) {
 	if err != nil || c.Image == nil || c.Image.Bounds().Dx() != 3 {
 		t.Errorf("image: %v %v", c.Image, err)
 	}
-	if got := factValues(p); got[i18n.T("launcher-preview-type")] != "image/png" || got[i18n.T("launcher-preview-size")] != i18n.Shell().ByteSize(uint64(len(pngData))) {
+	if got := factValues(p); got[i18n.T("launcher-preview-type")] != mediatype.PNG || got[i18n.T("launcher-preview-size")] != i18n.Shell().ByteSize(uint64(len(pngData))) {
 		t.Errorf("image facts %v", got)
 	}
 	if p, _, err := load(2); p.Path != file || !errors.Is(err, launcher.ErrNoPreview) {
@@ -116,7 +118,7 @@ func TestClipboardRowsPreviewEachKindInFull(t *testing.T) {
 	if !errors.Is(err, launcher.ErrNoPreview) {
 		t.Errorf("other: loading gave %v, want nothing to load", err)
 	}
-	if got := factValues(p); got[i18n.T("launcher-preview-type")] != "application/pdf" || got[i18n.T("launcher-preview-size")] != "8 B" {
+	if got := factValues(p); got[i18n.T("launcher-preview-type")] != mediatype.PDF || got[i18n.T("launcher-preview-size")] != "8 B" {
 		t.Errorf("other facts %v", got)
 	}
 }
@@ -124,7 +126,7 @@ func TestClipboardRowsPreviewEachKindInFull(t *testing.T) {
 // An entry gone from the history since the list was drawn has no
 // preview, and one gone after its preview was described fails to load.
 func TestAClipboardEntryGoneHasNoPreview(t *testing.T) {
-	f, ids := newFakeClipboard(t, [2]string{"text/plain", "a"}, [2]string{"text/plain", "b"})
+	f, ids := newFakeClipboard(t, [2]string{mediatype.Text, "a"}, [2]string{mediatype.Text, "b"})
 	m := NewClipboard(f)
 	m.Load(bg)
 	p, ok := m.RowPreview(0)

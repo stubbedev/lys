@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
@@ -51,7 +52,7 @@ func TestARequestCrossesAsItWasSentWithItsPiecesJoined(t *testing.T) {
 	sent := Request{
 		Kind: KindDisplay, Part: "1.2",
 		Messages:  []Message{{large, []byte("\r\n"), everyByte}, {}, {nil, []byte("x")}},
-		Resources: []Resource{{URL: "https://example.org/a?b=<&>", Type: "image/png", Data: large}, {URL: "https://example.org/b", Type: "image/gif", Data: []byte{}}},
+		Resources: []Resource{{URL: "https://example.org/a?b=<&>", Type: mediatype.PNG, Data: large}, {URL: "https://example.org/b", Type: mediatype.GIF, Data: []byte{}}},
 	}
 	in := bufio.NewReader(bytes.NewReader(append(requestFrame(t, sent), requestFrame(t, Request{Kind: KindBody})...)))
 	want := sent

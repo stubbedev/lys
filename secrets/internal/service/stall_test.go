@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
@@ -234,7 +235,7 @@ func TestAReadCompletesWhileASaveIsPendingAndTheReplyWaitsForTheDisk(t *testing.
 	saved := make(chan error, 1)
 	go func() {
 		saved <- f.svc.change(c, func(kr *keyring.Collection) error {
-			_, err := kr.CreateItem(keyring.NewItem{Label: "label", Attributes: map[string]string{"a": "b"}, Secret: keyring.Secret{Value: []byte("secret"), ContentType: "text/plain"}}, f.svc.now())
+			_, err := kr.CreateItem(keyring.NewItem{Label: "label", Attributes: map[string]string{"a": "b"}, Secret: keyring.Secret{Value: []byte("secret"), ContentType: mediatype.Text}}, f.svc.now())
 			return err
 		}, nothingToAnnounce)
 	}()
@@ -307,7 +308,7 @@ func TestChangesToOneCollectionReachTheDiskInTheOrderTheyCommit(t *testing.T) {
 	done := make(chan error, 2)
 	add := func(name string) {
 		done <- f.svc.change(c, func(kr *keyring.Collection) error {
-			_, err := kr.CreateItem(keyring.NewItem{Label: name, Attributes: map[string]string{"n": name}, Secret: keyring.Secret{Value: []byte(name), ContentType: "text/plain"}}, f.svc.now())
+			_, err := kr.CreateItem(keyring.NewItem{Label: name, Attributes: map[string]string{"n": name}, Secret: keyring.Secret{Value: []byte(name), ContentType: mediatype.Text}}, f.svc.now())
 			return err
 		}, nothingToAnnounce)
 	}
@@ -345,7 +346,7 @@ func TestALockDuringAWriteLeavesTheChangeOnDiskAndTheCollectionLocked(t *testing
 	saved := make(chan error, 1)
 	go func() {
 		saved <- f.svc.change(c, func(kr *keyring.Collection) error {
-			_, err := kr.CreateItem(keyring.NewItem{Label: "label", Attributes: map[string]string{"a": "b"}, Secret: keyring.Secret{Value: []byte("s"), ContentType: "text/plain"}}, f.svc.now())
+			_, err := kr.CreateItem(keyring.NewItem{Label: "label", Attributes: map[string]string{"a": "b"}, Secret: keyring.Secret{Value: []byte("s"), ContentType: mediatype.Text}}, f.svc.now())
 			return err
 		}, nothingToAnnounce)
 	}()

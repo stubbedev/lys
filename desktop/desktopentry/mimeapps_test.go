@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 func TestSetDefaultKeepsTheFile(t *testing.T) {
@@ -14,7 +16,7 @@ func TestSetDefaultKeepsTheFile(t *testing.T) {
 	t.Setenv("XDG_CURRENT_DESKTOP", "")
 	path := filepath.Join(cfg, "mimeapps.list")
 	_ = os.WriteFile(path, []byte("# mine\n[Default Applications]\ntext/plain=old.desktop;\nimage/png=keep.desktop;\n\n[Added Associations]\nimage/png=a.desktop;b.desktop;\n"), 0o600)
-	if err := SetDefaults("b.desktop", []string{"image/png"}); err != nil {
+	if err := SetDefaults("b.desktop", []string{mediatype.PNG}); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(path)
@@ -24,7 +26,7 @@ func TestSetDefaultKeepsTheFile(t *testing.T) {
 	}
 	// A fresh file gets both groups.
 	_ = os.Remove(path)
-	if err := SetDefaults("x.desktop", []string{"video/mp4"}); err != nil {
+	if err := SetDefaults("x.desktop", []string{mediatype.MP4}); err != nil {
 		t.Fatal(err)
 	}
 	data, _ = os.ReadFile(path)
@@ -40,7 +42,7 @@ func TestSetDefaultsWritesEveryTypeAndLeavesTheRestByteForByte(t *testing.T) {
 	path := filepath.Join(cfg, "mimeapps.list")
 	before := "# my associations\n[Added Associations]\nimage/png=imv.desktop;\n\n[Default Applications]\n# browsers\ntext/html=old.desktop;\nimage/png=imv.desktop;\n\n\n"
 	_ = os.WriteFile(path, []byte(before), 0o600)
-	if err := SetDefaults("firefox.desktop", []string{"x-scheme-handler/http", "x-scheme-handler/https", "text/html"}); err != nil {
+	if err := SetDefaults("firefox.desktop", []string{"x-scheme-handler/http", "x-scheme-handler/https", mediatype.HTML}); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(path)
@@ -83,8 +85,8 @@ func TestSetDefaultWithoutAConfigHomeWritesNoSystemList(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("XDG_CONFIG_DIRS", system)
 	t.Setenv("XDG_CURRENT_DESKTOP", "")
-	err := SetDefaults("b.desktop", []string{"image/png"})
-	if err == nil || !strings.Contains(err.Error(), "b.desktop") || !strings.Contains(err.Error(), "image/png") {
+	err := SetDefaults("b.desktop", []string{mediatype.PNG})
+	if err == nil || !strings.Contains(err.Error(), "b.desktop") || !strings.Contains(err.Error(), mediatype.PNG) {
 		t.Errorf("SetDefault without a config home: err = %v, want one naming the app and the type", err)
 	}
 	if entries, _ := os.ReadDir(system); len(entries) != 0 {
@@ -99,10 +101,10 @@ func TestResetForgetsTheUsersAssociationsOfTheTypesAndNothingElse(t *testing.T) 
 	before := "# mine\n[Default Applications]\ntext/html=firefox.desktop;\nimage/png=imv.desktop;\n\n[Added Associations]\ntext/html=firefox.desktop;\n\n[Removed Associations]\ntext/html=old.desktop;\n"
 	_ = os.WriteFile(path, []byte(before), 0o600)
 	user, err := ReadUserAssociations()
-	if err != nil || !user.Overrides([]string{"x-scheme-handler/http", "text/html"}) || user.Overrides([]string{"text/plain"}) {
-		t.Fatalf("the user's list overrides text/html %v and not text/plain (%v)", user.Overrides([]string{"text/html"}), err)
+	if err != nil || !user.Overrides([]string{"x-scheme-handler/http", mediatype.HTML}) || user.Overrides([]string{mediatype.Text}) {
+		t.Fatalf("the user's list overrides text/html %v and not text/plain (%v)", user.Overrides([]string{mediatype.HTML}), err)
 	}
-	if err := ResetTypeAssociations([]string{"x-scheme-handler/http", "text/html"}); err != nil {
+	if err := ResetTypeAssociations([]string{"x-scheme-handler/http", mediatype.HTML}); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(path)
@@ -110,11 +112,11 @@ func TestResetForgetsTheUsersAssociationsOfTheTypesAndNothingElse(t *testing.T) 
 	if string(data) != want {
 		t.Fatalf("after the reset the list reads\n%q\nwant\n%q", data, want)
 	}
-	if user, _ := ReadUserAssociations(); user.Overrides([]string{"text/html"}) || !user.Overrides([]string{"image/png"}) {
+	if user, _ := ReadUserAssociations(); user.Overrides([]string{mediatype.HTML}) || !user.Overrides([]string{mediatype.PNG}) {
 		t.Error("the reset type is still overridden, or the other one no longer is")
 	}
 	info, _ := os.Stat(path)
-	if err := ResetTypeAssociations([]string{"text/html"}); err != nil {
+	if err := ResetTypeAssociations([]string{mediatype.HTML}); err != nil {
 		t.Fatal(err)
 	}
 	if again, _ := os.Stat(path); !again.ModTime().Equal(info.ModTime()) {
@@ -125,12 +127,12 @@ func TestResetForgetsTheUsersAssociationsOfTheTypesAndNothingElse(t *testing.T) 
 func TestWithoutAUserListNothingIsOverriddenAndResetNeedsAConfigHome(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	user, err := ReadUserAssociations()
-	if err != nil || user.Overrides([]string{"text/html"}) {
-		t.Fatalf("without a list text/html is overridden %v (%v)", user.Overrides([]string{"text/html"}), err)
+	if err != nil || user.Overrides([]string{mediatype.HTML}) {
+		t.Fatalf("without a list text/html is overridden %v (%v)", user.Overrides([]string{mediatype.HTML}), err)
 	}
 	t.Setenv("HOME", "")
 	t.Setenv("XDG_CONFIG_HOME", "")
-	if err := ResetTypeAssociations([]string{"text/html"}); err == nil || !strings.Contains(err.Error(), "text/html") {
+	if err := ResetTypeAssociations([]string{mediatype.HTML}); err == nil || !strings.Contains(err.Error(), mediatype.HTML) {
 		t.Errorf("a reset without a config home: %v, want an error naming the type", err)
 	}
 }

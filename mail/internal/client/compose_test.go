@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/answer"
@@ -281,7 +282,7 @@ func composingMail(t *testing.T) *fakeMail {
 		Cc:      []mailapi.Address{{Addr: "ada@work.example"}, {Addr: "linus@kernel.example"}},
 		ReplyTo: []mailapi.Address{},
 	}
-	c.bodies[3] = mailapi.Body{Text: "Will it run?\r\n> earlier\r\n\r\nGrace\r\n", Attachments: []mailapi.Attachment{{Part: "2", Type: "application/pdf", Name: "notes.pdf", Size: 9}}}
+	c.bodies[3] = mailapi.Body{Text: "Will it run?\r\n> earlier\r\n\r\nGrace\r\n", Attachments: []mailapi.Attachment{{Part: "2", Type: mediatype.PDF, Name: "notes.pdf", Size: 9}}}
 	return f
 }
 
@@ -476,7 +477,7 @@ func TestAttachedFilesGoOutWithTheirNamesTypesAndBytes(t *testing.T) {
 	hs.do(func() { m.to.input.SetText("grace@navy.example") })
 	hs.composeKey(m, xkb.KeyReturn, app.ModCtrl)
 	sent := hs.mail.compose().sent
-	if len(sent) != 1 || len(sent[0].files) != 1 || sent[0].files[0] != (sentFile{name: "plan.txt", media: "text/plain", data: "the plan\n"}) {
+	if len(sent) != 1 || len(sent[0].files) != 1 || sent[0].files[0] != (sentFile{name: "plan.txt", media: mediatype.Text, data: "the plan\n"}) {
 		t.Fatalf("sent %+v", sent)
 	}
 }
@@ -484,7 +485,7 @@ func TestAttachedFilesGoOutWithTheirNamesTypesAndBytes(t *testing.T) {
 type unopenable struct{}
 
 func (unopenable) Inspect(string) (LocalFile, error) {
-	return LocalFile{Size: 3, Media: "text/plain"}, nil
+	return LocalFile{Size: 3, Media: mediatype.Text}, nil
 }
 
 func (unopenable) Open(path string) (*os.File, error) {
@@ -517,7 +518,7 @@ func (f sizedFiles) Inspect(path string) (LocalFile, error) {
 	if !ok {
 		return LocalFile{}, fmt.Errorf("inspect %s: %w", path, os.ErrNotExist)
 	}
-	return LocalFile{Size: size, Media: "application/octet-stream"}, nil
+	return LocalFile{Size: size, Media: mediatype.Bytes}, nil
 }
 
 func (sizedFiles) Open(path string) (*os.File, error) {
@@ -568,18 +569,18 @@ func TestFilesDroppedOnTheMessageAreAttached(t *testing.T) {
 	}
 	pane := m.root.(*composePane)
 	hs.run(func() {
-		if got := pane.DragEnter([]string{transfer.MimeText}, widget.Point{}); got != "" {
+		if got := pane.DragEnter([]string{mediatype.UTF8Text}, widget.Point{}); got != "" {
 			t.Errorf("text over the message is taken as %q", got)
 		}
-		if got := pane.DragEnter([]string{transfer.MimeText, transfer.MimeURIList}, widget.Point{}); got != transfer.MimeURIList || !pane.HasClass(composeDropping) {
+		if got := pane.DragEnter([]string{mediatype.UTF8Text, mediatype.URIList}, widget.Point{}); got != mediatype.URIList || !pane.HasClass(composeDropping) {
 			t.Errorf("files over the message: taken as %q, shown %t", got, pane.HasClass(composeDropping))
 		}
 	})
-	hs.do(func() { pane.Drop(transfer.MimeURIList, []byte("https://example.org/plan.txt\r\n"), widget.Point{}) })
+	hs.do(func() { pane.Drop(mediatype.URIList, []byte("https://example.org/plan.txt\r\n"), widget.Point{}) })
 	if got := hs.attachedNames(m); len(got) != 0 {
 		t.Fatalf("a dropped web address attached %q", got)
 	}
-	hs.do(func() { pane.Drop(transfer.MimeURIList, []byte(transfer.FileURI(path)+"\r\n"), widget.Point{}) })
+	hs.do(func() { pane.Drop(mediatype.URIList, []byte(transfer.FileURI(path)+"\r\n"), widget.Point{}) })
 	if got := hs.attachedNames(m); len(got) != 1 || !strings.HasPrefix(got[0], "plan.txt (") || pane.HasClass(composeDropping) {
 		t.Fatalf("dropped a file: attached %q, still shown taking %t", got, pane.HasClass(composeDropping))
 	}

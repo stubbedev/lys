@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
@@ -270,7 +271,7 @@ type dropTitle struct {
 }
 
 func (d *dropTitle) DragEnter(mimes []string, _ Point) string {
-	if len(mimes) > 0 && mimes[0] == "text/uri-list" {
+	if len(mimes) > 0 && mimes[0] == mediatype.URIList {
 		return mimes[0]
 	}
 	return ""
@@ -296,10 +297,10 @@ func TestFloatingPanelHeaderTakesDrops(t *testing.T) {
 	r := &Router{Root: f}
 	b := title.Bounds()
 	at := Point{X: b.X + 4, Y: b.Y + b.H/2}
-	if got := r.DragEnter([]string{"text/uri-list"}, at); got != "text/uri-list" {
+	if got := r.DragEnter([]string{mediatype.URIList}, at); got != mediatype.URIList {
 		t.Fatalf("drag over the title accepted %q", got)
 	}
-	r.Drop("text/uri-list", []byte("file:///tmp/a"), at, Dropped{})
+	r.Drop(mediatype.URIList, []byte("file:///tmp/a"), at, Dropped{})
 	if len(title.dropped) != 1 {
 		t.Errorf("the title got %v", title.dropped)
 	}

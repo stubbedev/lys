@@ -6,6 +6,7 @@ import (
 	"mime/quotedprintable"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/shell/internal/contentline"
 )
 
@@ -45,11 +46,11 @@ func ParseVCards(data string) []Contact {
 		case name == "ORG":
 			card.Org = part(components(value), 0)
 		case name == "EMAIL":
-			if v := strings.TrimSpace(strings.TrimPrefix(contentline.Text(value), "mailto:")); v != "" {
+			if v := strings.TrimSpace(strings.TrimPrefix(contentline.Text(value), urischeme.Mailto)); v != "" {
 				card.Emails = append(card.Emails, v)
 			}
 		case name == "TEL":
-			if v := strings.TrimSpace(strings.TrimPrefix(contentline.Text(value), "tel:")); v != "" {
+			if v := strings.TrimSpace(strings.TrimPrefix(contentline.Text(value), urischeme.Tel)); v != "" {
 				card.Phones = append(card.Phones, v)
 			}
 		}

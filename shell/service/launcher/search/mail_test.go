@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -450,7 +452,7 @@ func TestUnreadMailAndComposeMailAndWritingToAnAddress(t *testing.T) {
 		}
 		runEnding(t, c.Actions(got[0])[0].Run(context.Background()))
 	}
-	for _, q := range []string{"ada", "ada@example.org bob@example.org", "mailto:"} {
+	for _, q := range []string{"ada", "ada@example.org bob@example.org", urischeme.Mailto} {
 		if got := c.Answer(q); got != nil {
 			t.Errorf("%q offers %+v", q, got)
 		}
@@ -506,7 +508,7 @@ func TestTheMailSourceAsksNothingAndAllocatesNothingWhileTheQueryIsShort(t *test
 
 func TestACopiedSetOfFilesGoesByMailAsOneMessageAndCopiedTextDoesNot(t *testing.T) {
 	f := newFakeMail(t)
-	h := newFakeHistory(t, [2]string{"text/uri-list", "file:///home/x/a.txt\r\nfile:///home/x/b.txt\r\n"}, [2]string{"text/plain", "words"})
+	h := newFakeHistory(t, [2]string{mediatype.URIList, "file:///home/x/a.txt\r\nfile:///home/x/b.txt\r\n"}, [2]string{mediatype.Text, "words"})
 	c := NewClipboard(h, false)
 	c.send = NewSendByMail(mailOf(f, new([]string)))
 	rows := loaded(t, c)

@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -99,7 +100,7 @@ func TestIndexLookupsReadTheLastBuild(t *testing.T) {
 	ix, builds := countingIndex(t)
 	awaitApps(t, ix, []string{"one.desktop"})
 	for range 10 {
-		if r, ok := ix.Resolver(); !ok || len(r.Apps("text/plain")) != 1 {
+		if r, ok := ix.Resolver(); !ok || len(r.Apps(mediatype.Text)) != 1 {
 			t.Fatal("a lookup after the first build found no app for text/plain")
 		}
 	}

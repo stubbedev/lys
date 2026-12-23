@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // GlobalProtect gateway authentication, spoken natively over HTTPS.
@@ -413,7 +414,7 @@ func parseGPPrelogin(body string) (gpPrelogin, error) {
 func gpPreloginRequest(ctx context.Context, c *client, gateway string) (gpPrelogin, error) {
 	r, err := c.do(ctx, request{
 		method:  http.MethodGet,
-		url:     "https://" + gateway + "/ssl-vpn/prelogin.esp?tmp=tmp&clientVer=" + gpClientVersion + "&clientos=Linux",
+		url:     urischeme.HTTPS + gateway + "/ssl-vpn/prelogin.esp?tmp=tmp&clientVer=" + gpClientVersion + "&clientos=Linux",
 		timeout: preloginTimeout,
 	})
 	if err != nil {
@@ -429,7 +430,7 @@ func gpPreloginRequest(ctx context.Context, c *client, gateway string) (gpPrelog
 func gpLogin(ctx context.Context, c *client, f gpLoginForm) (session, *gpChallenge, error) {
 	r, err := c.do(ctx, request{
 		method: http.MethodPost,
-		url:    "https://" + f.gateway + "/ssl-vpn/login.esp",
+		url:    urischeme.HTTPS + f.gateway + "/ssl-vpn/login.esp",
 		body:   f.body(),
 		// A gateway doing push MFA holds this open until the user has
 		// tapped approve on their phone.
@@ -477,7 +478,7 @@ const (
 func gpCookieVerdict(ctx context.Context, c *client, gateway, cookie string) (verdict, error) {
 	r, err := c.do(ctx, request{
 		method: http.MethodPost,
-		url:    "https://" + gateway + "/ssl-vpn/getconfig.esp",
+		url:    urischeme.HTTPS + gateway + "/ssl-vpn/getconfig.esp",
 		// The fields before the cookie are openconnect's own, verbatim;
 		// the cookie string is appended whole, exactly as openconnect
 		// sends it.

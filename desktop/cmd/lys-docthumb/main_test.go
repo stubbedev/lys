@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/lib/buildtest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mail/body"
@@ -170,7 +171,7 @@ func TestTheHelperRefusesABadRequest(t *testing.T) {
 func TestTheThumbnailerRunsTheHelper(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	th := thumbnail.New(helperConfig())
-	for _, c := range []struct{ file, mimeType string }{{"cairo.pdf", "application/pdf"}, {"blocks.epub", "application/epub+zip"}} {
+	for _, c := range []struct{ file, mimeType string }{{"cairo.pdf", mediatype.PDF}, {"blocks.epub", mediatype.EPUB}} {
 		img, err := th.Image(context.Background(), fixture(c.file), c.mimeType, 128)
 		if err != nil {
 			t.Fatalf("the thumbnail of %s: %v", c.file, err)
@@ -179,7 +180,7 @@ func TestTheThumbnailerRunsTheHelper(t *testing.T) {
 			t.Errorf("the thumbnail of %s is %v, want a portrait page 128 px tall", c.file, got)
 		}
 	}
-	if _, err := th.Image(context.Background(), fixture("encrypted.pdf"), "application/pdf", 128); !errors.Is(err, dochelper.ErrEncrypted) {
+	if _, err := th.Image(context.Background(), fixture("encrypted.pdf"), mediatype.PDF, 128); !errors.Is(err, dochelper.ErrEncrypted) {
 		t.Errorf("the thumbnail of an encrypted PDF = %v, want ErrEncrypted", err)
 	}
 }
@@ -484,7 +485,7 @@ func TestTheThumbnailerRunsTheHelperForAMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 	const size = 256
-	html, err := th.Image(context.Background(), writeMessage(t, "menu.eml", bodytest.Sample(pic.Bytes())), dochelper.MessageType, size)
+	html, err := th.Image(context.Background(), writeMessage(t, "menu.eml", bodytest.Sample(pic.Bytes())), mediatype.Mail, size)
 	if err != nil {
 		t.Fatalf("the thumbnail of an HTML message: %v", err)
 	}
@@ -494,7 +495,7 @@ func TestTheThumbnailerRunsTheHelperForAMessage(t *testing.T) {
 	if n := inked(html, html.Bounds(), red); n < 100 {
 		t.Errorf("the message's picture drew %d red pixels, want its 40 px square", n)
 	}
-	plain, err := th.Image(context.Background(), writeMessage(t, "notes.eml", bodytest.Attaching("notes.txt", "text/plain", []byte("x"))), dochelper.MessageType, size)
+	plain, err := th.Image(context.Background(), writeMessage(t, "notes.eml", bodytest.Attaching("notes.txt", mediatype.Text, []byte("x"))), mediatype.Mail, size)
 	if err != nil {
 		t.Fatalf("the thumbnail of a plain message: %v", err)
 	}

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // fakeDrives is the removable drives, recording what was asked.
@@ -58,7 +59,7 @@ func (f *fakeDrives) Mount(_ context.Context, key string) (string, error) {
 		return "", err
 	}
 	if name, ok := strings.CutPrefix(key, "mtp:"); ok {
-		return "mtp://" + name + "/", nil
+		return urischeme.MTP + name + "/", nil
 	}
 	return "/run/media/me/" + key, nil
 }

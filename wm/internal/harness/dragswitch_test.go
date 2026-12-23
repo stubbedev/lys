@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
@@ -49,7 +50,7 @@ func startDataDrag(t *testing.T, h *Harness, from *party, at image.Point) *testc
 		return errors.Join(b.Pointer().Button(btnLeft, true), b.Pointer().Frame())
 	})
 	from.seen(t, "the press", func() bool { return from.in.Press != 0 })
-	dragged := from.c.DataSource(map[string]string{"text/plain": "dragged"})
+	dragged := from.c.DataSource(map[string]string{mediatype.Text: "dragged"})
 	if err := errors.Join(dragged.Data.SetActions(cw.WlDataDeviceManagerDndActionCopy), from.cb.Device.StartDrag(dragged.Data, from.w.Surface, nil, from.in.Press), from.c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +61,7 @@ func startDataDrag(t *testing.T, h *Harness, from *party, at image.Point) *testc
 func dropOn(t *testing.T, h *Harness, from *party, dragged *testclient.Source, to *party) {
 	t.Helper()
 	to.seen(t, "the drag entering the target", func() bool { return to.cb.Drag != nil })
-	mime := "text/plain"
+	mime := mediatype.Text
 	if err := errors.Join(to.cb.Drag.Data.Accept(to.cb.Serial, &mime), to.cb.Drag.Data.SetActions(cw.WlDataDeviceManagerDndActionCopy, cw.WlDataDeviceManagerDndActionCopy), to.c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}

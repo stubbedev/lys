@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -39,7 +40,7 @@ func (f *fakeClip) clear() error {
 }
 
 func (f *fakeClip) read(mime string) (*os.File, error) {
-	if mime != "text/plain" {
+	if mime != mediatype.Text {
 		return nil, errors.New("not offered")
 	}
 	r, w, err := os.Pipe()
@@ -129,7 +130,7 @@ const (
 // another client owns it.
 func TestClipboardReadsAndFollowsTheSelection(t *testing.T) {
 	r, f := clipRig(t, nil)
-	if err := r.obj.Call(ClipboardIface+".SelectionRead", 0, sessA, "text/plain").Err; err == nil {
+	if err := r.obj.Call(ClipboardIface+".SelectionRead", 0, sessA, mediatype.Text).Err; err == nil {
 		t.Error("read without RequestClipboard")
 	}
 	for range 2 {
@@ -140,7 +141,7 @@ func TestClipboardReadsAndFollowsTheSelection(t *testing.T) {
 	if f.starts.Load() != 1 {
 		t.Errorf("device started %d times", f.starts.Load())
 	}
-	if err := r.obj.Call(ClipboardIface+".SelectionRead", 0, sessA, "text/plain").Err; err == nil {
+	if err := r.obj.Call(ClipboardIface+".SelectionRead", 0, sessA, mediatype.Text).Err; err == nil {
 		t.Error("a session not started read the clipboard")
 	}
 	if code, _ := r.interactive(t, RemoteDesktopIface+".Start", handle, sessA, "org.app", "", Vardict{}); code != portalrequest.ResponseSuccess {
@@ -150,20 +151,20 @@ func TestClipboardReadsAndFollowsTheSelection(t *testing.T) {
 		t.Error("RequestClipboard after Start succeeded")
 	}
 	var fd dbus.UnixFD
-	if err := r.obj.Call(ClipboardIface+".SelectionRead", 0, sessA, "text/plain").Store(&fd); err != nil {
+	if err := r.obj.Call(ClipboardIface+".SelectionRead", 0, sessA, mediatype.Text).Store(&fd); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := io.ReadAll(os.NewFile(uintptr(fd), "read"))
 	if string(got) != "copied" {
 		t.Errorf("read %q", got)
 	}
-	if err := r.obj.Call(ClipboardIface+".SelectionRead", 0, sessA, "image/png").Err; err == nil {
+	if err := r.obj.Call(ClipboardIface+".SelectionRead", 0, sessA, mediatype.PNG).Err; err == nil {
 		t.Error("an unoffered mime read")
 	}
 
-	f.changed.Load()(selectionChange{mimes: []string{"text/plain", "image/png"}})
+	f.changed.Load()(selectionChange{mimes: []string{mediatype.Text, mediatype.PNG}})
 	sess, mimes, isOwner := ownerChanged(t, r.clipSignal(t, "SelectionOwnerChanged"))
-	if sess != sessA || !slices.Equal(mimes, []string{"text/plain", "image/png"}) || isOwner {
+	if sess != sessA || !slices.Equal(mimes, []string{mediatype.Text, mediatype.PNG}) || isOwner {
 		t.Errorf("owner changed for %s: %v, owner %v", sess, mimes, isOwner)
 	}
 	r.noClipSignal(t) // only the enabled session hears it
@@ -176,16 +177,16 @@ func TestClipboardServesTheSessionsSelection(t *testing.T) {
 	r, f := clipRig(t, nil)
 	r.enableClipboard(t, sessA)
 	r.enableClipboard(t, sessB)
-	if err := r.obj.Call(ClipboardIface+".SetSelection", 0, sessA, Vardict{"mime_types": dbus.MakeVariant([]string{"text/plain", "text/uri-list"})}).Err; err != nil {
+	if err := r.obj.Call(ClipboardIface+".SetSelection", 0, sessA, Vardict{"mime_types": dbus.MakeVariant([]string{mediatype.Text, mediatype.URIList})}).Err; err != nil {
 		t.Fatal(err)
 	}
-	if got := f.mimes.Load(); !slices.Equal(got, []string{"text/plain", "text/uri-list"}) {
+	if got := f.mimes.Load(); !slices.Equal(got, []string{mediatype.Text, mediatype.URIList}) {
 		t.Errorf("claimed %v", got)
 	}
 	if err := r.obj.Call(ClipboardIface+".SetSelection", 0, sessA, Vardict{}).Err; err == nil {
 		t.Error("SetSelection without mime_types succeeded")
 	}
-	f.changed.Load()(selectionChange{mimes: []string{"text/plain", "text/uri-list"}, own: true})
+	f.changed.Load()(selectionChange{mimes: []string{mediatype.Text, mediatype.URIList}, own: true})
 	owners := map[dbus.ObjectPath]bool{}
 	for range 2 {
 		sess, _, isOwner := ownerChanged(t, r.clipSignal(t, "SelectionOwnerChanged"))
@@ -201,9 +202,9 @@ func TestClipboardServesTheSessionsSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer recv.Close()
-	f.pass.Load()("text/uri-list", pipe)
+	f.pass.Load()(mediatype.URIList, pipe)
 	s := r.clipSignal(t, "SelectionTransfer")
-	if s.Body[0] != sessA || s.Body[1] != "text/uri-list" || s.Body[2] != uint32(1) {
+	if s.Body[0] != sessA || s.Body[1] != mediatype.URIList || s.Body[2] != uint32(1) {
 		t.Fatalf("transfer = %v", s.Body)
 	}
 	r.noClipSignal(t)
@@ -240,11 +241,11 @@ func TestClipboardServesTheSessionsSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer recv2.Close()
-	f.pass.Load()("text/uri-list", pipe2)
+	f.pass.Load()(mediatype.URIList, pipe2)
 	if s := r.clipSignal(t, "SelectionTransfer"); s.Body[2] != uint32(2) {
 		t.Errorf("serial = %v", s.Body[2])
 	}
-	f.changed.Load()(selectionChange{mimes: []string{"text/plain"}})
+	f.changed.Load()(selectionChange{mimes: []string{mediatype.Text}})
 	_ = recv2.SetReadDeadline(time.Now().Add(2 * time.Second))
 	if got, err := io.ReadAll(recv2); err != nil || len(got) != 0 {
 		t.Errorf("an abandoned transfer stayed open: %q, %v", got, err)
@@ -257,7 +258,7 @@ func TestClipboardOwnerClosing(t *testing.T) {
 	r, f := clipRig(t, nil)
 	r.enableClipboard(t, sessA)
 	r.enableClipboard(t, sessB)
-	_ = r.obj.Call(ClipboardIface+".SetSelection", 0, sessA, Vardict{"mime_types": dbus.MakeVariant([]string{"text/plain"})}).Err
+	_ = r.obj.Call(ClipboardIface+".SetSelection", 0, sessA, Vardict{"mime_types": dbus.MakeVariant([]string{mediatype.Text})}).Err
 	if err := r.client.Object(BusName, sessB).Call(SessionIface+".Close", 0).Err; err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +270,7 @@ func TestClipboardOwnerClosing(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer recv.Close()
-	f.pass.Load()("text/plain", pipe)
+	f.pass.Load()(mediatype.Text, pipe)
 	r.clipSignal(t, "SelectionTransfer")
 	if err := r.client.Object(BusName, sessA).Call(SessionIface+".Close", 0).Err; err != nil {
 		t.Fatal(err)
@@ -287,7 +288,7 @@ func TestClipboardOwnerClosing(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer recv2.Close()
-	f.pass.Load()("text/plain", pipe2)
+	f.pass.Load()(mediatype.Text, pipe2)
 	_ = recv2.SetReadDeadline(time.Now().Add(2 * time.Second))
 	if got, err := io.ReadAll(recv2); err != nil || len(got) != 0 {
 		t.Errorf("a request with no owner stayed open: %q, %v", got, err)
@@ -309,8 +310,8 @@ func TestClipboardBelongsToLiveRemoteSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, call := range [][]any{
-		{ClipboardIface + ".SelectionRead", sessA, "text/plain"},
-		{ClipboardIface + ".SetSelection", sessA, Vardict{"mime_types": dbus.MakeVariant([]string{"text/plain"})}},
+		{ClipboardIface + ".SelectionRead", sessA, mediatype.Text},
+		{ClipboardIface + ".SetSelection", sessA, Vardict{"mime_types": dbus.MakeVariant([]string{mediatype.Text})}},
 		{ClipboardIface + ".SelectionWriteDone", sessA, uint32(1), true},
 	} {
 		if err := r.obj.Call(call[0].(string), 0, call[1:]...).Err; err == nil {
@@ -334,7 +335,7 @@ func TestClipboardWithoutDataControl(t *testing.T) {
 	if f.starts.Load() != 2 {
 		t.Errorf("a failed start is not retried: %d", f.starts.Load())
 	}
-	if err := r.obj.Call(ClipboardIface+".SetSelection", 0, sessA, Vardict{"mime_types": dbus.MakeVariant([]string{"text/plain"})}).Err; err == nil {
+	if err := r.obj.Call(ClipboardIface+".SetSelection", 0, sessA, Vardict{"mime_types": dbus.MakeVariant([]string{mediatype.Text})}).Err; err == nil {
 		t.Error("a session without the clipboard set the selection")
 	}
 }
@@ -345,7 +346,7 @@ func TestClipboardRestartsAfterTheLoopEnds(t *testing.T) {
 	r, f := clipRig(t, nil)
 	r.enableClipboard(t, sessA)
 	r.backend.clipboard.loopEnded()
-	if err := r.obj.Call(ClipboardIface+".SelectionRead", 0, sessA, "text/plain").Err; err == nil {
+	if err := r.obj.Call(ClipboardIface+".SelectionRead", 0, sessA, mediatype.Text).Err; err == nil {
 		t.Error("a read after the device died")
 	}
 	if err := r.obj.Call(ClipboardIface+".RequestClipboard", 0, sessB, Vardict{}).Err; err != nil {

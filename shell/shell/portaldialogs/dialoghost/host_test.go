@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -371,7 +372,7 @@ func TestAppChooserFiltersAndPicks(t *testing.T) {
 	hs := newHarness(t, apps)
 	got := make(chan string, 1)
 	go func() {
-		got <- hs.h.ChooseApplication(portaldialogs.Caller{Handle: "/r/test", AppID: "org.example.Asker"}, portaldialogs.ChooserRequest{ContentType: "image/png"})
+		got <- hs.h.ChooseApplication(portaldialogs.Caller{Handle: "/r/test", AppID: "org.example.Asker"}, portaldialogs.ChooserRequest{ContentType: mediatype.PNG})
 	}()
 	c := hs.open(t)
 	var search *widget.SearchEntry
@@ -443,7 +444,7 @@ func TestAppChooserPickWithoutAlwaysUseSetsNoDefault(t *testing.T) {
 	hs := newHarness(t, []desktopentry.App{installApp(t, dir, "org.example.Viewer.desktop", "Image Viewer")})
 	got := make(chan string, 1)
 	go func() {
-		got <- hs.h.ChooseApplication(portaldialogs.Caller{Handle: "/r/test", AppID: "org.example.Asker"}, portaldialogs.ChooserRequest{ContentType: "image/png"})
+		got <- hs.h.ChooseApplication(portaldialogs.Caller{Handle: "/r/test", AppID: "org.example.Asker"}, portaldialogs.ChooserRequest{ContentType: mediatype.PNG})
 	}()
 	c := hs.open(t)
 	list := treetest.First[*widget.ListBox](t, c.Root)
@@ -482,7 +483,7 @@ func TestAppChooserEscapeCancels(t *testing.T) {
 	hs := newHarness(t, []desktopentry.App{installApp(t, t.TempDir(), "org.example.Viewer.desktop", "Image Viewer")})
 	got := make(chan string, 1)
 	go func() {
-		got <- hs.h.ChooseApplication(portaldialogs.Caller{Handle: "/r/test"}, portaldialogs.ChooserRequest{ContentType: "image/png"})
+		got <- hs.h.ChooseApplication(portaldialogs.Caller{Handle: "/r/test"}, portaldialogs.ChooserRequest{ContentType: mediatype.PNG})
 	}()
 	c := hs.open(t)
 	hs.do(func() { c.OnKey(nil, treetest.Code(xkb.KeyEscape), 0) })

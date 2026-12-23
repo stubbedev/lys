@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -66,7 +67,7 @@ const fileChooserIfaceName = "org.freedesktop.impl.portal.FileChooser."
 func TestFileChooserOpen(t *testing.T) {
 	r := newRig(t, nil)
 	f := serveChooser(t, r, "file:///a.png", "file:///b.png")
-	filters := []filechooseripc.Filter{{Name: "Images", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.png"}, {Kind: filechooseripc.RuleMIME, Value: "image/jpeg"}}}}
+	filters := []filechooseripc.Filter{{Name: "Images", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.png"}, {Kind: filechooseripc.RuleMIME, Value: mediatype.JPEG}}}}
 	code, res := r.interactive(t, fileChooserIfaceName+"OpenFile", handle, "org.app", "", "Pick", Vardict{
 		"multiple": dbus.MakeVariant(true), "filters": dbus.MakeVariant(filters),
 		"current_folder": dbus.MakeVariant([]byte("/home/u\x00")),

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/mediatype"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/secretbus"
 	"github.com/stubbedev/lys/secrets/transport"
@@ -194,7 +195,7 @@ func (c *Client) storeIn(ctx context.Context, coll dbus.ObjectPath, it NewItem, 
 	if err != nil {
 		return fmt.Errorf("secrets: encrypt for %s: %w", coll, err)
 	}
-	s := secret{Session: c.session, Parameters: params, Value: enc, ContentType: "application/octet-stream"}
+	s := secret{Session: c.session, Parameters: params, Value: enc, ContentType: mediatype.Bytes}
 	if err := c.conn.Object(secretbus.BusName, coll).CallWithContext(ctx, secretbus.CollectionInterface+".CreateItem", 0, props, s, bool(onMatch)).Store(&item, &prompt); err != nil {
 		return fmt.Errorf("secrets: store in %s: %w", coll, err)
 	}

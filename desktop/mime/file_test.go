@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/mime/mimetest"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 type testRule struct {
@@ -100,13 +101,13 @@ func TestTypeOfFile(t *testing.T) {
 	db := sniffFixture(t)
 	dir := t.TempDir()
 	cases := map[string]struct{ name, body string }{
-		"image/png":            {"fake.png", "plain text, but one glob claims the name"},
-		"text/plain":           {"notes", "hello\nworld\t\x1b[0m\n"},
+		mediatype.PNG:          {"fake.png", "plain text, but one glob claims the name"},
+		mediatype.Text:         {"notes", "hello\nworld\t\x1b[0m\n"},
 		Unknown:                {"blob", "\x00\x01\x02binary"},
 		"application/x-nested": {"nested", "NEST....kid"},
 		"application/x-masked": {"masked", "\xF7rest"},
 		"application/x-ranged": {"ranged", "........FAR"},
-		"application/msword":   {"word.doc", "\xD0\xCF\x11\xE0 ole"},
+		mediatype.DOC:          {"word.doc", "\xD0\xCF\x11\xE0 ole"},
 		"text/x-doc":           {"text.doc", "a doc that is text"},
 	}
 	for want, c := range cases {
@@ -116,10 +117,10 @@ func TestTypeOfFile(t *testing.T) {
 			t.Errorf("TypeOfFile(%s) = %q %v, want %q", c.name, got, err, want)
 		}
 	}
-	if got, err := db.TypeOfFile(writeFile(t, dir, "empty", "")); err != nil || got != PlainText {
-		t.Errorf("an empty file = %q %v, want %q", got, err, PlainText)
+	if got, err := db.TypeOfFile(writeFile(t, dir, "empty", "")); err != nil || got != mediatype.Text {
+		t.Errorf("an empty file = %q %v, want %q", got, err, mediatype.Text)
 	}
-	if got, err := db.TypeOfFile(writeFile(t, dir, "png-magic", "\x89PNG\r\n")); err != nil || got != "image/png" {
+	if got, err := db.TypeOfFile(writeFile(t, dir, "png-magic", "\x89PNG\r\n")); err != nil || got != mediatype.PNG {
 		t.Errorf("a nameless PNG = %q %v, want image/png: the higher-priority section wins", got, err)
 	}
 }
@@ -137,7 +138,7 @@ func TestTypeOfFileRejectsWhatMagicDoesNotMatch(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got != PlainText && got != Unknown {
+		if got != mediatype.Text && got != Unknown {
 			t.Errorf("%s = %q, want no magic match", name, got)
 		}
 	}
@@ -157,21 +158,21 @@ func TestTypeOfFileSwapsWordsOnLittleEndianHosts(t *testing.T) {
 func TestTypeOfFileOfInodes(t *testing.T) {
 	db := sniffFixture(t)
 	dir := t.TempDir()
-	if got, err := db.TypeOfFile(dir); err != nil || got != Directory {
+	if got, err := db.TypeOfFile(dir); err != nil || got != mediatype.Directory {
 		t.Errorf("a directory = %q %v", got, err)
 	}
 	fifo := filepath.Join(dir, "pipe.png")
 	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := db.TypeOfFile(fifo); err != nil || got != Fifo {
-		t.Errorf("a fifo named like a PNG = %q %v, want %q, never opened", got, err, Fifo)
+	if got, err := db.TypeOfFile(fifo); err != nil || got != mediatype.Fifo {
+		t.Errorf("a fifo named like a PNG = %q %v, want %q, never opened", got, err, mediatype.Fifo)
 	}
 	link := filepath.Join(dir, "link")
 	if err := os.Symlink(dir, link); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := db.TypeOfFile(link); err != nil || got != Directory {
+	if got, err := db.TypeOfFile(link); err != nil || got != mediatype.Directory {
 		t.Errorf("a symlink to a directory = %q %v", got, err)
 	}
 	missing := filepath.Join(dir, "missing")
@@ -191,7 +192,7 @@ func TestMalformedMagicFailsOnlyTheSniff(t *testing.T) {
 	} {
 		db := writeDB(t, map[string]string{"globs2": "50:image/png:*.png\n", "magic": magic})
 		dir := t.TempDir()
-		if got, err := db.TypeOfFile(writeFile(t, dir, "a.png", "x")); err != nil || got != "image/png" {
+		if got, err := db.TypeOfFile(writeFile(t, dir, "a.png", "x")); err != nil || got != mediatype.PNG {
 			t.Errorf("%s: a single glob = %q %v, needs no magic", name, got, err)
 		}
 		if _, err := db.TypeOfFile(writeFile(t, dir, "nameless", "x")); err == nil || !strings.Contains(err.Error(), "magic") {
@@ -206,11 +207,11 @@ func TestLineage(t *testing.T) {
 		"subclasses": "application/x-real application/xml\napplication/xml text/plain\ntext/x-python text/x-script\ntext/x-script application/x-executable\n",
 	})
 	for mimeType, want := range map[string][]string{
-		"application/x-alias": {"application/x-real", "application/xml", "text/plain"},
-		"text/x-python":       {"text/x-python", "text/x-script", "application/x-executable", "text/plain"},
-		"text/x-orphan":       {"text/x-orphan", "text/plain"},
-		"image/png":           {"image/png"},
-		"text/plain":          {"text/plain"},
+		"application/x-alias": {"application/x-real", mediatype.XML, mediatype.Text},
+		"text/x-python":       {"text/x-python", "text/x-script", "application/x-executable", mediatype.Text},
+		"text/x-orphan":       {"text/x-orphan", mediatype.Text},
+		mediatype.PNG:         {mediatype.PNG},
+		mediatype.Text:        {mediatype.Text},
 	} {
 		if got := db.Lineage(mimeType); !slices.Equal(got, want) {
 			t.Errorf("Lineage(%s) = %q, want %q", mimeType, got, want)
@@ -221,7 +222,6 @@ func TestLineage(t *testing.T) {
 func TestAFontCollectionIsTypedByNameAndContentsWhateverSharedMimeInfoSays(t *testing.T) {
 	const (
 		chart = "application/vnd.oasis.opendocument.chart-template"
-		ico   = "image/vnd.microsoft.icon"
 	)
 	magic := magicFile(map[string][]testRule{
 		"70:" + chart: {
@@ -229,24 +229,24 @@ func TestAFontCollectionIsTypedByNameAndContentsWhateverSharedMimeInfoSays(t *te
 			{indent: 1, offset: 30, value: "mimetype"},
 			{indent: 2, offset: 38, value: chart},
 		},
-		"50:" + ico: {{value: "\x00\x00\x01\x00"}},
-	}, "70:"+chart, "50:"+ico)
+		"50:" + mediatype.ICO: {{value: "\x00\x00\x01\x00"}},
+	}, "70:"+chart, "50:"+mediatype.ICO)
 	db := Load([]string{mimetest.Dir(t, map[string]string{"magic": magic, "subclasses": chart + " application/zip\n"})})
 	for _, name := range []string{"Fonts.otc", "Fonts.dfont", "Fonts.ttc", "FONTS.OTC"} {
-		if got := db.TypeByName(name); got != FontCollection {
-			t.Errorf("TypeByName(%s) = %s, want %s", name, got, FontCollection)
+		if got := db.TypeByName(name); got != mediatype.FontCollection {
+			t.Errorf("TypeByName(%s) = %s, want %s", name, got, mediatype.FontCollection)
 		}
 	}
 	dir := t.TempDir()
 	for _, c := range []struct {
 		name, data, want string
 	}{
-		{"Fonts.otc", "ttcf\x00\x01\x00\x00", FontCollection},
-		{"Fonts.dfont", "\x00\x00\x01\x00\x00\x00\x02\x00", FontCollection},
-		{"fonts", "ttcf\x00\x02\x00\x00", FontCollection},
+		{"Fonts.otc", "ttcf\x00\x01\x00\x00", mediatype.FontCollection},
+		{"Fonts.dfont", "\x00\x00\x01\x00\x00\x00\x02\x00", mediatype.FontCollection},
+		{"fonts", "ttcf\x00\x02\x00\x00", mediatype.FontCollection},
 		{"chart.otc", "PK\x03\x04" + strings.Repeat("\x00", 26) + "mimetype" + chart, chart},
-		{"picture.ico", "\x00\x00\x01\x00\x00\x00\x02\x00", ico},
-		{"picture", "\x00\x00\x01\x00\x00\x00\x02\x00", ico},
+		{"picture.ico", "\x00\x00\x01\x00\x00\x00\x02\x00", mediatype.ICO},
+		{"picture", "\x00\x00\x01\x00\x00\x00\x02\x00", mediatype.ICO},
 	} {
 		path := filepath.Join(dir, c.name)
 		if err := os.WriteFile(path, []byte(c.data), 0o600); err != nil {

@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/vaultserver"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/secrets/internal/deadline"
@@ -243,7 +244,7 @@ func (a *account) deleteSend(w http.ResponseWriter, r *http.Request) {
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", mediatype.JSON)
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }

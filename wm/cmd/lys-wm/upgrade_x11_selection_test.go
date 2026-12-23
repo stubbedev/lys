@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/testenv"
@@ -196,11 +197,11 @@ func TestAnUpgradeKeepsXAndWaylandClipboardPasteBothWays(t *testing.T) {
 	if got := string(probe.pasteSelection(t, "CLIPBOARD", "UTF8_STRING")); got != "from X after" {
 		t.Fatalf("after the upgrade an X client pasted as %q", got)
 	}
-	if got := pasteWayland(t, c, clipboard, "text/plain;charset=utf-8"); got != "from X after" {
+	if got := pasteWayland(t, c, clipboard, mediatype.UTF8Text); got != "from X after" {
 		t.Fatalf("after the upgrade X pasted as %q", got)
 	}
 
-	wsource := c.DataSource(map[string]string{"text/plain;charset=utf-8": "from Wayland after"})
+	wsource := c.DataSource(map[string]string{mediatype.UTF8Text: "from Wayland after"})
 	if err := errors.Join(clipboard.Device.SetSelection(wsource.Data, 0), c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +254,7 @@ func TestAnUpgradeIsRefusedAtTheQuiesceLimitWhenAnXSelectionTransferNeverFinishe
 	}
 	r := os.NewFile(uintptr(p[0]), "paste")
 	defer r.Close()
-	if err := errors.Join(clipboard.Selection.Data.Receive("text/plain;charset=utf-8", p[1]), unix.Close(p[1]), c.Display.Flush()); err != nil {
+	if err := errors.Join(clipboard.Selection.Data.Receive(mediatype.UTF8Text, p[1]), unix.Close(p[1]), c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}
 	var requested xproto.Atom

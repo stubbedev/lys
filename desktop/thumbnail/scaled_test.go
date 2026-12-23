@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/memory-go"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
@@ -49,8 +50,8 @@ func bigPhoto(t *testing.T, name string, w, h int, encode func(io.Writer, image.
 func TestALargePicturesThumbnailDecodesScaledOffTheHeap(t *testing.T) {
 	const w, h = 4000, 3000
 	for mimeType, encode := range map[string]func(io.Writer, image.Image) error{
-		"image/jpeg": func(w io.Writer, img image.Image) error { return jpeg.Encode(w, img, &jpeg.Options{Quality: 80}) },
-		"image/png":  (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode,
+		mediatype.JPEG: func(w io.Writer, img image.Image) error { return jpeg.Encode(w, img, &jpeg.Options{Quality: 80}) },
+		mediatype.PNG:  (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode,
 	} {
 		path := bigPhoto(t, strings.Replace(mimeType, "/", ".", 1), w, h, encode)
 		th := New(configIn(t.TempDir()))

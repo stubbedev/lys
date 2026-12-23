@@ -3,6 +3,8 @@ package keyring
 import (
 	"strconv"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 func BenchmarkSearch(b *testing.B) {
@@ -17,7 +19,7 @@ func BenchmarkSearch(b *testing.B) {
 			"user":       "user" + strconv.Itoa(i),
 			"protocol":   "https",
 		}
-		if _, err := c.CreateItem(NewItem{Label: "item", Attributes: attrs, Secret: Secret{Value: []byte("s"), ContentType: "text/plain"}}, t0); err != nil {
+		if _, err := c.CreateItem(NewItem{Label: "item", Attributes: attrs, Secret: Secret{Value: []byte("s"), ContentType: mediatype.Text}}, t0); err != nil {
 			b.Fatal(err)
 		}
 	}

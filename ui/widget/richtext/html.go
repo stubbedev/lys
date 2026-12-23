@@ -9,6 +9,8 @@ import (
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // container is the element a run of blocks of one kind stands in, and
@@ -331,10 +333,10 @@ func (r *htmlReader) spaceBefore(b *strings.Builder, style Style) {
 // naming none gives nothing.
 func (r *htmlReader) picture(img *html.Node, sc scope) {
 	src := strings.TrimSpace(attr(img, "src"))
-	if len(src) < len(cidScheme) || !strings.EqualFold(src[:len(cidScheme)], cidScheme) {
+	if len(src) < len(urischeme.CID) || !strings.EqualFold(src[:len(urischeme.CID)], urischeme.CID) {
 		return
 	}
-	id, err := url.PathUnescape(src[len(cidScheme):])
+	id, err := url.PathUnescape(src[len(urischeme.CID):])
 	if err != nil {
 		return
 	}

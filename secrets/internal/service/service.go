@@ -25,6 +25,7 @@ import (
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
+	"github.com/stubbedev/lys/lib/mediatype"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/timerfd"
 	"github.com/stubbedev/lys/secrets/control"
@@ -998,7 +999,7 @@ func (s *Service) secretLocked(c *collection, id uint32, sessPath dbus.ObjectPat
 	}
 	contentType := it.ContentType
 	if contentType == "" {
-		contentType = "text/plain"
+		contentType = mediatype.Text
 	}
 	return Secret{Session: sessPath, Parameters: params, Value: enc, ContentType: contentType}, nil
 }

@@ -3,6 +3,7 @@ package filechooser
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/shell/service/filechooseripc"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 )
@@ -30,15 +31,15 @@ func TestMatchesFilterHandlesGlobsMIMEAndBounds(t *testing.T) {
 	check("Makefile", exact, 0, true)
 	check("makefile", exact, 0, true)
 	check("Makefile.old", exact, 0, false)
-	mimeOnly := []filechooseripc.Filter{{Name: "Img", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: "image/png"}}}}
+	mimeOnly := []filechooseripc.Filter{{Name: "Img", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: mediatype.PNG}}}}
 	check("photo.png", mimeOnly, 0, true)
 	check("notes.txt", mimeOnly, 0, false)
-	images := []filechooseripc.Filter{{Name: "Images", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: "image/*"}}}}
+	images := []filechooseripc.Filter{{Name: "Images", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: mediatype.AnyImage}}}}
 	check("a.png", images, 0, true)
 	check("a.jpg", images, 0, true)
 	check("a.txt", images, 0, false)
 	// A MIME rule takes subtypes: svg is xml is text.
-	check("drawing.svg", []filechooseripc.Filter{{Name: "Text", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: "text/plain"}}}}, 0, true)
+	check("drawing.svg", []filechooseripc.Filter{{Name: "Text", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: mediatype.Text}}}}, 0, true)
 	check("x.bin", []filechooseripc.Filter{{Name: "Any", Rules: nil}}, 0, true)
 	check("x", filters, 99, true)
 	check("x", filters, -1, true)
@@ -50,7 +51,7 @@ func TestGTK4SuffixFiltersMatchInAnyCase(t *testing.T) {
 		{Kind: filechooseripc.RuleGlob, Value: "*.[pP][nN][gG]"},
 		{Kind: filechooseripc.RuleGlob, Value: "*.[jJ][pP][gG]"},
 		{Kind: filechooseripc.RuleGlob, Value: "*.gif"},
-		{Kind: filechooseripc.RuleMIME, Value: "image/webp"},
+		{Kind: filechooseripc.RuleMIME, Value: mediatype.WebP},
 	}}}
 	for _, name := range []string{"photo.png", "Photo.PNG", "photo.PnG", "shot.jpg", "SHOT.JPG", "anim.gif", "ANIM.GIF", "sticker.webp"} {
 		if !MatchesFilter(db, name, gtk4, 0) {
@@ -89,18 +90,18 @@ func TestGlobMatcherHandlesWildcardsClassesAndNegation(t *testing.T) {
 
 func TestMimeExtCoversCommonTypes(t *testing.T) {
 	for mimeType, want := range map[string]string{
-		"image/png": "png", "image/jpeg": "jpg", "image/svg+xml": "svg", "image/gif": "gif",
-		"image/webp": "webp", "video/mp4": "mp4", "video/x-matroska": "mkv",
-		"application/pdf": "pdf", "application/zip": "zip", "application/json": "json",
-		"text/plain": "txt", "text/csv": "csv", "text/html": "html",
-		"application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
-		"audio/mpeg": "mp3", "audio/flac": "flac", "audio/aac": "aac", "video/quicktime": "mov",
+		mediatype.PNG: "png", mediatype.JPEG: "jpg", mediatype.SVG: "svg", mediatype.GIF: "gif",
+		mediatype.WebP: "webp", mediatype.MP4: "mp4", mediatype.Matroska: "mkv",
+		mediatype.PDF: "pdf", mediatype.Zip: "zip", mediatype.JSON: "json",
+		mediatype.Text: "txt", mediatype.CSV: "csv", mediatype.HTML: "html",
+		mediatype.DOCX: "docx",
+		mediatype.MP3:  "mp3", mediatype.FLAC: "flac", "audio/aac": "aac", "video/quicktime": "mov",
 	} {
 		if got := mimeExt(mimeType); got != want {
 			t.Errorf("mimeExt(%s) = %q, want %q", mimeType, got, want)
 		}
 	}
-	for _, unknown := range []string{"image/*", "application/x-made-up"} {
+	for _, unknown := range []string{mediatype.AnyImage, "application/x-made-up"} {
 		if got := mimeExt(unknown); got != "" {
 			t.Errorf("mimeExt(%s) = %q, want none", unknown, got)
 		}
@@ -113,9 +114,9 @@ func TestFilterLabelPrefersNameFallsBackToPatterns(t *testing.T) {
 		want string
 	}{
 		{filechooseripc.Filter{Name: "Images", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.png"}, {Kind: filechooseripc.RuleGlob, Value: "*.[Jj][Pp][Gg]"}}}, "Images"},
-		{filechooseripc.Filter{Name: "", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.png"}, {Kind: filechooseripc.RuleMIME, Value: "image/png"}}}, "*.png"},
-		{filechooseripc.Filter{Name: " ", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: "image/jpeg"}}}, "*.jpg"},
-		{filechooseripc.Filter{Name: "", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: "image/*"}}}, "image/*"},
+		{filechooseripc.Filter{Name: "", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.png"}, {Kind: filechooseripc.RuleMIME, Value: mediatype.PNG}}}, "*.png"},
+		{filechooseripc.Filter{Name: " ", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: mediatype.JPEG}}}, "*.jpg"},
+		{filechooseripc.Filter{Name: "", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: mediatype.AnyImage}}}, mediatype.AnyImage},
 	} {
 		if got := FilterLabel(c.f); got != c.want {
 			t.Errorf("FilterLabel(%+v) = %q, want %q", c.f, got, c.want)
@@ -164,11 +165,11 @@ func TestFilterExt(t *testing.T) {
 	}{
 		{filechooseripc.Filter{Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.txt"}}}, "txt"},
 		{filechooseripc.Filter{Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.[pP][nN][gG]"}}}, "png"},
-		{filechooseripc.Filter{Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: "application/pdf"}}}, "pdf"},
+		{filechooseripc.Filter{Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: mediatype.PDF}}}, "pdf"},
 		{filechooseripc.Filter{Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*"}}}, ""},
 		{filechooseripc.Filter{Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.tar.*"}}}, ""},
 		{filechooseripc.Filter{Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleGlob, Value: "*.png"}, {Kind: filechooseripc.RuleGlob, Value: "*.jpg"}}}, ""},
-		{filechooseripc.Filter{Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: "image/*"}}}, ""},
+		{filechooseripc.Filter{Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: mediatype.AnyImage}}}, ""},
 	} {
 		if got := filterExt(tc.f); got != tc.want {
 			t.Errorf("filterExt(%v) = %q, want %q", tc.f.Rules, got, tc.want)

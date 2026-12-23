@@ -10,6 +10,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
@@ -235,7 +236,7 @@ func busyClient(t *testing.T, h *Harness, name string) *testclient.Client {
 	w := c.Window(name, quadrants)
 	w.AwaitMapped(name + " to map")
 	cb := c.Clipboard(seat)
-	src := c.DataSource(map[string]string{"text/plain": name})
+	src := c.DataSource(map[string]string{mediatype.Text: name})
 	if err := errors.Join(cb.Device.SetSelection(src.Data, in.Serial), c.Display.Roundtrip()); err != nil {
 		t.Fatal(err)
 	}

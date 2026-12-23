@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -20,7 +21,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
-var primaryContent = map[string]string{"text/plain;charset=utf-8": "middle", "text/html": "<b>middle</b>", "image/x-test": "\x00\x01\xff"}
+var primaryContent = map[string]string{mediatype.UTF8Text: "middle", mediatype.HTML: "<b>middle</b>", "image/x-test": "\x00\x01\xff"}
 
 func toasting(toasts chan string) func(*compositor.Config) {
 	return func(cfg *compositor.Config) {
@@ -65,7 +66,7 @@ func TestCopyPrimaryPutsEveryTypeOfTheSelectionOnTheClipboard(t *testing.T) {
 	h := StartWith(t, toasting(toasts), small)
 	a := join(t, h, "a")
 	a.seen(t, "a focused", func() bool { return slices.Contains(a.in.Log, "kb_enter a") })
-	old := a.c.DataSource(map[string]string{"text/plain": "old"})
+	old := a.c.DataSource(map[string]string{mediatype.Text: "old"})
 	selected := a.c.PrimarySource(primaryContent)
 	if err := errors.Join(a.cb.Device.SetSelection(old.Data, a.in.Serial), a.cb.Primaries.SetSelection(selected.Primary, a.in.Serial), a.c.Display.Flush()); err != nil {
 		t.Fatal(err)
@@ -107,7 +108,7 @@ func TestCopyPrimaryWithNothingSelectedFailsAndLeavesTheClipboard(t *testing.T) 
 	h := StartWith(t, toasting(toasts), small)
 	a := join(t, h, "a")
 	a.seen(t, "a focused", func() bool { return slices.Contains(a.in.Log, "kb_enter a") })
-	kept := a.c.DataSource(map[string]string{"text/plain": "kept"})
+	kept := a.c.DataSource(map[string]string{mediatype.Text: "kept"})
 	if err := errors.Join(a.cb.Device.SetSelection(kept.Data, a.in.Serial), a.c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +142,7 @@ func TestAToastThatCannotBeShownIsReported(t *testing.T) {
 	}, small)
 	a := join(t, h, "a")
 	a.seen(t, "a focused", func() bool { return slices.Contains(a.in.Log, "kb_enter a") })
-	selected := a.c.PrimarySource(map[string]string{"text/plain": "middle"})
+	selected := a.c.PrimarySource(map[string]string{mediatype.Text: "middle"})
 	if err := errors.Join(a.cb.Primaries.SetSelection(selected.Primary, a.in.Serial), a.c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}

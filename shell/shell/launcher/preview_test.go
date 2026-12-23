@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/lib/mediatype"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcheripc"
 	"github.com/stubbedev/lys/ui/widget"
@@ -246,7 +247,7 @@ func TestTheClipboardModePreviewsItsEntries(t *testing.T) {
 	h := newHarness(t)
 	h.s.d.Clipboard = newLauncherClipboard(t, h.own,
 		[2]string{"application/x-thing", "12345"},
-		[2]string{"text/plain", "first line\nsecond line"},
+		[2]string{mediatype.Text, "first line\nsecond line"},
 	)
 	clip := "clipboard"
 	h.open(launcheripc.SessionOptions{Mode: &clip}, false)

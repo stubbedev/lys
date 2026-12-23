@@ -5,11 +5,13 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 func TestReadDisplayGivesTheHTMLAndEveryPictureByItsURL(t *testing.T) {
 	gif := []byte("GIF89a")
-	d, err := Show([]byte(hostile), []Resource{{URL: "https://track.example/pixel.gif", Type: "image/gif", Data: gif}})
+	d, err := Show([]byte(hostile), []Resource{{URL: "https://track.example/pixel.gif", Type: mediatype.GIF, Data: gif}})
 	if err != nil {
 		t.Fatal(err)
 	}

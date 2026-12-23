@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -37,7 +38,7 @@ func messages(keys ...string) []string {
 }
 
 func TestClipboardRowsNameEveryActionTheirKeysRun(t *testing.T) {
-	f, ids := newFakeClipboard(t, [2]string{"text/plain", "loose"}, [2]string{"text/plain", "pinned"})
+	f, ids := newFakeClipboard(t, [2]string{mediatype.Text, "loose"}, [2]string{mediatype.Text, "pinned"})
 	if err := f.Pin(ids[1]); err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +65,7 @@ func TestClipboardRowsNameEveryActionTheirKeysRun(t *testing.T) {
 }
 
 func TestClipboardRowsOfferNoPinWithoutPinsAndNothingPastTheEnd(t *testing.T) {
-	f, _ := newFakeClipboard(t, [2]string{"text/plain", "one"})
+	f, _ := newFakeClipboard(t, [2]string{mediatype.Text, "one"})
 	f.noPins = true
 	m := NewClipboard(f)
 	m.Load(bg)

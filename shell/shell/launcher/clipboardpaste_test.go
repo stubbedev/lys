@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/launcheripc"
 )
@@ -30,7 +31,7 @@ func clipboardSession(t *testing.T) (*harness, *launcherClipboard, <-chan launch
 func clipboardSessionWith(t *testing.T, opts launcheripc.SessionOptions) (*harness, *launcherClipboard, <-chan launcheripc.ServerFrame, *int) {
 	t.Helper()
 	h := newHarness(t)
-	clip := newLauncherClipboard(t, h.own, [2]string{"text/plain", "older"}, [2]string{"text/plain", "newest"})
+	clip := newLauncherClipboard(t, h.own, [2]string{mediatype.Text, "older"}, [2]string{mediatype.Text, "newest"})
 	h.s.d.Clipboard = clip
 	n := pastes(h)
 	mode := "clipboard"
@@ -111,7 +112,7 @@ func TestDismissingTheClipboardPastesNothing(t *testing.T) {
 func clipboardPanel(t *testing.T) (*panelHarness, *launcherClipboard, <-chan launcheripc.ServerFrame, *int) {
 	t.Helper()
 	h := newPanelHarness(t)
-	clip := newLauncherClipboard(t, h.own, [2]string{"text/plain", "older"}, [2]string{"text/plain", "newest"})
+	clip := newLauncherClipboard(t, h.own, [2]string{mediatype.Text, "older"}, [2]string{mediatype.Text, "newest"})
 	h.cfg.Launcher.Search.Providers = append(h.cfg.Launcher.Search.Providers, config.SearchClipboard)
 	deps := h.s.d.Search
 	h.s.d.Search = func() search.Deps {

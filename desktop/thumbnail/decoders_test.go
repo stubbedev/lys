@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/gpu"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // mediaFixture is a file of ui/media's test data.
@@ -76,7 +77,7 @@ func TestAPictureIsThumbnailedUpright(t *testing.T) {
 	path := orientedPNG(t, 40, 20, exif.RightTop)
 	th := New(configIn(t.TempDir()))
 	decodes := countDecodes(th)
-	got, size, err := th.Fit(context.Background(), path, "image/png", image.Pt(128, 128))
+	got, size, err := th.Fit(context.Background(), path, mediatype.PNG, image.Pt(128, 128))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +92,7 @@ func TestAPictureIsThumbnailedUpright(t *testing.T) {
 	if top, bottom := got.Image.RGBAAt(10, 2), got.Image.RGBAAt(10, 37); !isRed(top) || !isBlue(bottom) {
 		t.Errorf("top %v / bottom %v, want the stored left half (red) on top", top, bottom)
 	}
-	img, err := th.Image(context.Background(), path, "image/png", NormalPx)
+	img, err := th.Image(context.Background(), path, mediatype.PNG, NormalPx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +102,7 @@ func TestAPictureIsThumbnailedUpright(t *testing.T) {
 	if n := decodes.Load(); n != 2 {
 		t.Errorf("the picture was decoded %d times, want once for Fit and once for the cache", n)
 	}
-	stored, _, err := th.Fit(context.Background(), orientedPNG(t, 40, 20, exif.TopLeft), "image/png", image.Pt(128, 128))
+	stored, _, err := th.Fit(context.Background(), orientedPNG(t, 40, 20, exif.TopLeft), mediatype.PNG, image.Pt(128, 128))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,9 +169,9 @@ func TestNoDecoderIsADefinedReason(t *testing.T) {
 		name, path, mimeType string
 		want                 error
 	}{
-		{"a video no GPU here decodes", mediaFixture("h264-aac.mp4"), "video/mp4", ErrVideoOnGPU},
-		{"a video file of sound alone", mediaFixture("tone.mka"), "video/x-matroska", ErrNoVideo},
-		{"a type lys decodes nothing of", mediaFixture("tone.flac"), "audio/flac", ErrNoDecoder},
+		{"a video no GPU here decodes", mediaFixture("h264-aac.mp4"), mediatype.MP4, ErrVideoOnGPU},
+		{"a video file of sound alone", mediaFixture("tone.mka"), mediatype.Matroska, ErrNoVideo},
+		{"a type lys decodes nothing of", mediaFixture("tone.flac"), mediatype.FLAC, ErrNoDecoder},
 	} {
 		if _, err := square(t, th, c.path, c.mimeType, 64); !errors.Is(err, c.want) || !errors.Is(err, ErrNone) {
 			t.Errorf("%s = %v, want %v", c.name, err, c.want)

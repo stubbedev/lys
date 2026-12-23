@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/transfer"
 )
@@ -107,8 +108,8 @@ func TestAPinnedEntrySurvivesARestartAndAnUnpinnedOneDoesNot(t *testing.T) {
 	dir := t.TempDir()
 	c, dev := session(t, dir, false)
 	png := "\x89PNG\r\n\x1a\n\x00binary"
-	copyIn(dev, "image/png", png)
-	copyIn(dev, textMime, "gone after restart")
+	copyIn(dev, mediatype.PNG, png)
+	copyIn(dev, mediatype.UTF8Text, "gone after restart")
 	if err := c.Pin(idOf(t, c, png)); err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +124,7 @@ func TestAPinnedEntrySurvivesARestartAndAnUnpinnedOneDoesNot(t *testing.T) {
 func TestStartingReadsTheIndexButNoPayload(t *testing.T) {
 	dir := t.TempDir()
 	c, dev := session(t, dir, false)
-	copyIn(dev, textMime, "pinned text")
+	copyIn(dev, mediatype.UTF8Text, "pinned text")
 	if err := c.Pin(idOf(t, c, "pinned text")); err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +147,7 @@ func TestStartingReadsTheIndexButNoPayload(t *testing.T) {
 	if err := os.Chmod(payload, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := listed(c2); !slices.Equal(got, []string{"*" + textMime + "=pinned text"}) {
+	if got := listed(c2); !slices.Equal(got, []string{"*" + mediatype.UTF8Text + "=pinned text"}) {
 		t.Fatalf("once readable: %q", got)
 	}
 }
@@ -154,8 +155,8 @@ func TestStartingReadsTheIndexButNoPayload(t *testing.T) {
 func TestADamagedPinIsForgottenAndTheRestStillShow(t *testing.T) {
 	dir := t.TempDir()
 	c, dev := session(t, dir, false)
-	copyIn(dev, textMime, "one")
-	copyIn(dev, textMime, "two")
+	copyIn(dev, mediatype.UTF8Text, "one")
+	copyIn(dev, mediatype.UTF8Text, "two")
 	for _, s := range []string{"one", "two"} {
 		if err := c.Pin(idOf(t, c, s)); err != nil {
 			t.Fatal(err)
@@ -166,7 +167,7 @@ func TestADamagedPinIsForgottenAndTheRestStillShow(t *testing.T) {
 		t.Fatal(err)
 	}
 	c2, _ := session(t, dir, false)
-	if got := listed(c2); !slices.Equal(got, []string{"*" + textMime + "=two"}) {
+	if got := listed(c2); !slices.Equal(got, []string{"*" + mediatype.UTF8Text + "=two"}) {
 		t.Fatalf("entries = %q", got)
 	}
 	if got := len(c2.pins.Records()); got != 1 {
@@ -177,7 +178,7 @@ func TestADamagedPinIsForgottenAndTheRestStillShow(t *testing.T) {
 func TestASecretSelectionCannotBePinned(t *testing.T) {
 	dir := t.TempDir()
 	c, dev := session(t, dir, false)
-	offer := &fakeOffer{mimes: []string{textMime, SensitiveMimes[0]}}
+	offer := &fakeOffer{mimes: []string{mediatype.UTF8Text, SensitiveMimes[0]}}
 	dev.announce(offer)
 	if offer.w != nil {
 		offer.finish("hunter2")
@@ -199,7 +200,7 @@ func TestASecretSelectionCannotBePinned(t *testing.T) {
 func TestForgettingAPinRemovesItsFile(t *testing.T) {
 	dir := t.TempDir()
 	c, dev := session(t, dir, false)
-	copyIn(dev, textMime, "pinned")
+	copyIn(dev, mediatype.UTF8Text, "pinned")
 	id := idOf(t, c, "pinned")
 	if err := c.Pin(id); err != nil {
 		t.Fatal(err)
@@ -215,7 +216,7 @@ func TestForgettingAPinRemovesItsFile(t *testing.T) {
 func TestUnpinningRemovesTheEntryFromDisk(t *testing.T) {
 	dir := t.TempDir()
 	c, dev := session(t, dir, false)
-	copyIn(dev, textMime, "pinned")
+	copyIn(dev, mediatype.UTF8Text, "pinned")
 	id := idOf(t, c, "pinned")
 	if err := c.Pin(id); err != nil {
 		t.Fatal(err)
@@ -223,7 +224,7 @@ func TestUnpinningRemovesTheEntryFromDisk(t *testing.T) {
 	if err := c.Unpin(id); err != nil {
 		t.Fatal(err)
 	}
-	if got := listed(c); !slices.Equal(got, []string{textMime + "=pinned"}) {
+	if got := listed(c); !slices.Equal(got, []string{mediatype.UTF8Text + "=pinned"}) {
 		t.Errorf("entries = %q", got)
 	}
 	if got := c.pins.Records(); len(got) != 0 {
@@ -234,7 +235,7 @@ func TestUnpinningRemovesTheEntryFromDisk(t *testing.T) {
 func TestAPinThatCannotBeWrittenIsUndone(t *testing.T) {
 	dir := t.TempDir()
 	c, dev := session(t, dir, false)
-	copyIn(dev, textMime, "pinned")
+	copyIn(dev, mediatype.UTF8Text, "pinned")
 	id := idOf(t, c, "pinned")
 	if err := os.Chmod(filepath.Join(dir, pinnedDir), 0o500); err != nil {
 		t.Fatal(err)
@@ -243,14 +244,14 @@ func TestAPinThatCannotBeWrittenIsUndone(t *testing.T) {
 	if err := c.Pin(id); err == nil {
 		t.Fatal("a pin that could not be written succeeded")
 	}
-	if got := listed(c); !slices.Equal(got, []string{textMime + "=pinned"}) {
+	if got := listed(c); !slices.Equal(got, []string{mediatype.UTF8Text + "=pinned"}) {
 		t.Errorf("entries = %q, want the entry unpinned", got)
 	}
 }
 
 func TestPinningNeedsAStore(t *testing.T) {
 	c, dev := newTestClipboard(t, nil)
-	copyIn(dev, textMime, "x")
+	copyIn(dev, mediatype.UTF8Text, "x")
 	if c.CanPin() {
 		t.Error("CanPin without a store")
 	}
@@ -268,22 +269,22 @@ func waitSaved(t *testing.T, s *Store, n int) {
 func TestAPersistedHistorySurvivesARestart(t *testing.T) {
 	dir := t.TempDir()
 	c, dev := session(t, dir, true)
-	copyIn(dev, textMime, "older")
-	copyIn(dev, textMime, "newer")
+	copyIn(dev, mediatype.UTF8Text, "older")
+	copyIn(dev, mediatype.UTF8Text, "newer")
 	c.Close()
 
 	c2, dev2 := session(t, dir, true)
-	if got := listed(c2); !slices.Equal(got, []string{textMime + "=newer", textMime + "=older"}) {
+	if got := listed(c2); !slices.Equal(got, []string{mediatype.UTF8Text + "=newer", mediatype.UTF8Text + "=older"}) {
 		t.Fatalf("after restart: %q", got)
 	}
-	copyIn(dev2, textMime, "newest")
+	copyIn(dev2, mediatype.UTF8Text, "newest")
 	waitSaved(t, c2.saver.store, 3)
 }
 
 func TestTurningPersistenceOffRemovesTheSavedHistory(t *testing.T) {
 	dir := t.TempDir()
 	c, dev := session(t, dir, true)
-	copyIn(dev, textMime, "kept")
+	copyIn(dev, mediatype.UTF8Text, "kept")
 	store := c.saver.store
 	waitSaved(t, store, 1)
 	if err := c.SetPersist(nil); err != nil {
@@ -295,7 +296,7 @@ func TestTurningPersistenceOffRemovesTheSavedHistory(t *testing.T) {
 	if got := dirNames(t, filepath.Join(dir, historyDir)); !slices.Equal(got, []string{storeIndex}) {
 		t.Errorf("files = %v, want only an empty index", got)
 	}
-	if got := listed(c); !slices.Equal(got, []string{textMime + "=kept"}) {
+	if got := listed(c); !slices.Equal(got, []string{mediatype.UTF8Text + "=kept"}) {
 		t.Errorf("memory lost the entry: %q", got)
 	}
 	if err := c.SetPersist(store); err != nil {
@@ -307,7 +308,7 @@ func TestTurningPersistenceOffRemovesTheSavedHistory(t *testing.T) {
 func TestWithoutPersistenceNothingUnpinnedIsWritten(t *testing.T) {
 	dir := t.TempDir()
 	c, dev := session(t, dir, false)
-	copyIn(dev, textMime, "memory only")
+	copyIn(dev, mediatype.UTF8Text, "memory only")
 	c.Close()
 	if _, err := os.Stat(filepath.Join(dir, historyDir)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the history store exists: %v", err)
@@ -332,12 +333,12 @@ func TestListingAfterARestartLeavesTheBytesOnDisk(t *testing.T) {
 	dir := t.TempDir()
 	c, dev := session(t, dir, true)
 	long := "  first\nsecond " + strings.Repeat("wörd\t", 1<<18)
-	copyIn(dev, textMime, long)
-	copyIn(dev, textMime, "short\n\ttext")
-	copyIn(dev, textMime, "not text \xff")
+	copyIn(dev, mediatype.UTF8Text, long)
+	copyIn(dev, mediatype.UTF8Text, "short\n\ttext")
+	copyIn(dev, mediatype.UTF8Text, "not text \xff")
 	copyIn(dev, URIListMime, "file:///tmp/a%20b.png\nfile:///tmp/c\n")
-	copyIn(dev, "image/png", strings.Repeat("\x89PNG", 1<<19))
-	copyIn(dev, "application/pdf", "%PDF")
+	copyIn(dev, mediatype.PNG, strings.Repeat("\x89PNG", 1<<19))
+	copyIn(dev, mediatype.PDF, "%PDF")
 	if err := c.Pin(idOf(t, c, "%PDF")); err != nil {
 		t.Fatal(err)
 	}
@@ -363,7 +364,7 @@ func TestListingAfterARestartLeavesTheBytesOnDisk(t *testing.T) {
 	if !c2.Copy(snap.Entries()[1].ID) {
 		t.Fatal("copying a restored image failed")
 	}
-	if got := dev2.claims[0].paste(t, "image/png"); got != strings.Repeat("\x89PNG", 1<<19) {
+	if got := dev2.claims[0].paste(t, mediatype.PNG); got != strings.Repeat("\x89PNG", 1<<19) {
 		t.Errorf("the image pastes as %d bytes", len(got))
 	}
 }
@@ -378,8 +379,8 @@ func TestAnEntryWithoutAHeadIsReadToBeListed(t *testing.T) {
 		loadsAgain       int
 	}{
 		{"a long list of files", URIListMime, longFiles(), false, 1},
-		{"a line of long characters", textMime, zalgo, false, 1},
-		{"a text of an older version", textMime, "older", true, 0},
+		{"a line of long characters", mediatype.UTF8Text, zalgo, false, 1},
+		{"a text of an older version", mediatype.UTF8Text, "older", true, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -425,9 +426,9 @@ func dropHeads(t *testing.T, index string) {
 func TestADamagedEntryIsListedUntilItIsRead(t *testing.T) {
 	dir := t.TempDir()
 	c, dev := session(t, dir, true)
-	copyIn(dev, textMime, "damaged")
-	copyIn(dev, textMime, "missing")
-	copyIn(dev, textMime, "whole")
+	copyIn(dev, mediatype.UTF8Text, "damaged")
+	copyIn(dev, mediatype.UTF8Text, "missing")
+	copyIn(dev, mediatype.UTF8Text, "whole")
 	c.Close()
 	payload := func(data string) string { return filepath.Join(dir, historyDir, DigestOf([]byte(data)).String()) }
 	if err := os.WriteFile(payload("damaged"), []byte("damagex"), 0o600); err != nil {
@@ -463,13 +464,13 @@ func TestTurningPersistenceOffKeepsWhatWasListed(t *testing.T) {
 		list bool
 		want []string
 	}{
-		{"listed", true, []string{textMime + "=kept"}},
+		{"listed", true, []string{mediatype.UTF8Text + "=kept"}},
 		{"never listed", false, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			c, dev := session(t, dir, true)
-			copyIn(dev, textMime, "kept")
+			copyIn(dev, mediatype.UTF8Text, "kept")
 			c.Close()
 			c2, _ := session(t, dir, true)
 			if tc.list {
@@ -491,7 +492,7 @@ func TestTurningPersistenceOffKeepsWhatWasListed(t *testing.T) {
 func TestUnpinningARestoredEntryKeepsItsBytes(t *testing.T) {
 	dir := t.TempDir()
 	c, dev := session(t, dir, false)
-	copyIn(dev, textMime, "pinned")
+	copyIn(dev, mediatype.UTF8Text, "pinned")
 	if err := c.Pin(idOf(t, c, "pinned")); err != nil {
 		t.Fatal(err)
 	}
@@ -503,7 +504,7 @@ func TestUnpinningARestoredEntryKeepsItsBytes(t *testing.T) {
 	if err := c2.Unpin(id); err != nil {
 		t.Fatal(err)
 	}
-	if got := listed(c2); !slices.Equal(got, []string{textMime + "=pinned"}) {
+	if got := listed(c2); !slices.Equal(got, []string{mediatype.UTF8Text + "=pinned"}) {
 		t.Errorf("entries = %q", got)
 	}
 	if got := dirNames(t, filepath.Join(dir, pinnedDir)); !slices.Equal(got, []string{storeIndex}) {
@@ -515,8 +516,8 @@ func TestUnpinningARestoredEntryKeepsItsBytes(t *testing.T) {
 func TestASecretReachesNoFile(t *testing.T) {
 	dir := t.TempDir()
 	c, dev := session(t, dir, true)
-	copyIn(dev, textMime, "open")
-	offer := &fakeOffer{mimes: []string{textMime, SensitiveMimes[0]}}
+	copyIn(dev, mediatype.UTF8Text, "open")
+	offer := &fakeOffer{mimes: []string{mediatype.UTF8Text, SensitiveMimes[0]}}
 	dev.announce(offer)
 	if offer.w != nil {
 		offer.finish("hunter2")
@@ -549,7 +550,7 @@ const retractedCopy = "\x89PNG secret"
 // what takes it back.
 func putCopy(t *testing.T, c *Clipboard) (retract func()) {
 	t.Helper()
-	retract, err := c.Put(transfer.Bytes("image/png", []byte(retractedCopy)))
+	retract, err := c.Put(transfer.Bytes(mediatype.PNG, []byte(retractedCopy)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -587,7 +588,7 @@ func wantOnlySaved(t *testing.T, dir string, c *Clipboard, data string) {
 func TestARetractedCopyLeavesTheSavedHistory(t *testing.T) {
 	dir := t.TempDir()
 	c, dev := session(t, dir, true)
-	copyIn(dev, textMime, "kept")
+	copyIn(dev, mediatype.UTF8Text, "kept")
 	retract := putCopy(t, c)
 	waitSaved(t, c.saver.store, 2)
 	retract()
@@ -597,7 +598,7 @@ func TestARetractedCopyLeavesTheSavedHistory(t *testing.T) {
 func TestACopyRetractedWhileASaveHoldsItLeavesTheSavedHistory(t *testing.T) {
 	dir := t.TempDir()
 	c, dev := session(t, dir, true)
-	copyIn(dev, textMime, "kept")
+	copyIn(dev, mediatype.UTF8Text, "kept")
 	waitSaved(t, c.saver.store, 1)
 	func() {
 		c.saver.store.mu.Lock()
@@ -612,7 +613,7 @@ func TestACopyRetractedWhileASaveHoldsItLeavesTheSavedHistory(t *testing.T) {
 func TestACopyRetractedBeforeItIsRecordedIsNeverSaved(t *testing.T) {
 	dir := t.TempDir()
 	c, dev := session(t, dir, true)
-	slow := &fakeOffer{mimes: []string{textMime}}
+	slow := &fakeOffer{mimes: []string{mediatype.UTF8Text}}
 	dev.announce(slow)
 	putCopy(t, c)()
 	slow.finish("kept")
@@ -658,7 +659,7 @@ func TestForgettingWhatIsGoneSavesNothing(t *testing.T) {
 // until each copy of it was taken back.
 func TestARetractLeavesTheSameContentCopiedElsewhere(t *testing.T) {
 	elsewhere := func(_ *testing.T, _ *Clipboard, dev *fakeDevice) (retract func()) {
-		copyIn(dev, "image/png", retractedCopy)
+		copyIn(dev, mediatype.PNG, retractedCopy)
 		return func() {}
 	}
 	put := func(t *testing.T, c *Clipboard, _ *fakeDevice) (retract func()) { return putCopy(t, c) }
@@ -674,7 +675,7 @@ func TestARetractLeavesTheSameContentCopiedElsewhere(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			c, dev := session(t, dir, true)
-			copyIn(dev, textMime, "kept")
+			copyIn(dev, mediatype.UTF8Text, "kept")
 			first, second := tc.first(t, c, dev), tc.second(t, c, dev)
 			first()
 			first()
@@ -697,7 +698,7 @@ func TestARetractLeavesTheSameContentCopiedElsewhere(t *testing.T) {
 func TestARetractLeavesTheSameContentSavedBefore(t *testing.T) {
 	dir := t.TempDir()
 	c, dev := session(t, dir, true)
-	copyIn(dev, "image/png", retractedCopy)
+	copyIn(dev, mediatype.PNG, retractedCopy)
 	c.Close()
 	c2, _ := session(t, dir, true)
 	putCopy(t, c2)()
@@ -736,7 +737,7 @@ func TestARetractAsTheShellEndsLeavesTheSavedHistory(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			c, dev := session(t, dir, true)
-			copyIn(dev, textMime, "kept")
+			copyIn(dev, mediatype.UTF8Text, "kept")
 			retract := putCopy(t, c)
 			waitSaved(t, c.saver.store, 2)
 			tc.end(t, c, retract)
@@ -751,7 +752,7 @@ func TestARetractAsTheShellEndsLeavesTheSavedHistory(t *testing.T) {
 func TestAPinnedCopyRetractedOnceClosedLeavesThePinnedStore(t *testing.T) {
 	dir := t.TempDir()
 	c, dev := session(t, dir, false)
-	copyIn(dev, textMime, "pinned")
+	copyIn(dev, mediatype.UTF8Text, "pinned")
 	retract := putCopy(t, c)
 	for _, data := range []string{"pinned", retractedCopy} {
 		if err := c.Pin(idOf(t, c, data)); err != nil {

@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -262,7 +263,7 @@ func TestQuicklookFindsInADocument(t *testing.T) {
 // closes Quick Look.
 func TestQuicklookOpensAMessagesAttachment(t *testing.T) {
 	h := newHarness(t, options{pages: true, fonts: htmlview.DesktopFonts(config.DefaultsGeneral, log.New(&logtest.Log{}, "", 0))})
-	eml := h.write("notes.eml", bodytest.Attaching("notes.txt", "text/plain", []byte("Attached notes")))
+	eml := h.write("notes.eml", bodytest.Attaching("notes.txt", mediatype.Text, []byte("Attached notes")))
 	w := h.open(eml)
 	d := drawn(t, w, treetest.DrawRaster)
 	h.settle(d)

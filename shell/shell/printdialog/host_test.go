@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/internal/ipp"
@@ -377,7 +378,7 @@ func TestPrintToFileAndAMissingScheduler(t *testing.T) {
 		treetest.Button(t, c.Root, "Print").OnClick()
 	})
 	r := <-got
-	if !slices.Contains(r.settings, printipc.Setting{Key: "printer", Value: fileQueue}) || !slices.Contains(r.settings, printipc.Setting{Key: "output-uri", Value: "file://" + out}) {
+	if !slices.Contains(r.settings, printipc.Setting{Key: "printer", Value: fileQueue}) || !slices.Contains(r.settings, printipc.Setting{Key: "output-uri", Value: urischeme.File + out}) {
 		t.Fatalf("settings = %v", r.settings)
 	}
 	if !hs.h.Print(testCaller, "Doc", document(t, "%PDF to file"), r.token) {

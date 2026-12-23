@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/mtpfs"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/shell/service/mtp"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 )
@@ -73,14 +74,14 @@ func openMTPDirect(ctx context.Context, server vfs.Server) (vfs.Conn, error) {
 
 func isTrashArg(p string) bool {
 	switch strings.ToLower(strings.TrimSuffix(p, "/")) {
-	case "trash:", "trash:/", "trash://", "trash:///":
+	case "trash:", "trash:/", urischeme.Trash, "trash:///":
 		return true
 	}
 	return false
 }
 
 func isMTPArg(p string) bool {
-	return strings.HasPrefix(strings.ToLower(p), "mtp://")
+	return strings.HasPrefix(strings.ToLower(p), urischeme.MTP)
 }
 
 func (f *Files) locateMTP(p string) location {
@@ -110,7 +111,7 @@ func (f *Files) locateMTP(p string) location {
 		if err != nil {
 			return location{path: p, err: err}
 		}
-		if err := mounts.Add(vfs.Mount{Server: loc.Server, Label: loc.Server.Host, Home: "mtp://" + loc.Server.Host + "/", Conn: conn}); err != nil {
+		if err := mounts.Add(vfs.Mount{Server: loc.Server, Label: loc.Server.Host, Home: urischeme.MTP + loc.Server.Host + "/", Conn: conn}); err != nil {
 			_ = conn.Close()
 			if !mounts.Mounted(loc.Server) {
 				return location{path: p, err: err}

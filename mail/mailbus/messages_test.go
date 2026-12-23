@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/imapsync"
@@ -28,7 +29,7 @@ func (remoteFake) Fetch(_ context.Context, urls []string) ([]body.Resource, erro
 			errs = append(errs, "fetch "+u+": 404 Not Found")
 			continue
 		}
-		out = append(out, body.Resource{URL: u, Type: "image/png", Data: []byte("\x89PNG\r\n\x1a\n")})
+		out = append(out, body.Resource{URL: u, Type: mediatype.PNG, Data: []byte("\x89PNG\r\n\x1a\n")})
 	}
 	if len(errs) > 0 {
 		return out, fmt.Errorf("%s", strings.Join(errs, "; "))
@@ -165,11 +166,11 @@ func TestDisplayHandsOverTheSanitisedMessageAndFetchesRemoteContentOnRequest(t *
 	if want := []string{"https://pics.example/a.png", "https://pics.example/b.gif"}; !slices.Equal(blocked.Remote, want) {
 		t.Errorf("blocked %v, want %v", blocked.Remote, want)
 	}
-	if want := []mailapi.Attachment{{Part: "2", Type: "application/pdf", Name: "r.pdf", Size: 9}}; !slices.Equal(blocked.Attachments, want) {
+	if want := []mailapi.Attachment{{Part: "2", Type: mediatype.PDF, Name: "r.pdf", Size: 9}}; !slices.Equal(blocked.Attachments, want) {
 		t.Errorf("attachments %+v, want %+v", blocked.Attachments, want)
 	}
 	msg := readAll(t, blocked.Message)
-	if !strings.Contains(msg, "Subject: news") || strings.Contains(msg, "pics.example") || !strings.Contains(msg, "multipart/related") {
+	if !strings.Contains(msg, "Subject: news") || strings.Contains(msg, "pics.example") || !strings.Contains(msg, mediatype.Related) {
 		t.Errorf("the message shown:\n%s", msg)
 	}
 	allowed, err := c.DisplayWithRemote(ctx, int64(f.ids[0]))

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -24,13 +25,13 @@ func TestOwnClaimIsReadInProcess(t *testing.T) {
 	if err != nil || text != big {
 		t.Fatalf("ReadText of our own claim = %d bytes, %v; want the %d-byte claim", len(text), err, len(big))
 	}
-	if !c.Offers(transfer.MimeText) {
+	if !c.Offers(mediatype.UTF8Text) {
 		t.Error("Offers does not report our own claim's text")
 	}
-	if c.Offers("image/png") {
+	if c.Offers(mediatype.PNG) {
 		t.Error("Offers reports a mime our claim does not carry")
 	}
-	if r := collectRead(t, func(done func([]byte, string, error)) { c.Read([]string{"image/png"}, done) }); !errors.Is(r.err, ErrUnavailable) {
+	if r := collectRead(t, func(done func([]byte, string, error)) { c.Read([]string{mediatype.PNG}, done) }); !errors.Is(r.err, ErrUnavailable) {
 		t.Errorf("Read of a mime our claim lacks = %v, want ErrUnavailable", r.err)
 	}
 	if got, err := collectText(t, c.ReadPrimary); err != nil || got != "primary payload" {

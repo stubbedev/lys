@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // unreadableDocuments are the helper's failures that say the document
@@ -87,7 +88,7 @@ func FormatsOf(db *mime.Database) func(name string) Format {
 		switch {
 		case t == mime.Unknown:
 			return Unread
-		case db.IsA(t, "text/plain"):
+		case db.IsA(t, mediatype.Text):
 			return Text
 		case strings.HasPrefix(t, "image/"):
 			return Picture

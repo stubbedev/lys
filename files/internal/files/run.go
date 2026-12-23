@@ -33,6 +33,7 @@ import (
 	"github.com/stubbedev/lys/files/internal/locale"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/mediatype"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/client"
@@ -42,7 +43,6 @@ import (
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
 	"github.com/stubbedev/lys/ui/app"
-	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -439,7 +439,7 @@ func (h *host) SetSelection(paths []string) {
 		list.WriteString("\r\n")
 	}
 	claim, err := dc.SetSelection(app.SelectionPrimary, app.SelectionSource{
-		Mimes: []string{transfer.MimeURIList},
+		Mimes: []string{mediatype.URIList},
 		Data:  func(string) []byte { return []byte(list.String()) },
 	})
 	if err != nil {

@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/network/vpntext"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/portalrequest"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/shell/internal/portal"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -276,7 +277,7 @@ func TestVPNFormCreates(t *testing.T) {
 		t.Error("editing a box kept its error mark")
 	}
 	doOnLoopOf(v.ctx, f.save)
-	if !strings.Contains(f.errLabel.Text(), "https://") || !gateway.HasClass("error") {
+	if !strings.Contains(f.errLabel.Text(), urischeme.HTTPS) || !gateway.HasClass("error") {
 		t.Errorf("malformed: %q", f.errLabel.Text())
 	}
 	if a, _, _, _ := vpn.writes(); len(a) != 0 {

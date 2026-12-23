@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
@@ -22,7 +23,7 @@ func TestAnUpgradeIsRefusedWhileAWaylandClientDrags(t *testing.T) {
 	})
 	h.button(true)
 	a.seen(t, "the press", func() bool { return a.in.Press != 0 })
-	dragged := a.c.DataSource(map[string]string{"text/plain": "dragged"})
+	dragged := a.c.DataSource(map[string]string{mediatype.Text: "dragged"})
 	if err := errors.Join(
 		dragged.Data.SetActions(cw.WlDataDeviceManagerDndActionCopy),
 		a.cb.Device.StartDrag(dragged.Data, a.w.Surface, nil, a.in.Press),

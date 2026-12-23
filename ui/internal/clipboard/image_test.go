@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/ui/transfer"
 )
@@ -28,13 +29,13 @@ func testImage(w, h int) image.Image {
 // TestPickImageMime pins the image read priority: png over jpeg, none
 // when the offer carries no image type.
 func TestPickImageMime(t *testing.T) {
-	if got := pickImageMime(func(m string) bool { return m == "image/jpeg" }); got != "image/jpeg" {
+	if got := pickImageMime(func(m string) bool { return m == mediatype.JPEG }); got != mediatype.JPEG {
 		t.Errorf("jpeg-only offer = %q", got)
 	}
-	if got := pickImageMime(func(m string) bool { return m == "image/jpeg" || m == "image/png" }); got != "image/png" {
+	if got := pickImageMime(func(m string) bool { return m == mediatype.JPEG || m == mediatype.PNG }); got != mediatype.PNG {
 		t.Errorf("both offered = %q, want png first", got)
 	}
-	if got := pickImageMime(func(m string) bool { return m == "text/plain" }); got != "" {
+	if got := pickImageMime(func(m string) bool { return m == mediatype.Text }); got != "" {
 		t.Errorf("text offer = %q, want none", got)
 	}
 }
@@ -59,13 +60,13 @@ func TestImageSendByMime(t *testing.T) {
 	if err := png.Encode(&want, img); err != nil {
 		t.Fatal(err)
 	}
-	if got := send(transfer.MimePNG); !bytes.Equal(got, want.Bytes()) {
+	if got := send(mediatype.PNG); !bytes.Equal(got, want.Bytes()) {
 		t.Errorf("image/png payload = %d bytes, want the %d encoded ones", len(got), want.Len())
 	}
-	if j, err := jpeg.Decode(bytes.NewReader(send(transfer.MimeJPEG))); err != nil || j.Bounds() != img.Bounds() {
+	if j, err := jpeg.Decode(bytes.NewReader(send(mediatype.JPEG))); err != nil || j.Bounds() != img.Bounds() {
 		t.Errorf("image/jpeg payload: %v", err)
 	}
-	if got := send(transfer.MimeText); len(got) != 0 {
+	if got := send(mediatype.UTF8Text); len(got) != 0 {
 		t.Errorf("text from an image claim: %d bytes", len(got))
 	}
 
@@ -94,14 +95,14 @@ func TestImageSendByMime(t *testing.T) {
 func TestReadOfferImage(t *testing.T) {
 	t.Run("round-trips a small png payload", func(t *testing.T) {
 		receive := func(mime string, fd uintptr) error {
-			if mime != "image/png" {
+			if mime != mediatype.PNG {
 				t.Errorf("requested %q, want image/png", mime)
 			}
 			wait := fdtest.Stream(t, fd, []byte("fake-png-bytes"))
 			return wait()
 		}
-		data, mime, err := readOfferImage(t, receive, map[string]bool{"image/png": true})
-		if err != nil || mime != "image/png" {
+		data, mime, err := readOfferImage(t, receive, map[string]bool{mediatype.PNG: true})
+		if err != nil || mime != mediatype.PNG {
 			t.Fatalf("read = %q, %v", mime, err)
 		}
 		if string(data) != "fake-png-bytes" {
@@ -110,7 +111,7 @@ func TestReadOfferImage(t *testing.T) {
 	})
 
 	t.Run("a text-only offer is unavailable", func(t *testing.T) {
-		if _, _, err := readOfferImage(t, func(string, uintptr) error { return nil }, map[string]bool{"text/plain": true}); !errors.Is(err, ErrUnavailable) {
+		if _, _, err := readOfferImage(t, func(string, uintptr) error { return nil }, map[string]bool{mediatype.Text: true}); !errors.Is(err, ErrUnavailable) {
 			t.Errorf("text offer read = %v, want ErrUnavailable", err)
 		}
 	})

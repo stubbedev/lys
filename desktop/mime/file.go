@@ -8,17 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"unicode/utf8"
-)
 
-// The types of the files that are not regular, and the fallback for
-// contents nothing claims that read as text.
-const (
-	Directory   = "inode/directory"
-	Fifo        = "inode/fifo"
-	Socket      = "inode/socket"
-	CharDevice  = "inode/chardevice"
-	BlockDevice = "inode/blockdevice"
-	PlainText   = "text/plain"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 const textSniffLen = 4096
@@ -57,7 +48,7 @@ func (db *Database) typeOfContents(magic magicTable, globbed []string, data []by
 	if !ok {
 		found = Unknown
 		if looksLikeText(data, truncated) {
-			found = PlainText
+			found = mediatype.Text
 		}
 	}
 	for _, t := range globbed {
@@ -73,15 +64,15 @@ func inodeType(mode fs.FileMode) (string, bool) {
 	case mode.IsRegular():
 		return "", false
 	case mode.IsDir():
-		return Directory, true
+		return mediatype.Directory, true
 	case mode&fs.ModeNamedPipe != 0:
-		return Fifo, true
+		return mediatype.Fifo, true
 	case mode&fs.ModeSocket != 0:
-		return Socket, true
+		return mediatype.Socket, true
 	case mode&fs.ModeCharDevice != 0:
-		return CharDevice, true
+		return mediatype.CharDevice, true
 	case mode&fs.ModeDevice != 0:
-		return BlockDevice, true
+		return mediatype.BlockDevice, true
 	}
 	return "", false
 }

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // Sign-in for the protocols that authenticate through an HTML login
@@ -82,7 +84,7 @@ func (a *attempt) webLogin() (signIn, error) {
 		return signIn{}, authError("no web sign-in for this openconnect protocol")
 	}
 
-	url := "https://" + a.profile.Gateway + dialect.loginPath
+	url := urischeme.HTTPS + a.profile.Gateway + dialect.loginPath
 	// Pinned from whichever response is in hand, so it ends up being the
 	// certificate the host presented while it was issuing the cookie.
 	gwcert, cookie, remember := "", "", ""
@@ -280,7 +282,7 @@ func resolveAction(base, action string) string {
 		// No action means "post back to where this came from".
 		return base
 	}
-	if strings.HasPrefix(action, "https://") || strings.HasPrefix(action, "http://") {
+	if strings.HasPrefix(action, urischeme.HTTPS) || strings.HasPrefix(action, urischeme.HTTP) {
 		return action
 	}
 	origin := originOf(base)

@@ -35,6 +35,7 @@ import (
 	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/sockdir"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -2161,7 +2162,7 @@ func TestLayoutEditorChipsMoveByDrag(t *testing.T) {
 
 	before := config.Encode(storedLayouts(k))
 	right = zoneChips(t, root, c, 0, zoneRight)
-	if right.DragEnter([]string{"text/uri-list"}, leftHalf(right.ChipAt(0))) != "" {
+	if right.DragEnter([]string{mediatype.URIList}, leftHalf(right.ChipAt(0))) != "" {
 		t.Error("a foreign drag was accepted")
 	}
 	content := right.ChipAt(0).DragContent()

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/wm/internal/data"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/server"
@@ -26,7 +27,7 @@ func TestHandoverStateCarriesX11WindowsPropsAndSelections(t *testing.T) {
 	m.atoms[atomClipboard] = 9
 	m.selections[data.Clipboard] = &selection{
 		kind: data.Clipboard, atom: 9,
-		x: &xSource{m: m, mimes: []string{"text/plain"}, atoms: map[string]xproto.Atom{"text/plain": 10}},
+		x: &xSource{m: m, mimes: []string{mediatype.Text}, atoms: map[string]xproto.Atom{mediatype.Text: 10}},
 	}
 	m.windows[0x400001] = &Window{
 		wm: m, id: 0x400001, serial: 0x700000005, surface: nil, managed: true, mapped: true, shown: true,
@@ -55,7 +56,7 @@ func TestHandoverStateCarriesX11WindowsPropsAndSelections(t *testing.T) {
 	if !slices.Equal(st.Retained, []uint32{testWMBase}) {
 		t.Fatalf("retained window managers %v, want this one", st.Retained)
 	}
-	if len(st.Selections) != 1 || st.Selections[0].Kind != data.Clipboard || st.Selections[0].Source == nil || st.Selections[0].Source.Atoms["text/plain"] != 10 {
+	if len(st.Selections) != 1 || st.Selections[0].Kind != data.Clipboard || st.Selections[0].Source == nil || st.Selections[0].Source.Atoms[mediatype.Text] != 10 {
 		t.Fatalf("selections %+v", st.Selections)
 	}
 }
@@ -117,12 +118,12 @@ func (r *selectionRecorder) SetSelection(k data.Kind, src data.Source) error {
 }
 
 func TestHandoverStateCarriesWaylandSelectionTargets(t *testing.T) {
-	src := &handoverSource{mimes: []string{"text/html", "text/plain"}}
+	src := &handoverSource{mimes: []string{mediatype.HTML, mediatype.Text}}
 	m := &wm{}
 	m.selections[data.Clipboard] = &selection{
 		kind: data.Clipboard, atom: 9, owned: true, wayland: src,
-		targets: map[xproto.Atom]string{10: "text/plain", 11: "text/html"},
-		x:       &xSource{m: m, mimes: []string{"text/plain"}, atoms: map[string]xproto.Atom{"text/plain": 12}},
+		targets: map[xproto.Atom]string{10: mediatype.Text, 11: mediatype.HTML},
+		x:       &xSource{m: m, mimes: []string{mediatype.Text}, atoms: map[string]xproto.Atom{mediatype.Text: 12}},
 	}
 	st := m.handoverState()
 	if len(st.Selections) != 1 {
@@ -132,10 +133,10 @@ func TestHandoverStateCarriesWaylandSelectionTargets(t *testing.T) {
 	if !ss.Owned || ss.Source == nil {
 		t.Fatalf("a Wayland-owned selection lost its ownership or targets: %+v", ss)
 	}
-	if !slices.Equal(ss.Source.Mimes, []string{"text/html", "text/plain"}) {
+	if !slices.Equal(ss.Source.Mimes, []string{mediatype.HTML, mediatype.Text}) {
 		t.Fatalf("mimes %v", ss.Source.Mimes)
 	}
-	if ss.Source.Atoms["text/plain"] != 10 || ss.Source.Atoms["text/html"] != 11 {
+	if ss.Source.Atoms[mediatype.Text] != 10 || ss.Source.Atoms[mediatype.HTML] != 11 {
 		t.Fatalf("targets %v, want the Wayland selection's atoms and not the stale X source", ss.Source.Atoms)
 	}
 }
@@ -146,21 +147,21 @@ func TestRestoreSelectionsRestoresBothOwners(t *testing.T) {
 	m.selections[data.Clipboard] = &selection{kind: data.Clipboard, atom: 9}
 	m.selections[data.Primary] = &selection{kind: data.Primary, atom: 12}
 	err := m.restoreSelections(&WMState{Selections: []SelectionState{
-		{Kind: data.Clipboard, Owned: true, Source: &SourceState{Mimes: []string{"text/plain"}, Atoms: map[string]uint32{"text/plain": 10}}},
-		{Kind: data.Primary, Source: &SourceState{Mimes: []string{"text/plain"}, Atoms: map[string]uint32{"text/plain": 11}}},
+		{Kind: data.Clipboard, Owned: true, Source: &SourceState{Mimes: []string{mediatype.Text}, Atoms: map[string]uint32{mediatype.Text: 10}}},
+		{Kind: data.Primary, Source: &SourceState{Mimes: []string{mediatype.Text}, Atoms: map[string]uint32{mediatype.Text: 11}}},
 	}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	clip := m.selections[data.Clipboard]
-	if !clip.owned || clip.targets[10] != "text/plain" || clip.wayland != nil || clip.x != nil {
+	if !clip.owned || clip.targets[10] != mediatype.Text || clip.wayland != nil || clip.x != nil {
 		t.Fatalf("restored clipboard %+v", clip)
 	}
 	if rec.set[data.Clipboard] != nil {
 		t.Fatalf("a Wayland-owned selection was offered to Wayland clients as an X source: %#v", rec.set[data.Clipboard])
 	}
 	prim := m.selections[data.Primary]
-	if prim.owned || prim.x == nil || !slices.Equal(prim.x.mimes, []string{"text/plain"}) || prim.x.atoms["text/plain"] != 11 {
+	if prim.owned || prim.x == nil || !slices.Equal(prim.x.mimes, []string{mediatype.Text}) || prim.x.atoms[mediatype.Text] != 11 {
 		t.Fatalf("restored primary %+v", prim)
 	}
 	if rec.calls != 1 || rec.set[data.Primary] != prim.x {
@@ -170,10 +171,10 @@ func TestRestoreSelectionsRestoresBothOwners(t *testing.T) {
 
 func TestRestoredWaylandSelectionKeepsTheNewOwner(t *testing.T) {
 	r := newTrayRig(t)
-	sel := &selection{kind: data.Clipboard, atom: r.m.atoms[atomClipboard], owned: true, targets: map[xproto.Atom]string{1005: "text/plain"}}
+	sel := &selection{kind: data.Clipboard, atom: r.m.atoms[atomClipboard], owned: true, targets: map[xproto.Atom]string{1005: mediatype.Text}}
 	r.m.selections[data.Clipboard] = sel
 	r.m.sel = testWMBase | 0x60
-	if err := r.m.selectionChanged(data.Clipboard, &handoverSource{mimes: []string{"text/plain"}}); err != nil {
+	if err := r.m.selectionChanged(data.Clipboard, &handoverSource{mimes: []string{mediatype.Text}}); err != nil {
 		t.Fatal(err)
 	}
 	reqs := r.x.take()

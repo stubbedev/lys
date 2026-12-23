@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -35,15 +36,15 @@ type appCategory struct {
 }
 
 var appCategories = []appCategory{
-	{"settings-default-web", []string{"x-scheme-handler/https", "x-scheme-handler/http", "text/html"}},
-	{"settings-default-mail", []string{"x-scheme-handler/mailto"}},
-	{"settings-default-calendar", []string{"text/calendar"}},
-	{"settings-default-music", []string{"audio/mpeg", "audio/flac", "audio/ogg"}},
-	{"settings-default-video", []string{"video/mp4", "video/x-matroska", "video/webm"}},
-	{"settings-default-images", []string{"image/png", "image/jpeg", "image/webp"}},
-	{"settings-default-pdf", []string{"application/pdf"}},
-	{"settings-default-text", []string{"text/plain"}},
-	{"settings-default-files", []string{"inode/directory"}},
+	{"settings-default-web", []string{"x-scheme-handler/https", "x-scheme-handler/http", mediatype.HTML}},
+	{"settings-default-mail", []string{mediatype.MailtoLink}},
+	{"settings-default-calendar", []string{mediatype.Calendar}},
+	{"settings-default-music", []string{mediatype.MP3, mediatype.FLAC, mediatype.Ogg}},
+	{"settings-default-video", []string{mediatype.MP4, mediatype.Matroska, mediatype.WebM}},
+	{"settings-default-images", []string{mediatype.PNG, mediatype.JPEG, mediatype.WebP}},
+	{"settings-default-pdf", []string{mediatype.PDF}},
+	{"settings-default-text", []string{mediatype.Text}},
+	{"settings-default-files", []string{mediatype.Directory}},
 }
 
 func defaultAppsPage(*config.Config) pageSpec {

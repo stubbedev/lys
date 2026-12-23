@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -12,13 +13,13 @@ import (
 func MediaArt(url string) (*widget.Image, bool) {
 	var img *widget.Image
 	switch {
-	case strings.HasPrefix(url, "file:"):
+	case strings.HasPrefix(url, urischeme.AnyFile):
 		path, ok := fileuri.Path(url)
 		if !ok {
 			return nil, false
 		}
 		img = widget.NewFileImage(path)
-	case strings.HasPrefix(url, "http://"), strings.HasPrefix(url, "https://"):
+	case strings.HasPrefix(url, urischeme.HTTP), strings.HasPrefix(url, urischeme.HTTPS):
 		img = widget.NewURLImage(url)
 	default:
 		return nil, false

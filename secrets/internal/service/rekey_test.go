@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/secrets/control"
 	"github.com/stubbedev/lys/secrets/internal/attempt"
@@ -32,7 +33,7 @@ func loginWithItem(t *testing.T) (*fixture, uint32) {
 	f.svc.mu.Unlock()
 	err := f.svc.change(c, func(kr *keyring.Collection) error {
 		var err error
-		id, err = kr.CreateItem(keyring.NewItem{Label: "token", Attributes: map[string]string{"service": "git"}, Secret: keyring.Secret{Value: []byte("s3cret"), ContentType: "text/plain"}}, time.Now())
+		id, err = kr.CreateItem(keyring.NewItem{Label: "token", Attributes: map[string]string{"service": "git"}, Secret: keyring.Secret{Value: []byte("s3cret"), ContentType: mediatype.Text}}, time.Now())
 		return err
 	}, nothingToAnnounce)
 	if err != nil {

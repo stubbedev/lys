@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -270,11 +271,11 @@ type fileDrop struct {
 // DragEnter implements widget.DragEnterer: files are taken, and shown
 // taken while they are over it.
 func (d fileDrop) DragEnter(mimes []string, _ widget.Point) string {
-	if !slices.Contains(mimes, transfer.MimeURIList) {
+	if !slices.Contains(mimes, mediatype.URIList) {
 		return ""
 	}
 	d.mark.SetClass(composeDropping, true)
-	return transfer.MimeURIList
+	return mediatype.URIList
 }
 
 // DragLeave implements widget.DragLeaver.

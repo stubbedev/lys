@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 const (
@@ -105,8 +107,8 @@ func (g Grant) request(ctx context.Context, hc *http.Client, form url.Values, no
 	if err != nil {
 		return Token{}, fmt.Errorf("%s token endpoint %s: %w", p.Name, p.TokenURL, err)
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", mediatype.Form)
+	req.Header.Set("Accept", mediatype.JSON)
 	resp, err := hc.Do(req)
 	if err != nil {
 		return Token{}, fmt.Errorf("%s token endpoint: %w", p.Name, err)

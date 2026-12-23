@@ -10,7 +10,9 @@ import (
 	"unicode/utf16"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // emrComment is the EMF record EMF+ records travel in, after the
@@ -776,7 +778,7 @@ func (p *player) imageHref(b []byte) (string, bool) {
 			if kind == "" {
 				return "", false
 			}
-			return "data:" + kind + ";base64," + base64.StdEncoding.EncodeToString(pix), true
+			return urischeme.Data + kind + ";base64," + base64.StdEncoding.EncodeToString(pix), true
 		}
 		img, ok := plusPixels(w, h, stride, format, pix)
 		if !ok {
@@ -805,13 +807,13 @@ func (p *player) imageHref(b []byte) (string, bool) {
 func sniffImage(b []byte) string {
 	switch {
 	case len(b) >= 8 && string(b[:8]) == "\x89PNG\r\n\x1a\n":
-		return "image/png"
+		return mediatype.PNG
 	case len(b) >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF:
-		return "image/jpeg"
+		return mediatype.JPEG
 	case len(b) >= 6 && (string(b[:6]) == "GIF87a" || string(b[:6]) == "GIF89a"):
-		return "image/gif"
+		return mediatype.GIF
 	case len(b) >= 2 && string(b[:2]) == "BM":
-		return "image/bmp"
+		return mediatype.BMP
 	}
 	return ""
 }

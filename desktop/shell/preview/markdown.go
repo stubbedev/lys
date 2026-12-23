@@ -13,6 +13,7 @@ import (
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 
+	"github.com/stubbedev/lys/lib/urischeme"
 	uidoc "github.com/stubbedev/lys/ui/document"
 )
 
@@ -319,8 +320,8 @@ func (m *mdMapper) appendInline(out uidoc.Inline, n gast.Node, st uidoc.Style, t
 			out = m.appendInline(out, c, st, uidoc.Image{Destination: plainText(c.Destination)})
 		case *gast.AutoLink:
 			dest := string(c.URL(m.src))
-			if c.AutoLinkType == gast.AutoLinkEmail && !strings.HasPrefix(strings.ToLower(dest), "mailto:") {
-				dest = "mailto:" + dest
+			if c.AutoLinkType == gast.AutoLinkEmail && !strings.HasPrefix(strings.ToLower(dest), urischeme.Mailto) {
+				dest = urischeme.Mailto + dest
 			}
 			out = appendRun(out, string(c.Label(m.src)), st, uidoc.Link{Destination: dest})
 		case *gast.RawHTML:

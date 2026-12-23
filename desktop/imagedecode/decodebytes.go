@@ -12,6 +12,7 @@ import (
 	"os"
 
 	"github.com/stubbedev/lys/lib/avif"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // DecodeBytes is how many bytes decoding the image file at path
@@ -45,11 +46,11 @@ func measure(r io.ReadSeeker) (string, int64, error) {
 	br := bufio.NewReader(r)
 	if isJPEG(br) {
 		n, err := jpegDecodeBytes(br)
-		return typeJPEG, n, err
+		return mediatype.JPEG, n, err
 	}
 	if isAVIF(br) {
 		n, err := avifDecodeBytes(br)
-		return typeAVIF, n, err
+		return mediatype.AVIF, n, err
 	}
 	cfg, name, err := image.DecodeConfig(br)
 	if err == nil {

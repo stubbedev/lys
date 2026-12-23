@@ -8,6 +8,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/mailheader"
 	"github.com/stubbedev/lys/lib/mailpart"
+	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // Shown is what a display message shows: Markup or Text.
@@ -30,9 +32,7 @@ func (Text) shown()   {}
 var ErrNoDisplay = errors.New("not a display message")
 
 // ContentURL is the URL a document names the part with Content-ID cid by.
-func ContentURL(cid string) string { return cidScheme + cid }
-
-const cidScheme = "cid:"
+func ContentURL(cid string) string { return urischeme.CID + cid }
 
 // ReadDisplay reads what a display message Show wrote shows.
 func ReadDisplay(message []byte) (Shown, error) {
@@ -45,13 +45,13 @@ func ReadDisplay(message []byte) (Shown, error) {
 		return nil, fmt.Errorf("%w: its content type: %w", ErrNoDisplay, err)
 	}
 	switch media {
-	case "text/plain":
+	case mediatype.Text:
 		text, err := decoded(h, rest)
 		if err != nil {
 			return nil, err
 		}
 		return Text{Text: text}, nil
-	case "multipart/related":
+	case mediatype.Related:
 		return readRelated(rest, params["boundary"])
 	default:
 		return nil, fmt.Errorf("%w: it is %s", ErrNoDisplay, media)

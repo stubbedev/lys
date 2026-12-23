@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // A file on a network location is fetched to be thumbnailed once:
@@ -23,7 +25,7 @@ func TestARemoteFileIsFetchedOnlyToMakeItsThumbnail(t *testing.T) {
 		return local, nil
 	}}
 	for range 2 {
-		got, err := th.SquareRemote(ctx, r, "image/png", 24)
+		got, err := th.SquareRemote(ctx, r, mediatype.PNG, 24)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -40,7 +42,7 @@ func TestARemoteFileIsFetchedOnlyToMakeItsThumbnail(t *testing.T) {
 	if err := os.Remove(local); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := th.SquareRemote(ctx, r, "image/png", 24); err != nil || fetched != 1 {
+	if got, err := th.SquareRemote(ctx, r, mediatype.PNG, 24); err != nil || fetched != 1 {
 		t.Errorf("with the copy gone the cached thumbnail = %v, %v after %d fetches", got.Image, err, fetched)
 	} else if err := th.Free(got); err != nil {
 		t.Fatal(err)
@@ -50,7 +52,7 @@ func TestARemoteFileIsFetchedOnlyToMakeItsThumbnail(t *testing.T) {
 	r.Modified = r.Modified.Add(time.Hour)
 	r.Fetch = func(context.Context) (string, error) { fetched++; return "", refused }
 	for range 2 {
-		if _, err := th.SquareRemote(ctx, r, "image/png", 24); !errors.Is(err, refused) {
+		if _, err := th.SquareRemote(ctx, r, mediatype.PNG, 24); !errors.Is(err, refused) {
 			t.Errorf("a modified file that cannot be fetched: %v, want %v", err, refused)
 		}
 	}

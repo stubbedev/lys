@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/vaultserver"
 	"github.com/stubbedev/lys/secrets/vault"
 )
@@ -47,7 +48,7 @@ func newFakeServer(t *testing.T, routes map[string]http.HandlerFunc) *fakeServer
 
 func reply(status int, body string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Type", mediatype.JSON)
 		w.WriteHeader(status)
 		_, _ = w.Write([]byte(body))
 	}
@@ -244,7 +245,7 @@ func TestCreateCipher(t *testing.T) {
 	var got []byte
 	f := newFakeServer(t, map[string]http.HandlerFunc{
 		"/api/ciphers": func(w http.ResponseWriter, r *http.Request) {
-			if r.Method != http.MethodPost || r.Header.Get("Authorization") != "Bearer at" || r.Header.Get("Content-Type") != "application/json" {
+			if r.Method != http.MethodPost || r.Header.Get("Authorization") != "Bearer at" || r.Header.Get("Content-Type") != mediatype.JSON {
 				reply(401, `{"message":"no"}`)(w, r)
 				return
 			}

@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/shell/service/endpoint"
 )
 
@@ -106,8 +107,8 @@ func (c *Client) Translate(ctx context.Context, text string, target Language) (T
 	if err != nil {
 		return Translation{}, fmt.Errorf("translate through %s: %w", c.endpoint.Redacted(), err)
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", mediatype.JSON)
+	req.Header.Set("Accept", mediatype.JSON)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return Translation{}, fmt.Errorf("translate through %s: %w", c.endpoint.Redacted(), err)

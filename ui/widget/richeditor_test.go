@@ -3,7 +3,7 @@ package widget
 import (
 	"testing"
 
-	"github.com/stubbedev/lys/ui/transfer"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/ui/widget/richtext"
 )
 
@@ -227,15 +227,15 @@ func TestAPressPlacesTheCaretAndADragSelects(t *testing.T) {
 
 func TestPastedHTMLKeepsItsFormattingAndTextPastesPlain(t *testing.T) {
 	e, _ := richEditor(t, "", 300)
-	if mimes := e.PasteMimes(); mimes[0] != transfer.MimeHTML {
+	if mimes := e.PasteMimes(); mimes[0] != mediatype.HTML {
 		t.Fatalf("the editor reads %v first, want HTML", mimes)
 	}
-	e.PasteContent(transfer.MimeHTML, []byte("<ul><li><b>bold</b> item</li></ul>"))
+	e.PasteContent(mediatype.HTML, []byte("<ul><li><b>bold</b> item</li></ul>"))
 	d := e.Document()
 	if d.Block(0).Kind != richtext.Paragraph || d.MarksIn(richtext.Pos{}, richtext.Pos{Offset: 4}) != richtext.Bold {
 		t.Errorf("pasted HTML reads %+v", d.Block(0))
 	}
-	e.PasteContent(transfer.MimeText, []byte("<b>x</b>"))
+	e.PasteContent(mediatype.UTF8Text, []byte("<b>x</b>"))
 	if got := e.Text(); got != "bold item<b>x</b>" {
 		t.Errorf("pasted text reads %q, want it literal", got)
 	}

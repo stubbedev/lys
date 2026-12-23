@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // Scheme is the protocol a location is reached through; the local
@@ -136,7 +137,7 @@ func Parse(s string) (Location, error) {
 	switch {
 	case strings.HasPrefix(s, "/"):
 		return Location{Path: filepath.Clean(s)}, nil
-	case strings.HasPrefix(s, "file://"):
+	case strings.HasPrefix(s, urischeme.File):
 		p, ok := fileuri.Path(s)
 		if !ok {
 			return Location{}, fmt.Errorf("parse the location %q: not a local file URI", s)
@@ -212,7 +213,7 @@ func parseAuthority(scheme Scheme, authority string) (Server, error) {
 // IsRemote reports a location string that names a server, not a local
 // path.
 func IsRemote(loc string) bool {
-	return strings.Contains(loc, "://") && !strings.HasPrefix(loc, "file://")
+	return strings.Contains(loc, "://") && !strings.HasPrefix(loc, urischeme.File)
 }
 
 // splitRoot cuts a location string into its server's root

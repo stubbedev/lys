@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // testPin stands in for the pin gpLogin reads off the TLS connection.
@@ -434,7 +435,7 @@ func TestASignInProducesACookieAndTheCertificatePin(t *testing.T) {
 	if s.host != g.addr || s.gwcert != fakePin {
 		t.Errorf("session = %+v", s)
 	}
-	if reqs := g.requests(); reqs[0].header.Get("Content-Type") != formContentType {
+	if reqs := g.requests(); reqs[0].header.Get("Content-Type") != mediatype.Form {
 		t.Errorf("content type = %q", reqs[0].header.Get("Content-Type"))
 	}
 }

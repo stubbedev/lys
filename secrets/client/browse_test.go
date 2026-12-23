@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/mediatype"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/secrets/client"
@@ -151,7 +152,7 @@ func TestAnUnlockedItemIsDescribed(t *testing.T) {
 	if err := c.SetLabel(ctx, items[0], "GitHub"); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.SetSecret(ctx, items[0], []byte("ghp_new"), "text/plain"); err != nil {
+	if err := c.SetSecret(ctx, items[0], []byte("ghp_new"), mediatype.Text); err != nil {
 		t.Fatal(err)
 	}
 	got, err := c.Secret(ctx, items[0])

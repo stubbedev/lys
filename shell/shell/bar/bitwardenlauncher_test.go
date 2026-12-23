@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/desktop/shell/vaultlogin"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/secrets/vault"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
@@ -81,7 +82,7 @@ func TestVaultModeCopiesThroughTheHost(t *testing.T) {
 		t.Fatalf("copies %d, want the password", len(*copies))
 	}
 	pw := (*copies)[0]
-	if b, _ := pw.content.Bytes("text/plain"); string(b) != "pw" || !clipboard.IsSensitive(pw.content.Mimes) || pw.ttl != 30*time.Second {
+	if b, _ := pw.content.Bytes(mediatype.Text); string(b) != "pw" || !clipboard.IsSensitive(pw.content.Mimes) || pw.ttl != 30*time.Second {
 		t.Errorf("password copy %q, mimes %v, ttl %v", b, pw.content.Mimes, pw.ttl)
 	}
 	st := reloaded(t, m.Activate(ctx, engine.RowTarget(0), engine.ActivateAlt{}, ""))
@@ -92,7 +93,7 @@ func TestVaultModeCopiesThroughTheHost(t *testing.T) {
 		t.Fatal("picking a field did not close")
 	}
 	user := (*copies)[1]
-	if b, _ := user.content.Bytes("text/plain"); string(b) != "ada@example.com" || clipboard.IsSensitive(user.content.Mimes) || user.ttl != 0 {
+	if b, _ := user.content.Bytes(mediatype.Text); string(b) != "ada@example.com" || clipboard.IsSensitive(user.content.Mimes) || user.ttl != 0 {
 		t.Errorf("username copy %q, mimes %v, ttl %v", b, user.content.Mimes, user.ttl)
 	}
 	if v.readCount() != 2 {
@@ -120,7 +121,7 @@ func TestVaultModeReprompts(t *testing.T) {
 	if _, closed := m.Activate(ctx, engine.NoRow, custom("hunter2"), "hunter2").(engine.ActionClose); !closed {
 		t.Fatal("the right reprompt did not close")
 	}
-	if b, _ := (*copies)[0].content.Bytes("text/plain"); string(b) != "pw2" {
+	if b, _ := (*copies)[0].content.Bytes(mediatype.Text); string(b) != "pw2" {
 		t.Errorf("copied %q, want the password", b)
 	}
 	m.Load(ctx)

@@ -1,0 +1,119 @@
+// Package mediatype is the media types that lys's packages name.
+package mediatype
+
+// The types of files that are not regular, as shared-mime-info calls them.
+const (
+	Directory   = "inode/directory"
+	Fifo        = "inode/fifo"
+	Socket      = "inode/socket"
+	CharDevice  = "inode/chardevice"
+	BlockDevice = "inode/blockdevice"
+)
+
+// The types of text. Text is any, UTF8Text the one that data transfers name
+// first, URIList lines with a URI each as RFC 2483 has them, and TextXML the
+// other name of XML.
+const (
+	Text     = "text/plain"
+	UTF8Text = "text/plain;charset=utf-8"
+
+	Calendar = "text/calendar"
+	CSS      = "text/css"
+	CSV      = "text/csv"
+	HTML     = "text/html"
+	Markdown = "text/markdown"
+	URIList  = "text/uri-list"
+	VCard    = "text/vcard"
+	TextXML  = "text/xml"
+)
+
+// The types of pictures. AnyImage is a pattern that each of them matches, and
+// the type of a picture whose format is not known yet.
+const (
+	AnyImage = "image/*"
+
+	AVIF = "image/avif"
+	BMP  = "image/bmp"
+	GIF  = "image/gif"
+	ICO  = "image/vnd.microsoft.icon"
+	JPEG = "image/jpeg"
+	JXL  = "image/jxl"
+	PNG  = "image/png"
+	PNM  = "image/x-portable-anymap"
+	SVG  = "image/svg+xml"
+	TIFF = "image/tiff"
+	WebP = "image/webp"
+)
+
+// The types of sound and film.
+const (
+	FLAC = "audio/flac"
+	MP3  = "audio/mpeg"
+	Ogg  = "audio/ogg"
+
+	AVI      = "video/x-msvideo"
+	Matroska = "video/x-matroska"
+	MP4      = "video/mp4"
+	WebM     = "video/webm"
+)
+
+// The types of fonts. FontCollection is a file holding several: a TrueType or
+// OpenType collection, or a Mac suitcase.
+const (
+	FontCollection = "font/collection"
+
+	OTF   = "font/otf"
+	TTF   = "font/ttf"
+	WOFF  = "font/woff"
+	WOFF2 = "font/woff2"
+)
+
+// The types of documents: DOC, XLS and PPT are those of Microsoft Office up to
+// 2003, DOCX, XLSX and PPTX those since, and ODT, ODS and ODP OpenDocument's.
+const (
+	EPUB = "application/epub+zip"
+	PDF  = "application/pdf"
+	RTF  = "application/rtf"
+
+	DOC  = "application/msword"
+	XLS  = "application/vnd.ms-excel"
+	PPT  = "application/vnd.ms-powerpoint"
+	DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+	XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+
+	ODT = "application/vnd.oasis.opendocument.text"
+	ODS = "application/vnd.oasis.opendocument.spreadsheet"
+	ODP = "application/vnd.oasis.opendocument.presentation"
+)
+
+// The types of archives and of compressed files.
+const (
+	Bzip2     = "application/x-bzip2"
+	Gzip      = "application/gzip"
+	SevenZip  = "application/x-7z-compressed"
+	Tar       = "application/x-tar"
+	XZ        = "application/x-xz"
+	Zip       = "application/zip"
+	Zstandard = "application/zstd"
+)
+
+// The types of what programs send each other. Bytes is contents of which
+// nothing more is known, Form the fields of a web form, IPP a request of the
+// Internet Printing Protocol or its answer, Mail an Internet message as an
+// .eml file holds one, and Related a part of a message with the parts it
+// shows inside it.
+const (
+	Bytes = "application/octet-stream"
+
+	Form = "application/x-www-form-urlencoded"
+	IPP  = "application/ipp"
+	JSON = "application/json"
+	XML  = "application/xml"
+
+	Mail    = "message/rfc822"
+	Related = "multipart/related"
+)
+
+// MailtoLink is the type by which an app says that it opens mailto: links.
+const MailtoLink = "x-scheme-handler/mailto"

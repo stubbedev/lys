@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
@@ -183,7 +184,7 @@ func TestADragIconRedrawLeavesThePointerAlone(t *testing.T) {
 		return leftButton(b, true)
 	})
 	a.seen(t, "the press", func() bool { return a.in.Press != 0 })
-	dragged := a.c.DataSource(map[string]string{"text/plain": "x"})
+	dragged := a.c.DataSource(map[string]string{mediatype.Text: "x"})
 	icon := a.c.Surface()
 	draw := func(c [3]byte) {
 		if err := errors.Join(icon.Attach(a.c.Buffer(image.Pt(6, 6), 0, testclient.Fill(c[0], c[1], c[2])), 0, 0), icon.DamageBuffer(0, 0, 6, 6), icon.Commit(), a.c.Display.Flush()); err != nil {

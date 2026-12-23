@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/anim"
@@ -377,9 +378,9 @@ func TestAWordFilterMatchesWhenEveryWordIsInOneOfTheTexts(t *testing.T) {
 		want  bool
 	}{
 		{"", []string{"anything"}, true},
-		{"pdf", []string{"application/pdf", "PDF document"}, true},
-		{"PDF Doc", []string{"application/pdf", "PDF document"}, true},
-		{"pdf odt", []string{"application/pdf", "PDF document"}, false},
+		{"pdf", []string{mediatype.PDF, "PDF document"}, true},
+		{"PDF Doc", []string{mediatype.PDF, "PDF document"}, true},
+		{"pdf odt", []string{mediatype.PDF, "PDF document"}, false},
 		{"tionPDF", []string{"application", "PDF"}, false},
 		{"x", nil, false},
 	} {

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/service/clipboard/historybudget"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // pinnedTexts are the history's texts, pinned ones marked with a star.
@@ -32,10 +33,10 @@ func mustPin(t *testing.T, h *History, id uint64) {
 
 func TestPinnedEntriesComeFirstAndOutliveTheCapacity(t *testing.T) {
 	h := mustHistory(t, 2, historybudget.MaxEntryBytes, historybudget.MaxEntryBytes)
-	a, _ := push(t, h, textMime, []byte("a"))
+	a, _ := push(t, h, mediatype.UTF8Text, []byte("a"))
 	mustPin(t, h, a)
 	for _, s := range []string{"b", "c", "d"} {
-		push(t, h, textMime, []byte(s))
+		push(t, h, mediatype.UTF8Text, []byte(s))
 	}
 	if got := pinnedTexts(h); !slices.Equal(got, []string{"*a", "d", "c"}) {
 		t.Fatalf("entries = %v, want the pin first and two unpinned", got)
@@ -44,10 +45,10 @@ func TestPinnedEntriesComeFirstAndOutliveTheCapacity(t *testing.T) {
 
 func TestTheByteBudgetEvictsUnpinnedEntriesOnly(t *testing.T) {
 	h := mustHistory(t, DefaultCapacity, 4, 8)
-	a, _ := push(t, h, textMime, []byte("aaaa"))
+	a, _ := push(t, h, mediatype.UTF8Text, []byte("aaaa"))
 	mustPin(t, h, a)
 	for _, s := range []string{"bbbb", "cccc", "dddd"} {
-		push(t, h, textMime, []byte(s))
+		push(t, h, mediatype.UTF8Text, []byte(s))
 	}
 	if got := pinnedTexts(h); !slices.Equal(got, []string{"*aaaa", "dddd", "cccc"}) {
 		t.Fatalf("entries = %v", got)
@@ -66,9 +67,9 @@ func TestAPinPastThePinnedBudgetIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(h.Close)
-	a, _ := push(t, h, textMime, []byte("aaaa"))
-	b, _ := push(t, h, textMime, []byte("bbbb"))
-	c, _ := push(t, h, textMime, []byte("cccc"))
+	a, _ := push(t, h, mediatype.UTF8Text, []byte("aaaa"))
+	b, _ := push(t, h, mediatype.UTF8Text, []byte("bbbb"))
+	c, _ := push(t, h, mediatype.UTF8Text, []byte("cccc"))
 	mustPin(t, h, a)
 	mustPin(t, h, b)
 	if err := h.Pin(c); !errors.Is(err, ErrPinnedFull) {
@@ -93,9 +94,9 @@ func TestAPinPastThePinnedBudgetIsRefused(t *testing.T) {
 
 func TestUnpinningReturnsTheEntryToTheBudget(t *testing.T) {
 	h := mustHistory(t, 1, historybudget.MaxEntryBytes, historybudget.MaxEntryBytes)
-	a, _ := push(t, h, textMime, []byte("a"))
+	a, _ := push(t, h, mediatype.UTF8Text, []byte("a"))
 	mustPin(t, h, a)
-	push(t, h, textMime, []byte("b"))
+	push(t, h, mediatype.UTF8Text, []byte("b"))
 	if err := h.Unpin(a); err != nil {
 		t.Fatal(err)
 	}
@@ -106,8 +107,8 @@ func TestUnpinningReturnsTheEntryToTheBudget(t *testing.T) {
 
 func TestClearUnpinnedKeepsThePins(t *testing.T) {
 	h := defaultHistory(t)
-	a, _ := push(t, h, textMime, []byte("a"))
-	push(t, h, textMime, []byte("b"))
+	a, _ := push(t, h, mediatype.UTF8Text, []byte("a"))
+	push(t, h, mediatype.UTF8Text, []byte("b"))
 	mustPin(t, h, a)
 	h.ClearUnpinned()
 	if got := pinnedTexts(h); !slices.Equal(got, []string{"*a"}) {
@@ -120,10 +121,10 @@ func TestClearUnpinnedKeepsThePins(t *testing.T) {
 
 func TestRecopyingAPinnedEntryKeepsItsPinAndID(t *testing.T) {
 	h := defaultHistory(t)
-	a, _ := push(t, h, textMime, []byte("a"))
+	a, _ := push(t, h, mediatype.UTF8Text, []byte("a"))
 	mustPin(t, h, a)
-	push(t, h, textMime, []byte("b"))
-	again, _ := push(t, h, textMime, []byte("a"))
+	push(t, h, mediatype.UTF8Text, []byte("b"))
+	again, _ := push(t, h, mediatype.UTF8Text, []byte("a"))
 	if again != a || !h.pinned(a) {
 		t.Fatalf("recopy: id %d (was %d), pinned %v", again, a, h.pinned(a))
 	}
@@ -132,7 +133,7 @@ func TestRecopyingAPinnedEntryKeepsItsPinAndID(t *testing.T) {
 func TestARestoredEntryIsMatchedByItsDigest(t *testing.T) {
 	h := defaultHistory(t)
 	data := []byte("restored")
-	h.restore([]Record{{Digest: DigestOf(data), Mime: textMime, Size: len(data)}}, pinnedShelf)
+	h.restore([]Record{{Digest: DigestOf(data), Mime: mediatype.UTF8Text, Size: len(data)}}, pinnedShelf)
 	if got := pinnedTexts(h); len(got) != 0 {
 		t.Fatalf("an entry without its bytes is listed: %v", got)
 	}
@@ -141,14 +142,14 @@ func TestARestoredEntryIsMatchedByItsDigest(t *testing.T) {
 	if len(todo) != 1 || todo[0].on != pinnedShelf {
 		t.Fatalf("unloaded = %+v", todo)
 	}
-	id, kept := push(t, h, textMime, data)
+	id, kept := push(t, h, mediatype.UTF8Text, data)
 	if !kept || id != todo[0].id || h.Len() != 1 {
 		t.Fatalf("recopying restored bytes made entry %d (restored %d), %d entries", id, todo[0].id, h.Len())
 	}
 	if got := pinnedTexts(h); !slices.Equal(got, []string{"*restored"}) || len(h.unloaded(all)) != 0 {
 		t.Fatalf("the recopy did not give the restored entry its bytes: %v", got)
 	}
-	other, _ := push(t, h, textMime, []byte("restorex"))
+	other, _ := push(t, h, mediatype.UTF8Text, []byte("restorex"))
 	if other == id {
 		t.Error("bytes of the same size but another digest matched")
 	}

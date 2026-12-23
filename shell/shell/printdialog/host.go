@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/internal/clock"
@@ -44,7 +45,7 @@ const (
 
 // documentFormat lets CUPS type the document, as GTK's backend does for
 // a source fd.
-const documentFormat = "application/octet-stream"
+const documentFormat = mediatype.Bytes
 
 // The scheduler calls' bounds: listing the queues, and spooling a job.
 const (

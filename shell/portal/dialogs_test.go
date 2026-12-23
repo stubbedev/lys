@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/resources"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -137,10 +138,10 @@ func TestAppChooserAndLauncherResults(t *testing.T) {
 	r := newRig(t, nil)
 	d := serveDialogs(t, r, true)
 	_, res := r.interactive(t, chooseApp, handle, "org.app", "", []string{"org.a.App", "org.b.App"}, Vardict{
-		"content_type": dbus.MakeVariant("image/png"), "uri": dbus.MakeVariant("file:///x.png"),
+		"content_type": dbus.MakeVariant(mediatype.PNG), "uri": dbus.MakeVariant("file:///x.png"),
 		"last_choice": dbus.MakeVariant("org.b.App"),
 	})
-	want := portaldialogs.ChooserRequest{Choices: []string{"org.a.App", "org.b.App"}, LastChoice: "org.b.App", ContentType: "image/png", Target: "file:///x.png"}
+	want := portaldialogs.ChooserRequest{Choices: []string{"org.a.App", "org.b.App"}, LastChoice: "org.b.App", ContentType: mediatype.PNG, Target: "file:///x.png"}
 	if asked := d.asked.Load(); res["choice"].Value() != "org.chosen.App" || !reflect.DeepEqual(asked[0], want) {
 		t.Errorf("choice = %v, asked %+v, want %+v", res, asked, want)
 	}

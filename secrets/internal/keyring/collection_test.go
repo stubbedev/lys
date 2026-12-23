@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/secrets/internal/lockedmem"
 )
 
@@ -37,7 +38,7 @@ func newTestCollection(t *testing.T, password string) *Collection {
 
 func mustCreate(t *testing.T, c *Collection, label string, attrs map[string]string, secret string) uint32 {
 	t.Helper()
-	id, err := c.CreateItem(NewItem{Label: label, Attributes: attrs, Secret: Secret{Value: []byte(secret), ContentType: "text/plain"}}, t0)
+	id, err := c.CreateItem(NewItem{Label: label, Attributes: attrs, Secret: Secret{Value: []byte(secret), ContentType: mediatype.Text}}, t0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +94,7 @@ func TestRoundTripThroughTheFile(t *testing.T) {
 		t.Errorf("label %q created %v", back.Label(), back.Created())
 	}
 	it, err := back.Item(git)
-	if err != nil || it.Label != "git" || it.Attributes["user"] != "me" || it.ContentType != "text/plain" {
+	if err != nil || it.Label != "git" || it.Attributes["user"] != "me" || it.ContentType != mediatype.Text {
 		t.Errorf("item = %+v, %v", it, err)
 	}
 	if got := secretOf(t, back, git); got != "tok-1" {
@@ -126,13 +127,13 @@ func TestWrongPasswordStaysLocked(t *testing.T) {
 func TestLockSealsChangesAndUnlockRestoresThem(t *testing.T) {
 	c := newTestCollection(t, "pw")
 	id := mustCreate(t, c, "a", map[string]string{"k": "v"}, "one")
-	if err := c.SetSecret(id, Secret{Value: []byte("two"), ContentType: "text/plain"}, t0); err != nil {
+	if err := c.SetSecret(id, Secret{Value: []byte("two"), ContentType: mediatype.Text}, t0); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Lock(); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.SetSecret(id, Secret{Value: []byte("three"), ContentType: "text/plain"}, t0); !errors.Is(err, ErrLocked) {
+	if err := c.SetSecret(id, Secret{Value: []byte("three"), ContentType: mediatype.Text}, t0); !errors.Is(err, ErrLocked) {
 		t.Errorf("SetSecret locked = %v", err)
 	}
 	if _, err := c.CreateItem(NewItem{Label: "b", Secret: Secret{Value: []byte("x")}}, t0); !errors.Is(err, ErrLocked) {
@@ -234,7 +235,7 @@ func TestReplaceUpdatesTheItemWithTheSameAttributes(t *testing.T) {
 	c := newTestCollection(t, "pw")
 	attrs := map[string]string{"service": "git"}
 	id := mustCreate(t, c, "old", attrs, "1")
-	got, created, err := c.ReplaceItem(NewItem{Label: "new", Attributes: attrs, Secret: Secret{Value: []byte("2"), ContentType: "text/plain"}}, t0)
+	got, created, err := c.ReplaceItem(NewItem{Label: "new", Attributes: attrs, Secret: Secret{Value: []byte("2"), ContentType: mediatype.Text}}, t0)
 	if err != nil || created || got != id {
 		t.Fatalf("replace = %d created %v, %v; want %d updated", got, created, err, id)
 	}
@@ -514,7 +515,7 @@ func TestACloneChangesWithoutTheOriginalAndCommitsOrDiscards(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := c.CreateItem(NewItem{Label: "a", Attributes: map[string]string{"k": "v"}, Secret: Secret{Value: []byte("one"), ContentType: "text/plain"}}, t0)
+	id, err := c.CreateItem(NewItem{Label: "a", Attributes: map[string]string{"k": "v"}, Secret: Secret{Value: []byte("one"), ContentType: mediatype.Text}}, t0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -522,7 +523,7 @@ func TestACloneChangesWithoutTheOriginalAndCommitsOrDiscards(t *testing.T) {
 	if err := next.SetItemAttributes(id, map[string]string{"k": "w"}, t0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := next.CreateItem(NewItem{Label: "b", Secret: Secret{Value: []byte("two"), ContentType: "text/plain"}}, t0); err != nil {
+	if _, err := next.CreateItem(NewItem{Label: "b", Secret: Secret{Value: []byte("two"), ContentType: mediatype.Text}}, t0); err != nil {
 		t.Fatal(err)
 	}
 	if got := c.Search(map[string]string{"k": "v"}); len(got) != 1 || len(c.IDs()) != 1 {

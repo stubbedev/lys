@@ -29,6 +29,7 @@ import (
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/localcopy"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/text"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -78,7 +79,7 @@ const (
 )
 
 // uriListMime is what a file drag offers.
-const uriListMime = transfer.MimeURIList
+const uriListMime = mediatype.URIList
 
 // itemKey is a folder as counted: its path and when it last changed,
 // so a folder changed since is counted again.

@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/files/internal/locale"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -47,7 +48,7 @@ func readFacts(db *mime.Database, paths []string) (facts, error) {
 		}
 		if i == 0 {
 			ft.name, ft.dir, ft.mode, ft.modified = filepath.Base(p), filepath.Dir(p), info.Mode(), info.ModTime()
-			ft.mimeType = "inode/directory"
+			ft.mimeType = mediatype.Directory
 			if !info.IsDir() {
 				ft.mimeType, err = db.TypeOfFile(p)
 				if err != nil {

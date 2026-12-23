@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/binds"
@@ -221,7 +222,7 @@ func TestAHotCornerFiresDuringADataDeviceDrag(t *testing.T) {
 		return errors.Join(b.Pointer().Button(btnLeft, true), b.Pointer().Frame())
 	})
 	a.seen(t, "the press", func() bool { return a.in.Press != 0 })
-	dragged := a.c.DataSource(map[string]string{"text/plain": "x"})
+	dragged := a.c.DataSource(map[string]string{mediatype.Text: "x"})
 	if err := errors.Join(dragged.Data.SetActions(cw.WlDataDeviceManagerDndActionCopy), a.cb.Device.StartDrag(dragged.Data, a.w.Surface, nil, a.in.Press), a.c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}

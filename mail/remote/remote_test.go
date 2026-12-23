@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/mail/body"
 )
@@ -54,7 +55,7 @@ func TestFetchKeepsThePicturesAndSaysWhyTheRestFailed(t *testing.T) {
 	t.Cleanup(f.Close)
 	urls := []string{srv.URL + "/logo.png", srv.URL + "/moved", srv.URL + "/page", srv.URL + "/huge", srv.URL + "/gone", srv.URL + "/away", "ftp://x.example/a.png"}
 	got, err := f.Fetch(context.Background(), urls)
-	if len(got) != 2 || got[0].URL != urls[0] || got[1].URL != urls[1] || got[0].Type != "image/png" || !bytes.Equal(got[1].Data, png) {
+	if len(got) != 2 || got[0].URL != urls[0] || got[1].URL != urls[1] || got[0].Type != mediatype.PNG || !bytes.Equal(got[1].Data, png) {
 		t.Fatalf("fetched %+v", got)
 	}
 	if !errors.Is(err, ErrNotPicture) || !errors.Is(err, body.ErrTooLarge) {

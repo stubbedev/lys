@@ -11,6 +11,7 @@ import (
 	"testing/iotest"
 	"time"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/envelope"
 )
@@ -181,14 +182,14 @@ func TestAttachmentsReadBackByNameTypeAndBytes(t *testing.T) {
 	m := message()
 	pdf := bytes.Repeat([]byte{0, 1, 2, 0xff, '\r', '\n'}, 300)
 	m.Attachments = []Attachment{
-		{Name: "/home/ada/notes/Bericht über Maschinen.pdf", Type: "application/pdf", Data: pdf},
+		{Name: "/home/ada/notes/Bericht über Maschinen.pdf", Type: mediatype.PDF, Data: pdf},
 		{Name: "plain.txt", Data: []byte("hello")},
 		{Name: "empty.bin", Type: "application/x-thing; foo=bar", Data: nil},
 	}
 	r := build(t, m, Draft)
 	want := []body.Attachment{
-		{Part: AttachmentPart(0), Type: "application/pdf", Name: "Bericht über Maschinen.pdf", Size: int64(len(pdf))},
-		{Part: AttachmentPart(1), Type: "application/octet-stream", Name: "plain.txt", Size: 5},
+		{Part: AttachmentPart(0), Type: mediatype.PDF, Name: "Bericht über Maschinen.pdf", Size: int64(len(pdf))},
+		{Part: AttachmentPart(1), Type: mediatype.Bytes, Name: "plain.txt", Size: 5},
 		{Part: AttachmentPart(2), Type: "application/x-thing", Name: "empty.bin", Size: 0},
 	}
 	if !slices.Equal(r.body.Attachments, want) {
@@ -253,7 +254,7 @@ func TestWhatCannotBeSentIsRefusedWithWhy(t *testing.T) {
 		"a picture without HTML":          func(m *Message) { m.Pictures = []Picture{catPicture()} },
 		"a picture not of a picture's type": func(m *Message) {
 			m.HTML, m.Pictures = catHTML, []Picture{catPicture()}
-			m.Pictures[0].Type = "application/pdf"
+			m.Pictures[0].Type = mediatype.PDF
 		},
 		"a picture without a content id": func(m *Message) {
 			m.HTML, m.Pictures = catHTML, []Picture{catPicture()}
@@ -361,11 +362,11 @@ func FuzzBuild(f *testing.F) {
 const catHTML = `<html><body><div>Look:</div><div><img src="cid:cat.1@lys.example" alt="cat.png"></div></body></html>`
 
 func catPicture() Picture {
-	return Picture{ContentID: "cat.1@lys.example", Name: "cat.png", Type: "image/png", Data: []byte("\x89PNG\r\n\x1a\n cat")}
+	return Picture{ContentID: "cat.1@lys.example", Name: "cat.png", Type: mediatype.PNG, Data: []byte("\x89PNG\r\n\x1a\n cat")}
 }
 
 func TestPicturesGoRelatedToTheHTMLAndShowDrawnNotListed(t *testing.T) {
-	for _, attached := range [][]Attachment{nil, {{Name: "plan.pdf", Type: "application/pdf", Data: []byte("%PDF")}}} {
+	for _, attached := range [][]Attachment{nil, {{Name: "plan.pdf", Type: mediatype.PDF, Data: []byte("%PDF")}}} {
 		m := message()
 		m.HTML, m.Pictures, m.Attachments = catHTML, []Picture{catPicture()}, attached
 		r := build(t, m, Submission)

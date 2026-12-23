@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/ui/transfer"
 )
 
@@ -73,7 +74,7 @@ func Paths(uris []string) ([]string, error) {
 			paths = append(paths, "trash:///")
 			continue
 		}
-		if strings.HasPrefix(strings.ToLower(u), "mtp://") {
+		if strings.HasPrefix(strings.ToLower(u), urischeme.MTP) {
 			loc, ok := vfs.FromURI(u)
 			if !ok {
 				return nil, fmt.Errorf("%s: %q is not an mtp location", filemanager.Interface, u)
@@ -92,7 +93,7 @@ func Paths(uris []string) ([]string, error) {
 
 func isTrashURI(u string) bool {
 	switch strings.ToLower(strings.TrimSuffix(u, "/")) {
-	case "trash:", "trash:/", "trash://", "trash:///":
+	case "trash:", "trash:/", urischeme.Trash, "trash:///":
 		return true
 	}
 	return false

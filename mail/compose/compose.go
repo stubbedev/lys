@@ -18,6 +18,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/header"
@@ -34,7 +35,7 @@ const (
 	idRandomBytes  = 16
 	maxWord        = 60
 	wordBytes      = 45
-	defaultType    = "application/octet-stream"
+	defaultType    = mediatype.Bytes
 	boundaryPrefix = "=_lys_"
 	// headerRoom is the most a message's header, its parts' headers and
 	// their boundaries take beside the bodies.
@@ -383,12 +384,12 @@ func (w *writer) text(media, text string) error {
 // the richer one.
 func (w *writer) body(m Message) error {
 	if m.HTML == "" {
-		return w.text("text/plain", m.Text)
+		return w.text(mediatype.Text, m.Text)
 	}
 	b := boundary(m.MessageID + "/alternative")
 	w.field("Content-Type", mime.FormatMediaType("multipart/alternative", map[string]string{"boundary": b}))
 	w.put("\r\n--" + b + "\r\n")
-	if err := w.text("text/plain", m.Text); err != nil {
+	if err := w.text(mediatype.Text, m.Text); err != nil {
 		return err
 	}
 	w.put("\r\n--" + b + "\r\n")
@@ -403,12 +404,12 @@ func (w *writer) body(m Message) error {
 // of RFC 2387 holding it before them.
 func (w *writer) html(m Message) error {
 	if len(m.Pictures) == 0 {
-		return w.text("text/html", m.HTML)
+		return w.text(mediatype.HTML, m.HTML)
 	}
 	b := boundary(m.MessageID + "/related")
-	w.field("Content-Type", mime.FormatMediaType("multipart/related", map[string]string{"boundary": b, "type": "text/html"}))
+	w.field("Content-Type", mime.FormatMediaType(mediatype.Related, map[string]string{"boundary": b, "type": mediatype.HTML}))
 	w.put("\r\n--" + b + "\r\n")
-	if err := w.text("text/html", m.HTML); err != nil {
+	if err := w.text(mediatype.HTML, m.HTML); err != nil {
 		return err
 	}
 	for _, p := range m.Pictures {

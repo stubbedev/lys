@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/clipboard/historybudget"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/internal/apptest"
@@ -56,9 +57,9 @@ func TestTheClipboardHistoryIsServedToOtherProcesses(t *testing.T) {
 	clip, client := servedClipboard(t, a, clipboard.Stores{Pinned: pins})
 	ctx := t.Context()
 	png := []byte("\x89PNG not really")
-	putOnLoop(t, a, clip, transfer.Bytes(transfer.MimePNG, png))
+	putOnLoop(t, a, clip, transfer.Bytes(mediatype.PNG, png))
 	putOnLoop(t, a, clip, transfer.Files("/tmp/a b", "/tmp/c"))
-	putOnLoop(t, a, clip, transfer.Bytes("application/pdf", []byte("%PDF")))
+	putOnLoop(t, a, clip, transfer.Bytes(mediatype.PDF, []byte("%PDF")))
 	putOnLoop(t, a, clip, clipboard.SecretContent("hunter2"))
 	if err := client.Copy(ctx, "two\n lines"); err != nil {
 		t.Fatal(err)

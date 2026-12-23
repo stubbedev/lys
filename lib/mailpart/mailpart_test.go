@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/mailheader"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 type read struct {
@@ -24,7 +25,7 @@ func parts(body, boundary string) []read {
 func TestSplitReadsEveryPartWithItsRFC5322Header(t *testing.T) {
 	body := "preamble\r\n--b\r\nX-A/B: y\r\n\r\none\r\n--b \t\r\nContent-Type: text/html\r\n\r\n<p>two</p>\n--bx not a delimiter\n--b--\r\nepilogue\r\n--b\r\n\r\nnot a part"
 	got := parts(body, "b")
-	want := []read{{header: "y", body: "one"}, {header: "text/html", body: "<p>two</p>\n--bx not a delimiter"}}
+	want := []read{{header: "y", body: "one"}, {header: mediatype.HTML, body: "<p>two</p>\n--bx not a delimiter"}}
 	if len(got) != len(want) {
 		t.Fatalf("parts %+v, want %+v", got, want)
 	}

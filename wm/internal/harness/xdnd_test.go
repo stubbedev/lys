@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
@@ -66,7 +67,7 @@ func xdndSetup(t *testing.T, aware bool, report func(error)) *xdndRig {
 		return leftButton(b, true)
 	})
 	a.seen(t, "the press", func() bool { return a.in.Press != 0 })
-	src := a.c.DataSource(map[string]string{"text/plain;charset=utf-8": "dropped into X", "text/uri-list": "file:///tmp/x"})
+	src := a.c.DataSource(map[string]string{mediatype.UTF8Text: "dropped into X", mediatype.URIList: "file:///tmp/x"})
 	if err := errors.Join(src.Data.SetActions(cw.WlDataDeviceManagerDndActionCopy), a.cb.Device.StartDrag(src.Data, a.w.Surface, nil, a.in.Press), a.c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +92,7 @@ func TestAWaylandDragDropsIntoAnXWindow(t *testing.T) {
 		t.Fatalf("XdndEnter to %#x with %#x, want version 5 to %#x", enter.Window, d[1], x.xwin)
 	}
 	source := xproto.Window(d[0])
-	if types := xc.names(binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, d[2]), d[3])); !slices.Equal(types, []string{"UTF8_STRING", "text/uri-list"}) {
+	if types := xc.names(binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, d[2]), d[3])); !slices.Equal(types, []string{"UTF8_STRING", mediatype.URIList}) {
 		t.Fatalf("offered types %v", types)
 	}
 	pos := xc.xdnd("XdndPosition").Data.Data32

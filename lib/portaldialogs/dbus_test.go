@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/third_party/godbus/introspect"
@@ -163,11 +164,11 @@ func TestRoundTrip(t *testing.T) {
 		}
 		askedBy("ConfirmWallpaper", "file:///a.png")
 
-		chosen, err := c.ChooseApplication(ctx, caller, ChooserRequest{ContentType: "text/plain", Target: "x.txt"})
+		chosen, err := c.ChooseApplication(ctx, caller, ChooserRequest{ContentType: mediatype.Text, Target: "x.txt"})
 		if err != nil || chosen != host.choice {
 			t.Errorf("ChooseApplication (yes=%v) = %q, %v", yes, chosen, err)
 		}
-		askedBy("ChooseApplication", ChooserRequest{Choices: []string{}, ContentType: "text/plain", Target: "x.txt"})
+		askedBy("ChooseApplication", ChooserRequest{Choices: []string{}, ContentType: mediatype.Text, Target: "x.txt"})
 		chooser := ChooserRequest{Choices: []string{"a", "b"}, LastChoice: "b"}
 		if _, err := c.ChooseApplication(ctx, caller, chooser); err != nil {
 			t.Errorf("ChooseApplication (yes=%v): %v", yes, err)

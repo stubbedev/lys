@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 const (
@@ -70,7 +72,7 @@ func begin(g Grant, loginHint string, fx Effects) (*pending, error) {
 	}
 	f := &pending{
 		grant: g, fx: fx, listener: ln, state: state, verifier: verifier,
-		redirect: "http://" + net.JoinHostPort(p.RedirectHost, strconv.Itoa(addr.Port)) + "/",
+		redirect: urischeme.HTTP + net.JoinHostPort(p.RedirectHost, strconv.Itoa(addr.Port)) + "/",
 	}
 	q := url.Values{
 		"response_type":         {"code"},

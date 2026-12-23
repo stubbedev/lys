@@ -8,6 +8,8 @@ import (
 	"image/png"
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 func TestTheMimeListsAreEachCallersOwn(t *testing.T) {
@@ -15,16 +17,16 @@ func TestTheMimeListsAreEachCallersOwn(t *testing.T) {
 	ImageMimes()[0] = "x-mutated"
 	c := Text("hi")
 	c.Mimes[0] = "x-mutated"
-	if got := TextMimes()[0]; got != MimeText {
+	if got := TextMimes()[0]; got != mediatype.UTF8Text {
 		t.Errorf("TextMimes leads with %q after a caller changed its copy", got)
 	}
-	if got := ImageMimes()[0]; got != MimePNG {
+	if got := ImageMimes()[0]; got != mediatype.PNG {
 		t.Errorf("ImageMimes leads with %q after a caller changed its copy", got)
 	}
-	if got := Text("hi").Mimes[0]; got != MimeText {
+	if got := Text("hi").Mimes[0]; got != mediatype.UTF8Text {
 		t.Errorf("Text offers %q first after a caller changed an earlier offer", got)
 	}
-	if !IsTextMime("COMPOUND_TEXT") || IsTextMime(MimeURIList) || IsTextMime("text/html") {
+	if !IsTextMime("COMPOUND_TEXT") || IsTextMime(mediatype.URIList) || IsTextMime(mediatype.HTML) {
 		t.Error("IsTextMime does not hold to the list")
 	}
 }
@@ -42,14 +44,14 @@ func TestTextAndMerge(t *testing.T) {
 		}
 	}
 	h := HTML("<b>hi</b>", "hi")
-	if h.Mimes[0] != MimeHTML || !h.Has(MimeText) {
+	if h.Mimes[0] != mediatype.HTML || !h.Has(mediatype.UTF8Text) {
 		t.Errorf("html mimes = %v", h.Mimes)
 	}
 	m := Merge(Text("first"), Text("second"))
 	if len(m.Mimes) != len(TextMimes()) {
 		t.Errorf("merge duplicated mimes: %v", m.Mimes)
 	}
-	if b, _ := m.Bytes(MimeText); string(b) != "first" {
+	if b, _ := m.Bytes(mediatype.UTF8Text); string(b) != "first" {
 		t.Errorf("merge served %q, want the first part", b)
 	}
 	if b, _ := m.Bytes("application/none"); len(b) != 0 {
@@ -64,11 +66,11 @@ func TestTextAndMerge(t *testing.T) {
 // remote uris and comments drop out.
 func TestURIList(t *testing.T) {
 	c := Files("/tmp/a b.txt", "/srv/x")
-	list, _ := c.Bytes(MimeURIList)
+	list, _ := c.Bytes(mediatype.URIList)
 	if string(list) != "file:///tmp/a%20b.txt\r\nfile:///srv/x\r\n" {
 		t.Errorf("uri list = %q", list)
 	}
-	if plain, _ := c.Bytes(MimeText); string(plain) != "file:///tmp/a%20b.txt\nfile:///srv/x" {
+	if plain, _ := c.Bytes(mediatype.UTF8Text); string(plain) != "file:///tmp/a%20b.txt\nfile:///srv/x" {
 		t.Errorf("plain = %q", plain)
 	}
 	uris := ParseURIList(append([]byte("# comment\r\n\r\nhttps://example.com/\r\n"), list...))
@@ -106,14 +108,14 @@ func TestImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(c.Mimes, []string{MimePNG, MimeJPEG}) {
+	if !slices.Equal(c.Mimes, []string{mediatype.PNG, mediatype.JPEG}) {
 		t.Errorf("mimes = %v", c.Mimes)
 	}
-	p, _ := c.Bytes(MimePNG)
+	p, _ := c.Bytes(mediatype.PNG)
 	if dec, err := png.Decode(bytes.NewReader(p)); err != nil || dec.Bounds() != img.Bounds() {
 		t.Errorf("png: %v", err)
 	}
-	j, _ := c.Bytes(MimeJPEG)
+	j, _ := c.Bytes(mediatype.JPEG)
 	dec, err := jpeg.Decode(bytes.NewReader(j))
 	if err != nil {
 		t.Fatal(err)

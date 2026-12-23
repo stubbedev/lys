@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/body"
@@ -37,7 +38,7 @@ func twoAccounts(t *testing.T) *fakeMail {
 	f.lists[FolderOf("home", mailapi.Inbox)] = []mailapi.Summary{summary(4, 40, 2, "Mum", "Dinner")}
 	f.lists[FolderOf("work", "Lists")] = []mailapi.Summary{summary(5, 50, 4, "List", "Digest", "seen")}
 	f.threads[10] = []mailapi.Summary{summary(1, 10, 5, "Grace", "Compilers"), summary(6, 10, 4, "Ada", "Re: Compilers", "seen"), summary(3, 10, 1, "Grace", "Re: Compilers")}
-	f.shown[3] = shownMail{raw: compilers, pictures: []body.Resource{{URL: remotePicture, Type: "image/png", Data: pngIn(red)}}, attachments: []mailapi.Attachment{{Part: "2", Type: "application/pdf", Name: "notes.pdf", Size: 9}}}
+	f.shown[3] = shownMail{raw: compilers, pictures: []body.Resource{{URL: remotePicture, Type: mediatype.PNG, Data: pngIn(red)}}, attachments: []mailapi.Attachment{{Part: "2", Type: mediatype.PDF, Name: "notes.pdf", Size: 9}}}
 	f.shown[5] = shownMail{raw: "Subject: Digest\r\n\r\nlist"}
 	f.parts["3/2"] = "%PDF-1.4\n"
 	return f

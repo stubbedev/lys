@@ -18,6 +18,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -170,7 +171,7 @@ func TestWaylandSelectionsPasteIntoX(t *testing.T) {
 	a.seen(t, "a focused", func() bool { return slices.Contains(a.in.Log, "kb_enter a") })
 	big := strings.Repeat("0123456789abcdef", 12<<10)
 	for _, text := range []string{"hello from wayland", big} {
-		src := a.c.DataSource(map[string]string{"text/plain;charset=utf-8": text, "text/html": "<b>hi</b>"})
+		src := a.c.DataSource(map[string]string{mediatype.UTF8Text: text, mediatype.HTML: "<b>hi</b>"})
 		if err := errors.Join(a.cb.Device.SetSelection(src.Data, a.in.Serial), a.c.Display.Roundtrip()); err != nil {
 			t.Fatal(err)
 		}
@@ -193,7 +194,7 @@ func TestWaylandSelectionsPasteIntoX(t *testing.T) {
 			targets = list
 			return err == nil
 		}, "the X clipboard to offer its targets")
-		if got := xc.names(targets); !slices.Equal(got, []string{"TARGETS", "UTF8_STRING", "text/html"}) {
+		if got := xc.names(targets); !slices.Equal(got, []string{"TARGETS", "UTF8_STRING", mediatype.HTML}) {
 			t.Fatalf("targets %v", got)
 		}
 		typ, got := xc.paste(win, "CLIPBOARD", "UTF8_STRING", serve)
@@ -202,7 +203,7 @@ func TestWaylandSelectionsPasteIntoX(t *testing.T) {
 		}
 	}
 
-	selected := a.c.PrimarySource(map[string]string{"text/plain;charset=utf-8": "middle click"})
+	selected := a.c.PrimarySource(map[string]string{mediatype.UTF8Text: "middle click"})
 	if err := errors.Join(a.cb.Primaries.SetSelection(selected.Primary, a.in.Serial), a.c.Display.Roundtrip()); err != nil {
 		t.Fatal(err)
 	}
@@ -346,11 +347,11 @@ func TestXSelectionsPasteIntoWayland(t *testing.T) {
 		go o.serve()
 		h.Eventually("the X selection taken for Wayland", func(_ *headless.Backend, c *compositor.Compositor) bool {
 			src := c.CurrentSelection(data.Clipboard)
-			return src != nil && src != before && slices.Equal(src.Mimes(), []string{"text/plain;charset=utf-8"})
+			return src != nil && src != before && slices.Equal(src.Mimes(), []string{mediatype.UTF8Text})
 		})
 		p := join(t, h, []string{"small", "big"}[i])
 		p.seen(t, "the X selection offered", func() bool { return p.cb.Selection != nil })
-		if got := receive(t, p, "text/plain;charset=utf-8"); got != string(text) {
+		if got := receive(t, p, mediatype.UTF8Text); got != string(text) {
 			t.Fatalf("pasted %d bytes, want %d", len(got), len(text))
 		}
 	}
@@ -379,11 +380,11 @@ func TestARefusedXPasteIsReportedNotFatal(t *testing.T) {
 	go o.serve()
 	h.Eventually("the X selection taken for Wayland", func(_ *headless.Backend, c *compositor.Compositor) bool {
 		src := c.CurrentSelection(data.Clipboard)
-		return src != nil && slices.Equal(src.Mimes(), []string{"text/plain;charset=utf-8"})
+		return src != nil && slices.Equal(src.Mimes(), []string{mediatype.UTF8Text})
 	})
 	p := join(t, h, "paster")
 	p.seen(t, "the X selection offered", func() bool { return p.cb.Selection != nil })
-	if got := receive(t, p, "text/plain;charset=utf-8"); got != "" {
+	if got := receive(t, p, mediatype.UTF8Text); got != "" {
 		t.Fatalf("a refused paste delivered %q", got)
 	}
 	h.Eventually("the refusal reported", func(*headless.Backend, *compositor.Compositor) bool {
@@ -445,12 +446,12 @@ func TestASilentXOwnerDoesNotHoldUpLaterPastes(t *testing.T) {
 	go o.serve()
 	h.Eventually("the X selection taken for Wayland", func(_ *headless.Backend, c *compositor.Compositor) bool {
 		src := c.CurrentSelection(data.Clipboard)
-		return src != nil && slices.Equal(src.Mimes(), []string{"text/plain;charset=utf-8"})
+		return src != nil && slices.Equal(src.Mimes(), []string{mediatype.UTF8Text})
 	})
 	p := join(t, h, "paster")
 	p.seen(t, "the X selection offered", func() bool { return p.cb.Selection != nil })
 	h.Freeze()
-	read := askPaste(t, p, "text/plain;charset=utf-8")
+	read := askPaste(t, p, mediatype.UTF8Text)
 	waittest.For(t, o.ignored, "the paste to reach the X owner")
 	mu.Lock()
 	early := slices.Clone(reported)
@@ -462,7 +463,7 @@ func TestASilentXOwnerDoesNotHoldUpLaterPastes(t *testing.T) {
 	if got := read(); got != "" {
 		t.Fatalf("a paste nobody answered delivered %q", got)
 	}
-	if got := receive(t, p, "text/plain;charset=utf-8"); got != "second try" {
+	if got := receive(t, p, mediatype.UTF8Text); got != "second try" {
 		t.Fatalf("the paste after a stalled one gave %q", got)
 	}
 	mu.Lock()
@@ -476,9 +477,9 @@ func TestClipboardAndPrimaryFromXKeepTheirOwnTargets(t *testing.T) {
 	t.Parallel()
 	h := StartXwayland(t, xReport(t), small)
 	owners := map[string]*xowner{}
-	for name, targets := range map[string][]string{"CLIPBOARD": {"UTF8_STRING"}, "PRIMARY": {"text/html"}} {
+	for name, targets := range map[string][]string{"CLIPBOARD": {"UTF8_STRING"}, "PRIMARY": {mediatype.HTML}} {
 		xc := xDial(t, h)
-		xc.intern("CLIPBOARD", "PRIMARY", "TARGETS", "UTF8_STRING", "INCR", "text/html")
+		xc.intern("CLIPBOARD", "PRIMARY", "TARGETS", "UTF8_STRING", "INCR", mediatype.HTML)
 		o := &xowner{xclient: xc, targets: targets, done: make(chan error, 1)}
 		o.win = xc.window(image.Rect(0, 0, 40, 40), 0xffffff, false, nil)
 		owners[name] = o
@@ -498,7 +499,7 @@ func TestClipboardAndPrimaryFromXKeepTheirOwnTargets(t *testing.T) {
 	}
 	h.Eventually("each selection with its own targets", func(_ *headless.Backend, c *compositor.Compositor) bool {
 		cb, pr := c.CurrentSelection(data.Clipboard), c.CurrentSelection(data.Primary)
-		return cb != nil && pr != nil && slices.Equal(cb.Mimes(), []string{"text/plain;charset=utf-8"}) && slices.Equal(pr.Mimes(), []string{"text/html"})
+		return cb != nil && pr != nil && slices.Equal(cb.Mimes(), []string{mediatype.UTF8Text}) && slices.Equal(pr.Mimes(), []string{mediatype.HTML})
 	})
 }
 
@@ -509,7 +510,7 @@ func TestALargeSelectionStreamsIntoXRatherThanBufferingWhole(t *testing.T) {
 	a.seen(t, "a focused", func() bool { return slices.Contains(a.in.Log, "kb_enter a") })
 	value := bytes.Repeat([]byte("0123456789abcdef"), 1<<16)
 	var written atomic.Int64
-	src := a.c.DataSource(map[string]string{"text/plain;charset=utf-8": ""})
+	src := a.c.DataSource(map[string]string{mediatype.UTF8Text: ""})
 	src.Send = func(_ string, f *os.File) {
 		go func() {
 			defer f.Close()
@@ -559,7 +560,7 @@ func TestAStalledTransferToXIsDroppedOnTimeAndReleasesItsSource(t *testing.T) {
 	a := join(t, h, "a")
 	a.seen(t, "a focused", func() bool { return slices.Contains(a.in.Log, "kb_enter a") })
 	writeErr := make(chan error, 1)
-	src := a.c.DataSource(map[string]string{"text/plain;charset=utf-8": ""})
+	src := a.c.DataSource(map[string]string{mediatype.UTF8Text: ""})
 	src.Send = func(_ string, f *os.File) {
 		go func() {
 			defer f.Close()
@@ -624,7 +625,7 @@ func TestStalledTransfersToXAreBoundedAndDieWithTheirWindow(t *testing.T) {
 	a := join(t, h, "a")
 	a.seen(t, "a focused", func() bool { return slices.Contains(a.in.Log, "kb_enter a") })
 	big := strings.Repeat("0123456789abcdef", 12<<10)
-	src := a.c.DataSource(map[string]string{"text/plain;charset=utf-8": big})
+	src := a.c.DataSource(map[string]string{mediatype.UTF8Text: big})
 	if err := errors.Join(a.cb.Device.SetSelection(src.Data, a.in.Serial), a.c.Display.Roundtrip()); err != nil {
 		t.Fatal(err)
 	}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -153,7 +154,7 @@ func TestAPictureInMemoryTurnsItsPages(t *testing.T) {
 	if v.Renderer() != Image || shownPage(v) != pageOf("1", 2) {
 		t.Fatalf("the copied MPO shows as %v saying %q", v.Renderer(), shownPage(v))
 	}
-	if !h.turn(v, xkb.KeyPageDown) || v.Renderer() != Image || v.shown.picture.size != image.Pt(8, 8) || v.shown.info.Type != "image/jpeg" {
+	if !h.turn(v, xkb.KeyPageDown) || v.Renderer() != Image || v.shown.picture.size != image.Pt(8, 8) || v.shown.info.Type != mediatype.JPEG {
 		t.Fatalf("its second page shows as %v of %v typed %q", v.Renderer(), v.shown.picture.size, v.shown.info.Type)
 	}
 }

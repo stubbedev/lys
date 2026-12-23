@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/vfs/mtpfs"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -278,7 +279,7 @@ func dialogOutput(outs []*app.Output, focused func() (string, bool)) *app.Output
 // dialog that offers to change one, and hands the path to chosen on the
 // loop. The chooser waits on the user, so it runs off the loop.
 func pickImage(application *app.Application, chooser *filechooser.Chooser, chosen func(string)) {
-	images := filechooseripc.Filter{Name: "Images", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: "image/*"}}}
+	images := filechooseripc.Filter{Name: "Images", Rules: []filechooseripc.Rule{{Kind: filechooseripc.RuleMIME, Value: mediatype.AnyImage}}}
 	go func() {
 		uris := chooser.Open(portaldialogs.Caller{Modal: true}, filechooseripc.OpenRequest{Title: "Choose a picture", Filters: []filechooseripc.Filter{images}}).URIs
 		if len(uris) == 0 {

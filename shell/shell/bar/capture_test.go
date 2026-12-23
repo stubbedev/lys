@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/hyprland"
 	"github.com/stubbedev/lys/desktop/swaytest"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -51,7 +52,7 @@ func pastePNG(ctx context.Context) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	var stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, "wl-paste", "--no-newline", "--type", transfer.MimePNG)
+	cmd := exec.CommandContext(ctx, "wl-paste", "--no-newline", "--type", mediatype.PNG)
 	cmd.Stderr = &stderr
 	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()
@@ -105,7 +106,7 @@ func TestHeadlessScreenshotOverDBusLandsOnTheClipboardWithoutInput(t *testing.T)
 
 	var fallbackErr error
 	doOn(application, func() {
-		_, fallbackErr = putOnClipboard(application, nil, transfer.Bytes(transfer.MimePNG, []byte("\x89PNG")))
+		_, fallbackErr = putOnClipboard(application, nil, transfer.Bytes(mediatype.PNG, []byte("\x89PNG")))
 	})
 	if fallbackErr == nil {
 		t.Fatal("wl_data_device claimed the selection with no input event behind it")
@@ -163,7 +164,7 @@ func TestHeadlessScreenshotOverDBusLandsOnTheClipboardWithoutInput(t *testing.T)
 
 	snap := clip.Entries()
 	defer snap.Release()
-	if entries := snap.Entries(); len(entries) != 1 || entries[0].Mime != transfer.MimePNG {
+	if entries := snap.Entries(); len(entries) != 1 || entries[0].Mime != mediatype.PNG {
 		t.Fatalf("the history holds %v, want the screenshot as image/png", entries)
 	}
 }

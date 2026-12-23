@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/vfs"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // Shape is what a file shows as and how large: the renderer, and for a
@@ -36,7 +37,7 @@ func ProbeShape(db *mime.Database, path string) (Shape, error) {
 	if info.Dir {
 		s.Renderer = Folder
 	}
-	if s.Renderer != Image || db.IsA(info.Type, svgType) {
+	if s.Renderer != Image || db.IsA(info.Type, mediatype.SVG) {
 		return s, nil
 	}
 	size, ok := headerSize(path)

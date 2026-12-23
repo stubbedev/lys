@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // loaderIn is the shell catalogue in locale's language.
@@ -37,12 +38,12 @@ func labelsIn(t *testing.T, locale string, maxChars int, selections ...[2]string
 
 func everyKind() [][2]string {
 	return [][2]string{
-		{"text/plain", "  first line\n  second line  "},
+		{mediatype.Text, "  first line\n  second line  "},
 		{clipboard.URIListMime, "file:///tmp/notes.txt\n"},
 		{clipboard.URIListMime, "file:///tmp/a.txt\nfile:///tmp/b.txt\n"},
 		{clipboard.URIListMime, "https://example.com\n"},
-		{"image/png", strings.Repeat("\x00", 2048)},
-		{"application/pdf", "%PDF"},
+		{mediatype.PNG, strings.Repeat("\x00", 2048)},
+		{mediatype.PDF, "%PDF"},
 	}
 }
 
@@ -70,7 +71,7 @@ func TestAClipboardRowKeepsNoEnglishInAnotherLanguage(t *testing.T) {
 }
 
 func TestACopiedTextIsShownAsItIsNotTranslated(t *testing.T) {
-	if got := labelsIn(t, "de", 160, [2]string{"text/plain", "Image · 2 files"}); !slices.Equal(got, []string{"Image · 2 files"}) {
+	if got := labelsIn(t, "de", 160, [2]string{mediatype.Text, "Image · 2 files"}); !slices.Equal(got, []string{"Image · 2 files"}) {
 		t.Errorf("de text label = %q, want the copied text verbatim", got)
 	}
 }
@@ -87,7 +88,7 @@ func TestManyCopiedFilesNameWhatFitsAndKeepTheirCount(t *testing.T) {
 }
 
 func TestALongTextIsCutToTheRow(t *testing.T) {
-	got := labelsIn(t, "en-US", 5, [2]string{"text/plain", "abcdefgh"})
+	got := labelsIn(t, "en-US", 5, [2]string{mediatype.Text, "abcdefgh"})
 	if !slices.Equal(got, []string{"abcd…"}) {
 		t.Errorf("label = %q, want the text cut to five characters", got)
 	}
@@ -98,7 +99,7 @@ func TestALongTextIsCutToTheRow(t *testing.T) {
 // the message a compositor without data-control gets.
 func launcherWords(t *testing.T, locale string) (prompt, unsupportedPrompt, unsupported string) {
 	t.Helper()
-	history, _ := newFakeClipboard(t, [2]string{"text/plain", "copied"})
+	history, _ := newFakeClipboard(t, [2]string{mediatype.Text, "copied"})
 	st := newClipboardIn(loaderIn(t, locale), history).Load(bg)
 	none := newClipboardIn(loaderIn(t, locale), nil).Load(bg)
 	if none.Message == nil {

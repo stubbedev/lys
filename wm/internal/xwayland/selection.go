@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/wm/internal/data"
 	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
@@ -27,8 +28,8 @@ const (
 )
 
 var textTargets = [...]struct{ atom, mime string }{
-	{atom: "UTF8_STRING", mime: "text/plain;charset=utf-8"},
-	{atom: "TEXT", mime: "text/plain"},
+	{atom: "UTF8_STRING", mime: mediatype.UTF8Text},
+	{atom: "TEXT", mime: mediatype.Text},
 }
 
 func mimeOf(atom string) (string, bool) {

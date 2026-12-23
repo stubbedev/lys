@@ -15,8 +15,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 func TestMessageRoundTrips(t *testing.T) {
@@ -70,7 +72,7 @@ type fakeCUPS struct {
 func (f *fakeCUPS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	req, err := Decode(body)
-	if err != nil || r.Header.Get("Content-Type") != "application/ipp" {
+	if err != nil || r.Header.Get("Content-Type") != mediatype.IPP {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
@@ -110,14 +112,14 @@ func (f *fakeCUPS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case OpPrintJob:
 		resp.Groups = append(resp.Groups, Group{Tag: GroupJob, Attrs: []Attr{Int("job-id", 42)}})
 	}
-	w.Header().Set("Content-Type", "application/ipp")
+	w.Header().Set("Content-Type", mediatype.IPP)
 	_, _ = w.Write(resp.Encode())
 }
 
 func TestClientListsPrinters(t *testing.T) {
 	srv := httptest.NewServer(&fakeCUPS{})
 	defer srv.Close()
-	got, err := NewClient(strings.TrimPrefix(srv.URL, "http://")).Printers(context.Background())
+	got, err := NewClient(strings.TrimPrefix(srv.URL, urischeme.HTTP)).Printers(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +153,7 @@ func TestClientPrintsOverTheDomainSocket(t *testing.T) {
 	srv.Start()
 	defer srv.Close()
 	id, err := NewClient(sock).Print(context.Background(), Job{
-		Printer: "office laser", Title: "report", User: "u", Format: "application/pdf",
+		Printer: "office laser", Title: "report", User: "u", Format: mediatype.PDF,
 		Attrs: []Attr{Int("copies", 2)}, Document: bytes.NewReader([]byte("%PDF-1.7 body")),
 	})
 	if err != nil || id != 42 {
@@ -165,7 +167,7 @@ func TestClientPrintsOverTheDomainSocket(t *testing.T) {
 	req := cups.requests[0]
 	op := req.Groups[0]
 	if req.Code != OpPrintJob || op.Text("printer-uri") != "ipp://localhost/printers/office%20laser" ||
-		op.Text("job-name") != "report" || op.Text("document-format") != "application/pdf" || op.Text("requesting-user-name") != "u" {
+		op.Text("job-name") != "report" || op.Text("document-format") != mediatype.PDF || op.Text("requesting-user-name") != "u" {
 		t.Errorf("operation group = %+v", op)
 	}
 	if c, _ := req.Groups[1].Int("copies"); req.Groups[1].Tag != GroupJob || c != 2 {
@@ -179,7 +181,7 @@ func TestClientPrintsOverTheDomainSocket(t *testing.T) {
 func TestClientReportsAFailedStatus(t *testing.T) {
 	srv := httptest.NewServer(&fakeCUPS{status: 0x0406})
 	defer srv.Close()
-	_, err := NewClient(strings.TrimPrefix(srv.URL, "http://")).Print(context.Background(), Job{Printer: "x", Document: strings.NewReader("")})
+	_, err := NewClient(strings.TrimPrefix(srv.URL, urischeme.HTTP)).Print(context.Background(), Job{Printer: "x", Document: strings.NewReader("")})
 	if !IsNotFound(err) || !strings.Contains(err.Error(), "printer gone") {
 		t.Errorf("err = %v, want not-found with its message", err)
 	}

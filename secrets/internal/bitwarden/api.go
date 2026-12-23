@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/vaultserver"
 	"github.com/stubbedev/lys/secrets/vault"
 )
@@ -60,7 +61,6 @@ const (
 	tokenScope        = "api offline_access" //nolint:gosec // an OAuth scope, not a credential
 	apiKeyScope       = "api"
 	formContentType   = "application/x-www-form-urlencoded; charset=utf-8"
-	jsonContentType   = "application/json"
 	headerDeviceType  = "Device-Type"
 	headerClientName  = "Bitwarden-Client-Name"
 	headerClientVer   = "Bitwarden-Client-Version"
@@ -256,7 +256,7 @@ func (c *Client) Revoke(ctx context.Context, refreshToken, loginClientID string)
 		return fmt.Errorf("bitwarden: revoke request: %w", err)
 	}
 	req.Header.Set(headerContentType, formContentType)
-	req.Header.Set(headerAccept, jsonContentType)
+	req.Header.Set(headerAccept, mediatype.JSON)
 	status, raw, err := c.do(req, "revoke the session")
 	if err != nil {
 		return err
@@ -313,7 +313,7 @@ func (c *Client) token(ctx context.Context, r tokenRequest, now time.Time) (Toke
 		return Token{}, fmt.Errorf("bitwarden: %s request: %w", op, err)
 	}
 	req.Header.Set(headerContentType, formContentType)
-	req.Header.Set(headerAccept, jsonContentType)
+	req.Header.Set(headerAccept, mediatype.JSON)
 	if authEmail != "" {
 		req.Header.Set(headerAuthEmail, authEmail)
 	}
@@ -440,7 +440,7 @@ func (c *Client) UploadSendFile(ctx context.Context, accessToken string, id vaul
 	}
 	req.Header.Set(headerContentType, mw.FormDataContentType())
 	req.Header.Set(headerAuth, "Bearer "+accessToken)
-	req.Header.Set(headerAccept, jsonContentType)
+	req.Header.Set(headerAccept, mediatype.JSON)
 	status, raw, err := c.do(req, "upload a Send file")
 	if err != nil {
 		return err
@@ -484,10 +484,10 @@ func (c *Client) api(ctx context.Context, call apiCall, accessToken string, out 
 		return fmt.Errorf("bitwarden: %s request: %w", op, err)
 	}
 	if call.in != nil {
-		req.Header.Set(headerContentType, jsonContentType)
+		req.Header.Set(headerContentType, mediatype.JSON)
 	}
 	req.Header.Set(headerAuth, "Bearer "+accessToken)
-	req.Header.Set(headerAccept, jsonContentType)
+	req.Header.Set(headerAccept, mediatype.JSON)
 	status, raw, err := c.do(req, op)
 	if err != nil {
 		return err
@@ -519,8 +519,8 @@ func (c *Client) postJSON(ctx context.Context, p jsonPost, out any) (int, error)
 	if err != nil {
 		return 0, fmt.Errorf("bitwarden: %s request: %w", op, err)
 	}
-	req.Header.Set(headerContentType, jsonContentType)
-	req.Header.Set(headerAccept, jsonContentType)
+	req.Header.Set(headerContentType, mediatype.JSON)
+	req.Header.Set(headerAccept, mediatype.JSON)
 	status, raw, err := c.do(req, op)
 	if err != nil {
 		return 0, err

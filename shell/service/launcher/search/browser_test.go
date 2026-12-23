@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -123,7 +124,7 @@ func TestReadsADatabaseARunningBrowserHoldsLocked(t *testing.T) {
 	addPlace(t, db, 1, "https://in-the-wal.example/", "In the WAL", 5)
 	addBookmark(t, db, 1, "In the WAL")
 
-	live, err := sql.Open("sqlite", "file:"+filepath.Join(root, "locked.default", "places.sqlite")+"?mode=ro")
+	live, err := sql.Open("sqlite", urischeme.AnyFile+filepath.Join(root, "locked.default", "places.sqlite")+"?mode=ro")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 
 	_ "modernc.org/sqlite" // the pure-Go sqlite driver, with FTS5
+
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // The store's batches: the most rows one DELETE removes, so a large
@@ -101,7 +103,7 @@ func dsn(path, key, value string) string {
 	q.Set("_journal_mode", "WAL")
 	q.Set("_synchronous", "NORMAL")
 	q.Set(key, value)
-	return "file:" + path + "?" + q.Encode()
+	return urischeme.AnyFile + path + "?" + q.Encode()
 }
 
 // OpenStore opens the index at path, creating it or bringing its schema

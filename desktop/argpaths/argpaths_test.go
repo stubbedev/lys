@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 func TestParseReadsPathsAndFileURIs(t *testing.T) {
@@ -22,7 +24,7 @@ func TestParseReadsPathsAndFileURIs(t *testing.T) {
 }
 
 func TestParseRefusesWhatNamesNoLocalFile(t *testing.T) {
-	for _, arg := range []string{"", "https://example.com/a.png", "file://host/a", "sftp://host/a", "file:"} {
+	for _, arg := range []string{"", "https://example.com/a.png", "file://host/a", "sftp://host/a", urischeme.AnyFile} {
 		got, err := Parse([]string{"ok.txt", arg}, "/tmp")
 		if err == nil {
 			t.Errorf("Parse(%q) = %v, want an error", arg, got)

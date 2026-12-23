@@ -5,8 +5,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/docrender/specimentest"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/mime"
 	lysinter "github.com/stubbedev/lys/lib/inter"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render/fonttest"
 )
 
@@ -25,7 +25,7 @@ var typeOne = specimentest.Type1{
 // and a PFB, is a font.
 func TestAType1FontIsAFont(t *testing.T) {
 	db := testDB(t)
-	for _, mimeType := range []string{"application/x-font-type1", mime.FontCollection} {
+	for _, mimeType := range []string{"application/x-font-type1", mediatype.FontCollection} {
 		if got := RendererFor(db, mimeType); got != Font {
 			t.Errorf("RendererFor(%s) = %v, want %v", mimeType, got, Font)
 		}

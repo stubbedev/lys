@@ -15,6 +15,8 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/desktop/service/clipboard/historybudget"
+	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/charnames"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -72,7 +74,7 @@ func loaded(t *testing.T, p Loader) []Entry {
 }
 
 func TestClipboardRowsAreTheHistoryNewestFirst(t *testing.T) {
-	h := newFakeHistory(t, [2]string{"text/plain", "older"}, [2]string{"text/plain", "first line\nsecond line"})
+	h := newFakeHistory(t, [2]string{mediatype.Text, "older"}, [2]string{mediatype.Text, "first line\nsecond line"})
 	c := NewClipboard(h, true)
 	got := loaded(t, c)
 	if len(got) != 2 || got[0].Title != "first line second line" || got[1].Title != "older" {
@@ -88,7 +90,7 @@ func TestClipboardRowsAreTheHistoryNewestFirst(t *testing.T) {
 }
 
 func TestClipboardActionsRestoreForgetAndClear(t *testing.T) {
-	h := newFakeHistory(t, [2]string{"text/plain", "one"}, [2]string{"text/plain", "two"})
+	h := newFakeHistory(t, [2]string{mediatype.Text, "one"}, [2]string{mediatype.Text, "two"})
 	c := NewClipboard(h, false)
 	got := loaded(t, c)
 	if got[0].Preview.Any() {
@@ -116,7 +118,7 @@ func TestClipboardActionsRestoreForgetAndClear(t *testing.T) {
 }
 
 func TestClipboardImagePreviewReadsTheEntryWhenAsked(t *testing.T) {
-	h := newFakeHistory(t, [2]string{"image/png", string(pngBytes(t))})
+	h := newFakeHistory(t, [2]string{mediatype.PNG, string(pngBytes(t))})
 	c := NewClipboard(h, true)
 	got := loaded(t, c)
 	if got[0].Preview.Load == nil {
@@ -134,7 +136,7 @@ func TestClipboardImagePreviewReadsTheEntryWhenAsked(t *testing.T) {
 
 func TestClipboardFileEntryPreviewsTheFileAndCopiesItsPath(t *testing.T) {
 	path := writeTemp(t, "a.txt", []byte("x"))
-	h := newFakeHistory(t, [2]string{"text/uri-list", "file://" + path + "\r\n"})
+	h := newFakeHistory(t, [2]string{mediatype.URIList, urischeme.File + path + "\r\n"})
 	c := NewClipboard(h, true)
 	got := loaded(t, c)
 	if got[0].Preview.Path != path {
@@ -245,7 +247,7 @@ func TestPickersOfferOnlyWhatIsThereAndOpenALevel(t *testing.T) {
 	if got := pickerTitles(t, NewPickers(nil, PickerLevels{})); got != nil {
 		t.Errorf("nothing available: %v", got)
 	}
-	h := newFakeHistory(t, [2]string{"text/plain", "one"})
+	h := newFakeHistory(t, [2]string{mediatype.Text, "one"})
 	vault := &Level{Title: "V"}
 	p := NewPickers(NewClipboard(h, true), PickerLevels{
 		Emoji:      func() *Level { return EmojiLevel(fakeEmoji, modes.ToneNone, nil) },
@@ -301,7 +303,7 @@ func actionTitled(t *testing.T, actions []Action, title string) Action {
 }
 
 func TestClipboardPinsListFirstAndSurviveClearUnpinned(t *testing.T) {
-	h := newFakeHistory(t, [2]string{"text/plain", "keep me"}, [2]string{"text/plain", "newer"})
+	h := newFakeHistory(t, [2]string{mediatype.Text, "keep me"}, [2]string{mediatype.Text, "newer"})
 	c := NewClipboard(h, false)
 	got := loaded(t, c)
 	if got[1].Hint != "" {
@@ -332,7 +334,7 @@ func TestClipboardPinsListFirstAndSurviveClearUnpinned(t *testing.T) {
 }
 
 func TestClipboardForgetIsCtrlBackspace(t *testing.T) {
-	h := newFakeHistory(t, [2]string{"text/plain", "one"})
+	h := newFakeHistory(t, [2]string{mediatype.Text, "one"})
 	c := NewClipboard(h, false)
 	actions := c.Actions(loaded(t, c)[0])
 	var keyed []string
@@ -350,7 +352,7 @@ func TestClipboardForgetIsCtrlBackspace(t *testing.T) {
 }
 
 func TestARefusedPinIsSaidInTheFooter(t *testing.T) {
-	h := newFakeHistory(t, [2]string{"text/plain", "x"})
+	h := newFakeHistory(t, [2]string{mediatype.Text, "x"})
 	c := NewClipboard(h, false)
 	row := loaded(t, c)[0]
 	pin := actionTitled(t, c.Actions(row), i18n.T("launcher-action-pin"))
@@ -361,7 +363,7 @@ func TestARefusedPinIsSaidInTheFooter(t *testing.T) {
 }
 
 func TestNoPinActionWithoutAStore(t *testing.T) {
-	h := &noPinHistory{newFakeHistory(t, [2]string{"text/plain", "x"})}
+	h := &noPinHistory{newFakeHistory(t, [2]string{mediatype.Text, "x"})}
 	c := NewClipboard(h, false)
 	for _, a := range c.Actions(loaded(t, c)[0]) {
 		if a.Title == i18n.T("launcher-action-pin") {

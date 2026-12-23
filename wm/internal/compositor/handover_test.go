@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend"
@@ -384,7 +385,7 @@ func TestAnUpgradeHandsOutTheNextServerIDTheClientExpects(t *testing.T) {
 		must(t, err)
 		old.roundtrip()
 	}
-	selection(old, "text/plain")
+	selection(old, mediatype.Text)
 	var replayTemps bool
 	next := old.handOverChecking(func(_ *rig, st *HandoverState) {
 		replayTemps = st.Display.Clients[0].Temps > 0
@@ -392,7 +393,7 @@ func TestAnUpgradeHandsOutTheNextServerIDTheClientExpects(t *testing.T) {
 	if !replayTemps {
 		t.Fatal("the handover rebuilt the client without a temporary object, so it cannot show a gap in the server ids")
 	}
-	selection(next, "text/html")
+	selection(next, mediatype.HTML)
 	if len(seen.offers) != 2 {
 		t.Fatalf("the client saw %d offers, want one before and one after the upgrade", len(seen.offers))
 	}
@@ -473,7 +474,7 @@ func (s *controlSourceSink) Cancelled(*cwdc.ZwlrDataControlSourceV1) error {
 type handoverDrag struct{}
 
 func (*handoverDrag) Client() *server.Client   { return nil }
-func (*handoverDrag) Mimes() []string          { return []string{"text/plain"} }
+func (*handoverDrag) Mimes() []string          { return []string{mediatype.Text} }
 func (*handoverDrag) Send(string, int) error   { return nil }
 func (*handoverDrag) Cancel() error            { return nil }
 func (*handoverDrag) Actions() data.Action     { return sw.WlDataDeviceManagerDndActionCopy }
@@ -536,10 +537,10 @@ func TestAnUpgradeKeepsASelectionSetThroughADataDevice(t *testing.T) {
 	must(t, err)
 	sourceSink := &dataSourceSink{}
 	source, err := manager.CreateDataSource(sourceSink)
-	must(t, err, source.Offer("text/plain"), source.Offer("text/html"))
+	must(t, err, source.Offer(mediatype.Text), source.Offer(mediatype.HTML))
 	primarySink := &primarySourceSink{}
 	primarySource, err := primary.CreateSource(primarySink)
-	must(t, err, primarySource.Offer("text/plain"))
+	must(t, err, primarySource.Offer(mediatype.Text))
 	old.on(func() {
 		err = old.comp.data.SetFocus(old.comp.display.Clients()[0])
 	})
@@ -557,7 +558,7 @@ func TestAnUpgradeKeepsASelectionSetThroughADataDevice(t *testing.T) {
 			primaryMimes = src.Mimes()
 		}
 	})
-	if !slices.Equal(clipboard, []string{"text/plain", "text/html"}) || !slices.Equal(primaryMimes, []string{"text/plain"}) {
+	if !slices.Equal(clipboard, []string{mediatype.Text, mediatype.HTML}) || !slices.Equal(primaryMimes, []string{mediatype.Text}) {
 		t.Fatalf("after the upgrade the clipboard offers %v and the primary %v", clipboard, primaryMimes)
 	}
 	if sourceSink.cancelled || primarySink.cancelled {
@@ -576,9 +577,9 @@ func TestAnUpgradeKeepsASelectionSetThroughDataControl(t *testing.T) {
 	must(t, err)
 	sink, primarySink := &controlSourceSink{}, &controlSourceSink{}
 	source, err := manager.CreateDataSource(sink)
-	must(t, err, source.Offer("text/plain"), source.Offer("text/html"))
+	must(t, err, source.Offer(mediatype.Text), source.Offer(mediatype.HTML))
 	primarySource, err := manager.CreateDataSource(primarySink)
-	must(t, err, primarySource.Offer("text/plain"), primarySource.Offer("text/html"))
+	must(t, err, primarySource.Offer(mediatype.Text), primarySource.Offer(mediatype.HTML))
 	must(t, device.SetSelection(source), device.SetPrimarySelection(primarySource))
 	old.roundtrip()
 
@@ -593,7 +594,7 @@ func TestAnUpgradeKeepsASelectionSetThroughDataControl(t *testing.T) {
 			primaryMimes = src.Mimes()
 		}
 	})
-	if !slices.Equal(clipboard, []string{"text/plain", "text/html"}) || !slices.Equal(primaryMimes, []string{"text/plain", "text/html"}) {
+	if !slices.Equal(clipboard, []string{mediatype.Text, mediatype.HTML}) || !slices.Equal(primaryMimes, []string{mediatype.Text, mediatype.HTML}) {
 		t.Fatalf("after the upgrade the clipboard offers %v and the primary %v", clipboard, primaryMimes)
 	}
 	if sink.cancelled || primarySink.cancelled {
@@ -611,7 +612,7 @@ func TestAnUpgradeDoesNotResurrectADestroyedSelection(t *testing.T) {
 	device, err := manager.GetDataDevice(seen, seat)
 	must(t, err)
 	source, err := manager.CreateDataSource(&controlSourceSink{})
-	must(t, err, source.Offer("text/plain"), device.SetSelection(source))
+	must(t, err, source.Offer(mediatype.Text), device.SetSelection(source))
 	old.roundtrip()
 	must(t, source.Destroy())
 	old.roundtrip()

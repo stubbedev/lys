@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/lib/lazy"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // This file ports usvg's svgtree: the XML turned into SVG elements with
@@ -241,7 +242,7 @@ func parseDocument(root *xmlNode) (*document, error) {
 			}
 		}
 		if x.name == "style" {
-			if t, ok := x.attrAny("type"); ok && t != "text/css" {
+			if t, ok := x.attrAny("type"); ok && t != mediatype.CSS {
 				return
 			}
 			if text := x.text.String(); text != "" {

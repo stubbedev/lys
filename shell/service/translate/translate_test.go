@@ -7,12 +7,14 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 func server(t *testing.T, handle func(w http.ResponseWriter, r request)) *Client {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if req.Method != http.MethodPost || req.URL.Path != "/translate" || req.Header.Get("Content-Type") != "application/json" {
+		if req.Method != http.MethodPost || req.URL.Path != "/translate" || req.Header.Get("Content-Type") != mediatype.JSON {
 			t.Errorf("asked %s %s (%s)", req.Method, req.URL.Path, req.Header.Get("Content-Type"))
 		}
 		var r request

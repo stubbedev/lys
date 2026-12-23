@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -886,11 +887,11 @@ func (f *fakeClipboard) restore(to *[]uint64, id uint64) bool {
 
 func TestClipboardKindsHaveTheirOwnIcons(t *testing.T) {
 	f, _ := newFakeClipboard(t,
-		[2]string{"text/plain;charset=utf-8", "hi"},
-		[2]string{"text/uri-list", "file:///a\nfile:///b\n"},
-		[2]string{"image/png", "\x89PNG"},
-		[2]string{"application/pdf", "%PDF"},
-		[2]string{"text/uri-list", "file:///tmp/a.png\n"},
+		[2]string{mediatype.UTF8Text, "hi"},
+		[2]string{mediatype.URIList, "file:///a\nfile:///b\n"},
+		[2]string{mediatype.PNG, "\x89PNG"},
+		[2]string{mediatype.PDF, "%PDF"},
+		[2]string{mediatype.URIList, "file:///tmp/a.png\n"},
 	)
 	snap := f.Entries()
 	defer snap.Release()
@@ -920,7 +921,7 @@ func TestClipboardWithoutAHistorySaysSo(t *testing.T) {
 }
 
 func TestClipboardRestoresAndForgets(t *testing.T) {
-	f, ids := newFakeClipboard(t, [2]string{"text/plain", "four"}, [2]string{"text/plain", "seven"})
+	f, ids := newFakeClipboard(t, [2]string{mediatype.Text, "four"}, [2]string{mediatype.Text, "seven"})
 	m := NewClipboard(f)
 	m.Load(bg)
 	if _, ok := m.Activate(bg, launcher.RowTarget(1), launcher.ActivateAlt{}, "").(launcher.ActionClose); !ok || !reflect.DeepEqual(f.copied, ids[:1]) {
@@ -939,7 +940,7 @@ func TestClipboardRestoresAndForgets(t *testing.T) {
 }
 
 func TestClipboardAcceptPastesAndTheAlternateOnlyCopies(t *testing.T) {
-	f, ids := newFakeClipboard(t, [2]string{"text/plain", "older"}, [2]string{"image/png", "\x89PNG"})
+	f, ids := newFakeClipboard(t, [2]string{mediatype.Text, "older"}, [2]string{mediatype.PNG, "\x89PNG"})
 	m := NewClipboard(f)
 	m.Load(bg)
 	if _, ok := m.Activate(bg, launcher.RowTarget(0), launcher.ActivateDefault{}, "").(launcher.ActionPaste); !ok || !slices.Equal(f.pasted, ids[1:]) || len(f.copied) != 0 {
@@ -956,7 +957,7 @@ func TestClipboardAcceptPastesAndTheAlternateOnlyCopies(t *testing.T) {
 func TestClipboardAcceptOfAGoneEntrySaysSoAndPastesNothing(t *testing.T) {
 	for name, kind := range map[string]launcher.ActivateKind{"accept": launcher.ActivateDefault{}, "alternate": launcher.ActivateAlt{}} {
 		t.Run(name, func(t *testing.T) {
-			f, ids := newFakeClipboard(t, [2]string{"text/plain", "gone"})
+			f, ids := newFakeClipboard(t, [2]string{mediatype.Text, "gone"})
 			m := NewClipboard(f)
 			m.Load(bg)
 			f.history.Remove(ids[0])
@@ -975,7 +976,7 @@ func TestClipboardAcceptOfAGoneEntrySaysSoAndPastesNothing(t *testing.T) {
 }
 
 func TestClipboardKbCustom3TogglesThePin(t *testing.T) {
-	f, ids := newFakeClipboard(t, [2]string{"text/plain", "keep"}, [2]string{"text/plain", "newer"})
+	f, ids := newFakeClipboard(t, [2]string{mediatype.Text, "keep"}, [2]string{mediatype.Text, "newer"})
 	m := NewClipboard(f)
 	m.Load(bg)
 	r, ok := m.Activate(bg, launcher.RowTarget(1), launcher.ActivateKbCustom{N: 3}, "").(launcher.ActionReload)
@@ -1001,7 +1002,7 @@ func TestClipboardKbCustom3TogglesThePin(t *testing.T) {
 // reaches the message row escaped, and nothing is pinned.
 func TestClipboardARefusedPinIsSaidInTheLaunchersWords(t *testing.T) {
 	logged := logtest.Capture(t)
-	f, _ := newFakeClipboard(t, [2]string{"text/plain", "keep"})
+	f, _ := newFakeClipboard(t, [2]string{mediatype.Text, "keep"})
 	f.pinErr = errors.New(`pinning <b>"keep"</b> & the rest failed`)
 	m := NewClipboard(f)
 	m.Load(bg)

@@ -5,6 +5,7 @@ import (
 	"io"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/ui/internal/dragdrop"
@@ -265,7 +266,7 @@ func TestSurfaceInputRoutesDrops(t *testing.T) {
 	dnd := &fakeDnD{payload: []byte("tile-7")}
 	in := newDragTestInput(root, dnd)
 
-	mime := in.DragEnter([]string{mimeLysUITile, "text/plain"}, 5, 6)
+	mime := in.DragEnter([]string{mimeLysUITile, mediatype.Text}, 5, 6)
 	if mime != mimeLysUITile {
 		t.Fatalf("accepted = %q, want the tile mime", mime)
 	}

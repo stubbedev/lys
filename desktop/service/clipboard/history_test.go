@@ -8,12 +8,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/service/clipboard/historybudget"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/text"
 	"github.com/stubbedev/lys/ui/transfer"
 )
-
-const textMime = "text/plain;charset=utf-8"
 
 func entry(mime, data string) content { return content{mime: mime, data: []byte(data)} }
 
@@ -63,10 +62,10 @@ func texts(h *History) []string {
 
 func TestNewestSelectionComesFirst(t *testing.T) {
 	h := defaultHistory(t)
-	if _, ok := push(t, h, textMime, []byte("one")); !ok {
+	if _, ok := push(t, h, mediatype.UTF8Text, []byte("one")); !ok {
 		t.Fatal("refused")
 	}
-	push(t, h, textMime, []byte("two"))
+	push(t, h, mediatype.UTF8Text, []byte("two"))
 
 	if got := texts(h); !slices.Equal(got, []string{"two", "one"}) {
 		t.Fatalf("entries = %v", got)
@@ -75,11 +74,11 @@ func TestNewestSelectionComesFirst(t *testing.T) {
 
 func TestRecopyingMovesTheEntryWithoutDuplicatingIt(t *testing.T) {
 	h := defaultHistory(t)
-	first, _ := push(t, h, textMime, []byte("one"))
-	push(t, h, textMime, []byte("two"))
-	push(t, h, textMime, []byte("three"))
+	first, _ := push(t, h, mediatype.UTF8Text, []byte("one"))
+	push(t, h, mediatype.UTF8Text, []byte("two"))
+	push(t, h, mediatype.UTF8Text, []byte("three"))
 
-	again, ok := push(t, h, textMime, []byte("one"))
+	again, ok := push(t, h, mediatype.UTF8Text, []byte("one"))
 
 	if !ok || again != first {
 		t.Fatalf("recopy id = %d, want %d", again, first)
@@ -91,8 +90,8 @@ func TestRecopyingMovesTheEntryWithoutDuplicatingIt(t *testing.T) {
 
 func TestTheSameBytesUnderADifferentMimeIsADifferentEntry(t *testing.T) {
 	h := defaultHistory(t)
-	push(t, h, textMime, []byte("data"))
-	push(t, h, "image/png", []byte("data"))
+	push(t, h, mediatype.UTF8Text, []byte("data"))
+	push(t, h, mediatype.PNG, []byte("data"))
 
 	if h.Len() != 2 {
 		t.Fatalf("len = %d, want 2", h.Len())
@@ -101,9 +100,9 @@ func TestTheSameBytesUnderADifferentMimeIsADifferentEntry(t *testing.T) {
 
 func TestTheOldestEntryFallsOffTheEnd(t *testing.T) {
 	h := mustHistory(t, 2, historybudget.MaxEntryBytes, historybudget.MaxEntryBytes)
-	push(t, h, textMime, []byte("one"))
-	push(t, h, textMime, []byte("two"))
-	push(t, h, textMime, []byte("three"))
+	push(t, h, mediatype.UTF8Text, []byte("one"))
+	push(t, h, mediatype.UTF8Text, []byte("two"))
+	push(t, h, mediatype.UTF8Text, []byte("three"))
 
 	if got := texts(h); !slices.Equal(got, []string{"three", "two"}) {
 		t.Fatalf("entries = %v", got)
@@ -114,7 +113,7 @@ func TestSelectionsNotWorthRememberingAreRefused(t *testing.T) {
 	h := mustHistory(t, 4, 8, 16)
 
 	for _, data := range []string{"", "   \n\t ", "123456789"} {
-		if _, ok := push(t, h, textMime, []byte(data)); ok {
+		if _, ok := push(t, h, mediatype.UTF8Text, []byte(data)); ok {
 			t.Errorf("%q was remembered", data)
 		}
 	}
@@ -123,10 +122,10 @@ func TestSelectionsNotWorthRememberingAreRefused(t *testing.T) {
 	}
 	// Exactly at the cap is fine, and whitespace-looking binary is
 	// content rather than a stray drag.
-	if _, ok := push(t, h, textMime, []byte("12345678")); !ok {
+	if _, ok := push(t, h, mediatype.UTF8Text, []byte("12345678")); !ok {
 		t.Error("a selection exactly at the cap was refused")
 	}
-	if _, ok := push(t, h, "image/png", []byte("  \n  ")); !ok {
+	if _, ok := push(t, h, mediatype.PNG, []byte("  \n  ")); !ok {
 		t.Error("whitespace-looking binary was refused")
 	}
 	if h.Len() != 2 {
@@ -137,7 +136,7 @@ func TestSelectionsNotWorthRememberingAreRefused(t *testing.T) {
 func TestAZeroCapacityHistoryRemembersNothing(t *testing.T) {
 	h := mustHistory(t, 0, historybudget.MaxEntryBytes, historybudget.MaxEntryBytes)
 
-	if _, ok := push(t, h, textMime, []byte("one")); ok || h.Len() != 0 {
+	if _, ok := push(t, h, mediatype.UTF8Text, []byte("one")); ok || h.Len() != 0 {
 		t.Fatal("a zero-capacity history remembered something")
 	}
 }
@@ -153,8 +152,8 @@ func TestNegativeBoundsAreAnError(t *testing.T) {
 
 func TestAnAgedOutOrRemovedIDResolvesToNothing(t *testing.T) {
 	h := mustHistory(t, 1, historybudget.MaxEntryBytes, historybudget.MaxEntryBytes)
-	old, _ := push(t, h, textMime, []byte("one"))
-	current, _ := push(t, h, textMime, []byte("two"))
+	old, _ := push(t, h, mediatype.UTF8Text, []byte("one"))
+	current, _ := push(t, h, mediatype.UTF8Text, []byte("two"))
 
 	if _, _, err := h.hold(old); !errors.Is(err, ErrEntryGone) {
 		t.Errorf("an aged-out id: %v, want ErrEntryGone", err)
@@ -163,7 +162,7 @@ func TestAnAgedOutOrRemovedIDResolvesToNothing(t *testing.T) {
 		t.Errorf("an unknown id: %v, want ErrEntryGone", err)
 	}
 	mime, p, err := h.hold(current)
-	if err != nil || mime != textMime || string(p.bytes()) != "two" {
+	if err != nil || mime != mediatype.UTF8Text || string(p.bytes()) != "two" {
 		t.Fatalf("current id = %q, %v", mime, err)
 	}
 	p.release()
@@ -177,8 +176,8 @@ func TestAnAgedOutOrRemovedIDResolvesToNothing(t *testing.T) {
 
 func TestClearingForgetsEveryEntry(t *testing.T) {
 	h := defaultHistory(t)
-	push(t, h, textMime, []byte("one"))
-	push(t, h, textMime, []byte("two"))
+	push(t, h, mediatype.UTF8Text, []byte("one"))
+	push(t, h, mediatype.UTF8Text, []byte("two"))
 
 	h.ClearUnpinned()
 
@@ -187,7 +186,7 @@ func TestClearingForgetsEveryEntry(t *testing.T) {
 	}
 	// Ids keep counting: a row drawn before the clear cannot name a
 	// selection made after it.
-	id, _ := push(t, h, textMime, []byte("three"))
+	id, _ := push(t, h, mediatype.UTF8Text, []byte("three"))
 	if id != 3 {
 		t.Fatalf("id after clear = %d, want 3", id)
 	}
@@ -195,11 +194,11 @@ func TestClearingForgetsEveryEntry(t *testing.T) {
 
 func TestEntriesIsASnapshot(t *testing.T) {
 	h := defaultHistory(t)
-	push(t, h, textMime, []byte("one"))
+	push(t, h, mediatype.UTF8Text, []byte("one"))
 	snap := h.Entries()
 	defer snap.Release()
 
-	push(t, h, textMime, []byte("two"))
+	push(t, h, mediatype.UTF8Text, []byte("two"))
 
 	if len(snap.Entries()) != 1 {
 		t.Fatal("a snapshot changed under a later push")
@@ -207,11 +206,11 @@ func TestEntriesIsASnapshot(t *testing.T) {
 }
 
 func TestAPasswordManagerHintKeepsTheSecretOut(t *testing.T) {
-	if !IsSensitive([]string{textMime, "x-kde-passwordManagerHint"}) {
+	if !IsSensitive([]string{mediatype.UTF8Text, "x-kde-passwordManagerHint"}) {
 		t.Error("the KDE hint was not honoured")
 	}
 	// The ordinary case must not be swept up with it.
-	if IsSensitive([]string{textMime, "text/html"}) || IsSensitive(nil) {
+	if IsSensitive([]string{mediatype.UTF8Text, mediatype.HTML}) || IsSensitive(nil) {
 		t.Error("an ordinary selection read as sensitive")
 	}
 }
@@ -227,22 +226,22 @@ func best(t *testing.T, mimes ...string) string {
 
 func TestFilesBeatTheFilenameTextOfferedAlongsideThem(t *testing.T) {
 	// What a file manager actually offers when you copy one file.
-	if got := best(t, textMime, "text/plain", URIListMime, "text/html"); got != URIListMime {
+	if got := best(t, mediatype.UTF8Text, mediatype.Text, URIListMime, mediatype.HTML); got != URIListMime {
 		t.Fatalf("best = %q", got)
 	}
 }
 
 func TestAnImageBeatsTextButFilesBeatAnImage(t *testing.T) {
-	if got := best(t, "text/plain", "image/png"); got != "image/png" {
+	if got := best(t, mediatype.Text, mediatype.PNG); got != mediatype.PNG {
 		t.Errorf("best = %q", got)
 	}
-	if got := best(t, "image/png", URIListMime); got != URIListMime {
+	if got := best(t, mediatype.PNG, URIListMime); got != URIListMime {
 		t.Errorf("best = %q", got)
 	}
 }
 
 func TestUTF8TextIsPreferredOverTheOlderFlavours(t *testing.T) {
-	if got := best(t, "STRING", "TEXT", textMime); got != textMime {
+	if got := best(t, "STRING", "TEXT", mediatype.UTF8Text); got != mediatype.UTF8Text {
 		t.Errorf("best = %q", got)
 	}
 	if got := best(t, "STRING", "TEXT", "COMPOUND_TEXT"); got != "COMPOUND_TEXT" {
@@ -251,7 +250,7 @@ func TestUTF8TextIsPreferredOverTheOlderFlavours(t *testing.T) {
 	if got := best(t, "STRING"); got != "STRING" {
 		t.Errorf("best = %q", got)
 	}
-	if got := best(t, "application/x-thing", "text/html"); got != "text/html" {
+	if got := best(t, "application/x-thing", mediatype.HTML); got != mediatype.HTML {
 		t.Errorf("an unlisted text/ mime lost to a non-text one: %q", got)
 	}
 }
@@ -267,17 +266,17 @@ func TestAnUnknownSelectionIsStillKeptAndNothingOfferedIsNone(t *testing.T) {
 
 func TestKindsComeFromTheMime(t *testing.T) {
 	cases := map[Kind]content{
-		KindText:  entry(textMime, "hi"),
+		KindText:  entry(mediatype.UTF8Text, "hi"),
 		KindFiles: entry(URIListMime, "file:///a"),
-		KindImage: entry("image/png", "\x89PNG"),
-		KindOther: entry("application/pdf", "%PDF"),
+		KindImage: entry(mediatype.PNG, "\x89PNG"),
+		KindOther: entry(mediatype.PDF, "%PDF"),
 	}
 	for want, e := range cases {
 		if got := kindOf(e.mime); got != want {
 			t.Errorf("%s: kind = %v, want %v", e.mime, got, want)
 		}
 	}
-	if got := kindOf("text/html"); got != KindText {
+	if got := kindOf(mediatype.HTML); got != KindText {
 		t.Errorf("text/html kind = %v", got)
 	}
 }
@@ -288,10 +287,10 @@ func TestOnlyAShortTextIsReadWhole(t *testing.T) {
 		mime, data string
 		whole      bool
 	}{
-		{textMime, "  two\n lines ", true},
-		{textMime, short, true},
-		{textMime, long, false},
-		{"image/png", "hi", false},
+		{mediatype.UTF8Text, "  two\n lines ", true},
+		{mediatype.UTF8Text, short, true},
+		{mediatype.UTF8Text, long, false},
+		{mediatype.PNG, "hi", false},
 		{URIListMime, "file:///a", false},
 	} {
 		h := defaultHistory(t)
@@ -330,7 +329,7 @@ func TestALineIsTheWholeTextFoldedAndCut(t *testing.T) {
 		}
 		for _, maxChars := range []int{-1, 0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 30, 160, LineMax} {
 			want := text.Ellipsize(strings.Join(strings.Fields(whole), " "), maxChars)
-			if got, ok := entry(textMime, s).line(maxChars); !ok || got != want {
+			if got, ok := entry(mediatype.UTF8Text, s).line(maxChars); !ok || got != want {
 				t.Errorf("line(%d) of %.40q = %q, %v, want %q", maxChars, s, got, ok, want)
 			}
 		}
@@ -344,7 +343,7 @@ func TestALargeTextCostsWhatAShortOneDoes(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	line := func(size int) uint64 {
 		h := defaultHistory(t)
-		push(t, h, textMime, []byte(strings.Repeat("word ", size/5)))
+		push(t, h, mediatype.UTF8Text, []byte(strings.Repeat("word ", size/5)))
 		snap := h.Entries()
 		defer snap.Release()
 		e := snap.Entries()[0]
@@ -357,7 +356,7 @@ func TestALargeTextCostsWhatAShortOneDoes(t *testing.T) {
 
 	h := defaultHistory(t)
 	data := []byte(strings.Repeat("a", historybudget.MaxEntryBytes))
-	if got := testbuild.Allocated(func() { push(t, h, textMime, data) }).Bytes; got > 4096 {
+	if got := testbuild.Allocated(func() { push(t, h, mediatype.UTF8Text, data) }).Bytes; got > 4096 {
 		t.Errorf("remembering %d bytes allocates %d on the heap", len(data), got)
 	}
 }
@@ -380,7 +379,7 @@ func TestANonFileURIAndANonListEntryYieldNoPaths(t *testing.T) {
 		t.Errorf("paths = %v, want only the local file", got)
 	}
 	// Text that happens to look like one is still text.
-	if got := entry(textMime, "file:///tmp/a").paths(); len(got) != 0 {
+	if got := entry(mediatype.UTF8Text, "file:///tmp/a").paths(); len(got) != 0 {
 		t.Errorf("paths = %v", got)
 	}
 }
@@ -395,7 +394,7 @@ func TestAStrayPercentInANameSurvivesDecoding(t *testing.T) {
 }
 
 func TestTextFoldsOntoOneLine(t *testing.T) {
-	text := entry(textMime, "  fn main() {\n    println!(\"hi\");\n}  ")
+	text := entry(mediatype.UTF8Text, "  fn main() {\n    println!(\"hi\");\n}  ")
 
 	if got, ok := text.line(80); !ok || got != `fn main() { println!("hi"); }` {
 		t.Fatalf("line = %q, %v", got, ok)
@@ -403,14 +402,14 @@ func TestTextFoldsOntoOneLine(t *testing.T) {
 }
 
 func TestALineIsCutOnACharacterBoundary(t *testing.T) {
-	text := entry(textMime, strings.Repeat("é", 40))
+	text := entry(mediatype.UTF8Text, strings.Repeat("é", 40))
 
 	got, _ := text.line(10)
 
 	if utf8.RuneCountInString(got) != 10 || !strings.HasSuffix(got, "…") {
 		t.Fatalf("line = %q", got)
 	}
-	if got, _ := entry(textMime, "short").line(10); got != "short" {
+	if got, _ := entry(mediatype.UTF8Text, "short").line(10); got != "short" {
 		t.Fatalf("a short line was cut: %q", got)
 	}
 }
@@ -424,7 +423,7 @@ func TestALineIsCutBetweenWholeCharacters(t *testing.T) {
 		{"ab🇩🇰cdef", "ab🇩🇰…"},
 		{"abe\u0301cdef", "abe\u0301…"},
 	} {
-		if got, _ := entry(textMime, tc.text).line(4); got != tc.want {
+		if got, _ := entry(mediatype.UTF8Text, tc.text).line(4); got != tc.want {
 			t.Errorf("line(4) of %q = %q, want %q", tc.text, got, tc.want)
 		}
 	}
@@ -433,8 +432,8 @@ func TestALineIsCutBetweenWholeCharacters(t *testing.T) {
 func TestOnlyTextHasALine(t *testing.T) {
 	for _, e := range []content{
 		entry(URIListMime, "file:///tmp/notes.txt\n"),
-		{mime: "image/png", data: make([]byte, 2048)},
-		entry("application/pdf", "%PDF"),
+		{mime: mediatype.PNG, data: make([]byte, 2048)},
+		entry(mediatype.PDF, "%PDF"),
 	} {
 		if got, ok := e.line(80); ok || got != "" {
 			t.Errorf("%s line = %q, %v, want none: its caller labels it", e.mime, got, ok)
@@ -443,9 +442,9 @@ func TestOnlyTextHasALine(t *testing.T) {
 }
 
 func TestTextIsOfferedUnderEveryTextFlavourOnce(t *testing.T) {
-	mimes := offerMimes(textMime)
+	mimes := offerMimes(mediatype.UTF8Text)
 
-	if mimes[0] != textMime || !slices.Contains(mimes, "STRING") {
+	if mimes[0] != mediatype.UTF8Text || !slices.Contains(mimes, "STRING") {
 		t.Fatalf("mimes = %v", mimes)
 	}
 	// The entry's own mime is in transfer.TextMimes too, and must not be
@@ -457,7 +456,7 @@ func TestTextIsOfferedUnderEveryTextFlavourOnce(t *testing.T) {
 }
 
 func TestNonTextIsOfferedOnlyAsItself(t *testing.T) {
-	if got := offerMimes("image/png"); !slices.Equal(got, []string{"image/png"}) {
+	if got := offerMimes(mediatype.PNG); !slices.Equal(got, []string{mediatype.PNG}) {
 		t.Errorf("png offered as %v", got)
 	}
 	if got := offerMimes(URIListMime); !slices.Equal(got, []string{URIListMime}) {
@@ -466,9 +465,9 @@ func TestNonTextIsOfferedOnlyAsItself(t *testing.T) {
 }
 
 func TestATextMimeOutsideTheKnownListStillLeadsItsOwnOffer(t *testing.T) {
-	mimes := offerMimes("text/html")
+	mimes := offerMimes(mediatype.HTML)
 
-	if mimes[0] != "text/html" || len(mimes) != len(transfer.TextMimes())+1 {
+	if mimes[0] != mediatype.HTML || len(mimes) != len(transfer.TextMimes())+1 {
 		t.Fatalf("mimes = %v", mimes)
 	}
 }
@@ -481,7 +480,7 @@ func TestSecretContentIsTextTheHistoryRefuses(t *testing.T) {
 	if !IsSensitive(c.Mimes) {
 		t.Errorf("secret mimes %v are not sensitive", c.Mimes)
 	}
-	for _, m := range []string{textMime, "text/plain", "UTF8_STRING"} {
+	for _, m := range []string{mediatype.UTF8Text, mediatype.Text, "UTF8_STRING"} {
 		if b, err := c.Bytes(m); err != nil || string(b) != "hunter2" {
 			t.Errorf("%s = %q, %v", m, b, err)
 		}
@@ -510,28 +509,28 @@ func mustPanic(t *testing.T, what string, fn func()) {
 func TestTheHistoryStaysWithinItsByteBudgetOldestFirst(t *testing.T) {
 	h := mustHistory(t, DefaultCapacity, 4, 10)
 	for _, s := range []string{"aaaa", "bbbb", "cc"} {
-		push(t, h, textMime, []byte(s))
+		push(t, h, mediatype.UTF8Text, []byte(s))
 	}
 	if got := texts(h); !slices.Equal(got, []string{"cc", "bbbb", "aaaa"}) || h.size != 10 {
 		t.Fatalf("entries = %v (%d bytes), want all three at exactly the budget", got, h.size)
 	}
 
-	push(t, h, textMime, []byte("d"))
+	push(t, h, mediatype.UTF8Text, []byte("d"))
 	if got := texts(h); !slices.Equal(got, []string{"d", "cc", "bbbb"}) || h.size != 7 {
 		t.Fatalf("entries = %v (%d bytes), want the oldest gone", got, h.size)
 	}
 
 	// A recopy is the newest again, so it outlives older entries.
-	push(t, h, textMime, []byte("bbbb"))
-	push(t, h, textMime, []byte("eeee"))
+	push(t, h, mediatype.UTF8Text, []byte("bbbb"))
+	push(t, h, mediatype.UTF8Text, []byte("eeee"))
 	if got := texts(h); !slices.Equal(got, []string{"eeee", "bbbb", "d"}) || h.size != 9 {
 		t.Fatalf("entries = %v (%d bytes), want the least recently copied gone", got, h.size)
 	}
 
 	// The largest entry evicts everything else, but never itself.
 	h2 := mustHistory(t, DefaultCapacity, 4, 4)
-	push(t, h2, textMime, []byte("ab"))
-	if _, ok := push(t, h2, textMime, []byte("wxyz")); !ok {
+	push(t, h2, mediatype.UTF8Text, []byte("ab"))
+	if _, ok := push(t, h2, mediatype.UTF8Text, []byte("wxyz")); !ok {
 		t.Fatal("an entry exactly the budget was refused")
 	}
 	if got := texts(h2); !slices.Equal(got, []string{"wxyz"}) {
@@ -542,18 +541,18 @@ func TestTheHistoryStaysWithinItsByteBudgetOldestFirst(t *testing.T) {
 func TestEveryDroppedEntryIsFreed(t *testing.T) {
 	h := mustHistory(t, 3, 4, 8)
 	for _, s := range []string{"a", "b", "c"} {
-		push(t, h, textMime, []byte(s))
+		push(t, h, mediatype.UTF8Text, []byte(s))
 	}
 	if n := live(h); n != 3 {
 		t.Fatalf("%d allocations for 3 entries", n)
 	}
 
-	push(t, h, textMime, []byte("d"))
+	push(t, h, mediatype.UTF8Text, []byte("d"))
 	if n := live(h); n != 3 {
 		t.Errorf("evicted by count: %d allocations, want 3", n)
 	}
-	push(t, h, textMime, []byte("eeee"))
-	push(t, h, textMime, []byte("ffff"))
+	push(t, h, mediatype.UTF8Text, []byte("eeee"))
+	push(t, h, mediatype.UTF8Text, []byte("ffff"))
 	if n := live(h); n != 2 || h.Len() != 2 {
 		t.Errorf("evicted by budget: %d allocations for %d entries, want 2", n, h.Len())
 	}
@@ -566,19 +565,19 @@ func TestEveryDroppedEntryIsFreed(t *testing.T) {
 	if err := h.SetBudget(8); err != nil {
 		t.Fatal(err)
 	}
-	id, _ := push(t, h, textMime, []byte("g"))
+	id, _ := push(t, h, mediatype.UTF8Text, []byte("g"))
 	if !h.Remove(id) || live(h) != 1 {
 		t.Errorf("removed: %d allocations, want 1", live(h))
 	}
-	push(t, h, textMime, []byte("i"))
+	push(t, h, mediatype.UTF8Text, []byte("i"))
 	h.ClearUnpinned()
 	if n := live(h); n != 0 {
 		t.Errorf("cleared: %d allocations, want none", n)
 	}
 	// A refused or recopied selection allocates nothing.
-	push(t, h, textMime, []byte("toolong"))
-	push(t, h, textMime, []byte("h"))
-	push(t, h, textMime, []byte("h"))
+	push(t, h, mediatype.UTF8Text, []byte("toolong"))
+	push(t, h, mediatype.UTF8Text, []byte("h"))
+	push(t, h, mediatype.UTF8Text, []byte("h"))
 	if n := live(h); n != 1 {
 		t.Errorf("%d allocations for one entry", n)
 	}
@@ -589,7 +588,7 @@ func TestAListedEntryOutlivesItsEviction(t *testing.T) {
 	push(t, h, URIListMime, []byte("file:///tmp/a.png\n"))
 	snap := h.Entries()
 
-	push(t, h, textMime, []byte("newer"))
+	push(t, h, mediatype.UTF8Text, []byte("newer"))
 	h.ClearUnpinned()
 
 	if n := live(h); n != 1 {
@@ -607,7 +606,7 @@ func TestAListedEntryOutlivesItsEviction(t *testing.T) {
 
 func TestAReleasedSnapshotCannotBeRead(t *testing.T) {
 	h := defaultHistory(t)
-	push(t, h, textMime, []byte("kept"))
+	push(t, h, mediatype.UTF8Text, []byte("kept"))
 	snap := h.Entries()
 	e := snap.Entries()[0]
 	snap.Release()
@@ -629,7 +628,7 @@ func TestBudgetsSmallerThanAnEntryAreRefused(t *testing.T) {
 		t.Errorf("a budget of exactly the largest entry was refused: %v", err)
 	}
 	h := mustHistory(t, 8, 4, 8)
-	push(t, h, textMime, []byte("abc"))
+	push(t, h, mediatype.UTF8Text, []byte("abc"))
 	if err := h.SetBudget(3); err == nil {
 		t.Error("SetBudget accepted a budget below the largest entry")
 	}
@@ -646,15 +645,15 @@ func TestAZeroBudgetBuildsNoHistory(t *testing.T) {
 
 func TestCloseFreesEverythingAndRefusesPushes(t *testing.T) {
 	h := defaultHistory(t)
-	push(t, h, textMime, []byte("one"))
-	push(t, h, "image/png", []byte("\x89PNG"))
+	push(t, h, mediatype.UTF8Text, []byte("one"))
+	push(t, h, mediatype.PNG, []byte("\x89PNG"))
 
 	h.Close()
 
 	if n := live(h); n != 0 {
 		t.Fatalf("%d allocations after Close", n)
 	}
-	if _, ok, err := h.Push(textMime, []byte("late")); err == nil || ok || live(h) != 0 {
+	if _, ok, err := h.Push(mediatype.UTF8Text, []byte("late")); err == nil || ok || live(h) != 0 {
 		t.Fatalf("a push after Close: %v, %v, %d allocations", ok, err, live(h))
 	}
 }

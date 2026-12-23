@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/internal/xfer"
@@ -51,7 +52,7 @@ func awaitReceive(t *testing.T, c *Controller, offer offerAPI, mime string) rece
 func TestReceivePayloadRoundtripsASmallDrop(t *testing.T) {
 	var wait func() error
 	offer := &capturingOffer{onReceive: func(fd uintptr) { wait = fdtest.Stream(t, fd, []byte("dropped text")) }}
-	r := awaitReceive(t, newTestController(), offer, "text/plain")
+	r := awaitReceive(t, newTestController(), offer, mediatype.Text)
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
@@ -74,7 +75,7 @@ func TestReceivePayloadRefusesAnOversizeSource(t *testing.T) {
 	payload := bytes.Repeat([]byte{0xD5}, xfer.MaxPayload+64)
 	var wait func() error
 	offer := &capturingOffer{onReceive: func(fd uintptr) { wait = fdtest.Stream(t, fd, payload) }}
-	r := awaitReceive(t, newTestController(), offer, "text/plain")
+	r := awaitReceive(t, newTestController(), offer, mediatype.Text)
 	if !errors.Is(r.err, xfer.ErrTooLarge) {
 		t.Fatalf("read = %v, want xfer.ErrTooLarge", r.err)
 	}
@@ -95,7 +96,7 @@ func TestReceivePayloadCutsOffASilentSource(t *testing.T) {
 	c := newTestController()
 	c.timeout = 100 * time.Millisecond
 	offer := &capturingOffer{onReceive: func(fd uintptr) { fdtest.HoldSilent(t, fd) }}
-	r := awaitReceive(t, c, offer, "text/plain")
+	r := awaitReceive(t, c, offer, mediatype.Text)
 	if !errors.Is(r.err, xfer.ErrTimeout) {
 		t.Fatalf("read = %v, want xfer.ErrTimeout", r.err)
 	}
@@ -107,9 +108,9 @@ func TestReceivePayloadCutsOffASilentSource(t *testing.T) {
 func TestDropReturnsBeforeASilentSource(t *testing.T) {
 	c := newTestController()
 	offer := &capturingOffer{onReceive: func(fd uintptr) { fdtest.HoldSilent(t, fd) }}
-	c.dragOffer, c.accepted = offer, "text/plain"
+	c.dragOffer, c.accepted = offer, mediatype.Text
 	delivered := make(chan error, 1)
-	c.ReadPayload("text/plain", func(_ []byte, err error) { delivered <- err })
+	c.ReadPayload(mediatype.Text, func(_ []byte, err error) { delivered <- err })
 	select {
 	case err := <-delivered:
 		t.Fatalf("a silent source's drop delivered %v, want it pending", err)
@@ -128,10 +129,10 @@ func TestDropReturnsBeforeASilentSource(t *testing.T) {
 // handler; Stop ends the write.
 func TestSourceSendToAStuckConsumerIsBounded(t *testing.T) {
 	c := newTestController()
-	c.srcData = transfer.Drag{Mimes: []string{"text/plain"}, Write: fakeSourceWriter(bytes.Repeat([]byte("d"), 1<<20))}
+	c.srcData = transfer.Drag{Mimes: []string{mediatype.Text}, Write: fakeSourceWriter(bytes.Repeat([]byte("d"), 1<<20))}
 	r, w := fdtest.RawPipe(t)
 	defer r.Close()
-	c.HandleDataSourceSend(wl.DataSourceSendEvent{MimeType: "text/plain", Fd: w})
+	c.HandleDataSourceSend(wl.DataSourceSendEvent{MimeType: mediatype.Text, Fd: w})
 	c.Stop()
 }
 
@@ -145,19 +146,19 @@ func TestSourceSendClosesEveryFd(t *testing.T) {
 	}
 	empty := newTestController()
 	failing := newTestController()
-	failing.srcData = transfer.Drag{Mimes: []string{"text/plain"}, Write: func(string, io.Writer) error { return io.ErrShortWrite }}
-	c.srcData = transfer.Drag{Mimes: []string{"text/plain"}, Write: fakeWriter}
-	request(c, "text/plain")
+	failing.srcData = transfer.Drag{Mimes: []string{mediatype.Text}, Write: func(string, io.Writer) error { return io.ErrShortWrite }}
+	c.srcData = transfer.Drag{Mimes: []string{mediatype.Text}, Write: fakeWriter}
+	request(c, mediatype.Text)
 	before := fdtest.Own(t)
 	const events = 16
 	for range events {
-		request(c, "text/plain")
-		request(empty, "text/plain")
-		request(failing, "text/plain")
+		request(c, mediatype.Text)
+		request(empty, mediatype.Text)
+		request(failing, mediatype.Text)
 	}
 	c.Stop()
 	for range events {
-		request(c, "text/plain")
+		request(c, mediatype.Text)
 	}
 	fdtest.RequireNoneBeyond(t, before, "serving, failing and stopping drag send requests")
 }

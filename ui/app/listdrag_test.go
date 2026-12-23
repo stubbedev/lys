@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -33,7 +34,7 @@ func newDragList(t *testing.T) (*widget.List, *[][]int) {
 	l.DragContent = func(rows []int) *widget.DragContent {
 		dragged = append(dragged, rows)
 		return &widget.DragContent{
-			Mimes: []string{"text/uri-list"},
+			Mimes: []string{mediatype.URIList},
 			Write: func(string, io.Writer) error { return nil },
 		}
 	}
@@ -56,7 +57,7 @@ func TestListDragsTheSelectionOut(t *testing.T) {
 	if len(dnd.starts) != 1 || len(*dragged) != 1 || !slices.Equal((*dragged)[0], []int{0, 1, 2, 3}) {
 		t.Fatalf("%d drags carrying %v, want one of the whole selection", len(dnd.starts), *dragged)
 	}
-	if got := strings.Join(dnd.starts[0].Content.Mimes, ","); got != "text/uri-list" {
+	if got := strings.Join(dnd.starts[0].Content.Mimes, ","); got != mediatype.URIList {
 		t.Errorf("offered %s", got)
 	}
 	in.HandlePointerButton(widget.BTNLeft, 0, 8, 0)

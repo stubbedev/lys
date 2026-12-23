@@ -19,6 +19,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
@@ -495,7 +496,7 @@ func TestUpgradeKeepsEveryRoleAClientHolds(t *testing.T) {
 	c := testclient.Connect(t, s.waylandSocket())
 	seat, in := c.Seat()
 	clipboard := c.Clipboard(seat)
-	source := c.DataSource(map[string]string{"text/plain": "copied"})
+	source := c.DataSource(map[string]string{mediatype.Text: "copied"})
 	w := c.Window("main", testclient.Fill(0xff, 0, 0))
 	c.DispatchUntil("the window on screen", w.Shown)
 	c.Sync()

@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/layers"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/internal/clock"
@@ -262,7 +263,7 @@ func Size(w, h int) (int, int) {
 // then its PNG, streamed from the saved file.
 func DragContent(s Shot) *widget.DragContent {
 	png := transfer.Content{
-		Mimes: []string{transfer.MimePNG},
+		Mimes: []string{mediatype.PNG},
 		Write: func(_ string, w io.Writer) error {
 			f, err := os.Open(s.Path)
 			if err != nil {

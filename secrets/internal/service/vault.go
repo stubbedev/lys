@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/mediatype"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/secretbus"
@@ -251,7 +252,7 @@ func (s *Service) vaultSecretLocked(p dbus.ObjectPath, sessPath dbus.ObjectPath,
 	if err != nil {
 		return Secret{}, dbusx.Failed("encode the secret: " + err.Error())
 	}
-	return Secret{Session: sessPath, Parameters: params, Value: enc, ContentType: "text/plain"}, nil
+	return Secret{Session: sessPath, Parameters: params, Value: enc, ContentType: mediatype.Text}, nil
 }
 
 // promptVaultUnlock asks for the master password until the vault opens

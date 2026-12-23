@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/lib/systemd1"
 	"github.com/stubbedev/lys/lib/testhome"
@@ -155,8 +156,8 @@ func (d *desktop) run(t *testing.T, args ...string) (string, status) {
 
 func TestTheDefaultAppOpensARelativePathTypedByItsGlob(t *testing.T) {
 	d := newDesktop(t)
-	reader := d.Handler(t, "reader", "text/markdown")
-	editor := d.Handler(t, "editor", "text/plain")
+	reader := d.Handler(t, "reader", mediatype.Markdown)
+	editor := d.Handler(t, "editor", mediatype.Text)
 	d.Write(t, "config/mimeapps.list", "[Default Applications]\ntext/markdown=reader.desktop;\ntext/plain=editor.desktop;\n")
 	path := d.Write(t, "docs/notes.md", "# notes\n")
 
@@ -217,7 +218,7 @@ func TestATypeWithNoDefaultGoesToThePortal(t *testing.T) {
 
 func TestAMissingFileIsItsOwnStatus(t *testing.T) {
 	d := newDesktop(t)
-	d.Handler(t, "reader", "text/markdown")
+	d.Handler(t, "reader", mediatype.Markdown)
 	stderr, code := d.run(t, "gone.md")
 	want := "xdg-open: file '" + filepath.Join(d.Root, "gone.md") + "' does not exist"
 	if code != statusMissingFile || !strings.HasPrefix(stderr, want) {
@@ -389,7 +390,7 @@ func TestTheOpenedAppIsInAScopeOfItsOwnBeforeXdgOpenExits(t *testing.T) {
 	if reply, err := conn.RequestName(systemd1.BusName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
 		t.Fatalf("own %s: %v %v", systemd1.BusName, reply, err)
 	}
-	reader := d.Handler(t, "reader", "text/markdown")
+	reader := d.Handler(t, "reader", mediatype.Markdown)
 	d.Write(t, "config/mimeapps.list", "[Default Applications]\ntext/markdown=reader.desktop;\n")
 	path := d.Write(t, "notes.md", "# notes\n")
 	go func() {

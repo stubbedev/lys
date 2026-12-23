@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // Renderer is what a view shows a file as.
@@ -71,17 +72,13 @@ func PictureTypes() []string { return slices.Clone(pictureTypes) }
 // database classes under it but for the archives, whose subtypes (an
 // office document, an EPUB) are documents of their own.
 const (
-	svgType      = "image/svg+xml"
-	markdownType = "text/markdown"
-	csvType      = "text/csv"
-	tsvType      = "text/tab-separated-values"
-	jsonType     = "application/json"
+	tsvType = "text/tab-separated-values"
 )
 
 // fontTypes are the font formats a specimen shows: single TrueType,
 // OpenType, WOFF and WOFF2 fonts, collections of them, and PostScript
 // Type 1 fonts.
-var fontTypes = []string{"font/ttf", "font/otf", "font/woff", "font/woff2", mime.FontCollection, "application/x-font-type1"}
+var fontTypes = []string{mediatype.TTF, mediatype.OTF, mediatype.WOFF, mediatype.WOFF2, mediatype.FontCollection, "application/x-font-type1"}
 
 // RendererFor is the renderer a file of mimeType is shown with first:
 // Image for a picture imagedecode decodes, for an SVG drawing and for a
@@ -99,23 +96,23 @@ var fontTypes = []string{"font/ttf", "font/otf", "font/woff", "font/woff2", mime
 // to Icon, once loading finds out.
 func RendererFor(db *mime.Database, mimeType string) Renderer {
 	switch {
-	case mimeType == mime.Directory:
+	case mimeType == mediatype.Directory:
 		return Folder
-	case isPicture(db, mimeType), db.IsA(mimeType, svgType), dochelper.IsModel(db, mimeType):
+	case isPicture(db, mimeType), db.IsA(mimeType, mediatype.SVG), dochelper.IsModel(db, mimeType):
 		return Image
 	case strings.HasPrefix(mimeType, "video/"), strings.HasPrefix(mimeType, "audio/"):
 		return Video
-	case db.IsA(mimeType, markdownType):
+	case db.IsA(mimeType, mediatype.Markdown):
 		return Markdown
-	case db.IsA(mimeType, csvType), db.IsA(mimeType, tsvType):
+	case db.IsA(mimeType, mediatype.CSV), db.IsA(mimeType, tsvType):
 		return Table
 	case isArchive(db, mimeType):
 		return Archive
 	case slices.ContainsFunc(fontTypes, func(t string) bool { return db.IsA(mimeType, t) }):
 		return Font
-	case db.IsA(mimeType, dochelper.MessageType):
+	case db.IsA(mimeType, mediatype.Mail):
 		return Message
-	case db.IsA(mimeType, mime.PlainText):
+	case db.IsA(mimeType, mediatype.Text):
 		return Text
 	}
 	return Thumbnail

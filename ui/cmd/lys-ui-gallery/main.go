@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/component"
 	"github.com/stubbedev/lys/ui/ui"
@@ -642,7 +643,7 @@ func (g *gallery) demos(send func(galleryMsg)) []demo {
 			ui.InputGroup(ui.Entry().Placeholder("Search...")).
 				Prepend(ui.Symbol(widget.SymbolSearch, 16)).Append(ui.Label("12 results")),
 			ui.InputGroup(ui.Entry().Text("example.com")).
-				Prepend(ui.Label("https://")).
+				Prepend(ui.Label(urischeme.HTTPS)).
 				Append(ui.Button(ui.Label("Copy"), 0, 0).Classes(css.Ghost, css.Small))),
 		section("Input OTP", ui.InputOTP(widget.OTPDigits, 3, 3)),
 		section("Item", ui.Aligned(ui.Column(

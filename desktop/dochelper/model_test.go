@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // A model's format is known by its name's extension, in any case, and
@@ -51,19 +52,19 @@ func TestAModelFileIsKnownByItsNameAndType(t *testing.T) {
 		{"cube.stl", "model/x.stl-binary", true},
 		{"cube.glb", "model/gltf-binary", true},
 		{"cube.gltf", "model/gltf+json", true},
-		{"scan.ply", "text/plain", true},
+		{"scan.ply", mediatype.Text, true},
 		{"scan.ply", mime.Unknown, true},
-		{"layer.usda", "text/plain", true},
+		{"layer.usda", mediatype.Text, true},
 		{"layer.usdc", mime.Unknown, true},
-		{"pkg.usdz", "application/zip", true},
+		{"pkg.usdz", mediatype.Zip, true},
 		{"pkg.usdz", "model/vnd.usdz+zip", true},
-		{"scene.dae", "application/xml", true},
+		{"scene.dae", mediatype.XML, true},
 		{"scene.dae", "model/vnd.collada+xml", true},
-		{"scene.dae", "image/png", false},
+		{"scene.dae", mediatype.PNG, false},
 		{"shot.abc", mime.Unknown, true},
 		{"tune.abc", "text/vnd.abc", false},
 		{"cube.obj", "application/x-object", false},
-		{"layer.usda", "application/zip", false},
+		{"layer.usda", mediatype.Zip, false},
 		{"cube.png", "model/obj", false},
 		{"cube", "model/obj", false},
 	} {
@@ -71,7 +72,7 @@ func TestAModelFileIsKnownByItsNameAndType(t *testing.T) {
 			t.Errorf("ModelFile(%s, %s) = %v, want %v", c.path, c.mimeType, got, c.want)
 		}
 	}
-	for mimeType, want := range map[string]bool{"model/obj": true, "model/x.stl-binary": true, "model/vnd.usdz+zip": true, "model/mtl": false, "text/plain": false} {
+	for mimeType, want := range map[string]bool{"model/obj": true, "model/x.stl-binary": true, "model/vnd.usdz+zip": true, "model/mtl": false, mediatype.Text: false} {
 		if got := IsModel(db, mimeType); got != want {
 			t.Errorf("IsModel(%s) = %v, want %v", mimeType, got, want)
 		}

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wlr"
@@ -52,7 +53,7 @@ func TestReadOfferTextRoundtripsASmallPayload(t *testing.T) {
 		wait = fdtest.Stream(t, fd, []byte("pasted text"))
 		return nil
 	}
-	text, err := readOfferText(t, receive, map[string]bool{"text/plain;charset=utf-8": true})
+	text, err := readOfferText(t, receive, map[string]bool{mediatype.UTF8Text: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +76,7 @@ func TestReadOfferTextRefusesAnOversizePeer(t *testing.T) {
 		wait = fdtest.Stream(t, fd, payload)
 		return nil
 	}
-	text, err := readOfferText(t, receive, map[string]bool{"text/plain": true})
+	text, err := readOfferText(t, receive, map[string]bool{mediatype.Text: true})
 	if !errors.Is(err, xfer.ErrTooLarge) {
 		t.Fatalf("read = %v, want xfer.ErrTooLarge", err)
 	}
@@ -97,7 +98,7 @@ func TestReadOfferTextCutsOffASilentPeer(t *testing.T) {
 		return nil
 	}
 	ch := make(chan error, 1)
-	c.fetchText(selectionView{receive: receive, mimes: map[string]bool{"text/plain": true}}, transfer.TextMimes(), bytesToString,
+	c.fetchText(selectionView{receive: receive, mimes: map[string]bool{mediatype.Text: true}}, transfer.TextMimes(), bytesToString,
 		func(_ string, err error) { ch <- err })
 	if err := waittest.For(t, ch, "the silent peer's read to time out"); !errors.Is(err, xfer.ErrTimeout) {
 		t.Fatalf("read = %v, want xfer.ErrTimeout", err)
@@ -113,7 +114,7 @@ func TestReadReturnsBeforeASilentPeerAndStopEndsIt(t *testing.T) {
 		return nil
 	}
 	delivered := make(chan error, 1)
-	c.fetchText(selectionView{receive: receive, mimes: map[string]bool{"text/plain": true}}, transfer.TextMimes(), bytesToString,
+	c.fetchText(selectionView{receive: receive, mimes: map[string]bool{mediatype.Text: true}}, transfer.TextMimes(), bytesToString,
 		func(_ string, err error) { delivered <- err })
 	if receives != 1 {
 		t.Fatalf("receive ran %d times before the read returned, want the request out", receives)
@@ -137,7 +138,7 @@ func TestReadsPastTheBoundAreRefused(t *testing.T) {
 		fdtest.HoldSilent(t, fd)
 		return nil
 	}
-	view := selectionView{receive: receive, mimes: map[string]bool{"text/plain": true}}
+	view := selectionView{receive: receive, mimes: map[string]bool{mediatype.Text: true}}
 	for range xfer.MaxTransfers {
 		c.fetchText(view, transfer.TextMimes(), bytesToString, func(string, error) {})
 	}
@@ -161,7 +162,7 @@ func TestSendToAStuckConsumerIsBounded(t *testing.T) {
 	c.content = transfer.Text(string(bytes.Repeat([]byte("p"), 1<<20)))
 	r, w := fdtest.RawPipe(t)
 	defer r.Close()
-	c.HandleDataSourceSend(wl.DataSourceSendEvent{MimeType: transfer.MimeText, Fd: w})
+	c.HandleDataSourceSend(wl.DataSourceSendEvent{MimeType: mediatype.UTF8Text, Fd: w})
 	c.Stop()
 }
 
@@ -170,7 +171,7 @@ func TestPrimarySendToAStuckConsumerIsBounded(t *testing.T) {
 	c.primaryContent = transfer.Text(string(bytes.Repeat([]byte("p"), 1<<20)))
 	r, w := fdtest.RawPipe(t)
 	defer r.Close()
-	c.HandleZwpPrimarySelectionSourceV1Send(wlr.ZwpPrimarySelectionSourceV1SendEvent{MimeType: transfer.MimeText, Fd: w})
+	c.HandleZwpPrimarySelectionSourceV1Send(wlr.ZwpPrimarySelectionSourceV1SendEvent{MimeType: mediatype.UTF8Text, Fd: w})
 	c.Stop()
 }
 
@@ -179,7 +180,7 @@ func TestSendDeadlineEndsAStuckConsumer(t *testing.T) {
 	c.timeout = shortTransferTimeout
 	c.content = transfer.Text(string(bytes.Repeat([]byte("p"), 1<<20)))
 	data := fdtest.Receive(t, func(w uintptr) {
-		c.HandleDataSourceSend(wl.DataSourceSendEvent{MimeType: transfer.MimeText, Fd: w})
+		c.HandleDataSourceSend(wl.DataSourceSendEvent{MimeType: mediatype.UTF8Text, Fd: w})
 	})
 	if len(data) == 0 {
 		t.Error("the consumer read nothing before EOF")
@@ -193,7 +194,7 @@ func TestSendToAClosedConsumerEndsOnEPIPE(t *testing.T) {
 	c.content = transfer.Text("nobody reads this")
 	r, w := fdtest.RawPipe(t)
 	r.Close()
-	c.HandleDataSourceSend(wl.DataSourceSendEvent{MimeType: transfer.MimeText, Fd: w})
+	c.HandleDataSourceSend(wl.DataSourceSendEvent{MimeType: mediatype.UTF8Text, Fd: w})
 	c.Stop()
 }
 
@@ -242,19 +243,19 @@ func TestSendHandlersCloseTheirFds(t *testing.T) {
 		t.Helper()
 		fdtest.Receive(t, func(w uintptr) { send(mime, w) })
 	}
-	request(sends[0], transfer.MimeText)
+	request(sends[0], mediatype.UTF8Text)
 	before := fdtest.Own(t)
 	const events = 16
 	for range events {
 		for _, send := range sends {
-			request(send, transfer.MimeText)
-			request(send, "image/png")
+			request(send, mediatype.UTF8Text)
+			request(send, mediatype.PNG)
 		}
 	}
 	c.Stop()
 	for range events {
 		for _, send := range sends {
-			request(send, transfer.MimeText)
+			request(send, mediatype.UTF8Text)
 		}
 	}
 	fdtest.RequireNoneBeyond(t, before, "serving, refusing and stopping send requests")

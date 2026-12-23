@@ -3,6 +3,8 @@ package openconnect
 import (
 	"net/http"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // Array Networks sign-in, the shortest of the family; the
@@ -32,7 +34,7 @@ func (a *attempt) array() (signIn, error) {
 
 	r, err := a.client.do(a.ctx, request{
 		method:  http.MethodPost,
-		url:     "https://" + a.profile.Gateway + "/prx/000/http/localhost/login",
+		url:     urischeme.HTTPS + a.profile.Gateway + "/prx/000/http/localhost/login",
 		body:    arrayRequestBody(username, password),
 		timeout: loginTimeout,
 	})

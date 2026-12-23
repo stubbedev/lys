@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/lib/xcursor"
@@ -390,7 +391,7 @@ func TestCursorReadForAnOldShapeShowsTheNewOne(t *testing.T) {
 
 func TestFileCursorReadsStayOffTheLoop(t *testing.T) {
 	r := newCursorRig(t)
-	const cursor = fileCursorPrefix + "/x/c.cur#1,2,text"
+	const cursor = urischeme.AnyFile + "/x/c.cur#1,2,text"
 	if err := r.s.SetCursor(cursor); err != nil {
 		t.Fatal(err)
 	}

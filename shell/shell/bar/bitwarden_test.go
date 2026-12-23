@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -496,10 +497,10 @@ func TestBitwardenCopy(t *testing.T) {
 		t.Fatalf("%d copies, reads %q", len(*copies), v.reads)
 	}
 	pw, user := (*copies)[0], (*copies)[1]
-	if b, _ := pw.content.Bytes("text/plain"); string(b) != "pw1" || !clipboard.IsSensitive(pw.content.Mimes) || pw.ttl != 30*time.Second {
+	if b, _ := pw.content.Bytes(mediatype.Text); string(b) != "pw1" || !clipboard.IsSensitive(pw.content.Mimes) || pw.ttl != 30*time.Second {
 		t.Errorf("password copy %q, mimes %v, ttl %v", b, pw.content.Mimes, pw.ttl)
 	}
-	if b, _ := user.content.Bytes("text/plain"); string(b) != "ada" || clipboard.IsSensitive(user.content.Mimes) || user.ttl != 0 {
+	if b, _ := user.content.Bytes(mediatype.Text); string(b) != "ada" || clipboard.IsSensitive(user.content.Mimes) || user.ttl != 0 {
 		t.Errorf("username copy %q, mimes %v, ttl %v", b, user.content.Mimes, user.ttl)
 	}
 	cfg.Bitwarden.ClipboardClear = 0
@@ -537,7 +538,7 @@ func TestBitwardenReprompt(t *testing.T) {
 	if len(*copies) != 2 || page(view) != bwPageVault {
 		t.Fatalf("right password: %d copies, page %s", len(*copies), page(view))
 	}
-	if b, _ := (*copies)[1].content.Bytes("text/plain"); string(b) != "pw2" || !slices.Equal(v.reads, []string{"2 0 ", "2 1 wrong", "2 1 hunter2"}) {
+	if b, _ := (*copies)[1].content.Bytes(mediatype.Text); string(b) != "pw2" || !slices.Equal(v.reads, []string{"2 0 ", "2 1 wrong", "2 1 hunter2"}) {
 		t.Errorf("copied %q after reads %q", b, v.reads)
 	}
 }

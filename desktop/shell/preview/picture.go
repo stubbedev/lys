@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/lib/exif"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	uidoc "github.com/stubbedev/lys/ui/document"
 )
@@ -28,10 +29,6 @@ type Memory struct {
 	Name string
 	Read func() ([]byte, error)
 }
-
-// anyPicture is the type of a picture whose format is not known yet,
-// which names the picture icon.
-const anyPicture = "image/*"
 
 // markdownPictures decodes the pictures a Markdown file shows, from the
 // folder the file is in, within the pictures' budget: one off the loop
@@ -75,7 +72,7 @@ func (m *markdownPictures) load(destination string) (image.Image, image.Point) {
 	if err != nil {
 		return nil, image.Point{}
 	}
-	c := m.pics.hold(m.ctx, decoding{info: Info{Type: anyPicture}, name: path, need: need, orient: func() exif.Orientation { return imagedecode.Orientation(path) }, decode: func() (imagedecode.Decoded, error) {
+	c := m.pics.hold(m.ctx, decoding{info: Info{Type: mediatype.AnyImage}, name: path, need: need, orient: func() exif.Orientation { return imagedecode.Orientation(path) }, decode: func() (imagedecode.Decoded, error) {
 		return imagedecode.OpenOffHeap(&m.pics.mem, path)
 	}})
 	if c.renderer != Image || c.picture.img == nil {
@@ -265,9 +262,9 @@ func (p *Pictures) holdStandIn(ctx context.Context, d decoding, fit image.Point)
 func loadMemory(ctx context.Context, src Sources, m Memory, page int) Content {
 	data, err := m.Read()
 	if err != nil {
-		return failed(Info{Type: anyPicture}, Unreadable, fmt.Errorf("preview: reading the picture %q: %w", m.Name, err))
+		return failed(Info{Type: mediatype.AnyImage}, Unreadable, fmt.Errorf("preview: reading the picture %q: %w", m.Name, err))
 	}
-	info := Info{Type: anyPicture, Size: int64(len(data))}
+	info := Info{Type: mediatype.AnyImage, Size: int64(len(data))}
 	b := pictureBytes{name: m.Name, r: bytes.NewReader(data), size: info.Size}
 	if page > 0 {
 		return b.counted(b.loadPage(ctx, src, info, page))

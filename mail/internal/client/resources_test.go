@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/resources"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
@@ -38,7 +39,7 @@ func TestTheDesktopFileStartsTheClientMatchedToItsWindow(t *testing.T) {
 	if got := kf.List(desktopentry.DesktopGroup, "Categories"); !slices.Contains(got, "Email") {
 		t.Errorf("Categories= lists %v, want Email among them", got)
 	}
-	if got := kf.List(desktopentry.DesktopGroup, "MimeType"); !slices.Equal(got, []string{"x-scheme-handler/mailto"}) {
+	if got := kf.List(desktopentry.DesktopGroup, "MimeType"); !slices.Equal(got, []string{mediatype.MailtoLink}) {
 		t.Errorf("MimeType= lists %v, want the mailto: handler alone", got)
 	}
 }

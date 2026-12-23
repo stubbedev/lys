@@ -11,29 +11,20 @@ import (
 	"bytes"
 	"io"
 	"slices"
-)
 
-// Well-known mime types.
-const (
-	MimeText    = "text/plain;charset=utf-8"
-	MimeURIList = "text/uri-list"
-	MimeHTML    = "text/html"
-	MimePNG     = "image/png"
-	MimeJPEG    = "image/jpeg"
-	MimeWebP    = "image/webp"
-	MimeGIF     = "image/gif"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 var textMimes = [...]string{
-	MimeText,
+	mediatype.UTF8Text,
 	"UTF8_STRING",
-	"text/plain",
+	mediatype.Text,
 	"COMPOUND_TEXT",
 	"TEXT",
 	"STRING",
 }
 
-var imageMimes = [...]string{MimePNG, MimeWebP, MimeJPEG, MimeGIF}
+var imageMimes = [...]string{mediatype.PNG, mediatype.WebP, mediatype.JPEG, mediatype.GIF}
 
 // TextMimes are the text types offered and accepted, best first: the
 // X11 atoms after the mime types, for clients bridged through

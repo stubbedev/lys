@@ -11,10 +11,10 @@ import (
 	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/app"
-	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -81,7 +81,7 @@ func (p *selectionPeer) closeFds() {
 func (p *selectionPeer) announce() {
 	device := p.device.Load()
 	p.f.send(device, dataDeviceEventDataOffer, serverOfferID)
-	p.f.sendString(serverOfferID, dataOfferEventOffer, transfer.MimeText)
+	p.f.sendString(serverOfferID, dataOfferEventOffer, mediatype.UTF8Text)
 	p.f.send(device, dataDeviceEventSelection, serverOfferID)
 }
 
@@ -133,7 +133,7 @@ func awaitOffer(t *testing.T, a *app.Application, clip *app.Clipboard) {
 	offered := make(chan struct{})
 	var once sync.Once
 	stop := a.Every(time.Millisecond, func() {
-		if clip.Offers(transfer.MimeText) {
+		if clip.Offers(mediatype.UTF8Text) {
 			once.Do(func() { close(offered) })
 		}
 	})

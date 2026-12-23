@@ -17,6 +17,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // Marks are the styles a run of text combines.
@@ -63,13 +65,13 @@ func ParseLink(s string) (Link, error) {
 		return Link{url: u.String()}, nil
 	}
 	if a, err := mail.ParseAddress(s); err == nil && a.Address == s {
-		return Link{url: "mailto:" + s}, nil
+		return Link{url: urischeme.Mailto + s}, nil
 	}
 	host, _, _ := strings.Cut(s, "/")
 	if !strings.Contains(host, ".") || strings.ContainsAny(host, "@:") {
 		return Link{}, fmt.Errorf("the link %q: %w", s, ErrLink)
 	}
-	return ParseLink("https://" + s)
+	return ParseLink(urischeme.HTTPS + s)
 }
 
 // String is the link's address, "" for none.
@@ -81,7 +83,7 @@ func (l Link) IsZero() bool { return l.url == "" }
 // shown is the link as a person reads it: a mail address without its
 // scheme.
 func (l Link) shown() string {
-	if addr, ok := strings.CutPrefix(l.url, "mailto:"); ok {
+	if addr, ok := strings.CutPrefix(l.url, urischeme.Mailto); ok {
 		return addr
 	}
 	return l.url

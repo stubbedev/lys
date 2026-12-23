@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/files/internal/files"
 	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }
@@ -45,7 +46,7 @@ func TestHelpAndVersionShowNothing(t *testing.T) {
 }
 
 func TestWhatTheCommandDoesNotTakeIsAUsageError(t *testing.T) {
-	for _, args := range [][]string{{"--bogus"}, {"https://example.org/"}, {"mtp://"}, {"trash://host/x"}, {"docs", ""}} {
+	for _, args := range [][]string{{"--bogus"}, {"https://example.org/"}, {urischeme.MTP}, {"trash://host/x"}, {"docs", ""}} {
 		stdout, stderr, code, runs := runCaptured(t, args...)
 		if code != appcli.Misused || stdout != "" || !strings.HasPrefix(stderr, "error: ") || runs != nil {
 			t.Errorf("lys-files %q: code %d stdout %q stderr %q runs %v", args, code, stdout, stderr, runs)

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/debug"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
@@ -314,7 +315,7 @@ func (c *Clipboard) ReadImageBytes(done func(data []byte, mime string, err error
 // ReadURIs delivers the selection's uri list - files a file manager
 // copied, say; transfer.FilePaths keeps the local ones - as Read does.
 func (c *Clipboard) ReadURIs(done func([]string, error)) {
-	c.fetch(c.regularView(), []string{transfer.MimeURIList}, func(data []byte, _ string, err error) func() {
+	c.fetch(c.regularView(), []string{mediatype.URIList}, func(data []byte, _ string, err error) func() {
 		uris := transfer.ParseURIList(data)
 		return func() { done(uris, err) }
 	})
@@ -322,7 +323,7 @@ func (c *Clipboard) ReadURIs(done func([]string, error)) {
 
 // ReadHTML delivers the selection's formatted text as HTML, as Read does.
 func (c *Clipboard) ReadHTML(done func(string, error)) {
-	c.fetchText(c.regularView(), []string{transfer.MimeHTML}, transfer.DecodeHTML, done)
+	c.fetchText(c.regularView(), []string{mediatype.HTML}, transfer.DecodeHTML, done)
 }
 
 // ReadPrimary delivers the current primary selection as text. It fails

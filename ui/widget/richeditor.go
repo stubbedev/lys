@@ -8,8 +8,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/text"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/ui/internal/style"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget/richtext"
@@ -798,7 +800,7 @@ func (e *RichEditor) SetLink(l richtext.Link) {
 // a mail address without its scheme.
 func linkText(l richtext.Link) string {
 	s := l.String()
-	if addr, ok := strings.CutPrefix(s, "mailto:"); ok {
+	if addr, ok := strings.CutPrefix(s, urischeme.Mailto); ok {
 		return addr
 	}
 	return s
@@ -849,13 +851,13 @@ func (e *RichEditor) InsertDocument(frag richtext.Doc) {
 // PasteMimes implements ContentPaster: formatted text first, then
 // plain.
 func (e *RichEditor) PasteMimes() []string {
-	return append([]string{transfer.MimeHTML}, transfer.TextMimes()...)
+	return append([]string{mediatype.HTML}, transfer.TextMimes()...)
 }
 
 // PasteContent implements ContentPaster: HTML pastes formatted, any
 // other text plain.
 func (e *RichEditor) PasteContent(mime string, data []byte) {
-	if mime != transfer.MimeHTML {
+	if mime != mediatype.HTML {
 		e.Insert(string(data))
 		return
 	}

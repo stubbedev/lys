@@ -7,12 +7,9 @@ import (
 	"strconv"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
-
-// cursorFilePrefix marks a cursor request that asks for a file cursor
-// (CSS cursor: url()): `file:<path>#<x>,<y>`, the hotspot CSS named.
-const cursorFilePrefix = "file:"
 
 // CSSCursorOf returns the cursor the stylesheet asks for over w: an
 // xcursor shape name the session resolves ("pointer", "ns-resize",
@@ -37,7 +34,7 @@ func cssCursorRequest(spec style.CursorSpec) string {
 	if spec.URL == "" {
 		return spec.Name
 	}
-	req := cursorFilePrefix + spec.URL + "#" + strconv.Itoa(spec.HotX) + "," + strconv.Itoa(spec.HotY)
+	req := urischeme.AnyFile + spec.URL + "#" + strconv.Itoa(spec.HotX) + "," + strconv.Itoa(spec.HotY)
 	if spec.Name != "" {
 		req += "," + spec.Name
 	}

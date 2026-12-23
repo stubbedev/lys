@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/media/demux"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mail/bodyview"
 	"github.com/stubbedev/lys/ui/media"
 )
@@ -274,7 +275,7 @@ func Load(ctx context.Context, src Sources, req Request) Content {
 			return failed(Info{Type: src.MIME.TypeByName(req.Path)}, Unreadable, err)
 		case got.Listed != nil:
 			l := got.Listed
-			info := Info{Type: folderType, Description: src.MIME.Comment(folderType), Dir: true, Modified: l.Modified}
+			info := Info{Type: mediatype.Directory, Description: src.MIME.Comment(mediatype.Directory), Dir: true, Modified: l.Modified}
 			return Content{info: info, renderer: Folder, folder: folderStats{items: l.Items, bytes: l.Bytes, bytesMore: l.Partial}}
 		}
 		req.Path = got.Local
@@ -307,7 +308,7 @@ func loadImage(ctx context.Context, src Sources, req Request, info Info) Content
 	if thumbnail.IsConfined(src.MIME, info.Type) {
 		return loadConfined(ctx, src, shownFile{path: req.Path, info: info}, exif.TopLeft)
 	}
-	if !src.MIME.IsA(info.Type, svgType) {
+	if !src.MIME.IsA(info.Type, mediatype.SVG) {
 		return loadPictureFile(ctx, src, req, info)
 	}
 	if c, ok := loadSVG(ctx, src.Pictures, req, info); ok {
@@ -361,9 +362,6 @@ func loadTextOr(ctx context.Context, src Sources, req Request, info Info) Conten
 	}
 	return loadThumbnail(ctx, src.Thumbnails, req, info)
 }
-
-// folderType is a folder's MIME type.
-const folderType = "inode/directory"
 
 // fetch makes the file or folder at the network location loc readable
 // through src.
@@ -441,7 +439,7 @@ func loadText(db *mime.Database, path string, info Info) (Content, bool) {
 	case !ok:
 		return Content{}, false
 	}
-	if !cut && db.IsA(info.Type, jsonType) {
+	if !cut && db.IsA(info.Type, mediatype.JSON) {
 		if formatted, ok := formatJSON(text); ok {
 			text = formatted
 		}

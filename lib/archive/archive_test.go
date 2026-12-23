@@ -23,6 +23,8 @@ import (
 	"github.com/klauspost/compress/zstd"
 	"github.com/ulikunitz/xz"
 	"github.com/ulikunitz/xz/lzma"
+
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // stamp is when every entry the tests write was modified.
@@ -749,7 +751,7 @@ func TestKindOfType(t *testing.T) {
 	if k, ok := KindOfType("application/x-compressed-tar"); !ok || k != (Kind{Format: Tar, Codec: Gzip}) {
 		t.Errorf("a compressed tar: %v %v", k, ok)
 	}
-	if _, ok := KindOfType("text/plain"); ok {
+	if _, ok := KindOfType(mediatype.Text); ok {
 		t.Error("text/plain names an archive")
 	}
 }
@@ -800,8 +802,8 @@ func TestStem(t *testing.T) {
 
 func TestOpensAsArchive(t *testing.T) {
 	for typ, want := range map[string]bool{
-		"application/zip": true, "application/x-compressed-tar": true, "application/gzip": true,
-		"application/epub+zip": false, "application/java-archive": false, "text/plain": false,
+		mediatype.Zip: true, "application/x-compressed-tar": true, mediatype.Gzip: true,
+		mediatype.EPUB: false, "application/java-archive": false, mediatype.Text: false,
 	} {
 		if got := OpensAsArchive(typ); got != want {
 			t.Errorf("OpensAsArchive(%q) = %v, want %v", typ, got, want)
@@ -1500,10 +1502,10 @@ func TestArchiveTypesAreSortedAndOneEach(t *testing.T) {
 			t.Errorf("OpensAsArchive(%q) = %v, want %v", e.name, !e.ownApp, !e.ownApp)
 		}
 	}
-	if _, ok := KindOfType("text/plain"); ok {
+	if _, ok := KindOfType(mediatype.Text); ok {
 		t.Error("text/plain names an archive kind")
 	}
-	if OpensAsArchive("text/plain") {
+	if OpensAsArchive(mediatype.Text) {
 		t.Error("text/plain opens as an archive")
 	}
 }

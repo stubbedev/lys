@@ -32,6 +32,7 @@ import (
 	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
 	"github.com/stubbedev/lys/lib/media/lpcm"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render/fonttest"
 	uidoc "github.com/stubbedev/lys/ui/document"
 	"github.com/stubbedev/lys/ui/widget"
@@ -44,13 +45,13 @@ import (
 func TestTheRicherTypesHaveTheirRenderers(t *testing.T) {
 	db := testDB(t)
 	for mimeType, want := range map[string]Renderer{
-		"image/svg+xml": Image, "image/heif": Image, "image/jxl": Image, "image/avif": Image, "text/markdown": Markdown, "text/csv": Table, "text/tab-separated-values": Table,
-		"application/zip": Archive, "application/x-tar": Archive, "application/x-compressed-tar": Archive,
+		mediatype.SVG: Image, "image/heif": Image, mediatype.JXL: Image, mediatype.AVIF: Image, mediatype.Markdown: Markdown, mediatype.CSV: Table, "text/tab-separated-values": Table,
+		mediatype.Zip: Archive, mediatype.Tar: Archive, "application/x-compressed-tar": Archive,
 		"application/x-bzip2-compressed-tar": Archive, "application/x-xz-compressed-tar": Archive, "application/x-lzma-compressed-tar": Archive,
-		"application/x-zstd-compressed-tar": Archive, "application/x-7z-compressed": Archive, "font/ttf": Font, "font/woff": Font, "font/woff2": Font, "font/collection": Font,
-		"application/json": Text, "application/x-desktop": Text,
-		"application/x-xz": Archive, "application/gzip": Archive, "application/vnd.rar": Archive, "application/x-cpio": Archive,
-		"application/epub+zip": Thumbnail, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": Thumbnail,
+		"application/x-zstd-compressed-tar": Archive, mediatype.SevenZip: Archive, mediatype.TTF: Font, mediatype.WOFF: Font, mediatype.WOFF2: Font, mediatype.FontCollection: Font,
+		mediatype.JSON: Text, "application/x-desktop": Text,
+		mediatype.XZ: Archive, mediatype.Gzip: Archive, "application/vnd.rar": Archive, "application/x-cpio": Archive,
+		mediatype.EPUB: Thumbnail, mediatype.XLSX: Thumbnail,
 	} {
 		if got := RendererFor(db, mimeType); got != want {
 			t.Errorf("RendererFor(%s) = %v, want %v", mimeType, got, want)

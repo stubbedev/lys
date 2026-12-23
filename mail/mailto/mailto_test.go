@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
@@ -32,8 +33,8 @@ func TestAMailtoURIReadsItsAddressesAndFields(t *testing.T) {
 func TestWhatIsNoMailtoURIIsRefused(t *testing.T) {
 	for _, uri := range []string{
 		"https://example.org", "ada@example.org", "mailto:not an address", "mailto:a@b?cc=nobody",
-		"mailto:a@b?subject=%0Abcc:x@y", "mailto:%ZZ", "mailto:a@b?body=%FF", "mailto:" + strings.Repeat("a", MaxURI),
-		"mailto:" + strings.Repeat("a@b,", MaxAddrs) + "c@d",
+		"mailto:a@b?subject=%0Abcc:x@y", "mailto:%ZZ", "mailto:a@b?body=%FF", urischeme.Mailto + strings.Repeat("a", MaxURI),
+		urischeme.Mailto + strings.Repeat("a@b,", MaxAddrs) + "c@d",
 	} {
 		if m, err := Parse(uri); err == nil {
 			t.Errorf("%.60q parsed as %+v", uri, m)

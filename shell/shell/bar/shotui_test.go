@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/clipboard/historybudget"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/apptest"
@@ -73,7 +74,7 @@ func TestEditorSaveWritesAndCopiesWithoutStallingTheLoop(t *testing.T) {
 	}
 	snap := apptest.On(a, clip.Entries)
 	defer snap.Release()
-	if entries := snap.Entries(); len(entries) != 1 || entries[0].Mime != transfer.MimePNG {
+	if entries := snap.Entries(); len(entries) != 1 || entries[0].Mime != mediatype.PNG {
 		t.Fatalf("the clipboard history holds %v, want the edited image as image/png", entries)
 	}
 }

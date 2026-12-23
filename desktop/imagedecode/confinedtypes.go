@@ -1,6 +1,10 @@
 package imagedecode
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/stubbedev/lys/lib/mediatype"
+)
 
 // confined are the picture formats decoded only in lys-docthumb, by
 // package imagedecode/confined, never in a long-running process: their
@@ -27,7 +31,7 @@ var confined = []struct {
 	{"image/x-hasselblad-3fr", []string{"3fr"}},
 	{"image/x-phaseone-iiq", []string{"iiq"}},
 	{"image/x-sigma-x3f", []string{"x3f"}},
-	{"image/vnd.microsoft.icon", []string{"ico"}},
+	{mediatype.ICO, []string{"ico"}},
 	{"image/x-win-bitmap", []string{"cur"}},
 	{"image/x-icns", []string{"icns"}},
 	{"image/x-exr", []string{"exr"}},

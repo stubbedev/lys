@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime/mimetest"
 	"github.com/stubbedev/lys/files/internal/locale"
 	"github.com/stubbedev/lys/lib/archive"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
@@ -191,7 +192,7 @@ func TestACompressedFileDecompressesBesideItself(t *testing.T) {
 func TestOpeningAnArchiveExtractsIt(t *testing.T) {
 	hs := newArchiveHarness(t)
 	hs.write(t, "pack.zip", zipped(t, "a.txt", "alpha"))
-	hs.write(t, "book.epub", zipped(t, "mimetype", "application/epub+zip"))
+	hs.write(t, "book.epub", zipped(t, "mimetype", mediatype.EPUB))
 	hs.open(hs.root)
 	hs.do(func() { hs.f.openFile(hs.path("pack.zip")) })
 	hs.settle()

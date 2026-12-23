@@ -12,7 +12,9 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/mediatype"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
@@ -97,7 +99,7 @@ func attach(t *testing.T, name, data string) mailapi.DraftFile {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = f.Close() })
-	return mailapi.DraftFile{Name: name, Type: "text/plain", Data: dbus.UnixFD(f.Fd())}
+	return mailapi.DraftFile{Name: name, Type: mediatype.Text, Data: dbus.UnixFD(f.Fd())}
 }
 
 var grace = []mailapi.Address{{Name: "Grace", Addr: "grace@navy.example"}}
@@ -281,7 +283,7 @@ func TestSendingWithoutASentFolderSaysSoAfterSending(t *testing.T) {
 func picture(t *testing.T, name, data, cid string) mailapi.DraftFile {
 	t.Helper()
 	f := attach(t, name, data)
-	f.Type, f.ContentID = "image/png", cid
+	f.Type, f.ContentID = mediatype.PNG, cid
 	return f
 }
 
@@ -308,7 +310,7 @@ func TestAPictureDraftedInlineStaysInlineAndIsSentDrawnNotListed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(resumed.Draft.HTML, "cid:"+catID) {
+	if !strings.Contains(resumed.Draft.HTML, urischeme.CID+catID) {
 		t.Errorf("the resumed draft's HTML %q no longer shows the picture", resumed.Draft.HTML)
 	}
 	for _, p := range saved.Parts {

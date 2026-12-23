@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/files/internal/locale"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -210,7 +211,7 @@ func (f *Files) openWith(sel []filebrowser.Entry) widget.MenuItem {
 func (f *Files) sharedType(sel []filebrowser.Entry) string {
 	shared := ""
 	for i, e := range sel {
-		mimeType := "inode/directory"
+		mimeType := mediatype.Directory
 		if !e.IsDir {
 			mimeType = f.cfg.Browser.MIME.TypeByName(e.Name())
 		}
@@ -240,7 +241,7 @@ func (f *Files) write(content transfer.Content) {
 
 // pasteMimes are the clipboard types a paste reads, best first: GNOME's
 // form, which says whether the files were cut, then a plain uri list.
-var pasteMimes = []string{filebrowser.GnomeCopiedFiles, transfer.MimeURIList}
+var pasteMimes = []string{filebrowser.GnomeCopiedFiles, mediatype.URIList}
 
 // errNothingToPaste is a clipboard that holds no local file.
 var errNothingToPaste = errors.New("the clipboard holds no file")
@@ -270,7 +271,7 @@ func parseClipped(mime string, data []byte) (clipped, error) {
 			return clipped{}, errNothingToPaste
 		}
 		return c, nil
-	case transfer.MimeURIList:
+	case mediatype.URIList:
 		paths := filebrowser.URILocations(transfer.ParseURIList(data))
 		if len(paths) == 0 {
 			return clipped{}, errNothingToPaste

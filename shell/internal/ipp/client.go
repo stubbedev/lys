@@ -24,6 +24,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // The CUPS scheduler's domain sockets, the default server where one
@@ -75,7 +77,7 @@ func NewClient(server string) *Client {
 	if !strings.Contains(server, ":") {
 		server += ":631"
 	}
-	c.base = "http://" + server
+	c.base = urischeme.HTTP + server
 	return c
 }
 
@@ -533,7 +535,7 @@ func (c *Client) do(ctx context.Context, path string, m Message, doc io.Reader) 
 	if err != nil {
 		return Message{}, err
 	}
-	req.Header.Set("Content-Type", "application/ipp")
+	req.Header.Set("Content-Type", mediatype.IPP)
 	res, err := c.http.Do(req)
 	if err != nil {
 		return Message{}, fmt.Errorf("ipp: %w", err)

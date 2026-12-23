@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/lib/exif"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/anim"
@@ -532,7 +533,7 @@ func (v *View) shownName() string {
 // the file's by its name, any picture for one held in memory.
 func (v *View) guessedType() string {
 	if v.memory != nil {
-		return anyPicture
+		return mediatype.AnyImage
 	}
 	return v.cfg.MIME.TypeByName(filepath.Base(v.path))
 }

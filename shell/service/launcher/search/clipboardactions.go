@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/mail"
@@ -123,7 +124,7 @@ var clipKinds = []*clipKind{
 		actions: func(c *ClipboardActions, number string) []Action {
 			title := i18n.T("launcher-clip-call", i18n.Str("number", number))
 			return []Action{
-				{Title: title, Icon: "ld-smartphone-symbolic", Run: func(context.Context) Outcome { return c.d.Env.open(title, "tel:"+number) }},
+				{Title: title, Icon: "ld-smartphone-symbolic", Run: func(context.Context) Outcome { return c.d.Env.open(title, urischeme.Tel+number) }},
 				copyAction(i18n.T("launcher-action-copy-number"), number),
 			}
 		},

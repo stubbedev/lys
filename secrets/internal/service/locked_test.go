@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/timerfd"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -52,7 +53,7 @@ func openSession(t *testing.T, conn *dbus.Conn) dbus.ObjectPath {
 }
 
 func plainSecret(sess dbus.ObjectPath, value string) Secret {
-	return Secret{Session: sess, Parameters: []byte{}, Value: []byte(value), ContentType: "text/plain"}
+	return Secret{Session: sess, Parameters: []byte{}, Value: []byte(value), ContentType: mediatype.Text}
 }
 
 func itemProps(label string) map[string]dbus.Variant {

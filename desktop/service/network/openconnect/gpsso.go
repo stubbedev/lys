@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // GlobalProtect SAML sign-in through the system browser.
@@ -118,7 +119,7 @@ func parseSAMLRequest(body string) *samlRequest {
 func isOpenableURL(payload string) bool {
 	trimmed := strings.TrimSpace(payload)
 	lower := asciiLower(trimmed)
-	return (strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "http://")) &&
+	return (strings.HasPrefix(lower, urischeme.HTTPS) || strings.HasPrefix(lower, urischeme.HTTP)) &&
 		strings.IndexFunc(trimmed, unicode.IsSpace) < 0
 }
 

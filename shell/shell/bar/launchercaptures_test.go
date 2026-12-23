@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/mime/mimetest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/ui/transfer"
 )
@@ -63,10 +64,10 @@ func TestCopyingAScreenshotOffersThePictureAndTheFile(t *testing.T) {
 	if err := l.Copy(context.Background(), cast); err != nil {
 		t.Fatal(err)
 	}
-	if len(put) != 2 || !put[0].Has("image/png") || !put[0].Has("text/uri-list") || put[1].Has("image/png") || !put[1].Has("text/uri-list") {
+	if len(put) != 2 || !put[0].Has(mediatype.PNG) || !put[0].Has(mediatype.URIList) || put[1].Has(mediatype.PNG) || !put[1].Has(mediatype.URIList) {
 		t.Fatalf("offered %v and %v", put[0].Mimes, put[1].Mimes)
 	}
-	if data, err := put[0].Bytes("image/png"); err != nil || !bytes.Equal(data, []byte("data of "+shot)) {
+	if data, err := put[0].Bytes(mediatype.PNG); err != nil || !bytes.Equal(data, []byte("data of "+shot)) {
 		t.Errorf("picture %q, %v", data, err)
 	}
 	refused := errors.New("no data device")

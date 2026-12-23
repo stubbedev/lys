@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/mime/mimetest"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 func linearGlobTypes(db *Database, name string) []string {
@@ -109,7 +110,7 @@ func TestOnlyGlobsBeyondALiteralSuffixArePatternMatched(t *testing.T) {
 	if !slices.Equal(complex, want) {
 		t.Errorf("pattern-matched globs = %q, want %q", complex, want)
 	}
-	if got := db.TypeByName("IMG_0001.JPG"); got != "image/jpeg" {
+	if got := db.TypeByName("IMG_0001.JPG"); got != mediatype.JPEG {
 		t.Errorf("TypeByName(IMG_0001.JPG) = %q, want image/jpeg", got)
 	}
 }

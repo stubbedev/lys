@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
@@ -342,7 +343,7 @@ func (hs *harness) pick(t *testing.T, name string) {
 	})
 }
 
-func (hs *harness) uri(rel string) string { return "file://" + filepath.Join(hs.root, rel) }
+func (hs *harness) uri(rel string) string { return urischeme.File + filepath.Join(hs.root, rel) }
 
 // key presses a key on the window with focus on focused (none for nil).
 func (hs *harness) key(sym xkb.Keysym, mods app.Mods, focused widget.Widget) {

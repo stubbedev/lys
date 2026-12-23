@@ -9,6 +9,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	cedc "github.com/stubbedev/lys/wm/internal/protocol/client/extdatacontrol"
 	cwdc "github.com/stubbedev/lys/wm/internal/protocol/client/wlrdatacontrol"
 	"github.com/stubbedev/lys/wm/internal/testclient"
@@ -91,16 +92,16 @@ func TestDataControlWatchesAndSetsTheClipboard(t *testing.T) {
 	}
 	a := join(t, h, "a")
 	a.seen(t, "a focused", func() bool { return slices.Contains(a.in.Log, "kb_enter a") })
-	copied := a.c.DataSource(map[string]string{"text/plain": "copied", "text/html": "<i>copied</i>"})
+	copied := a.c.DataSource(map[string]string{mediatype.Text: "copied", mediatype.HTML: "<i>copied</i>"})
 	if err := errors.Join(a.cb.Device.SetSelection(copied.Data, a.in.Serial), a.c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}
 	m.c.DispatchUntil("the copy seen by the manager", func() bool { return m.selection != nil })
-	if got := m.offers[m.selection].mimes; !slices.Equal(got, []string{"text/html", "text/plain"}) {
+	if got := m.offers[m.selection].mimes; !slices.Equal(got, []string{mediatype.HTML, mediatype.Text}) {
 		t.Fatalf("offered %v", got)
 	}
 	offer := m.selection
-	if got := m.c.Receive(func(fd int) error { return offer.Receive("text/plain", fd) }, a.c); got != "copied" {
+	if got := m.c.Receive(func(fd int) error { return offer.Receive(mediatype.Text, fd) }, a.c); got != "copied" {
 		t.Fatalf("the manager read %q", got)
 	}
 
@@ -109,11 +110,11 @@ func TestDataControlWatchesAndSetsTheClipboard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(src.Offer("text/plain"), m.dev.SetSelection(src), m.c.Display.Flush()); err != nil {
+	if err := errors.Join(src.Offer(mediatype.Text), m.dev.SetSelection(src), m.c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}
 	a.seen(t, "the managed selection offered to a", func() bool {
-		return a.cb.Selection != nil && slices.Equal(a.cb.Selection.Mimes, []string{"text/plain"})
+		return a.cb.Selection != nil && slices.Equal(a.cb.Selection.Mimes, []string{mediatype.Text})
 	})
 	var fds [2]int
 	if err := unix.Pipe2(fds[:], unix.O_CLOEXEC); err != nil {
@@ -121,7 +122,7 @@ func TestDataControlWatchesAndSetsTheClipboard(t *testing.T) {
 	}
 	r := os.NewFile(uintptr(fds[0]), "paste")
 	defer r.Close()
-	if err := errors.Join(a.cb.Selection.Data.Receive("text/plain", fds[1]), unix.Close(fds[1]), a.c.Display.Flush()); err != nil {
+	if err := errors.Join(a.cb.Selection.Data.Receive(mediatype.Text, fds[1]), unix.Close(fds[1]), a.c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}
 	m.c.DispatchUntil("the manager asked for its text", func() bool { return content.sent > 0 })
@@ -171,16 +172,16 @@ func TestWlrDataControlSeesThePrimarySelection(t *testing.T) {
 	}
 	a := join(t, h, "a")
 	a.seen(t, "a focused", func() bool { return slices.Contains(a.in.Log, "kb_enter a") })
-	selected := a.c.PrimarySource(map[string]string{"text/plain;charset=utf-8": "middle"})
+	selected := a.c.PrimarySource(map[string]string{mediatype.UTF8Text: "middle"})
 	if err := errors.Join(a.cb.Primaries.SetSelection(selected.Primary, a.in.Serial), a.c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}
 	c.DispatchUntil("the primary selection seen", func() bool { return w.primary != nil })
-	if !slices.Equal(w.mimes, []string{"text/plain;charset=utf-8"}) {
+	if !slices.Equal(w.mimes, []string{mediatype.UTF8Text}) {
 		t.Fatalf("offered %v", w.mimes)
 	}
 	offer := w.primary
-	if got := c.Receive(func(fd int) error { return offer.Receive("text/plain;charset=utf-8", fd) }, a.c); got != "middle" {
+	if got := c.Receive(func(fd int) error { return offer.Receive(mediatype.UTF8Text, fd) }, a.c); got != "middle" {
 		t.Fatalf("read %q", got)
 	}
 }
@@ -206,12 +207,12 @@ func TestDataControlSourcesAreUsedOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 		if reuse {
-			if err := errors.Join(src.Offer("text/plain"), m.dev.SetSelection(src), m.dev.SetSelection(src)); err != nil {
+			if err := errors.Join(src.Offer(mediatype.Text), m.dev.SetSelection(src), m.dev.SetSelection(src)); err != nil {
 				t.Fatal(err)
 			}
 			return rig{m.c, uint32(cedc.ExtDataControlDeviceV1ErrorUsedSource)}
 		}
-		if err := errors.Join(m.dev.SetSelection(src), src.Offer("text/plain")); err != nil {
+		if err := errors.Join(m.dev.SetSelection(src), src.Offer(mediatype.Text)); err != nil {
 			t.Fatal(err)
 		}
 		return rig{m.c, uint32(cedc.ExtDataControlSourceV1ErrorInvalidOffer)}
@@ -233,12 +234,12 @@ func TestDataControlSourcesAreUsedOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 		if reuse {
-			if err := errors.Join(src.Offer("text/plain"), dev.SetPrimarySelection(src), dev.SetSelection(src)); err != nil {
+			if err := errors.Join(src.Offer(mediatype.Text), dev.SetPrimarySelection(src), dev.SetSelection(src)); err != nil {
 				t.Fatal(err)
 			}
 			return rig{c, uint32(cwdc.ZwlrDataControlDeviceV1ErrorUsedSource)}
 		}
-		if err := errors.Join(dev.SetSelection(src), src.Offer("text/plain")); err != nil {
+		if err := errors.Join(dev.SetSelection(src), src.Offer(mediatype.Text)); err != nil {
 			t.Fatal(err)
 		}
 		return rig{c, uint32(cwdc.ZwlrDataControlSourceV1ErrorInvalidOffer)}

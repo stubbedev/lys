@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // Fortinet SSL VPN sign-in. The wire shapes come from
@@ -77,7 +78,7 @@ func (a *attempt) fortinet() (signIn, error) {
 
 		r, err := a.client.do(a.ctx, request{
 			method:  http.MethodPost,
-			url:     "https://" + a.profile.Gateway + "/remote/logincheck",
+			url:     urischeme.HTTPS + a.profile.Gateway + "/remote/logincheck",
 			body:    fortiRequestBody(answers, challenge),
 			timeout: loginTimeout,
 		})

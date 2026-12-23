@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/shell/internal/ipp"
 	"github.com/stubbedev/lys/shell/service/dnssd"
 )
@@ -25,7 +26,7 @@ const (
 // driverlessFormats are the document formats a printer prints without
 // a driver, one of which IPP Everywhere and AirPrint printers list in
 // their TXT pdl.
-var driverlessFormats = []string{"image/pwg-raster", "image/urf", "application/pdf"}
+var driverlessFormats = []string{"image/pwg-raster", "image/urf", mediatype.PDF}
 
 // fileQueueRow is Print to File's row.
 func fileQueueRow() queue {

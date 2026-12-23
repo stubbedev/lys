@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/lib/testbuild"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -37,9 +38,9 @@ type fakeHistory struct {
 func newFakeHistory() *fakeHistory {
 	return &fakeHistory{
 		entries: []Entry{
-			{ID: "3", Mime: "image/png", Kind: Image, Size: 1 << 20},
-			{ID: "2", Mime: "text/uri-list", Kind: Files, Pinned: true, Size: 9, Preview: "/a"},
-			{ID: "1", Mime: "text/plain", Kind: Text, Size: 5, Preview: "hello"},
+			{ID: "3", Mime: mediatype.PNG, Kind: Image, Size: 1 << 20},
+			{ID: "2", Mime: mediatype.URIList, Kind: Files, Pinned: true, Size: 9, Preview: "/a"},
+			{ID: "1", Mime: mediatype.Text, Kind: Text, Size: 5, Preview: "hello"},
 		},
 		contents: map[string]string{"3": strings.Repeat("\x89PNG", 1<<18), "2": "file:///a", "1": "hello"},
 		written:  make(chan error, 1),

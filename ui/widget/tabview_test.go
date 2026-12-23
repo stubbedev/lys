@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/anim"
@@ -94,7 +95,7 @@ func TestTabBarFollowsItsViewAndDropsMovePages(t *testing.T) {
 	if err != nil || string(data) != strconv.FormatUint(b.id, 10) {
 		t.Fatalf("drag payload %q, %v", data, err)
 	}
-	if bar.DragEnter([]string{"text/plain", TabMime}, Point{}) != TabMime {
+	if bar.DragEnter([]string{mediatype.Text, TabMime}, Point{}) != TabMime {
 		t.Error("the bar rejected a tab drag")
 	}
 	bar.Drop(TabMime, data, Point{X: 0, Y: 5})

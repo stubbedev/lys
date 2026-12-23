@@ -7,23 +7,24 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/lib/media/demux"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 var pictureSubtypes = map[string][]string{
-	"image/x-portable-anymap": {"image/x-portable-bitmap", "image/x-portable-graymap", "image/x-portable-pixmap"},
+	mediatype.PNM: {"image/x-portable-bitmap", "image/x-portable-graymap", "image/x-portable-pixmap"},
 }
 
 var containerTypes = map[demux.Format][]string{
-	demux.MP4:        {"video/mp4"},
-	demux.Matroska:   {"video/matroska", "video/x-matroska"},
-	demux.WebM:       {"video/webm"},
+	demux.MP4:        {mediatype.MP4},
+	demux.Matroska:   {"video/matroska", mediatype.Matroska},
+	demux.WebM:       {mediatype.WebM},
 	demux.Ogg:        nil,
 	demux.NativeFLAC: nil,
 	demux.MPEGAudio:  nil,
 	demux.WAV:        nil,
 	demux.AIFF:       nil,
 	demux.CAF:        nil,
-	demux.AVI:        {"video/vnd.avi", "video/x-msvideo"},
+	demux.AVI:        {"video/vnd.avi", mediatype.AVI},
 }
 
 func MimeTypes() []string {

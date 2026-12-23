@@ -3,6 +3,7 @@ package widget
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/transfer"
 )
@@ -63,7 +64,7 @@ func TestRouterDragEnterByMime(t *testing.T) {
 	r := &Router{Root: root}
 
 	t.Run("the panel decides by mime", func(t *testing.T) {
-		mime := r.DragEnter([]string{"application/x-lys-ui-tile", "text/plain"}, Point{X: 5, Y: 5})
+		mime := r.DragEnter([]string{"application/x-lys-ui-tile", mediatype.Text}, Point{X: 5, Y: 5})
 		if mime != "application/x-lys-ui-tile" {
 			t.Fatalf("accepted = %q, want the tile mime", mime)
 		}
@@ -79,7 +80,7 @@ func TestRouterDragEnterByMime(t *testing.T) {
 	})
 
 	t.Run("an empty mime rejects and skips the highlight", func(t *testing.T) {
-		mime := r.DragEnter([]string{"text/plain"}, Point{X: 25, Y: 5})
+		mime := r.DragEnter([]string{mediatype.Text}, Point{X: 25, Y: 5})
 		if mime != "" {
 			t.Fatalf("rejected mime = %q, want empty", mime)
 		}
@@ -212,14 +213,14 @@ func (p *actionPanel) DropAs(mime string, data []byte, point Point, how Dropped)
 // An ActionDropper hears the drop with how it finished, in place of
 // Dropper's Drop.
 func TestRouterHandsAnActionDropperHowTheDropFinished(t *testing.T) {
-	p := &actionPanel{nat: Size{W: 20, H: 20}, mime: "text/uri-list"}
+	p := &actionPanel{nat: Size{W: 20, H: 20}, mime: mediatype.URIList}
 	root := NewBox(Row, 0, 0).Append(p, false)
 	SizeWithin(root, Size{W: 100, H: 100})
 	root.Arrange(render.Rect{X: 0, Y: 0, W: 20, H: 20})
 	r := &Router{Root: root}
-	r.DragEnter([]string{"text/uri-list"}, Point{X: 5, Y: 5})
+	r.DragEnter([]string{mediatype.URIList}, Point{X: 5, Y: 5})
 	deliver := r.BeginDrop()
-	deliver("text/uri-list", []byte("file:///a"), Point{X: 5, Y: 5}, Dropped{Action: transfer.ActionMove, Own: true})
+	deliver(mediatype.URIList, []byte("file:///a"), Point{X: 5, Y: 5}, Dropped{Action: transfer.ActionMove, Own: true})
 	if len(p.how) != 1 || p.how[0] != (Dropped{Action: transfer.ActionMove, Own: true}) || string(p.dropData) != "file:///a" || p.drops != 0 {
 		t.Errorf("the panel heard %+v with %q and %d plain drops, want one move of its own drag as DropAs", p.how, p.dropData, p.drops)
 	}

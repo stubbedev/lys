@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 func fixture(t *testing.T) *Database {
@@ -42,11 +44,11 @@ func fixture(t *testing.T) *Database {
 func TestTypeByName(t *testing.T) {
 	db := fixture(t)
 	for name, want := range map[string]string{
-		"/home/u/me.png":    "image/png",
-		"/home/u/ME.PNG":    "image/png",
-		"notes.txt":         "text/plain",
+		"/home/u/me.png":    mediatype.PNG,
+		"/home/u/ME.PNG":    mediatype.PNG,
+		"notes.txt":         mediatype.Text,
 		"src.tar.gz":        "application/x-compressed-tar",
-		"plain.gz":          "application/gzip",
+		"plain.gz":          mediatype.Gzip,
 		"Makefile":          "text/x-makefile",
 		"README.md":         "text/x-readme",
 		"code.C":            "text/x-csrc",
@@ -67,9 +69,9 @@ func TestTypeByName(t *testing.T) {
 func TestFileIcon(t *testing.T) {
 	db := fixture(t)
 	for mimeType, want := range map[string]string{
-		"image/png":  "ld-file-image-symbolic",
-		"text/plain": "ld-file-text-symbolic",
-		"video/mp4":  "ld-file-play-symbolic",
+		mediatype.PNG:  "ld-file-image-symbolic",
+		mediatype.Text: "ld-file-text-symbolic",
+		mediatype.MP4:  "ld-file-play-symbolic",
 	} {
 		if got := db.FileIcon(mimeType); got != want {
 			t.Errorf("FileIcon(%q) = %q, want %q", mimeType, got, want)
@@ -101,21 +103,21 @@ func TestIsA(t *testing.T) {
 		mime, base string
 		want       bool
 	}{
-		{"image/png", "image/png", true},
-		{"application/x-compressed-tar", "application/gzip", true},
+		{mediatype.PNG, mediatype.PNG, true},
+		{"application/x-compressed-tar", mediatype.Gzip, true},
 		// Transitively, through application/xml.
-		{"image/svg+xml", "text/plain", true},
+		{mediatype.SVG, mediatype.Text, true},
 		// Aliases resolve on either side.
-		{"video/matroska", "video/x-matroska", true},
-		{"video/x-matroska", "video/matroska", true},
+		{"video/matroska", mediatype.Matroska, true},
+		{mediatype.Matroska, "video/matroska", true},
 		// The implicit roots.
-		{"text/x-csrc", "text/plain", true},
-		{"image/png", "application/octet-stream", true},
-		{"inode/directory", "application/octet-stream", false},
+		{"text/x-csrc", mediatype.Text, true},
+		{mediatype.PNG, mediatype.Bytes, true},
+		{mediatype.Directory, mediatype.Bytes, false},
 		// Not the other way round, and not across families.
-		{"application/gzip", "application/x-compressed-tar", false},
-		{"image/png", "text/plain", false},
-		{"image/png", "image/jpeg", false},
+		{mediatype.Gzip, "application/x-compressed-tar", false},
+		{mediatype.PNG, mediatype.Text, false},
+		{mediatype.PNG, mediatype.JPEG, false},
 	} {
 		if got := db.IsA(c.mime, c.base); got != c.want {
 			t.Errorf("IsA(%q, %q) = %v, want %v", c.mime, c.base, got, c.want)
@@ -149,24 +151,24 @@ func TestComment(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(first, "image/jpeg", `<?xml version="1.0" encoding="utf-8"?>
+	write(first, mediatype.JPEG, `<?xml version="1.0" encoding="utf-8"?>
 <mime-type xmlns="http://www.freedesktop.org/standards/shared-mime-info" type="image/jpeg">
   <comment xml:lang="de">JPEG-Bild</comment>
   <comment>JPEG image</comment>
 </mime-type>`)
-	write(second, "image/jpeg", `<mime-type type="image/jpeg"><comment>later</comment></mime-type>`)
-	write(second, "video/x-matroska", `<mime-type type="video/x-matroska"><comment>Matroska video</comment></mime-type>`)
+	write(second, mediatype.JPEG, `<mime-type type="image/jpeg"><comment>later</comment></mime-type>`)
+	write(second, mediatype.Matroska, `<mime-type type="video/x-matroska"><comment>Matroska video</comment></mime-type>`)
 	if err := os.WriteFile(filepath.Join(first, "mime", "aliases"), []byte("video/matroska video/x-matroska\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	db := Load([]string{first, second})
-	for typ, want := range map[string]string{"image/jpeg": "JPEG image", "video/matroska": "Matroska video", "text/x-nothing": ""} {
+	for typ, want := range map[string]string{mediatype.JPEG: "JPEG image", "video/matroska": "Matroska video", "text/x-nothing": ""} {
 		if got := db.Comment(typ); got != want {
 			t.Errorf("Comment(%s) = %q, want %q", typ, got, want)
 		}
 	}
 	for langs, want := range map[string]string{"de": "JPEG-Bild", "de_AT": "JPEG-Bild", "de-CH": "JPEG-Bild", "fr": "JPEG image", "": "JPEG image"} {
-		if got := db.CommentIn("image/jpeg", strings.Fields(langs)); got != want {
+		if got := db.CommentIn(mediatype.JPEG, strings.Fields(langs)); got != want {
 			t.Errorf("CommentIn(image/jpeg, %q) = %q, want %q", langs, got, want)
 		}
 	}
@@ -176,7 +178,7 @@ func TestComment(t *testing.T) {
 	if err := os.Remove(filepath.Join(first, "mime", "image", "jpeg.xml")); err != nil {
 		t.Fatal(err)
 	}
-	if got := db.Comment("image/jpeg"); got != "JPEG image" {
+	if got := db.Comment(mediatype.JPEG); got != "JPEG image" {
 		t.Errorf("a second Comment read the file again: %q", got)
 	}
 }

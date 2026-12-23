@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
@@ -36,7 +37,7 @@ func startTabDrag(t *testing.T, h *Harness, a *party, at image.Point, attach fun
 		t.Fatal(err)
 	}
 	a.c.Bind(m)
-	d.source = a.c.DataSource(map[string]string{"text/plain": "tab"})
+	d.source = a.c.DataSource(map[string]string{mediatype.Text: "tab"})
 	if d.drag, err = m.GetXdgToplevelDrag(d.source.Data); err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +171,7 @@ func TestATabDragSourceCannotBeTheSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.c.Bind(m)
-	src := a.c.DataSource(map[string]string{"text/plain": "tab"})
+	src := a.c.DataSource(map[string]string{mediatype.Text: "tab"})
 	if _, err := m.GetXdgToplevelDrag(src.Data); err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +195,7 @@ func TestADropTargetIsTheWindowUnderTheDraggedToplevel(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.c.Bind(m)
-	source := a.c.DataSource(map[string]string{"text/plain": "tab"})
+	source := a.c.DataSource(map[string]string{mediatype.Text: "tab"})
 	drag, err := m.GetXdgToplevelDrag(source.Data)
 	if err != nil {
 		t.Fatal(err)

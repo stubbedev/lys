@@ -22,10 +22,9 @@ import (
 	"github.com/stubbedev/lys/desktop/thumbnail/thumbnailtest"
 	"github.com/stubbedev/lys/lib/icc/icctest"
 	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 )
-
-const epubType = "application/epub+zip"
 
 // document is a file named name in a fresh directory, in a fresh cache.
 func document(t *testing.T, name string) string {
@@ -55,7 +54,7 @@ func requireFailRecord(t *testing.T, th *Thumbnailer, doc string) {
 
 // PDFs and EPUBs are thumbnailed by lys-docthumb.
 func TestDocumentsAreThumbnailedByTheHelper(t *testing.T) {
-	for _, c := range []struct{ name, mimeType string }{{"paper.pdf", pdfType}, {"book.epub", epubType}} {
+	for _, c := range []struct{ name, mimeType string }{{"paper.pdf", mediatype.PDF}, {"book.epub", mediatype.EPUB}} {
 		t.Run(c.mimeType, func(t *testing.T) {
 			doc := document(t, c.name)
 			th := New(configIn(t.TempDir()).helper(thumbnailtest.Helper(t, thumbnailtest.Page)))
@@ -115,7 +114,7 @@ func TestWithoutTheHelperDocumentsHaveNoThumbnail(t *testing.T) {
 	th := New(configIn(t.TempDir()).helper(missing))
 	logged := logtest.Capture(t)
 	for range 2 {
-		if _, err := square(t, th, doc, pdfType, 64); !errors.Is(err, ErrNoHelper) || !errors.Is(err, ErrNone) {
+		if _, err := square(t, th, doc, mediatype.PDF, 64); !errors.Is(err, ErrNoHelper) || !errors.Is(err, ErrNone) {
 			t.Fatalf("the PDF's thumbnail without the helper = %v, want ErrNoHelper", err)
 		}
 	}
@@ -145,7 +144,7 @@ func TestOnlyLysDocthumbIsRun(t *testing.T) {
 		doc := document(t, "paper.pdf")
 		th := New(configIn(t.TempDir()).helper(path))
 		logtest.Capture(t)
-		if _, err := square(t, th, doc, pdfType, 64); !errors.Is(err, ErrNoHelper) {
+		if _, err := square(t, th, doc, mediatype.PDF, 64); !errors.Is(err, ErrNoHelper) {
 			t.Errorf("a document helper of %s = %v, want ErrNoHelper with nothing run", path, err)
 		}
 	}
@@ -229,7 +228,7 @@ func TestNothingButTheHelperIsExecuted(t *testing.T) {
 func TestAHangingHelperFailsAtTheRunTimeout(t *testing.T) {
 	doc := document(t, "paper.pdf")
 	th := New(configIn(t.TempDir()).helper(thumbnailtest.Helper(t, thumbnailtest.Hang)).timeout(100 * time.Millisecond))
-	if _, err := square(t, th, doc, pdfType, 64); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := square(t, th, doc, mediatype.PDF, 64); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("a hanging helper = %v, want its deadline", err)
 	}
 	requireFailRecord(t, th, doc)
@@ -246,7 +245,7 @@ func TestAnEndedHelperIsKilledWithItsProcessGroup(t *testing.T) {
 	defer cancel()
 	ended := make(chan error, 1)
 	go func() {
-		_, err := th.Square(ctx, doc, pdfType, 64)
+		_, err := th.Square(ctx, doc, mediatype.PDF, 64)
 		ended <- err
 	}()
 	pid := 0
@@ -294,7 +293,7 @@ func gone(pid int) bool {
 func TestAHelperPastItsMemoryFails(t *testing.T) {
 	doc := document(t, "paper.pdf")
 	th := New(configIn(t.TempDir()).helper(thumbnailtest.Helper(t, thumbnailtest.OverMemory)))
-	_, err := square(t, th, doc, pdfType, 64)
+	_, err := square(t, th, doc, mediatype.PDF, 64)
 	if !errors.Is(err, dochelper.ErrTooLarge) || !strings.Contains(err.Error(), "out of memory") && !strings.Contains(err.Error(), "cannot allocate memory") {
 		t.Fatalf("a helper past its memory = %v, want ErrTooLarge saying it ran out of memory", err)
 	}
@@ -321,7 +320,7 @@ func TestTheHelpersExitStatusIsTheError(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			doc := document(t, "paper.pdf")
 			th := New(configIn(t.TempDir()).helper(thumbnailtest.Helper(t, thumbnailtest.Exit, c.status, c.message)))
-			_, err := square(t, th, doc, pdfType, 64)
+			_, err := square(t, th, doc, mediatype.PDF, 64)
 			if err == nil || !strings.Contains(err.Error(), c.message) {
 				t.Fatalf("the helper exiting %s = %v, want a failure saying %q", c.status, err, c.message)
 			}
@@ -355,7 +354,7 @@ func TestAConfinedPictureIsThumbnailedByTheHelper(t *testing.T) {
 	if !th.Makes("art.psd", "image/vnd.adobe.photoshop") || !IsConfined(db, "image/vnd.adobe.photoshop") || isRaster("art.psd") {
 		t.Error("a Photoshop document is not thumbnailed by the helper alone")
 	}
-	if IsConfined(db, "image/png") || !isRaster("plain.png") || !th.Makes("plain.png", "image/png") {
+	if IsConfined(db, mediatype.PNG) || !isRaster("plain.png") || !th.Makes("plain.png", mediatype.PNG) {
 		t.Error("a PNG is not decoded here as before")
 	}
 	pvr, other := filepath.Join(t.TempDir(), "brick.pvr"), filepath.Join(t.TempDir(), "other.pvr")
@@ -382,8 +381,8 @@ func TestAModelIsThumbnailedByTheHelper(t *testing.T) {
 		{"cube.obj", "model/obj", true},
 		{"cube.glb", "model/gltf-binary", true},
 		{"scan.ply", mime.Unknown, true},
-		{"pkg.usdz", "application/zip", true},
-		{"layer.usda", "text/plain", true},
+		{"pkg.usdz", mediatype.Zip, true},
+		{"layer.usda", mediatype.Text, true},
 		{"cube", "model/obj", false},
 		{"cube.obj", "application/x-object", false},
 	} {

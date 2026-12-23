@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 // The fake gateways: one httptest TLS server per MODE, serving the
@@ -248,7 +249,7 @@ func (g *fakeGateway) serve(w http.ResponseWriter, r *http.Request) {
 }
 
 func fakeReply(w http.ResponseWriter, status int, body string) {
-	w.Header().Set("Content-Type", "application/xml")
+	w.Header().Set("Content-Type", mediatype.XML)
 	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 	w.WriteHeader(status)
 	_, _ = io.WriteString(w, body)
@@ -256,7 +257,7 @@ func fakeReply(w http.ResponseWriter, status int, body string) {
 
 func fakeRefuse(w http.ResponseWriter, body string) {
 	w.Header().Set("x-private-pan-globalprotect", "auth-failed")
-	w.Header().Set("Content-Type", "text/html")
+	w.Header().Set("Content-Type", mediatype.HTML)
 	w.WriteHeader(statusBadCredentials)
 	_, _ = io.WriteString(w, body)
 }

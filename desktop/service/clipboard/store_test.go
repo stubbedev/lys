@@ -11,6 +11,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 func item(mime, data string) storeItem {
@@ -51,7 +53,7 @@ func dirNames(t *testing.T, dir string) []string {
 func TestAStoreKeepsItsRecordsAcrossOpens(t *testing.T) {
 	dir := t.TempDir()
 	s := mustStore(t, dir)
-	png := item("image/png", "\x89PNG bytes")
+	png := item(mediatype.PNG, "\x89PNG bytes")
 	text := item(`text/plain; charset="utf-8"`, "hello")
 	if err := s.Sync([]storeItem{png, text}); err != nil {
 		t.Fatal(err)
@@ -82,8 +84,8 @@ func TestAStoreKeepsItsRecordsAcrossOpens(t *testing.T) {
 func TestASyncRemovesOnlyWhatNoRecordNames(t *testing.T) {
 	dir := t.TempDir()
 	s := mustStore(t, dir)
-	a, b := item(textMime, "a"), item(textMime, "b")
-	same := item("text/plain", "a")
+	a, b := item(mediatype.UTF8Text, "a"), item(mediatype.UTF8Text, "b")
+	same := item(mediatype.Text, "a")
 	if err := s.Sync([]storeItem{a, b, same}); err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +112,7 @@ func TestASyncRemovesOnlyWhatNoRecordNames(t *testing.T) {
 func TestADamagedPayloadIsCorrupt(t *testing.T) {
 	dir := t.TempDir()
 	s := mustStore(t, dir)
-	a := item(textMime, "original")
+	a := item(mediatype.UTF8Text, "original")
 	if err := s.Sync([]storeItem{a}); err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +132,7 @@ func TestADamagedPayloadIsCorrupt(t *testing.T) {
 
 func TestABadIndexIsRefusedNamingTheLine(t *testing.T) {
 	dir := t.TempDir()
-	good := item(textMime, "x").rec
+	good := item(mediatype.UTF8Text, "x").rec
 	var b bytes.Buffer
 	if err := writeIndex(&b, []Record{good}); err != nil {
 		t.Fatal(err)
@@ -158,8 +160,8 @@ func TestTheIndexKeepsEveryHead(t *testing.T) {
 		"tab\tand\nline \\ \"quoted\"", "\xff\x00", strings.Repeat("\x01", HeadBytes),
 		strings.Repeat("\x01", 2*LineMax), strings.Repeat("👨‍👩‍👧‍👦", 2*LineMax), strings.Repeat("😀", 2*LineMax),
 	} {
-		r := item(textMime, data).rec
-		r.Head = headOf(textMime, []byte(data))
+		r := item(mediatype.UTF8Text, data).rec
+		r.Head = headOf(mediatype.UTF8Text, []byte(data))
 		records = append(records, r)
 	}
 	var b bytes.Buffer
@@ -183,11 +185,11 @@ func TestTheIndexKeepsEveryHead(t *testing.T) {
 func TestOpeningAStoreRemovesWhatAnInterruptedWriteLeft(t *testing.T) {
 	dir := t.TempDir()
 	s := mustStore(t, dir)
-	a := item(textMime, "kept")
+	a := item(mediatype.UTF8Text, "kept")
 	if err := s.Sync([]storeItem{a}); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{".index.tmp123", item(textMime, "orphan").rec.Digest.String()} {
+	for _, name := range []string{".index.tmp123", item(mediatype.UTF8Text, "orphan").rec.Digest.String()} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("half"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -206,7 +208,7 @@ func TestOpeningAStoreRemovesWhatAnInterruptedWriteLeft(t *testing.T) {
 func TestAPayloadThatCannotBeWrittenHoldsNothingElseBack(t *testing.T) {
 	dir := t.TempDir()
 	s := mustStore(t, dir)
-	dropped, refused, stored := item(textMime, "dropped"), item(textMime, "refused"), item(textMime, "stored")
+	dropped, refused, stored := item(mediatype.UTF8Text, "dropped"), item(mediatype.UTF8Text, "refused"), item(mediatype.UTF8Text, "stored")
 	if err := s.Sync([]storeItem{dropped}); err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +247,7 @@ func TestHelperInterruptedSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := mustStore(t, dir)
-	err := s.Sync(append(slicesOf(s.Records()), item("image/png", strings.Repeat("x", 64<<10))))
+	err := s.Sync(append(slicesOf(s.Records()), item(mediatype.PNG, strings.Repeat("x", 64<<10))))
 	if !errors.Is(err, syscall.EFBIG) {
 		t.Fatalf("the cut-short write: %v, want EFBIG", err)
 	}
@@ -262,7 +264,7 @@ func slicesOf(records []Record) []storeItem {
 func TestAnInterruptedWriteLeavesTheStoreAsItWas(t *testing.T) {
 	dir := t.TempDir()
 	s := mustStore(t, dir)
-	a := item(textMime, "before")
+	a := item(mediatype.UTF8Text, "before")
 	if err := s.Sync([]storeItem{a}); err != nil {
 		t.Fatal(err)
 	}

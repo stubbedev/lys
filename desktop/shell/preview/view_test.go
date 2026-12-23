@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/desktop/thumbnail/thumbnailtest"
 	"github.com/stubbedev/lys/lib/exif"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -38,11 +39,11 @@ func lay(root widget.Widget) {
 func TestTheRendererFollowsTheMIMEType(t *testing.T) {
 	db := testDB(t)
 	for mimeType, want := range map[string]Renderer{
-		"image/png": Image, "image/jpeg": Image, "image/gif": Image, "image/webp": Image,
-		"video/mp4": Video, "video/quicktime": Video, "video/x-y4m": Video, "audio/x-matroska": Video,
-		"text/plain": Text, "text/x-go": Text,
-		mime.Directory:    Folder,
-		"application/pdf": Thumbnail, "image/svg+xml": Image, mime.Unknown: Thumbnail, "application/x-thing": Thumbnail,
+		mediatype.PNG: Image, mediatype.JPEG: Image, mediatype.GIF: Image, mediatype.WebP: Image,
+		mediatype.MP4: Video, "video/quicktime": Video, "video/x-y4m": Video, "audio/x-matroska": Video,
+		mediatype.Text: Text, "text/x-go": Text,
+		mediatype.Directory: Folder,
+		mediatype.PDF:       Thumbnail, mediatype.SVG: Image, mime.Unknown: Thumbnail, "application/x-thing": Thumbnail,
 	} {
 		if got := RendererFor(db, mimeType); got != want {
 			t.Errorf("RendererFor(%s) = %v, want %v", mimeType, got, want)

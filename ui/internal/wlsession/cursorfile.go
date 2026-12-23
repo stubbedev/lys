@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/debug"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 // File cursors (CSS cursor: url()): the stylesheet names an xcursor
@@ -12,12 +13,6 @@ import (
 // no theme involved. Only one frame shows — the largest image the
 // file carries — so an animated file cursor pins its opening frame;
 // the theme path still advances the shapes it knows.
-
-// fileCursorPrefix marks a SetCursor name that asks for a file
-// cursor: `file:<path>#<x>,<y>[,<fallback>]`, the hotspot the
-// stylesheet named replacing the file's own, and the CSS fallback
-// keyword shown when the file cannot load.
-const fileCursorPrefix = "file:"
 
 // fileCursor is one parsed file cursor request.
 type fileCursor struct {
@@ -29,7 +24,7 @@ type fileCursor struct {
 // parseFileCursor splits a file cursor request into its path, hotspot
 // and fallback; ok reports the name is one.
 func parseFileCursor(name string) (fileCursor, bool) {
-	rest, found := strings.CutPrefix(name, fileCursorPrefix)
+	rest, found := strings.CutPrefix(name, urischeme.AnyFile)
 	if !found {
 		return fileCursor{}, false
 	}

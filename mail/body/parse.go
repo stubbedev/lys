@@ -19,6 +19,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/mailheader"
 	"github.com/stubbedev/lys/lib/mailpart"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mail/envelope"
 )
 
@@ -77,11 +78,11 @@ type walker struct {
 func mediaType(h textproto.MIMEHeader) (string, map[string]string) {
 	v := h.Get("Content-Type")
 	if v == "" {
-		return "text/plain", map[string]string{}
+		return mediatype.Text, map[string]string{}
 	}
 	media, params, err := mime.ParseMediaType(v)
 	if err != nil {
-		return "application/octet-stream", map[string]string{}
+		return mediatype.Bytes, map[string]string{}
 	}
 	return media, params
 }
@@ -170,9 +171,9 @@ func (w *walker) walk(h textproto.MIMEHeader, body []byte, part string, depth in
 		w.inline = append(w.inline, inline{part: part, cid: cid, media: media, data: decoded})
 	}
 	switch {
-	case !isAttachment(h) && media == "text/plain" && w.text == nil:
+	case !isAttachment(h) && media == mediatype.Text && w.text == nil:
 		w.text = clip(utf8Text(params["charset"], decoded), MaxText)
-	case !isAttachment(h) && media == "text/html" && w.html == nil:
+	case !isAttachment(h) && media == mediatype.HTML && w.html == nil:
 		w.html = clip(utf8Text(params["charset"], decoded), MaxHTML)
 	case len(w.attachments) < maxAttachment:
 		w.attachments = append(w.attachments, Attachment{Part: part, Type: media, Name: fileName(h, params), Size: int64(len(decoded)), ContentID: cid})

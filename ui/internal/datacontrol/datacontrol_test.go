@@ -14,6 +14,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/ui/internal/xfer"
@@ -136,12 +137,12 @@ func TestSelectionCarriesTheOwnersMimesInOrder(t *testing.T) {
 		got = append(got, o)
 	})
 
-	announce(d, Clipboard, &fakeOffer{}, "text/uri-list", "text/plain", "text/uri-list", "image/png")
+	announce(d, Clipboard, &fakeOffer{}, mediatype.URIList, mediatype.Text, mediatype.URIList, mediatype.PNG)
 
 	if len(got) != 1 || sels[0] != Clipboard {
 		t.Fatalf("handler calls = %v", sels)
 	}
-	want := []string{"text/uri-list", "text/plain", "image/png"}
+	want := []string{mediatype.URIList, mediatype.Text, mediatype.PNG}
 	if m := got[0].Mimes(); !slices.Equal(m, want) {
 		t.Fatalf("mimes = %v, want %v (owner order, deduplicated)", m, want)
 	}
@@ -157,10 +158,10 @@ func TestTheTwoSelectionsStayIndependent(t *testing.T) {
 	d, _, _ := newTestDevice(setOf(Clipboard, Primary))
 	clip, prim := &fakeOffer{}, &fakeOffer{}
 
-	announce(d, Clipboard, clip, "text/plain")
+	announce(d, Clipboard, clip, mediatype.Text)
 	announce(d, Primary, prim, "UTF8_STRING")
 
-	if !d.Offer(Clipboard).Has("text/plain") || d.Offer(Clipboard).Has("UTF8_STRING") {
+	if !d.Offer(Clipboard).Has(mediatype.Text) || d.Offer(Clipboard).Has("UTF8_STRING") {
 		t.Fatal("clipboard offer picked up the primary's mimes")
 	}
 	if !d.Offer(Primary).Has("UTF8_STRING") {
@@ -175,10 +176,10 @@ func TestReplacedAndOrphanedOffersAreDestroyed(t *testing.T) {
 	d, _, _ := newTestDevice(setOf(Clipboard, Primary))
 	first, orphan, second := &fakeOffer{}, &fakeOffer{}, &fakeOffer{}
 
-	announce(d, Clipboard, first, "text/plain")
+	announce(d, Clipboard, first, mediatype.Text)
 	old := d.Offer(Clipboard)
 	d.dataOffer(orphan)
-	announce(d, Clipboard, second, "text/plain")
+	announce(d, Clipboard, second, mediatype.Text)
 
 	if !first.destroyed || !orphan.destroyed {
 		t.Fatalf("replaced destroyed=%v orphan destroyed=%v", first.destroyed, orphan.destroyed)
@@ -189,14 +190,14 @@ func TestReplacedAndOrphanedOffersAreDestroyed(t *testing.T) {
 	if old.Live() {
 		t.Fatal("a replaced offer still reads as live")
 	}
-	if _, err := old.Receive("text/plain"); !errors.Is(err, ErrStaleOffer) {
+	if _, err := old.Receive(mediatype.Text); !errors.Is(err, ErrStaleOffer) {
 		t.Fatalf("stale receive err = %v, want ErrStaleOffer", err)
 	}
 }
 
 func TestAClearedSelectionReportsNil(t *testing.T) {
 	d, _, _ := newTestDevice(setOf(Clipboard, Primary))
-	announce(d, Clipboard, &fakeOffer{}, "text/plain")
+	announce(d, Clipboard, &fakeOffer{}, mediatype.Text)
 	var cleared bool
 	d.OnSelection(func(sel Selection, o *Offer) { cleared = sel == Clipboard && o == nil })
 
@@ -212,9 +213,9 @@ func TestRemovedHandlersStopFiring(t *testing.T) {
 	calls := 0
 	remove := d.OnSelection(func(Selection, *Offer) { calls++ })
 
-	announce(d, Clipboard, &fakeOffer{}, "text/plain")
+	announce(d, Clipboard, &fakeOffer{}, mediatype.Text)
 	remove()
-	announce(d, Clipboard, &fakeOffer{}, "text/plain")
+	announce(d, Clipboard, &fakeOffer{}, mediatype.Text)
 
 	if calls != 1 {
 		t.Fatalf("calls = %d, want 1", calls)
@@ -246,29 +247,29 @@ func writer(payload []byte) func(*os.File) {
 func TestReadDeliversTheOwnersBytesUnderTheAskedMime(t *testing.T) {
 	d, _, _ := newTestDevice(setOf(Clipboard, Primary))
 	owner := &fakeOffer{write: writer([]byte("\x89PNG data"))}
-	announce(d, Clipboard, owner, "text/plain", "image/png")
+	announce(d, Clipboard, owner, mediatype.Text, mediatype.PNG)
 
-	data, err := readSync(t, d.Offer(Clipboard), "image/png", 1<<20)
+	data, err := readSync(t, d.Offer(Clipboard), mediatype.PNG, 1<<20)
 	if err != nil || string(data) != "\x89PNG data" {
 		t.Fatalf("read = %q, %v", data, err)
 	}
-	if !slices.Equal(owner.received, []string{"image/png"}) {
+	if !slices.Equal(owner.received, []string{mediatype.PNG}) {
 		t.Fatalf("receive requests = %v", owner.received)
 	}
 }
 
 func TestReadRefusesAnOversizedPayloadWhole(t *testing.T) {
 	d, _, _ := newTestDevice(setOf(Clipboard, Primary))
-	announce(d, Clipboard, &fakeOffer{write: writer(make([]byte, 64))}, "text/plain")
+	announce(d, Clipboard, &fakeOffer{write: writer(make([]byte, 64))}, mediatype.Text)
 
-	data, err := readSync(t, d.Offer(Clipboard), "text/plain", 16)
+	data, err := readSync(t, d.Offer(Clipboard), mediatype.Text, 16)
 	if !errors.Is(err, xfer.ErrTooLarge) || data != nil {
 		t.Fatalf("read = %d bytes, %v; want nothing and ErrTooLarge", len(data), err)
 	}
 
 	// Exactly at the limit is fine.
-	announce(d, Clipboard, &fakeOffer{write: writer(make([]byte, 16))}, "text/plain")
-	data, err = readSync(t, d.Offer(Clipboard), "text/plain", 16)
+	announce(d, Clipboard, &fakeOffer{write: writer(make([]byte, 16))}, mediatype.Text)
+	data, err = readSync(t, d.Offer(Clipboard), mediatype.Text, 16)
 	if err != nil || len(data) != 16 {
 		t.Fatalf("read at the limit = %d bytes, %v", len(data), err)
 	}
@@ -282,9 +283,9 @@ func TestReadCutsOffAStalledOwner(t *testing.T) {
 	announce(d, Clipboard, &fakeOffer{write: func(w *os.File) {
 		<-release
 		_ = w.Close()
-	}}, "text/plain")
+	}}, mediatype.Text)
 
-	_, err := readSync(t, d.Offer(Clipboard), "text/plain", 1024)
+	_, err := readSync(t, d.Offer(Clipboard), mediatype.Text, 1024)
 	if !errors.Is(err, xfer.ErrTimeout) {
 		t.Fatalf("err = %v, want ErrTimeout", err)
 	}
@@ -293,17 +294,17 @@ func TestReadCutsOffAStalledOwner(t *testing.T) {
 func TestReadRejectsWhatCannotBeNegotiated(t *testing.T) {
 	d, _, _ := newTestDevice(setOf(Clipboard, Primary))
 	owner := &fakeOffer{}
-	announce(d, Clipboard, owner, "text/plain")
+	announce(d, Clipboard, owner, mediatype.Text)
 	o := d.Offer(Clipboard)
 	done := func([]byte, error) { t.Error("done must not run for a rejected read") }
 
-	if err := o.Read("image/png", 1024, done); !errors.Is(err, ErrMimeNotOffered) {
+	if err := o.Read(mediatype.PNG, 1024, done); !errors.Is(err, ErrMimeNotOffered) {
 		t.Fatalf("unoffered mime err = %v", err)
 	}
-	if err := o.Read("text/plain", 0, done); err == nil {
+	if err := o.Read(mediatype.Text, 0, done); err == nil {
 		t.Fatal("a zero limit was accepted")
 	}
-	if err := o.Read("text/plain", 1024, nil); err == nil {
+	if err := o.Read(mediatype.Text, 1024, nil); err == nil {
 		t.Fatal("a nil done was accepted")
 	}
 	if len(owner.received) != 0 {
@@ -314,11 +315,11 @@ func TestReadRejectsWhatCannotBeNegotiated(t *testing.T) {
 func TestSetSelectionOffersTheSourceInOrder(t *testing.T) {
 	d, mgr, dev := newTestDevice(setOf(Clipboard, Primary))
 
-	c, err := d.SetSelection(Clipboard, textSource("hi", "text/plain;charset=utf-8", "STRING"))
+	c, err := d.SetSelection(Clipboard, textSource("hi", mediatype.UTF8Text, "STRING"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(mgr.sources) != 1 || !slices.Equal(mgr.sources[0].offered, []string{"text/plain;charset=utf-8", "STRING"}) {
+	if len(mgr.sources) != 1 || !slices.Equal(mgr.sources[0].offered, []string{mediatype.UTF8Text, "STRING"}) {
 		t.Fatalf("offered = %+v", mgr.sources)
 	}
 	if len(dev.selections) != 1 || dev.selections[0] != mgr.sources[0] || len(dev.primaries) != 0 {
@@ -328,7 +329,7 @@ func TestSetSelectionOffersTheSourceInOrder(t *testing.T) {
 		t.Fatal("a fresh claim is not live")
 	}
 
-	if _, err := d.SetSelection(Primary, textSource("hi", "text/plain")); err != nil {
+	if _, err := d.SetSelection(Primary, textSource("hi", mediatype.Text)); err != nil {
 		t.Fatal(err)
 	}
 	if len(dev.primaries) != 1 {
@@ -340,21 +341,21 @@ func TestSetSelectionRejectsInvalidSources(t *testing.T) {
 	d, mgr, _ := newTestDevice(setOf(Clipboard, Primary))
 	cases := map[string]Source{
 		"no mimes":   textSource("x"),
-		"empty mime": textSource("x", "text/plain", ""),
-		"duplicate":  textSource("x", "text/plain", "text/plain"),
-		"no data":    {Mimes: []string{"text/plain"}},
+		"empty mime": textSource("x", mediatype.Text, ""),
+		"duplicate":  textSource("x", mediatype.Text, mediatype.Text),
+		"no data":    {Mimes: []string{mediatype.Text}},
 		"both ways": {
-			Mimes: []string{"text/plain"},
+			Mimes: []string{mediatype.Text},
 			Data:  func(string) []byte { return nil },
 			Send:  func(_ string, w io.WriteCloser) { _ = w.Close() },
 		},
 		"send and pass": {
-			Mimes: []string{"text/plain"},
+			Mimes: []string{mediatype.Text},
 			Send:  func(_ string, w io.WriteCloser) { _ = w.Close() },
 			Pass:  func(_ string, f *os.File) { _ = f.Close() },
 		},
 		"data and pass": {
-			Mimes: []string{"text/plain"},
+			Mimes: []string{mediatype.Text},
 			Data:  func(string) []byte { return nil },
 			Pass:  func(_ string, f *os.File) { _ = f.Close() },
 		},
@@ -364,7 +365,7 @@ func TestSetSelectionRejectsInvalidSources(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	if _, err := d.SetSelection(Selection(9), textSource("x", "text/plain")); err == nil {
+	if _, err := d.SetSelection(Selection(9), textSource("x", mediatype.Text)); err == nil {
 		t.Error("an unknown selection was accepted")
 	}
 	if len(mgr.sources) != 0 {
@@ -378,7 +379,7 @@ func TestPrimaryNeedsAProtocolThatCarriesIt(t *testing.T) {
 	if d.PrimaryAvailable() {
 		t.Fatal("PrimaryAvailable on a device without it")
 	}
-	if _, err := d.SetSelection(Primary, textSource("x", "text/plain")); !errors.Is(err, ErrPrimaryUnavailable) {
+	if _, err := d.SetSelection(Primary, textSource("x", mediatype.Text)); !errors.Is(err, ErrPrimaryUnavailable) {
 		t.Fatalf("err = %v", err)
 	}
 	if err := d.ClearSelection(Primary); !errors.Is(err, ErrPrimaryUnavailable) {
@@ -388,18 +389,18 @@ func TestPrimaryNeedsAProtocolThatCarriesIt(t *testing.T) {
 		t.Fatal("a refused primary claim still reached the wire")
 	}
 	// The regular selection is unaffected.
-	if _, err := d.SetSelection(Clipboard, textSource("x", "text/plain")); err != nil {
+	if _, err := d.SetSelection(Clipboard, textSource("x", mediatype.Text)); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestOurOwnClaimComesBackMarkedOwn(t *testing.T) {
 	d, mgr, _ := newTestDevice(setOf(Clipboard, Primary))
-	if _, err := d.SetSelection(Clipboard, textSource("x", "text/plain")); err != nil {
+	if _, err := d.SetSelection(Clipboard, textSource("x", mediatype.Text)); err != nil {
 		t.Fatal(err)
 	}
 
-	announce(d, Clipboard, &fakeOffer{}, "text/plain")
+	announce(d, Clipboard, &fakeOffer{}, mediatype.Text)
 	if !d.Offer(Clipboard).Own() {
 		t.Fatal("our own claim's offer is not marked Own")
 	}
@@ -407,7 +408,7 @@ func TestOurOwnClaimComesBackMarkedOwn(t *testing.T) {
 	// Another client copies: our source is cancelled, then its offer
 	// arrives — which is foreign.
 	d.cancelled(mgr.sources[0])
-	announce(d, Clipboard, &fakeOffer{}, "text/plain")
+	announce(d, Clipboard, &fakeOffer{}, mediatype.Text)
 	if d.Offer(Clipboard).Own() {
 		t.Fatal("a foreign offer after our cancel is marked Own")
 	}
@@ -418,11 +419,11 @@ func TestOurOwnClaimComesBackMarkedOwn(t *testing.T) {
 
 func TestAPrimaryClaimDoesNotMarkClipboardOffersOwn(t *testing.T) {
 	d, _, _ := newTestDevice(setOf(Clipboard, Primary))
-	if _, err := d.SetSelection(Primary, textSource("x", "text/plain")); err != nil {
+	if _, err := d.SetSelection(Primary, textSource("x", mediatype.Text)); err != nil {
 		t.Fatal(err)
 	}
 
-	announce(d, Clipboard, &fakeOffer{}, "text/plain")
+	announce(d, Clipboard, &fakeOffer{}, mediatype.Text)
 
 	if d.Offer(Clipboard).Own() {
 		t.Fatal("a primary claim leaked into the clipboard's Own")
@@ -439,7 +440,7 @@ func TestAClaimServesItsPayloadPerMime(t *testing.T) {
 	d, mgr, _ := newTestDevice(setOf(Clipboard, Primary))
 	var asked []string
 	_, err := d.SetSelection(Clipboard, Source{
-		Mimes: []string{"text/plain", "text/html"},
+		Mimes: []string{mediatype.Text, mediatype.HTML},
 		Data: func(m string) []byte {
 			asked = append(asked, m)
 			return []byte("<" + m + ">")
@@ -450,34 +451,34 @@ func TestAClaimServesItsPayloadPerMime(t *testing.T) {
 	}
 	src := mgr.sources[0]
 
-	if got := sendSync(t, d, src, "text/html"); got != "<text/html>" {
+	if got := sendSync(t, d, src, mediatype.HTML); got != "<text/html>" {
 		t.Fatalf("served %q", got)
 	}
 	// A mime the claim never offered gets EOF, not another payload.
-	if got := sendSync(t, d, src, "image/png"); got != "" {
+	if got := sendSync(t, d, src, mediatype.PNG); got != "" {
 		t.Fatalf("an unoffered mime was served %q", got)
 	}
-	if !slices.Equal(asked, []string{"text/html"}) {
+	if !slices.Equal(asked, []string{mediatype.HTML}) {
 		t.Fatalf("Data asked for %v", asked)
 	}
 
 	// Once cancelled, a late request gets EOF too.
 	d.cancelled(src)
-	if got := sendSync(t, d, src, "text/plain"); got != "" {
+	if got := sendSync(t, d, src, mediatype.Text); got != "" {
 		t.Fatalf("a cancelled claim still served %q", got)
 	}
 }
 
 func TestReplacingAClaimCancelsTheOldOne(t *testing.T) {
 	d, mgr, _ := newTestDevice(setOf(Clipboard, Primary))
-	first, err := d.SetSelection(Clipboard, textSource("a", "text/plain"))
+	first, err := d.SetSelection(Clipboard, textSource("a", mediatype.Text))
 	if err != nil {
 		t.Fatal(err)
 	}
 	cancelled := 0
 	first.OnCancelled(func() { cancelled++ })
 
-	second, err := d.SetSelection(Clipboard, textSource("b", "text/plain"))
+	second, err := d.SetSelection(Clipboard, textSource("b", mediatype.Text))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -503,7 +504,7 @@ func TestReplacingAClaimCancelsTheOldOne(t *testing.T) {
 
 func TestReleaseGivesUpQuietly(t *testing.T) {
 	d, mgr, _ := newTestDevice(setOf(Clipboard, Primary))
-	c, err := d.SetSelection(Clipboard, textSource("a", "text/plain"))
+	c, err := d.SetSelection(Clipboard, textSource("a", mediatype.Text))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -515,7 +516,7 @@ func TestReleaseGivesUpQuietly(t *testing.T) {
 	if c.Live() || !mgr.sources[0].destroyed {
 		t.Fatal("Release left the claim live")
 	}
-	announce(d, Clipboard, &fakeOffer{}, "text/plain")
+	announce(d, Clipboard, &fakeOffer{}, mediatype.Text)
 	if d.Offer(Clipboard).Own() {
 		t.Fatal("an offer after Release is marked Own")
 	}
@@ -523,7 +524,7 @@ func TestReleaseGivesUpQuietly(t *testing.T) {
 
 func TestClearSelectionSendsANullSource(t *testing.T) {
 	d, _, dev := newTestDevice(setOf(Clipboard, Primary))
-	c, err := d.SetSelection(Clipboard, textSource("a", "text/plain"))
+	c, err := d.SetSelection(Clipboard, textSource("a", mediatype.Text))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -542,9 +543,9 @@ func TestClearSelectionSendsANullSource(t *testing.T) {
 
 func TestFinishedRetiresEverything(t *testing.T) {
 	d, _, dev := newTestDevice(setOf(Clipboard, Primary))
-	announce(d, Clipboard, &fakeOffer{}, "text/plain")
-	announce(d, Primary, &fakeOffer{}, "text/plain")
-	c, err := d.SetSelection(Clipboard, textSource("a", "text/plain"))
+	announce(d, Clipboard, &fakeOffer{}, mediatype.Text)
+	announce(d, Primary, &fakeOffer{}, mediatype.Text)
+	c, err := d.SetSelection(Clipboard, textSource("a", mediatype.Text))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -565,7 +566,7 @@ func TestFinishedRetiresEverything(t *testing.T) {
 	if !cancelled || c.Live() || !dev.destroyed || !d.Finished() || d.PrimaryAvailable() {
 		t.Fatal("finish left state behind")
 	}
-	if _, err := d.SetSelection(Clipboard, textSource("a", "text/plain")); !errors.Is(err, ErrFinished) {
+	if _, err := d.SetSelection(Clipboard, textSource("a", mediatype.Text)); !errors.Is(err, ErrFinished) {
 		t.Fatalf("SetSelection after finish err = %v", err)
 	}
 }
@@ -574,7 +575,7 @@ func TestSourceCreationFailureReachesNoWire(t *testing.T) {
 	d, mgr, dev := newTestDevice(setOf(Clipboard, Primary))
 	mgr.fail = errors.New("boom")
 
-	if _, err := d.SetSelection(Clipboard, textSource("a", "text/plain")); err == nil {
+	if _, err := d.SetSelection(Clipboard, textSource("a", mediatype.Text)); err == nil {
 		t.Fatal("a failed source creation was not reported")
 	}
 	if len(dev.selections) != 0 {
@@ -595,7 +596,7 @@ func TestASendSourceGetsTheReceiversPipe(t *testing.T) {
 	d, mgr, _ := newTestDevice(setOf(Clipboard, Primary))
 	var asked []string
 	_, err := d.SetSelection(Clipboard, Source{
-		Mimes: []string{"text/plain"},
+		Mimes: []string{mediatype.Text},
 		Send: func(m string, w io.WriteCloser) {
 			asked = append(asked, m)
 			// Answered later, from elsewhere, as a bridge would.
@@ -609,11 +610,11 @@ func TestASendSourceGetsTheReceiversPipe(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := sendSync(t, d, mgr.sources[0], "text/plain"); got != "bridged" {
+	if got := sendSync(t, d, mgr.sources[0], mediatype.Text); got != "bridged" {
 		t.Fatalf("served %q", got)
 	}
 	// An unoffered mime never reaches Send.
-	if got := sendSync(t, d, mgr.sources[0], "image/png"); got != "" || len(asked) != 1 {
+	if got := sendSync(t, d, mgr.sources[0], mediatype.PNG); got != "" || len(asked) != 1 {
 		t.Fatalf("unoffered mime served %q, Send asked %v", got, asked)
 	}
 }
@@ -623,7 +624,7 @@ func TestAPassSourceGetsTheRawPipe(t *testing.T) {
 	var asked []string
 	var blocking []bool
 	_, err := d.SetSelection(Clipboard, Source{
-		Mimes: []string{"text/plain"},
+		Mimes: []string{mediatype.Text},
 		Pass: func(m string, pipe *os.File) {
 			asked = append(asked, m)
 			// Untouched: the descriptor another process gets is blocking,
@@ -637,14 +638,14 @@ func TestAPassSourceGetsTheRawPipe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := sendSync(t, d, mgr.sources[0], "text/plain"); got != "passed" {
+	if got := sendSync(t, d, mgr.sources[0], mediatype.Text); got != "passed" {
 		t.Fatalf("served %q", got)
 	}
 	if !slices.Equal(blocking, []bool{true}) {
 		t.Errorf("the passed pipe was made non-blocking: %v", blocking)
 	}
 	// An unoffered mime never reaches Pass.
-	if got := sendSync(t, d, mgr.sources[0], "image/png"); got != "" || len(asked) != 1 {
+	if got := sendSync(t, d, mgr.sources[0], mediatype.PNG); got != "" || len(asked) != 1 {
 		t.Fatalf("unoffered mime served %q, Pass asked %v", got, asked)
 	}
 }
@@ -660,24 +661,24 @@ func TestReadToStreamsIntoTheCallersWriter(t *testing.T) {
 			err error
 		}
 		ch := make(chan result, 1)
-		if err := d.Offer(Clipboard).ReadTo("text/plain", limit, into, func(n int64, err error) { ch <- result{n, err} }); err != nil {
+		if err := d.Offer(Clipboard).ReadTo(mediatype.Text, limit, into, func(n int64, err error) { ch <- result{n, err} }); err != nil {
 			t.Fatalf("ReadTo: %v", err)
 		}
 		r := waittest.For(t, ch, "the ReadTo's result")
 		return r.n, r.err
 	}
-	announce(d, Clipboard, &fakeOffer{write: writer([]byte("hello world"))}, "text/plain")
+	announce(d, Clipboard, &fakeOffer{write: writer([]byte("hello world"))}, mediatype.Text)
 	var into bytes.Buffer
 	if n, err := readTo(64, &into); err != nil || n != 11 || into.String() != "hello world" {
 		t.Errorf("read %d bytes %q (%v), want 11 bytes of hello world", n, into.String(), err)
 	}
 
-	announce(d, Clipboard, &fakeOffer{write: writer([]byte("0123456789abcdef"))}, "text/plain")
+	announce(d, Clipboard, &fakeOffer{write: writer([]byte("0123456789abcdef"))}, mediatype.Text)
 	into.Reset()
 	if n, err := readTo(4, &into); !errors.Is(err, xfer.ErrTooLarge) || n != 4 || into.String() != "0123" {
 		t.Errorf("an oversized read left %d bytes %q (%v), want the first 4 and ErrTooLarge", n, into.String(), err)
 	}
-	if err := d.Offer(Clipboard).ReadTo("text/plain", 4, nil, func(int64, error) {}); err == nil {
+	if err := d.Offer(Clipboard).ReadTo(mediatype.Text, 4, nil, func(int64, error) {}); err == nil {
 		t.Error("ReadTo without a writer started a transfer")
 	}
 }
@@ -695,25 +696,25 @@ func TestSendRequestsCloseTheirFds(t *testing.T) {
 	}
 	unknownExt, unknownWlr := extSource{sink: d}, wlrSource{sink: d}
 	request(func(fd uintptr) {
-		unknownExt.HandleDataControlSourceV1Send(wlr.DataControlSourceV1SendEvent{MimeType: "text/plain", Fd: fd})
+		unknownExt.HandleDataControlSourceV1Send(wlr.DataControlSourceV1SendEvent{MimeType: mediatype.Text, Fd: fd})
 	})
 	before := fdtest.Own(t)
 	const events = 16
 	for range events {
 		request(func(fd uintptr) {
-			unknownExt.HandleDataControlSourceV1Send(wlr.DataControlSourceV1SendEvent{MimeType: "text/plain", Fd: fd})
+			unknownExt.HandleDataControlSourceV1Send(wlr.DataControlSourceV1SendEvent{MimeType: mediatype.Text, Fd: fd})
 		})
 		request(func(fd uintptr) {
-			unknownWlr.HandleZwlrDataControlSourceV1Send(wlr.ZwlrDataControlSourceV1SendEvent{MimeType: "text/plain", Fd: fd})
+			unknownWlr.HandleZwlrDataControlSourceV1Send(wlr.ZwlrDataControlSourceV1SendEvent{MimeType: mediatype.Text, Fd: fd})
 		})
 	}
 	for _, way := range []Source{
-		textSource("data", "text/plain"),
-		{Mimes: []string{"text/plain"}, Send: func(_ string, w io.WriteCloser) {
+		textSource("data", mediatype.Text),
+		{Mimes: []string{mediatype.Text}, Send: func(_ string, w io.WriteCloser) {
 			_, _ = io.WriteString(w, "sent")
 			_ = w.Close()
 		}},
-		{Mimes: []string{"text/plain"}, Pass: func(_ string, pipe *os.File) {
+		{Mimes: []string{mediatype.Text}, Pass: func(_ string, pipe *os.File) {
 			_, _ = io.WriteString(pipe, "passed")
 			_ = pipe.Close()
 		}},
@@ -723,11 +724,11 @@ func TestSendRequestsCloseTheirFds(t *testing.T) {
 		}
 		src := mgr.sources[len(mgr.sources)-1]
 		for range events {
-			request(func(fd uintptr) { d.send(src, "text/plain", fd, nil) })
-			request(func(fd uintptr) { d.send(src, "image/png", fd, nil) })
+			request(func(fd uintptr) { d.send(src, mediatype.Text, fd, nil) })
+			request(func(fd uintptr) { d.send(src, mediatype.PNG, fd, nil) })
 		}
 		d.cancelled(src)
-		request(func(fd uintptr) { d.send(src, "text/plain", fd, nil) })
+		request(func(fd uintptr) { d.send(src, mediatype.Text, fd, nil) })
 	}
 	fdtest.RequireNoneBeyond(t, before, "answering send requests every way a claim does")
 	for _, want := range []string{"data", "sent", "passed"} {

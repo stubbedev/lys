@@ -11,6 +11,8 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/desktop/spawn"
+	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -149,7 +151,7 @@ func TestHandlerFollowsTheListsAndTheTypeLineage(t *testing.T) {
 	r := testResolver()
 	for target, want := range map[string]struct{ app, mime string }{
 		"https://example.com": {"otherbrowser.desktop", "x-scheme-handler/https"},
-		dir:                   {"files.desktop", mime.Directory},
+		dir:                   {"files.desktop", mediatype.Directory},
 		script:                {"editor.desktop", "text/x-python"},
 	} {
 		tgt, err := ParseTarget(target)
@@ -214,7 +216,7 @@ func TestOpenLaunchesTheHandlerWithTheTarget(t *testing.T) {
 	if got := f.ran(t, "otherbrowser"); got != "--new-tab=https://example.com/?q=a b|tok" {
 		t.Errorf("browser ran with %q, want the URI inline and the token", got)
 	}
-	if err := testResolver().Open("file://"+dir, desktopentry.LaunchContext{Spawner: sp}); err != nil {
+	if err := testResolver().Open(urischeme.File+dir, desktopentry.LaunchContext{Spawner: sp}); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.ran(t, "files"); got != dir+"|" {

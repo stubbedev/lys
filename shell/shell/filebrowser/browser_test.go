@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -271,10 +272,10 @@ func TestDropNavigates(t *testing.T) {
 	drop := func(p widget.Point, rel string) {
 		t.Helper()
 		hs.do(func() {
-			if got := r.DragEnter([]string{"text/plain"}, p); got != "" {
+			if got := r.DragEnter([]string{mediatype.Text}, p); got != "" {
 				t.Errorf("a text drag at %v was accepted as %q", p, got)
 			}
-			if got := r.DragEnter([]string{"text/plain", uriListMime}, p); got != uriListMime {
+			if got := r.DragEnter([]string{mediatype.Text, uriListMime}, p); got != uriListMime {
 				t.Fatalf("a file drag at %v = %q", p, got)
 			}
 			r.Drop(uriListMime, []byte("# comment\r\n"+hs.uri(rel)+"\r\n"), p, widget.Dropped{Action: transfer.ActionCopy})
@@ -801,7 +802,7 @@ func TestDragFilesOut(t *testing.T) {
 	if drag.Actions != transfer.ActionCopy {
 		t.Errorf("actions = %v, want copy only", drag.Actions)
 	}
-	if list := dragRead(t, drag, transfer.MimeURIList); list != hs.uri("a.png")+"\r\n"+hs.uri("b.txt")+"\r\n" {
+	if list := dragRead(t, drag, mediatype.URIList); list != hs.uri("a.png")+"\r\n"+hs.uri("b.txt")+"\r\n" {
 		t.Errorf("uri list = %q", list)
 	}
 	if gnome := dragRead(t, drag, GnomeCopiedFiles); gnome != "copy\n"+hs.uri("a.png")+"\n"+hs.uri("b.txt") {
@@ -822,7 +823,7 @@ func TestDragFilesOut(t *testing.T) {
 	hs.open(t, pickFolder)
 	hs.do(func() {
 		d := hs.c.ui.list.DragContent([]int{slices.Index(names(hs.c.s.entries), "docs")})
-		if d == nil || dragRead(t, d, transfer.MimeURIList) != hs.uri("docs")+"\r\n" {
+		if d == nil || dragRead(t, d, mediatype.URIList) != hs.uri("docs")+"\r\n" {
 			t.Errorf("a folder pick drags %v", d)
 		}
 	})
@@ -835,7 +836,7 @@ func TestDragFilesOut(t *testing.T) {
 	hs.do(func() { hs.c.goTo(TrashLocation) })
 	hs.do(func() {
 		d := hs.c.ui.list.DragContent([]int{0})
-		if d == nil || dragRead(t, d, transfer.MimeURIList) != transfer.FileURI(trashed)+"\r\n" {
+		if d == nil || dragRead(t, d, mediatype.URIList) != transfer.FileURI(trashed)+"\r\n" {
 			t.Errorf("a trashed file drags %v", d)
 		}
 	})

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/compose"
 	"github.com/stubbedev/lys/mail/internal/client/clientbus"
@@ -47,7 +48,7 @@ func TestFilesHandedToComposeAreAttachedSentAndLeaveTheShelfWithTheMessage(t *te
 	hs.composeKey(m, xkb.KeyReturn, app.ModCtrl)
 	sent := hs.mail.compose().sent
 	if len(sent) != 1 || len(sent[0].files) != 2 ||
-		sent[0].files[0] != (sentFile{name: "plan.txt", media: "text/plain", data: "the plan\n"}) ||
+		sent[0].files[0] != (sentFile{name: "plan.txt", media: mediatype.Text, data: "the plan\n"}) ||
 		sent[0].files[1] != (sentFile{name: "data.bin", media: "application/x-thing", data: "\x01\x02"}) {
 		t.Fatalf("sent %+v", sent)
 	}

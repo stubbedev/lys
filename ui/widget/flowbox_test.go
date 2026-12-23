@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -119,7 +120,7 @@ type dropZone struct {
 
 func (z *dropZone) DragEnter(_ []string, p Point) string {
 	z.entered = append(z.entered, p)
-	return "text/plain"
+	return mediatype.Text
 }
 
 func (z *dropZone) Drop(_ string, data []byte, _ Point) { z.dropped = string(data) }
@@ -138,10 +139,10 @@ func TestEmbeddingWrapperIsTheParent(t *testing.T) {
 		t.Fatalf("the child's parent is %T, want the wrapper", parentOf(c))
 	}
 	r := &Router{Root: root}
-	if mime := r.DragEnter([]string{"text/plain"}, Point{X: 5, Y: 5}); mime != "text/plain" || len(zone.entered) != 1 {
+	if mime := r.DragEnter([]string{mediatype.Text}, Point{X: 5, Y: 5}); mime != mediatype.Text || len(zone.entered) != 1 {
 		t.Fatalf("drag over the chip: mime %q, zone entered %d times", mime, len(zone.entered))
 	}
-	r.Drop("text/plain", []byte("0:left:1"), Point{X: 5, Y: 5}, Dropped{})
+	r.Drop(mediatype.Text, []byte("0:left:1"), Point{X: 5, Y: 5}, Dropped{})
 	if zone.dropped != "0:left:1" {
 		t.Errorf("the zone got %q", zone.dropped)
 	}

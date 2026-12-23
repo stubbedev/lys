@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
@@ -43,7 +44,7 @@ func TestClipboardFollowsKeyboardFocus(t *testing.T) {
 	h := Start(t, small)
 	a := join(t, h, "a")
 	a.seen(t, "a focused", func() bool { return slices.Contains(a.in.Log, "kb_enter a") })
-	copied := a.c.DataSource(map[string]string{"text/plain": "hello", "text/html": "<b>hello</b>"})
+	copied := a.c.DataSource(map[string]string{mediatype.Text: "hello", mediatype.HTML: "<b>hello</b>"})
 	if err := a.cb.Device.SetSelection(copied.Data, a.in.Serial); err != nil {
 		t.Fatal(err)
 	}
@@ -51,24 +52,24 @@ func TestClipboardFollowsKeyboardFocus(t *testing.T) {
 
 	b := join(t, h, "b")
 	b.seen(t, "the selection offered to b", func() bool { return b.cb.Selection != nil })
-	if want := []string{"text/html", "text/plain"}; !slices.Equal(b.cb.Selection.Mimes, want) {
+	if want := []string{mediatype.HTML, mediatype.Text}; !slices.Equal(b.cb.Selection.Mimes, want) {
 		t.Fatalf("offered %v, want %v", b.cb.Selection.Mimes, want)
 	}
 	if i, j := slices.Index(b.in.Log, "kb_enter b"), slices.Index(b.cb.Log, "selection true"); i < 0 || j < 0 {
 		t.Fatalf("b keyboard %v, data %v", b.in.Log, b.cb.Log)
 	}
-	got := b.c.Receive(func(fd int) error { return b.cb.Selection.Data.Receive("text/plain", fd) }, a.c)
+	got := b.c.Receive(func(fd int) error { return b.cb.Selection.Data.Receive(mediatype.Text, fd) }, a.c)
 	if got != "hello" {
 		t.Fatalf("pasted %q, want hello", got)
 	}
 
-	late := a.c.DataSource(map[string]string{"text/plain": "sneaky"})
+	late := a.c.DataSource(map[string]string{mediatype.Text: "sneaky"})
 	if err := a.cb.Device.SetSelection(late.Data, a.in.Serial); err != nil {
 		t.Fatal(err)
 	}
 	a.seen(t, "the unfocused copy refused", func() bool { return slices.Contains(late.Log, "cancelled") })
 
-	replacement := b.c.DataSource(map[string]string{"text/plain": "world"})
+	replacement := b.c.DataSource(map[string]string{mediatype.Text: "world"})
 	if err := errors.Join(b.cb.Device.SetSelection(replacement.Data, b.in.Serial), b.c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +85,7 @@ func TestASelectionSetAgainStaysTheSelection(t *testing.T) {
 	h := Start(t, small)
 	a := join(t, h, "a")
 	a.seen(t, "a focused", func() bool { return slices.Contains(a.in.Log, "kb_enter a") })
-	copied := a.c.DataSource(map[string]string{"text/plain": "hello"})
+	copied := a.c.DataSource(map[string]string{mediatype.Text: "hello"})
 	for range 2 {
 		if err := errors.Join(a.cb.Device.SetSelection(copied.Data, a.in.Serial), a.c.Display.Roundtrip()); err != nil {
 			t.Fatal(err)
@@ -96,7 +97,7 @@ func TestASelectionSetAgainStaysTheSelection(t *testing.T) {
 
 	b := join(t, h, "b")
 	b.seen(t, "the selection offered to b", func() bool { return b.cb.Selection != nil })
-	if got := b.c.Receive(func(fd int) error { return b.cb.Selection.Data.Receive("text/plain", fd) }, a.c); got != "hello" {
+	if got := b.c.Receive(func(fd int) error { return b.cb.Selection.Data.Receive(mediatype.Text, fd) }, a.c); got != "hello" {
 		t.Fatalf("pasted %q, want hello", got)
 	}
 }
@@ -106,13 +107,13 @@ func TestPrimarySelection(t *testing.T) {
 	h := Start(t, small)
 	a := join(t, h, "a")
 	a.seen(t, "a focused", func() bool { return slices.Contains(a.in.Log, "kb_enter a") })
-	selected := a.c.PrimarySource(map[string]string{"text/plain;charset=utf-8": "middle"})
+	selected := a.c.PrimarySource(map[string]string{mediatype.UTF8Text: "middle"})
 	if err := errors.Join(a.cb.Primaries.SetSelection(selected.Primary, a.in.Serial), a.c.Display.Flush()); err != nil {
 		t.Fatal(err)
 	}
 	b := join(t, h, "b")
 	b.seen(t, "the primary selection offered to b", func() bool { return b.cb.Primary != nil })
-	got := b.c.Receive(func(fd int) error { return b.cb.Primary.Primary.Receive("text/plain;charset=utf-8", fd) }, a.c)
+	got := b.c.Receive(func(fd int) error { return b.cb.Primary.Primary.Receive(mediatype.UTF8Text, fd) }, a.c)
 	if got != "middle" {
 		t.Fatalf("pasted %q, want middle", got)
 	}
@@ -148,7 +149,7 @@ func TestDragAndDropBetweenClients(t *testing.T) {
 		return leftButton(b, true)
 	})
 	a.seen(t, "the press", func() bool { return a.in.Press != 0 })
-	dragged := a.c.DataSource(map[string]string{"text/uri-list": "file:///tmp/x"})
+	dragged := a.c.DataSource(map[string]string{mediatype.URIList: "file:///tmp/x"})
 	icon := a.c.Surface()
 	if err := errors.Join(
 		dragged.Data.SetActions(cw.WlDataDeviceManagerDndActionCopy|cw.WlDataDeviceManagerDndActionMove),
@@ -163,10 +164,10 @@ func TestDragAndDropBetweenClients(t *testing.T) {
 
 	r.moveOn(0, 140, 10)
 	zone.seen(t, "the drag entering the zone", func() bool { return zone.cb.Drag != nil })
-	if o := zone.cb.Drag; !slices.Equal(o.Mimes, []string{"text/uri-list"}) || o.SourceActions != cw.WlDataDeviceManagerDndActionCopy|cw.WlDataDeviceManagerDndActionMove {
+	if o := zone.cb.Drag; !slices.Equal(o.Mimes, []string{mediatype.URIList}) || o.SourceActions != cw.WlDataDeviceManagerDndActionCopy|cw.WlDataDeviceManagerDndActionMove {
 		t.Fatalf("drag offer %+v", o)
 	}
-	mime := "text/uri-list"
+	mime := mediatype.URIList
 	if err := errors.Join(
 		zone.cb.Drag.Data.Accept(zone.cb.Serial, &mime),
 		zone.cb.Drag.Data.SetActions(cw.WlDataDeviceManagerDndActionCopy|cw.WlDataDeviceManagerDndActionMove, cw.WlDataDeviceManagerDndActionMove),
@@ -210,7 +211,7 @@ func TestDragAndDropStartedByTouch(t *testing.T) {
 	}
 	touch(func(t *headless.Touch, o *headless.Output) error { return t.Down(3, o, 20.0/160, 50.0/100) })
 	a.seen(t, "the touch down on a", func() bool { return slices.Contains(a.in.Log, "down 3 a 20,50") })
-	dragged := a.c.DataSource(map[string]string{"text/uri-list": "file:///tmp/t"})
+	dragged := a.c.DataSource(map[string]string{mediatype.URIList: "file:///tmp/t"})
 	icon := a.c.Surface()
 	if err := errors.Join(
 		dragged.Data.SetActions(cw.WlDataDeviceManagerDndActionCopy),
@@ -226,7 +227,7 @@ func TestDragAndDropStartedByTouch(t *testing.T) {
 	touch(func(t *headless.Touch, _ *headless.Output) error { return t.Motion(3, 140.0/160, 10.0/100) })
 	zone.seen(t, "the drag entering the zone", func() bool { return zone.cb.Drag != nil })
 	h.Eventually("the drag icon following the touch point", showing(142, 12, gray))
-	mime := "text/uri-list"
+	mime := mediatype.URIList
 	if err := errors.Join(
 		zone.cb.Drag.Data.Accept(zone.cb.Serial, &mime),
 		zone.cb.Drag.Data.SetActions(cw.WlDataDeviceManagerDndActionCopy, cw.WlDataDeviceManagerDndActionCopy),
@@ -247,7 +248,7 @@ func TestDragAndDropStartedByTouch(t *testing.T) {
 
 	touch(func(t *headless.Touch, o *headless.Output) error { return t.Down(4, o, 20.0/160, 50.0/100) })
 	a.seen(t, "a second touch down on a", func() bool { return slices.Contains(a.in.Log, "down 4 a 20,50") })
-	stale := a.c.DataSource(map[string]string{"text/plain": "x"})
+	stale := a.c.DataSource(map[string]string{mediatype.Text: "x"})
 	if err := a.cb.Device.StartDrag(stale.Data, a.w.Surface, nil, a.in.Press-1); err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +266,7 @@ func TestACancelledTouchCancelsItsDrag(t *testing.T) {
 	}
 	touch(func(t *headless.Touch, o *headless.Output) error { return t.Down(3, o, 20.0/160, 50.0/100) })
 	a.seen(t, "the touch down on a", func() bool { return slices.Contains(a.in.Log, "down 3 a 20,50") })
-	dragged := a.c.DataSource(map[string]string{"text/plain": "x"})
+	dragged := a.c.DataSource(map[string]string{mediatype.Text: "x"})
 	if err := a.cb.Device.StartDrag(dragged.Data, a.w.Surface, nil, a.in.Press); err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +290,7 @@ func TestDragWithoutATakerIsCancelled(t *testing.T) {
 		return leftButton(b, true)
 	})
 	a.seen(t, "the press", func() bool { return a.in.Press != 0 })
-	dragged := a.c.DataSource(map[string]string{"text/plain": "x"})
+	dragged := a.c.DataSource(map[string]string{mediatype.Text: "x"})
 	if err := a.cb.Device.StartDrag(dragged.Data, a.w.Surface, nil, a.in.Press); err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +299,7 @@ func TestDragWithoutATakerIsCancelled(t *testing.T) {
 		return leftButton(b, false)
 	})
 	a.seen(t, "the drag cancelled", func() bool { return slices.Contains(dragged.Log, "cancelled") })
-	unheld := a.c.DataSource(map[string]string{"text/plain": "y"})
+	unheld := a.c.DataSource(map[string]string{mediatype.Text: "y"})
 	if err := a.cb.Device.StartDrag(unheld.Data, a.w.Surface, nil, a.in.Press); err != nil {
 		t.Fatal(err)
 	}

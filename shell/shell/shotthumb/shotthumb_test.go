@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/fakeclock"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/vinput"
@@ -285,7 +286,7 @@ func (h *harness) dragTo(target *dropTarget) []byte {
 func TestDraggingDeliversTheFileAndThePNG(t *testing.T) {
 	h := newHarness(t)
 	s := shot(t, 400, 300)
-	target := &dropTarget{accept: transfer.MimeURIList, got: make(chan []byte, 1)}
+	target := &dropTarget{accept: mediatype.URIList, got: make(chan []byte, 1)}
 	var win *app.Window
 	if err := apptest.On(h.a, func() error {
 		var err error
@@ -305,7 +306,7 @@ func TestDraggingDeliversTheFileAndThePNG(t *testing.T) {
 		t.Fatal("a drag opened the editor")
 	}
 
-	apptest.On(h.a, func() bool { target.accept = transfer.MimePNG; return true })
+	apptest.On(h.a, func() bool { target.accept = mediatype.PNG; return true })
 	h.show(s, thumbConfig(5000))
 	want, err := os.ReadFile(s.Path)
 	if err != nil {

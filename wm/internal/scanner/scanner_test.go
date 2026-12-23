@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/srcroot"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
 	scs "github.com/stubbedev/lys/wm/internal/protocol/server/cursorshape"
@@ -490,7 +491,7 @@ func TestEventCreatesObject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := offer.SendOffer("text/plain"); err != nil {
+	if err := offer.SendOffer(mediatype.Text); err != nil {
 		t.Fatal(err)
 	}
 	if err := deliver(t, server, client); err != nil {
@@ -499,7 +500,7 @@ func TestEventCreatesObject(t *testing.T) {
 	if dd.offer == nil || dd.offer.Base().ID() != offer.Base().ID() || offer.Base().ID() < 0xff000000 {
 		t.Fatal("event new_id did not create a client proxy with the server's id")
 	}
-	if !slices.Equal(dd.offers.mimes, []string{"text/plain"}) {
+	if !slices.Equal(dd.offers.mimes, []string{mediatype.Text}) {
 		t.Fatalf("offers = %v", dd.offers.mimes)
 	}
 	if _, err := srvDev.SendDataOffer(nil); !errors.Is(err, wire.ErrNoHandler) {
@@ -531,7 +532,7 @@ func TestAnEventToARemovedObjectCreatesNoID(t *testing.T) {
 	if server.next != next || !dropped.Base().Removed() || dropped.Base().ID() != 0 {
 		t.Fatalf("an offer to a removed device took id %d (allocator at %#x, was %#x), removed %v", dropped.Base().ID(), uint32(server.next), uint32(next), dropped.Base().Removed())
 	}
-	if err := dropped.SendOffer("text/plain"); err != nil {
+	if err := dropped.SendOffer(mediatype.Text); err != nil {
 		t.Fatal(err)
 	}
 	offer, err := srvDev.SendDataOffer(struct{ sw.WlDataOfferHandler }{})

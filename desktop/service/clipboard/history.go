@@ -30,6 +30,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/offheap"
 	"github.com/stubbedev/lys/desktop/service/clipboard/historybudget"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/text"
 	"github.com/stubbedev/lys/ui/transfer"
 )
@@ -39,7 +40,7 @@ import (
 const DefaultCapacity = 200
 
 // URIListMime is the mime type a file manager copies files under.
-const URIListMime = transfer.MimeURIList
+const URIListMime = mediatype.URIList
 
 // SensitiveMimes are the mime types lys-shell will not remember, however
 // they are offered. Password managers mark a selection with one of

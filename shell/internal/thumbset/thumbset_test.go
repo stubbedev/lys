@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/thumbnail"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/handoff"
@@ -81,7 +82,7 @@ func photo(t *testing.T) string {
 }
 
 func square(ctx context.Context, th *thumbnail.Thumbnailer, path string, px int) (thumbnail.Raster, error) {
-	return th.Square(ctx, path, "image/png", px)
+	return th.Square(ctx, path, mediatype.PNG, px)
 }
 
 // A cell shows its icon until the thumbnail lands, then the thumbnail;

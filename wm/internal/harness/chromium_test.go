@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -42,7 +43,7 @@ func startChromium(t *testing.T) *chromium {
 	h := StartVulkan(t, func(*compositor.Config) {}, chromiumSlow, chromiumFast)
 	c := h.Run("chromium", "--ozone-platform=wayland", "--no-sandbox", "--no-first-run", "--no-default-browser-check",
 		"--enable-logging=stderr", "--user-data-dir="+t.TempDir(), "--enable-features=WaylandExternalBeginFrameSource",
-		"file://"+page)
+		urischeme.File+page)
 	ch := &chromium{t: t, h: h, c: c}
 	ch.paints("its first frames", 30)
 	return ch

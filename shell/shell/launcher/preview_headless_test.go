@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/capture"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -100,7 +101,7 @@ func startHeadlessPreview(t *testing.T) *headlessPreview {
 		Font:      font,
 		Sheet:     sheet,
 		QuickLook: quicklook.Of(a, sheet, func() *app.Output { return nil }),
-		Clipboard: newLauncherClipboard(t, t.Cleanup, [2]string{"application/x-thing", "12345"}, [2]string{"text/plain", previewCode}),
+		Clipboard: newLauncherClipboard(t, t.Cleanup, [2]string{"application/x-thing", "12345"}, [2]string{mediatype.Text, previewCode}),
 		Search: func() search.Deps {
 			return search.Deps{Getenv: os.Getenv, Now: time.Now, Env: search.Env{Spawn: func([]string) {}, SpawnShell: func(string) {}, Open: func(string) error { return nil }}}
 		},

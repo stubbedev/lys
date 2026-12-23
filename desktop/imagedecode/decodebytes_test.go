@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
@@ -125,9 +126,9 @@ func TestMeasureDataNamesTheFormat(t *testing.T) {
 		data     []byte
 		mimeType string
 	}{
-		"png":  {encoded(func(b *bytes.Buffer) error { return png.Encode(b, sample()) }), "image/png"},
-		"jpeg": {encoded(func(b *bytes.Buffer) error { return jpeg.Encode(b, sample(), nil) }), "image/jpeg"},
-		"gif":  {gifOf(t, 8, 8, 2), "image/gif"},
+		"png":  {encoded(func(b *bytes.Buffer) error { return png.Encode(b, sample()) }), mediatype.PNG},
+		"jpeg": {encoded(func(b *bytes.Buffer) error { return jpeg.Encode(b, sample(), nil) }), mediatype.JPEG},
+		"gif":  {gifOf(t, 8, 8, 2), mediatype.GIF},
 		"tga":  {append(tgaHeader(2, 32, 0, 3, 2), make([]byte, 3*2*4)...), "image/x-tga"},
 	} {
 		mimeType, n, err := MeasureData(c.data)
