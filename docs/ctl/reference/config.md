@@ -29,7 +29,7 @@ With `--json` it prints an array of objects:
 | --- | --- |
 | `[].path` | string |
 | `[].value` | any JSON |
-| `[].source` | string |
+| `[].source` | string, left out when empty |
 
 ## get
 
@@ -58,7 +58,7 @@ With `--json` it prints an object:
 | --- | --- |
 | `path` | string |
 | `value` | any JSON |
-| `source` | string |
+| `source` | string, left out when empty |
 
 ## set
 
@@ -88,7 +88,7 @@ With `--json` it prints an object:
 | --- | --- |
 | `path` | string |
 | `value` | any JSON |
-| `source` | string |
+| `source` | string, left out when empty |
 
 ## reset
 
@@ -110,7 +110,7 @@ With `--json` it prints an object:
 | --- | --- |
 | `path` | string |
 | `value` | any JSON |
-| `source` | string |
+| `source` | string, left out when empty |
 | `cleared` | boolean |
 
 ## reset-all

@@ -110,16 +110,26 @@ func TestSetRejectsBadValueWithTheRuntimeMessage(t *testing.T) {
 func TestSetRejectsAPathThatNamesNoField(t *testing.T) {
 	svc := Load(t.TempDir(), DiscardDiagnostics)
 	t.Cleanup(svc.Close)
-	for path, v := range map[string]any{
-		"modules.clok.format": "%H:%M",
-		"bar.nope":            true,
-		"imports":             []any{"other.yaml"},
-		"modules":             map[string]any{"clok": map[string]any{"format": "%H"}},
+	for _, tc := range []struct {
+		path  string
+		value any
+		named string
+	}{
+		{"modules.clok.format", "%H:%M", "modules.clok.format"},
+		{"bar.nope", true, "bar.nope"},
+		{"imports", []any{"other.yaml"}, "imports"},
+		{"modules", map[string]any{"clok": map[string]any{"format": "%H"}}, "modules.clok"},
+		{"bar", map[string]any{"location": "left", "locaton": "right"}, "bar.locaton"},
+		{"modules", map[string]any{"clock": map[string]any{"format": "%H", "fromat": "%M"}, "dashboard": map[string]any{"icon-override": "star"}}, "modules.clock.fromat"},
+		{"modules.dashboard", map[string]any{"dropdown-reboot-command": "reboot-now", "icon-overide": "star"}, "modules.dashboard.icon-overide"},
 	} {
-		err := svc.SetByPath(path, v)
-		if want := "config: " + path + " names no config field"; err == nil || err.Error() != want {
-			t.Errorf("%s: err = %v, want %q", path, err, want)
+		err := svc.SetByPath(tc.path, tc.value)
+		if want := "config: " + tc.named + " names no config field"; err == nil || err.Error() != want {
+			t.Errorf("%s to %v: err = %v, want %q", tc.path, tc.value, err, want)
 		}
+	}
+	if cfg := svc.Config(); cfg.Bar.Location != LocationTop || cfg.Dashboard.IconOverride != "" {
+		t.Errorf("a refused section applied location %v and icon %q", cfg.Bar.Location, cfg.Dashboard.IconOverride)
 	}
 	if doc, err := runtimeDocument(svc.cur.Load().staged); err != nil || len(bytes.TrimSpace(doc)) != 0 {
 		t.Errorf("refused paths left runtime overrides %q, %v", doc, err)

@@ -30,7 +30,7 @@ func noun(on op.Service[settings]) op.Noun {
 type Setting struct {
 	Path   string         `json:"path"`
 	Value  config.Setting `json:"value"`
-	Source string         `json:"source"`
+	Source string         `json:"source,omitempty"`
 }
 
 var settingFields = op.Fields[Setting]{
@@ -127,8 +127,11 @@ func reset(on op.Service[settings]) op.Operation {
 		},
 		Run: func(ctx context.Context, s settings, p pathParams) (Reset, error) { return s.Reset(ctx, p.Path) },
 		View: func(r Reset) op.Document {
-			if !r.Cleared {
+			switch {
+			case !r.Cleared:
 				return op.Answer(op.Text(r.Path), op.Text("not overridden").In(op.Muted))
+			case !r.Value.IsSet():
+				return op.Answer(op.Text(r.Path), op.Text("dropped"))
 			}
 			return settingAnswer(r.Setting)
 		},

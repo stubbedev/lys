@@ -183,3 +183,32 @@ func TestTheRemovedVPNIconsAreRefusedAndTheSectionStillApplies(t *testing.T) {
 		t.Errorf("the section's other keys did not apply: label is %q", cfg.Network.Label)
 	}
 }
+
+func TestSettingARemovedKeySaysWhereItsSettingWent(t *testing.T) {
+	const key, now = "modules.dashboard.dropdown-reboot-command", "modules.power.reboot-command"
+	for _, tc := range []struct {
+		name  string
+		path  string
+		value any
+		icon  string
+	}{
+		{"alone", key, "reboot-now", ""},
+		{"alone in a section", "modules.dashboard", map[string]any{"dropdown-reboot-command": "reboot-now"}, ""},
+		{"beside another", "modules.dashboard", map[string]any{"dropdown-reboot-command": "reboot-now", "icon-override": "star"}, "star"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sink, diags := collectDiags()
+			svc := Load(t.TempDir(), sink)
+			err := svc.SetByPath(tc.path, tc.value)
+			if refused := tc.icon == ""; refused != (err != nil) || refused && (!strings.Contains(err.Error(), key) || !strings.Contains(err.Error(), now)) {
+				t.Errorf("err = %v, want one naming %s and %s only where nothing else is set", err, key, now)
+			}
+			if d := diags(); len(d) != 1 || d[0].Field("Field") != key || d[0].Hint != now {
+				t.Errorf("diagnostics %+v, want %s and where it went", d, key)
+			}
+			if got := svc.Config().Dashboard.IconOverride; got != tc.icon {
+				t.Errorf("icon %q, want %q", got, tc.icon)
+			}
+		})
+	}
+}

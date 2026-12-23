@@ -1946,6 +1946,7 @@ var schemaDocs = [...]schemaDocEntry{
 	{"refusal.err", "err is why the field refused it, nil for a key that names none."},
 	{"refusal.key", "section is the canonical path of the section it was written in, and\nkey the key it was written under."},
 	{"refusal.path", "path is the canonical path of the field it is for, or where a key is\nthat names no field."},
+	{"refusal.removed", "removed is what became of the key's field, nil for one there never was."},
 	{"refusal.section", "section is the canonical path of the section it was written in, and\nkey the key it was written under."},
 	{"schemaGen.defaults", "defaults maps each container type to its default instance, from\nthe walk of Defaults()."},
 	{"schemaGen.describe", "describe gives the placeholders their descriptions."},

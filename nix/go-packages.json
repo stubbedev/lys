@@ -817,6 +817,7 @@
     "external": [
       "context",
       "encoding/json/jsontext",
+      "errors",
       "fmt",
       "os",
       "strconv",
@@ -829,7 +830,6 @@
       "lib/testhome"
     ],
     "testExternal": [
-      "errors",
       "path/filepath",
       "slices",
       "testing"

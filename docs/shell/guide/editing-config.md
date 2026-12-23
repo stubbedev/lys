@@ -31,7 +31,7 @@ Every key is in the [config reference](/shell/config/). lys-shell does not read 
 
 ## Live reload
 
-The config directory is watched; saving a file applies it to the running shell. A file that fails to load (bad YAML, a missing or circular import) keeps the running config, or the defaults at startup. A field with an invalid value keeps its default while the rest of the file applies. Both are reported in the log.
+The config directory is watched; saving a file applies it to the running shell. A file that fails to load (bad YAML, a missing or circular import) keeps the running config, or the defaults at startup. A field with an invalid value keeps its default while the rest of the file applies. Both are reported in the log. A value in `runtime.yaml` that lys does not take is reported and skipped, and it stays in the file until you set or reset that key.
 
 ## Sizes
 
@@ -86,6 +86,7 @@ lysctl config schema     # the JSON Schema
 
 - `set` writes `runtime.yaml`. The value is parsed as YAML (`true`, `5`, `[a, b]`, `{module: clock}`); anything that does not parse is a string.
 - `reset` removes the override from `runtime.yaml`.
+- `set` and `reset` also take one field of a group, such as `animations.osd.enter`, and leave the others as they are.
 - Programs that change settings at the same time keep each other's changes; of two to the same key the later one stays. They take turns through `runtime.yaml.lock`, which stays in the config directory.
 - A `runtime.yaml` that cannot be read or parsed is never overwritten: a change fails with the reason until the file is fixed or every override is reset.
 - `default` and `schema` print; the shell keeps `schema.json` in the config directory up to date itself.

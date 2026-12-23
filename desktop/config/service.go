@@ -313,8 +313,8 @@ func (s *Service) GetByPath(path string) (any, error) { return widenedAt(s.Confi
 // SetByPath sets a runtime override at a dot path. At a field of a value
 // struct it changes that field of the struct in effect, and a nil value
 // unsets it. A value the field rejects is a *RuntimeValueError; a path, or
-// a table under it, that names no config field is an error naming the path,
-// and applies nothing.
+// a key of a table, that names no config field is an error naming it.
+// Either applies nothing.
 func (s *Service) SetByPath(path string, value any) error { return s.Update(Set(path, value)) }
 
 // Update makes c, refusing it as SetByPath does. It is not saved.
@@ -365,18 +365,33 @@ func (s *Service) set(c Change, report DiagnosticSink) error {
 }
 
 // changeError is why the change at path that a applied is refused, nil for
-// one that is not.
+// one that is not. A removed key beside others that applied is no reason:
+// its diagnostic says where its setting went.
 func (a *layerApply) changeError(path string) error {
+	var removed error
 	for _, r := range a.refused {
-		if r.err != nil {
+		switch {
+		case r.err != nil:
 			return r.err
+		case r.removed != nil:
+			removed = r.removed.setError(r.path)
+		default:
+			if _, known := canonicalPath(path); known {
+				path = r.path
+			}
+			return noFieldError(path)
 		}
 	}
-	if a.staged.len() == 0 {
-		return fmt.Errorf("config: %s names no config field", path)
+	switch {
+	case a.staged.len() > 0:
+		return nil
+	case removed != nil:
+		return removed
 	}
-	return nil
+	return noFieldError(path)
 }
+
+func noFieldError(path string) error { return fmt.Errorf("config: %s names no config field", path) }
 
 // ResetByPath drops the runtime override at a dot path; cleared reports
 // whether one existed. The path must name one leaf, or a value of

@@ -72,6 +72,7 @@ func TestSettingsFollowTheFileAndTheOverrides(t *testing.T) {
 		{args: []string{"default", "bar.location", "--json"}, want: clitest.Outcome{Out: `{"path":"bar.location","value":"top"}` + "\n"}},
 		{args: []string{"set", "modules.weather.weatherapi-key", "hunter2"}, want: clitest.Outcome{Out: "modules.weather.weatherapi-key\t(hidden)\n"}},
 		{args: []string{"get", "modules.weather.weatherapi-key"}, want: clitest.Outcome{Out: "hunter2\n"}},
+		{args: []string{"reset", "modules.weather.weatherapi-key"}, want: clitest.Outcome{Out: "modules.weather.weatherapi-key\tdropped\n"}},
 		{args: []string{"reset-all", "--yes"}, want: clitest.Outcome{Out: "Every override\tdropped\n"}},
 		{args: []string{"get", "bar.padding"}, want: clitest.Outcome{Out: "0.35\n"}},
 	} {
@@ -89,6 +90,8 @@ func TestWhatIsRefusedChangesNothing(t *testing.T) {
 	}{
 		{[]string{"set", "bar.location", "middle"}, "invalid value for 'bar.location': unknown variant `middle`, expected one of `top`, `bottom`, `left`, `right`"},
 		{[]string{"set", "bar.nope", "1"}, "config: bar.nope names no config field"},
+		{[]string{"set", "bar", "{location: left, locaton: right}"}, "config: bar.locaton names no config field"},
+		{[]string{"reset", "modules.teapot"}, "unknown field 'teapot'"},
 		{[]string{"get", "bar.nope"}, "invalid config field 'nope' in bar.nope: field not found"},
 		{[]string{"get", "modules.weather.weatherapi-key"}, "modules.weather.weatherapi-key is not set"},
 		{[]string{"default", "modules.weather.weatherapi-key"}, "modules.weather.weatherapi-key has no default"},
@@ -104,6 +107,46 @@ func TestWhatIsRefusedChangesNothing(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "runtime.yaml")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the overrides were written: %v", err)
+	}
+}
+
+func TestAResetOfAKeyLysDoesNotKnowDropsIt(t *testing.T) {
+	const kept = "bar:\n  location: left\nmodules:\n  teapot:\n    brew: true\n"
+	for _, tc := range []struct {
+		args []string
+		out  string
+	}{
+		{[]string{"reset", "modules.teapot"}, "modules.teapot\tdropped\n"},
+		{[]string{"reset", "modules.teapot", "--json"}, `{"path":"modules.teapot","value":null,"cleared":true}` + "\n"},
+	} {
+		dir := home(t, "")
+		runtime := filepath.Join(dir, "runtime.yaml")
+		if err := os.WriteFile(runtime, []byte(kept), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := run(clitest.Console{}, tc.args...), (clitest.Outcome{Out: tc.out}); got != want {
+			t.Errorf("%q: got %+v, want %+v", tc.args, got, want)
+		}
+		if left, err := os.ReadFile(runtime); err != nil || string(left) != "bar:\n  location: left\n" {
+			t.Errorf("%q left %q, %v", tc.args, left, err)
+		}
+		if got := run(clitest.Console{}, "reset", "modules.teapot"); got.Status != 1 {
+			t.Errorf("a second reset: got %+v, want it refused", got)
+		}
+	}
+}
+
+func TestAKeyLeftOutOfASectionIsReported(t *testing.T) {
+	var found []config.Diagnostic
+	held := load(home(t, ""), func(d config.Diagnostic) { found = append(found, d) })
+	if _, err := held.Set(t.Context(), "modules.dashboard", "{dropdown-reboot-command: reboot-now, icon-override: star}"); err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 1 || found[0].Field("Field") != "modules.dashboard.dropdown-reboot-command" || found[0].Hint != "modules.power.reboot-command" {
+		t.Errorf("got %+v, want the removed key and where its setting went", found)
+	}
+	if _, err := held.Set(t.Context(), "modules.dashboard", "{dropdown-reboot-command: reboot-now}"); err == nil || len(found) != 1 {
+		t.Errorf("got %v and %+v, want the error alone", err, found[1:])
 	}
 }
 

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 	"reflect"
-	"slices"
 	"strings"
 )
 
@@ -62,6 +61,8 @@ type refusal struct {
 	value        any
 	// err is why the field refused it, nil for a key that names none.
 	err *RuntimeValueError
+	// removed is what became of the key's field, nil for one there never was.
+	removed *removedKey
 }
 
 // RuntimeValueError is a runtime-layer value that failed to decode:
@@ -87,7 +88,6 @@ func joinPath(parent, key string) string {
 // applyContainer applies tree v, a table or none, onto the container
 // struct dst.
 func (a *layerApply) applyContainer(dst reflect.Value, v any, path string) {
-	a.reportRemoved(v, path)
 	a.refuseUnknown(dst.Type(), v, path)
 	for _, f := range fieldsOf(dst.Type()) {
 		if f.nolayer {
@@ -121,8 +121,8 @@ func (a *layerApply) applyContainer(dst reflect.Value, v any, path string) {
 }
 
 // refuseUnknown refuses each key of the section tree at path that no
-// field of the container t reads, with a warning unless it is a removed
-// key, which reportRemoved already names.
+// field of the container t reads: a removed key with an error that says
+// where its setting went, and any other with a warning.
 func (a *layerApply) refuseUnknown(t reflect.Type, tree any, path string) {
 	fields := fieldsOf(t)
 	keys, get, _ := tableEntries(tree)
@@ -131,13 +131,16 @@ func (a *layerApply) refuseUnknown(t reflect.Type, tree any, path string) {
 			continue
 		}
 		at := joinPath(path, key)
-		a.refused = append(a.refused, refusal{path: at, section: path, key: key, value: get(key)})
-		if a.kind == runtimeChange || slices.ContainsFunc(removedKeys.Get()[path], func(r removedKey) bool { return r.key == key }) {
-			continue
+		removed := removedAt(path, key)
+		a.refused = append(a.refused, refusal{path: at, section: path, key: key, value: get(key), removed: removed})
+		switch {
+		case removed != nil:
+			a.sink(removed.diagnostic(at))
+		case a.kind != runtimeChange:
+			a.sink(Diagnostic{Kind: DiagnosticWarning, Title: "unknown config key"}.
+				field("Field", at).
+				field("Error", unknownFieldError(fields).Error()))
 		}
-		a.sink(Diagnostic{Kind: DiagnosticWarning, Title: "unknown config key"}.
-			field("Field", at).
-			field("Error", unknownFieldError(fields).Error()))
 	}
 }
 

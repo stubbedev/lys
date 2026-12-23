@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 
@@ -107,17 +108,28 @@ func removedModuleSections() []removedKey {
 	return out
 }
 
-// reportRemoved sinks an error for each removed key tree sets in the
-// section at path.
-func (a *layerApply) reportRemoved(tree any, path string) {
-	for _, r := range removedKeys.Get()[path] {
-		if _, ok := lookup(tree, r.key); !ok {
-			continue
-		}
-		d := Diagnostic{Kind: DiagnosticError, Title: "removed config key"}.
-			field("Field", joinPath(path, r.key)).
-			field("Reason", r.reason)
-		d.Hint = r.hint
-		a.sink(d)
+// removedAt is what became of a key of the section at path, nil for one
+// that was never there.
+func removedAt(path, key string) *removedKey {
+	keys := removedKeys.Get()[path]
+	i := slices.IndexFunc(keys, func(r removedKey) bool { return r.key == key })
+	if i < 0 {
+		return nil
 	}
+	return &keys[i]
+}
+
+// diagnostic reports the key where it is still set, at path.
+func (r *removedKey) diagnostic(path string) Diagnostic {
+	d := Diagnostic{Kind: DiagnosticError, Title: "removed config key"}.
+		field("Field", path).
+		field("Reason", r.reason)
+	d.Hint = r.hint
+	return d
+}
+
+// setError is the error of setting the key, which path names, and nothing
+// else.
+func (r *removedKey) setError(path string) error {
+	return fmt.Errorf("config: %s is no longer read: %s (%s)", path, r.reason, r.hint)
 }
