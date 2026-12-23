@@ -1,0 +1,120 @@
+package output
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stubbedev/lys/ctl/cli/actiontest"
+	"github.com/stubbedev/lys/ctl/cli/clitest"
+	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/lib/wmipc"
+)
+
+type fakeOutputs struct {
+	actiontest.Recorder
+
+	created []wmipc.CreateOutputParams
+	removed []string
+}
+
+func (f *fakeOutputs) Outputs(context.Context) ([]wmipc.Output, error) {
+	return []wmipc.Output{
+		{Name: "eDP-1", Description: "Panel", Mode: wmipc.Mode{Width: 2560, Height: 1600, RefreshMHz: 59940}, Scale: 1.5, Workspace: 1, Powered: true, Focused: true, Primary: true, Capabilities: wmipc.OutputCapabilities{HDR: true}},
+		{Name: "HDMI-A-1", Description: "Projector", Mode: wmipc.Mode{Width: 1920, Height: 1080, RefreshMHz: 60000}, Scale: 1, Rect: wmipc.Rect{X: 1707}, MirrorOf: "eDP-1", Transform: "90", Zoom: 2},
+	}, f.Failure
+}
+
+func (f *fakeOutputs) Flips(context.Context) ([]wmipc.OutputFlips, error) {
+	return []wmipc.OutputFlips{{Output: "eDP-1", Flips: 120}}, f.Failure
+}
+
+func (f *fakeOutputs) CreateOutput(_ context.Context, o wmipc.CreateOutputParams) (string, error) {
+	f.created = append(f.created, o)
+	return "VIRT-1", f.Failure
+}
+
+func (f *fakeOutputs) RemoveOutput(_ context.Context, name string) error {
+	f.removed = append(f.removed, name)
+	return f.Failure
+}
+
+func start() (op.Noun, *actiontest.Recorder) {
+	fake := &fakeOutputs{}
+	return noun(clitest.Service[outputs](fake)), &fake.Recorder
+}
+
+func run(fake *fakeOutputs, args string) clitest.Outcome {
+	return clitest.Run(noun(clitest.Service[outputs](fake)), append([]string{"output"}, strings.Fields(args)...)...)
+}
+
+func TestReading(t *testing.T) {
+	for args, want := range map[string]clitest.Outcome{
+		"list":          {Out: "*\teDP-1\t2560x1600@59.94\t1.5\t1\tprimary\tPanel\n-\tHDMI-A-1\t1920x1080@60\t1\t\toff, mirrors eDP-1\tProjector\n"},
+		"show":          {Out: "Output\teDP-1\nMode\t2560x1600@59.94\nScale\t1.5\nWorkspace\t1\nState\tprimary\nDescription\tPanel\nPosition\t0,0\nRotation\tnone\nZoom\t1\nHDR\toff\nShader\t\nShader error\t\n"},
+		"show HDMI-A-1": {Out: "Output\tHDMI-A-1\nMode\t1920x1080@60\nScale\t1\nWorkspace\t\nState\toff, mirrors eDP-1\nDescription\tProjector\nPosition\t1707,0\nRotation\t90\nZoom\t2\nHDR\tnot supported\nShader\t\nShader error\t\n"},
+		"show DP-9":     {Status: 1, Err: "lysctl output show: the fake service: no output is called \"DP-9\"\n"},
+		"frames":        {Out: "eDP-1\t120\n"},
+		"frames --json": {Out: `[{"output":"eDP-1","flips":120}]` + "\n"},
+	} {
+		if got := run(&fakeOutputs{}, args); got != want {
+			t.Errorf("%s: got %+v, want %+v", args, got, want)
+		}
+	}
+}
+
+func TestCommandsRunTheirAction(t *testing.T) {
+	actiontest.Check(t, start, []actiontest.Case{
+		{Args: []string{"focus", "next"}, Want: "focusoutput next"},
+		{Args: []string{"power", "off"}, Want: "dpms off"},
+		{Args: []string{"power", "toggle", "DP-1"}, Want: "dpms toggle DP-1"},
+		{Args: []string{"primary", "DP-1"}, Want: "primaryoutput DP-1"},
+		{Args: []string{"clear-primary"}, Want: "clearprimaryoutput"},
+		{Args: []string{"mirror", "HDMI-A-1", "eDP-1"}, Want: "mirror HDMI-A-1 eDP-1"},
+		{Args: []string{"unmirror", "HDMI-A-1"}, Want: "unmirror HDMI-A-1"},
+		{Args: []string{"zoom", "in"}, Want: "zoom in"},
+		{Args: []string{"zoom", "2.5"}, Want: "zoom set 2.5"},
+		{Args: []string{"cast"}, Want: "casttarget output"},
+		{Args: []string{"cast", "DP-1"}, Want: "casttarget output DP-1"},
+	})
+}
+
+func TestMisusedCommandsRunNothing(t *testing.T) {
+	actiontest.CheckMisused(t, start, [][]string{
+		{"focus"},
+		{"power"},
+		{"power", "DP-1"},
+		{"mirror", "HDMI-A-1"},
+		{"zoom", "sideways"},
+		{"create"},
+		{"create", "1920"},
+		{"create", "1920x1080@0"},
+		{"create", "800x600", "--scale", "0"},
+		{"create", "800x600", "--scale", "-1"},
+		{"create", "800x600", "600x800"},
+		{"remove"},
+	})
+}
+
+func TestAVirtualOutputIsMadeAndRemoved(t *testing.T) {
+	fake := &fakeOutputs{}
+	for args, want := range map[string]string{
+		"create 1920x1080": "VIRT-1\n",
+		"remove VIRT-1":    "",
+	} {
+		if got := run(fake, args); (got != clitest.Outcome{Out: want}) {
+			t.Errorf("%s: got %+v, want %q", args, got, want)
+		}
+	}
+	if got := run(fake, "create 2560x1600@120 --name tablet --scale 2 --json"); got.Out != `{"name":"VIRT-1"}`+"\n" {
+		t.Errorf("create --json: got %+v", got)
+	}
+	want := []wmipc.CreateOutputParams{
+		{Mode: wmipc.Mode{Width: 1920, Height: 1080, RefreshMHz: wmipc.DefaultRefreshMHz}},
+		{Name: "tablet", Mode: wmipc.Mode{Width: 2560, Height: 1600, RefreshMHz: 120000}, Scale: 2},
+	}
+	if !slices.Equal(fake.created, want) || !slices.Equal(fake.removed, []string{"VIRT-1"}) {
+		t.Errorf("made %+v and removed %q, want %+v", fake.created, fake.removed, want)
+	}
+}

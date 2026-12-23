@@ -411,12 +411,14 @@
       "ctl/ops/icon",
       "ctl/ops/mail",
       "ctl/ops/network",
+      "ctl/ops/output",
       "ctl/ops/power",
       "ctl/ops/secret",
       "ctl/ops/system",
       "ctl/ops/vault",
       "ctl/ops/wifi",
-      "ctl/ops/window"
+      "ctl/ops/window",
+      "ctl/ops/workspace"
     ],
     "testImports": [
       "lib/testbuild"
@@ -867,6 +869,33 @@
       "testing"
     ]
   },
+  "ctl/ops/output": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/action",
+      "lib/wmipc",
+      "lib/wmipc/wmclient"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "fmt",
+      "slices",
+      "strconv",
+      "strings"
+    ],
+    "testImports": [
+      "ctl/cli/actiontest",
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "ctl/ops/power": {
     "imports": [
       "ctl/dial",
@@ -1049,6 +1078,32 @@
       "lib/testhome"
     ],
     "testExternal": [
+      "testing"
+    ]
+  },
+  "ctl/ops/workspace": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/action",
+      "lib/wmipc",
+      "lib/wmipc/wmclient"
+    ],
+    "external": [
+      "context",
+      "encoding/json/v2",
+      "errors",
+      "fmt"
+    ],
+    "testImports": [
+      "ctl/cli/actiontest",
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "strings",
       "testing"
     ]
   },
