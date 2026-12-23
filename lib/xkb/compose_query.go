@@ -1,9 +1,6 @@
 package xkb
 
-import (
-	"iter"
-	"slices"
-)
+import "iter"
 
 const invalidComposeLocale = 679
 
@@ -19,26 +16,21 @@ type ComposeEntry struct {
 // keep it.
 func (t *ComposeTable) Entries() iter.Seq[ComposeEntry] {
 	return func(yield func(ComposeEntry) bool) {
-		walkCompose(t.root, nil, yield)
+		t.walk(composeRoot, nil, yield)
 	}
 }
 
-func walkCompose(n *composeNode, seq []Keysym, yield func(ComposeEntry) bool) bool {
-	syms := make([]Keysym, 0, len(n.children))
-	for sym := range n.children {
-		syms = append(syms, sym)
-	}
-	slices.Sort(syms)
-	for _, sym := range syms {
-		child := n.children[sym]
-		next := append(seq, sym)
+func (t *ComposeTable) walk(node uint32, seq []Keysym, yield func(ComposeEntry) bool) bool {
+	first := t.nodes[node].from
+	for i, child := range t.children(node) {
+		next := append(seq, child.key)
 		if child.leaf {
-			if !yield(ComposeEntry{Sequence: next, Sym: child.sym, UTF8: child.text}) {
+			if !yield(ComposeEntry{Sequence: next, Sym: child.sym, UTF8: t.textOf(child)}) {
 				return false
 			}
 			continue
 		}
-		if !walkCompose(child, next, yield) {
+		if !t.walk(first+uint32(i), next, yield) {
 			return false
 		}
 	}

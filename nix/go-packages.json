@@ -10894,6 +10894,7 @@
       "lib/xdg"
     ],
     "external": [
+      "cmp",
       "debug/elf",
       "embed",
       "encoding/binary",
@@ -10903,6 +10904,7 @@
       "io",
       "io/fs",
       "iter",
+      "maps",
       "math",
       "math/bits",
       "os",
@@ -10923,11 +10925,9 @@
       "lib/testbuild"
     ],
     "testExternal": [
-      "cmp",
       "encoding/xml",
       "github.com/ebitengine/purego",
       "github.com/stubbedev/memory-go",
-      "maps",
       "math/rand/v2",
       "regexp",
       "runtime",

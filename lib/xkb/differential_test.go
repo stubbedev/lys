@@ -469,21 +469,13 @@ func TestComposeMatchesLibxkbcommon(t *testing.T) {
 		}
 	}
 	sequences := 0
-	var walk func(n *composeNode, path []Keysym)
-	walk = func(n *composeNode, path []Keysym) {
-		if n.leaf {
-			sequences++
-			for _, s := range path {
-				feed(s, "sequence")
-			}
-			feed(Keya, "after")
-			return
+	for entry := range g.Entries() {
+		sequences++
+		for _, s := range entry.Sequence {
+			feed(s, "sequence")
 		}
-		for sym, child := range n.children {
-			walk(child, append(slices.Clip(path), sym))
-		}
+		feed(Keya, "after")
 	}
-	walk(g.root, nil)
 	if sequences < 1000 {
 		t.Errorf("only %d sequences in the system file", sequences)
 	}

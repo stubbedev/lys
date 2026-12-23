@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func composeEnv(t *testing.T, vars map[string]string) *Context {
@@ -124,5 +126,20 @@ func TestComposeWithoutLocaleDataRejectsAnUninstalledLocale(t *testing.T) {
 	c := composeEnv(t, map[string]string{"XLOCALEDIR": t.TempDir(), "HOME": t.TempDir()})
 	if _, err := c.NewComposeTableFromLocale("zz_ZZ.UTF-8"); err == nil || !strings.Contains(err.Error(), "zz_ZZ.UTF-8") {
 		t.Fatalf("an uninstalled locale without X locale data: %v, want no Compose file", err)
+	}
+}
+
+func TestAComposeTableIsAFewObjects(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	const objects, bytes = 16, 256 << 10
+	held := testbuild.Held(func() *ComposeTable {
+		table, err := NewContext(func(string) string { return "" }, OSFiles{}).NewComposeTableFromBuffer(builtinCompose, composeFallbackLocale)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return table
+	})
+	if held.Mallocs > objects || held.Bytes > bytes {
+		t.Errorf("the built-in table holds %d objects of %d B, want at most %d of %d", held.Mallocs, held.Bytes, objects, bytes)
 	}
 }

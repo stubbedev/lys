@@ -1,12 +1,15 @@
 package xkb
 
 import (
+	"cmp"
 	_ "embed"
 	"errors"
 	"fmt"
 	"io"
 	"iter"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -44,18 +47,70 @@ func (s composeSource) read(files Files) ([]byte, error) {
 	return files.ReadFile(s.path)
 }
 
-type composeNode struct {
-	children map[Keysym]*composeNode
+// composeTrie is a table being parsed.
+type composeTrie struct {
+	children map[Keysym]*composeTrie
 	leaf     bool
 	sym      Keysym
 	text     string
 }
 
 // ComposeTable is an immutable set of compose sequences, safe for
-// concurrent use.
+// concurrent use. Its nodes lie in one array, the root first and the
+// children of each side by side, ordered by the keysym they are fed by,
+// and what they commit in one string: a process holds a table for as long
+// as it runs, and these are nothing for the collector to walk.
 type ComposeTable struct {
-	root *composeNode
+	nodes []composeNode
+	text  string
 }
+
+// composeNode is where a sequence stands. from and to bound its children
+// among a table's nodes or, for a leaf, what it commits in the table's
+// text.
+type composeNode struct {
+	key, sym Keysym
+	from, to uint32
+	leaf     bool
+}
+
+// composeRoot is the node of a table no sequence is in flight at.
+const composeRoot = 0
+
+// table lays the trie out as a table.
+func (t *composeTrie) table() *ComposeTable {
+	var text strings.Builder
+	nodes, tries := []composeNode{{}}, []*composeTrie{t}
+	for i := 0; i < len(nodes); i++ {
+		node, trie := &nodes[i], tries[i]
+		if trie.leaf {
+			node.leaf, node.sym, node.from = true, trie.sym, uint32(text.Len()) //nolint:gosec // a Compose file's text
+			text.WriteString(trie.text)
+			node.to = uint32(text.Len()) //nolint:gosec // a Compose file's text
+			continue
+		}
+		node.from, node.to = uint32(len(nodes)), uint32(len(nodes)+len(trie.children)) //nolint:gosec // a Compose file's sequences
+		for _, key := range slices.Sorted(maps.Keys(trie.children)) {
+			nodes, tries = append(nodes, composeNode{key: key}), append(tries, trie.children[key])
+		}
+	}
+	return &ComposeTable{nodes: slices.Clip(nodes), text: text.String()}
+}
+
+func (t *ComposeTable) children(node uint32) []composeNode {
+	n := t.nodes[node]
+	return t.nodes[n.from:n.to]
+}
+
+// child is the node key leads to from node, which is no leaf, false when
+// no sequence goes on with it.
+func (t *ComposeTable) child(node uint32, key Keysym) (uint32, bool) {
+	i, ok := slices.BinarySearchFunc(t.children(node), key, func(n composeNode, key Keysym) int { return cmp.Compare(n.key, key) })
+	return t.nodes[node].from + uint32(i), ok //nolint:gosec // an index of nodes
+}
+
+// textOf is what the leaf n commits.
+func (t *ComposeTable) textOf(n composeNode) string { return t.text[n.from:n.to] }
 
 func (c *Context) xlocaleDir() string {
 	if dir := c.getenv("XLOCALEDIR"); dir != "" {
@@ -226,12 +281,12 @@ func (c *Context) NewComposeTableFromBuffer(text []byte, locale string) (*Compos
 }
 
 func (c *Context) parseCompose(name string, src []byte, locale string) (*ComposeTable, error) {
-	t := &ComposeTable{root: &composeNode{}}
-	p := &composeParser{ctx: c, table: t, locale: locale}
+	root := &composeTrie{}
+	p := &composeParser{ctx: c, root: root, locale: locale}
 	if err := p.parse(name, src, 0); err != nil {
 		return nil, fmt.Errorf("xkb: parse Compose file: %w", err)
 	}
-	return t, nil
+	return root.table(), nil
 }
 
 type composeTok uint8
@@ -441,7 +496,7 @@ func (l *composeLexer) includePath(p *composeParser) (composeSource, error) {
 
 type composeParser struct {
 	ctx    *Context
-	table  *ComposeTable
+	root   *composeTrie
 	locale string
 }
 
@@ -453,16 +508,16 @@ type production struct {
 	hasString bool
 }
 
-func (t *ComposeTable) add(prod *production) {
-	node := t.root
+func (t *composeTrie) add(prod *production) {
+	node := t
 	for i, sym := range prod.lhs {
 		last := i == len(prod.lhs)-1
 		if node.children == nil {
-			node.children = map[Keysym]*composeNode{}
+			node.children = map[Keysym]*composeTrie{}
 		}
 		child := node.children[sym]
 		if child == nil {
-			child = &composeNode{}
+			child = &composeTrie{}
 			node.children[sym] = child
 		}
 		if !last {
@@ -652,13 +707,13 @@ func (p *composeParser) parseRHS(l *composeLexer, prod *production) error {
 				return nil
 			}
 			prod.sym, prod.hasSym = sym, true
-			p.table.add(prod)
+			p.root.add(prod)
 			return nil
 		case ctEOL:
 			if !prod.hasString && !prod.hasSym {
 				return nil
 			}
-			p.table.add(prod)
+			p.root.add(prod)
 			return nil
 		default:
 			return fmt.Errorf("%s: an unexpected token on the right-hand side", l.name)
@@ -695,12 +750,12 @@ const (
 // Not safe for concurrent use.
 type ComposeState struct {
 	table      *ComposeTable
-	prev, node *composeNode
+	prev, node uint32
 }
 
 // NewState opens a state with no sequence in flight.
 func (t *ComposeTable) NewState() *ComposeState {
-	return &ComposeState{table: t, prev: t.root, node: t.root}
+	return &ComposeState{table: t, prev: composeRoot, node: composeRoot}
 }
 
 // Feed advances the state by one keysym.
@@ -709,29 +764,31 @@ func (s *ComposeState) Feed(sym Keysym) ComposeFeedResult {
 		return ComposeFeedIgnored
 	}
 	from := s.node
-	if from.leaf {
-		from = s.table.root
+	if s.table.nodes[from].leaf {
+		from = composeRoot
 	}
-	next := from.children[sym]
-	if next == nil {
-		next = s.table.root
+	next, ok := s.table.child(from, sym)
+	if !ok {
+		next = composeRoot
 	}
 	s.prev, s.node = s.node, next
 	return ComposeFeedAccepted
 }
 
 // Reset drops any sequence in flight.
-func (s *ComposeState) Reset() { s.prev, s.node = s.table.root, s.table.root }
+func (s *ComposeState) Reset() { s.prev, s.node = composeRoot, composeRoot }
+
+// at is the node the state stands at.
+func (s *ComposeState) at() composeNode { return s.table.nodes[s.node] }
 
 // Status is where the state stands.
 func (s *ComposeState) Status() ComposeStatus {
-	root := s.table.root
 	switch {
-	case s.node == root && s.prev != root && !s.prev.leaf:
+	case s.node == composeRoot && s.prev != composeRoot && !s.table.nodes[s.prev].leaf:
 		return ComposeCancelled
-	case s.node == root:
+	case s.node == composeRoot:
 		return ComposeNothing
-	case !s.node.leaf:
+	case !s.at().leaf:
 		return ComposeComposing
 	}
 	return ComposeComposed
@@ -739,20 +796,18 @@ func (s *ComposeState) Status() ComposeStatus {
 
 // UTF8 is the text the finished sequence commits, "" otherwise.
 func (s *ComposeState) UTF8() string {
-	if !s.node.leaf {
+	at := s.at()
+	if !at.leaf {
 		return ""
 	}
-	if s.node.text == "" && s.node.sym != KeyNoSymbol {
-		return KeysymToUTF8(s.node.sym)
+	if text := s.table.textOf(at); text != "" || at.sym == KeyNoSymbol {
+		return text
 	}
-	return s.node.text
+	return KeysymToUTF8(at.sym)
 }
 
 // OneSym is the keysym the finished sequence commits, KeyNoSymbol
 // otherwise.
 func (s *ComposeState) OneSym() Keysym {
-	if !s.node.leaf {
-		return KeyNoSymbol
-	}
-	return s.node.sym
+	return s.at().sym
 }
