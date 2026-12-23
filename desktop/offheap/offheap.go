@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"io"
 	"math"
+	"os"
 
 	"github.com/stubbedev/memory-go"
 )
@@ -40,15 +42,40 @@ func Clone(mem *memory.Shared, src []byte) (memory.Slice[byte], error) {
 	return buf, nil
 }
 
+// ReadFile reads the file at path whole into memory mem holds, and
+// returns the slice to free it by. The file is not empty.
+func ReadFile(mem *memory.Shared, path string) (memory.Slice[byte], error) {
+	f, err := os.Open(path) //nolint:gosec // the caller's path
+	if err != nil {
+		return memory.Slice[byte]{}, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return memory.Slice[byte]{}, err
+	}
+	if info.Size() <= 0 {
+		return memory.Slice[byte]{}, fmt.Errorf("cannot hold %s off the heap: it is empty", path)
+	}
+	buf, err := memory.MakeSlice[byte](mem, int(info.Size()))
+	if err != nil {
+		return memory.Slice[byte]{}, fmt.Errorf("cannot hold the %d bytes of %s off the heap: %w", info.Size(), path, err)
+	}
+	if _, err := io.ReadFull(f, buf.Elems()); err != nil {
+		return memory.Slice[byte]{}, errors.Join(fmt.Errorf("reading %s: %w", path, err), Free(mem, buf))
+	}
+	return buf, nil
+}
+
 // Free frees buffers mem holds and hands the pages back to the system
 // at once: the allocator otherwise keeps the newest region of each
 // size committed for reuse, a whole buffer's worth of resident memory.
 // Nothing may read the buffers any more.
-func Free(mem *memory.Shared, bufs ...memory.Slice[byte]) error {
+func Free[T any](mem *memory.Shared, bufs ...memory.Slice[T]) error {
 	var errs []error
 	for _, b := range bufs {
 		if err := memory.FreeSlice(mem, b); err != nil {
-			errs = append(errs, fmt.Errorf("freeing %d bytes: %w", b.Len(), err))
+			errs = append(errs, fmt.Errorf("freeing %d of %T: %w", b.Len(), *new(T), err))
 		}
 	}
 	if err := mem.Trim(); err != nil {

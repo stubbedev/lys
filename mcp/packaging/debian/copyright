@@ -815,6 +815,7 @@ License: CC-BY-3.0-US
  in their original order, one per line.
 
 Files: github.com/stubbedev/lys/desktop/third_party/jpeg/*
+ github.com/stubbedev/lys/desktop/third_party/png/*
  github.com/stubbedev/lys/lib/third_party/gomath/*
  github.com/stubbedev/lys/lib/third_party/vector/*
  std/*

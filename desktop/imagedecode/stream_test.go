@@ -120,6 +120,32 @@ func TestAPictureFromAPipeDecodesReadOnce(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	within(t, "OpenOffHeap of a PNG", func() {
+		d, err := OpenOffHeap(&mem, fifo(t, png))
+		if err != nil {
+			t.Errorf("OpenOffHeap: %v", err)
+			return
+		}
+		if got := rgba(d.Image, 3, 3); got != converted {
+			t.Errorf("OpenOffHeap is %v, want %v", got, converted)
+		}
+		if err := d.Free(); err != nil {
+			t.Error(err)
+		}
+	})
+	within(t, "OpenAtLeast of a PNG", func() {
+		scaled, err := OpenAtLeast(t.Context(), &mem, fifo(t, png), 8)
+		if err != nil {
+			t.Errorf("OpenAtLeast: %v", err)
+			return
+		}
+		if got := rgba(scaled.Image, 3, 3); got != converted || scaled.Image.Bounds().Dx() != 16 {
+			t.Errorf("OpenAtLeast is %v in %v, want %v at half size", got, scaled.Image.Bounds(), converted)
+		}
+		if err := scaled.Free(); err != nil {
+			t.Error(err)
+		}
+	})
 	within(t, "NeedsHelperFile", func() {
 		if NeedsHelperFile(fifo(t, imagedecodetest.PNGWithICC(src, tableProfile()))) != true {
 			t.Error("a picture of a table from a pipe does not need the helper")

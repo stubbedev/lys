@@ -87,6 +87,7 @@
     "github.com/stubbedev/lys/lib/third_party/vk": {"spdx": "MIT", "texts": ["lib/third_party/vk/LICENSE"]},
     "github.com/stubbedev/lys/lib/third_party/wayland": {"spdx": "MIT", "texts": ["lib/third_party/wayland/LICENSE"]},
     "github.com/stubbedev/lys/desktop/third_party/jpeg": {"spdx": "BSD-3-Clause", "texts": ["desktop/third_party/jpeg/LICENSE"]},
+    "github.com/stubbedev/lys/desktop/third_party/png": {"spdx": "BSD-3-Clause", "texts": ["desktop/third_party/png/LICENSE"]},
     "github.com/stubbedev/lys/power/third_party/pico": {"spdx": "MIT", "texts": ["power/third_party/pico/LICENSE"]},
     "github.com/stubbedev/lys/shell/third_party/fourier": {"spdx": "BSD-3-Clause", "texts": ["shell/third_party/fourier/LICENSE"]},
     "github.com/stubbedev/lys/wm/third_party/xgb": {"spdx": "BSD-3-Clause", "texts": ["wm/third_party/xgb/LICENSE"]},

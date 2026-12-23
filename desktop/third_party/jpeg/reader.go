@@ -17,6 +17,8 @@ import (
 	"io"
 
 	"github.com/stubbedev/memory-go"
+
+	"github.com/stubbedev/lys/desktop/offheap"
 )
 
 // A FormatError reports that the input is not a valid JPEG.
@@ -826,23 +828,16 @@ func (d *decoder) replacePix(pix memory.Slice[byte]) error {
 // release frees the progressive coefficients, and the image too when
 // withPix is set, and hands the pages back to the system.
 func (d *decoder) release(withPix bool) error {
-	var errs []error
-	for i, c := range d.coeffs {
-		if err := memory.FreeSlice(d.mem, c); err != nil {
-			errs = append(errs, fmt.Errorf("jpeg: freeing component %d's progressive coefficients: %w", i, err))
-		}
-	}
+	err := offheap.Free(d.mem, d.coeffs[:]...)
 	d.coeffs, d.progCoeffs = [maxComponents]memory.Slice[storedBlock]{}, [maxComponents][]storedBlock{}
 	if withPix {
-		if err := memory.FreeSlice(d.mem, d.pix); err != nil {
-			errs = append(errs, fmt.Errorf("jpeg: freeing the image: %w", err))
-		}
+		err = errors.Join(err, offheap.Free(d.mem, d.pix))
 		d.pix = memory.Slice[byte]{}
 	}
-	if err := d.mem.Trim(); err != nil {
-		errs = append(errs, fmt.Errorf("jpeg: returning freed pages: %w", err))
+	if err != nil {
+		return fmt.Errorf("jpeg: releasing the decode's memory: %w", err)
 	}
-	return errors.Join(errs...)
+	return nil
 }
 
 // Decode reads a JPEG image from r into memory mem holds and returns

@@ -63,4 +63,7 @@ func TestARemoteFileIsFetchedOnlyToMakeItsThumbnail(t *testing.T) {
 	if live := th.Live(); live != 0 {
 		t.Errorf("%d thumbnails left allocated", live)
 	}
+	if live := th.core.decodes.Stats().Live; live != 0 {
+		t.Errorf("%d decodes left allocated", live)
+	}
 }

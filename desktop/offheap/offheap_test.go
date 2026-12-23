@@ -1,8 +1,11 @@
 package offheap
 
 import (
+	"bytes"
 	"image"
 	"math"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stubbedev/memory-go"
@@ -65,5 +68,37 @@ func TestNewRGBARejectsImpossibleSizes(t *testing.T) {
 	}
 	if live := mem.Stats().Live; live != 0 {
 		t.Errorf("%d allocations left by rejected sizes", live)
+	}
+}
+
+func TestReadFileHoldsAFileOffTheHeap(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "file")
+	want := pattern(100_000)
+	if err := os.WriteFile(path, want, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var mem memory.Shared
+	got, err := ReadFile(&mem, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got.Elems(), want) || mem.Stats().Live != 1 {
+		t.Errorf("read %d bytes into %d allocations, want the file's %d in one", got.Len(), mem.Stats().Live, len(want))
+	}
+	if err := Free(&mem, got); err != nil {
+		t.Fatal(err)
+	}
+	empty := filepath.Join(dir, "empty")
+	if err := os.WriteFile(empty, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{empty, dir, filepath.Join(dir, "missing")} {
+		if buf, err := ReadFile(&mem, path); err == nil || buf.Len() != 0 {
+			t.Errorf("%s read as %d bytes, error %v", path, buf.Len(), err)
+		}
+	}
+	if live := mem.Stats().Live; live != 0 {
+		t.Errorf("%d allocations left", live)
 	}
 }

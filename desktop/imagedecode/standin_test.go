@@ -30,17 +30,19 @@ func TestAStandInScalesAsFarAsTheViewAllows(t *testing.T) {
 // no scale-down keeps both its sides at least that large.
 func TestAtLeastShiftKeepsBothSides(t *testing.T) {
 	for _, c := range []struct {
-		size  image.Point
-		side  int
-		shift uint
+		size       image.Point
+		side       int
+		max, shift uint
 	}{
-		{image.Pt(6000, 4000), 256, 3},
-		{image.Pt(4000, 300), 256, 0},
-		{image.Pt(1024, 1024), 256, 2},
-		{image.Pt(1020, 1020), 256, 1},
-		{image.Pt(100, 100), 256, 0},
+		{image.Pt(6000, 4000), 256, jpegCodec.maxShift, 3},
+		{image.Pt(6000, 4000), 32, jpegCodec.maxShift, 3},
+		{image.Pt(6000, 4000), 32, pngCodec.maxShift, 7},
+		{image.Pt(4000, 300), 256, jpegCodec.maxShift, 0},
+		{image.Pt(1024, 1024), 256, jpegCodec.maxShift, 2},
+		{image.Pt(1020, 1020), 256, jpegCodec.maxShift, 1},
+		{image.Pt(100, 100), 256, jpegCodec.maxShift, 0},
 	} {
-		if got := atLeastShift(c.size, c.side); got != c.shift {
+		if got := atLeastShift(c.size, c.side, c.max); got != c.shift {
 			t.Errorf("a %v picture for %d pixels decodes at 1/%d, want 1/%d", c.size, c.side, 1<<got, 1<<c.shift)
 		}
 	}

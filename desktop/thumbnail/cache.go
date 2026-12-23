@@ -5,6 +5,7 @@ import (
 	"crypto/md5" //nolint:gosec // the thumbnail spec names files by the URI's MD5
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"hash/crc32"
 	"image"
 	"image/png"
@@ -13,6 +14,10 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/stubbedev/memory-go"
+
+	"github.com/stubbedev/lys/desktop/imagedecode"
+	"github.com/stubbedev/lys/desktop/offheap"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -94,10 +99,10 @@ func (tc thumbCache) failPath() string { return filepath.Join(tc.root, "fail", s
 // lookup is the cache's image for the file and the file holding it:
 // the smallest size at least px, else the largest below it, and only
 // while its Thumb::MTime matches the file's (a stale one is no
-// thumbnail).
-func (tc thumbCache) lookup(px int) (image.Image, string, error) {
+// thumbnail). Its pixels are in mem until it is freed.
+func (tc thumbCache) lookup(mem *memory.Shared, px int) (imagedecode.Decoded, string, error) {
 	if tc.root == "" {
-		return nil, "", ErrNone
+		return imagedecode.Decoded{}, "", ErrNone
 	}
 	start := 0
 	for start < len(thumbSizes)-1 && thumbSizes[start].px < px {
@@ -112,15 +117,28 @@ func (tc thumbCache) lookup(px int) (image.Image, string, error) {
 	}
 	for _, i := range order {
 		file := tc.path(thumbSizes[i].dir)
-		data, err := os.ReadFile(file) //nolint:gosec // the spec's cache file for the file
-		if err != nil || !tc.fresh(data) {
-			continue
-		}
-		if img, err := png.Decode(bytes.NewReader(data)); err == nil {
-			return img, file, nil
+		if thumb, err := tc.open(mem, file); err == nil {
+			return thumb, file, nil
 		}
 	}
-	return nil, "", ErrNone
+	return imagedecode.Decoded{}, "", ErrNone
+}
+
+// open decodes the cache file at path into mem: ErrNone for one made
+// from the file as it was before.
+func (tc thumbCache) open(mem *memory.Shared, path string) (imagedecode.Decoded, error) {
+	data, err := offheap.ReadFile(mem, path)
+	if err != nil {
+		return imagedecode.Decoded{}, err
+	}
+	thumb, err := imagedecode.Decoded{}, ErrNone
+	if tc.fresh(data.Elems()) {
+		thumb, err = imagedecode.DecodePNGOffHeap(mem, data.Elems())
+	}
+	if freeErr := offheap.Free(mem, data); freeErr != nil {
+		return imagedecode.Decoded{}, errors.Join(err, freeErr, thumb.Free())
+	}
+	return thumb, err
 }
 
 // failed reports a fresh record that lys failed to thumbnail the file.

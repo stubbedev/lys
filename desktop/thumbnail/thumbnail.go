@@ -114,11 +114,11 @@ type Thumbnailer struct {
 }
 
 // core is what a Thumbnailer holds: mem the rasters it makes, decodes
-// the pixels of the pictures it decodes them from. decode opens a
-// raster image as small as keeps both its sides at least side pixels,
-// store writes a cache file whole, the document helper (found on first use)
-// runs for at most runTimeout each, and frames reads a video's keyframe
-// back from the GPU within it.
+// the pixels of the pictures and cached thumbnails it makes them from.
+// decode opens a raster image as small as keeps both its sides at least
+// side pixels, store writes a cache file whole, the document helper
+// (found on first use) runs for at most runTimeout each, and frames
+// reads a video's keyframe back from the GPU within it.
 type core struct {
 	mem        memory.Shared
 	decodes    memory.Shared
@@ -332,10 +332,11 @@ func (th *Thumbnailer) SquareRemote(ctx context.Context, r Remote, mimeType stri
 			info, err := os.Stat(path)
 			return path, info, err
 		})
-		if err == nil {
-			out, err = th.squareCrop(src.img, px)
+		if err != nil {
+			return err
 		}
-		return err
+		out, err = th.squareCrop(src.img, px)
+		return errors.Join(err, src.free())
 	})
 	return out, err
 }
@@ -343,8 +344,8 @@ func (th *Thumbnailer) SquareRemote(ctx context.Context, r Remote, mimeType stri
 // sourceIn is source for the file at tc's place in the cache, which
 // local reaches on the local disk once one must be made.
 func (th *Thumbnailer) sourceIn(ctx context.Context, tc thumbCache, mimeType string, px int, local func() (string, os.FileInfo, error)) (source, error) {
-	if img, file, err := tc.lookup(px); err == nil {
-		return source{img: img, file: file}, nil
+	if thumb, file, err := tc.lookup(&th.core.decodes, px); err == nil {
+		return source{img: thumb.Image, file: file, held: thumb}, nil
 	}
 	if tc.failed() {
 		return source{}, ErrNone

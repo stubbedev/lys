@@ -39,9 +39,9 @@ func EmbeddedProfile(r io.ReaderAt) ([]byte, error) {
 func embedded(h *headReader) ([]byte, error) {
 	head := h.head
 	switch {
-	case bytes.HasPrefix(head, []byte{0xff, 0xd8}):
+	case bytes.HasPrefix(head, []byte(jpegMagic)):
 		return jpegProfile(h)
-	case bytes.HasPrefix(head, []byte("\x89PNG\r\n\x1a\n")):
+	case bytes.HasPrefix(head, []byte(pngMagic)):
 		return pngProfile(h)
 	case len(head) >= 12 && string(head[:4]) == "RIFF" && string(head[8:12]) == "WEBP":
 		return webpProfile(h)
@@ -63,7 +63,7 @@ func embedded(h *headReader) ([]byte, error) {
 func ProfiledFormat(head []byte) bool {
 	switch {
 	case bytes.HasPrefix(head, []byte{0xff, 0xd8, 0xff}),
-		bytes.HasPrefix(head, []byte("\x89PNG\r\n\x1a\n")),
+		bytes.HasPrefix(head, []byte(pngMagic)),
 		len(head) >= 12 && string(head[:4]) == "RIFF" && string(head[8:12]) == "WEBP",
 		bytes.HasPrefix(head, []byte("GIF8")),
 		bytes.HasPrefix(head, []byte{0xff, 0x0a}),

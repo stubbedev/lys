@@ -2,11 +2,13 @@ package imagedecode
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"image"
 	"image/color"
 	"image/draw"
+	"image/gif"
 	"image/jpeg"
-	"image/png"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -19,14 +21,8 @@ import (
 
 func photoJPEG(t *testing.T, w, h int) []byte {
 	t.Helper()
-	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	for y := range h {
-		for x := range w {
-			img.Set(x, y, color.RGBA{uint8(x), uint8(y), uint8(x ^ y), 255})
-		}
-	}
 	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 90}); err != nil {
+	if err := jpeg.Encode(&buf, photo(w, h), &jpeg.Options{Quality: 90}); err != nil {
 		t.Fatal(err)
 	}
 	return buf.Bytes()
@@ -39,45 +35,110 @@ func wantNothingHeld(t *testing.T, mem *memory.Shared) {
 	}
 }
 
-func TestOpenOffHeapDecodesAJPEGOffTheHeap(t *testing.T) {
+// photo is a w x h picture whose every pixel differs from the next.
+func photo(w, h int) *image.NRGBA {
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			img.Set(x, y, color.NRGBA{uint8(x), uint8(y), uint8(x ^ y), 255})
+		}
+	}
+	return img
+}
+
+// offHeapPictures are w x h pictures of the formats decoded off the
+// heap, and what a decode of each allocates on it at most: its read
+// buffer, and for a PNG the inflater's window and tables.
+func offHeapPictures(t *testing.T, w, h int) []offHeapPicture {
+	t.Helper()
+	return []offHeapPicture{
+		{"JPEG", photoJPEG(t, w, h), 64 << 10},
+		{"PNG", imagedecodetest.PNG(photo(w, h)), 96 << 10},
+	}
+}
+
+type offHeapPicture struct {
+	name string
+	data []byte
+	heap int64
+}
+
+func TestOpenOffHeapKeepsPixelsOffTheHeap(t *testing.T) {
 	const w, h = 1024, 768
-	path := write(t, "photo.jpg", photoJPEG(t, w, h))
-	want, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
+	for _, p := range offHeapPictures(t, w, h) {
+		path := write(t, "photo", p.data)
+		want, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		onHeap := allocated(t, func() error { _, err := Open(path); return err })
+		if onHeap < w*h*3/2 {
+			t.Fatalf("%s: Open allocated %d bytes, less than the %dx%d image: the measurement is off", p.name, onHeap, w, h)
+		}
+		var mem memory.Shared
+		var got Decoded
+		offHeap := allocated(t, func() error {
+			var err error
+			got, err = OpenOffHeap(&mem, path)
+			return err
+		})
+		if offHeap > p.heap {
+			t.Errorf("%s: OpenOffHeap allocated %d bytes on the heap, want at most %d (Open: %d)", p.name, offHeap, p.heap, onHeap)
+		}
+		if !reflect.DeepEqual(got.Image, want) {
+			t.Errorf("%s: OpenOffHeap decodes other pixels than Open", p.name)
+		}
+		if st := mem.Stats(); st.Live != 1 {
+			t.Errorf("%s: %d allocations held, want the image's", p.name, st.Live)
+		}
+		if err := got.Free(); err != nil {
+			t.Fatal(err)
+		}
+		wantNothingHeld(t, &mem)
 	}
-	onHeap := allocated(t, func() error { _, err := Open(path); return err })
-	if onHeap < w*h*3/2 {
-		t.Fatalf("Open allocated %d bytes, less than the %dx%d image: the measurement is off", onHeap, w, h)
+}
+
+// A picture wanted small decodes scaled down, its pixels off the heap
+// and never the whole picture's, and stops once its context is done.
+func TestOpenAtLeastScalesOffTheHeap(t *testing.T) {
+	const w, h, side = 1024, 768, 96
+	for _, p := range offHeapPictures(t, w, h) {
+		path := write(t, "photo", p.data)
+		var mem memory.Shared
+		var got Scaled
+		heap := allocated(t, func() error {
+			var err error
+			got, err = OpenAtLeast(t.Context(), &mem, path, side)
+			return err
+		})
+		if limit := p.heap + 64<<10; heap > limit {
+			t.Errorf("%s: OpenAtLeast allocated %d bytes on the heap, want at most %d", p.name, heap, limit)
+		}
+		if size := got.Image.Bounds().Size(); got.Size != image.Pt(w, h) || size != image.Pt(w/8, h/8) {
+			t.Errorf("%s: a %v picture for %d pixels decodes as %v, want an eighth", p.name, got.Size, side, size)
+		}
+		if st := mem.Stats(); st.Live != 1 || st.Bytes > 4*w/8*h/8+4096 {
+			t.Errorf("%s: %d allocations of %d bytes held, want the scaled image's", p.name, st.Live, st.Bytes)
+		}
+		if err := got.Free(); err != nil {
+			t.Fatal(err)
+		}
+		wantNothingHeld(t, &mem)
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if _, err := OpenAtLeast(ctx, &mem, path, side); !errors.Is(err, context.Canceled) {
+			t.Errorf("%s: a cancelled context: %v, want context.Canceled", p.name, err)
+		}
+		wantNothingHeld(t, &mem)
 	}
-	var mem memory.Shared
-	var got Decoded
-	offHeap := allocated(t, func() error {
-		var err error
-		got, err = OpenOffHeap(&mem, path)
-		return err
-	})
-	if offHeap > 64<<10 {
-		t.Errorf("OpenOffHeap allocated %d bytes on the heap, want at most 64 KiB (Open: %d)", offHeap, onHeap)
-	}
-	if !reflect.DeepEqual(got.Image, want) {
-		t.Error("OpenOffHeap decodes other pixels than Open")
-	}
-	if st := mem.Stats(); st.Live != 1 {
-		t.Errorf("%d allocations held, want the image's", st.Live)
-	}
-	if err := got.Free(); err != nil {
-		t.Fatal(err)
-	}
-	wantNothingHeld(t, &mem)
 }
 
 func TestOpenOffHeapDecodesOtherFormatsAsOpenDoes(t *testing.T) {
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, sample()); err != nil {
+	if err := gif.Encode(&buf, sample(), nil); err != nil {
 		t.Fatal(err)
 	}
-	path := write(t, "a.png", buf.Bytes())
+	path := write(t, "a.gif", buf.Bytes())
 	var mem memory.Shared
 	got, err := OpenOffHeap(&mem, path)
 	if err != nil {
@@ -94,8 +155,11 @@ func TestOpenOffHeapDecodesOtherFormatsAsOpenDoes(t *testing.T) {
 
 func TestOpenOffHeapRefusesWhatIsNoImageAndHoldsNothing(t *testing.T) {
 	data := photoJPEG(t, 64, 64)
+	png := imagedecodetest.PNG(photo(64, 64))
 	dir := t.TempDir()
 	for name, path := range map[string]string{
+		"truncated PNG":  write(t, "cut.png", png[:len(png)/2]),
+		"headless PNG":   write(t, "head.png", png[:8]),
 		"truncated JPEG": write(t, "cut.jpg", data[:len(data)/2]),
 		"garbage":        write(t, "garbage", []byte("not an image at all")),
 		"missing":        filepath.Join(dir, "missing.jpg"),

@@ -1323,6 +1323,7 @@
     "imports": [
       "desktop/offheap",
       "desktop/third_party/jpeg",
+      "desktop/third_party/png",
       "lib/avif",
       "lib/bmff",
       "lib/exif",
@@ -1368,6 +1369,7 @@
     ],
     "testExternal": [
       "github.com/kettek/apng",
+      "image/color/palette",
       "path/filepath",
       "reflect",
       "runtime",
@@ -1812,11 +1814,14 @@
       "fmt",
       "github.com/stubbedev/memory-go",
       "image",
+      "io",
       "math",
+      "os",
       "sync"
     ],
     "testExternal": [
       "bytes",
+      "path/filepath",
       "testing"
     ]
   },
@@ -3552,6 +3557,9 @@
     ]
   },
   "desktop/third_party/jpeg": {
+    "imports": [
+      "desktop/offheap"
+    ],
     "external": [
       "errors",
       "fmt",
@@ -3573,6 +3581,40 @@
       "reflect",
       "runtime",
       "testing"
+    ]
+  },
+  "desktop/third_party/png": {
+    "imports": [
+      "desktop/offheap"
+    ],
+    "external": [
+      "bufio",
+      "compress/zlib",
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "github.com/stubbedev/memory-go",
+      "hash",
+      "hash/crc32",
+      "image",
+      "image/color",
+      "io",
+      "sync"
+    ],
+    "testImports": [
+      "desktop/imagedecode/imagedecodetest",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "bytes",
+      "image/png",
+      "math/rand/v2",
+      "os",
+      "path/filepath",
+      "reflect",
+      "strings",
+      "testing",
+      "testing/iotest"
     ]
   },
   "desktop/thumbnail": {
@@ -3630,6 +3672,7 @@
       "go/token",
       "image/color",
       "image/jpeg",
+      "io",
       "sync/atomic",
       "syscall",
       "testing"

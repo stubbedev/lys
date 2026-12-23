@@ -5,6 +5,8 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"image/color/palette"
+	"image/draw"
 	"slices"
 	"strings"
 	"testing"
@@ -238,12 +240,35 @@ func TestDecodeStoredKeepsTheProfile(t *testing.T) {
 	}
 }
 
-// A JPEG decoded off the heap, whole or scaled, converts by its profile
+// A JPEG or PNG decoded off the heap, whole or scaled, converts by its profile
 // as its decode on the heap converts, into a raster off the heap, the
 // stored one freed.
-func TestJPEGsOffTheHeapConvertByTheirProfile(t *testing.T) {
-	plain := photoJPEG(t, 256, 256)
-	tagged := imagedecodetest.AfterSOI(plain, imagedecodetest.ICCSegments(adobeProfile(), 1000)...)
+func TestPicturesOffTheHeapConvertByTheirProfile(t *testing.T) {
+	jpg := photoJPEG(t, 256, 256)
+	convertsOffTheHeap(t, jpg, imagedecodetest.AfterSOI(jpg, imagedecodetest.ICCSegments(adobeProfile(), 1000)...))
+	for _, img := range []image.Image{photo(256, 256), deep(256, 256), paletted(256, 256)} {
+		convertsOffTheHeap(t, imagedecodetest.PNG(img), imagedecodetest.PNGWithICC(img, adobeProfile()))
+	}
+}
+
+// deep is photo at 16 bits a channel.
+func deep(w, h int) *image.NRGBA64 {
+	img := image.NewNRGBA64(image.Rect(0, 0, w, h))
+	draw.Draw(img, img.Rect, photo(w, h), image.Point{}, draw.Src)
+	return img
+}
+
+// paletted is photo in a palette of 216 colours.
+func paletted(w, h int) *image.Paletted {
+	img := image.NewPaletted(image.Rect(0, 0, w, h), palette.WebSafe)
+	draw.Draw(img, img.Rect, photo(w, h), image.Point{}, draw.Src)
+	return img
+}
+
+// convertsOffTheHeap fails the test unless tagged, plain with
+// adobeProfile embedded, decodes off the heap as plain's converted.
+func convertsOffTheHeap(t *testing.T, plain, tagged []byte) {
+	t.Helper()
 	stored, err := Decode(plain)
 	if err != nil {
 		t.Fatal(err)
@@ -258,7 +283,7 @@ func TestJPEGsOffTheHeapConvertByTheirProfile(t *testing.T) {
 		c.R, c.G, c.B = conv.RGB(c.R, c.G, c.B)
 		return c
 	}
-	path := write(t, "photo.jpg", tagged)
+	path := write(t, "photo", tagged)
 	var mem memory.Shared
 	d, err := OpenOffHeap(&mem, path)
 	if err != nil {

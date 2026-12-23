@@ -2,17 +2,22 @@ package imagedecode
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"image"
 	"image/draw"
+	stdjpeg "image/jpeg"
+	stdpng "image/png"
+	"io"
 	"os"
 
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/offheap"
 	"github.com/stubbedev/lys/desktop/third_party/jpeg"
+	"github.com/stubbedev/lys/desktop/third_party/png"
 	"github.com/stubbedev/lys/lib/exif"
 )
 
@@ -24,9 +29,9 @@ type Decoded struct {
 	pix   memory.Slice[byte]
 }
 
-// Free frees the pixels a JPEG was decoded into and hands their pages
-// back to the system; an image decoded onto the Go heap is left to the
-// collector.
+// Free frees the pixels an offHeapCodec decoded into and hands their
+// pages back to the system; an image decoded onto the Go heap is left to
+// the collector.
 func (d Decoded) Free() error {
 	if d.pix.Len() == 0 {
 		return nil
@@ -48,10 +53,58 @@ func OffHeapRGBA(mem *memory.Shared, w, h int) (Decoded, *image.RGBA, error) {
 // is megabytes, which at bufio's 4 KiB default is hundreds of reads.
 const decodeReadSize = 32 << 10
 
-// OpenOffHeap decodes the image file at path as Open does, a JPEG
-// straight into memory mem holds: its pixels until Free, and a
-// progressive scan's coefficients only while it decodes. The file is
-// opened once and read once.
+// offHeapCodec is a format whose decoder writes its pixels straight into
+// memory off the Go heap, scaled down as it decodes: the bytes its files
+// start with, their size and colour model read from their header, the
+// decode scaled down by 1<<shift with the slice that frees its pixels,
+// and the largest shift it takes. A failed decode holds nothing.
+type offHeapCodec struct {
+	magic    string
+	config   func(io.Reader) (image.Config, error)
+	decode   func(r io.Reader, mem *memory.Shared, shift uint) (image.Image, memory.Slice[byte], error)
+	maxShift uint
+}
+
+var (
+	jpegCodec = offHeapCodec{jpegMagic, stdjpeg.DecodeConfig, jpeg.DecodeScaled, jpeg.MaxShift}
+	pngCodec  = offHeapCodec{pngMagic, stdpng.DecodeConfig, png.DecodeScaled, png.MaxShift}
+)
+
+// jpegMagic is the JPEG start-of-image marker.
+const jpegMagic = "\xff\xd8"
+
+// offHeapCodecOf is the codec of the picture whose first bytes are head;
+// false for a format that decodes onto the Go heap.
+func offHeapCodecOf(head []byte) (offHeapCodec, bool) {
+	for _, c := range [...]offHeapCodec{jpegCodec, pngCodec} {
+		if bytes.HasPrefix(head, []byte(c.magic)) {
+			return c, true
+		}
+	}
+	return offHeapCodec{}, false
+}
+
+// decodeInto decodes the picture r reads into memory mem holds, scaled
+// down by 1<<shift.
+func (c offHeapCodec) decodeInto(mem *memory.Shared, r io.Reader, shift uint) (Decoded, error) {
+	img, pix, err := c.decode(r, mem, shift)
+	if err != nil {
+		return Decoded{}, err
+	}
+	return Decoded{Image: img, mem: mem, pix: pix}, nil
+}
+
+// DecodePNGOffHeap decodes PNG data into memory mem holds, its colours
+// as stored: for a picture lys or another program made for the screen, a
+// thumbnail of the cache.
+func DecodePNGOffHeap(mem *memory.Shared, data []byte) (Decoded, error) {
+	return pngCodec.decodeInto(mem, bytes.NewReader(data), 0)
+}
+
+// OpenOffHeap decodes the image file at path as Open does, a JPEG or PNG
+// (offHeapCodec) straight into memory mem holds: its pixels until Free,
+// and what the decode works in, a progressive scan's coefficients among
+// it, only while it decodes. The file is opened once and read once.
 func OpenOffHeap(mem *memory.Shared, path string) (Decoded, error) {
 	f, err := os.Open(path) //nolint:gosec // the caller's image path
 	if err != nil {
@@ -91,18 +144,19 @@ func OpenOffHeapOriented(mem *memory.Shared, path string) (Decoded, error) {
 // decodeOffHeap is OpenOffHeap's decode of the picture s reads of the
 // file f, opened from path.
 func decodeOffHeap(mem *memory.Shared, s *stream, f *os.File, path string) (Decoded, error) {
-	var magic [2]byte
-	if n, _ := s.ReadAt(magic[:], 0); n == len(magic) && magic == [2]byte{0xff, 0xd8} {
+	var head [len(pngMagic)]byte
+	n, _ := s.ReadAt(head[:], 0)
+	if codec, ok := offHeapCodecOf(head[:n]); ok {
 		conv, err := converterBefore(s, path)
 		if err != nil {
 			return Decoded{}, fmt.Errorf("%s: %w", path, err)
 		}
 		s.stopRecording()
-		img, pix, err := jpeg.Decode(bufio.NewReaderSize(s, decodeReadSize), mem)
+		stored, err := codec.decodeInto(mem, bufio.NewReaderSize(s, decodeReadSize), 0)
 		if err != nil {
 			return Decoded{}, fmt.Errorf("decoding %s: %w", path, err)
 		}
-		d, err := convert(mem, Decoded{Image: img, mem: mem, pix: pix}, conv)
+		d, err := convert(mem, stored, conv)
 		if err != nil {
 			return Decoded{}, fmt.Errorf("converting %s by its colour profile: %w", path, err)
 		}
@@ -154,6 +208,6 @@ func orient(mem *memory.Shared, src image.Image, o exif.Orientation) (Decoded, e
 
 // isJPEG reports whether br starts with the JPEG start-of-image marker.
 func isJPEG(br *bufio.Reader) bool {
-	magic, err := br.Peek(2)
-	return err == nil && magic[0] == 0xff && magic[1] == 0xd8
+	magic, err := br.Peek(len(jpegMagic))
+	return err == nil && string(magic) == jpegMagic
 }

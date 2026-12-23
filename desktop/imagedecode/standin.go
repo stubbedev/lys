@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"image"
-	stdjpeg "image/jpeg"
 	"io"
 	"os"
 
@@ -46,19 +45,20 @@ func OpenStandIn(mem *memory.Shared, path string, box image.Point) (Scaled, bool
 	if !isJPEG(br) {
 		return Scaled{}, false, nil
 	}
-	return decodeJPEGScaled(mem, st, br, path, func(size image.Point) (uint, bool) {
+	return jpegCodec.decodeScaled(mem, st, br, path, func(size image.Point) (uint, bool) {
 		shift := standInShift(size, box)
 		return shift, shift != 0
 	})
 }
 
 // OpenAtLeast decodes the picture at path as small as keeps both its
-// sides at least side pixels, where its format decodes scaled: a JPEG
-// at the largest scale-down its coefficients give (down to 1/8) into
-// mem, its pixels there until Free, a 6000x4000 photo for a 256 pixel
-// thumbnail as 750x500. A picture in another format decodes whole, as
-// OpenContext decodes it. Either gives up with ctx's error at the
-// decoder's next read once ctx is done.
+// sides at least side pixels, where its format decodes scaled into mem
+// (offHeapCodec), its pixels there until Free: a JPEG at the largest
+// scale-down its coefficients give (down to 1/8), a 6000x4000 photo for
+// a 256 pixel thumbnail as 750x500, and a PNG averaged down row by row,
+// a 3840x2160 screenshot as 480x270. A picture in another format decodes
+// whole, as OpenContext decodes it. Each gives up with ctx's error at
+// the decoder's next read once ctx is done.
 func OpenAtLeast(ctx context.Context, mem *memory.Shared, path string, side int) (Scaled, error) {
 	f, err := os.Open(path) //nolint:gosec // the caller's image path
 	if err != nil {
@@ -67,9 +67,10 @@ func OpenAtLeast(ctx context.Context, mem *memory.Shared, path string, side int)
 	defer f.Close()
 	st := newStream(ctxReader{ctx, f}, f)
 	br := bufio.NewReaderSize(st, decodeReadSize)
-	if isJPEG(br) {
-		scaled, _, err := decodeJPEGScaled(mem, st, br, path, func(size image.Point) (uint, bool) {
-			return atLeastShift(size, side), true
+	head, _ := br.Peek(len(pngMagic))
+	if codec, ok := offHeapCodecOf(head); ok {
+		scaled, _, err := codec.decodeScaled(mem, st, br, path, func(size image.Point) (uint, bool) {
+			return atLeastShift(size, side, codec.maxShift), true
 		})
 		return scaled, err
 	}
@@ -83,12 +84,12 @@ func OpenAtLeast(ctx context.Context, mem *memory.Shared, path string, side int)
 	return Scaled{Decoded{Image: img}, img.Bounds().Size()}, nil
 }
 
-// decodeJPEGScaled decodes the JPEG br buffers from s, into mem, at the
+// decodeScaled decodes the picture br buffers from s, into mem, at the
 // scale-down shift picks for its size, converted by the colour profile
 // it embeds (converterBefore); false when shift picks none. Its head,
 // read for its size and profile, is read again from what s kept.
-func decodeJPEGScaled(mem *memory.Shared, s *stream, br *bufio.Reader, path string, shift func(image.Point) (uint, bool)) (Scaled, bool, error) {
-	cfg, err := stdjpeg.DecodeConfig(br)
+func (c offHeapCodec) decodeScaled(mem *memory.Shared, s *stream, br *bufio.Reader, path string, shift func(image.Point) (uint, bool)) (Scaled, bool, error) {
+	cfg, err := c.config(br)
 	if err != nil {
 		return Scaled{}, false, fmt.Errorf("reading the size of %s: %w", path, err)
 	}
@@ -105,22 +106,22 @@ func decodeJPEGScaled(mem *memory.Shared, s *stream, br *bufio.Reader, path stri
 		return Scaled{}, false, fmt.Errorf("decoding %s: %w", path, err)
 	}
 	br.Reset(s)
-	img, pix, err := jpeg.DecodeScaled(br, mem, by)
+	stored, err := c.decodeInto(mem, br, by)
 	if err != nil {
 		return Scaled{}, false, fmt.Errorf("decoding %s at 1/%d: %w", path, 1<<by, err)
 	}
-	d, err := convert(mem, Decoded{Image: img, mem: mem, pix: pix}, conv)
+	d, err := convert(mem, stored, conv)
 	if err != nil {
 		return Scaled{}, false, fmt.Errorf("converting %s by its colour profile: %w", path, err)
 	}
 	return Scaled{d, size}, true, nil
 }
 
-// atLeastShift is the largest scale-down, 0 to jpeg.MaxShift, that
-// keeps both sides of a picture of size at least side pixels.
-func atLeastShift(size image.Point, side int) uint {
+// atLeastShift is the largest scale-down, 0 to maxShift, that keeps both
+// sides of a picture of size at least side pixels.
+func atLeastShift(size image.Point, side int, maxShift uint) uint {
 	shift := uint(0)
-	for shift < jpeg.MaxShift {
+	for shift < maxShift {
 		next := shift + 1
 		if (size.X+(1<<next)-1)>>next < side || (size.Y+(1<<next)-1)>>next < side {
 			break
