@@ -134,7 +134,7 @@ type itemReader struct {
 
 // item reads the item at path on bus whole.
 func (rd itemReader) item(ctx context.Context, bus, path string) (*Item, dbus.Sequence, error) {
-	props, answered, err := readAll(ctx, rd.conn, bus, path)
+	props, answered, err := dbusx.GetAllAsOf(ctx, rd.conn.Object(bus, dbus.ObjectPath(path)), ItemIface)
 	if err != nil {
 		return nil, dbus.NoSequence, err
 	}
@@ -145,7 +145,7 @@ func (rd itemReader) item(ctx context.Context, bus, path string) (*Item, dbus.Se
 // name nothing has heard of: no more than an item answers its Id, and
 // an object that answers none serves no item at all.
 func (rd itemReader) servedItem(ctx context.Context, bus, path string) (*Item, dbus.Sequence, error) {
-	props, answered, err := readAll(ctx, rd.conn, bus, path)
+	props, answered, err := dbusx.GetAllAsOf(ctx, rd.conn.Object(bus, dbus.ObjectPath(path)), ItemIface)
 	if err != nil {
 		return nil, dbus.NoSequence, err
 	}
@@ -153,17 +153,6 @@ func (rd itemReader) servedItem(ctx context.Context, bus, path string) (*Item, d
 		return nil, dbus.NoSequence, fmt.Errorf("%s at %s serves no %s", bus, path, ItemIface)
 	}
 	return itemFrom(bus, path, props, rd.sizes), answered, nil
-}
-
-// readAll reads every property the object at path holds of the item
-// interface.
-func readAll(ctx context.Context, conn *dbus.Conn, bus, path string) (map[string]dbus.Variant, dbus.Sequence, error) {
-	call := conn.Object(bus, dbus.ObjectPath(path)).CallWithContext(ctx, dbusx.PropertiesInterface+".GetAll", 0, ItemIface)
-	var props map[string]dbus.Variant
-	if err := call.Store(&props); err != nil {
-		return nil, dbus.NoSequence, fmt.Errorf("%s.GetAll: %w", dbusx.PropertiesInterface, err)
-	}
-	return props, call.ResponseSequence, nil
 }
 
 // itemFrom is the item props describe.

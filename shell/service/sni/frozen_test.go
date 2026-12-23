@@ -152,7 +152,7 @@ func TestTheHostReportsTheItemThatNeverAnswers(t *testing.T) {
 		t.Errorf("the report is %v, want a deadline that passed", failure)
 	}
 	address := stuck.conn.Names()[0] + "/StatusNotifierItem"
-	for _, part := range []string{address, dbusx.PropertiesInterface + ".GetAll", "20ms"} {
+	for _, part := range []string{address, "the properties of " + ItemIface, "20ms"} {
 		if !strings.Contains(failure.Error(), part) {
 			t.Errorf("the report %q does not name %s", failure, part)
 		}
