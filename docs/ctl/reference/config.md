@@ -89,6 +89,7 @@ With `--json` it prints an object:
 | `path` | string |
 | `value` | any JSON |
 | `source` | string, left out when empty |
+| `problems` | array of strings, left out when empty |
 
 ## reset
 
@@ -111,6 +112,7 @@ With `--json` it prints an object:
 | `path` | string |
 | `value` | any JSON |
 | `source` | string, left out when empty |
+| `problems` | array of strings, left out when empty |
 | `cleared` | boolean |
 
 ## reset-all

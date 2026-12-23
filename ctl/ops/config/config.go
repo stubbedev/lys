@@ -14,7 +14,8 @@ import (
 	"github.com/stubbedev/lys/shell/schema"
 )
 
-func Noun() op.Noun { return noun(onFiles()) }
+// Noun is `lysctl config`. What is wrong with the config files goes to report.
+func Noun(report config.DiagnosticSink) op.Noun { return noun(onFiles(report)) }
 
 func noun(on op.Service[settings]) op.Noun {
 	return op.Noun{
@@ -84,8 +85,15 @@ func asText(s config.Setting) op.Document {
 
 type setParams struct{ Path, Value string }
 
+// Change is a setting that was changed, and what of the change had no effect.
+type Change struct {
+	Setting
+
+	Problems []string `json:"problems,omitempty"`
+}
+
 func set(on op.Service[settings]) op.Operation {
-	return op.New(on, op.Spec[settings, setParams, Setting]{
+	return op.New(on, op.Spec[settings, setParams, Change]{
 		Verb: "set", Effect: op.Write,
 		Summary: "Override a setting on top of the config file",
 		Help:    "A setting that holds text takes the value as it is, and any other takes it as YAML. A running shell follows at once.",
@@ -101,10 +109,10 @@ func set(on op.Service[settings]) op.Operation {
 				}),
 			}
 		},
-		Run: func(ctx context.Context, s settings, p setParams) (Setting, error) {
+		Run: func(ctx context.Context, s settings, p setParams) (Change, error) {
 			return s.Set(ctx, p.Path, strings.TrimSuffix(p.Value, "\n"))
 		},
-		View: settingAnswer,
+		View: func(c Change) op.Document { return settingAnswer(c.Setting) },
 	})
 }
 
@@ -113,7 +121,8 @@ func settingAnswer(s Setting) op.Document {
 }
 
 type Reset struct {
-	Setting
+	Change
+
 	Cleared bool `json:"cleared"`
 }
 
@@ -144,7 +153,7 @@ type AllReset struct {
 
 func resetAll(on op.Service[settings]) op.Operation {
 	return op.New(on, op.Spec[settings, op.None, AllReset]{
-		Verb: "reset-all", Effect: op.Destructive,
+		Verb: "reset-all", Effect: op.Destructive, Public: true,
 		Summary: "Drop every override",
 		Help:    "The config file is left as it is.",
 		Confirm: func(op.None) string { return "Drop every setting that was changed outside the config file?" },
@@ -166,7 +175,7 @@ func sections(on op.Service[settings]) op.Operation {
 		{Label: "What it is", Value: func(s Section) op.Value { return op.Text(s.Summary) }},
 	}
 	return op.New(on, op.Spec[settings, op.None, []Section]{
-		Verb: "sections", Effect: op.Read,
+		Verb: "sections", Effect: op.Read, Public: true,
 		Summary: "List the sections that the settings are in",
 		Run: func(context.Context, settings, op.None) ([]Section, error) {
 			held := config.Sections()
@@ -187,7 +196,7 @@ type Default struct {
 
 func defaults(on op.Service[settings]) op.Operation {
 	return op.New(on, op.Spec[settings, pathParams, Default]{
-		Verb: "default", Effect: op.Read,
+		Verb: "default", Effect: op.Read, Public: true,
 		Summary: "Print what a setting is until it is set",
 		Help:    "Without PATH it is every setting, as a config file that changes nothing.",
 		Examples: []op.Example{

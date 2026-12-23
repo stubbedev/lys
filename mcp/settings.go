@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -142,6 +143,23 @@ func LoadSettings(getenv func(string) string) (Settings, string) {
 	read(settingsFile{path: filepath.Join(shell, configfile.Runtime), shared: true})
 	s.Unread = errors.Join(problems...)
 	return s, base.path
+}
+
+// section is the part of the shell's settings that the policy is in.
+const section = "mcp"
+
+// changesPolicy reports a call that changes a setting of the policy.
+func changesPolicy(tool string, args json.RawMessage) bool {
+	if tool != "config_set" && tool != "config_reset" {
+		return false
+	}
+	var setting struct {
+		Path string `json:"path"`
+	}
+	_ = json.Unmarshal(args, &setting)
+	top, _, _ := strings.Cut(setting.Path, ".")
+	named, err := config.DefaultSetting(top)
+	return err != nil || named.Path() == section
 }
 
 func matchPattern(name, pattern string) bool {

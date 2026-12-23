@@ -14,12 +14,12 @@ import (
 type settings interface {
 	List(ctx context.Context, under string) ([]Setting, error)
 	Get(ctx context.Context, path string) (Setting, error)
-	Set(ctx context.Context, path, value string) (Setting, error)
+	Set(ctx context.Context, path, value string) (Change, error)
 	Reset(ctx context.Context, path string) (Reset, error)
 	ResetAll(context.Context) error
 }
 
-func onFiles() op.Service[settings] {
+func onFiles(report config.DiagnosticSink) op.Service[settings] {
 	return op.Service[settings]{
 		Name: "the config",
 		Dial: func(context.Context) (settings, error) {
@@ -27,7 +27,7 @@ func onFiles() op.Service[settings] {
 			if err != nil {
 				return nil, err
 			}
-			return load(dir, config.StderrDiagnostics), nil
+			return load(dir, report), nil
 		},
 	}
 }
@@ -47,11 +47,15 @@ func load(dir string, report config.DiagnosticSink) *files {
 	return f
 }
 
-func (f *files) tell() {
+// tell reports what was found, and answers with it.
+func (f *files) tell() []string {
+	var problems []string
 	for _, d := range f.found {
 		f.report(d)
+		problems = append(problems, d.Error())
 	}
 	f.found = nil
+	return problems
 }
 
 func (f *files) at(path string) (Setting, error) {
@@ -99,13 +103,14 @@ func (f *files) Get(_ context.Context, path string) (Setting, error) {
 
 // Set reports what it left out of a section. Why a value is refused is the
 // error, and is not reported as well.
-func (f *files) Set(_ context.Context, path, value string) (Setting, error) {
+func (f *files) Set(_ context.Context, path, value string) (Change, error) {
 	if err := f.config.Override(path, config.ParseSetting(path, value)); err != nil {
 		f.found = nil
-		return Setting{}, err
+		return Change{}, err
 	}
-	f.tell()
-	return f.shown(path)
+	problems := f.tell()
+	s, err := f.shown(path)
+	return Change{Setting: s, Problems: problems}, err
 }
 
 func (f *files) Reset(_ context.Context, path string) (Reset, error) {
@@ -113,12 +118,12 @@ func (f *files) Reset(_ context.Context, path string) (Reset, error) {
 	if err != nil {
 		return Reset{}, err
 	}
-	f.tell()
+	problems := f.tell()
 	s, err := f.shown(path)
 	if _, unknown := errors.AsType[*config.InvalidFieldError](err); cleared && unknown {
-		return Reset{Path: path, Cleared: true}, nil
+		return Reset{Path: path, Problems: problems, Cleared: true}, nil
 	}
-	return Reset{Setting: s, Cleared: cleared}, err
+	return Reset{Setting: s, Problems: problems, Cleared: cleared}, err
 }
 
 func (f *files) ResetAll(context.Context) error { return f.config.ResetAllRuntime() }

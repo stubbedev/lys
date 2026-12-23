@@ -52,7 +52,7 @@ var mcpKnownTools = map[string][]string{
 	"vpn":          {"vpn_status", "vpn_list", "vpn_show", "vpn_connect", "vpn_disconnect"},
 	"secret":       {"secret_list", "secret_get", "secret_set", "secret_remove", "secret_collections"},
 	"vault":        {"vault_status", "vault_list", "vault_get", "vault_lock", "vault_sync"},
-	"settings":     {"settings.sections", "settings.get", "settings.default", "settings.set", "settings.reset", "settings.reset_all"},
+	"config":       {"config_list", "config_get", "config_set", "config_reset", "config_reset_all", "config_sections", "config_default"},
 	"system":       {"system_status", "system_cpu", "system_memory", "system_disks"},
 	"launcher":     {"launcher.search", "launcher.run", "launcher.history", "launcher.clear_history"},
 }

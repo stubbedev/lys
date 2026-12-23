@@ -16,6 +16,8 @@ import (
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops"
+	"github.com/stubbedev/lys/ctl/ops/config"
+	settings "github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
@@ -464,6 +466,55 @@ func TestAResultReachesTheClientAsLysctlPrintsIt(t *testing.T) {
 	}
 	if got := out["content"].([]any)[0].(map[string]any)["text"]; got != "{\n  \"name\": \"<a&b>\"\n}" {
 		t.Errorf("text: %s", got)
+	}
+}
+
+// The policy is in the settings that config_set changes, so that a client could
+// lift it.
+func TestAChangeOfThePolicyAsksEachTime(t *testing.T) {
+	for _, tc := range []struct {
+		tool, args string
+		asks       bool
+	}{
+		{"config_set", `{"path":"mcp.confirm","value":"[]"}`, true},
+		{"config_set", `{"path":"mcp","value":"{confirm: []}"}`, true},
+		{"config_set", `{"path":"mcp.deny.tools","value":"[]"}`, true},
+		{"config_set", `{"path":"","value":"{mcp: {confirm: []}}"}`, true},
+		{"config_reset", `{"path":"mcp.apps.deny"}`, true},
+		{"config_set", `{"path":"bar.location","value":"left"}`, false},
+		{"config_reset", `{"path":"bar.location"}`, false},
+		{"config_get", `{"path":"mcp.confirm"}`, false},
+	} {
+		chat, asked := NewChatPermissions("chat"), &fakeConfirmer{}
+		chat.remember(tc.tool)
+		reg := NewRegistry(NounGroups([]op.Noun{config.Noun(settings.DiscardDiagnostics)}), confirming(), asked, nil)
+		_, outcome, err := reg.Call(WithPolicy(t.Context(), Policy{Settings: confirming(), Chat: chat}), tc.tool, json.RawMessage(tc.args))
+		if tc.asks != (asked.calls == 1) || tc.asks != (outcome == OutcomeDenied) || tc.asks != (err != nil) {
+			t.Errorf("%s %s: asked %d times and ended with %s, %v", tc.tool, tc.args, asked.calls, outcome, err)
+		}
+		if tc.asks && asked.act != tc.tool+" "+tc.args {
+			t.Errorf("the user is asked about %s", asked.act)
+		}
+	}
+}
+
+func TestAClientLearnsWhatOfItsChangeHadNoEffect(t *testing.T) {
+	reg := NewRegistry(NounGroups([]op.Noun{config.Noun(settings.DiscardDiagnostics)}), confirming(), nil, nil)
+	for value, tells := range map[string]bool{
+		"{dropdown-reboot-command: reboot-now, icon-override: star}": true,
+		"{icon-override: star}": false,
+	} {
+		args, err := json.Marshal(map[string]string{"path": "modules.dashboard", "value": value})
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, _, err := reg.Call(t.Context(), "config_set", args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text := string(result.Data.(json.RawMessage)); strings.Contains(text, "modules.dashboard.dropdown-reboot-command") != tells {
+			t.Errorf("%s answers %s", value, text)
+		}
 	}
 }
 

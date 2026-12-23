@@ -41,6 +41,7 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/window"
 	"github.com/stubbedev/lys/ctl/ops/wm"
 	"github.com/stubbedev/lys/ctl/ops/workspace"
+	settings "github.com/stubbedev/lys/desktop/config"
 )
 
 // Nouns is every noun, on the services c reaches.
@@ -54,7 +55,7 @@ func Nouns(c *dial.Connections) []op.Noun {
 		calendar.Noun(c),
 		capture.Noun(c),
 		clipboard.Noun(c),
-		config.Noun(),
+		config.Noun(settings.StderrDiagnostics),
 		file.Noun(c),
 		focus.Noun(c),
 		icon.Noun(),

@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/audio"
 	"github.com/stubbedev/lys/ctl/ops/calendar"
 	"github.com/stubbedev/lys/ctl/ops/clipboard"
+	"github.com/stubbedev/lys/ctl/ops/config"
 	"github.com/stubbedev/lys/ctl/ops/media"
 	"github.com/stubbedev/lys/ctl/ops/network"
 	"github.com/stubbedev/lys/ctl/ops/notification"
@@ -29,6 +30,7 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/window"
 	"github.com/stubbedev/lys/ctl/ops/wm"
 	"github.com/stubbedev/lys/ctl/ops/workspace"
+	shellconfig "github.com/stubbedev/lys/desktop/config"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/mcp"
@@ -103,11 +105,11 @@ func main() {
 
 func desktopGroups(connections *dial.Connections, sessionBus, systemBus *dbus.Conn) []mcp.Group {
 	operations := mcp.NounGroups([]op.Noun{
-		audio.Noun(connections), calendar.Noun(connections), clipboard.Noun(connections), media.Noun(connections),
-		network.Noun(connections), notification.Noun(connections), output.Noun(connections), power.Noun(connections),
-		secret.Noun(connections), session.Noun(connections), system.Noun(), tray.Noun(connections),
-		vault.Noun(connections), vpn.Noun(connections), wifi.Noun(connections), window.Noun(), wm.Noun(),
-		workspace.Noun(),
+		audio.Noun(connections), calendar.Noun(connections), clipboard.Noun(connections),
+		config.Noun(shellconfig.DiscardDiagnostics), media.Noun(connections), network.Noun(connections),
+		notification.Noun(connections), output.Noun(connections), power.Noun(connections), secret.Noun(connections),
+		session.Noun(connections), system.Noun(), tray.Noun(connections), vault.Noun(connections),
+		vpn.Noun(connections), wifi.Noun(connections), window.Noun(), wm.Noun(), workspace.Noun(),
 	})
 	return append(operations,
 		groups.NewMailGroup(groups.NewRealMail(sessionBus)),
@@ -115,7 +117,6 @@ func desktopGroups(connections *dial.Connections, sessionBus, systemBus *dbus.Co
 		groups.NewAppsGroup(groups.NewRealApps()),
 		groups.NewCaptureGroup(screenshotipc.NewClient(sessionBus), recorderipc.NewClient(sessionBus)),
 		groups.NewDisplaysGroup(groups.NewRealDisplays(wmclient.Session(os.Getenv))),
-		groups.NewSettingsGroup(groups.NewRealSettings()),
 		groups.NewLauncherGroup(launcherbus.NewClient(sessionBus)),
 	)
 }

@@ -83,7 +83,7 @@ func operationTool(operation op.Operation) Tool {
 		if action == "" {
 			action = t.Name + " " + string(unhidden.hide(args))
 		}
-		return call{question: question, action: action, run: c.run}, nil
+		return call{question: question, action: action, loosens: changesPolicy(t.Name, args), run: c.run}, nil
 	}
 	return t
 }

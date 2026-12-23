@@ -38,7 +38,6 @@ func (c *recordingConfirmer) Confirm(_ context.Context, _, action string) (dialo
 func TestNewGroupsDeniedGroupAndToolAreAbsentAndUnknown(t *testing.T) {
 	groups := []mcp.Group{
 		NewDisplaysGroup(&fakeDisplays{}),
-		NewSettingsGroup(&fakeSettings{}),
 		NewLauncherGroup(&fakeLauncher{}),
 	}
 	for _, g := range groups {

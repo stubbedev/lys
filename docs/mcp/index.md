@@ -44,12 +44,16 @@ on the focused window, such as `window_move`: they go to the window that has it 
 they arrive, which can be one that got it in that moment.
 
 `confirm` defaults to `mail.send`, `mail.delete`, `network_proxy`, `session_suspend`,
-`secret_get`, `vault_get` and `window_close`. A destructive tool, which
-loses or sends something for good, asks whether it is listed or not, and so does one
-whose operation has a question of its own; `confirm: []` removes the confirmation of
-the others.
+`secret_get`, `vault_get` and `window_close`. A destructive tool, which loses or
+sends something for good, asks whether it is listed or not, and so does one whose
+operation has a question of its own; `confirm: []` removes the confirmation of the
+others.
 A call that asks runs only after the user presses Allow on a shell dialog showing
 the action; denial, timeout or no shell fails with the reason.
+
+`config_set` and `config_reset` ask each time for a setting under `mcp`, which this
+policy is: "allow for this chat" does not hold for it. The result of both tells what
+of a change had no effect, such as a key of a section that lys no longer has.
 
 A `deny` or `confirm` rule that names no group or tool there is, such as one for
 a tool that has another name now, keeps nothing off. Until it is changed every
@@ -116,13 +120,13 @@ no tools are in `mcp/leftout.go` with the reason for each.
 | vpn | `vpn_status`, `vpn_list`, `vpn_show`, `vpn_connect`, `vpn_disconnect` |
 | secret | `secret_list`, `secret_get`, `secret_set`, `secret_remove`, `secret_collections` |
 | vault | `vault_status`, `vault_list`, `vault_get`, `vault_lock`, `vault_sync` |
-| settings | `settings.sections`, `settings.get`, `settings.default`, `settings.set`, `settings.reset`, `settings.reset_all` |
+| config | `config_list`, `config_get`, `config_set`, `config_reset`, `config_reset_all`, `config_sections`, `config_default` |
 | system | `system_status`, `system_cpu`, `system_memory`, `system_disks` |
 | launcher | `launcher.search`, `launcher.run`, `launcher.history`, `launcher.clear_history` |
 
 `displays` uses wlr-output-management; `network`, `wifi` and `vpn` read and control
 NetworkManager; `secret` is the Secret Service keyring and `vault` the Bitwarden
-vault; `settings` reads and writes lys-shell's runtime config overrides; and
+vault; `config` reads the settings and overrides them; and
 `launcher` searches the running shell's launcher and runs rows by
 `<source>/<row>` id. It offers apps, system commands, links, scripts, settings
 pages, emoji and characters; what another group serves (mail, files, windows,

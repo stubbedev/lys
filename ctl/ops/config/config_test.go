@@ -49,7 +49,7 @@ func home(t *testing.T, configFile string) string {
 }
 
 func run(c clitest.Console, args ...string) clitest.Outcome {
-	return c.Run(Noun(), append([]string{"config"}, args...)...)
+	return c.Run(Noun(config.StderrDiagnostics), append([]string{"config"}, args...)...)
 }
 
 func TestSettingsFollowTheFileAndTheOverrides(t *testing.T) {
@@ -139,8 +139,15 @@ func TestAResetOfAKeyLysDoesNotKnowDropsIt(t *testing.T) {
 func TestAKeyLeftOutOfASectionIsReported(t *testing.T) {
 	var found []config.Diagnostic
 	held := load(home(t, ""), func(d config.Diagnostic) { found = append(found, d) })
-	if _, err := held.Set(t.Context(), "modules.dashboard", "{dropdown-reboot-command: reboot-now, icon-override: star}"); err != nil {
+	change, err := held.Set(t.Context(), "modules.dashboard", "{dropdown-reboot-command: reboot-now, icon-override: star}")
+	if err != nil {
 		t.Fatal(err)
+	}
+	if len(change.Problems) != 1 || !strings.Contains(change.Problems[0], "modules.dashboard.dropdown-reboot-command") {
+		t.Errorf("the change tells %q, want the removed key", change.Problems)
+	}
+	if change, err = held.Set(t.Context(), "modules.dashboard", "{icon-override: star}"); err != nil || change.Problems != nil {
+		t.Errorf("a change without a problem tells %q, %v", change.Problems, err)
 	}
 	if len(found) != 1 || found[0].Field("Field") != "modules.dashboard.dropdown-reboot-command" || found[0].Hint != "modules.power.reboot-command" {
 		t.Errorf("got %+v, want the removed key and where its setting went", found)
@@ -217,7 +224,7 @@ func TestTheSchemaIsTheCommittedOne(t *testing.T) {
 
 func TestCompletions(t *testing.T) {
 	complete := func(args ...string) []string {
-		out := clitest.Run(Noun(), append([]string{"__complete", "config"}, args...)...).Out
+		out := clitest.Run(Noun(config.StderrDiagnostics), append([]string{"__complete", "config"}, args...)...).Out
 		return strings.Split(strings.TrimSuffix(out, "\n"), "\n")
 	}
 	for _, tc := range []struct {
@@ -254,9 +261,9 @@ type failing struct{ settings }
 
 var errFull = errors.New("the disk is full")
 
-func (failing) Set(context.Context, string, string) (Setting, error) { return Setting{}, errFull }
-func (failing) Reset(context.Context, string) (Reset, error)         { return Reset{}, errFull }
-func (failing) ResetAll(context.Context) error                       { return errFull }
+func (failing) Set(context.Context, string, string) (Change, error) { return Change{}, errFull }
+func (failing) Reset(context.Context, string) (Reset, error)        { return Reset{}, errFull }
+func (failing) ResetAll(context.Context) error                      { return errFull }
 
 func TestAFailureToSaveIsReported(t *testing.T) {
 	for _, args := range [][]string{{"set", "bar.location", "left"}, {"reset", "bar.location"}, {"reset-all", "--yes"}} {

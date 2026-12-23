@@ -51,6 +51,7 @@ func TestWhatAskedBeforeItWasAnOperationStillAsks(t *testing.T) {
 		{"secrets.read", "secret_get", `{"item":"Router"}`},
 		{"secrets.delete", "secret_remove", `{"item":"Router"}`},
 		{"secrets.vault_field", "vault_get", `{"item":"Bank"}`},
+		{"settings.reset_all", "config_reset_all", "{}"},
 		{"windows.close", "window_close", `{"window":7}`},
 		{"windows.dispatch", "wm_dispatch", `{"action":["closewindow 7"]}`},
 	} {

@@ -517,7 +517,8 @@
       "ctl/ops/wifi",
       "ctl/ops/window",
       "ctl/ops/wm",
-      "ctl/ops/workspace"
+      "ctl/ops/workspace",
+      "desktop/config"
     ],
     "testImports": [
       "ctl/identity",
@@ -13324,6 +13325,7 @@
     "testImports": [
       "ctl/dial",
       "ctl/ops",
+      "ctl/ops/config",
       "lib/dbustest",
       "lib/dbusx",
       "lib/portaldialogs",
@@ -13343,6 +13345,7 @@
       "ctl/ops/audio",
       "ctl/ops/calendar",
       "ctl/ops/clipboard",
+      "ctl/ops/config",
       "ctl/ops/media",
       "ctl/ops/network",
       "ctl/ops/notification",
@@ -13358,6 +13361,7 @@
       "ctl/ops/window",
       "ctl/ops/wm",
       "ctl/ops/workspace",
+      "desktop/config",
       "lib/third_party/godbus",
       "lib/wmipc/wmclient",
       "mcp",

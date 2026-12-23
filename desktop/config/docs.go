@@ -195,17 +195,6 @@ func docSpecs() []docSpec {
 	}
 }
 
-// DocSectionNames is the name of every documented schema, sorted.
-func DocSectionNames() []string {
-	specs := docSpecs()
-	names := make([]string, len(specs))
-	for i, sp := range specs {
-		names[i] = sp.name
-	}
-	slices.Sort(names)
-	return names
-}
-
 // DocSections is every documented schema, sorted by name.
 func DocSections(describe Describe) []DocSection {
 	cfg := Defaults()
