@@ -1,0 +1,30 @@
+package calendar
+
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/ctl/ops/opstest"
+)
+
+func TestLinksOnlyItsClient(t *testing.T) {
+	opstest.RequireLinks(t,
+		"desktop/desktopentry",
+		"desktop/identity",
+		"desktop/mime",
+		"desktop/opener",
+		"desktop/portal/permissions",
+		"desktop/shlex",
+		"desktop/spawn",
+		"desktop/terminal",
+		"lib/atomicfile",
+		"lib/fileuri",
+		"lib/i18n",
+		"lib/inotify",
+		"lib/intconv",
+		"lib/isolation",
+		"lib/systemd1",
+		"lib/wallclock",
+		"lib/xdg",
+		"shell/service/calendaripc",
+	)
+}

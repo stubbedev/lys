@@ -386,6 +386,7 @@
       "ctl/ops/audio",
       "ctl/ops/auth",
       "ctl/ops/bluetooth",
+      "ctl/ops/calendar",
       "ctl/ops/config",
       "ctl/ops/file",
       "ctl/ops/icon",
@@ -529,6 +530,40 @@
       "lib/testhome"
     ],
     "testExternal": [
+      "testing"
+    ]
+  },
+  "ctl/ops/calendar": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/distinct",
+      "ctl/ops/internal/launch",
+      "ctl/ops/internal/named",
+      "lib/third_party/godbus",
+      "lib/wallclock",
+      "shell/service/calendaripc"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "iter",
+      "path/filepath",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "desktop/feed",
+      "desktop/opener/openertest",
+      "lib/dbustest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
       "testing"
     ]
   },
@@ -14198,6 +14233,7 @@
       "power/autobrightness",
       "power/powerbus",
       "shell/internal/notifytest",
+      "shell/service/calendaripc",
       "shell/service/mango",
       "shell/service/mtp",
       "shell/service/nightlight",
@@ -15284,8 +15320,10 @@
     "imports": [
       "desktop/feed",
       "desktop/i18n",
+      "lib/third_party/godbus",
       "shell/internal/clock",
-      "shell/internal/contentline"
+      "shell/internal/contentline",
+      "shell/service/calendaripc"
     ],
     "external": [
       "cmp",
@@ -15306,12 +15344,34 @@
     ],
     "testImports": [
       "desktop/fakeclock",
+      "lib/dbustest",
       "lib/logtest",
+      "lib/shellbus/shellbustest",
       "lib/waittest"
     ],
     "testExternal": [
       "testing",
       "time/tzdata"
+    ]
+  },
+  "shell/service/calendaripc": {
+    "imports": [
+      "lib/dbusx",
+      "lib/shellbus",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "log",
+      "time"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "shell/service/chargestate": {
@@ -17343,6 +17403,7 @@
       "shell/internal/keytest",
       "shell/internal/notifytest",
       "shell/internal/polltest",
+      "shell/service/calendaripc",
       "shell/service/recorder/recordertest",
       "shell/service/udisks/udiskstest",
       "ui/atspitest",
