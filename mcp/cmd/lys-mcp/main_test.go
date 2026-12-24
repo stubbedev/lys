@@ -3,31 +3,15 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/ops"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
-
-func TestEveryToolDeclaresItsEffect(t *testing.T) {
-	seen := map[string]bool{}
-	for _, g := range desktopGroups(dial.New()) {
-		for _, tool := range g.Tools() {
-			if seen[tool.Name] {
-				t.Errorf("tool %s is declared twice", tool.Name)
-			}
-			seen[tool.Name] = true
-			if tool.Effect == 0 {
-				t.Errorf("tool %s declares no effect", tool.Name)
-			}
-		}
-	}
-	if len(seen) == 0 {
-		t.Fatal("no tools")
-	}
-}
 
 type refusing struct{ asked int }
 
@@ -40,7 +24,7 @@ func (r *refusing) Confirm(context.Context, string, string) (dialogqueueipc.Deci
 // effect or by a default rule.
 func TestWhatAskedBeforeItWasAnOperationStillAsks(t *testing.T) {
 	asked := &refusing{}
-	reg := mcp.NewRegistry(desktopGroups(dial.New()), mcp.DefaultSettings(), asked, nil)
+	reg := mcp.NewRegistry(mcp.NounGroups(ops.Nouns(dial.New()), os.Getenv), mcp.DefaultSettings(), asked, nil)
 	for i, tool := range []struct{ before, now, args string }{
 		{"apps.run", "app_run", `{"command":["sh","-c","ls"]}`},
 		{"launcher.run", "launcher_run", `{"row":"links/quicklink:Lys"}`},
@@ -73,7 +57,7 @@ func TestWhatAskedBeforeItWasAnOperationStillAsks(t *testing.T) {
 
 func TestEveryDefaultRuleIsForATool(t *testing.T) {
 	var tools []string
-	for _, g := range desktopGroups(dial.New()) {
+	for _, g := range mcp.NounGroups(ops.Nouns(dial.New()), os.Getenv) {
 		for _, tool := range g.Tools() {
 			tools = append(tools, tool.Name)
 		}

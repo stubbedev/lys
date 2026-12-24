@@ -92,6 +92,24 @@ func TestEveryOperationIsAToolOrLeftOutForAReason(t *testing.T) {
 	}
 }
 
+func TestANounWithoutToolsIsNoGroup(t *testing.T) {
+	groups := map[string]bool{}
+	for _, group := range NounGroups(ops.Nouns(dial.New()), os.Getenv) {
+		groups[group.Name()] = true
+		if len(group.Tools()) == 0 {
+			t.Errorf("%s is a group without a tool", group.Name())
+		}
+	}
+	for _, tc := range []struct {
+		noun  string
+		group bool
+	}{{"login", false}, {"portal", true}} {
+		if groups[tc.noun] != tc.group {
+			t.Errorf("%s is a group: %t, want %t", tc.noun, groups[tc.noun], tc.group)
+		}
+	}
+}
+
 func TestEveryToolIsOneAClientTakes(t *testing.T) {
 	name := regexp.MustCompile(`^[a-z]+(_[a-z]+)+$`)
 	property := regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)

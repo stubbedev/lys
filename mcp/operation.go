@@ -14,12 +14,15 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 )
 
-// NounGroups is the operations of the nouns as tools, a group for each noun.
+// NounGroups is the operations of the nouns as tools, a group for each noun
+// that has any.
 // The environment tells where the files are that hold the policy.
 func NounGroups(nouns []op.Noun, getenv func(string) string) []Group {
-	groups := make([]Group, len(nouns))
-	for i, noun := range nouns {
-		groups[i] = nounGroup{name: noun.Name, tools: operationTools(noun, getenv)}
+	groups := make([]Group, 0, len(nouns))
+	for _, noun := range nouns {
+		if tools := operationTools(noun, getenv); len(tools) > 0 {
+			groups = append(groups, nounGroup{name: noun.Name, tools: tools})
+		}
 	}
 	return groups
 }

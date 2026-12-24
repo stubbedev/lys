@@ -10,32 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ctl/dial"
-	"github.com/stubbedev/lys/ctl/op"
-	"github.com/stubbedev/lys/ctl/ops/app"
-	"github.com/stubbedev/lys/ctl/ops/audio"
-	"github.com/stubbedev/lys/ctl/ops/calendar"
-	"github.com/stubbedev/lys/ctl/ops/capture"
-	"github.com/stubbedev/lys/ctl/ops/clipboard"
-	"github.com/stubbedev/lys/ctl/ops/config"
-	"github.com/stubbedev/lys/ctl/ops/file"
-	"github.com/stubbedev/lys/ctl/ops/launcher"
-	"github.com/stubbedev/lys/ctl/ops/mail"
-	"github.com/stubbedev/lys/ctl/ops/media"
-	"github.com/stubbedev/lys/ctl/ops/network"
-	"github.com/stubbedev/lys/ctl/ops/notification"
-	"github.com/stubbedev/lys/ctl/ops/output"
-	"github.com/stubbedev/lys/ctl/ops/power"
-	"github.com/stubbedev/lys/ctl/ops/secret"
-	"github.com/stubbedev/lys/ctl/ops/session"
-	"github.com/stubbedev/lys/ctl/ops/system"
-	"github.com/stubbedev/lys/ctl/ops/tray"
-	"github.com/stubbedev/lys/ctl/ops/vault"
-	"github.com/stubbedev/lys/ctl/ops/vpn"
-	"github.com/stubbedev/lys/ctl/ops/wifi"
-	"github.com/stubbedev/lys/ctl/ops/window"
-	"github.com/stubbedev/lys/ctl/ops/wm"
-	"github.com/stubbedev/lys/ctl/ops/workspace"
-	shellconfig "github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/ctl/ops"
 	"github.com/stubbedev/lys/mcp"
 )
 
@@ -67,7 +42,7 @@ func main() {
 	if sessionBus != nil {
 		confirmer = mcp.NewDBusConfirmer(sessionBus)
 	}
-	reg := mcp.NewRegistry(desktopGroups(connections), settings, confirmer, logger{l})
+	reg := mcp.NewRegistry(mcp.NounGroups(ops.Nouns(connections), os.Getenv), settings, confirmer, logger{l})
 	home := os.Getenv("HOME")
 	chats := mcp.NewChatScopes()
 	audit := mcp.NewAuditLog()
@@ -96,15 +71,4 @@ func main() {
 		l.Printf("serve: %v", err)
 		os.Exit(1)
 	}
-}
-
-func desktopGroups(connections *dial.Connections) []mcp.Group {
-	return mcp.NounGroups([]op.Noun{
-		app.Noun(connections), audio.Noun(connections), calendar.Noun(connections), capture.Noun(connections), clipboard.Noun(connections),
-		config.Noun(shellconfig.DiscardDiagnostics), file.Noun(connections), launcher.Noun(connections), mail.Noun(connections),
-		media.Noun(connections), network.Noun(connections),
-		notification.Noun(connections), output.Noun(connections), power.Noun(connections), secret.Noun(connections),
-		session.Noun(connections), system.Noun(), tray.Noun(connections), vault.Noun(connections),
-		vpn.Noun(connections), wifi.Noun(connections), window.Noun(), wm.Noun(), workspace.Noun(),
-	}, os.Getenv)
 }
