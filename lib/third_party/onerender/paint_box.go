@@ -1246,10 +1246,7 @@ func (q *painter) withBorderAreaClip(node NodeID, st *Style, g *boxGeom, idx int
 	var pb PathBuilder
 	// The two lines of a double border are whole device pixels wide, a third
 	// of the width rounded, as the border itself is drawn.
-	dpr := q.p.opts.DevicePixelRatio
-	if !(dpr > 0) {
-		dpr = 1
-	}
+	dpr := q.dpr
 	var inner, outer [4]float64
 	for i := range bw {
 		d := bw[i] * dpr

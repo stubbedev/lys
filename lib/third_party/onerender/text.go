@@ -32,14 +32,17 @@ type textState struct {
 	graphs                []int
 	// ranges are feature ranges for the text being shaped (see shapeFractions).
 	ranges []onefont.FeatureRange
-	// memo keeps shaped text (see shapeChain); glyphBuf is scratch for text
-	// too long or too unusual to keep.
+	// memo keeps the text the last layout shaped (see shapeChain) and
+	// memoBefore what the one before did, which nextPass lets go of; glyphBuf
+	// is scratch for text too unusual to keep.
 	// para is the paragraph whose items are being shaped, which
 	// text-combine-upright consults for the neighbours of a run.
-	para       *para
-	memo       map[shapeKey]*shapeEntry
-	memoGlyphs int
-	glyphBuf   []onefont.GlyphInfo
+	para             *para
+	memo, memoBefore map[shapeKey]*shapeEntry
+	memoGlyphs       int
+	glyphBuf         []onefont.GlyphInfo
+	// shaped counts the texts shaped, not found in the memo; tests bound it.
+	shaped int
 }
 
 func newTextState() *textState { return &textState{shaper: onefont.NewShaper()} }
@@ -1049,7 +1052,32 @@ func isRTLNativeRune(r rune) bool {
 	return false
 }
 
+// maxShapeMemoGlyphs is how many shaped glyphs a page that is not laid out
+// whole again keeps for its edits ([Page.ReleaseWorkspace]).
 const maxShapeMemoGlyphs = 1 << 16
+
+// minShapeMemo is how many texts the memo holds before a layout lets go of
+// those neither it nor the layout before it set.
+const minShapeMemo = 4096
+
+// nextPass starts a layout. The memo of a larger document holds what one
+// layout after another sets of it, as a change of width sets the same texts.
+func (ts *textState) nextPass() {
+	if len(ts.memo) >= minShapeMemo {
+		ts.memo, ts.memoBefore = make(map[shapeKey]*shapeEntry, len(ts.memo)), ts.memo
+	}
+}
+
+// recall is the shaped text kept for key.
+func (ts *textState) recall(key shapeKey, feats []onefont.Feature) (*shapeEntry, bool) {
+	e, ok := ts.memo[key]
+	if !ok {
+		if e, ok = ts.memoBefore[key]; ok {
+			ts.memo[key] = e
+		}
+	}
+	return e, ok && slices.Equal(e.feats, feats)
+}
 
 // shapeChain shapes text with the chain (or with one font of it) and calls
 // emit for each run. The answer for a text and its settings is kept, so
@@ -1060,7 +1088,7 @@ func (c *layoutCtx) shapeChain(chain *fontChain, font int, ch *onefont.FallbackC
 	if rtl {
 		text = mirrorForLTRScript(text)
 	}
-	memo := len(ranges) == 0 && len(text) <= 512
+	memo := len(ranges) == 0
 	// The element's language reaches the shaper for ideographic text, where
 	// fonts pick regional forms by it, and for an explicit
 	// font-language-override. For other scripts it is left out: with it the
@@ -1079,7 +1107,7 @@ func (c *layoutCtx) shapeChain(chain *fontChain, font int, ch *onefont.FallbackC
 			h = (h ^ uint64(f.Value)) * 1099511628211
 		}
 		key = shapeKey{chain: ch, font: font, rtl: rtl, fh: h, text: text, lang: lang}
-		if e, ok := ts.memo[key]; ok && slices.Equal(e.feats, feats) {
+		if e, ok := ts.recall(key, feats); ok {
 			for i := range e.runs {
 				r := &e.runs[i]
 				emit(r.start, r.end, r.font, r.gl)
@@ -1104,6 +1132,7 @@ func (c *layoutCtx) shapeChain(chain *fontChain, font int, ch *onefont.FallbackC
 	if font >= 0 {
 		ch = onefont.NewFallbackChain(ch.Font(font))
 	}
+	ts.shaped++
 	var ent *shapeEntry
 	ok := memo
 	if memo {
@@ -1133,9 +1162,8 @@ func (c *layoutCtx) shapeChain(chain *fontChain, font int, ch *onefont.FallbackC
 		emit(run.Start, run.End, run.Font, gl)
 	}
 	if memo && ok {
-		if ts.memo == nil || ts.memoGlyphs > maxShapeMemoGlyphs || len(ts.memo) > 4096 {
+		if ts.memo == nil {
 			ts.memo = make(map[shapeKey]*shapeEntry)
-			ts.memoGlyphs = len(text)
 		}
 		ts.memo[key] = ent
 	}

@@ -71,16 +71,25 @@ func (p *Page) Resize(w, h, dpr float64) {
 	if w == p.opts.Width && h == p.opts.Height && dpr == p.opts.DevicePixelRatio {
 		return
 	}
+	defer func() { p.queueScroll(p.tree.root) }()
+	if dpr == p.opts.DevicePixelRatio {
+		p.SetViewport(w, h)
+		return
+	}
 	p.opts.Width, p.opts.Height, p.opts.DevicePixelRatio = w, h, dpr
 	if p.fonts != nil {
 		p.fonts.dpr = dpr
+	}
+	if p.doc != nil && p.doc.DocumentElement().Valid() {
+		// Every typed style is snapped to device pixels, and every font's
+		// metrics are.
+		_ = p.loadDocument(p.doc, p.userOpts()...)
+		return
 	}
 	if p.rootBox != nil {
 		p.rootBox.markDirty()
 	}
 	p.tree.dirty = true
-	p.restyleInteraction()
-	p.queueScroll(p.tree.root)
 }
 
 // queueScroll notes that an element's scroll offsets may have changed; the

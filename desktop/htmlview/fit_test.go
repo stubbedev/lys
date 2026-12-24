@@ -119,20 +119,20 @@ func TestAWidePictureInAColumnLeavesRoomForTheTextBesideItAndKeepsSome(t *testin
 				t.Errorf("laid out at %+v, want %+v", d.laid, d.at)
 			}
 			picture, text := boxOf(t, d, "p"), boxOf(t, d, "text")
-			if least := reading.Width / 4; picture.W < least || text.W < least {
-				t.Errorf("the picture is %v wide and the text beside it %v, want each at least %v", picture.W, text.W, least)
+			if picture.W < photoClaim || text.W < photoClaim {
+				t.Errorf("the picture is %v wide and the text beside it %v, want each at least %v", picture.W, text.W, photoClaim)
 			}
 		})
 	}
 }
 
-func TestARowOfWidePicturesKeepsAQuarterOfTheViewForEach(t *testing.T) {
+func TestARowOfWidePicturesKeepsRoomForEach(t *testing.T) {
 	d := prepare(t, `<body style="margin:0"><table cellspacing="0" cellpadding="0"><tr>`+strings.Repeat(`<td><img id="p" src="cid:0"></td>`, 5)+`</tr></table>`,
 		map[string][]byte{"cid:0": sizedPNG(4000, 3000)}, reading)
-	if got, want := boxOf(t, d, "p").W, reading.Width/4; got != want {
+	if got, want := boxOf(t, d, "p").W, float64(photoClaim); got != want {
 		t.Errorf("the first of five photos in a row is %v wide, want %v", got, want)
 	}
-	if want := reading.zoomed(5 * 175); d.laid != want {
+	if want := reading.zoomed(5 * photoClaim); d.laid != want {
 		t.Errorf("the row is laid out at %+v, want it zoomed out whole, %+v", d.laid, want)
 	}
 }

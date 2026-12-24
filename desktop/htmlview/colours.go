@@ -40,6 +40,10 @@ type ground struct {
 type coloring struct {
 	look  Look
 	paper RGB
+	// doc is the document edited to have them, and media the state of its
+	// rules they were chosen in ([onerender.Page.MediaState]).
+	doc   *onehtml.Document
+	media string
 	// ink and link are the colours of text and links the document gives none.
 	ink, link RGB
 	// written are the papers the document's own colours were chosen for.
@@ -59,28 +63,29 @@ type textColour struct {
 	known          bool
 }
 
-// coloured chooses the paper of the document in look and edits the document
-// to read on it, giving its page at the viewport, styled and not yet laid
+// coloured chooses the paper of the document in its look and the edits that
+// have it read there, giving its page at the viewport, styled and not yet laid
 // out. One without backgrounds of its own lies on the theme's paper, whatever
 // colours its text has, and so does one with them that is written for a dark
 // theme too, in one. Any other is drawn on white, as it was written for.
-func (s *laidSource) coloured(look Look, at Viewport) (*onerender.Page, *coloring, error) {
+func (s laidSource) coloured(at Viewport) (*onerender.Page, *coloring, error) {
 	page, err := s.loaded(s.doc, at)
 	if err != nil {
 		return nil, nil, err
 	}
-	c := &coloring{look: look, paper: look.Paper, ink: look.ink(), link: look.Link, written: []RGB{webPaper}, fits: map[RGB]RGB{}}
+	look := s.look
+	c := &coloring{look: look, media: at.media(page), paper: look.Paper, ink: look.ink(), link: look.Link, written: []RGB{webPaper}, fits: map[RGB]RGB{}}
 	schemes := schemesOf(page)
 	dark := slices.Contains(schemes, "dark")
 	if dark && (look.Dark || !slices.Contains(schemes, "light")) {
 		c.written = append(c.written, darkCanvas)
 	}
 	c.panelled = hasPanels(page)
-	if s.doc, _, err = edited(page, s.doc, c.base(page, look.Dark && (dark || asksForDark(s.doc)))); err != nil {
+	if c.doc, _, err = edited(page, s.doc, c.base(page, look.Dark && (dark || asksForDark(s.doc)))); err != nil {
 		return nil, nil, err
 	}
 	for _, inks := range []func(*onerender.Page) []inked{c.settled, c.inks} {
-		if s.doc, _, err = edited(page, s.doc, editsOf(page, inks(page))); err != nil {
+		if c.doc, _, err = edited(page, c.doc, editsOf(page, inks(page))); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -94,11 +99,11 @@ func edited(page *onerender.Page, doc *onehtml.Document, edits []onehtml.Edit) (
 	}
 	doc, changes, err := doc.Apply(edits...)
 	if err != nil {
-		return nil, onerender.ChangeNone, fmt.Errorf("htmlview: colouring the document: %w", err)
+		return nil, onerender.ChangeNone, fmt.Errorf("htmlview: editing the document: %w", err)
 	}
 	change, err := page.Update(doc, changes)
 	if err != nil {
-		return nil, onerender.ChangeNone, fmt.Errorf("htmlview: styling the coloured document: %w", err)
+		return nil, onerender.ChangeNone, fmt.Errorf("htmlview: styling the edited document: %w", err)
 	}
 	return doc, change, nil
 }
@@ -106,11 +111,10 @@ func edited(page *onerender.Page, doc *onehtml.Document, edits []onehtml.Edit) (
 // recoloured has the text read on what lies behind it after apply changed
 // the page's styles, as a pointer over a link does, until the next time.
 func (d *Document) recoloured(apply func() onerender.Change) (onerender.Change, error) {
-	_, undone, err := edited(d.page, d.shownDocument(), editsOf(d.page, d.passing))
+	undone, err := d.settledColours()
 	if err != nil {
 		return onerender.ChangeNone, err
 	}
-	d.passing = nil
 	change := max(undone, apply())
 	if change < onerender.ChangePatch {
 		return change, nil
@@ -123,10 +127,25 @@ func (d *Document) recoloured(apply func() onerender.Change) (onerender.Change, 
 	return max(change, redone), err
 }
 
+// settledColours takes back the colours of what the pointer is over.
+func (d *Document) settledColours() (onerender.Change, error) {
+	_, undone, err := edited(d.page, d.shownDocument(), editsOf(d.page, d.passing))
+	d.passing = nil
+	return undone, err
+}
+
+// unhovered takes the pointer off the page, with the colours it gave.
+func (d *Document) unhovered() error {
+	_, err := d.settledColours()
+	d.page.Pointer(onerender.PointerInput{Action: onerender.PointerLeave})
+	d.hover = onerender.NoNode
+	return err
+}
+
 // shownDocument is the document as its page has it: fitted to the viewport,
 // and with the colours of what the pointer is over.
-func (d *Document) shownDocument() *onehtml.Document {
-	return d.page.DOMNode(d.page.Tree().Root()).Document()
+func (l *layout) shownDocument() *onehtml.Document {
+	return l.page.DOMNode(l.page.Tree().Root()).Document()
 }
 
 // pageEdit is an edit of an element of a page, made in the document the page

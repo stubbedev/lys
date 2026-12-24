@@ -103,7 +103,10 @@ func csList(cs *onehtml.ComputedStyle, name string) []string {
 
 // animHasMotion is the quick test for whether an element's style can start a
 // transition or animation at all.
-func animHasMotion(cs *onehtml.ComputedStyle) bool {
+func (p *Page) animHasMotion(cs *onehtml.ComputedStyle) bool {
+	if p.opts.NoMotion {
+		return false
+	}
 	if n := cs.Get("animation-name"); n != "" && n != "none" {
 		return true
 	}
@@ -190,7 +193,7 @@ func (p *Page) animStyle(id NodeID, n onehtml.Node, cs *onehtml.ComputedStyle, s
 	if e != nil {
 		an = e.nodes[id]
 	}
-	if an == nil && !animHasMotion(cs) {
+	if an == nil && !p.animHasMotion(cs) {
 		return
 	}
 	if e == nil {
@@ -212,7 +215,7 @@ func (p *Page) animPseudoStyle(pid NodeID, name string, n onehtml.Node, cs *oneh
 	if e != nil {
 		an = e.nodes[pid]
 	}
-	if an == nil && !animHasMotion(cs) {
+	if an == nil && !p.animHasMotion(cs) {
 		return
 	}
 	if e == nil {

@@ -193,6 +193,28 @@ The gap for an icon that nothing drew is gone.
 the background and border of the host's user style sheet, not in a native face,
 which knows no theme (#1162).
 
+### A page that is resized, not made again
+
+`interaction_options.go`, `page_sync.go`, `page.go`: `Page.Resize`
+restyled the document without the style options it was loaded with, so its
+user style sheets were lost, and after `SetViewport` the first move of the
+pointer lost them too (#1201). A new size now lays the page out, and
+cascades it only where a rule or a length reads the difference: the
+document's `@media` conditions are asked one by one, and
+`Page.ViewportState` names their answers, so a host knows which sizes share
+their styles; `Page.MediaState` names them alone. A new device pixel ratio loads the document again under the
+options it had.
+`text.go`: the shaped text of the last two layouts is kept however long it
+is, not 65536 glyphs in texts of 512 bytes, so a new width shapes nothing
+again. `page.go`: `Page.ReleaseWorkspace` lets go of that, and of the working
+memory of a long text's layout, once a host has the layout it wants: 1 MB of
+text in a `pre` then holds 96 MB, not 328.
+`paint.go`, `paint_box.go`: `PaintOptions.DevicePixelRatio` paints a page at
+another scale than it is laid out for.
+`anim_engine.go`, `page_sync.go`, `page.go`: with `Options.NoMotion` a
+changed style shows at once and nothing animates, for a host that never
+moves the clock, where a transition stayed at its start for ever.
+
 ### Integers parsed at the width they are stored in
 
 `style_paint.go` (`--host-scope`), `paged_links.go` (`parseLeaderKey`)

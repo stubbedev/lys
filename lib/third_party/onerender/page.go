@@ -47,6 +47,10 @@ type Options struct {
 	// controls of forms: they are drawn in the background and border it gives
 	// them, not in a native face.
 	HostControls bool
+	// NoMotion is for a host that never moves the page's clock: a changed
+	// style shows at once, whatever transition it names, and no animation
+	// runs.
+	NoMotion bool
 	// NoUserAgentStyles lays the document out without the user-agent style
 	// sheet.
 	NoUserAgentStyles bool
@@ -177,9 +181,11 @@ type Page struct {
 	work int
 
 	doc *onehtml.Document
-	// vpDep says the document can depend on the viewport size; vpStale that
-	// the cascade was made for an older size, which no style reads.
-	vpDep, vpStale bool
+	// vpUse is what the document's styles read of the viewport; vpStale says
+	// the cascade was made for another size, cascadeW by cascadeH.
+	vpUse              viewportUse
+	vpStale            bool
+	cascadeW, cascadeH float64
 	// invDep says some declaration may be invalid at computed-value time.
 	invDep bool
 	// pseudoRules says an author rule styles a pseudo-element.
@@ -313,7 +319,7 @@ var ErrNoRoot = errors.New("onerender: the page has no root element")
 
 func (p *Page) styleContext() onehtml.StyleContext {
 	ctx := onehtml.StyleContext{
-		Print: p.opts.Print, ViewportWidth: p.opts.Width, ViewportHeight: p.opts.Height,
+		Print: p.opts.Print, ViewportWidth: p.cascadeW, ViewportHeight: p.cascadeH,
 		DarkScheme: p.opts.DarkScheme, ReducedMotion: p.opts.ReducedMotion, DevicePixelRatio: p.opts.DevicePixelRatio,
 	}
 	if p.unitVP != nil {
@@ -396,6 +402,7 @@ func (p *Page) layoutPass(ctx context.Context) error {
 		return nil
 	}
 	p.layouts++
+	p.ts.nextPass()
 	p.fpool.passStart = p.fpool.made
 	// An edit that only changed the text of text nodes cannot change what
 	// controls or generated content are made of, unless a control reads its
@@ -613,6 +620,21 @@ func (p *Page) ReleaseLayout() {
 	if p.rootBox != nil {
 		p.rootBox.markDirty()
 	}
+}
+
+// ReleaseWorkspace frees what a page of much text keeps besides its last
+// layout, which stays as it is: the working memory of that layout and the text
+// it shaped, for a host that does not expect to lay the page out whole again
+// soon.
+func (p *Page) ReleaseWorkspace() {
+	if p.ts.memoGlyphs <= maxShapeMemoGlyphs {
+		return
+	}
+	shaped := p.ts.shaped
+	p.ts = newTextState()
+	p.ts.shaped = shaped
+	p.lctx, p.paras = nil, nil
+	p.fpool.pieces, p.fpool.plists = nil, nil
 }
 
 // Root returns the fragment of the root element, laying the page out first

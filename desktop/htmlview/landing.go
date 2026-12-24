@@ -32,7 +32,7 @@ func (d *Document) Land() (Landing, error) {
 	if d.pictures.unlaid && d.pictures.running == nil {
 		d.pictures.unlaid = false
 		out.Relaid = true
-		return out, errors.Join(err, d.layoutAnew())
+		return out, errors.Join(err, d.anew())
 	}
 	if p == nil {
 		return out, err
@@ -93,7 +93,7 @@ func (d *Document) repaint(p *picture) ([]Box, error) {
 // shows is what p covers of the tile at, in the tile's pixels.
 func (d *Document) shows(at place, p *picture) (image.Rectangle, error) {
 	short := d.look(at)
-	if err := d.page.Paint(&d.list, onerender.PaintOptions{Selection: d.sel.paint}); err != nil {
+	if err := d.paint(); err != nil {
 		return image.Rectangle{}, fmt.Errorf("htmlview: painting tile %+v: %w", at, err)
 	}
 	var damage onerender.DamageRegion

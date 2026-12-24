@@ -3,6 +3,7 @@ package htmlview
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/stubbedev/lys/lib/third_party/onehtml"
 	"github.com/stubbedev/lys/lib/third_party/onerender"
@@ -32,81 +33,219 @@ func (v Viewport) zoomed(content float64) Viewport {
 	return v
 }
 
-// layout lays page, the document's at its viewport, out as written; where its content overflows the
-// viewport, with its wide pictures fitted to that; and where that overflows
-// still, zoomed out. It measures what it laid out.
-func (d *Document) layout(ctx context.Context, page *onerender.Page) error {
-	doc := d.source.doc
-	if err := d.show(ctx, page, d.at); err != nil {
+// photo is a picture of the document as written, by its element: a box w by h
+// with margins beside it, which needs a viewport need wide to show it whole
+// alone on a line.
+type photo struct {
+	element            int
+	w, h, beside, need float64
+}
+
+// span is how wide a viewport the content needs, where the document's own is
+// narrower. Content that no view scrolls to is shown whole.
+type span struct {
+	width float64
+	whole bool
+}
+
+// zoomed is the viewport content that needs s is laid out at in v.
+func (s span) zoomed(v Viewport) Viewport {
+	if !v.overflown(s.width) {
+		return v
+	}
+	if s.whole {
+		v.LeastZoom = 0
+	}
+	return v.zoomed(s.width)
+}
+
+// fit lays the document out for at: as written; where its content overflows
+// the viewport, with its wide pictures fitted to that; and where that
+// overflows still, zoomed out. The width the content needs is remembered, so
+// at every viewport narrower than that the document is laid out zoomed out at
+// once. It measures what it laid out.
+func (l *layout) fit(ctx context.Context, at Viewport) error {
+	if err := l.dress(at); err != nil {
 		return err
 	}
-	e := d.reach()
-	if d.at.overflown(e.right) || e.left < -overflowSlack {
-		if edits := d.fitted(); len(edits) > 0 {
-			var err error
-			if doc, _, err = doc.Apply(edits...); err != nil {
-				return fmt.Errorf("htmlview: fitting the document's pictures: %w", err)
-			}
-			if err := d.layOut(ctx, doc, d.at); err != nil {
-				return err
-			}
-			e = d.reach()
-		}
-	}
-	if at := d.zoomedOut(e); at != d.at {
-		if err := d.layOut(ctx, doc, at); err != nil {
+	l.at = at
+	for laid, again := l.spans[l.state()].zoomed(at), true; again; {
+		if err := l.lay(ctx, laid); err != nil {
 			return err
 		}
+		laid, again = l.settle()
 	}
-	return d.restart()
+	l.page.ReleaseWorkspace()
+	return l.measure()
 }
 
-// zoomedOut is the viewport content that reaches e at the document's own is
-// laid out at. The content of a page written right to left overflows to the
-// left, where no view reaches it: it is zoomed out whole.
-func (d *Document) zoomedOut(e extent) Viewport {
-	if m, ok := d.page.ScrollMetrics(d.page.Tree().Root()); ok && m.MinScrollLeft < -overflowSlack {
-		at := d.at
-		at.LeastZoom = 0
-		return at.zoomed(e.right - e.left)
-	}
-	if d.at.overflown(e.right) {
-		return d.at.zoomed(e.right)
-	}
-	return d.at
+// state names what the width the content needs depends on: what the
+// document's styles read of the viewport, and which pictures are fitted.
+func (l *layout) state() string {
+	return fmt.Sprint(l.page.ViewportState(l.at.Width, l.at.tileCSS()), " ", len(l.wide()))
 }
 
-// fitted are the edits that fit each picture too wide for the viewport,
-// alone on a line of what holds it, to that line, in its proportions as laid
-// out. Every other picture keeps its size, and a table column the width it
-// takes from one: a width that follows the column's leaves the column none
-// of its own.
-func (d *Document) fitted() []onehtml.Edit {
-	var edits []onehtml.Edit
-	tree := d.page.Tree()
+// wide are the pictures too wide for the viewport.
+func (l *layout) wide() []photo {
+	var wide []photo
+	for _, p := range l.photos {
+		if l.at.overflown(p.need) {
+			wide = append(wide, p)
+		}
+	}
+	return wide
+}
+
+// settle is the viewport the document just laid out is to be laid out at
+// again, if any.
+func (l *layout) settle() (Viewport, bool) {
+	key := l.state()
+	if _, known := l.spans[key]; known {
+		return l.laid, false
+	}
+	e := l.reach(nil)
+	need := l.overflow(e)
+	if l.laid == l.at && (need.width > 0 || e.left < -overflowSlack) {
+		if found := l.findPhotos(); len(found) > 0 {
+			return l.overflow(l.reach(l.holders(found))).zoomed(l.at), true
+		}
+	}
+	if need.width == 0 {
+		if l.laid == l.at {
+			return l.laid, false
+		}
+		need.width = l.laid.Width
+	}
+	if l.spans == nil {
+		l.spans = map[string]span{}
+	}
+	l.spans[key] = need
+	laid := need.zoomed(l.at)
+	return laid, laid != l.laid
+}
+
+// overflow is what content that reaches e needs, nothing where it fits. The
+// content of a page written right to left overflows to the left, where no
+// view reaches it.
+func (l *layout) overflow(e extent) span {
+	if m, ok := l.page.ScrollMetrics(l.page.Tree().Root()); ok && m.MinScrollLeft < -overflowSlack {
+		return span{width: e.right - e.left, whole: true}
+	}
+	if l.laid.overflown(e.right) {
+		return span{width: e.right}
+	}
+	return span{}
+}
+
+// findPhotos measures the pictures not measured yet, for the page laid out at
+// the viewport as written, and returns those found too wide for it, alone on
+// a line of what holds them. Every other picture keeps its size, and a table
+// column the width it takes from one: a width that follows the column's leaves
+// the column none of its own. A picture as wide as what holds it is one only
+// while it is too wide.
+func (l *layout) findPhotos() []onerender.NodeID {
+	tree := l.page.Tree()
 	insets := map[onerender.NodeID]float64{onerender.NoNode: 0}
-	for f, holds := range d.content() {
+	var found []onerender.NodeID
+	for f, holds := range l.content(nil) {
 		if holds || f.Kind != onerender.FragBox || tree.Tag(f.Node) != "img" {
 			continue
 		}
-		beside := d.margins(tree.Style(f.Node))
-		if d.at.overflown(f.W + beside + d.inset(tree.Parent(f.Node), insets)) {
-			edits = append(edits, d.at.fit(d.page.DOMNode(f.Node), f.W, f.H, beside)...)
+		element, st := l.page.DOMNode(f.Node).Index(), tree.Style(f.Node)
+		if slices.ContainsFunc(l.photos, func(p photo) bool { return p.element == element }) {
+			continue
+		}
+		beside := l.margins(st)
+		p := photo{element: element, w: f.W, h: f.H, beside: beside, need: f.W + beside + l.inset(tree.Parent(f.Node), insets)}
+		wide := l.at.overflown(p.need)
+		if !wide && (st.Width.HasPercent() || st.MaxWidth.HasPercent()) {
+			continue
+		}
+		l.photos = append(l.photos, p)
+		if wide {
+			found = append(found, f.Node)
 		}
 	}
-	return edits
+	if len(found) > 0 {
+		l.spans = nil
+	}
+	return found
+}
+
+// holders are the elements whose width can follow that of the photos: the
+// outermost around each that is as wide as its content.
+func (l *layout) holders(photos []onerender.NodeID) map[onerender.NodeID]bool {
+	tree := l.page.Tree()
+	held := map[onerender.NodeID]bool{}
+	for _, id := range photos {
+		holder := id
+		for n := tree.Parent(id); n != onerender.NoNode; n = tree.Parent(n) {
+			if hugs(tree.Style(n)) {
+				holder = n
+			}
+		}
+		held[holder] = true
+	}
+	return held
+}
+
+// hugs reports whether a box may be as wide as its content.
+func hugs(st *onerender.Style) bool {
+	switch st.Display {
+	case onerender.DisplayBlock, onerender.DisplayInline, onerender.DisplayListItem:
+		return st.Float != onerender.FloatNone || st.Position == onerender.PositionAbsolute || st.Position == onerender.PositionFixed
+	default:
+		return true
+	}
+}
+
+// fitPhotos fits the wide pictures to laid, and has every other as written; it
+// reports whether that changed any.
+func (l *layout) fitPhotos(laid Viewport) (bool, error) {
+	if len(l.photos) == 0 {
+		return false, nil
+	}
+	var fitting []onehtml.Edit
+	for _, p := range l.wide() {
+		fitting = append(fitting, p.fit(l.colours.doc.NodeAt(p.element), laid.Width)...)
+	}
+	fitted, _, err := l.colours.doc.Apply(fitting...)
+	if err != nil {
+		return false, fmt.Errorf("htmlview: fitting the document's pictures: %w", err)
+	}
+	doc := l.shownDocument()
+	var edits []onehtml.Edit
+	for _, p := range l.photos {
+		is := doc.NodeAt(p.element)
+		have, _ := is.Get(styleAttribute)
+		want, styled := fitted.NodeAt(p.element).Get(styleAttribute)
+		switch {
+		case have == want:
+		case styled:
+			edits = append(edits, onehtml.SetAttribute(is, styleAttribute, want))
+		default:
+			edits = append(edits, onehtml.RemoveAttribute(is, styleAttribute))
+		}
+	}
+	if len(edits) == 0 {
+		return false, nil
+	}
+	if _, _, err := edited(l.page, doc, edits); err != nil {
+		return false, fmt.Errorf("htmlview: fitting the document's pictures: %w", err)
+	}
+	return true, nil
 }
 
 // inset is how much of the viewport's width the box of id and those around
 // it take from what id holds, known the insets found so far.
-func (d *Document) inset(id onerender.NodeID, known map[onerender.NodeID]float64) float64 {
+func (l *layout) inset(id onerender.NodeID, known map[onerender.NodeID]float64) float64 {
 	if in, ok := known[id]; ok {
 		return in
 	}
-	st := d.page.Tree().Style(id)
-	in := d.margins(st) + d.inset(d.page.Tree().Parent(id), known)
+	st := l.page.Tree().Style(id)
+	in := l.margins(st) + l.inset(l.page.Tree().Parent(id), known)
 	for _, side := range sides {
-		in += st.BorderWidth[side] + d.edge(st.Padding[side])
+		in += st.BorderWidth[side] + l.edge(st.Padding[side])
 	}
 	known[id] = in
 	return in
@@ -115,31 +254,34 @@ func (d *Document) inset(id onerender.NodeID, known map[onerender.NodeID]float64
 // sides are the edges that take from a line's width.
 var sides = [...]onerender.Edge{onerender.EdgeLeft, onerender.EdgeRight}
 
-func (d *Document) margins(st *onerender.Style) float64 {
-	return d.edge(st.Margin[onerender.EdgeLeft]) + d.edge(st.Margin[onerender.EdgeRight])
+func (l *layout) margins(st *onerender.Style) float64 {
+	return l.edge(st.Margin[onerender.EdgeLeft]) + l.edge(st.Margin[onerender.EdgeRight])
 }
 
 // edge is an edge's length, none for a margin that takes what is left over.
-func (d *Document) edge(l onerender.Length) float64 {
-	if l.IsAuto() {
+func (l *layout) edge(e onerender.Length) float64 {
+	if e.IsAuto() {
 		return 0
 	}
-	return l.Resolve(d.at.Width)
+	return e.Resolve(l.at.Width)
 }
 
-// fit are the edits that fit img, a box w by h with margins beside it, to
-// the line it stands on. In a column beside others it asks for no more than
-// the viewport and is never less than a quarter of it: its own width would
-// crowd them out, and none would let them crowd it out.
-func (v Viewport) fit(img onehtml.Node, w, h, beside float64) []onehtml.Edit {
+// photoClaim is how much of a wide picture a column makes room for, in CSS
+// px, as much as of a long word: its own width would crowd out the columns
+// beside it, and none would let them crowd it out.
+const photoClaim = wordClaim
+
+// fit are the edits that fit img, p's element, to the line it stands on in a
+// viewport width wide, in its proportions.
+func (p photo) fit(img onehtml.Node, width float64) []onehtml.Edit {
 	edits := []onehtml.Edit{
 		style(img, "box-sizing", "border-box"),
-		style(img, "width", fmt.Sprintf("min(100vw, %vpx)", w)),
-		style(img, "min-width", fmt.Sprintf("%vpx", v.Width/4)),
-		style(img, "max-width", fmt.Sprintf("calc(100%% - %vpx)", beside)),
+		style(img, "width", fmt.Sprintf("%vpx", min(width, p.w))),
+		style(img, "min-width", fmt.Sprintf("%vpx", photoClaim)),
+		style(img, "max-width", fmt.Sprintf("calc(100%% - %vpx)", p.beside)),
 	}
-	if h > 0 {
-		edits = append(edits, style(img, "height", "auto"), style(img, "aspect-ratio", fmt.Sprintf("%v / %v", w, h)))
+	if p.h > 0 {
+		edits = append(edits, style(img, "height", "auto"), style(img, "aspect-ratio", fmt.Sprintf("%v / %v", p.w, p.h)))
 	}
 	return edits
 }

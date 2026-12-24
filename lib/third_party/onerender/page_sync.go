@@ -3,9 +3,11 @@ package onerender
 import (
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/stubbedev/lys/lib/third_party/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml/css"
 )
 
 // Keeping the styled tree in step with a document. A load builds every node;
@@ -52,15 +54,15 @@ func (p *Page) loadDocument(doc *onehtml.Document, opts ...onehtml.StyleOption) 
 	p.exch = docUsesExCh(doc)
 	p.quirks = doc.QuirksMode() == onehtml.Quirks
 	p.lineQuirk = doc.QuirksMode() != onehtml.NoQuirks
-	p.vpDep, p.vpStale = docViewportDependent(doc), false
+	p.vpUse = docViewportUse(doc)
+	p.vpStale, p.cascadeW, p.cascadeH = false, p.opts.Width, p.opts.Height
 	p.invDep = len(opts) > 0 || docMayInvalidate(doc)
 	p.dropDep = docDropsMath(doc)
 	p.dropRules = collectDroppedClips(doc)
 	p.anchorDep = docUsesAnchor(doc)
 	p.pseudoRules = docHasPseudoRules(doc) || doc.HasShadowRoots()
 	p.fetched, p.fetchedBytes = nil, 0
-	p.styleOpts = p.styleOpts[:0]
-	p.userFrom = 1
+	p.styleOpts = nil
 	if p.opts.NoUserAgentStyles {
 		p.styleOpts = append(p.styleOpts, onehtml.WithUserAgentStylesheet(false))
 		if p.opts.keepFormLook {
@@ -68,7 +70,6 @@ func (p *Page) loadDocument(doc *onehtml.Document, opts ...onehtml.StyleOption) 
 			// every element; a control keeps its native look unless the
 			// author says otherwise.
 			p.styleOpts = append(p.styleOpts, onehtml.WithUserStylesheet(formSheet), onehtml.WithUserStylesheet(`input, textarea, select, button, progress, meter { appearance: auto }`))
-			p.userFrom += 2
 		}
 	} else {
 		p.styleOpts = append(p.styleOpts, onehtml.WithUserStylesheet(formSheet))
@@ -81,10 +82,9 @@ func (p *Page) loadDocument(doc *onehtml.Document, opts ...onehtml.StyleOption) 
 	}
 	if css := registeredInitials(doc); css != "" {
 		p.styleOpts = append(p.styleOpts, onehtml.WithUserStylesheet(css))
-		p.userFrom++
 	}
 	p.styleOpts = append(p.styleOpts, onehtml.WithFontMetrics(p.fontMetrics))
-	p.userFrom++
+	p.userFrom = len(p.styleOpts)
 	now := p.Time() // the host clock outlives a document
 	p.forms = nil
 	p.in().now = now
@@ -112,8 +112,9 @@ func (p *Page) loadDocument(doc *onehtml.Document, opts ...onehtml.StyleOption) 
 }
 
 // SetViewport changes the viewport. A document loaded from HTML is cascaded
-// again under the new size, so viewport units and media queries follow it;
-// only elements whose computed style differs are restyled and laid out again.
+// again under the new size where a style reads it (see [Page.ViewportState]),
+// so viewport units and media queries follow it; only elements whose computed
+// style differs are restyled and laid out again.
 func (p *Page) SetViewport(w, h float64) {
 	if math.IsNaN(w) || math.IsNaN(h) || w <= 0 || h <= 0 {
 		return
@@ -130,12 +131,12 @@ func (p *Page) SetViewport(w, h float64) {
 	}
 	p.opts.Width, p.opts.Height = w, h
 	if p.styles != nil && p.doc != nil {
-		if p.vpDep {
+		if p.vpUse.any() && !p.cascadeHolds() {
 			p.applyViewport()
 		} else {
-			// Nothing in the document reads the viewport size, so the cascade
-			// would give the same styles; it is brought up to date only if an
-			// edit makes the document depend on the viewport.
+			// Nothing the document reads of the viewport size differs, so the
+			// cascade would give the same styles; it is brought up to date when
+			// something does, or an edit makes the document depend on more.
 			p.vpStale = true
 		}
 	}
@@ -619,8 +620,10 @@ func (p *Page) update(newDoc *onehtml.Document, cs *onehtml.ChangeSet) error {
 	if !root.Valid() {
 		return ErrNoRoot
 	}
-	ae := p.animEng()
-	ae.prevStyles, ae.prevDoc = p.styles, p.doc
+	if !p.opts.NoMotion {
+		ae := p.animEng()
+		ae.prevStyles, ae.prevDoc = p.styles, p.doc
+	}
 	p.doc, p.styles = newDoc, ns
 	p.finals = nil // final styles were adjusted under the old cascade
 	fontsChanged := false
@@ -634,7 +637,7 @@ func (p *Page) update(newDoc *onehtml.Document, cs *onehtml.ChangeSet) error {
 	force := p.noteExCh(cs) || fontsChanged
 	p.noteInvalidDep(cs)
 	p.noteDropDep(cs)
-	if p.noteViewportDep(cs) && p.vpStale {
+	if p.noteViewportDep(cs) && p.vpStale && !p.cascadeHolds() {
 		p.applyViewport()
 	}
 	// Existing elements first, so that elements the edit adds find their
@@ -657,7 +660,9 @@ func (p *Page) update(newDoc *onehtml.Document, cs *onehtml.ChangeSet) error {
 	if rid := p.domNode[root.Index()]; p.tree.root != rid {
 		p.tree.SetRoot(rid)
 	}
-	ae.prevStyles, ae.prevDoc = nil, nil
+	if p.anim != nil {
+		p.anim.prevStyles, p.anim.prevDoc = nil, nil
+	}
 	p.animAdvance()
 	return nil
 }
@@ -666,18 +671,13 @@ func (p *Page) update(newDoc *onehtml.Document, cs *onehtml.ChangeSet) error {
 // SetViewport has not already (its cascade was put off). A document that
 // nothing in reads the viewport has nothing to do.
 func (p *Page) restyleForViewport() {
-	if p.doc != nil && p.styles != nil && p.vpDep && p.vpStale {
+	if p.doc != nil && p.styles != nil && p.vpUse.any() && p.vpStale {
 		p.applyViewport()
 	}
 }
 
 // userOpts returns the style options the caller gave to LoadDocument.
-func (p *Page) userOpts() []onehtml.StyleOption {
-	if len(p.styleOpts) >= p.userFrom {
-		return p.styleOpts[p.userFrom:]
-	}
-	return nil
-}
+func (p *Page) userOpts() []onehtml.StyleOption { return p.styleOpts[p.userFrom:] }
 
 // noteExCh turns on the lookup of declared text for ex and ch units when an
 // edit introduces them, and reports whether it did: every style then has to be
@@ -1033,7 +1033,7 @@ func (p *Page) viewportTargets() map[int]bool {
 
 // applyViewport cascades the document again under the page's viewport.
 func (p *Page) applyViewport() {
-	p.vpStale = false
+	p.vpStale, p.cascadeW, p.cascadeH = false, p.opts.Width, p.opts.Height
 	p.finals = nil
 	p.refreshFontFaces()
 	if p.mediaVP != nil || p.freshEngine {
@@ -1052,49 +1052,116 @@ func (p *Page) applyViewport() {
 // noteViewportDep records whether the edit makes the document depend on the
 // viewport size, and reports whether the document does now.
 func (p *Page) noteViewportDep(cs *onehtml.ChangeSet) bool {
-	if p.vpDep {
+	if p.vpUse.size {
 		return true
 	}
 	if cs.Impact()&onehtml.ImpactStyleSheets != 0 {
-		p.vpDep = docViewportDependent(p.doc)
-		return p.vpDep
+		p.vpUse = docViewportUse(p.doc)
+		return p.vpUse.any()
 	}
 	for _, ch := range cs.Changes {
 		if ch.Kind&onehtml.ChangeAttributes != 0 {
 			for _, a := range ch.Attrs {
 				if a.HasNew && (a.Name == "style" && hasViewportUnit(a.New) || a.Name == "media") {
-					p.vpDep = true
+					p.vpUse.size = true
 				}
 			}
 		}
 		if ch.Kind&onehtml.ChangeAdded != 0 && ch.Node.Kind() == onehtml.ElementNode && subtreeViewportDependent(ch.Node) {
-			p.vpDep = true
+			p.vpUse.size = true
 		}
 	}
-	return p.vpDep
+	return p.vpUse.any()
 }
 
-// docViewportDependent reports whether anything in the document can make a
-// computed style depend on the size of the viewport: a media or container
-// query, a viewport unit, or a linked sheet whose rules are not seen here.
-func docViewportDependent(doc *onehtml.Document) bool {
+// viewportUse is what the styles of a document read of the viewport: its size
+// itself, or only whether the conditions of some rules hold in it, each the
+// chain of at-rules around them.
+type viewportUse struct {
+	size  bool
+	media [][]string
+}
+
+// note adds what the at-rules around a rule, and the rule itself when it is
+// one, read of the viewport.
+func (u *viewportUse) note(rules []string) {
+	var chain []string
+	for _, a := range rules {
+		if !strings.HasPrefix(a, "@") {
+			continue // a style rule another is nested in
+		}
+		name, _, _ := strings.Cut(a, " ")
+		switch name {
+		case "@media", "@supports":
+			chain = append(chain, a)
+		case "@layer", "@font-face", "@keyframes", "@-webkit-keyframes", "@page", "@namespace", "@-ms-viewport":
+		default:
+			u.size = true
+		}
+	}
+	reads := slices.ContainsFunc(chain, func(a string) bool { return strings.HasPrefix(a, "@media") })
+	if reads && !slices.ContainsFunc(u.media, func(m []string) bool { return slices.Equal(m, chain) }) {
+		u.media = append(u.media, chain)
+	}
+}
+
+func (u *viewportUse) any() bool { return u.size || len(u.media) > 0 }
+
+// ViewportState names what the styles of the loaded document read of a
+// viewport of w by h: under two sizes of one state every element has the same
+// computed style, so a change from one to the other only lays the page out.
+func (p *Page) ViewportState(w, h float64) string {
+	if p.vpUse.size {
+		return strconv.FormatFloat(w, 'g', -1, 64) + "x" + strconv.FormatFloat(h, 'g', -1, 64)
+	}
+	return p.MediaState(w, h)
+}
+
+// MediaState names which of the document's rules under @media hold in a
+// viewport of w by h.
+func (p *Page) MediaState(w, h float64) string {
+	env := p.mediaEnvironment(w, h)
+	state := make([]byte, len(p.vpUse.media))
+	for i, chain := range p.vpUse.media {
+		state[i] = '0'
+		if atRulesApply(chain, env) {
+			state[i] = '1'
+		}
+	}
+	return string(state)
+}
+
+// cascadeHolds reports whether the styles are those the page's own viewport
+// gives, whatever size they were made for. Pages cut from the document have
+// viewports of their own.
+func (p *Page) cascadeHolds() bool {
+	return p.paged == nil && p.mediaVP == nil && !p.freshEngine && p.ViewportState(p.opts.Width, p.opts.Height) == p.ViewportState(p.cascadeW, p.cascadeH)
+}
+
+func (p *Page) mediaEnvironment(w, h float64) css.Environment {
+	env := css.Environment{Print: p.opts.Print, Width: w, Height: h, DevicePixelRatio: p.opts.DevicePixelRatio, ReducedMotion: p.opts.ReducedMotion}
+	if p.opts.DarkScheme {
+		env.ColorScheme = "dark"
+	}
+	return env
+}
+
+// docViewportUse finds what in the document can make a computed style depend
+// on the size of the viewport: a media or container query, a viewport unit,
+// or a linked sheet whose rules are not seen here.
+func docViewportUse(doc *onehtml.Document) viewportUse {
+	var use viewportUse
 	for _, sh := range doc.Stylesheets() {
 		for r := range sh.Rules() {
-			if len(r.AtRules()) > 0 || strings.HasPrefix(r.Selector(), "@") && r.Selector() != "@font-face" {
-				return true
-			}
+			use.note(append(slices.Clone(r.AtRules()), r.Selector()))
 			for d := range r.Declarations() {
-				if hasViewportUnit(d.Value) {
-					return true
-				}
+				use.size = use.size || hasViewportUnit(d.Value)
 			}
 		}
 	}
 	root := doc.DocumentElement()
-	if !root.Valid() {
-		return false
-	}
-	return subtreeViewportDependent(root)
+	use.size = use.size || root.Valid() && subtreeViewportDependent(root)
+	return use
 }
 
 func subtreeViewportDependent(root onehtml.Node) bool {

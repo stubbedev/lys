@@ -25,6 +25,10 @@ type PaintOptions struct {
 	Tags bool
 	// Selection is how the document selection is painted.
 	Selection SelectionPaint
+	// DevicePixelRatio, when set, is the device pixels per CSS px the list is
+	// made for in place of the page's own: what the page is drawn at when it
+	// is drawn smaller or larger than it was laid out for.
+	DevicePixelRatio float64
 }
 
 // SelectionPaint is how selected text is painted: Fill under its glyphs,
@@ -289,6 +293,9 @@ func (p *Page) PaintContext(ctx context.Context, l *DisplayList, opts PaintOptio
 		p.ppool = &paintPool{}
 	}
 	q := &painter{p: p, l: l, dpr: p.opts.DevicePixelRatio, tags: opts.Tags, sel: opts.Selection, pool: p.ppool, ctx: ctx}
+	if opts.DevicePixelRatio > 0 {
+		q.dpr = opts.DevicePixelRatio
+	}
 	if q.dpr <= 0 {
 		q.dpr = 1
 	}
