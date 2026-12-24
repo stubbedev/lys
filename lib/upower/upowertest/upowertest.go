@@ -6,12 +6,12 @@ package upowertest
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/upower"
 )
@@ -81,8 +81,45 @@ type Fake struct {
 
 	mu      sync.Mutex
 	asked   int
-	devices map[dbus.ObjectPath]map[string]any
-	exports map[dbus.ObjectPath]func()
+	devices map[dbus.ObjectPath]device
+}
+
+// device is one served device: its properties by name, each published, so
+// a read and an announcement of it reach a client in the order they were
+// made, and what takes it off the bus.
+type device struct {
+	properties map[string]*dbusx.Published[any, any]
+	unexport   func()
+}
+
+func newDevice(properties map[string]any) device {
+	d := device{properties: make(map[string]*dbusx.Published[any, any], len(properties))}
+	for name, value := range properties {
+		d.properties[name] = dbusx.NewPublished(dbusx.Plain[any](name), value)
+	}
+	return d
+}
+
+func (d device) deviceInterface() dbusx.Interface {
+	published := make([]dbusx.PublishedProperty, 0, len(d.properties))
+	for _, name := range slices.Sorted(maps.Keys(d.properties)) {
+		published = append(published, d.properties[name])
+	}
+	return dbusx.Interface{Name: upower.DeviceInterface, Published: published}
+}
+
+// set makes changed one change of the device, announced as one.
+func (d device) set(changed map[string]any) error {
+	values := make([]dbusx.Assignment, 0, len(changed))
+	for name, value := range changed {
+		property, known := d.properties[name]
+		if !known {
+			return fmt.Errorf("the device has no property %s", name)
+		}
+		values = append(values, property.To(value))
+	}
+	dbusx.Publish(values...)
+	return nil
 }
 
 // Serve owns org.freedesktop.UPower on conn, with no device on it yet.
@@ -109,8 +146,7 @@ func newFake(conn *dbus.Conn) *Fake {
 	return &Fake{
 		conn:      conn,
 		onBattery: dbusx.NewPublished(upower.OnBattery, false),
-		devices:   map[dbus.ObjectPath]map[string]any{},
-		exports:   map[dbus.ObjectPath]func(){},
+		devices:   map[dbus.ObjectPath]device{},
 	}
 }
 
@@ -165,30 +201,18 @@ func (f *Fake) Add(t testing.TB, path dbus.ObjectPath, properties map[string]any
 }
 
 // Set changes the properties of the device at path and announces the
-// ones it changed; a property the device was not served with is refused.
+// ones it changed, together; a property the device was not served with is
+// refused.
 func (f *Fake) Set(t testing.TB, path dbus.ObjectPath, changed map[string]any) {
 	t.Helper()
 	f.mu.Lock()
-	properties, served := f.devices[path]
+	d, served := f.devices[path]
+	f.mu.Unlock()
 	if !served {
-		f.mu.Unlock()
 		t.Fatalf("%s is not served", path)
 	}
-	variants := make(map[string]dbus.Variant, len(changed))
-	for name, value := range changed {
-		if _, known := properties[name]; !known {
-			f.mu.Unlock()
-			t.Fatalf("%s has no property %s", path, name)
-		}
-		properties[name] = value
-		variants[name] = dbus.MakeVariant(value)
-	}
-	f.mu.Unlock()
-	if err := dbusxtest.EmitPropertiesChanged(f.conn, path, dbusx.ChangedProperties{
-		Interface: upower.DeviceInterface,
-		Changed:   variants,
-	}); err != nil {
-		t.Fatalf("announce %s at %s: %v", upower.DeviceInterface, path, err)
+	if err := d.set(changed); err != nil {
+		t.Fatalf("change %s: %v", path, err)
 	}
 }
 
@@ -196,14 +220,13 @@ func (f *Fake) Set(t testing.TB, path dbus.ObjectPath, changed map[string]any) {
 func (f *Fake) Remove(t testing.TB, path dbus.ObjectPath) {
 	t.Helper()
 	f.mu.Lock()
-	export, served := f.exports[path]
-	delete(f.exports, path)
+	d, served := f.devices[path]
 	delete(f.devices, path)
 	f.mu.Unlock()
 	if !served {
 		t.Fatalf("%s is not served", path)
 	}
-	export()
+	d.unexport()
 	if err := upower.DeviceRemoved.Emit(f.conn, upower.ServicePath, upower.DeviceChange{Device: path}); err != nil {
 		t.Fatalf("announce %s: %v", path, err)
 	}
@@ -215,32 +238,22 @@ func (f *Fake) SetOnBattery(on bool) {
 	f.onBattery.Set(on)
 }
 
-// serve exports one device's properties at path, which reads them as
-// they are when asked.
+// serve exports one device's properties at path.
 func (f *Fake) serve(path dbus.ObjectPath, properties map[string]any) error {
-	getters := make(dbusx.Getters, len(properties))
-	for name := range properties {
-		getters[name] = func() any { return f.property(path, name) }
-	}
-	export, err := dbusx.Export(f.conn, path, dbusx.Interface{Name: upower.DeviceInterface, Properties: getters})
+	d := newDevice(properties)
+	unexport, err := dbusx.Export(f.conn, path, d.deviceInterface())
 	if err != nil {
 		return err
 	}
+	d.unexport = unexport
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if _, taken := f.exports[path]; taken {
-		export()
+	if _, taken := f.devices[path]; taken {
+		unexport()
 		return fmt.Errorf("%s is already served", path)
 	}
-	f.devices[path] = properties
-	f.exports[path] = export
+	f.devices[path] = d
 	return nil
-}
-
-func (f *Fake) property(path dbus.ObjectPath, name string) any {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.devices[path][name]
 }
 
 // Asked is how often a client has read OnBattery.
