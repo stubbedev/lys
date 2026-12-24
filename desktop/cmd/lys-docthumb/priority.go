@@ -6,13 +6,8 @@ import (
 	"strconv"
 
 	"golang.org/x/sys/unix"
-)
 
-const (
-	idleNice         = 19
-	ioprioWhoProcess = 1
-	ioprioClassIdle  = 3
-	ioprioClassShift = 13
+	"github.com/stubbedev/lys/lib/idleprio"
 )
 
 func lowerPriority() error {
@@ -27,11 +22,8 @@ func lowerPriority() error {
 			if err != nil {
 				continue
 			}
-			if err := unix.Setpriority(unix.PRIO_PROCESS, tid, idleNice); err != nil && !errors.Is(err, unix.ESRCH) {
+			if err := idleprio.Lower(tid); err != nil && !errors.Is(err, unix.ESRCH) {
 				errs = append(errs, err)
-			}
-			if _, _, errno := unix.Syscall(unix.SYS_IOPRIO_SET, ioprioWhoProcess, uintptr(tid), ioprioClassIdle<<ioprioClassShift); errno != 0 && errno != unix.ESRCH {
-				errs = append(errs, errno)
 			}
 		}
 	}

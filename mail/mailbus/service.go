@@ -22,10 +22,7 @@ import (
 	"github.com/stubbedev/lys/mail/store"
 )
 
-const (
-	callTimeout = 2 * time.Minute
-	MaxIDs      = 1000
-)
+const MaxIDs = 1000
 
 type Engine interface {
 	AccountID() store.AccountID
@@ -329,7 +326,7 @@ func failed(err error) *dbus.Error {
 type methods struct{ s *Service }
 
 func callContext() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.Background(), callTimeout)
+	return context.WithTimeout(context.Background(), mailapi.CallTimeout)
 }
 
 func (s *Service) list() []mailapi.Account {

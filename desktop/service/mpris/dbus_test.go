@@ -74,7 +74,7 @@ func TestTheDaemonTellsEachPlayerAndTheActiveOne(t *testing.T) {
 	svc := startService(t, bus)
 	startFakePlayer(t, bus, spotifyID, "Second", "Paused", without("Shuffle", "LoopStatus", "Volume", "Metadata"), with("CanControl", false))
 	waittest.Until(t, func() bool { return len(svc.Players()) == 2 }, "both players")
-	c, _ := serveMedia1(t, bus, svc, announcePace)
+	c, _ := serveMedia1(t, bus, svc, dbusx.DragPace)
 
 	got, err := c.Players(t.Context())
 	want := []PlayerState{
@@ -91,7 +91,7 @@ func TestTheDaemonTellsEachPlayerAndTheActiveOne(t *testing.T) {
 
 func TestWithoutPlayersNoneIsActive(t *testing.T) {
 	bus := dbustest.Start(t)
-	c, _ := serveMedia1(t, bus, startService(t, bus), announcePace)
+	c, _ := serveMedia1(t, bus, startService(t, bus), dbusx.DragPace)
 	players, err := c.Players(t.Context())
 	if err != nil || len(players.All) != 0 || players.Active != "" {
 		t.Errorf("got %+v, %v; want no players", players, err)
@@ -127,7 +127,7 @@ func TestAControlReachesThePlayerItNames(t *testing.T) {
 	svc := startService(t, bus)
 	spotify := startFakePlayer(t, bus, spotifyID, "Second", "Paused")
 	waittest.Until(t, func() bool { return len(svc.Players()) == 2 }, "both players")
-	c, _ := serveMedia1(t, bus, svc, announcePace)
+	c, _ := serveMedia1(t, bus, svc, dbusx.DragPace)
 	want := []string{
 		"Play", "Pause", "PlayPause", "Stop", "Next", "Previous", "SetPosition /t/1 30s",
 		"Set Shuffle true", "Set Shuffle false", "Set LoopStatus Playlist",
@@ -184,7 +184,7 @@ func TestThePositionIsReadWhenAsked(t *testing.T) {
 	svc := startService(t, bus)
 	startFakePlayer(t, bus, spotifyID, "Second", "Paused", without("Position"))
 	waittest.Until(t, func() bool { return len(svc.Players()) == 2 }, "both players")
-	c, _ := serveMedia1(t, bus, svc, announcePace)
+	c, _ := serveMedia1(t, bus, svc, dbusx.DragPace)
 	if at, err := c.Position(t.Context(), ""); err != nil || at != 1234*time.Millisecond {
 		t.Errorf("position = %v, %v; want 1.234s", at, err)
 	}
@@ -206,7 +206,7 @@ func TestAnActivePlayerIsSet(t *testing.T) {
 	svc := startService(t, bus)
 	startFakePlayer(t, bus, spotifyID, "Second", "Paused")
 	waittest.Until(t, func() bool { return len(svc.Players()) == 2 }, "both players")
-	c, _ := serveMedia1(t, bus, svc, announcePace)
+	c, _ := serveMedia1(t, bus, svc, dbusx.DragPace)
 	requireActive := func(want string) {
 		t.Helper()
 		if got := playerNamed(t, c, "").ID; got != want {
@@ -227,7 +227,7 @@ func TestAnActivePlayerIsSet(t *testing.T) {
 
 func TestAPlayerThatIsNotThereIsNotFound(t *testing.T) {
 	bus := dbustest.Start(t)
-	c, _ := serveMedia1(t, bus, startService(t, bus), announcePace)
+	c, _ := serveMedia1(t, bus, startService(t, bus), dbusx.DragPace)
 	controls := append(controlsOf(c),
 		control{"SetActivePlayer", c.SetActivePlayer},
 		control{"Position", func(ctx context.Context, player string) error {
@@ -277,7 +277,7 @@ func TestAPlayerThatCannotIsUnavailableAndNotAsked(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			bus := dbustest.Start(t)
 			vlc := startFakePlayer(t, bus, vlcID, "First", "Playing", tc.player)
-			c, _ := serveMedia1(t, bus, startService(t, bus), announcePace)
+			c, _ := serveMedia1(t, bus, startService(t, bus), dbusx.DragPace)
 			requireRefused(t, c, vlc, nil, tc.refused)
 		})
 	}
@@ -286,7 +286,7 @@ func TestAPlayerThatCannotIsUnavailableAndNotAsked(t *testing.T) {
 func TestAnUnknownLoopModeIsMalformed(t *testing.T) {
 	bus := dbustest.Start(t)
 	vlc := startFakePlayer(t, bus, vlcID, "First", "Playing")
-	c, _ := serveMedia1(t, bus, startService(t, bus), announcePace)
+	c, _ := serveMedia1(t, bus, startService(t, bus), dbusx.DragPace)
 	if err := c.SetLoop(t.Context(), "", LoopUnsupported); !errors.Is(err, dbusx.ErrInvalidArgs) {
 		t.Errorf("SetLoop of no mode = %v, want ErrInvalidArgs", err)
 	}
@@ -301,7 +301,7 @@ func TestAnUnknownLoopModeIsMalformed(t *testing.T) {
 func TestTheFailureOfAPlayerIsAFailure(t *testing.T) {
 	bus := dbustest.Start(t)
 	vlc := startFakePlayer(t, bus, vlcID, "First", "Playing")
-	c, _ := serveMedia1(t, bus, startService(t, bus), announcePace)
+	c, _ := serveMedia1(t, bus, startService(t, bus), dbusx.DragPace)
 	vlc.FailWith(dbusx.InvalidArgs("the tape is torn"))
 	for _, control := range controlsOf(c) {
 		if err := control.run(t.Context(), ""); dbusxtest.ErrorName(err) != dbusx.NameFailed || !strings.Contains(err.Error(), "the tape is torn") {
@@ -396,7 +396,7 @@ func TestADragOfAPlayersVolumeIsNotASignalForEachFrame(t *testing.T) {
 
 func TestMedia1IsReadOnlyAndDescribesItself(t *testing.T) {
 	bus := dbustest.Start(t)
-	serveMedia1(t, bus, startService(t, bus), announcePace)
+	serveMedia1(t, bus, startService(t, bus), dbusx.DragPace)
 	obj := bus.Conn(t).Object(Address.Name, Address.Path)
 	err := obj.Call(dbusx.MethodSet, 0, Interface, string(activePlayer), dbus.MakeVariant(vlcID)).Err
 	if dbusxtest.ErrorName(err) != dbusx.NamePropertyReadOnly {
@@ -603,14 +603,14 @@ func TestPlayingAndPausingAskOnlyAPlayerThatCan(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			bus := dbustest.Start(t)
 			vlc := startFakePlayer(t, bus, vlcID, "First", tc.status, with(tc.cannot, false))
-			c, _ := serveMedia1(t, bus, startService(t, bus), announcePace)
+			c, _ := serveMedia1(t, bus, startService(t, bus), dbusx.DragPace)
 			requireRefused(t, c, vlc, []string{"Play", "Pause", "PlayPause"}, tc.refused)
 		})
 	}
 	t.Run("not told", func(t *testing.T) {
 		bus := dbustest.Start(t)
 		vlc := startFakePlayer(t, bus, vlcID, "First", "Playing", without("CanPlay", "CanPause"))
-		c, _ := serveMedia1(t, bus, startService(t, bus), announcePace)
+		c, _ := serveMedia1(t, bus, startService(t, bus), dbusx.DragPace)
 		requireRefused(t, c, vlc, []string{"Play", "Pause", "PlayPause"}, nil)
 	})
 }
@@ -619,7 +619,7 @@ func TestAPositionPastTheEndIsMalformed(t *testing.T) {
 	bus := dbustest.Start(t)
 	vlc := startFakePlayer(t, bus, vlcID, "First", "Playing")
 	svc := startService(t, bus)
-	c, _ := serveMedia1(t, bus, svc, announcePace)
+	c, _ := serveMedia1(t, bus, svc, dbusx.DragPace)
 	if err := c.SetPosition(t.Context(), "", 2*time.Minute+time.Millisecond); !errors.Is(err, dbusx.ErrInvalidArgs) || !strings.Contains(err.Error(), "2m0s") {
 		t.Errorf("past the end = %v, want ErrInvalidArgs saying how long the track is", err)
 	}

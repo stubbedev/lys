@@ -265,7 +265,7 @@ func openMailAccounts() (mailControl, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	conn, err := dbusx.DialSession(context.Background(), sysCallTimeout)
+	conn, err := dbusx.DialSession(context.Background(), dbusx.AnswerTimeout)
 	if err != nil {
 		return nil, nil, fmt.Errorf("connect to the session bus: %w", err)
 	}

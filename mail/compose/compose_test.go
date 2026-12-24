@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/envelope"
+	"github.com/stubbedev/lys/mail/mailapi"
 )
 
 var sent = time.Date(2026, 3, 2, 12, 30, 0, 0, time.FixedZone("CET", 3600))
@@ -243,7 +244,7 @@ func TestWhatCannotBeSentIsRefusedWithWhy(t *testing.T) {
 		"text not utf-8":                  func(m *Message) { m.Text = "\xff\xfe" },
 		"html not utf-8":                  func(m *Message) { m.HTML = "<b>\xff</b>" },
 		"subject not utf-8":               func(m *Message) { m.Subject = "\xff" },
-		"subject too long":                func(m *Message) { m.Subject = strings.Repeat("s", MaxSubject+1) },
+		"subject too long":                func(m *Message) { m.Subject = strings.Repeat("s", mailapi.MaxSubject+1) },
 		"no date":                         func(m *Message) { m.Date = time.Time{} },
 		"no message id":                   func(m *Message) { m.MessageID = "" },
 		"message id with a space":         func(m *Message) { m.MessageID = "a b@c" },
@@ -267,7 +268,7 @@ func TestWhatCannotBeSentIsRefusedWithWhy(t *testing.T) {
 		"two pictures of one content id": func(m *Message) { m.HTML, m.Pictures = catHTML, []Picture{catPicture(), catPicture()} },
 		"too many recipients": func(m *Message) {
 			m.To = nil
-			for i := range MaxRecipients + 1 {
+			for i := range mailapi.MaxRecipients + 1 {
 				m.To = append(m.To, mail.Address{Address: "r" + strings.Repeat("x", i) + "@example.org"})
 			}
 		},
@@ -352,7 +353,7 @@ func FuzzBuild(f *testing.F) {
 		if file == "" {
 			return
 		}
-		if len(r.body.Attachments) != 1 || r.body.Attachments[0].Name != attachmentName(file) || r.body.Attachments[0].Size != int64(len(data)) {
+		if len(r.body.Attachments) != 1 || r.body.Attachments[0].Name != envelope.FileName(file) || r.body.Attachments[0].Size != int64(len(data)) {
 			t.Fatalf("attachments %+v", r.body.Attachments)
 		}
 	})

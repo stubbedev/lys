@@ -238,7 +238,7 @@ func TestAFailedPropertyReadIsReportedAndKeepsTheSnapshot(t *testing.T) {
 	bus := dbustest.Start(t)
 	store := NewStore()
 	reported := make(chan error, 4)
-	host, err := newHost(bus.Conn(t), store, answerTimeout, func(err error) { reported <- err })
+	host, err := newHost(bus.Conn(t), store, dbusx.AnswerTimeout, func(err error) { reported <- err })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +304,7 @@ func TestAFailedGetAndAFailedGetAllAreBothReported(t *testing.T) {
 	bus := dbustest.Start(t)
 	store := NewStore()
 	reported := make(chan error, 4)
-	host, err := newHost(bus.Conn(t), store, answerTimeout, func(err error) { reported <- err })
+	host, err := newHost(bus.Conn(t), store, dbusx.AnswerTimeout, func(err error) { reported <- err })
 	if err != nil {
 		t.Fatal(err)
 	}

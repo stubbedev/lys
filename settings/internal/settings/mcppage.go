@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -193,7 +194,7 @@ var mcpFoldersRow = mcpListRow(mcpListSpec{
 	pick: func(k *kit, anchor widget.Widget, pick func(string)) {
 		async(k, func() []choice {
 			names, err := withMail(k, func(c mailControl) ([]string, error) {
-				ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+				ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
 				defer cancel()
 				return c.folders(ctx)
 			})

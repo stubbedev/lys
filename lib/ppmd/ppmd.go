@@ -10,12 +10,14 @@ package ppmd
 
 import "encoding/binary"
 
-// The model's constants: 12-byte units in 38 sizes, orders up to 64,
-// frequencies up to 124, and the scales of its probabilities.
+// MaxOrder is the highest order Start takes.
+const MaxOrder = 64
+
+// The model's constants: 12-byte units in 38 sizes, frequencies up to
+// 124, and the scales of its probabilities.
 const (
 	ppmdUnit       = 12
 	ppmdIndexes    = 38
-	ppmdMaxOrder   = 64
 	ppmdMaxFreq    = 124
 	ppmdIntBits    = 7
 	ppmdPeriodBits = 7
@@ -383,7 +385,7 @@ func (p *Model) restart() {
 func (p *Model) createSuccessors(skip bool) (uint32, bool) {
 	c := p.minContext
 	upBranch := p.successor(p.foundState)
-	var ps [ppmdMaxOrder]uint32
+	var ps [MaxOrder]uint32
 	n := 0
 	if !skip {
 		ps[n] = p.foundState

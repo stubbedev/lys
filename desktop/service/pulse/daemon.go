@@ -16,12 +16,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-const (
-	// announcePace keeps a volume drag, which changes the lists with every
-	// frame, to ten signals a second.
-	announcePace = 100 * time.Millisecond
-	callTimeout  = 5 * time.Second
-)
+const callTimeout = 5 * time.Second
 
 // Daemon serves the audio service on the session bus.
 type Daemon struct {
@@ -37,7 +32,7 @@ type Daemon struct {
 }
 
 // NewDaemon wraps the service for export.
-func NewDaemon(svc *Service) *Daemon { return newDaemon(svc, announcePace) }
+func NewDaemon(svc *Service) *Daemon { return newDaemon(svc, dbusx.DragPace) }
 
 func newDaemon(svc *Service, pace time.Duration) *Daemon {
 	return &Daemon{

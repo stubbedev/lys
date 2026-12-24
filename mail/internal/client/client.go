@@ -23,10 +23,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-const (
-	callTimeout = 2 * time.Minute
-	readDelay   = 150 * time.Millisecond
-)
+const readDelay = 150 * time.Millisecond
 
 type Mail interface {
 	Accounts(ctx context.Context) ([]mailapi.Account, error)
@@ -238,7 +235,7 @@ func (c *Client) life() context.Context { return c.ctx }
 func (c *Client) host() Host { return c.cfg.Host }
 
 func off[T any](r runner, work func(ctx context.Context) (T, error), then func(T, error)) {
-	offFor(r, callTimeout, work, then)
+	offFor(r, mailapi.CallTimeout, work, then)
 }
 
 func offFor[T any](r runner, timeout time.Duration, work func(ctx context.Context) (T, error), then func(T, error)) {

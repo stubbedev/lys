@@ -6,7 +6,6 @@ import (
 	"io"
 	"slices"
 	"strings"
-	"time"
 	"unsafe"
 
 	"github.com/stubbedev/lys/desktop/vfs"
@@ -14,10 +13,6 @@ import (
 
 // pathChunk is how much of a listing's paths is written at a time.
 const pathChunk = 256 << 10
-
-// remoteTimeout bounds one call to a network location the browser
-// makes: a listing, a stat, a folder made.
-const remoteTimeout = 30 * time.Second
 
 // listDir lists the folder loc on whatever filesystem it lies on, in
 // full, sorted by path. Only the kinds rule applies here, because it
@@ -31,7 +26,7 @@ func listDir(mounts *vfs.Mounts, loc string, kinds Kinds) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), remoteTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), vfs.CallTimeout)
 	defer cancel()
 	infos, err := fsys.ReadDir(ctx, p)
 	if err != nil {
@@ -85,7 +80,7 @@ func statEntry(mounts *vfs.Mounts, loc string, kinds Kinds) (Entry, bool) {
 	if err != nil {
 		return Entry{}, false
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), remoteTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), vfs.CallTimeout)
 	defer cancel()
 	info, err := fsys.Stat(ctx, p)
 	if err != nil || !info.IsDir && kinds == FoldersOnly {
@@ -101,7 +96,7 @@ func readHidden(mounts *vfs.Mounts, loc string) []byte {
 	if err != nil {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), remoteTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), vfs.CallTimeout)
 	defer cancel()
 	f, err := fsys.Open(ctx, p)
 	if err != nil {

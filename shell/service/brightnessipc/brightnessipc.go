@@ -28,12 +28,7 @@ type Level struct {
 
 const levels = dbusx.Plain[[]Level]("Levels")
 
-const (
-	daemonTimeout = 5 * time.Second
-	// announcePace keeps a slider's drag or a fade, which moves a level
-	// with every frame, to ten signals a second.
-	announcePace = 100 * time.Millisecond
-)
+const daemonTimeout = 5 * time.Second
 
 // Control is the brightness of the session's outputs. An output "" is the
 // focused one.
@@ -76,7 +71,7 @@ func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
 		Name:      Address.Interface,
 		Methods:   d,
 		Published: []dbusx.PublishedProperty{d.levels},
-		Pace:      announcePace,
+		Pace:      dbusx.DragPace,
 	})
 	if err != nil {
 		stop()

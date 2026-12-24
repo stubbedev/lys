@@ -34,7 +34,7 @@ func TestWhatIsNoMailtoURIIsRefused(t *testing.T) {
 	for _, uri := range []string{
 		"https://example.org", "ada@example.org", "mailto:not an address", "mailto:a@b?cc=nobody",
 		"mailto:a@b?subject=%0Abcc:x@y", "mailto:%ZZ", "mailto:a@b?body=%FF", urischeme.Mailto + strings.Repeat("a", MaxURI),
-		urischeme.Mailto + strings.Repeat("a@b,", MaxAddrs) + "c@d",
+		urischeme.Mailto + strings.Repeat("a@b,", mailapi.MaxRecipients) + "c@d",
 	} {
 		if m, err := Parse(uri); err == nil {
 			t.Errorf("%.60q parsed as %+v", uri, m)

@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -73,7 +74,7 @@ func openBluetooth(dial func() (*dbus.Conn, error)) (btControl, error) {
 	if err != nil {
 		return nil, fmt.Errorf("connect to the system bus: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
 	defer cancel()
 	svc, err := bluetooth.New(ctx, conn, bluetooth.OwnAgent)
 	if err != nil {

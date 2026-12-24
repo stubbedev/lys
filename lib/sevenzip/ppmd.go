@@ -17,7 +17,6 @@ const (
 	ppmdTop       = 1 << 24
 	ppmdMaxMemory = 1 << 30
 	ppmdMinOrder  = 2
-	ppmdMaxOrder  = 64
 )
 
 // ppmdRange is 7z's range decoder.
@@ -78,7 +77,7 @@ func newPPMd(props []byte, src io.Reader, n uint64) (io.Reader, error) {
 		return nil, fmt.Errorf("%w: PPMd properties of %d bytes", ErrMalformed, len(props))
 	}
 	order, mem := int(props[0]), binary.LittleEndian.Uint32(props[1:])
-	if order < ppmdMinOrder || order > ppmdMaxOrder || mem < 1<<11 {
+	if order < ppmdMinOrder || order > ppmd.MaxOrder || mem < 1<<11 {
 		return nil, fmt.Errorf("%w: a PPMd model of order %d and %d bytes", ErrMalformed, order, mem)
 	}
 	if mem > ppmdMaxMemory {

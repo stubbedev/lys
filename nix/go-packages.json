@@ -2058,6 +2058,7 @@
       "desktop/imagedecode/helped",
       "desktop/model",
       "desktop/ocr",
+      "lib/idleprio",
       "ui/fontfiles"
     ],
     "external": [
@@ -7264,6 +7265,18 @@
       "fmt",
       "os",
       "path/filepath",
+      "testing"
+    ]
+  },
+  "lib/idleprio": {
+    "external": [
+      "errors",
+      "fmt",
+      "golang.org/x/sys/unix"
+    ],
+    "testExternal": [
+      "math",
+      "runtime",
       "testing"
     ]
   },
@@ -12682,7 +12695,8 @@
       "lib/mediatype",
       "mail/body",
       "mail/envelope",
-      "mail/header"
+      "mail/header",
+      "mail/mailapi"
     ],
     "external": [
       "bytes",
@@ -12710,6 +12724,7 @@
   "mail/envelope": {
     "imports": [
       "mail/header",
+      "mail/mailapi",
       "mail/third_party/goimap"
     ],
     "external": [
@@ -13001,7 +13016,8 @@
       "fmt",
       "mime",
       "os",
-      "path/filepath"
+      "path/filepath",
+      "time"
     ],
     "testExternal": [
       "errors",
@@ -17347,6 +17363,7 @@
       "desktop/dochelper",
       "desktop/identity",
       "desktop/mime",
+      "lib/idleprio",
       "lib/mediatype",
       "lib/urischeme",
       "lib/xdg",
@@ -20112,8 +20129,7 @@
       "path/filepath",
       "slices",
       "strings",
-      "sync",
-      "time"
+      "sync"
     ],
     "testImports": [
       "desktop/shell/apptheme",
@@ -20133,7 +20149,8 @@
     ],
     "testExternal": [
       "strconv",
-      "testing"
+      "testing",
+      "time"
     ]
   },
   "shell/shell/keys": {
@@ -20576,6 +20593,7 @@
       "shell/shell/dialogsurface",
       "shell/shell/keys",
       "ui/app",
+      "ui/pdf",
       "ui/widget",
       "ui/widget/css"
     ],
@@ -24060,6 +24078,7 @@
   },
   "wm/internal/dmabuf": {
     "imports": [
+      "lib/dmabuf",
       "lib/fourcc",
       "lib/memfd",
       "wm/internal/gpu",

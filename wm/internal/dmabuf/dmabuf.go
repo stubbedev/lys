@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/dmabuf"
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/memfd"
 	"github.com/stubbedev/lys/wm/internal/gpu"
@@ -28,7 +29,6 @@ import (
 const (
 	feedbackVersion = 5
 	legacyVersion   = 3
-	maxPlanes       = 4
 	tableEntry      = 16
 )
 
@@ -243,7 +243,7 @@ type params struct {
 	m      *Manager
 	c      *server.Client
 	res    *sld.ZwpLinuxBufferParamsV1
-	planes [maxPlanes]*plane
+	planes [dmabuf.MaxPlanes]*plane
 	used   bool
 }
 
@@ -272,8 +272,8 @@ func (p *params) Add(obj *sld.ZwpLinuxBufferParamsV1, fd int, idx, offset, strid
 	switch {
 	case p.used:
 		err = fail(obj, sld.ZwpLinuxBufferParamsV1ErrorAlreadyUsed, "params already created a buffer")
-	case idx >= maxPlanes:
-		err = fail(obj, sld.ZwpLinuxBufferParamsV1ErrorPlaneIdx, "plane %d is beyond the %d dmabuf planes", idx, maxPlanes)
+	case idx >= dmabuf.MaxPlanes:
+		err = fail(obj, sld.ZwpLinuxBufferParamsV1ErrorPlaneIdx, "plane %d is beyond the %d dmabuf planes", idx, dmabuf.MaxPlanes)
 	case p.planes[idx] != nil:
 		err = fail(obj, sld.ZwpLinuxBufferParamsV1ErrorPlaneSet, "plane %d is already set", idx)
 	}
@@ -299,10 +299,10 @@ func (p *params) build(width, height int32, format fourcc.Format, flags sld.ZwpL
 	}
 	p.used = true
 	n := 0
-	for n < maxPlanes && p.planes[n] != nil {
+	for n < dmabuf.MaxPlanes && p.planes[n] != nil {
 		n++
 	}
-	for i := n; i < maxPlanes; i++ {
+	for i := n; i < dmabuf.MaxPlanes; i++ {
 		if p.planes[i] != nil {
 			return gpu.DMABUF{}, fail(obj, sld.ZwpLinuxBufferParamsV1ErrorIncomplete, "plane %d is set but plane %d is missing", i, n)
 		}

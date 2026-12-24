@@ -23,8 +23,11 @@ import (
 // Points is a length in PostScript points, 1/72 inch.
 type Points float64
 
+// MillimetresPerInch is the length of an inch.
+const MillimetresPerInch = 25.4
+
 // Millimetres converts mm to points.
-func Millimetres(mm float64) Points { return Points(mm / 25.4 * 72) }
+func Millimetres(mm float64) Points { return Points(mm / MillimetresPerInch * 72) }
 
 // Size is a page's width and height.
 type Size struct{ W, H Points }

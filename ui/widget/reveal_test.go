@@ -152,7 +152,7 @@ func TestScrollCSSBox(t *testing.T) {
 	if _, y := s.Offset(); y != 1 {
 		t.Errorf("revealing under the padding scrolled %d, want 1", y)
 	}
-	s.SetOffset(0, scrollStepPx)
+	s.SetOffset(0, ScrollStepPx)
 	s.Arrange(render.Rect{W: 100, H: 80})
 	track, _ := s.vBarGeometry()
 	if track.X+track.W != 100-7-barInset || track.Y != 7+barInset {

@@ -208,7 +208,7 @@ type keyringOpened struct {
 
 func (p *passwordsPanel) open() {
 	async(p.k, func() keyringOpened {
-		ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
 		defer cancel()
 		c, release, err := p.k.keyring(ctx)
 		if err != nil {
@@ -370,7 +370,7 @@ func (p *passwordsPanel) load(collections bool) {
 	}
 	c, coll, colls := p.c, p.coll, p.colls
 	async(p.k, func() itemsListing {
-		ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
 		defer cancel()
 		if collections {
 			var err error
@@ -399,7 +399,7 @@ func (p *passwordsPanel) load(collections bool) {
 func (p *passwordsPanel) loadMore() {
 	c, next := p.c, p.paths[p.shownTo:min(len(p.paths), p.shownTo+itemsPerPage)]
 	async(p.k, func() itemsListing {
-		ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
 		defer cancel()
 		items, err := c.Describe(ctx, next)
 		return itemsListing{items: items, err: err}
@@ -614,7 +614,7 @@ type revealed struct {
 func (p *passwordsPanel) reveal(item dbus.ObjectPath, copyIt bool) {
 	c, coll, again := p.c, p.coll, p.repromptDue()
 	async(p.k, func() revealed {
-		ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
 		defer cancel()
 		if again {
 			if err := c.Lock(ctx, []dbus.ObjectPath{coll}); err != nil {
@@ -671,7 +671,7 @@ func (p *passwordsPanel) act(fn func(context.Context) error) {
 		return
 	}
 	async(p.k, func() error {
-		ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
 		defer cancel()
 		return fn(ctx)
 	}, func(err error) {

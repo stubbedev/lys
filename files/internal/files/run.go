@@ -52,7 +52,6 @@ const Program = "lys-files"
 const (
 	windowWidth, windowHeight = 1100, 720
 	fontPx                    = 14
-	toastLife                 = 5 * time.Second
 	busTimeout                = 5 * time.Second
 )
 
@@ -476,7 +475,7 @@ func (h *host) Ask(q Question) (dismiss func()) {
 }
 
 func (h *host) Toast(text string, undo func()) {
-	toast, err := h.app.ShowToast(text, toastLife, &app.ToastConfig{Host: h.win, CloseOnPress: true})
+	toast, err := h.app.ShowToast(text, app.ToastLife, &app.ToastConfig{Host: h.win, CloseOnPress: true})
 	if err != nil {
 		log.Printf("files: toast %q: %v", text, err)
 		return

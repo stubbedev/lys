@@ -46,8 +46,8 @@ func Serve(conn *dbus.Conn, host Host) (func(), error) {
 }
 
 func addresses(to []string) ([]mailapi.Address, *dbus.Error) {
-	if len(to) > mailto.MaxAddrs {
-		return nil, dbusx.InvalidArgs(fmt.Sprintf("%d addresses: want at most %d", len(to), mailto.MaxAddrs))
+	if len(to) > mailapi.MaxRecipients {
+		return nil, dbusx.InvalidArgs(fmt.Sprintf("%d addresses: want at most %d", len(to), mailapi.MaxRecipients))
 	}
 	list := make([]mailapi.Address, 0, len(to))
 	for _, s := range to {

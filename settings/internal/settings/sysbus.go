@@ -3,14 +3,11 @@ package settings
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
-
-const sysCallTimeout = 25 * time.Second
 
 type sysProps map[string]dbus.Variant
 
@@ -117,7 +114,7 @@ func askShell(dial func() (*dbus.Conn, error), ask func(context.Context, *dbus.C
 		return err
 	}
 	defer func() { _ = conn.Close() }()
-	ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
 	defer cancel()
 	return ask(ctx, conn)
 }
@@ -137,11 +134,11 @@ func openShellService(dial func() (*dbus.Conn, error), at dbusx.Address) (shellS
 func (s shellService) close() error { return s.conn.Close() }
 
 func withTimeout[T any](fn func(context.Context) (T, error)) (T, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
 	defer cancel()
 	return fn(ctx)
 }
 
 func dialSystemBus() (*dbus.Conn, error) {
-	return dbusx.DialSystem(context.Background(), sysCallTimeout)
+	return dbusx.DialSystem(context.Background(), dbusx.AnswerTimeout)
 }

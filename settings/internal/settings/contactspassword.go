@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/shell/service/contacts"
 	"github.com/stubbedev/lys/ui/widget"
@@ -73,7 +74,7 @@ func (c *carddavPassword) save() {
 // storeCarddavPassword keeps password for username at the address book
 // url, replacing the one kept before.
 func (k *kit) storeCarddavPassword(url, username string, password []byte) error {
-	ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
 	defer cancel()
 	c, release, err := k.keyring(ctx)
 	if err != nil {

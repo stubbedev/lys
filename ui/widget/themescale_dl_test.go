@@ -60,7 +60,7 @@ func TestAnEntryFollowsTheThemeScale(t *testing.T) {
 		if got, want := GTKTextWidth(), gtkTextWidth*scale; got != want {
 			t.Errorf("GTK's text width is %d, want %d", got, want)
 		}
-		if got, want := scrollStep(), scrollStepPx*scale; got != want {
+		if got, want := scrollStep(), ScrollStepPx*scale; got != want {
 			t.Errorf("a wheel step is %d, want %d", got, want)
 		}
 	})

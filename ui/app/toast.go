@@ -38,6 +38,10 @@ const (
 	toastMaxWidth = 420
 )
 
+// ToastLife is how long a toast stays that says what was done and can
+// be undone from it.
+const ToastLife = 5 * time.Second
+
 // ToastConfig declares a toast's placement: which window hosts it, the
 // edge the stack hugs, the stack cap, and the text face.
 type ToastConfig struct {

@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -182,7 +183,7 @@ func (p portalDefaults) withChoices(write func(context.Context, permissions.Stor
 		return err
 	}
 	defer func() { _ = conn.Close() }()
-	ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
 	defer cancel()
 	return write(ctx, permissions.Store{Conn: conn})
 }

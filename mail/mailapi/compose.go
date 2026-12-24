@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"time"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -11,6 +12,21 @@ import (
 const (
 	MaxFiles = 100
 	MaxParts = 100
+)
+
+// MaxSubject is the longest subject, in characters, and MaxRecipients
+// the most people, that a message is written with.
+const (
+	MaxSubject    = 998
+	MaxRecipients = 100
+)
+
+// CallTimeout is how long lys-mail works on a call before it gives up,
+// and so how long its client waits; SendTimeout is the same for a call
+// that carries a message's attachments.
+const (
+	CallTimeout = 2 * time.Minute
+	SendTimeout = 10 * time.Minute
 )
 
 type Identity struct {

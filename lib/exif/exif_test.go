@@ -27,7 +27,7 @@ func tiffBlock(order binary.ByteOrder, typ uint16, value uint16) []byte {
 	_ = binary.Write(&b, order, []uint16{0x0100, 4})
 	_ = binary.Write(&b, order, uint32(1))
 	_ = binary.Write(&b, order, uint32(640))
-	_ = binary.Write(&b, order, []uint16{tagOrientation, typ})
+	_ = binary.Write(&b, order, []uint16{TagOrientation, typ})
 	_ = binary.Write(&b, order, uint32(1))
 	_ = binary.Write(&b, order, []uint16{value, 0})
 	_ = binary.Write(&b, order, uint32(0))

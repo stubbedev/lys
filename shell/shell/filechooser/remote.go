@@ -8,7 +8,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/vfs"
@@ -28,10 +27,6 @@ import (
 // errNoCopies is a file on a network location chosen with no folder to
 // fetch or save it in.
 var errNoCopies = errors.New("no folder keeps copies of files on network locations")
-
-// remoteTimeout bounds stating a location on the server before a fetch
-// or a save.
-const remoteTimeout = 30 * time.Second
 
 // copyIn is a new folder of its own under Copies for a copy of the file
 // at loc, and the copy's path there.
@@ -166,7 +161,7 @@ func (c *Chooser) checkRemoteSave(mounts *vfs.Mounts, loc string) remoteSave {
 	if err != nil {
 		return remoteSave{err: err}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), remoteTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), vfs.CallTimeout)
 	defer cancel()
 	info, err := fsys.Stat(ctx, p)
 	switch {

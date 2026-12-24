@@ -11,10 +11,6 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// announcePace keeps a drag of a player's own volume, or a live stream
-// that grows, to ten signals a second.
-const announcePace = 100 * time.Millisecond
-
 // Daemon serves the media service on the session bus.
 type Daemon struct {
 	svc  *Service
@@ -27,7 +23,7 @@ type Daemon struct {
 }
 
 // NewDaemon wraps the service for export.
-func NewDaemon(svc *Service) *Daemon { return newDaemon(svc, announcePace) }
+func NewDaemon(svc *Service) *Daemon { return newDaemon(svc, dbusx.DragPace) }
 
 func newDaemon(svc *Service, pace time.Duration) *Daemon {
 	return &Daemon{svc: svc, pace: pace, players: dbusx.NewPublished(listed, nil), active: dbusx.NewPublished(activePlayer, "")}

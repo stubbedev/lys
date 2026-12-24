@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/preview"
+	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/localcopy"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
@@ -123,7 +124,7 @@ func (c *Browser) fetchRemote(ctx context.Context, loc string) (preview.Fetched,
 	if err != nil {
 		return preview.Fetched{}, err
 	}
-	listCtx, cancel := context.WithTimeout(ctx, remoteTimeout)
+	listCtx, cancel := context.WithTimeout(ctx, vfs.CallTimeout)
 	defer cancel()
 	info, err := fsys.Stat(listCtx, p)
 	if err != nil {

@@ -16,7 +16,8 @@ import (
 	"github.com/stubbedev/lys/lib/ioctl"
 )
 
-const maxPlanes = 4
+// MaxPlanes is the most planes a buffer has: the kernel takes no more.
+const MaxPlanes = 4
 
 // Plane is one plane of a dmabuf: its file descriptor and the plane's
 // byte offset and stride within it.
@@ -44,8 +45,8 @@ func (b Buffer) Validate() error {
 	if b.Width <= 0 || b.Height <= 0 {
 		return fmt.Errorf("dmabuf: size %dx%d is not positive", b.Width, b.Height)
 	}
-	if len(b.Planes) == 0 || len(b.Planes) > maxPlanes {
-		return fmt.Errorf("dmabuf: %d planes, want 1 to %d", len(b.Planes), maxPlanes)
+	if len(b.Planes) == 0 || len(b.Planes) > MaxPlanes {
+		return fmt.Errorf("dmabuf: %d planes, want 1 to %d", len(b.Planes), MaxPlanes)
 	}
 	for i, p := range b.Planes {
 		if p.FD < 0 || p.Stride == 0 {

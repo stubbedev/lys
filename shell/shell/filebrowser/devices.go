@@ -91,9 +91,9 @@ func (m mtpDevices) Watch(changed func()) func() {
 	}
 }
 
-// deviceTimeout bounds listing the devices and opening one, which may
+// DeviceTimeout bounds listing the devices and opening one, which may
 // wait on its session.
-const deviceTimeout = 30 * time.Second
+const DeviceTimeout = 30 * time.Second
 
 // readDevices lists the devices plugged in, disconnecting the mounted
 // ones that are gone; safe off the loop.
@@ -101,7 +101,7 @@ func (c *Browser) readDevices() []Device {
 	if c.d.Devices == nil {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), deviceTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), DeviceTimeout)
 	defer cancel()
 	devices, err := c.d.Devices.List(ctx)
 	if err != nil {
@@ -150,7 +150,7 @@ func (c *Browser) ejectDevice(d Device, home string) {
 		return
 	}
 	OffLoop(c, func() error {
-		ctx, cancel := context.WithTimeout(context.Background(), deviceTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), DeviceTimeout)
 		defer cancel()
 		return d.Eject(ctx)
 	}, func(err error) {
@@ -180,7 +180,7 @@ func (c *Browser) openDevice(d Device) {
 		err  error
 	}
 	offLoopOr(c, func() opened {
-		ctx, cancel := context.WithTimeout(context.Background(), deviceTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), DeviceTimeout)
 		defer cancel()
 		conn, at, err := d.Open(ctx)
 		return opened{conn, at, err}

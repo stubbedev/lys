@@ -30,7 +30,6 @@ const (
 	MaxExcerpt    = 8 << 10
 	maxDepth      = 16
 	maxParts      = 1000
-	maxName       = 255
 	maxAttachment = 200
 )
 
@@ -138,11 +137,7 @@ func fileName(h textproto.MIMEHeader, params map[string]string) string {
 	if decoded, err := envelope.NewWordDecoder().DecodeHeader(name); err == nil {
 		name = decoded
 	}
-	name = envelope.Text(name, maxName)
-	if i := strings.LastIndexAny(name, `/\`); i >= 0 {
-		name = name[i+1:]
-	}
-	return name
+	return envelope.FileName(name)
 }
 
 func isAttachment(h textproto.MIMEHeader) bool {

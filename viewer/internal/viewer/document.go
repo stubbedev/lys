@@ -28,7 +28,6 @@ const (
 	previousPageIcon = symbolic.ChevronUp
 	nextPageIcon     = symbolic.ChevronDown
 	searchIcon       = symbolic.Search
-	scrollStepPx     = 40
 	outlineIndentPx  = 12
 	pageEntryChars   = 6
 	searchEntryChars = 24
@@ -514,7 +513,7 @@ func (d *document) scroll(dx, dy int) bool {
 }
 
 func (d *document) scrollKey(x, y int) bool {
-	step := d.devicePx(scrollStepPx)
+	step := d.devicePx(widget.ScrollStepPx)
 	return d.scroll(x*step, y*step)
 }
 

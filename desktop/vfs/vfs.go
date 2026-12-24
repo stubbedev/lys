@@ -13,6 +13,10 @@ import (
 	"time"
 )
 
+// CallTimeout bounds one call to a filesystem behind a connection: a
+// listing, a stat, a rename, a folder made.
+const CallTimeout = 30 * time.Second
+
 // Info is what a listing or a stat knows of one entry. A link is
 // what it leads to, Link set; a link that leads nowhere is an entry
 // with nothing known of it but that.

@@ -24,7 +24,6 @@ const (
 	tagModel          = 0x0110
 	tagCompression    = 0x0103
 	tagStripOffsets   = 0x0111
-	tagOrientation    = 0x0112
 	tagStripCounts    = 0x0117
 	tagSubIFDs        = 0x014A
 	tagJPEGOffset     = 0x0201
@@ -199,7 +198,7 @@ func (t rawTIFF) jpegs(first uint32) ([][]byte, exif.Orientation, error) {
 		}
 		queue = append(queue, next)
 		if len(seen) == 1 {
-			if o, ok := t.first(entries, tagOrientation); ok && exif.Orientation(o).Valid() { //nolint:gosec // a tag's small value
+			if o, ok := t.first(entries, exif.TagOrientation); ok && exif.Orientation(o).Valid() { //nolint:gosec // a tag's small value
 				orientation = exif.Orientation(o) //nolint:gosec // checked valid
 			}
 		}

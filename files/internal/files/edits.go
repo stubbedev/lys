@@ -6,7 +6,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -25,10 +24,6 @@ type edit struct {
 	f      *localcopy.Follower
 	asking bool
 }
-
-// statTimeout bounds stating a file on a network location before it is
-// fetched.
-const statTimeout = 30 * time.Second
 
 // openFile opens path in its default app: a file on a network location
 // as a followed copy (openRemote), and an archive by extracting it.
@@ -95,7 +90,7 @@ func (f *Files) stampRemote(loc string) (localcopy.Stamp, error) {
 	if err != nil {
 		return localcopy.Stamp{}, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), statTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), vfs.CallTimeout)
 	defer cancel()
 	info, err := fsys.Stat(ctx, p)
 	if err != nil {

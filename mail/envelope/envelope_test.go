@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/third_party/goimap"
 )
 
@@ -84,10 +85,29 @@ func checkText(t *testing.T, s string, limit int) {
 	}
 }
 
+func TestFileNameIsTheLastElementOfAPath(t *testing.T) {
+	long := strings.Repeat("d", maxFileName) + "/"
+	for name, want := range map[string]string{
+		"cat.png":                "cat.png",
+		"/srv/photos/dog.png":    "dog.png",
+		`C:\pictures\cat.png`:    "cat.png",
+		`a\b/cat.png`:            "cat.png",
+		" a\r\n b.txt ":          "a b.txt",
+		"dir/":                   "",
+		"":                       "",
+		long + "cat.png":         "cat.png",
+		strings.Repeat("n", 300): strings.Repeat("n", maxFileName),
+	} {
+		if got := FileName(name); got != want {
+			t.Errorf("FileName(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
 func FuzzEnvelope(f *testing.F) {
 	f.Add("subject", "name", "user", "host", "id@x", "parent@x", []byte("References: <a@x>\r\n"))
 	f.Add("=?utf-8?b?w6k=?=", "\x00", "", "", "<>", "", []byte{})
-	f.Fuzz(func(t *testing.T, subject, name, mailbox, host, id, parent string, header []byte) {
+	f.Fuzz(func(t *testing.T, subject, name, mailbox, host, id, parent string, raw []byte) {
 		decoded, err := NewWordDecoder().DecodeHeader(subject)
 		if err != nil {
 			decoded = subject
@@ -96,8 +116,8 @@ func FuzzEnvelope(f *testing.F) {
 			Subject: decoded, MessageID: id, InReplyTo: []string{parent},
 			From: []imap.Address{{Name: name, Mailbox: mailbox, Host: host}},
 			To:   []imap.Address{{Name: name, Mailbox: mailbox, Host: host}},
-		}, time.Unix(0, 0), header)
-		checkText(t, e.Subject, maxSubject)
+		}, time.Unix(0, 0), raw)
+		checkText(t, e.Subject, mailapi.MaxSubject)
 		checkText(t, e.From.Name, maxName)
 		for _, v := range []string{e.MessageID, e.InReplyTo, e.From.Addr} {
 			if !utf8.ValidString(v) || strings.ContainsAny(v, " \t\r\n<>\x00") {

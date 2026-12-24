@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/mail"
 	"slices"
-	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -20,8 +19,6 @@ import (
 	"github.com/stubbedev/lys/mail/store"
 	"github.com/stubbedev/lys/mail/submit"
 )
-
-const sendTimeout = 10 * time.Minute
 
 type MessageSender interface {
 	Send(ctx context.Context, env submit.Envelope, msg []byte) error
@@ -338,7 +335,7 @@ func (m methods) Send(d mailapi.Draft) ([]string, *dbus.Error) {
 		return nil, derr
 	}
 	defer files.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), sendTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), mailapi.SendTimeout)
 	defer cancel()
 	b, derr := m.build(ctx, d, files, compose.Submission)
 	if derr != nil {
@@ -363,7 +360,7 @@ func (m methods) SaveDraft(d mailapi.Draft) (int64, []mailapi.Part, []string, *d
 		return 0, nil, nil, derr
 	}
 	defer files.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), sendTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), mailapi.SendTimeout)
 	defer cancel()
 	b, derr := m.build(ctx, d, files, compose.Draft)
 	if derr != nil {

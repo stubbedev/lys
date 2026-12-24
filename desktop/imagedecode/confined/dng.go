@@ -661,7 +661,7 @@ func (t rawTIFF) defaultCrop(ifd map[uint16]ifdEntry, w, h int) (image.Rectangle
 
 // orientationOf is IFD0's orientation.
 func orientationOf(t rawTIFF, ifd0 map[uint16]ifdEntry) exif.Orientation {
-	if o, ok := t.first(ifd0, tagOrientation); ok && exif.Orientation(o).Valid() { //nolint:gosec // a tag's small value
+	if o, ok := t.first(ifd0, exif.TagOrientation); ok && exif.Orientation(o).Valid() { //nolint:gosec // a tag's small value
 		return exif.Orientation(o) //nolint:gosec // checked valid
 	}
 	return exif.TopLeft

@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/security"
@@ -125,7 +126,7 @@ func (s *mailServers) remove(id account.ID) {
 	cfg := s.cfg
 	async(s.k, func() error {
 		_, err := withMail(s.k, func(c mailControl) (struct{}, error) {
-			ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+			ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
 			defer cancel()
 			return struct{}{}, c.remove(ctx, cfg, id)
 		})
@@ -148,7 +149,7 @@ func (s *mailServers) signIn(id account.ID) {
 	s.busy = true
 	async(s.k, func() error {
 		link, err := withMail(s.k, func(c mailControl) (string, error) {
-			ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+			ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
 			defer cancel()
 			return c.signIn(ctx, id)
 		})
@@ -323,7 +324,7 @@ func (s *mailServers) submit(f *mailServerForm, done func()) {
 	async(s.k, func() error {
 		defer clear(in.password)
 		_, err := withMail(s.k, func(c mailControl) (struct{}, error) {
-			ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+			ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
 			defer cancel()
 			return struct{}{}, c.save(ctx, cfg, id, in.password)
 		})
@@ -345,7 +346,7 @@ var mailFolderChips = nameChipsSpec{
 	offered: func(k *kit) func() offeredNames {
 		return func() offeredNames {
 			names, err := withMail(k, func(c mailControl) ([]string, error) {
-				ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+				ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
 				defer cancel()
 				return c.folders(ctx)
 			})

@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -374,10 +373,6 @@ func checkName(name string) error {
 	return nil
 }
 
-// remoteTimeout bounds a rename or a new file or folder on a network
-// location.
-const remoteTimeout = 30 * time.Second
-
 // Rename gives path a new name in its folder, never over something
 // already there; renaming to its own name does nothing. Mounts reach
 // a network location, nil for none.
@@ -392,7 +387,7 @@ func Rename(mounts *vfs.Mounts, path, name string) (*Undo, error) {
 	}
 	var err error
 	if vfs.IsRemote(path) {
-		ctx, cancel := context.WithTimeout(context.Background(), remoteTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), vfs.CallTimeout)
 		defer cancel()
 		err = renameRemote(ctx, mounts, path, to)
 	} else {
@@ -443,7 +438,7 @@ func NewFile(mounts *vfs.Mounts, dir, name string) (string, error) {
 // makeNew makes what create makes at the location path, on the local
 // disk or the network location it names.
 func makeNew(mounts *vfs.Mounts, path string, create func(context.Context, vfs.FS, string) error) error {
-	ctx, cancel := context.WithTimeout(context.Background(), remoteTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), vfs.CallTimeout)
 	defer cancel()
 	if !vfs.IsRemote(path) {
 		return create(ctx, &vfs.LocalFS{}, path)

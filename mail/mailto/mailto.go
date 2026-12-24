@@ -15,8 +15,6 @@ import (
 const (
 	Scheme      = "mailto"
 	MaxURI      = 64 << 10
-	MaxAddrs    = 100
-	maxSubject  = 998
 	nameSpecial = `()<>[]:;@\,."`
 )
 
@@ -68,8 +66,8 @@ func Parse(uri string) (Mail, error) {
 			return Mail{}, fmt.Errorf("mailto: %w", err)
 		}
 	}
-	if n := len(m.To) + len(m.Cc) + len(m.Bcc); n > MaxAddrs {
-		return Mail{}, fmt.Errorf("mailto: %d addresses: want at most %d", n, MaxAddrs)
+	if n := len(m.To) + len(m.Cc) + len(m.Bcc); n > mailapi.MaxRecipients {
+		return Mail{}, fmt.Errorf("mailto: %d addresses: want at most %d", n, mailapi.MaxRecipients)
 	}
 	return m, nil
 }
@@ -84,8 +82,8 @@ func (m *Mail) set(key, value string) error {
 	case "bcc":
 		list = &m.Bcc
 	case "subject":
-		if strings.ContainsFunc(value, unicode.IsControl) || utf8.RuneCountInString(value) > maxSubject {
-			return fmt.Errorf("a subject of %d bytes holding control characters or past %d characters", len(value), maxSubject)
+		if strings.ContainsFunc(value, unicode.IsControl) || utf8.RuneCountInString(value) > mailapi.MaxSubject {
+			return fmt.Errorf("a subject of %d bytes holding control characters or past %d characters", len(value), mailapi.MaxSubject)
 		}
 		m.Subject = value
 		return nil
@@ -118,8 +116,8 @@ func Addresses(s string) ([]mailapi.Address, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the addresses %q: %w", s, err)
 	}
-	if len(list) > MaxAddrs {
-		return nil, fmt.Errorf("%d addresses: want at most %d", len(list), MaxAddrs)
+	if len(list) > mailapi.MaxRecipients {
+		return nil, fmt.Errorf("%d addresses: want at most %d", len(list), mailapi.MaxRecipients)
 	}
 	out := make([]mailapi.Address, len(list))
 	for i, a := range list {

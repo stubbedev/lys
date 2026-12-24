@@ -35,7 +35,6 @@ import (
 )
 
 const (
-	sendTimeout = 10 * time.Minute
 	// autosaveDelay is how long after the last edit a message saves
 	// itself as a draft.
 	autosaveDelay = 2 * time.Second
@@ -770,7 +769,7 @@ func (m *composer) send() {
 		return
 	}
 	m.busy = true
-	offFor(m, sendTimeout, func(ctx context.Context) ([]string, error) {
+	offFor(m, mailapi.SendTimeout, func(ctx context.Context) ([]string, error) {
 		return deliver(ctx, m.cfg.Files, out, m.cfg.Mail.Send)
 	}, func(problems []string, err error) {
 		m.busy = false
@@ -823,7 +822,7 @@ func (m *composer) persist(out outgoing, then func()) {
 	m.busy = true
 	held := m.edits
 	m.status.SetText(locale.T().Get("mail-compose-saving"))
-	offFor(m, sendTimeout, func(ctx context.Context) (mailapi.Saved, error) {
+	offFor(m, mailapi.SendTimeout, func(ctx context.Context) (mailapi.Saved, error) {
 		return deliver(ctx, m.cfg.Files, out, m.cfg.Mail.SaveDraft)
 	}, func(saved mailapi.Saved, err error) {
 		m.busy = false
@@ -896,7 +895,7 @@ func (m *composer) discard() {
 	if draft := m.replaces; draft != 0 {
 		cfg := m.cfg
 		cfg.Host.Spawn(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+			ctx, cancel := context.WithTimeout(context.Background(), mailapi.CallTimeout)
 			defer cancel()
 			if err := cfg.Mail.Delete(ctx, []int64{draft}); err != nil {
 				cfg.Log.Printf("mail: delete the draft %d: %v", draft, err)

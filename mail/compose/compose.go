@@ -22,13 +22,11 @@ import (
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/header"
+	"github.com/stubbedev/lys/mail/mailapi"
 )
 
 const (
-	MaxSubject     = 998
-	MaxRecipients  = 100
 	MaxReferences  = 20
-	maxName        = 255
 	lineLimit      = 78
 	textLineLimit  = 998
 	base64Line     = 76
@@ -153,11 +151,11 @@ func (m Message) check(mode Mode) error {
 	switch n := len(m.Recipients()); {
 	case n == 0 && mode == Submission:
 		return ErrNoRecipients
-	case n > MaxRecipients:
-		return fmt.Errorf("%d recipients: want at most %d", n, MaxRecipients)
+	case n > mailapi.MaxRecipients:
+		return fmt.Errorf("%d recipients: want at most %d", n, mailapi.MaxRecipients)
 	}
-	if utf8.RuneCountInString(m.Subject) > MaxSubject || !utf8.ValidString(m.Subject) {
-		return fmt.Errorf("a subject of %d bytes: want valid text of at most %d characters", len(m.Subject), MaxSubject)
+	if utf8.RuneCountInString(m.Subject) > mailapi.MaxSubject || !utf8.ValidString(m.Subject) {
+		return fmt.Errorf("a subject of %d bytes: want valid text of at most %d characters", len(m.Subject), mailapi.MaxSubject)
 	}
 	if !utf8.ValidString(m.Text) {
 		return errors.New("the text is not valid UTF-8")
@@ -193,7 +191,7 @@ func (m Message) check(mode Mode) error {
 }
 
 func checkAttachment(a Attachment) error {
-	if attachmentName(a.Name) == "" {
+	if envelope.FileName(a.Name) == "" {
 		return fmt.Errorf("an attachment named %q: want a file name", a.Name)
 	}
 	if _, _, err := mime.ParseMediaType(a.Type); a.Type != "" && err != nil {
@@ -225,14 +223,7 @@ func checkPictures(m Message) error {
 	return nil
 }
 
-func Subject(s string) string { return envelope.Text(s, MaxSubject) }
-
-func attachmentName(name string) string {
-	if i := strings.LastIndexAny(name, `/\`); i >= 0 {
-		name = name[i+1:]
-	}
-	return envelope.Text(name, maxName)
-}
+func Subject(s string) string { return envelope.Text(s, mailapi.MaxSubject) }
 
 func ascii(s string) bool {
 	for i := range len(s) {
@@ -430,7 +421,7 @@ func (w *writer) attachment(a Attachment) {
 // file writes the fields naming a file's type, name and disposition,
 // and its base64 encoding.
 func (w *writer) file(a Attachment, disposition string) {
-	name := attachmentName(a.Name)
+	name := envelope.FileName(a.Name)
 	media := defaultType
 	if a.Type != "" {
 		media, _, _ = mime.ParseMediaType(a.Type)

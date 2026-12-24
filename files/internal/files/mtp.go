@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 	"strings"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/mtpfs"
@@ -14,8 +13,6 @@ import (
 	"github.com/stubbedev/lys/shell/service/mtp"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 )
-
-const mtpOpenTimeout = 30 * time.Second
 
 type mtpClient interface {
 	Devices(ctx context.Context) ([]mtp.Device, error)
@@ -105,7 +102,7 @@ func (f *Files) locateMTP(p string) location {
 		if f.cfg.OpenMTP == nil {
 			return location{path: p, err: errors.New("mtp: no mtp service")}
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), mtpOpenTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), filebrowser.DeviceTimeout)
 		defer cancel()
 		conn, err := f.cfg.OpenMTP(ctx, loc.Server)
 		if err != nil {
@@ -123,7 +120,7 @@ func (f *Files) locateMTP(p string) location {
 		if err != nil {
 			return location{path: p, err: err}
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), mtpOpenTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), vfs.CallTimeout)
 		defer cancel()
 		info, err := fsys.Stat(ctx, path)
 		if err != nil {

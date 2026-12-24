@@ -13,12 +13,13 @@ import (
 	"golang.org/x/text/encoding/htmlindex"
 
 	"github.com/stubbedev/lys/mail/header"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/third_party/goimap"
 )
 
 const (
-	maxSubject   = 998
 	maxName      = 256
+	maxFileName  = 255
 	maxAddrLen   = 320
 	maxAddresses = 100
 )
@@ -79,6 +80,12 @@ func Text(s string, limit int) string {
 		n++
 	}
 	return b.String()
+}
+
+// FileName is the name an attachment is shown and saved under: the last
+// element of name, whichever system's separators it holds.
+func FileName(name string) string {
+	return Text(name[strings.LastIndexAny(name, `/\`)+1:], maxFileName)
 }
 
 func address(name, addr string) (Address, bool) {
@@ -144,7 +151,7 @@ func FromIMAP(e *imap.Envelope, received time.Time, raw []byte) Envelope {
 		References: header.References(raw),
 		Date:       date.UTC(),
 		From:       first(e.From, e.Sender),
-		Subject:    Text(e.Subject, maxSubject),
+		Subject:    Text(e.Subject, mailapi.MaxSubject),
 		Recipients: Recipients{To: addresses(e.To), Cc: addresses(e.Cc), ReplyTo: addresses(e.ReplyTo)},
 	}
 	if id, ok := header.MessageID(e.MessageID); ok {

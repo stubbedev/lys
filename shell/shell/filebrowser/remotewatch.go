@@ -81,7 +81,7 @@ func listFolder(mounts *vfs.Mounts, dir string) (map[string]listed, bool) {
 	if err != nil {
 		return nil, false
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), remoteTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), vfs.CallTimeout)
 	defer cancel()
 	infos, err := fsys.ReadDir(ctx, p)
 	if err != nil {

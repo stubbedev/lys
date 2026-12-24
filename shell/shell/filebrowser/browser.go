@@ -818,7 +818,7 @@ func statPath(mounts *vfs.Mounts, loc string) func() pathStat {
 		if err != nil {
 			return pathStat{err: err}
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), remoteTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), vfs.CallTimeout)
 		defer cancel()
 		info, err := fsys.Stat(ctx, p)
 		return pathStat{info, err}
@@ -1869,7 +1869,7 @@ func (c *Browser) createFolder() {
 		if err != nil {
 			return err
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), remoteTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), vfs.CallTimeout)
 		defer cancel()
 		return fsys.Mkdir(ctx, p)
 	}, func(err error) {

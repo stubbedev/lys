@@ -92,9 +92,6 @@ func openMailbox(bus mail.Bus) (*mailbox, error) {
 
 func (m *mailbox) close() error { return m.shelf.Close() }
 
-// mailToastLife is how long a mail toast with Undo stays.
-const mailToastLife = 5 * time.Second
-
 // launcherMail is the launcher's mail over m, raised and toasted
 // through ctx's application.
 func (m *mailbox) launcherMail(ctx ModuleContext) *search.Mail {
@@ -119,7 +116,7 @@ func mailToast(a *app.Application, text string, undo func()) {
 	if a == nil {
 		return
 	}
-	t, err := a.ShowToast(text, mailToastLife, &app.ToastConfig{CloseOnPress: true})
+	t, err := a.ShowToast(text, app.ToastLife, &app.ToastConfig{CloseOnPress: true})
 	if err != nil {
 		log.Printf("mail: toast %q: %v", text, err)
 		return

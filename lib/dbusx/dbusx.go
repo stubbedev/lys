@@ -129,6 +129,10 @@ type Service struct {
 	Signals []SignalDecl
 }
 
+// DragPace is the Pace of an interface whose values a drag or a fade
+// changes with every frame: ten announcements a second.
+const DragPace = 100 * time.Millisecond
+
 // Interface is one D-Bus interface of an object: its methods (an
 // object whose exported methods each end in a *dbus.Error result), its
 // properties, the writers of those that are writable, and the signals
@@ -144,7 +148,7 @@ type Interface struct {
 	// Pace is the least time between two announcements of Published, for
 	// values that change many times a second: what changes sooner is
 	// announced once that time is over, as it is then. Zero announces
-	// every change.
+	// every change; DragPace suits a level that a person drags.
 	Pace    time.Duration
 	Signals []SignalDecl
 	// Ordered are the methods whose calls run one at a time in arrival

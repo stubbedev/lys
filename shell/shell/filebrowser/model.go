@@ -739,7 +739,7 @@ func countItemsOn(mounts *vfs.Mounts, loc string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("count the items of %s: %w", loc, err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), remoteTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), vfs.CallTimeout)
 	defer cancel()
 	infos, err := fsys.ReadDir(ctx, p)
 	if err != nil {

@@ -21,8 +21,7 @@ const (
 	portalPreparePrint = portalPrintIface + ".PreparePrint"
 	portalPrint        = portalPrintIface + ".Print"
 
-	cssDPI    = 96
-	mmPerInch = 25.4
+	cssDPI = 96
 )
 
 // DefaultPrintDPI is the raster resolution of a PrintJob that sets
@@ -124,7 +123,7 @@ func newPageLayout(setup PageSetup, dpi int) (PageLayout, error) {
 	if dpi <= 0 {
 		return PageLayout{}, fmt.Errorf("app: print: resolution %d dpi is not positive", dpi)
 	}
-	px := func(mm float64) int { return int(math.Round(mm / mmPerInch * cssDPI)) }
+	px := func(mm float64) int { return int(math.Round(mm / pdf.MillimetresPerInch * cssDPI)) }
 	w, h := setup.sizeMM()
 	m := setup.Margins
 	return PageLayout{
@@ -177,7 +176,7 @@ func (j PrintJob) writePDF(out io.Writer, setup PageSetup) error {
 		return fmt.Errorf("app: print %q: Pages returned %d, want at least one", j.Title, n)
 	}
 	wmm, hmm := setup.sizeMM()
-	device := func(mm float64) int { return int(math.Round(mm / mmPerInch * float64(layout.DPI))) }
+	device := func(mm float64) int { return int(math.Round(mm / pdf.MillimetresPerInch * float64(layout.DPI))) }
 	dw, dh := device(wmm), device(hmm)
 	data := make([]byte, render.Stride(dw)*dh)
 	page := image.NewRGBA(image.Rect(0, 0, dw, dh))

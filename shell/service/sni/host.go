@@ -32,10 +32,6 @@ var (
 	menuDebounce = 100 * time.Millisecond
 )
 
-// answerTimeout is how long a peer, a tray item or an external watcher,
-// has to answer a call of the host's: the D-Bus default.
-const answerTimeout = 25 * time.Second
-
 // Host plays the host role against a watcher (ours or an existing
 // one), tracks items and their property changes, and hands out the
 // item controls.
@@ -106,7 +102,7 @@ func (h *Host) Synced() <-chan struct{} { return h.synced }
 // the roles: when no watcher is running, this process becomes the
 // watcher and hosts against itself.
 func NewHostOn(conn *dbus.Conn, store *Store) (*Host, error) {
-	return newHost(conn, store, answerTimeout, logutil.Logged("sni"))
+	return newHost(conn, store, dbusx.AnswerTimeout, logutil.Logged("sni"))
 }
 
 func newHost(conn *dbus.Conn, store *Store, timeout time.Duration, failed func(error)) (*Host, error) {

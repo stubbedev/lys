@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/ipp"
 	"github.com/stubbedev/lys/shell/service/printipc"
+	"github.com/stubbedev/lys/ui/pdf"
 )
 
 // paper is one size the form offers: its label, GTK's paper name (the
@@ -35,9 +36,6 @@ var commonPapers = []paper{
 	{"Executive", "na_executive", 184.15, 266.7, "na_executive_7.25x10.5in"},
 }
 
-// mmPerInch converts PWG inch sizes.
-const mmPerInch = 25.4
-
 // parseMedia reads a PWG self-describing media name ("iso_a4_210x297mm",
 // "na_letter_8.5x11in") as a paper: GTK's name is the class and size
 // name, the label the common one or the size name capitalized; false
@@ -53,7 +51,7 @@ func parseMedia(media string) (paper, bool) {
 	case strings.HasSuffix(dims, "mm"):
 		unit = "mm"
 	case strings.HasSuffix(dims, "in"):
-		unit, scale = "in", mmPerInch
+		unit, scale = "in", pdf.MillimetresPerInch
 	default:
 		return paper{}, false
 	}

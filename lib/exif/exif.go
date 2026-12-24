@@ -12,10 +12,12 @@ import (
 // structure or EXIF block it cannot follow unwraps to.
 var ErrMalformed = errors.New("exif: malformed")
 
+// TagOrientation is the TIFF tag of a picture's orientation.
+const TagOrientation = 0x0112
+
 const (
-	tagOrientation = 0x0112
-	typeShort      = 3
-	ifdEntrySize   = 12
+	typeShort    = 3
+	ifdEntrySize = 12
 
 	jpegMagic  = "\xff\xd8"
 	pngMagic   = "\x89PNG\r\n\x1a\n"
@@ -178,7 +180,7 @@ func readTIFF(r *io.SectionReader, format string) (Orientation, error) {
 		return 0, err
 	}
 	for e := entries; len(e) >= ifdEntrySize; e = e[ifdEntrySize:] {
-		if order.Uint16(e[:2]) != tagOrientation {
+		if order.Uint16(e[:2]) != TagOrientation {
 			continue
 		}
 		if typ, count := order.Uint16(e[2:4]), order.Uint32(e[4:8]); typ != typeShort || count != 1 {

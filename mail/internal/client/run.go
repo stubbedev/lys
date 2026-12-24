@@ -42,7 +42,6 @@ const (
 	ServiceArg                = "--service"
 	windowWidth, windowHeight = 1200, 760
 	fontPx                    = 14
-	toastLife                 = 5 * time.Second
 	busTimeout                = 5 * time.Second
 	shortcutsWidth            = 480
 	shortcutsHeight           = 560
@@ -357,7 +356,7 @@ func (h *host) Toast(text string, undo func()) {
 			return
 		}
 	}
-	toast, err := h.app.ShowToast(text, toastLife, &app.ToastConfig{Host: h.win, CloseOnPress: true})
+	toast, err := h.app.ShowToast(text, app.ToastLife, &app.ToastConfig{Host: h.win, CloseOnPress: true})
 	if err != nil {
 		log.Printf("mail: toast %q: %v", text, err)
 		return

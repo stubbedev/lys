@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -116,7 +117,7 @@ func (p *passwordsPanel) addItem(f *keyringItemForm, coll dbus.ObjectPath, done 
 	c := p.c
 	async(p.k, func() error {
 		defer clear(item.secret)
-		ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), dbusx.AnswerTimeout)
 		defer cancel()
 		return c.AddItem(ctx, coll, client.NewItem{Label: item.label, Attributes: item.attrs, Value: item.secret})
 	}, func(err error) {

@@ -74,7 +74,7 @@ func openDND(dial func() (*dbus.Conn, error)) (dndControl, error) {
 }
 
 func dialSessionBus() (*dbus.Conn, error) {
-	return dbusx.DialSession(context.Background(), sysCallTimeout)
+	return dbusx.DialSession(context.Background(), dbusx.AnswerTimeout)
 }
 
 func (c *shellDND) read(ctx context.Context) (dndState, error) {

@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
@@ -32,7 +31,6 @@ import (
 const (
 	windowWidth, windowHeight = 1024, 768
 	fontPx                    = 14
-	toastLife                 = 5 * time.Second
 )
 
 func Run(paths []string) error {
@@ -124,7 +122,7 @@ func (h *host) Spawn(fn func()) { h.work.Go(fn) }
 func (h *host) SetTitle(title string) { h.win.SetTitle(title) }
 
 func (h *host) Toast(text string, undo func()) {
-	toast, err := h.app.ShowToast(text, toastLife, &app.ToastConfig{Host: h.win, CloseOnPress: true})
+	toast, err := h.app.ShowToast(text, app.ToastLife, &app.ToastConfig{Host: h.win, CloseOnPress: true})
 	if err != nil {
 		log.Printf("viewer: toast %q: %v", text, err)
 		return
