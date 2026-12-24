@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/lib/mediatype"
-	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 const (
@@ -28,12 +28,9 @@ var shownFields = []string{"From", "To", "Cc", "Date", "Subject"}
 
 var pictures = []string{mediatype.PNG, mediatype.JPEG, mediatype.GIF, mediatype.WebP}
 
+// IsPicture reports whether a message written here may show a picture of
+// type media in its text: one that every reader of mail shows.
 func IsPicture(media string) bool { return slices.Contains(pictures, media) }
-
-func isPictureData(v string) bool {
-	v = strings.ToLower(v)
-	return slices.ContainsFunc(pictures, func(p string) bool { return strings.HasPrefix(v, urischeme.Data+p) })
-}
 
 type Resource struct {
 	URL  string `json:"url"`
@@ -68,8 +65,8 @@ func checkResources(resources []Resource) error {
 		if _, err := RemoteURL(r.URL); err != nil {
 			return err
 		}
-		if !IsPicture(r.Type) {
-			return fmt.Errorf("remote resource %q: type %q is not one of %s", r.URL, r.Type, strings.Join(pictures, ", "))
+		if kind, ok := filemagic.Picture(r.Data); !ok || kind != r.Type {
+			return fmt.Errorf("remote resource %q: it is no picture of the type %q", r.URL, r.Type)
 		}
 		if len(r.Data) > MaxResource {
 			return fmt.Errorf("remote resource %q: %w: %d bytes, past %d", r.URL, ErrTooLarge, len(r.Data), MaxResource)
@@ -173,7 +170,7 @@ func Show(raw []byte, resources []Resource) (Display, error) {
 	if err != nil {
 		return Display{}, err
 	}
-	s, err := sanitize(page, allowed)
+	s, err := sanitize(page, allowed, locationsOf(w))
 	if err != nil {
 		return Display{}, fmt.Errorf("%w: its HTML: %w", ErrDamaged, err)
 	}
@@ -181,10 +178,10 @@ func Show(raw []byte, resources []Resource) (Display, error) {
 	d.buf.WriteString("\r\n")
 	d.part(mime.FormatMediaType(mediatype.HTML, map[string]string{"charset": "utf-8"}), "", s.markup)
 	drawn := map[string]bool{}
-	for _, in := range w.inline {
-		if s.cids[in.cid] && ValidContentID(in.cid) && IsPicture(in.media) {
-			d.part(in.media, in.cid, in.data)
-			drawn[in.part] = true
+	for _, p := range w.pictures {
+		if s.cids[p.cid] {
+			d.part(p.media, p.cid, p.data)
+			drawn[p.part] = !w.files[p.part]
 		}
 	}
 	for i, r := range resources {

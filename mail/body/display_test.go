@@ -13,6 +13,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/lib/mailheader"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/urischeme"
@@ -178,7 +179,7 @@ func TestShowInlinesTheRemoteResourcesAllowed(t *testing.T) {
 	gif := []byte("GIF89a")
 	d, err := Show([]byte(hostile), []Resource{
 		{URL: "https://track.example/pixel.gif", Type: mediatype.GIF, Data: gif},
-		{URL: "https://cdn.example/logo.png", Type: mediatype.PNG, Data: []byte("logo")},
+		{URL: "https://cdn.example/logo.png", Type: mediatype.PNG, Data: []byte(filemagic.PNG)},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -192,20 +193,20 @@ func TestShowInlinesTheRemoteResourcesAllowed(t *testing.T) {
 			t.Errorf("the HTML shown lacks %s:\n%s", ref, s.html)
 		}
 	}
-	if s.parts["<remote-1@lys.invalid> image/gif"] != string(gif) || s.parts["<remote-2@lys.invalid> image/png"] != "logo" {
+	if s.parts["<remote-1@lys.invalid> image/gif"] != string(gif) || s.parts["<remote-2@lys.invalid> image/png"] != filemagic.PNG {
 		t.Errorf("parts %v", s.parts)
 	}
 }
 
 func TestShowRefusesResourcesItWasNotMadeFor(t *testing.T) {
-	ok := Resource{URL: "https://x.example/a.png", Type: mediatype.PNG, Data: []byte("x")}
+	ok := Resource{URL: "https://x.example/a.png", Type: mediatype.PNG, Data: []byte(filemagic.PNG)}
 	many := make([]Resource, MaxRemote+1)
 	for i := range many {
 		many[i] = ok
 	}
 	huge := make([]Resource, MaxResources/MaxResource+1)
 	for i := range huge {
-		huge[i] = Resource{URL: ok.URL, Type: ok.Type, Data: make([]byte, MaxResource)}
+		huge[i] = Resource{URL: ok.URL, Type: ok.Type, Data: append([]byte(filemagic.PNG), make([]byte, MaxResource-len(filemagic.PNG))...)}
 	}
 	for name, rs := range map[string][]Resource{
 		"svg":        {{URL: ok.URL, Type: mediatype.SVG, Data: []byte("<svg/>")}},
@@ -287,6 +288,81 @@ func TestTheHelperShowsAMessageAndReadsAPart(t *testing.T) {
 	}
 }
 
+// located writes a page of HTML that is at base, and a picture that is at
+// location, both left out where "".
+func located(html, base, location string) []byte {
+	at := func(v string) string {
+		if v == "" {
+			return ""
+		}
+		return "Content-Location: " + v + "\r\n"
+	}
+	return []byte("Content-Type: multipart/related; boundary=r\r\n\r\n--r\r\n" +
+		"Content-Type: text/html\r\n" + at(base) + "\r\n" + html + "\r\n--r\r\n" +
+		"Content-Type: image/png\r\n" + at(location) + "\r\n" + filemagic.PNG + "\r\n--r--\r\n")
+}
+
+func TestAPictureIsShownWhereTheHTMLNamesItsLocation(t *testing.T) {
+	for name, c := range map[string]struct {
+		html, base, location string
+		shown                bool
+	}{
+		"the same address":             {`<img src="https://x.example/a.png">`, "", "https://x.example/a.png", true},
+		"a folded address":             {`<img src="https://x.example/a.png">`, "", "https://x.example/\r\n a.png", true},
+		"relative to the page":         {`<img src="a.png">`, "https://x.example/d/p.html", "https://x.example/d/a.png", true},
+		"both relative":                {`<img src="a.png">`, "", "a.png", true},
+		"relative to a base element":   {`<base href="https://x.example/e/"><img src="a.png">`, "", "https://x.example/e/a.png", true},
+		"a style":                      {`<p style="background:url(a.png)">x</p>`, "", "a.png", true},
+		"another address":              {`<img src="https://x.example/b.png">`, "", "https://x.example/a.png", false},
+		"a location that is no URL":    {`<img src="a.png">`, "", "%zz", false},
+		"a picture without a location": {`<img src="a.png">`, "https://x.example/p.html", "", false},
+	} {
+		d, err := Show(located(c.html, c.base, c.location), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := readShown(t, d)
+		if got := s.parts["<part-2@lys.invalid> image/png"] == filemagic.PNG && strings.Contains(s.html, "cid:part-2@lys.invalid"); got != c.shown {
+			t.Errorf("%s: the picture is shown %v, want %v in %s", name, got, c.shown, s.html)
+		}
+		if c.shown && len(d.Remote) != 0 {
+			t.Errorf("%s: %q is to be fetched, though the message has it", name, d.Remote)
+		}
+	}
+}
+
+func TestAPictureTheHTMLNamesIsKnownByItsBytes(t *testing.T) {
+	bmp := filemagic.BMP + "\x3a\x00\x00\x00\x00\x00\x00\x00\x36\x00\x00\x00\x28\x00\x00\x00"
+	for name, c := range map[string]struct{ declared, data, shown string }{
+		"image/jpg":              {"image/jpg", filemagic.JPEG, mediatype.JPEG},
+		"image/pjpeg":            {"image/pjpeg", filemagic.JPEG, mediatype.JPEG},
+		"image/x-png":            {"image/x-png", filemagic.PNG, mediatype.PNG},
+		"bytes":                  {"application/octet-stream; name=a.png", filemagic.PNG, mediatype.PNG},
+		"another picture's type": {mediatype.PNG, "GIF89a", mediatype.GIF},
+		"BMP":                    {mediatype.BMP, bmp, mediatype.BMP},
+		"text called a picture":  {"image/png; name=x.png", "just text", ""},
+		"a page called one":      {mediatype.PNG, "<html><script>x</script></html>", ""},
+	} {
+		raw := "Content-Type: multipart/related; boundary=r\r\n\r\n--r\r\nContent-Type: text/html\r\n\r\n<img src=\"cid:pic@x\">\r\n--r\r\n" +
+			"Content-Type: " + c.declared + "\r\nContent-ID: <pic@x>\r\n\r\n" + c.data + "\r\n--r--\r\n"
+		d, err := Show([]byte(raw), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts := readShown(t, d).parts
+		want := 0
+		if c.shown != "" {
+			want = 1
+			if got := parts["<pic@x> "+c.shown]; got != c.data {
+				t.Errorf("%s: %q goes with the page as %s, want %q", name, got, c.shown, c.data)
+			}
+		}
+		if len(parts) != want || len(d.Attachments) != 1-want {
+			t.Errorf("%s: %d pictures go with the page and %d files are listed, want %d and %d", name, len(parts), len(d.Attachments), want, 1-want)
+		}
+	}
+}
+
 func FuzzShow(f *testing.F) {
 	f.Add([]byte(hostile), "https://track.example/pixel.gif")
 	f.Add([]byte(alternative), "")
@@ -294,7 +370,7 @@ func FuzzShow(f *testing.F) {
 	f.Fuzz(func(t *testing.T, raw []byte, allowed string) {
 		var rs []Resource
 		if _, err := RemoteURL(allowed); err == nil {
-			rs = []Resource{{URL: allowed, Type: mediatype.PNG, Data: []byte("p")}}
+			rs = []Resource{{URL: allowed, Type: mediatype.PNG, Data: []byte(filemagic.PNG)}}
 		}
 		d, err := Show(raw, rs)
 		if err != nil {
@@ -337,7 +413,7 @@ func firstPart(body []byte) []byte {
 }
 
 func TestOnlyPictureDataStaysInline(t *testing.T) {
-	s, err := sanitize([]byte(`<img src="DATA:image/PNG;base64,iVBO"><img src="data:text/html;base64,PHNjcmlwdD4="><img src=" data:image/webp;base64,UklG">`), nil)
+	s, err := sanitize([]byte(`<img src="DATA:image/PNG;base64,iVBO"><img src="data:text/html;base64,PHNjcmlwdD4="><img src=" data:image/webp;base64,UklG">`), nil, locations{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -409,7 +485,7 @@ func TestShowListsAPictureAsAnAttachmentUnlessTheHTMLDrawsItInline(t *testing.T)
 		"drawn inline":                {relatedPicture(`<img src="cid:pic@x">`, ""), nil, true},
 		"drawn by a style":            {relatedPicture(`<div style="background:url(cid:pic@x)">x</div>`, ""), nil, true},
 		"never referenced":            {relatedPicture(`<p>no picture</p>`, ""), picture, false},
-		"disposed as attachment":      {relatedPicture(`<img src="cid:pic@x">`, "Content-Disposition: attachment; filename=pic.png\r\n"), named, false},
+		"disposed as attachment":      {relatedPicture(`<img src="cid:pic@x">`, "Content-Disposition: attachment; filename=pic.png\r\n"), named, true},
 		"inline in a message of text": {[]byte("From: a@example.org\r\nContent-Type: multipart/related; boundary=r\r\n\r\n--r\r\nContent-Type: text/plain\r\n\r\nhi\r\n--r\r\nContent-Type: image/png\r\nContent-ID: <pic@x>\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0KGgo=\r\n--r--\r\n"), picture, false},
 	} {
 		t.Run(name, func(t *testing.T) {

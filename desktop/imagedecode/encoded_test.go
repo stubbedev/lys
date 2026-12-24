@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/memory-go"
+	"golang.org/x/image/bmp"
 
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 	"github.com/stubbedev/lys/lib/exif"
@@ -63,6 +64,7 @@ func TestAnEncodedPictureIsKnownByItsHeader(t *testing.T) {
 		"jpeg":               {jpegOf(t, photo), image.Pt(90, 60), exif.TopLeft, nil},
 		"a turned jpeg":      {turned, image.Pt(90, 60), exif.RightTop, nil},
 		"gif":                {gifOf(t, 8, 6, 2), image.Pt(8, 6), exif.TopLeft, nil},
+		"bmp":                {bmpOf(t, photo), image.Pt(90, 60), exif.TopLeft, nil},
 		"tga":                {append(tgaHeader(2, 32, 0, 3, 2), make([]byte, 24)...), image.Point{}, 0, ErrNotEmbeddable},
 		"svg":                {[]byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`), image.Point{}, 0, ErrNotEmbeddable},
 		"nothing":            {nil, image.Point{}, 0, ErrNotEmbeddable},
@@ -276,4 +278,13 @@ func TestDecodingAnEncodedPictureAllocatesTheSameAtAnySize(t *testing.T) {
 	if err := mem.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func bmpOf(t *testing.T, img image.Image) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if err := bmp.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
 }

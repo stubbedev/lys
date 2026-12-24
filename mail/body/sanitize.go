@@ -25,6 +25,9 @@ var unwrapped = map[atom.Atom]bool{atom.Form: true, atom.Picture: true}
 
 var fetched = map[string]bool{"src": true, "background": true, "poster": true, "lowsrc": true, "dynsrc": true}
 
+// pictureData begins the address of a picture written in the HTML itself.
+const pictureData = urischeme.Data + "image/"
+
 const transparentPixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
 
 var linkSchemes = []string{"http:", "https:", urischeme.Mailto, urischeme.Tel, "#"}
@@ -36,6 +39,7 @@ var (
 
 type sanitizer struct {
 	allowed map[string]string
+	located locations
 	remote  []string
 	cids    map[string]bool
 }
@@ -64,6 +68,13 @@ func hasPrefixFold(v string, prefixes []string) bool {
 
 func (s *sanitizer) resource(v string) (string, bool) {
 	v = strings.TrimSpace(v)
+	if hasPrefixFold(v, []string{pictureData}) {
+		return v, true
+	}
+	if cid, ok := s.located.cid(v); ok {
+		s.cids[cid] = true
+		return ContentURL(cid), true
+	}
 	if u, ok := remoteURL(v); ok {
 		if cid, ok := s.allowed[u]; ok {
 			return ContentURL(cid), true
@@ -81,8 +92,6 @@ func (s *sanitizer) resource(v string) (string, bool) {
 		}
 		s.cids[cid] = true
 		return ContentURL(cid), true
-	case isPictureData(v):
-		return v, true
 	default:
 		return "", false
 	}
@@ -192,12 +201,30 @@ func (s *sanitizer) clean(n *html.Node) {
 	}
 }
 
-func sanitize(doc []byte, allowed map[string]string) (sanitized, error) {
+// baseOf is the address the first base element of root gives.
+func baseOf(root *html.Node) (string, bool) {
+	for n := range root.Descendants() {
+		if n.DataAtom != atom.Base {
+			continue
+		}
+		for _, a := range n.Attr {
+			if a.Key == "href" {
+				return strings.TrimSpace(a.Val), true
+			}
+		}
+	}
+	return "", false
+}
+
+func sanitize(doc []byte, allowed map[string]string, located locations) (sanitized, error) {
 	root, err := html.Parse(bytes.NewReader(doc))
 	if err != nil {
 		return sanitized{}, err
 	}
-	s := &sanitizer{allowed: allowed, cids: map[string]bool{}}
+	s := &sanitizer{allowed: allowed, located: located, cids: map[string]bool{}}
+	if base, ok := baseOf(root); ok {
+		s.located.rebase(base)
+	}
 	s.clean(root)
 	var out bytes.Buffer
 	if err := html.Render(&out, root); err != nil {

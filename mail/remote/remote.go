@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -101,9 +102,9 @@ func (f *Fetcher) one(ctx context.Context, raw string) (body.Resource, error) {
 	if len(data) > body.MaxResource {
 		return body.Resource{}, fmt.Errorf("fetch %s: %w: past %d bytes", raw, body.ErrTooLarge, body.MaxResource)
 	}
-	kind := http.DetectContentType(data)
-	if !body.IsPicture(kind) {
-		return body.Resource{}, fmt.Errorf("fetch %s: %w: it reads as %s", raw, ErrNotPicture, kind)
+	kind, ok := filemagic.Picture(data)
+	if !ok {
+		return body.Resource{}, fmt.Errorf("fetch %s: %w: it reads as %s", raw, ErrNotPicture, http.DetectContentType(data))
 	}
 	return body.Resource{URL: raw, Type: kind, Data: data}, nil
 }

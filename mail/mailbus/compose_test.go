@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/lib/mediatype"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/urischeme"
@@ -288,7 +289,10 @@ func picture(t *testing.T, name, data, cid string) mailapi.DraftFile {
 	return f
 }
 
-const catID = "cat.1@lys.example"
+const (
+	catID    = "cat.1@lys.example"
+	catBytes = filemagic.PNG + " cat"
+)
 
 // catHTML is a text showing the picture catID names.
 const catHTML = `<html><body><div>Look:</div><div><img src="cid:` + catID + `" alt="cat.png"></div></body></html>`
@@ -298,7 +302,7 @@ func TestAPictureDraftedInlineStaysInlineAndIsSentDrawnNotListed(t *testing.T) {
 	ctx := context.Background()
 	draft := mailapi.Draft{
 		Account: "work", From: mailtest.User, To: grace, Subject: "A cat", Text: "Look:\n[picture: cat.png]\n", HTML: catHTML,
-		Files: []mailapi.DraftFile{picture(t, "cat.png", "\x89PNG cat", catID), attach(t, "notes.txt", "some notes")},
+		Files: []mailapi.DraftFile{picture(t, "cat.png", catBytes, catID), attach(t, "notes.txt", "some notes")},
 	}
 	saved, err := c.client.SaveDraft(ctx, draft)
 	if err != nil || saved.ID == 0 {
@@ -337,7 +341,7 @@ func TestAPictureDraftedInlineStaysInlineAndIsSentDrawnNotListed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m, ok := display.(body.Markup); !ok || string(m.Pictures[body.ContentURL(catID)]) != "\x89PNG cat" {
+	if m, ok := display.(body.Markup); !ok || string(m.Pictures[body.ContentURL(catID)]) != catBytes {
 		t.Errorf("the message sent shows %T without the picture drawn", display)
 	}
 }

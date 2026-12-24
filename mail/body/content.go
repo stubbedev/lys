@@ -15,12 +15,14 @@ import (
 )
 
 // block is one piece of what a message shows, in the order it shows them:
-// text or HTML in UTF-8, or a picture, which part and cid name.
+// text or HTML in UTF-8, or a picture, which part and cid name, and location
+// where its part has one.
 type block struct {
-	media string
-	data  []byte
-	part  string
-	cid   string
+	media    string
+	data     []byte
+	part     string
+	cid      string
+	location string
 }
 
 // content is what a part shows: rich in the best version its sender gives,
@@ -306,8 +308,9 @@ func blockNode(b block) (*html.Node, error) {
 // where it names them.
 func withoutNamed(blocks []block) []block {
 	named := func(p block) bool {
-		return p.isPicture() && p.cid != "" && slices.ContainsFunc(blocks, func(b block) bool {
-			return b.isHTML() && (bytes.Contains(b.data, []byte(ContentURL(p.cid))) || bytes.Contains(b.data, []byte(ContentURL(url.PathEscape(p.cid)))))
+		return p.isPicture() && slices.ContainsFunc(blocks, func(b block) bool {
+			names := func(address string) bool { return bytes.Contains(b.data, []byte(address)) }
+			return b.isHTML() && (names(ContentURL(p.cid)) || names(ContentURL(url.PathEscape(p.cid))) || p.location != "" && names(p.location))
 		})
 	}
 	return slices.DeleteFunc(slices.Clone(blocks), named)

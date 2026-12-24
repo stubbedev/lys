@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"image"
 	"image/draw"
-	"strings"
 
 	"github.com/stubbedev/memory-go"
 
@@ -19,8 +18,8 @@ import (
 )
 
 // ErrNotEmbeddable is data in none of the formats a document embeds its
-// pictures in: PNG, JPEG, GIF and WebP.
-var ErrNotEmbeddable = errors.New("imagedecode: not a PNG, JPEG, GIF or WebP picture")
+// pictures in (filemagic.Picture).
+var ErrNotEmbeddable = errors.New("imagedecode: not a PNG, JPEG, GIF, WebP or BMP picture")
 
 // Encoded is a picture a document carries in itself, a mail's or a web
 // page's, known from its header alone: its Size as stored, the
@@ -37,7 +36,7 @@ type Encoded struct {
 // of its pixels: ErrNotEmbeddable for data in another format than those,
 // whatever else it is called. Decode reads data, which stays as it is.
 func ReadEncoded(data []byte) (Encoded, error) {
-	if !embeddable(data) {
+	if _, ok := filemagic.Picture(data); !ok {
 		return Encoded{}, ErrNotEmbeddable
 	}
 	m, err := measure(bytes.NewReader(data))
@@ -48,17 +47,6 @@ func ReadEncoded(data []byte) (Encoded, error) {
 		return Encoded{}, fmt.Errorf("imagedecode: %s is %v large", nameOf(data), m.size)
 	}
 	return Encoded{Size: m.size, Orientation: OrientationOf(data, nameOf(data)), DecodeBytes: m.bytes, data: data}, nil
-}
-
-func embeddable(data []byte) bool {
-	head := string(data[:min(len(data), avifSniffBytes)])
-	for _, magic := range [...]string{filemagic.PNG, filemagic.JPEG, filemagic.GIF} {
-		if strings.HasPrefix(head, magic) {
-			return true
-		}
-	}
-	const form = len(filemagic.RIFF) + 4
-	return strings.HasPrefix(head, filemagic.RIFF) && len(head) > form && strings.HasPrefix(head[form:], filemagic.WebP)
 }
 
 // nameOf says which picture data is where a log or an error names it.

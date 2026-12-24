@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/lib/mediatype"
 )
 
@@ -22,15 +23,16 @@ func tree(kind, boundary string, parts ...string) string {
 }
 
 const (
-	plainPart  = "Content-Type: text/plain\n\nthe text"
-	htmlPart   = "Content-Type: text/html\n\n<p>the page</p>"
-	blankHTML  = "Content-Type: text/html\n\n<html><head><title>T</title></head><body>&nbsp;<br></body></html>"
-	footer     = "Content-Type: text/html\n\n<style>p{margin:0}</style><p>the footer</p>"
-	namedText  = "Content-Type: text/plain; name=log.txt\n\nthe log"
-	inlineHTML = "Content-Type: text/html\nContent-Disposition: inline; filename=report.html\n\n<p>the report</p>"
-	picture    = "Content-Type: image/png\nContent-Disposition: inline; filename=a.png\n\n\x89PNG"
-	cidPicture = "Content-Type: image/png\nContent-ID: <pic@x>\nContent-Disposition: inline; filename=a.png\n\n\x89PNG"
-	pdfPart    = "Content-Type: application/pdf; name=a.pdf\n\npdf"
+	plainPart       = "Content-Type: text/plain\n\nthe text"
+	htmlPart        = "Content-Type: text/html\n\n<p>the page</p>"
+	blankHTML       = "Content-Type: text/html\n\n<html><head><title>T</title></head><body>&nbsp;<br></body></html>"
+	footer          = "Content-Type: text/html\n\n<style>p{margin:0}</style><p>the footer</p>"
+	namedText       = "Content-Type: text/plain; name=log.txt\n\nthe log"
+	inlineHTML      = "Content-Type: text/html\nContent-Disposition: inline; filename=report.html\n\n<p>the report</p>"
+	picture         = "Content-Type: image/jpeg\nContent-Disposition: inline; filename=a.png\n\n" + filemagic.JPEG
+	cidPicture      = "Content-Type: image/jpeg\nContent-ID: <pic@x>\nContent-Disposition: inline; filename=a.png\n\n" + filemagic.JPEG
+	attachedPicture = "Content-Type: image/jpeg\nContent-Disposition: attachment; filename=a.png\n\n" + filemagic.JPEG
+	pdfPart         = "Content-Type: application/pdf; name=a.pdf\n\npdf"
 )
 
 func TestAMessageShowsEveryPartOnceInItsPlace(t *testing.T) {
@@ -123,21 +125,43 @@ func TestAMessageShowsEveryPartOnceInItsPlace(t *testing.T) {
 			nil, "1 a.pdf", " the page ",
 		},
 		"only a picture": {
-			"Content-Type: image/png\n\n\x89PNG",
+			"Content-Type: image/jpeg\n\n" + filemagic.JPEG,
 			[]string{`<img src="cid:part-@lys.invalid"`},
 			nil, "", "",
 		},
 		"an attached picture": {
-			tree("mixed", "m", plainPart, "Content-Type: image/png\nContent-Disposition: attachment; filename=a.png\n\n\x89PNG"),
+			tree("mixed", "m", plainPart, attachedPicture),
 			[]string{"the text"},
 			[]string{"<img"},
 			"2 a.png", "the text",
 		},
 		"a picture with a name and no disposition": {
-			tree("mixed", "m", plainPart, "Content-Type: image/png; name=a.png\n\n\x89PNG"),
+			tree("mixed", "m", plainPart, "Content-Type: image/jpeg; name=a.png\n\n"+filemagic.JPEG),
 			[]string{"the text"},
 			[]string{"<img"},
 			"2 a.png", "the text",
+		},
+		"a blank page and an attached picture": {
+			tree("mixed", "m", blankHTML, attachedPicture),
+			[]string{`<img src="cid:part-2@lys.invalid"`},
+			nil, "2 a.png", "",
+		},
+		"only a picture, attached": {
+			attachedPicture,
+			[]string{`<img src="cid:part-@lys.invalid"`},
+			nil, " a.png", "",
+		},
+		"a blank page and a file": {
+			tree("mixed", "m", blankHTML, pdfPart),
+			nil,
+			[]string{"<img"},
+			"2 a.pdf", "",
+		},
+		"a picture the page names by where it was": {
+			tree("mixed", "m", "Content-Type: text/html\n\n<p>the page</p><img src=\"pics/a.jpg\">", "Content-Type: image/jpeg\nContent-Location: pics/a.jpg\n\n"+filemagic.JPEG),
+			[]string{`src="cid:part-2@lys.invalid"`},
+			[]string{"display:block"},
+			"", " the page ",
 		},
 		"nothing but a blank page": {
 			blankHTML,
@@ -194,14 +218,14 @@ func TestAPictureDrawnInItsPlaceTravelsWithTheDisplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := readShown(t, d).parts["<part-2@lys.invalid> image/png"]; got != "\x89PNG" {
+	if got := readShown(t, d).parts["<part-2@lys.invalid> image/jpeg"]; got != filemagic.JPEG {
 		t.Errorf("the picture's bytes are %q", got)
 	}
 	b, err := Parse(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []Attachment{{Part: "2", Type: mediatype.PNG, Name: "a.png", Size: 4}}; b.HTML != "" || !slices.Equal(b.Attachments, want) {
+	if want := []Attachment{{Part: "2", Type: mediatype.JPEG, Name: "a.png", Size: 2}}; b.HTML != "" || !slices.Equal(b.Attachments, want) {
 		t.Errorf("a message without HTML reads as HTML %q with files %+v, want none and %+v", b.HTML, b.Attachments, want)
 	}
 }

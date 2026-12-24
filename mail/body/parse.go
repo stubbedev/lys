@@ -13,6 +13,7 @@ import (
 
 	htmlcharset "golang.org/x/net/html/charset"
 
+	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/lib/mailheader"
 	"github.com/stubbedev/lys/lib/mailpart"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -54,25 +55,25 @@ type Body struct {
 	Attachments []Attachment `json:"attachments"`
 }
 
-type inline struct {
-	part  string
-	cid   string
-	media string
-	data  []byte
-}
-
 type walker struct {
 	content     content
 	file        content
 	room        int
 	attachments []Attachment
-	inline      []inline
-	parts       int
-	truncated   bool
-	want        *string
-	found       []byte
-	located     bool
-	skipped     []string
+	// pictures are those the HTML may name, by cid or location, and undrawn
+	// those of them shown only where the message shows nothing else.
+	pictures []block
+	undrawn  []block
+	// files are the parts listed as attachments though they are drawn.
+	files map[string]bool
+	// base is the location of the message's HTML.
+	base      string
+	parts     int
+	truncated bool
+	want      *string
+	found     []byte
+	located   bool
+	skipped   []string
 }
 
 // typeOf is the type a part declares and its parameters: plain text for one
@@ -175,7 +176,9 @@ func (w *walker) walk(h textproto.MIMEHeader, body []byte, part string, depth in
 
 // leaf takes in a part that holds no others. One that is not shown in its
 // place is listed as an attachment, and so is every file: text with a name,
-// unless it is a version of the message, and a picture, drawn or not.
+// unless it is a version of the message, and a picture, drawn or not. A
+// picture is one by its first bytes, whatever type it declares (WHATWG MIME
+// Sniffing section 6.1).
 func (w *walker) leaf(h textproto.MIMEHeader, declared structured, body []byte, part string, at place) content {
 	media := declared.value
 	decoded := transfer.Decoded(h.Get("Content-Transfer-Encoding"), body)
@@ -186,6 +189,9 @@ func (w *walker) leaf(h textproto.MIMEHeader, declared structured, body []byte, 
 	limit := textLimit(media)
 	if limit > 0 && !attached && at != beside && w.room > 0 {
 		b := block{media: media, data: clip(utf8Text(declared, decoded), min(limit, w.room))}
+		if b.isHTML() && w.base == "" {
+			w.base = location(h)
+		}
 		if name == "" || at == oneVersion {
 			w.room -= len(b.data)
 			return both(b)
@@ -197,16 +203,33 @@ func (w *walker) leaf(h textproto.MIMEHeader, declared structured, body []byte, 
 	if len(w.attachments) < maxAttachment {
 		w.attachments = append(w.attachments, Attachment{Part: part, Type: media, Name: name, Size: int64(len(decoded)), ContentID: cid})
 	}
-	if limit > 0 || attached {
+	kind, ok := filemagic.Picture(decoded)
+	if !ok {
 		return content{}
 	}
-	if cid != "" {
-		w.inline = append(w.inline, inline{part: part, cid: cid, media: media, data: decoded})
+	p := block{media: kind, data: decoded, part: part, cid: cid, location: location(h)}
+	if !ValidContentID(cid) {
+		p.cid = "part-" + part + "@lys.invalid"
 	}
-	if IsPicture(media) && at != beside && (name == "" || isInline(h)) {
-		return content{rich: []block{{media: media, data: decoded, part: part, cid: cid}}}
+	w.pictures = append(w.pictures, p)
+	shown := !attached && (name == "" || isInline(h))
+	if attached || !shown && at != beside {
+		w.files[part] = true
 	}
-	return content{}
+	switch {
+	case at == beside:
+		return content{}
+	case !shown:
+		w.undrawn = append(w.undrawn, p)
+		return content{}
+	}
+	return content{rich: []block{p}}
+}
+
+// location is the address the part of h has beside its Content-ID, without
+// the white space a long one is folded at (RFC 2557 section 4.4.1).
+func location(h textproto.MIMEHeader) string {
+	return strings.Join(strings.Fields(h.Get("Content-Location")), "")
 }
 
 // textLimit is the most bytes of a text of type media that are shown, 0 for
@@ -353,13 +376,17 @@ func walk(raw []byte, want *string) (*walker, textproto.MIMEHeader, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %w", ErrTooLarge, err)
 	}
-	w := &walker{want: want, skipped: h.Skipped, room: MaxText + MaxHTML}
+	w := &walker{want: want, skipped: h.Skipped, room: MaxText + MaxHTML, files: map[string]bool{}}
 	c, err := w.walk(h.Fields, rest, "", 0, shownInOrder)
 	if err != nil {
 		return nil, nil, err
 	}
-	if !slices.ContainsFunc(c.rich, block.visible) && w.file.rich != nil {
-		c = w.file
+	if !slices.ContainsFunc(c.rich, block.visible) {
+		if w.file.rich != nil {
+			c = w.file
+		} else if len(w.undrawn) > 0 {
+			c.rich = w.undrawn
+		}
 	}
 	w.content = content{rich: shownBlocks(c.rich), plain: shownBlocks(c.plain)}
 	return w, h.Fields, nil
@@ -369,15 +396,12 @@ func walk(raw []byte, want *string) (*walker, textproto.MIMEHeader, error) {
 // under a Content-ID.
 func (w *walker) page() ([]byte, error) {
 	blocks := withoutNamed(w.content.rich)
-	for i, b := range blocks {
-		if !b.isPicture() || ValidContentID(b.cid) {
+	for _, b := range blocks {
+		if !b.isPicture() {
 			continue
 		}
-		cid := "part-" + b.part + "@lys.invalid"
-		blocks[i].cid = cid
-		w.inline = append(w.inline, inline{part: b.part, cid: cid, media: b.media, data: b.data})
 		if at := slices.IndexFunc(w.attachments, func(a Attachment) bool { return a.Part == b.part }); at >= 0 {
-			w.attachments[at].ContentID = cid
+			w.attachments[at].ContentID = b.cid
 		}
 	}
 	doc, err := document(blocks)

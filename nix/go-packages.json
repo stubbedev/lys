@@ -3192,7 +3192,6 @@
       "os",
       "slices",
       "strconv",
-      "strings",
       "time"
     ],
     "testImports": [
@@ -3208,6 +3207,7 @@
       "reflect",
       "runtime",
       "runtime/metrics",
+      "strings",
       "syscall",
       "testing"
     ]
@@ -7063,7 +7063,19 @@
       "sync"
     ]
   },
-  "lib/filemagic": {},
+  "lib/filemagic": {
+    "imports": [
+      "lib/mediatype"
+    ],
+    "external": [
+      "encoding/binary",
+      "slices",
+      "strings"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/fileuri": {
     "imports": [
       "lib/urischeme"
@@ -12880,6 +12892,7 @@
   },
   "mail/body": {
     "imports": [
+      "lib/filemagic",
       "lib/intconv",
       "lib/kernfs",
       "lib/mailheader",
@@ -13463,6 +13476,7 @@
       "lib/atomicfile",
       "lib/buildtest",
       "lib/dbustest",
+      "lib/filemagic",
       "lib/mediatype",
       "lib/testhome",
       "lib/third_party/godbus/introspect",
@@ -13598,6 +13612,7 @@
   },
   "mail/remote": {
     "imports": [
+      "lib/filemagic",
       "lib/mediatype",
       "mail/body",
       "mail/mailapi"
