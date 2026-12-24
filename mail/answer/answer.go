@@ -13,9 +13,6 @@ import (
 	"github.com/stubbedev/lys/mail/mailto"
 )
 
-// SignatureMark is the line that a signature begins below.
-const SignatureMark = "-- \n"
-
 var ErrNoIdentity = errors.New("no account to send from")
 
 // Words are how an answer speaks of the message it answers.
@@ -145,7 +142,7 @@ func SignatureBlock(signature string) string {
 	if signature == "" {
 		return ""
 	}
-	return "\n" + SignatureMark + signature + "\n"
+	return "\n" + mailapi.SignatureMark + "\n" + signature + "\n"
 }
 
 func (w Words) sent(env mailapi.Envelope) string { return w.When(time.Unix(env.Date, 0)) }

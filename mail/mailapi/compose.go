@@ -21,6 +21,10 @@ const (
 	MaxRecipients = 100
 )
 
+// SignatureMark is the line a signature begins below, whose space at the end
+// does not say that the next line goes on with it (RFC 3676 section 4.3).
+const SignatureMark = "-- "
+
 // CallTimeout is how long lys-mail works on a call before it gives up,
 // and so how long its client waits; SendTimeout is the same for a call
 // that carries a message's attachments.

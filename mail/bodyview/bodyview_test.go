@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/body/bodytest"
 	"github.com/stubbedev/lys/ui/fontfiles"
@@ -52,8 +53,25 @@ func TestAPlainMessagesControlCharactersAreLeftOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page := string(src.HTML); !strings.Contains(page, ">a\tb\nc\nd[1me</pre>") {
+	if page := string(src.HTML); !strings.Contains(page, ">a\tb\nc\nd[1me</div>") {
 		t.Errorf("the page is %q, want the text with its tab and breaks and no other control character", page)
+	}
+}
+
+func TestALongLogIsLaidOutInParts(t *testing.T) {
+	const most = 300 << 20
+	log := strings.Repeat("Mar 02 10:00:00 host unit[17]: a line of a log as long as they are\r\n", 300<<10/70)
+	src, err := Source(body.Text{Text: []byte(log)}, look)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := layout(t)
+	got := testbuild.Allocated(func() { _, err = htmlview.Prepare(context.Background(), src, l.Host, l.At) }).Bytes
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got > most {
+		t.Errorf("laying out %d bytes of text allocated %d MiB, want at most %d", len(log), got>>20, most>>20)
 	}
 }
 

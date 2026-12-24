@@ -164,9 +164,6 @@ func htmlVisible(doc []byte) bool {
 	return false
 }
 
-// textStyle sets plain text as its sender broke it, a long word broken too.
-const textStyle = "font:inherit;white-space:pre-wrap;overflow-wrap:anywhere"
-
 // emptyPage is the page plain text is shown on. It colours nothing, so the
 // look it is shown in does.
 const emptyPage = `<!DOCTYPE html><html><body style="margin:0;padding:1em"></body></html>`
@@ -179,25 +176,6 @@ func TextPage(text []byte) ([]byte, error) {
 	}
 	body.AppendChild(textNode(text, "margin:0"))
 	return rendered(page)
-}
-
-// textNode is text less its control characters, which a page would show as
-// boxes; a form feed and a lone carriage return break the line.
-func textNode(text []byte, margin string) *html.Node {
-	clean := strings.Map(func(r rune) rune {
-		switch {
-		case r == '\t' || r == '\n':
-			return r
-		case r == '\r' || r == '\f':
-			return '\n'
-		case unicode.IsControl(r):
-			return -1
-		}
-		return r
-	}, strings.ReplaceAll(string(text), "\r\n", "\n"))
-	n := element(atom.Pre, html.Attribute{Key: "style", Val: margin + ";" + textStyle})
-	n.AppendChild(&html.Node{Type: html.TextNode, Data: clean})
-	return n
 }
 
 func pictureNode(cid string) *html.Node {

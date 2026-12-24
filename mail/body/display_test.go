@@ -13,6 +13,9 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+
 	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/lib/mailheader"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -398,20 +401,34 @@ func FuzzShow(f *testing.F) {
 				t.Fatalf("header %s %q", name, v)
 			}
 		}
-		b, _ := io.ReadAll(msg.Body)
-		if html := strings.ToLower(string(transfer.Decoded("base64", firstPart(b)))); strings.Contains(html, "<script") || strings.Contains(html, "<iframe") {
-			t.Fatalf("the HTML shown holds a script or a frame: %s", html)
+		page := pageOf(t, d)
+		doc, err := html.Parse(bytes.NewReader(page))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for n := range doc.Descendants() {
+			if n.DataAtom == atom.Script || n.DataAtom == atom.Iframe {
+				t.Fatalf("the page shown holds a %s: %s", n.Data, page)
+			}
 		}
 	})
 }
 
-func firstPart(body []byte) []byte {
-	_, rest, ok := bytes.Cut(body, []byte("\r\n\r\n"))
-	if !ok {
-		return body
+// pageOf is the page d is drawn as.
+func pageOf(t *testing.T, d Display) []byte {
+	t.Helper()
+	shown, err := ReadDisplay(d.Message)
+	if err != nil {
+		t.Fatal(err)
 	}
-	part, _, _ := bytes.Cut(rest, []byte("--"+boundary))
-	return part
+	if m, ok := shown.(Markup); ok {
+		return m.HTML
+	}
+	page, err := TextPage(shown.(Text).Text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return page
 }
 
 func TestTheSanitiserKeepsWhatShowsAndNothingThatActs(t *testing.T) {

@@ -104,6 +104,15 @@ func utf8Text(declared structured, b []byte) []byte {
 	return charset.Decode(header.FirstToken(declared.params["charset"]), b, guess)
 }
 
+// rejoined is text of the type declared, with the lines joined that its
+// sender's program broke, where it says it did.
+func rejoined(declared structured, text []byte) []byte {
+	if declared.value != mediatype.Text || !strings.EqualFold(declared.params["format"], "flowed") {
+		return text
+	}
+	return []byte(unflowed(string(text), strings.EqualFold(declared.params["delsp"], "yes")))
+}
+
 // metaCharset is the charset the head of an HTML document names, or
 // windows-1252 where it names none, or UTF-8, which text whose charset must
 // be guessed is not (the HTML Standard, section 13.2.3.2).
@@ -188,7 +197,7 @@ func (w *walker) leaf(h textproto.MIMEHeader, declared structured, body []byte, 
 	name, cid, attached := fileName(h, declared.params), contentID(h.Get("Content-ID")), isAttachment(h)
 	limit := textLimit(media)
 	if limit > 0 && !attached && at != beside && w.room > 0 {
-		b := block{media: media, data: clip(utf8Text(declared, decoded), min(limit, w.room))}
+		b := block{media: media, data: clip(rejoined(declared, utf8Text(declared, decoded)), min(limit, w.room))}
 		if b.isHTML() && w.base == "" {
 			w.base = location(h)
 		}

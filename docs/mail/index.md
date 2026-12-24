@@ -65,7 +65,11 @@ declare, and those its sender set between two texts. A message of nothing but
 attached pictures shows them. Every other part is listed under the message as a
 file, and so is a picture its sender attached, shown or not. A picture appears
 in its place shortly after the text around it. One that does not decode shows
-as its alternative text, as do those past the 200 megapixels the pictures of one message may have together.
+as its alternative text, as do those past the 200 megapixels the pictures of one message may have together. In a plain text
+message web and mail addresses are links, each quote has a bar beside it, the
+signature is dimmed, and diffs, tables and drawings in characters are set in
+the monospace font; lines its sender's program broke (`format=flowed`) are
+joined.
 
 A message is drawn on the theme's paper. One that colours its text but has no
 backgrounds of its own is too: a colour that would not read there is made
