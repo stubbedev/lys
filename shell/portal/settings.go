@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -419,37 +418,24 @@ func (s *settings) watch(conn *dbus.Conn) (stop func()) {
 	}
 }
 
-// watchFiles runs changed after each burst of changes to the
-// directories holding paths, on the watcher's goroutine, until stop. A
-// directory that does not exist yet is waited for in its parent, so a
-// settings.ini written into a new gtk-4.0 directory is still seen.
+// watchFiles runs changed on the watcher's goroutine each time a file of
+// paths is made, removed or closed after writing, until stop. A file
+// whose directory does not exist yet is waited for, so a settings.ini
+// written into a new gtk-4.0 directory is still seen.
 func watchFiles(paths []string, changed func()) (stop func(), err error) {
-	w, err := fsd.New()
+	w, err := fsd.New(fsd.WithKinds(fsd.Create, fsd.Delete, fsd.CloseWrite))
 	if err != nil {
 		return nil, err
 	}
-	watched := make(map[string]bool, len(paths))
-	add := func() {
-		for _, p := range paths {
-			dir := filepath.Dir(p)
-			if watched[dir] {
-				continue
-			}
-			if err := w.Add(fsd.Literal(dir)); err != nil {
-				warnf("settings: %v", err)
-				continue
-			}
-			watched[dir] = true
+	for _, p := range paths {
+		if err := w.Add(fsd.Literal(p)); err != nil {
+			warnf("settings: %v", err)
 		}
 	}
-	add()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		followFiles(w.Events(), w.Errors(), func() {
-			add()
-			changed()
-		})
+		followFiles(w.Events(), w.Errors(), changed)
 	}()
 	return func() {
 		_ = w.Close()

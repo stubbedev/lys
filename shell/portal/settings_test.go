@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/fsd"
 
@@ -245,6 +246,42 @@ func TestWatchFilesSeesAWriteUnderGlobCharacters(t *testing.T) {
 		t.Fatal(err)
 	}
 	waittest.For(t, changed, "a change for the written settings.ini")
+}
+
+// Only the settings files count: a file beside one, or a settings file
+// still being written, changes nothing until its writer closed it.
+func TestWatchFilesSeesOnlyTheSettingsFilesOnceWritten(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "gtk-4.0")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "settings.ini")
+	changed := make(chan struct{}, 4)
+	stop, err := watchFiles([]string{path}, func() { changed <- struct{}{} })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	if err := os.WriteFile(filepath.Join(dir, "gtk.css"), []byte("*{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waittest.For(t, changed, "a change for the made settings.ini")
+	if _, err := f.WriteString("[Settings]\n"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-changed:
+		t.Error("a file beside settings.ini, or settings.ini still being written, was a change")
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	waittest.For(t, changed, "a change once settings.ini was closed")
 }
 
 func TestFollowFilesRefreshesAfterLostEvents(t *testing.T) {
