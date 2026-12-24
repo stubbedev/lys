@@ -27,6 +27,7 @@ func newPerson(t *testing.T) person {
 	p := person{home: home, config: filepath.Join(home, ".config"), stored: filepath.Join(home, "store/lys.yaml")}
 	t.Setenv("HOME", home)
 	t.Setenv(xdg.ConfigHomeEnv, p.config)
+	t.Setenv(xdg.DataHomeEnv, filepath.Join(home, ".local/share"))
 	t.Setenv(explicitFile, filepath.Join(home, "explicit.yaml"))
 	for _, path := range []string{p.stored, p.own(shellDir, "icons/a.svg"), p.own(ownDir, "x"), p.at("notes.txt"), p.at("from/" + configfile.Runtime), p.at("from/" + shellDir + "/x")} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
