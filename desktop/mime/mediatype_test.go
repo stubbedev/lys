@@ -21,7 +21,7 @@ import (
 func TestTheMediaTypesAreThoseOfTheDatabase(t *testing.T) {
 	nameless := []string{
 		mediatype.Directory, mediatype.Fifo, mediatype.Socket, mediatype.CharDevice, mediatype.BlockDevice,
-		mediatype.UTF8Text, mediatype.X11UTF8Text, mediatype.URIList, mediatype.AnyImage, mediatype.Bytes, mediatype.Form, mediatype.IPP, mediatype.Related, mediatype.MailtoLink,
+		mediatype.UTF8Text, mediatype.X11UTF8Text, mediatype.URIList, mediatype.AnyImage, mediatype.Bytes, mediatype.Form, mediatype.IPP, mediatype.Alternative, mediatype.Related, mediatype.MailtoLink,
 		// The names these had before, which are aliases there.
 		mediatype.TextXML, mediatype.AVI, mediatype.Matroska,
 	}
