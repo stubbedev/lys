@@ -189,7 +189,7 @@ func unknownFieldError(fields []fieldInfo) error {
 // step it adds to the key path, and the error beneath it.
 type pathStep interface {
 	error
-	under(path string) string
+	under(n node) node
 	cause() error
 }
 
@@ -205,7 +205,7 @@ func (e *fieldError) Error() string { return e.Key + ": " + e.Err.Error() }
 
 func (e *fieldError) Unwrap() error { return e.Err }
 
-func (e *fieldError) under(path string) string { return joinPath(path, e.Key) }
+func (e *fieldError) under(n node) node { return n.at(e.Key) }
 
 func (e *fieldError) cause() error { return e.Err }
 
@@ -216,23 +216,22 @@ type indexError struct {
 	Err   error
 }
 
-func (e *indexError) Error() string { return "[" + strconv.Itoa(e.Index) + "]: " + e.Err.Error() }
+func (e *indexError) Error() string { return itemPath("", e.Index) + ": " + e.Err.Error() }
 
 func (e *indexError) Unwrap() error { return e.Err }
 
-func (e *indexError) under(path string) string { return path + "[" + strconv.Itoa(e.Index) + "]" }
+func (e *indexError) under(n node) node { return n.item(e.Index) }
 
 func (e *indexError) cause() error { return e.Err }
 
-// failedPath is the key path under path where err arose, through the
-// value structs, maps and sequences it passed, and the error at that
-// key.
-func failedPath(path string, err error) (string, error) {
+// failedNode is the node under n where err arose, through the value structs,
+// maps and sequences it passed, and the error there.
+func failedNode(n node, err error) (node, error) {
 	var step pathStep
 	for errors.As(err, &step) {
-		path, err = step.under(path), step.cause()
+		n, err = step.under(n), step.cause()
 	}
-	return path, err
+	return n, err
 }
 
 func asFloat(v any) (float64, bool) {
@@ -245,22 +244,49 @@ func asFloat(v any) (float64, bool) {
 	return 0, false
 }
 
-// invalidType is the error for a value of the wrong type.
-func invalidType(v any, expected string) error {
-	return fmt.Errorf("invalid type: %s, expected %s", unexpected(v), expected)
+// typeError is a value of the wrong type.
+type typeError struct {
+	value    any
+	expected string
 }
+
+func (e *typeError) Error() string { return e.reads(unexpected(e.value)) }
+
+func (e *typeError) reads(got string) string {
+	return "invalid type: " + got + ", expected " + e.expected
+}
+
+// withoutValue is e with the kind of its value alone.
+func (e *typeError) withoutValue() error { return errors.New(e.reads(kindName(e.value))) }
+
+func invalidType(v any, expected string) error { return &typeError{value: v, expected: expected} }
 
 // unexpected describes a tree value for a decode error.
 func unexpected(v any) string {
+	kind := kindName(v)
 	switch t := v.(type) {
 	case bool:
-		return "boolean `" + strconv.FormatBool(t) + "`"
+		return kind + " `" + strconv.FormatBool(t) + "`"
 	case int64:
-		return "integer `" + strconv.FormatInt(t, 10) + "`"
+		return kind + " `" + strconv.FormatInt(t, 10) + "`"
 	case float64:
-		return "floating point `" + formatFloatDebug(t, 64) + "`"
+		return kind + " `" + formatFloatDebug(t, 64) + "`"
 	case string:
-		return "string " + quoteDebug(t)
+		return kind + " " + quoteDebug(t)
+	}
+	return kind
+}
+
+func kindName(v any) string {
+	switch v.(type) {
+	case bool:
+		return "boolean"
+	case int64:
+		return "integer"
+	case float64:
+		return "floating point"
+	case string:
+		return "string"
 	case []any:
 		return "sequence"
 	}

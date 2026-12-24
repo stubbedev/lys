@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/shell/service/launcheripc"
 )
@@ -241,8 +244,34 @@ func TestLocalCommands(t *testing.T) {
 	}
 }
 
-func TestListKeybindingsPrintsBothTables(t *testing.T) {
+func writeConfig(t *testing.T, settings string) {
+	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir, err := config.Dir(os.Getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTheDumpedConfigShowsNoSecret(t *testing.T) {
+	writeConfig(t, "launcher:\n  terminal: foot\n  search:\n    translate: {api-key: hunter2}\n")
+	var out bytes.Buffer
+	if code := rofi.Run(t.Context(), []string{"-dump-config"}, nil, &out, io.Discard); code != 0 {
+		t.Fatalf("code = %d", code)
+	}
+	if got := out.String(); strings.Contains(got, "hunter2") || !strings.Contains(got, "api-key: (hidden)") || !strings.Contains(got, "terminal: foot") {
+		t.Errorf("the launcher's config is shown as %s", got)
+	}
+}
+
+func TestListKeybindingsPrintsBothTables(t *testing.T) {
+	writeConfig(t, "")
 	var out bytes.Buffer
 	if code := rofi.Run(t.Context(), []string{"-list-keybindings"}, nil, &out, io.Discard); code != 0 {
 		t.Fatalf("code = %d", code)

@@ -150,18 +150,24 @@ func (a *layerApply) refuse(r refusal, err error) {
 	if a.kind == configLayer {
 		title = "invalid config value"
 	}
-	at, cause := failedPath(r.path, err)
+	field := nodeAt(r.path)
+	at, cause := failedNode(field, err)
+	if wrong, ok := errors.AsType[*typeError](cause); ok && at.secret {
+		cause = wrong.withoutValue()
+	}
 	a.sink(Diagnostic{Kind: DiagnosticError, Title: title}.
-		field("Field", at).
+		field("Field", at.path).
 		field("Error", strings.TrimSpace(cause.Error())).
-		field("Value", formatDiagnosticValue(r.value)))
-	r.err = &RuntimeValueError{Path: at, Err: cause}
+		field("Value", formatDiagnosticValue(field.masked(r.value))))
+	r.err = &RuntimeValueError{Path: at.path, Err: cause}
 	a.refused = append(a.refused, r)
 }
 
 func (a *layerApply) applyLeaf(dst reflect.Value, v any, path string, f *fieldInfo) error {
-	if a.kind == runtimeChange && f.semantic == secretType && v == maskedSecret {
-		return errMaskedSecret
+	if a.kind == runtimeChange {
+		if err := (node{path: path, typ: f.typ, secret: f.secret}).refuseMask(v); err != nil {
+			return err
+		}
 	}
 	decoded, err := decodeLeaf(dst.Type(), v)
 	if err != nil {

@@ -247,15 +247,10 @@ func TestEveryFieldNamedForWhatItRunsIsToldByItsType(t *testing.T) {
 		case reflect.Pointer, reflect.Slice, reflect.Map:
 			walk(typ.Elem())
 		case reflect.Struct:
-			if seen[typ] {
+			if seen[typ] || !tagged(typ) {
 				return
 			}
 			seen[typ] = true
-			for field := range typ.Fields() {
-				if _, tagged := field.Tag.Lookup("cfg"); !tagged {
-					return
-				}
-			}
 			for _, f := range fieldsOf(typ) {
 				holds := f.typ
 				for slices.Contains([]reflect.Kind{reflect.Pointer, reflect.Slice, reflect.Map}, holds.Kind()) {
@@ -279,4 +274,14 @@ func TestEveryFieldNamedForWhatItRunsIsToldByItsType(t *testing.T) {
 	if ran < 20 {
 		t.Errorf("only %d fields hold what lys runs", ran)
 	}
+}
+
+// tagged reports a struct whose fields are those of a config.
+func tagged(typ reflect.Type) bool {
+	for field := range typ.Fields() {
+		if _, ok := field.Tag.Lookup("cfg"); !ok {
+			return false
+		}
+	}
+	return true
 }

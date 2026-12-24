@@ -84,11 +84,11 @@ func dumpConfig(stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	v, err := svc.GetByPath("launcher")
+	launcher, err := svc.Setting("launcher")
 	if err != nil {
 		return fmt.Errorf("failed to read the launcher config: %w", err)
 	}
-	_, err = fmt.Fprintln(stdout, config.FormatGetValue(v))
+	_, err = fmt.Fprintln(stdout, launcher.Masked())
 	return err
 }
 

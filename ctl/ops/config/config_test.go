@@ -191,6 +191,16 @@ func TestListing(t *testing.T) {
 	if want := `[{"path":"modules.weather.visual-crossing-key","value":"(hidden)","source":"config"}]` + "\n"; got.Out != want {
 		t.Errorf("got %+v, want %s", got, want)
 	}
+	home(t, "launcher:\n  search:\n    ai:\n      providers:\n        gw: {type: ollama, headers: {Authorization: hunter2, X-Key: $GW_KEY}}\n")
+	const providers = config.AIProvidersPath
+	got = run(clitest.Console{}, "list", providers, "--json")
+	if want := `[{"path":"` + providers + `","value":{"gw":{"headers":{"Authorization":"(hidden)","X-Key":"$GW_KEY"},"type":"ollama"}},"source":"config"}]` + "\n"; got.Out != want {
+		t.Errorf("got %+v, want %s", got, want)
+	}
+	if got := run(clitest.Console{}, "get", providers+".gw.headers.Authorization"); got.Out != "hunter2\n" {
+		t.Errorf("got %+v, want the header that was asked for", got)
+	}
+	home(t, "")
 	clitest.Golden(t, "list.golden", run(clitest.Terminal, "list", "share-picker").Out)
 	clitest.Golden(t, "sections.golden", run(clitest.Console{}, "sections").Out)
 }

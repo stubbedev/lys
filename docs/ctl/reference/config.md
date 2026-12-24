@@ -17,7 +17,7 @@ List the settings with their values and what set them. It changes nothing.
 lysctl config list [UNDER] [OPTION]...
 ```
 
-A setting is as the desktop ships it (default), set by the config file (config), or overridden on top of it (runtime). API keys are hidden.
+A setting is as the desktop ships it (default), set by the config file (config), or overridden on top of it (runtime). API keys and the header values of an AI provider are hidden.
 
 | Argument | Meaning |
 | --- | --- |

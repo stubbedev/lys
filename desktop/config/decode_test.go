@@ -29,9 +29,9 @@ func TestAValueStructRejectsAnUnknownKey(t *testing.T) {
 	tree.set("name", "a")
 	tree.set("nam", "b")
 	_, err := decodeLeaf(reflect.TypeFor[aliasedValue](), tree)
-	at, cause := failedPath("section.value", err)
-	if at != "section.value.nam" || cause == nil || cause.Error() != "unknown field, expected `name` or `old`" {
-		t.Errorf("failed at %q with %v, want an unknown field at section.value.nam", at, cause)
+	at, cause := failedNode(node{path: "section.value"}, err)
+	if at.path != "section.value.nam" || cause == nil || cause.Error() != "unknown field, expected `name` or `old`" {
+		t.Errorf("failed at %q with %v, want an unknown field at section.value.nam", at.path, cause)
 	}
 }
 
@@ -83,10 +83,10 @@ func TestAValidListAndMapDecodeWithoutADiagnostic(t *testing.T) {
 	}
 }
 
-func TestFailedPathRendersEachStepItPassed(t *testing.T) {
+func TestFailedNodeRendersEachStepItPassed(t *testing.T) {
 	err := &fieldError{Key: "list", Err: &indexError{Index: 2, Err: &fieldError{Key: "key", Err: errors.New("bad")}}}
-	at, cause := failedPath("section", err)
-	if at != "section.list[2].key" || cause == nil || cause.Error() != "bad" {
-		t.Errorf("failed at %q with %v, want section.list[2].key: bad", at, cause)
+	at, cause := failedNode(node{path: "section"}, err)
+	if at.path != "section.list[2].key" || cause == nil || cause.Error() != "bad" {
+		t.Errorf("failed at %q with %v, want section.list[2].key: bad", at.path, cause)
 	}
 }

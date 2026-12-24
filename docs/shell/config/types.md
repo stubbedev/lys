@@ -799,7 +799,7 @@ config text is never shell-expanded.
 |---|---|
 | `type` | Type: `anthropic`, `openai`, an OpenAI-compatible endpoint (`openai-compat`) or local Ollama (`ollama`). |
 | `base-url` | Base URL of the endpoint; empty uses the type's default, except `openai-compat`, which needs one. |
-| `headers` | Extra HTTP headers sent with every request. |
+| `headers` | Extra HTTP headers sent with every request. A value is hidden where an API key is. |
 | `discover-models` | Discover the provider's models when models are listed. |
 | `models` | Models known for this provider. |
 | `default-model` | Default model id for this provider; empty uses the first. |

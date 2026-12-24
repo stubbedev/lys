@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/lazy"
 )
 
 // Secrets from .env files: `.env` and `.*.env` in the config directory
@@ -99,6 +101,12 @@ func parseEnvLine(line string) (key, value string, ok bool) {
 	}
 	return key, value, key != ""
 }
+
+var variableReference = lazy.Regexp{Pattern: `^\$[A-Za-z_][A-Za-z0-9_]*$`}
+
+// namesVariable reports a secret that is the name of an environment variable
+// and nothing else.
+func namesVariable(value string) bool { return variableReference.Get().MatchString(value) }
 
 // ResolveSecret resolves a "$NAME" config value from the environment;
 // any other value is literal. An unset variable is (_, false) and logs a

@@ -31,8 +31,10 @@ func closed(t reflect.Type) bool {
 	return (t.Implements(marshalerType) || reflect.PointerTo(t).Implements(marshalerType)) && !t.Implements(openMarshalerType)
 }
 
-func (AIBackendList) configFields()     {}
-func (LauncherAIBackend) configFields() {}
+func (AIBackendList) configFields()      {}
+func (LauncherAIBackend) configFields()  {}
+func (AIProviderList) configFields()     {}
+func (LauncherAIProvider) configFields() {}
 
 // execution is how lys runs what a string holds.
 type execution int
@@ -140,7 +142,7 @@ func walkCommands(v reflect.Value, path string, as execution, yield func(command
 		return v.IsNil() || walkCommands(v.Elem(), path, as, yield)
 	case reflect.Slice:
 		for i := range v.Len() {
-			if !walkCommands(v.Index(i), (&indexError{Index: i}).under(path), as, yield) {
+			if !walkCommands(v.Index(i), itemPath(path, i), as, yield) {
 				return false
 			}
 		}

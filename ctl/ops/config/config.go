@@ -51,7 +51,7 @@ func list(on op.Service[settings]) op.Operation {
 	return op.New(on, op.Spec[settings, listParams, []Setting]{
 		Verb: "list", Effect: op.Read,
 		Summary: "List the settings with their values and what set them",
-		Help:    "A setting is as the desktop ships it (default), set by the config file (config), or overridden on top of it (runtime). API keys are hidden.",
+		Help:    "A setting is as the desktop ships it (default), set by the config file (config), or overridden on top of it (runtime). API keys and the header values of an AI provider are hidden.",
 		Params: func(p *listParams) []op.Param {
 			return []op.Param{op.OptionalArg("under", &p.Under, "Only the settings of this section").Completing(sectionCandidates)}
 		},

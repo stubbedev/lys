@@ -67,7 +67,9 @@ and `config_reset_all`. The dialog shows the whole value.
 
 `config_get` answers an API key as `(hidden)`, on its own and in its section, while
 `$NAME` stays. `config_set` refuses `(hidden)` as an API key, so that a section that
-was read and set again does not lose the one it has: leave the key out. The result of
+was read and set again does not lose the one it has: leave the key out. The header
+values of an AI provider are hidden likewise, their names are not. The providers are
+one value, so `config_set` of them takes every header value itself. The result of
 `config_set` and `config_reset` tells what of a change had no effect, such as a key of
 a section that lys no longer has.
 

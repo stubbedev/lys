@@ -30,6 +30,8 @@ import (
 //	                  type an editor and the schema name it by
 //	program           lys runs the strings of this field, or gives them to
 //	                  what it runs, as it does those of a type=Program
+//	secret            the strings of this field are secrets, as those of a
+//	                  type=Secret are
 //
 // `cfg:"-"` marks an exported field that is not part of the schema.
 // Every exported field of a schema struct carries one of the two; the
@@ -72,6 +74,7 @@ type fieldInfo struct {
 	noI18n     bool
 	semantic   string
 	runs       execution
+	secret     bool
 	typ        reflect.Type
 	// goName is the Go field name, for docs lookup.
 	goName string
@@ -162,9 +165,11 @@ func collectFields(t reflect.Type, prefix []int) []fieldInfo {
 				if !ok || !isPlainString(sf.Type) && !encodesAsString(sf.Type) {
 					panic(fmt.Sprintf("config: %s.%s: type=%s needs a declared semantic string type on a string field", t.Name(), sf.Name, value))
 				}
-				info.semantic, info.runs = value, max(info.runs, declared.runs)
+				info.semantic, info.runs, info.secret = value, max(info.runs, declared.runs), info.secret || declared.secret
 			case "program":
 				info.runs = asProgram
+			case "secret":
+				info.secret = true
 			default:
 				panic(fmt.Sprintf("config: %s.%s: unknown cfg option %q", t.Name(), sf.Name, name))
 			}

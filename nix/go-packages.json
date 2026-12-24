@@ -17916,6 +17916,7 @@
     ],
     "testExternal": [
       "bytes",
+      "path/filepath",
       "reflect",
       "testing",
       "time"

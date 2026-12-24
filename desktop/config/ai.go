@@ -52,8 +52,9 @@ type LauncherAIProvider struct {
 	// Base URL of the endpoint; empty uses the type's default, except
 	// `openai-compat`, which needs one.
 	BaseURL string `cfg:"base-url"`
-	// Extra HTTP headers sent with every request.
-	Headers map[string]string `cfg:"headers"`
+	// Extra HTTP headers sent with every request. A value is hidden where an
+	// API key is.
+	Headers map[string]string `cfg:"headers,secret"`
 	// Discover the provider's models when models are listed.
 	DiscoverModels bool `cfg:"discover-models"`
 	// Models known for this provider.

@@ -738,7 +738,7 @@ var schemaDocs = [...]schemaDocEntry{
 	{"LauncherAIProvider.BaseURL", "Base URL of the endpoint; empty uses the type's default, except\n`openai-compat`, which needs one."},
 	{"LauncherAIProvider.DefaultModel", "Default model id for this provider; empty uses the first."},
 	{"LauncherAIProvider.DiscoverModels", "Discover the provider's models when models are listed."},
-	{"LauncherAIProvider.Headers", "Extra HTTP headers sent with every request."},
+	{"LauncherAIProvider.Headers", "Extra HTTP headers sent with every request. A value is hidden where an\nAPI key is."},
 	{"LauncherAIProvider.Kind", "Kind, URL and Model are the old field names of Type, BaseURL and\nDefaultModel, filled from the same values for existing readers."},
 	{"LauncherAIProvider.Models", "Models known for this provider."},
 	{"LauncherAIProvider.Name", "Name is the provider id, kept for the launcher's former list shape\nand code that still reads it. It is not a config file key: the id is\nthe key in `launcher.search.ai.providers`."},

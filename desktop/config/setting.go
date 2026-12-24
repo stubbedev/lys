@@ -1,11 +1,6 @@
 package config
 
-import (
-	"errors"
-	"slices"
-	"strings"
-	"sync"
-)
+import "strings"
 
 // Setting is the value at a dot path as a person reads it: a float has
 // no more digits than its field holds.
@@ -70,50 +65,10 @@ func (s Setting) Inline() string {
 	return s.String()
 }
 
-const (
-	secretType   = "Secret"
-	maskedSecret = "(hidden)"
-)
-
-// errMaskedSecret keeps a section that was read with Masked from putting the
-// mask in the place of its secret.
-var errMaskedSecret = errors.New(maskedSecret + " stands for the secret that is set; leave it out to keep that one")
-
-var secretPaths = sync.OnceValue(func() []string {
-	return slices.DeleteFunc(LeafPaths(), func(path string) bool {
-		m, _ := Field(path)
-		return m.Type != secretType
-	})
-})
-
-// Masked is the setting to show where nobody asked for a secret: one
-// written into the config is hidden, and the name of an environment
-// variable that holds it is not.
+// Masked is the setting without the secrets it holds.
 func (s Setting) Masked() Setting {
-	for _, path := range secretPaths() {
-		if path == s.path {
-			s.value = maskAt(s.value, nil)
-		} else if below, ok := strings.CutPrefix(path, s.path+"."); ok {
-			s.value = maskAt(s.value, strings.Split(below, "."))
-		}
-	}
+	s.value = nodeAt(s.path).masked(s.value)
 	return s
-}
-
-func maskAt(v any, below []string) any {
-	switch t := v.(type) {
-	case string:
-		if t != "" && !strings.HasPrefix(t, "$") {
-			return maskedSecret
-		}
-	case *table:
-		if child, ok := t.get(below[0]); ok {
-			t = cloneTable(t)
-			t.set(below[0], maskAt(child, below[1:]))
-			return t
-		}
-	}
-	return v
 }
 
 // ParseSetting reads text as a value for the setting at a dot path. A
