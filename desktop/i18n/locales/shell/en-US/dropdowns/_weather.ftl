@@ -39,6 +39,7 @@ dropdown-weather-loading = Fetching weather data...
 dropdown-weather-error-title = Unable to Load Weather
 dropdown-weather-error-api-key = { $provider } requires an API key.
 dropdown-weather-error-key-variable = { $provider } requires an API key, but the environment variable { $variable } is not set.
+dropdown-weather-error-key-refused = { $provider } refused the API key.
 dropdown-weather-coordinates = { $latitude }°, { $longitude }°
 dropdown-weather-error-network = Cannot reach the weather service.
 dropdown-weather-error-rate-limit = Too many requests. Try again later.

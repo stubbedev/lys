@@ -206,8 +206,8 @@ func TestHTTPStatusesMapToTheirErrors(t *testing.T) {
 		{429, openAccess, ErrRateLimited, true},
 		{503, openAccess, ErrOther, true},
 		{404, openAccess, ErrOther, false},
-		{401, keyedAccess, ErrAPIKeyMissing, false},
-		{403, keyedAccess, ErrAPIKeyMissing, false},
+		{401, keyedAccess, ErrKeyRefused, false},
+		{403, keyedAccess, ErrKeyRefused, false},
 		// Open-Meteo has no key: its 401 is an ordinary status error.
 		{401, openAccess, ErrOther, false},
 	} {

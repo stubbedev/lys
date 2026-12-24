@@ -143,6 +143,9 @@ func TestWeatherErrorTextNamesTheCause(t *testing.T) {
 	if got := weatherErrorText(unset); !strings.Contains(got, variable) || !strings.Contains(got, unset.Provider) {
 		t.Errorf("a key whose variable is not set = %q", got)
 	}
+	if got := weatherErrorText(weather.Status{Kind: weather.Failed, Error: weather.ErrKeyRefused, Provider: "weatherapi"}); got != i18n.T("dropdown-weather-error-key-refused", i18n.Str("provider", "weatherapi")) {
+		t.Errorf("a refused key = %q", got)
+	}
 	if got := weatherErrorText(weather.Status{Kind: weather.Failed, Error: weather.ErrNetwork}); got != i18n.T("dropdown-weather-error-network") {
 		t.Errorf("network = %q", got)
 	}

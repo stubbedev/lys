@@ -14,6 +14,7 @@ const (
 	ErrOther ErrorKind = iota
 	ErrAPIKeyMissing
 	ErrKeyVariableUnset
+	ErrKeyRefused
 	ErrNetwork
 	ErrRateLimited
 )
@@ -71,6 +72,10 @@ func rateLimited(provider string) *Error {
 
 func apiKeyMissing(provider string) *Error {
 	return &Error{Kind: ErrAPIKeyMissing, Provider: provider, msg: provider + " requires an API key in config"}
+}
+
+func keyRefused(provider string, status int) *Error {
+	return &Error{Kind: ErrKeyRefused, Provider: provider, Status: status, msg: fmt.Sprintf("%s refused the API key with HTTP %d", provider, status)}
 }
 
 func keyVariableUnset(provider, variable string) *Error {
