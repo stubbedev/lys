@@ -18,7 +18,11 @@ const (
 	exitOffMainThread  = 11
 )
 
+// probeMainThread reports whether the main goroutine still runs on the main
+// thread once others wanted it. On one processor, the thread that the main
+// goroutine blocks on runs the goroutine started last, which keeps it.
 func probeMainThread(mode string) int {
+	runtime.GOMAXPROCS(1)
 	releaseMainThreadUnlessWorker(mode)
 	for range 8 {
 		captured := make(chan struct{})
