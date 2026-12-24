@@ -16,7 +16,7 @@ import (
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
-type served struct{ deleted []int64 }
+type served struct{ deleted dbustest.Var[[]int64] }
 
 func (*served) Accounts() ([]mailapi.Account, *dbus.Error) {
 	return []mailapi.Account{{ID: "work", Name: "Work", Address: "ann@work.example", State: mailapi.StateOnline}}, nil
@@ -38,7 +38,7 @@ func (s *served) Delete(ids []int64) *dbus.Error {
 	if slices.Contains(ids, 9) {
 		return dbusx.Refuse(fmt.Errorf("%w: 9", mailapi.ErrNoSuchMessage))
 	}
-	s.deleted = ids
+	s.deleted.Store(ids)
 	return nil
 }
 
@@ -144,7 +144,7 @@ func TestTheServicesOverTheBus(t *testing.T) {
 	if got := clitest.Run(Noun(connections), "mail", "list", "-a", "work", "-n", "900"); got.Status != 2 {
 		t.Errorf("a limit the service refuses: %+v", got)
 	}
-	if !slices.Equal(methods.deleted, []int64{12}) {
-		t.Errorf("deleted %v", methods.deleted)
+	if deleted := methods.deleted.Load(); !slices.Equal(deleted, []int64{12}) {
+		t.Errorf("deleted %v", deleted)
 	}
 }
