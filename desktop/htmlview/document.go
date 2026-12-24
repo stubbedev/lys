@@ -128,7 +128,7 @@ func Prepare(ctx context.Context, src Source, host Host, at Viewport) (*Document
 		return nil, err
 	}
 	d.reflowing = d.asIs()
-	d.page.ReleaseWorkspace()
+	d.page.TrimWorkspace()
 	return d, nil
 }
 

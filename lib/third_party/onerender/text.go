@@ -1053,7 +1053,7 @@ func isRTLNativeRune(r rune) bool {
 }
 
 // maxShapeMemoGlyphs is how many shaped glyphs a page that is not laid out
-// whole again keeps for its edits ([Page.ReleaseWorkspace]).
+// whole again keeps for its edits ([Page.TrimWorkspace]).
 const maxShapeMemoGlyphs = 1 << 16
 
 // minShapeMemo is how many texts the memo holds before a layout lets go of

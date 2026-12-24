@@ -142,7 +142,7 @@ func (d *Document) landLayout() (bool, error) {
 		d.pictures.change()
 	}
 	err := errors.Join(d.take(before), d.restart())
-	d.page.ReleaseWorkspace()
+	d.page.TrimWorkspace()
 	return true, err
 }
 

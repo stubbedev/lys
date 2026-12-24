@@ -46,8 +46,8 @@ const (
 
 type opened struct {
 	envelope    mailapi.Envelope
+	form        bodyview.Form
 	doc         *htmlview.Document
-	remote      []string
 	attachments []mailapi.Attachment
 }
 
@@ -211,12 +211,16 @@ func (r *reader) show(id int64, subj string) {
 	at := showing{id: id, subject: subj, gen: r.gen, layout: bodyview.Layout{
 		Look: htmlwidget.LookOf(widget.Current(), r.c.cfg.Scale), Host: htmlview.Host{Fonts: r.c.cfg.Fonts, Memory: &r.mem}, At: r.page.Viewport(),
 	}}
-	if o, ok := r.shown.get(id); ok {
+	o, kept := r.shown.get(id)
+	if kept && o.doc != nil {
 		r.land(at, o)
 		return
 	}
 	snippet := snippetOf(r.c.messages.rows, id)
 	off(r.c, func(ctx context.Context) (opened, error) {
+		if kept {
+			return r.layOut(ctx, at, o)
+		}
 		return r.open(ctx, at, snippet)
 	}, func(o opened, err error) {
 		if err != nil {
@@ -225,7 +229,7 @@ func (r *reader) show(id int64, subj string) {
 			}
 			return
 		}
-		r.shown.put(id, o)
+		r.shown.put(id, o, r.current)
 		if at.gen == r.gen {
 			r.land(at, o)
 		}
@@ -239,7 +243,7 @@ func (r *reader) land(at showing, o opened) {
 	r.page.SetOffset(0, 0)
 	r.attach(at.id, o.attachments)
 	r.c.markRead(at.id)
-	if len(o.remote) > 0 {
+	if len(o.form.Remote()) > 0 {
 		r.withRemote(at.id, o)
 	}
 }
@@ -249,7 +253,7 @@ func (r *reader) land(at showing, o opened) {
 func (r *reader) withRemote(id int64, o opened) {
 	mail := r.c.cfg.Mail
 	off(r.c, func(ctx context.Context) (map[string][]byte, error) {
-		f, err := mail.RemotePictures(ctx, id, o.remote)
+		f, err := mail.RemotePictures(ctx, id, o.form.Remote())
 		if err != nil {
 			return nil, err
 		}
@@ -257,8 +261,7 @@ func (r *reader) withRemote(id int64, o opened) {
 		return bodyview.Pictures(ctx, f)
 	}, func(pictures map[string][]byte, err error) {
 		if err == nil {
-			o.remote = nil
-			r.shown.put(id, o)
+			r.shown.complete(id, o.form.With(pictures))
 		}
 		if err := errors.Join(err, o.doc.Supply(pictures)); err != nil {
 			r.c.cfg.Log.Printf("mail: message %d: its remote pictures: %v", id, err)
@@ -278,18 +281,30 @@ func (r *reader) open(ctx context.Context, at showing, snippet string) (opened, 
 		return opened{}, r.unshown(ctx, mail, at.id, snippet, err)
 	}
 	defer func() { _ = shown.Message.Close() }()
-	laid, err := bodyview.Display(ctx, shown.Message, shown.Remote, at.layout)
+	form, err := bodyview.Read(shown.Message, shown.Remote)
 	if err != nil {
 		return opened{}, r.unshown(ctx, mail, at.id, snippet, &undrawn{err})
+	}
+	o, err := r.layOut(ctx, at, opened{form: form, attachments: shown.Attachments})
+	if err != nil {
+		return opened{}, r.unshown(ctx, mail, at.id, snippet, err)
+	}
+	if o.envelope, err = mail.Envelope(ctx, at.id); err != nil {
+		return opened{}, r.unshown(ctx, mail, at.id, snippet, fmt.Errorf("message %d: its envelope: %w", at.id, err))
+	}
+	return o, nil
+}
+
+func (r *reader) layOut(ctx context.Context, at showing, o opened) (opened, error) {
+	laid, err := o.form.LayOut(ctx, at.layout)
+	if err != nil {
+		return opened{}, &undrawn{err}
 	}
 	if laid.LayoutErr != nil {
 		r.c.cfg.Log.Printf("mail: message %d shows the beginning of its text: %v", at.id, laid.LayoutErr)
 	}
-	env, err := mail.Envelope(ctx, at.id)
-	if err != nil {
-		return opened{}, r.unshown(ctx, mail, at.id, snippet, fmt.Errorf("message %d: its envelope: %w", at.id, err))
-	}
-	return opened{envelope: env, doc: laid.Document, remote: shown.Remote, attachments: shown.Attachments}, nil
+	o.doc = laid.Document
+	return o, nil
 }
 
 func snippetOf(rows []msgRow, id int64) string {

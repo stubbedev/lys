@@ -94,12 +94,14 @@ func (d *Document) Close() error {
 	return errors.Join(d.Drop(), d.pictures.bench.rest())
 }
 
-// Drop lets go of every tile drawn of the document and every picture
-// decoded of it, and frees the memory they lie in: at once, but for what a
-// decode under way works in, which is freed as it ends. The document draws
-// and decodes again into new memory.
+// Drop lets go of every tile drawn of the document, every picture decoded of
+// it and what it was laid out with, for a document that no longer shows, and
+// frees the memory they lie in: at once, but for what a decode under way works
+// in, which is freed as it ends. The document draws and decodes again into new
+// memory.
 func (d *Document) Drop() error {
 	d.forget()
+	d.page.ReleaseWorkspace()
 	errs := []error{d.pictures.drop()}
 	for k, t := range d.tiles {
 		errs = append(errs, d.free(t))

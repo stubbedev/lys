@@ -628,14 +628,18 @@ func (p *Page) ReleaseLayout() {
 	}
 }
 
-// ReleaseWorkspace frees what a page of much text keeps besides its last
-// layout, which stays as it is: the working memory of that layout and the text
-// it shaped, for a host that does not expect to lay the page out whole again
-// soon.
-func (p *Page) ReleaseWorkspace() {
-	if p.ts.memoGlyphs <= maxShapeMemoGlyphs {
-		return
+// TrimWorkspace is ReleaseWorkspace for a page of much text, and leaves one of
+// little what its next layout is made with.
+func (p *Page) TrimWorkspace() {
+	if p.ts.memoGlyphs > maxShapeMemoGlyphs {
+		p.ReleaseWorkspace()
 	}
+}
+
+// ReleaseWorkspace frees what the page keeps besides its last layout: the
+// working memory of that layout and the text it shaped, for a host that does
+// not expect to lay the page out whole again soon.
+func (p *Page) ReleaseWorkspace() {
 	shaped := p.ts.shaped
 	p.ts = newTextState()
 	p.ts.shaped = shaped

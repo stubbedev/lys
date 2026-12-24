@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/htmlview"
@@ -60,7 +61,11 @@ func File(ctx context.Context, r io.Reader, l Layout) (Message, error) {
 	if err != nil {
 		return Message{}, fmt.Errorf("bodyview: %w", err)
 	}
-	m, err := display(ctx, d.Message, nil, l)
+	f, err := formOf(d.Message, nil)
+	if err != nil {
+		return Message{}, err
+	}
+	m, err := f.LayOut(ctx, l)
 	m.Attachments = d.Attachments
 	return m, err
 }
@@ -82,16 +87,55 @@ func Attachment(ctx context.Context, r io.Reader, part string) ([]byte, error) {
 	})
 }
 
-// Display lays out a message in the display form lys-mail shows its
-// messages in (body.Show), reading at most body.MaxDisplay bytes of it
-// from r. The document leaves room for its remote pictures, at the addresses
-// remote, until its Supply is given them as Pictures reads them.
-func Display(ctx context.Context, r io.Reader, remote []string, l Layout) (Message, error) {
+// Form is a message in the display form lys-mail shows its messages in
+// (body.Show), read and not laid out.
+type Form struct {
+	shown  body.Shown
+	remote []string
+	size   int
+}
+
+// Read reads the display form of a message, at most body.MaxDisplay bytes of
+// it from r, whose remote pictures are at the addresses remote.
+func Read(r io.Reader, remote []string) (Form, error) {
 	raw, err := readCapped(r, body.MaxDisplay)
 	if err != nil {
-		return Message{}, err
+		return Form{}, err
 	}
-	return display(ctx, raw, remote, l)
+	return formOf(raw, remote)
+}
+
+func formOf(raw []byte, remote []string) (Form, error) {
+	shown, err := body.ReadDisplay(raw)
+	if err != nil {
+		return Form{}, fmt.Errorf("bodyview: %w", err)
+	}
+	return Form{shown: shown, remote: remote, size: len(raw)}, nil
+}
+
+// Remote are the addresses of the remote pictures that are still to come.
+func (f Form) Remote() []string { return f.remote }
+
+// Size is how many bytes the form holds.
+func (f Form) Size() int { return f.size }
+
+// With is the form with its remote pictures as Pictures reads them: one that
+// is not in pictures shows as its alternative text.
+func (f Form) With(pictures map[string][]byte) Form {
+	f.remote = nil
+	s, ok := f.shown.(body.Markup)
+	if !ok {
+		return f
+	}
+	all := make(map[string][]byte, len(s.Pictures)+len(pictures))
+	maps.Copy(all, s.Pictures)
+	for url, data := range pictures {
+		all[url] = data
+		f.size += len(data)
+	}
+	s.Pictures = all
+	f.shown = s
+	return f
 }
 
 // Pictures are the remote pictures lys-mail fetched of a message in the
@@ -140,17 +184,15 @@ func guarded[T any](ctx context.Context, show func(context.Context) (T, error)) 
 	return show(ctx)
 }
 
-func display(ctx context.Context, raw []byte, remote []string, l Layout) (Message, error) {
-	shown, err := body.ReadDisplay(raw)
-	if err != nil {
-		return Message{}, fmt.Errorf("bodyview: %w", err)
-	}
-	return laidOut(ctx, shown, func(ctx context.Context, shown body.Shown) (*htmlview.Document, error) {
+// LayOut lays the message out. The document leaves room for the remote
+// pictures that are to come, until its Supply is given them.
+func (f Form) LayOut(ctx context.Context, l Layout) (Message, error) {
+	return laidOut(ctx, f.shown, func(ctx context.Context, shown body.Shown) (*htmlview.Document, error) {
 		src, err := Source(shown, l.Look)
 		if err != nil {
 			return nil, err
 		}
-		for i := range remote {
+		for i := range f.remote {
 			src.ToCome = append(src.ToCome, body.RemotePicture(i))
 		}
 		return htmlview.Prepare(ctx, src, l.Host, l.At)

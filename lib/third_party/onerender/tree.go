@@ -129,6 +129,9 @@ func (t *Tree) noteLimit(msg string) {
 // Live returns the number of nodes in use: made and not yet freed.
 func (t *Tree) Live() int { return t.live }
 
+// TextBytes returns the length of the text of those nodes.
+func (t *Tree) TextBytes() int { return t.textBytes }
+
 func (t *Tree) alloc(n node) NodeID {
 	t.live++
 	t.textBytes += len(n.text)

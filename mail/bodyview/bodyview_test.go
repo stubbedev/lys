@@ -153,15 +153,46 @@ func TestAnAttachmentTheMessageDoesNotHoldIsRefused(t *testing.T) {
 	}
 }
 
+func readAndLaidOut(r io.Reader, l Layout) (Message, error) {
+	f, err := Read(r, nil)
+	if err != nil {
+		return Message{}, err
+	}
+	return f.LayOut(context.Background(), l)
+}
+
+func TestAFormTakesItsRemotePicturesAndIsThenWhole(t *testing.T) {
+	remote := []string{"https://pics.example/a.png", "https://pics.example/b.png"}
+	d, err := body.Show([]byte("Content-Type: text/html\r\n\r\n<img src=\"" + remote[0] + "\"><img src=\"" + remote[1] + "\">"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := Read(bytes.NewReader(d.Message), d.Remote)
+	if err != nil || !slices.Equal(f.Remote(), remote) || f.Size() != len(d.Message) {
+		t.Fatalf("the form awaits %q in %d bytes, %v, want %q in %d", f.Remote(), f.Size(), err, remote, len(d.Message))
+	}
+	picture := []byte("a picture")
+	whole := f.With(map[string][]byte{body.RemotePicture(1): picture})
+	if len(whole.Remote()) != 0 || whole.Size() != f.Size()+len(picture) {
+		t.Errorf("with its pictures the form awaits %q in %d bytes", whole.Remote(), whole.Size())
+	}
+	if shown := whole.shown.(body.Markup).Pictures; len(shown) != 1 || string(shown[body.RemotePicture(1)]) != string(picture) {
+		t.Errorf("the form's pictures are %q", shown)
+	}
+	if len(f.Remote()) != len(remote) || len(f.shown.(body.Markup).Pictures) != 0 {
+		t.Error("the form it was made of changed")
+	}
+}
+
 func TestADisplayMessageIsLaidOutAndAnythingElseIsRefused(t *testing.T) {
 	d, err := body.Show([]byte(htmlMessage))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Display(context.Background(), bytes.NewReader(d.Message), nil, layout(t)); err != nil {
+	if _, err := readAndLaidOut(bytes.NewReader(d.Message), layout(t)); err != nil {
 		t.Errorf("the display form: %v", err)
 	}
-	if _, err := Display(context.Background(), strings.NewReader(htmlMessage), nil, layout(t)); !errors.Is(err, body.ErrNoDisplay) {
+	if _, err := readAndLaidOut(strings.NewReader(htmlMessage), layout(t)); !errors.Is(err, body.ErrNoDisplay) {
 		t.Errorf("a message not in display form: %v, want ErrNoDisplay", err)
 	}
 }

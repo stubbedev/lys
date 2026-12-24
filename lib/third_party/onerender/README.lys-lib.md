@@ -215,9 +215,10 @@ their styles; `Page.MediaState` names them alone. A new device pixel ratio loads
 document again under the options it had.
 `text.go`: the shaped text of the last two layouts is kept however long it
 is, not 65536 glyphs in texts of 512 bytes, so a new width shapes nothing
-again. `page.go`: `Page.ReleaseWorkspace` lets go of that, and of the working
+again. `page.go`: `Page.TrimWorkspace` lets go of that, and of the working
 memory of a long text's layout, once a host has the layout it wants: 1 MB of
-text in a `pre` then holds 96 MB, not 328.
+text in a `pre` then holds 96 MB, not 328. `Page.ReleaseWorkspace` does so
+whatever the text, for a page that no longer shows (#1195).
 `paint.go`, `paint_box.go`: `PaintOptions.DevicePixelRatio` paints a page at
 another scale than it is laid out for.
 `anim_engine.go`, `page_sync.go`, `page.go`: with `Options.NoMotion` a
@@ -261,3 +262,12 @@ directions (#1180, #1181).
 `parseBorderImage` reads the longhands alone and the code that read the
 declared shorthand again (`style_declared.go`, `style_relunits.go`,
 `style_shorthand_text.go`) is gone (#1206).
+
+### Styles shared inside tables
+
+`style_share.go`, `page_sync.go`: `table`, `center`, `font` and `img` share
+their computed style with those that look the same, and so does the first
+of each look, so a message of layout tables holds a style for each look
+and not for each element (#1211). Whether a value is the user agent's is
+part of what is the same, for an attribute gives way to an author's
+declaration only (#1210).

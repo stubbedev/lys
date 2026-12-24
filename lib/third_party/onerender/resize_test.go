@@ -140,10 +140,16 @@ func TestAnotherWidthShapesNoTextAgain(t *testing.T) {
 }
 
 func TestAPageKeepsTheWorkspaceOfALayoutOnlyWhereItIsSmall(t *testing.T) {
-	for _, c := range []struct {
+	const few, many = 10, maxShapeMemoGlyphs / 100
+	for name, c := range map[string]struct {
 		paragraphs int
+		free       func(*Page)
 		kept       bool
-	}{{10, true}, {maxShapeMemoGlyphs / 100, false}} {
+	}{
+		"little text, trimmed":  {few, (*Page).TrimWorkspace, true},
+		"little text, released": {few, (*Page).ReleaseWorkspace, false},
+		"much text, trimmed":    {many, (*Page).TrimWorkspace, false},
+	} {
 		var html strings.Builder
 		for i := range c.paragraphs {
 			html.WriteString("<p>paragraph " + strconv.Itoa(i) + strings.Repeat(" of text to shape", 10) + "</p>")
@@ -154,15 +160,15 @@ func TestAPageKeepsTheWorkspaceOfALayoutOnlyWhereItIsSmall(t *testing.T) {
 			t.Fatal(err)
 		}
 		layouts := p.LayoutCount()
-		p.ReleaseWorkspace()
+		c.free(p)
 		if kept := len(p.ts.memo) > 0 || p.lctx != nil || p.paras != nil; kept != c.kept {
-			t.Errorf("a page of %d paragraphs keeps the workspace of its layout: %v, want %v", c.paragraphs, kept, c.kept)
+			t.Errorf("%s, a page keeps the workspace of its layout: %v, want %v", name, kept, c.kept)
 		}
 		if err := p.Paint(&after, PaintOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		if p.LayoutCount() != layouts || !slices.EqualFunc(before.Items(), after.Items(), func(a, b Item) bool { return a.Rect == b.Rect && a.Kind == b.Kind }) {
-			t.Errorf("a page of %d paragraphs is laid out or painted otherwise after", c.paragraphs)
+			t.Errorf("%s, a page is laid out or painted otherwise after", name)
 		}
 	}
 }
