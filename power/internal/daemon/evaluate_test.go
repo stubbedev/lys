@@ -12,12 +12,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
-	"github.com/stubbedev/lys/lib/inotify"
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/device"
@@ -432,21 +432,22 @@ func TestASettledEvaluationReadsEachAttributeAndKnobOnce(t *testing.T) {
 }
 
 // opens counts how often work opens each file and directory under trees, by
-// its name under the root.
+// its name under the root. It reads inotify itself: fsd reports no opens of
+// directories.
 func (l laptop) opens(work func(), trees ...string) map[string]int {
 	l.t.Helper()
-	watch, err := inotify.New()
+	fd, err := unix.InotifyInit1(unix.IN_CLOEXEC)
 	if err != nil {
 		l.t.Fatal(err)
 	}
-	defer func() { _ = watch.Close() }()
-	const opened, last = unix.IN_OPEN, "last"
-	dirs := map[inotify.Descriptor]string{}
+	defer func() { _ = unix.Close(fd) }()
+	const last = "last"
+	dirs := map[int32]string{}
 	add := func(dir string) error {
 		// The kernel merges equal events in a row: the closes keep two
 		// opens of one file apart.
-		wd, err := watch.Add(filepath.Join(l.root, dir), opened|unix.IN_CLOSE)
-		dirs[wd] = dir
+		wd, err := unix.InotifyAddWatch(fd, filepath.Join(l.root, dir), unix.IN_OPEN|unix.IN_CLOSE)
+		dirs[int32(wd)] = dir
 		return err
 	}
 	for _, tree := range trees {
@@ -468,19 +469,24 @@ func (l laptop) opens(work func(), trees ...string) map[string]int {
 	l.write(last, "")
 	counting := false
 	counts := map[string]int{}
+	buf := make([]byte, 64*(unix.SizeofInotifyEvent+unix.NAME_MAX+1))
 	for {
-		events, err := watch.Read()
+		n, err := unix.Read(fd, buf)
 		if err != nil {
 			l.t.Fatal(err)
 		}
-		for e := range events {
-			if e.Lost() {
+		for read := buf[:n]; len(read) >= unix.SizeofInotifyEvent; {
+			e := (*unix.InotifyEvent)(unsafe.Pointer(&read[0]))
+			end := unix.SizeofInotifyEvent + int(e.Len)
+			raw, _, _ := bytes.Cut(read[unix.SizeofInotifyEvent:end], []byte{0})
+			read = read[end:]
+			if e.Mask&unix.IN_Q_OVERFLOW != 0 {
 				l.t.Fatal("the kernel dropped events")
 			}
-			if e.Mask&opened == 0 || len(e.Name) == 0 {
+			if e.Mask&unix.IN_OPEN == 0 || len(raw) == 0 {
 				continue
 			}
-			name := filepath.Join(dirs[e.Watch], string(e.Name))
+			name := filepath.Join(dirs[e.Wd], string(raw))
 			switch {
 			case name == last:
 				return counts

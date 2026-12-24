@@ -8,13 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdtest"
-	"github.com/stubbedev/lys/lib/inotify"
 	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -119,27 +118,27 @@ func TestAnUnknownSettingIsAUsageErrorNamingIt(t *testing.T) {
 func TestListPagesOpensNoConfigFile(t *testing.T) {
 	noSession(t)
 	home := os.Getenv(xdg.ConfigHomeEnv)
-	watch, err := inotify.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = watch.Close() })
-	for _, dir := range []string{home, filepath.Join(home, identity.Name), filepath.Join(home, wmipc.Program)} {
+	dirs := []string{home, filepath.Join(home, identity.Name), filepath.Join(home, wmipc.Program)}
+	patterns := make([]string, 0, len(dirs))
+	for _, dir := range dirs {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("{}\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := watch.Add(dir, unix.IN_OPEN|unix.IN_ACCESS); err != nil {
-			t.Fatal(err)
-		}
+		patterns = append(patterns, fsd.Literal(dir)+"/*")
 	}
+	watch, err := fsd.New(fsd.WithPaths(patterns...), fsd.WithKinds(fsd.Open), fsd.WithFlushOnly())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = watch.Close() })
 	if _, stderr, code := runCaptured(t, "--list-pages"); code != appcli.OK {
 		t.Fatalf("code %d stderr %q", code, stderr)
 	}
-	if err := watch.Drain(func(e inotify.Event) {
-		t.Errorf("listing the pages opened or read %q under the config", e.Name)
+	if err := watch.Flush(func(ev fsd.Event) {
+		t.Errorf("listing the pages opened %q under the config", ev.Path)
 	}); err != nil {
 		t.Fatal(err)
 	}
