@@ -43,11 +43,13 @@ func TestBar1OutputsFollowHotplug(t *testing.T) {
 
 	o := &fakeOpener{}
 	set := newSurfaceSet(o.open, noWallpaper)
-	first := apptest.On(a, func() string {
-		t.Cleanup(set.followOutputs(a.Session(), showClock, func(*app.Output) {}))
+	stop := apptest.On(a, func() func() {
+		stop := set.followOutputs(a.Session(), showClock, func(*app.Output) {})
 		set.publishTo(daemon.SetOutputs)
-		return a.Session().Outputs()[0].Name
+		return stop
 	})
+	t.Cleanup(func() { doOn(a, stop) })
+	first := apptest.On(a, func() string { return a.Session().Outputs()[0].Name })
 	requireAnnounced(first)
 	swaytest.Msg(t, "create_output")
 	requireAnnounced(first, "HEADLESS-2")
