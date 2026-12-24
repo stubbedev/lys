@@ -226,3 +226,15 @@ func TestAFaultyPartKeepsItsBytes(t *testing.T) {
 		t.Errorf("the attachment is saved as %d bytes, %v, want %d", len(got), err, len(data))
 	}
 }
+
+func TestASignatureIsNoFileOfTheMessage(t *testing.T) {
+	raw := "Content-Type: multipart/signed; boundary=s\r\n\r\n--s\r\nContent-Type: text/plain\r\n\r\nhello\r\n" +
+		"--s\r\nContent-Type: application/pgp-signature; name=signature.asc\r\nContent-Disposition: attachment\r\n\r\nabc\r\n--s--\r\n"
+	b, err := Parse([]byte(raw))
+	if err != nil || strings.TrimSpace(b.Text) != "hello" || len(b.Attachments) != 0 {
+		t.Errorf("a signed message is %+v, %v, want its text and no file", b, err)
+	}
+	if got, err := Part([]byte(raw), "2"); err != nil || string(got) != "abc" {
+		t.Errorf("its signature is %q, %v", got, err)
+	}
+}

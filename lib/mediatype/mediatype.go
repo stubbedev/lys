@@ -104,7 +104,8 @@ const (
 // nothing more is known, Form the fields of a web form, IPP a request of the
 // Internet Printing Protocol or its answer, Mail an Internet message as an
 // .eml file holds one, Alternative the versions of one text in a message,
-// and Related a part of a message with the parts it shows inside it.
+// Related a part of a message with the parts it shows inside it, and the
+// three signatures what signs the part before.
 const (
 	Bytes = "application/octet-stream"
 
@@ -116,6 +117,10 @@ const (
 	Mail        = "message/rfc822"
 	Alternative = "multipart/alternative"
 	Related     = "multipart/related"
+
+	PGPSignature    = "application/pgp-signature"
+	SMIMESignature  = "application/pkcs7-signature"
+	SMIMESignatureX = "application/x-pkcs7-signature"
 )
 
 // MailtoLink is the type by which an app says that it opens mailto: links.

@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/header"
@@ -408,21 +409,42 @@ func (c *conn) absent(f store.Folder, span store.UIDSpan) ([]store.UIDSpan, erro
 	return gaps(within(present, span), span), nil
 }
 
+// carriesFiles reports whether a message has a file to its reader: what is
+// attached, or not a text without a name or a picture its text may show.
 func carriesFiles(bs imap.BodyStructure) bool {
-	found := false
-	bs.Walk(func(_ []int, part imap.BodyStructure) bool {
-		p, ok := part.(*imap.BodyStructureSinglePart)
-		found = found || ok && isFile(p)
-		return !found
-	})
-	return found
+	switch p := bs.(type) {
+	case *imap.BodyStructureSinglePart:
+		return isFile(p)
+	case *imap.BodyStructureMultiPart:
+		versions := strings.EqualFold(p.MediaType(), mediatype.Alternative)
+		return slices.ContainsFunc(p.Children, func(child imap.BodyStructure) bool {
+			return (!versions || !isText(child)) && carriesFiles(child)
+		})
+	}
+	return false
+}
+
+// isText reports a text its sender does not attach.
+func isText(bs imap.BodyStructure) bool {
+	p, ok := bs.(*imap.BodyStructureSinglePart)
+	return ok && strings.EqualFold(p.Type, "text") && !isAttached(p)
+}
+
+func isAttached(p *imap.BodyStructureSinglePart) bool {
+	d := p.Disposition()
+	return d != nil && strings.EqualFold(d.Value, "attachment")
 }
 
 func isFile(p *imap.BodyStructureSinglePart) bool {
-	if d := p.Disposition(); d != nil && strings.EqualFold(d.Value, "attachment") {
+	switch {
+	case body.IsSignature(p.MediaType()):
+		return false
+	case isAttached(p):
 		return true
+	case isText(p):
+		return p.Filename() != ""
 	}
-	return !strings.EqualFold(p.Type, "text") && p.ID == ""
+	return p.ID == ""
 }
 
 func (c *conn) fetchFlags(name string, uids imap.UIDSet, opts *imap.FetchOptions, what string) ([]store.FlagUpdate, error) {

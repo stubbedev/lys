@@ -194,6 +194,9 @@ func (w *walker) leaf(h textproto.MIMEHeader, declared structured, body []byte, 
 	if w.want != nil && part == *w.want {
 		w.found, w.located = decoded, true
 	}
+	if IsSignature(media) {
+		return content{}
+	}
 	name, cid, attached := fileName(h, declared.params), contentID(h.Get("Content-ID")), isAttachment(h)
 	limit := textLimit(media)
 	if limit > 0 && !attached && at != beside && w.room > 0 {
@@ -233,6 +236,16 @@ func (w *walker) leaf(h textproto.MIMEHeader, declared structured, body []byte, 
 		return content{}
 	}
 	return content{rich: []block{p}}
+}
+
+// IsSignature reports a part of type media that signs another, which is no
+// file its reader is sent.
+func IsSignature(media string) bool {
+	switch strings.ToLower(media) {
+	case mediatype.PGPSignature, mediatype.SMIMESignature, mediatype.SMIMESignatureX:
+		return true
+	}
+	return false
 }
 
 // maxSVG is the most bytes of an SVG document that is drawn: it is, unlike
