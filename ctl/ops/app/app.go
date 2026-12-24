@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/launch"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
@@ -21,7 +22,7 @@ func noun(on op.Service[apps]) op.Noun {
 	return op.Noun{
 		Name:    "app",
 		Area:    op.Apps,
-		Summary: "The installed apps, and which of them opens what",
+		Summary: locale.Key("app-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{list(on), show(on), start(on), run(on), openers(on), defaultApp(on), resetDefault(on)}
 		},
@@ -45,7 +46,9 @@ func (a App) isDefault() bool { return a.Default }
 
 func (a App) answer() op.Document { return op.Answer(op.Text(a.Name), op.Text(a.ID).In(op.Muted)) }
 
-func (a App) candidate() op.Candidate { return op.Candidate{Value: a.ID, Help: a.Name} }
+func (a App) candidate() op.Candidate {
+	return op.Candidate{Value: a.ID, Help: locale.Verbatim(a.Name)}
+}
 
 // Action is something else an app can be started to do.
 type Action struct {
@@ -53,23 +56,25 @@ type Action struct {
 	Name string `json:"name"`
 }
 
-func (a Action) candidate() op.Candidate { return op.Candidate{Value: a.ID, Help: a.Name} }
+func (a Action) candidate() op.Candidate {
+	return op.Candidate{Value: a.ID, Help: locale.Verbatim(a.Name)}
+}
 
 var appFields = op.Fields[App]{
-	{Label: "App", Value: func(a App) op.Value { return op.Text(a.Name) }},
-	{Label: "ID", Value: func(a App) op.Value { return op.Text(a.ID).In(op.Muted) }},
-	{Label: "Comment", Value: func(a App) op.Value { return op.Text(a.Comment) }},
+	{Label: "ctl-label-app", Value: func(a App) op.Value { return op.Text(a.Name) }},
+	{Label: "ctl-label-id", Value: func(a App) op.Value { return op.Text(a.ID).In(op.Muted) }},
+	{Label: "app-label-comment", Value: func(a App) op.Value { return op.Text(a.Comment) }},
 }
 
 func list(on op.Service[apps]) op.Operation {
 	return op.New(on, op.Spec[apps, bool, []App]{
 		Verb: "list", Effect: op.Read,
-		Summary: "List the apps",
+		Summary: locale.Key("app-list"),
 		Params: func(all *bool) []op.Param {
-			return []op.Param{op.Flag("all", all, "List the apps that menus leave out too").Short('a')}
+			return []op.Param{op.Flag("all", all, locale.Key("app-list-all")).Short('a')}
 		},
 		Run:  listApps,
-		View: appFields.Table("There are no apps.", nil),
+		View: appFields.Table(locale.Key("app-list-empty"), nil),
 	})
 }
 
@@ -84,14 +89,14 @@ func listApps(ctx context.Context, on apps, all bool) ([]App, error) {
 func openers(on op.Service[apps]) op.Operation {
 	return op.New(on, op.Spec[apps, string, []App]{
 		Verb: "openers", Effect: op.Read,
-		Summary:  "List the apps that open a type and mark the default",
-		Examples: []op.Example{{Args: ".pdf", Does: "list what opens a PDF document"}},
+		Summary:  locale.Key("app-openers"),
+		Examples: []op.Example{{Args: ".pdf", Does: locale.Key("app-openers-example-1")}},
 		Params:   func(kind *string) []op.Param { return []op.Param{typeArg(kind)} },
 		Run: func(ctx context.Context, on apps, kind string) ([]App, error) {
 			handlers, err := on.Handlers(ctx, kind)
 			return handlers.Apps, err
 		},
-		View: appFields.Table("No app opens this type.", App.isDefault),
+		View: appFields.Table(locale.Key("app-openers-empty"), App.isDefault),
 	})
 }
 
@@ -104,18 +109,18 @@ type Details struct {
 }
 
 var detailFields = op.Fields[Details]{
-	{Label: "App", Value: func(d Details) op.Value { return op.Text(d.Name) }},
-	{Label: "ID", Value: func(d Details) op.Value { return op.Text(d.ID) }},
-	{Label: "Comment", Value: func(d Details) op.Value { return op.Text(d.Comment) }},
-	{Label: "Command", Value: func(d Details) op.Value { return op.Text(d.Command) }},
-	{Label: "Opens", Value: func(d Details) op.Value { return op.Text(strings.Join(d.Opens, " ")) }},
-	{Label: "Icon", Value: func(d Details) op.Value { return op.Text(d.Icon).In(op.Muted) }},
-	{Label: "File", Value: func(d Details) op.Value { return op.Text(d.File).In(op.Muted) }},
+	{Label: "ctl-label-app", Value: func(d Details) op.Value { return op.Text(d.Name) }},
+	{Label: "ctl-label-id", Value: func(d Details) op.Value { return op.Text(d.ID) }},
+	{Label: "app-label-comment", Value: func(d Details) op.Value { return op.Text(d.Comment) }},
+	{Label: "app-label-command", Value: func(d Details) op.Value { return op.Text(d.Command) }},
+	{Label: "app-label-opens", Value: func(d Details) op.Value { return op.Text(strings.Join(d.Opens, " ")) }},
+	{Label: "ctl-label-icon", Value: func(d Details) op.Value { return op.Text(d.Icon).In(op.Muted) }},
+	{Label: "ctl-label-file", Value: func(d Details) op.Value { return op.Text(d.File).In(op.Muted) }},
 }
 
 var actionFields = op.Fields[Action]{
-	{Label: "Action", Value: func(a Action) op.Value { return op.Text(a.ID) }},
-	{Label: "Name", Value: func(a Action) op.Value { return op.Text(a.Name) }},
+	{Label: "app-label-action", Value: func(a Action) op.Value { return op.Text(a.ID) }},
+	{Label: "ctl-label-name", Value: func(a Action) op.Value { return op.Text(a.Name) }},
 }
 
 func (d Details) view() op.Document {
@@ -123,18 +128,18 @@ func (d Details) view() op.Document {
 	if len(d.Actions) == 0 {
 		return document
 	}
-	return append(document, actionFields.Table("", nil)(d.Actions)...)
+	return append(document, actionFields.Table(nil, nil)(d.Actions)...)
 }
 
 func appArg(on op.Service[apps], into *string) op.Param {
 	installed := named.Completing(on, func(ctx context.Context, on apps) ([]App, error) { return on.Installed(ctx) }, App.candidate)
-	return op.Arg("app", into, "The id or the name of an app, as list shows them").Completing(installed)
+	return op.Arg("app", into, locale.Key("app-param-app")).Completing(installed)
 }
 
 func show(on op.Service[apps]) op.Operation {
 	return op.New(on, op.Spec[apps, string, Details]{
 		Verb: "show", Effect: op.Read,
-		Summary: "Show an app, its command and its actions",
+		Summary: locale.Key("app-show"),
 		Params:  func(name *string) []op.Param { return []op.Param{appArg(on, name)} },
 		Run:     func(ctx context.Context, on apps, name string) (Details, error) { return on.Show(ctx, name) },
 		View:    Details.view,
@@ -150,14 +155,14 @@ type startParams struct {
 func start(on op.Service[apps]) op.Operation {
 	return op.New(on, op.Spec[apps, startParams, App]{
 		Verb: "start", Effect: op.Write,
-		Summary: "Start an app, on files or links if any are given",
-		Help:    "The app outlives the terminal it is started from.",
+		Summary: locale.Key("app-start"),
+		Help:    locale.Key("app-start-help"),
 		Examples: []op.Example{
-			{Args: "firefox https://example.org", Does: "open a link in Firefox"},
-			{Args: "firefox --action new-private-window", Does: "start it with one of the actions show lists"},
+			{Args: "firefox https://example.org", Does: locale.Key("app-start-example-1")},
+			{Args: "firefox --action new-private-window", Does: locale.Key("app-start-example-2")},
 		},
 		Params: func(p *startParams) []op.Param {
-			targets := op.OptionalArg("target", &p.Targets, "A file or a link to open")
+			targets := op.OptionalArg("target", &p.Targets, locale.Key("app-start-target"))
 			targets.Files = true
 			actions := named.Completing(on, func(ctx context.Context, on apps) ([]Action, error) {
 				app, err := on.Show(ctx, p.App)
@@ -165,7 +170,7 @@ func start(on op.Service[apps]) op.Operation {
 			}, Action.candidate)
 			return []op.Param{
 				appArg(on, &p.App), targets,
-				op.Flag("action", &p.Action, "One of the actions of the app").Completing(actions),
+				op.Flag("action", &p.Action, locale.Key("app-start-action")).Completing(actions),
 			}
 		},
 		Run:  startApp,
@@ -178,7 +183,7 @@ func startApp(ctx context.Context, on apps, p startParams) (App, error) {
 		return on.Start(ctx, p.App, p.Targets)
 	}
 	if len(p.Targets) > 0 {
-		return App{}, op.Errorf(op.Misused, "an action opens no files: give a target or an action, not both")
+		return App{}, op.Fail(op.Misused, "app-error-action-and-target")
 	}
 	return on.StartAction(ctx, p.App, p.Action)
 }
@@ -191,14 +196,14 @@ type Command struct {
 func run(on op.Service[apps]) op.Operation {
 	return op.New(on, op.Spec[apps, Command, Command]{
 		Verb: "run", Effect: op.Destructive,
-		Summary: "Run a command that outlives the terminal",
-		Help:    "The command runs without a shell and without input or output, in the current directory. Put -- before one that has options of its own.",
+		Summary: locale.Key("app-run"),
+		Help:    locale.Key("app-run-help"),
 		Examples: []op.Example{
-			{Args: "-- mpv --loop rain.ogg", Does: "play a file until mpv is closed"},
-			{Args: `-- sh -c "sleep 60; notify-send done"`, Does: "run a line of shell"},
+			{Args: "-- mpv --loop rain.ogg", Does: locale.Key("app-run-example-1")},
+			{Args: `-- sh -c "sleep 60; notify-send done"`, Does: locale.Key("app-run-example-2")},
 		},
 		Params: func(p *Command) []op.Param {
-			return []op.Param{op.Arg("command", &p.Command, "The program, then its arguments")}
+			return []op.Param{op.Arg("command", &p.Command, locale.Key("app-run-command"))}
 		},
 		Run:  func(ctx context.Context, on apps, p Command) (Command, error) { return p, on.Run(ctx, p.Command) },
 		View: func(Command) op.Document { return nil },
@@ -228,7 +233,7 @@ type Default struct {
 
 func (d Default) view() op.Document {
 	if d.App == nil {
-		return op.Answer(op.Text("no app opens " + d.Type).In(op.Warn))
+		return op.Answer(op.Message(locale.Say("app-no-opener", locale.Str("type", d.Type))).In(op.Warn))
 	}
 	return d.App.answer()
 }
@@ -239,18 +244,18 @@ type defaultParams struct {
 }
 
 // typeHelp says how a type is given.
-const typeHelp = "A type such as image/png, a file name's ending such as .png, or a link's beginning such as https:"
+const typeHelp locale.Key = "app-param-type"
 
 func typeArg(into *string) op.Param { return op.Arg("type", into, typeHelp) }
 
 func defaultApp(on op.Service[apps]) op.Operation {
 	return op.New(on, op.Spec[apps, defaultParams, Default]{
 		Verb: "default", Effect: op.Write,
-		Summary: "Print or set the app that opens a type",
-		Help:    "Without APP the default is printed.",
+		Summary: locale.Key("app-default"),
+		Help:    locale.Key("app-default-help"),
 		Examples: []op.Example{
-			{Args: ".pdf", Does: "print what opens a PDF document"},
-			{Args: "https: firefox", Does: "open links in Firefox"},
+			{Args: ".pdf", Does: locale.Key("app-default-example-1")},
+			{Args: "https: firefox", Does: locale.Key("app-default-example-2")},
 		},
 		Params: func(p *defaultParams) []op.Param {
 			openers := named.Completing(on, func(ctx context.Context, on apps) ([]App, error) {
@@ -259,7 +264,7 @@ func defaultApp(on op.Service[apps]) op.Operation {
 			}, App.candidate)
 			return []op.Param{
 				typeArg(&p.Type),
-				op.OptionalArg("app", &p.App, "The id or the name of the app to use from now on").Completing(openers),
+				op.OptionalArg("app", &p.App, locale.Key("app-default-app")).Completing(openers),
 			}
 		},
 		Run: func(ctx context.Context, on apps, p defaultParams) (Default, error) {
@@ -280,7 +285,7 @@ func currentDefault(ctx context.Context, on apps, kind string) (Default, error) 
 func resetDefault(on op.Service[apps]) op.Operation {
 	return op.New(on, op.Spec[apps, string, Default]{
 		Verb: "reset-default", Effect: op.Write,
-		Summary: "Let the system choose the app that opens a type again",
+		Summary: locale.Key("app-reset-default"),
 		Params:  func(kind *string) []op.Param { return []op.Param{typeArg(kind)} },
 		Run:     func(ctx context.Context, on apps, kind string) (Default, error) { return on.ResetDefault(ctx, kind) },
 		View:    Default.view,

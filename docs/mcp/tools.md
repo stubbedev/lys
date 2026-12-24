@@ -99,9 +99,9 @@ Every tool of `lys-mcp` as a client is told of it. A `read` tool changes nothing
 
 | Tool | Effect | What it does |
 | --- | --- | --- |
-| `capture_output` | write | Take a screenshot of an output, and print its file. It is saved, copied and announced as the settings say.  |
-| `capture_window` | write | Take a screenshot of a window, and print its file. It is saved, copied and announced as the settings say.  |
-| `capture_screen` | write | Take a screenshot of every output side by side, and print its file. It is saved, copied and announced as the settings say.  |
+| `capture_output` | write | Take a screenshot of an output, and print its file. It is saved, copied and announced as the settings say. |
+| `capture_window` | write | Take a screenshot of a window, and print its file. It is saved, copied and announced as the settings say. |
+| `capture_screen` | write | Take a screenshot of every output side by side, and print its file. It is saved, copied and announced as the settings say. |
 | `capture_text` | write | Copy the text in a region that is dragged, and print it. |
 | `capture_qr` | write | Read the QR code in a region that is dragged, and print what it says. A notification offers to copy it, and to open a link. |
 | `capture_color` | write | Pick a color on the screen, and print it. Tab goes on to the next format. Escape cancels it, which ends the command with status 4. |

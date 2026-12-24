@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/action"
 	"github.com/stubbedev/lys/desktop/config"
@@ -70,9 +71,9 @@ func (l limitedScreenshots) window(ctx context.Context, d desk, target string) (
 	case i >= 0:
 		return windows[i].ID.ToplevelIdentifier(), nil
 	case target == "":
-		return "", wmipc.NotFound("no window that can be reached has the focus")
+		return "", locale.Fail("capture-error-no-focused-window")
 	default:
-		return "", wmipc.NotFound("no window %s", target)
+		return "", locale.Fail("capture-error-no-window", locale.Str("window", target))
 	}
 }
 
@@ -155,7 +156,7 @@ func unseen(ctx context.Context, d desk, limits op.Limits, shown func(wmipc.Wind
 func requireNone(ctx context.Context, d desk, limits op.Limits, shown func(wmipc.Window) bool) error {
 	past, err := action.AnyPast(ctx, d, limits, shown)
 	if err == nil && past {
-		err = op.Errorf(op.Refused, "this can show a window that is not to be reached")
+		err = op.Fail(op.Refused, "capture-error-shows-unreached")
 	}
 	return err
 }

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/ctl/internal/markdown"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 )
 
@@ -40,19 +41,19 @@ func (s *session) referenceIndex(top page, base string) []byte {
 
 func (s *session) referencePage(noun op.Noun, operations []documented) []byte {
 	d := markdown.New(noun.Name, s.Name+" "+noun.Name)
-	d.Paragraph(markdown.Text(noun.Summary) + ".")
-	if help := compatHelp(noun); help != "" {
+	d.Paragraph(markdown.Text(noun.Summary.In(s.Words)) + ".")
+	if help := s.compatHelp(noun); help != "" {
 		d.Paragraph(markdown.Text(help))
 	}
 	for _, o := range operations {
 		d.Heading(o.Verb)
-		d.Paragraph(markdown.Text(o.page.summary) + ". " + effect(o.Operation))
+		d.Paragraph(markdown.Text(o.page.summary) + ". " + s.effect(o.Operation))
 		d.Shell(o.page.usage)
 		if o.page.text != "" {
 			d.Paragraph(markdown.Text(o.page.text))
 		}
 		for _, section := range o.page.sections {
-			if section.title == examplesTitle {
+			if section.title == s.say("ctl-title-examples") {
 				examples(d, section.entries)
 				continue
 			}
@@ -66,14 +67,14 @@ func (s *session) referencePage(noun op.Noun, operations []documented) []byte {
 }
 
 // effect is what running o does to the desktop, in a sentence.
-func effect(o op.Operation) string {
-	text := map[op.Effect]string{
-		op.Read:        "It changes nothing.",
-		op.Write:       "It changes what can be changed back.",
-		op.Destructive: "What it does cannot be undone.",
-	}[o.Effect]
+func (s *session) effect(o op.Operation) string {
+	text := s.say(map[op.Effect]locale.Key{
+		op.Read:        "ctl-effect-read",
+		op.Write:       "ctl-effect-write",
+		op.Destructive: "ctl-effect-destructive",
+	}[o.Effect])
 	if o.Confirms {
-		text += " It may ask first, and " + markdown.Code(yesFlag) + " answers yes."
+		text += " " + s.say("ctl-effect-confirms", locale.Str("flag", markdown.Code(yesFlag)))
 	}
 	return text
 }

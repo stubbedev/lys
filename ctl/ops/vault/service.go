@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/secretbus"
@@ -20,7 +21,7 @@ type bitwarden interface {
 }
 
 func onVault1(c *dial.Connections) op.Service[bitwarden] {
-	return dial.Session(c, dial.Identity{Name: "the vault", Provider: secretbus.Program},
+	return dial.Session(c, dial.Identity{Name: locale.Key("vault-service"), Provider: secretbus.Program},
 		func(conn *dbus.Conn) bitwarden { return service{vault.NewClient(conn)} })
 }
 
@@ -84,9 +85,9 @@ func (s service) Sync(ctx context.Context) error { return explained(s.client.Syn
 func explained(err error) error {
 	switch {
 	case errors.Is(err, vault.ErrRepromptRequired):
-		return op.Errorf(op.Refused, "%w; give the password", err)
+		return op.Kinded(op.Refused, locale.Wrap(err, "vault-error-reprompt"))
 	case errors.Is(err, vault.ErrWrongPassword), errors.Is(err, vault.ErrAccessDenied):
-		return op.Errorf(op.Refused, "%w", err)
+		return op.Kinded(op.Refused, err)
 	default:
 		return err
 	}

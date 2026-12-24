@@ -87,5 +87,5 @@ func (l limited) State(context.Context, []wmipc.EventKind) iter.Seq2[wmipc.Event
 }
 
 func refused(yield func(wmipc.Event, error) bool) {
-	yield(nil, op.Errorf(op.Refused, "the events tell of every window, and some are not to be reached"))
+	yield(nil, op.Fail(op.Refused, "wm-error-events-limited"))
 }

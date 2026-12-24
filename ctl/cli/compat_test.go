@@ -20,7 +20,7 @@ func TestANounTakesTheOptionsOfTheProgramItStandsInFor(t *testing.T) {
 		"blender fruit add fig --count 3": {Out: "3\tmany\n"},
 		"lysctl fruit add -5":             {Out: "1\n"},
 	} {
-		if got := (clitest.Console{Input: "pulp"}).RunAs(demo(fullBasket()), strings.Fields(argv)...); got != want {
+		if got := (clitest.Console{Words: fruitWords(), Input: "pulp"}).RunAs(demo(fullBasket()), strings.Fields(argv)...); got != want {
 			t.Errorf("%s: got %+v, want %+v", argv, got, want)
 		}
 	}
@@ -46,7 +46,7 @@ func TestAnOptionOfTheNounIsNotTheOtherPrograms(t *testing.T) {
 		if tc.noun {
 			noun = demo(fullBasket())
 		}
-		if got := clitest.Run(noun, strings.Fields(tc.args)...); got.Status != tc.status || strings.Contains(got.Err, "squeezed") {
+		if got := script().Run(noun, strings.Fields(tc.args)...); got.Status != tc.status || strings.Contains(got.Err, "squeezed") {
 			t.Errorf("%s: %+v, want status %d of lysctl itself", tc.args, got, tc.status)
 		}
 	}

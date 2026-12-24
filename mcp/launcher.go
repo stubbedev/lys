@@ -88,7 +88,7 @@ func routeOf(tool string, args json.RawMessage) (*Route, error) {
 	}
 	row, err := rowid.ParseTarget(a[rowArg])
 	if err != nil {
-		return nil, op.Errorf(op.Misused, "%w", err)
+		return nil, op.Kinded(op.Misused, err)
 	}
 	return rowRoute(row)
 }

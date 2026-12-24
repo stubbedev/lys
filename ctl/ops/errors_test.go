@@ -10,13 +10,15 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/ctl/locale"
 )
 
-// TestAnErrorIsForAnyFrontend reads the errors that the operations make: a
-// client of lys-mcp gets them too, and has no flags to give.
+// TestAnErrorIsForAnyFrontend reads the errors that the operations make, in
+// English: a client of lys-mcp gets them too, and has no flags to give.
 func TestAnErrorIsForAnyFrontend(t *testing.T) {
 	commandLine := regexp.MustCompile(`(^|[\s(])--?[a-z]|lysctl|give [A-Z]|command line`)
-	makers := map[string]bool{"fmt.Errorf": true, "errors.New": true, "op.Errorf": true}
+	makers := map[string]bool{"locale.Fail": true, "locale.Wrap": true, "op.Fail": true}
 	files := token.NewFileSet()
 	read := 0
 	err := filepath.WalkDir(".", func(path string, _ fs.DirEntry, err error) error {
@@ -47,6 +49,7 @@ func TestAnErrorIsForAnyFrontend(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
+					said = locale.English().Get(said)
 					if found := commandLine.FindString(said); found != "" {
 						t.Errorf("%s: %q speaks of the command line, in %q", files.Position(call.Pos()), said, found)
 					}

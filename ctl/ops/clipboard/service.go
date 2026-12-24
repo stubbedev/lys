@@ -5,6 +5,7 @@ import (
 	"iter"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/latest"
 	"github.com/stubbedev/lys/desktop/identity"
@@ -29,7 +30,7 @@ type clipboard interface {
 }
 
 func onClipboard1(c *dial.Connections) op.Service[clipboard] {
-	return dial.Session(c, dial.Identity{Name: "the clipboard service", Provider: identity.Name},
+	return dial.Session(c, dial.Identity{Name: locale.Key("clipboard-service"), Provider: identity.Name},
 		func(conn *dbus.Conn) clipboard { return service{clipboardipc.NewClient(conn)} })
 }
 

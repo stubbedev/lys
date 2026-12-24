@@ -4,7 +4,6 @@ package input
 
 import (
 	"context"
-	"fmt"
 	"math"
 	"slices"
 	"strconv"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/action"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
@@ -37,7 +37,7 @@ func noun(on op.Service[inputs]) op.Noun {
 	return op.Noun{
 		Name:    "input",
 		Area:    op.Compositor,
-		Summary: "The input devices, the keyboard layout and the lock keys",
+		Summary: locale.Key("input-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{list(on), layouts(on), layout(on), locks(on), stickyKeys(on), slowKeys(on)}
 		},
@@ -45,8 +45,8 @@ func noun(on op.Service[inputs]) op.Noun {
 }
 
 var deviceFields = op.Fields[wmipc.DeviceDetails]{
-	{Label: "Device", Value: func(d wmipc.DeviceDetails) op.Value { return op.Text(d.Name) }},
-	{Label: "Kind", Value: func(d wmipc.DeviceDetails) op.Value {
+	{Label: "ctl-label-device", Value: func(d wmipc.DeviceDetails) op.Value { return op.Text(d.Name) }},
+	{Label: "ctl-label-kind", Value: func(d wmipc.DeviceDetails) op.Value {
 		if d.Class != wmipc.ClassNone {
 			return op.Text(d.Class)
 		}
@@ -56,7 +56,7 @@ var deviceFields = op.Fields[wmipc.DeviceDetails]{
 		}
 		return op.Text(strings.Join(kinds, ", "))
 	}},
-	{Label: "Layout", Value: func(d wmipc.DeviceDetails) op.Value {
+	{Label: "ctl-label-layout", Value: func(d wmipc.DeviceDetails) op.Value {
 		if d.Layout == nil {
 			return op.Value{}
 		}
@@ -67,11 +67,11 @@ var deviceFields = op.Fields[wmipc.DeviceDetails]{
 func list(on op.Service[inputs]) op.Operation {
 	return op.New(on, op.Spec[inputs, op.None, []wmipc.DeviceDetails]{
 		Verb: "list", Effect: op.Read,
-		Summary: "List the input devices",
+		Summary: locale.Key("input-list"),
 		Run: func(ctx context.Context, s inputs, _ op.None) ([]wmipc.DeviceDetails, error) {
 			return s.DeviceDetails(ctx)
 		},
-		View: deviceFields.Table("There are no input devices.", nil),
+		View: deviceFields.Table(locale.Key("input-list-empty"), nil),
 	})
 }
 
@@ -87,8 +87,8 @@ func (l Layout) called(name string) bool {
 }
 
 var layoutFields = op.Fields[Layout]{
-	{Label: "Number", Value: func(l Layout) op.Value { return op.Count(l.Index) }},
-	{Label: "Layout", Value: func(l Layout) op.Value { return op.Text(l.Name) }},
+	{Label: "input-label-number", Value: func(l Layout) op.Value { return op.Count(l.Index) }},
+	{Label: "ctl-label-layout", Value: func(l Layout) op.Value { return op.Text(l.Name) }},
 }
 
 func all(ctx context.Context, s inputs) ([]Layout, error) {
@@ -107,9 +107,9 @@ func all(ctx context.Context, s inputs) ([]Layout, error) {
 func layouts(on op.Service[inputs]) op.Operation {
 	return op.New(on, op.Spec[inputs, op.None, []Layout]{
 		Verb: "layouts", Effect: op.Read,
-		Summary: "List the layouts of the keyboard and mark the active one",
+		Summary: locale.Key("input-layouts"),
 		Run:     func(ctx context.Context, s inputs, _ op.None) ([]Layout, error) { return all(ctx, s) },
-		View:    layoutFields.Table("The keyboard has no layout.", func(l Layout) bool { return l.Active }),
+		View:    layoutFields.Table(locale.Key("input-layouts-empty"), func(l Layout) bool { return l.Active }),
 	})
 }
 
@@ -120,13 +120,13 @@ type layoutParams struct{ Layout *string }
 func layout(on op.Service[inputs]) op.Operation {
 	return op.New(on, op.Spec[inputs, layoutParams, Layout]{
 		Verb: "layout", Effect: op.Write,
-		Summary: "Print or choose the layout of the keyboard",
+		Summary: locale.Key("input-layout"),
 		Examples: []op.Example{
-			{Args: "next", Does: "go to the next layout, and from the last to the first"},
-			{Args: `"Danish"`, Does: "type with the Danish layout"},
+			{Args: nextLayout, Does: locale.Key("input-layout-example-1")},
+			{Args: `"Danish"`, Does: locale.Key("input-layout-example-2")},
 		},
 		Params: func(p *layoutParams) []op.Param {
-			return []op.Param{op.OptionalArg("layout", &p.Layout, "The number or the name of a layout, as layouts lists them, or next").Completing(
+			return []op.Param{op.OptionalArg("layout", &p.Layout, locale.Say("input-layout-layout", locale.Str("next", nextLayout))).Completing(
 				named.Completing(on, func(ctx context.Context, s inputs) ([]Layout, error) { return all(ctx, s) },
 					func(l Layout) op.Candidate { return op.Candidate{Value: l.Name} }))}
 		},
@@ -149,11 +149,11 @@ func choose(ctx context.Context, s inputs, name *string) (Layout, error) {
 	if name == nil {
 		i := slices.IndexFunc(known, func(l Layout) bool { return l.Active })
 		if i < 0 {
-			return Layout{}, wmipc.NotFound("the keyboard has no active layout")
+			return Layout{}, locale.Fail("input-error-no-active-layout")
 		}
 		return known[i], nil
 	}
-	chosen, err := named.One(named.Kind{Word: "layout", Key: "number"}, known, *name, Layout.called)
+	chosen, err := named.One(named.Kind{NoneCalled: "input-error-no-layout", SeveralCalled: "input-error-several-layouts"}, known, *name, Layout.called)
 	if err != nil {
 		return Layout{}, err
 	}
@@ -162,15 +162,15 @@ func choose(ctx context.Context, s inputs, name *string) (Layout, error) {
 }
 
 var lockFields = op.Fields[wmipc.Locks]{
-	{Label: "Caps Lock", Value: func(l wmipc.Locks) op.Value { return switched.Value(l.Caps) }},
-	{Label: "Num Lock", Value: func(l wmipc.Locks) op.Value { return switched.Value(l.Num) }},
-	{Label: "Scroll Lock", Value: func(l wmipc.Locks) op.Value { return switched.Value(l.Scroll) }},
+	{Label: "input-label-caps-lock", Value: func(l wmipc.Locks) op.Value { return switched.Value(l.Caps) }},
+	{Label: "input-label-num-lock", Value: func(l wmipc.Locks) op.Value { return switched.Value(l.Num) }},
+	{Label: "input-label-scroll-lock", Value: func(l wmipc.Locks) op.Value { return switched.Value(l.Scroll) }},
 }
 
 func locks(on op.Service[inputs]) op.Operation {
 	return op.New(on, op.Spec[inputs, op.None, wmipc.Locks]{
 		Verb: "locks", Effect: op.Read,
-		Summary: "Show which lock keys are on",
+		Summary: locale.Key("input-locks"),
 		Run:     func(ctx context.Context, s inputs, _ op.None) (wmipc.Locks, error) { return s.Locks(ctx) },
 		View:    lockFields.Record,
 	})
@@ -186,10 +186,10 @@ type stickyParams struct{ State onOff }
 func stickyKeys(on op.Service[inputs]) op.Operation {
 	return action.New(on, action.Spec[stickyParams]{
 		Verb: "sticky-keys", Public: true,
-		Summary: "Let a modifier pressed alone hold for the next key",
-		Help:    "Pressed twice, the modifier stays on until it is pressed again.",
+		Summary: locale.Key("input-sticky-keys"),
+		Help:    locale.Key("input-sticky-keys-help"),
 		Params: func(p *stickyParams) []op.Param {
-			return []op.Param{op.Arg("state", &p.State, "Turn it on or off")}
+			return []op.Param{op.Arg("state", &p.State, locale.Key("input-sticky-keys-state"))}
 		},
 		Action: func(p stickyParams) string { return action.With("stickykeys", string(p.State)) },
 	})
@@ -208,7 +208,7 @@ func (d *delay) UnmarshalText(text []byte) error {
 	held, err := time.ParseDuration(string(text))
 	ms := held.Milliseconds()
 	if err != nil || ms < 0 || ms > math.MaxUint16 || time.Duration(ms)*time.Millisecond != held {
-		return fmt.Errorf("%q is neither off nor a time from 0ms to %dms", text, math.MaxUint16)
+		return locale.Fail("input-error-delay", locale.Str("value", strconv.Quote(string(text))), locale.Str("off", string(op.Off)), locale.Int("longest", math.MaxUint16))
 	}
 	*d = delay(ms)
 	return nil
@@ -219,10 +219,13 @@ type slowParams struct{ Delay delay }
 func slowKeys(on op.Service[inputs]) op.Operation {
 	return action.New(on, action.Spec[slowParams]{
 		Verb: "slow-keys", Public: true,
-		Summary:  "Take a key only once it was held for a time",
-		Examples: []op.Example{{Args: "300ms", Does: "ignore keys that are only brushed"}, {Args: "off", Does: "take every key at once"}},
+		Summary: locale.Key("input-slow-keys"),
+		Examples: []op.Example{
+			{Args: "300ms", Does: locale.Key("input-slow-keys-example-1")},
+			{Args: string(op.Off), Does: locale.Key("input-slow-keys-example-2")},
+		},
 		Params: func(p *slowParams) []op.Param {
-			return []op.Param{op.Arg("delay", &p.Delay, "How long to hold a key, or off")}
+			return []op.Param{op.Arg("delay", &p.Delay, locale.Say("input-slow-keys-delay", locale.Str("off", string(op.Off))))}
 		},
 		Action: func(p slowParams) string { return action.With("slowkeys", strconv.Itoa(int(p.Delay))) },
 	})

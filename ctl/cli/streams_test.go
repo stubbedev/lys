@@ -167,7 +167,7 @@ func TestATerminalIsAskedNothing(t *testing.T) {
 	streams := cli.Standard(program, program, program, noEnv)
 	noun := demo(fullBasket())
 	for _, args := range []string{"--help", "fruit list", "fruit lost"} {
-		cli.Run(t.Context(), cli.Program{Name: identity.Name, Nouns: []op.Noun{noun}}, streams, strings.Fields(args))
+		cli.Run(t.Context(), cli.Program{Name: identity.Name, Summary: identity.Summary, Nouns: []op.Noun{noun}, Words: fruitWords()}, streams, strings.Fields(args))
 	}
 	buffer := make([]byte, 1<<16)
 	n, err := program.Read(buffer)

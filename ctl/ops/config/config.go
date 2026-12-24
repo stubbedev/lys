@@ -5,10 +5,10 @@ package config
 import (
 	"context"
 	"encoding/json/jsontext"
-	"fmt"
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/shell/schema"
@@ -21,7 +21,7 @@ func noun(on op.Service[settings]) op.Noun {
 	return op.Noun{
 		Name:    "config",
 		Area:    op.System,
-		Summary: "The settings of the desktop",
+		Summary: locale.Key("config-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{list(on), get(on), set(on), reset(on), resetAll(on), sections(on), defaults(on), schemaOf(on)}
 		},
@@ -35,9 +35,9 @@ type Setting struct {
 }
 
 var settingFields = op.Fields[Setting]{
-	{Label: "Setting", Value: func(s Setting) op.Value { return op.Text(s.Path) }},
-	{Label: "Value", Value: func(s Setting) op.Value { return op.Text(s.Value.Inline()) }},
-	{Label: "Set by", Value: func(s Setting) op.Value {
+	{Label: "config-label-setting", Value: func(s Setting) op.Value { return op.Text(s.Path) }},
+	{Label: "config-label-value", Value: func(s Setting) op.Value { return op.Text(s.Value.Inline()) }},
+	{Label: "config-label-set-by", Value: func(s Setting) op.Value {
 		if s.Source == config.SourceDefault.String() {
 			return op.Text(s.Source).In(op.Muted)
 		}
@@ -50,29 +50,31 @@ type listParams struct{ Under string }
 func list(on op.Service[settings]) op.Operation {
 	return op.New(on, op.Spec[settings, listParams, []Setting]{
 		Verb: "list", Effect: op.Read,
-		Summary: "List the settings with their values and what set them",
-		Help:    "A setting is as the desktop ships it (default), set by the config file (config), or overridden on top of it (runtime). API keys and the header values of an AI provider are hidden.",
+		Summary: locale.Key("config-list"),
+		Help:    locale.Say("config-list-help", locale.Str("default", config.SourceDefault.String()), locale.Str("config", config.SourceConfig.String()), locale.Str("runtime", config.SourceRuntime.String())),
 		Params: func(p *listParams) []op.Param {
-			return []op.Param{op.OptionalArg("under", &p.Under, "Only the settings of this section").Completing(sectionCandidates)}
+			return []op.Param{op.OptionalArg("under", &p.Under, locale.Key("config-list-under")).Completing(sectionCandidates)}
 		},
 		Run:  func(ctx context.Context, s settings, p listParams) ([]Setting, error) { return s.List(ctx, p.Under) },
-		View: settingFields.Table("There are no such settings.", nil),
+		View: settingFields.Table(locale.Key("config-list-empty"), nil),
 	})
 }
 
 type pathParams struct{ Path string }
 
+const pathHelp locale.Key = "config-param-path"
+
 func get(on op.Service[settings]) op.Operation {
 	return op.New(on, op.Spec[settings, pathParams, Setting]{
 		Verb: "get", Effect: op.Read,
-		Summary: "Print the value of a setting or of a whole section",
-		Help:    "What it prints, config set takes back.",
+		Summary: locale.Key("config-get"),
+		Help:    locale.Key("config-get-help"),
 		Examples: []op.Example{
-			{Args: "bar.location", Does: "print where the bar is"},
-			{Args: "modules.clock", Does: "print all of the clock's settings"},
+			{Args: "bar.location", Does: locale.Key("config-get-example-1")},
+			{Args: "modules.clock", Does: locale.Key("config-get-example-2")},
 		},
 		Params: func(p *pathParams) []op.Param {
-			return []op.Param{op.Arg("path", &p.Path, "The setting or the section").Completing(anyCandidates)}
+			return []op.Param{op.Arg("path", &p.Path, pathHelp).Completing(anyCandidates)}
 		},
 		Run: func(ctx context.Context, s settings, p pathParams) (Setting, error) {
 			setting, err := s.Get(ctx, p.Path)
@@ -101,16 +103,16 @@ type Change struct {
 func set(on op.Service[settings]) op.Operation {
 	return op.New(on, op.Spec[settings, setParams, Change]{
 		Verb: "set", Effect: op.Write,
-		Summary: "Override a setting on top of the config file",
-		Help:    "A setting that holds text takes the value as it is, and any other takes it as YAML. A running shell follows at once.",
+		Summary: locale.Key("config-set"),
+		Help:    locale.Key("config-set-help"),
 		Examples: []op.Example{
-			{Args: "bar.location bottom", Does: "move the bar"},
-			{Args: "modules.clock -", Does: "set the section that standard input holds"},
+			{Args: "bar.location bottom", Does: locale.Key("config-set-example-1")},
+			{Args: "modules.clock -", Does: locale.Key("config-set-example-2")},
 		},
 		Params: func(p *setParams) []op.Param {
 			return []op.Param{
-				op.Arg("path", &p.Path, "The setting or the section").Completing(settingCandidates),
-				op.Arg("value", &p.Value, "The value, as get prints it").OrStdin().Completing(func(context.Context) ([]op.Candidate, error) {
+				op.Arg("path", &p.Path, pathHelp).Completing(settingCandidates),
+				op.Arg("value", &p.Value, locale.Key("config-set-value")).OrStdin().Completing(func(context.Context) ([]op.Candidate, error) {
 					return valueCandidates(p.Path), nil
 				}),
 			}
@@ -135,18 +137,18 @@ type Reset struct {
 func reset(on op.Service[settings]) op.Operation {
 	return op.New(on, op.Spec[settings, pathParams, Reset]{
 		Verb: "reset", Effect: op.Write,
-		Summary: "Drop the override of a setting",
-		Help:    "What the config file says applies again, or else the default.",
+		Summary: locale.Key("config-reset"),
+		Help:    locale.Key("config-reset-help"),
 		Params: func(p *pathParams) []op.Param {
-			return []op.Param{op.Arg("path", &p.Path, "The setting").Completing(settingCandidates)}
+			return []op.Param{op.Arg("path", &p.Path, locale.Key("config-reset-path")).Completing(settingCandidates)}
 		},
 		Run: func(ctx context.Context, s settings, p pathParams) (Reset, error) { return s.Reset(ctx, p.Path) },
 		View: func(r Reset) op.Document {
 			switch {
 			case !r.Cleared:
-				return op.Answer(op.Text(r.Path), op.Text("not overridden").In(op.Muted))
+				return op.Answer(op.Text(r.Path), op.Message(locale.Key("config-not-overridden")).In(op.Muted))
 			case !r.Value.IsSet():
-				return op.Answer(op.Text(r.Path), op.Text("dropped"))
+				return op.Answer(op.Text(r.Path), op.Message(locale.Key("config-dropped")))
 			}
 			return settingAnswer(r.Setting)
 		},
@@ -160,13 +162,15 @@ type AllReset struct {
 func resetAll(on op.Service[settings]) op.Operation {
 	return op.New(on, op.Spec[settings, op.None, AllReset]{
 		Verb: "reset-all", Effect: op.Destructive, Public: true,
-		Summary: "Drop every override",
-		Help:    "The config file is left as it is.",
-		Confirm: func(op.None) string { return "Drop every setting that was changed outside the config file?" },
+		Summary: locale.Key("config-reset-all"),
+		Help:    locale.Key("config-reset-all-help"),
+		Confirm: func(op.None) locale.Text { return locale.Key("config-reset-all-confirm") },
 		Run: func(ctx context.Context, s settings, _ op.None) (AllReset, error) {
 			return AllReset{Cleared: true}, s.ResetAll(ctx)
 		},
-		View: func(AllReset) op.Document { return op.Answer(op.Text("Every override"), op.Text("dropped")) },
+		View: func(AllReset) op.Document {
+			return op.Answer(op.Message(locale.Key("config-every-override")), op.Message(locale.Key("config-dropped")))
+		},
 	})
 }
 
@@ -177,12 +181,12 @@ type Section struct {
 
 func sections(on op.Service[settings]) op.Operation {
 	fields := op.Fields[Section]{
-		{Label: "Section", Value: func(s Section) op.Value { return op.Text(s.Path) }},
-		{Label: "What it is", Value: func(s Section) op.Value { return op.Text(s.Summary) }},
+		{Label: "config-label-section", Value: func(s Section) op.Value { return op.Text(s.Path) }},
+		{Label: "config-label-what-it-is", Value: func(s Section) op.Value { return op.Text(s.Summary) }},
 	}
 	return op.New(on, op.Spec[settings, op.None, []Section]{
 		Verb: "sections", Effect: op.Read, Public: true,
-		Summary: "List the sections that the settings are in",
+		Summary: locale.Key("config-sections"),
 		Run: func(context.Context, settings, op.None) ([]Section, error) {
 			held := config.Sections()
 			sections := make([]Section, len(held))
@@ -191,7 +195,7 @@ func sections(on op.Service[settings]) op.Operation {
 			}
 			return sections, nil
 		},
-		View: fields.Table("There are no sections.", nil),
+		View: fields.Table(locale.Key("config-sections-empty"), nil),
 	})
 }
 
@@ -203,14 +207,14 @@ type Default struct {
 func defaults(on op.Service[settings]) op.Operation {
 	return op.New(on, op.Spec[settings, pathParams, Default]{
 		Verb: "default", Effect: op.Read, Public: true,
-		Summary: "Print what a setting is until it is set",
-		Help:    "Without PATH it is every setting, as a config file that changes nothing.",
+		Summary: locale.Key("config-default"),
+		Help:    locale.Key("config-default-help"),
 		Examples: []op.Example{
-			{Args: "bar.location", Does: "print where the bar is until it is moved"},
-			{Args: "> config.yaml.example", Does: "keep every setting with its default in a file"},
+			{Args: "bar.location", Does: locale.Key("config-default-example-1")},
+			{Args: "> config.yaml.example", Does: locale.Key("config-default-example-2")},
 		},
 		Params: func(p *pathParams) []op.Param {
-			return []op.Param{op.OptionalArg("path", &p.Path, "The setting or the section").Completing(anyCandidates)}
+			return []op.Param{op.OptionalArg("path", &p.Path, pathHelp).Completing(anyCandidates)}
 		},
 		Run: func(_ context.Context, _ settings, p pathParams) (Default, error) {
 			if p.Path == "" {
@@ -221,7 +225,7 @@ func defaults(on op.Service[settings]) op.Operation {
 				return Default{}, err
 			}
 			if !value.IsSet() {
-				return Default{}, fmt.Errorf("%s has no default", value.Path())
+				return Default{}, locale.Fail("config-error-no-default", locale.Str("path", value.Path()))
 			}
 			return Default{Path: value.Path(), Value: value}, nil
 		},
@@ -232,8 +236,8 @@ func defaults(on op.Service[settings]) op.Operation {
 func schemaOf(on op.Service[settings]) op.Operation {
 	return op.New(on, op.Spec[settings, op.None, jsontext.Value]{
 		Verb: "schema", Effect: op.Read,
-		Summary: "Print the JSON Schema of the config file",
-		Help:    "An editor checks and completes the file with it. The shell keeps a copy beside the file, as schema.json.",
+		Summary: locale.Key("config-schema"),
+		Help:    locale.Key("config-schema-help"),
 		Run: func(context.Context, settings, op.None) (jsontext.Value, error) {
 			return jsontext.Value(schema.JSON()), nil
 		},
@@ -245,7 +249,7 @@ func sectionCandidates(context.Context) ([]op.Candidate, error) {
 	sections := config.Sections()
 	candidates := make([]op.Candidate, len(sections))
 	for i, s := range sections {
-		candidates[i] = op.Candidate{Value: s.Path, Help: s.Summary}
+		candidates[i] = op.Candidate{Value: s.Path, Help: locale.Verbatim(s.Summary)}
 	}
 	return candidates, nil
 }
@@ -255,7 +259,7 @@ func settingCandidates(context.Context) ([]op.Candidate, error) {
 	candidates := make([]op.Candidate, len(paths))
 	for i, path := range paths {
 		meta, _ := config.Field(path)
-		candidates[i] = op.Candidate{Value: path, Help: meta.Type}
+		candidates[i] = op.Candidate{Value: path, Help: locale.Verbatim(meta.Type)}
 	}
 	return candidates, nil
 }

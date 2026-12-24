@@ -2,12 +2,12 @@ package audio
 
 import (
 	"context"
-	"fmt"
 	"iter"
 	"math"
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/distinct"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
@@ -46,22 +46,22 @@ func volumeOf(percent float64, muted bool) Volume {
 }
 
 var statusFields = op.Fields[Device]{
-	{Label: "Device", Value: func(d Device) op.Value { return op.Text(d.Description) }},
-	{Label: "Volume", Value: func(d Device) op.Value { return op.Percent(d.Volume.Volume) }},
-	{Label: "Muted", Value: func(d Device) op.Value { return op.YesNo(d.Muted) }},
-	{Label: "State", Value: func(d Device) op.Value { return op.Text(d.State) }},
-	{Label: "Port", Value: func(d Device) op.Value { return op.Text(d.Port).In(op.Muted) }},
-	{Label: "Name", Value: func(d Device) op.Value { return op.Text(d.Name).In(op.Muted) }},
+	{Label: "ctl-label-device", Value: func(d Device) op.Value { return op.Text(d.Description) }},
+	{Label: "ctl-label-volume", Value: func(d Device) op.Value { return op.Percent(d.Volume.Volume) }},
+	{Label: "ctl-label-muted", Value: func(d Device) op.Value { return op.YesNo(d.Muted) }},
+	{Label: "ctl-label-state", Value: func(d Device) op.Value { return op.Text(d.State) }},
+	{Label: "ctl-label-port", Value: func(d Device) op.Value { return op.Text(d.Port).In(op.Muted) }},
+	{Label: "ctl-label-name", Value: func(d Device) op.Value { return op.Text(d.Name).In(op.Muted) }},
 }
 
 var listFields = op.Fields[Device]{
-	{Label: "Device", Value: func(d Device) op.Value { return op.Text(d.Description) }},
-	{Label: "Volume", Value: func(d Device) op.Value { return op.Percent(d.Volume.Volume) }},
-	{Label: "Muted", Value: func(d Device) op.Value { return op.YesNo(d.Muted) }},
-	{Label: "Name", Value: func(d Device) op.Value { return op.Text(d.Name).In(op.Muted) }},
+	{Label: "ctl-label-device", Value: func(d Device) op.Value { return op.Text(d.Description) }},
+	{Label: "ctl-label-volume", Value: func(d Device) op.Value { return op.Percent(d.Volume.Volume) }},
+	{Label: "ctl-label-muted", Value: func(d Device) op.Value { return op.YesNo(d.Muted) }},
+	{Label: "ctl-label-name", Value: func(d Device) op.Value { return op.Text(d.Name).In(op.Muted) }},
 }
 
-func called(d pulse.DeviceState, name string) bool {
+func isCalled(d pulse.DeviceState, name string) bool {
 	return d.Name == name || strings.EqualFold(d.Description, name)
 }
 
@@ -71,23 +71,34 @@ func find(ctx context.Context, s sound, kind pulse.DeviceType, name string) (pul
 	if err != nil {
 		return pulse.DeviceState{}, err
 	}
+	called, noDefault := deviceWords(kind)
 	if name != "" {
-		return named.One(named.Kind{Word: string(kind), Key: "name"}, devices, name, called)
+		return named.One(called, devices, name, isCalled)
 	}
 	i := slices.IndexFunc(devices, pulse.DeviceState.IsDefault)
 	if i < 0 {
-		return pulse.DeviceState{}, fmt.Errorf("there is no default %s", kind)
+		return pulse.DeviceState{}, locale.Fail(noDefault)
 	}
 	return devices[i], nil
 }
 
-const deviceHelp = "The name or the description of a device, as list shows them"
+// deviceWords is what the errors of finding a device of kind say.
+func deviceWords(kind pulse.DeviceType) (called named.Kind, noDefault locale.Key) {
+	if kind == pulse.DeviceInput {
+		return named.Kind{NoneCalled: "audio-error-no-input", SeveralCalled: "audio-error-several-inputs"}, "audio-error-no-default-input"
+	}
+	return named.Kind{NoneCalled: "audio-error-no-output", SeveralCalled: "audio-error-several-outputs"}, "audio-error-no-default-output"
+}
+
+const deviceHelp locale.Key = "audio-param-device"
 
 // devices completes a device of the side that is asked for.
 func devices(on op.Service[sound], of *side) func(context.Context) ([]op.Candidate, error) {
 	return named.Completing(on, func(ctx context.Context, s sound) ([]pulse.DeviceState, error) {
 		return s.Devices(ctx, of.kind())
-	}, func(d pulse.DeviceState) op.Candidate { return op.Candidate{Value: d.Name, Help: d.Description} })
+	}, func(d pulse.DeviceState) op.Candidate {
+		return op.Candidate{Value: d.Name, Help: locale.Verbatim(d.Description)}
+	})
 }
 
 type statusParams struct {
@@ -99,7 +110,7 @@ type statusParams struct {
 func status(on op.Service[sound]) op.Operation {
 	return op.New(on, op.Spec[sound, statusParams, Device]{
 		Verb: "status", Effect: op.Read, Public: true,
-		Summary: "Show the device in use, or another, and how it is set",
+		Summary: locale.Key("audio-status"),
 		Params: func(p *statusParams) []op.Param {
 			return []op.Param{p.param(), op.Flag("device", &p.Device, deviceHelp).Short('d').Completing(devices(on, &p.side))}
 		},
@@ -114,7 +125,7 @@ func status(on op.Service[sound]) op.Operation {
 func list(on op.Service[sound]) op.Operation {
 	return op.New(on, op.Spec[sound, side, []Device]{
 		Verb: "list", Effect: op.Read, Public: true,
-		Summary: "List the devices and mark the one in use",
+		Summary: locale.Key("audio-list"),
 		Params:  func(p *side) []op.Param { return []op.Param{p.param()} },
 		Run: func(ctx context.Context, s sound, p side) ([]Device, error) {
 			states, err := s.Devices(ctx, p.kind())
@@ -127,7 +138,7 @@ func list(on op.Service[sound]) op.Operation {
 			}
 			return listed, nil
 		},
-		View: listFields.Table("There are no devices.", Device.isDefault),
+		View: listFields.Table(locale.Key("audio-list-empty"), Device.isDefault),
 	})
 }
 
@@ -148,8 +159,8 @@ func (c Chosen) view() op.Document { return op.Answer(op.Text(c.Description).In(
 func use(on op.Service[sound]) op.Operation {
 	return op.New(on, op.Spec[sound, useParams, Chosen]{
 		Verb: "use", Effect: op.Write, Public: true,
-		Summary:  "Choose the device to use",
-		Examples: []op.Example{{Args: `"HDMI Audio"`, Does: "play through that device"}},
+		Summary:  locale.Key("audio-use"),
+		Examples: []op.Example{{Args: `"HDMI Audio"`, Does: locale.Key("audio-use-example-1")}},
 		Params: func(p *useParams) []op.Param {
 			return []op.Param{op.Arg("device", &p.Device, deviceHelp).Completing(devices(on, &p.side)), p.param()}
 		},
@@ -176,7 +187,7 @@ func inUse(devices []pulse.DeviceState) *Sounding {
 
 func (s *Sounding) view() op.Document {
 	if s == nil {
-		return op.Answer(op.Text("none").In(op.Muted))
+		return op.Answer(op.Message(locale.Key("audio-none")).In(op.Muted))
 	}
 	return op.Answer(append([]op.Value{op.Text(s.Description)}, s.values()...)...)
 }
@@ -184,7 +195,7 @@ func (s *Sounding) view() op.Document {
 func watch(on op.Service[sound]) op.Operation {
 	return op.Watch(on, op.WatchSpec[sound, side, *Sounding]{
 		Verb:    "watch",
-		Summary: "Print the device in use and its volume, now and when they change",
+		Summary: locale.Key("audio-watch"),
 		Params:  func(p *side) []op.Param { return []op.Param{p.param()} },
 		Run: func(ctx context.Context, s sound, p side) iter.Seq2[*Sounding, error] {
 			return distinct.Of(s.Follow(ctx, p.kind()), inUse)

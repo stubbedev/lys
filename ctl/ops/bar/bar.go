@@ -6,6 +6,7 @@ import (
 	"iter"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/changed"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
@@ -19,34 +20,34 @@ func noun(on op.Service[bars]) op.Noun {
 	return op.Noun{
 		Name:    "bar",
 		Area:    op.Shell,
-		Summary: "The bars of the outputs: showing, hiding and using them",
+		Summary: locale.Key("bar-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{
 				list(on),
 				change(on, everyOutput, changeSpec{
-					verb: "show", summary: "Show a hidden bar",
+					verb: "show", summary: locale.Key("bar-show"),
 					do: bars.Show,
 				}),
 				change(on, everyOutput, changeSpec{
-					verb: "hide", summary: "Hide a bar until it is shown again",
+					verb: "hide", summary: locale.Key("bar-hide"),
 					do: bars.Hide,
 				}),
 				change(on, everyOutput, changeSpec{
-					verb: "toggle", summary: "Hide a bar, or show a hidden one",
-					help: "Without OUTPUT every bar is shown when one is hidden, and all are hidden when none is.",
+					verb: "toggle", summary: locale.Key("bar-toggle"),
+					help: locale.Key("bar-toggle-help"),
 					do:   bars.Toggle,
 				}),
 				change(on, everyOutput, changeSpec{
-					verb: "reveal", summary: "Show for a few seconds a bar that hides by itself",
+					verb: "reveal", summary: locale.Key("bar-reveal"),
 					do: bars.Reveal,
 				}),
 				change(on, focusedOutput, changeSpec{
-					verb: "focus", summary: "Give a bar the keyboard",
-					help: "The arrows walk its modules, Enter or Space opens one, and Escape leaves.",
+					verb: "focus", summary: locale.Key("bar-focus"),
+					help: locale.Key("bar-focus-help"),
 					do:   bars.Focus,
 				}),
 				change(on, focusedOutput, changeSpec{
-					verb: "dashboard", summary: "Open the dashboard of a bar, or close it",
+					verb: "dashboard", summary: locale.Key("bar-dashboard"),
 					do: bars.ToggleDashboard,
 				}),
 				watch(on),
@@ -57,24 +58,24 @@ func noun(on op.Service[bars]) op.Noun {
 
 func stateValue(o baripc.Output) op.Value {
 	if o.Hidden {
-		return op.Text("hidden").In(op.Muted)
+		return op.Message(locale.Key("bar-hidden")).In(op.Muted)
 	}
-	return op.Text("shown")
+	return op.Message(locale.Key("bar-shown"))
 }
 
 var outputFields = op.Fields[baripc.Output]{
-	{Label: "Output", Value: func(o baripc.Output) op.Value { return op.Text(o.Name) }},
-	{Label: "Bar", Value: stateValue},
+	{Label: "ctl-label-output", Value: func(o baripc.Output) op.Value { return op.Text(o.Name) }},
+	{Label: "bar-label-bar", Value: stateValue},
 }
 
 func list(on op.Service[bars]) op.Operation {
 	return op.New(on, op.Spec[bars, op.None, []baripc.Output]{
 		Verb: "list", Effect: op.Read,
-		Summary: "List the outputs that have a bar, and whether it is hidden",
+		Summary: locale.Key("bar-list"),
 		Run: func(ctx context.Context, b bars, _ op.None) ([]baripc.Output, error) {
 			return b.Outputs(ctx)
 		},
-		View: outputFields.Table("No output has a bar.", nil),
+		View: outputFields.Table(locale.Key("bar-list-empty"), nil),
 	})
 }
 
@@ -82,17 +83,18 @@ type outputParams struct{ Output string }
 
 // What the name of an output says of one that is left out.
 const (
-	everyOutput   = "The name of an output, every one when left out"
-	focusedOutput = "The name of an output, the focused one when left out"
+	everyOutput   locale.Key = "bar-param-every-output"
+	focusedOutput locale.Key = "bar-param-focused-output"
 )
 
 // changeSpec is an operation that does something to the bar of an output.
 type changeSpec struct {
-	verb, summary, help string
-	do                  func(b bars, ctx context.Context, output string) error
+	verb          string
+	summary, help locale.Text
+	do            func(b bars, ctx context.Context, output string) error
 }
 
-func change(on op.Service[bars], outputHelp string, spec changeSpec) op.Operation {
+func change(on op.Service[bars], outputHelp locale.Key, spec changeSpec) op.Operation {
 	return op.New(on, op.Spec[bars, outputParams, op.None]{
 		Verb: spec.verb, Effect: op.Write,
 		Summary: spec.summary, Help: spec.help,
@@ -100,7 +102,7 @@ func change(on op.Service[bars], outputHelp string, spec changeSpec) op.Operatio
 			return []op.Param{op.OptionalArg("output", &p.Output, outputHelp).Completing(named.Completing(on,
 				func(ctx context.Context, b bars) ([]baripc.Output, error) { return b.Outputs(ctx) },
 				func(o baripc.Output) op.Candidate {
-					return op.Candidate{Value: o.Name, Help: stateValue(o).Text}
+					return op.Candidate{Value: o.Name, Help: stateValue(o).Said}
 				}))}
 		},
 		Run: func(ctx context.Context, b bars, p outputParams) (op.None, error) {
@@ -119,7 +121,7 @@ type Change struct {
 func (c Change) view() op.Document {
 	state := stateValue(c.Output)
 	if c.Gone {
-		state = op.Text("gone").In(op.Muted)
+		state = op.Message(locale.Key("bar-gone")).In(op.Muted)
 	}
 	return op.Answer(op.Text(c.Name), state)
 }
@@ -127,7 +129,7 @@ func (c Change) view() op.Document {
 func watch(on op.Service[bars]) op.Operation {
 	return op.Watch(on, op.WatchSpec[bars, op.None, Change]{
 		Verb:    "watch",
-		Summary: "Print each bar now and when it comes, is hidden or shown, or goes",
+		Summary: locale.Key("bar-watch"),
 		Run: func(ctx context.Context, b bars, _ op.None) iter.Seq2[Change, error] {
 			return changes(b.Follow(ctx))
 		},

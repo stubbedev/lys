@@ -1,8 +1,10 @@
 package calendar
 
 import (
-	"fmt"
+	"strconv"
 	"time"
+
+	"github.com/stubbedev/lys/ctl/locale"
 )
 
 // Moment is a time as a person writes it: a day, by its date or as seen
@@ -45,7 +47,7 @@ func (m *Moment) UnmarshalText(text []byte) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("%q is not a time such as 2026-03-04, today or 2026-03-04T15:30", written)
+	return locale.Fail("calendar-error-not-time", locale.Str("value", strconv.Quote(written)))
 }
 
 func (m Moment) start(now time.Time) time.Time {

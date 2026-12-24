@@ -6,6 +6,7 @@ import (
 	"iter"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -16,7 +17,7 @@ import (
 // Service is NetworkManager, spoken to through what client makes of the
 // connection.
 func Service[S any](c *dial.Connections, client func(*dbus.Conn) S) op.Service[S] {
-	return dial.System(c, dial.Identity{Name: "NetworkManager"}, client)
+	return dial.System(c, dial.Identity{Name: locale.Verbatim("NetworkManager")}, client)
 }
 
 // Running fails unless NetworkManager runs, which it does not start.

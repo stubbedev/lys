@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/latest"
 	"github.com/stubbedev/lys/desktop/identity"
@@ -26,7 +27,7 @@ type inhibition interface {
 }
 
 func onIdleInhibit1(c *dial.Connections) op.Service[inhibition] {
-	return dial.Session(c, dial.Identity{Name: "the idle inhibition", Provider: identity.Name},
+	return dial.Session(c, dial.Identity{Name: locale.Key("idle-service"), Provider: identity.Name},
 		func(conn *dbus.Conn) inhibition { return service{idleinhibitipc.NewClient(conn)} })
 }
 

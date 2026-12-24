@@ -1,6 +1,10 @@
 package op
 
-import "encoding/json/jsontext"
+import (
+	"encoding/json/jsontext"
+
+	"github.com/stubbedev/lys/ctl/locale"
+)
 
 // Schema is the JSON schema of the object Decode takes.
 func (c *Call) Schema() map[string]any {
@@ -32,7 +36,7 @@ func (p *Param) schema() map[string]any {
 	if p.Repeats {
 		value = map[string]any{"type": "array", "items": value}
 	}
-	value["description"] = p.Help
+	value["description"] = p.Help.In(locale.English())
 	switch {
 	case p.Default == "":
 	case p.Type == String:

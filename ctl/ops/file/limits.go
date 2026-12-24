@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/launch"
 	"github.com/stubbedev/lys/desktop/vfs"
@@ -37,7 +38,7 @@ func (l limited) whole(locations ...string) error {
 	}
 	for _, location := range local(locations) {
 		if !l.limits(op.Tree, location) {
-			return op.Errorf(op.Refused, "%s holds files that are not to be reached", location)
+			return op.Fail(op.Refused, "file-error-holds-unreachable", locale.Str("location", location))
 		}
 	}
 	return nil
@@ -159,7 +160,7 @@ func (l limited) EmptyTrash(ctx context.Context) error {
 	}
 	for _, t := range all {
 		if l.whole(t.Path, t.Trash) != nil {
-			return op.Errorf(op.Refused, "the trash holds files that are not to be reached")
+			return op.Fail(op.Refused, "file-error-trash-unreachable")
 		}
 	}
 	return l.files.EmptyTrash(ctx)

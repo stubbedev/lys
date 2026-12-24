@@ -6,14 +6,15 @@ package network
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"iter"
 	"strconv"
 	"strings"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/distinct"
+	"github.com/stubbedev/lys/ctl/ops/internal/named"
 	"github.com/stubbedev/lys/ctl/ops/internal/nm"
 	"github.com/stubbedev/lys/ctl/ops/internal/switched"
 	"github.com/stubbedev/lys/desktop/service/network"
@@ -31,12 +32,16 @@ func noun(on op.Service[manager]) op.Noun {
 	return op.Noun{
 		Name:    "network",
 		Area:    op.System,
-		Summary: "How the computer is connected, and the saved connections",
+		Summary: locale.Key("network-summary"),
 		Declare: func() []op.Operation {
-			saved := connections{On: on, Word: "connection"}
+			saved := connections{On: on, Arg: "connection", Words: nm.Words{
+				Param: "network-param-connection", List: "network-list", Empty: "network-list-empty", Show: "network-show",
+				Connect: "network-connect", ConnectHelp: "network-connect-help", Disconnect: "network-disconnect",
+				Kind: named.Kind{NoneCalled: "network-error-no-connection", SeveralCalled: "network-error-several-connections"},
+			}}
 			return []op.Operation{
 				status(on), airplane(on),
-				saved.List(), saved.Show(), saved.Connect("A new Wi-Fi network is joined with wifi connect."), saved.Disconnect(),
+				saved.List(), saved.Show(), saved.Connect(), saved.Disconnect(),
 				autoconnect(saved), proxy(saved), forget(saved),
 				watch(on),
 			}
@@ -106,13 +111,13 @@ func (s Status) link() Link {
 func (s Status) internet() op.Value {
 	switch s.Connectivity {
 	case network.ConnectivityFull.String():
-		return op.Text("yes").In(op.Good)
+		return op.Message(locale.Key("ctl-yes")).In(op.Good)
 	case network.ConnectivityPortal.String():
-		return op.Text("after a sign-in").In(op.Warn)
+		return op.Message(locale.Key("network-after-sign-in")).In(op.Warn)
 	case network.ConnectivityUnknown.String():
 		return op.Text(s.Connectivity).In(op.Muted)
 	default:
-		return op.Text("no").In(op.Bad)
+		return op.Message(locale.Key("ctl-no")).In(op.Bad)
 	}
 }
 
@@ -124,13 +129,13 @@ func (s Status) wifi() op.Value {
 }
 
 var statusFields = op.Fields[Status]{
-	{Label: "Internet", Value: Status.internet},
-	{Label: "Over", Value: func(s Status) op.Value { return op.Text(s.Primary) }},
-	{Label: "Wired", Value: func(s Status) op.Value { return s.Wired.value() }},
-	{Label: "Wi-Fi", Value: Status.wifi},
-	{Label: "Address", Value: func(s Status) op.Value { return op.Text(s.link().Address) }},
-	{Label: "Gateway", Value: func(s Status) op.Value { return op.Text(s.link().Gateway) }},
-	{Label: "DNS", Value: func(s Status) op.Value { return op.Text(strings.Join(s.link().DNS, ", ")) }},
+	{Label: "network-label-internet", Value: Status.internet},
+	{Label: "network-label-over", Value: func(s Status) op.Value { return op.Text(s.Primary) }},
+	{Label: "network-label-wired", Value: func(s Status) op.Value { return s.Wired.value() }},
+	{Label: "network-label-wifi", Value: Status.wifi},
+	{Label: "ctl-label-address", Value: func(s Status) op.Value { return op.Text(s.link().Address) }},
+	{Label: "network-label-gateway", Value: func(s Status) op.Value { return op.Text(s.link().Gateway) }},
+	{Label: "network-label-dns", Value: func(s Status) op.Value { return op.Text(strings.Join(s.link().DNS, ", ")) }},
 }
 
 func (s Status) line() op.Document {
@@ -144,7 +149,7 @@ func (s Status) line() op.Document {
 func status(on op.Service[manager]) op.Operation {
 	return op.New(on, op.Spec[manager, op.None, Status]{
 		Verb: "status", Effect: op.Read,
-		Summary: "Show what the computer is connected to",
+		Summary: locale.Key("network-status"),
 		Run:     func(ctx context.Context, m manager, _ op.None) (Status, error) { return m.Status(ctx) },
 		View:    statusFields.Record,
 	})
@@ -153,7 +158,7 @@ func status(on op.Service[manager]) op.Operation {
 func watch(on op.Service[manager]) op.Operation {
 	return op.Watch(on, op.WatchSpec[manager, op.None, Status]{
 		Verb:    "watch",
-		Summary: "Print the status now and whenever it changes",
+		Summary: locale.Key("network-watch"),
 		Run: func(ctx context.Context, m manager, _ op.None) iter.Seq2[Status, error] {
 			return distinct.Of(m.Follow(ctx), func(s Status) Status { return s })
 		},
@@ -169,10 +174,10 @@ type Airplane struct {
 func airplane(on op.Service[manager]) op.Operation {
 	return op.New(on, op.Spec[manager, *op.Switch, Airplane]{
 		Verb: "airplane", Effect: op.Write, Public: true,
-		Summary: "Print whether airplane mode is on, or turn it on or off",
-		Help:    "Airplane mode turns off every radio, Wi-Fi and Bluetooth among them. Without STATE it is printed.",
+		Summary: locale.Key("network-airplane"),
+		Help:    locale.Key("network-airplane-help"),
 		Params: func(to **op.Switch) []op.Param {
-			return []op.Param{switched.Param(to, "Turn it on or off, or switch between the two")}
+			return []op.Param{switched.Param(to, locale.Key("network-airplane-state"))}
 		},
 		Run: func(ctx context.Context, m manager, to *op.Switch) (Airplane, error) {
 			on, err := switched.Change(ctx, to, m.Airplane, m.SetAirplane)
@@ -185,9 +190,11 @@ func airplane(on op.Service[manager]) op.Operation {
 func forget(saved connections) op.Operation {
 	return saved.OnOne(op.Spec[manager, string, nm.Connection]{
 		Verb: "forget", Effect: op.Destructive, Public: true,
-		Summary: "Delete a saved connection and its password",
-		Confirm: func(name string) string { return fmt.Sprintf("Forget the connection %s and its password?", name) },
-		View:    func(c nm.Connection) op.Document { return op.Answer(op.Text("forgot " + c.Name)) },
+		Summary: locale.Key("network-forget"),
+		Confirm: func(name string) locale.Text { return locale.Say("network-forget-confirm", locale.Str("name", name)) },
+		View: func(c nm.Connection) op.Document {
+			return op.Answer(op.Message(locale.Say("network-forgot", locale.Str("name", c.Name))))
+		},
 	}, nm.Any, func(ctx context.Context, m manager, c *nm.Connection) error { return m.Forget(ctx, c.UUID) })
 }
 
@@ -204,12 +211,12 @@ type autoconnectParams struct {
 func autoconnect(saved connections) op.Operation {
 	return op.New(saved.On, op.Spec[manager, autoconnectParams, Autoconnect]{
 		Verb: "autoconnect", Effect: op.Write, Public: true,
-		Summary: "Print or set whether a connection comes up by itself",
-		Help:    "Without STATE it is printed.",
+		Summary: locale.Key("network-autoconnect"),
+		Help:    locale.Key("network-autoconnect-help"),
 		Params: func(p *autoconnectParams) []op.Param {
 			return []op.Param{
 				saved.Param(&p.Connection, nm.Any),
-				switched.Param(&p.To, "Let it come up by itself or not, or switch between the two"),
+				switched.Param(&p.To, locale.Key("network-autoconnect-state")),
 			}
 		},
 		Run: func(ctx context.Context, m manager, p autoconnectParams) (Autoconnect, error) {
@@ -246,16 +253,16 @@ type proxyParams struct {
 func proxy(saved connections) op.Operation {
 	return op.New(saved.On, op.Spec[manager, proxyParams, Proxy]{
 		Verb: "proxy", Effect: op.Write,
-		Summary: "Print or set how a connection finds its proxy",
-		Help:    "PROXY is " + noProxy + ", " + autoProxy + ", which asks the network, or the address of a PAC file. Without it the proxy is printed. A change applies the next time the connection comes up.",
+		Summary: locale.Key("network-proxy"),
+		Help:    locale.Say("network-proxy-help", locale.Str("none", noProxy), locale.Str("auto", autoProxy)),
 		Params: func(p *proxyParams) []op.Param {
 			return []op.Param{
 				saved.Param(&p.Connection, nm.Any),
-				op.OptionalArg("proxy", &p.To, "What to use from now on").
+				op.OptionalArg("proxy", &p.To, locale.Key("network-proxy-proxy")).
 					Completing(func(context.Context) ([]op.Candidate, error) {
 						return []op.Candidate{
-							{Value: noProxy, Help: "Connect directly"},
-							{Value: autoProxy, Help: "Ask the network"},
+							{Value: noProxy, Help: locale.Key("network-proxy-none")},
+							{Value: autoProxy, Help: locale.Key("network-proxy-auto")},
 						}, nil
 					}),
 			}
@@ -271,7 +278,7 @@ func proxy(saved connections) op.Operation {
 			}
 			to, err := parseProxy(p.To)
 			if err != nil {
-				return Proxy{}, op.Errorf(op.Misused, "%w", err)
+				return Proxy{}, op.Kinded(op.Misused, err)
 			}
 			return Proxy{Proxy: proxyText(to)}, m.SetProxy(ctx, connection.UUID, to)
 		},

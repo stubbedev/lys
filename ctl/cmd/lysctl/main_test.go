@@ -15,13 +15,14 @@ func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSessio
 
 // TestLinksNoUserInterface keeps lysctl a client: a key press starts it,
 // so it links the clients of the services, and nothing that draws, that
-// serves, or that costs every command its initialisation.
+// serves, or that costs every command its initialisation. The catalogues of
+// desktop/i18n it speaks in cost none.
 func TestLinksNoUserInterface(t *testing.T) {
 	links := opstest.Links(t, ".")
 	ours := opstest.Ours(links)
 	for _, tree := range []string{
 		"files", "login/cmd", "login/internal", "settings", "shell/cmd", "shell/internal", "splash", "ui", "viewer", "wm",
-		"desktop/i18n", "desktop/widget", "lib/gpu", "lib/pam", "lib/render", "lib/third_party/typesetting", "lib/third_party/wayland", "lib/wltest", "lib/testhome", "lib/testbuild",
+		"desktop/widget", "lib/gpu", "lib/pam", "lib/render", "lib/third_party/typesetting", "lib/third_party/wayland", "lib/wltest", "lib/testhome", "lib/testbuild",
 	} {
 		for _, link := range ours {
 			if link == tree || strings.HasPrefix(link, tree+"/") {

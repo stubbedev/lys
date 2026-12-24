@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/distinct"
 	"github.com/stubbedev/lys/ctl/ops/internal/launch"
@@ -29,7 +30,7 @@ type agenda interface {
 }
 
 func onCalendar1(c *dial.Connections) op.Service[agenda] {
-	return dial.Session(c, dial.Identity{Name: "the calendar service", Provider: identity.Name},
+	return dial.Session(c, dial.Identity{Name: locale.Key("calendar-service"), Provider: identity.Name},
 		func(conn *dbus.Conn) agenda { return service{calendaripc.NewClient(conn), c.SessionBus} })
 }
 

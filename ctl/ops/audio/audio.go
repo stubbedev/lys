@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 )
 
@@ -16,7 +17,7 @@ func noun(on op.Service[sound]) op.Noun {
 	return op.Noun{
 		Name:    "audio",
 		Area:    op.Media,
-		Summary: "The volume, the mute, the sound devices and the apps that play",
+		Summary: locale.Key("audio-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{
 				status(on), volume(on), mute(on), list(on), use(on), watch(on),
@@ -33,7 +34,7 @@ type Volume struct {
 }
 
 func (v Volume) values() []op.Value {
-	return []op.Value{op.Percent(v.Volume), op.If(v.Muted, op.Text("muted").In(op.Warn))}
+	return []op.Value{op.Percent(v.Volume), op.If(v.Muted, op.Message(locale.Key("audio-muted")).In(op.Warn))}
 }
 
 func (v Volume) view() op.Document { return op.Answer(v.values()...) }
@@ -47,17 +48,17 @@ type volumeParams struct {
 func volume(on op.Service[sound]) op.Operation {
 	return op.New(on, op.Spec[sound, volumeParams, Volume]{
 		Verb: "volume", Effect: op.Write, Public: true,
-		Summary: "Print or set the volume",
-		Help:    "Without LEVEL the volume is printed. A mute stays as it is.",
+		Summary: locale.Key("audio-volume"),
+		Help:    locale.Key("audio-volume-help"),
 		Examples: []op.Example{
-			{Args: "50", Does: "set the output to 50%"},
-			{Args: "+5", Does: "raise it by 5 points"},
-			{Args: "-10 --input", Does: "lower the microphone by 10 points"},
-			{Args: "30 --app Firefox", Does: "set what Firefox plays to 30%"},
+			{Args: "50", Does: locale.Key("audio-volume-example-1")},
+			{Args: "+5", Does: locale.Key("audio-volume-example-2")},
+			{Args: "-10 --input", Does: locale.Key("audio-volume-example-3")},
+			{Args: "30 --app Firefox", Does: locale.Key("audio-volume-example-4")},
 		},
 		Params: func(p *volumeParams) []op.Param {
 			return append([]op.Param{
-				op.OptionalArg("level", &p.Level, "The level from 0 to 100, or a step such as +5 or -10"),
+				op.OptionalArg("level", &p.Level, locale.Key("audio-volume-level")),
 			}, p.params(on)...)
 		},
 		Run: func(ctx context.Context, s sound, p volumeParams) (Volume, error) {
@@ -94,9 +95,9 @@ type Mute struct {
 
 func (m Mute) view() op.Document {
 	if m.Muted {
-		return op.Answer(op.Text("muted").In(op.Warn))
+		return op.Answer(op.Message(locale.Key("audio-muted")).In(op.Warn))
 	}
-	return op.Answer(op.Text("unmuted"))
+	return op.Answer(op.Message(locale.Key("audio-unmuted")))
 }
 
 type muteParams struct {
@@ -108,15 +109,15 @@ type muteParams struct {
 func mute(on op.Service[sound]) op.Operation {
 	return op.New(on, op.Spec[sound, muteParams, Mute]{
 		Verb: "mute", Effect: op.Write, Public: true,
-		Summary: "Print or set the mute",
-		Help:    "Without STATE the mute is printed.",
+		Summary: locale.Key("audio-mute"),
+		Help:    locale.Key("audio-mute-help"),
 		Examples: []op.Example{
-			{Args: "toggle", Does: "mute the output, or unmute it"},
-			{Args: "on --input", Does: "mute the microphone"},
+			{Args: "toggle", Does: locale.Key("audio-mute-example-1")},
+			{Args: "on --input", Does: locale.Key("audio-mute-example-2")},
 		},
 		Params: func(p *muteParams) []op.Param {
 			return append([]op.Param{
-				op.OptionalArg("state", &p.State, "Mute, unmute, or switch between the two"),
+				op.OptionalArg("state", &p.State, locale.Key("audio-mute-state")),
 			}, p.params(on)...)
 		},
 		Run: func(ctx context.Context, s sound, p muteParams) (Mute, error) {

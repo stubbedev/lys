@@ -23,7 +23,7 @@ func Check(line string) error {
 	if len(words) < 2 || words[0] != identity.Name || len(words) == 2 && !strings.HasPrefix(words[1], "-") {
 		return fmt.Errorf("%q does not name an operation of %s", line, identity.Name)
 	}
-	return cli.Check(cli.Program{Name: identity.Name, Nouns: ops.Nouns(dial.New())}, words[1:])
+	return cli.Check(cli.Program{Name: identity.Name, Summary: identity.Summary, Nouns: ops.Nouns(dial.New())}, words[1:])
 }
 
 // Lines is the commands of lysctl in a piece of shell, or in a config that

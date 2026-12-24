@@ -4,15 +4,15 @@ package secret
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 )
 
@@ -22,7 +22,7 @@ func noun(on op.Service[keyring]) op.Noun {
 	return op.Noun{
 		Name:    "secret",
 		Area:    op.System,
-		Summary: "The passwords and keys in the keyring",
+		Summary: locale.Key("secret-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{list(on), get(on), set(on), remove(on), collections(on)}
 		},
@@ -48,18 +48,18 @@ func (i Item) attributes() string {
 }
 
 var itemFields = op.Fields[Item]{
-	{Label: "Label", Value: func(i Item) op.Value { return op.Text(i.Label) }},
-	{Label: "Modified", Value: func(i Item) op.Value { return op.If(!i.Modified.IsZero(), op.Time(i.Modified.Local())) }},
-	{Label: "State", Value: func(i Item) op.Value { return lockState(i.Locked) }},
-	{Label: "Path", Value: func(i Item) op.Value { return op.Text(i.Path).In(op.Muted) }},
-	{Label: "Attributes", Value: func(i Item) op.Value { return op.Text(i.attributes()).In(op.Muted) }},
+	{Label: "secret-label-label", Value: func(i Item) op.Value { return op.Text(i.Label) }},
+	{Label: "ctl-label-modified", Value: func(i Item) op.Value { return op.If(!i.Modified.IsZero(), op.Time(i.Modified.Local())) }},
+	{Label: "ctl-label-state", Value: func(i Item) op.Value { return lockState(i.Locked) }},
+	{Label: "ctl-label-path", Value: func(i Item) op.Value { return op.Text(i.Path).In(op.Muted) }},
+	{Label: "secret-label-attributes", Value: func(i Item) op.Value { return op.Text(i.attributes()).In(op.Muted) }},
 }
 
 func lockState(locked bool) op.Value {
 	if locked {
-		return op.Text("locked").In(op.Warn)
+		return op.Message(locale.Key("secret-locked")).In(op.Warn)
 	}
-	return op.Text("unlocked")
+	return op.Message(locale.Key("secret-unlocked"))
 }
 
 type listParams struct {
@@ -70,21 +70,24 @@ type listParams struct {
 func list(on op.Service[keyring]) op.Operation {
 	return op.New(on, op.Spec[keyring, listParams, []Item]{
 		Verb: "list", Effect: op.Read,
-		Summary: "List the secrets, without what they hold",
-		Help:    "The secrets of a locked collection show nothing but their path.",
+		Summary: locale.Key("secret-list"),
+		Help:    locale.Key("secret-list-help"),
 		Params: func(p *listParams) []op.Param {
 			return []op.Param{
-				op.OptionalArg("query", &p.Query, "Only those whose label, path or attributes contain this"),
-				op.Flag("collection", &p.Collection, "Only those of a collection, by its label or path").Short('c').
+				op.OptionalArg("query", &p.Query, locale.Key("secret-list-query")),
+				op.Flag("collection", &p.Collection, locale.Key("secret-list-collection")).Short('c').
 					Completing(op.CompletingFrom(on, collectionCandidates)),
 			}
 		},
 		Run: func(ctx context.Context, k keyring, p listParams) ([]Item, error) {
 			return itemsOf(ctx, k, p)
 		},
-		View: itemFields.Table("No secrets were found in the unlocked collections.", nil),
+		View: itemFields.Table(locale.Key("secret-list-empty"), nil),
 	})
 }
+
+// quoted is a name a person gave, as a message repeats it.
+func quoted(name string) locale.Arg { return locale.Str("name", strconv.Quote(name)) }
 
 func itemsOf(ctx context.Context, k keyring, p listParams) ([]Item, error) {
 	items, err := k.Items(ctx, p.Query)
@@ -98,7 +101,7 @@ func itemsOf(ctx context.Context, k keyring, p listParams) ([]Item, error) {
 	named := func(c Collection) bool { return c.Path == p.Collection || strings.EqualFold(c.Label, p.Collection) }
 	held = slices.DeleteFunc(held, func(c Collection) bool { return !named(c) })
 	if len(held) == 0 {
-		return nil, fmt.Errorf("no collection is called %q", p.Collection)
+		return nil, locale.Fail("secret-error-no-collection", quoted(p.Collection))
 	}
 	return slices.DeleteFunc(items, func(i Item) bool {
 		return !slices.ContainsFunc(held, func(c Collection) bool { return c.Path == i.Collection })
@@ -116,7 +119,7 @@ type Held string
 // MarshalText fails for bytes that JSON cannot hold.
 func (h Held) MarshalText() ([]byte, error) {
 	if !utf8.ValidString(string(h)) {
-		return nil, errors.New("the secret is not text, which is all that JSON holds")
+		return nil, locale.Fail("secret-error-not-text")
 	}
 	return []byte(h), nil
 }
@@ -124,15 +127,15 @@ func (h Held) MarshalText() ([]byte, error) {
 type itemParams struct{ Item string }
 
 func (p *itemParams) param(on op.Service[keyring]) op.Param {
-	return op.Arg("item", &p.Item, "The label or the path of a secret, as list shows them").
+	return op.Arg("item", &p.Item, locale.Key("secret-param-item")).
 		Completing(op.CompletingFrom(on, itemCandidates))
 }
 
 func get(on op.Service[keyring]) op.Operation {
 	return op.New(on, op.Spec[keyring, itemParams, Value]{
 		Verb: "get", Effect: op.Read, WaitsForUser: true,
-		Summary: "Print what a secret holds",
-		Help:    "A locked keyring is unlocked first, which asks for its password.",
+		Summary: locale.Key("secret-get"),
+		Help:    locale.Key("secret-get-help"),
 		Params:  func(p *itemParams) []op.Param { return []op.Param{p.param(on)} },
 		Run: func(ctx context.Context, k keyring, p itemParams) (Value, error) {
 			path, err := pathOf(ctx, k, p.Item)
@@ -153,7 +156,7 @@ func (a attribute) String() string { return a.name + "=" + a.value }
 func (a *attribute) UnmarshalText(text []byte) error {
 	name, value, ok := strings.Cut(string(text), "=")
 	if !ok || name == "" {
-		return fmt.Errorf("%q is not NAME=VALUE", text)
+		return locale.Fail("secret-error-not-attribute", quoted(string(text)))
 	}
 	*a = attribute{name, value}
 	return nil
@@ -173,22 +176,22 @@ type Stored struct {
 func set(on op.Service[keyring]) op.Operation {
 	return op.New(on, op.Spec[keyring, setParams, Stored]{
 		Verb: "set", Effect: op.Write, WaitsForUser: true,
-		Summary: "Keep a secret in the keyring",
-		Help:    "A secret with the same attributes is replaced. Without any attribute, the label tells the secrets apart.",
+		Summary: locale.Key("secret-set"),
+		Help:    locale.Key("secret-set-help"),
 		Examples: []op.Example{
-			{Args: `"Router" -`, Does: "ask for the password and keep it"},
-			{Args: `"GitHub token" - --attribute service=github`, Does: "keep it where programs look for that attribute"},
+			{Args: `"Router" -`, Does: locale.Key("secret-set-example-1")},
+			{Args: `"GitHub token" - --attribute service=github`, Does: locale.Key("secret-set-example-2")},
 		},
 		Params: func(p *setParams) []op.Param {
 			return []op.Param{
-				op.Arg("label", &p.Label, "What to call the secret"),
-				op.Arg("value", &p.Value, "What it holds"),
-				op.Flag("attribute", &p.Attributes, "A NAME=VALUE to find it by, as often as needed").Short('a'),
+				op.Arg("label", &p.Label, locale.Key("secret-set-label")),
+				op.Arg("value", &p.Value, locale.Key("secret-set-value")),
+				op.Flag("attribute", &p.Attributes, locale.Key("secret-set-attribute")).Short('a'),
 			}
 		},
 		Run: func(ctx context.Context, k keyring, p setParams) (Stored, error) {
 			if p.Label == "" {
-				return Stored{}, op.Errorf(op.Misused, "the label is empty")
+				return Stored{}, op.Fail(op.Misused, "secret-error-empty-label")
 			}
 			stored := Stored{Label: p.Label, Attributes: make(map[string]string, len(p.Attributes))}
 			for _, a := range p.Attributes {
@@ -196,7 +199,9 @@ func set(on op.Service[keyring]) op.Operation {
 			}
 			return stored, k.Store(ctx, stored, string(p.Value))
 		},
-		View: func(s Stored) op.Document { return op.Answer(op.Text(s.Label), op.Text("kept").In(op.Good)) },
+		View: func(s Stored) op.Document {
+			return op.Answer(op.Text(s.Label), op.Message(locale.Key("secret-kept")).In(op.Good))
+		},
 	})
 }
 
@@ -207,9 +212,9 @@ type Removed struct {
 func remove(on op.Service[keyring]) op.Operation {
 	return op.New(on, op.Spec[keyring, itemParams, Removed]{
 		Verb: "remove", Effect: op.Destructive, WaitsForUser: true,
-		Summary: "Delete a secret from the keyring",
+		Summary: locale.Key("secret-remove"),
 		Params:  func(p *itemParams) []op.Param { return []op.Param{p.param(on)} },
-		Confirm: func(p itemParams) string { return fmt.Sprintf("Delete the secret %q for good?", p.Item) },
+		Confirm: func(p itemParams) locale.Text { return locale.Say("secret-remove-confirm", quoted(p.Item)) },
 		Run: func(ctx context.Context, k keyring, p itemParams) (Removed, error) {
 			path, err := pathOf(ctx, k, p.Item)
 			if err != nil {
@@ -217,7 +222,9 @@ func remove(on op.Service[keyring]) op.Operation {
 			}
 			return Removed{Item: path}, k.Remove(ctx, path)
 		},
-		View: func(r Removed) op.Document { return op.Answer(op.Text(r.Item), op.Text("deleted")) },
+		View: func(r Removed) op.Document {
+			return op.Answer(op.Text(r.Item), op.Message(locale.Key("secret-deleted")))
+		},
 	})
 }
 
@@ -245,7 +252,7 @@ func pathOf(ctx context.Context, k keyring, item string) (string, error) {
 			return path, err
 		}
 	}
-	return "", fmt.Errorf("no secret is called %q", item)
+	return "", locale.Fail("secret-error-no-secret", quoted(item))
 }
 
 func pathLabelled(ctx context.Context, k keyring, label string) (string, error) {
@@ -260,7 +267,7 @@ func pathLabelled(ctx context.Context, k keyring, label string) (string, error) 
 	case 1:
 		return items[0].Path, nil
 	default:
-		return "", fmt.Errorf("%d secrets are called %q; name one of them by its path", len(items), label)
+		return "", locale.Fail("secret-error-several-secrets", quoted(label), locale.Int("count", len(items)))
 	}
 }
 
@@ -271,7 +278,7 @@ func itemCandidates(ctx context.Context, k keyring) ([]op.Candidate, error) {
 	}
 	candidates := make([]op.Candidate, len(items))
 	for i, item := range items {
-		candidates[i] = op.Candidate{Value: item.Path, Help: item.Label}
+		candidates[i] = op.Candidate{Value: item.Path, Help: locale.Verbatim(item.Label)}
 	}
 	return candidates, nil
 }
@@ -284,18 +291,18 @@ type Collection struct {
 }
 
 var collectionFields = op.Fields[Collection]{
-	{Label: "Label", Value: func(c Collection) op.Value { return op.Text(c.Label) }},
-	{Label: "Secrets", Value: func(c Collection) op.Value { return op.Count(c.Items) }},
-	{Label: "State", Value: func(c Collection) op.Value { return lockState(c.Locked) }},
-	{Label: "Path", Value: func(c Collection) op.Value { return op.Text(c.Path).In(op.Muted) }},
+	{Label: "secret-label-label", Value: func(c Collection) op.Value { return op.Text(c.Label) }},
+	{Label: "secret-label-secrets", Value: func(c Collection) op.Value { return op.Count(c.Items) }},
+	{Label: "ctl-label-state", Value: func(c Collection) op.Value { return lockState(c.Locked) }},
+	{Label: "ctl-label-path", Value: func(c Collection) op.Value { return op.Text(c.Path).In(op.Muted) }},
 }
 
 func collections(on op.Service[keyring]) op.Operation {
 	return op.New(on, op.Spec[keyring, op.None, []Collection]{
 		Verb: "collections", Effect: op.Read,
-		Summary: "List the collections that hold the secrets",
+		Summary: locale.Key("secret-collections"),
 		Run:     func(ctx context.Context, k keyring, _ op.None) ([]Collection, error) { return k.Collections(ctx) },
-		View:    collectionFields.Table("There are no collections.", nil),
+		View:    collectionFields.Table(locale.Key("secret-collections-empty"), nil),
 	})
 }
 
@@ -306,7 +313,7 @@ func collectionCandidates(ctx context.Context, k keyring) ([]op.Candidate, error
 	}
 	candidates := make([]op.Candidate, len(collections))
 	for i, c := range collections {
-		candidates[i] = op.Candidate{Value: c.Path, Help: c.Label}
+		candidates[i] = op.Candidate{Value: c.Path, Help: locale.Verbatim(c.Label)}
 	}
 	return candidates, nil
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/stubbedev/lys/ctl/locale"
 )
 
 // answerTimeout bounds an operation that waits for a service and not for
@@ -14,7 +16,7 @@ const answerTimeout = 25 * time.Second
 // it, no wider than what it calls.
 type Service[S any] struct {
 	// Name is what errors call the service, as in "the audio service".
-	Name string
+	Name locale.Text
 	// Provider is the program that runs it, which an error names when the
 	// service is not running.
 	Provider string

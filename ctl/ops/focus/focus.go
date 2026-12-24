@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/switched"
 	"github.com/stubbedev/lys/desktop/daytime"
@@ -23,7 +24,7 @@ func noun(on op.Service[sessions]) op.Noun {
 	return op.Noun{
 		Name:    "focus",
 		Area:    op.Shell,
-		Summary: "Focus sessions: do-not-disturb with a profile's apps hidden, for a while",
+		Summary: locale.Key("focus-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{status(on), list(on), start(on), stop(on), watch(on)}
 		},
@@ -55,11 +56,11 @@ type Status struct {
 }
 
 var statusFields = op.Fields[Status]{
-	{Label: "Focus", Value: func(s Status) op.Value { return switched.Value(s.Running) }},
-	{Label: "Profile", Value: func(s Status) op.Value { return op.Text(s.Profile) }},
-	{Label: "Started", Value: func(s Status) op.Value { return op.If(s.Running, op.Time(s.Started)) }},
-	{Label: "Ends", Value: func(s Status) op.Value { return s.ends() }},
-	{Label: "Remaining", Value: func(s Status) op.Value {
+	{Label: "focus-label-focus", Value: func(s Status) op.Value { return switched.Value(s.Running) }},
+	{Label: "ctl-label-profile", Value: func(s Status) op.Value { return op.Text(s.Profile) }},
+	{Label: "focus-label-started", Value: func(s Status) op.Value { return op.If(s.Running, op.Time(s.Started)) }},
+	{Label: "focus-label-ends", Value: func(s Status) op.Value { return s.ends() }},
+	{Label: "focus-label-remaining", Value: func(s Status) op.Value {
 		return op.If(s.Running, op.Duration(time.Duration(s.RemainingMinutes)*time.Minute))
 	}},
 }
@@ -67,7 +68,7 @@ var statusFields = op.Fields[Status]{
 func status(on op.Service[sessions]) op.Operation {
 	return op.New(on, op.Spec[sessions, op.None, Status]{
 		Verb: "status", Effect: op.Read,
-		Summary: "Show the Focus session that runs and how long it has left",
+		Summary: locale.Key("focus-status"),
 		Run: func(ctx context.Context, f sessions, _ op.None) (Status, error) {
 			now, err := f.Session(ctx)
 			if err != nil || !now.Running {
@@ -87,13 +88,13 @@ type Profile struct {
 }
 
 var profileFields = op.Fields[Profile]{
-	{Label: "Profile", Value: func(p Profile) op.Value { return op.Text(p.Name) }},
+	{Label: "ctl-label-profile", Value: func(p Profile) op.Value { return op.Text(p.Name) }},
 }
 
 func list(on op.Service[sessions]) op.Operation {
 	return op.New(on, op.Spec[sessions, op.None, []Profile]{
 		Verb: "list", Effect: op.Read,
-		Summary: "List the profiles a session can be started with",
+		Summary: locale.Key("focus-list"),
 		Run: func(ctx context.Context, f sessions, _ op.None) ([]Profile, error) {
 			names, err := f.Profiles(ctx)
 			profiles := make([]Profile, len(names))
@@ -102,7 +103,7 @@ func list(on op.Service[sessions]) op.Operation {
 			}
 			return profiles, err
 		},
-		View: profileFields.Table("No profile is configured. A session is do-not-disturb alone.", func(p Profile) bool { return p.Default }),
+		View: profileFields.Table(locale.Key("focus-list-empty"), func(p Profile) bool { return p.Default }),
 	})
 }
 
@@ -126,23 +127,23 @@ func (p startParams) ends(now time.Time) time.Time {
 func start(on op.Service[sessions]) op.Operation {
 	return op.New(on, op.Spec[sessions, startParams, Session]{
 		Verb: "start", Effect: op.Write,
-		Summary: "Start a Focus session",
-		Help:    "Do-not-disturb is on and the windows of the profile's blocked apps are hidden until the session ends. It takes the place of one that runs.",
+		Summary: locale.Key("focus-start"),
+		Help:    locale.Key("focus-start-help"),
 		Examples: []op.Example{
-			{Args: "", Does: "start one with the first profile for " + wallclock.FormatDuration(focusipc.Lengths[0])},
-			{Args: "'Deep Work' --for 1h30m", Does: "start one of the profile Deep Work for an hour and a half"},
-			{Args: "--until 12:00", Does: "start one that ends at noon"},
+			{Args: "", Does: locale.Say("focus-start-example-1", locale.Str("duration", wallclock.FormatDuration(focusipc.Lengths[0])))},
+			{Args: "'Deep Work' --for 1h30m", Does: locale.Key("focus-start-example-2")},
+			{Args: "--until 12:00", Does: locale.Key("focus-start-example-3")},
 		},
 		Params: func(p *startParams) []op.Param {
 			return []op.Param{
-				op.OptionalArg("profile", &p.Profile, "The profile, the first one when left out").Completing(op.CompletingFrom(on, profileNames)),
-				op.Flag("for", &p.For, "How long, as 45m or 1h30m; "+wallclock.FormatDuration(focusipc.Lengths[0])+" unless given").Short('f').Completing(lengths),
-				op.Flag("until", &p.Until, "End at a time of day, as 17:30, instead").Short('u'),
+				op.OptionalArg("profile", &p.Profile, locale.Key("focus-start-profile")).Completing(op.CompletingFrom(on, profileNames)),
+				op.Flag("for", &p.For, locale.Say("focus-start-for", locale.Str("duration", wallclock.FormatDuration(focusipc.Lengths[0])))).Short('f').Completing(lengths),
+				op.Flag("until", &p.Until, locale.Key("focus-start-until")).Short('u'),
 			}
 		},
 		Run: func(ctx context.Context, f sessions, p startParams) (Session, error) {
 			if p.For != nil && p.Until != nil {
-				return Session{}, op.Errorf(op.Misused, "a length and a time to end at each say when the session ends; give one")
+				return Session{}, op.Fail(op.Misused, "focus-error-length-and-end")
 			}
 			if err := f.Start(ctx, p.Profile, p.ends(f.Now())); err != nil {
 				return Session{}, err
@@ -178,7 +179,7 @@ type Stopped struct {
 
 func (s Stopped) view() op.Document {
 	if !s.Stopped {
-		return op.Answer(op.Text("no Focus session was running"))
+		return op.Answer(op.Message(locale.Key("focus-none-running")))
 	}
 	return op.Answer(switched.Value(false))
 }
@@ -186,8 +187,8 @@ func (s Stopped) view() op.Document {
 func stop(on op.Service[sessions]) op.Operation {
 	return op.New(on, op.Spec[sessions, op.None, Stopped]{
 		Verb: "stop", Effect: op.Write,
-		Summary: "End the Focus session that runs",
-		Help:    "It succeeds, and says so, when none runs.",
+		Summary: locale.Key("focus-stop"),
+		Help:    locale.Key("focus-stop-help"),
 		Run: func(ctx context.Context, f sessions, _ op.None) (Stopped, error) {
 			err := f.End(ctx)
 			if errors.Is(err, dbusx.ErrNotFound) {
@@ -202,7 +203,7 @@ func stop(on op.Service[sessions]) op.Operation {
 func watch(on op.Service[sessions]) op.Operation {
 	return op.Watch(on, op.WatchSpec[sessions, op.None, Session]{
 		Verb:    "watch",
-		Summary: "Print the Focus session that runs now, and whenever one starts or ends",
+		Summary: locale.Key("focus-watch"),
 		Run: func(ctx context.Context, f sessions, _ op.None) iter.Seq2[Session, error] {
 			return func(yield func(Session, error) bool) {
 				for now, err := range f.Follow(ctx) {

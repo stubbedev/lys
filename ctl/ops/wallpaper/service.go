@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/latest"
 	"github.com/stubbedev/lys/desktop/identity"
@@ -31,7 +32,7 @@ type wallpapers interface {
 }
 
 func onWallpaper1(c *dial.Connections) op.Service[wallpapers] {
-	return dial.Session(c, dial.Identity{Name: "the wallpaper service", Provider: identity.Name},
+	return dial.Session(c, dial.Identity{Name: locale.Key("wallpaper-service"), Provider: identity.Name},
 		func(conn *dbus.Conn) wallpapers { return service{wallpaperipc.NewClient(conn)} })
 }
 

@@ -5,11 +5,14 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/action"
+	"github.com/stubbedev/lys/ctl/ops/internal/named"
 	"github.com/stubbedev/lys/ctl/ops/internal/switched"
 	"github.com/stubbedev/lys/desktop/identity"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -28,7 +31,7 @@ type backlights interface {
 }
 
 func onBrightness1(c *dial.Connections) op.Service[backlights] {
-	return dial.Session(c, dial.Identity{Name: "the brightness service", Provider: identity.Name},
+	return dial.Session(c, dial.Identity{Name: locale.Key("output-service-brightness"), Provider: identity.Name},
 		func(conn *dbus.Conn) backlights { return brightnessipc.NewClient(conn) })
 }
 
@@ -36,7 +39,7 @@ func onBrightness1(c *dial.Connections) op.Service[backlights] {
 type autoBrightness interface{ Resume(context.Context) error }
 
 func onAutoBrightness1(c *dial.Connections) op.Service[autoBrightness] {
-	return dial.Session(c, dial.Identity{Name: "automatic brightness", Provider: powerbus.Program},
+	return dial.Session(c, dial.Identity{Name: locale.Key("output-service-auto-brightness"), Provider: powerbus.Program},
 		func(conn *dbus.Conn) autoBrightness { return autobrightness.NewClient(conn) })
 }
 
@@ -48,7 +51,7 @@ type nightLight interface {
 }
 
 func onNightlight1(c *dial.Connections) op.Service[nightLight] {
-	return dial.Session(c, dial.Identity{Name: "the night light", Provider: identity.Name},
+	return dial.Session(c, dial.Identity{Name: locale.Key("output-service-night-light"), Provider: identity.Name},
 		func(conn *dbus.Conn) nightLight { return nightlightipc.NewClient(conn) })
 }
 
@@ -67,16 +70,16 @@ type brightnessParams struct {
 func setBrightness(on op.Service[backlights], from op.Service[outputs]) op.Operation {
 	return op.New(on, op.Spec[backlights, brightnessParams, Brightness]{
 		Verb: "brightness", Effect: op.Write, Public: true,
-		Summary: "Print or set how bright an output is",
-		Help:    "Without LEVEL the brightness is printed. A change stops at the lowest level that the config of lys-shell allows, and the level it reached is printed.",
+		Summary: locale.Key("output-brightness"),
+		Help:    locale.Key("output-brightness-help"),
 		Examples: []op.Example{
-			{Args: "50", Does: "set the focused output to 50%"},
-			{Args: "+10", Does: "raise it by 10 points"},
-			{Args: "-10 --output DP-1", Does: "lower another one by 10 points"},
+			{Args: "50", Does: locale.Key("output-brightness-example-1")},
+			{Args: "+10", Does: locale.Key("output-brightness-example-2")},
+			{Args: "-10 --output DP-1", Does: locale.Key("output-brightness-example-3")},
 		},
 		Params: func(p *brightnessParams) []op.Param {
 			return []op.Param{
-				op.OptionalArg("level", &p.Level, "The level from 0 to 100, or a step such as +5 or -10"),
+				op.OptionalArg("level", &p.Level, locale.Key("output-brightness-level")),
 				op.Flag("output", &p.Output, orFocused).Short('o').Completing(op.CompletingFrom(on, dimmable)),
 			}
 		},
@@ -92,7 +95,7 @@ func dimmable(ctx context.Context, b backlights) ([]op.Candidate, error) {
 	levels, err := b.Levels(ctx)
 	candidates := make([]op.Candidate, len(levels))
 	for i, level := range levels {
-		candidates[i] = op.Candidate{Value: level.Output, Help: op.Percent(level.Percent).Text}
+		candidates[i] = op.Candidate{Value: level.Output, Help: locale.Verbatim(op.Percent(level.Percent).Text)}
 	}
 	return candidates, err
 }
@@ -130,7 +133,7 @@ func readBrightness(ctx context.Context, b backlights, from op.Service[outputs],
 	}
 	i := slices.IndexFunc(levels, func(l brightnessipc.Level) bool { return l.Output == *name })
 	if i < 0 {
-		return 0, fmt.Errorf("no output that can be dimmed is called %q", *name)
+		return 0, locale.Fail("output-error-not-dimmable", named.Quoted(*name))
 	}
 	return levels[i].Percent, nil
 }
@@ -146,7 +149,7 @@ func focusedOutput(ctx context.Context, from op.Service[outputs]) (string, error
 			return output, nil
 		}
 	}
-	return "", op.Errorf(op.Failed, "which output has the focus is not known, so name one: %w", err)
+	return "", op.Kinded(op.Failed, locale.Wrap(err, "output-error-focus-unknown"))
 }
 
 func nameOfFocused(ctx context.Context, compositor outputs) (string, error) {
@@ -157,8 +160,8 @@ func nameOfFocused(ctx context.Context, compositor outputs) (string, error) {
 func resumeAutoBrightness(on op.Service[autoBrightness]) op.Operation {
 	return op.New(on, op.Spec[autoBrightness, op.None, op.None]{
 		Verb: "resume-auto-brightness", Effect: op.Write, Public: true,
-		Summary: "Let the light in the room set the brightness again",
-		Help:    "Automatic brightness pauses when the brightness is changed by hand.",
+		Summary: locale.Key("output-resume-auto-brightness"),
+		Help:    locale.Key("output-resume-auto-brightness-help"),
 		Run: func(ctx context.Context, a autoBrightness, _ op.None) (op.None, error) {
 			return op.None{}, a.Resume(ctx)
 		},
@@ -183,11 +186,11 @@ type nightLightParams struct{ State *op.Switch }
 func setNightLight(on op.Service[nightLight]) op.Operation {
 	return op.New(on, op.Spec[nightLight, nightLightParams, NightLight]{
 		Verb: "night-light", Effect: op.Write, Public: true,
-		Summary:  "Print or set whether the outputs show warmer colours for the night",
-		Help:     "Without STATE it is printed, with the colour temperature while it is on. A schedule turns it on or off again at its next change.",
-		Examples: []op.Example{{Args: "toggle", Does: "turn it on, or off when it is on"}},
+		Summary:  locale.Key("output-night-light"),
+		Help:     locale.Key("output-night-light-help"),
+		Examples: []op.Example{{Args: "toggle", Does: locale.Key("output-night-light-example-1")}},
 		Params: func(p *nightLightParams) []op.Param {
-			return []op.Param{switched.Param(&p.State, "Turn it on or off, or switch between the two")}
+			return []op.Param{switched.Param(&p.State, locale.Key("output-night-light-state"))}
 		},
 		Run:  changeNightLight,
 		View: NightLight.view,
@@ -212,11 +215,11 @@ type previewParams struct{ Kelvin uint32 }
 func previewNightLight(on op.Service[nightLight]) op.Operation {
 	return op.New(on, op.Spec[nightLight, previewParams, op.None]{
 		Verb: "preview-night-light", Effect: op.Write, Public: true,
-		Summary:  fmt.Sprintf("Show a colour temperature for %d seconds", nightlightipc.PreviewLength/time.Second),
-		Help:     "Afterwards the outputs show what they did before, the night light when it is on.",
-		Examples: []op.Example{{Args: "3000", Does: "see how warm 3000 kelvin is"}},
+		Summary:  locale.Say("output-preview-night-light", locale.Int("seconds", nightlightipc.PreviewLength/time.Second)),
+		Help:     locale.Key("output-preview-night-light-help"),
+		Examples: []op.Example{{Args: "3000", Does: locale.Key("output-preview-night-light-example-1")}},
 		Params: func(p *previewParams) []op.Param {
-			return []op.Param{op.Arg("kelvin", &p.Kelvin, fmt.Sprintf("The colour temperature, from %d, the warmest, to %d", nightlightipc.MinTemp, nightlightipc.MaxTemp))}
+			return []op.Param{op.Arg("kelvin", &p.Kelvin, locale.Say("output-preview-night-light-kelvin", locale.Str("warmest", strconv.Itoa(int(nightlightipc.MinTemp))), locale.Str("coolest", strconv.Itoa(int(nightlightipc.MaxTemp)))))}
 		},
 		Run: func(ctx context.Context, n nightLight, p previewParams) (op.None, error) {
 			return op.None{}, n.Preview(ctx, p.Kelvin)

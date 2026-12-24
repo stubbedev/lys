@@ -9,34 +9,35 @@ import (
 	"github.com/stubbedev/lys/ctl/cli"
 	"github.com/stubbedev/lys/ctl/cli/clitest"
 	"github.com/stubbedev/lys/ctl/identity"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 )
 
 func TestOutputMatchesItsGoldens(t *testing.T) {
-	narrow := clitest.Console{Width: 48}
+	narrow := clitest.Console{Words: fruitWords(), Width: 48}
 	for _, tc := range []struct {
 		name    string
 		console clitest.Console
 		args    string
 	}{
-		{"list/terminal", clitest.Terminal, "fruit list"},
+		{"list/terminal", person(), "fruit list"},
 		{"list/narrow", narrow, "fruit list"},
-		{"list/plain", clitest.Console{}, "fruit list"},
-		{"list/json", clitest.Console{}, "fruit list --json"},
-		{"show/terminal", clitest.Terminal, "fruit show"},
-		{"show/plain", clitest.Console{}, "fruit show"},
-		{"show/json", clitest.Terminal, "fruit show --json"},
-		{"watch/terminal", clitest.Terminal, "fruit watch"},
-		{"watch/plain", clitest.Console{}, "fruit watch"},
-		{"watch/json", clitest.Terminal, "fruit watch --json"},
-		{"help/root", clitest.Console{Width: 80}, "--help"},
-		{"help/noun", clitest.Console{}, "fruit"},
-		{"help/operation", clitest.Terminal, "fruit add --help"},
+		{"list/plain", script(), "fruit list"},
+		{"list/json", script(), "fruit list --json"},
+		{"show/terminal", person(), "fruit show"},
+		{"show/plain", script(), "fruit show"},
+		{"show/json", person(), "fruit show --json"},
+		{"watch/terminal", person(), "fruit watch"},
+		{"watch/plain", script(), "fruit watch"},
+		{"watch/json", person(), "fruit watch --json"},
+		{"help/root", clitest.Console{Words: fruitWords(), Width: 80}, "--help"},
+		{"help/noun", script(), "fruit"},
+		{"help/operation", person(), "fruit add --help"},
 		{"help/narrow", narrow, "help fruit add"},
-		{"help/secret", clitest.Console{}, "fruit seal --help"},
-		{"help/confirmed", clitest.Console{}, "fruit remove -h"},
-		{"help/completion", clitest.Console{}, "completion --help"},
-		{"man", clitest.Console{}, "man"},
+		{"help/secret", script(), "fruit seal --help"},
+		{"help/confirmed", script(), "fruit remove -h"},
+		{"help/completion", script(), "completion --help"},
+		{"man", script(), "man"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := tc.console.Run(demo(fullBasket()), strings.Fields(tc.args)...)
@@ -76,7 +77,7 @@ func TestCommandLines(t *testing.T) {
 		{args: "completion csh", want: clitest.Outcome{Status: 2, Err: "lysctl completion: SHELL is one of bash, fish, zsh\n" + hint(" completion")}},
 	} {
 		t.Run(tc.args, func(t *testing.T) {
-			if got := (clitest.Console{Input: tc.input}).Run(demo(fullBasket()), strings.Fields(tc.args)...); got != tc.want {
+			if got := (clitest.Console{Words: fruitWords(), Input: tc.input}).Run(demo(fullBasket()), strings.Fields(tc.args)...); got != tc.want {
 				t.Errorf("got %+v, want %+v", got, tc.want)
 			}
 		})
@@ -100,14 +101,14 @@ func TestAnErrorSetsTheExitStatus(t *testing.T) {
 		want    clitest.Outcome
 	}{
 		{"failed", errRotten, clitest.Outcome{Status: 1, Err: "lysctl fruit list: the fake service: the fruit is rotten\n"}},
-		{"misused", op.Errorf(op.Misused, "no such fruit"), clitest.Outcome{Status: 2, Err: "lysctl fruit list: no such fruit\nRun 'lysctl fruit list --help' for how to use it.\n"}},
+		{"misused", op.Kinded(op.Misused, errors.New("no such fruit")), clitest.Outcome{Status: 2, Err: "lysctl fruit list: no such fruit\nRun 'lysctl fruit list --help' for how to use it.\n"}},
 		{"not running", context.DeadlineExceeded, clitest.Outcome{Status: 3, Err: "lysctl fruit list: the fake service is not running (a test provides it)\n"}},
 		{"refused", context.Canceled, clitest.Outcome{Status: 4, Err: "lysctl fruit list: the fake service: context canceled\n"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			service := clitest.Service(&basket{failure: tc.failure})
 			service.Kind = kinds
-			if got := clitest.Run(demoOn(service), "fruit", "list"); got != tc.want {
+			if got := script().Run(demoOn(service), "fruit", "list"); got != tc.want {
 				t.Errorf("got %+v, want %+v", got, tc.want)
 			}
 		})
@@ -118,7 +119,7 @@ func TestAServiceThatCannotBeReachedIsNotRunning(t *testing.T) {
 	service := clitest.Service(fullBasket())
 	service.Dial = func(context.Context) (*basket, error) { return nil, errors.New("there is no bus") }
 	want := clitest.Outcome{Status: 3, Err: "lysctl fruit watch: the fake service is not running (a test provides it): there is no bus\n"}
-	if got := clitest.Run(demoOn(service), "fruit", "watch"); got != want {
+	if got := script().Run(demoOn(service), "fruit", "watch"); got != want {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
@@ -130,7 +131,7 @@ func TestNothingIsDialledUnlessAnOperationRuns(t *testing.T) {
 		return nil, errRotten
 	}
 	for _, args := range []string{"", "fruit", "fruit list --help", "fruit add", "completion bash", "man", "__complete fruit paint ", "__complete fruit li"} {
-		clitest.Run(demoOn(service), strings.Split(args, " ")...)
+		script().Run(demoOn(service), strings.Split(args, " ")...)
 	}
 }
 
@@ -150,13 +151,13 @@ func TestOnlyTheOperationThatIsUsedDeclaresItsParameters(t *testing.T) {
 		"list":                  0,
 	} {
 		declared := 0
-		door := op.Noun{Name: "door", Summary: "A door", Declare: func() []op.Operation {
+		door := op.Noun{Name: "door", Summary: locale.Verbatim("A door"), Declare: func() []op.Operation {
 			swing := func(verb string) op.Operation {
 				return op.New(clitest.Service(fullBasket()), op.Spec[*basket, struct{ Wide bool }, op.None]{
-					Verb: verb, Summary: "Move it", Effect: op.Write,
+					Verb: verb, Summary: locale.Verbatim("Move it"), Effect: op.Write,
 					Params: func(p *struct{ Wide bool }) []op.Param {
 						declared++
-						return []op.Param{op.Flag("wide", &p.Wide, "All the way")}
+						return []op.Param{op.Flag("wide", &p.Wide, locale.Verbatim("All the way"))}
 					},
 					Run:  func(context.Context, *basket, struct{ Wide bool }) (op.None, error) { return op.None{}, nil },
 					View: op.Done,
@@ -164,12 +165,12 @@ func TestOnlyTheOperationThatIsUsedDeclaresItsParameters(t *testing.T) {
 			}
 			return []op.Operation{swing("open"), swing("shut"), swing("lock")}
 		}}
-		clitest.Run(door, strings.Split(line, " ")...)
+		script().Run(door, strings.Split(line, " ")...)
 		if declared != want {
 			t.Errorf("%q declared the parameters of %d operations, want %d", line, declared, want)
 		}
 	}
-	if got := clitest.Run(demo(fullBasket()), "fruit", "lst", "add"); !strings.Contains(got.Err, "did you mean list?") {
+	if got := script().Run(demo(fullBasket()), "fruit", "lst", "add"); !strings.Contains(got.Err, "did you mean list?") {
 		t.Errorf("an operation that is not mentioned is not suggested: %+v", got)
 	}
 }
@@ -177,7 +178,7 @@ func TestOnlyTheOperationThatIsUsedDeclaresItsParameters(t *testing.T) {
 func TestAWatchThatFailsHasShownWhatCameBefore(t *testing.T) {
 	b := &basket{fruits: []fruit{{Name: "fig", Count: 1}}, failure: errRotten}
 	want := clitest.Outcome{Status: 1, Out: "fig\t1\n", Err: "lysctl fruit watch: the fake service: the fruit is rotten\n"}
-	if got := clitest.Run(demo(b), "fruit", "watch"); got != want {
+	if got := script().Run(demo(b), "fruit", "watch"); got != want {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
@@ -188,17 +189,17 @@ func TestTextFromElsewhereCannotActOnTheTerminal(t *testing.T) {
 		"fruit watch":        "a]0;b31m c d\ufffd  0\n",
 		"fruit watch --json": `{"name":"a\u001b]0;b\u0007\u009b31m\u202e\tc\nd` + "\ufffd" + `","origin":"","count":0,"ripe":false}` + "\n",
 	} {
-		if got := clitest.Terminal.Run(demo(b), strings.Fields(args)...); got.Out != want {
+		if got := person().Run(demo(b), strings.Fields(args)...); got.Out != want {
 			t.Errorf("%s: got %q, want %q", args, got.Out, want)
 		}
 	}
 }
 
 func TestAnEmptyListSaysSoBesideItsOutput(t *testing.T) {
-	if got, want := clitest.Run(demo(&basket{}), "fruit", "list"), (clitest.Outcome{Err: "The basket is empty.\n"}); got != want {
+	if got, want := script().Run(demo(&basket{}), "fruit", "list"), (clitest.Outcome{Err: "The basket is empty.\n"}); got != want {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
-	if got, want := clitest.Run(demo(&basket{}), "fruit", "list", "--json"), (clitest.Outcome{Out: "[]\n"}); got != want {
+	if got, want := script().Run(demo(&basket{}), "fruit", "list", "--json"), (clitest.Outcome{Out: "[]\n"}); got != want {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
@@ -206,7 +207,7 @@ func TestAnEmptyListSaysSoBesideItsOutput(t *testing.T) {
 func TestAQuestionGuardsWhatItAsksAbout(t *testing.T) {
 	const asked = "Throw fig away? [y/N] "
 	person := func(answer string) clitest.Console {
-		return clitest.Console{Input: answer, Interactive: true, Width: 80}
+		return clitest.Console{Words: fruitWords(), Input: answer, Interactive: true, Width: 80}
 	}
 	for _, tc := range []struct {
 		name    string
@@ -221,9 +222,9 @@ func TestAQuestionGuardsWhatItAsksAbout(t *testing.T) {
 		{"nothing", person("\n"), "fig", clitest.Outcome{Status: 4, Err: asked + "lysctl fruit remove: cancelled\n"}, ""},
 		{"end of input", person(""), "fig", clitest.Outcome{Status: 4, Err: asked + "lysctl fruit remove: cancelled\n"}, ""},
 		{"told yes", person(""), "fig --yes", clitest.Outcome{}, "fig"},
-		{"a script told yes", clitest.Console{}, "-y fig", clitest.Outcome{}, "fig"},
-		{"a script", clitest.Console{Input: "y\n"}, "fig", clitest.Outcome{Status: 2, Err: "lysctl fruit remove: Throw fig away? There is nobody to ask; --yes says yes\nRun 'lysctl fruit remove --help' for how to use it.\n"}, ""},
-		{"no question", clitest.Console{}, "", clitest.Outcome{}, ""},
+		{"a script told yes", script(), "-y fig", clitest.Outcome{}, "fig"},
+		{"a script", clitest.Console{Words: fruitWords(), Input: "y\n"}, "fig", clitest.Outcome{Status: 2, Err: "lysctl fruit remove: Throw fig away? There is nobody to ask; --yes says yes\nRun 'lysctl fruit remove --help' for how to use it.\n"}, ""},
+		{"no question", script(), "", clitest.Outcome{}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b := fullBasket()
@@ -238,7 +239,7 @@ func TestAQuestionGuardsWhatItAsksAbout(t *testing.T) {
 func TestADashReadsStandardInputWhereItMay(t *testing.T) {
 	for args, want := range map[string]string{"fruit add -": "from a pipe\n", "fruit add dash": "dash"} {
 		b := fullBasket()
-		if got := (clitest.Console{Input: "from a pipe\n"}).Run(demo(b), strings.Fields(args)...); got.Status != 0 || b.added != want {
+		if got := (clitest.Console{Words: fruitWords(), Input: "from a pipe\n"}).Run(demo(b), strings.Fields(args)...); got.Status != 0 || b.added != want {
 			t.Errorf("%s added %q with %+v, want %q", args, b.added, got, want)
 		}
 	}
@@ -262,19 +263,19 @@ func TestCompletions(t *testing.T) {
 		{"completion ", "bash\nfish\nzsh\n" + noFiles},
 		{"completion bash ", noFiles},
 	} {
-		if got := clitest.Run(demo(fullBasket()), strings.Split("__complete "+tc.args, " ")...); got.Out != tc.want {
+		if got := script().Run(demo(fullBasket()), strings.Split("__complete "+tc.args, " ")...); got.Out != tc.want {
 			t.Errorf("complete %q: got %q, want %q", tc.args, got.Out, tc.want)
 		}
 	}
-	if got := clitest.Run(demo(&basket{fruits: fullBasket().fruits, failure: errRotten}), "__complete", "fruit", "remove", ""); got.Out != failed {
+	if got := script().Run(demo(&basket{fruits: fullBasket().fruits, failure: errRotten}), "__complete", "fruit", "remove", ""); got.Out != failed {
 		t.Errorf("completing from a service that fails: got %q, want %q", got.Out, failed)
 	}
 }
 
 func TestProseKeepsItsLinesAndNothingThatActsOnATerminal(t *testing.T) {
-	letter := op.Noun{Name: "letter", Summary: "A letter", Declare: func() []op.Operation {
+	letter := op.Noun{Name: "letter", Summary: locale.Verbatim("A letter"), Declare: func() []op.Operation {
 		return []op.Operation{op.New(clitest.Service(0), op.Spec[int, op.None, string]{
-			Verb: "read", Summary: "Read it", Effect: op.Read,
+			Verb: "read", Summary: locale.Verbatim("Read it"), Effect: op.Read,
 			Run: func(context.Context, int, op.None) (string, error) {
 				return "Dear\tyou,\r\n\r\n\x1b]0;owned\aBye", nil
 			},
@@ -285,8 +286,8 @@ func TestProseKeepsItsLinesAndNothingThatActsOnATerminal(t *testing.T) {
 		console clitest.Console
 		want    string
 	}{
-		{clitest.Terminal, "To you\n\nDear you,\n\n]0;ownedBye\n"},
-		{clitest.Console{}, "To you\nDear you,\n\n]0;ownedBye\n"},
+		{person(), "To you\n\nDear you,\n\n]0;ownedBye\n"},
+		{script(), "To you\nDear you,\n\n]0;ownedBye\n"},
 	} {
 		if got := tc.console.Run(letter, "letter", "read"); got.Out != tc.want || got.Err != "" {
 			t.Errorf("got %+v, want %q", got, tc.want)
@@ -299,8 +300,8 @@ func TestATerminalGetsItsPromptOnALineOfItsOwn(t *testing.T) {
 		console clitest.Console
 		want    string
 	}{
-		{clitest.Terminal, "\x00red\n"},
-		{clitest.Console{}, "\x00red"},
+		{person(), "\x00red\n"},
+		{script(), "\x00red"},
 	} {
 		if got := tc.console.Run(demo(fullBasket()), "fruit", "paint", "red"); got.Out != tc.want {
 			t.Errorf("got %q, want %q", got.Out, tc.want)
@@ -310,7 +311,7 @@ func TestATerminalGetsItsPromptOnALineOfItsOwn(t *testing.T) {
 
 func TestTheCompletionScriptsAskTheProgram(t *testing.T) {
 	for _, shell := range []string{"bash", "fish", "zsh"} {
-		got := clitest.Run(demo(fullBasket()), "completion", shell)
+		got := script().Run(demo(fullBasket()), "completion", shell)
 		if got.Status != 0 || !strings.Contains(got.Out, identity.Name) || !strings.Contains(got.Out, "__complete") {
 			t.Errorf("%s: status %d, script %.200q", shell, got.Status, got.Out)
 		}
@@ -318,10 +319,10 @@ func TestTheCompletionScriptsAskTheProgram(t *testing.T) {
 }
 
 func TestASecretComesFromAPersonOrAPipeAndIsShownNowhere(t *testing.T) {
-	const asked = "Enter the passphrase: "
+	const asked = "What opens it again: "
 	const place = "lysctl fruit seal: --passphrase: a command line is no place for a secret; give - to be asked for it, or to read it from standard input\nRun 'lysctl fruit seal --help' for how to use it.\n"
 	person := func(input string) clitest.Console {
-		return clitest.Console{Input: input, Interactive: true, Width: 80}
+		return clitest.Console{Words: fruitWords(), Input: input, Interactive: true, Width: 80}
 	}
 	for _, tc := range []struct {
 		name    string
@@ -330,15 +331,15 @@ func TestASecretComesFromAPersonOrAPipeAndIsShownNowhere(t *testing.T) {
 		want    clitest.Outcome
 		sealed  string
 	}{
-		{"piped", clitest.Console{Input: "a b\n"}, "--passphrase -", clitest.Outcome{Out: "sealed\n"}, "a b"},
-		{"piped without a line's end", clitest.Console{Input: "a b "}, "--passphrase -", clitest.Outcome{Out: "sealed\n"}, "a b "},
-		{"piped with lines", clitest.Console{Input: "a\nb\r\n"}, "--passphrase=-", clitest.Outcome{Out: "sealed\n"}, "a\nb\r\n"},
-		{"piped from Windows", clitest.Console{Input: "a b\r\n"}, "--passphrase -", clitest.Outcome{Out: "sealed\n"}, "a b"},
+		{"piped", clitest.Console{Words: fruitWords(), Input: "a b\n"}, "--passphrase -", clitest.Outcome{Out: "sealed\n"}, "a b"},
+		{"piped without a line's end", clitest.Console{Words: fruitWords(), Input: "a b "}, "--passphrase -", clitest.Outcome{Out: "sealed\n"}, "a b "},
+		{"piped with lines", clitest.Console{Words: fruitWords(), Input: "a\nb\r\n"}, "--passphrase=-", clitest.Outcome{Out: "sealed\n"}, "a\nb\r\n"},
+		{"piped from Windows", clitest.Console{Words: fruitWords(), Input: "a b\r\n"}, "--passphrase -", clitest.Outcome{Out: "sealed\n"}, "a b"},
 		{"typed", person("a b\nleft\n"), "--passphrase -", clitest.Outcome{Out: "sealed\n", Err: asked}, "a b"},
-		{"as JSON", clitest.Console{Input: "a b\n"}, "--passphrase - --json", clitest.Outcome{Out: "\"\"\n"}, "a b"},
+		{"as JSON", clitest.Console{Words: fruitWords(), Input: "a b\n"}, "--passphrase - --json", clitest.Outcome{Out: "\"\"\n"}, "a b"},
 		{"an answer after none", person("y\n"), "", clitest.Outcome{Out: "sealed\n", Err: "Seal it without a passphrase? [y/N] "}, ""},
-		{"on the command line", clitest.Console{}, "--passphrase hunter2", clitest.Outcome{Status: 2, Err: place}, ""},
-		{"nothing piped", clitest.Console{Input: "\n"}, "--passphrase -", clitest.Outcome{Status: 2, Err: "lysctl fruit seal: --passphrase: it is empty\nRun 'lysctl fruit seal --help' for how to use it.\n"}, ""},
+		{"on the command line", script(), "--passphrase hunter2", clitest.Outcome{Status: 2, Err: place}, ""},
+		{"nothing piped", clitest.Console{Words: fruitWords(), Input: "\n"}, "--passphrase -", clitest.Outcome{Status: 2, Err: "lysctl fruit seal: --passphrase: it is empty\nRun 'lysctl fruit seal --help' for how to use it.\n"}, ""},
 		{"nothing typed", person(""), "--passphrase -", clitest.Outcome{Status: 2, Err: asked + "lysctl fruit seal: --passphrase: it is empty\nRun 'lysctl fruit seal --help' for how to use it.\n"}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -357,7 +358,7 @@ func TestACheckRunsNothing(t *testing.T) {
 		t.Error("the service was dialled")
 		return nil, errRotten
 	}
-	program := cli.Program{Name: identity.Name, Nouns: []op.Noun{demoOn(service)}}
+	program := cli.Program{Name: identity.Name, Summary: identity.Summary, Nouns: []op.Noun{demoOn(service)}, Words: fruitWords()}
 	for args, want := range map[string]string{
 		"fruit list":                "",
 		"fruit add fig --count 3":   "",
@@ -374,6 +375,27 @@ func TestACheckRunsNothing(t *testing.T) {
 		err := cli.Check(program, strings.Fields(args))
 		if (want == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want an error that says %q", args, err, want)
+		}
+	}
+}
+
+func TestAnEmptyTableTellsWhatItSaysOfNothing(t *testing.T) {
+	silent := op.Noun{Name: "fruit", Summary: locale.Key("fruit-summary"), Declare: func() []op.Operation {
+		return []op.Operation{op.New(clitest.Service(&basket{}), op.Spec[*basket, op.None, []fruit]{
+			Verb: "list", Summary: locale.Key("fruit-list"), Effect: op.Read,
+			Run:  func(_ context.Context, b *basket, _ op.None) ([]fruit, error) { return b.fruits, nil },
+			View: fruitFields.Table(nil, nil),
+		})}
+	}}
+	for name, tc := range map[string]struct {
+		noun op.Noun
+		want clitest.Outcome
+	}{
+		"with a notice":    {demo(&basket{}), clitest.Outcome{Err: "The basket is empty.\n"}},
+		"without a notice": {silent, clitest.Outcome{}},
+	} {
+		if got := script().Run(tc.noun, "fruit", "list"); got != tc.want {
+			t.Errorf("%s: got %+v, want %+v", name, got, tc.want)
 		}
 	}
 }

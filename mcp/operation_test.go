@@ -15,11 +15,13 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops"
 	"github.com/stubbedev/lys/ctl/ops/bluetooth"
 	"github.com/stubbedev/lys/ctl/ops/config"
 	settings "github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 	bluetoothservice "github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/bluetooth/bluetoothtest"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
@@ -33,7 +35,9 @@ func answering(run func(context.Context) (Result, error)) []Group {
 	groups := NounGroups(ops.Nouns(dial.New()), os.Getenv)
 	for _, group := range groups {
 		for i := range group.Tools {
-			group.Tools[i].begin = func(json.RawMessage) (call, error) { return call{action: "act", extent: noFile, run: run}, nil }
+			group.Tools[i].begin = func(json.RawMessage) (call, error) {
+				return call{action: "act", extent: noFile, run: run, say: sayIn(locale.English)}, nil
+			}
 		}
 	}
 	return groups
@@ -423,7 +427,7 @@ func TestNoOperationRepeatsWhatItDoesNotCallPublic(t *testing.T) {
 	}{
 		{allow: true, result: Result{Data: json.RawMessage(`"` + canary + `"`)}},
 		{allow: true, err: errors.New(canary)},
-		{allow: true, err: op.Errorf(op.Misused, "%s", canary)},
+		{allow: true, err: op.Kinded(op.Misused, errors.New(canary))},
 		{allow: false},
 	}
 	for _, answer := range outcomes {
@@ -470,23 +474,23 @@ type unlocked struct {
 }
 
 // vault is a noun whose operations record what runs.
-var aVault = op.Service[struct{}]{Name: "the vault", Dial: func(context.Context) (struct{}, error) { return struct{}{}, nil }}
+var aVault = op.Service[struct{}]{Name: locale.Verbatim("the vault"), Dial: func(context.Context) (struct{}, error) { return struct{}{}, nil }}
 
 func vault(ran *[]string) op.Noun {
 	return op.Noun{Name: "vault", Declare: func() []op.Operation {
 		unlock := op.Spec[struct{}, unlockParams, unlocked]{
-			Verb: "unlock-now", Effect: op.Write, Summary: "Unlock", Help: "It asks.",
+			Verb: "unlock-now", Effect: op.Write, Summary: locale.Verbatim("Unlock"), Help: locale.Verbatim("It asks."),
 			Params: func(p *unlockParams) []op.Param {
 				return []op.Param{
-					op.Arg("name", &p.Name, "The name"), op.Flag("pass", &p.Pass, "The passphrase"),
-					op.Flag("key-file", &p.File, "The key"), op.Flag("all", &p.All, "Every one"),
+					op.Arg("name", &p.Name, locale.Verbatim("The name")), op.Flag("pass", &p.Pass, locale.Verbatim("The passphrase")),
+					op.Flag("key-file", &p.File, locale.Verbatim("The key")), op.Flag("all", &p.All, locale.Verbatim("Every one")),
 				}
 			},
-			Confirm: func(p unlockParams) string {
+			Confirm: func(p unlockParams) locale.Text {
 				if !p.All {
-					return ""
+					return nil
 				}
-				return "Unlock all of " + p.Name + "?"
+				return locale.Verbatim("Unlock all of " + p.Name + "?")
 			},
 			Run: func(_ context.Context, _ struct{}, p unlockParams) (unlocked, error) {
 				*ran = append(*ran, p.Name+" "+string(p.Pass))
@@ -494,7 +498,7 @@ func vault(ran *[]string) op.Noun {
 			},
 		}
 		list := op.Spec[struct{}, op.None, []int]{
-			Verb: "list", Effect: op.Read, Public: true, Summary: "List",
+			Verb: "list", Effect: op.Read, Public: true, Summary: locale.Verbatim("List"),
 			Run: func(context.Context, struct{}, op.None) ([]int, error) {
 				*ran = append(*ran, "list")
 				numbers := make([]int, 250)
@@ -715,7 +719,7 @@ func TestAnOperationKnowsTheClientItRunsFor(t *testing.T) {
 		var client string
 		noun := op.Noun{Name: "demo", Declare: func() []op.Operation {
 			return []op.Operation{op.New(aVault, op.Spec[struct{}, op.None, op.None]{
-				Verb: "show", Effect: op.Read, Summary: "Show",
+				Verb: "show", Effect: op.Read, Summary: locale.Verbatim("Show"),
 				Run: func(ctx context.Context, _ struct{}, _ op.None) (op.None, error) {
 					client, _ = op.ClientOf(ctx)
 					return op.None{}, nil
@@ -743,7 +747,7 @@ func TestAPictureIsShownBesideTheRestOfItsResult(t *testing.T) {
 	} {
 		noun := op.Noun{Name: "deck", Declare: func() []op.Operation {
 			return []op.Operation{op.New(op.Service[int]{Dial: func(context.Context) (int, error) { return 0, nil }}, op.Spec[int, op.None, slide]{
-				Verb: "show", Effect: op.Read, Summary: "Show",
+				Verb: "show", Effect: op.Read, Summary: locale.Verbatim("Show"),
 				Run:  func(context.Context, int, op.None) (slide, error) { return tc.shown, nil },
 				View: func(slide) op.Document { return nil },
 			})}
@@ -848,19 +852,21 @@ func (m *movingConfirmer) Confirm(ctx context.Context, tool, action string) (dia
 }
 
 func (d *doors) noun() op.Noun {
-	on := op.Service[*doors]{Name: "the doors", Dial: func(context.Context) (*doors, error) { return d, nil }}
+	on := op.Service[*doors]{Name: locale.Verbatim("the doors"), Dial: func(context.Context) (*doors, error) { return d, nil }}
 	target := func(p doorParams) int { return *cmp.Or(p.Door, &d.focused) }
 	return op.Noun{Name: "door", Declare: func() []op.Operation {
 		return []op.Operation{op.New(on, op.Spec[*doors, doorParams, op.None]{
-			Verb: "open", Effect: op.Write, Public: true, Summary: "Open", View: op.Done,
-			Params: func(p *doorParams) []op.Param { return []op.Param{op.Flag("door", &p.Door, "The door")} },
-			Subject: func(_ context.Context, d *doors, p *doorParams) (string, error) {
+			Verb: "open", Effect: op.Write, Public: true, Summary: locale.Verbatim("Open"), View: op.Done,
+			Params: func(p *doorParams) []op.Param {
+				return []op.Param{op.Flag("door", &p.Door, locale.Verbatim("The door"))}
+			},
+			Subject: func(_ context.Context, d *doors, p *doorParams) (locale.Text, error) {
 				door := target(*p)
 				if door == 0 {
-					return "", errors.New("no door has the focus")
+					return nil, errors.New("no door has the focus")
 				}
 				p.Door = &door
-				return fmt.Sprintf("door %d\u202e", door), nil
+				return locale.Verbatim(fmt.Sprintf("door %d\u202e", door)), nil
 			},
 			Run: func(_ context.Context, d *doors, p doorParams) (op.None, error) {
 				d.opened = append(d.opened, target(p))
@@ -895,5 +901,45 @@ func TestTheDialogNamesWhatTheCallActsOnAndThatIsWhatIsDone(t *testing.T) {
 		if conf.act != tc.asked || !slices.Equal(d.opened, tc.opened) {
 			t.Errorf("%v %s: asked %q and opened %v, want %q and %v", tc.confirm, tc.args, conf.act, d.opened, tc.asked, tc.opened)
 		}
+	}
+}
+
+func TestTheQuestionIsInTheLanguageOfTheDesktop(t *testing.T) {
+	german := func() *i18n.Loader {
+		l, err := i18n.Select(locale.Assets(), []i18n.LangID{i18n.MustLangID("de")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	asking := op.Noun{Name: "door", Declare: func() []op.Operation {
+		return []op.Operation{op.New(op.Service[struct{}]{Name: locale.Verbatim("the doors"), Dial: func(context.Context) (struct{}, error) { return struct{}{}, nil }},
+			op.Spec[struct{}, op.None, op.None]{
+				Verb: "close", Effect: op.Write, Summary: locale.Verbatim("Close"), View: op.Done,
+				Confirm: func(op.None) locale.Text { return locale.Say("ctl-error-missing", locale.Str("name", "DOOR")) },
+				Run:     func(context.Context, struct{}, op.None) (op.None, error) { return op.None{}, nil },
+			})}
+	}}
+	for _, tc := range []struct {
+		name  string
+		noun  op.Noun
+		tool  string
+		words func() *i18n.Loader
+		asked string
+	}{
+		{"what the operation asks, in German", asking, "door_close", german, "DOOR fehlt"},
+		{"what the operation asks, in English", asking, "door_close", locale.English, "DOOR is missing"},
+		{"what the call acts on, in German", (&doors{focused: 3}).noun(), "door_open", german, "door_open {}\n\nEs betrifft door 3."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conf := &fakeConfirmer{allow: true}
+			reg := NewRegistry(nounGroups([]op.Noun{tc.noun}, os.Getenv, tc.words), confirming(tc.tool), conf, nil)
+			if _, _, err := reg.Call(t.Context(), tc.tool, json.RawMessage(`{}`)); err != nil {
+				t.Fatal(err)
+			}
+			if conf.act != tc.asked {
+				t.Errorf("asked %q, want %q", conf.act, tc.asked)
+			}
+		})
 	}
 }

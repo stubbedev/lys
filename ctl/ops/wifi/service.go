@@ -3,12 +3,13 @@ package wifi
 import (
 	"context"
 	"errors"
-	"fmt"
 	"iter"
 	"time"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/ctl/ops/internal/named"
 	"github.com/stubbedev/lys/ctl/ops/internal/nm"
 	"github.com/stubbedev/lys/desktop/service/network"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -59,7 +60,7 @@ func (s service) device(ctx context.Context) (*network.Wifi, error) {
 	}
 	device, ok, err := network.NewClient(s.conn).Wifi(ctx)
 	if err == nil && !ok {
-		err = errors.New("this computer has no Wi-Fi")
+		err = locale.Fail("wifi-error-no-wifi")
 	}
 	return device, err
 }
@@ -72,7 +73,7 @@ func (s service) ready(ctx context.Context) (*network.Wifi, error) {
 	}
 	enabled, err := device.Enabled(ctx)
 	if err == nil && !enabled {
-		err = errors.New("Wi-Fi is off; wifi power turns it on")
+		err = locale.Fail("wifi-error-off")
 	}
 	return device, err
 }
@@ -138,7 +139,7 @@ func (s service) Join(ctx context.Context, name, passphrase string) error {
 	if err != nil {
 		return err
 	}
-	return said(device.Join(ctx, name, passphrase))
+	return device.Join(ctx, name, passphrase)
 }
 
 func (s service) JoinHidden(ctx context.Context, name string, security network.SecurityType, passphrase string) error {
@@ -150,18 +151,21 @@ func (s service) JoinHidden(ctx context.Context, name string, security network.S
 	if err != nil {
 		return err
 	}
-	return said(device.JoinHiddenAndWait(ctx, hidden, passphrase, nil))
+	return device.JoinHiddenAndWait(ctx, hidden, passphrase, nil)
 }
 
-// said adds to err what a person does about it.
-func said(err error) error {
+// said is err of joining the network called name in words of the catalogue,
+// with what a person does about it.
+func said(err error, name string) error {
 	switch {
 	case errors.Is(err, network.ErrPasswordNeeded):
-		return op.Errorf(op.Misused, "%w; give the passphrase", err)
+		return op.Fail(op.Misused, "wifi-error-passphrase-needed", named.Quoted(name))
 	case errors.Is(err, network.ErrOpen):
-		return op.Errorf(op.Misused, "%w", err)
-	case errors.Is(err, network.ErrEnterpriseSignIn), errors.Is(err, network.ErrEnterprisePassword):
-		return fmt.Errorf("%w; join it from the network menu", err)
+		return op.Fail(op.Misused, "wifi-error-open", named.Quoted(name))
+	case errors.Is(err, network.ErrEnterpriseSignIn):
+		return locale.Fail("wifi-error-enterprise-sign-in", named.Quoted(name))
+	case errors.Is(err, network.ErrEnterprisePassword):
+		return locale.Fail("wifi-error-enterprise-password", named.Quoted(name))
 	}
 	return err
 }

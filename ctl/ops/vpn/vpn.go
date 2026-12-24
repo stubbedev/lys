@@ -9,8 +9,10 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/distinct"
+	"github.com/stubbedev/lys/ctl/ops/internal/named"
 	"github.com/stubbedev/lys/ctl/ops/internal/nm"
 	"github.com/stubbedev/lys/desktop/service/network"
 )
@@ -22,12 +24,16 @@ func noun(on op.Service[manager], signingIn op.Service[signIns]) op.Noun {
 	return op.Noun{
 		Name:    "vpn",
 		Area:    op.System,
-		Summary: "The saved VPNs, and bringing them up and down",
+		Summary: locale.Key("vpn-summary"),
 		Declare: func() []op.Operation {
-			saved := nm.Operations[manager]{On: on, Word: "VPN"}
+			saved := nm.Operations[manager]{On: on, Arg: "vpn", Words: nm.Words{
+				Param: "vpn-param-vpn", List: "vpn-list", Empty: "vpn-list-empty", Show: "vpn-show",
+				Connect: "vpn-connect", ConnectHelp: "vpn-connect-help", Disconnect: "vpn-disconnect",
+				Kind: named.Kind{NoneCalled: "vpn-error-no-vpn", SeveralCalled: "vpn-error-several-vpns"},
+			}}
 			return []op.Operation{
 				status(on),
-				saved.List(), saved.Show(), saved.Connect("A sign-in in the browser is waited for."), saved.Disconnect(),
+				saved.List(), saved.Show(), saved.Connect(), saved.Disconnect(),
 				completeSignIn(signingIn),
 				watch(on),
 			}
@@ -65,8 +71,8 @@ func (s Status) names() op.Value {
 }
 
 var statusFields = op.Fields[Status]{
-	{Label: "State", Value: Status.state},
-	{Label: "VPN", Value: Status.names},
+	{Label: "ctl-label-state", Value: Status.state},
+	{Label: "vpn-label-vpn", Value: Status.names},
 }
 
 func (s Status) line() op.Document { return op.Answer(s.state(), s.names()) }
@@ -74,7 +80,7 @@ func (s Status) line() op.Document { return op.Answer(s.state(), s.names()) }
 func status(on op.Service[manager]) op.Operation {
 	return op.New(on, op.Spec[manager, op.None, Status]{
 		Verb: "status", Effect: op.Read, Public: true,
-		Summary: "Show whether a VPN is up, and which",
+		Summary: locale.Key("vpn-status"),
 		Run: func(ctx context.Context, m manager, _ op.None) (Status, error) {
 			vpns, err := nm.Sorted(ctx, m)
 			return statusOf(vpns), err
@@ -86,7 +92,7 @@ func status(on op.Service[manager]) op.Operation {
 func watch(on op.Service[manager]) op.Operation {
 	return op.Watch(on, op.WatchSpec[manager, op.None, Status]{
 		Verb:    "watch",
-		Summary: "Print the status now and whenever it changes",
+		Summary: locale.Key("vpn-watch"),
 		Run: func(ctx context.Context, m manager, _ op.None) iter.Seq2[Status, error] {
 			return distinct.Of(m.Follow(ctx), statusOf)
 		},
@@ -97,10 +103,10 @@ func watch(on op.Service[manager]) op.Operation {
 func completeSignIn(on op.Service[signIns]) op.Operation {
 	return op.New(on, op.Spec[signIns, string, op.None]{
 		Verb: "complete-sign-in", Effect: op.Write,
-		Summary: "Hand the browser's answer to the VPN sign-in that waits for it",
-		Help:    "The desktop runs this when a browser is sent to a globalprotectcallback: address at the end of a sign-in.",
+		Summary: locale.Key("vpn-complete-sign-in"),
+		Help:    locale.Key("vpn-complete-sign-in-help"),
 		Params: func(uri *string) []op.Param {
-			return []op.Param{op.Arg("uri", uri, "The address the browser was sent to")}
+			return []op.Param{op.Arg("uri", uri, locale.Key("vpn-complete-sign-in-uri"))}
 		},
 		Run: func(ctx context.Context, s signIns, uri string) (op.None, error) {
 			return op.None{}, s.CompleteSignIn(ctx, uri)

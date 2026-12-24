@@ -175,7 +175,7 @@ func (r *Registry) asksAlways(name string) bool {
 	t, ok := r.tool(name)
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	return !ok || r.unheeded != "" || asks(t.Effect) || r.settings.NeedsConfirm(name)
+	return !ok || r.unheeded != nil || asks(t.Effect) || r.settings.NeedsConfirm(name)
 }
 
 // Resources is the accounts and folders of the mail. A client lists them when

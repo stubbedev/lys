@@ -4,7 +4,6 @@ package calendar
 
 import (
 	"context"
-	"fmt"
 	"iter"
 	"path/filepath"
 	"slices"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
 	"github.com/stubbedev/lys/shell/service/calendaripc"
@@ -25,7 +25,7 @@ func noun(on op.Service[agenda]) op.Noun {
 	return op.Noun{
 		Name:    "calendar",
 		Area:    op.Apps,
-		Summary: "The events of the calendars, and their calls",
+		Summary: locale.Key("calendar-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{list(on), events(on), show(on), next(on), join(on), watch(on)}
 		},
@@ -43,22 +43,24 @@ func (c Calendar) called(name string) bool {
 	return strings.EqualFold(c.Name, name) || c.Folder == name
 }
 
-func (c Calendar) candidate() op.Candidate { return op.Candidate{Value: c.Name, Help: c.Folder} }
+func (c Calendar) candidate() op.Candidate {
+	return op.Candidate{Value: c.Name, Help: locale.Verbatim(c.Folder)}
+}
 
 func (c Calendar) holds(e Event) bool { return filepath.Dir(e.Path) == c.Folder }
 
 var calendarFields = op.Fields[Calendar]{
-	{Label: "Calendar", Value: func(c Calendar) op.Value { return op.Text(c.Name) }},
-	{Label: "Folder", Value: func(c Calendar) op.Value { return op.Text(c.Folder).In(op.Muted) }},
+	{Label: "calendar-label-calendar", Value: func(c Calendar) op.Value { return op.Text(c.Name) }},
+	{Label: "ctl-label-folder", Value: func(c Calendar) op.Value { return op.Text(c.Folder).In(op.Muted) }},
 }
 
 func list(on op.Service[agenda]) op.Operation {
 	return op.New(on, op.Spec[agenda, op.None, []Calendar]{
 		Verb: "list", Effect: op.Read, Public: true,
-		Summary: "List the calendars",
-		Help:    "Calendars are folders of .ics files, which vdirsyncer and others fill. The clock's settings say which the desktop shows.",
+		Summary: locale.Key("calendar-list"),
+		Help:    locale.Key("calendar-list-help"),
 		Run:     func(ctx context.Context, a agenda, _ op.None) ([]Calendar, error) { return a.Calendars(ctx) },
-		View:    calendarFields.Table("No calendar is set up.", nil),
+		View:    calendarFields.Table(locale.Key("calendar-list-empty"), nil),
 	})
 }
 
@@ -122,10 +124,10 @@ func (e Event) answer() op.Document {
 
 func eventFields() op.Fields[Event] {
 	return op.Fields[Event]{
-		{Label: "When", Value: func(e Event) op.Value { return op.Text(e.when()) }},
-		{Label: "Event", Value: func(e Event) op.Value { return op.Text(e.Summary) }},
-		{Label: "Location", Value: func(e Event) op.Value { return op.Text(e.Location) }},
-		{Label: "Calendar", Value: func(e Event) op.Value { return op.Text(e.Calendar).In(op.Muted) }},
+		{Label: "calendar-label-when", Value: func(e Event) op.Value { return op.Text(e.when()) }},
+		{Label: "calendar-label-event", Value: func(e Event) op.Value { return op.Text(e.Summary) }},
+		{Label: "calendar-label-location", Value: func(e Event) op.Value { return op.Text(e.Location) }},
+		{Label: "calendar-label-calendar", Value: func(e Event) op.Value { return op.Text(e.Calendar).In(op.Muted) }},
 	}
 }
 
@@ -139,11 +141,11 @@ func (e Event) attendees() string {
 
 func (e Event) details() op.Document {
 	return append(eventFields(),
-		op.Field[Event]{Label: "Call", Value: func(e Event) op.Value { return op.Text(e.Call) }},
-		op.Field[Event]{Label: "Link", Value: func(e Event) op.Value { return op.Text(e.URL) }},
-		op.Field[Event]{Label: "Attendees", Value: func(e Event) op.Value { return op.Text(e.attendees()) }},
-		op.Field[Event]{Label: "Description", Value: func(e Event) op.Value { return op.Text(e.Description) }},
-		op.Field[Event]{Label: "File", Value: func(e Event) op.Value { return op.Text(e.Path) }},
+		op.Field[Event]{Label: "calendar-label-call", Value: func(e Event) op.Value { return op.Text(e.Call) }},
+		op.Field[Event]{Label: "calendar-label-link", Value: func(e Event) op.Value { return op.Text(e.URL) }},
+		op.Field[Event]{Label: "calendar-label-attendees", Value: func(e Event) op.Value { return op.Text(e.attendees()) }},
+		op.Field[Event]{Label: "ctl-label-description", Value: func(e Event) op.Value { return op.Text(e.Description) }},
+		op.Field[Event]{Label: "ctl-label-file", Value: func(e Event) op.Value { return op.Text(e.Path) }},
 	).Record(e)
 }
 
@@ -158,22 +160,24 @@ const week = 7
 func events(on op.Service[agenda]) op.Operation {
 	return op.New(on, op.Spec[agenda, eventsParams, []Event]{
 		Verb: "events", Effect: op.Read,
-		Summary: "List the events of the next week, or of other days",
-		Help:    "A time is a day such as 2026-03-04, today, tomorrow or yesterday, or a minute such as 2026-03-04T15:30. Each occurrence of an event that repeats is listed.",
+		Summary: locale.Key("calendar-events"),
+		Help:    locale.Key("calendar-events-help"),
 		Examples: []op.Example{
-			{Args: "--from today --until today", Does: "list the events of today"},
-			{Args: "--from 2026-03-01 --until 2026-03-31 --calendar work", Does: "list a month of one calendar"},
+			{Args: "--from today --until today", Does: locale.Key("calendar-events-example-1")},
+			{Args: "--from 2026-03-01 --until 2026-03-31 --calendar work", Does: locale.Key("calendar-events-example-2")},
 		},
 		Params: func(p *eventsParams) []op.Param {
 			return []op.Param{
-				op.Flag("from", &p.From, "When to start, now unless given"),
-				op.Flag("until", &p.Until, "When to stop, after the whole day if it is one; a week from the start unless given"),
-				op.Flag("calendar", &p.Calendar, "The name of the only calendar to list").Completing(
+				op.Flag("from", &p.From, locale.Key("calendar-events-from")),
+				op.Flag("until", &p.Until, locale.Key("calendar-events-until")),
+				op.Flag("calendar", &p.Calendar, locale.Key("calendar-events-calendar")).Completing(
 					named.Completing(on, func(ctx context.Context, a agenda) ([]Calendar, error) { return a.Calendars(ctx) }, Calendar.candidate)),
 			}
 		},
-		Run:  listEvents,
-		View: func(events []Event) op.Document { return eventFields().Table("There are no events.", nil)(events) },
+		Run: listEvents,
+		View: func(events []Event) op.Document {
+			return eventFields().Table(locale.Key("calendar-events-empty"), nil)(events)
+		},
 	})
 }
 
@@ -188,7 +192,7 @@ func listEvents(ctx context.Context, a agenda, p eventsParams) ([]Event, error) 
 		until = p.Until.end(now)
 	}
 	if err := calendaripc.CheckRange(from, until); err != nil {
-		return nil, op.Errorf(op.Misused, "%w", err)
+		return nil, op.Kinded(op.Misused, err)
 	}
 	all, err := a.Between(ctx, from, until)
 	if err != nil || p.Calendar == "" {
@@ -198,7 +202,7 @@ func listEvents(ctx context.Context, a agenda, p eventsParams) ([]Event, error) 
 	if err != nil {
 		return nil, err
 	}
-	only, err := named.One(named.Kind{Word: "calendar", Key: "folder"}, calendars, p.Calendar, Calendar.called)
+	only, err := named.One(named.Kind{NoneCalled: "calendar-error-no-calendar", SeveralCalled: "calendar-error-several-calendars"}, calendars, p.Calendar, Calendar.called)
 	return slices.DeleteFunc(all, func(e Event) bool { return !only.holds(e) }), err
 }
 
@@ -220,34 +224,35 @@ func eventParam(on op.Service[agenda], param op.Param, fits func(Event) bool) op
 			seen[e.Summary] = again || fits(e)
 			return again || !fits(e)
 		}), err
-	}, func(e Event) op.Candidate { return op.Candidate{Value: e.Summary, Help: e.when()} }))
+	}, func(e Event) op.Candidate { return op.Candidate{Value: e.Summary, Help: locale.Verbatim(e.when())} }))
 }
 
-const eventHelp = "The name or the uid of an event"
+const eventHelp locale.Key = "calendar-param-event"
 
 func show(on op.Service[agenda]) op.Operation {
 	return op.New(on, op.Spec[agenda, string, Event]{
 		Verb: "show", Effect: op.Read,
-		Summary: "Show an event of the next 31 days in full",
-		Help:    "Of an event that repeats it shows the first that is not over.",
+		Summary: locale.Say("calendar-show", locale.Int("days", daysAhead)),
+		Help:    locale.Key("calendar-show-help"),
 		Params: func(name *string) []op.Param {
 			return []op.Param{eventParam(on, op.Arg("event", name, eventHelp), func(Event) bool { return true })}
 		},
 		Run: func(ctx context.Context, a agenda, name string) (Event, error) {
-			return firstEvent(ctx, a, fmt.Sprintf("no event of the next %d days is called %q", daysAhead, name), func(e Event) bool { return e.called(name) })
+			none := op.Fail(op.Failed, "calendar-error-no-event", locale.Int("days", daysAhead), named.Quoted(name))
+			return firstEvent(ctx, a, none, func(e Event) bool { return e.called(name) })
 		},
 		View: Event.details,
 	})
 }
 
-func firstEvent(ctx context.Context, a agenda, none string, fits func(Event) bool) (Event, error) {
+func firstEvent(ctx context.Context, a agenda, none error, fits func(Event) bool) (Event, error) {
 	all, err := upcoming(ctx, a)
 	if err != nil {
 		return Event{}, err
 	}
 	i := slices.IndexFunc(all, fits)
 	if i < 0 {
-		return Event{}, op.Errorf(op.Failed, "%s", none)
+		return Event{}, none
 	}
 	return all[i], nil
 }
@@ -259,7 +264,7 @@ type Next struct {
 
 func (n Next) answer() op.Document {
 	if n.Event == nil {
-		return op.Answer(op.Text(fmt.Sprintf("nothing in the next %d days", daysAhead)).In(op.Muted))
+		return op.Answer(op.Message(locale.Say("calendar-nothing", locale.Int("days", daysAhead))).In(op.Muted))
 	}
 	return n.Event.answer()
 }
@@ -277,8 +282,8 @@ func nextOf(events []Event, now time.Time) Next {
 func next(on op.Service[agenda]) op.Operation {
 	return op.New(on, op.Spec[agenda, op.None, Next]{
 		Verb: "next", Effect: op.Read,
-		Summary: "Print the event that starts next",
-		Help:    "Events that last whole days are left out.",
+		Summary: locale.Key("calendar-next"),
+		Help:    locale.Key("calendar-next-help"),
 		Run: func(ctx context.Context, a agenda, _ op.None) (Next, error) {
 			all, err := upcoming(ctx, a)
 			return nextOf(all, a.Now()), err
@@ -290,15 +295,15 @@ func next(on op.Service[agenda]) op.Operation {
 func join(on op.Service[agenda]) op.Operation {
 	return op.New(on, op.Spec[agenda, string, Event]{
 		Verb: "join", Effect: op.Write,
-		Summary: "Open the call of the event that is on or comes next",
-		Help:    "It finds the links of Google Meet, Microsoft Teams, Zoom and Jitsi Meet in an event.",
+		Summary: locale.Key("calendar-join"),
+		Help:    locale.Key("calendar-join-help"),
 		Params: func(name *string) []op.Param {
-			return []op.Param{eventParam(on, op.OptionalArg("event", name, eventHelp+" with a call"), Event.hasCall)}
+			return []op.Param{eventParam(on, op.OptionalArg("event", name, locale.Key("calendar-join-event")), Event.hasCall)}
 		},
 		Run: func(ctx context.Context, a agenda, name string) (Event, error) {
-			none := fmt.Sprintf("no event of the next %d days has a call", daysAhead)
+			none := op.Fail(op.Failed, "calendar-error-no-call", locale.Int("days", daysAhead))
 			if name != "" {
-				none = fmt.Sprintf("no event of the next %d days that has a call is called %q", daysAhead, name)
+				none = op.Fail(op.Failed, "calendar-error-no-call-called", locale.Int("days", daysAhead), named.Quoted(name))
 			}
 			event, err := firstEvent(ctx, a, none, func(e Event) bool { return e.hasCall() && (name == "" || e.called(name)) })
 			if err != nil {
@@ -313,7 +318,7 @@ func join(on op.Service[agenda]) op.Operation {
 func watch(on op.Service[agenda]) op.Operation {
 	return op.Watch(on, op.WatchSpec[agenda, op.None, Next]{
 		Verb:    "watch",
-		Summary: "Print the event that starts next, now and when it is another",
+		Summary: locale.Key("calendar-watch"),
 		Run:     func(ctx context.Context, a agenda, _ op.None) iter.Seq2[Next, error] { return a.Follow(ctx) },
 		View:    Next.answer,
 	})

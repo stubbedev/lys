@@ -3,11 +3,11 @@ package mail
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"iter"
 	"os"
 	"slices"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
@@ -114,7 +114,7 @@ func (l limited) Thread(ctx context.Context, thread int64, limit uint32) ([]mail
 func (l limited) Envelope(ctx context.Context, message int64) (mailapi.Envelope, error) {
 	envelope, err := l.mail.Envelope(ctx, message)
 	if err == nil && l.folder(envelope.Account, envelope.Folder) != nil {
-		return mailapi.Envelope{}, fmt.Errorf("find message %d: %w", message, mailapi.ErrNoSuchMessage)
+		return mailapi.Envelope{}, locale.Wrap(mailapi.ErrNoSuchMessage, "mail-error-find-message", locale.Int("message", message))
 	}
 	return envelope, err
 }

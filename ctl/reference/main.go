@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/ctl/cli"
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/identity"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/ops"
 	"github.com/stubbedev/lys/desktop/formercommand"
 	"github.com/stubbedev/lys/lib/atomicfile"
@@ -77,7 +78,7 @@ func run(args []string) error {
 func written() map[string][]byte {
 	nouns := ops.Nouns(dial.New())
 	files := map[string][]byte{path.Join(referenceDir, formerPage+".md"): former(formercommand.Commands, formercommand.WithoutSuccessor)}
-	for name, page := range cli.Reference(cli.Program{Name: identity.Name, Summary: identity.Summary, Nouns: nouns}, pages) {
+	for name, page := range cli.Reference(cli.Program{Name: identity.Name, Summary: identity.Summary, Nouns: nouns, Words: locale.English()}, pages) {
 		files[path.Join(referenceDir, name)] = page
 	}
 	groups := mcp.NounGroups(nouns, os.Getenv)

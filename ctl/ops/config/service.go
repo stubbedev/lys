@@ -3,10 +3,11 @@ package config
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/config"
 )
@@ -21,7 +22,7 @@ type settings interface {
 
 func onFiles(report config.DiagnosticSink) op.Service[settings] {
 	return op.Service[settings]{
-		Name: "the config",
+		Name: locale.Key("config-service"),
 		Dial: func(context.Context) (settings, error) {
 			dir, err := config.Dir(os.Getenv)
 			if err != nil {
@@ -85,7 +86,7 @@ func (f *files) List(_ context.Context, under string) ([]Setting, error) {
 		settings = append(settings, s)
 	}
 	if len(settings) == 0 {
-		return nil, fmt.Errorf("no section is called %q", under)
+		return nil, locale.Fail("config-error-no-section", locale.Str("name", strconv.Quote(under)))
 	}
 	return settings, nil
 }
@@ -96,7 +97,7 @@ func (f *files) Get(_ context.Context, path string) (Setting, error) {
 		return Setting{}, err
 	}
 	if !s.Value.IsSet() {
-		return Setting{}, fmt.Errorf("%s is not set", s.Path)
+		return Setting{}, locale.Fail("config-error-not-set", locale.Str("path", s.Path))
 	}
 	return s, nil
 }

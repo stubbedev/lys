@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
 )
@@ -25,9 +26,11 @@ func (p Paths) list() op.Document {
 func trash(on op.Service[files]) op.Operation {
 	return op.New(on, op.Spec[files, []op.File, Paths]{
 		Verb: "trash", Effect: op.Write,
-		Summary: "Put files in the trash",
-		Help:    "Each goes to the trash of the drive it is on, and restore brings it back.",
-		Params:  func(paths *[]op.File) []op.Param { return []op.Param{op.Arg("path", paths, "A file or a folder")} },
+		Summary: locale.Key("file-trash"),
+		Help:    locale.Key("file-trash-help"),
+		Params: func(paths *[]op.File) []op.Param {
+			return []op.Param{op.Arg("path", paths, locale.Key("file-param-file-or-folder"))}
+		},
 		Files: func(_ context.Context, _ files, paths []op.File) (op.Files, error) {
 			return op.Files{Changes: op.Strings(paths)}, nil
 		},
@@ -58,20 +61,22 @@ func (t Trashed) called(name string) bool {
 	return err == nil && t.Path == path
 }
 
-func (t Trashed) candidate() op.Candidate { return op.Candidate{Value: t.Name, Help: t.Path} }
+func (t Trashed) candidate() op.Candidate {
+	return op.Candidate{Value: t.Name, Help: locale.Verbatim(t.Path)}
+}
 
 var trashedFields = op.Fields[Trashed]{
-	{Label: "Name", Value: func(t Trashed) op.Value { return op.Text(t.Name) }},
-	{Label: "From", Value: func(t Trashed) op.Value { return op.Text(t.Path) }},
-	{Label: "Trashed", Value: func(t Trashed) op.Value { return timeValue(t.Trashed) }},
+	{Label: "ctl-label-name", Value: func(t Trashed) op.Value { return op.Text(t.Name) }},
+	{Label: "file-label-from", Value: func(t Trashed) op.Value { return op.Text(t.Path) }},
+	{Label: "file-label-trashed", Value: func(t Trashed) op.Value { return timeValue(t.Trashed) }},
 }
 
 func listTrash(on op.Service[files]) op.Operation {
 	return op.New(on, op.Spec[files, op.None, []Trashed]{
 		Verb: "list-trash", Effect: op.Read,
-		Summary: "List what is in the trash of every drive",
+		Summary: locale.Key("file-list-trash"),
 		Run:     func(ctx context.Context, f files, _ op.None) ([]Trashed, error) { return f.Trashed(ctx) },
-		View:    trashedFields.Table("The trash is empty.", nil),
+		View:    trashedFields.Table(locale.Key("file-list-trash-empty"), nil),
 	})
 }
 
@@ -82,7 +87,7 @@ func trashedCalled(ctx context.Context, f files, names []string) ([]Trashed, err
 	}
 	found := make([]Trashed, len(names))
 	for i, name := range names {
-		if found[i], err = named.One(named.Kind{Word: "trashed file", Key: "name in the trash"}, items, name, Trashed.called); err != nil {
+		if found[i], err = named.One(named.Kind{NoneCalled: "file-error-no-trashed", SeveralCalled: "file-error-several-trashed"}, items, name, Trashed.called); err != nil {
 			return nil, err
 		}
 	}
@@ -92,10 +97,10 @@ func trashedCalled(ctx context.Context, f files, names []string) ([]Trashed, err
 func restore(on op.Service[files]) op.Operation {
 	return op.New(on, op.Spec[files, []string, Paths]{
 		Verb: "restore", Effect: op.Write,
-		Summary: "Put files from the trash back where they were",
-		Help:    "Nothing that is there by now is written over.",
+		Summary: locale.Key("file-restore"),
+		Help:    locale.Key("file-restore-help"),
 		Params: func(names *[]string) []op.Param {
-			return []op.Param{op.Arg("file", names, "Its name in the trash, as list-trash shows it, or the path it had").
+			return []op.Param{op.Arg("file", names, locale.Key("file-restore-file")).
 				Completing(named.Completing(on, func(ctx context.Context, f files) ([]Trashed, error) { return f.Trashed(ctx) }, Trashed.candidate))}
 		},
 		Files: func(ctx context.Context, f files, names []string) (op.Files, error) {
@@ -132,8 +137,8 @@ type Emptied struct {
 func emptyTrash(on op.Service[files]) op.Operation {
 	return op.New(on, op.Spec[files, op.None, Emptied]{
 		Verb: "empty-trash", Effect: op.Destructive,
-		Summary:      "Delete everything in the trash for good",
-		Confirm:      func(op.None) string { return "Delete everything in the trash for good?" },
+		Summary:      locale.Key("file-empty-trash"),
+		Confirm:      func(op.None) locale.Text { return locale.Key("file-empty-trash-confirm") },
 		WaitsForUser: true,
 		Run: func(ctx context.Context, f files, _ op.None) (Emptied, error) {
 			items, err := f.Trashed(ctx)
@@ -142,6 +147,8 @@ func emptyTrash(on op.Service[files]) op.Operation {
 			}
 			return Emptied{Files: len(items)}, f.EmptyTrash(ctx)
 		},
-		View: func(e Emptied) op.Document { return op.Answer(op.Text("deleted " + fileCount(e.Files))) },
+		View: func(e Emptied) op.Document {
+			return op.Answer(op.Message(locale.Say("file-deleted", locale.Int("count", e.Files))))
+		},
 	})
 }

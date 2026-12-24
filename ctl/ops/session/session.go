@@ -4,9 +4,10 @@ package session
 
 import (
 	"context"
-	"fmt"
+	"strconv"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/logind"
 )
@@ -18,7 +19,7 @@ func noun(shell op.Service[locker], machine op.Service[machine], session op.Serv
 	return op.Noun{
 		Name:    "session",
 		Area:    op.System,
-		Summary: "Locking the session, logging out, and suspending or turning off the machine",
+		Summary: locale.Key("session-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{lock(shell), logout(session), suspend(machine), reboot(machine), shutdown(machine)}
 		},
@@ -28,8 +29,8 @@ func noun(shell op.Service[locker], machine op.Service[machine], session op.Serv
 func lock(on op.Service[locker]) op.Operation {
 	return op.New(on, op.Spec[locker, op.None, op.None]{
 		Verb: "lock", Effect: op.Write, Public: true,
-		Summary: "Lock the session, and return once it is locked",
-		Help:    "It fails, and the session is not locked, while login.lock.enabled is off or when the compositor refuses the lock.",
+		Summary: locale.Key("session-lock"),
+		Help:    locale.Key("session-lock-help"),
 		Run:     func(ctx context.Context, l locker, _ op.None) (op.None, error) { return op.None{}, l.Lock(ctx) },
 		View:    op.Done,
 	})
@@ -38,9 +39,9 @@ func lock(on op.Service[locker]) op.Operation {
 func logout(on op.Service[leaver]) op.Operation {
 	return op.New(on, op.Spec[leaver, op.None, op.None]{
 		Verb: "logout", Effect: op.Destructive, Public: true,
-		Summary: "Log out of the session",
-		Help:    "lys-wm exits when it runs. Otherwise logind ends the session of the caller, or the graphical one when the caller has none.",
-		Confirm: func(op.None) string { return "Log out and close every app of the session?" },
+		Summary: locale.Key("session-logout"),
+		Help:    locale.Key("session-logout-help"),
+		Confirm: func(op.None) locale.Text { return locale.Key("session-logout-confirm") },
 		Run:     func(ctx context.Context, l leaver, _ op.None) (op.None, error) { return op.None{}, l.Logout(ctx) },
 		View:    op.Done,
 	})
@@ -61,7 +62,7 @@ func (sleep) Values() []string {
 func (s *sleep) UnmarshalText(text []byte) error {
 	action, ok := logind.SleepActionNamed(string(text))
 	if !ok {
-		return fmt.Errorf("logind has no sleep called %q", text)
+		return locale.Fail("session-error-no-sleep", locale.Str("value", strconv.Quote(string(text))))
 	}
 	s.PowerAction = action
 	return nil
@@ -72,12 +73,12 @@ type suspendParams struct{ How sleep }
 func suspend(on op.Service[machine]) op.Operation {
 	return op.New(on, op.Spec[machine, suspendParams, op.None]{
 		Verb: "suspend", Effect: op.Write, Public: true, WaitsForUser: true,
-		Summary:  "Suspend the machine, or hibernate it",
-		Help:     "auto suspends, and hibernates later where logind allows that without asking. The way the idle policy and the power menu sleep is idle.suspend-action.",
-		Examples: []op.Example{{Args: logind.Hibernate.String(), Does: "write the memory to disk and turn off"}},
+		Summary:  locale.Key("session-suspend"),
+		Help:     locale.Say("session-suspend-help", locale.Str("auto", logind.AutoSleep.String())),
+		Examples: []op.Example{{Args: logind.Hibernate.String(), Does: locale.Key("session-suspend-example-1")}},
 		Params: func(p *suspendParams) []op.Param {
 			p.How = sleep{logind.AutoSleep}
-			return []op.Param{op.OptionalArg("how", &p.How, "How to sleep")}
+			return []op.Param{op.OptionalArg("how", &p.How, locale.Key("session-suspend-how"))}
 		},
 		Run: func(ctx context.Context, m machine, p suspendParams) (op.None, error) {
 			return op.None{}, m.Suspend(ctx, p.How.PowerAction)
@@ -89,8 +90,8 @@ func suspend(on op.Service[machine]) op.Operation {
 func reboot(on op.Service[machine]) op.Operation {
 	return op.New(on, op.Spec[machine, op.None, op.None]{
 		Verb: "reboot", Effect: op.Destructive, Public: true, WaitsForUser: true,
-		Summary: "Restart the machine",
-		Confirm: func(op.None) string { return "Restart the machine and close every app?" },
+		Summary: locale.Key("session-reboot"),
+		Confirm: func(op.None) locale.Text { return locale.Key("session-reboot-confirm") },
 		Run:     func(ctx context.Context, m machine, _ op.None) (op.None, error) { return op.None{}, m.Reboot(ctx) },
 		View:    op.Done,
 	})
@@ -99,8 +100,8 @@ func reboot(on op.Service[machine]) op.Operation {
 func shutdown(on op.Service[machine]) op.Operation {
 	return op.New(on, op.Spec[machine, op.None, op.None]{
 		Verb: "shutdown", Effect: op.Destructive, Public: true, WaitsForUser: true,
-		Summary: "Turn the machine off",
-		Confirm: func(op.None) string { return "Turn the machine off and close every app?" },
+		Summary: locale.Key("session-shutdown"),
+		Confirm: func(op.None) locale.Text { return locale.Key("session-shutdown-confirm") },
 		Run:     func(ctx context.Context, m machine, _ op.None) (op.None, error) { return op.None{}, m.PowerOff(ctx) },
 		View:    op.Done,
 	})

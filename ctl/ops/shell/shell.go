@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/dbusx"
 )
@@ -23,7 +24,7 @@ func noun(on op.Service[shell]) op.Noun {
 	return op.Noun{
 		Name:    "shell",
 		Area:    op.Shell,
-		Summary: "The shell itself: whether it runs, starting and stopping it",
+		Summary: locale.Key("shell-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{status(on), start(on), stop(on), restart(on), inspect(on)}
 		},
@@ -77,8 +78,8 @@ func statusOf(ctx context.Context, s shell) (Status, error) {
 func status(on op.Service[shell]) op.Operation {
 	return op.New(on, op.Spec[shell, op.None, Status]{
 		Verb: "status", Effect: op.Read,
-		Summary: "Show whether the shell runs",
-		Help:    "It is stopped, starting, or running once every bar is on screen. A session without a shell is an answer and no failure.",
+		Summary: locale.Key("shell-status"),
+		Help:    locale.Say("shell-status-help", locale.Str("stopped", string(Stopped)), locale.Str("starting", string(Starting)), locale.Str("running", string(Running))),
 		Run:     func(ctx context.Context, s shell, _ op.None) (Status, error) { return statusOf(ctx, s) },
 		View:    Status.view,
 	})
@@ -96,8 +97,8 @@ func failed(err error) error {
 func start(on op.Service[shell]) op.Operation {
 	return op.New(on, op.Spec[shell, op.None, op.None]{
 		Verb: "start", Effect: op.Write, Timeout: startTimeout,
-		Summary: "Start the shell, and return once it answers",
-		Help:    "A shell that already runs is left as it is.",
+		Summary: locale.Key("shell-start"),
+		Help:    locale.Key("shell-start-help"),
 		Run: func(ctx context.Context, s shell, _ op.None) (op.None, error) {
 			return op.None{}, failed(s.Start(ctx))
 		},
@@ -108,8 +109,8 @@ func start(on op.Service[shell]) op.Operation {
 func stop(on op.Service[shell]) op.Operation {
 	return op.New(on, op.Spec[shell, op.None, op.None]{
 		Verb: "stop", Effect: op.Write,
-		Summary: "Stop the shell, and return once it has ended",
-		Help:    "The bars, the notifications and what else the shell shows are gone until it is started again.",
+		Summary: locale.Key("shell-stop"),
+		Help:    locale.Key("shell-stop-help"),
 		Run:     func(ctx context.Context, s shell, _ op.None) (op.None, error) { return op.None{}, s.Stop(ctx) },
 		View:    op.Done,
 	})
@@ -118,8 +119,8 @@ func stop(on op.Service[shell]) op.Operation {
 func restart(on op.Service[shell]) op.Operation {
 	return op.New(on, op.Spec[shell, op.None, op.None]{
 		Verb: "restart", Effect: op.Write, Timeout: startTimeout,
-		Summary: "Stop the shell and start it again",
-		Help:    "Without a running shell it only starts one. A shell that could not be started again is not stopped.",
+		Summary: locale.Key("shell-restart"),
+		Help:    locale.Key("shell-restart-help"),
 		Run: func(ctx context.Context, s shell, _ op.None) (op.None, error) {
 			return op.None{}, failed(s.Restart(ctx))
 		},
@@ -130,8 +131,8 @@ func restart(on op.Service[shell]) op.Operation {
 func inspect(on op.Service[shell]) op.Operation {
 	return op.New(on, op.Spec[shell, op.None, op.None]{
 		Verb: "inspect", Effect: op.Write,
-		Summary: "Open the widget inspector",
-		Help:    "It shows the names and classes that a custom style selects widgets by.",
+		Summary: locale.Key("shell-inspect"),
+		Help:    locale.Key("shell-inspect-help"),
 		Run:     func(ctx context.Context, s shell, _ op.None) (op.None, error) { return op.None{}, s.Inspect(ctx) },
 		View:    op.Done,
 	})

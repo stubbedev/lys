@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/cli/clitest"
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/opstest"
 	"github.com/stubbedev/lys/desktop/icons"
@@ -78,7 +79,7 @@ func (d desk) write(name, content string) string {
 }
 
 func (d desk) noun() op.Noun {
-	return noun(op.Service[library]{Name: "the icons", Dial: func(context.Context) (library, error) {
+	return noun(op.Service[library]{Name: locale.Key("icon-service"), Dial: func(context.Context) (library, error) {
 		manager, err := icons.NewManager(d.cdn.Client())
 		return directory{Manager: manager}, err
 	}})

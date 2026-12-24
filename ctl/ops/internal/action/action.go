@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -22,8 +23,8 @@ type Runner interface {
 // Spec declares a command that runs the action its parameters make.
 type Spec[P any] struct {
 	Verb     string
-	Summary  string
-	Help     string
+	Summary  locale.Text
+	Help     locale.Text
 	Examples []op.Example
 	// Effect is op.Write unless it is given.
 	Effect op.Effect
@@ -115,7 +116,7 @@ func Windows[S WindowLister](on op.Service[S]) func(context.Context) ([]op.Candi
 
 // WindowCandidate is a window as a completion.
 func WindowCandidate(w wmipc.Window) op.Candidate {
-	return op.Candidate{Value: Window(&w.ID), Help: strings.TrimSpace(w.AppID + " " + w.Title)}
+	return op.Candidate{Value: Window(&w.ID), Help: locale.Verbatim(strings.TrimSpace(w.AppID + " " + w.Title))}
 }
 
 // WorkspaceLister lists the workspaces.
@@ -123,15 +124,12 @@ type WorkspaceLister interface {
 	Workspaces(context.Context) ([]wmipc.Workspace, error)
 }
 
-// WorkspaceHelp says how a workspace is named on the command line.
-const WorkspaceHelp = "A workspace is its number, the name a workspace rule gives it, e+1 or e-1 for the next or previous open one of every output, m+1 or m-1 for that of the focused output, empty for the lowest free number, or previous for the one shown before."
-
 // Workspaces completes a workspace by its number.
 func Workspaces[S WorkspaceLister](on op.Service[S]) func(context.Context) ([]op.Candidate, error) {
 	return named.Completing(on,
 		func(ctx context.Context, s S) ([]wmipc.Workspace, error) { return s.Workspaces(ctx) },
 		func(w wmipc.Workspace) op.Candidate {
-			return op.Candidate{Value: strconv.Itoa(w.ID), Help: strings.TrimSpace(w.Name + " " + w.Output)}
+			return op.Candidate{Value: strconv.Itoa(w.ID), Help: locale.Verbatim(strings.TrimSpace(w.Name + " " + w.Output))}
 		})
 }
 
@@ -144,7 +142,9 @@ type ScratchpadLister interface {
 func Scratchpads[S ScratchpadLister](on op.Service[S]) func(context.Context) ([]op.Candidate, error) {
 	return named.Completing(on,
 		func(ctx context.Context, s S) ([]wmipc.Scratchpad, error) { return s.Scratchpads(ctx) },
-		func(p wmipc.Scratchpad) op.Candidate { return op.Candidate{Value: p.Name, Help: p.Output} })
+		func(p wmipc.Scratchpad) op.Candidate {
+			return op.Candidate{Value: p.Name, Help: locale.Verbatim(p.Output)}
+		})
 }
 
 // OutputLister lists the outputs.
@@ -156,7 +156,9 @@ type OutputLister interface {
 func Outputs[S OutputLister](on op.Service[S]) func(context.Context) ([]op.Candidate, error) {
 	return named.Completing(on,
 		func(ctx context.Context, s S) ([]wmipc.Output, error) { return s.Outputs(ctx) },
-		func(o wmipc.Output) op.Candidate { return op.Candidate{Value: o.Name, Help: o.Description} })
+		func(o wmipc.Output) op.Candidate {
+			return op.Candidate{Value: o.Name, Help: locale.Verbatim(o.Description)}
+		})
 }
 
 // FindOutput is the output called name, the focused one for nil.
@@ -165,10 +167,10 @@ func FindOutput(ctx context.Context, s OutputLister, name *string) (wmipc.Output
 	if err != nil {
 		return wmipc.Output{}, err
 	}
-	wanted, missing := func(o wmipc.Output) bool { return o.Focused }, wmipc.NotFound("no output has the focus")
+	wanted, missing := func(o wmipc.Output) bool { return o.Focused }, locale.Fail("ctl-error-no-focused-output")
 	if name != nil {
 		wanted = func(o wmipc.Output) bool { return o.Name == *name }
-		missing = wmipc.NotFound("no output is called %q", *name)
+		missing = locale.Fail("ctl-error-no-output-called", named.Quoted(*name))
 	}
 	i := slices.IndexFunc(all, wanted)
 	if i < 0 {
@@ -178,10 +180,10 @@ func FindOutput(ctx context.Context, s OutputLister, name *string) (wmipc.Output
 }
 
 // TowardOutput is an argument for an output, by its name or by where it is
-// from the focused one.
-func TowardOutput[S OutputLister](on op.Service[S], name string, into *string, help string) op.Param {
+// from the focused one, which help says how to give.
+func TowardOutput[S OutputLister](on op.Service[S], name string, into *string, help locale.Text) op.Param {
 	outputs := Outputs(on)
-	return op.Arg(name, into, help+": its name, a direction from the focused one, or next").Completing(
+	return op.Arg(name, into, help).Completing(
 		func(ctx context.Context) ([]op.Candidate, error) {
 			candidates, err := outputs(ctx)
 			if err != nil {

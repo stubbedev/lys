@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
@@ -24,7 +25,7 @@ type store interface {
 }
 
 func onPermissionStore(c *dial.Connections) op.Service[store] {
-	return dial.Session(c, dial.Identity{Name: "the permission store", Provider: "xdg-desktop-portal"},
+	return dial.Session(c, dial.Identity{Name: locale.Key("portal-service-permissions"), Provider: "xdg-desktop-portal"},
 		func(conn *dbus.Conn) store {
 			return permissions.Store{Conn: conn, ShortcutsPath: permissions.ShortcutsPath()}
 		})
@@ -40,7 +41,7 @@ type dialogs struct {
 }
 
 func onDialogs(c *dial.Connections) op.Service[dialogs] {
-	return dial.Session(c, dial.Identity{Name: "the portal dialogs", Provider: identity.Name},
+	return dial.Session(c, dial.Identity{Name: locale.Key("portal-service-dialogs"), Provider: identity.Name},
 		func(conn *dbus.Conn) dialogs {
 			return dialogs{
 				files:   filechooseripc.NewClient(conn),

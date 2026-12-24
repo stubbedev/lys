@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
@@ -22,15 +23,15 @@ func noun(on op.Service[wallpapers]) op.Noun {
 	return op.Noun{
 		Name:    "wallpaper",
 		Area:    op.Shell,
-		Summary: "The wallpapers, and what changes them",
+		Summary: locale.Key("wallpaper-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{
 				status(on), set(on), fit(on), cycle(on),
-				step(on, "stop", "Stop changing the wallpapers, and keep those that show", wallpapers.StopCycling),
-				step(on, "next", "Show the next wallpaper of the cycle", wallpapers.Next),
-				step(on, "previous", "Show the previous wallpaper of the cycle", wallpapers.Previous),
+				step(on, "stop", locale.Key("wallpaper-stop"), wallpapers.StopCycling),
+				step(on, "next", locale.Key("wallpaper-next"), wallpapers.Next),
+				step(on, "previous", locale.Key("wallpaper-previous"), wallpapers.Previous),
 				theming(on),
-				step(on, "extract-colors", "Take the colors of the theme from the wallpaper again", wallpapers.ExtractColors),
+				step(on, "extract-colors", locale.Key("wallpaper-extract-colors"), wallpapers.ExtractColors),
 				watch(on),
 			}
 		},
@@ -63,23 +64,25 @@ func stateOf(s wallpaperipc.State) State {
 // byDefault stands on the command line for the theming output "".
 const byDefault = "default"
 
+const outputHelp locale.Key = "wallpaper-param-output"
+
 var outputFields = op.Fields[wallpaperipc.OutputState]{
-	{Label: "Output", Value: func(o wallpaperipc.OutputState) op.Value { return op.Text(o.Name) }},
-	{Label: "Fit", Value: func(o wallpaperipc.OutputState) op.Value { return op.Text(o.Fit) }},
-	{Label: "Wallpaper", Value: func(o wallpaperipc.OutputState) op.Value {
+	{Label: "ctl-label-output", Value: func(o wallpaperipc.OutputState) op.Value { return op.Text(o.Name) }},
+	{Label: "wallpaper-label-fit", Value: func(o wallpaperipc.OutputState) op.Value { return op.Text(o.Fit) }},
+	{Label: "wallpaper-label-wallpaper", Value: func(o wallpaperipc.OutputState) op.Value {
 		if o.Path == "" {
-			return op.Text("none set").In(op.Muted)
+			return op.Message(locale.Key("wallpaper-none-set")).In(op.Muted)
 		}
 		return op.Text(o.Path)
 	}},
 }
 
 var stateFields = op.Fields[State]{
-	{Label: "Cycling", Value: func(s State) op.Value { return op.YesNo(s.Cycling != nil) }},
-	{Label: "Directory", Value: func(s State) op.Value { return s.ofCycle(func(c Cycling) op.Value { return op.Text(c.Directory) }) }},
-	{Label: "Every", Value: func(s State) op.Value { return s.ofCycle(func(c Cycling) op.Value { return op.Duration(c.Interval) }) }},
-	{Label: "Order", Value: func(s State) op.Value { return s.ofCycle(func(c Cycling) op.Value { return op.Text(c.Order) }) }},
-	{Label: "Colors from", Value: func(s State) op.Value { return op.Text(cmp.Or(s.ThemingOutput, byDefault)) }},
+	{Label: "wallpaper-label-cycling", Value: func(s State) op.Value { return op.YesNo(s.Cycling != nil) }},
+	{Label: "wallpaper-label-directory", Value: func(s State) op.Value { return s.ofCycle(func(c Cycling) op.Value { return op.Text(c.Directory) }) }},
+	{Label: "wallpaper-label-every", Value: func(s State) op.Value { return s.ofCycle(func(c Cycling) op.Value { return op.Duration(c.Interval) }) }},
+	{Label: "wallpaper-label-order", Value: func(s State) op.Value { return s.ofCycle(func(c Cycling) op.Value { return op.Text(c.Order) }) }},
+	{Label: "wallpaper-label-colors-from", Value: func(s State) op.Value { return op.Text(cmp.Or(s.ThemingOutput, byDefault)) }},
 }
 
 // ofCycle is nothing while nothing cycles.
@@ -91,13 +94,13 @@ func (s State) ofCycle(value func(Cycling) op.Value) op.Value {
 }
 
 func (s State) view() op.Document {
-	return slices.Concat(outputFields.Table("No output is connected.", nil)(s.Outputs), stateFields.Record(s))
+	return slices.Concat(outputFields.Table(locale.Key("wallpaper-status-empty"), nil)(s.Outputs), stateFields.Record(s))
 }
 
 func status(on op.Service[wallpapers]) op.Operation {
 	return op.New(on, op.Spec[wallpapers, op.None, State]{
 		Verb: "status", Effect: op.Read,
-		Summary: "Show the wallpaper of every output, what changes them and where the colors come from",
+		Summary: locale.Key("wallpaper-status"),
 		Run: func(ctx context.Context, w wallpapers, _ op.None) (State, error) {
 			state, err := w.State(ctx)
 			return stateOf(state), err
@@ -106,7 +109,7 @@ func status(on op.Service[wallpapers]) op.Operation {
 	})
 }
 
-func outputParam(on op.Service[wallpapers], into *string, help string) op.Param {
+func outputParam(on op.Service[wallpapers], into *string, help locale.Text) op.Param {
 	return op.Flag("output", into, help).Short('o').Completing(completing(on))
 }
 
@@ -114,7 +117,9 @@ func completing(on op.Service[wallpapers]) func(context.Context) ([]op.Candidate
 	return named.Completing(on, func(ctx context.Context, w wallpapers) ([]wallpaperipc.OutputState, error) {
 		state, err := w.State(ctx)
 		return state.Outputs, err
-	}, func(o wallpaperipc.OutputState) op.Candidate { return op.Candidate{Value: o.Name, Help: o.Path} })
+	}, func(o wallpaperipc.OutputState) op.Candidate {
+		return op.Candidate{Value: o.Name, Help: locale.Verbatim(o.Path)}
+	})
 }
 
 type setParams struct {
@@ -126,17 +131,17 @@ type setParams struct {
 func set(on op.Service[wallpapers]) op.Operation {
 	return op.New(on, op.Spec[wallpapers, setParams, op.None]{
 		Verb: "set", Effect: op.Write,
-		Summary: "Show an image as the wallpaper",
-		Help:    "It lasts until the shell ends or the configuration changes; the setting wallpaper.wallpaper keeps one.",
+		Summary: locale.Key("wallpaper-set"),
+		Help:    locale.Key("wallpaper-set-help"),
 		Examples: []op.Example{
-			{Args: "beach.jpg", Does: "show beach.jpg on every output"},
-			{Args: "beach.jpg --output DP-1 --fit center", Does: "show it on DP-1, at its own size"},
+			{Args: "beach.jpg", Does: locale.Key("wallpaper-set-example-1")},
+			{Args: "beach.jpg --output DP-1 --fit center", Does: locale.Key("wallpaper-set-example-2")},
 		},
 		Params: func(p *setParams) []op.Param {
 			return []op.Param{
-				op.Arg("file", &p.Path, "The image"),
-				outputParam(on, &p.Output, "The name of an output, instead of every one"),
-				op.Flag("fit", &p.Fit, "How to scale the image, instead of as before").Short('f'),
+				op.Arg("file", &p.Path, locale.Key("wallpaper-set-file")),
+				outputParam(on, &p.Output, outputHelp),
+				op.Flag("fit", &p.Fit, locale.Key("wallpaper-set-fit")).Short('f'),
 			}
 		},
 		Run: func(ctx context.Context, w wallpapers, p setParams) (op.None, error) {
@@ -157,13 +162,15 @@ type fitParams struct {
 func fit(on op.Service[wallpapers]) op.Operation {
 	return op.New(on, op.Spec[wallpapers, fitParams, op.None]{
 		Verb: "fit", Effect: op.Write,
-		Summary:  "Set how the wallpaper is scaled",
-		Help:     "fill covers the output and crops what is over, fit shows the whole image, center shows it at its own size, and stretch gives it the shape of the output.",
-		Examples: []op.Example{{Args: "fit --output DP-1", Does: "show the whole image on DP-1"}},
+		Summary: locale.Key("wallpaper-fit"),
+		Help: locale.Say("wallpaper-fit-help",
+			locale.Str("fill", string(wallpapermode.FitFill)), locale.Str("fit", string(wallpapermode.FitFit)),
+			locale.Str("center", string(wallpapermode.FitCenter)), locale.Str("stretch", string(wallpapermode.FitStretch))),
+		Examples: []op.Example{{Args: "fit --output DP-1", Does: locale.Key("wallpaper-fit-example-1")}},
 		Params: func(p *fitParams) []op.Param {
 			return []op.Param{
-				op.Arg("mode", &p.Mode, "How to scale it"),
-				outputParam(on, &p.Output, "The name of an output, instead of every one"),
+				op.Arg("mode", &p.Mode, locale.Key("wallpaper-fit-mode")),
+				outputParam(on, &p.Output, outputHelp),
 			}
 		},
 		Run: func(ctx context.Context, w wallpapers, p fitParams) (op.None, error) {
@@ -182,14 +189,14 @@ type cycleParams struct {
 func cycle(on op.Service[wallpapers]) op.Operation {
 	return op.New(on, op.Spec[wallpapers, cycleParams, op.None]{
 		Verb: "cycle", Effect: op.Write,
-		Summary:  "Change the wallpapers to the images of a directory, one after the other",
-		Examples: []op.Example{{Args: "~/Pictures --every 30m --order shuffle", Does: "show another picture every half an hour"}},
+		Summary:  locale.Key("wallpaper-cycle"),
+		Examples: []op.Example{{Args: "~/Pictures --every 30m --order shuffle", Does: locale.Key("wallpaper-cycle-example-1")}},
 		Params: func(p *cycleParams) []op.Param {
 			p.Every, p.Order = 5*time.Minute, wallpapermode.CyclingSequential
 			return []op.Param{
-				op.Arg("directory", &p.Directory, "The directory with the images"),
-				op.Flag("every", &p.Every, "How long each image shows, in whole seconds").Short('e'),
-				op.Flag("order", &p.Order, "By name, or in a random order"),
+				op.Arg("directory", &p.Directory, locale.Key("wallpaper-cycle-directory")),
+				op.Flag("every", &p.Every, locale.Key("wallpaper-cycle-every")).Short('e'),
+				op.Flag("order", &p.Order, locale.Key("wallpaper-cycle-order")),
 			}
 		},
 		Run: func(ctx context.Context, w wallpapers, p cycleParams) (op.None, error) {
@@ -199,7 +206,7 @@ func cycle(on op.Service[wallpapers]) op.Operation {
 	})
 }
 
-func step(on op.Service[wallpapers], verb, summary string, do func(wallpapers, context.Context) error) op.Operation {
+func step(on op.Service[wallpapers], verb string, summary locale.Text, do func(wallpapers, context.Context) error) op.Operation {
 	return op.New(on, op.Spec[wallpapers, op.None, op.None]{
 		Verb: verb, Effect: op.Write,
 		Summary: summary,
@@ -221,18 +228,18 @@ type themingParams struct{ Output *string }
 func theming(on op.Service[wallpapers]) op.Operation {
 	return op.New(on, op.Spec[wallpapers, themingParams, Theming]{
 		Verb: "theming", Effect: op.Write,
-		Summary:  "Print or set the output whose wallpaper the colors of the theme come from",
-		Help:     "Without OUTPUT it is printed. " + byDefault + " is the first output by name.",
-		Examples: []op.Example{{Args: "DP-1", Does: "take the colors from the wallpaper of DP-1"}},
+		Summary:  locale.Key("wallpaper-theming"),
+		Help:     locale.Say("wallpaper-theming-help", locale.Str("default", byDefault)),
+		Examples: []op.Example{{Args: "DP-1", Does: locale.Key("wallpaper-theming-example-1")}},
 		Params: func(p *themingParams) []op.Param {
 			outputs := completing(on)
 			return []op.Param{
-				op.OptionalArg("output", &p.Output, "The name of an output, or "+byDefault).Completing(func(ctx context.Context) ([]op.Candidate, error) {
+				op.OptionalArg("output", &p.Output, locale.Say("wallpaper-theming-output", locale.Str("default", byDefault))).Completing(func(ctx context.Context) ([]op.Candidate, error) {
 					candidates, err := outputs(ctx)
 					if err != nil {
 						return nil, err
 					}
-					return append(candidates, op.Candidate{Value: byDefault, Help: "The first output by name"}), nil
+					return append(candidates, op.Candidate{Value: byDefault, Help: locale.Key("wallpaper-first-output")}), nil
 				}),
 			}
 		},
@@ -254,7 +261,7 @@ func theming(on op.Service[wallpapers]) op.Operation {
 func watch(on op.Service[wallpapers]) op.Operation {
 	return op.Watch(on, op.WatchSpec[wallpapers, op.None, State]{
 		Verb:    "watch",
-		Summary: "Print what status shows now, and whenever that changes",
+		Summary: locale.Key("wallpaper-watch"),
 		Run: func(ctx context.Context, w wallpapers, _ op.None) iter.Seq2[State, error] {
 			return func(yield func(State, error) bool) {
 				for state, err := range w.Follow(ctx) {

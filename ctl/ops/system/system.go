@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 )
 
@@ -16,7 +17,7 @@ func noun(on op.Service[machine]) op.Noun {
 	return op.Noun{
 		Name:    "system",
 		Area:    op.System,
-		Summary: "The processor, the memory, the disks and the uptime",
+		Summary: locale.Key("system-summary"),
 		Declare: func() []op.Operation { return []op.Operation{status(on), cpu(on), memory(on), disks(on)} },
 	}
 }
@@ -29,8 +30,8 @@ type Status struct {
 }
 
 var statusFields = op.Fields[Status]{
-	{Label: "Host", Value: func(s Status) op.Value { return op.Text(s.Hostname) }},
-	{Label: "Uptime", Value: func(s Status) op.Value { return op.Duration(time.Duration(s.UptimeSeconds) * time.Second) }},
+	{Label: "system-label-host", Value: func(s Status) op.Value { return op.Text(s.Hostname) }},
+	{Label: "system-label-uptime", Value: func(s Status) op.Value { return op.Duration(time.Duration(s.UptimeSeconds) * time.Second) }},
 }
 
 func (s Status) view() op.Document {
@@ -41,7 +42,7 @@ func (s Status) view() op.Document {
 func status(on op.Service[machine]) op.Operation {
 	return op.New(on, op.Spec[machine, op.None, Status]{
 		Verb: "status", Effect: op.Read, Public: true,
-		Summary: "Show the host, the uptime, the memory and the disks",
+		Summary: locale.Key("system-status"),
 		Run: func(ctx context.Context, m machine, _ op.None) (Status, error) {
 			host, err := m.Host(ctx)
 			if err != nil {
@@ -76,11 +77,11 @@ type CPU struct {
 }
 
 var cpuFields = op.Fields[CPU]{
-	{Label: "Used", Value: func(c CPU) op.Value { return op.Percent(float64(c.UsedPercent)) }},
-	{Label: "Temperature", Value: func(c CPU) op.Value { return celsius(c.TemperatureCelsius) }},
-	{Label: "Average", Value: func(c CPU) op.Value { return megahertz(c.AverageFrequencyMHz) }},
-	{Label: "Highest", Value: func(c CPU) op.Value { return megahertz(c.HighestFrequencyMHz) }},
-	{Label: "Busiest core", Value: func(c CPU) op.Value { return megahertz(c.BusiestFrequencyMHz) }},
+	{Label: "ctl-label-used", Value: func(c CPU) op.Value { return op.Percent(float64(c.UsedPercent)) }},
+	{Label: "system-label-temperature", Value: func(c CPU) op.Value { return celsius(c.TemperatureCelsius) }},
+	{Label: "system-label-average", Value: func(c CPU) op.Value { return megahertz(c.AverageFrequencyMHz) }},
+	{Label: "system-label-highest", Value: func(c CPU) op.Value { return megahertz(c.HighestFrequencyMHz) }},
+	{Label: "system-label-busiest-core", Value: func(c CPU) op.Value { return megahertz(c.BusiestFrequencyMHz) }},
 }
 
 type numberedCore struct {
@@ -90,9 +91,9 @@ type numberedCore struct {
 }
 
 var coreFields = op.Fields[numberedCore]{
-	{Label: "Core", Value: func(c numberedCore) op.Value { return op.Count(c.number) }},
-	{Label: "Used", Value: func(c numberedCore) op.Value { return op.Percent(float64(c.UsedPercent)) }},
-	{Label: "Frequency", Value: func(c numberedCore) op.Value { return megahertz(c.FrequencyMHz) }},
+	{Label: "system-label-core", Value: func(c numberedCore) op.Value { return op.Count(c.number) }},
+	{Label: "ctl-label-used", Value: func(c numberedCore) op.Value { return op.Percent(float64(c.UsedPercent)) }},
+	{Label: "system-label-frequency", Value: func(c numberedCore) op.Value { return megahertz(c.FrequencyMHz) }},
 }
 
 func (c CPU) view() op.Document {
@@ -100,7 +101,7 @@ func (c CPU) view() op.Document {
 	for i, core := range c.Cores {
 		cores[i] = numberedCore{Core: core, number: i}
 	}
-	return append(cpuFields.Record(c), coreFields.Table("", nil)(cores)...)
+	return append(cpuFields.Record(c), coreFields.Table(nil, nil)(cores)...)
 }
 
 func celsius(degrees *float32) op.Value {
@@ -117,7 +118,7 @@ func megahertz(frequency uint64) op.Value {
 func cpu(on op.Service[machine]) op.Operation {
 	return op.New(on, op.Spec[machine, op.None, CPU]{
 		Verb: "cpu", Effect: op.Read, Public: true,
-		Summary: "Measure how busy the processor and each of its cores is",
+		Summary: locale.Key("system-cpu"),
 		Run:     func(ctx context.Context, m machine, _ op.None) (CPU, error) { return m.CPU(ctx) },
 		View:    CPU.view,
 	})
@@ -134,24 +135,24 @@ type Memory struct {
 }
 
 type share struct {
-	name             string
+	name             locale.Key
 	total, available uint64
 	used             float64
 }
 
 var shareFields = op.Fields[share]{
-	{Label: "Memory", Value: func(s share) op.Value { return op.Text(s.name) }},
-	{Label: "Used", Value: func(s share) op.Value { return op.Percent(s.used).In(fullness(s.used)) }},
-	{Label: "Available", Value: func(s share) op.Value { return op.Bytes(s.available) }},
-	{Label: "Total", Value: func(s share) op.Value { return op.Bytes(s.total) }},
+	{Label: "system-label-memory", Value: func(s share) op.Value { return op.Message(s.name) }},
+	{Label: "ctl-label-used", Value: func(s share) op.Value { return op.Percent(s.used).In(fullness(s.used)) }},
+	{Label: "ctl-label-available", Value: func(s share) op.Value { return op.Bytes(s.available) }},
+	{Label: "ctl-label-total", Value: func(s share) op.Value { return op.Bytes(s.total) }},
 }
 
 func (m Memory) view() op.Document {
-	shares := []share{{name: "RAM", total: m.TotalBytes, available: m.AvailableBytes, used: m.UsedPercent}}
+	shares := []share{{name: "system-ram", total: m.TotalBytes, available: m.AvailableBytes, used: m.UsedPercent}}
 	if m.SwapTotalBytes > 0 {
-		shares = append(shares, share{name: "Swap", total: m.SwapTotalBytes, available: m.SwapFreeBytes, used: m.SwapUsedPercent})
+		shares = append(shares, share{name: "system-swap", total: m.SwapTotalBytes, available: m.SwapFreeBytes, used: m.SwapUsedPercent})
 	}
-	return shareFields.Table("", nil)(shares)
+	return shareFields.Table(nil, nil)(shares)
 }
 
 func fullness(percent float64) op.Tone {
@@ -165,7 +166,7 @@ func fullness(percent float64) op.Tone {
 func memory(on op.Service[machine]) op.Operation {
 	return op.New(on, op.Spec[machine, op.None, Memory]{
 		Verb: "memory", Effect: op.Read, Public: true,
-		Summary: "Show how much of the memory and the swap is in use",
+		Summary: locale.Key("system-memory"),
 		Run:     func(ctx context.Context, m machine, _ op.None) (Memory, error) { return m.Memory(ctx) },
 		View:    Memory.view,
 	})
@@ -182,21 +183,21 @@ type Disk struct {
 func (d Disk) usedPercent() float64 { return float64(d.UsedBytes) / float64(d.TotalBytes) * 100 }
 
 var diskFields = op.Fields[Disk]{
-	{Label: "Mounted at", Value: func(d Disk) op.Value { return op.Text(d.MountPoint) }},
-	{Label: "Used", Value: func(d Disk) op.Value { return op.Percent(d.usedPercent()).In(fullness(d.usedPercent())) }},
-	{Label: "Available", Value: func(d Disk) op.Value { return op.Bytes(d.AvailableBytes) }},
-	{Label: "Total", Value: func(d Disk) op.Value { return op.Bytes(d.TotalBytes) }},
-	{Label: "Filesystem", Value: func(d Disk) op.Value { return op.Text(d.Filesystem).In(op.Muted) }},
+	{Label: "system-label-mounted-at", Value: func(d Disk) op.Value { return op.Text(d.MountPoint) }},
+	{Label: "ctl-label-used", Value: func(d Disk) op.Value { return op.Percent(d.usedPercent()).In(fullness(d.usedPercent())) }},
+	{Label: "ctl-label-available", Value: func(d Disk) op.Value { return op.Bytes(d.AvailableBytes) }},
+	{Label: "ctl-label-total", Value: func(d Disk) op.Value { return op.Bytes(d.TotalBytes) }},
+	{Label: "system-label-filesystem", Value: func(d Disk) op.Value { return op.Text(d.Filesystem).In(op.Muted) }},
 }
 
 func diskTable(disks []Disk) op.Document {
-	return diskFields.Table("No disks are mounted.", nil)(disks)
+	return diskFields.Table(locale.Key("system-disks-empty"), nil)(disks)
 }
 
 func disks(on op.Service[machine]) op.Operation {
 	return op.New(on, op.Spec[machine, op.None, []Disk]{
 		Verb: "disks", Effect: op.Read, Public: true,
-		Summary: "List the mounted disks and how full they are",
+		Summary: locale.Key("system-disks"),
 		Run:     func(ctx context.Context, m machine, _ op.None) ([]Disk, error) { return m.Disks(ctx) },
 		View:    diskTable,
 	})

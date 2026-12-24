@@ -37,7 +37,7 @@ func (t *target) params(on op.Service[sound]) []op.Param {
 func (t target) knob(ctx context.Context, s sound) (knob, error) {
 	switch {
 	case t.App != "" && t.Device != "":
-		return nil, op.Errorf(op.Misused, "name a device or an app, not both")
+		return nil, op.Fail(op.Misused, "audio-error-device-and-app")
 	case t.App != "":
 		app, err := findApp(ctx, s, t.kind(), t.App)
 		return appKnob{s, app}, err

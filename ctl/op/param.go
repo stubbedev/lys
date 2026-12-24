@@ -5,7 +5,6 @@ import (
 	"encoding"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
 	"fmt"
 	"math"
 	"path/filepath"
@@ -15,6 +14,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/stubbedev/lys/ctl/locale"
 )
 
 // Type is the JSON type of a parameter's value.
@@ -31,7 +32,7 @@ const (
 // Candidate is one completion of a parameter.
 type Candidate struct {
 	Value string
-	Help  string
+	Help  locale.Text
 }
 
 // Enumerated is a type whose values are few and known. A parameter of
@@ -43,7 +44,7 @@ type Enumerated interface{ Values() []string }
 type Param struct {
 	Name      string
 	Shorthand string
-	Help      string
+	Help      locale.Text
 	// Positional is an argument without a name on the command line; any
 	// other parameter is a flag.
 	Positional bool
@@ -76,21 +77,21 @@ type Param struct {
 // File, Secret, encoding.TextUnmarshaler or Enumerated string type, a slice
 // of one, which takes every argument that is left, or a pointer to one,
 // which stays nil when the argument is not given.
-func Arg[T any](name string, into *T, help string) Param {
+func Arg[T any](name string, into *T, help locale.Text) Param {
 	p := param(name, into, help)
 	p.Positional, p.Required = true, true
 	return p
 }
 
 // OptionalArg is an argument that may be left out.
-func OptionalArg[T any](name string, into *T, help string) Param {
+func OptionalArg[T any](name string, into *T, help locale.Text) Param {
 	p := Arg(name, into, help)
 	p.Required = false
 	return p
 }
 
 // Flag is an optional parameter with a name.
-func Flag[T any](name string, into *T, help string) Param { return param(name, into, help) }
+func Flag[T any](name string, into *T, help locale.Text) Param { return param(name, into, help) }
 
 // Short gives a flag a one-letter name too.
 func (p Param) Short(letter rune) Param {
@@ -136,7 +137,7 @@ func (p *Param) Property() string { return strings.ReplaceAll(p.Name, "-", "_") 
 // another.
 func (p *Param) Set(text string) error {
 	if err := p.set(text); err != nil {
-		return fmt.Errorf("%s: %w", p.Label(), err)
+		return &locale.Error{Text: locale.Verbatim(p.Label()), Err: err}
 	}
 	return nil
 }
@@ -151,7 +152,7 @@ func (p *Param) set(text string) error {
 	return nil
 }
 
-func param(name string, into any, help string) Param {
+func param(name string, into any, help locale.Text) Param {
 	p := Param{Name: name, Help: help, into: reflect.ValueOf(into).Elem()}
 	scalar := p.into.Type()
 	if scalar.Kind() == reflect.Slice {
@@ -228,7 +229,7 @@ func (p *Param) target() (value reflect.Value, commit func()) {
 
 func (p *Param) parse(value reflect.Value, text string) error {
 	if p.Values != nil && !slices.Contains(p.Values, text) {
-		return fmt.Errorf("%q is not one of %s", text, strings.Join(p.Values, ", "))
+		return locale.Fail("ctl-error-not-one-of", quoted(text), locale.Str("values", strings.Join(p.Values, ", ")))
 	}
 	switch v := value.Addr().Interface().(type) {
 	case encoding.TextUnmarshaler:
@@ -236,7 +237,7 @@ func (p *Param) parse(value reflect.Value, text string) error {
 	case *time.Duration:
 		d, err := time.ParseDuration(text)
 		if err != nil {
-			return fmt.Errorf("%q is not a duration such as 30s or 5m", text)
+			return locale.Fail("ctl-error-not-duration", quoted(text))
 		}
 		*v = d
 		return nil
@@ -250,33 +251,33 @@ func parseScalar(value reflect.Value, text string) error {
 	switch value.Kind() {
 	case reflect.String:
 		if !utf8.ValidString(text) || strings.ContainsRune(text, 0) {
-			return errors.New("it is not UTF-8 text")
+			return locale.Fail("ctl-error-not-utf8")
 		}
 		value.SetString(text)
 	case reflect.Bool:
 		b, err := strconv.ParseBool(text)
 		if err != nil {
-			return fmt.Errorf("%q is neither true nor false", text)
+			return locale.Fail("ctl-error-not-boolean", quoted(text))
 		}
 		value.SetBool(b)
 	case reflect.Float32, reflect.Float64:
 		f, err := strconv.ParseFloat(text, bits())
 		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
-			return fmt.Errorf("%q is not a number", text)
+			return locale.Fail("ctl-error-not-number", quoted(text))
 		}
 		value.SetFloat(f)
 	default:
 		if value.CanUint() {
 			u, err := strconv.ParseUint(text, 10, bits())
 			if err != nil {
-				return fmt.Errorf("%q is not a whole number from 0 to %d", text, uint64(math.MaxUint64)>>(64-bits()))
+				return locale.Fail("ctl-error-not-natural", quoted(text), locale.Str("largest", strconv.FormatUint(uint64(math.MaxUint64)>>(64-bits()), 10)))
 			}
 			value.SetUint(u)
 			return nil
 		}
 		i, err := strconv.ParseInt(text, 10, bits())
 		if err != nil {
-			return fmt.Errorf("%q is not a whole number", text)
+			return locale.Fail("ctl-error-not-integer", quoted(text))
 		}
 		value.SetInt(i)
 	}
@@ -289,7 +290,7 @@ func (p *Param) decode(raw jsontext.Value) error {
 	}
 	var items []jsontext.Value
 	if err := json.Unmarshal(raw, &items); err != nil {
-		return fmt.Errorf("%s: %s is not an array", p.Property(), p.quote(raw))
+		return locale.Fail("ctl-error-not-array", locale.Str("name", p.Property()), p.quote(raw))
 	}
 	for _, item := range items {
 		if err := p.decodeOne(item); err != nil {
@@ -300,7 +301,9 @@ func (p *Param) decode(raw jsontext.Value) error {
 }
 
 func (p *Param) decodeOne(raw jsontext.Value) error {
-	wrong := func() error { return fmt.Errorf("%s: %s is not a JSON %s", p.Property(), p.quote(raw), p.Type) }
+	wrong := func() error {
+		return locale.Fail("ctl-error-not-json-type", locale.Str("name", p.Property()), p.quote(raw), locale.Str("type", string(p.Type)))
+	}
 	text := string(raw)
 	switch raw.Kind() {
 	case jsontext.KindString:
@@ -308,7 +311,7 @@ func (p *Param) decodeOne(raw jsontext.Value) error {
 			return wrong()
 		}
 		if err := json.Unmarshal(raw, &text); err != nil {
-			return fmt.Errorf("%s: %w", p.Property(), err)
+			return &locale.Error{Text: locale.Verbatim(p.Property()), Err: err}
 		}
 	case jsontext.KindTrue, jsontext.KindFalse:
 		if p.Type != Boolean {
@@ -322,18 +325,21 @@ func (p *Param) decodeOne(raw jsontext.Value) error {
 		return wrong()
 	}
 	if err := p.set(text); err != nil {
-		return fmt.Errorf("%s: %w", p.Property(), err)
+		return &locale.Error{Text: locale.Verbatim(p.Property()), Err: err}
 	}
 	return nil
 }
 
 // quote is raw as an error may repeat it.
-func (p *Param) quote(raw jsontext.Value) string {
+func (p *Param) quote(raw jsontext.Value) locale.Arg {
 	if p.Secret {
-		return "the value"
+		return locale.Said("value", locale.Key("ctl-secret-value"))
 	}
-	return string(raw)
+	return locale.Str("value", string(raw))
 }
+
+// quoted is text as an error repeats it.
+func quoted(text string) locale.Arg { return locale.Str("value", strconv.Quote(text)) }
 
 // File is the path of a file. A relative path becomes absolute, since the
 // service that opens it runs elsewhere.
@@ -342,11 +348,11 @@ type File string
 // UnmarshalText reads a path.
 func (f *File) UnmarshalText(text []byte) error {
 	if len(text) == 0 {
-		return fmt.Errorf("%q is no path", text)
+		return locale.Fail("ctl-error-no-path")
 	}
 	path, err := filepath.Abs(string(text))
 	if err != nil {
-		return fmt.Errorf("find the file %q: %w", text, err)
+		return locale.Wrap(err, "ctl-error-find-file", quoted(string(text)))
 	}
 	*f = File(path)
 	return nil

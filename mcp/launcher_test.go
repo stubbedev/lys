@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops"
 )
@@ -153,7 +154,7 @@ func TestOnlyTheLauncherIsLimitedWithoutARule(t *testing.T) {
 		on := op.Within(aVault, func(s struct{}, _ op.Limits) struct{} { limited = true; return s })
 		groups := NounGroups([]op.Noun{{Name: noun, Declare: func() []op.Operation {
 			return []op.Operation{op.New(on, op.Spec[struct{}, op.None, op.None]{
-				Verb: "search", Effect: op.Read, Summary: "Search", View: op.Done,
+				Verb: "search", Effect: op.Read, Summary: locale.Verbatim("Search"), View: op.Done,
 				Run: func(context.Context, struct{}, op.None) (op.None, error) { return op.None{}, nil },
 			})}
 		}}}, os.Getenv)

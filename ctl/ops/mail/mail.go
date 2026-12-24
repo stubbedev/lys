@@ -3,11 +3,11 @@ package mail
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -21,7 +21,7 @@ func noun(on op.Service[mailbox], shown op.Service[window]) op.Noun {
 	return op.Noun{
 		Name:    "mail",
 		Area:    op.Apps,
-		Summary: "The mail of the accounts: reading, filing and sending it",
+		Summary: locale.Key("mail-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{
 				accounts(on), folders(on), identities(on), sync(on),
@@ -51,28 +51,31 @@ func stateOf(a mailapi.Account) op.Value {
 }
 
 var accountFields = op.Fields[mailapi.Account]{
-	{Label: "Account", Value: func(a mailapi.Account) op.Value { return op.Text(a.Name) }},
-	{Label: "Address", Value: func(a mailapi.Account) op.Value { return op.Text(a.Address) }},
-	{Label: "State", Value: stateOf},
-	{Label: "Id", Value: func(a mailapi.Account) op.Value { return op.Text(a.ID).In(op.Muted) }},
-	{Label: "Error", Value: func(a mailapi.Account) op.Value { return op.Text(a.Error).In(op.Bad) }},
+	{Label: "ctl-label-account", Value: func(a mailapi.Account) op.Value { return op.Text(a.Name) }},
+	{Label: "ctl-label-address", Value: func(a mailapi.Account) op.Value { return op.Text(a.Address) }},
+	{Label: "ctl-label-state", Value: stateOf},
+	{Label: "mail-label-id", Value: func(a mailapi.Account) op.Value { return op.Text(a.ID).In(op.Muted) }},
+	{Label: "mail-label-error", Value: func(a mailapi.Account) op.Value { return op.Text(a.Error).In(op.Bad) }},
 }
 
 func accounts(on op.Service[mailbox]) op.Operation {
 	return op.New(on, op.Spec[mailbox, op.None, []mailapi.Account]{
 		Verb: "accounts", Effect: op.Read,
-		Summary: "List the accounts and how they are connected",
+		Summary: locale.Key("mail-accounts"),
 		Run:     func(ctx context.Context, m mailbox, _ op.None) ([]mailapi.Account, error) { return m.Accounts(ctx) },
-		View:    accountFields.Table("No mail account is set up.", nil),
+		View:    accountFields.Table(locale.Key("mail-no-account"), nil),
 	})
 }
 
-const accountHelp = "The name, the address or the id of an account"
+const (
+	accountHelp    locale.Key = "mail-param-account"
+	anyAccountHelp locale.Key = "mail-param-any-account"
+)
 
 func accountParam(on op.Service[mailbox], param op.Param) op.Param {
 	return param.Completing(named.Completing(on,
 		func(ctx context.Context, m mailbox) ([]mailapi.Account, error) { return m.Accounts(ctx) },
-		func(a mailapi.Account) op.Candidate { return op.Candidate{Value: a.ID, Help: a.Name} }))
+		func(a mailapi.Account) op.Candidate { return op.Candidate{Value: a.ID, Help: locale.Verbatim(a.Name)} }))
 }
 
 func accountsCalled(ctx context.Context, m mailbox, name string) ([]mailapi.Account, error) {
@@ -83,7 +86,7 @@ func accountsCalled(ctx context.Context, m mailbox, name string) ([]mailapi.Acco
 	if i := slices.IndexFunc(all, func(a mailapi.Account) bool { return a.ID == name }); i >= 0 {
 		return all[i : i+1], nil
 	}
-	one, err := named.One(named.Kind{Word: "account", Key: "id"}, all, name, func(a mailapi.Account, name string) bool {
+	one, err := named.One(named.Kind{NoneCalled: "mail-error-no-account", SeveralCalled: "mail-error-several-accounts"}, all, name, func(a mailapi.Account, name string) bool {
 		return strings.EqualFold(a.Name, name) || strings.EqualFold(a.Address, name)
 	})
 	if err != nil {
@@ -98,9 +101,9 @@ func accountCalled(ctx context.Context, m mailbox, name string) (mailapi.Account
 	case err != nil:
 		return mailapi.Account{}, err
 	case len(found) == 0:
-		return mailapi.Account{}, op.Errorf(op.Failed, "no mail account is set up")
+		return mailapi.Account{}, op.Fail(op.Failed, "mail-error-no-account-set-up")
 	case len(found) > 1:
-		return mailapi.Account{}, op.Errorf(op.Misused, "there are %d accounts; name the one that is meant", len(found))
+		return mailapi.Account{}, op.Fail(op.Misused, "mail-error-which-account", locale.Int("count", len(found)))
 	}
 	return found[0], nil
 }
@@ -111,21 +114,21 @@ type Folder struct {
 }
 
 var folderFields = op.Fields[Folder]{
-	{Label: "Folder", Value: func(f Folder) op.Value { return op.Text(f.Name) }},
-	{Label: "Unread", Value: func(f Folder) op.Value { return op.Count(f.Unread) }},
-	{Label: "Role", Value: func(f Folder) op.Value { return op.Text(f.Role).In(op.Muted) }},
-	{Label: "Account", Value: func(f Folder) op.Value { return op.Text(f.Account).In(op.Muted) }},
+	{Label: "ctl-label-folder", Value: func(f Folder) op.Value { return op.Text(f.Name) }},
+	{Label: "mail-label-unread", Value: func(f Folder) op.Value { return op.Count(f.Unread) }},
+	{Label: "mail-label-role", Value: func(f Folder) op.Value { return op.Text(f.Role).In(op.Muted) }},
+	{Label: "ctl-label-account", Value: func(f Folder) op.Value { return op.Text(f.Account).In(op.Muted) }},
 }
 
 func folders(on op.Service[mailbox]) op.Operation {
 	return op.New(on, op.Spec[mailbox, string, []Folder]{
 		Verb: "folders", Effect: op.Read,
-		Summary: "List the folders and how many unread messages each holds",
+		Summary: locale.Key("mail-folders"),
 		Params: func(account *string) []op.Param {
-			return []op.Param{accountParam(on, op.OptionalArg("account", account, accountHelp+", every account unless given"))}
+			return []op.Param{accountParam(on, op.OptionalArg("account", account, anyAccountHelp))}
 		},
 		Run:  foldersOf,
-		View: folderFields.Table("There are no folders.", nil),
+		View: folderFields.Table(locale.Key("mail-folders-empty"), nil),
 	})
 }
 
@@ -161,27 +164,27 @@ func folderCalled(ctx context.Context, m mailbox, account mailapi.Account, name 
 			return held[i], nil
 		}
 	}
-	return mailapi.Folder{}, fmt.Errorf("account %s has no folder called %q", account.ID, name)
+	return mailapi.Folder{}, locale.Fail("mail-error-no-folder", locale.Str("account", account.ID), named.Quoted(name))
 }
 
 func folderParam(on op.Service[mailbox], param op.Param, account *string) op.Param {
 	return param.Completing(named.Completing(on,
 		func(ctx context.Context, m mailbox) ([]Folder, error) { return foldersOf(ctx, m, *account) },
-		func(f Folder) op.Candidate { return op.Candidate{Value: f.Name, Help: f.Account} }))
+		func(f Folder) op.Candidate { return op.Candidate{Value: f.Name, Help: locale.Verbatim(f.Account)} }))
 }
 
 var identityFields = op.Fields[mailapi.Identity]{
-	{Label: "Address", Value: func(i mailapi.Identity) op.Value { return op.Text(i.Address) }},
-	{Label: "Name", Value: func(i mailapi.Identity) op.Value { return op.Text(i.Name) }},
-	{Label: "Account", Value: func(i mailapi.Identity) op.Value { return op.Text(i.Account).In(op.Muted) }},
+	{Label: "ctl-label-address", Value: func(i mailapi.Identity) op.Value { return op.Text(i.Address) }},
+	{Label: "ctl-label-name", Value: func(i mailapi.Identity) op.Value { return op.Text(i.Name) }},
+	{Label: "ctl-label-account", Value: func(i mailapi.Identity) op.Value { return op.Text(i.Account).In(op.Muted) }},
 }
 
 func identities(on op.Service[mailbox]) op.Operation {
 	return op.New(on, op.Spec[mailbox, op.None, []mailapi.Identity]{
 		Verb: "identities", Effect: op.Read,
-		Summary: "List the addresses that mail is sent from",
+		Summary: locale.Key("mail-identities"),
 		Run:     func(ctx context.Context, m mailbox, _ op.None) ([]mailapi.Identity, error) { return m.Identities(ctx) },
-		View:    identityFields.Table("No account sends mail.", nil),
+		View:    identityFields.Table(locale.Key("mail-identities-empty"), nil),
 	})
 }
 
@@ -192,10 +195,10 @@ type Synced struct {
 func sync(on op.Service[mailbox]) op.Operation {
 	return op.New(on, op.Spec[mailbox, string, Synced]{
 		Verb: "sync", Effect: op.Write,
-		Summary: "Look for new mail now",
-		Help:    "It returns once the accounts have begun to look, not once the mail is there.",
+		Summary: locale.Key("mail-sync"),
+		Help:    locale.Key("mail-sync-help"),
 		Params: func(account *string) []op.Param {
-			return []op.Param{accountParam(on, op.OptionalArg("account", account, accountHelp+", every account unless given"))}
+			return []op.Param{accountParam(on, op.OptionalArg("account", account, anyAccountHelp))}
 		},
 		Run: func(ctx context.Context, m mailbox, account string) (Synced, error) {
 			of, err := accountsCalled(ctx, m, account)
@@ -213,9 +216,9 @@ func sync(on op.Service[mailbox]) op.Operation {
 		},
 		View: func(s Synced) op.Document {
 			if len(s.Accounts) == 0 {
-				return op.Answer(op.Text("No mail account is set up.").In(op.Muted))
+				return op.Answer(op.Message(locale.Key("mail-no-account")).In(op.Muted))
 			}
-			return op.Answer(op.Text(strings.Join(s.Accounts, ", ")), op.Text("looking for new mail"))
+			return op.Answer(op.Text(strings.Join(s.Accounts, ", ")), op.Message(locale.Key("mail-looking")))
 		},
 	})
 }
@@ -228,8 +231,8 @@ type SigningIn struct {
 func signIn(on op.Service[mailbox]) op.Operation {
 	return op.New(on, op.Spec[mailbox, string, SigningIn]{
 		Verb: "sign-in", Effect: op.Write,
-		Summary: "Begin to sign in to an account in a browser",
-		Help:    "It prints the address of the page to sign in on. The account connects once that is done there; accounts shows its state.",
+		Summary: locale.Key("mail-sign-in"),
+		Help:    locale.Key("mail-sign-in-help"),
 		Params: func(account *string) []op.Param {
 			return []op.Param{accountParam(on, op.Arg("account", account, accountHelp))}
 		},

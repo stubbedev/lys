@@ -4,6 +4,7 @@ package portal
 
 import (
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 )
 
@@ -15,7 +16,7 @@ func noun(grants op.Service[store], shell op.Service[dialogs]) op.Noun {
 	return op.Noun{
 		Name:    "portal",
 		Area:    op.System,
-		Summary: "What apps were granted through the desktop portal, and its dialogs",
+		Summary: locale.Key("portal-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{listPermissions(grants), revokePermission(grants), showDialog(shell)}
 		},

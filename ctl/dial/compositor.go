@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
@@ -15,7 +16,7 @@ import (
 // has its own.
 func Compositor[S any](client func(*wmclient.Client) S) op.Service[S] {
 	return op.Service[S]{
-		Name: "the compositor", Provider: wmipc.Program, Kind: compositorKindOf,
+		Name: locale.Key("ctl-service-compositor"), Provider: wmipc.Program, Kind: compositorKindOf,
 		Dial: func(context.Context) (S, error) {
 			path, err := wmclient.Find(os.Getenv)
 			if err != nil {

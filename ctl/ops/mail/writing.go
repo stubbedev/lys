@@ -2,12 +2,13 @@ package mail
 
 import (
 	"context"
-	"fmt"
 	"html"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
 	"github.com/stubbedev/lys/mail/answer"
@@ -25,13 +26,13 @@ func (a *address) UnmarshalText(text []byte) error {
 		return err
 	}
 	if len(list) != 1 {
-		return fmt.Errorf("%q is not one address", text)
+		return locale.Fail("mail-error-not-one-address", locale.Str("value", strconv.Quote(string(text))))
 	}
 	*a = address(list[0])
 	return nil
 }
 
-const addressHelp = "An address, bare or as in \"Ann <ann@example.org>\""
+const addressHelp locale.Key = "mail-param-address"
 
 func plain(list []address) []mailapi.Address {
 	out := make([]mailapi.Address, len(list))
@@ -42,7 +43,7 @@ func plain(list []address) []mailapi.Address {
 }
 
 func attachParam(files *[]op.File) op.Param {
-	return op.Flag("attach", files, "A file to attach, as often as needed")
+	return op.Flag("attach", files, locale.Key("mail-param-attach"))
 }
 
 // attaching is the files of an operation that attaches some.
@@ -61,8 +62,8 @@ type writing struct {
 
 func (w *writing) params() []op.Param {
 	return []op.Param{
-		op.Flag("text", &w.Text, "What to write").Short('t').OrStdin(),
-		op.Flag("html", &w.HTML, "The same as a web page, for those who read mail as one; it needs the plain text too").OrStdin(),
+		op.Flag("text", &w.Text, locale.Key("mail-param-text")).Short('t').OrStdin(),
+		op.Flag("html", &w.HTML, locale.Key("mail-param-html")).OrStdin(),
 		attachParam(&w.Attach),
 	}
 }
@@ -72,7 +73,7 @@ func (w *writing) params() []op.Param {
 func sealed[R any](w writing, message mailapi.Draft, hand func(mailapi.Draft) (R, error)) (R, error) {
 	var none R
 	if w.HTML != "" && w.Text == "" {
-		return none, op.Errorf(op.Misused, "a message as a web page needs the plain text too, for those who read mail as that")
+		return none, op.Fail(op.Misused, "mail-error-html-without-text")
 	}
 	files, opened, err := mailapi.OpenFiles(op.Strings(w.Attach))
 	if err != nil {
@@ -83,11 +84,13 @@ func sealed[R any](w writing, message mailapi.Draft, hand func(mailapi.Draft) (R
 	return hand(message)
 }
 
-func fromParam(on op.Service[mailbox], from *string, unless string) op.Param {
-	return op.Flag("from", from, "The address to send from, "+unless+" unless given").
+func fromParam(on op.Service[mailbox], from *string, help locale.Key) op.Param {
+	return op.Flag("from", from, help).
 		Completing(named.Completing(on,
 			func(ctx context.Context, m mailbox) ([]mailapi.Identity, error) { return m.Identities(ctx) },
-			func(i mailapi.Identity) op.Candidate { return op.Candidate{Value: i.Address, Help: i.Name} }))
+			func(i mailapi.Identity) op.Candidate {
+				return op.Candidate{Value: i.Address, Help: locale.Verbatim(i.Name)}
+			}))
 }
 
 type letterParams struct {
@@ -103,12 +106,12 @@ type letterParams struct {
 }
 
 func (p *letterParams) params(on op.Service[mailbox], to op.Param) []op.Param {
-	return slices.Concat([]op.Param{to, op.Flag("subject", &p.Subject, "The subject").Short('s')}, p.writing.params(), []op.Param{
-		op.Flag("cc", &p.Cc, "An address to send a copy to, as often as needed"),
-		op.Flag("bcc", &p.Bcc, "An address to send a copy to that the others do not see, as often as needed"),
-		fromParam(on, &p.From, "the first of identities"),
-		messageParam(on, op.Flag("reply", &p.Reply, "The message this one answers, whose conversation it joins")),
-		draftParam(on, op.Flag("replaces", &p.Replaces, "The draft this one takes the place of, which is deleted with its attachments")),
+	return slices.Concat([]op.Param{to, op.Flag("subject", &p.Subject, locale.Key("mail-param-subject")).Short('s')}, p.writing.params(), []op.Param{
+		op.Flag("cc", &p.Cc, locale.Key("mail-param-cc")),
+		op.Flag("bcc", &p.Bcc, locale.Key("mail-param-bcc")),
+		fromParam(on, &p.From, "mail-param-from-identities"),
+		messageParam(on, op.Flag("reply", &p.Reply, locale.Key("mail-param-reply"))),
+		draftParam(on, op.Flag("replaces", &p.Replaces, locale.Key("mail-param-replaces"))),
 	})
 }
 
@@ -138,22 +141,22 @@ func withProblems(document op.Document, problems []string) op.Document {
 }
 
 func (s Sent) view() op.Document {
-	return withProblems(op.Answer(op.Text("sent").In(op.Good), op.Text(mailto.Format(s.To))), s.Problems)
+	return withProblems(op.Answer(op.Message(locale.Key("mail-sent")).In(op.Good), op.Text(mailto.Format(s.To))), s.Problems)
 }
 
 func send(on op.Service[mailbox]) op.Operation {
 	return op.New(on, op.Spec[mailbox, letterParams, Sent]{
 		Verb: "send", Effect: op.Destructive,
 		WaitsForUser: true,
-		Summary:      "Send a message",
-		Help:         "It is sent as it is, without a window to look it over in; compose opens one.",
+		Summary:      locale.Key("mail-send"),
+		Help:         locale.Key("mail-send-help"),
 		Examples: []op.Example{
-			{Args: `ann@example.org --subject "The report" --text "Here it is." --attach report.pdf`, Does: "send a file"},
-			{Args: `ann@example.org --subject "The log" --text - < log.txt`, Does: "send what a file holds"},
+			{Args: `ann@example.org --subject "The report" --text "Here it is." --attach report.pdf`, Does: locale.Key("mail-send-example-1")},
+			{Args: `ann@example.org --subject "The log" --text - < log.txt`, Does: locale.Key("mail-send-example-2")},
 		},
 		Params: func(p *letterParams) []op.Param { return p.params(on, op.Arg("to", &p.To, addressHelp)) },
-		Confirm: func(p letterParams) string {
-			return fmt.Sprintf("Send %q to %s?", p.Subject, mailto.Format(p.recipients()))
+		Confirm: func(p letterParams) locale.Text {
+			return locale.Say("mail-send-confirm", locale.Str("subject", strconv.Quote(p.Subject)), locale.Str("to", mailto.Format(p.recipients())))
 		},
 		Files: attaching[mailbox](func(p letterParams) []op.File { return p.Attach }),
 		Run: func(ctx context.Context, m mailbox, p letterParams) (Sent, error) {
@@ -191,7 +194,7 @@ func identityOf(ctx context.Context, m mailbox, address string) (mailapi.Identit
 func identityAt(all []mailapi.Identity, address string) (mailapi.Identity, error) {
 	i := slices.IndexFunc(all, func(i mailapi.Identity) bool { return answer.SameAddress(i.Address, address) })
 	if i < 0 {
-		return mailapi.Identity{}, fmt.Errorf("no account sends from %q", address)
+		return mailapi.Identity{}, locale.Fail("mail-error-no-identity", locale.Str("address", strconv.Quote(address)))
 	}
 	return all[i], nil
 }
@@ -218,7 +221,7 @@ func (p *answerParams) params(on op.Service[mailbox], own op.Param) []op.Param {
 	return slices.Concat(
 		[]op.Param{messageParam(on, op.Arg("message", &p.Message, messageHelp)), own},
 		p.writing.params(),
-		[]op.Param{fromParam(on, &p.From, "the one the message came to")},
+		[]op.Param{fromParam(on, &p.From, "mail-param-from-original")},
 	)
 }
 
@@ -226,17 +229,17 @@ func sendReply(on op.Service[mailbox]) op.Operation {
 	return op.New(on, op.Spec[mailbox, answerParams, Sent]{
 		Verb: "send-reply", Effect: op.Destructive,
 		WaitsForUser: true,
-		Summary:      "Send a reply to a message",
-		Help:         "The message is quoted below the text. The reply is sent as it is, without a window to look it over in; reply opens one.",
-		Examples:     []op.Example{{Args: `4711 --all --text "I will be there."`, Does: "answer everybody the message went to"}},
+		Summary:      locale.Key("mail-send-reply"),
+		Help:         locale.Key("mail-send-reply-help"),
+		Examples:     []op.Example{{Args: `4711 --all --text "I will be there."`, Does: locale.Key("mail-send-reply-example-1")}},
 		Params: func(p *answerParams) []op.Param {
-			return p.params(on, op.Flag("all", &p.All, "Reply to everybody the message went to").Short('a'))
+			return p.params(on, op.Flag("all", &p.All, locale.Key("mail-param-all")).Short('a'))
 		},
-		Confirm: func(p answerParams) string {
+		Confirm: func(p answerParams) locale.Text {
 			if p.All {
-				return fmt.Sprintf("Send a reply to everybody message %d went to?", p.Message)
+				return locale.Say("mail-send-reply-confirm-all", locale.Int("message", p.Message))
 			}
-			return fmt.Sprintf("Send a reply to message %d?", p.Message)
+			return locale.Say("mail-send-reply-confirm", locale.Int("message", p.Message))
 		},
 		Files: attaching[mailbox](func(p answerParams) []op.File { return p.Attach }),
 		Run: func(ctx context.Context, m mailbox, p answerParams) (Sent, error) {
@@ -250,12 +253,12 @@ func sendForward(on op.Service[mailbox]) op.Operation {
 	return op.New(on, op.Spec[mailbox, answerParams, Sent]{
 		Verb: "send-forward", Effect: op.Destructive,
 		WaitsForUser: true,
-		Summary:      "Forward a message with its attachments",
-		Help:         "The message stands below the text. It is sent as it is, without a window to look it over in; forward opens one.",
-		Examples:     []op.Example{{Args: `4711 ann@example.org --text "For you."`, Does: "pass a message on"}},
+		Summary:      locale.Key("mail-send-forward"),
+		Help:         locale.Key("mail-send-forward-help"),
+		Examples:     []op.Example{{Args: `4711 ann@example.org --text "For you."`, Does: locale.Key("mail-send-forward-example-1")}},
 		Params:       func(p *answerParams) []op.Param { return p.params(on, op.Arg("to", &p.To, addressHelp)) },
-		Confirm: func(p answerParams) string {
-			return fmt.Sprintf("Forward message %d to %s?", p.Message, mailto.Format(plain(p.To)))
+		Confirm: func(p answerParams) locale.Text {
+			return locale.Say("mail-send-forward-confirm", locale.Int("message", p.Message), locale.Str("to", mailto.Format(plain(p.To))))
 		},
 		Files: attaching[mailbox](func(p answerParams) []op.File { return p.Attach }),
 		Run: func(ctx context.Context, m mailbox, p answerParams) (Sent, error) {
@@ -320,12 +323,12 @@ type Composed struct {
 func compose(shown op.Service[window]) op.Operation {
 	return op.New(shown, op.Spec[window, composeParams, Composed]{
 		Verb: "compose", Effect: op.Write,
-		Summary:  "Open a new message in the mail client",
-		Examples: []op.Example{{Args: "ann@example.org --attach report.pdf", Does: "begin a message with a file"}},
+		Summary:  locale.Key("mail-compose"),
+		Examples: []op.Example{{Args: "ann@example.org --attach report.pdf", Does: locale.Key("mail-compose-example-1")}},
 		Params: func(p *composeParams) []op.Param {
 			return []op.Param{
 				op.OptionalArg("to", &p.To, addressHelp),
-				op.Flag("text", &p.Text, "What to begin the message with").Short('t').OrStdin(),
+				op.Flag("text", &p.Text, locale.Key("mail-compose-text")).Short('t').OrStdin(),
 				attachParam(&p.Attach),
 			}
 		},
@@ -346,7 +349,7 @@ func compose(shown op.Service[window]) op.Operation {
 	})
 }
 
-func inClient[R any](R) op.Document { return op.Answer(op.Text("opened in the mail client")) }
+func inClient[R any](R) op.Document { return op.Answer(op.Message(locale.Key("mail-opened"))) }
 
 type Opened struct {
 	Message int64 `json:"message"`
@@ -361,8 +364,8 @@ func inWindow[P any](shown op.Service[window], spec op.Spec[window, P, Opened]) 
 func open(on op.Service[mailbox], shown op.Service[window]) op.Operation {
 	return inWindow(shown, op.Spec[window, int64, Opened]{
 		Verb:    "open",
-		Summary: "Open a message in the mail client",
-		Help:    "A draft opens to be written on.",
+		Summary: locale.Key("mail-open"),
+		Help:    locale.Key("mail-open-help"),
 		Params: func(message *int64) []op.Param {
 			return []op.Param{messageParam(on, op.Arg("message", message, messageHelp))}
 		},
@@ -387,11 +390,11 @@ type replyParams struct {
 func reply(on op.Service[mailbox], shown op.Service[window]) op.Operation {
 	return inWindow(shown, op.Spec[window, replyParams, Opened]{
 		Verb:    "reply",
-		Summary: "Begin a reply in the mail client",
+		Summary: locale.Key("mail-reply"),
 		Params: func(p *replyParams) []op.Param {
 			return []op.Param{
 				messageParam(on, op.Arg("message", &p.Message, messageHelp)),
-				op.Flag("all", &p.All, "Reply to everybody the message went to").Short('a'),
+				op.Flag("all", &p.All, locale.Key("mail-param-all")).Short('a'),
 			}
 		},
 		Run: func(ctx context.Context, w window, p replyParams) (Opened, error) {
@@ -403,7 +406,7 @@ func reply(on op.Service[mailbox], shown op.Service[window]) op.Operation {
 func forward(on op.Service[mailbox], shown op.Service[window]) op.Operation {
 	return inWindow(shown, op.Spec[window, int64, Opened]{
 		Verb:    "forward",
-		Summary: "Begin to forward a message in the mail client",
+		Summary: locale.Key("mail-forward"),
 		Params: func(message *int64) []op.Param {
 			return []op.Param{messageParam(on, op.Arg("message", message, messageHelp))}
 		},

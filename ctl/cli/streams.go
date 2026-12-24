@@ -1,13 +1,14 @@
 package cli
 
 import (
-	"fmt"
 	"io"
 	"os"
 	"os/signal"
 	"syscall"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/ctl/locale"
 )
 
 const fallbackWidth = 80
@@ -57,7 +58,7 @@ func Standard(in, out, err *os.File, getenv func(string) string) Streams {
 func hideTyping(terminal int) (show func(), err error) {
 	shown, err := unix.IoctlGetTermios(terminal, unix.TCGETS)
 	if err != nil {
-		return nil, fmt.Errorf("read the settings of the terminal: %w", err)
+		return nil, locale.Wrap(err, "ctl-error-read-terminal")
 	}
 	hidden := *shown
 	hidden.Lflag = hidden.Lflag&^unix.ECHO | unix.ECHONL
@@ -65,7 +66,7 @@ func hideTyping(terminal int) (show func(), err error) {
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
 	if err := unix.IoctlSetTermios(terminal, unix.TCSETS, &hidden); err != nil {
 		signal.Stop(signals)
-		return nil, fmt.Errorf("keep the terminal from showing what is typed: %w", err)
+		return nil, locale.Wrap(err, "ctl-error-hide-typing")
 	}
 	restore := func() { _ = unix.IoctlSetTermios(terminal, unix.TCSETS, shown) }
 	over := make(chan struct{})

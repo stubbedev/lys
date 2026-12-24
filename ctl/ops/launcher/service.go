@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/identity"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -23,7 +24,7 @@ type launcher interface {
 }
 
 func onLauncher1(c *dial.Connections) op.Service[launcher] {
-	return dial.Session(c, dial.Identity{Name: "the launcher", Provider: identity.Name},
+	return dial.Session(c, dial.Identity{Name: locale.Key("launcher-service"), Provider: identity.Name},
 		func(conn *dbus.Conn) launcher { return service{launcherbus.NewClient(conn)} })
 }
 

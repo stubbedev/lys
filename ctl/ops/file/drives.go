@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/changed"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
@@ -53,7 +54,9 @@ func (d Drive) called(name string) bool {
 	return d.Device == name || strings.EqualFold(d.Name, name) || slices.Contains(d.MountedAt, name)
 }
 
-func (d Drive) candidate() op.Candidate { return op.Candidate{Value: d.Device, Help: d.Name} }
+func (d Drive) candidate() op.Candidate {
+	return op.Candidate{Value: d.Device, Help: locale.Verbatim(d.Name)}
+}
 
 func (d Drive) state() op.Value {
 	value := op.Text(string(d.State))
@@ -79,24 +82,24 @@ func (d Drive) size() op.Value {
 func (d Drive) answer() op.Document { return op.Answer(op.Text(d.Name), d.state(), d.at()) }
 
 var driveFields = op.Fields[Drive]{
-	{Label: "Drive", Value: func(d Drive) op.Value { return op.Text(d.Name) }},
-	{Label: "State", Value: Drive.state},
-	{Label: "Size", Value: Drive.size},
-	{Label: "Mounted at", Value: Drive.at},
-	{Label: "Device", Value: func(d Drive) op.Value { return op.Text(d.Device).In(op.Muted) }},
+	{Label: "file-label-drive", Value: func(d Drive) op.Value { return op.Text(d.Name) }},
+	{Label: "ctl-label-state", Value: Drive.state},
+	{Label: "ctl-label-size", Value: Drive.size},
+	{Label: "file-label-mounted-at", Value: Drive.at},
+	{Label: "ctl-label-device", Value: func(d Drive) op.Value { return op.Text(d.Device).In(op.Muted) }},
 }
 
 func listDrives(on op.Service[drives]) op.Operation {
 	return op.New(on, op.Spec[drives, op.None, []Drive]{
 		Verb: "list-drives", Effect: op.Read,
-		Summary: "List the drives and phones and mark the mounted ones",
+		Summary: locale.Key("file-list-drives"),
 		Run:     func(ctx context.Context, d drives, _ op.None) ([]Drive, error) { return d.Drives(ctx) },
-		View:    driveFields.Table("No drive is plugged in.", Drive.isMounted),
+		View:    driveFields.Table(locale.Key("file-list-drives-empty"), Drive.isMounted),
 	})
 }
 
 func driveParam(on op.Service[drives], into *string, fits func(Drive) bool) op.Param {
-	return op.Arg("drive", into, "The name of a drive, its device, or where it is mounted").
+	return op.Arg("drive", into, locale.Key("file-param-drive")).
 		Completing(named.Completing(on, func(ctx context.Context, d drives) ([]Drive, error) {
 			all, err := d.Drives(ctx)
 			return slices.DeleteFunc(all, func(d Drive) bool { return !fits(d) }), err
@@ -108,7 +111,7 @@ func findDrive(ctx context.Context, d drives, name string) (Drive, error) {
 	if err != nil {
 		return Drive{}, err
 	}
-	return named.One(named.Kind{Word: "drive", Key: "device"}, all, name, Drive.called)
+	return named.One(named.Kind{NoneCalled: "file-error-no-drive", SeveralCalled: "file-error-several-drives"}, all, name, Drive.called)
 }
 
 type mountParams struct {
@@ -119,16 +122,16 @@ type mountParams struct {
 func mount(on op.Service[drives]) op.Operation {
 	return op.New(on, op.Spec[drives, mountParams, Drive]{
 		Verb: "mount", Effect: op.Write,
-		Summary: "Mount a drive, unlocking it if it is encrypted",
+		Summary: locale.Key("file-mount"),
 		Examples: []op.Example{
-			{Args: "STICK", Does: "mount a drive by its name"},
-			{Args: "/dev/sdb1 --passphrase -", Does: "ask for the passphrase and mount an encrypted one"},
+			{Args: "STICK", Does: locale.Key("file-mount-example-1")},
+			{Args: "/dev/sdb1 --passphrase -", Does: locale.Key("file-mount-example-2")},
 		},
 		WaitsForUser: true,
 		Params: func(p *mountParams) []op.Param {
 			return []op.Param{
 				driveParam(on, &p.Drive, func(d Drive) bool { return !d.isMounted() }),
-				op.Flag("passphrase", &p.Passphrase, "What unlocks an encrypted drive").Short('p'),
+				op.Flag("passphrase", &p.Passphrase, locale.Key("file-mount-passphrase")).Short('p'),
 			}
 		},
 		Run: func(ctx context.Context, d drives, p mountParams) (Drive, error) {
@@ -137,7 +140,7 @@ func mount(on op.Service[drives]) op.Operation {
 			case err != nil || drive.isMounted():
 				return drive, err
 			case drive.State == Locked && p.Passphrase == "":
-				return Drive{}, op.Errorf(op.Misused, "%s is encrypted; give its passphrase", drive.Name)
+				return Drive{}, op.Fail(op.Misused, "file-error-encrypted", locale.Str("drive", drive.Name))
 			}
 			return d.Mount(ctx, drive, string(p.Passphrase))
 		},
@@ -148,7 +151,7 @@ func mount(on op.Service[drives]) op.Operation {
 func unmount(on op.Service[drives]) op.Operation {
 	return op.New(on, op.Spec[drives, string, Drive]{
 		Verb: "unmount", Effect: op.Write,
-		Summary:      "Unmount a drive, which stays plugged in",
+		Summary:      locale.Key("file-unmount"),
 		WaitsForUser: true,
 		Params:       func(name *string) []op.Param { return []op.Param{driveParam(on, name, Drive.isMounted)} },
 		Run: func(ctx context.Context, d drives, name string) (Drive, error) {
@@ -167,7 +170,7 @@ func unmount(on op.Service[drives]) op.Operation {
 func eject(on op.Service[drives]) op.Operation {
 	return op.New(on, op.Spec[drives, string, Drive]{
 		Verb: "eject", Effect: op.Write,
-		Summary:      "Unmount a drive and turn it off, to unplug it",
+		Summary:      locale.Key("file-eject"),
 		WaitsForUser: true,
 		Params: func(name *string) []op.Param {
 			return []op.Param{driveParam(on, name, func(d Drive) bool { return d.Removable })}
@@ -178,7 +181,7 @@ func eject(on op.Service[drives]) op.Operation {
 			case err != nil:
 				return Drive{}, err
 			case !drive.Removable:
-				return Drive{}, op.Errorf(op.Misused, "%s is no drive to unplug; file unmount unmounts it", drive.Name)
+				return Drive{}, op.Fail(op.Misused, "file-error-not-removable", locale.Str("drive", drive.Name))
 			}
 			was := drive
 			drive.State, drive.MountedAt = Removed, nil
@@ -191,7 +194,7 @@ func eject(on op.Service[drives]) op.Operation {
 func watch(on op.Service[drives]) op.Operation {
 	return op.Watch(on, op.WatchSpec[drives, op.None, Drive]{
 		Verb:    "watch",
-		Summary: "Print each drive now and when it is plugged, mounted or gone",
+		Summary: locale.Key("file-watch"),
 		Run: func(ctx context.Context, d drives, _ op.None) iter.Seq2[Drive, error] {
 			return changedDrives(d.Follow(ctx))
 		},

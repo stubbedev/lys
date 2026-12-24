@@ -5,6 +5,7 @@ import (
 	"iter"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/nm"
 	"github.com/stubbedev/lys/desktop/identity"
@@ -42,6 +43,6 @@ type signIns interface {
 }
 
 func onVpn1(c *dial.Connections) op.Service[signIns] {
-	return dial.Session(c, dial.Identity{Name: "the VPN service", Provider: identity.Name},
+	return dial.Session(c, dial.Identity{Name: locale.Key("vpn-service"), Provider: identity.Name},
 		func(conn *dbus.Conn) signIns { return vpnipc.NewClient(conn) })
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 )
@@ -20,10 +21,10 @@ type Permission struct {
 }
 
 var permissionFields = op.Fields[Permission]{
-	{Label: "App", Value: func(p Permission) op.Value { return op.Text(p.App) }},
-	{Label: "Table", Value: func(p Permission) op.Value { return op.Text(p.Table) }},
-	{Label: "Entry", Value: func(p Permission) op.Value { return op.Text(p.Entry) }},
-	{Label: "Granted", Value: func(p Permission) op.Value { return op.Text(p.Granted) }},
+	{Label: "ctl-label-app", Value: func(p Permission) op.Value { return op.Text(p.App) }},
+	{Label: "portal-label-table", Value: func(p Permission) op.Value { return op.Text(p.Table) }},
+	{Label: "portal-label-entry", Value: func(p Permission) op.Value { return op.Text(p.Entry) }},
+	{Label: "portal-label-granted", Value: func(p Permission) op.Value { return op.Text(p.Granted) }},
 }
 
 func permissionsOf(ctx context.Context, s store) ([]Permission, error) {
@@ -43,10 +44,10 @@ func permissionsOf(ctx context.Context, s store) ([]Permission, error) {
 func listPermissions(on op.Service[store]) op.Operation {
 	return op.New(on, op.Spec[store, op.None, []Permission]{
 		Verb: "list-permissions", Effect: op.Read,
-		Summary: "List what each app was granted through the portal",
-		Help:    "It lists the screens an app may share again, its devices, its shortcuts, and whatever else it asked for.",
+		Summary: locale.Key("portal-list-permissions"),
+		Help:    locale.Key("portal-list-permissions-help"),
 		Run:     func(ctx context.Context, s store, _ op.None) ([]Permission, error) { return permissionsOf(ctx, s) },
-		View:    permissionFields.Table("No app was granted anything.", nil),
+		View:    permissionFields.Table(locale.Key("portal-list-permissions-empty"), nil),
 	})
 }
 
@@ -62,11 +63,7 @@ type Revoked struct {
 }
 
 func (r Revoked) view() op.Document {
-	what := "permissions"
-	if r.Revoked == 1 {
-		what = "permission"
-	}
-	return op.Answer(op.Text("revoked"), op.Count(r.Revoked), op.Text(what))
+	return op.Answer(op.Message(locale.Key("portal-revoked")), op.Count(r.Revoked), op.Message(locale.Say("portal-permissions", locale.Int("count", r.Revoked))))
 }
 
 // completing lists one field of the permissions that fit what was given
@@ -91,18 +88,18 @@ func completing(on op.Service[store], fits func(Permission) bool, field func(Per
 func revokePermission(on op.Service[store]) op.Operation {
 	return op.New(on, op.Spec[store, revokeParams, Revoked]{
 		Verb: "revoke-permission", Effect: op.Destructive,
-		Summary: "Take back what an app was granted",
-		Help:    "The app has to ask again. Without an entry it takes back every one of the table.",
+		Summary: locale.Key("portal-revoke-permission"),
+		Help:    locale.Key("portal-revoke-permission-help"),
 		Examples: []op.Example{
-			{Args: "org.mozilla.firefox devices camera", Does: "take back the camera"},
-			{Args: "com.obsproject.Studio screencast", Does: "take back every screen that may be shared again"},
+			{Args: "org.mozilla.firefox devices camera", Does: locale.Key("portal-revoke-permission-example-1")},
+			{Args: "com.obsproject.Studio screencast", Does: locale.Key("portal-revoke-permission-example-2")},
 		},
 		Params: func(p *revokeParams) []op.Param {
 			return []op.Param{
-				op.Arg("app", &p.App, "The ID of an app, as list-permissions shows it").
+				op.Arg("app", &p.App, locale.Key("portal-revoke-permission-app")).
 					Completing(completing(on, func(Permission) bool { return true }, func(g Permission) string { return g.App })),
-				op.Arg("table", &p.Table, "The table that the permission is in"),
-				op.OptionalArg("entry", &p.Entry, "The entry of the table, as camera").
+				op.Arg("table", &p.Table, locale.Key("portal-revoke-permission-table")),
+				op.OptionalArg("entry", &p.Entry, locale.Key("portal-revoke-permission-entry")).
 					Completing(completing(on,
 						func(g Permission) bool { return g.App == p.App && g.Table == p.Table },
 						func(g Permission) string { return g.Entry })),

@@ -11,11 +11,12 @@ import (
 	"github.com/stubbedev/lys/ctl/cli"
 	"github.com/stubbedev/lys/ctl/cli/clitest"
 	"github.com/stubbedev/lys/ctl/identity"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 )
 
 func TestTheReferenceOfAProgram(t *testing.T) {
-	pages := cli.Reference(cli.Program{Name: identity.Name, Summary: identity.Summary, Nouns: []op.Noun{demo(fullBasket())}}, "/ctl/reference/")
+	pages := cli.Reference(cli.Program{Name: identity.Name, Summary: identity.Summary, Nouns: []op.Noun{demo(fullBasket())}, Words: fruitWords()}, "/ctl/reference/")
 	if got := slices.Sorted(maps.Keys(pages)); !slices.Equal(got, []string{"fruit.md", "index.md"}) {
 		t.Fatalf("the pages are %q", got)
 	}
@@ -36,14 +37,14 @@ type leaf struct {
 }
 
 func TestTheReferenceShowsTextAsItIsAndEveryMember(t *testing.T) {
-	noun := op.Noun{Name: "tree", Summary: "A <tree> | *old* [sic] `x` \\", Area: op.Apps, Declare: func() []op.Operation {
+	noun := op.Noun{Name: "tree", Summary: locale.Verbatim("A <tree> | *old* [sic] `x` \\"), Area: op.Apps, Declare: func() []op.Operation {
 		return []op.Operation{op.New(clitest.Service(0), op.Spec[int, op.None, branch]{
-			Verb: "show", Summary: "Show it", Effect: op.Destructive,
+			Verb: "show", Summary: locale.Verbatim("Show it"), Effect: op.Destructive,
 			Run:  func(context.Context, int, op.None) (branch, error) { return branch{}, nil },
 			View: func(branch) op.Document { return nil },
 		})}
 	}}
-	page := string(cli.Reference(cli.Program{Name: identity.Name, Nouns: []op.Noun{noun}}, "/")["tree.md"])
+	page := string(cli.Reference(cli.Program{Name: identity.Name, Summary: identity.Summary, Nouns: []op.Noun{noun}, Words: fruitWords()}, "/")["tree.md"])
 	for _, want := range []string{
 		"\nA \\<tree> \\| \\*old\\* \\[sic] \\`x\\` \\\\.\n",
 		"\nShow it. What it does cannot be undone.\n",

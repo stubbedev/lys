@@ -3,12 +3,12 @@ package file
 import (
 	"context"
 	"errors"
-	"fmt"
 	"iter"
 	"slices"
 	"strings"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -32,7 +32,7 @@ type drives interface {
 
 func onUDisks(c *dial.Connections) op.Service[drives] {
 	session := sessionBus(c)
-	return dial.System(c, dial.Identity{Name: "the drive service", Provider: "udisksd"}, func(conn *dbus.Conn) drives {
+	return dial.System(c, dial.Identity{Name: locale.Key("file-service-drives"), Provider: "udisksd"}, func(conn *dbus.Conn) drives {
 		return drivesService{conn: conn, volumes: udisks.New(conn, sizeName), session: session.Dial}
 	})
 }
@@ -166,7 +166,7 @@ func (s drivesService) onDrive(ctx context.Context, d Drive, phone func(*mtp.Cli
 	if name, ok := strings.CutPrefix(d.Device, phoneServer("").String()); ok {
 		phones := s.phones(ctx)
 		if phones == nil {
-			return op.Errorf(op.NotRunning, "the shell, which reaches %s, is not running", d.Name)
+			return op.Fail(op.NotRunning, "file-error-no-shell", locale.Str("drive", d.Name))
 		}
 		return phone(phones, strings.TrimSuffix(name, "/"))
 	}
@@ -176,7 +176,7 @@ func (s drivesService) onDrive(ctx context.Context, d Drive, phone func(*mtp.Cli
 	}
 	i := slices.IndexFunc(volumes, func(v udisks.Volume) bool { return v.Device == d.Device })
 	if i < 0 {
-		return fmt.Errorf("%s is gone", d.Name)
+		return locale.Fail("file-error-drive-gone", locale.Str("drive", d.Name))
 	}
 	return s.busy(volumes[i], volume(volumes[i]))
 }
@@ -198,7 +198,7 @@ func (s drivesService) busy(v udisks.Volume, err error) error {
 		return err
 	}
 	slices.Sort(by)
-	return fmt.Errorf("%w by %s", err, strings.Join(slices.Compact(by), ", "))
+	return advised(err, "file-error-busy", locale.Str("holders", strings.Join(slices.Compact(by), ", ")))
 }
 
 func (s drivesService) Mount(ctx context.Context, d Drive, passphrase string) (Drive, error) {

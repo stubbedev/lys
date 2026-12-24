@@ -3,12 +3,12 @@ package power
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"slices"
 	"time"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -43,7 +43,7 @@ type power interface {
 }
 
 func onPower1(c *dial.Connections) op.Service[power] {
-	return dial.System(c, dial.Identity{Name: "the power service", Provider: powerbus.Program}, func(conn *dbus.Conn) power {
+	return dial.System(c, dial.Identity{Name: locale.Key("power-service"), Provider: powerbus.Program}, func(conn *dbus.Conn) power {
 		return service{
 			profile: profile.NewClient(conn),
 			charge:  charge.NewClient(conn),
@@ -66,7 +66,7 @@ type service struct {
 
 func without(part string, err error) error {
 	if errors.Is(err, dbusx.ErrUnavailable) {
-		return fmt.Errorf("it runs without %s on this machine: %w", part, err)
+		return locale.Wrap(err, "power-error-without", locale.Str("part", part))
 	}
 	return err
 }
@@ -177,7 +177,7 @@ func (s service) Measure(ctx context.Context, over time.Duration) (Energy, error
 	case o := <-outcomes:
 		return energyOf(o.report), o.err
 	case <-ctx.Done():
-		return Energy{}, fmt.Errorf("measure for %s: %w", over, ctx.Err())
+		return Energy{}, locale.Wrap(ctx.Err(), "power-error-measure", locale.Str("time", over.String()))
 	}
 }
 

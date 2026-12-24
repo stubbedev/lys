@@ -3,10 +3,10 @@ package login
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os/exec"
 	"strings"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/login/cursorrecord"
@@ -31,7 +31,7 @@ type lockScreen interface {
 
 func onDisplayManager(runtimeDir string, env xdg.Env) op.Service[displayManager] {
 	return op.Service[displayManager]{
-		Name: "the display manager", Provider: program.Daemon, Kind: kindOf,
+		Name: locale.Key("login-service-display-manager"), Provider: program.Daemon, Kind: kindOf,
 		Dial: func(context.Context) (displayManager, error) { return sockets{dir: runtimeDir, env: env}, nil },
 	}
 }
@@ -75,11 +75,11 @@ func (s sockets) RecordCursor(ctx context.Context) (string, error) {
 
 func onLockScreen() op.Service[lockScreen] {
 	return op.Service[lockScreen]{
-		Name: "the lock screen", Provider: program.Login,
+		Name: locale.Key("login-service-lock-screen"), Provider: program.Login,
 		Dial: func(context.Context) (lockScreen, error) {
 			path, err := exec.LookPath(program.Login)
 			if err != nil {
-				return nil, op.Errorf(op.NotRunning, "%w", err)
+				return nil, op.Kinded(op.NotRunning, err)
 			}
 			return installed(path), nil
 		},
@@ -98,10 +98,10 @@ func (l installed) CheckPAM(ctx context.Context, service string) error {
 	cmd.Stderr = &said
 	err := cmd.Run()
 	if _, ended := errors.AsType[*exec.ExitError](err); ended && ctx.Err() == nil && said.Len() > 0 {
-		return errors.New(strings.TrimPrefix(strings.TrimSpace(said.String()), program.Login+" "+checkPAMMode+": "))
+		return &locale.Error{Text: locale.Verbatim(strings.TrimPrefix(strings.TrimSpace(said.String()), program.Login+" "+checkPAMMode+": "))}
 	}
 	if err != nil {
-		return fmt.Errorf("run %s %s: %w", l, checkPAMMode, errors.Join(ctx.Err(), err))
+		return locale.Wrap(errors.Join(ctx.Err(), err), "login-error-run", locale.Str("program", string(l)), locale.Str("mode", checkPAMMode))
 	}
 	return nil
 }

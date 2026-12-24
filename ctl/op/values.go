@@ -1,11 +1,11 @@
 package op
 
 import (
-	"errors"
-	"fmt"
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/stubbedev/lys/ctl/locale"
 )
 
 // Switch turns something on or off, or to the other of the two.
@@ -34,7 +34,7 @@ func (l *Level) UnmarshalText(text []byte) error {
 	s := string(text)
 	percent, err := strconv.ParseFloat(strings.TrimSuffix(s, "%"), 64)
 	if err != nil || percent < -100 || percent > 100 || math.IsNaN(percent) {
-		return fmt.Errorf("%q is neither a level from 0 to 100 nor a step such as +5 or -10", s)
+		return locale.Fail("ctl-error-not-level", quoted(s))
 	}
 	*l = Level{Percent: percent, Relative: s[0] == '+' || s[0] == '-'}
 	return nil
@@ -57,7 +57,7 @@ func (Secret) MarshalText() ([]byte, error) { return nil, nil }
 // UnmarshalText takes the secret as it is.
 func (s *Secret) UnmarshalText(text []byte) error {
 	if len(text) == 0 {
-		return errors.New("it is empty")
+		return locale.Fail("ctl-error-empty")
 	}
 	*s = Secret(text)
 	return nil

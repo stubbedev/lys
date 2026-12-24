@@ -3,12 +3,12 @@ package file
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"slices"
 	"strings"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/launch"
 	"github.com/stubbedev/lys/desktop/desktopentry"
@@ -56,7 +56,7 @@ func onDisk(c *dial.Connections) op.Service[files] {
 		Dial: func(context.Context) (files, error) {
 			home, ok := xdg.OS.Home()
 			if !ok {
-				return nil, errors.New("there is no home directory")
+				return nil, locale.Fail("file-error-no-home")
 			}
 			return filesService{
 				home: home, session: session.Dial,
@@ -82,7 +82,7 @@ func (s filesService) Search(ctx context.Context, q Query) ([]Found, error) {
 		if info, err := os.Stat(in); err != nil {
 			return nil, err
 		} else if !info.IsDir() {
-			return nil, fmt.Errorf("%s is no folder", in)
+			return nil, locale.Fail("file-error-not-folder", locale.Str("path", in))
 		}
 	}
 	recent, err := recentfiles.DefaultPath(xdg.OS)
@@ -177,7 +177,7 @@ func (s filesService) reach(ctx context.Context, password string, locations ...s
 		}
 		conn, err := s.server(ctx, at, password)
 		if err != nil {
-			return nil, errors.Join(fmt.Errorf("connect to %s: %w", at.Server, err), mounts.Close())
+			return nil, errors.Join(locale.Wrap(err, "file-error-connect", locale.Str("server", at.Server.String())), mounts.Close())
 		}
 		if err := mounts.Add(vfs.Mount{Server: at.Server, Conn: conn}); err != nil {
 			return nil, errors.Join(err, conn.Close(), mounts.Close())
@@ -201,13 +201,13 @@ func (s filesService) server(ctx context.Context, at vfs.Location, password stri
 	}
 	conn, err := netfs.Connect(ctx, at, vfs.Access{Credentials: login, Trust: netfs.SystemTrust(s.home)}, netfs.Options{AgentSocket: os.Getenv(sshagent.SocketEnv)})
 	if errors.Is(err, vfs.ErrAuth) {
-		return nil, op.Errorf(op.Refused, "%w; give the password, or let the file manager keep it", errors.Join(err, unread))
+		return nil, op.Kinded(op.Refused, advised(errors.Join(err, unread), "file-error-auth"))
 	}
 	if key, ok := errors.AsType[*vfs.HostKeyError](err); ok && !key.Changed {
-		return nil, fmt.Errorf("%w; connect with the file manager first to trust it", err)
+		return nil, advised(err, "file-error-host-key")
 	}
 	if _, ok := errors.AsType[*vfs.CertificateError](err); ok {
-		return nil, fmt.Errorf("%w; connect with the file manager instead to trust it", err)
+		return nil, advised(err, "file-error-certificate")
 	}
 	return conn, err
 }

@@ -3,11 +3,12 @@ package secret
 import (
 	"context"
 	"errors"
-	"fmt"
 	"math"
+	"strconv"
 	"time"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/client"
@@ -24,7 +25,7 @@ type keyring interface {
 }
 
 func onKeyring(c *dial.Connections) op.Service[keyring] {
-	return dial.Session(c, dial.Identity{Name: "the keyring", Provider: secretbus.Program},
+	return dial.Session(c, dial.Identity{Name: locale.Key("secret-service"), Provider: secretbus.Program},
 		func(conn *dbus.Conn) keyring { return service{conn} })
 }
 
@@ -38,7 +39,7 @@ func (s service) session(ctx context.Context, do func(*client.Client) error) err
 	defer c.Close()
 	err = do(c)
 	if errors.Is(err, client.ErrDismissed) {
-		return op.Errorf(op.Refused, "%w", err)
+		return op.Kinded(op.Refused, err)
 	}
 	return err
 }
@@ -118,7 +119,7 @@ func (s service) Remove(ctx context.Context, path string) error {
 func (s service) on(ctx context.Context, path string, do func(*client.Client, dbus.ObjectPath) error) error {
 	object := dbus.ObjectPath(path)
 	if !object.IsValid() {
-		return fmt.Errorf("%q is not a path in the keyring", path)
+		return locale.Fail("secret-error-not-path", locale.Str("name", strconv.Quote(path)))
 	}
 	return s.session(ctx, func(c *client.Client) error { return do(c, object) })
 }

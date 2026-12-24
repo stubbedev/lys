@@ -4,6 +4,7 @@ import (
 	"context"
 	"iter"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/mail/answer"
 )
@@ -22,8 +23,8 @@ func (a Arrived) view() op.Document {
 func watch(on op.Service[mailbox]) op.Operation {
 	return op.Watch(on, op.WatchSpec[mailbox, op.None, Arrived]{
 		Verb:     "watch",
-		Summary:  "Print each message that arrives",
-		Examples: []op.Example{{Args: "--json", Does: "print one JSON object on a line for each"}},
+		Summary:  locale.Key("mail-watch"),
+		Examples: []op.Example{{Args: "--json", Does: locale.Key("mail-watch-example-1")}},
 		Run: func(ctx context.Context, m mailbox, _ op.None) iter.Seq2[Arrived, error] {
 			return func(yield func(Arrived, error) bool) {
 				for event, err := range m.NewMail(ctx) {
@@ -52,8 +53,8 @@ type Unread struct {
 func watchUnread(on op.Service[mailbox]) op.Operation {
 	return op.Watch(on, op.WatchSpec[mailbox, op.None, Unread]{
 		Verb:    "watch-unread",
-		Summary: "Print how many unread messages a folder holds, whenever that changes",
-		Help:    "folders prints how many each holds now.",
+		Summary: locale.Key("mail-watch-unread"),
+		Help:    locale.Key("mail-watch-unread-help"),
 		Run: func(ctx context.Context, m mailbox, _ op.None) iter.Seq2[Unread, error] {
 			return func(yield func(Unread, error) bool) {
 				for event, err := range m.Counts(ctx) {

@@ -3,6 +3,9 @@ package op
 import (
 	"strconv"
 	"time"
+
+	"github.com/stubbedev/lys/ctl/locale"
+	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 // Tone is what a value says beyond its text.
@@ -23,7 +26,10 @@ const (
 
 // Value is a piece of text to show.
 type Value struct {
+	// Text is somebody else's words, or a number, as they are.
 	Text string
+	// Said is what is said in the catalogue's words instead, nil for Text.
+	Said locale.Text
 	Tone Tone
 	// Number marks a quantity, which a column aligns by its last digit.
 	Number bool
@@ -37,6 +43,17 @@ func (v Value) In(tone Tone) Value {
 
 // Text is a value that is its own text.
 func Text[T ~string](s T) Value { return Value{Text: string(s)} }
+
+// Message is a value in the catalogue's words.
+func Message(said locale.Text) Value { return Value{Said: said} }
+
+// Words is the value in l's words.
+func (v Value) Words(l *i18n.Loader) string {
+	if v.Said == nil {
+		return v.Text
+	}
+	return v.Said.In(l)
+}
 
 // Count is a whole number.
 func Count[T ~int | ~int32 | ~int64 | ~uint | ~uint32 | ~uint64](n T) Value {
@@ -55,9 +72,9 @@ func Percent[T ~int | ~float64](p T) Value {
 // YesNo is a condition.
 func YesNo(b bool) Value {
 	if b {
-		return Value{Text: "yes"}
+		return Message(locale.Key("ctl-yes"))
 	}
-	return Value{Text: "no", Tone: Muted}
+	return Message(locale.Key("ctl-no")).In(Muted)
 }
 
 // If is v when the condition holds and an empty value when it does not.
@@ -90,7 +107,7 @@ func Duration(d time.Duration) Value {
 }
 
 // Time is a moment, to the minute, in the location of t.
-func Time(t time.Time) Value { return Value{Text: t.Format("2006-01-02 15:04")} }
+func Time(t time.Time) Value { return Text(t.Format("2006-01-02 15:04")) }
 
 // Document describes a result: blocks, one under the other.
 type Document []Block
@@ -100,14 +117,14 @@ type Block interface{ block() }
 
 // Table is a list of things alike.
 type Table struct {
-	Labels []string
+	Labels []locale.Key
 	Rows   []Row
 	// Marked says that some row may be the active one, so that the table
 	// has a place to mark it.
 	Marked bool
 	// Empty is what to tell a person when there are no rows, as in "no
 	// outputs".
-	Empty string
+	Empty locale.Text
 }
 
 // Row is one thing in a Table, a value for each label.
@@ -118,7 +135,7 @@ type Row struct {
 
 // Record is one thing, field by field.
 type Record struct {
-	Labels []string
+	Labels []locale.Key
 	Values []Value
 }
 
@@ -142,7 +159,7 @@ func (Raw) block()    {}
 // Field is one labelled value of a T: a column of a table, or a line of a
 // record.
 type Field[T any] struct {
-	Label string
+	Label locale.Key
 	Value func(T) Value
 }
 
@@ -150,8 +167,8 @@ type Field[T any] struct {
 // every operation that returns one or a list of them.
 type Fields[T any] []Field[T]
 
-func (f Fields[T]) labels() []string {
-	labels := make([]string, len(f))
+func (f Fields[T]) labels() []locale.Key {
+	labels := make([]locale.Key, len(f))
 	for i := range f {
 		labels[i] = f[i].Label
 	}
@@ -173,7 +190,7 @@ func (f Fields[T]) Record(item T) Document {
 
 // Table is the view of a list of Ts. active finds the one in use, nil
 // when there is no such thing; empty is what to say of an empty list.
-func (f Fields[T]) Table(empty string, active func(T) bool) func([]T) Document {
+func (f Fields[T]) Table(empty locale.Text, active func(T) bool) func([]T) Document {
 	return func(items []T) Document {
 		table := Table{Labels: f.labels(), Rows: make([]Row, len(items)), Marked: active != nil, Empty: empty}
 		for i, item := range items {

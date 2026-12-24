@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/logind"
@@ -31,12 +32,12 @@ type leaver interface {
 }
 
 func onShell(c *dial.Connections) op.Service[locker] {
-	return dial.Session(c, dial.Identity{Name: "the shell", Provider: identity.Name},
+	return dial.Session(c, dial.Identity{Name: locale.Key("ctl-service-shell"), Provider: identity.Name},
 		func(conn *dbus.Conn) locker { return shellipc.NewClient(conn) })
 }
 
 func onLogind(c *dial.Connections) op.Service[machine] {
-	return dial.System(c, dial.Identity{Name: "the login manager", Provider: "systemd-logind"},
+	return dial.System(c, dial.Identity{Name: locale.Key("session-service-login-manager"), Provider: "systemd-logind"},
 		func(conn *dbus.Conn) machine { return sessionctl.Session{System: sessionctl.On(conn)} })
 }
 
@@ -44,7 +45,7 @@ func onLogind(c *dial.Connections) op.Service[machine] {
 // whose bus is connected to only then.
 func onSession(c *dial.Connections) op.Service[leaver] {
 	return op.Service[leaver]{
-		Name: "the session", Provider: "lys-wm or systemd-logind", Kind: dial.KindOf,
+		Name: locale.Key("session-service"), Provider: "lys-wm or systemd-logind", Kind: dial.KindOf,
 		Dial: func(context.Context) (leaver, error) {
 			path, err := wmclient.Find(os.Getenv)
 			if err != nil && !errors.Is(err, wmclient.ErrNotRunning) {

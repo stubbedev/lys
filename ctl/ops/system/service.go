@@ -2,10 +2,10 @@ package system
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"time"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 )
@@ -24,7 +24,7 @@ type machine interface {
 
 func onKernel() op.Service[machine] {
 	return op.Service[machine]{
-		Name: "the kernel",
+		Name: locale.Key("system-service"),
 		Dial: func(context.Context) (machine, error) { return kernel{sysinfo.Linux()}, nil },
 	}
 }
@@ -34,11 +34,11 @@ type kernel struct{ counters sysinfo.Kernel }
 func (k kernel) Host(context.Context) (host, error) {
 	name, err := os.Hostname()
 	if err != nil {
-		return host{}, fmt.Errorf("read the hostname: %w", err)
+		return host{}, locale.Wrap(err, "system-error-hostname")
 	}
 	uptime, err := k.counters.Uptime()
 	if err != nil {
-		return host{}, fmt.Errorf("read the uptime: %w", err)
+		return host{}, locale.Wrap(err, "system-error-uptime")
 	}
 	return host{Name: name, Uptime: uptime}, nil
 }

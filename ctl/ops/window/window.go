@@ -10,8 +10,10 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/action"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
@@ -64,7 +66,7 @@ func noun(on op.Service[windows]) op.Noun {
 	return op.Noun{
 		Name:    "window",
 		Area:    op.Compositor,
-		Summary: "The windows: their focus, their place and how each shows",
+		Summary: locale.Key("window-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{
 				list(on), show(on), pick(on), icon(on),
@@ -90,26 +92,40 @@ func where(w wmipc.WindowDetails) op.Value {
 	return op.Text(strconv.Itoa(w.Workspace))
 }
 
+// states is the states a window is in, one after the other.
+type states []locale.Key
+
+func (s states) In(l *i18n.Loader) string {
+	words := make([]string, len(s))
+	for i, key := range s {
+		words[i] = key.In(l)
+	}
+	return strings.Join(words, ", ")
+}
+
 func state(w wmipc.WindowDetails) op.Value {
-	var words []string
+	var words states
 	for _, s := range []struct {
 		holds bool
-		word  string
+		word  locale.Key
 	}{
-		{w.Unresponsive, "unresponsive"},
-		{w.Urgent, "urgent"},
-		{w.Floating, "floating"},
-		{w.Fullscreen, "fullscreen"},
-		{w.Maximized, "maximized"},
-		{w.Pinned, "pinned"},
-		{w.Minimized, "minimized"},
-		{w.SwallowedBy != 0, "swallowed"},
+		{w.Unresponsive, "window-state-unresponsive"},
+		{w.Urgent, "window-state-urgent"},
+		{w.Floating, "window-state-floating"},
+		{w.Fullscreen, "window-state-fullscreen"},
+		{w.Maximized, "window-state-maximized"},
+		{w.Pinned, "window-state-pinned"},
+		{w.Minimized, "window-state-minimized"},
+		{w.SwallowedBy != 0, "window-state-swallowed"},
 	} {
 		if s.holds {
 			words = append(words, s.word)
 		}
 	}
-	text := op.Text(strings.Join(words, ", "))
+	if words == nil {
+		return op.Value{}
+	}
+	text := op.Message(words)
 	if w.Unresponsive || w.Urgent {
 		return text.In(op.Warn)
 	}
@@ -117,31 +133,31 @@ func state(w wmipc.WindowDetails) op.Value {
 }
 
 var listFields = op.Fields[wmipc.WindowDetails]{
-	{Label: "ID", Value: func(w wmipc.WindowDetails) op.Value { return op.Count(w.ID) }},
-	{Label: "App", Value: func(w wmipc.WindowDetails) op.Value { return op.Text(w.AppID) }},
-	{Label: "Title", Value: func(w wmipc.WindowDetails) op.Value { return op.Text(w.Title) }},
-	{Label: "Workspace", Value: where},
-	{Label: "Output", Value: func(w wmipc.WindowDetails) op.Value { return op.Text(w.Output) }},
-	{Label: "State", Value: state},
+	{Label: "ctl-label-id", Value: func(w wmipc.WindowDetails) op.Value { return op.Count(w.ID) }},
+	{Label: "ctl-label-app", Value: func(w wmipc.WindowDetails) op.Value { return op.Text(w.AppID) }},
+	{Label: "ctl-label-title", Value: func(w wmipc.WindowDetails) op.Value { return op.Text(w.Title) }},
+	{Label: "ctl-label-workspace", Value: where},
+	{Label: "ctl-label-output", Value: func(w wmipc.WindowDetails) op.Value { return op.Text(w.Output) }},
+	{Label: "ctl-label-state", Value: state},
 }
 
 func list(on op.Service[windows]) op.Operation {
 	return op.New(on, op.Spec[windows, op.None, []wmipc.WindowDetails]{
 		Verb: "list", Effect: op.Read,
-		Summary: "List the windows, oldest first, and mark the focused one",
+		Summary: locale.Key("window-list"),
 		Run: func(ctx context.Context, s windows, _ op.None) ([]wmipc.WindowDetails, error) {
 			return s.WindowDetails(ctx)
 		},
-		View: listFields.Table("There are no windows.", focused),
+		View: listFields.Table(locale.Key("window-list-empty"), focused),
 	})
 }
 
 var placeFields = op.Fields[wmipc.WindowDetails]{
-	{Label: "Position", Value: func(w wmipc.WindowDetails) op.Value { return op.Text(fmt.Sprintf("%d,%d", w.Rect.X, w.Rect.Y)) }},
-	{Label: "Size", Value: func(w wmipc.WindowDetails) op.Value {
+	{Label: "window-label-position", Value: func(w wmipc.WindowDetails) op.Value { return op.Text(fmt.Sprintf("%d,%d", w.Rect.X, w.Rect.Y)) }},
+	{Label: "ctl-label-size", Value: func(w wmipc.WindowDetails) op.Value {
 		return op.Text(fmt.Sprintf("%dx%d", w.Rect.Width, w.Rect.Height))
 	}},
-	{Label: "Process", Value: func(w wmipc.WindowDetails) op.Value { return op.Count(w.PID) }},
+	{Label: "window-label-process", Value: func(w wmipc.WindowDetails) op.Value { return op.Count(w.PID) }},
 }
 
 type windowParams struct{ Window *wmipc.WindowID }
@@ -162,8 +178,8 @@ func windowFlag(on op.Service[windows], into **wmipc.WindowID) op.Param {
 	return windowParam(on, into, op.Flag[*wmipc.WindowID]).Short('w')
 }
 
-func windowParam(on op.Service[windows], into **wmipc.WindowID, declare func(string, **wmipc.WindowID, string) op.Param) op.Param {
-	return declare("window", into, "The ID of the window, the focused one when left out").Completing(action.Windows(on))
+func windowParam(on op.Service[windows], into **wmipc.WindowID, declare func(string, **wmipc.WindowID, locale.Text) op.Param) op.Param {
+	return declare("window", into, locale.Key("window-param-window")).Completing(action.Windows(on))
 }
 
 // at declares the operation that runs its action on the window that
@@ -192,36 +208,36 @@ func aimed[P any, T targeting[P]](on op.Service[windows], spec action.Spec[P], r
 
 // subject names the window that p targets, the focused one when it names
 // none, and fixes p to it.
-func subject[P any, T targeting[P]](ctx context.Context, s windows, p *P) (string, error) {
+func subject[P any, T targeting[P]](ctx context.Context, s windows, p *P) (locale.Text, error) {
 	window := T(p).target()
 	w, err := find(ctx, s, *window)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	*window = &w.ID
 	return described(w), nil
 }
 
 // subjectGiven names the window, nothing for nil.
-func subjectGiven(ctx context.Context, s windows, window *wmipc.WindowID) (string, error) {
+func subjectGiven(ctx context.Context, s windows, window *wmipc.WindowID) (locale.Text, error) {
 	if window == nil {
-		return "", nil
+		return nil, nil
 	}
 	w, err := find(ctx, s, window)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	return described(w), nil
 }
 
-func described(w wmipc.WindowDetails) string {
-	return fmt.Sprintf("window %d of %s, %q", w.ID, w.AppID, w.Title)
+func described(w wmipc.WindowDetails) locale.Text {
+	return locale.Say("window-subject", locale.Int("window", w.ID), locale.Str("app", w.AppID), locale.Str("title", strconv.Quote(w.Title)))
 }
 
 func show(on op.Service[windows]) op.Operation {
 	return op.New(on, op.Spec[windows, windowParams, wmipc.WindowDetails]{
 		Verb: "show", Effect: op.Read,
-		Summary: "Show a window",
+		Summary: locale.Key("window-show"),
 		Params:  func(p *windowParams) []op.Param { return []op.Param{windowArg(on, &p.Window)} },
 		Run: func(ctx context.Context, s windows, p windowParams) (wmipc.WindowDetails, error) {
 			return find(ctx, s, p.Window)
@@ -240,7 +256,7 @@ func find(ctx context.Context, s windows, id *wmipc.WindowID) (wmipc.WindowDetai
 	}
 	i := slices.IndexFunc(all, func(w wmipc.WindowDetails) bool { return w.ID == *id })
 	if i < 0 {
-		return wmipc.WindowDetails{}, wmipc.NotFound("no window %d", *id)
+		return wmipc.WindowDetails{}, locale.Fail("window-error-no-window", locale.Int("window", *id))
 	}
 	return all[i], nil
 }
@@ -253,8 +269,8 @@ type Picked struct {
 func pick(on op.Service[windows]) op.Operation {
 	return op.New(on, op.Spec[windows, op.None, Picked]{
 		Verb: "pick", Effect: op.Read, WaitsForUser: true,
-		Summary: "Wait for a click on a window and print its ID",
-		Help:    "Escape cancels.",
+		Summary: locale.Key("window-pick"),
+		Help:    locale.Key("window-pick-help"),
 		Run: func(ctx context.Context, s windows, _ op.None) (Picked, error) {
 			id, err := s.PickWindow(ctx)
 			return Picked{ID: id}, err
@@ -273,13 +289,13 @@ type iconParams struct {
 func icon(on op.Service[windows]) op.Operation {
 	return op.New(on, op.Spec[windows, iconParams, wmipc.IconImage]{
 		Verb: "icon", Effect: op.Read,
-		Summary:  "Print the icon a window gave itself, as a PNG",
-		Examples: []op.Example{{Args: "7 --size 128 > icon.png", Does: "save the icon of window 7"}},
+		Summary:  locale.Key("window-icon"),
+		Examples: []op.Example{{Args: "7 --size 128 > icon.png", Does: locale.Key("window-icon-example-1")}},
 		Params: func(p *iconParams) []op.Param {
 			p.Size = iconSize
 			return []op.Param{
-				op.Arg("window", &p.Window, "The ID of the window").Completing(action.Windows(on)),
-				op.Flag("size", &p.Size, "The edge in pixels it is wanted at: the image closest to it is printed").Short('s'),
+				op.Arg("window", &p.Window, locale.Key("window-param-id")).Completing(action.Windows(on)),
+				op.Flag("size", &p.Size, locale.Key("window-icon-size")).Short('s'),
 			}
 		},
 		Run: func(ctx context.Context, s windows, p iconParams) (wmipc.IconImage, error) {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/identity"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
@@ -19,7 +20,9 @@ func TestEveryNounIsDeclaredInFull(t *testing.T) {
 	// What an output or a sound device is called elsewhere, and never here.
 	otherWords := regexp.MustCompile(`(?i)\b(monitor|display|sink|source)s?\b`)
 	word := regexp.MustCompile(`^[a-z]+(-[a-z]+)*$`)
-	summary := func(where, text string) {
+	english := func(text locale.Text) string { return locale.In(text, locale.English()) }
+	summary := func(where string, said locale.Text) {
+		text := english(said)
 		if text == "" || strings.HasSuffix(text, ".") || strings.Contains(text, "\n") {
 			t.Errorf("%s: the summary %q is not one line without a full stop", where, text)
 		}
@@ -48,13 +51,13 @@ func TestEveryNounIsDeclaredInFull(t *testing.T) {
 			}
 			params := []string{"json", "help", "yes"}
 			letters := []string{"h", "y"}
-			texts := []string{operation.Summary, operation.Help}
+			texts := []string{english(operation.Summary), english(operation.Help)}
 			optional := false
 			for i := range call.Params {
 				p := &call.Params[i]
 				name(where, p.Name, &params)
 				summary(where+" "+p.Label(), p.Help)
-				texts = append(texts, p.Name, p.Help)
+				texts = append(texts, p.Name, english(p.Help))
 				if p.Shorthand != "" {
 					name(where, p.Shorthand, &letters)
 				}
@@ -76,7 +79,7 @@ func TestEveryNounIsDeclaredInFull(t *testing.T) {
 
 func TestAnAreaIsNamed(t *testing.T) {
 	for _, area := range op.Areas() {
-		if area.String() == "" {
+		if area.Title().In(locale.English()) == "" {
 			t.Errorf("area %d has no name", area)
 		}
 	}

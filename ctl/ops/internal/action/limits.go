@@ -22,7 +22,7 @@ func RequireAllWithin(ctx context.Context, s WindowLister, limits op.Limits) err
 		return err
 	}
 	if past {
-		return op.Errorf(op.Refused, "this can land on any window, and one that is not to be reached is open")
+		return op.Fail(op.Refused, "ctl-error-any-window")
 	}
 	return nil
 }

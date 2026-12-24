@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/action"
 	"github.com/stubbedev/lys/ctl/ops/internal/switched"
@@ -17,8 +18,6 @@ type State struct {
 
 func (s State) view() op.Document { return op.Answer(switched.Value(s.On)) }
 
-const stateHelp = "Without STATE it is printed."
-
 type stateParams struct {
 	windowParams
 
@@ -26,7 +25,7 @@ type stateParams struct {
 }
 
 func (p *stateParams) params(on op.Service[windows]) []op.Param {
-	return []op.Param{switched.Param(&p.State, "Turn it on, off, or to the other of the two"), windowFlag(on, &p.Window)}
+	return []op.Param{switched.Param(&p.State, locale.Key("window-state-state")), windowFlag(on, &p.Window)}
 }
 
 // stated declares an operation that prints or sets a state of a window.
@@ -58,8 +57,8 @@ func onOff(on bool) string {
 func float(on op.Service[windows]) op.Operation {
 	return stated(on, op.Spec[windows, stateParams, State]{
 		Verb:    "float",
-		Summary: "Print or set whether a window floats",
-		Help:    stateHelp,
+		Summary: locale.Key("window-float"),
+		Help:    locale.Key("window-state-help"),
 		Params:  func(p *stateParams) []op.Param { return p.params(on) },
 		Run:     floating,
 	})
@@ -86,14 +85,14 @@ type fullscreenParams struct {
 func fullscreen(on op.Service[windows]) op.Operation {
 	return stated(on, op.Spec[windows, fullscreenParams, State]{
 		Verb:    "fullscreen",
-		Summary: "Print or set whether a window covers its output",
-		Help:    stateHelp,
+		Summary: locale.Key("window-fullscreen"),
+		Help:    locale.Key("window-state-help"),
 		Examples: []op.Example{
-			{Args: "toggle", Does: "make the window fullscreen, or end that"},
-			{Args: "on --fake", Does: "let a video player fill its tile"},
+			{Args: "toggle", Does: locale.Key("window-fullscreen-example-1")},
+			{Args: "on --fake", Does: locale.Key("window-fullscreen-example-2")},
 		},
 		Params: func(p *fullscreenParams) []op.Param {
-			return append(p.params(on), op.Flag("fake", &p.Fake, "Leave the window where it is and only tell it that it is fullscreen"))
+			return append(p.params(on), op.Flag("fake", &p.Fake, locale.Key("window-fullscreen-fake")))
 		},
 		Run: func(ctx context.Context, s windows, p fullscreenParams) (State, error) {
 			holds := func(w wmipc.WindowDetails) bool { return w.Fullscreen }
@@ -110,8 +109,8 @@ func fullscreen(on op.Service[windows]) op.Operation {
 func maximize(on op.Service[windows]) op.Operation {
 	return stated(on, op.Spec[windows, stateParams, State]{
 		Verb:    "maximize",
-		Summary: "Print or set whether a window fills the usable area",
-		Help:    stateHelp + " A maximized window leaves the bars in sight.",
+		Summary: locale.Key("window-maximize"),
+		Help:    locale.Key("window-maximize-help"),
 		Params:  func(p *stateParams) []op.Param { return p.params(on) },
 		Run: func(ctx context.Context, s windows, p stateParams) (State, error) {
 			return change(ctx, s, p, func(w wmipc.WindowDetails) bool { return w.Maximized },
@@ -123,8 +122,8 @@ func maximize(on op.Service[windows]) op.Operation {
 func pin(on op.Service[windows]) op.Operation {
 	return stated(on, op.Spec[windows, stateParams, State]{
 		Verb:    "pin",
-		Summary: "Print or set whether a window stays on every workspace",
-		Help:    stateHelp + " A tiled window floats first.",
+		Summary: locale.Key("window-pin"),
+		Help:    locale.Key("window-pin-help"),
 		Params:  func(p *stateParams) []op.Param { return p.params(on) },
 		Run: func(ctx context.Context, s windows, p stateParams) (State, error) {
 			return change(ctx, s, p, func(w wmipc.WindowDetails) bool { return w.Pinned },
@@ -136,8 +135,8 @@ func pin(on op.Service[windows]) op.Operation {
 func swallow(on op.Service[windows]) op.Operation {
 	return stated(on, op.Spec[windows, stateParams, State]{
 		Verb:    "swallow",
-		Summary: "Print or set whether a window hides its terminal",
-		Help:    stateHelp + " It is on for a window shown in place of the terminal it was started from.",
+		Summary: locale.Key("window-swallow"),
+		Help:    locale.Key("window-swallow-help"),
 		Params:  func(p *stateParams) []op.Param { return p.params(on) },
 		Run:     swallowing,
 	})

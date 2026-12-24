@@ -12,8 +12,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/mail/answer"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
@@ -58,34 +60,45 @@ func messagesOf(summaries []mailapi.Summary, err error) ([]Message, error) {
 	return messages, nil
 }
 
-func (m Message) state() string {
-	var words []string
+func (m Message) state() states {
+	var words states
 	for _, w := range []struct {
 		is   bool
-		word string
-	}{{m.Unread, "unread"}, {m.Flagged, "flagged"}, {m.Attachments, "attachments"}} {
+		word locale.Key
+	}{{m.Unread, "mail-unread"}, {m.Flagged, "mail-flagged"}, {m.Attachments, "mail-attachments"}} {
 		if w.is {
 			words = append(words, w.word)
 		}
+	}
+	return words
+}
+
+// states is what is true of a message, word by word.
+type states []locale.Key
+
+func (s states) In(l *i18n.Loader) string {
+	words := make([]string, len(s))
+	for i, word := range s {
+		words[i] = word.In(l)
 	}
 	return strings.Join(words, ", ")
 }
 
 var messageFields = op.Fields[Message]{
-	{Label: "Message", Value: func(m Message) op.Value { return op.Count(m.ID) }},
-	{Label: "Date", Value: func(m Message) op.Value { return op.Time(m.Date.Local()) }},
-	{Label: "From", Value: func(m Message) op.Value { return op.Text(answer.DisplayName(m.From)) }},
-	{Label: "Subject", Value: func(m Message) op.Value { return op.Text(m.Subject) }},
-	{Label: "State", Value: func(m Message) op.Value { return op.Text(m.state()).In(op.Muted) }},
+	{Label: "mail-label-message", Value: func(m Message) op.Value { return op.Count(m.ID) }},
+	{Label: "ctl-label-date", Value: func(m Message) op.Value { return op.Time(m.Date.Local()) }},
+	{Label: "mail-label-from", Value: func(m Message) op.Value { return op.Text(answer.DisplayName(m.From)) }},
+	{Label: "mail-label-subject", Value: func(m Message) op.Value { return op.Text(m.Subject) }},
+	{Label: "ctl-label-state", Value: func(m Message) op.Value { return op.Message(m.state()).In(op.Muted) }},
 }
 
-const messageHelp = "The number of a message, as list and search show it"
+const messageHelp locale.Key = "mail-param-message"
 
 func messageParam(on op.Service[mailbox], param op.Param) op.Param {
 	return param.Completing(named.Completing(on, func(ctx context.Context, m mailbox) ([]Message, error) {
 		return messagesOf(m.Inboxes(ctx, mailapi.Filter{}, mailapi.Cursor{}, defaultLimit))
 	}, func(m Message) op.Candidate {
-		return op.Candidate{Value: strconv.FormatInt(m.ID, 10), Help: answer.DisplayName(m.From) + ": " + m.Subject}
+		return op.Candidate{Value: strconv.FormatInt(m.ID, 10), Help: locale.Verbatim(answer.DisplayName(m.From) + ": " + m.Subject)}
 	}))
 }
 
@@ -99,17 +112,17 @@ type pageParams struct {
 
 func (p *pageParams) params(on op.Service[mailbox]) []op.Param {
 	return append([]op.Param{
-		op.Flag("unread", &p.Unread, "Only unread messages").Short('u'),
-		op.Flag("flagged", &p.Flagged, "Only flagged messages").Short('f'),
-		op.Flag("attachments", &p.Attachments, "Only messages with attachments"),
+		op.Flag("unread", &p.Unread, locale.Key("mail-param-unread")).Short('u'),
+		op.Flag("flagged", &p.Flagged, locale.Key("mail-param-flagged")).Short('f'),
+		op.Flag("attachments", &p.Attachments, locale.Key("mail-param-attachments")),
 	}, p.span(on)...)
 }
 
 func (p *pageParams) span(on op.Service[mailbox]) []op.Param {
 	p.Limit = defaultLimit
 	return []op.Param{
-		messageParam(on, op.Flag("before", &p.Before, "Only messages older than this one, to go on where a list ended")),
-		op.Flag("limit", &p.Limit, "How many messages to list, at most 500").Short('n'),
+		messageParam(on, op.Flag("before", &p.Before, locale.Key("mail-param-before"))),
+		op.Flag("limit", &p.Limit, locale.Key("mail-param-limit")).Short('n'),
 	}
 }
 
@@ -139,22 +152,22 @@ type listParams struct {
 func list(on op.Service[mailbox]) op.Operation {
 	return op.New(on, op.Spec[mailbox, listParams, []Message]{
 		Verb: "list", Effect: op.Read,
-		Summary: "List the newest messages of the inboxes, or of a folder",
+		Summary: locale.Key("mail-list"),
 		Examples: []op.Example{
-			{Args: "--unread", Does: "list the unread messages of every inbox"},
-			{Args: "archive --account work -n 50", Does: "list the newest 50 messages of one account's archive"},
-			{Args: "--before 4711", Does: "list the messages after the one that a list ended with"},
+			{Args: "--unread", Does: locale.Key("mail-list-example-1")},
+			{Args: "archive --account work -n 50", Does: locale.Key("mail-list-example-2")},
+			{Args: "--before 4711", Does: locale.Key("mail-list-example-3")},
 		},
 		Params: func(p *listParams) []op.Param {
 			return append([]op.Param{
-				folderParam(on, op.OptionalArg("folder", &p.Folder, "The name of a folder, or its role such as archive or sent"), &p.Account),
+				folderParam(on, op.OptionalArg("folder", &p.Folder, locale.Key("mail-list-folder")), &p.Account),
 				accountParam(on, op.Flag("account", &p.Account, accountHelp).Short('a')),
 			}, p.params(on)...)
 		},
 		Run: func(ctx context.Context, m mailbox, p listParams) ([]Message, error) {
 			return messagesOf(pageOf(ctx, m, p))
 		},
-		View: messageFields.Table("There are no messages.", nil),
+		View: messageFields.Table(locale.Key("mail-list-empty"), nil),
 	})
 }
 
@@ -188,23 +201,23 @@ type searchParams struct {
 func search(on op.Service[mailbox]) op.Operation {
 	return op.New(on, op.Spec[mailbox, searchParams, []Message]{
 		Verb: "search", Effect: op.Read,
-		Summary: "List the messages that hold some words, newest first",
-		Help:    "Every word must be in the message, in whole.",
+		Summary: locale.Key("mail-search"),
+		Help:    locale.Key("mail-search-help"),
 		Params: func(p *searchParams) []op.Param {
-			return append([]op.Param{op.Arg("words", &p.Terms, "What to look for")}, p.params(on)...)
+			return append([]op.Param{op.Arg("words", &p.Terms, locale.Key("mail-search-words"))}, p.params(on)...)
 		},
 		Run: func(ctx context.Context, m mailbox, p searchParams) ([]Message, error) {
 			return messagesOf(m.Search(ctx, strings.Join(p.Terms, " "), p.filter(), p.Before, p.Limit))
 		},
-		View: messageFields.Table("No message holds that.", nil),
+		View: messageFields.Table(locale.Key("mail-search-empty"), nil),
 	})
 }
 
 func thread(on op.Service[mailbox]) op.Operation {
 	return op.New(on, op.Spec[mailbox, int64, []Message]{
 		Verb: "thread", Effect: op.Read,
-		Summary: "List the messages of the conversation a message is in",
-		Help:    "The first 100 are listed.",
+		Summary: locale.Key("mail-thread"),
+		Help:    locale.Say("mail-thread-help", locale.Int("limit", threadLimit)),
 		Params: func(message *int64) []op.Param {
 			return []op.Param{messageParam(on, op.Arg("message", message, messageHelp))}
 		},
@@ -215,7 +228,7 @@ func thread(on op.Service[mailbox]) op.Operation {
 			}
 			return messagesOf(m.Thread(ctx, envelope.Thread, threadLimit))
 		},
-		View: messageFields.Table("There are no messages.", nil),
+		View: messageFields.Table(locale.Key("mail-list-empty"), nil),
 	})
 }
 
@@ -256,12 +269,12 @@ type Letter struct {
 }
 
 var envelopeFields = op.Fields[Envelope]{
-	{Label: "From", Value: func(e Envelope) op.Value { return op.Text(mailto.Format([]mailapi.Address{e.From})) }},
-	{Label: "To", Value: func(e Envelope) op.Value { return op.Text(mailto.Format(e.To)) }},
-	{Label: "Cc", Value: func(e Envelope) op.Value { return op.Text(mailto.Format(e.Cc)) }},
-	{Label: "Date", Value: func(e Envelope) op.Value { return op.Time(e.Date.Local()) }},
-	{Label: "Folder", Value: func(e Envelope) op.Value { return op.Text(e.Account + "/" + e.Folder).In(op.Muted) }},
-	{Label: "Subject", Value: func(e Envelope) op.Value { return op.Text(e.Subject) }},
+	{Label: "mail-label-from", Value: func(e Envelope) op.Value { return op.Text(mailto.Format([]mailapi.Address{e.From})) }},
+	{Label: "mail-label-to", Value: func(e Envelope) op.Value { return op.Text(mailto.Format(e.To)) }},
+	{Label: "mail-label-cc", Value: func(e Envelope) op.Value { return op.Text(mailto.Format(e.Cc)) }},
+	{Label: "ctl-label-date", Value: func(e Envelope) op.Value { return op.Time(e.Date.Local()) }},
+	{Label: "ctl-label-folder", Value: func(e Envelope) op.Value { return op.Text(e.Account + "/" + e.Folder).In(op.Muted) }},
+	{Label: "mail-label-subject", Value: func(e Envelope) op.Value { return op.Text(e.Subject) }},
 }
 
 func (l Letter) view() op.Document {
@@ -273,20 +286,20 @@ func attached(attachments []mailapi.Attachment) op.Document {
 	if len(attachments) == 0 {
 		return nil
 	}
-	return attachmentFields.Table("", nil)(attachments)
+	return attachmentFields.Table(nil, nil)(attachments)
 }
 
 var attachmentFields = op.Fields[mailapi.Attachment]{
-	{Label: "Part", Value: func(a mailapi.Attachment) op.Value { return op.Text(a.Part) }},
-	{Label: "Attachment", Value: func(a mailapi.Attachment) op.Value { return op.Text(shelf.FileName(a.Name, a.Part)) }},
-	{Label: "Size", Value: func(a mailapi.Attachment) op.Value { return op.Bytes(uint64(max(a.Size, 0))) }},
+	{Label: "mail-label-part", Value: func(a mailapi.Attachment) op.Value { return op.Text(a.Part) }},
+	{Label: "mail-label-attachment", Value: func(a mailapi.Attachment) op.Value { return op.Text(shelf.FileName(a.Name, a.Part)) }},
+	{Label: "ctl-label-size", Value: func(a mailapi.Attachment) op.Value { return op.Bytes(uint64(max(a.Size, 0))) }},
 }
 
 func show(on op.Service[mailbox]) op.Operation {
 	return op.New(on, op.Spec[mailbox, int64, Letter]{
 		Verb: "show", Effect: op.Read,
-		Summary: "Print a message",
-		Help:    "It is printed as text, also when it was sent as a web page. An unread message stays unread.",
+		Summary: locale.Key("mail-show"),
+		Help:    locale.Key("mail-show-help"),
 		Params: func(message *int64) []op.Param {
 			return []op.Param{messageParam(on, op.Arg("message", message, messageHelp))}
 		},
@@ -305,7 +318,7 @@ func show(on op.Service[mailbox]) op.Operation {
 func envelope(on op.Service[mailbox]) op.Operation {
 	return op.New(on, op.Spec[mailbox, int64, Envelope]{
 		Verb: "envelope", Effect: op.Read,
-		Summary: "Print who sent a message, to whom, when and about what",
+		Summary: locale.Key("mail-envelope"),
 		Params: func(message *int64) []op.Param {
 			return []op.Param{messageParam(on, op.Arg("message", message, messageHelp))}
 		},
@@ -329,12 +342,12 @@ type Displayed struct {
 func display(on op.Service[mailbox]) op.Operation {
 	return op.New(on, op.Spec[mailbox, displayParams, Displayed]{
 		Verb: "display", Effect: op.Read,
-		Summary: "Print a message as the mail client shows it, headers and all",
-		Help:    "Scripts are taken out of it. The pictures it shows from the web are left out unless they are asked for, which tells the sender that the message was read.",
+		Summary: locale.Key("mail-display"),
+		Help:    locale.Key("mail-display-help"),
 		Params: func(p *displayParams) []op.Param {
 			return []op.Param{
 				messageParam(on, op.Arg("message", &p.Message, messageHelp)),
-				op.Flag("remote", &p.Remote, "Fetch the pictures it shows from the web"),
+				op.Flag("remote", &p.Remote, locale.Key("mail-display-remote")),
 			}
 		},
 		Run: func(ctx context.Context, m mailbox, p displayParams) (Displayed, error) {
@@ -366,9 +379,9 @@ func content(f *os.File, err error) (op.Content, error) {
 func raw(on op.Service[mailbox]) op.Operation {
 	return op.New(on, op.Spec[mailbox, int64, op.Content]{
 		Verb: "raw", Effect: op.Read,
-		Summary:  "Print a message as it was sent, headers and all",
-		Help:     op.ContentHelp,
-		Examples: []op.Example{{Args: "4711 > message.eml", Does: "keep a message as a file"}},
+		Summary:  locale.Key("mail-raw"),
+		Help:     locale.Key("mail-raw-help"),
+		Examples: []op.Example{{Args: "4711 > message.eml", Does: locale.Key("mail-raw-example-1")}},
 		Params: func(message *int64) []op.Param {
 			return []op.Param{messageParam(on, op.Arg("message", message, messageHelp))}
 		},
@@ -395,9 +408,9 @@ func (a Attachment) Picture() (image []byte, beside any, err error) {
 func attachment(on op.Service[mailbox]) op.Operation {
 	return op.New(on, op.Spec[mailbox, attachmentParams, Attachment]{
 		Verb: "attachment", Effect: op.Read,
-		Summary:  "Print what an attachment holds",
-		Help:     op.ContentHelp,
-		Examples: []op.Example{{Args: "4711 2 > report.pdf", Does: "keep an attachment as a file"}},
+		Summary:  locale.Key("mail-attachment"),
+		Help:     locale.Key("mail-attachment-help"),
+		Examples: []op.Example{{Args: "4711 2 > report.pdf", Does: locale.Key("mail-attachment-example-1")}},
 		Params: func(p *attachmentParams) []op.Param {
 			return []op.Param{
 				messageParam(on, op.Arg("message", &p.Message, messageHelp)),
@@ -412,13 +425,18 @@ func attachment(on op.Service[mailbox]) op.Operation {
 	})
 }
 
-const partHelp = "The part of an attachment, as show prints it"
+const (
+	partHelp    locale.Key = "mail-param-part"
+	anyPartHelp locale.Key = "mail-param-any-part"
+)
 
 func partParam(on op.Service[mailbox], param op.Param, message *int64) op.Param {
 	return param.Completing(named.Completing(on, func(ctx context.Context, m mailbox) ([]mailapi.Attachment, error) {
 		body, err := m.Body(ctx, *message)
 		return body.Attachments, err
-	}, func(a mailapi.Attachment) op.Candidate { return op.Candidate{Value: a.Part, Help: a.Name} }))
+	}, func(a mailapi.Attachment) op.Candidate {
+		return op.Candidate{Value: a.Part, Help: locale.Verbatim(a.Name)}
+	}))
 }
 
 type saveParams struct {
@@ -435,24 +453,24 @@ type Saved struct {
 }
 
 var savedFields = op.Fields[Saved]{
-	{Label: "File", Value: func(s Saved) op.Value { return op.Text(s.Path) }},
-	{Label: "Size", Value: func(s Saved) op.Value { return op.Bytes(uint64(max(s.Size, 0))) }},
+	{Label: "ctl-label-file", Value: func(s Saved) op.Value { return op.Text(s.Path) }},
+	{Label: "ctl-label-size", Value: func(s Saved) op.Value { return op.Bytes(uint64(max(s.Size, 0))) }},
 }
 
 func save(on op.Service[mailbox]) op.Operation {
 	return op.New(on, op.Spec[mailbox, saveParams, []Saved]{
 		Verb: "save", Effect: op.Write,
-		Summary: "Save the attachments of a message as files",
-		Help:    "A file that is there already is kept, and the attachment gets a number after its name.",
+		Summary: locale.Key("mail-save"),
+		Help:    locale.Key("mail-save-help"),
 		Examples: []op.Example{
-			{Args: "4711 --into ~/Documents", Does: "save every attachment there"},
-			{Args: "4711 2", Does: "save one attachment here"},
+			{Args: "4711 --into ~/Documents", Does: locale.Key("mail-save-example-1")},
+			{Args: "4711 2", Does: locale.Key("mail-save-example-2")},
 		},
 		Params: func(p *saveParams) []op.Param {
 			return []op.Param{
 				messageParam(on, op.Arg("message", &p.Message, messageHelp)),
-				partParam(on, op.OptionalArg("part", &p.Parts, partHelp+"; every attachment unless given"), &p.Message),
-				op.Flag("into", &p.Into, "The folder to save to, the current one unless given"),
+				partParam(on, op.OptionalArg("part", &p.Parts, anyPartHelp), &p.Message),
+				op.Flag("into", &p.Into, locale.Key("mail-save-into")),
 			}
 		},
 		Files: func(ctx context.Context, m mailbox, p saveParams) (op.Files, error) {
@@ -464,7 +482,7 @@ func save(on op.Service[mailbox]) op.Operation {
 			return op.Files{Changes: paths}, err
 		},
 		Run:  saveAttachments,
-		View: savedFields.Table("Nothing was saved.", nil),
+		View: savedFields.Table(locale.Key("mail-save-empty"), nil),
 	})
 }
 
@@ -480,17 +498,17 @@ func (p saveParams) chosen(ctx context.Context, m mailbox) (chosen []mailapi.Att
 		for _, part := range p.Parts {
 			i := slices.IndexFunc(body.Attachments, func(a mailapi.Attachment) bool { return a.Part == part })
 			if i < 0 {
-				return nil, "", fmt.Errorf("message %d has no attachment %q", p.Message, part)
+				return nil, "", locale.Fail("mail-error-no-attachment", locale.Int("message", p.Message), locale.Str("part", strconv.Quote(part)))
 			}
 			chosen = append(chosen, body.Attachments[i])
 		}
 	}
 	if len(chosen) == 0 {
-		return nil, "", fmt.Errorf("message %d has no attachments", p.Message)
+		return nil, "", locale.Fail("mail-error-no-attachments", locale.Int("message", p.Message))
 	}
 	into, err = filepath.Abs(string(p.Into))
 	if err != nil {
-		return nil, "", fmt.Errorf("find the folder to save to: %w", err)
+		return nil, "", locale.Wrap(err, "mail-error-find-folder")
 	}
 	return chosen, into, nil
 }
@@ -517,11 +535,11 @@ func saveAttachment(ctx context.Context, m mailbox, message int64, a mailapi.Att
 	defer func() { _ = data.Close() }()
 	out, err := createNew(into, shelf.FileName(a.Name, a.Part))
 	if err != nil {
-		return Saved{}, fmt.Errorf("save an attachment: %w", err)
+		return Saved{}, locale.Wrap(err, "mail-error-save")
 	}
 	size, err := io.Copy(out, data)
 	if err = errors.Join(err, out.Close()); err != nil {
-		return Saved{}, errors.Join(fmt.Errorf("save the attachment %s: %w", out.Name(), err), os.Remove(out.Name()))
+		return Saved{}, errors.Join(locale.Wrap(err, "mail-error-save-file", locale.Str("file", out.Name())), os.Remove(out.Name()))
 	}
 	return Saved{Path: out.Name(), Part: a.Part, Type: a.Type, Size: size}, nil
 }

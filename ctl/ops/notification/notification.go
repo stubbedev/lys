@@ -5,13 +5,13 @@ package notification
 import (
 	"context"
 	"errors"
-	"fmt"
 	"iter"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/distinct"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
@@ -28,7 +28,7 @@ func noun(on op.Service[notifications]) op.Noun {
 	return op.Noun{
 		Name:    "notification",
 		Area:    op.Media,
-		Summary: "The notifications, and do-not-disturb",
+		Summary: locale.Key("notification-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{
 				list(on), show(on), status(on), create(on), ask(on),
@@ -63,7 +63,7 @@ func notificationOf(e notificationsipc.Entry) Notification {
 }
 
 func (n Notification) candidate() op.Candidate {
-	return op.Candidate{Value: strconv.FormatUint(uint64(n.ID), 10), Help: n.App + ": " + n.Summary}
+	return op.Candidate{Value: strconv.FormatUint(uint64(n.ID), 10), Help: locale.Verbatim(n.App + ": " + n.Summary)}
 }
 
 func (n Notification) buttons() string {
@@ -76,17 +76,17 @@ func (n Notification) buttons() string {
 
 func notificationFields() op.Fields[Notification] {
 	return op.Fields[Notification]{
-		{Label: "ID", Value: func(n Notification) op.Value { return op.Count(n.ID) }},
-		{Label: "Arrived", Value: func(n Notification) op.Value { return op.Time(n.Arrived.Local()) }},
-		{Label: "App", Value: func(n Notification) op.Value { return op.Text(n.App).In(op.Muted) }},
-		{Label: "Summary", Value: func(n Notification) op.Value { return op.Text(n.Summary) }},
+		{Label: "ctl-label-id", Value: func(n Notification) op.Value { return op.Count(n.ID) }},
+		{Label: "notification-label-arrived", Value: func(n Notification) op.Value { return op.Time(n.Arrived.Local()) }},
+		{Label: "ctl-label-app", Value: func(n Notification) op.Value { return op.Text(n.App).In(op.Muted) }},
+		{Label: "notification-label-summary", Value: func(n Notification) op.Value { return op.Text(n.Summary) }},
 	}
 }
 
 func (n Notification) details() op.Document {
 	return append(notificationFields(),
-		op.Field[Notification]{Label: "Body", Value: func(n Notification) op.Value { return op.Text(n.Body) }},
-		op.Field[Notification]{Label: "Actions", Value: func(n Notification) op.Value { return op.Text(n.buttons()) }},
+		op.Field[Notification]{Label: "notification-label-body", Value: func(n Notification) op.Value { return op.Text(n.Body) }},
+		op.Field[Notification]{Label: "notification-label-actions", Value: func(n Notification) op.Value { return op.Text(n.buttons()) }},
 	).Record(n)
 }
 
@@ -104,20 +104,20 @@ const defaultLimit = 20
 func list(on op.Service[notifications]) op.Operation {
 	return op.New(on, op.Spec[notifications, listParams, []Notification]{
 		Verb: "list", Effect: op.Read,
-		Summary:  "List the notifications that arrived, newest first",
-		Help:     "One that an app sends as transient shows once, and is not remembered.",
-		Examples: []op.Example{{Args: "--match invoice -n 5", Does: "list the last five that mention an invoice"}},
+		Summary:  locale.Key("notification-list"),
+		Help:     locale.Key("notification-list-help"),
+		Examples: []op.Example{{Args: "--match invoice -n 5", Does: locale.Key("notification-list-example-1")}},
 		Params: func(p *listParams) []op.Param {
 			p.Limit = defaultLimit
 			return []op.Param{
-				op.Flag("limit", &p.Limit, "How many notifications to list").Short('n'),
-				op.Flag("match", &p.Match, "List only those with this text in their app, summary or body, in any case").Short('m'),
+				op.Flag("limit", &p.Limit, locale.Key("notification-list-limit")).Short('n'),
+				op.Flag("match", &p.Match, locale.Key("notification-list-match")).Short('m'),
 			}
 		},
 		Run: func(ctx context.Context, n notifications, p listParams) ([]Notification, error) {
 			return newest(ctx, n, p)
 		},
-		View: notificationFields().Table("There are no notifications.", nil),
+		View: notificationFields().Table(locale.Key("notification-list-empty"), nil),
 	})
 }
 
@@ -157,10 +157,10 @@ func find(ctx context.Context, n notifications, id uint32) (Notification, error)
 			return notificationOf(e), nil
 		}
 	}
-	return Notification{}, fmt.Errorf("there is no notification %d", id)
+	return Notification{}, locale.Fail("notification-error-no-notification", locale.Str("id", strconv.FormatUint(uint64(id), 10)))
 }
 
-const idHelp = "The ID of a notification, as list shows it"
+const idHelp locale.Key = "notification-param-id"
 
 func completing(on op.Service[notifications]) func(context.Context) ([]op.Candidate, error) {
 	return named.Completing(on, func(ctx context.Context, n notifications) ([]Notification, error) {
@@ -171,7 +171,7 @@ func completing(on op.Service[notifications]) func(context.Context) ([]op.Candid
 func show(on op.Service[notifications]) op.Operation {
 	return op.New(on, op.Spec[notifications, uint32, Notification]{
 		Verb: "show", Effect: op.Read,
-		Summary: "Show a notification in full, with its actions",
+		Summary: locale.Key("notification-show"),
 		Params: func(id *uint32) []op.Param {
 			return []op.Param{op.Arg("id", id, idHelp).Completing(completing(on))}
 		},
@@ -188,17 +188,17 @@ type invokeParams struct {
 func invoke(on op.Service[notifications]) op.Operation {
 	return op.New(on, op.Spec[notifications, invokeParams, op.None]{
 		Verb: "invoke", Effect: op.Write,
-		Summary:  "Pick an action of a notification, as a press on its button does",
-		Help:     "The app that sent it has to be running still. " + notifymodel.DefaultActionID + " is a click on the notification itself.",
-		Examples: []op.Example{{Args: "12 " + notifymodel.DefaultActionID, Does: "open what notification 12 is about"}},
+		Summary:  locale.Key("notification-invoke"),
+		Help:     locale.Say("notification-invoke-help", locale.Str("default", notifymodel.DefaultActionID)),
+		Examples: []op.Example{{Args: "12 " + notifymodel.DefaultActionID, Does: locale.Key("notification-invoke-example-1")}},
 		Params: func(p *invokeParams) []op.Param {
 			return []op.Param{
 				op.Arg("id", &p.ID, idHelp).Completing(completing(on)),
-				op.Arg("action", &p.Action, "The key of the action, as show prints it").Completing(
+				op.Arg("action", &p.Action, locale.Key("notification-invoke-action")).Completing(
 					named.Completing(on, func(ctx context.Context, n notifications) ([]Action, error) {
 						found, err := find(ctx, n, p.ID)
 						return found.Actions, err
-					}, func(a Action) op.Candidate { return op.Candidate{Value: a.Key, Help: a.Label} })),
+					}, func(a Action) op.Candidate { return op.Candidate{Value: a.Key, Help: locale.Verbatim(a.Label)} })),
 			}
 		},
 		Run: func(ctx context.Context, n notifications, p invokeParams) (op.None, error) {
@@ -213,7 +213,7 @@ type dismissParams struct{ IDs []uint32 }
 func dismiss(on op.Service[notifications]) op.Operation {
 	return op.New(on, op.Spec[notifications, dismissParams, op.None]{
 		Verb: "dismiss", Effect: op.Write,
-		Summary: "Close notifications and forget them",
+		Summary: locale.Key("notification-dismiss"),
 		Params: func(p *dismissParams) []op.Param {
 			return []op.Param{op.Arg("id", &p.IDs, idHelp).Completing(completing(on))}
 		},
@@ -233,8 +233,8 @@ func dismiss(on op.Service[notifications]) op.Operation {
 func clearAll(on op.Service[notifications]) op.Operation {
 	return op.New(on, op.Spec[notifications, op.None, op.None]{
 		Verb: "clear", Effect: op.Destructive,
-		Summary: "Close every notification and forget them",
-		Confirm: func(op.None) string { return "Forget every notification for good?" },
+		Summary: locale.Key("notification-clear"),
+		Confirm: func(op.None) locale.Text { return locale.Key("notification-clear-confirm") },
 		Run: func(ctx context.Context, n notifications, _ op.None) (op.None, error) {
 			return op.None{}, n.Clear(ctx)
 		},
@@ -276,7 +276,7 @@ func (d DoNotDisturb) view() op.Document {
 	if d.Until == nil {
 		return op.Answer(switched.Value(d.On))
 	}
-	return op.Answer(switched.Value(d.On), op.Text("until"), d.until())
+	return op.Answer(switched.Value(d.On), op.Message(locale.Key("notification-until")), d.until())
 }
 
 func statusOf(s notificationsipc.Status) Status {
@@ -287,17 +287,17 @@ func statusOf(s notificationsipc.Status) Status {
 }
 
 var statusFields = op.Fields[Status]{
-	{Label: "Notifications", Value: func(s Status) op.Value { return op.Count(s.Count) }},
-	{Label: "On screen", Value: func(s Status) op.Value { return op.Count(s.Popups) }},
-	{Label: "Do not disturb", Value: func(s Status) op.Value { return switched.Value(s.On) }},
-	{Label: "Because", Value: func(s Status) op.Value { return op.Text(s.Reason).In(op.Muted) }},
-	{Label: "Until", Value: func(s Status) op.Value { return s.until() }},
+	{Label: "notification-label-notifications", Value: func(s Status) op.Value { return op.Count(s.Count) }},
+	{Label: "notification-label-on-screen", Value: func(s Status) op.Value { return op.Count(s.Popups) }},
+	{Label: "notification-label-dnd", Value: func(s Status) op.Value { return switched.Value(s.On) }},
+	{Label: "notification-label-because", Value: func(s Status) op.Value { return op.Text(s.Reason).In(op.Muted) }},
+	{Label: "notification-label-until", Value: func(s Status) op.Value { return s.until() }},
 }
 
 func status(on op.Service[notifications]) op.Operation {
 	return op.New(on, op.Spec[notifications, op.None, Status]{
 		Verb: "status", Effect: op.Read,
-		Summary: "Show how many notifications there are, and do-not-disturb",
+		Summary: locale.Key("notification-status"),
 		Run: func(ctx context.Context, n notifications, _ op.None) (Status, error) {
 			now, err := n.Status(ctx)
 			return statusOf(now), err
@@ -314,17 +314,17 @@ type dndParams struct {
 func dnd(on op.Service[notifications]) op.Operation {
 	return op.New(on, op.Spec[notifications, dndParams, DoNotDisturb]{
 		Verb: "dnd", Effect: op.Write,
-		Summary: "Print, set or toggle do-not-disturb",
-		Help:    "While it is on, notifications are remembered without being shown.",
+		Summary: locale.Key("notification-dnd"),
+		Help:    locale.Key("notification-dnd-help"),
 		Examples: []op.Example{
-			{Args: "toggle", Does: "turn it on, or off if it is on"},
-			{Args: "--until 17:30", Does: "turn it on until half past five"},
-			{Args: "--until 45m", Does: "turn it on for 45 minutes"},
+			{Args: "toggle", Does: locale.Key("notification-dnd-example-1")},
+			{Args: "--until 17:30", Does: locale.Key("notification-dnd-example-2")},
+			{Args: "--until 45m", Does: locale.Key("notification-dnd-example-3")},
 		},
 		Params: func(p *dndParams) []op.Param {
 			return []op.Param{
-				switched.Param(&p.State, "Whether to be left alone, instead of printing it"),
-				op.Flag("until", &p.Until, "Turn it on until a time of day such as 17:30, or for a while such as 1h").Short('u'),
+				switched.Param(&p.State, locale.Key("notification-dnd-state")),
+				op.Flag("until", &p.Until, locale.Key("notification-dnd-until")).Short('u'),
 			}
 		},
 		Run:  setDnd,
@@ -336,11 +336,11 @@ func setDnd(ctx context.Context, n notifications, p dndParams) (DoNotDisturb, er
 	switch {
 	case p.Until != nil:
 		if p.State != nil && *p.State != op.On {
-			return DoNotDisturb{}, op.Errorf(op.Misused, "a time to end at turns do-not-disturb on, which goes with no other state than %s", op.On)
+			return DoNotDisturb{}, op.Fail(op.Misused, "notification-error-until-state", locale.Str("on", string(op.On)))
 		}
 		until, err := notifypolicy.ParseUntil(*p.Until, n.Now())
 		if err != nil {
-			return DoNotDisturb{}, op.Errorf(op.Misused, "%w", err)
+			return DoNotDisturb{}, op.Kinded(op.Misused, err)
 		}
 		return DoNotDisturb{On: true, Until: &until}, n.SetDndUntil(ctx, until)
 	case p.State == nil:
@@ -358,7 +358,7 @@ func setDnd(ctx context.Context, n notifications, p dndParams) (DoNotDisturb, er
 func watch(on op.Service[notifications]) op.Operation {
 	return op.Watch(on, op.WatchSpec[notifications, op.None, Status]{
 		Verb:    "watch",
-		Summary: "Print what status shows now, and whenever that changes",
+		Summary: locale.Key("notification-watch"),
 		Run: func(ctx context.Context, n notifications, _ op.None) iter.Seq2[Status, error] {
 			return distinct.Of(n.Follow(ctx), statusOf)
 		},
@@ -369,8 +369,8 @@ func watch(on op.Service[notifications]) op.Operation {
 func incoming(on op.Service[notifications]) op.Operation {
 	return op.Watch(on, op.WatchSpec[notifications, op.None, Notification]{
 		Verb:    "incoming",
-		Summary: "Print each notification that arrives",
-		Help:    "One that replaces another is printed as well, under the same ID, but none that an app sends as transient.",
+		Summary: locale.Key("notification-incoming"),
+		Help:    locale.Key("notification-incoming-help"),
 		Run: func(ctx context.Context, n notifications, _ op.None) iter.Seq2[Notification, error] {
 			return func(yield func(Notification, error) bool) {
 				for e, err := range n.Incoming(ctx) {

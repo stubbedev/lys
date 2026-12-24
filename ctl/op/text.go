@@ -8,6 +8,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/stubbedev/lys/ctl/locale"
 )
 
 // JSON is what a frontend writes of a Result's Data, or of arguments, for a
@@ -15,7 +17,7 @@ import (
 func JSON(data any, options ...json.Options) (jsontext.Value, error) {
 	text, err := json.Marshal(data, append([]json.Options{json.Deterministic(true), jsontext.AllowInvalidUTF8(true)}, options...)...)
 	if err != nil {
-		return nil, fmt.Errorf("write the result as JSON: %w", err)
+		return nil, locale.Wrap(err, "ctl-error-write-json")
 	}
 	return escape(text), nil
 }
@@ -33,9 +35,6 @@ type Content struct {
 	Text string `json:"text,omitzero"`
 	Data []byte `json:"data,omitzero"`
 }
-
-// ContentHelp says of an operation how it prints a Content.
-const ContentHelp = "It is printed byte for byte. In JSON it is text, or base64 data when it is no UTF-8 text."
 
 // ContentOf is data, as a text when it is one.
 func ContentOf(data []byte) Content {

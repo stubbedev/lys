@@ -20,11 +20,9 @@ func TestLinksOnlyItsClient(t *testing.T) {
 		"lib/atomicfile",
 		"lib/filemagic",
 		"lib/fileuri",
-		"lib/i18n",
 		"lib/isolation",
 		"lib/mediatype",
 		"lib/portalrequest",
-		"lib/posixlocale",
 		"lib/systemd1",
 		"lib/urischeme",
 	)

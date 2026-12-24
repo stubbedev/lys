@@ -1,6 +1,10 @@
 package op
 
-import "context"
+import (
+	"context"
+
+	"github.com/stubbedev/lys/ctl/locale"
+)
 
 // Scope is a kind of thing that whoever runs an operation may be kept off.
 type Scope string
@@ -30,7 +34,24 @@ func (l Limits) Require(scope Scope, name string) error {
 	if l(scope, name) {
 		return nil
 	}
-	return Errorf(Failed, "unknown %s: %s", scope, name)
+	return Fail(Failed, scope.unknown(), locale.Str("name", name))
+}
+
+// unknown is the message of a name in the scope that is not there.
+func (s Scope) unknown() locale.Key {
+	switch s {
+	case Account:
+		return "ctl-error-unknown-account"
+	case Folder:
+		return "ctl-error-unknown-folder"
+	case App:
+		return "ctl-error-unknown-app"
+	case Path, Tree:
+		return "ctl-error-unknown-path"
+	case LauncherRow:
+		return "ctl-error-unknown-launcher-row"
+	}
+	panic("op: no scope " + string(s))
 }
 
 type limitsKey struct{}

@@ -2,9 +2,10 @@ package idle
 
 import (
 	"context"
-	"fmt"
+	"strconv"
 	"time"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 )
@@ -27,15 +28,15 @@ func (l *length) UnmarshalText(text []byte) error {
 		lasting, err = time.ParseDuration(s + "m")
 	}
 	if err != nil {
-		return fmt.Errorf("%q is neither a length such as 90, 30m or 1h30m nor %s", s, forever)
+		return locale.Fail("idle-error-length", locale.Str("value", strconv.Quote(s)), locale.Str("forever", forever))
 	}
 	parsed, err := inhibitduration.Lasting(lasting)
 	*l = length{parsed}
 	return err
 }
 
-func lengthArg(into **length, help string) op.Param {
+func lengthArg(into **length, help locale.Text) op.Param {
 	return op.OptionalArg("duration", into, help).Completing(func(context.Context) ([]op.Candidate, error) {
-		return []op.Candidate{{Value: forever, Help: "until it is turned off"}}, nil
+		return []op.Candidate{{Value: forever, Help: locale.Key("idle-until-off")}}, nil
 	})
 }

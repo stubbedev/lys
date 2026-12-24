@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -59,7 +60,7 @@ func running(b *bus, ctx context.Context) (*dbus.Conn, error) {
 // Identity is how errors call a service: its name, and the program that
 // runs it.
 type Identity struct {
-	Name     string
+	Name     locale.Text
 	Provider string
 }
 
@@ -97,7 +98,7 @@ type bus struct {
 	given bool
 }
 
-var errNotConnected = errors.New("this program is not connected to the bus")
+var errNotConnected = locale.Fail("ctl-error-not-connected")
 
 func (b *bus) connect(ctx context.Context) (*dbus.Conn, error) {
 	b.mu.Lock()

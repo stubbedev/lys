@@ -3,12 +3,12 @@ package bluetooth
 import (
 	"context"
 	"errors"
-	"fmt"
 	"iter"
 	"slices"
 	"time"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -43,7 +43,7 @@ type radio interface {
 }
 
 func onBlueZ(c *dial.Connections) op.Service[radio] {
-	return dial.System(c, dial.Identity{Name: "Bluetooth", Provider: "bluetoothd"},
+	return dial.System(c, dial.Identity{Name: locale.Verbatim("Bluetooth"), Provider: "bluetoothd"},
 		func(conn *dbus.Conn) radio { return service{conn} })
 }
 
@@ -62,9 +62,18 @@ func (s service) using(ctx context.Context, do func(*bluetooth.Service, bluetoot
 	}
 	adapter := live.State().Primary
 	if adapter == nil {
-		return errors.Join(errors.New("this computer has no Bluetooth adapter"), live.Close())
+		return both(locale.Fail("bluetooth-error-no-adapter"), live.Close())
 	}
-	return errors.Join(do(live, *adapter), live.Close())
+	return both(do(live, *adapter), live.Close())
+}
+
+// both is err and closing, which keeps the words of err when closing went
+// well.
+func both(err, closing error) error {
+	if closing == nil {
+		return err
+	}
+	return errors.Join(err, closing)
 }
 
 func (s service) State(ctx context.Context) (State, error) {
@@ -135,7 +144,7 @@ func (s service) Scan(ctx context.Context, d time.Duration) ([]Device, error) {
 
 func ready(a bluetooth.Adapter) error {
 	if !a.Powered {
-		return errors.New("it is off; bluetooth power turns it on")
+		return locale.Fail("bluetooth-error-off")
 	}
 	return nil
 }
@@ -145,7 +154,7 @@ func (s service) onDevice(ctx context.Context, address string, do func(*bluetoot
 		devices := live.State().Devices
 		i := slices.IndexFunc(devices, func(d bluetooth.Device) bool { return d.Address == address })
 		if i < 0 {
-			return fmt.Errorf("the device %s is gone", address)
+			return locale.Fail("bluetooth-error-gone", locale.Str("address", address))
 		}
 		return do(live, devices[i])
 	})

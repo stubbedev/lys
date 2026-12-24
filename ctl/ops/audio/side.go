@@ -1,6 +1,7 @@
 package audio
 
 import (
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 )
@@ -10,7 +11,7 @@ import (
 type side struct{ Input bool }
 
 func (s *side) param() op.Param {
-	return op.Flag("input", &s.Input, "The input (microphone) instead of the output (speakers)").Short('i')
+	return op.Flag("input", &s.Input, locale.Key("audio-param-input")).Short('i')
 }
 
 func (s side) kind() pulse.DeviceType {

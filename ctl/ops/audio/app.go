@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
 	"github.com/stubbedev/lys/desktop/service/pulse"
@@ -20,11 +21,11 @@ type App struct {
 }
 
 var appFields = op.Fields[App]{
-	{Label: "ID", Value: func(a App) op.Value { return op.Count(a.ID) }},
-	{Label: "App", Value: func(a App) op.Value { return op.Text(a.App) }},
-	{Label: "Volume", Value: func(a App) op.Value { return op.Percent(a.Volume.Volume) }},
-	{Label: "Muted", Value: func(a App) op.Value { return op.YesNo(a.Muted) }},
-	{Label: "Device", Value: func(a App) op.Value { return op.Text(a.Device).In(op.Muted) }},
+	{Label: "ctl-label-id", Value: func(a App) op.Value { return op.Count(a.ID) }},
+	{Label: "ctl-label-app", Value: func(a App) op.Value { return op.Text(a.App) }},
+	{Label: "ctl-label-volume", Value: func(a App) op.Value { return op.Percent(a.Volume.Volume) }},
+	{Label: "ctl-label-muted", Value: func(a App) op.Value { return op.YesNo(a.Muted) }},
+	{Label: "ctl-label-device", Value: func(a App) op.Value { return op.Text(a.Device).In(op.Muted) }},
 }
 
 // streams is what apps play, or record.
@@ -45,7 +46,7 @@ func streams(ctx context.Context, s sound, kind pulse.DeviceType) ([]pulse.Strea
 func apps(on op.Service[sound]) op.Operation {
 	return op.New(on, op.Spec[sound, side, []App]{
 		Verb: "apps", Effect: op.Read, Public: true,
-		Summary: "List the apps that play or record",
+		Summary: locale.Key("audio-apps"),
 		Params:  func(p *side) []op.Param { return []op.Param{p.param()} },
 		Run: func(ctx context.Context, s sound, p side) ([]App, error) {
 			found, err := streams(ctx, s, p.kind())
@@ -58,11 +59,11 @@ func apps(on op.Service[sound]) op.Operation {
 			}
 			return listed, nil
 		},
-		View: appFields.Table("No app is on a device.", nil),
+		View: appFields.Table(locale.Key("audio-apps-empty"), nil),
 	})
 }
 
-const appHelp = "The name of an app, or its ID as apps shows it when there are several"
+const appHelp locale.Key = "audio-param-app"
 
 func id(stream pulse.StreamState) string { return strconv.FormatUint(uint64(stream.ID), 10) }
 
@@ -71,7 +72,7 @@ func findApp(ctx context.Context, s sound, kind pulse.DeviceType, name string) (
 	if err != nil {
 		return pulse.StreamState{}, err
 	}
-	return named.One(named.Kind{Word: "app", Key: "ID"}, found, name, func(stream pulse.StreamState, name string) bool {
+	return named.One(named.Kind{NoneCalled: "audio-error-no-app", SeveralCalled: "audio-error-several-apps"}, found, name, func(stream pulse.StreamState, name string) bool {
 		return id(stream) == name || strings.EqualFold(stream.App, name)
 	})
 }
@@ -90,9 +91,9 @@ func completingApps(on op.Service[sound], of *side) func(context.Context) ([]op.
 		}
 		candidates := make([]op.Candidate, len(found))
 		for i, stream := range found {
-			candidates[i] = op.Candidate{Value: stream.App, Help: stream.Device}
+			candidates[i] = op.Candidate{Value: stream.App, Help: locale.Verbatim(stream.Device)}
 			if named[strings.ToLower(stream.App)] > 1 {
-				candidates[i] = op.Candidate{Value: id(stream), Help: stream.App}
+				candidates[i] = op.Candidate{Value: id(stream), Help: locale.Verbatim(stream.App)}
 			}
 		}
 		return candidates, nil
@@ -109,8 +110,8 @@ type moveParams struct {
 func move(on op.Service[sound]) op.Operation {
 	return op.New(on, op.Spec[sound, moveParams, Chosen]{
 		Verb: "move", Effect: op.Write, Public: true,
-		Summary:  "Move an app to another device",
-		Examples: []op.Example{{Args: `Firefox "HDMI Audio"`, Does: "play what Firefox plays through that device"}},
+		Summary:  locale.Key("audio-move"),
+		Examples: []op.Example{{Args: `Firefox "HDMI Audio"`, Does: locale.Key("audio-move-example-1")}},
 		Params: func(p *moveParams) []op.Param {
 			return []op.Param{
 				op.Arg("app", &p.App, appHelp).Completing(completingApps(on, &p.side)),

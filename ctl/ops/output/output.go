@@ -11,8 +11,10 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/action"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
@@ -52,7 +54,7 @@ func noun(s services) op.Noun {
 	return op.Noun{
 		Name:    "output",
 		Area:    op.Compositor,
-		Summary: "The outputs: their focus, their power, their light and what they show",
+		Summary: locale.Key("output-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{
 				list(on), show(on), focus(on), power(on),
@@ -81,60 +83,71 @@ func scaleText(scale float64) op.Value {
 }
 
 var listFields = op.Fields[wmipc.Output]{
-	{Label: "Output", Value: func(o wmipc.Output) op.Value { return op.Text(o.Name) }},
-	{Label: "Mode", Value: func(o wmipc.Output) op.Value { return modeText(o.Mode) }},
-	{Label: "Scale", Value: func(o wmipc.Output) op.Value { return scaleText(o.Scale) }},
-	{Label: "Workspace", Value: func(o wmipc.Output) op.Value { return op.If(o.Workspace != 0, op.Count(o.Workspace)) }},
-	{Label: "State", Value: state},
-	{Label: "Description", Value: func(o wmipc.Output) op.Value { return op.Text(o.Description).In(op.Muted) }},
+	{Label: "ctl-label-output", Value: func(o wmipc.Output) op.Value { return op.Text(o.Name) }},
+	{Label: "output-label-mode", Value: func(o wmipc.Output) op.Value { return modeText(o.Mode) }},
+	{Label: "output-label-scale", Value: func(o wmipc.Output) op.Value { return scaleText(o.Scale) }},
+	{Label: "ctl-label-workspace", Value: func(o wmipc.Output) op.Value { return op.If(o.Workspace != 0, op.Count(o.Workspace)) }},
+	{Label: "ctl-label-state", Value: state},
+	{Label: "ctl-label-description", Value: func(o wmipc.Output) op.Value { return op.Text(o.Description).In(op.Muted) }},
 }
 
 func state(o wmipc.Output) op.Value {
-	var words []string
+	var words joined
 	if !o.Powered {
-		words = append(words, "off")
+		words = append(words, locale.Key("ctl-off"))
 	}
 	if o.Primary {
-		words = append(words, "primary")
+		words = append(words, locale.Key("output-is-primary"))
 	}
 	if o.MirrorOf != "" {
-		words = append(words, "mirrors "+o.MirrorOf)
+		words = append(words, locale.Say("output-mirrors", locale.Str("output", o.MirrorOf)))
 	}
-	return op.Text(strings.Join(words, ", "))
+	return op.Message(words)
+}
+
+// joined is words one after the other, as a list.
+type joined []locale.Text
+
+func (j joined) In(l *i18n.Loader) string {
+	words := make([]string, len(j))
+	for i, word := range j {
+		words[i] = word.In(l)
+	}
+	return strings.Join(words, ", ")
 }
 
 var detailFields = op.Fields[wmipc.Output]{
-	{Label: "Position", Value: func(o wmipc.Output) op.Value { return op.Text(fmt.Sprintf("%d,%d", o.Rect.X, o.Rect.Y)) }},
-	{Label: "Rotation", Value: func(o wmipc.Output) op.Value { return op.Text(cmp.Or(o.Transform, wmipc.TransformNormal)) }},
-	{Label: "Zoom", Value: func(o wmipc.Output) op.Value { return scaleText(cmp.Or(o.Zoom, 1)) }},
-	{Label: "HDR", Value: func(o wmipc.Output) op.Value { return able(o.HDR, o.Capabilities.HDR) }},
-	{Label: "Shader", Value: func(o wmipc.Output) op.Value { return op.Text(o.Shader) }},
-	{Label: "Shader error", Value: func(o wmipc.Output) op.Value { return op.Text(o.ShaderError).In(op.Bad) }},
+	{Label: "output-label-position", Value: func(o wmipc.Output) op.Value { return op.Text(fmt.Sprintf("%d,%d", o.Rect.X, o.Rect.Y)) }},
+	{Label: "output-label-rotation", Value: func(o wmipc.Output) op.Value { return op.Text(cmp.Or(o.Transform, wmipc.TransformNormal)) }},
+	{Label: "output-label-zoom", Value: func(o wmipc.Output) op.Value { return scaleText(cmp.Or(o.Zoom, 1)) }},
+	{Label: "output-label-hdr", Value: func(o wmipc.Output) op.Value { return able(o.HDR, o.Capabilities.HDR) }},
+	{Label: "output-label-shader", Value: func(o wmipc.Output) op.Value { return op.Text(o.Shader) }},
+	{Label: "output-label-shader-error", Value: func(o wmipc.Output) op.Value { return op.Text(o.ShaderError).In(op.Bad) }},
 }
 
 func able(on, possible bool) op.Value {
 	switch {
 	case on:
-		return op.Text("on").In(op.Good)
+		return op.Message(locale.Key("ctl-on")).In(op.Good)
 	case possible:
-		return op.Text("off")
+		return op.Message(locale.Key("ctl-off"))
 	default:
-		return op.Text("not supported").In(op.Muted)
+		return op.Message(locale.Key("output-not-supported")).In(op.Muted)
 	}
 }
 
 func list(on op.Service[outputs]) op.Operation {
 	return op.New(on, op.Spec[outputs, op.None, []wmipc.Output]{
 		Verb: "list", Effect: op.Read, Public: true,
-		Summary: "List the outputs and mark the focused one",
+		Summary: locale.Key("output-list"),
 		Run:     func(ctx context.Context, s outputs, _ op.None) ([]wmipc.Output, error) { return s.Outputs(ctx) },
-		View:    listFields.Table("There are no outputs.", focused),
+		View:    listFields.Table(noOutputs, focused),
 	})
 }
 
 type optionalParams struct{ Output *string }
 
-func (p *optionalParams) param(on op.Service[outputs], help string) op.Param {
+func (p *optionalParams) param(on op.Service[outputs], help locale.Text) op.Param {
 	return op.OptionalArg("output", &p.Output, help).Completing(action.Outputs(on))
 }
 
@@ -145,12 +158,15 @@ func (p optionalParams) text() string {
 	return *p.Output
 }
 
-const orFocused = "The name of the output, the focused one when left out"
+const (
+	orFocused locale.Key = "output-param-or-focused"
+	noOutputs locale.Key = "output-empty"
+)
 
 func show(on op.Service[outputs]) op.Operation {
 	return op.New(on, op.Spec[outputs, optionalParams, wmipc.Output]{
 		Verb: "show", Effect: op.Read, Public: true,
-		Summary: "Show an output",
+		Summary: locale.Key("output-show"),
 		Params:  func(p *optionalParams) []op.Param { return []op.Param{p.param(on, orFocused)} },
 		Run: func(ctx context.Context, s outputs, p optionalParams) (wmipc.Output, error) {
 			return action.FindOutput(ctx, s, p.Output)
@@ -162,15 +178,15 @@ func show(on op.Service[outputs]) op.Operation {
 type nameParams struct{ Output string }
 
 func (p *nameParams) param(on op.Service[outputs]) op.Param {
-	return op.Arg("output", &p.Output, "The name of the output").Completing(action.Outputs(on))
+	return op.Arg("output", &p.Output, nameHelp).Completing(action.Outputs(on))
 }
 
 func focus(on op.Service[outputs]) op.Operation {
 	return action.New(on, action.Spec[nameParams]{
 		Verb: "focus", Public: true,
-		Summary: "Focus an output and the window focused there",
+		Summary: locale.Key("output-focus"),
 		Params: func(p *nameParams) []op.Param {
-			return []op.Param{action.TowardOutput(on, "output", &p.Output, "The output")}
+			return []op.Param{action.TowardOutput(on, "output", &p.Output, locale.Key("output-param-toward"))}
 		},
 		Action: func(p nameParams) string { return action.With("focusoutput", p.Output) },
 	})
@@ -185,28 +201,32 @@ type powerParams struct {
 func power(on op.Service[outputs]) op.Operation {
 	return action.New(on, action.Spec[powerParams]{
 		Verb: "power", Public: true,
-		Summary: "Turn the outputs on or off",
-		Help:    "An output that is off keeps its windows, and only this turns it on again.",
+		Summary: locale.Key("output-power"),
+		Help:    locale.Key("output-power-help"),
 		Examples: []op.Example{
-			{Args: "off", Does: "turn every output off"},
-			{Args: "toggle DP-1", Does: "turn one off, or on again"},
+			{Args: "off", Does: locale.Key("output-power-example-1")},
+			{Args: "toggle DP-1", Does: locale.Key("output-power-example-2")},
 		},
 		Params: func(p *powerParams) []op.Param {
 			return []op.Param{
-				op.Arg("state", &p.State, "Turn them on, off, or to the other of the two"),
-				p.param(on, "The name of the output, all of them when left out"),
+				op.Arg("state", &p.State, locale.Key("output-power-state")),
+				p.param(on, orAll),
 			}
 		},
 		Action: func(p powerParams) string { return action.With("dpms", string(p.State), p.text()) },
 	})
 }
 
-const untilReload = "This lasts until lys-wm reads its config again."
+const (
+	untilReload locale.Key = "output-until-reload"
+	nameHelp    locale.Key = "output-param-name"
+	orAll       locale.Key = "output-param-or-all"
+)
 
 func primary(on op.Service[outputs]) op.Operation {
 	return action.New(on, action.Spec[nameParams]{
 		Verb: "primary", Public: true,
-		Summary: "Make an output the primary one",
+		Summary: locale.Key("output-primary"),
 		Help:    untilReload,
 		Params:  func(p *nameParams) []op.Param { return []op.Param{p.param(on)} },
 		Action:  func(p nameParams) string { return action.With(wmipc.ActionPrimaryOutput, p.Output) },
@@ -216,7 +236,7 @@ func primary(on op.Service[outputs]) op.Operation {
 func clearPrimary(on op.Service[outputs]) op.Operation {
 	return action.New(on, action.Spec[op.None]{
 		Verb: "clear-primary", Public: true,
-		Summary: "Leave no output the primary one",
+		Summary: locale.Key("output-clear-primary"),
 		Help:    untilReload,
 		Action:  func(op.None) string { return wmipc.ActionClearPrimaryOutput },
 	})
@@ -231,13 +251,13 @@ type mirrorParams struct {
 func mirror(on op.Service[outputs]) op.Operation {
 	return action.New(on, action.Spec[mirrorParams]{
 		Verb: "mirror", Public: true,
-		Summary:  "Make an output show what another one does",
+		Summary:  locale.Key("output-mirror"),
 		Help:     untilReload,
-		Examples: []op.Example{{Args: "HDMI-A-1 eDP-1", Does: "show the laptop's screen on the projector"}},
+		Examples: []op.Example{{Args: "HDMI-A-1 eDP-1", Does: locale.Key("output-mirror-example-1")}},
 		Params: func(p *mirrorParams) []op.Param {
 			return []op.Param{
 				p.param(on),
-				op.Arg("shown", &p.Shown, "The name of the output it shows").Completing(action.Outputs(on)),
+				op.Arg("shown", &p.Shown, locale.Key("output-mirror-shown")).Completing(action.Outputs(on)),
 			}
 		},
 		Action: func(p mirrorParams) string { return action.With(wmipc.ActionMirror, p.Output, p.Shown) },
@@ -247,7 +267,7 @@ func mirror(on op.Service[outputs]) op.Operation {
 func unmirror(on op.Service[outputs]) op.Operation {
 	return action.New(on, action.Spec[nameParams]{
 		Verb: "unmirror", Public: true,
-		Summary: "Give an output that mirrors another its own workspaces again",
+		Summary: locale.Key("output-unmirror"),
 		Help:    untilReload,
 		Params:  func(p *nameParams) []op.Param { return []op.Param{p.param(on)} },
 		Action:  func(p nameParams) string { return action.With(wmipc.ActionUnmirror, p.Output) },
@@ -274,7 +294,7 @@ type scale float64
 func (s *scale) UnmarshalText(text []byte) error {
 	f, err := strconv.ParseFloat(string(text), 64)
 	if err != nil || !(f > 0) {
-		return fmt.Errorf("%q is not a scale above 0", text)
+		return locale.Fail("output-error-scale", locale.Str("value", strconv.Quote(string(text))))
 	}
 	*s = scale(f)
 	return nil
@@ -289,16 +309,16 @@ type createParams struct {
 func create(on op.Service[outputs]) op.Operation {
 	return op.New(on, op.Spec[outputs, createParams, wmipc.CreatedOutput]{
 		Verb: "create", Effect: op.Write, Public: true,
-		Summary: "Add a virtual output and print its name",
+		Summary: locale.Key("output-create"),
 		Examples: []op.Example{
-			{Args: "1920x1080", Does: "add an output to share or to stream"},
-			{Args: "2560x1600@120 --scale 2 --name tablet", Does: "add one for a tablet"},
+			{Args: "1920x1080", Does: locale.Key("output-create-example-1")},
+			{Args: "2560x1600@120 --scale 2 --name tablet", Does: locale.Key("output-create-example-2")},
 		},
 		Params: func(p *createParams) []op.Param {
 			return []op.Param{
-				op.Arg("mode", &p.Mode, "Its size in pixels, and its refresh rate in hertz after an @ when it is not 60"),
-				op.Flag("name", &p.Name, "Its name, one lys-wm chooses when left out").Short('n'),
-				op.Flag("scale", &p.Scale, "Its scale, that of the config when left out").Short('s'),
+				op.Arg("mode", &p.Mode, locale.Key("output-create-mode")),
+				op.Flag("name", &p.Name, locale.Key("output-create-name")).Short('n'),
+				op.Flag("scale", &p.Scale, locale.Key("output-create-scale")).Short('s'),
 			}
 		},
 		Run: func(ctx context.Context, s outputs, p createParams) (wmipc.CreatedOutput, error) {
@@ -314,8 +334,8 @@ func create(on op.Service[outputs]) op.Operation {
 func remove(on op.Service[outputs]) op.Operation {
 	return op.New(on, op.Spec[outputs, nameParams, op.None]{
 		Verb: "remove", Effect: op.Write, Public: true,
-		Summary: "Remove a virtual output",
-		Help:    "Its workspaces move to another output, as when a cable is pulled.",
+		Summary: locale.Key("output-remove"),
+		Help:    locale.Key("output-remove-help"),
 		Params:  func(p *nameParams) []op.Param { return []op.Param{p.param(on)} },
 		Run: func(ctx context.Context, s outputs, p nameParams) (op.None, error) {
 			return op.None{}, s.RemoveOutput(ctx, p.Output)
@@ -337,7 +357,7 @@ func (z *zoomTo) UnmarshalText(text []byte) error {
 		return nil
 	}
 	if _, err := strconv.ParseFloat(s, 64); err != nil {
-		return fmt.Errorf("%q is neither in, out, reset nor a factor", s)
+		return locale.Fail("output-error-zoom", locale.Str("value", strconv.Quote(s)))
 	}
 	z.action = action.With("zoom set", s)
 	return nil
@@ -348,14 +368,14 @@ type zoomParams struct{ To zoomTo }
 func zoom(on op.Service[outputs]) op.Operation {
 	return action.New(on, action.Spec[zoomParams]{
 		Verb: "zoom", Public: true,
-		Summary: "Magnify the output under the pointer",
+		Summary: locale.Key("output-zoom"),
 		Examples: []op.Example{
-			{Args: "in", Does: "magnify half as much again, around the pointer"},
-			{Args: "3", Does: "magnify three times"},
-			{Args: "reset", Does: "show everything again"},
+			{Args: "in", Does: locale.Key("output-zoom-example-1")},
+			{Args: "3", Does: locale.Key("output-zoom-example-2")},
+			{Args: "reset", Does: locale.Key("output-zoom-example-3")},
 		},
 		Params: func(p *zoomParams) []op.Param {
-			return []op.Param{op.Arg("to", &p.To, "In, out, reset, or a factor from 1 to 16").Completing(
+			return []op.Param{op.Arg("to", &p.To, locale.Key("output-zoom-to")).Completing(
 				func(context.Context) ([]op.Candidate, error) {
 					var candidates []op.Candidate
 					for _, word := range zoomWords() {
@@ -371,23 +391,23 @@ func zoom(on op.Service[outputs]) op.Operation {
 func cast(on op.Service[outputs]) op.Operation {
 	return action.New(on, action.Spec[optionalParams]{
 		Verb: "cast", Public: true,
-		Summary: "Show an output in the dynamic screencasts",
-		Help:    "A dynamic screencast goes on without a stop when it is pointed at something else.",
+		Summary: locale.Key("output-cast"),
+		Help:    locale.Key("output-cast-help"),
 		Params:  func(p *optionalParams) []op.Param { return []op.Param{p.param(on, orFocused)} },
 		Action:  func(p optionalParams) string { return action.With("casttarget output", p.text()) },
 	})
 }
 
 var frameFields = op.Fields[wmipc.OutputFlips]{
-	{Label: "Output", Value: func(f wmipc.OutputFlips) op.Value { return op.Text(f.Output) }},
-	{Label: "Frames", Value: func(f wmipc.OutputFlips) op.Value { return op.Count(f.Flips) }},
+	{Label: "ctl-label-output", Value: func(f wmipc.OutputFlips) op.Value { return op.Text(f.Output) }},
+	{Label: "output-label-frames", Value: func(f wmipc.OutputFlips) op.Value { return op.Count(f.Flips) }},
 }
 
 func frames(on op.Service[outputs]) op.Operation {
 	return op.New(on, op.Spec[outputs, op.None, []wmipc.OutputFlips]{
 		Verb: "frames", Effect: op.Read,
-		Summary: "Count the frames each output has shown",
+		Summary: locale.Key("output-frames"),
 		Run:     func(ctx context.Context, s outputs, _ op.None) ([]wmipc.OutputFlips, error) { return s.Flips(ctx) },
-		View:    frameFields.Table("There are no outputs.", nil),
+		View:    frameFields.Table(noOutputs, nil),
 	})
 }

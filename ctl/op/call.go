@@ -7,7 +7,10 @@ import (
 	"iter"
 	"maps"
 	"slices"
+	"strconv"
 	"time"
+
+	"github.com/stubbedev/lys/ctl/locale"
 )
 
 // Result is what an operation returned.
@@ -25,13 +28,13 @@ type Call struct {
 	Params []Param
 
 	path     []string
-	service  string
+	service  locale.Text
 	provider string
 	timeout  time.Duration
-	question func() string
+	question func() locale.Text
 	files    func(context.Context) (Files, error)
-	consent  func(context.Context) (string, error)
-	subject  func(context.Context) (string, error)
+	consent  func(context.Context) (locale.Text, error)
+	subject  func(context.Context) (locale.Text, error)
 	// decoded says that the parameters go by their names in JSON.
 	decoded bool
 	run     func(context.Context) (Result, error)
@@ -40,9 +43,9 @@ type Call struct {
 
 // Question is what to ask a person before the call runs, empty for
 // nothing. The parameters have their values by then.
-func (c *Call) Question() string {
+func (c *Call) Question() locale.Text {
 	if c.question == nil {
-		return ""
+		return nil
 	}
 	return c.question()
 }
@@ -61,15 +64,15 @@ func (c *Call) Files(ctx context.Context) (Files, error) {
 
 // Consent is what to ask a person each time a program makes the call for them,
 // empty for nothing. The parameters have their values by then.
-func (c *Call) Consent(ctx context.Context) (string, error) { return c.ask(ctx, c.consent) }
+func (c *Call) Consent(ctx context.Context) (locale.Text, error) { return c.ask(ctx, c.consent) }
 
 // Subject names the thing the call acts on, empty for nothing to name, and
 // fixes the parameters to it. The parameters have their values by then.
-func (c *Call) Subject(ctx context.Context) (string, error) { return c.ask(ctx, c.subject) }
+func (c *Call) Subject(ctx context.Context) (locale.Text, error) { return c.ask(ctx, c.subject) }
 
-func (c *Call) ask(ctx context.Context, ask func(context.Context) (string, error)) (string, error) {
+func (c *Call) ask(ctx context.Context, ask func(context.Context) (locale.Text, error)) (locale.Text, error) {
 	if ask == nil {
-		return "", nil
+		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, answerTimeout)
 	defer cancel()
@@ -118,7 +121,7 @@ func (c *Call) complete() error {
 			if c.decoded {
 				name = p.Property()
 			}
-			return Errorf(Misused, "%s is missing", name)
+			return Fail(Misused, "ctl-error-missing", locale.Str("name", name))
 		}
 	}
 	return nil
@@ -155,7 +158,7 @@ func (c *Call) Decode(arguments jsontext.Value) error {
 		}
 	}
 	if len(values) > 0 {
-		return c.explain(Errorf(Misused, "there is no parameter %q", slices.Min(slices.Collect(maps.Keys(values)))))
+		return c.explain(Fail(Misused, "ctl-error-no-parameter", locale.Str("name", strconv.Quote(slices.Min(slices.Collect(maps.Keys(values)))))))
 	}
 	return nil
 }

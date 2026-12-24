@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -30,9 +31,9 @@ type Answer struct {
 func (a Answer) view() op.Document {
 	switch {
 	case !a.Accepted:
-		return op.Answer(op.Text("declined"))
+		return op.Answer(op.Message(locale.Key("portal-declined")))
 	case len(a.Chosen) == 0:
-		return op.Answer(op.Text("accepted"))
+		return op.Answer(op.Message(locale.Key("portal-accepted")))
 	}
 	lines := make(op.Document, len(a.Chosen))
 	for i, chosen := range a.Chosen {
@@ -109,24 +110,23 @@ type showParams struct {
 func showDialog(on op.Service[dialogs]) op.Operation {
 	return op.New(on, op.Spec[dialogs, showParams, Answer]{
 		Verb: "show-dialog", Effect: op.Write,
-		Summary: "Show a dialog of the portal, as an app that asks for it does",
-		Help: "Nothing comes of the answer, but that it is printed: no app gets a file, a screen or a permission. " +
-			"It is for trying a theme, or for working on the dialogs.",
+		Summary: locale.Key("portal-show-dialog"),
+		Help:    locale.Key("portal-show-dialog-help"),
 		Examples: []op.Example{
-			{Args: "open-files", Does: "show the dialog that opens files"},
-			{Args: "wallpaper --image ~/lake.jpg", Does: "show the one that an app sets the wallpaper with"},
+			{Args: "open-files", Does: locale.Key("portal-show-dialog-example-1")},
+			{Args: "wallpaper --image ~/lake.jpg", Does: locale.Key("portal-show-dialog-example-2")},
 		},
 		WaitsForUser: true,
 		Params: func(p *showParams) []op.Param {
 			return []op.Param{
-				op.Arg("dialog", &p.Dialog, "The dialog to show"),
-				op.Flag("image", &p.Image, "The image in the wallpaper dialog"),
+				op.Arg("dialog", &p.Dialog, locale.Key("portal-show-dialog-dialog")),
+				op.Flag("image", &p.Image, locale.Key("portal-show-dialog-image")),
 			}
 		},
 		Run: func(ctx context.Context, d dialogs, p showParams) (Answer, error) {
 			chosen := p.Dialog.preview()
 			if p.Image != "" && !chosen.image {
-				return Answer{}, op.Errorf(op.Misused, "the %s dialog shows no image", p.Dialog)
+				return Answer{}, op.Fail(op.Misused, "portal-error-no-image", locale.Str("dialog", string(p.Dialog)))
 			}
 			answer, err := chosen.show(ctx, d, p.Image)
 			if errors.Is(err, dbusx.ErrCancelled) {

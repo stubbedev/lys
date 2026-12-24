@@ -5,12 +5,13 @@ package file
 
 import (
 	"context"
-	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/vfs"
 )
@@ -23,7 +24,7 @@ func noun(on op.Service[files], drives op.Service[drives]) op.Noun {
 	return op.Noun{
 		Name:    "file",
 		Area:    op.Apps,
-		Summary: "The trash, drives, network locations, and finding files",
+		Summary: locale.Key("file-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{
 				search(on), open(on), reveal(on),
@@ -38,19 +39,17 @@ func noun(on op.Service[files], drives op.Service[drives]) op.Noun {
 // Location is a place on the disk, on a server or on a phone.
 type Location string
 
-const locationHelp = "A location is a path, or as in sftp://ann@host/srv, smb://host/share, davs://host/files, ftp://host/ or mtp://1-3/ for what is elsewhere."
-
 // UnmarshalText reads a path, relative to the working directory or
 // absolute, or the URL of a location elsewhere.
 func (l *Location) UnmarshalText(text []byte) error {
 	place := string(text)
 	if !strings.Contains(place, "://") {
 		if place == "" {
-			return fmt.Errorf("%q is no location", place)
+			return locale.Fail("file-error-no-location", locale.Str("value", strconv.Quote(place)))
 		}
 		path, err := filepath.Abs(place)
 		if err != nil {
-			return fmt.Errorf("find %q: %w", place, err)
+			return locale.Wrap(err, "file-error-find", locale.Str("value", strconv.Quote(place)))
 		}
 		place = path
 	}
@@ -63,7 +62,7 @@ func (l *Location) UnmarshalText(text []byte) error {
 }
 
 func passwordFlag(into *op.Secret) op.Param {
-	return op.Flag("password", into, "The password for the server, instead of the one the file manager kept")
+	return op.Flag("password", into, locale.Key("file-param-password"))
 }
 
 // Entry is something in a folder.
@@ -100,9 +99,9 @@ func timeValue(at time.Time) op.Value {
 }
 
 var entryFields = op.Fields[Entry]{
-	{Label: "Name", Value: Entry.name},
-	{Label: "Size", Value: Entry.size},
-	{Label: "Modified", Value: func(e Entry) op.Value { return timeValue(e.Modified) }},
+	{Label: "ctl-label-name", Value: Entry.name},
+	{Label: "ctl-label-size", Value: Entry.size},
+	{Label: "ctl-label-modified", Value: func(e Entry) op.Value { return timeValue(e.Modified) }},
 }
 
 type listParams struct {
@@ -113,22 +112,22 @@ type listParams struct {
 func list(on op.Service[files]) op.Operation {
 	return op.New(on, op.Spec[files, listParams, []Entry]{
 		Verb: "list", Effect: op.Read,
-		Summary: "List a folder, on a server or a phone too",
-		Help:    "ls does the same for a folder on this computer. " + locationHelp,
+		Summary: locale.Key("file-list"),
+		Help:    locale.Key("file-list-help"),
 		Examples: []op.Example{
-			{Args: "sftp://ann@host/srv", Does: "list a folder on a server"},
-			{Args: "smb://host/share --password - < key", Does: "log in with the password in a file"},
+			{Args: "sftp://ann@host/srv", Does: locale.Key("file-list-example-1")},
+			{Args: "smb://host/share --password - < key", Does: locale.Key("file-list-example-2")},
 		},
 		WaitsForUser: true,
 		Params: func(p *listParams) []op.Param {
-			location := op.Arg("location", &p.Location, "The folder to list")
+			location := op.Arg("location", &p.Location, locale.Key("file-list-location"))
 			location.Files = true
 			return []op.Param{location, passwordFlag(&p.Password)}
 		},
 		Run: func(ctx context.Context, f files, p listParams) ([]Entry, error) {
 			return f.List(ctx, string(p.Location), string(p.Password))
 		},
-		View: entryFields.Table("The folder is empty.", nil),
+		View: entryFields.Table(locale.Key("file-list-empty"), nil),
 	})
 }
 
@@ -164,15 +163,11 @@ type Transferred struct {
 	Skipped []string `json:"skipped"`
 }
 
-func fileCount(n int) string {
-	if n == 1 {
-		return "1 file"
-	}
-	return fmt.Sprintf("%d files", n)
-}
-
 func (t Transferred) answer() op.Document {
-	return op.Answer(op.Text(fileCount(len(t.Files))+" to "+t.To), op.If(len(t.Skipped) > 0, op.Text(fmt.Sprintf("%d skipped", len(t.Skipped))).In(op.Warn)))
+	return op.Answer(
+		op.Message(locale.Say("file-transferred", locale.Int("count", len(t.Files)), locale.Str("to", t.To))),
+		op.If(len(t.Skipped) > 0, op.Message(locale.Say("file-skipped", locale.Int("count", len(t.Skipped)))).In(op.Warn)),
+	)
 }
 
 // landing is where the sources are in the folder they go to.
@@ -197,33 +192,33 @@ func (p transferParams) transfer() Transfer {
 
 // transfer declares an operation that changes the files changed of a
 // transfer, which may be elsewhere.
-func transfer(on op.Service[files], verb, summary, help string, changed func(Transfer) []string, do func(files, context.Context, Transfer) (Transferred, error)) op.Operation {
+func transfer(on op.Service[files], verb string, summary, help locale.Key, changed func(Transfer) []string, do func(files, context.Context, Transfer) (Transferred, error)) op.Operation {
 	return op.New(on, op.Spec[files, transferParams, Transferred]{
 		Verb: verb, Effect: op.Destructive,
 		Summary: summary,
-		Help:    help + " " + locationHelp,
+		Help:    help,
 		Examples: []op.Example{
-			{Args: "report.pdf --to sftp://ann@host/srv", Does: "send a file to a server"},
-			{Args: "'mtp://1-3/Internal storage/DCIM' --to ~/Pictures", Does: "fetch the pictures of a phone"},
+			{Args: "report.pdf --to sftp://ann@host/srv", Does: locale.Key("file-transfer-example-1")},
+			{Args: "'mtp://1-3/Internal storage/DCIM' --to ~/Pictures", Does: locale.Key("file-transfer-example-2")},
 		},
 		WaitsForUser: true,
 		Params: func(p *transferParams) []op.Param {
 			p.Existing = KeepBoth
-			sources := op.Arg("file", &p.Sources, "A file or a folder")
-			to := op.Flag("to", &p.To, "The folder to put them in")
+			sources := op.Arg("file", &p.Sources, locale.Key("file-param-file-or-folder"))
+			to := op.Flag("to", &p.To, locale.Key("file-transfer-to"))
 			to.Required = true
 			sources.Files, to.Files = true, true
 			return []op.Param{
 				sources, to,
-				op.Flag("existing", &p.Existing, "What to do when a name is taken"),
+				op.Flag("existing", &p.Existing, locale.Key("file-transfer-existing")),
 				passwordFlag(&p.Password),
 			}
 		},
-		Confirm: func(p transferParams) string {
+		Confirm: func(p transferParams) locale.Text {
 			if p.Existing != Replace {
-				return ""
+				return nil
 			}
-			return fmt.Sprintf("Replace what has the same name in %s?", p.To)
+			return locale.Say("file-transfer-confirm", locale.Str("to", string(p.To)))
 		},
 		Files: func(_ context.Context, _ files, p transferParams) (op.Files, error) {
 			t := p.transfer()
@@ -237,12 +232,10 @@ func transfer(on op.Service[files], verb, summary, help string, changed func(Tra
 }
 
 func copyTo(on op.Service[files]) op.Operation {
-	return transfer(on, "copy", "Copy files to or from a server, a phone or a drive",
-		"cp does the same between two folders of this computer. Nothing that is there is written over unless what exists is to be replaced.", Transfer.landing, files.Copy)
+	return transfer(on, "copy", "file-copy", "file-copy-help", Transfer.landing, files.Copy)
 }
 
 func moveTo(on op.Service[files]) op.Operation {
-	return transfer(on, "move", "Move files to or from a server, a phone or a drive",
-		"mv does the same between two folders of this computer. What cannot be renamed is copied whole before the original is removed. Nothing that is there is written over unless what exists is to be replaced.",
+	return transfer(on, "move", "file-move", "file-move-help",
 		func(t Transfer) []string { return append(t.landing(), t.Sources...) }, files.Move)
 }

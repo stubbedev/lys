@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"iter"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/wmipc"
 )
@@ -47,16 +48,16 @@ type watchParams struct {
 func watch(on op.Service[compositor]) op.Operation {
 	return op.Watch(on, op.WatchSpec[compositor, watchParams, Event]{
 		Verb:    "watch",
-		Summary: "Print what happens until lys-wm exits",
-		Help:    "https://stubbedev.github.io/lys/wm/ipc describes the events.",
+		Summary: locale.Key("wm-watch"),
+		Help:    locale.Key("wm-watch-help"),
 		Examples: []op.Example{
-			{Args: "--json", Does: "print every event, one JSON object on a line"},
-			{Args: "submap --snapshot", Does: "print the submap now and whenever it changes"},
+			{Args: "--json", Does: locale.Key("wm-watch-example-1")},
+			{Args: "submap --snapshot", Does: locale.Key("wm-watch-example-2")},
 		},
 		Params: func(p *watchParams) []op.Param {
 			return []op.Param{
-				op.OptionalArg("event", &p.Events, "The events to print, every one when left out"),
-				op.Flag("snapshot", &p.Snapshot, "Print the events that build the current state first").Short('s'),
+				op.OptionalArg("event", &p.Events, locale.Key("wm-watch-event")),
+				op.Flag("snapshot", &p.Snapshot, locale.Key("wm-watch-snapshot")).Short('s'),
 			}
 		},
 		Run:  follow,

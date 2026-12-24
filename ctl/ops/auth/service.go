@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/polkit/retained"
@@ -16,7 +17,7 @@ type agent interface {
 }
 
 func onPolkit1(c *dial.Connections) op.Service[agent] {
-	return dial.Session(c, dial.Identity{Name: "the authentication agent", Provider: retained.Program},
+	return dial.Session(c, dial.Identity{Name: locale.Key("auth-service"), Provider: retained.Program},
 		func(conn *dbus.Conn) agent { return service{retained.NewClient(conn)} })
 }
 

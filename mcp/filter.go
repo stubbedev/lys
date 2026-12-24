@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
@@ -36,9 +37,9 @@ type Registry struct {
 
 	mu    sync.RWMutex
 	tools map[string]Tool
-	// unheeded tells what of the saved policy has no effect, empty for
+	// unheeded tells what of the saved policy has no effect, nothing for
 	// nothing. Nobody knows what it was to keep off, so every call asks.
-	unheeded string
+	unheeded locale.Text
 }
 
 func NewRegistry(groups []Group, settings Settings, confirmer Confirmer, logger Logger) *Registry {
@@ -53,9 +54,9 @@ func NewRegistry(groups []Group, settings Settings, confirmer Confirmer, logger 
 func (r *Registry) SetSettings(settings Settings) {
 	r.mu.Lock()
 	r.settings = settings
-	before := r.unheeded
+	before := unheededText(r.unheeded)
 	r.rebuildLocked()
-	unheeded := r.unheeded
+	unheeded := unheededText(r.unheeded)
 	r.mu.Unlock()
 	if unheeded != "" && unheeded != before && r.logger != nil {
 		r.logger.Logf("mcp policy: %s", unheeded)
@@ -169,6 +170,7 @@ func (r *Registry) Judge(ctx context.Context, tool string, args json.RawMessage,
 	judged := admitted{tool: foreign, args: args, call: call{
 		action: text, details: text,
 		extent: func(context.Context) (extent, error) { return extent{eachTime: known}, nil },
+		say:    sayIn(locale.Desktop),
 	}}
 	if known {
 		if c, err := own.begin(args); err == nil {
@@ -182,6 +184,9 @@ func (r *Registry) Judge(ctx context.Context, tool string, args json.RawMessage,
 	return a.decision, nil
 }
 
+// unheededText is what unheeded says in English, for the log.
+func unheededText(unheeded locale.Text) string { return locale.In(unheeded, locale.English()) }
+
 // asks reports an effect that the user is always asked about: a destructive
 // one, and one that is not declared.
 func asks(effect op.Effect) bool { return effect != op.Read && effect != op.Write }
@@ -190,7 +195,7 @@ func asks(effect op.Effect) bool { return effect != op.Read && effect != op.Writ
 type rules struct {
 	settings  Settings
 	confirmer Confirmer
-	unheeded  string
+	unheeded  locale.Text
 }
 
 // rulesFor is the rules there are, and the tool called tool while they allow
@@ -253,7 +258,7 @@ func (r *Registry) decide(ctx context.Context, rules rules, a *admitted) (Outcom
 		r.logCall(t, a.args, OutcomeError, t.Public.reason(err))
 		return OutcomeError, err
 	}
-	byItself := reach.eachTime || (c.route == nil && (rules.unheeded != "" || asks(t.Effect)))
+	byItself := reach.eachTime || (c.route == nil && (rules.unheeded != nil || asks(t.Effect)))
 	if !byItself && c.question == "" && !rules.settings.NeedsConfirm(t.Name) {
 		a.decision = dialogqueueipc.AllowOnce
 		policy.AuditDecision(t.Name, a.decision, OutcomeOK, repeated)
@@ -275,7 +280,7 @@ func (r *Registry) decide(ctx context.Context, rules rules, a *admitted) (Outcom
 		once.Chat = nil
 		asked = WithPolicy(ctx, once)
 	case policy.Chat != nil && len(folders) > 0:
-		c.action += "\n\nAllowed for this chat, " + t.Name + " may change what is in " + strings.Join(folders, " and in ") + ", and nothing elsewhere."
+		c.action += "\n\n" + c.say(locale.Say("mcp-chat-folders", locale.Str("tool", t.Name), locale.Str("folders", strings.Join(folders, ", "))))
 	}
 	if c.subject != nil {
 		subject, err := c.subject(ctx)
@@ -284,15 +289,15 @@ func (r *Registry) decide(ctx context.Context, rules rules, a *admitted) (Outcom
 			return OutcomeError, err
 		}
 		if subject != "" {
-			c.action += "\n\nIt acts on " + subject + "."
+			c.action += "\n\n" + c.say(locale.Say("mcp-subject", locale.Str("subject", subject)))
 		}
 	}
 	if rules.confirmer == nil {
 		err := fmt.Errorf("%w: no shell dialog", ErrUnconfirmed)
 		return refuse(OutcomeDenied, err.Error(), err)
 	}
-	if rules.unheeded != "" {
-		c.action += "\n\n" + rules.unheeded
+	if rules.unheeded != nil {
+		c.action += "\n\n" + c.say(rules.unheeded)
 	}
 	confirmCtx, cancel := context.WithTimeout(asked, r.opts.ConfirmTimeout)
 	defer cancel()

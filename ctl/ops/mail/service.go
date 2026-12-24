@@ -2,11 +2,11 @@ package mail
 
 import (
 	"context"
-	"fmt"
 	"iter"
 	"os"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -53,7 +53,7 @@ type window interface {
 }
 
 func onMail1(c *dial.Connections) op.Service[mailbox] {
-	return dial.Session(c, dial.Identity{Name: "the mail service", Provider: mailapi.Program},
+	return dial.Session(c, dial.Identity{Name: locale.Key("mail-service"), Provider: mailapi.Program},
 		func(conn *dbus.Conn) mailbox { return service{Client: mailapi.NewClient(conn), conn: conn} })
 }
 
@@ -97,7 +97,7 @@ func every[T any](ctx context.Context, s service, signal dbusx.Signal[T]) iter.S
 				if old == "" {
 					return nil
 				}
-				return fmt.Errorf("follow %s: %w", at.Name, dbusx.ErrNotRunning)
+				return locale.Wrap(dbusx.ErrNotRunning, "mail-error-follow", locale.Str("name", at.Name))
 			}),
 		)
 		if err != nil {
@@ -130,6 +130,6 @@ func every[T any](ctx context.Context, s service, signal dbusx.Signal[T]) iter.S
 }
 
 func onMailClient1(c *dial.Connections) op.Service[window] {
-	return dial.Session(c, dial.Identity{Name: "the mail client", Provider: mailapi.ClientProgram},
+	return dial.Session(c, dial.Identity{Name: locale.Key("mail-client-service"), Provider: mailapi.ClientProgram},
 		func(conn *dbus.Conn) window { return mailapi.NewApp(conn) })
 }

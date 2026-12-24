@@ -5,6 +5,7 @@ import (
 	"iter"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/latest"
 	"github.com/stubbedev/lys/desktop/identity"
@@ -35,7 +36,7 @@ type sound interface {
 }
 
 func onAudio1(c *dial.Connections) op.Service[sound] {
-	return dial.Session(c, dial.Identity{Name: "the audio service", Provider: identity.Name},
+	return dial.Session(c, dial.Identity{Name: locale.Key("audio-service"), Provider: identity.Name},
 		func(conn *dbus.Conn) sound { return service{pulse.NewClient(conn)} })
 }
 

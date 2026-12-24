@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 )
 
@@ -75,6 +76,8 @@ type call struct {
 	// effect then is the other's.
 	route *Route
 	run   func(context.Context) (Result, error)
+	// say puts what the question says in the words of whoever answers it.
+	say func(locale.Text) string
 }
 
 // scopeOf is the scope of the argument called name, empty for none. A tool

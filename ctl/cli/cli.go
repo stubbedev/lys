@@ -13,16 +13,20 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 // Program is the command to run: its name, its version and what it can
 // do.
 type Program struct {
 	Name    string
-	Summary string
+	Summary locale.Text
 	Version string
 	Nouns   []op.Noun
+	// Words is the catalogue in the language of whoever reads the command.
+	Words *i18n.Loader
 }
 
 const (
@@ -51,12 +55,14 @@ func Run(ctx context.Context, p Program, streams Streams, args []string) int {
 // Check is the error in the command args names, nil for one that Run would
 // carry out, without carrying it out. What an argument leaves to standard
 // input is not in args, and taken to be there. What follows a noun with a Compat is
-// the other program's to judge.
+// the other program's to judge. What it would print goes nowhere, so it
+// speaks English.
 func Check(p Program, args []string) error {
 	if p.borrowed(args) != nil {
 		return nil
 	}
 	nowhere := Screen{Writer: io.Discard}
+	p.Words = locale.English()
 	s := &session{Program: p, In: strings.NewReader(""), Out: nowhere, Err: nowhere, checking: true}
 	return s.execute(context.Background(), args)
 }
@@ -79,7 +85,8 @@ type session struct {
 	Program
 	Streams
 
-	asJSON bool
+	asJSON       bool
+	printVersion bool
 	// completing is a run that a shell asked for completions, which reads
 	// no value from standard input.
 	completing bool
@@ -96,11 +103,16 @@ func (s *session) input() *bufio.Reader {
 	return s.typed
 }
 
+// say is a text in the words of whoever reads the command.
+func (s *session) say(key locale.Key, args ...locale.Arg) string {
+	return locale.Say(key, args...).In(s.Words)
+}
+
 // report tells of err on the error stream.
 func (s *session) report(err error) {
-	command, reason := s.Name, err.Error()
+	command, reason := s.Name, locale.ErrorIn(err, s.Words)
 	if e, ok := errors.AsType[*op.Error](err); ok {
-		reason = e.Reason()
+		reason = e.ReasonIn(s.Words)
 		if e.Operation != "" {
 			command += " " + e.Operation
 		}
@@ -111,7 +123,7 @@ func (s *session) report(err error) {
 	}
 	fmt.Fprintf(s.Err, "%s %s\n", s.Err.paint(failure, command+":"), strings.Join(lines, "\n"))
 	if op.KindOf(err) == op.Misused {
-		fmt.Fprintln(s.Err, s.Err.paint(muted, "Run '"+command+" --help' for how to use it."))
+		fmt.Fprintln(s.Err, s.Err.paint(muted, s.say("ctl-run-help", locale.Str("command", command+" --help"))))
 	}
 }
 
@@ -150,7 +162,7 @@ func (s *session) show(result op.Result, stream bool) error {
 			return err
 		}
 	} else {
-		a = s.Out.document(result.View())
+		a = s.Out.document(result.View(), s.Words)
 	}
 	if a.notice != "" {
 		fmt.Fprintln(s.Err, s.Err.paint(muted, op.Clean(a.notice)))
@@ -159,47 +171,56 @@ func (s *session) show(result op.Result, stream bool) error {
 		return nil
 	}
 	if _, err := s.Out.Write(a.text); err != nil {
-		return fmt.Errorf("write the result: %w", err)
+		return locale.Wrap(err, "ctl-error-write-result")
 	}
 	return nil
 }
 
 func (s *session) confirm(call *op.Call) error {
 	question := call.Question()
-	if question == "" {
+	if question == nil {
 		return nil
 	}
 	if !s.Interactive {
-		return call.Misuse(fmt.Errorf("%s There is nobody to ask; %s says yes", question, yesFlag))
+		return call.Misuse(locale.Fail("ctl-error-nobody-to-ask", locale.Said("question", question), locale.Str("flag", yesFlag)))
 	}
-	fmt.Fprintf(s.Err, "%s %s ", s.Err.paint(heading, op.Clean(question)), s.Err.paint(muted, "[y/N]"))
+	fmt.Fprintf(s.Err, "%s %s ", s.Err.paint(heading, op.Clean(question.In(s.Words))), s.Err.paint(muted, s.say("ctl-confirm-choices")))
 	reply, err := s.input().ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
-		return fmt.Errorf("read the answer: %w", err)
+		return locale.Wrap(err, "ctl-error-read-answer")
 	}
-	switch strings.ToLower(strings.TrimSpace(reply)) {
-	case "y", "yes":
+	if s.agrees(strings.TrimSpace(reply)) {
 		return nil
-	default:
-		return call.Refuse(errors.New("cancelled"))
 	}
+	return call.Refuse(locale.Fail("ctl-error-cancelled"))
+}
+
+// agrees says reply is a yes, in English or in the words of whoever reads
+// the command.
+func (s *session) agrees(reply string) bool {
+	for _, yes := range []string{"y", "yes", s.say("ctl-confirm-yes-short"), s.say("ctl-confirm-yes")} {
+		if strings.EqualFold(reply, yes) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *session) set(p *op.Param, text string) error {
 	text = unshield(text)
 	switch {
 	case p.Secret && text != standardInput:
-		return fmt.Errorf("%s: a command line is no place for a secret; give %s to be asked for it, or to read it from standard input", p.Label(), standardInput)
+		return locale.Fail("ctl-error-secret-on-command-line", locale.Str("name", p.Label()), locale.Str("stdin", standardInput))
 	case !p.Stdin || text != standardInput || s.completing || s.checking:
 		return p.Set(text)
 	case p.Secret:
 		return s.setSecret(p)
 	case s.typed != nil:
-		return fmt.Errorf("%s: standard input was read for another value already", p.Label())
+		return locale.Fail("ctl-error-stdin-taken", locale.Str("name", p.Label()))
 	}
 	content, err := io.ReadAll(s.input())
 	if err != nil {
-		return fmt.Errorf("%s: read standard input: %w", p.Label(), err)
+		return locale.Wrap(err, "ctl-error-read-stdin", locale.Str("name", p.Label()))
 	}
 	return p.Set(string(content))
 }
@@ -212,10 +233,10 @@ func (s *session) setSecret(p *op.Param) error {
 	if s.HideTyping != nil {
 		show, err := s.HideTyping()
 		if err != nil {
-			return fmt.Errorf("%s: %w", p.Label(), err)
+			return &locale.Error{Text: locale.Verbatim(p.Label()), Err: err}
 		}
 		defer show()
-		fmt.Fprint(s.Err, s.Err.paint(heading, "Enter the "+strings.ReplaceAll(p.Name, "-", " ")+":")+" ")
+		fmt.Fprint(s.Err, s.Err.paint(heading, s.say("ctl-enter-secret", locale.Said("what", p.Help)))+" ")
 		read = func(io.Reader) ([]byte, error) {
 			line, err := s.input().ReadBytes('\n')
 			if errors.Is(err, io.EOF) {
@@ -226,7 +247,7 @@ func (s *session) setSecret(p *op.Param) error {
 	}
 	secret, err := read(s.input())
 	if err != nil {
-		return fmt.Errorf("%s: read standard input: %w", p.Label(), err)
+		return locale.Wrap(err, "ctl-error-read-stdin", locale.Str("name", p.Label()))
 	}
 	return p.Set(string(withoutLineEnd(secret)))
 }

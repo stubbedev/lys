@@ -5,12 +5,12 @@ package launch
 
 import (
 	"context"
-	"errors"
 	"os"
 	"os/exec"
 	"strings"
 	"sync"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/mime"
@@ -28,7 +28,7 @@ type Target string
 // absolute, or a URI.
 func (t *Target) UnmarshalText(text []byte) error {
 	if len(text) == 0 {
-		return errors.New("it is empty")
+		return locale.Fail("ctl-error-empty")
 	}
 	parsed, err := opener.ParseTargetIn(string(text), os.Getwd)
 	if err != nil {
@@ -69,7 +69,7 @@ func (a Apps) Find(name string) (desktopentry.App, error) {
 			return app, nil
 		}
 	}
-	return named.One(named.Kind{Word: "app", Key: "id"}, installed.All(), name, func(app desktopentry.App, name string) bool {
+	return named.One(named.Kind{NoneCalled: "ctl-error-no-app-called", SeveralCalled: "ctl-error-several-apps-called"}, installed.All(), name, func(app desktopentry.App, name string) bool {
 		return strings.EqualFold(app.DisplayName(), name)
 	})
 }

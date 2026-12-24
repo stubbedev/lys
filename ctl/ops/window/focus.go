@@ -2,10 +2,10 @@ package window
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strconv"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/action"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
@@ -18,17 +18,20 @@ type target struct {
 	window *wmipc.WindowID
 }
 
-var focusWords = [...]struct{ word, action, help string }{
-	{string(action.Left), "focus left", "the window to the left"},
-	{string(action.Right), "focus right", "the window to the right"},
-	{string(action.Up), "focus up", "the window above"},
-	{string(action.Down), "focus down", "the window below"},
-	{"last", "focuslast", "the window focused before"},
-	{"urgent", "focusurgent", "the window that asks for attention"},
-	{"floating", "focusfloating on", "the floating windows"},
-	{"tiled", "focusfloating off", "the tiled windows"},
-	{"parent", "focusparent", "the group around the focused window"},
-	{"child", "focuschild", "back down from a group"},
+var focusWords = [...]struct {
+	word, action string
+	help         locale.Key
+}{
+	{string(action.Left), "focus left", "window-focus-left"},
+	{string(action.Right), "focus right", "window-focus-right"},
+	{string(action.Up), "focus up", "window-focus-up"},
+	{string(action.Down), "focus down", "window-focus-down"},
+	{"last", "focuslast", "window-focus-last"},
+	{"urgent", "focusurgent", "window-focus-urgent"},
+	{"floating", "focusfloating on", "window-focus-floating"},
+	{"tiled", "focusfloating off", "window-focus-tiled"},
+	{"parent", "focusparent", "window-focus-parent"},
+	{"child", "focuschild", "window-focus-child"},
 }
 
 // UnmarshalText reads a window ID or a word.
@@ -45,7 +48,7 @@ func (t *target) UnmarshalText(text []byte) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("%q is neither the ID of a window nor a place to go", s)
+	return locale.Fail("window-error-not-target", locale.Str("value", strconv.Quote(s)))
 }
 
 type focusParams struct{ Window target }
@@ -63,16 +66,16 @@ func anywhere[P any](ctx context.Context, s windows, p P, act func(P) string) er
 func focus(on op.Service[windows]) op.Operation {
 	declared := action.SpecOf(action.Spec[focusParams]{
 		Verb: "focus", Public: true,
-		Summary: "Focus a window",
-		Help:    "A window on another workspace is shown there, and a minimized one comes back. Besides an ID, WINDOW is left, right, up or down, last for the window focused before, urgent for one that asks for attention, floating or tiled for the windows of that kind on the workspace, or parent and child for the group around the focused window and back.",
+		Summary: locale.Key("window-focus"),
+		Help:    locale.Key("window-focus-help"),
 		Examples: []op.Example{
-			{Args: "7", Does: "focus window 7"},
-			{Args: "left", Does: "focus the window to the left"},
-			{Args: "last", Does: "go back to the window focused before"},
+			{Args: "7", Does: locale.Key("window-focus-example-1")},
+			{Args: "left", Does: locale.Key("window-focus-example-2")},
+			{Args: "last", Does: locale.Key("window-focus-example-3")},
 		},
 		Params: func(p *focusParams) []op.Param {
 			ids := action.Windows(on)
-			return []op.Param{op.Arg("window", &p.Window, "The ID of the window, or where it is").Completing(
+			return []op.Param{op.Arg("window", &p.Window, locale.Key("window-focus-window")).Completing(
 				func(ctx context.Context) ([]op.Candidate, error) {
 					candidates, err := ids(ctx)
 					if err != nil {
@@ -91,7 +94,7 @@ func focus(on op.Service[windows]) op.Operation {
 		}
 		return s.DispatchTo(ctx, p.Window.window, func(*wmipc.WindowID) string { return act(p) })
 	})
-	declared.Subject = func(ctx context.Context, s windows, p *focusParams) (string, error) {
+	declared.Subject = func(ctx context.Context, s windows, p *focusParams) (locale.Text, error) {
 		return subjectGiven(ctx, s, p.Window.window)
 	}
 	return op.New(on, declared)
@@ -100,7 +103,7 @@ func focus(on op.Service[windows]) op.Operation {
 func closeWindow(on op.Service[windows]) op.Operation {
 	return aimed(on, action.Spec[windowParams]{
 		Verb: "close", Public: true,
-		Summary: "Ask a window to close",
+		Summary: locale.Key("window-close"),
 		Params:  func(p *windowParams) []op.Param { return []op.Param{windowArg(on, &p.Window)} },
 		Action: func(p windowParams) string {
 			if p.Window == nil {
@@ -114,7 +117,7 @@ func closeWindow(on op.Service[windows]) op.Operation {
 func minimize(on op.Service[windows]) op.Operation {
 	return aimed(on, action.Spec[windowParams]{
 		Verb: "minimize", Public: true,
-		Summary: "Hide a window with its dialogs",
+		Summary: locale.Key("window-minimize"),
 		Params:  func(p *windowParams) []op.Param { return []op.Param{windowArg(on, &p.Window)} },
 		Action:  func(p windowParams) string { return action.With("minimize", action.Window(p.Window)) },
 	}, to)
@@ -123,9 +126,9 @@ func minimize(on op.Service[windows]) op.Operation {
 func restore(on op.Service[windows]) op.Operation {
 	declared := action.SpecOf(action.Spec[windowParams]{
 		Verb: "restore", Public: true,
-		Summary: "Bring a minimized window back and focus it",
+		Summary: locale.Key("window-restore"),
 		Params: func(p *windowParams) []op.Param {
-			return []op.Param{op.OptionalArg("window", &p.Window, "The ID of the window, the one minimized last when left out").Completing(minimized(on))}
+			return []op.Param{op.OptionalArg("window", &p.Window, locale.Key("window-restore-window")).Completing(minimized(on))}
 		},
 		Action: func(p windowParams) string { return action.With("restore", action.Window(p.Window)) },
 	}, func(ctx context.Context, s windows, p windowParams, act func(windowParams) string) error {
@@ -134,7 +137,7 @@ func restore(on op.Service[windows]) op.Operation {
 		}
 		return to(ctx, s, p, act)
 	})
-	declared.Subject = func(ctx context.Context, s windows, p *windowParams) (string, error) {
+	declared.Subject = func(ctx context.Context, s windows, p *windowParams) (locale.Text, error) {
 		return subjectGiven(ctx, s, p.Window)
 	}
 	return op.New(on, declared)
@@ -152,12 +155,12 @@ type summonParams struct{ App, Command string }
 func summon(on op.Service[windows]) op.Operation {
 	return action.Through(on, action.Spec[summonParams]{
 		Verb: "summon", Effect: op.Destructive,
-		Summary:  "Bring an app's window here and focus it, or start the app",
-		Examples: []op.Example{{Args: `'^foot$' foot`, Does: "bring a terminal to this workspace, or open one"}},
+		Summary:  locale.Key("window-summon"),
+		Examples: []op.Example{{Args: `'^foot$' foot`, Does: locale.Key("window-summon-example-1")}},
 		Params: func(p *summonParams) []op.Param {
 			return []op.Param{
-				op.Arg("app", &p.App, "A regular expression without spaces that the app ID matches"),
-				op.Arg("command", &p.Command, "The shell command to run when there is no such window"),
+				op.Arg("app", &p.App, locale.Key("window-summon-app")),
+				op.Arg("command", &p.Command, locale.Key("window-summon-command")),
 			}
 		},
 		Action: func(p summonParams) string { return action.With("summon", p.App, p.Command) },
@@ -174,16 +177,16 @@ type workspaceParams struct {
 func moveToWorkspace(on op.Service[windows]) op.Operation {
 	return at(on, action.Spec[workspaceParams]{
 		Verb: "move-to-workspace", Public: true,
-		Summary: "Move a window to a workspace",
-		Help:    action.WorkspaceHelp,
+		Summary: locale.Key("window-move-to-workspace"),
+		Help:    locale.Key("window-move-to-workspace-help"),
 		Examples: []op.Example{
-			{Args: "3", Does: "send the window to workspace 3"},
-			{Args: "empty --follow", Does: "take it to a new workspace"},
+			{Args: "3", Does: locale.Key("window-move-to-workspace-example-1")},
+			{Args: "empty --follow", Does: locale.Key("window-move-to-workspace-example-2")},
 		},
 		Params: func(p *workspaceParams) []op.Param {
 			return []op.Param{
-				op.Arg("workspace", &p.Workspace, "The workspace").Completing(action.Workspaces(on)),
-				op.Flag("follow", &p.Follow, "Show that workspace, with the window focused").Short('f'),
+				op.Arg("workspace", &p.Workspace, locale.Key("window-param-workspace")).Completing(action.Workspaces(on)),
+				op.Flag("follow", &p.Follow, locale.Key("window-move-to-workspace-follow")).Short('f'),
 			}
 		},
 		Action: func(p workspaceParams) string {
@@ -201,9 +204,9 @@ type outputParams struct {
 func moveToOutput(on op.Service[windows]) op.Operation {
 	return at(on, action.Spec[outputParams]{
 		Verb: "move-to-output", Public: true,
-		Summary: "Move a window to an output and focus it there",
+		Summary: locale.Key("window-move-to-output"),
 		Params: func(p *outputParams) []op.Param {
-			return []op.Param{action.TowardOutput(on, "output", &p.Output, "The output")}
+			return []op.Param{action.TowardOutput(on, "output", &p.Output, locale.Key("window-move-to-output-output"))}
 		},
 		Action: func(p outputParams) string { return action.With("movetooutput", p.Output) },
 	})
@@ -218,9 +221,9 @@ type scratchpadParams struct {
 func moveToScratchpad(on op.Service[windows]) op.Operation {
 	return at(on, action.Spec[scratchpadParams]{
 		Verb: "move-to-scratchpad", Public: true,
-		Summary: "Move a window into a scratchpad",
+		Summary: locale.Key("window-move-to-scratchpad"),
 		Params: func(p *scratchpadParams) []op.Param {
-			return []op.Param{op.Arg("scratchpad", &p.Scratchpad, "The name of the scratchpad").Completing(action.Scratchpads(on))}
+			return []op.Param{op.Arg("scratchpad", &p.Scratchpad, locale.Key("window-param-scratchpad")).Completing(action.Scratchpads(on))}
 		},
 		Action: func(p scratchpadParams) string { return action.With("movetoscratchpad", p.Scratchpad) },
 	})

@@ -151,7 +151,7 @@ func TestALabelUnlocksOnlyWhatMayHoldIt(t *testing.T) {
 		{login + "/1", nil, 0, nil},
 		{"Safe", nil, 0, []string{work}},
 		{"absent", nil, 1, []string{work}},
-		{"Safe", op.Errorf(op.Refused, "%s", refused), 4, []string{work}},
+		{"Safe", op.Kinded(op.Refused, errors.New(refused)), 4, []string{work}},
 	} {
 		fake := filled()
 		fake.items[2].Label, fake.dismissal = "Safe", tc.dismissal
@@ -230,7 +230,7 @@ func TestRemoving(t *testing.T) {
 func TestEveryCommandReportsAFailure(t *testing.T) {
 	for _, args := range [][]string{{"list"}, {"collections"}, {"get", login + "/1"}, {"set", "Label", "-"}, {"remove", login + "/1", "--yes"}} {
 		fake := filled()
-		fake.failure = op.Errorf(op.Refused, "%w", errors.New(refused))
+		fake.failure = op.Kinded(op.Refused, errors.New(refused))
 		want := clitest.Outcome{Status: 4, Err: "lysctl secret " + args[0] + ": the fake service: " + refused + "\n"}
 		if got := run(clitest.Console{Input: hidden}, fake, args...); got != want {
 			t.Errorf("%q: got %+v, want %+v", args, got, want)

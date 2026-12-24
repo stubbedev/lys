@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops"
 )
@@ -154,14 +155,14 @@ func TestTheRulesAreTheLimitsOfAnOperation(t *testing.T) {
 
 func TestAnOperationRunsWithinTheRulesOfItsCall(t *testing.T) {
 	var limited []bool
-	on := op.Within(op.Service[[]string]{Name: "the shelf", Dial: func(context.Context) ([]string, error) { return []string{"foot", "browser"}, nil }},
+	on := op.Within(op.Service[[]string]{Name: locale.Verbatim("the shelf"), Dial: func(context.Context) ([]string, error) { return []string{"foot", "browser"}, nil }},
 		func(apps []string, limits op.Limits) []string {
 			limited = append(limited, true)
 			return slices.DeleteFunc(apps, func(app string) bool { return !limits(op.App, app) })
 		})
 	noun := op.Noun{Name: "shelf", Declare: func() []op.Operation {
 		return []op.Operation{op.New(on, op.Spec[[]string, op.None, []string]{
-			Verb: "list", Effect: op.Read, Summary: "List",
+			Verb: "list", Effect: op.Read, Summary: locale.Verbatim("List"),
 			Run:  func(_ context.Context, apps []string, _ op.None) ([]string, error) { return apps, nil },
 			View: func([]string) op.Document { return nil },
 		})}

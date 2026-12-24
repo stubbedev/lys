@@ -13,6 +13,8 @@ import (
 	"reflect"
 	"slices"
 	"time"
+
+	"github.com/stubbedev/lys/ctl/locale"
 )
 
 // Effect says what running an operation does to the desktop.
@@ -46,8 +48,9 @@ const (
 	areaCount
 )
 
-func (a Area) String() string {
-	return [areaCount]string{Shell: "Shell", Compositor: "Compositor", Media: "Media and capture", System: "System", Apps: "Apps"}[a]
+// Title is what the help calls the area.
+func (a Area) Title() locale.Text {
+	return [areaCount]locale.Key{Shell: "ctl-area-shell", Compositor: "ctl-area-compositor", Media: "ctl-area-media", System: "ctl-area-system", Apps: "ctl-area-apps"}[a]
 }
 
 // Areas is every area, in the order they are listed.
@@ -57,7 +60,7 @@ func Areas() []Area { return []Area{Shell, Compositor, Media, System, Apps} }
 // word of their commands.
 type Noun struct {
 	Name    string
-	Summary string
+	Summary locale.Text
 	Area    Area
 	// Declare makes the noun's operations. It runs only for a noun that is
 	// used, so a command pays for the operations of its own noun alone.
@@ -80,7 +83,7 @@ func (n Noun) Operations() []Operation {
 // what they do.
 type Example struct {
 	Args string
-	Does string
+	Does locale.Text
 }
 
 // None is the parameters of an operation that takes none, and the result of
@@ -95,8 +98,8 @@ func Done(None) Document { return nil }
 // encoding/json writes it.
 type Spec[S, P, R any] struct {
 	Verb     string
-	Summary  string
-	Help     string
+	Summary  locale.Text
+	Help     locale.Text
 	Examples []Example
 	Effect   Effect
 	// Public says that none of its arguments and results can hold a secret,
@@ -109,18 +112,18 @@ type Spec[S, P, R any] struct {
 	Params func(*P) []Param
 	// Confirm is the question a person answers before the operation runs,
 	// for one that loses something for good; empty for no question.
-	Confirm func(P) string
+	Confirm func(P) locale.Text
 	// Files is the files that a run touches because its arguments name them or
 	// where they go.
 	Files func(context.Context, S, P) (Files, error)
 	// Consent is the question a person answers each time a program makes the
 	// call for them, as things are now; empty for no question. It may change P
 	// to what it asked about, which Run then does that to and nothing else.
-	Consent func(context.Context, S, *P) (string, error)
+	Consent func(context.Context, S, *P) (locale.Text, error)
 	// Subject names the thing a run acts on, as things are now, for a person
 	// asked about the call; empty for nothing to name. It may change P to that
 	// thing, which Run then acts on and nothing else.
-	Subject func(context.Context, S, *P) (string, error)
+	Subject func(context.Context, S, *P) (locale.Text, error)
 	// WaitsForUser marks an operation that ends when the person has done
 	// something, such as picking a region, so no answer is overdue.
 	WaitsForUser bool
@@ -135,8 +138,8 @@ type Spec[S, P, R any] struct {
 // watches changes, until its context ends.
 type WatchSpec[S, P, R any] struct {
 	Verb     string
-	Summary  string
-	Help     string
+	Summary  locale.Text
+	Help     locale.Text
 	Examples []Example
 	Params   func(*P) []Param
 	Run      func(context.Context, S, P) iter.Seq2[R, error]
@@ -154,8 +157,8 @@ type Files struct {
 // Operation is a declared operation, whatever its parameters and result.
 type Operation struct {
 	Verb     string
-	Summary  string
-	Help     string
+	Summary  locale.Text
+	Help     locale.Text
 	Examples []Example
 	Effect   Effect
 	// Streams reports a watch, which is run with Call.Watch; every other
@@ -201,7 +204,7 @@ func New[S, P, R any](service Service[S], spec Spec[S, P, R]) Operation {
 			values, call := bind(service, params)
 			call.timeout = timeout
 			if confirm != nil {
-				call.question = func() string { return confirm(*values) }
+				call.question = func() locale.Text { return confirm(*values) }
 			}
 			if touched != nil {
 				call.files = func(ctx context.Context) (Files, error) {
@@ -232,18 +235,18 @@ func New[S, P, R any](service Service[S], spec Spec[S, P, R]) Operation {
 
 // asking is what ask says of the call's values on the service, nil for no
 // ask.
-func asking[S, P any](service Service[S], values *P, ask func(context.Context, S, *P) (string, error)) func(context.Context) (string, error) {
+func asking[S, P any](service Service[S], values *P, ask func(context.Context, S, *P) (locale.Text, error)) func(context.Context) (locale.Text, error) {
 	if ask == nil {
 		return nil
 	}
-	return func(ctx context.Context) (string, error) {
+	return func(ctx context.Context) (locale.Text, error) {
 		client, err := service.dial(ctx)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		said, err := ask(ctx, client, values)
 		if err != nil {
-			return "", service.explain(err)
+			return nil, service.explain(err)
 		}
 		return said, nil
 	}

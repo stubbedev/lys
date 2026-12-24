@@ -6,6 +6,7 @@ import (
 	"iter"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/nm"
 	"github.com/stubbedev/lys/desktop/service/network"
@@ -94,7 +95,7 @@ func (s service) SetAirplane(ctx context.Context, on bool) error {
 func (s service) readRadios(ctx context.Context) (rfkill.Snapshot, error) {
 	radios, err := s.radios.Read(ctx)
 	if err == nil && !radios.Available() {
-		err = errors.New("this computer has no radio to turn off")
+		err = locale.Fail("network-error-no-radio")
 	}
 	return radios, err
 }

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
 	"github.com/stubbedev/lys/desktop/service/network"
@@ -31,7 +32,9 @@ func (c Connection) IsActive() bool { return c.State != network.ActiveDeactivate
 
 func (c Connection) called(name string) bool { return c.Name == name || c.UUID == name }
 
-func (c Connection) candidate() op.Candidate { return op.Candidate{Value: c.Name, Help: c.Kind} }
+func (c Connection) candidate() op.Candidate {
+	return op.Candidate{Value: c.Name, Help: locale.Verbatim(c.Kind)}
+}
 
 func (c Connection) answer() op.Document { return op.Answer(op.Text(c.Name), StateValue(c.State)) }
 
@@ -49,11 +52,11 @@ func StateValue(state string) op.Value {
 }
 
 var connectionFields = op.Fields[Connection]{
-	{Label: "Name", Value: func(c Connection) op.Value { return op.Text(c.Name) }},
-	{Label: "State", Value: func(c Connection) op.Value { return StateValue(c.State) }},
-	{Label: "Kind", Value: func(c Connection) op.Value { return op.Text(c.Kind) }},
-	{Label: "Automatic", Value: func(c Connection) op.Value { return op.YesNo(c.Autoconnect) }},
-	{Label: "UUID", Value: func(c Connection) op.Value { return op.Text(c.UUID).In(op.Muted) }},
+	{Label: "ctl-label-name", Value: func(c Connection) op.Value { return op.Text(c.Name) }},
+	{Label: "ctl-label-state", Value: func(c Connection) op.Value { return StateValue(c.State) }},
+	{Label: "ctl-label-kind", Value: func(c Connection) op.Value { return op.Text(c.Kind) }},
+	{Label: "ctl-label-automatic", Value: func(c Connection) op.Value { return op.YesNo(c.Autoconnect) }},
+	{Label: "ctl-label-uuid", Value: func(c Connection) op.Value { return op.Text(c.UUID).In(op.Muted) }},
 }
 
 // Manager is what the operations every noun has on its connections need.
@@ -64,11 +67,21 @@ type Manager interface {
 	Disconnect(ctx context.Context, uuid string) error
 }
 
-// Operations declares those operations, for a noun that calls a connection
-// Word.
+// Operations declares those operations, for a noun that says of its
+// connections what Words do.
 type Operations[M Manager] struct {
-	On   op.Service[M]
-	Word string
+	On op.Service[M]
+	// Arg is the name of the argument that names a connection.
+	Arg   string
+	Words Words
+}
+
+// Words is what a noun says of its connections: the help of the argument
+// that names one, the summaries of the operations, what an empty list
+// tells, and the messages of named.Kind.
+type Words struct {
+	Param, List, Empty, Show, Connect, ConnectHelp, Disconnect locale.Key
+	named.Kind
 }
 
 // Sorted is the connections of m by name.
@@ -85,7 +98,7 @@ func Any(Connection) bool { return true }
 
 // Param names a connection, completed from those that fit.
 func (o Operations[M]) Param(into *string, fits func(Connection) bool) op.Param {
-	return op.Arg(strings.ToLower(o.Word), into, "The name or the UUID of a "+o.Word+", as list shows them").
+	return op.Arg(o.Arg, into, o.Words.Param).
 		Completing(named.Completing(o.On, func(ctx context.Context, m M) ([]Connection, error) {
 			saved, err := Sorted(ctx, m)
 			return slices.DeleteFunc(saved, func(c Connection) bool { return !fits(c) }), err
@@ -98,7 +111,7 @@ func (o Operations[M]) Find(ctx context.Context, m M, name string) (Connection, 
 	if err != nil {
 		return Connection{}, err
 	}
-	return named.One(named.Kind{Word: o.Word, Key: "UUID"}, saved, name, Connection.called)
+	return named.One(o.Words.Kind, saved, name, Connection.called)
 }
 
 // OnOne declares an operation on one connection: what is done to it and the
@@ -119,9 +132,9 @@ func (o Operations[M]) OnOne(spec op.Spec[M, string, Connection], fits func(Conn
 func (o Operations[M]) List() op.Operation {
 	return op.New(o.On, op.Spec[M, op.None, []Connection]{
 		Verb: "list", Effect: op.Read, Public: true,
-		Summary: "List the saved " + o.Word + "s and mark those that are up",
+		Summary: o.Words.List,
 		Run:     func(ctx context.Context, m M, _ op.None) ([]Connection, error) { return Sorted(ctx, m) },
-		View:    connectionFields.Table("No "+o.Word+" is saved.", Connection.IsConnected),
+		View:    connectionFields.Table(o.Words.Empty, Connection.IsConnected),
 	})
 }
 
@@ -129,17 +142,17 @@ func (o Operations[M]) List() op.Operation {
 func (o Operations[M]) Show() op.Operation {
 	return o.OnOne(op.Spec[M, string, Connection]{
 		Verb: "show", Effect: op.Read, Public: true,
-		Summary: "Show a saved " + o.Word,
+		Summary: o.Words.Show,
 		View:    connectionFields.Record,
 	}, Any, func(context.Context, M, *Connection) error { return nil })
 }
 
-// Connect brings one up. More is what else its help says.
-func (o Operations[M]) Connect(more string) op.Operation {
+// Connect brings one up.
+func (o Operations[M]) Connect() op.Operation {
 	return o.OnOne(op.Spec[M, string, Connection]{
 		Verb: "connect", Effect: op.Write, Public: true,
-		Summary:      "Bring a saved " + o.Word + " up",
-		Help:         "The desktop asks for a password that is not saved. " + more,
+		Summary:      o.Words.Connect,
+		Help:         o.Words.ConnectHelp,
 		WaitsForUser: true,
 		View:         Connection.answer,
 	}, func(c Connection) bool { return !c.IsConnected() }, func(ctx context.Context, m M, c *Connection) error {
@@ -155,7 +168,7 @@ func (o Operations[M]) Connect(more string) op.Operation {
 func (o Operations[M]) Disconnect() op.Operation {
 	return o.OnOne(op.Spec[M, string, Connection]{
 		Verb: "disconnect", Effect: op.Write, Public: true,
-		Summary: "Take a " + o.Word + " down, which stays saved",
+		Summary: o.Words.Disconnect,
 		View:    Connection.answer,
 	}, Connection.IsActive, func(ctx context.Context, m M, c *Connection) error {
 		c.State = network.ActiveDeactivated.String()

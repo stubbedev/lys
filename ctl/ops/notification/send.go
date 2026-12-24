@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"errors"
 	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/ctl/identity"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/desktopnotify"
@@ -64,7 +64,7 @@ func (a *Action) UnmarshalText(text []byte) error {
 		label = key
 	}
 	if key == "" || label == "" {
-		return errors.New("want KEY=LABEL, or a label")
+		return locale.Fail("notification-error-action")
 	}
 	*a = Action{Key: key, Label: label}
 	return nil
@@ -80,14 +80,14 @@ type notice struct {
 	Timeout *time.Duration
 }
 
-func (p *notice) params(timeoutHelp string) []op.Param {
+func (p *notice) params(timeoutHelp locale.Text) []op.Param {
 	p.Urgency = Normal
 	return []op.Param{
-		op.Arg("summary", &p.Summary, "Its title, on one line"),
-		op.OptionalArg("body", &p.Body, "What it says below the title"),
-		op.Flag("app", &p.App, "The name of the app it comes from, instead of the program that sends it").Short('a'),
-		op.Flag("icon", &p.Icon, "The name of an icon, or the path of an image").Short('i'),
-		op.Flag("urgency", &p.Urgency, "How much it matters").Short('u'),
+		op.Arg("summary", &p.Summary, locale.Key("notification-param-summary")),
+		op.OptionalArg("body", &p.Body, locale.Key("notification-param-body")),
+		op.Flag("app", &p.App, locale.Key("notification-param-app")).Short('a'),
+		op.Flag("icon", &p.Icon, locale.Key("notification-param-icon")).Short('i'),
+		op.Flag("urgency", &p.Urgency, locale.Key("notification-param-urgency")).Short('u'),
 		op.Flag("timeout", &p.Timeout, timeoutHelp).Short('t'),
 	}
 }
@@ -98,7 +98,7 @@ func (p notice) question(ctx context.Context, whenUnset time.Duration) (desktopn
 	timeout := whenUnset
 	if p.Timeout != nil {
 		if timeout = *p.Timeout; timeout <= 0 {
-			return desktopnotify.Question{}, op.Errorf(op.Misused, "the timeout %s is not longer than nothing", timeout)
+			return desktopnotify.Question{}, op.Fail(op.Misused, "notification-error-timeout", locale.Str("timeout", timeout.String()))
 		}
 	}
 	client, _ := op.ClientOf(ctx)
@@ -120,14 +120,14 @@ const byTheDaemon time.Duration = 0
 func create(on op.Service[notifications]) op.Operation {
 	return op.New(on, op.Spec[notifications, notice, Created]{
 		Verb: "create", Effect: op.Write,
-		Summary: "Send a notification, and print its ID",
-		Help:    "A critical one stays until it is dismissed, and passes do-not-disturb unless the settings keep it back.",
+		Summary: locale.Key("notification-create"),
+		Help:    locale.Key("notification-create-help"),
 		Examples: []op.Example{
-			{Args: `"Backup done" "42 files"`, Does: "tell that a backup is done"},
-			{Args: `"Disk full" --urgency critical --icon ld-hard-drive-symbolic`, Does: "warn of a full disk"},
+			{Args: `"Backup done" "42 files"`, Does: locale.Key("notification-create-example-1")},
+			{Args: `"Disk full" --urgency critical --icon ld-hard-drive-symbolic`, Does: locale.Key("notification-create-example-2")},
 		},
 		Params: func(p *notice) []op.Param {
-			return p.params("How long it stays, instead of as long as the settings say")
+			return p.params(locale.Key("notification-create-timeout"))
 		},
 		Run: func(ctx context.Context, n notifications, p notice) (Created, error) {
 			q, err := p.question(ctx, byTheDaemon)
@@ -160,15 +160,15 @@ const untilAnswered time.Duration = -1
 func ask(on op.Service[notifications]) op.Operation {
 	return op.New(on, op.Spec[notifications, askParams, Answer]{
 		Verb: "ask", Effect: op.Write, WaitsForUser: true,
-		Summary: "Send a notification with buttons, and print the key of the one that is pressed",
-		Help:    "A notification that is closed instead, or not answered in time, ends the command with status 4. " + notifymodel.DefaultActionID + " is the key of a click on the notification itself.",
+		Summary: locale.Key("notification-ask"),
+		Help:    locale.Say("notification-ask-help", locale.Int("status", int(op.Refused)), locale.Str("default", notifymodel.DefaultActionID)),
 		Examples: []op.Example{
-			{Args: `"Restart now?" --action yes=Restart --action no=Later`, Does: "print yes or no"},
-			{Args: `"Tea is ready" --action Thanks --timeout 1m`, Does: "wait a minute for a press"},
+			{Args: `"Restart now?" --action yes=Restart --action no=Later`, Does: locale.Key("notification-ask-example-1")},
+			{Args: `"Tea is ready" --action Thanks --timeout 1m`, Does: locale.Key("notification-ask-example-2")},
 		},
 		Params: func(p *askParams) []op.Param {
-			return append(p.params("How long to wait for an answer, instead of until there is one"),
-				op.Flag("action", &p.Actions, "A button, as KEY=LABEL or a label alone"))
+			return append(p.params(locale.Key("notification-ask-timeout")),
+				op.Flag("action", &p.Actions, locale.Key("notification-ask-action")))
 		},
 		Run:  askUser,
 		View: Answer.view,
@@ -177,7 +177,7 @@ func ask(on op.Service[notifications]) op.Operation {
 
 func askUser(ctx context.Context, n notifications, p askParams) (Answer, error) {
 	if len(p.Actions) == 0 {
-		return Answer{}, op.Errorf(op.Misused, "it needs an action, which is a button to press")
+		return Answer{}, op.Fail(op.Misused, "notification-error-no-action")
 	}
 	q, err := p.question(ctx, untilAnswered)
 	if err != nil {
@@ -197,7 +197,7 @@ func askUser(ctx context.Context, n notifications, p askParams) (Answer, error) 
 		return Answer{}, err
 	}
 	if !answer.Pressed {
-		return Answer{}, op.Errorf(op.Refused, "nobody pressed a button of the notification")
+		return Answer{}, op.Fail(op.Refused, "notification-error-unanswered")
 	}
 	return Answer{ID: answer.ID, Action: answer.Key}, nil
 }

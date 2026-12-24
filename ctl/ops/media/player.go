@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
 	"github.com/stubbedev/lys/desktop/service/mpris"
@@ -33,11 +34,11 @@ func (p Player) state() op.Value {
 }
 
 var playerFields = op.Fields[Player]{
-	{Label: "Player", Value: func(p Player) op.Value { return op.Text(p.Identity) }},
-	{Label: "State", Value: Player.state},
-	{Label: "Title", Value: func(p Player) op.Value { return op.Text(p.Title) }},
-	{Label: "Artist", Value: func(p Player) op.Value { return op.Text(p.Artist) }},
-	{Label: "ID", Value: func(p Player) op.Value { return op.Text(p.ID).In(op.Muted) }},
+	{Label: "media-label-player", Value: func(p Player) op.Value { return op.Text(p.Identity) }},
+	{Label: "ctl-label-state", Value: Player.state},
+	{Label: "ctl-label-title", Value: func(p Player) op.Value { return op.Text(p.Title) }},
+	{Label: "media-label-artist", Value: func(p Player) op.Value { return op.Text(p.Artist) }},
+	{Label: "ctl-label-id", Value: func(p Player) op.Value { return op.Text(p.ID).In(op.Muted) }},
 }
 
 func called(p mpris.PlayerState, name string) bool {
@@ -51,7 +52,7 @@ func one(players mpris.Players, name string) (Player, error) {
 	if name == "" {
 		state, err = players.Named(name)
 	} else {
-		state, err = named.One(named.Kind{Word: "player", Key: "ID"}, players.All, name, called)
+		state, err = named.One(named.Kind{NoneCalled: "media-error-no-player", SeveralCalled: "media-error-several-players"}, players.All, name, called)
 	}
 	return playerOf(state, players), err
 }
@@ -60,7 +61,7 @@ func one(players mpris.Players, name string) (Player, error) {
 type chosen struct{ Name string }
 
 func (c *chosen) param(on op.Service[media]) op.Param {
-	return op.Flag("player", &c.Name, "The ID or the name of a player, as list shows them, instead of the active one").
+	return op.Flag("player", &c.Name, locale.Key("media-param-player")).
 		Short('p').Completing(completing(on))
 }
 
@@ -68,7 +69,9 @@ func completing(on op.Service[media]) func(context.Context) ([]op.Candidate, err
 	return named.Completing(on, func(ctx context.Context, m media) ([]mpris.PlayerState, error) {
 		players, err := m.Players(ctx)
 		return players.All, err
-	}, func(p mpris.PlayerState) op.Candidate { return op.Candidate{Value: p.ID, Help: p.Identity} })
+	}, func(p mpris.PlayerState) op.Candidate {
+		return op.Candidate{Value: p.ID, Help: locale.Verbatim(p.Identity)}
+	})
 }
 
 func (c chosen) player(ctx context.Context, m media) (Player, error) {
@@ -97,7 +100,7 @@ type Now struct {
 
 func (n Now) view() op.Document {
 	if n.Player == nil {
-		return op.Answer(op.Text("no player").In(op.Muted))
+		return op.Answer(op.Message(locale.Key("media-no-player")).In(op.Muted))
 	}
 	return op.Answer(n.Player.state(), op.Text(n.Player.Identity), op.Text(n.Player.Title), op.Text(n.Player.Artist))
 }

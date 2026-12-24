@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/cli/actiontest"
 	"github.com/stubbedev/lys/ctl/cli/clitest"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/wmipc"
 )
@@ -403,7 +404,8 @@ func TestTheWindowAskedAboutIsTheOneActedOn(t *testing.T) {
 		if err := call.Decode(jsontext.Value(tc.args)); err != nil {
 			t.Fatal(err)
 		}
-		subject, err := call.Subject(t.Context())
+		said, err := call.Subject(t.Context())
+		subject := locale.In(said, locale.English())
 		if err != nil || subject != tc.subject {
 			t.Errorf("%s %s names %q, %v; want %q", tc.verb, tc.args, subject, err, tc.subject)
 			continue
@@ -435,7 +437,7 @@ func TestAWindowAskedAboutThatIsNotThereIsRefused(t *testing.T) {
 		if err := call.Decode(jsontext.Value(tc.args)); err != nil {
 			t.Fatal(err)
 		}
-		if subject, err := call.Subject(t.Context()); err == nil || !strings.HasSuffix(err.Error(), tc.fails) || subject != "" {
+		if subject, err := call.Subject(t.Context()); err == nil || !strings.HasSuffix(err.Error(), tc.fails) || subject != nil {
 			t.Errorf("%s %s names %q, %v; want %s", tc.verb, tc.args, subject, err, tc.fails)
 		}
 		if len(fake.Actions) != 0 {
@@ -457,8 +459,8 @@ func TestEveryOperationOnAWindowTakesItsID(t *testing.T) {
 			t.Errorf("%s takes no window: %v", o.Verb, err)
 			continue
 		}
-		if subject, err := call.Subject(t.Context()); err != nil || subject != `window 7 of editor, "notes"` {
-			t.Errorf("%s names %q, %v", o.Verb, subject, err)
+		if said, err := call.Subject(t.Context()); err != nil || locale.In(said, locale.English()) != `window 7 of editor, "notes"` {
+			t.Errorf("%s names %q, %v", o.Verb, locale.In(said, locale.English()), err)
 		}
 	}
 }

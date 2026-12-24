@@ -2,9 +2,9 @@ package nm
 
 import (
 	"context"
-	"fmt"
 	"slices"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/desktop/service/network"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -71,7 +71,7 @@ func (s Saved) OnProfile(ctx context.Context, uuid string, do func(*network.Sett
 	profiles := s.Select(settings)
 	i := slices.IndexFunc(profiles, func(p network.Profile) bool { return p.UUID == uuid })
 	if i < 0 {
-		return fmt.Errorf("the connection %s is gone", uuid)
+		return locale.Fail("ctl-error-connection-gone", locale.Str("uuid", uuid))
 	}
 	return do(settings, profiles[i])
 }

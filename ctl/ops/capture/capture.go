@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/action"
 	"github.com/stubbedev/lys/desktop/config"
@@ -23,7 +24,7 @@ func noun(on services) op.Noun {
 	return op.Noun{
 		Name:    "capture",
 		Area:    op.Media,
-		Summary: "Screenshots, recordings, and the text and colors on the screen",
+		Summary: locale.Key("capture-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{
 				region(on.screenshots), output(on), window(on), screen(on.screenshots),
@@ -51,8 +52,6 @@ func (s Screenshot) Picture() (image []byte, beside any, err error) {
 	return image, s.File, err
 }
 
-const savedAs = "It is saved, copied and announced as the settings say. "
-
 // screenshot declares a command that takes the shot its parameters make.
 func screenshot[P any](on op.Service[screenshots], spec op.Spec[screenshots, P, Screenshot], shot func(P) screenshotipc.Shot) op.Operation {
 	spec.Effect, spec.View = op.Write, Screenshot.view
@@ -66,16 +65,16 @@ func screenshot[P any](on op.Service[screenshots], spec op.Spec[screenshots, P, 
 func region(on op.Service[screenshots]) op.Operation {
 	return screenshot(on, op.Spec[screenshots, op.None, Screenshot]{
 		Verb: "region", WaitsForUser: true,
-		Summary: "Take a screenshot of a region that is dragged, or of a window that is clicked, and print its file",
-		Help:    savedAs + "Escape cancels it, which ends the command with status 4.",
+		Summary: locale.Key("capture-region"),
+		Help:    locale.Say("capture-region-help", locale.Int("status", op.Refused)),
 	}, func(op.None) screenshotipc.Shot { return screenshotipc.Shot{Mode: config.ScreenshotRegion} })
 }
 
 func screen(on op.Service[screenshots]) op.Operation {
 	return screenshot(on, op.Spec[screenshots, op.None, Screenshot]{
 		Verb:    "screen",
-		Summary: "Take a screenshot of every output side by side, and print its file",
-		Help:    savedAs,
+		Summary: locale.Key("capture-screen"),
+		Help:    locale.Key("capture-saved-as"),
 	}, func(op.None) screenshotipc.Shot { return screenshotipc.Shot{Mode: config.ScreenshotScreen} })
 }
 
@@ -84,10 +83,10 @@ type outputParams struct{ Output string }
 func output(on services) op.Operation {
 	return screenshot(on.screenshots, op.Spec[screenshots, outputParams, Screenshot]{
 		Verb:    "output",
-		Summary: "Take a screenshot of an output, and print its file",
-		Help:    savedAs,
+		Summary: locale.Key("capture-output"),
+		Help:    locale.Key("capture-saved-as"),
 		Params: func(p *outputParams) []op.Param {
-			return []op.Param{op.OptionalArg("output", &p.Output, "The name of the output, the focused one when left out").Completing(action.Outputs(on.desk))}
+			return []op.Param{op.OptionalArg("output", &p.Output, locale.Key("capture-output-output")).Completing(action.Outputs(on.desk))}
 		},
 	}, func(p outputParams) screenshotipc.Shot {
 		return screenshotipc.Shot{Mode: config.ScreenshotOutput, Target: p.Output}
@@ -99,10 +98,10 @@ type windowParams struct{ Window *wmipc.WindowID }
 func window(on services) op.Operation {
 	return screenshot(on.screenshots, op.Spec[screenshots, windowParams, Screenshot]{
 		Verb:    "window",
-		Summary: "Take a screenshot of a window, and print its file",
-		Help:    savedAs,
+		Summary: locale.Key("capture-window"),
+		Help:    locale.Key("capture-saved-as"),
 		Params: func(p *windowParams) []op.Param {
-			return []op.Param{op.OptionalArg("window", &p.Window, "The ID of the window, the focused one when left out").Completing(action.Windows(on.desk))}
+			return []op.Param{op.OptionalArg("window", &p.Window, locale.Key("capture-window-window")).Completing(action.Windows(on.desk))}
 		},
 	}, func(p windowParams) screenshotipc.Shot {
 		shot := screenshotipc.Shot{Mode: config.ScreenshotWindow}
@@ -120,7 +119,7 @@ type Text struct {
 
 func (t Text) view() op.Document { return op.Document{op.Prose(t.Text)} }
 
-func reading(on op.Service[screenshots], kind config.ScreenReading, verb, summary, help string) op.Operation {
+func reading(on op.Service[screenshots], kind config.ScreenReading, verb string, summary, help locale.Text) op.Operation {
 	return op.New(on, op.Spec[screenshots, op.None, Text]{
 		Verb: verb, Effect: op.Write, WaitsForUser: true,
 		Summary: summary, Help: help,
@@ -133,13 +132,11 @@ func reading(on op.Service[screenshots], kind config.ScreenReading, verb, summar
 }
 
 func text(on op.Service[screenshots]) op.Operation {
-	return reading(on, config.ScreenReadText, "text",
-		"Copy the text in a region that is dragged, and print it", "")
+	return reading(on, config.ScreenReadText, "text", locale.Key("capture-text"), nil)
 }
 
 func qr(on op.Service[screenshots]) op.Operation {
-	return reading(on, config.ScreenReadQR, "qr",
-		"Read the QR code in a region that is dragged, and print what it says", "A notification offers to copy it, and to open a link.")
+	return reading(on, config.ScreenReadQR, "qr", locale.Key("capture-qr"), locale.Key("capture-qr-help"))
 }
 
 // Color is a color as the picker wrote it.
@@ -170,16 +167,16 @@ type colorParams struct {
 func color(on op.Service[screenshots]) op.Operation {
 	return op.New(on, op.Spec[screenshots, colorParams, Color]{
 		Verb: "color", Effect: op.Write, WaitsForUser: true,
-		Summary: "Pick a color on the screen, and print it",
-		Help:    "Tab goes on to the next format. Escape cancels it, which ends the command with status 4.",
+		Summary: locale.Key("capture-color"),
+		Help:    locale.Say("capture-color-help", locale.Int("status", op.Refused)),
 		Examples: []op.Example{
-			{Args: "--format oklch --copy", Does: "pick one as oklch(...) and copy it"},
+			{Args: "--format oklch --copy", Does: locale.Key("capture-color-example-1")},
 		},
 		Params: func(p *colorParams) []op.Param {
 			return []op.Param{
-				op.Flag("format", &p.Format, "The format to start in, instead of the one of the settings or the last one used").Short('f'),
-				op.Flag("copy", &p.Copy, "Copy the color as well").Short('c'),
-				op.Flag("no-loupe", &p.NoLoupe, "Show a crosshair instead of the magnifier"),
+				op.Flag("format", &p.Format, locale.Key("capture-color-format")).Short('f'),
+				op.Flag("copy", &p.Copy, locale.Key("capture-color-copy")).Short('c'),
+				op.Flag("no-loupe", &p.NoLoupe, locale.Key("capture-color-no-loupe")),
 			}
 		},
 		Run: func(ctx context.Context, s screenshots, p colorParams) (Color, error) {

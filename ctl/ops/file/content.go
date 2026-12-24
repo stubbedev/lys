@@ -3,13 +3,14 @@ package file
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/lib/atomicfile"
@@ -54,20 +55,20 @@ type readParams struct {
 func read(on op.Service[files]) op.Operation {
 	return op.New(on, op.Spec[files, readParams, Read]{
 		Verb: "read", Effect: op.Read,
-		Summary: "Print a file, on a server or a phone too",
-		Help:    "cat does the same for a file on this computer. " + op.ContentHelp + " Of a file longer than 32 MiB a part is read, which an offset and a length name; copy takes all of it. " + locationHelp,
+		Summary: locale.Key("file-read"),
+		Help:    locale.Say("file-read-help", locale.Int("mebibytes", longestRead>>20)),
 		Examples: []op.Example{
-			{Args: "sftp://ann@host/etc/motd", Does: "print a file on a server"},
-			{Args: "system.log --offset 1000 --length 500", Does: "print a part of a file"},
+			{Args: "sftp://ann@host/etc/motd", Does: locale.Key("file-read-example-1")},
+			{Args: "system.log --offset 1000 --length 500", Does: locale.Key("file-read-example-2")},
 		},
 		WaitsForUser: true,
 		Params: func(p *readParams) []op.Param {
-			location := op.Arg("location", &p.Location, "The file to read")
+			location := op.Arg("location", &p.Location, locale.Key("file-read-location"))
 			location.Files = true
 			return []op.Param{
 				location,
-				op.Flag("offset", &p.Offset, "How many bytes to skip"),
-				op.Flag("length", &p.Length, "The most bytes to read, all that is left unless given"),
+				op.Flag("offset", &p.Offset, locale.Key("file-read-offset")),
+				op.Flag("length", &p.Length, locale.Key("file-read-length")),
 				passwordFlag(&p.Password),
 			}
 		},
@@ -76,7 +77,7 @@ func read(on op.Service[files]) op.Operation {
 		},
 		Run: func(ctx context.Context, f files, p readParams) (Read, error) {
 			if p.Offset < 0 || p.Length < 0 || p.Length > longestRead {
-				return Read{}, op.Errorf(op.Misused, "read a part from 0 on and of up to %d bytes", longestRead)
+				return Read{}, op.Fail(op.Misused, "file-error-part", locale.Str("longest", strconv.Itoa(longestRead)))
 			}
 			return f.Read(ctx, Part{Location: string(p.Location), Offset: p.Offset, Length: p.Length}, string(p.Password))
 		},
@@ -104,16 +105,16 @@ func (p writeParams) written() Written {
 func write(on op.Service[files]) op.Operation {
 	return op.New(on, op.Spec[files, writeParams, Written]{
 		Verb: "write", Effect: op.Destructive,
-		Summary:  "Write a text to a file",
-		Help:     "It takes the place of all that the file held, at once: whoever reads the file gets the old text or the new one. The folders it needs are made.",
-		Examples: []op.Example{{Args: "notes.txt --text - < draft.txt", Does: "write what another file holds"}},
+		Summary:  locale.Key("file-write"),
+		Help:     locale.Key("file-write-help"),
+		Examples: []op.Example{{Args: "notes.txt --text - < draft.txt", Does: locale.Key("file-write-example-1")}},
 		Params: func(p *writeParams) []op.Param {
-			text := op.Flag("text", &p.Text, "What to write").Short('t').OrStdin()
+			text := op.Flag("text", &p.Text, locale.Key("file-write-text")).Short('t').OrStdin()
 			text.Required = true
-			return []op.Param{op.Arg("path", &p.Path, "The file to write"), text}
+			return []op.Param{op.Arg("path", &p.Path, locale.Key("file-write-path")), text}
 		},
-		Confirm: func(p writeParams) string {
-			return fmt.Sprintf("Write %s to %s, in place of what it holds?", p.written().size(), p.Path)
+		Confirm: func(p writeParams) locale.Text {
+			return locale.Say("file-write-confirm", locale.Str("size", p.written().size()), locale.Str("path", string(p.Path)))
 		},
 		Files: func(_ context.Context, _ files, p writeParams) (op.Files, error) {
 			return op.Files{Changes: []string{string(p.Path)}}, nil
@@ -121,7 +122,9 @@ func write(on op.Service[files]) op.Operation {
 		Run: func(ctx context.Context, f files, p writeParams) (Written, error) {
 			return p.written(), f.Write(ctx, string(p.Path), p.Text)
 		},
-		View: func(w Written) op.Document { return op.Answer(op.Text(w.size() + " to " + w.Path)) },
+		View: func(w Written) op.Document {
+			return op.Answer(op.Message(locale.Say("file-written", locale.Str("size", w.size()), locale.Str("path", w.Path))))
+		},
 	})
 }
 
@@ -145,7 +148,7 @@ func (s filesService) Read(ctx context.Context, part Part, password string) (_ R
 		return Read{}, err
 	}
 	if info.IsDir {
-		return Read{}, fmt.Errorf("%s is a folder", part.Location)
+		return Read{}, locale.Fail("file-error-is-folder", locale.Str("path", part.Location))
 	}
 	file, err := fsys.Open(ctx, path)
 	if err != nil {
@@ -154,7 +157,7 @@ func (s filesService) Read(ctx context.Context, part Part, password string) (_ R
 	defer func() { err = errors.Join(err, file.Close()) }()
 	data, more, err := part.of(file)
 	if err != nil {
-		return Read{}, fmt.Errorf("read %s: %w", part.Location, err)
+		return Read{}, locale.Wrap(err, "file-error-read", locale.Str("path", part.Location))
 	}
 	end := part.Offset + int64(len(data))
 	held := Read{Location: part.Location, Size: max(info.Size, end), Content: op.ContentOf(data)}
@@ -178,7 +181,7 @@ func (p Part) of(file io.Reader) (data []byte, more bool, err error) {
 		return data, false, err
 	}
 	if p.Length == 0 {
-		return nil, false, op.Errorf(op.Misused, "more than %d bytes are left of it; read a part of that length", longestRead)
+		return nil, false, op.Fail(op.Misused, "file-error-too-long", locale.Str("longest", strconv.Itoa(longestRead)))
 	}
 	return wholeRunes(data[:length]), true, nil
 }
@@ -213,7 +216,7 @@ func wholeRunes(data []byte) []byte {
 func regular(path string) (os.FileInfo, error) {
 	info, err := os.Stat(path)
 	if err == nil && !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is no file with a content of its own", path)
+		return nil, locale.Fail("file-error-not-regular", locale.Str("path", path))
 	}
 	return info, err
 }

@@ -5,11 +5,11 @@ package icon
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/icons/iconsearch"
@@ -21,7 +21,7 @@ func noun(on op.Service[library]) op.Noun {
 	return op.Noun{
 		Name:    "icon",
 		Area:    op.Shell,
-		Summary: "The icons of the bar and the menus",
+		Summary: locale.Key("icon-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{
 				list(on), install(on), importFile(on), remove(on), export(on), sets(on),
@@ -51,8 +51,8 @@ type Icon struct {
 }
 
 var iconFields = op.Fields[Icon]{
-	{Label: "Icon", Value: func(i Icon) op.Value { return op.Text(i.Name) }},
-	{Label: "Set", Value: func(i Icon) op.Value { return op.Text(i.Set).In(op.Muted) }},
+	{Label: "ctl-label-icon", Value: func(i Icon) op.Value { return op.Text(i.Name) }},
+	{Label: "icon-label-set", Value: func(i Icon) op.Value { return op.Text(i.Set).In(op.Muted) }},
 }
 
 type listParams struct {
@@ -63,16 +63,16 @@ type listParams struct {
 func list(on op.Service[library]) op.Operation {
 	return op.New(on, op.Spec[library, listParams, []Icon]{
 		Verb: "list", Effect: op.Read,
-		Summary: "List the installed icons",
-		Help:    "The icons that match QUERY come best match first.",
+		Summary: locale.Key("icon-list"),
+		Help:    locale.Key("icon-list-help"),
 		Examples: []op.Example{
-			{Args: "power", Does: "find an icon to turn things off with"},
-			{Args: "--set imported", Does: "list the icons that were imported"},
+			{Args: "power", Does: locale.Key("icon-list-example-1")},
+			{Args: "--set imported", Does: locale.Key("icon-list-example-2")},
 		},
 		Params: func(p *listParams) []op.Param {
 			return []op.Param{
-				op.OptionalArg("query", &p.Query, "Only those whose name matches this, as in the launcher"),
-				op.Flag("set", &p.Set, "Only those of this set").Short('s'),
+				op.OptionalArg("query", &p.Query, locale.Key("icon-list-query")),
+				op.Flag("set", &p.Set, locale.Key("icon-list-set")).Short('s'),
 			}
 		},
 		Run: func(_ context.Context, l library, p listParams) ([]Icon, error) {
@@ -92,7 +92,7 @@ func list(on op.Service[library]) op.Operation {
 			}
 			return found, nil
 		},
-		View: iconFields.Table("No such icons are installed.", nil),
+		View: iconFields.Table(locale.Key("icon-list-empty"), nil),
 	})
 }
 
@@ -115,7 +115,7 @@ func (i Installed) orFailure() (Installed, error) {
 	for n, f := range i.Failed {
 		reasons[n] = f.Icon + ": " + f.Error
 	}
-	return Installed{}, errors.New("no icon was installed: " + strings.Join(reasons, "; "))
+	return Installed{}, locale.Fail("icon-error-none-installed", locale.Str("failures", strings.Join(reasons, "; ")))
 }
 
 func installedFrom(result icons.InstallResult) Installed {
@@ -126,25 +126,25 @@ func installedFrom(result icons.InstallResult) Installed {
 	return installed
 }
 
-func installedView(none string) func(Installed) op.Document {
+func installedView(none locale.Text) func(Installed) op.Document {
 	type outcome struct {
 		icon   string
 		result op.Value
 	}
 	table := op.Fields[outcome]{
-		{Label: "Icon", Value: func(o outcome) op.Value { return op.Text(o.icon) }},
-		{Label: "Result", Value: func(o outcome) op.Value { return o.result }},
+		{Label: "ctl-label-icon", Value: func(o outcome) op.Value { return op.Text(o.icon) }},
+		{Label: "icon-label-result", Value: func(o outcome) op.Value { return o.result }},
 	}.Table(none, nil)
 	return func(i Installed) op.Document {
 		var outcomes []outcome
 		for _, name := range i.Icons {
-			outcomes = append(outcomes, outcome{name, op.Text("installed").In(op.Good)})
+			outcomes = append(outcomes, outcome{name, op.Message(locale.Key("icon-installed")).In(op.Good)})
 		}
 		for _, f := range i.Failed {
 			outcomes = append(outcomes, outcome{f.Icon, op.Text(f.Error).In(op.Bad)})
 		}
 		for _, name := range i.Skipped {
-			outcomes = append(outcomes, outcome{name, op.Text("import it by hand").In(op.Warn)})
+			outcomes = append(outcomes, outcome{name, op.Message(locale.Key("icon-import-by-hand")).In(op.Warn)})
 		}
 		return table(outcomes)
 	}
@@ -158,13 +158,13 @@ type installParams struct {
 func install(on op.Service[library]) op.Operation {
 	return op.New(on, op.Spec[library, installParams, Installed]{
 		Verb: "install", Effect: op.Write, WaitsForUser: true,
-		Summary:  "Fetch icons of a set",
-		Help:     "icon sets lists the sets, with the sites that show their icons.",
-		Examples: []op.Example{{Args: "tabler home settings", Does: "install tb-home-symbolic and tb-settings-symbolic"}},
+		Summary:  locale.Key("icon-install"),
+		Help:     locale.Key("icon-install-help"),
+		Examples: []op.Example{{Args: "tabler home settings", Does: locale.Key("icon-install-example-1")}},
 		Params: func(p *installParams) []op.Param {
 			return []op.Param{
-				op.Arg("set", &p.Set, "The set to fetch them from"),
-				op.Arg("slug", &p.Slugs, "What the set calls the icon"),
+				op.Arg("set", &p.Set, locale.Key("icon-install-set")),
+				op.Arg("slug", &p.Slugs, locale.Key("icon-install-slug")),
 			}
 		},
 		Run: func(ctx context.Context, l library, p installParams) (Installed, error) {
@@ -178,7 +178,7 @@ func install(on op.Service[library]) op.Operation {
 			}
 			return installedFrom(result).orFailure()
 		},
-		View: installedView(""),
+		View: installedView(nil),
 	})
 }
 
@@ -190,29 +190,29 @@ type importParams struct {
 func importFile(on op.Service[library]) op.Operation {
 	return op.New(on, op.Spec[library, importParams, Installed]{
 		Verb: "import", Effect: op.Write,
-		Summary: "Install icons from SVG files of your own",
-		Help:    "An icon is called cm-NAME-symbolic. Those of a directory are named after their files, and keep the prefix of a set.",
+		Summary: locale.Key("icon-import"),
+		Help:    locale.Key("icon-import-help"),
 		Examples: []op.Example{
-			{Args: "logo.svg logo", Does: "install cm-logo-symbolic"},
-			{Args: "exported-icons", Does: "install every icon in a directory"},
+			{Args: "logo.svg logo", Does: locale.Key("icon-import-example-1")},
+			{Args: "exported-icons", Does: locale.Key("icon-import-example-2")},
 		},
 		Params: func(p *importParams) []op.Param {
 			return []op.Param{
-				op.Arg("path", &p.Path, "The SVG file or a directory of them"),
-				op.OptionalArg("name", &p.Name, "What to call the icon of a single file"),
+				op.Arg("path", &p.Path, locale.Key("icon-import-path")),
+				op.OptionalArg("name", &p.Name, locale.Key("icon-import-name")),
 			}
 		},
 		Run: func(_ context.Context, l library, p importParams) (Installed, error) {
 			result, err := l.Import(string(p.Path), p.Name)
 			if errors.Is(err, icons.ErrNameRequired) {
-				return Installed{}, op.Errorf(op.Misused, "%s is a single file, whose icon needs a name", p.Path)
+				return Installed{}, op.Fail(op.Misused, "icon-error-name-required", locale.Str("path", string(p.Path)))
 			}
 			if err != nil {
 				return Installed{}, err
 			}
 			return installedFrom(result).orFailure()
 		},
-		View: installedView("There are no SVG files in it."),
+		View: installedView(locale.Key("icon-import-empty")),
 	})
 }
 
@@ -225,13 +225,15 @@ type Removed struct {
 func remove(on op.Service[library]) op.Operation {
 	return op.New(on, op.Spec[library, removeParams, Removed]{
 		Verb: "remove", Effect: op.Destructive,
-		Summary: "Remove installed icons",
-		Help:    "Only those in your own directory: what lys ships stays.",
+		Summary: locale.Key("icon-remove"),
+		Help:    locale.Key("icon-remove-help"),
 		Params: func(p *removeParams) []op.Param {
-			return []op.Param{op.Arg("name", &p.Names, "The icon, as list shows it").
+			return []op.Param{op.Arg("name", &p.Names, locale.Key("icon-remove-name")).
 				Completing(op.CompletingFrom(on, removable))}
 		},
-		Confirm: func(p removeParams) string { return fmt.Sprintf("Remove %s?", strings.Join(p.Names, ", ")) },
+		Confirm: func(p removeParams) locale.Text {
+			return locale.Say("icon-remove-confirm", locale.Str("icons", strings.Join(p.Names, ", ")))
+		},
 		Run: func(_ context.Context, l library, p removeParams) (Removed, error) {
 			var failures []error
 			for _, name := range p.Names {
@@ -245,7 +247,7 @@ func remove(on op.Service[library]) op.Operation {
 			return Removed{Icons: p.Names}, nil
 		},
 		View: func(r Removed) op.Document {
-			return op.Answer(op.Text(strings.Join(r.Icons, ", ")), op.Text("removed"))
+			return op.Answer(op.Text(strings.Join(r.Icons, ", ")), op.Message(locale.Key("icon-removed")))
 		},
 	})
 }
@@ -258,7 +260,7 @@ func removable(_ context.Context, l library) ([]op.Candidate, error) {
 	names = slices.DeleteFunc(names, func(name string) bool { return !l.IsInstalled(name) })
 	candidates := make([]op.Candidate, len(names))
 	for i, name := range names {
-		candidates[i] = op.Candidate{Value: name, Help: icons.Origin(name)}
+		candidates[i] = op.Candidate{Value: name, Help: locale.Verbatim(icons.Origin(name))}
 	}
 	return candidates, nil
 }
@@ -269,7 +271,7 @@ type Copied struct {
 }
 
 func copiedView(c Copied) op.Document {
-	return op.Answer(op.Count(len(c.Icons)), op.Text("icons in "+c.Directory))
+	return op.Answer(op.Count(len(c.Icons)), op.Message(locale.Say("icon-copied", locale.Int("count", len(c.Icons)), locale.Str("directory", c.Directory))))
 }
 
 type exportParams struct{ Directory op.File }
@@ -277,10 +279,10 @@ type exportParams struct{ Directory op.File }
 func export(on op.Service[library]) op.Operation {
 	return op.New(on, op.Spec[library, exportParams, Copied]{
 		Verb: "export", Effect: op.Write,
-		Summary: "Copy every installed icon to a directory",
-		Help:    "On another machine, icon import takes them from it.",
+		Summary: locale.Key("icon-export"),
+		Help:    locale.Key("icon-export-help"),
 		Params: func(p *exportParams) []op.Param {
-			return []op.Param{op.Arg("directory", &p.Directory, "Where to copy them, made when it is not there")}
+			return []op.Param{op.Arg("directory", &p.Directory, locale.Key("icon-export-directory"))}
 		},
 		Run: func(_ context.Context, l library, p exportParams) (Copied, error) {
 			names, err := l.Export(string(p.Directory))
@@ -293,7 +295,7 @@ func export(on op.Service[library]) op.Operation {
 func setup(on op.Service[library]) op.Operation {
 	return op.New(on, op.Spec[library, op.None, Copied]{
 		Verb: "setup", Effect: op.Write,
-		Summary: "Install the icons that lys ships",
+		Summary: locale.Key("icon-setup"),
 		Run: func(_ context.Context, l library, _ op.None) (Copied, error) {
 			names, err := l.InstallBundle()
 			return Copied{Directory: l.Registry().IconsDir(), Icons: names}, err
@@ -312,14 +314,14 @@ type Set struct {
 
 func sets(on op.Service[library]) op.Operation {
 	fields := op.Fields[Set]{
-		{Label: "Set", Value: func(s Set) op.Value { return op.Text(s.Name) }},
-		{Label: "Prefix", Value: func(s Set) op.Value { return op.Text(s.Prefix) }},
-		{Label: "What it has", Value: func(s Set) op.Value { return op.Text(s.Description) }},
-		{Label: "Its icons", Value: func(s Set) op.Value { return op.Text(s.Website).In(op.Muted) }},
+		{Label: "icon-label-set", Value: func(s Set) op.Value { return op.Text(s.Name) }},
+		{Label: "icon-label-prefix", Value: func(s Set) op.Value { return op.Text(s.Prefix) }},
+		{Label: "icon-label-has", Value: func(s Set) op.Value { return op.Text(s.Description) }},
+		{Label: "icon-label-site", Value: func(s Set) op.Value { return op.Text(s.Website).In(op.Muted) }},
 	}
 	return op.New(on, op.Spec[library, op.None, []Set]{
 		Verb: "sets", Effect: op.Read,
-		Summary: "List the icon sets to install from",
+		Summary: locale.Key("icon-sets"),
 		Run: func(context.Context, library, op.None) ([]Set, error) {
 			known := make([]Set, len(icons.Sources))
 			for i, s := range icons.Sources {
@@ -327,11 +329,11 @@ func sets(on op.Service[library]) op.Operation {
 			}
 			return known, nil
 		},
-		View: fields.Table("There are no icon sets.", nil),
+		View: fields.Table(locale.Key("icon-sets-empty"), nil),
 	})
 }
 
-const everyIconThere = "Every icon that the config names is installed."
+const everyIconThere locale.Key = "icon-every-icon-there"
 
 type Missing struct {
 	Icon
@@ -340,9 +342,9 @@ type Missing struct {
 
 func missing(on op.Service[library]) op.Operation {
 	fields := op.Fields[Missing]{
-		{Label: "Icon", Value: func(m Missing) op.Value { return op.Text(m.Name) }},
-		{Label: "Set", Value: func(m Missing) op.Value { return op.Text(m.Set) }},
-		{Label: "Installed by", Value: func(m Missing) op.Value {
+		{Label: "ctl-label-icon", Value: func(m Missing) op.Value { return op.Text(m.Name) }},
+		{Label: "icon-label-set", Value: func(m Missing) op.Value { return op.Text(m.Set) }},
+		{Label: "icon-label-installed-by", Value: func(m Missing) op.Value {
 			if m.From == icons.FromImport.String() {
 				return op.Text("icon import").In(op.Warn)
 			}
@@ -351,7 +353,7 @@ func missing(on op.Service[library]) op.Operation {
 	}
 	return op.New(on, op.Spec[library, op.None, []Missing]{
 		Verb: "missing", Effect: op.Read,
-		Summary: "List the icons that the config names and nobody installed",
+		Summary: locale.Key("icon-missing"),
 		Run: func(_ context.Context, l library, _ op.None) ([]Missing, error) {
 			wanted, err := l.Wanted()
 			if err != nil {
@@ -370,8 +372,8 @@ func missing(on op.Service[library]) op.Operation {
 func sync(on op.Service[library]) op.Operation {
 	return op.New(on, op.Spec[library, op.None, Installed]{
 		Verb: "sync", Effect: op.Write, WaitsForUser: true,
-		Summary: "Install the icons that the config names and nobody installed",
-		Help:    "For a config that is shared between machines. Imported icons are nowhere to be fetched from; it names those.",
+		Summary: locale.Key("icon-sync"),
+		Help:    locale.Key("icon-sync-help"),
 		Run: func(ctx context.Context, l library, _ op.None) (Installed, error) {
 			wanted, err := l.Wanted()
 			if err != nil {
@@ -395,10 +397,12 @@ type Opened struct {
 func open(on op.Service[library]) op.Operation {
 	return op.New(on, op.Spec[library, op.None, Opened]{
 		Verb: "open", Effect: op.Write,
-		Summary: "Open the directory of your icons in the file manager",
+		Summary: locale.Key("icon-open"),
 		Run: func(_ context.Context, l library, _ op.None) (Opened, error) {
 			return Opened{Directory: l.Registry().BasePath()}, l.Open()
 		},
-		View: func(o Opened) op.Document { return op.Answer(op.Text(o.Directory), op.Text("opened")) },
+		View: func(o Opened) op.Document {
+			return op.Answer(op.Text(o.Directory), op.Message(locale.Key("icon-opened")))
+		},
 	})
 }

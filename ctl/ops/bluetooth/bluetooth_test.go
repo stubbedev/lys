@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ctl/cli/clitest"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
@@ -199,8 +200,8 @@ func TestAProgramThatConnectsADeviceAsksUnlessItIsTrusted(t *testing.T) {
 		if err := call.Decode([]byte(`{"device":"` + devices[i].Name + `"}`)); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := call.Consent(t.Context()); got != want || err != nil {
-			t.Errorf("%s: got %q, %v, want %q", devices[i].Name, got, err, want)
+		if said, err := call.Consent(t.Context()); locale.In(said, locale.English()) != want || err != nil {
+			t.Errorf("%s: got %q, %v, want %q", devices[i].Name, locale.In(said, locale.English()), err, want)
 		}
 		fake.state.Devices = slices.Clone(devices)
 		fake.state.Devices[i].Name = "renamed"

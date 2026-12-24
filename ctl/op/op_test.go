@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
@@ -37,24 +38,24 @@ type params struct {
 func bind(p *params) []op.Param {
 	p.Port, p.Wait, p.On = 80, time.Minute, true
 	return []op.Param{
-		op.Arg("text", &p.Text, "A text"),
-		op.OptionalArg("optional", &p.Optional, "A text that may be missing"),
-		op.Flag("switch", &p.Switch, "On or off").Short('s'),
-		op.Flag("level", &p.Level, "A level"),
-		op.Flag("file", &p.File, "A file"),
-		op.Flag("on", &p.On, "Whether"),
-		op.Flag("small", &p.Small, "A small number"),
-		op.Flag("port", &p.Port, "A port"),
-		op.Flag("ratio", &p.Ratio, "A ratio"),
-		op.Flag("long-wait", &p.Wait, "How long"),
-		op.Flag("numbers", &p.Numbers, "Numbers"),
+		op.Arg("text", &p.Text, locale.Verbatim("A text")),
+		op.OptionalArg("optional", &p.Optional, locale.Verbatim("A text that may be missing")),
+		op.Flag("switch", &p.Switch, locale.Verbatim("On or off")).Short('s'),
+		op.Flag("level", &p.Level, locale.Verbatim("A level")),
+		op.Flag("file", &p.File, locale.Verbatim("A file")),
+		op.Flag("on", &p.On, locale.Verbatim("Whether")),
+		op.Flag("small", &p.Small, locale.Verbatim("A small number")),
+		op.Flag("port", &p.Port, locale.Verbatim("A port")),
+		op.Flag("ratio", &p.Ratio, locale.Verbatim("A ratio")),
+		op.Flag("long-wait", &p.Wait, locale.Verbatim("How long")),
+		op.Flag("numbers", &p.Numbers, locale.Verbatim("Numbers")),
 	}
 }
 
 var defaults = params{Port: 80, Wait: time.Minute, On: true}
 
 func service(dial func(context.Context) (string, error)) op.Service[string] {
-	return op.Service[string]{Name: "the service", Provider: "a program", Dial: dial}
+	return op.Service[string]{Name: locale.Verbatim("the service"), Provider: "a program", Dial: dial}
 }
 
 func reached(context.Context) (string, error) { return "client", nil }
@@ -199,7 +200,7 @@ func TestAParameterOfNoTextFormIsRefusedWhenDeclared(t *testing.T) {
 		}
 	}()
 	var m map[string]string
-	op.Flag("map", &m, "A map")
+	op.Flag("map", &m, locale.Verbatim("A map"))
 }
 
 func TestOnlyAPersonIsWaitedForWithoutAnEnd(t *testing.T) {
@@ -262,9 +263,9 @@ func TestErrorsNameTheOperationAndTheService(t *testing.T) {
 		{"the service is slow", nil, context.DeadlineExceeded, op.Failed, "noun do: the service did not answer in time: context deadline exceeded"},
 		{"the service is gone", nil, gone, op.NotRunning, "noun do: the service is not running (a program provides it)"},
 		{"the bus is gone", errBroken, nil, op.NotRunning, "noun do: the service is not running (a program provides it): it broke"},
-		{"what is there is not the service", op.Errorf(op.Failed, "two of them"), nil, op.Failed, "noun do: the service: two of them"},
-		{"the operation refused", nil, op.Errorf(op.Refused, "not today: %w", errBroken), op.Refused, "noun do: the service: not today: it broke"},
-		{"the operation was misused", nil, op.Errorf(op.Misused, "no: %w", errBroken), op.Misused, "noun do: no: it broke"},
+		{"what is there is not the service", op.Kinded(op.Failed, errors.New("two of them")), nil, op.Failed, "noun do: the service: two of them"},
+		{"the operation refused", nil, op.Kinded(op.Refused, fmt.Errorf("not today: %w", errBroken)), op.Refused, "noun do: the service: not today: it broke"},
+		{"the operation was misused", nil, op.Kinded(op.Misused, fmt.Errorf("no: %w", errBroken)), op.Misused, "noun do: no: it broke"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			on := service(func(context.Context) (string, error) { return "", tc.dial })
@@ -335,8 +336,8 @@ func TestValues(t *testing.T) {
 		"no":               op.YesNo(false),
 		"":                 op.If(false, op.Text("a")),
 	} {
-		if got.Text != want {
-			t.Errorf("got %q, want %q", got.Text, want)
+		if text := got.Words(locale.English()); text != want {
+			t.Errorf("got %q, want %q", text, want)
 		}
 	}
 }
@@ -347,7 +348,7 @@ func TestASecretIsRepeatedNowhere(t *testing.T) {
 		Verb: "unlock",
 		Params: func(p *unlock) []op.Param {
 			p.Pass = "default"
-			return []op.Param{op.Arg("pass", &p.Pass, "The passphrase")}
+			return []op.Param{op.Arg("pass", &p.Pass, locale.Verbatim("The passphrase"))}
 		},
 		Run: func(_ context.Context, _ string, p unlock) (unlock, error) { return p, nil },
 	}))
@@ -423,7 +424,7 @@ func TestACallTellsWhichFilesItTouches(t *testing.T) {
 	touching := func(on op.Service[string], failure error) *op.Call {
 		return onlyOperation(op.New(on, op.Spec[string, op.File, op.None]{
 			Verb: "touch", Effect: op.Write, View: op.Done,
-			Params: func(file *op.File) []op.Param { return []op.Param{op.Arg("file", file, "A file")} },
+			Params: func(file *op.File) []op.Param { return []op.Param{op.Arg("file", file, locale.Verbatim("A file"))} },
 			Files: func(_ context.Context, client string, file op.File) (op.Files, error) {
 				return op.Files{Reads: []string{client}, Changes: []string{string(file)}}, failure
 			},
@@ -460,10 +461,10 @@ func TestACallTellsWhichFilesItTouches(t *testing.T) {
 }
 
 func TestACallAsksAsThingsAreAndDoesWhatWasAskedAbout(t *testing.T) {
-	type ask = func(context.Context, string, *string) (string, error)
+	type ask = func(context.Context, string, *string) (locale.Text, error)
 	for hook, h := range map[string]struct {
 		set  func(*op.Spec[string, string, op.None], ask)
-		asks func(*op.Call, context.Context) (string, error)
+		asks func(*op.Call, context.Context) (locale.Text, error)
 	}{
 		"consent": {func(s *op.Spec[string, string, op.None], a ask) { s.Consent = a }, (*op.Call).Consent},
 		"subject": {func(s *op.Spec[string, string, op.None], a ask) { s.Subject = a }, (*op.Call).Subject},
@@ -472,12 +473,12 @@ func TestACallAsksAsThingsAreAndDoesWhatWasAskedAbout(t *testing.T) {
 		opening := func(on op.Service[string], failure error) *op.Call {
 			spec := op.Spec[string, string, op.None]{
 				Verb: "open", Effect: op.Write, View: op.Done,
-				Params: func(name *string) []op.Param { return []op.Param{op.Arg("name", name, "A door")} },
+				Params: func(name *string) []op.Param { return []op.Param{op.Arg("name", name, locale.Verbatim("A door"))} },
 				Run:    func(_ context.Context, _ string, name string) (op.None, error) { opened = name; return op.None{}, nil },
 			}
-			h.set(&spec, func(_ context.Context, client string, name *string) (string, error) {
+			h.set(&spec, func(_ context.Context, client string, name *string) (locale.Text, error) {
 				*name = client + " " + *name
-				return "Open " + *name + "?", failure
+				return locale.Verbatim("Open " + *name + "?"), failure
 			})
 			return onlyOperation(op.New(on, spec)).Call()
 		}
@@ -493,7 +494,8 @@ func TestACallAsksAsThingsAreAndDoesWhatWasAskedAbout(t *testing.T) {
 			if err := tc.call.Decode([]byte(`{"name":"door"}`)); err != nil {
 				t.Fatal(err)
 			}
-			said, err := h.asks(tc.call, t.Context())
+			asked, err := h.asks(tc.call, t.Context())
+			said := locale.In(asked, locale.English())
 			if said != tc.want || (err != nil) != (tc.err != "") || (err != nil && !strings.Contains(err.Error(), tc.err)) {
 				t.Errorf("%s, %s: %q, %v, want %q and %q", hook, name, said, err, tc.want, tc.err)
 			}
@@ -504,7 +506,7 @@ func TestACallAsksAsThingsAreAndDoesWhatWasAskedAbout(t *testing.T) {
 				t.Errorf("%s, %s: opened %q, %v", hook, name, opened, err)
 			}
 		}
-		if said, err := h.asks(echo().Call(), t.Context()); said != "" || err != nil {
+		if said, err := h.asks(echo().Call(), t.Context()); said != nil || err != nil {
 			t.Errorf("%s of an operation that needs none: %q, %v", hook, said, err)
 		}
 	}

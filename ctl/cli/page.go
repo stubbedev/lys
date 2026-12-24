@@ -10,7 +10,9 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 // page is the help of a command, before it is laid out for a terminal or
@@ -30,136 +32,138 @@ type section struct {
 type entry struct{ name, help string }
 
 const (
-	examplesTitle   = "Examples"
-	exitStatusTitle = "Exit status"
-	helpWidth       = 100
-	helpIndent      = "  "
-	widestName      = 32
+	helpWidth  = 100
+	helpIndent = "  "
+	widestName = 32
 )
 
-func exitStatuses() section {
-	return section{title: exitStatusTitle, entries: []entry{
-		{strconv.Itoa(done), "done"},
-		{strconv.Itoa(int(op.Failed)), "failed"},
-		{strconv.Itoa(int(op.Misused)), "the command line is wrong"},
-		{strconv.Itoa(int(op.NotRunning)), "the service is not running"},
-		{strconv.Itoa(int(op.Refused)), "refused or cancelled"},
-		{strconv.Itoa(int(op.OtherVersion)), "the service speaks another version of its protocol"},
+func (s *session) exitStatuses() section {
+	return section{title: s.say("ctl-title-exit-status"), entries: []entry{
+		{strconv.Itoa(done), s.say("ctl-exit-done")},
+		{strconv.Itoa(int(op.Failed)), s.say("ctl-exit-failed")},
+		{strconv.Itoa(int(op.Misused)), s.say("ctl-exit-misused")},
+		{strconv.Itoa(int(op.NotRunning)), s.say("ctl-exit-not-running")},
+		{strconv.Itoa(int(op.Refused)), s.say("ctl-exit-refused")},
+		{strconv.Itoa(int(op.OtherVersion)), s.say("ctl-exit-other-version")},
 	}}
 }
 
 func (s *session) helped(command *cobra.Command, of func(*cobra.Command) page) {
 	command.SetHelpFunc(func(c *cobra.Command, _ []string) {
 		if c != command {
-			fmt.Fprint(s.Out, s.Out.help(plainPage(c)))
+			fmt.Fprint(s.Out, s.Out.help(s.plainPage(c), s.Words))
 			return
 		}
-		fmt.Fprint(s.Out, s.Out.help(of(c)))
+		fmt.Fprint(s.Out, s.Out.help(of(c), s.Words))
 	})
 }
 
 func (s *session) rootPage(c *cobra.Command) page {
-	p := page{summary: s.Summary, usage: s.Name + " NOUN VERB [ARGUMENT]... [OPTION]..."}
+	p := page{summary: s.Summary.In(s.Words), usage: s.Name + " NOUN VERB [ARGUMENT]... [OPTION]..."}
 	for _, area := range op.Areas() {
 		var nouns section
 		for _, noun := range s.Nouns {
 			if noun.Area == area {
-				nouns.entries = append(nouns.entries, entry{noun.Name, noun.Summary})
+				nouns.entries = append(nouns.entries, entry{noun.Name, noun.Summary.In(s.Words)})
 			}
 		}
 		if len(nouns.entries) > 0 {
-			nouns.title = area.String()
+			nouns.title = area.Title().In(s.Words)
 			p.sections = append(p.sections, nouns)
 		}
 	}
 	var more section
 	for _, command := range c.Commands() {
-		if s.isNoun(command.Name()) || !command.IsAvailableCommand() && command.Name() != "help" {
+		if s.isNoun(command.Name()) || !command.IsAvailableCommand() && command.Name() != helpCommand {
 			continue
 		}
-		more.entries = append(more.entries, entry{command.Name(), command.Short})
+		more.entries = append(more.entries, entry{command.Name(), s.summary(command).In(s.Words)})
 	}
-	more.title = "More"
-	p.sections = append(p.sections, more, options(c), exitStatuses())
+	more.title = s.say("ctl-title-more")
+	p.sections = append(p.sections, more, s.options(c), s.exitStatuses())
 	return p
 }
 
 func (s *session) isNoun(name string) bool {
+	_, ok := s.findNoun(name)
+	return ok
+}
+
+func (s *session) findNoun(name string) (op.Noun, bool) {
 	for _, noun := range s.Nouns {
 		if noun.Name == name {
-			return true
+			return noun, true
 		}
 	}
-	return false
+	return op.Noun{}, false
 }
 
-func nounPage(c *cobra.Command, noun op.Noun, commands []*cobra.Command) page {
-	verbs := section{title: "Commands"}
-	for _, command := range commands {
-		verbs.entries = append(verbs.entries, entry{command.Use, command.Short})
+func (s *session) nounPage(c *cobra.Command, noun op.Noun, commands []*cobra.Command) page {
+	verbs := section{title: s.say("ctl-title-commands")}
+	operations := noun.Operations()
+	for i, command := range commands {
+		verbs.entries = append(verbs.entries, entry{command.Use, operations[i].Summary.In(s.Words)})
 	}
 	return page{
-		summary: c.Short, usage: c.CommandPath() + " VERB [ARGUMENT]... [OPTION]...",
-		text: compatHelp(noun), sections: []section{verbs, options(c)},
+		summary: noun.Summary.In(s.Words), usage: c.CommandPath() + " VERB [ARGUMENT]... [OPTION]...",
+		text: s.compatHelp(noun), sections: []section{verbs, s.options(c)},
 	}
 }
 
-func compatHelp(noun op.Noun) string {
+func (s *session) compatHelp(noun op.Noun) string {
 	if noun.Compat == nil {
 		return ""
 	}
-	return noun.Compat.Help
+	return noun.Compat.Help.In(s.Words)
 }
 
-func plainPage(c *cobra.Command) page {
-	return page{summary: c.Short, usage: c.CommandPath() + strings.TrimPrefix(c.Use, c.Name()), sections: []section{options(c)}}
+func (s *session) plainPage(c *cobra.Command) page {
+	return page{summary: s.summary(c).In(s.Words), usage: c.CommandPath() + strings.TrimPrefix(c.Use, c.Name()), sections: []section{s.options(c)}}
 }
 
-func operationPage(c *cobra.Command, operation op.Operation, call *op.Call) page {
-	p := plainPage(c)
-	p.usage += " [OPTION]..."
-	p.text = operation.Help
-	arguments := section{title: "Arguments"}
+func (s *session) operationPage(c *cobra.Command, operation op.Operation, call *op.Call) page {
+	p := page{summary: operation.Summary.In(s.Words), usage: c.CommandPath() + strings.TrimPrefix(c.Use, c.Name()) + " [OPTION]...", sections: []section{s.options(c)}}
+	p.text = locale.In(operation.Help, s.Words)
+	arguments := section{title: s.say("ctl-title-arguments")}
 	for i := range call.Params {
 		if param := &call.Params[i]; param.Positional {
-			arguments.entries = append(arguments.entries, entry{param.Label(), paramHelp(param)})
+			arguments.entries = append(arguments.entries, entry{param.Label(), s.paramHelp(param)})
 		}
 	}
-	examples := section{title: examplesTitle}
+	examples := section{title: s.say("ctl-title-examples")}
 	for _, example := range operation.Examples {
-		examples.entries = append(examples.entries, entry{strings.TrimSpace(c.CommandPath() + " " + example.Args), example.Does})
+		examples.entries = append(examples.entries, entry{strings.TrimSpace(c.CommandPath() + " " + example.Args), example.Does.In(s.Words)})
 	}
 	p.sections = append([]section{arguments}, append(p.sections, examples)...)
 	return p
 }
 
-func paramHelp(p *op.Param) string {
-	help := p.Help
+func (s *session) paramHelp(p *op.Param) string {
+	help := p.Help.In(s.Words)
 	if p.Values != nil {
-		help += " (" + strings.Join(p.Values, ", ") + ")"
+		help = s.say("ctl-param-values", locale.Str("help", help), locale.Str("values", strings.Join(p.Values, ", ")))
 	}
 	if p.Default != "" {
-		help += " (" + p.Default + " when left out)"
+		help = s.say("ctl-param-default", locale.Str("help", help), locale.Str("default", p.Default))
 	}
 	switch {
 	case p.Secret:
-		help += " (- asks for it, or reads standard input)"
+		help = s.say("ctl-param-secret", locale.Str("help", help), locale.Str("stdin", standardInput))
 	case p.Stdin:
-		help += " (- reads standard input)"
+		help = s.say("ctl-param-stdin", locale.Str("help", help), locale.Str("stdin", standardInput))
 	}
 	return help
 }
 
-func options(c *cobra.Command) section {
-	s := section{title: "Options"}
+func (s *session) options(c *cobra.Command) section {
+	options := section{title: s.say("ctl-title-options")}
 	c.InheritedFlags()
 	c.Flags().VisitAll(func(f *pflag.Flag) {
-		name, help := "    --"+f.Name, f.Usage
+		name, help := "    --"+f.Name, s.flagUsage(f)
 		if f.Shorthand != "" {
 			name = "-" + f.Shorthand + ", --" + f.Name
 		}
 		if value, ok := f.Value.(flagValue); ok {
-			help = paramHelp(value.param)
 			switch {
 			case value.param.Secret:
 				name += " " + standardInput
@@ -167,12 +171,12 @@ func options(c *cobra.Command) section {
 				name += " " + strings.ToUpper(string(value.param.Type))
 			}
 		}
-		s.entries = append(s.entries, entry{name, help})
+		options.entries = append(options.entries, entry{name, help})
 	})
-	return s
+	return options
 }
 
-func (s Screen) help(p page) string {
+func (s Screen) help(p page, words *i18n.Loader) string {
 	width := helpWidth
 	if s.Terminal {
 		width = min(s.Width, helpWidth)
@@ -184,7 +188,7 @@ func (s Screen) help(p page) string {
 		}
 	}
 	paragraph(p.summary)
-	out.WriteString("\n" + s.paint(heading, "Usage:") + " " + p.usage + "\n")
+	out.WriteString("\n" + s.paint(heading, locale.Key("ctl-title-usage").In(words)) + " " + p.usage + "\n")
 	if p.text != "" {
 		out.WriteByte('\n')
 		paragraph(p.text)
@@ -225,7 +229,7 @@ type documented struct {
 }
 
 func (s *session) documented(root *cobra.Command, noun op.Noun) []documented {
-	everywhere := options(root).entries
+	everywhere := s.options(root).entries
 	command := s.noun(noun, nil)
 	root.AddCommand(command)
 	operations := noun.Operations()
@@ -233,7 +237,7 @@ func (s *session) documented(root *cobra.Command, noun op.Noun) []documented {
 	for i, operation := range operations {
 		c := s.operation(operation)
 		command.AddCommand(c)
-		p := operationPage(c, operation, operation.Call())
+		p := s.operationPage(c, operation, operation.Call())
 		for j := range p.sections {
 			p.sections[j].entries = slices.DeleteFunc(p.sections[j].entries, func(e entry) bool { return slices.Contains(everywhere, e) })
 		}
@@ -260,15 +264,15 @@ func (s *session) manual(root *cobra.Command) []byte {
 		}
 	}
 	top := s.rootPage(root)
-	line("TH", strings.ToUpper(s.Name), "1", "", s.Name+" "+s.Version, "User Commands")
-	line("SH", "NAME")
-	out.WriteString(roff(s.Name+" - "+s.Summary) + "\n")
-	line("SH", "SYNOPSIS")
+	line("TH", strings.ToUpper(s.Name), "1", "", s.Name+" "+s.Version, s.say("ctl-man-section"))
+	line("SH", strings.ToUpper(s.say("ctl-man-name")))
+	out.WriteString(roff(s.Name+" - "+s.Summary.In(s.Words)) + "\n")
+	line("SH", strings.ToUpper(s.say("ctl-man-synopsis")))
 	out.WriteString(roff(top.usage) + "\n")
 	for _, noun := range s.Nouns {
 		line("SH", strings.ToUpper(noun.Name))
-		out.WriteString(roff(noun.Summary) + "\n")
-		if help := compatHelp(noun); help != "" {
+		out.WriteString(roff(noun.Summary.In(s.Words)) + "\n")
+		if help := s.compatHelp(noun); help != "" {
 			line("PP")
 			out.WriteString(roff(help) + "\n")
 		}

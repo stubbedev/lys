@@ -4,16 +4,18 @@ package named
 
 import (
 	"context"
-	"fmt"
+	"strconv"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 )
 
-// Kind is a kind of thing: the word for one of them, and what tells apart
-// those that share a name.
+// Kind is a kind of thing, as the messages say that none of them, or
+// several, go by a $name; the second has their $count, and says what tells
+// them apart.
 type Kind struct {
-	Word string
-	Key  string
+	NoneCalled    locale.Key
+	SeveralCalled locale.Key
 }
 
 // One is the item of kind that goes by name.
@@ -27,13 +29,16 @@ func One[T any](kind Kind, items []T, name string, called func(T, string) bool) 
 	var none T
 	switch len(found) {
 	case 0:
-		return none, fmt.Errorf("no %s is called %q", kind.Word, name)
+		return none, locale.Fail(kind.NoneCalled, Quoted(name))
 	case 1:
 		return found[0], nil
 	default:
-		return none, fmt.Errorf("%d %ss are called %q; name one of them by its %s", len(found), kind.Word, name, kind.Key)
+		return none, locale.Fail(kind.SeveralCalled, Quoted(name), locale.Int("count", len(found)))
 	}
 }
+
+// Quoted is the $name a person gave, as a message repeats it.
+func Quoted(name string) locale.Arg { return locale.Str("name", strconv.Quote(name)) }
 
 // Completing is the completion that asks service for a list and offers
 // each item of it as candidate makes it.

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/action"
 	"github.com/stubbedev/lys/ctl/ops/internal/switched"
@@ -23,7 +24,7 @@ func noun(on op.Service[compositor]) op.Noun {
 	return op.Noun{
 		Name:    "wm",
 		Area:    op.Compositor,
-		Summary: "The compositor lys-wm: its config, its binds and its actions",
+		Summary: locale.Key("wm-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{
 				status(on), binary(on),
@@ -49,24 +50,24 @@ type Status struct {
 }
 
 var statusFields = op.Fields[Status]{
-	{Label: "Binary", Value: func(s Status) op.Value { return op.Text(s.Binary) }},
-	{Label: "Protocol", Value: func(s Status) op.Value { return op.Count(s.Protocol) }},
-	{Label: "Config problems", Value: func(s Status) op.Value {
+	{Label: "wm-label-binary", Value: func(s Status) op.Value { return op.Text(s.Binary) }},
+	{Label: "wm-label-protocol", Value: func(s Status) op.Value { return op.Count(s.Protocol) }},
+	{Label: "wm-label-config-problems", Value: func(s Status) op.Value {
 		if s.Problems > 0 {
 			return op.Count(s.Problems).In(op.Warn)
 		}
-		return op.Text("none").In(op.Muted)
+		return op.Message(locale.Key("wm-none")).In(op.Muted)
 	}},
-	{Label: "Submap", Value: func(s Status) op.Value { return op.Text(s.Submap) }},
-	{Label: "Overview", Value: func(s Status) op.Value { return switched.Value(s.Overview) }},
-	{Label: "Reduced motion", Value: func(s Status) op.Value { return switched.Value(s.ReducedMotion) }},
-	{Label: "Dynamic screencast", Value: func(s Status) op.Value { return castValue(s.Cast) }},
+	{Label: "wm-label-submap", Value: func(s Status) op.Value { return op.Text(s.Submap) }},
+	{Label: "wm-label-overview", Value: func(s Status) op.Value { return switched.Value(s.Overview) }},
+	{Label: "wm-label-reduced-motion", Value: func(s Status) op.Value { return switched.Value(s.ReducedMotion) }},
+	{Label: "wm-label-cast", Value: func(s Status) op.Value { return castValue(s.Cast) }},
 }
 
 func status(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, op.None, Status]{
 		Verb: "status", Effect: op.Read,
-		Summary: "Show the state of the compositor",
+		Summary: locale.Key("wm-status"),
 		Run:     func(ctx context.Context, s compositor, _ op.None) (Status, error) { return readStatus(ctx, s) },
 		View:    statusFields.Record,
 	})
@@ -97,39 +98,39 @@ func readStatus(ctx context.Context, s compositor) (Status, error) {
 func binary(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, op.None, string]{
 		Verb: "binary", Effect: op.Read,
-		Summary: "Print the path of the lys-wm the session runs",
+		Summary: locale.Key("wm-binary"),
 		Run:     func(ctx context.Context, s compositor, _ op.None) (string, error) { return s.Binary(ctx) },
 		View:    func(path string) op.Document { return op.Answer(op.Text(path)) },
 	})
 }
 
 var problemFields = op.Fields[string]{
-	{Label: "Problem", Value: func(message string) op.Value { return op.Text(message) }},
+	{Label: "wm-label-problem", Value: func(message string) op.Value { return op.Text(message) }},
 }
 
 func reload(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, op.None, wmipc.ConfigProblems]{
 		Verb: "reload", Effect: op.Write,
-		Summary: "Read the config again and list what of it was not applied",
-		Help:    "A config that cannot be read is refused, and the running one stays.",
+		Summary: locale.Key("wm-reload"),
+		Help:    locale.Key("wm-reload-help"),
 		Run: func(ctx context.Context, s compositor, _ op.None) (wmipc.ConfigProblems, error) {
 			return s.Reload(ctx)
 		},
-		View: func(p wmipc.ConfigProblems) op.Document { return problemFields.Table("", nil)(p.Messages) },
+		View: func(p wmipc.ConfigProblems) op.Document { return problemFields.Table(nil, nil)(p.Messages) },
 	})
 }
 
 func problems(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, op.None, wmipc.ConfigProblems]{
 		Verb: "problems", Effect: op.Read,
-		Summary: "List what the last load of the config did not apply",
+		Summary: locale.Key("wm-problems"),
 		Run: func(ctx context.Context, s compositor, _ op.None) (wmipc.ConfigProblems, error) {
 			return s.ConfigProblems(ctx)
 		},
 		View: func(p wmipc.ConfigProblems) op.Document {
-			list := problemFields.Table("The config is applied in full.", nil)(p.Messages)
+			list := problemFields.Table(locale.Key("wm-problems-empty"), nil)(p.Messages)
 			if p.Rejected {
-				return append(op.Answer(op.Text("The config was refused, and the one before it stays.").In(op.Bad)), list...)
+				return append(op.Answer(op.Message(locale.Key("wm-problems-refused")).In(op.Bad)), list...)
 			}
 			return list
 		},
@@ -139,7 +140,7 @@ func problems(on op.Service[compositor]) op.Operation {
 func dismissNotice(on op.Service[compositor]) op.Operation {
 	return action.New(on, action.Spec[op.None]{
 		Verb: "dismiss-notice", Public: true,
-		Summary: "Hide the notice on screen about the config or a failed upgrade",
+		Summary: locale.Key("wm-dismiss-notice"),
 		Action:  func(op.None) string { return "dismissconfignotice" },
 	})
 }
@@ -149,15 +150,15 @@ type dispatchParams struct{ Actions []string }
 func dispatch(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, dispatchParams, op.None]{
 		Verb: "dispatch", Effect: op.Destructive,
-		Summary: "Run actions by their names, as a keybind does",
-		Help:    "Each ACTION is one action with its arguments, quoted. They run in order and at once, and stop at the first that fails. https://stubbedev.github.io/lys/wm/actions lists them; most have a command of their own under window, workspace, output and input.",
+		Summary: locale.Key("wm-dispatch"),
+		Help:    locale.Key("wm-dispatch-help"),
 		Examples: []op.Example{
-			{Args: `"exec foot"`, Does: "start a terminal from the compositor"},
-			{Args: `"workspace 3" "exec foot"`, Does: "start one on workspace 3"},
-			{Args: `"debug damage on"`, Does: "show what each frame draws anew"},
+			{Args: `"exec foot"`, Does: locale.Key("wm-dispatch-example-1")},
+			{Args: `"workspace 3" "exec foot"`, Does: locale.Key("wm-dispatch-example-2")},
+			{Args: `"debug damage on"`, Does: locale.Key("wm-dispatch-example-3")},
 		},
 		Params: func(p *dispatchParams) []op.Param {
-			return []op.Param{op.Arg("action", &p.Actions, "The name of an action, then its arguments")}
+			return []op.Param{op.Arg("action", &p.Actions, locale.Key("wm-dispatch-action"))}
 		},
 		Run: func(ctx context.Context, s compositor, p dispatchParams) (op.None, error) {
 			return op.None{}, s.Perform(ctx, p.Actions)
@@ -167,23 +168,23 @@ func dispatch(on op.Service[compositor]) op.Operation {
 }
 
 var bindFields = op.Fields[wmipc.BindDetails]{
-	{Label: "Chord", Value: func(b wmipc.BindDetails) op.Value { return op.Text(b.Chord) }},
-	{Label: "Submap", Value: func(b wmipc.BindDetails) op.Value { return op.Text(b.Submap) }},
-	{Label: "Action", Value: func(b wmipc.BindDetails) op.Value { return op.Text(b.Action) }},
-	{Label: "Flags", Value: func(b wmipc.BindDetails) op.Value {
+	{Label: "wm-label-chord", Value: func(b wmipc.BindDetails) op.Value { return op.Text(b.Chord) }},
+	{Label: "wm-label-submap", Value: func(b wmipc.BindDetails) op.Value { return op.Text(b.Submap) }},
+	{Label: "wm-label-action", Value: func(b wmipc.BindDetails) op.Value { return op.Text(b.Action) }},
+	{Label: "wm-label-flags", Value: func(b wmipc.BindDetails) op.Value {
 		return op.Text(strings.Join(b.Flags, ", ")).In(op.Muted)
 	}},
-	{Label: "Description", Value: func(b wmipc.BindDetails) op.Value { return op.Text(b.Description).In(op.Muted) }},
+	{Label: "ctl-label-description", Value: func(b wmipc.BindDetails) op.Value { return op.Text(b.Description).In(op.Muted) }},
 }
 
 func binds(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, op.None, []wmipc.BindDetails]{
 		Verb: "binds", Effect: op.Read,
-		Summary: "List the keybinds",
+		Summary: locale.Key("wm-binds"),
 		Run: func(ctx context.Context, s compositor, _ op.None) ([]wmipc.BindDetails, error) {
 			return s.BindDetails(ctx)
 		},
-		View: bindFields.Table("The config binds no key.", nil),
+		View: bindFields.Table(locale.Key("wm-binds-empty"), nil),
 	})
 }
 
@@ -195,7 +196,7 @@ type Submap struct {
 
 func (m Submap) view() op.Document {
 	if m.Submap == "" {
-		return op.Document{op.Table{Empty: "The default binds are in force."}}
+		return op.Document{op.Table{Empty: locale.Key("wm-submap-default")}}
 	}
 	return op.Answer(op.Text(m.Submap))
 }
@@ -205,13 +206,13 @@ type submapParams struct{ Submap *string }
 func submap(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, submapParams, Submap]{
 		Verb: "submap", Effect: op.Write, Public: true,
-		Summary: "Print or choose the submap whose binds are in force",
+		Summary: locale.Key("wm-submap"),
 		Examples: []op.Example{
-			{Args: "resize", Does: "switch to the binds of the submap resize"},
-			{Args: wmipc.SubmapReset, Does: "go back to the default binds"},
+			{Args: "resize", Does: locale.Key("wm-submap-example-1")},
+			{Args: wmipc.SubmapReset, Does: locale.Key("wm-submap-example-2")},
 		},
 		Params: func(p *submapParams) []op.Param {
-			return []op.Param{op.OptionalArg("submap", &p.Submap, "The name of the submap, or "+wmipc.SubmapReset+" for the default binds")}
+			return []op.Param{op.OptionalArg("submap", &p.Submap, locale.Say("wm-submap-submap", locale.Str("reset", wmipc.SubmapReset)))}
 		},
 		Run: func(ctx context.Context, s compositor, p submapParams) (Submap, error) {
 			if p.Submap != nil {
@@ -227,10 +228,10 @@ func submap(on op.Service[compositor]) op.Operation {
 }
 
 var layerFields = op.Fields[wmipc.Layer]{
-	{Label: "Surface", Value: func(l wmipc.Layer) op.Value { return op.Text(l.Namespace) }},
-	{Label: "Layer", Value: func(l wmipc.Layer) op.Value { return op.Text(l.Layer) }},
-	{Label: "Output", Value: func(l wmipc.Layer) op.Value { return op.Text(l.Output) }},
-	{Label: "Keyboard", Value: func(l wmipc.Layer) op.Value {
+	{Label: "wm-label-surface", Value: func(l wmipc.Layer) op.Value { return op.Text(l.Namespace) }},
+	{Label: "wm-label-layer", Value: func(l wmipc.Layer) op.Value { return op.Text(l.Layer) }},
+	{Label: "ctl-label-output", Value: func(l wmipc.Layer) op.Value { return op.Text(l.Output) }},
+	{Label: "wm-label-keyboard", Value: func(l wmipc.Layer) op.Value {
 		return op.Text(strings.ReplaceAll(string(l.Keyboard), "_", " ")).In(op.Muted)
 	}},
 }
@@ -238,9 +239,9 @@ var layerFields = op.Fields[wmipc.Layer]{
 func layers(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, op.None, []wmipc.Layer]{
 		Verb: "layers", Effect: op.Read, Public: true,
-		Summary: "List the bars, panels and wallpapers",
+		Summary: locale.Key("wm-layers"),
 		Run:     func(ctx context.Context, s compositor, _ op.None) ([]wmipc.Layer, error) { return s.Layers(ctx) },
-		View:    layerFields.Table("There are no layer surfaces.", nil),
+		View:    layerFields.Table(locale.Key("wm-layers-empty"), nil),
 	})
 }
 
@@ -262,16 +263,16 @@ type Overview struct {
 func overview(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, overviewParams, Overview]{
 		Verb: "overview", Effect: op.Write, Public: true,
-		Summary: "Print whether the overview is open, or open and close it",
+		Summary: locale.Key("wm-overview"),
 		Examples: []op.Example{
-			{Args: "toggle", Does: "open the overview, or close it"},
-			{Args: "on --of app", Does: "show every window of the focused app"},
+			{Args: "toggle", Does: locale.Key("wm-overview-example-1")},
+			{Args: "on --of app", Does: locale.Key("wm-overview-example-2")},
 		},
 		Params: func(p *overviewParams) []op.Param {
 			p.Of = "workspace"
 			return []op.Param{
-				switched.Param(&p.State, "Open it, close it, or switch between the two"),
-				op.Flag("of", &p.Of, "The windows to show: those of the workspace, the output or the focused app"),
+				switched.Param(&p.State, locale.Key("wm-overview-state")),
+				op.Flag("of", &p.Of, locale.Key("wm-overview-of")),
 			}
 		},
 		Run: func(ctx context.Context, s compositor, p overviewParams) (Overview, error) {
@@ -295,11 +296,11 @@ type showDesktopParams struct {
 func showDesktop(on op.Service[compositor]) op.Operation {
 	return action.New(on, action.Spec[showDesktopParams]{
 		Verb: "show-desktop", Public: true,
-		Summary: "Slide the windows aside to reach the desktop, or back",
+		Summary: locale.Key("wm-show-desktop"),
 		Params: func(p *showDesktopParams) []op.Param {
 			return []op.Param{
-				op.Arg("state", &p.State, "Slide them aside, back, or to the other of the two"),
-				op.Flag("all", &p.All, "On every output instead of the one under the pointer").Short('a'),
+				op.Arg("state", &p.State, locale.Key("wm-show-desktop-state")),
+				op.Flag("all", &p.All, locale.Key("wm-show-desktop-all")).Short('a'),
 			}
 		},
 		Action: func(p showDesktopParams) string {
@@ -311,19 +312,19 @@ func showDesktop(on op.Service[compositor]) op.Operation {
 func castValue(t wmipc.CastTarget) op.Value {
 	switch t.Kind {
 	case wmipc.CastWindow:
-		return op.Text("window " + strconv.FormatUint(uint64(t.Window), 10))
+		return op.Message(locale.Say("wm-cast-window", locale.Str("window", strconv.FormatUint(uint64(t.Window), 10))))
 	case wmipc.CastOutput:
-		return op.Text("output " + t.Output)
+		return op.Message(locale.Say("wm-cast-output", locale.Str("output", t.Output)))
 	default:
-		return op.Text("nothing").In(op.Muted)
+		return op.Message(locale.Key("wm-cast-nothing")).In(op.Muted)
 	}
 }
 
 func cast(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, op.None, wmipc.CastTarget]{
 		Verb: "cast", Effect: op.Read, Public: true,
-		Summary: "Print what the dynamic screencasts show",
-		Help:    "The cast commands of window and output point them at one.",
+		Summary: locale.Key("wm-cast"),
+		Help:    locale.Key("wm-cast-help"),
 		Run: func(ctx context.Context, s compositor, _ op.None) (wmipc.CastTarget, error) {
 			return s.CastTarget(ctx)
 		},
@@ -334,7 +335,7 @@ func cast(on op.Service[compositor]) op.Operation {
 func stopCast(on op.Service[compositor]) op.Operation {
 	return action.New(on, action.Spec[op.None]{
 		Verb: "stop-cast", Public: true,
-		Summary: "Show nothing in the dynamic screencasts",
+		Summary: locale.Key("wm-stop-cast"),
 		Action:  func(op.None) string { return "casttarget clear" },
 	})
 }
@@ -345,28 +346,28 @@ type upgradeParams struct {
 }
 
 var upgradeFields = op.Fields[wmipc.UpgradeResult]{
-	{Label: "Binary", Value: func(r wmipc.UpgradeResult) op.Value { return op.Text(r.Binary) }},
-	{Label: "Upgraded", Value: func(r wmipc.UpgradeResult) op.Value {
+	{Label: "wm-label-binary", Value: func(r wmipc.UpgradeResult) op.Value { return op.Text(r.Binary) }},
+	{Label: "wm-label-upgraded", Value: func(r wmipc.UpgradeResult) op.Value {
 		if r.Unchanged {
-			return op.Text("no, it runs that file already").In(op.Muted)
+			return op.Message(locale.Key("wm-upgrade-unchanged")).In(op.Muted)
 		}
-		return op.Text("yes").In(op.Good)
+		return op.Message(locale.Key("ctl-yes")).In(op.Good)
 	}},
-	{Label: "Process", Value: func(r wmipc.UpgradeResult) op.Value { return op.Count(r.PID) }},
-	{Label: "Clients", Value: func(r wmipc.UpgradeResult) op.Value { return op.Count(r.Clients) }},
-	{Label: "Windows", Value: func(r wmipc.UpgradeResult) op.Value { return op.Count(r.Windows) }},
+	{Label: "wm-label-process", Value: func(r wmipc.UpgradeResult) op.Value { return op.Count(r.PID) }},
+	{Label: "wm-label-clients", Value: func(r wmipc.UpgradeResult) op.Value { return op.Count(r.Clients) }},
+	{Label: "wm-label-windows", Value: func(r wmipc.UpgradeResult) op.Value { return op.Count(r.Windows) }},
 }
 
 func upgrade(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, upgradeParams, wmipc.UpgradeResult]{
 		Verb: "upgrade", Effect: op.Write, Timeout: 2 * wmclient.UpgradeTimeout,
-		Summary:  "Move the session to another lys-wm, keeping its windows",
-		Help:     "It is refused, and the session stays as it was, when a client cannot be kept.",
-		Examples: []op.Example{{Args: `"$(command -v lys-wm)"`, Does: "move to the installed lys-wm"}},
+		Summary:  locale.Key("wm-upgrade"),
+		Help:     locale.Key("wm-upgrade-help"),
+		Examples: []op.Example{{Args: `"$(command -v lys-wm)"`, Does: locale.Key("wm-upgrade-example-1")}},
 		Params: func(p *upgradeParams) []op.Param {
 			return []op.Param{
-				op.Arg("binary", &p.Binary, "The path of the new lys-wm"),
-				op.Flag("notice", &p.Notice, "Show a refusal or a failure on every output until it is dismissed"),
+				op.Arg("binary", &p.Binary, locale.Key("wm-upgrade-binary")),
+				op.Flag("notice", &p.Notice, locale.Key("wm-upgrade-notice")),
 			}
 		},
 		Run: func(ctx context.Context, s compositor, p upgradeParams) (wmipc.UpgradeResult, error) {
@@ -382,9 +383,9 @@ func moveTo(ctx context.Context, s compositor, to wmipc.UpgradeParams) (wmipc.Up
 	result, err := s.Upgrade(ctx, to)
 	switch {
 	case errors.Is(err, wmipc.ErrRefused):
-		return result, op.Errorf(op.Failed, "%w", err)
+		return result, op.Kinded(op.Failed, err)
 	case err == nil && result.Refused != "":
-		return result, op.Errorf(op.Refused, "%s", result.Refused)
+		return result, op.Kinded(op.Refused, &locale.Error{Text: locale.Verbatim(result.Refused)})
 	}
 	return result, err
 }
@@ -392,8 +393,8 @@ func moveTo(ctx context.Context, s compositor, to wmipc.UpgradeParams) (wmipc.Up
 func exit(on op.Service[compositor]) op.Operation {
 	return op.New(on, op.Spec[compositor, op.None, op.None]{
 		Verb: "exit", Effect: op.Destructive,
-		Summary: "End the session",
-		Confirm: func(op.None) string { return "End the session and close every window?" },
+		Summary: locale.Key("wm-exit"),
+		Confirm: func(op.None) locale.Text { return locale.Key("wm-exit-confirm") },
 		Run: func(ctx context.Context, s compositor, _ op.None) (op.None, error) {
 			return op.None{}, s.Dispatch(ctx, "exit")
 		},

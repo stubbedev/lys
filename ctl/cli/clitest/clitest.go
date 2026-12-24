@@ -12,14 +12,16 @@ import (
 
 	"github.com/stubbedev/lys/ctl/cli"
 	"github.com/stubbedev/lys/ctl/identity"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/golden"
 )
 
 // Service is a service that is there from the start: client.
 func Service[S any](client S) op.Service[S] {
 	return op.Service[S]{
-		Name: "the fake service", Provider: "a test",
+		Name: locale.Verbatim("the fake service"), Provider: "a test",
 		Dial: func(context.Context) (S, error) { return client, nil },
 	}
 }
@@ -33,6 +35,8 @@ type Console struct {
 	// Width is that of the terminal the output goes to, 0 for no terminal.
 	Width int
 	Color bool
+	// Words is the catalogue the command speaks, English when nil.
+	Words *i18n.Loader
 }
 
 // Terminal is a person's console: 80 cells, in colour.
@@ -59,7 +63,11 @@ func (c Console) RunAs(noun op.Noun, argv ...string) Outcome {
 	if c.Interactive {
 		streams.HideTyping = func() (func(), error) { return func() {}, nil }
 	}
-	program := cli.Program{Name: identity.Name, Summary: identity.Summary, Version: "1.2.3", Nouns: []op.Noun{noun}}
+	words := c.Words
+	if words == nil {
+		words = locale.English()
+	}
+	program := cli.Program{Name: identity.Name, Summary: identity.Summary, Version: "1.2.3", Nouns: []op.Noun{noun}, Words: words}
 	status := cli.RunAs(context.Background(), program, streams, argv)
 	return Outcome{Status: status, Out: out.String(), Err: errs.String()}
 }

@@ -10,28 +10,36 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 // NounGroups is the operations of the nouns as tools, a group for each noun
 // that has any.
 // The environment tells where the files are that hold the policy.
+// The questions are in the language of the desktop session.
 func NounGroups(nouns []op.Noun, getenv func(string) string) []Group {
+	return nounGroups(nouns, getenv, locale.Desktop)
+}
+
+// nounGroups is NounGroups whose questions are in the language of words.
+func nounGroups(nouns []op.Noun, getenv func(string) string, words func() *i18n.Loader) []Group {
 	groups := make([]Group, 0, len(nouns))
 	for _, noun := range nouns {
-		if tools := operationTools(noun, getenv); len(tools) > 0 {
-			groups = append(groups, Group{Name: noun.Name, Summary: noun.Summary, Tools: tools})
+		if tools := operationTools(noun, getenv, words); len(tools) > 0 {
+			groups = append(groups, Group{Name: noun.Name, Summary: locale.In(noun.Summary, locale.English()), Tools: tools})
 		}
 	}
 	return groups
 }
 
-func operationTools(noun op.Noun, getenv func(string) string) []Tool {
+func operationTools(noun op.Noun, getenv func(string) string, words func() *i18n.Loader) []Tool {
 	var tools []Tool
 	for _, operation := range noun.Operations() {
 		if !operation.Streams && !isLeftOut(toolName(operation)) {
-			tools = append(tools, operationTool(operation, getenv))
+			tools = append(tools, operationTool(operation, getenv, words))
 		}
 	}
 	return tools
@@ -42,14 +50,14 @@ func toolName(operation op.Operation) string {
 	return strings.ReplaceAll(strings.Join(operation.Path(), config.MCPNounSeparator), "-", "_")
 }
 
-func operationTool(operation op.Operation, getenv func(string) string) Tool {
+func operationTool(operation op.Operation, getenv func(string) string, words func() *i18n.Loader) Tool {
 	declared := begin(operation)
 	t := Tool{
-		Name: toolName(operation), Description: operation.Summary + ".", Effect: operation.Effect,
+		Name: toolName(operation), Description: locale.In(operation.Summary, locale.English()) + ".", Effect: operation.Effect,
 		InputSchema: declared.Schema(), ScopeArgs: map[string]op.Scope{}, Public: Public{Result: operation.Public},
 	}
-	if operation.Help != "" {
-		t.Description += " " + operation.Help
+	if operation.Help != nil {
+		t.Description += " " + operation.Help.In(locale.English())
 	}
 	var unhidden Public
 	for i := range declared.Params {
@@ -81,7 +89,8 @@ func operationTool(operation op.Operation, getenv func(string) string) Tool {
 		if err != nil {
 			return call{}, c.Misuse(err)
 		}
-		question := op.Clean(c.Question())
+		say := sayIn(words)
+		question := say(c.Question())
 		details := t.Name + " " + string(unhidden.hide(args))
 		reach := func(ctx context.Context) (extent, error) {
 			if outlastsChat(t.Name, args) {
@@ -89,19 +98,25 @@ func operationTool(operation op.Operation, getenv func(string) string) Tool {
 			}
 			ctx = c.within(ctx, PolicyOf(ctx))
 			consent, err := c.Consent(ctx)
-			if err != nil || consent != "" {
-				return extent{eachTime: true, question: op.Clean(consent)}, err
+			if err != nil || consent != nil {
+				return extent{eachTime: true, question: say(consent)}, err
 			}
 			files, err := c.Files(ctx)
 			return extentOf(files, getenv), err
 		}
 		subject := func(ctx context.Context) (string, error) {
 			subject, err := c.Subject(c.within(ctx, PolicyOf(ctx)))
-			return op.Clean(subject), err
+			return say(subject), err
 		}
-		return call{question: question, action: cmp.Or(question, details), details: details, extent: reach, subject: subject, route: route, run: c.run}, nil
+		return call{question: question, action: cmp.Or(question, details), details: details, extent: reach, subject: subject, route: route, run: c.run, say: say}, nil
 	}
 	return t
+}
+
+// sayIn puts what a question says in the words of the loader words gives,
+// cleaned, empty for nothing.
+func sayIn(words func() *i18n.Loader) func(locale.Text) string {
+	return func(said locale.Text) string { return op.Clean(locale.In(said, words())) }
 }
 
 // operationCall is one call of an operation, whose list comes in pages.
@@ -137,7 +152,7 @@ func (c *cursor) UnmarshalText(text []byte) error {
 func begin(operation op.Operation) *operationCall {
 	c := &operationCall{Call: operation.Call(), tool: toolName(operation), limited: operation.Path()[0] == launcherNoun, paged: operation.Effect == op.Read && isList(operation.Returns)}
 	if c.paged {
-		c.Params = append(c.Params, op.Flag(cursorParam, &c.cursor, "The next_cursor of the page before; leave it out for the first page"))
+		c.Params = append(c.Params, op.Flag(cursorParam, &c.cursor, locale.Verbatim("The next_cursor of the page before; leave it out for the first page")))
 	}
 	return c
 }

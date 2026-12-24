@@ -3,8 +3,10 @@ package op
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
+
+	"github.com/stubbedev/lys/ctl/locale"
+	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 // Kind is why an operation did not do what was asked. Its value is the
@@ -36,7 +38,7 @@ type Error struct {
 	Kind Kind
 	// Operation is the path of the operation, as in "audio volume".
 	Operation string
-	Service   string
+	Service   locale.Text
 	Provider  string
 	Err       error
 
@@ -48,40 +50,48 @@ type Error struct {
 
 func (e *Error) Unwrap() error { return e.Err }
 
-func (e *Error) Error() string {
+func (e *Error) Error() string { return e.In(locale.English()) }
+
+// In is the error in l's language, as in "audio volume: the audio service
+// is not running".
+func (e *Error) In(l *i18n.Loader) string {
 	if e.Operation == "" {
-		return e.Reason()
+		return e.ReasonIn(l)
 	}
-	return e.Operation + ": " + e.Reason()
+	return locale.Say("ctl-error-operation", locale.Str("operation", e.Operation), locale.Str("failure", e.ReasonIn(l))).In(l)
 }
 
-// Reason is the error without the operation it is about.
-func (e *Error) Reason() string {
+// ReasonIn is the error in l's language without the operation it is about.
+func (e *Error) ReasonIn(l *i18n.Loader) string {
+	service := locale.Said("service", e.Service)
 	switch {
-	case e.Kind == Misused || e.Service == "" || e.unasked:
-		return e.Err.Error()
+	case e.Kind == Misused || e.Service == nil || e.unasked:
+		return locale.ErrorIn(e.Err, l)
 	case e.Kind == NotRunning:
-		reason := e.Service + " is not running"
+		reason := locale.Say("ctl-error-not-running", service)
 		if e.Provider != "" {
-			reason += " (" + e.Provider + " provides it)"
+			reason = locale.Say("ctl-error-not-running-provided", service, locale.Str("provider", e.Provider))
 		}
 		if e.implied {
-			return reason
+			return reason.In(l)
 		}
-		return reason + ": " + e.Err.Error()
+		return locale.Because(reason, e.Err).In(l)
 	case errors.Is(e.Err, context.DeadlineExceeded):
-		return e.Service + " did not answer in time: " + e.Err.Error()
+		return locale.Because(locale.Say("ctl-error-timeout", service), e.Err).In(l)
 	default:
-		return e.Service + ": " + e.Err.Error()
+		return locale.Because(e.Service, e.Err).In(l)
 	}
 }
 
-// Errorf is an error of a kind. An operation needs it only for what its
-// service cannot tell: any other error it returns keeps the kind the
-// service gives it.
-func Errorf(kind Kind, format string, args ...any) error {
-	return &Error{Kind: kind, Err: fmt.Errorf(format, args...)}
+// Fail is an error of a kind, in the words of the message key. An
+// operation needs it only for what its service cannot tell: any other error
+// it returns keeps the kind the service gives it.
+func Fail(kind Kind, key locale.Key, args ...locale.Arg) error {
+	return &Error{Kind: kind, Err: locale.Fail(key, args...)}
 }
+
+// Kinded is err, of a kind its service cannot tell.
+func Kinded(kind Kind, err error) error { return &Error{Kind: kind, Err: err} }
 
 // KindOf is the kind of err: Failed for one that names none.
 func KindOf(err error) Kind {

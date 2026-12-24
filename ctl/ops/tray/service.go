@@ -5,6 +5,7 @@ import (
 	"iter"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/latest"
 	"github.com/stubbedev/lys/desktop/identity"
@@ -25,7 +26,7 @@ type tray interface {
 }
 
 func onTray1(c *dial.Connections) op.Service[tray] {
-	return dial.Session(c, dial.Identity{Name: "the tray", Provider: identity.Name},
+	return dial.Session(c, dial.Identity{Name: locale.Key("tray-service"), Provider: identity.Name},
 		func(conn *dbus.Conn) tray { return service{trayipc.NewClient(conn)} })
 }
 

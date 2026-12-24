@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -24,11 +25,11 @@ func TestTheServicesOfABusShareItsConnection(t *testing.T) {
 	bus.UseAsSessionBus(t)
 	c := New()
 	itself := func(conn *dbus.Conn) *dbus.Conn { return conn }
-	first, err := Session(c, Identity{Name: "one"}, itself).Dial(t.Context())
+	first, err := Session(c, Identity{Name: locale.Verbatim("one")}, itself).Dial(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := Session(c, Identity{Name: "another"}, itself).Dial(t.Context())
+	second, err := Session(c, Identity{Name: locale.Verbatim("another")}, itself).Dial(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +42,7 @@ func TestTheServicesOfABusShareItsConnection(t *testing.T) {
 	if err := first.Close(); err != nil {
 		t.Fatal(err)
 	}
-	third, err := Session(c, Identity{Name: "one"}, itself).Dial(t.Context())
+	third, err := Session(c, Identity{Name: locale.Verbatim("one")}, itself).Dial(t.Context())
 	if err != nil || third == first || !third.Connected() {
 		t.Errorf("a lost connection was not replaced: %v", err)
 	}

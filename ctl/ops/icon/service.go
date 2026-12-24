@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/launch"
 	"github.com/stubbedev/lys/desktop/config"
@@ -29,7 +30,7 @@ type library interface {
 
 func onDirectory(c *dial.Connections) op.Service[library] {
 	return op.Service[library]{
-		Name: "the icons",
+		Name: locale.Key("icon-service"),
 		Dial: func(context.Context) (library, error) {
 			manager, err := icons.NewManager(&http.Client{Timeout: icons.FetchTimeout})
 			if err != nil {

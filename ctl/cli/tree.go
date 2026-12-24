@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 )
 
@@ -28,45 +30,127 @@ const (
 // operations, and only an operation args mentions its parameters: the rest
 // are there to be listed.
 func (s *session) tree(args []string) *cobra.Command {
-	root := s.group(s.Name, s.Summary)
-	root.Version = s.Version
+	root := s.group(s.Name)
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.CompletionOptions.SetDefaultShellCompDirective(cobra.ShellCompDirectiveNoFileComp)
 	root.SetFlagErrorFunc(s.flagError)
-	root.PersistentFlags().BoolVar(&s.asJSON, "json", false, "Print the result as JSON, a watch as one line for each value")
-	root.PersistentFlags().BoolP("help", "h", false, "Show how to use the command")
-	root.Flags().Bool("version", false, "Print the version")
+	root.PersistentFlags().BoolVar(&s.asJSON, "json", false, "ctl-option-json")
+	root.PersistentFlags().BoolP("help", "h", false, "ctl-option-help")
+	root.Flags().BoolVar(&s.printVersion, "version", false, "ctl-option-version")
+	s.describeFlags(root.PersistentFlags())
+	s.describeFlags(root.Flags())
 	s.helped(root, func(c *cobra.Command) page { return s.rootPage(c) })
 	for _, noun := range s.Nouns {
 		root.AddCommand(s.noun(noun, args))
 	}
 	root.SetHelpCommand(s.helpCommand())
 	root.AddCommand(s.completionCommand(), s.manCommand())
+	if s.completing {
+		s.describe(root)
+	}
 	return root
 }
 
+// The commands that are no nouns.
+const (
+	helpCommand       = "help"
+	completionCommand = "completion"
+	manCommand        = "man"
+)
+
+// describeFlags gives the options their help where a shell completes them:
+// anything else asks for it only for a page of help. Until then the usage of
+// an option that is no parameter is the key of its help.
+func (s *session) describeFlags(flags *pflag.FlagSet) {
+	if !s.completing {
+		return
+	}
+	flags.VisitAll(func(f *pflag.Flag) {
+		if value, ok := f.Value.(flagValue); ok {
+			f.Usage = value.param.Help.In(s.Words)
+			return
+		}
+		f.Usage = s.say(locale.Key(f.Usage))
+	})
+}
+
+// flagUsage is what the help says of an option.
+func (s *session) flagUsage(f *pflag.Flag) string {
+	if value, ok := f.Value.(flagValue); ok {
+		return s.paramHelp(value.param)
+	}
+	return s.say(locale.Key(f.Usage))
+}
+
+// summary is what the command c of the tree does, put in words only for a
+// page of help or a shell that completes it.
+func (s *session) summary(c *cobra.Command) locale.Text {
+	if !c.HasParent() {
+		return s.Summary
+	}
+	if c.Parent().HasParent() {
+		noun, _ := s.findNoun(c.Parent().Name())
+		for _, operation := range noun.Operations() {
+			if operation.Verb == c.Name() {
+				return operation.Summary
+			}
+		}
+	}
+	if noun, ok := s.findNoun(c.Name()); ok {
+		return noun.Summary
+	}
+	return commandHelp(c.Name())
+}
+
+// commandHelp is what the help says of a command that is no noun.
+func commandHelp(name string) locale.Key {
+	switch name {
+	case helpCommand:
+		return "ctl-command-help"
+	case completionCommand:
+		return "ctl-command-completion"
+	case manCommand:
+		return "ctl-command-man"
+	}
+	panic("cli: no command " + name)
+}
+
+// describe gives every command of a tree its summary in words, for a shell
+// that completes them.
+func (s *session) describe(c *cobra.Command) {
+	c.Short = s.summary(c).In(s.Words)
+	for _, sub := range c.Commands() {
+		s.describe(sub)
+	}
+}
+
 // group is a command that is nothing but the commands under it.
-func (s *session) group(name, summary string) *cobra.Command {
-	return &cobra.Command{
-		Use: name, Short: summary,
+func (s *session) group(name string) *cobra.Command {
+	c := &cobra.Command{
+		Use:           name,
 		SilenceErrors: true, SilenceUsage: true,
 		SuggestionsMinimumDistance: suggestWithin,
 		Args:                       cobra.ArbitraryArgs,
 		RunE: func(c *cobra.Command, args []string) error {
+			if s.printVersion && !c.HasParent() {
+				_, err := fmt.Fprintln(s.Out, s.say("ctl-version", locale.Str("program", s.Name), locale.Str("version", s.Version)))
+				return err
+			}
 			if len(args) == 0 {
 				return c.Help()
 			}
 			return s.unknown(c, args[0])
 		},
 	}
+	return c
 }
 
 func (s *session) unknown(c *cobra.Command, name string) error {
-	reason := fmt.Sprintf("there is no command %q", unshield(name))
+	command := locale.Str("command", strconv.Quote(unshield(name)))
 	if near := c.SuggestionsFor(name); len(near) > 0 {
-		reason += "; did you mean " + strings.Join(near, " or ") + "?"
+		return s.misuse(c, locale.Fail("ctl-error-no-command-near", command, locale.Str("near", strings.Join(near, ", "))))
 	}
-	return s.misuse(c, errors.New(reason))
+	return s.misuse(c, locale.Fail("ctl-error-no-command", command))
 }
 
 func (s *session) misuse(c *cobra.Command, err error) error {
@@ -74,16 +158,40 @@ func (s *session) misuse(c *cobra.Command, err error) error {
 }
 
 func (s *session) flagError(c *cobra.Command, err error) error {
+	return s.misuse(c, flagFailure(err))
+}
+
+// flagFailure is the error pflag gives in words of the catalogue.
+func flagFailure(err error) error {
 	if invalid, ok := errors.AsType[*pflag.InvalidValueError](err); ok {
 		if _, ours := invalid.GetFlag().Value.(flagValue); ours {
-			err = invalid.Unwrap()
+			return invalid.Unwrap()
 		}
+		return locale.Wrap(invalid.Unwrap(), "ctl-error-flag-value", locale.Str("flag", "--"+invalid.GetFlag().Name), locale.Str("value", strconv.Quote(invalid.GetValue())))
 	}
-	return s.misuse(c, err)
+	if missing, ok := errors.AsType[*pflag.NotExistError](err); ok {
+		return locale.Fail("ctl-error-no-flag", locale.Str("flag", flagName(missing.GetSpecifiedName(), missing.GetSpecifiedShortnames())))
+	}
+	if needs, ok := errors.AsType[*pflag.ValueRequiredError](err); ok {
+		return locale.Fail("ctl-error-flag-needs-value", locale.Str("flag", flagName(needs.GetSpecifiedName(), needs.GetSpecifiedShortnames())))
+	}
+	if syntax, ok := errors.AsType[*pflag.InvalidSyntaxError](err); ok {
+		return locale.Fail("ctl-error-flag-syntax", locale.Str("flag", strconv.Quote(syntax.GetSpecifiedFlag())))
+	}
+	return err
+}
+
+// flagName is a flag as it was typed: --name, or -n for one among
+// shorthands.
+func flagName(name, shorthands string) string {
+	if shorthands != "" {
+		return "-" + name
+	}
+	return "--" + name
 }
 
 func (s *session) noun(noun op.Noun, args []string) *cobra.Command {
-	command := s.group(noun.Name, noun.Summary)
+	command := s.group(noun.Name)
 	var commands []*cobra.Command
 	if slices.Contains(args, noun.Name) {
 		operations := noun.Operations()
@@ -94,12 +202,12 @@ func (s *session) noun(noun op.Noun, args []string) *cobra.Command {
 			if all || mentioned(operation) {
 				commands = append(commands, s.operation(operation))
 			} else {
-				commands = append(commands, s.group(operation.Verb, operation.Summary))
+				commands = append(commands, s.group(operation.Verb))
 			}
 		}
 	}
 	command.AddCommand(commands...)
-	s.helped(command, func(c *cobra.Command) page { return nounPage(c, noun, commands) })
+	s.helped(command, func(c *cobra.Command) page { return s.nounPage(c, noun, commands) })
 	return command
 }
 
@@ -107,7 +215,7 @@ func (s *session) operation(operation op.Operation) *cobra.Command {
 	call := operation.Call()
 	var confirmed bool
 	command := &cobra.Command{
-		Use: usage(operation.Verb, call.Params), Short: operation.Summary,
+		Use:  usage(operation.Verb, call.Params),
 		Args: cobra.ArbitraryArgs,
 		RunE: func(c *cobra.Command, args []string) error {
 			if err := s.arguments(call, args); err != nil {
@@ -125,9 +233,10 @@ func (s *session) operation(operation op.Operation) *cobra.Command {
 		}
 	}
 	if operation.Confirms {
-		command.Flags().BoolVarP(&confirmed, strings.TrimPrefix(yesFlag, "--"), "y", false, "Do it without asking")
+		command.Flags().BoolVarP(&confirmed, strings.TrimPrefix(yesFlag, "--"), "y", false, "ctl-option-yes")
 	}
-	s.helped(command, func(c *cobra.Command) page { return operationPage(c, operation, call) })
+	s.describeFlags(command.Flags())
+	s.helped(command, func(c *cobra.Command) page { return s.operationPage(c, operation, call) })
 	return command
 }
 
@@ -167,7 +276,7 @@ func (s *session) arguments(call *op.Call, args []string) error {
 		}
 	}
 	if len(args) > 0 {
-		return call.Misuse(fmt.Errorf("%q is one argument too many", unshield(args[0])))
+		return call.Misuse(locale.Fail("ctl-error-too-many", locale.Str("value", strconv.Quote(unshield(args[0])))))
 	}
 	return nil
 }
@@ -194,7 +303,7 @@ func (f flagValue) Type() string {
 }
 
 func (s *session) flag(command *cobra.Command, call *op.Call, p *op.Param) {
-	flag := command.Flags().VarPF(flagValue{session: s, param: p}, p.Name, p.Shorthand, p.Help)
+	flag := command.Flags().VarPF(flagValue{session: s, param: p}, p.Name, p.Shorthand, "")
 	if p.Type == op.Boolean {
 		flag.NoOptDefVal = "true"
 	}
@@ -203,9 +312,9 @@ func (s *session) flag(command *cobra.Command, call *op.Call, p *op.Param) {
 	}
 	if err := command.RegisterFlagCompletionFunc(p.Name, func(c *cobra.Command, args []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
 		if err := s.arguments(call, args); err != nil {
-			return failedCompletion(err)
+			return s.failedCompletion(err)
 		}
-		return complete(c.Context(), p)
+		return s.complete(c.Context(), p)
 	}); err != nil {
 		panic(fmt.Sprintf("cli: complete --%s: %v", p.Name, err))
 	}
@@ -218,22 +327,22 @@ func (s *session) completeArgument(ctx context.Context, call *op.Call, args []st
 			continue
 		}
 		if len(args) == 0 || p.Repeats {
-			return complete(ctx, p)
+			return s.complete(ctx, p)
 		}
 		if err := s.set(p, args[0]); err != nil {
-			return failedCompletion(err)
+			return s.failedCompletion(err)
 		}
 		args = args[1:]
 	}
 	return nil, cobra.ShellCompDirectiveNoFileComp
 }
 
-func failedCompletion(err error) ([]cobra.Completion, cobra.ShellCompDirective) {
-	cobra.CompErrorln(err.Error())
+func (s *session) failedCompletion(err error) ([]cobra.Completion, cobra.ShellCompDirective) {
+	cobra.CompErrorln(locale.ErrorIn(err, s.Words))
 	return nil, cobra.ShellCompDirectiveError
 }
 
-func complete(ctx context.Context, p *op.Param) ([]cobra.Completion, cobra.ShellCompDirective) {
+func (s *session) complete(ctx context.Context, p *op.Param) ([]cobra.Completion, cobra.ShellCompDirective) {
 	switch {
 	case p.Values != nil:
 		return p.Values, cobra.ShellCompDirectiveNoFileComp
@@ -246,18 +355,18 @@ func complete(ctx context.Context, p *op.Param) ([]cobra.Completion, cobra.Shell
 	defer cancel()
 	candidates, err := p.Complete(ctx)
 	if err != nil {
-		return failedCompletion(err)
+		return s.failedCompletion(err)
 	}
 	completions := make([]cobra.Completion, len(candidates))
 	for i, c := range candidates {
-		completions[i] = cobra.CompletionWithDesc(op.Clean(c.Value), op.Clean(c.Help))
+		completions[i] = cobra.CompletionWithDesc(op.Clean(c.Value), op.Clean(locale.In(c.Help, s.Words)))
 	}
 	return completions, cobra.ShellCompDirectiveNoFileComp
 }
 
 func (s *session) helpCommand() *cobra.Command {
 	return &cobra.Command{
-		Use: "help [COMMAND]...", Short: "Show how to use a command",
+		Use:  helpCommand + " [COMMAND]...",
 		Args: cobra.ArbitraryArgs,
 		RunE: func(c *cobra.Command, args []string) error {
 			found, rest, err := c.Root().Find(args)
@@ -293,7 +402,7 @@ func shellNames() []string {
 
 func (s *session) completionCommand() *cobra.Command {
 	return &cobra.Command{
-		Use: "completion SHELL", Short: "Print the completions of a shell",
+		Use:  completionCommand + " SHELL",
 		Args: cobra.ArbitraryArgs,
 		ValidArgsFunction: func(_ *cobra.Command, args []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
 			if len(args) > 0 {
@@ -305,10 +414,10 @@ func (s *session) completionCommand() *cobra.Command {
 			wanted := func(shell shell) bool { return len(args) == 1 && shell.name == args[0] }
 			i := slices.IndexFunc(shells[:], wanted)
 			if i < 0 {
-				return s.misuse(c, fmt.Errorf("SHELL is one of %s", strings.Join(shellNames(), ", ")))
+				return s.misuse(c, locale.Fail("ctl-error-shell", locale.Str("shells", strings.Join(shellNames(), ", "))))
 			}
 			if err := shells[i].write(c.Root(), s.Out); err != nil {
-				return fmt.Errorf("write the %s completions: %w", args[0], err)
+				return locale.Wrap(err, "ctl-error-write-completions", locale.Str("shell", args[0]))
 			}
 			return nil
 		},
@@ -317,11 +426,11 @@ func (s *session) completionCommand() *cobra.Command {
 
 func (s *session) manCommand() *cobra.Command {
 	return &cobra.Command{
-		Use: "man", Short: "Print the manual page", Hidden: true,
+		Use: manCommand, Hidden: true,
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			if _, err := s.Out.Write(s.manual(c.Root())); err != nil {
-				return fmt.Errorf("write the manual page: %w", err)
+				return locale.Wrap(err, "ctl-error-write-manual")
 			}
 			return nil
 		},

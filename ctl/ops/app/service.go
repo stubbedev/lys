@@ -2,10 +2,11 @@ package app
 
 import (
 	"context"
-	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/launch"
 	"github.com/stubbedev/lys/desktop/desktopentry"
@@ -145,7 +146,7 @@ func (s service) ResetDefault(ctx context.Context, kind string) (Default, error)
 func (s service) portal(ctx context.Context) (permissions.Store, error) {
 	conn, err := s.session(ctx)
 	if err != nil {
-		return permissions.Store{}, fmt.Errorf("reach the portal, which keeps defaults of its own: %w", err)
+		return permissions.Store{}, locale.Wrap(err, "app-error-reach-portal")
 	}
 	return permissions.Store{Conn: conn}, nil
 }
@@ -163,7 +164,7 @@ func typeOf(files *mime.Database, kind string) (string, error) {
 		if known := files.TypeByName("file" + kind); known != mime.Unknown {
 			return known, nil
 		}
-		return "", fmt.Errorf("no type of file is known to end in %s", kind)
+		return "", locale.Fail("app-error-unknown-ending", locale.Str("ending", kind))
 	}
-	return "", op.Errorf(op.Misused, "%q is not a type such as image/png, .png or https:", kind)
+	return "", op.Fail(op.Misused, "app-error-not-type", locale.Str("value", strconv.Quote(kind)))
 }

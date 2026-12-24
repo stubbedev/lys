@@ -4,12 +4,13 @@ package media
 
 import (
 	"context"
-	"fmt"
 	"iter"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/distinct"
 	"github.com/stubbedev/lys/ctl/ops/internal/switched"
@@ -24,16 +25,16 @@ func noun(on op.Service[media]) op.Noun {
 	return op.Noun{
 		Name:    "media",
 		Area:    op.Media,
-		Summary: "The media players, and what they play",
+		Summary: locale.Key("media-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{
 				list(on), status(on),
-				control(on, "play", "Start or resume playing", media.Play),
-				control(on, "pause", "Pause", media.Pause),
-				control(on, "toggle", "Pause a player that plays, and play one that does not", media.PlayPause),
-				control(on, "stop", "Stop playing", media.Stop),
-				control(on, "next", "Skip to the next track", media.Next),
-				control(on, "previous", "Go back to the previous track", media.Previous),
+				control(on, "play", locale.Key("media-play"), media.Play),
+				control(on, "pause", locale.Key("media-pause"), media.Pause),
+				control(on, "toggle", locale.Key("media-toggle"), media.PlayPause),
+				control(on, "stop", locale.Key("media-stop"), media.Stop),
+				control(on, "next", locale.Key("media-next"), media.Next),
+				control(on, "previous", locale.Key("media-previous"), media.Previous),
 				position(on), shuffle(on), loop(on), use(on), words(on), watch(on),
 			}
 		},
@@ -43,7 +44,7 @@ func noun(on op.Service[media]) op.Noun {
 func list(on op.Service[media]) op.Operation {
 	return op.New(on, op.Spec[media, op.None, []Player]{
 		Verb: "list", Effect: op.Read, Public: true,
-		Summary: "List the players and mark the active one",
+		Summary: locale.Key("media-list"),
 		Run: func(ctx context.Context, m media, _ op.None) ([]Player, error) {
 			players, err := m.Players(ctx)
 			if err != nil {
@@ -55,27 +56,27 @@ func list(on op.Service[media]) op.Operation {
 			}
 			return listed, nil
 		},
-		View: playerFields.Table("There are no players.", Player.isActive),
+		View: playerFields.Table(locale.Key("media-list-empty"), Player.isActive),
 	})
 }
 
 func status(on op.Service[media]) op.Operation {
 	return op.New(on, op.Spec[media, chosen, Player]{
 		Verb: "status", Effect: op.Read, Public: true,
-		Summary: "Show a player and what it plays",
+		Summary: locale.Key("media-status"),
 		Params:  func(p *chosen) []op.Param { return []op.Param{p.param(on)} },
 		Run:     func(ctx context.Context, m media, p chosen) (Player, error) { return p.player(ctx, m) },
 		View: append(slices.Clip(playerFields),
-			op.Field[Player]{Label: "Album", Value: func(p Player) op.Value { return op.Text(p.Album) }},
-			op.Field[Player]{Label: "Length", Value: func(p Player) op.Value { return op.If(p.Length > 0, op.Duration(p.Length)) }},
-			op.Field[Player]{Label: "Loop", Value: func(p Player) op.Value { return op.Text(p.Loop.String()) }},
-			op.Field[Player]{Label: "Shuffle", Value: func(p Player) op.Value { return op.Text(p.Shuffle.String()) }},
-			op.Field[Player]{Label: "Volume", Value: func(p Player) op.Value { return op.Percent(p.Volume) }},
+			op.Field[Player]{Label: "media-label-album", Value: func(p Player) op.Value { return op.Text(p.Album) }},
+			op.Field[Player]{Label: "media-label-length", Value: func(p Player) op.Value { return op.If(p.Length > 0, op.Duration(p.Length)) }},
+			op.Field[Player]{Label: "media-label-loop", Value: func(p Player) op.Value { return op.Text(p.Loop.String()) }},
+			op.Field[Player]{Label: "media-label-shuffle", Value: func(p Player) op.Value { return op.Text(p.Shuffle.String()) }},
+			op.Field[Player]{Label: "ctl-label-volume", Value: func(p Player) op.Value { return op.Percent(p.Volume) }},
 		).Record,
 	})
 }
 
-func control(on op.Service[media], verb, summary string, do func(media, context.Context, string) error) op.Operation {
+func control(on op.Service[media], verb string, summary locale.Text, do func(media, context.Context, string) error) op.Operation {
 	return op.New(on, op.Spec[media, chosen, op.None]{
 		Verb: verb, Effect: op.Write, Public: true,
 		Summary: summary,
@@ -118,7 +119,7 @@ func (p *place) UnmarshalText(text []byte) error {
 		at, err = time.ParseDuration(s + "s")
 	}
 	if err != nil {
-		return fmt.Errorf("%q is neither a position such as 90 or 1m30s nor a step such as +10 or -10", s)
+		return locale.Fail("media-error-not-position", locale.Str("value", strconv.Quote(s)))
 	}
 	*p = place{at: at, step: s[0] == '+' || s[0] == '-'}
 	return nil
@@ -146,16 +147,16 @@ type positionParams struct {
 func position(on op.Service[media]) op.Operation {
 	return op.New(on, op.Spec[media, positionParams, Position]{
 		Verb: "position", Effect: op.Write, Public: true,
-		Summary: "Print or set how far into its track a player is",
-		Help:    "Without POSITION it is printed, with the length of the track when the player tells it. A step stops at the start and at the end of the track.",
+		Summary: locale.Key("media-position"),
+		Help:    locale.Key("media-position-help"),
 		Examples: []op.Example{
-			{Args: "1m30s", Does: "go to a minute and a half into the track"},
-			{Args: "+10", Does: "skip 10 seconds"},
-			{Args: "-10", Does: "go back 10 seconds"},
+			{Args: "1m30s", Does: locale.Key("media-position-example-1")},
+			{Args: "+10", Does: locale.Key("media-position-example-2")},
+			{Args: "-10", Does: locale.Key("media-position-example-3")},
 		},
 		Params: func(p *positionParams) []op.Param {
 			return []op.Param{
-				op.OptionalArg("position", &p.Place, "The position, as 90 or 1m30s, or a step such as +10 or -10; a bare number is in seconds"),
+				op.OptionalArg("position", &p.Place, locale.Key("media-position-position")),
 				p.param(on),
 			}
 		},
@@ -200,11 +201,11 @@ type shuffleParams struct {
 func shuffle(on op.Service[media]) op.Operation {
 	return op.New(on, op.Spec[media, shuffleParams, Shuffle]{
 		Verb: "shuffle", Effect: op.Write, Public: true,
-		Summary:  "Print or set whether the tracks play in a random order",
-		Help:     "Without STATE it is printed.",
-		Examples: []op.Example{{Args: "toggle", Does: "turn it on, or off when it is on"}},
+		Summary:  locale.Key("media-shuffle"),
+		Help:     locale.Key("media-shuffle-help"),
+		Examples: []op.Example{{Args: "toggle", Does: locale.Key("media-shuffle-example-1")}},
 		Params: func(p *shuffleParams) []op.Param {
-			return []op.Param{switched.Param(&p.State, "Turn it on or off, or switch between the two"), p.param(on)}
+			return []op.Param{switched.Param(&p.State, locale.Key("media-shuffle-state")), p.param(on)}
 		},
 		Run:  changeShuffle,
 		View: Shuffle.view,
@@ -229,7 +230,7 @@ func changeShuffle(ctx context.Context, m media, p shuffleParams) (Shuffle, erro
 		}
 	}
 	if player.Shuffle == mpris.ShuffleUnsupported {
-		return Shuffle{}, fmt.Errorf("%s has no shuffle", player.Identity)
+		return Shuffle{}, locale.Fail("media-error-no-shuffle", locale.Str("player", player.Identity))
 	}
 	return Shuffle{On: player.Shuffle == mpris.ShuffleOn}, nil
 }
@@ -250,11 +251,11 @@ type loopParams struct {
 func loop(on op.Service[media]) op.Operation {
 	return op.New(on, op.Spec[media, loopParams, Loop]{
 		Verb: "loop", Effect: op.Write, Public: true,
-		Summary:  "Print or set what a player repeats",
-		Help:     "Without MODE it is printed.",
-		Examples: []op.Example{{Args: "track", Does: "repeat the track"}},
+		Summary:  locale.Key("media-loop"),
+		Help:     locale.Key("media-loop-help"),
+		Examples: []op.Example{{Args: "track", Does: locale.Key("media-loop-example-1")}},
 		Params: func(p *loopParams) []op.Param {
-			return []op.Param{op.OptionalArg("mode", &p.Mode, "Repeat nothing, the track or the playlist"), p.param(on)}
+			return []op.Param{op.OptionalArg("mode", &p.Mode, locale.Key("media-loop-mode")), p.param(on)}
 		},
 		Run:  changeLoop,
 		View: Loop.view,
@@ -270,7 +271,7 @@ func changeLoop(ctx context.Context, m media, p loopParams) (Loop, error) {
 		return Loop{Mode: *p.Mode}, m.SetLoop(ctx, player.ID, *p.Mode)
 	}
 	if player.Loop == mpris.LoopUnsupported {
-		return Loop{}, fmt.Errorf("%s has no loop mode", player.Identity)
+		return Loop{}, locale.Fail("media-error-no-loop", locale.Str("player", player.Identity))
 	}
 	return Loop{Mode: player.Loop}, nil
 }
@@ -280,11 +281,11 @@ type useParams struct{ Player string }
 func use(on op.Service[media]) op.Operation {
 	return op.New(on, op.Spec[media, useParams, Player]{
 		Verb: "use", Effect: op.Write, Public: true,
-		Summary:  "Choose the active player",
-		Help:     "The active player is the one that the media keys and every operation that names no player are on.",
-		Examples: []op.Example{{Args: "Spotify", Does: "make Spotify the active player"}},
+		Summary:  locale.Key("media-use"),
+		Help:     locale.Key("media-use-help"),
+		Examples: []op.Example{{Args: "Spotify", Does: locale.Key("media-use-example-1")}},
 		Params: func(p *useParams) []op.Param {
-			return []op.Param{op.Arg("player", &p.Player, "The ID or the name of a player, as list shows them").Completing(completing(on))}
+			return []op.Param{op.Arg("player", &p.Player, locale.Key("media-use-player")).Completing(completing(on))}
 		},
 		Run: func(ctx context.Context, m media, p useParams) (Player, error) {
 			player, err := chosen{p.Player}.player(ctx, m)
@@ -301,8 +302,8 @@ func use(on op.Service[media]) op.Operation {
 func watch(on op.Service[media]) op.Operation {
 	return op.Watch(on, op.WatchSpec[media, chosen, Now]{
 		Verb:    "watch",
-		Summary: "Print what plays now, and whenever that changes",
-		Help:    "The length of the track is left out, since that of a live stream grows all the time; status has it. While the player is not there, \"no player\" is printed, and the watch goes on.",
+		Summary: locale.Key("media-watch"),
+		Help:    locale.Key("media-watch-help"),
 		Params:  func(p *chosen) []op.Param { return []op.Param{p.param(on)} },
 		Run:     follow,
 		View:    Now.view,

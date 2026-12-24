@@ -33,7 +33,7 @@ Take a screenshot of an output, and print its file. It changes what can be chang
 lysctl capture output [OUTPUT] [OPTION]...
 ```
 
-It is saved, copied and announced as the settings say. 
+It is saved, copied and announced as the settings say.
 
 | Argument | Meaning |
 | --- | --- |
@@ -53,7 +53,7 @@ Take a screenshot of a window, and print its file. It changes what can be change
 lysctl capture window [WINDOW] [OPTION]...
 ```
 
-It is saved, copied and announced as the settings say. 
+It is saved, copied and announced as the settings say.
 
 | Argument | Meaning |
 | --- | --- |
@@ -73,7 +73,7 @@ Take a screenshot of every output side by side, and print its file. It changes w
 lysctl capture screen [OPTION]...
 ```
 
-It is saved, copied and announced as the settings say. 
+It is saved, copied and announced as the settings say.
 
 With `--json` it prints an object:
 

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
@@ -194,6 +195,7 @@ func testTool(name string, effect op.Effect, run func(context.Context, json.RawM
 			action: name + " " + string(args),
 			extent: noFile,
 			run:    func(ctx context.Context) (Result, error) { return run(ctx, args) },
+			say:    sayIn(locale.English),
 		}, nil
 	}}
 }

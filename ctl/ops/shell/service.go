@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/identity"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -25,6 +26,6 @@ type shell interface {
 }
 
 func onShell1(c *dial.Connections) op.Service[shell] {
-	return dial.Session(c, dial.Identity{Name: "the shell", Provider: identity.Name},
+	return dial.Session(c, dial.Identity{Name: locale.Key("ctl-service-shell"), Provider: identity.Name},
 		func(conn *dbus.Conn) shell { return shellipc.NewClient(conn) })
 }

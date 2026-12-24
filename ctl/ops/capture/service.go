@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/action"
 	"github.com/stubbedev/lys/ctl/ops/internal/latest"
@@ -56,9 +57,9 @@ type services struct {
 
 func reached(c *dial.Connections) services {
 	return services{
-		screenshots: dial.Session(c, dial.Identity{Name: "the screenshot service", Provider: identity.Name},
+		screenshots: dial.Session(c, dial.Identity{Name: locale.Key("capture-service-screenshots"), Provider: identity.Name},
 			func(conn *dbus.Conn) screenshots { return screenshotipc.NewClient(conn) }),
-		recorder: dial.Session(c, dial.Identity{Name: "the recorder", Provider: identity.Name},
+		recorder: dial.Session(c, dial.Identity{Name: locale.Key("capture-service-recorder"), Provider: identity.Name},
 			func(conn *dbus.Conn) recorder { return recorder1{recorderipc.NewClient(conn)} }),
 		desk: dial.Compositor(func(c *wmclient.Client) desk { return c }),
 	}

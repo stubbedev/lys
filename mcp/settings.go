@@ -15,6 +15,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/configfile"
 	"github.com/stubbedev/lys/desktop/identity"
@@ -238,9 +239,9 @@ func (s Settings) NeedsConfirm(tool string) bool {
 
 // unheeded tells what of the settings has no effect on the groups and the
 // tools there are, empty for nothing.
-func (s Settings) unheeded(groups, tools []string) string {
+func (s Settings) unheeded(groups, tools []string) locale.Text {
 	if s.Unread != nil {
-		return "The saved policy cannot be read, so every tool asks: " + s.Unread.Error()
+		return locale.Because(locale.Key("mcp-policy-unread"), s.Unread)
 	}
 	var none []string
 	byDefault := config.DefaultsMCP().Confirm
@@ -260,7 +261,7 @@ func (s Settings) unheeded(groups, tools []string) string {
 		}
 	}
 	if none == nil {
-		return ""
+		return nil
 	}
-	return "The saved policy has rules for no tool there is, so every tool asks: " + strings.Join(none, ", ")
+	return locale.Say("mcp-policy-unheeded", locale.Str("patterns", strings.Join(none, ", ")))
 }

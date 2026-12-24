@@ -4,12 +4,12 @@ package wifi
 
 import (
 	"context"
-	"fmt"
 	"iter"
 	"slices"
 	"strings"
 
 	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/distinct"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
@@ -24,7 +24,7 @@ func noun(on op.Service[radio]) op.Noun {
 	return op.Noun{
 		Name:    "wifi",
 		Area:    op.System,
-		Summary: "The wireless networks around the computer and the saved ones",
+		Summary: locale.Key("wifi-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{
 				status(on), power(on),
@@ -54,11 +54,11 @@ func (n Network) isConnected() bool { return n.Connected }
 func (n Network) state() op.Value {
 	switch {
 	case n.Connected:
-		return op.Text("connected").In(op.Good)
+		return op.Message(locale.Key("wifi-connected")).In(op.Good)
 	case n.Saved:
-		return op.Text("saved")
+		return op.Message(locale.Key("wifi-saved"))
 	default:
-		return op.Text("new").In(op.Muted)
+		return op.Message(locale.Key("wifi-new")).In(op.Muted)
 	}
 }
 
@@ -72,10 +72,10 @@ func (n Network) signal() op.Value {
 func (n Network) answer() op.Document { return op.Answer(op.Text(n.Name), n.state(), n.signal()) }
 
 var networkFields = op.Fields[Network]{
-	{Label: "Network", Value: func(n Network) op.Value { return op.Text(n.Name) }},
-	{Label: "State", Value: Network.state},
-	{Label: "Signal", Value: Network.signal},
-	{Label: "Security", Value: func(n Network) op.Value { return op.Text(n.Security) }},
+	{Label: "wifi-label-network", Value: func(n Network) op.Value { return op.Text(n.Name) }},
+	{Label: "ctl-label-state", Value: Network.state},
+	{Label: "wifi-label-signal", Value: Network.signal},
+	{Label: "wifi-label-security", Value: func(n Network) op.Value { return op.Text(n.Security) }},
 }
 
 // Status is the radio and the network it is on.
@@ -93,10 +93,10 @@ func (s Status) network() Network {
 }
 
 var statusFields = op.Fields[Status]{
-	{Label: "Wi-Fi", Value: func(s Status) op.Value { return switched.Value(s.Enabled) }},
-	{Label: "Network", Value: func(s Status) op.Value { return op.Text(s.network().Name) }},
-	{Label: "Signal", Value: func(s Status) op.Value { return s.network().signal() }},
-	{Label: "Security", Value: func(s Status) op.Value { return op.Text(s.network().Security) }},
+	{Label: "wifi-label-wifi", Value: func(s Status) op.Value { return switched.Value(s.Enabled) }},
+	{Label: "wifi-label-network", Value: func(s Status) op.Value { return op.Text(s.network().Name) }},
+	{Label: "wifi-label-signal", Value: func(s Status) op.Value { return s.network().signal() }},
+	{Label: "wifi-label-security", Value: func(s Status) op.Value { return op.Text(s.network().Security) }},
 }
 
 func (s Status) line() op.Document {
@@ -106,7 +106,7 @@ func (s Status) line() op.Document {
 func status(on op.Service[radio]) op.Operation {
 	return op.New(on, op.Spec[radio, op.None, Status]{
 		Verb: "status", Effect: op.Read, Public: true,
-		Summary: "Show whether Wi-Fi is on and the network it is on",
+		Summary: locale.Key("wifi-status"),
 		Run: func(ctx context.Context, r radio, _ op.None) (Status, error) {
 			state, err := r.State(ctx)
 			return state.status(), err
@@ -118,8 +118,8 @@ func status(on op.Service[radio]) op.Operation {
 func watch(on op.Service[radio]) op.Operation {
 	return op.Watch(on, op.WatchSpec[radio, op.None, Status]{
 		Verb:    "watch",
-		Summary: "Print the status now and when Wi-Fi changes network",
-		Help:    "A signal that only gets stronger or weaker prints nothing.",
+		Summary: locale.Key("wifi-watch"),
+		Help:    locale.Key("wifi-watch-help"),
 		Run: func(ctx context.Context, r radio, _ op.None) iter.Seq2[Status, error] {
 			return distinct.Of(r.Follow(ctx), State.status)
 		},
@@ -135,10 +135,10 @@ type Power struct {
 func power(on op.Service[radio]) op.Operation {
 	return op.New(on, op.Spec[radio, *op.Switch, Power]{
 		Verb: "power", Effect: op.Write, Public: true,
-		Summary: "Print whether Wi-Fi is on, or turn it on or off",
-		Help:    "Without STATE the power is printed.",
+		Summary: locale.Key("wifi-power"),
+		Help:    locale.Key("wifi-power-help"),
 		Params: func(to **op.Switch) []op.Param {
-			return []op.Param{switched.Param(to, "Turn it on or off, or switch between the two")}
+			return []op.Param{switched.Param(to, locale.Key("wifi-power-state"))}
 		},
 		Run: func(ctx context.Context, r radio, to *op.Switch) (Power, error) {
 			enabled, err := switched.Change(ctx, to, func(ctx context.Context) (bool, error) {
@@ -154,10 +154,10 @@ func power(on op.Service[radio]) op.Operation {
 func list(on op.Service[radio]) op.Operation {
 	return op.New(on, op.Spec[radio, op.None, []Network]{
 		Verb: "list", Effect: op.Read, Public: true,
-		Summary: "List the networks in range and the saved ones",
-		Help:    "The networks in range are those heard of late; scan listens anew.",
+		Summary: locale.Key("wifi-list"),
+		Help:    locale.Key("wifi-list-help"),
 		Run:     func(ctx context.Context, r radio, _ op.None) ([]Network, error) { return networks(ctx, r) },
-		View:    networkFields.Table("There are no networks.", Network.isConnected),
+		View:    networkFields.Table(locale.Key("wifi-list-empty"), Network.isConnected),
 	})
 }
 
@@ -169,7 +169,7 @@ func networks(ctx context.Context, r radio) ([]Network, error) {
 func scan(on op.Service[radio]) op.Operation {
 	return op.New(on, op.Spec[radio, op.None, []Network]{
 		Verb: "scan", Effect: op.Write, Public: true,
-		Summary: "Listen for networks and list those in range",
+		Summary: locale.Key("wifi-scan"),
 		Run: func(ctx context.Context, r radio, _ op.None) ([]Network, error) {
 			if err := r.Scan(ctx); err != nil {
 				return nil, err
@@ -177,17 +177,17 @@ func scan(on op.Service[radio]) op.Operation {
 			heard, err := networks(ctx, r)
 			return slices.DeleteFunc(heard, func(n Network) bool { return !n.InRange }), err
 		},
-		View: networkFields.Table("No network is in range.", Network.isConnected),
+		View: networkFields.Table(locale.Key("wifi-scan-empty"), Network.isConnected),
 	})
 }
 
 // networkParam names a network, completed from those that fit.
-func networkParam(on op.Service[radio], into *string, help string, fits func(Network) bool) op.Param {
+func networkParam(on op.Service[radio], into *string, help locale.Text, fits func(Network) bool) op.Param {
 	return op.Arg("network", into, help).
 		Completing(named.Completing(on, func(ctx context.Context, r radio) ([]Network, error) {
 			all, err := networks(ctx, r)
 			return slices.DeleteFunc(all, func(n Network) bool { return !fits(n) }), err
-		}, func(n Network) op.Candidate { return op.Candidate{Value: n.Name, Help: n.Security} }))
+		}, func(n Network) op.Candidate { return op.Candidate{Value: n.Name, Help: locale.Verbatim(n.Security)} }))
 }
 
 func known(all []Network, name string) (Network, bool) {
@@ -241,20 +241,19 @@ type connectParams struct {
 func connect(on op.Service[radio]) op.Operation {
 	return op.New(on, op.Spec[radio, connectParams, Network]{
 		Verb: "connect", Effect: op.Write,
-		Summary: "Connect to a network",
-		Help: "A saved network needs no passphrase; one that is given replaces the saved one. " +
-			"A network that signs in with an account is joined first from the network menu, and by name after that.",
+		Summary: locale.Key("wifi-connect"),
+		Help:    locale.Key("wifi-connect-help"),
 		Examples: []op.Example{
-			{Args: "Home --passphrase -", Does: "join a network, asking for its passphrase"},
-			{Args: "Attic --hidden --passphrase - < key", Does: "join a network that hides its name with the passphrase in a file"},
+			{Args: "Home --passphrase -", Does: locale.Key("wifi-connect-example-1")},
+			{Args: "Attic --hidden --passphrase - < key", Does: locale.Key("wifi-connect-example-2")},
 		},
 		WaitsForUser: true,
 		Params: func(p *connectParams) []op.Param {
 			return []op.Param{
-				networkParam(on, &p.Network, "The name of the network", func(n Network) bool { return n.InRange && !n.Connected }),
-				op.Flag("passphrase", &p.Passphrase, "The passphrase of the network").Short('p'),
-				op.Flag("hidden", &p.Hidden, "Look for a network that hides its name"),
-				op.Flag("security", &p.Security, "How a hidden network is secured, wpa2 when it has a passphrase"),
+				networkParam(on, &p.Network, locale.Key("wifi-connect-network"), func(n Network) bool { return n.InRange && !n.Connected }),
+				op.Flag("passphrase", &p.Passphrase, locale.Key("wifi-connect-passphrase")).Short('p'),
+				op.Flag("hidden", &p.Hidden, locale.Key("wifi-connect-hidden")),
+				op.Flag("security", &p.Security, locale.Say("wifi-connect-security", locale.Str("default", wordFor(network.SecurityWPA2)))),
 			}
 		},
 		Run:  join,
@@ -264,12 +263,12 @@ func connect(on op.Service[radio]) op.Operation {
 
 func join(ctx context.Context, r radio, p connectParams) (Network, error) {
 	if p.Security != "" && !p.Hidden {
-		return Network{}, op.Errorf(op.Misused, "only a hidden network does not tell how it is secured; say that it is hidden, or leave the security out")
+		return Network{}, op.Fail(op.Misused, "wifi-error-security-not-hidden")
 	}
 	if p.Hidden {
 		kind := p.Security.kind(p.Passphrase)
 		if err := r.JoinHidden(ctx, p.Network, kind, string(p.Passphrase)); err != nil {
-			return Network{}, err
+			return Network{}, said(err, p.Network)
 		}
 		return Network{Name: p.Network, Connected: true, Saved: true, Security: wordFor(kind)}, nil
 	}
@@ -281,7 +280,7 @@ func join(ctx context.Context, r radio, p connectParams) (Network, error) {
 		return to, nil
 	}
 	if err := r.Join(ctx, p.Network, string(p.Passphrase)); err != nil {
-		return Network{}, err
+		return Network{}, said(err, p.Network)
 	}
 	to.Connected, to.Saved = true, true
 	return to, nil
@@ -305,7 +304,7 @@ func look(ctx context.Context, r radio, name string) (Network, error) {
 	}
 	found, ok := known(all, name)
 	if !ok {
-		return Network{}, fmt.Errorf("%w: %q", network.ErrNotInRange, name)
+		return Network{}, locale.Fail("wifi-error-not-in-range", named.Quoted(name))
 	}
 	return found, nil
 }
@@ -313,7 +312,7 @@ func look(ctx context.Context, r radio, name string) (Network, error) {
 func disconnect(on op.Service[radio]) op.Operation {
 	return op.New(on, op.Spec[radio, op.None, Status]{
 		Verb: "disconnect", Effect: op.Write, Public: true,
-		Summary: "Leave the network, which stays saved",
+		Summary: locale.Key("wifi-disconnect"),
 		Run: func(ctx context.Context, r radio, _ op.None) (Status, error) {
 			state, err := r.State(ctx)
 			if err != nil {
@@ -321,18 +320,18 @@ func disconnect(on op.Service[radio]) op.Operation {
 			}
 			return Status{Enabled: state.Enabled}, r.Disconnect(ctx)
 		},
-		View: func(Status) op.Document { return op.Answer(op.Text("disconnected").In(op.Muted)) },
+		View: func(Status) op.Document { return op.Answer(op.Message(locale.Key("wifi-disconnected")).In(op.Muted)) },
 	})
 }
 
 func forget(on op.Service[radio]) op.Operation {
 	return op.New(on, op.Spec[radio, string, Network]{
 		Verb: "forget", Effect: op.Destructive, Public: true,
-		Summary: "Delete a saved network and its passphrase",
+		Summary: locale.Key("wifi-forget"),
 		Params: func(name *string) []op.Param {
-			return []op.Param{networkParam(on, name, "The name of a saved network", func(n Network) bool { return n.Saved })}
+			return []op.Param{networkParam(on, name, locale.Key("wifi-forget-network"), func(n Network) bool { return n.Saved })}
 		},
-		Confirm: func(name string) string { return fmt.Sprintf("Forget the network %s and its passphrase?", name) },
+		Confirm: func(name string) locale.Text { return locale.Say("wifi-forget-confirm", locale.Str("name", name)) },
 		Run: func(ctx context.Context, r radio, name string) (Network, error) {
 			all, err := networks(ctx, r)
 			if err != nil {
@@ -340,11 +339,13 @@ func forget(on op.Service[radio]) op.Operation {
 			}
 			of, ok := known(all, name)
 			if !ok || !of.Saved {
-				return Network{}, fmt.Errorf("no saved network is called %q", name)
+				return Network{}, locale.Fail("wifi-error-no-saved-network", named.Quoted(name))
 			}
 			of.Connected, of.Saved = false, false
 			return of, r.Forget(ctx, name)
 		},
-		View: func(n Network) op.Document { return op.Answer(op.Text("forgot " + n.Name)) },
+		View: func(n Network) op.Document {
+			return op.Answer(op.Message(locale.Say("wifi-forgot", locale.Str("name", n.Name))))
+		},
 	})
 }

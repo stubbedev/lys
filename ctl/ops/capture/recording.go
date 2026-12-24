@@ -7,6 +7,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/distinct"
 	"github.com/stubbedev/lys/ctl/ops/internal/switched"
@@ -44,7 +45,7 @@ func (r Recording) state() op.Value {
 }
 
 func (r Recording) view() op.Document {
-	return op.Answer(r.state(), op.Text(r.File), op.Text("replay"), op.Text(r.Replay).In(op.Muted))
+	return op.Answer(r.state(), op.Text(r.File), op.Message(locale.Key("capture-replay-word")), op.Text(r.Replay).In(op.Muted))
 }
 
 // Status is the recorder now, and how much was recorded.
@@ -56,17 +57,17 @@ type Status struct {
 }
 
 var statusFields = op.Fields[Status]{
-	{Label: "State", Value: func(s Status) op.Value { return s.state() }},
-	{Label: "File", Value: func(s Status) op.Value { return op.Text(s.File) }},
-	{Label: "Recorded", Value: func(s Status) op.Value { return op.Duration(time.Duration(s.Seconds) * time.Second) }},
-	{Label: "Replay", Value: func(s Status) op.Value { return op.Text(s.Replay) }},
-	{Label: "Replay memory", Value: func(s Status) op.Value { return op.Bytes(s.ReplayBytes) }},
+	{Label: "ctl-label-state", Value: func(s Status) op.Value { return s.state() }},
+	{Label: "ctl-label-file", Value: func(s Status) op.Value { return op.Text(s.File) }},
+	{Label: "capture-label-recorded", Value: func(s Status) op.Value { return op.Duration(time.Duration(s.Seconds) * time.Second) }},
+	{Label: "capture-label-replay", Value: func(s Status) op.Value { return op.Text(s.Replay) }},
+	{Label: "capture-label-replay-memory", Value: func(s Status) op.Value { return op.Bytes(s.ReplayBytes) }},
 }
 
 func status(on op.Service[recorder]) op.Operation {
 	return op.New(on, op.Spec[recorder, op.None, Status]{
 		Verb: "status", Effect: op.Read,
-		Summary: "Show what is recorded, and the instant replay",
+		Summary: locale.Key("capture-status"),
 		Run: func(ctx context.Context, r recorder, _ op.None) (Status, error) {
 			s, err := r.Status(ctx)
 			if err != nil {
@@ -82,7 +83,7 @@ func status(on op.Service[recorder]) op.Operation {
 func watch(on op.Service[recorder]) op.Operation {
 	return op.Watch(on, op.WatchSpec[recorder, op.None, Recording]{
 		Verb:    "watch",
-		Summary: "Print what is recorded and the state of the instant replay, now and when they change",
+		Summary: locale.Key("capture-watch"),
 		Run: func(ctx context.Context, r recorder, _ op.None) iter.Seq2[Recording, error] {
 			return distinct.Of(r.Follow(ctx), recordingOf)
 		},
@@ -93,8 +94,8 @@ func watch(on op.Service[recorder]) op.Operation {
 func start(on op.Service[recorder]) op.Operation {
 	return op.New(on, op.Spec[recorder, op.None, File]{
 		Verb: "start", Effect: op.Write, WaitsForUser: true,
-		Summary: "Record the screen, and print the file once the recording has begun",
-		Help:    "What to record is picked first, unless the settings name it. Closing that ends the command with status 4.",
+		Summary: locale.Key("capture-start"),
+		Help:    locale.Say("capture-start-help", locale.Int("status", op.Refused)),
 		Run: func(ctx context.Context, r recorder, _ op.None) (File, error) {
 			path, err := r.Start(ctx)
 			return File{Path: path}, err
@@ -106,7 +107,7 @@ func start(on op.Service[recorder]) op.Operation {
 func stop(on op.Service[recorder]) op.Operation {
 	return op.New(on, op.Spec[recorder, op.None, File]{
 		Verb: "stop", Effect: op.Write, WaitsForUser: true,
-		Summary: "Stop the recording, and print the file once it is finished",
+		Summary: locale.Key("capture-stop"),
 		Run: func(ctx context.Context, r recorder, _ op.None) (File, error) {
 			path, err := r.Stop(ctx)
 			return File{Path: path}, err
@@ -118,7 +119,7 @@ func stop(on op.Service[recorder]) op.Operation {
 func toggle(on op.Service[recorder]) op.Operation {
 	return op.New(on, op.Spec[recorder, op.None, File]{
 		Verb: "toggle", Effect: op.Write, WaitsForUser: true,
-		Summary: "Stop the recording, or start one if there is none, and print its file",
+		Summary: locale.Key("capture-toggle"),
 		Run: func(ctx context.Context, r recorder, _ op.None) (File, error) {
 			now, err := r.Status(ctx)
 			if err != nil {
@@ -138,7 +139,7 @@ func toggle(on op.Service[recorder]) op.Operation {
 func pause(on op.Service[recorder]) op.Operation {
 	return op.New(on, op.Spec[recorder, op.None, op.None]{
 		Verb: "pause", Effect: op.Write,
-		Summary: "Pause the recording",
+		Summary: locale.Key("capture-pause"),
 		Run:     func(ctx context.Context, r recorder, _ op.None) (op.None, error) { return op.None{}, r.Pause(ctx) },
 		View:    op.Done,
 	})
@@ -147,7 +148,7 @@ func pause(on op.Service[recorder]) op.Operation {
 func resume(on op.Service[recorder]) op.Operation {
 	return op.New(on, op.Spec[recorder, op.None, op.None]{
 		Verb: "resume", Effect: op.Write,
-		Summary: "Go on with a paused recording",
+		Summary: locale.Key("capture-resume"),
 		Run:     func(ctx context.Context, r recorder, _ op.None) (op.None, error) { return op.None{}, r.Resume(ctx) },
 		View:    op.Done,
 	})
@@ -165,10 +166,10 @@ type replayParams struct{ State *op.Switch }
 func replay(on op.Service[recorder]) op.Operation {
 	return op.New(on, op.Spec[recorder, replayParams, Replay]{
 		Verb: "replay", Effect: op.Write,
-		Summary: "Print, set or toggle the instant replay",
-		Help:    "While it is on, the last seconds of an output are kept in memory, for save-replay to write to a file.",
+		Summary: locale.Key("capture-replay"),
+		Help:    locale.Key("capture-replay-help"),
 		Params: func(p *replayParams) []op.Param {
-			return []op.Param{switched.Param(&p.State, "Whether to keep the last seconds, instead of printing it")}
+			return []op.Param{switched.Param(&p.State, locale.Key("capture-replay-state"))}
 		},
 		Run: func(ctx context.Context, r recorder, p replayParams) (Replay, error) {
 			armed, err := switched.Change(ctx, p.State, func(ctx context.Context) (bool, error) {
@@ -196,7 +197,7 @@ func setReplay(ctx context.Context, r recorder, arm bool) error {
 func saveReplay(on op.Service[recorder]) op.Operation {
 	return op.New(on, op.Spec[recorder, op.None, File]{
 		Verb: "save-replay", Effect: op.Write, WaitsForUser: true,
-		Summary: "Write the last seconds that the instant replay kept to a file, and print it",
+		Summary: locale.Key("capture-save-replay"),
 		Run: func(ctx context.Context, r recorder, _ op.None) (File, error) {
 			path, err := r.SaveReplay(ctx)
 			return File{Path: path}, err

@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/stubbedev/lys/ctl/locale"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/action"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -49,7 +50,7 @@ func (l limited) SetWorkspaceLayout(ctx context.Context, layout wmipc.WorkspaceL
 		return err
 	}
 	if id, found := past(windows, layout); found {
-		return wmipc.NotFound("no window %d", id)
+		return locale.Fail("workspace-error-no-window", locale.Int("window", id))
 	}
 	return l.workspaces.SetWorkspaceLayout(ctx, layout)
 }
