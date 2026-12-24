@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/brightness"
@@ -58,9 +59,9 @@ func TestAHeadlessShellTouchesNoHostHardwareOrSystemd(t *testing.T) {
 	startBareSession(t)
 	calls := &unitCalls{}
 	release, err := dbusx.Serve(dbustest.SessionConn(t), dbusx.Service{
-		Name:      "org.freedesktop.systemd1",
-		Path:      "/org/freedesktop/systemd1",
-		Interface: "org.freedesktop.systemd1.Manager",
+		Name:      systemd1.BusName,
+		Path:      systemd1.Path,
+		Interface: systemd1.ManagerInterface,
 		Methods:   calls,
 	})
 	if err != nil {

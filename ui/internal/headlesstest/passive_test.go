@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/ui/democlient"
 )
 
 // TestHeadlessPassivePopoverLetsClicksAndKeysThrough drives a passive
@@ -39,7 +40,7 @@ func TestHeadlessPassivePopoverLetsClicksAndKeysThrough(t *testing.T) {
 	}
 
 	mark := window.Mark()
-	if err := in.ClickAt(showcaseW-20, showcaseH-20, evdev.BTNLeft); err != nil {
+	if err := in.ClickAt(democlient.ShowcaseWidth-20, democlient.ShowcaseHeight-20, evdev.BTNLeft); err != nil {
 		t.Fatal(err)
 	}
 	if err := window.WaitSince(mark, "input", "route button", traceTimeout); err != nil {

@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/shell/service/shellipc"
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/binds"
@@ -442,8 +443,8 @@ func TestTheBuiltInConfigPressesLysShellsGlobalShortcuts(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]wm.Action{
-		"SUPER + Space": wm.GlobalAction{AppID: "dev.stubbe.lys.shell", ID: "launcher"},
-		"SUPER + A":     wm.GlobalAction{AppID: "dev.stubbe.lys.shell", ID: "dashboard"},
+		"SUPER + Space": wm.GlobalAction{AppID: shellipc.AppID, ID: "launcher"},
+		"SUPER + A":     wm.GlobalAction{AppID: shellipc.AppID, ID: "dashboard"},
 	}
 	for _, b := range file.Binds {
 		if a, ok := want[b.Chord]; ok && b.Submap == "" {

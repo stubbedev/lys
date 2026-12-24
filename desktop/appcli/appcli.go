@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/stubbedev/lys/desktop/argpaths"
 	"github.com/stubbedev/lys/lib/buildinfo"
@@ -23,6 +24,10 @@ const (
 	Failed  Status = 1
 	Misused Status = 2
 )
+
+// ServiceArg is the argument D-Bus activation starts an app with, to serve
+// its name with no window.
+const ServiceArg = "--service"
 
 // Command is one app's command line: its name, usage text and output
 // streams, and the flag set its own options go into.
@@ -52,6 +57,11 @@ func New(name, usage string, stdout, stderr io.Writer) *Command {
 		version: flags.Bool("version", false, ""),
 		short:   flags.Bool("V", false, ""),
 	}
+}
+
+// Service adds ServiceArg to the command line, and is whether it was given.
+func (c *Command) Service() *bool {
+	return c.Flags.Bool(strings.TrimPrefix(ServiceArg, "--"), false, "")
 }
 
 // Parse reads args into the flags. done is true when the command has

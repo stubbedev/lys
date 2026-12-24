@@ -196,7 +196,7 @@ func TestMonitoringFollowsDevices(t *testing.T) {
 	ticks, stop := s.Subscribe()
 	defer stop()
 
-	f.Add("/org/bluez/hci0/dev_AA_BB_CC_DD_EE_03", bluez.Device, bluetoothtest.DeviceProps("AA:BB:CC:DD:EE:03", "Mouse", bluetoothtest.HCI0), true)
+	f.Add(bluetoothtest.Dev3, bluez.Device, bluetoothtest.DeviceProps("AA:BB:CC:DD:EE:03", "Mouse", bluetoothtest.HCI0), true)
 	waittest.Until(t, func() bool { return len(s.State().Devices) == 3 }, "the added device")
 	waittest.For(t, ticks, "the added device to tick subscribers")
 
@@ -615,9 +615,9 @@ func TestTheServiceClosesTheDescriptorsOfTheSignalsItReads(t *testing.T) {
 	added := dbustest.NewPipe(t)
 	props := bluetoothtest.DeviceProps("AA:BB:CC:DD:EE:03", "Keyboard", bluetoothtest.HCI0)
 	props["Handed"] = dbus.MakeVariant(added.Write)
-	f.Add("/org/bluez/hci0/dev_AA_BB_CC_DD_EE_03", bluez.Device, props, true)
+	f.Add(bluetoothtest.Dev3, bluez.Device, props, true)
 	waittest.Until(t, func() bool {
-		_, ok := s.State().Device("/org/bluez/hci0/dev_AA_BB_CC_DD_EE_03")
+		_, ok := s.State().Device(bluetoothtest.Dev3)
 		return ok
 	}, "the added keyboard")
 	added.RequireEveryCopyClosed(t)

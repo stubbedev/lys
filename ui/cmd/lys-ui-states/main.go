@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/democlient"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -62,9 +63,9 @@ func run() error {
 	var w *app.Window
 	w, err = application.NewWindow(app.WindowConfig{
 		Title:      "lys-ui states",
-		AppID:      "dev.stubbe.lys.ui.states",
-		Width:      420,
-		Height:     280,
+		AppID:      democlient.StatesAppID,
+		Width:      democlient.StatesWidth,
+		Height:     democlient.StatesHeight,
 		Root:       root,
 		Background: widget.Current().Bg,
 		OnClosed:   func() { app.Trace("demo", "closed") },

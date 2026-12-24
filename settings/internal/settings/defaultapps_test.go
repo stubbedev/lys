@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/mediatype"
+	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -44,7 +45,7 @@ func (f *fakeChoices) Lookup(table, id string) (map[string][]string, dbus.Varian
 	defer f.mu.Unlock()
 	perms, ok := f.entries[id]
 	if table != string(permissions.UsedApps) || !ok {
-		return nil, dbus.Variant{}, dbus.NewError("org.freedesktop.portal.Error.NotFound", []any{"no entry " + id})
+		return nil, dbus.Variant{}, dbus.NewError(portalrequest.NameNotFound, []any{"no entry " + id})
 	}
 	return maps.Clone(perms), dbus.MakeVariant(map[string]dbus.Variant{}), nil
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/compositor"
 	"github.com/stubbedev/lys/lib/wltest"
+	"github.com/stubbedev/lys/ui/democlient"
 )
 
 func TestDriverForPicksAndDefaults(t *testing.T) {
@@ -146,7 +147,7 @@ func TestHyprControlCommandRoundTripsOneRequest(t *testing.T) {
 
 func TestHyprCloseWindowDispatchesTheLuaCloseForTheClass(t *testing.T) {
 	sock, requests := fakeHyprControl(t, "ok")
-	if err := hyprCloseWindow(sock, "dev.stubbe.lys.ui.states"); err != nil {
+	if err := hyprCloseWindow(sock, democlient.StatesAppID); err != nil {
 		t.Fatalf("hyprCloseWindow: %v", err)
 	}
 	want := `dispatch hl.dsp.window.close({ window = [[class:^(dev\.stubbe\.lys\.ui\.states)$]] })`
@@ -158,7 +159,7 @@ func TestHyprCloseWindowDispatchesTheLuaCloseForTheClass(t *testing.T) {
 func TestHyprCloseWindowFailsOnARefusal(t *testing.T) {
 	refusal := "dispatch failed: no such window"
 	sock, _ := fakeHyprControl(t, refusal)
-	err := hyprCloseWindow(sock, "dev.stubbe.lys.ui.states")
+	err := hyprCloseWindow(sock, democlient.StatesAppID)
 	if err == nil {
 		t.Fatal("hyprCloseWindow took a refusal for success")
 	}
@@ -186,7 +187,7 @@ func TestHyprCloseWindowTargetsTheLiveInstance(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := &Env{Dir: dir, Display: "wayland-1", compositor: hyprlandCompositor{}}
-	err := e.CloseWindow("dev.stubbe.lys.ui.states")
+	err := e.CloseWindow(democlient.StatesAppID)
 	if err == nil {
 		t.Fatal("CloseWindow dialed a dead control socket without error")
 	}

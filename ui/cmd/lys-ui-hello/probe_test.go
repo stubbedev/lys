@@ -23,11 +23,8 @@ func arrangedShowcase(t *testing.T) *showcase {
 	show := &showcase{env: ui.Env{Face: face, Size: 14}}
 	var loop componenttest.Loop
 	component.Launch(&loop, show)
-	const (
-		w, h = 640, 470
-	)
-	widget.SizeWithin(show.root, widget.Size{W: w, H: h})
-	show.root.Arrange(render.Rect{X: 0, Y: 0, W: w, H: h})
+	widget.SizeWithin(show.root, widget.Size{W: width, H: height})
+	show.root.Arrange(render.Rect{X: 0, Y: 0, W: width, H: height})
 	return show
 }
 

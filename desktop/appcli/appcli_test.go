@@ -39,7 +39,7 @@ func TestAFlagThatDoesNotParseIsAUsageError(t *testing.T) {
 
 func TestTheCommandsOwnFlagsLeaveItToRun(t *testing.T) {
 	cmd, out, errOut := command()
-	service := cmd.Flags.Bool("service", false, "")
+	service := cmd.Service()
 	status, done := cmd.Parse([]string{"--service", "a"})
 	if status != OK || done || !*service || out.Len() != 0 || errOut.Len() != 0 || !slices.Equal(cmd.Flags.Args(), []string{"a"}) {
 		t.Errorf("status %d done %v service %v args %v stdout %q stderr %q", status, done, *service, cmd.Flags.Args(), out, errOut)

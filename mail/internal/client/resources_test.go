@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/resources/symbolic/symbolictest"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -46,8 +47,8 @@ func TestTheActivationFileStartsTheService(t *testing.T) {
 	if name, _ := kf.String(group, "Name"); name != mailapi.AppAddress.Name {
 		t.Errorf("Name=%q, want %q", name, mailapi.AppAddress.Name)
 	}
-	if exec, _ := kf.String(group, "Exec"); exec != "/usr/bin/"+mailapi.ClientProgram+" "+ServiceArg {
-		t.Errorf("Exec=%q, want /usr/bin/%s %s", exec, mailapi.ClientProgram, ServiceArg)
+	if exec, _ := kf.String(group, "Exec"); exec != "/usr/bin/"+mailapi.ClientProgram+" "+appcli.ServiceArg {
+		t.Errorf("Exec=%q, want /usr/bin/%s %s", exec, mailapi.ClientProgram, appcli.ServiceArg)
 	}
 }
 

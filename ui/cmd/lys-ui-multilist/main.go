@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/component"
+	"github.com/stubbedev/lys/ui/democlient"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -24,7 +25,7 @@ import (
 // the poller below traces every row's center, so the harness clicks
 // real rows instead of hardcoded coordinates.
 const (
-	rows  = 10
+	rows  = democlient.MultilistRows
 	rowH  = 26
 	title = "lys-ui multi-select list"
 )
@@ -87,9 +88,9 @@ func run() error {
 	var w *app.Window
 	w, err = application.NewWindow(app.WindowConfig{
 		Title:      title,
-		AppID:      "dev.stubbe.lys.ui.multilist",
-		Width:      300,
-		Height:     300,
+		AppID:      democlient.MultilistAppID,
+		Width:      democlient.MultilistWidth,
+		Height:     democlient.MultilistHeight,
 		Root:       root,
 		Background: widget.Current().Bg,
 		OnKey: func(_ *widget.Router, code uint32, mods app.Mods) {

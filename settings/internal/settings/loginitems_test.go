@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/systemd1"
@@ -284,7 +285,7 @@ func startFakeSystemd(t *testing.T) (*fakeSystemd, *dbus.Conn) {
 	}
 	for target := range f.wants {
 		path, _ := f.LoadUnit(target)
-		if err := service.Export(fakeUnitProps{f, target}, path, "org.freedesktop.DBus.Properties"); err != nil {
+		if err := service.Export(fakeUnitProps{f, target}, path, dbusx.PropertiesInterface); err != nil {
 			t.Fatal(err)
 		}
 	}

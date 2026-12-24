@@ -52,7 +52,7 @@ func (f fakeFprintDevice) EnrollStart(finger string) *dbus.Error {
 func (f fakeFprintDevice) DeleteEnrolledFinger(finger string) *dbus.Error {
 	if f.unknownDeleteOne.Load() {
 		f.record("DeleteEnrolledFinger", finger)
-		return dbus.NewError("org.freedesktop.DBus.Error.UnknownMethod", []any{"No such method DeleteEnrolledFinger"})
+		return dbus.NewError(dbusx.NameUnknownMethod, []any{"No such method DeleteEnrolledFinger"})
 	}
 	f.mu.Lock()
 	*f.enrolled = slices.DeleteFunc(*f.enrolled, func(s string) bool { return s == finger })

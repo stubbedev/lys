@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
+	"github.com/stubbedev/lys/desktop/service/bluetooth/bluetoothtest"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -171,10 +172,10 @@ func TestTheBarsMountWhileBlueZIsSilent(t *testing.T) {
 	}
 	asked, release := make(chan struct{}, 1), make(chan struct{})
 	released := sync.OnceFunc(func() { close(release) })
-	if err := bluez.Export(slowBlueZ{asked, release}, "/org/bluez", "org.bluez.AgentManager1"); err != nil {
+	if err := bluez.Export(slowBlueZ{asked, release}, bluetoothtest.Root, bluetoothtest.AgentManager); err != nil {
 		t.Fatal(err)
 	}
-	if err := bluez.Export(noBluetoothObjects{}, "/", dbusx.ObjectManagerInterface); err != nil {
+	if err := bluez.Export(noBluetoothObjects{}, bluetoothtest.ObjectManager, dbusx.ObjectManagerInterface); err != nil {
 		t.Fatal(err)
 	}
 	restoreWidgetTheme(t)

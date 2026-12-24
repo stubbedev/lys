@@ -33,7 +33,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer, show func(mode client.Mode, uri string) error) appcli.Status {
 	cmd := appcli.New(mailapi.ClientProgram, usage, stdout, stderr)
-	service := cmd.Flags.Bool(client.ServiceArg[2:], false, "")
+	service := cmd.Service()
 	if status, done := cmd.Parse(args); done {
 		return status
 	}

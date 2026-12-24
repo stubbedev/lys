@@ -63,7 +63,7 @@ func TestThePathsShowAbsoluteAndTheServiceWaits(t *testing.T) {
 	if want := []string{filepath.Join(cwd, "docs"), "/srv/b c"}; code != appcli.OK || stderr != "" || len(runs) != 1 || !slices.Equal(runs[0].paths, want) || runs[0].mode != files.Window {
 		t.Errorf("code %d stderr %q ran %v, want %v and no service", code, stderr, runs, want)
 	}
-	_, _, code, runs = runCaptured(t, "--service")
+	_, _, code, runs = runCaptured(t, appcli.ServiceArg)
 	if code != appcli.OK || len(runs) != 1 || len(runs[0].paths) != 0 || runs[0].mode != files.Service {
 		t.Errorf("--service: code %d ran %v, want the service with no path", code, runs)
 	}

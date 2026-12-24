@@ -18,6 +18,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/democlient"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -70,8 +71,8 @@ func run() error {
 	w, err = application.NewLayer(app.LayerConfig{
 		Layer:      app.LayerTop,
 		Anchor:     app.AnchorTop | app.AnchorLeft,
-		Width:      300,
-		Height:     200,
+		Width:      democlient.PopoverWidth,
+		Height:     democlient.PopoverHeight,
 		Namespace:  "lys-ui-popover",
 		Root:       root,
 		Background: t.Bg,

@@ -1994,7 +1994,8 @@
       "flag",
       "fmt",
       "io",
-      "os"
+      "os",
+      "strings"
     ],
     "testExternal": [
       "bytes",
@@ -5986,6 +5987,7 @@
   },
   "files/internal/files": {
     "imports": [
+      "desktop/appcli",
       "desktop/argpaths",
       "desktop/config",
       "desktop/desktopentry",
@@ -12959,6 +12961,7 @@
   },
   "mail/internal/client": {
     "imports": [
+      "desktop/appcli",
       "desktop/config",
       "desktop/dochelper",
       "desktop/htmlview",
@@ -15968,6 +15971,7 @@
       "desktop/resources/symbolic/symbolictest",
       "desktop/service/backlight",
       "desktop/service/backlight/backlighttest",
+      "desktop/service/bluetooth/bluetoothtest",
       "desktop/service/lyswm/lyswmtest",
       "desktop/service/workspaces/workspacestest",
       "desktop/shell/treetest",
@@ -15982,6 +15986,7 @@
       "lib/logind/logindtest",
       "lib/logtest",
       "lib/portaldialogs",
+      "lib/portalrequest",
       "lib/pulse/pulsetest",
       "lib/shacrypt",
       "lib/shellbus",
@@ -15995,6 +16000,7 @@
       "lib/vinput",
       "lib/waittest",
       "login/dmsocket/dmsockettest",
+      "secrets/secretbus",
       "secrets/secretstest",
       "settings/internal/wmstate/wmstatetest",
       "settings/internal/wmtest",
@@ -16279,6 +16285,7 @@
       "lib/shellbus",
       "lib/shellbus/shellbustest",
       "lib/sockdir",
+      "lib/systemd1",
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
@@ -19926,6 +19933,7 @@
       "desktop/opener/openertest",
       "desktop/resources",
       "desktop/service/backlight/backlighttest",
+      "desktop/service/bluetooth/bluetoothtest",
       "desktop/service/clipboard/historybudget",
       "desktop/service/lyswm/lyswmtest",
       "desktop/service/notifications/notifypolicy",
@@ -21880,6 +21888,7 @@
       "ui/anim",
       "ui/app",
       "ui/component",
+      "ui/democlient",
       "ui/ui",
       "ui/widget"
     ],
@@ -22017,6 +22026,7 @@
       "lib/xkb",
       "ui/app",
       "ui/component",
+      "ui/democlient",
       "ui/widget"
     ],
     "external": [
@@ -22065,6 +22075,7 @@
     "imports": [
       "lib/render",
       "ui/app",
+      "ui/democlient",
       "ui/widget",
       "ui/widget/css"
     ],
@@ -22096,6 +22107,7 @@
     "imports": [
       "lib/xkb",
       "ui/app",
+      "ui/democlient",
       "ui/widget"
     ],
     "external": [
@@ -22194,6 +22206,7 @@
       "sync"
     ]
   },
+  "ui/democlient": {},
   "ui/document": {
     "imports": [
       "lib/render",
@@ -22567,6 +22580,7 @@
       "lib/testhome",
       "ui/app",
       "ui/clienttest",
+      "ui/democlient",
       "ui/widget"
     ],
     "testExternal": [
@@ -24183,6 +24197,7 @@
       "desktop/identity",
       "desktop/shell/layers",
       "lib/testhome",
+      "shell/service/shellipc",
       "wm/internal/testenv"
     ],
     "testExternal": [

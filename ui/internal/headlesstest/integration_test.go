@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/clienttest"
+	"github.com/stubbedev/lys/ui/democlient"
 )
 
 // The compositor-in-the-loop suite: attaches to the private headless
@@ -108,9 +109,9 @@ func startShowcaseEnv(t *testing.T, env ...string) (*Client, *LogWatcher, map[st
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.Wait("demo", fmt.Sprintf("mapped %dx%d", showcaseW, showcaseH), traceTimeout); err != nil {
+	if _, err := w.Wait("demo", fmt.Sprintf("mapped %dx%d", democlient.ShowcaseWidth, democlient.ShowcaseHeight), traceTimeout); err != nil {
 		t.Fatalf("showcase never mapped at the pinned %dx%d: %v\ncompositor log tail:\n\t%s",
-			showcaseW, showcaseH, err, strings.ReplaceAll(tailFile(testEnv.LogPath(), 15), "\n", "\n\t"))
+			democlient.ShowcaseWidth, democlient.ShowcaseHeight, err, strings.ReplaceAll(tailFile(testEnv.LogPath(), 15), "\n", "\n\t"))
 	}
 	centers := make(map[string][2]int)
 	for range showcaseControls {
@@ -413,7 +414,7 @@ func TestHeadlessPopupGrabOpenAndDismiss(t *testing.T) {
 
 	// Outside click while the grab is live dismisses the menu.
 	openMenu("first")
-	if err := in.ClickAt(10, showcaseH-10, evdev.BTNLeft); err != nil {
+	if err := in.ClickAt(10, democlient.ShowcaseHeight-10, evdev.BTNLeft); err != nil {
 		t.Fatalf("outside click: %v", err)
 	}
 	if _, err := w.Wait("input", " dismissed", traceTimeout); err != nil {
@@ -786,7 +787,7 @@ func TestHeadlessWindowStates(t *testing.T) {
 	// virtual seat is dialed only after the map, so keyboard delivery
 	// starts from a mapped, focused surface.
 	if _, err := w.Wait("demo", "420x280", traceTimeout); err != nil {
-		t.Fatalf("states client never mapped at the pinned %dx%d: %v", statesW, statesH, err)
+		t.Fatalf("states client never mapped at the pinned %dx%d: %v", democlient.StatesWidth, democlient.StatesHeight, err)
 	}
 	in = newInput(t)
 	// The maximize request is judged by what the compositor confirms,
@@ -835,7 +836,7 @@ func TestHeadlessWindowStates(t *testing.T) {
 	// closes the window (sway kill, the real xdg_toplevel.close event).
 	// The client must tear down cleanly - no panic, exit 0.
 	tapUntil('f', "fullscreen=true")
-	if err := testEnv.CloseWindow(StatesAppID); err != nil {
+	if err := testEnv.CloseWindow(democlient.StatesAppID); err != nil {
 		t.Fatalf("compositor close: %v", err)
 	}
 	select {
@@ -866,10 +867,10 @@ func startMultilistClient(t *testing.T) (*Client, *LogWatcher, [][2]int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.Wait("demo", fmt.Sprintf("mapped %dx%d", multilistW, multilistH), traceTimeout); err != nil {
-		t.Fatalf("multilist never mapped at the pinned %dx%d: %v", multilistW, multilistH, err)
+	if _, err := w.Wait("demo", fmt.Sprintf("mapped %dx%d", democlient.MultilistWidth, democlient.MultilistHeight), traceTimeout); err != nil {
+		t.Fatalf("multilist never mapped at the pinned %dx%d: %v", democlient.MultilistWidth, democlient.MultilistHeight, err)
 	}
-	rows := make([][2]int, multilistRows)
+	rows := make([][2]int, democlient.MultilistRows)
 	for i := range rows {
 		tr, err := w.Wait("demo", fmt.Sprintf("row %d center ", i), traceTimeout)
 		if err != nil {
@@ -1078,7 +1079,7 @@ func TestHeadlessPopoverTakesTypingAndRepaints(t *testing.T) {
 		t.Fatal(err)
 	}
 	mark := w.Mark()
-	if _, err := w.Wait("demo", fmt.Sprintf("mapped %dx%d", popoverW, popoverH), traceTimeout); err != nil {
+	if _, err := w.Wait("demo", fmt.Sprintf("mapped %dx%d", democlient.PopoverWidth, democlient.PopoverHeight), traceTimeout); err != nil {
 		t.Fatalf("popover client never mapped: %v", err)
 	}
 	tr, err := w.Wait("demo", "control open center ", traceTimeout)
@@ -1244,7 +1245,7 @@ func revealShowcase(t *testing.T, w *LogWatcher, in *VirtualInput, centers map[s
 	}
 	off := 0
 	for range 40 {
-		if shallow-off >= 16 && deep-off <= showcaseH-16 {
+		if shallow-off >= 16 && deep-off <= democlient.ShowcaseHeight-16 {
 			return off
 		}
 		dy := 10.0
@@ -1284,7 +1285,7 @@ func TestHeadlessSixthPassListBoxAndFixed(t *testing.T) {
 
 	// The 640-wide window satisfied the min-width branch, and both
 	// pseudo-elements of the sixth-pass heading resolved their content.
-	if err := w.WaitEver("demo", "media viewport "+fmt.Sprintf("%dx%d", showcaseW, showcaseH), traceTimeout); err != nil {
+	if err := w.WaitEver("demo", "media viewport "+fmt.Sprintf("%dx%d", democlient.ShowcaseWidth, democlient.ShowcaseHeight), traceTimeout); err != nil {
 		t.Errorf("the window size never reached the stylesheet engine: %v", err)
 	}
 	if err := w.WaitEver("demo", `css before "sixth " after " pass"`, traceTimeout); err != nil {

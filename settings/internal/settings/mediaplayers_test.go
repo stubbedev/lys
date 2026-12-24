@@ -4,12 +4,14 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/fdnotify"
 )
 
 func TestARunningPlayerBecomesItsPattern(t *testing.T) {
 	got := values(playerChoices([]string{
 		"org.mpris.MediaPlayer2.firefox.instance_1_23", "org.mpris.MediaPlayer2.firefox.instance_2_40",
-		"org.mpris.MediaPlayer2.spotify", "org.freedesktop.Notifications", "org.mpris.MediaPlayer2.",
+		"org.mpris.MediaPlayer2.spotify", fdnotify.Interface, "org.mpris.MediaPlayer2.",
 	}))
 	if !slices.Equal(got, []string{"*firefox*", "*spotify*"}) {
 		t.Fatalf("%q", got)

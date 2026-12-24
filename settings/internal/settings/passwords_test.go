@@ -23,6 +23,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/secrets/client"
+	"github.com/stubbedev/lys/secrets/secretbus"
 	"github.com/stubbedev/lys/secrets/secretstest"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/app"
@@ -358,21 +359,16 @@ func TestOneCollectionHeadsItsItemsByTitleWithoutAPicker(t *testing.T) {
 	}
 }
 
-const (
-	secretService = "org.freedesktop.secrets"
-	secretPath    = dbus.ObjectPath("/org/freedesktop/secrets")
-)
-
 func (r *passwordsRig) addCollection(t *testing.T, label, password string) {
 	t.Helper()
 	conn := r.bus.Conn(t)
 	var coll, prompt dbus.ObjectPath
-	props := map[string]dbus.Variant{"org.freedesktop.Secret.Collection.Label": dbus.MakeVariant(label)}
-	if err := conn.Object(secretService, secretPath).Call("org.freedesktop.Secret.Service.CreateCollection", 0, props, "").Store(&coll, &prompt); err != nil {
+	props := map[string]dbus.Variant{secretbus.CollectionLabel: dbus.MakeVariant(label)}
+	if err := conn.Object(secretbus.BusName, secretbus.ServicePath).Call(secretbus.ServiceInterface+".CreateCollection", 0, props, "").Store(&coll, &prompt); err != nil {
 		t.Fatalf("create the collection %s: %v", label, err)
 	}
 	r.srv.Answer(password)
-	if err := conn.Object(secretService, prompt).Call("org.freedesktop.Secret.Prompt.Prompt", 0, "").Err; err != nil {
+	if err := conn.Object(secretbus.BusName, prompt).Call(secretbus.PromptInterface+".Prompt", 0, "").Err; err != nil {
 		t.Fatalf("answer the prompt creating %s: %v", label, err)
 	}
 	c, err := client.Open(context.Background(), conn)

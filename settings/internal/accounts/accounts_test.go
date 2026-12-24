@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/useraccount"
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -273,7 +274,7 @@ func TestEveryErrorKindTravelsAsItsOwnBusError(t *testing.T) {
 		t.Errorf("unknown-user is %s", BusErrorName(ErrUnknownUser))
 	}
 	for name, reply := range map[string]dbus.Error{
-		"another service's error":  {Name: "org.freedesktop.DBus.Error.AccessDenied", Body: []any{"no"}},
+		"another service's error":  {Name: dbusx.NameAccessDenied, Body: []any{"no"}},
 		"no detail":                {Name: BusErrorName(ErrTaken)},
 		"a detail of another type": {Name: BusErrorName(ErrTaken), Body: []any{uint32(1)}},
 	} {

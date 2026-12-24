@@ -42,7 +42,7 @@ func TestHelpAndVersionShowNothing(t *testing.T) {
 }
 
 func TestWhatTheCommandDoesNotTakeIsAUsageError(t *testing.T) {
-	for _, args := range [][]string{{"--bogus"}, {"inbox"}, {"--service", "x"}, {"--service", "mailto:a@b"}, {"mailto:not an address"}, {"mailto:a@b", "mailto:c@d"}} {
+	for _, args := range [][]string{{"--bogus"}, {"inbox"}, {appcli.ServiceArg, "x"}, {appcli.ServiceArg, "mailto:a@b"}, {"mailto:not an address"}, {"mailto:a@b", "mailto:c@d"}} {
 		stdout, stderr, code, runs := runCaptured(t, args...)
 		if code != appcli.Misused || stdout != "" || !strings.HasPrefix(stderr, "error: ") || runs != nil {
 			t.Errorf("lys-mail-client %q: code %d stdout %q stderr %q runs %v", args, code, stdout, stderr, runs)
@@ -51,7 +51,7 @@ func TestWhatTheCommandDoesNotTakeIsAUsageError(t *testing.T) {
 }
 
 func TestTheServiceWaitsAndAWindowOpensOtherwise(t *testing.T) {
-	if _, _, code, runs := runCaptured(t, "--service"); code != appcli.OK || len(runs) != 1 || runs[0] != (ran{mode: client.Service}) {
+	if _, _, code, runs := runCaptured(t, appcli.ServiceArg); code != appcli.OK || len(runs) != 1 || runs[0] != (ran{mode: client.Service}) {
 		t.Errorf("--service: code %d ran %v", code, runs)
 	}
 	if _, _, code, runs := runCaptured(t); code != appcli.OK || len(runs) != 1 || runs[0] != (ran{mode: client.Window}) {

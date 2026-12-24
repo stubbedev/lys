@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/useraccount"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/settings/internal/accounts"
 )
 
@@ -77,7 +78,7 @@ func TestTheBusLetsRootOwnTheServiceAndAnyoneCallOnlyChange(t *testing.T) {
 	}
 	want := []rule{
 		{Destination: accounts.Address.Name, Interface: accounts.Interface, Member: accounts.ChangeMethod},
-		{Destination: accounts.Address.Name, Interface: "org.freedesktop.DBus.Introspectable"},
+		{Destination: accounts.Address.Name, Interface: dbusx.IntrospectableInterface},
 	}
 	if !slices.Equal(calls, want) {
 		t.Errorf("calls %+v, want %+v", calls, want)

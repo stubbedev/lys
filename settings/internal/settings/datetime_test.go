@@ -56,7 +56,7 @@ func (f *fakeSys) record(method string, args ...any) *dbus.Error {
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, fakeSysCall{method, args})
 	if f.refuse != "" {
-		return dbus.NewError("org.freedesktop.DBus.Error.AccessDenied", []any{f.refuse})
+		return dbus.NewError(dbusx.NameAccessDenied, []any{f.refuse})
 	}
 	return nil
 }

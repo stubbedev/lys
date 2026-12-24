@@ -29,11 +29,12 @@ import (
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/component"
+	"github.com/stubbedev/lys/ui/democlient"
 	"github.com/stubbedev/lys/ui/ui"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-const width, height = 640, 470
+const width, height = democlient.ShowcaseWidth, democlient.ShowcaseHeight
 
 // showcaseCSS is the showcase's application stylesheet: the @media
 // rule keys off the live window width (app reports every configure to
@@ -102,7 +103,7 @@ func run() error {
 		}
 	}
 	cfg := app.WindowConfig{
-		Title: "lys-ui showcase", AppID: "dev.stubbe.lys.ui.hello",
+		Title: "lys-ui showcase", AppID: democlient.ShowcaseAppID,
 		Width: width, Height: height,
 		Background:    widget.Current().Bg,
 		OnPointerMove: func(x, y float64) { pointer.X, pointer.Y = int(x), int(y) },

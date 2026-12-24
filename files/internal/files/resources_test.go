@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/filemanager"
 	"github.com/stubbedev/lys/desktop/resources/symbolic/symbolictest"
@@ -47,8 +48,8 @@ func TestTheActivationFileStartsTheService(t *testing.T) {
 	if name, _ := kf.String(group, "Name"); name != filemanager.BusName {
 		t.Errorf("Name=%q, want %q", name, filemanager.BusName)
 	}
-	if exec, _ := kf.String(group, "Exec"); exec != "/usr/bin/lys-files "+ServiceArg {
-		t.Errorf("Exec=%q, want /usr/bin/lys-files %s", exec, ServiceArg)
+	if exec, _ := kf.String(group, "Exec"); exec != "/usr/bin/lys-files "+appcli.ServiceArg {
+		t.Errorf("Exec=%q, want /usr/bin/lys-files %s", exec, appcli.ServiceArg)
 	}
 }
 

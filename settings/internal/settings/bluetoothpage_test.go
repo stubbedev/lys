@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
+	"github.com/stubbedev/lys/desktop/service/bluetooth/bluetoothtest"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -17,9 +18,9 @@ import (
 )
 
 const (
-	btHeadset = dbus.ObjectPath("/org/bluez/hci0/dev_AA_BB_CC_DD_EE_01")
-	btSpeaker = dbus.ObjectPath("/org/bluez/hci0/dev_AA_BB_CC_DD_EE_02")
-	btMouse   = dbus.ObjectPath("/org/bluez/hci0/dev_AA_BB_CC_DD_EE_03")
+	btHeadset = bluetoothtest.Dev1
+	btSpeaker = bluetoothtest.Dev2
+	btMouse   = bluetoothtest.Dev3
 )
 
 type fakeBT struct {
@@ -119,7 +120,7 @@ func btDevice(path dbus.ObjectPath, name string, paired, connected bool) bluetoo
 }
 
 func homeBT() *fakeBT {
-	adapter := bluetooth.Adapter{Path: "/org/bluez/hci0", Alias: "laptop", Powered: true}
+	adapter := bluetooth.Adapter{Path: bluetoothtest.HCI0, Alias: "laptop", Powered: true}
 	headset := btDevice(btHeadset, "Headset", true, true)
 	headset.BatteryPercentage = new(uint8(80))
 	return &fakeBT{st: bluetooth.State{
@@ -162,7 +163,7 @@ func TestAPairingConfirmationIsAcceptedOrRejected(t *testing.T) {
 
 func TestARefusedPairingSaysSo(t *testing.T) {
 	f := homeBT()
-	f.pairErr = &bluetooth.OperationError{Operation: "pair", Err: dbus.Error{Name: "org.bluez.Error.AuthenticationRejected"}}
+	f.pairErr = &bluetooth.OperationError{Operation: "pair", Err: dbus.Error{Name: bluetoothtest.ErrAuthenticationRejected}}
 	p := btPanel(t, f)
 	if p.problem.Visible() {
 		t.Fatal("a problem shows before pairing")

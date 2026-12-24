@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/dochelper"
@@ -56,11 +57,6 @@ const (
 	busTimeout                = 5 * time.Second
 )
 
-// ServiceArg is the argument the D-Bus activation file starts the file
-// manager with: it serves org.freedesktop.FileManager1 and opens a
-// window once asked to show something.
-const ServiceArg = "--service"
-
 type Mode uint8
 
 const (
@@ -70,7 +66,7 @@ const (
 
 func (m Mode) args() []string {
 	if m == Service {
-		return []string{ServiceArg}
+		return []string{appcli.ServiceArg}
 	}
 	return nil
 }
@@ -194,7 +190,7 @@ func Run(paths []string, mode Mode) error {
 	}
 	if ins != nil {
 		forwarded = func(paths, args []string) {
-			if len(paths) == 0 && slices.Contains(args, ServiceArg) {
+			if len(paths) == 0 && slices.Contains(args, appcli.ServiceArg) {
 				return
 			}
 			if err := w.show(func(f *Files) { f.Open(paths) }, ""); err != nil {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/ui/clienttest"
+	"github.com/stubbedev/lys/ui/democlient"
 )
 
 // startDropdownBesideWindow runs lys-ui-popover beside a focused
@@ -107,7 +108,7 @@ func TestHeadlessClickAwayPopoverLeavesTheKeyboard(t *testing.T) {
 	}
 	time.Sleep(quietWindow)
 	mark := window.Mark()
-	if err := in.ClickAt(showcaseW-20, showcaseH-20, evdev.BTNLeft); err != nil {
+	if err := in.ClickAt(democlient.ShowcaseWidth-20, democlient.ShowcaseHeight-20, evdev.BTNLeft); err != nil {
 		t.Fatal(err)
 	}
 	requireExit("a click away")
@@ -127,7 +128,7 @@ func TestHeadlessClickAwayPopoverLeavesTheKeyboard(t *testing.T) {
 	if err := clickUntil(drop, in, "demo", x, moreY, evdev.BTNLeft, "dropdown menu open"); err != nil {
 		t.Fatalf("the nested menu never opened: %v\n%s", err, tailTraces(drop, 25))
 	}
-	if err := in.ClickAt(showcaseW-20, showcaseH-20, evdev.BTNLeft); err != nil {
+	if err := in.ClickAt(democlient.ShowcaseWidth-20, democlient.ShowcaseHeight-20, evdev.BTNLeft); err != nil {
 		t.Fatal(err)
 	}
 	requireExit("a click away from the nested menu")
@@ -137,7 +138,7 @@ func TestHeadlessClickAwayPopoverLeavesTheKeyboard(t *testing.T) {
 
 	// The catchers are gone: the next click reaches the window.
 	mark = window.Mark()
-	if err := in.ClickAt(showcaseW-20, showcaseH-20, evdev.BTNLeft); err != nil {
+	if err := in.ClickAt(democlient.ShowcaseWidth-20, democlient.ShowcaseHeight-20, evdev.BTNLeft); err != nil {
 		t.Fatal(err)
 	}
 	if err := window.WaitSince(mark, "input", "route button", traceTimeout); err != nil {

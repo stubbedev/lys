@@ -53,12 +53,21 @@ const (
 	Battery = bluez.Battery
 )
 
+// What a test needs to stand in for BlueZ itself.
+const (
+	Root                      = bluez.Root
+	ObjectManager             = bluez.ObjectManager
+	AgentManager              = bluez.AgentManager
+	ErrAuthenticationRejected = bluez.ErrAuthenticationRejected
+)
+
 // The adapters and the devices of the first one that a test may add.
 const (
 	HCI0 = dbus.ObjectPath("/org/bluez/hci0")
 	HCI1 = dbus.ObjectPath("/org/bluez/hci1")
 	Dev1 = dbus.ObjectPath("/org/bluez/hci0/dev_AA_BB_CC_DD_EE_01")
 	Dev2 = dbus.ObjectPath("/org/bluez/hci0/dev_AA_BB_CC_DD_EE_02")
+	Dev3 = dbus.ObjectPath("/org/bluez/hci0/dev_AA_BB_CC_DD_EE_03")
 )
 
 // writable is bluetoothd's read-write property set.

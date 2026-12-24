@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/htmlview"
@@ -39,7 +40,6 @@ import (
 )
 
 const (
-	ServiceArg                = "--service"
 	windowWidth, windowHeight = 1200, 760
 	fontPx                    = 14
 	busTimeout                = 5 * time.Second
@@ -56,7 +56,7 @@ const (
 
 func (m Mode) args() []string {
 	if m == Service {
-		return []string{ServiceArg}
+		return []string{appcli.ServiceArg}
 	}
 	return nil
 }
@@ -206,7 +206,7 @@ func (w *window) start(mode Mode, inv app.Invocation) error {
 		return fmt.Errorf("mail: %w", err)
 	case compose:
 		return w.compose(NewMessage(m), inv.Token)
-	case mode == Service || slices.Contains(inv.Args, ServiceArg):
+	case mode == Service || slices.Contains(inv.Args, appcli.ServiceArg):
 		return nil
 	default:
 		return w.show(func(*Client) {}, inv.Token)

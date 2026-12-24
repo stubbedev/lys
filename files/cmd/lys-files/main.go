@@ -34,7 +34,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer, show func(paths []string, mode files.Mode) error) appcli.Status {
 	cmd := appcli.New(files.Program, usage, stdout, stderr)
-	service := cmd.Flags.Bool(files.ServiceArg[2:], false, "")
+	service := cmd.Service()
 	if status, done := cmd.Parse(args); done {
 		return status
 	}

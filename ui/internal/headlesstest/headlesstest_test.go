@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/ui/democlient"
 )
 
 func TestParseTraces(t *testing.T) {
@@ -143,7 +145,7 @@ func TestLogWatcherTimeoutCarriesTail(t *testing.T) {
 
 // TestSwayRecipePinsTheShowcase guards the compositor config in the
 // justfile against drifting from this package: the recipe must pin the
-// showcase (AppID, showcaseW/H live here) to a floating window at the
+// showcase (democlient has its id and size) to a floating window at the
 // output's origin, or every traced control center goes stale and the
 // clicks below land on chrome. The states client's floating pin keeps
 // the confirmed maximize/fullscreen configure sizes deterministic.
@@ -160,17 +162,17 @@ func TestSwayRecipePinsTheShowcase(t *testing.T) {
 	for _, want := range []string{
 		`test-env dir=test_dir output="mode 1280x800 scale 1"`,
 		"'output * {{ output }}'",
-		`for_window [app_id="` + AppID + `"] floating enable`,
+		`for_window [app_id="` + democlient.ShowcaseAppID + `"] floating enable`,
 		"move position 0 0",
-		fmt.Sprintf("resize set %d %d", showcaseW, showcaseH),
-		`for_window [app_id="` + StatesAppID + `"] floating enable`,
-		fmt.Sprintf("resize set %d %d", statesW, statesH),
-		`for_window [app_id="` + MultilistAppID + `"] floating enable`,
-		fmt.Sprintf("resize set %d %d", multilistW, multilistH),
+		fmt.Sprintf("resize set %d %d", democlient.ShowcaseWidth, democlient.ShowcaseHeight),
+		`for_window [app_id="` + democlient.StatesAppID + `"] floating enable`,
+		fmt.Sprintf("resize set %d %d", democlient.StatesWidth, democlient.StatesHeight),
+		`for_window [app_id="` + democlient.MultilistAppID + `"] floating enable`,
+		fmt.Sprintf("resize set %d %d", democlient.MultilistWidth, democlient.MultilistHeight),
 		`for_window [title="modal dialog"] floating enable`,
 	} {
 		if !strings.Contains(cfg, want) {
-			t.Errorf("test-env sway config lacks %q; keep it in sync with internal/headlesstest:\n%s", want, cfg)
+			t.Errorf("test-env sway config lacks %q; keep it in sync with internal/democlient:\n%s", want, cfg)
 		}
 	}
 }
@@ -199,14 +201,14 @@ func TestHyprlandVMRecipePinsTheShowcase(t *testing.T) {
 		return fmt.Sprintf("class = [[^(%s)$]]", regexp.QuoteMeta(appID))
 	}
 	for _, want := range []string{
-		rule(class(AppID), fmt.Sprintf(`size = "%d %d", move = "0 0"`, showcaseW, showcaseH)),
-		rule(class(StatesAppID), fmt.Sprintf(`size = "%d %d", move = "40 40"`, statesW, statesH)),
-		rule(class(MultilistAppID), fmt.Sprintf(`size = "%d %d", move = "0 0"`, multilistW, multilistH)),
+		rule(class(democlient.ShowcaseAppID), fmt.Sprintf(`size = "%d %d", move = "0 0"`, democlient.ShowcaseWidth, democlient.ShowcaseHeight)),
+		rule(class(democlient.StatesAppID), fmt.Sprintf(`size = "%d %d", move = "40 40"`, democlient.StatesWidth, democlient.StatesHeight)),
+		rule(class(democlient.MultilistAppID), fmt.Sprintf(`size = "%d %d", move = "0 0"`, democlient.MultilistWidth, democlient.MultilistHeight)),
 		rule("title = [[^modal dialog$]]", `move = "340 0"`),
 		"${runtimeDir}/" + hyprlandCompositor{}.ConfigName(),
 	} {
 		if !strings.Contains(cfg, want) {
-			t.Errorf("Hyprland VM config lacks %q; keep it in sync with internal/headlesstest:\n%s", want, cfg)
+			t.Errorf("Hyprland VM config lacks %q; keep it in sync with internal/democlient:\n%s", want, cfg)
 		}
 	}
 }
