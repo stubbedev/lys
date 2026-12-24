@@ -296,6 +296,7 @@ func (ix *Index) run(ctx context.Context, t *tree, events <-chan fsd.Event, errs
 	<-timer.C
 	pending := false
 	var dirs []string
+	seen := map[string]struct{}{}
 	rescan := false
 	for {
 		select {
@@ -307,7 +308,8 @@ func (ix *Index) run(ctx context.Context, t *tree, events <-chan fsd.Event, errs
 				return
 			}
 			dir := filepath.Dir(ev.Path)
-			if !slices.Contains(dirs, dir) {
+			if _, ok := seen[dir]; !ok {
+				seen[dir] = struct{}{}
 				dirs = append(dirs, dir)
 			}
 			if !pending {
@@ -332,6 +334,7 @@ func (ix *Index) run(ctx context.Context, t *tree, events <-chan fsd.Event, errs
 			pending = false
 			b := changeBatch{Dirs: dirs, Rescan: rescan}
 			dirs, rescan = nil, false
+			clear(seen)
 			if t.update(ctx, b) {
 				ix.publish(t.snapshot())
 			}
