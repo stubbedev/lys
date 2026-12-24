@@ -68,7 +68,7 @@ func (o Original) Answer(how mailapi.Answer, from mailapi.Identity, words Words)
 	signature := SignatureBlock(from.Signature)
 	if how == mailapi.AnswerForward {
 		return Message{
-			Subject:     prefixed(o.Envelope.Subject, "Fwd: ", "fwd:", "fw:"),
+			Subject:     prefixed(o.Envelope.Subject, "Fwd: ", forwardPrefixes),
 			Above:       words.header(o.Envelope),
 			original:    trimmed(o.Body.Text) + "\n",
 			Signature:   signature,
@@ -77,7 +77,7 @@ func (o Original) Answer(how mailapi.Answer, from mailapi.Identity, words Words)
 	}
 	m := Message{
 		To:        o.sender(),
-		Subject:   prefixed(o.Envelope.Subject, "Re: ", "re:"),
+		Subject:   prefixed(o.Envelope.Subject, "Re: ", replyPrefixes),
 		Above:     words.Wrote(words.sent(o.Envelope), DisplayName(o.Envelope.From)),
 		original:  quoted(o.Body.Text),
 		Signature: signature,
@@ -171,16 +171,26 @@ func (w Words) header(env mailapi.Envelope) string {
 
 func trimmed(text string) string { return strings.TrimRight(mailto.PlainLines(text), "\n") }
 
-// prefixed is subject behind prefix, unless it begins with one of taken in
-// either case.
-func prefixed(subject, prefix string, taken ...string) string {
+// The prefixes programs set before the subject of a reply and of a forward in
+// their language, some counting them, one or more after one another.
+var (
+	replyPrefixes   = subjectPrefixes("re|aw|sv|vs|antw|antwort|rif|res|odp|ynt|回复|回覆|答复")
+	forwardPrefixes = subjectPrefixes("fwd|fw|wg|vb|tr|enc|rv|doorst|转发|轉寄")
+)
+
+func subjectPrefixes(words string) *regexp.Regexp {
+	return regexp.MustCompile(`^(?i:(?:` + words + `)(?:\[\d+\])?[::]\s*)+`)
+}
+
+// prefixed is subject behind prefix in place of those of taken it begins with,
+// or as it is where one such word of English is all it begins with.
+func prefixed(subject, prefix string, taken *regexp.Regexp) string {
 	subject = strings.TrimSpace(subject)
-	for _, p := range taken {
-		if len(subject) >= len(p) && strings.EqualFold(subject[:len(p)], p) {
-			return subject
-		}
+	had := taken.FindString(subject)
+	if english := strings.ToLower(strings.TrimSpace(had)); english == "re:" || english == "fwd:" || english == "fw:" {
+		return subject
 	}
-	return prefix + subject
+	return prefix + subject[len(had):]
 }
 
 // quoted is text behind a ">" a line, the empty lines of a gap as one: a

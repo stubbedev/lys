@@ -24,12 +24,19 @@ func subjectOf(how mailapi.Answer, subject string) string {
 }
 
 func TestSubjectsTakeOnePrefix(t *testing.T) {
-	for in, want := range map[string]string{"Engines": "Re: Engines", "RE: Engines": "RE: Engines", " re:x ": "re:x", "": "Re: "} {
+	for in, want := range map[string]string{
+		"Engines": "Re: Engines", "RE: Engines": "RE: Engines", " re:x ": "re:x", "": "Re: ",
+		"AW: Dinner": "Re: Dinner", "Re: AW: Re: SV:Dinner": "Re: Dinner", "Re[2]: Dinner": "Re: Dinner", "Antwort: Dinner": "Re: Dinner", "回复:Dinner": "Re: Dinner",
+		"Fwd: Dinner": "Re: Fwd: Dinner", "Rest: Dinner": "Re: Rest: Dinner", "AW Dinner": "Re: AW Dinner", "RE:": "RE:",
+	} {
 		if got := subjectOf(mailapi.AnswerReply, in); got != want {
 			t.Errorf("reply to %q: %q, want %q", in, got, want)
 		}
 	}
-	for in, want := range map[string]string{"Engines": "Fwd: Engines", "FW: x": "FW: x", "fwd: x": "fwd: x", "Re: x": "Fwd: Re: x"} {
+	for in, want := range map[string]string{
+		"Engines": "Fwd: Engines", "FW: x": "FW: x", "fwd: x": "fwd: x", "Re: x": "Fwd: Re: x",
+		"WG: x": "Fwd: x", "Fwd: VB: x": "Fwd: x", "ENC: Re: x": "Fwd: Re: x",
+	} {
 		if got := subjectOf(mailapi.AnswerForward, in); got != want {
 			t.Errorf("forward %q: %q, want %q", in, got, want)
 		}
