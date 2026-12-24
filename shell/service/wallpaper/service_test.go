@@ -486,7 +486,6 @@ func TestFileEventFilter(t *testing.T) {
 		{Kind: fsd.Delete, Path: "a.png"}:                true,
 		{Kind: fsd.Create, Path: "sub.png", IsDir: true}: false,
 		{Kind: fsd.Delete, Path: "sub.png", IsDir: true}: false,
-		{Kind: fsd.Modify, Path: "a.png"}:                false,
 	} {
 		if got := filesChanged(event); got != want {
 			t.Errorf("event %+v = %v, want %v", event, got, want)

@@ -6,10 +6,9 @@ import (
 	"github.com/stubbedev/fsd"
 )
 
-// dirWatcher watches one cycling directory: events per burst of
-// changes, and filesChanged reports whether they changed its files, a
-// file created or deleted. Data writes and subdirectory creation do
-// not count.
+// dirWatcher watches one cycling directory for files and
+// subdirectories created or deleted, and filesChanged reports whether
+// an event changed its files. Subdirectories do not count.
 type dirWatcher struct {
 	w    *fsd.Watcher
 	ev   <-chan fsd.Event
@@ -44,11 +43,9 @@ func (d *dirWatcher) errs() <-chan error {
 	return d.errc
 }
 
-// filesChanged reports whether e changes a directory's files: a file
-// created or deleted, not a directory.
-func filesChanged(e fsd.Event) bool {
-	return e.Kind != fsd.Modify && !e.IsDir
-}
+// filesChanged reports whether e changes a directory's files: it is of
+// a file, not a directory.
+func filesChanged(e fsd.Event) bool { return !e.IsDir }
 
 // close stops the watch; nil-safe.
 func (d *dirWatcher) close() {
