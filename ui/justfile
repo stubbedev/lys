@@ -365,8 +365,8 @@ test-env-stop dir=test_dir:
 test-log:
     tail -n 40 -f {{ test_dir }}/demo.log
 
-[private]
 [positional-arguments]
+[private]
 [script("sh")]
 wlpointer +args: test-env test-build
     set -eu
