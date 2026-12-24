@@ -140,12 +140,9 @@ func TestBrightnessModuleIconFollowsTheLevel(t *testing.T) {
 		t.Fatalf("icon at 90%% = %v, want high", m.icon)
 	}
 	source.Replug()
-	if err := readAndApply(m.source.Devices, m.apply); err != nil {
-		t.Fatal(err)
-	}
-	if m.icon.Name() != "low" || m.btn.Label().Text() != "--%" {
-		t.Errorf("no device: icon %q label %q", m.icon.Name(), m.btn.Label().Text())
-	}
+	waitHeadless(t, ctx.loop, "the first icon and no level without a device", func() bool {
+		return m.icon.Name() == "low" && m.btn.Label().Text() == "--%"
+	})
 }
 
 func TestBrightnessStepActionHoldsTheConfiguredFloor(t *testing.T) {
