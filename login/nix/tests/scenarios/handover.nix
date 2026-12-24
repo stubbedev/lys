@@ -112,20 +112,34 @@ in {
         if want not in log:
             raise Exception(f"the journal lacks {want!r}:\n" + log[-4000:])
     # The first login of this boot had the console's takeover deferred. The
-    # kernel stamps its lines when it writes them, the journal the daemon's when
-    # it reads them, so a takeover before the daemon's line came before it.
+    # kernel stamps its lines with its own clock and the journal the daemon's
+    # with another, which gives the lines of one read the same time: the kernel's
+    # are ordered by their stamps, the daemon's by their place in the journal.
     # The lines are picked in the machine: of an answer of the whole boot's, now
     # and then a piece is lost on the way to the test driver.
-    DEFERRED, TAKEN, READY, STOPS = "fbcon: Deferring console take-over", "fbcon: Taking over console", "greeter: ready", "dm: stop the greeter: "
-    picked = " ".join(f"-e {shlex.quote(text)}" for text in (DEFERRED, TAKEN, READY, STOPS))
-    boot = [json.loads(line) for line in machine.succeed(f"journalctl -b -o json --no-pager -t kernel -t lys-login | grep -F {picked}").splitlines()]
-    def times(text):
-        return [int(e.get("_SOURCE_MONOTONIC_TIMESTAMP", e["__MONOTONIC_TIMESTAMP"])) for e in boot if text in e["MESSAGE"]]
-    deferred, takeovers, ready, stops = map(times, (DEFERRED, TAKEN, READY, STOPS))
+    DEFERRED, TAKEN, FRAMEBUFFER, DUMMY = "fbcon: Deferring console take-over", "fbcon: Taking over console", "frame buffer device", "dummy device"
+    READY, TOOK_OVER, STOPS = "greeter: ready", "dm: the framebuffer console took over the VTs", "dm: stop the greeter: "
+    def picked(unit, texts):
+        lines = machine.succeed(f"journalctl -b -o json --no-pager -t {unit} | grep -F " + " ".join(f"-e {shlex.quote(text)}" for text in texts)).splitlines()
+        return [json.loads(line) for line in lines]
+    kernel = picked("kernel", (DEFERRED, TAKEN, "Console: switching "))
+    daemon = picked("lys-login", (READY, TOOK_OVER, STOPS))
+    def stamps(text):
+        return [int(e["_SOURCE_MONOTONIC_TIMESTAMP"]) for e in kernel if text in e["MESSAGE"]]
+    def places(text):
+        return [i for i, e in enumerate(daemon) if text in e["MESSAGE"]]
+    deferred, takeovers, framebuffers, dummies = map(stamps, (DEFERRED, TAKEN, FRAMEBUFFER, DUMMY))
+    ready, tookover, stops = map(places, (READY, TOOK_OVER, STOPS))
     if not deferred or not ready or not stops:
         raise Exception(f"the boot has no deferred takeover ({deferred}), no greeter ({ready}) or no login ({stops})")
-    if len(takeovers) != 1 or not min(ready) < takeovers[0] < min(stops):
-        raise Exception(f"the framebuffer console took over at {takeovers} us, want once, after the first greeter was ready at {min(ready)} and before the login stopped it at {min(stops)}")
+    if len(takeovers) != 1:
+        raise Exception(f"the kernel took over the console at {takeovers} us, want once")
+    if len(tookover) != 1 or not min(ready) < tookover[0] < min(stops):
+        raise Exception(f"the daemon says it had the console take over at its lines {tookover}, want once, after the first greeter was ready at line {min(ready)} and before the login stopped it at line {min(stops)}")
+    bound = [t for t in framebuffers if t > takeovers[0]]
+    unbound = [t for t in dummies if t > takeovers[0]]
+    if not bound or not unbound or not bound[0] < unbound[0]:
+        raise Exception(f"after the takeover at {takeovers[0]} us the kernel switched to the framebuffer console at {bound} and to the dummy console at {unbound}, want the takeover done before the daemon unbound it")
 
     since_login = f"journalctl --after-cursor={shlex.quote(login)} -o cat --no-pager"
     machine.wait_until_succeeds(f"{since_login} | grep -qF -e {shlex.quote(HANDOVER_FADES)} -e {shlex.quote(HANDOVER_CUTS)}", timeout=30)

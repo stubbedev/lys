@@ -16,10 +16,12 @@ const (
 	takeoverWait = 30 * time.Second
 )
 
+const tookOverSaid = "dm: the framebuffer console took over the VTs"
+
 type framebufferConsole struct {
 	// endDeferral has a console whose takeover is deferred take over, on the VT
-	// on screen.
-	endDeferral func(vt int, after func(time.Duration) <-chan time.Time) error
+	// on screen, and reports whether there was one.
+	endDeferral func(vt int, after func(time.Duration) <-chan time.Time) (bool, error)
 	unbind      func() ([]string, error)
 	bind        func([]string) error
 
@@ -30,8 +32,13 @@ type framebufferConsole struct {
 
 func newFramebufferConsole(class vtconsole.Class, takeOver func(vt int) error) *framebufferConsole {
 	return &framebufferConsole{
-		endDeferral: func(vt int, after func(time.Duration) <-chan time.Time) error {
-			return class.EndDeferral(func() error { return takeOver(vt) }, after)
+		endDeferral: func(vt int, after func(time.Duration) <-chan time.Time) (bool, error) {
+			deferred := false
+			err := class.EndDeferral(func() error {
+				deferred = true
+				return takeOver(vt)
+			}, after)
+			return deferred, err
 		},
 		unbind: class.UnbindFramebuffer,
 		bind:   class.Bind,
@@ -55,8 +62,11 @@ func (f *framebufferConsole) handOff(vt int, clock clock) uint64 {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.release++
-	if err := f.endDeferral(vt, clock.after); err != nil {
+	switch deferred, err := f.endDeferral(vt, clock.after); {
+	case err != nil:
 		log.Printf("dm: have the framebuffer console take over the VTs while the greeter's compositor holds the screen: %v; text on VT %d may put the console on screen before the session's compositor takes it", err, vt)
+	case deferred:
+		log.Printf("%s on VT %d while the greeter's compositor holds the screen", tookOverSaid, vt)
 	}
 	unbound, err := f.unbind()
 	f.unbound = append(f.unbound, unbound...)

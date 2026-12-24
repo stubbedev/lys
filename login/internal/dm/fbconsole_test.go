@@ -36,7 +36,7 @@ func (c *fbconsoleCalls) got() []string {
 func recordedConsole(unbindErr error) (*framebufferConsole, *fbconsoleCalls) {
 	calls := &fbconsoleCalls{}
 	return &framebufferConsole{
-		endDeferral: func(int, func(time.Duration) <-chan time.Time) error { return nil },
+		endDeferral: func(int, func(time.Duration) <-chan time.Time) (bool, error) { return false, nil },
 		unbind: func() ([]string, error) {
 			calls.add("unbind")
 			return []string{"vtcon1"}, unbindErr
@@ -78,7 +78,11 @@ func TestADeferredConsoleTakesOverAndIsUnboundBeforeTheGreeterLetsGo(t *testing.
 		tookOverOn = append(tookOverOn, vt)
 		return kernel.TakeOver()
 	})
+	said := logtest.Capture(t)
 	f.handOff(7, systemClock)
+	if got := strings.Count(said.String(), tookOverSaid+" on VT 7"); got != 1 {
+		t.Errorf("the journal says %q, want once that the console took over on VT 7", said.String())
+	}
 	if !slices.Equal(tookOverOn, []int{7}) || kernel.FramebufferBound(t) {
 		t.Errorf("after the hand-off the console took over on VTs %v and is bound: %v, want on VT 7 and unbound", tookOverOn, kernel.FramebufferBound(t))
 	}
@@ -90,6 +94,9 @@ func TestADeferredConsoleTakesOverAndIsUnboundBeforeTheGreeterLetsGo(t *testing.
 	if len(tookOverOn) != 1 || kernel.FramebufferBound(t) {
 		t.Errorf("after the next hand-off the console took over %d times and is bound: %v, want once and unbound", len(tookOverOn), kernel.FramebufferBound(t))
 	}
+	if got := strings.Count(said.String(), tookOverSaid); got != 1 {
+		t.Errorf("after the next hand-off the journal says %d times that the console took over, want once: %q", got, said.String())
+	}
 }
 
 func TestTheHandOffGoesOnWithoutAConsoleThatDoesNotTakeOver(t *testing.T) {
@@ -97,8 +104,8 @@ func TestTheHandOffGoesOnWithoutAConsoleThatDoesNotTakeOver(t *testing.T) {
 	f := newFramebufferConsole(kernel.Class, func(int) error { return errors.New("tty7: input/output error") })
 	said := logtest.Capture(t)
 	f.handOff(7, systemClock)
-	if !strings.Contains(said.String(), "tty7: input/output error") {
-		t.Errorf("the journal says %q, want why the console did not take over", said.String())
+	if !strings.Contains(said.String(), "tty7: input/output error") || strings.Contains(said.String(), tookOverSaid) {
+		t.Errorf("the journal says %q, want why the console did not take over and not that it did", said.String())
 	}
 	f.restore("nothing was unbound")
 }

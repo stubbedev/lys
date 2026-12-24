@@ -117,7 +117,9 @@ to show (`fbcon: Deferring console take-over`), so at the first login there may
 be none to unbind, and it would take over in the gap. The daemon has it take
 over first, by showing a character on the greeter's VT for an instant: while
 the greeter's compositor is the DRM master, the console cannot set a mode and
-nothing of it reaches the screen.
+nothing of it reaches the screen. It waits for the kernel to bind the console
+before it unbinds it, and says so: `dm: the framebuffer console took over the
+VTs`.
 
 Before it makes way the greeter records the screen it leaves in
 `/run/lys-login/handover/greeter-frame.json`, through the same

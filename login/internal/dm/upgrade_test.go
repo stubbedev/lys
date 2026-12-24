@@ -110,7 +110,7 @@ func fakeConsole(dir string) console {
 			return nil
 		},
 		fbcon: &framebufferConsole{
-			endDeferral: func(int, func(time.Duration) <-chan time.Time) error { return nil },
+			endDeferral: func(int, func(time.Duration) <-chan time.Time) (bool, error) { return false, nil },
 			unbind: func() ([]string, error) {
 				appendLine("console-modes", "unbind")
 				return []string{"vtcon1"}, nil
