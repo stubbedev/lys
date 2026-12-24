@@ -120,7 +120,7 @@ Details: [Application model](application-model.md), [Input model](input-model.md
 | lock screens | ext-session-lock-v1 (`LockSession`, every output, hotplug) |
 | notifications | `Application.Notify` with actions |
 | screen capture | `capture`: wlr-screencopy, ext-image-copy-capture, Hyprland toplevel export, dmabuf import |
-| file and fd watching | `WatchFiles`, `WatchTrees`, `WatchFD` on the loop |
+| file watching | `WatchFiles`, `WatchTrees` on the loop |
 | compositor restarts | typed disconnect, clean exit code 75, optional reconnect with rebuild |
 | system appearance (`adw::StyleManager`) | `Application.ColorScheme`, `Accent`, `Contrast` with loop-delivered `On*Change` hooks; types in `appearance` |
 

@@ -8,110 +8,19 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sync"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/inotify"
-	"github.com/stubbedev/lys/lib/intconv"
 )
 
-// File descriptors and paths watched on the application loop: a goroutine
-// waits, hands what it waited for to the loop through Invoke, and waits
-// again only after the loop ran the callback. For an fd it waits in poll(2)
-// on the fd and an eventfd, so a level-triggered fd the callback drains
-// never spins, and stopping (or the loop ending) wakes it through the
-// eventfd, without a timeout. For paths it is parked on the runtime's
-// poller, at the cost of neither a thread nor an eventfd.
+// Paths watched on the application loop: a goroutine parked on the
+// runtime's poller, at the cost of neither a thread nor an eventfd, hands
+// what changed to the loop through Invoke, and waits again only after the
+// loop ran the callback.
 
 // ErrLoopEnded refuses a watcher once the application loop is gone.
 var ErrLoopEnded = errors.New("app: the application loop has ended")
-
-// WatchFD calls fn on the loop goroutine each time fd is ready for the
-// poll events (unix.POLLIN, say), with the revents seen. fn should
-// consume what made the fd ready: the next wait starts only after fn
-// returned. The fd stays the caller's; stop (or the loop ending) ends
-// the watch, after which fn is not called again.
-func (a *Application) WatchFD(fd int, events int16, fn func(revents int16)) (stop func(), err error) {
-	pollFD, err := intconv.Exact[int32](fd)
-	if err != nil {
-		return nil, fmt.Errorf("app: watch fd %d: %w", fd, err)
-	}
-	wake, err := unix.Eventfd(0, unix.EFD_CLOEXEC|unix.EFD_NONBLOCK)
-	if err != nil {
-		return nil, fmt.Errorf("app: watch eventfd: %w", err)
-	}
-	pollWake, err := intconv.Exact[int32](wake)
-	if err != nil {
-		_ = unix.Close(wake)
-		return nil, fmt.Errorf("app: watch eventfd %d: %w", wake, err)
-	}
-	var once sync.Once
-	var mu sync.Mutex
-	stopped := false
-	halt := func() {
-		once.Do(func() {
-			mu.Lock()
-			stopped = true
-			mu.Unlock()
-			var one [8]byte
-			one[0] = 1
-			_, _ = unix.Write(wake, one[:])
-		})
-	}
-	id, ok := a.watchers.add(halt)
-	if !ok {
-		_ = unix.Close(wake)
-		return nil, ErrLoopEnded
-	}
-	go func() {
-		defer func() {
-			_ = unix.Close(wake)
-			a.watchers.remove(id)
-		}()
-		pfds := []unix.PollFd{{Fd: pollFD, Events: events}, {Fd: pollWake, Events: unix.POLLIN}}
-		// One ping-pong channel for the watch's life: each readiness
-		// pass drains it before the loop polls again, so the buffered
-		// send never blocks and never reallocates.
-		ran := make(chan struct{}, 1)
-		for {
-			pfds[0].Revents, pfds[1].Revents = 0, 0
-			if _, err := unix.Poll(pfds, -1); err != nil {
-				if errors.Is(err, unix.EINTR) {
-					continue
-				}
-				return
-			}
-			if pfds[1].Revents != 0 {
-				return
-			}
-			revents := pfds[0].Revents
-			if revents&unix.POLLNVAL != 0 {
-				return
-			}
-			a.Invoke(func() {
-				mu.Lock()
-				live := !stopped
-				mu.Unlock()
-				if live {
-					fn(revents)
-				}
-				ran <- struct{}{}
-			})
-			// Wait for the loop to run fn (or for the stop): a loop that
-			// ended drops the invoke, and the stop then ends this wait.
-			select {
-			case <-ran:
-			case <-a.loopEnded():
-				return
-			}
-			if revents&(unix.POLLHUP|unix.POLLERR) != 0 {
-				return
-			}
-		}
-	}()
-	return halt, nil
-}
 
 // WatchFiles calls fn on the loop goroutine when anything at paths
 // changes: a watched file written, created, removed, renamed or its

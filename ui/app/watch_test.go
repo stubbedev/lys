@@ -50,59 +50,6 @@ func quiet(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-func TestWatchFDRunsOnTheLoopOncePerReadiness(t *testing.T) {
-	a := loopApp(t)
-	var fds [2]int
-	if err := unix.Pipe2(fds[:], unix.O_NONBLOCK|unix.O_CLOEXEC); err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = unix.Close(fds[0]); _ = unix.Close(fds[1]) }()
-	var calls atomic.Int32
-	stop, err := a.WatchFD(fds[0], unix.POLLIN, func(revents int16) {
-		if revents&unix.POLLIN == 0 {
-			t.Errorf("revents = %#x, want POLLIN", revents)
-		}
-		buf := make([]byte, 64)
-		_, _ = unix.Read(fds[0], buf)
-		calls.Add(1)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	quiet(t, "an idle fd called back", func() bool { return calls.Load() != 0 })
-	_, _ = unix.Write(fds[1], []byte("x"))
-	waittest.Until(t, func() bool { return calls.Load() == 1 }, "the first readiness")
-	quiet(t, "a drained fd called back again", func() bool { return calls.Load() != 1 })
-	_, _ = unix.Write(fds[1], []byte("y"))
-	waittest.Until(t, func() bool { return calls.Load() == 2 }, "the second readiness")
-
-	stop()
-	stop() // twice is harmless
-	_, _ = unix.Write(fds[1], []byte("z"))
-	quiet(t, "a stopped watch called back", func() bool { return calls.Load() != 2 })
-}
-
-func TestWatchFDEndsWithTheLoop(t *testing.T) {
-	a := loopApp(t)
-	var fds [2]int
-	if err := unix.Pipe2(fds[:], unix.O_NONBLOCK|unix.O_CLOEXEC); err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = unix.Close(fds[0]); _ = unix.Close(fds[1]) }()
-	var calls atomic.Int32
-	if _, err := a.WatchFD(fds[0], unix.POLLIN, func(int16) { calls.Add(1) }); err != nil {
-		t.Fatal(err)
-	}
-	a.queues.shutdown()
-	a.watchers.shutdown()
-	a.endLoop()
-	_, _ = unix.Write(fds[1], []byte("x"))
-	quiet(t, "a watch outlived its loop", func() bool { return calls.Load() != 0 })
-	if _, err := a.WatchFD(fds[0], unix.POLLIN, func(int16) {}); !errors.Is(err, ErrLoopEnded) {
-		t.Errorf("a watch after the loop = %v, want ErrLoopEnded", err)
-	}
-}
-
 func TestWatchFilesCoalescesAndRecurses(t *testing.T) {
 	a := loopApp(t)
 	dir := t.TempDir()
@@ -137,30 +84,6 @@ func TestWatchFilesCoalescesAndRecurses(t *testing.T) {
 	}
 	waittest.Until(t, func() bool { return deep.Load() > deepBefore }, "a change in a directory created later")
 	quiet(t, "a flat watch saw a nested change", func() bool { return flat.Load() != flatBefore })
-}
-
-// A readiness already queued for the loop when the watch stops is
-// dropped: after stop, fn never runs.
-func TestWatchFDStopDropsAQueuedCallback(t *testing.T) {
-	a := testApp(nil)
-	t.Cleanup(func() { a.queues.shutdown(); a.watchers.shutdown(); a.endLoop() })
-	var fds [2]int
-	if err := unix.Pipe2(fds[:], unix.O_NONBLOCK|unix.O_CLOEXEC); err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = unix.Close(fds[0]); _ = unix.Close(fds[1]) }()
-	var calls atomic.Int32
-	stop, err := a.WatchFD(fds[0], unix.POLLIN, func(int16) { calls.Add(1) })
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, _ = unix.Write(fds[1], []byte("x"))
-	waittest.Until(t, func() bool { return a.queues.pending() == 1 }, "the queued callback")
-	stop()
-	a.pump(time.Now())
-	if calls.Load() != 0 {
-		t.Error("a callback queued before stop ran after it")
-	}
 }
 
 func touch(t *testing.T, path string) {
