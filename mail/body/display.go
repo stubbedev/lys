@@ -158,11 +158,12 @@ func boundaryOf(parts []displayPart) string {
 }
 
 func (d *displayWriter) related(parts []displayPart) {
-	boundary, size := boundaryOf(parts), 0
+	boundary, fields := boundaryOf(parts), d.buf.Bytes()
+	size := len(fields)
 	for _, p := range parts {
 		size += len(p.data) + maxPartHeader
 	}
-	d.buf.Grow(size)
+	d.buf = *bytes.NewBuffer(append(make([]byte, 0, size), fields...))
 	d.field("Content-Type", mime.FormatMediaType(mediatype.Related, map[string]string{"boundary": boundary, "type": mediatype.HTML}))
 	d.buf.WriteString("\r\n")
 	for _, p := range parts {

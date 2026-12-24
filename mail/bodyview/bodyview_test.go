@@ -64,17 +64,21 @@ func TestAPlainMessagesControlCharactersAreLeftOut(t *testing.T) {
 }
 
 func TestALongLogIsLaidOutInParts(t *testing.T) {
-	const most = 300 << 20
+	const most = 200 << 20
 	log := strings.Repeat("Mar 02 10:00:00 host unit[17]: a line of a log as long as they are\r\n", 300<<10/70)
 	src, err := Source(body.Text{Text: []byte(log)}, look)
 	if err != nil {
 		t.Fatal(err)
 	}
 	l := layout(t)
-	got := testbuild.Allocated(func() { _, err = htmlview.Prepare(context.Background(), src, l.Host, l.At) }).Bytes
-	if err != nil {
-		t.Fatal(err)
+	prepare := func(src htmlview.Source) {
+		if _, err := htmlview.Prepare(context.Background(), src, l.Host, l.At); err != nil {
+			t.Fatal(err)
+		}
 	}
+	short := src
+	short.HTML = []byte("the fonts are read")
+	got := testbuild.AllocatedAfter(func() { prepare(short) }, func() { prepare(src) }).Bytes
 	if got > most {
 		t.Errorf("laying out %d bytes of text allocated %d MiB, want at most %d", len(log), got>>20, most>>20)
 	}

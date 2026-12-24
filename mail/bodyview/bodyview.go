@@ -161,7 +161,7 @@ func readCapped(r io.Reader, limit int) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("bodyview: reading the message: %w", err)
 		}
-		buf.Grow(int(min(st.Size(), int64(limit))) + bytes.MinRead)
+		buf = *bytes.NewBuffer(make([]byte, 0, int(min(st.Size(), int64(limit)))+bytes.MinRead))
 	}
 	if _, err := buf.ReadFrom(io.LimitReader(r, int64(limit)+1)); err != nil {
 		return nil, fmt.Errorf("bodyview: reading the message: %w", err)
