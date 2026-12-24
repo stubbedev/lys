@@ -344,6 +344,7 @@ func TestACopySettlesByWhatItsLastEventSays(t *testing.T) {
 		fsd.Create:     s.open,
 		fsd.Modify:     s.open,
 		fsd.CloseWrite: s.closed,
+		fsd.MoveIn:     s.closed,
 	} {
 		if got := s.after(kind); got != want {
 			t.Errorf("after %v the copy settles for %v, want %v", kind, got, want)
@@ -380,6 +381,34 @@ func TestAPausedSaveGoesOnceClosed(t *testing.T) {
 	}
 	if got, _ := mem.ReadFile("/d/f.txt"); string(got) != "whole" {
 		t.Errorf("the first upload holds %q", got)
+	}
+}
+
+// An atomic save renames a finished file into place, which goes without
+// the wait of a file that may still be open.
+func TestASaveRenamedIntoPlaceGoesAtOnce(t *testing.T) {
+	mem := vfstest.NewMemFS()
+	mem.MkdirAll("/d")
+	dir := t.TempDir()
+	local := filepath.Join(dir, "f.txt")
+	reports := make(chan Report, 2)
+	f, err := followSettling(local, func() (vfs.FS, string, error) { return mem, "/d/f.txt", nil }, Absent(), func(r Report) { reports <- r }, settling{closed: saveSettling.closed, open: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	temp := filepath.Join(dir, ".f.txt.tmp")
+	if err := os.WriteFile(temp, []byte("renamed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(temp, local); err != nil {
+		t.Fatal(err)
+	}
+	if r := waittest.For(t, reports, "the save to report"); r.Outcome != Uploaded {
+		t.Fatalf("the save reported %+v", r)
+	}
+	if got, _ := mem.ReadFile("/d/f.txt"); string(got) != "renamed" {
+		t.Errorf("the server holds %q after a save renamed into place", got)
 	}
 }
 

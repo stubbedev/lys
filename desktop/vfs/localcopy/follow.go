@@ -44,8 +44,8 @@ const uploadTimeout = 30 * time.Minute
 // settling is how long after its last event a copy is read: closed once an
 // app is done with the file, which it may open again to go on, and open
 // while an app may still be writing it. An app that keeps its file open
-// says never that it is done. A file renamed into place is made, as one
-// made empty is, so it waits as long as one open.
+// says never that it is done. A file renamed into place was finished
+// before it arrived, as one closed was.
 type settling struct {
 	closed time.Duration
 	open   time.Duration
@@ -55,7 +55,8 @@ var saveSettling = settling{closed: 50 * time.Millisecond, open: 2 * time.Second
 
 // after is how long the copy has to settle after an event of kind.
 func (s settling) after(kind fsd.EventKind) time.Duration {
-	if kind == fsd.CloseWrite {
+	switch kind {
+	case fsd.CloseWrite, fsd.MoveIn:
 		return s.closed
 	}
 	return s.open
@@ -120,7 +121,7 @@ func followSettling(local string, reach Reach, want Expect, report func(Report),
 	if err != nil {
 		return nil, fmt.Errorf("follow %s: %w", local, err)
 	}
-	w, err := fsd.New(fsd.WithPaths(fsd.Literal(local)), fsd.WithKinds(fsd.Create, fsd.Modify, fsd.CloseWrite))
+	w, err := fsd.New(fsd.WithPaths(fsd.Literal(local)), fsd.WithKinds(fsd.Create, fsd.MoveIn, fsd.Modify, fsd.CloseWrite))
 	if err != nil {
 		return nil, fmt.Errorf("follow %s: %w", local, err)
 	}
