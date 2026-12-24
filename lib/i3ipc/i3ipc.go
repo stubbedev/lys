@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/stubbedev/lys/lib/intconv"
 )
@@ -43,11 +44,11 @@ func Write(w io.Writer, t Type, payload []byte) error {
 	if err != nil {
 		return fmt.Errorf("i3ipc: the payload of message type %d: %w", t, err)
 	}
-	message := make([]byte, headerSize, headerSize+len(payload))
-	copy(message, magic)
-	binary.NativeEndian.PutUint32(message[lengthAt:], size)
-	binary.NativeEndian.PutUint32(message[typeAt:], uint32(t))
-	if _, err := w.Write(append(message, payload...)); err != nil {
+	var header [headerSize]byte
+	copy(header[:], magic)
+	binary.NativeEndian.PutUint32(header[lengthAt:], size)
+	binary.NativeEndian.PutUint32(header[typeAt:], uint32(t))
+	if _, err := w.Write(slices.Concat(header[:], payload)); err != nil {
 		return fmt.Errorf("i3ipc: send message type %d: %w", t, err)
 	}
 	return nil
