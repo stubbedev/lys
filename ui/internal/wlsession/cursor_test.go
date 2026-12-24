@@ -3,12 +3,16 @@ package wlsession
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xcursor"
 )
 
 // Regression: the client never set a pointer cursor, leaving the
@@ -28,59 +32,29 @@ func TestEffectiveCursor(t *testing.T) {
 	})
 }
 
-// The resize_* spellings edge interactions ask for must resolve into
-// real xcursor shapes, and hand/grab shapes pass through by either
-// name.
+// A requested shape resolves to the names of its shape in xcursor.Shapes,
+// whether asked for by its CSS name, the toolkit's resize_* spelling or a
+// classic xcursor name; a name of no shape passes through.
 func TestCursorCandidates(t *testing.T) {
-	// Names every xcursor theme family is expected to know: the core
-	// corner and side shapes, the double arrows, and the hand set.
-	core := map[string]bool{
-		defaultCursor: true, "xterm": true, "watch": true,
-		"grabbing": true, "hand1": true, "grab": true, "move": true,
-		"top_side": true, "bottom_side": true, "left_side": true, "right_side": true,
-		"top_left_corner": true, "top_right_corner": true,
-		"bottom_left_corner": true, "bottom_right_corner": true,
-		"sb_h_double_arrow": true, "sb_v_double_arrow": true,
-		"fd_double_arrow": true, "bd_double_arrow": true,
-		"fleur": true,
+	for _, tc := range []struct {
+		desired string
+		want    []string
+	}{
+		{xcursor.ShapeText, []string{xcursor.ShapeText, "xterm"}},
+		{"xterm", []string{xcursor.ShapeText, "xterm"}},
+		{"resize_e", []string{"e-resize", "right_side", "sb_h_double_arrow"}},
+		{CursorRightSide, []string{"e-resize", "right_side", "sb_h_double_arrow"}},
+		{"resize_ns", []string{xcursor.ShapeNsResize, "sb_v_double_arrow"}},
+		{"resize_nwse", []string{xcursor.ShapeNwseResize, "bd_double_arrow"}},
+		{"hand1", []string{xcursor.ShapePointer, "hand2", "hand1"}},
+		{"", []string{xcursor.ShapeDefault, defaultCursor}},
+		{classicArrow, []string{xcursor.ShapeDefault, defaultCursor}},
+		{"my_theme_only_shape", []string{"my_theme_only_shape"}},
+	} {
+		if got := cursorCandidates(tc.desired); !slices.Equal(got, tc.want) {
+			t.Errorf("candidates(%q) = %v, want %v", tc.desired, got, tc.want)
+		}
 	}
-
-	t.Run("every resize spelling has real xcursor candidates", func(t *testing.T) {
-		for _, shape := range []string{
-			"resize_n", "resize_s", "resize_e", "resize_w",
-			"resize_nw", "resize_se", "resize_ne", "resize_sw",
-			"resize_ns", "resize_ew", "resize_nwse", "resize_nesw",
-		} {
-			cands := cursorCandidates(shape)
-			if len(cands) == 0 {
-				t.Errorf("%s has no candidates", shape)
-				continue
-			}
-			coreFallback := false
-			for _, c := range cands {
-				if c == "" {
-					t.Errorf("%s carries an empty candidate", shape)
-				}
-				coreFallback = coreFallback || core[c]
-			}
-			if !coreFallback {
-				t.Errorf("%s has no core xcursor shape among %v", shape, cands)
-			}
-		}
-	})
-
-	t.Run("edge names point at their own side arrows", func(t *testing.T) {
-		for shape, want := range map[string]string{
-			"resize_n": "top_side", "resize_s": "bottom_side",
-			"resize_e": "right_side", "resize_w": "left_side",
-			"resize_nw": "top_left_corner", "resize_se": "bottom_right_corner",
-			"resize_ne": "top_right_corner", "resize_sw": "bottom_left_corner",
-		} {
-			if got := cursorCandidates(shape)[0]; got != want {
-				t.Errorf("%s leads with %q, want %q", shape, got, want)
-			}
-		}
-	})
 
 	t.Run("a diagonal falls back to the double arrow that points its way", func(t *testing.T) {
 		for shape, want := range map[string]string{
@@ -96,58 +70,42 @@ func TestCursorCandidates(t *testing.T) {
 			}
 		}
 	})
+}
 
-	t.Run("grabbing leads with itself and falls back to the closed hand", func(t *testing.T) {
-		if got := cursorCandidates("grabbing"); !slices.Equal(got, []string{"grabbing", "closedhand", "hand2"}) {
-			t.Errorf("candidates(\"grabbing\") = %v", got)
+// fixtureTheme is a theme that has the named cursors and knows itself to lack
+// every other name of xcursor.Shapes, the arrow and "unknown-shape".
+func fixtureTheme(present ...string) *cursorTheme {
+	c := &cursorTheme{cursors: map[string]*themedCursor{}, missing: map[string]error{}}
+	for _, name := range present {
+		c.cursors[name] = &themedCursor{}
+	}
+	lacks := func(name string) {
+		if _, ok := c.cursors[name]; !ok {
+			c.missing[name] = errors.New("not in the theme")
 		}
-	})
-
-	t.Run("core names pass through", func(t *testing.T) {
-		for _, shape := range []string{"hand1", "xterm", "left_ptr", "alias", "copy"} {
-			if got := cursorCandidates(shape); len(got) != 1 || got[0] != shape {
-				t.Errorf("candidates(%q) = %v, want pass-through", shape, got)
-			}
+	}
+	for _, s := range xcursor.Shapes {
+		lacks(s.Name)
+		for _, name := range s.Legacy {
+			lacks(name)
 		}
-	})
-
-	t.Run("empty stays the default", func(t *testing.T) {
-		if got := cursorCandidates("")[0]; got != defaultCursor {
-			t.Errorf("candidates(\"\")[0] = %q, want %q", got, defaultCursor)
-		}
-	})
+	}
+	lacks(defaultCursor)
+	lacks("unknown-shape")
+	return c
 }
 
 // Name-based resolution walks the candidates until the theme has one;
 // a theme missing every candidate degrades to the arrow instead of
 // failing.
 func TestResolveCursorName(t *testing.T) {
-	theme := func(present ...string) *cursorTheme {
-		c := &cursorTheme{cursors: map[string]*themedCursor{}, missing: map[string]error{}}
-		for _, name := range present {
-			c.cursors[name] = &themedCursor{}
-		}
-		for _, names := range cursorAliases {
-			for _, name := range names {
-				if _, ok := c.cursors[name]; !ok {
-					c.missing[name] = errors.New("not in the theme")
-				}
-			}
-		}
-		for _, name := range []string{defaultCursor, "unknown-shape"} {
-			if _, ok := c.cursors[name]; !ok {
-				c.missing[name] = errors.New("not in the theme")
-			}
-		}
-		return c
-	}
 	for _, tc := range []struct {
 		name    string
 		present []string
 		desired string
 		want    string
 	}{
-		{"the first candidate the theme carries wins", []string{"ew-resize", "sb_h_double_arrow", defaultCursor}, "resize_w", "ew-resize"},
+		{"the first candidate the theme carries wins", []string{"w-resize", "left_side", "sb_h_double_arrow", defaultCursor}, "resize_w", "w-resize"},
 		{"missing shapes fall through the candidate list", []string{"sb_h_double_arrow"}, "resize_w", "sb_h_double_arrow"},
 		{"a theme with none of them degrades to the arrow", nil, "resize_nwse", defaultCursor},
 		{"unknown names degrade too", nil, "unknown-shape", defaultCursor},
@@ -155,7 +113,7 @@ func TestResolveCursorName(t *testing.T) {
 		{"empty is the arrow", nil, "", defaultCursor},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, settled := theme(tc.present...).resolve(tc.desired)
+			got, settled := fixtureTheme(tc.present...).resolve(tc.desired)
 			if got != tc.want || !settled {
 				t.Errorf("%q resolved to %q, settled %v; want %q", tc.desired, got, settled, tc.want)
 			}
@@ -165,12 +123,97 @@ func TestResolveCursorName(t *testing.T) {
 	t.Run("a candidate not yet read holds the answer back", func(t *testing.T) {
 		c := &cursorTheme{cursors: map[string]*themedCursor{"sb_h_double_arrow": {}}, missing: map[string]error{}}
 		if got, settled := c.resolve("resize_w"); settled {
-			t.Errorf("resize_w settled on %q with left_side unread", got)
+			t.Errorf("resize_w settled on %q with w-resize unread", got)
 		}
-		if got := c.unread("resize_w"); !slices.Equal(got, []string{"left_side", "ew-resize", "size_hor", defaultCursor}) {
+		if got := c.unread("resize_w"); !slices.Equal(got, []string{"w-resize", "left_side", defaultCursor}) {
 			t.Errorf("unread = %v", got)
 		}
 	})
+}
+
+// cursorThemes are the themes testdata/cursorthemes lists the cursor
+// directories of, in the order of the columns of TestCursorThemesShowEachShape.
+var cursorThemes = [...]string{"Adwaita", "DMZ-White", "Bibata-Modern-Classic", "breeze_cursors", "capitaine-cursors"}
+
+func cursorThemeListing(t *testing.T, theme string) []string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", "cursorthemes", theme+".txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Fields(string(data))
+}
+
+// Each shape shows, in each common theme, the cursor that theme draws for
+// it: its CSS name where the theme has it, else the legacy name that points
+// the same way, else the arrow.
+func TestCursorThemesShowEachShape(t *testing.T) {
+	shows := map[string][len(cursorThemes)]string{
+		xcursor.ShapeDefault:    {"default", "default", "default", "default", "default"},
+		"context-menu":          {"context-menu", defaultCursor, "context-menu", "context-menu", "context-menu"},
+		"help":                  {"help", "help", "help", "help", "help"},
+		xcursor.ShapePointer:    {"pointer", "hand2", "pointer", "pointer", "pointer"},
+		"progress":              {"progress", "left_ptr_watch", "progress", "progress", "progress"},
+		xcursor.ShapeWait:       {"wait", "watch", "wait", "wait", "wait"},
+		"cell":                  {"cell", "plus", "cell", "cell", "cell"},
+		xcursor.ShapeCrosshair:  {"crosshair", "crosshair", "crosshair", "crosshair", "crosshair"},
+		xcursor.ShapeText:       {"text", "xterm", "text", "text", "text"},
+		"vertical-text":         {"vertical-text", "xterm", "vertical-text", "vertical-text", "vertical-text"},
+		"alias":                 {"alias", "dnd-link", "alias", "alias", "alias"},
+		"copy":                  {"copy", "copy", "copy", "copy", "copy"},
+		xcursor.ShapeMove:       {"move", "move", "move", "move", "move"},
+		"no-drop":               {"no-drop", "dnd-none", "no-drop", "no-drop", "no-drop"},
+		xcursor.ShapeNotAllowed: {"not-allowed", "crossed_circle", "not-allowed", "not-allowed", "not-allowed"},
+		xcursor.ShapeGrab:       {"grab", "hand1", "grab", "grab", "grab"},
+		xcursor.ShapeGrabbing:   {"grabbing", "grabbing", "grabbing", "grabbing", "grabbing"},
+		"e-resize":              {"e-resize", "e-resize", "e-resize", "e-resize", "e-resize"},
+		"n-resize":              {"n-resize", "n-resize", "n-resize", "n-resize", "n-resize"},
+		"ne-resize":             {"ne-resize", "ne-resize", "ne-resize", "ne-resize", "ne-resize"},
+		"nw-resize":             {"nw-resize", "nw-resize", "nw-resize", "nw-resize", "nw-resize"},
+		"s-resize":              {"s-resize", "s-resize", "s-resize", "s-resize", "s-resize"},
+		xcursor.ShapeSeResize:   {"se-resize", "se-resize", "se-resize", "se-resize", "se-resize"},
+		"sw-resize":             {"sw-resize", "sw-resize", "sw-resize", "sw-resize", "sw-resize"},
+		"w-resize":              {"w-resize", "w-resize", "w-resize", "w-resize", "w-resize"},
+		xcursor.ShapeEwResize:   {"ew-resize", "sb_h_double_arrow", "ew-resize", "ew-resize", "sb_h_double_arrow"},
+		xcursor.ShapeNsResize:   {"ns-resize", "sb_v_double_arrow", "ns-resize", "ns-resize", "sb_v_double_arrow"},
+		xcursor.ShapeNeswResize: {"nesw-resize", "fd_double_arrow", "nesw-resize", "nesw-resize", "nesw-resize"},
+		xcursor.ShapeNwseResize: {"nwse-resize", "bd_double_arrow", "nwse-resize", "nwse-resize", "nwse-resize"},
+		xcursor.ShapeColResize:  {"col-resize", "sb_h_double_arrow", "col-resize", "col-resize", "col-resize"},
+		xcursor.ShapeRowResize:  {"row-resize", "sb_v_double_arrow", "row-resize", "row-resize", "row-resize"},
+		"all-scroll":            {"all-scroll", "fleur", "all-scroll", "all-scroll", "all-scroll"},
+		"zoom-in":               {"zoom-in", defaultCursor, "zoom-in", "zoom-in", "zoom-in"},
+		"zoom-out":              {"zoom-out", defaultCursor, "zoom-out", "zoom-out", "zoom-out"},
+		"dnd-ask":               {"dnd-ask", "dnd-ask", "dnd-ask", "dnd-copy", "dnd-copy"},
+		"all-resize":            {"all-resize", "fleur", "fleur", "fleur", "fleur"},
+	}
+	if len(shows) != len(xcursor.Shapes) {
+		t.Fatalf("%d shapes pinned of %d", len(shows), len(xcursor.Shapes))
+	}
+	for col, name := range cursorThemes {
+		listing := cursorThemeListing(t, name)
+		t.Run(name, func(t *testing.T) {
+			theme := fixtureTheme(listing...)
+			for _, s := range xcursor.Shapes {
+				want, ok := shows[s.Name]
+				if !ok {
+					t.Errorf("%s is not pinned", s.Name)
+					continue
+				}
+				if got, settled := theme.resolve(s.Name); got != want[col] || !settled {
+					t.Errorf("%s shows %q, settled %v; want %q", s.Name, got, settled, want[col])
+				}
+			}
+		})
+		t.Run(name+" without a shape's names", func(t *testing.T) {
+			for _, s := range xcursor.Shapes {
+				names := cursorCandidates(s.Name)
+				theme := fixtureTheme(slices.DeleteFunc(slices.Clone(listing), func(n string) bool { return slices.Contains(names, n) })...)
+				if got, settled := theme.resolve(s.Name); got != defaultCursor || !settled {
+					t.Errorf("%s shows %q, settled %v; want the arrow", s.Name, got, settled)
+				}
+			}
+		})
+	}
 }
 
 // cursorFrame is the injected-clock half of frame advancement: the

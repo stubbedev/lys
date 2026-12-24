@@ -1,7 +1,6 @@
 package wlsession
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/stubbedev/lys/lib/debug"
@@ -33,27 +32,28 @@ const classicArrow = "arrow"
 
 var boundShapes = xcursor.Shapes[:wlr.WpCursorShapeDeviceV1ShapeZoomOut]
 
-// cursorShape is the protocol's value of the cursor called name: by a CSS name,
-// by the toolkit's resize_* spelling of one, or by a classic xcursor name.
-// Several shapes share a classic name, which is of the first that has it as its
-// closest one, else of the first that has it at all.
-func cursorShape(name string) (uint32, bool) {
+// shapeName is the name xcursor knows the cursor called name by: the
+// toolkit's resize_* spelling of an edge is its CSS name, the classic arrow the
+// default.
+func shapeName(name string) string {
 	if name == classicArrow {
-		name = xcursor.ShapeDefault
+		return xcursor.ShapeDefault
 	}
 	if edge, ok := strings.CutPrefix(name, "resize_"); ok {
-		name = edge + "-resize"
+		return edge + "-resize"
 	}
-	for _, called := range [...]func(xcursor.Shape) bool{
-		func(s xcursor.Shape) bool { return s.Name == name },
-		func(s xcursor.Shape) bool { return s.Legacy[0] == name },
-		func(s xcursor.Shape) bool { return slices.Contains(s.Legacy, name) },
-	} {
-		if i := slices.IndexFunc(boundShapes, called); i >= 0 {
-			return wlr.WpCursorShapeDeviceV1ShapeDefault + intconv.Must[uint32](i), true
-		}
+	return name
+}
+
+// cursorShape is the protocol's value of the cursor called name: by a CSS name,
+// by the toolkit's resize_* spelling of one, or by a classic xcursor name, which
+// is of the shape xcursor.Find gives for it.
+func cursorShape(name string) (uint32, bool) {
+	i, ok := xcursor.Find(boundShapes, shapeName(name))
+	if !ok {
+		return 0, false
 	}
-	return 0, false
+	return wlr.WpCursorShapeDeviceV1ShapeDefault + intconv.Must[uint32](i), true
 }
 
 // bindCursorShapeManager binds the shape manager global, unless

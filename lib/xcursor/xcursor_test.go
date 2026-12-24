@@ -393,10 +393,32 @@ func TestTheShapesAreThoseOfTheProtocolInItsOrder(t *testing.T) {
 	if checked != len(Shapes) {
 		t.Errorf("the protocol has %d shapes, Shapes %d", checked, len(Shapes))
 	}
-	for _, s := range Shapes {
-		if len(s.Legacy) == 0 {
-			t.Errorf("%s has no legacy name", s.Name)
+}
+
+func TestACursorNameIsOfTheShapeItRanksHighestIn(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		names []string
+	}{
+		{ShapeText, []string{ShapeText, "xterm"}},
+		{"xterm", []string{ShapeText, "xterm"}},
+		{"left_ptr", []string{ShapeDefault, "left_ptr"}},
+		{"top_side", []string{"n-resize", "top_side", "sb_v_double_arrow"}},
+		{"sb_h_double_arrow", []string{ShapeEwResize, "sb_h_double_arrow"}},
+		{"watch", []string{ShapeWait, "watch"}},
+		{"crossed_circle", []string{ShapeNotAllowed, "crossed_circle"}},
+		{"hand1", []string{ShapePointer, "hand2", "hand1"}},
+		{"fleur", []string{ShapeMove, "fleur", "dnd-move"}},
+		{"zoom-in", []string{"zoom-in"}},
+		{"wayland-cursor", []string{"wayland-cursor"}},
+		{"", []string{""}},
+	} {
+		if got := Names(c.name); !slices.Equal(got, c.names) {
+			t.Errorf("Names(%q) = %v, want %v", c.name, got, c.names)
 		}
+	}
+	if i, ok := Find(Shapes[:3], ShapeWait); ok {
+		t.Errorf("Find found %s at %d among shapes without it", ShapeWait, i)
 	}
 }
 

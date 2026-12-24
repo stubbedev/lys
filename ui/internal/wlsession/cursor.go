@@ -70,77 +70,11 @@ type cursorState struct {
 	readFile   func(path string) (xcursor.Image, error)
 }
 
-// cursorAliases maps requested shape names to the xcursor names to
-// try, best first. Window edges and corners go by the toolkit's
-// resize_* spellings; the CSS spellings themes ship themselves and
-// the classic core names follow. Whatever the loaded theme lacks is
-// skipped, and a shape with no candidate at all degrades to the
-// arrow.
-var cursorAliases = map[string][]string{
-	// Edge and corner resize, toolkit spellings.
-	"resize_n":    {"top_side", "ns-resize", "sb_v_double_arrow", "size_ver"},
-	"resize_s":    {"bottom_side", "ns-resize", "sb_v_double_arrow", "size_ver"},
-	"resize_e":    {"right_side", "ew-resize", "sb_h_double_arrow", "size_hor"},
-	"resize_w":    {"left_side", "ew-resize", "sb_h_double_arrow", "size_hor"},
-	"resize_nw":   {"top_left_corner", "nwse-resize", "bd_double_arrow"},
-	"resize_se":   {"bottom_right_corner", "nwse-resize", "bd_double_arrow"},
-	"resize_ne":   {"top_right_corner", "nesw-resize", "fd_double_arrow"},
-	"resize_sw":   {"bottom_left_corner", "nesw-resize", "fd_double_arrow"},
-	"resize_ns":   {"ns-resize", "sb_v_double_arrow", "size_ver"},
-	"resize_ew":   {"ew-resize", "sb_h_double_arrow", "size_hor"},
-	"resize_nwse": {"nwse-resize", "bd_double_arrow"},
-	"resize_nesw": {"nesw-resize", "fd_double_arrow"},
-	// The CSS spellings, in case a caller prefers them.
-	"n-resize":    {"top_side", "ns-resize", "sb_v_double_arrow"},
-	"s-resize":    {"bottom_side", "ns-resize", "sb_v_double_arrow"},
-	"e-resize":    {"right_side", "ew-resize", "sb_h_double_arrow"},
-	"w-resize":    {"left_side", "ew-resize", "sb_h_double_arrow"},
-	"nw-resize":   {"top_left_corner", "nwse-resize", "bd_double_arrow"},
-	"se-resize":   {"bottom_right_corner", "nwse-resize", "bd_double_arrow"},
-	"ne-resize":   {"top_right_corner", "nesw-resize", "fd_double_arrow"},
-	"sw-resize":   {"bottom_left_corner", "nesw-resize", "fd_double_arrow"},
-	"ns-resize":   {"ns-resize", "sb_v_double_arrow", "size_ver"},
-	"ew-resize":   {"ew-resize", "sb_h_double_arrow", "size_hor"},
-	"nwse-resize": {"nwse-resize", "bd_double_arrow"},
-	"nesw-resize": {"nesw-resize", "fd_double_arrow"},
-	"col-resize":  {"col-resize", "sb_h_double_arrow"},
-	"row-resize":  {"row-resize", "sb_v_double_arrow"},
-	"all-scroll":  {"fleur", "move", "all-scroll"},
-	// The busy shapes are the animated ones in most themes; the frame
-	// timer below advances them.
-	"wait":     {"watch"},
-	"progress": {"left_ptr_watch", "progress", "watch"},
-	// Hand shapes and friends under either spelling.
-	"pointer":  {"hand1", "pointer"},
-	"text":     {"xterm", "text"},
-	"default":  {defaultCursor},
-	"move":     {"move", "fleur"},
-	"grab":     {"grab", "hand1"},
-	"grabbing": {"grabbing", "closedhand", "hand2"},
-	// The remaining CSS keywords under their own spellings, with the
-	// classic core names the themes ship as fallbacks.
-	"crosshair":     {"crosshair", "cross"},
-	"context-menu":  {"context-menu", "contextmenu"},
-	"help":          {"question_arrow", "help"},
-	"cell":          {"plus", "cell"},
-	"vertical-text": {"vertical-text", "xterm"},
-	"no-drop":       {"no-drop", "no_drop"},
-	"not-allowed":   {"not-allowed", "forbidden", "crossed_circle"},
-	"zoom-in":       {"zoom-in", "zoom_in"},
-	"zoom-out":      {"zoom-out", "zoom_out"},
-}
-
 // cursorCandidates lists the xcursor names a requested shape can
-// resolve to, best first; empty means the default arrow. Unlisted
-// names pass through unchanged.
+// resolve to, best first: those of its shape in xcursor.Shapes, or the
+// name alone for a shape only a theme knows.
 func cursorCandidates(desired string) []string {
-	if desired == "" {
-		return []string{defaultCursor}
-	}
-	if c, ok := cursorAliases[desired]; ok {
-		return c
-	}
-	return []string{desired}
+	return xcursor.Names(shapeName(effectiveCursor(desired)))
 }
 
 // effectiveCursor resolves a requested name to a real shape.
@@ -151,14 +85,14 @@ func effectiveCursor(desired string) string {
 	return desired
 }
 
-// SetCursor shows the named xcursor shape (CursorLeftPtr, "xterm",
-// "grabbing", ...) on the pointer. Window-edge interactions can use the
-// toolkit aliases - "resize_e", "resize_nw", the CSS spellings
-// ("ns-resize", "e-resize", ...) - which resolve to the shapes the
-// loaded theme actually carries and degrade to the arrow when it has
-// none. Animated shapes (watch, left_ptr_watch) advance their frames
-// on a timer for as long as they show. CursorHidden ("none") hides
-// the pointer. The choice sticks across pointer enters; "" or an
+// SetCursor shows the named cursor shape on the pointer: a CSS name
+// ("text", "ns-resize", ...), the toolkit's resize_* spelling of an
+// edge ("resize_e"), or a classic xcursor name (CursorLeftPtr,
+// "xterm", ...). A name of a shape in xcursor.Shapes shows the first
+// of that shape's names the loaded theme carries, and the arrow when
+// it has none. Animated shapes (watch, left_ptr_watch) advance their
+// frames on a timer for as long as they show. CursorHidden ("none")
+// hides the pointer. The choice sticks across pointer enters; "" or an
 // unknown name falls back to the arrow. It is a no-op before the
 // pointer or the compositor surfaces exist.
 func (s *Session) SetCursor(name string) error {

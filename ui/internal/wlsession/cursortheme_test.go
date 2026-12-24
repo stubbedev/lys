@@ -385,7 +385,7 @@ func TestCursorReadForAnOldShapeShowsTheNewOne(t *testing.T) {
 	}
 	close(r.release)
 	settleBackground(t, r.s)
-	if r.s.crs.shown != "hand1" {
+	if r.s.crs.shown != xcursor.ShapePointer {
 		t.Errorf("shown %q, want the shape last asked for", r.s.crs.shown)
 	}
 }

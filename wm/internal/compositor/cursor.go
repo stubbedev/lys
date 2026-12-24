@@ -37,7 +37,7 @@ func loadCursorImage(theme *xcursor.Theme, name string, px int) (xcursor.Image, 
 		return xcursor.Builtin(px), nil
 	}
 	img, err := theme.Load(px, xcursor.Names(name)...)
-	if err == nil || name == "default" {
+	if err == nil || name == xcursor.ShapeDefault {
 		return img, err
 	}
 	return loadCursorImage(theme, xcursor.ShapeDefault, px)

@@ -6,7 +6,8 @@ import (
 )
 
 // Shape is a CSS cursor name and the legacy X names themes may ship it
-// under instead.
+// under instead, best first: those that point the same way, so that a theme
+// without the CSS name still shows the shape.
 type Shape struct {
 	Name   string
 	Legacy []string
@@ -36,8 +37,8 @@ const (
 // its value 1.
 var Shapes = []Shape{
 	{ShapeDefault, []string{"left_ptr"}},
-	{"context-menu", []string{"left_ptr"}},
-	{"help", []string{"question_arrow", "left_ptr"}},
+	{"context-menu", nil},
+	{"help", []string{"question_arrow"}},
 	{ShapePointer, []string{"hand2", "hand1"}},
 	{"progress", []string{"left_ptr_watch", "watch"}},
 	{ShapeWait, []string{"watch"}},
@@ -52,14 +53,14 @@ var Shapes = []Shape{
 	{ShapeNotAllowed, []string{"crossed_circle"}},
 	{ShapeGrab, []string{"openhand", "hand1"}},
 	{ShapeGrabbing, []string{"closedhand", "fleur"}},
-	{"e-resize", []string{"right_side"}},
-	{"n-resize", []string{"top_side"}},
-	{"ne-resize", []string{"top_right_corner"}},
-	{"nw-resize", []string{"top_left_corner"}},
-	{"s-resize", []string{"bottom_side"}},
-	{ShapeSeResize, []string{"bottom_right_corner"}},
-	{"sw-resize", []string{"bottom_left_corner"}},
-	{"w-resize", []string{"left_side"}},
+	{"e-resize", []string{"right_side", "sb_h_double_arrow"}},
+	{"n-resize", []string{"top_side", "sb_v_double_arrow"}},
+	{"ne-resize", []string{"top_right_corner", "fd_double_arrow"}},
+	{"nw-resize", []string{"top_left_corner", "bd_double_arrow"}},
+	{"s-resize", []string{"bottom_side", "sb_v_double_arrow"}},
+	{ShapeSeResize, []string{"bottom_right_corner", "bd_double_arrow"}},
+	{"sw-resize", []string{"bottom_left_corner", "fd_double_arrow"}},
+	{"w-resize", []string{"left_side", "sb_h_double_arrow"}},
 	{ShapeEwResize, []string{"sb_h_double_arrow"}},
 	{ShapeNsResize, []string{"sb_v_double_arrow"}},
 	{ShapeNeswResize, []string{"fd_double_arrow"}},
@@ -67,18 +68,44 @@ var Shapes = []Shape{
 	{ShapeColResize, []string{"sb_h_double_arrow"}},
 	{ShapeRowResize, []string{"sb_v_double_arrow"}},
 	{"all-scroll", []string{"fleur"}},
-	{"zoom-in", []string{"left_ptr"}},
-	{"zoom-out", []string{"left_ptr"}},
+	{"zoom-in", nil},
+	{"zoom-out", nil},
 	{"dnd-ask", []string{"dnd-copy"}},
 	{"all-resize", []string{"fleur"}},
 }
 
-// Names lists the names to try for a CSS cursor name, best first.
-func Names(css string) []string {
-	if i := slices.IndexFunc(Shapes, func(s Shape) bool { return s.Name == css }); i >= 0 {
-		return append([]string{css}, Shapes[i].Legacy...)
+// rank is where name stands among the shape's names, its CSS name being 0;
+// -1 when it is none of them.
+func (s Shape) rank(name string) int {
+	if s.Name == name {
+		return 0
 	}
-	return []string{css}
+	if i := slices.Index(s.Legacy, name); i >= 0 {
+		return i + 1
+	}
+	return -1
+}
+
+// Find is the index in shapes of the shape called name: the one whose CSS
+// name it is, else the one it is the best legacy name of, the first on a tie.
+func Find(shapes []Shape, name string) (int, bool) {
+	best, bestRank := -1, 0
+	for i, s := range shapes {
+		if r := s.rank(name); r >= 0 && (best < 0 || r < bestRank) {
+			best, bestRank = i, r
+		}
+	}
+	return best, best >= 0
+}
+
+// Names lists the names to try for the cursor called name, best first: those
+// of the shape Find gives for it, or name alone when no shape has it.
+func Names(name string) []string {
+	i, ok := Find(Shapes, name)
+	if !ok {
+		return []string{name}
+	}
+	return slices.Concat([]string{Shapes[i].Name}, Shapes[i].Legacy)
 }
 
 // Builtin draws an arrow of the given size for a machine with no cursor

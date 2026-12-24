@@ -56,13 +56,17 @@ func TestCursorShapeProtocol(t *testing.T) {
 // the stock shapes never fall back to the theme where the compositor
 // draws cursors.
 func TestCursorShapeCoversToolkit(t *testing.T) {
-	for name := range cursorAliases {
+	for _, name := range []string{
+		effectiveCursor(""), classicArrow,
+		CursorTopSide, CursorBottomSide, CursorLeftSide, CursorRightSide,
+		CursorTopLeftCorner, CursorTopRightCorner, CursorBottomLeftCorner, CursorBottomRightCorner,
+		"resize_n", "resize_s", "resize_e", "resize_w",
+		"resize_nw", "resize_se", "resize_ne", "resize_sw",
+		"resize_ns", "resize_ew", "resize_nwse", "resize_nesw",
+	} {
 		if _, ok := cursorShape(name); !ok {
 			t.Errorf("toolkit cursor %q has no protocol shape", name)
 		}
-	}
-	if _, ok := cursorShape(effectiveCursor("")); !ok {
-		t.Error("the default cursor has no protocol shape")
 	}
 }
 
