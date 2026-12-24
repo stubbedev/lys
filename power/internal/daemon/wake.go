@@ -51,9 +51,10 @@ type dirWake struct {
 	done chan struct{}
 }
 
-// watchDir wakes on every file written, moved or deleted in dir.
+// watchDir wakes on every file made, moved, deleted, or closed after
+// writing in dir.
 func watchDir(dir string) (*dirWake, error) {
-	w, err := fsd.New(fsd.WithBaseDir(dir), fsd.WithPaths("*"), fsd.WithKinds(fsd.Create, fsd.Modify, fsd.Delete))
+	w, err := fsd.New(fsd.WithBaseDir(dir), fsd.WithPaths("*"), fsd.WithKinds(fsd.Create, fsd.Delete, fsd.CloseWrite))
 	if err != nil {
 		return nil, fmt.Errorf("watching %s: %w", dir, err)
 	}

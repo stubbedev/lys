@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/fsd"
 	"golang.org/x/sys/unix"
@@ -34,6 +35,36 @@ func TestWatchDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	waittest.For(t, watch.wakes(), "the watch to wake")
+}
+
+func TestWatchDirWakesOnceAWriterClosedAFile(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	flag := filepath.Join(dir, "full-now")
+	if err := os.WriteFile(flag, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	watch, err := watchDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = watch.Close() }()
+	f, err := os.OpenFile(flag, os.O_WRONLY|os.O_TRUNC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("1"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-watch.wakes():
+		t.Error("a file still being written woke the watch")
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	waittest.For(t, watch.wakes(), "the watch to wake once the writer closed the file")
 }
 
 func TestWatchDirWakesAfterLostEvents(t *testing.T) {
