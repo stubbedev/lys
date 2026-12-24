@@ -16,7 +16,7 @@ import (
 )
 
 // longestRead is the most bytes that are read at once.
-const longestRead = 4 << 20
+const longestRead = 32 << 20
 
 // Part is a part of a file.
 type Part struct {
@@ -35,8 +35,11 @@ type Read struct {
 	op.Content
 }
 
-// Picture is the file when it is an image.
+// Picture is the file when it is an image and all of it was read.
 func (r Read) Picture() (image []byte, beside any, err error) {
+	if r.Next != 0 {
+		return nil, nil, nil
+	}
 	image, r.Data = r.Data, nil
 	return image, r, nil
 }
@@ -52,7 +55,7 @@ func read(on op.Service[files]) op.Operation {
 	return op.New(on, op.Spec[files, readParams, Read]{
 		Verb: "read", Effect: op.Read,
 		Summary: "Print a file, on a server or a phone too",
-		Help:    "cat does the same for a file on this computer. " + op.ContentHelp + " Of a file longer than 4 MiB a part is read, which an offset and a length name; copy takes all of it. " + locationHelp,
+		Help:    "cat does the same for a file on this computer. " + op.ContentHelp + " Of a file longer than 32 MiB a part is read, which an offset and a length name; copy takes all of it. " + locationHelp,
 		Examples: []op.Example{
 			{Args: "sftp://ann@host/etc/motd", Does: "print a file on a server"},
 			{Args: "system.log --offset 1000 --length 500", Does: "print a part of a file"},

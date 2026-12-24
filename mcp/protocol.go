@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"unicode/utf8"
+
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 type rpcRequest struct {
@@ -307,11 +309,15 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 		}
 		contents := map[string]any{"uri": p.URI, "mimeType": res.MimeType}
 		if len(res.Blob) > 0 {
-			contents["blob"] = base64.StdEncoding.EncodeToString(truncateBlob(res.Blob))
+			contents["blob"] = base64.StdEncoding.EncodeToString(res.Blob)
 		} else {
 			contents["text"], _ = truncateText(res.Text)
 		}
-		return map[string]any{"contents": []any{contents}}, nil
+		all := []any{contents}
+		if res.Note != "" {
+			all = append(all, map[string]any{"uri": p.URI, "mimeType": mediatype.Text, "text": res.Note})
+		}
+		return map[string]any{"contents": all}, nil
 	case "resources/templates/list":
 		templates := s.reg.Templates()
 		list := make([]map[string]any, len(templates))
@@ -339,10 +345,6 @@ func toolError(err error, outcome Outcome) map[string]any {
 	}
 }
 
-// maxResultBytes caps the text and binary payload of one result, so a huge
-// listing or file cannot flood the client's context.
-const maxResultBytes = 256 << 10
-
 const truncatedMarker = "\n[truncated]"
 
 func truncateText(text string) (string, bool) {
@@ -354,10 +356,6 @@ func truncateText(text string) (string, bool) {
 		cut--
 	}
 	return text[:cut] + truncatedMarker, true
-}
-
-func truncateBlob(blob []byte) []byte {
-	return blob[:min(len(blob), maxResultBytes)]
 }
 
 func untrusted(block map[string]any) map[string]any {
@@ -403,6 +401,9 @@ func toolResult(res Result) (map[string]any, error) {
 			return nil, err
 		}
 		contents = append(contents, block)
+	}
+	if res.Note != "" {
+		contents = append(contents, map[string]any{"type": "text", "text": res.Note})
 	}
 	out := map[string]any{
 		"content": contents,

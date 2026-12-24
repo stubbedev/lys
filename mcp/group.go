@@ -16,6 +16,8 @@ type Result struct {
 	Data     any
 	Blob     []byte
 	MimeType string
+	// Note tells how the result is less than what there is, empty for all of it.
+	Note string
 }
 
 // Page is one page of a listing; next_cursor, passed back as the tool's

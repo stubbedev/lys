@@ -13375,7 +13375,10 @@
       "desktop/configfile",
       "desktop/desktopentry",
       "desktop/identity",
+      "desktop/imagedecode",
+      "lib/exif",
       "lib/mediatype",
+      "lib/render",
       "lib/third_party/godbus",
       "lib/xdg",
       "shell/service/dialogqueueipc",
@@ -13392,8 +13395,12 @@
       "fmt",
       "github.com/stubbedev/fsd",
       "go.yaml.in/yaml/v3",
+      "image",
+      "image/jpeg",
+      "image/png",
       "io",
       "maps",
+      "math",
       "net/http",
       "net/url",
       "os",
@@ -13422,6 +13429,8 @@
       "mail/mailapi"
     ],
     "testExternal": [
+      "image/color",
+      "math/rand/v2",
       "regexp",
       "testing"
     ]

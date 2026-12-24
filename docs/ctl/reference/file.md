@@ -134,7 +134,7 @@ Print a file, on a server or a phone too. It changes nothing.
 lysctl file read LOCATION [OPTION]...
 ```
 
-cat does the same for a file on this computer. It is printed byte for byte. In JSON it is text, or base64 data when it is no UTF-8 text. Of a file longer than 4 MiB a part is read, which an offset and a length name; copy takes all of it. A location is a path, or as in sftp://ann@host/srv, smb://host/share, davs://host/files, ftp://host/ or mtp://1-3/ for what is elsewhere.
+cat does the same for a file on this computer. It is printed byte for byte. In JSON it is text, or base64 data when it is no UTF-8 text. Of a file longer than 32 MiB a part is read, which an offset and a length name; copy takes all of it. A location is a path, or as in sftp://ann@host/srv, smb://host/share, davs://host/files, ftp://host/ or mtp://1-3/ for what is elsewhere.
 
 | Argument | Meaning |
 | --- | --- |

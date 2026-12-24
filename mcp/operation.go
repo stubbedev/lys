@@ -104,6 +104,7 @@ func operationTool(operation op.Operation, getenv func(string) string) Tool {
 type operationCall struct {
 	*op.Call
 
+	tool  string
 	paged bool
 	// limited says that the limits hold even while no rule keeps anything off.
 	limited bool
@@ -130,7 +131,7 @@ func (c *cursor) UnmarshalText(text []byte) error {
 // begin is a call of the operation. A list that is only read comes in pages:
 // the next one reads it again, which for any other would do it all again.
 func begin(operation op.Operation) *operationCall {
-	c := &operationCall{Call: operation.Call(), limited: operation.Path()[0] == launcherNoun, paged: operation.Effect == op.Read && isList(operation.Returns)}
+	c := &operationCall{Call: operation.Call(), tool: toolName(operation), limited: operation.Path()[0] == launcherNoun, paged: operation.Effect == op.Read && isList(operation.Returns)}
 	if c.paged {
 		c.Params = append(c.Params, op.Flag(cursorParam, &c.cursor, "The next_cursor of the page before; leave it out for the first page"))
 	}
@@ -164,11 +165,19 @@ func (c *operationCall) run(ctx context.Context) (Result, error) {
 			return Result{}, err
 		}
 		if kind := http.DetectContentType(image); strings.HasPrefix(kind, "image/") {
+			if len(image) > maxResultBytes {
+				if image, kind, shown.Note, err = smaller(image); err != nil {
+					return Result{}, tooLong(c.tool, fmt.Errorf("the picture cannot be made to fit into an answer: %w", err))
+				}
+			}
 			shown.Blob, shown.MimeType, data = image, kind, beside
 		}
 	}
 	if data == nil {
 		return shown, nil
+	}
+	if held, ok := data.(interface{ Binary() []byte }); ok && len(held.Binary()) > maxDataBytes {
+		return Result{}, tooLong(c.tool, fmt.Errorf("an answer has at most %d bytes of data that is no text, and this is %d", maxDataBytes, len(held.Binary())))
 	}
 	if isList(reflect.TypeOf(data)) {
 		data = c.page(reflect.ValueOf(data))

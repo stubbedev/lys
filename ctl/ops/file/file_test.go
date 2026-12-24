@@ -220,8 +220,8 @@ func TestCommands(t *testing.T) {
 
 		{args: []string{"read", "a.txt"}, want: clitest.Outcome{Out: "notes\n"}, did: []string{"read " + inHere("a.txt") + " 0 0 password "}},
 		{args: []string{"read", "smb://host/a", "--offset", "3", "--length", "6", "--password", "-", "--json"}, input: "hunter2\n", want: clitest.Outcome{Out: `{"location":"smb://host/a","size":9,"next":9,"text":"notes\n"}` + "\n"}, did: []string{"read smb://host/a 3 6 password hunter2"}},
-		{args: []string{"read", "a.txt", "--offset=-1"}, want: clitest.Outcome{Status: 2, Err: "lysctl file read: read a part from 0 on and of up to 4194304 bytes" + misused("read")}},
-		{args: []string{"read", "a.txt", "--length", "4194305"}, want: clitest.Outcome{Status: 2, Err: "lysctl file read: read a part from 0 on and of up to 4194304 bytes" + misused("read")}},
+		{args: []string{"read", "a.txt", "--offset=-1"}, want: clitest.Outcome{Status: 2, Err: "lysctl file read: read a part from 0 on and of up to 33554432 bytes" + misused("read")}},
+		{args: []string{"read", "a.txt", "--length", "33554433"}, want: clitest.Outcome{Status: 2, Err: "lysctl file read: read a part from 0 on and of up to 33554432 bytes" + misused("read")}},
 		{args: []string{"write", "a.txt", "--text", "-"}, input: "one\ntwo\n", want: clitest.Outcome{Status: 2, Err: "Write 8 B to " + inHere("a.txt") + ", in place of what it holds? There is nobody to ask; --yes says yes"}},
 		{args: []string{"write", "a.txt", "--text", "-", "--yes"}, input: "one\ntwo\n", want: clitest.Outcome{Out: "8 B to " + inHere("a.txt") + "\n"}, did: []string{"write " + inHere("a.txt") + ` "one\ntwo\n"`}},
 		{args: []string{"write", "a.txt", "-t", "", "--yes", "--json"}, want: clitest.Outcome{Out: `{"path":"` + inHere("a.txt") + `","bytes":0}` + "\n"}, did: []string{"write " + inHere("a.txt") + ` ""`}},

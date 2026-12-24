@@ -192,8 +192,10 @@ ask, since a client lists them when it starts.
 Results are bounded by count per tool and by bytes in the server. The mail comes 20
 messages at a time unless `limit` says another number, and `before` goes on where a
 list ended. `file_read`, `mail_attachment`, `mail_raw` and `mail_display` answer a
-text as `text`, a picture as a picture, and other data as base64 `data`. An
-answer is cut at 256 KiB, so a longer file is read in parts with `offset` and `length`.
+text as `text`, a picture as a picture, and other data as base64 `data`.
+Text is cut at 256 KiB. A picture above that is scaled down until it fits, and a text
+beside it names the size it had. Other data above 128 KiB is refused with how to get it:
+in parts with `offset` and `length` of `file_read`, or as a file with `mail_save`.
 Every call is logged with the tool, its arguments and its
 outcome. An operation declares whether its arguments and its result may be
 repeated; of one that does not, the log holds neither the arguments nor the text

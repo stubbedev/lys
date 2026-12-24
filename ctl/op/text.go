@@ -45,6 +45,9 @@ func ContentOf(data []byte) Content {
 	return Content{Data: data}
 }
 
+// Binary is the content when it is no text, which JSON has as base64.
+func (c Content) Binary() []byte { return c.Data }
+
 // Raw is the content byte for byte.
 func (c Content) Raw() Document {
 	if c.Data != nil {
