@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -61,7 +62,15 @@ type messageList struct {
 	loading       bool
 	gen           int
 	want          int64
+	// refreshing is that a refresh runs, and again how many messages the one
+	// asked for meanwhile covers, notAgain for none.
+	refreshing bool
+	again      int
+	// following is that the selection follows its row, which nobody picked.
+	following bool
 }
+
+const notAgain = -1
 
 type msgModel struct{ m *messageList }
 
@@ -73,7 +82,7 @@ func (m msgModel) Row(i int) widget.Widget {
 }
 
 func newMessageList(c *Client, view View, filter listFilter) *messageList {
-	m := &messageList{c: c, cur: newListing(Unified(), mailapi.Filter{}), view: view}
+	m := &messageList{c: c, cur: newListing(Unified(), mailapi.Filter{}), view: view, again: notAgain}
 	m.filters = newFilterBar(c, filter, func(f listFilter) {
 		c.keep(func(r *Remembered) { r.Filter = f })
 		m.reload()
@@ -176,13 +185,98 @@ func (m *messageList) unavailable() {
 
 func (m *messageList) load(s Source) {
 	m.gen++
-	m.cur = newListing(s, m.filters.cur.at(m.c.cfg.Now().In(m.c.cfg.Zone)))
+	m.cur = newListing(s, m.only())
 	m.rows = nil
-	m.loading = false
+	m.loading, m.refreshing, m.again = false, false, notAgain
 	m.state = listLoading
 	m.list.Reset()
 	m.settle()
 	m.more()
+}
+
+func (m *messageList) only() mailapi.Filter {
+	return m.filters.cur.at(m.c.cfg.Now().In(m.c.cfg.Zone))
+}
+
+// refresh brings the first covering messages up to date, a page at least, and
+// leaves the view and the selection where they are.
+func (m *messageList) refresh(covering int) {
+	if m.state != listReady || m.only() != m.cur.only {
+		m.reload()
+		return
+	}
+	if m.refreshing {
+		m.again = max(m.again, covering)
+		return
+	}
+	m.refreshing = true
+	gen, top, threads := m.gen, newListing(m.cur.source, m.cur.only), slices.Collect(maps.Keys(m.cur.expanded))
+	off(m.c, func(ctx context.Context) (struct{}, error) { return struct{}{}, m.fill(ctx, top, covering, threads) },
+		func(_ struct{}, err error) {
+			if gen != m.gen {
+				return
+			}
+			m.refreshing = false
+			switch {
+			case errors.Is(err, mailapi.ErrNotSynced):
+				m.reload()
+				return
+			case err != nil:
+				m.c.fail(locale.T().Get("mail-load-failed"), err)
+			default:
+				m.renewed(top)
+			}
+			if again := m.again; again != notAgain {
+				m.again = notAgain
+				m.refresh(again)
+			}
+		})
+}
+
+// returned brings the list up to date with n messages back in it, wherever in
+// what it holds they were.
+func (m *messageList) returned(n int) { m.refresh(len(m.cur.items) + n) }
+
+// fill fetches the first covering messages of top, and its threads.
+func (m *messageList) fill(ctx context.Context, top *listing, covering int, threads []int64) error {
+	for more := true; more; more = !top.done && len(top.items) < covering {
+		page, err := m.fetch(ctx, top)
+		if err != nil {
+			return err
+		}
+		top.add(page)
+	}
+	for _, thread := range threads {
+		list, err := m.c.cfg.Mail.Thread(ctx, thread, threadSize)
+		if err != nil {
+			return err
+		}
+		top.expanded[thread] = list
+	}
+	return nil
+}
+
+func (m *messageList) renewed(top *listing) {
+	var was mailapi.Summary
+	if i := m.list.Selected(); i >= 0 && i < len(m.rows) && m.want == 0 {
+		was, m.want = m.rows[i].Summary, m.rows[i].ID
+	}
+	if !m.cur.renew(top) && m.loading {
+		m.gen++
+		m.loading = false
+		defer m.more()
+	}
+	m.show()
+	if at := slices.IndexFunc(m.rows, func(r msgRow) bool { return r.Thread == was.Thread }); at >= 0 && m.want == was.ID && !m.lists(was.ID) {
+		m.want = m.rows[at].ID
+	}
+	m.following = true
+	m.pick()
+	m.following = false
+}
+
+func (m *messageList) lists(id int64) bool {
+	return slices.ContainsFunc(m.rows, func(r msgRow) bool { return r.ID == id })
 }
 
 func (m *messageList) reload() {
@@ -254,12 +348,18 @@ func (m *messageList) selectedID() int64 {
 
 func (m *messageList) relist() {
 	keep := m.selectedID()
-	if m.want != 0 {
-		keep = m.want
-	}
 	m.show()
-	at := slices.IndexFunc(m.rows, func(r msgRow) bool { return r.ID == keep })
-	if at < 0 && m.want == 0 && len(m.rows) > 0 {
+	if m.want == 0 && m.lists(keep) {
+		m.want = keep
+	}
+	m.pick()
+}
+
+// pick selects the row of the message wanted, once it is listed, and the first
+// row where none is.
+func (m *messageList) pick() {
+	at := slices.IndexFunc(m.rows, func(r msgRow) bool { return r.ID == m.want })
+	if m.want == 0 && len(m.rows) > 0 {
 		at = 0
 	}
 	if at >= 0 && at < len(m.rows) {
@@ -271,10 +371,52 @@ func (m *messageList) relist() {
 }
 
 func (m *messageList) show() {
-	old := m.rows
-	m.rows = m.cur.rows(m.view)
-	rowsChanged(m.list, old, m.rows)
+	m.become(m.cur.rows(m.view))
 	m.settle()
+}
+
+// become has the list hold now: rows that leave and rows that join are told of
+// one run at a time, so the others keep their widgets, their place in view and
+// their selection.
+func (m *messageList) become(now []msgRow) {
+	was, are := rowKeys(m.rows), rowKeys(now)
+	next := make(map[rowKey]int, len(are))
+	for i, k := range are {
+		next[k] = i
+	}
+	stays := make([]bool, len(now))
+	for end := len(was); end > 0; {
+		at, held := next[was[end-1]]
+		start := end - 1
+		if held {
+			stays[at] = true
+			end = start
+			continue
+		}
+		for start > 0 {
+			if _, held := next[was[start-1]]; held {
+				break
+			}
+			start--
+		}
+		m.rows = slices.Delete(slices.Clone(m.rows), start, end)
+		m.list.RowsRemoved(start, end-start)
+		end = start
+	}
+	for start := 0; start < len(now); {
+		end := start
+		for end < len(now) && !stays[end] {
+			end++
+		}
+		if end > start {
+			m.rows = slices.Insert(slices.Clone(m.rows), start, now[start:end]...)
+			m.list.RowsInserted(start, end-start)
+		}
+		start = end + 1
+	}
+	old := m.rows
+	m.rows = now
+	rowsChanged(m.list, old, now)
 }
 
 func rowsChanged[R any](l *widget.List, old, now []R) {
@@ -292,6 +434,9 @@ func (m *messageList) selected(i int) {
 	}
 	r := m.rows[i]
 	m.want = 0
+	if m.following {
+		return
+	}
 	m.c.reader.later(r.ID, r.Subject)
 }
 

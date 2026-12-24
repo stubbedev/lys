@@ -12916,6 +12916,7 @@
       "mail/envelope",
       "mail/header",
       "mail/mailapi",
+      "mail/shelf",
       "mail/transfer"
     ],
     "external": [
@@ -12949,6 +12950,7 @@
       "syscall",
       "time",
       "unicode",
+      "unicode/utf16",
       "unicode/utf8"
     ],
     "testImports": [
@@ -12975,6 +12977,7 @@
   "mail/bodyview": {
     "imports": [
       "desktop/htmlview",
+      "desktop/i18n/shelllocale",
       "mail/body"
     ],
     "external": [

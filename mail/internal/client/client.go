@@ -362,7 +362,7 @@ func (c *Client) CountsChanged(ev mailapi.CountsEvent) {
 func (c *Client) NewMail(ev mailapi.NewMailEvent) {
 	cur := c.messages.source()
 	if cur == FolderOf(ev.Account, ev.Folder) || cur.Unified() && ev.Folder == mailapi.Inbox {
-		c.messages.reload()
+		c.messages.refresh(0)
 	}
 }
 
@@ -432,7 +432,7 @@ func (c *Client) composed(text string) {
 	}
 	src := c.messages.source()
 	if role := c.folderRole(src.Account(), src.Folder()); role == mailapi.RoleDrafts || role == mailapi.RoleSent {
-		c.messages.reload()
+		c.messages.returned(1)
 	}
 }
 

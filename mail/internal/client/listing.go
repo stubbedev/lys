@@ -1,6 +1,7 @@
 package client
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -45,11 +46,62 @@ func (l *listing) add(page []mailapi.Summary) {
 	l.done = len(page) < pageSize
 }
 
+// follows reports whether a comes after b in the listing.
+func (l *listing) follows(a, b mailapi.Summary) bool {
+	if _, searched := l.source.Terms(); searched {
+		return a.ID < b.ID
+	}
+	return cmp.Or(cmp.Compare(a.Date, b.Date), cmp.Compare(a.ID, b.ID)) < 0
+}
+
+// renew takes over top, a listing of the same messages fetched anew from the
+// first on: the messages held after the last of top stay, unless some between
+// may be missing. It reports whether the listing ends where it did.
+func (l *listing) renew(top *listing) bool {
+	for thread, list := range top.expanded {
+		if _, open := l.expanded[thread]; open {
+			l.expanded[thread] = list
+		}
+	}
+	end := l.cursor()
+	items, done := top.items, top.done
+	if !done {
+		last := items[len(items)-1]
+		if at := slices.IndexFunc(l.items, func(m mailapi.Summary) bool { return l.follows(m, last) }); at > 0 {
+			items, done = append(items, l.items[at:]...), l.done
+		}
+	}
+	l.items, l.done = items, done
+	return l.cursor() == end
+}
+
 type msgRow struct {
 	mailapi.Summary
 	count  int
 	unread bool
 	child  bool
+}
+
+// rowKey names a row across versions of the listing.
+type rowKey struct {
+	id, head int64
+}
+
+// rowKeys are those of rows, a message of a thread's keyed by the row that heads
+// it too: the rows of one listing that keep their keys keep their order.
+func rowKeys(rows []msgRow) []rowKey {
+	out := make([]rowKey, len(rows))
+	head := int64(0)
+	for i, r := range rows {
+		if !r.child {
+			head = 0
+		}
+		out[i] = rowKey{id: r.ID, head: head}
+		if !r.child {
+			head = r.ID
+		}
+	}
+	return out
 }
 
 func (r msgRow) thread() bool { return r.count > 1 }

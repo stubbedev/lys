@@ -135,8 +135,8 @@ func (c *Client) markRead(id int64) {
 
 type mover func(ctx context.Context, ids []int64) ([]mailapi.Moved, error)
 
-func (c *Client) failedAway(err error) {
-	c.messages.reload()
+func (c *Client) failedAway(ids []int64, err error) {
+	c.messages.returned(len(ids))
 	c.fail(locale.T().Get("mail-action-failed"), err)
 }
 
@@ -145,7 +145,7 @@ func (c *Client) moveAway(p picked, move mover, key string) {
 	off(c, func(ctx context.Context) ([]mailapi.Moved, error) { return move(ctx, p.ids) },
 		func(moved []mailapi.Moved, err error) {
 			if err != nil {
-				c.failedAway(err)
+				c.failedAway(p.ids, err)
 				return
 			}
 			text := locale.T().Get(key, i18n.Int("count", int64(len(p.ids))))
@@ -178,7 +178,7 @@ func (c *Client) moveBack(moved []mailapi.Moved) {
 			c.fail(locale.T().Get("mail-undo-failed"), err)
 			return
 		}
-		c.messages.reload()
+		c.messages.returned(len(moved))
 	})
 }
 
@@ -221,7 +221,7 @@ func (c *Client) confirmDelete(p picked) {
 			off(c, func(ctx context.Context) (struct{}, error) { return struct{}{}, c.cfg.Mail.Delete(ctx, p.ids) },
 				func(_ struct{}, err error) {
 					if err != nil {
-						c.failedAway(err)
+						c.failedAway(p.ids, err)
 						return
 					}
 					c.cfg.Host.Toast(t.Get("mail-deleted", i18n.Int("count", int64(len(p.ids)))), nil)
