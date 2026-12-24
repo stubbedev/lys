@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 // CPUTimes is one /proc/stat cpu line reduced: work is user, nice, system, irq, and softirq (with guest
@@ -330,6 +332,11 @@ func (r *CPUReader) temperature() (float32, bool) {
 }
 
 // cpuTempPatterns are CPU_TEMP_PATTERNS, tried in order for AutoSensor.
+const (
+	hwmonClassDir   = kernfs.ClassDir + "/" + kernfs.HWMon
+	thermalClassDir = kernfs.ClassDir + "/" + kernfs.Thermal
+)
+
 var cpuTempPatterns = []string{"tctl", "tdie", "tccd", "k10temp", "coretemp", "package id", "cpu"}
 
 // sensorInput is one labeled hwmon temperature input, not yet read.
@@ -346,7 +353,7 @@ type sensorInput struct {
 // for the one input a lookup settles on.
 func (k Kernel) sensorInputs() []sensorInput {
 	var out []sensorInput
-	dirs, _ := filepath.Glob(filepath.Join(k.sys, "class/hwmon/hwmon*"))
+	dirs, _ := filepath.Glob(filepath.Join(k.sys, hwmonClassDir, "hwmon*"))
 	sort.Strings(dirs)
 	for _, dir := range dirs {
 		chip := readLine(filepath.Join(dir, "name"))
@@ -397,7 +404,7 @@ func (k Kernel) findSensor(sensor string) (path string, temp float32, ok bool) {
 			}
 		}
 		if pattern == "" {
-			zone := filepath.Join(k.sys, "class/thermal/thermal_zone0/temp")
+			zone := filepath.Join(k.sys, thermalClassDir, "thermal_zone0", "temp")
 			if temp, ok := readMilliCelsius(zone); ok {
 				return zone, temp, true
 			}

@@ -8,6 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 )
 
@@ -33,11 +34,12 @@ func TestTheKernelsCounters(t *testing.T) {
 		"uptime":  "93780.50 1.00\n",
 		"mounts":  "/dev/a / ext4 rw 0 0\nproc /proc proc rw 0 0\n",
 	})
+	hwmon0 := kernfs.ClassDir + "/" + kernfs.HWMon + "/hwmon0"
 	sys := writeTree(t, map[string]string{
 		"devices/system/cpu/cpu0/cpufreq/scaling_cur_freq": "3400000\n",
-		"class/hwmon/hwmon0/name":                          "k10temp\n",
-		"class/hwmon/hwmon0/temp1_label":                   "Tctl\n",
-		"class/hwmon/hwmon0/temp1_input":                   "45000\n",
+		hwmon0 + "/name":        "k10temp\n",
+		hwmon0 + "/temp1_label": "Tctl\n",
+		hwmon0 + "/temp1_input": "45000\n",
 	})
 	k := kernel{sysinfo.Mounted(proc, sys)}
 

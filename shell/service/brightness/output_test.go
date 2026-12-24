@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/kernfs"
 )
 
 type fakeSysfs struct {
@@ -21,7 +23,7 @@ func newFakeSysfs(t *testing.T) *fakeSysfs {
 	f := &fakeSysfs{
 		t:        t,
 		devices:  filepath.Join(root, "devices", "pci0000:00", "0000:00:02.0"),
-		drm:      filepath.Join(root, "class", "drm"),
+		drm:      filepath.Join(root, kernfs.ClassDir, kernfs.DRM),
 		adapters: filepath.Join(root, "bus", "i2c", "devices"),
 	}
 	for _, dir := range []string{f.devices, f.drm, f.adapters} {

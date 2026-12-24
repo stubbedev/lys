@@ -51,9 +51,9 @@ func newTree(t *testing.T) tree {
 	tr.usb("usb1", "1d6b", "0002", "09", "09")
 	tr.file("module/pcie_aspm/parameters/policy", "[default] performance powersave powersupersave")
 	tr.file("module/snd_hda_intel/parameters/power_save", "10")
-	tr.file("class/scsi_host/host0/link_power_management_policy", "max_performance")
-	tr.file("class/scsi_host/host1/proc_name", "usb-storage")
-	tr.file("class/nvme/nvme0/power/pm_qos_latency_tolerance_us", "100000")
+	tr.file(scsiHostClassDir+"/host0/link_power_management_policy", "max_performance")
+	tr.file(scsiHostClassDir+"/host1/proc_name", "usb-storage")
+	tr.file(nvmeClassDir+"/nvme0/power/pm_qos_latency_tolerance_us", "100000")
 	return tr
 }
 
@@ -152,12 +152,12 @@ func TestBatteryAndACEdgesSetAndRestoreEveryAttribute(t *testing.T) {
 
 	applied := tr.enforce(radio, supply.OnBattery, nil, Overrides{})
 	tr.check("on battery", expect{
-		"bus/pci/devices/0000:00:14.3/power/control":         "auto",
-		"bus/usb/devices/1-2/power/control":                  "auto",
-		"bus/usb/devices/1-3/power/control":                  "auto",
-		"module/pcie_aspm/parameters/policy":                 "default performance [powersave] powersupersave",
-		"module/snd_hda_intel/parameters/power_save":         "1",
-		"class/scsi_host/host0/link_power_management_policy": "med_power_with_dipm",
+		"bus/pci/devices/0000:00:14.3/power/control":             "auto",
+		"bus/usb/devices/1-2/power/control":                      "auto",
+		"bus/usb/devices/1-3/power/control":                      "auto",
+		"module/pcie_aspm/parameters/policy":                     "default performance [powersave] powersupersave",
+		"module/snd_hda_intel/parameters/power_save":             "1",
+		scsiHostClassDir + "/host0/link_power_management_policy": "med_power_with_dipm",
 	})
 	tr.check("on battery", untouched)
 	if radio.stations[0].PowerSave != PowerSaveOn {
@@ -169,12 +169,12 @@ func TestBatteryAndACEdgesSetAndRestoreEveryAttribute(t *testing.T) {
 
 	tr.enforce(radio, supply.OnAC, nil, Overrides{})
 	tr.check("back on AC", expect{
-		"bus/pci/devices/0000:00:14.3/power/control":         "on",
-		"bus/usb/devices/1-2/power/control":                  "on",
-		"bus/usb/devices/1-3/power/control":                  "on",
-		"module/pcie_aspm/parameters/policy":                 "[default] performance powersave powersupersave",
-		"module/snd_hda_intel/parameters/power_save":         "10",
-		"class/scsi_host/host0/link_power_management_policy": "max_performance",
+		"bus/pci/devices/0000:00:14.3/power/control":             "on",
+		"bus/usb/devices/1-2/power/control":                      "on",
+		"bus/usb/devices/1-3/power/control":                      "on",
+		"module/pcie_aspm/parameters/policy":                     "[default] performance powersave powersupersave",
+		"module/snd_hda_intel/parameters/power_save":             "10",
+		scsiHostClassDir + "/host0/link_power_management_policy": "max_performance",
 	})
 	tr.check("back on AC", untouched)
 	if radio.stations[0].PowerSave != PowerSaveOff {
@@ -213,11 +213,11 @@ func TestAnActiveTLPLeavesEveryAttributeAlone(t *testing.T) {
 		t.Errorf("wrote %+v with TLP active", applied.Written)
 	}
 	tr.check("TLP active", expect{
-		"bus/pci/devices/0000:00:14.3/power/control":         "on",
-		"bus/usb/devices/1-2/power/control":                  "on",
-		"module/pcie_aspm/parameters/policy":                 "[default] performance powersave powersupersave",
-		"module/snd_hda_intel/parameters/power_save":         "10",
-		"class/scsi_host/host0/link_power_management_policy": "max_performance",
+		"bus/pci/devices/0000:00:14.3/power/control":             "on",
+		"bus/usb/devices/1-2/power/control":                      "on",
+		"module/pcie_aspm/parameters/policy":                     "[default] performance powersave powersupersave",
+		"module/snd_hda_intel/parameters/power_save":             "10",
+		scsiHostClassDir + "/host0/link_power_management_policy": "max_performance",
 	})
 	if radio.stations[0].PowerSave != PowerSaveOff {
 		t.Error("TLP active: Wi-Fi power save changed")

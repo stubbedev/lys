@@ -9,6 +9,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
@@ -66,7 +67,7 @@ func received(t *testing.T, fd int) [][]byte {
 
 func TestFilterPassesOnlyTheSubsystemsAsked(t *testing.T) {
 	t.Parallel()
-	in, out := filtered(t, []string{"drm", "input", "power_supply"})
+	in, out := filtered(t, []string{kernfs.DRM, kernfs.Input, kernfs.PowerSupply})
 	drm := Frame("ACTION=change", "SUBSYSTEM=drm", "HOTPLUG=1")
 	input := Frame("ACTION=add", "SUBSYSTEM=input")
 	supply := Frame("ACTION=change", "SUBSYSTEM=power_supply")
@@ -127,7 +128,7 @@ func TestPropertiesOfAFrame(t *testing.T) {
 
 func TestOpenJoinsTheUdevGroup(t *testing.T) {
 	t.Parallel()
-	fd, err := Open([]string{"drm"})
+	fd, err := Open([]string{kernfs.DRM})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +150,7 @@ func TestParseReadsAnEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ev.Action != Change || ev.Subsystem != "drm" || ev.Props["HOTPLUG"] != "1" {
+	if ev.Action != Change || ev.Subsystem != kernfs.DRM || ev.Props["HOTPLUG"] != "1" {
 		t.Errorf("event = %+v", ev)
 	}
 	for raw, want := range map[string]Action{"add": Add, "remove": Remove, "change": Change, "bind": Other, "move": Other} {
@@ -177,7 +178,7 @@ func TestParseRejectsWhatIsNoEvent(t *testing.T) {
 
 func TestListenerReadsOnlyTheSubsystemsAskedUntilClosed(t *testing.T) {
 	t.Parallel()
-	listen, send := filtered(t, []string{"backlight"})
+	listen, send := filtered(t, []string{kernfs.Backlight})
 	dup, err := unix.Dup(listen)
 	if err != nil {
 		t.Fatal(err)
@@ -193,7 +194,7 @@ func TestListenerReadsOnlyTheSubsystemsAskedUntilClosed(t *testing.T) {
 		}
 	}
 	ev, err := l.Next()
-	if err != nil || ev.Action != Add || ev.Subsystem != "backlight" {
+	if err != nil || ev.Action != Add || ev.Subsystem != kernfs.Backlight {
 		t.Fatalf("the first event read is %+v, %v; want the backlight's add", ev, err)
 	}
 	done := make(chan error, 1)

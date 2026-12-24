@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/power/internal/supply"
 	"github.com/stubbedev/lys/power/internal/sysfs"
 )
@@ -23,7 +24,7 @@ const (
 	s0ixBlockPath   = "kernel/debug/pmc_core/s0ix_blocker"
 	residenciesPath = "kernel/debug/pmc_core/substate_residencies"
 	lpmStatusPath   = "kernel/debug/pmc_core/substate_status_registers"
-	wakeupClassDir  = "class/wakeup"
+	wakeupClassDir  = kernfs.ClassDir + "/" + kernfs.Wakeup
 	acpiGPEDir      = "firmware/acpi/interrupts"
 	cpuidleDir      = "devices/system/cpu/cpuidle"
 	cpuidleCPUDir   = "devices/system/cpu/cpu0/cpuidle"

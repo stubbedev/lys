@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/power/internal/sysfs"
 )
 
@@ -154,15 +155,20 @@ func (s Sysfs) usb() ([]USBDevice, error) {
 	return devices, nil
 }
 
+const (
+	scsiHostClassDir = kernfs.ClassDir + "/" + kernfs.SCSIHost
+	nvmeClassDir     = kernfs.ClassDir + "/" + kernfs.NVMe
+)
+
 func (s Sysfs) sata() ([]SATAHost, error) {
-	dir := s.path("class/scsi_host")
+	dir := s.path(scsiHostClassDir)
 	entries, err := s.entries(dir)
 	if err != nil {
 		return nil, err
 	}
 	var hosts []SATAHost
 	for _, e := range entries {
-		attrs, err := s.optional(filepath.Join("class/scsi_host", e.Name(), "link_power_management_policy"), plain)
+		attrs, err := s.optional(filepath.Join(scsiHostClassDir, e.Name(), "link_power_management_policy"), plain)
 		if err != nil {
 			return nil, err
 		}
@@ -174,14 +180,14 @@ func (s Sysfs) sata() ([]SATAHost, error) {
 }
 
 func (s Sysfs) nvme() ([]NVMeController, error) {
-	dir := s.path("class/nvme")
+	dir := s.path(nvmeClassDir)
 	entries, err := s.entries(dir)
 	if err != nil {
 		return nil, err
 	}
 	controllers := make([]NVMeController, 0, len(entries))
 	for _, e := range entries {
-		attrs, err := s.optional(filepath.Join("class/nvme", e.Name(), "power/pm_qos_latency_tolerance_us"), plain)
+		attrs, err := s.optional(filepath.Join(nvmeClassDir, e.Name(), "power/pm_qos_latency_tolerance_us"), plain)
 		if err != nil {
 			return nil, err
 		}

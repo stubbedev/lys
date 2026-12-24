@@ -14,7 +14,7 @@ import (
 
 func (f *fixture) display(t *testing.T, connector, status string) {
 	t.Helper()
-	dir := filepath.Join(f.root, "sys", "class", kernfs.DRM, connector)
+	dir := filepath.Join(f.root, kernfs.Classes, kernfs.DRM, connector)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

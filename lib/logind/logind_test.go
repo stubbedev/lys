@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	"github.com/stubbedev/lys/lib/sockdir"
@@ -253,7 +254,7 @@ func TestSessionCalls(t *testing.T) {
 		{Method: "Session.ReleaseDevice", Path: path, Args: []any{uint32(226), uint32(0)}},
 		{Method: "Seat.SwitchTo", Path: logindtest.SeatPath, Args: []any{uint32(2)}},
 		{Method: "Session.SetLockedHint", Path: path, Args: []any{true}},
-		{Method: "Session.SetBrightness", Path: path, Args: []any{"backlight", "intel_backlight", uint32(400)}},
+		{Method: "Session.SetBrightness", Path: path, Args: []any{kernfs.Backlight, "intel_backlight", uint32(400)}},
 		{Method: "Session.Lock", Path: path, Args: nil},
 		{Method: "Session.ReleaseControl", Path: path, Args: nil},
 		{Method: "Session.Terminate", Path: path, Args: nil},

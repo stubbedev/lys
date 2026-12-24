@@ -28,12 +28,16 @@ const (
 	HWMon       = "hwmon"
 	Input       = "input"
 	LEDs        = "leds"
+	NVMe        = "nvme"
 	Net         = "net"
 	PowerSupply = "power_supply"
 	Powercap    = "powercap"
+	SCSIHost    = "scsi_host"
+	Thermal     = "thermal"
 	TTY         = "tty"
 	Video4Linux = "video4linux"
 	VTConsole   = "vtconsole"
+	Wakeup      = "wakeup"
 )
 
 // ClassDir is where below a sysfs root it lists the devices of each

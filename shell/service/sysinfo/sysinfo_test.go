@@ -210,15 +210,15 @@ func TestReadLineOK(t *testing.T) {
 
 func TestSensorsLabelLikeSysinfoAndAutoPicksByPattern(t *testing.T) {
 	k := sysOnly(t, map[string]string{
-		"class/hwmon/hwmon0/name":        "nvme\n",
-		"class/hwmon/hwmon0/temp1_input": "41850\n",
-		"class/hwmon/hwmon1/name":        "k10temp\n",
-		"class/hwmon/hwmon1/temp1_input": "55125\n",
-		"class/hwmon/hwmon1/temp1_label": "Tctl\n",
-		"class/hwmon/hwmon1/temp3_input": "50000\n",
-		"class/hwmon/hwmon1/temp3_label": "Tccd1\n",
-		"class/hwmon/hwmon2/name":        "acpitz\n",
-		"class/hwmon/hwmon2/temp2_label": "orphan\n",
+		hwmonClassDir + "/hwmon0/name":        "nvme\n",
+		hwmonClassDir + "/hwmon0/temp1_input": "41850\n",
+		hwmonClassDir + "/hwmon1/name":        "k10temp\n",
+		hwmonClassDir + "/hwmon1/temp1_input": "55125\n",
+		hwmonClassDir + "/hwmon1/temp1_label": "Tctl\n",
+		hwmonClassDir + "/hwmon1/temp3_input": "50000\n",
+		hwmonClassDir + "/hwmon1/temp3_label": "Tccd1\n",
+		hwmonClassDir + "/hwmon2/name":        "acpitz\n",
+		hwmonClassDir + "/hwmon2/temp2_label": "orphan\n",
 	})
 	inputs := k.sensorInputs()
 	labels := make([]string, len(inputs))
@@ -248,14 +248,14 @@ func TestSensorsLabelLikeSysinfoAndAutoPicksByPattern(t *testing.T) {
 // sensor read thermal_zone0 answers the unlabeled lookup.
 func TestCPUTemperatureReadsOnlyTheMatchedInput(t *testing.T) {
 	k := sysOnly(t, map[string]string{
-		"class/hwmon/hwmon0/name":        "nvme\n",
-		"class/hwmon/hwmon1/name":        "coretemp\n",
-		"class/hwmon/hwmon1/temp1_label": "Package id 0\n",
-		"class/hwmon/hwmon1/temp1_input": "garbage\n",
-		"class/hwmon/hwmon1/temp2_label": "Package id 0\n",
-		"class/hwmon/hwmon1/temp2_input": "61000\n",
+		hwmonClassDir + "/hwmon0/name":        "nvme\n",
+		hwmonClassDir + "/hwmon1/name":        "coretemp\n",
+		hwmonClassDir + "/hwmon1/temp1_label": "Package id 0\n",
+		hwmonClassDir + "/hwmon1/temp1_input": "garbage\n",
+		hwmonClassDir + "/hwmon1/temp2_label": "Package id 0\n",
+		hwmonClassDir + "/hwmon1/temp2_input": "61000\n",
 	})
-	fifo := filepath.Join(k.sys, "class/hwmon/hwmon0/temp1_input")
+	fifo := filepath.Join(k.sys, hwmonClassDir+"/hwmon0/temp1_input")
 	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -278,9 +278,9 @@ func TestCPUTemperatureReadsOnlyTheMatchedInput(t *testing.T) {
 	}
 
 	k = sysOnly(t, map[string]string{
-		"class/hwmon/hwmon0/name":          "nvme\n",
-		"class/hwmon/hwmon0/temp1_input":   "unreadable\n",
-		"class/thermal/thermal_zone0/temp": "45000\n",
+		hwmonClassDir + "/hwmon0/name":          "nvme\n",
+		hwmonClassDir + "/hwmon0/temp1_input":   "unreadable\n",
+		thermalClassDir + "/thermal_zone0/temp": "45000\n",
 	})
 	if temp, ok := cpuTemperature(k, ""); !ok || temp != 45 {
 		t.Errorf("unlabeled lookup without a hwmon sensor = %v %v, want thermal_zone0's 45", temp, ok)
@@ -421,9 +421,9 @@ func TestGiB(t *testing.T) {
 
 func TestCPUReaderKeepsItsSensorWhileItReads(t *testing.T) {
 	k := Mounted(fakeProc(t, "cpu 1 0 0 0\n", ""), fakeSys(t, map[string]string{
-		"class/hwmon/hwmon0/name":        "coretemp\n",
-		"class/hwmon/hwmon0/temp1_label": "Package id 0\n",
-		"class/hwmon/hwmon0/temp1_input": "40000\n",
+		hwmonClassDir + "/hwmon0/name":        "coretemp\n",
+		hwmonClassDir + "/hwmon0/temp1_label": "Package id 0\n",
+		hwmonClassDir + "/hwmon0/temp1_input": "40000\n",
 	}))
 	write := func(name, content string) {
 		t.Helper()
@@ -447,14 +447,14 @@ func TestCPUReaderKeepsItsSensorWhileItReads(t *testing.T) {
 	if temp, ok := read(); !ok || temp != 40 {
 		t.Fatalf("first read = %v %v", temp, ok)
 	}
-	write("class/hwmon/hwmon1/name", "k10temp\n")
-	write("class/hwmon/hwmon1/temp1_label", "Tctl\n")
-	write("class/hwmon/hwmon1/temp1_input", "70000\n")
-	write("class/hwmon/hwmon0/temp1_input", "41000\n")
+	write(hwmonClassDir+"/hwmon1/name", "k10temp\n")
+	write(hwmonClassDir+"/hwmon1/temp1_label", "Tctl\n")
+	write(hwmonClassDir+"/hwmon1/temp1_input", "70000\n")
+	write(hwmonClassDir+"/hwmon0/temp1_input", "41000\n")
 	if temp, ok := read(); !ok || temp != 41 {
 		t.Errorf("second read = %v %v, want the sensor already found, updated, with no rescan", temp, ok)
 	}
-	if err := os.Remove(filepath.Join(k.sys, "class/hwmon/hwmon0/temp1_input")); err != nil {
+	if err := os.Remove(filepath.Join(k.sys, hwmonClassDir+"/hwmon0/temp1_input")); err != nil {
 		t.Fatal(err)
 	}
 	if temp, ok := read(); !ok || temp != 70 {
@@ -463,7 +463,7 @@ func TestCPUReaderKeepsItsSensorWhileItReads(t *testing.T) {
 }
 
 func TestCPUReaderLooksAgainUntilASensorAppears(t *testing.T) {
-	k := Mounted(fakeProc(t, "cpu 1 0 0 0\n", ""), fakeSys(t, map[string]string{"class/hwmon/hwmon0/name": "nvme\n"}))
+	k := Mounted(fakeProc(t, "cpu 1 0 0 0\n", ""), fakeSys(t, map[string]string{hwmonClassDir + "/hwmon0/name": "nvme\n"}))
 	r := k.CPUReader(CPUConfig{Sensor: "auto"})
 	cpu, err := r.Read()
 	if err != nil {
@@ -472,7 +472,7 @@ func TestCPUReaderLooksAgainUntilASensorAppears(t *testing.T) {
 	if cpu.HasTemperature {
 		t.Fatalf("no sensor reads %v", cpu.TemperatureC)
 	}
-	dir := filepath.Join(k.sys, "class/hwmon/hwmon1")
+	dir := filepath.Join(k.sys, hwmonClassDir+"/hwmon1")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
