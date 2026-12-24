@@ -90,15 +90,15 @@ type reader struct {
 	subject  string
 	gen      int
 	shown    displays
-	// original are the messages shown in the colours they are written in.
-	original map[int64]bool
-	stop     func()
+	// reading is how the reader chose to read each message.
+	reading map[int64]htmlview.Reading
+	stop    func()
 }
 
 func newReader(c *Client) *reader {
-	r := &reader{c: c, stop: func() {}, original: map[int64]bool{}}
+	r := &reader{c: c, stop: func() {}, reading: map[int64]htmlview.Reading{}}
 	cfg := c.cfg
-	r.view = htmlwidget.New(htmlwidget.Config{Scale: func() float64 { return cfg.Scale }, OnLink: c.follow, OnAsWritten: func(on bool) { r.original[r.current] = on }, Invoke: cfg.Host.Invoke, Log: cfg.Log, Font: cfg.Font})
+	r.view = htmlwidget.New(htmlwidget.Config{Scale: func() float64 { return cfg.Scale }, OnLink: c.follow, OnReading: func(how htmlview.Reading) { r.reading[r.current] = how }, Invoke: cfg.Host.Invoke, Log: cfg.Log, Font: cfg.Font})
 	r.view.AddClass("mail-reader-view")
 	r.page = htmlwidget.NewPage(r.view, cfg.space(measure))
 	actions := widget.NewBox(widget.Row, cfg.space(tokens.SpaceXS), 0)
@@ -209,7 +209,7 @@ func (r *reader) show(id int64, subj string) {
 	r.current, r.subject = id, subj
 	r.c.cfg.Host.SetTitle(subject(subj))
 	at := showing{id: id, subject: subj, gen: r.gen, layout: bodyview.Layout{
-		Look: htmlwidget.LookOf(widget.Current(), r.c.cfg.Scale), Host: htmlview.Host{Fonts: r.c.cfg.Fonts, Memory: &r.mem}, At: r.page.Viewport(),
+		Look: htmlwidget.LookOf(widget.Current(), r.c.cfg.Scale), Host: htmlview.Host{Fonts: r.c.cfg.Fonts, Memory: &r.mem}, At: r.page.Viewport(), Folds: true,
 	}}
 	o, kept := r.shown.get(id)
 	if kept && o.doc != nil {
@@ -270,7 +270,7 @@ func (r *reader) withRemote(id int64, o opened) {
 }
 
 func (r *reader) draw(id int64, doc *htmlview.Document) {
-	doc.ShowAsWritten(r.original[id])
+	doc.ReadAs(r.reading[id])
 	r.view.Show(doc)
 }
 

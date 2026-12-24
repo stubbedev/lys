@@ -555,7 +555,7 @@ func TestTheSanitiserKeepsWhatShowsAndNothingThatActs(t *testing.T) {
 		"a drawing's style":                 {`<svg><style>path{fill:url(` + remote + `)}@import "` + remote + `";</style></svg>`, `<svg><style>path{fill:url(&#34;` + RemotePicture(0) + `&#34;)}</style></svg>`, []string{remote}},
 		"a drawing's style that breaks out": {`<svg><style>&lt;/style&gt;&lt;script&gt;x()</style></svg>`, `<svg></svg>`, nil},
 	} {
-		s, err := sanitize([]byte(c.html), locationsOf(&walker{}))
+		s, err := sanitize([]byte(c.html), locationsOf(&walker{}), "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -590,7 +590,7 @@ func TestALinkOpensWhatItsAddressSays(t *testing.T) {
 		"data":                              {"https://x.example/", "", "data:text/html,x", ""},
 		"nothing":                           {"", "", "", ""},
 	} {
-		s, err := sanitize([]byte(`<base href="`+c.base+`"><a href="`+c.href+`">x</a>`), locationsOf(&walker{base: c.at}))
+		s, err := sanitize([]byte(`<base href="`+c.base+`"><a href="`+c.href+`">x</a>`), locationsOf(&walker{base: c.at}), "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -605,7 +605,7 @@ func TestALinkOpensWhatItsAddressSays(t *testing.T) {
 }
 
 func TestOnlyPictureDataStaysInline(t *testing.T) {
-	s, err := sanitize([]byte(`<img src="DATA:image/PNG;base64,iVBO"><img src="data:text/html;base64,PHNjcmlwdD4="><img src=" data:image/webp;base64,UklG">`), locationsOf(&walker{}))
+	s, err := sanitize([]byte(`<img src="DATA:image/PNG;base64,iVBO"><img src="data:text/html;base64,PHNjcmlwdD4="><img src=" data:image/webp;base64,UklG">`), locationsOf(&walker{}), "")
 	if err != nil {
 		t.Fatal(err)
 	}

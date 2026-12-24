@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"image/color"
 	"strconv"
+
+	"github.com/stubbedev/lys/lib/htmlmark"
 )
 
 // RGB is an opaque colour.
@@ -24,14 +26,18 @@ var (
 
 // Look is the desktop's look a document takes where it says nothing of its
 // own: the theme's paper, ink and link colours, whether the theme is dark,
-// and the size of its body text in CSS px. AsWritten has the document drawn on
-// white in the colours it is written in, whatever the theme.
+// and the size of its body text in CSS px; and how its reader wants it.
 type Look struct {
 	Paper, Ink, Link RGB
 	Dark             bool
 	TextPx           float64
-	AsWritten        bool
+	Reading
 }
+
+// Reading is how the reader of a document wants it. AsWritten has it drawn on
+// white in the colours it is written in, whatever the theme, and FixedWidth its
+// plain text (htmlmark.Plain) in letters of one width.
+type Reading struct{ AsWritten, FixedWidth bool }
 
 // drawn is the look a document in l is drawn in.
 func (l Look) drawn() Look {
@@ -51,13 +57,23 @@ func (l Look) drawn() Look {
 // past the view, so it is only drawn smaller for a layout whose own widths
 // are fixed. A column keeps a word up to wordClaim whole. The page has no
 // focus outline of its own, since the view rings a focused link as lys rings
-// a focused widget.
+// a focused widget. What opens a quote shows only where one is folded, and has
+// no background, which would be a panel of the document's own (hasPanels).
 var baseStyle = `html{font-family:sans-serif;overflow-wrap:anywhere}body{margin:` + strconv.Itoa(bodyMarginPx) + `px;overflow-wrap:anywhere}` +
 	`pre{white-space:pre-wrap!important;overflow-wrap:anywhere!important}` +
 	`td,th,code{overflow-wrap:anywhere!important}` +
 	`:focus-visible{outline:none}` +
 	`button:disabled,input:disabled,select:disabled,textarea:disabled{color:inherit;background-color:transparent;font:inherit;border:1px solid;border-radius:3px}` +
+	quote + `>summary{display:none!important}` +
+	foldedQuote + `>summary{display:inline-block!important;cursor:pointer;margin:4px 0;padding:0 8px;border-radius:8px;border:1px solid rgba(128,128,128,.6)!important;line-height:14px;font-size:12px;user-select:none!important}` +
+	foldedQuote + `>summary::before{content:"\2022\2022\2022"}` +
 	`button:disabled,input[type=button]:disabled,input[type=submit]:disabled,input[type=reset]:disabled{color:inherit;background-color:transparent;padding:4px 12px}`
+
+// The selectors of the quote a message ends with, and of one that folds.
+const (
+	quote       = `details[` + htmlmark.Quote + `]`
+	foldedQuote = `details[` + htmlmark.Quote + `=` + folds + `]`
+)
 
 // wordClaim is how much of a long word a table column makes room for, in CSS
 // px: about 22 letters of a message's usual text, so that the words of a
@@ -88,7 +104,11 @@ func (l Look) ink() RGB {
 
 // style is the user style sheet of a document drawn in l.
 func (l Look) style() string {
-	return baseStyle + `html{` +
+	fixed := ""
+	if l.FixedWidth {
+		fixed = `[` + htmlmark.Plain + `]{font-family:monospace}`
+	}
+	return baseStyle + fixed + `html{` +
 		inkProperty + `:` + l.ink().css() + `;` + linkProperty + `:` + l.Link.css() + `;` +
 		textProperty + `:` + strconv.FormatFloat(l.TextPx, 'f', -1, 64) + `px;` + leadingProperty + `:1.5;` +
 		`color:var(` + inkProperty + `);font-size:var(` + textProperty + `);line-height:var(` + leadingProperty + `)}` +

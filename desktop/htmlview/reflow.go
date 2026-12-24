@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 	"github.com/stubbedev/lys/lib/third_party/onerender"
 )
 
@@ -32,15 +33,23 @@ func (r *reflow) over() bool {
 
 // reflowing is how a document comes to be laid out at another viewport:
 // asked is the one its host asked for last, and reflow the layout being made
-// for one, nil when none is. asWritten is whether its host asked for the
-// colours it is written in ([Look.AsWritten]). pressed says a press holds the document as it is
-// laid out, under the pointer.
+// for one, nil when none is. wants is what it is to be made of. pressed says a
+// press holds the document as it is laid out, under the pointer.
 type reflowing struct {
-	asked     Viewport
-	asWritten bool
-	reflow    *reflow
-	pressed   bool
+	asked   Viewport
+	wants   version
+	reflow  *reflow
+	pressed bool
 }
+
+// version is what a reader made of a document: which of its details are open,
+// in doc, and how it is read.
+type version struct {
+	doc     *onehtml.Document
+	reading Reading
+}
+
+func (s laidSource) version() version { return version{doc: s.doc, reading: s.look.Reading} }
 
 // Fit has the document shown at the viewport. Where its layout serves that,
 // drawn larger or smaller at most, it is there at once. Else it stays as it is
@@ -70,22 +79,24 @@ func (d *Document) Fit(at Viewport) error {
 	return d.restart()
 }
 
-// AsWritten reports whether the document is drawn, or about to be, in the
-// colours it is written in.
-func (d *Document) AsWritten() bool { return d.asWritten }
+// Reading is how the document is read, or about to be.
+func (d *Document) Reading() Reading { return d.wants.reading }
 
-// ShowAsWritten has the document drawn on white in the colours it is written
-// in, or in those that read on the theme's paper. It stays as it is until Land
-// puts that in place.
-func (d *Document) ShowAsWritten(on bool) {
-	if d.asWritten = on; !d.isAsAsked() {
+// ReadAs has the document read as r. It stays as it is until Land puts that in
+// place.
+func (d *Document) ReadAs(r Reading) {
+	d.want(version{doc: d.wants.doc, reading: r})
+}
+
+func (d *Document) want(v version) {
+	if d.wants = v; !d.isAsAsked() {
 		d.layOut(d.another())
 	}
 }
 
 // isAsAsked reports whether the document shows as its host asked for last.
 func (d *Document) isAsAsked() bool {
-	return d.isAt(d.asked) && d.source.look.AsWritten == d.asWritten
+	return d.isAt(d.asked) && d.source.version() == d.wants
 }
 
 // layOut makes a layout as asked for on into, unless one is being made.
@@ -93,9 +104,9 @@ func (d *Document) layOut(into *layout) {
 	if d.reflow != nil {
 		return
 	}
-	if into.source.look.AsWritten != d.asWritten {
-		into.source.look.AsWritten = d.asWritten
-		into.page, into.colours = nil, nil
+	if into.source.version() != d.wants {
+		into.source.doc, into.source.look.Reading = d.wants.doc, d.wants.reading
+		into.page, into.colours, into.photos, into.spans = nil, nil, nil, nil
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	r := &reflow{into: into, at: d.asked, stop: stop, done: make(chan struct{})}
@@ -123,7 +134,7 @@ func (d *Document) landLayout() (bool, error) {
 	}
 	r.stop()
 	d.reflow = nil
-	if r.at != d.asked || r.into.source.look.AsWritten != d.asWritten {
+	if r.at != d.asked || r.into.source.version() != d.wants {
 		if !d.isAsAsked() {
 			d.layOut(r.into)
 		}
@@ -183,5 +194,5 @@ func (d *Document) forget() {
 
 // asIs asks for nothing but what is shown.
 func (d *Document) asIs() reflowing {
-	return reflowing{asked: d.at, asWritten: d.source.look.AsWritten}
+	return reflowing{asked: d.at, wants: d.source.version()}
 }

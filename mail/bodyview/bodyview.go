@@ -32,11 +32,13 @@ const beginningBytes = 32 << 10
 var ErrPanicked = errors.New("bodyview: showing the message panicked")
 
 // Layout is what a message is laid out with: the desktop's look, what
-// its host lends it, and the viewport it is shown at.
+// its host lends it, and the viewport it is shown at. Folds has the messages
+// quoted at its end folded, for a host that opens them.
 type Layout struct {
-	Look htmlview.Look
-	Host htmlview.Host
-	At   htmlview.Viewport
+	Look  htmlview.Look
+	Host  htmlview.Host
+	At    htmlview.Viewport
+	Folds bool
 }
 
 // Message is a message laid out: the document it shows as and, of a message
@@ -192,6 +194,7 @@ func (f Form) LayOut(ctx context.Context, l Layout) (Message, error) {
 		if err != nil {
 			return nil, err
 		}
+		src.Folds = l.Folds
 		for i := range f.remote {
 			src.ToCome = append(src.ToCome, body.RemotePicture(i))
 		}

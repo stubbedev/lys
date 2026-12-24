@@ -213,7 +213,7 @@ func Show(raw []byte) (Display, error) {
 	if err != nil {
 		return Display{}, err
 	}
-	s, err := sanitize(page, locationsOf(w))
+	s, err := sanitize(page, locationsOf(w), h.Get("Subject"))
 	if err != nil {
 		return Display{}, fmt.Errorf("%w: its HTML: %w", ErrDamaged, err)
 	}

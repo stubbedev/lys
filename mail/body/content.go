@@ -13,6 +13,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
+	"github.com/stubbedev/lys/lib/htmlmark"
 	"github.com/stubbedev/lys/lib/mediatype"
 )
 
@@ -185,7 +186,10 @@ func TextPage(text []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	body.AppendChild(textNode(text, "margin:0"))
+	content := textNode(text, "margin:0")
+	content.Attr = append(content.Attr, html.Attribute{Key: htmlmark.Plain})
+	body.AppendChild(content)
+	markQuote(page, "")
 	return rendered(page)
 }
 

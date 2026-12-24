@@ -5,3 +5,4 @@ message-notice-cut = This message goes on; only the beginning is shown
 message-notice-empty = This message has no text
 message-notice-text-only = The layout of this message could not be shown; this is the beginning of its text
 message-original-colours = Original Colors
+message-fixed-width = Fixed Width

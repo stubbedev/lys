@@ -5,9 +5,11 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/htmlview/htmlviewtest"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/htmlmark"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/fontfiles"
@@ -51,8 +53,8 @@ func TestARightClickOnTheBodyOpensItsMenu(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var chosen []bool
-	v := New(Config{Scale: func() float64 { return 1 }, OnLink: func(string) {}, OnAsWritten: func(on bool) { chosen = append(chosen, on) }, Invoke: func(func()) {}, Log: log.New(&logtest.Log{}, "", 0), Font: face})
+	var chosen []htmlview.Reading
+	v := New(Config{Scale: func() float64 { return 1 }, OnLink: func(string) {}, OnReading: func(r htmlview.Reading) { chosen = append(chosen, r) }, Invoke: func(func()) {}, Log: log.New(&logtest.Log{}, "", 0), Font: face})
 	shown(t, v, wordsDoc, 400)
 	h := &menuHost{}
 	widget.SetSurfaceHost(v, h)
@@ -97,11 +99,54 @@ func TestARightClickOnTheBodyOpensItsMenu(t *testing.T) {
 			t.Fatalf("before choosing %v the row is %+v", on, row)
 		}
 		row.OnClick()
-		if v.Document().AsWritten() != on {
-			t.Errorf("the row leaves the document as written %v, want %v", v.Document().AsWritten(), on)
+		if v.Document().Reading().AsWritten != on {
+			t.Errorf("the row leaves the document as written %v, want %v", v.Document().Reading().AsWritten, on)
 		}
 	}
-	if !slices.Equal(chosen, []bool{true, false}) {
+	if !slices.Equal(chosen, []htmlview.Reading{{AsWritten: true}, {}}) {
 		t.Errorf("the host hears %v", chosen)
+	}
+}
+
+func TestThePlainTextOfADocumentIsSetInFixedWidthFromItsMenu(t *testing.T) {
+	files, err := fontfiles.Installed{}.Family(htmlviewtest.Family)
+	if err != nil || len(files) == 0 {
+		t.Fatalf("the test family: %v", err)
+	}
+	face, err := render.LoadFont(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixedWidth := shelllocale.T("message-fixed-width")
+	for _, plain := range []bool{true, false} {
+		mark := ""
+		if plain {
+			mark = htmlmark.Plain
+		}
+		v := New(Config{Scale: func() float64 { return 1 }, OnLink: func(string) {}, Invoke: func(func()) {}, Log: log.New(&logtest.Log{}, "", 0), Font: face})
+		shown(t, v, `<div `+mark+`>text</div>`, 400)
+		h := &menuHost{}
+		widget.SetSurfaceHost(v, h)
+		row := func() widget.MenuItem {
+			v.OpenContextMenu(widget.Point{X: 1, Y: 1})
+			rows := h.menus[len(h.menus)-1]
+			return rows[len(rows)-1]
+		}
+		if !plain {
+			if got := row().Label; got != originalColours {
+				t.Errorf("a document of no plain text ends its menu with %q", got)
+			}
+			continue
+		}
+		v.ReadAs(htmlview.Reading{AsWritten: true})
+		for _, on := range []bool{true, false} {
+			if got := row(); got.Label != fixedWidth || got.Checked == on || got.Kind != widget.ItemCheck {
+				t.Fatalf("before choosing %v the row is %+v", on, got)
+			}
+			row().OnClick()
+			if want := (htmlview.Reading{AsWritten: true, FixedWidth: on}); v.Document().Reading() != want {
+				t.Errorf("the document is read as %+v, want %+v", v.Document().Reading(), want)
+			}
+		}
 	}
 }

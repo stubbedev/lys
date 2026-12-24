@@ -39,15 +39,15 @@ func (d *Document) Leave() (bool, error) {
 	})
 }
 
-// FocusNextLink moves the keyboard focus to the document's next link,
-// reporting false when it runs past the last: the document then holds
+// FocusNextLink moves the keyboard focus to the document's next link
+// or summary, reporting false when it runs past the last: the document then holds
 // no focus.
 func (d *Document) FocusNextLink() (bool, error) {
 	return d.tab(onerender.KeyInput{Key: tabKey})
 }
 
 // FocusPrevLink moves the keyboard focus to the document's previous
-// link, the last with none focused, reporting false when it runs past
+// one, the last with none focused, reporting false when it runs past
 // the first: the document then holds no focus.
 func (d *Document) FocusPrevLink() (bool, error) {
 	return d.tab(onerender.KeyInput{Key: tabKey, Modifiers: onerender.ModShift})
@@ -67,23 +67,49 @@ func (d *Document) tab(key onerender.KeyInput) (bool, error) {
 
 const tabKey = "Tab"
 
-// FocusedLink is the address of the link the keyboard focus is on and
-// its box in the document.
-func (d *Document) FocusedLink() (string, Box, bool) {
+// Focused is the box in the document of what the keyboard focus is on: a link,
+// or the summary of a details element.
+func (d *Document) Focused() (Box, bool) {
 	id := d.page.Focused()
 	if id == onerender.NoNode {
-		return "", Box{}, false
-	}
-	href, ok := d.linkOf(id)
-	if !ok {
-		return "", Box{}, false
+		return Box{}, false
 	}
 	r, ok := d.page.BoundingClientRect(id)
 	if !ok {
-		return "", Box{}, false
+		return Box{}, false
 	}
 	z := d.zoom()
-	return href, Box{X: r.X * z, Y: r.Y * z, W: r.W * z, H: r.H * z}, true
+	return Box{X: r.X * z, Y: r.Y * z, W: r.W * z, H: r.H * z}, true
+}
+
+// Activate opens or closes the details element whose summary the document
+// point (x, y) is on, or gives the address of the link that is there.
+func (d *Document) Activate(x, y float64) (href string, err error) {
+	hit, ok := d.page.HitTest(d.atPoint(x, y))
+	if !ok {
+		return "", nil
+	}
+	return d.activate(hit.Element)
+}
+
+// ActivateFocused is Activate for what the keyboard focus is on.
+func (d *Document) ActivateFocused() (href string, err error) { return d.activate(d.page.Focused()) }
+
+func (d *Document) activate(id onerender.NodeID) (href string, err error) {
+	tree := d.page.Tree()
+	for ; id != onerender.NoNode; id = tree.Parent(id) {
+		switch tree.Tag(id) {
+		case "a":
+			if href, ok := tree.Attr(id, "href"); ok && href != "" {
+				return href, nil
+			}
+		case "summary":
+			if of := tree.Parent(id); of != onerender.NoNode && tree.Tag(of) == "details" {
+				return "", d.toggle(of)
+			}
+		}
+	}
+	return "", nil
 }
 
 func (d *Document) restyle(from, to onerender.NodeID, apply func() onerender.Change) (bool, error) {

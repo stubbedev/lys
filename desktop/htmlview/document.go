@@ -33,12 +33,14 @@ const spareTiles = 2*keptTiles + 2
 // Source is an HTML document in UTF-8 that is safe to lay out, already
 // sanitised, with the resources it names by URL (cid: pictures) and the
 // desktop's look it takes where it says nothing of its own. ToCome are the
-// URLs of the pictures it names that Supply gives it later.
+// URLs of the pictures it names that Supply gives it later. Folds has the quote
+// it ends with (htmlmark.Quote) closed, for a host that opens it with Activate.
 type Source struct {
 	HTML      []byte
 	Resources map[string][]byte
 	ToCome    []string
 	Look      Look
+	Folds     bool
 }
 
 // Host is what a document's host lends it: the fonts it is set in, and
@@ -117,6 +119,11 @@ func Prepare(ctx context.Context, src Source, host Host, at Viewport) (*Document
 	doc, err := onehtml.ParseBytes(src.HTML, onehtml.WithEncoding(encoding))
 	if err != nil {
 		return nil, fmt.Errorf("htmlview: parsing the document: %w", err)
+	}
+	if src.Folds {
+		if doc, err = folded(doc); err != nil {
+			return nil, err
+		}
 	}
 	pictures := newPictures(host.Memory, src.Resources, src.ToCome)
 	source := laidSource{
@@ -305,27 +312,4 @@ func (d *Document) Cursor(x, y float64) string {
 		}
 	}
 	return ""
-}
-
-// Link is the address of the link at the document point (x, y).
-func (d *Document) Link(x, y float64) (string, bool) {
-	hit, ok := d.page.HitTest(d.atPoint(x, y))
-	if !ok {
-		return "", false
-	}
-	return d.linkOf(hit.Element)
-}
-
-// linkOf is the address of the link id lies in.
-func (d *Document) linkOf(id onerender.NodeID) (string, bool) {
-	tree := d.page.Tree()
-	for ; id != onerender.NoNode; id = tree.Parent(id) {
-		if tree.Tag(id) != "a" {
-			continue
-		}
-		if href, ok := tree.Attr(id, "href"); ok && href != "" {
-			return href, true
-		}
-	}
-	return "", false
 }

@@ -10,6 +10,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
+	"github.com/stubbedev/lys/lib/htmlmark"
 	"github.com/stubbedev/lys/lib/urischeme"
 )
 
@@ -157,7 +158,7 @@ func (s *sanitizer) attrs(n *html.Node) {
 	for _, a := range n.Attr {
 		key := strings.ToLower(a.Key)
 		switch {
-		case a.Namespace != "", strings.HasPrefix(key, "on"), key == "srcset", key == "action", strings.HasPrefix(key, "form"), key == "ping":
+		case a.Namespace != "", strings.HasPrefix(key, "on"), key == "srcset", key == "action", strings.HasPrefix(key, "form"), key == "ping", strings.HasPrefix(key, htmlmark.Prefix):
 			continue
 		case key == "href":
 			v, ok := s.link(a.Val)
@@ -270,7 +271,8 @@ func baseOf(root *html.Node) (string, bool) {
 	return "", false
 }
 
-func sanitize(doc []byte, located locations) (sanitized, error) {
+// sanitize makes the page of a message under subject safe to show.
+func sanitize(doc []byte, located locations, subject string) (sanitized, error) {
 	root, err := parseHTML(doc)
 	if err != nil {
 		return sanitized{}, err
@@ -280,6 +282,7 @@ func sanitize(doc []byte, located locations) (sanitized, error) {
 		s.located.rebase(base)
 	}
 	s.clean(root)
+	markQuote(root, subject)
 	var out bytes.Buffer
 	if err := html.Render(&out, root); err != nil {
 		return sanitized{}, err

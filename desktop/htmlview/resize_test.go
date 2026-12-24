@@ -380,7 +380,7 @@ func TestASelectionAndAFocusedLinkOutliveAResizeAndAPressHoldsTheLayoutUnderIt(t
 	if len(d.news.ready) != 1 {
 		t.Fatal("a release does not tell of the layout that waited for it")
 	}
-	if _, _, on := d.FocusedLink(); on {
+	if _, on := d.Focused(); on {
 		t.Fatal("a press beside the link leaves it its focus")
 	}
 	if on, err := d.FocusNextLink(); err != nil || !on {
@@ -390,7 +390,7 @@ func TestASelectionAndAFocusedLinkOutliveAResizeAndAPressHoldsTheLayoutUnderIt(t
 	if text, _ := d.SelectedText(); !landing.Relaid || d.Viewport().Width != 300 || text != "some words" {
 		t.Errorf("released, %+v lands at %+v with %q selected", landing, d.Viewport(), text)
 	}
-	if href, _, on := d.FocusedLink(); !on || href != "https://example.com/x" {
+	if href, err := d.ActivateFocused(); err != nil || href != "https://example.com/x" {
 		t.Errorf("after the resize the focus is on %q", href)
 	}
 	refit(t, d, reading)

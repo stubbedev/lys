@@ -288,9 +288,9 @@ func TestADocumentIsShownAsWrittenAndBackAgain(t *testing.T) {
 				if on {
 					want = prepareIn(t, asWritten(look), html)
 				}
-				d.ShowAsWritten(on)
+				d.ReadAs(Reading{AsWritten: on})
 				settle(t, d, 0, 1)
-				if d.AsWritten() != on || !slices.Equal(whole(t, d).Pix, whole(t, want).Pix) {
+				if d.Reading().AsWritten != on || !slices.Equal(whole(t, d).Pix, whole(t, want).Pix) {
 					t.Errorf("as written %v the document is not drawn as one opened so", on)
 				}
 			}
@@ -306,7 +306,7 @@ func TestADocumentIsShownAsWrittenAndBackAgain(t *testing.T) {
 func TestTheColoursAndTheWidthAskedForLastShow(t *testing.T) {
 	d := prepare(t, `<p style="color:#1f497d">text</p>`, nil, reading)
 	narrow := Viewport{Width: 400, DPR: 1}
-	d.ShowAsWritten(true)
+	d.ReadAs(Reading{AsWritten: true})
 	if err := d.Fit(narrow); err != nil {
 		t.Fatal(err)
 	}
@@ -317,12 +317,12 @@ func TestTheColoursAndTheWidthAskedForLastShow(t *testing.T) {
 	if err := d.Fit(reading); err != nil {
 		t.Fatal(err)
 	}
-	d.ShowAsWritten(false)
+	d.ReadAs(Reading{})
 	settle(t, d, 0, 1)
 	if d.colours.paper != darkTheme.Paper || d.at != reading {
 		t.Errorf("the document is on %v at %+v", d.colours.paper, d.at)
 	}
-	d.ShowAsWritten(false)
+	d.ReadAs(Reading{})
 	if d.reflow != nil {
 		t.Error("asking for what is shown lays the document out")
 	}

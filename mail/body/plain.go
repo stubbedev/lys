@@ -356,7 +356,7 @@ func textNode(text []byte, margin string) *html.Node {
 			within = within.Parent
 		}
 		for ; quotes < b.quotes; quotes++ {
-			quote := element(atom.Blockquote, html.Attribute{Key: "style", Val: quoteStyle})
+			quote := element(atom.Blockquote, html.Attribute{Key: "type", Val: cited}, html.Attribute{Key: "style", Val: quoteStyle})
 			within.AppendChild(quote)
 			within = quote
 		}

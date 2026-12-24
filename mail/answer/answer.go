@@ -178,6 +178,12 @@ var (
 	forwardPrefixes = subjectPrefixes("fwd|fw|wg|vb|tr|enc|rv|doorst|转发|轉寄")
 )
 
+// IsReply reports a subject that begins as that of a reply does.
+func IsReply(subject string) bool { return replyPrefixes.MatchString(strings.TrimSpace(subject)) }
+
+// IsForward reports a subject that begins as that of a forward does.
+func IsForward(subject string) bool { return forwardPrefixes.MatchString(strings.TrimSpace(subject)) }
+
 func subjectPrefixes(words string) *regexp.Regexp {
 	return regexp.MustCompile(`^(?i:(?:` + words + `)(?:\[\d+\])?[::]\s*)+`)
 }

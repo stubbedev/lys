@@ -27,7 +27,7 @@ const (
 
 // messageLook is what a message's thumbnail is drawn in: a white page,
 // as every document's thumbnail is, whatever the desktop's theme.
-var messageLook = htmlview.Look{AsWritten: true, TextPx: 14}
+var messageLook = htmlview.Look{TextPx: 14, AsWritten: true}
 
 // IsMessage reports whether the file at path is an Internet message
 // (body.IsMessage, reading its head); a directory is none.

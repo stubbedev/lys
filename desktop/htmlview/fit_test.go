@@ -170,10 +170,10 @@ func TestAWideLayoutIsDrawnNoSmallerThanTheLeastZoomAndReachesPastTheView(t *tes
 				t.Errorf("the paragraph over the table is %v of the view's px wide, want the view's width", got.W*d.zoom())
 			}
 			x, y := d.Width()-10, 50*d.zoom()
-			if href, _ := d.Link(x, y); href != "https://example.com/far" {
+			if href, _ := d.Activate(x, y); href != "https://example.com/far" {
 				t.Errorf("at the table's right end the link is %q", href)
 			}
-			if href, _ := d.Link(d.Width()-110*d.zoom(), y); href == "https://example.com/far" {
+			if href, _ := d.Activate(d.Width()-110*d.zoom(), y); href == "https://example.com/far" {
 				t.Error("left of the last cell is its link")
 			}
 			if got := whole(t, d).RGBAAt(int(x), int(y)); got != blue {
@@ -271,7 +271,8 @@ func TestTextPastTheViewSelectsAndIsFocused(t *testing.T) {
 	if _, err := d.FocusNextLink(); err != nil {
 		t.Fatal(err)
 	}
-	if href, box, ok := d.FocusedLink(); !ok || href != "https://example.com/far" || math.Abs(box.X+box.W-d.Width()) > 1 {
+	box, ok := d.Focused()
+	if href, err := d.ActivateFocused(); !ok || err != nil || href != "https://example.com/far" || math.Abs(box.X+box.W-d.Width()) > 1 {
 		t.Errorf("the focused link is %q in %+v, want it at the line's end", href, box)
 	}
 	if err := d.SetSelectionColors(render.Color(0xff00ff00), 0); err != nil {

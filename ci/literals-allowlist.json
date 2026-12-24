@@ -88,7 +88,7 @@
   "notifications": {"packages": ["desktop/config", "desktop/portal/permissions"], "reason": "the bar module, the search source and a table of the permission store"},
   "offline": {"packages": ["desktop/config", "desktop/service/pulse", "mail/mailapi"], "reason": "the network icon, a sound device and a mail account"},
   "online": {"packages": ["lib/logind", "mail/mailapi"], "reason": "a login session and a mail account"},
-  "open": {"packages": ["desktop/config", "lib/wmipc", "login/internal/dm", "shell/service/launcheripc", "shell/shell/screenshot", "wm/internal/session"], "reason": "the control center's icon, a message to the launcher, an action after a screenshot, a call to the login daemon, two events of lys-wm and a message to the holder of its session"},
+  "open": {"packages": ["desktop/config", "desktop/htmlview", "lib/wmipc", "login/internal/dm", "shell/service/launcheripc", "shell/shell/screenshot", "wm/internal/session"], "reason": "the control center's icon, an attribute of HTML, a message to the launcher, an action after a screenshot, a call to the login daemon, two events of lys-wm and a message to the holder of its session"},
   "open-folder": {"packages": ["shell/shell/bar"], "reason": "an action after a recording and one after a screenshot, each the key of its own notification"},
   "open-meteo": {"packages": ["shell/service/weather"], "reason": "the setting that picks the provider and the name in the provider's errors"},
   "other": {"packages": ["desktop/i18n"], "reason": "a plural category of CLDR and a kind of clipboard entry"},

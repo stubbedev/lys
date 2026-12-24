@@ -31,9 +31,9 @@ type Config struct {
 	Invoke func(fn func())
 	// Log hears what could not be drawn.
 	Log *log.Logger
-	// OnAsWritten hears that the reader chose the colours the document is
-	// written in, or the theme's again, for a host that lays it out anew later.
-	OnAsWritten func(on bool)
+	// OnReading hears how the reader chose to read the document, for a host
+	// that lays it out anew later.
+	OnReading func(htmlview.Reading)
 	// Font labels the view's context menu.
 	Font render.Font
 }
@@ -268,12 +268,19 @@ func (v *View) PressEnd() {
 	v.input(v.doc.Release, v.hover)
 }
 
-// ClickAt opens the link a single press that did not drag landed on.
+// ClickAt activates what a single press that did not drag landed on.
 func (v *View) ClickAt(p widget.Point) {
 	if v.doc == nil || v.press.moved || v.press.clicks != 1 {
 		return
 	}
-	if href, ok := v.doc.Link(v.local(p)); ok {
+	v.activated(v.doc.Activate(v.local(p)))
+}
+
+func (v *View) activated(href string, err error) {
+	if err != nil {
+		v.cfg.Log.Printf("htmlwidget: %v", err)
+	}
+	if href != "" {
 		v.cfg.OnLink(href)
 	}
 }
@@ -305,8 +312,8 @@ func (v *View) restyled(changed bool, err error) {
 	}
 }
 
-// TrapTab moves the keyboard focus to the document's next link in
-// dir, and lets Tab move on past the last and Shift+Tab past the first.
+// TrapTab moves the keyboard focus to the document's next link or
+// summary in dir, and lets Tab move on past the last and Shift+Tab past the first.
 func (v *View) TrapTab(dir widget.FocusDirection) bool {
 	if v.doc == nil {
 		return false
@@ -320,16 +327,16 @@ func (v *View) TrapTab(dir widget.FocusDirection) bool {
 		v.cfg.Log.Printf("htmlwidget: %v", err)
 	}
 	v.Invalidate()
-	if _, box, ok := v.doc.FocusedLink(); ok {
+	if box, ok := v.doc.Focused(); ok {
 		widget.RevealRect(v, v.rect(box))
 	}
 	return on
 }
 
-// FocusRing goes around the focused link, else around the view.
+// FocusRing goes around what is focused in the document, else around the view.
 func (v *View) FocusRing() (render.Rect, render.Corners) {
 	if v.doc != nil {
-		if _, box, ok := v.doc.FocusedLink(); ok {
+		if box, ok := v.doc.Focused(); ok {
 			return v.rect(box), render.Corners{}
 		}
 	}
@@ -371,40 +378,43 @@ func (v *View) SelectAll() {
 }
 
 // OpenContextMenu opens the text menu of a text widget at, Copy and Select
-// All, with the choice of the document's own colours.
+// All, with the ways to read the document.
 func (v *View) OpenContextMenu(at widget.Point) {
 	if v.doc == nil {
 		return
 	}
-	written := v.doc.AsWritten()
-	widget.OpenTextMenu(v, v.cfg.Font, at, widget.MenuItem{
-		Kind: widget.ItemCheck, Label: shelllocale.T("message-original-colours"), Checked: written,
-		OnClick: func() { v.ShowAsWritten(!written) },
-	})
+	now := v.doc.Reading()
+	row := func(label string, checked bool, toggled htmlview.Reading) widget.MenuItem {
+		return widget.MenuItem{Kind: widget.ItemCheck, Label: shelllocale.T(label), Checked: checked, OnClick: func() { v.ReadAs(toggled) }}
+	}
+	rows := []widget.MenuItem{row("message-original-colours", now.AsWritten, htmlview.Reading{AsWritten: !now.AsWritten, FixedWidth: now.FixedWidth})}
+	if v.doc.HasPlainText() {
+		rows = append(rows, row("message-fixed-width", now.FixedWidth, htmlview.Reading{AsWritten: now.AsWritten, FixedWidth: !now.FixedWidth}))
+	}
+	widget.OpenTextMenu(v, v.cfg.Font, at, rows...)
 }
 
-// ShowAsWritten shows the document in the colours it is written in, or in the
-// theme's.
-func (v *View) ShowAsWritten(on bool) {
+// ReadAs has the document shown read as r.
+func (v *View) ReadAs(r htmlview.Reading) {
 	if v.doc == nil {
 		return
 	}
-	v.doc.ShowAsWritten(on)
-	if v.cfg.OnAsWritten != nil {
-		v.cfg.OnAsWritten(on)
+	v.doc.ReadAs(r)
+	if v.cfg.OnReading != nil {
+		v.cfg.OnReading(r)
 	}
 }
 
 // KeyAction takes focus, so a copy reads the view's selection: Enter
-// opens the focused link; with shift held the motion keys extend the selection as they do a text
+// activates what is focused in the document; with shift held the motion keys extend the selection as they do a text
 // area's, ctrl stepping by words and to the document's ends; the keys
 // themselves scroll the view's Page.
 func (v *View) KeyAction(a widget.KeyAction, mods widget.Mods) {
 	if v.doc == nil {
 		return
 	}
-	if href, _, ok := v.doc.FocusedLink(); ok && a == widget.KeyEnter {
-		v.cfg.OnLink(href)
+	if _, ok := v.doc.Focused(); ok && a == widget.KeyEnter {
+		v.activated(v.doc.ActivateFocused())
 		return
 	}
 	if mods&widget.ModShift == 0 {

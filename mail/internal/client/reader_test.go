@@ -429,13 +429,13 @@ func TestAMessageKeepsTheColoursChosenForIt(t *testing.T) {
 	r := hs.c.reader
 	asWritten := func(subject string) (on bool) {
 		hs.pickMessage(t, subject)
-		hs.run(func() { on = r.view.Document().AsWritten() })
+		hs.run(func() { on = r.view.Document().Reading().AsWritten })
 		return on
 	}
 	if asWritten("Message 1") {
 		t.Error("a message shows as written unasked")
 	}
-	hs.do(func() { r.view.ShowAsWritten(true) })
+	hs.do(func() { r.view.ReadAs(htmlview.Reading{AsWritten: true}) })
 	for i := range keptDisplays + 1 {
 		if subject := fmt.Sprintf("Message %d", i+2); asWritten(subject) {
 			t.Errorf("%q shows as written", subject)
@@ -444,9 +444,39 @@ func TestAMessageKeepsTheColoursChosenForIt(t *testing.T) {
 	if !asWritten("Message 1") {
 		t.Error("the message lost the colours chosen for it")
 	}
-	hs.do(func() { r.view.ShowAsWritten(false) })
+	hs.do(func() { r.view.ReadAs(htmlview.Reading{}) })
 	asWritten("Message 2")
 	if asWritten("Message 1") {
 		t.Error("the message does not go back to the theme's colours")
 	}
+}
+
+func TestALongQuoteStartsFoldedAndAClickOpensIt(t *testing.T) {
+	f := twoAccounts(t)
+	quote := strings.Repeat("> what was said\r\n", 30)
+	f.shown[3] = shownMail{raw: "Subject: Re: Compilers\r\n\r\nyes\r\n" + quote}
+	hs := newHarness(t, f)
+	hs.start()
+	hs.pickMessage(t, "Re: Compilers")
+	win := newFrameWindow(t, hs, 1200, 800)
+	view := hs.c.reader.view
+	shows := func() (text string) {
+		if err := view.Document().SelectAll(); err != nil {
+			t.Fatal(err)
+		}
+		text, _ = view.Document().SelectedText()
+		return text
+	}
+	hs.run(func() {
+		if text := shows(); strings.Contains(text, "what was said") || !strings.Contains(text, "yes") {
+			t.Errorf("the message starts as %q", text)
+		}
+		view.TrapTab(widget.FocusForward)
+		at, _ := view.FocusRing()
+		p := widget.Point{X: at.X + at.W/2, Y: at.Y + at.H/2}
+		view.PressAt(p)
+		view.PressEnd()
+		view.ClickAt(p)
+	})
+	win.settle(t, "the quote", func() bool { return strings.Contains(shows(), "what was said") })
 }

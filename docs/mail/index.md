@@ -83,6 +83,12 @@ size of its own has the desktop's. **Original Colors** in the menu of a right
 click on the message draws it on white in every color it is written in, and
 back; it holds for that message until the window closes. Quick Look has it too.
 
+The earlier messages quoted at the end of an answer start folded, behind three
+dots under it; a click on them, or Tab and Enter, opens and closes the quote.
+A quote of fewer than six lines, one with an answer below it and a forwarded
+message show whole. **Fixed Width** in the same menu sets the plain text of a
+message in the monospace font. Both are in Quick Look too.
+
 A picture wider than the pane is fitted to it. A message laid out wider than
 the pane, as some newsletters are, is drawn smaller to fit, down to 70% of its
 size; what reaches past the pane even so is scrolled to sideways: with two

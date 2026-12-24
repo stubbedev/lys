@@ -5,3 +5,4 @@ message-notice-cut = Este mensaje continúa; solo se muestra el principio
 message-notice-empty = Este mensaje no tiene texto
 message-notice-text-only = No se pudo mostrar el diseño de este mensaje; este es el principio de su texto
 message-original-colours = Colores originales
+message-fixed-width = Ancho fijo
