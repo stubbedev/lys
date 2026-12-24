@@ -124,31 +124,42 @@ func NewDeclaration(name string, t *css.Tokens, lo, hi int, important bool) (*De
 }
 
 // FromNode builds a declaration from a declaration node of a parsed sheet.
-func FromNode(s *css.Sheet, n int) (*Declaration, bool) {
+func FromNode(s *css.Sheet, n int, dialect Dialect) (*Declaration, bool) {
 	nd := &s.Nodes[n]
 	if nd.Kind != css.NodeDeclaration {
 		return nil, false
 	}
+	name, important := s.NodeName(n), nd.Flags&css.NodeImportant != 0
+	t := s.Tokens
 	lo, hi := s.DeclValue(n)
-	return NewDeclaration(s.NodeName(n), s.Tokens, lo, hi, nd.Flags&css.NodeImportant != 0)
+	if dialect == QuirkyDialect {
+		if text, ok := standardValue(css.ASCIILower(name), t, lo, hi); ok {
+			q, err := css.Tokenize(text, nil)
+			if err != nil {
+				return nil, false
+			}
+			t, lo, hi = q, 0, q.Len()
+		}
+	}
+	return NewDeclaration(name, t, lo, hi, important)
 }
 
 // ParseInline parses the text of a style attribute and returns its valid
 // declarations in source order.
-func ParseInline(src string) []*Declaration {
+func ParseInline(src string, dialect Dialect) []*Declaration {
 	s, err := css.ParseDeclarationList(src, nil)
 	if err != nil {
 		return nil
 	}
-	return Declarations(s, css.Root)
+	return Declarations(s, css.Root, dialect)
 }
 
 // Declarations returns the valid declarations that are direct children of node
 // n (the root of a declaration list, or a style rule), in source order.
-func Declarations(s *css.Sheet, n int) []*Declaration {
+func Declarations(s *css.Sheet, n int, dialect Dialect) []*Declaration {
 	var out []*Declaration
 	for c := range s.Children(n) {
-		if d, ok := FromNode(s, c); ok {
+		if d, ok := FromNode(s, c, dialect); ok {
 			out = append(out, d)
 		}
 	}

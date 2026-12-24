@@ -272,6 +272,21 @@ func userAgentSets(scripting bool) (std, quirks *ruleSet) {
 	return uaSets[i][0], uaSets[i][1]
 }
 
+// dialect is the value syntax of the document's author sheets and style
+// attributes.
+func (d *Document) dialect() style.Dialect {
+	if d.quirks == Quirks {
+		return style.QuirkyDialect
+	}
+	return style.StandardDialect
+}
+
+func (g *gather) newAuthorSet() *ruleSet {
+	set := newRuleSet(OriginAuthor)
+	set.maxLayers, set.dialect = g.lim.layers, g.doc.dialect()
+	return set
+}
+
 // run reads the document's style sources and builds the rule sets.
 func (g *gather) run() {
 	d := g.doc
@@ -309,15 +324,13 @@ func (g *gather) run() {
 	}
 	g.user.finish()
 
-	g.author = newRuleSet(OriginAuthor)
-	g.author.maxLayers = g.lim.layers
+	g.author = g.newAuthorSet()
 	g.cur = g.author
 	for n := range d.shadowIncluding() {
 		r := n.rec()
 		if r.kind == ShadowRootNode {
 			g.shadowTree++
-			set := newRuleSet(OriginAuthor)
-			set.maxLayers = g.lim.layers
+			set := g.newAuthorSet()
 			set.root, set.tree = n.id, g.shadowTree
 			g.shadowSets = append(g.shadowSets, set)
 			g.cur = set

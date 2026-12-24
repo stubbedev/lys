@@ -64,10 +64,10 @@ func (c Change) InlineStyle() []StyleDelta {
 		}
 		var oldD, newD []styleProp
 		if a.HadOld {
-			oldD = inlineProps(a.Old)
+			oldD = inlineProps(a.Old, c.Node.doc.dialect())
 		}
 		if a.HasNew {
-			newD = inlineProps(a.New)
+			newD = inlineProps(a.New, c.Node.doc.dialect())
 		}
 		var out []StyleDelta
 		for _, n := range newD {
@@ -99,9 +99,9 @@ type styleProp struct{ name, value string }
 
 // inlineProps parses a style attribute into one entry per property: the last
 // valid declaration of it, in order of first appearance.
-func inlineProps(src string) []styleProp {
+func inlineProps(src string, dialect style.Dialect) []styleProp {
 	var out []styleProp
-	for _, d := range style.ParseInline(src) {
+	for _, d := range style.ParseInline(src, dialect) {
 		v := d.Text()
 		if d.Important {
 			v += " !important"

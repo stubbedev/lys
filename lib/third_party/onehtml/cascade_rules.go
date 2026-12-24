@@ -160,13 +160,14 @@ type entry struct {
 
 // ruleSet is the rules of one origin with an index by the rightmost compound.
 type ruleSet struct {
-	origin Origin
-	rules  []*rule
-	layers *layerNode
-	nlayer int
-	order  int32
-	kfs    []*kfRule // @keyframes rules in order of appearance
-	pts    []*ptRule // @position-try rules in order of appearance
+	origin  Origin
+	dialect style.Dialect // of the sheets the set is built from
+	rules   []*rule
+	layers  *layerNode
+	nlayer  int
+	order   int32
+	kfs     []*kfRule // @keyframes rules in order of appearance
+	pts     []*ptRule // @position-try rules in order of appearance
 	// maxLayers bounds nlayer; layerOver records that a layer was refused.
 	maxLayers int
 	layerOver bool
@@ -296,8 +297,8 @@ func (g *gather) rulesFull() bool {
 
 // declaration builds the declaration of a declaration node, or reports false
 // for one that is invalid or that the caller's filter refuses.
-func (g *gather) declaration(sh *css.Sheet, n int) (*style.Declaration, bool) {
-	d, ok := style.FromNode(sh, n)
+func (g *gather) declaration(sh *css.Sheet, n int, dialect style.Dialect) (*style.Declaration, bool) {
+	d, ok := style.FromNode(sh, n, dialect)
 	if ok && g.cfg != nil && g.cfg.filter != nil && !g.cfg.filter(d.Name(), d.Text()) {
 		return nil, false
 	}
@@ -593,7 +594,7 @@ func (b *builder) block(n int, parent *selector.List, layer *layerNode, depth in
 		switch b.sh.Nodes[c].Kind {
 		case css.NodeDeclaration:
 			if parent != nil {
-				if d, ok := b.g.declaration(b.sh, c); ok {
+				if d, ok := b.g.declaration(b.sh, c, b.set.dialect); ok {
 					run = append(run, d)
 				}
 			}
@@ -648,7 +649,7 @@ func (b *builder) styleRule(n int, parent *selector.List, layer *layerNode, dept
 	for c := range sh.Children(n) {
 		switch sh.Nodes[c].Kind {
 		case css.NodeDeclaration:
-			if d, ok := b.g.declaration(sh, c); ok {
+			if d, ok := b.g.declaration(sh, c, b.set.dialect); ok {
 				run = append(run, d)
 			}
 		case css.NodeQualifiedRule:

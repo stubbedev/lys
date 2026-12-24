@@ -1458,16 +1458,9 @@ func (s *Style) clipValue(v value) (string, bool) {
 			args = append(args, "auto")
 			continue
 		}
-		r, ok, _ := s.numeric(inner)
-		if !ok {
-			if inner.kind() == css.Number && inner.t.Number(inner.i) == 0 {
-				inner.i++
-				args = append(args, "0px")
-				continue
-			}
-			return "", false
-		}
-		if r.kind != dkLen || r.hasPct {
+		r, ok, calculated := s.numeric(inner)
+		zero := r.kind == dkNum && r.v == 0 && !calculated
+		if !ok || !zero && r.kind != dkLen || r.hasPct {
 			return "", false
 		}
 		args = append(args, pxString(finite(r.v)))

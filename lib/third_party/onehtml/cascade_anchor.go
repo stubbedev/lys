@@ -83,7 +83,7 @@ func (b *builder) positionTry(n int, layer *layerNode) {
 		if sh.Nodes[d].Kind != css.NodeDeclaration {
 			continue
 		}
-		dec, ok := style.FromNode(sh, d)
+		dec, ok := style.FromNode(sh, d, b.set.dialect)
 		if !ok || dec.Important || dec.Custom != "" || !positionTryAllowed(dec.Name()) {
 			continue
 		}

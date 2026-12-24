@@ -67,3 +67,13 @@ table with a `bordercolor` have plain lines of its colour, as browsers
 draw them (#1182). `Node.Table` and `Node.PlainBorders` say so to
 `onerender`; `restyle.go` restyles the cells when either attribute
 changes.
+
+### Values of quirks mode
+
+`internal/style/quirks.go`: the author sheets and style attributes of a
+quirks-mode document take a length without a unit and a hex colour
+without its hash, for the properties the Quirks Mode Standard lists
+(#1183). The declaration keeps the standard value, so nothing after the
+parser knows of the quirk. A value with a `var()` is read as in standards
+mode. `clipValue` in `typed.go` takes a zero without a unit in every
+mode, so `clip:rect(0,0,0,0)` hides its box.

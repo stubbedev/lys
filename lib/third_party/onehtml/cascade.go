@@ -812,7 +812,7 @@ func (e *engine) inlineEntries(n Node, out []sentry, ctxNormal, ctxImportant int
 	e.mu.Lock()
 	ds, ok := e.inline[text]
 	if !ok {
-		ds = style.ParseInline(text)
+		ds = style.ParseInline(text, n.doc.dialect())
 		if f := e.cfg.filter; f != nil {
 			ds = slices.DeleteFunc(ds, func(d *style.Declaration) bool { return !f(d.Name(), d.Text()) })
 		}

@@ -116,7 +116,7 @@ func (b *builder) keyframes(n int, prefixed bool, layer *layerNode) {
 		var blk KeyframeBlock
 		for d := range sh.Children(c) {
 			if sh.Nodes[d].Kind == css.NodeDeclaration {
-				blk.addDeclaration(sh, d)
+				blk.addDeclaration(sh, d, b.set.dialect)
 			}
 		}
 		for _, off := range offsets {
@@ -181,9 +181,9 @@ func keyframeSelectors(t *css.Tokens, sh *css.Sheet, n int) ([]float64, bool) {
 // addDeclaration adds declaration node d of a keyframe block: its own timing
 // function and composition are kept apart, other animation properties and
 // !important declarations are ignored, and invalid ones were never valid.
-func (b *KeyframeBlock) addDeclaration(sh *css.Sheet, d int) {
+func (b *KeyframeBlock) addDeclaration(sh *css.Sheet, d int, dialect style.Dialect) {
 	name := css.ASCIILower(sh.NodeName(d))
-	dec, ok := style.FromNode(sh, d)
+	dec, ok := style.FromNode(sh, d, dialect)
 	if ok && !dec.Important && dec.Custom != "" {
 		// Kept apart: only a registered custom property can animate, and
 		// which ones are registered is known when an element resolves.
