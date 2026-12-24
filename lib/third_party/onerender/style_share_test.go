@@ -47,6 +47,19 @@ func TestACellThatSetsTheDefaultPaddingKeepsIt(t *testing.T) {
 	}
 }
 
+func TestAnElementOfNoLanguageDoesNotShareTheStyleOfOneThatInherits(t *testing.T) {
+	const inherits, none, own = `<p>text`, `<p lang="">text`, `<p lang=ko>text`
+	languages := map[string]string{inherits: "ja", none: "", own: "ko"}
+	for _, paragraphs := range [][]string{{inherits, none, own, inherits, none, own}, {none, inherits, none, inherits}} {
+		p := shareTestPage(t, `<div lang=ja>`+strings.Join(paragraphs, "")+`</div>`)
+		for i, st := range stylesOf(p, "p") {
+			if want := languages[paragraphs[i]]; st.Lang != want {
+				t.Errorf("paragraph %d, %s, is in the language %q, want %q", i, paragraphs[i], st.Lang, want)
+			}
+		}
+	}
+}
+
 // A message is tables in tables, and a style is several kilobytes.
 func TestElementsThatLookTheSameShareAStyle(t *testing.T) {
 	const row = `<table width=600 cellpadding=0 align=center style="margin:0;padding:4px"><tr><td style="color:#333"><center><font color=red>` +

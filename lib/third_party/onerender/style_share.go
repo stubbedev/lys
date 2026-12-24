@@ -70,6 +70,7 @@ func (p *Page) classOf(n onehtml.Node, cs *onehtml.ComputedStyle) (id uint32, tm
 	kb = append(kb, n.Name()...)
 	kb = append(kb, 0)
 	if a, ok := n.Attribute("lang"); ok {
+		kb = append(kb, 1) // an empty language is not the parent's
 		kb = append(kb, a.Value()...)
 	}
 	sheetRel, bevelled := false, false
