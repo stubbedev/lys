@@ -141,7 +141,7 @@ func Open(cfg Config) (*Index, error) {
 	if err != nil {
 		return nil, err
 	}
-	shots, err := fsd.New()
+	shots, err := fsd.New(fsd.WithKinds(fsd.Create, fsd.Delete, fsd.CloseWrite))
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("contentindex: watch the screenshot folders: %w", err), store.Close())
 	}
@@ -211,7 +211,8 @@ func (ix *Index) notify() {
 }
 
 // followShots reads the screenshot folders again whenever their watch
-// sees them change.
+// sees a screenshot made, removed, or closed after writing, so one being
+// written is read once it is whole.
 func (ix *Index) followShots(ctx context.Context, events <-chan fsd.Event, errs <-chan error) {
 	for {
 		select {

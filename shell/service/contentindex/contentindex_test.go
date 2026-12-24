@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/fsd"
 
@@ -203,6 +204,36 @@ func TestScreenshotsAreReadOnceAndFoundByTheirText(t *testing.T) {
 	ix.until(t, Shots, "invoice", filepath.Join(shots, "Screenshot 2.png"))
 	if got := ix.paths(t, Files, "invoice"); len(got) != 0 {
 		t.Errorf("screenshots were found as files: %v", got)
+	}
+}
+
+// A screenshot is read when it is made and once its writer closed it,
+// never for a write in between.
+func TestAScreenshotIsReadAgainOnceItsWriterClosedIt(t *testing.T) {
+	shots := t.TempDir()
+	ix := openTestIndex(t, Config{ShotDirs: []string{shots}})
+	shot := filepath.Join(shots, "Screenshot 1.png")
+	f, err := os.Create(shot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waittest.Until(t, func() bool { return ix.read.readsOf(shot) == 1 }, "the made screenshot to be read")
+	if _, err := f.WriteString("shot:Invoice"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if n := ix.read.readsOf(shot); n != 1 {
+		t.Errorf("a write to a screenshot still open read it %d times, want only when it was made", n)
+	}
+	if _, err := f.WriteString(" 2042 total"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	ix.until(t, Shots, "total", shot)
+	if n := ix.read.readsOf(shot); n != 2 {
+		t.Errorf("the screenshot was read %d times, want when made and once closed", n)
 	}
 }
 
