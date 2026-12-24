@@ -109,6 +109,9 @@ func TestExcerptReadsATruncatedMessage(t *testing.T) {
 	if got := Excerpt([]byte("Content-Type: image/png\r\n\r\n\x89PNG")); got != "" {
 		t.Fatalf("excerpt of an image %q", got)
 	}
+	if got := Excerpt([]byte("\r\n  one\r\n> two\u00a0 \r\n\r\nthree\r\n")); got != "one\n> two\n\nthree" {
+		t.Fatalf("excerpt of four lines %q", got)
+	}
 	long := Excerpt([]byte("\r\n" + strings.Repeat("word ", MaxExcerpt)))
 	if utf8.RuneCountInString(long) > MaxExcerpt {
 		t.Fatalf("an excerpt of %d runes", utf8.RuneCountInString(long))

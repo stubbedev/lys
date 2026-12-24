@@ -149,6 +149,7 @@ var migrations = []migration{
 	// expunged nor what was read before it. A folder that knows no modseq is
 	// compared with the server in full, once.
 	{schema: `UPDATE folders SET highestmodseq = 0;`},
+	{fill: clearSnippets},
 }
 
 func (m migration) apply(tx *sql.Tx) error {

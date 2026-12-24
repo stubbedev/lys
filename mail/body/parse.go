@@ -487,6 +487,8 @@ func contentID(v string) string {
 	return strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(v), "<"), ">")
 }
 
+// Excerpt is the beginning of what a message says, for the search and the
+// list, each line of it on one line, "" for a message that cannot be read.
 func Excerpt(raw []byte) string {
 	w, _, err := walk(raw, nil)
 	if err != nil {
@@ -496,5 +498,19 @@ func Excerpt(raw []byte) string {
 	if err != nil {
 		return ""
 	}
-	return envelope.Text(text, MaxExcerpt)
+	var b strings.Builder
+	left := MaxExcerpt
+	for line := range strings.SplitSeq(text, "\n") {
+		if b.Len() > 0 {
+			b.WriteByte('\n')
+			left--
+		}
+		if left <= 0 {
+			break
+		}
+		said := envelope.Text(line, left)
+		b.WriteString(said)
+		left -= utf8.RuneCountInString(said)
+	}
+	return strings.TrimRight(b.String(), "\n")
 }

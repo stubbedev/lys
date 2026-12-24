@@ -21,7 +21,6 @@ import (
 const (
 	fetchChunk   = 100
 	MaxUnseen    = 5000
-	snippetRunes = 200
 	excerptBytes = body.MaxExcerptInput - header.MaxHeader/4
 )
 
@@ -498,7 +497,7 @@ func (c *conn) fetchMessages(ctx context.Context, f store.Folder, set imap.NumSe
 			Flags:       flagsOf(b.Flags),
 			Size:        b.RFC822Size,
 			Envelope:    envelope.FromIMAP(b.Envelope, b.InternalDate, b.FindBodySection(headerSection)),
-			Snippet:     envelope.Text(excerpts[i], snippetRunes),
+			Snippet:     body.Snippet(excerpts[i]),
 			Text:        excerpts[i],
 			Attachments: carriesFiles(b.BodyStructure),
 		}

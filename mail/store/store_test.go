@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -633,6 +634,8 @@ func TestEveryQueryUsesItsIndexAtMailboxSize(t *testing.T) {
 		{"address top", addressTopSQL, []any{10}, []string{"SCAN addresses USING INDEX addresses_by_rank"}},
 		{"address find", addressFindSQL, []any{"s12", "s123", "s123\U0010FFFF", 80}, []string{"SEARCH k USING COVERING INDEX address_keys_by_rank (prefix=?)", "SEARCH a USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"address fill page", fillPageSQL, []any{0, fillPage}, []string{"SEARCH m USING INTEGER PRIMARY KEY (rowid>?)", "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"snippet page", snippetPageSQL, []any{0, fillPage}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid>?)"}},
+		{"snippet set", snippetSetSQL, []any{`[{"ID":1,"Snippet":"x"}]`}, []string{"SCAN u VIRTUAL TABLE INDEX", "SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"address uses trigger", `UPDATE addresses SET sent = sent + 1 WHERE id = 1`, nil, []string{"SEARCH addresses USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"address rank trigger", `UPDATE address_keys SET sent = 1, received = 1 WHERE address = 1`, nil, []string{"SEARCH address_keys USING PRIMARY KEY (address=?)"}},
 		{"address left trigger", `SELECT 1 FROM address_uses WHERE address = 1`, nil, []string{"SEARCH address_uses USING PRIMARY KEY (address=?)"}},
@@ -951,6 +954,54 @@ func TestOpeningAnOlderStoreRecordsItsAddresses(t *testing.T) {
 	t.Cleanup(func() { _ = s.Close() })
 	if got := lookup(t, s, "love"); len(got) != 1 || got[0].Addr != "ada@example.org" {
 		t.Fatalf("after migrating: %+v", got)
+	}
+}
+
+func TestAnOlderStoresSnippetsLoseWhatNobodySees(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mail.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := folderOf(t, s, "work", "INBOX")
+	filled := message(1, 0, "")
+	filled.Snippet = "Short preview" + strings.Repeat("\u00a0\u200c", 80)
+	msgs := []NewMessage{filled}
+	for uid := range UID(fillPage) {
+		msgs = append(msgs, message(uid+2, 0, ""))
+	}
+	last := message(fillPage+2, 0, "")
+	last.Snippet = "\u200bHello"
+	add(t, s, f, append(msgs, last)...)
+	if _, err := s.write.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, slices.IndexFunc(migrations, func(m migration) bool { return m.schema == "" }))); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	got := map[string]int{}
+	rows, err := s.read.Query(`SELECT snippet, count(*) FROM messages GROUP BY snippet`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var text string
+		var n int
+		if err := rows.Scan(&text, &n); err != nil {
+			t.Fatal(err)
+		}
+		got[text] = n
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]int{"Short preview": 1, "Hello": 1, "snippet": fillPage}; !maps.Equal(got, want) {
+		t.Errorf("the snippets are %v, want %v", got, want)
 	}
 }
 

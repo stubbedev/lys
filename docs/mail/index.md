@@ -433,8 +433,9 @@ other. A folder in `watch` is synced whatever its name. lys-mail fetches, for
 each, the newest `initial-fetch` envelopes first, then every unread message
 older than them (up to 5000), so a folder's unread count is the server's. Each message's
 envelope, flags, `References` and the first 48 KiB of its text are fetched in
-one round trip; the text is read by the body parser for a snippet and the
-search index.
+one round trip; the text is read by the body parser for the search index and
+a snippet: what the sender wrote, without the characters nobody sees, what they
+quote, rules, addresses in brackets and their signature.
 
 `INBOX` and the `watch` folders each keep a connection in IDLE, so new mail,
 flag changes and expunges arrive as they happen. The other folders are synced

@@ -79,22 +79,59 @@ func Text(s string, limit int) string {
 	return b.String()
 }
 
+// Seen is s without the characters nobody sees. The joiners stay between two
+// letters or two emoji, where a script is spelled and an emoji made with
+// them, and so do the tags of a flag; the blank letters of Braille and Hangul
+// are spaces.
+func Seen(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	var last, joiner rune
+	for _, r := range s {
+		switch {
+		case unicode.Is(unicode.Join_Control, r):
+			joiner = r
+			continue
+		case unicode.Is(blankLetters, r):
+			r = ' '
+		case unicode.Is(flagTags, r):
+			if !unicode.Is(unicode.So, last) {
+				continue
+			}
+			b.WriteRune(r)
+			continue
+		case r == combiningGraphemeJoiner || unicode.Is(unicode.Cf, r) && !unicode.Is(unicode.Prepended_Concatenation_Mark, r):
+			continue
+		}
+		if joiner != 0 && joins(last) && joins(r) {
+			b.WriteRune(joiner)
+		}
+		b.WriteRune(r)
+		last, joiner = r, 0
+	}
+	return b.String()
+}
+
+const combiningGraphemeJoiner = '\u034f'
+
+var (
+	blankLetters = &unicode.RangeTable{R16: []unicode.Range16{{Lo: 0x115f, Hi: 0x1160, Stride: 1}, {Lo: 0x2800, Hi: 0x2800, Stride: 1}, {Lo: 0x3164, Hi: 0x3164, Stride: 1}, {Lo: 0xffa0, Hi: 0xffa0, Stride: 1}}}
+	flagTags     = &unicode.RangeTable{R32: []unicode.Range32{{Lo: 0xe0020, Hi: 0xe007f, Stride: 1}}}
+)
+
+// joins reports a character a joiner acts on: a letter with its marks, or an
+// emoji with its skin tone and variation selector.
+func joins(r rune) bool { return unicode.In(r, unicode.L, unicode.M, unicode.So, unicode.Sk) }
+
 // FileName is the name an attachment is shown and saved under: the last
 // element of name, whichever system's separators it holds, without the
-// characters nobody sees, which could make it read as another. The joiners
-// some scripts are spelled with stay.
+// characters nobody sees, which could make it read as another.
 func FileName(name string) string {
-	seen := strings.Map(func(r rune) rune {
-		if unicode.Is(unicode.Cf, r) && !unicode.In(r, unicode.Join_Control, unicode.Prepended_Concatenation_Mark) {
-			return -1
-		}
-		return r
-	}, name[strings.LastIndexAny(name, `/\`)+1:])
-	return Text(seen, maxFileName)
+	return Text(Seen(name[strings.LastIndexAny(name, `/\`)+1:]), maxFileName)
 }
 
 func address(name, addr string) (Address, bool) {
-	if addr == "" || len(addr) > maxAddrLen || !utf8.ValidString(addr) || strings.ContainsFunc(addr, func(r rune) bool { return r <= ' ' || r == 0x7f || r == '<' || r == '>' }) {
+	if addr == "" || len(addr) > MaxAddress || !utf8.ValidString(addr) || strings.ContainsFunc(addr, func(r rune) bool { return r <= ' ' || r == 0x7f || r == '<' || r == '>' }) {
 		return Address{}, false
 	}
 	return Address{Name: Text(name, maxName), Addr: addr}, true

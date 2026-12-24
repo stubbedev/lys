@@ -260,8 +260,8 @@ func TestTheTextOfAPageNeedsNoClosedHead(t *testing.T) {
 	for name, c := range map[string]struct{ doc, want string }{
 		"no end tag":      {"<html><head><title>T</title><body><p>The first line.</p></body>", "The first line."},
 		"no start tag":    {"<title>T</title><style>p{}</style><p>The first line.", "The first line."},
-		"a script inside": {"<p>one<script>two()</script><p>three<template>four</template>", "one three"},
-		"a closed break":  {"one<br/>two", "one two"},
+		"a script inside": {"<p>one<script>two()</script><p>three<template>four</template>", "one\n\nthree"},
+		"a closed break":  {"one<br/>two", "one\ntwo"},
 	} {
 		if got := Excerpt([]byte("Content-Type: text/html\r\n\r\n" + c.doc)); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
