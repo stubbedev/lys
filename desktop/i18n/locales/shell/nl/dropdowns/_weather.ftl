@@ -30,6 +30,7 @@ dropdown-weather-error-title = Kan weer niet laden
 dropdown-weather-error-api-key = { $provider } vereist een API-sleutel.
 dropdown-weather-error-key-variable = { $provider } vereist een API-sleutel, maar de omgevingsvariabele { $variable } is niet ingesteld.
 dropdown-weather-error-key-refused = { $provider } heeft de API-sleutel geweigerd.
+dropdown-weather-error-quota = { $provider }: het quotum van de API-sleutel is opgebruikt.
 dropdown-weather-coordinates = { $latitude }°, { $longitude }°
 dropdown-weather-error-network = Kan de weerdienst niet bereiken.
 dropdown-weather-error-rate-limit = Te veel verzoeken. Probeer het later opnieuw.

@@ -83,7 +83,7 @@ func (p *Providers) fetchOpenMeteo(ctx context.Context, place geo.Place, now tim
 		"forecast_days":    {"7"},
 	}
 	var data openMeteoResponse
-	if err := p.getJSON(ctx, api{openMeteoProvider, p.openMeteo, openAccess}, query, &data); err != nil {
+	if err := p.getJSON(ctx, api{provider: openMeteoProvider, endpoint: p.openMeteo}, query, &data); err != nil {
 		return nil, err
 	}
 	return parseOpenMeteo(&data, place, now)

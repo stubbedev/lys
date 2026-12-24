@@ -40,6 +40,7 @@ dropdown-weather-error-title = Impossible de charger la météo
 dropdown-weather-error-api-key = { $provider } nécessite une clé API.
 dropdown-weather-error-key-variable = { $provider } nécessite une clé API, mais la variable d’environnement { $variable } n’est pas définie.
 dropdown-weather-error-key-refused = { $provider } a refusé la clé API.
+dropdown-weather-error-quota = { $provider } : le quota de la clé API est épuisé.
 dropdown-weather-coordinates = { $latitude }°, { $longitude }°
 dropdown-weather-error-network = Impossible de joindre le service météo.
 dropdown-weather-error-rate-limit = Trop de requêtes. Réessayez plus tard.

@@ -15,6 +15,7 @@ const (
 	ErrAPIKeyMissing
 	ErrKeyVariableUnset
 	ErrKeyRefused
+	ErrQuotaUsed
 	ErrNetwork
 	ErrRateLimited
 )
@@ -43,7 +44,7 @@ func (e *Error) Unwrap() error { return e.cause }
 
 // Retryable reports whether a fetch is retried: transport failures, server
 // errors, and rate limits are retried; parse and key errors
-// are not.
+// are not, nor is a quota that is used up for days.
 func (e *Error) Retryable() bool {
 	switch e.Kind {
 	case ErrNetwork, ErrRateLimited:
@@ -76,6 +77,10 @@ func apiKeyMissing(provider string) *Error {
 
 func keyRefused(provider string, status int) *Error {
 	return &Error{Kind: ErrKeyRefused, Provider: provider, Status: status, msg: fmt.Sprintf("%s refused the API key with HTTP %d", provider, status)}
+}
+
+func quotaUsed(provider string) *Error {
+	return &Error{Kind: ErrQuotaUsed, Provider: provider, msg: "the API key has no calls left at " + provider}
 }
 
 func keyVariableUnset(provider, variable string) *Error {

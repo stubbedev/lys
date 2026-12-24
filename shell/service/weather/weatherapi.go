@@ -2,6 +2,7 @@ package weather
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"strconv"
 	"strings"
@@ -73,12 +74,29 @@ type waResponse struct {
 	} `json:"forecast"`
 }
 
+// The codes of WeatherAPI's 403 for a key that works and has no calls left:
+// the month's quota, and the cap its owner gave it.
+// https://www.weatherapi.com/docs/error-codes/
+const (
+	waQuotaUsed = 2007
+	waCapUsed   = 2011
+)
+
+func waExhausted(body []byte) bool {
+	var reply struct {
+		Error struct {
+			Code int `json:"code"`
+		} `json:"error"`
+	}
+	return json.Unmarshal(body, &reply) == nil && (reply.Error.Code == waQuotaUsed || reply.Error.Code == waCapUsed)
+}
+
 // fetchWeatherAPI fetches from WeatherAPI.com: seven days, no air quality or
 // alerts.
 func (p *Providers) fetchWeatherAPI(ctx context.Context, key string, place geo.Place, now time.Time) (*Weather, error) {
 	query := url.Values{"key": {key}, "q": {place.Coordinates().String()}, "days": {"7"}, "aqi": {"no"}, "alerts": {"no"}}
 	var data waResponse
-	if err := p.getJSON(ctx, api{weatherAPIProvider, p.weatherAPI, keyedAccess}, query, &data); err != nil {
+	if err := p.getJSON(ctx, api{provider: weatherAPIProvider, endpoint: p.weatherAPI, access: keyedAccess, exhausted: waExhausted}, query, &data); err != nil {
 		return nil, err
 	}
 	return parseWeatherAPI(&data, place, now)

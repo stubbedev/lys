@@ -101,6 +101,8 @@ func weatherErrorText(st weather.Status) string {
 		return i18n.T("dropdown-weather-error-key-variable", i18n.Str("provider", st.Provider), i18n.Str("variable", st.Variable))
 	case weather.ErrKeyRefused:
 		return i18n.T("dropdown-weather-error-key-refused", i18n.Str("provider", st.Provider))
+	case weather.ErrQuotaUsed:
+		return i18n.T("dropdown-weather-error-quota", i18n.Str("provider", st.Provider))
 	case weather.ErrNetwork:
 		return i18n.T("dropdown-weather-error-network")
 	case weather.ErrRateLimited:

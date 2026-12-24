@@ -35,7 +35,7 @@ func (p *Providers) Geocode(ctx context.Context, name, language string) (geo.Pla
 		query.Set("language", language)
 	}
 	var data geocodingResponse
-	if err := p.getJSON(ctx, api{geocodingProvider, p.geocoding, openAccess}, query, &data); err != nil {
+	if err := p.getJSON(ctx, api{provider: geocodingProvider, endpoint: p.geocoding}, query, &data); err != nil {
 		return geo.Place{}, err
 	}
 	if len(data.Results) == 0 {

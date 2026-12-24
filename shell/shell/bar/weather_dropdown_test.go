@@ -146,6 +146,9 @@ func TestWeatherErrorTextNamesTheCause(t *testing.T) {
 	if got := weatherErrorText(weather.Status{Kind: weather.Failed, Error: weather.ErrKeyRefused, Provider: "weatherapi"}); got != i18n.T("dropdown-weather-error-key-refused", i18n.Str("provider", "weatherapi")) {
 		t.Errorf("a refused key = %q", got)
 	}
+	if got := weatherErrorText(weather.Status{Kind: weather.Failed, Error: weather.ErrQuotaUsed, Provider: "weatherapi"}); got != i18n.T("dropdown-weather-error-quota", i18n.Str("provider", "weatherapi")) {
+		t.Errorf("a quota used up = %q", got)
+	}
 	if got := weatherErrorText(weather.Status{Kind: weather.Failed, Error: weather.ErrNetwork}); got != i18n.T("dropdown-weather-error-network") {
 		t.Errorf("network = %q", got)
 	}

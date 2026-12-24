@@ -49,10 +49,13 @@ type api struct {
 	provider string
 	endpoint string
 	access   access
+	// exhausted tells a key without calls left from a refused one, by the
+	// body of a 403; nil for an API that answers 429 to it.
+	exhausted func(body []byte) bool
 }
 
 // getJSON GETs a's endpoint with query and decodes the reply into into.
-// A keyed API's 401/403 reports ErrKeyRefused. 429 is a rate limit,
+// A keyed API's 401/403 reports ErrKeyRefused, or ErrQuotaUsed. 429 is a rate limit,
 // any other non-2xx a status error.
 func (p *Providers) getJSON(ctx context.Context, a api, query url.Values, into any) error {
 	provider, u := a.provider, a.endpoint
@@ -68,17 +71,19 @@ func (p *Providers) getJSON(ctx context.Context, a api, query url.Values, into a
 		return httpError(provider, err)
 	}
 	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return httpError(provider, err)
+	}
 	switch {
+	case resp.StatusCode == http.StatusForbidden && a.exhausted != nil && a.exhausted(body):
+		return quotaUsed(provider)
 	case a.access == keyedAccess && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden):
 		return keyRefused(provider, resp.StatusCode)
 	case resp.StatusCode == http.StatusTooManyRequests:
 		return rateLimited(provider)
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
 		return statusError(provider, resp.StatusCode)
-	}
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return httpError(provider, err)
 	}
 	if err := json.Unmarshal(body, into); err != nil {
 		return parseError(provider, err.Error())

@@ -212,11 +212,33 @@ func TestHTTPStatusesMapToTheirErrors(t *testing.T) {
 		{401, openAccess, ErrOther, false},
 	} {
 		url := serveJSON(t, tc.status, `{}`, nil)
-		err := At(url).getJSON(context.Background(), api{"p", url, tc.access}, nil, &struct{}{})
+		err := At(url).getJSON(context.Background(), api{provider: "p", endpoint: url, access: tc.access}, nil, &struct{}{})
 		var e *Error
 		if !errors.As(err, &e) || e.Kind != tc.kind || e.Retryable() != tc.retryable {
 			t.Errorf("status %d access %v: err = %v (kind %v retryable %v)", tc.status, tc.access, err, e.Kind, e.Retryable())
 		}
+	}
+}
+
+func TestWeatherAPITellsAUsedQuotaFromARefusedKey(t *testing.T) {
+	for name, tc := range map[string]struct {
+		status int
+		body   string
+		want   ErrorKind
+	}{
+		"month's quota used": {403, `{"error":{"code":2007,"message":"API key has exceeded calls per month quota."}}`, ErrQuotaUsed},
+		"own cap reached":    {403, `{"error":{"code":2011,"message":"cap"}}`, ErrQuotaUsed},
+		"key disabled":       {403, `{"error":{"code":2008,"message":"API key has been disabled."}}`, ErrKeyRefused},
+		"key invalid":        {401, `{"error":{"code":2006,"message":"API key provided is invalid"}}`, ErrKeyRefused},
+		"no reason given":    {403, `<html>`, ErrKeyRefused},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := At(serveJSON(t, tc.status, tc.body, nil)).fetchWeatherAPI(t.Context(), "k3y", testPlace(t, ""), time.Now())
+			var e *Error
+			if !errors.As(err, &e) || e.Kind != tc.want || e.Retryable() {
+				t.Errorf("err = %v, want kind %v and no retry", err, tc.want)
+			}
+		})
 	}
 }
 

@@ -54,7 +54,7 @@ type vcResponse struct {
 func (p *Providers) fetchVisualCrossing(ctx context.Context, key string, place geo.Place, now time.Time) (*Weather, error) {
 	query := url.Values{"key": {key}, "unitGroup": {"metric"}, "include": {"current,hours,days"}, "iconSet": {"icons2"}}
 	var data vcResponse
-	if err := p.getJSON(ctx, api{visualCrossingProvider, p.visualCrossing + "/" + url.PathEscape(place.Coordinates().String()), keyedAccess}, query, &data); err != nil {
+	if err := p.getJSON(ctx, api{provider: visualCrossingProvider, endpoint: p.visualCrossing + "/" + url.PathEscape(place.Coordinates().String()), access: keyedAccess}, query, &data); err != nil {
 		return nil, err
 	}
 	return parseVisualCrossing(&data, place, now)
