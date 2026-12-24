@@ -183,16 +183,16 @@ in
                       found += [layer["namespace"] for layer in level]
               return found
 
-          def shell(args):
+          def lysctl(args):
               return machine.succeed(
                   f"su - ${user} -c '{env} WAYLAND_DISPLAY=$(basename $(ls ${runtimeDir}/wayland-* | head -1)) "
-                  f"lys-shell {args}'"
+                  f"lysctl {args}'"
               )
 
-          def shell_bg(args, log):
+          def lysctl_bg(args, log):
               machine.succeed(
                   f"su - ${user} -c '{env} WAYLAND_DISPLAY=$(basename $(ls ${runtimeDir}/wayland-* | head -1)) "
-                  f"lys-shell {args} > /tmp/lys/{log}.log 2>&1 &'"
+                  f"lysctl {args} > /tmp/lys/{log}.log 2>&1 &'"
               )
 
           def outputs():
@@ -232,7 +232,7 @@ in
           dispatch('hl.dsp.submap("reset")')
           hypr("switchxkblayout all prev")
 
-          shell_bg("launcher -show drun", "launcher")
+          lysctl_bg("launcher -show drun", "launcher")
           wait("the launcher", lambda: "lys-shell-launcher" in namespaces())
           time.sleep(1)
           machine.screenshot("05-launcher")
@@ -300,7 +300,7 @@ in
           wait("the cancelled screencast", lambda: machine.execute("grep -q code /tmp/lys/cast.json")[0] == 0)
           print(machine.succeed("cat /tmp/lys/cast.json"))
 
-          shell_bg("screenshot region", "region")
+          lysctl_bg("capture region", "region")
           wait("the region overlay", lambda: "lys-shell-region-overlay" in namespaces())
           time.sleep(1)
           machine.screenshot("06d-region-overlay")
@@ -316,7 +316,7 @@ in
               ]
 
           def toast_and_notify(word):
-              shell(f"toast --duration 4000 {word}")
+              lysctl(f"widget toast --duration 4s {word}")
               machine.succeed(f"su - ${user} -c '{env} notify-send {word}'")
 
           dispatch('hl.dsp.focus({ monitor = "HEADLESS-2" })')
@@ -327,14 +327,14 @@ in
               raise Exception(f"default placement: OSD on {monitors_of('lys-shell-osd')}, popups on {monitors_of('lys-shell-notification-popup')}, want the primary Virtual-1")
           machine.screenshot("06e-osd-and-popup-on-primary")
           wait("the OSD to time out", lambda: "lys-shell-osd" not in namespaces(), tries=15)
-          shell("config set osd.monitor HEADLESS-2")
-          shell("config set modules.notifications.popup-monitor HEADLESS-2")
+          lysctl("config set osd.monitor HEADLESS-2")
+          lysctl("config set modules.notifications.popup-monitor HEADLESS-2")
           toast_and_notify("Configured")
           wait("the OSD on the configured output", lambda: monitors_of("lys-shell-osd") == ["HEADLESS-2"])
           wait("a popup on the configured output", lambda: "HEADLESS-2" in monitors_of("lys-shell-notification-popup"))
           machine.screenshot("06e-osd-and-popup-on-configured-output")
-          shell("config reset osd.monitor")
-          shell("config reset modules.notifications.popup-monitor")
+          lysctl("config reset osd.monitor")
+          lysctl("config reset modules.notifications.popup-monitor")
           dispatch('hl.dsp.focus({ monitor = "Virtual-1" })')
 
           machine.succeed(f"su - ${user} -c '{env} portal-client pickcolor > /tmp/lys/color.json 2>&1 &'")
@@ -381,7 +381,7 @@ in
           def count(log, line):
               return machine.execute(f"cat /tmp/lys/{log}.log")[1].count(line)
 
-          shell("lock")
+          lysctl("session lock")
           wait("the session lock", lambda: logged("shell", "lock: session locked (2 monitors)"))
           time.sleep(1)
           machine.screenshot("07-locked")
@@ -412,7 +412,7 @@ in
           machine.send_chars("${password}\n")
           wait("the lookup through the dialog", lambda: machine.execute("cat /tmp/lys/lookup.txt")[1] == "vm-secret", tries=30)
 
-          shell("lock")
+          lysctl("session lock")
           wait("the second lock", lambda: count("shell", "lock: session locked") == 2)
           machine.succeed("pkill -KILL -f 'lys-login lock'")
           wait("the shell to re-acquire the lock", lambda: logged("shell", "still locked; re-acquiring") and count("shell", "lock: session locked") == 3)
