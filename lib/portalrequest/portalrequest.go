@@ -171,6 +171,9 @@ func Call(ctx context.Context, conn *dbus.Conn, method, token string, opts map[s
 		return Response{}, "", err
 	}
 	giveUp := func(handle dbus.ObjectPath, why error) error {
+		if conn.Context().Err() != nil {
+			return fmt.Errorf("portal %s: %w", method, ErrClosed)
+		}
 		if err := conn.Object(Name, handle).Call(Interface+".Close", dbus.FlagNoReplyExpected).Err; err != nil {
 			return errors.Join(why, fmt.Errorf("portal %s: close its request at %s: %w", method, handle, err))
 		}
@@ -191,7 +194,7 @@ func Call(ctx context.Context, conn *dbus.Conn, method, token string, opts map[s
 	}
 	if handle != predicted {
 		if err := watch(handle); err != nil {
-			return Response{}, "", err
+			return Response{}, "", giveUp(handle, err)
 		}
 	}
 	select {
@@ -200,9 +203,6 @@ func Call(ctx context.Context, conn *dbus.Conn, method, token string, opts map[s
 	case err := <-failed:
 		return Response{}, "", err
 	case <-ctx.Done():
-		if conn.Context().Err() != nil {
-			return Response{}, "", fmt.Errorf("portal %s: %w", method, ErrClosed)
-		}
 		return Response{}, "", giveUp(handle, fmt.Errorf("portal %s: waiting for its response: %w", method, ctx.Err()))
 	}
 }

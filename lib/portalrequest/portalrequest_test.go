@@ -24,16 +24,17 @@ const method = "org.freedesktop.portal.Test.Ask"
 const elsewhere = dbus.ObjectPath(Handles + "elsewhere")
 
 // fakePortal serves Ask on the portal's name: it answers with code and
-// results on the handle the spec gives, or, when client is set, on
-// another once client watches it, as a portal from before the spec
-// named the handle; it leaves the bus instead when leave is set, and
-// stays silent when silent is. With hold it names the handle only once
-// that ends. Its connection closes only once every
-// answer it started has finished.
+// results on the handle the spec gives, or, when handle is set, on that
+// one, as a portal from before the spec named the handle, and when
+// client is set only once client watches it; it leaves the bus instead
+// when leave is set, and stays silent when silent is. With hold it
+// names the handle only once that ends. Its connection closes only once
+// every answer it started has finished.
 type fakePortal struct {
 	t             *testing.T
 	conn          *dbus.Conn
 	client        *dbus.Conn
+	handle        dbus.ObjectPath
 	code          uint32
 	leave, silent bool
 	hold          <-chan struct{}
@@ -75,7 +76,7 @@ func (p *fakePortal) stop() {
 // watched reports whether the client came to watch the Response at
 // handle within a few seconds.
 func (p *fakePortal) watched(handle dbus.ObjectPath) bool {
-	rule := "path='" + string(handle) + "'"
+	rule := watching(handle)
 	for range 500 {
 		var all map[string][]string
 		if err := p.client.BusObject().Call("org.freedesktop.DBus.Debug.Stats.GetAllMatchRules", 0).Store(&all); err != nil {
@@ -93,8 +94,8 @@ func (p *fakePortal) watched(handle dbus.ObjectPath) bool {
 func (p *fakePortal) Ask(sender dbus.Sender, what string, opts map[string]dbus.Variant) (dbus.ObjectPath, *dbus.Error) {
 	token, _ := opts["handle_token"].Value().(string)
 	handle := HandleOf(string(sender), token)
-	if p.client != nil {
-		handle = elsewhere
+	if p.handle != "" {
+		handle = p.handle
 	}
 	p.answering.Go(func() {
 		switch {
@@ -132,7 +133,7 @@ func TestTheResponseOnTheRequestIsTheVerdict(t *testing.T) {
 	for _, other := range []bool{false, true} {
 		client, fake := dbustest.SessionConn(t), &fakePortal{}
 		if other {
-			fake.client = client
+			fake.client, fake.handle = client, elsewhere
 		}
 		p := startPortal(t, fake)
 		r, handle, err := callOn(t.Context(), client)
@@ -206,7 +207,7 @@ func TestACallThatIsGivenUpClosesItsRequest(t *testing.T) {
 	dbustest.Session(t)
 	p := startPortal(t, &fakePortal{silent: true})
 	conn := dbustest.SessionConn(t)
-	p.client = conn
+	p.client, p.handle = conn, elsewhere
 	held := heldRequest{closed: make(chan struct{})}
 	if err := p.conn.Export(held, elsewhere, Interface); err != nil {
 		t.Fatal(err)
@@ -219,6 +220,38 @@ func TestACallThatIsGivenUpClosesItsRequest(t *testing.T) {
 	}()
 	if _, _, err := callOn(ctx, conn); !errors.Is(err, context.Canceled) {
 		t.Errorf("a call given up while it waits for the response = %v, want its context's end", err)
+	}
+	waittest.For(t, held.closed, "the portal to be told to close the request")
+}
+
+// watching is what a match rule for the Response at handle holds.
+func watching(handle dbus.ObjectPath) string { return "path='" + string(handle) + "'" }
+
+// The context may end while the call sets up its watch of the request
+// the portal named, past the call itself.
+func TestACallThatIsGivenUpWhileItWatchesTheNamedRequestClosesIt(t *testing.T) {
+	dbustest.Session(t)
+	p := startPortal(t, &fakePortal{silent: true, handle: elsewhere})
+	held := heldRequest{closed: make(chan struct{})}
+	if err := p.conn.Export(held, elsewhere, Interface); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	conn, err := dbus.ConnectSessionBus(dbus.WithOutgoingInterceptor(func(msg *dbus.Message) {
+		if msg.Headers[dbus.FieldMember].Value() != "AddMatch" {
+			return
+		}
+		if rule, _ := msg.Body[0].(string); strings.Contains(rule, watching(elsewhere)) {
+			cancel()
+		}
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if _, _, err := callOn(ctx, conn); !errors.Is(err, context.Canceled) {
+		t.Errorf("a call given up while it watches the request the portal named = %v, want its context's end", err)
 	}
 	waittest.For(t, held.closed, "the portal to be told to close the request")
 }
