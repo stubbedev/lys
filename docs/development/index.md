@@ -159,7 +159,10 @@ clock; a job that grows past that is split or made cheaper, never given a longer
 timeout. Every job's `timeout-minutes` is 10.
 
 `ci/components.json` holds `components`, `sharded-gates`, `static-gates`,
-`gate-runners`, `package-inputs`, `go-jobs`, `go-cache-roots` and `issue-areas`. Per component it says which recipes of its justfile are its Go gates
+`gate-runners`, `package-inputs`, `go-jobs`, `go-cache-roots` and `issue-areas`. Per component it says
+which files outside its directory are its own (`paths`: a file, a directory
+ending in `/`, or `**/` and a pattern of a base name in any directory, as the
+packaging checks read every `**/*.nix` and `**/justfile`), which recipes of its justfile are its Go gates
 (`gates`), whether it has a race suite (`race`), how its race suite and the
 gates `sharded-gates` names split into parts (`shards`), its
 further jobs (each a `run` command on named runners, with `after-build` when it

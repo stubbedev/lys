@@ -86,6 +86,32 @@ func TestASharedFileAffectsEverything(t *testing.T) {
 	}
 }
 
+func TestAPathOfABaseNameMatchesItInAnyDirectory(t *testing.T) {
+	components := map[string]Component{"lint": {Paths: []string{"**/*.nix", "**/justfile"}}}
+	for file, want := range map[string]bool{
+		"flake.nix":           true,
+		"shell/tests/a.nix":   true,
+		"justfile":            true,
+		"wm/justfile":         true,
+		"wm/justfile.bak":     false,
+		"docs/nix.md":         false,
+		"shell/tests/a.nix/x": false,
+	} {
+		if got := len(affected(components, nil, []string{file}, nil)) == 1; got != want {
+			t.Errorf("%s affects the component: %v, want %v", file, got, want)
+		}
+	}
+}
+
+func TestValidateRefusesABaseNamePathThatIsNoPattern(t *testing.T) {
+	for _, p := range []string{"**/[", "**/a/b.nix"} {
+		cfg := Config{Components: map[string]Component{"lint": {Paths: []string{p}}}}
+		if err := validate(cfg); err == nil || !strings.Contains(err.Error(), p) {
+			t.Errorf("validate(%q) = %v, want it refused", p, err)
+		}
+	}
+}
+
 func TestADirectoryPathNeedsItsSlash(t *testing.T) {
 	if got := affected(testComponents, nil, []string{"nixos/x"}, nil); len(got) != 0 {
 		t.Fatalf("nixos/x matched the nix/ path: %v", got)

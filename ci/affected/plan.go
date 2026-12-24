@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path"
 	"reflect"
 	"regexp"
 	"slices"
@@ -351,6 +352,13 @@ func validate(cfg Config) error {
 	for _, name := range slices.Sorted(maps.Keys(cfg.Components)) {
 		c := cfg.Components[name]
 		errs = append(errs, cfg.validateChecks(name, c)...)
+		for _, p := range c.Paths {
+			if base, ok := strings.CutPrefix(p, anywhere); ok {
+				if _, err := path.Match(base, ""); err != nil || strings.Contains(base, "/") {
+					errs = append(errs, fmt.Errorf("%s's path %q is no pattern of a base name", name, p))
+				}
+			}
+		}
 		for _, dep := range c.Depends {
 			if _, ok := cfg.Components[dep]; !ok {
 				errs = append(errs, fmt.Errorf("%s depends on %q, which is no component", name, dep))
@@ -826,11 +834,19 @@ func changedGoPackages(path string, old, current []byte) ([]string, error) {
 	return dirs, nil
 }
 
-func matches(path, file string) bool {
-	if strings.HasSuffix(path, "/") {
-		return strings.HasPrefix(file, path)
+// anywhere begins a path that names a file by its base name in any
+// directory: **/*.nix.
+const anywhere = "**/"
+
+func matches(pattern, file string) bool {
+	if base, ok := strings.CutPrefix(pattern, anywhere); ok {
+		matched, _ := path.Match(base, path.Base(file))
+		return matched
 	}
-	return file == path
+	if strings.HasSuffix(pattern, "/") {
+		return strings.HasPrefix(file, pattern)
+	}
+	return file == pattern
 }
 
 // packaged reports whether a change to changed rebuilds the archive and

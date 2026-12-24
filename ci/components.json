@@ -15,6 +15,7 @@
       ]
     },
     "packaging": {
+      "paths": ["**/*.nix", "**/justfile", "**/*.sh", "flake.lock", "nix/lint/"],
       "checks": ["x86_64"],
       "jobs": [
         {
