@@ -129,7 +129,7 @@ func TestAVariableFaceIsDrawnAtTheWeightAsked(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		forRune, err := s.fallbackFace([]string{"Not Installed"}, 'a', aspect)
+		forRune, err := s.fallbackFace([]string{"Not Installed"}, "a", aspect)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -150,7 +150,7 @@ func TestAFallbackIsDrawnAtTheWeightOfTheTextBesideIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := wght(variableStore(t).fallback(base, nil).Face('a')); got != 400 {
+	if got := wght(variableStore(t).fallback(base, nil).Face("a")); got != 400 {
 		t.Errorf("beside regular text it is drawn at %v", got)
 	}
 }

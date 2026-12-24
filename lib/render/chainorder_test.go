@@ -1,6 +1,7 @@
 package render
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,6 +32,16 @@ func fixtureTypeface(t *testing.T, path ...string) *Typeface {
 type facedRun struct {
 	text string
 	face *Typeface
+}
+
+func (r facedRun) String() string { return fmt.Sprintf("%+q in %s", r.text, r.face.Family()) }
+
+func lineOf(runs []facedRun) string {
+	var line strings.Builder
+	for _, r := range runs {
+		line.WriteString(r.text)
+	}
+	return line.String()
 }
 
 func facedRuns(s *ShapedText) []facedRun {
@@ -88,8 +99,8 @@ func TestWhatJoinsTwoWordsOfAFallbackFaceIsDrawnInIt(t *testing.T) {
 		ni, hao = "\u4f60", "\u597d"
 		grin    = "\U0001f601"
 	)
-	chain := NewChain(latin).WithResolver(func(r rune, _ int) *Typeface {
-		switch string(r) {
+	chain := NewChain(latin).WithResolver(func(cluster string, _ int) *Typeface {
+		switch cluster {
 		case ni, hao:
 			return mono
 		case grin:
@@ -97,7 +108,7 @@ func TestWhatJoinsTwoWordsOfAFallbackFaceIsDrawnInIt(t *testing.T) {
 		}
 		return nil
 	}, nil)
-	chain.Prewarm([]rune(ni + hao + grin)...)
+	chain.PrewarmText(ni + hao + grin)
 	for _, tc := range []struct {
 		name string
 		want []facedRun
@@ -109,11 +120,7 @@ func TestWhatJoinsTwoWordsOfAFallbackFaceIsDrawnInIt(t *testing.T) {
 		{"a space at the end", []facedRun{{ni, mono}, {" ", latin}}},
 		{"a space between emoji", []facedRun{{grin, emoji}, {" ", latin}, {grin, emoji}}},
 	} {
-		var line strings.Builder
-		for _, r := range tc.want {
-			line.WriteString(r.text)
-		}
-		if got := facedRuns(chain.Shape(line.String(), 14)); !slices.Equal(got, tc.want) {
+		if got := facedRuns(chain.Shape(lineOf(tc.want), 14)); !slices.Equal(got, tc.want) {
 			t.Errorf("%s is drawn as %v, want %v", tc.name, got, tc.want)
 		}
 	}

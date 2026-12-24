@@ -65,7 +65,7 @@ type Font interface {
 	// Primary is the face the font's variants resolve from.
 	Primary() *Typeface
 	// FallsBack reports whether the font resolves fallback faces for
-	// runes its own faces lack, so PrewarmText has work to do.
+	// what its own faces do not draw, so PrewarmText has work to do.
 	FallsBack() bool
 	// PrewarmText resolves now, on the calling goroutine, the fallback
 	// faces s needs; a font without fallback faces has none to resolve.
@@ -1277,21 +1277,21 @@ func (t *Typeface) DrawAlignedDir(cv *Canvas, s string, box Rect, px float64, co
 	return drawAligned(cv, t, s, box, px, col, h, d)
 }
 
-// Chain shapes mixed-script text across faces: every rune goes to the
-// first face that covers it, so a line mixing latin, CJK, and emoji
-// renders instead of drawing .notdef boxes. The picks cache per rune,
-// so repeated shapes pay one lookup per distinct rune. Like Typeface,
-// a chain is not safe for concurrent use.
+// Chain shapes mixed-script text across faces: every grapheme cluster goes
+// to the face that draws it best (see FaceFor), so a line mixing latin,
+// CJK, and emoji renders instead of drawing .notdef boxes, and no letter
+// parts from its marks nor emoji from its selector. The picks cache per
+// cluster, so repeated shapes pay one lookup per distinct one. Like
+// Typeface, a chain is not safe for concurrent use.
 type Chain struct {
-	primary *Typeface
-	extra   []*Typeface
-	// resolve, when set, is consulted for runes neither primary nor
-	// the fallback list covers; returning nil keeps the rune on the
-	// primary face, rendering .notdef as before.
-	resolve  func(r rune, weight int) *Typeface
+	faces chainFaces
+	// resolve, when set, is consulted for clusters none of faces draws
+	// whole; returning nil keeps the cluster on the best of them, or on
+	// the primary, rendering .notdef.
+	resolve  func(cluster string, weight int) *Typeface
 	listener FallbackListener
 	fallback *fallbackFaces
-	picks    map[rune]*Typeface
+	picks    map[string]*Typeface
 	// tabular shapes every run through its face's tnum twin.
 	tabular bool
 	// features is the canonical OpenType feature list every run
@@ -1305,105 +1305,108 @@ type Chain struct {
 	cache *fontCaches
 }
 
+// chainFaces is a chain's own faces, its primary first: the face asked for,
+// where the others are to fall back on.
+type chainFaces []*Typeface
+
+func (f chainFaces) Len() int { return len(f) }
+
+func (f chainFaces) Covers(i int, r rune) bool { return f[i].Covers(r) }
+
+func (f chainFaces) Color(i int) bool { return f[i].face.HasColorGlyphs() }
+
+func (f chainFaces) Named(i int) bool { return i == 0 }
+
 // Metrics reports the primary face's metrics; the CSS font-relative
 // units all resolve against the primary face.
-func (c *Chain) Metrics() FaceMetrics { return c.primary.Metrics() }
+func (c *Chain) Metrics() FaceMetrics { return c.Primary().Metrics() }
 
 // Primary is the chain's first face: the one variants resolve from.
-func (c *Chain) Primary() *Typeface { return c.primary }
+func (c *Chain) Primary() *Typeface { return c.faces[0] }
 
-// NewChain returns a chain shaping with primary and, for runes it
-// lacks, the first covering face of fallback. A nil primary panics
-// here, naming the argument — the same nil-face contract the widget
-// constructors enforce — instead of failing on the first Shape.
+// NewChain returns a chain shaping with primary and, for clusters it does
+// not draw whole, the first face of fallback that draws them best. A nil
+// primary panics here, naming the argument — the same nil-face contract the
+// widget constructors enforce — instead of failing on the first Shape.
 func NewChain(primary *Typeface, fallback ...*Typeface) *Chain {
 	if primary == nil {
 		panic("render.NewChain: nil primary")
 	}
-	c := &Chain{primary: primary, extra: fallback, picks: map[rune]*Typeface{}}
+	c := &Chain{faces: slices.Insert(chainFaces(fallback), 0, primary), picks: map[string]*Typeface{}}
 	c.cache = newFontCaches(c)
 	return c
 }
 
 func (c *Chain) caches() *fontCaches { return c.cache }
 
-// WithResolver installs a store-backed face picker for runes neither the
-// primary nor the fallback list covers, and returns the chain. It is asked at
-// the CSS weight of the chain's primary, which text beside it is set in. It runs on a
-// goroutine of its own, as it may read and parse font files: until it answers,
-// such a rune shapes with the primary and listener, nil for none, hears the
-// miss. When answers change the shaping, lines shape anew under them and the
-// listener hears it on that goroutine: the owner lays out and paints again
-// what missed. internal/sysfont.Fallback wires one to the system font store.
-func (c *Chain) WithResolver(resolve func(r rune, weight int) *Typeface, listener FallbackListener) *Chain {
+// WithResolver installs a store-backed face picker for grapheme clusters
+// neither the primary nor the fallback list draws whole, and returns the
+// chain. It is asked at the CSS weight of the chain's primary, which text
+// beside the cluster is set in, and answers with the face that draws the
+// cluster best, or nil. It runs on a goroutine of its own, as it may read and
+// parse font files: until it answers, such a cluster shapes with the chain's
+// own faces and listener, nil for none, hears the miss. When answers change
+// the shaping, lines shape anew under them and the listener hears it on that
+// goroutine: the owner lays out and paints again what missed.
+// internal/sysfont.Fallback wires one to the system font store.
+func (c *Chain) WithResolver(resolve func(cluster string, weight int) *Typeface, listener FallbackListener) *Chain {
 	c.resolve, c.listener = resolve, listener
 	c.fallback = newFallbackFaces(c)
 	return c
 }
 
-// Prewarm resolves rs now, on the calling goroutine: a font store warming up off
-// the paint path, so the first frame has its faces.
-func (c *Chain) Prewarm(rs ...rune) {
-	if c.fallback == nil {
-		return
-	}
-	changed := false
-	for _, r := range rs {
-		changed = c.settle(r) || changed
-	}
-	if changed {
-		c.fallback.resolved()
-	}
-}
-
-// PrewarmText implements Font: Prewarm over the runes of s.
+// PrewarmText implements Font: it resolves the clusters of s now, on the
+// calling goroutine, so the first frame has their faces.
 func (c *Chain) PrewarmText(s string) {
 	if c.fallback == nil {
 		return
 	}
 	changed := false
-	for _, r := range s {
-		changed = c.settle(r) || changed
+	rs := []rune(s)
+	for start := 0; start < len(rs); {
+		end := text.NextCluster(rs, start)
+		changed = c.settle(rs[start:end]) || changed
+		start = end
 	}
 	if changed {
 		c.fallback.resolved()
 	}
 }
 
-// settle resolves the fallback face for r unless the chain's own faces
-// cover it, reporting whether the resolution changed.
-func (c *Chain) settle(r rune) bool {
-	if c.primary.Covers(r) || slices.ContainsFunc(c.extra, func(e *Typeface) bool { return e.Covers(r) }) {
+// settle resolves the fallback face for cluster unless the chain's own
+// faces draw it whole, reporting whether the resolution changed.
+func (c *Chain) settle(cluster []rune) bool {
+	if _, fit := FaceFor(c.faces, cluster); fit == FitWhole {
 		return false
 	}
-	return c.fallback.settle(r)
+	return c.fallback.settle(string(cluster))
 }
 
-// Face returns the face rune r shapes with: the diagnostic view of
-// the fallback decision, and a way for tests to pin which family a
-// rune lands on.
-func (c *Chain) Face(r rune) *Typeface {
-	c.Prewarm(r)
-	f, _ := c.faceFor(r)
+// Face returns the face cluster, one grapheme cluster, shapes with: the
+// diagnostic view of the fallback decision, and a way for tests to pin which
+// family a cluster lands on.
+func (c *Chain) Face(cluster string) *Typeface {
+	c.PrewarmText(cluster)
+	f, _ := c.faceFor([]rune(cluster))
 	return f
 }
 
 // Tabular returns the chain shaping with each face's tnum twin: digits
 // on a uniform advance grid, what a clock or a numeric column wants.
-// The variant keeps its own rune picks, so it never rewrites the base
+// The variant keeps its own picks, so it never rewrites the base
 // chain's.
 func (c *Chain) Tabular() *Chain {
 	return c.variant("tnum", func(n *Chain) { n.tabular = true })
 }
 
 // variant returns the memoized chain derived from c by derive under
-// key, building it on first use with its own rune picks and variants.
+// key, building it on first use with its own picks and variants.
 func (c *Chain) variant(key string, derive func(n *Chain)) *Chain {
 	if v, ok := c.variants[key]; ok {
 		return v
 	}
 	n := *c
-	n.picks = map[rune]*Typeface{}
+	n.picks = map[string]*Typeface{}
 	n.variants = nil
 	n.cache = newFontCaches(&n)
 	derive(&n)
@@ -1417,33 +1420,32 @@ func (c *Chain) variant(key string, derive func(n *Chain)) *Chain {
 	return &n
 }
 
-// faceFor returns the face rune r shapes with; pending while the face
-// that covers it is on its way, the primary standing in.
-func (c *Chain) faceFor(r rune) (f *Typeface, pending bool) {
-	if f, ok := c.picks[r]; ok {
+// faceFor returns the face cluster shapes with; pending while a face that
+// may draw it better is on its way, the best of the chain's own standing in.
+func (c *Chain) faceFor(cluster []rune) (f *Typeface, pending bool) {
+	if f, ok := c.picks[string(cluster)]; ok {
 		return f, false
 	}
-	f = c.primary
-	if !f.Covers(r) {
-		for _, e := range c.extra {
-			if e.Covers(r) {
-				f = e
-				break
-			}
+	best, fit := FaceFor(c.faces, cluster)
+	f = c.faces[best]
+	if fit != FitWhole && c.fallback != nil {
+		answer, resolved := c.fallback.lookup(string(cluster))
+		if !resolved {
+			return c.styled(f), true
 		}
-		if f == c.primary && c.fallback != nil {
-			rf, resolved := c.fallback.lookup(r)
-			if !resolved {
-				return c.styled(c.primary), true
-			}
-			if rf != nil {
-				f = rf
-			}
+		if answer != nil && (fit == FitNone || c.faces.worseThan(answer, cluster)) {
+			f = answer
 		}
 	}
 	f = c.styled(f)
-	c.picks[r] = f
+	c.picks[string(cluster)] = f
 	return f, false
+}
+
+// worseThan reports whether answer draws cluster better than any of f.
+func (f chainFaces) worseThan(answer *Typeface, cluster []rune) bool {
+	best, _ := FaceFor(append(slices.Clip(f), answer), cluster)
+	return best == len(f)
 }
 
 func (c *Chain) styled(f *Typeface) *Typeface {
@@ -1456,7 +1458,7 @@ func (c *Chain) styled(f *Typeface) *Typeface {
 	return f
 }
 
-// Shape splits text into runs of consecutive runes sharing a face and
+// Shape splits text into runs of consecutive clusters sharing a face and
 // shapes each with it, on one shared baseline, serving repeats from the
 // process-wide shaping cache like Typeface.Shape. Within that, the
 // line resolves into directional runs (internal/text.BidiRuns) laid
@@ -1505,7 +1507,7 @@ func (c *Chain) heard(s *ShapedText) *ShapedText {
 // its end (UAX #9 rule L2).
 func (c *Chain) shapeUncached(s string, px float64, d text.Direction, sp Spacing) *ShapedText {
 	if s == "" {
-		return newShapedText(s, px, text.RTL(s, d), []shapedRun{c.primary.shapeRun(nil, px, 0, false, sp)})
+		return newShapedText(s, px, text.RTL(s, d), []shapedRun{c.Primary().shapeRun(nil, px, 0, false, sp)})
 	}
 	runs := make([]shapedRun, 0, 1)
 	pending := false
@@ -1538,22 +1540,25 @@ type facedRunes struct {
 // between two words of one face are drawn with it where it has them, so a
 // sentence in a fallback's script stays in one font.
 func (c *Chain) faceRuns(dst []facedRunes, piece []rune) (out []facedRunes, pending bool) {
-	for at, r := range piece {
-		face, missed := c.faceFor(r)
+	for at := 0; at < len(piece); {
+		end := text.NextCluster(piece, at)
+		cluster := piece[at:end]
+		face, missed := c.faceFor(cluster)
 		pending = pending || missed
-		joining := unicode.IsSpace(r) || unicode.IsPunct(r)
+		joining := !slices.ContainsFunc(cluster, func(r rune) bool { return !unicode.IsSpace(r) && !unicode.IsPunct(r) })
 		last := len(dst) - 1
 		switch {
 		case last >= 0 && dst[last].face == face:
-			dst[last].end = at + 1
+			dst[last].end = end
 			dst[last].joining = dst[last].joining && joining
-		case last >= 1 && dst[last].joining && dst[last-1].face == face && inWord(piece[dst[last].start-1]) && inWord(r) && face.coversAll(piece[dst[last].start:dst[last].end]):
+		case last >= 1 && dst[last].joining && dst[last-1].face == face && inWord(piece[dst[last].start-1]) && inWord(cluster[0]) && face.coversAll(piece[dst[last].start:dst[last].end]):
 			dst = dst[:last]
-			dst[last-1].end = at + 1
+			dst[last-1].end = end
 			dst[last-1].joining = dst[last-1].joining && joining
 		default:
-			dst = append(dst, facedRunes{face: face, start: at, end: at + 1, joining: joining})
+			dst = append(dst, facedRunes{face: face, start: at, end: end, joining: joining})
 		}
+		at = end
 	}
 	return dst, pending
 }

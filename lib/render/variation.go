@@ -171,7 +171,7 @@ func variationKey(vs []Variation) string {
 
 // WithVariations returns the chain shaping with every face instantiated
 // at vs (each face ignores axes it lacks); the store is asked anew for
-// uncovered runes, at the weight vs gives the primary.
+// what they do not draw, at the weight vs gives the primary.
 func (c *Chain) WithVariations(vs ...Variation) *Chain {
 	if len(vs) == 0 {
 		return c
@@ -179,10 +179,9 @@ func (c *Chain) WithVariations(vs ...Variation) *Chain {
 	sorted := slices.Clone(vs)
 	slices.SortStableFunc(sorted, func(a, b Variation) int { return strings.Compare(a.Tag, b.Tag) })
 	return c.variant("var:"+variationKey(sorted), func(n *Chain) {
-		n.primary = c.primary.WithVariations(vs...)
-		n.extra = make([]*Typeface, len(c.extra))
-		for i, e := range c.extra {
-			n.extra[i] = e.WithVariations(vs...)
+		n.faces = make(chainFaces, len(c.faces))
+		for i, f := range c.faces {
+			n.faces[i] = f.WithVariations(vs...)
 		}
 	})
 }

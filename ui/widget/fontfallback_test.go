@@ -26,7 +26,7 @@ func TestALabelWithAnUncoveredRuneRelayersOnceItsFaceLands(t *testing.T) {
 	f := newFakeInvoker(t)
 	primary, other := fallbackFaces(t)
 	release := make(chan struct{})
-	chain := render.NewChain(primary).WithResolver(func(rune, int) *render.Typeface {
+	chain := render.NewChain(primary).WithResolver(func(string, int) *render.Typeface {
 		<-release
 		return other
 	}, FontFallback)
@@ -55,7 +55,7 @@ func TestALabelWithAnUncoveredRuneRelayersOnceItsFaceLands(t *testing.T) {
 func TestAFallbackSettlesInlineWithoutALoop(t *testing.T) {
 	SetInvoker(nil)
 	primary, other := fallbackFaces(t)
-	chain := render.NewChain(primary).WithResolver(func(rune, int) *render.Typeface { return other }, FontFallback)
+	chain := render.NewChain(primary).WithResolver(func(string, int) *render.Typeface { return other }, FontFallback)
 	if n := NewLabel(TextFace{Font: chain, Px: 14}, "a你", 0).run().Runs(); n != 2 {
 		t.Errorf("a label without a loop shaped %d runs, want its fallback's 2", n)
 	}
@@ -69,7 +69,7 @@ func missingFace(t *testing.T) (chain *render.Chain, release chan struct{}) {
 	t.Helper()
 	primary, other := fallbackFaces(t)
 	release = make(chan struct{})
-	chain = render.NewChain(primary).WithResolver(func(rune, int) *render.Typeface {
+	chain = render.NewChain(primary).WithResolver(func(string, int) *render.Typeface {
 		<-release
 		return other
 	}, FontFallback)

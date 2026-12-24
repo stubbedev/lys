@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/text"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/fontscan"
+	"github.com/stubbedev/lys/lib/third_party/typesetting/language"
 )
 
 // Face is one installed or embedded face: where it is, and the aspect a
@@ -103,7 +104,7 @@ func (s *store) coveringFace(cluster string) (Face, bool, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	face := clusterFace(fm, fallbackFamilies, rs)
+	face := clusterFace(fm, fallbackFamilies, rs, regAspect)
 	if face == nil {
 		return Face{}, false, nil
 	}
@@ -111,12 +112,14 @@ func (s *store) coveringFace(cluster string) (Face, bool, error) {
 	return Face{Location: fm.FontLocation(face.Font), Aspect: aspect}, true, nil
 }
 
-// clusterFace is the first face, of families and then of any in fm, that has a
-// glyph for every character of cluster, as it is written or composed, else for
-// its first character, and nil when none has. A face of the presentation
-// cluster asks for goes before any other. Caller holds the store's mu.
-func clusterFace(fm *fontscan.FontMap, families []string, cluster []rune) *font.Face {
-	setQuery(fm, families, cluster[0], regAspect)
+// clusterFace is the first face, of families at aspect and then of any in fm,
+// that has a glyph for every character of cluster, as it is written or
+// composed, else for its first character, and nil when none has. A face of the
+// presentation cluster asks for goes before any other. Caller holds the
+// store's mu.
+func clusterFace(fm *fontscan.FontMap, families []string, cluster []rune, aspect font.Aspect) *font.Face {
+	fm.SetQuery(fontscan.Query{Families: families, Aspect: aspect})
+	fm.SetScript(language.LookupScript(cluster[0]))
 	written, composed := render.ClusterGlyphs(cluster), render.ClusterGlyphs(render.ComposedCluster(cluster))
 	form := text.PresentationOf(cluster)
 	for _, fits := range [...]func(*font.Face) bool{

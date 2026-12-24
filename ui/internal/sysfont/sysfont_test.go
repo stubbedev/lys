@@ -174,7 +174,7 @@ func TestFallbackChain(t *testing.T) {
 	})
 
 	mixed := "g你😀"
-	ch.Prewarm([]rune(mixed)...)
+	ch.PrewarmText(mixed)
 	s := ch.Shape(mixed, 16)
 
 	t.Run("mixed latin CJK emoji all find covering faces", func(t *testing.T) {
@@ -250,26 +250,22 @@ func TestFallbackChain(t *testing.T) {
 	})
 
 	t.Run("standard fallback families are preferred when installed", func(t *testing.T) {
-		if face := ch.Face('你'); !strings.Contains(strings.ToLower(face.Family()), "cjk") {
+		if face := ch.Face("你"); !strings.Contains(strings.ToLower(face.Family()), "cjk") {
 			t.Skipf("Noto Sans CJK not installed or not preferred; %q covers Han", face.Family())
 		}
-		if face := ch.Face('😀'); !strings.Contains(strings.ToLower(face.Family()), "emoji") {
+		if face := ch.Face("😀"); !strings.Contains(strings.ToLower(face.Family()), "emoji") {
 			t.Skipf("Noto Color Emoji not installed or not preferred; %q covers emoji", face.Family())
 		}
 	})
 
 	t.Run("the store picks faces the primary lacks", func(t *testing.T) {
 		for _, r := range []rune{'你', '😀'} {
-			// Mirror the Fallback resolver: resolve with the rune's
-			// script hint, then verify actual coverage - ResolveFace
-			// returns an arbitrary face when nothing covers, so
-			// coverage is the check, and its absence a skip reason.
-			tf, err := system.fallbackFace([]string{primary.Family()}, r, regAspect)
+			tf, err := system.fallbackFace([]string{primary.Family()}, string(r), regAspect)
 			if err != nil {
 				t.Skipf("store lookup failed for %q: %v", r, err)
 			}
 			if !tf.Covers(r) {
-				t.Skipf("no store face covers %q; got %q", r, tf.Family())
+				t.Errorf("%q resolved to %q, which has no glyph for it", r, tf.Family())
 			}
 			if tf.Family() == primary.Family() {
 				t.Errorf("%q resolved to family %q, want a covering fallback family", r, tf.Family())

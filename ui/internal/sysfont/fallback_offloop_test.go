@@ -10,6 +10,7 @@ import (
 	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/render/fonttest"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/fontscan"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -19,12 +20,16 @@ func TestAFallbackReadsNoFontWhereItShapes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	han, err := fonttest.Recoded(gomono.TTF, map[rune]rune{'你': 'M'})
+	if err != nil {
+		t.Fatal(err)
+	}
 	var opened atomic.Int32
 	release := make(chan struct{})
 	s := testStore(func(context.Context) (*fontscan.FontMap, error) {
 		<-release
 		fm := fontscan.NewFontMap(quietLogger{})
-		if err := fm.AddFont(bytes.NewReader(gomono.TTF), "test:gomono", "Go Mono"); err != nil {
+		if err := fm.AddFont(bytes.NewReader(han), "test:gomono", "Go Mono"); err != nil {
 			return nil, err
 		}
 		opened.Add(1)
@@ -51,3 +56,16 @@ type resolvedListener chan struct{}
 
 func (resolvedListener) FaceMissed()      {}
 func (l resolvedListener) FacesResolved() { l <- struct{}{} }
+
+func TestAStoreWithNoFaceForAClusterAnswersNone(t *testing.T) {
+	s := fixtureStore(t, fixture(t, "Cantarell-Regular.ttf"))
+	for _, tc := range []struct {
+		cluster string
+		found   bool
+	}{{"a", true}, {"e\u0301", true}, {"\u4f60", false}} {
+		tf, err := s.fallbackFace(fallbackFamilies, tc.cluster, regAspect)
+		if (err == nil) != tc.found || (tf != nil) != tc.found {
+			t.Errorf("%+q: face found %v (%v), want %v", tc.cluster, tf != nil, err, tc.found)
+		}
+	}
+}

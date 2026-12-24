@@ -28,11 +28,11 @@ func chainTestTypefaces(t *testing.T) (*Typeface, *Typeface) {
 
 // hanPicker returns a resolver standing in for a font store: it offers
 // fallback for the Han and emoji test runes only, and counts its calls.
-func hanPicker(mono *Typeface, calls *int) func(rune, int) *Typeface {
-	return func(r rune, _ int) *Typeface {
+func hanPicker(mono *Typeface, calls *int) func(string, int) *Typeface {
+	return func(cluster string, _ int) *Typeface {
 		*calls++
-		switch r {
-		case '你', '好', '😀':
+		switch cluster {
+		case "你", "好", "😀":
 			return mono
 		}
 		return nil
@@ -54,7 +54,7 @@ func TestChain(t *testing.T) {
 
 	t.Run("covered runes stay on the primary in one run", func(t *testing.T) {
 		c := NewChain(primary)
-		c.Prewarm([]rune("hello")...)
+		c.PrewarmText("hello")
 		s := c.Shape("hello", 14)
 		if s.Runs() != 1 {
 			t.Errorf("Runs = %d, want 1", s.Runs())
@@ -66,7 +66,7 @@ func TestChain(t *testing.T) {
 
 	t.Run("uncovered runes stay on the primary when nothing covers", func(t *testing.T) {
 		c := NewChain(primary)
-		c.Prewarm([]rune("a你")...)
+		c.PrewarmText("a你")
 		s := c.Shape("a你", 14)
 		if s.Runs() != 1 {
 			t.Errorf("Runs = %d, want 1 (no fallback installed)", s.Runs())
@@ -79,7 +79,7 @@ func TestChain(t *testing.T) {
 	t.Run("mixed text splits into runs per face", func(t *testing.T) {
 		var calls int
 		c := NewChain(primary).WithResolver(hanPicker(mono, &calls), nil)
-		c.Prewarm([]rune("a你b😀c")...)
+		c.PrewarmText("a你b😀c")
 		s := c.Shape("a你b😀c", 14)
 		if s.Runs() != 5 {
 			t.Errorf("Runs = %d, want 5 (latin/Han/latin/emoji/latin)", s.Runs())
@@ -98,9 +98,9 @@ func TestChain(t *testing.T) {
 	t.Run("picks cache per rune", func(t *testing.T) {
 		var calls int
 		c := NewChain(primary).WithResolver(hanPicker(mono, &calls), nil)
-		c.Prewarm('你')
-		c.Prewarm('你')
-		_, _ = c.faceFor('你')
+		c.PrewarmText("你")
+		c.PrewarmText("你")
+		_, _ = c.faceFor([]rune("你"))
 		if calls != 1 {
 			t.Errorf("resolver called %d times for one rune, want 1", calls)
 		}
@@ -109,7 +109,7 @@ func TestChain(t *testing.T) {
 	t.Run("advance sums the runs", func(t *testing.T) {
 		var calls int
 		c := NewChain(primary).WithResolver(hanPicker(mono, &calls), nil)
-		c.Prewarm([]rune("a你b")...)
+		c.PrewarmText("a你b")
 		s := c.Shape("a你b", 14)
 		want := primary.Shape("a", 14).Advance() +
 			mono.Shape("你", 14).Advance() +
@@ -122,7 +122,7 @@ func TestChain(t *testing.T) {
 	t.Run("line metrics take the tallest run", func(t *testing.T) {
 		var calls int
 		c := NewChain(primary).WithResolver(hanPicker(mono, &calls), nil)
-		c.Prewarm([]rune("a你")...)
+		c.PrewarmText("a你")
 		s := c.Shape("a你", 14)
 		wantAsc := max(primary.Shape("a", 14).Ascent(), mono.Shape("你", 14).Ascent())
 		if diff := s.Ascent() - wantAsc; diff < -0.01 || diff > 0.01 {
@@ -132,7 +132,7 @@ func TestChain(t *testing.T) {
 
 	t.Run("empty text still reserves the primary's line height", func(t *testing.T) {
 		c := NewChain(primary)
-		c.Prewarm([]rune("")...)
+		c.PrewarmText("")
 		s := c.Shape("", 14)
 		if got := s.LineHeight(); got != primary.Shape("", 14).LineHeight() {
 			t.Errorf("empty chain line height %d, want the primary's %d", got, primary.Shape("", 14).LineHeight())
@@ -142,7 +142,7 @@ func TestChain(t *testing.T) {
 	t.Run("carets stay monotone across run boundaries", func(t *testing.T) {
 		var calls int
 		c := NewChain(primary).WithResolver(hanPicker(mono, &calls), nil)
-		c.Prewarm([]rune("a你b")...)
+		c.PrewarmText("a你b")
 		s := c.Shape("a你b", 14)
 		prev := 0.0
 		for i, x := range s.CaretPositions() {
@@ -242,7 +242,7 @@ func TestAFallbackResolvesOffThePaintGoroutine(t *testing.T) {
 	release := make(chan struct{})
 	heard := newFallbackHeard()
 	var calls atomic.Int32
-	c := NewChain(primary).WithResolver(func(rune, int) *Typeface {
+	c := NewChain(primary).WithResolver(func(string, int) *Typeface {
 		calls.Add(1)
 		<-release
 		return mono
@@ -279,7 +279,7 @@ func TestQueuedFallbackRunesResolveWithOneAnswer(t *testing.T) {
 	release := make(chan struct{})
 	heard := newFallbackHeard()
 	var calls atomic.Int32
-	c := NewChain(primary).WithResolver(func(rune, int) *Typeface {
+	c := NewChain(primary).WithResolver(func(string, int) *Typeface {
 		calls.Add(1)
 		<-release
 		return mono
@@ -314,10 +314,10 @@ func TestAFallbackFaceIsAskedForAtTheTextsWeight(t *testing.T) {
 		{"bold with tabular digits", func(c *Chain) *Chain { return c.Weighted(700).Tabular() }, 700},
 	} {
 		var asked []int
-		tc.chain(NewChain(primary).WithResolver(func(_ rune, weight int) *Typeface {
+		tc.chain(NewChain(primary).WithResolver(func(_ string, weight int) *Typeface {
 			asked = append(asked, weight)
 			return mono
-		}, nil)).Prewarm('你')
+		}, nil)).PrewarmText("你")
 		if !slices.Equal(asked, []int{tc.want}) {
 			t.Errorf("%s: the store was asked at the weights %v, want %d", tc.name, asked, tc.want)
 		}

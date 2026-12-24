@@ -29,7 +29,7 @@ func (t *Typeface) withFeatureSpec(spec string) Font { return t.WithFeatureSpec(
 func (c *Chain) Loaded() bool { return c != nil }
 
 // Family implements Font: the primary face's.
-func (c *Chain) Family() string { return c.primary.Family() }
+func (c *Chain) Family() string { return c.Primary().Family() }
 
 // FallsBack implements Font.
 func (c *Chain) FallsBack() bool { return c.fallback != nil }

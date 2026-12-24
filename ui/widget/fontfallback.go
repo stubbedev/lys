@@ -10,7 +10,7 @@ import (
 var faceEpoch atomic.Uint64
 
 // FontFallback hears the fallback chains the widgets shape with
-// (render.Chain.WithResolver). A line shaped while a rune's face is on its
+// (render.Chain.WithResolver). A line shaped while a character's face is on its
 // way charges the widget whose layout or paint shaped it; once faces land,
 // each loop lays out and paints again only the widgets it charged, on its
 // next pass. Answers that land before a loop has taken the last one share
