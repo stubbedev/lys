@@ -20,9 +20,6 @@ import (
 // goroutine that lays it out, are in it, and one that does not decode
 // leaves its place to what follows.
 func TestAMessagesThumbnailHasItsPictures(t *testing.T) {
-	fonts := htmlview.NewFonts(htmlviewtest.Geist{}, func() htmlview.Families {
-		return htmlview.Families{Sans: htmlviewtest.Family, Mono: htmlviewtest.Family}
-	}, log.New(&logtest.Log{}, "", 0))
 	whole := imagedecodetest.PNG(flat(400, 400, color.NRGBA{R: 0xff, A: 0xff}))
 	for name, c := range map[string]struct {
 		picture []byte
@@ -35,7 +32,7 @@ func TestAMessagesThumbnailHasItsPictures(t *testing.T) {
 		if err := os.WriteFile(path, bodytest.Sample(c.picture), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		img, err := MessageThumbnail(path, messagePageHeight, fonts)
+		img, err := MessageThumbnail(path, messagePageHeight, geist())
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -51,6 +48,31 @@ func TestAMessagesThumbnailHasItsPictures(t *testing.T) {
 			t.Errorf("%s: the picture covers %d pixels of the thumbnail; drawn it covers %d", name, drawn, want)
 		}
 	}
+}
+
+// Nothing pans a thumbnail: a message wider than its page shows whole.
+func TestAWideMessagesThumbnailShowsItWhole(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "wide.eml")
+	message := "Content-Type: text/html\r\n\r\n<body style=\"margin:0\">" +
+		`<div style="width:1800px;height:300px"><div style="height:300px;width:300px;margin-left:1500px;background:#f00"></div></div>`
+	if err := os.WriteFile(path, []byte(message), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	img, err := MessageThumbnail(path, messagePageHeight, geist())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for x, want := range map[int]bool{490: false, 510: true, 595: true} {
+		if got := img.RGBAAt(x, 50) == htmlviewtest.Red; got != want {
+			t.Errorf("column %d of the thumbnail shows the message's right end %v, want %v", x, got, want)
+		}
+	}
+}
+
+func geist() *htmlview.Fonts {
+	return htmlview.NewFonts(htmlviewtest.Geist{}, func() htmlview.Families {
+		return htmlview.Families{Sans: htmlviewtest.Family, Mono: htmlviewtest.Family}
+	}, log.New(&logtest.Log{}, "", 0))
 }
 
 func flat(w, h int, c color.NRGBA) *image.NRGBA {

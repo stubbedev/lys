@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"iter"
 	"math"
 	"slices"
 	"strconv"
@@ -21,14 +22,15 @@ import (
 )
 
 // tileRows is how many device pixel rows one cached tile holds. The
-// page's viewport is one tile tall, so a tile is one paint of the page
+// page's viewport is one tile large, so a tile is one paint of the page
 // scrolled to it.
 const tileRows = 1024
 
 // encoding is the encoding of every Source's HTML.
 const encoding = "utf-8"
 
-// keptTiles is how many tiles a document keeps beyond those in view.
+// keptTiles is how many rows of tiles a document keeps above and below
+// those in view.
 const keptTiles = 1
 
 // spareTiles is how many tiles let go of a document keeps to draw again
@@ -52,33 +54,29 @@ type Host struct {
 	Memory *memory.Shared
 }
 
-// Viewport is the width a document is laid out at, in CSS px, and the
-// device pixels each CSS px covers.
+// Viewport is the width a document is laid out at, in CSS px, the device
+// pixels each CSS px covers, and the smallest share of its size a document
+// wider than that is drawn at to fit it: past that it stays wider than the
+// viewport, for a view that pans sideways. A viewport nothing pans has none.
 type Viewport struct {
-	Width float64
-	DPR   float64
+	Width     float64
+	DPR       float64
+	LeastZoom float64
 }
 
 func (v Viewport) valid() bool {
-	return v.Width > 0 && v.DPR > 0 && !math.IsInf(v.Width, 0) && !math.IsInf(v.DPR, 0)
+	return v.Width > 0 && v.DPR > 0 && !math.IsInf(v.Width, 0) && !math.IsInf(v.DPR, 0) && v.LeastZoom >= 0 && v.LeastZoom <= 1
 }
 
 // tileCSS is a tile's height in CSS px.
 func (v Viewport) tileCSS() float64 { return tileRows / v.DPR }
 
-// deviceWidth is the document's width in device pixels.
+// deviceWidth is a tile's width, the viewport's, in device pixels.
 func (v Viewport) deviceWidth() int { return int(math.Ceil(v.Width * v.DPR)) }
 
 // ErrViewport is a width or device pixel ratio that is not positive
-// and finite.
-var ErrViewport = errors.New("htmlview: the viewport's width and device pixel ratio must be positive and finite")
-
-// zoomed is the viewport a document wider than at is laid out at: as
-// wide as its content, its CSS px drawn smaller so it fills at's device
-// width.
-func (v Viewport) zoomed(content float64) Viewport {
-	return Viewport{Width: content, DPR: v.DPR * v.Width / content}
-}
+// and finite, or a least zoom that is no share.
+var ErrViewport = errors.New("htmlview: the viewport's width and device pixel ratio must be positive and finite, its least zoom from 0 to 1")
 
 // Document is a laid-out HTML document and the tiles drawn of it so
 // far. Prepare makes one on any goroutine; after that it belongs to the
@@ -90,24 +88,27 @@ func (v Viewport) zoomed(content float64) Viewport {
 // that does not decode, or is past the budget, shows as its alternative
 // text, as one that does not load does.
 //
-// A document whose content is wider than the viewport it is shown at is
-// laid out as wide as its content and drawn smaller to fit, as a mail
-// reader shows a newsletter: at is the viewport it is shown at, laid the
-// one it is laid out at, and every point and height outside is in at's
-// CSS px.
+// A document whose content is wider than the viewport it is shown at has
+// its pictures fitted to it (fitted), and is laid out wider and drawn
+// smaller where that does not do, as a mail reader shows a newsletter, down
+// to the viewport's least zoom, past which it is wider than the viewport: at
+// is the viewport it is shown at, laid the one it is laid out at, width and
+// height how far its content reaches there, and every point and size outside
+// is in at's CSS px.
 type Document struct {
 	source   laidSource
 	page     *onerender.Page
 	paper    RGB
 	at       Viewport
 	laid     Viewport
+	width    float64
 	height   float64
 	list     onerender.DisplayList
 	mem      *memory.Shared
-	tiles    map[int]*tile
+	tiles    map[place]*tile
 	spare    []*tile
 	shift    *image.NRGBA
-	top      float64
+	scrolled offset
 	shiftMem memory.Slice[byte]
 	sel      selecting
 	hover    onerender.NodeID
@@ -135,30 +136,11 @@ func Prepare(ctx context.Context, src Source, host Host, at Viewport) (*Document
 		doc: doc, sheet: look.sheet,
 		options: onerender.Options{Fonts: set, Resources: resolver(src.Resources), Pictures: pictures.open, DarkScheme: src.Look.Dark},
 	}
-	d := &Document{source: source, paper: look.paper, at: at, mem: host.Memory, tiles: map[int]*tile{}, hover: onerender.NoNode, pictures: pictures}
+	d := &Document{source: source, paper: look.paper, at: at, mem: host.Memory, tiles: map[place]*tile{}, hover: onerender.NoNode, pictures: pictures}
 	if err := d.layout(ctx); err != nil {
 		return nil, err
 	}
 	return d, nil
-}
-
-// overflowSlack is how far, in CSS px, content may reach past the
-// viewport before the document is zoomed out to fit it: rounding, not
-// content.
-const overflowSlack = 0.5
-
-// layout lays the document out at at, or zoomed out to the width of its
-// content when that is wider, and measures it.
-func (d *Document) layout(ctx context.Context) error {
-	if err := d.layOut(ctx, d.at); err != nil {
-		return err
-	}
-	if right, _, _ := d.walk(); right > d.at.Width+overflowSlack {
-		if err := d.layOut(ctx, d.at.zoomed(right)); err != nil {
-			return err
-		}
-	}
-	return d.restart()
 }
 
 // relayOut lays the page out again where an input restyled it, keeping
@@ -180,13 +162,14 @@ func (d *Document) restart() error {
 	return errors.Join(append(errs, d.measure())...)
 }
 
-// layOut lays the document out at v on a page of its own.
-func (d *Document) layOut(ctx context.Context, v Viewport) error {
-	page, err := d.source.page(ctx, v)
+// layOut lays doc, the document or a fitted one, out at v on a page of its
+// own.
+func (d *Document) layOut(ctx context.Context, doc *onehtml.Document, v Viewport) error {
+	page, err := d.source.page(ctx, doc, v)
 	if err != nil {
 		return err
 	}
-	d.page, d.laid, d.top = page, v, 0
+	d.page, d.laid, d.scrolled = page, v, offset{}
 	return nil
 }
 
@@ -204,11 +187,11 @@ type laidSource struct {
 	options onerender.Options
 }
 
-func (s laidSource) page(ctx context.Context, v Viewport) (*onerender.Page, error) {
+func (s laidSource) page(ctx context.Context, doc *onehtml.Document, v Viewport) (*onerender.Page, error) {
 	o := s.options
 	o.Width, o.Height, o.DevicePixelRatio = v.Width, v.tileCSS(), v.DPR
 	page := onerender.NewPage(o)
-	if err := page.LoadDocument(s.doc, onehtml.WithUserStylesheet(s.sheet)); err != nil {
+	if err := page.LoadDocument(doc, onehtml.WithUserStylesheet(s.sheet)); err != nil {
 		return nil, fmt.Errorf("htmlview: loading the document at %+v: %w", v, err)
 	}
 	if err := page.LayoutContext(ctx); err != nil {
@@ -233,37 +216,55 @@ var stretched = []string{"html", "body"}
 // content.
 var trailing = []string{"padding-bottom", "margin-bottom"}
 
-// walk finds how far right and down the content reaches, in laid CSS
-// px: the furthest edges of any box inside the body, not counting what a
-// box that clips its overflow hides; and the body.
-func (d *Document) walk() (right, bottom float64, body onerender.NodeID) {
-	tree := d.page.Tree()
-	type at struct {
-		f         *onerender.Fragment
-		left, top float64
-	}
-	body = onerender.NoNode
-	stack := []at{{d.page.Root(), 0, 0}}
-	for len(stack) > 0 {
-		n := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		x, y := n.left+n.f.X, n.top+n.f.Y
-		switch tag := tree.Tag(n.f.Node); {
-		case n.f == d.page.Root(), n.f.Kind == onerender.FragBox && slices.Contains(stretched, tag):
-			if tag == "body" {
-				body = n.f.Node
+// placed is a fragment of the page and where it lies, in laid CSS px.
+type placed struct {
+	*onerender.Fragment
+	x, y float64
+}
+
+// content is every fragment inside the body, less what a box that clips its
+// overflow hides, and the boxes that hold the content (stretched).
+func (d *Document) content() iter.Seq2[placed, bool] {
+	return func(yield func(at placed, holds bool) bool) {
+		tree := d.page.Tree()
+		stack := []placed{{Fragment: d.page.Root()}}
+		for len(stack) > 0 {
+			n := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			n.x, n.y = n.x+n.X, n.y+n.Y
+			holds := n.Fragment == d.page.Root() || n.Kind == onerender.FragBox && slices.Contains(stretched, tree.Tag(n.Node))
+			if !yield(n, holds) {
+				return
 			}
-		default:
-			right, bottom = max(right, x+n.f.W), max(bottom, y+n.f.H)
-			if clips(n.f) {
+			if !holds && clips(n.Fragment) {
 				continue
 			}
-		}
-		for _, c := range n.f.Children {
-			stack = append(stack, at{c, x, y})
+			for _, c := range n.Children {
+				stack = append(stack, placed{c, n.x, n.y})
+			}
 		}
 	}
-	return right, bottom, body
+}
+
+// extent is how far the content reaches, in laid CSS px: the furthest edges
+// of any box inside the body; and the body.
+type extent struct {
+	left, right, bottom float64
+	body                onerender.NodeID
+}
+
+func (d *Document) reach() extent {
+	tree := d.page.Tree()
+	e := extent{body: onerender.NoNode}
+	for f, holds := range d.content() {
+		switch {
+		case !holds:
+			e.left, e.right, e.bottom = min(e.left, f.x), max(e.right, f.x+f.W), max(e.bottom, f.y+f.H)
+		case tree.Tag(f.Node) == "body":
+			e.body = f.Node
+		}
+	}
+	return e
 }
 
 // clips reports whether f's box hides what overflows it sideways.
@@ -271,19 +272,21 @@ func clips(f *onerender.Fragment) bool {
 	return f.Box != nil && f.Box.Style != nil && f.Box.Style.OverflowX != onerender.OverflowVisible
 }
 
-// measure finds how tall the content is: the lowest bottom of any box
-// inside the body, and the body's own bottom padding and margin.
+// measure finds how wide the content is, the viewport's width where it does
+// not reach past that, and how tall: the lowest bottom of any box inside the
+// body, and the body's own bottom padding and margin.
 func (d *Document) measure() error {
-	_, bottom, body := d.walk()
-	if body != onerender.NoNode {
-		edges, err := d.lengths(body, trailing)
-		if err != nil {
-			return err
-		}
-		bottom += edges
+	e := d.reach()
+	d.width, d.height = d.laid.Width, e.bottom
+	if d.laid.overflown(e.right) {
+		d.width = e.right
 	}
-	d.height = bottom
-	return nil
+	if e.body == onerender.NoNode {
+		return nil
+	}
+	edges, err := d.lengths(e.body, trailing)
+	d.height += edges
+	return err
 }
 
 // lengths is the sum of the used px lengths of id's properties.
@@ -305,6 +308,15 @@ func (d *Document) lengths(id onerender.NodeID, properties []string) (float64, e
 
 // zoom is how many of at's CSS px one laid CSS px covers.
 func (d *Document) zoom() float64 { return d.at.Width / d.laid.Width }
+
+// Width is how wide the document is in CSS px: its viewport's width, or more
+// where its content reaches past that at the viewport's least zoom.
+func (d *Document) Width() float64 {
+	if d.width == d.laid.Width {
+		return d.at.Width
+	}
+	return d.width * d.zoom()
+}
 
 // Height is the document's height in CSS px at its width.
 func (d *Document) Height() float64 { return math.Ceil(d.height * d.zoom()) }
@@ -329,67 +341,97 @@ func (d *Document) Fit(at Viewport) error {
 // Tiles is how many tiles of the document are held drawn.
 func (d *Document) Tiles() int { return len(d.tiles) }
 
-// tileSpan is the first and last tile device rows [from, to) of the
-// document lie in.
-func tileSpan(from, to int) (first, last int) {
-	return max(0, from) / tileRows, (max(to, 1) - 1) / tileRows
+// place is which tile of a document one is: its column and its row.
+type place struct{ col, row int }
+
+// origin is where the tile at p starts, in device pixels of the document.
+func (d *Document) origin(p place) image.Point {
+	return image.Pt(p.col*d.laid.deviceWidth(), p.row*tileRows)
 }
 
-// look scrolls the page to the top of tile k and reports where the page
-// actually stands: the last tile of a document asks for a scroll past
-// its end, which the page clamps.
-func (d *Document) look(k int) (asked, at float64) {
-	asked = float64(k*tileRows) / d.laid.DPR
-	if d.top != asked {
-		d.page.SetScroll(0, asked)
-		d.top = asked
+// placeOf is the tile the document's device pixel at lies in, the nearest
+// for one beside the document or above it.
+func (d *Document) placeOf(at image.Point) place {
+	return place{col: min(max(at.X, 0), d.deviceWidth()-1) / d.laid.deviceWidth(), row: max(at.Y, 0) / tileRows}
+}
+
+// span is the first and last tile part of the document lies in.
+func (d *Document) span(part image.Rectangle) (first, last place) {
+	return d.placeOf(part.Min), d.placeOf(part.Max.Sub(image.Pt(1, 1)))
+}
+
+// deviceWidth is the document's width in device pixels.
+func (d *Document) deviceWidth() int { return int(math.Ceil(d.width * d.laid.DPR)) }
+
+// offset is a scroll of the page, in laid CSS px.
+type offset struct{ x, y float64 }
+
+// look scrolls the page to the tile at p and reports how far short of it,
+// in device pixels, the page stands: the last tile of a document asks for a
+// scroll past its end, which the page clamps.
+func (d *Document) look(p place) (short image.Point) {
+	origin := d.origin(p)
+	asked := offset{x: float64(origin.X) / d.laid.DPR, y: float64(origin.Y) / d.laid.DPR}
+	if d.scrolled != asked {
+		d.page.SetScroll(asked.x, asked.y)
+		d.scrolled = asked
 	}
-	_, at = d.page.ScrollOffset(d.page.Tree().Root())
-	return asked, at
+	at := d.scroll()
+	return image.Pt(int(math.Round((asked.x-at.x)*d.laid.DPR)), int(math.Round((asked.y-at.y)*d.laid.DPR)))
 }
 
-// Tile is tile k drawn: device rows [k*tileRows, (k+1)*tileRows) of the
-// document, on its paper, as premultiplied pixels (they are opaque, so
-// straight and premultiplied agree).
+// scroll is where the page stands.
+func (d *Document) scroll() offset {
+	x, y := d.page.ScrollOffset(d.page.Tree().Root())
+	return offset{x: x, y: y}
+}
+
+// Tile is tile k of the document's first column drawn: device rows
+// [k*tileRows, (k+1)*tileRows) of the document, as wide as its viewport, on
+// its paper, as premultiplied pixels (they are opaque, so straight and
+// premultiplied agree).
 func (d *Document) Tile(k int) (*image.RGBA, error) {
-	t, err := d.tile(k)
+	t, err := d.tile(place{row: k})
 	if err != nil {
 		return nil, err
 	}
 	return t.shown.RGBA, nil
 }
 
-func (d *Document) tile(k int) (*tile, error) {
-	if t, ok := d.tiles[k]; ok {
+func (d *Document) tile(p place) (*tile, error) {
+	if t, ok := d.tiles[p]; ok {
 		return t, nil
 	}
 	t, err := d.fresh()
 	if err != nil {
 		return nil, err
 	}
-	if err := d.draw(k, t, t.pix.Rect); err != nil {
+	if err := d.draw(p, t, t.pix.Rect); err != nil {
 		return nil, errors.Join(err, d.letGo(t))
 	}
-	d.tiles[k] = t
+	d.tiles[p] = t
 	d.pictures.start()
 	return t, nil
 }
 
-// Draw draws device rows [from, to) of the document tile by tile
-// through draw, which is given each tile, a render.VersionedImage whose
-// version moves as it is drawn again, and the device row its top lies
-// at, and lets go of the tiles far from those rows. A tile that does
-// not draw is left out, its error joined to those returned.
-func (d *Document) Draw(from, to int, draw func(tile image.Image, top int)) error {
-	first, last := tileSpan(from, to)
+// Draw draws part of the document, in device pixels, tile by tile through
+// draw, which is given each tile, a render.VersionedImage whose version
+// moves as it is drawn again, and the device pixel its corner lies at, and
+// lets go of the tiles far from that part. A tile that does not draw is left
+// out, its error joined to those returned.
+func (d *Document) Draw(part image.Rectangle, draw func(tile image.Image, at image.Point)) error {
+	first, last := d.span(part)
 	var errs []error
-	for k := first; k <= last; k++ {
-		t, err := d.tile(k)
-		if err != nil {
-			errs = append(errs, err)
-			continue
+	for row := first.row; row <= last.row; row++ {
+		for col := first.col; col <= last.col; col++ {
+			p := place{col: col, row: row}
+			t, err := d.tile(p)
+			if err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			draw(t.boxed, d.origin(p))
 		}
-		draw(t.boxed, k*tileRows)
 	}
 	if err := d.keep(first, last); err != nil {
 		errs = append(errs, err)
@@ -397,38 +439,38 @@ func (d *Document) Draw(from, to int, draw func(tile image.Image, top int)) erro
 	return errors.Join(errs...)
 }
 
-// draw paints the region of tile k from the page scrolled to it.
-func (d *Document) draw(k int, t *tile, region image.Rectangle) error {
+// draw paints the region of the tile at p from the page scrolled to it.
+func (d *Document) draw(p place, t *tile, region image.Rectangle) error {
 	img := t.pix
 	defer t.drawn(region)
-	asked, at := d.look(k)
+	short := d.look(p)
 	if err := d.page.Paint(&d.list, onerender.PaintOptions{Selection: d.sel.paint}); err != nil {
-		return fmt.Errorf("htmlview: painting tile %d: %w", k, err)
+		return fmt.Errorf("htmlview: painting tile %+v: %w", p, err)
 	}
 	opts := raster.Options{DevicePixelRatio: d.laid.DPR, Background: d.paper.nrgba(), Images: d.page}
-	shift := int(math.Round((asked - at) * d.laid.DPR))
-	if shift == 0 {
-		return wrap(k, raster.DrawRegion(img, region, &d.list, opts))
+	if short == (image.Point{}) {
+		return wrap(p, raster.DrawRegion(img, region, &d.list, opts))
 	}
 	if d.shift == nil || d.shift.Rect != img.Rect {
 		if err := d.newShift(img.Rect); err != nil {
-			return wrap(k, err)
+			return wrap(p, err)
 		}
 	}
 	full := d.shift
 	if err := raster.DrawRegion(full, full.Rect, &d.list, opts); err != nil {
-		return wrap(k, err)
+		return wrap(p, err)
 	}
 	fill(img, region, d.paper.nrgba())
-	for y := region.Min.Y; y < region.Max.Y && y+shift < tileRows; y++ {
-		copy(img.Pix[img.PixOffset(region.Min.X, y):img.PixOffset(region.Max.X, y)], full.Pix[full.PixOffset(region.Min.X, y+shift):])
+	held := region.Intersect(full.Rect.Sub(short))
+	for y := held.Min.Y; y < held.Max.Y; y++ {
+		copy(img.Pix[img.PixOffset(held.Min.X, y):img.PixOffset(held.Max.X, y)], full.Pix[full.PixOffset(held.Min.X+short.X, y+short.Y):])
 	}
 	return nil
 }
 
-func wrap(k int, err error) error {
+func wrap(p place, err error) error {
 	if err != nil {
-		return fmt.Errorf("htmlview: drawing tile %d: %w", k, err)
+		return fmt.Errorf("htmlview: drawing tile %+v: %w", p, err)
 	}
 	return nil
 }
@@ -457,13 +499,14 @@ func (d *Document) newShift(r image.Rectangle) error {
 	return nil
 }
 
-// keep lets go of the tiles further than keptTiles from [first, last].
-func (d *Document) keep(first, last int) error {
+// keep lets go of the tiles beside [first, last] and those more than
+// keptTiles rows from it.
+func (d *Document) keep(first, last place) error {
 	var errs []error
-	for k, t := range d.tiles {
-		if k < first-keptTiles || k > last+keptTiles {
+	for p, t := range d.tiles {
+		if p.row < first.row-keptTiles || p.row > last.row+keptTiles || p.col < first.col || p.col > last.col {
 			errs = append(errs, d.letGo(t))
-			delete(d.tiles, k)
+			delete(d.tiles, p)
 		}
 	}
 	return errors.Join(errs...)
@@ -476,11 +519,11 @@ func (d *Document) atPoint(x, y float64) (float64, float64) {
 }
 
 // viewAt scrolls the page so the point (x, y), in laid CSS px from the
-// document's top, lies in its viewport and returns the point there.
+// document's top left, lies in its viewport and returns the point there.
 func (d *Document) viewAt(x, y float64) (float64, float64) {
-	k := int(math.Floor(y * d.laid.DPR / tileRows))
-	_, at := d.look(max(k, 0))
-	return x, y - at
+	d.look(d.placeOf(image.Pt(int(x*d.laid.DPR), int(y*d.laid.DPR))))
+	at := d.scroll()
+	return x - at.x, y - at.y
 }
 
 // Cursor is the pointer shape at the document point (x, y): xcursor.ShapePointer

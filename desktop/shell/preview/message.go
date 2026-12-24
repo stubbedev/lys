@@ -19,7 +19,7 @@ import (
 // one that would not open, until the next message shows.
 type messageView struct {
 	doc    *htmlwidget.View
-	page   *widget.Scroll
+	page   *htmlwidget.Page
 	files  *widget.Box
 	notice *widget.Label
 	root   *widget.Overlay
@@ -33,8 +33,7 @@ func newMessageView(font render.Font, scale func() float64, openURI func(string)
 		openURI = func(href string) { log.Printf("preview: a message's link %q leads nowhere here", href) }
 	}
 	m := &messageView{doc: htmlwidget.New(htmlwidget.Config{Scale: scale, OnLink: openURI, Invoke: invoke, Log: log.Default(), Font: font})}
-	m.page = widget.NewScroll(m.doc)
-	m.page.VerticalOnly, m.page.FillY = true, true
+	m.page = htmlwidget.NewPage(m.doc, 0)
 	m.page.AddClass("preview-message-page")
 	m.files = NewAttachmentRow()
 	column := widget.NewBox(widget.Column, 0, 0)

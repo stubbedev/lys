@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/gputest"
@@ -260,6 +261,49 @@ func TestAPlainMessageReadsInTheThemesColoursAndItsTextSelects(t *testing.T) {
 		r.view.PressEnd()
 		if text, ok := r.view.SelectedText(); !ok || !strings.Contains(text, "the weekly list of <b>everything</b>") {
 			t.Errorf("a drag across the message selected %q, want its text as written", text)
+		}
+	})
+}
+
+// A message laid out far wider than the pane is drawn no smaller than
+// reads, and the pane scrolls sideways to the rest; the next message
+// starts at its left edge again.
+func TestAMessageWiderThanThePaneIsScrolledToSideways(t *testing.T) {
+	f := twoAccounts(t)
+	f.shown[3] = shownMail{raw: "Subject: Re: Compilers\r\nContent-Type: text/html\r\n\r\n<body style=\"margin:0\">" +
+		`<table width="4000" cellspacing="0" cellpadding="0"><tr><td>first</td><td width="100" style="background:#f00">last</td></tr></table>`}
+	f.shown[5] = shownMail{raw: "Subject: Digest\r\nContent-Type: text/html\r\n\r\n<p>short</p>"}
+	hs := newHarness(t, f)
+	hs.start()
+	hs.pickMessage(t, "Re: Compilers")
+	win := newFrameWindow(t, hs, 1200, 800)
+	r := hs.c.reader
+	win.settle(t, "the message as wide as reads", func() bool { return r.page.AxisRange(widget.Row).Overflows() })
+	hs.run(func() {
+		doc, scale := r.view.Document(), hs.c.cfg.Scale
+		if got, want := doc.Width(), 4000*htmlview.ReadableZoom; math.Abs(got-want) > 0.01 {
+			t.Errorf("the 4000 px table shows %v px wide, want %v", got, want)
+		}
+		across := r.page.AxisRange(widget.Row)
+		if want := int(math.Ceil(doc.Width() * scale)); across.Total != want {
+			t.Errorf("the pane scrolls over %d px, want the message's %d", across.Total, want)
+		}
+		r.page.SetOffset(across.Total, 0)
+	})
+	var img *image.RGBA
+	hs.run(func() {
+		win.d.Frame(t)
+		img = win.d.Shown(t, r.page.Bounds())
+	})
+	if got := img.RGBAAt(img.Rect.Max.X-4, img.Rect.Min.Y+4); got != red {
+		t.Errorf("scrolled to its right end the message draws %v there, want the last cell's red", got)
+	}
+	hs.pickSource(t, FolderOf("work", "Lists"))
+	hs.pickMessage(t, "Digest")
+	win.settle(t, "the short message", func() bool { return !r.page.AxisRange(widget.Row).Overflows() })
+	hs.run(func() {
+		if x, _ := r.page.Offset(); x != 0 {
+			t.Errorf("the next message starts %d px in", x)
 		}
 	})
 }

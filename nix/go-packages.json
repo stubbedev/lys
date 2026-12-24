@@ -2799,12 +2799,14 @@
       "ui/fontfiles"
     ],
     "external": [
+      "cmp",
       "context",
       "errors",
       "fmt",
       "github.com/stubbedev/memory-go",
       "image",
       "image/color",
+      "iter",
       "log",
       "maps",
       "math",
@@ -2853,6 +2855,7 @@
       "ui/widget"
     ],
     "external": [
+      "cmp",
       "errors",
       "image",
       "log",

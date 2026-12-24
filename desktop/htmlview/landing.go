@@ -5,9 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"maps"
-	"math"
-	"slices"
 
 	"github.com/stubbedev/lys/lib/third_party/onerender"
 )
@@ -45,16 +42,18 @@ func (d *Document) Land() (Landing, error) {
 	return out, errors.Join(err, repaintErr)
 }
 
-// Settle draws the tiles of device rows [from, to) of the document with
+// Settle draws the tiles of part of the document, in device pixels, with
 // every picture they show in place, waiting for each to decode: for a
 // caller with no loop to come back to. It gives up with ctx's error once
 // ctx is done.
-func (d *Document) Settle(ctx context.Context, from, to int) error {
-	first, last := tileSpan(from, to)
+func (d *Document) Settle(ctx context.Context, part image.Rectangle) error {
 	for {
-		for k := first; k <= last; k++ {
-			if _, err := d.tile(k); err != nil {
-				return err
+		first, last := d.span(part)
+		for row := first.row; row <= last.row; row++ {
+			for col := first.col; col <= last.col; col++ {
+				if _, err := d.tile(place{col: col, row: row}); err != nil {
+					return err
+				}
 			}
 		}
 		if d.pictures.running == nil && !d.pictures.unlaid {
@@ -74,33 +73,33 @@ func (d *Document) Settle(ctx context.Context, from, to int) error {
 // repaint draws p again where the tiles drawn so far show it.
 func (d *Document) repaint(p *picture) ([]Box, error) {
 	var boxes []Box
-	for _, k := range slices.Sorted(maps.Keys(d.tiles)) {
-		t := d.tiles[k]
-		region, err := d.shows(k, p)
+	for _, at := range d.held() {
+		t := d.tiles[at]
+		region, err := d.shows(at, p)
 		if err != nil {
 			return boxes, err
 		}
 		if region = region.Intersect(t.pix.Rect); region.Empty() {
 			continue
 		}
-		if err := d.draw(k, t, region); err != nil {
+		if err := d.draw(at, t, region); err != nil {
 			return boxes, err
 		}
-		boxes = append(boxes, d.box(region.Add(image.Pt(0, k*tileRows))))
+		boxes = append(boxes, d.box(region.Add(d.origin(at))))
 	}
 	return boxes, nil
 }
 
-// shows is what p covers of tile k, in the tile's pixels.
-func (d *Document) shows(k int, p *picture) (image.Rectangle, error) {
-	asked, at := d.look(k)
+// shows is what p covers of the tile at, in the tile's pixels.
+func (d *Document) shows(at place, p *picture) (image.Rectangle, error) {
+	short := d.look(at)
 	if err := d.page.Paint(&d.list, onerender.PaintOptions{Selection: d.sel.paint}); err != nil {
-		return image.Rectangle{}, fmt.Errorf("htmlview: painting tile %d: %w", k, err)
+		return image.Rectangle{}, fmt.Errorf("htmlview: painting tile %+v: %w", at, err)
 	}
 	var damage onerender.DamageRegion
 	d.page.PictureDamage(&d.list, p, &damage)
 	x0, y0, x1, y1 := damage.Device(d.laid.DPR)
-	return image.Rect(x0, y0, x1, y1).Sub(image.Pt(0, int(math.Round((asked-at)*d.laid.DPR)))), nil
+	return image.Rect(x0, y0, x1, y1).Sub(short), nil
 }
 
 // box is r, device pixels of the document, in CSS px.

@@ -1,9 +1,12 @@
 package htmlview
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"image"
+	"maps"
+	"slices"
 
 	"github.com/stubbedev/memory-go"
 
@@ -27,6 +30,13 @@ func (t *tile) drawn(region image.Rectangle) {
 	t.shown.Version++
 	t.shown.DirtySince, t.shown.Dirty = t.shown.Version-1, region
 	t.boxed = t.shown
+}
+
+// held is where the tiles drawn so far lie, row by row.
+func (d *Document) held() []place {
+	return slices.SortedFunc(maps.Keys(d.tiles), func(a, b place) int {
+		return cmp.Or(cmp.Compare(a.row, b.row), cmp.Compare(a.col, b.col))
+	})
 }
 
 func newRaster(mem *memory.Shared, w, h int) (*image.NRGBA, memory.Slice[byte], error) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"os"
 	"path/filepath"
 	"slices"
@@ -152,7 +153,7 @@ func (hs *harness) pictureShows(t *testing.T) bool {
 		if doc == nil {
 			return
 		}
-		if err := doc.Settle(context.Background(), 0, 1); err != nil {
+		if err := doc.Settle(context.Background(), image.Rect(0, 0, 1, 1)); err != nil {
 			t.Fatal(err)
 		}
 		tile, err := doc.Tile(0)

@@ -1673,6 +1673,23 @@ func (c *layoutCtx) fillLine(pa *para, i int, avail float64, openStack []int) (e
 		}
 	}
 	lineHas := func() bool { return commitIdx > i }
+	// overflowing is where the line ends short of the forced break before k,
+	// and its width, when the last chunk before that break does not fit.
+	overflowing := func() (end int, width float64, over bool) {
+		switch {
+		case fits(need()):
+			return 0, 0, false
+		case lineHas():
+			return commitIdx, c.trimmed(pa, i, commitIdx, commitW), true
+		case !c.allowOverflowBreak(pa, commitIdx, k):
+			return 0, 0, false
+		}
+		e2 := c.splitChunk(pa, commitIdx, k, avail)
+		if e2 == k && len(pa.atoms) == n {
+			return 0, 0, false
+		}
+		return e2, c.trimmed(pa, i, e2, c.widthOf(pa, i, e2)), true
+	}
 	for k < n {
 		a := &pa.atoms[k]
 		if a.breakBefore && k > commitIdx {
@@ -1780,15 +1797,15 @@ func (c *layoutCtx) fillLine(pa *para, i int, avail float64, openStack []int) (e
 		if a.kind == aBreak {
 			// The words before a forced break still have to fit: those after
 			// the last break opportunity move to the next line.
-			if lineHas() && !fits(need()) {
-				return commitIdx, false, c.trimmed(pa, i, commitIdx, commitW)
+			if e2, w, over := overflowing(); over {
+				return e2, false, w
 			}
 			return k, true, c.trimmed(pa, i, k, commitW+pendW)
 		}
 		if a.kind == aText && a.e <= len(pa.ps) && a.e > a.s && pa.ps[a.e-1] == '\n' && pa.brk[a.e]&2 != 0 {
 			// The word before a preserved line break still has to fit.
-			if lineHas() && !fits(need()) {
-				return commitIdx, false, c.trimmed(pa, i, commitIdx, commitW)
+			if e2, w, over := overflowing(); over {
+				return e2, false, w
 			}
 			return k, true, c.trimmed(pa, i, k, commitW+pendW)
 		}

@@ -58,7 +58,7 @@ func pixel(t *testing.T, d *Document, x, y int) color.RGBA {
 
 func settle(t *testing.T, d *Document, from, to int) {
 	t.Helper()
-	if err := d.Settle(context.Background(), from, to); err != nil {
+	if err := d.Settle(context.Background(), image.Rect(0, from, d.deviceWidth(), to)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -176,10 +176,10 @@ func TestTheLastTileOfADocumentShowsItsEnd(t *testing.T) {
 func TestDrawingRowsDrawsTheTilesTheyLieInAtTheirTopsAndDropLetsThemGo(t *testing.T) {
 	d := prepare(t, `<body style="margin:0"><div style="height:3000px;background:#f00"></div>`, nil, Viewport{Width: 50, DPR: 1})
 	var tops []int
-	if err := d.Draw(tileRows-10, tileRows+10, func(tile image.Image, top int) {
-		tops = append(tops, top)
+	if err := d.Draw(image.Rect(0, tileRows-10, 50, tileRows+10), func(tile image.Image, at image.Point) {
+		tops = append(tops, at.Y)
 		if got := color.RGBAModel.Convert(tile.At(5, 5)); got != red {
-			t.Errorf("the tile at row %d reads %v, want red", top, got)
+			t.Errorf("the tile at %v reads %v, want red", at, got)
 		}
 	}); err != nil {
 		t.Fatal(err)

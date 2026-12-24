@@ -70,6 +70,8 @@ func TestCodeAndLongWordsInAMessageWrapInsteadOfZoomingItOut(t *testing.T) {
 		"inline code in a cell":      `<body style="margin:0"><table><tr><td><code>` + strings.Repeat("y", 600) + `</code></td></tr></table>`,
 		"a long link in a paragraph": `<body style="margin:0"><p>` + strings.Repeat("https://example.com/segment/", 30) + `</p>`,
 		"a long link in a div":       `<body style="margin:0"><div>` + strings.Repeat("https://example.com/segment/", 30) + `</div>`,
+		"a long link and a break":    `<body style="margin:0"><p>` + strings.Repeat("https://example.com/segment/", 30) + `<br>after</p>`,
+		"a long word and a new line": `<body style="margin:0"><pre>` + strings.Repeat("x", 600) + "\nafter</pre>",
 		"a long link":                `<body style="margin:0"><p><a href="https://example.com/x">` + strings.Repeat("https://example.com/segment/", 30) + `</a></p>`,
 	} {
 		t.Run(name, func(t *testing.T) {

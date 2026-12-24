@@ -30,8 +30,8 @@ type pointer struct {
 	at widget.InputTime
 }
 
-func routed(v *View) *pointer {
-	return &pointer{r: &widget.Router{Root: v}, at: widget.InputTime(time.Hour)}
+func routed(root widget.Widget) *pointer {
+	return &pointer{r: &widget.Router{Root: root}, at: widget.InputTime(time.Hour)}
 }
 
 func (p *pointer) click(at widget.Point, after time.Duration, mods widget.Mods) {

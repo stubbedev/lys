@@ -173,6 +173,29 @@ func TestAMessageFilesInlinePictureIsNoAttachment(t *testing.T) {
 	}
 }
 
+// The box shows 320 px of the message, laid out once for them: the first
+// frame does not lay it out again.
+func TestAMessageFileWiderThanTheBoxIsScrolledToSideways(t *testing.T) {
+	h := newHarness(t)
+	h.src.Fonts = messageFonts(t)
+	v := h.view(nil)
+	h.show(v, writeFile(t, filepath.Join(t.TempDir(), "wide.eml"), []byte("Content-Type: text/html\r\n\r\n<body style=\"margin:0\"><table width=\"1000\"><tr><td>x</td></tr></table>")))
+	doc := v.mail.doc.Document()
+	at := doc.Viewport()
+	v.mail.page.Arrange(render.Rect{W: 320, H: 200})
+	if got := doc.Viewport(); got != at {
+		t.Errorf("loaded for %+v, the message is laid out again for %+v", at, got)
+	}
+	if got := v.mail.page.AxisRange(widget.Row); got.Total != 700 || got.Page != 320 {
+		t.Errorf("across, the message scrolls %+v, want 700 px in 320", got)
+	}
+	h.show(v, writeFile(t, filepath.Join(t.TempDir(), "digest.eml"), []byte(emlMessage)))
+	v.mail.page.Arrange(render.Rect{W: 320, H: 200})
+	if got := v.mail.page.AxisRange(widget.Row); got.Overflows() {
+		t.Errorf("across, a message that fits scrolls %+v", got)
+	}
+}
+
 func TestAMessagesPictureComesToTheViewThatShowsIt(t *testing.T) {
 	h := newHarness(t)
 	h.src.Fonts = messageFonts(t)

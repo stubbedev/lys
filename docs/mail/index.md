@@ -63,6 +63,12 @@ Every other part is listed under the message as a file. A picture appears in its
 it. One that does not decode shows as its alternative text, as do those past
 the 200 megapixels the pictures of one message may have together.
 
+A picture wider than the pane is fitted to it. A message laid out wider than
+the pane, as some newsletters are, is drawn smaller to fit, down to 70% of its
+size; what reaches past the pane even so is scrolled to sideways: with two
+fingers, **Shift** and the wheel, or **Left** and **Right** once the message
+has the keyboard.
+
 A message shown is marked read. The buttons over the list, and their keys
 below, act on the message picked, or on every message of the conversation
 picked: archive, move to the trash or another folder, mark read or unread,

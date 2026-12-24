@@ -37,11 +37,12 @@ type Config struct {
 // document at the width it is given, and the document's paper fills
 // whatever height more it is given, as a page fills a browser's
 // window; drawn in tiles as it scrolls into view, never past the view's
-// bounds, with selectable text and clickable links. Put it in a Scroll
-// that fills its height.
+// bounds, with selectable text and clickable links. A Page scrolls it; in
+// none, a document wider than the view is drawn as small as fits.
 type View struct {
 	*widget.DrawingArea
 	cfg       Config
+	page      *Page
 	doc       *htmlview.Document
 	selection *widget.TextSelection
 	edge      widget.EdgeScroll
@@ -122,10 +123,18 @@ func (v *View) Document() *htmlview.Document { return v.doc }
 // view, at its current device scale, is laid out at.
 func (v *View) Viewport(width int) htmlview.Viewport {
 	scale := v.cfg.Scale()
-	return htmlview.Viewport{Width: float64(width) / scale, DPR: scale * v.device}
+	at := htmlview.Viewport{Width: float64(width) / scale, DPR: scale * v.device}
+	if v.page != nil {
+		at.LeastZoom = htmlview.ReadableZoom
+	}
+	return at
 }
 
+// fit fits the document to the page the view is in, or in none to width.
 func (v *View) fit(width int) {
+	if v.page != nil {
+		width = v.page.width
+	}
 	if v.doc == nil || width <= 0 {
 		return
 	}
@@ -135,15 +144,30 @@ func (v *View) fit(width int) {
 }
 
 // Measure is as tall as the document at the width offered; across, the
-// view takes what its parent gives it.
+// view takes what its parent gives it, but a page's is as wide as the
+// document in it.
 func (v *View) Measure(axis widget.Axis, forSize int) widget.Sizes {
-	if axis == widget.Row || v.doc == nil {
+	if axis == widget.Row {
+		return widget.FixedSizes(v.across())
+	}
+	if v.doc == nil {
 		return widget.FixedSizes(0)
 	}
 	if forSize != widget.Unknown {
 		v.fit(forSize)
 	}
 	return widget.FixedSizes(int(math.Ceil(v.doc.Height() * v.cfg.Scale())))
+}
+
+func (v *View) across() int {
+	if v.page == nil {
+		return 0
+	}
+	v.fit(v.page.width)
+	if v.doc == nil || v.doc.Width() <= v.doc.Viewport().Width {
+		return v.page.width
+	}
+	return int(math.Ceil(v.doc.Width() * v.cfg.Scale()))
 }
 
 // Arrange lays the document out at the width the view is given; a
@@ -179,11 +203,11 @@ func (v *View) Paint(cv *render.Canvas) {
 	defer cv.PopClip(prev)
 	at := cv.MapRect(v.Bounds())
 	clip := cv.Clip()
-	from, to := max(clip.Y, at.Y)-at.Y, min(clip.Y+clip.H, at.Y+at.H)-at.Y
-	if to <= from {
+	part := image.Rect(clip.X, clip.Y, clip.X+clip.W, clip.Y+clip.H).Intersect(image.Rect(at.X, at.Y, at.X+at.W, at.Y+at.H)).Sub(image.Pt(at.X, at.Y))
+	if part.Empty() {
 		return
 	}
-	if err := v.doc.Draw(from, to, func(tile image.Image, top int) { cv.DrawImageDevice(tile, at.X, at.Y+top) }); err != nil {
+	if err := v.doc.Draw(part, func(tile image.Image, to image.Point) { cv.DrawImageDevice(tile, at.X+to.X, at.Y+to.Y) }); err != nil {
 		v.cfg.Log.Printf("htmlwidget: %v", err)
 	}
 }
@@ -221,6 +245,9 @@ func (v *View) DragMove(p widget.Point) {
 	}
 	v.hover = p
 	v.edge.Drag(v, p)
+	if v.page != nil {
+		v.page.follow(p.X)
+	}
 	v.input(v.doc.Drag, p)
 }
 
@@ -340,7 +367,7 @@ func (v *View) OpenContextMenu(at widget.Point) { widget.OpenTextMenu(v, v.cfg.F
 // KeyAction takes focus, so a copy reads the view's selection: Enter
 // opens the focused link; with shift held the motion keys extend the selection as they do a text
 // area's, ctrl stepping by words and to the document's ends; the keys
-// themselves scroll the view's Scroll.
+// themselves scroll the view's Page.
 func (v *View) KeyAction(a widget.KeyAction, mods widget.Mods) {
 	if v.doc == nil {
 		return
@@ -350,6 +377,9 @@ func (v *View) KeyAction(a widget.KeyAction, mods widget.Mods) {
 		return
 	}
 	if mods&widget.ModShift == 0 {
+		if v.page != nil {
+			v.page.key(a)
+		}
 		return
 	}
 	m, ok := motionOf(a, mods&widget.ModCtrl != 0)

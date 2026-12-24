@@ -9,7 +9,7 @@ import (
 
 func TestARestyledDocumentDrawsIntoTheTilesItHadAndDropLetsThemGo(t *testing.T) {
 	d := prepare(t, `<body style="margin:0">`+paragraph, nil, Viewport{Width: 300, DPR: 1})
-	first, err := d.tile(0)
+	first, err := d.tile(place{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -17,7 +17,7 @@ func TestARestyledDocumentDrawsIntoTheTilesItHadAndDropLetsThemGo(t *testing.T) 
 	if err := d.relayOut(); err != nil {
 		t.Fatal(err)
 	}
-	again, err := d.tile(0)
+	again, err := d.tile(place{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +27,7 @@ func TestARestyledDocumentDrawsIntoTheTilesItHadAndDropLetsThemGo(t *testing.T) 
 	if err := d.Fit(Viewport{Width: 200, DPR: 1}); err != nil {
 		t.Fatal(err)
 	}
-	narrow, err := d.tile(0)
+	narrow, err := d.tile(place{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestARestyledDocumentDrawsIntoTheTilesItHadAndDropLetsThemGo(t *testing.T) 
 
 func TestARedrawVersionsOnlyTheRowsItDrew(t *testing.T) {
 	d := prepare(t, `<body style="margin:0">`+paragraph+paragraph, nil, Viewport{Width: 300, DPR: 1})
-	tile, err := d.tile(0)
+	tile, err := d.tile(place{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestTheLastTileOfATallDocumentLiesOnItsPaperAndRedrawsTheSame(t *testing.T)
 	if last == 0 || int(d.Height())%tileRows == 0 {
 		t.Fatalf("the document is %v tall, want it to end inside a tile after the first", d.Height())
 	}
-	tile, err := d.tile(last)
+	tile, err := d.tile(place{row: last})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestTheLastTileOfATallDocumentLiesOnItsPaperAndRedrawsTheSame(t *testing.T)
 		t.Errorf("below the text the last tile is %v, want the paper %v", got, want)
 	}
 	drawn := slices.Clone(tile.pix.Pix)
-	if err := d.draw(last, tile, tile.pix.Rect); err != nil {
+	if err := d.draw(place{row: last}, tile, tile.pix.Rect); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(tile.pix.Pix, drawn) {

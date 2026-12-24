@@ -16,7 +16,7 @@ const (
 	paragraphClicks = 3
 )
 
-// lineEndInset is how far inside the page's right edge a point beside
+// lineEndInset is how far inside the document's right edge a point beside
 // the end of a line lies: the page finds no caret at its edge.
 const lineEndInset = 1
 
@@ -191,7 +191,7 @@ func (d *Document) moved(at onerender.TextPosition, m Motion) (onerender.TextPos
 	case LineStart:
 		return d.caretAt(0, mid)
 	case LineEnd:
-		return d.caretAt(d.laid.Width-lineEndInset, mid)
+		return d.caretAt(d.width-lineEndInset, mid)
 	case LineUp:
 		return d.caretAt(d.goalX(caret.X), mid-caret.H)
 	default:
@@ -305,7 +305,7 @@ func nextInOrder(tree *onerender.Tree, n onerender.NodeID) onerender.NodeID {
 
 func (d *Document) runes(node onerender.NodeID) []rune { return []rune(d.page.Tree().Text(node)) }
 
-// caretRect is the caret at at, in laid CSS px from the document's top:
+// caretRect is the caret at at, in laid CSS px from the document's top left:
 // the edge of the glyph beside it, measured as the highlight of
 // selecting that glyph, the selection put back after.
 func (d *Document) caretRect(at onerender.TextPosition) (onerender.Rect, bool) {
@@ -344,14 +344,13 @@ func (d *Document) glyphRect(from, to onerender.TextPosition) (onerender.Rect, b
 	if len(rects) == 0 {
 		return onerender.Rect{}, false
 	}
-	_, top := d.page.ScrollOffset(d.page.Tree().Root())
-	c := rects[0]
-	c.Y += top
+	at, c := d.scroll(), rects[0]
+	c.X, c.Y = c.X+at.x, c.Y+at.y
 	return c, true
 }
 
 // caretAt is the caret position in text nearest the point (x, y), in
-// laid CSS px from the document's top.
+// laid CSS px from the document's top left.
 func (d *Document) caretAt(x, y float64) (onerender.TextPosition, bool) {
 	c, ok := d.page.CaretFromPoint(d.viewAt(x, max(y, 0)))
 	if !ok || !c.InText {
@@ -391,14 +390,13 @@ func (d *Document) redraw(band image.Rectangle) error {
 	if band.Empty() {
 		return nil
 	}
-	first, last := tileSpan(band.Min.Y, band.Max.Y)
-	for k := first; k <= last; k++ {
-		t, ok := d.tiles[k]
-		if !ok {
+	for _, p := range d.held() {
+		t := d.tiles[p]
+		region := band.Sub(d.origin(p)).Intersect(t.pix.Rect)
+		if region.Empty() {
 			continue
 		}
-		region := band.Sub(image.Pt(0, k*tileRows)).Intersect(t.pix.Rect)
-		if err := d.draw(k, t, region); err != nil {
+		if err := d.draw(p, t, region); err != nil {
 			return err
 		}
 	}

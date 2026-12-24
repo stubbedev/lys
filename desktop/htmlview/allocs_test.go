@@ -67,7 +67,7 @@ func TestRepaintingATileAllocatesAtMostItsBudget(t *testing.T) {
 	d := preparedNewsletter(t)
 	tile := drawnTile(t, d)
 	n := testing.AllocsPerRun(5, func() {
-		if err := d.draw(0, tile, tile.pix.Rect); err != nil {
+		if err := d.draw(place{}, tile, tile.pix.Rect); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -99,7 +99,7 @@ func TestTilesAreDrawnOffTheGoHeapAndDropFreesThem(t *testing.T) {
 	if got := host.Memory.Stats(); got.Live != 0 {
 		t.Fatalf("a document laid out but not drawn holds %d buffers off the heap", got.Live)
 	}
-	if err := d.Draw(0, 2*tileRows, func(tile image.Image, _ int) {}); err != nil {
+	if err := d.Draw(image.Rect(0, 0, d.deviceWidth(), 2*tileRows), func(image.Image, image.Point) {}); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := host.Memory.Stats().Bytes, 2*d.laid.deviceWidth()*tileRows*4; got < want {

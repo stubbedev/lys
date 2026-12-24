@@ -151,6 +151,13 @@ image, an `@font-face` font, whose glyphs may be pictures, and an image in
 `shape-outside`, whose pixels the layout would wait for, do not load.
 Without the option nothing changes.
 
+### A long word breaks before a forced break too
+
+`layout_inline.go`: a word wider than its line that `overflow-wrap` or
+`word-break` lets break is broken where a `<br>` or a preserved line feed
+ends the line as it is everywhere else (CSS Text 3 section 5.5). It
+overflowed there, whole (#1152).
+
 ### Integers parsed at the width they are stored in
 
 `style_paint.go` (`--host-scope`), `paged_links.go` (`parseLeaderKey`)

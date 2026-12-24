@@ -287,7 +287,7 @@ func landed(t *testing.T, d *Document) Landing {
 func TestAPicturesBoxIsEmptyUntilItLandsAndOnlyItIsDrawnAgain(t *testing.T) {
 	html := `<body style="margin:0">` + paragraph + `<img src="cid:0" alt="a photo" style="position:absolute;left:30px;top:100px;width:60px;height:40px">`
 	d := prepare(t, html, map[string][]byte{"cid:0": bluePNG(t, 600, 400)}, oneToOne)
-	tile, err := d.tile(0)
+	tile, err := d.tile(place{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,7 +321,7 @@ func TestAPicturesBoxIsEmptyUntilItLandsAndOnlyItIsDrawnAgain(t *testing.T) {
 func TestAPictureInTheLastTileLandsWhereItIsDrawn(t *testing.T) {
 	html := `<body style="margin:0"><div style="height:1300px"></div><img src="cid:0" style="display:block;width:60px;height:40px">`
 	d := prepare(t, html, map[string][]byte{"cid:0": bluePNG(t, 600, 400)}, oneToOne)
-	tile, err := d.tile(1)
+	tile, err := d.tile(place{row: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -409,7 +409,7 @@ func TestAPictureThatDoesNotDecodeGivesWayToItsAlternativeText(t *testing.T) {
 	if d.Height() != 450 {
 		t.Fatalf("three pictures of 150 rows are laid out %v tall", d.Height())
 	}
-	if _, err := d.tile(0); err != nil {
+	if _, err := d.tile(place{}); err != nil {
 		t.Fatal(err)
 	}
 	var relaid, lost int
@@ -464,7 +464,7 @@ func TestADocumentDroppedWhileItsPicturesDecodeLeaksNothing(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := d.tile(0); err != nil {
+		if _, err := d.tile(place{}); err != nil {
 			t.Fatal(err)
 		}
 		switch i % 3 {
@@ -495,7 +495,7 @@ func TestSettlingGivesUpWithItsContext(t *testing.T) {
 	d.pictures.bench.working.Lock()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := d.Settle(ctx, 0, 1); !errors.Is(err, context.Canceled) {
+	if err := d.Settle(ctx, image.Rect(0, 0, 1, 1)); !errors.Is(err, context.Canceled) {
 		t.Errorf("with a decode under way, settling ends with %v", err)
 	}
 	d.pictures.bench.working.Unlock()

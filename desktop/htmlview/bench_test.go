@@ -105,13 +105,13 @@ func BenchmarkRepaintADraggedSelection(b *testing.B) {
 
 func BenchmarkDrawShownTiles(b *testing.B) {
 	d := preparedNewsletter(b)
-	draw := func(image.Image, int) {}
-	if err := d.Draw(0, 1500, draw); err != nil {
+	draw := func(image.Image, image.Point) {}
+	if err := d.Draw(image.Rect(0, 0, d.deviceWidth(), 1500), draw); err != nil {
 		b.Fatal(err)
 	}
 	b.ReportAllocs()
 	for b.Loop() {
-		if err := d.Draw(0, 1500, draw); err != nil {
+		if err := d.Draw(image.Rect(0, 0, d.deviceWidth(), 1500), draw); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -138,7 +138,7 @@ func BenchmarkRepaintATile(b *testing.B) {
 	t := drawnTile(b, d)
 	b.ReportAllocs()
 	for b.Loop() {
-		if err := d.draw(0, t, t.pix.Rect); err != nil {
+		if err := d.draw(place{}, t, t.pix.Rect); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -160,7 +160,7 @@ func BenchmarkHoverALink(b *testing.B) {
 
 func drawnTile(tb testing.TB, d *Document) *tile {
 	tb.Helper()
-	t, err := d.tile(0)
+	t, err := d.tile(place{})
 	if err != nil {
 		tb.Fatal(err)
 	}

@@ -79,7 +79,7 @@ type reader struct {
 	about    *widget.Box
 	files    *widget.Box
 	view     *htmlwidget.View
-	page     *widget.Scroll
+	page     *htmlwidget.Page
 	empty    *widget.Box
 	failure  *widget.Box
 	text     *widget.Label
@@ -97,8 +97,7 @@ func newReader(c *Client) *reader {
 	cfg := c.cfg
 	r.view = htmlwidget.New(htmlwidget.Config{Scale: func() float64 { return cfg.Scale }, OnLink: c.follow, Invoke: cfg.Host.Invoke, Log: cfg.Log, Font: cfg.Font})
 	r.view.AddClass("mail-reader-view")
-	r.page = widget.NewScroll(widget.NewClamp(cfg.space(measure), r.view))
-	r.page.VerticalOnly, r.page.FillY = true, true
+	r.page = htmlwidget.NewPage(r.view, cfg.space(measure))
 	actions := widget.NewBox(widget.Row, cfg.space(tokens.SpaceXS), 0)
 	actions.AddClass("mail-reader-actions")
 	for _, a := range []action{replyAction, replyAllAction, forwardAction} {
@@ -207,7 +206,7 @@ func (r *reader) show(id int64, subj string) {
 	r.current, r.subject = id, subj
 	r.c.cfg.Host.SetTitle(subject(subj))
 	at := showing{id: id, subject: subj, gen: r.gen, layout: bodyview.Layout{
-		Look: htmlwidget.LookOf(widget.Current(), r.c.cfg.Scale), Host: htmlview.Host{Fonts: r.c.cfg.Fonts, Memory: &r.mem}, At: r.viewport(),
+		Look: htmlwidget.LookOf(widget.Current(), r.c.cfg.Scale), Host: htmlview.Host{Fonts: r.c.cfg.Fonts, Memory: &r.mem}, At: r.page.Viewport(),
 	}}
 	if o, ok := r.shown.get(id); ok {
 		r.land(at, o)
@@ -228,13 +227,6 @@ func (r *reader) show(id int64, subj string) {
 			r.land(at, o)
 		}
 	})
-}
-
-func (r *reader) viewport() htmlview.Viewport {
-	if w := r.view.Bounds().W; w > 0 {
-		return r.view.Viewport(w)
-	}
-	return r.view.Viewport(r.c.cfg.space(measure))
 }
 
 func (r *reader) land(at showing, o opened) {
