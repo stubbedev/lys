@@ -21,19 +21,11 @@ func NounGroups(nouns []op.Noun, getenv func(string) string) []Group {
 	groups := make([]Group, 0, len(nouns))
 	for _, noun := range nouns {
 		if tools := operationTools(noun, getenv); len(tools) > 0 {
-			groups = append(groups, nounGroup{name: noun.Name, tools: tools})
+			groups = append(groups, Group{Name: noun.Name, Tools: tools})
 		}
 	}
 	return groups
 }
-
-type nounGroup struct {
-	name  string
-	tools []Tool
-}
-
-func (g nounGroup) Name() string  { return g.name }
-func (g nounGroup) Tools() []Tool { return g.tools }
 
 func operationTools(noun op.Noun, getenv func(string) string) []Tool {
 	var tools []Tool
@@ -54,7 +46,7 @@ func operationTool(operation op.Operation, getenv func(string) string) Tool {
 	declared := begin(operation)
 	t := Tool{
 		Name: toolName(operation), Description: operation.Summary + ".", Effect: operation.Effect,
-		InputSchema: declared.Schema(), ScopeArgs: map[string]op.Scope{}, Public: &Public{Result: operation.Public},
+		InputSchema: declared.Schema(), ScopeArgs: map[string]op.Scope{}, Public: Public{Result: operation.Public},
 	}
 	if operation.Help != "" {
 		t.Description += " " + operation.Help

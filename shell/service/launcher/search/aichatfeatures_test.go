@@ -26,9 +26,9 @@ func TestAIChatStoreMigratesLegacyFileToPerChatFilesAndSurvivesRestart(t *testin
 			ID: "old-1", Title: "Old", Provider: "fake", Model: "model-1", Created: now.Add(-time.Hour), Updated: now.Add(-time.Hour),
 			Messages: []AIChatMessage{
 				{Role: "user", Content: "hello"},
-				{Role: "assistant", ToolCalls: []AIChatToolCall{{ID: "c1", Name: "mail_send", Arguments: json.RawMessage(`{"to":["a@b"],"body":"secret body"}`)}}},
+				{Role: "assistant", ToolCalls: []AIChatToolCall{{ID: "c1", Name: "mail_send", Arguments: json.RawMessage(`{"to":["a@b"],"body":"secret body"}`), Public: mcp.Public{Arguments: []string{"to"}, Result: true}}}},
 				{Role: "tool", ToolCallID: "c1", Name: "mail_send", Content: "sent"},
-				{Role: "tool", ToolCallID: "c2", Name: "secrets.read", Content: "s3cr3t"},
+				{Role: "tool", ToolCallID: "c2", Name: "secret_get", Content: "s3cr3t"},
 			},
 		},
 		{ID: "old-2", Title: "Second", Provider: "fake", Created: now, Updated: now},
@@ -279,7 +279,7 @@ func TestAIChatSearchCoversTitlesAndLongMessageBodies(t *testing.T) {
 		Messages: []AIChatMessage{
 			{Role: "user", Content: "first"},
 			{Role: "assistant", Content: strings.Repeat("word ", 2048) + "needleword"},
-			{Role: "assistant", ToolCalls: []AIChatToolCall{{ID: "c1", Name: "mail.archive", Arguments: json.RawMessage(`{"query":"x"}`)}}},
+			{Role: "assistant", ToolCalls: []AIChatToolCall{{ID: "c1", Name: "mail_archive", Arguments: json.RawMessage(`{"query":"x"}`)}}},
 		},
 	}
 	if err := store.Save(chat); err != nil {
@@ -297,7 +297,7 @@ func TestAIChatSearchCoversTitlesAndLongMessageBodies(t *testing.T) {
 		t.Fatalf("chat row missing: %+v", rows)
 	}
 	if row.Title != "Project Alpha" || !strings.Contains(row.Keywords, "Project Alpha") ||
-		!strings.Contains(row.Keywords, "needleword") || !strings.Contains(row.Keywords, "mail.archive") {
+		!strings.Contains(row.Keywords, "needleword") || !strings.Contains(row.Keywords, "mail_archive") {
 		t.Errorf("searchable row title %q keywords %.100q", row.Title, row.Keywords)
 	}
 	if !strings.Contains(row.Preview.Text, "Context:") {
@@ -314,9 +314,9 @@ func TestAIChatExportMarkdownAndCopyTranscript(t *testing.T) {
 		Created: now.Add(-time.Minute), Updated: now,
 		Messages: []AIChatMessage{
 			{Role: "user", Content: "hello"},
-			{Role: "assistant", ToolCalls: []AIChatToolCall{{ID: "c1", Name: "mail_send", Arguments: json.RawMessage(`{"to":["a@b"],"body":"secret body"}`)}}},
+			{Role: "assistant", ToolCalls: []AIChatToolCall{{ID: "c1", Name: "mail_send", Arguments: json.RawMessage(`{"to":["a@b"],"body":"secret body"}`), Public: mcp.Public{Arguments: []string{"to"}, Result: true}}}},
 			{Role: "tool", ToolCallID: "c1", Name: "mail_send", Status: aiToolStatusOK, Content: "sent"},
-			{Role: "tool", ToolCallID: "c2", Name: "secrets.read", Status: aiToolStatusOK, Content: "s3cr3t-value"},
+			{Role: "tool", ToolCallID: "c2", Name: "secret_get", Status: aiToolStatusOK, Content: "s3cr3t-value"},
 			{Role: "assistant", Content: "Done", Stopped: true},
 		},
 	}
@@ -383,8 +383,8 @@ func TestAIContextTrimsOldMessagesButKeepsRecentToolResults(t *testing.T) {
 		{Role: "tool", ToolCallID: "t1", Name: "mail_list", Content: "old tool result"},
 		{Role: "user", Content: "middle question"},
 		{Role: "assistant", Content: "middle answer"},
-		{Role: "assistant", ToolCalls: []AIToolCall{{ID: "t2", Name: "mail.archive", Arguments: json.RawMessage(`{}`)}}},
-		{Role: "tool", ToolCallID: "t2", Name: "mail.archive", Content: "recent tool result stays"},
+		{Role: "assistant", ToolCalls: []AIToolCall{{ID: "t2", Name: "mail_archive", Arguments: json.RawMessage(`{}`)}}},
+		{Role: "tool", ToolCallID: "t2", Name: "mail_archive", Content: "recent tool result stays"},
 		{Role: "user", Content: "latest question"},
 	}
 	budget := 120
@@ -465,8 +465,8 @@ func TestAIChatTrimsOlderTurnsForTheProviderAndShowsTheBudget(t *testing.T) {
 		Messages: []AIChatMessage{
 			{Role: "user", Content: strings.Repeat("old history ", 150)},
 			{Role: "assistant", Content: "old reply"},
-			{Role: "assistant", ToolCalls: []AIChatToolCall{{ID: "t1", Name: "mail.archive", Arguments: json.RawMessage(`{}`)}}},
-			{Role: "tool", ToolCallID: "t1", Name: "mail.archive", Status: aiToolStatusOK, Content: "recent tool result kept"},
+			{Role: "assistant", ToolCalls: []AIChatToolCall{{ID: "t1", Name: "mail_archive", Arguments: json.RawMessage(`{}`), Public: mcp.Public{Result: true}}}},
+			{Role: "tool", ToolCallID: "t1", Name: "mail_archive", Status: aiToolStatusOK, Content: "recent tool result kept"},
 			{Role: "assistant", Content: "ready"},
 		},
 	}
@@ -534,9 +534,9 @@ func TestAIChatStoredToolArgumentsAndSecretResultsAreRedacted(t *testing.T) {
 	chat := AIChat{
 		ID: "secret-chat", Title: "Secret", Created: now, Updated: now,
 		Messages: []AIChatMessage{
-			{Role: "assistant", ToolCalls: []AIChatToolCall{{ID: "c1", Name: "mail_send", Arguments: json.RawMessage(`{"to":["a@b"],"body":"secret body"}`)}}},
+			{Role: "assistant", ToolCalls: []AIChatToolCall{{ID: "c1", Name: "mail_send", Arguments: json.RawMessage(`{"to":["a@b"],"body":"secret body"}`), Public: mcp.Public{Arguments: []string{"to"}, Result: true}}}},
 			{Role: "tool", ToolCallID: "c1", Name: "mail_send", Content: "ok"},
-			{Role: "tool", ToolCallID: "c2", Name: "secrets.read", Content: "s3cr3t-value"},
+			{Role: "tool", ToolCallID: "c2", Name: "secret_get", Content: "s3cr3t-value"},
 		},
 	}
 	if err := store.Save(chat); err != nil {
@@ -566,8 +566,8 @@ func TestAIChatStoredToolArgumentsAndSecretResultsAreRedacted(t *testing.T) {
 	if got.Messages[1].Content != "ok" || got.Messages[2].Content != i18n.T("launcher-ai-tool-redacted") {
 		t.Errorf("stored tool results = %+v", got.Messages)
 	}
-	if strings.Contains(string(got.Messages[0].ToolCalls[0].Arguments), "secret body") {
-		t.Errorf("stored tool arguments leaked: %s", got.Messages[0].ToolCalls[0].Arguments)
+	if args := string(got.Messages[0].ToolCalls[0].Arguments); strings.Contains(args, "secret body") || !strings.Contains(args, "a@b") {
+		t.Errorf("stored tool arguments: %s", got.Messages[0].ToolCalls[0].Arguments)
 	}
 }
 
@@ -576,16 +576,16 @@ func TestAIChatStoredToolArgumentsAndSecretResultsAreRedacted(t *testing.T) {
 func TestATranscriptRepeatsOnlyWhatAToolCallsPublic(t *testing.T) {
 	const secret = "s3cr3t"
 	for name, tc := range map[string]struct {
-		public       *mcp.Public
+		public       mcp.Public
 		called       string
 		args, result bool
 		failure      error
 	}{
-		"public":                 {public: &mcp.Public{Arguments: []string{"entry"}, Result: true}, args: true, result: true},
-		"nothing declared":       {public: &mcp.Public{}},
-		"only the argument":      {public: &mcp.Public{Arguments: []string{"entry"}}, args: true},
-		"a tool nobody offers":   {public: &mcp.Public{Result: true}, called: "tray_other"},
-		"a failure that says it": {public: &mcp.Public{}, failure: &mcp.ToolFailure{Detail: secret}},
+		"public":                 {public: mcp.Public{Arguments: []string{"entry"}, Result: true}, args: true, result: true},
+		"nothing declared":       {public: mcp.Public{}},
+		"only the argument":      {public: mcp.Public{Arguments: []string{"entry"}}, args: true},
+		"a tool nobody offers":   {public: mcp.Public{Result: true}, called: "tray_other"},
+		"a failure that says it": {public: mcp.Public{}, failure: refused(mcp.OutcomeError, secret)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			called := cmp.Or(tc.called, "tray_choose")
@@ -596,10 +596,10 @@ func TestATranscriptRepeatsOnlyWhatAToolCallsPublic(t *testing.T) {
 				emit("done")
 				return AIMessage{Role: "assistant", Content: "done"}, nil
 			}}
-			session := &fakeToolSession{tools: []AITool{{Name: "tray_choose", Public: tc.public}}, result: "out " + secret, err: tc.failure}
+			tools := &fakeAITools{tools: []AITool{{Name: "tray_choose", Public: tc.public}}, result: "out " + secret, err: tc.failure}
 			root := t.TempDir()
 			store := NewAIChatStore(filepath.Join(root, aiChatLegacyName), aiNow)
-			ai := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: store, Tools: &fakeAITools{session: session}})
+			ai := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: store, Tools: tools})
 			push := ai.Ask("choose").(Push)
 			chat := push.Level.Providers[0].(*aiChatLevel).s
 			previewUpdates(t, loaded(t, &aiChatLevel{s: chat})[0])

@@ -3,15 +3,19 @@ package bar
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"io"
 	"log"
 	"os/exec"
+	"slices"
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/ops"
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mcp"
+	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 )
 
@@ -32,152 +36,98 @@ func harnessExecutable() string {
 	return path
 }
 
-type launcherAITools struct{}
+type auditLogger struct{}
 
-func (launcherAITools) Open(ctx context.Context) (search.AIToolSession, error) {
-	path, err := exec.LookPath(mcp.Program)
-	if err != nil {
-		return nil, errors.Join(search.ErrAIToolsMissing, err)
-	}
-	cmd := exec.Command(path) //nolint:gosec // the binary resolved from PATH
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, err
-	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		_ = stdin.Close()
-		return nil, err
-	}
-	cmd.Stderr = io.Discard
-	if err := cmd.Start(); err != nil {
-		_ = stdin.Close()
-		return nil, err
-	}
-	s := &launcherAIToolSession{cmd: cmd, stdin: stdin, client: mcp.NewClient(stdout, stdin), done: make(chan struct{})}
-	s.client.SetChatID(search.AIChatIDFromContext(ctx))
-	s.client.OnNotification(s.onNotification)
-	go func() {
-		_ = cmd.Wait()
-		close(s.done)
-	}()
-	if err := s.client.Initialize(ctx); err != nil {
-		s.Close()
-		return nil, err
-	}
-	if err := s.Refresh(ctx); err != nil {
-		s.Close()
-		return nil, err
-	}
-	return s, nil
-}
+func (auditLogger) Logf(format string, args ...any) { log.Printf(format, args...) }
 
-type launcherAIToolSession struct {
-	cmd    *exec.Cmd
-	stdin  io.WriteCloser
-	client *mcp.Client
-	done   chan struct{}
-
-	mu        sync.Mutex
-	refreshMu sync.Mutex
-	tools     []search.AITool
-	resources []search.AIResource
-	broken    bool
-	once      sync.Once
-}
-
-func (s *launcherAIToolSession) onNotification(method string) {
-	if method != "notifications/tools/list_changed" && method != "notifications/resources/list_changed" {
-		return
-	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = s.Refresh(ctx)
-	}()
-}
-
-func (s *launcherAIToolSession) Refresh(ctx context.Context) error {
-	s.refreshMu.Lock()
-	defer s.refreshMu.Unlock()
-	list, err := s.client.ListTools(ctx)
-	if err != nil {
-		if ctx.Err() == nil {
-			s.mu.Lock()
-			s.broken = true
-			s.mu.Unlock()
+// launcherAIRegistry is the tools that lys-mcp has, which run on the shell's
+// own connections. They are made when a chat first needs them.
+func launcherAIRegistry(sh launcherShell, getenv func(string) string) func() *mcp.Registry {
+	return sync.OnceValue(func() *mcp.Registry {
+		var confirmer mcp.Confirmer
+		if sh.session != nil {
+			confirmer = mcp.NewDBusConfirmer(sh.session)
 		}
-		return err
-	}
-	tools := make([]search.AITool, len(list))
-	for i, t := range list {
-		tools[i] = search.AITool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema, Public: t.Public}
-	}
-	var resources []search.AIResource
-	if listed, rerr := s.client.ListResources(ctx); rerr == nil {
-		resources = make([]search.AIResource, len(listed))
-		for i, r := range listed {
-			resources[i] = search.AIResource{URI: r.URI, Name: r.Name, MimeType: r.MimeType}
-		}
-	} else if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	s.mu.Lock()
-	s.tools, s.resources = tools, resources
-	s.mu.Unlock()
-	return nil
-}
-
-func (s *launcherAIToolSession) Tools() []search.AITool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]search.AITool(nil), s.tools...)
-}
-
-func (s *launcherAIToolSession) Resources() []search.AIResource {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]search.AIResource(nil), s.resources...)
-}
-
-func (s *launcherAIToolSession) Call(ctx context.Context, name string, args json.RawMessage) (string, error) {
-	text, outcome, err := s.client.CallTool(ctx, name, args)
-	if err != nil {
-		if ctx.Err() == nil {
-			s.mu.Lock()
-			s.broken = true
-			s.mu.Unlock()
-		}
-		return "", err
-	}
-	if outcome != mcp.OutcomeOK {
-		return "", &mcp.ToolFailure{Outcome: outcome, Detail: text}
-	}
-	return text, nil
-}
-
-func (s *launcherAIToolSession) ReadResource(ctx context.Context, uri string) (string, error) {
-	return s.client.ReadResource(ctx, uri)
-}
-
-func (s *launcherAIToolSession) Alive() bool {
-	s.mu.Lock()
-	broken := s.broken
-	s.mu.Unlock()
-	if broken {
-		return false
-	}
-	select {
-	case <-s.done:
-		return false
-	default:
-		return true
-	}
-}
-
-func (s *launcherAIToolSession) Close() {
-	s.once.Do(func() {
-		_ = s.stdin.Close()
-		<-s.done
+		return mcp.NewRegistry(mcp.NounGroups(ops.Nouns(dial.On(sh.session, sh.system)), getenv), mcp.DefaultSettings(), confirmer, auditLogger{})
 	})
+}
+
+// launcherAITools is the tools of the registry under the rules there are when
+// a chat calls one. What the user allows for a chat holds for as long as the
+// launcher is open.
+type launcherAITools struct {
+	registry func() *mcp.Registry
+	settings func() mcp.Settings
+	home     string
+	chats    *mcp.ChatScopes
+	audit    *mcp.AuditLog
+}
+
+func newLauncherAITools(registry func() *mcp.Registry, settings func() mcp.Settings, home string) launcherAITools {
+	audit := mcp.NewAuditLog()
+	audit.SetLogger(auditLogger{})
+	return launcherAITools{registry: registry, settings: settings, home: home, chats: mcp.NewChatScopes(), audit: audit}
+}
+
+// ruled is the registry and a context for the chat of ctx, both under the
+// rules there are now.
+func (t launcherAITools) ruled(ctx context.Context) (context.Context, *mcp.Registry) {
+	settings, registry := t.settings(), t.registry()
+	registry.SetSettings(settings)
+	return mcp.WithPolicy(ctx, mcp.Policy{
+		Settings: settings, Home: t.home, Client: identity.Name,
+		Chat: t.chats.For(search.AIChatIDFromContext(ctx)), Audit: t.audit,
+	}), registry
+}
+
+// Tools implements search.AITools.
+func (t launcherAITools) Tools(ctx context.Context) []search.AITool {
+	_, registry := t.ruled(ctx)
+	offered := registry.Tools()
+	tools := make([]search.AITool, len(offered))
+	for i, tool := range offered {
+		tools[i] = search.AITool{Name: tool.Name, Description: tool.Description, InputSchema: tool.InputSchema, Public: tool.Public}
+	}
+	return tools
+}
+
+// Call implements search.AITools.
+func (t launcherAITools) Call(ctx context.Context, name string, args json.RawMessage) (string, error) {
+	ctx, registry := t.ruled(ctx)
+	result, outcome, err := registry.Call(ctx, name, args)
+	if err != nil {
+		return "", &mcp.ToolFailure{Outcome: outcome, Err: err}
+	}
+	return result.Plain()
+}
+
+// Judge implements search.AIToolJudge.
+func (t launcherAITools) Judge(ctx context.Context, call search.AIChatToolCall) (dialogqueueipc.Decision, error) {
+	ctx, registry := t.ruled(ctx)
+	decision, failure := registry.Judge(ctx, call.Name, call.Arguments, call.Public)
+	if failure != nil {
+		return decision, failure
+	}
+	return decision, nil
+}
+
+// launcherAISettings is the saved rules, and those of the shell's own config
+// where none are saved or they cannot be read.
+func launcherAISettings(cfg config.MCPConfig, getenv func(string) string) mcp.Settings {
+	settings, base := mcp.LoadSettings(getenv)
+	if base != "" && settings.Unread == nil {
+		return settings
+	}
+	confirm := slices.Clone(cfg.Confirm)
+	return mcp.Settings{
+		Deny: mcp.DenySettings{Groups: slices.Clone(cfg.Deny.Groups), Tools: slices.Clone(cfg.Deny.Tools)},
+		Mail: mcp.MailSettings{
+			Accounts: mcp.ListDeny{Deny: slices.Clone(cfg.Mail.Accounts.Deny)},
+			Folders:  mcp.ListDeny{Deny: slices.Clone(cfg.Mail.Folders.Deny)},
+		},
+		Files:   mcp.FilesSettings{Paths: mcp.ListDeny{Deny: slices.Clone(cfg.Files.Paths.Deny)}},
+		Apps:    mcp.ListDeny{Deny: slices.Clone(cfg.Apps.Deny)},
+		Confirm: &confirm,
+		Unread:  settings.Unread,
+	}
 }

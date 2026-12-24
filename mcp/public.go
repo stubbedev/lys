@@ -31,6 +31,9 @@ func masked(text []byte) Masked {
 }
 
 func (p Public) hide(args json.RawMessage) []byte {
+	if len(args) == 0 {
+		return []byte("{}")
+	}
 	var values map[string]json.RawMessage
 	if err := json.Unmarshal(args, &values); err != nil {
 		return []byte("[unreadable]")
@@ -49,27 +52,12 @@ func (p Public) hide(args json.RawMessage) []byte {
 	return text
 }
 
-// Mask is args as a log or a saved chat repeats them for a call of tool. A
-// tool that declares nothing, with a nil Public, is masked by RedactArgs.
-func (p *Public) Mask(tool string, args json.RawMessage) Masked {
-	if p == nil {
-		return RedactArgs(tool, args)
-	}
-	return masked(p.hide(args))
-}
-
-// HidesResult reports whether the result of a call of tool stays out of a log
-// and a saved chat.
-func (p *Public) HidesResult(tool string) bool {
-	if p == nil {
-		return IsSecretTool(tool)
-	}
-	return !p.Result
-}
+// Mask is args as a log or a saved chat repeats them.
+func (p Public) Mask(args json.RawMessage) Masked { return masked(p.hide(args)) }
 
 // reason is err as a log repeats it.
-func (p *Public) reason(err error) string {
-	if p == nil || p.Result {
+func (p Public) reason(err error) string {
+	if p.Result {
 		return err.Error()
 	}
 	return op.KindOf(err).String()

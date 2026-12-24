@@ -16,10 +16,10 @@ func toolPage(groups []mcp.Group) []byte {
 		markdown.Code("destructive") + " one asks before it runs, whatever the rules say. Each is the operation of " +
 		markdown.Code(identity.Name) + " that its heading links to.")
 	for _, group := range groups {
-		page.Heading(group.Name())
-		page.Paragraph(markdown.Link(markdown.Code(identity.Name+" "+group.Name()), pages+group.Name()))
+		page.Heading(group.Name)
+		page.Paragraph(markdown.Link(markdown.Code(identity.Name+" "+group.Name), pages+group.Name))
 		var rows [][]string
-		for _, tool := range group.Tools() {
+		for _, tool := range group.Tools {
 			rows = append(rows, []string{markdown.Code(tool.Name), tool.Effect.String(), markdown.Text(tool.Description)})
 		}
 		page.Table([]string{"Tool", "Effect", "What it does"}, rows)
@@ -30,8 +30,8 @@ func toolPage(groups []mcp.Group) []byte {
 func toolNames(groups []mcp.Group) []toollist.Group {
 	names := make([]toollist.Group, len(groups))
 	for i, group := range groups {
-		names[i].Name = group.Name()
-		for _, tool := range group.Tools() {
+		names[i].Name = group.Name
+		for _, tool := range group.Tools {
 			names[i].Tools = append(names[i].Tools, tool.Name)
 		}
 	}

@@ -17,7 +17,6 @@ import (
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/mcp"
 )
 
 const (
@@ -215,11 +214,14 @@ func (s *FileAIChatStore) writeChatLocked(chat AIChat) error {
 	return nil
 }
 
+// sanitizeChat masks what the tools called in chat do not let a saved chat
+// repeat, and tells whether there was any of it.
 func sanitizeChat(chat AIChat) (AIChat, bool) {
 	changed := false
+	results := map[string]bool{}
 	for i := range chat.Messages {
 		m := &chat.Messages[i]
-		if m.Role == "tool" && mcp.IsSecretTool(m.Name) && strings.TrimSpace(m.Content) != "" {
+		if m.Role == "tool" && m.Status != aiToolStatusFail && !results[m.ToolCallID] && strings.TrimSpace(m.Content) != "" {
 			redacted := i18n.T("launcher-ai-tool-redacted")
 			if m.Content != redacted {
 				m.Content = redacted
@@ -228,6 +230,7 @@ func sanitizeChat(chat AIChat) (AIChat, bool) {
 		}
 		for j := range m.ToolCalls {
 			call := &m.ToolCalls[j]
+			results[call.ID] = call.Public.Result
 			if len(call.Arguments) == 0 {
 				continue
 			}
@@ -242,7 +245,7 @@ func sanitizeChat(chat AIChat) (AIChat, bool) {
 }
 
 func redactStoredArguments(call AIChatToolCall) json.RawMessage {
-	text := call.Public.Mask(call.Name, call.Arguments)
+	text := call.Public.Mask(call.Arguments)
 	if !json.Valid([]byte(text)) {
 		return json.RawMessage("{}")
 	}

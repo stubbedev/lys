@@ -53,6 +53,34 @@ func TestTheServicesOfABusShareItsConnection(t *testing.T) {
 	}
 }
 
+func TestTheServicesOfAConnectedProcessShareItsConnection(t *testing.T) {
+	bus := dbustest.Start(t)
+	bus.UseAsSessionBus(t)
+	bus.UseAsSystemBus(t)
+	itself := func(conn *dbus.Conn) *dbus.Conn { return conn }
+	given := bus.Conn(t)
+	c := On(given, nil)
+	service, err := Session(c, Identity{}, itself).Dial(t.Context())
+	if err != nil || service != given {
+		t.Errorf("a service got another connection: %v", err)
+	}
+	if conn, err := c.SessionBus(t.Context()); err != nil || conn != given {
+		t.Errorf("a client got another connection: %v", err)
+	}
+	if _, err := System(c, Identity{}, itself).Dial(t.Context()); !errors.Is(err, errNotConnected) {
+		t.Errorf("a bus that the process is not connected to: %v", err)
+	}
+	if err := c.Close(); err != nil || !given.Connected() {
+		t.Errorf("Close closed a connection of the process: %v", err)
+	}
+	if err := given.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.SessionBus(t.Context()); !errors.Is(err, errNotConnected) || op.KindOf(err) != op.NotRunning {
+		t.Errorf("a connection that the process lost: %v", err)
+	}
+}
+
 func TestABusThatIsNotThereIsAnError(t *testing.T) {
 	t.Setenv(dbusx.SystemBusEnv, "unix:path=/nonexistent")
 	c := New()

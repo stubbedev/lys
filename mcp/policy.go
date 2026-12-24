@@ -287,8 +287,6 @@ func (p Policy) deniedPaths() []string {
 	return denied
 }
 
-func (p Policy) PathAllowed(path string) bool { return p.Limits()(op.Path, path) }
-
 // Limits is the rules as the operations keep to them.
 func (p Policy) Limits() op.Limits {
 	denied := p.deniedPaths()
@@ -321,18 +319,6 @@ func (p Policy) keepsOff() bool {
 	return len(s.Mail.Accounts.Deny)+len(s.Mail.Folders.Deny)+len(s.Files.Paths.Deny)+len(s.Apps.Deny) > 0
 }
 
-func (p Policy) ResolvePath(path string) string {
-	path = expandHome(path, p.Home)
-	if filepath.IsAbs(path) {
-		return filepath.Clean(path)
-	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return path
-	}
-	return abs
-}
-
 type policyKey struct{}
 
 func WithPolicy(ctx context.Context, p Policy) context.Context {
@@ -346,13 +332,5 @@ func PolicyOf(ctx context.Context) Policy {
 	return Policy{Settings: DefaultSettings(), Home: os.Getenv("HOME")}
 }
 
-type UnknownError struct {
-	Kind  string
-	Value string
-}
-
-func (e *UnknownError) Error() string { return "unknown " + e.Kind + ": " + e.Value }
-
-func Unknown(kind, value string) error { return &UnknownError{Kind: kind, Value: value} }
-
+// ErrUnknownTool is a call of no tool that a client is offered.
 var ErrUnknownTool = errors.New("unknown tool")

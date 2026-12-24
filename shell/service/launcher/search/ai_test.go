@@ -122,128 +122,46 @@ func previewUpdates(t *testing.T, e Entry) []string {
 	return updates
 }
 
-type fakeToolSession struct {
-	mu        sync.Mutex
-	tools     []AITool
-	resources []AIResource
-	calls     []string
-	args      []json.RawMessage
-	result    string
-	err       error
-	call      func(ctx context.Context, name string, args json.RawMessage) (string, error)
-	refresh   func()
-	read      func(ctx context.Context, uri string) (string, error)
-	dead      bool
-	closed    bool
+type fakeAITools struct {
+	mu     sync.Mutex
+	tools  []AITool
+	calls  []string
+	args   []json.RawMessage
+	chats  []string
+	result string
+	err    error
+	call   func(ctx context.Context, name string, args json.RawMessage) (string, error)
 }
 
-func (s *fakeToolSession) Tools() []AITool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return slices.Clone(s.tools)
+func (f *fakeAITools) Tools(context.Context) []AITool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.tools)
 }
 
-func (s *fakeToolSession) Resources() []AIResource {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return slices.Clone(s.resources)
+func (f *fakeAITools) setTools(tools []AITool) {
+	f.mu.Lock()
+	f.tools = tools
+	f.mu.Unlock()
 }
 
-func (s *fakeToolSession) ReadResource(ctx context.Context, uri string) (string, error) {
-	s.mu.Lock()
-	read := s.read
-	s.mu.Unlock()
-	if read == nil {
-		return "", errors.New("not found")
-	}
-	return read(ctx, uri)
-}
-
-func (s *fakeToolSession) Refresh(context.Context) error {
-	s.mu.Lock()
-	refresh := s.refresh
-	s.mu.Unlock()
-	if refresh != nil {
-		refresh()
-	}
-	return nil
-}
-
-func (s *fakeToolSession) Alive() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return !s.dead
-}
-
-func (s *fakeToolSession) setTools(tools []AITool) {
-	s.mu.Lock()
-	s.tools = slices.Clone(tools)
-	s.mu.Unlock()
-}
-
-func (s *fakeToolSession) setDead() {
-	s.mu.Lock()
-	s.dead = true
-	s.mu.Unlock()
-}
-
-func (s *fakeToolSession) Call(ctx context.Context, name string, args json.RawMessage) (string, error) {
-	s.mu.Lock()
-	s.calls = append(s.calls, name)
-	s.args = append(s.args, slices.Clone(args))
-	call, result, err := s.call, s.result, s.err
-	s.mu.Unlock()
+func (f *fakeAITools) Call(ctx context.Context, name string, args json.RawMessage) (string, error) {
+	f.mu.Lock()
+	f.calls = append(f.calls, name)
+	f.args = append(f.args, slices.Clone(args))
+	f.chats = append(f.chats, AIChatIDFromContext(ctx))
+	call, result, err := f.call, f.result, f.err
+	f.mu.Unlock()
 	if call != nil {
 		return call(ctx, name, args)
 	}
-	if err != nil {
-		return "", err
-	}
-	return result, nil
+	return result, err
 }
 
-func (s *fakeToolSession) Close() {
-	s.mu.Lock()
-	s.closed = true
-	s.mu.Unlock()
-}
-
-func (s *fakeToolSession) isClosed() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.closed
-}
-
-func (s *fakeToolSession) callNames() []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return slices.Clone(s.calls)
-}
-
-type fakeAITools struct {
-	mu      sync.Mutex
-	session *fakeToolSession
-	open    func(call int) (AIToolSession, error)
-	opens   int
-}
-
-func (f *fakeAITools) Open(ctx context.Context) (AIToolSession, error) {
-	f.mu.Lock()
-	f.opens++
-	idx := f.opens
-	open := f.open
-	session := f.session
-	f.mu.Unlock()
-	if open != nil {
-		return open(idx)
-	}
-	return session, nil
-}
-
-func (f *fakeAITools) openCount() int {
+func (f *fakeAITools) callNames() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.opens
+	return slices.Clone(f.calls)
 }
 
 func TestAIChatStreamsInPreviewIsSearchableAndIsDeletedWithItsRow(t *testing.T) {
@@ -308,21 +226,20 @@ func TestAIChatStreamsInPreviewIsSearchableAndIsDeletedWithItsRow(t *testing.T) 
 
 func TestAIFollowUpKeepsTheConversationAndCallsTools(t *testing.T) {
 	store := NewAIChatStore("", aiNow)
-	toolSession := &fakeToolSession{
-		tools:  []AITool{{Name: "mail.archive", Description: "Archive mail", InputSchema: map[string]any{"type": "object"}}},
+	tools := &fakeAITools{
+		tools:  []AITool{{Name: "mail_archive", Description: "Archive mail", InputSchema: map[string]any{"type": "object"}, Public: mcp.Public{Result: true}}},
 		result: "archived 3 messages",
 	}
-	tools := &fakeAITools{session: toolSession}
 	provider := &fakeAIProvider{run: func(call int, messages []AIMessage, tools []AITool, emit func(string)) (AIMessage, error) {
 		switch call {
 		case 0:
-			if len(tools) != 1 || tools[0].Name != "mail.archive" {
+			if len(tools) != 1 || tools[0].Name != "mail_archive" {
 				t.Errorf("tools offered = %+v", tools)
 			}
 			if len(messages) != 1 || messages[0].Content != "archive today" {
 				t.Errorf("messages = %+v", messages)
 			}
-			return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "c1", Name: "mail.archive", Arguments: json.RawMessage(`{"query":"today"}`)}}}, nil
+			return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "c1", Name: "mail_archive", Arguments: json.RawMessage(`{"query":"today"}`)}}}, nil
 		case 1:
 			if len(messages) != 3 || messages[2].Role != "tool" || messages[2].Content != "archived 3 messages" || messages[2].ToolCallID != "c1" {
 				t.Errorf("messages after tool = %+v", messages)
@@ -345,11 +262,8 @@ func TestAIFollowUpKeepsTheConversationAndCallsTools(t *testing.T) {
 	if len(updates) == 0 || !strings.Contains(updates[len(updates)-1], "Archived.") {
 		t.Fatalf("streamed preview %q", updates)
 	}
-	if !slices.Equal(toolSession.callNames(), []string{"mail.archive"}) || string(toolSession.args[0]) != `{"query":"today"}` || toolSession.isClosed() {
-		t.Errorf("tool calls %q, args %q, closed %v", toolSession.callNames(), toolSession.args, toolSession.isClosed())
-	}
-	if tools.openCount() != 1 {
-		t.Errorf("tool session opened %d times, want once", tools.openCount())
+	if !slices.Equal(tools.callNames(), []string{"mail_archive"}) || string(tools.args[0]) != `{"query":"today"}` || tools.chats[0] != providerInLevel.s.snapshot().ID {
+		t.Errorf("tool calls %q with %q of the chats %q", tools.callNames(), tools.args, tools.chats)
 	}
 	if rep, ok := push.Level.Submit(context.Background(), "and yesterday").(Replace); !ok || rep.Level == nil {
 		t.Fatal("a follow-up did not replace the chat level")
@@ -359,14 +273,11 @@ func TestAIFollowUpKeepsTheConversationAndCallsTools(t *testing.T) {
 	if provider.callCount() != 3 {
 		t.Errorf("provider called %d times, want two rounds and the follow-up", provider.callCount())
 	}
-	if tools.openCount() != 1 {
-		t.Errorf("the follow-up opened the tool session again: %d opens", tools.openCount())
-	}
 	chats, err := store.List()
 	if err != nil || len(chats) != 1 || len(chats[0].Messages) != 6 || chats[0].Messages[3].Content != "Archived." || chats[0].Messages[5].Content != "Done." {
 		t.Fatalf("saved chat %+v, %v", chats, err)
 	}
-	if step := chats[0].Messages[2]; step.Role != "tool" || step.Name != "mail.archive" || step.Status != aiToolStatusOK || step.Content != "archived 3 messages" {
+	if step := chats[0].Messages[2]; step.Role != "tool" || step.Name != "mail_archive" || step.Status != aiToolStatusOK || step.Content != "archived 3 messages" {
 		t.Errorf("stored tool step %+v", step)
 	}
 }
@@ -954,8 +865,8 @@ func TestAIChatShapeKeepsRolesToolCallsAndModel(t *testing.T) {
 		ID: "c1", Title: "tools", Provider: "fake", Model: "model-1", Created: now, Updated: now,
 		Messages: []AIChatMessage{
 			{Role: "user", Content: "archive"},
-			{Role: "assistant", ToolCalls: []AIChatToolCall{{ID: "call-1", Name: "mail.archive", Arguments: json.RawMessage(`{"query":"today"}`)}}},
-			{Role: "tool", Content: "archived 3", ToolCallID: "call-1", Name: "mail.archive"},
+			{Role: "assistant", ToolCalls: []AIChatToolCall{{ID: "call-1", Name: "mail_archive", Arguments: json.RawMessage(`{"query":"today"}`), Public: mcp.Public{Arguments: []string{"query"}, Result: true}}}},
+			{Role: "tool", Content: "archived 3", ToolCallID: "call-1", Name: "mail_archive"},
 			{Role: "assistant", Content: "partial", Stopped: true},
 		},
 	}
@@ -966,7 +877,7 @@ func TestAIChatShapeKeepsRolesToolCallsAndModel(t *testing.T) {
 	if err != nil || !found || got.Model != "model-1" || len(got.Messages) != 4 {
 		t.Fatalf("stored chat %+v, %v, %v", got, found, err)
 	}
-	if got.Messages[1].ToolCalls[0].Name != "mail.archive" || string(got.Messages[1].ToolCalls[0].Arguments) != `{"query":"today"}` ||
+	if got.Messages[1].ToolCalls[0].Name != "mail_archive" || string(got.Messages[1].ToolCalls[0].Arguments) != `{"query":"today"}` ||
 		got.Messages[2].ToolCallID != "call-1" || !got.Messages[3].Stopped {
 		t.Errorf("stored messages %+v", got.Messages)
 	}
@@ -975,11 +886,11 @@ func TestAIChatShapeKeepsRolesToolCallsAndModel(t *testing.T) {
 		t.Error("a stored tool call was not cloned")
 	}
 	providerMsgs := chatMessages(got)
-	if len(providerMsgs) != 4 || len(providerMsgs[1].ToolCalls) != 1 || providerMsgs[2].ToolCallID != "call-1" || providerMsgs[2].Name != "mail.archive" {
+	if len(providerMsgs) != 4 || len(providerMsgs[1].ToolCalls) != 1 || providerMsgs[2].ToolCallID != "call-1" || providerMsgs[2].Name != "mail_archive" {
 		t.Errorf("provider messages %+v", providerMsgs)
 	}
 	transcript := renderTranscript(got)
-	if !strings.Contains(transcript, "→ mail.archive") || !strings.Contains(transcript, i18n.T("launcher-ai-role-tool-named", i18n.Str("name", "mail.archive"))) || !strings.Contains(transcript, i18n.T("launcher-ai-stopped")) {
+	if !strings.Contains(transcript, "→ mail_archive") || !strings.Contains(transcript, i18n.T("launcher-ai-role-tool-named", i18n.Str("name", "mail_archive"))) || !strings.Contains(transcript, i18n.T("launcher-ai-stopped")) {
 		t.Errorf("transcript %q", transcript)
 	}
 }
@@ -1026,24 +937,10 @@ func TestAINewChatIsSuggestedBeforeTyping(t *testing.T) {
 	}, "New Chat suggested before typing")
 }
 
-type fakeResourceProvider struct {
-	*fakeAIProvider
-	mu        sync.Mutex
-	resources [][]AIResource
-}
-
-func (f *fakeResourceProvider) streamWithResources(ctx context.Context, messages []AIMessage, tools []AITool, resources []AIResource, emit func(string)) (AIMessage, error) {
-	f.mu.Lock()
-	f.resources = append(f.resources, slices.Clone(resources))
-	f.mu.Unlock()
-	return f.stream(ctx, messages, tools, emit)
-}
-
 func TestAIChatRendersToolStepsBoundedAndSecretFree(t *testing.T) {
 	store := NewAIChatStore("", aiNow)
 	long := strings.Repeat("x", aiToolOutputMax+100)
-	toolSession := &fakeToolSession{tools: []AITool{{Name: "mail_send"}}, result: long}
-	tools := &fakeAITools{session: toolSession}
+	tools := &fakeAITools{tools: []AITool{{Name: "mail_send", Public: mcp.Public{Arguments: []string{"to"}, Result: true}}}, result: long}
 	provider := &fakeAIProvider{run: func(call int, messages []AIMessage, _ []AITool, emit func(string)) (AIMessage, error) {
 		if call == 0 {
 			return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{
@@ -1088,13 +985,12 @@ func TestAIChatRendersToolStepsBoundedAndSecretFree(t *testing.T) {
 
 func TestAIChatSecretToolResultNeverEntersTranscript(t *testing.T) {
 	store := NewAIChatStore("", aiNow)
-	toolSession := &fakeToolSession{tools: []AITool{{Name: "secrets.read"}}, result: "s3cr3t-value"}
-	tools := &fakeAITools{session: toolSession}
+	tools := &fakeAITools{tools: []AITool{{Name: "secret_get"}}, result: "s3cr3t-value"}
 	var modelToolResult string
 	provider := &fakeAIProvider{run: func(call int, messages []AIMessage, _ []AITool, emit func(string)) (AIMessage, error) {
 		if call == 0 {
 			return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{
-				ID: "s1", Name: "secrets.read", Arguments: json.RawMessage(`{"item":"github"}`),
+				ID: "s1", Name: "secret_get", Arguments: json.RawMessage(`{"item":"github"}`),
 			}}}, nil
 		}
 		if len(messages) > 2 {
@@ -1108,7 +1004,7 @@ func TestAIChatSecretToolResultNeverEntersTranscript(t *testing.T) {
 	session := push.Level.Providers[0].(*aiChatLevel).s
 	updates := previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
 	for _, update := range updates {
-		if strings.Contains(update, "s3cr3t-value") || strings.Contains(update, `"item"`) {
+		if strings.Contains(update, "s3cr3t-value") || strings.Contains(update, "github") {
 			t.Fatalf("transcript leaked the secret tool: %q", update)
 		}
 	}
@@ -1124,15 +1020,18 @@ func TestAIChatSecretToolResultNeverEntersTranscript(t *testing.T) {
 func TestAIChatToolFailureKeepsReasonAndTimesOutPerTool(t *testing.T) {
 	t.Run("denied and confirmation timeout reasons are inline", func(t *testing.T) {
 		for _, c := range []struct {
-			failure  *mcp.ToolFailure
+			failure  error
 			wantText string
 		}{
-			{&mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Detail: "denied by user"}, i18n.T("launcher-ai-tool-denied")},
-			{&mcp.ToolFailure{Outcome: mcp.OutcomeTimeout, Detail: "confirmation timed out: context deadline exceeded"}, i18n.T("launcher-ai-tool-confirm-timed-out")},
+			{refused(mcp.OutcomeDenied, "denied by user"), i18n.T("launcher-ai-tool-denied")},
+			{&mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Err: mcp.ErrPolicyDenied}, i18n.T("launcher-ai-tool-denied")},
+			{refused(mcp.OutcomeTimeout, "context deadline exceeded"), i18n.T("launcher-ai-tool-confirm-timed-out")},
+			{&mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Err: fmt.Errorf("%w: no shell dialog", mcp.ErrUnconfirmed)}, i18n.T("launcher-ai-tool-confirm-unavailable")},
+			{&mcp.ToolFailure{Outcome: mcp.OutcomeError, Err: fmt.Errorf("%w: mail_send", mcp.ErrUnknownTool)}, i18n.T("launcher-ai-tool-unknown")},
+			{refused(mcp.OutcomeError, "no such account"), i18n.T("launcher-ai-tool-failed")},
 		} {
 			store := NewAIChatStore("", aiNow)
-			toolSession := &fakeToolSession{tools: []AITool{{Name: "mail_send"}}, err: c.failure}
-			tools := &fakeAITools{session: toolSession}
+			tools := &fakeAITools{tools: []AITool{{Name: "mail_send"}}, err: c.failure}
 			var modelResult string
 			provider := &fakeAIProvider{run: func(call int, messages []AIMessage, _ []AITool, emit func(string)) (AIMessage, error) {
 				if call == 0 {
@@ -1149,8 +1048,8 @@ func TestAIChatToolFailureKeepsReasonAndTimesOutPerTool(t *testing.T) {
 			session := push.Level.Providers[0].(*aiChatLevel).s
 			updates := previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
 			last := updates[len(updates)-1]
-			if !strings.Contains(last, i18n.T("launcher-ai-tool-status-failed")) || !strings.Contains(last, c.wantText) || strings.Contains(last, c.failure.Detail) {
-				t.Errorf("transcript for %q = %q", c.failure.Detail, last)
+			if !strings.Contains(last, i18n.T("launcher-ai-tool-status-failed")) || !strings.Contains(last, c.wantText) || strings.Contains(last, c.failure.Error()) {
+				t.Errorf("transcript for %q = %q", c.failure.Error(), last)
 			}
 			chat, _, _ := store.Get(session.snapshot().ID)
 			if chat.Messages[2].Status != aiToolStatusFail || chat.Messages[2].Content != c.wantText {
@@ -1162,149 +1061,89 @@ func TestAIChatToolFailureKeepsReasonAndTimesOutPerTool(t *testing.T) {
 		}
 	})
 
-	t.Run("a tool call times out on its own and the turn finishes", func(t *testing.T) {
-		store := NewAIChatStore("", aiNow)
-		toolSession := &fakeToolSession{tools: []AITool{{Name: "mail_list"}}}
-		toolSession.call = func(ctx context.Context, _ string, _ json.RawMessage) (string, error) {
+	for name, call := range map[string]func(ctx context.Context, _ string, _ json.RawMessage) (string, error){
+		"a tool that heeds its context": func(ctx context.Context, _ string, _ json.RawMessage) (string, error) {
 			<-ctx.Done()
 			return "", ctx.Err()
-		}
-		tools := &fakeAITools{session: toolSession}
-		provider := &fakeAIProvider{run: func(call int, _ []AIMessage, _ []AITool, emit func(string)) (AIMessage, error) {
-			if call == 0 {
-				return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "t1", Name: "mail_list", Arguments: json.RawMessage(`{}`)}}}, nil
+		},
+		"a tool that hangs": func(context.Context, string, json.RawMessage) (string, error) {
+			<-t.Context().Done()
+			return "", nil
+		},
+	} {
+		t.Run(name+" times out on its own and the turn finishes", func(t *testing.T) {
+			store := NewAIChatStore("", aiNow)
+			tools := &fakeAITools{tools: []AITool{{Name: "mail_list"}}, call: call}
+			provider := &fakeAIProvider{run: func(call int, _ []AIMessage, _ []AITool, emit func(string)) (AIMessage, error) {
+				if call == 0 {
+					return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "t1", Name: "mail_list", Arguments: json.RawMessage(`{}`)}}}, nil
+				}
+				emit("plain")
+				return AIMessage{Role: "assistant", Content: "plain"}, nil
+			}}
+			ai := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: store, Tools: tools, ToolTimeout: 20 * time.Millisecond})
+			push := ai.Ask("list").(Push)
+			session := push.Level.Providers[0].(*aiChatLevel).s
+			updates := previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
+			last := updates[len(updates)-1]
+			if !strings.Contains(last, i18n.T("launcher-ai-tool-timed-out")) || !strings.Contains(last, "plain") {
+				t.Errorf("timed out transcript = %q", last)
 			}
-			emit("plain")
-			return AIMessage{Role: "assistant", Content: "plain"}, nil
-		}}
-		ai := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: store, Tools: tools, ToolTimeout: 20 * time.Millisecond})
-		push := ai.Ask("list").(Push)
-		session := push.Level.Providers[0].(*aiChatLevel).s
-		updates := previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
-		last := updates[len(updates)-1]
-		if !strings.Contains(last, i18n.T("launcher-ai-tool-timed-out")) || !strings.Contains(last, "plain") {
-			t.Errorf("timed out transcript = %q", last)
-		}
-		chat, _, _ := store.Get(session.snapshot().ID)
-		if chat.Messages[2].Status != aiToolStatusFail || chat.Messages[2].Content != i18n.T("launcher-ai-tool-timed-out") {
-			t.Errorf("stored timeout %+v", chat.Messages[2])
-		}
-	})
-}
-
-func TestAIChatDegradesToPlainChatWhenToolsAreMissingOrCrash(t *testing.T) {
-	t.Run("missing lys-mcp offers no tools and says so", func(t *testing.T) {
-		store := NewAIChatStore("", aiNow)
-		tools := &fakeAITools{open: func(int) (AIToolSession, error) { return nil, nil }}
-		provider := &fakeAIProvider{run: func(_ int, _ []AIMessage, offered []AITool, emit func(string)) (AIMessage, error) {
-			if len(offered) != 0 {
-				t.Errorf("offered tools without a server: %+v", offered)
+			chat, _, _ := store.Get(session.snapshot().ID)
+			if chat.Messages[2].Status != aiToolStatusFail || chat.Messages[2].Content != i18n.T("launcher-ai-tool-timed-out") {
+				t.Errorf("stored timeout %+v", chat.Messages[2])
 			}
-			emit("plain answer")
-			return AIMessage{Role: "assistant", Content: "plain answer"}, nil
-		}}
-		ai := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: store, Tools: tools})
-		push := ai.Ask("hello").(Push)
-		session := push.Level.Providers[0].(*aiChatLevel).s
-		updates := previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
-		last := updates[len(updates)-1]
-		if !strings.Contains(last, i18n.T("launcher-ai-tools-missing")) || !strings.Contains(last, "plain answer") {
-			t.Errorf("missing tools preview = %q", last)
-		}
-		chat, _, _ := store.Get(session.snapshot().ID)
-		if len(chat.Messages) < 3 || chat.Messages[1].Role != "notice" || chat.Messages[1].Content != i18n.T("launcher-ai-tools-missing") {
-			t.Errorf("stored chat = %+v", chat.Messages)
-		}
-	})
-
-	t.Run("a crashed server fails the step and reconnects next turn", func(t *testing.T) {
-		store := NewAIChatStore("", aiNow)
-		crashed := &fakeToolSession{tools: []AITool{{Name: "mail_list"}}}
-		crashed.call = func(context.Context, string, json.RawMessage) (string, error) {
-			crashed.setDead()
-			return "", errors.New("broken pipe")
-		}
-		healthy := &fakeToolSession{tools: []AITool{{Name: "mail_list"}}, result: "ok"}
-		tools := &fakeAITools{open: func(call int) (AIToolSession, error) {
-			if call == 1 {
-				return crashed, nil
-			}
-			return healthy, nil
-		}}
-		provider := &fakeAIProvider{run: func(call int, _ []AIMessage, _ []AITool, emit func(string)) (AIMessage, error) {
-			switch call {
-			case 0:
-				return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "c1", Name: "mail_list", Arguments: json.RawMessage(`{}`)}}}, nil
-			case 1:
-				emit("first")
-				return AIMessage{Role: "assistant", Content: "first"}, nil
-			case 2:
-				return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "c2", Name: "mail_list", Arguments: json.RawMessage(`{}`)}}}, nil
-			default:
-				emit("second")
-				return AIMessage{Role: "assistant", Content: "second"}, nil
-			}
-		}}
-		ai := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: store, Tools: tools})
-		push := ai.Ask("list").(Push)
-		session := push.Level.Providers[0].(*aiChatLevel).s
-		updates := previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
-		last := updates[len(updates)-1]
-		if !strings.Contains(last, i18n.T("launcher-ai-tools-crashed")) || !strings.Contains(last, i18n.T("launcher-ai-tool-failed")) || strings.Contains(last, "broken pipe") || !crashed.isClosed() {
-			t.Errorf("crashed transcript = %q, closed %v", last, crashed.isClosed())
-		}
-		next, ok := push.Level.Submit(context.Background(), "again").(Replace)
-		if !ok || next.Level == nil {
-			t.Fatal("follow-up after crash did not replace the chat")
-		}
-		previewUpdates(t, loaded(t, &aiChatLevel{s: next.Level.Providers[0].(*aiChatLevel).s})[0])
-		if tools.openCount() != 2 || !slices.Equal(healthy.callNames(), []string{"mail_list"}) {
-			t.Errorf("opens %d, healthy calls %q", tools.openCount(), healthy.callNames())
-		}
-	})
-}
-
-func TestAIChatRefreshesChangedToolsAndPassesResources(t *testing.T) {
-	store := NewAIChatStore("", aiNow)
-	toolSession := &fakeToolSession{
-		tools:     []AITool{{Name: "mail_list"}, {Name: "secrets.read"}},
-		resources: []AIResource{{URI: "mail://account/a", Name: "mail account a", MimeType: "application/json"}},
-		result:    "listed",
+		})
 	}
-	tools := &fakeAITools{session: toolSession}
-	base := &fakeAIProvider{run: func(call int, _ []AIMessage, offered []AITool, emit func(string)) (AIMessage, error) {
-		switch call {
-		case 0:
+}
+
+func refused(outcome mcp.Outcome, reason string) error {
+	return &mcp.ToolFailure{Outcome: outcome, Err: errors.New(reason)}
+}
+
+func TestAIChatWithoutToolsIsAPlainChatThatCallsNone(t *testing.T) {
+	store := NewAIChatStore("", aiNow)
+	provider := &fakeAIProvider{run: func(call int, _ []AIMessage, offered []AITool, emit func(string)) (AIMessage, error) {
+		if len(offered) != 0 {
+			t.Errorf("offered %+v", offered)
+		}
+		if call == 0 {
+			return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "c1", Name: "mail_list", Arguments: json.RawMessage(`{}`)}}}, nil
+		}
+		emit("plain answer")
+		return AIMessage{Role: "assistant", Content: "plain answer"}, nil
+	}}
+	ai := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: store})
+	push := ai.Ask("hello").(Push)
+	session := push.Level.Providers[0].(*aiChatLevel).s
+	previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
+	chat, _, _ := store.Get(session.snapshot().ID)
+	if len(chat.Messages) != 4 || chat.Messages[2].Content != i18n.T("launcher-ai-tool-unknown") || chat.Messages[3].Content != "plain answer" {
+		t.Errorf("stored chat = %+v", chat.Messages)
+	}
+}
+
+func TestAIChatOffersTheToolsThatThereAreInEachRound(t *testing.T) {
+	store := NewAIChatStore("", aiNow)
+	tools := &fakeAITools{tools: []AITool{{Name: "mail_list"}, {Name: "secret_get"}}, result: "listed"}
+	provider := &fakeAIProvider{run: func(call int, _ []AIMessage, offered []AITool, emit func(string)) (AIMessage, error) {
+		if call == 0 {
 			if len(offered) != 2 {
 				t.Errorf("first round tools = %+v", offered)
 			}
-			toolSession.setTools([]AITool{{Name: "mail_list"}})
+			tools.setTools([]AITool{{Name: "mail_list"}})
 			return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "r1", Name: "mail_list", Arguments: json.RawMessage(`{}`)}}}, nil
-		case 1:
-			if len(offered) != 1 || offered[0].Name != "mail_list" {
-				t.Errorf("refreshed tools = %+v", offered)
-			}
-			emit("done")
-			return AIMessage{Role: "assistant", Content: "done"}, nil
-		default:
-			emit("follow")
-			return AIMessage{Role: "assistant", Content: "follow"}, nil
 		}
+		if len(offered) != 1 || offered[0].Name != "mail_list" {
+			t.Errorf("second round tools = %+v", offered)
+		}
+		emit("done")
+		return AIMessage{Role: "assistant", Content: "done"}, nil
 	}}
-	provider := &fakeResourceProvider{fakeAIProvider: base}
 	ai := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: store, Tools: tools})
 	push := ai.Ask("list").(Push)
-	session := push.Level.Providers[0].(*aiChatLevel).s
-	previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
-	provider.mu.Lock()
-	resourceRounds := len(provider.resources)
-	provider.mu.Unlock()
-	if resourceRounds < 2 {
-		t.Fatalf("provider heard about resources in %d rounds, want every round", resourceRounds)
-	}
-	for _, passed := range provider.resources {
-		if len(passed) != 1 || passed[0].URI != "mail://account/a" {
-			t.Errorf("resources passed = %+v", passed)
-		}
+	previewUpdates(t, loaded(t, &aiChatLevel{s: push.Level.Providers[0].(*aiChatLevel).s})[0])
+	if provider.callCount() != 2 {
+		t.Errorf("%d rounds, want 2", provider.callCount())
 	}
 }

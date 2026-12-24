@@ -21,8 +21,8 @@ import (
 // what they were called with to ran.
 func mailTools(ran *[]string, results map[string]any) []Group {
 	groups := NounGroups([]op.Noun{mail.Noun(dial.New())}, os.Getenv)
-	for i := range groups[0].Tools() {
-		tool := &groups[0].Tools()[i]
+	for i := range groups[0].Tools {
+		tool := &groups[0].Tools[i]
 		begin, name := tool.begin, tool.Name
 		tool.begin = func(args json.RawMessage) (call, error) {
 			c, err := begin(args)

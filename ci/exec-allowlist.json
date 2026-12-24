@@ -47,8 +47,6 @@
     {"package": "shell/service/treeman", "function": "System.RunAction", "program": "dynamic", "class": "integration", "reason": "The treeman module runs the treeman action the user picked."},
     {"package": "shell/shell/bar", "function": "harnessExecutable", "program": "harness", "class": "integration", "reason": "Finds an installed stubbedev/harness on PATH to offer it as the launcher's chat backend with no configuration."},
     {"package": "shell/shell/bar", "function": "lysLogin", "program": "lys-login", "class": "own", "reason": "Runs lys-login record-cursor, handing the cursor theme to the next greeter, and lys-login switch-user for the launcher's Switch User."},
-    {"package": "shell/shell/bar", "function": "launcherAITools.Open", "program": "lys-mcp", "class": "own", "reason": "Finds lys-mcp, lys's own MCP server, on PATH to offer launcher chats its tools."},
-    {"package": "shell/shell/bar", "function": "launcherAITools.Open", "program": "dynamic", "class": "own", "reason": "Starts lys-mcp (the binary found on PATH) over stdio for a launcher chat's tools."},
     {"package": "shell/shell/bar", "function": "startLauncher", "program": "dynamic", "class": "own", "reason": "Takes exec.LookPath to offer the launcher's Switch User only where lys-login is installed."},
     {"package": "splash/cmd/lys-splash", "function": "runDaemon", "program": "/proc/self/exe", "class": "own", "reason": "lys-splash re-execs itself with systemd's @ argv marker."},
     {"package": "splash/cmd/lys-splash", "function": "startDetached", "program": "/proc/self/exe", "class": "own", "reason": "lys-splash daemonises by starting itself."},

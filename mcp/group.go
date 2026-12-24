@@ -41,20 +41,17 @@ func annotations(effect op.Effect) map[string]any {
 	return nil
 }
 
+// Tool is an operation as a client calls it.
 type Tool struct {
 	Name        string
 	Description string
 	Effect      op.Effect
 	InputSchema map[string]any
-	// Public is what may be repeated of its calls, nil for a tool that is no
-	// operation and is masked by RedactArgs.
-	Public    *Public
+	// Public is what may be repeated of its calls.
+	Public    Public
 	ScopeArgs map[string]op.Scope
-	Summary   func(json.RawMessage) string
-	Call      func(context.Context, json.RawMessage) (Result, error)
 
-	// begin reads the arguments of a call of an operation, nil for a tool
-	// that is none.
+	// begin reads the arguments of a call.
 	begin func(json.RawMessage) (call, error)
 }
 
@@ -67,21 +64,14 @@ type call struct {
 	// details is the whole call without its secrets, for one that asks each
 	// time.
 	details string
-	// extent tells how far a permission for the call goes; nil for as far as the
-	// tool. A call of which it cannot be told is not made.
+	// extent tells how far a permission for the call goes. A call of which it
+	// cannot be told is not made.
 	extent func(context.Context) (extent, error)
 	// route is the call of another tool that it amounts to, nil for none. The
 	// registry admits it under that tool's rules after this tool's own, whose
 	// effect then is the other's.
 	route *Route
 	run   func(context.Context) (Result, error)
-}
-
-func (t Tool) call(args json.RawMessage) (call, error) {
-	if t.begin != nil {
-		return t.begin(args)
-	}
-	return call{action: buildAction(t, args), run: func(ctx context.Context) (Result, error) { return t.Call(ctx, args) }}, nil
 }
 
 // scopeOf is the scope of the argument called name, empty for none. A tool
@@ -105,35 +95,8 @@ type Route struct {
 	Replaces bool
 }
 
-type Group interface {
-	Name() string
-	Tools() []Tool
-}
-
-func Schema(properties map[string]any, required ...string) map[string]any {
-	s := map[string]any{"type": "object", "properties": properties}
-	if len(required) > 0 {
-		s["required"] = required
-	}
-	return s
-}
-
-func Str(desc string) map[string]any {
-	return map[string]any{"type": "string", "description": desc}
-}
-
-func Int(desc string) map[string]any {
-	return map[string]any{"type": "integer", "description": desc}
-}
-
-func Bool(desc string) map[string]any {
-	return map[string]any{"type": "boolean", "description": desc}
-}
-
-func Strings(desc string) map[string]any {
-	return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": desc}
-}
-
-func Ints(desc string) map[string]any {
-	return map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": desc}
+// Group is the tools of a noun.
+type Group struct {
+	Name  string
+	Tools []Tool
 }

@@ -52,27 +52,22 @@ func NewRegistry(groups []Group, settings Settings, confirmer Confirmer, logger 
 func (r *Registry) SetSettings(settings Settings) {
 	r.mu.Lock()
 	r.settings = settings
+	before := r.unheeded
 	r.rebuildLocked()
 	unheeded := r.unheeded
 	r.mu.Unlock()
-	if unheeded != "" && r.logger != nil {
+	if unheeded != "" && unheeded != before && r.logger != nil {
 		r.logger.Logf("mcp policy: %s", unheeded)
 	}
-}
-
-func (r *Registry) SetConfirmer(c Confirmer) {
-	r.mu.Lock()
-	r.confirmer = c
-	r.mu.Unlock()
 }
 
 func (r *Registry) rebuildLocked() {
 	r.tools = map[string]Tool{}
 	var groups, tools []string
 	for _, g := range r.groups {
-		groups = append(groups, g.Name())
-		allowed := r.settings.GroupAllowed(g.Name())
-		for _, t := range g.Tools() {
+		groups = append(groups, g.Name)
+		allowed := r.settings.GroupAllowed(g.Name)
+		for _, t := range g.Tools {
 			tools = append(tools, t.Name)
 			if allowed && r.settings.ToolAllowed(t.Name) {
 				r.tools[t.Name] = t
@@ -88,10 +83,10 @@ func (r *Registry) Tools() []Tool {
 	r.mu.RUnlock()
 	var out []Tool
 	for _, g := range r.groups {
-		if !settings.GroupAllowed(g.Name()) {
+		if !settings.GroupAllowed(g.Name) {
 			continue
 		}
-		for _, t := range g.Tools() {
+		for _, t := range g.Tools {
 			if settings.ToolAllowed(t.Name) {
 				out = append(out, t)
 			}
@@ -109,78 +104,154 @@ const (
 	OutcomeTimeout Outcome = "timeout"
 )
 
+// ErrUnconfirmed is a call that asks while there is nobody to ask.
+var ErrUnconfirmed = errors.New("confirmation unavailable")
+
+// ToolFailure is a call that was refused or that failed.
+type ToolFailure struct {
+	Outcome Outcome
+	Err     error
+}
+
+func (e *ToolFailure) Error() string { return e.Err.Error() }
+func (e *ToolFailure) Unwrap() error { return e.Err }
+
+// admitted is a call that the rules and the user let through.
+type admitted struct {
+	tool Tool
+	call call
+	args json.RawMessage
+	// decision is what let it through.
+	decision dialogqueueipc.Decision
+}
+
 // Call calls tool with args once the rules admit it, and the call that it
 // routes to.
 func (r *Registry) Call(ctx context.Context, tool string, args json.RawMessage) (Result, Outcome, error) {
 	ctx = WithPolicy(ctx, PolicyOf(ctx))
-	t, c, outcome, err := r.admit(ctx, tool, args)
+	a, outcome, err := r.admit(ctx, tool, args)
 	if err != nil {
 		return Result{}, outcome, err
 	}
-	if route := c.route; route != nil {
-		other, routed, outcome, err := r.admit(ctx, route.Tool, route.Args)
-		if err != nil {
-			return Result{}, outcome, err
-		}
-		if route.Replaces {
-			t, c, args = other, routed, route.Args
-		}
-	}
-	res, err := c.run(ctx)
+	res, err := a.call.run(ctx)
 	if err != nil {
-		r.logCall(t, args, OutcomeError, t.Public.reason(err))
+		r.logCall(a.tool, a.args, OutcomeError, a.tool.Public.reason(err))
 		return Result{}, OutcomeError, err
 	}
-	r.logCall(t, args, OutcomeOK, "")
+	r.logCall(a.tool, a.args, OutcomeOK, "")
 	return res, OutcomeOK, nil
+}
+
+// Judge is what the rules and the user say to a call that another program
+// makes, of which public may be repeated. One that a tool here could make is
+// judged as that tool's. Of any other the rules know but the name; it is asked
+// about each time when a tool here goes by that.
+func (r *Registry) Judge(ctx context.Context, tool string, args json.RawMessage, public Public) (dialogqueueipc.Decision, *ToolFailure) {
+	ctx = WithPolicy(ctx, PolicyOf(ctx))
+	rules, own, known := r.rulesFor(tool)
+	foreign := Tool{Name: tool, Effect: op.Write, Public: public}
+	if !rules.settings.ToolAllowed(tool) {
+		PolicyOf(ctx).AuditDecision(tool, dialogqueueipc.Deny, OutcomeDenied, foreign.Public.Mask(args))
+		return dialogqueueipc.Deny, &ToolFailure{Outcome: OutcomeDenied, Err: ErrPolicyDenied}
+	}
+	text := op.Clean(tool + " " + string(args))
+	judged := admitted{tool: foreign, args: args, call: call{
+		action: text, details: text,
+		extent: func(context.Context) (extent, error) { return extent{eachTime: known}, nil },
+	}}
+	if known {
+		if c, err := own.begin(args); err == nil {
+			judged.tool, judged.call = own, c
+		}
+	}
+	a, outcome, err := r.follow(ctx, rules, judged)
+	if err != nil {
+		return dialogqueueipc.Deny, &ToolFailure{Outcome: outcome, Err: err}
+	}
+	return a.decision, nil
 }
 
 // asks reports an effect that the user is always asked about: a destructive
 // one, and one that is not declared.
 func asks(effect op.Effect) bool { return effect != op.Read && effect != op.Write }
 
-// admit is the call of the tool called tool when the settings, the scopes
-// and the user allow it with args, else what refused it.
-func (r *Registry) admit(ctx context.Context, tool string, args json.RawMessage) (Tool, call, Outcome, error) {
+// rules is what a call is judged by.
+type rules struct {
+	settings  Settings
+	confirmer Confirmer
+	unheeded  string
+}
+
+// rulesFor is the rules there are, and the tool called tool while they allow
+// one.
+func (r *Registry) rulesFor(tool string) (rules, Tool, bool) {
 	r.mu.RLock()
-	settings, confirmer, unheeded := r.settings, r.confirmer, r.unheeded
+	defer r.mu.RUnlock()
 	t, ok := r.tools[tool]
-	r.mu.RUnlock()
+	return rules{settings: r.settings, confirmer: r.confirmer, unheeded: r.unheeded}, t, ok
+}
+
+// admit is the call of the tool called tool when the rules and the user allow
+// it with args, else what refused it.
+func (r *Registry) admit(ctx context.Context, tool string, args json.RawMessage) (admitted, Outcome, error) {
+	rules, t, ok := r.rulesFor(tool)
 	if !ok {
 		err := fmt.Errorf("%w: %s", ErrUnknownTool, tool)
-		r.logCall(Tool{Name: tool, Public: &Public{}}, args, OutcomeError, err.Error())
-		return Tool{}, call{}, OutcomeError, err
+		r.logCall(Tool{Name: tool}, args, OutcomeError, err.Error())
+		return admitted{}, OutcomeError, err
 	}
-	c, err := t.call(args)
+	c, err := t.begin(args)
 	if err != nil {
 		r.logCall(t, args, OutcomeError, t.Public.reason(err))
-		return Tool{}, call{}, OutcomeError, err
+		return admitted{}, OutcomeError, err
 	}
-	policy := PolicyOf(ctx)
-	repeated := t.Public.Mask(tool, args)
-	refuse := func(outcome Outcome, reason string, err error) (Tool, call, Outcome, error) {
-		policy.AuditDecision(tool, dialogqueueipc.Deny, outcome, repeated)
-		r.logCall(t, args, outcome, reason)
-		return Tool{}, call{}, outcome, err
+	return r.follow(ctx, rules, admitted{tool: t, call: c, args: args})
+}
+
+// follow decides on a and then on the call that it routes to.
+func (r *Registry) follow(ctx context.Context, rules rules, a admitted) (admitted, Outcome, error) {
+	outcome, err := r.decide(ctx, rules, &a)
+	if err != nil || a.call.route == nil {
+		return a, outcome, err
 	}
-	if err := checkScopes(policy, t, args); err != nil {
+	other, outcome, err := r.admit(ctx, a.call.route.Tool, a.call.route.Args)
+	if err != nil || a.call.route.Replaces {
+		return other, outcome, err
+	}
+	if other.decision == dialogqueueipc.AllowOnce {
+		a.decision = other.decision
+	}
+	return a, outcome, nil
+}
+
+// decide is whether the rules, the scopes and the user allow a, and by which
+// decision.
+func (r *Registry) decide(ctx context.Context, rules rules, a *admitted) (Outcome, error) {
+	policy, t, c := PolicyOf(ctx), a.tool, a.call
+	repeated := t.Public.Mask(a.args)
+	refuse := func(outcome Outcome, reason string, err error) (Outcome, error) {
+		policy.AuditDecision(t.Name, dialogqueueipc.Deny, outcome, repeated)
+		r.logCall(t, a.args, outcome, reason)
+		return outcome, err
+	}
+	if err := checkScopes(policy, t, a.args); err != nil {
 		return refuse(OutcomeDenied, t.Public.reason(err), err)
 	}
-	var reach extent
-	if c.extent != nil {
-		if reach, err = c.extent(ctx); err != nil {
-			r.logCall(t, args, OutcomeError, t.Public.reason(err))
-			return Tool{}, call{}, OutcomeError, err
-		}
+	reach, err := c.extent(ctx)
+	if err != nil {
+		r.logCall(t, a.args, OutcomeError, t.Public.reason(err))
+		return OutcomeError, err
 	}
-	byItself := reach.eachTime || (c.route == nil && (unheeded != "" || asks(t.Effect)))
-	if !byItself && c.question == "" && !settings.NeedsConfirm(tool) {
-		policy.AuditDecision(tool, dialogqueueipc.AllowOnce, OutcomeOK, repeated)
-		return t, c, OutcomeOK, nil
+	byItself := reach.eachTime || (c.route == nil && (rules.unheeded != "" || asks(t.Effect)))
+	if !byItself && c.question == "" && !rules.settings.NeedsConfirm(t.Name) {
+		a.decision = dialogqueueipc.AllowOnce
+		policy.AuditDecision(t.Name, a.decision, OutcomeOK, repeated)
+		return OutcomeOK, nil
 	}
-	if !reach.eachTime && policy.ChatAllowed(tool, reach.changes...) {
-		policy.AuditDecision(tool, dialogqueueipc.AllowChat, OutcomeOK, repeated)
-		return t, c, OutcomeOK, nil
+	if !reach.eachTime && policy.ChatAllowed(t.Name, reach.changes...) {
+		a.decision = dialogqueueipc.AllowChat
+		policy.AuditDecision(t.Name, a.decision, OutcomeOK, repeated)
+		return OutcomeOK, nil
 	}
 	asked, folders := ctx, reach.folders()
 	switch {
@@ -192,39 +263,40 @@ func (r *Registry) admit(ctx context.Context, tool string, args json.RawMessage)
 		once.Chat = nil
 		asked = WithPolicy(ctx, once)
 	case policy.Chat != nil && len(folders) > 0:
-		c.action += "\n\nAllowed for this chat, " + tool + " may change what is in " + strings.Join(folders, " and in ") + ", and nothing elsewhere."
+		c.action += "\n\nAllowed for this chat, " + t.Name + " may change what is in " + strings.Join(folders, " and in ") + ", and nothing elsewhere."
 	}
-	if confirmer == nil {
-		err := errors.New("confirmation unavailable: no shell dialog")
+	if rules.confirmer == nil {
+		err := fmt.Errorf("%w: no shell dialog", ErrUnconfirmed)
 		return refuse(OutcomeDenied, err.Error(), err)
 	}
-	if unheeded != "" {
-		c.action += "\n\n" + unheeded
+	if rules.unheeded != "" {
+		c.action += "\n\n" + rules.unheeded
 	}
 	confirmCtx, cancel := context.WithTimeout(asked, r.opts.ConfirmTimeout)
 	defer cancel()
-	decision, err := confirmer.Confirm(confirmCtx, tool, c.action)
+	decision, err := rules.confirmer.Confirm(confirmCtx, t.Name, c.action)
 	if err != nil {
-		outcome, what := OutcomeDenied, "unavailable"
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(confirmCtx.Err(), context.DeadlineExceeded) {
-			outcome, what = OutcomeTimeout, "timed out"
+			err = fmt.Errorf("confirmation timed out: %w", err)
+			return refuse(OutcomeTimeout, err.Error(), err)
 		}
-		err = fmt.Errorf("confirmation %s: %w", what, err)
-		return refuse(outcome, err.Error(), err)
+		err = fmt.Errorf("%w: %w", ErrUnconfirmed, err)
+		return refuse(OutcomeDenied, err.Error(), err)
 	}
 	if reach.eachTime && decision == dialogqueueipc.AllowChat {
 		decision = dialogqueueipc.AllowOnce
 	}
-	if err := policy.RecordDecision(tool, decision, repeated, folders...); err != nil {
-		r.logCall(t, args, OutcomeDenied, err.Error())
-		return Tool{}, call{}, OutcomeDenied, err
+	if err := policy.RecordDecision(t.Name, decision, repeated, folders...); err != nil {
+		r.logCall(t, a.args, OutcomeDenied, err.Error())
+		return OutcomeDenied, err
 	}
 	if decision == dialogqueueipc.Deny {
 		err := errors.New("denied by user")
-		r.logCall(t, args, OutcomeDenied, err.Error())
-		return Tool{}, call{}, OutcomeDenied, err
+		r.logCall(t, a.args, OutcomeDenied, err.Error())
+		return OutcomeDenied, err
 	}
-	return t, c, OutcomeOK, nil
+	a.decision = decision
+	return OutcomeOK, nil
 }
 
 func checkScopes(policy Policy, t Tool, args json.RawMessage) error {
@@ -266,83 +338,14 @@ func stringValues(v any) []string {
 	return nil
 }
 
-func buildAction(t Tool, args json.RawMessage) string {
-	if t.Summary != nil {
-		if s := t.Summary(args); s != "" {
-			return s
-		}
-	}
-	if len(args) == 0 || string(args) == "null" {
-		return t.Name
-	}
-	return t.Name + " " + string(RedactArgs(t.Name, args))
-}
-
 func (r *Registry) logCall(t Tool, args json.RawMessage, outcome Outcome, reason string) {
 	if r.logger == nil {
 		return
 	}
-	argText := t.Public.Mask(t.Name, args)
+	argText := t.Public.Mask(args)
 	if reason != "" {
 		r.logger.Logf("mcp call tool=%s args=%s outcome=%s error=%q", t.Name, argText, outcome, reason)
 		return
 	}
 	r.logger.Logf("mcp call tool=%s args=%s outcome=%s", t.Name, argText, outcome)
-}
-
-func IsSecretTool(tool string) bool {
-	return strings.HasPrefix(tool, "secrets.") || strings.Contains(tool, "password") || strings.Contains(tool, "secret")
-}
-
-func RedactArgs(tool string, args json.RawMessage) Masked {
-	if len(args) == 0 || string(args) == "null" {
-		return "{}"
-	}
-	var v any
-	if err := json.Unmarshal(args, &v); err != nil {
-		return "[unreadable]"
-	}
-	v = redactValue("", v, IsSecretTool(tool))
-	b, err := json.Marshal(v)
-	if err != nil {
-		return "[unreadable]"
-	}
-	return masked(b)
-}
-
-func redactValue(key string, v any, all bool) any {
-	k := strings.ToLower(key)
-	if all || strings.Contains(k, "body") || strings.Contains(k, "text") || strings.Contains(k, "html") ||
-		strings.Contains(k, "password") || strings.Contains(k, "secret") || strings.Contains(k, "token") ||
-		strings.Contains(k, "value") || strings.Contains(k, "content") || strings.Contains(k, "data") {
-		switch x := v.(type) {
-		case string:
-			if x == "" {
-				return ""
-			}
-			return redacted
-		case []any:
-			return fmt.Sprintf("[%d items redacted]", len(x))
-		default:
-			if v != nil {
-				return redacted
-			}
-		}
-	}
-	switch x := v.(type) {
-	case map[string]any:
-		out := make(map[string]any, len(x))
-		for k2, v2 := range x {
-			out[k2] = redactValue(k2, v2, all)
-		}
-		return out
-	case []any:
-		out := make([]any, len(x))
-		for i, e := range x {
-			out[i] = redactValue(key, e, all)
-		}
-		return out
-	default:
-		return v
-	}
 }

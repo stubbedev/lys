@@ -51,7 +51,7 @@ type AIChatToolCall struct {
 	Name      string          `json:"name,omitempty"`
 	Arguments json.RawMessage `json:"arguments,omitempty"`
 	// Public is that of the tool.
-	Public *mcp.Public `json:"public,omitempty"`
+	Public mcp.Public `json:"public"`
 }
 
 // AIChatMessage is one message in a stored AI chat.
@@ -86,7 +86,7 @@ type AIDeps struct {
 	Selection       PrimarySelection
 	Clipboard       ClipboardText
 	ToolTimeout     time.Duration
-	Policy          *AIChatToolPolicy
+	Judge           AIToolJudge
 	BackendFactory  func(cfg config.LauncherAIBackend, timeout time.Duration) (ChatBackend, error)
 	Harness         string
 	Now             func() time.Time
@@ -110,7 +110,7 @@ type AI struct {
 	selection   PrimarySelection
 	clipboard   ClipboardText
 	toolTimeout time.Duration
-	policy      *AIChatToolPolicy
+	judge       AIToolJudge
 	now         func() time.Time
 	seq         atomic.Uint64
 }
@@ -235,7 +235,7 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 	if chats == nil {
 		chats = NewAIChatStore("", now)
 	}
-	ai := &AI{providers: entries, defaultName: defaultName, chats: chats, tools: d.Tools, selection: d.Selection, clipboard: d.Clipboard, toolTimeout: d.ToolTimeout, policy: d.Policy, now: now}
+	ai := &AI{providers: entries, defaultName: defaultName, chats: chats, tools: d.Tools, selection: d.Selection, clipboard: d.Clipboard, toolTimeout: d.ToolTimeout, judge: d.Judge, now: now}
 	for _, e := range entries {
 		if e.backend == nil && e.p != nil {
 			e.backend = &providerChatBackend{ai: ai, entry: e}
@@ -323,8 +323,6 @@ func renderTranscriptMessages(messages []AIChatMessage, pending string) string {
 			role += " [" + toolStatusLabel(status) + "]"
 		case "error":
 			role = i18n.T("launcher-ai-role-error")
-		case "notice":
-			role = i18n.T("launcher-ai-role-notice")
 		}
 		fmt.Fprintf(&b, "%s: %s", role, m.Content)
 		for _, c := range m.ToolCalls {
@@ -377,7 +375,7 @@ func lastAssistant(chat AIChat) string {
 	return ""
 }
 
-func (a *AI) converse(ctx context.Context, p *aiProviderEntry, messages []AIMessage, runner *aiToolRunner, emit func(string), onSteps func([]AIChatMessage)) (aiConverseResult, error) {
+func (a *AI) converse(ctx context.Context, p *aiProviderEntry, messages []AIMessage, emit func(string), onSteps func([]AIChatMessage)) (aiConverseResult, error) {
 	if p == nil || p.p == nil {
 		return aiConverseResult{}, errAINoProvider
 	}
@@ -388,42 +386,8 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, messages []AIMess
 			onSteps(cloneMessages(steps))
 		}
 	}
-	addNotice := func(text string) {
-		if text == "" {
-			return
-		}
-		steps = append(steps, AIChatMessage{Role: "notice", Content: text})
-		publish()
-	}
-	sess, notice := runner.ensure(ctx)
-	addNotice(notice)
 	for round := 0; round <= aiMaxToolRounds; round++ {
-		if sess != nil {
-			if refresher, ok := sess.(AIToolRefresher); ok {
-				if err := refresher.Refresh(ctx); err != nil {
-					if ctx.Err() != nil {
-						return aiConverseResult{}, ctx.Err()
-					}
-					crashed := toolSessionCrashed(sess)
-					runner.drop()
-					sess = nil
-					if crashed {
-						addNotice(i18n.T("launcher-ai-tools-crashed"))
-					} else {
-						log.Printf("launcher: AI tools: %s", boundedText(err.Error(), aiToolErrorMax))
-						addNotice(i18n.T("launcher-ai-tools-failed"))
-					}
-				}
-			}
-		}
-		var tools []AITool
-		var resources []AIResource
-		if sess != nil {
-			tools = sess.Tools()
-			if rs, ok := sess.(AIToolResourceSession); ok {
-				resources = rs.Resources()
-			}
-		}
+		tools := a.offeredTools(ctx)
 		var delta strings.Builder
 		roundEmit := func(text string) {
 			delta.WriteString(text)
@@ -431,13 +395,7 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, messages []AIMess
 				emit(delta.String())
 			}
 		}
-		var resp AIMessage
-		var err error
-		if rp, ok := p.p.(aiResourceProvider); ok {
-			resp, err = rp.streamWithResources(ctx, msgs, tools, resources, roundEmit)
-		} else {
-			resp, err = p.p.stream(ctx, msgs, tools, roundEmit)
-		}
+		resp, err := p.p.stream(ctx, msgs, tools, roundEmit)
 		if err != nil {
 			return aiConverseResult{}, err
 		}
@@ -473,34 +431,12 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, messages []AIMess
 			publish()
 			status := aiToolStatusFail
 			var output, modelResult string
-			var callErr error
-			if sess == nil {
-				reason := i18n.T("launcher-ai-tools-unavailable")
-				output = reason
-				modelResult = i18n.T("launcher-ai-tool-failed") + ": " + reason
-			} else if text, err := runner.call(ctx, sess, c.Name, c.Arguments); err != nil {
-				callErr = err
+			if text, err := a.callTool(ctx, c.Name, c.Arguments); err != nil {
 				if ctx.Err() != nil {
 					return aiConverseResult{}, ctx.Err()
 				}
-				reason := toolErrorDisplay(c, err)
-				output = reason
-				modelResult = i18n.T("launcher-ai-tool-failed") + ": " + reason
-				if c.Public.HidesResult(c.Name) {
-					log.Printf("launcher: AI tool %s failed", c.Name)
-				} else {
-					log.Printf("launcher: AI tool %s %s failed: %v", c.Name, toolArgsForDisplay(c), err)
-				}
-				if toolSessionCrashed(sess) {
-					runner.drop()
-					sess = nil
-					steps[idx].Status = status
-					steps[idx].Content = output
-					publish()
-					addNotice(i18n.T("launcher-ai-tools-crashed"))
-					msgs = append(msgs, AIMessage{Role: "tool", Content: modelResult, ToolCallID: c.ID, Name: c.Name})
-					continue
-				}
+				output = toolErrorDisplay(err)
+				modelResult = i18n.T("launcher-ai-tool-failed") + ": " + output
 			} else {
 				status = aiToolStatusOK
 				output = toolOutputForDisplay(c, text)
@@ -510,9 +446,6 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, messages []AIMess
 			steps[idx].Content = output
 			publish()
 			msgs = append(msgs, AIMessage{Role: "tool", Content: modelResult, ToolCallID: c.ID, Name: c.Name})
-			if callErr != nil && ctx.Err() != nil {
-				return aiConverseResult{}, ctx.Err()
-			}
 		}
 	}
 	return aiConverseResult{}, errors.New("too many AI tool calls")
@@ -552,7 +485,7 @@ func (s *aiChatSession) backendSession(ctx context.Context) (ChatSession, error)
 	}
 	chatID, sessionID := s.chat.ID, s.chat.SessionID
 	s.mu.Unlock()
-	req := ChatStart{ChatID: chatID, Model: s.provider.model, Policy: s.ai.policy.ForChat(chatID), WorkingDir: s.provider.workingDir}
+	req := ChatStart{ChatID: chatID, Model: s.provider.model, Judge: s.ai.judge, WorkingDir: s.provider.workingDir}
 	var sess ChatSession
 	var err error
 	if sessionID != "" && s.provider.backend.Capabilities().SessionResume {

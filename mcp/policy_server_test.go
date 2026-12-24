@@ -12,13 +12,14 @@ import (
 
 func TestServerPerChatGrantSkipsConfirmAndAuditsRedactedArguments(t *testing.T) {
 	settings := DefaultSettings()
-	settings.Confirm = &[]string{"mail.send"}
+	settings.Confirm = &[]string{"mail_send"}
 	confirmer := &fakeConfirmer{decision: dialogqueueipc.AllowChat}
 	calls := 0
-	tool := Tool{Name: "mail.send", Effect: op.Write, Call: func(context.Context, json.RawMessage) (Result, error) {
+	tool := testTool("mail_send", op.Write, func(context.Context, json.RawMessage) (Result, error) {
 		calls++
 		return Result{Text: "sent"}, nil
-	}}
+	})
+	tool.Public.Arguments = []string{"to"}
 	reg := NewRegistry([]Group{testGroupWith("mail", tool)}, settings, confirmer, nil)
 	chats := NewChatScopes()
 	audit := NewAuditLog()
@@ -28,7 +29,7 @@ func TestServerPerChatGrantSkipsConfirmAndAuditsRedactedArguments(t *testing.T) 
 	call := func(chatID, args string) map[string]any {
 		t.Helper()
 		params, err := json.Marshal(map[string]any{
-			"name": "mail.send", "arguments": json.RawMessage(args), "chat": chatID,
+			"name": "mail_send", "arguments": json.RawMessage(args), "chat": chatID,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -72,7 +73,7 @@ func TestServerPerChatGrantSkipsConfirmAndAuditsRedactedArguments(t *testing.T) 
 		if contains(string(e.Args), "top secret body") {
 			t.Fatalf("audit leaked the mail body: %+v", e)
 		}
-		if e.Tool == "mail.send" && !contains(string(e.Args), "a@b") {
+		if e.Tool == "mail_send" && !contains(string(e.Args), "a@b") {
 			t.Errorf("audit entry %+v dropped the redacted recipient", e)
 		}
 	}
@@ -80,30 +81,30 @@ func TestServerPerChatGrantSkipsConfirmAndAuditsRedactedArguments(t *testing.T) 
 
 func TestServerLiveReloadMakesGlobalDenyBeatAPerChatGrant(t *testing.T) {
 	settings := DefaultSettings()
-	settings.Confirm = &[]string{"mail.send"}
+	settings.Confirm = &[]string{"mail_send"}
 	confirmer := &fakeConfirmer{decision: dialogqueueipc.AllowChat}
-	tool := Tool{Name: "mail.send", Effect: op.Write, Call: func(context.Context, json.RawMessage) (Result, error) {
+	tool := testTool("mail_send", op.Write, func(context.Context, json.RawMessage) (Result, error) {
 		return Result{Text: "sent"}, nil
-	}}
+	})
 	reg := NewRegistry([]Group{testGroupWith("mail", tool)}, settings, confirmer, nil)
 	chats := NewChatScopes()
 	audit := NewAuditLog()
 	srv := NewServer(reg, func(chatID string) Policy {
 		return Policy{Settings: settings, Chat: chats.For(chatID), Audit: audit}
 	})
-	params := json.RawMessage(`{"name":"mail.send","arguments":{"to":["a@b"]},"chat":"chat-1"}`)
+	params := json.RawMessage(`{"name":"mail_send","arguments":{"to":["a@b"]},"chat":"chat-1"}`)
 	if _, rerr := srv.dispatch(context.Background(), &rpcRequest{Method: "tools/call", Params: params}); rerr != nil {
 		t.Fatal(rerr)
 	}
-	if !chats.For("chat-1").AllowedForChat("mail.send") {
+	if !chats.For("chat-1").AllowedForChat("mail_send") {
 		t.Fatal("the chat grant was not remembered")
 	}
-	settings.Deny.Tools = append(settings.Deny.Tools, "mail.send")
+	settings.Deny.Tools = append(settings.Deny.Tools, "mail_send")
 	reg.SetSettings(settings)
 	if res, rerr := srv.dispatch(context.Background(), &rpcRequest{Method: "tools/call", Params: params}); rerr == nil || rerr.Code != codeInvalidParams {
 		t.Fatalf("call after reload = %+v, %+v, want an unknown-tool error", res, rerr)
 	}
-	if p := (Policy{Settings: settings, Chat: chats.For("chat-1"), Audit: audit}); p.ChatAllowed("mail.send") {
+	if p := (Policy{Settings: settings, Chat: chats.For("chat-1"), Audit: audit}); p.ChatAllowed("mail_send") {
 		t.Fatal("a per-chat grant overrode the reloaded global deny")
 	}
 }

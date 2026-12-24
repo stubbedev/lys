@@ -22,7 +22,7 @@ type ChatCapabilities struct {
 type ChatStart struct {
 	ChatID     string
 	Model      string
-	Policy     *AIChatToolPolicy
+	Judge      AIToolJudge
 	WorkingDir string
 }
 
@@ -102,32 +102,21 @@ type providerChatSession struct {
 	entry  *aiProviderEntry
 	id     string
 	mu     sync.Mutex
-	runner *aiToolRunner
 	closed bool
 }
 
 // SessionID implements ChatSession.
 func (s *providerChatSession) SessionID() string { return s.id }
 
-func (s *providerChatSession) toolRunner() (*aiToolRunner, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
-		return nil, errors.New("the provider session is closed")
-	}
-	if s.runner == nil {
-		s.runner = newAIToolRunner(s.ai.tools, s.ai.toolTimeout, s.id)
-	}
-	return s.runner, nil
-}
-
 // Send implements ChatSession.
 func (s *providerChatSession) Send(ctx context.Context, turn ChatTurn, emit func(ChatEvent)) (ChatResult, error) {
-	runner, err := s.toolRunner()
-	if err != nil {
-		return ChatResult{}, err
+	s.mu.Lock()
+	closed := s.closed
+	s.mu.Unlock()
+	if closed {
+		return ChatResult{}, errors.New("the provider session is closed")
 	}
-	result, err := s.ai.converse(WithAIChatID(ctx, s.id), s.entry, turn.Messages, runner, func(text string) {
+	result, err := s.ai.converse(WithAIChatID(ctx, s.id), s.entry, turn.Messages, func(text string) {
 		if emit != nil {
 			emit(ChatEvent{Kind: ChatEventText, Text: text})
 		}
@@ -149,11 +138,6 @@ func (*providerChatSession) Cancel() error { return nil }
 func (s *providerChatSession) Close() error {
 	s.mu.Lock()
 	s.closed = true
-	runner := s.runner
-	s.runner = nil
 	s.mu.Unlock()
-	if runner != nil {
-		runner.close()
-	}
 	return nil
 }

@@ -1082,7 +1082,7 @@ func (s *shellStart) mount() {
 	if s.wall != nil && baseCtx.WriteConfig != nil {
 		walls = s.wall.NewPicker(current.Load, savedOnLoop(baseCtx.WriteConfig, application.Invoke), baseCtx.MIME)
 	}
-	launcherHost := startLauncher(ui, func() ModuleContext { return rt.ctx }, launcherShell{wallpapers: walls, focused: focused, session: s.session})
+	launcherHost := startLauncher(ui, func() ModuleContext { return rt.ctx }, launcherShell{wallpapers: walls, focused: focused, session: s.session, system: s.system})
 	s.down.add(launcherHost.stop)
 	if conn := s.session; conn != nil {
 		s.down.export(conn, "launcher", func(conn *dbus.Conn) (func(), error) { return launcherbus.Export(conn, launcherHost.served) })

@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/mcp"
+	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
 type externalChatBackend struct {
@@ -393,18 +394,18 @@ func (s *externalChatSession) Send(ctx context.Context, turn ChatTurn, emit func
 				if len(bytes.TrimSpace(args)) == 0 {
 					args = json.RawMessage("{}")
 				}
-				call := AIChatToolCall{ID: ev.ID, Name: ev.Name, Arguments: slices.Clone(args), Public: &ev.Public}
+				call := AIChatToolCall{ID: ev.ID, Name: ev.Name, Arguments: slices.Clone(args), Public: ev.Public}
 				toolCalls[ev.ID] = call
 				steps = append(steps, AIChatMessage{Role: "assistant", ToolCalls: []AIChatToolCall{call}})
 				idx := len(steps)
 				toolSteps[ev.ID] = idx
 				status := aiToolStatusRun
 				content := ""
-				decision, err := s.meta.Policy.Decide(sendCtx, call)
+				decision, err := s.judge(sendCtx, call)
 				allow := err == nil
 				if !allow {
 					status = aiToolStatusFail
-					content = toolErrorDisplay(call, err)
+					content = toolErrorDisplay(err)
 				}
 				steps = append(steps, AIChatMessage{Role: "tool", ToolCallID: ev.ID, Name: ev.Name, Status: status, Content: content})
 				publishSteps()
@@ -413,10 +414,7 @@ func (s *externalChatSession) Send(ctx context.Context, turn ChatTurn, emit func
 					return ChatResult{}, err
 				}
 			case "tool_result":
-				call, ok := toolCalls[ev.ID]
-				if !ok {
-					call.Public = &mcp.Public{}
-				}
+				call := toolCalls[ev.ID]
 				name := cmp.Or(ev.Name, call.Name)
 				idx, ok := toolSteps[ev.ID]
 				if !ok {
@@ -447,6 +445,14 @@ func (s *externalChatSession) Send(ctx context.Context, turn ChatTurn, emit func
 			}
 		}
 	}
+}
+
+// judge refuses the call when there is nobody to judge it.
+func (s *externalChatSession) judge(ctx context.Context, call AIChatToolCall) (dialogqueueipc.Decision, error) {
+	if s.meta.Judge == nil {
+		return dialogqueueipc.Deny, &mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Err: mcp.ErrUnconfirmed}
+	}
+	return s.meta.Judge.Judge(WithAIChatID(ctx, s.meta.ChatID), call)
 }
 
 // Cancel implements ChatSession: the running turn stops and its connection

@@ -55,8 +55,6 @@ func renderChatMarkdown(chat AIChat) string {
 			}
 		case "error":
 			role = i18n.T("launcher-ai-role-error")
-		case "notice":
-			role = i18n.T("launcher-ai-role-notice")
 		}
 		fmt.Fprintf(&b, "### %s\n\n", role)
 		if m.Content != "" {

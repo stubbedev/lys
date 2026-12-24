@@ -10,21 +10,21 @@ import (
 
 func TestPerChatAllowChatCannotOverrideGlobalDeny(t *testing.T) {
 	settings := DefaultSettings()
-	settings.Deny.Groups = []string{"secrets"}
+	settings.Deny.Groups = []string{"secret"}
 	audit := NewAuditLog()
 	chat := NewChatPermissions("chat-1")
 	p := Policy{Settings: settings, Chat: chat, Audit: audit}
 
-	if chat.AllowedForChat("secrets.read") {
-		t.Fatal("a fresh chat already allows secrets.read")
+	if chat.AllowedForChat("secret_get") {
+		t.Fatal("a fresh chat already allows secret_get")
 	}
 
 	args := json.RawMessage(`{"item":"vault","value":"topsecret","body":"secret body"}`)
-	err := p.RecordDecision("secrets.read", dialogqueueipc.AllowChat, RedactArgs("secrets.read", args))
+	err := p.RecordDecision("secret_get", dialogqueueipc.AllowChat, Public{Arguments: []string{"to"}}.Mask(args))
 	if !errors.Is(err, ErrPolicyDenied) {
 		t.Fatalf("RecordDecision = %v, want ErrPolicyDenied", err)
 	}
-	if chat.AllowedForChat("secrets.read") || p.ChatAllowed("secrets.read") {
+	if chat.AllowedForChat("secret_get") || p.ChatAllowed("secret_get") {
 		t.Fatal("AllowChat made a globally denied tool callable")
 	}
 	entries := audit.Entries()
@@ -32,7 +32,7 @@ func TestPerChatAllowChatCannotOverrideGlobalDeny(t *testing.T) {
 		t.Fatalf("audit entries = %d, want 1", len(entries))
 	}
 	last := entries[0]
-	if last.Tool != "secrets.read" || last.Decision != dialogqueueipc.Deny || last.Outcome != OutcomeDenied || last.ChatID != "chat-1" {
+	if last.Tool != "secret_get" || last.Decision != dialogqueueipc.Deny || last.Outcome != OutcomeDenied || last.ChatID != "chat-1" {
 		t.Fatalf("audit entry = %+v", last)
 	}
 	if contains(string(last.Args), "topsecret") || contains(string(last.Args), "secret body") || contains(string(last.Args), "vault") {
@@ -46,16 +46,16 @@ func TestAllowOnceIsNotRememberedAndAllowChatPersistsOnlyAllowedTools(t *testing
 	chat := NewChatPermissions("chat-2")
 	p := Policy{Settings: settings, Chat: chat, Audit: audit}
 
-	if err := p.RecordDecision("mail.send", dialogqueueipc.AllowOnce, RedactArgs("mail.send", json.RawMessage(`{"to":["a@b"],"body":"hello"}`))); err != nil {
+	if err := p.RecordDecision("mail_send", dialogqueueipc.AllowOnce, Public{Arguments: []string{"to"}}.Mask(json.RawMessage(`{"to":["a@b"],"body":"hello"}`))); err != nil {
 		t.Fatal(err)
 	}
-	if chat.AllowedForChat("mail.send") || p.ChatAllowed("mail.send") {
+	if chat.AllowedForChat("mail_send") || p.ChatAllowed("mail_send") {
 		t.Fatal("Allow once persisted for the chat")
 	}
-	if err := p.RecordDecision("mail.send", dialogqueueipc.AllowChat, RedactArgs("mail.send", json.RawMessage(`{"to":["a@b"],"body":"hello"}`))); err != nil {
+	if err := p.RecordDecision("mail_send", dialogqueueipc.AllowChat, Public{Arguments: []string{"to"}}.Mask(json.RawMessage(`{"to":["a@b"],"body":"hello"}`))); err != nil {
 		t.Fatal(err)
 	}
-	if !p.ChatAllowed("mail.send") {
+	if !p.ChatAllowed("mail_send") {
 		t.Fatal("Allow for this chat was not remembered")
 	}
 
@@ -72,10 +72,10 @@ func TestAllowOnceIsNotRememberedAndAllowChatPersistsOnlyAllowedTools(t *testing
 
 func TestDenyAndUnknownDecisionsAreAuditedAsDenied(t *testing.T) {
 	p := Policy{Settings: DefaultSettings(), Chat: NewChatPermissions("chat-3"), Audit: NewAuditLog()}
-	if err := p.RecordDecision("mail.delete", dialogqueueipc.Deny, RedactArgs("mail.delete", json.RawMessage(`{}`))); err != nil {
+	if err := p.RecordDecision("mail_delete", dialogqueueipc.Deny, Public{Arguments: []string{"to"}}.Mask(json.RawMessage(`{}`))); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.RecordDecision("mail.delete", dialogqueueipc.Decision("maybe"), RedactArgs("mail.delete", json.RawMessage(`{}`))); !errors.Is(err, ErrPolicyDenied) {
+	if err := p.RecordDecision("mail_delete", dialogqueueipc.Decision("maybe"), Public{Arguments: []string{"to"}}.Mask(json.RawMessage(`{}`))); !errors.Is(err, ErrPolicyDenied) {
 		t.Fatalf("unknown decision error = %v", err)
 	}
 	entries := p.Audit.Entries()

@@ -17,7 +17,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -246,86 +245,19 @@ func TestAIChatStopCancelsAnExternalBackendSession(t *testing.T) {
 	}
 }
 
-func TestAIChatToolPolicyAppliesDenialsAndConfirmation(t *testing.T) {
-	var none *AIChatToolPolicy
-	if _, err := none.Decide(context.Background(), AIChatToolCall{Name: "files.delete", Arguments: nil}); err != nil {
-		t.Errorf("nil policy refused a tool: %v", err)
-	}
-	settings := mcp.DefaultSettings()
-	settings.Deny.Tools = []string{"files.delete"}
-	confirm := &fakePolicyConfirmer{allow: true}
-	policy := &AIChatToolPolicy{Settings: settings, Confirmer: confirm}
-	if _, err := policy.Decide(context.Background(), AIChatToolCall{Name: "files.list", Arguments: json.RawMessage(`{}`)}); err != nil {
-		t.Errorf("an allowed tool was refused: %v", err)
-	}
-	_, err := policy.Decide(context.Background(), AIChatToolCall{Name: "files.delete", Arguments: json.RawMessage(`{}`)})
-	failure, ok := errors.AsType[*mcp.ToolFailure](err)
-	if !ok || failure.Outcome != mcp.OutcomeDenied || !strings.Contains(failure.Detail, "policy") {
-		t.Errorf("denied tool = %v, want a policy denial", err)
-	}
-	if confirm.calls != 0 {
-		t.Errorf("a denied tool asked for confirmation %d times", confirm.calls)
-	}
-
-	if _, err := policy.Decide(context.Background(), AIChatToolCall{Name: "mail_send", Arguments: json.RawMessage(`{"body":"secret"}`)}); err != nil {
-		t.Errorf("confirmed tool refused: %v", err)
-	}
-	if confirm.calls != 1 || confirm.tool != "mail_send" || !strings.HasPrefix(confirm.action, "mail_send ") || confirm.client != identity.Name {
-		t.Errorf("confirmation = %+v, want one for mail_send with the action, asked by the shell", confirm)
-	}
-
-	withoutConfirmer := &AIChatToolPolicy{Settings: settings}
-	_, err = withoutConfirmer.Decide(context.Background(), AIChatToolCall{Name: "mail_send", Arguments: json.RawMessage(`{}`)})
-	failure, ok = errors.AsType[*mcp.ToolFailure](err)
-	if !ok || failure.Outcome != mcp.OutcomeDenied || !strings.Contains(failure.Detail, "no shell dialog") {
-		t.Errorf("confirm without confirmer = %v, want unavailable", err)
-	}
-
-	refusing := &AIChatToolPolicy{Settings: settings, Confirmer: &fakePolicyConfirmer{allow: false}}
-	_, err = refusing.Decide(context.Background(), AIChatToolCall{Name: "mail_send", Arguments: json.RawMessage(`{}`)})
-	failure, ok = errors.AsType[*mcp.ToolFailure](err)
-	if !ok || failure.Outcome != mcp.OutcomeDenied || !strings.Contains(failure.Detail, "denied by user") {
-		t.Errorf("user refusal = %v, want denied by user", err)
-	}
-
-	timingOut := &AIChatToolPolicy{Settings: settings, Confirmer: &fakePolicyConfirmer{err: context.DeadlineExceeded}}
-	_, err = timingOut.Decide(context.Background(), AIChatToolCall{Name: "mail_send", Arguments: json.RawMessage(`{}`)})
-	failure, ok = errors.AsType[*mcp.ToolFailure](err)
-	if !ok || failure.Outcome != mcp.OutcomeTimeout {
-		t.Errorf("confirmation timeout = %v, want a timeout failure", err)
-	}
-
-	broken := &AIChatToolPolicy{Settings: settings, Confirmer: &fakePolicyConfirmer{err: errors.New("no dialog")}}
-	_, err = broken.Decide(context.Background(), AIChatToolCall{Name: "mail_send", Arguments: json.RawMessage(`{}`)})
-	failure, ok = errors.AsType[*mcp.ToolFailure](err)
-	if !ok || failure.Outcome != mcp.OutcomeDenied || !strings.Contains(failure.Detail, "confirmation unavailable") {
-		t.Errorf("broken confirmer = %v, want unavailable", err)
-	}
-}
-
-type fakePolicyConfirmer struct {
-	allow    bool
+// fakeJudge decides on every call as it is told, and keeps what it was asked.
+type fakeJudge struct {
 	decision dialogqueueipc.Decision
-	err      error
-	calls    int
-	tool     string
-	action   string
-	client   string
+	calls    []AIChatToolCall
+	chats    []string
 }
 
-func (f *fakePolicyConfirmer) Confirm(ctx context.Context, tool, action string) (dialogqueueipc.Decision, error) {
-	f.calls++
-	f.tool, f.action, f.client = tool, action, mcp.PolicyOf(ctx).Client
-	if f.err != nil {
-		return dialogqueueipc.Deny, f.err
+func (f *fakeJudge) Judge(ctx context.Context, call AIChatToolCall) (dialogqueueipc.Decision, error) {
+	f.calls, f.chats = append(f.calls, call), append(f.chats, AIChatIDFromContext(ctx))
+	if f.decision == dialogqueueipc.Deny {
+		return f.decision, refused(mcp.OutcomeDenied, "denied by user")
 	}
-	if f.decision != "" {
-		return f.decision, nil
-	}
-	if f.allow {
-		return dialogqueueipc.AllowOnce, nil
-	}
-	return dialogqueueipc.Deny, nil
+	return f.decision, nil
 }
 
 func shortTempDir(t *testing.T) string {
@@ -407,7 +339,7 @@ func TestExternalChatBackendSpeaksTheLineProtocolWithToolDecisions(t *testing.T)
 		writeExternalJSON(t, conn, map[string]any{"type": "text", "text": "Hel"})
 		writeExternalJSON(t, conn, map[string]any{"type": "text", "text": "lo"})
 		writeExternalJSON(t, conn, map[string]any{
-			"type": "tool_call", "id": "c1", "name": "files.list", "arguments": map[string]any{"path": "/tmp"}, "public": mcp.Public{Result: true},
+			"type": "tool_call", "id": "c1", "name": "file_list", "arguments": map[string]any{"path": "/tmp"}, "public": mcp.Public{Result: true},
 		})
 		var decision struct {
 			Type   string `json:"type"`
@@ -420,7 +352,7 @@ func TestExternalChatBackendSpeaksTheLineProtocolWithToolDecisions(t *testing.T)
 		}
 		decisions <- decision
 		writeExternalJSON(t, conn, map[string]any{
-			"type": "tool_result", "id": "c1", "name": "files.list", "content": "a.txt", "status": "ok",
+			"type": "tool_result", "id": "c1", "name": "file_list", "content": "a.txt", "status": "ok",
 		})
 		writeExternalJSON(t, conn, map[string]any{"type": "done", "session": "sess-9"})
 
@@ -442,7 +374,7 @@ func TestExternalChatBackendSpeaksTheLineProtocolWithToolDecisions(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sess, err := backend.Start(context.Background(), ChatStart{ChatID: "chat-1", Policy: &AIChatToolPolicy{Settings: mcp.DefaultSettings()}})
+	sess, err := backend.Start(context.Background(), ChatStart{ChatID: "chat-1", Judge: &fakeJudge{decision: dialogqueueipc.AllowOnce}})
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -472,10 +404,10 @@ func TestExternalChatBackendSpeaksTheLineProtocolWithToolDecisions(t *testing.T)
 	if !slices.Equal(texts, []string{"Hel", "Hello"}) {
 		t.Errorf("streamed texts = %v, want Hel then Hello", texts)
 	}
-	if len(res.Steps) != 2 || len(res.Steps[0].ToolCalls) != 1 || res.Steps[0].ToolCalls[0].Name != "files.list" {
+	if len(res.Steps) != 2 || len(res.Steps[0].ToolCalls) != 1 || res.Steps[0].ToolCalls[0].Name != "file_list" {
 		t.Fatalf("steps = %+v, want the tool call", res.Steps)
 	}
-	if step := res.Steps[1]; step.Role != "tool" || step.Name != "files.list" || step.Status != aiToolStatusOK || step.Content != "a.txt" {
+	if step := res.Steps[1]; step.Role != "tool" || step.Name != "file_list" || step.Status != aiToolStatusOK || step.Content != "a.txt" {
 		t.Errorf("tool step = %+v, want the succeeded result", step)
 	}
 	if second.Answer != "next" {
@@ -495,129 +427,69 @@ func TestExternalChatBackendSpeaksTheLineProtocolWithToolDecisions(t *testing.T)
 }
 
 func TestExternalChatBackendDeniesAToolThroughThePolicy(t *testing.T) {
-	dir := shortTempDir(t)
-	decisions := make(chan struct {
-		Allow    bool   `json:"allow"`
-		Decision string `json:"decision"`
-		Reason   string `json:"reason"`
-	}, 1)
-	done, sock := startUnixBackend(t, dir, "agent.sock", func(conn net.Conn) {
-		r := bufio.NewReader(conn)
-		var req externalRequest
-		if !readExternalJSON(t, r, &req) {
-			return
-		}
-		writeExternalJSON(t, conn, map[string]any{
-			"type": "tool_call", "id": "c1", "name": "mail_send", "arguments": map[string]any{"to": "a@b"},
-		})
-		var decision struct {
-			Allow    bool   `json:"allow"`
-			Decision string `json:"decision"`
-			Reason   string `json:"reason"`
-		}
-		if !readExternalJSON(t, r, &decision) {
-			return
-		}
-		decisions <- decision
-		writeExternalJSON(t, conn, map[string]any{"type": "done"})
-	})
-	backend, err := newExternalChatBackend(config.LauncherAIBackend{
-		Name: "agent", Kind: config.BackendSocket, Socket: sock,
-	}, 5*time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sess, err := backend.Start(context.Background(), ChatStart{ChatID: "chat-1", Policy: &AIChatToolPolicy{
-		Settings: mcp.DefaultSettings(), Confirmer: &fakePolicyConfirmer{allow: false},
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := sess.Send(context.Background(), ChatTurn{Prompt: "send it"}, nil)
-	if err != nil {
-		t.Fatalf("Send: %v", err)
-	}
-	_ = sess.Close()
-	<-done
-	decision := <-decisions
-	if decision.Allow || decision.Decision != string(dialogqueueipc.Deny) || !strings.Contains(decision.Reason, i18n.T("launcher-ai-tool-denied")) {
-		t.Errorf("decision = %+v, want a denial naming the reason", decision)
-	}
-	if len(res.Steps) != 2 || res.Steps[1].Status != aiToolStatusFail || !strings.Contains(res.Steps[1].Content, i18n.T("launcher-ai-tool-denied")) {
-		t.Errorf("steps = %+v, want the denied tool step", res.Steps)
-	}
-}
-
-func TestExternalChatBackendRemembersAllowChatAndAuditsRedactedDecisions(t *testing.T) {
-	dir := shortTempDir(t)
-	decisions := make(chan struct {
-		ID       string `json:"id"`
-		Allow    bool   `json:"allow"`
-		Decision string `json:"decision"`
-	}, 2)
-	done, sock := startUnixBackend(t, dir, "agent.sock", func(conn net.Conn) {
-		r := bufio.NewReader(conn)
-		var req externalRequest
-		if !readExternalJSON(t, r, &req) {
-			return
-		}
-		for _, id := range []string{"c1", "c2"} {
-			writeExternalJSON(t, conn, map[string]any{
-				"type": "tool_call", "id": id, "name": "mail_send",
-				"arguments": map[string]any{"to": "a@b", "body": "secret body"},
-			})
-			var decision struct {
-				ID       string `json:"id"`
+	for name, tc := range map[string]struct {
+		judge  AIToolJudge
+		reason string
+	}{
+		"denied":           {&fakeJudge{decision: dialogqueueipc.Deny}, i18n.T("launcher-ai-tool-denied")},
+		"nobody to decide": {nil, i18n.T("launcher-ai-tool-confirm-unavailable")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := shortTempDir(t)
+			decisions := make(chan struct {
 				Allow    bool   `json:"allow"`
 				Decision string `json:"decision"`
+				Reason   string `json:"reason"`
+			}, 1)
+			done, sock := startUnixBackend(t, dir, "agent.sock", func(conn net.Conn) {
+				r := bufio.NewReader(conn)
+				var req externalRequest
+				if !readExternalJSON(t, r, &req) {
+					return
+				}
+				writeExternalJSON(t, conn, map[string]any{
+					"type": "tool_call", "id": "c1", "name": "mail_send", "arguments": map[string]any{"to": "a@b"},
+				})
+				var decision struct {
+					Allow    bool   `json:"allow"`
+					Decision string `json:"decision"`
+					Reason   string `json:"reason"`
+				}
+				if !readExternalJSON(t, r, &decision) {
+					return
+				}
+				decisions <- decision
+				writeExternalJSON(t, conn, map[string]any{"type": "done"})
+			})
+			backend, err := newExternalChatBackend(config.LauncherAIBackend{
+				Name: "agent", Kind: config.BackendSocket, Socket: sock,
+			}, 5*time.Second)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if !readExternalJSON(t, r, &decision) {
-				return
+			sess, err := backend.Start(context.Background(), ChatStart{ChatID: "chat-1", Judge: tc.judge})
+			if err != nil {
+				t.Fatal(err)
 			}
-			decisions <- decision
-		}
-		writeExternalJSON(t, conn, map[string]any{"type": "done"})
-	})
-	backend, err := newExternalChatBackend(config.LauncherAIBackend{
-		Name: "agent", Kind: config.BackendSocket, Socket: sock,
-	}, 5*time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	confirmer := &fakePolicyConfirmer{decision: dialogqueueipc.AllowChat}
-	audit := mcp.NewAuditLog()
-	root := &AIChatToolPolicy{Settings: mcp.DefaultSettings(), Confirmer: confirmer, Audit: audit}
-	sess, err := backend.Start(context.Background(), ChatStart{ChatID: "chat-1", Policy: root.ForChat("chat-1")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := sess.Send(context.Background(), ChatTurn{Prompt: "send twice"}, nil); err != nil {
-		t.Fatalf("Send: %v", err)
-	}
-	_ = sess.Close()
-	<-done
-	if confirmer.calls != 1 {
-		t.Fatalf("confirmer calls = %d, want 1 for two calls in one chat", confirmer.calls)
-	}
-	for _, wantID := range []string{"c1", "c2"} {
-		decision := <-decisions
-		if decision.ID != wantID || !decision.Allow || decision.Decision != string(dialogqueueipc.AllowChat) {
-			t.Errorf("decision = %+v, want %s allowed for chat", decision, wantID)
-		}
-	}
-	entries := audit.Entries()
-	if len(entries) != 2 {
-		t.Fatalf("audit entries = %+v, want 2", entries)
-	}
-	for _, entry := range entries {
-		if entry.ChatID != "chat-1" || entry.Decision != dialogqueueipc.AllowChat || containsString(string(entry.Args), "secret body") {
-			t.Errorf("audit entry = %+v", entry)
-		}
+			res, err := sess.Send(context.Background(), ChatTurn{Prompt: "send it"}, nil)
+			if err != nil {
+				t.Fatalf("Send: %v", err)
+			}
+			_ = sess.Close()
+			<-done
+			decision := <-decisions
+			if decision.Allow || decision.Decision != string(dialogqueueipc.Deny) || !strings.Contains(decision.Reason, tc.reason) {
+				t.Errorf("decision = %+v, want a denial naming the reason", decision)
+			}
+			if len(res.Steps) != 2 || res.Steps[1].Status != aiToolStatusFail || !strings.Contains(res.Steps[1].Content, tc.reason) {
+				t.Errorf("steps = %+v, want the denied tool step", res.Steps)
+			}
+		})
 	}
 }
 
 // TestExternalChatBackendRepeatsOnlyWhatACallTellsIsPublic has the backend
-// call a tool with a secret, and reads the transcript and the audit log.
+// call a tool with a secret, and reads the transcript and what the call is judged by.
 func TestExternalChatBackendRepeatsOnlyWhatACallTellsIsPublic(t *testing.T) {
 	const secret = "s3cr3t"
 	for name, tc := range map[string]struct {
@@ -654,9 +526,8 @@ func TestExternalChatBackendRepeatsOnlyWhatACallTellsIsPublic(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			audit := mcp.NewAuditLog()
-			policy := &AIChatToolPolicy{Settings: mcp.DefaultSettings(), Audit: audit}
-			sess, err := backend.Start(t.Context(), ChatStart{ChatID: "chat-1", Policy: policy})
+			judge := &fakeJudge{decision: dialogqueueipc.AllowChat}
+			sess, err := backend.Start(t.Context(), ChatStart{ChatID: "chat-1", Judge: judge})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -673,8 +544,8 @@ func TestExternalChatBackendRepeatsOnlyWhatACallTellsIsPublic(t *testing.T) {
 			if got := strings.Contains(shown, "out "+secret); got != tc.result {
 				t.Errorf("the transcript holds the result: %t, want %t: %s", got, tc.result, shown)
 			}
-			if entries := audit.Entries(); len(entries) != 1 || strings.Contains(string(entries[0].Args), secret) != tc.args {
-				t.Errorf("audited %+v", entries)
+			if len(judge.calls) != 1 || judge.chats[0] != "chat-1" || !strings.Contains(string(judge.calls[0].Arguments), secret) || slices.Contains(judge.calls[0].Public.Arguments, "entry") != tc.args {
+				t.Errorf("judged %+v of the chats %q", judge.calls, judge.chats)
 			}
 		})
 	}

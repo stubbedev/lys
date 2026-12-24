@@ -249,18 +249,10 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 		tools := s.reg.Tools()
 		list := make([]map[string]any, 0, len(tools))
 		for _, t := range tools {
-			schema := t.InputSchema
-			if schema == nil {
-				schema = map[string]any{"type": "object", "properties": map[string]any{}}
-			}
-			entry := map[string]any{"name": t.Name, "description": t.Description, "inputSchema": schema}
-			if hints := annotations(t.Effect); hints != nil {
-				entry["annotations"] = hints
-			}
-			if t.Public != nil {
-				entry["_meta"] = toolMeta{Public: t.Public}
-			}
-			list = append(list, entry)
+			list = append(list, map[string]any{
+				"name": t.Name, "description": t.Description, "inputSchema": t.InputSchema,
+				"annotations": annotations(t.Effect), "_meta": toolMeta{Public: t.Public},
+			})
 		}
 		return map[string]any{"tools": list}, nil
 	case "tools/call":
@@ -365,7 +357,7 @@ func untrusted(block map[string]any) map[string]any {
 
 // toolMeta is what the list tells of a tool beside what MCP has a field for.
 type toolMeta struct {
-	Public *Public `json:"lys.public"`
+	Public Public `json:"lys.public"`
 }
 
 // encode is the data of a result as JSON, which an operation has written
@@ -377,20 +369,42 @@ func encode(data any) (json.RawMessage, error) {
 	return json.Marshal(data)
 }
 
-func toolResult(res Result) (map[string]any, error) {
-	data, err := encode(res.Data)
+// written is the text of a result and the data that it says whole, nil when it
+// says less.
+func (r Result) written() (string, json.RawMessage, error) {
+	data, err := encode(r.Data)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
-	text := res.Text
+	text := r.Text
 	if text == "" && data != nil {
 		var indented bytes.Buffer
 		if err := json.Indent(&indented, data, "", "  "); err != nil {
-			return nil, err
+			return "", nil, err
 		}
 		text = indented.String()
 	}
 	text, truncated := truncateText(text)
+	if truncated {
+		return text, nil, nil
+	}
+	return text, data, nil
+}
+
+// Plain is a result for a client that takes text alone.
+func (r Result) Plain() (string, error) {
+	text, _, err := r.written()
+	if err != nil {
+		return "", fmt.Errorf("encode the result: %w", err)
+	}
+	return strings.Join(slices.DeleteFunc([]string{text, r.Note}, func(part string) bool { return part == "" }), "\n"), nil
+}
+
+func toolResult(res Result) (map[string]any, error) {
+	text, data, err := res.written()
+	if err != nil {
+		return nil, err
+	}
 	var contents []any
 	if text != "" || len(res.Blob) == 0 {
 		contents = append(contents, untrusted(map[string]any{"type": "text", "text": text}))
@@ -410,7 +424,7 @@ func toolResult(res Result) (map[string]any, error) {
 		"_meta":   map[string]any{"lys.untrusted": true},
 		"isError": false,
 	}
-	if !truncated && isJSONObject(data) {
+	if isJSONObject(data) {
 		out["structuredContent"] = data
 	}
 	return out, nil

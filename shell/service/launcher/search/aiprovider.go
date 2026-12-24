@@ -16,54 +16,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/shell/service/endpoint"
 )
-
-// AITool is a tool offered to an AI provider.
-type AITool struct {
-	Name        string
-	Description string
-	InputSchema map[string]any
-	// Public is what a transcript may repeat of its calls, nil for a tool
-	// that does not tell.
-	Public *mcp.Public
-}
-
-// AIResource is a resource an MCP server offers to a chat.
-type AIResource struct {
-	URI      string
-	Name     string
-	MimeType string
-}
-
-// AIToolSession is an open tool session for one AI chat.
-type AIToolSession interface {
-	Tools() []AITool
-	Call(ctx context.Context, name string, args json.RawMessage) (string, error)
-	Close()
-}
-
-// AIToolResourceSession is a tool session that exposes MCP resources.
-type AIToolResourceSession interface {
-	Resources() []AIResource
-	ReadResource(ctx context.Context, uri string) (string, error)
-}
-
-// AIToolRefresher is a tool session that reloads its tools and resources.
-type AIToolRefresher interface {
-	Refresh(ctx context.Context) error
-}
-
-// AIToolSessionAlive reports whether a tool session's server is still running.
-type AIToolSessionAlive interface {
-	Alive() bool
-}
-
-// AITools opens the tool session a chat calls through.
-type AITools interface {
-	Open(ctx context.Context) (AIToolSession, error)
-}
 
 // AIMessage is one message of a provider conversation.
 type AIMessage struct {
@@ -83,10 +37,6 @@ type AIToolCall struct {
 
 type aiProvider interface {
 	stream(ctx context.Context, messages []AIMessage, tools []AITool, emit func(string)) (AIMessage, error)
-}
-
-type aiResourceProvider interface {
-	streamWithResources(ctx context.Context, messages []AIMessage, tools []AITool, resources []AIResource, emit func(string)) (AIMessage, error)
 }
 
 type httpAIProvider struct {

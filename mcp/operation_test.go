@@ -1,11 +1,11 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"reflect"
 	"regexp"
@@ -28,8 +28,8 @@ const canary = "hunter2"
 func answering(run func(context.Context) (Result, error)) []Group {
 	groups := NounGroups(ops.Nouns(dial.New()), os.Getenv)
 	for _, group := range groups {
-		for i := range group.Tools() {
-			group.Tools()[i].begin = func(json.RawMessage) (call, error) { return call{action: "act", run: run}, nil }
+		for i := range group.Tools {
+			group.Tools[i].begin = func(json.RawMessage) (call, error) { return call{action: "act", extent: noFile, run: run}, nil }
 		}
 	}
 	return groups
@@ -38,7 +38,7 @@ func answering(run func(context.Context) (Result, error)) []Group {
 func toolsOf(groups []Group) []Tool {
 	var tools []Tool
 	for _, group := range groups {
-		tools = append(tools, group.Tools()...)
+		tools = append(tools, group.Tools...)
 	}
 	return tools
 }
@@ -95,9 +95,9 @@ func TestEveryOperationIsAToolOrLeftOutForAReason(t *testing.T) {
 func TestANounWithoutToolsIsNoGroup(t *testing.T) {
 	groups := map[string]bool{}
 	for _, group := range NounGroups(ops.Nouns(dial.New()), os.Getenv) {
-		groups[group.Name()] = true
-		if len(group.Tools()) == 0 {
-			t.Errorf("%s is a group without a tool", group.Name())
+		groups[group.Name] = true
+		if len(group.Tools) == 0 {
+			t.Errorf("%s is a group without a tool", group.Name)
 		}
 	}
 	for _, tc := range []struct {
@@ -119,8 +119,8 @@ func TestEveryToolIsOneAClientTakes(t *testing.T) {
 			t.Errorf("%s is taken, or no name every client takes", tool.Name)
 		}
 		seen[tool.Name] = true
-		if annotations(tool.Effect) == nil || tool.Description == "" || tool.Public == nil {
-			t.Errorf("%s declares no effect, no description or not what is public", tool.Name)
+		if annotations(tool.Effect) == nil || tool.Description == "" {
+			t.Errorf("%s declares no effect or no description", tool.Name)
 		}
 		text, err := json.Marshal(tool.InputSchema)
 		if err != nil {
@@ -647,32 +647,30 @@ func TestAPictureIsShownBesideTheRestOfItsResult(t *testing.T) {
 
 func TestAClientLearnsWhatMayBeRepeated(t *testing.T) {
 	var ran []string
-	srv := NewServer(NewRegistry(append(NounGroups([]op.Noun{vault(&ran)}, os.Getenv), testGroup("mail", "mail.list")), confirming(), nil, nil), func(string) Policy { return Policy{} })
-	requests, ask := io.Pipe()
-	answers, answer := io.Pipe()
-	served := make(chan error, 1)
-	go func() { served <- srv.Serve(t.Context(), requests, answer) }()
-	client := NewClient(answers, ask)
-	defer func() {
-		_ = ask.Close()
-		if err := <-served; err != nil {
-			t.Error(err)
-		}
-		_ = answer.Close()
-	}()
-	tools, err := client.ListTools(t.Context())
-	if err != nil {
+	srv := NewServer(NewRegistry(NounGroups([]op.Noun{vault(&ran)}, os.Getenv), confirming(), nil, nil), func(string) Policy { return Policy{} })
+	var list struct {
+		Result struct {
+			Tools []struct {
+				Name string   `json:"name"`
+				Meta toolMeta `json:"_meta"`
+			} `json:"tools"`
+		} `json:"result"`
+	}
+	var out bytes.Buffer
+	if err := srv.Serve(t.Context(), strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`), &out); err != nil {
 		t.Fatal(err)
 	}
-	got := map[string]*Public{}
-	for _, tool := range tools {
-		got[tool.Name] = tool.Public
+	if err := json.Unmarshal(out.Bytes(), &list); err != nil {
+		t.Fatal(err)
 	}
-	want := map[string]*Public{
+	got := map[string]Public{}
+	for _, tool := range list.Result.Tools {
+		got[tool.Name] = tool.Meta.Public
+	}
+	want := map[string]Public{
 		"vault_unlock_now": {},
 		"vault_list":       {Arguments: []string{cursorParam}, Result: true},
 		"vault_empty":      {Result: true},
-		"mail.list":        nil,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
@@ -684,19 +682,19 @@ func TestARuleForNoToolMakesEveryCallAsk(t *testing.T) {
 		change func(*Settings)
 		rule   string
 	}{
-		"a denied tool that is gone":     {func(s *Settings) { s.Deny.Tools = []string{"mail.gone"} }, `"mail.gone"`},
+		"a denied tool that is gone":     {func(s *Settings) { s.Deny.Tools = []string{"mail_gone"} }, `"mail_gone"`},
 		"a denied group that is gone":    {func(s *Settings) { s.Deny.Groups = []string{"tray"} }, `"tray"`},
 		"a confirmed tool that is gone":  {func(s *Settings) { s.Confirm = &[]string{"tray.*"} }, `"tray.*"`},
-		"rules for what there is":        {func(s *Settings) { s.Deny.Tools = []string{"mail.send", "vault_*"} }, ""},
+		"rules for what there is":        {func(s *Settings) { s.Deny.Tools = []string{"mail_send", "vault_*"} }, ""},
 		"the default rules, saved again": {func(s *Settings) { *s = DefaultSettings() }, ""},
 	} {
 		var ran []string
 		settings := confirming()
 		tc.change(&settings)
 		conf, log := &fakeConfirmer{decision: dialogqueueipc.Deny}, &logged{}
-		groups := append(NounGroups([]op.Noun{vault(&ran)}, os.Getenv), testGroup("mail", "mail.list", "mail.send"))
+		groups := append(NounGroups([]op.Noun{vault(&ran)}, os.Getenv), testGroup("mail", "mail_list", "mail_send"))
 		reg := NewRegistry(groups, settings, conf, log)
-		_, _, err := reg.Call(t.Context(), "mail.list", nil)
+		_, _, err := reg.Call(t.Context(), "mail_list", nil)
 		if stale := tc.rule != ""; (err != nil) != stale || (conf.calls == 1) != stale || !strings.Contains(conf.act, tc.rule) {
 			t.Errorf("%s: %v, asked %d times: %s", name, err, conf.calls, conf.act)
 		}

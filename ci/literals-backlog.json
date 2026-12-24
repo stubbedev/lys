@@ -42,7 +42,7 @@
   "answer": {"login/internal/dm": 1, "shell/shell/bar": 1},
   "app:": {"shell/internal/appicons": 1},
   "app_id": {"settings/internal/settings": 2},
-  "application/json": {"mcp": 1, "shell/service/launcher/search": 2},
+  "application/json": {"shell/service/launcher/search": 1},
   "application/octet-stream": {"mcp": 1},
   "application/pdf": {"ctl/ops/mail": 3},
   "audio/ogg": {"mcp": 1},

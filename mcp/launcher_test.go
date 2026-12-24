@@ -17,8 +17,8 @@ import (
 func admitting(ran *[]string) []Group {
 	groups := NounGroups(ops.Nouns(dial.New()), os.Getenv)
 	for _, group := range groups {
-		for i := range group.Tools() {
-			tool := &group.Tools()[i]
+		for i := range group.Tools {
+			tool := &group.Tools[i]
 			begin, name := tool.begin, tool.Name
 			tool.begin = func(args json.RawMessage) (call, error) {
 				c, err := begin(args)

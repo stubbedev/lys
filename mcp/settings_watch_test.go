@@ -29,10 +29,10 @@ func TestLoadSettingsMergesShellRuntimeOverlayOnBaseConfig(t *testing.T) {
 	if err := os.MkdirAll(shellDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(shellDir, "config.yaml"), []byte("mcp:\n  deny:\n    groups: [secrets]\n  confirm: [mail.send]\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(shellDir, "config.yaml"), []byte("mcp:\n  deny:\n    groups: [secret]\n  confirm: [mail_send]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(shellDir, "runtime.yaml"), []byte("mcp:\n  deny:\n    tools: [mail.delete]\n  mail:\n    folders:\n      deny: [Spam]\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(shellDir, "runtime.yaml"), []byte("mcp:\n  deny:\n    tools: [mail_delete]\n  mail:\n    folders:\n      deny: [Spam]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	env := map[string]string{xdg.ConfigHomeEnv: dir}
@@ -43,13 +43,13 @@ func TestLoadSettingsMergesShellRuntimeOverlayOnBaseConfig(t *testing.T) {
 	if path != filepath.Join(shellDir, "config.yaml") {
 		t.Fatalf("base path = %q", path)
 	}
-	if !slices.Equal(s.Deny.Groups, []string{"secrets"}) || !slices.Equal(s.Deny.Tools, []string{"mail.delete"}) {
+	if !slices.Equal(s.Deny.Groups, []string{"secret"}) || !slices.Equal(s.Deny.Tools, []string{"mail_delete"}) {
 		t.Errorf("deny = %+v", s.Deny)
 	}
 	if !slices.Equal(s.Mail.Folders.Deny, []string{"Spam"}) {
 		t.Errorf("mail folders = %+v", s.Mail)
 	}
-	if !slices.Equal(s.ConfirmPatterns(), []string{"mail.send"}) {
+	if !slices.Equal(s.ConfirmPatterns(), []string{"mail_send"}) {
 		t.Errorf("confirm = %v", s.ConfirmPatterns())
 	}
 	// An explicit empty confirm in runtime.yaml wins over the base list.
@@ -63,7 +63,7 @@ func TestLoadSettingsMergesShellRuntimeOverlayOnBaseConfig(t *testing.T) {
 	if len(s.ConfirmPatterns()) != 0 {
 		t.Errorf("decimal confirm = %v, want empty", s.ConfirmPatterns())
 	}
-	if !slices.Equal(s.Deny.Groups, []string{"secrets"}) {
+	if !slices.Equal(s.Deny.Groups, []string{"secret"}) {
 		t.Errorf("absent overlay keys dropped base groups: %v", s.Deny.Groups)
 	}
 }
@@ -96,12 +96,12 @@ func testWatchSettingsReloads(t *testing.T, dir string) {
 	})
 
 	time.Sleep(40 * time.Millisecond)
-	if err := os.WriteFile(filepath.Join(shellDir, "runtime.yaml"), []byte("mcp:\n  deny:\n    groups: [secrets]\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(shellDir, "runtime.yaml"), []byte("mcp:\n  deny:\n    groups: [secret]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	select {
 	case got := <-changed:
-		if !slices.Equal(got.Deny.Groups, []string{"secrets"}) || got.ToolAllowed("secrets.read") {
+		if !slices.Equal(got.Deny.Groups, []string{"secret"}) || got.ToolAllowed("secret_get") {
 			t.Fatalf("reloaded settings = %+v", got)
 		}
 	case <-time.After(2 * time.Second):
@@ -145,17 +145,17 @@ func savedSettings(t *testing.T, text string) Settings {
 // wrong, and wants its name in the error and what could be read kept.
 func TestAKeyThatNobodyReadsMakesEveryCallAsk(t *testing.T) {
 	for text, key := range map[string]string{
-		"deny:\n  tools: [mail.delete]\n":                                      "deny",
-		"mcp:\n  deny: {tools: [mail.send]}\nconfirmed: [mail.list]\n":         "confirmed",
-		"mcp:\n  deny: {tools: [mail.send], tool: [mail.list]}\n":              "tool not found",
-		"mcp:\n  denied: {tools: [mail.list]}\n  deny: {tools: [mail.send]}\n": "denied",
+		"deny:\n  tools: [mail_delete]\n":                                      "deny",
+		"mcp:\n  deny: {tools: [mail_send]}\nconfirmed: [mail_list]\n":         "confirmed",
+		"mcp:\n  deny: {tools: [mail_send], tool: [mail_list]}\n":              "tool not found",
+		"mcp:\n  denied: {tools: [mail_list]}\n  deny: {tools: [mail_send]}\n": "denied",
 		"mcp:\n  mail: {account: {deny: [work]}}\n":                            "account",
 	} {
 		s := savedSettings(t, text)
-		if s.Unread == nil || !strings.Contains(s.Unread.Error(), key) || !s.NeedsConfirm("mail.list") {
+		if s.Unread == nil || !strings.Contains(s.Unread.Error(), key) || !s.NeedsConfirm("mail_list") {
 			t.Errorf("%q: %v, want an error with %s and every tool to ask", text, s.Unread, key)
 		}
-		if strings.Contains(text, "[mail.send]") && s.ToolAllowed("mail.send") {
+		if strings.Contains(text, "[mail_send]") && s.ToolAllowed("mail_send") {
 			t.Errorf("%q: the rule that is right is lost", text)
 		}
 	}
@@ -168,7 +168,7 @@ func TestAKeyThatNobodyReadsMakesEveryCallAsk(t *testing.T) {
 
 func TestTheShellKeepsOtherSettingsBesideThose(t *testing.T) {
 	dir := t.TempDir()
-	for file, text := range map[string]string{configfile.Main: "bar: {height: 30}\nmcp:\n  deny: {tools: [mail.send]}\n", configfile.Runtime: "dock: {}\n"} {
+	for file, text := range map[string]string{configfile.Main: "bar: {height: 30}\nmcp:\n  deny: {tools: [mail_send]}\n", configfile.Runtime: "dock: {}\n"} {
 		path := filepath.Join(dir, shellDir, file)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -178,7 +178,7 @@ func TestTheShellKeepsOtherSettingsBesideThose(t *testing.T) {
 		}
 	}
 	s, _ := LoadSettings(testEnvGetenv(map[string]string{xdg.ConfigHomeEnv: dir}))
-	if s.Unread != nil || s.ToolAllowed("mail.send") || s.NeedsConfirm("mail.list") {
+	if s.Unread != nil || s.ToolAllowed("mail_send") || s.NeedsConfirm("mail_list") {
 		t.Errorf("%+v, want the shell's rules", s)
 	}
 }
@@ -201,7 +201,7 @@ func TestSettingsThatCannotBeReadAskForEverything(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if s, _ := LoadSettings(testEnvGetenv(map[string]string{xdg.ConfigHomeEnv: dir})); s.Unread == nil || !s.NeedsConfirm("mail.list") {
+		if s, _ := LoadSettings(testEnvGetenv(map[string]string{xdg.ConfigHomeEnv: dir})); s.Unread == nil || !s.NeedsConfirm("mail_list") {
 			t.Errorf("%s: %+v, want every tool to ask", name, s)
 		}
 	}
@@ -209,7 +209,7 @@ func TestSettingsThatCannotBeReadAskForEverything(t *testing.T) {
 	if s.Unread != nil || s.NeedsConfirm("mail_list") || !s.NeedsConfirm("mail_send") {
 		t.Errorf("without a config: %+v, want the defaults", s)
 	}
-	if s, _ := LoadSettings(testEnvGetenv(map[string]string{explicitFile: filepath.Join(t.TempDir(), "gone")})); s.Unread == nil || !s.NeedsConfirm("mail.list") {
+	if s, _ := LoadSettings(testEnvGetenv(map[string]string{explicitFile: filepath.Join(t.TempDir(), "gone")})); s.Unread == nil || !s.NeedsConfirm("mail_list") {
 		t.Errorf("a named config that is missing: %+v", s)
 	}
 }

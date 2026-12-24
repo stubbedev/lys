@@ -19658,7 +19658,9 @@
   },
   "shell/shell/bar": {
     "imports": [
+      "ctl/dial",
       "ctl/identity",
+      "ctl/ops",
       "desktop/colorformat",
       "desktop/config",
       "desktop/desktopentry",
@@ -19905,6 +19907,7 @@
     "testImports": [
       "desktop/boundcommand",
       "desktop/config/configtest",
+      "desktop/configfile",
       "desktop/fakeclock",
       "desktop/i18n/locales/shell",
       "desktop/icons",

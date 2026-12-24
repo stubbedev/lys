@@ -31,16 +31,16 @@ func serveOne(t *testing.T, srv *Server, request string) map[string]any {
 
 func dataServer(data any) *Server {
 	settings := DefaultSettings()
-	tool := Tool{Name: "mail.list", Effect: op.Read, Call: func(context.Context, json.RawMessage) (Result, error) {
+	tool := testTool("mail_list", op.Read, func(context.Context, json.RawMessage) (Result, error) {
 		return Result{Data: data}, nil
-	}}
+	})
 	reg := NewRegistry([]Group{testGroupWith("mail", tool)}, settings, nil, nil)
 	return NewServer(reg, func(string) Policy { return Policy{Settings: settings} })
 }
 
 func callResult(t *testing.T, srv *Server) map[string]any {
 	t.Helper()
-	resp := serveOne(t, srv, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mail.list","arguments":{}}}`)
+	resp := serveOne(t, srv, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mail_list","arguments":{}}}`)
 	result, ok := resp["result"].(map[string]any)
 	if !ok {
 		t.Fatalf("tools/call response = %+v, want a result", resp)
@@ -82,7 +82,7 @@ func TestToolResultKeepsObjectDataAsStructuredContent(t *testing.T) {
 }
 
 func TestToolResultReportsUnencodableData(t *testing.T) {
-	resp := serveOne(t, dataServer(make(chan int)), `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mail.list","arguments":{}}}`)
+	resp := serveOne(t, dataServer(make(chan int)), `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mail_list","arguments":{}}}`)
 	result := resp["result"].(map[string]any)
 	if isErr, _ := result["isError"].(bool); !isErr {
 		t.Fatalf("tools/call result = %+v, want an error result", result)
@@ -107,12 +107,12 @@ func TestServerNegotiatesTheProtocolVersion(t *testing.T) {
 func TestAToolIsCalledInTheNameOfTheClient(t *testing.T) {
 	settings := DefaultSettings()
 	var clients []string
-	tool := Tool{Name: "mail.list", Effect: op.Read, Call: func(ctx context.Context, _ json.RawMessage) (Result, error) {
+	tool := testTool("mail_list", op.Read, func(ctx context.Context, _ json.RawMessage) (Result, error) {
 		clients = append(clients, PolicyOf(ctx).Client)
 		return Result{}, nil
-	}}
+	})
 	srv := NewServer(NewRegistry([]Group{testGroupWith("mail", tool)}, settings, nil, nil), func(string) Policy { return Policy{Settings: settings} })
-	const call = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mail.list","arguments":{}}}`
+	const call = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mail_list","arguments":{}}}`
 	serveOne(t, srv, call)
 	serveOne(t, srv, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"","clientInfo":{"name":"claude-code","version":"2"}}}`)
 	serveOne(t, srv, call)
@@ -133,7 +133,7 @@ func TestServerRejectsMalformedRequests(t *testing.T) {
 		{`{"jsonrpc":"1.0","id":1,"method":"ping"}`, float64(1), codeInvalidRequest},
 		{`{"jsonrpc":"2.0","id":1}`, float64(1), codeInvalidRequest},
 		{`{"jsonrpc":"2.0","id":1,"method":"nope"}`, float64(1), codeMethodNotFound},
-		{`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mail.nope"}}`, float64(1), codeInvalidParams},
+		{`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mail_nope"}}`, float64(1), codeInvalidParams},
 	} {
 		resp := serveOne(t, dataServer(nil), tc.line)
 		id, present := resp["id"]
@@ -161,11 +161,11 @@ func TestServerIgnoresBlankLinesAndNotifications(t *testing.T) {
 func TestServerAnswersWhileACallWaitsAndCancelsIt(t *testing.T) {
 	settings := DefaultSettings()
 	cancelled := make(chan error, 1)
-	tool := Tool{Name: "mail.list", Effect: op.Read, Call: func(ctx context.Context, _ json.RawMessage) (Result, error) {
+	tool := testTool("mail_list", op.Read, func(ctx context.Context, _ json.RawMessage) (Result, error) {
 		<-ctx.Done()
 		cancelled <- ctx.Err()
 		return Result{Text: "late"}, nil
-	}}
+	})
 	reg := NewRegistry([]Group{testGroupWith("mail", tool)}, settings, nil, nil)
 	srv := NewServer(reg, func(string) Policy { return Policy{Settings: settings} })
 	inR, inW := io.Pipe()
@@ -182,7 +182,7 @@ func TestServerAnswersWhileACallWaitsAndCancelsIt(t *testing.T) {
 		}
 	}
 	responses := bufio.NewScanner(outR)
-	write(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mail.list"}}`)
+	write(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mail_list"}}`)
 	write(`{"jsonrpc":"2.0","id":2,"method":"ping"}`)
 	if !responses.Scan() || !strings.Contains(responses.Text(), `"id":2`) {
 		t.Fatalf("first response = %q, want the ping answered while the call waits", responses.Text())
@@ -200,40 +200,6 @@ func TestServerAnswersWhileACallWaitsAndCancelsIt(t *testing.T) {
 	}
 }
 
-func TestClientAndServerHandshakeAndReportUnknownToolsAsFailures(t *testing.T) {
-	srv := dataServer(map[string]any{"ok": true})
-	c2sR, c2sW := io.Pipe()
-	s2cR, s2cW := io.Pipe()
-	go func() {
-		_ = srv.Serve(context.Background(), c2sR, s2cW)
-		_ = s2cW.Close()
-	}()
-	c := NewClient(s2cR, c2sW)
-	changed := make(chan string, 1)
-	c.OnNotification(func(method string) { changed <- method })
-	ctx := context.Background()
-	if err := c.Initialize(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := c.ListTools(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := srv.NotifyToolsChanged(); err != nil {
-		t.Fatal(err)
-	}
-	if method := <-changed; method != "notifications/tools/list_changed" {
-		t.Fatalf("notification = %q", method)
-	}
-	text, outcome, err := c.CallTool(ctx, "mail.nope", nil)
-	if err != nil || outcome != OutcomeError || !strings.Contains(text, "unknown tool") {
-		t.Fatalf("CallTool unknown = %q, %v, %v, want a failed call on a live session", text, outcome, err)
-	}
-	if _, outcome, err := c.CallTool(ctx, "mail.list", nil); err != nil || outcome != OutcomeOK {
-		t.Fatalf("CallTool after the failure = %v, %v", outcome, err)
-	}
-	_ = c2sW.Close()
-}
-
 func TestServerHoldsToolsChangedUntilInitialized(t *testing.T) {
 	srv := dataServer(nil)
 	var out bytes.Buffer
@@ -242,6 +208,12 @@ func TestServerHoldsToolsChangedUntilInitialized(t *testing.T) {
 	}
 	if err := srv.NotifyToolsChanged(); err != nil || out.Len() != 0 {
 		t.Fatalf("notify before initialized = %v, output %q, want nothing sent", err, out.String())
+	}
+	if err := srv.Serve(context.Background(), strings.NewReader(`{"jsonrpc":"2.0","method":"notifications/initialized"}`), &out); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.NotifyToolsChanged(); err != nil || out.String() != `{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}`+"\n" {
+		t.Fatalf("notify after initialized = %v, output %q", err, out.String())
 	}
 }
 
@@ -288,14 +260,14 @@ func TestToolResultRefusesBinaryWithoutAContentBlock(t *testing.T) {
 func TestToolsListAnnotatesEachToolWithItsEffect(t *testing.T) {
 	settings := DefaultSettings()
 	reg := NewRegistry([]Group{testGroupWith("mail",
-		Tool{Name: "mail.list", Effect: op.Read},
-		Tool{Name: "mail.delete", Effect: op.Destructive},
+		Tool{Name: "mail_list", Effect: op.Read},
+		Tool{Name: "mail_delete", Effect: op.Destructive},
 	)}, settings, nil, nil)
 	srv := NewServer(reg, func(string) Policy { return Policy{Settings: settings} })
 	resp := serveOne(t, srv, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 	want := map[string]map[string]any{
-		"mail.list":   {"readOnlyHint": true},
-		"mail.delete": {"readOnlyHint": false, "destructiveHint": true},
+		"mail_list":   {"readOnlyHint": true},
+		"mail_delete": {"readOnlyHint": false, "destructiveHint": true},
 	}
 	for _, raw := range resp["result"].(map[string]any)["tools"].([]any) {
 		tool := raw.(map[string]any)

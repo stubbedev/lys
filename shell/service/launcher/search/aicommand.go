@@ -340,7 +340,7 @@ func (s *aiCommandSession) generate(ctx context.Context, show func(string)) erro
 		var err error
 		if s.provider != nil && s.provider.backend != nil {
 			chatID := "ai-command:" + s.command
-			req := ChatStart{ChatID: chatID, Model: s.provider.model, Policy: s.ai.policy.ForChat(chatID)}
+			req := ChatStart{ChatID: chatID, Model: s.provider.model, Judge: s.ai.judge}
 			var sess ChatSession
 			sess, err = s.provider.backend.Start(ctx, req)
 			if err == nil {

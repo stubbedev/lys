@@ -56,6 +56,8 @@ type launcherShell struct {
 	// session is the shell's session bus, nil without one: the keyring
 	// and the vault the launcher reads.
 	session *dbus.Conn
+	// system is the shell's system bus, nil without one.
+	system *dbus.Conn
 }
 
 // launcherHost is the launcher started in process: stop closes the
@@ -152,14 +154,13 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 		machine:    &search.Machine{Kernel: ctx.Kernel, Disk: ui.home, Sample: waitOn(ui.clock, sysinfo.SampleSpan)},
 		outputs:    &launcherOutputs{compositor: ctx.Compositor, wm: ctx.WM}, displayChanges: search.NewDisplayChanges(ui.clock),
 		content: &launcherContent{}, home: ui.home,
-		layouts: newLauncherLayouts(ctx.Compositor, xdg.Env(ctx.Getenv), ui.clock),
-		aiTools: launcherAITools{}, aiChats: newLauncherAIChats(xdg.Env(ctx.Getenv), ui.clock.Now),
+		layouts:    newLauncherLayouts(ctx.Compositor, xdg.Env(ctx.Getenv), ui.clock),
+		aiRegistry: launcherAIRegistry(sh, ctx.Getenv), aiChats: newLauncherAIChats(xdg.Env(ctx.Getenv), ui.clock.Now),
 	}
 	deps.FilesTouched = extras.content.Touched
 	if sh.session != nil {
 		extras.keyring = launcherKeyring{conn: sh.session}
 		extras.aiSecrets = client.NewKeychain(sh.session)
-		extras.aiConfirmer = mcp.NewDBusConfirmer(sh.session)
 		if ctx.Bitwarden != nil {
 			extras.bitwardenVault = launcherVault{host: ctx.Bitwarden, conn: sh.session}
 		}
@@ -331,7 +332,8 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		if ctx.App != nil {
 			d.Selection = primarySelection{invoke: ctx.App.Invoke, offer: dataControlPrimary(ctx.App)}.read
 		}
-		d.AI = search.AIDeps{Secrets: extras.aiSecrets, Chats: extras.aiChats, Tools: extras.aiTools, Policy: launcherAIPolicy(cfg.MCP, ctx.Getenv, extras.aiConfirmer), Harness: harnessExecutable()}
+		tools := newLauncherAITools(extras.aiRegistry, func() mcp.Settings { return launcherAISettings(current().MCP, ctx.Getenv) }, extras.home)
+		d.AI = search.AIDeps{Secrets: extras.aiSecrets, Chats: extras.aiChats, Tools: tools, Judge: tools, Harness: harnessExecutable()}
 		if ctx.App != nil && ctx.MIME != nil {
 			put := func(content transfer.Content) (func(), error) { return putOnClipboard(ctx.App, ctx.Clipboard, content) }
 			d.Captures = search.CaptureDeps{
@@ -383,10 +385,9 @@ type panelExtras struct {
 	content        *launcherContent
 	home           string
 	layouts        *launcherLayouts
-	aiTools        search.AITools
+	aiRegistry     func() *mcp.Registry
 	aiChats        search.AIChatStore
 	aiSecrets      client.Keyring
-	aiConfirmer    mcp.Confirmer
 }
 
 // close lets go of the connections and the index the panel kept.

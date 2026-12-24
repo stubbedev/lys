@@ -58,7 +58,7 @@ func TestWhatAskedBeforeItWasAnOperationStillAsks(t *testing.T) {
 func TestEveryDefaultRuleIsForATool(t *testing.T) {
 	var tools []string
 	for _, g := range mcp.NounGroups(ops.Nouns(dial.New()), os.Getenv) {
-		for _, tool := range g.Tools() {
+		for _, tool := range g.Tools {
 			tools = append(tools, tool.Name)
 		}
 	}

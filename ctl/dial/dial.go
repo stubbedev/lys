@@ -28,6 +28,13 @@ func New() *Connections {
 	return &Connections{session: bus{dial: dbusx.DialSession}, system: bus{dial: dbusx.DialSystem}}
 }
 
+// On is the buses that a process is connected to already, nil for one that it
+// is not connected to. No operation connects to another one, and Close leaves
+// them open.
+func On(session, system *dbus.Conn) *Connections {
+	return &Connections{session: bus{conn: session, given: true}, system: bus{conn: system, given: true}}
+}
+
 // Close closes what was connected.
 func (c *Connections) Close() error { return errors.Join(c.session.close(), c.system.close()) }
 
@@ -86,13 +93,20 @@ type bus struct {
 
 	mu   sync.Mutex
 	conn *dbus.Conn
+	// given says that conn is not the bus's own.
+	given bool
 }
+
+var errNotConnected = errors.New("this program is not connected to the bus")
 
 func (b *bus) connect(ctx context.Context) (*dbus.Conn, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.conn != nil && b.conn.Connected() {
 		return b.conn, nil
+	}
+	if b.given {
+		return nil, errNotConnected
 	}
 	conn, err := b.dial(ctx, busTimeout)
 	if err != nil {
@@ -105,7 +119,7 @@ func (b *bus) connect(ctx context.Context) (*dbus.Conn, error) {
 func (b *bus) close() error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.conn == nil {
+	if b.conn == nil || b.given {
 		return nil
 	}
 	return b.conn.Close()

@@ -59,12 +59,12 @@ func TestTheShellsAnswerIsTheDecision(t *testing.T) {
 			ctx = WithPolicy(t.Context(), Policy{Client: "claude-code", Chat: NewChatPermissions(tc.chat)})
 		}
 		want := dialogqueueipc.Request{
-			Title: "Allow mail.send?", Body: action, GrantLabel: "Allow", DenyLabel: "Deny",
-			Tool: "mail.send", ChatID: tc.chat, AllowChatLabel: "Always for this chat",
+			Title: "Allow mail_send?", Body: action, GrantLabel: "Allow", DenyLabel: "Deny",
+			Tool: "mail_send", ChatID: tc.chat, AllowChatLabel: "Always for this chat",
 		}
 		for _, answer := range tc.answers {
 			user.decision.Store(answer)
-			if got, err := confirmer.Confirm(ctx, "mail.send", action); err != nil || got != answer {
+			if got, err := confirmer.Confirm(ctx, "mail_send", action); err != nil || got != answer {
 				t.Errorf("in chat %q the answer %q = %q, %v", tc.chat, answer, got, err)
 			}
 			if asked := waittest.For(t, user.asked, "the user to be asked"); asked != want {
@@ -80,7 +80,7 @@ func TestTheShellsAnswerIsTheDecision(t *testing.T) {
 func TestAnAnswerThatIsNoDecisionDenies(t *testing.T) {
 	bus := dbustest.Start(t)
 	serveUser(t, bus, &askedUser{}).decision.Store("maybe")
-	if got, err := NewDBusConfirmer(bus.Conn(t)).Confirm(t.Context(), "mail.send", "send"); got != dialogqueueipc.Deny || err == nil {
+	if got, err := NewDBusConfirmer(bus.Conn(t)).Confirm(t.Context(), "mail_send", "send"); got != dialogqueueipc.Deny || err == nil {
 		t.Errorf("Confirm = %q, %v, want a denial with an error", got, err)
 	}
 }
@@ -88,7 +88,7 @@ func TestAnAnswerThatIsNoDecisionDenies(t *testing.T) {
 func TestWithoutTheShellEveryToolIsDenied(t *testing.T) {
 	bus := dbustest.Start(t)
 	for _, ctx := range []context.Context{t.Context(), inChat(t.Context(), "chat-1")} {
-		if got, err := NewDBusConfirmer(bus.Conn(t)).Confirm(ctx, "mail.send", "send"); got != dialogqueueipc.Deny || !errors.Is(err, dbusx.ErrNotRunning) {
+		if got, err := NewDBusConfirmer(bus.Conn(t)).Confirm(ctx, "mail_send", "send"); got != dialogqueueipc.Deny || !errors.Is(err, dbusx.ErrNotRunning) {
 			t.Errorf("without the shell Confirm = %q, %v, want a denial with an error", got, err)
 		}
 	}
@@ -103,7 +103,7 @@ func TestAQuestionGivenUpOnDenies(t *testing.T) {
 		<-user.asked
 		giveUp()
 	}()
-	if got, err := NewDBusConfirmer(bus.Conn(t)).Confirm(ctx, "mail.send", "send"); got != dialogqueueipc.Deny || !errors.Is(err, context.Canceled) {
+	if got, err := NewDBusConfirmer(bus.Conn(t)).Confirm(ctx, "mail_send", "send"); got != dialogqueueipc.Deny || !errors.Is(err, context.Canceled) {
 		t.Errorf("Confirm = %q, %v, want a denial and that it was given up", got, err)
 	}
 }
