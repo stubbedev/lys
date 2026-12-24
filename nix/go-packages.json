@@ -6570,6 +6570,7 @@
   },
   "lib/debug": {
     "external": [
+      "errors",
       "fmt",
       "os",
       "runtime/pprof",

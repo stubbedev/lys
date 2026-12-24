@@ -3,6 +3,7 @@
 package debug
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"runtime/pprof"
@@ -31,14 +32,14 @@ func startProfile(spec string) error {
 	path, window, ok := strings.Cut(spec, ":")
 	from, to, ranged := strings.Cut(window, "-")
 	if !ok || !ranged {
-		return fmt.Errorf("want path:start-end")
+		return errors.New("want path:start-end")
 	}
 	start, err1 := strconv.ParseFloat(from, 64)
 	end, err2 := strconv.ParseFloat(to, 64)
 	if err1 != nil || err2 != nil || start < 0 || end <= start {
 		return fmt.Errorf("window %q is not start-end seconds with start before end", window)
 	}
-	f, err := os.Create(path)
+	f, err := os.Create(path) //nolint:gosec // the file LYS_CPUPROFILE names
 	if err != nil {
 		return err
 	}

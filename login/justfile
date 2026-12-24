@@ -111,7 +111,7 @@ archive version arch=arch() dist="dist":
         resources/lys-login.tmpfiles \
         resources/dev.stubbe.lys.login.policy \
         "${staging}/"
-    cp -r resources/pam "${staging}/"
+    cp -R resources/pam "${staging}/"
     tar czf "${staging}.tar.gz" "${staging}"
     rm -rf "${staging}"
 
@@ -158,7 +158,7 @@ distro-vm-boot image guest archive:
     trap 'rm -rf "${WORK}"' EXIT
 
     mkdir "${WORK}/src"
-    cp -r "{{ guest }}/." "${ARCHIVE}" "${WORK}/src/"
+    cp -R "{{ guest }}/." "${ARCHIVE}" "${WORK}/src/"
     chmod -R u+w "${WORK}/src"
 
     cat >"${WORK}/user-data" <<'CLOUD'
@@ -209,11 +209,11 @@ distro-vm-guest dir:
     }
 
     WORK="$(mktemp -d)"
-    cp -r "{{ dir }}/." "${WORK}/"
+    cp -R "{{ dir }}/." "${WORK}/"
     cd "${WORK}"
 
     ARCHIVE="$(echo "${WORK}"/lys-login-*-linux.tar.gz)"
-    VERSION="$(basename "${ARCHIVE}")"
+    VERSION="${ARCHIVE##*/}"
     VERSION="${VERSION#lys-login-}"
     VERSION="${VERSION%-*-linux.tar.gz}"
 

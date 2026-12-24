@@ -8,7 +8,8 @@ const (
 	// the hosts.
 	WatcherName = "org.kde.StatusNotifierWatcher"
 	// WatcherPath is the object the watcher serves WatcherInterface at.
-	WatcherPath      = "/StatusNotifierWatcher"
+	WatcherPath = "/StatusNotifierWatcher"
+	// WatcherInterface is what the watcher serves, named as its bus name.
 	WatcherInterface = WatcherName
 	// ItemInterface is what an item serves.
 	ItemInterface = "org.kde.StatusNotifierItem"
