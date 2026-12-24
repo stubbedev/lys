@@ -1962,20 +1962,25 @@
       "ctl/ops",
       "desktop/formercommand",
       "lib/atomicfile",
-      "lib/srcroot"
+      "lib/srcroot",
+      "mcp",
+      "mcp/toollist"
     ],
     "external": [
       "bytes",
       "errors",
       "flag",
       "fmt",
-      "maps",
+      "io/fs",
       "os",
+      "path",
       "path/filepath",
       "slices",
       "strings"
     ],
     "testExternal": [
+      "maps",
+      "reflect",
       "testing"
     ]
   },
@@ -13662,6 +13667,18 @@
       "testing"
     ]
   },
+  "mcp/toollist": {
+    "imports": [
+      "desktop/config"
+    ],
+    "external": [
+      "embed",
+      "strings"
+    ],
+    "embeds": [
+      "mcp/toollist/tools.txt"
+    ]
+  },
   "polkit/cmd/lys-polkit": {
     "imports": [
       "lib/buildinfo",
@@ -15845,6 +15862,7 @@
       "mail/mailapi",
       "mail/oauth",
       "mail/security",
+      "mcp/toollist",
       "power/charge",
       "power/pause",
       "power/powerbus",

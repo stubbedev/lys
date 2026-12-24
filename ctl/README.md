@@ -15,7 +15,7 @@ prints the completions of bash, fish or zsh.
 | `cli/` | The command line over any list of nouns: arguments, help, completions, the manual page, rendering |
 | `identity/` | What the program calls itself |
 | `cmd/lysctl/` | The program |
-| `reference/` | The command that writes `docs/ctl/reference`: a page for each noun, and one of the commands that lysctl took over |
+| `reference/` | The command that writes `docs/ctl/reference`: a page for each noun, and one of the commands that lysctl took over; and the tools of lys-mcp, for `docs/mcp/tools.md` and for lys-settings |
 
 `op/` and `ops/` know nothing of the command line, so another frontend, such
 as `lys-mcp`, can serve the same operations: `Operation.Call` gives it the
@@ -66,8 +66,9 @@ parameters, `Call.Schema` and `Call.Decode` their JSON, `Call.Run` and
    the noun links with `opstest.RequireLinks`: every command pays for them.
    `ops/ops_test.go` holds the names and summaries of every noun to the rules.
 6. Run `just go-packages` in the root, and `just ctl::reference`, which writes
-   the noun's page of the manual. Run it after every change of a name, a help
-   text or a result: the tests fail while a page is not what the nouns declare.
+   the noun's page of the manual and its tools. Run it after every change of a name, a help
+   text or a result: the tests fail while a file is not what the nouns declare.
+   An operation that is to be no tool of lys-mcp is listed in `mcp/leftout.go`.
 
 What nouns share is in `ops/internal`: `named` finds and completes a thing by
 the name a person gives it, `switched` is a command that prints, sets or

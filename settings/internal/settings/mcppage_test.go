@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/mail/account"
+	"github.com/stubbedev/lys/mcp/toollist"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -41,9 +42,11 @@ func TestMCPPageListsReadOnlyToolsAndEveryPolicyList(t *testing.T) {
 		}
 	}
 	k := testKit(t, "")
-	preview := strings.Join(treetest.Labels(mcpToolsPreview(k)), " ")
-	if !strings.Contains(preview, "mail") || !strings.Contains(preview, "mail_send") || !strings.Contains(preview, "secret_get") {
-		t.Errorf("the read-only tools list reads %q", preview)
+	labels := treetest.Labels(mcpToolsPreview(k))
+	for _, group := range toollist.Groups() {
+		if !slices.Contains(labels, group.Name) || !slices.Contains(labels, strings.Join(group.Tools, ", ")) {
+			t.Errorf("the read-only tools list has not %s with its tools: %q", group.Name, labels)
+		}
 	}
 }
 
@@ -77,7 +80,7 @@ func TestMCPEditsRoundTripToTheRuntimeConfig(t *testing.T) {
 	}
 }
 
-func TestMCPConfirmOffersAPatternForEveryGroupThatIsValid(t *testing.T) {
+func TestMCPConfirmOffersEveryToolAndAPatternForEveryGroup(t *testing.T) {
 	var offered []string
 	for _, ch := range mcpConfirmChoices() {
 		offered = append(offered, ch.value)
@@ -85,13 +88,14 @@ func TestMCPConfirmOffersAPatternForEveryGroupThatIsValid(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	for _, want := range []string{"tray_*", "tray_menu", "mail_*", "mail_send", "*"} {
-		if !slices.Contains(offered, want) {
-			t.Errorf("the picker does not offer %s", want)
-		}
+	want := []string{"*"}
+	for _, group := range toollist.Groups() {
+		want = append(append(want, group.Name+"_*"), group.Tools...)
 	}
-	if slices.Contains(offered, "tray.*") {
-		t.Error("the picker offers a pattern of no tool")
+	slices.Sort(offered)
+	slices.Sort(want)
+	if !slices.Equal(offered, want) {
+		t.Errorf("the picker offers %q, want %q", offered, want)
 	}
 }
 

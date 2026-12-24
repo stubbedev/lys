@@ -1,8 +1,10 @@
-// Command reference writes the reference of lysctl in the manual,
-// docs/ctl/reference, a page for each noun: what help and the manual page
-// show, and the fields of the JSON results; and a page of the commands that
-// lysctl took over. With -check it fails where a
-// page differs from what it would write.
+// Command reference writes what is said of the operations elsewhere than in
+// their declarations: the reference of lysctl in the manual,
+// docs/ctl/reference, a page for each noun with what help and the manual page
+// show and the fields of the JSON results, and a page of the commands that
+// lysctl took over; the page of the tools that lys-mcp makes of them; and the
+// names of those tools, for the settings app. With -check it fails where a
+// file differs from what it would write.
 package main
 
 import (
@@ -10,8 +12,9 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"maps"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -23,12 +26,18 @@ import (
 	"github.com/stubbedev/lys/desktop/formercommand"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/srcroot"
+	"github.com/stubbedev/lys/mcp"
+	"github.com/stubbedev/lys/mcp/toollist"
 )
 
 const (
 	manual = "docs"
 	pages  = "/ctl/reference/"
+	tools  = "docs/mcp/tools.md"
 )
+
+// referenceDir holds nothing but written pages.
+var referenceDir = path.Join(manual, pages)
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -39,7 +48,7 @@ func main() {
 
 func run(args []string) error {
 	flags := flag.NewFlagSet("reference", flag.ContinueOnError)
-	check := flags.Bool("check", false, "fail where a page differs from what lysctl declares, instead of writing it")
+	check := flags.Bool("check", false, "fail where a file differs from what the operations declare, instead of writing it")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -50,58 +59,73 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Join(root, manual, filepath.FromSlash(pages))
-	want := cli.Reference(cli.Program{Name: identity.Name, Summary: identity.Summary, Nouns: ops.Nouns(dial.New())}, pages)
-	want[formerPage+".md"] = former(formercommand.Commands, formercommand.WithoutSuccessor)
-	stale, err := stalePages(dir, want)
+	want := written()
+	stale, err := staleFiles(root, want)
 	if err != nil {
 		return err
 	}
 	if !*check {
-		return write(dir, want, stale)
+		return write(root, want, stale)
 	}
 	if len(stale) > 0 {
-		return fmt.Errorf("%s in %s do not match what lysctl declares: run just ctl::reference", strings.Join(stale, ", "), dir)
+		return fmt.Errorf("%s do not match what the operations declare: run just ctl::reference", strings.Join(stale, ", "))
 	}
 	return nil
 }
 
-// stalePages is the names of the pages that differ between dir and want,
-// those that only one of them has among them, sorted.
-func stalePages(dir string, want map[string][]byte) ([]string, error) {
-	have := map[string][]byte{}
-	files, err := os.ReadDir(dir)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("read the pages: %w", err)
+// written is every file this writes, by its path in the source tree.
+func written() map[string][]byte {
+	nouns := ops.Nouns(dial.New())
+	files := map[string][]byte{path.Join(referenceDir, formerPage+".md"): former(formercommand.Commands, formercommand.WithoutSuccessor)}
+	for name, page := range cli.Reference(cli.Program{Name: identity.Name, Summary: identity.Summary, Nouns: nouns}, pages) {
+		files[path.Join(referenceDir, name)] = page
 	}
-	for _, file := range files {
-		if have[file.Name()], err = os.ReadFile(filepath.Join(dir, file.Name())); err != nil { //nolint:gosec // a page of the tree this writes
-			return nil, fmt.Errorf("read a page: %w", err)
-		}
-	}
-	all := maps.Clone(have)
-	maps.Copy(all, want)
-	return slices.DeleteFunc(slices.Sorted(maps.Keys(all)), func(name string) bool {
-		written, isWritten := have[name]
-		wanted, isWanted := want[name]
-		return isWritten && isWanted && bytes.Equal(written, wanted)
-	}), nil
+	groups := mcp.NounGroups(nouns, os.Getenv)
+	files[tools] = toolPage(groups)
+	files[toollist.File] = toollist.Format(toolNames(groups))
+	return files
 }
 
-func write(dir string, want map[string][]byte, stale []string) error {
-	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // the docs tree
-		return fmt.Errorf("write the pages: %w", err)
+// staleFiles is the files under root that differ from want, those that are
+// missing and those in referenceDir that want has not among them, sorted.
+func staleFiles(root string, want map[string][]byte) ([]string, error) {
+	pages, err := os.ReadDir(filepath.Join(root, referenceDir))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("read the pages: %w", err)
 	}
+	var stale []string
+	for _, page := range pages {
+		if name := path.Join(referenceDir, page.Name()); want[name] == nil {
+			stale = append(stale, name)
+		}
+	}
+	for name, content := range want {
+		have, err := os.ReadFile(filepath.Join(root, name)) //nolint:gosec // a file of the tree this writes
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("read what was written: %w", err)
+		}
+		if err != nil || !bytes.Equal(have, content) {
+			stale = append(stale, name)
+		}
+	}
+	slices.Sort(stale)
+	return stale, nil
+}
+
+func write(root string, want map[string][]byte, stale []string) error {
 	for _, name := range stale {
-		path := filepath.Join(dir, name)
-		page, wanted := want[name]
+		file := filepath.Join(root, name)
+		content, wanted := want[name]
 		if !wanted {
-			if err := os.Remove(path); err != nil {
+			if err := os.Remove(file); err != nil {
 				return fmt.Errorf("remove the page of a noun that is gone: %w", err)
 			}
 			continue
 		}
-		if err := atomicfile.WriteFile(path, page, 0o644); err != nil {
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil { //nolint:gosec // the source tree
+			return fmt.Errorf("write the files: %w", err)
+		}
+		if err := atomicfile.WriteFile(file, content, 0o644); err != nil {
 			return err
 		}
 	}

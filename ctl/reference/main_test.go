@@ -3,47 +3,71 @@ package main
 import (
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/ops"
+	"github.com/stubbedev/lys/mcp"
+	"github.com/stubbedev/lys/mcp/toollist"
 )
 
-func TestCommittedPagesAreCurrent(t *testing.T) {
+func TestCommittedFilesAreCurrent(t *testing.T) {
 	if err := run([]string{"-check"}); err != nil {
 		t.Error(err)
 	}
 }
 
-func TestStalePagesAreFoundAndWritten(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "reference")
-	want := map[string][]byte{"a.md": []byte("a"), "b.md": []byte("b"), "empty.md": {}}
+func TestTheListOfToolsReadsBackAsTheGroupsServed(t *testing.T) {
+	want := toolNames(mcp.NounGroups(ops.Nouns(dial.New()), os.Getenv))
+	if got := toollist.Groups(); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestStaleFilesAreFoundAndWritten(t *testing.T) {
+	root := t.TempDir()
+	page := func(name string) string { return path.Join(referenceDir, name) }
+	want := map[string][]byte{page("a.md"): []byte("a"), page("b.md"): []byte("b"), page("empty.md"): {}, tools: []byte("tools")}
 	stale := func(names ...string) {
 		t.Helper()
-		got, err := stalePages(dir, want)
+		got, err := staleFiles(root, want)
 		if err != nil || !slices.Equal(got, names) {
 			t.Fatalf("got %q, %v; want %q", got, err, names)
 		}
 	}
 	update := func() {
 		t.Helper()
-		found, err := stalePages(dir, want)
+		found, err := staleFiles(root, want)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := write(dir, want, found); err != nil {
+		if err := write(root, want, found); err != nil {
 			t.Fatal(err)
 		}
 		stale()
 	}
 	stale(slices.Sorted(maps.Keys(want))...)
 	update()
-	want["a.md"] = []byte("changed")
-	delete(want, "b.md")
-	want["c.md"] = []byte("new")
-	stale("a.md", "b.md", "c.md")
+	beside := filepath.Join(root, path.Dir(tools), "index.md")
+	if err := os.WriteFile(beside, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stale()
+	want[page("a.md")] = []byte("changed")
+	delete(want, page("b.md"))
+	want[page("c.md")] = []byte("new")
+	want[tools] = []byte("more tools")
+	stale(page("a.md"), page("b.md"), page("c.md"), tools)
 	update()
-	if _, err := os.Stat(filepath.Join(dir, "b.md")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, page("b.md"))); !os.IsNotExist(err) {
 		t.Errorf("the page of a noun that is gone: %v", err)
+	}
+	if _, err := os.Stat(beside); err != nil {
+		t.Errorf("a page written by hand: %v", err)
 	}
 }
 

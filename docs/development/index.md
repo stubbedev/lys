@@ -255,8 +255,9 @@ and package, the spellings from before the check; it may only shrink, so the
 change that removes one, or gives it an entry, runs `just literals-shrink`, and
 it goes once it is empty.
 
-The same job holds `docs/ctl/reference` to what the nouns of lysctl declare:
-`just ctl::reference` writes the pages, one for each noun.
+The same job holds `docs/ctl/reference`, `docs/mcp/tools.md` and the names of the
+MCP tools that lys-settings shows to what the nouns of lysctl declare:
+`just ctl::reference` writes them.
 
 The account runs about twenty jobs at once, so a full run's wall clock is about
 its runner-minutes divided by twenty, plus the longest lane's build, and

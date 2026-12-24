@@ -32,8 +32,8 @@ test:
 race:
     CGO_ENABLED=1 go test -race -run "${LYS_TEST_RUN-}" -skip "${LYS_TEST_SKIP-}" ${LYS_TEST_ARGS--count=1 -shuffle=on} ${LYS_TEST_PACKAGES:-./...}
 
-# Write the reference in the manual, docs/ctl/reference, from what the nouns
-# declare.
+# Write the reference in the manual, docs/ctl/reference, and the lists of the MCP
+# tools, docs/mcp/tools.md and mcp/toollist/tools.txt, from what the nouns declare.
 reference:
     go run ./reference
 

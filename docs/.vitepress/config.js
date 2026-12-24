@@ -236,6 +236,12 @@ const sections = [
     sidebar: [],
   },
   {
+    dir: 'mcp',
+    name: 'lys-mcp',
+    blurb: 'MCP server',
+    sidebar: [{ text: 'Reference', items: [{ text: 'Tools', link: '/tools' }] }],
+  },
+  {
     dir: 'lib',
     name: 'lys-lib',
     blurb: 'Building blocks',
