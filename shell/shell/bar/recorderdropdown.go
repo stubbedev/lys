@@ -90,6 +90,7 @@ func (p *webcamPreview) travel() (margin, w, h int32) {
 func (p *webcamPreview) place(x, y uint8) {
 	p.x, p.y = min(x, 100), min(y, 100)
 	p.reposition()
+	p.layOut()
 	p.Invalidate()
 }
 
@@ -168,7 +169,7 @@ func (p *webcamPreview) SetPressed(on bool) {
 		p.grabY = intconv.Clamp[int32](p.pointer.Y-b.Y) - p.camY
 	case !on && p.dragging:
 		p.dragging = false
-		p.x, p.y = p.percent()
+		p.place(p.percent())
 		if p.onMove != nil {
 			p.onMove(p.x, p.y)
 		}

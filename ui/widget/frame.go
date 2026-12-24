@@ -133,6 +133,10 @@ func (a *AspectFrame) Measure(axis Axis, forSize int) Sizes {
 
 // Arrange fits the largest rect of the ratio inside r, centered.
 func (a *AspectFrame) Arrange(r render.Rect) {
+	if a.last.holds(a, r) {
+		return
+	}
+	defer a.last.begin(&a.node, r).end()
 	a.node.Arrange(r)
 	ratio := a.effective(naturalChild(a, a.root))
 	w, h := r.W, int(float64(r.W)/ratio+0.5)

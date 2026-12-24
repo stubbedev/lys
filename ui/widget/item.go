@@ -127,7 +127,8 @@ const buttonGroupNestGap = 8
 // it at the line's end, so it is never squeezed into a narrow column.
 type itemLine struct {
 	node
-	it *Item
+	last arrangement
+	it   *Item
 	// laid is the last layout and laidW the width it was laid out for
 	// (laidOK once there is one), so a measure and the arrange after
 	// it, or a move, lay the parts out once: laying them out sets the
@@ -422,6 +423,10 @@ func (l *itemLine) Measure(axis Axis, forSize int) Sizes {
 
 // Arrange places the parts as lay computes them.
 func (l *itemLine) Arrange(r render.Rect) {
+	if l.last.holds(l, r) {
+		return
+	}
+	defer l.last.begin(&l.node, r).end()
 	l.node.Arrange(r)
 	kids := l.kids()
 	setParents(l, kids...)
@@ -769,6 +774,10 @@ func (s *itemSlot) Measure(axis Axis, forSize int) Sizes {
 
 // Arrange lays the held widget over the slot but its pad, at its start.
 func (s *itemSlot) Arrange(r render.Rect) {
+	if s.last.holds(s, r) {
+		return
+	}
+	defer s.last.begin(&s.node, r).end()
 	s.node.Arrange(r)
 	setParents(s.self, s.root)
 	inner := s.insets().outer().Shrink(r)

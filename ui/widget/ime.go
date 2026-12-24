@@ -201,6 +201,15 @@ func (e *Entry) clearPreedit() {
 	e.cursor, e.anchor = e.peAt, e.peAt
 }
 
+// endPreedit drops the composing display and pans to the caret, where
+// nothing after it does.
+func (e *Entry) endPreedit() {
+	if e.composing() {
+		e.clearPreedit()
+		e.panToCaret()
+	}
+}
+
 // displayRunes is the text on show: the contents with any composing
 // text spliced in at the caret. The splice and its string form are
 // memoized — the composing frame reads them several times — and every
@@ -237,7 +246,7 @@ func (e *Entry) caretRune() int {
 // sending preedit after the first empty commit.
 func (e *Entry) IMEPreedit(text string, cursorBegin, cursorEnd int) {
 	if text == "" {
-		e.clearPreedit()
+		e.endPreedit()
 		return
 	}
 	if !e.editable() {
@@ -268,6 +277,7 @@ func (e *Entry) IMEDelete(before, after int) {
 	start := imeSpan(lines, pos{0, e.cursor}, before, imePrev).col
 	end := imeSpan(lines, pos{0, e.cursor}, after, imeNext).col
 	if start >= end {
+		e.panToCaret()
 		return
 	}
 	e.setRunes(append(e.runes[:start], e.runes[end:]...))
@@ -280,10 +290,12 @@ func (e *Entry) IMEDelete(before, after int) {
 // IMECommit implements IMEClient; the insertion inside is what
 // actually honors the disabled and read-only gates.
 func (e *Entry) IMECommit(text string) {
-	e.clearPreedit()
-	if text != "" {
-		e.Insert(text)
+	if text == "" {
+		e.endPreedit()
+		return
 	}
+	e.clearPreedit()
+	e.Insert(text)
 }
 
 // IMERevision implements IMETracker.
@@ -352,6 +364,15 @@ func (t *TextArea) clearPreedit() {
 	t.showPreedit(nil, t.peAt)
 }
 
+// endPreedit drops the composing display and follows the caret, where
+// nothing after it does.
+func (t *TextArea) endPreedit() {
+	if t.composing() {
+		t.clearPreedit()
+		t.followCaret()
+	}
+}
+
 // showPreedit puts text on show composing at at, nil for none, and
 // relays the lines the composing display left and joined.
 func (t *TextArea) showPreedit(text []rune, at pos) {
@@ -400,7 +421,7 @@ func (t *TextArea) caretPos() pos {
 // enters composing (see Entry.IMEPreedit).
 func (t *TextArea) IMEPreedit(text string, cursorBegin, cursorEnd int) {
 	if text == "" {
-		t.clearPreedit()
+		t.endPreedit()
 		return
 	}
 	if !t.editable() {
@@ -414,7 +435,7 @@ func (t *TextArea) IMEPreedit(text string, cursorBegin, cursorEnd int) {
 	t.peCur = imePreeditCaret(text, cursorBegin, cursorEnd)
 	t.showPreedit([]rune(text), t.clamp(t.cursor))
 	t.hasPref = false
-	t.panToCaret()
+	t.followCaret()
 }
 
 // IMEDelete implements IMEClient: input-method deletion of up to
@@ -424,7 +445,7 @@ func (t *TextArea) IMEDelete(before, after int) {
 	if !t.editable() {
 		return
 	}
-	t.clearPreedit()
+	t.endPreedit()
 	if before <= 0 && after <= 0 {
 		return
 	}
@@ -438,10 +459,12 @@ func (t *TextArea) IMEDelete(before, after int) {
 
 // IMECommit implements IMEClient.
 func (t *TextArea) IMECommit(text string) {
-	t.clearPreedit()
-	if text != "" {
-		t.Insert(text)
+	if text == "" {
+		t.endPreedit()
+		return
 	}
+	t.clearPreedit()
+	t.Insert(text)
 }
 
 // IMERevision implements IMETracker.

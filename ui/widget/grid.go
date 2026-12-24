@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -71,11 +72,14 @@ type gridChild struct {
 // earlier span paints on top.
 type Grid struct {
 	node
+	last       arrangement
 	colSpacing int
 	rowSpacing int
 	colHomog   bool
 	rowHomog   bool
 	child      []*gridChild
+	// reading is child in row-major order, as the tree walks visit it.
+	reading []*gridChild
 
 	// colW/rowH are the per-track extents the last sizing computed;
 	// colMin/rowMin the per-track floors (see the type comment); Arrange
@@ -180,6 +184,7 @@ func (g *Grid) Attach(w Widget, col, row, colSpan, rowSpan int) *Grid {
 	g.child = slices.DeleteFunc(g.child, func(c *gridChild) bool {
 		return c.w != w && c.col == col && c.row == row
 	})
+	g.sortReading()
 	clearParents(displaced...)
 	g.InvalidateLayout()
 	return g
@@ -194,6 +199,7 @@ func (g *Grid) Place(w Widget, col, row, colSpan, rowSpan int) *Grid {
 		if c.w == w {
 			c.col, c.row = max(0, col), max(0, row)
 			c.colSpan, c.rowSpan = max(1, colSpan), max(1, rowSpan)
+			g.sortReading()
 			g.InvalidateLayout()
 			return g
 		}
@@ -207,7 +213,7 @@ func (g *Grid) SetAlign(w Widget, h, v Align) *Grid {
 	for _, c := range g.child {
 		if c.w == w {
 			c.hAlign, c.vAlign = h, v
-			g.Invalidate()
+			g.rearrange()
 			return g
 		}
 	}
@@ -223,6 +229,7 @@ func (g *Grid) Remove(w Widget) bool {
 		if c.w == w {
 			notifyRemoved(w)
 			g.child = slices.Delete(g.child, i, i+1)
+			g.sortReading()
 			clearParents(w)
 			g.InvalidateLayout()
 			return true
@@ -242,17 +249,17 @@ func (g *Grid) Children() []Widget {
 // AppendChildren appends the children in the same row-major order
 // Children builds.
 func (g *Grid) AppendChildren(buf []Widget) []Widget {
-	sorted := slices.Clone(g.child)
-	slices.SortStableFunc(sorted, func(a, b *gridChild) int {
-		if a.row != b.row {
-			return a.row - b.row
-		}
-		return a.col - b.col
-	})
-	for _, c := range sorted {
+	for _, c := range g.reading {
 		buf = append(buf, c.w)
 	}
 	return buf
+}
+
+// sortReading takes the reading order anew from where the children sit.
+func (g *Grid) sortReading() {
+	g.reading = slices.SortedStableFunc(slices.Values(g.child), func(a, b *gridChild) int {
+		return cmp.Or(cmp.Compare(a.row, b.row), cmp.Compare(a.col, b.col))
+	})
 }
 
 // extents reports the track counts: one past the farthest occupied
@@ -414,6 +421,10 @@ func trackSum(tracks []int) int {
 // extents down to their floors, overflowing only once every floor is
 // reached.
 func (g *Grid) Arrange(r render.Rect) {
+	if g.last.holds(g, r) {
+		return
+	}
+	defer g.last.begin(&g.node, r).end()
 	g.ArrangeRoot(r)
 	cols, rows := g.extents()
 	if cols == 0 {

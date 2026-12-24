@@ -412,6 +412,12 @@ func (i *Icon) Measure(axis Axis, forSize int) Sizes {
 func (i *Icon) Arrange(r render.Rect) {
 	border, _ := boxRects(boxOf(i.style(i), render.Insets{}), r)
 	i.node.Arrange(border)
+	i.prepareHere()
+}
+
+// prepareHere asks for the icon's decode at the scale its tree presents
+// at, once that is known.
+func (i *Icon) prepareHere() {
 	if root := styleRootOf(&i.node); root.deviceScale() != 0 {
 		i.prepare(root.deviceScale())
 	}
@@ -511,13 +517,17 @@ func (i *Icon) takeDamage() (bounds render.Rect, extra []render.Rect, dirty bool
 }
 
 // expire marks the resolved raster out of date, so the next paint
-// re-resolves, and schedules a repaint. The raster stays on show until
-// its replacement is decoded.
+// re-resolves, and schedules a repaint, asking for the decode ahead of
+// it where the icon is laid out. The raster stays on show until its
+// replacement is decoded.
 func (i *Icon) expire() {
 	i.err = nil
 	i.resolvedTint = 0
 	i.resolvedFrac = 0
 	i.resolvedGen = 0
+	if !i.bounds.Empty() {
+		i.prepareHere()
+	}
 	i.Invalidate()
 }
 

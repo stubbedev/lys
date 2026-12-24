@@ -25,6 +25,7 @@ const flowMaxPerLine = 7
 // less, it wraps and grows taller.
 type FlowBox struct {
 	node
+	last arrangement
 	selection
 	kids                   []*FlowBoxChild
 	colSpacing, rowSpacing int
@@ -51,6 +52,7 @@ type FlowBox struct {
 // FlowBoxChild wraps one child of a FlowBox: a CSS box around it.
 type FlowBoxChild struct {
 	node
+	last  arrangement
 	box   *FlowBox
 	child Widget
 	nat   Size
@@ -433,6 +435,10 @@ func (f *FlowBox) flowSize(width int) Size {
 // Arrange places each line under the last, its children at their
 // natural widths from the start edge, as tall as the line.
 func (f *FlowBox) Arrange(r render.Rect) {
+	if f.last.holds(f, r) {
+		return
+	}
+	defer f.last.begin(&f.node, r).end()
 	border, inner := boxRects(boxOf(f.style(f), render.Insets{}), r)
 	f.node.Arrange(border)
 	y := inner.Y
@@ -510,6 +516,10 @@ func (c *FlowBoxChild) Measure(axis Axis, forSize int) Sizes {
 
 // Arrange gives the child the content box.
 func (c *FlowBoxChild) Arrange(r render.Rect) {
+	if c.last.holds(c, r) {
+		return
+	}
+	defer c.last.begin(&c.node, r).end()
 	border, inner := boxRects(boxOf(c.style(c), render.Insets{}), r)
 	c.node.Arrange(border)
 	setParents(c, c.child)

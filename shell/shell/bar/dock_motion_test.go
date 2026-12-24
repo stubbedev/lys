@@ -151,8 +151,8 @@ func TestTheDockSlidesToItsEdgeAndBack(t *testing.T) {
 }
 
 // A dock revealed while its hide still slides never folded, so nothing
-// lays its panel out again; once the reveal lands it names its entry as
-// the window's rectangle again, the one it withdrew on hiding.
+// resizes its panel; from the turn on it names its entry as the window's
+// rectangle again, the one it withdrew on hiding.
 func TestADockRevealedMidHideNamesItsRectanglesAgain(t *testing.T) {
 	w := &fakeWindow{title: "a", appID: "a", outputs: []string{"DP-1"}}
 	s := newDockStage(t, time.Second, nil, w)
@@ -174,6 +174,9 @@ func TestADockRevealedMidHideNamesItsRectanglesAgain(t *testing.T) {
 	start = s.start(t)
 	s.d.hide.setHovered(true)
 	s.tick(start.Add(s.ease / 2))
+	if last := w.rects[len(w.rects)-1]; last.rect != entry() || last.rect.Empty() {
+		t.Fatalf("the dock on its way back sent %v, want its entry %v again", w.rects, entry())
+	}
 	s.tick(start.Add(2 * s.ease))
 	if last := w.rects[len(w.rects)-1]; last.rect != entry() || last.rect.Empty() {
 		t.Fatalf("the revealed dock sent %v, want its entry %v again", w.rects, entry())

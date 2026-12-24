@@ -176,6 +176,7 @@ func (n *node) applyTransition(g *trGroup, e float64) {
 	tr := n.tr
 	if g.landed && !slices.ContainsFunc(tr.groups[:tr.live], func(o *trGroup) bool { return !o.landed }) {
 		tr.cancel = nil
+		n.resettleInk()
 	}
 	moved := false
 	g.props.Each(func(p style.Prop) {

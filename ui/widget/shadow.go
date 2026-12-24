@@ -124,6 +124,7 @@ func (s *shadowTracker) syncRing(n *node, ring render.Rect) {
 // the gutter is never a hit.
 type Elevation struct {
 	node
+	last   arrangement
 	child  Widget
 	radius int
 	plate  Color
@@ -154,6 +155,10 @@ func (e *Elevation) Measure(axis Axis, forSize int) Sizes {
 // shadow ring's damage in step with the effective (stylesheet-aware)
 // blur.
 func (e *Elevation) Arrange(r render.Rect) {
+	if e.last.holds(e, r) {
+		return
+	}
+	defer e.last.begin(&e.node, r).end()
 	e.node.Arrange(r)
 	arrangeChild(e.child, r)
 	setParents(e, e.child)

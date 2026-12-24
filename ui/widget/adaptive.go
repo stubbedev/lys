@@ -68,6 +68,10 @@ func (c *Clamp) Measure(axis Axis, forSize int) Sizes {
 // it moves without laying out again, and its pixels move with it
 // (drainScroll).
 func (c *Clamp) Arrange(r render.Rect) {
+	if c.last.holds(c, r) {
+		return
+	}
+	defer c.last.begin(&c.node, r).end()
 	old := c.bounds
 	c.node.Arrange(r)
 	w := r.W
@@ -445,6 +449,7 @@ const (
 // the `carousel` element: the button.nav pair.
 type Carousel struct {
 	node
+	last   arrangement
 	face   render.Font
 	sizePx float64
 	pages  []Widget
@@ -535,12 +540,19 @@ func (c *Carousel) Page() int { return int(c.offset + 0.5) }
 // SetPage snaps to page i without animation.
 func (c *Carousel) SetPage(i int) {
 	i = max(0, min(i, len(c.pages)-1))
-	c.offset = float64(i)
+	c.slideTo(float64(i))
 	c.syncNav()
-	c.Invalidate()
 	if c.OnPage != nil {
 		c.OnPage(i)
 	}
+}
+
+// slideTo stands the carousel at offset pages, the next arrange placing
+// them there.
+func (c *Carousel) slideTo(offset float64) {
+	c.offset = offset
+	c.rearrange()
+	c.Invalidate()
 }
 
 // Measure wants the widest page's request: each page lays out at the
@@ -561,6 +573,10 @@ func (c *Carousel) Measure(axis Axis, forSize int) Sizes {
 // the previous and next
 // buttons inside the sides, centered.
 func (c *Carousel) Arrange(r render.Rect) {
+	if c.last.holds(c, r) {
+		return
+	}
+	defer c.last.begin(&c.node, r).end()
 	c.node.Arrange(r)
 	x := r.X - int(c.offset*float64(r.W))
 	for _, p := range c.pages {
@@ -634,8 +650,7 @@ func (c *Carousel) DragMove(p Point) {
 	if c.cancel != nil {
 		c.cancel()
 	}
-	c.offset = clamp01pages(c.dragFrom-float64(dx)/float64(c.bounds.W), len(c.pages))
-	c.Invalidate()
+	c.slideTo(clamp01pages(c.dragFrom-float64(dx)/float64(c.bounds.W), len(c.pages)))
 }
 
 // PressEnd snaps to the nearest page when a drag ends - released,
@@ -659,8 +674,7 @@ func (c *Carousel) Gesture(g Gesture) bool {
 			c.cancel()
 		}
 	case GestureUpdate:
-		c.offset = clamp01pages(c.offset-g.DX/float64(c.bounds.W), len(c.pages))
-		c.Invalidate()
+		c.slideTo(clamp01pages(c.offset-g.DX/float64(c.bounds.W), len(c.pages)))
 	case GestureEnd, GestureCancel:
 		c.snap()
 	}
@@ -678,9 +692,8 @@ func (c *Carousel) snapTo(i int) {
 		c.cancel()
 	}
 	c.cancel = anim.Start(c, 220*time.Millisecond, func(t float64) {
-		c.offset = from + float64((target-from)*easeOut(t))
+		c.slideTo(from + float64((target-from)*easeOut(t)))
 		c.syncNav()
-		c.Invalidate()
 	})
 	if c.OnPage != nil {
 		c.OnPage(page)

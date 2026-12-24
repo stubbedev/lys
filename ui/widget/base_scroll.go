@@ -42,9 +42,7 @@ func (b *Base) ScrollShift(dx, dy int, layout func()) {
 	}
 	b.scroll.shift.dx += dx
 	b.scroll.shift.dy += dy
-	b.markBranchStale()
-	markDamage()
-	b.markSub(damageState)
+	b.owePaint(damageState)
 }
 
 // PaintView paints the content through paint, clipped to the scroll

@@ -106,6 +106,7 @@ func TestAViewShowsTheLastFrameThatDidAnything(t *testing.T) {
 		t.Error("a pass that did nothing owes a redraw")
 	}
 
+	widget.Rearrange(r.button)
 	widget.ArrangeOwn(r.button, r.button.Bounds())
 	r.pass(t, repaint.Pass{})
 	wantRow(t, r.FrameRows(40), "no pixel changed: nothing drawn")

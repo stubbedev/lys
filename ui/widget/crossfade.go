@@ -17,6 +17,7 @@ import (
 // paint after Keep; at rest it holds no layer.
 type Crossfade struct {
 	node
+	last  arrangement
 	child Widget
 	// kept is the frame Keep asked for, from the frame fading out, each
 	// with where it was taken and what it is valid under; progress is
@@ -147,6 +148,10 @@ func (f *Crossfade) Measure(axis Axis, forSize int) Sizes {
 
 // Arrange passes the rect straight through to the child.
 func (f *Crossfade) Arrange(r render.Rect) {
+	if f.last.holds(f, r) {
+		return
+	}
+	defer f.last.begin(&f.node, r).end()
 	f.ArrangeRoot(r)
 	setParents(f, f.child)
 	arrangeChild(f.child, r)

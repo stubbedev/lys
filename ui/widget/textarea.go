@@ -202,7 +202,7 @@ func (t *TextArea) SetDirection(d Direction) {
 		t.perLine[i].bidi = lineBidi{}
 	}
 	t.hasPref = false
-	t.panToCaret()
+	t.followCaret()
 	t.InvalidateLayout()
 }
 
@@ -294,7 +294,7 @@ func (t *TextArea) SetReadOnly(ro bool) {
 	}
 	t.readOnly = ro
 	if ro {
-		t.clearPreedit()
+		t.endPreedit()
 	}
 	t.Invalidate()
 }
@@ -386,7 +386,7 @@ func (t *TextArea) Undo() bool {
 	if !t.editable() {
 		return false
 	}
-	t.clearPreedit()
+	t.endPreedit()
 	return t.hist.undo(t.revert)
 }
 
@@ -397,7 +397,7 @@ func (t *TextArea) Redo() bool {
 	if !t.editable() {
 		return false
 	}
-	t.clearPreedit()
+	t.endPreedit()
 	return t.hist.redo(t.reapply)
 }
 
@@ -460,7 +460,7 @@ func (t *TextArea) change(start, end pos, ins []rune) areaEdit {
 	}
 	t.cursor, t.anchor = c, c
 	t.hasPref = false
-	t.panToCaret()
+	t.followCaret()
 	e.after = t.caret()
 	return e
 }
@@ -481,7 +481,7 @@ func (t *TextArea) restore(at pos, out, in []rune, c areaCaret) {
 	t.replace(at, endOf(at, out), in)
 	t.cursor, t.anchor = c.cursor, c.anchor
 	t.hasPref = false
-	t.panToCaret()
+	t.followCaret()
 	t.repaintMove(t.clamp(was.cursor), t.clamp(was.anchor))
 	t.notifyChanged()
 }
@@ -493,7 +493,7 @@ func (t *TextArea) SetCursor(line, col int) {
 	t.cursor = t.clamp(pos{line, col})
 	t.anchor = t.cursor
 	t.hasPref = false
-	t.panToCaret()
+	t.followCaret()
 	t.Invalidate()
 }
 
@@ -916,7 +916,7 @@ func (t *TextArea) stepHorizontal(delta int, extend bool) {
 		t.anchor = t.cursor
 	}
 	t.hasPref = false
-	t.panToCaret()
+	t.followCaret()
 	t.Invalidate()
 }
 
@@ -948,7 +948,7 @@ func (t *TextArea) moveVertical(dline int, extend bool) {
 	if !extend {
 		t.anchor = t.cursor
 	}
-	t.panToCaret()
+	t.followCaret()
 	t.Invalidate()
 }
 
@@ -977,7 +977,7 @@ func (t *TextArea) wordTo(delta int, extend bool) {
 		t.anchor = t.cursor
 	}
 	t.hasPref = false
-	t.panToCaret()
+	t.followCaret()
 	t.Invalidate()
 }
 
@@ -997,7 +997,7 @@ func (t *TextArea) collapseToEdge(delta int) bool {
 	}
 	t.cursor, t.anchor = edge, edge
 	t.hasPref = false
-	t.panToCaret()
+	t.followCaret()
 	t.Invalidate()
 	return true
 }
@@ -1495,6 +1495,7 @@ func (t *TextArea) ClickAt(p Point) {
 		return
 	}
 	t.hasPref = false
+	t.followCaret()
 }
 
 // DragMove extends the selection to the dragged position, dropping the
@@ -1510,6 +1511,7 @@ func (t *TextArea) DragMove(p Point) {
 		t.anchor = t.cursor
 	}
 	t.hasPref = false
+	t.followCaret()
 }
 
 // repaintMove damages what moving the cursor and anchor from cur and
@@ -1561,12 +1563,13 @@ func (t *TextArea) DoubleClickAt(p Point) {
 	line := t.lines[at.line]
 	if len(line) == 0 {
 		t.cursor, t.anchor = at, at
+		t.followCaret()
 		return
 	}
 	start, end := text.WordRun(line, at.col)
 	t.cursor, t.anchor = pos{at.line, end}, pos{at.line, start}
 	t.hasPref = false
-	t.panToCaret()
+	t.followCaret()
 	t.Invalidate()
 }
 
@@ -1577,7 +1580,7 @@ func (t *TextArea) SelectAll() {
 	t.anchor = pos{0, 0}
 	t.cursor = pos{len(t.lines) - 1, len(t.lines[len(t.lines)-1])}
 	t.hasPref = false
-	t.panToCaret()
+	t.followCaret()
 	t.Invalidate()
 }
 
@@ -1612,15 +1615,16 @@ func (t *TextArea) KeyAction(a KeyAction, mods Mods) {
 	ctrl := mods&ModCtrl != 0
 	if a == KeyBackspace && mods&(ModCtrl|ModAlt) == 0 && t.composing() && t.editable() {
 		if len(t.peText) == 1 {
-			t.clearPreedit()
+			t.endPreedit()
 			return
 		}
 		t.peCur = min(t.peCur, len(t.peText)-1)
 		t.showPreedit(t.peText[:len(t.peText)-1], t.peAt)
+		t.followCaret()
 		return
 	}
 	// Every action except the trim above drops the composing display.
-	t.clearPreedit()
+	t.endPreedit()
 	switch a {
 	case KeyBackspace:
 		if t.editable() {
@@ -1666,7 +1670,7 @@ func (t *TextArea) KeyAction(a KeyAction, mods Mods) {
 			t.anchor = t.cursor
 		}
 		t.hasPref = false
-		t.panToCaret()
+		t.followCaret()
 		t.Invalidate()
 	case KeyEnd:
 		if t.wrap {
@@ -1681,7 +1685,7 @@ func (t *TextArea) KeyAction(a KeyAction, mods Mods) {
 			t.anchor = t.cursor
 		}
 		t.hasPref = false
-		t.panToCaret()
+		t.followCaret()
 		t.Invalidate()
 	case KeyEnter:
 		if t.editable() {

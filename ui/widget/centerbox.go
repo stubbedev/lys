@@ -12,6 +12,7 @@ import (
 // it: then it moves just clear of that side (GtkCenterLayout).
 type CenterBox struct {
 	node
+	last               arrangement
 	start, center, end Widget
 	axis               Axis
 }
@@ -91,6 +92,10 @@ func (b *CenterBox) ArrangeRoot(r render.Rect) { b.node.Arrange(r) }
 // and the center slot at the middle unless a side would overlap it;
 // every slot spans the box's thickness.
 func (b *CenterBox) Arrange(r render.Rect) {
+	if b.last.holds(b, r) {
+		return
+	}
+	defer b.last.begin(&b.node, r).end()
 	border, inner := boxRects(boxOf(b.style(b), render.Insets{}), r)
 	b.ArrangeRoot(border)
 	size, cross := b.along(Size{W: inner.W, H: inner.H})

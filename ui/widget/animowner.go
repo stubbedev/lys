@@ -14,11 +14,12 @@ type hosting struct{ clock *anim.Clock }
 type treeTop struct {
 	key  any
 	host atomic.Pointer[hosting]
-	// waiting is the widgets this tree's launches wait on, the loop's
-	// alone; pending is its length, which a drop reads from whichever
-	// goroutine ends the host.
-	waiting []weak.Pointer[node]
-	pending atomic.Int64
+	// waiting is the widgets this tree's launches wait on, and parked
+	// those whose looping animation stopped until they can be seen, both
+	// the loop's alone; pending is how many they hold, which a drop
+	// reads from whichever goroutine ends the host.
+	waiting, parked []weak.Pointer[node]
+	pending         atomic.Int64
 }
 
 var (
@@ -65,7 +66,6 @@ func Host(root Widget, clock *anim.Clock) (unhost func()) {
 func unlistHosted(t *treeTop, c *anim.Clock) {
 	if lastOnClock(t, c) {
 		sharedShots.dropClock(c)
-		unseenParks.dropClock(c)
 	}
 }
 
@@ -175,8 +175,7 @@ func (n *node) ScheduleAnimation(l *anim.Launch) {
 	}
 	if n.rare == nil || len(n.rare.awaiting) == 0 {
 		t = ensureTop(key)
-		t.waiting = append(t.waiting, weak.Make(n))
-		t.pending.Add(1)
+		t.await(weak.Make(n))
 	}
 	st := n.rareState()
 	st.awaiting = slices.DeleteFunc(st.awaiting, (*anim.Launch).Cancelled)
@@ -200,41 +199,87 @@ func AttachAnimations(clock *anim.Clock) {
 	for _, t := range tops {
 		t.settle(clock)
 	}
-	unseenParks.wake(clock)
+	for _, t := range tops {
+		t.wakeSeen()
+	}
 }
 
+func (t *treeTop) await(n weak.Pointer[node]) {
+	t.waiting = append(t.waiting, n)
+	t.count()
+}
+
+func (t *treeTop) park(n weak.Pointer[node]) {
+	if !slices.Contains(t.parked, n) {
+		t.parked = append(t.parked, n)
+		t.count()
+	}
+}
+
+func (t *treeTop) count() { t.pending.Store(int64(len(t.waiting) + len(t.parked))) }
+
+// settle starts what the tree's widgets wait to launch on startOn, nil
+// for none, and hands the widgets another tree holds by now to its top.
 func (t *treeTop) settle(startOn *anim.Clock) {
-	kept := t.waiting[:0]
-	for _, wp := range t.waiting {
+	t.waiting = slices.DeleteFunc(t.waiting, func(wp weak.Pointer[node]) bool {
 		n := wp.Value()
-		if n == nil {
-			continue
-		}
-		if n.rare == nil {
-			continue
+		if n == nil || n.rare == nil {
+			return true
 		}
 		n.rare.awaiting = slices.DeleteFunc(n.rare.awaiting, (*anim.Launch).Cancelled)
 		if len(n.rare.awaiting) == 0 {
-			continue
+			return true
 		}
 		if key := topKey(n); key != t.key {
-			moved := ensureTop(key)
-			moved.waiting = append(moved.waiting, wp)
-			moved.pending.Add(1)
-			continue
+			ensureTop(key).await(wp)
+			return true
 		}
 		if startOn == nil {
-			kept = append(kept, wp)
-			continue
+			return false
 		}
 		for _, l := range n.rare.awaiting {
 			l.Start(startOn)
 		}
 		n.rare.awaiting = nil
+		return true
+	})
+	t.parked = slices.DeleteFunc(t.parked, func(wp weak.Pointer[node]) bool {
+		n := wp.Value()
+		if n == nil {
+			return true
+		}
+		key := topKey(n)
+		if key == t.key {
+			return false
+		}
+		ensureTop(key).park(wp)
+		return true
+	})
+	t.count()
+}
+
+// wakeSeen resumes the looping animations of the tree's parked widgets
+// that can be seen by now.
+func (t *treeTop) wakeSeen() {
+	if len(t.parked) == 0 {
+		return
 	}
-	clear(t.waiting[len(kept):])
-	t.waiting = kept
-	t.pending.Store(int64(len(kept)))
+	var due []*node
+	t.parked = slices.DeleteFunc(t.parked, func(wp weak.Pointer[node]) bool {
+		n := wp.Value()
+		if n == nil {
+			return true
+		}
+		if !onScreen(n.self) {
+			return false
+		}
+		due = append(due, n)
+		return true
+	})
+	t.count()
+	for _, n := range due {
+		n.wakeSeen()
+	}
 }
 
 func waitingTopMoving(w, parent Widget) *treeTop {

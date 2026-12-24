@@ -18,6 +18,7 @@ import (
 // SetSingleClickActivate is on).
 type ListBox struct {
 	node
+	last arrangement
 	selection
 	rows        []*ListBoxRow
 	filterFn    func(*ListBoxRow) bool
@@ -37,6 +38,7 @@ type ListBox struct {
 // header, selectable and activatable flags, and the row's own CSS box.
 type ListBoxRow struct {
 	node
+	last        arrangement
 	box         *ListBox
 	child       Widget
 	header      Widget
@@ -420,6 +422,10 @@ func (l *ListBox) Measure(axis Axis, forSize int) Sizes {
 
 // Arrange lays out the visible rows top to bottom inside the box.
 func (l *ListBox) Arrange(r render.Rect) {
+	if l.last.holds(l, r) {
+		return
+	}
+	defer l.last.begin(&l.node, r).end()
 	border, inner := boxRects(boxOf(l.style(l), render.Insets{}), r)
 	l.node.Arrange(border)
 	y := inner.Y
@@ -565,6 +571,10 @@ func (r *ListBoxRow) Measure(axis Axis, forSize int) Sizes {
 
 // Arrange lays out the header (if any) on top and the child below it.
 func (r *ListBoxRow) Arrange(rct render.Rect) {
+	if r.last.holds(r, rct) {
+		return
+	}
+	defer r.last.begin(&r.node, rct).end()
 	border, inner := boxRects(boxOf(r.style(r), render.Insets{}), rct)
 	r.node.Arrange(border)
 	r.headH = 0

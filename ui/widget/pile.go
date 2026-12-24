@@ -41,6 +41,7 @@ const (
 // painted nor hit). Collapsed, only the front card takes the pointer.
 type Pile struct {
 	node
+	last     arrangement
 	kids     []Widget
 	expanded bool
 	peek     int
@@ -263,6 +264,10 @@ func (p *Pile) Measure(axis Axis, forSize int) Sizes {
 // toward the edge, the buried ones under the last peek; expanded, a
 // column from the front's end.
 func (p *Pile) Arrange(r render.Rect) {
+	if p.last.holds(p, r) {
+		return
+	}
+	defer p.last.begin(&p.node, r).end()
 	p.syncClasses()
 	border, inner := boxRects(boxOf(p.style(p), render.Insets{}), r)
 	p.node.Arrange(border)

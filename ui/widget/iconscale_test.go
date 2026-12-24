@@ -148,3 +148,31 @@ func TestAHiddenContainersIconsDecodeWhenFirstShown(t *testing.T) {
 		t.Errorf("%d decodes on the loop", n)
 	}
 }
+
+// A laid-out icon given another name asks for the decode as it is
+// given, since its tree arranges nothing for it again; one no layout
+// has reached waits for its first.
+func TestARenamedIconDecodesAheadOfItsPaintUnderASettledTree(t *testing.T) {
+	scale := render.DeviceScale{Num: 5, Denom: 4}
+	for _, laidOut := range []bool{true, false} {
+		f, onLoop, _ := countDecodesOnLoop(t)
+		tree := newScaledIcons(t)
+		SetDeviceScale(tree.root, scale)
+		settleAssets(t, f)
+		if laidOut {
+			tree.paint(scale)
+			tree.paint(scale)
+		}
+		tree.icons["theme"].SetThemeName("face-symbolic")
+		assets.mu.Lock()
+		queued := len(assets.jobs)
+		assets.mu.Unlock()
+		if queued > 0 != laidOut {
+			t.Errorf("laid out %v: the rename queued %d decodes", laidOut, queued)
+		}
+		settleAssets(t, f)
+		if n := onLoop.Load(); n != 0 {
+			t.Errorf("laid out %v: %d decodes on the loop", laidOut, n)
+		}
+	}
+}

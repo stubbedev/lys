@@ -15,6 +15,7 @@ import "github.com/stubbedev/lys/lib/render"
 // visual, and a mid-fade menu must keep taking clicks.
 type Fader struct {
 	node
+	last arrangement
 	Opacity
 	child Widget
 }
@@ -40,6 +41,10 @@ func (f *Fader) Measure(axis Axis, forSize int) Sizes {
 
 // Arrange passes the rect straight through to the child.
 func (f *Fader) Arrange(r render.Rect) {
+	if f.last.holds(f, r) {
+		return
+	}
+	defer f.last.begin(&f.node, r).end()
 	f.ArrangeRoot(r)
 	setParents(f, f.child)
 	arrangeChild(f.child, r)

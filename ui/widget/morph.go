@@ -18,6 +18,7 @@ import (
 // paint never leaves the wrapper's bounds.
 type Morph struct {
 	node
+	last  arrangement
 	child Widget
 	// reveal is 0 hidden through 1 at rest, drawn as visual says.
 	reveal float64
@@ -136,7 +137,12 @@ func (m *Morph) SetRadius(r int) {
 // SetPlate gives the surface a margin of inset around its content and
 // the painter of its backing for a content rect; see the field.
 func (m *Morph) SetPlate(inset int, plate func(cv *render.Canvas, content render.Rect)) {
-	m.inset, m.plate = inset, plate
+	m.plate = plate
+	if m.inset != inset {
+		m.inset = inset
+		m.InvalidateLayout()
+		return
+	}
 	m.Invalidate()
 }
 
@@ -147,7 +153,10 @@ func (m *Morph) SetPlate(inset int, plate func(cv *render.Canvas, content render
 // its whole ink instead, when the morph paints more than its child or
 // the content did not follow the move as it stood.
 func (m *Morph) MoveInset(inset int, r render.Rect) bool {
-	m.inset = inset
+	if m.inset != inset {
+		m.inset, m.arrangeStale = inset, true
+		m.dropMeasureCache()
+	}
 	if !m.paintsOnlyChild() {
 		m.Invalidate()
 		ArrangeOwn(m, r)
@@ -243,6 +252,10 @@ func (m *Morph) Measure(axis Axis, forSize int) Sizes {
 
 // Arrange gives the child the content rect: r less the plate inset.
 func (m *Morph) Arrange(r render.Rect) {
+	if m.last.holds(m, r) {
+		return
+	}
+	defer m.last.begin(&m.node, r).end()
 	m.ArrangeRoot(r)
 	setParents(m, m.child)
 	arrangeChild(m.child, render.UniformInsets(m.inset).Shrink(r))

@@ -520,6 +520,31 @@ func TestOnlyTheResultRowsInViewExistAndFocusScrollsThroughThem(t *testing.T) {
 	}
 }
 
+// Fewer hits under the same first rows change only how tall the stand-in
+// for the hits not bound is, and the next frame sizes it.
+func TestFewerHitsUnderTheSameRowsShortenTheResults(t *testing.T) {
+	k := testKit(t, "")
+	w := newWindow(k, k.store.svc.Config(), (&fakeAfter{}).after)
+	w.stack.SetTransition(widget.StackNone, 0)
+	arrange := func() {
+		for range 3 {
+			w.root.Arrange(render.Rect{W: windowWidth, H: windowHeight})
+		}
+	}
+	searchFor(t, w.search, "e")
+	arrange()
+	r := w.results
+	tall, bound := r.rest.Bounds().H, r.bound
+	r.show(r.hits[:bound+1])
+	arrange()
+	if r.bound != bound || !r.rest.Visible() {
+		t.Fatalf("%d rows are bound, want the %d there were and one hit left", r.bound, bound)
+	}
+	if got, want := r.rest.Bounds().H, r.restHeight(); got != want || got >= tall {
+		t.Errorf("the stand-in is %dpx for one hit, want %d, less than the %d before", got, want, tall)
+	}
+}
+
 // listedRows are the rows the results' group lists, in order.
 func listedRows(r *searchResults) []*settingRow {
 	var out []*settingRow

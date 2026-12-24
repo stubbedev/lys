@@ -297,6 +297,15 @@ func (t *TextArea) enterIndent() string {
 	return string(line[:n])
 }
 
+// followCaret pans the caret's line to a caret that moved, and owes the
+// arrangement that scrolls it into view (revealCaret).
+func (t *TextArea) followCaret() {
+	t.panToCaret()
+	if t.focused && (!t.revealedOK || t.caretPos() != t.revealed) {
+		t.rearrange()
+	}
+}
+
 // revealCaret keeps the caret showing in the nearest Scroll while the
 // area is focused: after the caret moved, the next arrangement scrolls
 // it into view (GtkTextView following its cursor). An unmoved caret

@@ -260,8 +260,7 @@ func (c *Clamp) canShift() bool {
 }
 
 func (b *Box) canShift() bool {
-	s := b.arranged
-	return !b.relayout && b.shiftable && !s.volatile && s.style == styleGen.Load() && s.theme == themeGen.Load()
+	return !b.relayout && b.shiftable && b.last.movesWhole()
 }
 
 // shiftTo moves the box and what it laid out by where r moved it from
@@ -270,8 +269,8 @@ func (b *Box) canShift() bool {
 // under a culling move only the run meeting the cull is visited, the
 // rest lagging (lag) at no cost until a read settles them.
 func (b *Box) shiftTo(t *treeState, r render.Rect) {
-	dx, dy := r.X-b.arranged.rect.X, r.Y-b.arranged.rect.Y
-	b.arranged.rect = r
+	dx, dy := r.X-b.last.rect.X, r.Y-b.last.rect.Y
+	b.last.rect = r
 	ink, solid, closed := b.inkBox, b.solidBox, b.inkClosed
 	border, _ := boxRects(b.box(b.style(b)), r)
 	b.ArrangeRoot(border)

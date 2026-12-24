@@ -56,7 +56,7 @@ func (s *Spinner) SetSpinning(on bool) { s.spin.set(on) }
 // Arrange records the rect and syncs the rotation with visibility.
 func (s *Spinner) Arrange(r render.Rect) {
 	s.node.Arrange(r)
-	s.spin.arranged()
+	s.spin.sync()
 }
 
 func (s *Spinner) resumeSeen() { s.spin.sync() }

@@ -29,6 +29,7 @@ const (
 // settling it.
 type SwipeDismiss struct {
 	node
+	last  arrangement
 	child Widget
 	// OnDismiss fires once, as the child leaves: dir is -1 out to the
 	// left, 1 to the right.
@@ -81,6 +82,10 @@ func (s *SwipeDismiss) Measure(axis Axis, forSize int) Sizes {
 
 // Arrange places the child at r, shifted by the swipe.
 func (s *SwipeDismiss) Arrange(r render.Rect) {
+	if s.last.holds(s, r) {
+		return
+	}
+	defer s.last.begin(&s.node, r).end()
 	s.node.Arrange(r)
 	s.place()
 }

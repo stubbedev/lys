@@ -270,6 +270,7 @@ func TestDetachedIndicatorsScheduleNoFrames(t *testing.T) {
 			}
 			unhost = Host(box, c.clock)
 			layout(box, 200, 100)
+			AttachAnimations(c.clock)
 			if !c.scheduled() {
 				t.Error("attached again, the indicators did not resume")
 			}

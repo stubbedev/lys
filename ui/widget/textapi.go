@@ -102,7 +102,7 @@ func (t *TextArea) Select(start, end int) {
 	}
 	t.anchor, t.cursor = snap(start), snap(end)
 	t.hasPref = false
-	t.panToCaret()
+	t.followCaret()
 	t.Invalidate()
 }
 

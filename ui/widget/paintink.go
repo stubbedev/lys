@@ -371,7 +371,9 @@ func (n *node) settleInk() {
 // first time, or was unbounded, which a child or its own paint may have
 // made it, folds the children's in from where they last settled. A
 // node no layout has read yet holds no ink to settle, and reads no
-// style for it: its first arrange settles it.
+// style for it: its first arrange settles it. One it bounds again owes
+// the branch a damage walk, which may bound what it had unbounded above
+// it (closeInk).
 func (n *node) resettleInk() {
 	if n.cs == nil && n.unlaid() {
 		return
@@ -386,22 +388,47 @@ func (n *node) resettleInk() {
 		n.inkBox = n.inkBox.Union(box)
 		n.solidBox = n.solidBox.Union(solid)
 	}
+	if n.inkClosed && !was && n.arranges > 0 {
+		n.markBranchDamaged()
+	}
 	n.bubbleInk()
 }
 
+// closeInk bounds an unbounded ink again once what unbounded it is
+// over: a fade that ended, on n or below it. No arrange follows a
+// repaint, so the damage walk asks every unbounded widget it leaves,
+// its children before it: those the walk visits have been asked, those
+// n hides from it (a stack's page not on show) are asked here.
+func (n *node) closeInk() {
+	n.computeInk()
+	if !n.inkClosed {
+		return
+	}
+	withKidStack(func(s *kidStack) {
+		s.each(func(kids []Widget) []Widget { return appendStyleKids(n.self, kids) }, func(k Widget) {
+			if kn := nodeOf(k); kn != nil && kn != n && !kn.inkClosed && kn.damageStale && kn.arranges > 0 {
+				kn.closeInk()
+			}
+		})
+	})
+	n.foldKidsInk()
+}
+
+// foldKidsInk takes the ink of the widgets n arranges into its own,
+// bounded so far.
 func (n *node) foldKidsInk() {
 	if !n.inkClosed || n.inkBox.Empty() {
 		return
 	}
 	self := n.self
 	withKidStack(func(s *kidStack) {
-		s.each(func(kids []Widget) []Widget { return appendKids(self, kids) }, func(k Widget) {
+		s.each(func(kids []Widget) []Widget { return appendStyleKids(self, kids) }, func(k Widget) {
 			kn := nodeOf(k)
-			if kn != nil {
-				kn.settleLag()
+			if !n.inkClosed || kn == nil || kn == n || kn.inkHidden() || heldBack(k) {
+				return
 			}
+			kn.settleLag()
 			switch {
-			case !n.inkClosed || kn == nil || kn == n || kn.inkHidden():
 			case !kn.inkClosed:
 				n.inkClosed = false
 			case !n.inkClips():
@@ -410,6 +437,9 @@ func (n *node) foldKidsInk() {
 			}
 		})
 	})
+	if s, ok := self.(inkNoter); ok && n.inkClosed {
+		s.renoteKidInk()
+	}
 }
 
 func (n *node) bubbleInk() {

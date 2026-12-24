@@ -22,6 +22,7 @@ import (
 // is kept in view.
 type Notebook struct {
 	node
+	last     arrangement
 	face     render.Font
 	tabs     []notebookTab
 	selected int
@@ -332,6 +333,7 @@ func (n *Notebook) selectIndex(i int) {
 		return
 	}
 	n.syncSelectedTab()
+	n.rearrange()
 	n.Invalidate()
 	if n.OnSelect != nil {
 		n.OnSelect(n.tabs[i].name)
@@ -434,6 +436,10 @@ func (n *Notebook) Measure(axis Axis, forSize int) Sizes {
 
 // Arrange lays out the tab strip and the visible page beneath it.
 func (n *Notebook) Arrange(r render.Rect) {
+	if n.last.holds(n, r) {
+		return
+	}
+	defer n.last.begin(&n.node, r).end()
 	n.node.Arrange(r)
 	n.strip = n.layoutStrip(r)
 	ArrangeOwn(&n.header, n.strip.header)

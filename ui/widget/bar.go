@@ -518,6 +518,7 @@ func (s *SegmentIndicator) markActive(i int) bool {
 		s.segs[i].AddClass(segmentActive)
 		s.segs[i].SetState(StateChecked, true)
 	}
+	s.rearrange()
 	s.Invalidate()
 	return true
 }
@@ -530,6 +531,7 @@ func (s *SegmentIndicator) markActive(i int) bool {
 func (s *SegmentIndicator) EnableDrop() *SegmentDrop {
 	if s.drop == nil {
 		s.drop = newSegmentDrop(s)
+		s.rearrange()
 		s.Invalidate()
 	}
 	return s.drop
@@ -671,6 +673,10 @@ func (f *barFace) Measure(axis Axis, forSize int) Sizes {
 
 // Arrange lays the zones out inside the bar's insets.
 func (f *barFace) Arrange(r render.Rect) {
+	if f.last.holds(f, r) {
+		return
+	}
+	defer f.last.begin(&f.node, r).end()
 	f.node.Arrange(r)
 	setParents(f, f.root)
 	arrangeChild(f.root, f.insets().outer().Shrink(r))

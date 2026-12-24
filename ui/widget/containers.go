@@ -28,6 +28,7 @@ const (
 // through its transition (none by default).
 type Stack struct {
 	node
+	last    arrangement
 	kids    map[string]Widget
 	order   []string
 	visible string
@@ -110,13 +111,8 @@ func (s *Stack) pagesChanged(shown bool) {
 		s.InvalidateLayout()
 		return
 	}
-	shapeGen.Add(1)
-	s.measureDirty, s.relayout = true, true
-	s.dropMeasureCache()
-	s.layout.dropExpand()
-	s.markBranchStale()
-	markDamage()
-	s.markSubLayout()
+	s.dropLayout()
+	s.owePaint(damageState)
 }
 
 // Insert puts a child under name at position i of the page order
@@ -369,6 +365,10 @@ func (s *Stack) Measure(axis Axis, forSize int) Sizes {
 
 // Arrange assigns the content box to every child.
 func (s *Stack) Arrange(r render.Rect) {
+	if s.last.holds(s, r) {
+		return
+	}
+	defer s.last.begin(&s.node, r).end()
 	border, inner := boxRects(boxOf(s.style(s), render.Insets{}), r)
 	s.ArrangeRoot(border)
 	s.innerW = inner.W
@@ -591,6 +591,7 @@ type keptPage struct {
 // child takes no part: it neither sizes, paints, nor hits, as in a Box.
 type Overlay struct {
 	node
+	last arrangement
 	kids []Widget
 	// aligns holds the per-axis alignment of each child (index-matched
 	// with kids); AlignFill on both axes is a plain Append.
@@ -638,6 +639,10 @@ func (o *Overlay) Measure(axis Axis, forSize int) Sizes {
 // Arrange records the border box and assigns the content box to every
 // filling child, placing the aligned ones within it.
 func (o *Overlay) Arrange(r render.Rect) {
+	if o.last.holds(o, r) {
+		return
+	}
+	defer o.last.begin(&o.node, r).end()
 	border, inner := boxRects(boxOf(o.style(o), render.Insets{}), r)
 	o.ArrangeRoot(border)
 	for i, k := range o.kids {
@@ -688,6 +693,7 @@ func (o *Overlay) HitTest(p Point) Widget {
 // stretched along an axis when the matching Fill flag is set.
 type Scroll struct {
 	node
+	last       arrangement
 	child      Widget
 	nat        Size
 	offX, offY int
@@ -934,9 +940,7 @@ func (s *Scroll) SetOffset(x, y int) {
 		return
 	}
 	s.offX, s.offY = x, y
-	s.markBranchStale()
-	markDamage()
-	s.markSub(damageState)
+	s.rearrange()
 	if s.OnScrolled != nil {
 		s.OnScrolled(x, y)
 	}
@@ -1172,6 +1176,10 @@ func (s *Scroll) MaxContentHeight() int { return s.maxH }
 // smaller, centered when it is smaller without fill, otherwise at its
 // natural size shifted by the offset.
 func (s *Scroll) Arrange(r render.Rect) {
+	if s.last.holds(s, r) {
+		return
+	}
+	defer s.last.begin(&s.node, r).end()
 	border, inner := boxRects(boxOf(s.style(s), render.Insets{}), r)
 	s.ArrangeRoot(border)
 	s.view = inner

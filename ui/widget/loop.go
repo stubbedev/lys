@@ -28,9 +28,6 @@ func (l *loop) set(on bool) {
 		return
 	}
 	l.on = on
-	if n := nodeOf(l.owner); n != nil {
-		n.markBranchStale()
-	}
 	if !on {
 		l.stop()
 		return
@@ -38,16 +35,9 @@ func (l *loop) set(on bool) {
 	l.sync()
 }
 
-// arranged syncs the loop with the owner's visibility: only the
-// off/on-screen transition starts or stops it, so a no-change Arrange
-// never restarts a cycle.
-func (l *loop) arranged() {
-	if l.on {
-		nodeOf(l.owner).scratch().volatility++
-	}
-	l.sync()
-}
-
+// sync starts or stops the loop as its owner comes on or goes off the
+// screen: a change of neither never restarts a cycle. Its owner's
+// Arrange and resumeSeen call it.
 func (l *loop) sync() {
 	switch {
 	case !onScreen(l.owner):

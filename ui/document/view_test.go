@@ -158,6 +158,44 @@ func TestScrollingAViewLaysOutWhatCameIntoReach(t *testing.T) {
 	}
 }
 
+// The extent takes the height the rows a scroll laid out turned out to
+// have by the frames the scroll owes, with nothing repainting after it,
+// and the page is then arranged no more.
+func TestTheExtentTakesTheLaidOutHeightOnceAScrollRests(t *testing.T) {
+	var bs []Block
+	for range 60 {
+		bs = append(bs, para(strings.Repeat("WWW ", 80)))
+	}
+	s := show(t, bs)
+	s.settle()
+	for range 4 {
+		if !s.v.PageDown() {
+			t.Fatal("Page Down does not move the view")
+		}
+		s.frame()
+	}
+	laid := s.v.Laid()
+	s.scrollTo(s.offset() + 1)
+	s.frame()
+	if s.v.Laid() != laid {
+		t.Fatal("the last step laid out a row, which arranges the page again by itself")
+	}
+	if s.p.measured == s.p.heights.total() {
+		t.Fatal("the scroll laid out rows at their estimates alone, or changed the extent under itself")
+	}
+	for range 3 {
+		s.frame()
+	}
+	if s.p.measured != s.p.heights.total() {
+		t.Errorf("the extent is %d after the scroll rests, want the laid-out %d", s.p.measured, s.p.heights.total())
+	}
+	arranged := widget.ArrangeCount(s.p)
+	s.frame()
+	if n := widget.ArrangeCount(s.p) - arranged; n != 0 {
+		t.Errorf("a view at rest arranged %d widgets", n)
+	}
+}
+
 // End shows the document's last row with the view's offset at the
 // extent's end, laid out from the bottom up, and the frame after it
 // lands corrects nothing.

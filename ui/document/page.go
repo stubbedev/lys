@@ -393,7 +393,11 @@ func (p *page) Arrange(r render.Rect) {
 // it, and the scrollbar takes the laid-out height when it comes to rest.
 func (p *page) report(atRest bool) {
 	total := p.heights.total()
-	if total == p.measured || !atRest {
+	switch {
+	case total == p.measured:
+		return
+	case !atRest:
+		widget.Rearrange(p)
 		return
 	}
 	p.measured = total

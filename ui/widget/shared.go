@@ -23,6 +23,7 @@ func (n *node) SetSharedElement(tag string) {
 		return
 	}
 	n.rareState().sharedTag = tag
+	n.resettleInk()
 	n.Invalidate()
 }
 

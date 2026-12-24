@@ -95,7 +95,7 @@ type Box struct {
 	// departing are the removed children still painting their way out
 	// (departure.go).
 	departing []*departure
-	arranged  arrangeStamp
+	last      arrangement
 	shiftable bool
 	// span finds the children a paint's clip meets (boxspan.go).
 	span boxSpan
@@ -110,16 +110,6 @@ type Box struct {
 	// lag is how far the box moved since it last placed every child,
 	// which a child it did not visit has yet to take in (scrollshift.go).
 	lag viewShift
-}
-
-type arrangeStamp struct {
-	rect     render.Rect
-	style    uint64
-	theme    uint64
-	volatile bool
-	// sticky: a sticky widget sits in the subtree; it is placed against
-	// the scrolled view, so the stamp alone does not hold its place.
-	sticky bool
 }
 
 // Children exposes the box's children in append order for focus
@@ -676,18 +666,16 @@ func (b *Box) Spacing() int { return b.spacing }
 // while a view moves its pixels, a row coming into view, has none on
 // screen to move: it paints where it lands and leaves the move be.
 func (b *Box) Arrange(r render.Rect) {
-	stamp := arrangeStamp{rect: r, style: styleGen.Load(), theme: themeGen.Load()}
-	if !b.arrangeStale && b.arranged == stamp {
-		b.bubbleInk()
+	if b.last.holds(b, r) {
 		return
 	}
 	t := b.scratch()
-	if t.shift.shifted && r.W == b.arranged.rect.W && r.H == b.arranged.rect.H && b.canShift() {
+	if t.shift.shifted && r.W == b.last.rect.W && r.H == b.last.rect.H && b.canShift() {
 		b.shiftTo(t, r)
 		return
 	}
 	if t.shift.shifted {
-		if b.arranged.rect.Empty() {
+		if b.last.rect.Empty() {
 			defer b.Invalidate()
 		} else {
 			t.shiftBroken = true
@@ -695,13 +683,8 @@ func (b *Box) Arrange(r render.Rect) {
 		t.shift.shifted = false
 		defer func() { t.shift.shifted = true }()
 	}
-	volatility, stickiness := t.volatility, t.stickiness
-	b.arrangeStale, b.relayout = false, false
-	b.arranged = stamp
-	defer func() {
-		b.arranged.volatile = t.volatility != volatility
-		b.arranged.sticky = t.stickiness != stickiness
-	}()
+	b.relayout = false
+	defer b.last.begin(&b.node, r).end()
 	v := b.style(b)
 	if !b.holdsBack() {
 		b.layAll()

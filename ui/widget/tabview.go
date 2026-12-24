@@ -112,6 +112,7 @@ func forgetTabPage(id uint64) {
 // first. Closing asks OnClosePage, which may veto.
 type TabView struct {
 	node
+	last      arrangement
 	pages     []*TabPage
 	selected  *TabPage
 	listeners []func()
@@ -368,6 +369,10 @@ func (v *TabView) Measure(axis Axis, forSize int) Sizes {
 
 // Arrange gives the visible page the whole rect.
 func (v *TabView) Arrange(r render.Rect) {
+	if v.last.holds(v, r) {
+		return
+	}
+	defer v.last.begin(&v.node, r).end()
 	v.node.Arrange(r)
 	for _, p := range v.pages {
 		if p == v.selected {

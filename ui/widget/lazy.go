@@ -65,13 +65,6 @@ func (b *Box) holdsBack() bool {
 	return b.lazy && b.axis == Column && !b.homogeneous && layoutModeOf(b.style(b)) == modeBox
 }
 
-// relay measures and arranges the box again with the next layout,
-// whatever rect it then gets.
-func (b *Box) relay() {
-	b.dropLayout()
-	b.arrangeStale = true
-}
-
 // layAll lays every child held back out with the next layout, building
 // the places among them: the box no longer holds any back.
 func (b *Box) layAll() {
@@ -262,7 +255,7 @@ func (s *Scroll) beginLazy(t *treeState, h int, arrange bool) *lazyPass {
 func (s *Scroll) relayLazy() {
 	for _, b := range s.lazyBoxes {
 		b.lazyNoted = nil
-		b.relay()
+		b.dropLayout()
 	}
 	s.lazyBoxes = s.lazyBoxes[:0]
 }
@@ -329,7 +322,7 @@ func (b *Box) layThrough(k Widget) bool {
 		}
 	}
 	if changed {
-		b.relay()
+		b.dropLayout()
 	}
 	return changed
 }

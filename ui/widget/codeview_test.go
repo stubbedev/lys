@@ -301,6 +301,112 @@ func TestTextAreaAutoIndent(t *testing.T) {
 	}
 }
 
+// Whatever moves the caret or focuses the area has the caret in view a
+// frame later, under a tree that arranges nothing otherwise.
+func TestEveryCaretMoveScrollsTheCaretIntoView(t *testing.T) {
+	last := pos{11, 0}
+	for name, move := range map[string]func(ta *TextArea){
+		"set":          func(ta *TextArea) { ta.SetCursor(last.line, 0) },
+		"select":       func(ta *TextArea) { ta.Select(0, len(ta.Text())) },
+		"select all":   func(ta *TextArea) { ta.SelectAll() },
+		"key":          func(ta *TextArea) { ta.moveVertical(last.line, false) },
+		"typing":       func(ta *TextArea) { ta.cursor, ta.anchor = last, last; ta.InsertRune('x') },
+		"click":        func(ta *TextArea) { ta.ClickAt(Point{X: ta.bounds.X, Y: ta.bounds.Y + ta.bounds.H - 1}) },
+		"drag":         func(ta *TextArea) { ta.DragMove(Point{X: ta.bounds.X, Y: ta.bounds.Y + ta.bounds.H - 1}) },
+		"double click": func(ta *TextArea) { ta.DoubleClickAt(Point{X: ta.bounds.X, Y: ta.bounds.Y + ta.bounds.H - 1}) },
+		"composing":    func(ta *TextArea) { ta.cursor, ta.anchor = last, last; ta.IMEPreedit("x", 1, 1) },
+		"composed": func(ta *TextArea) {
+			ta.showPreedit([]rune("x"), last)
+			ta.IMEPreedit("", 0, 0)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ta := newTextArea(t, "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n")
+			scroll := NewScroll(ta)
+			scroll.VerticalOnly = true
+			root := NewBox(Column, 0, 0).Append(scroll, true)
+			if err := (&Router{Root: root}).SetFocus(ta); err != nil {
+				t.Fatal(err)
+			}
+			layoutRoot(root, 200, 60)
+			layoutRoot(root, 200, 60)
+			if _, y := scroll.Offset(); y != 0 {
+				t.Fatalf("the area starts scrolled to %d", y)
+			}
+			move(ta)
+			layoutRoot(root, 200, 60)
+			layoutRoot(root, 200, 60)
+			if caret := ta.IMECursorRect(); caret.Y < scroll.view.Y || caret.Y+caret.H > scroll.view.Y+scroll.view.H {
+				t.Errorf("the caret at %v is not in the view %v", caret, scroll.view)
+			}
+		})
+	}
+}
+
+// A caret moved in an area without the keyboard focus scrolls nothing
+// until the area takes it.
+func TestFocusScrollsACaretMovedWithoutItIntoView(t *testing.T) {
+	ta := newTextArea(t, "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n")
+	scroll := NewScroll(ta)
+	scroll.VerticalOnly = true
+	root := NewBox(Column, 0, 0).Append(scroll, true)
+	layoutRoot(root, 200, 60)
+	ta.SetCursor(11, 0)
+	layoutRoot(root, 200, 60)
+	layoutRoot(root, 200, 60)
+	if _, y := scroll.Offset(); y != 0 {
+		t.Fatalf("a caret without the focus scrolled its area to %d", y)
+	}
+	if err := (&Router{Root: root}).SetFocus(ta); err != nil {
+		t.Fatal(err)
+	}
+	layoutRoot(root, 200, 60)
+	layoutRoot(root, 200, 60)
+	if caret := ta.IMECursorRect(); caret.Y < scroll.view.Y || caret.Y+caret.H > scroll.view.Y+scroll.view.H {
+		t.Errorf("the caret at %v is not in the view %v", caret, scroll.view)
+	}
+}
+
+// Clicking on, dragging in or composing at the text past an entry's edge pans to the
+// caret at once: under a settled tree no arrangement follows to do it.
+func TestAnEntryPansToTheCaretWithoutAnArrangement(t *testing.T) {
+	for name, move := range map[string]func(e *Entry){
+		"drag": func(e *Entry) {
+			b := e.Bounds()
+			e.DragMove(Point{X: b.X + b.W + 50, Y: b.Y + b.H/2})
+		},
+		"click": func(e *Entry) {
+			b := e.Bounds()
+			e.ClickAt(Point{X: b.X + b.W - 1, Y: b.Y + b.H/2})
+		},
+		"composing": func(e *Entry) { e.cursor, e.anchor = len(e.runes), len(e.runes); e.IMEPreedit("mm", 2, 2) },
+		"composed": func(e *Entry) {
+			e.cursor, e.anchor = len(e.runes), len(e.runes)
+			e.IMEPreedit("mm", 0, 0)
+			e.scrollX = 0
+			e.IMEPreedit("", 0, 0)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := NewEntry(TextFace{Font: goldenFace(t), Px: 14}, 80)
+			e.SetText("wide text that runs well past the edge of its entry")
+			e.MoveHome()
+			root := NewBox(Column, 0, 0).Append(e, false)
+			layoutRoot(root, 80, 40)
+			layoutRoot(root, 80, 40)
+			if e.scrollX != 0 {
+				t.Fatalf("the entry starts panned by %d", e.scrollX)
+			}
+			move(e)
+			layoutRoot(root, 80, 40)
+			inner, caret := e.innerRect(), e.IMECursorRect()
+			if e.scrollX == 0 || caret.X < inner.X || caret.X > inner.X+inner.W {
+				t.Errorf("panned by %d the caret at %v is not inside %v", e.scrollX, caret, inner)
+			}
+		})
+	}
+}
+
 func TestTextAreaKeepsTheCaretInItsScroll(t *testing.T) {
 	ta := newTextArea(t, "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12")
 	scroll := NewScroll(ta)

@@ -161,7 +161,7 @@ func (l *Label) SetText(text string) {
 		l.dropLayout()
 	}
 	if l.retexted.sh != nil {
-		l.markStale(damageState)
+		l.owePaint(damageState)
 	} else {
 		l.Invalidate()
 	}
@@ -702,7 +702,8 @@ func (l *Label) retext() {
 // run is the text shaped as the label shows it now, shaped on first
 // need after a change: a label built and its text set before a
 // container parents it styles and shapes once, under the cascade it
-// will paint with, not once alone and again in place.
+// will paint with, not once alone and again in place. A laid-out label
+// without a shape is unbounded, and its shape bounds it again (closeInk).
 func (l *Label) run() *render.ShapedText {
 	if l.shaped != nil && l.epoch == faceEpoch.Load() {
 		return l.shaped
@@ -714,6 +715,9 @@ func (l *Label) run() *render.ShapedText {
 	l.rows = [2]wrapMemo{}
 	l.shaped = face.ShapeDir(shown, px, l.effDirection(l.style(l)))
 	l.noteShaped(l.shaped)
+	if !l.inkClosed && l.arranges > 0 {
+		l.markBranchDamaged()
+	}
 	return l.shaped
 }
 

@@ -265,8 +265,8 @@ type node struct {
 	// set on a box whose children lag behind its moves (scrollshift.go),
 	// and relayout is set while the widget's own layout may have changed
 	// since it last laid its parts out whole (its measure or cascade
-	// went stale), as against arrangeStale, which a repaint below also
-	// sets.
+	// went stale), as against arrangeStale, which a scroll below or a
+	// child linked or taken also sets.
 	lazyKid  lazyState
 	lags     bool
 	relayout bool
@@ -814,7 +814,8 @@ func invalidateTree(self Widget) {
 
 // Invalidate schedules a repaint of the widget's arranged bounds. Call
 // it after any state change that alters what Paint draws. Layout is
-// untouched; mutations that change the wanted size need InvalidateLayout.
+// untouched: a change of the wanted size needs InvalidateLayout, one of
+// where Arrange puts the children Rearrange.
 func (n *node) Invalidate() { n.invalidate(damageState) }
 
 // repaint is Invalidate for a change of pixels alone, an animation's
@@ -823,25 +824,33 @@ func (n *node) repaint() { n.invalidate(damagePixels) }
 
 func (n *node) invalidate(k damageKind) {
 	n.invalid = true
-	n.markStale(k)
+	n.owePaint(k)
 }
 
-// Rearrange owes w's tree a frame that arranges it again, repainting
-// nothing by itself: what the arrangement moves or resizes owes its own
-// pixels, as a host placing w anew each frame (a panel springing to its
-// size) wants, where InvalidateLayout would repaint all of w.
+// Rearrange owes w's tree a frame that arranges w and every container
+// above it again, for state their Arrange reads and their Measure does
+// not: a split's position, a page slid to. It repaints nothing by
+// itself, what the arrangement moves or resizes owing its own pixels,
+// and measures nothing again; a change of what w asks for needs
+// InvalidateLayout, and one of what it paints Invalidate, which alone
+// arranges nothing.
 func Rearrange(w Widget) {
 	if n := nodeOf(w); n != nil {
-		n.markStale(damageState)
+		n.rearrange()
 	}
 }
 
-// markStale owes the widget's branch a damage walk and a frame without
+func (n *node) rearrange() {
+	n.markBranchStale()
+	n.owePaint(damageState)
+}
+
+// owePaint owes the widget's branch a damage walk and a frame without
 // marking its bounds: the widget names what it owes when the walk
 // takes its damage.
-func (n *node) markStale(k damageKind) {
+func (n *node) owePaint(k damageKind) {
 	checkLoop("Invalidate")
-	n.markBranchStale()
+	n.markBranchDamaged()
 	if n.unseen() {
 		return
 	}
@@ -871,11 +880,25 @@ func (n *node) invalidateRect(r render.Rect, k damageKind) {
 	}
 	st := n.rareState()
 	st.extras = append(st.extras, r)
-	n.markBranchStale()
+	n.markBranchDamaged()
 	k.mark()
 	n.markSub(k)
 }
 
+// markBranchDamaged owes the widget and everything above it the damage
+// walk, their arrangement standing.
+func (n *node) markBranchDamaged() {
+	n.damageStale = true
+	for p := n.parent; p != nil; p = parentOf(p) {
+		if a := nodeOf(p); a != nil {
+			a.damageStale, a.subDamaged = true, true
+		}
+	}
+}
+
+// markBranchStale is markBranchDamaged with the arrangement of the
+// widget and of everything above it stale too: the next frame arranges
+// them again.
 func (n *node) markBranchStale() {
 	n.arrangeStale, n.damageStale = true, true
 	for p := n.parent; p != nil; p = parentOf(p) {
@@ -924,7 +947,7 @@ func (n *node) InvalidateLayout() {
 // dropped here and up the branch, the next frame arranging it again.
 func (n *node) dropLayout() {
 	shapeGen.Add(1)
-	n.measureDirty, n.relayout = true, true
+	n.measureDirty, n.arrangeStale, n.relayout = true, true, true
 	n.dropMeasureCache()
 	n.layout.dropExpand()
 	n.markSubLayout()
@@ -937,14 +960,10 @@ func (n *node) dropLayout() {
 // cache (a Base embedder) stays dirty for good, and stopping there left
 // every cache above it stale.
 func (n *node) markSubLayout() {
-	p := n.parent
-	for p != nil {
-		s, ok := p.(interface{ markMeasureDirty() bool })
-		if !ok {
-			return
+	for p := n.parent; p != nil; p = parentOf(p) {
+		if s, ok := p.(interface{ markMeasureDirty() bool }); ok {
+			s.markMeasureDirty()
 		}
-		s.markMeasureDirty()
-		p = parentOf(p)
 	}
 }
 
@@ -1176,7 +1195,6 @@ func (n *node) Arrange(r render.Rect) {
 func (n *node) place(r render.Rect) {
 	n.bounds = r
 	if n.anims != nil {
-		n.scratch().volatility++
 		n.resumeAnimations()
 	}
 }

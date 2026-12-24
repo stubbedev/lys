@@ -11,6 +11,7 @@ import (
 // them directly.
 type Button struct {
 	node
+	last    arrangement
 	child   Widget
 	padding int
 	radius  int
@@ -66,6 +67,10 @@ func (b *Button) box(v *style.Values) cssInsets {
 // Arrange insets the child by the box inside r, the margin box; Bounds
 // records the border box.
 func (b *Button) Arrange(r render.Rect) {
+	if b.last.holds(b, r) {
+		return
+	}
+	defer b.last.begin(&b.node, r).end()
 	border, inner := boxRects(b.box(b.style(b)), r)
 	b.ArrangeRoot(border)
 	setParents(b, b.child)

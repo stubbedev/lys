@@ -85,6 +85,7 @@ const defaultRevealDuration = 200 * time.Millisecond
 // moves pixels, not input.
 type Revealer struct {
 	node
+	last       arrangement
 	child      Widget
 	transition RevealTransition
 	duration   time.Duration
@@ -555,6 +556,10 @@ func (r *Revealer) slideAxis() Axis {
 // keeps its natural extent along the slide, its leading edge on the
 // slot's growing edge.
 func (r *Revealer) Arrange(rect render.Rect) {
+	if r.last.holds(r, rect) {
+		return
+	}
+	defer r.last.begin(&r.node, rect).end()
 	r.node.Arrange(rect)
 	if r.child == nil {
 		return

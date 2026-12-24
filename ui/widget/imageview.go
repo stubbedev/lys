@@ -442,9 +442,6 @@ func (v *ImageView) Measure(axis Axis, forSize int) Sizes {
 // Arrange records the box, keeps a zoomed picture's view inside it, and
 // starts or stops an animation with visibility.
 func (v *ImageView) Arrange(r render.Rect) {
-	if animationOf(v.src) != nil {
-		v.scratch().volatility++
-	}
 	v.node.Arrange(r)
 	if !v.fit {
 		v.setView(imageViewState{zoom: v.zoom, cx: v.cx, cy: v.cy})

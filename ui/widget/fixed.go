@@ -29,6 +29,7 @@ type fixedChild struct {
 // nothing.
 type Fixed struct {
 	node
+	last  arrangement
 	child []*fixedChild
 }
 
@@ -147,6 +148,10 @@ func (f *Fixed) Measure(axis Axis, forSize int) Sizes {
 // Arrange places every child at its coordinates at its natural size,
 // relative to the container's origin.
 func (f *Fixed) Arrange(r render.Rect) {
+	if f.last.holds(f, r) {
+		return
+	}
+	defer f.last.begin(&f.node, r).end()
 	f.ArrangeRoot(r)
 	for _, c := range f.child {
 		nat := naturalChild(f, c.w)

@@ -511,7 +511,7 @@ func (e *Entry) SetReadOnly(ro bool) {
 	e.readOnly = ro
 	e.invalidateState(style.ReadOnly)
 	if ro {
-		e.clearPreedit() // no composing display on a frozen field
+		e.endPreedit() // no composing display on a frozen field
 	}
 	e.Invalidate()
 }
@@ -573,7 +573,7 @@ func (e *Entry) Undo() bool {
 	if !e.editable() {
 		return false
 	}
-	e.clearPreedit()
+	e.endPreedit()
 	return e.hist.undo(func(c stateEdit[entryState]) { e.applyEntry(c.before) })
 }
 
@@ -584,7 +584,7 @@ func (e *Entry) Redo() bool {
 	if !e.editable() {
 		return false
 	}
-	e.clearPreedit()
+	e.endPreedit()
 	return e.hist.redo(func(c stateEdit[entryState]) { e.applyEntry(c.after) })
 }
 
@@ -1496,6 +1496,7 @@ func (e *Entry) ClickAt(p Point) {
 		e.SelectAll()
 		return
 	}
+	e.panToCaret()
 	e.Invalidate()
 }
 
@@ -1514,6 +1515,7 @@ func (e *Entry) DragMove(p Point) {
 	if userSelectOf(e) == style.SelectNone {
 		e.anchor = e.cursor
 	}
+	e.panToCaret()
 	e.Invalidate()
 }
 
@@ -1607,12 +1609,14 @@ func (e *Entry) KeyAction(a KeyAction, mods Mods) {
 		e.peText = e.peText[:len(e.peText)-1]
 		e.peCur = min(e.peCur, len(e.peText))
 		if len(e.peText) == 0 {
-			e.clearPreedit()
+			e.endPreedit()
+		} else {
+			e.panToCaret()
 		}
 		return
 	}
 	// Every action except the trim above drops the composing display.
-	e.clearPreedit()
+	e.endPreedit()
 	switch a {
 	case KeyBackspace:
 		if e.editable() {

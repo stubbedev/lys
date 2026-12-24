@@ -21,18 +21,8 @@ func settleList(host *Box) {
 	}
 }
 
-type countedRow struct {
-	stub
-	arranges int
-}
-
-func (c *countedRow) Arrange(r render.Rect) {
-	c.arranges++
-	c.stub.Arrange(r)
-}
-
 func TestASettledAutosizedListStopsArranging(t *testing.T) {
-	first := &countedRow{stub: *newStub(20, 10)}
+	first := newStub(20, 10)
 	l, host := probedList(first, newStub(20, 10))
 	settleList(host)
 	if l.even.rowH != 10 {

@@ -610,9 +610,7 @@ func (l *List) place(line, at int) bool {
 		return false
 	}
 	l.shift.dy += moved
-	l.markBranchStale()
-	markDamage()
-	l.markSub(damageState)
+	l.owePaint(damageState)
 	return true
 }
 

@@ -38,6 +38,7 @@ const (
 // reach them, and they join focus traversal through Children.
 type Paned struct {
 	node
+	last     arrangement
 	axis     Axis
 	start    Widget
 	end      Widget
@@ -128,7 +129,7 @@ func (p *Paned) Position() int { return p.arranged }
 // OnPositionChanged when the arranged position moved.
 func (p *Paned) SetPosition(pos int) {
 	p.position, p.positionSet = pos, true
-	p.Invalidate()
+	p.rearrange()
 }
 
 // SetMaxPosition caps the divider at pos pixels from the start edge
@@ -235,6 +236,10 @@ func (p *Paned) paneRequest(pane Widget) Sizes { return measureChild(p, pane, p.
 // Arrange clamps the requested position, lays the panes around it, and
 // keeps the parent links current for the walks.
 func (p *Paned) Arrange(r render.Rect) {
+	if p.last.holds(p, r) {
+		return
+	}
+	defer p.last.begin(&p.node, r).end()
 	p.node.Arrange(r)
 	req := p.position
 	if start, _ := p.shown(); !p.positionSet && start != nil {

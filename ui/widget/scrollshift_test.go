@@ -448,3 +448,39 @@ func TestAScrollInARevealerMovesOnlyWhileTheRevealerRestsShown(t *testing.T) {
 		t.Errorf("a step once the revealer landed moved %+v, want the view moved up by 30", moves)
 	}
 }
+
+// A row's box the view scrolled past stands where it was arranged once
+// the view is back: it is shown there again, not left out.
+func TestARowBoxScrolledPastAndBackOwesItsRepaints(t *testing.T) {
+	col := NewBox(Column, 0, 0)
+	leaf := NewSpacer(40, 20)
+	// Unbounded ink has the scroll visit every row, culling those out
+	// of view one by one.
+	col.Append(newStub(40, 20), false)
+	col.Append(NewBox(Row, 0, 0).Append(leaf, false), false)
+	for range 200 {
+		col.Append(NewBox(Row, 0, 0).Append(NewSpacer(40, 20), false), false)
+	}
+	sc := NewScroll(col)
+	settled(t, pinAnimClock(t).still(), sc)
+	scroll := func(offset int) {
+		sc.SetOffset(0, offset)
+		layOut(sc)
+		CollectDamage(sc)
+	}
+	owed := func() int {
+		leaf.Invalidate()
+		layOut(sc)
+		rects, _ := CollectDamage(sc)
+		return DamageArea(rects)
+	}
+	scroll(2000)
+	scroll(0)
+	if got := owed(); got == 0 {
+		t.Error("a repaint of a row scrolled back into view owes nothing")
+	}
+	scroll(2000)
+	if got := owed(); got != 0 {
+		t.Errorf("a repaint of a row scrolled out of view owes %d px", got)
+	}
+}

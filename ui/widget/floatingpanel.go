@@ -58,6 +58,7 @@ var panelGripStrokes = [...]int{4, 8}
 // card its panel child, with the theme's card surface and a shadow.
 type FloatingPanel struct {
 	node
+	last   arrangement
 	panel  *Box
 	header *panelHandle
 	grip   *panelGrip
@@ -156,6 +157,10 @@ func (f *FloatingPanel) Measure(axis Axis, forSize int) Sizes {
 // within the limits and the area), centers it until placed, keeps it
 // inside the area, and pins the grip to its corner.
 func (f *FloatingPanel) Arrange(r render.Rect) {
+	if f.last.holds(f, r) {
+		return
+	}
+	defer f.last.begin(&f.node, r).end()
 	f.node.Arrange(r)
 	area := Size{W: r.W, H: r.H}
 	nat := childWithin(f, f.panel, area)
@@ -266,6 +271,7 @@ func (f *FloatingPanel) settled() {
 // header's controls stay theirs, the rest drag the panel.
 type panelHandle struct {
 	node
+	last         arrangement
 	child        Widget
 	f            *FloatingPanel
 	anchor, from Point
@@ -328,6 +334,10 @@ func (h *panelHandle) Measure(axis Axis, forSize int) Sizes {
 }
 
 func (h *panelHandle) Arrange(r render.Rect) {
+	if h.last.holds(h, r) {
+		return
+	}
+	defer h.last.begin(&h.node, r).end()
 	h.node.Arrange(r)
 	ArrangeAsChild(h.child, r)
 	setParents(h, h.child)

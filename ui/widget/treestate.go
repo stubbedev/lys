@@ -18,7 +18,10 @@ type treeState struct {
 	unculling int
 	// reading is set while a bounds read places a culled subtree: the
 	// scroll that culled it marked its move for assistive technology.
-	reading    bool
+	reading bool
+	// verifying is set while a lysdebug build arranges in full what an
+	// arrangement holds, to compare the two (verifyHeld).
+	verifying  bool
 	volatility uint64
 	stickiness uint64
 	// lazy is the pass of the Scroll laying its content out, which lazy

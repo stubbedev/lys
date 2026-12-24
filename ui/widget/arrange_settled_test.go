@@ -39,7 +39,7 @@ func TestASettledTreeArrangesNothing(t *testing.T) {
 	}
 }
 
-func TestARepaintReArrangesOnlyItsOwnBranch(t *testing.T) {
+func TestARepaintArrangesNothing(t *testing.T) {
 	face := goldenFace(t)
 	left, right := NewBox(Column, 0, 0), NewBox(Column, 0, 0)
 	changed := NewLabel(TextFace{Font: face, Px: 14}, "changed", 0)
@@ -53,9 +53,8 @@ func TestARepaintReArrangesOnlyItsOwnBranch(t *testing.T) {
 	r := render.Rect{W: 400, H: 600}
 	settleArrange(root, r)
 	changed.Invalidate()
-	n := arrangesUnder(root, func() { root.Arrange(r) })
-	if n == 0 || n > 4 {
-		t.Errorf("a repaint of one label arranged %d widgets, want its branch and the sibling box", n)
+	if n := arrangesUnder(root, func() { root.Arrange(r) }); n != 0 {
+		t.Errorf("a repaint of one label arranged %d widgets, want none", n)
 	}
 }
 
@@ -133,7 +132,8 @@ func TestASpinnerBackOnScreenResumesUnderASettledBox(t *testing.T) {
 	inner.Append(spinner, false)
 	outer := NewBox(Column, 0, 0)
 	outer.Append(inner, true)
-	unhost := Host(outer, anim.NewClock(time.Now))
+	clock := anim.NewClock(time.Now)
+	unhost := Host(outer, clock)
 	defer unhost()
 	r := render.Rect{W: 100, H: 100}
 	settleArrange(outer, r)
@@ -141,12 +141,13 @@ func TestASpinnerBackOnScreenResumesUnderASettledBox(t *testing.T) {
 		t.Fatal("the spinner never started")
 	}
 	outer.SetVisible(false)
-	spinner.spin.arranged()
+	spinner.spin.sync()
 	if spinner.spin.cancel != nil {
 		t.Fatal("the spinner kept running off screen")
 	}
 	outer.SetVisible(true)
 	outer.Arrange(r)
+	AttachAnimations(clock)
 	if spinner.spin.cancel == nil {
 		t.Error("the spinner did not resume back on screen")
 	}

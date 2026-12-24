@@ -1,12 +1,9 @@
 package widget
 
 import (
-	"slices"
-	"sync"
 	"weak"
 
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/anim"
 )
 
 type childShower interface{ showsChild(kid Widget) bool }
@@ -62,62 +59,10 @@ func sameWidget(a, b Widget) bool {
 	return a == b
 }
 
-var unseenParks = parkedUnseen{byClock: map[*anim.Clock][]weak.Pointer[node]{}}
-
-type parkedUnseen struct {
-	mu      sync.Mutex
-	byClock map[*anim.Clock][]weak.Pointer[node]
-}
-
-func (n *node) parkUnseen() {
-	c := n.AnimationClock()
-	if c == nil {
-		return
-	}
-	wp := weak.Make(n)
-	unseenParks.mu.Lock()
-	defer unseenParks.mu.Unlock()
-	if !slices.Contains(unseenParks.byClock[c], wp) {
-		unseenParks.byClock[c] = append(unseenParks.byClock[c], wp)
-	}
-}
-
-func (p *parkedUnseen) wake(clock *anim.Clock) {
-	p.mu.Lock()
-	parked := p.byClock[clock]
-	delete(p.byClock, clock)
-	p.mu.Unlock()
-	if len(parked) == 0 {
-		return
-	}
-	kept := parked[:0]
-	var due []*node
-	for _, wp := range parked {
-		n := wp.Value()
-		switch {
-		case n == nil || n.self == nil || n.AnimationClock() != clock:
-		case onScreen(n.self):
-			due = append(due, n)
-		default:
-			kept = append(kept, wp)
-		}
-	}
-	clear(parked[len(kept):])
-	if len(kept) > 0 {
-		p.mu.Lock()
-		p.byClock[clock] = append(kept, p.byClock[clock]...)
-		p.mu.Unlock()
-	}
-	for _, n := range due {
-		n.wakeSeen()
-	}
-}
-
-func (p *parkedUnseen) dropClock(c *anim.Clock) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	delete(p.byClock, c)
-}
+// parkUnseen has the widget's looping animation, stopped as nothing
+// shows it, resume (wakeSeen) once a host's tree shows the widget
+// (AttachAnimations), whichever host and tree that is by then.
+func (n *node) parkUnseen() { ensureTop(topKey(n)).park(weak.Make(n)) }
 
 func (n *node) wakeSeen() {
 	if n.anims != nil {

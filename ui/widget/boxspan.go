@@ -78,6 +78,19 @@ func (b *Box) noteKidInk(kid *node) {
 	}
 }
 
+// renoteKidInk takes the span's reach from the ink its kids have now,
+// none of it unbounded any more.
+func (b *Box) renoteKidInk() {
+	s := &b.span
+	if !s.ordered {
+		return
+	}
+	s.reach, s.open = 0, false
+	for _, k := range s.kids {
+		s.note(nodeOf(b.child[k].w))
+	}
+}
+
 func (s *boxSpan) note(n *node) {
 	switch {
 	case !n.slotSet || n.inkHidden():
@@ -91,8 +104,12 @@ func (s *boxSpan) note(n *node) {
 }
 
 // inkNoter is a container that keeps what its children's ink reaches:
-// bubbleInk tells it each child whose ink settled anew.
-type inkNoter interface{ noteKidInk(kid *node) }
+// bubbleInk tells it each child whose ink settled anew, and foldKidsInk
+// to take them all again.
+type inkNoter interface {
+	noteKidInk(kid *node)
+	renoteKidInk()
+}
 
 func noteKidInk(p Widget, kid *node) {
 	if s, ok := p.(inkNoter); ok {

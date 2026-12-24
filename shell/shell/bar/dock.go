@@ -490,6 +490,8 @@ func (d *dock) syncHidden() { d.hide.sync() }
 func (d *dock) applyHidden(hide bool) {
 	if hide {
 		d.rects.release()
+	} else {
+		widget.Rearrange(d.panel)
 	}
 	d.slide.apply(hide)
 }

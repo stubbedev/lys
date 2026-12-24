@@ -34,6 +34,7 @@ const (
 type Expander struct {
 	hoverAt Point
 	node
+	last   arrangement
 	face   render.Font
 	title  string
 	sizePx float64
@@ -223,6 +224,10 @@ func (e *Expander) target() float64 {
 // went off screen (a hidden widget holds no timer; the state keeps
 // whatever it reached).
 func (e *Expander) Arrange(r render.Rect) {
+	if e.last.holds(e, r) {
+		return
+	}
+	defer e.last.begin(&e.node, r).end()
 	e.node.Arrange(r)
 	if r.Empty() {
 		if e.cancel != nil {

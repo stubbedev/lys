@@ -306,6 +306,9 @@ func (c *DamageCollector) collectInto(w Widget) render.Rect {
 			bbox = bbox.Union(kb)
 		}
 	})
+	if n != nil && !n.inkClosed && n.arranges > 0 {
+		n.closeInk()
+	}
 	return bbox
 }
 

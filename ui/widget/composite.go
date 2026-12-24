@@ -14,6 +14,7 @@ import (
 // rest, so the delegation exists exactly once.
 type composite struct {
 	node
+	last arrangement
 	self Widget
 	root Widget
 	// fixedWidth, when positive, pins the width (table cells that must
@@ -106,6 +107,10 @@ func (c *composite) Measure(axis Axis, forSize int) Sizes {
 // Arrange lays the root over the content box, as its parent: inside
 // its margins and held to its CSS sizes, matching Measure.
 func (c *composite) Arrange(r render.Rect) {
+	if c.last.holds(c, r) {
+		return
+	}
+	defer c.last.begin(&c.node, r).end()
 	c.node.Arrange(r)
 	setParents(c.self, c.root)
 	arrangeChild(c.root, c.insets().outer().Shrink(r))

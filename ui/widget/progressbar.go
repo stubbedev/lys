@@ -124,7 +124,7 @@ func (p *ProgressBar) Measure(axis Axis, forSize int) Sizes { return p.measureMe
 // Arrange lays the bar out and syncs the pulse with visibility.
 func (p *ProgressBar) Arrange(r render.Rect) {
 	p.meter.Arrange(r)
-	p.pulse.arranged()
+	p.pulse.sync()
 }
 
 func (p *ProgressBar) resumeSeen() { p.pulse.sync() }

@@ -19,10 +19,28 @@ func SetDeviceScale(root Widget, scale render.DeviceScale) {
 		return
 	}
 	n.setDeviceScale(frac)
+	if n.arranges > 0 {
+		rearrangeTree(root)
+	}
 	if frac == 0 {
 		return
 	}
 	prepareShown(root, frac)
+}
+
+// rearrangeTree has the next frame arrange every widget of root's tree
+// again: the grid a scroll and a clamp place their content on follows
+// the device scale.
+func rearrangeTree(root Widget) {
+	withKidStack(func(s *kidStack) { staleBelow(s, root) })
+	Rearrange(root)
+}
+
+func staleBelow(s *kidStack, w Widget) {
+	if n := nodeOf(w); n != nil {
+		n.arrangeStale = true
+	}
+	s.each(func(kids []Widget) []Widget { return appendStyleKids(w, kids) }, func(k Widget) { staleBelow(s, k) })
 }
 
 // prepareShown prepares the icons of w's tree for frac, leaving out every

@@ -38,6 +38,7 @@ func (n *node) SetLayoutMotion(m LayoutMotion) {
 	if b, ok := n.parent.(interface{ dropSpan() }); ok {
 		b.dropSpan()
 	}
+	n.rearrange()
 	n.Invalidate()
 }
 
@@ -128,6 +129,7 @@ func (n *node) moving(w Widget) bool {
 		if mo := n.motion(); mo != nil {
 			mo.spring.Stop()
 			n.setMotion(nil)
+			n.resettleInk()
 		}
 		return false
 	}

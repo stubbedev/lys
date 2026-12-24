@@ -67,6 +67,7 @@ func (b *Box) endDeparture(d *departure) {
 		n.setDepartingFrom(nil)
 	}
 	clearParents(d.w)
+	b.rearrange()
 }
 
 // endDepartureOf ends the departure of the widget behind n: it is

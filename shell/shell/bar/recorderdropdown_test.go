@@ -86,6 +86,9 @@ func TestWebcamPreviewDrag(t *testing.T) {
 	if x, y := p.percent(); x != 50 || y != 0 {
 		t.Errorf("place/percent round trip = %d,%d", x, y)
 	}
+	if at := p.cam.Bounds().X; at != 100+int(margin+tw/2) {
+		t.Errorf("the placed frame stands at x=%d, want %d", at, 100+int(margin+tw/2))
+	}
 }
 
 // configLog records ModuleContext.WriteConfig writes at once, and refuses

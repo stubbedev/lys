@@ -282,6 +282,7 @@ func (r *searchResults) show(hits []settingEntry) {
 	r.hits = hits
 	r.bindTo(min(r.bound, len(hits)))
 	r.SetOffset(0, 0)
+	widget.Rearrange(r)
 }
 
 // close lets the rows go: the search closed.
