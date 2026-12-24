@@ -29,17 +29,23 @@ func serveStreams(t *testing.T, answer func(stream int) string) (*Client, *strea
 		mu    sync.Mutex
 		asked int
 	)
-	c := listen(t, func(p *peer) {
-		p.read()
+	answered := func(p *peer) bool {
 		mu.Lock()
+		defer mu.Unlock()
 		reply := answer(asked)
 		asked++
-		mu.Unlock()
 		if reply == "" {
-			return
+			return false
 		}
 		p.send(reply)
 		s.opened <- p
+		return true
+	}
+	c := listen(t, func(p *peer) {
+		p.read()
+		if !answered(p) {
+			return
+		}
 		select {
 		case <-s.hang:
 		case <-waitClosed(p):
