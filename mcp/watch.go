@@ -9,13 +9,11 @@ import (
 )
 
 // WatchSettings calls reload whenever one of paths is made, removed or
-// closed after writing, and when it cannot tell whether one was.
+// closed after writing and then quiet for every, and when it cannot tell
+// whether one was.
 func WatchSettings(ctx context.Context, logger Logger, paths []string, every time.Duration, reload func()) {
 	if len(paths) == 0 {
 		return
-	}
-	if every <= 0 {
-		every = 500 * time.Millisecond
 	}
 	patterns := make([]string, len(paths))
 	for i, p := range paths {
