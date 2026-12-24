@@ -316,6 +316,7 @@ func TestAPictureIsShownWhereTheHTMLNamesItsLocation(t *testing.T) {
 		"both relative":                {`<img src="a.png">`, "", "a.png", true},
 		"relative to a base element":   {`<base href="https://x.example/e/"><img src="a.png">`, "", "https://x.example/e/a.png", true},
 		"a style":                      {`<p style="background:url(a.png)">x</p>`, "", "a.png", true},
+		"a cell's background":          {`<table><tr><td background="a.png">x</table>`, "", "a.png", true},
 		"another address":              {`<img src="https://x.example/b.png">`, "", "https://x.example/a.png", false},
 		"a location that is no URL":    {`<img src="a.png">`, "", "%zz", false},
 		"a picture without a location": {`<img src="a.png">`, "https://x.example/p.html", "", false},
@@ -330,6 +331,35 @@ func TestAPictureIsShownWhereTheHTMLNamesItsLocation(t *testing.T) {
 		}
 		if c.shown && len(d.Remote) != 0 {
 			t.Errorf("%s: %q is to be fetched, though the message has it", name, d.Remote)
+		}
+	}
+}
+
+func TestABackgroundAttributeNamesNothingButAPictureOfTheMessage(t *testing.T) {
+	const tracker = "https://track.example/bg.png"
+	for address, remote := range map[string][]string{
+		tracker:                        {tracker},
+		"//track.example/bg.png":       {tracker},
+		urischeme.AnyFile + "/etc/x":   nil,
+		"javascript:steal()":           nil,
+		"x);background:url(" + tracker: nil,
+	} {
+		for _, element := range []string{"table", "tr", "td", "body"} {
+			html := `<table><tr><td>x</table>`
+			if element == "body" {
+				html = "<body>x"
+			}
+			html = strings.Replace(html, "<"+element, "<"+element+` background="`+address+`"`, 1)
+			d, err := Show([]byte("Content-Type: text/html\r\n\r\n"+html), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s := readShown(t, d); strings.Contains(s.html, "background") {
+				t.Errorf("%s of <%s> is shown in %s", address, element, s.html)
+			}
+			if !slices.Equal(d.Remote, remote) {
+				t.Errorf("%s of <%s> asks for %q, want %q", address, element, d.Remote, remote)
+			}
 		}
 	}
 }

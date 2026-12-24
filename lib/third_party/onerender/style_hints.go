@@ -123,18 +123,6 @@ func setBorderAll(st *Style, w float64, style BorderStyle, c *Color) {
 	}
 }
 
-// tableAncestor returns the table element a cell, row or group belongs to.
-func tableAncestor(n onehtml.Node) (onehtml.Node, bool) {
-	p := n.Parent()
-	for i := 0; i < 4 && p.Valid(); i++ {
-		if p.Is("table") {
-			return p, true
-		}
-		p = p.Parent()
-	}
-	return onehtml.Node{}, false
-}
-
 // hintBorderAttr reads a table's border attribute: whether it sets a border
 // and its width in px. An empty or malformed value means 1 (observed in
 // browsers).
@@ -204,9 +192,11 @@ func applyHints(st *Style, n onehtml.Node, styles *onehtml.Styles, dpr float64) 
 				}
 			}
 		}
-		if v, ok := n.Get("size"); ok && !authorSets(styles, n, propIs("height")) {
-			if px, _, ok := hintDimension(v); ok && px > 1 {
+		if v, ok := n.Get("size"); ok {
+			if px, _, ok := hintDimension(v); ok && px > 1 && !authorSets(styles, n, propIs("height")) {
 				st.Height = PxLength(px - 2) // the two borders make up the rest
+			} else if ok && px <= 1 && !authorSets(styles, n, propPrefix("border")) {
+				st.BorderWidth[EdgeBottom] = 0
 			}
 		}
 		if v, ok := n.Get("align"); ok && !authorSets(styles, n, propPrefix("margin")) {
@@ -225,11 +215,11 @@ func applyHints(st *Style, n onehtml.Node, styles *onehtml.Styles, dpr float64) 
 				st.Table.SpacingH, st.Table.SpacingV = px, px
 			}
 		}
-		if w, ok := hintBorderAttr(n); ok && !authorSets(styles, n, propPrefix("border", "border-spacing", "border-collapse", "border-image")) {
+		if w, ok := hintBorderAttr(n); ok && !n.PlainBorders() && !authorSets(styles, n, propPrefix("border", "border-spacing", "border-collapse", "border-image")) {
 			setBorderAll(st, snapBorder(float64(w), dpr), BorderOutset, &hintGray)
 		}
 	case "td", "th":
-		t, ok := tableAncestor(n)
+		t, ok := n.Table()
 		if !ok {
 			return
 		}
@@ -244,7 +234,7 @@ func applyHints(st *Style, n onehtml.Node, styles *onehtml.Styles, dpr float64) 
 				}
 			}
 		}
-		if w, ok := hintBorderAttr(t); ok {
+		if w, ok := hintBorderAttr(t); ok && !t.PlainBorders() {
 			// The cell's border comes from the table's border attribute on
 			// each side the author's rules leave alone; a zero border
 			// attribute gives the cells none.

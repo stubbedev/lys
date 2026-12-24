@@ -57,3 +57,13 @@ list; declared properties sort without reflection.
 `cascade_pseudo.go`: a document no rule of which styles a
 `::scroll-button()` asks the cascade for none, and a pseudo-element's
 name list is not allocated per element.
+
+### The table and rule attributes of old mail
+
+`cascade_hints.go`: `background` on the body and the parts of a table,
+`bordercolor` on a table and `color` and `noshade` on a rule are
+presentational hints as HTML's "Rendering" has them, and the cells of a
+table with a `bordercolor` have plain lines of its colour, as browsers
+draw them (#1182). `Node.Table` and `Node.PlainBorders` say so to
+`onerender`; `restyle.go` restyles the cells when either attribute
+changes.

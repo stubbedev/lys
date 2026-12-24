@@ -14,12 +14,13 @@ import (
 // the ones that matter for computed values of common pages are mapped:
 //
 //   - bgcolor on body, table parts and marquee; text and link on body;
-//   - color, face and size on font;
+//   - background on body and table parts, bordercolor on table;
+//   - color, face and size on font; color and noshade on hr;
 //   - width and height on img, video, canvas, iframe, embed, object, table, td and th;
 //   - nowrap on td and th.
 //
-// Hints that need layout or urls (background, border, cellpadding, hspace) are
-// left out. align and valign are in the user agent style sheet already.
+// Hints that need layout (border, cellpadding, hspace) are left out. align and
+// valign are in the user agent style sheet already.
 func hints(n Node, add func(prop, val string)) {
 	d := n.doc
 	r := n.rec()
@@ -29,10 +30,15 @@ func hints(n Node, add func(prop, val string)) {
 	}
 	name := d.atomString(r.name)
 	get := func(a string) (string, bool) { return n.Get(a) }
-	color := func(attr, prop string) {
+	addAll := func(props []string, val string) {
+		for _, prop := range props {
+			add(prop, val)
+		}
+	}
+	color := func(attr string, props ...string) {
 		if v, ok := get(attr); ok {
 			if c, ok := legacyColor(v); ok {
-				add(prop, c)
+				addAll(props, c)
 			}
 		}
 	}
@@ -43,8 +49,35 @@ func hints(n Node, add func(prop, val string)) {
 	case "table", "thead", "tbody", "tfoot", "tr", "td", "th", "marquee":
 		color("bgcolor", "background-color")
 	}
-	if name == "table" {
+	switch name {
+	case "body", "table", "thead", "tbody", "tfoot", "tr", "td", "th":
+		if v, ok := get("background"); ok && strings.TrimSpace(v) != "" {
+			add("background-image", "url("+css.SerializeString(strings.TrimSpace(v))+")")
+		}
+	}
+	switch name {
+	case "table":
 		tableBorderHints(n, add)
+		color("bordercolor", borderColors[:]...)
+		if n.PlainBorders() && !n.Has("frame") {
+			addAll(borderStyles[:], "solid")
+		}
+	case "td", "th":
+		if t, ok := n.Table(); ok && t.PlainBorders() {
+			addAll(borderColors[:], "inherit")
+			if !t.Has("rules") {
+				addAll(borderStyles[:], "solid")
+			}
+		}
+	case "hr":
+		// A coloured or unshaded rule is a bar of one colour (observed in
+		// browsers; the border styles come from the user agent sheet).
+		painted := append(borderColors[:], "background-color")
+		if _, ok := get("color"); ok {
+			color("color", append(painted, "color")...)
+		} else if _, ok := get("noshade"); ok {
+			addAll(painted, "gray")
+		}
 	}
 	switch name {
 	case "font":
@@ -85,6 +118,35 @@ func hints(n Node, add func(prop, val string)) {
 		}
 	}
 }
+
+// PlainBorders reports whether a table with a border attribute has a
+// bordercolor too: its borders and its cells' are then plain lines of that
+// colour, not raised and sunken grey ones (observed in browsers).
+func (n Node) PlainBorders() bool {
+	v, ok := n.Get("border")
+	if c, _ := n.Get("bordercolor"); !ok || c == "" {
+		return false
+	}
+	w, ok := nonNegativeInteger(v)
+	return !ok || w != "0"
+}
+
+// Table returns the table element a cell, row or row group belongs to.
+func (n Node) Table() (Node, bool) {
+	p := n.Parent()
+	for i := 0; i < 4 && p.Valid(); i++ {
+		if p.Is("table") {
+			return p, true
+		}
+		p = p.Parent()
+	}
+	return Node{}, false
+}
+
+var (
+	borderColors = [...]string{"border-top-color", "border-right-color", "border-bottom-color", "border-left-color"}
+	borderStyles = [...]string{"border-top-style", "border-right-style", "border-bottom-style", "border-left-style"}
+)
 
 // tableBorderHints maps a table's border attribute to the four border widths:
 // a non-negative integer in pixels, or 1px when the attribute is present and

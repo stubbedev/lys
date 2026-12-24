@@ -232,3 +232,9 @@ height of 100% read.
 and `fontface.go` (`parseHexRune`): a number stored in an `int32` is
 parsed with that bit size, so a value out of its range is rejected
 instead of wrapping around.
+
+### Borders of a table with a bordercolor
+
+`style_hints.go`: a table with a `bordercolor` keeps the plain borders
+its hints gave it, where a `border` attribute alone is drawn raised and
+sunken in grey, and a rule of `size=1` is one line (#1182).

@@ -232,8 +232,8 @@ func (p *Page) finalKey(n onehtml.Node, cid uint32, parent NodeID) bool {
 	}
 	if name == "td" || name == "th" {
 		kb = append(kb, 2)
-		if t, ok := tableAncestor(n); ok {
-			for _, an := range [...]string{"cellpadding", "border"} {
+		if t, ok := n.Table(); ok {
+			for _, an := range [...]string{"cellpadding", "border", "bordercolor"} {
 				if v, ok := t.Get(an); ok {
 					kb = append(kb, 0)
 					kb = append(kb, an...)

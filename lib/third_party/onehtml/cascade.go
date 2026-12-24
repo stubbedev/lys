@@ -836,10 +836,11 @@ func (e *engine) inlineEntries(n Node, out []sentry, ctxNormal, ctxImportant int
 
 // hintEntries adds the declarations that presentational attributes stand for
 // (HTML, "Rendering": the presentational hints). They are author-level, below
-// every author rule, and have no specificity.
+// every author rule, and have no specificity. A table's stand for some on its
+// cells too.
 func (e *engine) hintEntries(n Node, out []sentry) []sentry {
 	r := n.rec()
-	if (r.ns != HTML && r.ns != SVG) || r.nattr == 0 {
+	if (r.ns != HTML && r.ns != SVG) || r.nattr == 0 && !n.Is("td") && !n.Is("th") {
 		return out
 	}
 	hints(n, func(prop, val string) {
