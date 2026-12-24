@@ -34,7 +34,7 @@ func (s laidSource) loaded(doc *onehtml.Document, v Viewport) (*onerender.Page, 
 	}
 	o := s.options
 	o.Fonts = set
-	o.Width, o.Height, o.DevicePixelRatio = v.Width, v.tileCSS(), v.DPR
+	o.Width, o.Height, o.DevicePixelRatio = v.Width, viewHeight, v.DPR
 	page := onerender.NewPage(o)
 	if err := page.LoadDocument(doc, onehtml.WithUserStylesheet(s.look.style())); err != nil {
 		return nil, fmt.Errorf("htmlview: loading the document at %+v: %w", v, err)
@@ -77,7 +77,7 @@ func (l *layout) lay(ctx context.Context, laid Viewport) error {
 		return nil
 	}
 	l.page.ReleaseLayout()
-	l.page.Resize(laid.Width, l.at.tileCSS(), l.at.DPR)
+	l.page.Resize(laid.Width, viewHeight, l.at.DPR)
 	l.passes++
 	if err := l.page.LayoutContext(ctx); err != nil {
 		return fmt.Errorf("htmlview: laying the document out at %+v: %w", laid, err)
@@ -86,7 +86,7 @@ func (l *layout) lay(ctx context.Context, laid Viewport) error {
 }
 
 // media is the state of the page's rules in the viewport.
-func (v Viewport) media(page *onerender.Page) string { return page.MediaState(v.Width, v.tileCSS()) }
+func (v Viewport) media(page *onerender.Page) string { return page.MediaState(v.Width, viewHeight) }
 
 // dress gives the document a page for at in colours that read on its paper:
 // the page it has, unless that does not serve there (serves). The colours are

@@ -568,7 +568,7 @@ func (p *Page) ScrollTo(id NodeID, x, y float64) bool {
 func (p *Page) scrollToRaw(id NodeID, x, y float64) bool {
 	p.Layout()
 	f := p.boxFragment(id)
-	if f == nil || f.scr == nil {
+	if f == nil || f.scr == nil || p.opts.Whole && id == p.tree.root {
 		return false
 	}
 	ox, oy := p.scrollOf(id, f.scr)

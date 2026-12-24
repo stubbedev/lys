@@ -51,6 +51,12 @@ type Options struct {
 	// style shows at once, whatever transition it names, and no animation
 	// runs.
 	NoMotion bool
+	// Whole says that the host shows the page whole, as a mail reader does a
+	// message, and not through a viewport that moves over it: the viewport
+	// neither scrolls nor bounds hit testing, a box whose position is fixed or
+	// sticky stays where the flow puts it, and a fixed background moves with
+	// its box. The viewport's size is what lengths and media queries read.
+	Whole bool
 	// NoUserAgentStyles lays the document out without the user-agent style
 	// sheet.
 	NoUserAgentStyles bool
@@ -887,7 +893,7 @@ func (p *Page) syncPseudos(id NodeID, n onehtml.Node) {
 		var pcs *onehtml.ComputedStyle
 		if cs := p.styles.PseudoStyle(n, k.name); cs != nil && p.pseudoShows(k.which, cs, ost) {
 			pcs = cs
-			ps = ComputedFrom(cs, p.opts.DevicePixelRatio)
+			ps = p.computedFrom(cs)
 			// A generated box is in the language of its originating element
 			// (HTML: lang applies to the element's content), so its text shapes
 			// together with the element's own text.

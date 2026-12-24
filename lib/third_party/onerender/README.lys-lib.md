@@ -202,8 +202,8 @@ pointer lost them too (#1201). A new size now lays the page out, and
 cascades it only where a rule or a length reads the difference: the
 document's `@media` conditions are asked one by one, and
 `Page.ViewportState` names their answers, so a host knows which sizes share
-their styles; `Page.MediaState` names them alone. A new device pixel ratio loads the document again under the
-options it had.
+their styles; `Page.MediaState` names them alone. A new device pixel ratio loads the
+document again under the options it had.
 `text.go`: the shaped text of the last two layouts is kept however long it
 is, not 65536 glyphs in texts of 512 bytes, so a new width shapes nothing
 again. `page.go`: `Page.ReleaseWorkspace` lets go of that, and of the working
@@ -214,6 +214,17 @@ another scale than it is laid out for.
 `anim_engine.go`, `page_sync.go`, `page.go`: with `Options.NoMotion` a
 changed style shows at once and nothing animates, for a host that never
 moves the clock, where a transition stayed at its start for ever.
+
+### A page shown whole
+
+`page.go`, `style.go`, `scroll.go`, `hit.go`: `Options.Whole` is for a host
+that shows all of a page, not a viewport that moves over it, as a mail reader
+does (#1185). Nothing is held in place there: a fixed or sticky box is a
+relative one without offsets, a fixed background moves with its box, the root
+does not scroll and a point below the viewport hits what is drawn there.
+`paint.go`: `PaintOptions.Part` paints any part of a page without scrolling it
+there, so what a host draws at a time is no longer the viewport that `vh` and a
+height of 100% read.
 
 ### Integers parsed at the width they are stored in
 

@@ -81,7 +81,7 @@ func (l *layout) fit(ctx context.Context, at Viewport) error {
 // state names what the width the content needs at a viewport depends on: what
 // the document's styles read of it, and which pictures are fitted.
 func (l *layout) state(at Viewport) string {
-	return fmt.Sprint(l.page.ViewportState(at.Width, at.tileCSS()), " ", len(l.wide(at)))
+	return fmt.Sprint(l.page.ViewportState(at.Width, viewHeight), " ", len(l.wide(at)))
 }
 
 // wide are the pictures too wide for the viewport at.

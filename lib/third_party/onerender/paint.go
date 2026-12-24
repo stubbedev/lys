@@ -25,6 +25,11 @@ type PaintOptions struct {
 	Tags bool
 	// Selection is how the document selection is painted.
 	Selection SelectionPaint
+	// Part, when it has a size, is the part of the page to paint, in CSS px
+	// from the viewport's top left and as far outside it as asked: its own top
+	// left is the origin of the list, in which nothing outside it need be. The
+	// default is the viewport.
+	Part Rect
 	// DevicePixelRatio, when set, is the device pixels per CSS px the list is
 	// made for in place of the page's own: what the page is drawn at when it
 	// is drawn smaller or larger than it was laid out for.
@@ -163,6 +168,9 @@ type painter struct {
 	base *scopeNode
 	vpW  float64
 	vpH  float64
+	// part is the part of the page painted ([PaintOptions.Part]), and sx, sy
+	// where its top left lies in the document.
+	part Rect
 	sx   float64
 	sy   float64
 	used map[ItemID]struct{}
@@ -292,7 +300,7 @@ func (p *Page) PaintContext(ctx context.Context, l *DisplayList, opts PaintOptio
 	if p.ppool == nil {
 		p.ppool = &paintPool{}
 	}
-	q := &painter{p: p, l: l, dpr: p.opts.DevicePixelRatio, tags: opts.Tags, sel: opts.Selection, pool: p.ppool, ctx: ctx}
+	q := &painter{p: p, l: l, part: opts.Part, dpr: p.opts.DevicePixelRatio, tags: opts.Tags, sel: opts.Selection, pool: p.ppool, ctx: ctx}
 	if opts.DevicePixelRatio > 0 {
 		q.dpr = opts.DevicePixelRatio
 	}
@@ -323,7 +331,7 @@ func (p *Page) paintBody(q *painter, popup bool) {
 	n := p.tree.Len() + 1
 	q.pool.begin(q, n)
 	q.vpW, q.vpH = p.opts.Width, p.opts.Height
-	q.sx, q.sy = p.scrollX, p.scrollY
+	q.sx, q.sy = p.scrollX+q.part.X, p.scrollY+q.part.Y
 	// The root element's opacity, filter, clip and mask apply to the canvas background
 	// too (Compositing 1 section 3.1, page backdrop), so the canvas is then
 	// painted inside the root's effect scopes.
@@ -332,7 +340,7 @@ func (p *Page) paintBody(q *painter, popup bool) {
 	if !q.canvasInRoot {
 		q.paintCanvas()
 	}
-	q.paintContext(p.root, 0, 0, nil)
+	q.paintContext(p.root, -q.part.X, -q.part.Y, nil)
 	for len(q.open) > 0 {
 		q.popOpen()
 	}
@@ -522,12 +530,12 @@ func (q *painter) paintCanvas() {
 	q.paintCanvasIn(Rect{-q.sx, -q.sy, w, h})
 }
 
-// canvasExtent is how far the canvas background reaches: the viewport, or the
-// document when it is larger. The document's extent is the scrollable
+// canvasExtent is how far the canvas background reaches: the viewport and the
+// part painted, or the document when it is larger. The document's extent is the scrollable
 // overflow of the root unless the fragment index (built by queries) knows
 // better.
 func (q *painter) canvasExtent() (w, h float64) {
-	w, h = math.Max(q.vpW, q.p.docW), math.Max(q.vpH, q.p.docH)
+	w, h = max(q.vpW, q.p.docW, q.sx+q.part.W), max(q.vpH, q.p.docH, q.sy+q.part.H)
 	if r := q.p.root; r != nil && r.scr != nil {
 		w, h = math.Max(w, r.scr.sw), math.Max(h, r.scr.sh)
 	}

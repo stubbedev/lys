@@ -56,10 +56,10 @@ func (p *Page) syncRangeParts(id NodeID, c *ctl) {
 	style := func(name string) (*Style, string) {
 		if n.Valid() && p.styles != nil {
 			if std := p.styles.PseudoStyle(n, strings.TrimPrefix(strings.Replace(name, "runnable-", "", 1), "-webkit-")); std != nil && hasAuthorDecl(std) {
-				return ComputedFrom(std, p.opts.DevicePixelRatio), std.Get("appearance")
+				return p.computedFrom(std), std.Get("appearance")
 			}
 			if cs := p.styles.PseudoStyle(n, name); cs != nil {
-				return ComputedFrom(cs, p.opts.DevicePixelRatio), cs.Get("appearance")
+				return p.computedFrom(cs), cs.Get("appearance")
 			}
 		}
 		return inheritedStyle(parent), "none"
@@ -122,7 +122,7 @@ func (p *Page) syncRangeParts(id NodeID, c *ctl) {
 		if cs := p.styles.PseudoStyle(n, "slider-fill"); cs != nil && hasAuthorDecl(cs) {
 			// ::slider-fill covers the track from its start to the middle of
 			// the thumb (CSS Pseudo-Elements 4 section 4.5).
-			fst = ComputedFrom(cs, p.opts.DevicePixelRatio)
+			fst = p.computedFrom(cs)
 			fst.Display, fst.Position = DisplayBlock, PositionAbsolute
 			fst.Inset[EdgeTop], fst.Inset[EdgeBottom], fst.Inset[EdgeLeft] = PxLength(0), PxLength(0), PxLength(0)
 			fst.Inset[EdgeRight] = Length{}

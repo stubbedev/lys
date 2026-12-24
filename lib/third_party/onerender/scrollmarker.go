@@ -48,7 +48,7 @@ func (p *Page) syncScrollMarkerPseudos(id NodeID, n onehtml.Node, ost *Style) {
 	var gs *Style
 	if made {
 		if pcs := p.styles.PseudoStyle(n, "scroll-marker-group"); pcs != nil {
-			gs = ComputedFrom(pcs, p.opts.DevicePixelRatio)
+			gs = p.computedFrom(pcs)
 			parseGridStyle(gs, pcs, nil, onehtml.Node{}, unitCtx{fs: gs.FontSize, rootFs: 16, vw: p.opts.Width, vh: p.opts.Height})
 		} else {
 			gs = NewStyle()
@@ -71,7 +71,7 @@ func (p *Page) syncScrollMarkerPseudos(id NodeID, n onehtml.Node, ost *Style) {
 	}
 	var ms *Style
 	if pcs := p.styles.PseudoStyle(n, "scroll-marker"); pcs != nil && generates(pcs.Get("content")) {
-		ms = ComputedFrom(pcs, p.opts.DevicePixelRatio)
+		ms = p.computedFrom(pcs)
 		parseGridStyle(ms, pcs, nil, onehtml.Node{}, unitCtx{fs: ms.FontSize, rootFs: 16, vw: p.opts.Width, vh: p.opts.Height})
 		if ms.Display == DisplayInline {
 			ms.Display = DisplayInlineBlock

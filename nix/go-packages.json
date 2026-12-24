@@ -2835,6 +2835,7 @@
       "image/gif",
       "image/jpeg",
       "image/png",
+      "runtime",
       "testing"
     ]
   },

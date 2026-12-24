@@ -5,12 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/color"
 	"math"
 
 	"github.com/stubbedev/memory-go"
 
-	"github.com/stubbedev/lys/desktop/offheap"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/onehtml"
 	"github.com/stubbedev/lys/lib/third_party/onerender"
@@ -18,9 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/xcursor"
 )
 
-// tileRows is how many device pixel rows one cached tile holds. The
-// page's viewport is one tile large, so a tile is one paint of the page
-// scrolled to it.
+// tileRows is how many device pixel rows one cached tile holds.
 const tileRows = 1024
 
 // encoding is the encoding of every Source's HTML.
@@ -65,8 +61,10 @@ func (v Viewport) valid() bool {
 	return v.Width > 0 && v.DPR > 0 && !math.IsInf(v.Width, 0) && !math.IsInf(v.DPR, 0) && v.LeastZoom >= 0 && v.LeastZoom <= 1
 }
 
-// tileCSS is a tile's height in CSS px.
-func (v Viewport) tileCSS() float64 { return tileRows / v.DPR }
+// viewHeight is the height, in CSS px, of the viewport a document is laid out
+// in, whatever the display's scale: 100vh and a height of 100%. A message is as
+// tall as its content and is read in no window of its own, so it is little.
+const viewHeight = 100
 
 // deviceWidth is a tile's width, the viewport's, in device pixels.
 func (v Viewport) deviceWidth() int { return int(math.Ceil(v.Width * v.DPR)) }
@@ -101,9 +99,6 @@ type Document struct {
 	mem      *memory.Shared
 	tiles    map[place]*tile
 	spare    []*tile
-	shift    *image.NRGBA
-	scrolled offset
-	shiftMem memory.Slice[byte]
 	sel      selecting
 	pictures *pictures
 	news     *news
@@ -124,7 +119,7 @@ func Prepare(ctx context.Context, src Source, host Host, at Viewport) (*Document
 	pictures := newPictures(host.Memory)
 	source := laidSource{
 		doc: doc, look: src.Look, fonts: host.Fonts.set, pictures: pictures,
-		options: onerender.Options{Resources: resolver(src.Resources), Pictures: pictures.open, DarkScheme: src.Look.Dark, WordClaim: wordClaim, HostCanvas: true, HostControls: true, NoMotion: true},
+		options: onerender.Options{Resources: resolver(src.Resources), Pictures: pictures.open, DarkScheme: src.Look.Dark, WordClaim: wordClaim, HostCanvas: true, HostControls: true, NoMotion: true, Whole: true},
 	}
 	d := &Document{layout: &layout{source: source}, mem: host.Memory, tiles: map[place]*tile{}, pictures: pictures, news: pictures.bench.news, asked: at}
 	if err := d.fit(ctx, at); err != nil {
@@ -145,8 +140,7 @@ func (d *Document) restart() error {
 		errs = append(errs, d.letGo(t))
 		delete(d.tiles, k)
 	}
-	d.sel.texts, d.scrolled = nil, offset{}
-	d.page.SetScroll(0, 0)
+	d.sel.texts = nil
 	return errors.Join(errs...)
 }
 
@@ -206,33 +200,6 @@ func (d *Document) span(part image.Rectangle) (first, last place) {
 // DeviceWidth is the document's width in device pixels.
 func (d *Document) DeviceWidth() int { return int(math.Ceil(d.width * d.laid.DPR)) }
 
-// offset is a scroll of the page, in laid CSS px.
-type offset struct{ x, y float64 }
-
-// look scrolls the page to the tile at p and reports how far short of it,
-// in device pixels, the page stands: the last tile of a document asks for a
-// scroll past its end, which the page clamps.
-func (d *Document) look(p place) (short image.Point) {
-	origin := d.origin(p)
-	asked := offset{x: float64(origin.X) / d.laid.DPR, y: float64(origin.Y) / d.laid.DPR}
-	d.scrollTo(asked)
-	at := d.scroll()
-	return image.Pt(int(math.Round((asked.x-at.x)*d.laid.DPR)), int(math.Round((asked.y-at.y)*d.laid.DPR)))
-}
-
-func (d *Document) scrollTo(asked offset) {
-	if d.scrolled != asked {
-		d.page.SetScroll(asked.x, asked.y)
-		d.scrolled = asked
-	}
-}
-
-// scroll is where the page stands.
-func (d *Document) scroll() offset {
-	x, y := d.page.ScrollOffset(d.page.Tree().Root())
-	return offset{x: x, y: y}
-}
-
 // Tile is tile k of the document's first column drawn: device rows
 // [k*tileRows, (k+1)*tileRows) of the document, as wide as its viewport, on
 // its paper, as premultiplied pixels (they are opaque, so straight and
@@ -286,68 +253,26 @@ func (d *Document) Draw(part image.Rectangle, draw func(tile image.Image, at ima
 	return errors.Join(errs...)
 }
 
-// paint makes the display list of the page as it stands scrolled.
-func (d *Document) paint() error {
-	return d.page.Paint(&d.list, onerender.PaintOptions{Selection: d.sel.paint, DevicePixelRatio: d.laid.DPR})
-}
-
-// draw paints the region of the tile at p from the page scrolled to it.
-func (d *Document) draw(p place, t *tile, region image.Rectangle) error {
-	img := t.pix
-	defer t.drawn(region)
-	short := d.look(p)
-	if err := d.paint(); err != nil {
+// paint makes the display list of the tile at p.
+func (d *Document) paint(p place) error {
+	origin, px := d.origin(p), d.laid.DPR
+	part := onerender.Rect{X: float64(origin.X) / px, Y: float64(origin.Y) / px, W: float64(d.laid.deviceWidth()) / px, H: tileRows / px}
+	if err := d.page.Paint(&d.list, onerender.PaintOptions{Part: part, Selection: d.sel.paint, DevicePixelRatio: px}); err != nil {
 		return fmt.Errorf("htmlview: painting tile %+v: %w", p, err)
 	}
-	opts := raster.Options{DevicePixelRatio: d.laid.DPR, Background: d.colours.paper.nrgba(), Images: d.page}
-	if short == (image.Point{}) {
-		return wrap(p, raster.DrawRegion(img, region, &d.list, opts))
-	}
-	if d.shift == nil || d.shift.Rect != img.Rect {
-		if err := d.newShift(img.Rect); err != nil {
-			return wrap(p, err)
-		}
-	}
-	full := d.shift
-	if err := raster.DrawRegion(full, full.Rect, &d.list, opts); err != nil {
-		return wrap(p, err)
-	}
-	fill(img, region, d.colours.paper.nrgba())
-	held := region.Intersect(full.Rect.Sub(short))
-	for y := held.Min.Y; y < held.Max.Y; y++ {
-		copy(img.Pix[img.PixOffset(held.Min.X, y):img.PixOffset(held.Max.X, y)], full.Pix[full.PixOffset(held.Min.X+short.X, y+short.Y):])
-	}
 	return nil
 }
 
-func wrap(p place, err error) error {
-	if err != nil {
-		return fmt.Errorf("htmlview: drawing tile %+v: %w", p, err)
-	}
-	return nil
-}
-
-func fill(img *image.NRGBA, r image.Rectangle, c color.NRGBA) {
-	for y := r.Min.Y; y < r.Max.Y; y++ {
-		row := img.Pix[img.PixOffset(r.Min.X, y):img.PixOffset(r.Max.X, y)]
-		for i := 0; i < len(row); i += 4 {
-			row[i], row[i+1], row[i+2], row[i+3] = c.R, c.G, c.B, c.A
-		}
-	}
-}
-
-func (d *Document) newShift(r image.Rectangle) error {
-	if d.shift != nil {
-		if err := offheap.Free(d.mem, d.shiftMem); err != nil {
-			return err
-		}
-		d.shift, d.shiftMem = nil, memory.Slice[byte]{}
-	}
-	shift, mem, err := newRaster(d.mem, r.Dx(), r.Dy())
-	if err != nil {
+// draw paints the region of the tile at p.
+func (d *Document) draw(p place, t *tile, region image.Rectangle) error {
+	defer t.drawn(region)
+	if err := d.paint(p); err != nil {
 		return err
 	}
-	d.shift, d.shiftMem = shift, mem
+	opts := raster.Options{DevicePixelRatio: d.laid.DPR, Background: d.colours.paper.nrgba(), Images: d.page}
+	if err := raster.DrawRegion(t.pix, region, &d.list, opts); err != nil {
+		return fmt.Errorf("htmlview: drawing tile %+v: %w", p, err)
+	}
 	return nil
 }
 
@@ -364,20 +289,8 @@ func (d *Document) keep(first, last place) error {
 	return errors.Join(errs...)
 }
 
-// atPoint scrolls the page so the document point (x, y), in CSS px, lies
-// in its viewport and returns the point there in laid CSS px.
-func (d *Document) atPoint(x, y float64) (float64, float64) {
-	return d.viewAt(x/d.zoom(), y/d.zoom())
-}
-
-// viewAt scrolls the page so the point (x, y), in laid CSS px from the
-// document's top left, lies in its viewport and returns the point there.
-func (d *Document) viewAt(x, y float64) (float64, float64) {
-	w, h := d.page.Viewport()
-	d.scrollTo(offset{x: math.Floor(x/w) * w, y: math.Floor(y/h) * h})
-	at := d.scroll()
-	return x - at.x, y - at.y
-}
+// atPoint is the document point (x, y), in CSS px, in laid CSS px.
+func (d *Document) atPoint(x, y float64) (float64, float64) { return x / d.zoom(), y / d.zoom() }
 
 // Cursor is the pointer shape at the document point (x, y): xcursor.ShapePointer
 // over a link, xcursor.ShapeText over text that asks for no shape of its own,

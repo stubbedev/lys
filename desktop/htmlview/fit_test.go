@@ -16,11 +16,9 @@ import (
 // reading is a view that pans sideways.
 var reading = Viewport{Width: 700, DPR: 1, LeastZoom: ReadableZoom}
 
-// boxOf is where the element of an id lies, in laid CSS px of a page not
-// scrolled.
+// boxOf is where the element of an id lies, in laid CSS px.
 func boxOf(t *testing.T, d *Document, id string) onerender.Rect {
 	t.Helper()
-	d.look(place{})
 	r, ok := d.page.BoundingClientRect(elementByID(t, d, id))
 	if !ok {
 		t.Fatalf("#%s has no box", id)

@@ -351,15 +351,13 @@ func (d *Document) glyphRect(from, to onerender.TextPosition) (onerender.Rect, b
 	if len(rects) == 0 {
 		return onerender.Rect{}, false
 	}
-	at, c := d.scroll(), rects[0]
-	c.X, c.Y = c.X+at.x, c.Y+at.y
-	return c, true
+	return rects[0], true
 }
 
 // caretAt is the caret position in text nearest the point (x, y), in
 // laid CSS px from the document's top left.
 func (d *Document) caretAt(x, y float64) (onerender.TextPosition, bool) {
-	c, ok := d.page.CaretFromPoint(d.viewAt(x, max(y, 0)))
+	c, ok := d.page.CaretFromPoint(x, max(y, 0))
 	if !ok || !c.InText {
 		return onerender.TextPosition{}, false
 	}

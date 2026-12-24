@@ -26,11 +26,11 @@ func (p *Page) attachFirstStyles(st *Style, n onehtml.Node) {
 		return
 	}
 	if cs := p.styles.PseudoStyle(n, "first-line"); cs != nil {
-		st.firstLine = ComputedFrom(cs, p.opts.DevicePixelRatio)
+		st.firstLine = p.computedFrom(cs)
 		st.firstLine.firstLine, st.firstLine.firstLetter = nil, nil
 	}
 	if cs := p.styles.PseudoStyle(n, "first-letter"); cs != nil {
-		st.firstLetter = ComputedFrom(cs, p.opts.DevicePixelRatio)
+		st.firstLetter = p.computedFrom(cs)
 		st.firstLetter.firstLine, st.firstLetter.firstLetter = nil, nil
 		for _, d := range cs.DeclaredProperties() {
 			switch d {
@@ -62,7 +62,7 @@ func (p *Page) attachFirstLineAlt(st *Style, n onehtml.Node, cs *onehtml.Compute
 	if alt == nil || alt == cs || *alt == *cs {
 		return
 	}
-	a := ComputedFrom(alt, p.opts.DevicePixelRatio)
+	a := p.computedFrom(alt)
 	a.firstLine, a.firstLetter = nil, nil
 	applyZoom(a, zoom, p.opts.DevicePixelRatio)
 	st.firstLineAlt = a

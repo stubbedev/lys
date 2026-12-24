@@ -107,9 +107,5 @@ func (d *Document) Drop() error {
 	}
 	errs = append(errs, d.free(d.spare...))
 	d.spare = nil
-	if d.shift != nil {
-		errs = append(errs, offheap.Free(d.mem, d.shiftMem))
-		d.shift, d.shiftMem = nil, memory.Slice[byte]{}
-	}
 	return errors.Join(errs...)
 }

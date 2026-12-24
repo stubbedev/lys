@@ -41,7 +41,7 @@ var styleClassSame func(a, b *Style) bool
 // color is read again from the parent, so border: inherit does not pick up
 // the child's text colour.
 func (p *Page) elementStyle(n onehtml.Node, cs *onehtml.ComputedStyle) *Style {
-	st := ComputedFrom(cs, p.opts.DevicePixelRatio)
+	st := p.computedFrom(cs)
 	p.resolveMotionURL(st)
 	if cs == nil || p.styles == nil {
 		return st

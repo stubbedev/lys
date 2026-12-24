@@ -410,7 +410,7 @@ func (p *Page) newFramePage(reg *frameReg, html, addr string, w, h float64, dark
 		return nil
 	}
 	o := p.opts
-	o.Width, o.Height = w, h
+	o.Width, o.Height, o.Whole = w, h, false
 	o.BaseURL = addr
 	o.DarkScheme = dark
 	if noScroll {

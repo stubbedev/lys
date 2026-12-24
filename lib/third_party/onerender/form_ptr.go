@@ -499,6 +499,9 @@ func (p *Page) popupGeometry(sel NodeID) (Rect, []int, bool) {
 	line, _, _ := p.lineBox(p.tree.nodes[sel].style)
 	rowH := line + 4
 	vw, vh := p.Viewport()
+	if p.opts.Whole && p.root.scr != nil {
+		vh = max(vh, p.root.scr.sh)
+	}
 	n := len(opts)
 	full := float64(float64(n)*rowH) + 2
 	below := vh - (r.Y + r.H)

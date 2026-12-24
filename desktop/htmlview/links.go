@@ -82,8 +82,8 @@ func (d *Document) FocusedLink() (string, Box, bool) {
 	if !ok {
 		return "", Box{}, false
 	}
-	at, z := d.scroll(), d.zoom()
-	return href, Box{X: (r.X + at.x) * z, Y: (r.Y + at.y) * z, W: r.W * z, H: r.H * z}, true
+	z := d.zoom()
+	return href, Box{X: r.X * z, Y: r.Y * z, W: r.W * z, H: r.H * z}, true
 }
 
 func (d *Document) restyle(from, to onerender.NodeID, apply func() onerender.Change) (bool, error) {
@@ -128,12 +128,11 @@ func (d *Document) band(id onerender.NodeID) image.Rectangle {
 	return d.rows(r)
 }
 
-// rows are the device rows of the document r, in the page's viewport, lies
-// in, from edge to edge.
+// rows are the device rows of the document r lies in, from edge to edge.
 func (d *Document) rows(r onerender.Rect) image.Rectangle {
 	if !(r.H > 0) {
 		return image.Rectangle{}
 	}
-	top := float64((r.Y + d.scroll().y) * d.laid.DPR)
+	top := float64(r.Y * d.laid.DPR)
 	return image.Rect(0, int(math.Floor(top)), d.DeviceWidth(), int(math.Ceil(top+float64(r.H*d.laid.DPR))))
 }

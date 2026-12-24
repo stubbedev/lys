@@ -650,6 +650,7 @@ func (q *painter) paintPopup() {
 	if !ok || len(rows) == 0 {
 		return
 	}
+	box.X, box.Y = box.X-q.part.X, box.Y-q.part.Y
 	st := p.tree.nodes[sel].style
 	if st == nil {
 		return

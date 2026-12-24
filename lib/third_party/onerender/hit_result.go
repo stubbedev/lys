@@ -71,7 +71,7 @@ func (p *Page) HitTest(x, y float64) (HitResult, bool) {
 // space; it does not enter nested documents or look for text.
 func (p *Page) hitLocal(x, y float64) (HitResult, bool) {
 	p.Layout()
-	if p.root == nil || x < 0 || y < 0 || math.Round(x) >= p.opts.Width || math.Round(y) >= p.opts.Height {
+	if p.root == nil || !p.inViewport(x, y) {
 		return HitResult{}, false
 	}
 	w := p.hit.get(p)

@@ -111,7 +111,7 @@ type hitWalk struct {
 // element. It returns NoNode for points outside the viewport.
 func (p *Page) ElementFromPoint(x, y float64) NodeID {
 	p.Layout()
-	if p.root == nil || x < 0 || y < 0 || math.Round(x) >= p.opts.Width || math.Round(y) >= p.opts.Height {
+	if p.root == nil || !p.inViewport(x, y) {
 		return NoNode
 	}
 	w, ids := p.hitScan(x, y, true)
@@ -122,13 +122,18 @@ func (p *Page) ElementFromPoint(x, y float64) NodeID {
 	return ids[0]
 }
 
+// inViewport reports whether a point is one hit testing answers for. Points
+// convert to whole pixels first, so 1279.5 is outside a 1280 wide viewport
+// (observed in browsers).
+func (p *Page) inViewport(x, y float64) bool {
+	return x >= 0 && y >= 0 && (p.opts.Whole || math.Round(x) < p.opts.Width && math.Round(y) < p.opts.Height)
+}
+
 // ElementsFromPoint returns every element under a point in viewport
 // coordinates, topmost first, ending with the root element.
 func (p *Page) ElementsFromPoint(x, y float64) []NodeID {
 	p.Layout()
-	// Points convert to whole pixels first, so 1279.5 is outside a 1280 wide
-	// viewport (observed in browsers).
-	if p.root == nil || x < 0 || y < 0 || math.Round(x) >= p.opts.Width || math.Round(y) >= p.opts.Height {
+	if p.root == nil || !p.inViewport(x, y) {
 		return nil
 	}
 	w, ids := p.hitScan(x, y, false)

@@ -136,14 +136,13 @@ func (d *Document) repaint(p *picture) ([]Box, error) {
 
 // shows is what p covers of the tile at, in the tile's pixels.
 func (d *Document) shows(at place, p *picture) (image.Rectangle, error) {
-	short := d.look(at)
-	if err := d.paint(); err != nil {
-		return image.Rectangle{}, fmt.Errorf("htmlview: painting tile %+v: %w", at, err)
+	if err := d.paint(at); err != nil {
+		return image.Rectangle{}, err
 	}
 	var damage onerender.DamageRegion
 	d.page.PictureDamage(&d.list, p, &damage)
 	x0, y0, x1, y1 := damage.Device(d.laid.DPR)
-	return image.Rect(x0, y0, x1, y1).Sub(short), nil
+	return image.Rect(x0, y0, x1, y1), nil
 }
 
 // box is r, device pixels of the document, in CSS px.

@@ -81,7 +81,7 @@ type ptrEvent struct {
 
 func (p *Page) hitElement(x, y float64) NodeID {
 	p.Layout()
-	if x < 0 || y < 0 || x >= p.opts.Width || y >= p.opts.Height {
+	if !p.opts.Whole && (x >= p.opts.Width || y >= p.opts.Height) {
 		return NoNode
 	}
 	id := p.ElementFromPoint(x, y)

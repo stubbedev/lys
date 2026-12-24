@@ -922,6 +922,26 @@ func ComputedFrom(cs *onehtml.ComputedStyle, dpr float64) *Style {
 	return st
 }
 
+// computedFrom is ComputedFrom for a style of the page.
+func (p *Page) computedFrom(cs *onehtml.ComputedStyle) *Style {
+	st := ComputedFrom(cs, p.opts.DevicePixelRatio)
+	if p.opts.Whole {
+		st.unpin()
+	}
+	return st
+}
+
+// unpin has a box that a viewport would hold in place stay in the flow, still
+// what the boxes in it are placed against, and its backgrounds with it.
+func (s *Style) unpin() {
+	if s.Position == PositionFixed || s.Position == PositionSticky {
+		s.Position, s.Inset = PositionRelative, [4]Length{}
+	}
+	for i := range s.Paint.Layers {
+		s.Paint.Layers[i].AttachFixed = false
+	}
+}
+
 // isListItem reports whether the box generates a ::marker: a list item of any
 // outer display type.
 func (s *Style) isListItem() bool {

@@ -336,7 +336,7 @@ func (p *Page) setPlaceholder(id NodeID, c *ctl, text string, show bool) {
 		// the cascade (CSS Pseudo-Elements 4 section 4.3).
 		if cs := p.styles.PseudoStyle(n, "placeholder"); cs != nil {
 			own := pst
-			pst = ComputedFrom(cs, p.opts.DevicePixelRatio)
+			pst = p.computedFrom(cs)
 			pst.Display = DisplayInline
 			// The placeholder takes the writing mode of its control whatever
 			// a rule says (CSS Pseudo-Elements 4 section 4.3, the properties

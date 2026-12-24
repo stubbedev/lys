@@ -1,6 +1,9 @@
 package htmlview
 
 import (
+	"context"
+	"errors"
+	"image"
 	"runtime"
 	"slices"
 	"strings"
@@ -464,5 +467,21 @@ func TestADocumentIsDrawnAndReadWhileItsNextLayoutIsMade(t *testing.T) {
 		if d.Viewport() != at {
 			t.Errorf("shown at %+v, want %+v", d.Viewport(), at)
 		}
+	}
+}
+
+// A layout that panics is the error of its document, which stays as it was.
+func TestALayoutThatPanicsLeavesTheDocumentAsItIs(t *testing.T) {
+	d := prepare(t, paragraph, nil, reading)
+	page := d.page
+	d.source.fonts = func() (*onerender.Fonts, error) { panic("bad font") }
+	if err := d.Fit(Viewport{Width: reading.Width, DPR: 2 * reading.DPR}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Settle(context.Background(), image.Rect(0, 0, d.DeviceWidth(), 1)); !errors.Is(err, ErrPanicked) {
+		t.Errorf("settling gives %v, want ErrPanicked", err)
+	}
+	if d.page != page || d.reflow != nil {
+		t.Errorf("another page is shown %v, a layout runs %v", d.page != page, d.reflow != nil)
 	}
 }

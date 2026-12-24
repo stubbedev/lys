@@ -35,7 +35,7 @@ func (p *Page) syncScrollButtons(id NodeID, n onehtml.Node) {
 		which := PseudoScrollButtonBlockStart + Pseudo(i)
 		var bs *Style
 		if pcs := p.styles.PseudoStyle(n, button); pcs != nil && generates(pcs.Get("content")) {
-			bs = ComputedFrom(pcs, p.opts.DevicePixelRatio)
+			bs = p.computedFrom(pcs)
 			parseGridStyle(bs, pcs, nil, onehtml.Node{}, unitCtx{fs: bs.FontSize, rootFs: 16, vw: p.opts.Width, vh: p.opts.Height})
 			applyButtonDefaults(bs, pcs.DeclaredProperties())
 		}
