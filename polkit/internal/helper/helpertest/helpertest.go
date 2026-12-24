@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/pam"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/polkit/internal/helper"
@@ -55,11 +56,10 @@ const (
 
 // The texts the fake shows.
 const (
-	PasswordPrompt = "Password: "
-	UserPrompt     = "Username: "
-	FingerInfo     = "Place your finger on the \"reader\"\n\tor tap — ✋"
-	SorryError     = "Sorry, try again."
-	HangUpStatus   = 3
+	UserPrompt   = "Username: "
+	FingerInfo   = "Place your finger on the \"reader\"\n\tor tap — ✋"
+	SorryError   = "Sorry, try again."
+	HangUpStatus = 3
 )
 
 const (
@@ -232,14 +232,14 @@ func run(s Scenario) error {
 	known := user == User && cookie == Cookie
 	switch s {
 	case Answer:
-		ok, err := ask(in, "PAM_PROMPT_ECHO_OFF", PasswordPrompt, Password)
+		ok, err := ask(in, "PAM_PROMPT_ECHO_OFF", pam.PasswordPrompt, Password)
 		return verdict(known && ok, err)
 	case TwoPrompts:
 		name, err := ask(in, "PAM_PROMPT_ECHO_ON", UserPrompt, User)
 		if err != nil || !name {
 			return verdict(false, err)
 		}
-		ok, err := ask(in, "PAM_PROMPT_ECHO_OFF", PasswordPrompt, Password)
+		ok, err := ask(in, "PAM_PROMPT_ECHO_OFF", pam.PasswordPrompt, Password)
 		return verdict(known && ok, err)
 	case InfoOnly:
 		if err := say("PAM_TEXT_INFO " + Escape(FingerInfo)); err != nil {
@@ -247,12 +247,12 @@ func run(s Scenario) error {
 		}
 		return verdict(known, nil)
 	case HangUp:
-		if _, err := ask(in, "PAM_PROMPT_ECHO_OFF", PasswordPrompt, Password); err != nil {
+		if _, err := ask(in, "PAM_PROMPT_ECHO_OFF", pam.PasswordPrompt, Password); err != nil {
 			return err
 		}
 		return exitStatus(HangUpStatus)
 	case Wait:
-		if err := say("PAM_PROMPT_ECHO_OFF " + Escape(PasswordPrompt)); err != nil {
+		if err := say("PAM_PROMPT_ECHO_OFF " + Escape(pam.PasswordPrompt)); err != nil {
 			return err
 		}
 		_, _ = readLine(in)

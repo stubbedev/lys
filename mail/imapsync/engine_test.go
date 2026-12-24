@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/mail/imapsync/greeting"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/mailtest"
 	"github.com/stubbedev/lys/mail/rawcache"
 	"github.com/stubbedev/lys/mail/security"
 	"github.com/stubbedev/lys/mail/store"
@@ -91,8 +92,8 @@ type fixture struct {
 
 func testAccount() account.Account {
 	return account.Account{
-		ID: "work", Name: "Work", Identity: account.Identity{Address: imaptest.User},
-		IMAP:  account.Server{Host: "127.0.0.1", Port: 993, Security: security.TLS, Username: imaptest.User},
+		ID: "work", Name: "Work", Identity: account.Identity{Address: mailtest.User},
+		IMAP:  account.Server{Host: "127.0.0.1", Port: 993, Security: security.TLS, Username: mailtest.User},
 		Watch: []string{account.Inbox}, Archive: "Archive", Trash: "Trash",
 		InitialFetch: 10, Poll: time.Hour,
 	}
@@ -201,7 +202,7 @@ func TestFirstSyncFetchesTheNewestEnvelopesAndEveryUnreadOne(t *testing.T) {
 		imaptest.Append(t, admin, account.Inbox, imaptest.RFC822(fmt.Sprintf("inbox %02d", i), fmt.Sprintf("m%d@x", i), "", fmt.Sprintf("text of %d", i)), flags...)
 	}
 	imaptest.Append(t, admin, "Archive", imaptest.RFC822("archived", "a@x", "<m30@x>", "old"), imap.FlagSeen)
-	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
+	f := newFixture(t, srv, testAccount(), password(mailtest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	want := append(names("inbox", 1, 3), names("inbox", 21, 30)...)
@@ -239,7 +240,7 @@ func TestFirstSyncWithAWrongPasswordStopsAndNamesTheAccount(t *testing.T) {
 	f.start(t)
 	evs := f.events.waitFor(t, "the account to fail", func(ev event) bool { return ev.kind == "status" && ev.status.State == mailapi.StateFailed })
 	err := evs[len(evs)-1].status.Err
-	if !errors.Is(err, ErrAuth) || !strings.Contains(err.Error(), "account work") || !strings.Contains(err.Error(), "log in as "+imaptest.User) {
+	if !errors.Is(err, ErrAuth) || !strings.Contains(err.Error(), "account work") || !strings.Contains(err.Error(), "log in as "+mailtest.User) {
 		t.Fatalf("a refused login: %v", err)
 	}
 	if n := srv.DialCount(); n != 1 {
@@ -257,7 +258,7 @@ func TestIdleDeliversNewMailInWatchedFoldersOnly(t *testing.T) {
 	srv := imaptest.Start(t, "Lists", "Archive")
 	a := testAccount()
 	a.Watch = []string{account.Inbox, "Lists"}
-	f := newFixture(t, srv, a, password(imaptest.Password), fastBackoff)
+	f := newFixture(t, srv, a, password(mailtest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	srv.WaitIdling(t, 2)
@@ -291,7 +292,7 @@ func TestAHiddenFolderIsSyncedWhenWatchedYetNeverAnnounced(t *testing.T) {
 	a := testAccount()
 	a.Watch = []string{account.Inbox, "Lists"}
 	a.Hide = []string{"Lists", "Archive"}
-	f := newFixture(t, srv, a, password(imaptest.Password), fastBackoff)
+	f := newFixture(t, srv, a, password(mailtest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	srv.WaitIdling(t, 2)
@@ -331,7 +332,7 @@ func TestFlagChangesFlowBothWays(t *testing.T) {
 	admin := srv.Admin()
 	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("one", "1@x", "", "a"))
 	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("two", "2@x", "", "b"))
-	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
+	f := newFixture(t, srv, testAccount(), password(mailtest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	srv.WaitIdling(t, 1)
@@ -376,7 +377,7 @@ func TestAFlagChangedOfflineIsKeptAndReachesTheServerOnceBack(t *testing.T) {
 	admin := srv.Admin()
 	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("one", "1@x", "", "a"))
 	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("two", "2@x", "", "b"))
-	f := newFixture(t, srv, testAccount(), password(imaptest.Password), Backoff{Initial: time.Millisecond, Max: 2 * time.Millisecond, Attempts: 2})
+	f := newFixture(t, srv, testAccount(), password(mailtest.Password), Backoff{Initial: time.Millisecond, Max: 2 * time.Millisecond, Attempts: 2})
 	f.start(t)
 	f.events.online(t)
 	srv.SetDown(true)
@@ -411,7 +412,7 @@ func TestAFlagChangeTheServerRefusesTurnsBackToTheServersFlags(t *testing.T) {
 	srv := imaptest.Start(t)
 	admin := srv.Admin()
 	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("one", "1@x", "", "a"))
-	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
+	f := newFixture(t, srv, testAccount(), password(mailtest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	srv.RefuseStores(true)
@@ -466,7 +467,7 @@ func TestAUIDValidityChangeFetchesTheFolderAgain(t *testing.T) {
 	srv := imaptest.Start(t)
 	admin := srv.Admin()
 	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("before", "b@x", "", "x"))
-	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
+	f := newFixture(t, srv, testAccount(), password(mailtest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	kept := idsOf(t, f, account.Inbox)
@@ -505,7 +506,7 @@ func TestAUIDValidityChangeFetchesTheFolderAgain(t *testing.T) {
 func TestAConnectionLossReconnectsWithBackoff(t *testing.T) {
 	srv := imaptest.Start(t)
 	imaptest.Append(t, srv.Admin(), account.Inbox, imaptest.RFC822("hello", "h@x", "", "x"))
-	f := newFixture(t, srv, testAccount(), password(imaptest.Password), Backoff{Initial: time.Millisecond, Max: 2 * time.Millisecond, Attempts: 5})
+	f := newFixture(t, srv, testAccount(), password(mailtest.Password), Backoff{Initial: time.Millisecond, Max: 2 * time.Millisecond, Attempts: 5})
 	f.start(t)
 	f.events.online(t)
 	before := srv.DialCount()
@@ -532,7 +533,7 @@ func TestLosingTheMainConnectionClosesTheWatchersAndReconnects(t *testing.T) {
 	srv := imaptest.Start(t, "Lists")
 	a := testAccount()
 	a.Watch = []string{account.Inbox, "Lists"}
-	f := newFixture(t, srv, a, password(imaptest.Password), fastBackoff)
+	f := newFixture(t, srv, a, password(mailtest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	srv.WaitIdling(t, 2)
@@ -549,7 +550,7 @@ func TestLosingTheMainConnectionClosesTheWatchersAndReconnects(t *testing.T) {
 
 func TestReconnectingGivesUpAfterItsAttemptsUntilKicked(t *testing.T) {
 	srv := imaptest.Start(t)
-	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
+	f := newFixture(t, srv, testAccount(), password(mailtest.Password), fastBackoff)
 	srv.SetDown(true)
 	f.start(t)
 	evs := f.events.waitFor(t, "the engine to give up", func(ev event) bool { return ev.kind == "status" && ev.status.State == mailapi.StateFailed })
@@ -582,7 +583,7 @@ func TestArchiveDeleteAndRawActOnTheServer(t *testing.T) {
 	for i := 1; i <= 3; i++ {
 		imaptest.Append(t, admin, account.Inbox, imaptest.RFC822(fmt.Sprintf("m%d", i), fmt.Sprintf("%d@x", i), "", fmt.Sprintf("body %d", i)))
 	}
-	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
+	f := newFixture(t, srv, testAccount(), password(mailtest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	ctx := context.Background()
@@ -621,7 +622,7 @@ func TestArchiveNeedsAnArchiveFolder(t *testing.T) {
 	imaptest.Append(t, srv.Admin(), account.Inbox, imaptest.RFC822("m", "m@x", "", "x"))
 	a := testAccount()
 	a.Archive = ""
-	f := newFixture(t, srv, a, password(imaptest.Password), fastBackoff)
+	f := newFixture(t, srv, a, password(mailtest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	if err := f.engine.Archive(context.Background(), byUID(t, f, account.Inbox)); !errors.Is(err, ErrNoRole) || !strings.Contains(err.Error(), "account work") {
@@ -669,7 +670,7 @@ func TestNewRefusesAnIncompleteConfig(t *testing.T) {
 
 func TestAnOperationOnAStoppedEngineFailsAtOnce(t *testing.T) {
 	srv := imaptest.Start(t)
-	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
+	f := newFixture(t, srv, testAccount(), password(mailtest.Password), fastBackoff)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	f.engine.Run(ctx)
@@ -708,7 +709,7 @@ func TestASyncedMessageSaysWhetherItCarriesFiles(t *testing.T) {
 	imaptest.Append(t, admin, account.Inbox, multipart("inline", "in@x", "related", "Content-Type: text/html\r\n\r\n<img src=\"cid:logo@x\">", "Content-Type: image/png\r\nContent-ID: <logo@x>\r\nContent-Disposition: inline\r\n\r\npng"))
 	imaptest.Append(t, admin, account.Inbox, multipart("attached", "att@x", "mixed", text, "Content-Type: text/plain\r\nContent-Disposition: attachment; filename=notes.txt\r\n\r\nnotes"))
 	imaptest.Append(t, admin, account.Inbox, multipart("unnamed pdf", "pdf@x", "mixed", text, "Content-Type: application/pdf\r\n\r\n%PDF-1.4"))
-	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
+	f := newFixture(t, srv, testAccount(), password(mailtest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	page, err := f.store.Page(context.Background(), f.folder(t, account.Inbox).ID, store.Filter{}, nil, store.MaxPage)

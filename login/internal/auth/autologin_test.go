@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/pam"
 	"github.com/stubbedev/lys/login/program"
 )
 
@@ -49,7 +50,7 @@ func TestAutologinFailsWhenTheKeyringCannotBeRead(t *testing.T) {
 }
 
 func TestAutologinRefusesAStackThatAsks(t *testing.T) {
-	f := &fakePAM{password: "pw", batches: [][]pamMessage{{{style: pamPromptEchoOff, text: "Password: "}}}}
+	f := &fakePAM{password: "pw", batches: [][]pamMessage{{{style: pamPromptEchoOff, text: pam.PasswordPrompt}}}}
 	_, err := logins{pam: f, diskKey: diskKey("unused")}.passwordless(program.AutologinService, "alice")
 	if _, ok := errors.AsType[*RefusedError](err); !ok {
 		t.Fatalf("a prompting stack: %v, want a refusal", err)

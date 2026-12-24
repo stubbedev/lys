@@ -21,7 +21,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
-var iconAI launcher.Icon = launcher.IconName("ld-message-circle-symbolic")
+var iconAI launcher.Icon = launcher.IconName(symbolic.MessageCircle)
 
 const (
 	aiChatKeywordsMax = 64 << 10
@@ -872,7 +872,7 @@ func (*aiChatLevel) Actions(e Entry) []Action {
 	s := d.s
 	var actions []Action
 	if s.active() {
-		actions = append(actions, Action{Title: i18n.T("launcher-action-stop"), Icon: "ld-square-symbolic", Run: func(context.Context) Outcome {
+		actions = append(actions, Action{Title: i18n.T("launcher-action-stop"), Icon: symbolic.Square, Run: func(context.Context) Outcome {
 			return s.stop()
 		}})
 	}
@@ -888,14 +888,14 @@ func (*aiChatLevel) Actions(e Entry) []Action {
 			}
 			return Type{Text: text}
 		}},
-		Action{Title: i18n.T("launcher-action-replace-selection"), Icon: "ld-corner-down-left-symbolic", Run: func(ctx context.Context) Outcome {
+		Action{Title: i18n.T("launcher-action-replace-selection"), Icon: symbolic.CornerDownLeft, Run: func(ctx context.Context) Outcome {
 			text, err := answer(ctx)
 			if err != nil {
 				return failure(err)
 			}
 			return Type{Text: text}
 		}},
-		Action{Title: i18n.T("launcher-action-copy"), Icon: "ld-copy-symbolic", Run: func(ctx context.Context) Outcome {
+		Action{Title: i18n.T("launcher-action-copy"), Icon: symbolic.Copy, Run: func(ctx context.Context) Outcome {
 			text, err := answer(ctx)
 			if err != nil {
 				return failure(err)
@@ -1081,16 +1081,16 @@ func chatSearchKeywords(chat AIChat) string {
 func (a *AI) Actions(e Entry) []Action {
 	if _, ok := e.Data.(aiNewChatRow); ok {
 		return []Action{
-			{Title: i18n.T("launcher-action-new-chat"), Icon: "ld-message-circle-symbolic", Run: func(context.Context) Outcome {
+			{Title: i18n.T("launcher-action-new-chat"), Icon: symbolic.MessageCircle, Run: func(context.Context) Outcome {
 				return a.NewChat()
 			}},
-			{Title: i18n.T("launcher-action-clear-unpinned"), Icon: "ld-trash-2-symbolic", Run: func(context.Context) Outcome {
+			{Title: i18n.T("launcher-action-clear-unpinned"), Icon: symbolic.Trash2, Run: func(context.Context) Outcome {
 				return a.clearUnpinnedChats()
 			}},
 		}
 	}
 	if row, ok := e.Data.(aiExternalSessionRow); ok {
-		return []Action{{Title: i18n.T("launcher-action-open"), Icon: "ld-message-circle-symbolic", Run: func(context.Context) Outcome {
+		return []Action{{Title: i18n.T("launcher-action-open"), Icon: symbolic.MessageCircle, Run: func(context.Context) Outcome {
 			return a.openExternalSession(row)
 		}}}
 	}
@@ -1105,7 +1105,7 @@ func (a *AI) Actions(e Entry) []Action {
 	missing := func() Outcome {
 		return Failed{Summary: i18n.T("launcher-ai-chat-gone", i18n.Str("title", title)), Err: errAIChatGone}
 	}
-	actions := []Action{{Title: i18n.T("launcher-action-open"), Icon: "ld-message-circle-symbolic", Run: func(ctx context.Context) Outcome {
+	actions := []Action{{Title: i18n.T("launcher-action-open"), Icon: symbolic.MessageCircle, Run: func(ctx context.Context) Outcome {
 		current, found, err := a.chats.Get(chat.ID)
 		if err != nil {
 			return Failed{Summary: i18n.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
@@ -1118,13 +1118,13 @@ func (a *AI) Actions(e Entry) []Action {
 		return Push{Level: s.level()}
 	}}}
 	if answer := lastAssistant(chat); answer != "" {
-		actions = append(actions, Action{Title: i18n.T("launcher-action-copy"), Icon: "ld-copy-symbolic", Run: func(context.Context) Outcome {
+		actions = append(actions, Action{Title: i18n.T("launcher-action-copy"), Icon: symbolic.Copy, Run: func(context.Context) Outcome {
 			return Copy{Text: answer}
 		}})
 	}
 	if len(chat.Messages) > 0 {
 		actions = append(actions,
-			Action{Title: i18n.T("launcher-action-copy-transcript"), Icon: "ld-copy-symbolic", Run: func(context.Context) Outcome {
+			Action{Title: i18n.T("launcher-action-copy-transcript"), Icon: symbolic.Copy, Run: func(context.Context) Outcome {
 				current, found, err := a.chats.Get(chat.ID)
 				if err != nil {
 					return Failed{Summary: i18n.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
@@ -1134,7 +1134,7 @@ func (a *AI) Actions(e Entry) []Action {
 				}
 				return Copy{Text: renderTranscript(current)}
 			}},
-			Action{Title: i18n.T("launcher-action-export-markdown"), Icon: "ld-file-text-symbolic", Run: func(context.Context) Outcome {
+			Action{Title: i18n.T("launcher-action-export-markdown"), Icon: symbolic.FileText, Run: func(context.Context) Outcome {
 				current, found, err := a.chats.Get(chat.ID)
 				if err != nil {
 					return Failed{Summary: i18n.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
@@ -1153,7 +1153,7 @@ func (a *AI) Actions(e Entry) []Action {
 			}},
 		)
 	}
-	actions = append(actions, Action{Title: i18n.T("launcher-action-rename"), Icon: "ld-pencil-symbolic", Run: func(context.Context) Outcome {
+	actions = append(actions, Action{Title: i18n.T("launcher-action-rename"), Icon: symbolic.Pencil, Run: func(context.Context) Outcome {
 		current, found, err := a.chats.Get(chat.ID)
 		if err != nil {
 			return Failed{Summary: i18n.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
@@ -1164,15 +1164,15 @@ func (a *AI) Actions(e Entry) []Action {
 		return Push{Level: a.renameChatLevel(current, title, missing)}
 	}})
 	if chat.Pinned {
-		actions = append(actions, Action{Title: i18n.T("launcher-action-unpin"), Icon: "ld-x-symbolic", Run: func(context.Context) Outcome {
+		actions = append(actions, Action{Title: i18n.T("launcher-action-unpin"), Icon: symbolic.X, Run: func(context.Context) Outcome {
 			return a.setPinned(chat.ID, false, title, missing)
 		}})
 	} else {
-		actions = append(actions, Action{Title: i18n.T("launcher-action-pin"), Icon: "ld-bookmark-symbolic", Run: func(context.Context) Outcome {
+		actions = append(actions, Action{Title: i18n.T("launcher-action-pin"), Icon: symbolic.Bookmark, Run: func(context.Context) Outcome {
 			return a.setPinned(chat.ID, true, title, missing)
 		}})
 	}
-	return append(actions, Action{Title: i18n.T("launcher-action-delete-chat"), Icon: "ld-trash-2-symbolic", Key: ActionKeyDelete, Run: func(context.Context) Outcome {
+	return append(actions, Action{Title: i18n.T("launcher-action-delete-chat"), Icon: symbolic.Trash2, Key: ActionKeyDelete, Run: func(context.Context) Outcome {
 		if _, found, err := a.chats.Get(chat.ID); err != nil {
 			return Failed{Summary: i18n.T("launcher-ai-chat-delete-failed", i18n.Str("title", title)), Err: err}
 		} else if !found {

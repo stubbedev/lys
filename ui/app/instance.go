@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/ui/identity"
 	"github.com/stubbedev/lys/ui/internal/mailbox"
 )
 
@@ -345,5 +346,5 @@ func instanceSocketPath(env xdg.Env, appID string) (string, error) {
 	if len(safe) == 0 {
 		return "", errors.New("app: single-instance AppID is required")
 	}
-	return filepath.Join(dir, "lys-ui-"+string(safe)+".sock"), nil
+	return filepath.Join(dir, identity.Name+"-"+string(safe)+".sock"), nil
 }

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/pam"
 	"github.com/stubbedev/lys/polkit/internal/helper"
 	"github.com/stubbedev/lys/polkit/internal/helper/helpertest"
 )
@@ -16,7 +17,7 @@ func TestParseLine(t *testing.T) {
 		line string
 		want helper.Event
 	}{
-		{line: "PAM_PROMPT_ECHO_OFF Password: ", want: helper.Prompt{Text: "Password: "}},
+		{line: "PAM_PROMPT_ECHO_OFF Password: ", want: helper.Prompt{Text: pam.PasswordPrompt}},
 		{line: "PAM_PROMPT_ECHO_ON Username: ", want: helper.Prompt{Text: "Username: ", Echo: true}},
 		{line: "PAM_PROMPT_ECHO_OFF ", want: helper.Prompt{}},
 		{line: "PAM_ERROR_MSG Sorry, try again.", want: helper.Error{Text: "Sorry, try again."}},

@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/ctl/cli/clitest"
 	"github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/testbuild"
@@ -194,9 +195,9 @@ func TestCommands(t *testing.T) {
 
 		{[]string{"create", "Backup done"}, done("30\n"), []string{question("offer", desktopnotify.Question{AppName: identity.Name, Summary: "Backup done"})}},
 		{
-			[]string{"create", "Full", "The disk", "--app", "df", "-i", "ld-hard-drive-symbolic", "-u", "critical", "-t", "90s", "--json"},
+			[]string{"create", "Full", "The disk", "--app", "df", "-i", symbolic.HardDrive, "-u", "critical", "-t", "90s", "--json"},
 			done(`{"id":30}` + "\n"),
-			[]string{question("offer", desktopnotify.Question{AppName: "df", Summary: "Full", Body: "The disk", Icon: "ld-hard-drive-symbolic", Urgency: fdnotify.UrgencyCritical, Timeout: 90 * time.Second})},
+			[]string{question("offer", desktopnotify.Question{AppName: "df", Summary: "Full", Body: "The disk", Icon: symbolic.HardDrive, Urgency: fdnotify.UrgencyCritical, Timeout: 90 * time.Second})},
 		},
 		{
 			[]string{"create", "Shot", "--icon", "./shot.png", "--urgency", "low"},

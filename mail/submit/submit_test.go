@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/mail/account"
+	"github.com/stubbedev/lys/mail/mailtest"
 	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/oauth/oauthtest"
 	"github.com/stubbedev/lys/mail/security"
@@ -28,14 +29,14 @@ func password(p string) Password {
 }
 
 func sender(srv *smtptest.Server, creds Credentials) Sender {
-	return Sender{Dial: srv.Dial, Credentials: creds, Username: smtptest.User}
+	return Sender{Dial: srv.Dial, Credentials: creds, Username: mailtest.User}
 }
 
 var to = Envelope{From: "ada@example.org", To: []string{"grace@navy.example", "alan@example.net"}}
 
 func TestAMessageIsSentToEveryRecipientAsWritten(t *testing.T) {
 	srv := smtptest.Start(t, 0)
-	if err := sender(srv, password(smtptest.Password)).Send(context.Background(), to, msg); err != nil {
+	if err := sender(srv, password(mailtest.Password)).Send(context.Background(), to, msg); err != nil {
 		t.Fatal(err)
 	}
 	got := srv.Delivered()
@@ -47,7 +48,7 @@ func TestAMessageIsSentToEveryRecipientAsWritten(t *testing.T) {
 func TestAPasswordTheServerRefusesIsALoginErrorAndNothingIsSent(t *testing.T) {
 	srv := smtptest.Start(t, 0)
 	err := sender(srv, password("wrong")).Send(context.Background(), to, msg)
-	if !errors.Is(err, ErrAuth) || !strings.Contains(err.Error(), smtptest.User) {
+	if !errors.Is(err, ErrAuth) || !strings.Contains(err.Error(), mailtest.User) {
 		t.Fatalf("a wrong password: %v", err)
 	}
 	if got := srv.Delivered(); len(got) != 0 {
@@ -66,7 +67,7 @@ func TestAMissingPasswordIsNoLoginAttempt(t *testing.T) {
 func TestARefusedRecipientIsNamedAndNothingIsSent(t *testing.T) {
 	srv := smtptest.Start(t, 0)
 	srv.Refuse("alan@example.net")
-	err := sender(srv, password(smtptest.Password)).Send(context.Background(), to, msg)
+	err := sender(srv, password(mailtest.Password)).Send(context.Background(), to, msg)
 	if !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "alan@example.net") {
 		t.Fatalf("a refused recipient: %v", err)
 	}
@@ -77,7 +78,7 @@ func TestARefusedRecipientIsNamedAndNothingIsSent(t *testing.T) {
 
 func TestAMessageLargerThanTheServerTakesIsNotSent(t *testing.T) {
 	srv := smtptest.Start(t, int64(len(msg)-1))
-	if err := sender(srv, password(smtptest.Password)).Send(context.Background(), to, msg); !errors.Is(err, ErrTooLarge) {
+	if err := sender(srv, password(mailtest.Password)).Send(context.Background(), to, msg); !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("a message past the server's size: %v", err)
 	}
 }

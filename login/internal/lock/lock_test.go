@@ -28,6 +28,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/lib/pam"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/login/internal/auth"
 	loginscreen "github.com/stubbedev/lys/login/internal/screen"
@@ -396,7 +397,7 @@ func TestUnlockWithPassword(t *testing.T) {
 	if len(h.convs) != 1 || len(c.answers) != 0 {
 		t.Fatal("a stray submit reached the conversation")
 	}
-	c.onEvent(auth.Event{Kind: auth.EventPrompt, Prompt: auth.Prompt{Kind: auth.PromptSecret, Text: "Password: "}})
+	c.onEvent(auth.Event{Kind: auth.EventPrompt, Prompt: auth.Prompt{Kind: auth.PromptSecret, Text: pam.PasswordPrompt}})
 	if len(c.answers) != 1 || c.answers[0] != "hunter2" {
 		t.Fatalf("answers = %q, want the stashed password", c.answers)
 	}

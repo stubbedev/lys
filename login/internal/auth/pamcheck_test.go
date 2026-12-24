@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/pam"
 )
 
 func pamDirs(t *testing.T, services ...string) []string {
@@ -81,7 +83,7 @@ func TestAnAccountTheStackRefusesSaysWhy(t *testing.T) {
 }
 
 func TestAnAccountStackThatPromptsFails(t *testing.T) {
-	lib := &fakePAM{acctBatches: [][]pamMessage{{{style: pamPromptEchoOff, text: "Password: "}}}}
+	lib := &fakePAM{acctBatches: [][]pamMessage{{{style: pamPromptEchoOff, text: pam.PasswordPrompt}}}}
 	if err := checkService(lib, pamDirs(t, "login"), "login", "alice"); !errors.Is(err, errPromptedInCheck) {
 		t.Fatalf("check of a prompting account stack = %v", err)
 	}

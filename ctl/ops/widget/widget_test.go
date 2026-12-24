@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/ctl/cli/clitest"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/shell/service/widgetipc"
@@ -75,7 +76,7 @@ func TestList(t *testing.T) {
 
 // saved is a preset with all it can have, and bare one with nothing.
 var (
-	saved = widgetipc.Preset{ID: "saved", Label: "Saved", Icon: "ld-check-symbolic"}
+	saved = widgetipc.Preset{ID: "saved", Label: "Saved", Icon: symbolic.Check}
 	bare  = widgetipc.Preset{ID: "bare"}
 )
 
@@ -118,7 +119,7 @@ func TestToast(t *testing.T) {
 	}{
 		{[]string{"Saved"}, widgetipc.Toast{Label: "Saved"}},
 		{[]string{"--preset", "saved"}, widgetipc.Toast{Preset: "saved"}},
-		{[]string{"", "--icon", "ld-check-symbolic"}, widgetipc.Toast{Icon: "ld-check-symbolic"}},
+		{[]string{"", "--icon", symbolic.Check}, widgetipc.Toast{Icon: symbolic.Check}},
 		{[]string{"x", "--percentage", "0"}, widgetipc.Toast{Label: "x", Percentage: new(0.0)}},
 		{[]string{"x", "--percentage", "100"}, widgetipc.Toast{Label: "x", Percentage: new(100.0)}},
 		{[]string{"x", "--duration", "1ms"}, widgetipc.Toast{Label: "x", DurationMS: 1}},

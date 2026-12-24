@@ -48,6 +48,7 @@
   "full": {"packages": ["desktop/config", "ui/widget"], "reason": "a palette of wallust, two icons, a rounding and an end of a level bar"},
   "fullscreen": {"packages": ["desktop/config", "desktop/service/hyprland", "settings/internal/settings"], "reason": "when the bar hides, why Focus is on and an event of Hyprland"},
   "gone": {"packages": ["lib/logind", "shell/service/launcheripc"], "reason": "how a device is taken from a session and why the launcher has no row"},
+  "hang": {"packages": ["desktop/dochelper/dochelpertest", "desktop/thumbnail/thumbnailtest"], "reason": "the fault of the helper of one fake and the mode of another"},
   "hibernate": {"packages": ["desktop/config", "lib/logind/logindtest"], "reason": "the sleep action and the call that a test's logind notes"},
   "high": {"packages": ["desktop/config", "ui/widget"], "reason": "three icons and a level of a level bar"},
   "horizontal": {"packages": ["ctl/ops/window"], "reason": "how a group of windows lies and how a tray item is scrolled"},

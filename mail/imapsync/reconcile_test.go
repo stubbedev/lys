@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
+	"github.com/stubbedev/lys/mail/mailtest"
 	"github.com/stubbedev/lys/mail/store"
 	"github.com/stubbedev/lys/mail/third_party/goimap"
 	"github.com/stubbedev/lys/mail/third_party/goimap/imapclient"
@@ -61,7 +62,7 @@ func newPuller(t *testing.T, srv *imaptest.Server) *puller {
 	}
 	a := testAccount()
 	a.InitialFetch = 2 * held
-	f := newFixture(t, srv, a, password(imaptest.Password), fastBackoff)
+	f := newFixture(t, srv, a, password(mailtest.Password), fastBackoff)
 	c := dialled(t, f)
 	if _, err := c.syncFolders(context.Background()); err != nil {
 		t.Fatal(err)
@@ -341,7 +342,7 @@ func (p *puller) restartedFrom(version int) *puller {
 	if err := errors.Join(err, db.Close()); err != nil {
 		p.t.Fatal(err)
 	}
-	f := newFixtureOn(p.t, p.path, p.srv, p.engine.cfg.Account, password(imaptest.Password), fastBackoff)
+	f := newFixtureOn(p.t, p.path, p.srv, p.engine.cfg.Account, password(mailtest.Password), fastBackoff)
 	return &puller{fixture: f, t: p.t, admin: p.admin, conn: dialled(p.t, f), folder: p.folder}
 }
 

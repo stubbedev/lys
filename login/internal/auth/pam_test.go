@@ -168,7 +168,7 @@ func TestPAMConversationHandling(t *testing.T) {
 		password: "hunter2",
 		batches: [][]pamMessage{
 			{{style: pamTextInfo, text: "Welcome"}},
-			{{style: pamErrorMsg, text: "Password expires in 3 days"}, {style: pamPromptEchoOff, text: "Password: "}},
+			{{style: pamErrorMsg, text: "Password expires in 3 days"}, {style: pamPromptEchoOff, text: pam.PasswordPrompt}},
 		},
 	}
 	var unlocked []string
@@ -181,7 +181,7 @@ func TestPAMConversationHandling(t *testing.T) {
 	want := []Prompt{
 		{Kind: PromptInfo, Text: "Welcome"},
 		{Kind: PromptError, Text: "Password expires in 3 days"},
-		{Kind: PromptSecret, Text: "Password: "},
+		{Kind: PromptSecret, Text: pam.PasswordPrompt},
 	}
 	if len(seen) != len(want) {
 		t.Fatalf("prompts = %+v, want %+v", seen, want)
@@ -206,7 +206,7 @@ func TestPAMConversationHandling(t *testing.T) {
 }
 
 func TestPAMWrongPasswordFailsWithoutKeyring(t *testing.T) {
-	f := &fakePAM{password: "right", batches: [][]pamMessage{{{style: pamPromptEchoOff, text: "Password: "}}}}
+	f := &fakePAM{password: "right", batches: [][]pamMessage{{{style: pamPromptEchoOff, text: pam.PasswordPrompt}}}}
 	var unlocked []string
 	var seen []Prompt
 	p := newTestPAM(f, &unlocked)
@@ -232,7 +232,7 @@ func TestPAMVerifiedHooksRunOnceEachOnlyOnSuccess(t *testing.T) {
 		hook := func(name string) func([]byte) {
 			return func(pw []byte) { got = append(got, name+":"+string(pw)) }
 		}
-		f := &fakePAM{password: "right", batches: [][]pamMessage{{{style: pamPromptEchoOff, text: "Password: "}}}}
+		f := &fakePAM{password: "right", batches: [][]pamMessage{{{style: pamPromptEchoOff, text: pam.PasswordPrompt}}}}
 		p := &PAM{Service: identity.Name, lib: f, verified: &Verified{hooks: []func([]byte){hook("first"), hook("second")}, keyring: noKeyring}}
 		var seen []Prompt
 		_ = p.Run("alice", answering(tc.answer, &seen))
@@ -255,12 +255,12 @@ func noKeyring(Secret) {}
 func TestAnExpiredPasswordIsChangedAndTheKeyringMoved(t *testing.T) {
 	f := &fakePAM{
 		password: "old", acctRC: pamNewAuthtokReqd,
-		batches:       [][]pamMessage{{{style: pamPromptEchoOff, text: "Password: "}}},
+		batches:       [][]pamMessage{{{style: pamPromptEchoOff, text: pam.PasswordPrompt}}},
 		changeBatches: [][]pamMessage{{{style: pamPromptEchoOff, text: "New password: "}}, {{style: pamPromptEchoOff, text: "Retype new password: "}}},
 	}
 	var moved []string
 	p := &PAM{Service: identity.Name, lib: f, verified: &Verified{keyring: func(s Secret) { moved = append(moved, string(s.Previous)+" -> "+string(s.Password)) }}}
-	answers := map[string]string{"Password: ": "old", "New password: ": "new", "Retype new password: ": "new"}
+	answers := map[string]string{pam.PasswordPrompt: "old", "New password: ": "new", "Retype new password: ": "new"}
 	if err := p.Run("alice", func(pr Prompt) (string, bool) { return answers[pr.Text], true }); err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +284,7 @@ func TestAnExpiredPasswordIsChangedAndTheKeyringMoved(t *testing.T) {
 }
 
 func TestPAMAccountCheckFailure(t *testing.T) {
-	f := &fakePAM{password: "pw", acctRC: fakeAcctErr, batches: [][]pamMessage{{{style: pamPromptEchoOff, text: "Password: "}}}}
+	f := &fakePAM{password: "pw", acctRC: fakeAcctErr, batches: [][]pamMessage{{{style: pamPromptEchoOff, text: pam.PasswordPrompt}}}}
 	var unlocked []string
 	var seen []Prompt
 	p := newTestPAM(f, &unlocked)
@@ -304,7 +304,7 @@ func TestPAMAccountCheckFailure(t *testing.T) {
 // TestPAMCancelAbortsBatch: a cancelled prompt aborts the batch with
 // PAM_CONV_ERR and no replies, and the run fails.
 func TestPAMCancelAbortsBatch(t *testing.T) {
-	f := &fakePAM{password: "pw", batches: [][]pamMessage{{{style: pamPromptEchoOff, text: "Password: "}}}}
+	f := &fakePAM{password: "pw", batches: [][]pamMessage{{{style: pamPromptEchoOff, text: pam.PasswordPrompt}}}}
 	var unlocked []string
 	err := newTestPAM(f, &unlocked).Run("alice", func(Prompt) (string, bool) { return "", false })
 	if err == nil {
@@ -430,7 +430,7 @@ func TestRealPAMConversationCallback(t *testing.T) {
 
 func TestSuccessDoesNotWaitForTheKeyring(t *testing.T) {
 	entered, release := make(chan []byte, 1), make(chan struct{})
-	f := &fakePAM{password: "right", batches: [][]pamMessage{{{style: pamPromptEchoOff, text: "Password: "}}}}
+	f := &fakePAM{password: "right", batches: [][]pamMessage{{{style: pamPromptEchoOff, text: pam.PasswordPrompt}}}}
 	v := &Verified{hooks: []func([]byte){func(pw []byte) {
 		entered <- pw
 		<-release

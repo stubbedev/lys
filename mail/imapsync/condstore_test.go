@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
+	"github.com/stubbedev/lys/mail/mailtest"
 	"github.com/stubbedev/lys/mail/store"
 	"github.com/stubbedev/lys/mail/third_party/goimap"
 )
@@ -28,7 +29,7 @@ func readOneOfThreeElsewhere(t *testing.T, srv *imaptest.Server) resync {
 		imaptest.Append(t, admin, polled, imaptest.RFC822(fmt.Sprintf("archived %d", i), fmt.Sprintf("a%d@x", i), "", "kept"))
 	}
 	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("inbox", "i@x", "", "new"))
-	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
+	f := newFixture(t, srv, testAccount(), password(mailtest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	srv.WaitIdling(t, 1)
@@ -117,7 +118,7 @@ func TestAQResyncResyncTakesExpungesAndFlagsFromTheSelectAlone(t *testing.T) {
 	for i := 1; i <= 3; i++ {
 		imaptest.Append(t, admin, polled, imaptest.RFC822(fmt.Sprintf("archived %d", i), fmt.Sprintf("a%d@x", i), "", "kept"))
 	}
-	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
+	f := newFixture(t, srv, testAccount(), password(mailtest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	srv.WaitIdling(t, 1)

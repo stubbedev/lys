@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/pam"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/login/program"
 )
@@ -28,7 +29,7 @@ func (s *servicesPAM) start(service, user string, converse func([]pamMessage) ([
 var raceServices = FingerprintServices{Typed: program.Login, Fingerprint: program.FingerprintService}
 
 func racePAM() (*servicesPAM, *fakePAM, *fakePAM) {
-	password := &fakePAM{password: "pw", batches: [][]pamMessage{{{style: pamPromptEchoOff, text: "Password: "}}}}
+	password := &fakePAM{password: "pw", batches: [][]pamMessage{{{style: pamPromptEchoOff, text: pam.PasswordPrompt}}}}
 	fingerprint := &fakePAM{permit: true}
 	return &servicesPAM{byService: map[string]*fakePAM{raceServices.Typed: password, raceServices.Fingerprint: fingerprint}}, password, fingerprint
 }
@@ -200,7 +201,7 @@ func TestAFingerprintLoginTheAccountRefusesIsRefused(t *testing.T) {
 
 func TestAPasswordAnsweredBeforeTheMatchKeepsTheLaterPrompts(t *testing.T) {
 	password := &fakePAM{password: "pw", batches: [][]pamMessage{
-		{{style: pamPromptEchoOff, text: "Password: "}},
+		{{style: pamPromptEchoOff, text: pam.PasswordPrompt}},
 		{{style: pamPromptEchoOn, text: "OTP: "}},
 	}}
 	lib := &servicesPAM{byService: map[string]*fakePAM{raceServices.Typed: password, raceServices.Fingerprint: {permit: true}}}
@@ -239,7 +240,7 @@ func TestACancelledPasswordWithNoMatchLogsNobodyIn(t *testing.T) {
 
 func TestAFailedTypedLoginsErrorNeverCarriesThePassword(t *testing.T) {
 	const typed = "correct horse battery staple"
-	prompt := [][]pamMessage{{{style: pamPromptEchoOff, text: "Password: "}}}
+	prompt := [][]pamMessage{{{style: pamPromptEchoOff, text: pam.PasswordPrompt}}}
 	for _, c := range []struct {
 		name, says string
 		pam        *fakePAM

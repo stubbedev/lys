@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/mailtest"
 	"github.com/stubbedev/lys/mail/third_party/goimap"
 	"github.com/stubbedev/lys/mail/third_party/goimap/imapclient"
 )
@@ -18,10 +20,10 @@ func selected(t *testing.T, srv *Server, expunged chan<- uint32) *imapclient.Cli
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = c.Close() })
-	if err := c.Login(User, Password).Wait(); err != nil {
+	if err := c.Login(mailtest.User, mailtest.Password).Wait(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Select(Inbox, nil).Wait(); err != nil {
+	if _, err := c.Select(mailapi.Inbox, nil).Wait(); err != nil {
 		t.Fatal(err)
 	}
 	return c
@@ -29,7 +31,7 @@ func selected(t *testing.T, srv *Server, expunged chan<- uint32) *imapclient.Cli
 
 func expungeFirst(t *testing.T, admin *imapclient.Client) {
 	t.Helper()
-	if _, err := admin.Select(Inbox, nil).Wait(); err != nil {
+	if _, err := admin.Select(mailapi.Inbox, nil).Wait(); err != nil {
 		t.Fatal(err)
 	}
 	if err := admin.Store(imap.SeqSetNum(1), &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close(); err != nil {
@@ -52,8 +54,8 @@ func idle(t *testing.T, c *imapclient.Client) {
 func TestAnExpungeQueuedBeforeIdleIsSentWhenIdleStarts(t *testing.T) {
 	srv := Start(t)
 	admin := srv.Admin()
-	Append(t, admin, Inbox, RFC822("first", "1@x", "", "one"))
-	Append(t, admin, Inbox, RFC822("second", "2@x", "", "two"))
+	Append(t, admin, mailapi.Inbox, RFC822("first", "1@x", "", "one"))
+	Append(t, admin, mailapi.Inbox, RFC822("second", "2@x", "", "two"))
 	expunged := make(chan uint32, 1)
 	c := selected(t, srv, expunged)
 	expungeFirst(t, admin)
@@ -66,7 +68,7 @@ func TestAnExpungeQueuedBeforeIdleIsSentWhenIdleStarts(t *testing.T) {
 func TestAnExpungeDuringIdleIsSent(t *testing.T) {
 	srv := Start(t)
 	admin := srv.Admin()
-	Append(t, admin, Inbox, RFC822("first", "1@x", "", "one"))
+	Append(t, admin, mailapi.Inbox, RFC822("first", "1@x", "", "one"))
 	expunged := make(chan uint32, 1)
 	c := selected(t, srv, expunged)
 	idle(t, c)

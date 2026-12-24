@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/pam"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/polkit/internal/helper"
@@ -53,7 +54,7 @@ type step struct {
 func TestSessionConversations(t *testing.T) {
 	t.Parallel()
 
-	password := helper.Prompt{Text: helpertest.PasswordPrompt}
+	password := helper.Prompt{Text: pam.PasswordPrompt}
 	tests := []struct {
 		name     string
 		scenario helpertest.Scenario
@@ -121,7 +122,7 @@ func TestSessionEOFBeforeAVerdictFails(t *testing.T) {
 
 			fake := helpertest.New(t, helpertest.HangUp)
 			s := start(t, tc.transport.make(t, fake))
-			if got := next(t, s); got != (helper.Prompt{Text: helpertest.PasswordPrompt}) {
+			if got := next(t, s); got != (helper.Prompt{Text: pam.PasswordPrompt}) {
 				t.Fatalf("event %#v, want the password prompt", got)
 			}
 			if err := s.Respond(helpertest.Password); err != nil {
@@ -146,7 +147,7 @@ func TestSessionCancelDuringAPrompt(t *testing.T) {
 
 			fake := helpertest.New(t, helpertest.Wait)
 			s := start(t, tr.make(t, fake))
-			if got := next(t, s); got != (helper.Prompt{Text: helpertest.PasswordPrompt}) {
+			if got := next(t, s); got != (helper.Prompt{Text: pam.PasswordPrompt}) {
 				t.Fatalf("event %#v, want the password prompt", got)
 			}
 			s.Cancel()
@@ -187,7 +188,7 @@ func TestProgramsRunsTheFirstThatExists(t *testing.T) {
 	tr := fake.Setuid()
 	tr.Programs = append([]string{filepath.Join(t.TempDir(), "absent")}, tr.Programs...)
 	s := start(t, tr)
-	if ev, want := next(t, s), (helper.Prompt{Text: helpertest.PasswordPrompt}); !reflect.DeepEqual(ev, want) {
+	if ev, want := next(t, s), (helper.Prompt{Text: pam.PasswordPrompt}); !reflect.DeepEqual(ev, want) {
 		t.Fatalf("first event = %#v, want %#v", ev, want)
 	}
 }

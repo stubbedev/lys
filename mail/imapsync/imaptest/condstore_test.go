@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/mailtest"
 	"github.com/stubbedev/lys/mail/third_party/goimap"
 	"github.com/stubbedev/lys/mail/third_party/goimap/imapclient"
 )
@@ -32,7 +34,7 @@ func dialRaw(t *testing.T, srv *Server) *rawConn {
 	r := &rawConn{t: t, c: c, lines: make(chan string, 64)}
 	go r.read()
 	waittest.For(t, r.lines, "the greeting")
-	r.ok(fmt.Sprintf("LOGIN %q %q", User, Password))
+	r.ok(fmt.Sprintf("LOGIN %q %q", mailtest.User, mailtest.Password))
 	return r
 }
 
@@ -108,9 +110,9 @@ func threeMessages(t *testing.T, srv *Server) *imapclient.Client {
 	t.Helper()
 	admin := srv.Admin()
 	for i := 1; i <= 3; i++ {
-		Append(t, admin, Inbox, RFC822(fmt.Sprintf("m%d", i), fmt.Sprintf("%d@x", i), "", "text"))
+		Append(t, admin, mailapi.Inbox, RFC822(fmt.Sprintf("m%d", i), fmt.Sprintf("%d@x", i), "", "text"))
 	}
-	if _, err := admin.Select(Inbox, nil).Wait(); err != nil {
+	if _, err := admin.Select(mailapi.Inbox, nil).Wait(); err != nil {
 		t.Fatal(err)
 	}
 	storeFlags(t, admin, 2, imap.StoreFlagsAdd, imap.FlagFlagged)
@@ -150,8 +152,8 @@ func TestSelectReportsTheHighestModSeqEveryChangeRaises(t *testing.T) {
 		t.Fatalf("an empty mailbox examined without CONDSTORE answers %q", got)
 	}
 	admin := srv.Admin()
-	Append(t, admin, Inbox, RFC822("one", "1@x", "", "a"))
-	if _, err := admin.Select(Inbox, nil).Wait(); err != nil {
+	Append(t, admin, mailapi.Inbox, RFC822("one", "1@x", "", "a"))
+	if _, err := admin.Select(mailapi.Inbox, nil).Wait(); err != nil {
 		t.Fatal(err)
 	}
 	steps := []struct {
@@ -171,7 +173,7 @@ func TestSelectReportsTheHighestModSeqEveryChangeRaises(t *testing.T) {
 	}
 	for _, step := range steps {
 		step.change()
-		data, err := srv.Admin().Select(Inbox, &imap.SelectOptions{CondStore: true}).Wait()
+		data, err := srv.Admin().Select(mailapi.Inbox, &imap.SelectOptions{CondStore: true}).Wait()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -185,7 +187,7 @@ func TestEveryMessageCarriesTheModSeqOfItsLastChange(t *testing.T) {
 	srv := StartCondStore(t)
 	threeMessages(t, srv)
 	c := srv.Admin()
-	if _, err := c.Select(Inbox, nil).Wait(); err != nil {
+	if _, err := c.Select(mailapi.Inbox, nil).Wait(); err != nil {
 		t.Fatal(err)
 	}
 	bufs, err := c.Fetch(imap.UIDSetNum(1, 2, 3), &imap.FetchOptions{UID: true, ModSeq: true}).Collect()
@@ -257,7 +259,7 @@ func TestStatusAnswersTheHighestModSeqWhenAsked(t *testing.T) {
 	srv := StartCondStore(t, "Archive")
 	threeMessages(t, srv)
 	c := srv.Admin()
-	data, err := c.Status(Inbox, &imap.StatusOptions{NumMessages: true, HighestModSeq: true}).Wait()
+	data, err := c.Status(mailapi.Inbox, &imap.StatusOptions{NumMessages: true, HighestModSeq: true}).Wait()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +295,7 @@ func TestReadingABodyMarksItSeenUnderANewModSeq(t *testing.T) {
 func TestALiteralThatLooksLikeAFetchIsLeftAsItIs(t *testing.T) {
 	srv := StartCondStore(t)
 	text := "* 1 FETCH (UID 1 FLAGS ())\r\n* OK [HIGHESTMODSEQ 99] fake"
-	Append(t, srv.Admin(), Inbox, RFC822("tricky", "t@x", "", text))
+	Append(t, srv.Admin(), mailapi.Inbox, RFC822("tricky", "t@x", "", text))
 	r := dialRaw(t, srv)
 	r.ok("SELECT INBOX (CONDSTORE)")
 	got := fetches(r.ok("UID FETCH 1 (BODY.PEEK[TEXT])"))
@@ -321,7 +323,7 @@ func TestCommandsRecordsWhatEachConnectionSent(t *testing.T) {
 	srv := StartCondStore(t)
 	r := dialRaw(t, srv)
 	r.ok("SELECT INBOX (CONDSTORE)")
-	want := []Command{{Conn: 1, Line: fmt.Sprintf("LOGIN %q %q", User, Password)}, {Conn: 1, Line: "SELECT INBOX (CONDSTORE)"}}
+	want := []Command{{Conn: 1, Line: fmt.Sprintf("LOGIN %q %q", mailtest.User, mailtest.Password)}, {Conn: 1, Line: "SELECT INBOX (CONDSTORE)"}}
 	if got := srv.Commands(); !slices.Equal(got, want) {
 		t.Fatalf("commands %+v, want %+v", got, want)
 	}

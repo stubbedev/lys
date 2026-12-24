@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -178,7 +179,7 @@ func showAccess(ctx context.Context, d dialogs, _ op.File) (Answer, error) {
 		Body:       "This is a preview of the generic access prompt.",
 		GrantLabel: "Allow",
 		DenyLabel:  "Deny",
-		Icon:       "ld-key-round-symbolic",
+		Icon:       symbolic.KeyRound,
 	})
 	return accepted(granted, err)
 }
@@ -212,7 +213,7 @@ func showWallpaper(ctx context.Context, d dialogs, image op.File) (Answer, error
 func authentication() portaldialogs.AuthRequest {
 	return portaldialogs.AuthRequest{
 		Message:    "Preview: authentication is needed to run a program as the super user",
-		Icon:       "ld-shield-check-symbolic",
+		Icon:       symbolic.ShieldCheck,
 		Details:    []portaldialogs.AuthDetail{{Label: "Program", Value: "/usr/bin/true"}},
 		Identities: []portaldialogs.AuthIdentity{{UID: 0, Name: "root"}, {UID: 1000, Name: "Preview User"}},
 		Notes:      []portaldialogs.AuthNote{{Text: "This is a preview; nothing is authenticated."}},

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/ctl/identity"
+	shellidentity "github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
@@ -65,7 +66,7 @@ func TestAFormerCommandIsFoundInAShellLine(t *testing.T) {
 		"lys-shell notifying":                                   "",
 		"lys-power run":                                         "",
 		"echo lysctl session lock":                              "",
-		"lys-shell":                                             "",
+		shellidentity.Name:                                      "",
 		"":                                                      "",
 	} {
 		if got, ok := Find(line); got.Current != want || ok != (want != "") {

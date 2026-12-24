@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/mailtest"
 )
 
 func BenchmarkDisplayOfACachedMessageWithoutTheServer(b *testing.B) {
@@ -15,7 +16,7 @@ func BenchmarkDisplayOfACachedMessageWithoutTheServer(b *testing.B) {
 	imaptest.Append(b, srv.Admin(), account.Inbox, imaptest.Newsletter())
 	f := startService(b, nil, srv)
 	a := testAccount("work", srv)
-	a.IMAP.Username = imaptest.User
+	a.IMAP.Username = mailtest.User
 	f.passwords(b, a)
 	ctx := context.Background()
 	if err := f.svc.Apply(ctx, []account.Account{a}); err != nil {

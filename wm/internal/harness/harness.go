@@ -25,6 +25,7 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/ui/clienttest"
+	"github.com/stubbedev/lys/ui/identity"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -210,7 +211,7 @@ const (
 
 var xwaylandStarts atomic.Int32
 
-const uiClientPrefix = "lys-ui-"
+const uiClientPrefix = identity.Name + "-"
 
 func StartXwayland(t *testing.T, report func(error), modes ...backend.Mode) *Harness {
 	t.Helper()

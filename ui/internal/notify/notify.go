@@ -25,6 +25,7 @@ import (
 	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/ui/identity"
 	"github.com/stubbedev/lys/ui/internal/worker"
 )
 
@@ -195,7 +196,7 @@ func NewWithDial(dial func() (Bus, error), started time.Time) *Notifier {
 		queue:   worker.New(queueDepth),
 		base:    base,
 		cancel:  cancel,
-		idStamp: "lys-ui-" + started.UTC().Format("20060102T150405.000000000") + "-",
+		idStamp: identity.Name + "-" + started.UTC().Format("20060102T150405.000000000") + "-",
 	}
 }
 

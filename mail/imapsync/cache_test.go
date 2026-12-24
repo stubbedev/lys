@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/mailtest"
 	"github.com/stubbedev/lys/mail/store"
 	"github.com/stubbedev/lys/mail/third_party/goimap"
 	"github.com/stubbedev/lys/mail/third_party/goimap/imapclient"
@@ -33,7 +34,7 @@ func onlineWith(t *testing.T, srv *imaptest.Server, messages int) (*fixture, []s
 	for i := 1; i <= messages; i++ {
 		imaptest.Append(t, admin, account.Inbox, imaptest.RFC822(fmt.Sprintf("m%d", i), fmt.Sprintf("%d@x", i), "", fmt.Sprintf("body %d", i)), imap.FlagSeen)
 	}
-	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
+	f := newFixture(t, srv, testAccount(), password(mailtest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	return f, byUID(t, f, account.Inbox)
@@ -125,7 +126,7 @@ func TestTheNewestUnreadInboxMessagesArePrefetchedWithinTheBudget(t *testing.T) 
 	for i := 1; i <= 3; i++ {
 		imaptest.Append(t, admin, account.Inbox, imaptest.RFC822(fmt.Sprintf("unread %d", i), fmt.Sprintf("u%d@x", i), "", "new"))
 	}
-	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
+	f := newFixture(t, srv, testAccount(), password(mailtest.Password), fastBackoff)
 	f.engine.cfg.Prefetch = Prefetch{Messages: 2, Bytes: DefaultPrefetch.Bytes}
 	f.start(t)
 	f.events.online(t)
@@ -139,7 +140,7 @@ func TestTheNewestUnreadInboxMessagesArePrefetchedWithinTheBudget(t *testing.T) 
 func TestNothingIsPrefetchedPastTheByteBudget(t *testing.T) {
 	srv := imaptest.Start(t)
 	imaptest.Append(t, srv.Admin(), account.Inbox, imaptest.RFC822("unread", "u@x", "", "new"))
-	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
+	f := newFixture(t, srv, testAccount(), password(mailtest.Password), fastBackoff)
 	f.engine.cfg.Prefetch = Prefetch{Messages: 10, Bytes: 10}
 	f.start(t)
 	f.events.online(t)
@@ -181,7 +182,7 @@ func liveHeap() uint64 {
 
 func TestPrefetchedMessagesReachTheCacheOneAtATime(t *testing.T) {
 	const messages, size = 20, 786_598
-	f := newFixture(t, imaptest.Start(t), testAccount(), password(imaptest.Password), fastBackoff)
+	f := newFixture(t, imaptest.Start(t), testAccount(), password(mailtest.Password), fastBackoff)
 	inbox := store.Folder{Name: account.Inbox, State: store.FolderState{UIDValidity: 7}}
 	raw := bytes.Repeat([]byte("x"), size)
 	base := liveHeap()
@@ -218,7 +219,7 @@ func TestPrefetchedMessagesReachTheCacheOneAtATime(t *testing.T) {
 }
 
 func TestAPrefetchCutInsideAMessageKeepsTheWholeOnesAlone(t *testing.T) {
-	f := newFixture(t, imaptest.Start(t), testAccount(), password(imaptest.Password), fastBackoff)
+	f := newFixture(t, imaptest.Start(t), testAccount(), password(mailtest.Password), fastBackoff)
 	inbox := store.Folder{Name: account.Inbox, State: store.FolderState{UIDValidity: 7}}
 	c, _ := scriptedConn(t, f, func(server io.Writer, _ string) error {
 		_, err := io.WriteString(server, "* 1 FETCH (UID 1 BODY[]<0> {5}\r\nwhole)\r\n* 2 FETCH (UID 2 BODY[]<0> NIL)\r\n* 3 FETCH (UID 3 BODY[]<0> {5}\r\ncut")

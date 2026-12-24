@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/mailtest"
 	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/oauth/oauthtest"
 )
@@ -25,7 +26,7 @@ func newSignedIn(t *testing.T, mech oauth.Mechanism, lifetime time.Duration) *si
 	t.Helper()
 	auth := oauthtest.Start(t)
 	srv := imaptest.Start(t)
-	srv.AcceptTokens(func(user, token string) bool { return user == imaptest.User && auth.Valid(token) })
+	srv.AcceptTokens(func(user, token string) bool { return user == mailtest.User && auth.Valid(token) })
 	s := &signedIn{auth: auth, keyring: oauthtest.NewKeyring(), p: auth.Provider(mech)}
 	auth.SetLifetime(lifetime)
 	s.token = auth.Issue(time.Now())

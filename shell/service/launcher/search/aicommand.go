@@ -227,7 +227,7 @@ func (c *AICommands) Actions(e Entry) []Action {
 		return nil
 	}
 	cmd := row.command
-	return []Action{{Title: i18n.T("launcher-action-run"), Icon: "ld-play-symbolic", Run: func(ctx context.Context) Outcome {
+	return []Action{{Title: i18n.T("launcher-action-run"), Icon: symbolic.Play, Run: func(ctx context.Context) Outcome {
 		return c.use(ctx, cmd, nil)
 	}}}
 }
@@ -438,14 +438,14 @@ func (*aiCommandLevel) Actions(e Entry) []Action {
 			}
 			return Type{Text: text}
 		}},
-		{Title: i18n.T("launcher-action-replace-selection"), Icon: "ld-corner-down-left-symbolic", Run: func(ctx context.Context) Outcome {
+		{Title: i18n.T("launcher-action-replace-selection"), Icon: symbolic.CornerDownLeft, Run: func(ctx context.Context) Outcome {
 			text, err := s.result(ctx)
 			if err != nil {
 				return failure(err)
 			}
 			return Type{Text: text}
 		}},
-		{Title: i18n.T("launcher-action-copy"), Icon: "ld-copy-symbolic", Run: func(ctx context.Context) Outcome {
+		{Title: i18n.T("launcher-action-copy"), Icon: symbolic.Copy, Run: func(ctx context.Context) Outcome {
 			text, err := s.result(ctx)
 			if err != nil {
 				return failure(err)

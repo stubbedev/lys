@@ -13,12 +13,8 @@ import (
 	"github.com/emersion/go-sasl"
 	"github.com/emersion/go-smtp"
 
+	"github.com/stubbedev/lys/mail/mailtest"
 	"github.com/stubbedev/lys/mail/oauth/oauthtest"
-)
-
-const (
-	User     = "ada@example.org"
-	Password = "correct horse"
 )
 
 type Delivery struct {
@@ -94,7 +90,7 @@ func (s *Server) acceptsToken(user, token string) bool {
 	s.mu.Lock()
 	valid := s.tokens
 	s.mu.Unlock()
-	ok := valid != nil && user == User && valid(user, token)
+	ok := valid != nil && user == mailtest.User && valid(user, token)
 	if ok {
 		s.login()
 	}
@@ -121,7 +117,7 @@ func (ss *session) AuthMechanisms() []string {
 func (ss *session) Auth(mech string) (sasl.Server, error) {
 	if mech == sasl.Plain {
 		return sasl.NewPlainServer(func(identity, username, password string) error {
-			if identity != "" || username != User || password != Password {
+			if identity != "" || username != mailtest.User || password != mailtest.Password {
 				return smtp.ErrAuthFailed
 			}
 			ss.authed = true

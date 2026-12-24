@@ -13,6 +13,7 @@ import (
 	"testing/fstest"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/pam"
 	libpolkit "github.com/stubbedev/lys/lib/polkit"
 	"github.com/stubbedev/lys/lib/polkit/polkittest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -255,7 +256,7 @@ func TestSuccess(t *testing.T) {
 		Identities: []portaldialogs.AuthIdentity{{UID: uint32(bob), Name: "bob"}, {UID: uint32(alice), Name: helpertest.User}},
 		Selected:   uint32(alice),
 		Notes:      []portaldialogs.AuthNote{},
-		Prompt:     helpertest.PasswordPrompt,
+		Prompt:     pam.PasswordPrompt,
 	}
 	if !reflect.DeepEqual(c.req, want) {
 		t.Errorf("Authenticate %+v, want %+v", c.req, want)

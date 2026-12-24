@@ -16,6 +16,9 @@ import (
 	"github.com/stubbedev/lys/lib/clib"
 )
 
+// PasswordPrompt is what pam_unix asks the password of an account with.
+const PasswordPrompt = "Password: "
+
 // libcCandidates holds the C heap allocator PAM frees our responses
 // with: responses must be malloc'd memory.
 var libcCandidates = []string{"libc.so.6"}

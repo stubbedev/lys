@@ -1,14 +1,16 @@
 package auth
 
-import "sync"
+import (
+	"sync"
+
+	"github.com/stubbedev/lys/lib/pam"
+)
 
 type Scanner func(user string) (matched <-chan struct{}, halt func())
 
 type FingerprintServices struct {
 	Typed, Fingerprint string
 }
-
-const passwordPrompt = "Password: "
 
 func AuthenticateOrFingerprint(services FingerprintServices, user string, ask AskUntil, scan Scanner) (*Login, error) {
 	return systemLogins().orFingerprint(services, user, ask, scan)
@@ -27,7 +29,7 @@ func (ls logins) orFingerprint(services FingerprintServices, user string, ask As
 		stop()
 		<-halted
 	}()
-	password, ok := ask(Prompt{Kind: PromptSecret, Text: passwordPrompt}, matched)
+	password, ok := ask(Prompt{Kind: PromptSecret, Text: pam.PasswordPrompt}, matched)
 	if !ok {
 		select {
 		case <-matched:

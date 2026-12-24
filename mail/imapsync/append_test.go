@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/mailtest"
 	"github.com/stubbedev/lys/mail/store"
 	"github.com/stubbedev/lys/mail/third_party/goimap"
 )
@@ -19,7 +20,7 @@ func composing(t *testing.T) *fixture {
 	srv := imaptest.Start(t, "Archive", "Trash", "Drafts", "Sent Items")
 	a := testAccount()
 	a.Drafts, a.Sent = "Drafts", "Sent Items"
-	f := newFixture(t, srv, a, password(imaptest.Password), fastBackoff)
+	f := newFixture(t, srv, a, password(mailtest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	return f
@@ -88,7 +89,7 @@ func TestADraftIsSavedAndNamedThenDeletedForGood(t *testing.T) {
 }
 
 func TestSavingNeedsTheFolderOfItsRole(t *testing.T) {
-	f := newFixture(t, imaptest.Start(t, "Sent"), testAccount(), password(imaptest.Password), fastBackoff)
+	f := newFixture(t, imaptest.Start(t, "Sent"), testAccount(), password(mailtest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	_, err := f.engine.Append(context.Background(), mailapi.RoleSent, imaptest.RFC822("s", "s@x", "", "x"), store.FlagSeen)

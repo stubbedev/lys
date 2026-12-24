@@ -17,16 +17,12 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/mail/imapsync/greeting"
+	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/mailtest"
 	"github.com/stubbedev/lys/mail/third_party/goimap"
 	"github.com/stubbedev/lys/mail/third_party/goimap/imapclient"
 	"github.com/stubbedev/lys/mail/third_party/goimap/imapserver"
 	"github.com/stubbedev/lys/mail/third_party/goimap/imapserver/imapmemserver"
-)
-
-const (
-	User     = "ada@example.org"
-	Password = "correct horse"
-	Inbox    = "INBOX"
 )
 
 type Server struct {
@@ -116,9 +112,9 @@ func start(t testing.TB, offered func(*imapmemserver.User) offer, folders []stri
 	var s *Server
 	mem := imapmemserver.New()
 	changed := newChanges()
-	u := imapmemserver.NewUser(User, Password)
+	u := imapmemserver.NewUser(mailtest.User, mailtest.Password)
 	mem.AddUser(u)
-	for _, f := range append([]string{Inbox}, folders...) {
+	for _, f := range append([]string{mailapi.Inbox}, folders...) {
 		if err := u.Create(f, nil); err != nil {
 			t.Fatal(err)
 		}
@@ -253,7 +249,7 @@ func (s *Server) Admin() *imapclient.Client {
 		s.t.Fatal(err)
 	}
 	s.t.Cleanup(func() { _ = c.Close() })
-	if err := c.Login(User, Password).Wait(); err != nil {
+	if err := c.Login(mailtest.User, mailtest.Password).Wait(); err != nil {
 		s.t.Fatal(err)
 	}
 	return c

@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/icons/icontest"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/testbuild"
@@ -167,14 +168,14 @@ func TestTheConfigsIconsAreInstalled(t *testing.T) {
 	d := newDesk(t, "modules:\n  clock:\n    icon-name: ld-bell-symbolic\n  cpu:\n    icon-name: cm-mine-symbolic\n")
 	fromConfig := func(o clitest.Outcome) []string {
 		return slices.DeleteFunc(strings.Split(o.Out, "\n"), func(line string) bool {
-			return !strings.HasPrefix(line, "ld-bell-symbolic") && !strings.HasPrefix(line, "cm-mine-symbolic")
+			return !strings.HasPrefix(line, symbolic.Bell) && !strings.HasPrefix(line, "cm-mine-symbolic")
 		})
 	}
 	bundled := d.run(clitest.Console{}, "setup", "--json")
 	if !strings.HasPrefix(bundled.Out, `{"directory":"ROOT/data/lys-shell/icons/hicolor/scalable/actions","icons":["`) {
 		t.Errorf("setup: got %.120s, %q", bundled.Out, bundled.Err)
 	}
-	d.run(clitest.Console{}, "remove", "ld-bell-symbolic", "--yes")
+	d.run(clitest.Console{}, "remove", symbolic.Bell, "--yes")
 	missing := d.run(clitest.Console{}, "missing")
 	if want := []string{"cm-mine-symbolic\timported\ticon import", "ld-bell-symbolic\tlucide\ticon sync"}; !slices.Equal(fromConfig(missing), want) {
 		t.Errorf("missing: got %+v, want %q", missing, want)

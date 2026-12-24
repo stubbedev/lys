@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/mailtest"
 	"github.com/stubbedev/lys/mail/store"
 	"github.com/stubbedev/lys/mail/third_party/goimap"
 )
@@ -20,7 +21,7 @@ func TestAMoveNamesTheMessagesWhereTheyLandedSoItCanBeUndone(t *testing.T) {
 	for i := 1; i <= 3; i++ {
 		imaptest.Append(t, admin, account.Inbox, imaptest.RFC822(fmt.Sprintf("m%d", i), fmt.Sprintf("%d@x", i), "", "body"))
 	}
-	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
+	f := newFixture(t, srv, testAccount(), password(mailtest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	ctx := context.Background()
@@ -72,7 +73,7 @@ func TestFlaggingReachesTheServerAndTheStore(t *testing.T) {
 	srv := imaptest.Start(t)
 	admin := srv.Admin()
 	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("one", "1@x", "", "a"))
-	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
+	f := newFixture(t, srv, testAccount(), password(mailtest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	ctx := context.Background()

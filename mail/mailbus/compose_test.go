@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/mail/compose"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/mailtest"
 	"github.com/stubbedev/lys/mail/third_party/goimap"
 )
 
@@ -36,9 +37,9 @@ func startComposing(t *testing.T, change func(*account.Account)) *composing {
 	imaptest.Append(t, srv.Admin(), account.Inbox, imaptest.RFC822("Engines", "parent@navy.example", "<root@navy.example>", "Will it run?"))
 	f := startService(t, nil, srv)
 	a := testAccount("work", srv)
-	a.Identity = account.Identity{Name: "Ada", Address: imaptest.User, Signature: "Ada"}
+	a.Identity = account.Identity{Name: "Ada", Address: mailtest.User, Signature: "Ada"}
 	a.Aliases = []account.Identity{{Name: "Countess", Address: "countess@example.org", Signature: "The Countess"}}
-	a.IMAP.Username = imaptest.User
+	a.IMAP.Username = mailtest.User
 	a.Sent, a.Drafts, a.Trash = "Sent", "Drafts", "Trash"
 	change(&a)
 	f.passwords(t, a)
@@ -110,7 +111,7 @@ func TestIdentitiesAreEveryAccountsAddressesWithTheirSignatures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []mailapi.Identity{{Account: "work", Name: "Ada", Address: imaptest.User, Signature: "Ada"}, {Account: "work", Name: "Countess", Address: "countess@example.org", Signature: "The Countess"}}
+	want := []mailapi.Identity{{Account: "work", Name: "Ada", Address: mailtest.User, Signature: "Ada"}, {Account: "work", Name: "Countess", Address: "countess@example.org", Signature: "The Countess"}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("identities %+v, want %+v", got, want)
 	}
@@ -157,7 +158,7 @@ func TestADraftIsSavedResumedReplacedAndSent(t *testing.T) {
 	c := startComposing(t, func(*account.Account) {})
 	ctx := context.Background()
 	draft := mailapi.Draft{
-		Account: "work", From: imaptest.User, To: grace, Bcc: []mailapi.Address{{Name: "Alan", Addr: "alan@example.net"}},
+		Account: "work", From: mailtest.User, To: grace, Bcc: []mailapi.Address{{Name: "Alan", Addr: "alan@example.net"}},
 		Subject: "Half a thought", Text: "So far:\n", Files: []mailapi.DraftFile{attach(t, "notes.txt", "some notes")},
 	}
 	first, err := c.client.SaveDraft(ctx, draft)
@@ -169,7 +170,7 @@ func TestADraftIsSavedResumedReplacedAndSent(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := resumed.Draft
-	if d.Account != "work" || d.From != imaptest.User || !slices.Equal(d.To, grace) || !slices.Equal(d.Bcc, draft.Bcc) || len(d.Cc) != 0 ||
+	if d.Account != "work" || d.From != mailtest.User || !slices.Equal(d.To, grace) || !slices.Equal(d.Bcc, draft.Bcc) || len(d.Cc) != 0 ||
 		d.Subject != "Half a thought" || d.Text != "So far:\r\n" || d.HTML != "" || d.Replaces != first.ID || len(d.Files) != 0 {
 		t.Fatalf("resumed %+v", d)
 	}
@@ -211,22 +212,22 @@ func TestWhatCannotBeSentIsRefusedAndNothingGoesOut(t *testing.T) {
 	parent := c.inbox(t)
 	for name, d := range map[string]mailapi.Draft{
 		"another's address":   {Account: "work", From: "grace@navy.example", To: grace, Subject: "x"},
-		"no recipient":        {Account: "work", From: imaptest.User, Subject: "x"},
-		"no address":          {Account: "work", From: imaptest.User, To: []mailapi.Address{{Addr: "grace"}}},
-		"replacing a message": {Account: "work", From: imaptest.User, To: grace, Replaces: parent.ID},
-		"an unknown part":     {Account: "work", From: imaptest.User, To: grace, Parts: []mailapi.Part{{Message: parent.ID, Part: "7"}}},
+		"no recipient":        {Account: "work", From: mailtest.User, Subject: "x"},
+		"no address":          {Account: "work", From: mailtest.User, To: []mailapi.Address{{Addr: "grace"}}},
+		"replacing a message": {Account: "work", From: mailtest.User, To: grace, Replaces: parent.ID},
+		"an unknown part":     {Account: "work", From: mailtest.User, To: grace, Parts: []mailapi.Part{{Message: parent.ID, Part: "7"}}},
 	} {
 		if _, err := c.client.Send(ctx, d); errorName(err) != dbusx.NameInvalidArgs {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if _, err := c.client.Send(ctx, mailapi.Draft{Account: "home", From: imaptest.User, To: grace}); !errors.Is(err, mailapi.ErrNoSuchAccount) {
+	if _, err := c.client.Send(ctx, mailapi.Draft{Account: "home", From: mailtest.User, To: grace}); !errors.Is(err, mailapi.ErrNoSuchAccount) {
 		t.Errorf("an unknown account: %v", err)
 	}
 	if _, err := c.client.Draft(ctx, parent.ID); errorName(err) != dbusx.NameInvalidArgs {
 		t.Errorf("resuming a message that is no draft: %v", err)
 	}
-	big := mailapi.Draft{Account: "work", From: imaptest.User, To: grace, Files: []mailapi.DraftFile{attach(t, "big.bin", strings.Repeat("x", compose.MaxAttached+1))}}
+	big := mailapi.Draft{Account: "work", From: mailtest.User, To: grace, Files: []mailapi.DraftFile{attach(t, "big.bin", strings.Repeat("x", compose.MaxAttached+1))}}
 	if _, err := c.client.Send(ctx, big); !errors.Is(err, mailapi.ErrTooLarge) {
 		t.Errorf("attachments past %d bytes: %v", compose.MaxAttached, err)
 	}
@@ -240,7 +241,7 @@ func TestARefusedLoginSendsNothingAndSavesNothing(t *testing.T) {
 	if err := c.keyring.Store(context.Background(), "", account.Attributes("work", account.SMTP), []byte("wrong")); err != nil {
 		t.Fatal(err)
 	}
-	_, err := c.client.Send(context.Background(), mailapi.Draft{Account: "work", From: imaptest.User, To: grace, Subject: "x"})
+	_, err := c.client.Send(context.Background(), mailapi.Draft{Account: "work", From: mailtest.User, To: grace, Subject: "x"})
 	if err == nil || !strings.Contains(err.Error(), "refused the login") {
 		t.Fatalf("a refused login: %v", err)
 	}
@@ -251,7 +252,7 @@ func TestARefusedLoginSendsNothingAndSavesNothing(t *testing.T) {
 
 func TestGmailKeepsItsOwnCopyOfWhatItSends(t *testing.T) {
 	c := startComposing(t, func(a *account.Account) { a.SMTP.Host = "smtp.gmail.com" })
-	if _, err := c.client.Send(context.Background(), mailapi.Draft{Account: "work", From: imaptest.User, To: grace, Subject: "x"}); err != nil {
+	if _, err := c.client.Send(context.Background(), mailapi.Draft{Account: "work", From: mailtest.User, To: grace, Subject: "x"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := c.server(t, "Sent"); len(got) != 0 || len(c.smtp.Delivered()) != 1 {
@@ -261,7 +262,7 @@ func TestGmailKeepsItsOwnCopyOfWhatItSends(t *testing.T) {
 
 func TestADraftNeedsADraftsFolder(t *testing.T) {
 	c := startComposing(t, func(a *account.Account) { a.Drafts = "" })
-	_, err := c.client.SaveDraft(context.Background(), mailapi.Draft{Account: "work", From: imaptest.User, Subject: "x"})
+	_, err := c.client.SaveDraft(context.Background(), mailapi.Draft{Account: "work", From: mailtest.User, Subject: "x"})
 	if !errors.Is(err, mailapi.ErrNoFolder) || !strings.Contains(err.Error(), "drafts") {
 		t.Fatalf("saving without a drafts folder: %v", err)
 	}
@@ -269,7 +270,7 @@ func TestADraftNeedsADraftsFolder(t *testing.T) {
 
 func TestSendingWithoutASentFolderSaysSoAfterSending(t *testing.T) {
 	c := startComposing(t, func(a *account.Account) { a.Sent = "" })
-	problems, err := c.client.Send(context.Background(), mailapi.Draft{Account: "work", From: imaptest.User, To: grace, Subject: "x"})
+	problems, err := c.client.Send(context.Background(), mailapi.Draft{Account: "work", From: mailtest.User, To: grace, Subject: "x"})
 	if err != nil || len(problems) != 1 || !strings.Contains(problems[0], "not saved") || len(c.smtp.Delivered()) != 1 {
 		t.Fatalf("send without a sent folder: %v, problems %q, delivered %d", err, problems, len(c.smtp.Delivered()))
 	}
@@ -296,7 +297,7 @@ func TestAPictureDraftedInlineStaysInlineAndIsSentDrawnNotListed(t *testing.T) {
 	c := startComposing(t, func(*account.Account) {})
 	ctx := context.Background()
 	draft := mailapi.Draft{
-		Account: "work", From: imaptest.User, To: grace, Subject: "A cat", Text: "Look:\n[picture: cat.png]\n", HTML: catHTML,
+		Account: "work", From: mailtest.User, To: grace, Subject: "A cat", Text: "Look:\n[picture: cat.png]\n", HTML: catHTML,
 		Files: []mailapi.DraftFile{picture(t, "cat.png", "\x89PNG cat", catID), attach(t, "notes.txt", "some notes")},
 	}
 	saved, err := c.client.SaveDraft(ctx, draft)
@@ -345,16 +346,16 @@ func TestAPictureThatCannotBeShownIsRefused(t *testing.T) {
 	c := startComposing(t, func(*account.Account) {})
 	ctx := context.Background()
 	for name, d := range map[string]mailapi.Draft{
-		"without HTML":       {Account: "work", From: imaptest.User, To: grace, Text: "x", Files: []mailapi.DraftFile{picture(t, "cat.png", "cat", catID)}},
-		"of a bad id":        {Account: "work", From: imaptest.User, To: grace, HTML: catHTML, Files: []mailapi.DraftFile{picture(t, "cat.png", "cat", "<cat>")}},
-		"not a picture":      {Account: "work", From: imaptest.User, To: grace, HTML: catHTML, Files: []mailapi.DraftFile{{File: attach(t, "a.txt", "x").File, ContentID: catID}}},
-		"under one id twice": {Account: "work", From: imaptest.User, To: grace, HTML: catHTML, Files: []mailapi.DraftFile{picture(t, "a.png", "a", catID), picture(t, "b.png", "b", catID)}},
+		"without HTML":       {Account: "work", From: mailtest.User, To: grace, Text: "x", Files: []mailapi.DraftFile{picture(t, "cat.png", "cat", catID)}},
+		"of a bad id":        {Account: "work", From: mailtest.User, To: grace, HTML: catHTML, Files: []mailapi.DraftFile{picture(t, "cat.png", "cat", "<cat>")}},
+		"not a picture":      {Account: "work", From: mailtest.User, To: grace, HTML: catHTML, Files: []mailapi.DraftFile{{File: attach(t, "a.txt", "x").File, ContentID: catID}}},
+		"under one id twice": {Account: "work", From: mailtest.User, To: grace, HTML: catHTML, Files: []mailapi.DraftFile{picture(t, "a.png", "a", catID), picture(t, "b.png", "b", catID)}},
 	} {
 		if _, err := c.client.Send(ctx, d); errorName(err) != dbusx.NameInvalidArgs {
 			t.Errorf("a picture %s: %v", name, err)
 		}
 	}
-	big := mailapi.Draft{Account: "work", From: imaptest.User, To: grace, HTML: catHTML, Files: []mailapi.DraftFile{picture(t, "cat.png", strings.Repeat("x", compose.MaxAttached+1), catID)}}
+	big := mailapi.Draft{Account: "work", From: mailtest.User, To: grace, HTML: catHTML, Files: []mailapi.DraftFile{picture(t, "cat.png", strings.Repeat("x", compose.MaxAttached+1), catID)}}
 	if _, err := c.client.Send(ctx, big); !errors.Is(err, mailapi.ErrTooLarge) {
 		t.Errorf("a picture past %d bytes: %v", compose.MaxAttached, err)
 	}

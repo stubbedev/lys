@@ -29,6 +29,7 @@ import (
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailbus"
+	"github.com/stubbedev/lys/mail/mailtest"
 	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/oauth/oauthtest"
 	"github.com/stubbedev/lys/mail/rawcache"
@@ -198,8 +199,8 @@ func (f *followed) follow(t *testing.T) {
 
 func testAccount(id string, srv *imaptest.Server) account.Account {
 	return account.Account{
-		ID: account.ID(id), Identity: account.Identity{Address: imaptest.User},
-		IMAP: account.Server{Host: "127.0.0.1", Port: srv.Port()}, SMTP: account.Server{Host: "127.0.0.1", Username: smtptest.User},
+		ID: account.ID(id), Identity: account.Identity{Address: mailtest.User},
+		IMAP: account.Server{Host: "127.0.0.1", Port: srv.Port()}, SMTP: account.Server{Host: "127.0.0.1", Username: mailtest.User},
 		Watch: []string{account.Inbox}, InitialFetch: account.DefaultInitialFetch, Poll: account.DefaultPoll,
 	}
 }
@@ -207,10 +208,10 @@ func testAccount(id string, srv *imaptest.Server) account.Account {
 func (f *followed) passwords(t testing.TB, accounts ...account.Account) {
 	t.Helper()
 	for _, a := range accounts {
-		if err := f.keyring.Store(context.Background(), "", account.Attributes(a.ID, account.IMAP), []byte(imaptest.Password)); err != nil {
+		if err := f.keyring.Store(context.Background(), "", account.Attributes(a.ID, account.IMAP), []byte(mailtest.Password)); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.keyring.Store(context.Background(), "", account.Attributes(a.ID, account.SMTP), []byte(smtptest.Password)); err != nil {
+		if err := f.keyring.Store(context.Background(), "", account.Attributes(a.ID, account.SMTP), []byte(mailtest.Password)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -520,10 +521,10 @@ func (f *followed) waitState(t *testing.T, id string, state mailapi.State) maila
 func TestSigningInOverTheBusBringsAnAccountOnlineAndARevocationAsksAgain(t *testing.T) {
 	auth := oauthtest.Start(t)
 	srv := imaptest.Start(t)
-	srv.AcceptTokens(func(user, token string) bool { return user == imaptest.User && auth.Valid(token) })
+	srv.AcceptTokens(func(user, token string) bool { return user == mailtest.User && auth.Valid(token) })
 	f := startService(t, auth.HTTP(), srv)
 	gmail := testAccount("gmail", srv)
-	gmail.IMAP.Username = imaptest.User
+	gmail.IMAP.Username = mailtest.User
 	gmail.OAuth = &account.OAuth{Provider: auth.Provider(oauth.XOAuth2), Client: auth.Client()}
 	plain := testAccount("plain", srv)
 	f.passwords(t, plain)

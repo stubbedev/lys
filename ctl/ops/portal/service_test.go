@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
+	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/mediatype"
@@ -175,7 +176,7 @@ func TestEveryDialogOfTheShell(t *testing.T) {
 		"access": {yes: "accepted\n", asked: portaldialogs.AccessRequest{
 			Title: "Preview: Access", Subtitle: "An application is requesting access",
 			Body: "This is a preview of the generic access prompt.", GrantLabel: "Allow", DenyLabel: "Deny",
-			Icon: "ld-key-round-symbolic", Choices: none,
+			Icon: symbolic.KeyRound, Choices: none,
 		}},
 		"account":          {yes: "accepted\n", asked: "This is a preview of the account-sharing consent prompt."},
 		"app-chooser":      {yes: "org.example.Editor\n", asked: mediatype.Text},

@@ -995,6 +995,7 @@
       "desktop/icons/icontest",
       "desktop/identity",
       "desktop/opener/openertest",
+      "desktop/resources/symbolic",
       "lib/fileuri",
       "lib/mediatype",
       "lib/testbuild",
@@ -1410,6 +1411,7 @@
       "ctl/cli/clitest",
       "ctl/ops/opstest",
       "desktop/feed",
+      "desktop/resources/symbolic",
       "lib/dbustest",
       "lib/dbusx",
       "lib/fdnotify/fdnotifytest",
@@ -1491,6 +1493,7 @@
       "desktop/config",
       "desktop/identity",
       "desktop/portal/permissions",
+      "desktop/resources/symbolic",
       "lib/dbusx",
       "lib/fileuri",
       "lib/mediatype",
@@ -1837,6 +1840,7 @@
     "testImports": [
       "ctl/cli/clitest",
       "ctl/ops/opstest",
+      "desktop/resources/symbolic",
       "lib/dbustest",
       "lib/dbusx",
       "lib/shellbus/shellbustest",
@@ -2637,6 +2641,7 @@
     ],
     "testImports": [
       "ctl/identity",
+      "desktop/identity",
       "lib/testbuild"
     ],
     "testExternal": [
@@ -12582,6 +12587,7 @@
       "lib/logtest",
       "lib/mpris2",
       "lib/mpris2/mpristest",
+      "lib/pam",
       "lib/sockdir",
       "lib/testbuild",
       "lib/testhome",
@@ -12980,6 +12986,7 @@
       "lib/testbuild",
       "lib/waittest",
       "mail/imapsync/imaptest",
+      "mail/mailtest",
       "mail/oauth/oauthtest",
       "mail/security",
       "mail/store/sqlcount"
@@ -13011,6 +13018,8 @@
       "lib/intconv",
       "lib/waittest",
       "mail/imapsync/greeting",
+      "mail/mailapi",
+      "mail/mailtest",
       "mail/oauth/oauthtest",
       "mail/third_party/goimap",
       "mail/third_party/goimap/imapclient",
@@ -13260,6 +13269,7 @@
       "lib/urischeme",
       "lib/waittest",
       "mail/imapsync/imaptest",
+      "mail/mailtest",
       "mail/oauth/oauthtest",
       "mail/submit/smtptest",
       "mail/third_party/goimap",
@@ -13275,6 +13285,7 @@
       "testing"
     ]
   },
+  "mail/mailtest": {},
   "mail/mailto": {
     "imports": [
       "mail/mailapi"
@@ -13498,6 +13509,7 @@
     ],
     "testImports": [
       "lib/intconv",
+      "mail/mailtest",
       "mail/oauth/oauthtest",
       "mail/security",
       "mail/submit/smtptest",
@@ -13512,6 +13524,7 @@
   },
   "mail/submit/smtptest": {
     "imports": [
+      "mail/mailtest",
       "mail/oauth/oauthtest"
     ],
     "external": [
@@ -13839,6 +13852,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/pam",
       "lib/polkit/polkittest",
       "lib/posixlocale",
       "lib/shellbus/shellbustest",
@@ -13870,6 +13884,7 @@
       "syscall"
     ],
     "testImports": [
+      "lib/pam",
       "lib/sockdir",
       "lib/testhome",
       "lib/waittest",
@@ -13884,6 +13899,7 @@
   },
   "polkit/internal/helper/helpertest": {
     "imports": [
+      "lib/pam",
       "lib/sockdir",
       "lib/waittest",
       "polkit/internal/helper"
@@ -24527,6 +24543,7 @@
       "lib/xdg",
       "lib/xdisplay",
       "ui/clienttest",
+      "ui/identity",
       "wm/internal/backend",
       "wm/internal/backend/headless",
       "wm/internal/compositor",

@@ -6,13 +6,14 @@ import (
 
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
+	"github.com/stubbedev/lys/mail/mailtest"
 	"github.com/stubbedev/lys/mail/store"
 )
 
 func BenchmarkRaw(b *testing.B) {
 	srv := imaptest.Start(b)
 	imaptest.Append(b, srv.Admin(), account.Inbox, imaptest.Newsletter())
-	f := newFixture(b, srv, testAccount(), password(imaptest.Password), fastBackoff)
+	f := newFixture(b, srv, testAccount(), password(mailtest.Password), fastBackoff)
 	f.start(b)
 	f.events.online(b)
 	loc := byUID(b, f, account.Inbox)[0]
