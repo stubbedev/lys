@@ -15,6 +15,8 @@ import (
 	"strings"
 
 	"golang.org/x/text/encoding/htmlindex"
+
+	"github.com/stubbedev/lys/lib/symbolfont"
 )
 
 // The parts an RTF document is served as.
@@ -238,7 +240,7 @@ func readRTF(src []byte, attach func(name string) ([]byte, error)) (*Document, e
 	body := []byte(d.head() + d.body.String() + "</body></html>")
 	sheet := "body{margin:0;-lys-tab-interval:48px 0px;font-size:16px}\np{margin:0}\ntable{border-collapse:collapse}\n" +
 		"td{border:none;padding:0 7.2px;vertical-align:top}\n" + noteSheet
-	if f := d.fontOf(d.defFont); f.name != "" && !symbolFont(f.name) {
+	if f := d.fontOf(d.defFont); f.name != "" && !symbolfont.IsName(f.name) {
 		sheet += "body{font-family:" + f.family() + "}\n"
 	}
 	doc := &Document{kind: KindRTF, natural: page, meta: d.meta}
@@ -363,12 +365,12 @@ func (d *rtfDoc) flush() {
 	b := d.pending
 	d.pending = nil
 	font := d.fontOf(d.st.char.font)
-	if symbolFont(font.name) {
-		var out strings.Builder
+	if symbols, ok := symbolfont.Named(font.name); ok {
+		var out []byte
 		for _, c := range b {
-			out.WriteString(symbolChar(font.name, string(rune(c))))
+			out = symbols.AppendUnicode(out, symbolfont.PrivateOf(c))
 		}
-		d.text(out.String())
+		d.text(string(out))
 		return
 	}
 	cp := font.codepage
@@ -561,7 +563,7 @@ func (d *rtfDoc) markup(s string) {
 func (d *rtfDoc) charCSS() string {
 	c := d.st.char
 	var css []string
-	if f, ok := d.fonts[c.font]; ok && c.font != d.defFont && f.name != "" && !symbolFont(f.name) {
+	if f, ok := d.fonts[c.font]; ok && c.font != d.defFont && f.name != "" && !symbolfont.IsName(f.name) {
 		css = append(css, "font-family:"+f.family())
 	}
 	if c.size > 0 && c.size != 24 {

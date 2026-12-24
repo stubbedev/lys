@@ -22,10 +22,12 @@ func (p Presentation) Suits(color bool) bool {
 	return p == AnyPresentation || color == (p == EmojiPresentation)
 }
 
+// TextSelector after a character asks for its text form (UTS #51 section 1.4).
+const TextSelector = '\ufe0e'
+
 // The characters of emoji sequences (UTS #51 section 1.4).
 const (
 	emojiSelector    = '\ufe0f'
-	textSelector     = '\ufe0e'
 	enclosingKeycap  = '\u20e3'
 	zeroWidthJoiner  = '\u200d'
 	lightestSkinTone = '\U0001f3fb'
@@ -43,7 +45,7 @@ func PresentationOf(cluster []rune) Presentation {
 	emoji := unicode.Is(emojiPresentation, cluster[0])
 	for i, r := range cluster[1:] {
 		switch {
-		case r == textSelector:
+		case r == TextSelector:
 			return TextPresentation
 		case r == emojiSelector, r == enclosingKeycap, r >= lightestSkinTone && r <= darkestSkinTone:
 			emoji = true
@@ -59,6 +61,10 @@ func PresentationOf(cluster []rune) Presentation {
 	}
 	return AnyPresentation
 }
+
+// IsPrivateUse reports whether r means something only in the font it was
+// written for (Unicode section 23.5).
+func IsPrivateUse(r rune) bool { return unicode.Is(unicode.Co, r) }
 
 // emojiPresentation are the characters shown as emoji unless a text selector
 // follows: Emoji_Presentation of Unicode 17's emoji-data.txt.

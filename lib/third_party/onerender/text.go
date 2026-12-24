@@ -708,8 +708,10 @@ func (c *layoutCtx) shapePieces(ps []byte, s, e int, st *Style, levels []onefont
 		out = c.p.fpool.newList()
 	}
 	chain := c.fonts.resolve(st)
-	if c.fonts.host.sys != nil && c.fonts.coverSystem(string(ps[s:e]), chain) {
-		chain = c.fonts.resolve(st)
+	if c.fonts.host.sys != nil {
+		if drawn, _ := chain.symbols.drawn(string(ps[s:e])); c.fonts.coverSystem(drawn, chain) {
+			chain = c.fonts.resolve(st)
+		}
 	}
 	if len(chain.faces) == 0 {
 		return out
@@ -736,7 +738,9 @@ func (c *layoutCtx) shapePieces(ps []byte, s, e int, st *Style, levels []onefont
 				}
 				b += n
 			}
-			if caps == CapsNormal {
+			if drawn, at := chain.symbols.drawn(c.p.fpool.str(ps[a:b])); at != nil {
+				out = c.shapeSpan(out, chain, ps, a, b, drawn, at, size, feats, st, lv)
+			} else if caps == CapsNormal {
 				jb, ja := c.ts.joinBefore && a == s, c.ts.joinAfter && b == e
 				if jb || ja {
 					// The joiner is a character of the shaper's text only: its

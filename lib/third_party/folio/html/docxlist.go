@@ -3,6 +3,8 @@ package html
 import (
 	"strconv"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/symbolfont"
 )
 
 // wordMaxLevels is how many levels a Word list has.
@@ -218,8 +220,8 @@ func (c *docx) listMarker(pPr *xnode, style string) (string, string) {
 	}
 	font := lv.rPr.child("rFonts").at("ascii")
 	marker := lv.rPr
-	if symbolFont(font) {
-		text, marker = wordSymbols(font, text), nil
+	if symbols, ok := symbolfont.Named(font); ok {
+		text, marker = symbols.Unicode(text), nil
 	}
 	return markerBox(text, lv, hanging, c.rules(nil, marker)), rules
 }
@@ -324,18 +326,4 @@ func ordinalSuffix(n int) string {
 		return "rd"
 	}
 	return "th"
-}
-
-// wordSymbols is text in a symbol font as the Unicode characters it
-// looks like: Word writes a symbol font's characters at private codes
-// U+F000 up, which the font's own codes follow.
-func wordSymbols(font, text string) string {
-	var b strings.Builder
-	for _, r := range text {
-		if r >= 0xF000 && r <= 0xF0FF {
-			r -= 0xF000
-		}
-		b.WriteString(symbolChar(font, string(r)))
-	}
-	return b.String()
 }

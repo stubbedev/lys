@@ -96,6 +96,8 @@ type fontChain struct {
 	chain *clusterFonts
 	// primary is the first available face (CSS Fonts 4 section 5.1).
 	primary *FontFace
+	// symbols are the pictures of the symbol font the style names.
+	symbols symbolText
 	// adj is the style's font-size-adjust, which sizeFor applies per face.
 	adj FontSizeAdjust
 	// set is the font set the chain belongs to; it knows the device pixel
@@ -435,9 +437,14 @@ func (s *fontSet) build(st *Style) (*fontChain, bool) {
 		}
 		ents = append(ents, chainEntry{ff, font, list, false})
 	}
+	var symbols symbolText
 	for _, n := range st.FontFamily {
+		first := len(ents)
 		for _, g := range s.familyGroups(n) {
 			add(matchStyle(g, st), true)
+		}
+		if symbols.font == nil {
+			symbols = symbolTextOf(strings.TrimPrefix(n, string(quotedGeneric)), ents[first:], first == 0)
 		}
 		// system-ui is the platform's interface font, which follows the
 		// language: for Japanese, Korean and Chinese the regional CJK face
@@ -500,7 +507,7 @@ func (s *fontSet) build(st *Style) (*fontChain, bool) {
 			}
 		}
 	}
-	c := &fontChain{adj: st.FontSizeAdjust, set: s}
+	c := &fontChain{adj: st.FontSizeAdjust, set: s, symbols: symbols}
 	fonts, named := make([]onefont.Font, len(ents)), 0
 	for i, e := range ents {
 		c.faces = append(c.faces, e.ff)

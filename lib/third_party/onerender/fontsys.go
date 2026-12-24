@@ -6,6 +6,7 @@ import (
 	"unicode"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/text"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
 )
 
@@ -239,7 +240,7 @@ func (s *fontSet) coverSystem(text string, c *fontChain) bool {
 }
 
 // asksSystem reports whether a cluster has a character worth asking the
-// provider for: neither ASCII nor a space or a control.
+// provider for: neither ASCII nor a space or a control nor for private use.
 func asksSystem(cluster []rune) bool {
-	return slices.ContainsFunc(cluster, func(r rune) bool { return r >= 0xa0 && !unicode.IsSpace(r) })
+	return slices.ContainsFunc(cluster, func(r rune) bool { return r >= 0xa0 && !unicode.IsSpace(r) && !text.IsPrivateUse(r) })
 }

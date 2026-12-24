@@ -7,6 +7,7 @@ import (
 	"recursiveai.org/go/onefont"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/text"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
 )
 
@@ -27,7 +28,11 @@ type clusterFonts struct {
 
 func (c *clusterFonts) Len() int { return len(c.fonts) }
 
-func (c *clusterFonts) Covers(i int, r rune) bool { return c.fonts[i].GlyphIndex(r) != 0 }
+// Covers has a private use character drawn by the fonts of the style's
+// font-family alone: any other font means something else by it.
+func (c *clusterFonts) Covers(i int, r rune) bool {
+	return (i < c.named || !text.IsPrivateUse(r)) && c.fonts[i].GlyphIndex(r) != 0
+}
 
 func (c *clusterFonts) Color(i int) bool { return c.faces[i].colored }
 

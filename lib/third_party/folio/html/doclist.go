@@ -4,6 +4,8 @@ import (
 	"encoding/binary"
 	"strconv"
 	"unicode/utf16"
+
+	"github.com/stubbedev/lys/lib/symbolfont"
 )
 
 // The indexes of the list tables' FibRgFcLcb97 pairs.
@@ -187,8 +189,8 @@ func (w *wordBin) listMarker(ilfo, ilvl int, own docPara) (string, string) {
 	}
 	var c docChar
 	w.applyChar(&c, c, props.chpx)
-	if symbolFont(c.font) {
-		text, c.font = wordSymbols(c.font, text), ""
+	if symbols, ok := symbolfont.Named(c.font); ok {
+		text, c.font = symbols.Unicode(text), ""
 	}
 	return markerBox(text, lv, float64(float64(max(hanging, 0))/twipsPerPixel), c.css(docChar{})), level.css()
 }

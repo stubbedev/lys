@@ -5,6 +5,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/symbolfont"
 )
 
 // A slide's text takes its properties from a cascade, most specific
@@ -352,8 +354,8 @@ func (t *pptxText) bullet(l pptxLevel, lvl int, size float64) string {
 	case "buChar":
 		mark = bu.at("char")
 		if f := l.child("buFont").at("typeface"); f != "" {
-			if sym := symbolChar(f, mark); sym != mark || symbolFont(f) {
-				mark = sym
+			if symbols, ok := symbolfont.Named(f); ok {
+				mark = symbols.Unicode(mark)
 			} else {
 				css = append(css, "font-family:"+t.c.th.family(f))
 			}
@@ -403,53 +405,12 @@ func (t *pptxText) bullet(l pptxLevel, lvl int, size float64) string {
 // machine without a face holding their characters still shows.
 var bulletShapes = map[string]string{
 	"■": `<rect width="10" height="10" fill="C"/>`,
+	"▪": `<rect width="10" height="10" fill="C"/>`,
 	"●": `<circle cx="5" cy="5" r="5" fill="C"/>`,
 	"❖": `<path d="M5 0L10 5L5 10L0 5Z" fill="C"/>`,
 	"❑": `<rect x="0.5" y="0.5" width="8" height="8" fill="none" stroke="C"/><path d="M9 2V9.5H2" fill="none" stroke="C" stroke-width="1.5"/>`,
 	"➢": `<path d="M0 0L10 5L0 10L3 5Z" fill="C"/>`,
 	"✓": `<path d="M1 5L4 8L9 1" fill="none" stroke="C" stroke-width="2"/>`,
-}
-
-// symbolFont reports a font whose characters are pictures at codes of
-// its own, which no other font draws: their bullets are drawn as the
-// Unicode characters they look like, in the paragraph's font.
-func symbolFont(font string) bool {
-	switch strings.ToLower(font) {
-	case "wingdings", "wingdings 2", "wingdings 3", "symbol", "webdings":
-		return true
-	}
-	return false
-}
-
-// symbolChar is the character a bullet in a symbol font draws, as the
-// Unicode character it looks like: Wingdings' and Symbol's private
-// codes for the bullets Office's templates use.
-func symbolChar(font, ch string) string {
-	switch strings.ToLower(font) {
-	case "wingdings":
-		switch ch {
-		case "§":
-			return "■"
-		case "Ø":
-			return "➢"
-		case "ü":
-			return "✓"
-		case "q":
-			return "❑"
-		case "v":
-			return "❖"
-		case "l":
-			return "●"
-		case "n":
-			return "■"
-		}
-	case "symbol":
-		switch ch {
-		case "·", "":
-			return "•"
-		}
-	}
-	return ch
 }
 
 // autoNumber writes n in a bullet numbering scheme (ECMA-376

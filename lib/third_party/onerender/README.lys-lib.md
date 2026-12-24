@@ -87,6 +87,16 @@ generic family to try before it, by the list the author wrote, and
 other systems. A family `SetGeneric` or `SetAlias` names may be the
 provider's, not only a registered one (#1178).
 
+### Symbol fonts and private use characters
+
+`symbolfonts_lys.go`, `fontmatch.go`, `text.go`: text set in Symbol,
+Wingdings or Webdings is drawn as the Unicode characters it looks like
+(`lib/symbolfont`) where the font is not installed, whether it is written
+with letters or with private use characters. The document keeps the text it
+has. `clusterfonts_lys.go`, `fontsys.go`: a private use character is drawn by
+the fonts the style names and by no other, since each means something else by
+it (#1179).
+
 ### Selection painted as the host says
 
 `paint.go`, `paged_paint.go`, `paint_text.go`: `PaintOptions.Selection`

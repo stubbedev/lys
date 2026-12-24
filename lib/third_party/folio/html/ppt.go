@@ -10,6 +10,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/stubbedev/lys/lib/cfb"
+	"github.com/stubbedev/lys/lib/symbolfont"
 )
 
 // The PowerPoint 97–2003 records (MS-PPT 2.13) a presentation is read
@@ -1009,8 +1010,8 @@ func (d *pptDeck) textMarkup(t pptText, slide pptSlideInfo, sch []uint32) string
 				text = string(ch - 0xF000)
 			}
 			bcss := []string{"font-size:" + px(round2(float64(float64(lineSize*4)/3))) + "px", "color:" + colorOf(first.cf.over(base).color, colorRef(sch[1]))}
-			if symbolFont(font) {
-				text = symbolChar(font, text)
+			if symbols, ok := symbolfont.Named(font); ok {
+				text = symbols.Unicode(string(ch))
 			} else if font != "" {
 				bcss = append(bcss, "font-family:"+cssFamily(font))
 			}
