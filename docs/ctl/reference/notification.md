@@ -22,6 +22,12 @@ One that an app sends as transient shows once, and is not remembered.
 | Option | Meaning |
 | --- | --- |
 | `-n, --limit INTEGER` | How many notifications to list (20 when left out) |
+| `-m, --match STRING` | List only those with this text in their app, summary or body, in any case |
+
+```sh
+# list the last five that mention an invoice
+lysctl notification list --match invoice -n 5
+```
 
 With `--json` it prints an array of objects:
 

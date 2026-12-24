@@ -94,37 +94,54 @@ func (n Notification) line() op.Document {
 	return op.Answer(op.Count(n.ID), op.Text(n.App).In(op.Muted), op.Text(n.Summary), op.Text(n.Body))
 }
 
-type listParams struct{ Limit uint32 }
+type listParams struct {
+	Limit uint32
+	Match string
+}
 
 const defaultLimit = 20
 
 func list(on op.Service[notifications]) op.Operation {
 	return op.New(on, op.Spec[notifications, listParams, []Notification]{
 		Verb: "list", Effect: op.Read,
-		Summary: "List the notifications that arrived, newest first",
-		Help:    "One that an app sends as transient shows once, and is not remembered.",
+		Summary:  "List the notifications that arrived, newest first",
+		Help:     "One that an app sends as transient shows once, and is not remembered.",
+		Examples: []op.Example{{Args: "--match invoice -n 5", Does: "list the last five that mention an invoice"}},
 		Params: func(p *listParams) []op.Param {
 			p.Limit = defaultLimit
-			return []op.Param{op.Flag("limit", &p.Limit, "How many notifications to list").Short('n')}
+			return []op.Param{
+				op.Flag("limit", &p.Limit, "How many notifications to list").Short('n'),
+				op.Flag("match", &p.Match, "List only those with this text in their app, summary or body, in any case").Short('m'),
+			}
 		},
 		Run: func(ctx context.Context, n notifications, p listParams) ([]Notification, error) {
-			return newest(ctx, n, p.Limit)
+			return newest(ctx, n, p)
 		},
 		View: notificationFields().Table("There are no notifications.", nil),
 	})
 }
 
-func newest(ctx context.Context, n notifications, limit uint32) ([]Notification, error) {
-	if limit == 0 {
+// newest is the notifications that p asks for. How many have to be read for
+// those with a text is not known, so whole pages are.
+func newest(ctx context.Context, n notifications, p listParams) ([]Notification, error) {
+	if p.Limit == 0 {
 		return nil, nil
 	}
+	page := uint32(notificationsipc.MaxPage)
+	if p.Match == "" {
+		page = min(p.Limit, page)
+	}
+	text := strings.ToLower(p.Match)
 	var listed []Notification
-	for e, err := range n.History(ctx, int(min(limit, notificationsipc.MaxPage))) {
+	for e, err := range n.History(ctx, int(page)) {
 		if err != nil {
 			return nil, err
 		}
+		if !strings.Contains(strings.ToLower(e.App+"\n"+e.Summary+"\n"+e.Body), text) {
+			continue
+		}
 		listed = append(listed, notificationOf(e))
-		if len(listed) == int(limit) {
+		if len(listed) == int(p.Limit) {
 			break
 		}
 	}
@@ -147,7 +164,7 @@ const idHelp = "The ID of a notification, as list shows it"
 
 func completing(on op.Service[notifications]) func(context.Context) ([]op.Candidate, error) {
 	return named.Completing(on, func(ctx context.Context, n notifications) ([]Notification, error) {
-		return newest(ctx, n, defaultLimit)
+		return newest(ctx, n, listParams{Limit: defaultLimit})
 	}, Notification.candidate)
 }
 
