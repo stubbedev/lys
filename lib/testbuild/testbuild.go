@@ -2,6 +2,7 @@
 package testbuild
 
 import (
+	"math"
 	"runtime"
 	"strconv"
 	"strings"
@@ -57,16 +58,26 @@ func AllocatedAfter(warm, f func()) Allocation {
 	return Allocation{Mallocs: after.Mallocs - before.Mallocs, Bytes: after.TotalAlloc - before.TotalAlloc}
 }
 
+// makings is how often Held makes its value.
+const makings = 4
+
 // Held is what the value make returns keeps alive on the heap, counted
-// after collecting everything unreachable.
+// after collecting everything unreachable. It is the least of several
+// makings: a thread that the runtime starts meanwhile stays on the heap and
+// counts in the one it falls in, as does what the first sets up for good.
 func Held[T any](make func() T) Allocation {
 	measuring.Lock()
 	defer measuring.Unlock()
-	before := live()
-	v := make()
-	after := live()
-	runtime.KeepAlive(v)
-	return Allocation{Mallocs: after.HeapObjects - before.HeapObjects, Bytes: after.HeapAlloc - before.HeapAlloc}
+	least := Allocation{Mallocs: math.MaxUint64, Bytes: math.MaxUint64}
+	for range makings {
+		before := live()
+		v := make()
+		after := live()
+		runtime.KeepAlive(v)
+		least.Mallocs = min(least.Mallocs, after.HeapObjects-before.HeapObjects)
+		least.Bytes = min(least.Bytes, after.HeapAlloc-before.HeapAlloc)
+	}
+	return least
 }
 
 func live() (stats runtime.MemStats) {

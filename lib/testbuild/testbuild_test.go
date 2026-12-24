@@ -87,6 +87,20 @@ func TestHeldCountsWhatAValueKeepsAndNotWhatItsMakingDropped(t *testing.T) {
 	}
 }
 
+func TestHeldCountsNothingThatTheFirstMakingSetsUp(t *testing.T) {
+	SkipAllocBudget(t)
+	const kept, once = 1 << 20, 8 << 20
+	setUp := sync.OnceValue(func() []byte { return make([]byte, once) })
+	held := Held(func() []byte {
+		setUp()
+		return make([]byte, kept)
+	})
+	runtime.KeepAlive(setUp)
+	if held.Bytes < kept || held.Bytes >= once {
+		t.Errorf("a value of %d bytes, made beside %d set up once, holds %d", kept, once, held.Bytes)
+	}
+}
+
 func TestOverlappingMeasurementsTakeTurns(t *testing.T) {
 	procs := runtime.GOMAXPROCS(0)
 	if procs < 2 {

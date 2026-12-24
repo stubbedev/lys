@@ -54,11 +54,16 @@ func clutter(t *testing.T, dir string, n int) {
 func TestALookupHoldsTheIndexAndNotTheListingsItIsBuiltFrom(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	const files = 2000
-	base, file := t.TempDir(), filepath.Join(t.TempDir(), "listings.bin")
+	base, kept := t.TempDir(), filepath.Join(t.TempDir(), "listings.bin")
 	clutter(t, listingsTree(t, base), files)
-	for _, start := range []string{"listed from the disk", "read from the kept file"} {
+	keeping, _ := launch(base, kept, always)
+	lookupOK(t, keeping, "first")
+	for start, file := range map[string]func() string{
+		"listed from the disk":    func() string { return filepath.Join(t.TempDir(), "listings.bin") },
+		"read from the kept file": func() string { return kept },
+	} {
 		held := testbuild.Held(func() *Cache {
-			c, _ := launch(base, file, always)
+			c, _ := launch(base, file(), always)
 			lookupOK(t, c, "first")
 			return c
 		})
