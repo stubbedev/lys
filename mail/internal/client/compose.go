@@ -112,7 +112,7 @@ type prepared struct {
 func partsOf(id int64, list []mailapi.Attachment) []*attached {
 	out := make([]*attached, len(list))
 	for i, a := range list {
-		out[i] = &attached{name: shelf.FileName(a.Name, a.Part, a.Type), size: a.Size, media: a.Type, part: mailapi.Part{Message: id, Part: a.Part}, file: true}
+		out[i] = &attached{name: shelf.FileName(a.Name, a.Part, a.Type), size: a.Size, media: a.Type, part: mailapi.Part{Message: id, Part: a.Part}, cid: a.ContentID, file: true}
 	}
 	return out
 }
@@ -149,8 +149,11 @@ func (s Seed) prepare(ctx context.Context, mail Mail, zone *time.Location) (prep
 		}
 		answered := original.Answer(s.how, p.identity, answerWords(zone))
 		p.to, p.cc, p.subject, p.reply = answered.To, answered.Cc, answered.Subject, answered.Reply
-		p.doc = richtext.FromPlain("\n\n" + answered.Below)
-		p.attached = partsOf(s.id, answered.Attachments)
+		if p.doc, err = answerText(answered, b); err != nil {
+			return prepared{}, fmt.Errorf("answer message %d: %w", s.id, err)
+		}
+		p.attached = answerParts(p.doc, partsOf(s.id, b.Attachments), partsOf(s.id, answered.Attachments))
+		p.doc = heldText(p.doc, p.attached)
 	case seedDraft:
 		r, err := mail.Draft(ctx, s.id)
 		if err != nil {
@@ -176,6 +179,41 @@ func (s Seed) prepare(ctx context.Context, mail Mail, zone *time.Location) (prep
 		p.doc = heldText(p.doc, p.attached)
 	}
 	return p, nil
+}
+
+// answerText is what an answer to the message of b begins with: room for its
+// text, and below that the message, formatted as it was where it has HTML,
+// quoted in a reply.
+func answerText(a answer.Message, b mailapi.Body) (richtext.Doc, error) {
+	const room = "\n\n"
+	if b.HTML == "" {
+		return richtext.FromPlain(room + a.Below()), nil
+	}
+	original, err := richtext.ParseHTML(b.HTML)
+	if err != nil {
+		return richtext.Doc{}, err
+	}
+	original = original.Trimmed()
+	if a.Reply != 0 {
+		original = original.Quoted()
+	}
+	return richtext.Join(richtext.FromPlain(room+a.Above), original, richtext.FromPlain(a.Signature)), nil
+}
+
+// answerParts are the parts of the message answered that go along: those of
+// all doc shows as a picture, and those of along, attached.
+func answerParts(doc richtext.Doc, all, along []*attached) []*attached {
+	shown := shownIn(heldText(doc, all))
+	out := slices.DeleteFunc(all, func(a *attached) bool { return !shown[a.cid] })
+	for _, a := range out {
+		a.file = false
+	}
+	for _, a := range along {
+		if !shown[a.cid] {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // resumedParts are the parts of a draft resumed in doc: each as the

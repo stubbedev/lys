@@ -40,6 +40,9 @@ func TestQuotingMarksEveryLineOnceMore(t *testing.T) {
 	if got := quoted("a\r\n> b\r\n\r\nc\r\n\r\n"); got != "> a\n>> b\n>\n> c\n" {
 		t.Errorf("quoted %q", got)
 	}
+	if got := quoted("a\n\n \n\n\nb\n\nc"); got != "> a\n>\n> b\n>\n> c\n" {
+		t.Errorf("a text full of empty lines is quoted as %q", got)
+	}
 	if got := quoted("\r\n\n"); got != "" {
 		t.Errorf("an empty text quoted as %q", got)
 	}
@@ -56,12 +59,12 @@ func TestBelowAnAnswerStandsWhatItAnswersAndTheSignature(t *testing.T) {
 		Identities: []mailapi.Identity{from},
 	}
 	reply := o.Answer(mailapi.AnswerReply, from, words())
-	if want := "Grace, 2026-03-04:\n> Will it run?\n\n-- \nMe\n"; reply.Below != want || reply.Reply != 7 || reply.Attachments != nil {
+	if want := "Grace, 2026-03-04:\n> Will it run?\n\n-- \nMe\n"; reply.Below() != want || reply.Reply != 7 || reply.Attachments != nil {
 		t.Errorf("a reply is %+v, want %q below it", reply, want)
 	}
 	forward := o.Answer(mailapi.AnswerForward, from, words())
 	want := "-- forwarded --\nSubject: Engines\nDate: 2026-03-04\nFrom: Grace <grace@y>\nTo: me@x\n\nWill it run?\n\n-- \nMe\n"
-	if forward.Below != want || forward.Reply != 0 || len(forward.Attachments) != 1 || forward.To != nil {
+	if forward.Below() != want || forward.Reply != 0 || len(forward.Attachments) != 1 || forward.To != nil {
 		t.Errorf("a forward is %+v, want %q below it", forward, want)
 	}
 }

@@ -404,6 +404,69 @@ func TestAReplyGoesToTheSenderQuotedFromTheIdentityItWasAddressedTo(t *testing.T
 	}
 }
 
+const formattedOriginal = `<html><head><title>T</title></head><body>
+  <div style="display:none">Preview</div>
+  <p>Hello <b>Ro</b>bin, see <a href="https://example.org">the plan</a></p>
+  <ul><li>one</li></ul>
+  <img src="cid:cat@x" alt="cat.png"><img src="https://track.example/pixel.gif">
+  <blockquote>earlier</blockquote>
+</body></html>`
+
+func answeringFormatted(t *testing.T, key xkb.Keysym) (*harness, composeView) {
+	t.Helper()
+	f := composingMail(t)
+	f.parts["3/2"] = string(pngIn(red))
+	f.composing.bodies[3] = mailapi.Body{Text: "Hello Robin\r\n\r\n\r\n\r\nmangled\r\n", HTML: formattedOriginal, Attachments: []mailapi.Attachment{
+		{Part: "2", Type: mediatype.PNG, Name: "cat.png", Size: 4, ContentID: "cat@x"},
+		{Part: "3", Type: mediatype.PDF, Name: "notes.pdf", Size: 9},
+	}}
+	hs := newHarness(t, f)
+	hs.start()
+	hs.showMessage(t, "Re: Compilers")
+	hs.key(nil, key, app.ModCtrl)
+	return hs, hs.composing(t)
+}
+
+func TestAReplyKeepsTheFormattingOfWhatItQuotes(t *testing.T) {
+	hs, m := answeringFormatted(t, 'r')
+	if got := hs.attachedNames(m); len(got) != 0 {
+		t.Errorf("a reply attaches %q", got)
+	}
+	d := sendNow(t, hs, m)
+	for _, want := range []string{
+		`Hello <b>Ro</b>bin, see <a href="https://example.org">the plan</a>`, `<ul><li>one</li></ul>`, `src="cid:cat@x"`,
+	} {
+		if !strings.Contains(d.HTML, want) {
+			t.Errorf("the reply's HTML has no %s:\n%s", want, d.HTML)
+		}
+	}
+	if strings.Count(d.HTML, "<blockquote") != 2 || strings.Contains(d.HTML, "Preview") || strings.Contains(d.HTML, "track.example") {
+		t.Errorf("the reply's HTML quotes %d deep, or what the message hid or fetched:\n%s", strings.Count(d.HTML, "<blockquote"), d.HTML)
+	}
+	want := " wrote:\n> Hello Robin, see the plan <https://example.org>\n>\n> - one\n> [picture: cat.png]\n>> earlier\n\n-- \nThe list\n"
+	if got := strings.ReplaceAll(d.Text, "\r\n", "\n"); !strings.HasSuffix(got, want) {
+		t.Errorf("the reply's text is\n%s\nwant it to end in\n%s", got, want)
+	}
+	if !slices.Equal(d.Parts, []mailapi.Part{{Message: 3, Part: "2", ContentID: "cat@x"}}) {
+		t.Errorf("the reply carries the parts %+v, want the picture it quotes alone", d.Parts)
+	}
+}
+
+func TestAForwardKeepsTheFormattingAndEveryPart(t *testing.T) {
+	hs, m := answeringFormatted(t, 'l')
+	if got := hs.attachedNames(m); len(got) != 1 || !strings.HasPrefix(got[0], "notes.pdf (") {
+		t.Errorf("a forward attaches %q, want the file and not the picture its text shows", got)
+	}
+	hs.do(func() { m.to.input.SetText("grace@navy.example") })
+	d := sendNow(t, hs, m)
+	if !strings.Contains(d.HTML, `<ul><li>one</li></ul>`) || strings.Count(d.HTML, "<blockquote") != 1 {
+		t.Errorf("the forward's HTML is\n%s", d.HTML)
+	}
+	if want := []mailapi.Part{{Message: 3, Part: "2", ContentID: "cat@x"}, {Message: 3, Part: "3"}}; !slices.Equal(d.Parts, want) {
+		t.Errorf("the forward carries the parts %+v, want %+v", d.Parts, want)
+	}
+}
+
 func TestReplyAllAddsEveryoneButMe(t *testing.T) {
 	hs := newHarness(t, composingMail(t))
 	hs.start()

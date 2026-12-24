@@ -159,7 +159,11 @@ func Show(raw []byte, resources []Resource) (Display, error) {
 		d.field("Content-Type", text)
 		d.field("Content-Transfer-Encoding", "base64")
 		d.buf.WriteString("\r\n")
-		d.base64([]byte(textOf(w.content.rich, MaxText)))
+		text, err := textOf(w.content.rich, toRead, MaxText)
+		if err != nil {
+			return Display{}, err
+		}
+		d.base64([]byte(text))
 		return finish(d, w, nil, nil)
 	}
 	allowed := make(map[string]string, len(resources))

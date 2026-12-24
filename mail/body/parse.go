@@ -428,7 +428,10 @@ func Parse(raw []byte) (Body, error) {
 	if err != nil {
 		return Body{}, err
 	}
-	b := Body{Text: textOf(w.content.plain, MaxText)}
+	b := Body{}
+	if b.Text, err = textOf(w.content.plain, toRead, MaxText); err != nil {
+		return Body{}, err
+	}
 	if slices.ContainsFunc(w.content.rich, block.isHTML) {
 		page, err := w.page()
 		if err != nil {
@@ -480,5 +483,9 @@ func Excerpt(raw []byte) string {
 	if err != nil {
 		return ""
 	}
-	return envelope.Text(textOf(w.content.plain, MaxExcerpt*4), MaxExcerpt)
+	text, err := textOf(w.content.plain, toPreview, MaxExcerpt*4)
+	if err != nil {
+		return ""
+	}
+	return envelope.Text(text, MaxExcerpt)
 }

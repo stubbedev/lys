@@ -55,7 +55,7 @@ func addresses(list []envelope.Address) []mailapi.Address {
 func attachments(list []body.Attachment) []mailapi.Attachment {
 	out := make([]mailapi.Attachment, len(list))
 	for i, a := range list {
-		out[i] = mailapi.Attachment{Part: a.Part, Type: a.Type, Name: a.Name, Size: a.Size}
+		out[i] = mailapi.Attachment{Part: a.Part, Type: a.Type, Name: a.Name, Size: a.Size, ContentID: a.ContentID}
 	}
 	return out
 }

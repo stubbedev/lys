@@ -155,8 +155,10 @@ A reply goes to the message's Reply-To, else its sender, and to the people it
 went to when that sender was you; Reply All adds everyone in its To and Cc but
 your own addresses. Its subject takes `Re: ` once, and its text quotes the
 message under a line naming its sender and date. A forward takes `Fwd: `,
-carries the message's text under its From, To, Cc, Date and Subject, and its
-attachments. **Attach**, or Ctrl+Shift+A, adds files through the desktop's
+carries the message under its From, To, Cc, Date and Subject, and its
+attachments. Both keep the headings, lists, quotes, links and bold, italic and
+underlined text of a formatted message, and the pictures it carries, not those
+it would fetch. **Attach**, or Ctrl+Shift+A, adds files through the desktop's
 file chooser, and files dragged onto the window beside its text are added too,
 each shown with its size and an x that takes it off. The attachments of one
 message, the pictures in its text with them, come to at most what a message
@@ -183,7 +185,8 @@ the text at the cursor is set so. A link is typed in the row the link button,
 or Ctrl+K, opens: a web or mail address, `https://` added to an address without
 a scheme; one that is neither says so and links nothing, and **Remove link**
 unlinks the text at the cursor. Enter in a list item starts the next, and Enter
-or Backspace on an empty one ends the list. Pasted HTML keeps that formatting,
+or Backspace on an empty one ends the list; on an empty quoted line they end
+the quote, to answer in the middle of it. Pasted HTML keeps that formatting,
 Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes. A message with formatting is
 sent as HTML beside its plain text, links written out after their text and
 list items with their markers; a message without is plain text alone.
@@ -531,12 +534,12 @@ the date in Unix seconds, the flags among `seen`, `answered`, `flagged`,
 | `Folders(s account)` | `a(sssu)` | name, role (`inbox`, `archive`, `trash`, `sent`, `drafts`, `junk` or empty), the server's hierarchy delimiter (empty for none), unread; hidden folders are left out |
 | `NewestUnread(s account, s folder, u limit)` | `a(xxxssssssasb)` | the newest unread summaries, at most 500 |
 | `Envelope(x id)` | `(xssxssxs(ss)a(ss)a(ss)a(ss)xas)` | id, account, folder, thread, Message-ID, In-Reply-To, date, subject, from, to, cc, reply-to, size, flags |
-| `Body(x id)` | `(ssa(sssx))` | text, HTML, attachments (part, type, name, size), fetched and parsed on demand |
+| `Body(x id)` | `(ssa(sssxs))` | text, HTML, attachments (part, type, name, size, Content-ID), fetched and parsed on demand |
 | `Page(s account, s folder, (xx) after, u limit)` | `a(xxxssssssasb)` | a page of the folder, newest first, at most 500, after the cursor `(date, id)` of the last summary of the page before; `(0, 0)` starts at the newest |
 | `Inboxes((xx) after, u limit)` | `a(xxxssssssasb)` | a page of every account's inbox together, as `Page` |
 | `Thread(x thread, u limit)` | `a(xxxssssssasb)` | a conversation's messages, oldest first, in whatever folder |
-| `Display(x id)` | `(has a(sssx))` | the message made safe to show, as a sealed memfd, the remote pictures it blocks, and its attachments |
-| `DisplayWithRemote(x id)` | `(has a(sssx))` | as `Display`, with the remote pictures fetched and shown; those it could not fetch it still lists as blocked |
+| `Display(x id)` | `(has a(sssxs))` | the message made safe to show, as a sealed memfd, the remote pictures it blocks, and its attachments |
+| `DisplayWithRemote(x id)` | `(has a(sssxs))` | as `Display`, with the remote pictures fetched and shown; those it could not fetch it still lists as blocked |
 | `Source(x id)` | `h` | the message as the server has it, unparsed, as a sealed memfd, for a reader to show as text when it cannot be shown |
 | `Attachment(x id, s part)` | `h` | an attachment's bytes, as a sealed memfd, by its part as `Display` and `Body` list it |
 | `Flag(ax ids, b flagged)` | | sets or clears `\Flagged` on the server, then in the store |
@@ -554,7 +557,7 @@ the date in Unix seconds, the flags among `seen`, `answered`, `flagged`,
 | `Identities()` | `a(ssss)` | every identity of every account: account, name, address, signature |
 | `Send(draft)` | `as` | sends a message, then saves it to Sent, marks the message replied to answered and deletes the draft it replaces; answers what of those after sending failed, and fails only when nothing was sent |
 | `SaveDraft(draft)` | `xa(xss)as` | saves a draft, deletes the one it replaces, and answers its id (0 when the server cannot name it), what it carries as parts `(id, part, content id)` in the order the draft named them, parts before files, and what failed after saving |
-| `Draft(x id)` | `(draft)a(sssx)` | a draft saved before, to go on writing: the draft, replacing itself, with its attachments as parts, each with the Content-ID its HTML may show it by, and the attachments (part, type, name, size) |
+| `Draft(x id)` | `(draft)a(sssxs)` | a draft saved before, to go on writing: the draft, replacing itself, with its attachments as parts, each with the Content-ID its HTML may show it by, and the attachments (part, type, name, size, Content-ID) |
 
 A draft is `(s account, s from, a(ss) to, a(ss) cc, a(ss) bcc, s subject, s
 text, s html, x reply, x replaces, a(xss) parts, a((ssh)s) files)`: the account

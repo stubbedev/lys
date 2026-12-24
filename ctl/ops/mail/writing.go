@@ -302,9 +302,9 @@ func sendAnswer(ctx context.Context, m mailbox, how mailapi.Answer, p answerPara
 		message.Parts[i] = mailapi.Part{Message: p.Message, Part: a.Part}
 	}
 	return sealed(p.writing, message, func(message mailapi.Draft) (Sent, error) {
-		message.Text = strings.TrimLeft(message.Text+"\n\n"+answered.Below, "\n")
+		message.Text = strings.TrimLeft(message.Text+"\n\n"+answered.Below(), "\n")
 		if message.HTML != "" {
-			message.HTML += `<br><div style="white-space: pre-wrap">` + html.EscapeString(answered.Below) + "</div>"
+			message.HTML += `<br><div style="white-space: pre-wrap">` + html.EscapeString(answered.Below()) + "</div>"
 		}
 		return sending(ctx, m)(message)
 	})

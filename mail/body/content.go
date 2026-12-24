@@ -2,6 +2,7 @@ package body
 
 import (
 	"bytes"
+	"fmt"
 	"iter"
 	"net/url"
 	"slices"
@@ -88,8 +89,8 @@ func version(versions []content) content {
 }
 
 // textOf is blocks as text of up to limit bytes, each block on lines of its
-// own.
-func textOf(blocks []block, limit int) string {
+// own, that of HTML for use.
+func textOf(blocks []block, use textUse, limit int) (string, error) {
 	var b strings.Builder
 	for _, bl := range blocks {
 		if b.Len() >= limit {
@@ -100,16 +101,20 @@ func textOf(blocks []block, limit int) string {
 		}
 		switch {
 		case bl.isHTML():
-			b.WriteString(htmlText(bl.data, limit))
+			text, err := htmlText(bl.data, use, limit)
+			if err != nil {
+				return "", fmt.Errorf("%w: its HTML: %w", ErrDamaged, err)
+			}
+			b.WriteString(text)
 		case !bl.isPicture():
 			b.Write(bl.data)
 		}
 	}
-	return string(clip([]byte(b.String()), limit))
+	return string(clip([]byte(b.String()), limit)), nil
 }
 
 // hidden are the elements whose text no page shows.
-var hidden = map[atom.Atom]bool{atom.Script: true, atom.Style: true, atom.Title: true, atom.Noscript: true, atom.Template: true}
+var hidden = map[atom.Atom]bool{atom.Script: true, atom.Style: true, atom.Title: true, atom.Template: true}
 
 // shownToken is a token of HTML outside the hidden elements: an element that
 // starts, or text.
@@ -149,32 +154,14 @@ func shownTokens(doc []byte) iter.Seq[shownToken] {
 	}
 }
 
-// htmlVisible reports HTML with text or a picture in it.
+// htmlVisible reports HTML with text, a picture or a drawing in it.
 func htmlVisible(doc []byte) bool {
 	for t := range shownTokens(doc) {
-		if t.start == atom.Img || hasInk(t.text) {
+		if t.start == atom.Img || t.start == atom.Svg || hasInk(t.text) {
 			return true
 		}
 	}
 	return false
-}
-
-func htmlText(doc []byte, limit int) string {
-	var b strings.Builder
-	for t := range shownTokens(doc) {
-		switch t.start {
-		case atom.Br, atom.P, atom.Div, atom.Tr, atom.Li:
-			b.WriteByte('\n')
-		}
-		if t.text != nil {
-			b.Write(t.text)
-			b.WriteByte(' ')
-		}
-		if b.Len() >= limit {
-			break
-		}
-	}
-	return string(clip([]byte(b.String()), limit))
 }
 
 // textStyle sets plain text as its sender broke it, a long word broken too.

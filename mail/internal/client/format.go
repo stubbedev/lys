@@ -25,13 +25,12 @@ type markTool struct {
 	action composerAction
 }
 
-// kindTool is a toolbar button making lines a kind of block: its icon,
-// or the glyph it shows without one, and its tooltip.
+// kindTool is a toolbar button making lines a kind of block: its icon and
+// its tooltip.
 type kindTool struct {
-	kind   richtext.Kind
-	icon   string
-	markup string
-	tip    string
+	kind richtext.Kind
+	icon string
+	tip  string
 }
 
 var (
@@ -51,7 +50,6 @@ var kindTools = [...]kindTool{
 	{kind: richtext.Heading, icon: headingIcon, tip: "mail-format-heading"},
 	{kind: richtext.Bullet, icon: bulletsIcon, tip: "mail-format-bullets"},
 	{kind: richtext.Numbered, icon: numberedIcon, tip: "mail-format-numbered"},
-	{kind: richtext.Quote, markup: "<b>“</b>", tip: "mail-format-quote"},
 }
 
 // formatting is the toolbar over the message's text, which shows the
@@ -61,6 +59,7 @@ type formatting struct {
 	bar     *widget.Box
 	marks   []markToggle
 	kinds   []kindToggle
+	quote   *widget.ToggleButton
 	link    *widget.ToggleButton
 	linkRow *linkRow
 	// picture puts pictures in the text; attach attaches the picture
@@ -153,13 +152,11 @@ func (m *composer) formatBar() *formatting {
 	f.link = m.toolButton(m.cfg.icon(linkIcon), linkKeys.tooltip(), m.askLink)
 	f.bar.AppendAligned(f.link, false, widget.AlignCenter)
 	for i, tool := range kindTools {
-		var content widget.Widget = m.cfg.icon(tool.icon)
-		if tool.icon == "" {
-			content = m.glyph(tool.markup)
-		}
-		f.kinds[i] = kindToggle{tool.kind, m.toolButton(content, t.Get(tool.tip), func() { m.text.ToggleKind(tool.kind) })}
+		f.kinds[i] = kindToggle{tool.kind, m.toolButton(m.cfg.icon(tool.icon), t.Get(tool.tip), func() { m.text.ToggleKind(tool.kind) })}
 		f.bar.AppendAligned(f.kinds[i], false, widget.AlignCenter)
 	}
+	f.quote = m.toolButton(m.glyph("<b>“</b>"), t.Get("mail-format-quote"), m.text.ToggleQuote)
+	f.bar.AppendAligned(f.quote, false, widget.AlignCenter)
 	f.picture = m.toolAction(m.cfg.icon(pictureIcon), t.Get("mail-format-picture"), m.choosePictures)
 	f.bar.AppendAligned(f.picture, false, widget.AlignCenter)
 	f.attach = m.toolAction(m.cfg.icon(attachIcon), t.Get("mail-format-picture-attach"), m.attachSelected)
@@ -225,6 +222,7 @@ func (m *composer) syncFormat() {
 	for _, t := range f.marks {
 		t.SetActive(marks.Has(t.mark))
 	}
+	f.quote.SetActive(m.text.Quoted())
 	kind, uniform := m.text.Kind()
 	for _, t := range f.kinds {
 		t.SetActive(uniform && kind == t.kind)

@@ -266,7 +266,7 @@ func TestADisabledEditorTakesNoEdit(t *testing.T) {
 	typeText(r, "y")
 	e.Insert("z")
 	e.ToggleMarks(richtext.Bold)
-	e.ToggleKind(richtext.Quote)
+	e.ToggleQuote()
 	if e.Text() != "x" || e.Document().Formatted() || e.Undo() {
 		t.Errorf("a disabled editor reads %q, formatted %v", e.Text(), e.Document().Formatted())
 	}

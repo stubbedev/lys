@@ -4,6 +4,7 @@ package answer
 
 import (
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -42,15 +43,23 @@ type Message struct {
 	To      []mailapi.Address
 	Cc      []mailapi.Address
 	Subject string
-	// Below is what stands below the text of the answer: the message
-	// answered, and the signature.
-	Below string
+	// Above is what stands above the message answered, below the text of the
+	// answer: who wrote it when, or the header of one that is forwarded.
+	Above string
+	// Signature is what stands below it, "" for none.
+	Signature string
+	// original is the message answered as text.
+	original string
 	// Reply is the message that the answer joins the conversation of, 0 for
 	// one that is forwarded.
 	Reply int64
 	// Attachments are those of the original that go along.
 	Attachments []mailapi.Attachment
 }
+
+// Below is what stands below the text of an answer written as text: the
+// message answered, and the signature.
+func (m Message) Below() string { return m.Above + "\n" + m.original + m.Signature }
 
 // Identity is the address that the original came to, which answers it.
 func (o Original) Identity() (mailapi.Identity, error) {
@@ -63,15 +72,19 @@ func (o Original) Answer(how mailapi.Answer, from mailapi.Identity, words Words)
 	if how == mailapi.AnswerForward {
 		return Message{
 			Subject:     prefixed(o.Envelope.Subject, "Fwd: ", "fwd:", "fw:"),
-			Below:       words.header(o.Envelope) + "\n" + trimmed(o.Body.Text) + "\n" + signature,
+			Above:       words.header(o.Envelope),
+			original:    trimmed(o.Body.Text) + "\n",
+			Signature:   signature,
 			Attachments: o.Body.Attachments,
 		}
 	}
 	m := Message{
-		To:      o.sender(),
-		Subject: prefixed(o.Envelope.Subject, "Re: ", "re:"),
-		Below:   words.Wrote(words.sent(o.Envelope), DisplayName(o.Envelope.From)) + "\n" + quoted(o.Body.Text) + signature,
-		Reply:   o.Envelope.ID,
+		To:        o.sender(),
+		Subject:   prefixed(o.Envelope.Subject, "Re: ", "re:"),
+		Above:     words.Wrote(words.sent(o.Envelope), DisplayName(o.Envelope.From)),
+		original:  quoted(o.Body.Text),
+		Signature: signature,
+		Reply:     o.Envelope.ID,
 	}
 	if how == mailapi.AnswerReplyAll {
 		m.Cc = without(slices.Concat(o.Envelope.To, o.Envelope.Cc), func(a mailapi.Address) bool { return o.mine(a) || holds(m.To, a) })
@@ -173,8 +186,10 @@ func prefixed(subject, prefix string, taken ...string) string {
 	return prefix + subject
 }
 
+// quoted is text behind a ">" a line, the empty lines of a gap as one: a
+// text part made from HTML may have several between any two lines.
 func quoted(text string) string {
-	text = trimmed(text)
+	text = gaps.ReplaceAllString(trimmed(text), "\n\n")
 	if text == "" {
 		return ""
 	}
@@ -189,6 +204,9 @@ func quoted(text string) string {
 	}
 	return b.String()
 }
+
+// gaps are the empty lines between two lines of text.
+var gaps = regexp.MustCompile(`\n[ \t]*\n(?:[ \t]*\n)+`)
 
 func holds(list []mailapi.Address, a mailapi.Address) bool {
 	return slices.ContainsFunc(list, func(o mailapi.Address) bool { return SameAddress(o.Addr, a.Addr) })

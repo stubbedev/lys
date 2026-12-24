@@ -9,14 +9,25 @@ import (
 // number in its list.
 func prefix(k Kind, n int) string {
 	switch k {
-	case Quote:
-		return "> "
 	case Bullet:
 		return "- "
 	case Numbered:
 		return strconv.Itoa(n) + ". "
 	}
 	return ""
+}
+
+// quoting is what a line in quotes quotes starts with in plain text, a
+// space after it where the line has text (RFC 3676 section 4.5).
+func quoting(quotes int, text string) string {
+	if quotes == 0 {
+		return text
+	}
+	mark := strings.Repeat(">", quotes)
+	if text == "" {
+		return mark
+	}
+	return mark + " " + text
 }
 
 // linked is spans grouped into the runs of one link each, in order.
@@ -33,7 +44,7 @@ func linked(spans []Span) [][]Span {
 }
 
 // Plain is the document as plain text: a line a block, a list item
-// after "- " or its number, a quoted line after "> ", a link's text
+// after "- " or its number, a quoted line after a ">" a quote, a link's text
 // followed by its address in angle brackets where the text is not the
 // address already, and a picture as "[picture: name]".
 func (d Doc) Plain() string {
@@ -46,7 +57,7 @@ func (d Doc) Plain() string {
 			n = 0
 		}
 		if p, ok := b.Picture(); ok {
-			lines[i] = p.placeholder()
+			lines[i] = quoting(b.Quotes, p.placeholder())
 			continue
 		}
 		var s strings.Builder
@@ -58,7 +69,7 @@ func (d Doc) Plain() string {
 				s.WriteString(" <" + l.shown() + ">")
 			}
 		}
-		lines[i] = s.String()
+		lines[i] = quoting(b.Quotes, s.String())
 	}
 	return strings.Join(lines, "\n")
 }

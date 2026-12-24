@@ -10,6 +10,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
+	"github.com/stubbedev/lys/lib/htmlnode"
 	"github.com/stubbedev/lys/lib/urischeme"
 )
 
@@ -22,7 +23,6 @@ type container struct {
 var containers = [...]container{
 	Paragraph: {item: "div"},
 	Heading:   {item: "h2"},
-	Quote:     {group: "blockquote", item: "div"},
 	Bullet:    {group: "ul", item: "li"},
 	Numbered:  {group: "ol", item: "li"},
 }
@@ -34,34 +34,45 @@ var markTags = [...]struct {
 	tag  string
 }{{Bold, "b"}, {Italic, "i"}, {Underline, "u"}}
 
+// quoteTag opens a quote: marked as one that cites a message, which mail
+// readers fold and colour by, with the bar beside it that they draw.
+const quoteTag = `<blockquote type="cite" style="margin:0 0 0 0.8ex;border-left:1px solid #ccc;padding-left:1ex">`
+
 // HTML is the document as HTML: a div a paragraph, an h2 a heading,
-// quoted lines in a blockquote and list items in a ul or ol, each run in
-// the b, i and u its marks set it in and the a its link makes it, and a
-// picture an img naming its cid: URL in a div of its own. It
+// list items in a ul or ol and quoted blocks in a blockquote a quote, each
+// run in the b, i and u its marks set it in and the a its link makes it, and
+// a picture an img naming its cid: URL in a div of its own. It
 // holds no other markup, so it is safe as it is, and runs of spaces
 // keep their width.
 func (d Doc) HTML() string {
 	var s strings.Builder
 	s.WriteString("<html><body>")
-	open := ""
-	for _, b := range d.all() {
+	group, quotes := "", 0
+	within := func(b Block) {
 		c := containers[b.Kind]
-		if c.group != open {
-			if open != "" {
-				s.WriteString("</" + open + ">")
-			}
-			if c.group != "" {
-				s.WriteString("<" + c.group + ">")
-			}
-			open = c.group
+		if group != "" && (c.group != group || b.Quotes != quotes) {
+			s.WriteString("</" + group + ">")
+			group = ""
 		}
-		s.WriteString("<" + c.item + ">")
+		for ; quotes > b.Quotes; quotes-- {
+			s.WriteString("</blockquote>")
+		}
+		for ; quotes < b.Quotes; quotes++ {
+			s.WriteString(quoteTag)
+		}
+		if c.group != group {
+			s.WriteString("<" + c.group + ">")
+			group = c.group
+		}
+	}
+	for _, b := range d.all() {
+		within(b)
+		item := containers[b.Kind].item
+		s.WriteString("<" + item + ">")
 		writeInline(&s, b)
-		s.WriteString("</" + c.item + ">")
+		s.WriteString("</" + item + ">")
 	}
-	if open != "" {
-		s.WriteString("</" + open + ">")
-	}
+	within(Block{})
 	s.WriteString("</body></html>")
 	return s.String()
 }
@@ -127,12 +138,12 @@ func writeText(s *strings.Builder, line []rune, from, to int) {
 }
 
 // ParseHTML reads HTML as a document, keeping what a document holds:
-// its blocks (a div or p a paragraph, h1 to h6 a heading, a blockquote's
-// lines quoted, a ul's or ol's items list items, a br a line break),
+// its blocks (a div or p a paragraph, h1 to h6 a heading, a ul's or ol's
+// items list items, a br a line break, each in the blockquotes it lies in),
 // the bold, italic, underlined and linked runs of their text, and the
 // pictures an img names by a cid: URL, by its alt text; every other
 // element gives its text, and what holds no text (scripts, styles,
-// other pictures) gives nothing.
+// other pictures) or hides itself gives nothing.
 func ParseHTML(s string) (Doc, error) {
 	root, err := html.Parse(strings.NewReader(s))
 	if err != nil {
@@ -145,20 +156,24 @@ func ParseHTML(s string) (Doc, error) {
 }
 
 // scope is what an element's text sets in: its style, the kind of
-// block it is in, whether it keeps its spaces, and the list it is in.
+// block it is in and in how many quotes, whether it keeps its spaces, and
+// the list it is in.
 type scope struct {
-	style Style
-	kind  Kind
-	pre   bool
-	list  atom.Atom
+	style  Style
+	kind   Kind
+	quotes int
+	pre    bool
+	list   atom.Atom
 }
+
+// block is an empty block of sc.
+func (sc scope) block() Block { return Block{Kind: sc.kind, Quotes: sc.quotes} }
 
 // htmlReader gathers the blocks of a document as an HTML tree's walk
 // finds them.
 type htmlReader struct {
 	blocks []Block
-	line   []Span
-	kind   Kind
+	line   Block
 	space  bool
 	gap    bool
 	// spaceStyle is the style of the folded space pending while space.
@@ -195,6 +210,9 @@ func (r *htmlReader) walk(n *html.Node, sc scope) {
 	default:
 		return
 	}
+	if n.Type == html.ElementNode && htmlnode.Hides(n) {
+		return
+	}
 	if n.DataAtom == atom.Img {
 		r.picture(n, sc)
 		return
@@ -209,10 +227,10 @@ func (r *htmlReader) walk(n *html.Node, sc scope) {
 	}
 	switch n.DataAtom {
 	case atom.Br:
-		r.breakLine(sc.kind)
+		r.breakLine(sc)
 		return
 	case atom.Td, atom.Th:
-		r.space = len(r.line) > 0
+		r.space = len(r.line.Spans) > 0
 	}
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		r.walk(c, sc)
@@ -230,7 +248,7 @@ func (r *htmlReader) enter(n *html.Node, sc scope) scope {
 	sc.style.Marks |= elementMarks[n.DataAtom]
 	switch a := n.DataAtom; {
 	case a == atom.A:
-		if l, err := ParseLink(attr(n, "href")); err == nil {
+		if l, err := ParseLink(htmlnode.Attribute(n, "href")); err == nil {
 			sc.style.Link = l
 		}
 	case a == atom.Ul || a == atom.Ol:
@@ -240,25 +258,16 @@ func (r *htmlReader) enter(n *html.Node, sc scope) scope {
 		if sc.list == atom.Ol {
 			sc.kind = Numbered
 		}
-	case a == atom.Blockquote && sc.kind == Paragraph:
-		sc.kind = Quote
+	case a == atom.Blockquote:
+		sc.kind, sc.list = Paragraph, 0
+		sc.quotes++
 	case headings[a] && sc.kind != Bullet && sc.kind != Numbered:
 		sc.kind = Heading
 	case a == atom.Pre:
 		sc.pre = true
 	}
-	sc.style.Marks |= cssMarks(attr(n, "style"))
+	sc.style.Marks |= cssMarks(htmlnode.Attribute(n, "style"))
 	return sc
-}
-
-// attr is n's attribute key, "" for none.
-func attr(n *html.Node, key string) string {
-	for _, a := range n.Attr {
-		if a.Namespace == "" && a.Key == key {
-			return a.Val
-		}
-	}
-	return ""
 }
 
 // cssMarks are the marks an inline style sets.
@@ -296,14 +305,14 @@ func (r *htmlReader) text(s string, sc scope) {
 		switch {
 		case sc.pre && c == '\n':
 			flush()
-			r.breakLine(sc.kind)
+			r.breakLine(sc)
 		case sc.pre:
 			b.WriteRune(c)
 		case c == noBreakSpace:
 			r.spaceBefore(&b, sc.style)
 			b.WriteByte(' ')
 		case unicode.IsSpace(c):
-			if !r.space && (len(r.line) > 0 || b.Len() > 0) {
+			if !r.space && (len(r.line.Spans) > 0 || b.Len() > 0) {
 				r.space, r.spaceStyle = true, sc.style
 			}
 		default:
@@ -326,13 +335,13 @@ func (r *htmlReader) spaceBefore(b *strings.Builder, style Style) {
 		b.WriteByte(' ')
 		return
 	}
-	r.line = append(r.line, Span{Text: " ", Style: r.spaceStyle})
+	r.line.Spans = append(r.line.Spans, Span{Text: " ", Style: r.spaceStyle})
 }
 
 // picture puts the picture img names by a cid: URL on the line; an img
 // naming none gives nothing.
 func (r *htmlReader) picture(img *html.Node, sc scope) {
-	src := strings.TrimSpace(attr(img, "src"))
+	src := strings.TrimSpace(htmlnode.Attribute(img, "src"))
 	if len(src) < len(urischeme.CID) || !strings.EqualFold(src[:len(urischeme.CID)], urischeme.CID) {
 		return
 	}
@@ -340,48 +349,49 @@ func (r *htmlReader) picture(img *html.Node, sc scope) {
 	if err != nil {
 		return
 	}
-	p, err := NewPicture(id, attr(img, "alt"))
+	p, err := NewPicture(id, htmlnode.Attribute(img, "alt"))
 	if err != nil {
 		return
 	}
-	if len(r.line) == 0 {
-		r.kind = sc.kind
-	}
 	r.space = false
-	r.line = append(r.line, Span{Picture: p})
+	r.put(Span{Picture: p}, sc)
 }
 
 // add puts text in sc's style on the line.
-func (r *htmlReader) add(text string, sc scope) {
-	if len(r.line) == 0 {
-		r.kind = sc.kind
+func (r *htmlReader) add(text string, sc scope) { r.put(Span{Text: text, Style: sc.style}, sc) }
+
+// put puts sp on the line, which is a block of sc where sp begins it.
+func (r *htmlReader) put(sp Span, sc scope) {
+	if len(r.line.Spans) == 0 {
+		r.line = sc.block()
 	}
-	r.line = append(r.line, Span{Text: text, Style: sc.style})
+	r.line.Spans = append(r.line.Spans, sp)
 }
 
-// emit ends the line as a block of kind k, after the empty line a
-// paragraph before it leaves.
-func (r *htmlReader) emit(k Kind) {
-	if r.gap && len(r.blocks) > 0 {
-		r.blocks = append(r.blocks, Block{})
+// emit ends the line as block b, after the empty line a paragraph before it
+// leaves, which lies in the quotes both do.
+func (r *htmlReader) emit(b Block) {
+	if n := len(r.blocks); r.gap && n > 0 {
+		r.blocks = append(r.blocks, Block{Quotes: min(r.blocks[n-1].Quotes, b.Quotes)})
 	}
 	r.gap = false
-	r.blocks = append(r.blocks, Block{Kind: k, Spans: r.line})
-	r.line, r.space = nil, false
+	r.blocks = append(r.blocks, b)
+	r.line, r.space = Block{}, false
 }
 
 // endLine ends a line holding text.
 func (r *htmlReader) endLine() {
-	if len(r.line) > 0 {
-		r.emit(r.kind)
+	if len(r.line.Spans) > 0 {
+		r.emit(r.line)
 	}
 	r.space = false
 }
 
 // breakLine ends the line, empty or not, as a line break does.
-func (r *htmlReader) breakLine(k Kind) {
-	if len(r.line) > 0 {
-		k = r.kind
+func (r *htmlReader) breakLine(sc scope) {
+	if len(r.line.Spans) > 0 {
+		r.emit(r.line)
+		return
 	}
-	r.emit(k)
+	r.emit(sc.block())
 }

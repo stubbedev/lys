@@ -7335,6 +7335,16 @@
       "testing/fstest"
     ]
   },
+  "lib/htmlnode": {
+    "external": [
+      "golang.org/x/net/html",
+      "slices",
+      "strings"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/i18n": {
     "imports": [
       "lib/posixlocale",
@@ -12883,6 +12893,7 @@
     ],
     "external": [
       "errors",
+      "regexp",
       "slices",
       "strings",
       "time"
@@ -12894,6 +12905,7 @@
   "mail/body": {
     "imports": [
       "lib/filemagic",
+      "lib/htmlnode",
       "lib/intconv",
       "lib/kernfs",
       "lib/mailheader",
@@ -23778,6 +23790,7 @@
   "ui/widget/css": {},
   "ui/widget/richtext": {
     "imports": [
+      "lib/htmlnode",
       "lib/urischeme"
     ],
     "external": [

@@ -80,7 +80,7 @@ func (d Doc) TypingStyle(p Pos) Style {
 }
 
 // Replace puts frag in place of the text from start to end. frag's first
-// block joins the block start is in, keeping its kind; its last block
+// block joins the block start is in, keeping its kind and quotes; its last block
 // takes in what followed end; a picture keeps a line of its own. It
 // returns the document and the place after frag.
 func (d Doc) Replace(start, end Pos, frag Doc) (Doc, Pos) {
@@ -91,9 +91,9 @@ func (d Doc) Replace(start, end Pos, frag Doc) (Doc, Pos) {
 	fb := frag.all()
 	mid := make([]Block, len(fb))
 	for i, b := range fb {
-		mid[i] = Block{Kind: b.Kind, Spans: slices.Clone(b.Spans)}
+		mid[i] = b.with(slices.Clone(b.Spans))
 	}
-	mid[0] = Block{Kind: bs[start.Block].Kind, Spans: slices.Concat(head, mid[0].Spans)}
+	mid[0] = bs[start.Block].with(slices.Concat(head, mid[0].Spans))
 	last := len(mid) - 1
 	at := mid[last].Len()
 	mid[last].Spans = slices.Concat(mid[last].Spans, tail)
@@ -118,25 +118,27 @@ func (d Doc) Delete(start, end Pos) (Doc, Pos) { return d.Replace(start, end, Do
 // break in the block start is in starts.
 func (d Doc) InsertText(start, end Pos, s string, style Style) (Doc, Pos) {
 	start, end = Order(d.Clamp(start), d.Clamp(end))
-	host := d.Block(start.Block).Kind
+	host := d.Block(start.Block)
 	lines := strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
 	blocks := make([]Block, len(lines))
 	for i, line := range lines {
-		k := host.next()
-		if i == 0 {
-			k = host
+		blocks[i] = host.with([]Span{{Text: strings.ReplaceAll(line, "\r", ""), Style: style}})
+		if i > 0 {
+			blocks[i].Kind = host.Kind.next()
 		}
-		blocks[i] = Block{Kind: k, Spans: []Span{{Text: strings.ReplaceAll(line, "\r", ""), Style: style}}}
 	}
 	return d.Replace(start, end, New(blocks...))
 }
 
 // Break is Enter from start to end: the block breaks there in two, but
-// an empty list item, quote or heading becomes a paragraph instead.
+// an empty list item or heading becomes a paragraph instead, and an
+// empty paragraph in a quote leaves it.
 func (d Doc) Break(start, end Pos, style Style) (Doc, Pos) {
 	start, end = Order(d.Clamp(start), d.Clamp(end))
-	if b := d.Block(start.Block); start == end && b.Kind != Paragraph && b.Len() == 0 {
-		return d.SetKind(start, end, Paragraph), start
+	if start == end && d.Block(start.Block).Len() == 0 {
+		if out, ok := d.Outdent(start); ok {
+			return out, start
+		}
 	}
 	return d.InsertText(start, end, "\n", style)
 }
@@ -155,7 +157,7 @@ func (d Doc) Slice(start, end Pos) Doc {
 		if i == end.Block {
 			to = end.Offset
 		}
-		out = append(out, Block{Kind: b.Kind, Spans: between(b.Spans, from, to)})
+		out = append(out, b.with(between(b.Spans, from, to)))
 	}
 	return New(out...)
 }
@@ -291,7 +293,7 @@ func (d Doc) SetKind(start, end Pos, k Kind) Doc {
 	bs := slices.Clone(d.all())
 	for i := start.Block; i <= end.Block; i++ {
 		if _, ok := bs[i].Picture(); !ok {
-			bs[i] = Block{Kind: k, Spans: bs[i].Spans}
+			bs[i].Kind = k
 		}
 	}
 	return Doc{blocks: bs}
@@ -304,6 +306,74 @@ func (d Doc) ToggleKind(start, end Pos, k Kind) Doc {
 		return d.SetKind(start, end, Paragraph)
 	}
 	return d.SetKind(start, end, k)
+}
+
+// Join is the blocks of docs, one document after the other.
+func Join(docs ...Doc) Doc {
+	var out []Block
+	for _, d := range docs {
+		out = append(out, d.all()...)
+	}
+	return Doc{blocks: out}
+}
+
+// Quoted is the document in one quote more.
+func (d Doc) Quoted() Doc {
+	bs := slices.Clone(d.all())
+	for i := range bs {
+		bs[i].Quotes++
+	}
+	return Doc{blocks: bs}
+}
+
+// Trimmed is the document without the empty lines it begins and ends with.
+func (d Doc) Trimmed() Doc {
+	bs := d.all()
+	filled := func(b Block) bool { return strings.TrimSpace(b.Text()) != "" }
+	from := slices.IndexFunc(bs, filled)
+	if from < 0 {
+		return Doc{}
+	}
+	to := len(bs)
+	for !filled(bs[to-1]) {
+		to--
+	}
+	return Doc{blocks: bs[from:to:to]}
+}
+
+// QuotedIn reports whether every block from start to end lies in a quote.
+func (d Doc) QuotedIn(start, end Pos) bool {
+	start, end = Order(d.Clamp(start), d.Clamp(end))
+	return !slices.ContainsFunc(d.all()[start.Block:end.Block+1], func(b Block) bool { return b.Quotes == 0 })
+}
+
+// ToggleQuote quotes the blocks from start to end that lie in no quote, or
+// takes them all out of theirs where every one lies in one.
+func (d Doc) ToggleQuote(start, end Pos) Doc {
+	start, end = Order(d.Clamp(start), d.Clamp(end))
+	quoted := d.QuotedIn(start, end)
+	bs := slices.Clone(d.all())
+	for i := start.Block; i <= end.Block; i++ {
+		if quoted {
+			bs[i].Quotes = 0
+		} else {
+			bs[i].Quotes = max(bs[i].Quotes, 1)
+		}
+	}
+	return Doc{blocks: bs}
+}
+
+// Outdent makes the block at is in a paragraph, or takes one that is one out
+// of its quotes, reporting false for one that is in none.
+func (d Doc) Outdent(at Pos) (Doc, bool) {
+	at = d.Clamp(at)
+	switch b := d.Block(at.Block); {
+	case b.Kind != Paragraph:
+		return d.SetKind(at, at, Paragraph), true
+	case b.Quotes > 0:
+		return d.ToggleQuote(at, at), true
+	}
+	return d, false
 }
 
 // ReplaceLast puts plain text new in place of the last occurrence of

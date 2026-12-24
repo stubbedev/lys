@@ -83,7 +83,6 @@ type richRow struct {
 	picture *richPicture
 	block   richtext.Block
 	shown   []rune
-	quoted  bool
 }
 
 // richMarkerChars is how many characters wide a list marker's column
@@ -235,11 +234,11 @@ func (e *RichEditor) Redo() bool {
 func (e *RichEditor) show(d richtext.Doc) {
 	n := d.Len()
 	keep := 0
-	for keep < min(n, len(e.rows)) && sameBlock(e.rows[keep].block, d.Block(keep)) {
+	for keep < min(n, len(e.rows)) && e.rows[keep].block.Equal(d.Block(keep)) {
 		keep++
 	}
 	tail := 0
-	for tail < min(n, len(e.rows))-keep && sameBlock(e.rows[len(e.rows)-1-tail].block, d.Block(n-1-tail)) {
+	for tail < min(n, len(e.rows))-keep && e.rows[len(e.rows)-1-tail].block.Equal(d.Block(n-1-tail)) {
 		tail++
 	}
 	for range len(e.rows) - keep - tail {
@@ -261,8 +260,6 @@ func (e *RichEditor) show(d richtext.Doc) {
 	e.showPreedit()
 }
 
-func sameBlock(a, b richtext.Block) bool { return a.Kind == b.Kind && slices.Equal(a.Spans, b.Spans) }
-
 func (e *RichEditor) newRow() *richRow {
 	r := &richRow{box: NewBox(Row, int(math.Round(e.face.Px/2)), 0)}
 	r.marker = NewLabel(e.face, "", e.color)
@@ -282,8 +279,8 @@ func (e *RichEditor) newRow() *richRow {
 // rune at, or the picture b is.
 func (e *RichEditor) fill(r *richRow, b richtext.Block, pe []rune, at int) {
 	r.block, r.shown = b, []rune(b.Text())
-	r.quoted = b.Kind == richtext.Quote
-	r.marker.SetVisible(b.Kind != richtext.Paragraph && b.Kind != richtext.Heading)
+	r.box.SetPadding(render.Insets{Left: b.Quotes * e.quoteIndent()})
+	r.marker.SetVisible(b.Kind == richtext.Bullet || b.Kind == richtext.Numbered)
 	p, ok := b.Picture()
 	r.label.SetVisible(!ok)
 	if !ok {
@@ -295,6 +292,9 @@ func (e *RichEditor) fill(r *richRow, b richtext.Block, pe []rune, at int) {
 		r.box.AppendAligned(r.picture, true, AlignStart)
 	}
 }
+
+// quoteIndent is how far each quote moves what lies in it in.
+func (e *RichEditor) quoteIndent() int { return int(math.Round(e.face.Px)) }
 
 // SetPictureImage hands the editor the pixels of the picture with
 // content id id, which it shows that picture by; nil takes them back,
@@ -357,7 +357,7 @@ func richRuns(b richtext.Block, pe []rune, at int) []MarkupRun {
 	if b.Kind == richtext.Heading {
 		base = withWeight(TextStyle{Scale: richHeadingScale}, weightBold)
 	}
-	if b.Kind == richtext.Quote {
+	if b.Quotes > 0 {
 		base.Alpha = 0.75
 	}
 	off := 0
@@ -566,18 +566,17 @@ func (e *RichEditor) caretRect() (render.Rect, bool) {
 	return caretShapeRect(x, top, h, 0, false, e.style(e).CaretShape), true
 }
 
-// Paint draws the blocks, the bar beside quoted lines, a ring round a
+// Paint draws the blocks, a bar beside quoted lines for each quote they lie
+// in, a ring round a
 // picture selected, and the caret.
 func (e *RichEditor) Paint(cv *render.Canvas) {
 	e.composite.Paint(cv)
 	th := Current()
 	for _, r := range e.rows {
-		if !r.quoted {
-			continue
+		b := r.box.Bounds()
+		for i := range r.block.Quotes {
+			cv.FillRect(render.Rect{X: b.X + i*e.quoteIndent(), Y: b.Y, W: max(th.Px(richRuleMin), int(math.Round(e.face.Px/7))), H: b.H}, th.Border)
 		}
-		m := r.marker.Bounds()
-		w := max(th.Px(richRuleMin), int(math.Round(e.face.Px/7)))
-		cv.FillRect(render.Rect{X: m.X + m.W - w, Y: r.box.Bounds().Y, W: w, H: r.box.Bounds().H}, th.Border)
 	}
 	start, end := e.Selection()
 	for i, r := range e.rows {
@@ -757,6 +756,29 @@ func (e *RichEditor) ToggleKind(k richtext.Kind) {
 	e.clearPreedit()
 	start, end := e.Selection()
 	e.restyle(e.doc.ToggleKind(start, end, k))
+}
+
+// Quoted reports whether every block the selection touches lies in a quote.
+func (e *RichEditor) Quoted() bool { return e.doc.QuotedIn(e.Selection()) }
+
+// ToggleQuote quotes the blocks the selection touches, or takes them out of
+// their quotes where every one lies in one.
+func (e *RichEditor) ToggleQuote() {
+	if !e.editable() {
+		return
+	}
+	e.clearPreedit()
+	e.restyle(e.doc.ToggleQuote(e.Selection()))
+}
+
+// outdent takes the block at is in out of its list or its quotes, reporting
+// false for a paragraph in none.
+func (e *RichEditor) outdent(at richtext.Pos) bool {
+	d, ok := e.doc.Outdent(at)
+	if ok {
+		e.restyle(d)
+	}
+	return ok
 }
 
 // Link is the link of the selection's start or of the caret, and the
@@ -990,8 +1012,7 @@ func (e *RichEditor) KeyAction(a KeyAction, mods Mods) {
 		switch {
 		case start != end:
 			e.remove(start, end)
-		case start.Offset == 0 && e.doc.Block(start.Block).Kind != richtext.Paragraph:
-			e.restyle(e.doc.SetKind(start, start, richtext.Paragraph))
+		case start.Offset == 0 && e.outdent(start):
 		case start.Offset == 0 && start.Block > 0 && e.rows[start.Block-1].picture != nil:
 			e.selectPicture(start.Block - 1)
 		default:

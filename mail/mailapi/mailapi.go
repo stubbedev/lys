@@ -128,6 +128,8 @@ type Attachment struct {
 	Type string `json:"type"`
 	Name string `json:"name"`
 	Size int64  `json:"size"`
+	// ContentID is what the message's HTML names the part by, "" for none.
+	ContentID string `json:"content_id"`
 }
 
 type Body struct {

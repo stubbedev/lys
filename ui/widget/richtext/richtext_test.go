@@ -207,14 +207,14 @@ func TestKindsToggleOverTheBlocksOfARange(t *testing.T) {
 func TestASliceKeepsItsKindsAndMarksAndPastesBack(t *testing.T) {
 	d := New(
 		Block{Kind: Bullet, Spans: []Span{plain("one "), marked("two", Bold)}},
-		Block{Kind: Quote, Spans: []Span{plain("three")}},
+		Block{Quotes: 1, Spans: []Span{plain("three")}},
 	)
 	s := d.Slice(Pos{0, 4}, Pos{1, 2})
 	if s.Len() != 2 || s.Block(0).Kind != Bullet || s.Block(0).Spans[0] != marked("two", Bold) || s.Block(1).Text() != "th" {
 		t.Fatalf("the slice is %+v", s.blocks)
 	}
 	out, at := FromPlain("x").Replace(Pos{0, 1}, Pos{0, 1}, s)
-	if out.Text() != "xtwo\nth" || out.Block(0).Kind != Paragraph || out.Block(1).Kind != Quote || at != (Pos{1, 2}) {
+	if out.Text() != "xtwo\nth" || out.Block(0).Kind != Paragraph || out.Block(1).Quotes != 1 || at != (Pos{1, 2}) {
 		t.Errorf("pasting the slice makes %+v, caret %+v", out.blocks, at)
 	}
 }
@@ -237,7 +237,7 @@ func TestPlainTextWritesListsQuotesAndLinks(t *testing.T) {
 		Block{Kind: Numbered, Spans: []Span{plain("second")}},
 		Block{Kind: Bullet, Spans: []Span{plain("item")}},
 		Block{Kind: Numbered, Spans: []Span{plain("again")}},
-		Block{Kind: Quote, Spans: []Span{plain("said")}},
+		Block{Quotes: 1, Spans: []Span{plain("said")}},
 		Block{Spans: []Span{plain("see "), linkedSpan(t, "the site", "example.org"), plain(", "), linkedSpan(t, "https://a.example", "https://a.example"), plain(" or "), linkedSpan(t, "ada@example.org", "ada@example.org")}},
 	)
 	want := "Plan\n1. first\n2. second\n- item\n1. again\n> said\nsee the site <https://example.org>, https://a.example or ada@example.org"
@@ -256,10 +256,10 @@ func TestHTMLWritesTheBlocksAndRunsEscaped(t *testing.T) {
 		Block{},
 		Block{Kind: Bullet, Spans: []Span{plain("one")}},
 		Block{Kind: Bullet, Spans: []Span{marked("two", Underline)}},
-		Block{Kind: Quote, Spans: []Span{plain(" q")}},
+		Block{Quotes: 1, Spans: []Span{plain(" q")}},
 	)
 	want := `<html><body><h2>A &amp; B</h2><div>x &nbsp;&lt;y&gt;<b><i>b</i></b><a href="https://e.example/?a=&#34;1&#34;&amp;b=2">l</a></div><div><br></div>` +
-		`<ul><li>one</li><li><u>two</u></li></ul><blockquote><div>&nbsp;q</div></blockquote></body></html>`
+		`<ul><li>one</li><li><u>two</u></li></ul>` + quoteTag + `<div>&nbsp;q</div></blockquote></body></html>`
 	if got := d.HTML(); got != want {
 		t.Errorf("HTML =\n%s\nwant\n%s", got, want)
 	}
@@ -273,8 +273,8 @@ func TestHTMLReadsBackAsTheDocumentItWasWrittenFrom(t *testing.T) {
 		Block{Kind: Numbered, Spans: []Span{plain("one")}},
 		Block{Kind: Numbered},
 		Block{Kind: Bullet, Spans: []Span{plain("dot")}},
-		Block{Kind: Quote, Spans: []Span{plain("q1")}},
-		Block{Kind: Quote, Spans: []Span{plain("q2")}},
+		Block{Quotes: 1, Spans: []Span{plain("q1")}},
+		Block{Quotes: 1, Spans: []Span{plain("q2")}},
 		Block{Spans: []Span{plain("<&>")}},
 	)
 	got, err := ParseHTML(d.HTML())
@@ -311,7 +311,7 @@ func TestHTMLFromElsewhereReadsAsItShows(t *testing.T) {
 		Block{},
 		Block{Kind: Bullet, Spans: []Span{plain("a")}},
 		Block{Kind: Bullet, Spans: []Span{plain("nested")}},
-		Block{Kind: Quote, Spans: []Span{plain("quoted")}},
+		Block{Quotes: 1, Spans: []Span{plain("quoted")}},
 		Block{},
 		Block{Kind: Heading, Spans: []Span{plain("Head")}},
 		Block{Spans: []Span{plain("not a link")}},
@@ -325,5 +325,72 @@ func TestHTMLFromElsewhereReadsAsItShows(t *testing.T) {
 			b.WriteString(got.Block(i).Text() + "|")
 		}
 		t.Errorf("read:\n%+v\n(%s)\nwant\n%+v", got.blocks, b.String(), want.blocks)
+	}
+}
+
+func TestQuotesNestAroundEveryKindOfBlock(t *testing.T) {
+	d := New(
+		Block{Spans: []Span{plain("Yes.")}},
+		Block{Quotes: 1, Spans: []Span{plain("one")}},
+		Block{Quotes: 1},
+		Block{Quotes: 1, Kind: Bullet, Spans: []Span{plain("item")}},
+		Block{Quotes: 2, Kind: Bullet, Spans: []Span{plain("deeper")}},
+		Block{Quotes: 2, Spans: []Span{marked("two", Bold)}},
+		Block{Kind: Bullet, Spans: []Span{plain("mine")}},
+	)
+	if got, want := d.Plain(), "Yes.\n> one\n>\n> - item\n>> - deeper\n>> two\n- mine"; got != want {
+		t.Errorf("plain:\n%s\nwant\n%s", got, want)
+	}
+	back, err := ParseHTML(d.HTML())
+	if err != nil || !back.Equal(d) {
+		t.Errorf("%s reads back as %+v, %v", d.HTML(), back.blocks, err)
+	}
+	if got := d.Quoted().Plain(); !strings.HasPrefix(got, "> Yes.\n>> one\n>>\n>> - item\n>>> - deeper") {
+		t.Errorf("quoted once more:\n%s", got)
+	}
+}
+
+func TestEnterOnAnEmptyLineLeavesTheListAndThenTheQuote(t *testing.T) {
+	d := New(Block{Quotes: 2, Kind: Bullet})
+	for i, want := range []Block{{Quotes: 2}, {}} {
+		d, _ = d.Break(Pos{}, Pos{}, Style{})
+		if d.Len() != 1 || !d.Block(0).Equal(want) {
+			t.Fatalf("after %d breaks the line is %+v, want %+v", i+1, d.blocks, want)
+		}
+	}
+	if d, _ = d.Break(Pos{}, Pos{}, Style{}); d.Len() != 2 {
+		t.Errorf("a break in an empty line outside makes %d lines", d.Len())
+	}
+	if d, _ = New(Block{Quotes: 1, Spans: []Span{plain("ab")}}).Break(Pos{Offset: 1}, Pos{Offset: 1}, Style{}); d.Len() != 2 || d.Block(1).Quotes != 1 {
+		t.Errorf("a break in a quoted line makes %+v, want two quoted lines", d.blocks)
+	}
+}
+
+func TestQuotingTogglesTheLinesChosen(t *testing.T) {
+	d := New(Block{Spans: []Span{plain("a")}}, Block{Quotes: 2, Kind: Bullet, Spans: []Span{plain("b")}}, Block{Spans: []Span{plain("c")}})
+	from, to := Pos{}, Pos{Block: 1}
+	d = d.ToggleQuote(to, from)
+	if d.Block(0).Quotes != 1 || d.Block(1).Quotes != 2 || d.Block(2).Quotes != 0 || !d.QuotedIn(from, to) || d.QuotedIn(from, d.End()) {
+		t.Fatalf("quoting two lines makes %+v", d.blocks)
+	}
+	if d = d.ToggleQuote(from, to); d.Block(0).Quotes+d.Block(1).Quotes != 0 || d.Block(1).Kind != Bullet {
+		t.Errorf("quoting quoted lines makes %+v", d.blocks)
+	}
+}
+
+func TestTrimmingTakesTheEmptyLinesAround(t *testing.T) {
+	empty, a, b := Block{}, Block{Spans: []Span{plain("a")}}, Block{Spans: []Span{plain("b")}}
+	if got := New(empty, Block{Spans: []Span{plain(" ")}}, a, empty, b, empty).Trimmed(); !got.Equal(New(a, empty, b)) {
+		t.Errorf("trimmed to %+v", got.blocks)
+	}
+	if got := New(empty, empty).Trimmed(); got.Text() != "" || got.Len() != 1 {
+		t.Errorf("empty lines trimmed to %+v", got.blocks)
+	}
+}
+
+func TestWhatAPageHidesIsNotRead(t *testing.T) {
+	got, err := ParseHTML(`<div style="display:none">preview <img src="cid:a"></div><p>shown</p>`)
+	if err != nil || got.Text() != "shown" {
+		t.Errorf("read %q, %v", got.Text(), err)
 	}
 }

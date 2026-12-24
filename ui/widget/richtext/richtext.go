@@ -1,8 +1,8 @@
 // Package richtext is formatted text as a rich text editor edits it:
-// a document of blocks (paragraphs, a heading, quoted lines, bulleted
-// and numbered list items), each a line of runs of text in one style
-// (bold, italic, underlined, linked), or a picture on a line of its
-// own. A Doc is an immutable value:
+// a document of blocks (paragraphs, headings, bulleted and numbered list
+// items, each in as many quotes as it lies in), each a line of runs of text
+// in one style (bold, italic, underlined, linked), or a picture on a line of
+// its own. A Doc is an immutable value:
 // every edit returns a new one, sharing the blocks it left alone, so an
 // editor keeps its history as the documents it went through. It reads
 // and writes HTML and plain text.
@@ -110,13 +110,12 @@ type Kind uint8
 const (
 	Paragraph Kind = iota
 	Heading
-	Quote
 	Bullet
 	Numbered
 )
 
 // Kinds are every kind of block, in the order a toolbar offers them.
-var Kinds = [...]Kind{Paragraph, Heading, Quote, Bullet, Numbered}
+var Kinds = [...]Kind{Paragraph, Heading, Bullet, Numbered}
 
 // next is the kind of the block a line break in a block of kind k
 // starts: a heading's is a paragraph, a list's another item.
@@ -127,10 +126,23 @@ func (k Kind) next() Kind {
 	return k
 }
 
-// Block is a line of a document: its kind and its runs.
+// Block is a line of a document: its kind, how many quotes it lies in, one
+// in the other, and its runs.
 type Block struct {
-	Kind  Kind
-	Spans []Span
+	Kind   Kind
+	Quotes int
+	Spans  []Span
+}
+
+// with is b with other runs.
+func (b Block) with(spans []Span) Block {
+	b.Spans = spans
+	return b
+}
+
+// Equal reports whether b and o are the same line.
+func (b Block) Equal(o Block) bool {
+	return b.Kind == o.Kind && b.Quotes == o.Quotes && slices.Equal(b.Spans, o.Spans)
 }
 
 // Text is the block's text, its runs joined.
@@ -180,7 +192,7 @@ type Doc struct{ blocks []Block }
 func New(blocks ...Block) Doc {
 	out := make([]Block, 0, len(blocks))
 	for _, b := range blocks {
-		cur := Block{Kind: b.Kind}
+		cur := b.with(nil)
 		for _, sp := range b.Spans {
 			if !sp.Picture.IsZero() {
 				cur.Spans = append(cur.Spans, sp)
@@ -189,7 +201,7 @@ func New(blocks ...Block) Doc {
 			for i, line := range strings.Split(strings.ReplaceAll(sp.Text, "\r\n", "\n"), "\n") {
 				if i > 0 {
 					out = append(out, normal(cur)...)
-					cur = Block{Kind: b.Kind}
+					cur = b.with(nil)
 				}
 				cur.Spans = append(cur.Spans, Span{Text: strings.ReplaceAll(line, "\r", ""), Style: sp.Style})
 			}
@@ -202,7 +214,7 @@ func New(blocks ...Block) Doc {
 // normal is b with its runs joined where they share a style and its
 // empty runs gone, split into blocks around each picture it holds: the
 // text before and after a picture keeps b's kind, the picture stands
-// in a paragraph. A block of no text is one empty block.
+// in a paragraph in the same quotes. A block of no text is one empty block.
 func normal(b Block) []Block {
 	var out []Block
 	spans := make([]Span, 0, len(b.Spans))
@@ -210,10 +222,12 @@ func normal(b Block) []Block {
 		switch {
 		case !sp.Picture.IsZero():
 			if len(spans) > 0 {
-				out = append(out, Block{Kind: b.Kind, Spans: spans})
+				out = append(out, b.with(spans))
 				spans = nil
 			}
-			out = append(out, PictureBlock(sp.Picture))
+			picture := PictureBlock(sp.Picture)
+			picture.Quotes = b.Quotes
+			out = append(out, picture)
 		case sp.Text == "":
 		case len(spans) > 0 && spans[len(spans)-1].Style == sp.Style:
 			spans[len(spans)-1].Text += sp.Text
@@ -222,7 +236,7 @@ func normal(b Block) []Block {
 		}
 	}
 	if len(spans) > 0 || len(out) == 0 {
-		out = append(out, Block{Kind: b.Kind, Spans: spans})
+		out = append(out, b.with(spans))
 	}
 	return out
 }
@@ -309,11 +323,11 @@ func (d Doc) PosAt(o int) Pos {
 }
 
 // Formatted reports whether the document holds anything plain text
-// cannot: a mark, a link, a picture, or a block other than a
+// cannot: a mark, a link, a picture, a quote, or a block other than a
 // paragraph.
 func (d Doc) Formatted() bool {
 	for _, b := range d.all() {
-		if b.Kind != Paragraph {
+		if b.Kind != Paragraph || b.Quotes > 0 {
 			return true
 		}
 		for _, sp := range b.Spans {
@@ -327,7 +341,5 @@ func (d Doc) Formatted() bool {
 
 // Equal reports whether d and o hold the same blocks.
 func (d Doc) Equal(o Doc) bool {
-	return slices.EqualFunc(d.all(), o.all(), func(a, b Block) bool {
-		return a.Kind == b.Kind && slices.Equal(a.Spans, b.Spans)
-	})
+	return slices.EqualFunc(d.all(), o.all(), Block.Equal)
 }
