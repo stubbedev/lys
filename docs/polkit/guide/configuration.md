@@ -37,8 +37,8 @@ Exit status: 0 on success, 1 on failure, 2 on an invalid command line.
 ## Language
 
 polkitd translates action messages into the locale lys-polkit registers with:
-the first set of `LC_ALL`, `LC_MESSAGES`, `LANG`, else `C`. lys-polkit's own
-strings follow `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG` (see
+the first language of `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`, else `C`.
+lys-polkit's own strings follow the same variables (see
 [details](./how-it-works#details)). The unit inherits these from the systemd
 user manager.
 

@@ -14,11 +14,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	libpolkit "github.com/stubbedev/lys/lib/polkit"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/polkit/internal/helper"
-	"github.com/stubbedev/lys/polkit/internal/locale"
 	"github.com/stubbedev/lys/polkit/internal/polkit"
 )
 
@@ -47,7 +47,7 @@ type Config struct {
 		Lookup(ctx context.Context, id string) (libpolkit.ActionDescription, error)
 	}
 	ProcessName func(polkit.PID) (string, error)
-	Catalog     locale.Catalog
+	Messages    *i18n.Loader
 	Authorized  func()
 }
 
@@ -189,26 +189,26 @@ func (a *Agent) enqueue(cookie string) (job, *dbus.Error) {
 }
 
 func (a *Agent) detailLines(ctx context.Context, actionID string, d polkit.Details) []portaldialogs.AuthDetail {
-	tr := a.cfg.Catalog.Get
-	lines := []portaldialogs.AuthDetail{{Label: tr(locale.Action), Value: actionID}}
+	tr := a.cfg.Messages.Get
+	lines := []portaldialogs.AuthDetail{{Label: tr("polkit-action"), Value: actionID}}
 	if action, err := a.cfg.Actions.Lookup(ctx, actionID); err != nil {
 		slog.Error("describe polkit action", "action", actionID, "err", err)
 	} else {
 		if action.VendorName != "" {
-			lines = append(lines, portaldialogs.AuthDetail{Label: tr(locale.Vendor), Value: action.VendorName})
+			lines = append(lines, portaldialogs.AuthDetail{Label: tr("polkit-vendor"), Value: action.VendorName})
 		}
 		if action.VendorURL != "" {
-			lines = append(lines, portaldialogs.AuthDetail{Label: tr(locale.Website), Value: action.VendorURL})
+			lines = append(lines, portaldialogs.AuthDetail{Label: tr("polkit-website"), Value: action.VendorURL})
 		}
 	}
 	if d.Program != "" {
-		lines = append(lines, portaldialogs.AuthDetail{Label: tr(locale.Program), Value: d.Program})
+		lines = append(lines, portaldialogs.AuthDetail{Label: tr("polkit-program"), Value: d.Program})
 	}
 	if d.CommandLine != "" {
-		lines = append(lines, portaldialogs.AuthDetail{Label: tr(locale.CommandLine), Value: d.CommandLine})
+		lines = append(lines, portaldialogs.AuthDetail{Label: tr("polkit-command-line"), Value: d.CommandLine})
 	}
 	if d.CallerPID != 0 {
-		lines = append(lines, portaldialogs.AuthDetail{Label: tr(locale.Caller), Value: a.caller(d.CallerPID)})
+		lines = append(lines, portaldialogs.AuthDetail{Label: tr("polkit-caller"), Value: a.caller(d.CallerPID)})
 	}
 	return lines
 }
@@ -281,7 +281,7 @@ func (c *conversation) run(ctx context.Context) *dbus.Error {
 		case finished:
 			return result
 		case rejected:
-			notes = []portaldialogs.AuthNote{{Error: true, Text: c.cfg.Catalog.Get(locale.AuthenticationFailed)}}
+			notes = []portaldialogs.AuthNote{{Error: true, Text: c.cfg.Messages.Get("polkit-failed")}}
 		case switched:
 			notes = nil
 		}

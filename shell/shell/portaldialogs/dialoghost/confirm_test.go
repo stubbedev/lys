@@ -33,7 +33,7 @@ func (hs *harness) decide(t *testing.T, r dialogqueueipc.Request, answer func(c 
 func TestAToolOutsideAChatIsAllowedOnceOrDenied(t *testing.T) {
 	hs := newHarness(t, nil)
 	allow, deny := i18n.T("portal-allow"), i18n.T("portal-deny")
-	request := dialogqueueipc.Request{Title: "Allow mail.send?", Body: mailBody, Tool: "mail.send"}
+	request := dialogqueueipc.Request{Body: mailBody, Tool: "mail.send"}
 	for _, tc := range []struct {
 		name  string
 		click string
@@ -44,7 +44,7 @@ func TestAToolOutsideAChatIsAllowedOnceOrDenied(t *testing.T) {
 	} {
 		got := hs.decide(t, request, func(c app.LayerConfig) {
 			labels := treetest.Labels(c.Root)
-			for _, want := range []string{"Allow mail.send?", mailBody, "App claude-code", allow, deny} {
+			for _, want := range []string{i18n.T("portal-tool-title", i18n.Str("tool", "mail.send")), mailBody, "App claude-code", allow, deny} {
 				if !slices.Contains(labels, want) {
 					t.Errorf("%s: the dialog says %q, not %q", tc.name, labels, want)
 				}
@@ -63,7 +63,7 @@ func TestAToolOutsideAChatIsAllowedOnceOrDenied(t *testing.T) {
 func TestAToolInAChatIsAllowedOnceForTheChatOrDenied(t *testing.T) {
 	hs := newHarness(t, nil)
 	request := dialogqueueipc.Request{
-		Title: "Allow mail.send?", Body: mailBody,
+		Body: mailBody,
 		Tool: "mail.send", ChatID: "chat-1",
 	}
 	allow, deny := i18n.T("portal-allow"), i18n.T("portal-deny")
@@ -113,7 +113,7 @@ func TestADialogOfAnUnknownAppSaysSo(t *testing.T) {
 func TestADismissedQuestionIsDenied(t *testing.T) {
 	hs := newHarness(t, nil)
 	for _, chat := range []string{"", "chat-1"} {
-		got := hs.decide(t, dialogqueueipc.Request{Title: "Allow?", ChatID: chat}, func(c app.LayerConfig) {
+		got := hs.decide(t, dialogqueueipc.Request{Tool: "mail.send", ChatID: chat}, func(c app.LayerConfig) {
 			c.OnKey(nil, treetest.Code(xkb.KeyEscape), 0)
 		})
 		if got != dialogqueueipc.Deny {
@@ -124,26 +124,27 @@ func TestADismissedQuestionIsDenied(t *testing.T) {
 
 func TestAQuestionTakenBackLeavesTheScreenToTheNext(t *testing.T) {
 	hs := newHarness(t, nil)
-	ask := func(ctx context.Context, handle, title string) <-chan dialogqueueipc.Decision {
+	ask := func(ctx context.Context, handle, tool string) <-chan dialogqueueipc.Decision {
 		got := make(chan dialogqueueipc.Decision, 1)
 		go func() {
-			got <- hs.h.Decide(ctx, portaldialogs.Caller{Handle: handle}, dialogqueueipc.Request{Title: title})
+			got <- hs.h.Decide(ctx, portaldialogs.Caller{Handle: handle}, dialogqueueipc.Request{Tool: tool})
 		}()
 		return got
 	}
 	ctx, takeBack := context.WithCancel(t.Context())
-	first := ask(ctx, ":1.7/a", "First?")
+	first := ask(ctx, ":1.7/a", "first.tool")
 	hs.open(t)
-	second := ask(t.Context(), ":1.7/b", "Second?")
+	const secondTool = "second.tool"
+	second := ask(t.Context(), ":1.7/b", secondTool)
 	takeBack()
 	if got := <-first; got != dialogqueueipc.Deny {
 		t.Errorf("a question taken back = %q, want it denied", got)
 	}
 	c := hs.open(t)
-	if labels := treetest.Labels(c.Root); !slices.Contains(labels, "Second?") {
+	if labels := treetest.Labels(c.Root); !slices.Contains(labels, i18n.T("portal-tool-title", i18n.Str("tool", secondTool))) {
 		t.Errorf("the dialog after it says %q, want the second question", labels)
 	}
-	if got := <-ask(ctx, ":1.7/c", "Third?"); got != dialogqueueipc.Deny {
+	if got := <-ask(ctx, ":1.7/c", "third.tool"); got != dialogqueueipc.Deny {
 		t.Errorf("a question taken back before it shows = %q, want it denied", got)
 	}
 	hs.advance(consentArming)

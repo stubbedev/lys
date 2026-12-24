@@ -59,7 +59,7 @@ func TestTheShellsAnswerIsTheDecision(t *testing.T) {
 			ctx = WithPolicy(t.Context(), Policy{Client: "claude-code", Chat: NewChatPermissions(tc.chat)})
 		}
 		want := dialogqueueipc.Request{
-			Title: "Allow mail_send?", Body: action,
+			Body: action,
 			Tool: "mail_send", ChatID: tc.chat,
 		}
 		for _, answer := range tc.answers {

@@ -34,9 +34,9 @@ Requests run one at a time, first in first out. For each:
   it fails, the dialog shows the action id only and the error is logged.
 - The caller is named from `/proc/<pid>/exe`, falling back to `comm`; an
   exited process shows its pid only.
-- Detail labels and "Authentication failed" come from embedded gettext
-  catalogs (German included; other locales use English), selected by
-  `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`.
+- Detail labels and "Authentication failed" are in English (US), German,
+  Spanish, French, Italian, Dutch and European Portuguese, selected by
+  `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`; other languages get English.
 
 ## Identities
 

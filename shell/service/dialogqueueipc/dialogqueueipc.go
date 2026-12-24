@@ -36,10 +36,10 @@ const (
 // Known reports whether d is one of the answers.
 func (d Decision) Known() bool { return d == AllowOnce || d == AllowChat || d == Deny }
 
-// Request is one question, (ssss): its title and its body.
+// Request is one question, (sss). The shell words it, but for Body.
 type Request struct {
-	Title string
-	Body  string
+	// Body is what the tool would do.
+	Body string
 	// Tool is what the caller wants to use.
 	Tool string
 	// ChatID is the chat the tool is wanted in, "" for none.
@@ -87,7 +87,7 @@ func (m methods) Decide(sender dbus.Sender, caller portaldialogs.Caller, r Reque
 	defer answered()
 	stop, err := m.takeBackWithout(ctx, sender, caller.Handle)
 	if err != nil {
-		return "", dbusx.Refuse(fmt.Errorf("ask %q: %w", r.Title, err))
+		return "", dbusx.Refuse(fmt.Errorf("ask about %q: %w", r.Tool, err))
 	}
 	defer stop()
 	return string(m.host.Decide(ctx, caller, r)), nil
@@ -145,7 +145,7 @@ func (c *Client) Decide(ctx context.Context, asker string, r Request) (Decision,
 		return Deny, err
 	}
 	if !d.Known() || d == AllowChat && r.ChatID == "" {
-		return Deny, fmt.Errorf("the shell answered %q to %q, which is no decision on it", d, r.Title)
+		return Deny, fmt.Errorf("the shell answered %q about %q, which is no decision on it", d, r.Tool)
 	}
 	return d, nil
 }

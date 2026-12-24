@@ -4,6 +4,7 @@ portal-unnamed-app = Un’applicazione
 portal-allow = Consenti
 portal-allow-once = Consenti una volta
 portal-allow-chat = Sempre per questa chat
+portal-tool-title = Consentire { $tool }?
 portal-permission = Autorizzazione
 portal-deny = Nega
 portal-cancel = Annulla

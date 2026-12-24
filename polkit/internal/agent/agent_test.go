@@ -1,6 +1,7 @@
 package agent_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,14 +11,13 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"testing/fstest"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/pam"
 	libpolkit "github.com/stubbedev/lys/lib/polkit"
 	"github.com/stubbedev/lys/lib/polkit/polkittest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
-	"github.com/stubbedev/lys/lib/posixlocale"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -103,7 +103,8 @@ type setup struct {
 	noDialogs   bool
 	userName    func(context.Context, polkit.UID) (string, error)
 	failActions bool
-	catalog     locale.Catalog
+	// messages is the catalogue, locale.T for none.
+	messages *i18n.Loader
 }
 
 const callerPID = 4242
@@ -143,7 +144,7 @@ func start(t *testing.T, s setup) *env {
 		SessionUser: s.sessionUser,
 		Actions:     actions,
 		ProcessName: processName,
-		Catalog:     s.catalog,
+		Messages:    cmp.Or(s.messages, locale.T()),
 		Authorized:  func() { authorized.Add(1) },
 	})
 	t.Cleanup(a.Close)
@@ -285,8 +286,8 @@ func TestRetryAfterFailure(t *testing.T) {
 		t.Errorf("notes after a wrong answer %+v", c.req.Notes)
 	}
 	c := e.expect("Authenticate")
-	if !reflect.DeepEqual(c.req.Notes, []portaldialogs.AuthNote{{Error: true, Text: string(locale.AuthenticationFailed)}}) || c.req.Selected != uint32(alice) {
-		t.Errorf("retry %+v, want the same identity with %q", c.req, locale.AuthenticationFailed)
+	if !reflect.DeepEqual(c.req.Notes, []portaldialogs.AuthNote{{Error: true, Text: locale.T().Get("polkit-failed")}}) || c.req.Selected != uint32(alice) {
+		t.Errorf("retry %+v, want the same identity and that it failed", c.req)
 	}
 	e.reply(answer(helpertest.Password))
 	if err := result(t, done); err != nil {
@@ -544,43 +545,30 @@ func TestGoneCallerShowsItsPID(t *testing.T) {
 	}
 }
 
-func TestLabelsFollowTheCatalog(t *testing.T) {
-	po := `msgid ""
-msgstr "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-
-msgid "Action"
-msgstr "Aktion (Test)"
-
-msgid "Vendor"
-msgstr "Anbieter (Test)"
-
-msgid "Website"
-msgstr "Webseite (Test)"
-
-msgid "Program"
-msgstr "Programm (Test)"
-
-msgid "Command line"
-msgstr "Befehlszeile (Test)"
-
-msgid "Caller"
-msgstr "Aufrufer (Test)"
-`
-	catalog, err := locale.Load(fstest.MapFS{"de/LC_MESSAGES/" + locale.Domain + ".po": {Data: []byte(po)}}, func(k string) string {
-		return map[string]string{posixlocale.LangEnv: "de_DE.UTF-8"}[k]
-	})
+func TestTheDialogIsInTheCataloguesLanguage(t *testing.T) {
+	german, err := i18n.Select(locale.Assets(), []i18n.LangID{i18n.MustLangID("de")})
 	if err != nil {
-		t.Fatalf("load the fixture catalog: %v", err)
+		t.Fatalf("load the German catalogue: %v", err)
 	}
-	e := start(t, setup{scenario: helpertest.InfoOnly, sessionUser: alice, catalog: catalog})
+	e := start(t, setup{scenario: helpertest.Answer, sessionUser: alice, messages: german})
+	done := e.begin("cookie-1", unixUser(alice))
+	c := e.expect("Authenticate")
 	var labels []string
-	for _, d := range e.succeed().Details {
+	for _, d := range c.req.Details {
 		labels = append(labels, d.Label)
 	}
-	want := []string{"Aktion (Test)", "Anbieter (Test)", "Webseite (Test)", "Programm (Test)", "Befehlszeile (Test)", "Aufrufer (Test)"}
-	if !reflect.DeepEqual(labels, want) {
+	if want := []string{"Aktion", "Anbieter", "Webseite", "Programm", "Befehlszeile", "Aufrufer"}; !reflect.DeepEqual(labels, want) {
 		t.Errorf("labels %q, want %q", labels, want)
 	}
+	e.reply(answer("wrong"))
+	e.expect("ShowAuthentication")
+	c = e.expect("Authenticate")
+	if want := []portaldialogs.AuthNote{{Error: true, Text: "Authentifizierung fehlgeschlagen"}}; !reflect.DeepEqual(c.req.Notes, want) {
+		t.Errorf("notes of the retry %+v, want %+v", c.req.Notes, want)
+	}
+	e.reply(portaldialogs.AuthCancel{})
+	wantError(t, result(t, done), libpolkit.ErrCancelled, "cancelled")
+	e.expect("Dismiss")
 }
 
 func TestOnlySuccessReportsAnAuthorization(t *testing.T) {

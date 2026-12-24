@@ -1,41 +1,23 @@
+// Package locale is lys-polkit' messages, in the desktop's language.
 package locale
 
 import (
 	"embed"
-	"fmt"
 	"io/fs"
 
-	"github.com/stubbedev/lys/lib/i18n"
-	"github.com/stubbedev/lys/polkit/retained"
+	"github.com/stubbedev/lys/desktop/i18n"
 )
 
-type Message string
+//go:embed all:locales
+var locales embed.FS
 
-const (
-	Action               Message = "Action"
-	Vendor               Message = "Vendor"
-	Website              Message = "Website"
-	Program              Message = "Program"
-	CommandLine          Message = "Command line"
-	Caller               Message = "Caller"
-	AuthenticationFailed Message = "Authentication failed"
-)
-
-var Messages = [...]Message{Action, Vendor, Website, Program, CommandLine, Caller, AuthenticationFailed}
-
-const Domain = retained.Program
-
-//go:embed */LC_MESSAGES/*.po
-var Embedded embed.FS
-
-type Catalog struct{ c *i18n.Catalog }
-
-func Load(fsys fs.FS, getenv func(string) string) (Catalog, error) {
-	c, err := i18n.Load(fsys, Domain, i18n.LocalesOf(i18n.Languages(getenv)))
+func Assets() i18n.Assets {
+	own, err := fs.Sub(locales, "locales")
 	if err != nil {
-		return Catalog{}, fmt.Errorf("load the %s message catalog: %w", Domain, err)
+		panic(err)
 	}
-	return Catalog{c: c}, nil
+	return i18n.NewAssets(own)
 }
 
-func (c Catalog) Get(m Message) string { return c.c.Get(string(m)) }
+// T is the loader for the desktop's language.
+var T = i18n.Lazy(Assets())

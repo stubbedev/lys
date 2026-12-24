@@ -131,10 +131,6 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	catalog, err := locale.Load(locale.Embedded, os.Getenv)
-	if err != nil {
-		return err
-	}
 	messages := polkit.Locale(os.Getenv)
 	actions := polkit.NewActions(system, messages)
 	temporary := polkit.NewTemporary(system, subject)
@@ -156,7 +152,7 @@ func run() error {
 		SessionUser: polkit.UID(uid),
 		Actions:     actions,
 		ProcessName: proc.System.Name,
-		Catalog:     catalog,
+		Messages:    locale.T(),
 		Authorized:  track.Refresh,
 	})
 	defer a.Close()

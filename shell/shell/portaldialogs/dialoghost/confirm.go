@@ -13,7 +13,7 @@ import (
 // ending, which takes it down.
 func (h *Dialogs) Decide(ctx context.Context, c portaldialogs.Caller, r dialogqueueipc.Request) dialogqueueipc.Decision {
 	access := portaldialogs.AccessRequest{
-		Title:      r.Title,
+		Title:      i18n.T("portal-tool-title", i18n.Str("tool", r.Tool)),
 		Body:       r.Body,
 		GrantLabel: i18n.T("portal-allow"),
 		DenyLabel:  i18n.T("portal-deny"),

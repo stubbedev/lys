@@ -13849,11 +13849,11 @@
   },
   "polkit/internal/agent": {
     "imports": [
+      "desktop/i18n",
       "lib/polkit",
       "lib/portaldialogs",
       "lib/third_party/godbus",
       "polkit/internal/helper",
-      "polkit/internal/locale",
       "polkit/internal/polkit"
     ],
     "external": [
@@ -13870,18 +13870,18 @@
       "lib/dbustest",
       "lib/pam",
       "lib/polkit/polkittest",
-      "lib/posixlocale",
       "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/waittest",
-      "polkit/internal/helper/helpertest"
+      "polkit/internal/helper/helpertest",
+      "polkit/internal/locale"
     ],
     "testExternal": [
+      "cmp",
       "reflect",
       "strings",
       "sync/atomic",
-      "testing",
-      "testing/fstest"
+      "testing"
     ]
   },
   "polkit/internal/helper": {
@@ -13937,23 +13937,20 @@
   },
   "polkit/internal/locale": {
     "imports": [
-      "lib/i18n",
-      "polkit/retained"
+      "desktop/i18n"
     ],
     "external": [
       "embed",
-      "fmt",
       "io/fs"
     ],
     "embeds": [
-      "polkit/internal/locale"
+      "polkit/internal/locale/locales"
     ],
     "testImports": [
-      "lib/posixlocale"
+      "desktop/i18n/i18ntest"
     ],
     "testExternal": [
-      "testing",
-      "testing/fstest"
+      "testing"
     ]
   },
   "polkit/internal/polkit": {

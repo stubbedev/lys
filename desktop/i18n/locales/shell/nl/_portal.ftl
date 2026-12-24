@@ -4,6 +4,7 @@ portal-unnamed-app = Een toepassing
 portal-allow = Toestaan
 portal-allow-once = Eenmalig toestaan
 portal-allow-chat = Altijd voor deze chat
+portal-tool-title = { $tool } toestaan?
 portal-permission = Toestemming
 portal-deny = Weigeren
 portal-cancel = Annuleren

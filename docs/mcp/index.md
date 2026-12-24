@@ -116,7 +116,8 @@ dialog. A confirmation answers `allow-once`, `allow-chat` or `deny`; Allow for
 this chat is remembered by `ChatPermissions`, while Allow once is not. The
 shell's dialog, `DialogQueue1.Decide`, offers all three, and without a chat
 Allow and Deny. It names the MCP client as the one that asks, by the
-`clientInfo.name` of its `initialize`. A shell that does not answer denies the
+`clientInfo.name` of its `initialize`. The question is in the language of the
+desktop; what the tool would do is the operation's own text, in English. A shell that does not answer denies the
 call with an error, and the dialog of a call that was cancelled or waited two
 minutes goes away.
 
