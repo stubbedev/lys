@@ -59,19 +59,49 @@ func TestTheSystemClockFiresOnTheWallClock(t *testing.T) {
 }
 
 func TestTheSystemClockFollowsAChangeOfTimeZone(t *testing.T) {
+	const offset = 5*3600 + 1800
+	for name, change := range map[string]func(t *testing.T, path string){
+		"the zone file replaced": func(t *testing.T, path string) { wallclocktest.SetZone(t, path, "XST", offset) },
+		"the zone file written in place": func(t *testing.T, path string) {
+			staged := filepath.Join(t.TempDir(), "staged")
+			wallclocktest.SetZone(t, staged, "XST", offset)
+			data, err := os.ReadFile(staged)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			unsetTZ(t)
+			path := filepath.Join(t.TempDir(), "localtime")
+			wallclocktest.SetZone(t, path, "UTC", 0)
+			c, calls := startClock(t, path)
+			fired := false
+			c.Arm(c.Now().Add(time.Hour), func() { fired = true })
+			change(t, path)
+			waittest.For(t, calls, "the change of time zone to wake the timer")()
+			if !fired {
+				t.Error("what was armed did not run on the change")
+			}
+			if _, got := c.Now().Zone(); got != offset {
+				t.Errorf("the clock is at offset %d after the change, want %d", got, offset)
+			}
+		})
+	}
+}
+
+func TestAFileBesideTheZoneFileIsNoChangeOfTimeZone(t *testing.T) {
 	unsetTZ(t)
 	path := filepath.Join(t.TempDir(), "localtime")
-	c, calls := startClock(t, path)
-	fired := false
-	c.Arm(c.Now().Add(time.Hour), func() { fired = true })
-	const offset = 5*3600 + 1800
-	wallclocktest.SetZone(t, path, "XST", offset)
-	waittest.For(t, calls, "the change of time zone to wake the timer")()
-	if !fired {
-		t.Error("what was armed did not run on the change")
-	}
-	if _, got := c.Now().Zone(); got != offset {
-		t.Errorf("the clock is at offset %d after the change, want %d", got, offset)
+	_, calls := startClock(t, path)
+	wallclocktest.SetZone(t, filepath.Join(filepath.Dir(path), "adjtime"), "XST", 3600)
+	select {
+	case <-calls:
+		t.Error("a file beside the zone file woke the timer")
+	case <-time.After(100 * time.Millisecond):
 	}
 }
 

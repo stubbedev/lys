@@ -6,17 +6,14 @@ package wallclock
 import (
 	"errors"
 	"fmt"
-	"iter"
 	"log"
 	"os"
-	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/fsd"
 
-	"github.com/stubbedev/lys/lib/inotify"
 	"github.com/stubbedev/lys/lib/timerfd"
 )
 
@@ -32,7 +29,7 @@ type SystemClock struct {
 	timer  *timerfd.Timer[time.Time]
 	zone   atomic.Pointer[time.Location]
 	path   string
-	watch  *inotify.Watch
+	watch  *fsd.Watcher
 	wg     sync.WaitGroup
 	fn     func()
 }
@@ -109,14 +106,11 @@ func (c *SystemClock) readTimer() {
 	}
 }
 
+// watchZone follows the zone file being made, replaced or written.
 func (c *SystemClock) watchZone() error {
-	dir := filepath.Dir(c.path)
-	watch, err := inotify.New()
+	watch, err := fsd.New(fsd.WithPaths(fsd.Literal(c.path)), fsd.WithKinds(fsd.Create, fsd.CloseWrite))
 	if err != nil {
 		return fmt.Errorf("follow %s: %w", c.path, err)
-	}
-	if _, err := watch.Add(dir, unix.IN_CREATE|unix.IN_MOVED_TO|unix.IN_CLOSE_WRITE); err != nil {
-		return errors.Join(err, watch.Close())
 	}
 	c.watch = watch
 	c.wg.Go(c.readZone)
@@ -124,18 +118,23 @@ func (c *SystemClock) watchZone() error {
 }
 
 func (c *SystemClock) readZone() {
-	name := filepath.Base(c.path)
-	for {
-		events, err := c.watch.Read()
-		if errors.Is(err, os.ErrClosed) {
-			return
-		}
-		if err != nil {
-			log.Printf("wallclock: watch the time zone in %s: %v", c.path, err)
-			return
-		}
-		if !names(events, name) {
-			continue
+	events, errs := c.watch.Events(), c.watch.Errors()
+	for events != nil {
+		select {
+		case _, ok := <-events:
+			if !ok {
+				events = nil
+				continue
+			}
+		case err, ok := <-errs:
+			if !ok {
+				errs = nil
+				continue
+			}
+			if !errors.Is(err, fsd.ErrOverflow) {
+				log.Printf("wallclock: watch the time zone in %s: %v", c.path, err)
+				continue
+			}
 		}
 		if err := c.reloadZone(); err != nil {
 			log.Printf("wallclock: the clock stays in its time zone: %v", err)
@@ -156,15 +155,6 @@ func (c *SystemClock) reloadZone() error {
 	}
 	c.zone.Store(zone)
 	return nil
-}
-
-func names(events iter.Seq[inotify.Event], file string) bool {
-	for e := range events {
-		if string(e.Name) == file {
-			return true
-		}
-	}
-	return false
 }
 
 // Close stops the clock; nothing armed runs after it.
