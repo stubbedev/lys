@@ -1,12 +1,10 @@
-self:
-{
+self: {
   config,
   options,
   lib,
   pkgs,
   ...
-}:
-let
+}: let
   cfg = config.programs.lys-shell;
   networkmanager = config.networking.networkmanager;
   vpnKeyfile = import ./vpn-keyfile.nix lib;
@@ -18,7 +16,8 @@ let
     lib.mapAttrsToList (name: profile: {
       name = vpnKeyfile.fileName name;
       path = pkgs.writeText (vpnKeyfile.fileName name) (vpnKeyfile.keyfile name profile);
-    }) cfg.vpn.profiles
+    })
+    cfg.vpn.profiles
   );
   writeVpnProfiles = pkgs.writeShellApplication {
     name = "lys-shell-vpn-profiles";
@@ -40,22 +39,22 @@ let
   };
   userService = unit: {
     description = unit.Unit.Description;
-    unitConfig = removeAttrs unit.Unit [ "Description" ];
+    unitConfig = removeAttrs unit.Unit ["Description"];
     serviceConfig = unit.Service;
-    wantedBy = unit.Install.WantedBy or [ ];
+    wantedBy = unit.Install.WantedBy or [];
     restartIfChanged = !followsLysWm;
   };
   units =
-    lib.optionalAttrs cfg.systemd.enable { "lys-shell.service" = cfg.package; }
-    // lib.optionalAttrs cfg.portal.enable { "xdg-desktop-portal-lys-shell.service" = cfg.package; };
-in
-{
-  imports = [
-    self.nixosModules.lys-ctl
-    self.nixosModules.lys-settings
-    ../../nix/persistence.nix
-  ]
-  ++ import ./removed-options.nix lib "nixosModules" ", which nixosModules.lys imports and `programs.lys.enable = true;` turns on";
+    lib.optionalAttrs cfg.systemd.enable {"lys-shell.service" = cfg.package;}
+    // lib.optionalAttrs cfg.portal.enable {"xdg-desktop-portal-lys-shell.service" = cfg.package;};
+in {
+  imports =
+    [
+      self.nixosModules.lys-ctl
+      self.nixosModules.lys-settings
+      ../../nix/persistence.nix
+    ]
+    ++ import ./removed-options.nix lib "nixosModules" ", which nixosModules.lys imports and `programs.lys.enable = true;` turns on";
 
   options.programs.lys-shell = {
     enable = lib.mkEnableOption "the lys-shell desktop shell";
@@ -138,8 +137,7 @@ in
     vpn.profiles = lib.mkOption {
       type = lib.types.attrsOf (
         lib.types.submodule (
-          { name, ... }:
-          {
+          {name, ...}: {
             options = {
               name = lib.mkOption {
                 type = oneLine;
@@ -191,7 +189,7 @@ in
           }
         )
       );
-      default = { };
+      default = {};
       example = lib.literalExpression ''
         {
           work = {
@@ -221,7 +219,7 @@ in
   config = lib.mkIf cfg.enable (
     lib.mkMerge [
       {
-        environment.systemPackages = [ cfg.package ];
+        environment.systemPackages = [cfg.package];
         programs.lys-ctl.enable = lib.mkDefault true;
         programs.lys-settings = lib.mkIf cfg.settingsApp.enable {
           enable = true;
@@ -234,7 +232,7 @@ in
           // {
             # NixOS gives a unit a PATH of its own; the shell starts programs
             # from the system profile, `lys-login lock` among them.
-            path = [ "/run/current-system/sw" ];
+            path = ["/run/current-system/sw"];
           }
         );
 
@@ -252,11 +250,11 @@ in
         xdg.portal = {
           enable = true;
           # lys-shell implements every interface natively — no xdg-desktop-portal-gtk.
-          extraPortals = [ cfg.package ];
+          extraPortals = [cfg.package];
           # Route everything to lys-shell regardless of XDG_CURRENT_DESKTOP. mkDefault
           # so a user's own xdg.portal.config wins.
           config.common = lib.mkDefault {
-            default = [ "lys-shell" ];
+            default = ["lys-shell"];
           };
           xdgOpenUsePortal = lib.mkDefault true;
         };
@@ -265,32 +263,34 @@ in
       })
 
       {
-        assertions = [
-          {
-            assertion = cfg.vpn.profiles == { } || networkmanager.enable;
-            message = "programs.lys-shell.vpn.profiles are NetworkManager profiles: set networking.networkmanager.enable.";
-          }
-        ]
-        ++ lib.concatLists (
-          lib.mapAttrsToList (name: profile: [
+        assertions =
+          [
             {
-              assertion = builtins.match vpnProfileName name != null;
-              message = "programs.lys-shell.vpn.profiles.\"${name}\" names a file: use only letters, digits, - and _.";
+              assertion = cfg.vpn.profiles == {} || networkmanager.enable;
+              message = "programs.lys-shell.vpn.profiles are NetworkManager profiles: set networking.networkmanager.enable.";
             }
-            {
-              assertion = (profile.gateway == null) != (profile.gatewayFile == null);
-              message = "programs.lys-shell.vpn.profiles.\"${name}\" needs exactly one of gateway and gatewayFile.";
-            }
-            {
-              assertion = profile.username == null || profile.usernameFile == null;
-              message = "programs.lys-shell.vpn.profiles.\"${name}\" sets both username and usernameFile: set one.";
-            }
-          ]) cfg.vpn.profiles
-        );
+          ]
+          ++ lib.concatLists (
+            lib.mapAttrsToList (name: profile: [
+              {
+                assertion = builtins.match vpnProfileName name != null;
+                message = "programs.lys-shell.vpn.profiles.\"${name}\" names a file: use only letters, digits, - and _.";
+              }
+              {
+                assertion = (profile.gateway == null) != (profile.gatewayFile == null);
+                message = "programs.lys-shell.vpn.profiles.\"${name}\" needs exactly one of gateway and gatewayFile.";
+              }
+              {
+                assertion = profile.username == null || profile.usernameFile == null;
+                message = "programs.lys-shell.vpn.profiles.\"${name}\" sets both username and usernameFile: set one.";
+              }
+            ])
+            cfg.vpn.profiles
+          );
       }
 
-      (lib.mkIf (cfg.vpn.profiles != { }) {
-        networking.networkmanager.plugins = [ pkgs.networkmanager-openconnect ];
+      (lib.mkIf (cfg.vpn.profiles != {}) {
+        networking.networkmanager.plugins = [pkgs.networkmanager-openconnect];
       })
 
       (lib.mkIf networkmanager.enable {
@@ -302,9 +302,9 @@ in
         ];
         systemd.services.lys-shell-vpn-profiles = {
           description = "lys-shell's declared VPN profiles";
-          wantedBy = [ "multi-user.target" ];
-          requires = [ "NetworkManager.service" ];
-          after = [ "NetworkManager.service" ];
+          wantedBy = ["multi-user.target"];
+          requires = ["NetworkManager.service"];
+          after = ["NetworkManager.service"];
           environment = {
             LYS_SHELL_VPN_PROFILES = declaredVpnProfiles;
             LYS_SHELL_VPN_CONNECTIONS = "/etc/NetworkManager/system-connections";

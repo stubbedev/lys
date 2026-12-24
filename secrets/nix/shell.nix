@@ -40,6 +40,5 @@
         GIT_CREDENTIAL_LIBSECRET = "${pkgs.gitFull}/libexec/git-core/git-credential-libsecret";
       };
     };
-
   };
 }

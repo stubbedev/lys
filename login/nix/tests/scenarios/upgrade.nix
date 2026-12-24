@@ -24,20 +24,19 @@
     exec ${next}/bin/lys-login-daemon "$@"
   '';
 
-  requestUpgrade =
-    pkgs.writers.writePython3 "lys-login-vm-request-upgrade" {} ''
-      import json
-      import socket
-      import sys
+  requestUpgrade = pkgs.writers.writePython3 "lys-login-vm-request-upgrade" {} ''
+    import json
+    import socket
+    import sys
 
-      conn = socket.socket(socket.AF_UNIX)
-      conn.settimeout(60)
-      conn.connect("/run/lys-login/upgrade.sock")
-      request = {"exec": sys.argv[1], "args": sys.argv[2:]}
-      conn.sendall(json.dumps(request).encode())
-      conn.shutdown(socket.SHUT_WR)
-      print(json.load(conn.makefile()))
-    '';
+    conn = socket.socket(socket.AF_UNIX)
+    conn.settimeout(60)
+    conn.connect("/run/lys-login/upgrade.sock")
+    request = {"exec": sys.argv[1], "args": sys.argv[2:]}
+    conn.sendall(json.dumps(request).encode())
+    conn.shutdown(socket.SHUT_WR)
+    print(json.load(conn.makefile()))
+  '';
 
   agent = pkgs.writeShellScript "lys-login-vm-upgrade-agent" ''
     rm -f /tmp/lys-login/end-session

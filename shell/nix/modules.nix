@@ -1,5 +1,4 @@
-{ self, ... }:
-{
+{self, ...}: {
   flake = {
     # NixOS: `imports = [ lys.nixosModules.lys-shell ]; programs.lys-shell.enable = true;`
     nixosModules = import ../../nix/keyed.nix "nixosModules" {

@@ -13,7 +13,11 @@
   # /persist, the way impermanence restores them. A VM test's `fileSystems` are
   # virtualisation's: the tmpfs goes in virtualisation.fileSystems, which is
   # what the machine mounts.
-  erasedRoot = {config, lib, ...}: let
+  erasedRoot = {
+    config,
+    lib,
+    ...
+  }: let
     entries = builtins.filter (e: lib.hasPrefix "/var/lib/" e.directory) config.programs.lys.persistence;
   in {
     virtualisation.fileSystems."/var/lib/lys-login" = {
@@ -33,12 +37,14 @@
         Type = "oneshot";
         RemainAfterExit = true;
       };
-      script = lib.concatMapStrings (e: ''
-        mkdir -p "/persist${e.directory}" "${e.directory}"
-        ${pkgs.util-linux}/bin/mount --bind "/persist${e.directory}" "${e.directory}"
-        chown ${e.user}:${e.group} "${e.directory}"
-        chmod ${e.mode} "${e.directory}"
-      '') entries;
+      script =
+        lib.concatMapStrings (e: ''
+          mkdir -p "/persist${e.directory}" "${e.directory}"
+          ${pkgs.util-linux}/bin/mount --bind "/persist${e.directory}" "${e.directory}"
+          chown ${e.user}:${e.group} "${e.directory}"
+          chmod ${e.mode} "${e.directory}"
+        '')
+        entries;
     };
   };
 

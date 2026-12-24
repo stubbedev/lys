@@ -2,9 +2,7 @@
   pkgs,
   lib,
   self,
-}:
-
-let
+}: let
   pkg = self.packages.${pkgs.stdenv.hostPlatform.system}.lys-shell;
   probe = pkg.overrideAttrs (_: {
     pname = "lys-shell-clockwatch-test";
@@ -25,14 +23,13 @@ let
     postFixup = "";
     doCheck = false;
   });
-in
-{
+in {
   name = "internal/clockwatch sees a step of the clock and a suspend as jumps, and lib/timerfd counts a suspend";
   module = {
     virtualisation = {
       useNixStoreImage = true;
       mountHostNixStore = false;
-      sharedDirectories = lib.mkForce { };
+      sharedDirectories = lib.mkForce {};
     };
   };
   script = ''

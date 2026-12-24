@@ -1,42 +1,42 @@
-self:
-{
+self: {
   config,
   options,
   lib,
   pkgs,
   ...
-}:
-let
+}: let
   cfg = config.programs.lys-shell;
   followsLysWm = options.programs ? lys-wm && config.programs.lys-wm.enable;
   userUnits = import ./user-units.nix lib {
     inherit (cfg) package;
     inherit (cfg.systemd) target;
   };
-  userService =
-    unit:
+  userService = unit:
     lib.recursiveUpdate unit {
       Unit.X-RestartIfChanged = lib.mkIf followsLysWm false;
     };
   units =
-    lib.optionalAttrs cfg.systemd.enable { "lys-shell.service" = cfg.package; }
-    // lib.optionalAttrs cfg.portal.enable { "xdg-desktop-portal-lys-shell.service" = cfg.package; };
-  busActivated = [
-    "org.freedesktop.impl.portal.desktop.lys.service"
-  ]
-  ++ builtins.filter (name: lib.hasPrefix "dev.stubbe.lys." name && lib.hasSuffix ".service" name) (
-    builtins.attrNames (builtins.readDir ../resources)
-  );
-  yamlFormat = pkgs.formats.yaml { };
+    lib.optionalAttrs cfg.systemd.enable {"lys-shell.service" = cfg.package;}
+    // lib.optionalAttrs cfg.portal.enable {"xdg-desktop-portal-lys-shell.service" = cfg.package;};
+  busActivated =
+    [
+      "org.freedesktop.impl.portal.desktop.lys.service"
+    ]
+    ++ builtins.filter (name: lib.hasPrefix "dev.stubbe.lys." name && lib.hasSuffix ".service" name) (
+      builtins.attrNames (builtins.readDir ../resources)
+    );
+  yamlFormat = pkgs.formats.yaml {};
 
   pkgIfPresent = name: lib.optional (builtins.hasAttr name pkgs) (builtins.getAttr name pkgs);
 
   # Modules referenced anywhere in the bar layout. Used to turn on what a
   # module needs only when that module is actually used.
-  layoutZones = cfg.settings.bar.layout or [ ];
-  layoutModules = lib.concatMap (
-    zone: (zone.left or [ ]) ++ (zone.center or [ ]) ++ (zone.right or [ ])
-  ) layoutZones;
+  layoutZones = cfg.settings.bar.layout or [];
+  layoutModules =
+    lib.concatMap (
+      zone: (zone.left or []) ++ (zone.center or []) ++ (zone.right or [])
+    )
+    layoutZones;
   usesMail = lib.elem "mail" layoutModules;
 
   # Settings the Bitwarden vault took to lys-secrets, with where they live
@@ -45,7 +45,7 @@ let
     lock-after = "services.lys-secrets.vault.lockAfter (lys-secrets --vault-lock-after)";
     sync-interval = "services.lys-secrets.vault.syncInterval (lys-secrets --vault-sync-interval)";
   };
-  bitwardenSettings = cfg.settings.modules.bitwarden or { };
+  bitwardenSettings = cfg.settings.modules.bitwarden or {};
 
   # Soft dependencies lys-shell integrates with, selected from the config. Theme
   # providers are spawned for wallpaper-driven color extraction.
@@ -55,12 +55,12 @@ let
     lib.optionals (themeProvider == "matugen") (pkgIfPresent "matugen")
     ++ lib.optionals (themeProvider == "wallust") (pkgIfPresent "wallust")
     ++ lib.optionals (themeProvider == "pywal") (pkgIfPresent "pywal");
-in
-{
-  imports = [
-    self.homeModules.lys-ctl
-  ]
-  ++ import ./removed-options.nix lib "homeModules" ": import it beside homeModules.lys-shell";
+in {
+  imports =
+    [
+      self.homeModules.lys-ctl
+    ]
+    ++ import ./removed-options.nix lib "homeModules" ": import it beside homeModules.lys-shell";
 
   options.programs.lys-shell = {
     enable = lib.mkEnableOption "the lys-shell desktop shell";
@@ -86,7 +86,7 @@ in
 
     settings = lib.mkOption {
       type = yamlFormat.type;
-      default = { };
+      default = {};
       example = lib.literalExpression ''
         {
           bar.layout = [
@@ -162,38 +162,41 @@ in
         '';
       };
     };
-
   };
 
   config = lib.mkIf cfg.enable (
     {
-      programs = {
-        lys-ctl.enable = lib.mkDefault true;
-      }
-      // lib.optionalAttrs (options.programs ? lys-wm) {
-        lys-wm.clients = lib.mkIf config.programs.lys-wm.enable units;
-      };
+      programs =
+        {
+          lys-ctl.enable = lib.mkDefault true;
+        }
+        // lib.optionalAttrs (options.programs ? lys-wm) {
+          lys-wm.clients = lib.mkIf config.programs.lys-wm.enable units;
+        };
     }
     // lib.optionalAttrs (lib.hasAttrByPath ["services" "lys-mail"] options) {
       services.lys-mail.enable = lib.mkIf usesMail (lib.mkDefault true);
     }
     // {
-      assertions = lib.mapAttrsToList (key: moved: {
-        assertion = !(bitwardenSettings ? ${key});
-        message = ''
-          programs.lys-shell.settings.modules.bitwarden.${key} is gone: the
-          Bitwarden vault moved to lys-secrets (github:stubbedev/lys-secrets).
-          Set ${moved} instead.
-        '';
-      }) vaultMoved;
+      assertions =
+        lib.mapAttrsToList (key: moved: {
+          assertion = !(bitwardenSettings ? ${key});
+          message = ''
+            programs.lys-shell.settings.modules.bitwarden.${key} is gone: the
+            Bitwarden vault moved to lys-secrets (github:stubbedev/lys-secrets).
+            Set ${moved} instead.
+          '';
+        })
+        vaultMoved;
 
-      home.packages = [
-        cfg.package
-      ]
-      ++ lib.optional cfg.settingsApp.enable cfg.settingsApp.package
-      ++ lib.optionals cfg.autoInstallDependencies softDeps;
+      home.packages =
+        [
+          cfg.package
+        ]
+        ++ lib.optional cfg.settingsApp.enable cfg.settingsApp.package
+        ++ lib.optionals cfg.autoInstallDependencies softDeps;
 
-      xdg.configFile."lys-shell/config.yaml" = lib.mkIf (cfg.settings != { }) {
+      xdg.configFile."lys-shell/config.yaml" = lib.mkIf (cfg.settings != {}) {
         source = yamlFormat.generate "lys-shell-config.yaml" cfg.settings;
       };
 
@@ -205,16 +208,16 @@ in
       xdg.dataFile =
         lib.optionalAttrs cfg.portal.enable (
           lib.genAttrs
-            (
-              [
-                "xdg-desktop-portal/portals/lys-shell.portal"
-                "xdg-desktop-portal/portals/lys-shell-lys-wm.portal"
-              ]
-              ++ map (name: "dbus-1/services/${name}") busActivated
-            )
-            (path: {
-              source = "${cfg.package}/share/${path}";
-            })
+          (
+            [
+              "xdg-desktop-portal/portals/lys-shell.portal"
+              "xdg-desktop-portal/portals/lys-shell-lys-wm.portal"
+            ]
+            ++ map (name: "dbus-1/services/${name}") busActivated
+          )
+          (path: {
+            source = "${cfg.package}/share/${path}";
+          })
         )
         # A notification sent before the shell is up starts the user service
         # and waits for it.

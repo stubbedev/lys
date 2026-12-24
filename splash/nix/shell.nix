@@ -28,6 +28,5 @@
         GOTOOLCHAIN = "local";
       };
     };
-
   };
 }
