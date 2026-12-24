@@ -78,22 +78,32 @@ func (r *Registry) rebuildLocked() {
 	r.unheeded = r.settings.unheeded(groups, tools)
 }
 
-func (r *Registry) Tools() []Tool {
+// Groups is the groups with a tool that the rules allow, and those tools.
+func (r *Registry) Groups() []Group {
 	r.mu.RLock()
-	settings := r.settings
-	r.mu.RUnlock()
-	var out []Tool
+	defer r.mu.RUnlock()
+	var allowed []Group
 	for _, g := range r.groups {
-		if !settings.GroupAllowed(g.Name) {
-			continue
-		}
+		tools := make([]Tool, 0, len(g.Tools))
 		for _, t := range g.Tools {
-			if settings.ToolAllowed(t.Name) {
-				out = append(out, t)
+			if _, ok := r.tools[t.Name]; ok {
+				tools = append(tools, t)
 			}
 		}
+		if g.Tools = tools; len(tools) > 0 {
+			allowed = append(allowed, g)
+		}
 	}
-	return out
+	return allowed
+}
+
+// Tools is every tool that the rules allow.
+func (r *Registry) Tools() []Tool {
+	var tools []Tool
+	for _, g := range r.Groups() {
+		tools = append(tools, g.Tools...)
+	}
+	return tools
 }
 
 type Outcome string

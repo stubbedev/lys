@@ -21,7 +21,7 @@ func NounGroups(nouns []op.Noun, getenv func(string) string) []Group {
 	groups := make([]Group, 0, len(nouns))
 	for _, noun := range nouns {
 		if tools := operationTools(noun, getenv); len(tools) > 0 {
-			groups = append(groups, Group{Name: noun.Name, Tools: tools})
+			groups = append(groups, Group{Name: noun.Name, Summary: noun.Summary, Tools: tools})
 		}
 	}
 	return groups

@@ -113,7 +113,9 @@ func TestAChatFollowsTheRulesAsTheyAreSaved(t *testing.T) {
 	conn, _ := aiShell(t, &chatUser{decision: dialogqueueipc.Deny})
 	tools := aiTools(conn)
 	offers := func(name string) bool {
-		return slices.ContainsFunc(tools.Tools(t.Context()), func(tool search.AITool) bool { return tool.Name == name })
+		return slices.ContainsFunc(tools.Groups(t.Context()), func(group search.AIToolGroup) bool {
+			return slices.ContainsFunc(group.Tools, func(tool search.AITool) bool { return tool.Name == name && group.Summary != "" })
+		})
 	}
 	saveRules(t, "mcp:\n  confirm: []\n")
 	if !offers("idle_on") {
@@ -206,9 +208,11 @@ func TestTheShellOpensNoConnectionForAChat(t *testing.T) {
 	}
 	before := names()
 	tools := aiTools(conn)
-	for _, tool := range tools.Tools(t.Context()) {
-		if strings.HasSuffix(tool.Name, "_list") || strings.HasSuffix(tool.Name, "_status") {
-			_, _ = tools.Call(t.Context(), tool.Name, nil)
+	for _, group := range tools.Groups(t.Context()) {
+		for _, tool := range group.Tools {
+			if strings.HasSuffix(tool.Name, "_list") || strings.HasSuffix(tool.Name, "_status") {
+				_, _ = tools.Call(t.Context(), tool.Name, nil)
+			}
 		}
 	}
 	if after := names(); !slices.Equal(after, before) {

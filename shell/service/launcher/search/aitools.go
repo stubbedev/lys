@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -36,7 +35,7 @@ type AITool struct {
 // AITools is the tools that the model of a chat may call, under the rules of
 // the user. The chat is the one that the context is tagged with.
 type AITools interface {
-	Tools(ctx context.Context) []AITool
+	Groups(ctx context.Context) []AIToolGroup
 	Call(ctx context.Context, name string, args json.RawMessage) (string, error)
 }
 
@@ -51,11 +50,11 @@ type aiConverseResult struct {
 	Steps  []AIChatMessage
 }
 
-func (a *AI) offeredTools(ctx context.Context) []AITool {
+func (a *AI) toolGroups(ctx context.Context) []AIToolGroup {
 	if a.tools == nil {
 		return nil
 	}
-	return a.tools.Tools(ctx)
+	return a.tools.Groups(ctx)
 }
 
 // callTool calls a tool until it answers, the turn is stopped or the call has
@@ -94,16 +93,6 @@ func toolStatusLabel(status string) string {
 	default:
 		return status
 	}
-}
-
-// publicOf is the Public of the tool called name, which is nothing for one
-// that nobody offers.
-func publicOf(tools []AITool, name string) mcp.Public {
-	i := slices.IndexFunc(tools, func(t AITool) bool { return t.Name == name })
-	if i < 0 {
-		return mcp.Public{}
-	}
-	return tools[i].Public
 }
 
 func toolArgsForDisplay(call AIChatToolCall) mcp.Masked { return call.Public.Mask(call.Arguments) }

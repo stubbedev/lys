@@ -80,15 +80,18 @@ func (t launcherAITools) ruled(ctx context.Context) (context.Context, *mcp.Regis
 	}), registry
 }
 
-// Tools implements search.AITools.
-func (t launcherAITools) Tools(ctx context.Context) []search.AITool {
+// Groups implements search.AITools.
+func (t launcherAITools) Groups(ctx context.Context) []search.AIToolGroup {
 	_, registry := t.ruled(ctx)
-	offered := registry.Tools()
-	tools := make([]search.AITool, len(offered))
-	for i, tool := range offered {
-		tools[i] = search.AITool{Name: tool.Name, Description: tool.Description, InputSchema: tool.InputSchema, Public: tool.Public}
+	allowed := registry.Groups()
+	groups := make([]search.AIToolGroup, len(allowed))
+	for i, group := range allowed {
+		groups[i] = search.AIToolGroup{Name: group.Name, Summary: group.Summary, Tools: make([]search.AITool, len(group.Tools))}
+		for j, tool := range group.Tools {
+			groups[i].Tools[j] = search.AITool{Name: tool.Name, Description: tool.Description, InputSchema: tool.InputSchema, Public: tool.Public}
+		}
 	}
-	return tools
+	return groups
 }
 
 // Call implements search.AITools.

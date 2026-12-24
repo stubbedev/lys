@@ -18437,6 +18437,8 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "ctl/dial",
+      "ctl/ops",
       "desktop/config/configtest",
       "desktop/fakeclock",
       "desktop/i18n/locales/shell",

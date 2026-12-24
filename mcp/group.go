@@ -97,6 +97,8 @@ type Route struct {
 
 // Group is the tools of a noun.
 type Group struct {
-	Name  string
-	Tools []Tool
+	Name string
+	// Summary is what the noun is about.
+	Summary string
+	Tools   []Tool
 }

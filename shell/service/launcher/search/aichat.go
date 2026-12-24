@@ -26,7 +26,7 @@ var iconAI launcher.Icon = launcher.IconName(symbolic.MessageCircle)
 const (
 	aiChatKeywordsMax = 64 << 10
 	aiChatTitleMax    = 80
-	aiMaxToolRounds   = 8
+	aiMaxToolRounds   = 12
 	aiNewChatEntryID  = "ai-new-chat"
 )
 
@@ -62,7 +62,9 @@ type AIChatMessage struct {
 	ToolCallID string           `json:"tool_call_id,omitempty"`
 	Name       string           `json:"name,omitempty"`
 	Status     string           `json:"status,omitempty"`
-	Stopped    bool             `json:"stopped,omitempty"`
+	// Added is the tools that the call added to the chat.
+	Added   []string `json:"added,omitempty"`
+	Stopped bool     `json:"stopped,omitempty"`
 }
 
 // AIChat is a stored AI chat: its title, the provider that answered and its messages.
@@ -99,6 +101,8 @@ type aiProviderEntry struct {
 	backend       ChatBackend
 	workingDir    string
 	contextTokens int
+	// maxTools is how many tools a request may offer, 0 for no known limit.
+	maxTools int
 }
 
 // AI offers AI chats, answers and saved commands.
@@ -189,7 +193,7 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 			log.Printf("launcher: AI provider %q: %v", name, err)
 			continue
 		}
-		entries = append(entries, &aiProviderEntry{name: name, model: model, p: p, contextTokens: contextTokens})
+		entries = append(entries, &aiProviderEntry{name: name, model: model, p: p, contextTokens: contextTokens, maxTools: kind.MaxTools()})
 	}
 	for _, bc := range withHarness(cfg.Backends, d.Harness) {
 		name := strings.TrimSpace(bc.Name)
@@ -375,11 +379,12 @@ func lastAssistant(chat AIChat) string {
 	return ""
 }
 
-func (a *AI) converse(ctx context.Context, p *aiProviderEntry, messages []AIMessage, emit func(string), onSteps func([]AIChatMessage)) (aiConverseResult, error) {
+func (a *AI) converse(ctx context.Context, p *aiProviderEntry, turn ChatTurn, emit func(string), onSteps func([]AIChatMessage)) (aiConverseResult, error) {
 	if p == nil || p.p == nil {
 		return aiConverseResult{}, errAINoProvider
 	}
-	msgs := slices.Clone(messages)
+	msgs := slices.Clone(turn.Messages)
+	tools := aiToolbox{added: slices.Clone(turn.Tools), limit: p.maxTools}
 	var steps []AIChatMessage
 	publish := func() {
 		if onSteps != nil {
@@ -387,7 +392,7 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, messages []AIMess
 		}
 	}
 	for round := 0; round <= aiMaxToolRounds; round++ {
-		tools := a.offeredTools(ctx)
+		tools.groups = a.toolGroups(ctx)
 		var delta strings.Builder
 		roundEmit := func(text string) {
 			delta.WriteString(text)
@@ -395,7 +400,7 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, messages []AIMess
 				emit(delta.String())
 			}
 		}
-		resp, err := p.p.stream(ctx, msgs, tools, roundEmit)
+		resp, err := p.p.stream(ctx, msgs, tools.offered(), roundEmit)
 		if err != nil {
 			return aiConverseResult{}, err
 		}
@@ -419,7 +424,7 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, messages []AIMess
 			if len(calls[i].Arguments) == 0 {
 				calls[i].Arguments = json.RawMessage("{}")
 			}
-			chatCalls[i] = AIChatToolCall{ID: calls[i].ID, Name: calls[i].Name, Arguments: slices.Clone(calls[i].Arguments), Public: publicOf(tools, calls[i].Name)}
+			chatCalls[i] = AIChatToolCall{ID: calls[i].ID, Name: calls[i].Name, Arguments: slices.Clone(calls[i].Arguments), Public: tools.publicOf(calls[i].Name)}
 		}
 		assistantText := strings.TrimSpace(content)
 		steps = append(steps, AIChatMessage{Role: "assistant", Content: assistantText, ToolCalls: chatCalls})
@@ -430,8 +435,15 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, messages []AIMess
 			steps = append(steps, AIChatMessage{Role: "tool", ToolCallID: c.ID, Name: c.Name, Status: aiToolStatusRun})
 			publish()
 			status := aiToolStatusFail
-			var output, modelResult string
-			if text, err := a.callTool(ctx, c.Name, c.Arguments); err != nil {
+			var output, modelResult, text string
+			var err error
+			if finds(c.Name) {
+				text, steps[idx].Added, err = tools.answer(c.Name, c.Arguments)
+				tools.added = append(tools.added, steps[idx].Added...)
+			} else {
+				text, err = a.callTool(ctx, c.Name, c.Arguments)
+			}
+			if err != nil {
 				if ctx.Err() != nil {
 					return aiConverseResult{}, ctx.Err()
 				}
@@ -629,7 +641,7 @@ func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
 			var sess ChatSession
 			sess, err = s.backendSession(turnCtx)
 			if err == nil {
-				result, err = sess.Send(turnCtx, ChatTurn{Messages: fitted, Prompt: lastUserPrompt(snap)}, func(ev ChatEvent) {
+				result, err = sess.Send(turnCtx, ChatTurn{Messages: fitted, Tools: toolsAdded(snap.Messages), Prompt: lastUserPrompt(snap)}, func(ev ChatEvent) {
 					switch ev.Kind {
 					case ChatEventText:
 						streamed = ev.Text

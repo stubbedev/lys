@@ -29,7 +29,9 @@ type ChatStart struct {
 // ChatTurn is one prompt sent to a chat session.
 type ChatTurn struct {
 	Messages []AIMessage
-	Prompt   string
+	// Tools is the tools that were added to the chat before.
+	Tools  []string
+	Prompt string
 }
 
 // ChatEventKind is what a chat event carries.
@@ -116,7 +118,7 @@ func (s *providerChatSession) Send(ctx context.Context, turn ChatTurn, emit func
 	if closed {
 		return ChatResult{}, errors.New("the provider session is closed")
 	}
-	result, err := s.ai.converse(WithAIChatID(ctx, s.id), s.entry, turn.Messages, func(text string) {
+	result, err := s.ai.converse(WithAIChatID(ctx, s.id), s.entry, turn, func(text string) {
 		if emit != nil {
 			emit(ChatEvent{Kind: ChatEventText, Text: text})
 		}

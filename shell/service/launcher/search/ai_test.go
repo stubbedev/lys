@@ -101,7 +101,7 @@ func (k *fakeAIKeyring) Lookup(_ context.Context, attrs map[string]string) ([]by
 		return nil, false, k.err
 	}
 	value, ok := k.keys[attrs["provider"]]
-	return value, ok, nil
+	return slices.Clone(value), ok, nil
 }
 
 func (k *fakeAIKeyring) count() int {
@@ -125,6 +125,7 @@ func previewUpdates(t *testing.T, e Entry) []string {
 type fakeAITools struct {
 	mu     sync.Mutex
 	tools  []AITool
+	groups []AIToolGroup
 	calls  []string
 	args   []json.RawMessage
 	chats  []string
@@ -133,10 +134,14 @@ type fakeAITools struct {
 	call   func(ctx context.Context, name string, args json.RawMessage) (string, error)
 }
 
-func (f *fakeAITools) Tools(context.Context) []AITool {
+// Groups is the groups, or else one with the tools.
+func (f *fakeAITools) Groups(context.Context) []AIToolGroup {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return slices.Clone(f.tools)
+	if f.groups != nil || f.tools == nil {
+		return f.groups
+	}
+	return []AIToolGroup{{Name: "desk", Summary: "The desk", Tools: slices.Clone(f.tools)}}
 }
 
 func (f *fakeAITools) setTools(tools []AITool) {
@@ -233,7 +238,7 @@ func TestAIFollowUpKeepsTheConversationAndCallsTools(t *testing.T) {
 	provider := &fakeAIProvider{run: func(call int, messages []AIMessage, tools []AITool, emit func(string)) (AIMessage, error) {
 		switch call {
 		case 0:
-			if len(tools) != 1 || tools[0].Name != "mail_archive" {
+			if got := toolNames(tools); !slices.Equal(got, []string{findToolName, addToolName}) {
 				t.Errorf("tools offered = %+v", tools)
 			}
 			if len(messages) != 1 || messages[0].Content != "archive today" {
@@ -1124,18 +1129,22 @@ func TestAIChatWithoutToolsIsAPlainChatThatCallsNone(t *testing.T) {
 }
 
 func TestAIChatOffersTheToolsThatThereAreInEachRound(t *testing.T) {
+	const added = `{"tools":["mail_list","secret_get"]}`
 	store := NewAIChatStore("", aiNow)
 	tools := &fakeAITools{tools: []AITool{{Name: "mail_list"}, {Name: "secret_get"}}, result: "listed"}
 	provider := &fakeAIProvider{run: func(call int, _ []AIMessage, offered []AITool, emit func(string)) (AIMessage, error) {
 		if call == 0 {
-			if len(offered) != 2 {
-				t.Errorf("first round tools = %+v", offered)
+			return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "r0", Name: addToolName, Arguments: json.RawMessage(added)}}}, nil
+		}
+		if call == 1 {
+			if got := toolNames(offered); !slices.Equal(got, []string{findToolName, addToolName, "mail_list", "secret_get"}) {
+				t.Errorf("tools before one was denied: %q", got)
 			}
 			tools.setTools([]AITool{{Name: "mail_list"}})
 			return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "r1", Name: "mail_list", Arguments: json.RawMessage(`{}`)}}}, nil
 		}
-		if len(offered) != 1 || offered[0].Name != "mail_list" {
-			t.Errorf("second round tools = %+v", offered)
+		if got := toolNames(offered); !slices.Equal(got, []string{findToolName, addToolName, "mail_list"}) {
+			t.Errorf("tools after one was denied: %q", got)
 		}
 		emit("done")
 		return AIMessage{Role: "assistant", Content: "done"}, nil
@@ -1143,7 +1152,7 @@ func TestAIChatOffersTheToolsThatThereAreInEachRound(t *testing.T) {
 	ai := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: store, Tools: tools})
 	push := ai.Ask("list").(Push)
 	previewUpdates(t, loaded(t, &aiChatLevel{s: push.Level.Providers[0].(*aiChatLevel).s})[0])
-	if provider.callCount() != 2 {
-		t.Errorf("%d rounds, want 2", provider.callCount())
+	if provider.callCount() != 3 {
+		t.Errorf("%d rounds, want 3", provider.callCount())
 	}
 }

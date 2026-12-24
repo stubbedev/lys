@@ -377,6 +377,16 @@ func (t LauncherProviderType) NeedsKey() bool {
 	return false
 }
 
+// MaxTools is how many tools a request in the protocol may offer, 0 for no
+// known limit. What speaks OpenAI's protocol is taken to have its limit.
+func (t LauncherProviderType) MaxTools() int {
+	switch t {
+	case ProviderOpenAI, ProviderOpenAICompat:
+		return 128
+	}
+	return 0
+}
+
 // LauncherAIModel is a [launcher] schema type.
 //
 // One model an AI provider offers.
