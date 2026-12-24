@@ -66,7 +66,7 @@ func closest(faces []Face, value func(font.Aspect) float32, query, lo, hi float3
 	var above, below float32
 	var hasAbove, hasBelow bool
 	for _, f := range faces {
-		v := value(f.aspect)
+		v := value(f.Aspect)
 		switch {
 		case v == query:
 			return query
@@ -102,18 +102,18 @@ func closest(faces []Face, value func(font.Aspect) float32, query, lo, hi float3
 // it, else the other (fontscan folds oblique into italic).
 func matchStyle(faces []Face, want font.Style) font.Style {
 	for _, f := range faces {
-		if f.aspect.Style == want {
+		if f.Aspect.Style == want {
 			return want
 		}
 	}
-	return faces[0].aspect.Style
+	return faces[0].Aspect.Style
 }
 
 // filterAspect keeps the faces whose aspect satisfies keep.
 func filterAspect(faces []Face, keep func(font.Aspect) bool) []Face {
 	out := make([]Face, 0, len(faces))
 	for _, f := range faces {
-		if keep(f.aspect) {
+		if keep(f.Aspect) {
 			out = append(out, f)
 		}
 	}

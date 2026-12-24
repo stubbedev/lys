@@ -1,13 +1,22 @@
 package htmlview
 
 import (
+	"context"
 	"image"
+	"log"
 	"math"
+	"os"
+	"path/filepath"
 	"testing"
 
+	"golang.org/x/image/font/gofont/goitalic"
+
+	"github.com/stubbedev/lys/desktop/htmlview/htmlviewtest"
+	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/onerender"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
+	"github.com/stubbedev/lys/ui/fontfiles"
 )
 
 func labelDrawn(t *testing.T, d *Document, size image.Point) *image.RGBA {
@@ -28,12 +37,15 @@ func labelDrawn(t *testing.T, d *Document, size image.Point) *image.RGBA {
 		}
 		c := rd.Color
 		col := render.RGBA(uint8(math.Round(float64(c.R*255))), uint8(math.Round(float64(c.G*255))), uint8(math.Round(float64(c.B*255))), uint8(math.Round(float64(c.A*255))))
-		ids, xs, _, _ := d.list.GlyphsOf(i)
+		if rd.SynthSlant != 0 {
+			tf = tf.Oblique()
+		}
+		ids, xs, ys, _ := d.list.GlyphsOf(i)
 		dpr := d.laid.DPR
 		for gi, g := range ids {
 			cv.DrawGlyph(render.GlyphPen{
 				Face: tf, GID: font.GID(g), Scale: rd.Size * dpr / float64(rd.Face.Face.UnitsPerEm()),
-				X: (rd.Origin[0] + xs[gi]) * dpr, Y: math.Round(rd.Origin[1] * dpr),
+				X: (rd.Origin[0] + xs[gi]) * dpr, Y: math.Round((rd.Origin[1] + ys[gi]) * dpr),
 			}, col)
 		}
 	}
@@ -55,15 +67,77 @@ func TestTextIsDrawnAsLysDrawsALabelsText(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := labelDrawn(t, d, tile.Rect.Size())
-		diff := 0
-		for i := range tile.Pix {
-			if tile.Pix[i] != want.Pix[i] {
-				diff++
-			}
-		}
-		if diff != 0 {
+		if diff := bytesApart(tile, labelDrawn(t, d, tile.Rect.Size())); diff != 0 {
 			t.Errorf("at %v device pixels per px %d bytes of the text differ from lys's own drawing of its glyphs", dpr, diff)
+		}
+	}
+}
+
+func bytesApart(a, b *image.RGBA) int {
+	diff := 0
+	for i := range a.Pix {
+		if a.Pix[i] != b.Pix[i] {
+			diff++
+		}
+	}
+	return diff
+}
+
+// drawnFonts is a face by family, and one for the clusters no family has.
+type drawnFonts struct {
+	htmlviewtest.Geist
+	families map[string]fontfiles.Face
+	fallback fontfiles.Face
+}
+
+func (f drawnFonts) Family(name string) ([]fontfiles.Face, error) {
+	if face, ok := f.families[name]; ok {
+		return []fontfiles.Face{face}, nil
+	}
+	return f.Geist.Family(name)
+}
+
+func (f drawnFonts) Fallback(string) (fontfiles.Face, bool, error) { return f.fallback, true, nil }
+
+func fontFixture(t *testing.T, path ...string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(append([]string{"..", "..", "lib"}, path...)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestNoPartOfAGlyphIsCutOff(t *testing.T) {
+	files := drawnFonts{
+		families: map[string]fontfiles.Face{
+			"upright": htmlviewtest.Face(t, fontFixture(t, "render", "testdata", "Cantarell-Regular.ttf")),
+			"italic":  htmlviewtest.Face(t, goitalic.TTF),
+			"marks":   htmlviewtest.Face(t, fontFixture(t, "third_party", "folio", "font", "fallback", "NotoSans-GreekCyrillic.ttf")),
+		},
+		fallback: htmlviewtest.Face(t, fontFixture(t, "render", "testdata", "color", "twemoji_smiley-sbix.ttf")),
+	}
+	for _, tc := range []struct{ name, html string }{
+		{"an italic f at the end of its run", `<p style="font-family:italic">fjord f</p>`},
+		{"a slanted f", `<p style="font-family:upright;font-style:italic">fjord f</p>`},
+		{"marks above and below", `<p style="font-family:marks">` + "\u03b1\u0301\u0306\u0301\u0306 \u03b1\u0323\u0353\u0323</p>"},
+		{"an emoji of another font", `<p style="font-family:upright">x` + "\U0001f601</p>"},
+	} {
+		for _, dpr := range []float64{1, 1.5, 2} {
+			host := testHost(t)
+			host.Fonts = NewFonts(files, func() Families { return Families{Sans: htmlviewtest.Family, Mono: htmlviewtest.Family} }, log.New(&logtest.Log{}, "", 0))
+			html := `<body style="margin:40px;font-size:21px;color:#202020">` + tc.html
+			d, err := Prepare(context.Background(), Source{HTML: []byte(html), Look: lightTheme}, host, Viewport{Width: 300, DPR: dpr})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tile, err := d.Tile(0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := bytesApart(tile, labelDrawn(t, d, tile.Rect.Size())); diff != 0 {
+				t.Errorf("%s at %v device pixels per px: %d bytes differ from its glyphs drawn whole", tc.name, dpr, diff)
+			}
 		}
 	}
 }

@@ -83,6 +83,9 @@ type Fragment struct {
 	// of its inline box (see Page.spans).
 	ink, among inkSpan
 	leads      bool
+	// glyphs is how far the glyphs of a text fragment paint below its top
+	// edge, zero until it is asked for (see Page.glyphSpan).
+	glyphs inkSpan
 	// lineRTL is set on a line fragment whose paragraph resolved to
 	// right-to-left, which for unicode-bidi: plaintext need not be the box's
 	// direction.

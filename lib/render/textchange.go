@@ -74,23 +74,3 @@ func devicePens(s *ShapedText, x, baseline int, scale DeviceScale, pens *[maxTex
 	}
 	return n, true
 }
-
-// glyphInk is where p's outline reaches on the device, slanted as a
-// synthetic oblique draws it: x0 to x1 across, ya at its top bearing
-// and yb at its bottom; empty for an outline of no size, and false
-// when its extents are unknown.
-func glyphInk(p GlyphPen) (x0, ya, x1, yb float64, empty, ok bool) {
-	ext, known := p.Face.face.GlyphExtents(p.GID)
-	if !known {
-		return 0, 0, 0, 0, false, false
-	}
-	if ext.Width == 0 || ext.Height == 0 {
-		return 0, 0, 0, 0, true, true
-	}
-	top := float64(ext.YBearing)
-	bottom := top + float64(ext.Height)
-	shear := float64(math.Abs(p.Face.slant) * math.Max(math.Abs(top), math.Abs(bottom)))
-	x0 = p.X + float64((float64(ext.XBearing)-shear)*p.Scale)
-	x1 = p.X + float64((float64(ext.XBearing+ext.Width)+shear)*p.Scale)
-	return x0, p.Y - float64(top*p.Scale), x1, p.Y - float64(bottom*p.Scale), false, true
-}

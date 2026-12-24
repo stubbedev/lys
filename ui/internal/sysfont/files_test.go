@@ -25,7 +25,7 @@ func covers(t *testing.T, f Face, r rune) bool {
 	if err != nil {
 		t.Fatal(err)
 	}
-	face, err := parseFace(data, f.loc.File, f.loc.Index)
+	face, err := parseFace(data, f.Location.File, f.Location.Index)
 	if err != nil {
 		t.Fatalf("a face handed out does not parse: %v", err)
 	}
@@ -41,7 +41,7 @@ func TestAnEmbeddedFamilyIsItsEmbeddedFace(t *testing.T) {
 	if data, err := faces[0].Data(); err != nil || !bytes.Equal(data, uifont.Sans) {
 		t.Errorf("its face is %d bytes (%v), want the embedded file", len(data), err)
 	}
-	if got := faces[0].Aspect(); got != (font.Aspect{Style: font.StyleNormal, Weight: font.WeightNormal, Stretch: font.StretchNormal}) {
+	if got := faces[0].Aspect; got != (font.Aspect{Style: font.StyleNormal, Weight: font.WeightNormal, Stretch: font.StretchNormal}) {
 		t.Errorf("its aspect is %+v, want a regular one", got)
 	}
 }
@@ -58,7 +58,7 @@ func TestAnInstalledFamilyIsItsFaces(t *testing.T) {
 	}
 	for _, f := range faces {
 		if !covers(t, f, 'a') {
-			t.Errorf("face %d of %s of %q has no 'a'", f.loc.Index, f.loc.File, family)
+			t.Errorf("face %d of %s of %q has no 'a'", f.Location.Index, f.Location.File, family)
 		}
 	}
 }
@@ -181,7 +181,7 @@ func TestNoFallbackFaceForARuneNoFaceHas(t *testing.T) {
 
 func TestTheFacesOfAFileShareOneMapping(t *testing.T) {
 	path := writeFile(t, t.TempDir(), "shared.ttf", uifont.Sans)
-	first, err := Face{loc: fontscan.Location{File: path}}.Data()
+	first, err := Face{Location: fontscan.Location{File: path}}.Data()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestTheFacesOfAFileShareOneMapping(t *testing.T) {
 		t.Error("the file was read, not mapped")
 	}
 	var again []byte
-	if n := testing.AllocsPerRun(10, func() { again, err = Face{loc: fontscan.Location{File: path, Index: 1}}.Data() }); n != 0 || err != nil {
+	if n := testing.AllocsPerRun(10, func() { again, err = Face{Location: fontscan.Location{File: path, Index: 1}}.Data() }); n != 0 || err != nil {
 		t.Errorf("asking again costs %v allocations (%v), want none", n, err)
 	}
 	if &first[0] != &again[0] {

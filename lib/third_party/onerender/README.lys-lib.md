@@ -364,3 +364,14 @@ the border stops for the legend's width. `paint.go`: a fieldset that
 clips or scrolls its content does neither to its legend (#1190). A
 height that is said includes what the legend pushes the content down by,
 as browsers have it (`edgeSet.contentHeight`, #1213).
+
+### A run's bounds hold its ink
+
+`runink_lys.go`, `displaylist_items.go`, `paint_text.go`,
+`paint_controls.go`, `text_emphasis.go`: `DrawGlyphRun` bounds a run by
+what its glyphs draw, which it reads from `render.Typeface.GlyphInk`, and
+`GlyphRunSpec` has no `Bounds`. Upstream's painters gave the run's advance
+by the ascent and descent of the line's first font, and what reached past
+that was cut off and left out of the damage: the hook of an italic f, a
+second mark over a letter, a symbol of a taller font (#1176).
+`paint_part.go`: whether a line shows in a part goes by the same ink.

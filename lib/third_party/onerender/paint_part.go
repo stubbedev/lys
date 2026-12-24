@@ -50,7 +50,7 @@ func (p *Page) spans(f *paintFacts) bool {
 	if f.spanned {
 		return f.partial
 	}
-	w := inkWalk{tree: p.tree, seen: make([]bool, p.tree.Len()+1), partial: p.opts.Whole && p.anim == nil && p.paged == nil}
+	w := inkWalk{page: p, seen: make([]bool, p.tree.Len()+1), partial: p.opts.Whole && p.anim == nil && p.paged == nil}
 	if w.partial {
 		w.span(p.root, 0)
 	}
@@ -90,7 +90,7 @@ func (f *Fragment) isBare(canvas NodeID) bool {
 }
 
 type inkWalk struct {
-	tree *Tree
+	page *Page
 	// seen are the inline boxes a piece of which came before.
 	seen    []bool
 	partial bool
@@ -103,7 +103,7 @@ type inkWalk struct {
 func (w *inkWalk) span(f *Fragment, deco float64) inkSpan {
 	w.walked++
 	if f.Kind == FragText {
-		f.ink = f.textInk(deco)
+		f.ink = w.page.textInk(f, deco)
 		return f.ink
 	}
 	s := inkSpan{0, f.H}
@@ -128,7 +128,7 @@ func (w *inkWalk) span(f *Fragment, deco float64) inkSpan {
 	if f.Box != nil {
 		s = boxInk(f.Box, s)
 	}
-	if w.tree.isMarker(f) {
+	if w.page.tree.isMarker(f) {
 		s = s.union(inkSpan{-f.Box.Style.FontSize, f.H + f.Box.Style.FontSize}, 0)
 	}
 	if f.Kind == FragLine && f.Box.Style.Paint.TextOverflow != "" {
@@ -225,23 +225,56 @@ func boxInk(b *Box, s inkSpan) inkSpan {
 // offset.
 func shadowReach(s *ShadowSpec) float64 { return math.Abs(s.Spread) + 2*s.Blur }
 
-// textInk is how far a text fragment paints, whose glyphs lie on its line,
-// with decorations as far as deco from that.
-func (f *Fragment) textInk(deco float64) inkSpan {
+// textInk is how far a text fragment paints, with decorations as far as deco
+// from its line and its glyphs.
+func (p *Page) textInk(f *Fragment, deco float64) inkSpan {
 	up, down := deco, deco
 	if f.Box == nil {
 		return inkSpan{-up, f.H + down}
 	}
-	st := f.Box.Style
+	st, glyphs := f.Box.Style, p.glyphSpan(f)
 	for i := range st.Paint.TextShadow {
 		sh := &st.Paint.TextShadow[i]
 		up, down = max(up, deco+shadowReach(sh)-sh.Y), max(down, deco+shadowReach(sh)+sh.Y)
 	}
 	if st.Emph.Mark != "" {
-		up += rubyAnnotationExtent(f, false)
-		down += rubyAnnotationExtent(f, true)
+		// A mark, half the size of the text, may reach out of its own line.
+		up += rubyAnnotationExtent(f, false) + float64(st.FontSize/2)
+		down += rubyAnnotationExtent(f, true) + float64(st.FontSize/2)
 	}
-	return inkSpan{-up, f.H + down}
+	return inkSpan{glyphs.top - up, glyphs.bottom + down}
+}
+
+// glyphSpan is the line of a text fragment and all its glyphs draw out of it.
+// It is measured once for a layout, however often paint styles change.
+func (p *Page) glyphSpan(f *Fragment) inkSpan {
+	if f.glyphs != (inkSpan{}) {
+		return f.glyphs
+	}
+	st := f.Box.Style
+	metrics := st
+	if f.textSt != nil {
+		metrics = f.textSt
+	}
+	base := p.fonts.resolve(metrics).metrics(metrics.FontSize).ascent
+	s := inkSpan{0, f.H}
+	for _, r := range f.Runs {
+		if r.Face == nil || len(r.Glyphs) == 0 {
+			continue
+		}
+		run := GlyphRunSpec{Face: p.runFace(r.Face, metrics), Size: r.Face.drawSize(r.Size), Glyphs: r.Glyphs, X: r.OffsetX, Y: r.OffsetY}
+		run.SynthBold, run.SynthSlant = r.Face.synthesis(st)
+		ink := run.ink()
+		if st.WritingMode.Vertical() {
+			// The line runs down, and its glyphs lie on their side or stand.
+			reach := max(-ink.X, ink.X+ink.W, -ink.Y, ink.Y+ink.H)
+			s = s.union(inkSpan{-reach, f.H + reach}, 0)
+			continue
+		}
+		s = s.union(inkSpan{ink.Y, ink.Y + ink.H}, base)
+	}
+	f.glyphs = s
+	return s
 }
 
 // decoReach is how far from the line of its text a decoration may lie, size

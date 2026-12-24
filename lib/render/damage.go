@@ -2,7 +2,10 @@
 // touches Wayland; everything is unit-testable.
 package render
 
-import "image"
+import (
+	"image"
+	"math"
+)
 
 // Rect is an axis-aligned rectangle in buffer pixel coordinates. A Rect
 // with a non-positive width or height is empty and covers no pixels.
@@ -25,6 +28,12 @@ func (r Rect) Empty() bool {
 
 // pixels is how many pixels r covers.
 func (r Rect) pixels() int { return max(r.W, 0) * max(r.H, 0) }
+
+// RectAround is the smallest rect that holds (x0, y0) to (x1, y1).
+func RectAround(x0, y0, x1, y1 float64) Rect {
+	x, y := int(math.Floor(x0)), int(math.Floor(y0))
+	return Rect{X: x, Y: y, W: int(math.Ceil(x1)) - x, H: int(math.Ceil(y1)) - y}
+}
 
 // Contains reports whether the pixel (x, y) lies inside r. Empty rects
 // contain nothing.

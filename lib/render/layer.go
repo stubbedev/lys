@@ -97,8 +97,7 @@ func mapBounds[M pointMap](m M, r Rect) Rect {
 	if math.IsNaN(x0) || math.IsNaN(y0) || math.IsNaN(x1) || math.IsNaN(y1) {
 		return Rect{}
 	}
-	l, t := int(math.Floor(x0)), int(math.Floor(y0))
-	return Rect{X: l, Y: t, W: int(math.Ceil(x1)) - l, H: int(math.Ceil(y1)) - t}
+	return RectAround(x0, y0, x1, y1)
 }
 
 // isTranslate reports a whole-pixel translation, which composites as a

@@ -253,9 +253,7 @@ func EdgeCoverage(d float32) float32 { return min(1, max(0, 0.5-d)) }
 
 // span returns the device pixel span of b, clipped.
 func (c *Canvas) span(b frect) Rect {
-	x0, y0 := int(math.Floor(float64(b.x0))), int(math.Floor(float64(b.y0)))
-	r := Rect{X: x0, Y: y0, W: int(math.Ceil(float64(b.x1))) - x0, H: int(math.Ceil(float64(b.y1))) - y0}
-	return c.clip.Intersect(r)
+	return c.clip.Intersect(RectAround(float64(b.x0), float64(b.y0), float64(b.x1), float64(b.y1)))
 }
 
 // blendCovF blends col at coverage cov in [0, 1], the coverage

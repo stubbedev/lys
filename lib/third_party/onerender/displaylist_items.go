@@ -207,9 +207,6 @@ type GlyphRunSpec struct {
 	// SynthBold and SynthSlant are the face synthesis of [RunData].
 	SynthBold  bool
 	SynthSlant float64
-	// Bounds is a conservative bound of the ink; when empty the list derives
-	// one from the pen positions and the size.
-	Bounds Rect
 }
 
 // DrawGlyphRun adds a run of glyphs.
@@ -224,7 +221,7 @@ func (l *DisplayList) DrawGlyphRun(id ItemID, s GlyphRunSpec) error {
 	if len(l.glyphs)+n > ListMaxGlyphs || l.textUnits+len(s.Text) > ListMaxText {
 		return l.errf("%w: glyphs or text", ErrLimit)
 	}
-	if !okCoord(s.Size) || !okCoord(s.Origin[0]) || !okCoord(s.Origin[1]) || !okCoord(s.Blur) || !okCoord(s.SynthSlant) || !okRect(s.Bounds) {
+	if !okCoord(s.Size) || !okCoord(s.Origin[0]) || !okCoord(s.Origin[1]) || !okCoord(s.Blur) || !okCoord(s.SynthSlant) {
 		return l.errf("%w: glyph run", ErrListRange)
 	}
 	for i := 0; i < n; i++ {
@@ -269,20 +266,7 @@ func (l *DisplayList) DrawGlyphRun(id ItemID, s GlyphRunSpec) error {
 	}
 	l.textUnits += len(s.Text)
 	l.runs = append(l.runs, RunData{Face: s.Face, FaceIndex: fi, Size: s.Size, Origin: s.Origin, Color: s.Color, Text: s.Text, RTL: s.RTL, Blur: s.Blur, SynthBold: s.SynthBold, SynthSlant: s.SynthSlant, first: first, n: int32(n)})
-	local := s.Bounds
-	if !(local.W > 0 && local.H > 0) && n > 0 {
-		x0, x1 := math.Inf(1), math.Inf(-1)
-		for _, x := range s.X {
-			x0, x1 = math.Min(x0, x), math.Max(x1, x)
-		}
-		g := float64(s.Size / 4)
-		local = Rect{s.Origin[0] + x0 - g, s.Origin[1] - s.Size, x1 - x0 + s.Size + 2*g, 1.5 * s.Size}
-	}
-	if s.SynthBold || s.SynthSlant != 0 {
-		// Synthesis leans the ink by up to a slant of the size and fattens it.
-		g := s.Size/12 + float64(math.Abs(s.SynthSlant)*s.Size)
-		local = Rect{local.X - g, local.Y - s.Size/12, local.W + 2*g, local.H + s.Size/6}
-	}
+	local := s.ink()
 	if s.Blur > 0 {
 		g := float64(1.5 * s.Blur)
 		local = Rect{local.X - g, local.Y - g, local.W + 2*g, local.H + 2*g}

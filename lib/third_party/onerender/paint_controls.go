@@ -704,7 +704,6 @@ func (q *painter) paintPopup() {
 		l.DrawGlyphRun(q.uid(o, partPopup, 1), GlyphRunSpec{
 			Face: p.runFace(run.Face, st), Size: run.Size, Origin: [2]float64{pen, base}, Color: col,
 			Glyphs: run.Glyphs, X: xs, Clusters: cl, Text: label,
-			Bounds: Rect{pen, base - met.ascent, w, met.ascent + met.descent},
 		})
 	}
 }

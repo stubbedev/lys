@@ -415,7 +415,6 @@ func (q *painter) paintEmphasis(op *paintOp, base float64, met fontMetrics, text
 			l.DrawGlyphRun(q.uid(node, partEmphasis, n), GlyphRunSpec{
 				Face: q.p.runFace(mr.Face, &ms), Size: mr.Face.drawSize(mr.Size), Origin: [2]float64{ox, baseline}, Color: col,
 				Glyphs: mr.Glyphs, X: xs, Clusters: cl, Text: e.Mark,
-				Bounds: Rect{ox, baseline - mm.ascent, markW, mm.ascent + mm.descent},
 			})
 			if turned {
 				_ = l.PopTransform()

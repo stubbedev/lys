@@ -476,7 +476,7 @@ func TestAFileReachedByNameThenMatcherIsParsedOnce(t *testing.T) {
 	var pick Face
 	var found bool
 	for _, f := range installed {
-		if _, loaded := s.typefaces[f.loc]; !loaded && closestFace(installed, f.aspect) == f {
+		if _, loaded := s.typefaces[f.Location]; !loaded && closestFace(installed, f.Aspect) == f {
 			pick, found = f, true
 			break
 		}
@@ -485,24 +485,24 @@ func TestAFileReachedByNameThenMatcherIsParsedOnce(t *testing.T) {
 		t.Skipf("every face of %s is already loaded", sans.Family())
 	}
 	before := testbuild.LiveHeap()
-	named, err := s.lookup(sans.Family(), pick.aspect)
+	named, err := s.lookup(sans.Family(), pick.Aspect)
 	if err != nil {
 		t.Fatal(err)
 	}
 	parsed := testbuild.LiveHeap() - before
 	before = testbuild.LiveHeap()
-	generic, err := s.lookup(fontscan.SansSerif, pick.aspect)
+	generic, err := s.lookup(fontscan.SansSerif, pick.Aspect)
 	if err != nil {
 		t.Fatal(err)
 	}
 	again := int64(testbuild.LiveHeap()) - int64(before)
 	if generic.Describe() != named.Describe() {
-		t.Skipf("sans-serif at %v resolves %v, not %v", pick.aspect, generic.Describe(), named.Describe())
+		t.Skipf("sans-serif at %v resolves %v, not %v", pick.Aspect, generic.Describe(), named.Describe())
 	}
 	if generic != named {
 		t.Error("the generic resolved the file to another typeface")
 	}
 	if again > int64(parsed/4) {
-		t.Errorf("the generic grew the heap by %d bytes after the name lookup's parse of %s took %d", again, pick.loc.File, parsed)
+		t.Errorf("the generic grew the heap by %d bytes after the name lookup's parse of %s took %d", again, pick.Location.File, parsed)
 	}
 }

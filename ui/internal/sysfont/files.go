@@ -17,15 +17,9 @@ import (
 // Face is one installed or embedded face: where it is, and the aspect a
 // family is matched by. Describing one opens nothing.
 type Face struct {
-	loc    fontscan.Location
-	aspect font.Aspect
+	Location fontscan.Location
+	Aspect   font.Aspect
 }
-
-// Location is where the face lies.
-func (f Face) Location() fontscan.Location { return f.loc }
-
-// Aspect is the face's style, weight and stretch.
-func (f Face) Aspect() font.Aspect { return f.aspect }
 
 // Data is the contents of the file the face is in, at the index its
 // Location names. The file is mapped, once for the process however many of
@@ -33,14 +27,14 @@ func (f Face) Aspect() font.Aspect { return f.aspect }
 // only address space.
 func (f Face) Data() ([]byte, error) {
 	for _, e := range embeddedFonts {
-		if f.loc == e.location() {
+		if f.Location == e.location() {
 			return e.data, nil
 		}
 	}
-	return files.data(f.loc.File)
+	return files.data(f.Location.File)
 }
 
-func (e embeddedFont) face() Face { return Face{loc: e.location(), aspect: defaultAspect} }
+func (e embeddedFont) face() Face { return Face{Location: e.location(), Aspect: defaultAspect} }
 
 var defaultAspect = func() font.Aspect {
 	var a font.Aspect
@@ -113,7 +107,7 @@ func (s *store) coveringFace(cluster string) (Face, bool, error) {
 		return Face{}, false, nil
 	}
 	_, aspect := fm.FontMetadata(face.Font)
-	return Face{loc: fm.FontLocation(face.Font), aspect: aspect}, true, nil
+	return Face{Location: fm.FontLocation(face.Font), Aspect: aspect}, true, nil
 }
 
 // clusterFace is the first face, of families and then of any in fm, that has a

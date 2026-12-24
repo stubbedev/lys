@@ -153,7 +153,6 @@ func (q *painter) paintTextLine(op *paintOp) {
 					l.DrawGlyphRun(q.uid(node, part, id), GlyphRunSpec{
 						Face: drawFace, Size: r.Face.drawSize(r.Size), Origin: [2]float64{cx - float64(w/2), base + dy}, Color: col,
 						Glyphs: r.Glyphs[i : i+1], X: []float64{0}, Y: gy, Clusters: cl[i : i+1], Text: runText, RTL: r.RTL, Blur: blur, SynthBold: sb, SynthSlant: ss,
-						Bounds: Rect{cx - float64(w/2), base + dy - met.ascent, w, met.ascent + met.descent},
 					})
 					if turnedG {
 						_ = l.PopTransform()
@@ -169,9 +168,7 @@ func (q *painter) paintTextLine(op *paintOp) {
 				turned = l.PushTransform(q.uid(node, partTextTurn, 1000+seq*8+ri+shadow*2048), uprightMatrix(pen+float64(x/2), base+dy-float64((met.ascent-met.descent)/2))) == nil
 			}
 			squeezed := false
-			bw := x
 			if squeeze {
-				bw = x / r.tcy
 				// A combined cell wider than one em is drawn compressed
 				// along the line, about the start of the cell (CSS Writing
 				// Modes 4 section 9.1.3).
@@ -180,7 +177,6 @@ func (q *painter) paintTextLine(op *paintOp) {
 			l.DrawGlyphRun(q.uid(node, part, seq*8+ri+shadow*2048), GlyphRunSpec{
 				Face: drawFace, Size: r.Face.drawSize(r.Size), Origin: [2]float64{pen, base + dy}, Color: col,
 				Glyphs: r.Glyphs, X: xs, Y: ys, Clusters: cl, Text: runText, RTL: r.RTL, Blur: blur, SynthBold: sb, SynthSlant: ss,
-				Bounds: Rect{pen, base + dy - met.ascent, bw, met.ascent + met.descent},
 			})
 			if squeezed {
 				_ = l.PopTransform()
@@ -194,13 +190,12 @@ func (q *painter) paintTextLine(op *paintOp) {
 			// The ellipsis takes its baseline and colour from the block
 			// container, not from the inline box it replaces text of (CSS
 			// Overflow 4 section 3.3).
-			ebase, ecol, emet := base, col, met
+			ebase, ecol := base, col
 			ells := cut.ell
 			est := st
 			if line, off := lineAbove(f); line != nil && line.parent != nil && line.parent.Box != nil {
 				cst := line.parent.Box.Style
 				est = cst
-				emet = q.p.fonts.resolve(cst).metrics(cst.FontSize)
 				if skipVisible(cst) {
 					// The string takes the container's visibility, not that of
 					// the text it replaces.
@@ -241,7 +236,6 @@ func (q *painter) paintTextLine(op *paintOp) {
 				l.DrawGlyphRun(q.uid(node, part, id), GlyphRunSpec{
 					Face: q.p.runFace(run.Face, est), Size: run.Face.drawSize(run.Size), Origin: [2]float64{epen, ebase + dy}, Color: ecol,
 					Glyphs: run.Glyphs, X: xs, Clusters: cl, Text: er.text, RTL: run.RTL, Blur: blur,
-					Bounds: Rect{epen, ebase + dy - emet.ascent, w, emet.ascent + emet.descent},
 				})
 				epen += w
 			}

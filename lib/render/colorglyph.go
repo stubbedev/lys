@@ -29,11 +29,13 @@ const (
 	colorSVG
 )
 
-// colorSource is a glyph's color source and whether it paints the text
-// color anywhere.
+// colorSource is a glyph's color source, whether it paints the text color
+// anywhere, and the rect its rendering paints within, in font units with y
+// up; the rect is empty for a glyph whose color rendering has no bounds.
 type colorSource struct {
 	kind       colorKind
 	foreground bool
+	ink        Rect
 }
 
 // colorKey pins one rendered color glyph; fg is zero for a glyph that
@@ -65,8 +67,11 @@ func (t *Typeface) colorOf(gid font.GID) colorSource {
 	k := colorSource{kind: colorNone}
 	if g, ok := t.face.GlyphDataColor(gid); ok {
 		k = colorSource{kind: colorCOLR, foreground: g.Paint != nil && colrPaintsForeground(t, g.Paint)}
+		if g.Paint != nil {
+			k.ink = colrInk(t, gid, g.Paint)
+		}
 	} else if g, ok := t.face.GlyphDataSVG(gid); ok {
-		k = colorSource{kind: colorSVG, foreground: bytes.Contains(g.Source, []byte("currentColor"))}
+		k = colorSource{kind: colorSVG, foreground: bytes.Contains(g.Source, []byte("currentColor")), ink: svgInk(t, g, gid)}
 	}
 	if t.colors == nil {
 		t.colors = map[font.GID]colorSource{}
@@ -134,8 +139,22 @@ func renderSVGGlyph(p GlyphPen, fg Color) (*image.RGBA, int, int, bool) {
 	if g.ViewBox.Width > 0 {
 		k = t.upem / float64(g.ViewBox.Width)
 	}
-	// The font-unit region: the em and the advance across (padded),
-	// ascender to descender, and whatever the fallback outline inks.
+	base := Affine{A: scale, D: -scale, E: fx, F: fy}
+	box := base.MapBounds(t.colorOf(gid).ink)
+	if box.W <= 0 || box.H <= 0 || box.W > 4096 || box.H > 4096 {
+		return nil, 0, 0, false
+	}
+	// The device box in user units: device x = fx + ux*k*scale, device
+	// y = fy + uy*k*scale (user y down, like the device).
+	u := k * scale
+	img := rasterSVG(icon, (float64(box.X)-fx)/u, (float64(box.Y)-fy)/u, float64(box.W)/u, float64(box.H)/u, box.W, box.H)
+	return img, box.X, box.Y, true
+}
+
+// svgInk is the font-unit region gid's OT-SVG document renders in: the em
+// and the advance across (padded), ascender to descender, and whatever the
+// fallback outline inks.
+func svgInk(t *Typeface, g font.GlyphSVG, gid font.GID) Rect {
 	x0, x1 := 0.0, t.upem
 	y0, y1 := -0.25*t.upem, t.upem
 	if ext, ok := t.face.FontHExtents(); ok {
@@ -150,16 +169,7 @@ func renderSVGGlyph(p GlyphPen, fg Color) (*image.RGBA, int, int, bool) {
 	}
 	pad := float64(0.1 * (x1 - x0))
 	x0, x1 = x0-pad, x1+pad
-	base := Affine{A: scale, D: -scale, E: fx, F: fy}
-	box := base.MapBounds(Rect{X: int(math.Floor(x0)), Y: int(math.Floor(y0)), W: int(math.Ceil(x1-x0)) + 1, H: int(math.Ceil(y1-y0)) + 1})
-	if box.W <= 0 || box.H <= 0 || box.W > 4096 || box.H > 4096 {
-		return nil, 0, 0, false
-	}
-	// The device box in user units: device x = fx + ux*k*scale, device
-	// y = fy + uy*k*scale (user y down, like the device).
-	u := k * scale
-	img := rasterSVG(icon, (float64(box.X)-fx)/u, (float64(box.Y)-fy)/u, float64(box.W)/u, float64(box.H)/u, box.W, box.H)
-	return img, box.X, box.Y, true
+	return Rect{X: int(math.Floor(x0)), Y: int(math.Floor(y0)), W: int(math.Ceil(x1-x0)) + 1, H: int(math.Ceil(y1-y0)) + 1}
 }
 
 // svgGlyphElement cuts a shared OT-SVG document down to glyph gid: the

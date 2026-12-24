@@ -94,8 +94,12 @@ func renderCOLR(g GlyphPen, fg Color) (*image.RGBA, int, int, bool) {
 	}
 	// Font units to device: y flips, the pen offset applies.
 	base := Affine{A: scale, D: -scale, E: fx, F: fy}
-	box, ok := colrBounds(t, gid, paint.Paint, base)
-	if !ok {
+	box := base.MapBounds(t.colorOf(gid).ink)
+	if box.Empty() {
+		return nil, 0, 0, false
+	}
+	box = Insets{Top: 1, Right: 1, Bottom: 1, Left: 1}.Grow(box)
+	if box.W > 4096 || box.H > 4096 {
 		return nil, 0, 0, false
 	}
 	bufs := takeCOLRBuffers()
@@ -119,10 +123,11 @@ func renderCOLR(g GlyphPen, fg Color) (*image.RGBA, int, int, bool) {
 	return img, box.X, box.Y, true
 }
 
-// colrBounds is the device box a color glyph paints in: its ClipBox
+// colrInk is the font-unit box a color glyph paints in: its ClipBox
 // when the font has one, else the union of the outlines its PaintGlyph
-// nodes clip to (and the base glyph's own), padded a pixel.
-func colrBounds(t *Typeface, gid font.GID, root tables.PaintTable, base Affine) (Rect, bool) {
+// nodes clip to (and the base glyph's own), padded. It is empty when there
+// are none.
+func colrInk(t *Typeface, gid font.GID, root tables.PaintTable) Rect {
 	var fr [4]float64 // xmin ymin xmax ymax in font units
 	found := false
 	if colr := t.face.COLR; colr != nil && gid <= math.MaxUint16 {
@@ -152,20 +157,15 @@ func colrBounds(t *Typeface, gid font.GID, root tables.PaintTable, base Affine) 
 		found = fr[0] <= fr[2]
 	}
 	if !found {
-		return Rect{}, false
+		return Rect{}
 	}
 	// Transforms inside the graph can move ink past these bounds; a
 	// generous margin covers the common rotations and offsets.
 	pad := float64((fr[2] - fr[0] + fr[3] - fr[1]) * 0.1)
-	r := base.MapBounds(Rect{
+	return Rect{
 		X: int(math.Floor(fr[0] - pad)), Y: int(math.Floor(fr[1] - pad)),
 		W: int(math.Ceil(fr[2]-fr[0]+float64(2*pad))) + 1, H: int(math.Ceil(fr[3]-fr[1]+float64(2*pad))) + 1,
-	})
-	r = Rect{X: r.X - 1, Y: r.Y - 1, W: r.W + 2, H: r.H + 2}
-	if r.W <= 0 || r.H <= 0 || r.W > 4096 || r.H > 4096 {
-		return Rect{}, false
 	}
-	return r, true
 }
 
 // colrNodes visits node and every paint its graph reaches.

@@ -84,8 +84,7 @@ func (p *Path) bounds(scale float32) Rect {
 	if minX > maxX {
 		return Rect{}
 	}
-	x, y := int(math.Floor(float64(minX))), int(math.Floor(float64(minY)))
-	return Rect{X: x, Y: y, W: int(math.Ceil(float64(maxX))) - x, H: int(math.Ceil(float64(maxY))) - y}
+	return RectAround(float64(minX), float64(minY), float64(maxX), float64(maxY))
 }
 
 // FillPath fills the path's subpaths with col, anti-aliased, under the

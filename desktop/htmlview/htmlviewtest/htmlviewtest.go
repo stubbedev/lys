@@ -5,8 +5,13 @@ package htmlviewtest
 
 import (
 	"image/color"
+	"os"
+	"path/filepath"
 	"strings"
+	"testing"
 
+	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
+	"github.com/stubbedev/lys/lib/third_party/typesetting/fontscan"
 	"github.com/stubbedev/lys/ui/fontfiles"
 )
 
@@ -16,6 +21,18 @@ const Family = fontfiles.EmbeddedFamily
 // Geist hands out Family alone, for every generic keyword, and no face
 // for a cluster Family does not draw.
 type Geist struct{}
+
+// Face is data, a font file, as an installed regular face.
+func Face(t testing.TB, data []byte) fontfiles.Face {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "font")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var regular font.Aspect
+	regular.SetDefaults()
+	return fontfiles.Face{Location: fontscan.Location{File: path}, Aspect: regular}
+}
 
 // Family implements htmlview.FontFiles.
 func (Geist) Family(name string) ([]fontfiles.Face, error) {

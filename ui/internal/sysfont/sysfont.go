@@ -200,7 +200,7 @@ func (s *store) match(family string, aspect font.Aspect) (*render.Typeface, erro
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if faces := s.installedFaces(family); len(faces) > 0 {
-		return s.typefaceAt(fm, closestFace(faces, aspect).loc)
+		return s.typefaceAt(fm, closestFace(faces, aspect).Location)
 	}
 	fm.SetQuery(fontscan.Query{Families: []string{family}, Aspect: aspect})
 	fm.SetScript(0)
@@ -425,7 +425,7 @@ func (s *store) regularFace(family string) (fontscan.Location, error) {
 	if len(faces) == 0 {
 		return fontscan.Location{}, fmt.Errorf("sysfont: %q is no installed font family", family)
 	}
-	return closestFace(faces, regAspect).loc, nil
+	return closestFace(faces, regAspect).Location, nil
 }
 
 // Best resolves the family a widget asks for: any installed family

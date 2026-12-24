@@ -142,11 +142,11 @@ func (f *Fonts) Fallback(cluster string) *onerender.SystemFace {
 // shared is the one SystemFace of an installed face, whichever family or
 // cluster it was found by. Caller holds f.mu.
 func (f *Fonts) shared(face fontfiles.Face) *onerender.SystemFace {
-	loc := face.Location()
+	loc := face.Location
 	if sf, ok := f.faces[loc]; ok {
 		return sf
 	}
-	aspect := face.Aspect()
+	aspect := face.Aspect
 	style := onerender.FontStyleNormal
 	if aspect.Style == font.StyleItalic {
 		style = onerender.FontStyleItalic
