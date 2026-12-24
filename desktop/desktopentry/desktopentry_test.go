@@ -420,13 +420,16 @@ func TestLaunchRunsTheExecDetached(t *testing.T) {
 }
 
 // activated is an app that the session bus starts, recording what asks it to.
-type activated struct {
+type activated struct{ asks dbustest.Var[asks] }
+
+// asks is what an activated app was asked, and by whom last.
+type asks struct {
 	asked  []string
 	sender dbus.Sender
 }
 
 func (a *activated) record(sender dbus.Sender, what string) *dbus.Error {
-	a.asked, a.sender = append(a.asked, what), sender
+	a.asks.Update(func(was asks) asks { return asks{append(was.asked, what), sender} })
 	return nil
 }
 
@@ -465,11 +468,11 @@ func TestAnActivatedAppIsAskedOnTheSpawnersConnection(t *testing.T) {
 	if err := errors.Join(a.Launch(launch), a.OpenAll([]string{"file:///a"}, launch), a.LaunchAction("new", launch)); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"activate tok", "open [file:///a]", "action new"}; !slices.Equal(app.asked, want) || app.sender != dbus.Sender(given.Names()[0]) {
-		t.Errorf("%s asked %q, want %s to ask %q", app.sender, app.asked, given.Names()[0], want)
+	if got, want := app.asks.Load(), []string{"activate tok", "open [file:///a]", "action new"}; !slices.Equal(got.asked, want) || got.sender != dbus.Sender(given.Names()[0]) {
+		t.Errorf("%s asked %q, want %s to ask %q", got.sender, got.asked, given.Names()[0], want)
 	}
-	if err := a.Launch(LaunchContext{}); !errors.Is(err, ErrNoSpawner) || len(app.asked) != 3 {
-		t.Errorf("without a spawner: %v, asked %q", err, app.asked)
+	if err := a.Launch(LaunchContext{}); !errors.Is(err, ErrNoSpawner) || len(app.asks.Load().asked) != 3 {
+		t.Errorf("without a spawner: %v, asked %q", err, app.asks.Load().asked)
 	}
 }
 

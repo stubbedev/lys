@@ -99,10 +99,18 @@ func (s *served) SaveReplay() (string, error) { return "/v/replay.mp4", nil }
 
 func serve(t *testing.T) (*served, *dbus.Conn) {
 	t.Helper()
-	s, conn := &served{}, dbustest.SessionConn(t)
+	s := &served{}
+	return s, serveAs(t, s)
+}
+
+// serveAs serves s, which is set up in full: its handlers read it on the
+// bus's goroutines from here on.
+func serveAs(t *testing.T, s *served) *dbus.Conn {
+	t.Helper()
+	conn := dbustest.SessionConn(t)
 	s.status.Store(idle())
 	shellbustest.Serve(t, conn, screenshotipc.NewDaemon(s).Export, recorderipc.NewDaemon(s).Export)
-	return s, conn
+	return conn
 }
 
 func connect(t *testing.T) *dial.Connections {
@@ -146,8 +154,7 @@ func TestTheServiceOverScreenshot1AndRecorder1(t *testing.T) {
 
 func TestWhatTheUserCancelsIsRefused(t *testing.T) {
 	dbustest.Session(t)
-	s, _ := serve(t)
-	s.cancels = true
+	serveAs(t, &served{cancels: true})
 	connections := connect(t)
 	for _, args := range []string{"region", "text", "qr", "color", "start"} {
 		if got := run(connections, args); got.Status != 4 || got.Out != "" || !strings.HasSuffix(got.Err, "cancelled\n") {

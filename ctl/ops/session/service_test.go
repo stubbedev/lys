@@ -35,10 +35,10 @@ func run(t *testing.T, args ...string) clitest.Outcome {
 type lockScreen struct {
 	shellipc.Shell
 
-	err error
+	err dbustest.Var[error]
 }
 
-func (l lockScreen) Lock(context.Context) error { return l.err }
+func (l *lockScreen) Lock(context.Context) error { return l.err.Load() }
 
 func TestLockAnswersWhatTheShellSays(t *testing.T) {
 	system := logindtest.StartUnit(t, logindtest.Config{Display: "2"})
@@ -46,12 +46,13 @@ func TestLockAnswersWhatTheShellSays(t *testing.T) {
 	if got := run(t, "lock"); got.Status != 3 || !strings.Contains(got.Err, identity.Name) {
 		t.Errorf("without a shell: %+v, want status 3 naming lys-shell", got)
 	}
-	screen := &lockScreen{err: dbusx.ErrRefused.Errorf("locking is disabled")}
+	screen := &lockScreen{}
+	screen.err.Store(dbusx.ErrRefused.Errorf("locking is disabled"))
 	shellbustest.Serve(t, bus.Conn(t), shellipc.NewDaemon(screen).Export)
 	if got := run(t, "lock"); got.Status != 4 || !strings.Contains(got.Err, "locking is disabled") {
 		t.Errorf("refused: %+v, want status 4 and why", got)
 	}
-	screen.err = nil
+	screen.err.Store(nil)
 	if got := run(t, "lock"); got != (clitest.Outcome{}) {
 		t.Errorf("locked: %+v, want nothing said", got)
 	}

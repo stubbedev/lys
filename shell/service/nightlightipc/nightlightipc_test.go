@@ -57,10 +57,15 @@ func (c *fakeControl) requireAsked(t *testing.T, want ...string) {
 
 func serveControl(t *testing.T, control Control) (*Daemon, *Client) {
 	t.Helper()
-	bus := dbustest.Start(t)
 	d := NewDaemon(control)
+	return d, serve(t, d)
+}
+
+func serve(t *testing.T, d *Daemon) *Client {
+	t.Helper()
+	bus := dbustest.Start(t)
 	shellbustest.Serve(t, bus.Conn(t), d.Export)
-	return d, NewClient(bus.Conn(t))
+	return NewClient(bus.Conn(t))
 }
 
 func TestASwitchIsPublishedBeforeItIsAnswered(t *testing.T) {
@@ -73,7 +78,8 @@ func TestASwitchIsPublishedBeforeItIsAnswered(t *testing.T) {
 		}
 		d.Show(Status{})
 	}}
-	d, client := serveControl(t, control)
+	d = NewDaemon(control)
+	client := serve(t, d)
 	for _, c := range []struct {
 		on   bool
 		want Status
