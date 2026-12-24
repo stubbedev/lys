@@ -6,6 +6,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -187,6 +188,61 @@ func testFrame(t *testing.T, r render.Renderer, target render.ReadTarget, what s
 	}
 }
 
+// modeToStartIn is the mode the kernel says the connector's CRTC scans out,
+// and the preferred mode when none does.
+func modeToStartIn(t *testing.T, o *Output) kdrm.Mode {
+	t.Helper()
+	properties := func(object, kind uint32) map[string]kdrm.Property {
+		props, err := o.b.dev.Properties(object, kind)
+		if err != nil {
+			t.Fatalf("read the properties of object %d for %s: %v", object, o.Name(), err)
+		}
+		return props
+	}
+	preferred := o.conn.Modes[max(slices.IndexFunc(o.conn.Modes, kdrm.Mode.Preferred), 0)]
+	crtc := uint32(properties(o.connector.id, kdrm.ObjectConnector)[kdrm.PropCRTCID].Value)
+	if crtc == 0 || o.tiled() {
+		return preferred
+	}
+	state := properties(crtc, kdrm.ObjectCRTC)
+	if state[kdrm.PropActive].Value == 0 {
+		return preferred
+	}
+	blob, err := o.b.dev.Blob(uint32(state[kdrm.PropModeID].Value))
+	if err != nil {
+		t.Fatalf("read the mode of CRTC %d for %s: %v", crtc, o.Name(), err)
+	}
+	lit, err := kdrm.ParseMode(blob)
+	if err != nil {
+		t.Fatalf("the mode of CRTC %d for %s: %v", crtc, o.Name(), err)
+	}
+	if !slices.ContainsFunc(o.conn.Modes, func(m kdrm.Mode) bool { return sameTimings(m, lit) }) {
+		return preferred
+	}
+	return lit
+}
+
+func TestTheModeToStartInIsTheKernelsBeforeThePreferred(t *testing.T) {
+	unlisted := modes[1]
+	unlisted.Clock++
+	for name, c := range map[string]struct {
+		lit  *splash
+		want kdrm.Mode
+	}{
+		"no CRTC drives it":               {nil, modes[0]},
+		"lit in the preferred mode":       {&splash{crtc: 10, plane: 40, mode: modes[0]}, modes[0]},
+		"lit in another mode":             {&splash{crtc: 10, plane: 40, mode: modes[1]}, modes[1]},
+		"lit in a mode it does not offer": {&splash{crtc: 10, plane: 40, mode: unlisted}, modes[0]},
+	} {
+		t.Run(name, func(t *testing.T) {
+			o := bootLit(t, c.lit, false).b.Outputs()[0]
+			if got := modeToStartIn(t, o); !sameTimings(got, c.want) || !sameTimings(o.mode, c.want) {
+				t.Errorf("starts in %+v, the test expects %+v, want %+v", modeOf(o.mode), modeOf(got), modeOf(c.want))
+			}
+		})
+	}
+}
+
 func startWithoutMaster(t *testing.T, card string, renderer Renderer) {
 	dev, err := kdrm.Open(card)
 	if err != nil {
@@ -210,8 +266,11 @@ func startWithoutMaster(t *testing.T, card string, renderer Renderer) {
 		t.Fatalf("%d outputs for %d connected connectors", len(h.outputs), n)
 	}
 	for _, o := range b.Outputs() {
-		if len(o.buffers) != buffersPerOut || o.buffers[0].fb == 0 || !o.State().Enabled() || !o.State().Mode.Preferred {
+		if len(o.buffers) != buffersPerOut || o.buffers[0].fb == 0 || !o.State().Enabled() {
 			t.Errorf("%s: %d buffers, state %+v", o.Name(), len(o.buffers), o.State())
+		}
+		if want := modeToStartIn(t, o); !sameTimings(o.mode, want) {
+			t.Errorf("%s starts in %+v, want %+v", o.Name(), modeOf(o.mode), modeOf(want))
 		}
 		if o.Description() == o.Name() {
 			t.Errorf("%s has no EDID description", o.Name())

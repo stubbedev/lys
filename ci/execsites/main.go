@@ -44,7 +44,9 @@ func run(args []string, stderr io.Writer) error {
 	}
 	problems := check(name, list, found)
 	for _, p := range problems {
-		fmt.Fprintln(stderr, p)
+		if _, err := fmt.Fprintln(stderr, p); err != nil {
+			return fmt.Errorf("print %v: %w", p, err)
+		}
 	}
 	if len(problems) > 0 {
 		return fmt.Errorf("%d process starts or entries disagree with %s", len(problems), name)

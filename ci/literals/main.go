@@ -66,7 +66,9 @@ func run(args []string, stderr io.Writer) error {
 	}
 	problems := check(findings, allowed, old)
 	for _, p := range problems {
-		fmt.Fprintln(stderr, p)
+		if _, err := fmt.Fprintln(stderr, p); err != nil {
+			return fmt.Errorf("print %q: %w", p, err)
+		}
 	}
 	if len(problems) > 0 {
 		return fmt.Errorf("%d literals are declared elsewhere, or their lists are out of date", len(problems))
