@@ -9,15 +9,19 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/ctl/cli/clitest"
+	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/launch"
+	"github.com/stubbedev/lys/ctl/ops/opstest"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/lib/urischeme"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }
@@ -70,6 +74,18 @@ func (f *fakeFiles) List(_ context.Context, location, password string) ([]Entry,
 		{Name: "photos", Location: location + "/photos", Folder: true, Modified: noon()},
 		{Name: "report.pdf", Location: location + "/report.pdf", Size: 3 << 20, Modified: noon()},
 	}, f.do("list", location, "password", password)
+}
+
+func (f *fakeFiles) Read(_ context.Context, part Part, password string) (Read, error) {
+	held := Read{Location: part.Location, Size: 9, Content: op.ContentOf([]byte("notes\n"))}
+	if part.Length > 0 {
+		held.Next = part.Offset + 6
+	}
+	return held, f.do("read", part.Location, part.Offset, part.Length, "password", password)
+}
+
+func (f *fakeFiles) Write(_ context.Context, path, text string) error {
+	return f.do("write", path, strconv.Quote(text))
 }
 
 func (f *fakeFiles) transfer(verb string, t Transfer) (Transferred, error) {
@@ -193,7 +209,7 @@ func TestCommands(t *testing.T) {
 		{args: []string{"search", "tax", "--in", "old", "--limit", "2", "--hidden", "--json"}, want: clitest.Outcome{Out: `[{"path":"/home/ann/tax 2025.ods","folder":false,"recent":true},{"path":"/home/ann/old/Tax 2025","folder":true,"recent":false}]` + "\n"}, did: []string{"search tax in " + inHere("old") + " 2 true"}},
 		{args: []string{"search", "tax", "--limit", "0"}, want: clitest.Outcome{Status: 2, Err: "lysctl file search: the limit 0 is not from 1 to 1000" + misused("search")}},
 
-		{args: []string{"open", "a.txt", "https://example.org"}, want: clitest.Outcome{Out: "file://" + inHere("a.txt") + "\tviewer\nhttps://example.org\tviewer\n"}, did: []string{"open file://" + inHere("a.txt") + " with viewer", "open https://example.org with viewer"}},
+		{args: []string{"open", "a.txt", "https://example.org"}, want: clitest.Outcome{Out: urischeme.File + inHere("a.txt") + "\tviewer\nhttps://example.org\tviewer\n"}, did: []string{"open file://" + inHere("a.txt") + " with viewer", "open https://example.org with viewer"}},
 		{args: []string{"open", "https://example.org", "--app", "gimp", "--json"}, want: clitest.Outcome{Out: `[{"target":"https://example.org","app":"gimp"}]` + "\n"}, did: []string{"open https://example.org with gimp"}},
 		{args: []string{"reveal", "a.txt"}, want: clitest.Outcome{Out: inHere("a.txt") + "\n"}, did: []string{"reveal [" + inHere("a.txt") + "]"}},
 
@@ -201,6 +217,15 @@ func TestCommands(t *testing.T) {
 		{args: []string{"list", "smb://host/share", "--password", "-"}, input: "hunter2\n", want: clitest.Outcome{Out: "photos/\t\t2026-03-04 12:00\nreport.pdf\t3.0 MiB\t2026-03-04 12:00\n"}, did: []string{"list smb://host/share password hunter2"}},
 		{args: []string{"list", ".", "--json"}, want: clitest.Outcome{Out: `[{"name":"photos","location":"` + here + `/photos","folder":true,"link":false,"size":0,"modified":"2026-03-04T12:00:00Z"},{"name":"report.pdf","location":"` + here + `/report.pdf","folder":false,"link":false,"size":3145728,"modified":"2026-03-04T12:00:00Z"}]` + "\n"}, did: []string{"list " + here + " password "}},
 		{args: []string{"list", "gopher://host/"}, want: clitest.Outcome{Status: 2, Err: `lysctl file list: LOCATION: parse the location "gopher://host/": no supported scheme (gopher)` + misused("list")}},
+
+		{args: []string{"read", "a.txt"}, want: clitest.Outcome{Out: "notes\n"}, did: []string{"read " + inHere("a.txt") + " 0 0 password "}},
+		{args: []string{"read", "smb://host/a", "--offset", "3", "--length", "6", "--password", "-", "--json"}, input: "hunter2\n", want: clitest.Outcome{Out: `{"location":"smb://host/a","size":9,"next":9,"text":"notes\n"}` + "\n"}, did: []string{"read smb://host/a 3 6 password hunter2"}},
+		{args: []string{"read", "a.txt", "--offset=-1"}, want: clitest.Outcome{Status: 2, Err: "lysctl file read: read a part from 0 on and of up to 4194304 bytes" + misused("read")}},
+		{args: []string{"read", "a.txt", "--length", "4194305"}, want: clitest.Outcome{Status: 2, Err: "lysctl file read: read a part from 0 on and of up to 4194304 bytes" + misused("read")}},
+		{args: []string{"write", "a.txt", "--text", "-"}, input: "one\ntwo\n", want: clitest.Outcome{Status: 2, Err: "Write 8 B to " + inHere("a.txt") + ", in place of what it holds? There is nobody to ask; --yes says yes"}},
+		{args: []string{"write", "a.txt", "--text", "-", "--yes"}, input: "one\ntwo\n", want: clitest.Outcome{Out: "8 B to " + inHere("a.txt") + "\n"}, did: []string{"write " + inHere("a.txt") + ` "one\ntwo\n"`}},
+		{args: []string{"write", "a.txt", "-t", "", "--yes", "--json"}, want: clitest.Outcome{Out: `{"path":"` + inHere("a.txt") + `","bytes":0}` + "\n"}, did: []string{"write " + inHere("a.txt") + ` ""`}},
+		{args: []string{"write", "a.txt", "--yes"}, want: clitest.Outcome{Status: 2, Err: "lysctl file write: --text is missing" + misused("write")}},
 
 		{args: []string{"copy", "a.txt", "--to", "sftp://host/srv"}, want: clitest.Outcome{Out: "1 file to sftp://host/srv\n"}, did: []string{"copy [" + inHere("a.txt") + "] to sftp://host/srv keep-both password "}},
 		{args: []string{"copy", "a.txt", "--to", ".", "--existing", "skip", "--json"}, want: clitest.Outcome{Out: `{"to":"` + here + `","files":[],"skipped":["` + inHere("a.txt") + `"]}` + "\n"}, did: []string{"copy [" + inHere("a.txt") + "] to " + here + " skip password "}},
@@ -257,6 +282,8 @@ func TestAPersonIsAsked(t *testing.T) {
 		{[]string{"copy", "/a", "--to", "/b", "--existing", "replace"}, "n\n", "Replace what has the same name in /b?", false},
 		{[]string{"copy", "/a", "--to", "/b", "--existing", "replace"}, "y\n", "Replace what has the same name in /b?", true},
 		{[]string{"copy", "/a", "--to", "/b"}, "", "", true},
+		{[]string{"write", "/a", "--text", "a"}, "n\n", "Write 1 B to /a, in place of what it holds?", false},
+		{[]string{"write", "/a", "--text", "a"}, "y\n", "Write 1 B to /a, in place of what it holds?", true},
 	} {
 		f := newFakes()
 		console := clitest.Terminal
@@ -274,6 +301,7 @@ func TestAPersonIsAsked(t *testing.T) {
 func TestSecretsAreNotArguments(t *testing.T) {
 	for _, args := range [][]string{
 		{"list", "smb://host/share", "--password", "hunter2"},
+		{"read", "smb://host/share/a", "--password", "hunter2"},
 		{"copy", "/a", "--to", "smb://host/share", "--password=hunter2"},
 		{"mount", "backup", "--passphrase", "hunter2"},
 		{"list", "smb://ann:hunter2@host/share"},
@@ -287,7 +315,7 @@ func TestSecretsAreNotArguments(t *testing.T) {
 
 func TestFailuresAreReported(t *testing.T) {
 	for _, args := range []string{
-		"search a", "open https://a", "reveal /a", "list /a", "copy /a --to /b", "move /a --to /b", "trash /a", "restore notes.txt", "empty-trash --yes",
+		"search a", "open https://a", "reveal /a", "list /a", "read /a", "write /a --text a --yes", "copy /a --to /b", "move /a --to /b", "trash /a", "restore notes.txt", "empty-trash --yes",
 		"mount data", "unmount stick", "eject stick", "watch",
 	} {
 		f := newFakes()
@@ -332,6 +360,36 @@ func TestCompletions(t *testing.T) {
 		got := clitest.Run(noun(clitest.Service[files](f.files), clitest.Service[drives](f.drives)), append([]string{"__complete", "file"}, tc.words...)...)
 		if !strings.HasPrefix(got.Out, tc.want) || strings.Count(got.Out, "\n") != strings.Count(tc.want, "\n")+1 {
 			t.Errorf("%q completes to %q, want %q", tc.words, got.Out, tc.want)
+		}
+	}
+}
+
+func TestChangedFiles(t *testing.T) {
+	for _, tc := range []struct {
+		verb, args string
+		want       []string
+		fails      string
+	}{
+		{"write", `{"path":"/srv/../a","text":"a"}`, []string{"/a"}, ""},
+		{"copy", `{"file":["/a","sftp://host/srv/b","file:///c%20d"],"to":"/to"}`, []string{"/to/a", "/to/b", "/to/c d"}, ""},
+		{"copy", `{"file":["/a"],"to":"sftp://host/srv"}`, nil, ""},
+		{"move", `{"file":["/a","sftp://host/srv/b"],"to":"/to"}`, []string{"/to/a", "/to/b", "/a"}, ""},
+		{"move", `{"file":["/a"],"to":"sftp://host/srv"}`, []string{"/a"}, ""},
+		{"trash", `{"path":["/a","/b"]}`, []string{"/a", "/b"}, ""},
+		{"restore", `{"file":["notes.2.txt","/home/ann/notes.txt"]}`, []string{"/home/ann/work/notes.txt", "/home/ann/notes.txt"}, ""},
+		{"restore", `{"file":["gone.txt"]}`, nil, `no trashed file is called "gone.txt"`},
+		{"read", `{"location":"/a"}`, nil, ""},
+	} {
+		f := newFakes()
+		got, err := opstest.Changes(t, noun(clitest.Service[files](f.files), clitest.Service[drives](f.drives)), tc.verb, tc.args)
+		if tc.fails != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.fails) {
+				t.Errorf("%s %s: %v, want %s", tc.verb, tc.args, err, tc.fails)
+			}
+			continue
+		}
+		if err != nil || !slices.Equal(got, tc.want) || len(f.did()) > 0 {
+			t.Errorf("%s %s changes %q, %v, want %q; did %q", tc.verb, tc.args, got, err, tc.want, f.did())
 		}
 	}
 }

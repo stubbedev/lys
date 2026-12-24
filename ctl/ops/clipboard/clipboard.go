@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"iter"
-	"unicode/utf8"
 
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
@@ -87,43 +86,29 @@ func (p *entryParams) param(on op.Service[clipboard]) op.Param {
 		}))
 }
 
-// Content is what an entry holds: a text, or data that is none.
-type Content struct {
-	ID   string `json:"id"`
-	Text string `json:"text,omitzero"`
-	Data []byte `json:"data,omitzero"`
+// Held is what an entry holds.
+type Held struct {
+	ID string `json:"id"`
+	op.Content
 }
 
 // Picture is an image that was copied.
-func (c Content) Picture() (image []byte, beside any, err error) {
-	return c.Data, Content{ID: c.ID}, nil
-}
-
-func (c Content) view() op.Document {
-	if c.Data != nil {
-		return op.Document{op.Raw(c.Data)}
-	}
-	return op.Document{op.Raw(c.Text)}
+func (h Held) Picture() (image []byte, beside any, err error) {
+	return h.Data, Held{ID: h.ID}, nil
 }
 
 func get(on op.Service[clipboard]) op.Operation {
-	return op.New(on, op.Spec[clipboard, entryParams, Content]{
+	return op.New(on, op.Spec[clipboard, entryParams, Held]{
 		Verb: "get", Effect: op.Read,
 		Summary:  "Print what an entry holds",
-		Help:     "It is printed byte for byte, an image too. In JSON it is text, or base64 data when it is no UTF-8 text.",
+		Help:     op.ContentHelp,
 		Examples: []op.Example{{Args: "12 > picture.png", Does: "save an image that was copied"}},
 		Params:   func(p *entryParams) []op.Param { return []op.Param{p.param(on)} },
-		Run: func(ctx context.Context, c clipboard, p entryParams) (Content, error) {
+		Run: func(ctx context.Context, c clipboard, p entryParams) (Held, error) {
 			data, err := c.Read(ctx, p.ID)
-			if err != nil {
-				return Content{}, err
-			}
-			if utf8.Valid(data) {
-				return Content{ID: p.ID, Text: string(data)}, nil
-			}
-			return Content{ID: p.ID, Data: data}, nil
+			return Held{ID: p.ID, Content: op.ContentOf(data)}, err
 		},
-		View: Content.view,
+		View: func(h Held) op.Document { return h.Raw() },
 	})
 }
 

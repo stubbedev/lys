@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"slices"
 	"testing"
 
@@ -14,7 +15,7 @@ import (
 // admitting is every operation of lysctl that is a tool, which reads its
 // arguments and only adds its name to ran when it is run.
 func admitting(ran *[]string) []Group {
-	groups := NounGroups(ops.Nouns(dial.New()))
+	groups := NounGroups(ops.Nouns(dial.New()), os.Getenv)
 	for _, group := range groups {
 		for i := range group.Tools() {
 			tool := &group.Tools()[i]
@@ -155,7 +156,7 @@ func TestOnlyTheLauncherIsLimitedWithoutARule(t *testing.T) {
 				Verb: "search", Effect: op.Read, Summary: "Search", View: op.Done,
 				Run: func(context.Context, struct{}, op.None) (op.None, error) { return op.None{}, nil },
 			})}
-		}}})
+		}}}, os.Getenv)
 		if _, _, err := NewRegistry(groups, confirming(), nil, nil).Call(t.Context(), noun+"_search", nil); err != nil || limited != (noun == launcherNoun) {
 			t.Errorf("%s is limited: %t, %v", noun, limited, err)
 		}

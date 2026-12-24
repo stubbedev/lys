@@ -41,14 +41,6 @@ func plain(list []address) []mailapi.Address {
 	return out
 }
 
-func paths(files []op.File) []string {
-	out := make([]string, len(files))
-	for i, f := range files {
-		out[i] = string(f)
-	}
-	return out
-}
-
 func attachParam(files *[]op.File) op.Param {
 	return op.Flag("attach", files, "A file to attach, as often as needed")
 }
@@ -75,7 +67,7 @@ func sealed[R any](w writing, message mailapi.Draft, hand func(mailapi.Draft) (R
 	if w.HTML != "" && w.Text == "" {
 		return none, op.Errorf(op.Misused, "a message as a web page needs the plain text too, for those who read mail as that")
 	}
-	files, opened, err := mailapi.OpenFiles(paths(w.Attach))
+	files, opened, err := mailapi.OpenFiles(op.Strings(w.Attach))
 	if err != nil {
 		return none, err
 	}
@@ -328,7 +320,7 @@ func compose(shown op.Service[window]) op.Operation {
 			}
 		},
 		Run: func(ctx context.Context, w window, p composeParams) (Composed, error) {
-			files, opened, err := mailapi.OpenFiles(paths(p.Attach))
+			files, opened, err := mailapi.OpenFiles(op.Strings(p.Attach))
 			if err != nil {
 				return Composed{}, err
 			}

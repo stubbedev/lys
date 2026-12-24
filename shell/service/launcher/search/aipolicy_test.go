@@ -55,7 +55,7 @@ func TestAIChatPolicyAllowChatIsPerChatAndAllowOnceIsNotRemembered(t *testing.T)
 	chat1 := root.ForChat("chat-1")
 	args := json.RawMessage(`{"to":["a@b"],"body":"secret body"}`)
 	for i, wantCalls := range []int{1, 1} {
-		decision, err := chat1.Decide(context.Background(), AIChatToolCall{Name: "mail.send", Arguments: args})
+		decision, err := chat1.Decide(context.Background(), AIChatToolCall{Name: "mail_send", Arguments: args})
 		if err != nil || decision != dialogqueueipc.AllowChat {
 			t.Fatalf("call %d = %v, %v, want AllowChat", i+1, decision, err)
 		}
@@ -63,18 +63,18 @@ func TestAIChatPolicyAllowChatIsPerChatAndAllowOnceIsNotRemembered(t *testing.T)
 			t.Fatalf("call %d confirmer calls = %d, want %d", i+1, confirmer.calls, wantCalls)
 		}
 	}
-	if !chat1.Chat.AllowedForChat("mail.send") {
+	if !chat1.Chat.AllowedForChat("mail_send") {
 		t.Fatal("AllowChat was not remembered")
 	}
 	chat1Again := root.ForChat("chat-1")
-	if !chat1Again.Chat.AllowedForChat("mail.send") {
+	if !chat1Again.Chat.AllowedForChat("mail_send") {
 		t.Fatal("the chat grant was not shared by the same chat id")
 	}
 	chat2 := root.ForChat("chat-2")
-	if chat2.Chat.AllowedForChat("mail.send") {
+	if chat2.Chat.AllowedForChat("mail_send") {
 		t.Fatal("chat-1's grant leaked into chat-2")
 	}
-	if _, err := chat2.Decide(context.Background(), AIChatToolCall{Name: "mail.send", Arguments: args}); err != nil {
+	if _, err := chat2.Decide(context.Background(), AIChatToolCall{Name: "mail_send", Arguments: args}); err != nil {
 		t.Fatal(err)
 	}
 	if confirmer.calls != 2 {
@@ -84,14 +84,14 @@ func TestAIChatPolicyAllowChatIsPerChatAndAllowOnceIsNotRemembered(t *testing.T)
 	onceConfirmer := &fakePolicyConfirmer{decision: dialogqueueipc.AllowOnce}
 	onceRoot := &AIChatToolPolicy{Settings: settings, Confirmer: onceConfirmer}
 	once := onceRoot.ForChat("chat-3")
-	decision, err := once.Decide(context.Background(), AIChatToolCall{Name: "mail.send", Arguments: args})
+	decision, err := once.Decide(context.Background(), AIChatToolCall{Name: "mail_send", Arguments: args})
 	if err != nil || decision != dialogqueueipc.AllowOnce {
 		t.Fatalf("AllowOnce = %v, %v", decision, err)
 	}
-	if once.Chat.AllowedForChat("mail.send") {
+	if once.Chat.AllowedForChat("mail_send") {
 		t.Fatal("Allow once persisted for the chat")
 	}
-	if _, err := once.Decide(context.Background(), AIChatToolCall{Name: "mail.send", Arguments: args}); err != nil {
+	if _, err := once.Decide(context.Background(), AIChatToolCall{Name: "mail_send", Arguments: args}); err != nil {
 		t.Fatal(err)
 	}
 	if onceConfirmer.calls != 2 {
@@ -113,7 +113,7 @@ func TestAIChatPolicyDenyAndAutomaticAllowAreAudited(t *testing.T) {
 	if decision, err := policy.Decide(context.Background(), AIChatToolCall{Name: "files.list", Arguments: json.RawMessage(`{"path":"/tmp"}`)}); err != nil || decision != dialogqueueipc.AllowOnce {
 		t.Fatalf("automatic allow = %v, %v", decision, err)
 	}
-	decision, err := policy.Decide(context.Background(), AIChatToolCall{Name: "mail.send", Arguments: json.RawMessage(`{"body":"secret"}`)})
+	decision, err := policy.Decide(context.Background(), AIChatToolCall{Name: "mail_send", Arguments: json.RawMessage(`{"body":"secret"}`)})
 	if decision != dialogqueueipc.Deny || err == nil {
 		t.Fatalf("deny = %v, %v, want denied", decision, err)
 	}

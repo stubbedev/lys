@@ -17,7 +17,9 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/capture"
 	"github.com/stubbedev/lys/ctl/ops/clipboard"
 	"github.com/stubbedev/lys/ctl/ops/config"
+	"github.com/stubbedev/lys/ctl/ops/file"
 	"github.com/stubbedev/lys/ctl/ops/launcher"
+	"github.com/stubbedev/lys/ctl/ops/mail"
 	"github.com/stubbedev/lys/ctl/ops/media"
 	"github.com/stubbedev/lys/ctl/ops/network"
 	"github.com/stubbedev/lys/ctl/ops/notification"
@@ -34,7 +36,6 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/wm"
 	"github.com/stubbedev/lys/ctl/ops/workspace"
 	shellconfig "github.com/stubbedev/lys/desktop/config"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/mcp/groups"
@@ -64,15 +65,11 @@ func main() {
 	if err != nil {
 		l.Printf("session bus: %v", err)
 	}
-	systemBus, err := connections.SystemBus(context.Background())
-	if err != nil {
-		l.Printf("system bus: %v", err)
-	}
 	var confirmer mcp.Confirmer
 	if sessionBus != nil {
 		confirmer = mcp.NewDBusConfirmer(sessionBus)
 	}
-	reg := mcp.NewRegistry(desktopGroups(connections, sessionBus, systemBus), settings, confirmer, logger{l})
+	reg := mcp.NewRegistry(desktopGroups(connections), settings, confirmer, logger{l})
 	home := os.Getenv("HOME")
 	chats := mcp.NewChatScopes()
 	audit := mcp.NewAuditLog()
@@ -103,18 +100,16 @@ func main() {
 	}
 }
 
-func desktopGroups(connections *dial.Connections, sessionBus, systemBus *dbus.Conn) []mcp.Group {
+func desktopGroups(connections *dial.Connections) []mcp.Group {
 	operations := mcp.NounGroups([]op.Noun{
 		app.Noun(connections), audio.Noun(connections), calendar.Noun(connections), capture.Noun(connections), clipboard.Noun(connections),
-		config.Noun(shellconfig.DiscardDiagnostics), media.Noun(connections), network.Noun(connections),
-		launcher.Noun(connections),
+		config.Noun(shellconfig.DiscardDiagnostics), file.Noun(connections), launcher.Noun(connections), mail.Noun(connections),
+		media.Noun(connections), network.Noun(connections),
 		notification.Noun(connections), output.Noun(connections), power.Noun(connections), secret.Noun(connections),
 		session.Noun(connections), system.Noun(), tray.Noun(connections), vault.Noun(connections),
 		vpn.Noun(connections), wifi.Noun(connections), window.Noun(), wm.Noun(), workspace.Noun(),
-	})
+	}, os.Getenv)
 	return append(operations,
-		groups.NewMailGroup(groups.NewRealMail(sessionBus)),
-		groups.NewFilesGroup(groups.NewRealFiles(sessionBus, systemBus)),
 		groups.NewDisplaysGroup(groups.NewRealDisplays(wmclient.Session(os.Getenv))),
 	)
 }

@@ -15,10 +15,11 @@ import (
 )
 
 // NounGroups is the operations of the nouns as tools, a group for each noun.
-func NounGroups(nouns []op.Noun) []Group {
+// The environment tells where the files are that hold the policy.
+func NounGroups(nouns []op.Noun, getenv func(string) string) []Group {
 	groups := make([]Group, len(nouns))
 	for i, noun := range nouns {
-		groups[i] = nounGroup{name: noun.Name, tools: operationTools(noun)}
+		groups[i] = nounGroup{name: noun.Name, tools: operationTools(noun, getenv)}
 	}
 	return groups
 }
@@ -28,15 +29,14 @@ type nounGroup struct {
 	tools []Tool
 }
 
-func (g nounGroup) Name() string          { return g.name }
-func (g nounGroup) Tools() []Tool         { return g.tools }
-func (g nounGroup) Resources() []Resource { return nil }
+func (g nounGroup) Name() string  { return g.name }
+func (g nounGroup) Tools() []Tool { return g.tools }
 
-func operationTools(noun op.Noun) []Tool {
+func operationTools(noun op.Noun, getenv func(string) string) []Tool {
 	var tools []Tool
 	for _, operation := range noun.Operations() {
 		if !operation.Streams && !isLeftOut(toolName(operation)) {
-			tools = append(tools, operationTool(operation))
+			tools = append(tools, operationTool(operation, getenv))
 		}
 	}
 	return tools
@@ -47,7 +47,7 @@ func toolName(operation op.Operation) string {
 	return strings.ReplaceAll(strings.Join(operation.Path(), config.MCPNounSeparator), "-", "_")
 }
 
-func operationTool(operation op.Operation) Tool {
+func operationTool(operation op.Operation, getenv func(string) string) Tool {
 	declared := begin(operation)
 	t := Tool{
 		Name: toolName(operation), Description: operation.Summary + ".", Effect: operation.Effect,
@@ -87,11 +87,15 @@ func operationTool(operation op.Operation) Tool {
 			return call{}, c.Misuse(err)
 		}
 		question := op.Clean(c.Question())
-		action := question
-		if action == "" {
-			action = t.Name + " " + string(unhidden.hide(args))
+		details := t.Name + " " + string(unhidden.hide(args))
+		eachTime := func(ctx context.Context) (bool, error) {
+			if outlastsChat(t.Name, args) {
+				return true, nil
+			}
+			paths, err := c.Changes(c.within(ctx, PolicyOf(ctx)))
+			return touches(paths, ownFiles(getenv)), err
 		}
-		return call{question: question, action: action, eachTime: outlastsChat(t.Name, args), route: route, run: c.run}, nil
+		return call{question: question, action: cmp.Or(question, details), details: details, eachTime: eachTime, route: route, run: c.run}, nil
 	}
 	return t
 }
@@ -137,13 +141,18 @@ func isList(t reflect.Type) bool {
 	return t.Kind() == reflect.Slice && t.Elem().Kind() != reflect.Uint8
 }
 
+// within is ctx with the limits of the policy, if there are any for the call.
+func (c *operationCall) within(ctx context.Context, policy Policy) context.Context {
+	if c.limited || policy.keepsOff() {
+		return op.WithLimits(ctx, policy.Limits())
+	}
+	return ctx
+}
+
 func (c *operationCall) run(ctx context.Context) (Result, error) {
 	policy := PolicyOf(ctx)
 	ctx = op.ForClient(ctx, cmp.Or(policy.Client, serverName))
-	if c.limited || policy.keepsOff() {
-		ctx = op.WithLimits(ctx, policy.Limits())
-	}
-	result, err := c.Run(ctx)
+	result, err := c.Run(c.within(ctx, policy))
 	if err != nil {
 		return Result{}, err
 	}
@@ -157,6 +166,9 @@ func (c *operationCall) run(ctx context.Context) (Result, error) {
 		if kind := http.DetectContentType(image); strings.HasPrefix(kind, "image/") {
 			shown.Blob, shown.MimeType, data = image, kind, beside
 		}
+	}
+	if data == nil {
+		return shown, nil
 	}
 	if isList(reflect.TypeOf(data)) {
 		data = c.page(reflect.ValueOf(data))

@@ -319,8 +319,9 @@ type displayParams struct {
 	Remote  bool
 }
 
+// Displayed is a message as the mail client shows it.
 type Displayed struct {
-	Message []byte `json:"message"`
+	op.Content
 	// Remote is the addresses of the pictures that it leaves out.
 	Remote []string `json:"remote"`
 }
@@ -345,39 +346,36 @@ func display(on op.Service[mailbox]) op.Operation {
 			if err != nil {
 				return Displayed{}, err
 			}
-			text, err := content(shown.Message, nil)
-			return Displayed{Message: text, Remote: shown.Remote}, err
+			message, err := content(shown.Message, nil)
+			return Displayed{Content: message, Remote: shown.Remote}, err
 		},
-		View: func(d Displayed) op.Document { return op.Document{op.Raw(d.Message)} },
+		View: func(d Displayed) op.Document { return d.Raw() },
 	})
 }
 
 // content is all that the file a service handed over holds.
-func content(f *os.File, err error) ([]byte, error) {
+func content(f *os.File, err error) (op.Content, error) {
 	if err != nil {
-		return nil, err
+		return op.Content{}, err
 	}
 	defer func() { _ = f.Close() }()
-	return io.ReadAll(f)
-}
-
-type Raw struct {
-	Message []byte `json:"message"`
+	data, err := io.ReadAll(f)
+	return op.ContentOf(data), err
 }
 
 func raw(on op.Service[mailbox]) op.Operation {
-	return op.New(on, op.Spec[mailbox, int64, Raw]{
+	return op.New(on, op.Spec[mailbox, int64, op.Content]{
 		Verb: "raw", Effect: op.Read,
 		Summary:  "Print a message as it was sent, headers and all",
+		Help:     op.ContentHelp,
 		Examples: []op.Example{{Args: "4711 > message.eml", Does: "keep a message as a file"}},
 		Params: func(message *int64) []op.Param {
 			return []op.Param{messageParam(on, op.Arg("message", message, messageHelp))}
 		},
-		Run: func(ctx context.Context, m mailbox, message int64) (Raw, error) {
-			text, err := content(m.Source(ctx, message))
-			return Raw{Message: text}, err
+		Run: func(ctx context.Context, m mailbox, message int64) (op.Content, error) {
+			return content(m.Source(ctx, message))
 		},
-		View: func(r Raw) op.Document { return op.Document{op.Raw(r.Message)} },
+		View: op.Content.Raw,
 	})
 }
 
@@ -386,14 +384,19 @@ type attachmentParams struct {
 	Part    string
 }
 
-type Attachment struct {
-	Data []byte `json:"data"`
+// Attachment is what an attachment holds.
+type Attachment struct{ op.Content }
+
+// Picture is the attachment when it is an image.
+func (a Attachment) Picture() (image []byte, beside any, err error) {
+	return a.Data, nil, nil
 }
 
 func attachment(on op.Service[mailbox]) op.Operation {
 	return op.New(on, op.Spec[mailbox, attachmentParams, Attachment]{
 		Verb: "attachment", Effect: op.Read,
 		Summary:  "Print what an attachment holds",
+		Help:     op.ContentHelp,
 		Examples: []op.Example{{Args: "4711 2 > report.pdf", Does: "keep an attachment as a file"}},
 		Params: func(p *attachmentParams) []op.Param {
 			return []op.Param{
@@ -402,10 +405,10 @@ func attachment(on op.Service[mailbox]) op.Operation {
 			}
 		},
 		Run: func(ctx context.Context, m mailbox, p attachmentParams) (Attachment, error) {
-			data, err := content(m.Attachment(ctx, p.Message, p.Part))
-			return Attachment{Data: data}, err
+			held, err := content(m.Attachment(ctx, p.Message, p.Part))
+			return Attachment{held}, err
 		},
-		View: func(a Attachment) op.Document { return op.Document{op.Raw(a.Data)} },
+		View: func(a Attachment) op.Document { return a.Raw() },
 	})
 }
 
@@ -452,33 +455,50 @@ func save(on op.Service[mailbox]) op.Operation {
 				op.Flag("into", &p.Into, "The folder to save to, the current one unless given"),
 			}
 		},
+		Changes: func(ctx context.Context, m mailbox, p saveParams) ([]string, error) {
+			chosen, into, err := p.chosen(ctx, m)
+			paths := make([]string, len(chosen))
+			for i, a := range chosen {
+				paths[i] = filepath.Join(into, shelf.FileName(a.Name, a.Part))
+			}
+			return paths, err
+		},
 		Run:  saveAttachments,
 		View: savedFields.Table("Nothing was saved.", nil),
 	})
 }
 
-func saveAttachments(ctx context.Context, m mailbox, p saveParams) ([]Saved, error) {
+// chosen is the attachments to save and the folder they go to.
+func (p saveParams) chosen(ctx context.Context, m mailbox) (chosen []mailapi.Attachment, into string, err error) {
 	body, err := m.Body(ctx, p.Message)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	chosen := body.Attachments
+	chosen = body.Attachments
 	if len(p.Parts) > 0 {
 		chosen = nil
 		for _, part := range p.Parts {
 			i := slices.IndexFunc(body.Attachments, func(a mailapi.Attachment) bool { return a.Part == part })
 			if i < 0 {
-				return nil, fmt.Errorf("message %d has no attachment %q", p.Message, part)
+				return nil, "", fmt.Errorf("message %d has no attachment %q", p.Message, part)
 			}
 			chosen = append(chosen, body.Attachments[i])
 		}
 	}
 	if len(chosen) == 0 {
-		return nil, fmt.Errorf("message %d has no attachments", p.Message)
+		return nil, "", fmt.Errorf("message %d has no attachments", p.Message)
 	}
-	into, err := filepath.Abs(string(p.Into))
+	into, err = filepath.Abs(string(p.Into))
 	if err != nil {
-		return nil, fmt.Errorf("find the folder to save to: %w", err)
+		return nil, "", fmt.Errorf("find the folder to save to: %w", err)
+	}
+	return chosen, into, nil
+}
+
+func saveAttachments(ctx context.Context, m mailbox, p saveParams) ([]Saved, error) {
+	chosen, into, err := p.chosen(ctx, m)
+	if err != nil {
+		return nil, err
 	}
 	saved := make([]Saved, len(chosen))
 	for i, a := range chosen {

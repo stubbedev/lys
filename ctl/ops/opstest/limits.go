@@ -51,15 +51,11 @@ func (c Case) Run(t *testing.T, noun op.Noun) {
 
 func (c Case) answer(ctx context.Context, t *testing.T, noun op.Noun) (string, error) {
 	t.Helper()
-	operations := noun.Operations()
-	i := slices.IndexFunc(operations, func(o op.Operation) bool { return o.Verb == c.Verb })
-	if i < 0 {
-		t.Fatalf("%s has no operation %s", noun.Name, c.Verb)
-	}
-	if !operations[i].Limited {
+	operation := called(t, noun, c.Verb)
+	if !operation.Limited {
 		t.Errorf("%s %s declares no limits", noun.Name, c.Verb)
 	}
-	call := operations[i].Call()
+	call := operation.Call()
 	if err := call.Decode(jsontext.Value(c.Args)); err != nil {
 		return "", err
 	}

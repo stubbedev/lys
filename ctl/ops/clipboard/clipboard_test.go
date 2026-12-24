@@ -292,12 +292,12 @@ func TestOnATerminal(t *testing.T) {
 
 func TestOnlyDataIsAPicture(t *testing.T) {
 	for _, tc := range []struct {
-		held   Content
+		held   Held
 		image  string
 		beside any
 	}{
-		{Content{ID: "9", Data: []byte("\x89PNG")}, "\x89PNG", Content{ID: "9"}},
-		{Content{ID: "12", Text: private}, "", Content{ID: "12"}},
+		{Held{ID: "9", Data: []byte("\x89PNG")}, "\x89PNG", Held{ID: "9"}},
+		{Held{ID: "12", Text: private}, "", Held{ID: "12"}},
 	} {
 		if image, beside, err := tc.held.Picture(); err != nil || string(image) != tc.image || !reflect.DeepEqual(beside, tc.beside) {
 			t.Errorf("%s: %q beside %+v, %v", tc.held.ID, image, beside, err)

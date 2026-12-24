@@ -17,6 +17,8 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
+const configHome = "XDG_CONFIG_HOME"
+
 func testEnvGetenv(env map[string]string) func(string) string {
 	return func(key string) string { return env[key] }
 }
@@ -33,7 +35,7 @@ func TestLoadSettingsMergesShellRuntimeOverlayOnBaseConfig(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(shellDir, "runtime.yaml"), []byte("mcp:\n  deny:\n    tools: [mail.delete]\n  mail:\n    folders:\n      deny: [Spam]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	env := map[string]string{"XDG_CONFIG_HOME": dir}
+	env := map[string]string{configHome: dir}
 	s, path := LoadSettings(testEnvGetenv(env))
 	if s.Unread != nil {
 		t.Fatal(s.Unread)
@@ -80,7 +82,7 @@ func testWatchSettingsReloads(t *testing.T, dir string) {
 	if err := os.WriteFile(filepath.Join(shellDir, "config.yaml"), []byte("mcp:\n  deny:\n    groups: []\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	env := map[string]string{"XDG_CONFIG_HOME": dir}
+	env := map[string]string{configHome: dir}
 	paths := SettingsWatchPaths(testEnvGetenv(env))
 	if !slices.Contains(paths, filepath.Join(shellDir, "runtime.yaml")) {
 		t.Fatalf("watch paths = %v, want the shell runtime overlay", paths)
@@ -175,7 +177,7 @@ func TestTheShellKeepsOtherSettingsBesideThose(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s, _ := LoadSettings(testEnvGetenv(map[string]string{"XDG_CONFIG_HOME": dir}))
+	s, _ := LoadSettings(testEnvGetenv(map[string]string{configHome: dir}))
 	if s.Unread != nil || s.ToolAllowed("mail.send") || s.NeedsConfirm("mail.list") {
 		t.Errorf("%+v, want the shell's rules", s)
 	}
@@ -199,12 +201,12 @@ func TestSettingsThatCannotBeReadAskForEverything(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if s, _ := LoadSettings(testEnvGetenv(map[string]string{"XDG_CONFIG_HOME": dir})); s.Unread == nil || !s.NeedsConfirm("mail.list") {
+		if s, _ := LoadSettings(testEnvGetenv(map[string]string{configHome: dir})); s.Unread == nil || !s.NeedsConfirm("mail.list") {
 			t.Errorf("%s: %+v, want every tool to ask", name, s)
 		}
 	}
-	s, _ := LoadSettings(testEnvGetenv(map[string]string{"XDG_CONFIG_HOME": t.TempDir()}))
-	if s.Unread != nil || s.NeedsConfirm("mail.list") || !s.NeedsConfirm("mail.send") {
+	s, _ := LoadSettings(testEnvGetenv(map[string]string{configHome: t.TempDir()}))
+	if s.Unread != nil || s.NeedsConfirm("mail_list") || !s.NeedsConfirm("mail_send") {
 		t.Errorf("without a config: %+v, want the defaults", s)
 	}
 	if s, _ := LoadSettings(testEnvGetenv(map[string]string{explicitFile: filepath.Join(t.TempDir(), "gone")})); s.Unread == nil || !s.NeedsConfirm("mail.list") {

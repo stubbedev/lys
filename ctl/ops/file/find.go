@@ -134,10 +134,7 @@ func reveal(on op.Service[files]) op.Operation {
 			return []op.Param{files}
 		},
 		Run: func(ctx context.Context, f files, paths []Location) (Paths, error) {
-			shown := Paths{Paths: make([]string, len(paths))}
-			for i, path := range paths {
-				shown.Paths[i] = string(path)
-			}
+			shown := Paths{Paths: op.Strings(paths)}
 			return shown, f.Reveal(ctx, shown.Paths)
 		},
 		View: Paths.list,

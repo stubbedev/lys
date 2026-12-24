@@ -42,7 +42,7 @@ func TestMCPPageListsReadOnlyToolsAndEveryPolicyList(t *testing.T) {
 	}
 	k := testKit(t, "")
 	preview := strings.Join(treetest.Labels(mcpToolsPreview(k)), " ")
-	if !strings.Contains(preview, "mail") || !strings.Contains(preview, "mail.send") || !strings.Contains(preview, "secret_get") {
+	if !strings.Contains(preview, "mail") || !strings.Contains(preview, "mail_send") || !strings.Contains(preview, "secret_get") {
 		t.Errorf("the read-only tools list reads %q", preview)
 	}
 }
@@ -53,12 +53,12 @@ func TestMCPEditsRoundTripToTheRuntimeConfig(t *testing.T) {
 	k := testKit(t, "")
 	for path, value := range map[string]string{
 		mcpDenyGroups:   "power.*",
-		mcpDenyTools:    "mail.delete",
+		mcpDenyTools:    "mail_delete",
 		mcpMailAccounts: "private",
 		mcpMailFolders:  "Spam",
 		mcpFilesPaths:   "~/.ssh",
 		mcpAppsDeny:     "org.gnome.Terminal",
-		mcpConfirmPath:  "files.trash",
+		mcpConfirmPath:  "file_trash",
 	} {
 		c := mcpListControl(t, k, path)
 		c.addValue(value)
@@ -85,7 +85,7 @@ func TestMCPConfirmOffersAPatternForEveryGroupThatIsValid(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	for _, want := range []string{"tray_*", "tray_menu", "mail.*", "mail.send", "*"} {
+	for _, want := range []string{"tray_*", "tray_menu", "mail_*", "mail_send", "*"} {
 		if !slices.Contains(offered, want) {
 			t.Errorf("the picker does not offer %s", want)
 		}
@@ -98,7 +98,7 @@ func TestMCPConfirmOffersAPatternForEveryGroupThatIsValid(t *testing.T) {
 func TestMCPPatternValidationRefusesInvalidEntries(t *testing.T) {
 	k := testKit(t, "")
 	row := pageRow(t, mcpPageID, mcpDenyTools)
-	if problem := row.vet(context.Background(), k, []any{"power.*", "mail.delete"}); problem.err != nil {
+	if problem := row.vet(context.Background(), k, []any{"power.*", "mail_delete"}); problem.err != nil {
 		t.Fatalf("valid patterns refused: %+v", problem)
 	}
 	problem := row.vet(context.Background(), k, []any{"mail.*.delete"})

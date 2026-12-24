@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/cli/clitest"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/ctl/ops/opstest"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -333,7 +334,7 @@ func TestCommands(t *testing.T) {
 		{[]string{"show", "12"}, clitest.Outcome{Out: "From\tBo <bo@example.org>\nTo\tann@work.example, \"Cy, Jr\" <cy@example.org>\nCc\t\nDate\t2026-03-04 11:30\nFolder\twork/INBOX\nSubject\tThe report\nHere it is.\n\n]0;ownedBo\n2\treport.pdf\t8 B\n3\treport.pdf\t7 B\n4\tprofile\t6 B\n"}, nil},
 		{[]string{"envelope", "12"}, clitest.Outcome{Out: "From\tBo <bo@example.org>\nTo\tann@work.example, \"Cy, Jr\" <cy@example.org>\nCc\t\nDate\t2026-03-04 11:30\nFolder\twork/INBOX\nSubject\tThe report\n"}, nil},
 		{[]string{"display", "12"}, clitest.Outcome{Out: "without"}, nil},
-		{[]string{"display", "12", "--json"}, clitest.Outcome{Out: `{"message":"d2l0aG91dA==","remote":["https://example.org/a.png"]}` + "\n"}, nil},
+		{[]string{"display", "12", "--json"}, clitest.Outcome{Out: `{"text":"without","remote":["https://example.org/a.png"]}` + "\n"}, nil},
 		{[]string{"display", "12", "--remote"}, clitest.Outcome{Out: "with"}, nil},
 		{[]string{"attachment", "12", "2"}, clitest.Outcome{Out: "a report"}, nil},
 		{[]string{"raw", "12"}, clitest.Outcome{Out: "Subject: The report\r\n\r\nHere it is.\r\n"}, nil},
@@ -455,6 +456,19 @@ func TestSaveKeepsWhatIsThere(t *testing.T) {
 	}
 	if got := run("12", "--into", path("gone")); got.Status != 1 || got.Out != "" {
 		t.Errorf("saving to a folder that is not there: %+v", got)
+	}
+}
+
+func TestSaveTellsTheFilesItMakes(t *testing.T) {
+	for args, want := range map[string][]string{
+		`{"message":12,"into":"/srv/../a"}`:       {"/a/report.pdf", "/a/report.pdf", "/a/profile"},
+		`{"message":12,"part":["4"],"into":"/a"}`: {"/a/profile"},
+		`{"message":12,"part":["9"],"into":"/a"}`: nil,
+	} {
+		fake := newFakeMail()
+		if got, err := opstest.Changes(t, on(fake, &fakeWindow{}), "save", args); !slices.Equal(got, want) || (err != nil) != (want == nil) {
+			t.Errorf("%s: %q, %v, want %q", args, got, err, want)
+		}
 	}
 }
 

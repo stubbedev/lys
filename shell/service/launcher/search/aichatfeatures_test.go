@@ -26,8 +26,8 @@ func TestAIChatStoreMigratesLegacyFileToPerChatFilesAndSurvivesRestart(t *testin
 			ID: "old-1", Title: "Old", Provider: "fake", Model: "model-1", Created: now.Add(-time.Hour), Updated: now.Add(-time.Hour),
 			Messages: []AIChatMessage{
 				{Role: "user", Content: "hello"},
-				{Role: "assistant", ToolCalls: []AIChatToolCall{{ID: "c1", Name: "mail.send", Arguments: json.RawMessage(`{"to":["a@b"],"body":"secret body"}`)}}},
-				{Role: "tool", ToolCallID: "c1", Name: "mail.send", Content: "sent"},
+				{Role: "assistant", ToolCalls: []AIChatToolCall{{ID: "c1", Name: "mail_send", Arguments: json.RawMessage(`{"to":["a@b"],"body":"secret body"}`)}}},
+				{Role: "tool", ToolCallID: "c1", Name: "mail_send", Content: "sent"},
 				{Role: "tool", ToolCallID: "c2", Name: "secrets.read", Content: "s3cr3t"},
 			},
 		},
@@ -314,8 +314,8 @@ func TestAIChatExportMarkdownAndCopyTranscript(t *testing.T) {
 		Created: now.Add(-time.Minute), Updated: now,
 		Messages: []AIChatMessage{
 			{Role: "user", Content: "hello"},
-			{Role: "assistant", ToolCalls: []AIChatToolCall{{ID: "c1", Name: "mail.send", Arguments: json.RawMessage(`{"to":["a@b"],"body":"secret body"}`)}}},
-			{Role: "tool", ToolCallID: "c1", Name: "mail.send", Status: aiToolStatusOK, Content: "sent"},
+			{Role: "assistant", ToolCalls: []AIChatToolCall{{ID: "c1", Name: "mail_send", Arguments: json.RawMessage(`{"to":["a@b"],"body":"secret body"}`)}}},
+			{Role: "tool", ToolCallID: "c1", Name: "mail_send", Status: aiToolStatusOK, Content: "sent"},
 			{Role: "tool", ToolCallID: "c2", Name: "secrets.read", Status: aiToolStatusOK, Content: "s3cr3t-value"},
 			{Role: "assistant", Content: "Done", Stopped: true},
 		},
@@ -357,7 +357,7 @@ func TestAIChatExportMarkdownAndCopyTranscript(t *testing.T) {
 	for _, want := range []string{
 		"# Trip / plan", "- Provider: fake", "- Model: model-1", "- Pinned: yes",
 		"- Created: " + now.Add(-time.Minute).Format(time.RFC3339), "- Updated: " + now.Format(time.RFC3339),
-		"### You", "hello", "Tool call", "mail.send", "### AI", "Done", i18n.T("launcher-ai-stopped"),
+		"### You", "hello", "Tool call", "mail_send", "### AI", "Done", i18n.T("launcher-ai-stopped"),
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("export lacks %q:\n%s", want, md)
@@ -377,10 +377,10 @@ func TestAIContextTrimsOldMessagesButKeepsRecentToolResults(t *testing.T) {
 	messages := []AIMessage{
 		{Role: "user", Content: strings.Repeat("old user ", 100)},
 		{Role: "assistant", Content: strings.Repeat("old answer ", 100)},
-		{Role: "assistant", ToolCalls: []AIToolCall{{ID: "t0", Name: "mail.list", Arguments: json.RawMessage(`{}`)}}},
-		{Role: "tool", ToolCallID: "t0", Name: "mail.list", Content: strings.Repeat("oldest tool result ", 30)},
-		{Role: "assistant", ToolCalls: []AIToolCall{{ID: "t1", Name: "mail.list", Arguments: json.RawMessage(`{}`)}}},
-		{Role: "tool", ToolCallID: "t1", Name: "mail.list", Content: "old tool result"},
+		{Role: "assistant", ToolCalls: []AIToolCall{{ID: "t0", Name: "mail_list", Arguments: json.RawMessage(`{}`)}}},
+		{Role: "tool", ToolCallID: "t0", Name: "mail_list", Content: strings.Repeat("oldest tool result ", 30)},
+		{Role: "assistant", ToolCalls: []AIToolCall{{ID: "t1", Name: "mail_list", Arguments: json.RawMessage(`{}`)}}},
+		{Role: "tool", ToolCallID: "t1", Name: "mail_list", Content: "old tool result"},
 		{Role: "user", Content: "middle question"},
 		{Role: "assistant", Content: "middle answer"},
 		{Role: "assistant", ToolCalls: []AIToolCall{{ID: "t2", Name: "mail.archive", Arguments: json.RawMessage(`{}`)}}},
@@ -534,8 +534,8 @@ func TestAIChatStoredToolArgumentsAndSecretResultsAreRedacted(t *testing.T) {
 	chat := AIChat{
 		ID: "secret-chat", Title: "Secret", Created: now, Updated: now,
 		Messages: []AIChatMessage{
-			{Role: "assistant", ToolCalls: []AIChatToolCall{{ID: "c1", Name: "mail.send", Arguments: json.RawMessage(`{"to":["a@b"],"body":"secret body"}`)}}},
-			{Role: "tool", ToolCallID: "c1", Name: "mail.send", Content: "ok"},
+			{Role: "assistant", ToolCalls: []AIChatToolCall{{ID: "c1", Name: "mail_send", Arguments: json.RawMessage(`{"to":["a@b"],"body":"secret body"}`)}}},
+			{Role: "tool", ToolCallID: "c1", Name: "mail_send", Content: "ok"},
 			{Role: "tool", ToolCallID: "c2", Name: "secrets.read", Content: "s3cr3t-value"},
 		},
 	}

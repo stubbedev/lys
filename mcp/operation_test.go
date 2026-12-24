@@ -26,7 +26,7 @@ const canary = "hunter2"
 // answering is every operation of lysctl that is a tool, whose calls take any
 // arguments, reach no service and answer as run does.
 func answering(run func(context.Context) (Result, error)) []Group {
-	groups := NounGroups(ops.Nouns(dial.New()))
+	groups := NounGroups(ops.Nouns(dial.New()), os.Getenv)
 	for _, group := range groups {
 		for i := range group.Tools() {
 			group.Tools()[i].begin = func(json.RawMessage) (call, error) { return call{action: "act", run: run}, nil }
@@ -64,7 +64,7 @@ func confirming(patterns ...string) Settings { return Settings{Confirm: &pattern
 
 func TestEveryOperationIsAToolOrLeftOutForAReason(t *testing.T) {
 	tools := map[string]bool{}
-	for _, tool := range toolsOf(NounGroups(ops.Nouns(dial.New()))) {
+	for _, tool := range toolsOf(NounGroups(ops.Nouns(dial.New()), os.Getenv)) {
 		tools[tool.Name] = true
 	}
 	unused := map[string]string{}
@@ -96,7 +96,7 @@ func TestEveryToolIsOneAClientTakes(t *testing.T) {
 	name := regexp.MustCompile(`^[a-z]+(_[a-z]+)+$`)
 	property := regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
 	seen := map[string]bool{}
-	for _, tool := range toolsOf(NounGroups(ops.Nouns(dial.New()))) {
+	for _, tool := range toolsOf(NounGroups(ops.Nouns(dial.New()), os.Getenv)) {
 		if !name.MatchString(tool.Name) || len(tool.Name) > 64 || seen[tool.Name] {
 			t.Errorf("%s is taken, or no name every client takes", tool.Name)
 		}
@@ -141,7 +141,7 @@ func TestEveryToolIsOneAClientTakes(t *testing.T) {
 // TestNoDescriptionIsOfTheCommandLine reads every text a model gets of a tool.
 func TestNoDescriptionIsOfTheCommandLine(t *testing.T) {
 	commandLine := regexp.MustCompile(`(^|[\s(])--?[a-z]|lysctl|command line|standard (input|output)`)
-	for _, tool := range toolsOf(NounGroups(ops.Nouns(dial.New()))) {
+	for _, tool := range toolsOf(NounGroups(ops.Nouns(dial.New()), os.Getenv)) {
 		texts := []string{tool.Description}
 		for name, schema := range tool.InputSchema["properties"].(map[string]any) {
 			text, err := json.Marshal(schema)
@@ -382,7 +382,7 @@ func TestADialogShowsTheQuestionOrTheWholeCallWithoutItsSecrets(t *testing.T) {
 	} {
 		var ran []string
 		conf := &fakeConfirmer{allow: true}
-		reg := NewRegistry(NounGroups([]op.Noun{vault(&ran)}), confirming(tc.confirm...), conf, nil)
+		reg := NewRegistry(NounGroups([]op.Noun{vault(&ran)}, os.Getenv), confirming(tc.confirm...), conf, nil)
 		if _, _, err := reg.Call(t.Context(), "vault_unlock_now", json.RawMessage(tc.args)); err != nil {
 			t.Error(err)
 		}
@@ -396,7 +396,7 @@ func TestACallThatIsWrongAsksNothing(t *testing.T) {
 	for _, args := range []string{`{}`, `{"name":7}`, `{"name":"a","all":"hunter2"}`, `{"name":"a","more":"hunter2"}`, `[]`, `{`} {
 		var ran []string
 		conf, log := &fakeConfirmer{allow: true}, &logged{}
-		reg := NewRegistry(NounGroups([]op.Noun{vault(&ran)}), confirming("*"), conf, log)
+		reg := NewRegistry(NounGroups([]op.Noun{vault(&ran)}, os.Getenv), confirming("*"), conf, log)
 		if _, outcome, err := reg.Call(t.Context(), "vault_unlock_now", json.RawMessage(args)); err == nil || outcome != OutcomeError {
 			t.Errorf("%s: %s, %v", args, outcome, err)
 		}
@@ -411,7 +411,7 @@ func TestAFileOfAnOperationFollowsThePathRules(t *testing.T) {
 		var ran []string
 		settings := confirming()
 		settings.Files.Paths.Deny = []string{"/private"}
-		reg := NewRegistry(NounGroups([]op.Noun{vault(&ran)}), settings, nil, nil)
+		reg := NewRegistry(NounGroups([]op.Noun{vault(&ran)}, os.Getenv), settings, nil, nil)
 		_, outcome, err := reg.Call(WithPolicy(t.Context(), Policy{Settings: settings}), "vault_unlock_now", json.RawMessage(`{"name":"a","key_file":"`+file+`"}`))
 		if (outcome == OutcomeDenied) != denied || (err != nil) != denied || (len(ran) == 0) != denied {
 			t.Errorf("%s: %s, %v, ran %q, want it denied: %t", file, outcome, err, ran, denied)
@@ -421,7 +421,7 @@ func TestAFileOfAnOperationFollowsThePathRules(t *testing.T) {
 
 func TestAListComesInPagesAndIsReadOnceForEach(t *testing.T) {
 	var ran []string
-	reg := NewRegistry(NounGroups([]op.Noun{vault(&ran)}), confirming(), nil, nil)
+	reg := NewRegistry(NounGroups([]op.Noun{vault(&ran)}, os.Getenv), confirming(), nil, nil)
 	page := func(tool, args string) (page Page[int], err error) {
 		result, _, err := reg.Call(t.Context(), tool, json.RawMessage(args))
 		if err != nil {
@@ -456,7 +456,7 @@ func TestAListComesInPagesAndIsReadOnceForEach(t *testing.T) {
 
 func TestAResultReachesTheClientAsLysctlPrintsIt(t *testing.T) {
 	var ran []string
-	reg := NewRegistry(NounGroups([]op.Noun{vault(&ran)}), confirming(), nil, nil)
+	reg := NewRegistry(NounGroups([]op.Noun{vault(&ran)}, os.Getenv), confirming(), nil, nil)
 	result, _, err := reg.Call(t.Context(), "vault_unlock_now", json.RawMessage(`{"name":"a&b"}`))
 	if err != nil {
 		t.Fatal(err)
@@ -500,7 +500,7 @@ func TestAChangeThatOutlastsTheChatAsksEachTime(t *testing.T) {
 	} {
 		chat, asked := NewChatPermissions("chat"), &fakeConfirmer{}
 		chat.remember(tc.tool)
-		reg := NewRegistry(NounGroups([]op.Noun{config.Noun(settings.DiscardDiagnostics)}), confirming(), asked, nil)
+		reg := NewRegistry(NounGroups([]op.Noun{config.Noun(settings.DiscardDiagnostics)}, os.Getenv), confirming(), asked, nil)
 		_, outcome, err := reg.Call(WithPolicy(t.Context(), Policy{Settings: confirming(), Chat: chat}), tc.tool, json.RawMessage(tc.args))
 		if tc.asks != (asked.calls == 1) || tc.asks != (outcome == OutcomeDenied) || tc.asks != (err != nil) {
 			t.Errorf("%s %s: asked %d times and ended with %s, %v", tc.tool, tc.args, asked.calls, outcome, err)
@@ -513,7 +513,7 @@ func TestAChangeThatOutlastsTheChatAsksEachTime(t *testing.T) {
 
 func TestAClientReadsNoSecretOfTheSettings(t *testing.T) {
 	const key = "modules.weather.visual-crossing-key"
-	reg := NewRegistry(NounGroups([]op.Noun{config.Noun(settings.DiscardDiagnostics)}), confirming(), nil, nil)
+	reg := NewRegistry(NounGroups([]op.Noun{config.Noun(settings.DiscardDiagnostics)}, os.Getenv), confirming(), nil, nil)
 	call := func(tool string, args map[string]string) string {
 		t.Helper()
 		raw, err := json.Marshal(args)
@@ -540,7 +540,7 @@ func TestAClientReadsNoSecretOfTheSettings(t *testing.T) {
 }
 
 func TestAClientLearnsWhatOfItsChangeHadNoEffect(t *testing.T) {
-	reg := NewRegistry(NounGroups([]op.Noun{config.Noun(settings.DiscardDiagnostics)}), confirming(), nil, nil)
+	reg := NewRegistry(NounGroups([]op.Noun{config.Noun(settings.DiscardDiagnostics)}, os.Getenv), confirming(), nil, nil)
 	for value, tells := range map[string]bool{
 		"{dropdown-reboot-command: reboot-now, icon-override: star}": true,
 		"{icon-override: star}": false,
@@ -582,7 +582,7 @@ func TestAnOperationKnowsTheClientItRunsFor(t *testing.T) {
 				View: op.Done,
 			})}
 		}}
-		reg := NewRegistry(NounGroups([]op.Noun{noun}), confirming(), nil, nil)
+		reg := NewRegistry(NounGroups([]op.Noun{noun}, os.Getenv), confirming(), nil, nil)
 		if _, _, err := reg.Call(WithPolicy(t.Context(), Policy{Settings: confirming(), Client: given}), "demo_show", nil); err != nil || client != want {
 			t.Errorf("a client called %q is %q, %v, want %q", given, client, err, want)
 		}
@@ -607,7 +607,7 @@ func TestAPictureIsShownBesideTheRestOfItsResult(t *testing.T) {
 				View: func(slide) op.Document { return nil },
 			})}
 		}}
-		result, _, err := NewRegistry(NounGroups([]op.Noun{noun}), confirming(), nil, nil).Call(t.Context(), "deck_show", nil)
+		result, _, err := NewRegistry(NounGroups([]op.Noun{noun}, os.Getenv), confirming(), nil, nil).Call(t.Context(), "deck_show", nil)
 		if tc.err != "" {
 			if err == nil || !strings.Contains(err.Error(), tc.err) {
 				t.Errorf("%s: %v, want %s", tc.shown.Name, err, tc.err)
@@ -629,7 +629,7 @@ func TestAPictureIsShownBesideTheRestOfItsResult(t *testing.T) {
 
 func TestAClientLearnsWhatMayBeRepeated(t *testing.T) {
 	var ran []string
-	srv := NewServer(NewRegistry(append(NounGroups([]op.Noun{vault(&ran)}), testGroup("mail", "mail.list")), confirming(), nil, nil), func(string) Policy { return Policy{} })
+	srv := NewServer(NewRegistry(append(NounGroups([]op.Noun{vault(&ran)}, os.Getenv), testGroup("mail", "mail.list")), confirming(), nil, nil), func(string) Policy { return Policy{} })
 	requests, ask := io.Pipe()
 	answers, answer := io.Pipe()
 	served := make(chan error, 1)
@@ -676,7 +676,7 @@ func TestARuleForNoToolMakesEveryCallAsk(t *testing.T) {
 		settings := confirming()
 		tc.change(&settings)
 		conf, log := &fakeConfirmer{decision: dialogqueueipc.Deny}, &logged{}
-		groups := append(NounGroups([]op.Noun{vault(&ran)}), testGroup("mail", "mail.list", "mail.send"))
+		groups := append(NounGroups([]op.Noun{vault(&ran)}, os.Getenv), testGroup("mail", "mail.list", "mail.send"))
 		reg := NewRegistry(groups, settings, conf, log)
 		_, _, err := reg.Call(t.Context(), "mail.list", nil)
 		if stale := tc.rule != ""; (err != nil) != stale || (conf.calls == 1) != stale || !strings.Contains(conf.act, tc.rule) {

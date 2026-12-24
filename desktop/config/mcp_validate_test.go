@@ -8,11 +8,11 @@ import (
 func TestValidateMCPPattern(t *testing.T) {
 	for kind, entries := range map[string][]string{
 		"group":   {"secrets", "power.*", "*"},
-		"tool":    {"mail.delete", "power.*", "tray_*", "*"},
+		"tool":    {"mail_delete", "power.*", "tray_*", "*"},
 		"account": {"private", "work.*", "*"},
 		"folder":  {"Spam", "[Gmail]/Spam", "Archive.*", "*"},
 		"app":     {"org.gnome.Terminal", "org.gnome.*", "*"},
-		"confirm": {"mail.send", "power.*", "tray_*", "*"},
+		"confirm": {"mail_send", "power.*", "tray_*", "*"},
 		"path":    {"~/.ssh", "/home/me/Documents/taxes", "relative/path", "~/My Files"},
 	} {
 		for _, entry := range entries {

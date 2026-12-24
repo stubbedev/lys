@@ -110,6 +110,10 @@ type Spec[S, P, R any] struct {
 	// Confirm is the question a person answers before the operation runs,
 	// for one that loses something for good; empty for no question.
 	Confirm func(P) string
+	// Changes is the files on this computer that a run puts somewhere, writes
+	// over or takes away because its arguments name them or where they go. A
+	// folder stands for all that is in it.
+	Changes func(context.Context, S, P) ([]string, error)
 	// WaitsForUser marks an operation that ends when the person has done
 	// something, such as picking a region, so no answer is overdue.
 	WaitsForUser bool
@@ -144,6 +148,9 @@ type Operation struct {
 	Streams bool
 	// Confirms reports an operation whose calls may have a question.
 	Confirms bool
+	// ChangesFiles reports an operation whose calls tell which files they
+	// change.
+	ChangesFiles bool
 	// Public reports that a log may repeat the arguments and the result.
 	Public bool
 	// Limited reports an operation that keeps to the limits of WithLimits.
@@ -174,12 +181,21 @@ func New[S, P, R any](service Service[S], spec Spec[S, P, R]) Operation {
 	}
 	return Operation{
 		Verb: spec.Verb, Summary: spec.Summary, Help: spec.Help, Examples: spec.Examples,
-		Effect: spec.Effect, Confirms: spec.Confirm != nil, Public: spec.Public, Limited: service.limited, Returns: reflect.TypeFor[R](),
+		Effect: spec.Effect, Confirms: spec.Confirm != nil, ChangesFiles: spec.Changes != nil, Public: spec.Public, Limited: service.limited, Returns: reflect.TypeFor[R](),
 		call: func() *Call {
 			values, call := bind(service, spec.Params)
 			call.timeout = timeout
 			if spec.Confirm != nil {
 				call.question = func() string { return spec.Confirm(*values) }
+			}
+			if spec.Changes != nil {
+				call.changes = func(ctx context.Context) ([]string, error) {
+					client, err := service.dial(ctx)
+					if err != nil {
+						return nil, err
+					}
+					return spec.Changes(ctx, client, *values)
+				}
 			}
 			call.run = func(ctx context.Context) (Result, error) {
 				client, err := service.dial(ctx)

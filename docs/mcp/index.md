@@ -14,14 +14,14 @@ section of `$XDG_CONFIG_HOME/lys-shell/config.yaml` (or the file named by
 mcp:
   deny:
     groups: [secret, vault]
-    tools: [mail.delete, session_shutdown]
+    tools: [mail_delete, session_shutdown]
   mail:
     accounts: {deny: [private]}
     folders: {deny: ["[Gmail]/Spam"]}
   files:
     paths: {deny: [~/.ssh, ~/.gnupg, ~/Documents/taxes]}
   apps: {deny: [org.gnome.Terminal]}
-  confirm: [mail.send, mail.delete, files.trash, session_*, wifi_*]
+  confirm: [mail_send, mail_delete, file_trash, session_*, wifi_*]
 ```
 
 Patterns are exact names or `group.*`, and `noun_*` for the tools of a noun such
@@ -50,7 +50,7 @@ No recording or instant replay starts, goes on or is saved while a denied app ha
 window open. One that was started before is not stopped, and what the instant replay
 already holds is not looked at.
 
-`confirm` defaults to `mail.send`, `mail.delete`, `network_proxy`, `session_suspend`,
+`confirm` defaults to `mail_send`, `mail_delete`, `network_proxy`, `session_suspend`,
 `secret_get`, `vault_get` and `window_close`. A destructive tool, which loses or
 sends something for good, asks whether it is listed or not, and so does one whose
 operation has a question of its own; `confirm: []` removes the confirmation of the
@@ -63,7 +63,12 @@ Some changes of the settings last longer than the chat, so they ask each time an
 setting under `mcp`, which this policy is; `config_set` of a value that holds a
 command or a program for lys to run, such as a click action, the terminal, a launcher
 script or the command of an AI backend, at the path itself or anywhere in the section;
-and `config_reset_all`. The dialog shows the whole value.
+and `config_reset_all`. So does a tool that changes a file which holds such settings:
+`config.yaml` and `runtime.yaml` of lys-shell, the file that `LYS_MCP_CONFIG` names,
+and anything in lys-mcp's own config directory. That is `file_write` and `mail_save`
+to it, `file_copy`, `file_move` and `file_restore` onto it or onto a folder that holds
+it, and `file_move` and `file_trash` of it or of such a folder, by whatever path or
+link it is named. The dialog shows the whole call.
 
 `config_get` answers an API key as `(hidden)`, on its own and in its section, while
 `$NAME` stays. `config_set` refuses `(hidden)` as an API key, so that a section that
@@ -119,7 +124,7 @@ no tools are in `mcp/leftout.go` with the reason for each.
 
 | Group | Tools |
 | --- | --- |
-| mail | `mail.accounts`, `mail.folders`, `mail.list`, `mail.inboxes`, `mail.unread`, `mail.search`, `mail.thread`, `mail.envelope`, `mail.body`, `mail.attachment`, `mail.mark_read`, `mail.mark_unread`, `mail.flag`, `mail.archive`, `mail.move`, `mail.trash`, `mail.delete`, `mail.sync`, `mail.identities`, `mail.send`, `mail.save_draft`, `mail.draft`, `mail.resume_draft`, `mail.open`, `mail.reply`, `mail.reply_all`, `mail.forward`, `mail.compose`, `mail.drafts` |
+| mail | `mail_accounts`, `mail_folders`, `mail_identities`, `mail_sync`, `mail_sign_in`, `mail_list`, `mail_search`, `mail_thread`, `mail_show`, `mail_envelope`, `mail_display`, `mail_raw`, `mail_attachment`, `mail_save`, `mail_mark`, `mail_archive`, `mail_trash`, `mail_junk`, `mail_move`, `mail_delete`, `mail_send`, `mail_send_reply`, `mail_send_forward`, `mail_drafts`, `mail_draft`, `mail_save_draft`, `mail_compose`, `mail_open`, `mail_reply`, `mail_forward` |
 | output | `output_list`, `output_show`, `output_focus`, `output_power`, `output_primary`, `output_clear_primary`, `output_mirror`, `output_unmirror`, `output_create`, `output_remove`, `output_zoom`, `output_cast`, `output_brightness`, `output_resume_auto_brightness`, `output_night_light`, `output_preview_night_light` |
 | window | `window_list`, `window_show`, `window_icon`, `window_focus`, `window_close`, `window_minimize`, `window_restore`, `window_summon`, `window_float`, `window_fullscreen`, `window_maximize`, `window_pin`, `window_swallow`, `window_move`, `window_swap`, `window_resize`, `window_place`, `window_move_to_workspace`, `window_move_to_output`, `window_move_to_scratchpad`, `window_group`, `window_regroup`, `window_tab`, `window_lock_tabs`, `window_equalize`, `window_consume`, `window_expel`, `window_center`, `window_column_width`, `window_column_layout`, `window_set`, `window_cast` |
 | workspace | `workspace_list`, `workspace_focus`, `workspace_move_to_output`, `workspace_swap`, `workspace_arrange`, `workspace_layouts`, `workspace_set_layout`, `workspace_scratchpads`, `workspace_scratchpad`, `workspace_hide_scratchpad` |
@@ -128,7 +133,7 @@ no tools are in `mcp/leftout.go` with the reason for each.
 | media | `media_list`, `media_status`, `media_play`, `media_pause`, `media_toggle`, `media_stop`, `media_next`, `media_previous`, `media_position`, `media_shuffle`, `media_loop`, `media_use`, `media_lyrics` |
 | notification | `notification_list`, `notification_show`, `notification_status`, `notification_create`, `notification_ask`, `notification_invoke`, `notification_dismiss`, `notification_clear`, `notification_dnd` |
 | clipboard | `clipboard_list`, `clipboard_status`, `clipboard_get`, `clipboard_copy`, `clipboard_restore`, `clipboard_pin`, `clipboard_unpin`, `clipboard_remove`, `clipboard_clear` |
-| files | `files.search`, `files.read`, `files.write`, `files.list`, `files.move`, `files.copy`, `files.trash`, `files.trash_list`, `files.restore`, `files.empty_trash`, `files.reveal`, `files.open`, `files.drives`, `files.mount`, `files.unmount`, `files.eject` |
+| file | `file_search`, `file_open`, `file_reveal`, `file_list`, `file_read`, `file_write`, `file_copy`, `file_move`, `file_trash`, `file_list_trash`, `file_restore`, `file_empty_trash`, `file_list_drives`, `file_mount`, `file_unmount`, `file_eject` |
 | app | `app_list`, `app_show`, `app_start`, `app_run`, `app_openers`, `app_default`, `app_reset_default` |
 | power | `power_status`, `power_profile`, `power_limit`, `power_full`, `power_energy`, `power_paused`, `power_resume`, `power_sleeps`, `power_devices`, `power_wakers` |
 | session | `session_lock`, `session_logout`, `session_suspend`, `session_reboot`, `session_shutdown` |
@@ -165,14 +170,21 @@ runs: logind's Lock signal could not tell whether anything locked.
 ## Resources
 
 Mail exposes `mail://account/{account}`, `mail://folder/{account}/{folder}`,
-`mail://message/{id}/source`, `mail://message/{id}/body` and
-`mail://attachment/{id}/{part}`. Denied accounts and folders are absent and
-fail as unknown.
+`mail://message/{message}/source`, `mail://message/{message}/body` and
+`mail://attachment/{message}/{part}`. Reading one is a call of `mail_folders`,
+`mail_list`, `mail_raw`, `mail_show` or `mail_attachment`, and follows the rules for
+that tool: where that is denied there is no such resource, and where it asks, so does
+the resource. The accounts and folders are listed as long as `mail_folders` does not
+ask, since a client lists them when it starts.
 
 ## Bounded results and logging
 
-Results are bounded by count per tool and by bytes in the server; mail pages
-use keyset cursors. Every call is logged with the tool, its arguments and its
+Results are bounded by count per tool and by bytes in the server. The mail comes 20
+messages at a time unless `limit` says another number, and `before` goes on where a
+list ended. `file_read`, `mail_attachment`, `mail_raw` and `mail_display` answer a
+text as `text`, a picture as a picture, and other data as base64 `data`. An
+answer is cut at 256 KiB, so a longer file is read in parts with `offset` and `length`.
+Every call is logged with the tool, its arguments and its
 outcome. An operation declares whether its arguments and its result may be
 repeated; of one that does not, the log holds neither the arguments nor the text
 of an error, and a saved chat not the result either. Secrets are never logged.
@@ -181,7 +193,7 @@ of an error, and a saved chat not the result either. Secrets are never logged.
 
 Tool results are marked as untrusted content (`_meta.lys.untrusted`). Mail
 bodies are parsed by `lys-mail-body`; remote pictures are fetched only by an
-explicit `mail.body` call with `remote: true`.
+explicit `mail_display` call with `remote: true`.
 
 ## Home-manager
 
@@ -189,7 +201,7 @@ explicit `mail.body` call with `remote: true`.
 programs.lys-mcp.enable = true;
 programs.lys-mcp.settings = {
   deny.groups = [ "secret" "vault" ];
-  confirm = [ "mail.send" "mail.delete" "files.trash" "session_*" "wifi_*" ];
+  confirm = [ "mail_send" "mail_delete" "file_trash" "session_*" "wifi_*" ];
 };
 ```
 

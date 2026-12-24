@@ -2,7 +2,6 @@ package file
 
 import (
 	"context"
-	"path/filepath"
 	"slices"
 
 	"github.com/stubbedev/lys/ctl/op"
@@ -92,6 +91,20 @@ func (l limited) List(ctx context.Context, location, password string) ([]Entry, 
 	return slices.DeleteFunc(entries, func(e Entry) bool { return l.reach(e.Location) != nil }), err
 }
 
+func (l limited) Read(ctx context.Context, part Part, password string) (Read, error) {
+	if err := l.reach(part.Location); err != nil {
+		return Read{}, err
+	}
+	return l.files.Read(ctx, part, password)
+}
+
+func (l limited) Write(ctx context.Context, path, text string) error {
+	if err := l.reach(path); err != nil {
+		return err
+	}
+	return l.files.Write(ctx, path, text)
+}
+
 // transfer checks what the files take with them, where they go, and what
 // they may replace there.
 func (l limited) transfer(t Transfer) error {
@@ -101,12 +114,7 @@ func (l limited) transfer(t Transfer) error {
 	if err := l.reach(t.To); err != nil {
 		return err
 	}
-	for _, source := range t.Sources {
-		if err := l.whole(vfs.Join(t.To, filepath.Base(source))); err != nil {
-			return err
-		}
-	}
-	return nil
+	return l.whole(t.landing()...)
 }
 
 func (l limited) Copy(ctx context.Context, t Transfer) (Transferred, error) {

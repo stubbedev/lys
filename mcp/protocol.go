@@ -287,14 +287,10 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 		}
 		return out, nil
 	case "resources/list":
-		resources := s.reg.Resources(ctx, s.policyFor(""))
+		resources := s.reg.Resources(WithPolicy(ctx, s.policyFor("")))
 		list := make([]map[string]any, 0, len(resources))
 		for _, r := range resources {
-			item := map[string]any{"uri": r.URI, "name": r.Name}
-			if r.MimeType != "" {
-				item["mimeType"] = r.MimeType
-			}
-			list = append(list, item)
+			list = append(list, map[string]any{"uri": r.URI, "name": r.Name, "mimeType": r.MimeType})
 		}
 		return map[string]any{"resources": list}, nil
 	case "resources/read":
@@ -305,15 +301,11 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 			return nil, &rpcError{Code: codeInvalidParams, Message: "resources/read needs a uri"}
 		}
 		callCtx := WithPolicy(ctx, s.policyFor(""))
-		res, _, err := s.reg.ReadResource(callCtx, p.URI)
+		res, err := s.reg.ReadResource(callCtx, p.URI)
 		if err != nil {
 			return nil, resourceError(err)
 		}
-		mime := res.MimeType
-		if mime == "" {
-			mime = "text/plain"
-		}
-		contents := map[string]any{"uri": p.URI, "mimeType": mime}
+		contents := map[string]any{"uri": p.URI, "mimeType": res.MimeType}
 		if len(res.Blob) > 0 {
 			contents["blob"] = base64.StdEncoding.EncodeToString(truncateBlob(res.Blob))
 		} else {
@@ -321,14 +313,19 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 		}
 		return map[string]any{"contents": []any{contents}}, nil
 	case "resources/templates/list":
-		return map[string]any{"resourceTemplates": []any{}}, nil
+		templates := s.reg.Templates()
+		list := make([]map[string]any, len(templates))
+		for i, t := range templates {
+			list[i] = map[string]any{"uriTemplate": t.URI, "name": t.Name}
+		}
+		return map[string]any{"resourceTemplates": list}, nil
 	default:
 		return nil, &rpcError{Code: codeMethodNotFound, Message: "method not found: " + req.Method}
 	}
 }
 
 func resourceError(err error) *rpcError {
-	if _, unknown := errors.AsType[*UnknownError](err); unknown || errors.Is(err, ErrNotFound) {
+	if errors.Is(err, ErrNotFound) {
 		return &rpcError{Code: codeResourceNotFound, Message: err.Error()}
 	}
 	return &rpcError{Code: codeInternalError, Message: err.Error()}

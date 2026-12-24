@@ -37,6 +37,9 @@ type files interface {
 	Open(context.Context, []Opening) error
 	Reveal(ctx context.Context, locations []string) error
 	List(ctx context.Context, location, password string) ([]Entry, error)
+	Read(ctx context.Context, part Part, password string) (Read, error)
+	// Write puts text in place of all that the file holds.
+	Write(ctx context.Context, path, text string) error
 	Copy(context.Context, Transfer) (Transferred, error)
 	Move(context.Context, Transfer) (Transferred, error)
 	Trash(ctx context.Context, paths []string) error

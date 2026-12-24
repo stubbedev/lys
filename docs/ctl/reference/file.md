@@ -126,6 +126,74 @@ With `--json` it prints an array of objects:
 | `[].size` | integer |
 | `[].modified` | string, left out when empty |
 
+## read
+
+Print a file, on a server or a phone too. It changes nothing.
+
+```sh
+lysctl file read LOCATION [OPTION]...
+```
+
+cat does the same for a file on this computer. It is printed byte for byte. In JSON it is text, or base64 data when it is no UTF-8 text. Of a file longer than 4 MiB a part is read, which an offset and a length name; copy takes all of it. A location is a path, or as in sftp://ann@host/srv, smb://host/share, davs://host/files, ftp://host/ or mtp://1-3/ for what is elsewhere.
+
+| Argument | Meaning |
+| --- | --- |
+| `LOCATION` | The file to read |
+
+| Option | Meaning |
+| --- | --- |
+| `--length INTEGER` | The most bytes to read, all that is left unless given |
+| `--offset INTEGER` | How many bytes to skip |
+| `--password -` | The password for the server, instead of the one the file manager kept (- asks for it, or reads standard input) |
+
+```sh
+# print a file on a server
+lysctl file read sftp://ann@host/etc/motd
+# print a part of a file
+lysctl file read system.log --offset 1000 --length 500
+```
+
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `location` | string |
+| `size` | integer |
+| `next` | integer, left out when empty |
+| `text` | string, left out when empty |
+| `data` | string, left out when empty |
+
+## write
+
+Write a text to a file. What it does cannot be undone. It may ask first, and `--yes` answers yes.
+
+```sh
+lysctl file write PATH [OPTION]...
+```
+
+It takes the place of all that the file held, at once: whoever reads the file gets the old text or the new one. The folders it needs are made.
+
+| Argument | Meaning |
+| --- | --- |
+| `PATH` | The file to write |
+
+| Option | Meaning |
+| --- | --- |
+| `-t, --text STRING` | What to write (- reads standard input) |
+| `-y, --yes` | Do it without asking |
+
+```sh
+# write what another file holds
+lysctl file write notes.txt --text - < draft.txt
+```
+
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `path` | string |
+| `bytes` | integer |
+
 ## copy
 
 Copy files to or from a server, a phone or a drive. What it does cannot be undone. It may ask first, and `--yes` answers yes.

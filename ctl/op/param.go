@@ -351,3 +351,12 @@ func (f *File) UnmarshalText(text []byte) error {
 	*f = File(path)
 	return nil
 }
+
+// Strings is the values of a parameter that repeats as plain strings.
+func Strings[T ~string](values []T) []string {
+	plain := make([]string, len(values))
+	for i, value := range values {
+		plain[i] = string(value)
+	}
+	return plain
+}

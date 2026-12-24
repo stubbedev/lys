@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 func serveOne(t *testing.T, srv *Server, request string) map[string]any {
@@ -257,7 +258,7 @@ func TestToolResultTruncatesOnARuneBoundaryAndDropsStructuredContent(t *testing.
 }
 
 func TestToolResultWithOnlyAnImageHasNoEmptyText(t *testing.T) {
-	out, err := toolResult(Result{Blob: []byte{1}, MimeType: "image/png"})
+	out, err := toolResult(Result{Blob: []byte{1}, MimeType: mediatype.PNG})
 	if err != nil {
 		t.Fatal(err)
 	}

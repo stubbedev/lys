@@ -418,3 +418,60 @@ func TestWhatAProgramReadsActsOnNobody(t *testing.T) {
 		t.Error("a function was written as JSON")
 	}
 }
+
+func TestACallTellsWhichFilesItChanges(t *testing.T) {
+	changing := func(on op.Service[string], failure error) *op.Call {
+		return onlyOperation(op.New(on, op.Spec[string, op.File, op.None]{
+			Verb: "change", Effect: op.Write, View: op.Done,
+			Params: func(file *op.File) []op.Param { return []op.Param{op.Arg("file", file, "A file")} },
+			Changes: func(_ context.Context, client string, file op.File) ([]string, error) {
+				return []string{client, string(file)}, failure
+			},
+			Run: func(context.Context, string, op.File) (op.None, error) { panic("it ran") },
+		})).Call()
+	}
+	unreached := func(context.Context) (string, error) { return "", errors.New("gone") }
+	for name, tc := range map[string]struct {
+		call *op.Call
+		want string
+		err  string
+	}{
+		"told":            {changing(service(reached), nil), "[client /a/c]", ""},
+		"failed":          {changing(service(reached), errors.New("no such mail")), "", "no such mail"},
+		"no service":      {changing(service(unreached), nil), "", "gone"},
+		"changes no file": {echo().Call(), "[]", ""},
+	} {
+		if name != "changes no file" {
+			if err := tc.call.Decode([]byte(`{"file":"/a/b/../c"}`)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		paths, err := tc.call.Changes(t.Context())
+		if tc.err != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.err) {
+				t.Errorf("%s: %v, want %s", name, err, tc.err)
+			}
+			continue
+		}
+		if got := fmt.Sprint(paths); err != nil || got != tc.want {
+			t.Errorf("%s: %s, %v, want %s", name, got, err, tc.want)
+		}
+	}
+}
+
+func TestContentIsTextWhenItCanBe(t *testing.T) {
+	for data, want := range map[string]string{
+		"":         `{}`,
+		"Grüße\n":  `{"text":"Grüße\n"}`,
+		"\xff\x00": `{"data":"/wA="}`,
+	} {
+		content := op.ContentOf([]byte(data))
+		got, err := json.Marshal(content)
+		if err != nil || string(got) != want {
+			t.Errorf("%q is %s, %v, want %s", data, got, err, want)
+		}
+		if raw, ok := content.Raw()[0].(op.Raw); !ok || string(raw) != data {
+			t.Errorf("%q is printed as %q", data, raw)
+		}
+	}
+}

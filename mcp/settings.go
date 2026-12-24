@@ -79,7 +79,7 @@ func SettingsWatchPaths(getenv func(string) string) []string {
 	var paths []string
 	for _, of := range []string{ownDir, shellDir} {
 		if dir, ok := xdg.Env(getenv).ConfigDir(of); ok {
-			paths = append(paths, filepath.Join(dir, configfile.Main), filepath.Join(dir, configfile.Runtime))
+			paths = append(paths, settingsIn(dir)...)
 		}
 	}
 	return paths

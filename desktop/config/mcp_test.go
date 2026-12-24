@@ -13,7 +13,7 @@ func TestMCPConfigDefaultsAndDecode(t *testing.T) {
 	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yaml")
-	body := "mcp:\n  deny:\n    groups: [secrets]\n    tools: [mail.delete]\n  mail:\n    accounts:\n      deny: [private]\n    folders:\n      deny: [Spam]\n  files:\n    paths:\n      deny: [~/.ssh]\n  apps:\n    deny: [org.gnome.Terminal]\n  confirm: []\n"
+	body := "mcp:\n  deny:\n    groups: [secrets]\n    tools: [mail_delete]\n  mail:\n    accounts:\n      deny: [private]\n    folders:\n      deny: [Spam]\n  files:\n    paths:\n      deny: [~/.ssh]\n  apps:\n    deny: [org.gnome.Terminal]\n  confirm: []\n"
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func TestMCPConfigDefaultsAndDecode(t *testing.T) {
 	if got := cfg.MCP.Deny.Groups; len(got) != 1 || got[0] != "secrets" {
 		t.Fatalf("deny groups = %v", got)
 	}
-	if got := cfg.MCP.Deny.Tools; len(got) != 1 || got[0] != "mail.delete" {
+	if got := cfg.MCP.Deny.Tools; len(got) != 1 || got[0] != "mail_delete" {
 		t.Fatalf("deny tools = %v", got)
 	}
 	if got := cfg.MCP.Mail.Accounts.Deny; len(got) != 1 || got[0] != "private" {

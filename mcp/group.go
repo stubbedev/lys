@@ -8,7 +8,7 @@ import (
 	"github.com/stubbedev/lys/ctl/op"
 )
 
-// Result is what a tool or resource returns. Blob is binary content of
+// Result is what a tool or a resource returns. Blob is binary content of
 // type MimeType: a tool may return an image or audio blob, which reaches
 // the client as an image or audio block beside the text.
 type Result struct {
@@ -62,9 +62,13 @@ type call struct {
 	question string
 	// action tells the user what the call does.
 	action string
-	// eachTime says that the user is asked about each such call, whatever
-	// they allow for a chat.
-	eachTime bool
+	// details is the whole call without its secrets, for one that asks each
+	// time.
+	details string
+	// eachTime reports that the user is asked about each such call, whatever
+	// they allow for a chat; nil for never. A call of which it cannot be told
+	// is not made.
+	eachTime func(context.Context) (bool, error)
 	// route is the call of another tool that it amounts to, nil for none. The
 	// registry admits it under that tool's rules after this tool's own, whose
 	// effect then is the other's.
@@ -100,29 +104,9 @@ type Route struct {
 	Replaces bool
 }
 
-type Resource struct {
-	URI      string
-	Name     string
-	MimeType string
-	Account  string
-	Folder   string
-	Path     string
-	App      string
-	Read     func(context.Context) (Result, error)
-}
-
 type Group interface {
 	Name() string
 	Tools() []Tool
-	Resources() []Resource
-}
-
-type ResourceReader interface {
-	ReadResource(context.Context, string) (Result, error)
-}
-
-type ResourceLister interface {
-	ListResources(context.Context) ([]Resource, error)
 }
 
 func Schema(properties map[string]any, required ...string) map[string]any {

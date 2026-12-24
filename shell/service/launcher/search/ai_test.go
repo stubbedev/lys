@@ -1002,12 +1002,12 @@ func (f *fakeResourceProvider) streamWithResources(ctx context.Context, messages
 func TestAIChatRendersToolStepsBoundedAndSecretFree(t *testing.T) {
 	store := NewAIChatStore("", aiNow)
 	long := strings.Repeat("x", aiToolOutputMax+100)
-	toolSession := &fakeToolSession{tools: []AITool{{Name: "mail.send"}}, result: long}
+	toolSession := &fakeToolSession{tools: []AITool{{Name: "mail_send"}}, result: long}
 	tools := &fakeAITools{session: toolSession}
 	provider := &fakeAIProvider{run: func(call int, messages []AIMessage, _ []AITool, emit func(string)) (AIMessage, error) {
 		if call == 0 {
 			return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{
-				ID: "c1", Name: "mail.send", Arguments: json.RawMessage(`{"to":["a@b"],"body":"secret body text"}`),
+				ID: "c1", Name: "mail_send", Arguments: json.RawMessage(`{"to":["a@b"],"body":"secret body text"}`),
 			}}}, nil
 		}
 		emit("sent")
@@ -1018,7 +1018,7 @@ func TestAIChatRendersToolStepsBoundedAndSecretFree(t *testing.T) {
 	session := push.Level.Providers[0].(*aiChatLevel).s
 	updates := previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
 	last := updates[len(updates)-1]
-	for _, want := range []string{"mail.send", `"body":"[redacted]"`, i18n.T("launcher-ai-tool-status-succeeded"), i18n.T("launcher-ai-tool-truncated"), "sent"} {
+	for _, want := range []string{"mail_send", `"body":"[redacted]"`, i18n.T("launcher-ai-tool-status-succeeded"), i18n.T("launcher-ai-tool-truncated"), "sent"} {
 		if !strings.Contains(last, want) {
 			t.Errorf("final transcript lacks %q:\n%s", want, last)
 		}
@@ -1091,12 +1091,12 @@ func TestAIChatToolFailureKeepsReasonAndTimesOutPerTool(t *testing.T) {
 			{&mcp.ToolFailure{Outcome: mcp.OutcomeTimeout, Detail: "confirmation timed out: context deadline exceeded"}, i18n.T("launcher-ai-tool-confirm-timed-out")},
 		} {
 			store := NewAIChatStore("", aiNow)
-			toolSession := &fakeToolSession{tools: []AITool{{Name: "mail.send"}}, err: c.failure}
+			toolSession := &fakeToolSession{tools: []AITool{{Name: "mail_send"}}, err: c.failure}
 			tools := &fakeAITools{session: toolSession}
 			var modelResult string
 			provider := &fakeAIProvider{run: func(call int, messages []AIMessage, _ []AITool, emit func(string)) (AIMessage, error) {
 				if call == 0 {
-					return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "f1", Name: "mail.send", Arguments: json.RawMessage(`{}`)}}}, nil
+					return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "f1", Name: "mail_send", Arguments: json.RawMessage(`{}`)}}}, nil
 				}
 				if len(messages) > 2 {
 					modelResult = messages[2].Content
@@ -1124,7 +1124,7 @@ func TestAIChatToolFailureKeepsReasonAndTimesOutPerTool(t *testing.T) {
 
 	t.Run("a tool call times out on its own and the turn finishes", func(t *testing.T) {
 		store := NewAIChatStore("", aiNow)
-		toolSession := &fakeToolSession{tools: []AITool{{Name: "mail.list"}}}
+		toolSession := &fakeToolSession{tools: []AITool{{Name: "mail_list"}}}
 		toolSession.call = func(ctx context.Context, _ string, _ json.RawMessage) (string, error) {
 			<-ctx.Done()
 			return "", ctx.Err()
@@ -1132,7 +1132,7 @@ func TestAIChatToolFailureKeepsReasonAndTimesOutPerTool(t *testing.T) {
 		tools := &fakeAITools{session: toolSession}
 		provider := &fakeAIProvider{run: func(call int, _ []AIMessage, _ []AITool, emit func(string)) (AIMessage, error) {
 			if call == 0 {
-				return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "t1", Name: "mail.list", Arguments: json.RawMessage(`{}`)}}}, nil
+				return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "t1", Name: "mail_list", Arguments: json.RawMessage(`{}`)}}}, nil
 			}
 			emit("plain")
 			return AIMessage{Role: "assistant", Content: "plain"}, nil
@@ -1179,12 +1179,12 @@ func TestAIChatDegradesToPlainChatWhenToolsAreMissingOrCrash(t *testing.T) {
 
 	t.Run("a crashed server fails the step and reconnects next turn", func(t *testing.T) {
 		store := NewAIChatStore("", aiNow)
-		crashed := &fakeToolSession{tools: []AITool{{Name: "mail.list"}}}
+		crashed := &fakeToolSession{tools: []AITool{{Name: "mail_list"}}}
 		crashed.call = func(context.Context, string, json.RawMessage) (string, error) {
 			crashed.setDead()
 			return "", errors.New("broken pipe")
 		}
-		healthy := &fakeToolSession{tools: []AITool{{Name: "mail.list"}}, result: "ok"}
+		healthy := &fakeToolSession{tools: []AITool{{Name: "mail_list"}}, result: "ok"}
 		tools := &fakeAITools{open: func(call int) (AIToolSession, error) {
 			if call == 1 {
 				return crashed, nil
@@ -1194,12 +1194,12 @@ func TestAIChatDegradesToPlainChatWhenToolsAreMissingOrCrash(t *testing.T) {
 		provider := &fakeAIProvider{run: func(call int, _ []AIMessage, _ []AITool, emit func(string)) (AIMessage, error) {
 			switch call {
 			case 0:
-				return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "c1", Name: "mail.list", Arguments: json.RawMessage(`{}`)}}}, nil
+				return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "c1", Name: "mail_list", Arguments: json.RawMessage(`{}`)}}}, nil
 			case 1:
 				emit("first")
 				return AIMessage{Role: "assistant", Content: "first"}, nil
 			case 2:
-				return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "c2", Name: "mail.list", Arguments: json.RawMessage(`{}`)}}}, nil
+				return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "c2", Name: "mail_list", Arguments: json.RawMessage(`{}`)}}}, nil
 			default:
 				emit("second")
 				return AIMessage{Role: "assistant", Content: "second"}, nil
@@ -1218,7 +1218,7 @@ func TestAIChatDegradesToPlainChatWhenToolsAreMissingOrCrash(t *testing.T) {
 			t.Fatal("follow-up after crash did not replace the chat")
 		}
 		previewUpdates(t, loaded(t, &aiChatLevel{s: next.Level.Providers[0].(*aiChatLevel).s})[0])
-		if tools.openCount() != 2 || !slices.Equal(healthy.callNames(), []string{"mail.list"}) {
+		if tools.openCount() != 2 || !slices.Equal(healthy.callNames(), []string{"mail_list"}) {
 			t.Errorf("opens %d, healthy calls %q", tools.openCount(), healthy.callNames())
 		}
 	})
@@ -1227,7 +1227,7 @@ func TestAIChatDegradesToPlainChatWhenToolsAreMissingOrCrash(t *testing.T) {
 func TestAIChatRefreshesChangedToolsAndPassesResources(t *testing.T) {
 	store := NewAIChatStore("", aiNow)
 	toolSession := &fakeToolSession{
-		tools:     []AITool{{Name: "mail.list"}, {Name: "secrets.read"}},
+		tools:     []AITool{{Name: "mail_list"}, {Name: "secrets.read"}},
 		resources: []AIResource{{URI: "mail://account/a", Name: "mail account a", MimeType: "application/json"}},
 		result:    "listed",
 	}
@@ -1238,10 +1238,10 @@ func TestAIChatRefreshesChangedToolsAndPassesResources(t *testing.T) {
 			if len(offered) != 2 {
 				t.Errorf("first round tools = %+v", offered)
 			}
-			toolSession.setTools([]AITool{{Name: "mail.list"}})
-			return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "r1", Name: "mail.list", Arguments: json.RawMessage(`{}`)}}}, nil
+			toolSession.setTools([]AITool{{Name: "mail_list"}})
+			return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "r1", Name: "mail_list", Arguments: json.RawMessage(`{}`)}}}, nil
 		case 1:
-			if len(offered) != 1 || offered[0].Name != "mail.list" {
+			if len(offered) != 1 || offered[0].Name != "mail_list" {
 				t.Errorf("refreshed tools = %+v", offered)
 			}
 			emit("done")

@@ -28,11 +28,9 @@ func trash(on op.Service[files]) op.Operation {
 		Summary: "Put files in the trash",
 		Help:    "Each goes to the trash of the drive it is on, and restore brings it back.",
 		Params:  func(paths *[]op.File) []op.Param { return []op.Param{op.Arg("path", paths, "A file or a folder")} },
+		Changes: func(_ context.Context, _ files, paths []op.File) ([]string, error) { return op.Strings(paths), nil },
 		Run: func(ctx context.Context, f files, paths []op.File) (Paths, error) {
-			gone := Paths{Paths: make([]string, len(paths))}
-			for i, path := range paths {
-				gone.Paths[i] = string(path)
-			}
+			gone := Paths{Paths: op.Strings(paths)}
 			return gone, f.Trash(ctx, gone.Paths)
 		},
 		View: Paths.list,
@@ -75,6 +73,20 @@ func listTrash(on op.Service[files]) op.Operation {
 	})
 }
 
+func trashedCalled(ctx context.Context, f files, names []string) ([]Trashed, error) {
+	items, err := f.Trashed(ctx)
+	if err != nil {
+		return nil, err
+	}
+	found := make([]Trashed, len(names))
+	for i, name := range names {
+		if found[i], err = named.One(named.Kind{Word: "trashed file", Key: "name in the trash"}, items, name, Trashed.called); err != nil {
+			return nil, err
+		}
+	}
+	return found, nil
+}
+
 func restore(on op.Service[files]) op.Operation {
 	return op.New(on, op.Spec[files, []string, Paths]{
 		Verb: "restore", Effect: op.Write,
@@ -84,16 +96,18 @@ func restore(on op.Service[files]) op.Operation {
 			return []op.Param{op.Arg("file", names, "Its name in the trash, as list-trash shows it, or the path it had").
 				Completing(named.Completing(on, func(ctx context.Context, f files) ([]Trashed, error) { return f.Trashed(ctx) }, Trashed.candidate))}
 		},
+		Changes: func(ctx context.Context, f files, names []string) ([]string, error) {
+			found, err := trashedCalled(ctx, f, names)
+			paths := make([]string, len(found))
+			for i, item := range found {
+				paths[i] = item.Path
+			}
+			return paths, err
+		},
 		Run: func(ctx context.Context, f files, names []string) (Paths, error) {
-			items, err := f.Trashed(ctx)
+			found, err := trashedCalled(ctx, f, names)
 			if err != nil {
 				return Paths{}, err
-			}
-			found := make([]Trashed, len(names))
-			for i, name := range names {
-				if found[i], err = named.One(named.Kind{Word: "trashed file", Key: "name in the trash"}, items, name, Trashed.called); err != nil {
-					return Paths{}, err
-				}
 			}
 			var back Paths
 			for _, item := range found {

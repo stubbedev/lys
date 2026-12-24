@@ -27,7 +27,7 @@ func noun(on op.Service[files], drives op.Service[drives]) op.Noun {
 		Declare: func() []op.Operation {
 			return []op.Operation{
 				search(on), open(on), reveal(on),
-				list(on), copyTo(on), moveTo(on),
+				list(on), read(on), write(on), copyTo(on), moveTo(on),
 				trash(on), listTrash(on), restore(on), emptyTrash(on),
 				listDrives(drives), mount(drives), unmount(drives), eject(drives), watch(drives),
 			}
@@ -175,6 +175,15 @@ func (t Transferred) answer() op.Document {
 	return op.Answer(op.Text(fileCount(len(t.Files))+" to "+t.To), op.If(len(t.Skipped) > 0, op.Text(fmt.Sprintf("%d skipped", len(t.Skipped))).In(op.Warn)))
 }
 
+// landing is where the sources are in the folder they go to.
+func (t Transfer) landing() []string {
+	at := make([]string, len(t.Sources))
+	for i, source := range t.Sources {
+		at[i] = vfs.Join(t.To, vfs.Base(source))
+	}
+	return at
+}
+
 type transferParams struct {
 	Sources  []Location
 	To       Location
@@ -182,7 +191,13 @@ type transferParams struct {
 	Password op.Secret
 }
 
-func transfer(on op.Service[files], verb, summary, help string, do func(files, context.Context, Transfer) (Transferred, error)) op.Operation {
+func (p transferParams) transfer() Transfer {
+	return Transfer{Sources: op.Strings(p.Sources), To: string(p.To), Existing: p.Existing, Password: string(p.Password)}
+}
+
+// transfer declares an operation that changes the files changed of a
+// transfer, which may be elsewhere.
+func transfer(on op.Service[files], verb, summary, help string, changed func(Transfer) []string, do func(files, context.Context, Transfer) (Transferred, error)) op.Operation {
 	return op.New(on, op.Spec[files, transferParams, Transferred]{
 		Verb: verb, Effect: op.Destructive,
 		Summary: summary,
@@ -210,12 +225,11 @@ func transfer(on op.Service[files], verb, summary, help string, do func(files, c
 			}
 			return fmt.Sprintf("Replace what has the same name in %s?", p.To)
 		},
+		Changes: func(_ context.Context, _ files, p transferParams) ([]string, error) {
+			return local(changed(p.transfer())), nil
+		},
 		Run: func(ctx context.Context, f files, p transferParams) (Transferred, error) {
-			sources := make([]string, len(p.Sources))
-			for i, source := range p.Sources {
-				sources[i] = string(source)
-			}
-			return do(f, ctx, Transfer{Sources: sources, To: string(p.To), Existing: p.Existing, Password: string(p.Password)})
+			return do(f, ctx, p.transfer())
 		},
 		View: Transferred.answer,
 	})
@@ -223,10 +237,11 @@ func transfer(on op.Service[files], verb, summary, help string, do func(files, c
 
 func copyTo(on op.Service[files]) op.Operation {
 	return transfer(on, "copy", "Copy files to or from a server, a phone or a drive",
-		"cp does the same between two folders of this computer. Nothing that is there is written over unless what exists is to be replaced.", files.Copy)
+		"cp does the same between two folders of this computer. Nothing that is there is written over unless what exists is to be replaced.", Transfer.landing, files.Copy)
 }
 
 func moveTo(on op.Service[files]) op.Operation {
 	return transfer(on, "move", "Move files to or from a server, a phone or a drive",
-		"mv does the same between two folders of this computer. What cannot be renamed is copied whole before the original is removed. Nothing that is there is written over unless what exists is to be replaced.", files.Move)
+		"mv does the same between two folders of this computer. What cannot be renamed is copied whole before the original is removed. Nothing that is there is written over unless what exists is to be replaced.",
+		func(t Transfer) []string { return append(t.landing(), t.Sources...) }, files.Move)
 }

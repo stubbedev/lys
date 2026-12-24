@@ -100,47 +100,6 @@ func (r *Registry) Tools() []Tool {
 	return out
 }
 
-func (r *Registry) Resources(ctx context.Context, policy Policy) []Resource {
-	r.mu.RLock()
-	settings := r.settings
-	r.mu.RUnlock()
-	var out []Resource
-	for _, g := range r.groups {
-		if !settings.GroupAllowed(g.Name()) {
-			continue
-		}
-		resources := g.Resources()
-		if lister, ok := g.(ResourceLister); ok {
-			if more, err := lister.ListResources(ctx); err == nil {
-				resources = append(resources, more...)
-			}
-		}
-		for _, res := range resources {
-			if !resourceAllowed(policy, res) {
-				continue
-			}
-			out = append(out, res)
-		}
-	}
-	return out
-}
-
-func resourceAllowed(p Policy, res Resource) bool {
-	if res.Account != "" && !p.AccountAllowed(res.Account) {
-		return false
-	}
-	if res.Folder != "" && !p.FolderAllowed(res.Folder) {
-		return false
-	}
-	if res.Path != "" && !p.PathAllowed(res.Path) {
-		return false
-	}
-	if res.App != "" && !p.AppAllowed(res.App) {
-		return false
-	}
-	return true
-}
-
 type Outcome string
 
 const (
@@ -207,12 +166,22 @@ func (r *Registry) admit(ctx context.Context, tool string, args json.RawMessage)
 	if err := checkScopes(policy, t, args); err != nil {
 		return refuse(OutcomeDenied, t.Public.reason(err), err)
 	}
-	byItself := c.eachTime || (c.route == nil && (unheeded != "" || asks(t.Effect)))
+	var eachTime bool
+	if c.eachTime != nil {
+		if eachTime, err = c.eachTime(ctx); err != nil {
+			r.logCall(t, args, OutcomeError, t.Public.reason(err))
+			return Tool{}, call{}, OutcomeError, err
+		}
+	}
+	if eachTime && c.details != c.action {
+		c.action += "\n\n" + c.details
+	}
+	byItself := eachTime || (c.route == nil && (unheeded != "" || asks(t.Effect)))
 	if !byItself && c.question == "" && !settings.NeedsConfirm(tool) {
 		policy.AuditDecision(tool, dialogqueueipc.AllowOnce, OutcomeOK, repeated)
 		return t, c, OutcomeOK, nil
 	}
-	if !c.eachTime && policy.ChatAllowed(tool) {
+	if !eachTime && policy.ChatAllowed(tool) {
 		policy.AuditDecision(tool, dialogqueueipc.AllowChat, OutcomeOK, repeated)
 		return t, c, OutcomeOK, nil
 	}
@@ -365,41 +334,3 @@ func redactValue(key string, v any, all bool) any {
 		return v
 	}
 }
-
-func (r *Registry) ReadResource(ctx context.Context, uri string) (Result, Outcome, error) {
-	policy := PolicyOf(ctx)
-	r.mu.RLock()
-	settings := r.settings
-	r.mu.RUnlock()
-	for _, g := range r.groups {
-		if !settings.GroupAllowed(g.Name()) {
-			continue
-		}
-		for _, res := range g.Resources() {
-			if res.URI == uri {
-				if !resourceAllowed(policy, res) {
-					err := Unknown("resource", uri)
-					r.logCall(Tool{Name: "resource:" + uri}, nil, OutcomeDenied, err.Error())
-					return Result{}, OutcomeDenied, err
-				}
-				result, err := res.Read(WithPolicy(ctx, policy))
-				if err != nil {
-					return Result{}, OutcomeError, err
-				}
-				return result, OutcomeOK, nil
-			}
-		}
-		if reader, ok := g.(ResourceReader); ok {
-			result, err := reader.ReadResource(WithPolicy(ctx, policy), uri)
-			if err == nil {
-				return result, OutcomeOK, nil
-			}
-			if !errors.Is(err, ErrNotFound) {
-				return Result{}, OutcomeError, err
-			}
-		}
-	}
-	return Result{}, OutcomeError, fmt.Errorf("%w: %s", ErrNotFound, uri)
-}
-
-var ErrNotFound = errors.New("not found")

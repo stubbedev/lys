@@ -40,8 +40,8 @@ mcp:
   apps:
     deny: []
   confirm:
-    - mail.send
-    - mail.delete
+    - mail_send
+    - mail_delete
     - network_proxy
     - session_suspend
     - secret_get

@@ -31,7 +31,7 @@ func TestLauncherAIPolicyFallsBackToTheShellConfigWithoutAnMCPFile(t *testing.T)
 	if policy.Settings.ToolAllowed("files.delete") {
 		t.Error("the shell config's denied tool was allowed")
 	}
-	if !policy.Settings.NeedsConfirm("mail.send") {
+	if !policy.Settings.NeedsConfirm("mail_send") {
 		t.Error("the shell config's confirmed tool no longer needs confirmation")
 	}
 }
@@ -56,12 +56,12 @@ func TestLauncherAIPolicyLoadsTheMCPConfigFileWhenPresent(t *testing.T) {
 		}
 	}
 	cfg := config.DefaultsMCP()
-	cfg.Deny.Tools = append(cfg.Deny.Tools, "mail.delete")
+	cfg.Deny.Tools = append(cfg.Deny.Tools, "mail_delete")
 	policy := launcherAIPolicy(cfg, env, nil)
 	if policy.Settings.ToolAllowed("secrets.read") {
 		t.Error("the MCP config file's denied group was allowed")
 	}
-	if !policy.Settings.ToolAllowed("mail.delete") {
+	if !policy.Settings.ToolAllowed("mail_delete") {
 		t.Error("the shell config leaked into a policy that has an MCP config file")
 	}
 	if len(policy.Settings.ConfirmPatterns()) != 0 {

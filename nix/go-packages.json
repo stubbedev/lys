@@ -792,8 +792,7 @@
     "external": [
       "context",
       "fmt",
-      "iter",
-      "unicode/utf8"
+      "iter"
     ],
     "testImports": [
       "ctl/cli/clitest",
@@ -812,7 +811,8 @@
       "reflect",
       "slices",
       "strings",
-      "testing"
+      "testing",
+      "unicode/utf8"
     ]
   },
   "ctl/ops/config": {
@@ -856,6 +856,7 @@
       "desktop/vfs",
       "desktop/vfs/netfs",
       "desktop/vfs/passwords",
+      "lib/atomicfile",
       "lib/dbusx",
       "lib/kernfs",
       "lib/recentfiles",
@@ -870,12 +871,15 @@
       "context",
       "errors",
       "fmt",
+      "io",
+      "io/fs",
       "iter",
       "os",
       "path/filepath",
       "slices",
       "strings",
-      "time"
+      "time",
+      "unicode/utf8"
     ],
     "testImports": [
       "ctl/cli/clitest",
@@ -888,12 +892,14 @@
       "lib/shellbus/shellbustest",
       "lib/testbuild",
       "lib/testhome",
+      "lib/urischeme",
       "secrets/secretstest",
       "shell/service/udisks/udiskstest"
     ],
     "testExternal": [
       "cmp",
       "golang.org/x/crypto/ssh/knownhosts",
+      "golang.org/x/sys/unix",
       "strconv",
       "testing"
     ]
@@ -13369,6 +13375,7 @@
       "desktop/configfile",
       "desktop/desktopentry",
       "desktop/identity",
+      "lib/mediatype",
       "lib/third_party/godbus",
       "lib/xdg",
       "shell/service/dialogqueueipc",
@@ -13388,6 +13395,7 @@
       "io",
       "maps",
       "net/http",
+      "net/url",
       "os",
       "path/filepath",
       "reflect",
@@ -13402,12 +13410,16 @@
       "ctl/dial",
       "ctl/ops",
       "ctl/ops/config",
+      "ctl/ops/file",
+      "ctl/ops/mail",
       "lib/dbustest",
       "lib/dbusx",
       "lib/portaldialogs",
       "lib/shellbus/shellbustest",
       "lib/testhome",
-      "lib/waittest"
+      "lib/urischeme",
+      "lib/waittest",
+      "mail/mailapi"
     ],
     "testExternal": [
       "regexp",
@@ -13424,7 +13436,9 @@
       "ctl/ops/capture",
       "ctl/ops/clipboard",
       "ctl/ops/config",
+      "ctl/ops/file",
       "ctl/ops/launcher",
+      "ctl/ops/mail",
       "ctl/ops/media",
       "ctl/ops/network",
       "ctl/ops/notification",
@@ -13441,7 +13455,6 @@
       "ctl/ops/wm",
       "ctl/ops/workspace",
       "desktop/config",
-      "lib/third_party/godbus",
       "lib/wmipc/wmclient",
       "mcp",
       "mcp/groups"
@@ -13469,52 +13482,26 @@
     "imports": [
       "ctl/op",
       "desktop/compositor",
-      "desktop/desktopentry",
-      "desktop/filemanager",
-      "desktop/fileops",
-      "desktop/mime",
-      "desktop/mounttable",
-      "desktop/opener",
       "desktop/service/outputs",
-      "desktop/spawn",
-      "desktop/terminal",
-      "lib/third_party/godbus",
       "lib/wmipc/wmclient",
-      "lib/xdg",
-      "mail/mailapi",
-      "mcp",
-      "shell/service/fileindex",
-      "shell/service/udisks",
-      "shell/service/udisks/volumename"
+      "mcp"
     ],
     "external": [
       "context",
-      "encoding/base64",
       "encoding/json",
       "errors",
       "fmt",
-      "io",
       "maps",
-      "net/mail",
-      "net/url",
       "os",
-      "path/filepath",
       "slices",
-      "strconv",
       "strings",
-      "sync",
-      "time",
-      "unicode/utf8"
+      "sync"
     ],
     "testImports": [
       "lib/waittest",
-      "lib/wmipc",
-      "shell/service/dialogqueueipc"
+      "lib/wmipc"
     ],
     "testExternal": [
-      "bytes",
-      "reflect",
-      "regexp",
       "testing"
     ]
   },

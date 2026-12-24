@@ -13,7 +13,7 @@ import (
 
 func TestEveryToolDeclaresItsEffect(t *testing.T) {
 	seen := map[string]bool{}
-	for _, g := range desktopGroups(dial.New(), nil, nil) {
+	for _, g := range desktopGroups(dial.New()) {
 		for _, tool := range g.Tools() {
 			if seen[tool.Name] {
 				t.Errorf("tool %s is declared twice", tool.Name)
@@ -40,11 +40,18 @@ func (r *refusing) Confirm(context.Context, string, string) (dialogqueueipc.Deci
 // effect or by a default rule.
 func TestWhatAskedBeforeItWasAnOperationStillAsks(t *testing.T) {
 	asked := &refusing{}
-	reg := mcp.NewRegistry(desktopGroups(dial.New(), nil, nil), mcp.DefaultSettings(), asked, nil)
+	reg := mcp.NewRegistry(desktopGroups(dial.New()), mcp.DefaultSettings(), asked, nil)
 	for i, tool := range []struct{ before, now, args string }{
 		{"apps.run", "app_run", `{"command":["sh","-c","ls"]}`},
 		{"launcher.run", "launcher_run", `{"row":"links/quicklink:Lys"}`},
 		{"launcher.clear_history", "launcher_clear", "{}"},
+		{"files.write", "file_write", `{"path":"/tmp/a","text":"a"}`},
+		{"files.empty_trash", "file_empty_trash", "{}"},
+		{"mail.send", "mail_send", `{"to":["ann@example.org"],"text":"a"}`},
+		{"mail.delete", "mail_delete", `{"message":[1]}`},
+		{"mail.reply", "mail_send_reply", `{"message":1}`},
+		{"mail.reply_all", "mail_send_reply", `{"message":1,"all":true}`},
+		{"mail.forward", "mail_send_forward", `{"message":1,"to":["ann@example.org"]}`},
 		{"network.wifi_forget", "wifi_forget", `{"network":"Home"}`},
 		{"notifications.clear", "notification_clear", "{}"},
 		{"power.suspend", "session_suspend", "{}"},
@@ -66,7 +73,7 @@ func TestWhatAskedBeforeItWasAnOperationStillAsks(t *testing.T) {
 
 func TestEveryDefaultRuleIsForATool(t *testing.T) {
 	var tools []string
-	for _, g := range desktopGroups(dial.New(), nil, nil) {
+	for _, g := range desktopGroups(dial.New()) {
 		for _, tool := range g.Tools() {
 			tools = append(tools, tool.Name)
 		}

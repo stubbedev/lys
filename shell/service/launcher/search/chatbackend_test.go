@@ -267,36 +267,36 @@ func TestAIChatToolPolicyAppliesDenialsAndConfirmation(t *testing.T) {
 		t.Errorf("a denied tool asked for confirmation %d times", confirm.calls)
 	}
 
-	if _, err := policy.Decide(context.Background(), AIChatToolCall{Name: "mail.send", Arguments: json.RawMessage(`{"body":"secret"}`)}); err != nil {
+	if _, err := policy.Decide(context.Background(), AIChatToolCall{Name: "mail_send", Arguments: json.RawMessage(`{"body":"secret"}`)}); err != nil {
 		t.Errorf("confirmed tool refused: %v", err)
 	}
-	if confirm.calls != 1 || confirm.tool != "mail.send" || !strings.HasPrefix(confirm.action, "mail.send ") || confirm.client != identity.Name {
-		t.Errorf("confirmation = %+v, want one for mail.send with the action, asked by the shell", confirm)
+	if confirm.calls != 1 || confirm.tool != "mail_send" || !strings.HasPrefix(confirm.action, "mail_send ") || confirm.client != identity.Name {
+		t.Errorf("confirmation = %+v, want one for mail_send with the action, asked by the shell", confirm)
 	}
 
 	withoutConfirmer := &AIChatToolPolicy{Settings: settings}
-	_, err = withoutConfirmer.Decide(context.Background(), AIChatToolCall{Name: "mail.send", Arguments: json.RawMessage(`{}`)})
+	_, err = withoutConfirmer.Decide(context.Background(), AIChatToolCall{Name: "mail_send", Arguments: json.RawMessage(`{}`)})
 	failure, ok = errors.AsType[*mcp.ToolFailure](err)
 	if !ok || failure.Outcome != mcp.OutcomeDenied || !strings.Contains(failure.Detail, "no shell dialog") {
 		t.Errorf("confirm without confirmer = %v, want unavailable", err)
 	}
 
 	refusing := &AIChatToolPolicy{Settings: settings, Confirmer: &fakePolicyConfirmer{allow: false}}
-	_, err = refusing.Decide(context.Background(), AIChatToolCall{Name: "mail.send", Arguments: json.RawMessage(`{}`)})
+	_, err = refusing.Decide(context.Background(), AIChatToolCall{Name: "mail_send", Arguments: json.RawMessage(`{}`)})
 	failure, ok = errors.AsType[*mcp.ToolFailure](err)
 	if !ok || failure.Outcome != mcp.OutcomeDenied || !strings.Contains(failure.Detail, "denied by user") {
 		t.Errorf("user refusal = %v, want denied by user", err)
 	}
 
 	timingOut := &AIChatToolPolicy{Settings: settings, Confirmer: &fakePolicyConfirmer{err: context.DeadlineExceeded}}
-	_, err = timingOut.Decide(context.Background(), AIChatToolCall{Name: "mail.send", Arguments: json.RawMessage(`{}`)})
+	_, err = timingOut.Decide(context.Background(), AIChatToolCall{Name: "mail_send", Arguments: json.RawMessage(`{}`)})
 	failure, ok = errors.AsType[*mcp.ToolFailure](err)
 	if !ok || failure.Outcome != mcp.OutcomeTimeout {
 		t.Errorf("confirmation timeout = %v, want a timeout failure", err)
 	}
 
 	broken := &AIChatToolPolicy{Settings: settings, Confirmer: &fakePolicyConfirmer{err: errors.New("no dialog")}}
-	_, err = broken.Decide(context.Background(), AIChatToolCall{Name: "mail.send", Arguments: json.RawMessage(`{}`)})
+	_, err = broken.Decide(context.Background(), AIChatToolCall{Name: "mail_send", Arguments: json.RawMessage(`{}`)})
 	failure, ok = errors.AsType[*mcp.ToolFailure](err)
 	if !ok || failure.Outcome != mcp.OutcomeDenied || !strings.Contains(failure.Detail, "confirmation unavailable") {
 		t.Errorf("broken confirmer = %v, want unavailable", err)
@@ -508,7 +508,7 @@ func TestExternalChatBackendDeniesAToolThroughThePolicy(t *testing.T) {
 			return
 		}
 		writeExternalJSON(t, conn, map[string]any{
-			"type": "tool_call", "id": "c1", "name": "mail.send", "arguments": map[string]any{"to": "a@b"},
+			"type": "tool_call", "id": "c1", "name": "mail_send", "arguments": map[string]any{"to": "a@b"},
 		})
 		var decision struct {
 			Allow    bool   `json:"allow"`
@@ -563,7 +563,7 @@ func TestExternalChatBackendRemembersAllowChatAndAuditsRedactedDecisions(t *test
 		}
 		for _, id := range []string{"c1", "c2"} {
 			writeExternalJSON(t, conn, map[string]any{
-				"type": "tool_call", "id": id, "name": "mail.send",
+				"type": "tool_call", "id": id, "name": "mail_send",
 				"arguments": map[string]any{"to": "a@b", "body": "secret body"},
 			})
 			var decision struct {

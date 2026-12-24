@@ -166,7 +166,7 @@ func TestAnOperationRunsWithinTheRulesOfItsCall(t *testing.T) {
 			View: func([]string) op.Document { return nil },
 		})}
 	}}
-	reg := NewRegistry(NounGroups([]op.Noun{noun}), confirming(), nil, nil)
+	reg := NewRegistry(NounGroups([]op.Noun{noun}, os.Getenv), confirming(), nil, nil)
 	for _, tc := range []struct {
 		deny    []string
 		want    string

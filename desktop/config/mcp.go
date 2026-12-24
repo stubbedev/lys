@@ -141,8 +141,8 @@ func DefaultsMCP() MCPConfig {
 		Files: MCPFilesConfig{Paths: MCPListDeny{Deny: []string{}}},
 		Apps:  MCPListDeny{Deny: []string{}},
 		Confirm: []string{
-			"mail.send",
-			"mail.delete",
+			"mail_send",
+			"mail_delete",
 			"network_proxy",
 			"session_suspend",
 			"secret_get",

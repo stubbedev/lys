@@ -28,6 +28,31 @@ type Pictured interface {
 	Picture() (image []byte, beside any, err error)
 }
 
+// Content is what a file holds: a text, or data that is none.
+type Content struct {
+	Text string `json:"text,omitzero"`
+	Data []byte `json:"data,omitzero"`
+}
+
+// ContentHelp says of an operation how it prints a Content.
+const ContentHelp = "It is printed byte for byte. In JSON it is text, or base64 data when it is no UTF-8 text."
+
+// ContentOf is data, as a text when it is one.
+func ContentOf(data []byte) Content {
+	if utf8.Valid(data) {
+		return Content{Text: string(data)}
+	}
+	return Content{Data: data}
+}
+
+// Raw is the content byte for byte.
+func (c Content) Raw() Document {
+	if c.Data != nil {
+		return Document{Raw(c.Data)}
+	}
+	return Document{Raw(c.Text)}
+}
+
 // Clean is text without what would act on a terminal, or on the text around
 // it, rather than show: a window title or a mail's subject is somebody else's.
 func Clean(text string) string {

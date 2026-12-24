@@ -95,6 +95,10 @@ What the declaration decides:
   files. A noun that tells of any or does something to them wraps its service with
   `op.Within`, whose narrowed client leaves out what is past the limits and
   refuses it by name; `ops/mail/limits.go` is one. A run of `lysctl` has no limits.
+- **Changes** returns the files that a run puts somewhere, writes over or takes away
+  because its arguments name them or where they go; an operation that takes a file and
+  does more than to read declares it. `lys-mcp` asks each time about those that hold
+  its own policy.
 - **WaitsForUser** is for an operation that ends when a person has done
   something. Any other is given up after 25 seconds, or its **Timeout**.
 - **Parameters** are strings, booleans, numbers, `time.Duration`, `op.File`,

@@ -62,7 +62,7 @@ Print what an entry holds. It changes nothing.
 lysctl clipboard get ID [OPTION]...
 ```
 
-It is printed byte for byte, an image too. In JSON it is text, or base64 data when it is no UTF-8 text.
+It is printed byte for byte. In JSON it is text, or base64 data when it is no UTF-8 text.
 
 | Argument | Meaning |
 | --- | --- |

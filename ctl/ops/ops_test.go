@@ -81,3 +81,43 @@ func TestAnAreaIsNamed(t *testing.T) {
 		}
 	}
 }
+
+// TestAnOperationTellsWhichFilesItChanges holds every operation that takes a
+// file and does more than to read to telling which files it changes: what
+// guards a file, as the MCP server does with its policy, goes by that.
+func TestAnOperationTellsWhichFilesItChanges(t *testing.T) {
+	left := map[string]string{
+		"app start":          "hands the file to the app",
+		"file open":          "hands the file to its app",
+		"file reveal":        "shows the file",
+		"icon export":        "writes images named after their icons and nothing else",
+		"icon import":        "reads the images",
+		"login apply-config": "reads the file; what it changes belongs to the system",
+		"mail compose":       "attaches the file",
+		"mail save-draft":    "attaches the file",
+		"mail send":          "attaches the file",
+		"mail send-forward":  "attaches the file",
+		"mail send-reply":    "attaches the file",
+		"portal show-dialog": "shows the image",
+		"wallpaper cycle":    "shows the images",
+		"wallpaper set":      "shows the image",
+		"wm upgrade":         "runs the program",
+	}
+	for _, noun := range Nouns(dial.New()) {
+		for _, operation := range noun.Operations() {
+			where := strings.Join(operation.Path(), " ")
+			changes := operation.Effect != op.Read && slices.ContainsFunc(operation.Call().Params, func(p op.Param) bool { return p.Files })
+			_, excused := left[where]
+			delete(left, where)
+			switch {
+			case changes && !operation.ChangesFiles && !excused:
+				t.Errorf("%s takes a file and does not tell whether it changes it", where)
+			case excused && (operation.ChangesFiles || !changes):
+				t.Errorf("%s needs no excuse", where)
+			}
+		}
+	}
+	for where := range left {
+		t.Errorf("%s is no operation", where)
+	}
+}

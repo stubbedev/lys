@@ -384,7 +384,8 @@ With `--json` it prints an object:
 
 | JSON | Holds |
 | --- | --- |
-| `message` | string |
+| `text` | string, left out when empty |
+| `data` | string, left out when empty |
 | `remote` | array of strings |
 
 ## raw
@@ -394,6 +395,8 @@ Print a message as it was sent, headers and all. It changes nothing.
 ```sh
 lysctl mail raw MESSAGE [OPTION]...
 ```
+
+It is printed byte for byte. In JSON it is text, or base64 data when it is no UTF-8 text.
 
 | Argument | Meaning |
 | --- | --- |
@@ -408,7 +411,8 @@ With `--json` it prints an object:
 
 | JSON | Holds |
 | --- | --- |
-| `message` | string |
+| `text` | string, left out when empty |
+| `data` | string, left out when empty |
 
 ## attachment
 
@@ -417,6 +421,8 @@ Print what an attachment holds. It changes nothing.
 ```sh
 lysctl mail attachment MESSAGE PART [OPTION]...
 ```
+
+It is printed byte for byte. In JSON it is text, or base64 data when it is no UTF-8 text.
 
 | Argument | Meaning |
 | --- | --- |
@@ -432,7 +438,8 @@ With `--json` it prints an object:
 
 | JSON | Holds |
 | --- | --- |
-| `data` | string |
+| `text` | string, left out when empty |
+| `data` | string, left out when empty |
 
 ## save
 

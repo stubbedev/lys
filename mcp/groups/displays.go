@@ -49,8 +49,7 @@ type DisplaysGroup struct {
 
 func NewDisplaysGroup(svc DisplaysService) *DisplaysGroup { return &DisplaysGroup{svc: svc} }
 
-func (g *DisplaysGroup) Name() string              { return "displays" }
-func (g *DisplaysGroup) Resources() []mcp.Resource { return nil }
+func (g *DisplaysGroup) Name() string { return "displays" }
 
 func displayModes(modes []outputs.Mode) []DisplayMode {
 	out := make([]DisplayMode, len(modes))

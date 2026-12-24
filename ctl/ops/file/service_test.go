@@ -4,10 +4,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"golang.org/x/crypto/ssh/knownhosts"
+	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/ctl/cli/clitest"
 	"github.com/stubbedev/lys/ctl/dial"
@@ -23,6 +25,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/secrets/secretstest"
 	"github.com/stubbedev/lys/shell/service/mtp"
@@ -151,6 +154,75 @@ func TestCopyAndMoveKeepWhatIsThere(t *testing.T) {
 	holds(t, filepath.Join(elsewhere, "a.txt"), "new")
 }
 
+func TestRead(t *testing.T) {
+	c := newComputer(t)
+	text := c.write("a.txt", "Grüße\n")
+	c.want("Grüße\n", "read", text)
+	c.want("Grüße\n", "read", urischeme.File+text)
+	c.want(`{"location":"`+text+`","size":8,"next":2,"text":"Gr"}`+"\n", "read", text, "--length", "3", "--json")
+	c.want(`{"location":"`+text+`","size":8,"text":"üße\n"}`+"\n", "read", text, "--offset", "2", "--length", "6", "--json")
+	c.want(`{"location":"`+text+`","size":100}`+"\n", "read", text, "--offset", "100", "--json")
+	c.want(`{"location":"`+c.write("a.bin", "\xff\x00")+`","size":2,"data":"/wA="}`+"\n", "read", filepath.Join(c.home, "a.bin"), "--json")
+
+	long := c.write("long", strings.Repeat("a", longestRead)+"b")
+	c.refused(2, "read a part of that length", "read", long)
+	c.want("b", "read", long, "--offset", strconv.Itoa(longestRead))
+
+	c.refused(1, "is no file with a content of its own", "read", c.home)
+	pipe := filepath.Join(c.home, "pipe")
+	if err := unix.Mkfifo(pipe, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.refused(1, "is no file with a content of its own", "read", pipe)
+	c.refused(1, "no such file", "read", filepath.Join(c.home, "nothing"))
+}
+
+func TestWrite(t *testing.T) {
+	c := newComputer(t)
+	written := func(path string) { c.t.Helper(); c.want("3 B to "+path+"\n", "write", path, "--text", "new", "--yes") }
+	mode := func(path string, want os.FileMode) {
+		t.Helper()
+		if info, err := os.Stat(path); err != nil || info.Mode().Perm() != want {
+			t.Errorf("%s: %v, %v, want %v", path, info, err, want)
+		}
+	}
+	link := func(to, name string) string {
+		at := filepath.Join(c.home, name)
+		if err := os.Symlink(to, at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+
+	fresh := filepath.Join(c.home, "deep/er/a.txt")
+	written(fresh)
+	holds(t, fresh, "new")
+	mode(fresh, newFile)
+
+	script := c.write("script", "older and longer")
+	if err := os.Chmod(script, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	linked := link(script, "linked")
+	written(linked)
+	holds(t, script, "new")
+	mode(script, 0o755)
+	if to, err := os.Readlink(linked); err != nil || to != script {
+		t.Errorf("the link leads to %q, %v", to, err)
+	}
+
+	nowhere := filepath.Join(c.home, "nowhere")
+	dangling := link(nowhere, "dangling")
+	written(dangling)
+	holds(t, dangling, "new")
+	gone(t, nowhere)
+
+	c.refused(1, "is no file with a content of its own", "write", c.home, "--text", "a", "--yes")
+	c.refused(1, "not a directory", "write", script+"/a", "--text", "a", "--yes")
+	c.refused(2, "nobody to ask", "write", script, "--text", "a")
+	holds(t, script, "new")
+}
+
 func TestSearch(t *testing.T) {
 	c := newComputer(t)
 	tax, old := c.write("tax 2025.ods", ""), c.write("old/Tax 2024.ods", "")
@@ -170,13 +242,13 @@ func TestOpen(t *testing.T) {
 	desktop.Write(t, "data/mime/globs2", "50:image/png:*.png\n")
 	viewer, browser := desktop.Handler(t, "viewer", "image/png"), desktop.Handler(t, "browser", "x-scheme-handler/https")
 	picture := c.write("a.png", "")
-	c.want("file://"+picture+"\tviewer\nhttps://example.org\tbrowser\n", "open", picture, "https://example.org")
-	for tool, want := range map[openertest.Tool]string{viewer: "file://" + picture, browser: "https://example.org"} {
+	c.want(urischeme.File+picture+"\tviewer\nhttps://example.org\tbrowser\n", "open", picture, "https://example.org")
+	for tool, want := range map[openertest.Tool]string{viewer: urischeme.File + picture, browser: "https://example.org"} {
 		if got := strings.TrimSuffix(tool.Ran(t), "|"); got != want {
 			t.Errorf("%s ran with %q, want %q", tool.Name, got, want)
 		}
 	}
-	c.want("file://"+picture+"\tbrowser\n", "open", picture, "--app", "browser")
+	c.want(urischeme.File+picture+"\tbrowser\n", "open", picture, "--app", "browser")
 	browser.Ran(t)
 	c.refused(1, "gopher", "open", "gopher://host/")
 	c.refused(1, `no app is called "nothing"`, "open", picture, "--app", "nothing")
@@ -199,7 +271,7 @@ func TestReveal(t *testing.T) {
 	}
 	t.Cleanup(release)
 	c.want(path+"\n", "reveal", path)
-	if got, want := <-m.shown, []string{"file://" + strings.ReplaceAll(path, " ", "%20")}; !slices.Equal(got, want) {
+	if got, want := <-m.shown, []string{urischeme.File + strings.ReplaceAll(path, " ", "%20")}; !slices.Equal(got, want) {
 		t.Errorf("shown %q, want %q", got, want)
 	}
 	c.refused(1, "no such file", "reveal", path+"x")
@@ -223,6 +295,13 @@ func TestAServer(t *testing.T) {
 
 	if got := c.run(typed, "list", at, "--password", "-", "--json"); got.Status != 0 || !strings.Contains(got.Out, `"location":"`+at+`/a.txt","folder":false`) {
 		t.Errorf("list: %+v", got)
+	}
+	if got := c.run(typed, "read", at+"/a.txt", "--offset", "1", "--password", "-"); got != (clitest.Outcome{Out: "ar"}) {
+		t.Errorf("read: %+v", got)
+	}
+	c.refused(4, "give the password", "read", at+"/a.txt")
+	if got := c.run(typed, "read", at, "--password", "-"); got.Status != 1 || !strings.Contains(got.Err, "is a folder") {
+		t.Errorf("read a folder: %+v", got)
 	}
 	if got := c.run(typed, "copy", at+"/a.txt", "--to", near, "--password", "-"); got != (clitest.Outcome{Out: "1 file to " + near + "\n"}) {
 		t.Errorf("copy: %+v", got)
