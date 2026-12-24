@@ -195,8 +195,7 @@ func TestTheInputRegionWalkOverACenterBoxAllocatesNothing(t *testing.T) {
 	face := entryFace(t)
 	label := func(s string) *Label { return NewLabel(TextFace{Font: face, Px: 12}, s, Current().Text) }
 	root := NewCenterBox(label("a"), label("b"), label("c"))
-	InputRegionOf(root)
-	if n := testbuild.Mallocs(func() { InputRegionOf(root) }); n != 0 {
+	if n := testbuild.SteadyMallocs(func() { InputRegionOf(root) }); n != 0 {
 		t.Errorf("InputRegionOf over a CenterBox allocated %d objects, want none", n)
 	}
 }
