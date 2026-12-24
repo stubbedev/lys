@@ -8,9 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/fsd"
 
-	"github.com/stubbedev/lys/lib/inotify"
 	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -178,51 +177,64 @@ func TestWatchFilesAfterTheLoopIsRefused(t *testing.T) {
 }
 
 func TestAWatchReachesAsDeepAsItWasAsked(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "a", "b"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	touch(t, filepath.Join(dir, "a", "file"))
-	for depth, want := range map[watchDepth]int{watchEntries: 1, watchTree: 3} {
-		w, err := newFileWatch([]string{dir, filepath.Join(dir, "missing")}, depth)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(w.dirs) != want {
-			t.Errorf("depth %d watches %d paths, want %d", depth, len(w.dirs), want)
-		}
-		if err := w.events.Close(); err != nil {
-			t.Error(err)
-		}
+	const deep, file, missing, fresh = "a/b", "file", "missing", "new"
+	for _, tc := range []struct {
+		name  string
+		depth watchDepth
+		watch string
+		touch string
+		seen  bool
+	}{
+		{"an entry of a directory", watchEntries, "", fresh, true},
+		{"a nested entry beyond the entries", watchEntries, "", deep + "/" + fresh, false},
+		{"a watched file", watchEntries, file, file, true},
+		{"a neighbour of a watched file", watchEntries, file, fresh, false},
+		{"a path that did not exist", watchEntries, missing, missing, false},
+		{"a nested entry of a tree", watchTree, "", deep + "/" + fresh, true},
+		{"a tree that did not exist yet", watchTree, missing, missing, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(dir, deep), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			touch(t, filepath.Join(dir, file))
+			w, err := newFileWatch([]string{filepath.Join(dir, tc.watch)}, tc.depth)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = w.events.Close() })
+			touch(t, filepath.Join(dir, tc.touch))
+			if got := w.drain(); got != tc.seen {
+				t.Errorf("a change at %s seen = %t, want %t", tc.touch, got, tc.seen)
+			}
+		})
 	}
 }
 
-// Events the kernel dropped may have been anything: a change, and a
-// directory made meanwhile.
-func TestLostEventsAreAChangeAndWatchTheTreeAgain(t *testing.T) {
+func TestAWatchOfAnUnreadableDirectoryFails(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root looks up paths in any directory")
+	}
 	dir := t.TempDir()
-	w, err := newFileWatch([]string{dir}, watchTree)
-	if err != nil {
+	if err := os.Chmod(dir, 0); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = w.events.Close() })
-	sub := filepath.Join(dir, "sub")
-	if err := os.Mkdir(sub, 0o700); err != nil {
-		t.Fatal(err)
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	if _, err := newFileWatch([]string{filepath.Join(dir, "x")}, watchEntries); err == nil {
+		t.Error("a path that cannot be looked up is watched")
 	}
-	if err := w.events.Drain(func(inotify.Event) {}); err != nil {
-		t.Fatal(err)
-	}
-	touch(t, filepath.Join(sub, "unseen"))
-	if w.drain() {
-		t.Fatal("a directory whose creation was dropped is watched")
-	}
-	w.event(inotify.Event{Watch: inotify.NoDescriptor, Mask: unix.IN_Q_OVERFLOW})
-	if !w.changed {
-		t.Error("lost events are no change")
-	}
-	touch(t, filepath.Join(sub, "seen"))
-	if !w.drain() {
-		t.Error("the tree was not watched again after events were lost")
+}
+
+// Events dropped may have been anything: a change. Any other error is none.
+func TestLostEventsAreAChange(t *testing.T) {
+	for err, want := range map[error]bool{
+		fsd.ErrOverflow:                            true,
+		&fsd.DroppedErrorsError{Count: 2}:          false,
+		errors.Join(errors.New("x"), os.ErrClosed): false,
+	} {
+		if got := lost(err); got != want {
+			t.Errorf("lost(%v) = %t, want %t", err, got, want)
+		}
 	}
 }

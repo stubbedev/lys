@@ -6,18 +6,14 @@ import (
 	"io/fs"
 	"log"
 	"os"
-	"path/filepath"
-	"slices"
 
-	"golang.org/x/sys/unix"
-
-	"github.com/stubbedev/lys/lib/inotify"
+	"github.com/stubbedev/fsd"
 )
 
-// Paths watched on the application loop: a goroutine parked on the
-// runtime's poller, at the cost of neither a thread nor an eventfd, hands
-// what changed to the loop through Invoke, and waits again only after the
-// loop ran the callback.
+// Paths watched on the application loop: fsd reads the kernel's events on
+// the runtime's poller, at the cost of neither a thread nor an eventfd, and
+// a goroutine hands what changed to the loop through Invoke, and waits
+// again only after the loop ran the callback.
 
 // ErrLoopEnded refuses a watcher once the application loop is gone.
 var ErrLoopEnded = errors.New("app: the application loop has ended")
@@ -32,7 +28,8 @@ func (a *Application) WatchFiles(paths []string, fn func()) (stop func(), err er
 }
 
 // WatchTrees is WatchFiles over the whole trees of the directories at
-// paths, including directories created later.
+// paths, including directories created later. A path that does not exist
+// yet is watched for its creation.
 func (a *Application) WatchTrees(paths []string, fn func()) (stop func(), err error) {
 	return a.watch(paths, watchTree, fn)
 }
@@ -44,6 +41,26 @@ const (
 	watchEntries watchDepth = iota
 	watchTree
 )
+
+// pattern is what fsd watches for path at depth d, and false for a path
+// that is skipped.
+func (d watchDepth) pattern(path string) (string, bool, error) {
+	literal := fsd.Literal(path)
+	if d == watchTree {
+		return literal, true, nil
+	}
+	info, err := os.Stat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return "", false, nil
+	case err != nil:
+		return "", false, fmt.Errorf("app: watch %s: %w", path, err)
+	case info.IsDir():
+		return literal + "/*", true, nil
+	default:
+		return literal, true, nil
+	}
+}
 
 func (a *Application) watch(paths []string, depth watchDepth, fn func()) (stop func(), err error) {
 	w, err := newFileWatch(paths, depth)
@@ -62,9 +79,7 @@ func (a *Application) watch(paths []string, depth watchDepth, fn func()) (stop f
 	}
 	go func() {
 		defer a.watchers.remove(id)
-		if err := a.follow(w, fn); !errors.Is(err, os.ErrClosed) {
-			log.Printf("app: file changes are no longer followed: %v", err)
-		}
+		a.follow(w, fn)
 	}()
 	return halt, nil
 }
@@ -72,7 +87,7 @@ func (a *Application) watch(paths []string, depth watchDepth, fn func()) (stop f
 // follow drains w on the loop each time it has events, and calls fn there
 // when any was a change, until w is closed. It waits for the next events
 // only after the loop ran, so what happens until then is one call.
-func (a *Application) follow(w *fileWatch, fn func()) error {
+func (a *Application) follow(w *fileWatch, fn func()) {
 	ran := make(chan struct{}, 1)
 	pass := func() {
 		if w.drain() {
@@ -81,105 +96,89 @@ func (a *Application) follow(w *fileWatch, fn func()) error {
 		ran <- struct{}{}
 	}
 	for {
-		if err := w.events.Wait(); err != nil {
-			return err
+		select {
+		case _, ok := <-w.events.Events():
+			if !ok {
+				return
+			}
+			w.changed = true
+		case err, ok := <-w.events.Errors():
+			if !ok {
+				return
+			}
+			w.changed = lost(err)
 		}
 		a.Invoke(pass)
 		select {
 		case <-ran:
 		case <-a.loopEnded():
-			return os.ErrClosed
+			return
 		}
 	}
 }
 
-// fileChanges is what counts as a change.
-const fileChanges uint32 = unix.IN_CREATE | unix.IN_MODIFY | unix.IN_DELETE | unix.IN_CLOSE_WRITE |
-	unix.IN_MOVED_FROM | unix.IN_MOVED_TO | unix.IN_ATTRIB | unix.IN_DELETE_SELF | unix.IN_MOVE_SELF
-
-// fileWatch is the watches of some paths (loop-owned after start).
+// fileWatch is the watch of some paths, and whether the pass under way met
+// a change (loop-owned once handed to the loop).
 type fileWatch struct {
-	events *inotify.Watch
-	paths  []string
-	depth  watchDepth
-	dirs   map[inotify.Descriptor]string
-	// changed is whether the drain under way met a change, and take what it
-	// hands each event to, made once so that a drain allocates nothing.
+	events  *fsd.Watcher
 	changed bool
-	take    func(inotify.Event)
+	// take is what a drain hands each event to, made once so that a drain
+	// allocates nothing.
+	take func(fsd.Event)
 }
 
 func newFileWatch(paths []string, depth watchDepth) (*fileWatch, error) {
-	events, err := inotify.New()
+	patterns := make([]string, 0, len(paths))
+	for _, path := range paths {
+		pattern, ok, err := depth.pattern(path)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			patterns = append(patterns, pattern)
+		}
+	}
+	events, err := fsd.New(fsd.WithPaths(patterns...), fsd.WithKinds(fsd.Create, fsd.Modify, fsd.Delete, fsd.Attrib))
 	if err != nil {
 		return nil, fmt.Errorf("app: watch files: %w", err)
 	}
-	w := &fileWatch{events: events, paths: slices.Clone(paths), depth: depth, dirs: map[inotify.Descriptor]string{}}
-	w.take = w.event
-	w.addAll()
+	w := &fileWatch{events: events}
+	w.take = func(fsd.Event) { w.changed = true }
 	return w, nil
 }
 
-func (w *fileWatch) addAll() {
-	for _, p := range w.paths {
-		w.add(p)
-	}
-}
-
-// add watches path, and its tree when the watch reaches that deep.
-func (w *fileWatch) add(path string) {
-	if w.depth == watchEntries {
-		w.watch(path)
-		return
-	}
-	_ = filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() || p == path {
-			w.watch(p)
-		}
-		return nil
-	})
-}
-
-func (w *fileWatch) watch(path string) {
-	if wd, err := w.events.Set(path, fileChanges); err == nil {
-		w.dirs[wd] = path
-	}
-}
-
-// drain takes every queued event and reports whether any was a change. A
-// watch that was closed since has none.
+// drain takes every change recorded so far and reports whether the pass
+// met any, the one that started it included. A watch that was closed
+// since has none.
 func (w *fileWatch) drain() bool {
-	w.changed = false
-	err := w.events.Drain(w.take)
-	if errors.Is(err, os.ErrClosed) {
+	err := w.events.Flush(w.take)
+	if errors.Is(err, fsd.ErrClosed) {
+		w.changed = false
 		return false
 	}
-	if err != nil {
-		log.Printf("app: read file changes: %v", err)
-	}
-	return w.changed
-}
-
-// event notes a change, watching a directory made inside a watched tree,
-// and every directory again when events were lost.
-func (w *fileWatch) event(e inotify.Event) {
-	switch {
-	case e.Lost():
-		w.changed = true
-		w.addAll()
-	case e.Mask&unix.IN_IGNORED != 0:
-		delete(w.dirs, e.Watch)
-	case e.Mask&fileChanges != 0:
-		w.changed = true
-		if w.depth == watchTree && e.Mask&unix.IN_ISDIR != 0 && e.Mask&(unix.IN_CREATE|unix.IN_MOVED_TO) != 0 {
-			if dir, ok := w.dirs[e.Watch]; ok {
-				w.add(filepath.Join(dir, string(e.Name)))
+	changed := err != nil && lost(err) || w.changed
+	w.changed = false
+	for {
+		select {
+		case err, ok := <-w.events.Errors():
+			if !ok {
+				return false
 			}
+			changed = lost(err) || changed
+		default:
+			return changed
 		}
 	}
+}
+
+// lost reports whether err says events were dropped, which counts as a
+// change since anything may have changed, and logs any other error.
+func lost(err error) bool {
+	if errors.Is(err, fsd.ErrOverflow) {
+		return true
+	}
+	log.Printf("app: read file changes: %v", err)
+	return false
 }
 
 // loopEnded is closed once the application loop ended.

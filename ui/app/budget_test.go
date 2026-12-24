@@ -97,8 +97,8 @@ func TestAllocBudgetIconReap(t *testing.T) {
 }
 
 // TestAllocBudgetFileWatchDrain pins one readiness pass of a file
-// watch: the inotify buffer lives on the watch, so draining one
-// event's worth of writes allocates nothing.
+// watch: fsd reuses its buffers and the drain's callback is made once,
+// so draining one event's worth of writes allocates nothing.
 func TestAllocBudgetFileWatchDrain(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	path := filepath.Join(t.TempDir(), "watched")
