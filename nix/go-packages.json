@@ -13549,9 +13549,7 @@
       "ctl/ops/wm",
       "ctl/ops/workspace",
       "desktop/config",
-      "lib/wmipc/wmclient",
-      "mcp",
-      "mcp/groups"
+      "mcp"
     ],
     "external": [
       "context",
@@ -13569,33 +13567,6 @@
     "testExternal": [
       "encoding/json",
       "slices",
-      "testing"
-    ]
-  },
-  "mcp/groups": {
-    "imports": [
-      "ctl/op",
-      "desktop/compositor",
-      "desktop/service/outputs",
-      "lib/wmipc/wmclient",
-      "mcp"
-    ],
-    "external": [
-      "context",
-      "encoding/json",
-      "errors",
-      "fmt",
-      "maps",
-      "os",
-      "slices",
-      "strings",
-      "sync"
-    ],
-    "testImports": [
-      "lib/waittest",
-      "lib/wmipc"
-    ],
-    "testExternal": [
       "testing"
     ]
   },

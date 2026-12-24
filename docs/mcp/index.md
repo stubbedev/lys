@@ -135,7 +135,7 @@ no tools are in `mcp/leftout.go` with the reason for each.
 | Group | Tools |
 | --- | --- |
 | mail | `mail_accounts`, `mail_folders`, `mail_identities`, `mail_sync`, `mail_sign_in`, `mail_list`, `mail_search`, `mail_thread`, `mail_show`, `mail_envelope`, `mail_display`, `mail_raw`, `mail_attachment`, `mail_save`, `mail_mark`, `mail_archive`, `mail_trash`, `mail_junk`, `mail_move`, `mail_delete`, `mail_send`, `mail_send_reply`, `mail_send_forward`, `mail_drafts`, `mail_draft`, `mail_save_draft`, `mail_compose`, `mail_open`, `mail_reply`, `mail_forward` |
-| output | `output_list`, `output_show`, `output_focus`, `output_power`, `output_primary`, `output_clear_primary`, `output_mirror`, `output_unmirror`, `output_create`, `output_remove`, `output_zoom`, `output_cast`, `output_brightness`, `output_resume_auto_brightness`, `output_night_light`, `output_preview_night_light` |
+| output | `output_list`, `output_show`, `output_focus`, `output_power`, `output_modes`, `output_mode`, `output_scale`, `output_rotate`, `output_enable`, `output_disable`, `output_primary`, `output_clear_primary`, `output_mirror`, `output_unmirror`, `output_create`, `output_remove`, `output_zoom`, `output_cast`, `output_brightness`, `output_resume_auto_brightness`, `output_night_light`, `output_preview_night_light` |
 | window | `window_list`, `window_show`, `window_icon`, `window_focus`, `window_close`, `window_minimize`, `window_restore`, `window_summon`, `window_float`, `window_fullscreen`, `window_maximize`, `window_pin`, `window_swallow`, `window_move`, `window_swap`, `window_resize`, `window_place`, `window_move_to_workspace`, `window_move_to_output`, `window_move_to_scratchpad`, `window_group`, `window_regroup`, `window_tab`, `window_lock_tabs`, `window_equalize`, `window_consume`, `window_expel`, `window_center`, `window_column_width`, `window_column_layout`, `window_set`, `window_cast` |
 | workspace | `workspace_list`, `workspace_focus`, `workspace_move_to_output`, `workspace_swap`, `workspace_arrange`, `workspace_layouts`, `workspace_set_layout`, `workspace_scratchpads`, `workspace_scratchpad`, `workspace_hide_scratchpad` |
 | wm | `wm_status`, `wm_reload`, `wm_problems`, `wm_dismiss_notice`, `wm_dispatch`, `wm_binds`, `wm_submap`, `wm_layers`, `wm_overview`, `wm_show_desktop`, `wm_cast`, `wm_stop_cast` |
@@ -150,7 +150,6 @@ no tools are in `mcp/leftout.go` with the reason for each.
 | capture | `capture_output`, `capture_window`, `capture_screen`, `capture_text`, `capture_qr`, `capture_color`, `capture_start`, `capture_stop`, `capture_pause`, `capture_resume`, `capture_status`, `capture_replay`, `capture_save_replay` |
 | tray | `tray_list`, `tray_activate`, `tray_menu`, `tray_choose` |
 | calendar | `calendar_list`, `calendar_events`, `calendar_show`, `calendar_next`, `calendar_join` |
-| displays | `displays.list`, `displays.set_mode`, `displays.set_scale`, `displays.set_rotation`, `displays.set_enabled` |
 | network | `network_status`, `network_airplane`, `network_list`, `network_show`, `network_connect`, `network_disconnect`, `network_autoconnect`, `network_proxy`, `network_forget` |
 | wifi | `wifi_status`, `wifi_power`, `wifi_list`, `wifi_scan`, `wifi_connect`, `wifi_disconnect`, `wifi_forget` |
 | vpn | `vpn_status`, `vpn_list`, `vpn_show`, `vpn_connect`, `vpn_disconnect` |
@@ -160,8 +159,7 @@ no tools are in `mcp/leftout.go` with the reason for each.
 | system | `system_status`, `system_cpu`, `system_memory`, `system_disks` |
 | launcher | `launcher_search`, `launcher_run`, `launcher_history`, `launcher_clear` |
 
-`displays` uses wlr-output-management; `network`, `wifi` and `vpn` read and control
-NetworkManager; `secret` is the Secret Service keyring and `vault` the Bitwarden
+`network`, `wifi` and `vpn` read and control NetworkManager; `secret` is the Secret Service keyring and `vault` the Bitwarden
 vault; `config` reads the settings and overrides them; and
 `launcher` searches the running shell's launcher and runs rows by
 `<source>/<row>` id. It offers apps, system commands, links, scripts, settings

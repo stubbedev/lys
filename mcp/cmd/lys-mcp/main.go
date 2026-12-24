@@ -36,9 +36,7 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/wm"
 	"github.com/stubbedev/lys/ctl/ops/workspace"
 	shellconfig "github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/mcp"
-	"github.com/stubbedev/lys/mcp/groups"
 )
 
 type logger struct{ l *log.Logger }
@@ -101,7 +99,7 @@ func main() {
 }
 
 func desktopGroups(connections *dial.Connections) []mcp.Group {
-	operations := mcp.NounGroups([]op.Noun{
+	return mcp.NounGroups([]op.Noun{
 		app.Noun(connections), audio.Noun(connections), calendar.Noun(connections), capture.Noun(connections), clipboard.Noun(connections),
 		config.Noun(shellconfig.DiscardDiagnostics), file.Noun(connections), launcher.Noun(connections), mail.Noun(connections),
 		media.Noun(connections), network.Noun(connections),
@@ -109,7 +107,4 @@ func desktopGroups(connections *dial.Connections) []mcp.Group {
 		session.Noun(connections), system.Noun(), tray.Noun(connections), vault.Noun(connections),
 		vpn.Noun(connections), wifi.Noun(connections), window.Noun(), wm.Noun(), workspace.Noun(),
 	}, os.Getenv)
-	return append(operations,
-		groups.NewDisplaysGroup(groups.NewRealDisplays(wmclient.Session(os.Getenv))),
-	)
 }
