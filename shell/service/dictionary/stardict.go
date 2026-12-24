@@ -27,8 +27,8 @@ const (
 // info is what a StarDict .ifo file says of its dictionary.
 type info struct {
 	bookname    string
-	wordCount   uint64
-	idxFileSize uint64
+	wordCount   int
+	idxFileSize int
 	offsetBits  int
 	types       string
 }
@@ -75,14 +75,17 @@ func parseInfo(text string) (info, error) {
 		}
 		return v, nil
 	}
-	count := func(k string) (uint64, error) {
+	count := func(k string, limit int) (int, error) {
 		v, err := required(k)
 		if err != nil {
 			return 0, err
 		}
-		n, err := strconv.ParseUint(v, 10, 64)
-		if err != nil || n == 0 {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
 			return 0, fmt.Errorf("%s=%q is not a positive count", k, v)
+		}
+		if n > limit {
+			return 0, fmt.Errorf("%s=%d is past the %d allowed", k, n, limit)
 		}
 		return n, nil
 	}
@@ -97,10 +100,10 @@ func parseInfo(text string) (info, error) {
 	if ifo.bookname, err = required("bookname"); err != nil {
 		return info{}, err
 	}
-	if ifo.wordCount, err = count("wordcount"); err != nil {
+	if ifo.wordCount, err = count("wordcount", maxEntries); err != nil {
 		return info{}, err
 	}
-	if ifo.idxFileSize, err = count("idxfilesize"); err != nil {
+	if ifo.idxFileSize, err = count("idxfilesize", maxIndexBytes); err != nil {
 		return info{}, err
 	}
 	ifo.offsetBits = offsets32
@@ -129,12 +132,6 @@ func (b *Book) openStarDict(s Source) error {
 		return err
 	}
 	b.types = ifo.types
-	if ifo.idxFileSize > maxIndexBytes {
-		return fmt.Errorf("%s says its index is %d bytes, past the %d allowed", s.Info, ifo.idxFileSize, maxIndexBytes)
-	}
-	if ifo.wordCount > maxEntries {
-		return fmt.Errorf("%s says it holds %d entries, past the %d allowed", s.Info, ifo.wordCount, maxEntries)
-	}
 	raw, err := readFileCapped(s.Index, maxIndexBytes)
 	if err != nil {
 		return err
@@ -148,7 +145,7 @@ func (b *Book) openStarDict(s Source) error {
 			return err
 		}
 	}
-	if uint64(len(raw)) != ifo.idxFileSize {
+	if len(raw) != ifo.idxFileSize {
 		return fmt.Errorf("%s is %d bytes, %s says %d", s.Index, len(raw), s.Info, ifo.idxFileSize)
 	}
 	if b.index, err = parseIdx(raw, ifo); err != nil {
@@ -162,8 +159,7 @@ func (b *Book) openStarDict(s Source) error {
 // big-endian; exactly the count the .ifo gives.
 func parseIdx(raw []byte, ifo info) (index, error) {
 	offsetLen := ifo.offsetBits / 8
-	count := int(ifo.wordCount) //nolint:gosec // at most maxEntries
-	entries := newIndexBuilder(count, len(raw))
+	entries := newIndexBuilder(ifo.wordCount, len(raw))
 	for len(raw) > 0 {
 		n := entries.len() + 1
 		end := bytes.IndexByte(raw[:min(len(raw), maxHeadwordBytes+1)], 0)
@@ -188,13 +184,13 @@ func parseIdx(raw []byte, ifo info) (index, error) {
 		if e.size > maxDefinitionBytes {
 			return index{}, fmt.Errorf("entry %d, %q: a definition of %d bytes, past the %d allowed", n, e.headword, e.size, maxDefinitionBytes)
 		}
-		if n > count {
-			return index{}, fmt.Errorf("more entries than the wordcount %d", count)
+		if n > ifo.wordCount {
+			return index{}, fmt.Errorf("more entries than the wordcount %d", ifo.wordCount)
 		}
 		entries.add(e, "")
 	}
-	if entries.len() != count {
-		return index{}, fmt.Errorf("%d entries, the wordcount says %d", entries.len(), count)
+	if entries.len() != ifo.wordCount {
+		return index{}, fmt.Errorf("%d entries, the wordcount says %d", entries.len(), ifo.wordCount)
 	}
 	return entries.index(), nil
 }

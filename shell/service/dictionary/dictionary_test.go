@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"hash/crc32"
 	"os"
 	"path/filepath"
@@ -428,6 +429,18 @@ func TestStarDictRefusesBadFiles(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if _, err := Open(starDictFixture(t, t.TempDir(), "book", entries, o)); err == nil {
 				t.Error("it opened")
+			}
+		})
+	}
+	for name, counts := range map[string][2]int{
+		"wordcount":   {maxEntries + 1, 10},
+		"idxfilesize": {1, maxIndexBytes + 1},
+	} {
+		t.Run(name+" past what is allowed", func(t *testing.T) {
+			ifo := fmt.Sprintf("%swordcount=%d\nidxfilesize=%d\n", header, counts[0], counts[1])
+			_, err := Open(starDictFixture(t, t.TempDir(), "book", entries, starDictOptions{ifo: ifo}))
+			if err == nil || !strings.Contains(err.Error(), name) || !strings.Contains(err.Error(), "allowed") {
+				t.Errorf("%v, want %s refused by its limit", err, name)
 			}
 		})
 	}
