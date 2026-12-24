@@ -235,7 +235,7 @@ func (g ground) under(st *onerender.Style) ground {
 func over(c onerender.Color, paper RGB) RGB {
 	mix := func(c float32, paper uint8, a float32) uint8 {
 		v := float32(c*a) + float32(float32(paper)/255*(1-a))
-		return uint8(min(max(v, 0), 1)*255 + 0.5)
+		return uint8(float32(min(max(v, 0), 1)*255) + 0.5)
 	}
 	return RGB{R: mix(c.R, paper.R, c.A), G: mix(c.G, paper.G, c.A), B: mix(c.B, paper.B, c.A)}
 }
@@ -384,7 +384,9 @@ func contrast(a, b RGB) float64 { return colorformat.RGB(a).Contrast(colorformat
 
 // fit is colour, moved in lightness alone until it has the contrast on the
 // paper that it had on the one it was chosen for, or as much as the theme's
-// ink has. One that hid its text there hides it here.
+// ink has: a grey, that is. The stronger its hue the closer to what reads
+// alone, for a red to stay red and not turn pink. One that hid its text there
+// hides it here.
 func (c *coloring) fit(colour RGB) RGB {
 	if fitted, ok := c.fits[colour]; ok {
 		return fitted
@@ -396,11 +398,25 @@ func (c *coloring) fit(colour RGB) RGB {
 	fitted := colour
 	if want < hiddenContrast {
 		fitted = c.paper
-	} else if want = min(want, contrast(c.ink, c.paper)); contrast(colour, c.paper) < want*keptContrast {
+	} else if want = colourful(colour, min(want, contrast(c.ink, c.paper))); contrast(colour, c.paper) < want*keptContrast {
 		fitted = c.lit(colour, want)
 	}
 	c.fits[colour] = fitted
 	return fitted
+}
+
+// readContrast is the contrast text reads at, a little above the 4.5 that
+// WCAG 2.x asks, and strongChroma the Oklab chroma from which a colour is
+// asked for no more.
+const (
+	readContrast = 5.0
+	strongChroma = 0.1
+)
+
+// colourful is the contrast asked of colour where a grey is asked for grey.
+func colourful(colour RGB, grey float64) float64 {
+	_, chroma, _ := colorformat.RGB(colour).OKLCH()
+	return grey - float64(max(grey-readContrast, 0)*min(chroma/strongChroma, 1))
 }
 
 // lit is the colour of colour's hue nearest to it in lightness, on the ink's

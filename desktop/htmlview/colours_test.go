@@ -87,6 +87,18 @@ func TestAColourMovedToReadKeepsItsHueAndOneThatReadsStaysAsWritten(t *testing.T
 	}
 }
 
+func TestAStrongColourMovesNoFurtherThanItReads(t *testing.T) {
+	for _, written := range []string{"#800000", "#0000ee", "#006400"} {
+		d := prepareIn(t, darkTheme, `<p id="x" style="color:`+written+`">x</p><p id="grey" style="color:#222">x</p>`)
+		if got := contrast(inkOf(t, d, "x"), darkTheme.Paper); got < readable || got > readContrast+0.5 {
+			t.Errorf("%s has a contrast of %.1f, want %v and little more", written, got, readContrast)
+		}
+		if got, ink := contrast(inkOf(t, d, "grey"), darkTheme.Paper), contrast(darkTheme.Ink, darkTheme.Paper); got < ink*keptContrast {
+			t.Errorf("near-black text has a contrast of %.1f, want the ink's %.1f", got, ink)
+		}
+	}
+}
+
 func TestTextHiddenInTheColourOfItsPaperStaysHidden(t *testing.T) {
 	for name, look := range map[string]Look{"dark": darkTheme, "light": lightTheme, "black": blackTheme} {
 		d := prepareIn(t, look, `<p id="hidden" style="color:#ffffff">x</p><p id="x" style="color:#000">x</p>`)
