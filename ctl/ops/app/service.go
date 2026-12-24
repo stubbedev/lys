@@ -36,7 +36,7 @@ func onDesktopEntries(c *dial.Connections) op.Service[apps] {
 	session := dial.Session(c, dial.Identity{}, func(conn *dbus.Conn) *dbus.Conn { return conn })
 	return op.Service[apps]{
 		Dial: func(context.Context) (apps, error) {
-			return service{Apps: launch.New(), session: session.Dial}, nil
+			return service{Apps: launch.On(session.Dial), session: session.Dial}, nil
 		},
 	}
 }
@@ -138,7 +138,7 @@ func (s service) ResetDefault(ctx context.Context, kind string) (Default, error)
 	if err := s.Resolver().ResetDefaults(ctx, store, []string{mimeType}); err != nil {
 		return Default{}, err
 	}
-	s.Apps = launch.New()
+	s.Apps = launch.On(s.session)
 	return currentDefault(ctx, s, mimeType)
 }
 

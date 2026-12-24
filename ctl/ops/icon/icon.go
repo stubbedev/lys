@@ -9,12 +9,13 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/icons/iconsearch"
 )
 
-func Noun() op.Noun { return noun(onDirectory()) }
+func Noun(c *dial.Connections) op.Noun { return noun(onDirectory(c)) }
 
 func noun(on op.Service[library]) op.Noun {
 	return op.Noun{

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/ctl/cli/clitest"
+	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/opstest"
 	"github.com/stubbedev/lys/desktop/icons"
@@ -77,7 +78,7 @@ func (d desk) write(name, content string) string {
 func (d desk) noun() op.Noun {
 	return noun(op.Service[library]{Name: "the icons", Dial: func(context.Context) (library, error) {
 		manager, err := icons.NewManager(d.cdn.Client())
-		return directory{manager}, err
+		return directory{Manager: manager}, err
 	}})
 }
 
@@ -211,14 +212,20 @@ func TestCompletions(t *testing.T) {
 	}
 }
 
+func connections(t *testing.T) *dial.Connections {
+	c := dial.New()
+	t.Cleanup(func() { _ = c.Close() })
+	return c
+}
+
 func TestOpenGivesTheDirectoryToTheFileManager(t *testing.T) {
 	desktop := openertest.New(t)
-	if got := clitest.Run(Noun(), "icon", "open"); got.Status != 1 || !strings.Contains(got.Err, "inode/directory") {
+	if got := clitest.Run(Noun(connections(t)), "icon", "open"); got.Status != 1 || !strings.Contains(got.Err, "inode/directory") {
 		t.Errorf("without a file manager: got %+v", got)
 	}
 	manager := desktop.Handler(t, "files", "inode/directory")
 	base := filepath.Join(desktop.Root, "data", identity.Name, "icons")
-	if got := clitest.Run(Noun(), "icon", "open"); got != (clitest.Outcome{Out: base + "\topened\n"}) {
+	if got := clitest.Run(Noun(connections(t)), "icon", "open"); got != (clitest.Outcome{Out: base + "\topened\n"}) {
 		t.Errorf("got %+v", got)
 	}
 	if got := manager.Ran(t); got != fileuri.FromPath(base)+"|" {

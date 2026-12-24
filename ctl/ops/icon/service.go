@@ -5,15 +5,12 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/ctl/ops/internal/launch"
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/icons"
-	"github.com/stubbedev/lys/desktop/mime"
-	"github.com/stubbedev/lys/desktop/opener"
-	"github.com/stubbedev/lys/desktop/spawn"
-	"github.com/stubbedev/lys/desktop/terminal"
-	"github.com/stubbedev/lys/lib/xdg"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
 type library interface {
@@ -30,7 +27,7 @@ type library interface {
 	Open() error
 }
 
-func onDirectory() op.Service[library] {
+func onDirectory(c *dial.Connections) op.Service[library] {
 	return op.Service[library]{
 		Name: "the icons",
 		Dial: func(context.Context) (library, error) {
@@ -38,12 +35,16 @@ func onDirectory() op.Service[library] {
 			if err != nil {
 				return nil, err
 			}
-			return directory{manager}, nil
+			return directory{manager, c.SessionBus}, nil
 		},
 	}
 }
 
-type directory struct{ *icons.Manager }
+type directory struct {
+	*icons.Manager
+
+	session func(context.Context) (*dbus.Conn, error)
+}
 
 func (d directory) Wanted() ([]icons.MissingIcon, error) {
 	user, err := config.LoadUser(os.Getenv, config.StderrDiagnostics)
@@ -61,11 +62,5 @@ func (d directory) Open() error {
 	if err := d.Registry().EnsureSetup(); err != nil {
 		return err
 	}
-	apps := opener.Scan(xdg.OS, mime.Load(xdg.OS.DataSearchPath()))
-	spawner := spawn.New()
-	defer spawner.Settle()
-	return apps.Open(d.Registry().BasePath(), desktopentry.LaunchContext{
-		Spawner:  spawner,
-		Terminal: func() (string, error) { return terminal.Detect("", os.Getenv) },
-	})
+	return launch.On(d.session).OpenFolder(d.Registry().BasePath())
 }

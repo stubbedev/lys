@@ -959,16 +959,13 @@
   },
   "ctl/ops/icon": {
     "imports": [
+      "ctl/dial",
       "ctl/op",
+      "ctl/ops/internal/launch",
       "desktop/config",
-      "desktop/desktopentry",
       "desktop/icons",
       "desktop/icons/iconsearch",
-      "desktop/mime",
-      "desktop/opener",
-      "desktop/spawn",
-      "desktop/terminal",
-      "lib/xdg"
+      "lib/third_party/godbus"
     ],
     "external": [
       "context",
@@ -987,7 +984,8 @@
       "desktop/opener/openertest",
       "lib/fileuri",
       "lib/testbuild",
-      "lib/testhome"
+      "lib/testhome",
+      "lib/xdg"
     ],
     "testExternal": [
       "path/filepath",
@@ -1124,9 +1122,11 @@
       "desktop/spawn",
       "desktop/terminal",
       "lib/fileuri",
+      "lib/third_party/godbus",
       "lib/xdg"
     ],
     "external": [
+      "context",
       "errors",
       "os",
       "os/exec",

@@ -545,7 +545,7 @@ var ErrNoSpawner = errors.New("no spawner to start it")
 // terminal for a Terminal=true entry.
 func (a App) Launch(ctx LaunchContext) error {
 	if a.dbusActivatable() {
-		err := a.activate("Activate", nil, ctx.ActivationToken)
+		err := a.activate("Activate", nil, ctx)
 		if err == nil {
 			return nil
 		}
@@ -579,7 +579,7 @@ func (a App) OpenAll(uris []string, ctx LaunchContext) error {
 		return fmt.Errorf("desktopentry: %s: nothing to open", a.ID)
 	}
 	if a.dbusActivatable() {
-		err := a.activate("Open", []any{uris}, ctx.ActivationToken)
+		err := a.activate("Open", []any{uris}, ctx)
 		if err == nil {
 			return nil
 		}
@@ -653,7 +653,7 @@ func (a App) LaunchAction(action string, ctx LaunchContext) error {
 	}
 	execLine, _ := a.file.String(group, "Exec")
 	if a.dbusActivatable() {
-		err := a.activate("ActivateAction", []any{action, []dbus.Variant{}}, ctx.ActivationToken)
+		err := a.activate("ActivateAction", []any{action, []dbus.Variant{}}, ctx)
 		if err == nil {
 			return nil
 		}
@@ -694,25 +694,28 @@ func (a App) run(argv []string, ctx LaunchContext) error {
 var errNotActivatable = errors.New("desktopentry: desktop id is not a D-Bus name")
 
 // activate calls org.freedesktop.Application on the entry's bus name,
-// the desktop id without .desktop (the D-Bus activation spec), handing
-// it the activation token in the platform data.
-func (a App) activate(method string, args []any, activationToken string) error {
+// the desktop id without .desktop (the D-Bus activation spec), on the
+// session bus connection of launch's Spawner, handing it launch's
+// activation token in the platform data.
+func (a App) activate(method string, args []any, launch LaunchContext) error {
 	name, ok := strings.CutSuffix(a.ID, ".desktop")
 	if !ok || !strings.Contains(name, ".") {
 		return errNotActivatable
 	}
-	conn, err := dbus.ConnectSessionBus()
+	if launch.Spawner == nil {
+		return fmt.Errorf("desktopentry: activate %s: %w", a.ID, ErrNoSpawner)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, err := launch.Spawner.SessionBus(ctx)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = conn.Close() }()
 	path := dbus.ObjectPath("/" + strings.ReplaceAll(strings.ReplaceAll(name, ".", "/"), "-", "_"))
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
 	platform := map[string]dbus.Variant{}
-	if activationToken != "" {
-		platform["activation-token"] = dbus.MakeVariant(activationToken)
-		platform["desktop-startup-id"] = dbus.MakeVariant(activationToken)
+	if token := launch.ActivationToken; token != "" {
+		platform["activation-token"] = dbus.MakeVariant(token)
+		platform["desktop-startup-id"] = dbus.MakeVariant(token)
 	}
 	call := append(args, platform)
 	return conn.Object(name, path).CallWithContext(ctx, "org.freedesktop.Application."+method, 0, call...).Err

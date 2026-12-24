@@ -4,6 +4,7 @@
 package launch
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -16,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/terminal"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -44,13 +46,14 @@ type Apps struct {
 	spawner  *spawn.Spawner
 }
 
-// New is the applications of the user, read when the first is asked for.
-func New() Apps {
+// On is the applications of the user, read when the first is asked for.
+// Starting one asks on the connection that session gives.
+func On(session func(context.Context) (*dbus.Conn, error)) Apps {
 	files := mime.Load(xdg.OS.DataSearchPath())
 	return Apps{
 		Files:    files,
 		resolver: sync.OnceValue(func() opener.Resolver { return opener.Scan(xdg.OS, files) }),
-		spawner:  spawn.New(),
+		spawner:  spawn.On(session),
 	}
 }
 
@@ -79,6 +82,12 @@ func (a Apps) Opener(target Target) (desktopentry.App, error) {
 	}
 	app, _, err := a.resolver().Handler(parsed)
 	return app, err
+}
+
+// OpenFolder shows the folder at path in the file manager.
+func (a Apps) OpenFolder(path string) error {
+	defer a.spawner.Settle()
+	return a.resolver().Open(path, a.context())
 }
 
 // Launch starts app, on targets when there are any.

@@ -1,7 +1,9 @@
 package desktopentry
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -15,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/posixlocale"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -414,6 +417,60 @@ func TestLaunchRunsTheExecDetached(t *testing.T) {
 		data, err := os.ReadFile(marker)
 		return err == nil && string(data) == path+"\n"
 	}, "the launched app to record its desktop file")
+}
+
+// activated is an app that the session bus starts, recording what asks it to.
+type activated struct {
+	asked  []string
+	sender dbus.Sender
+}
+
+func (a *activated) record(sender dbus.Sender, what string) *dbus.Error {
+	a.asked, a.sender = append(a.asked, what), sender
+	return nil
+}
+
+func (a *activated) Activate(sender dbus.Sender, platform map[string]dbus.Variant) *dbus.Error {
+	return a.record(sender, fmt.Sprint("activate ", platform["activation-token"].Value()))
+}
+
+func (a *activated) Open(sender dbus.Sender, uris []string, _ map[string]dbus.Variant) *dbus.Error {
+	return a.record(sender, fmt.Sprint("open ", uris))
+}
+
+func (a *activated) ActivateAction(sender dbus.Sender, action string, _ []dbus.Variant, _ map[string]dbus.Variant) *dbus.Error {
+	return a.record(sender, "action "+action)
+}
+
+func TestAnActivatedAppIsAskedOnTheSpawnersConnection(t *testing.T) {
+	bus := dbustest.Start(t)
+	app, owner := &activated{}, bus.Conn(t)
+	if err := owner.Export(app, "/org/example/Mark", "org.freedesktop.Application"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.RequestName("org.example.Mark", dbus.NameFlagDoNotQueue); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	write(t, dir, "org.example.Mark.desktop", "[Desktop Entry]\nType=Application\nName=Mark\nDBusActivatable=true\nActions=new;\n\n[Desktop Action new]\nName=New\n")
+	a, ok := FindApp([]string{dir}, "org.example.Mark.desktop", nil)
+	if !ok {
+		t.Fatal("fixture app not found")
+	}
+	given := bus.Conn(t)
+	launch := LaunchContext{
+		Spawner:         spawn.On(func(context.Context) (*dbus.Conn, error) { return given, nil }),
+		ActivationToken: "tok",
+	}
+	if err := errors.Join(a.Launch(launch), a.OpenAll([]string{"file:///a"}, launch), a.LaunchAction("new", launch)); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"activate tok", "open [file:///a]", "action new"}; !slices.Equal(app.asked, want) || app.sender != dbus.Sender(given.Names()[0]) {
+		t.Errorf("%s asked %q, want %s to ask %q", app.sender, app.asked, given.Names()[0], want)
+	}
+	if err := a.Launch(LaunchContext{}); !errors.Is(err, ErrNoSpawner) || len(app.asked) != 3 {
+		t.Errorf("without a spawner: %v, asked %q", err, app.asked)
+	}
 }
 
 // A Terminal=true entry launches inside the context's terminal as

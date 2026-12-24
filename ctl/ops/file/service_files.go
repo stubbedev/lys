@@ -106,7 +106,7 @@ func (s filesService) Search(ctx context.Context, q Query) ([]Found, error) {
 }
 
 func (s filesService) Openings(_ context.Context, targets []launch.Target, name string) ([]Opening, error) {
-	apps := launch.New()
+	apps := launch.On(s.session)
 	with := apps.Opener
 	if name != "" {
 		app, err := apps.Find(name)
@@ -136,7 +136,7 @@ func (s filesService) Open(_ context.Context, openings []Opening) error {
 		}
 		each[o.App.ID] = append(each[o.App.ID], o.Target)
 	}
-	apps := launch.New()
+	apps := launch.On(s.session)
 	for _, app := range order {
 		if err := apps.Launch(app, each[app.ID]); err != nil {
 			return err

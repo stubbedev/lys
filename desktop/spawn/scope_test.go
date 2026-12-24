@@ -272,6 +272,40 @@ func TestScopeMoverOpensItsOwnConnectionOnceTheGivenOneCloses(t *testing.T) {
 	}
 }
 
+func TestASpawnerAsksOnTheConnectionThatItsProcessGives(t *testing.T) {
+	m := &fakeManager{scopes: map[string]map[string]dbus.Variant{}}
+	onBus(t, m)
+	given := dbustest.SessionConn(t)
+	s := On(func(context.Context) (*dbus.Conn, error) { return given, nil })
+	running(t, s, "first")
+	running(t, s, "second")
+	m.mu.Lock()
+	senders := slices.Collect(maps.Keys(m.senders))
+	m.mu.Unlock()
+	if want := []dbus.Sender{dbus.Sender(given.Names()[0])}; !slices.Equal(senders, want) {
+		t.Errorf("the scopes were asked for by %v, want only the given connection %v", senders, want)
+	}
+	if !given.Connected() {
+		t.Error("the spawner closed a connection that is not its own")
+	}
+}
+
+func TestASpawnerWhoseProcessHasNoConnectionJustStarts(t *testing.T) {
+	m := &fakeManager{scopes: map[string]map[string]dbus.Variant{}}
+	onBus(t, m)
+	none := errors.New("no bus")
+	s := On(func(context.Context) (*dbus.Conn, error) { return nil, none })
+	if cmd := running(t, s, "app"); !alive(cmd.Process.Pid) {
+		t.Error("the app does not run")
+	}
+	if _, err := s.SessionBus(t.Context()); !errors.Is(err, none) {
+		t.Errorf("the connection fails with %v, want %v", err, none)
+	}
+	if len(m.senders) != 0 {
+		t.Errorf("the scope was asked for by %v", m.senders)
+	}
+}
+
 func TestScopeName(t *testing.T) {
 	for _, c := range []struct {
 		launcher, name string

@@ -58,7 +58,7 @@ func Nouns(c *dial.Connections) []op.Noun {
 		config.Noun(settings.StderrDiagnostics),
 		file.Noun(c),
 		focus.Noun(c),
-		icon.Noun(),
+		icon.Noun(c),
 		idle.Noun(c),
 		input.Noun(),
 		launcher.Noun(c),

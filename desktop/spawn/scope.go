@@ -33,6 +33,12 @@ type Spawner struct{ scopes *scopeMover }
 // their own when first needed (MoveScopesOn hands it one instead).
 func New() *Spawner { return &Spawner{scopes: &scopeMover{timeout: scopeTimeout}} }
 
+// On is a Spawner for a process that has a session bus connection, or makes
+// one when it is first needed: session gives it, and it stays the caller's.
+func On(session func(context.Context) (*dbus.Conn, error)) *Spawner {
+	return &Spawner{scopes: &scopeMover{timeout: scopeTimeout, given: session}}
+}
+
 // Slice is the systemd user slice a scope runs under: AppSlice for the
 // user's applications, SessionSlice for the session's own components.
 type Slice uint8
@@ -96,8 +102,12 @@ func (s *Spawner) Settle() { s.scopes.moves.Wait() }
 // move opens one.
 func (s *Spawner) MoveScopesOn(conn *dbus.Conn) { s.scopes.use(conn) }
 
+// SessionBus is the connection that the scope moves ask on.
+func (s *Spawner) SessionBus(ctx context.Context) (*dbus.Conn, error) { return s.scopes.session(ctx) }
+
 type scopeMover struct {
 	timeout time.Duration
+	given   func(context.Context) (*dbus.Conn, error)
 	moves   sync.WaitGroup
 
 	mu      sync.Mutex
@@ -133,6 +143,9 @@ func (s *scopeMover) move(sc Scope) error {
 }
 
 func (s *scopeMover) session(ctx context.Context) (*dbus.Conn, error) {
+	if s.given != nil {
+		return s.given(ctx)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.conn != nil && s.conn.Connected() {

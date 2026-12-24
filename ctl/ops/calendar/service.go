@@ -30,11 +30,14 @@ type agenda interface {
 
 func onCalendar1(c *dial.Connections) op.Service[agenda] {
 	return dial.Session(c, dial.Identity{Name: "the calendar service", Provider: identity.Name},
-		func(conn *dbus.Conn) agenda { return service{calendaripc.NewClient(conn)} })
+		func(conn *dbus.Conn) agenda { return service{calendaripc.NewClient(conn), c.SessionBus} })
 }
 
 // service is the calendars over Calendar1.
-type service struct{ calendars *calendaripc.Client }
+type service struct {
+	calendars *calendaripc.Client
+	session   func(context.Context) (*dbus.Conn, error)
+}
 
 func (service) Now() time.Time { return time.Now() }
 
@@ -70,8 +73,8 @@ func (s service) Between(ctx context.Context, from, until time.Time) ([]Event, e
 	return events, nil
 }
 
-func (service) Open(link string) error {
-	apps, target := launch.New(), launch.Target(link)
+func (s service) Open(link string) error {
+	apps, target := launch.On(s.session), launch.Target(link)
 	browser, err := apps.Opener(target)
 	if err != nil {
 		return err
