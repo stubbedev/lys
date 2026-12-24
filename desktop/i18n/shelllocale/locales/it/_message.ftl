@@ -1,0 +1,5 @@
+## Over a mail message: what its reader should know
+message-notice-encrypted = Questo messaggio è cifrato e non può essere letto qui
+message-notice-signed = Questo messaggio è firmato; la firma non viene verificata
+message-notice-cut = Questo messaggio continua; viene mostrato solo l’inizio
+message-notice-empty = Questo messaggio non ha testo

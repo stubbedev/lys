@@ -69,7 +69,10 @@ as its alternative text, as do those past the 200 megapixels the pictures of one
 message web and mail addresses are links, each quote has a bar beside it, the
 signature is dimmed, and diffs, tables and drawings in characters are set in
 the monospace font; lines its sender's program broke (`format=flowed`) are
-joined.
+joined. A message forwarded within one shows below it, under its subject,
+people and date, and a `winmail.dat` lists the files in it. A line over the
+message says when it is encrypted, signed (the signature is not checked), longer
+than what is shown, or empty.
 
 A message is drawn on the theme's paper. One that colours its text but has no
 backgrounds of its own is too: a colour that would not read there is made

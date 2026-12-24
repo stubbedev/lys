@@ -155,7 +155,8 @@ func Show(raw []byte, resources []Resource) (Display, error) {
 	}
 	d.field("MIME-Version", "1.0")
 	text := mime.FormatMediaType(mediatype.Text, map[string]string{"charset": "utf-8"})
-	if !slices.ContainsFunc(w.content.rich, func(b block) bool { return b.isHTML() || b.isPicture() }) {
+	writeNotices(d, w.notices)
+	if !slices.ContainsFunc(w.content.rich, func(b block) bool { return !b.isText() }) {
 		d.field("Content-Type", text)
 		d.field("Content-Transfer-Encoding", "base64")
 		d.buf.WriteString("\r\n")

@@ -66,6 +66,10 @@ type walker struct {
 	undrawn  []block
 	// files are the parts listed as attachments though they are drawn.
 	files map[string]bool
+	// status is what a report says for programs, shown where it says nothing
+	// for people.
+	status  content
+	notices []Notice
 	// base is the location of the message's HTML.
 	base      string
 	parts     int
@@ -107,7 +111,7 @@ func utf8Text(declared structured, b []byte) []byte {
 // rejoined is text of the type declared, with the lines joined that its
 // sender's program broke, where it says it did.
 func rejoined(declared structured, text []byte) []byte {
-	if declared.value != mediatype.Text || !strings.EqualFold(declared.params["format"], "flowed") {
+	if !strings.EqualFold(declared.params["format"], "flowed") {
 		return text
 	}
 	return []byte(unflowed(string(text), strings.EqualFold(declared.params["delsp"], "yes")))
@@ -166,6 +170,9 @@ const (
 	oneVersion
 	// beside is a part of a related whole that its root may name.
 	beside
+	// evidence is a part of a report behind the one for people: what the
+	// report says for programs, and what it is about.
+	evidence
 )
 
 func (w *walker) walk(h textproto.MIMEHeader, body []byte, part string, depth int, at place) (content, error) {
@@ -179,6 +186,9 @@ func (w *walker) walk(h textproto.MIMEHeader, body []byte, part string, depth in
 	declared := typeOf(h)
 	if strings.HasPrefix(declared.value, multipartPrefix) {
 		return w.multipart(declared, body, part, depth, at)
+	}
+	if declared.value == mediatype.Mail {
+		return w.message(h, declared, body, part, depth, at)
 	}
 	return w.leaf(h, declared, body, part, at), nil
 }
@@ -194,13 +204,31 @@ func (w *walker) leaf(h textproto.MIMEHeader, declared structured, body []byte, 
 	if w.want != nil && part == *w.want {
 		w.found, w.located = decoded, true
 	}
-	if IsSignature(media) {
-		return content{}
-	}
 	name, cid, attached := fileName(h, declared.params), contentID(h.Get("Content-ID")), isAttachment(h)
+	switch {
+	case IsSignature(media), sealing[media]:
+		return content{}
+	case seals[media]:
+		w.note(NoticeEncrypted)
+	case at == evidence && statuses[media]:
+		if w.status.rich == nil {
+			w.status = both(block{media: mediatype.Text, data: clip(utf8Text(declared, decoded), MaxText)})
+		}
+		return content{}
+	case at == evidence:
+		at = beside
+	case packs[media] || strings.EqualFold(name, "winmail.dat"):
+		if w.packed(decoded, part) {
+			return content{}
+		}
+	}
 	limit := textLimit(media)
 	if limit > 0 && !attached && at != beside && w.room > 0 {
-		b := block{media: media, data: clip(rejoined(declared, utf8Text(declared, decoded)), min(limit, w.room))}
+		b := textBlockOf(declared, decoded)
+		if limit = min(limit, w.room); len(b.data) > limit {
+			w.note(NoticeCut)
+			b.data = clip(b.data, limit)
+		}
 		if b.isHTML() && w.base == "" {
 			w.base = location(h)
 		}
@@ -212,9 +240,7 @@ func (w *walker) leaf(h textproto.MIMEHeader, declared structured, body []byte, 
 			w.file = both(b)
 		}
 	}
-	if len(w.attachments) < maxAttachment {
-		w.attachments = append(w.attachments, Attachment{Part: part, Type: media, Name: name, Size: int64(len(decoded)), ContentID: cid})
-	}
+	w.list(Attachment{Part: part, Type: media, Name: name, Size: int64(len(decoded)), ContentID: cid})
 	kind, ok := pictureType(decoded)
 	if !ok {
 		return content{}
@@ -236,6 +262,27 @@ func (w *walker) leaf(h textproto.MIMEHeader, declared structured, body []byte, 
 		return content{}
 	}
 	return content{rich: []block{p}}
+}
+
+// list has a listed among the files of the message, up to maxAttachment.
+func (w *walker) list(a Attachment) {
+	if len(w.attachments) < maxAttachment {
+		w.attachments = append(w.attachments, a)
+	}
+}
+
+// textBlockOf is what the text decoded, of the type declared, shows.
+func textBlockOf(declared structured, decoded []byte) block {
+	text := utf8Text(declared, decoded)
+	switch declared.value {
+	case mediatype.HTML:
+		return block{media: mediatype.HTML, data: text}
+	case enriched:
+		text = unenriched(text)
+	default:
+		text = rejoined(declared, text)
+	}
+	return block{media: mediatype.Text, data: text}
 }
 
 // IsSignature reports a part of type media that signs another, which is no
@@ -270,7 +317,7 @@ func location(h textproto.MIMEHeader) string {
 // a type that is no text of a message.
 func textLimit(media string) int {
 	switch media {
-	case mediatype.Text:
+	case mediatype.Text, enriched:
 		return MaxText
 	case mediatype.HTML:
 		return MaxHTML
@@ -278,14 +325,15 @@ func textLimit(media string) int {
 	return 0
 }
 
-func child(part string, i int) string {
-	if part == "" {
-		return strconv.Itoa(i)
-	}
-	return fmt.Sprintf("%s.%d", part, i)
-}
+// enriched is text with commands to set it in its angle brackets.
+const enriched = "text/enriched"
 
-const multipartPrefix = "multipart/"
+const (
+	multipartPrefix = "multipart/"
+	encryptedParts  = multipartPrefix + "encrypted"
+	signedParts     = multipartPrefix + "signed"
+	reportParts     = multipartPrefix + "report"
+)
 
 // multipart takes in the parts of body between the lines of its boundary.
 // Where no line of it is there, the first line that looks like a delimiter
@@ -300,6 +348,17 @@ func (w *walker) multipart(declared structured, body []byte, part string, depth 
 	}
 	places := func(int) place { return at }
 	switch declared.value {
+	case encryptedParts:
+		w.note(NoticeEncrypted)
+	case signedParts:
+		w.note(NoticeSigned)
+	case reportParts:
+		places = func(i int) place {
+			if i == 1 {
+				return shownInOrder
+			}
+			return evidence
+		}
 	case mediatype.Alternative:
 		places = func(int) place { return oneVersion }
 	case mediatype.Related:
@@ -420,6 +479,10 @@ func walk(raw []byte, want *string) (*walker, textproto.MIMEHeader, error) {
 			c = w.file
 		} else if len(w.undrawn) > 0 {
 			c.rich = w.undrawn
+		} else if w.status.rich != nil {
+			c = w.status
+		} else if !slices.Contains(w.notices, NoticeEncrypted) && !slices.ContainsFunc(c.rich, block.paints) {
+			w.note(NoticeEmpty)
 		}
 	}
 	w.content = content{rich: shownBlocks(c.rich), plain: shownBlocks(c.plain)}

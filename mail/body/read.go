@@ -20,10 +20,14 @@ type Shown interface{ shown() }
 type Markup struct {
 	HTML     []byte
 	Pictures map[string][]byte
+	Notices  []Notice
 }
 
 // Text is a display message's text.
-type Text struct{ Text []byte }
+type Text struct {
+	Text    []byte
+	Notices []Notice
+}
 
 func (Markup) shown() {}
 func (Text) shown()   {}
@@ -44,22 +48,23 @@ func ReadDisplay(message []byte) (Shown, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: its content type: %w", ErrNoDisplay, err)
 	}
+	notices := readNotices(h.Fields.Get(noticeField))
 	switch media {
 	case mediatype.Text:
 		text, err := decoded(h, rest)
 		if err != nil {
 			return nil, err
 		}
-		return Text{Text: text}, nil
+		return Text{Text: text, Notices: notices}, nil
 	case mediatype.Related:
-		return readRelated(rest, params["boundary"])
+		return readRelated(rest, params["boundary"], notices)
 	default:
 		return nil, fmt.Errorf("%w: it is %s", ErrNoDisplay, media)
 	}
 }
 
-func readRelated(rest []byte, boundary string) (Shown, error) {
-	var m Markup
+func readRelated(rest []byte, boundary string, notices []Notice) (Shown, error) {
+	m := Markup{Notices: notices}
 	for part, err := range mailpart.Split(rest, boundary) {
 		if err != nil {
 			return nil, fmt.Errorf("%w: its parts: %w", ErrNoDisplay, err)

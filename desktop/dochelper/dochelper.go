@@ -466,7 +466,7 @@ func bundle(path string) bool {
 // certificates and keys a certificate viewer.
 var openedElsewhere = []string{
 	mediatype.HTML, "application/xhtml+xml", "application/x-mswinurl", mediatype.Mail, mediatype.Calendar, mediatype.VCard,
-	"application/pkix-cert", "application/x-x509-ca-cert", "application/x-pkcs7-certificates", "application/pkcs7-mime",
+	"application/pkix-cert", "application/x-x509-ca-cert", "application/x-pkcs7-certificates", mediatype.SMIMEMessage,
 	"application/pkcs12", "application/pkcs10", "application/pkcs8", "application/pkcs8-encrypted",
 }
 

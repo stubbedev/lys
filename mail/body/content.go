@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"iter"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -16,7 +17,7 @@ import (
 )
 
 // block is one piece of what a message shows, in the order it shows them:
-// text or HTML in UTF-8, or a picture, which part and cid name, and location
+// text, HTML or the heading of a message within in UTF-8, or a picture, which part and cid name, and location
 // where its part has one.
 type block struct {
 	media    string
@@ -47,8 +48,16 @@ func (b block) visible() bool {
 	return true
 }
 
+func (b block) isText() bool    { return b.media == mediatype.Text }
 func (b block) isHTML() bool    { return b.media == mediatype.HTML }
-func (b block) isPicture() bool { return !b.isHTML() && b.media != mediatype.Text }
+func (b block) isHeading() bool { return b.media == mediatype.Mail }
+func (b block) isPicture() bool { return !b.isText() && !b.isHTML() && !b.isHeading() }
+
+var painted = regexp.MustCompile(`(?i)\b(?:background|bgcolor|border)`)
+
+// paints reports HTML that draws without a word or a picture: a box in a
+// colour or with a border.
+func (b block) paints() bool { return b.isHTML() && painted.Match(b.data) }
 
 // hasInk reports text that shows: a character that is neither white space
 // nor one that only acts on its neighbours.
@@ -106,7 +115,9 @@ func textOf(blocks []block, use textUse, limit int) (string, error) {
 				return "", fmt.Errorf("%w: its HTML: %w", ErrDamaged, err)
 			}
 			b.WriteString(text)
-		case !bl.isPicture():
+		case bl.isHeading():
+			b.WriteString("\n" + string(bl.data) + "\n\n")
+		case bl.isText():
 			b.Write(bl.data)
 		}
 	}
@@ -249,6 +260,8 @@ func blockNode(b block) (*html.Node, error) {
 	switch {
 	case b.isPicture():
 		return pictureNode(b.cid), nil
+	case b.isHeading():
+		return headingNode(b.data), nil
 	case !b.isHTML():
 		return textNode(b.data, "margin:1em 0"), nil
 	}

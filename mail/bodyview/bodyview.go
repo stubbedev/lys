@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/htmlview"
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/mail/body"
 )
 
@@ -124,15 +125,38 @@ func display(ctx context.Context, raw []byte, l Layout) (*htmlview.Document, err
 	return htmlview.Prepare(ctx, src, l.Host, l.At)
 }
 
+// noticeMessages are the messages saying each notice.
+var noticeMessages = map[body.Notice]string{
+	body.NoticeEncrypted: "message-notice-encrypted",
+	body.NoticeSigned:    "message-notice-signed",
+	body.NoticeCut:       "message-notice-cut",
+	body.NoticeEmpty:     "message-notice-empty",
+}
+
+func notesOf(notices []body.Notice) []string {
+	out := make([]string, len(notices))
+	for i, n := range notices {
+		out[i] = shelllocale.T(noticeMessages[n])
+	}
+	return out
+}
+
 // Source is shown as a document drawn in look. A plain text message is
 // a page that colours nothing, so it takes the look's colours; an HTML
 // message takes them only where it colours nothing either.
 func Source(shown body.Shown, look htmlview.Look) (htmlview.Source, error) {
 	switch s := shown.(type) {
 	case body.Markup:
-		return htmlview.Source{HTML: s.HTML, Resources: s.Pictures, Look: look}, nil
+		page, err := body.WithNotes(s.HTML, notesOf(s.Notices))
+		if err != nil {
+			return htmlview.Source{}, fmt.Errorf("bodyview: the notices over a message: %w", err)
+		}
+		return htmlview.Source{HTML: page, Resources: s.Pictures, Look: look}, nil
 	case body.Text:
 		page, err := body.TextPage(s.Text)
+		if err == nil {
+			page, err = body.WithNotes(page, notesOf(s.Notices))
+		}
 		if err != nil {
 			return htmlview.Source{}, fmt.Errorf("bodyview: the page of a plain text message: %w", err)
 		}
