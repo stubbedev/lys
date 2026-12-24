@@ -134,7 +134,7 @@ func Prepare(ctx context.Context, src Source, host Host, at Viewport) (*Document
 	pictures := newPictures(host.Memory)
 	source := laidSource{
 		doc: doc, sheet: look.sheet,
-		options: onerender.Options{Fonts: set, Resources: resolver(src.Resources), Pictures: pictures.open, DarkScheme: src.Look.Dark},
+		options: onerender.Options{Fonts: set, Resources: resolver(src.Resources), Pictures: pictures.open, DarkScheme: src.Look.Dark, WordClaim: wordClaim},
 	}
 	d := &Document{source: source, paper: look.paper, at: at, mem: host.Memory, tiles: map[place]*tile{}, hover: onerender.NoNode, pictures: pictures}
 	if err := d.layout(ctx); err != nil {

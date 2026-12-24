@@ -89,3 +89,40 @@ func TestAFixedWidthLayoutStillZoomsOutRatherThanClip(t *testing.T) {
 		t.Errorf("a 900 px table in a 300 px view is laid out %v wide, want it zoomed out whole", d.laid.Width)
 	}
 }
+
+// A column keeps the words of a language whole beside one that takes all
+// the width, whatever long word stands in another, and the message stays as
+// wide as the view.
+func TestAShortWordStaysWholeInANarrowColumn(t *testing.T) {
+	const word = `<span id="w">`
+	long := strings.Repeat("https://example.com/segment/", 30)
+	text := strings.Repeat("some words of a sentence ", 20)
+	for name, c := range map[string]struct {
+		word, html string
+	}{
+		"beside a cell that takes all": {"Amount", `<table width="100%"><tr><td>` + word + `</span></td><td width="100%">` + text + `</td></tr></table>`},
+		"in a heading cell":            {"Reservation", `<table width="100%"><tr><th>` + word + `</span></th><td width="100%">` + text + `</td></tr></table>`},
+		"beside a long link":           {"Address:", `<table width="100%"><tr><td>` + word + `</span></td><td width="100%">` + long + `</td></tr></table>`},
+		"over a long link":             {"Amount", `<table width="100%"><tr><td>` + word + `</span></td><td width="100%">` + text + `</td></tr><tr><td>` + long + `</td><td>x</td></tr></table>`},
+		"a line number":                {"1204", `<table><tr><td><code>` + word + `</span></code></td><td><pre>` + longLine + `</pre></td></tr></table>`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := prepare(t, strings.Replace(c.html, word, word+c.word, 1), nil, Viewport{Width: 400, DPR: 1})
+			alone := boxOf(t, prepare(t, `<p>`+word+c.word+`</span>`, nil, d.at), "w")
+			if got := boxOf(t, d, "w"); got.H > 1.5*alone.H {
+				t.Errorf("%q is %v tall, want one line, %v", c.word, got.H, alone.H)
+			}
+			if d.laid != d.at {
+				t.Errorf("laid out at %+v, zoomed out from %+v", d.laid, d.at)
+			}
+		})
+	}
+}
+
+func TestALongWordTakesNoMoreThanItsClaimFromTheColumnsBesideIt(t *testing.T) {
+	d := prepare(t, `<table width="100%" cellspacing="0" cellpadding="0"><tr><td id="long">`+strings.Repeat("x", 600)+
+		`</td><td width="100%">text</td></tr></table>`, nil, Viewport{Width: 700, DPR: 1})
+	if got := boxOf(t, d, "long").W; got != wordClaim {
+		t.Errorf("the column of a long word is %v wide, want %v", got, wordClaim)
+	}
+}

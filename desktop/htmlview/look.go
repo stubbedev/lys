@@ -31,20 +31,26 @@ type Look struct {
 	TextPx           float64
 }
 
-// baseStyle is the user style sheet every document is laid out with:
-// text in the desktop's sans-serif family, as a mail reader shows it,
-// rather than a browser's serif, and a margin around the body, as a
-// mail reader insets a message from the pane's edge, both of which a
-// document's own styles override; and code and long words that wrap at the view's width, as
-// a mail reader wraps them, which they do not: a code block's lines and
-// a table cell's long words (a URL, a hash) would otherwise widen the
-// whole message past the view, so it only zooms out for a layout whose
-// own widths are fixed; and no focus outline of the page's own, since
-// the view rings a focused link as lys rings a focused widget.
+// baseStyle is the user style sheet every document is laid out with: text in
+// the desktop's sans-serif family, as a mail reader shows it, rather than a
+// browser's serif, and a margin around the body, as a mail reader insets a
+// message from the pane's edge, both of which a document's own styles
+// override; and code and long words that wrap at the view's width, as a mail
+// reader wraps them, which they do not: a code block's lines and a table
+// cell's long words (a URL, a hash) would otherwise widen the whole message
+// past the view, so it is only drawn smaller for a layout whose own widths
+// are fixed. A column keeps a word up to wordClaim whole. The page has no
+// focus outline of its own, since the view rings a focused link as lys rings
+// a focused widget.
 var baseStyle = `html{font-family:sans-serif;overflow-wrap:anywhere}body{margin:` + strconv.Itoa(bodyMarginPx) + `px;overflow-wrap:anywhere}` +
 	`pre{white-space:pre-wrap!important;overflow-wrap:anywhere!important}` +
 	`td,th,code{overflow-wrap:anywhere!important}` +
 	`:focus-visible{outline:none}`
+
+// wordClaim is how much of a long word a table column makes room for, in CSS
+// px: about 22 letters of a message's usual text, so that the words of a
+// language stay whole and a URL or a hash breaks.
+const wordClaim = 160
 
 // bodyMarginPx is the margin a message is inset by, in CSS px.
 const bodyMarginPx = 16

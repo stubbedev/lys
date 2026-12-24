@@ -69,6 +69,12 @@ type Options struct {
 	// whose pixels the layout itself needs, is one that does not load. See
 	// [PictureSource].
 	Pictures PictureSource
+	// WordClaim is the most px a word that may break anywhere
+	// (overflow-wrap: anywhere, word-break: break-word) counts towards the
+	// min-content width of what holds it: a table column keeps a shorter
+	// word whole and is not as wide as a longer one. At 0, the default, a
+	// word counts its widest character (CSS Text 3 section 5.5).
+	WordClaim float64
 	// Scrollbars chooses whether scrollbars take room in layout (default
 	// [ScrollbarsHidden]).
 	Scrollbars ScrollbarMode

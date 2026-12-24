@@ -256,8 +256,12 @@ func (c *layoutCtx) inlineIntrinsic(b *Box) (min, max float64) {
 	if ind := b.Style.TextIndent; ind.IsLengthPercentage() && !b.Style.TextIndentHanging {
 		firstIndent = math.Max(ind.Resolve(0), 0)
 	}
+	loose := 0.0 // width of the chunk's text that breaks anywhere, where Options.WordClaim has it claim some
 	flushChunk := func() {
 		if w := chunk - chunkTrail; w > 0 || chunk > 0 {
+			if loose > 0 {
+				w = math.Min(w, chunk-loose+c.p.opts.WordClaim)
+			}
 			if firstIndent != 0 {
 				w += firstIndent
 				firstIndent = 0
@@ -266,7 +270,7 @@ func (c *layoutCtx) inlineIntrinsic(b *Box) (min, max float64) {
 				min = w
 			}
 		}
-		chunk, chunkTrail = 0, 0
+		chunk, chunkTrail, loose = 0, 0, 0
 	}
 	// Hanging punctuation lies outside the line, so it does not widen the
 	// box: an opening mark on the first line, and a closing mark or stop that
@@ -362,7 +366,12 @@ func (c *layoutCtx) inlineIntrinsic(b *Box) (min, max float64) {
 			// overflow-wrap: anywhere, and for word-break: break-word, which
 			// acts as it, so the widest cluster is the min-content width of
 			// the atom (CSS Text 3 section 5.5).
-			flushChunk()
+			if c.p.opts.WordClaim > 0 {
+				chunk += w
+				loose += w
+			} else {
+				flushChunk()
+			}
 			// Spaces that hang at the end of a line are not part of any cluster
 			// that has to fit.
 			end := a.e

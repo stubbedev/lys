@@ -158,6 +158,14 @@ Without the option nothing changes.
 ends the line as it is everywhere else (CSS Text 3 section 5.5). It
 overflowed there, whole (#1152).
 
+### How much a word that breaks anywhere claims
+
+`intrinsic.go`, `page.go`: under `overflow-wrap: anywhere` a word counts one
+letter towards the min-content width of what holds it, so a table column
+beside a wide one is a letter wide; under `break-word` it counts whole, so a
+URL widens the table. `Options.WordClaim` is a limit between the two: a word
+counts whole up to it (#1154). Without the option nothing changes.
+
 ### Integers parsed at the width they are stored in
 
 `style_paint.go` (`--host-scope`), `paged_links.go` (`parseLeaderKey`)
