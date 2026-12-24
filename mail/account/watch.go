@@ -33,7 +33,7 @@ func Watch(path string, quiet time.Duration, report func(error)) (*Watcher, erro
 	if err != nil {
 		return nil, fmt.Errorf("watch %s: %w", path, err)
 	}
-	fw, err := fsd.New(fsd.WithPaths(fsd.Literal(target)))
+	fw, err := fsd.New(fsd.WithPaths(fsd.Literal(target)), fsd.WithKinds(fsd.Create, fsd.Delete, fsd.CloseWrite))
 	if err != nil {
 		return nil, fmt.Errorf("watch %s: %w", path, err)
 	}

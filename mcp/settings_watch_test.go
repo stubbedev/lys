@@ -109,6 +109,35 @@ func testWatchSettingsReloads(t *testing.T, dir string) {
 	}
 }
 
+// A settings file written in place reloads once its writer closed it,
+// however long it pauses half written.
+func TestWatchSettingsReloadsOnceTheWriterClosedTheFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "runtime.yaml")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const every = 10 * time.Millisecond
+	reloads := make(chan struct{}, 4)
+	go WatchSettings(t.Context(), nil, []string{path}, every, func() { reloads <- struct{}{} })
+	time.Sleep(4 * every)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("mcp:\n"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-reloads:
+		t.Error("a settings file still being written reloaded")
+	case <-time.After(10 * every):
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	waittest.For(t, reloads, "a reload once the writer closed the file")
+}
+
 type chanLogger chan string
 
 func (l chanLogger) Logf(format string, args ...any) { l <- fmt.Sprintf(format, args...) }

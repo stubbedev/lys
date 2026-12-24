@@ -48,6 +48,32 @@ func testWatchTicks(t *testing.T, path string) {
 	waittest.For(t, w.Changed(), "a tick for the removed file")
 }
 
+// A file written in place ticks once its writer closed it, not while it
+// is half written.
+func TestWatchTicksOnceTheWriterClosedTheFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), FileName)
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w := watch(t, path)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("accounts:\n"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-w.Changed():
+		t.Error("a file still being written ticked")
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	waittest.For(t, w.Changed(), "a tick once the writer closed the file")
+}
+
 func TestWatchConcernsOnlyTheAccountsFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), FileName)
 	w := watch(t, path)

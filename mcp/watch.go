@@ -8,8 +8,8 @@ import (
 	"github.com/stubbedev/fsd"
 )
 
-// WatchSettings calls reload whenever one of paths changes, and when it
-// cannot tell whether one did.
+// WatchSettings calls reload whenever one of paths is made, removed or
+// closed after writing, and when it cannot tell whether one was.
 func WatchSettings(ctx context.Context, logger Logger, paths []string, every time.Duration, reload func()) {
 	if len(paths) == 0 {
 		return
@@ -21,7 +21,7 @@ func WatchSettings(ctx context.Context, logger Logger, paths []string, every tim
 	for i, p := range paths {
 		patterns[i] = fsd.Literal(p)
 	}
-	w, err := fsd.New(fsd.WithPaths(patterns...), fsd.WithDebounce(every))
+	w, err := fsd.New(fsd.WithPaths(patterns...), fsd.WithKinds(fsd.Create, fsd.Delete, fsd.CloseWrite), fsd.WithDebounce(every))
 	if err != nil {
 		if logger != nil {
 			logger.Logf("settings watch: %v", err)
