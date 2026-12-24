@@ -3,6 +3,10 @@ package wlsession
 import (
 	"bytes"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
 	"io"
 	"log/slog"
 	"os"
@@ -243,13 +247,40 @@ func TestLogutilDefaultDiscard(t *testing.T) {
 // for is never recorded as bound, so the debug log would call it missing
 // on every compositor.
 func TestOptionalGlobalsAreBound(t *testing.T) {
-	src, err := os.ReadFile("session.go")
+	handled := map[string]bool{}
+	inspectSource(t, "session.go", func(n ast.Node) {
+		if c, ok := n.(*ast.CaseClause); ok {
+			for _, e := range c.List {
+				handled[types.ExprString(e)] = true
+			}
+		}
+	})
+	listed := 0
+	inspectSource(t, "logger.go", func(n ast.Node) {
+		list, ok := n.(*ast.ValueSpec)
+		if !ok || list.Names[0].Name != "optionalGlobals" {
+			return
+		}
+		for _, e := range list.Values[0].(*ast.CompositeLit).Elts {
+			listed++
+			if g := types.ExprString(e); !handled[g] {
+				t.Errorf("optional global %s is no interface session.go handles", g)
+			}
+		}
+	})
+	if listed != len(optionalGlobals) {
+		t.Errorf("found %d optional globals in logger.go, want %d", listed, len(optionalGlobals))
+	}
+}
+
+func inspectSource(t *testing.T, file string, visit func(ast.Node)) {
+	t.Helper()
+	parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, g := range optionalGlobals {
-		if !strings.Contains(string(src), `"`+g+`"`) {
-			t.Errorf("optional global %s is no interface session.go handles", g)
-		}
-	}
+	ast.Inspect(parsed, func(n ast.Node) bool {
+		visit(n)
+		return true
+	})
 }

@@ -31,7 +31,8 @@ type Roots struct {
 // SystemRoots are the running system's udev databases, sysfs and /dev.
 var SystemRoots = Roots{Tags: "/run/udev/tags/uaccess", Data: "/run/udev/data", Sys: kernfs.Sys, Dev: kernfs.Dev}
 
-// DefaultSeat is the seat of a device udev names no seat for.
+// DefaultSeat is the seat every machine has: the one of a device udev names no
+// seat for, and of the sessions on the machine itself.
 const DefaultSeat = "seat0"
 
 // Devices are the nodes of the character devices udev tags uaccess on

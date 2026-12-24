@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wmipc/wmchord"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/settings/internal/keys"
 	"github.com/stubbedev/lys/ui/widget"
@@ -41,7 +42,7 @@ var shortcutPageBinds = []struct{ chord, action string }{
 // than two letters, a shorter one ("at") being a word as often as a key.
 func storedKeyNames(t *testing.T) []string {
 	t.Helper()
-	names := []string{"mouse:", "mouse_down", "mouse_up"}
+	names := []string{wmchord.ButtonPrefix, wmchord.WheelDown, wmchord.WheelUp}
 	add := func(form keys.Form, text string) {
 		c, err := form.Parse(text)
 		if err != nil {

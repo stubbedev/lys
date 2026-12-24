@@ -192,3 +192,7 @@ func SafeCast[T any](p wl.Proxy) T { return wl.SafeCast[T](p) }
 // Reused forwards wl.Reused for the generated constructors of the
 // interfaces the scanner's -reuse names.
 func Reused[T wl.Reusable](ctx *Context) (T, bool) { return wl.Reused[T](ctx) }
+
+// DmabufInterface is the name a compositor's registry announces the global of
+// ZwpDmabufV1 under.
+const DmabufInterface = "zwp_linux_dmabuf_v1"

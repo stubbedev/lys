@@ -104,11 +104,11 @@ func NewPainter(t *testing.T) *Painter {
 // HandleRegistryGlobal binds the globals painting needs.
 func (p *Painter) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 	switch ev.Interface {
-	case "wl_compositor":
+	case wlclient.CompositorInterface:
 		p.comp = wlclient.RegistryBindCompositorInterface(p.reg, ev.Name, min(ev.Version, 4))
-	case "wl_shm":
+	case wlclient.ShmInterface:
 		p.shm = wlclient.RegistryBindShmInterface(p.reg, ev.Name, 1)
-	case "xdg_wm_base":
+	case wlclient.WmBaseInterface:
 		p.wm = wlclient.RegistryBindWmBaseInterface(p.reg, ev.Name, 1)
 		p.wm.AddPingHandler(p)
 	case "zwlr_layer_shell_v1":
@@ -116,12 +116,12 @@ func (p *Painter) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 		if p.reg.Bind(ev.Name, ev.Interface, min(ev.Version, 4), l) == nil {
 			p.layers = l
 		}
-	case "wl_seat":
+	case wlclient.SeatInterface:
 		if p.seat == nil {
 			p.seat = wlclient.RegistryBindSeatInterface(p.reg, ev.Name, 1)
 			p.seat.AddCapabilitiesHandler(p)
 		}
-	case "wl_output":
+	case wlclient.OutputInterface:
 		if p.output == nil {
 			p.output = wlclient.RegistryBindOutputInterface(p.reg, ev.Name, 1)
 		}

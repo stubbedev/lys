@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	wlos "github.com/stubbedev/lys/lib/third_party/wayland/os"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
+	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 )
 
 // shmBuffer is one memfd-backed wl_buffer the compositor copies a
@@ -31,7 +32,7 @@ type shmBuffer struct {
 // wl_buffer created with the padded stride (a protocol error).
 func newShmBuffer(shm *wl.Shm, width, height, stride int, format Format) (*shmBuffer, error) {
 	if shm == nil {
-		return nil, fmt.Errorf("%w: %s", ErrUnsupported, ifaceShm)
+		return nil, fmt.Errorf("%w: %s", ErrUnsupported, wlclient.ShmInterface)
 	}
 	if width <= 0 || height <= 0 || stride < width*max(format.BytesPerPixel(), 1) {
 		return nil, fmt.Errorf("capture: bad buffer geometry %dx%d stride %d", width, height, stride)

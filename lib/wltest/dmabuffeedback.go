@@ -11,6 +11,8 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
+	"github.com/stubbedev/lys/lib/wlr"
 )
 
 // FormatModifier is one entry of a linux-dmabuf format table.
@@ -167,14 +169,14 @@ func (f *DmabufFeedback) request(id uint32, opcode uint16, body []byte) {
 		case 1:
 			reg := word(0)
 			f.ifaces[reg] = "wl_registry"
-			f.send(reg, 0, -1, u32(feedbackGlobalCompositor), wireString("wl_compositor"), u32(4))
-			f.send(reg, 0, -1, u32(feedbackGlobalDmabuf), wireString("zwp_linux_dmabuf_v1"), u32(4))
+			f.send(reg, 0, -1, u32(feedbackGlobalCompositor), wireString(wlclient.CompositorInterface), u32(4))
+			f.send(reg, 0, -1, u32(feedbackGlobalDmabuf), wireString(wlr.DmabufInterface), u32(4))
 		}
 	case "wl_registry":
 		n := int(word(1))
 		at := 8 + (n+3)&^3
 		f.ifaces[binary.LittleEndian.Uint32(body[at+4:])] = string(body[8 : 8+n-1])
-	case "wl_compositor":
+	case wlclient.CompositorInterface:
 		if opcode == 0 {
 			f.ifaces[word(0)] = "wl_surface"
 		}
@@ -182,7 +184,7 @@ func (f *DmabufFeedback) request(id uint32, opcode uint16, body []byte) {
 		if opcode == 0 {
 			f.gone(id)
 		}
-	case "zwp_linux_dmabuf_v1":
+	case wlr.DmabufInterface:
 		switch opcode {
 		case 0:
 			f.gone(id)

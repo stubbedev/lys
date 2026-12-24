@@ -11,6 +11,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/kernfs"
+	"github.com/stubbedev/lys/lib/uaccess"
 	"github.com/stubbedev/lys/lib/udevmonitor"
 	"github.com/stubbedev/lys/wm/internal/loop"
 )
@@ -56,7 +57,7 @@ func TestEnumerateFiltersBySeatAndSkipsNodelessEntries(t *testing.T) {
 	write(t, filepath.Join(roots.UdevData, "c13:67"), "S:input/by-id/kbd\nE:ID_INPUT=1\nE:ID_INPUT_KEYBOARD=1\nG:seat\n")
 	write(t, filepath.Join(roots.UdevData, "c13:68"), "E:ID_INPUT=1\nE:ID_SEAT=seat1\n")
 
-	got, err := Enumerate(roots, DefaultSeat, DRM, Input)
+	got, err := Enumerate(roots, uaccess.DefaultSeat, DRM, Input)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +78,7 @@ func TestEnumerateFiltersBySeatAndSkipsNodelessEntries(t *testing.T) {
 	}
 	write(t, filepath.Join(devices, "card1/uevent"), "MAJOR=226\nMINOR=x\nDEVNAME=dri/card1\n")
 	link(t, filepath.Join(devices, "card1"), filepath.Join(roots.Sys, "class/drm/card1"))
-	if _, err := Enumerate(roots, DefaultSeat, DRM); err == nil {
+	if _, err := Enumerate(roots, uaccess.DefaultSeat, DRM); err == nil {
 		t.Fatal("a bad device number was accepted")
 	}
 }
@@ -132,7 +133,7 @@ func TestMonitorDeliversTrustedSeatEvents(t *testing.T) {
 	}
 	defer l.Close()
 	var got []UdevEvent
-	m, err := watch(l, fds[0], &Monitor{filter: UdevFilter{Seat: DefaultSeat, Subsystems: []Subsystem{DRM, Input}}, sysRoot: kernfs.Sys, trusted: trustSelf, handle: func(ev UdevEvent) error {
+	m, err := watch(l, fds[0], &Monitor{filter: UdevFilter{Seat: uaccess.DefaultSeat, Subsystems: []Subsystem{DRM, Input}}, sysRoot: kernfs.Sys, trusted: trustSelf, handle: func(ev UdevEvent) error {
 		got = append(got, ev)
 		if len(got) == 2 {
 			l.Stop()
@@ -171,7 +172,7 @@ func TestWatchBindsTheUdevGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	m, err := Watch(l, SystemRoots(), UdevFilter{Seat: DefaultSeat, Subsystems: []Subsystem{DRM}}, func(UdevEvent) error { return nil })
+	m, err := Watch(l, SystemRoots(), UdevFilter{Seat: uaccess.DefaultSeat, Subsystems: []Subsystem{DRM}}, func(UdevEvent) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +186,7 @@ func TestEnumerateWithoutAClassDirectory(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(sys, "class", string(Input)), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	devices, err := Enumerate(Roots{Sys: sys, UdevData: t.TempDir()}, DefaultSeat, DRM, Input)
+	devices, err := Enumerate(Roots{Sys: sys, UdevData: t.TempDir()}, uaccess.DefaultSeat, DRM, Input)
 	if err != nil || len(devices) != 0 {
 		t.Fatalf("devices %v, err %v", devices, err)
 	}
@@ -201,13 +202,13 @@ func TestEnumerateWithoutAClassDirectory(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if _, err := Enumerate(Roots{Sys: sys, UdevData: t.TempDir()}, DefaultSeat, Input); err == nil {
+	if _, err := Enumerate(Roots{Sys: sys, UdevData: t.TempDir()}, uaccess.DefaultSeat, Input); err == nil {
 		t.Fatal("an unreadable class directory was not an error")
 	}
 }
 
 func TestEnumerateThisMachine(t *testing.T) {
-	devices, err := Enumerate(SystemRoots(), DefaultSeat, DRM, Input)
+	devices, err := Enumerate(SystemRoots(), uaccess.DefaultSeat, DRM, Input)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +232,7 @@ func TestCardsReportBootVGAAndRenderNodes(t *testing.T) {
 	link(t, filepath.Join(gpu, "drm/card0"), filepath.Join(roots.Sys, "class/drm/card0"))
 	link(t, filepath.Join(gpu, "drm/renderD128"), filepath.Join(roots.Sys, "class/drm/renderD128"))
 	link(t, filepath.Join(display, "drm/card1"), filepath.Join(roots.Sys, "class/drm/card1"))
-	devices, err := Enumerate(roots, DefaultSeat, DRM)
+	devices, err := Enumerate(roots, uaccess.DefaultSeat, DRM)
 	if err != nil {
 		t.Fatal(err)
 	}

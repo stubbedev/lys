@@ -24,14 +24,12 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/lib/uaccess"
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/login/internal/auth"
 	"github.com/stubbedev/lys/login/internal/fprint"
 )
-
-// Seat is the seat the display manager runs on.
-const Seat = "seat0"
 
 // sessionPath is the PATH a session starts with when PAM sets none.
 const sessionPath = "/run/wrappers/bin:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin"
@@ -103,7 +101,7 @@ func (o WorkerOptions) sessionEnv(class, sessionType string) []string {
 	return []string{
 		logind.SessionTypeEnv + "=" + sessionType,
 		"XDG_SESSION_CLASS=" + class,
-		"XDG_SEAT=" + Seat,
+		"XDG_SEAT=" + uaccess.DefaultSeat,
 		"XDG_VTNR=" + strconv.Itoa(o.VT),
 	}
 }

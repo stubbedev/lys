@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
@@ -232,12 +233,12 @@ func TestDumpBanner(t *testing.T) {
 func doctorInfo() wlsession.InspectInfo {
 	return wlsession.InspectInfo{
 		Globals: map[string]uint32{
-			"wl_compositor":       4,
-			"wl_output":           2,
-			"wl_seat":             7,
-			"wl_shm":              1,
-			"wp_viewporter":       1,
-			"zwlr_layer_shell_v1": 1,
+			wlclient.CompositorInterface: 4,
+			wlclient.OutputInterface:     2,
+			wlclient.SeatInterface:       7,
+			wlclient.ShmInterface:        1,
+			"wp_viewporter":              1,
+			"zwlr_layer_shell_v1":        1,
 		},
 		Outputs: []*wlsession.Output{
 			{

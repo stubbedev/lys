@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/ipcsock/ipcsocktest"
 	"github.com/stubbedev/lys/lib/compositor"
+	"github.com/stubbedev/lys/lib/i3ipc"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -62,46 +63,40 @@ func (f *fakeSway) accept() {
 func (f *fakeSway) serve(conn net.Conn) {
 	defer conn.Close()
 	for {
-		head := make([]byte, 14)
-		if err := readFull(conn, head); err != nil {
-			return
-		}
-		length := uint32(head[6]) | uint32(head[7])<<8 | uint32(head[8])<<16 | uint32(head[9])<<24
-		msgType := uint32(head[10]) | uint32(head[11])<<8 | uint32(head[12])<<16 | uint32(head[13])<<24
-		payload := make([]byte, length)
-		if err := readFull(conn, payload); err != nil {
+		msgType, payload, err := i3ipc.Read(conn)
+		if err != nil {
 			return
 		}
 		switch msgType {
-		case msgGetWorkspaces:
+		case i3ipc.GetWorkspaces:
 			body, _ := json.Marshal(f.workspaces)
-			_ = writeFrame(conn, msgType, body)
-		case msgGetTree:
-			_ = writeFrame(conn, msgType, []byte(f.tree))
-		case msgGetInputs:
-			_ = writeFrame(conn, msgType, []byte(f.inputs))
-		case msgRunCommand:
+			_ = i3ipc.Write(conn, msgType, body)
+		case i3ipc.GetTree:
+			_ = i3ipc.Write(conn, msgType, []byte(f.tree))
+		case i3ipc.GetInputs:
+			_ = i3ipc.Write(conn, msgType, []byte(f.inputs))
+		case i3ipc.RunCommand:
 			f.mu.Lock()
 			f.commands = append(f.commands, string(payload))
 			f.mu.Unlock()
 			if f.failWith != "" {
-				_ = writeFrame(conn, msgType, []byte(`[{"success": false, "error": "`+f.failWith+`"}]`))
+				_ = i3ipc.Write(conn, msgType, []byte(`[{"success": false, "error": "`+f.failWith+`"}]`))
 				continue
 			}
-			_ = writeFrame(conn, msgType, []byte(`[{"success": true}]`))
-		case msgSubscribe:
+			_ = i3ipc.Write(conn, msgType, []byte(`[{"success": true}]`))
+		case i3ipc.Subscribe:
 			f.mu.Lock()
 			f.subscribe = string(payload)
 			f.mu.Unlock()
 			// An event racing ahead of the ack must be skipped.
-			_ = writeFrame(conn, eventBit, []byte(`{"change":"init"}`))
-			_ = writeFrame(conn, msgType, []byte(`{"success": true}`))
+			_ = i3ipc.Write(conn, i3ipc.Event, []byte(`{"change":"init"}`))
+			_ = i3ipc.Write(conn, msgType, []byte(`{"success": true}`))
 			time.Sleep(20 * time.Millisecond)
 			after := f.afterAck
 			if after == "" {
 				after = `{"change":"new"}`
 			}
-			_ = writeFrame(conn, eventBit|3, []byte(after))
+			_ = i3ipc.Write(conn, i3ipc.Event|3, []byte(after))
 		}
 	}
 }

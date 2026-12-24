@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
+	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/lib/wltest"
 )
@@ -81,7 +82,7 @@ func TestAllocBudgetPresentationFeedback(t *testing.T) {
 		t.Fatal(err)
 	}
 	comp := wl.NewCompositor(ctx)
-	if err := reg.Bind(1, "wl_compositor", 4, comp); err != nil {
+	if err := reg.Bind(1, wlclient.CompositorInterface, 4, comp); err != nil {
 		t.Fatal(err)
 	}
 	pres := wlr.NewWpPresentation(ctx)

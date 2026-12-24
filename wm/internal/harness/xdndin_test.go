@@ -39,7 +39,7 @@ func (s *xDragSource) serve() {
 		switch e := ev.(type) {
 		case xproto.SelectionRequestEvent:
 			reply := xproto.SelectionNotifyEvent{Time: e.Time, Requestor: e.Requestor, Selection: e.Selection, Target: e.Target, Property: e.Property}
-			if e.Selection == s.atoms["XdndSelection"] && e.Target == s.atoms["UTF8_STRING"] {
+			if e.Selection == s.atoms["XdndSelection"] && e.Target == s.atoms[mediatype.X11UTF8Text] {
 				xproto.ChangeProperty(s.x, xproto.PropModeReplace, e.Requestor, e.Property, e.Target, 8, uint32(len(s.text)), s.text)
 			} else {
 				reply.Property = 0
@@ -120,7 +120,7 @@ func (x *xDragRig) enterZone(at image.Point) xproto.Window {
 		proxy = w
 		return ok
 	}, "an XdndAware window over the Wayland window")
-	x.src.send(proxy, "XdndEnter", uint32(x.src.win), 5<<24, uint32(x.src.atoms["UTF8_STRING"]))
+	x.src.send(proxy, "XdndEnter", uint32(x.src.win), 5<<24, uint32(x.src.atoms[mediatype.X11UTF8Text]))
 	x.src.send(proxy, "XdndPosition", uint32(x.src.win), 0, uint32(at.X)<<16|uint32(at.Y), 0, uint32(x.src.atoms["XdndActionCopy"]))
 	x.zone.seen(x.src.t, "the drag entering the zone", func() bool { return x.zone.cb.Drag != nil })
 	return proxy

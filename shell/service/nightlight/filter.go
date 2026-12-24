@@ -23,9 +23,8 @@ import (
 // it composes ahead of the gamma LUT, so it leaves the ramps to whatever
 // else sets them.
 const (
-	ctmIface    = "hyprland_ctm_control_manager_v1"
-	gammaIface  = "zwlr_gamma_control_manager_v1"
-	outputIface = "wl_output"
+	ctmIface   = "hyprland_ctm_control_manager_v1"
+	gammaIface = "zwlr_gamma_control_manager_v1"
 )
 
 // The newest versions of each global the bindings know.
@@ -437,7 +436,7 @@ func (f *Filter) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 		f.ctmName, f.ctmVersion = ev.Name, min(ev.Version, maxCTMVersion)
 	case gammaIface:
 		f.gammaName = ev.Name
-	case outputIface:
+	case wlclient.OutputInterface:
 		f.addOutputLocked(ev)
 	}
 }

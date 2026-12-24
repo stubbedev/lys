@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
+	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/buffer"
@@ -66,7 +67,7 @@ func socketSurface(t *testing.T, display *wl.Display, w, h uint32) (*wl.Surface,
 		t.Fatal(err)
 	}
 	shell, comp := wlr.NewZwlrLayerShellV1(ctx), wl.NewCompositor(ctx)
-	if err := errors.Join(reg.Bind(1, "zwlr_layer_shell_v1", 4, shell), reg.Bind(2, "wl_compositor", 6, comp)); err != nil {
+	if err := errors.Join(reg.Bind(1, "zwlr_layer_shell_v1", 4, shell), reg.Bind(2, wlclient.CompositorInterface, 6, comp)); err != nil {
 		t.Fatal(err)
 	}
 	surf, err := comp.CreateSurface()

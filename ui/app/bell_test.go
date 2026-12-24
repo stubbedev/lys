@@ -5,6 +5,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -22,7 +23,7 @@ func TestTheErrorBellNamesTheWindowItsWidgetIsIn(t *testing.T) {
 		surfaces := map[uint32]uint32{}
 		f.onRequest = func(iface string, obj, opcode uint32, body []byte) {
 			switch {
-			case iface == "xdg_wm_base" && opcode == wmBaseGetXdgSurface:
+			case iface == wlclient.WmBaseInterface && opcode == wmBaseGetXdgSurface:
 				surfaces[word(body, 0)] = word(body, 1)
 			case iface == "xdg_surface" && opcode == xdgSurfaceGetToplevel:
 				window.Store(surfaces[obj])

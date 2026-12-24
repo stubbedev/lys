@@ -17,7 +17,7 @@ import (
 
 var textMimes = [...]string{
 	mediatype.UTF8Text,
-	"UTF8_STRING",
+	mediatype.X11UTF8Text,
 	mediatype.Text,
 	"COMPOUND_TEXT",
 	"TEXT",

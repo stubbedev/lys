@@ -84,6 +84,7 @@ Test helpers load `libpipewire-0.3.so.0` (`pipewire/pwtest`) and `libei.so.1`
 | [`fdnotify`](/lib/system#fdnotify) | The `org.freedesktop.Notifications` client contract: name, path, methods, signals, `Notify`, `Close`, `Capabilities` |
 | [`desktopnotify`](/lib/system#desktopnotify) | Posts desktop notifications and waits for the button pressed on them |
 | [`wmipc`](/lib/system#wmipc) | The wire contract of lys-wm's IPC socket, and its client |
+| [`i3ipc`](/lib/system#i3ipc) | The wire format of the IPC socket of i3 and sway |
 | [`pam`](/lib/system#pam) | libpam transactions |
 | [`userdb`](/lib/system#userdb) | systemd's user database over Varlink: users, groups and memberships from every source systemd-userdbd knows |
 | [`shacrypt`](/lib/system#shacrypt) | SHA-512 crypt(3) password hashes |

@@ -6,6 +6,15 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/wayland/xdg"
 )
 
+// The names a compositor's registry announces the globals under.
+const (
+	CompositorInterface = "wl_compositor"
+	ShmInterface        = "wl_shm"
+	OutputInterface     = "wl_output"
+	SeatInterface       = "wl_seat"
+	WmBaseInterface     = "xdg_wm_base"
+)
+
 func DisplayDispatch(d *wl.Display) error {
 	return d.Context().Run()
 }
@@ -274,14 +283,14 @@ func RegistryBindCompositorInterface(r *wl.Registry, name uint32, version uint32
 	ctx, _ := wl.GetUserData[wl.Context](r)
 
 	c := wl.NewCompositor(ctx)
-	_ = r.Bind(name, "wl_compositor", version, c)
+	_ = r.Bind(name, CompositorInterface, version, c)
 	return c
 }
 
 func RegistryBindShmInterface(r *wl.Registry, name uint32, version uint32) *wl.Shm {
 	ctx, _ := wl.GetUserData[wl.Context](r)
 	s := wl.NewShm(ctx)
-	_ = r.Bind(name, "wl_shm", version, s)
+	_ = r.Bind(name, ShmInterface, version, s)
 	return s
 }
 
@@ -306,21 +315,21 @@ func RegistryBindDataDeviceManagerInterface(
 func RegistryBindOutputInterface(r *wl.Registry, name uint32, version uint32) *wl.Output {
 	ctx, _ := wl.GetUserData[wl.Context](r)
 	d := wl.NewOutput(ctx)
-	_ = r.Bind(name, "wl_output", version, d)
+	_ = r.Bind(name, OutputInterface, version, d)
 	return d
 }
 
 func RegistryBindSeatInterface(r *wl.Registry, name uint32, version uint32) *wl.Seat {
 	ctx, _ := wl.GetUserData[wl.Context](r)
 	d := wl.NewSeat(ctx)
-	_ = r.Bind(name, "wl_seat", version, d)
+	_ = r.Bind(name, SeatInterface, version, d)
 	return d
 }
 
 func RegistryBindWmBaseInterface(r *wl.Registry, name uint32, version uint32) *xdg.WmBase {
 	ctx, _ := wl.GetUserData[wl.Context](r)
 	d := xdg.NewShell(ctx)
-	_ = r.Bind(name, "xdg_wm_base", version, d)
+	_ = r.Bind(name, WmBaseInterface, version, d)
 	return d
 }
 

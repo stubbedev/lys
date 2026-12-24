@@ -59,11 +59,11 @@ type registry struct {
 
 func (r *registry) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 	switch ev.Interface {
-	case "wl_seat":
+	case wlclient.SeatInterface:
 		r.seatName = ev.Name
 	case "zwlr_virtual_pointer_manager_v1":
 		r.vpName = ev.Name
-	case "wl_output":
+	case wlclient.OutputInterface:
 		r.outputName = ev.Name
 	}
 }

@@ -159,12 +159,12 @@ func TestTheTwoSelectionsStayIndependent(t *testing.T) {
 	clip, prim := &fakeOffer{}, &fakeOffer{}
 
 	announce(d, Clipboard, clip, mediatype.Text)
-	announce(d, Primary, prim, "UTF8_STRING")
+	announce(d, Primary, prim, mediatype.X11UTF8Text)
 
-	if !d.Offer(Clipboard).Has(mediatype.Text) || d.Offer(Clipboard).Has("UTF8_STRING") {
+	if !d.Offer(Clipboard).Has(mediatype.Text) || d.Offer(Clipboard).Has(mediatype.X11UTF8Text) {
 		t.Fatal("clipboard offer picked up the primary's mimes")
 	}
-	if !d.Offer(Primary).Has("UTF8_STRING") {
+	if !d.Offer(Primary).Has(mediatype.X11UTF8Text) {
 		t.Fatal("primary offer lost its mime")
 	}
 	if clip.destroyed {

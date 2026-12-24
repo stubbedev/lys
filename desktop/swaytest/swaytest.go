@@ -3,10 +3,8 @@
 package swaytest
 
 import (
-	"encoding/binary"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -19,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/i3ipc"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -30,12 +29,6 @@ const (
 	logName     = "log"
 	pidName     = "pid"
 	answerBound = 5 * time.Second
-)
-
-const (
-	ipcMagic      = "i3-ipc"
-	ipcHeaderSize = len(ipcMagic) + 8
-	ipcGetVersion = 7
 )
 
 // Start runs a private headless sway rendering with pixman, env
@@ -116,20 +109,11 @@ func answers(socket string, deadline time.Time) (err error) {
 	if err := conn.SetDeadline(deadline); err != nil {
 		return fmt.Errorf("set a deadline on %s: %w", socket, err)
 	}
-	var header [ipcHeaderSize]byte
-	copy(header[:], ipcMagic)
-	binary.NativeEndian.PutUint32(header[len(ipcMagic)+4:], ipcGetVersion)
-	if _, err := conn.Write(header[:]); err != nil {
+	if err := i3ipc.Write(conn, i3ipc.GetVersion, nil); err != nil {
 		return fmt.Errorf("ask %s for its version: %w", socket, err)
 	}
-	if _, err := io.ReadFull(conn, header[:]); err != nil {
-		return fmt.Errorf("read the reply header from %s: %w", socket, err)
-	}
-	if string(header[:len(ipcMagic)]) != ipcMagic {
-		return fmt.Errorf("%s replied without the %q magic: %q", socket, ipcMagic, header[:len(ipcMagic)])
-	}
-	if _, err := io.CopyN(io.Discard, conn, int64(binary.NativeEndian.Uint32(header[len(ipcMagic):]))); err != nil {
-		return fmt.Errorf("read the reply from %s: %w", socket, err)
+	if _, _, err := i3ipc.Read(conn); err != nil {
+		return fmt.Errorf("read the version of %s: %w", socket, err)
 	}
 	return nil
 }

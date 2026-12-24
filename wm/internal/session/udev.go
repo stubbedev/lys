@@ -20,10 +20,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/loop"
 )
 
-const (
-	DefaultSeat = "seat0"
-)
-
 type Subsystem string
 
 const (
@@ -44,7 +40,7 @@ func (d UdevDevice) Seat() string {
 	if s := d.Properties["ID_SEAT"]; s != "" {
 		return s
 	}
-	return DefaultSeat
+	return uaccess.DefaultSeat
 }
 
 type Action string

@@ -5,12 +5,10 @@ package sway
 
 import (
 	"context"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
-	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -18,26 +16,11 @@ import (
 
 	"github.com/stubbedev/lys/desktop/ipcsock"
 	"github.com/stubbedev/lys/lib/compositor"
-	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/i3ipc"
 )
 
 // SocketPath reads $SWAYSOCK; empty when sway is not running.
 func SocketPath() string { return os.Getenv(compositor.SwaySocketEnv) }
-
-// message types.
-const (
-	msgRunCommand    = 0
-	msgGetWorkspaces = 1
-	msgSubscribe     = 2
-	msgGetTree       = 4
-	msgGetInputs     = 100
-)
-
-// eventBit marks a message as an event rather than a reply.
-const eventBit = 0x80000000
-
-// magic is the fixed i3-ipc header.
-const magic = "i3-ipc"
 
 // Workspace is one workspace snapshot.
 type Workspace struct {
@@ -48,55 +31,6 @@ type Workspace struct {
 	Focused bool   `json:"focused"`
 	Urgent  bool   `json:"urgent"`
 	Output  string `json:"output"`
-}
-
-// writeFrame sends one message: magic, little-endian length, type,
-// payload.
-func writeFrame(conn net.Conn, msgType uint32, payload []byte) error {
-	size, err := intconv.Exact[uint32](len(payload))
-	if err != nil {
-		return fmt.Errorf("sway: message type %d payload: %w", msgType, err)
-	}
-	head := make([]byte, 14)
-	copy(head, magic)
-	binary.LittleEndian.PutUint32(head[6:], size)
-	binary.LittleEndian.PutUint32(head[10:], msgType)
-	if _, err := conn.Write(head); err != nil {
-		return err
-	}
-	_, err = conn.Write(payload)
-	return err
-}
-
-// readFrame reads one message: validates the magic, returns the raw
-// type and payload.
-func readFrame(conn net.Conn) (uint32, []byte, error) {
-	head := make([]byte, 14)
-	if err := readFull(conn, head); err != nil {
-		return 0, nil, err
-	}
-	if string(head[:6]) != magic {
-		return 0, nil, errors.New("sway: bad magic in reply")
-	}
-	length := binary.LittleEndian.Uint32(head[6:])
-	msgType := binary.LittleEndian.Uint32(head[10:])
-	payload := make([]byte, length)
-	if err := readFull(conn, payload); err != nil {
-		return 0, nil, err
-	}
-	return msgType, payload, nil
-}
-
-func readFull(conn net.Conn, buf []byte) error {
-	total := 0
-	for total < len(buf) {
-		n, err := conn.Read(buf[total:])
-		if err != nil {
-			return err
-		}
-		total += n
-	}
-	return nil
 }
 
 // Conn is one IPC connection. Requests serialize; events read on
@@ -125,18 +59,18 @@ func connect(timeout ipcsock.Timeout) (*Conn, error) {
 func (c *Conn) Close() error { return c.session.Close() }
 
 // request sends one message and returns the first reply's payload.
-func (c *Conn) request(msgType uint32, payload []byte) ([]byte, error) {
+func (c *Conn) request(msgType i3ipc.Type, payload []byte) ([]byte, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	conn, _, err := c.session.Acquire()
 	if err != nil {
 		return nil, fmt.Errorf("sway: connect for message type %d: %w", msgType, err)
 	}
-	if err := writeFrame(conn, msgType, payload); err != nil {
+	if err := i3ipc.Write(conn, msgType, payload); err != nil {
 		c.session.Drop(conn)
 		return nil, fmt.Errorf("sway: write message type %d: %w", msgType, err)
 	}
-	_, body, err := readFrame(conn)
+	_, body, err := i3ipc.Read(conn)
 	if err != nil {
 		c.session.Drop(conn)
 		return nil, fmt.Errorf("sway: read the reply to message type %d: %w", msgType, err)
@@ -146,7 +80,7 @@ func (c *Conn) request(msgType uint32, payload []byte) ([]byte, error) {
 
 // Workspaces lists the workspaces.
 func (c *Conn) Workspaces() ([]Workspace, error) {
-	body, err := c.request(msgGetWorkspaces, nil)
+	body, err := c.request(i3ipc.GetWorkspaces, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -186,7 +120,7 @@ func SwitchKeyboardLayoutCommand(index int) string {
 
 // Inputs is GET_INPUTS.
 func (c *Conn) Inputs() ([]Input, error) {
-	body, err := c.request(msgGetInputs, nil)
+	body, err := c.request(i3ipc.GetInputs, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +145,7 @@ func KeyboardLayout(inputs []Input) string {
 // RunCommand executes one sway command; the first error in the reply
 // wins.
 func (c *Conn) RunCommand(ctx context.Context, command string) error {
-	body, err := c.request(msgRunCommand, []byte(command))
+	body, err := c.request(i3ipc.RunCommand, []byte(command))
 	if err != nil {
 		return err
 	}
@@ -353,13 +287,13 @@ func collectWindows(n *treeNode, workspace int64, hasWorkspace bool, out *[]Wind
 // Tree returns the raw GET_TREE reply, for callers that walk fields
 // Windows does not model (the launcher's window mode).
 func (c *Conn) Tree() ([]byte, error) {
-	return c.request(msgGetTree, nil)
+	return c.request(i3ipc.GetTree, nil)
 }
 
 // Windows walks GET_TREE into its leaf windows, tiling before
 // floating per container, in tree order.
 func (c *Conn) Windows() ([]Window, error) {
-	body, err := c.request(msgGetTree, nil)
+	body, err := c.request(i3ipc.GetTree, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -411,18 +345,18 @@ func subscribeTo(timeout ipcsock.Timeout, events []string, wanted func(event []b
 		_ = conn.Close()
 		return nil, nil, err
 	}
-	if werr := writeFrame(conn, msgSubscribe, payload); werr != nil {
+	if werr := i3ipc.Write(conn, i3ipc.Subscribe, payload); werr != nil {
 		_ = conn.Close()
-		return nil, nil, werr
+		return nil, nil, fmt.Errorf("sway: subscribe: %w", werr)
 	}
 	// The ack is an ordinary reply; skip any event racing ahead of it.
 	for {
-		msgType, body, rerr := readFrame(conn)
+		msgType, body, rerr := i3ipc.Read(conn)
 		if rerr != nil {
 			_ = conn.Close()
-			return nil, nil, rerr
+			return nil, nil, fmt.Errorf("sway: subscribe: %w", rerr)
 		}
-		if msgType&eventBit != 0 {
+		if msgType.IsEvent() {
 			continue
 		}
 		var ack struct {
@@ -442,7 +376,7 @@ func subscribeTo(timeout ipcsock.Timeout, events []string, wanted func(event []b
 	go func() {
 		defer close(ticks)
 		for {
-			_, body, err := readFrame(conn)
+			_, body, err := i3ipc.Read(conn)
 			if err != nil {
 				return
 			}

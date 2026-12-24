@@ -12,6 +12,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
+	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
+	"github.com/stubbedev/lys/lib/wlr"
 )
 
 // SetLogger installs the library-wide logger: protocol-level warnings
@@ -28,9 +30,9 @@ func SetLogger(l *slog.Logger) { logutil.Set(l) }
 // without each one. Keep in sync with HandleRegistryGlobal's optional
 // cases.
 var optionalGlobals = []string{
-	"wl_output",
-	"wl_seat",
-	"xdg_wm_base",
+	wlclient.OutputInterface,
+	wlclient.SeatInterface,
+	wlclient.WmBaseInterface,
 	"zwlr_layer_shell_v1",
 	"wl_data_device_manager",
 	"wp_viewporter",
@@ -51,7 +53,7 @@ var optionalGlobals = []string{
 	"xdg_wm_dialog_v1",
 	"zxdg_exporter_v2",
 	"wl_subcompositor",
-	"zwp_linux_dmabuf_v1",
+	wlr.DmabufInterface,
 	"wp_color_representation_manager_v1",
 	"xdg_toplevel_icon_manager_v1",
 	"ext_data_control_manager_v1",

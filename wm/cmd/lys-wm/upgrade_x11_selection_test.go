@@ -57,7 +57,7 @@ func (c *xsession) selectionWindow() xproto.Window {
 
 func (c *xsession) ownSelection(win xproto.Window, text []byte) {
 	c.t.Helper()
-	targets, utf8, sel := c.atom("TARGETS"), c.atom("UTF8_STRING"), c.atom("CLIPBOARD")
+	targets, utf8, sel := c.atom("TARGETS"), c.atom(mediatype.X11UTF8Text), c.atom("CLIPBOARD")
 	go func() {
 		for {
 			ev, xerr := c.x.WaitForEvent()
@@ -191,10 +191,10 @@ func TestAnUpgradeKeepsXAndWaylandClipboardPasteBothWays(t *testing.T) {
 	probe := s.xDial()
 	probe.atom("CLIPBOARD")
 	probe.atom("TARGETS")
-	probe.atom("UTF8_STRING")
+	probe.atom(mediatype.X11UTF8Text)
 	probe.atom("XSEL_DATA")
 	probe.atom("INCR")
-	if got := string(probe.pasteSelection(t, "CLIPBOARD", "UTF8_STRING")); got != "from X after" {
+	if got := string(probe.pasteSelection(t, "CLIPBOARD", mediatype.X11UTF8Text)); got != "from X after" {
 		t.Fatalf("after the upgrade an X client pasted as %q", got)
 	}
 	if got := pasteWayland(t, c, clipboard, mediatype.UTF8Text); got != "from X after" {
@@ -209,7 +209,7 @@ func TestAnUpgradeKeepsXAndWaylandClipboardPasteBothWays(t *testing.T) {
 	reader := s.xDial()
 	reader.atom("CLIPBOARD")
 	reader.atom("TARGETS")
-	reader.atom("UTF8_STRING")
+	reader.atom(mediatype.X11UTF8Text)
 	reader.atom("XSEL_DATA")
 	reader.atom("INCR")
 	waittest.Until(t, func() bool {
@@ -217,7 +217,7 @@ func TestAnUpgradeKeepsXAndWaylandClipboardPasteBothWays(t *testing.T) {
 		return err == nil && r.Owner != 0 && r.Owner != ownerWin
 	}, "the X clipboard owned for the Wayland source")
 	got := make(chan []byte, 1)
-	go func() { got <- reader.pasteSelection(t, "CLIPBOARD", "UTF8_STRING") }()
+	go func() { got <- reader.pasteSelection(t, "CLIPBOARD", mediatype.X11UTF8Text) }()
 	c.DispatchUntil("the Wayland source to send", func() bool {
 		return slices.Contains(wsource.Log, "send text/plain;charset=utf-8")
 	})
@@ -239,7 +239,7 @@ func TestAnUpgradeIsRefusedAtTheQuiesceLimitWhenAnXSelectionTransferNeverFinishe
 	}, "the X owner window focused")
 	xowner.requests = make(chan xproto.Atom, 8)
 	xowner.silent = true
-	utf8 := xowner.atom("UTF8_STRING")
+	utf8 := xowner.atom(mediatype.X11UTF8Text)
 	xowner.ownSelection(ownerWin, []byte("never arrives"))
 
 	c := testclient.Connect(t, s.waylandSocket())

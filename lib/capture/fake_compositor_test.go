@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dmabuf"
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/lib/wltest"
@@ -304,13 +305,13 @@ func (f *fakeCompositor) request(id uint32, opcode uint16, body []byte) {
 				iface   string
 				version uint32
 			}{
-				{fakeGlobalDmabuf, ifaceDmabuf, 4},
+				{fakeGlobalDmabuf, wlr.DmabufInterface, 4},
 				{fakeGlobalCopyCapture, ifaceCopyCapture, 1},
 				{fakeGlobalToplevelSource, ifaceToplevelSrc, 1},
 				{fakeGlobalToplevelList, ifaceToplevelList, 1},
-				{fakeGlobalShm, ifaceShm, 1},
+				{fakeGlobalShm, wlclient.ShmInterface, 1},
 				{fakeGlobalScreencopy, ifaceScreencopy, 3},
-				{fakeGlobalOutput, ifaceOutput, 4},
+				{fakeGlobalOutput, wlclient.OutputInterface, 4},
 				{fakeGlobalOutputSource, ifaceOutputSource, 1},
 				{fakeGlobalCaptureHint, ifaceCaptureHint, 1},
 				{fakeGlobalDynamicSource, ifaceDynamicSource, 1},
@@ -326,7 +327,7 @@ func (f *fakeCompositor) request(id uint32, opcode uint16, body []byte) {
 		switch name {
 		case ifaceToplevelList:
 			f.announceToplevel(newID)
-		case ifaceOutput:
+		case wlclient.OutputInterface:
 			f.send(newID, 1, wireU32(1), wireU32(1280), wireU32(800), wireU32(60000))
 			f.send(newID, 4, wireString("FAKE-1"))
 			f.send(newID, 2)
@@ -342,7 +343,7 @@ func (f *fakeCompositor) request(id uint32, opcode uint16, body []byte) {
 			f.dynamicSources++
 			f.mu.Unlock()
 		}
-	case ifaceShm:
+	case wlclient.ShmInterface:
 		if opcode == 0 {
 			f.ifaces[u32At(body, 0)] = "pool"
 		}
@@ -452,7 +453,7 @@ func (f *fakeCompositor) request(id uint32, opcode uint16, body []byte) {
 			f.ifaces[f.next] = "wl_buffer"
 			f.send(id, 0, wireU32(f.next))
 		}
-	case ifaceDmabuf:
+	case wlr.DmabufInterface:
 		switch opcode {
 		case 1:
 			f.ifaces[u32At(body, 0)] = "params"

@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -38,7 +39,7 @@ type selectionPeer struct {
 
 func newSelectionPeer(t *testing.T) (*selectionPeer, *app.Application, *app.Clipboard) {
 	t.Helper()
-	globals := slices.Concat(kioskGlobals, []fakeGlobal{{"wl_seat", 7}, {"wl_data_device_manager", 3}})
+	globals := slices.Concat(kioskGlobals, []fakeGlobal{{wlclient.SeatInterface, 7}, {"wl_data_device_manager", 3}})
 	p := &selectionPeer{gotFd: make(chan struct{}, 1)}
 	_, a := connectFakeWith(t, globals, func(f *fakeCompositor) {
 		p.f = f

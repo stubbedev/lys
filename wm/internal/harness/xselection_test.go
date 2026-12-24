@@ -176,7 +176,7 @@ func TestWaylandSelectionsPasteIntoX(t *testing.T) {
 			t.Fatal(err)
 		}
 		xc := xDial(t, h)
-		xc.intern("CLIPBOARD", "TARGETS", "UTF8_STRING", "INCR", "XSEL_DATA")
+		xc.intern("CLIPBOARD", "TARGETS", mediatype.X11UTF8Text, "INCR", "XSEL_DATA")
 		h.Eventually("the X clipboard owned for Wayland", func(*headless.Backend, *compositor.Compositor) bool {
 			r, err := xproto.GetSelectionOwner(xc.x, xc.atoms["CLIPBOARD"]).Reply()
 			return err == nil && r.Owner != 0
@@ -194,11 +194,11 @@ func TestWaylandSelectionsPasteIntoX(t *testing.T) {
 			targets = list
 			return err == nil
 		}, "the X clipboard to offer its targets")
-		if got := xc.names(targets); !slices.Equal(got, []string{"TARGETS", "UTF8_STRING", mediatype.HTML}) {
+		if got := xc.names(targets); !slices.Equal(got, []string{"TARGETS", mediatype.X11UTF8Text, mediatype.HTML}) {
 			t.Fatalf("targets %v", got)
 		}
-		typ, got := xc.paste(win, "CLIPBOARD", "UTF8_STRING", serve)
-		if typ != xc.atoms["UTF8_STRING"] || string(got) != text {
+		typ, got := xc.paste(win, "CLIPBOARD", mediatype.X11UTF8Text, serve)
+		if typ != xc.atoms[mediatype.X11UTF8Text] || string(got) != text {
 			t.Fatalf("pasted %d bytes of type %d, want %d bytes", len(got), typ, len(text))
 		}
 	}
@@ -208,12 +208,12 @@ func TestWaylandSelectionsPasteIntoX(t *testing.T) {
 		t.Fatal(err)
 	}
 	xc := xDial(t, h)
-	xc.intern("PRIMARY", "UTF8_STRING", "INCR", "XSEL_DATA")
+	xc.intern("PRIMARY", mediatype.X11UTF8Text, "INCR", "XSEL_DATA")
 	h.Eventually("the X primary selection owned for Wayland", func(*headless.Backend, *compositor.Compositor) bool {
 		r, err := xproto.GetSelectionOwner(xc.x, xc.atoms["PRIMARY"]).Reply()
 		return err == nil && r.Owner != 0
 	})
-	_, got := xc.paste(xc.inputWindow(), "PRIMARY", "UTF8_STRING", func(<-chan struct{}) {
+	_, got := xc.paste(xc.inputWindow(), "PRIMARY", mediatype.X11UTF8Text, func(<-chan struct{}) {
 		a.seen(t, "the primary source asked", func() bool { return slices.Contains(selected.Log, "send text/plain;charset=utf-8") })
 	})
 	if string(got) != "middle click" {
@@ -248,13 +248,13 @@ func (o *xowner) serve() {
 				list := binary.LittleEndian.AppendUint32(nil, uint32(o.atoms["TARGETS"]))
 				targets := o.targets
 				if targets == nil {
-					targets = []string{"UTF8_STRING"}
+					targets = []string{mediatype.X11UTF8Text}
 				}
 				for _, name := range targets {
 					list = binary.LittleEndian.AppendUint32(list, uint32(o.atoms[name]))
 				}
 				xproto.ChangeProperty(o.x, xproto.PropModeReplace, e.Requestor, e.Property, xproto.AtomAtom, 32, uint32(len(list)/4), list)
-			case o.atoms["UTF8_STRING"]:
+			case o.atoms[mediatype.X11UTF8Text]:
 				if o.silent {
 					o.silent = false
 					close(o.ignored)
@@ -281,7 +281,7 @@ func (o *xowner) serve() {
 				continue
 			}
 			n := min(xchunk, len(rest))
-			xproto.ChangeProperty(o.x, xproto.PropModeReplace, e.Window, e.Atom, o.atoms["UTF8_STRING"], 8, uint32(n), rest[:n])
+			xproto.ChangeProperty(o.x, xproto.PropModeReplace, e.Window, e.Atom, o.atoms[mediatype.X11UTF8Text], 8, uint32(n), rest[:n])
 			if n == 0 {
 				delete(sending, e.Atom)
 			} else {
@@ -329,7 +329,7 @@ func TestXSelectionsPasteIntoWayland(t *testing.T) {
 	big := bytes.Repeat([]byte("fedcba9876543210"), 12<<10)
 	for i, text := range [][]byte{[]byte("hello from x"), big} {
 		xc := xDial(t, h)
-		xc.intern("CLIPBOARD", "TARGETS", "UTF8_STRING", "INCR")
+		xc.intern("CLIPBOARD", "TARGETS", mediatype.X11UTF8Text, "INCR")
 		o := &xowner{xclient: xc, text: text, done: make(chan error, 1)}
 		o.win = xc.window(image.Rect(0, 0, 40, 40), 0xffffff, false, nil)
 		h.Eventually("the X window focused", func(_ *headless.Backend, c *compositor.Compositor) bool {
@@ -367,7 +367,7 @@ func TestARefusedXPasteIsReportedNotFatal(t *testing.T) {
 		reported = append(reported, err)
 	}, small)
 	xc := xDial(t, h)
-	xc.intern("CLIPBOARD", "TARGETS", "UTF8_STRING", "INCR")
+	xc.intern("CLIPBOARD", "TARGETS", mediatype.X11UTF8Text, "INCR")
 	o := &xowner{xclient: xc, text: []byte("never sent"), refuse: true, done: make(chan error, 1)}
 	o.win = xc.window(image.Rect(0, 0, 40, 40), 0xffffff, false, nil)
 	h.Eventually("the X window focused", func(_ *headless.Backend, c *compositor.Compositor) bool {
@@ -400,7 +400,7 @@ func TestAnXSelectionDiesWithXwayland(t *testing.T) {
 	reports := make(chan error, 8)
 	h := StartXwayland(t, func(err error) { reports <- err }, small)
 	xc := xDial(t, h)
-	xc.intern("CLIPBOARD", "TARGETS", "UTF8_STRING", "INCR")
+	xc.intern("CLIPBOARD", "TARGETS", mediatype.X11UTF8Text, "INCR")
 	o := &xowner{xclient: xc, text: []byte("from x"), done: make(chan error, 1)}
 	o.win = xc.window(image.Rect(0, 0, 40, 40), 0xffffff, false, nil)
 	h.Eventually("the X window focused", func(_ *headless.Backend, c *compositor.Compositor) bool {
@@ -433,7 +433,7 @@ func TestASilentXOwnerDoesNotHoldUpLaterPastes(t *testing.T) {
 		reported = append(reported, err)
 	}, small)
 	xc := xDial(t, h)
-	xc.intern("CLIPBOARD", "TARGETS", "UTF8_STRING", "INCR")
+	xc.intern("CLIPBOARD", "TARGETS", mediatype.X11UTF8Text, "INCR")
 	o := &xowner{xclient: xc, text: []byte("second try"), silent: true, ignored: make(chan struct{}), done: make(chan error, 1)}
 	o.win = xc.window(image.Rect(0, 0, 40, 40), 0xffffff, false, nil)
 	h.Eventually("the X window focused", func(_ *headless.Backend, c *compositor.Compositor) bool {
@@ -477,9 +477,9 @@ func TestClipboardAndPrimaryFromXKeepTheirOwnTargets(t *testing.T) {
 	t.Parallel()
 	h := StartXwayland(t, xReport(t), small)
 	owners := map[string]*xowner{}
-	for name, targets := range map[string][]string{"CLIPBOARD": {"UTF8_STRING"}, "PRIMARY": {mediatype.HTML}} {
+	for name, targets := range map[string][]string{"CLIPBOARD": {mediatype.X11UTF8Text}, "PRIMARY": {mediatype.HTML}} {
 		xc := xDial(t, h)
-		xc.intern("CLIPBOARD", "PRIMARY", "TARGETS", "UTF8_STRING", "INCR", mediatype.HTML)
+		xc.intern("CLIPBOARD", "PRIMARY", "TARGETS", mediatype.X11UTF8Text, "INCR", mediatype.HTML)
 		o := &xowner{xclient: xc, targets: targets, done: make(chan error, 1)}
 		o.win = xc.window(image.Rect(0, 0, 40, 40), 0xffffff, false, nil)
 		owners[name] = o
@@ -527,14 +527,14 @@ func TestALargeSelectionStreamsIntoXRatherThanBufferingWhole(t *testing.T) {
 		t.Fatal(err)
 	}
 	xc := xDial(t, h)
-	xc.intern("CLIPBOARD", "TARGETS", "UTF8_STRING", "INCR", "XSEL_DATA")
+	xc.intern("CLIPBOARD", "TARGETS", mediatype.X11UTF8Text, "INCR", "XSEL_DATA")
 	h.Eventually("the X clipboard owned for Wayland", func(*headless.Backend, *compositor.Compositor) bool {
 		r, err := xproto.GetSelectionOwner(xc.x, xc.atoms["CLIPBOARD"]).Reply()
 		return err == nil && r.Owner != 0
 	})
 	win := xc.inputWindow()
 	var atNotify int64
-	got := xc.converting(win, "CLIPBOARD", "UTF8_STRING", func() { atNotify = written.Load() })
+	got := xc.converting(win, "CLIPBOARD", mediatype.X11UTF8Text, func() { atNotify = written.Load() })
 	a.seen(t, "the source asked for the text", func() bool { return slices.Contains(src.Log, "send text/plain;charset=utf-8") })
 	r := waittest.ForSlow(t, got, "the 1 MiB X selection converted incrementally")
 	if r.err != nil {
@@ -577,14 +577,14 @@ func TestAStalledTransferToXIsDroppedOnTimeAndReleasesItsSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	xc := xDial(t, h)
-	xc.intern("CLIPBOARD", "UTF8_STRING", "INCR", "XSEL_DATA")
+	xc.intern("CLIPBOARD", mediatype.X11UTF8Text, "INCR", "XSEL_DATA")
 	h.Eventually("the X clipboard owned for Wayland", func(*headless.Backend, *compositor.Compositor) bool {
 		r, err := xproto.GetSelectionOwner(xc.x, xc.atoms["CLIPBOARD"]).Reply()
 		return err == nil && r.Owner != 0
 	})
 	h.Hold()
 	stalled := xc.inputWindow()
-	if err := xproto.ConvertSelectionChecked(xc.x, stalled, xc.atoms["CLIPBOARD"], xc.atoms["UTF8_STRING"], xc.atoms["XSEL_DATA"], xproto.TimeCurrentTime).Check(); err != nil {
+	if err := xproto.ConvertSelectionChecked(xc.x, stalled, xc.atoms["CLIPBOARD"], xc.atoms[mediatype.X11UTF8Text], xc.atoms["XSEL_DATA"], xproto.TimeCurrentTime).Check(); err != nil {
 		t.Fatal(err)
 	}
 	a.seen(t, "the source asked for the text", func() bool { return slices.Contains(src.Log, "send text/plain;charset=utf-8") })
@@ -630,7 +630,7 @@ func TestStalledTransfersToXAreBoundedAndDieWithTheirWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	xc := xDial(t, h)
-	xc.intern("CLIPBOARD", "TARGETS", "UTF8_STRING", "INCR", "XSEL_DATA")
+	xc.intern("CLIPBOARD", "TARGETS", mediatype.X11UTF8Text, "INCR", "XSEL_DATA")
 	h.Eventually("the X clipboard owned for Wayland", func(*headless.Backend, *compositor.Compositor) bool {
 		r, err := xproto.GetSelectionOwner(xc.x, xc.atoms["CLIPBOARD"]).Reply()
 		return err == nil && r.Owner != 0
@@ -640,7 +640,7 @@ func TestStalledTransfersToXAreBoundedAndDieWithTheirWindow(t *testing.T) {
 	for i := range tries {
 		name := fmt.Sprintf("STALLED_%d", i)
 		xc.intern(name)
-		if err := xproto.ConvertSelectionChecked(xc.x, stalled, xc.atoms["CLIPBOARD"], xc.atoms["UTF8_STRING"], xc.atoms[name], xproto.TimeCurrentTime).Check(); err != nil {
+		if err := xproto.ConvertSelectionChecked(xc.x, stalled, xc.atoms["CLIPBOARD"], xc.atoms[mediatype.X11UTF8Text], xc.atoms[name], xproto.TimeCurrentTime).Check(); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -664,7 +664,7 @@ func TestStalledTransfersToXAreBoundedAndDieWithTheirWindow(t *testing.T) {
 	if err := xproto.DestroyWindowChecked(xc.x, stalled).Check(); err != nil {
 		t.Fatal(err)
 	}
-	typ, got := xc.paste(xc.inputWindow(), "CLIPBOARD", "UTF8_STRING", func(done <-chan struct{}) {
+	typ, got := xc.paste(xc.inputWindow(), "CLIPBOARD", mediatype.X11UTF8Text, func(done <-chan struct{}) {
 		waittest.Until(t, func() bool {
 			select {
 			case <-done:
@@ -675,7 +675,7 @@ func TestStalledTransfersToXAreBoundedAndDieWithTheirWindow(t *testing.T) {
 			}
 		}, "the paste after the stalled requestor went away")
 	})
-	if typ != xc.atoms["UTF8_STRING"] || string(got) != big {
+	if typ != xc.atoms[mediatype.X11UTF8Text] || string(got) != big {
 		t.Fatalf("after the stalled requestor went away, pasted %d bytes of type %d", len(got), typ)
 	}
 	mu.Lock()

@@ -11,14 +11,10 @@ import (
 	"github.com/stubbedev/lys/lib/wlr"
 )
 
-// Global names the client binds. They double as the protocol names in
-// ErrUnsupported messages.
+// Global names the client binds, beside those of wlclient and wlr. They
+// double as the protocol names in ErrUnsupported messages.
 const (
-	ifaceShm           = "wl_shm"
-	ifaceOutput        = "wl_output"
-	ifaceSeat          = "wl_seat"
 	ifaceScreencopy    = "zwlr_screencopy_manager_v1"
-	ifaceDmabuf        = "zwp_linux_dmabuf_v1"
 	ifaceCopyCapture   = "ext_image_copy_capture_manager_v1"
 	ifaceOutputSource  = "ext_output_image_capture_source_manager_v1"
 	ifaceToplevelSrc   = "ext_foreign_toplevel_image_capture_source_manager_v1"
@@ -228,14 +224,14 @@ func (c *Client) HasHyprlandExport() bool { return c.hyprland != nil && c.shm !=
 // capture globals the compositor advertises.
 func (c *Client) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 	switch ev.Interface {
-	case ifaceShm:
+	case wlclient.ShmInterface:
 		c.shm = wlclient.RegistryBindShmInterface(c.reg, ev.Name, 1)
-	case ifaceOutput:
+	case wlclient.OutputInterface:
 		out := wl.NewOutput(c.ctx)
 		if c.bind(ev, maxOutputVersion, out) {
 			c.addOutput(out, ev.Name)
 		}
-	case ifaceSeat:
+	case wlclient.SeatInterface:
 		if c.seat != nil {
 			return
 		}
@@ -250,7 +246,7 @@ func (c *Client) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 			c.screencopy = mgr
 			c.scVersion = min(ev.Version, maxScreencopyVersion)
 		}
-	case ifaceDmabuf:
+	case wlr.DmabufInterface:
 		d := wlr.NewZwpDmabufV1(c.ctx)
 		if c.bind(ev, maxDmabufVersion, d) {
 			c.dmabuf, c.dmabufVersion = d, min(ev.Version, maxDmabufVersion)

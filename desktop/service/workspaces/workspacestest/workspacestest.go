@@ -6,7 +6,6 @@ package workspacestest
 import (
 	"bufio"
 	"bytes"
-	"encoding/binary"
 	"encoding/json"
 	"io"
 	"net"
@@ -16,44 +15,25 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/compositor"
-	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/i3ipc"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
-const (
-	swayMagic         = "i3-ipc"
-	swayHeader        = 14
-	swayGetWorkspaces = 1
-	hyprlandSignature = "workspacestest"
-)
+const hyprlandSignature = "workspacestest"
 
 // Sway advertises a sway whose GET_WORKSPACES answers workspaces and
 // which drops the connection on any other message.
 func Sway(t testing.TB, workspaces string) {
 	t.Helper()
-	size, err := intconv.Exact[uint32](len(workspaces))
-	if err != nil {
-		t.Fatalf("workspacestest: sway reply of %d bytes: %v", len(workspaces), err)
-	}
 	path := filepath.Join(sockdir.Dir(t), "sway.sock")
 	serve(t, path, func(conn net.Conn) {
 		for {
-			head := make([]byte, swayHeader)
-			if _, err := io.ReadFull(conn, head); err != nil {
+			kind, _, err := i3ipc.Read(conn)
+			if err != nil || kind != i3ipc.GetWorkspaces {
 				return
 			}
-			if _, err := io.CopyN(io.Discard, conn, int64(binary.LittleEndian.Uint32(head[6:]))); err != nil {
-				return
-			}
-			if string(head[:len(swayMagic)]) != swayMagic || binary.LittleEndian.Uint32(head[10:]) != swayGetWorkspaces {
-				return
-			}
-			reply := make([]byte, swayHeader, swayHeader+len(workspaces))
-			copy(reply, swayMagic)
-			binary.LittleEndian.PutUint32(reply[6:], size)
-			binary.LittleEndian.PutUint32(reply[10:], swayGetWorkspaces)
-			if _, err := conn.Write(append(reply, workspaces...)); err != nil {
+			if err := i3ipc.Write(conn, kind, []byte(workspaces)); err != nil {
 				return
 			}
 		}

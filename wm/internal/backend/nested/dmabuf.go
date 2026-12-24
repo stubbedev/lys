@@ -22,7 +22,6 @@ const (
 	dmabufMinVersion = 3
 	dmabufBuffers    = 2
 	dmabufFormat     = fourcc.XRGB8888
-	dmabufHostName   = "zwp_linux_dmabuf_v1"
 )
 
 type sharedBuffer struct {
@@ -39,9 +38,9 @@ type dmabufChain struct {
 }
 
 func hostFormats(host *wlclient.Display, globals registry, reg *cw.WlRegistry) (*ld.ZwpLinuxDmabufV1, feedback.Feedback, error) {
-	g, ok := globals[dmabufHostName]
+	g, ok := globals[ld.ZwpLinuxDmabufV1Interface.Name]
 	if !ok || g.version < dmabufMinVersion {
-		return nil, feedback.Feedback{}, fmt.Errorf("nested: rendering on a GPU needs the host's %s version %d", dmabufHostName, dmabufMinVersion)
+		return nil, feedback.Feedback{}, fmt.Errorf("nested: rendering on a GPU needs the host's %s version %d", ld.ZwpLinuxDmabufV1Interface.Name, dmabufMinVersion)
 	}
 	events := &dmabufEvents{}
 	linux, err := ld.NewZwpLinuxDmabufV1(host, min(g.version, dmabufVersion), events)

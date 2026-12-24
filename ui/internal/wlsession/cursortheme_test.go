@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
+	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/lib/wltest"
@@ -111,7 +112,7 @@ func loadedTheme(t *testing.T, base, theme string) *loadedCursors {
 		t.Fatal(err)
 	}
 	shm := wl.NewShm(d.Context())
-	if err := registry.Bind(1, "wl_shm", 1, shm); err != nil {
+	if err := registry.Bind(1, wlclient.ShmInterface, 1, shm); err != nil {
 		t.Fatal(err)
 	}
 	pool, err := newCursorTheme(shm)

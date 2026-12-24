@@ -81,7 +81,7 @@ type videoPlacement struct{ positions, sources, destinations, opaque int }
 var videoGlobals = slices.Concat(kioskGlobals, []fakeGlobal{
 	{"wl_subcompositor", 1},
 	{"wp_viewporter", 1},
-	{"zwp_linux_dmabuf_v1", 3},
+	{wlr.DmabufInterface, 3},
 	{"wp_color_representation_manager_v1", 1},
 	{"wp_content_type_manager_v1", 1},
 })
@@ -103,7 +103,7 @@ func (c *videoCompositor) setup(f *fakeCompositor) {
 
 func (c *videoCompositor) bound(iface string, id uint32) {
 	switch iface {
-	case "zwp_linux_dmabuf_v1":
+	case wlr.DmabufInterface:
 		for _, format := range c.formats {
 			c.f.send(id, dmabufEventModifier, uint32(format), 0, 0)
 		}
@@ -139,7 +139,7 @@ func (c *videoCompositor) request(iface string, obj, opcode uint32, body []byte)
 		if c.surfaceOf[obj] == c.video {
 			c.placed.destinations++
 		}
-	case iface == "zwp_linux_dmabuf_v1" && opcode == dmabufCreateParams:
+	case iface == wlr.DmabufInterface && opcode == dmabufCreateParams:
 		c.f.objects[word(body, 0)] = "zwp_linux_buffer_params_v1"
 	case iface == "zwp_linux_buffer_params_v1" && opcode == paramsCreate:
 		id := c.nextServer

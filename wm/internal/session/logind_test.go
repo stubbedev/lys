@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/uaccess"
 	"github.com/stubbedev/lys/lib/udevmonitor"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/wm/internal/loop"
@@ -203,7 +204,7 @@ func suspendOnPowerChanges(t *testing.T) (*logindtest.Logind, *events, func(msgs
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = unix.Close(fds[1]) })
-	m, err := watch(l, fds[0], &Monitor{filter: UdevFilter{Seat: DefaultSeat, Subsystems: []Subsystem{PowerSupply}}, sysRoot: kernfs.Sys, trusted: trustSelf, handle: func(UdevEvent) error {
+	m, err := watch(l, fds[0], &Monitor{filter: UdevFilter{Seat: uaccess.DefaultSeat, Subsystems: []Subsystem{PowerSupply}}, sysRoot: kernfs.Sys, trusted: trustSelf, handle: func(UdevEvent) error {
 		if err := lg.Sleep(logind.Suspend); err != nil {
 			return ev.add(err.Error())
 		}

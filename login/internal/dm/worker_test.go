@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	"github.com/stubbedev/lys/lib/posixlocale"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/uaccess"
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/userdb/userdbtest"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -56,7 +57,7 @@ func TestALoginRegistersTheTypeOfTheSessionItStarts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := []string{logind.SessionTypeEnv + "=" + sessionType, "XDG_SESSION_CLASS=user", "XDG_SEAT=seat0", "XDG_VTNR=7"}
+		want := []string{logind.SessionTypeEnv + "=" + sessionType, "XDG_SESSION_CLASS=user", "XDG_SEAT=" + uaccess.DefaultSeat, "XDG_VTNR=7"}
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: %q, want %q", sessionType, got, want)
 		}

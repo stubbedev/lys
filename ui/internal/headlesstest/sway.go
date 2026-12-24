@@ -2,17 +2,14 @@
 // need the COMPOSITOR to act on a client - a close request delivered
 // while the window is fullscreen, say - and the synthetic seat cannot
 // express that. The recipe boots sway with its IPC socket in the
-// session's private runtime dir; this file speaks the small i3/sway
-// wire protocol (magic, length, type, payload) so tests run swaymsg
-// commands against the live compositor.
+// session's private runtime dir; this file sends swaymsg's
+// commands over it to the live compositor.
 package headlesstest
 
 import (
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -20,17 +17,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/i3ipc"
 	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/xdg"
 )
-
-// ipcMagic fronts every i3/sway IPC message and reply.
-const ipcMagic = "i3-ipc"
-
-// ipcRunCommand is the i3/sway IPC message type that executes a sway
-// command string.
-const ipcRunCommand = 0
 
 // ipcTimeout bounds one IPC roundtrip; the compositor answers in
 // microseconds, so anything past this is a broken session.
@@ -105,31 +95,12 @@ func swayIPCCommand(dir, command string) error {
 	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(ipcTimeout))
 
-	head := make([]byte, 0, 14+len(command))
-	head = append(head, ipcMagic...)
-	n, err := intconv.Exact[uint32](len(command))
+	if err := i3ipc.Write(conn, i3ipc.RunCommand, []byte(command)); err != nil {
+		return fmt.Errorf("headlesstest: send sway %q: %w", command, err)
+	}
+	_, payload, err := i3ipc.Read(conn)
 	if err != nil {
-		return fmt.Errorf("headlesstest: sway IPC command length: %w", err)
-	}
-	var sizes [8]byte
-	binary.LittleEndian.PutUint32(sizes[0:4], n)
-	binary.LittleEndian.PutUint32(sizes[4:8], ipcRunCommand)
-	head = append(head, sizes[:]...)
-	head = append(head, command...)
-	if _, err := conn.Write(head); err != nil {
-		return fmt.Errorf("headlesstest: sway IPC write: %w", err)
-	}
-
-	reply := make([]byte, 14)
-	if _, err := io.ReadFull(conn, reply); err != nil {
-		return fmt.Errorf("headlesstest: sway IPC reply header: %w", err)
-	}
-	if string(reply[0:6]) != ipcMagic {
-		return fmt.Errorf("headlesstest: sway IPC reply magic %q", reply[0:6])
-	}
-	payload := make([]byte, binary.LittleEndian.Uint32(reply[6:10]))
-	if _, err := io.ReadFull(conn, payload); err != nil {
-		return fmt.Errorf("headlesstest: sway IPC reply body: %w", err)
+		return fmt.Errorf("headlesstest: read sway's reply to %q: %w", command, err)
 	}
 	var results []struct {
 		Success bool   `json:"success"`

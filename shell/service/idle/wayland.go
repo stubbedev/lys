@@ -15,8 +15,6 @@ import (
 const (
 	notifierIface = "ext_idle_notifier_v1"
 	powerIface    = "zwlr_output_power_manager_v1"
-	seatIface     = "wl_seat"
-	outputIface   = "wl_output"
 )
 
 // ErrNoIdleNotify is a compositor without ext-idle-notify-v1 or a seat:
@@ -210,7 +208,7 @@ func (c *Compositor) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 		if c.reg.Bind(ev.Name, ev.Interface, 1, n) == nil {
 			c.notifier = n
 		}
-	case seatIface:
+	case wlclient.SeatInterface:
 		if c.seat != nil {
 			return
 		}
@@ -227,7 +225,7 @@ func (c *Compositor) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 		for _, o := range c.outputs {
 			c.controlLocked(o)
 		}
-	case outputIface:
+	case wlclient.OutputInterface:
 		wo := wl.NewOutput(c.ctx)
 		if c.reg.Bind(ev.Name, ev.Interface, 1, wo) != nil {
 			return

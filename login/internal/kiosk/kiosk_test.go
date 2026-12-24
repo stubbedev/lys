@@ -302,13 +302,13 @@ func TestTheGreeterWaitsOnlyForTheDevicesOfItsOwnSeat(t *testing.T) {
 	}
 	dir := t.TempDir()
 	roots := uaccess.Roots{Tags: filepath.Join(dir, "tags"), Data: filepath.Join(dir, "data"), Sys: filepath.Join(dir, "sys"), Dev: filepath.Join(dir, "dev")}
-	seatDevice(t, roots, "10:125", "udmabuf", "seat0", 0o600)
+	seatDevice(t, roots, "10:125", "udmabuf", uaccess.DefaultSeat, 0o600)
 	seatDevice(t, roots, "226:129", "renderD129", "seat1", 0o000)
 	env := xdg.Env(func(string) string { return "" })
 	if err := AwaitDevices(env, roots); err != nil {
 		t.Errorf("a greeter on seat0, whose devices are granted: %v", err)
 	}
-	seat0 := xdg.Env(func(name string) string { return map[string]string{"XDG_SEAT": "seat0"}[name] })
+	seat0 := xdg.Env(func(name string) string { return map[string]string{"XDG_SEAT": uaccess.DefaultSeat}[name] })
 	if err := AwaitDevices(seat0, roots); err != nil {
 		t.Errorf("a greeter on seat0 waited for seat1's device: %v", err)
 	}

@@ -452,6 +452,17 @@ takes one; each request is a method with a context and typed values.
   protocol version is a `*VersionError` naming both, from every method but
   `Upgrade`, which also speaks version 1.
 
+`wmipc/wmchord` holds the words a chord is written with in lys-wm's config: the
+separator, the modifiers with the other names they go by, and the triggers of
+the wheel and of buttons.
+
+## i3ipc
+
+`i3ipc` is the wire format of i3's IPC socket, which sway speaks too: `Write`
+sends one message of a `Type`, `Read` returns the next, and `Type.IsEvent`
+tells an event of a subscription from a reply. An `io.EOF` is the end between
+two messages, an `io.ErrUnexpectedEOF` one inside a message.
+
 ## pam
 
 `pam` binds libpam through purego.

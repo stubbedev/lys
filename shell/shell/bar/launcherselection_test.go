@@ -46,7 +46,7 @@ func TestThePrimarySelectionIsItsFilesOrItsText(t *testing.T) {
 	if got, ok := files.(search.SelectedFiles); err != nil || !ok || !slices.Equal(got, search.SelectedFiles{"/home/ada/a b.txt", "/tmp/c"}) {
 		t.Errorf("a uri-list read as %#v, %v", files, err)
 	}
-	text, err := readPrimary(fakeOffer{mimes: []string{"UTF8_STRING"}, data: map[string]string{"UTF8_STRING": "  hello\n"}}, nil)
+	text, err := readPrimary(fakeOffer{mimes: []string{mediatype.X11UTF8Text}, data: map[string]string{mediatype.X11UTF8Text: "  hello\n"}}, nil)
 	if text != search.SelectedText("hello") || err != nil {
 		t.Errorf("text read as %#v, %v", text, err)
 	}

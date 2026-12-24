@@ -4,6 +4,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -29,7 +30,7 @@ type popupPeer struct {
 
 func (p *popupPeer) request(iface string, obj, opcode uint32, body []byte) {
 	switch {
-	case iface == "xdg_wm_base" && opcode == wmBaseGetXdgSurface:
+	case iface == wlclient.WmBaseInterface && opcode == wmBaseGetXdgSurface:
 		p.surfaces[word(body, 0)] = word(body, 1)
 	case iface == "xdg_surface" && opcode == xdgSurfaceGetPopup:
 		p.xdgSurface.Store(obj)

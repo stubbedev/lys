@@ -21,12 +21,13 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/uaccess"
 )
 
 // The seat every session of the fake is on.
 const (
-	Seat     logind.SeatID   = "seat0"
-	SeatPath dbus.ObjectPath = logind.ManagerPath + "/seat/seat0"
+	Seat     logind.SeatID   = uaccess.DefaultSeat
+	SeatPath dbus.ObjectPath = logind.ManagerPath + "/seat/" + uaccess.DefaultSeat
 )
 
 // The errors the fake answers a challenged call with: polkit's refusal

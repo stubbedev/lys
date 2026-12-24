@@ -84,7 +84,7 @@ func (c *Client) dmabufFormat(o Output, region *image.Rectangle, cursor CursorMo
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.dmabuf == nil {
-		return DmabufFormat{}, fmt.Errorf("%w: %s", ErrUnsupported, ifaceDmabuf)
+		return DmabufFormat{}, fmt.Errorf("%w: %s", ErrUnsupported, wlr.DmabufInterface)
 	}
 	if c.screencopy != nil && c.scVersion < 3 {
 		return DmabufFormat{}, fmt.Errorf("%w: %s v3 (linux_dmabuf event)", ErrUnsupported, ifaceScreencopy)
@@ -173,7 +173,7 @@ func (c *Client) ImportDmabuf(d dmabuf.Buffer) (*DmabufBuffer, error) {
 		return nil, err
 	}
 	if c.dmabuf == nil {
-		return nil, fmt.Errorf("%w: %s", ErrUnsupported, ifaceDmabuf)
+		return nil, fmt.Errorf("%w: %s", ErrUnsupported, wlr.DmabufInterface)
 	}
 	params, err := dmabufwl.Params(c.dmabuf, d)
 	if err != nil {

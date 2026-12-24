@@ -10,6 +10,7 @@ import (
 	"net"
 	"time"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/wire"
 	"github.com/stubbedev/lys/wm/internal/xdamage"
@@ -117,7 +118,7 @@ var atomNames = [atomCount]string{
 	atomWMNormalHints:               "WM_NORMAL_HINTS",
 	atomWMTransientFor:              "WM_TRANSIENT_FOR",
 	atomWLSurfaceSerial:             "WL_SURFACE_SERIAL",
-	atomUTF8String:                  "UTF8_STRING",
+	atomUTF8String:                  mediatype.X11UTF8Text,
 	atomNetSupported:                "_NET_SUPPORTED",
 	atomNetSupportingWMCheck:        "_NET_SUPPORTING_WM_CHECK",
 	atomNetWMName:                   "_NET_WM_NAME",

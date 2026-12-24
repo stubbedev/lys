@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/lib/uaccess"
 	scs "github.com/stubbedev/lys/wm/internal/protocol/server/cursorshape"
 	spg "github.com/stubbedev/lys/wm/internal/protocol/server/pointergestures"
 	srp "github.com/stubbedev/lys/wm/internal/protocol/server/relativepointer"
@@ -21,7 +22,6 @@ import (
 
 const (
 	seatVersion = 9
-	seatName    = "seat0"
 
 	DefaultRepeatRate  = 50
 	DefaultRepeatDelay = 300
@@ -176,7 +176,7 @@ func (s *Seat) bind(c *server.Client, id wire.ObjectID, version uint32) error {
 		return err
 	}
 	if version >= 2 {
-		return res.SendName(seatName)
+		return res.SendName(uaccess.DefaultSeat)
 	}
 	return nil
 }

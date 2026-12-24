@@ -8,10 +8,10 @@ package keys
 
 import (
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/wmipc/wmchord"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -65,61 +65,23 @@ const (
 	Accel
 )
 
-const (
-	wmJoin      = " + "
-	wmMouse     = "mouse:"
-	wmWheelUp   = "mouse_up"
-	wmWheelDown = "mouse_down"
-	plus        = "+"
-)
+const plus = "+"
 
-// modifier is one modifier as lys-wm and rofi write it.
-type modifier struct {
+// modifiers are the modifiers of lys-wm as lys-ui and rofi call them.
+var modifiers = [...]struct {
 	mod  widget.Mods
-	wm   string
 	rofi string
-	// wmNames are every name lys-wm reads for it, upper-case.
-	wmNames []string
-	// wmTapKeys are the keysym names, upper-case, lys-wm reads as a tap
-	// of it beside wmNames.
-	wmTapKeys []string
-}
-
-// modifiers are in lys-wm's order, the one its form is printed in.
-var modifiers = [...]modifier{
-	{mod: widget.ModSuper, wm: "SUPER", rofi: "Super", wmNames: []string{"SUPER", "MOD4", "WIN", "LOGO"}, wmTapKeys: []string{"SUPER_L", "SUPER_R"}},
-	{mod: widget.ModCtrl, wm: "CTRL", rofi: "Control", wmNames: []string{"CTRL", "CONTROL"}, wmTapKeys: []string{"CONTROL_L", "CONTROL_R"}},
-	{mod: widget.ModAlt, wm: "ALT", rofi: "Alt", wmNames: []string{"ALT", "MOD1"}, wmTapKeys: []string{"ALT_L", "ALT_R"}},
-	{mod: widget.ModShift, wm: "SHIFT", rofi: "Shift", wmNames: []string{"SHIFT"}, wmTapKeys: []string{"SHIFT_L", "SHIFT_R"}},
-}
-
-// wmModifier is the modifier lys-wm reads name as, in any case.
-func wmModifier(name string) (modifier, bool) {
-	upper := strings.ToUpper(name)
-	for _, m := range modifiers {
-		if slices.Contains(m.wmNames, upper) {
-			return m, true
-		}
-	}
-	return modifier{}, false
-}
-
-// wmTap is the modifier lys-wm reads name, a chord's last part, as a
-// tap of, in any case: a modifier's name or its keysym's.
-func wmTap(name string) (modifier, bool) {
-	upper := strings.ToUpper(name)
-	for _, m := range modifiers {
-		if slices.Contains(m.wmNames, upper) || slices.Contains(m.wmTapKeys, upper) {
-			return m, true
-		}
-	}
-	return modifier{}, false
+}{
+	wmchord.Super:   {mod: widget.ModSuper, rofi: "Super"},
+	wmchord.Control: {mod: widget.ModCtrl, rofi: "Control"},
+	wmchord.Alt:     {mod: widget.ModAlt, rofi: "Alt"},
+	wmchord.Shift:   {mod: widget.ModShift, rofi: "Shift"},
 }
 
 // modifierOf is the modifier holding the bit mod.
-func modifierOf(mod widget.Mods) modifier {
-	for _, m := range modifiers {
-		if m.mod == mod {
+func modifierOf(mod widget.Mods) wmchord.Modifier {
+	for _, m := range wmchord.Modifiers() {
+		if modifiers[m].mod == mod {
 			return m
 		}
 	}
@@ -146,7 +108,7 @@ func (f Form) Parse(text string) (Chord, error) {
 // case, then a tapped modifier, a pointer trigger or a keysym name,
 // exact before any case.
 func parseWM(text string) (Chord, error) {
-	parts := strings.Split(text, plus)
+	parts := strings.Split(text, wmchord.Separator)
 	for i := range parts {
 		parts[i] = strings.TrimSpace(parts[i])
 	}
@@ -156,24 +118,24 @@ func parseWM(text string) (Chord, error) {
 	}
 	var c Chord
 	for _, p := range parts[:len(parts)-1] {
-		m, ok := wmModifier(p)
+		m, ok := wmchord.Named(p)
 		if !ok {
 			return Chord{}, fmt.Errorf("keys: lys-wm chord %q: unknown modifier %q", text, p)
 		}
-		c.Mods |= m.mod
+		c.Mods |= modifiers[m].mod
 	}
-	if m, ok := wmTap(last); ok {
-		c.Trigger = Tap{m.mod}
+	if m, ok := wmchord.Tapped(last); ok {
+		c.Trigger = Tap{modifiers[m].mod}
 		return c, nil
 	}
 	lower := strings.ToLower(last)
 	switch {
-	case lower == wmWheelUp:
+	case lower == wmchord.WheelUp:
 		c.Trigger = Wheel{widget.WheelUp}
-	case lower == wmWheelDown:
+	case lower == wmchord.WheelDown:
 		c.Trigger = Wheel{widget.WheelDown}
-	case strings.HasPrefix(lower, wmMouse):
-		code, err := strconv.ParseUint(last[len(wmMouse):], 10, 32)
+	case strings.HasPrefix(lower, wmchord.ButtonPrefix):
+		code, err := strconv.ParseUint(last[len(wmchord.ButtonPrefix):], 10, 32)
 		if err != nil {
 			return Chord{}, fmt.Errorf("keys: lys-wm chord %q: bad button %q: %w", text, last, err)
 		}
@@ -201,12 +163,12 @@ func keysym(name string) (xkb.Keysym, bool) {
 // WM is c in lys-wm's form.
 func (c Chord) WM() string {
 	parts := make([]string, 0, len(modifiers)+1)
-	for _, m := range modifiers {
-		if c.Mods&m.mod != 0 {
-			parts = append(parts, m.wm)
+	for _, m := range wmchord.Modifiers() {
+		if c.Mods&modifiers[m].mod != 0 {
+			parts = append(parts, m.String())
 		}
 	}
-	return strings.Join(append(parts, c.Trigger.wm()), wmJoin)
+	return strings.Join(append(parts, c.Trigger.wm()), wmchord.Join)
 }
 
 // Rofi is c in the launcher's form; false for a pointer or tap chord,
@@ -219,7 +181,7 @@ func (c Chord) Rofi() (string, bool) {
 	parts := make([]string, 0, len(modifiers)+1)
 	for mod := range widget.AccelModifiers() {
 		if c.Mods&mod != 0 {
-			parts = append(parts, modifierOf(mod).rofi)
+			parts = append(parts, modifiers[modifierOf(mod)].rofi)
 		}
 	}
 	return strings.Join(append(parts, xkb.KeysymGetName(sym)), plus), true
@@ -295,8 +257,8 @@ func (f Form) Text(text string) string { return strings.Join(f.Labels(text), plu
 
 // partLabel is one part of a chord nothing reads, as it reads.
 func partLabel(p string) string {
-	if m, ok := wmModifier(p); ok {
-		return modifierName(m.mod)
+	if m, ok := wmchord.Named(p); ok {
+		return modifierName(modifiers[m].mod)
 	}
 	if sym, ok := keysym(p); ok {
 		label, _ := widget.KeyLabel(sym)
@@ -322,20 +284,20 @@ func (k Key) label() string {
 	return label
 }
 
-func (b Button) wm() string { return wmMouse + strconv.FormatUint(uint64(b.Code), 10) }
+func (b Button) wm() string { return wmchord.ButtonPrefix + strconv.FormatUint(uint64(b.Code), 10) }
 
 func (b Button) label() string { return widget.PointerButtonLabel(b.Code) }
 
 func (w Wheel) wm() string {
 	if w.Dir == widget.WheelUp {
-		return wmWheelUp
+		return wmchord.WheelUp
 	}
-	return wmWheelDown
+	return wmchord.WheelDown
 }
 
 func (w Wheel) label() string { return widget.WheelLabel(w.Dir) }
 
-func (t Tap) wm() string { return modifierOf(t.mod).wm }
+func (t Tap) wm() string { return modifierOf(t.mod).String() }
 
 func (t Tap) label() string { return modifierName(t.mod) }
 

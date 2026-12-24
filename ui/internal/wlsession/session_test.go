@@ -1,6 +1,10 @@
 package wlsession
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
+)
 
 func TestMissingGlobals(t *testing.T) {
 	t.Run("nothing present lists every required global", func(t *testing.T) {
@@ -21,24 +25,24 @@ func TestMissingGlobals(t *testing.T) {
 	})
 
 	t.Run("only the absent ones are listed", func(t *testing.T) {
-		have := map[string]bool{"wl_compositor": true}
+		have := map[string]bool{wlclient.CompositorInterface: true}
 		got := missingGlobals(have)
-		if len(got) != 1 || got[0] != "wl_shm" {
+		if len(got) != 1 || got[0] != wlclient.ShmInterface {
 			t.Errorf("want [wl_shm], got %v", got)
 		}
 	})
 
 	t.Run("a compositor with neither layer shell nor outputs lists nothing", func(t *testing.T) {
-		have := map[string]bool{"wl_compositor": true, "wl_shm": true, "xdg_wm_base": true}
+		have := map[string]bool{wlclient.CompositorInterface: true, wlclient.ShmInterface: true, wlclient.WmBaseInterface: true}
 		if got := missingGlobals(have); len(got) != 0 {
 			t.Errorf("want no missing globals, got %v", got)
 		}
 	})
 
 	t.Run("surfaces and buffers stay required", func(t *testing.T) {
-		have := map[string]bool{"wl_output": true, "xdg_wm_base": true, "zwlr_layer_shell_v1": true}
+		have := map[string]bool{wlclient.OutputInterface: true, wlclient.WmBaseInterface: true, "zwlr_layer_shell_v1": true}
 		got := missingGlobals(have)
-		if len(got) != 2 || got[0] != "wl_compositor" || got[1] != "wl_shm" {
+		if len(got) != 2 || got[0] != wlclient.CompositorInterface || got[1] != wlclient.ShmInterface {
 			t.Errorf("want [wl_compositor wl_shm], got %v", got)
 		}
 	})

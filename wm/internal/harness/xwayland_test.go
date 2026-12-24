@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
@@ -102,7 +103,7 @@ func xDial(t *testing.T, h *Harness) *xclient {
 	}
 	t.Cleanup(x.Close)
 	c := &xclient{t: t, x: x, root: xproto.Setup(x).DefaultScreen(x).Root, atoms: map[string]xproto.Atom{}}
-	for _, name := range []string{"WM_CLASS", "WM_NAME", "_NET_WM_NAME", "UTF8_STRING", "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DIALOG", "_NET_WM_STATE", "_NET_WM_STATE_FULLSCREEN", "_NET_WM_STATE_MODAL", "WM_TRANSIENT_FOR", "WM_CHANGE_STATE", "WM_STATE"} {
+	for _, name := range []string{"WM_CLASS", "WM_NAME", "_NET_WM_NAME", mediatype.X11UTF8Text, "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DIALOG", "_NET_WM_STATE", "_NET_WM_STATE_FULLSCREEN", "_NET_WM_STATE_MODAL", "WM_TRANSIENT_FOR", "WM_CHANGE_STATE", "WM_STATE"} {
 		r, err := xproto.InternAtom(x, false, uint16(len(name)), name).Reply()
 		if err != nil {
 			t.Fatal(err)
@@ -136,7 +137,7 @@ func (c *xclient) create(rect image.Rectangle, mask uint32, values []uint32, pro
 		typ, format := xproto.Atom(xproto.AtomString), byte(8)
 		switch name {
 		case "_NET_WM_NAME":
-			typ = c.atoms["UTF8_STRING"]
+			typ = c.atoms[mediatype.X11UTF8Text]
 		case "_NET_WM_WINDOW_TYPE", "_NET_WM_STATE", "WM_PROTOCOLS", "XdndAware":
 			typ, format = xproto.Atom(xproto.AtomAtom), 32
 		case "_NET_WM_SYNC_REQUEST_COUNTER":
@@ -314,7 +315,7 @@ func TestXPropertyChangesReachTheWindow(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	set("_NET_WM_NAME", xc.atoms["UTF8_STRING"], "renamed")
+	set("_NET_WM_NAME", xc.atoms[mediatype.X11UTF8Text], "renamed")
 	h.Eventually("the new _NET_WM_NAME", titled("XTest", "renamed"))
 	if err := xproto.DeletePropertyChecked(xc.x, win, xc.atoms["_NET_WM_NAME"]).Check(); err != nil {
 		t.Fatal(err)

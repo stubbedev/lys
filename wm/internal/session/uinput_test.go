@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/uaccess"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/loop"
@@ -202,7 +203,7 @@ func watchInputAdds(t testing.TB) (*loop.Loop, map[string]string) {
 	}
 	t.Cleanup(func() { _ = l.Close() })
 	added := map[string]string{}
-	m, err := Watch(l, SystemRoots(), UdevFilter{Seat: DefaultSeat, Subsystems: []Subsystem{Input}}, func(ev UdevEvent) error {
+	m, err := Watch(l, SystemRoots(), UdevFilter{Seat: uaccess.DefaultSeat, Subsystems: []Subsystem{Input}}, func(ev UdevEvent) error {
 		switch ev.Action {
 		case Overflow:
 			return errors.New("udev events overflowed while waiting for a virtual device's event node")

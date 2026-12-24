@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
+	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
@@ -47,7 +48,7 @@ func newWireFixture(t *testing.T, name string) *wireFixture {
 		t.Fatalf("get the registry: %v", err)
 	}
 	comp := wl.NewCompositor(d.Context())
-	if err := reg.Bind(1, "wl_compositor", 4, comp); err != nil {
+	if err := reg.Bind(1, wlclient.CompositorInterface, 4, comp); err != nil {
 		t.Fatalf("bind the compositor: %v", err)
 	}
 	if _, err := d.Context().Flush(); err != nil {

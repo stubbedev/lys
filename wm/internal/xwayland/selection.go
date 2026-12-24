@@ -28,7 +28,7 @@ const (
 )
 
 var textTargets = [...]struct{ atom, mime string }{
-	{atom: "UTF8_STRING", mime: mediatype.UTF8Text},
+	{atom: mediatype.X11UTF8Text, mime: mediatype.UTF8Text},
 	{atom: "TEXT", mime: mediatype.Text},
 }
 

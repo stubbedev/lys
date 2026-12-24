@@ -160,6 +160,12 @@ No initialisation: importing `wl` runs no code (`TestImportingCostsNothing`).
 `userDataMap` is a `sync.Map` value, where upstream allocated one at import,
 and `controlLen` a function, where upstream called `os.CmsgSpace` at import.
 
+### The globals have named constants
+
+`wlclient` exports the names its `RegistryBind` functions bind, for a client
+that looks for them in a registry, and for a fake compositor that announces
+them. Not for upstream.
+
 ### Linux only
 
 `wl/sock_other.go`, `os/scm.go` and `os/scm_darwin.go` are gone, and

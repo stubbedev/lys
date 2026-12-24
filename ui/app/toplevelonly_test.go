@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/ui/app"
@@ -44,8 +45,8 @@ type fakeGlobal struct {
 }
 
 var (
-	coreGlobals      = []fakeGlobal{{"wl_compositor", 4}, {"wl_shm", 1}}
-	xdgShellGlobal   = fakeGlobal{"xdg_wm_base", 2}
+	coreGlobals      = []fakeGlobal{{wlclient.CompositorInterface, 4}, {wlclient.ShmInterface, 1}}
+	xdgShellGlobal   = fakeGlobal{wlclient.WmBaseInterface, 2}
 	layerShellGlobal = fakeGlobal{"zwlr_layer_shell_v1", 4}
 	kioskGlobals     = slices.Concat(coreGlobals, []fakeGlobal{xdgShellGlobal})
 )
@@ -162,9 +163,9 @@ func (f *fakeCompositor) handle(obj, opcode uint32, body []byte) {
 		}
 	case iface == "wl_registry" && opcode == registryBind:
 		f.bind(body)
-	case iface == "wl_compositor" && opcode == compositorCreateSurface:
+	case iface == wlclient.CompositorInterface && opcode == compositorCreateSurface:
 		f.objects[word(body, 0)] = "wl_surface"
-	case iface == "xdg_wm_base" && opcode == wmBaseGetXdgSurface:
+	case iface == wlclient.WmBaseInterface && opcode == wmBaseGetXdgSurface:
 		id, surface := word(body, 0), word(body, 1)
 		f.objects[id] = "xdg_surface"
 		f.roles[surface] = func() { f.configureXdg(id) }
@@ -192,7 +193,7 @@ func (f *fakeCompositor) bind(body []byte) {
 	iface := string(body[8 : 8+nameLen-1])
 	id := word(body, 2+padded/4+1)
 	f.objects[id] = iface
-	if iface == "wl_shm" {
+	if iface == wlclient.ShmInterface {
 		f.send(id, shmEventFormat, shmFormatArgb8888)
 	}
 	if f.onBind != nil {
@@ -374,8 +375,8 @@ func TestConnectFailsWithoutARequiredGlobal(t *testing.T) {
 		name    string
 		globals []fakeGlobal
 	}{
-		{"wl_compositor", []fakeGlobal{{"wl_shm", 1}, xdgShellGlobal}},
-		{"wl_shm", []fakeGlobal{{"wl_compositor", 4}, xdgShellGlobal}},
+		{wlclient.CompositorInterface, []fakeGlobal{{wlclient.ShmInterface, 1}, xdgShellGlobal}},
+		{wlclient.ShmInterface, []fakeGlobal{{wlclient.CompositorInterface, 4}, xdgShellGlobal}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			startFakeCompositor(t, tc.globals)

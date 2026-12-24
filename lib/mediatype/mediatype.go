@@ -12,10 +12,12 @@ const (
 
 // The types of text. Text is any, UTF8Text the one that data transfers name
 // first, URIList lines with a URI each as RFC 2483 has them, and TextXML the
-// other name of XML.
+// other name of XML. X11UTF8Text is the atom that X11 has for UTF8Text, which
+// clients of X11 and some of Wayland offer beside it.
 const (
-	Text     = "text/plain"
-	UTF8Text = "text/plain;charset=utf-8"
+	Text        = "text/plain"
+	UTF8Text    = "text/plain;charset=utf-8"
+	X11UTF8Text = "UTF8_STRING"
 
 	Calendar = "text/calendar"
 	CSS      = "text/css"

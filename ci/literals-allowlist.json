@@ -11,6 +11,7 @@
   "always": {"packages": ["desktop/config", "secrets/internal/prompt"], "reason": "when a label or the media popup shows, and the answer to a secrets prompt"},
   "answer": {"packages": ["login/internal/dm", "shell/shell/bar"], "reason": "a call to the login daemon, the button of a notification that asks for a network's password and a scenario of a test's PAM helper"},
   "app:": {"packages": ["shell/internal/appicons"], "reason": "the prefix of a pattern for an app's icon, and that of the id of an app's row in the launcher"},
+  "app_id": {"packages": ["settings/internal/settings"], "reason": "the key of a rule and the name of an argument in lys-wm's config, spelled as the kind of an event of its IPC"},
   "auto": {"packages": ["ctl/ops/network", "desktop/config", "lib/logind", "power/internal/devicepower", "shell/service/sysinfo"], "reason": "each setting that leaves its own choice to lys, a session of logind, a power control file, a sensor name and how lysctl sets a proxy"},
   "battery": {"packages": ["desktop/config", "settings/internal/settings"], "reason": "the dropdown, the search source and what an idle stage runs on"},
   "bitwarden": {"packages": ["desktop/config", "secrets/internal/service"], "reason": "the bar module, its dropdown and the collection of the secret service"},

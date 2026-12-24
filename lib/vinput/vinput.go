@@ -435,9 +435,9 @@ type listener struct {
 
 func (g *listener) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 	switch ev.Interface {
-	case "wl_seat":
+	case wlclient.SeatInterface:
 		g.seat = ev.Name
-	case "wl_output":
+	case wlclient.OutputInterface:
 		if g.out == 0 {
 			g.out = ev.Name
 		}

@@ -12,6 +12,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/uaccess"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
@@ -281,7 +282,7 @@ func (e *env) key(code uint32, pressed bool) {
 func TestSeatAdvertisesKeyboardAndKeymap(t *testing.T) {
 	e := setup(t)
 	c := e.connect()
-	if !slices.Equal(c.seatE.caps, []cw.WlSeatCapability{cw.WlSeatCapabilityKeyboard}) || c.seatE.name != "seat0" {
+	if !slices.Equal(c.seatE.caps, []cw.WlSeatCapability{cw.WlSeatCapabilityKeyboard}) || c.seatE.name != uaccess.DefaultSeat {
 		t.Fatalf("seat events: caps %v name %q", c.seatE.caps, c.seatE.name)
 	}
 	k := c.keyboard()

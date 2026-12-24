@@ -4502,16 +4502,14 @@
     "imports": [
       "desktop/ipcsock",
       "lib/compositor",
-      "lib/intconv"
+      "lib/i3ipc"
     ],
     "external": [
       "context",
-      "encoding/binary",
       "encoding/json",
       "errors",
       "fmt",
       "image",
-      "net",
       "os",
       "strconv",
       "strings",
@@ -4524,6 +4522,7 @@
       "lib/waittest"
     ],
     "testExternal": [
+      "net",
       "path/filepath",
       "slices",
       "testing",
@@ -4602,14 +4601,13 @@
   "desktop/service/workspaces/workspacestest": {
     "imports": [
       "lib/compositor",
-      "lib/intconv",
+      "lib/i3ipc",
       "lib/sockdir",
       "lib/xdg"
     ],
     "external": [
       "bufio",
       "bytes",
-      "encoding/binary",
       "encoding/json",
       "io",
       "net",
@@ -5375,6 +5373,7 @@
     "imports": [
       "lib/dbustest",
       "lib/dbusx",
+      "lib/i3ipc",
       "lib/kernfs",
       "lib/procstat",
       "lib/sockdir",
@@ -5385,7 +5384,6 @@
     ],
     "external": [
       "context",
-      "encoding/binary",
       "errors",
       "fmt",
       "io",
@@ -6649,6 +6647,7 @@
       "lib/testbuild",
       "lib/testhome",
       "lib/third_party/wayland/wl",
+      "lib/third_party/wayland/wlclient",
       "lib/wltest"
     ],
     "testExternal": [
@@ -7151,6 +7150,25 @@
     "testExternal": [
       "testing",
       "testing/fstest"
+    ]
+  },
+  "lib/i3ipc": {
+    "imports": [
+      "lib/intconv"
+    ],
+    "external": [
+      "encoding/binary",
+      "fmt",
+      "io"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "bytes",
+      "errors",
+      "strings",
+      "testing"
     ]
   },
   "lib/icc": {
@@ -7704,7 +7722,8 @@
       "lib/dbusx/dbusxtest",
       "lib/intconv",
       "lib/logind",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "lib/uaccess"
     ],
     "external": [
       "cmp",
@@ -11515,6 +11534,7 @@
     "testImports": [
       "lib/testbuild",
       "lib/testhome",
+      "lib/third_party/wayland/wlclient",
       "lib/wltest"
     ],
     "testExternal": [
@@ -11575,6 +11595,20 @@
       "math/rand/v2",
       "os",
       "reflect",
+      "testing"
+    ]
+  },
+  "lib/wmipc/wmchord": {
+    "imports": [
+      "lib/xkb"
+    ],
+    "external": [
+      "strings"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -12109,6 +12143,7 @@
       "lib/logind",
       "lib/peercred",
       "lib/polkit",
+      "lib/uaccess",
       "lib/userdb",
       "lib/vtconsole",
       "lib/xdg",
@@ -15664,13 +15699,13 @@
   },
   "settings/internal/keys": {
     "imports": [
+      "lib/wmipc/wmchord",
       "lib/xkb",
       "ui/app",
       "ui/widget"
     ],
     "external": [
       "fmt",
-      "slices",
       "strconv",
       "strings"
     ],
@@ -15678,6 +15713,7 @@
       "lib/evdev"
     ],
     "testExternal": [
+      "slices",
       "testing"
     ]
   },
@@ -15999,6 +16035,7 @@
       "lib/userdb/userdbtest",
       "lib/vinput",
       "lib/waittest",
+      "lib/wmipc/wmchord",
       "login/dmsocket/dmsockettest",
       "secrets/secretbus",
       "secrets/secretstest",
@@ -22540,6 +22577,7 @@
       "lib/compositor",
       "lib/debug",
       "lib/evdev",
+      "lib/i3ipc",
       "lib/intconv",
       "lib/kernfs",
       "lib/srcroot",
@@ -22641,7 +22679,8 @@
       "sync"
     ],
     "testImports": [
-      "lib/evdev"
+      "lib/evdev",
+      "lib/third_party/wayland/wlclient"
     ],
     "testExternal": [
       "bytes",
@@ -23063,6 +23102,10 @@
     "testExternal": [
       "bytes",
       "encoding/binary",
+      "go/ast",
+      "go/parser",
+      "go/token",
+      "go/types",
       "net",
       "os/exec",
       "runtime",
@@ -23888,6 +23931,8 @@
   },
   "wm/internal/binds": {
     "imports": [
+      "lib/wmipc/wmchord",
+      "lib/xkb",
       "wm/internal/backend",
       "wm/internal/wm"
     ],
@@ -25872,6 +25917,7 @@
   "wm/internal/seat": {
     "imports": [
       "lib/evdev",
+      "lib/uaccess",
       "lib/xcursor",
       "wm/internal/backend",
       "wm/internal/protocol/server/cursorshape",

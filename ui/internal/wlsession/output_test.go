@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
+	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 	"github.com/stubbedev/lys/lib/wlr"
 )
 
@@ -59,8 +60,8 @@ func TestOutputHotplug(t *testing.T) {
 	s.trackOutput(&Output{Scale: 1, name: 40})
 	s.trackOutput(&Output{Scale: 1, name: 41})
 	// Mirror the registry bookkeeping HandleRegistryGlobal performs.
-	s.ifaceNames[40] = "wl_output"
-	s.ifaceNames[41] = "wl_output"
+	s.ifaceNames[40] = wlclient.OutputInterface
+	s.ifaceNames[41] = wlclient.OutputInterface
 	if len(s.Outputs()) != 2 || len(added) != 2 {
 		t.Fatalf("outputs = %d, added = %d, want 2/2", len(s.Outputs()), len(added))
 	}

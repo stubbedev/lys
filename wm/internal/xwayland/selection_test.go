@@ -10,7 +10,7 @@ func TestMimesAndTargetsMapBothWays(t *testing.T) {
 	for _, c := range []struct {
 		atom, mime string
 	}{
-		{"UTF8_STRING", mediatype.UTF8Text},
+		{mediatype.X11UTF8Text, mediatype.UTF8Text},
 		{"TEXT", mediatype.Text},
 		{mediatype.PNG, mediatype.PNG},
 		{mediatype.URIList, mediatype.URIList},

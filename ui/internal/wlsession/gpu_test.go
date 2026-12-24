@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/lib/dmabufwl"
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
+	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/lib/wltest"
 )
@@ -96,10 +97,10 @@ type feedbackBinder struct {
 
 func (b *feedbackBinder) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 	switch ev.Interface {
-	case "wl_compositor":
+	case wlclient.CompositorInterface:
 		b.comp = wl.NewCompositor(b.display.Context())
 		_ = b.reg.Bind(ev.Name, ev.Interface, 4, b.comp)
-	case "zwp_linux_dmabuf_v1":
+	case wlr.DmabufInterface:
 		b.dmabuf = wlr.NewZwpDmabufV1(b.display.Context())
 		_ = b.reg.Bind(ev.Name, ev.Interface, 4, b.dmabuf)
 	}

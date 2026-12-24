@@ -480,7 +480,7 @@ func TestSecretContentIsTextTheHistoryRefuses(t *testing.T) {
 	if !IsSensitive(c.Mimes) {
 		t.Errorf("secret mimes %v are not sensitive", c.Mimes)
 	}
-	for _, m := range []string{mediatype.UTF8Text, mediatype.Text, "UTF8_STRING"} {
+	for _, m := range []string{mediatype.UTF8Text, mediatype.Text, mediatype.X11UTF8Text} {
 		if b, err := c.Bytes(m); err != nil || string(b) != "hunter2" {
 			t.Errorf("%s = %q, %v", m, b, err)
 		}

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/lib/wmipc/wmchord"
+	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
@@ -51,12 +53,13 @@ func (Scroll) trigger() {}
 func (Tap) trigger()    {}
 
 func (k Key) String() string    { return fmt.Sprintf("key %d", k.Code) }
-func (b Button) String() string { return fmt.Sprintf("mouse:%d", b.Code) }
+func (b Button) String() string { return wmchord.ButtonPrefix + strconv.FormatUint(uint64(b.Code), 10) }
+
 func (s Scroll) String() string {
 	if s.Dir == ScrollUp {
-		return "mouse_up"
+		return wmchord.WheelUp
 	}
-	return "mouse_down"
+	return wmchord.WheelDown
 }
 func (t Tap) String() string { return "tap " + t.Modifier.String() }
 
@@ -90,114 +93,73 @@ type Bind struct {
 
 var ErrBadChord = errors.New("bad chord")
 
-var modifiers = map[string]string{
-	"SUPER": "Mod4", "MOD4": "Mod4", "WIN": "Mod4", "LOGO": "Mod4",
-	"SHIFT":   "Shift",
-	"CTRL":    "Control",
-	"CONTROL": "Control",
-	"ALT":     "Mod1", "MOD1": "Mod1",
-}
-
 type ModifierSet uint8
 
 const (
-	ModShift ModifierSet = 1 << iota
-	ModControl
-	ModAlt
-	ModSuper
+	ModSuper   ModifierSet = 1 << wmchord.Super
+	ModControl ModifierSet = 1 << wmchord.Control
+	ModAlt     ModifierSet = 1 << wmchord.Alt
+	ModShift   ModifierSet = 1 << wmchord.Shift
 )
 
-var modifierBits = map[string]ModifierSet{"Shift": ModShift, "Control": ModControl, "Mod1": ModAlt, "Mod4": ModSuper}
+func setOf(m wmchord.Modifier) ModifierSet { return 1 << m }
 
-var modifierNames = [...]struct {
-	bit  ModifierSet
-	name string
-}{{ModSuper, "SUPER"}, {ModControl, "CTRL"}, {ModAlt, "ALT"}, {ModShift, "SHIFT"}}
+func keymapName(m wmchord.Modifier) string {
+	return [...]string{wmchord.Super: "Mod4", wmchord.Control: "Control", wmchord.Alt: "Mod1", wmchord.Shift: "Shift"}[m]
+}
 
 func (s ModifierSet) String() string {
 	var parts []string
-	for _, m := range modifierNames {
-		if s&m.bit != 0 {
-			parts = append(parts, m.name)
+	for _, m := range wmchord.Modifiers() {
+		if s&setOf(m) != 0 {
+			parts = append(parts, m.String())
 		}
 	}
-	return strings.Join(parts, " + ")
-}
-
-var modifierKeysyms = map[string]ModifierSet{
-	"SHIFT_L": ModShift, "SHIFT_R": ModShift,
-	"CONTROL_L": ModControl, "CONTROL_R": ModControl,
-	"ALT_L": ModAlt, "ALT_R": ModAlt,
-	"SUPER_L": ModSuper, "SUPER_R": ModSuper,
+	return strings.Join(parts, wmchord.Join)
 }
 
 func TapOf(keysym uint32) (Tap, bool) {
-	switch keysym {
-	case 0xffe1, 0xffe2:
-		return Tap{ModShift}, true
-	case 0xffe3, 0xffe4:
-		return Tap{ModControl}, true
-	case 0xffe9, 0xffea:
-		return Tap{ModAlt}, true
-	case 0xffeb, 0xffec:
-		return Tap{ModSuper}, true
+	m, ok := wmchord.OfKey(xkb.Keysym(keysym))
+	if !ok {
+		return Tap{}, false
 	}
-	return Tap{}, false
+	return Tap{setOf(m)}, true
 }
 
 func ParseModifiers(text string) (ModifierSet, error) {
 	var set ModifierSet
-	for p := range strings.SplitSeq(text, "+") {
+	for p := range strings.SplitSeq(text, wmchord.Separator) {
 		p = strings.TrimSpace(p)
-		name, ok := modifiers[strings.ToUpper(p)]
+		m, ok := wmchord.Named(p)
 		if !ok {
 			return 0, fmt.Errorf("%w %q: unknown modifier %q", ErrBadChord, text, p)
 		}
-		set |= modifierBits[name]
+		set |= setOf(m)
 	}
 	return set, nil
 }
 
 func (s ModifierSet) Mask(r Resolver) (uint32, error) {
 	var mask uint32
-	for name, bit := range modifierBits {
-		if s&bit == 0 {
+	for _, m := range wmchord.Modifiers() {
+		if s&setOf(m) == 0 {
 			continue
 		}
-		m, err := r.ModMask(name)
+		bits, err := r.ModMask(keymapName(m))
 		if err != nil {
 			return 0, err
 		}
-		mask |= m
+		mask |= bits
 	}
 	return mask, nil
 }
 
 func Relevant(r Resolver) (uint32, error) {
-	var mask uint32
-	for _, name := range []string{"Shift", "Control", "Mod1", "Mod4"} {
-		m, err := r.ModMask(name)
-		if err != nil {
-			return 0, err
-		}
-		mask |= m
-	}
-	return mask, nil
-}
-
-func tapNamed(name string) (Tap, bool) {
-	upper := strings.ToUpper(name)
-	if mod, ok := modifiers[upper]; ok {
-		return Tap{modifierBits[mod]}, true
-	}
-	if bit, ok := modifierKeysyms[upper]; ok {
-		return Tap{bit}, true
-	}
-	return Tap{}, false
+	return (ModSuper | ModControl | ModAlt | ModShift).Mask(r)
 }
 
 func ParseChord(text string, r Resolver) (Chord, error) {
-	parts := strings.Split(text, "+")
+	parts := strings.Split(text, wmchord.Separator)
 	for i := range parts {
 		parts[i] = strings.TrimSpace(parts[i])
 	}
@@ -207,27 +169,27 @@ func ParseChord(text string, r Resolver) (Chord, error) {
 	}
 	var c Chord
 	for _, p := range parts[:len(parts)-1] {
-		name, ok := modifiers[strings.ToUpper(p)]
+		modifier, ok := wmchord.Named(p)
 		if !ok {
 			return Chord{}, fmt.Errorf("%w %q: unknown modifier %q", ErrBadChord, text, p)
 		}
-		m, err := r.ModMask(name)
+		m, err := r.ModMask(keymapName(modifier))
 		if err != nil {
 			return Chord{}, fmt.Errorf("%w %q: %w", ErrBadChord, text, err)
 		}
 		c.Mods |= m
 	}
-	if t, ok := tapNamed(last); ok {
-		c.Trigger = t
+	if m, ok := wmchord.Tapped(last); ok {
+		c.Trigger = Tap{setOf(m)}
 		return c, nil
 	}
 	switch lower := strings.ToLower(last); {
-	case lower == "mouse_up":
+	case lower == wmchord.WheelUp:
 		c.Trigger = Scroll{ScrollUp}
-	case lower == "mouse_down":
+	case lower == wmchord.WheelDown:
 		c.Trigger = Scroll{ScrollDown}
-	case strings.HasPrefix(lower, "mouse:"):
-		code, err := strconv.ParseUint(last[len("mouse:"):], 10, 32)
+	case strings.HasPrefix(lower, wmchord.ButtonPrefix):
+		code, err := strconv.ParseUint(last[len(wmchord.ButtonPrefix):], 10, 32)
 		if err != nil {
 			return Chord{}, fmt.Errorf("%w %q: bad button %q", ErrBadChord, text, last)
 		}

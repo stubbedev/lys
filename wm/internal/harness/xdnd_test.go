@@ -17,7 +17,7 @@ import (
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
 )
 
-var xdndAtoms = []string{"XdndAware", "XdndSelection", "XdndEnter", "XdndPosition", "XdndStatus", "XdndLeave", "XdndDrop", "XdndFinished", "XdndActionCopy", "XdndTypeList", "UTF8_STRING", "INCR", "XSEL_DATA"}
+var xdndAtoms = []string{"XdndAware", "XdndSelection", "XdndEnter", "XdndPosition", "XdndStatus", "XdndLeave", "XdndDrop", "XdndFinished", "XdndActionCopy", "XdndTypeList", mediatype.X11UTF8Text, "INCR", "XSEL_DATA"}
 
 func (c *xclient) xdnd(name string) xproto.ClientMessageEvent {
 	c.t.Helper()
@@ -92,7 +92,7 @@ func TestAWaylandDragDropsIntoAnXWindow(t *testing.T) {
 		t.Fatalf("XdndEnter to %#x with %#x, want version 5 to %#x", enter.Window, d[1], x.xwin)
 	}
 	source := xproto.Window(d[0])
-	if types := xc.names(binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, d[2]), d[3])); !slices.Equal(types, []string{"UTF8_STRING", mediatype.URIList}) {
+	if types := xc.names(binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, d[2]), d[3])); !slices.Equal(types, []string{mediatype.X11UTF8Text, mediatype.URIList}) {
 		t.Fatalf("offered types %v", types)
 	}
 	pos := xc.xdnd("XdndPosition").Data.Data32
@@ -106,10 +106,10 @@ func TestAWaylandDragDropsIntoAnXWindow(t *testing.T) {
 	x.release()
 	xc.xdnd("XdndDrop")
 	x.a.seen(t, "the drop performed", func() bool { return slices.Contains(x.src.Log, "dropped") })
-	typ, got := xc.paste(x.xwin, "XdndSelection", "UTF8_STRING", func(<-chan struct{}) {
+	typ, got := xc.paste(x.xwin, "XdndSelection", mediatype.X11UTF8Text, func(<-chan struct{}) {
 		x.a.seen(t, "the source asked for the text", func() bool { return slices.Contains(x.src.Log, "send text/plain;charset=utf-8") })
 	})
-	if typ != xc.atoms["UTF8_STRING"] || string(got) != "dropped into X" {
+	if typ != xc.atoms[mediatype.X11UTF8Text] || string(got) != "dropped into X" {
 		t.Fatalf("the X window got %q of type %d", got, typ)
 	}
 	xc.reply(source, "XdndFinished", uint32(x.xwin), 1, uint32(xc.atoms["XdndActionCopy"]))

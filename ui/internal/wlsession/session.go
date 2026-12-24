@@ -37,7 +37,7 @@ import (
 // global fails at the call asking for that role, so a kiosk without layer
 // shell runs toplevels, and outputs come and go at runtime, so a compositor
 // with none connected is not an error.
-var requiredGlobals = []string{"wl_compositor", "wl_shm"}
+var requiredGlobals = []string{wlclient.CompositorInterface, wlclient.ShmInterface}
 
 // minCompositorVersion is the wl_surface version SetBufferScale needs
 // (set_buffer_scale is version 3).
@@ -541,13 +541,13 @@ func (s *Session) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 	s.ifaceNames[ev.Name] = ev.Interface
 
 	switch ev.Interface {
-	case "wl_compositor":
+	case wlclient.CompositorInterface:
 		s.compositorVersion = ev.Version
 		s.compositor = wlclient.RegistryBindCompositorInterface(s.registry, ev.Name, bindVersion(ev.Version, 4))
-	case "wl_shm":
+	case wlclient.ShmInterface:
 		s.shm = wlclient.RegistryBindShmInterface(s.registry, ev.Name, 1)
 		wlclient.ShmAddListener(s.shm, s)
-	case "wl_output":
+	case wlclient.OutputInterface:
 		wlo := wlclient.RegistryBindOutputInterface(s.registry, ev.Name, bindVersion(ev.Version, 2))
 		out := &Output{WL: wlo, Scale: 1, name: ev.Name}
 		wlclient.OutputAddListener(wlo, &outputEvents{sess: s, out: out})
@@ -593,7 +593,7 @@ func (s *Session) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 			return
 		}
 		s.fracScaleManager = mgr
-	case "wl_seat":
+	case wlclient.SeatInterface:
 		s.seat = wlclient.RegistryBindSeatInterface(s.registry, ev.Name, bindVersion(ev.Version, 7))
 		s.seatVersion = bindVersion(ev.Version, 7)
 		s.seatDev = wireSeat{seat: s.seat}
@@ -602,7 +602,7 @@ func (s *Session) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 		s.ensureTextInput()
 		s.ensurePrimarySelectionDevice()
 		s.ensureTabletSeat()
-	case "xdg_wm_base":
+	case wlclient.WmBaseInterface:
 		ctx := s.registry.Context()
 		wmBase := xdg.NewShell(ctx)
 		s.wmBaseVersion = bindVersion(ev.Version, 5)
@@ -661,7 +661,7 @@ func (s *Session) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 		s.bindImporter(ev)
 	case "wl_subcompositor":
 		s.bindSubcompositor(ev)
-	case "zwp_linux_dmabuf_v1":
+	case wlr.DmabufInterface:
 		s.bindDmabuf(ev)
 	case "ext_session_lock_manager_v1":
 		s.bindSessionLockManager(ev)
@@ -706,7 +706,7 @@ func (s *Session) HandleRegistryGlobalRemove(ev wl.RegistryGlobalRemoveEvent) {
 	if !ok {
 		return
 	}
-	if iface == "wl_output" {
+	if iface == wlclient.OutputInterface {
 		for i, out := range s.outputs {
 			if out.name != ev.Name {
 				continue

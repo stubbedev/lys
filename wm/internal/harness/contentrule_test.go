@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -70,7 +71,7 @@ func TestAContentRuleMakesAnUntaggedXGameAGame(t *testing.T) {
 	}
 	rename := func(title string) {
 		t.Helper()
-		if err := xproto.ChangePropertyChecked(xc.x, xproto.PropModeReplace, win, xc.atoms["_NET_WM_NAME"], xc.atoms["UTF8_STRING"], 8, uint32(len(title)), []byte(title)).Check(); err != nil {
+		if err := xproto.ChangePropertyChecked(xc.x, xproto.PropModeReplace, win, xc.atoms["_NET_WM_NAME"], xc.atoms[mediatype.X11UTF8Text], 8, uint32(len(title)), []byte(title)).Check(); err != nil {
 			t.Fatal(err)
 		}
 	}

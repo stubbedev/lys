@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"sync/atomic"
+
+	"github.com/stubbedev/lys/lib/wlr"
 )
 
 // DmabufSession is a persistent ext-image-copy-capture session on one
@@ -66,7 +68,7 @@ func (c *Client) OpenDmabufSession(src Source, cursor CursorMode) (*DmabufSessio
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.dmabuf == nil {
-		return nil, fmt.Errorf("%w: %s", ErrUnsupported, ifaceDmabuf)
+		return nil, fmt.Errorf("%w: %s", ErrUnsupported, wlr.DmabufInterface)
 	}
 	// The claim is taken before the session opens: a session a shared capture
 	// of the source would revoke leaves the source waiting for nothing.

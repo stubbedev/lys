@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
+	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 )
 
 // TestSessionLockIsOptional pins the bind-or-skip contract: the lock
@@ -49,7 +50,7 @@ func TestOutputWatchers(t *testing.T) {
 
 	out := &Output{Scale: 1, name: 7}
 	s.trackOutput(out)
-	s.ifaceNames[7] = "wl_output"
+	s.ifaceNames[7] = wlclient.OutputInterface
 	if len(aAdded) != 1 || aAdded[0] != out || len(bAdded) != 1 {
 		t.Fatalf("add fan-out: a=%v b=%v", aAdded, bAdded)
 	}

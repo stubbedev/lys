@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 	"github.com/stubbedev/lys/lib/wltest"
 )
 
@@ -84,7 +85,7 @@ func (c *compositor) addOutput(name string) {
 	c.outputs[c.nextName] = name
 	for _, cl := range c.clients {
 		for _, reg := range cl.registries {
-			cl.sendGlobal(reg, c.nextName, "wl_output", 4)
+			cl.sendGlobal(reg, c.nextName, wlclient.OutputInterface, 4)
 		}
 	}
 }
@@ -242,7 +243,7 @@ func (cl *client) request(id, op uint32, a *args) {
 				cl.sendGlobal(reg, globalGamma, gammaIface, 1)
 			}
 			for _, name := range slices.Sorted(maps.Keys(c.outputs)) {
-				cl.sendGlobal(reg, name, "wl_output", 4)
+				cl.sendGlobal(reg, name, wlclient.OutputInterface, 4)
 			}
 		}
 	case registryObj:
