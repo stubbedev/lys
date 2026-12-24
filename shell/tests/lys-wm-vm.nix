@@ -770,6 +770,7 @@ in {
           print("notification sent before the shell:", notified)
           if shell_state() != "active":
               raise Exception(f"notify-send returned {notified!r} with lys-shell {shell_state()}, want it started by the notification")
+          wait("the started shell to serve its notification history", lambda: machine.execute(f"su - ${user} -c '{env} lysctl notification list'")[0] == 0, tries=30)
           listed = lysctl("notification list")
           if (int(notified), "notify-send", "Before the shell") not in [(n["id"], n["app"], n["summary"]) for n in listed]:
               raise Exception(f"the notification sent before the shell is not in its history: {listed}")
