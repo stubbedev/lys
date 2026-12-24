@@ -10,14 +10,12 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-const (
-	worldClockPath = "modules.world-clock.format"
-	localZoneName  = "Local"
-)
+const worldClockPath = "modules.world-clock.format"
 
 var tzCall = regexp.MustCompile(`\{\{\s*tz\(\s*(?:'([^']*)'|"([^"]*)")\s*,\s*(?:'([^']*)'|"([^"]*)")\s*\)\s*\}\}`)
 
@@ -98,7 +96,7 @@ func (w worldClocks) render(at time.Time) (string, error) {
 			return "", fmt.Errorf("the time format of %s: %w", c.zone, err)
 		}
 		loc := at.Location()
-		if c.zone != localZoneName {
+		if c.zone != barview.LocalZone {
 			if loc, err = time.LoadLocation(c.zone); err != nil {
 				return "", fmt.Errorf("the time zone %q: %w", c.zone, err)
 			}
@@ -130,10 +128,10 @@ func clocksOf(items []any) []zoneClock {
 }
 
 func (h host) timeZones(now time.Time) []choice {
-	zones := []string{localZoneName, "UTC"}
+	zones := []string{barview.LocalZone, "UTC"}
 	db, err := h.tz().Database()
 	if err != nil {
-		log.Printf("settings: the time zones beyond %s and UTC: %v", localZoneName, err)
+		log.Printf("settings: the time zones beyond %s and UTC: %v", barview.LocalZone, err)
 	}
 	for _, z := range db.Zones() {
 		zones = append(zones, z.Name())

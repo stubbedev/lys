@@ -602,7 +602,7 @@ func TestResetAllConfirmation(t *testing.T) {
 	k := testKit(t, "")
 	_ = k.store.set("osd.enabled", false)
 	cfg := resetAllDialog(k)
-	if !cfg.Modal || cfg.Bare || cfg.CancelResponse != responseCancel || cfg.DefaultResponse != "" {
+	if !cfg.Modal || cfg.Bare || cfg.CancelResponse != app.ResponseCancel || cfg.DefaultResponse != "" {
 		t.Errorf("dialog modal %v bare %v cancel %q default %q, want a modal alert Esc cancels and Enter leaves alone",
 			cfg.Modal, cfg.Bare, cfg.CancelResponse, cfg.DefaultResponse)
 	}
@@ -610,13 +610,13 @@ func TestResetAllConfirmation(t *testing.T) {
 		t.Errorf("title %q", cfg.Title)
 	}
 	want := []app.DialogButton{
-		{Label: locale.T().Get("settings-cancel"), Response: responseCancel, Role: app.ButtonRoleCancel, Appearance: app.AppearancePlain},
+		{Label: locale.T().Get("settings-cancel"), Response: app.ResponseCancel, Role: app.ButtonRoleCancel, Appearance: app.AppearancePlain},
 		{Label: locale.T().Get("settings-reset-all-confirm"), Response: responseConfirm, Appearance: app.AppearanceDestructive},
 	}
 	if !slices.Equal(cfg.Buttons, want) {
 		t.Errorf("buttons %+v, want cancel then the destructive confirm, neither on Enter", cfg.Buttons)
 	}
-	cfg.OnResponse(responseCancel)
+	cfg.OnResponse(app.ResponseCancel)
 	if k.store.svc.Source("osd.enabled") == config.SourceDefault {
 		t.Error("cancelling reset the overrides")
 	}

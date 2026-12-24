@@ -7,10 +7,10 @@ import (
 	"github.com/stubbedev/lys/desktop/glob"
 )
 
-// The user app-icon-map prefixes: title: matches the window title,
-// app: (or no prefix) the app id.
+// The prefixes of the patterns that a user maps to an icon: TitlePrefix
+// matches the window title, app: (or no prefix) the app id.
 const (
-	titlePrefix = "title:"
+	TitlePrefix = "title:"
 	appPrefix   = "app:"
 )
 
@@ -45,7 +45,7 @@ type Resolver struct {
 // so a title change can change an icon.
 func HasTitlePatterns(userMap map[string]string) bool {
 	for key := range userMap {
-		if strings.HasPrefix(key, titlePrefix) {
+		if strings.HasPrefix(key, TitlePrefix) {
 			return true
 		}
 	}
@@ -61,7 +61,7 @@ func NewResolver(userMap map[string]string, fallback string) *Resolver {
 	sort.Strings(keys)
 	r := &Resolver{fallback: fallback, resolved: map[Window]string{}}
 	for _, key := range keys {
-		if pattern, ok := strings.CutPrefix(key, titlePrefix); ok {
+		if pattern, ok := strings.CutPrefix(key, TitlePrefix); ok {
 			r.titles = append(r.titles, userPattern{pattern, userMap[key]})
 			continue
 		}

@@ -10,12 +10,8 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// The responses every dialog shares: Cancel's and the affirmative
-// action's.
-const (
-	responseConfirm = "confirm"
-	responseCancel  = "cancel"
-)
+// responseConfirm is the response of a dialog's affirmative action.
+const responseConfirm = "confirm"
 
 // errNoWindow is a dialog asked for with no window to open it over.
 var errNoWindow = errors.New("no window to ask in")
@@ -65,7 +61,7 @@ type dialogSpec struct {
 // without one leaves Enter alone rather than answer Cancel.
 func (s dialogSpec) config(closeDialog func()) app.DialogConfig {
 	buttons := make([]app.DialogButton, 0, len(s.actions)+2)
-	buttons = append(buttons, app.DialogButton{Label: locale.T().Get("settings-cancel"), Response: responseCancel, Role: app.ButtonRoleCancel, Appearance: app.AppearancePlain})
+	buttons = append(buttons, app.DialogButton{Label: locale.T().Get("settings-cancel"), Response: app.ResponseCancel, Role: app.ButtonRoleCancel, Appearance: app.AppearancePlain})
 	for _, a := range s.actions {
 		look := app.AppearancePlain
 		if a.kind == actionDestructive {

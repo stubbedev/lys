@@ -96,8 +96,6 @@ func (Direction) Values() []string {
 	return []string{string(Left), string(Right), string(Up), string(Down)}
 }
 
-const nextOutput = "next"
-
 // WindowLister lists the windows.
 type WindowLister interface {
 	Windows(context.Context) ([]wmipc.Window, error)
@@ -184,7 +182,7 @@ func TowardOutput[S OutputLister](on op.Service[S], name string, into *string, h
 			if err != nil {
 				return nil, err
 			}
-			for _, word := range append(Direction("").Values(), nextOutput) {
+			for _, word := range append(Direction("").Values(), wmipc.NextOutput) {
 				candidates = append(candidates, op.Candidate{Value: word})
 			}
 			return candidates, nil

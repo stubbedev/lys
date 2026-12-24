@@ -35,7 +35,7 @@ func TestDialogValidateResponseVeto(t *testing.T) {
 	if d.Closed() {
 		t.Error("a vetoed response closed the dialog")
 	}
-	d.Respond("ok")
+	d.Respond(ResponseOK)
 	if responses != 1 || !d.Closed() {
 		t.Errorf("after the valid response: responses=%d closed=%v, want 1 and true", responses, d.Closed())
 	}

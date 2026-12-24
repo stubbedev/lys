@@ -279,7 +279,7 @@ func (g *gallery) alertDialog() {
 	var err error
 	if g.shown, err = g.app.MessageBox(g.win, "Are you absolutely sure?",
 		"This action cannot be undone. This will permanently delete your account and remove your data from our servers.",
-		[]app.DialogButton{{Label: "Cancel", Response: "cancel", Role: app.ButtonRoleCancel}, {Label: "Continue", Response: "continue", Role: app.ButtonRoleDefault}}); err != nil {
+		[]app.DialogButton{{Label: "Cancel", Response: app.ResponseCancel, Role: app.ButtonRoleCancel}, {Label: "Continue", Response: "continue", Role: app.ButtonRoleDefault}}); err != nil {
 		log.Printf("lys-ui-gallery: alert dialog: %v", err)
 	}
 }
@@ -294,7 +294,7 @@ func (g *gallery) dialog() {
 	if g.shown, err = g.app.NewDialog(g.win, app.DialogConfig{
 		Title: "Edit profile", Description: "Make changes to your profile here. Click save when you're done.",
 		Width: 425, Content: content, Modal: true, OnClosed: view.Close,
-		Buttons: []app.DialogButton{{Label: "Cancel", Response: "cancel", Role: app.ButtonRoleCancel}, {Label: "Save changes", Response: "save", Role: app.ButtonRoleDefault}},
+		Buttons: []app.DialogButton{{Label: "Cancel", Response: app.ResponseCancel, Role: app.ButtonRoleCancel}, {Label: "Save changes", Response: "save", Role: app.ButtonRoleDefault}},
 	}); err != nil {
 		log.Printf("lys-ui-gallery: dialog: %v", err)
 	}

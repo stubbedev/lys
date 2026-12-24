@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/shacrypt"
 	"github.com/stubbedev/lys/settings/internal/accounts"
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 func TestALoginNameMustBeFree(t *testing.T) {
@@ -72,7 +73,7 @@ func addUserDialog(t *testing.T, refuse error) (*usersPanel, *loop, *fakePickers
 	}
 	cfg := pickers.dialogs[0]
 	form := cfg.Content.(*addUserForm)
-	if !cfg.Modal || cfg.CancelResponse != responseCancel || cfg.DefaultResponse != responseConfirm || cfg.Focus != form.full {
+	if !cfg.Modal || cfg.CancelResponse != app.ResponseCancel || cfg.DefaultResponse != responseConfirm || cfg.Focus != form.full {
 		t.Fatalf("dialog modal %v cancel %q default %q", cfg.Modal, cfg.CancelResponse, cfg.DefaultResponse)
 	}
 	return p, l, pickers, form, f
@@ -146,7 +147,7 @@ func TestAnAccountThatCannotBeAddedIsSaidAndNotAsked(t *testing.T) {
 		if len(f.made()) != 0 {
 			t.Errorf("%+v asked %#v", c, f.made())
 		}
-		if !pickers.respond(responseCancel) || form.password.Text() != "" || form.repeat.Text() != "" {
+		if !pickers.respond(app.ResponseCancel) || form.password.Text() != "" || form.repeat.Text() != "" {
 			t.Errorf("%+v: cancelling left a password in the dialog", c)
 		}
 	}

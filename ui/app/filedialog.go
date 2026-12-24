@@ -126,18 +126,18 @@ func (a *Application) fileDialog(parent *Window, mode widget.FileMode, defTitle,
 			Content: a.confirmBody(filepath.Base(chosen[0])),
 			Modal:   true,
 			Buttons: []DialogButton{
-				{Label: widget.Tr("Cancel"), Response: "cancel", Role: ButtonRoleCancel},
+				{Label: widget.Tr("Cancel"), Response: ResponseCancel, Role: ButtonRoleCancel},
 				{Label: widget.Tr("Replace"), Response: "replace", Role: ButtonRoleDefault},
 			},
 			DefaultResponse: "replace",
-			CancelResponse:  "cancel",
+			CancelResponse:  ResponseCancel,
 			Width:           340, Height: 140,
 			OnResponse: func(resp string) {
 				if resp != "replace" {
 					return
 				}
 				replaceAccepted = true
-				d.Respond("ok")
+				d.Respond(ResponseOK)
 			},
 		})
 		return err
@@ -151,7 +151,7 @@ func (a *Application) fileDialog(parent *Window, mode widget.FileMode, defTitle,
 			}
 			if !exists {
 				replaceAccepted = true
-				d.Respond("ok")
+				d.Respond(ResponseOK)
 				return
 			}
 			if err := askReplace(); err != nil {
@@ -161,7 +161,7 @@ func (a *Application) fileDialog(parent *Window, mode widget.FileMode, defTitle,
 	}
 	chooser.OnApply = func(paths []string) {
 		chosen = paths
-		d.Respond("ok")
+		d.Respond(ResponseOK)
 	}
 	d, err := a.NewDialog(parent, DialogConfig{
 		Title: title,
@@ -169,13 +169,13 @@ func (a *Application) fileDialog(parent *Window, mode widget.FileMode, defTitle,
 		Content: chooser,
 		Modal:   true,
 		Buttons: []DialogButton{
-			{Label: widget.Tr("Cancel"), Response: "cancel", Role: ButtonRoleCancel},
-			{Label: widget.Tr(okLabel), Response: "ok", Role: ButtonRoleDefault},
+			{Label: widget.Tr("Cancel"), Response: ResponseCancel, Role: ButtonRoleCancel},
+			{Label: widget.Tr(okLabel), Response: ResponseOK, Role: ButtonRoleDefault},
 		},
-		DefaultResponse: "ok",
-		CancelResponse:  "cancel",
+		DefaultResponse: ResponseOK,
+		CancelResponse:  ResponseCancel,
 		ValidateResponse: func(resp string) bool {
-			if resp != "ok" || replaceAccepted {
+			if resp != ResponseOK || replaceAccepted {
 				return true
 			}
 			if askingDisk || replaceQuestion != nil && !replaceQuestion.Closed() {
@@ -193,7 +193,7 @@ func (a *Application) fileDialog(parent *Window, mode widget.FileMode, defTitle,
 			return false
 		},
 		OnResponse: func(resp string) {
-			if resp != "ok" {
+			if resp != ResponseOK {
 				return
 			}
 			record()

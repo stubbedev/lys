@@ -87,13 +87,12 @@ const (
 	answerSkip     = "skip"
 	answerKeepBoth = "keep-both"
 	answerReplace  = "replace"
-	answerCancel   = "cancel"
 )
 
 // actionOf is the action a conflict response takes; Cancel skips, and
 // cancels the operation.
 var actionOf = map[string]fileops.Action{
-	answerSkip: fileops.Skip, answerKeepBoth: fileops.KeepBoth, answerReplace: fileops.Replace, answerCancel: fileops.Skip,
+	answerSkip: fileops.Skip, answerKeepBoth: fileops.KeepBoth, answerReplace: fileops.Replace, app.ResponseCancel: fileops.Skip,
 }
 
 // jobs are the operations running and the panel that shows them.
@@ -279,16 +278,16 @@ func (jb *job) ask(c fileops.Conflict, answer chan<- fileops.Resolution) {
 		Body:    locale.T().Get(body),
 		Content: all,
 		Buttons: []app.DialogButton{
-			{Label: locale.T().Get("files-cancel"), Response: answerCancel, Role: app.ButtonRoleCancel},
+			{Label: locale.T().Get("files-cancel"), Response: app.ResponseCancel, Role: app.ButtonRoleCancel},
 			{Label: locale.T().Get("files-skip"), Response: answerSkip},
 			{Label: locale.T().Get("files-keep-both"), Response: answerKeepBoth},
 			{Label: locale.T().Get("files-replace"), Response: answerReplace, Role: app.ButtonRoleDefault, Appearance: app.AppearanceDestructive},
 		},
-		Default: answerReplace, Cancel: answerCancel,
+		Default: answerReplace, Cancel: app.ResponseCancel,
 		Answer: func(response string) {
 			jb.dismiss = nil
 			a, ok := actionOf[response]
-			if !ok || response == answerCancel {
+			if !ok || response == app.ResponseCancel {
 				jb.cancel()
 			}
 			if !ok {

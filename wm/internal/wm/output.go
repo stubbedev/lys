@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"image"
 	"slices"
+
+	"github.com/stubbedev/lys/lib/wmipc"
 )
 
 type OutputTarget interface {
@@ -29,9 +31,7 @@ func (d Direction) outputFrom(s State) (string, bool, error) {
 
 type OutputNext struct{}
 
-const outputNextName = "next"
-
-func (OutputNext) String() string { return outputNextName }
+func (OutputNext) String() string { return wmipc.NextOutput }
 
 func (OutputNext) outputFrom(s State) (string, bool, error) {
 	if len(s.outputs) < 2 {
@@ -52,7 +52,7 @@ func parseOutputTarget(text string) OutputTarget {
 	if d, ok := parseDirection(text); ok {
 		return d
 	}
-	if text == outputNextName {
+	if text == wmipc.NextOutput {
 		return OutputNext{}
 	}
 	return OutputName(text)

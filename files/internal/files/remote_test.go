@@ -73,7 +73,7 @@ func TestTrashOnANetworkLocationAsksToDelete(t *testing.T) {
 	if q == nil || q.Body != msg("files-delete-no-trash-body") || q.Title != locale.T().Get("files-delete-title", i18n.Int("count", 1), i18n.Str("name", "remote.txt")) {
 		t.Fatalf("trashing on a network location asked %+v", q)
 	}
-	hs.answer(t, answerCancel)
+	hs.answer(t, app.ResponseCancel)
 	if _, ok := mem.ReadFile("/share/remote.txt"); !ok {
 		t.Fatal("a cancelled delete removed the file")
 	}
@@ -227,7 +227,7 @@ func TestAnEditedRemoteFileGoesBack(t *testing.T) {
 			t.Errorf("the conflict asked %q", q.Title)
 		}
 		if !replace {
-			hs.answer(t, answerCancel)
+			hs.answer(t, app.ResponseCancel)
 			if got, _ := mem.ReadFile("/share/remote.txt"); string(got) != "changed on the server" {
 				t.Errorf("keeping the server's left %q there", got)
 			}

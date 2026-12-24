@@ -405,8 +405,8 @@ func (a *Application) ShortcutsDialog(parent *Window) (*Dialog, error) {
 		Width:          420,
 		Height:         480,
 		Content:        widget.NewShortcutsView(face, a.accels.sections()),
-		Buttons:        []DialogButton{{Label: widget.Tr("Close"), Response: "close", Role: ButtonRoleCancel}},
-		CancelResponse: "close",
+		Buttons:        []DialogButton{{Label: widget.Tr("Close"), Response: ResponseClose, Role: ButtonRoleCancel}},
+		CancelResponse: ResponseClose,
 	})
 }
 

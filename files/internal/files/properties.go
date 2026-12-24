@@ -110,7 +110,6 @@ func permissions(mode fs.FileMode) string {
 }
 
 // The properties dialog's one response.
-const answerClose = "close"
 
 // properties shows what paths are, once read.
 func (f *Files) properties(paths []string) {
@@ -155,8 +154,8 @@ func (f *Files) showFacts(ft facts) {
 	title := tr.Get("files-prop-title", i18n.Int("count", int64(ft.count)), i18n.Str("name", ft.name))
 	f.cfg.Host.Ask(Question{
 		Title: title, Content: grid,
-		Buttons: []app.DialogButton{{Label: tr.Get("files-close"), Response: answerClose, Role: app.ButtonRoleDefault}},
-		Default: answerClose, Cancel: answerClose,
+		Buttons: []app.DialogButton{{Label: tr.Get("files-close"), Response: app.ResponseClose, Role: app.ButtonRoleDefault}},
+		Default: app.ResponseClose, Cancel: app.ResponseClose,
 		Answer: func(string) {},
 	})
 }

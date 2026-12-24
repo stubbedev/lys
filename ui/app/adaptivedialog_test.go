@@ -20,7 +20,7 @@ func TestAdaptiveDialogAsABottomSheetWrapsAndRestoresTheParent(t *testing.T) {
 	closed := 0
 	d, err := a.AdaptiveDialog(parent, AdaptiveDialogConfig{
 		Bare: true, Content: widget.NewSpacer(50, 50),
-		CancelResponse: "cancel",
+		CancelResponse: ResponseCancel,
 		OnResponse:     func(r string) { responses = append(responses, r) },
 		OnClosed:       func() { closed++ },
 		Presentation:   PresentBottomSheet,
@@ -33,14 +33,14 @@ func TestAdaptiveDialogAsABottomSheetWrapsAndRestoresTheParent(t *testing.T) {
 		t.Fatalf("the parent's tree is not wrapped in an open sheet: %T", hw.router.Root)
 	}
 	t.Cleanup(widget.Host(sheet, a.anim))
-	d.Respond("ok")
+	d.Respond(ResponseOK)
 	d.Respond("again")
-	if len(responses) != 1 || responses[0] != "ok" || closed != 1 || hw.router.Root != widget.Widget(root) {
+	if len(responses) != 1 || responses[0] != ResponseOK || closed != 1 || hw.router.Root != widget.Widget(root) {
 		t.Errorf("responses %v closed %d root restored=%v", responses, closed, hw.router.Root == widget.Widget(root))
 	}
 
 	d2, err := a.AdaptiveDialog(parent, AdaptiveDialogConfig{
-		Bare: true, Content: widget.NewSpacer(50, 50), CancelResponse: "cancel",
+		Bare: true, Content: widget.NewSpacer(50, 50), CancelResponse: ResponseCancel,
 		OnResponse:   func(r string) { responses = append(responses, r) },
 		Presentation: PresentBottomSheet,
 	})
@@ -49,7 +49,7 @@ func TestAdaptiveDialogAsABottomSheetWrapsAndRestoresTheParent(t *testing.T) {
 	}
 	t.Cleanup(widget.Host(hw.router.Root, a.anim))
 	hw.router.Root.(*widget.Sheet).InterceptKey(nil, widget.KeyDismiss, 0)
-	if !d2.Closed() || len(responses) != 2 || responses[1] != "cancel" {
+	if !d2.Closed() || len(responses) != 2 || responses[1] != ResponseCancel {
 		t.Errorf("Esc on the sheet: closed=%v responses %v, want the cancel response", d2.Closed(), responses)
 	}
 }

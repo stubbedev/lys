@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -741,7 +742,7 @@ func TestRemovingALoginItemAsksBeforeDeletingItsFile(t *testing.T) {
 	if len(pickers.dialogs) != 1 || pickers.dialogs[0].Title != locale.T().Get("settings-login-apps-delete-title", i18n.Str("name", "syncthing")) {
 		t.Fatalf("Remove asked %+v", pickers.dialogs)
 	}
-	pickers.respond(responseCancel)
+	pickers.respond(app.ResponseCancel)
 	if _, err := os.Stat(file); err != nil {
 		t.Fatalf("cancelling deleted the file: %v", err)
 	}

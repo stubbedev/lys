@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/lib/shacrypt"
 	"github.com/stubbedev/lys/settings/internal/accounts"
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -58,7 +59,7 @@ func userSheetFixture(t *testing.T) (*usersPanel, *loop, *fakePickers, *userShee
 	}
 	cfg := pickers.dialogs[0]
 	sheet := cfg.Content.(*userSheet)
-	if cfg.Title != "Bob" || !cfg.Modal || cfg.CancelResponse != responseCancel || cfg.DefaultResponse != responseConfirm || cfg.Focus != sheet.full {
+	if cfg.Title != "Bob" || !cfg.Modal || cfg.CancelResponse != app.ResponseCancel || cfg.DefaultResponse != responseConfirm || cfg.Focus != sheet.full {
 		t.Fatalf("dialog %q modal %v cancel %q default %q", cfg.Title, cfg.Modal, cfg.CancelResponse, cfg.DefaultResponse)
 	}
 	if kind, err := chosenAccountType(sheet.kinds); sheet.full.Text() != "Bob" || err != nil || kind != accounts.Standard || sheet.password.Text() != "" {
@@ -114,7 +115,7 @@ func TestAUserSheetWithDifferingPasswordsSaysSoAndAsksNothing(t *testing.T) {
 	if len(f.made()) != 0 {
 		t.Fatalf("a mismatch asked %#v", f.made())
 	}
-	if !pickers.respond(responseCancel) || sheet.password.Text() != "" || sheet.repeat.Text() != "" {
+	if !pickers.respond(app.ResponseCancel) || sheet.password.Text() != "" || sheet.repeat.Text() != "" {
 		t.Fatal("cancelling left a password in the sheet")
 	}
 }
@@ -139,7 +140,7 @@ func TestRemovingFromTheUserSheetAsksAboutTheHomeFolder(t *testing.T) {
 		t.Fatal("Remove User kept the sheet open")
 	}
 	ask := pickers.dialogs[len(pickers.dialogs)-1]
-	if len(pickers.dialogs) != 2 || ask.CancelResponse != responseCancel {
+	if len(pickers.dialogs) != 2 || ask.CancelResponse != app.ResponseCancel {
 		t.Fatalf("Remove User opened %d dialogs", len(pickers.dialogs))
 	}
 	ask.OnResponse(responseDeleteFiles)

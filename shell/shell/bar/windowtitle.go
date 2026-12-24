@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
+	"github.com/stubbedev/lys/shell/internal/appicons"
 	"github.com/stubbedev/lys/shell/service/mango"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -36,22 +37,18 @@ func windowTitleVars(title, appID string) map[string]any {
 	return map[string]any{"title": title, "app": appID}
 }
 
-// titlePrefix marks an icon mapping that matches the window title
-// rather than its class.
-const titlePrefix = "title:"
-
 // windowTitleIcon picks the icon: the user's title:
 // mappings against the title, then the user's other mappings and the
 // built-in ones against the app id, then icon-name.
 func windowTitleIcon(cfg config.WindowTitleConfig, title, appID string) string {
 	user := cfg.IconMappingsSorted()
 	for _, m := range user {
-		if pattern, ok := strings.CutPrefix(m.Pattern, titlePrefix); ok && glob.Wildcard(pattern, title) {
+		if pattern, ok := strings.CutPrefix(m.Pattern, appicons.TitlePrefix); ok && glob.Wildcard(pattern, title) {
 			return m.Icon
 		}
 	}
 	for _, m := range user {
-		if !strings.HasPrefix(m.Pattern, titlePrefix) && glob.Wildcard(m.Pattern, appID) {
+		if !strings.HasPrefix(m.Pattern, appicons.TitlePrefix) && glob.Wildcard(m.Pattern, appID) {
 			return m.Icon
 		}
 	}

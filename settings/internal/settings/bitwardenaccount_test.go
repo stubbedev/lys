@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/vaultlogin"
 	"github.com/stubbedev/lys/secrets/vault"
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 type fakeVault struct {
@@ -120,7 +121,7 @@ func TestSigningOutAsksFirst(t *testing.T) {
 	if len(pickers.dialogs) != 1 || f.logouts != 0 {
 		t.Fatalf("Sign out opened %d dialogs and signed out %d times before an answer", len(pickers.dialogs), f.logouts)
 	}
-	pickers.dialogs[0].OnResponse(responseCancel)
+	pickers.dialogs[0].OnResponse(app.ResponseCancel)
 	if f.logouts != 0 {
 		t.Fatal("cancelling signed out")
 	}

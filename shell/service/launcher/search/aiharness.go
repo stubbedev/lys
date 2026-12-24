@@ -44,13 +44,11 @@ type harnessChatBackend struct {
 
 var errHarnessNoLiveSession = fmt.Errorf("%w: no live session matches", errAIBackendUnavailable)
 
-const harnessBackendName = "harness"
-
 func withHarness(backends config.AIBackendList, harness string) config.AIBackendList {
 	if harness == "" || slices.ContainsFunc(backends, func(b config.LauncherAIBackend) bool { return b.Kind == config.BackendHarness }) {
 		return backends
 	}
-	return append(slices.Clone(backends), config.LauncherAIBackend{Name: harnessBackendName, Kind: config.BackendHarness, Command: harness})
+	return append(slices.Clone(backends), config.LauncherAIBackend{Name: string(config.BackendHarness), Kind: config.BackendHarness, Command: harness})
 }
 
 // harnessPeerSession is one live session published under the harness config

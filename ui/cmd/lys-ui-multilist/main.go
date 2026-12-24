@@ -107,9 +107,9 @@ func run() error {
 				Width:           320,
 				Height:          110,
 				Modal:           true,
-				Buttons:         []app.DialogButton{{Label: "OK", Response: "ok"}},
-				DefaultResponse: "ok",
-				CancelResponse:  "ok",
+				Buttons:         []app.DialogButton{{Label: "OK", Response: app.ResponseOK}},
+				DefaultResponse: app.ResponseOK,
+				CancelResponse:  app.ResponseOK,
 			}, &notice{face: tf})
 			if err != nil {
 				app.Trace("demo", "dialog error %v", err)

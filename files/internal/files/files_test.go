@@ -350,7 +350,7 @@ func TestTheConflictDialogsChoices(t *testing.T) {
 		t.Errorf("Apply to all asked %d more times, kept x (2) %v, y (3) %v", len(hs.questions)-asked, hs.exists("to/x (2).txt"), hs.exists("to/y (3).txt"))
 	}
 	paste("x.txt", "y.txt")
-	hs.answer(t, answerCancel)
+	hs.answer(t, app.ResponseCancel)
 	if hs.exists("to/x (3).txt") || hs.exists("to/y (4).txt") || len(hs.f.jobs.running) != 0 {
 		t.Error("Cancel went on copying")
 	}
@@ -510,7 +510,7 @@ func TestTrashAndDelete(t *testing.T) {
 	}
 	hs.pick(t, "b.txt")
 	hs.menu(t, msg("files-delete"))
-	hs.answer(t, answerCancel)
+	hs.answer(t, app.ResponseCancel)
 	if !hs.exists("b.txt") {
 		t.Error("a cancelled delete removed b.txt")
 	}
@@ -611,7 +611,7 @@ func TestProperties(t *testing.T) {
 	if q == nil || q.Title != "b.txt" {
 		t.Fatal("Properties asked nothing")
 	}
-	hs.answer(t, answerClose)
+	hs.answer(t, app.ResponseClose)
 	db := hs.f.cfg.Browser.MIME
 	ft, err := readFacts(db, []string{hs.path("b.txt")})
 	if err != nil {

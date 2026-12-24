@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/userdb/userdbtest"
 	"github.com/stubbedev/lys/login/fprintd"
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -327,7 +328,7 @@ func TestAnEnrolledFingerIsDeletedAloneOnceConfirmed(t *testing.T) {
 	if len(pickers.dialogs) != 1 || pickers.dialogs[0].Title != locale.T().Get("settings-fingerprint-delete-finger-title", i18n.Str("finger", fingerName("right-index-finger"))) {
 		t.Fatalf("Delete asked %+v", pickers.dialogs)
 	}
-	pickers.respond(responseCancel)
+	pickers.respond(app.ResponseCancel)
 	r.l.drain()
 	if len(r.methods()) != 0 || len(enrolledFingers(s)) != 1 {
 		t.Fatalf("cancelling reached the reader %v, %d enrolled", r.methods(), len(enrolledFingers(s)))
@@ -368,10 +369,10 @@ func TestDeletingEveryFingerprintAsksFirst(t *testing.T) {
 		t.Fatalf("delete all opened %d dialogs, want one question", len(pickers.dialogs))
 	}
 	ask := pickers.dialogs[0]
-	if ask.Title != "Delete All Fingerprints?" || !ask.Modal || ask.CancelResponse != responseCancel || ask.DefaultResponse != "" {
+	if ask.Title != "Delete All Fingerprints?" || !ask.Modal || ask.CancelResponse != app.ResponseCancel || ask.DefaultResponse != "" {
 		t.Fatalf("dialog %q modal %v cancel %q default %q", ask.Title, ask.Modal, ask.CancelResponse, ask.DefaultResponse)
 	}
-	ask.OnResponse(responseCancel)
+	ask.OnResponse(app.ResponseCancel)
 	r.l.drain()
 	if len(r.methods()) != 0 {
 		t.Fatalf("cancelling reached the reader: %v", r.methods())

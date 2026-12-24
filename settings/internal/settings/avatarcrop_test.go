@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/accounts"
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -153,7 +154,7 @@ func TestAPictureFromAFileIsCroppedInADialogAndSetOnApply(t *testing.T) {
 	}
 	crop := pickers.dialogs[1]
 	cropper, ok := crop.Focus.(*avatarCropper)
-	if !ok || !crop.Modal || crop.CancelResponse != responseCancel || crop.DefaultResponse != responseConfirm {
+	if !ok || !crop.Modal || crop.CancelResponse != app.ResponseCancel || crop.DefaultResponse != responseConfirm {
 		t.Fatalf("the crop dialog focuses %T, modal %v, cancel %q, default %q", crop.Focus, crop.Modal, crop.CancelResponse, crop.DefaultResponse)
 	}
 	zoom := treetest.First[*widgets.DebouncedSlider](t, crop.Content).Knob
@@ -165,7 +166,7 @@ func TestAPictureFromAFileIsCroppedInADialogAndSetOnApply(t *testing.T) {
 	if zoom.Value() != cropper.crop.zoom {
 		t.Fatalf("the slider reads %v while the crop zooms %v", zoom.Value(), cropper.crop.zoom)
 	}
-	pickers.respond(responseCancel)
+	pickers.respond(app.ResponseCancel)
 	if made := f.made(); len(made) != 0 {
 		t.Fatalf("cancelling the crop set the picture: %#v", made)
 	}

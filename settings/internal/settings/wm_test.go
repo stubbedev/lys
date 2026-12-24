@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
+	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -803,7 +804,7 @@ func TestResetAllDropsTheWMOverridesToo(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := resetAllDialog(k)
-	cfg.OnResponse(responseCancel)
+	cfg.OnResponse(app.ResponseCancel)
 	if fake.checks != 0 || w.value("gaps.inner") != int64(5) {
 		t.Fatal("cancelling reset the lys-wm overrides")
 	}

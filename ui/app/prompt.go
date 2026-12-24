@@ -42,14 +42,14 @@ func promptDialogConfig(face render.Font, cfg PromptConfig) DialogConfig {
 		Content: body,
 		Modal:   true,
 		Buttons: []DialogButton{
-			{Label: widget.Tr("Cancel"), Response: "cancel", Role: ButtonRoleCancel},
-			{Label: widget.Tr("OK"), Response: "ok", Role: ButtonRoleDefault},
+			{Label: widget.Tr("Cancel"), Response: ResponseCancel, Role: ButtonRoleCancel},
+			{Label: widget.Tr("OK"), Response: ResponseOK, Role: ButtonRoleDefault},
 		},
-		DefaultResponse:  "ok",
-		CancelResponse:   "cancel",
-		ValidateResponse: func(resp string) bool { return resp != "ok" || entry.Text() != "" },
+		DefaultResponse:  ResponseOK,
+		CancelResponse:   ResponseCancel,
+		ValidateResponse: func(resp string) bool { return resp != ResponseOK || entry.Text() != "" },
 		OnResponse: func(resp string) {
-			if resp == "ok" && cfg.OnText != nil {
+			if resp == ResponseOK && cfg.OnText != nil {
 				cfg.OnText(entry.Text())
 			}
 		},
@@ -114,10 +114,10 @@ func workDialogConfig(face render.Font, title, text string, indicator widget.Wid
 	if onCancel == nil {
 		return cfg
 	}
-	cfg.Buttons = append(cfg.Buttons, DialogButton{Label: widget.Tr("Cancel"), Response: "cancel", Role: ButtonRoleCancel})
+	cfg.Buttons = append(cfg.Buttons, DialogButton{Label: widget.Tr("Cancel"), Response: ResponseCancel, Role: ButtonRoleCancel})
 	cfg.CancelResponse = "cancel"
 	cfg.OnResponse = func(resp string) {
-		if resp == "cancel" {
+		if resp == ResponseCancel {
 			onCancel()
 		}
 	}

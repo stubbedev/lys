@@ -58,12 +58,13 @@ func (e badLayoutError) Error() string {
 
 func (e badLayoutError) Unwrap() error { return e.err }
 
-const localZone = "Local"
+// LocalZone is the zone that a world clock names for the local time.
+const LocalZone = "Local"
 
 var errTZArguments = errors.New("tz takes a time zone name and a layout")
 
 func (t *WorldClock) location(zone string) (*time.Location, error) {
-	if zone == localZone {
+	if zone == LocalZone {
 		return t.now.Location(), nil
 	}
 	if location, ok := t.zones[zone]; ok {

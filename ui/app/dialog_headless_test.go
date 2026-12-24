@@ -18,7 +18,7 @@ func TestHeadlessADialogOpensWithoutAParentWindow(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		ok := []app.DialogButton{{Label: "OK", Response: "ok"}}
+		ok := []app.DialogButton{{Label: "OK", Response: app.ResponseOK}}
 		modal, err := a.NewDialog(nil, app.DialogConfig{Title: "Alert", Description: "an application-level alert", Buttons: ok, Modal: true, OnResponse: func(r string) { answers <- r }})
 		if err != nil {
 			return err
@@ -27,8 +27,8 @@ func TestHeadlessADialogOpensWithoutAParentWindow(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		modal.Respond("ok")
-		beside.Respond("ok")
+		modal.Respond(app.ResponseOK)
+		beside.Respond(app.ResponseOK)
 		return nil
 	})
 	for range 2 {

@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/lib/archive"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
+	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -132,7 +133,7 @@ func TestExtractAsksAboutTakenNames(t *testing.T) {
 	}
 	hs.pick(t, "pack.zip")
 	hs.menu(t, msg("files-extract-here"))
-	hs.answer(t, answerCancel)
+	hs.answer(t, app.ResponseCancel)
 	if hs.read(t, "b.txt") != "" || hs.exists("b (3).txt") || len(hs.f.jobs.running) != 0 {
 		t.Error("Cancel went on extracting")
 	}
@@ -317,7 +318,7 @@ func TestAnEncryptedArchiveAsksForItsPassword(t *testing.T) {
 	if hs.exists("secret") {
 		t.Error("a wrong password wrote the folder")
 	}
-	answer("", answerCancel, "files-password-wrong")
+	answer("", app.ResponseCancel, "files-password-wrong")
 	if hs.asking() != nil || hs.exists("secret") || len(hs.toasts) != 0 {
 		t.Errorf("Cancel left a question %v, the folder %v, toasts %v", hs.asking() != nil, hs.exists("secret"), hs.toasts)
 	}

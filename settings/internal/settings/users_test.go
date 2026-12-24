@@ -308,10 +308,10 @@ func TestAnAdministratorSeesTheOtherUsers(t *testing.T) {
 		return pickers.dialogs[len(pickers.dialogs)-1]
 	}
 	ask := remove()
-	if ask.Title != locale.T().Get("settings-users-remove-title", i18n.Str("name", "Bob")) || !ask.Modal || ask.CancelResponse != responseCancel || ask.DefaultResponse != "" {
+	if ask.Title != locale.T().Get("settings-users-remove-title", i18n.Str("name", "Bob")) || !ask.Modal || ask.CancelResponse != app.ResponseCancel || ask.DefaultResponse != "" {
 		t.Fatalf("dialog %q modal %v cancel %q default %q", ask.Title, ask.Modal, ask.CancelResponse, ask.DefaultResponse)
 	}
-	ask.OnResponse(responseCancel)
+	ask.OnResponse(app.ResponseCancel)
 	l.drain()
 	if len(f.made()) != 0 {
 		t.Fatalf("cancelling removed a user: %#v", f.made())
@@ -529,7 +529,7 @@ func TestThePasswordDialogSaysHowStrongInWordsAndRefusesAMismatch(t *testing.T) 
 	pickers, f := passwordDialog(t, p)
 	cfg := pickers.dialogs[0]
 	tr := locale.T()
-	if !cfg.Modal || cfg.CancelResponse != responseCancel || cfg.DefaultResponse != responseConfirm || cfg.Focus != widget.Widget(f.current) {
+	if !cfg.Modal || cfg.CancelResponse != app.ResponseCancel || cfg.DefaultResponse != responseConfirm || cfg.Focus != widget.Widget(f.current) {
 		t.Fatalf("dialog modal %v cancel %q default %q focus %v", cfg.Modal, cfg.CancelResponse, cfg.DefaultResponse, cfg.Focus)
 	}
 	if len(treetest.WithClass(p, "password-change")) != 0 {
@@ -562,7 +562,7 @@ func TestThePasswordDialogSaysHowStrongInWordsAndRefusesAMismatch(t *testing.T) 
 	if pickers.respond(responseConfirm) || f.messages.Text() != tr.Get("settings-users-password-mismatch") {
 		t.Fatalf("a mismatch closed the dialog or reads %q", f.messages.Text())
 	}
-	if !pickers.respond(responseCancel) {
+	if !pickers.respond(app.ResponseCancel) {
 		t.Fatal("cancel left the dialog open")
 	}
 	for _, e := range entries {

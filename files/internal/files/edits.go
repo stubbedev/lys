@@ -136,10 +136,10 @@ func (f *Files) reported(e *edit, r localcopy.Report) {
 			Title: tr.Get("files-conflict-remote-title", args...),
 			Body:  tr.Get("files-conflict-remote-body", args...),
 			Buttons: []app.DialogButton{
-				{Label: tr.Get("files-keep-server"), Response: answerCancel, Role: app.ButtonRoleCancel},
+				{Label: tr.Get("files-keep-server"), Response: app.ResponseCancel, Role: app.ButtonRoleCancel},
 				{Label: tr.Get("files-replace"), Response: answerReplace, Role: app.ButtonRoleDefault, Appearance: app.AppearanceDestructive},
 			},
-			Default: answerCancel, Cancel: answerCancel,
+			Default: app.ResponseCancel, Cancel: app.ResponseCancel,
 			Answer: func(response string) {
 				e.asking = false
 				if response == answerReplace {

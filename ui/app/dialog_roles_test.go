@@ -16,7 +16,7 @@ func TestDialogButtonRoles(t *testing.T) {
 	plain := []DialogButton{
 		{Label: "Yes", Response: "yes"},
 		{Label: "No", Response: "no"},
-		{Label: "Cancel", Response: "cancel"},
+		{Label: "Cancel", Response: ResponseCancel},
 	}
 	if got := defaultResponse(plain); got != "yes" {
 		t.Errorf("positional default = %q, want the first button", got)
@@ -26,7 +26,7 @@ func TestDialogButtonRoles(t *testing.T) {
 	}
 
 	question := []DialogButton{
-		{Label: "Cancel", Response: "cancel", Role: ButtonRoleCancel},
+		{Label: "Cancel", Response: ResponseCancel, Role: ButtonRoleCancel},
 		{Label: "Keep", Response: "keep"},
 		{Label: "Discard", Response: "discard", Role: ButtonRoleDefault},
 	}

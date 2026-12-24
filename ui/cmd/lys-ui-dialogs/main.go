@@ -49,11 +49,11 @@ func run() error {
 			Description: "It is removed from the disk, with every change in it.",
 			Width:       400,
 			Buttons: []app.DialogButton{
-				{Label: "Cancel", Response: "cancel", Role: app.ButtonRoleCancel, Appearance: app.AppearancePlain},
+				{Label: "Cancel", Response: app.ResponseCancel, Role: app.ButtonRoleCancel, Appearance: app.AppearancePlain},
 				{Label: "Delete", Response: "delete", Appearance: app.AppearanceDestructive},
 			},
-			DefaultResponse: "cancel",
-			CancelResponse:  "cancel",
+			DefaultResponse: app.ResponseCancel,
+			CancelResponse:  app.ResponseCancel,
 			Modal:           true,
 			OnResponse:      func(string) { application.Quit() },
 		}); err != nil {
@@ -81,7 +81,7 @@ func run() error {
 	dialogs := widget.NewFlowBox(8, 8)
 	dialogs.Append(button("message", func() error {
 		_, err := application.MessageBox(w, "Lunch?", "Where shall we eat?", []app.DialogButton{
-			{Label: "Cancel", Response: "cancel", Role: app.ButtonRoleCancel},
+			{Label: "Cancel", Response: app.ResponseCancel, Role: app.ButtonRoleCancel},
 			{Label: "Kitchen", Response: "kitchen", Role: app.ButtonRoleDefault},
 		})
 		if err == nil {

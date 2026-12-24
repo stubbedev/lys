@@ -121,9 +121,9 @@ func (a *Application) AboutDialog(parent *Window, cfg AboutConfig) (*Dialog, err
 		Title: widget.Tr("About") + " " + cfg.Name,
 		Width: 380, Height: 320,
 		Content:         content,
-		Buttons:         []DialogButton{{Label: widget.Tr("Close"), Response: "close"}},
-		DefaultResponse: "close",
-		CancelResponse:  "close",
+		Buttons:         []DialogButton{{Label: widget.Tr("Close"), Response: ResponseClose}},
+		DefaultResponse: ResponseClose,
+		CancelResponse:  ResponseClose,
 	})
 }
 

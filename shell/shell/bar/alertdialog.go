@@ -16,11 +16,7 @@ type alertSpec struct {
 	cancel, accept  string
 }
 
-// Alert responses.
-const (
-	alertCancel = "cancel"
-	alertAccept = "accept"
-)
+const alertAccept = "accept"
 
 // alertDialog declares spec as lys-ui's modal alert (modal(true)):
 // the message as the title over the muted, wrapped detail, cancel
@@ -40,11 +36,11 @@ func alertDialog(ctx ModuleContext, spec alertSpec, answer func(accepted bool)) 
 		Width:   400,
 		Content: detail,
 		Buttons: []app.DialogButton{
-			{Label: spec.cancel, Response: alertCancel, Role: app.ButtonRoleCancel, Appearance: app.AppearancePlain},
+			{Label: spec.cancel, Response: app.ResponseCancel, Role: app.ButtonRoleCancel, Appearance: app.AppearancePlain},
 			{Label: spec.accept, Response: alertAccept, Appearance: app.AppearanceDestructive},
 		},
-		DefaultResponse: alertCancel,
-		CancelResponse:  alertCancel,
+		DefaultResponse: app.ResponseCancel,
+		CancelResponse:  app.ResponseCancel,
 		Modal:           true,
 		OnResponse:      func(r string) { answer(r == alertAccept) },
 	}

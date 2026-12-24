@@ -407,10 +407,10 @@ func (f *Files) askDelete(t *tab, paths []string, body string) {
 		Title: tr.Get("files-delete-title", i18n.Int("count", int64(len(paths))), i18n.Str("name", name)),
 		Body:  tr.Get(body),
 		Buttons: []app.DialogButton{
-			{Label: tr.Get("files-cancel"), Response: answerCancel, Role: app.ButtonRoleCancel},
+			{Label: tr.Get("files-cancel"), Response: app.ResponseCancel, Role: app.ButtonRoleCancel},
 			{Label: tr.Get("files-delete-confirm"), Response: answerDelete, Role: app.ButtonRoleDefault, Appearance: app.AppearanceDestructive},
 		},
-		Default: answerCancel, Cancel: answerCancel,
+		Default: app.ResponseCancel, Cancel: app.ResponseCancel,
 		Answer: func(response string) {
 			if response == answerDelete {
 				f.jobs.start(deleting, fileops.Delete{Paths: slices.Clone(paths), Mounts: f.mounts()}, nil)
@@ -426,10 +426,10 @@ func (f *Files) confirmEmptyTrash() {
 		Title: tr.Get("files-empty-title"),
 		Body:  tr.Get("files-delete-body"),
 		Buttons: []app.DialogButton{
-			{Label: tr.Get("files-cancel"), Response: answerCancel, Role: app.ButtonRoleCancel},
+			{Label: tr.Get("files-cancel"), Response: app.ResponseCancel, Role: app.ButtonRoleCancel},
 			{Label: tr.Get("files-empty-trash"), Response: answerEmpty, Role: app.ButtonRoleDefault, Appearance: app.AppearanceDestructive},
 		},
-		Default: answerCancel, Cancel: answerCancel,
+		Default: app.ResponseCancel, Cancel: app.ResponseCancel,
 		Answer: func(response string) {
 			if response == answerEmpty {
 				f.jobs.start(emptying, fileops.EmptyTrash{Dirs: f.trashDirs()}, nil)

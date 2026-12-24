@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/settings/internal/wmtest"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 const modesConfig = `# kept
@@ -228,7 +229,7 @@ func TestDeletingAModeAsksThenDropsItAndTheBindsEnteringIt(t *testing.T) {
 	if len(pickers.dialogs) != 1 || !strings.Contains(i18n.Unisolated(pickers.dialogs[0].Title), "resize") {
 		t.Fatalf("delete asked %d questions", len(pickers.dialogs))
 	}
-	pickers.dialogs[0].OnResponse(responseCancel)
+	pickers.dialogs[0].OnResponse(app.ResponseCancel)
 	noFile(t, files.runtime)
 	pickers.dialogs[0].OnResponse(responseConfirm)
 	tree := runtimeTree(t, files)

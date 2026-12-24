@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/shell/service/launcherbus"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 func clearHistoryControl(t *testing.T, k *kit) *clearHistory {
@@ -36,10 +37,10 @@ func TestClearingTheLauncherHistoryAsksThenAsksLysShell(t *testing.T) {
 		t.Fatalf("clear opened %d dialogs and cleared %d times before an answer", len(pickers.dialogs), cleared)
 	}
 	ask := pickers.dialogs[0]
-	if ask.Title != locale.T().Get(clearHistoryKey+"-title") || !ask.Modal || ask.CancelResponse != responseCancel {
+	if ask.Title != locale.T().Get(clearHistoryKey+"-title") || !ask.Modal || ask.CancelResponse != app.ResponseCancel {
 		t.Fatalf("dialog %q modal %v cancel %q", ask.Title, ask.Modal, ask.CancelResponse)
 	}
-	ask.OnResponse(responseCancel)
+	ask.OnResponse(app.ResponseCancel)
 	if cleared != 0 || c.outcome.Visible() {
 		t.Fatalf("cancelling cleared %d times", cleared)
 	}

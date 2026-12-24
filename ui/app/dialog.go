@@ -32,6 +32,13 @@ type DialogButton struct {
 	Appearance ResponseAppearance
 }
 
+// The responses of the buttons that most dialogs have.
+const (
+	ResponseCancel = "cancel"
+	ResponseClose  = "close"
+	ResponseOK     = "ok"
+)
+
 // ResponseAppearance is a dialog button's look.
 type ResponseAppearance uint8
 
@@ -372,13 +379,13 @@ func (a *Application) ColorChooserDialog(parent *Window, initial render.Color, o
 		Content: chooser,
 		Modal:   true,
 		Buttons: []DialogButton{
-			{Label: widget.Tr("Cancel"), Response: "cancel", Role: ButtonRoleCancel},
-			{Label: widget.Tr("Select"), Response: "ok", Role: ButtonRoleDefault},
+			{Label: widget.Tr("Cancel"), Response: ResponseCancel, Role: ButtonRoleCancel},
+			{Label: widget.Tr("Select"), Response: ResponseOK, Role: ButtonRoleDefault},
 		},
-		DefaultResponse: "ok",
-		CancelResponse:  "cancel",
+		DefaultResponse: ResponseOK,
+		CancelResponse:  ResponseCancel,
 		OnResponse: func(resp string) {
-			if resp == "ok" {
+			if resp == ResponseOK {
 				a.palette.remember(chooser.Color())
 				if onColor != nil {
 					onColor(chooser.Color())
@@ -569,13 +576,13 @@ func fontChooserDialog(face render.Font, families []string, best func(family str
 		Content: root,
 		Modal:   true,
 		Buttons: []DialogButton{
-			{Label: widget.Tr("Cancel"), Response: "cancel", Role: ButtonRoleCancel},
-			{Label: widget.Tr("Select"), Response: "ok", Role: ButtonRoleDefault},
+			{Label: widget.Tr("Cancel"), Response: ResponseCancel, Role: ButtonRoleCancel},
+			{Label: widget.Tr("Select"), Response: ResponseOK, Role: ButtonRoleDefault},
 		},
-		DefaultResponse: "ok",
-		CancelResponse:  "cancel",
+		DefaultResponse: ResponseOK,
+		CancelResponse:  ResponseCancel,
 		OnResponse: func(resp string) {
-			if resp != "ok" || cfg.OnFont == nil {
+			if resp != ResponseOK || cfg.OnFont == nil {
 				return
 			}
 			fam := ""
@@ -624,8 +631,8 @@ func (a *Application) CalendarDialog(parent *Window, initial widget.Date, onSele
 		Height:         380,
 		Content:        cal,
 		Modal:          true,
-		Buttons:        []DialogButton{{Label: widget.Tr("Cancel"), Response: "cancel", Role: ButtonRoleCancel}},
-		CancelResponse: "cancel",
+		Buttons:        []DialogButton{{Label: widget.Tr("Cancel"), Response: ResponseCancel, Role: ButtonRoleCancel}},
+		CancelResponse: ResponseCancel,
 	})
 	return d, err
 }
@@ -700,7 +707,7 @@ func (a *Application) dialogRoot(cfg DialogConfig, respond func(string)) (dialog
 		return dialogFrame{root: cfg.Content, background: cfg.Background}, nil
 	}
 	if len(cfg.Buttons) == 0 {
-		cfg.Buttons = []DialogButton{{Label: widget.Tr("OK"), Response: "ok"}}
+		cfg.Buttons = []DialogButton{{Label: widget.Tr("OK"), Response: ResponseOK}}
 	}
 	// The title and the button row need a face; under the toolkit-wide
 	// nil-face contract a nil face into a constructor panics, so a
@@ -766,8 +773,8 @@ func (a *Application) PreferencesDialog(parent *Window, title string, view *widg
 		Width:          640,
 		Height:         560,
 		Content:        view,
-		Buttons:        []DialogButton{{Label: widget.Tr("Close"), Response: "close", Role: ButtonRoleCancel}},
-		CancelResponse: "close",
+		Buttons:        []DialogButton{{Label: widget.Tr("Close"), Response: ResponseClose, Role: ButtonRoleCancel}},
+		CancelResponse: ResponseClose,
 	})
 	if err != nil {
 		return nil, err

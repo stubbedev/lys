@@ -25,6 +25,7 @@ import (
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/secrets/secretstest"
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -168,7 +169,7 @@ func TestDeletingAnItemFollowsItemDeleted(t *testing.T) {
 	if len(r.pickers.dialogs) != 1 || r.pickers.dialogs[0].Title != locale.T().Get("settings-passwords-delete-item-title", i18n.Str("label", "token x")) {
 		t.Fatalf("the delete asked %+v", r.pickers.dialogs)
 	}
-	r.pickers.respond(responseCancel)
+	r.pickers.respond(app.ResponseCancel)
 	r.l.drain()
 	if len(r.itemRows()) != 2 {
 		t.Fatalf("a cancelled delete left %d items", len(r.itemRows()))

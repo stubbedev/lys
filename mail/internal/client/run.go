@@ -366,10 +366,7 @@ func (h *host) Toast(text string, undo func()) {
 	}
 }
 
-const (
-	answerYes    = "yes"
-	answerCancel = "cancel"
-)
+const answerYes = "yes"
 
 func dialog(a *app.Application, parent *app.Window, cfg app.DialogConfig) {
 	cfg.Modal = true
@@ -384,9 +381,9 @@ func (h *host) Confirm(q Confirmation) { confirm(h.app, h.win, q) }
 
 func confirm(a *app.Application, parent *app.Window, q Confirmation) {
 	dialog(a, parent, app.DialogConfig{
-		Title: q.Title, Description: q.Body, DefaultResponse: answerCancel, CancelResponse: answerCancel,
+		Title: q.Title, Description: q.Body, DefaultResponse: app.ResponseCancel, CancelResponse: app.ResponseCancel,
 		Buttons: []app.DialogButton{
-			{Label: locale.T().Get("mail-cancel"), Response: answerCancel, Role: app.ButtonRoleCancel},
+			{Label: locale.T().Get("mail-cancel"), Response: app.ResponseCancel, Role: app.ButtonRoleCancel},
 			{Label: q.Verb, Response: answerYes, Appearance: app.AppearanceDestructive},
 		},
 		OnResponse: func(response string) {
@@ -399,12 +396,12 @@ func confirm(a *app.Application, parent *app.Window, q Confirmation) {
 
 func (h *host) Choose(title string, options []string, chose func(i int)) {
 	buttons := make([]app.DialogButton, 0, len(options)+1)
-	buttons = append(buttons, app.DialogButton{Label: locale.T().Get("mail-cancel"), Response: answerCancel, Role: app.ButtonRoleCancel})
+	buttons = append(buttons, app.DialogButton{Label: locale.T().Get("mail-cancel"), Response: app.ResponseCancel, Role: app.ButtonRoleCancel})
 	for i, o := range options {
 		buttons = append(buttons, app.DialogButton{Label: o, Response: strconv.Itoa(i)})
 	}
 	h.dialog(app.DialogConfig{
-		Title: title, CancelResponse: answerCancel, Buttons: buttons,
+		Title: title, CancelResponse: app.ResponseCancel, Buttons: buttons,
 		OnResponse: func(response string) {
 			if i, err := strconv.Atoi(response); err == nil && i >= 0 && i < len(options) {
 				chose(i)
@@ -416,8 +413,8 @@ func (h *host) Choose(title string, options []string, chose func(i int)) {
 func (h *host) Shortcuts(title string, sections []widget.ShortcutSection) {
 	h.dialog(app.DialogConfig{
 		Title: title, Width: shortcutsWidth, Height: shortcutsHeight, Content: widget.NewShortcutsView(h.font, sections),
-		CancelResponse: answerCancel,
-		Buttons:        []app.DialogButton{{Label: locale.T().Get("mail-close"), Response: answerCancel, Role: app.ButtonRoleCancel}},
+		CancelResponse: app.ResponseCancel,
+		Buttons:        []app.DialogButton{{Label: locale.T().Get("mail-close"), Response: app.ResponseCancel, Role: app.ButtonRoleCancel}},
 	})
 }
 

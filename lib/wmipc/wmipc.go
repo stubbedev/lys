@@ -90,6 +90,10 @@ const (
 	ActionClearPrimaryOutput = "clearprimaryoutput"
 )
 
+// NextOutput stands, where an action takes an output, for the one after
+// the focused output, from left to right and from the last to the first.
+const NextOutput = "next"
+
 // WindowID names one window for as long as lys-wm runs.
 type WindowID uint64
 

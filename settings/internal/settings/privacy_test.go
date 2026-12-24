@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -164,7 +165,7 @@ func TestPrivacyPageListsAndRevokesGrants(t *testing.T) {
 	if ask := pickers.dialogs[0]; ask.Title != locale.T().Get("settings-privacy-revoke-grant-title", i18n.Str("app", "org.app")) {
 		t.Errorf("the question reads %q", ask.Title)
 	}
-	pickers.respond(responseCancel)
+	pickers.respond(app.ResponseCancel)
 	if len(f.revokes) != 0 || len(revokeButtons(footer)) != 3 {
 		t.Fatalf("cancelling revoked %+v", f.revokes)
 	}

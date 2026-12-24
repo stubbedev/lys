@@ -67,7 +67,7 @@ func (a *Application) startEyedrop(chooser *widget.ColorChooser) {
 		a.Invoke(func() {
 			if err != nil {
 				debug.Log("shell", "eyedropper: capture: %v", err)
-				_, _ = a.MessageBox(nil, widget.Tr("Pick from screen"), widget.Tr("The screen could not be captured on this compositor."), []DialogButton{{Label: widget.Tr("Close"), Response: "close", Role: ButtonRoleCancel}})
+				_, _ = a.MessageBox(nil, widget.Tr("Pick from screen"), widget.Tr("The screen could not be captured on this compositor."), []DialogButton{{Label: widget.Tr("Close"), Response: ResponseClose, Role: ButtonRoleCancel}})
 				return
 			}
 			a.openEyedrop(chooser, img)
@@ -84,7 +84,7 @@ func (a *Application) openEyedrop(chooser *widget.ColorChooser, img image.Image)
 		chooser.SetColor(col)
 		chooser.Invalidate()
 		if d != nil {
-			d.Respond("cancel")
+			d.Respond(ResponseCancel)
 		}
 	}
 	d, _ = a.NewDialog(nil, DialogConfig{
@@ -93,7 +93,7 @@ func (a *Application) openEyedrop(chooser *widget.ColorChooser, img image.Image)
 		Height:         400,
 		Content:        pick,
 		Modal:          true,
-		Buttons:        []DialogButton{{Label: widget.Tr("Cancel"), Response: "cancel", Role: ButtonRoleCancel}},
-		CancelResponse: "cancel",
+		Buttons:        []DialogButton{{Label: widget.Tr("Cancel"), Response: ResponseCancel, Role: ButtonRoleCancel}},
+		CancelResponse: ResponseCancel,
 	})
 }

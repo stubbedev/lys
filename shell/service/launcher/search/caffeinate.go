@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
@@ -56,7 +57,7 @@ const caffeinateKeywords = "caffeinate awake idle inhibit sleep screen lock keep
 
 // Load implements Loader.
 func (c *Caffeinate) Load(_ context.Context, publish func([]Entry)) {
-	const key = "caffeinate"
+	const key = string(config.SearchCaffeinate)
 	st := c.inhibitor.Status()
 	if !st.Active {
 		publish([]Entry{{

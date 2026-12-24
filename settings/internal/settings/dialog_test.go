@@ -20,7 +20,7 @@ func TestADialogLeadsWithCancelAndEndsWithItsAffirmativeAction(t *testing.T) {
 		apply:   "Apply",
 	}.config(func() {})
 	want := []app.DialogButton{
-		{Label: locale.T().Get("settings-cancel"), Response: responseCancel, Role: app.ButtonRoleCancel, Appearance: app.AppearancePlain},
+		{Label: locale.T().Get("settings-cancel"), Response: app.ResponseCancel, Role: app.ButtonRoleCancel, Appearance: app.AppearancePlain},
 		{Label: "Remove", Response: "remove", Appearance: app.AppearanceDestructive},
 		{Label: "Keep", Response: "keep", Appearance: app.AppearancePlain},
 		{Label: "Apply", Response: responseConfirm, Role: app.ButtonRoleDefault, Appearance: app.AppearanceSuggested},
@@ -28,7 +28,7 @@ func TestADialogLeadsWithCancelAndEndsWithItsAffirmativeAction(t *testing.T) {
 	if !slices.Equal(cfg.Buttons, want) {
 		t.Errorf("buttons %+v, want %+v", cfg.Buttons, want)
 	}
-	if !cfg.Modal || cfg.Width != app.MessageBoxConfig("", "", nil, nil).Width || cfg.CancelResponse != responseCancel || cfg.DefaultResponse != responseConfirm || cfg.ValidateResponse != nil {
+	if !cfg.Modal || cfg.Width != app.MessageBoxConfig("", "", nil, nil).Width || cfg.CancelResponse != app.ResponseCancel || cfg.DefaultResponse != responseConfirm || cfg.ValidateResponse != nil {
 		t.Errorf("modal %v width %d cancel %q default %q validates %v", cfg.Modal, cfg.Width, cfg.CancelResponse, cfg.DefaultResponse, cfg.ValidateResponse != nil)
 	}
 }
@@ -67,7 +67,7 @@ func TestAQuestionRunsOnlyOnItsConfirm(t *testing.T) {
 	if last := cfg.Buttons[len(cfg.Buttons)-1]; last.Appearance != app.AppearanceDestructive || last.Role != app.ButtonRoleNormal {
 		t.Errorf("the confirm is %+v, want destructive and on no key", last)
 	}
-	cfg.OnResponse(responseCancel)
+	cfg.OnResponse(app.ResponseCancel)
 	if ran != 0 {
 		t.Fatal("cancelling ran the action")
 	}
@@ -94,7 +94,7 @@ func TestASubmittingDialogStaysOpenUntilItsSubmissionCloses(t *testing.T) {
 	if pickers.dialogsClosed != 1 {
 		t.Fatalf("the submission closed it %d times", pickers.dialogsClosed)
 	}
-	if !pickers.respond(responseCancel) {
+	if !pickers.respond(app.ResponseCancel) {
 		t.Fatal("Cancel kept the dialog open")
 	}
 }

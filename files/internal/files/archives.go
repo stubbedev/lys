@@ -290,10 +290,10 @@ func (f *Files) askPassword(a archiveFile, title string, retry func(archiveFile)
 		Body:    tr.Get("files-password-body"),
 		Content: entry,
 		Buttons: []app.DialogButton{
-			{Label: tr.Get("files-cancel"), Response: answerCancel, Role: app.ButtonRoleCancel},
+			{Label: tr.Get("files-cancel"), Response: app.ResponseCancel, Role: app.ButtonRoleCancel},
 			{Label: tr.Get("files-extract"), Response: answerExtract, Role: app.ButtonRoleDefault},
 		},
-		Default: answerExtract, Cancel: answerCancel,
+		Default: answerExtract, Cancel: app.ResponseCancel,
 		Answer: func(response string) {
 			if response == answerExtract {
 				retry(archiveFile{path: a.path, password: entry.Text()})
