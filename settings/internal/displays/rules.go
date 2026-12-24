@@ -9,22 +9,21 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/outputs"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wmipc/wmschema"
 )
-
-const descPrefix = "desc:"
 
 // Match is the outputs-rule match that names h: its description when the
 // compositor knows one beyond the connector, so the rule follows the
 // monitor across ports, else its connector.
 func Match(h outputs.Head) string {
 	if h.Description != "" && h.Description != h.Name {
-		return descPrefix + h.Description
+		return wmschema.MatchDescription(h.Description)
 	}
 	return h.Name
 }
 
 func names(rule string, h outputs.Head) bool {
-	if desc, ok := strings.CutPrefix(rule, descPrefix); ok {
+	if desc, ok := wmschema.MatchedDescription(rule); ok {
 		return desc != "" && strings.HasPrefix(h.Description, desc)
 	}
 	return rule == h.Name

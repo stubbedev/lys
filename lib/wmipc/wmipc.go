@@ -79,6 +79,13 @@ const (
 // ActionReload has lys-wm read its config again.
 const ActionReload = "reload"
 
+// ActionSubmap switches to the submap it takes, SubmapReset back to the
+// default binds.
+const (
+	ActionSubmap = "submap"
+	SubmapReset  = "reset"
+)
+
 // The actions that change the outputs' roles at runtime, until the next
 // reload: ActionMirror takes the output and the output it shows,
 // ActionUnmirror and ActionPrimaryOutput the output, and

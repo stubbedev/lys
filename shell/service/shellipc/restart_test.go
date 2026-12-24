@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/procwait"
+	"github.com/stubbedev/lys/lib/shellbus"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -60,7 +61,7 @@ func serveShell(conn *dbus.Conn) error {
 // shellProcess is the running shell's process.
 func shellProcess(t *testing.T, conn *dbus.Conn) (int, *procwait.Process) {
 	t.Helper()
-	pid, err := dbusx.ProcessID(t.Context(), conn, AppID)
+	pid, err := dbusx.ProcessID(t.Context(), conn, shellbus.AppID)
 	if err != nil {
 		t.Fatal(err)
 	}

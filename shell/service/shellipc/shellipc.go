@@ -1,6 +1,6 @@
 // Package shellipc is dev.stubbe.lys.Shell1, the shell itself for another
 // process: whether it has started, its lock screen, its inspector and its
-// end. It also holds the application id that a session has one shell by.
+// end.
 package shellipc
 
 import (
@@ -12,12 +12,8 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// AppID is the shell's application id: its windows and shortcuts carry it,
-// and the shell that owns it on the bus is the only one of the session.
-const AppID = "dev.stubbe.lys.shell"
-
 // ShortcutLauncher is the id of the global shortcut the shell opens the
-// launcher on, bound in lys-wm as `global AppID:ShortcutLauncher`.
+// launcher on, bound in lys-wm as `global shellbus.AppID:ShortcutLauncher`.
 const ShortcutLauncher = "launcher"
 
 // Interface is the shell's own interface, and Started its property:
@@ -33,9 +29,9 @@ var Address = dbusx.Address{Name: shellbus.Name, Path: shellbus.ShellPath, Inter
 // Claim takes the application id on conn, or keeps it when conn holds it
 // already. False means another shell holds it.
 func Claim(conn *dbus.Conn) (bool, error) {
-	reply, err := conn.RequestName(AppID, dbus.NameFlagDoNotQueue)
+	reply, err := conn.RequestName(shellbus.AppID, dbus.NameFlagDoNotQueue)
 	if err != nil {
-		return false, fmt.Errorf("request %s: %w", AppID, err)
+		return false, fmt.Errorf("request %s: %w", shellbus.AppID, err)
 	}
 	return reply == dbus.RequestNameReplyPrimaryOwner || reply == dbus.RequestNameReplyAlreadyOwner, nil
 }

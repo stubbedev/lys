@@ -128,7 +128,7 @@ func extractConsts(gd *ast.GenDecl, dir string, imports []*ast.ImportSpec, docs 
 		if !ok || len(vs.Values) != 1 || vs.Doc == nil {
 			continue
 		}
-		literal := vs.Values[0]
+		literal := converted(vs.Values[0])
 		if sel, ok := literal.(*ast.SelectorExpr); ok {
 			var err error
 			if literal, err = importedConst(sel, dir, imports); err != nil {
@@ -148,6 +148,14 @@ func extractConsts(gd *ast.GenDecl, dir string, imports []*ast.ImportSpec, docs 
 		}
 	}
 	return nil
+}
+
+// converted is the operand of value if that converts one, else value.
+func converted(value ast.Expr) ast.Expr {
+	if call, ok := value.(*ast.CallExpr); ok && len(call.Args) == 1 {
+		return call.Args[0]
+	}
+	return value
 }
 
 // importedConst is what the constant sel names is declared as, in one of

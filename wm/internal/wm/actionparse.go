@@ -464,13 +464,13 @@ var Actions = []ActionSpec{
 		parse:   parseLockTab,
 	},
 	{
-		Name: "submap", Args: "<name|reset>",
+		Name: wmipc.ActionSubmap, Args: "<name|" + wmipc.SubmapReset + ">",
 		Summary: "Switch binds to the named submap, or back to the default ones.",
 		parse: func(spec ActionSpec, args []string, _ string) (Action, error) {
 			if err := exactly(spec, args, 1); err != nil {
 				return nil, err
 			}
-			if args[0] == "reset" {
+			if args[0] == wmipc.SubmapReset {
 				return SubmapAction{}, nil
 			}
 			return SubmapAction{Name: args[0]}, nil

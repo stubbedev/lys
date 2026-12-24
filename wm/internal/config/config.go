@@ -29,6 +29,7 @@ import (
 	gtext "github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wldisplay"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/wmipc/wmschema"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xdisplay"
 	"github.com/stubbedev/lys/wm/internal/anim"
@@ -790,8 +791,6 @@ type Config struct {
 	Slower          map[render.Speed]compositor.Effects
 }
 
-const accentName = "accent"
-
 var mocha = map[string]render.Straight{
 	"rosewater": rgb(0xf5e0dc), "flamingo": rgb(0xf2cdcd), "pink": rgb(0xf5c2e7), "mauve": rgb(0xcba6f7),
 	"red": rgb(0xf38ba8), "maroon": rgb(0xeba0ac), "peach": rgb(0xfab387), "yellow": rgb(0xf9e2af),
@@ -1275,10 +1274,9 @@ func (p *parser) mode(a *At[string], key string) compositor.ModePolicy {
 }
 
 const (
-	outputFallback   = "*"
-	outputDescPrefix = "desc:"
-	minLuminance     = 1
-	maxLuminance     = 10000
+	outputFallback = "*"
+	minLuminance   = 1
+	maxLuminance   = 10000
 )
 
 func (p *parser) output(i int, at At[rawOutput], corners compositor.HotCornerSet) compositor.OutputRule {
@@ -1286,12 +1284,12 @@ func (p *parser) output(i int, at At[rawOutput], corners compositor.HotCornerSet
 	key := fmt.Sprintf("outputs[%d]", i)
 	rule := compositor.OutputRule{Disabled: r.Disabled}
 	if r.Match == nil {
-		p.fail(at.Line, key+".match", "is missing; give a connector name, desc:<description> or %q", outputFallback)
+		p.fail(at.Line, key+".match", "is missing; give a connector name, %s or %q", wmschema.MatchDescription("<description>"), outputFallback)
 		return rule
 	}
 	switch r.Match.V {
 	case "":
-		p.fail(r.Match.Line, key+".match", "needs a connector name, desc:<description> or %q", outputFallback)
+		p.fail(r.Match.Line, key+".match", "needs a connector name, %s or %q", wmschema.MatchDescription("<description>"), outputFallback)
 	case outputFallback:
 	default:
 		rule.Match, _ = p.namedOutput(*r.Match, key+".match")
@@ -2006,7 +2004,7 @@ func ParseLayers(accent render.Straight, host Host, layers ...Layer) (Config, er
 		}
 	}
 	p.loadPalette(raw.Palette, accent)
-	look := compositor.DefaultLook(render.GPU, p.palette[accentName])
+	look := compositor.DefaultLook(render.GPU, p.palette[wmschema.AccentColor])
 	cfg := Config{
 		layered:         l,
 		File:            file,
@@ -2103,7 +2101,7 @@ func ParseLayers(accent render.Straight, host Host, layers ...Layer) (Config, er
 
 func (p *parser) loadPalette(raw map[string]At[string], accent render.Straight) {
 	maps.Copy(p.palette, mocha)
-	p.palette[accentName] = accent
+	p.palette[wmschema.AccentColor] = accent
 	for _, name := range slices.Sorted(maps.Keys(raw)) {
 		a := raw[name]
 		c, ok := gtext.ParseStraightHex(a.V)
@@ -2149,7 +2147,7 @@ func (p *parser) slower(raw rawConfig) map[render.Speed]compositor.Effects {
 	out := make(map[render.Speed]compositor.Effects, len(compositor.SlowerSpeeds))
 	again := &parser{layered: p.layered, palette: p.palette}
 	for _, speed := range compositor.SlowerSpeeds {
-		slower := compositor.DefaultLook(speed, p.palette[accentName])
+		slower := compositor.DefaultLook(speed, p.palette[wmschema.AccentColor])
 		out[speed] = compositor.Effects{Decor: again.decor(raw, slower.Decor), Animations: again.animations(raw.Animations, slower.Motion), Overview: again.overview(raw.Overview, slower.Overview)}
 	}
 	return out
@@ -2291,12 +2289,12 @@ func (c Config) Compositor(keymaps xkb.Keymaps, font *gtext.Typeface, report fun
 }
 
 func (p *parser) namedOutput(a At[string], key string) (wm.OutputMatch, bool) {
-	desc, byDesc := strings.CutPrefix(a.V, outputDescPrefix)
+	desc, byDesc := wmschema.MatchedDescription(a.V)
 	switch {
 	case byDesc && desc != "":
 		return wm.OutputMatch{Description: desc}, true
 	case byDesc || a.V == "" || a.V == outputFallback:
-		p.fail(a.Line, key, "%q needs a connector name or %s<description>", a.V, outputDescPrefix)
+		p.fail(a.Line, key, "%q needs a connector name or %s", a.V, wmschema.MatchDescription("<description>"))
 		return wm.OutputMatch{}, false
 	}
 	return wm.OutputMatch{Name: a.V}, true

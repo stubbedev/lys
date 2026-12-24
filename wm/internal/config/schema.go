@@ -164,7 +164,7 @@ func schemaCurves() []schemaCurve {
 
 func colorName(c render.Straight) string {
 	if c == compositor.DefaultAccent {
-		return accentName
+		return wmschema.AccentColor
 	}
 	return gtext.FormatStraightHex(c)
 }
@@ -244,7 +244,7 @@ func annotations() map[string]annotation {
 		"borders.width":                          atLeastAnn(0, d.BorderWidth),
 		"gaps.inner":                             atLeastAnn(0, s.Gaps.Inner),
 		"gaps.outer":                             {def: sidesValue(s.Gaps.Outer)},
-		"borders.active":                         {def: accentName},
+		"borders.active":                         {def: wmschema.AccentColor},
 		"borders.inactive":                       {def: gtext.FormatStraightHex(d.InactiveBorder.Colors()[0])},
 		"borders.active.colors":                  borderColors,
 		"borders.inactive.colors":                borderColors,

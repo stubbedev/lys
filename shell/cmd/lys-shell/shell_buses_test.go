@@ -49,7 +49,7 @@ import (
 )
 
 var shellSessionNames = []string{
-	shellipc.AppID, shellbus.Name, fdnotify.Interface, idleinhibit.ScreenSaverName, sni.WatcherName,
+	shellbus.AppID, shellbus.Name, fdnotify.Interface, idleinhibit.ScreenSaverName, sni.WatcherName,
 }
 
 var shellInterfaces = []dbusx.Address{
@@ -126,7 +126,7 @@ func TestTheShellServesEveryInterfaceOnceItHasItsName(t *testing.T) {
 		t.Errorf("the shell asked for %s %d times, want once", shellbus.Name, asked[shellbus.Name])
 	}
 	for name := range asked {
-		if strings.HasPrefix(name, "dev.stubbe.lys.") && name != shellbus.Name && name != shellipc.AppID {
+		if strings.HasPrefix(name, "dev.stubbe.lys.") && name != shellbus.Name && name != shellbus.AppID {
 			t.Errorf("the shell asked for %s, want one name for all its interfaces", name)
 		}
 	}
@@ -218,7 +218,7 @@ func TestADialogCallWhileTheShellStartsIsAnswered(t *testing.T) {
 	startBareSession(t, activatedShell(t))
 	conn := dbustest.SessionConn(t)
 	s := startShellProcess(t, redImage(t), dbusx.SystemBusEnv+"="+silentBus(t))
-	waittest.UntilSlow(t, func() bool { return ownerOf(t, conn, shellipc.AppID) != "" }, "the shell to claim its application id")
+	waittest.UntilSlow(t, func() bool { return ownerOf(t, conn, shellbus.AppID) != "" }, "the shell to claim its application id")
 	if owner := ownerOf(t, conn, shellbus.Name); owner != "" {
 		t.Fatalf("%s has the owner %s before the shell's services are up", shellbus.Name, owner)
 	}

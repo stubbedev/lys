@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/shellbus"
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
-	"github.com/stubbedev/lys/shell/service/shellipc"
 	"github.com/stubbedev/lys/ui/app"
 )
 
@@ -26,7 +26,7 @@ func TestAHotkeyRunsItsRowAndLeavesWithIt(t *testing.T) {
 	h := newLauncherHotkeys(f.register, func(id rowid.ID) { ran = append(ran, id) })
 	foot, file := rowid.New(config.SearchApps, "foot.desktop"), rowid.New(config.SearchFiles, "/home/me/a b.txt")
 	h.configure([]config.LauncherHotkey{{Row: string(foot), Title: "Foot"}, {Row: string(file), Title: "a b.txt"}, {Row: "nosuch/x"}})
-	want := []string{shellipc.AppID + ":apps/foot.desktop@", shellipc.AppID + ":files/%2Fhome%2Fme%2Fa%20b.txt@"}
+	want := []string{shellbus.AppID + ":apps/foot.desktop@", shellbus.AppID + ":files/%2Fhome%2Fme%2Fa%20b.txt@"}
 	if !slices.Equal(f.registered, want) {
 		t.Fatalf("registered %v, want %v", f.registered, want)
 	}

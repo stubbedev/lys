@@ -1,5 +1,7 @@
 package wmipc
 
+import "strconv"
+
 // Request is one request line. The wire form of a request without
 // params leaves them out.
 type Request[P any] struct {
@@ -62,6 +64,16 @@ type CreateOutputParams struct {
 	Name  string  `json:"name,omitempty"`
 	Mode  Mode    `json:"mode"`
 	Scale float64 `json:"scale,omitempty"`
+}
+
+// FreeOutputName is the name lys-wm gives a virtual output that asks for
+// none: VIRT- and the lowest number that is not taken.
+func FreeOutputName(taken func(name string) bool) string {
+	for n := 1; ; n++ {
+		if name := "VIRT-" + strconv.Itoa(n); !taken(name) {
+			return name
+		}
+	}
 }
 
 // CreatedOutput is the result of KindCreateOutput.

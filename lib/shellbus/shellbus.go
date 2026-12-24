@@ -11,6 +11,10 @@ import dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 // is served, so a call the bus starts the shell for finds them all.
 const Name = "dev.stubbe.lys.Shell1"
 
+// AppID is the shell's application id: its windows and shortcuts carry it,
+// and the shell that owns it on the bus is the only one of the session.
+const AppID = "dev.stubbe.lys.shell"
+
 const root dbus.ObjectPath = "/dev/stubbe/lys/"
 
 // The objects, one for each interface.

@@ -437,9 +437,9 @@ func (a MakeGroupAction) String() string {
 
 func (a SubmapAction) String() string {
 	if a.Name == "" {
-		return "submap reset"
+		return wmipc.ActionSubmap + " " + wmipc.SubmapReset
 	}
-	return "submap " + a.Name
+	return wmipc.ActionSubmap + " " + a.Name
 }
 
 func (a SubmapAction) apply(s State, _ Settings) (State, []Effect, error) {

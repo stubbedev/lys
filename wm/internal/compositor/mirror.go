@@ -6,6 +6,7 @@ import (
 	"image"
 	"slices"
 
+	"github.com/stubbedev/lys/lib/wmipc/wmschema"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/output"
 	"github.com/stubbedev/lys/wm/internal/render"
@@ -174,5 +175,5 @@ func (c *Compositor) mirrorName(m *mirror) string {
 	if m.source.Name != "" {
 		return m.source.Name
 	}
-	return "desc:" + m.source.Description
+	return wmschema.MatchDescription(m.source.Description)
 }

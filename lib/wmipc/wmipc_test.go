@@ -37,3 +37,15 @@ func TestAWorkspaceLayoutNamesItsTreeDepthFirstThenItsFloatingWindows(t *testing
 		t.Fatalf("an empty layout names %v", got)
 	}
 }
+
+func TestAVirtualOutputTakesTheLowestFreeName(t *testing.T) {
+	for want, taken := range map[string][]string{
+		"VIRT-1": nil,
+		"VIRT-2": {"VIRT-1", "VIRT-3", "DP-1"},
+		"VIRT-3": {"VIRT-2", "VIRT-1"},
+	} {
+		if got := FreeOutputName(func(name string) bool { return slices.Contains(taken, name) }); got != want {
+			t.Errorf("with %q taken: %s, want %s", taken, got, want)
+		}
+	}
+}

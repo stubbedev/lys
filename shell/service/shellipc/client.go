@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/procwait"
+	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -26,7 +27,7 @@ func NewClient(conn *dbus.Conn) *Client {
 // Running reports whether the session has a shell, one that is still
 // starting too.
 func (c *Client) Running(ctx context.Context) (bool, error) {
-	_, err := dbusx.NameOwner(ctx, c.conn, AppID)
+	_, err := dbusx.NameOwner(ctx, c.conn, shellbus.AppID)
 	switch {
 	case err == nil:
 		return true, nil
@@ -82,7 +83,7 @@ func (c *Client) Restart(ctx context.Context) error {
 // serves only has to leave the bus. A session without a shell is
 // dbusx.ErrNotRunning.
 func (c *Client) Stop(ctx context.Context) error {
-	pid, err := dbusx.ProcessID(ctx, c.conn, AppID)
+	pid, err := dbusx.ProcessID(ctx, c.conn, shellbus.AppID)
 	if dbusx.Unowned(err) || err == nil && pid == os.Getpid() {
 		return c.leave(ctx)
 	}
@@ -118,7 +119,7 @@ func (c *Client) leave(ctx context.Context) error {
 			default:
 			}
 			return nil
-		}).WithArg0(AppID))
+		}).WithArg0(shellbus.AppID))
 	if err != nil {
 		return fmt.Errorf("watch the shell stop: %w", err)
 	}

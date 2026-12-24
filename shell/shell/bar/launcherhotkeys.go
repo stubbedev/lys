@@ -4,8 +4,8 @@ import (
 	"log"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/shellbus"
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
-	"github.com/stubbedev/lys/shell/service/shellipc"
 	"github.com/stubbedev/lys/ui/app"
 )
 
@@ -58,7 +58,7 @@ func (h *launcherHotkeys) configure(hotkeys []config.LauncherHotkey) {
 func (h *launcherHotkeys) add(id rowid.ID, title string) {
 	hk := &launcherHotkey{wanted: true}
 	h.live[id] = hk
-	h.register(id.Ref(), shellipc.AppID, title, "", func(pressed bool, _ uint64) {
+	h.register(id.Ref(), shellbus.AppID, title, "", func(pressed bool, _ uint64) {
 		if pressed {
 			h.run(id)
 		}

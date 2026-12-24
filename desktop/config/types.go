@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/wmipc"
 )
 
 // Location is the bar's screen edge.
@@ -35,13 +37,13 @@ type Layer string
 // Layers.
 const (
 	// Below everything else, used for wallpapers and ambient surfaces.
-	LayerBackground Layer = "background"
+	LayerBackground Layer = Layer(wmipc.LayerBackground)
 	// Behind regular application windows.
-	LayerBottom Layer = "bottom"
+	LayerBottom Layer = Layer(wmipc.LayerBottom)
 	// Above regular application windows.
-	LayerTop Layer = "top"
+	LayerTop Layer = Layer(wmipc.LayerTop)
 	// Above everything, including fullscreen application windows.
-	LayerOverlay Layer = "overlay"
+	LayerOverlay Layer = Layer(wmipc.LayerOverlay)
 )
 
 func (Layer) variants() []string {

@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 // Gravity is the side of its anchor a popover opens on.
@@ -665,7 +666,7 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 	// font.
 	nameSurfaceElement(card, elemPopover)
 	if c, ok := card.(interface{ AddClass(...string) }); ok {
-		c.AddClass(popoverClass)
+		c.AddClass(css.Background)
 	}
 	styleAnchor := widget.AnchorWidget(cfg.Anchor)
 	if styleAnchor != nil {

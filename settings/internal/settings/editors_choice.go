@@ -835,10 +835,6 @@ func newSecretEditor(k *kit, s slot, optional bool) *text {
 	return c
 }
 
-// wmAccent is the palette name lys-wm gives the desktop accent, which is
-// lys-shell's accent (docs/settings/guide/lys-wm.md).
-const wmAccent = "accent"
-
 // wmPalette is every name a lys-wm colour takes, with its colour: lys-wm's
 // built-in palette, the desktop accent, and the palette's own names over
 // them.
@@ -860,7 +856,7 @@ func wmPalette(k *kit) map[string]render.Color {
 	add(asMap(builtIn))
 	shell := k.palette()
 	if c, ok := shell.Token(config.TokenAccent); ok {
-		out[wmAccent] = c
+		out[wmschema.AccentColor] = c
 	}
 	add(own)
 	return out

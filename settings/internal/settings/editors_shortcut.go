@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/lib/shellbus"
 	"github.com/stubbedev/lys/settings/internal/keys"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
@@ -419,7 +420,7 @@ func (c *actionChord) refresh(binds slot) {
 }
 
 // launcherAction is the bind lys-shell opens the launcher on.
-var launcherAction = appShortcut{app: shellipc.AppID, ID: shellipc.ShortcutLauncher}.action()
+var launcherAction = appShortcut{app: shellbus.AppID, ID: shellipc.ShortcutLauncher}.action()
 
 const launcherShortcutKey = "settings-launcher-shortcut"
 

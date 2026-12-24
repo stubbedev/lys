@@ -10,21 +10,16 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
-const (
-	submapAction = "submap"
-	// leaveModeName is the argument of lys-wm's submap action that goes
-	// back to the binds outside every mode.
-	leaveModeName = "reset"
-	leaveModeKey  = "Escape"
-)
+const leaveModeKey = "Escape"
 
-func enterModeAction(name string) string { return submapAction + " " + name }
+func enterModeAction(name string) string { return wmipc.ActionSubmap + " " + name }
 
 // shortcuts are lys-wm's binds and its modes (submaps), each a list of binds
 // by name, as one value the mode edits change together. below are the modes
@@ -65,7 +60,7 @@ func parseModeName(text string, taken []string) (name, problem string) {
 	switch {
 	case name == "":
 		return "", t.Get("wm-mode-name-missing")
-	case name == leaveModeName:
+	case name == wmipc.SubmapReset:
 		return "", t.Get("wm-mode-name-reset", i18n.Str("name", name))
 	case slices.Contains(taken, name):
 		return "", t.Get("wm-mode-name-taken", i18n.Str("name", name))
@@ -76,7 +71,7 @@ func parseModeName(text string, taken []string) (name, problem string) {
 // entersMode reports whether item is a bind entering the mode name.
 func entersMode(item any, name string) bool {
 	a := splitAction(bindAction(item))
-	return a.name == submapAction && len(a.args) == 1 && a.args[0] == name
+	return a.name == wmipc.ActionSubmap && len(a.args) == 1 && a.args[0] == name
 }
 
 // eachList is every list of binds: the binds, then each mode's in name order.
@@ -94,7 +89,7 @@ func (s shortcuts) eachList(edit func(items []any) []any) shortcuts {
 // withMode is s with a mode name, left by Escape, entered by chord.
 func (s shortcuts) withMode(name, chord string) shortcuts {
 	out := s.eachList(slices.Clone)
-	out.modes[name] = []any{map[string]any{chordKey: leaveModeKey, actionKey: enterModeAction(leaveModeName)}}
+	out.modes[name] = []any{map[string]any{chordKey: leaveModeKey, actionKey: enterModeAction(wmipc.SubmapReset)}}
 	out.binds = append(out.binds, map[string]any{chordKey: chord, actionKey: enterModeAction(name)})
 	return out
 }

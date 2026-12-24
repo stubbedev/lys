@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -67,7 +68,7 @@ func TestStartingTheShellMakesOneBusConnection(t *testing.T) {
 			t.Errorf("the shell started with %d connections of its own, want 1", got-before)
 		}
 		var owner string
-		if err := probe.BusObject().Call("org.freedesktop.DBus.GetNameOwner", 0, shellipc.AppID).Store(&owner); err != nil || session == nil || owner != session.Names()[0] {
+		if err := probe.BusObject().Call("org.freedesktop.DBus.GetNameOwner", 0, shellbus.AppID).Store(&owner); err != nil || session == nil || owner != session.Names()[0] {
 			t.Errorf("the application id is owned by %q (%v), want the shell's connection", owner, err)
 		}
 		return nil

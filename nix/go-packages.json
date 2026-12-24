@@ -2194,6 +2194,7 @@
       "lib/nixstore",
       "lib/vaultserver",
       "lib/wallclock",
+      "lib/wmipc",
       "lib/xdg",
       "mail/mailapi",
       "power/profile",
@@ -11693,7 +11694,14 @@
       "testing"
     ]
   },
-  "lib/wmipc/wmschema": {},
+  "lib/wmipc/wmschema": {
+    "external": [
+      "strings"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/woff2": {
     "imports": [
       "lib/filemagic"
@@ -15745,7 +15753,8 @@
   "settings/internal/displays": {
     "imports": [
       "desktop/service/outputs",
-      "lib/render"
+      "lib/render",
+      "lib/wmipc/wmschema"
     ],
     "external": [
       "maps",
@@ -15954,6 +15963,7 @@
       "lib/posixlocale",
       "lib/pulse/native",
       "lib/render",
+      "lib/shellbus",
       "lib/systemd1",
       "lib/third_party/godbus",
       "lib/upower",
@@ -16087,7 +16097,6 @@
       "lib/portalrequest",
       "lib/pulse/pulsetest",
       "lib/shacrypt",
-      "lib/shellbus",
       "lib/shellbus/shellbustest",
       "lib/sockdir",
       "lib/testbuild",
@@ -24108,6 +24117,7 @@
       "lib/third_party/gomath",
       "lib/wldisplay",
       "lib/wmipc",
+      "lib/wmipc/wmschema",
       "lib/xcursor",
       "lib/xdg",
       "lib/xkb",
@@ -24304,8 +24314,8 @@
       "desktop/configfile",
       "desktop/identity",
       "desktop/shell/layers",
+      "lib/shellbus",
       "lib/testhome",
-      "shell/service/shellipc",
       "wm/internal/testenv"
     ],
     "testExternal": [

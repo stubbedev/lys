@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/shellbus"
 	"github.com/stubbedev/lys/shell/service/baripc"
-	"github.com/stubbedev/lys/shell/service/shellipc"
 	"github.com/stubbedev/lys/shell/shell/launcher"
 	"github.com/stubbedev/lys/ui/app"
 )
@@ -34,8 +34,8 @@ func TestAPressedShortcutOpensItsPanelInProcess(t *testing.T) {
 	stop := registerShellShortcuts(f.register, shellShortcuts(func() { opened++ }, func() { toggled++ }, &surfaceSet[config.BarLayout]{}))
 	defer stop()
 	want := []string{
-		shellipc.AppID + ":launcher@SUPER+Space", shellipc.AppID + ":dashboard@SUPER+A",
-		shellipc.AppID + ":bar-hide@", shellipc.AppID + ":bar-show@", shellipc.AppID + ":bar-toggle@",
+		shellbus.AppID + ":launcher@SUPER+Space", shellbus.AppID + ":dashboard@SUPER+A",
+		shellbus.AppID + ":bar-hide@", shellbus.AppID + ":bar-show@", shellbus.AppID + ":bar-toggle@",
 	}
 	if !slices.Equal(f.registered, want) {
 		t.Fatalf("registered %v, want %v", f.registered, want)

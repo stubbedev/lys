@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/wmipc/wmschema"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -142,9 +143,9 @@ func wmColorNames(k *kit) []swatchName {
 		key   string
 		holds func(name string) bool
 	}{
-		{"settings-wm-color-group-desktop", func(name string) bool { return name == wmAccent }},
-		{"settings-wm-color-group-built-in", func(name string) bool { _, ok := asMap(builtIn)[name]; return ok && name != wmAccent }},
-		{"settings-wm-color-group-own", func(name string) bool { _, ok := asMap(builtIn)[name]; return !ok && name != wmAccent }},
+		{"settings-wm-color-group-desktop", func(name string) bool { return name == wmschema.AccentColor }},
+		{"settings-wm-color-group-built-in", func(name string) bool { _, ok := asMap(builtIn)[name]; return ok && name != wmschema.AccentColor }},
+		{"settings-wm-color-group-own", func(name string) bool { _, ok := asMap(builtIn)[name]; return !ok && name != wmschema.AccentColor }},
 	}
 	names := slices.Sorted(maps.Keys(palette))
 	out := make([]swatchName, 0, len(names))

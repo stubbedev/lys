@@ -13,15 +13,6 @@ import (
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
-func TestANewVirtualDisplayTakesTheLowestFreeName(t *testing.T) {
-	if got := nextVirtualName(nil); got != "VIRT-1" {
-		t.Errorf("with none taken, %s", got)
-	}
-	if got := nextVirtualName([]string{"VIRT-1", "VIRT-3", "DP-1"}); got != "VIRT-2" {
-		t.Errorf("with VIRT-1 and VIRT-3 taken, %s", got)
-	}
-}
-
 func TestAVirtualDisplaysSizeReadsAsWords(t *testing.T) {
 	if got := i18n.Unisolated(virtualModeLabel("1920x1080@60")); got != "1920 × 1080, 60 Hz" {
 		t.Errorf("1920x1080@60 reads %q", got)

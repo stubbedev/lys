@@ -7,9 +7,9 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/shellbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
-	"github.com/stubbedev/lys/shell/service/shellipc"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -32,7 +32,7 @@ func holdsItems(v any) bool {
 // launcherHotkeyAction is the lys-wm bind action that presses id's
 // shortcut.
 func launcherHotkeyAction(id rowid.ID) string {
-	return appShortcut{app: shellipc.AppID, ID: id.Ref()}.action()
+	return appShortcut{app: shellbus.AppID, ID: id.Ref()}.action()
 }
 
 // launcherHotkey is one row of launcher.search.hotkeys, read.

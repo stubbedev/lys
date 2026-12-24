@@ -4,6 +4,7 @@ import (
 	"log"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/shellbus"
 	"github.com/stubbedev/lys/shell/service/shellipc"
 	"github.com/stubbedev/lys/ui/app"
 )
@@ -18,7 +19,7 @@ type shortcutRegistrar func(id, appID, description, trigger string, on func(pres
 func registerShellShortcuts(register shortcutRegistrar, shortcuts []shellShortcut) (stop func()) {
 	var live []*app.GlobalShortcut
 	for _, sc := range shortcuts {
-		register(sc.id, shellipc.AppID, sc.description, sc.trigger, func(pressed bool, _ uint64) {
+		register(sc.id, shellbus.AppID, sc.description, sc.trigger, func(pressed bool, _ uint64) {
 			if pressed {
 				sc.press()
 			}

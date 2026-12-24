@@ -6,14 +6,12 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 )
 
-const (
-	virtualOutputsPath = "virtual_outputs"
-	virtualNamePrefix  = "VIRT-"
-)
+const virtualOutputsPath = "virtual_outputs"
 
 // virtualModes are the sizes a virtual display is offered in, the second
 // the one a new display takes.
@@ -32,15 +30,6 @@ func virtualNames(w *wmBackend) []string {
 	return out
 }
 
-// nextVirtualName is the lowest VIRT-n no display, virtual or not, holds.
-func nextVirtualName(taken []string) string {
-	for n := 1; ; n++ {
-		if name := virtualNamePrefix + strconv.Itoa(n); !slices.Contains(taken, name) {
-			return name
-		}
-	}
-}
-
 func (p *displaysPanel) addVirtualOutput() {
 	w, err := p.k.wmBackend()
 	if err != nil {
@@ -52,7 +41,7 @@ func (p *displaysPanel) addVirtualOutput() {
 		taken = append(taken, h.Name)
 	}
 	items, _ := w.value(virtualOutputsPath).([]any)
-	items = append(slices.Clone(items), map[string]any{"name": nextVirtualName(taken), "mode": virtualModes[1]})
+	items = append(slices.Clone(items), map[string]any{"name": wmipc.FreeOutputName(func(name string) bool { return slices.Contains(taken, name) }), "mode": virtualModes[1]})
 	if err := w.edit(wmconfig.Edit{Path: []string{virtualOutputsPath}, Value: items}); err != nil {
 		p.fail("settings-displays-save-failed", err)
 	}

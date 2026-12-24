@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"image"
 	"slices"
-	"strconv"
 
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/backend"
@@ -13,8 +12,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/output"
 )
-
-const virtualOutputPrefix = "VIRT-"
 
 type virtualOutput struct {
 	out        *virtual.Output
@@ -40,7 +37,7 @@ func (c *Compositor) CreateOutput(spec ipc.OutputSpec) (wmipc.CreatedOutput, err
 	name := spec.Name
 	switch {
 	case name == "":
-		name = c.freeVirtualName()
+		name = wmipc.FreeOutputName(c.nameTaken)
 	case c.nameTaken(name):
 		return wmipc.CreatedOutput{}, fmt.Errorf("compositor: create output %s: an output of that name exists", name)
 	}
@@ -113,14 +110,6 @@ func (c *Compositor) nameTaken(name string) bool {
 		return true
 	}
 	return slices.ContainsFunc(c.unplaced(), func(b backend.Output) bool { return b.Name() == name })
-}
-
-func (c *Compositor) freeVirtualName() string {
-	for n := 1; ; n++ {
-		if name := virtualOutputPrefix + strconv.Itoa(n); !c.nameTaken(name) {
-			return name
-		}
-	}
 }
 
 func (c *Compositor) virtualScale(b backend.Output) output.Scale {

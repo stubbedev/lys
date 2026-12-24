@@ -34,9 +34,15 @@ const (
 `
 
 func TestAnEnumValueMayBeAConstantOfAnotherPackage(t *testing.T) {
-	docs, err := extract(t, strings.ReplaceAll(enumOfAnImportedConstant, "%s", "Name"))
-	if err != nil || docs["Provider="+identity.Name] != "Built in." || docs["Provider=other"] != "Another." {
-		t.Errorf("docs %q, %v", docs, err)
+	plain := strings.ReplaceAll(enumOfAnImportedConstant, "%s", "Name")
+	for name, source := range map[string]string{
+		"untyped":   plain,
+		"converted": strings.ReplaceAll(plain, "identity.Name", "Provider(identity.Name)"),
+	} {
+		docs, err := extract(t, source)
+		if err != nil || docs["Provider="+identity.Name] != "Built in." || docs["Provider=other"] != "Another." {
+			t.Errorf("%s: docs %q, %v", name, docs, err)
+		}
 	}
 }
 

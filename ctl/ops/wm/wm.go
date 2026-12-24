@@ -208,14 +208,14 @@ func submap(on op.Service[compositor]) op.Operation {
 		Summary: "Print or choose the submap whose binds are in force",
 		Examples: []op.Example{
 			{Args: "resize", Does: "switch to the binds of the submap resize"},
-			{Args: "reset", Does: "go back to the default binds"},
+			{Args: wmipc.SubmapReset, Does: "go back to the default binds"},
 		},
 		Params: func(p *submapParams) []op.Param {
-			return []op.Param{op.OptionalArg("submap", &p.Submap, "The name of the submap, or reset for the default binds")}
+			return []op.Param{op.OptionalArg("submap", &p.Submap, "The name of the submap, or "+wmipc.SubmapReset+" for the default binds")}
 		},
 		Run: func(ctx context.Context, s compositor, p submapParams) (Submap, error) {
 			if p.Submap != nil {
-				if err := s.Dispatch(ctx, action.With("submap", *p.Submap)); err != nil {
+				if err := s.Dispatch(ctx, action.With(wmipc.ActionSubmap, *p.Submap)); err != nil {
 					return Submap{}, err
 				}
 			}
