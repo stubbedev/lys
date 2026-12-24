@@ -473,7 +473,7 @@ func save(on op.Service[mailbox]) op.Operation {
 				op.Flag("into", &p.Into, locale.Key("mail-save-into")),
 			}
 		},
-		Files: func(ctx context.Context, m mailbox, p saveParams) (op.Files, error) {
+		Files: func(ctx context.Context, m mailbox, p *saveParams) (op.Files, error) {
 			chosen, into, err := p.chosen(ctx, m)
 			paths := make([]string, len(chosen))
 			for i, a := range chosen {

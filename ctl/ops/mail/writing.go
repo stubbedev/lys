@@ -47,9 +47,9 @@ func attachParam(files *[]op.File) op.Param {
 }
 
 // attaching is the files of an operation that attaches some.
-func attaching[S, P any](attached func(P) []op.File) func(context.Context, S, P) (op.Files, error) {
-	return func(_ context.Context, _ S, p P) (op.Files, error) {
-		return op.Files{Reads: op.Strings(attached(p))}, nil
+func attaching[S, P any](attached func(P) []op.File) func(context.Context, S, *P) (op.Files, error) {
+	return func(_ context.Context, _ S, p *P) (op.Files, error) {
+		return op.Files{Reads: op.Strings(attached(*p))}, nil
 	}
 }
 

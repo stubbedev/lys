@@ -54,8 +54,8 @@ func applyConfig(on op.Service[displayManager]) op.Operation {
 		Params: func(file *op.File) []op.Param {
 			return []op.Param{op.Arg("file", file, locale.Key("login-apply-config-file"))}
 		},
-		Files: func(_ context.Context, _ displayManager, file op.File) (op.Files, error) {
-			return op.Files{Reads: []string{string(file)}}, nil
+		Files: func(_ context.Context, _ displayManager, file *op.File) (op.Files, error) {
+			return op.Files{Reads: []string{string(*file)}}, nil
 		},
 		Run: func(ctx context.Context, d displayManager, file op.File) (Written, error) {
 			path, err := d.ApplyConfig(ctx, string(file))

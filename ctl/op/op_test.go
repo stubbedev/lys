@@ -425,8 +425,8 @@ func TestACallTellsWhichFilesItTouches(t *testing.T) {
 		return onlyOperation(op.New(on, op.Spec[string, op.File, op.None]{
 			Verb: "touch", Effect: op.Write, View: op.Done,
 			Params: func(file *op.File) []op.Param { return []op.Param{op.Arg("file", file, locale.Verbatim("A file"))} },
-			Files: func(_ context.Context, client string, file op.File) (op.Files, error) {
-				return op.Files{Reads: []string{client}, Changes: []string{string(file)}}, failure
+			Files: func(_ context.Context, client string, file *op.File) (op.Files, error) {
+				return op.Files{Reads: []string{client}, Changes: []string{string(*file)}}, failure
 			},
 			Run: func(context.Context, string, op.File) (op.None, error) { panic("it ran") },
 		})).Call()

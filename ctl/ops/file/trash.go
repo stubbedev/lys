@@ -31,8 +31,8 @@ func trash(on op.Service[files]) op.Operation {
 		Params: func(paths *[]op.File) []op.Param {
 			return []op.Param{op.Arg("path", paths, locale.Key("file-param-file-or-folder"))}
 		},
-		Files: func(_ context.Context, _ files, paths []op.File) (op.Files, error) {
-			return op.Files{Changes: op.Strings(paths)}, nil
+		Files: func(_ context.Context, _ files, paths *[]op.File) (op.Files, error) {
+			return op.Files{Changes: op.Strings(*paths)}, nil
 		},
 		Run: func(ctx context.Context, f files, paths []op.File) (Paths, error) {
 			gone := Paths{Paths: op.Strings(paths)}
@@ -94,30 +94,45 @@ func trashedCalled(ctx context.Context, f files, names []string) ([]Trashed, err
 	return found, nil
 }
 
+// restoreParams names what to restore, and is what those names stood for once
+// that was looked up for a question about it.
+type restoreParams struct {
+	Names []string
+	found []Trashed
+}
+
+func (p *restoreParams) find(ctx context.Context, f files) error {
+	if p.found != nil {
+		return nil
+	}
+	found, err := trashedCalled(ctx, f, p.Names)
+	p.found = found
+	return err
+}
+
 func restore(on op.Service[files]) op.Operation {
-	return op.New(on, op.Spec[files, []string, Paths]{
+	return op.New(on, op.Spec[files, restoreParams, Paths]{
 		Verb: "restore", Effect: op.Write,
 		Summary: locale.Key("file-restore"),
 		Help:    locale.Key("file-restore-help"),
-		Params: func(names *[]string) []op.Param {
-			return []op.Param{op.Arg("file", names, locale.Key("file-restore-file")).
+		Params: func(p *restoreParams) []op.Param {
+			return []op.Param{op.Arg("file", &p.Names, locale.Key("file-restore-file")).
 				Completing(named.Completing(on, func(ctx context.Context, f files) ([]Trashed, error) { return f.Trashed(ctx) }, Trashed.candidate))}
 		},
-		Files: func(ctx context.Context, f files, names []string) (op.Files, error) {
-			found, err := trashedCalled(ctx, f, names)
-			paths := make([]string, len(found))
-			for i, item := range found {
+		Files: func(ctx context.Context, f files, p *restoreParams) (op.Files, error) {
+			err := p.find(ctx, f)
+			paths := make([]string, len(p.found))
+			for i, item := range p.found {
 				paths[i] = item.Path
 			}
 			return op.Files{Changes: paths}, err
 		},
-		Run: func(ctx context.Context, f files, names []string) (Paths, error) {
-			found, err := trashedCalled(ctx, f, names)
-			if err != nil {
+		Run: func(ctx context.Context, f files, p restoreParams) (Paths, error) {
+			if err := p.find(ctx, f); err != nil {
 				return Paths{}, err
 			}
 			var back Paths
-			for _, item := range found {
+			for _, item := range p.found {
 				if err := f.Restore(ctx, item); err != nil {
 					return back, err
 				}

@@ -220,7 +220,7 @@ func transfer(on op.Service[files], verb string, summary, help locale.Key, chang
 			}
 			return locale.Say("file-transfer-confirm", locale.Str("to", string(p.To)))
 		},
-		Files: func(_ context.Context, _ files, p transferParams) (op.Files, error) {
+		Files: func(_ context.Context, _ files, p *transferParams) (op.Files, error) {
 			t := p.transfer()
 			return op.Files{Reads: local(t.Sources), Changes: local(changed(t))}, nil
 		},

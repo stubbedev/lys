@@ -114,8 +114,9 @@ type Spec[S, P, R any] struct {
 	// for one that loses something for good; empty for no question.
 	Confirm func(P) locale.Text
 	// Files is the files that a run touches because its arguments name them or
-	// where they go.
-	Files func(context.Context, S, P) (Files, error)
+	// where they go. It may change P to those files, which Run then touches and
+	// nothing else.
+	Files func(context.Context, S, *P) (Files, error)
 	// Consent is the question a person answers each time a program makes the
 	// call for them, as things are now; empty for no question. It may change P
 	// to what it asked about, which Run then does that to and nothing else.
@@ -212,7 +213,7 @@ func New[S, P, R any](service Service[S], spec Spec[S, P, R]) Operation {
 					if err != nil {
 						return Files{}, err
 					}
-					return touched(ctx, client, *values)
+					return touched(ctx, client, values)
 				}
 			}
 			call.consent = asking(service, values, spec.Consent)

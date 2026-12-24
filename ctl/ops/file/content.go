@@ -72,7 +72,7 @@ func read(on op.Service[files]) op.Operation {
 				passwordFlag(&p.Password),
 			}
 		},
-		Files: func(_ context.Context, _ files, p readParams) (op.Files, error) {
+		Files: func(_ context.Context, _ files, p *readParams) (op.Files, error) {
 			return op.Files{Reads: local([]string{string(p.Location)})}, nil
 		},
 		Run: func(ctx context.Context, f files, p readParams) (Read, error) {
@@ -116,7 +116,7 @@ func write(on op.Service[files]) op.Operation {
 		Confirm: func(p writeParams) locale.Text {
 			return locale.Say("file-write-confirm", locale.Str("size", p.written().size()), locale.Str("path", string(p.Path)))
 		},
-		Files: func(_ context.Context, _ files, p writeParams) (op.Files, error) {
+		Files: func(_ context.Context, _ files, p *writeParams) (op.Files, error) {
 			return op.Files{Changes: []string{string(p.Path)}}, nil
 		},
 		Run: func(ctx context.Context, f files, p writeParams) (Written, error) {

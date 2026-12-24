@@ -395,3 +395,49 @@ func TestTouchedFiles(t *testing.T) {
 		}
 	}
 }
+
+// changingTrash holds something else by the name each time it is listed.
+type changingTrash struct {
+	*fakeFiles
+
+	listed int
+}
+
+func (c *changingTrash) Trashed(context.Context) ([]Trashed, error) {
+	c.listed++
+	return []Trashed{{Name: "notes.txt", Path: fmt.Sprintf("/home/ann/%d.txt", c.listed)}}, nil
+}
+
+func TestARestoreIsOfWhatItsFilesWereToldAs(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		told bool
+	}{{"asked about first", true}, {"not asked about", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			trash := &changingTrash{fakeFiles: &fakeFiles{}}
+			var restore op.Operation
+			for _, operation := range noun(clitest.Service[files](trash), clitest.Service[drives](newFakes().drives)).Operations() {
+				if operation.Verb == "restore" {
+					restore = operation
+				}
+			}
+			call := restore.Call()
+			if err := call.Decode([]byte(`{"file":["notes.txt"]}`)); err != nil {
+				t.Fatal(err)
+			}
+			if tc.told {
+				if told, err := call.Files(t.Context()); err != nil || !slices.Equal(told.Changes, []string{"/home/ann/1.txt"}) {
+					t.Fatalf("it tells of %v, %v", told, err)
+				}
+			}
+			result, err := call.Run(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := op.JSON(result.Data)
+			if err != nil || !strings.Contains(string(got), `"/home/ann/1.txt"`) || trash.listed != 1 {
+				t.Errorf("restored %s, %v after %d looks at the trash, want what was there at the first", got, err, trash.listed)
+			}
+		})
+	}
+}
