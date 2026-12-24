@@ -25,7 +25,8 @@ type Installed struct{}
 var InterfaceFamilies = sysfont.InterfaceFamilies
 
 // Family returns the faces of the named family, or of an installed one of
-// the same metrics, and none where neither is installed.
+// the same metrics, and none where neither is installed. The generic keywords
+// cursive and fantasy name the first installed family of their kind.
 func (Installed) Family(name string) ([]Face, error) { return sysfont.FamilyFaces(name) }
 
 // Fallback returns the face that draws cluster, one grapheme cluster, best,

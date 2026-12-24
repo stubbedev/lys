@@ -160,6 +160,20 @@ func (k kinds) Family(name string) ([]fontfiles.Face, error) {
 	return nil, nil
 }
 
+// askedKinds is a kinds that notes the families it was asked for.
+type askedKinds struct {
+	kinds
+	mu       sync.Mutex
+	families []string
+}
+
+func (a *askedKinds) Family(name string) ([]fontfiles.Face, error) {
+	a.mu.Lock()
+	a.families = append(a.families, name)
+	a.mu.Unlock()
+	return a.kinds.Family(name)
+}
+
 func (k kinds) Fallback(string) (fontfiles.Face, bool, error) { return fontfiles.Face{}, false, nil }
 
 func (k kinds) Generic(keyword string) (string, error) {
@@ -212,6 +226,43 @@ func TestTextOfAFamilyNotInstalledIsDrawnInTheDesktopsOfItsKind(t *testing.T) {
 		}
 		if got := runFamilies(t, d); !slices.Equal(got, []string{tc.want}) {
 			t.Errorf("%s with %q installed is drawn in %q, want %s", tc.list, tc.also, got, tc.want)
+		}
+	}
+}
+
+func TestCursiveAndFantasyAreDrawnInAFontOfTheirKindWhereThereIsOne(t *testing.T) {
+	const sans, serifs, mono = "cantarell", "quicksand", "go mono"
+	decorative := htmlviewtest.Face(t, goregular.TTF)
+	for _, tc := range []struct{ list, installed, want string }{
+		{list: "cursive", installed: cursive, want: cursive},
+		{list: "fantasy", installed: fantasy, want: fantasy},
+		{list: "'No Such Family',Cursive", installed: cursive, want: cursive},
+		{list: "cursive", installed: fantasy, want: sans},
+		{list: "fantasy", want: sans},
+		{list: "cursive,serif", want: serifs},
+		{list: "serif,cursive", installed: cursive, want: serifs},
+	} {
+		asked := &askedKinds{faces: map[string]fontfiles.Face{
+			sans:   htmlviewtest.Face(t, fontFixture(t, "render", "testdata", "Cantarell-Regular.ttf")),
+			serifs: htmlviewtest.Face(t, fontFixture(t, "render", "testdata", "Quicksand-VF.ttf")),
+			mono:   htmlviewtest.Face(t, gomono.TTF),
+		}}
+		if tc.installed != "" {
+			asked.faces[tc.installed] = decorative
+		}
+		host := testHost(t)
+		host.Fonts = NewFonts(asked, func() Families { return Families{Sans: "Cantarell", Mono: "Go Mono"} }, log.New(&logtest.Log{}, "", 0))
+		d, err := Prepare(t.Context(), Source{HTML: []byte(`<p style="font-family:` + tc.list + `">text`), Look: lightTheme}, host, Viewport{Width: 200, DPR: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := runFamilies(t, d); !slices.Equal(got, []string{tc.want}) {
+			t.Errorf("%s with %q installed is drawn in %q, want %s", tc.list, tc.installed, got, tc.want)
+		}
+		for _, kind := range []string{cursive, fantasy} {
+			if slices.Contains(asked.families, kind) && !strings.Contains(strings.ToLower(tc.list), kind) {
+				t.Errorf("a page set in %s had the font of %s read", tc.list, kind)
+			}
 		}
 	}
 }

@@ -63,3 +63,43 @@ func TestAFamilyOfTheSameMetricsStandsInForOneNotInstalled(t *testing.T) {
 		}
 	}
 }
+
+func TestCursiveAndFantasyAreTheFirstInstalledFamilyOfTheirKind(t *testing.T) {
+	script, display := fixture(t, "Cantarell-Regular.ttf"), fixture(t, "Quicksand-VF.ttf")
+	for _, tc := range []struct {
+		generic   string
+		installed map[string]string
+		want      []byte
+	}{
+		{"cursive", map[string]string{"comicsansms": "cantarell"}, script},
+		{"cursive", map[string]string{"comicsansms": "cantarell", "z003": "quicksand"}, script},
+		{"cursive", map[string]string{"z003": "quicksand"}, display},
+		{"fantasy", map[string]string{"impact": "quicksand"}, display},
+		{"Fantasy", map[string]string{"impact": "quicksand"}, display},
+		{"cursive", map[string]string{"impact": "quicksand"}, nil},
+		{"fantasy", map[string]string{"comicsansms": "cantarell"}, nil},
+		{"cursive", nil, nil},
+		{"math", map[string]string{"impact": "quicksand", "comicsansms": "cantarell"}, nil},
+	} {
+		s := fixtureStore(t, script, display)
+		if _, err := s.fontmap(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		for name, face := range tc.installed {
+			s.db.installed[name] = s.db.installed[face]
+		}
+		faces, err := s.familyFaces(tc.generic)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []byte
+		if len(faces) > 0 {
+			if got, err = faces[0].Data(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s with %v installed gave a %d-byte file, want one of %d", tc.generic, tc.installed, len(got), len(tc.want))
+		}
+	}
+}

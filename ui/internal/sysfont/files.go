@@ -69,8 +69,8 @@ func (m *mappedFiles) data(path string) ([]byte, error) {
 
 // FamilyFaces are the faces of family: the embedded one of an embedded
 // family, every installed one otherwise, those of an installed family of the
-// same metrics for one that is not (Liberation Sans for Arial), and none
-// where there is neither.
+// same metrics for one that is not (Liberation Sans for Arial) or of the kind
+// for the generics cursive and fantasy, and none where there is neither.
 func FamilyFaces(family string) ([]Face, error) {
 	if e, ok := embeddedFamily(family); ok {
 		return []Face{e.face()}, nil

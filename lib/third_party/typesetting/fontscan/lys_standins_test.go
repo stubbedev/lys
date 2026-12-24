@@ -19,6 +19,8 @@ func TestStandInsAreOfTheSameMetricsAndNotOnlyTheSameClass(t *testing.T) {
 		{family: "Times New Roman", some: []string{"liberationserif", "tinos"}, generic: Serif},
 		{family: "Courier New", some: []string{"liberationmono", "cousine"}, generic: Monospace},
 		{family: "Palatino", some: []string{"p052"}, generic: Serif},
+		{family: Cursive, some: []string{"z003", "comicsansms"}},
+		{family: Fantasy, some: []string{"impact"}},
 		{family: "Verdana", generic: SansSerif, noStandIn: true},
 		{family: "Consolas", generic: Monospace, noStandIn: true},
 		{family: "Comic Sans MS", noStandIn: true},

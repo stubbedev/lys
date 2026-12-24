@@ -13,9 +13,10 @@ func isGenericKeyword(family string) bool { return family == systemUI || isGener
 // StandIns returns the families, normalized and best first, that
 // fontconfig's rules draw text set in family with when it is not installed:
 // those of the same metrics, and the names of the same design, but none that
-// is only of the same generic family. That generic, the first of serif,
-// sans-serif and monospace the rules file family or a stand-in under, is
-// returned beside them, and is empty for a family they do not know.
+// is only of the same generic family. For the keywords cursive and fantasy
+// they are the families the rules prefer of that kind. The generic, the first
+// of serif, sans-serif and monospace the rules file family or a stand-in
+// under, is returned beside them, and is empty for a family they do not know.
 func StandIns(family string) (families []string, generic string) {
 	list := newFamilyList([]string{family})
 	for _, sub := range substitutions() {

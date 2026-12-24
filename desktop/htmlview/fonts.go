@@ -14,10 +14,11 @@ import (
 	"github.com/stubbedev/lys/ui/fontfiles"
 )
 
-// FontFiles hands out installed faces: those of a family, the face for a
-// grapheme cluster no other font draws whole, the kind of font a family is
-// whether it is installed or not, and the family a CSS generic keyword
-// resolves to on the system. fontfiles.Installed is the desktop's.
+// FontFiles hands out installed faces: those of a family or of one of the
+// keywords cursive and fantasy, the face for a grapheme cluster no other font
+// draws whole, the kind of font a family is whether it is installed or not,
+// and the family a CSS generic keyword resolves to on the system.
+// fontfiles.Installed is the desktop's.
 type FontFiles interface {
 	Family(name string) ([]fontfiles.Face, error)
 	Fallback(cluster string) (fontfiles.Face, bool, error)
@@ -46,6 +47,8 @@ const (
 	sansSerif = "sans-serif"
 	serif     = "serif"
 	monospace = "monospace"
+	cursive   = "cursive"
+	fantasy   = "fantasy"
 )
 
 var generics = []string{sansSerif, serif, monospace}
@@ -203,7 +206,8 @@ func (f *Fonts) shared(face fontfiles.Face) *onerender.SystemFace {
 }
 
 // set is a page's own font set, with the generic keywords naming the
-// families they resolve to and every family found through f.
+// families they resolve to and every family found through f, as are cursive
+// and fantasy, which few pages name and a system may have no font of.
 func (f *Fonts) set() (*onerender.Fonts, error) {
 	families, err := f.genericFamilies()
 	if err != nil {
@@ -212,6 +216,9 @@ func (f *Fonts) set() (*onerender.Fonts, error) {
 	set := onerender.NewFonts()
 	for _, k := range keywords {
 		set.SetGeneric(k.keyword, families[k.generic])
+	}
+	for _, kind := range []string{cursive, fantasy} {
+		set.SetGeneric(kind, kind)
 	}
 	for _, name := range fontfiles.InterfaceFamilies {
 		set.SetAlias(name, families[sansSerif])

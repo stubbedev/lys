@@ -2846,6 +2846,7 @@
       "desktop/imagedecode/imagedecodetest",
       "lib/filemagic",
       "lib/logtest",
+      "lib/render/fonttest",
       "lib/testbuild",
       "lib/urischeme"
     ],
@@ -2853,21 +2854,30 @@
       "bytes",
       "encoding/base64",
       "encoding/binary",
+      "golang.org/x/image/font/gofont/goitalic",
       "golang.org/x/image/font/gofont/gomono",
+      "golang.org/x/image/font/gofont/goregular",
       "image/gif",
       "image/jpeg",
       "image/png",
+      "os",
+      "path/filepath",
       "runtime",
       "testing"
     ]
   },
   "desktop/htmlview/htmlviewtest": {
     "imports": [
+      "lib/third_party/typesetting/font",
+      "lib/third_party/typesetting/fontscan",
       "ui/fontfiles"
     ],
     "external": [
       "image/color",
-      "strings"
+      "os",
+      "path/filepath",
+      "strings",
+      "testing"
     ]
   },
   "desktop/htmlview/htmlwidget": {
@@ -9338,6 +9348,7 @@
       "lib/third_party/typesetting/font",
       "lib/third_party/typesetting/font/opentype",
       "lib/third_party/typesetting/font/opentype/tables",
+      "lib/third_party/typesetting/harfbuzz",
       "lib/third_party/typesetting/segmenter",
       "lib/third_party/typesetting/shaping",
       "lib/third_party/vector",
@@ -9358,6 +9369,7 @@
       "golang.org/x/image/draw",
       "golang.org/x/image/math/fixed",
       "golang.org/x/image/webp",
+      "golang.org/x/text/unicode/norm",
       "hash/crc32",
       "hash/maphash",
       "html",
@@ -9414,11 +9426,15 @@
   "lib/render/fonttest": {
     "imports": [
       "lib/filemagic",
-      "lib/intconv"
+      "lib/intconv",
+      "lib/third_party/typesetting/font",
+      "lib/third_party/typesetting/font/opentype"
     ],
     "external": [
       "encoding/binary",
-      "fmt"
+      "fmt",
+      "maps",
+      "slices"
     ]
   },
   "lib/render/internal/autofit": {
@@ -9590,6 +9606,20 @@
   },
   "lib/sshagent": {},
   "lib/statusnotifier": {},
+  "lib/symbolfont": {
+    "imports": [
+      "lib/text"
+    ],
+    "external": [
+      "golang.org/x/text/encoding/charmap",
+      "strings",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/systemd1": {
     "imports": [
       "lib/third_party/godbus"
@@ -10126,6 +10156,7 @@
       "lib/iwa",
       "lib/metafile",
       "lib/plist",
+      "lib/symbolfont",
       "lib/third_party/folio/font",
       "lib/third_party/folio/gfx",
       "lib/third_party/folio/raster",
@@ -10739,6 +10770,8 @@
   "lib/third_party/onerender": {
     "imports": [
       "lib/render",
+      "lib/symbolfont",
+      "lib/text",
       "lib/third_party/gomath",
       "lib/third_party/onehtml",
       "lib/third_party/onehtml/css",
@@ -10771,7 +10804,11 @@
       "unicode/utf16",
       "unicode/utf8"
     ],
+    "testImports": [
+      "lib/render/fonttest"
+    ],
     "testExternal": [
+      "golang.org/x/image/font/gofont/goitalic",
       "maps",
       "os",
       "path/filepath",
@@ -10805,6 +10842,14 @@
       "strings",
       "unicode",
       "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/third_party/onehtml"
+    ],
+    "testExternal": [
+      "golang.org/x/image/font/gofont/goitalic",
+      "slices",
+      "testing"
     ]
   },
   "lib/third_party/rasterx": {
@@ -11002,6 +11047,7 @@
       "io",
       "math",
       "math/bits",
+      "slices",
       "sort",
       "strconv",
       "strings",
@@ -11016,7 +11062,6 @@
       "os",
       "path/filepath",
       "runtime",
-      "slices",
       "testing"
     ]
   },
@@ -23461,6 +23506,7 @@
     "imports": [
       "lib/assetfile",
       "lib/render",
+      "lib/text",
       "lib/third_party/typesetting/font",
       "lib/third_party/typesetting/font/opentype",
       "lib/third_party/typesetting/fontscan",
@@ -23472,9 +23518,11 @@
       "errors",
       "fmt",
       "slices",
+      "strings",
       "sync"
     ],
     "testImports": [
+      "lib/render/fonttest",
       "lib/testbuild",
       "lib/waittest"
     ],
@@ -23486,7 +23534,6 @@
       "os",
       "os/exec",
       "path/filepath",
-      "strings",
       "sync/atomic",
       "testing"
     ]

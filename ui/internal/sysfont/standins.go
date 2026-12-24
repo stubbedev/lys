@@ -49,11 +49,19 @@ func Class(family string) (generic string, ok bool) {
 	return "", false
 }
 
+// decorative are the generic families a system may have no font of, for which
+// the matcher would give one of another kind.
+var decorative = []string{fontscan.Cursive, fontscan.Fantasy}
+
 // facesOrStandIns is the installed faces of family, else those of the first
-// family installed that stands in for it. Caller holds s.mu.
+// family installed that stands in for it, which for a decorative generic is
+// one of its kind. Caller holds s.mu.
 func (s *store) facesOrStandIns(family string) []Face {
-	if faces := s.installedFaces(family); len(faces) > 0 || matcherFamilies[font.NormalizeFamily(family)] {
+	if faces := s.installedFaces(family); len(faces) > 0 {
 		return faces
+	}
+	if key := font.NormalizeFamily(family); matcherFamilies[key] && !slices.Contains(decorative, key) {
+		return nil
 	}
 	standIns, _ := fontscan.StandIns(family)
 	for _, name := range standIns {
