@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/shell/internal/ipp"
 	"github.com/stubbedev/lys/shell/service/dnssd"
@@ -30,7 +31,7 @@ var driverlessFormats = []string{"image/pwg-raster", "image/urf", mediatype.PDF}
 
 // fileQueueRow is Print to File's row.
 func fileQueueRow() queue {
-	return queue{kind: queueFile, name: fileQueue, caps: capabilitiesOf(nil)}
+	return queue{kind: queueFile, name: fileQueue, label: i18n.T("print-to-file"), caps: capabilitiesOf(nil)}
 }
 
 // browse looks for driverless printers on the network while the sheet
@@ -77,6 +78,10 @@ func stopBrowsing(b *dnssd.Browser) {
 	}()
 }
 
+// networkSuffix tells a network printer's name among the settings from a
+// CUPS queue's, in every language.
+const networkSuffix = " (network)"
+
 // networkQueue is a DNS-SD IPP printer as a row, false for one that
 // needs a driver: its TXT ty as the name, its note as the detail, the
 // device URI CUPS reaches it at by host name, and the URI its
@@ -104,7 +109,8 @@ func networkQueue(svc dnssd.Service) (queue, bool) {
 		name = svc.Name
 	}
 	return queue{
-		kind: queueNetwork, name: name + " (network)", detail: svc.TXT["note"], caps: capabilitiesOf(nil),
+		kind: queueNetwork, name: name + networkSuffix, label: i18n.T("print-printer-network", i18n.Str("name", name)),
+		detail: svc.TXT["note"], caps: capabilitiesOf(nil),
 		uuid: svc.TXT["UUID"], key: svc.Key(),
 		device: at(net.JoinHostPort(host, port)),
 		query:  at(netip.AddrPortFrom(svc.Address, svc.Port).String()),
@@ -191,7 +197,7 @@ func (s *sheet) readCaps(q queue) {
 			if err != nil {
 				log.Printf("print: reading %s: %v", query, err)
 				if errors.Is(err, ipp.ErrCertificateChanged) {
-					s.showNetworkDetail(key, certificateChanged)
+					s.showNetworkDetail(key, i18n.T("print-certificate-changed"))
 				}
 				return
 			}
@@ -208,10 +214,6 @@ func (s *sheet) readCaps(q queue) {
 	}()
 }
 
-// certificateChanged is a network printer's detail line once its
-// certificate no longer matches the one first trusted.
-const certificateChanged = "Certificate changed; not trusted"
-
 // showNetworkDetail shows detail in the row of the network printer
 // key, keeping it across relists.
 func (s *sheet) showNetworkDetail(key, detail string) {
@@ -223,12 +225,11 @@ func (s *sheet) showNetworkDetail(key, detail string) {
 	}
 }
 
-// localQueueName is a CUPS queue name for a network printer's label:
+// localQueueName is a CUPS queue name for a network printer's name:
 // letters, digits, - and _ only.
-func localQueueName(label string) string {
-	label = strings.TrimSuffix(label, " (network)")
+func localQueueName(printer string) string {
 	var b strings.Builder
-	for _, r := range label {
+	for _, r := range strings.TrimSuffix(printer, networkSuffix) {
 		switch {
 		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_':
 			b.WriteRune(r)

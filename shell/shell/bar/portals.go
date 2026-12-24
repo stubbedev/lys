@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/fileops"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/mounttable"
 	"github.com/stubbedev/lys/desktop/opener"
@@ -297,7 +298,7 @@ func pickImage(application *app.Application, chooser *filechooser.Chooser, chose
 // chosen on the loop.
 func pickOutput(application *app.Application, chooser *filechooser.Chooser, suggested string, chosen func(string)) {
 	chooseSave(application, chooser, filechooseripc.SaveRequest{
-		Title: "Print to File", CurrentName: filepath.Base(suggested), CurrentFolder: filepath.Dir(suggested),
+		Title: i18n.T("print-to-file"), CurrentName: filepath.Base(suggested), CurrentFolder: filepath.Dir(suggested),
 	}, chosen)
 }
 

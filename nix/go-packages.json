@@ -16980,6 +16980,7 @@
     ],
     "testImports": [
       "desktop/fakeclock",
+      "desktop/i18n",
       "desktop/mime",
       "desktop/opener/openertest",
       "desktop/portal/permissions/permstoretest",
@@ -20702,6 +20703,7 @@
   "shell/shell/printdialog": {
     "imports": [
       "desktop/config",
+      "desktop/i18n",
       "desktop/shell/layers",
       "desktop/shell/reveal",
       "desktop/shell/widgets",

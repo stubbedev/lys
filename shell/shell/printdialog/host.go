@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -125,15 +126,16 @@ const (
 	queueFile
 )
 
-// queue is one printer row: its name, the detail line, and what it
-// offers. A CUPS queue carries its printer-uuid and device URI, which
+// queue is one printer row: its name among the settings, what the row
+// calls it, the detail line, and what it offers. A CUPS queue carries its printer-uuid and device URI, which
 // a network printer is told apart from it by; a network printer its
 // DNS-SD key, the URI CUPS is to reach it at, the URI its own
 // attributes are read at, its UUID, and whether its capabilities were
 // read yet.
 type queue struct {
 	kind         queueKind
-	name, detail string
+	name, label  string
+	detail       string
 	caps         capabilities
 	uuid, device string
 	key, query   string
@@ -386,7 +388,7 @@ func (h *Dialog) printerRow(q queue) (widget.Widget, *widget.Label) {
 	th := widget.Current()
 	row := widget.NewBox(widget.Column, 0, 0)
 	row.SetMargin(render.Insets{Top: th.Padding, Right: th.Padding + th.Padding/2, Bottom: th.Padding, Left: th.Padding + th.Padding/2})
-	row.Append(h.label(q.name, "print-printer-name"), false)
+	row.Append(h.label(q.label, "print-printer-name"), false)
 	detail := h.label(q.detail, "print-printer-detail", css.Caption, css.DimLabel)
 	detail.SetVisible(q.detail != "")
 	row.Append(detail, false)
@@ -456,7 +458,7 @@ func (h *Dialog) show(caller portaldialogs.Caller, card *widget.Card) {
 		h.win, h.closing = nil, false
 	}
 	win, err := h.d.Open(dialogsurface.Spec{
-		Caller: caller, Title: "Print",
+		Caller: caller, Title: i18n.T("print-title"),
 		Root: func(s dialogsurface.Surface) widget.Widget {
 			root, rev := dialogsurface.CardRoot(s, card, "print-window", h.d.Sheet)
 			h.rev = rev

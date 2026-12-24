@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/ipp"
@@ -49,7 +50,7 @@ func TestTheDialogShowsBeforeTheScheduler(t *testing.T) {
 	}
 	var labels []string
 	hs.do(func() { labels = treetest.Labels(c.Root) })
-	if !slices.Contains(labels, lookingForPrinters) || !slices.Contains(labels, fileQueue) || slices.Contains(labels, "office") {
+	if !slices.Contains(labels, i18n.T("print-looking")) || !slices.Contains(labels, i18n.T("print-to-file")) || slices.Contains(labels, "office") {
 		t.Errorf("before the answer the list reads %q", labels)
 	}
 	srv.Release()
@@ -57,10 +58,10 @@ func TestTheDialogShowsBeforeTheScheduler(t *testing.T) {
 		labels = treetest.Labels(c.Root)
 		return slices.Contains(labels, "office")
 	})
-	if slices.Contains(labels, lookingForPrinters) {
+	if slices.Contains(labels, i18n.T("print-looking")) {
 		t.Error("the looking row stayed after the answer")
 	}
-	hs.do(func() { treetest.Button(t, c.Root, "Cancel").OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, i18n.T("print-cancel")).OnClick() })
 }
 
 // The scheduler's default is selected, the user's lpoptions default
@@ -73,7 +74,7 @@ func TestTheDefaultPrinterIsSelected(t *testing.T) {
 		hs.do(func() {
 			q, _ := hs.h.sheet.selected()
 			name = q.name
-			treetest.Button(t, c.Root, "Cancel").OnClick()
+			treetest.Button(t, c.Root, i18n.T("print-cancel")).OnClick()
 		})
 		<-got
 		return name
@@ -126,13 +127,15 @@ func TestPrinterStateIsLive(t *testing.T) {
 		ipp.String(ipp.TagKeyword, "printer-state-reasons", "media-empty-error"),
 		ipp.String(ipp.TagKeyword, "media-supported", "iso_a4_210x297mm", "iso_a5_148x210mm"))
 	hs.clock.Advance(refresh)
-	hs.until(t, "the row to read the refreshed state", func() bool { return detail.Text() == "Hall · Paused · Out of paper" })
+	hs.until(t, "the row to read the refreshed state", func() bool {
+		return detail.Text() == i18n.Detail("Hall", i18n.T("print-state-paused"), i18n.T("print-reason-media-empty"))
+	})
 	hs.do(func() {
 		if copies.Value() != 3 || dropdowns[dropPaper].Selection() != "A5" || hs.h.sheet.details[0] != detail {
 			t.Errorf("the refresh rebuilt the form: %v copies on %q", copies.Value(), dropdowns[dropPaper].Selection())
 		}
 	})
-	hs.do(func() { treetest.Button(t, c.Root, "Cancel").OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, i18n.T("print-cancel")).OnClick() })
 	<-got
 	if n := hs.clock.Armed(); n != 0 {
 		t.Errorf("the closed dialog left %d reads armed", n)
@@ -147,7 +150,7 @@ func TestPrinterStateIsLive(t *testing.T) {
 			t.Errorf("the dialog asked %#04x", op)
 		}
 	}
-	if !strings.Contains(printerDetail(ipp.Printer{State: ipp.StateIdle, Accepting: true, Markers: []ipp.Marker{{Name: "Cyan", Level: 4}}}), "Low: Cyan 4%") {
+	if !strings.Contains(printerDetail(ipp.Printer{State: ipp.StateIdle, Accepting: true, Markers: []ipp.Marker{{Name: "Cyan", Level: 4}}}), i18n.T("print-supplies-low", i18n.Str("supplies", i18n.T("print-supply-level", i18n.Str("name", "Cyan"), i18n.Int("percent", 4))))) {
 		t.Error("a low supply is not named")
 	}
 }

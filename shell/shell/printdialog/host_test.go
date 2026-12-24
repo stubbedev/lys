@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/fakeclock"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -215,7 +216,7 @@ func TestPrepareListsQueuesAndAnswersTheForm(t *testing.T) {
 		t.Errorf("surface = %+v", c)
 	}
 	labels := treetest.Labels(c.Root)
-	for _, want := range []string{"office", "Hall · Ready", fileQueue, "Copies", "Paper size"} {
+	for _, want := range []string{"office", i18n.Detail("Hall", i18n.T("print-state-ready")), i18n.T("print-to-file"), i18n.T("print-copies"), i18n.T("print-paper")} {
 		if !slices.Contains(labels, want) {
 			t.Errorf("no %q in %q", want, labels)
 		}
@@ -228,7 +229,7 @@ func TestPrepareListsQueuesAndAnswersTheForm(t *testing.T) {
 		pages.SetText("2-3")
 		dropdowns[dropOrientation].SetSelected(1) // landscape
 		dropdowns[dropColor].SetSelected(1)       // grayscale
-		treetest.Button(t, c.Root, "Print").OnClick()
+		treetest.Button(t, c.Root, i18n.T("print-confirm")).OnClick()
 	})
 	r := <-got
 	if !r.ok || r.token == 0 {
@@ -273,7 +274,7 @@ func TestCopiesStayInBounds(t *testing.T) {
 			t.Errorf("zero copies = %v, want 1", copies.Value())
 		}
 		copies.SetValue(5000)
-		treetest.Button(t, c.Root, "Print").OnClick()
+		treetest.Button(t, c.Root, i18n.T("print-confirm")).OnClick()
 	})
 	r := <-got
 	if !slices.Contains(r.settings, printipc.Setting{Key: "lys-printer-n-copies", Value: "999"}) {
@@ -323,7 +324,7 @@ func TestSheetLayout(t *testing.T) {
 func TestCancelEscapeAndQueueing(t *testing.T) {
 	hs := newHarness(t)
 	got, c := hs.prepare(t)
-	hs.do(func() { treetest.Button(t, c.Root, "Cancel").OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, i18n.T("print-cancel")).OnClick() })
 	if r := <-got; r.ok || r.token != 0 {
 		t.Errorf("cancel = %+v", r)
 	}
@@ -346,12 +347,12 @@ func TestCancelEscapeAndQueueing(t *testing.T) {
 		t.Fatal("the second dialog mapped over the first")
 	case <-time.After(quietWindow):
 	}
-	hs.do(func() { treetest.Button(t, c.Root, "Print").OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, i18n.T("print-confirm")).OnClick() })
 	if r := <-first; !r.ok {
 		t.Error("the first prepare lost its answer")
 	}
 	next := waittest.For(t, hs.opened, "the waiting prepare to show")
-	hs.do(func() { treetest.Button(t, next.Root, "Print").OnClick() })
+	hs.do(func() { treetest.Button(t, next.Root, i18n.T("print-confirm")).OnClick() })
 	if r := <-second; !r.ok {
 		t.Error("the second prepare did not answer")
 	}
@@ -376,8 +377,8 @@ func TestPrintToFileAndAMissingScheduler(t *testing.T) {
 		t.Errorf("labels %q lack the suggested output", treetest.Labels(c.Root))
 	}
 	hs.do(func() {
-		treetest.Button(t, c.Root, "Choose…").OnClick()
-		treetest.Button(t, c.Root, "Print").OnClick()
+		treetest.Button(t, c.Root, i18n.T("print-choose-output")).OnClick()
+		treetest.Button(t, c.Root, i18n.T("print-confirm")).OnClick()
 	})
 	r := <-got
 	if !slices.Contains(r.settings, printipc.Setting{Key: "printer", Value: fileQueue}) || !slices.Contains(r.settings, printipc.Setting{Key: "output-uri", Value: urischeme.File + out}) {
@@ -396,17 +397,17 @@ func TestPrintToFileAndAMissingScheduler(t *testing.T) {
 	// The file exists now: the first Print asks, the second replaces.
 	got, c = hs.prepare(t)
 	hs.do(func() {
-		treetest.Button(t, c.Root, "Choose…").OnClick()
-		treetest.Button(t, c.Root, "Print").OnClick()
+		treetest.Button(t, c.Root, i18n.T("print-choose-output")).OnClick()
+		treetest.Button(t, c.Root, i18n.T("print-confirm")).OnClick()
 	})
-	note := "report.pdf exists. Print again to replace it."
+	note := i18n.T("print-replace", i18n.Str("file", filepath.Base(out)), i18n.Str("action", i18n.T("print-confirm")))
 	hs.waitLabel(t, c, note)
 	select {
 	case r := <-got:
 		t.Fatalf("an existing file was replaced without asking: %+v", r)
 	default:
 	}
-	hs.do(func() { treetest.Button(t, c.Root, "Print").OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, i18n.T("print-confirm")).OnClick() })
 	if r := <-got; !r.ok {
 		t.Error("the second Print did not confirm")
 	}
@@ -422,7 +423,7 @@ func TestPrintFailures(t *testing.T) {
 		t.Error("an unspooled document was left open")
 	}
 	got, c := hs.prepare(t)
-	hs.do(func() { treetest.Button(t, c.Root, "Print").OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, i18n.T("print-confirm")).OnClick() })
 	r := <-got
 	hs.spoolErr = errors.New("printer on fire")
 	if hs.h.Print(testCaller, "Doc", document(t, "x"), r.token) {
@@ -432,8 +433,8 @@ func TestPrintFailures(t *testing.T) {
 	got, c = hs.prepare(t)
 	hs.do(func() {
 		treetest.First[*widget.ListBox](t, c.Root).Select(1) // Print to File
-		treetest.Button(t, c.Root, "Choose…").OnClick()
-		treetest.Button(t, c.Root, "Print").OnClick()
+		treetest.Button(t, c.Root, i18n.T("print-choose-output")).OnClick()
+		treetest.Button(t, c.Root, i18n.T("print-confirm")).OnClick()
 	})
 	r = <-got
 	if hs.h.Print(testCaller, "Doc", document(t, "x"), r.token) {
@@ -447,7 +448,7 @@ func TestTokensBelongToTheirApp(t *testing.T) {
 	hs := newHarness(t)
 	confirm := func() uint32 {
 		got, c := hs.prepare(t)
-		hs.do(func() { treetest.Button(t, c.Root, "Print").OnClick() })
+		hs.do(func() { treetest.Button(t, c.Root, i18n.T("print-confirm")).OnClick() })
 		return (<-got).token
 	}
 	first, second := confirm(), confirm()
@@ -473,7 +474,7 @@ func TestPrintWithoutATokenAsks(t *testing.T) {
 	sent := make(chan bool, 1)
 	go func() { sent <- hs.h.Print(testCaller, "Doc", document(t, "%PDF"), 0) }()
 	c := hs.open(t)
-	hs.do(func() { treetest.Button(t, c.Root, "Print").OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, i18n.T("print-confirm")).OnClick() })
 	if !<-sent {
 		t.Fatal("Print without a token did not spool after the dialog")
 	}
@@ -504,10 +505,10 @@ func TestPrepareStartsFromTheApp(t *testing.T) {
 		t.Errorf("copies = %v", v)
 	}
 	dropdowns := treetest.All[*widget.Dropdown](c.Root)
-	if items := dropdowns[dropPages].Items(); !slices.Equal(items, []string{"All pages", "Current page", "Range"}) || dropdowns[dropPages].Selection() != "Range" {
+	if items := dropdowns[dropPages].Items(); !slices.Equal(items, []string{i18n.T("print-pages-all"), i18n.T("print-pages-current"), i18n.T("print-pages-range")}) || dropdowns[dropPages].Selection() != i18n.T("print-pages-range") {
 		t.Errorf("pages %v on %q", items, dropdowns[dropPages].Selection())
 	}
-	if p := dropdowns[dropPaper].Selection(); p != "Letter" {
+	if p := dropdowns[dropPaper].Selection(); p != i18n.T("print-paper-letter") {
 		t.Errorf("paper = %q", p)
 	}
 	if e := treetest.All[*widget.Entry](c.Root)[0].Text(); e != "2-3" {
@@ -535,10 +536,10 @@ func TestFormFollowsThePrinter(t *testing.T) {
 	if items := dropdowns[dropPaper].Items(); !slices.Equal(items, []string{"A4", "A5"}) {
 		t.Errorf("mono papers %v", items)
 	}
-	if items := dropdowns[dropColor].Items(); !slices.Equal(items, []string{"Grayscale"}) {
+	if items := dropdowns[dropColor].Items(); !slices.Equal(items, []string{i18n.T("print-color-monochrome")}) {
 		t.Errorf("mono colors %v", items)
 	}
-	if items := dropdowns[dropSides].Items(); !slices.Equal(items, []string{"One-sided"}) {
+	if items := dropdowns[dropSides].Items(); !slices.Equal(items, []string{i18n.T("print-sides-one")}) {
 		t.Errorf("mono sides %v", items)
 	}
 	hs.do(func() {
@@ -548,10 +549,10 @@ func TestFormFollowsThePrinter(t *testing.T) {
 	if items := dropdowns[dropPaper].Items(); !slices.Equal(items, []string{"A5", "Index-4x6"}) || dropdowns[dropPaper].Selection() != "A5" {
 		t.Errorf("photo papers %v on %q, want A5 kept", items, dropdowns[dropPaper].Selection())
 	}
-	if items := dropdowns[dropColor].Items(); !slices.Equal(items, []string{"Color", "Grayscale"}) {
+	if items := dropdowns[dropColor].Items(); !slices.Equal(items, []string{i18n.T("print-color-color"), i18n.T("print-color-monochrome")}) {
 		t.Errorf("photo colors %v", items)
 	}
-	hs.do(func() { treetest.Button(t, c.Root, "Print").OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, i18n.T("print-confirm")).OnClick() })
 	r := <-got
 	if !slices.Contains(r.settings, printipc.Setting{Key: "paper-format", Value: "iso_a5"}) || !slices.Contains(r.settings, printipc.Setting{Key: "printer", Value: "photo"}) {
 		t.Errorf("settings = %v", r.settings)
@@ -603,7 +604,7 @@ func TestSheetTakesLysUiParts(t *testing.T) {
 			}
 		}
 	}
-	if card := treetest.First[*widget.Card](t, c.Root); !widget.HasClass(card, "print-surface") || card.Title() != "Print" {
+	if card := treetest.First[*widget.Card](t, c.Root); !widget.HasClass(card, "print-surface") || card.Title() != i18n.T("print-title") {
 		t.Errorf("the surface is card %q with classes %v, want lys-ui's card titled Print", card.Title(), card.Classes())
 	}
 	has("print-form-label", css.DimLabel)

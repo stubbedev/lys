@@ -1,6 +1,7 @@
 package printdialog
 
 import (
+	"cmp"
 	"math"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -16,11 +18,11 @@ import (
 	"github.com/stubbedev/lys/ui/pdf"
 )
 
-// paper is one size the form offers: its label, GTK's paper name (the
-// settings the portal returns), its size in millimetres, and the PWG
-// media name IPP takes.
+// paper is one size the form offers: GTK's paper name (the settings
+// the portal returns), its size in millimetres, and the PWG media name
+// IPP takes.
 type paper struct {
-	label, gtk    string
+	gtk           string
 	width, height float64
 	media         string
 }
@@ -28,18 +30,46 @@ type paper struct {
 // commonPapers are the sizes offered by a queue that names none (and
 // Print to File), A4 first (shell/print PAPER_SIZES).
 var commonPapers = []paper{
-	{"A4", "iso_a4", 210, 297, "iso_a4_210x297mm"},
-	{"Letter", "na_letter", 215.9, 279.4, "na_letter_8.5x11in"},
-	{"Legal", "na_legal", 215.9, 355.6, "na_legal_8.5x14in"},
-	{"A3", "iso_a3", 297, 420, "iso_a3_297x420mm"},
-	{"A5", "iso_a5", 148, 210, "iso_a5_148x210mm"},
-	{"Executive", "na_executive", 184.15, 266.7, "na_executive_7.25x10.5in"},
+	{"iso_a4", 210, 297, "iso_a4_210x297mm"},
+	{paperLetter, 215.9, 279.4, "na_letter_8.5x11in"},
+	{paperLegal, 215.9, 355.6, "na_legal_8.5x14in"},
+	{"iso_a3", 297, 420, "iso_a3_297x420mm"},
+	{"iso_a5", 148, 210, "iso_a5_148x210mm"},
+	{paperExecutive, 184.15, 266.7, "na_executive_7.25x10.5in"},
+}
+
+// GTK's names of the papers that languages call differently.
+const (
+	paperLetter    = "na_letter"
+	paperLegal     = "na_legal"
+	paperExecutive = "na_executive"
+)
+
+// label is the paper as the form names it: in the session's language,
+// or the capitalized size of its name ("A4" of "iso_a4").
+func (p paper) label() string {
+	switch p.gtk {
+	case paperLetter:
+		return i18n.T("print-paper-letter")
+	case paperLegal:
+		return i18n.T("print-paper-legal")
+	case paperExecutive:
+		return i18n.T("print-paper-executive")
+	}
+	_, size, _ := strings.Cut(p.gtk, "_")
+	return capitalized(cmp.Or(size, p.gtk))
+}
+
+func capitalized(s string) string {
+	if s == "" {
+		return ""
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 // parseMedia reads a PWG self-describing media name ("iso_a4_210x297mm",
 // "na_letter_8.5x11in") as a paper: GTK's name is the class and size
-// name, the label the common one or the size name capitalized; false
-// for a name that is not one.
+// name; false for a name that is not one.
 func parseMedia(media string) (paper, bool) {
 	cut := strings.LastIndexByte(media, '_')
 	if cut <= 0 {
@@ -61,17 +91,7 @@ func parseMedia(media string) (paper, bool) {
 	if !ok || werr != nil || herr != nil || width <= 0 || height <= 0 {
 		return paper{}, false
 	}
-	p := paper{gtk: name, width: hundredths(width * scale), height: hundredths(height * scale), media: media}
-	if i := slices.IndexFunc(commonPapers, func(c paper) bool { return c.gtk == name }); i >= 0 {
-		p.label = commonPapers[i].label
-	} else {
-		_, size, _ := strings.Cut(name, "_")
-		if size == "" {
-			size = name
-		}
-		p.label = strings.ToUpper(size[:1]) + size[1:]
-	}
-	return p, true
+	return paper{gtk: name, width: hundredths(width * scale), height: hundredths(height * scale), media: media}, true
 }
 
 // hundredths rounds a size to a hundredth of a millimetre, past the
@@ -79,21 +99,21 @@ func parseMedia(media string) (paper, bool) {
 func hundredths(v float64) float64 { return math.Round(v*100) / 100 }
 
 // The sides, color modes and qualities a queue that names none offers,
-// in their dropdown order, and their labels.
+// in their dropdown order, and the messages that label them.
 var (
 	allSides     = []string{"one-sided", "two-sided-long-edge", "two-sided-short-edge"}
 	allColors    = []string{"color", "monochrome"}
 	allQualities = []int32{qualityNormal, qualityDraft, qualityHigh}
 
-	sideLabels    = map[string]string{"one-sided": "One-sided", "two-sided-long-edge": "Two-sided (long edge)", "two-sided-short-edge": "Two-sided (short edge)"}
-	colorLabels   = map[string]string{"color": "Color", "monochrome": "Grayscale"}
-	qualityLabels = map[int32]string{qualityDraft: "Draft", qualityNormal: "Normal", qualityHigh: "High"}
-	orientations  = []string{"Portrait", "Landscape"}
+	sideLabels    = map[string]string{"one-sided": "print-sides-one", "two-sided-long-edge": "print-sides-long-edge", "two-sided-short-edge": "print-sides-short-edge"}
+	colorLabels   = map[string]string{"color": "print-color-color", "monochrome": "print-color-monochrome"}
+	qualityLabels = map[int32]string{qualityDraft: "print-quality-draft", qualityNormal: "print-quality-normal", qualityHigh: "print-quality-high"}
+	orientations  = []string{"print-orientation-portrait", "print-orientation-landscape"}
 )
 
 // The layout choices: pages per sheet and their order (GTK's
 // number-up and number-up-layout), the page set, the scalings IPP
-// names; each with its label.
+// names; each with the message that labels it.
 var (
 	allNumberUp = []int32{1, 2, 4, 6, 9, 16}
 	allLayouts  = []string{"lrtb", "lrbt", "rltb", "rlbt", "tblr", "tbrl", "btlr", "btrl"}
@@ -101,13 +121,13 @@ var (
 	allScalings = []string{"auto", "auto-fit", "fit", "fill", "none"}
 
 	layoutLabels = map[string]string{
-		"lrtb": "Left to right, top to bottom", "lrbt": "Left to right, bottom to top",
-		"rltb": "Right to left, top to bottom", "rlbt": "Right to left, bottom to top",
-		"tblr": "Top to bottom, left to right", "tbrl": "Top to bottom, right to left",
-		"btlr": "Bottom to top, left to right", "btrl": "Bottom to top, right to left",
+		"lrtb": "print-layout-lrtb", "lrbt": "print-layout-lrbt",
+		"rltb": "print-layout-rltb", "rlbt": "print-layout-rlbt",
+		"tblr": "print-layout-tblr", "tbrl": "print-layout-tbrl",
+		"btlr": "print-layout-btlr", "btrl": "print-layout-btrl",
 	}
-	pageSetLabels = map[string]string{"all": "All pages", "odd": "Odd pages only", "even": "Even pages only"}
-	scalingLabels = map[string]string{"auto": "Automatic", "auto-fit": "Shrink to fit", "fit": "Fit to page", "fill": "Fill page", "none": "Actual size"}
+	pageSetLabels = map[string]string{"all": "print-pages-all", "odd": "print-page-set-odd", "even": "print-page-set-even"}
+	scalingLabels = map[string]string{"auto": "print-automatic", "auto-fit": "print-scaling-auto-fit", "fit": "print-scaling-fit", "fill": "print-scaling-fill", "none": "print-scaling-none"}
 )
 
 // The scale bounds, in percent (GTK's scale).
@@ -117,14 +137,56 @@ const (
 	defaultScale = 100
 )
 
-// keywordLabel says an IPP keyword the form has no label for in words:
-// "tray-1" is "Tray 1", "photographic-glossy" "Photographic glossy".
+// keywordMessages are the messages of the standard keywords of trays,
+// media types and output trays.
+var keywordMessages = []struct{ keyword, message string }{
+	{"auto", "print-keyword-auto"},
+	{"main", "print-keyword-main"},
+	{"alternate", "print-keyword-alternate"},
+	{"manual", "print-keyword-manual"},
+	{"by-pass-tray", "print-keyword-by-pass-tray"},
+	{"large-capacity", "print-keyword-large-capacity"},
+	{"top", "print-keyword-top"},
+	{"middle", "print-keyword-middle"},
+	{"bottom", "print-keyword-bottom"},
+	{"left", "print-keyword-left"},
+	{"right", "print-keyword-right"},
+	{"side", "print-keyword-side"},
+	{"rear", "print-keyword-rear"},
+	{"center", "print-keyword-center"},
+	{"face-down", "print-keyword-face-down"},
+	{"face-up", "print-keyword-face-up"},
+	{"envelope", "print-keyword-envelope"},
+	{"stationery", "print-keyword-stationery"},
+	{"stationery-recycled", "print-keyword-stationery-recycled"},
+	{"stationery-letterhead", "print-keyword-stationery-letterhead"},
+	{"stationery-heavyweight", "print-keyword-stationery-heavyweight"},
+	{"stationery-lightweight", "print-keyword-stationery-lightweight"},
+	{"cardstock", "print-keyword-cardstock"},
+	{"labels", "print-keyword-labels"},
+	{"transparency", "print-keyword-transparency"},
+	{"photographic", "print-keyword-photographic"},
+	{"photographic-glossy", "print-keyword-photographic-glossy"},
+	{"photographic-matte", "print-keyword-photographic-matte"},
+}
+
+// keywordLabel says a keyword a printer offers in words: a standard one
+// in the session's language, "tray-1" as "Tray 1", and one of the
+// vendor's own as it is spelled, "glossy-xl" as "Glossy xl". The
+// printer's own choice, "", is automatic.
 func keywordLabel(k string) string {
 	if k == "" {
-		return ""
+		return i18n.T("print-automatic")
 	}
-	words := strings.ReplaceAll(k, "-", " ")
-	return strings.ToUpper(words[:1]) + words[1:]
+	for _, m := range keywordMessages {
+		if m.keyword == k {
+			return i18n.T(m.message)
+		}
+	}
+	if number, ok := strings.CutPrefix(k, "tray-"); ok {
+		return i18n.T("print-keyword-tray", i18n.Str("number", number))
+	}
+	return capitalized(strings.ReplaceAll(k, "-", " "))
 }
 
 // The print-quality enums.
@@ -449,7 +511,7 @@ func (f form) pageSetup() printipc.PageSetup {
 		orientation = "landscape"
 	}
 	return printipc.PageSetup{
-		Name: f.paper.gtk, DisplayName: f.paper.label, Width: f.paper.width, Height: f.paper.height,
+		Name: f.paper.gtk, DisplayName: f.paper.label(), Width: f.paper.width, Height: f.paper.height,
 		MarginTop: defaultMargin, MarginBottom: defaultMargin, MarginLeft: defaultMargin, MarginRight: defaultMargin,
 		Orientation: orientation,
 	}
@@ -614,39 +676,39 @@ func initialForm(r printipc.PrepareRequest, c capabilities) form {
 func printerStatus(p ipp.Printer) string {
 	switch reasons := reasonsText(p.StateReasons); {
 	case p.State == ipp.StateStopped && reasons != "":
-		return "Paused · " + reasons
+		return i18n.Detail(i18n.T("print-state-paused"), reasons)
 	case p.State == ipp.StateStopped:
-		return "Paused"
+		return i18n.T("print-state-paused")
 	case !p.Accepting:
-		return "Not accepting jobs"
+		return i18n.T("print-state-not-accepting")
 	case reasons != "":
 		return reasons
 	case p.StateMessage != "":
 		return p.StateMessage
 	}
-	return "Ready"
+	return i18n.T("print-state-ready")
 }
 
-// reasonWords are the printer-state-reasons keywords said in words,
-// in the order a reason line names them; the rest are not worth
-// showing (connecting, the -report ones).
-var reasonWords = []struct{ keyword, words string }{
-	{"offline", "Offline"},
-	{"media-jam", "Paper jam"},
-	{"media-empty", "Out of paper"},
-	{"media-needed", "Load paper"},
-	{"media-low", "Paper low"},
-	{"toner-empty", "Out of toner"},
-	{"toner-low", "Toner low"},
-	{"marker-supply-empty", "Out of ink"},
-	{"marker-supply-low", "Ink low"},
-	{"door-open", "Door open"},
-	{"cover-open", "Cover open"},
-	{"input-tray-missing", "Paper tray missing"},
-	{"output-area-full", "Output tray full"},
-	{"output-tray-missing", "Output tray missing"},
-	{"marker-waste-full", "Waste container full"},
-	{"spool-area-full", "Spool full"},
+// reasonMessages are the messages of the printer-state-reasons
+// keywords, in the order a reason line names them; the rest are not
+// worth showing (connecting, the -report ones).
+var reasonMessages = []struct{ keyword, message string }{
+	{"offline", "print-reason-offline"},
+	{"media-jam", "print-reason-media-jam"},
+	{"media-empty", "print-reason-media-empty"},
+	{"media-needed", "print-reason-media-needed"},
+	{"media-low", "print-reason-media-low"},
+	{"toner-empty", "print-reason-toner-empty"},
+	{"toner-low", "print-reason-toner-low"},
+	{"marker-supply-empty", "print-reason-marker-empty"},
+	{"marker-supply-low", "print-reason-marker-low"},
+	{"door-open", "print-reason-door-open"},
+	{"cover-open", "print-reason-cover-open"},
+	{"input-tray-missing", "print-reason-input-tray-missing"},
+	{"output-area-full", "print-reason-output-full"},
+	{"output-tray-missing", "print-reason-output-tray-missing"},
+	{"marker-waste-full", "print-reason-waste-full"},
+	{"spool-area-full", "print-reason-spool-full"},
 }
 
 // reasonsText is the state reasons worth showing, in words: an error
@@ -660,9 +722,9 @@ func reasonsText(reasons []string) string {
 		present[strings.TrimSuffix(strings.TrimSuffix(r, "-error"), "-warning")] = true
 	}
 	var words []string
-	for _, w := range reasonWords {
-		if present[w.keyword] {
-			words = append(words, w.words)
+	for _, m := range reasonMessages {
+		if present[m.keyword] {
+			words = append(words, i18n.T(m.message))
 		}
 	}
 	return strings.Join(words, ", ")
@@ -676,25 +738,19 @@ func lowSupplies(markers []ipp.Marker) string {
 	var low []string
 	for _, m := range markers {
 		if m.Level >= 0 && m.Level <= lowSupply {
-			low = append(low, m.Name+" "+strconv.Itoa(int(m.Level))+"%")
+			low = append(low, i18n.T("print-supply-level", i18n.Str("name", m.Name), i18n.Int("percent", int64(m.Level))))
 		}
 	}
 	if len(low) == 0 {
 		return ""
 	}
-	return "Low: " + strings.Join(low, ", ")
+	return i18n.T("print-supplies-low", i18n.Str("supplies", strings.Join(low, ", ")))
 }
 
 // printerDetail is the row's muted line: location · status · the
 // supplies running low.
 func printerDetail(p ipp.Printer) string {
-	var parts []string
-	for _, s := range []string{p.Location, printerStatus(p), lowSupplies(p.Markers)} {
-		if s != "" {
-			parts = append(parts, s)
-		}
-	}
-	return strings.Join(parts, " · ")
+	return i18n.Detail(p.Location, printerStatus(p), lowSupplies(p.Markers))
 }
 
 // preferredQueue is the queue a request opens on: the printer the app
@@ -730,7 +786,8 @@ func lpoptionsDefault(path string) string {
 	return ""
 }
 
-// fileQueue is GTK's always-present file backend printer.
+// fileQueue is the name GTK's always-present file backend printer has
+// among the settings, in every language.
 const fileQueue = "Print to File"
 
 // SuggestedOutput is where Print to File proposes to write, GTK's

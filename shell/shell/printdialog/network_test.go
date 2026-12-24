@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/logtest"
@@ -67,6 +68,13 @@ func overNetwork(t *testing.T, hs *harness) (*ipptest.Server, *fakeAvahi) {
 // fakeAvahi is the fake Avahi a test browses.
 type fakeAvahi struct{ *dnssdtest.Avahi }
 
+// networkLabel is what the row of the network printer name reads.
+func networkLabel(name string) string {
+	return i18n.T("print-printer-network", i18n.Str("name", name))
+}
+
+func laserLabel() string { return networkLabel("Example Laser") }
+
 // waitLabel waits until the dialog shows a label reading text.
 func (hs *harness) waitLabel(t *testing.T, c app.LayerConfig, text string) {
 	t.Helper()
@@ -89,7 +97,7 @@ func listedAndPrintedTo(t *testing.T, addr string) {
 	svc, device := laserAt(t, addr)
 	avahi.Announce(t, svc)
 	got, c := hs.prepare(t)
-	hs.waitLabel(t, c, "Example Laser (network)")
+	hs.waitLabel(t, c, laserLabel())
 	hs.waitLabel(t, c, "Lab")
 	dropdowns := treetest.All[*widget.Dropdown](c.Root)
 	hs.do(func() {
@@ -100,7 +108,7 @@ func listedAndPrintedTo(t *testing.T, addr string) {
 	if ops := device.Ops(); !slices.Contains(ops, ipp.OpGetPrinterAttributes) {
 		t.Errorf("the printer itself was asked %v", ops)
 	}
-	hs.do(func() { treetest.Button(t, c.Root, "Print").OnClick() })
+	hs.do(func() { treetest.Button(t, c.Root, i18n.T("print-confirm")).OnClick() })
 	r := <-got
 	if !r.ok || !slices.Contains(r.settings, printipc.Setting{Key: "printer", Value: "Example Laser (network)"}) {
 		t.Fatalf("prepare = %+v", r)
@@ -140,7 +148,7 @@ func TestNetworkPrintersAreNotListedTwice(t *testing.T) {
 	got, c := hs.prepare(t)
 	hs.until(t, "the laser to be found", func() bool { return len(hs.h.sheet.network) == 1 })
 	hs.do(func() {
-		if labels := treetest.Labels(c.Root); slices.Contains(labels, "Example Laser (network)") || slices.Contains(labels, "Old Inkjet (network)") {
+		if labels := treetest.Labels(c.Root); slices.Contains(labels, laserLabel()) || slices.Contains(labels, networkLabel("Old Inkjet")) {
 			t.Errorf("listed twice or needing a driver: %q", labels)
 		}
 		var names []string
@@ -150,7 +158,7 @@ func TestNetworkPrintersAreNotListedTwice(t *testing.T) {
 		if !slices.Equal(names, []string{"office", "lab-laser", fileQueue}) {
 			t.Errorf("queues %v", names)
 		}
-		treetest.Button(t, c.Root, "Cancel").OnClick()
+		treetest.Button(t, c.Root, i18n.T("print-cancel")).OnClick()
 	})
 	<-got
 	avahi.waitFreed(t)
@@ -181,7 +189,7 @@ func TestNoAvahiListsTheQueues(t *testing.T) {
 		if !slices.Equal(names, []string{"office", fileQueue}) {
 			t.Errorf("queues %v", names)
 		}
-		treetest.Button(t, c.Root, "Cancel").OnClick()
+		treetest.Button(t, c.Root, i18n.T("print-cancel")).OnClick()
 	})
 	<-got
 	if n := strings.Count(logs.String(), "print:"); n != 1 {
@@ -225,20 +233,20 @@ func TestANetworkPrinterWhoseCertificateChangedSaysSo(t *testing.T) {
 			svc, _ := laser(t)
 			avahi.Announce(t, svc)
 			got, c := hs.prepare(t)
-			hs.waitLabel(t, c, "Example Laser (network)")
+			hs.waitLabel(t, c, laserLabel())
 			hs.do(func() {
 				i := slices.IndexFunc(hs.h.sheet.queues, func(q queue) bool { return q.kind == queueNetwork })
 				treetest.First[*widget.ListBox](t, c.Root).Select(i)
 			})
 			if name == "changed" {
-				hs.waitLabel(t, c, certificateChanged)
+				hs.waitLabel(t, c, i18n.T("print-certificate-changed"))
 			}
 			hs.do(func() {
-				shown := slices.Contains(treetest.Labels(c.Root), certificateChanged)
+				shown := slices.Contains(treetest.Labels(c.Root), i18n.T("print-certificate-changed"))
 				if name == "other" && shown {
 					t.Error("another read failure claims the certificate changed")
 				}
-				treetest.Button(t, c.Root, "Cancel").OnClick()
+				treetest.Button(t, c.Root, i18n.T("print-cancel")).OnClick()
 			})
 			<-got
 		})
