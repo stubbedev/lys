@@ -24,7 +24,7 @@ require (
 	github.com/rivo/uniseg v0.4.7
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
-	github.com/stubbedev/fsd v0.0.0-20261224071608-8ae1f3ba3a96
+	github.com/stubbedev/fsd v0.0.0-20261224102014-edd8f56f3c52
 	github.com/stubbedev/memory-go v0.7.0
 	github.com/ulikunitz/xz v0.5.17
 	github.com/yuin/goldmark v1.8.7
