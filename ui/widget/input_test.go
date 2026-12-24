@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/doubleclick"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 )
@@ -127,7 +128,7 @@ func TestRouterDoubleClickByEventTime(t *testing.T) {
 	}{
 		{"within the window by event time", first, first + InputTime(100*time.Millisecond), 1, 1},
 		{"past the window by event time", first, first + InputTime(time.Second), 2, 0},
-		{"at the window's edge", first, first + InputTime(doubleClickWindow), 2, 0},
+		{"at the window's edge", first, first + InputTime(doubleclick.Interval), 2, 0},
 		{"behind the first event", first, first - InputTime(100*time.Millisecond), 2, 0},
 		{"without timestamps", NoInputTime, NoInputTime, 2, 0},
 		{"a timestamped click after one without", NoInputTime, InputTime(100 * time.Millisecond), 2, 0},

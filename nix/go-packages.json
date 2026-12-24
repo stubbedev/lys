@@ -6651,6 +6651,14 @@
       "testing"
     ]
   },
+  "lib/doubleclick": {
+    "external": [
+      "time"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/drm": {
     "imports": [
       "lib/fourcc",
@@ -23238,6 +23246,7 @@
       "lib/assetfile",
       "lib/debug",
       "lib/dmabuf",
+      "lib/doubleclick",
       "lib/evdev",
       "lib/exif",
       "lib/gpu",
@@ -23961,6 +23970,7 @@
       "desktop/splashframe",
       "lib/atomicfile",
       "lib/dmabuf",
+      "lib/doubleclick",
       "lib/drm",
       "lib/edid",
       "lib/evdev",

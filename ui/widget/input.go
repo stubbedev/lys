@@ -6,16 +6,13 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/lib/doubleclick"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/internal/style"
 	"github.com/stubbedev/lys/ui/transfer"
 )
-
-// doubleClickWindow is the maximum gap between the clicks of a
-// double-click.
-const doubleClickWindow = 400 * time.Millisecond
 
 // DoubleClickSlop is how far, in surface pixels along either axis, the
 // pointer may land from the first press of a double press on a window
@@ -39,8 +36,7 @@ func (t InputTime) WithinDoubleClick(prev InputTime) bool {
 	if t == NoInputTime || prev == NoInputTime {
 		return false
 	}
-	gap := time.Duration(t - prev)
-	return gap >= 0 && gap < doubleClickWindow
+	return doubleclick.Pairs(time.Duration(prev), time.Duration(t))
 }
 
 // ContentPaster takes ctrl+v content in formats of its own instead of

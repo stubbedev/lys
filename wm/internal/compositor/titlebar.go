@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/lib/doubleclick"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/output"
@@ -65,8 +66,6 @@ func (t Titlebars) buttons() []TitlebarButton {
 	}
 	return t.Buttons[:n]
 }
-
-const doubleClickWithin = 400 * time.Millisecond
 
 type barHit struct {
 	w      *window
@@ -245,7 +244,7 @@ func (c *Compositor) pressTitlebar(button uint32) (bool, error) {
 	now := c.clock()
 	last := c.lastBarPress
 	c.lastBarPress = barPress{id: w.id, at: now}
-	if last.id == w.id && now-last.at <= doubleClickWithin {
+	if last.id == w.id && doubleclick.Pairs(last.at, now) {
 		c.consumed = append(c.consumed, button)
 		c.lastBarPress = barPress{}
 		if c.decor.Titlebar.DoubleClick == DoubleClickFloat {
