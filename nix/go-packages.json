@@ -1675,6 +1675,7 @@
     "testImports": [
       "ctl/cli/clitest",
       "ctl/ops/opstest",
+      "lib/kernfs",
       "lib/testbuild",
       "lib/testhome"
     ],
@@ -2540,6 +2541,9 @@
     ]
   },
   "desktop/drmconn": {
+    "imports": [
+      "lib/kernfs"
+    ],
     "external": [
       "path/filepath",
       "strings"
@@ -3782,6 +3786,7 @@
   "desktop/service/backlight": {
     "imports": [
       "desktop/drmconn",
+      "lib/kernfs",
       "lib/logind",
       "lib/third_party/godbus",
       "lib/udevmonitor"
@@ -7724,6 +7729,7 @@
   "lib/logind": {
     "imports": [
       "lib/dbusx",
+      "lib/kernfs",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -7759,6 +7765,7 @@
       "lib/dbusx",
       "lib/dbusx/dbusxtest",
       "lib/intconv",
+      "lib/kernfs",
       "lib/logind",
       "lib/third_party/godbus",
       "lib/uaccess"
@@ -11268,6 +11275,7 @@
       "strings"
     ],
     "testImports": [
+      "lib/kernfs",
       "lib/testbuild"
     ],
     "testExternal": [
@@ -11285,6 +11293,7 @@
       "testing"
     ],
     "testImports": [
+      "lib/kernfs",
       "lib/testbuild"
     ]
   },
@@ -11475,6 +11484,9 @@
     ]
   },
   "lib/vtconsole": {
+    "imports": [
+      "lib/kernfs"
+    ],
     "external": [
       "errors",
       "fmt",
@@ -11498,6 +11510,7 @@
   },
   "lib/vtconsole/vtconsoletest": {
     "imports": [
+      "lib/kernfs",
       "lib/vtconsole"
     ],
     "external": [
@@ -14484,6 +14497,7 @@
   "power/internal/devicepower": {
     "imports": [
       "lib/intconv",
+      "lib/kernfs",
       "lib/systemd1",
       "lib/third_party/godbus",
       "power/device",
@@ -14557,6 +14571,7 @@
   },
   "power/internal/facecam": {
     "imports": [
+      "lib/kernfs",
       "lib/v4l2",
       "power/internal/presence",
       "power/internal/sysfs"
@@ -14806,6 +14821,7 @@
   "power/internal/sleepcheck": {
     "imports": [
       "lib/intconv",
+      "lib/kernfs",
       "power/internal/statefile",
       "power/internal/supply",
       "power/internal/sysfs",
@@ -18005,6 +18021,7 @@
   },
   "shell/service/kbdlight": {
     "imports": [
+      "lib/kernfs",
       "lib/logind"
     ],
     "external": [
