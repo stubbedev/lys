@@ -106,6 +106,9 @@ func animatedWidgets(a *render.Animation) map[string]func() playedWidget {
 // and an ImageView, natural, scaled, cropped and turned, the pixels one
 // holding every frame does, over two loops, with a loop to prepare the
 // next frame off and without; it decodes each frame at most once a loop.
+// A scaled frame draws straight from its source until the raster resampled
+// off the loop lands, in other pixels, so no raster lands between the two
+// paints that are compared.
 func TestAnAnimationCompositedAsItShowsPaintsTheSame(t *testing.T) {
 	a := longGIF(t)
 	held := heldFrames(t, a)
@@ -113,10 +116,16 @@ func TestAnAnimationCompositedAsItShowsPaintsTheSame(t *testing.T) {
 		for _, looped := range []bool{false, true} {
 			t.Run(name+map[bool]string{false: "", true: " on a loop"}[looped], func(t *testing.T) {
 				resetImageCache(t)
-				settle := func() {}
+				holdRasters := func() (land func()) { return func() {} }
 				if looped {
 					f := newFakeInvoker(t)
-					settle = func() { settleAssets(t, f) }
+					holdRasters = func() func() {
+						release := occupyAssetWorkers(t)
+						return func() {
+							release()
+							settleAssets(t, f)
+						}
+					}
 				}
 				const w, h = 100, 90
 				c := pinAnimClock(t)
@@ -131,10 +140,11 @@ func TestAnAnimationCompositedAsItShowsPaintsTheSame(t *testing.T) {
 						t.Fatalf("step %d shows frames %d and %d", k, got.play.frame, want.play.frame)
 					}
 					for range 2 {
+						land := holdRasters()
 						if !bytes.Equal(pixelsOf(got.Widget, w, h), pixelsOf(want.Widget, w, h)) {
 							t.Fatalf("step %d, frame %d paints other pixels than the frame held", k, got.play.frame)
 						}
-						settle()
+						land()
 					}
 					c.step()
 				}
