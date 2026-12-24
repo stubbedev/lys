@@ -651,32 +651,42 @@ func TestRenderBlendModes(t *testing.T) {
 }
 
 // -lys-refract() bends a layer's bezel on the GPU as the CPU does, byte
-// for byte, rounded corners and the region's transparent edge included,
-// with no readback (#315).
+// for byte, rounded corners, the region's transparent edge and a pixel
+// equally far from two edges included, with no readback (#315).
 func TestRenderRefract(t *testing.T) {
 	d := openDevice(t)
 	stripes := []render.GradientStop{{Pos: 0, Color: render.RGBA(230, 60, 70, 255)}, {Pos: 0.33, Color: render.RGBA(230, 60, 70, 255)}, {Pos: 0.33, Color: render.RGBA(60, 180, 140, 255)}, {Pos: 0.66, Color: render.RGBA(60, 180, 140, 255)}, {Pos: 0.66, Color: render.RGBA(80, 120, 250, 200)}, {Pos: 1, Color: render.RGBA(80, 120, 250, 200)}}
-	for _, sc := range []render.DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
+	even := render.FilterShape{Box: render.Rect{X: 10, Y: 8, W: 70, H: 44}, Radii: render.UniformCorners(14)}
+	uneven := render.FilterShape{Box: render.Rect{X: 14, Y: 4, W: 51, H: 43}, Radii: render.Corners{TopLeft: 21, TopRight: 29, BottomRight: 39, BottomLeft: 38}}
+	for _, tc := range []struct {
+		sc            render.DeviceScale
+		shape         render.FilterShape
+		amount, bezel float64
+	}{
+		{render.DeviceScale{Num: 1, Denom: 1}, even, 6, 9},
+		{render.DeviceScale{Num: 3, Denom: 2}, even, 6, 9},
+		{render.DeviceScale{Num: 1, Denom: 1}, uneven, 8, 40},
+	} {
+		sc := tc.sc
 		w, h := 90*sc.Num/sc.Denom, 60*sc.Num/sc.Denom
 		parity(t, d, w, h, sc, 1, func(cv *render.Canvas, _ int) {
 			cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
 			g := render.Linear(60, stripes...)
 			g.Extend = render.ExtendRepeat
 			cv.PaintGradient(render.Rect{W: 90, H: 60}, render.Corners{}, g)
-			box := render.Rect{X: 10, Y: 8, W: 70, H: 44}
-			area := cv.MapRect(box)
+			area := cv.MapRect(tc.shape.Box)
 			snap := cv.ScratchSnapshot(area)
 			l := cv.ScratchLayer(area)
 			l.Canvas().DrawCanvasDevice(snap.Canvas(), 0, 0)
 			var fl render.Filters
-			fl.Append(render.FilterOp{Kind: render.FilterRefract, Amount: 6, Bezel: 9})
-			render.ApplyFilters(l, area, &fl, render.FilterShape{Box: box, Radii: render.UniformCorners(14)})
+			fl.Append(render.FilterOp{Kind: render.FilterRefract, Amount: tc.amount, Bezel: tc.bezel})
+			render.ApplyFilters(l, area, &fl, tc.shape)
 			cv.DrawLayer(l, area, render.BlendNormal)
 			l.Release()
 			snap.Release()
 		})
 		if d.frame.stats.readbacks != 0 {
-			t.Errorf("refract at %d/%d read back %d times", sc.Num, sc.Denom, d.frame.stats.readbacks)
+			t.Errorf("refract of %v at %d/%d read back %d times", tc.shape.Box, sc.Num, sc.Denom, d.frame.stats.readbacks)
 		}
 	}
 }

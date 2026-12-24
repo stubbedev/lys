@@ -502,11 +502,11 @@ bool refractAt(Prim p, vec2 px, out ivec2 off) {
     precise float nx = boxDistance(px + vec2(0.5, 0.0), p.box, p.radii) - boxDistance(px - vec2(0.5, 0.0), p.box, p.radii);
     precise float ny = boxDistance(px + vec2(0.0, 0.5), p.box, p.radii) - boxDistance(px - vec2(0.0, 0.5), p.box, p.radii);
     precise float norm = sqrt(nx * nx + ny * ny);
-    if (norm == 0.0) {
-        return false;
-    }
     precise float num = p.m0.y * k * k;
     precise float den = floor(norm * 256.0 + 0.5);
+    if (den == 0.0) {
+        return false;
+    }
     precise float ax = floor(nx * num * 65536.0 + 0.5);
     precise float ay = floor(ny * num * 65536.0 + 0.5);
     off = ivec2(roundDiv(int(ax), int(den)), roundDiv(int(ay), int(den)));

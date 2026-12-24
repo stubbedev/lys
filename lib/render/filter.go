@@ -644,13 +644,14 @@ func (p RefractPlan) At(x, y int) (dx, dy int32, ok bool) {
 	nx := BoxDistance(px+0.5, py, p.Box, p.Radii) - BoxDistance(px-0.5, py, p.Box, p.Radii)
 	ny := BoxDistance(px, py+0.5, p.Box, p.Radii) - BoxDistance(px, py-0.5, p.Box, p.Radii)
 	norm := float32(math.Sqrt(float64(float32(nx*nx) + float32(ny*ny))))
-	if norm == 0 {
-		return 0, 0, false
-	}
 	// The displacement nx*num/norm in 1/256 pixels: the products
-	// rounded to integers, divided exactly.
+	// rounded to integers, divided exactly. Where the edges are equally
+	// far the normal is nothing but rounding, and points nowhere.
 	num := float32(float32(p.Disp*k) * k)
 	den := int32(math.Floor(float64(float32(norm*256) + 0.5)))
+	if den == 0 {
+		return 0, 0, false
+	}
 	fix := func(n float32) int32 {
 		return roundDiv(int32(math.Floor(float64(float32(float32(n*num)*65536)+0.5))), den)
 	}

@@ -273,6 +273,27 @@ func TestFilterBlurScalesWithTheDevice(t *testing.T) {
 	}
 }
 
+func TestARefractedPixelEquallyFarFromTwoEdgesStaysPut(t *testing.T) {
+	for _, tc := range []struct {
+		shape FilterShape
+		x, y  int
+	}{
+		{FilterShape{Box: Rect{X: 14, Y: 4, W: 51, H: 43}, Radii: Corners{TopLeft: 21, TopRight: 29, BottomRight: 39, BottomLeft: 38}}, 38, 25},
+		{FilterShape{Box: Rect{X: 31, Y: 11, W: 35, H: 42}, Radii: Corners{TopLeft: 21, TopRight: 36, BottomRight: 33, BottomLeft: 5}}, 48, 32},
+	} {
+		p, ok := RefractPlanOf(tc.shape, 40, 8, DeviceScale{Num: 1, Denom: 1})
+		if !ok {
+			t.Fatalf("%v does not bend", tc.shape)
+		}
+		if dx, dy, ok := p.At(tc.x, tc.y); ok {
+			t.Errorf("%v: the pixel (%d, %d) samples %d, %d off itself, want itself", tc.shape, tc.x, tc.y, dx, dy)
+		}
+		if dx, _, ok := p.At(tc.shape.Box.X, tc.y); !ok || dx >= 0 {
+			t.Errorf("%v: the left rim samples %d off itself, bending %v, want outward", tc.shape, dx, ok)
+		}
+	}
+}
+
 // -lys-refract bends only the bezel: inside the shape within the bezel
 // of its edge pixels sample the backdrop displaced outward; past the
 // bezel and outside the shape they stay as they were (#197).
