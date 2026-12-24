@@ -62,12 +62,13 @@ type Touched struct {
 }
 
 // kinds are the events the index watches for: names changing, and with
-// Touched files written in place.
+// Touched files written in place, once their writer closed them, so a
+// file is read whole and once however many writes made it.
 func (c Config) kinds() []fsd.EventKind {
 	if c.Touched == nil {
 		return []fsd.EventKind{fsd.Create, fsd.Delete}
 	}
-	return []fsd.EventKind{fsd.Create, fsd.Modify, fsd.Delete}
+	return []fsd.EventKind{fsd.Create, fsd.CloseWrite, fsd.Delete}
 }
 
 // checked is c with its defaults, an error when it covers nothing.

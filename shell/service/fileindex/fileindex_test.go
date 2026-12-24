@@ -610,11 +610,14 @@ func TestTouchedHearsTheFirstWalkAndAFileWrittenInPlace(t *testing.T) {
 }
 
 func TestWithoutTouchedAWriteInPlaceIsNoChange(t *testing.T) {
-	if got := (Config{}).kinds(); slices.Contains(got, fsd.Modify) {
+	if got := (Config{}).kinds(); slices.Contains(got, fsd.Modify) || slices.Contains(got, fsd.CloseWrite) {
 		t.Errorf("an index nothing listens to watches writes: kinds %v", got)
 	}
 	got := (Config{Touched: func(Touched) {}}).kinds()
-	if !slices.Contains(got, fsd.Modify) || !slices.Contains(got, fsd.Create) || !slices.Contains(got, fsd.Delete) {
+	if !slices.Contains(got, fsd.CloseWrite) || !slices.Contains(got, fsd.Create) || !slices.Contains(got, fsd.Delete) {
 		t.Errorf("an index Touched listens to misses writes or names: kinds %v", got)
+	}
+	if slices.Contains(got, fsd.Modify) {
+		t.Errorf("an index Touched listens to hears each write, not the file written: kinds %v", got)
 	}
 }
