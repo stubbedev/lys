@@ -96,7 +96,7 @@ func TestAFailedRequestRestartsTheWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := p.warm(t)
-	if _, err := p.Body(ctx, []byte("Content-Type: multipart/mixed\r\n\r\nx")); !errors.Is(err, ErrDamaged) {
+	if _, err := p.Display(ctx, []byte(damaged), nil); !errors.Is(err, ErrDamaged) {
 		t.Fatalf("a damaged message: %v", err)
 	}
 	if got := p.warm(t); got != 0 {
@@ -159,7 +159,7 @@ func TestTheHelperAnswersABatchOfExcerpts(t *testing.T) {
 
 func TestTheHelpersFailuresAreTold(t *testing.T) {
 	p := parser(t, DefaultMemory)
-	_, err := p.Body(context.Background(), []byte("Content-Type: multipart/mixed\r\n\r\nx"))
+	_, err := p.Display(context.Background(), []byte(damaged), nil)
 	if !errors.Is(err, ErrDamaged) {
 		t.Errorf("a damaged message: %v", err)
 	}

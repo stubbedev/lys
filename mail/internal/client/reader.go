@@ -440,7 +440,7 @@ func (r *reader) attach(id int64, list []mailapi.Attachment) {
 	r.files.SetVisible(len(list) > 0)
 	cfg := r.c.cfg
 	for _, a := range list {
-		name := shelf.FileName(a.Name, a.Part)
+		name := shelf.FileName(a.Name, a.Part, a.Type)
 		size := shelllocale.Desktop().ByteSize(uint64(max(a.Size, 0)))
 		row := widget.NewBox(widget.Row, cfg.space(tokens.SpaceXS), 0)
 		label := widget.NewBox(widget.Row, cfg.space(tokens.SpaceXS), 0)
@@ -484,10 +484,10 @@ func (r *reader) fetch(id int64, a mailapi.Attachment, then func(path string)) {
 			return "", err
 		}
 		defer func() { _ = f.Close() }()
-		return onShelf.Attachment(id, a.Part, a.Name, f)
+		return onShelf.Attachment(id, a.Part, shelf.FileName(a.Name, a.Part, a.Type), f)
 	}, func(path string, err error) {
 		if err != nil {
-			r.c.fail(locale.T().Get("mail-attachment-failed", i18n.Str("name", shelf.FileName(a.Name, a.Part))), fmt.Errorf("message %d: %w", id, err))
+			r.c.fail(locale.T().Get("mail-attachment-failed", i18n.Str("name", shelf.FileName(a.Name, a.Part, a.Type))), fmt.Errorf("message %d: %w", id, err))
 			return
 		}
 		then(path)

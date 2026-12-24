@@ -291,7 +291,7 @@ func attached(attachments []mailapi.Attachment) op.Document {
 
 var attachmentFields = op.Fields[mailapi.Attachment]{
 	{Label: "mail-label-part", Value: func(a mailapi.Attachment) op.Value { return op.Text(a.Part) }},
-	{Label: "mail-label-attachment", Value: func(a mailapi.Attachment) op.Value { return op.Text(shelf.FileName(a.Name, a.Part)) }},
+	{Label: "mail-label-attachment", Value: func(a mailapi.Attachment) op.Value { return op.Text(shelf.FileName(a.Name, a.Part, a.Type)) }},
 	{Label: "ctl-label-size", Value: func(a mailapi.Attachment) op.Value { return op.Bytes(uint64(max(a.Size, 0))) }},
 }
 
@@ -477,7 +477,7 @@ func save(on op.Service[mailbox]) op.Operation {
 			chosen, into, err := p.chosen(ctx, m)
 			paths := make([]string, len(chosen))
 			for i, a := range chosen {
-				paths[i] = filepath.Join(into, shelf.FileName(a.Name, a.Part))
+				paths[i] = filepath.Join(into, shelf.FileName(a.Name, a.Part, a.Type))
 			}
 			return op.Files{Changes: paths}, err
 		},
@@ -533,7 +533,7 @@ func saveAttachment(ctx context.Context, m mailbox, message int64, a mailapi.Att
 		return Saved{}, err
 	}
 	defer func() { _ = data.Close() }()
-	out, err := createNew(into, shelf.FileName(a.Name, a.Part))
+	out, err := createNew(into, shelf.FileName(a.Name, a.Part, a.Type))
 	if err != nil {
 		return Saved{}, locale.Wrap(err, "mail-error-save")
 	}

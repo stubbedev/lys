@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/mail/header"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/shelf"
 	"github.com/stubbedev/lys/shell/service/mail"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -58,9 +59,6 @@ type Mail interface {
 	Compose(ctx context.Context, m mail.NewMessage, token string) error
 	ByMessageID(ctx context.Context, messageID string) (int64, error)
 }
-
-// emlExt names a message file Quick Look looks up in lys-mail.
-const emlExt = ".eml"
 
 // messageIcon is a message's icon.
 const messageIcon = symbolic.Mail
@@ -172,7 +170,7 @@ func (m *mailPanel) showFile(path string) {
 	}
 	m.bar.AppendAligned(m.button("quick-look-mail-send", func() { m.sendFile(path) }), false, widget.AlignCenter)
 	m.bar.SetVisible(true)
-	if strings.EqualFold(filepath.Ext(path), emlExt) {
+	if strings.EqualFold(filepath.Ext(path), shelf.MailExtension) {
 		m.findHeld(path)
 	}
 }

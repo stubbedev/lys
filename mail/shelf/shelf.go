@@ -9,9 +9,15 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
-const MaxFileName = 200
+const (
+	MaxFileName = 200
+	// MailExtension is the extension of a message file.
+	MailExtension = ".eml"
+)
 
 type Shelf struct {
 	dir string
@@ -40,7 +46,17 @@ func (s *Shelf) Close() error {
 	return nil
 }
 
-func FileName(name, part string) string {
+// extensions are those of the types mail carries without a file name.
+var extensions = map[string]string{
+	mediatype.Calendar: ".ics", mediatype.GIF: ".gif", mediatype.HTML: ".html", mediatype.JPEG: ".jpg",
+	mediatype.Mail: MailExtension, mediatype.PDF: ".pdf", mediatype.PNG: ".png", mediatype.SVG: ".svg",
+	mediatype.Text: ".txt", mediatype.VCard: ".vcf", mediatype.WebP: ".webp", mediatype.Zip: ".zip",
+}
+
+// FileName is the name the attachment at part of a message is shown and
+// saved under: its own, made safe for a file, or one after its part number
+// and its type, media, when it has none.
+func FileName(name, part, media string) string {
 	name = strings.Map(func(r rune) rune {
 		if r < ' ' || r == 0x7f || r == '/' || r == '\\' || r == utf8.RuneError {
 			return -1
@@ -49,7 +65,7 @@ func FileName(name, part string) string {
 	}, name)
 	name = strings.TrimLeft(strings.TrimSpace(name), ".")
 	if name == "" {
-		return "attachment-" + strings.ReplaceAll(part, ".", "-")
+		return "attachment-" + strings.ReplaceAll(part, ".", "-") + extensions[media]
 	}
 	if len(name) <= MaxFileName {
 		return name
@@ -100,17 +116,17 @@ func (s *Shelf) Discard(path string) error {
 // Message shelves message id, named for subject.
 func (s *Shelf) Message(id int64, subject string, src io.Reader) (string, error) {
 	key := strconv.FormatInt(id, 10)
-	return s.shelve(key, FileName(subject, key)+".eml", src)
+	return s.shelve(key, FileName(subject, key, "")+MailExtension, src)
 }
 
 // Attachment shelves part of message id, named name.
 func (s *Shelf) Attachment(id int64, part, name string, src io.Reader) (string, error) {
-	return s.shelve(strconv.FormatInt(id, 10)+"-"+strings.ReplaceAll(part, ".", "-"), FileName(name, part), src)
+	return s.shelve(strconv.FormatInt(id, 10)+"-"+strings.ReplaceAll(part, ".", "-"), FileName(name, part, ""), src)
 }
 
 // File shelves a file named name.
 func (s *Shelf) File(name string, src io.Reader) (string, error) {
-	return s.shelve("file", FileName(name, "file"), src)
+	return s.shelve("file", FileName(name, "file", ""), src)
 }
 
 // shelve keeps src as name in a folder of its own, kind its prefix, so

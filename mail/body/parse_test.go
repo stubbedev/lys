@@ -84,7 +84,6 @@ func TestParseRefusesWhatItCannotRead(t *testing.T) {
 	}{
 		"too deep":    {deep, ErrTooLarge},
 		"too many":    {many, ErrTooLarge},
-		"no boundary": {"Content-Type: multipart/mixed\r\n\r\nx", ErrDamaged},
 		"huge header": {"X: " + strings.Repeat("a", mailheader.Max) + "\r\n\r\n", ErrTooLarge},
 	} {
 		if _, err := Parse([]byte(tc.raw)); !errors.Is(err, tc.want) {

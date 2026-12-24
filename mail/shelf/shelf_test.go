@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/stubbedev/lys/lib/mediatype"
 )
 
 func TestFileNameKeepsANameAFileCanHaveInsideItsFolder(t *testing.T) {
@@ -22,13 +24,26 @@ func TestFileNameKeepsANameAFileCanHaveInsideItsFolder(t *testing.T) {
 		"caf\xe9.txt":            "caf.txt",
 		strings.Repeat("é", 300): strings.Repeat("é", MaxFileName/2),
 	} {
-		if got := FileName(name, "1.2"); got != want {
+		if got := FileName(name, "1.2", ""); got != want {
 			t.Errorf("FileName(%q) = %q, want %q", name, got, want)
 		}
 	}
-	long := FileName(strings.Repeat("x", 500)+".pdf", "3")
+	long := FileName(strings.Repeat("x", 500)+".pdf", "3", mediatype.PDF)
 	if len(long) > MaxFileName || !strings.HasSuffix(long, ".pdf") || !utf8.ValidString(long) {
 		t.Errorf("a long name became %q (%d bytes)", long, len(long))
+	}
+}
+
+func TestANamelessFileIsNamedAfterItsType(t *testing.T) {
+	for media, want := range map[string]string{
+		mediatype.PNG: "attachment-2.png", mediatype.Mail: "attachment-2.eml", mediatype.Bytes: "attachment-2", "": "attachment-2",
+	} {
+		if got := FileName("", "2", media); got != want {
+			t.Errorf("a nameless %q is called %q, want %q", media, got, want)
+		}
+	}
+	if got := FileName("scan", "2", mediatype.PNG); got != "scan" {
+		t.Errorf("a file called scan became %q", got)
 	}
 }
 

@@ -41,6 +41,9 @@ const hostile = "From: Grace <grace@navy.example>\r\n" +
 	"iVBORw0KGgo=\r\n" +
 	"--r--\r\n"
 
+// damaged is a message whose HTML nests deeper than an HTML parser follows.
+var damaged = "Content-Type: text/html\r\n\r\n" + strings.Repeat("<div>", 600)
+
 type shown struct {
 	header mail.Header
 	html   string
@@ -214,7 +217,7 @@ func TestShowAPlainMessageAsItsText(t *testing.T) {
 	if got := s.header.Get("Subject"); got != "one two" {
 		t.Fatalf("a folded subject reads %q", got)
 	}
-	if _, err := Show([]byte("Content-Type: multipart/mixed\r\n\r\nx"), nil); !errors.Is(err, ErrDamaged) {
+	if _, err := Show([]byte(damaged), nil); !errors.Is(err, ErrDamaged) {
 		t.Fatalf("a damaged message: %v", err)
 	}
 }

@@ -112,7 +112,7 @@ type prepared struct {
 func partsOf(id int64, list []mailapi.Attachment) []*attached {
 	out := make([]*attached, len(list))
 	for i, a := range list {
-		out[i] = &attached{name: shelf.FileName(a.Name, a.Part), size: a.Size, media: a.Type, part: mailapi.Part{Message: id, Part: a.Part}, file: true}
+		out[i] = &attached{name: shelf.FileName(a.Name, a.Part, a.Type), size: a.Size, media: a.Type, part: mailapi.Part{Message: id, Part: a.Part}, file: true}
 	}
 	return out
 }

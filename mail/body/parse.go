@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"mime"
 	"net/textproto"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/net/html"
@@ -71,19 +71,27 @@ type walker struct {
 	skipped     []string
 }
 
-func mediaType(h textproto.MIMEHeader) (string, map[string]string) {
+// typeOf is the type a part declares and its parameters: plain text for one
+// without a type, and for one whose type does not read (RFC 2045 section
+// 5.2), unless that part is a file.
+func typeOf(h textproto.MIMEHeader) structured {
 	v := h.Get("Content-Type")
 	if v == "" {
-		return mediatype.Text, map[string]string{}
+		return structured{value: mediatype.Text}
 	}
-	media, params, err := mime.ParseMediaType(v)
-	if err != nil {
-		return mediatype.Bytes, map[string]string{}
+	t := parseStructured(v)
+	if top, sub, ok := strings.Cut(t.value, "/"); ok && top != "" && sub != "" {
+		return t
 	}
-	return media, params
+	t.value = mediatype.Text
+	if fileName(h, t.params) != "" {
+		t.value = mediatype.Bytes
+	}
+	return t
 }
 
 func utf8Text(charset string, b []byte) []byte {
+	charset = firstToken(charset)
 	if charset != "" && !strings.EqualFold(charset, "utf-8") && !strings.EqualFold(charset, "us-ascii") {
 		if enc, err := htmlindex.Get(charset); err == nil {
 			if out, err := enc.NewDecoder().Bytes(b); err == nil {
@@ -112,8 +120,8 @@ func clip(b []byte, limit int) []byte {
 
 func fileName(h textproto.MIMEHeader, params map[string]string) string {
 	name := params["name"]
-	if _, dp, err := mime.ParseMediaType(h.Get("Content-Disposition")); err == nil && dp["filename"] != "" {
-		name = dp["filename"]
+	if given := parseStructured(h.Get("Content-Disposition")).params["filename"]; given != "" {
+		name = given
 	}
 	if decoded, err := envelope.NewWordDecoder().DecodeHeader(name); err == nil {
 		name = decoded
@@ -122,8 +130,7 @@ func fileName(h textproto.MIMEHeader, params map[string]string) string {
 }
 
 func isAttachment(h textproto.MIMEHeader) bool {
-	disp, _, err := mime.ParseMediaType(h.Get("Content-Disposition"))
-	return err == nil && disp == "attachment"
+	return parseStructured(h.Get("Content-Disposition")).value == "attachment"
 }
 
 func (w *walker) walk(h textproto.MIMEHeader, body []byte, part string, depth int) error {
@@ -134,10 +141,16 @@ func (w *walker) walk(h textproto.MIMEHeader, body []byte, part string, depth in
 	if depth > maxDepth {
 		return fmt.Errorf("%w: parts nested deeper than %d", ErrTooLarge, maxDepth)
 	}
-	media, params := mediaType(h)
-	if strings.HasPrefix(media, "multipart/") {
-		return w.multipart(params["boundary"], body, part, depth)
+	declared := typeOf(h)
+	if strings.HasPrefix(declared.value, "multipart/") {
+		return w.multipart(declared.params["boundary"], body, part, depth)
 	}
+	return w.leaf(h, declared, body, part)
+}
+
+// leaf takes in a part that holds no others.
+func (w *walker) leaf(h textproto.MIMEHeader, declared structured, body []byte, part string) error {
+	media, params := declared.value, declared.params
 	decoded := transferDecoded(h.Get("Content-Transfer-Encoding"), body)
 	if w.want != nil && part == *w.want {
 		w.found, w.located = decoded, true
@@ -164,29 +177,61 @@ func child(part string, i int) string {
 	return fmt.Sprintf("%s.%d", part, i)
 }
 
+// multipart takes in the parts of body between the lines of boundary. Where
+// no line of it is there, the first line that looks like a delimiter and
+// comes again stands in for it, and a body with none is shown as it is.
 func (w *walker) multipart(boundary string, body []byte, part string, depth int) error {
-	if boundary == "" {
-		return fmt.Errorf("%w: a multipart part without a boundary", ErrDamaged)
+	if boundary != "" {
+		if n, err := w.split(boundary, body, part, depth); n > 0 || err != nil || w.truncated {
+			return err
+		}
 	}
-	i := 0
+	if found, ok := recurringDelimiter(body); ok && found != boundary {
+		_, err := w.split(found, body, part, depth)
+		return err
+	}
+	return w.leaf(nil, structured{value: mediatype.Text}, body, part)
+}
+
+// split takes in the parts of body and reports how many there are.
+func (w *walker) split(boundary string, body []byte, part string, depth int) (n int, err error) {
 	for p, cut := range mailpart.Split(body, boundary) {
 		if errors.Is(cut, mailheader.ErrTooLarge) {
 			w.truncated = true
-			return nil
+			return n, nil
 		}
-		i++
+		n++
 		w.skipped = append(w.skipped, p.Header.Skipped...)
-		if err := w.walk(p.Header.Fields, p.Body, child(part, i), depth+1); err != nil {
-			return err
+		if err := w.walk(p.Header.Fields, p.Body, child(part, n), depth+1); err != nil {
+			return n, err
 		}
 		if cut != nil {
 			w.truncated = true
 		}
 		if w.truncated {
-			return nil
+			return n, nil
 		}
 	}
-	return nil
+	return n, nil
+}
+
+// recurringDelimiter is the boundary of the first line of body to come a
+// second time that could be a delimiter: two dashes and what is more than a
+// rule, a letter or a digit among it.
+func recurringDelimiter(body []byte) (string, bool) {
+	seen := map[string]bool{}
+	for line := range bytes.Lines(body) {
+		boundary, ok := bytes.CutPrefix(bytes.TrimRight(line, " \t\r\n"), []byte("--"))
+		if !ok || !bytes.ContainsFunc(boundary, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
+			continue
+		}
+		name := string(bytes.TrimSuffix(boundary, []byte("--")))
+		if seen[name] {
+			return name, true
+		}
+		seen[name] = true
+	}
+	return "", false
 }
 
 func walk(raw []byte, want *string) (*walker, textproto.MIMEHeader, error) {

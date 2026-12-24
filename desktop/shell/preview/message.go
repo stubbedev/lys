@@ -105,7 +105,7 @@ func landMessage(v *View, c Content, _ string) bool {
 	v.mail.page.SetOffset(0, 0)
 	from := v.path
 	for _, a := range c.message.Attachments {
-		name, part := shelf.FileName(a.Name, a.Part), a.Part
+		name, part := shelf.FileName(a.Name, a.Part, a.Type), a.Part
 		v.mail.files.AppendAligned(AttachmentButton(v.cfg.Font, name, a.Size, func() {
 			v.openAttachment(name, func() ([]byte, error) { return messageAttachment(from, part) }, v.mail.say)
 		}), false, widget.AlignCenter)

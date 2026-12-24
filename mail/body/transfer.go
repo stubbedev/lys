@@ -123,7 +123,7 @@ func quotedPrintableDecoded(b []byte) []byte {
 		ending := line[len(text):]
 		text = bytes.TrimRight(text, " \t")
 		text, soft := bytes.CutSuffix(text, []byte("="))
-		out = appendOctets(out, text)
+		out = appendOctets(out, text, '=')
 		if !soft {
 			out = append(out, ending...)
 		}
@@ -131,9 +131,11 @@ func quotedPrintableDecoded(b []byte) []byte {
 	return out
 }
 
-func appendOctets(out, text []byte) []byte {
+// appendOctets appends text to out, each octet that mark and two
+// hexadecimal digits write as that octet, and a mark without them as it is.
+func appendOctets(out, text []byte, mark byte) []byte {
 	for {
-		i := bytes.IndexByte(text, '=')
+		i := bytes.IndexByte(text, mark)
 		if i < 0 {
 			return append(out, text...)
 		}
@@ -142,7 +144,7 @@ func appendOctets(out, text []byte) []byte {
 			out, text = append(out, c), text[i+3:]
 			continue
 		}
-		out, text = append(out, '='), text[i+1:]
+		out, text = append(out, mark), text[i+1:]
 	}
 }
 
