@@ -179,22 +179,23 @@ func New[S, P, R any](service Service[S], spec Spec[S, P, R]) Operation {
 	if spec.WaitsForUser {
 		timeout = 0
 	}
+	params, confirm, changes, run, view := spec.Params, spec.Confirm, spec.Changes, spec.Run, spec.View
 	return Operation{
 		Verb: spec.Verb, Summary: spec.Summary, Help: spec.Help, Examples: spec.Examples,
 		Effect: spec.Effect, Confirms: spec.Confirm != nil, ChangesFiles: spec.Changes != nil, Public: spec.Public, Limited: service.limited, Returns: reflect.TypeFor[R](),
 		call: func() *Call {
-			values, call := bind(service, spec.Params)
+			values, call := bind(service, params)
 			call.timeout = timeout
-			if spec.Confirm != nil {
-				call.question = func() string { return spec.Confirm(*values) }
+			if confirm != nil {
+				call.question = func() string { return confirm(*values) }
 			}
-			if spec.Changes != nil {
+			if changes != nil {
 				call.changes = func(ctx context.Context) ([]string, error) {
 					client, err := service.dial(ctx)
 					if err != nil {
 						return nil, err
 					}
-					return spec.Changes(ctx, client, *values)
+					return changes(ctx, client, *values)
 				}
 			}
 			call.run = func(ctx context.Context) (Result, error) {
@@ -202,11 +203,11 @@ func New[S, P, R any](service Service[S], spec Spec[S, P, R]) Operation {
 				if err != nil {
 					return Result{}, err
 				}
-				result, err := spec.Run(ctx, client, *values)
+				result, err := run(ctx, client, *values)
 				if err != nil {
 					return Result{}, service.explain(err)
 				}
-				return resultOf(result, spec.View), nil
+				return resultOf(result, view), nil
 			}
 			return call
 		},
