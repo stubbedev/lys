@@ -228,7 +228,7 @@ func newDock(ctx ModuleContext, cfg config.DockConfig, output *app.Output, after
 		zoom:    dockview.ZoomOf(cfg, ctx.Config),
 		entries: map[string]*dockEntry{},
 		launch: func(app taskApp, failed func(error)) {
-			launchApp(app, engine.AppContext(ctx.Spawner, engine.FindTerminal(ctx.Config.Launcher.Terminal, ctx.Getenv), ""), failed)
+			launchApp(ctx, app, engine.AppContext(ctx.Spawner, engine.FindTerminal(ctx.Config.Launcher.Terminal, ctx.Getenv), ""), failed)
 		},
 	}
 	d.panel = &arrangedBox{Box: dockview.NewPanel(cfg, ctx.Config), arranged: d.arranged}
@@ -426,14 +426,15 @@ func (d *dock) focusRefusal(app taskApp) (string, bool) {
 	return search.FocusRefusal(d.ctx.Focus, d.ctx.Clock.Now(), &app.entry)
 }
 
-// launchApp starts an app from its desktop entry off the loop, a
-// Terminal=true one inside the launcher's terminal.
-func launchApp(app taskApp, ctx desktopentry.LaunchContext, failed func(error)) {
-	go func() {
-		if err := app.entry.Launch(ctx); err != nil {
+// launchApp starts an app from its desktop entry off the loop, as work of
+// the module's generation, a Terminal=true one inside the launcher's
+// terminal.
+func launchApp(ctx ModuleContext, app taskApp, launch desktopentry.LaunchContext, failed func(error)) {
+	mountOffLoop(ctx, func() {
+		if err := app.entry.Launch(launch); err != nil {
 			failed(fmt.Errorf("launch %s: %w", app.entry.ID, err))
 		}
-	}()
+	})
 }
 
 // arranged takes the size of the panel just laid out, when it rests,
