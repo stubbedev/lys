@@ -173,8 +173,8 @@ func TestAVisibleImageOutsideTheDamageKeepsItsTexture(t *testing.T) {
 		t.Helper()
 		rec.ResetRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 		prev := rec.PushClipDevice(clip)
-		rec.DrawImage(img, 0, 0)
 		rec.FillRectDevice(clip, render.RGBA(16, 32, 48, 255))
+		rec.DrawImage(img, 0, 0)
 		rec.PopClip(prev)
 		if err := d.Render(rec.Recording(), tg); err != nil {
 			t.Fatal(err)

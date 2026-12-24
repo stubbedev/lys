@@ -37,9 +37,8 @@ type List struct {
 	// waits for; ended marks a List End ended.
 	pending *recording
 	ended   bool
-	// scratchLayers is whether a recording made a scratch layer, whose
-	// calls cull trims to what is read of it, once: culled.
-	scratchLayers, culled bool
+	// culled marks a List cull has dropped the hidden calls of.
+	culled bool
 }
 
 // State is the canvas state a recorded call ran under. Layer is the
@@ -263,7 +262,7 @@ func (c *Canvas) ResetRecorder(width, height int, scale DeviceScale) *Canvas {
 
 // resetRecording empties c's List and gives c the size and scale.
 func (c *Canvas) resetRecording(width, height int, scale DeviceScale) {
-	c.rec.ended, c.rec.scratchLayers, c.rec.culled = false, false, false
+	c.rec.ended, c.rec.culled = false, false
 	c.rec.ops, c.rec.stops = c.rec.ops[:0], c.rec.stops[:0]
 	clear(c.rec.args)
 	clear(c.rec.glyphs)
@@ -381,7 +380,6 @@ func (c *Canvas) recordScratchLayer(region Rect) *Layer {
 		l = newRecordedLayer()
 	}
 	l.scratch = true
-	c.rec.scratchLayers = true
 	return c.recordInto(l, region, opScratch)
 }
 
@@ -410,7 +408,9 @@ func (l *Layer) Backing() Backing { return l.backing }
 // nothing.
 func (l *Layer) SetBacking(b Backing) { l.backing = b }
 
-// Play hands l's calls to p in recorded order.
+// Play hands l's calls to p in recorded order, without those nothing shows
+// of: what a later opaque fill covers, and what is drawn on a scratch layer
+// where nothing reads it.
 func (l *List) Play(p Player) {
 	if l.ended {
 		panic("render: Play of an ended List")

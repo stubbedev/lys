@@ -80,6 +80,11 @@ one drawing routine serves both renderers:
   the over-blends that made the pixel: what a GPU frame of the list is held
   to (below).
 
+Playing a list leaves out calls that would not show: those a later opaque
+fill covers, unless something reads the canvas in between (a snapshot, a
+filter, a blend mode, a layer drawn or masked), and those on a scratch layer
+where nothing reads it.
+
 A list references its inputs without copying them; play it within the frame
 that recorded it.
 

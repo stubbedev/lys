@@ -38,6 +38,17 @@ func centersWithin(b, in [4]float32) Rect {
 	return Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 }
 
+// largestIn is the most any one of s's rects covers of r.
+func (s Solid) largestIn(r Rect) Rect {
+	var most Rect
+	for _, in := range [3]Rect{s.Wide, s.Square, s.Tall} {
+		if in = in.Intersect(r); in.pixels() > most.pixels() {
+			most = in
+		}
+	}
+	return most
+}
+
 // shifted is s moved by (dx, dy).
 func (s Solid) shifted(dx, dy int) Solid {
 	return Solid{Wide: s.Wide.Shifted(dx, dy), Square: s.Square.Shifted(dx, dy), Tall: s.Tall.Shifted(dx, dy)}

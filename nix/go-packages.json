@@ -7255,6 +7255,7 @@
   "lib/gputest": {
     "imports": [
       "lib/gpu/vkenv",
+      "lib/render",
       "lib/third_party/vk",
       "lib/xdg"
     ],
@@ -7263,6 +7264,7 @@
       "fmt",
       "image",
       "image/color",
+      "math/rand/v2",
       "os",
       "path/filepath",
       "slices",
@@ -9244,6 +9246,7 @@
     "testImports": [
       "lib/clib",
       "lib/golden",
+      "lib/gputest",
       "lib/inter",
       "lib/render/fonttest",
       "lib/testbuild",

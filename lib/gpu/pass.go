@@ -637,7 +637,7 @@ func (p *Pass) submit() error {
 	if len(p.ops) == 0 && len(p.carries) == 0 {
 		return nil
 	}
-	p.ops = occlude(p.ops, p.hides, func(*passOp) reach { return writesSurface })
+	p.dropHidden()
 	return d.batchPassCommands(p.record)
 }
 
@@ -777,6 +777,16 @@ func (p *Pass) overwritten() bool {
 		area += r.Dx() * r.Dy()
 	}
 	return area == bounds.Dx()*bounds.Dy() && p.hides(&p.ops[0])
+}
+
+// dropHidden drops the ops before the last that paints over all of them.
+func (p *Pass) dropHidden() {
+	for i := range slices.Backward(p.ops) {
+		if p.hides(&p.ops[i]) {
+			p.ops = slices.Delete(p.ops, 0, i)
+			return
+		}
+	}
 }
 
 func (p *Pass) hides(op *passOp) bool {

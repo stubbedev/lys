@@ -277,9 +277,10 @@ func (c *Canvas) PopAlpha(prev float64) {
 // rescaleAlpha re-derives the uint8 blend factor from the opacity
 // product: round-half-up to [0, 255], so two pushes of 0.5 and one push
 // of 0.25 produce the identical factor and identical pixels.
-func (c *Canvas) rescaleAlpha() {
-	c.alphaScale = uint8(min(255, max(0, math.Round(c.alpha*255))))
-}
+func (c *Canvas) rescaleAlpha() { c.alphaScale = alphaByte(c.alpha) }
+
+// alphaByte is the opacity alpha as the factor blends scale by.
+func alphaByte(alpha float64) uint8 { return uint8(min(255, max(0, math.Round(alpha*255)))) }
 
 // blend writes src over the pixel at (x, y). It is the single
 // source-over write site: every blending primitive - fill, rounded

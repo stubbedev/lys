@@ -61,11 +61,20 @@ func filterRegion(need, region Rect, reach, align int) Rect {
 	return Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 }
 
+// cull drops the calls nothing shows of, once, before l first plays: those
+// drawing where a later one fills the same canvas (opaques), unless a call
+// between them reads the canvas there, and those drawing outside what is
+// read of a scratch layer, whose other calls it trims to what is.
+//
+// Every call that takes pixels from a canvas, other than by blending over
+// the ones it draws onto, reads it (opaques.expose), one that rewrites a
+// canvas from what it held included.
 func (l *List) cull() {
-	if l.culled || !l.scratchLayers {
+	if l.culled {
 		return
 	}
 	l.culled = true
+	var later opaques
 	for i := len(l.ops) - 1; i >= 0; i-- {
 		o := &l.ops[i]
 		on, a := l.states[o.state].layer, l.argsOf(o)
@@ -74,7 +83,9 @@ func (l *List) cull() {
 		case opClear, opFill, opRetained, opRoundedRect, opLine, opShadow, opImage, opImageCover, opImageDevice,
 			opImageRect, opImageMapped, opIcon, opArc, opBoxShadow, opGrain, opBorder, opRRect, opGradient,
 			opGradientTiles, opImageTiles, opPath, opGlyph:
-			l.cullDraw(o, on)
+			if l.cullDraw(o, on, &later); !o.skip {
+				later.add(on, l.opaque(o))
+			}
 		case opRelease:
 			a.layer.needing, a.layer.need = true, Rect{}
 		case opLayer:
@@ -84,47 +95,62 @@ func (l *List) cull() {
 		case opSnapshot:
 			a.r = a.r.Intersect(a.layer.wanted())
 			o.skip = a.r.Empty()
-			on.want(a.r)
+			later.read(on, a.r)
 		case opComposite, opProjective:
-			o.bounds = o.bounds.Intersect(on.wanted())
-			o.skip = o.bounds.Empty()
-			if !o.skip {
-				a.layer.want(a.r.Intersect(a.layer.cv.Rect()))
+			if o.cullTo(on, &later); !o.skip {
+				later.read(a.layer, a.r.Intersect(a.layer.cv.Rect()))
 			}
-		case opLayerAt, opDrawLayer:
-			o.bounds = o.bounds.Intersect(on.wanted())
-			o.skip = o.bounds.Empty()
-			a.layer.want(o.bounds)
+		case opLayerAt:
+			if o.cullTo(on, &later); !o.skip {
+				later.read(a.layer, o.bounds.Shifted(-a.i[0], -a.i[1]))
+			}
+		case opDrawLayer:
+			if o.cullTo(on, &later); !o.skip {
+				later.read(a.layer, o.bounds)
+				if a.mode != BlendNormal {
+					later.read(on, o.bounds)
+				}
+			}
 		case opCrossFadeOver:
-			o.bounds = o.bounds.Intersect(on.wanted())
-			o.skip = o.bounds.Empty()
-			a.layer.want(o.bounds)
-			a.other.want(o.bounds)
+			if o.cullTo(on, &later); !o.skip {
+				later.read(a.layer, o.bounds)
+				later.read(a.other, o.bounds)
+			}
 		case opCrossFade, opMaskLayer:
 			a.r = a.r.Intersect(a.layer.wanted())
 			o.skip = a.r.Empty()
-			a.other.want(a.r)
+			later.read(a.layer, a.r)
+			later.read(a.other, a.r)
 		case opPathMask:
 			a.r = a.r.Intersect(a.layer.wanted())
 			o.skip = a.r.Empty()
+			later.read(a.layer, a.r)
 		case opFilters:
 			region := a.r.Intersect(a.layer.cv.Rect())
 			reach, align := a.filt.reach(a.layer.cv.scale)
 			a.r = filterRegion(a.layer.wanted(), region, reach, align)
 			o.skip = a.r.Empty()
-			a.layer.want(a.r)
+			later.read(a.layer, a.r)
 		}
 	}
 }
 
-// cullDraw trims a drawing call on layer on to what is read of it, its clip
-// with it: the clip narrows in a state of its own.
-func (l *List) cullDraw(o *op, on *Layer) {
-	need := on.wanted()
-	o.bounds = o.bounds.Intersect(need)
-	o.skip = o.bounds.Empty()
+// cullTo trims what the call o draws on on's canvas to what is read of it
+// and skips it when nothing is left, or when later fills over all that is.
+func (o *op) cullTo(on *Layer, later *opaques) {
+	o.bounds = o.bounds.Intersect(on.wanted())
+	o.skip = o.bounds.Empty() || later.hide(on, o.bounds)
+}
+
+// cullDraw is cullTo for a drawing call, which its clip trims as well: the
+// clip narrows in a state of its own.
+func (l *List) cullDraw(o *op, on *Layer, later *opaques) {
+	o.cullTo(on, later)
+	if o.skip || on == nil || !on.needing {
+		return
+	}
 	st := l.states[o.state]
-	if clip := st.clip.Intersect(need); clip != st.clip {
+	if clip := st.clip.Intersect(on.need); clip != st.clip {
 		st.clip = clip
 		l.states = append(l.states, st)
 		o.state = index(len(l.states) - 1)

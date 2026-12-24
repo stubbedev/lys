@@ -44,7 +44,6 @@ type step struct {
 	// pixels is how many the draw's prims cover of dst, overlaps counted
 	// each time.
 	pixels int
-	covers bool
 	// reads is the part of tex and tex2 the draws sample, when
 	// readsKnown; otherwise they may sample anywhere.
 	reads      image.Rectangle
@@ -214,9 +213,9 @@ func (d *Device) render(l *render.List, t *Target, fence fencing, carry []Carry)
 }
 
 // frameStats is what a frame drew how: its primitives, those its draws
-// recorded once the hidden were dropped, the segments it submitted in,
-// its readbacks, the image textures and atlas masks it uploaded, and the
-// pixels of CPU sprites, in all and, debugging, per call.
+// recorded, the segments it submitted in, its readbacks, the image textures
+// and atlas masks it uploaded, and the pixels of CPU sprites, in all and,
+// debugging, per call.
 type frameStats struct {
 	prims, drawn, segments, readbacks, textureUploads, imageBytes, maskBytes, carryBarriers, spritePixels int
 	// shadedPixels is the pixels of the surfaces drawn into that the drawn
@@ -230,8 +229,9 @@ type frameStats struct {
 }
 
 // FrameStats is the work the last Render did for a frame: the
-// primitives it was handed and those its draws recorded once the hidden
-// were dropped, the instanced draw calls, render passes, pipeline binds
+// primitives the calls List.Play handed it came to, without those it
+// dropped as hidden, and those its draws recorded, the masks layers held to
+// the end included; the instanced draw calls, render passes, pipeline binds
 // and texture descriptor binds they took, the submission segments, the
 // readbacks, the image textures and atlas masks uploaded and their
 // bytes, the device memory allocations, and the pixels the CPU
@@ -413,8 +413,7 @@ func (f *frame) drawRounded(dst *surface, round render.RoundedClip, tex, tex2 *s
 		return
 	}
 	f.prims = append(f.prims, p)
-	covers := dst == &f.target.s && !round.Active() && p.covers(pp, dst.w, dst.h)
-	if n := len(f.steps); n > 0 && !covers {
+	if n := len(f.steps); n > 0 {
 		last := &f.steps[n-1]
 		if last.kind == stepDraw && last.dst == dst && last.at == dst.origin && last.pipe == pp && last.round == round && kindsJoin(last.only, p.info[0]) && samplesJoin(last.tex, last.texAt, tex) && samplesJoin(last.tex2, last.tex2At, tex2) {
 			last.texAt, last.tex2At = originOr(last.tex, last.texAt, tex), originOr(last.tex2, last.tex2At, tex2)
@@ -429,7 +428,7 @@ func (f *frame) drawRounded(dst *surface, round render.RoundedClip, tex, tex2 *s
 			return
 		}
 	}
-	f.steps = append(f.steps, step{kind: stepDraw, dst: dst, round: round, tex: tex, tex2: tex2, pipe: pp, only: p.info[0], first: count(f.prims) - 1, count: 1, region: area, pixels: pixels, covers: covers, reads: reads, readsKnown: known, at: dst.origin, texAt: originOr(nil, image.Point{}, tex), tex2At: originOr(nil, image.Point{}, tex2)})
+	f.steps = append(f.steps, step{kind: stepDraw, dst: dst, round: round, tex: tex, tex2: tex2, pipe: pp, only: p.info[0], first: count(f.prims) - 1, count: 1, region: area, pixels: pixels, reads: reads, readsKnown: known, at: dst.origin, texAt: originOr(nil, image.Point{}, tex), tex2At: originOr(nil, image.Point{}, tex2)})
 }
 
 // kindsJoin reports whether a prim of kind joins a draw of only (kindAny
@@ -464,17 +463,6 @@ func originOr(a *surface, aAt image.Point, b *surface) image.Point {
 // samples tells the next draw the part of its textures it samples, so
 // the schedule may move a write elsewhere in them past it.
 func (f *frame) samples(r image.Rectangle) { f.sampled, f.sampledKnown = r, true }
-
-func (f *frame) targetReach(st *step) reach {
-	t := &f.target.s
-	switch {
-	case st.src == t, st.tex == t, st.tex2 == t, st.kind == stepDownload && st.dst == t:
-		return readsSurface
-	case st.dst == t:
-		return writesSurface
-	}
-	return elsewhere
-}
 
 // samplesJoin reports whether draws sampling a, standing at aAt, and b
 // can share a binding: nil is a kind of primitive that reads no texture.
@@ -701,7 +689,6 @@ func (f *frame) flushFinal() error {
 // it read handed to its submission.
 func (f *frame) submit(record func(cb vk.CommandBuffer), sub submission) error {
 	d, fb := f.d, f.d.current
-	f.steps = occlude(f.steps, func(st *step) bool { return st.covers }, f.targetReach)
 	if err := d.fitReadback(f.downloads); err != nil {
 		return err
 	}

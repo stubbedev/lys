@@ -179,7 +179,7 @@ func TestListBoundsHoldEveryPixel(t *testing.T) {
 					target = rasterOf(on).cv
 				}
 				before := bytes.Clone(target.data)
-				(&List{ops: l.ops[i : i+1], states: l.states, args: l.args, glyphs: l.glyphs}).Play(rasterPlayer{dst: dst})
+				(&List{ops: l.ops[i : i+1], states: l.states, args: l.args, glyphs: l.glyphs, culled: true}).Play(rasterPlayer{dst: dst})
 				if !o.kind.draws() && o.kind != opComposite && o.kind != opProjective && o.kind != opDrawLayer && o.kind != opCrossFadeOver {
 					continue
 				}

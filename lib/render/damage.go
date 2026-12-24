@@ -23,6 +23,9 @@ func (r Rect) Empty() bool {
 	return r.W <= 0 || r.H <= 0
 }
 
+// pixels is how many pixels r covers.
+func (r Rect) pixels() int { return max(r.W, 0) * max(r.H, 0) }
+
 // Contains reports whether the pixel (x, y) lies inside r. Empty rects
 // contain nothing.
 func (r Rect) Contains(x, y int) bool {
