@@ -93,13 +93,9 @@ func newFontSet(host *Fonts) *fontSet {
 // order, then the default fallbacks.
 type fontChain struct {
 	faces []*FontFace
-	chain *onefont.FallbackChain
-	// primary is the first available face (CSS Fonts 4 section 5.1);
-	// primaryIdx is its index in the chain and nlist the number of leading
-	// entries that came from the author's list (or the language's standard font).
-	primary    *FontFace
-	primaryIdx int
-	nlist      int
+	chain *clusterFonts
+	// primary is the first available face (CSS Fonts 4 section 5.1).
+	primary *FontFace
 	// adj is the style's font-size-adjust, which sizeFor applies per face.
 	adj FontSizeAdjust
 	// set is the font set the chain belongs to; it knows the device pixel
@@ -508,9 +504,7 @@ func (s *fontSet) build(st *Style) (*fontChain, bool) {
 		c.faces = append(c.faces, e.ff)
 		fonts[i] = e.font
 	}
-	// Emoji sequences take the first colour font that covers them, as in
-	// browsers.
-	c.chain = onefont.NewFallbackChain(fonts...).WithEmojiPresentation()
+	c.chain = &clusterFonts{faces: c.faces, fonts: fonts}
 	// The first available font (CSS Fonts 4 section 5.1): the first listed
 	// family whose face covers U+0020.
 	for _, e := range ents {
@@ -528,15 +522,6 @@ func (s *fontSet) build(st *Style) (*fontChain, bool) {
 		}
 		if c.primary == nil {
 			c.primary = ents[0].ff
-		}
-	}
-	foundPrimary := false
-	for i, e := range ents {
-		if e.list {
-			c.nlist = i + 1
-		}
-		if e.ff == c.primary && !foundPrimary {
-			c.primaryIdx, foundPrimary = i, true
 		}
 	}
 	return c, sized
@@ -781,7 +766,7 @@ func hasLangPrefix(tag, p string) bool {
 // anyCovers reports whether some face in the chain has a glyph for r.
 func (c *fontChain) anyCovers(r rune) bool {
 	for i := 0; i < c.chain.Len(); i++ {
-		if c.chain.Font(i).GlyphIndex(r) != 0 {
+		if c.chain.Covers(i, r) {
 			return true
 		}
 	}
@@ -793,10 +778,9 @@ func (c *fontChain) anyCovers(r rune) bool {
 // space, and a primary face without one does not make it zero or a missing
 // glyph's width (CSS Text 3 section 4.2).
 func (c *fontChain) spaceAdvanceOf(size float64) (float64, bool) {
-	for i := 0; i < c.chain.Len() && i < len(c.faces); i++ {
-		if g := c.chain.Font(i).GlyphIndex(' '); g != 0 {
-			f := c.faces[i]
-			return float64(c.chain.Font(i).Advance(g)) * f.scale(c.sizeFor(f, size)), true
+	for i, f := range c.faces {
+		if g := c.chain.fonts[i].GlyphIndex(' '); g != 0 {
+			return float64(c.chain.fonts[i].Advance(g)) * f.scale(c.sizeFor(f, size)), true
 		}
 	}
 	return 0, false

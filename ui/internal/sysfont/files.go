@@ -2,11 +2,13 @@ package sysfont
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
 
 	"github.com/stubbedev/lys/lib/assetfile"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/fontscan"
 )
@@ -88,26 +90,41 @@ func (s *store) familyFaces(family string) ([]Face, error) {
 	return s.installedFaces(family), nil
 }
 
-// FallbackFace is a face with a glyph for r, picked as Fallback picks one,
-// and false when no face has one.
-func FallbackFace(r rune) (Face, bool, error) { return system.coveringFace(r) }
+// FallbackFace is a face that draws cluster, one grapheme cluster: with a
+// glyph for every character of it where an installed face has them, else for
+// its first, and false when none has. It is picked in the order Fallback
+// picks faces in.
+func FallbackFace(cluster string) (Face, bool, error) { return system.coveringFace(cluster) }
 
-func (s *store) coveringFace(r rune) (Face, bool, error) {
+func (s *store) coveringFace(cluster string) (Face, bool, error) {
+	rs := []rune(cluster)
+	if len(rs) == 0 {
+		return Face{}, false, errors.New("sysfont: a fallback for an empty cluster")
+	}
 	fm, err := s.fontmap(context.Background())
 	if err != nil {
 		return Face{}, false, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	face := resolveRune(fm, fallbackFamilies, r, regAspect)
+	face := clusterFace(fm, fallbackFamilies, rs)
 	if face == nil {
-		return Face{}, false, nil
-	}
-	if _, ok := face.NominalGlyph(r); !ok {
 		return Face{}, false, nil
 	}
 	_, aspect := fm.FontMetadata(face.Font)
 	return Face{loc: fm.FontLocation(face.Font), aspect: aspect}, true, nil
+}
+
+// clusterFace is the first face, of families and then of any in fm, that has a
+// glyph for every character of cluster, as it is written or composed, else for
+// its first character, and nil when none has. Caller holds the store's mu.
+func clusterFace(fm *fontscan.FontMap, families []string, cluster []rune) *font.Face {
+	setQuery(fm, families, cluster[0], regAspect)
+	written, composed := render.ClusterGlyphs(cluster), render.ClusterGlyphs(render.ComposedCluster(cluster))
+	if face := fm.ResolveFaceForAny(written, composed); face != nil {
+		return face
+	}
+	return fm.ResolveFaceForAny(cluster[:1])
 }
 
 var generics = []string{fontscan.SansSerif, fontscan.Serif, fontscan.Monospace}

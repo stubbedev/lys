@@ -577,10 +577,15 @@ func (fm *FontMap) buildCandidates() {
 
 // returns nil if not candidates supports the rune `r`
 func (fm *FontMap) resolveForRune(candidates []int, r rune) *font.Face {
+	return fm.resolveForAny(candidates, []rune{r})
+}
+
+// returns nil if no candidate supports every rune of one of `texts`
+func (fm *FontMap) resolveForAny(candidates []int, texts ...[]rune) *font.Face {
 	for _, footprintIndex := range candidates {
 		fm.realize(footprintIndex)
 		// check the coverage
-		if fp := fm.database[footprintIndex]; fp.Runes.Contains(r) {
+		if fp := fm.database[footprintIndex]; slices.ContainsFunc(texts, fp.Runes.containsAll) {
 			// try to use the font
 			face, err := fm.loadFont(fp)
 			if err != nil { // very unlikely; try another family
@@ -691,6 +696,20 @@ func (fm *FontMap) ResolveFace(r rune) (face *font.Face) {
 	// and AddFont also check for valid font files, meaning that
 	// a valid FontMap should always contain a valid face,
 	// and we should never return a nil face.
+}
+
+// ResolveFaceForAny is [ResolveFace] for a grapheme cluster, given as the
+// texts it can be drawn as: the first face, in the order that tries them,
+// with a glyph for every rune of one of them. It returns nil, not an
+// arbitrary face, when there is none.
+func (fm *FontMap) ResolveFaceForAny(texts ...[]rune) *font.Face {
+	fm.buildCandidates()
+	for _, candidates := range [...][]int{fm.candidates.withoutFallback, fm.candidates.withFallback, fm.candidates.manual, fm.scriptMap[fm.script]} {
+		if face := fm.resolveForAny(candidates, texts...); face != nil {
+			return face
+		}
+	}
+	return nil
 }
 
 // ResolveForLang returns the first face supporting the given language

@@ -80,6 +80,7 @@ type FontFace struct {
 	oMin, oMax float64 // oblique angle range in degrees
 	ranges     []uniRange
 	fallback   bool // chosen by character only, never by name
+	colored    bool // has colour glyphs, as an emoji font has
 	optional   bool // from an opt-in package
 	webFont    bool // from an @font-face rule
 	varAxes    []onefont.Axis
@@ -128,12 +129,12 @@ type Fonts struct {
 	gen      int
 
 	// sys is the host's provider of installed fonts; sysFam holds what it
-	// gave per family (nil for none), sysAsked the characters it was asked
-	// about and sysFB the faces it gave for them.
+	// gave per family (nil for none), sysAsked the grapheme clusters it was
+	// asked about and sysFB the faces it gave for them.
 	sys      SystemFonts
 	sysFam   map[string][]*FontFace
-	sysAsked map[rune]bool
-	sysFB    []*FontFace
+	sysAsked map[string]bool
+	sysFB    faceList
 }
 
 // MaxFontFaces is the most faces a [Fonts] takes; [Fonts.Add] and friends
@@ -292,6 +293,7 @@ func newFontFace(face *onefont.Face, file sfntFile, o FaceOptions) *FontFace {
 		ff.oMin, ff.oMax = a, a
 	}
 	ff.varAxes = face.Axes()
+	ff.colored = hasColorGlyphs(face)
 	ff.sync()
 	return ff
 }

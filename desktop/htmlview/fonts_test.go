@@ -29,7 +29,7 @@ func (a *askedFiles) Family(name string) ([]fontfiles.Face, error) {
 	return htmlviewtest.Geist{}.Family(htmlviewtest.Family)
 }
 
-func (a *askedFiles) Fallback(rune) (fontfiles.Face, bool, error) {
+func (a *askedFiles) Fallback(string) (fontfiles.Face, bool, error) {
 	return fontfiles.Face{}, false, nil
 }
 
@@ -109,7 +109,7 @@ func TestADocumentAfterTheWarmUpOpensNoFont(t *testing.T) {
 	}
 }
 
-func TestTheFacesOfAFamilyAreSharedByEveryNameAndCharacter(t *testing.T) {
+func TestTheFacesOfAFamilyAreSharedByEveryNameAndCluster(t *testing.T) {
 	fonts := testHost(t).Fonts
 	byName := fonts.Family(strings.ToLower(htmlviewtest.Family))
 	if len(byName) != 1 {
@@ -123,16 +123,16 @@ func TestTheFacesOfAFamilyAreSharedByEveryNameAndCharacter(t *testing.T) {
 		t.Fatal(err)
 	}
 	fonts.files = found{installed[0]}
-	for _, r := range "жя" {
-		if got := fonts.Fallback(r); got != byName[0] {
-			t.Errorf("the face found for %c is not the one the family has", r)
+	for _, cluster := range []string{"ж", "я\u0306"} {
+		if got := fonts.Fallback(cluster); got != byName[0] {
+			t.Errorf("the face found for %s is not the one the family has", cluster)
 		}
 	}
 }
 
-// found hands out one face for every character.
+// found hands out one face for every cluster.
 type found struct{ face fontfiles.Face }
 
-func (found) Family(string) ([]fontfiles.Face, error)       { return nil, nil }
-func (f found) Fallback(rune) (fontfiles.Face, bool, error) { return f.face, true, nil }
-func (found) Generic(string) (string, error)                { return "", nil }
+func (found) Family(string) ([]fontfiles.Face, error)         { return nil, nil }
+func (f found) Fallback(string) (fontfiles.Face, bool, error) { return f.face, true, nil }
+func (found) Generic(string) (string, error)                  { return "", nil }

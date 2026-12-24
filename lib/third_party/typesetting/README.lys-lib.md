@@ -380,6 +380,13 @@ run. `harfbuzz/ot_layout_gsubgpos.go`: a lookup subtable's accelerator
 holds the subtable instead of a closure over it, one allocation fewer
 per subtable for every `Font`.
 
+### A face is found for a whole cluster
+
+`fontscan/fontmap.go`, `rune_coverage.go`: `FontMap.ResolveFaceForAny` is
+`ResolveFace` for several runes at once, so that a letter and its marks come
+from one face (#1177). It answers nil when no face has them all, where
+`ResolveFace` hands out an arbitrary one.
+
 ## Not patched
 
 Loading tables as subslices of one buffer instead of per-table copies

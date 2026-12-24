@@ -14,7 +14,7 @@ import (
 const Family = fontfiles.EmbeddedFamily
 
 // Geist hands out Family alone, for every generic keyword, and no face
-// for a character Family does not draw.
+// for a cluster Family does not draw.
 type Geist struct{}
 
 // Family implements htmlview.FontFiles.
@@ -26,7 +26,7 @@ func (Geist) Family(name string) ([]fontfiles.Face, error) {
 }
 
 // Fallback implements htmlview.FontFiles.
-func (Geist) Fallback(rune) (fontfiles.Face, bool, error) { return fontfiles.Face{}, false, nil }
+func (Geist) Fallback(string) (fontfiles.Face, bool, error) { return fontfiles.Face{}, false, nil }
 
 // Generic implements htmlview.FontFiles.
 func (Geist) Generic(string) (string, error) { return Family, nil }

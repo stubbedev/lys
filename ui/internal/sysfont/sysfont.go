@@ -571,9 +571,15 @@ func (s *store) fallbackFace(families []string, r rune, aspect font.Aspect) (*re
 // r's script as its hint: nil only when the store is empty. Caller holds the store's
 // mu.
 func resolveRune(fm *fontscan.FontMap, families []string, r rune, aspect font.Aspect) *font.Face {
+	setQuery(fm, families, r, aspect)
+	return fm.ResolveFace(r)
+}
+
+// setQuery asks fm for faces of families at aspect, with r's script as its
+// hint. Caller holds the store's mu.
+func setQuery(fm *fontscan.FontMap, families []string, r rune, aspect font.Aspect) {
 	fm.SetQuery(fontscan.Query{Families: families, Aspect: aspect})
 	fm.SetScript(language.LookupScript(r))
-	return fm.ResolveFace(r)
 }
 
 // FallbackFamilies returns the standard Linux fallback family names

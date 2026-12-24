@@ -30,7 +30,7 @@ type installed struct {
 }
 
 func (i *installed) Family(name string) []*SystemFace { return i.families[name] }
-func (i *installed) Fallback(rune) *SystemFace        { return i.fallback }
+func (i *installed) Fallback(string) *SystemFace      { return i.fallback }
 
 var errGone = errors.New("the file is gone")
 

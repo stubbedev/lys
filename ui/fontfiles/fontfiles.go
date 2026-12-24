@@ -24,9 +24,10 @@ type Installed struct{}
 // is not installed.
 func (Installed) Family(name string) ([]Face, error) { return sysfont.FamilyFaces(name) }
 
-// Fallback returns a face with a glyph for r, and false when no installed or
-// embedded face has one.
-func (Installed) Fallback(r rune) (Face, bool, error) { return sysfont.FallbackFace(r) }
+// Fallback returns the face that draws cluster, one grapheme cluster, best,
+// and false when no installed or embedded face has a glyph for its first
+// character.
+func (Installed) Fallback(cluster string) (Face, bool, error) { return sysfont.FallbackFace(cluster) }
 
 // Generic is the family the CSS generic keyword (sans-serif, serif,
 // monospace) resolves to.

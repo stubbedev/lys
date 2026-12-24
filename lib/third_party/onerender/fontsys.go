@@ -11,7 +11,7 @@ import (
 
 // SystemFonts is a host's window onto the fonts installed on its machine. The
 // library reads no files and lists no directories; it asks the provider for
-// one family or one character at a time, and only when the document needs
+// one family or one grapheme cluster at a time, and only when the document needs
 // it, so a machine with thousands of fonts costs nothing until a page names
 // one.
 type SystemFonts interface {
@@ -19,10 +19,11 @@ type SystemFonts interface {
 	// nil when the family is not installed. The name is the style sheet's,
 	// or the one [Fonts.SetGeneric] was given, lower-cased in ASCII.
 	Family(name string) []*SystemFace
-	// Fallback returns a face that has a glyph for r, or nil. It is asked
-	// for characters no face of the page's fonts covers, and for no
-	// character more than once.
-	Fallback(r rune) *SystemFace
+	// Fallback returns a face that draws cluster, one grapheme cluster, or
+	// as much of it as an installed face can, and nil when none has its
+	// first character. It is asked for the clusters no face of the page's
+	// fonts draws whole, and for none more than once.
+	Fallback(cluster string) *SystemFace
 }
 
 // SystemFace is an installed face as a provider describes it. Of a family's
@@ -137,15 +138,18 @@ func matchStyle(faces []*FontFace, st *Style) *FontFace {
 	return ff
 }
 
-// maxSystemFallbackAsks bounds how many characters one [Fonts] asks its
+// maxSystemFallbackAsks bounds how many clusters one [Fonts] asks its
 // system provider about: text made of every code point must not turn into a
 // million calls.
 const maxSystemFallbackAsks = 1 << 14
 
+// maxSystemFallbackFaces bounds the faces one [Fonts] takes for them.
+const maxSystemFallbackFaces = 256
+
 // SetSystemFonts sets the provider of installed fonts, or removes it with
 // nil. Registered faces and @font-face rules answer first: the provider is
 // asked for a family only when no registered face carries the name, and for a
-// character only when no face of the chain covers it, so the default fonts
+// grapheme cluster only when no face of the chain draws it whole, so the default fonts
 // stay in charge of everything they can draw. Generic keywords never reach
 // the provider; map one to an installed family with [Fonts.SetGeneric].
 //
@@ -181,32 +185,34 @@ func (f *Fonts) systemFaces(key string) []*FontFace {
 	return out
 }
 
-// coverSystem asks the provider about the characters of text that no face of
-// the chain covers and, when it supplies a face, adds it to the fallback
-// faces. It reports whether the set of faces changed, so the caller resolves
-// the chain again.
+// coverSystem asks the provider about the grapheme clusters of text that no
+// face of the chain draws whole and, when it supplies a face that draws one
+// better, adds it to the fallback faces. It reports whether the set of faces
+// changed, so the caller resolves the chain again.
 func (s *fontSet) coverSystem(text string, c *fontChain) bool {
 	f := s.host
-	if f.sys == nil {
+	if f.sys == nil || isASCII(text) {
 		return false
 	}
 	changed := false
-	for _, r := range text {
-		if r < 0x80 && r >= 0x20 || unicode.IsSpace(r) || r < 0x20 || (r >= 0x7f && r < 0xa0) {
+	for cl := range c.chain.clusters(text) {
+		if !asksSystem(cl) || f.sysAsked[string(cl)] || len(f.sysAsked) >= maxSystemFallbackAsks || len(f.sysFB) >= maxSystemFallbackFaces {
 			continue
 		}
-		if f.sysAsked[r] || len(f.sysAsked) >= maxSystemFallbackAsks {
+		_, fit := render.FaceFor(c.chain, cl)
+		if fit == render.FitWhole {
 			continue
 		}
-		if c.anyCovers(r) || f.sysCovers(r) {
+		_, sysFit := render.FaceFor(f.sysFB, cl)
+		if fit = max(fit, sysFit); fit == render.FitWhole {
 			continue
 		}
 		if f.sysAsked == nil {
-			f.sysAsked = map[rune]bool{}
+			f.sysAsked = map[string]bool{}
 		}
-		f.sysAsked[r] = true
-		sf := f.sys.Fallback(r)
-		if sf == nil || len(f.sysFB) >= 256 {
+		f.sysAsked[string(cl)] = true
+		sf := f.sys.Fallback(string(cl))
+		if sf == nil {
 			continue
 		}
 		ff := sf.described("", 1<<21+len(f.sysFB))
@@ -215,7 +221,7 @@ func (s *fontSet) coverSystem(text string, c *fontChain) bool {
 			continue
 		}
 		ff.open()
-		if ff.Face.GlyphIndex(r) == 0 {
+		if _, got := render.FaceFor(faceList{ff}, cl); got <= fit {
 			continue
 		}
 		f.sysFB = append(f.sysFB, ff)
@@ -225,13 +231,8 @@ func (s *fontSet) coverSystem(text string, c *fontChain) bool {
 	return changed
 }
 
-// sysCovers reports whether a face the provider already supplied for
-// fallback covers r.
-func (f *Fonts) sysCovers(r rune) bool {
-	for _, ff := range f.sysFB {
-		if ff.Face.GlyphIndex(r) != 0 {
-			return true
-		}
-	}
-	return false
+// asksSystem reports whether a cluster has a character worth asking the
+// provider for: neither ASCII nor a space or a control.
+func asksSystem(cluster []rune) bool {
+	return slices.ContainsFunc(cluster, func(r rune) bool { return r >= 0xa0 && !unicode.IsSpace(r) })
 }

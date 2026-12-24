@@ -236,6 +236,16 @@ func (rs RuneSet) Contains(r rune) bool {
 	return leaf[(r&0xff)>>5]&(1<<(r&0x1f)) != 0
 }
 
+// containsAll returns `true` if every one of `runes` is in the set.
+func (rs RuneSet) containsAll(runes []rune) bool {
+	for _, r := range runes {
+		if !rs.Contains(r) {
+			return false
+		}
+	}
+	return true
+}
+
 // return true iff a includes b, that is if b is a subset of a, that is if all runes
 // of b are in a
 func (a RuneSet) includes(b RuneSet) bool {

@@ -14,11 +14,11 @@ import (
 )
 
 // FontFiles hands out installed faces: those of a family, the face for a
-// character no other font has, and the family a CSS generic keyword
-// resolves to on the system. fontfiles.Installed is the desktop's.
+// grapheme cluster no other font draws whole, and the family a CSS generic
+// keyword resolves to on the system. fontfiles.Installed is the desktop's.
 type FontFiles interface {
 	Family(name string) ([]fontfiles.Face, error)
-	Fallback(r rune) (fontfiles.Face, bool, error)
+	Fallback(cluster string) (fontfiles.Face, bool, error)
 	Generic(keyword string) (string, error)
 }
 
@@ -68,7 +68,7 @@ type Fonts struct {
 	mu        sync.Mutex
 	faces     map[fontscan.Location]*onerender.SystemFace
 	families  map[string][]*onerender.SystemFace
-	fallbacks map[rune]*onerender.SystemFace
+	fallbacks map[string]*onerender.SystemFace
 	serif     string
 }
 
@@ -80,7 +80,7 @@ func NewFonts(files FontFiles, desktop func() Families, l *log.Logger) *Fonts {
 		files: files, desktop: desktop, log: l,
 		faces:     map[fontscan.Location]*onerender.SystemFace{},
 		families:  map[string][]*onerender.SystemFace{},
-		fallbacks: map[rune]*onerender.SystemFace{},
+		fallbacks: map[string]*onerender.SystemFace{},
 	}
 }
 
@@ -121,26 +121,26 @@ func (f *Fonts) Family(name string) []*onerender.SystemFace {
 }
 
 // Fallback implements onerender.SystemFonts.
-func (f *Fonts) Fallback(r rune) *onerender.SystemFace {
+func (f *Fonts) Fallback(cluster string) *onerender.SystemFace {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if face, ok := f.fallbacks[r]; ok {
+	if face, ok := f.fallbacks[cluster]; ok {
 		return face
 	}
-	installed, ok, err := f.files.Fallback(r)
+	installed, ok, err := f.files.Fallback(cluster)
 	if err != nil {
-		f.log.Printf("htmlview: a font for %U: %v", r, err)
+		f.log.Printf("htmlview: a font for %+q: %v", cluster, err)
 	}
 	var face *onerender.SystemFace
 	if ok {
 		face = f.shared(installed)
 	}
-	f.fallbacks[r] = face
+	f.fallbacks[cluster] = face
 	return face
 }
 
 // shared is the one SystemFace of an installed face, whichever family or
-// character it was found by. Caller holds f.mu.
+// cluster it was found by. Caller holds f.mu.
 func (f *Fonts) shared(face fontfiles.Face) *onerender.SystemFace {
 	loc := face.Location()
 	if sf, ok := f.faces[loc]; ok {

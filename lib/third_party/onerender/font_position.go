@@ -45,7 +45,7 @@ func (c *layoutCtx) positionCovered(chain *fontChain, r rune, tag onefont.Tag, f
 		}
 	}
 	shape := func(fe []onefont.Feature) (ids []uint16) {
-		c.shapeChain(chain, -1, chain.chain, string(r), false, fe, nil, func(_, _, _ int, gl []onefont.GlyphInfo) {
+		c.shapeChain(chain.chain, string(r), false, fe, nil, func(_, _, _ int, gl []onefont.GlyphInfo) {
 			for _, g := range gl {
 				ids = append(ids, uint16(g.Glyph))
 			}

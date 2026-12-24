@@ -2,7 +2,9 @@ package sysfont
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/assetfile"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
+	"github.com/stubbedev/lys/lib/third_party/typesetting/font/opentype"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/fontscan"
 	"github.com/stubbedev/lys/ui/internal/uifont"
 )
@@ -67,10 +70,68 @@ func TestAFamilyNotInstalledHasNoFaces(t *testing.T) {
 	}
 }
 
+// fixtureStore is a store of the fixture fonts written to files, the first
+// preferred.
+func fixtureStore(t *testing.T, fonts ...[]byte) *store {
+	t.Helper()
+	dir := t.TempDir()
+	return newStore(func(context.Context) (scanned, error) {
+		db := scanned{fm: fontscan.NewFontMap(quietLogger{})}
+		for i, data := range fonts {
+			path := writeFile(t, dir, fmt.Sprintf("%d.ttf", i), data)
+			if err := db.fm.AddFont(opentype.NewMapped(data), path, ""); err != nil {
+				return scanned{}, err
+			}
+		}
+		return db, nil
+	}, func(context.Context) ([]fontscan.Footprint, error) { return nil, nil })
+}
+
+func fixture(t *testing.T, name string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestAFallbackFaceDrawsAsMuchOfAClusterAsAnyDoes(t *testing.T) {
+	letters, marks := fixture(t, "Cantarell-Regular.ttf"), fixture(t, "Quicksand-VF.ttf")
+	s := fixtureStore(t, letters, marks)
+	for _, c := range []struct {
+		name, cluster string
+		want          []byte
+	}{
+		{"a letter both have", "l", letters},
+		{"a letter with a mark one has", "l\u0306", marks},
+		{"a letter with a mark one draws composed", "e\u0301", letters},
+		{"a letter with a mark none has", "l\u0351", letters},
+		{"a mark of its own", "\u0306", marks},
+		{"a letter with a selector", "l\ufe0f", letters},
+		{"a character none has", "\u4e2d", nil},
+	} {
+		face, ok, err := s.coveringFace(c.cluster)
+		if err != nil || ok != (c.want != nil) {
+			t.Errorf("%s: a face %v (%v), want one %v", c.name, ok, err, c.want != nil)
+			continue
+		}
+		if !ok {
+			continue
+		}
+		if got, err := face.Data(); err != nil || !bytes.Equal(got, c.want) {
+			t.Errorf("%s: a face of a %d-byte file (%v), want the %d-byte one", c.name, len(got), err, len(c.want))
+		}
+	}
+	if _, _, err := s.coveringFace(""); err == nil {
+		t.Error("an empty cluster has a fallback")
+	}
+}
+
 func TestAFallbackFaceCoversItsRune(t *testing.T) {
 	scannedStore(t)
 	for _, r := range []rune{'a', 'ж'} {
-		face, ok, err := FallbackFace(r)
+		face, ok, err := FallbackFace(string(r))
 		if err != nil || !ok {
 			t.Fatalf("no fallback face for %U (%v)", r, err)
 		}
@@ -83,7 +144,7 @@ func TestAFallbackFaceCoversItsRune(t *testing.T) {
 func TestNoFallbackFaceForARuneNoFaceHas(t *testing.T) {
 	scannedStore(t)
 	const unassigned = rune(0x10FFFD)
-	if face, ok, err := FallbackFace(unassigned); err != nil || ok {
+	if face, ok, err := FallbackFace(string(unassigned)); err != nil || ok {
 		t.Fatalf("a rune no face has got %v (%v), want none", face, err)
 	}
 }

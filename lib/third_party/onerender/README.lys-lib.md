@@ -63,6 +63,17 @@ tab, a line break, a space and a default ignorable character draw nothing
 where the face has no glyph for them, and any other character the face's
 missing-glyph shape, which upstream left out except for controls.
 
+### A letter and its marks are drawn from one font
+
+`clusterfonts_lys.go`, `fontmatch.go`, `fontsys.go`, `text.go`: a chain
+picks a font for each grapheme cluster through `render.FaceFor`, which
+prefers one with every character of it (CSS Fonts 4 section 5.3), where
+onefont's `FallbackChain` asks for the first character only and drew a mark
+the font lacks as a box over the letter (#1177). `SystemFonts.Fallback` is
+asked for a cluster, not a character, and a font it answers with is kept
+only when it draws the cluster better than those there are. A space takes
+the font of its marks the same way, so `fallbackSegments` is gone.
+
 ### Selection painted as the host says
 
 `paint.go`, `paged_paint.go`, `paint_text.go`: `PaintOptions.Selection`

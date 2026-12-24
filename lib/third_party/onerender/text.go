@@ -15,7 +15,6 @@ import (
 // textState holds the reusable text machinery of a layout: the shaper,
 // segmenter and bidi resolver. Not safe for concurrent use.
 type textState struct {
-	runs  []onefont.FontRun
 	carry string // the script before the text being shaped (see shapeSpan)
 	// lang is the language the text being shaped is set in (see shapeLanguage).
 	lang string
@@ -888,19 +887,19 @@ func (c *layoutCtx) shapeSpanRaw(out []*piece, chain *fontChain, ps []byte, x, y
 	}
 	text = chain.substituteNBHyphen(text)
 	ranges := c.ts.ranges
-	emit := func(start, end, fidx, base int, gl []onefont.GlyphInfo) {
+	emit := func(start, end, fidx int, gl []onefont.GlyphInfo) {
 		face := chain.faces[fidx]
 		fsize := chain.sizeFor(face, size)
 		k := face.scale(fsize)
 		p := c.p.fpool.newPiece()
-		p.s, p.e, p.level, p.face, p.size, p.rtl = orig(base+start), orig(base+end), uint8(lv), face, fsize, rtl
+		p.s, p.e, p.level, p.face, p.size, p.rtl = orig(start), orig(end), uint8(lv), face, fsize, rtl
 		n := len(gl)
 		p.glyphs, p.adv, p.cl = growU16(p.glyphs, n), growF64(p.adv, n), growI32(p.cl, n)
 		for i := 0; i < n; i++ {
 			g := &gl[i]
 			p.glyphs[i] = uint16(g.Glyph)
 			p.adv[i] = float64(g.AdvanceX) * k
-			p.cl[i] = int32(orig(base + g.Cluster))
+			p.cl[i] = int32(orig(g.Cluster))
 			if cl := int(p.cl[i]); c.ts.para != nil && cl >= 0 && cl < len(ps) && ps[cl] == '\n' {
 				// A preserved line break takes no room, wherever bidi puts it.
 				p.adv[i] = 0
@@ -947,37 +946,14 @@ func (c *layoutCtx) shapeSpanRaw(out []*piece, chain *fontChain, ps []byte, x, y
 		buildCuts(p)
 		out = append(out, p)
 	}
-	segs := c.fallbackSegments(chain, text)
-	if segs == nil {
-		c.shapeChain(chain, -1, chain.chain, text, rtl, feats, ranges, func(start, end, fidx int, gl []onefont.GlyphInfo) { emit(start, end, fidx, 0, gl) })
-		return out
-	}
-	for _, sg := range segs {
-		sub := text[sg.Start:sg.End]
-		var sranges []onefont.FeatureRange
-		if len(ranges) > 0 {
-			// Ranges count bytes from the start of the text given to the call.
-			for _, r := range ranges {
-				r.Start, r.End = r.Start-sg.Start, r.End-sg.Start
-				sranges = append(sranges, r)
-			}
-		}
-		base := sg.Start
-		c.shapeChain(chain, sg.Font, chain.chain, sub, rtl, feats, sranges, func(start, end, fidx int, gl []onefont.GlyphInfo) {
-			if sg.Font >= 0 {
-				fidx = sg.Font
-			}
-			emit(start, end, fidx, base, gl)
-		})
-	}
+	c.shapeChain(chain.chain, text, rtl, feats, ranges, emit)
 	return out
 }
 
-// shapeKey names a shaping request: the chain, the single font of a fallback
-// segment (-1 for the whole chain), the direction, the features and the text.
+// shapeKey names a shaping request: the chain, the direction, the features
+// and the text.
 type shapeKey struct {
-	chain *onefont.FallbackChain
-	font  int
+	chain *clusterFonts
 	rtl   bool
 	fh    uint64
 	text  string
@@ -1079,11 +1055,11 @@ func (ts *textState) recall(key shapeKey, feats []onefont.Feature) (*shapeEntry,
 	return e, ok && slices.Equal(e.feats, feats)
 }
 
-// shapeChain shapes text with the chain (or with one font of it) and calls
-// emit for each run. The answer for a text and its settings is kept, so
-// setting a label again that was set before shapes nothing: shaping is the
-// same whenever the chain, text, direction and features are.
-func (c *layoutCtx) shapeChain(chain *fontChain, font int, ch *onefont.FallbackChain, text string, rtl bool, feats []onefont.Feature, ranges []onefont.FeatureRange, emit func(start, end, fidx int, gl []onefont.GlyphInfo)) {
+// shapeChain shapes text with the chain and calls emit for each run. The
+// answer for a text and its settings is kept, so setting a label again that
+// was set before shapes nothing: shaping is the same whenever the chain, text,
+// direction and features are.
+func (c *layoutCtx) shapeChain(ch *clusterFonts, text string, rtl bool, feats []onefont.Feature, ranges []onefont.FeatureRange, emit func(start, end, fidx int, gl []onefont.GlyphInfo)) {
 	ts := c.ts
 	if rtl {
 		text = mirrorForLTRScript(text)
@@ -1106,7 +1082,7 @@ func (c *layoutCtx) shapeChain(chain *fontChain, font int, ch *onefont.FallbackC
 			h = (h ^ uint64(f.Tag)) * 1099511628211
 			h = (h ^ uint64(f.Value)) * 1099511628211
 		}
-		key = shapeKey{chain: ch, font: font, rtl: rtl, fh: h, text: text, lang: lang}
+		key = shapeKey{chain: ch, rtl: rtl, fh: h, text: text, lang: lang}
 		if e, ok := ts.recall(key, feats); ok {
 			for i := range e.runs {
 				r := &e.runs[i]
@@ -1129,16 +1105,13 @@ func (c *layoutCtx) shapeChain(chain *fontChain, font int, ch *onefont.FallbackC
 	if len(ranges) > 0 {
 		opts = append(opts, onefont.WithFeatureRanges(ranges...))
 	}
-	if font >= 0 {
-		ch = onefont.NewFallbackChain(ch.Font(font))
-	}
 	ts.shaped++
 	var ent *shapeEntry
 	ok := memo
 	if memo {
 		ent = &shapeEntry{feats: slices.Clone(feats)}
 	}
-	for run, err := range ch.ShapeRuns(ts.shaper, text, opts...) {
+	for run, err := range ch.shapeRuns(ts.shaper, text, opts) {
 		if err != nil || run.Run == nil {
 			ok = false
 			break
@@ -1818,70 +1791,6 @@ func (c *layoutCtx) shapeFractions(out []*piece, chain *fontChain, ps []byte, x,
 	out = c.shapeSpanRaw(out, chain, ps, x, y, text, nil, size, feats, st, lv)
 	c.ts.ranges = nil
 	return out
-}
-
-// fallbackSegments finds text where a fallback font should also take a space
-// that the first font covers by itself but whose combining marks it lacks: the
-// cluster fails as a whole, so it is set in the fallback font of the text
-// before it when that font has the marks (observed in browsers). It returns nil
-// when no run needs that; otherwise segments that tile text, with Font the
-// chain index to shape the segment in, or -1 for the whole chain.
-func (c *layoutCtx) fallbackSegments(chain *fontChain, text string) []onefont.FontRun {
-	if len(text) < 2 || chain.chain.Len() < 2 {
-		return nil
-	}
-	c.ts.runs = chain.chain.AppendRuns(c.ts.runs[:0], text)
-	runs := c.ts.runs
-	neutral := func(s string) bool {
-		for _, r := range s {
-			if unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsPunct(r) && r > 0x7F {
-				return false
-			}
-		}
-		return true
-	}
-	f0 := chain.chain.Font(chain.primaryIdx)
-	covered := func(f int) bool { return f < chain.nlist || f == chain.primaryIdx }
-	var segs []onefont.FontRun
-	changed := false
-	push := func(start, end, font int) {
-		if n := len(segs); n > 0 && segs[n-1].Font == font && segs[n-1].End == start && font >= 0 {
-			segs[n-1].End = end
-			return
-		}
-		segs = append(segs, onefont.FontRun{Start: start, End: end, Font: font})
-	}
-	for _, r := range runs {
-		if covered(r.Font) {
-			if n := len(segs); n > 0 && segs[n-1].Font > 0 && !covered(segs[n-1].Font) && r.Font == chain.primaryIdx && neutral(text[r.Start:r.End]) {
-				// A space and marks after a fallback run: the fallback font
-				// takes the cluster when it has what the first font lacks.
-				ff := chain.chain.Font(segs[n-1].Font)
-				join := false
-				for _, x := range text[r.Start:r.End] {
-					if f0.GlyphIndex(x) == 0 && ff.GlyphIndex(x) != 0 {
-						join = true
-					}
-				}
-				if join {
-					segs[n-1].End = r.End
-					changed = true
-					continue
-				}
-			}
-			font := -1
-			if r.Font != 0 {
-				font = r.Font
-			}
-			push(r.Start, r.End, font)
-			continue
-		}
-		push(r.Start, r.End, r.Font)
-	}
-	if !changed {
-		return nil
-	}
-	return segs
 }
 
 // shapeSpan shapes text as shapeSpanScript does, one script run at a time:
