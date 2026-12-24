@@ -55,9 +55,13 @@ func (c *xsession) selectionWindow() xproto.Window {
 	return win
 }
 
+// ownSelection has win own the clipboard and returns once lys-wm asked what it
+// offers. lys-wm asks only while an X window has the focus, so a window that
+// takes the focus sooner leaves the clipboard unoffered.
 func (c *xsession) ownSelection(win xproto.Window, text []byte) {
 	c.t.Helper()
 	targets, utf8, sel := c.atom("TARGETS"), c.atom(mediatype.X11UTF8Text), c.atom("CLIPBOARD")
+	asked := make(chan struct{}, 1)
 	go func() {
 		for {
 			ev, xerr := c.x.WaitForEvent()
@@ -80,6 +84,10 @@ func (c *xsession) ownSelection(win xproto.Window, text []byte) {
 			reply := xproto.SelectionNotifyEvent{Time: e.Time, Requestor: e.Requestor, Selection: e.Selection, Target: e.Target, Property: e.Property}
 			switch e.Target {
 			case targets:
+				select {
+				case asked <- struct{}{}:
+				default:
+				}
 				list := binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, uint32(targets)), uint32(utf8))
 				xproto.ChangeProperty(c.x, xproto.PropModeReplace, e.Requestor, e.Property, xproto.AtomAtom, 32, 2, list)
 			case utf8:
@@ -93,6 +101,7 @@ func (c *xsession) ownSelection(win xproto.Window, text []byte) {
 	if err := xproto.SetSelectionOwnerChecked(c.x, win, sel, xproto.TimeCurrentTime).Check(); err != nil {
 		c.t.Fatal(err)
 	}
+	waittest.For(c.t, asked, "lys-wm to ask what the X clipboard offers")
 }
 
 func pasteWayland(t *testing.T, c *testclient.Client, cb *testclient.Clipboard, mime string) string {
@@ -169,10 +178,6 @@ func TestAnUpgradeKeepsXAndWaylandClipboardPasteBothWays(t *testing.T) {
 		return len(ws) == 1 && ws[0].Title == "owner" && ws[0].Focused
 	}, "the X owner window focused")
 	xowner.ownSelection(ownerWin, []byte("from X after"))
-	waittest.Until(t, func() bool {
-		r, err := xproto.GetSelectionOwner(x.x, xowner.atom("CLIPBOARD")).Reply()
-		return err == nil && r.Owner == ownerWin
-	}, "the X owner to hold the clipboard")
 
 	c := testclient.Connect(t, s.waylandSocket())
 	seat, _ := c.Seat()
