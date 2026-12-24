@@ -111,8 +111,6 @@ func propPrefix(prefix string, except ...string) func(string) bool {
 	}
 }
 
-var hintGray = Color{128.0 / 255, 128.0 / 255, 128.0 / 255, 1}
-
 func setBorderAll(st *Style, w float64, style BorderStyle, c *Color) {
 	for i := 0; i < 4; i++ {
 		st.BorderWidth[i] = w
@@ -121,20 +119,6 @@ func setBorderAll(st *Style, w float64, style BorderStyle, c *Color) {
 			st.BorderColor[i] = *c
 		}
 	}
-}
-
-// hintBorderAttr reads a table's border attribute: whether it sets a border
-// and its width in px. An empty or malformed value means 1 (observed in
-// browsers).
-func hintBorderAttr(t onehtml.Node) (w int, present bool) {
-	v, has := t.Get("border")
-	if !has {
-		return 0, false
-	}
-	if n, ok := hintNonNeg(v); ok {
-		return n, true
-	}
-	return 1, true
 }
 
 // svgSizeHint reads the width or height attribute of an svg element: a
@@ -215,9 +199,6 @@ func applyHints(st *Style, n onehtml.Node, styles *onehtml.Styles, dpr float64) 
 				st.Table.SpacingH, st.Table.SpacingV = px, px
 			}
 		}
-		if w, ok := hintBorderAttr(n); ok && !n.PlainBorders() && !authorSets(styles, n, propPrefix("border", "border-spacing", "border-collapse", "border-image")) {
-			setBorderAll(st, snapBorder(float64(w), dpr), BorderOutset, &hintGray)
-		}
 	case "td", "th":
 		t, ok := n.Table()
 		if !ok {
@@ -231,28 +212,6 @@ func applyHints(st *Style, n onehtml.Node, styles *onehtml.Styles, dpr float64) 
 				}
 				for i := range st.Padding {
 					st.Padding[i] = l
-				}
-			}
-		}
-		if w, ok := hintBorderAttr(t); ok && !t.PlainBorders() {
-			// The cell's border comes from the table's border attribute on
-			// each side the author's rules leave alone; a zero border
-			// attribute gives the cells none.
-			for i, side := range [4]string{"top", "right", "bottom", "left"} {
-				side := side
-				if authorSets(styles, n, func(p string) bool {
-					switch p {
-					case "border", "border-width", "border-style", "border-color":
-						return true
-					}
-					return hasPrefix(p, "border-"+side) && p != "border-"+side+"-radius"
-				}) {
-					continue
-				}
-				if w == 0 {
-					st.BorderWidth[i], st.BorderStyle[i] = 0, BorderNone
-				} else {
-					st.BorderWidth[i], st.BorderStyle[i], st.BorderColor[i] = snapBorder(1, dpr), BorderInset, hintGray
 				}
 			}
 		}

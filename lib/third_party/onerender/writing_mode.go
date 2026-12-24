@@ -345,6 +345,11 @@ func copyFrag(s *Fragment) *Fragment {
 // mapContent maps the content box of a fragment and its clip flags.
 func mapContent(d, s *Fragment, a, b WritingMode) {
 	d.padL, d.padT, d.contW, d.contH = mapRect(a, b, s.padL, s.padT, s.contW, s.contH, s.W, s.H)
+	if l := s.legend; l != nil {
+		m := *l
+		m.gap.X, m.gap.Y, m.gap.W, m.gap.H = mapRect(a, b, l.gap.X, l.gap.Y, l.gap.W, l.gap.H, s.W, s.H)
+		d.legend = &m
+	}
 	if a.Vertical() != b.Vertical() {
 		d.clipX, d.clipY = s.clipY, s.clipX
 		d.baseline, d.lastBase = d.H, d.H

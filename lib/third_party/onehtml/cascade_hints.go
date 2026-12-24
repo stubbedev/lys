@@ -1,6 +1,7 @@
 package onehtml
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -14,13 +15,14 @@ import (
 // the ones that matter for computed values of common pages are mapped:
 //
 //   - bgcolor on body, table parts and marquee; text and link on body;
-//   - background on body and table parts, bordercolor on table;
+//   - background on body and table parts; border, bordercolor, frame and
+//     rules on table;
 //   - color, face and size on font; color and noshade on hr;
 //   - align on div, p and the parts of a table;
 //   - width and height on img, video, canvas, iframe, embed, object, table, td and th;
 //   - nowrap on td and th.
 //
-// Hints that need layout (border, cellpadding, hspace) are left out. The other
+// Hints that need layout (cellpadding, hspace) are left out. The other
 // uses of align, and valign, are in the user agent style sheet already.
 func hints(n Node, add func(prop, val string)) {
 	d := n.doc
@@ -66,13 +68,15 @@ func hints(n Node, add func(prop, val string)) {
 	case "table":
 		tableBorderHints(n, add)
 		color("bordercolor", borderColors[:]...)
-		if n.PlainBorders() && !n.Has("frame") {
-			addAll(borderStyles[:], "solid")
-		}
 	case "td", "th":
-		if t, ok := n.Table(); ok && t.PlainBorders() {
-			addAll(borderColors[:], "inherit")
-			if !t.Has("rules") {
+		// The user agent sheet has the styles but for the plain lines, and
+		// its colour gives way to the table's.
+		if t, ok := n.Table(); ok {
+			rules := t.hasKeyword("rules", tableRules[:])
+			if rules || t.bordered() {
+				addAll(borderColors[:], "inherit")
+			}
+			if !rules && t.plainBorders() {
 				addAll(borderStyles[:], "solid")
 			}
 		}
@@ -141,16 +145,24 @@ func alignKeyword(v string) string {
 	return v
 }
 
-// PlainBorders reports whether a table with a border attribute has a
-// bordercolor too: its borders and its cells' are then plain lines of that
-// colour, not raised and sunken grey ones (observed in browsers).
-func (n Node) PlainBorders() bool {
+// bordered reports whether a table's border attribute gives it a border.
+func (n Node) bordered() bool {
 	v, ok := n.Get("border")
-	if c, _ := n.Get("bordercolor"); !ok || c == "" {
-		return false
-	}
-	w, ok := nonNegativeInteger(v)
-	return !ok || w != "0"
+	return ok && tableBorderWidth(v) != "0px"
+}
+
+// plainBorders reports whether a table with a border has a bordercolor too:
+// its borders and its cells' are then plain lines, not raised and sunken ones
+// (observed in browsers).
+func (n Node) plainBorders() bool {
+	c, _ := n.Get("bordercolor")
+	return c != "" && n.bordered()
+}
+
+// hasKeyword reports whether an attribute has one of the keywords.
+func (n Node) hasKeyword(attr string, keywords []string) bool {
+	v, ok := n.Get(attr)
+	return ok && slices.Contains(keywords, asciiLowerString(v))
 }
 
 // Table returns the table element a cell, row or row group belongs to.
@@ -170,22 +182,53 @@ var (
 	borderStyles = [...]string{"border-top-style", "border-right-style", "border-bottom-style", "border-left-style"}
 )
 
-// tableBorderHints maps a table's border attribute to the four border widths:
-// a non-negative integer in pixels, or 1px when the attribute is present and
-// does not parse (HTML, "Rendering", tables). The border styles come from the
-// user agent sheet.
+// tableRules are the keywords of a table's rules attribute.
+var tableRules = [...]string{"none", "groups", "rows", "cols", "all"}
+
+// tableFrames holds the sides that the keywords of a table's frame attribute
+// draw: top, right, bottom and left.
+var tableFrames = map[string][4]bool{
+	"void":   {},
+	"above":  {0: true},
+	"below":  {2: true},
+	"hsides": {0: true, 2: true},
+	"lhs":    {3: true},
+	"rhs":    {1: true},
+	"vsides": {1: true, 3: true},
+	"box":    {true, true, true, true},
+	"border": {true, true, true, true},
+}
+
+// tableBorderHints maps a table's border and frame attributes to its borders
+// (HTML, "Rendering", tables). The rest is what browsers do instead of the
+// standard's sheet: the sides of a frame are plain lines, thin ones without a
+// border attribute, and lines without a bordercolor have the text's colour.
 func tableBorderHints(n Node, add func(prop, val string)) {
-	v, ok := n.Get("border")
-	if !ok {
-		return
+	frame, _ := n.Get("frame")
+	sides, framed := tableFrames[asciiLowerString(frame)]
+	border, ok := n.Get("border")
+	width := tableBorderWidth(border)
+	ruled := framed || n.hasKeyword("rules", tableRules[:])
+	for i, side := range [4]string{"top", "right", "bottom", "left"} {
+		if ok || framed {
+			add("border-"+side+"-width", width)
+		}
+		if sides[i] || !framed && n.plainBorders() {
+			add(borderStyles[i], "solid")
+		}
+		if ruled {
+			add(borderColors[i], "currentcolor")
+		}
 	}
-	w := "1px"
-	if digits, ok := nonNegativeInteger(v); ok {
-		w = digits + "px"
+}
+
+// tableBorderWidth is the width a border attribute stands for: a non-negative
+// integer in pixels, or 1px when it does not parse.
+func tableBorderWidth(border string) string {
+	if digits, ok := nonNegativeInteger(border); ok {
+		return digits + "px"
 	}
-	for _, side := range [4]string{"top", "right", "bottom", "left"} {
-		add("border-"+side+"-width", w)
-	}
+	return "1px"
 }
 
 // nonNegativeInteger is the rules for parsing non-negative integers (HTML,

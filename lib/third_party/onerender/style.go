@@ -243,6 +243,34 @@ const (
 	BorderOutset
 )
 
+// borderStyleOf is the border style of a computed value, none for any other.
+func borderStyleOf(v string) BorderStyle { return BorderStyle(enumIndex(v, borderStyleNames[:]...)) }
+
+// bevelled reports whether the style draws the sides in two shades.
+func (s BorderStyle) bevelled() bool {
+	switch s {
+	case BorderGroove, BorderRidge, BorderInset, BorderOutset:
+		return true
+	}
+	return false
+}
+
+// shared is the style as a line between two boxes draws it in the collapsing
+// border model: inset as ridge and outset as groove (CSS 2.2 section 17.6.3).
+func (s BorderStyle) shared() BorderStyle {
+	switch s {
+	case BorderInset:
+		return BorderRidge
+	case BorderOutset:
+		return BorderGroove
+	}
+	return s
+}
+
+// bevelColor is the colour of a bevelled border that is given none, except on
+// the parts of a table, which take the text's (observed in browsers).
+var bevelColor = rgb8(0xee, 0xee, 0xee)
+
 // Direction is the computed direction.
 type Direction uint8
 

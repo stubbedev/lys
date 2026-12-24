@@ -29,7 +29,7 @@ func TestABackgroundAttributeDrawsItsPictureUnderTheAuthorsStyle(t *testing.T) {
 func TestATableWithABorderColorHasPlainLinesOfIt(t *testing.T) {
 	const cell = `style="padding:0" width=20 height=20`
 	d := prepare(t, `<body style="margin:0"><table border=4 cellspacing=2 bordercolor=red><tr><td `+cell+`><td `+cell+`></table>`+
-		`<table border=4 cellspacing=2><tr><td `+cell+`></table>`, nil, oneToOne)
+		`<table border=4 cellspacing=2 style="color:lime"><tr><td `+cell+`></table>`, nil, oneToOne)
 	for name, at := range map[string][2]int{
 		"the table's left side":   {1, 10},
 		"the first cell's side":   {6, 15},
@@ -41,21 +41,22 @@ func TestATableWithABorderColorHasPlainLinesOfIt(t *testing.T) {
 			t.Errorf("%s is %v, want red", name, got)
 		}
 	}
-	if got := pixel(t, d, 1, 44); got.R != got.G {
-		t.Errorf("a table without a bordercolor has a border %v, want grey", got)
+	lit, shadow := pixel(t, d, 1, 44), pixel(t, d, 15, 34+30)
+	if want := (color.RGBA{G: 0xff, A: 0xff}); lit != want || shadow.G >= lit.G || shadow.R != 0 {
+		t.Errorf("a table without a bordercolor has a border of %v and %v, want its text's colour and a darker one", lit, shadow)
 	}
 }
 
 func TestACellDrawsItsOwnTablesBorderNotThatOfALikeCell(t *testing.T) {
 	table := func(attrs, id string) string {
-		return `<table border=1 cellspacing=0 rules=rows ` + attrs + `><tr><td id=` + id + ` width=20 height=20></table>`
+		return `<table border=1 cellspacing=0 ` + attrs + `><tr><td id=` + id + ` width=20 height=20></table>`
 	}
 	d := prepare(t, table("", "grey")+table("bordercolor=black", "black"), nil, oneToOne)
 	style := func(id string) onerender.BorderStyle {
 		return d.page.Tree().Style(elementByID(t, d, id)).BorderStyle[onerender.EdgeLeft]
 	}
-	if grey, black := style("grey"), style("black"); grey != onerender.BorderInset || black != onerender.BorderNone {
-		t.Errorf("the cells' left borders are %v and %v, want an inset one and none", grey, black)
+	if grey, black := style("grey"), style("black"); grey != onerender.BorderInset || black != onerender.BorderSolid {
+		t.Errorf("the cells' left borders are %v and %v, want an inset one and a plain one", grey, black)
 	}
 }
 

@@ -243,11 +243,11 @@ and `fontface.go` (`parseHexRune`): a number stored in an `int32` is
 parsed with that bit size, so a value out of its range is rejected
 instead of wrapping around.
 
-### Borders of a table with a bordercolor
+### Borders of a table
 
-`style_hints.go`: a table with a `bordercolor` keeps the plain borders
-its hints gave it, where a `border` attribute alone is drawn raised and
-sunken in grey, and a rule of `size=1` is one line (#1182).
+`style_hints.go`: the borders of a table and its cells are those the
+cascade computes, with nothing worked out from attributes here, and a
+rule of `size=1` is one line (#1182, #1190).
 
 ### Alignment that moves blocks
 
@@ -271,3 +271,22 @@ of each look, so a message of layout tables holds a style for each look
 and not for each element (#1211). Whether a value is the user agent's is
 part of what is the same, for an attribute gives way to an author's
 declaration only (#1210).
+
+### Bevelled borders in the shades browsers give them
+
+`raster/border.go`: an inset, outset, groove or ridge border has a shadow
+and a lit edge a third of the way to black and to full brightness, but
+for the darkest and lightest colours, where a colour and two thirds of it
+made black borders flat. `style_computed.go`: one without a colour is
+light grey except on the parts of a table. `paint_box.go`: a collapsed
+border draws inset as ridge and outset as groove, as `paint_gap.go` and
+`paint_marker.go` did already. `style_share.go`: a border colour taken
+with `inherit` from the text's follows the element's own text, as CSS
+Color 4 has it (#1190).
+
+### A legend in the border of its fieldset
+
+`layout_block.go`, `paint_box.go`: the border and background of a
+fieldset start halfway down a legend that is taller than the border, and
+the border stops for the legend's width. `paint.go`: a fieldset that
+clips or scrolls its content does neither to its legend (#1190).

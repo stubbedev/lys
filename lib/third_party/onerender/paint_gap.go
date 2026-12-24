@@ -144,15 +144,8 @@ func (q *painter) paintGapDecorations(f *Fragment, geo *gapGeom, ox, oy float64)
 					q.l.FillRect(id, r, SolidPaint(col))
 					continue
 				}
-				// Gap decorations follow the collapsing border model: inset
-				// draws as ridge and outset as groove.
-				switch style {
-				case BorderInset:
-					style = BorderRidge
-				case BorderOutset:
-					style = BorderGroove
-				}
-				side := BorderSide{Style: style, Width: w, Color: col}
+				// Gap decorations follow the collapsing border model.
+				side := BorderSide{Style: style.shared(), Width: w, Color: col}
 				if tall {
 					q.l.DrawBorder(id, r, Radii{}, [4]BorderSide{{}, {}, {}, side})
 				} else {

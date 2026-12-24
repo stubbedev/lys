@@ -1734,7 +1734,7 @@ func parsePaintStyle(st *Style, get func(string) string, getPx func(string) stri
 	ps.BoxShadow = parseShadows(getPx("box-shadow"), cur, false)
 	ps.TextShadow = parseShadows(getPx("text-shadow"), cur, true)
 	if s := get("outline-style"); s != "" && s != "none" {
-		ps.Outline.Style = BorderStyle(enumIndex(s, "none", "hidden", "solid", "dotted", "dashed", "double", "groove", "ridge", "inset", "outset"))
+		ps.Outline.Style = borderStyleOf(s)
 		if s == "auto" {
 			ps.Outline.Style = BorderSolid
 			ps.Outline.Auto = true

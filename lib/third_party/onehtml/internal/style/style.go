@@ -867,6 +867,23 @@ func keepsCurrentColor(p Prop) bool {
 	return (k == hColor || k == hGapList && gapHandlers[p.Name()] == gapColor) && p != pColor
 }
 
+// IsCurrentColor reports whether the computed value of a colour property is the
+// keyword currentcolor, the element's own or an inherited one.
+func (s *Style) IsCurrentColor(name string) bool {
+	p, ok := Lookup(name)
+	if !ok || !keepsCurrentColor(p) {
+		return false
+	}
+	wm, rtl := s.mode()
+	p = physical(p, wm, rtl)
+	for st := s; ; st = st.parent {
+		r := st.resolve(p)
+		if r.kind != resInherit || st.parent == nil {
+			return st.isCurrentColor(p, r)
+		}
+	}
+}
+
 // isCurrentColor reports whether the cascaded result r for p on this element
 // is the keyword currentcolor: written out, or the property's initial value.
 func (s *Style) isCurrentColor(p Prop, r resolved) bool {

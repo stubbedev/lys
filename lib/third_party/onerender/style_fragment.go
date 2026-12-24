@@ -137,7 +137,7 @@ func parseFragmentStyle(st *Style, cs *onehtml.ComputedStyle, get func(string) s
 	}
 	st.ColumnSpanAll = get("column-span") == "all"
 	st.ColumnRuleWidth = pxOr(pxify(get("column-rule-width"), fu, false), 0)
-	st.ColumnRuleStyle = BorderStyle(enumIndex(get("column-rule-style"), "none", "hidden", "solid", "dotted", "dashed", "double", "groove", "ridge", "inset", "outset"))
+	st.ColumnRuleStyle = borderStyleOf(get("column-rule-style"))
 	st.ColumnRuleColor = parseColor(get("column-rule-color"))
 
 	st.BreakBefore = breakFromText(get("break-before"))

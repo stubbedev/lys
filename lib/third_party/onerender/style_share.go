@@ -35,26 +35,10 @@ var styleClassVerify bool
 // styleClassSame, set by tests, compares two styles deeply (NaN equals NaN).
 var styleClassSame func(a, b *Style) bool
 
-// elementStyle is ComputedFrom for an element of the document. A border colour
-// taken with inherit is the parent's computed colour (CSS 2.2 section 6.2.1):
-// a currentcolor border that the cascade resolved against the child's own
-// color is read again from the parent, so border: inherit does not pick up
-// the child's text colour.
-func (p *Page) elementStyle(n onehtml.Node, cs *onehtml.ComputedStyle) *Style {
+// elementStyle is ComputedFrom for an element of the document.
+func (p *Page) elementStyle(cs *onehtml.ComputedStyle) *Style {
 	st := p.computedFrom(cs)
 	p.resolveMotionURL(st)
-	if cs == nil || p.styles == nil {
-		return st
-	}
-	for i, e := range edgeProps {
-		if src, ok := cs.Source(e.color); ok && src.Inherited {
-			if pn := n.Parent(); pn.Valid() && pn.Kind() == onehtml.ElementNode {
-				if pcs := p.styles.ComputedStyle(pn); pcs != nil {
-					st.BorderColor[i] = parseColor(pcs.Get(e.color))
-				}
-			}
-		}
-	}
 	return st
 }
 
@@ -77,7 +61,7 @@ func (p *Page) classOf(n onehtml.Node, cs *onehtml.ComputedStyle) (id uint32, tm
 	}
 	if parent == styleClassNone || p.dropDep {
 		p.clsOf[idx] = styleClassNone
-		return styleClassNone, nil, p.elementStyle(n, cs)
+		return styleClassNone, nil, p.elementStyle(cs)
 	}
 	// The key is built in a reused buffer; a lookup converts it without
 	// copying, and only a new class keeps a string.
@@ -88,13 +72,14 @@ func (p *Page) classOf(n onehtml.Node, cs *onehtml.ComputedStyle) (id uint32, tm
 	if a, ok := n.Attribute("lang"); ok {
 		kb = append(kb, a.Value()...)
 	}
-	sheetRel := false
+	sheetRel, bevelled := false, false
 	for _, name := range cs.DeclaredProperties() {
 		v := cs.Get(name)
 		if strings.Contains(v, "url(") {
 			sheetRel = true // a sheet-relative address: the class cannot say which sheet
 			break
 		}
+		bevelled = bevelled || borderStyleOf(v).bevelled()
 		kb = append(kb, 0)
 		kb = append(kb, name...)
 		// The attributes of an element and of its table give way to what an
@@ -104,6 +89,12 @@ func (p *Page) classOf(n onehtml.Node, cs *onehtml.ComputedStyle) (id uint32, tm
 		}
 		kb = append(kb, 1)
 		kb = append(kb, v...)
+	}
+	if bevelled {
+		for _, e := range edgeProps {
+			kb = append(kb, 5)
+			kb = strconv.AppendBool(kb, cs.IsCurrentColor(e.color))
+		}
 	}
 	if !sheetRel {
 		// Custom properties are read for the host scope; the rest do not reach
@@ -115,18 +106,18 @@ func (p *Page) classOf(n onehtml.Node, cs *onehtml.ComputedStyle) (id uint32, tm
 	p.keyBuf = kb
 	if sheetRel {
 		p.clsOf[idx] = p.nextClass()
-		return styleClassNone, nil, p.elementStyle(n, cs)
+		return styleClassNone, nil, p.elementStyle(cs)
 	}
 	if c, ok := p.classes[string(kb)]; ok {
 		p.clsOf[idx] = c.id
 		if styleClassVerify {
-			if full := p.elementStyle(n, cs); styleClassSame != nil && !styleClassSame(full, c.st) {
+			if full := p.elementStyle(cs); styleClassSame != nil && !styleClassSame(full, c.st) {
 				panic("style class copy differs from a full parse: " + strings.ReplaceAll(string(kb), "\x00", "|"))
 			}
 		}
 		return c.id, c.st, nil
 	}
-	st := p.elementStyle(n, cs)
+	st := p.elementStyle(cs)
 	id = p.nextClass()
 	p.clsOf[idx] = id
 	if len(p.classes) < styleClassMax {
@@ -238,13 +229,9 @@ func (p *Page) finalKey(n onehtml.Node, cid uint32, parent NodeID) bool {
 	if name == "td" || name == "th" {
 		kb = append(kb, 2)
 		if t, ok := n.Table(); ok {
-			for _, an := range [...]string{"cellpadding", "border", "bordercolor"} {
-				if v, ok := t.Get(an); ok {
-					kb = append(kb, 0)
-					kb = append(kb, an...)
-					kb = append(kb, 1)
-					kb = append(kb, v...)
-				}
+			if v, ok := t.Get("cellpadding"); ok {
+				kb = append(kb, v...)
+				kb = append(kb, 1)
 			}
 		}
 	}

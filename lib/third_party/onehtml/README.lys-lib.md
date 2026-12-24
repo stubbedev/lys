@@ -64,8 +64,7 @@ name list is not allocated per element.
 `bordercolor` on a table and `color` and `noshade` on a rule are
 presentational hints as HTML's "Rendering" has them, and the cells of a
 table with a `bordercolor` have plain lines of its colour, as browsers
-draw them (#1182). `Node.Table` and `Node.PlainBorders` say so to
-`onerender`; `restyle.go` restyles the cells when either attribute
+draw them (#1182); `restyle.go` restyles the cells when either attribute
 changes.
 
 ### Values of quirks mode
@@ -92,3 +91,12 @@ ones.
 `internal/style/borderimage.go`: `border-image` sets its longhands, whose
 values are checked and computed, where the cascade kept the shorthand as
 text (#1206). An invalid one is ignored whole.
+
+### Table borders as browsers draw them
+
+`cascade_hints.go`: the sides a table's `frame` attribute names are plain
+lines, 1px wide without a `border` attribute, where the standard's sheet
+leaves them 3px and raised, and the borders of `border`, `frame` and
+`rules` have the text's colour where that sheet says black.
+`ComputedStyle.IsCurrentColor` tells a border without a colour from one
+in the text's (#1190).

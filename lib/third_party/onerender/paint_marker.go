@@ -177,16 +177,9 @@ func (q *painter) paintColumnRules(f *Fragment, ox, oy float64) {
 			if st.ColumnRuleStyle == BorderSolid {
 				q.l.FillRect(q.uid(f.Node, partColumnRule, n), r, SolidPaint(col))
 			} else {
-				// Rules follow the collapsing border model, where inset draws
-				// as ridge and outset as groove (CSS Multi-column 1 section 4.2).
-				style := st.ColumnRuleStyle
-				switch style {
-				case BorderInset:
-					style = BorderRidge
-				case BorderOutset:
-					style = BorderGroove
-				}
-				side := BorderSide{Style: style, Width: w, Color: col}
+				// Rules follow the collapsing border model (CSS Multi-column 1
+				// section 4.2).
+				side := BorderSide{Style: st.ColumnRuleStyle.shared(), Width: w, Color: col}
 				q.l.DrawBorder(q.uid(f.Node, partColumnRule, n), r, Radii{}, [4]BorderSide{{}, {}, {}, side})
 			}
 			n++

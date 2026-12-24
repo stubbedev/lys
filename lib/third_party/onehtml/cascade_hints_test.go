@@ -74,6 +74,9 @@ func TestABorderColorAttributeColoursTheTablesAndItsCellsBorders(t *testing.T) {
 		"a border of nothing":       {`border=0 bordercolor=red`, ``, "none " + redColor, "none " + blackColor},
 		"an empty colour":           {`border=1 bordercolor=""`, ``, "outset " + blackColor, "inset " + blackColor},
 		"rules keep to their lines": {`border=1 bordercolor=red rules=rows`, ``, "", "none " + redColor},
+		"the text's colour":         {`border=1 style="color:red"`, `style="color:blue"`, "outset " + redColor, "inset " + blueColor},
+		"rules in the text's":       {`rules=all style="color:red"`, `style="color:blue"`, "hidden " + redColor, "solid " + blueColor},
+		"no such rules":             {`border=1 rules=x`, ``, "outset " + blackColor, "inset " + blackColor},
 	} {
 		s := styled(t, `<!DOCTYPE html><table id=t `+c.table+`><tr><td id=c `+c.cell+`>x</table>`)
 		for id, want := range map[string]string{"t": c.tableBorder, "c": c.cellBorder} {
@@ -81,6 +84,50 @@ func TestABorderColorAttributeColoursTheTablesAndItsCellsBorders(t *testing.T) {
 			if want != "" && got != want {
 				t.Errorf("%s: #%s has a border %s, want %s", name, id, got, want)
 			}
+		}
+	}
+}
+
+func TestAFrameAttributeDrawsItsSidesAsPlainLines(t *testing.T) {
+	for attrs, want := range map[string]string{
+		`frame=box`:                          "solid 1px, solid 1px, solid 1px, solid 1px",
+		`frame=border`:                       "solid 1px, solid 1px, solid 1px, solid 1px",
+		`frame=void`:                         "hidden 0px, hidden 0px, hidden 0px, hidden 0px",
+		`frame=ABOVE`:                        "solid 1px, hidden 0px, hidden 0px, hidden 0px",
+		`frame=below`:                        "hidden 0px, hidden 0px, solid 1px, hidden 0px",
+		`frame=hsides`:                       "solid 1px, hidden 0px, solid 1px, hidden 0px",
+		`frame=lhs`:                          "hidden 0px, hidden 0px, hidden 0px, solid 1px",
+		`frame=rhs`:                          "hidden 0px, solid 1px, hidden 0px, hidden 0px",
+		`frame=vsides`:                       "hidden 0px, solid 1px, hidden 0px, solid 1px",
+		`frame=lhs border=4`:                 "hidden 0px, hidden 0px, hidden 0px, solid 4px",
+		`frame=lhs border=4 bordercolor=red`: "hidden 0px, hidden 0px, hidden 0px, solid 4px",
+		`frame=box border=0`:                 "solid 0px, solid 0px, solid 0px, solid 0px",
+		`frame=x`:                            "none 0px, none 0px, none 0px, none 0px",
+		`frame=x border=2`:                   "outset 2px, outset 2px, outset 2px, outset 2px",
+		`frame=box style="border:none"`:      "none 0px, none 0px, none 0px, none 0px",
+	} {
+		s := styled(t, `<table id=x `+attrs+`><tr><td>x</table>`)
+		var sides []string
+		for _, side := range []string{"top", "right", "bottom", "left"} {
+			sides = append(sides, computed(t, s, "x", "border-"+side+"-style")+" "+computed(t, s, "x", "border-"+side+"-width"))
+		}
+		if got := strings.Join(sides, ", "); got != want {
+			t.Errorf("<table %s> has the borders %s, want %s", attrs, got, want)
+		}
+	}
+}
+
+func TestAColourSaysWhetherItIsTheTexts(t *testing.T) {
+	s := styled(t, `<div style="color:red;border:1px solid"><p id=none>x<p id=own style="border-color:red">x`+
+		`<p id=named style="border-color:CurrentColor">x<p id=inherits style="border-color:inherit">x</div>`)
+	for id, want := range map[string]bool{"none": true, "own": false, "named": true, "inherits": true} {
+		if got := s.ComputedStyle(s.doc.ElementByID(id)).IsCurrentColor("border-top-color"); got != want {
+			t.Errorf("#%s: IsCurrentColor is %v, want %v", id, got, want)
+		}
+	}
+	for _, property := range []string{"color", "border-top-width", "nonsense"} {
+		if s.ComputedStyle(s.doc.ElementByID("none")).IsCurrentColor(property) {
+			t.Errorf("IsCurrentColor(%q) is true", property)
 		}
 	}
 }
@@ -104,7 +151,7 @@ func TestARulesColourFillsIt(t *testing.T) {
 }
 
 func TestACellFollowsAChangeOfItsTablesBorderAttributes(t *testing.T) {
-	for _, attr := range [][2]string{{"border", "0"}, {"bordercolor", ""}} {
+	for _, attr := range [][2]string{{"border", "0"}, {"bordercolor", ""}, {"rules", "none"}} {
 		s := styled(t, `<table id=t border=1 bordercolor=red><tr><td id=c>x</table>`)
 		computed(t, s, "c", "border-left-style")
 		e := s.doc.Edit()

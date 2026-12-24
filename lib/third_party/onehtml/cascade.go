@@ -520,6 +520,12 @@ func (c *ComputedStyle) Get(name string) string {
 	return c.st.Get(name)
 }
 
+// IsCurrentColor reports whether the computed value of a colour property other
+// than color is the keyword currentcolor, which [ComputedStyle.Get] resolves.
+func (c *ComputedStyle) IsCurrentColor(name string) bool {
+	return c != nil && c.st != nil && c.st.IsCurrentColor(name)
+}
+
 // SpecifiedDisplay returns the element's display as declared, in the short form
 // [ComputedStyle.Get] uses ("inline-flex", "table-cell", "block"), before the
 // blockification a float, an absolutely positioned element, the root element or

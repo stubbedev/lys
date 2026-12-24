@@ -101,9 +101,8 @@ type Fragment struct {
 	rubyOver, rubyUnder float64
 	hasBase             bool
 	padL, padT          float64 // border + padding on the start sides (content box offset)
-	// legendExtra is how far the legend of a fieldset pushed the content box
-	// below the border: it sits in the first fragment only.
-	legendExtra float64
+	// legend is set on a fieldset with a rendered legend.
+	legend *legendGeom
 	// capT and capB are the heights of the captions above and below the
 	// grid of a table fragment: the table box proper, which carries the
 	// background and borders, lies between them (CSS 2.2 section 17.4).
@@ -466,7 +465,31 @@ func (f *Fragment) settleRel() {
 // box-decoration-break: clone box draws again where a break resumes it. A
 // fieldset's legend is drawn once, in the first fragment (HTML Standard
 // section 15.5.12), so the space it makes is not repeated.
-func (f *Fragment) repeatTop() float64 { return f.padT - f.legendExtra }
+func (f *Fragment) repeatTop() float64 {
+	if f.legend == nil {
+		return f.padT
+	}
+	return f.padT - f.legend.extra
+}
+
+// drawsLegend reports whether f is the piece of a fieldset its legend is in.
+func (f *Fragment) drawsLegend() bool { return f.legend != nil && !f.Resumed }
+
+// legendGeom is what the legend of a fieldset changes about its box: the
+// legend sits in the block-start border, which runs through its middle and is
+// interrupted behind it (HTML Standard section 15.3.13; the middle is what
+// browsers draw).
+type legendGeom struct {
+	box *Box // the legend
+	// extra is how far the legend pushed the content box below the border: it
+	// sits in the first fragment only.
+	extra float64
+	// rise is how far the legend stands out above the border.
+	rise float64
+	// gap is the stretch of the border the legend interrupts, from the
+	// fieldset's own corner.
+	gap Rect
+}
 
 // settleRelTree applies the pending relative offsets of f and everything
 // under it, as slicing does for the pieces of a strip. A repeated table

@@ -552,7 +552,8 @@ func (c *layoutCtx) layoutBlockBox1(b *Box, in flowIn) blockOut {
 	// Standard section 15.5.12, the fieldset and legend elements).
 	var legend *Box
 	var legendFrag *Fragment
-	var legendX, legendY, legendOver, legendExtra float64
+	var legendBox *legendGeom
+	var legendX, legendY, legendOver float64
 	if c.p.tree.Tag(b.Node) == "fieldset" {
 		if legend = renderedLegend(b, c.p.tree); legend != nil {
 			le := resolveEdges(legend.Style, contentW)
@@ -579,9 +580,13 @@ func (c *layoutCtx) layoutBlockBox1(b *Box, in flowIn) blockOut {
 					legendX = float64((contentW-legendFrag.W-le.ml-le.mr)/2) + le.ml
 				}
 			}
-			legendY = 0
+			legendBox = &legendGeom{
+				box:  legend,
+				rise: math.Max(0, legendFrag.H-e.bt) / 2,
+				gap:  Rect{e.bl + e.pl + room.l + legendX, 0, legendFrag.W, math.Max(legendFrag.H, e.bt)},
+			}
 			if lh < e.bt {
-				legendY += float64((e.bt - lh) / 2)
+				legendY = float64((e.bt - lh) / 2)
 			} else {
 				if _, cih := c.containIntrinsic(b); st.Contain&ContainSize != 0 && cih == 0 {
 					// Under size containment the legend still pushes the
@@ -590,7 +595,7 @@ func (c *layoutCtx) layoutBlockBox1(b *Box, in flowIn) blockOut {
 					// section 3.1).
 					legendOver = lh - e.bt
 				}
-				legendExtra = lh - e.bt
+				legendBox.extra = lh - e.bt
 				e.bt = lh
 			}
 		}
@@ -1351,6 +1356,7 @@ func (c *layoutCtx) layoutBlockBox1(b *Box, in flowIn) blockOut {
 	if legendFrag != nil {
 		legendFrag.absX, legendFrag.absY = cx0+legendX, originY+legendY
 		c.p.fpool.addKid(boxFrag, legendFrag)
+		boxFrag.legend = legendBox
 	}
 	emptyLine := false
 	if b.marker != nil && !hasContent && !haveBase && !hDef && onlyEmptyLines(boxFrag) && b.marker.Style.Display != DisplayNone {
@@ -1595,7 +1601,6 @@ func (c *layoutCtx) layoutBlockBox1(b *Box, in flowIn) blockOut {
 		boxFrag.clampY = bh - e.bb - e.pb - room.bottom
 	}
 	boxFrag.padL, boxFrag.padT = e.bl+e.pl+room.l, e.bt+e.pt
-	boxFrag.legendExtra = legendExtra
 	boxFrag.contW, boxFrag.contH = contentW, math.Max(0, bh-e.bpV()-room.bottom)
 	boxFrag.clipX, boxFrag.clipY = ovx != OverflowVisible, ovy != OverflowVisible
 	boxFrag.contHDef = hDef

@@ -168,9 +168,54 @@ func (g *bgeo) region(a, b int, fa, fb float64) oneimage.Path {
 	return p
 }
 
-func dark(c color.NRGBA) color.NRGBA {
-	f := func(v uint8) uint8 { return uint8(math.Floor(float64(v)*2/3 + 0.5)) }
+// Colours at most as bright as #202020 have both edges lightened and those
+// brighter than #ebebeb none, so the edges of a raised or sunken border differ
+// for every colour (observed in browsers).
+var (
+	darkestShaded  = luminance(color.NRGBA{32, 32, 32, 255})
+	lightestShaded = luminance(color.NRGBA{235, 235, 235, 255})
+)
+
+// edgeShades returns the colours of the shadowed and the lit edges of an
+// inset, outset, groove or ridge border of colour c.
+func edgeShades(c color.NRGBA) (shadow, lit color.NRGBA) {
+	switch l := luminance(c); {
+	case l <= darkestShaded:
+		shadow = stepValue(c, shadeStep)
+		return shadow, stepValue(shadow, shadeStep)
+	case l > lightestShaded:
+		return stepValue(c, -shadeStep), c
+	}
+	return stepValue(c, -shadeStep), stepValue(c, shadeStep)
+}
+
+// shadeStep is how far the shade of an edge is from the colour, in terms of
+// its brightest component (observed in browsers).
+const shadeStep = 0.33
+
+// stepValue moves the brightest component of c by step, and the others in
+// proportion.
+func stepValue(c color.NRGBA, step float64) color.NRGBA {
+	top := float64(max(c.R, c.G, c.B)) / 255
+	if top == 0 {
+		v := uint8(math.Max(0, step) * 256)
+		return color.NRGBA{v, v, v, c.A}
+	}
+	k := math.Min(math.Max(top+step, 0), 1) / top
+	f := func(v uint8) uint8 { return uint8(math.Min(float64(v)/255*k*256, 255)) }
 	return color.NRGBA{f(c.R), f(c.G), f(c.B), c.A}
+}
+
+// luminance is the relative luminance of a colour (CSS Color 4 section 17.3).
+func luminance(c color.NRGBA) float64 {
+	f := func(v uint8) float64 {
+		s := float64(v) / 255
+		if s <= 0.04045 {
+			return s / 12.92
+		}
+		return gomath.Pow((s+0.055)/1.055, 2.4)
+	}
+	return float64(0.2126*f(c.R)) + float64(0.7152*f(c.G)) + float64(0.0722*f(c.B))
 }
 
 func (r *renderer) drawBorder(i int, it *onerender.Item) {
@@ -206,15 +251,17 @@ func (r *renderer) drawBorder(i int, it *onerender.Item) {
 		case onerender.BorderSolid:
 			solid[k] = solidPart{c, true}
 		case onerender.BorderInset:
+			shadow, lit := edgeShades(c)
 			if topleft {
-				c = dark(c)
+				lit = shadow
 			}
-			solid[k] = solidPart{c, true}
+			solid[k] = solidPart{lit, true}
 		case onerender.BorderOutset:
+			shadow, lit := edgeShades(c)
 			if !topleft {
-				c = dark(c)
+				lit = shadow
 			}
-			solid[k] = solidPart{c, true}
+			solid[k] = solidPart{lit, true}
 		case onerender.BorderDouble:
 			// A double border thinner than three CSS px draws solid (observed in
 			// browsers). The width in the list was floored to whole device
@@ -286,7 +333,7 @@ func (r *renderer) drawBorder(i int, it *onerender.Item) {
 			if s.Style == onerender.BorderRidge {
 				outerDark = !outerDark
 			}
-			o, in := c, dark(c)
+			in, o := edgeShades(c)
 			if outerDark {
 				o, in = in, o
 			}

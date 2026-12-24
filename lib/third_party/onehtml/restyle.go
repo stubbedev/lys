@@ -448,7 +448,7 @@ func (ds *dirtySet) attributes(id int32, ch *Change) {
 				note(s.id[asciiLowerString(a.New)])
 			}
 		case "border", "bordercolor":
-			// The cells take hints from both ([Node.PlainBorders]).
+			// The cells take hints from both.
 			reach.sub = reach.sub || ds.d.h(id).Is("table")
 		}
 	}

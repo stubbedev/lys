@@ -77,14 +77,36 @@ func outerRadii(st *Style, w, h float64) Radii {
 }
 
 func (q *painter) geomOf(f *Fragment, x, y float64) boxGeom {
+	// Captions lie outside the table box's background and borders.
+	return q.geomIn(f, x, y, Rect{0, f.capT, f.W, math.Max(0, f.H-f.capT-f.capB)})
+}
+
+// decorGeomOf is geomOf for the background and borders of f. Those of a
+// fieldset start where its border does, below the top of a taller legend.
+func (q *painter) decorGeomOf(f *Fragment, x, y float64) boxGeom {
+	if !f.drawsLegend() || f.legend.rise == 0 {
+		return q.geomOf(f, x, y)
+	}
+	box, d := Rect{0, 0, f.W, f.H}, f.legend.rise
+	switch bs, _ := blockEdges(f.Box.Style.WritingMode); bs {
+	case EdgeTop:
+		box.Y, box.H = d, box.H-d
+	case EdgeLeft:
+		box.X, box.W = d, box.W-d
+	case EdgeRight:
+		box.W -= d
+	case EdgeBottom:
+		box.H -= d
+	}
+	return q.geomIn(f, x, y, box)
+}
+
+// geomIn is the geometry of f with its border box at box, which is relative to
+// the fragment's corner.
+func (q *painter) geomIn(f *Fragment, x, y float64, box Rect) boxGeom {
 	st := f.Box.Style
 	var g boxGeom
-	if f.capT != 0 || f.capB != 0 {
-		// Captions lie outside the table box's background and borders.
-		g.bb = q.snapRect(x, y+f.capT, f.W, math.Max(0, f.H-f.capT-f.capB))
-	} else {
-		g.bb = q.snapRect(x, y, f.W, f.H)
-	}
+	g.bb = q.snapRect(x+box.X, y+box.Y, box.W, box.H)
 	for i := 0; i < 4; i++ {
 		g.bw[i] = borderUsed(st, Edge(i))
 	}
@@ -142,14 +164,14 @@ func (q *painter) geomOf(f *Fragment, x, y float64) boxGeom {
 		g.pb = g.cb
 	}
 	g.pad = [4]float64{g.cb.Y - g.pb.Y, g.pb.X + g.pb.W - g.cb.X - g.cb.W, g.pb.Y + g.pb.H - g.cb.Y - g.cb.H, g.cb.X - g.pb.X}
-	g.rb = outerRadii(st, f.W, f.H)
+	g.rb = outerRadii(st, box.W, box.H)
 	if sliceCut && !g.rb.IsZero() {
 		// The corners at a cut are square; the others keep the radii of the
 		// unfragmented box (CSS Fragmentation 3 section 5.3).
 		var r Radii
 		for i := 0; i < 4; i++ {
-			r[2*i] = st.BorderRadius[i][0].Resolve(f.W)
-			r[2*i+1] = st.BorderRadius[i][1].Resolve(f.H)
+			r[2*i] = st.BorderRadius[i][0].Resolve(box.W)
+			r[2*i+1] = st.BorderRadius[i][1].Resolve(box.H)
 		}
 		bs, be := blockEdges(st.WritingMode)
 		if f.Resumed {
@@ -158,7 +180,7 @@ func (q *painter) geomOf(f *Fragment, x, y float64) boxGeom {
 		if f.Continued {
 			zeroEdgeCorners(&r, be)
 		}
-		g.rb = r.Limit(f.W, f.H)
+		g.rb = r.Limit(box.W, box.H)
 	}
 	g.rp = shrinkRadii(g.rb, g.bw[EdgeTop], g.bw[EdgeRight], g.bw[EdgeBottom], g.bw[EdgeLeft])
 	g.rc = shrinkRadii(g.rp, g.pad[EdgeTop], g.pad[EdgeRight], g.pad[EdgeBottom], g.pad[EdgeLeft])
@@ -204,7 +226,7 @@ func (q *painter) paintBoxOp(op *paintOp) {
 	if skipVisible(st) || f.Kind != FragBox {
 		return
 	}
-	g := q.geomOf(f, op.x, op.y)
+	g := q.decorGeomOf(f, op.x, op.y)
 	if cells, ok := q.tablePartCells(f, op.x, op.y); ok {
 		// Rows, row groups and columns paint their background through the
 		// cells they hold, so the spacing between cells shows what is behind
@@ -440,13 +462,39 @@ func (q *painter) paintBorder(node NodeID, st *Style, g *boxGeom, cb *collBorder
 			any = true
 		}
 	}
-	if bi := st.Paint.BorderImage; bi != nil && q.paintBorderImage(node, st, g, bi) {
+	bi := st.Paint.BorderImage
+	if (any || bi != nil) && q.pushLegendGap(node, g) {
+		defer q.l.PopClip()
+	}
+	if bi != nil && q.paintBorderImage(node, st, g, bi) {
 		return
 	}
 	if any {
 		q.l.SetNode(node)
 		q.l.DrawBorder(q.uid(node, partBorder, 0), g.bb, g.rb, sides)
 	}
+}
+
+// pushLegendGap clips the borders of a fieldset to what its legend leaves of
+// them, and reports whether it pushed a clip.
+func (q *painter) pushLegendGap(node NodeID, g *boxGeom) bool {
+	if g.frag == nil || !g.frag.drawsLegend() {
+		return false
+	}
+	gap := g.frag.legend.gap
+	gap = intersectRect(q.snapRect(g.fx+gap.X, g.fy+gap.Y, gap.W, gap.H), g.bb)
+	if !(gap.W > 0 && gap.H > 0) {
+		return false
+	}
+	var pb PathBuilder
+	for _, r := range [...]Rect{g.bb, gap} {
+		pb.MoveTo(r.X, r.Y)
+		pb.LineTo(r.X+r.W, r.Y)
+		pb.LineTo(r.X+r.W, r.Y+r.H)
+		pb.LineTo(r.X, r.Y+r.H)
+		pb.Close()
+	}
+	return q.l.PushClipPath(q.uid(node, partClip, 163), pb.P, FillEvenOdd) == nil
 }
 
 // paintOutline paints an outline as a ring around the border box (CSS UI 4
@@ -546,7 +594,7 @@ func (q *painter) bordersHideEdgeStyles(st *Style, g *boxGeom, bevels bool) bool
 	}
 	for i := 0; i < 4; i++ {
 		bs := st.BorderStyle[i]
-		if bevels && (bs == BorderInset || bs == BorderOutset || bs == BorderGroove || bs == BorderRidge) {
+		if bevels && bs.bevelled() {
 			bs = BorderSolid
 		}
 		if g.bw[i] < 1/q.dpr || bs != BorderSolid || st.BorderColor[i].A < 1 {
@@ -1062,7 +1110,7 @@ func (q *painter) paintCollapsedBorder(node NodeID, g *boxGeom, cb *collBorders)
 		if w <= 0 {
 			w = 1 / q.dpr
 		}
-		in[i] = BorderSide{Style: cb.style[i], Width: w, Color: cb.color[i]}
+		in[i] = BorderSide{Style: cb.style[i].shared(), Width: w, Color: cb.color[i]}
 		hv[i] = cb.half[i]
 		anyIn = true
 		if cb.outer[i] {

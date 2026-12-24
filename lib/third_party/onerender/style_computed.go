@@ -109,8 +109,11 @@ func parseComputedWith(st *Style, cs *onehtml.ComputedStyle, get func(string) st
 		st.Padding[i] = lengthOr(get(e.padding), PxLength(0))
 		st.Inset[i] = lengthOr(get(e.side), Length{})
 		st.BorderWidth[i] = snapBorder(pxOr(get(e.width), 0), dpr)
-		st.BorderStyle[i] = BorderStyle(enumIndex(get(e.style), "none", "hidden", "solid", "dotted", "dashed", "double", "groove", "ridge", "inset", "outset"))
+		st.BorderStyle[i] = borderStyleOf(get(e.style))
 		st.BorderColor[i] = parseColor(get(e.color))
+		if st.BorderStyle[i].bevelled() && !isTablePart(st) && cs.IsCurrentColor(e.color) && get(e.color) == cs.Get(e.color) {
+			st.BorderColor[i] = bevelColor
+		}
 	}
 	for i, c := range cornerProps {
 		st.BorderRadius[i] = parseRadius(get(c))

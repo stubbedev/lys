@@ -1336,7 +1336,8 @@ func (q *painter) buildContext(f *Fragment, ox, oy float64, sc *scopeNode, dst *
 		ownScope = q.clipScope(frameTag, f, x, y)
 	}
 	stack := pl.getFrames()
-	pushKids := func(p *Fragment, px, py float64, cl *scopeNode) {
+	// around is the scope of p itself and cl the one of its content.
+	pushKids := func(p *Fragment, px, py float64, around, cl *scopeNode) {
 		sx, sy := q.p.scrollShift(p)
 		// A drop-down shows only its label: its options paint in the popup.
 		menu := p.Kind == FragBox && p.Node != NoNode && q.p.tree.nodes[p.Node].tag == "select" && q.p.isMenuSelect(p.Node)
@@ -1356,7 +1357,13 @@ func (q *painter) buildContext(f *Fragment, ox, oy float64, sc *scopeNode, dst *
 				dx += ssx
 				dy += ssy
 			}
-			stack = append(stack, paintStackFrame{f: ch, x: px + dx, y: py + dy, sc: cl})
+			scope := cl
+			if p.drawsLegend() && ch.Box == p.legend.box {
+				// The legend is part of the border: it neither scrolls nor is
+				// clipped with the content (observed in browsers).
+				dx, dy, scope = 0, 0, around
+			}
+			stack = append(stack, paintStackFrame{f: ch, x: px + dx, y: py + dy, sc: scope})
 		}
 	}
 	// the context root's scrollbars and outline come after its content
@@ -1368,7 +1375,7 @@ func (q *painter) buildContext(f *Fragment, ox, oy float64, sc *scopeNode, dst *
 	if f.Box != nil && f.Kind == FragBox && f.Box.collapsedTable {
 		stack = append(stack, paintStackFrame{f: f, post: 2})
 	}
-	pushKids(f, x, y, ownScope)
+	pushKids(f, x, y, frameTag, ownScope)
 	if f.Box != nil && f.Box.Style.Paint.Outline.Style != BorderNone && f.Box.Style.Paint.Outline.Width > 0 {
 		outs = append(outs, paintOp{kind: opOutline, f: f, x: x, y: y, sc: sc})
 	}
@@ -1394,7 +1401,7 @@ func (q *painter) buildContext(f *Fragment, ox, oy float64, sc *scopeNode, dst *
 			if c.firstBG.A > 0 {
 				inlines = append(inlines, paintOp{kind: opLineBG, f: c, x: cx, y: cy, sc: fr.sc})
 			}
-			pushKids(c, cx, cy, fr.sc)
+			pushKids(c, cx, cy, fr.sc, fr.sc)
 			continue
 		case FragText:
 			inlines = append(inlines, paintOp{kind: opText, f: c, x: cx, y: cy, sc: fr.sc})
@@ -1449,7 +1456,7 @@ func (q *painter) buildContext(f *Fragment, ox, oy float64, sc *scopeNode, dst *
 				// the content of the context (CSS UI 4 section 3.1).
 				outs = append(outs, paintOp{kind: opOutline, f: c, x: cx, y: cy, sc: tg})
 			}
-			pushKids(c, cx, cy, tg)
+			pushKids(c, cx, cy, tg, tg)
 			continue
 		}
 		if cb.collB != nil {
@@ -1475,7 +1482,7 @@ func (q *painter) buildContext(f *Fragment, ox, oy float64, sc *scopeNode, dst *
 			// A column shares its container's box but has no outline of its own.
 			outs = append(outs, paintOp{kind: opOutline, f: c, x: cx, y: cy, sc: tg})
 		}
-		pushKids(c, cx, cy, cc)
+		pushKids(c, cx, cy, tg, cc)
 	}
 	// The borders of cells whose table lies outside this context (a positioned
 	// row or row group roots its own) still paint over its blocks.
